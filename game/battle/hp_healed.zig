@@ -111,7 +111,7 @@ pub fn hpHealed(action: ?*v.vs_action_t, source: ?*v._hitEntity_t, target: ?*v._
     }
     if (withRandMod != 0 and nHit == 0) {
         if (affinity != 0) {
-            if (tgt.unk40 == 0) {
+            if (tgt.kind == 0) {
                 c.vs_items_growDefenderEquipmentRatings(@ptrCast(act), @ptrCast(targetActor), 0, @as(c_int, affinity) +% 1, limb);
             }
         }

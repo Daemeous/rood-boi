@@ -97,26 +97,26 @@ fn queueModels(id: c_int, enemy: *v.mpdEnemySpawn, data: *v.vs_battle_charInitDa
     object.dataType = 2;
     object.index = psx.conv(i8, id);
     object.dataAddr = @intFromPtr(zud.shp.data);
-    object.modelId = psx.at(@as([*]v._zndEnemy, @ptrCast(psx.get(zone.zndEnemies).?)), zudIndex).unk0[2];
+    object.modelId = psx.at(@as([*]v._zndEnemy, @ptrCast(psx.get(zone.zndEnemies).?)), zudIndex).header.characterKind;
     var height: c_int = undefined;
     if (savedState(enemy.index)) |saved| {
-        psx.setBits(&object.placement, "unk0_0", saved.x);
-        psx.setBits(&object.placement, "unk0_16", saved.z);
-        psx.setBits(&object.placement, "unk0_8", saved.direction);
+        psx.setBits(&object.placement.enemySpawn, "tileX", saved.x);
+        psx.setBits(&object.placement.enemySpawn, "tileZ", saved.z);
+        psx.setBits(&object.placement.enemySpawn, "direction", saved.direction);
         height = saved.height;
-        psx.setBits(&object.placement, "unk0_8", psx.getBits(&object.placement, "unk0_8") & 1);
+        psx.setBits(&object.placement.enemySpawn, "direction", psx.getBits(&object.placement.enemySpawn, "direction") & 1);
     } else {
-        psx.setBits(&object.placement, "unk0_0", enemy.x);
-        psx.setBits(&object.placement, "unk0_16", enemy.z);
-        psx.setBits(&object.placement, "unk0_8", enemy.direction);
+        psx.setBits(&object.placement.enemySpawn, "tileX", enemy.x);
+        psx.setBits(&object.placement.enemySpawn, "tileZ", enemy.z);
+        psx.setBits(&object.placement.enemySpawn, "direction", enemy.direction);
         height = @as(c_int, enemy.height) << 6;
-        psx.setBits(&object.placement, "unk0_8", psx.getBits(&object.placement, "unk0_8") & 1);
+        psx.setBits(&object.placement.enemySpawn, "direction", psx.getBits(&object.placement.enemySpawn, "direction") & 1);
     }
-    psx.setBits(&object.placement, "unk0_24", psx.conv(u8, height));
+    psx.setBits(&object.placement.enemySpawn, "height", psx.conv(u8, height));
     psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.model)));
     object.actorId = 0xFF;
     object.variant = enemy.variant & 1;
-    object.material = data.unk24;
+    object.material = data.body.material;
     _ = c.vs_battle_populateDataSlot(@ptrCast(&object));
     if (data.characterKind != 0x7F) {
         if (psx.GlobalMany(u8, "vs_actors_usesSecondaryBodyModel").ptr()[data.characterKind] != 0) {
@@ -126,7 +126,7 @@ fn queueModels(id: c_int, enemy: *v.mpdEnemySpawn, data: *v.vs_battle_charInitDa
             object.modelId = @as(i16, psx.at(templates, zudIndex).characterKind) + 1;
             psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.equipmentModels[0])));
             object.actorId = psx.conv(u8, id);
-            object.unk11 = 0xFC;
+            object.asset.attachmentSlot = 0xFC;
             object.variant = 0;
             _ = c.vs_battle_populateDataSlot(@ptrCast(&object));
         } else {
@@ -137,7 +137,7 @@ fn queueModels(id: c_int, enemy: *v.mpdEnemySpawn, data: *v.vs_battle_charInitDa
                 object.modelId = @intCast(bladeId); // a byte
                 psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.equipmentModels[0])));
                 object.actorId = psx.conv(u8, id);
-                object.unk11 = 0xF0;
+                object.asset.attachmentSlot = 0xF0;
                 object.material = psx.conv(u8, data.weapon.material);
                 _ = c.vs_battle_populateDataSlot(@ptrCast(&object));
             }
@@ -148,7 +148,7 @@ fn queueModels(id: c_int, enemy: *v.mpdEnemySpawn, data: *v.vs_battle_charInitDa
                 object.modelId = @intCast(shieldId); // a byte
                 psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.equipmentModels[1])));
                 object.actorId = psx.conv(u8, id);
-                object.unk11 = 0xF1;
+                object.asset.attachmentSlot = 0xF1;
                 object.material = psx.conv(u8, data.shield.material);
                 _ = c.vs_battle_populateDataSlot(@ptrCast(&object));
             }
@@ -220,7 +220,7 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
         psx.put(&actors[0].?.next, actor);
     }
     actor.facing = enemy.facing;
-    actor.combatPose = enemy.unk26;
+    actor.combatPose = enemy.combatPose;
     actor.roomSpawnIndex = enemy.index;
     actor.killCounted = 0;
     actor.defeated = 0;
@@ -243,7 +243,7 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
     // the spawn's 8 setting bytes fill flags30 and spawnAiSettings
     actor.flags30.raw = std.mem.readInt(u32, enemy.settings.bytes[0..4], .little);
     actor.spawnAiSettings = std.mem.readInt(i32, enemy.settings.bytes[4..8], .little);
-    actor.aiSettings = data.unk2C;
+    actor.aiSettings = data.aiSettings;
     var result: c_int = undefined;
     if (savedState(enemy.index)) |saved| {
         stats.currentHP = saved.currentHP;
@@ -265,7 +265,7 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
         result = c.vs_battle_aiCreateActorAiState(@ptrCast(actor), -1);
     }
     if (result == 0) {
-        c.vs_battle_setEnemyCombatPose(id, enemy.unk26);
+        c.vs_battle_setEnemyCombatPose(id, enemy.combatPose);
     } else {
         c.vs_battle_setEnemyCombatPose(id, 0);
     }

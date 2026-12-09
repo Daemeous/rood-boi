@@ -11,12 +11,12 @@ typedef struct {
 } vs_camera_t;
 
 /* The packet cursor and the ordering table (the PS1 kept them in the scratchpad's first four words, at 0x1F800000):
- * real pointers, in a global defined in 146C.c. unk0 is where the next packet is built, unk4 the ordering table's
- * base, unk8 and unkC the tables the menus link into. */
+ * real pointers, in a global defined in 146C.c. nextPrim is where the next packet is built, depthOt the ordering table's
+ * base, frontOt and unkC the tables the menus link into. */
 typedef struct {
-    /* 0x00 */ void* unk0;
-    /* 0x04 */ void* unk4;
-    /* 0x08 */ void* unk8;
+    /* 0x00 */ void* nextPrim;
+    /* 0x04 */ void* depthOt;
+    /* 0x08 */ void* frontOt;
     /* 0x0C */ void* unkC;
 } vs_scratch_t;
 
@@ -38,9 +38,9 @@ typedef struct __attribute__((may_alias)) {
     void* overlayOrderingTable;
 } vs_scratch_MenuDraw;
 
-_Static_assert(__builtin_offsetof(vs_scratch_MenuDraw, primitiveCursor) == __builtin_offsetof(vs_scratch_t, unk0), "primitive cursor layout");
-_Static_assert(__builtin_offsetof(vs_scratch_MenuDraw, orderingTable) == __builtin_offsetof(vs_scratch_t, unk4), "ordering table layout");
-_Static_assert(__builtin_offsetof(vs_scratch_MenuDraw, overlayOrderingTable) == __builtin_offsetof(vs_scratch_t, unk8), "overlay ordering table layout");
+_Static_assert(__builtin_offsetof(vs_scratch_MenuDraw, primitiveCursor) == __builtin_offsetof(vs_scratch_t, nextPrim), "primitive cursor layout");
+_Static_assert(__builtin_offsetof(vs_scratch_MenuDraw, orderingTable) == __builtin_offsetof(vs_scratch_t, depthOt), "ordering table layout");
+_Static_assert(__builtin_offsetof(vs_scratch_MenuDraw, overlayOrderingTable) == __builtin_offsetof(vs_scratch_t, frontOt), "overlay ordering table layout");
 
 static inline vs_scratch_MenuDraw* vs_scratch_menu(void)
 {

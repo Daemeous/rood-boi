@@ -10,9 +10,9 @@ pub fn vs_effects_sourceWeaponBrightness(script: ?*v.vs_effects_EffectInstance, 
     const s = script.?;
     if (s.context.emitFrom.type == 4) {
         if (value != 0) {
-            c.vs_actors_setWeaponBrightnessOverride(@as(c_int, psx.conv(u8, s.context.emitFrom.value.unk0)), 1, value);
+            c.vs_actors_setWeaponBrightnessOverride(@as(c_int, psx.conv(u8, s.context.emitFrom.value.actor.actorWord)), 1, value);
         } else {
-            c.vs_actors_setWeaponBrightnessOverride(@as(c_int, psx.conv(u8, s.context.emitFrom.value.unk0)), 0, 0);
+            c.vs_actors_setWeaponBrightnessOverride(@as(c_int, psx.conv(u8, s.context.emitFrom.value.actor.actorWord)), 0, 0);
         }
     }
 }

@@ -12,8 +12,8 @@ pub fn vs_battle_aiResolveRouteGateExit(arg0: ?*v.func_800DFA54_t, arg1: ?*v.fun
     var i: c_int = 0;
     while (i < 8) : (i += 1) {
         const entry = psx.at(table, i * 2);
-        if (@as(c_int, psx.getBits(entry, "unk0_0")) == @as(c_int, src.unk0) and
-            @as(c_int, psx.getBits(entry, "unk0_5")) == @as(c_int, src.unk2))
+        if (@as(c_int, psx.getBits(entry, "tileX")) == @as(c_int, src.tileX) and
+            @as(c_int, psx.getBits(entry, "tileZ")) == @as(c_int, src.tileZ))
         {
             // Odd entries pair with the even entry below them, even with the one above.
             if ((i & 1) != 0) {
@@ -23,9 +23,9 @@ pub fn vs_battle_aiResolveRouteGateExit(arg0: ?*v.func_800DFA54_t, arg1: ?*v.fun
             }
             const partner = psx.at(table, i * 2 + 1);
             const dst = arg1.?;
-            dst.unk0 = psx.conv(u8, psx.getBits(partner, "unk0_0"));
-            dst.unk2 = psx.conv(u8, psx.getBits(partner, "unk0_5"));
-            dst.unk1 = psx.conv(u8, i >> 1);
+            dst.tileX = psx.conv(u8, psx.getBits(partner, "tileX"));
+            dst.tileZ = psx.conv(u8, psx.getBits(partner, "tileZ"));
+            dst.pairIndex = psx.conv(u8, i >> 1);
             return;
         }
     }

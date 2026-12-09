@@ -52,7 +52,7 @@ pub fn vs_field_initializeRoomEffects() callconv(.c) void {
                 psx.put(&entry.currentData, rec);
                 entry.isActive = @intFromBool(rec.startsInactive == 0);
                 entry.isUpdateEnabled = 1;
-                entry.unk3 = 0;
+                entry.reserved03 = 0;
                 entry.kindOrObjectCount = rec.kind;
                 rec.needsReset = 1;
                 const step: c_int = sizes[rec.kind];
@@ -78,7 +78,7 @@ pub fn vs_field_initializeRoomEffects() callconv(.c) void {
             entry.isActive = rec.active;
             entry.kindOrObjectCount = rec.count;
             entry.isUpdateEnabled = 1;
-            entry.unk3 = 0;
+            entry.reserved03 = 0;
             const scriptRecord: *align(1) v.vs_field_SwingEffectRecord = @ptrCast(rec);
             psx.put(&entry.currentData, scriptRecord);
             psx.put(&entry.originalData, scriptRecord);

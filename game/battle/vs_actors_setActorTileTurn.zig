@@ -11,11 +11,11 @@ pub fn vs_actors_setActorTileTurn(slot: c_int, target: ?*v.func_8006EBF8_t_field
     const actor = psx.at(v.g.vs_actors_actorRecords(), slot).* orelse return;
     const t = target.?;
 
-    var angle: c_int = @as(c_int, psx.getBits(t, "unk0_0")) -% @as(c_int, actor.instance.currentTileX);
-    const dz: c_int = @as(c_int, psx.getBits(t, "unk0_16")) -% @as(c_int, actor.instance.currentTileZ);
+    var angle: c_int = @as(c_int, psx.getBits(t, "tileX")) -% @as(c_int, actor.instance.currentTileX);
+    const dz: c_int = @as(c_int, psx.getBits(t, "tileZ")) -% @as(c_int, actor.instance.currentTileZ);
 
     if (angle == 0 and dz == 0) {
-        angle = @as(c_int, psx.getBits(t, "unk0_24")) *% 16;
+        angle = @as(c_int, psx.getBits(t, "facing")) *% 16;
     } else {
         angle = 0xC00 -% fixed_angle.atan2Angle(dz, angle);
         angle = @rem(angle, 4096);

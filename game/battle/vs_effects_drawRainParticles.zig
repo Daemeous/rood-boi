@@ -7,7 +7,7 @@ const weather_item = @import("common").weather_item;
 
 /// `ot + depth` with the C's 4-byte u_long entries.
 fn ordering(scratch: *v.vs_scratch_t, depth: c_int) ?*anyopaque {
-    return @ptrCast(psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.unk4).?))), depth));
+    return @ptrCast(psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.depthOt).?))), depth));
 }
 
 /// orig: vs_effects_drawRainParticles (pc/src/game/BATTLE/BATTLE.PRG/146C.c)

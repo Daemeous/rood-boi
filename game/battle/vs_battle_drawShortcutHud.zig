@@ -9,7 +9,7 @@ const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaq
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() ?*anyopaque {
-    return v.g.vs_scratch().unk0;
+    return v.g.vs_scratch().nextPrim;
 }
 
 /// PC_CLASSIC_SITE_ABILITY_ICONS after a draw: the classic-site record of what it drew.
@@ -18,7 +18,7 @@ fn classic(icons: *c.pc_classic_ability_icons, first: ?*anyopaque) void {
 }
 
 fn menuOt() [*c]c_uint {
-    return @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk8)));
+    return @ptrCast(@alignCast(psx.get(v.g.vs_scratch().frontOt)));
 }
 
 /// orig: vs_battle_drawShortcutHud (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)

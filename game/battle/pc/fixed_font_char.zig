@@ -68,7 +68,7 @@ pub fn fixedFontChar(cursor: *?*anyopaque, character: c_int, x: c_uint, y: c_uin
         var commands = [1]?*anyopaque{@constCast(command)};
         glyph_hook(@ptrCast(&commands), 1, @bitCast(glyph), @bitCast(x), @bitCast(y), @bitCast(x +% advance *% scale), @bitCast(advance));
     }
-    _ = cursor; // (the packet cursor is the items' markers': vs_scratch.unk0)
+    _ = cursor; // (the packet cursor is the items' markers': vs_scratch.nextPrim)
     publish(character, x, y, advance, scale, style);
     return @bitCast(x +% advance *% scale);
 }
@@ -76,5 +76,5 @@ pub fn fixedFontChar(cursor: *?*anyopaque, character: c_int, x: c_uint, y: c_uin
 /// orig: _printFixedWidthFontChar (pc/src/fixed_font.c)
 /// One glyph at x, y into the packets at the cursor.
 pub fn printFixedWidthFontChar(character: c_int, x: c_int, y: c_int, width: c_int, height: c_int, scale: c_int) callconv(.c) c_int {
-    return c.pc_fixed_font_char(&common.scratch.get().unk0, character, @bitCast(x), @bitCast(y), @bitCast(width), @bitCast(height), @bitCast(scale));
+    return c.pc_fixed_font_char(&common.scratch.get().nextPrim, character, @bitCast(x), @bitCast(y), @bitCast(width), @bitCast(height), @bitCast(scale));
 }

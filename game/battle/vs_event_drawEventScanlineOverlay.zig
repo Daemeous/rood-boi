@@ -8,7 +8,7 @@ const sprite_item = common.sprite_item;
 /// orig: vs_event_drawEventScanlineOverlay (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)
 /// Advances the stripe phase, adds a flat line primitive per shaded row to the ordering table, then sets the draw tpage.
 pub fn vs_event_drawEventScanlineOverlay() callconv(.c) void {
-    const ot = common.scratch.get().unk8;
+    const ot = common.scratch.get().frontOt;
 
     v.g.vs_event_scanlineOverlayFrame().* +%= 1;
 

@@ -72,8 +72,8 @@ glabel vs_battle_aiDispatchAiLocomotionMode
     addiu   $t1, $t1, %lo(vs_battle_aiSecondPerceptionTarget)
     lw      $a3, 0x0($t1)
     addiu   $v1, $zero, 0x1
-    lui     $a2, %hi(D_800F590C)
-    lw      $a2, %lo(D_800F590C)($a2)
+    lui     $a2, %hi(vs_battle_aiAttributeActorMask)
+    lw      $a2, %lo(vs_battle_aiAttributeActorMask)($a2)
 .L800E50E0:
     addiu   $a3, $a3, 0x1
     andi    $a3, $a3, 0xF

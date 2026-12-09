@@ -1,6 +1,6 @@
 /* The drawing leaves MENUF's screens and ENDING's MISSION COMPLETE screen share (renderTextures.h, MENUF's 3B8.c)
  * as typed draw items (pc/src/draw_items.h). They draw at depth -7, where their packets linked: 28 bytes before
- * vs_scratch.unk4. MENUF draws in the game's ordering table, which places an item with a marker packet; ENDING's frame
+ * vs_scratch.depthOt. MENUF draws in the game's ordering table, which places an item with a marker packet; ENDING's frame
  * is items alone. The includer sets PC_LEAF_TABLE to 1 or 0 first. */
 #ifndef VS_MENUF_LEAF_H
 #define VS_MENUF_LEAF_H

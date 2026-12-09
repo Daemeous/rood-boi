@@ -10,8 +10,8 @@ const c = @import("c_146C");
 pub fn vs_field_disableTrapAtPosition(arg0: ?*v.func_8006CE70_t) callconv(.c) void {
     const pos = arg0.?;
     const section_c = c.vs_field_findRoomTriggerAtTile(
-        @divTrunc(@as(c_int, psx.conv(i16, pos.unk0)), 128),
-        @divTrunc(@as(c_int, pos.unk4), 128),
+        @divTrunc(@as(c_int, pos.position.vx), 128),
+        @divTrunc(@as(c_int, pos.position.vz), 128),
         0,
     );
 

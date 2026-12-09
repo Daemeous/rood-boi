@@ -40,7 +40,7 @@ typedef struct {
     u_char red;
     u_char green;
     u_char blue;
-    u_char unk3;
+    u_char code;
 } D_800F4538_unk58_2;
 
 typedef struct {
@@ -182,7 +182,7 @@ typedef struct {
     short rotationX;
     short facing;
     short rotationZ;
-    short unk2A;
+    short reserved2a;
     short scaleX;
     short scaleY;
     short scaleZ;
@@ -254,7 +254,7 @@ typedef struct {
     u_int onLedge : 1;
     u_int wasOnLedge : 1;
     u_int isRunning : 1;
-    u_int unk5AC_16 : 1;
+    u_int animationEventFlag : 1;
     u_int unk5AC_17 : 1;
     u_int advanceRequested : 1;
     u_int unk5AC_19 : 1;
@@ -266,9 +266,9 @@ typedef struct {
     u_int unk5AC_25 : 2;
     u_int is8bitTexture : 1;
     u_int supportGimmick : 4;
-    u_char unk5B0_0 : 3;
+    u_char jumpProfileAndStarted : 3;
     u_char fastAnimation : 1;
-    u_char unk5B0_4 : 1;
+    u_char rootKeyPinned : 1;
     u_char holdsTextureSlots : 1;
     u_char unk5B0_6 : 2;
     u_char sequenceModelId;
@@ -321,8 +321,17 @@ typedef struct {
     u_int btSeqLbas[12];
     u_short chainAttackAnimationIds[12];
     u_int spSeqLbas[4];
-    int unk6BC[8];
-    int unk6DC;
+    struct {
+        int reserved6bc[4];
+        union {
+            struct {
+                u_short spSeqSizes[4];
+                int reserved6d4[2];
+            } layout;
+            u_short loadLengths[8];
+        } lengths;
+    } specialSequenceData;
+    int opaque6dc;
     u_char queuedAnimation;
     u_char queuedBlendFrames;
     u_char queuedStartFrame;
@@ -370,7 +379,7 @@ typedef struct {
     u_char runFrames;
     u_char slowTicks;
     D_800F4538_unk1848 turnState;
-    u_char unk1860;
+    u_char opaque1860;
     u_char unk1861;
     u_char unk1862;
     u_char unk1863;
@@ -560,7 +569,7 @@ typedef struct {
     char unk1;
     char unk2;
     char unk3;
-    int unk4;
+    int reserved4;
     char unk8_0 : 1;
     char unk8_1 : 1;
     char unk8_2 : 1;
@@ -596,7 +605,7 @@ typedef struct {
     short unk22;
     short rotationX;
     short rotationY;
-    int unk28;
+    int rotationZWord;
     short scaleX;
     short scaleY;
     short scaleZ;
@@ -609,9 +618,9 @@ typedef struct {
     int unk40;
     int unk44;
     int unk48;
-    int unk4C;
-    short unk50;
-    short unk52;
+    int lastPositionXY;
+    short lastPositionZ;
+    short savedRotationY;
     int baseColor;
     D_800F4538_unk58_2 tint;
     char tileX;
@@ -621,7 +630,22 @@ typedef struct {
     int savedTile;
     D_800F4538_unk64 palettePulse;
     D_800F45E0_unk68* model;
-    D_800F4538_t2 unk6C[42];
+    union {
+        struct {
+            MATRIX bones[5];
+            SVECTOR localRotation;
+        } transform;
+        struct {
+            u_char beforePalettes[6 * sizeof(D_800F4538_t2)];
+            u_short reference[16];
+            u_short current[16];
+        } palette;
+        struct {
+            u_char beforeInfo[8 * sizeof(D_800F4538_t2)];
+            D_800F4538_t2 info;
+        } object;
+        D_800F4538_t2 storage[42];
+    } modelData;
     u_int unk5AC_0 : 4;
     u_int unk5AC_4 : 2;
     u_int unk5AC_6 : 2;
@@ -667,7 +691,13 @@ typedef struct {
     void* unk5D4;
     void* unk5D8;
     void* unk5DC[4];
-    u_char unk5EC[0x52];
+    union {
+        u_char bytes[0x52];
+        struct {
+            u_char beforeRadius[0x50];
+            u_short slideRadius;
+        } slide;
+    } movementData;
     u_short unk63E;
     u_char unk640[8];
     int unk648;
@@ -699,7 +729,14 @@ typedef struct {
     int unk700;
     D_800F4538_unkC54 blendPose;
     D_800F4538_unkC54 pose;
-    u_char unk11A4[0x658];
+    union {
+        u_char bytes[0x658];
+        struct {
+            u_char beforePalettes[0x280];
+            u_short reference[0xA0];
+            u_short current[0xA0];
+        } clut;
+    } appearanceData;
     u_char unk17FC;
     u_char companionSlot;
     u_char unk17FE;
@@ -720,8 +757,8 @@ typedef struct {
     u_short unk184E;
     u_int unk1850;
     u_char unk1854[0x10];
-    D_800F4538_unk1864 unk1864;
-    int unk1868;
+    D_800F4538_unk1864 shadowBlend;
+    int savedPlacement;
     int unk187C;
 } D_800F45E0_t;
 

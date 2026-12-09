@@ -496,7 +496,7 @@ int vs_menu0_exec(u_char* state)
         }
 
         if (i > 0) {
-            vs_menu_frameworkActionSelection.unk2 = 0xA;
+            vs_menu_frameworkActionSelection.selectionKind = 0xA;
             vs_menu_frameworkActionSelection.executeAbility.s32 = i - 1;
             *state = exit;
         } else {
@@ -522,7 +522,7 @@ int vs_menu0_exec(u_char* state)
 
     case executeMagic:
         if (vs_mainmenu_ready() != 0) {
-            vs_menu_frameworkActionSelection.unk2 = 7;
+            vs_menu_frameworkActionSelection.selectionKind = 7;
             vs_battle_menuState.returnState = vs_battle_menuState.currentMenu;
             vs_battle_menuState.currentMenu = 1;
             *state = none;

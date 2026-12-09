@@ -14,10 +14,10 @@ pub fn vs_field_floorAndCeilingHeightsAt(x: c_int, z: c_int) callconv(.c) c_int 
     if (map != null and psx.conv(c_uint, x >> 7) < psx.conv(c_uint, @as(c_int, map.?.width))) {
         if (psx.conv(c_uint, z >> 7) < psx.conv(c_uint, @as(c_int, map.?.height))) {
             var tile: c_int = c.vs_field_sampleCollisionHeightCode(psx.conv(c_uint, x >> 5), z >> 5, 0);
-            tile = (((@as(c_int, map.?.unk4) -% ((tile & 0x7F) *% 2)) *% 8) & 0x7FFF) | ((tile & 0x80) << 8);
+            tile = (((@as(c_int, map.?.heightOrigin) -% ((tile & 0x7F) *% 2)) *% 8) & 0x7FFF) | ((tile & 0x80) << 8);
             halves[0] = psx.conv(u16, tile);
             tile = c.vs_field_sampleCollisionHeightCode(psx.conv(c_uint, x >> 5), z >> 5, 1);
-            var height: c_int = @as(c_int, map.?.unk4) -% (tile & 0x7F) *% 2;
+            var height: c_int = @as(c_int, map.?.heightOrigin) -% (tile & 0x7F) *% 2;
             height *%= 8;
             if (height > 0) {
                 tile = 0xF810;

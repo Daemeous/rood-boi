@@ -26,7 +26,7 @@ pub fn vs_actors_attachActorToParentBone(arg0: c_int, arg1: c_int, arg2: c_int, 
     temp_a0.instance.pitch = 0;
     temp_a0.instance.facing = 0;
     temp_a0.instance.roll = 0;
-    temp_a0.instance.unk2A = 0;
+    temp_a0.instance.reserved2a = 0;
     temp_a0.instance.turnFrames = 0;
     psx.setBits(&temp_a0.instance, "isAttached", 1);
 }

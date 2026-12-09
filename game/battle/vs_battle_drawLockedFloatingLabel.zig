@@ -31,7 +31,7 @@ pub fn vs_battle_drawLockedFloatingLabel(left: c_int, centerY: c_int, arg2: ?*v.
     const y1: c_int = centerY +% half;
 
     // The slot 20 bytes before the table the scratchpad names.
-    const ot = &foreground.before(psx.get(scratch.unk4).?).actorValueLabels;
+    const ot = &foreground.before(psx.get(scratch.depthOt).?).actorValueLabels;
 
     var i: usize = 0;
     while (i < 4) : (i += 1) {

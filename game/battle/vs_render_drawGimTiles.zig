@@ -11,15 +11,15 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
     const Count = *const fn () callconv(.c) c_int;
     const Layer = *const fn (c_int, c_int) callconv(.c) void;
     const image = image_arg.?;
-    var alpha: c_int = image.unk3;
+    var alpha: c_int = image.brightness;
     var semi: bool = undefined;
     var background: c_int = undefined; // set when color is nonzero, the only case that reads it
     const tiles: [*]align(1) u16 = @ptrCast(&image.imageTable[4]); // the PS1's image + 0x200: past the table's first four words
-    const scale: c_int = image.unkC & 0x3FFF;
-    const columns: c_int = @as(*const [2]u8, @ptrCast(&image.unk4))[0];
-    const rows: c_int = @as(*const [2]u8, @ptrCast(&image.unk4))[1];
+    const scale: c_int = image.scale & 0x3FFF;
+    const columns: c_int = @as(*const [2]u8, @ptrCast(&image.tileDimensions))[0];
+    const rows: c_int = @as(*const [2]u8, @ptrCast(&image.tileDimensions))[1];
     const image_start = psx.weak(Count, "pc_frame_count").?();
-    var j: c_int = @as(c_int, image.unk8) + 160;
+    var j: c_int = @as(c_int, image.x) + 160;
     const origin_x: c_int = j - 160;
     // The columns' x and the rows' y (the pad's top 0x400 held them; a count is a byte, so 256 entries each).
     var column_table: [256]i16 = undefined;
@@ -30,7 +30,7 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
     while (i <= columns) : (i += 1) {
         column_x[@intCast(i)] = psx.conv(i16, (((i * 2 - columns) *% scale) >> 7) +% j);
     }
-    j = @as(c_int, image.unkA) + 120;
+    j = @as(c_int, image.y) + 120;
     i = 0;
     while (i <= rows) : (i += 1) {
         row_y[@intCast(i)] = psx.conv(i16, (((i * 2 - rows) *% scale *% 15) >> 13) +% j);
@@ -99,7 +99,7 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
                 var vv: c_int = tile << 6;
                 const u: c_int = vv & 0xC0;
                 vv = (vv & 0x1F00) * 15;
-                const tpage: c_int = ((@as(c_int, psx.getBits(image, "unk0_2")) & 3) << 7) | (1 << 5) | (0x100 >> 4) | (((((@as(c_int, image.unk2) - 18) << 6) + ((tile >> 2) & 0x1C0)) & 0x3FF) >> 6);
+                const tpage: c_int = ((@as(c_int, psx.getBits(image, "is8Bit")) & 3) << 7) | (1 << 5) | (0x100 >> 4) | (((((@as(c_int, image.vramSlot) - 18) << 6) + ((tile >> 2) & 0x1C0)) & 0x3FF) >> 6);
                 const tpage_word: c_int = tpage | @as(c_int, @bitCast(@as(c_uint, 0xE1000000)));
                 // The tile's rectangle (64 x 15 texels) minus the boxes of the words: what is left of it, as pieces.
                 var pieces: [96][4]c_int = undefined;

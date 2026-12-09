@@ -21,7 +21,7 @@ pub fn vs_battle_queueHitDamageAndEquipmentWear(action: ?*v.vs_action_t, source:
     } else {
         psx.setBits(entity, "hpEffect", 1);
     }
-    if (entity.unk40 == 0) {
+    if (entity.kind == 0) {
         c.vs_battle_distributeHitLimbDamage(@ptrCast(action), @ptrCast(target), amount);
         if (target_stats.?.actorId != 0x80) {
             entity.inflictStatuses |= target_stats.?.statuses & 0x8000;

@@ -112,10 +112,8 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
             if (object.modelId == 0) return 0;
             object.modelId -%= 1;
             if (actor.?.modelId == 2) return loadSpecial(object, sectors, asset);
-            // The four leading words of unk6BC precede the special sequence lengths.
-            const SpecialSequences = extern struct { prefix: [4]i32, lengths: [8]u16 };
-            const seq: *const SpecialSequences = @ptrCast(&actor.?.unk6BC);
-            sectors.* = @as(c_uint, psx.at(&seq.lengths, object.modelId).* >> 11);
+            const lengths = &actor.?.specialSequenceData.lengths.loadLengths;
+            sectors.* = @as(c_uint, psx.at(lengths, object.modelId).* >> 11);
             if (sectors.* == 0) return -2;
             v.g.vs_content_legacySequenceFileLocation().lba = psx.conv(i32, psx.at(&actor.?.spSeqLbas, object.modelId).*);
             v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeapR(sectors.* << 11);

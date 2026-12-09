@@ -10,30 +10,30 @@ pub fn vs_effects_mapTrailFramebufferTexture(arg0: ?*v.func_800CF988_t, arg1: c_
     const a = arg0.?;
     var left: c_int = 320;
 
-    if (@as(c_int, a.unk8[0].unk4) < left) {
-        left = a.unk8[0].unk4;
+    if (@as(c_int, a.vertices[0].x) < left) {
+        left = a.vertices[0].x;
     }
 
-    if (@as(c_int, a.unk8[1].unk4) < left) {
-        left = a.unk8[1].unk4;
+    if (@as(c_int, a.vertices[1].x) < left) {
+        left = a.vertices[1].x;
     }
 
-    if (@as(c_int, a.unk8[2].unk4) < left) {
-        left = a.unk8[2].unk4;
+    if (@as(c_int, a.vertices[2].x) < left) {
+        left = a.vertices[2].x;
     }
 
-    if (@as(c_int, a.unk8[3].unk4) < left) {
-        left = a.unk8[3].unk4;
+    if (@as(c_int, a.vertices[3].x) < left) {
+        left = a.vertices[3].x;
     }
 
     left &= ~@as(c_int, 0x3F);
     const page: c_int = @divTrunc(left, 64);
     const frame_page: c_int = if ((v.g.vs_main_frameBuf().* & 1) != 0) page else page +% 5;
-    a.unk8[1].unkA = psx.conv(i16, frame_page | arg3 | 0x100);
+    a.vertices[1].textureWord = psx.conv(i16, frame_page | arg3 | 0x100);
     const offset: c_int = arg1 -% left;
 
-    c.vs_effects_clampTrailTexturePoint(offset, arg2, @as(*align(1) c_int, @ptrCast(&a.unk8[0].unk4)).*, &a.unk8[0].unk8);
-    c.vs_effects_clampTrailTexturePoint(offset, arg2, @as(*align(1) c_int, @ptrCast(&a.unk8[1].unk4)).*, &a.unk8[1].unk8);
-    c.vs_effects_clampTrailTexturePoint(offset, arg2, @as(*align(1) c_int, @ptrCast(&a.unk8[2].unk4)).*, &a.unk8[2].unk8);
-    c.vs_effects_clampTrailTexturePoint(offset, arg2, @as(*align(1) c_int, @ptrCast(&a.unk8[3].unk4)).*, &a.unk8[3].unk8);
+    c.vs_effects_clampTrailTexturePoint(offset, arg2, @as(*align(1) c_int, @ptrCast(&a.vertices[0].x)).*, &a.vertices[0].uv);
+    c.vs_effects_clampTrailTexturePoint(offset, arg2, @as(*align(1) c_int, @ptrCast(&a.vertices[1].x)).*, &a.vertices[1].uv);
+    c.vs_effects_clampTrailTexturePoint(offset, arg2, @as(*align(1) c_int, @ptrCast(&a.vertices[2].x)).*, &a.vertices[2].uv);
+    c.vs_effects_clampTrailTexturePoint(offset, arg2, @as(*align(1) c_int, @ptrCast(&a.vertices[3].x)).*, &a.vertices[3].uv);
 }

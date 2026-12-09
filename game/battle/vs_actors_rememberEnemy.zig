@@ -30,10 +30,10 @@ pub fn vs_actors_rememberEnemy(arg0: c_int, arg1: c_int) callconv(.c) void {
     entry.statuses = stats.statuses;
 
     if ((psx.conv(c_uint, c.vs_actors_actorStateFlags(arg0)) & 0x0100_0000) != 0) {
-        entry.unk1 = psx.conv(u8, arg1);
+        entry.isHidden = psx.conv(u8, arg1);
         entry.currentHP = 1;
     } else {
-        entry.unk1 = psx.conv(u8, arg1);
+        entry.isHidden = psx.conv(u8, arg1);
     }
 
     entry.aiFlags = c.vs_battle_aiPackActorAiPersistenceFlags(arg0);

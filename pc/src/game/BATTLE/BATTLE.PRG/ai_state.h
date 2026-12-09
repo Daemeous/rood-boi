@@ -123,7 +123,7 @@ typedef struct {
         } bits;
     } flags;
     char unkC[8];
-    short unk14;
+    short facingOffset;
     char unk16[6];
     SVECTOR position;
     short unk24;
@@ -161,7 +161,7 @@ typedef union {
 
 typedef struct {
     u_int position;
-    u_int unk4;
+    u_int zAndPad;
 } actorUpdatePoint;
 
 typedef union {
@@ -200,9 +200,9 @@ typedef struct {
 } func_800DCAA0_t;
 
 typedef struct {
-    u_char unk0;
-    u_char unk1;
-    u_char unk2;
+    u_char tileX;
+    u_char pairIndex;
+    u_char tileZ;
 } func_800DFA54_t;
 
 typedef struct {
@@ -215,7 +215,7 @@ typedef struct {
 
 typedef struct {
     int unk0;
-    u_int unk4;
+    u_int readinessWord;
 } func_800E78F4_t2;
 
 typedef struct {
@@ -309,7 +309,7 @@ typedef struct {
 
 typedef struct {
     int unk0;
-    u_short unk4;
+    u_short savedFlags;
 } func_800E5A74_t;
 
 typedef struct {
@@ -322,20 +322,20 @@ typedef struct {
 
 typedef struct {
     char unk0[0x38];
-    func_800E5568_t unk38;
+    func_800E5568_t weaponRange;
 } func_800E5698_t2;
 
 typedef struct {
-    u_short unk0_0 : 5;
-    u_short unk0_5 : 5;
-    u_short unk0_10 : 6;
+    u_short tileX : 5;
+    u_short tileZ : 5;
+    u_short reservedBits10 : 6;
 } D_800F5910_t;
 
 typedef struct {
-    short unk0;
-    short unk1;
-    short unk2;
-    short unk3;
+    short x;
+    short y;
+    short z;
+    short id;
 } func_8008D2C0_t;
 
 typedef struct {
@@ -355,17 +355,17 @@ typedef struct D_800F58BC_t {
     u_char allowsNonSpellActions;
     u_char unkB;
     u_char unkC;
-    u_char unkD; /* the most that can engage at once */
+    u_char engagementLimit; /* the most that can engage at once */
     u_char closedGates; /* the room flags (vs_battle_aiClearAiContactOccupancy / vs_battle_aiSetAiContactOccupancy) */
     u_char unkF;
-    u_short unk10; /* the actors engaged, one bit each */
-    u_char unk12; /* how many */
+    u_short engagedActorMask; /* the actors engaged, one bit each */
+    u_char engagedActorCount; /* how many */
     u_char unk13;
     int flightCeiling; /* the height limit */
-    u_short unk18; /* the encounter clock */
+    u_short readinessLevel; /* the encounter clock */
     char reserved1a[2];
     vs_battle_aiState* engagedHead; /* the engaged list: first, last */
-    vs_battle_aiState* unk20;
+    vs_battle_aiState* engagedCursor;
     int approachMoves;
     vs_battle_actor* registered[4];
     u_short cells[]; /* 0x400 cell flags; the heights are at cells + 0x400 */
@@ -411,15 +411,15 @@ typedef struct {
     char unk1;
     u_char hitThreshold;
     char unk3[0x3D];
-    int unk40;
+    int kind;
 } func_800DEB10_t;
 
 typedef struct {
     u_short actionId;
     char unk2[2];
-    u_char unk4;
+    u_char sourceActor;
     char unk5[0x3F];
-    int unk44;
+    int sourceKind;
     char unk48[2];
     u_short targetCount;
     func_800DEB10_t targets[0];
@@ -440,7 +440,7 @@ typedef struct vs_battle_aiState {
     u_char unk15;
     /* 0x16 */ signed char target16;
     /* 0x17 */ u_char maxActionCost;
-    /* 0x18 */ u_char unk18;
+    /* 0x18 */ u_char alerted;
     /* 0x19 */ u_char f19;
     /* 0x1a */ u_char f1A;
     /* 0x1b */ u_char dead;
@@ -449,10 +449,10 @@ typedef struct vs_battle_aiState {
     char unk1E[0x2];
     /* 0x20 */ u_char flag20;
     /* 0x21 */ u_char f21;
-    /* 0x22 */ u_char unk22;
+    /* 0x22 */ u_char ageInactiveHostileTargets;
     /* 0x23 */ u_char f23;
     /* 0x24 */ u_char f24;
-    /* 0x25 */ u_char unk25;
+    /* 0x25 */ u_char ignorePerceptionReach;
     /* 0x26 */ u_char allowFallback;
     /* 0x27 */ u_char flag27;
     u_char unk28;
@@ -462,7 +462,7 @@ typedef struct vs_battle_aiState {
     /* 0x2c */ u_char f2C;
     /* 0x2d */ u_char f2D;
     u_char unk2E;
-    /* 0x2f */ u_char unk2F;
+    /* 0x2f */ u_char alertRule;
     /* 0x30 */ u_char f30;
     /* 0x31 */ u_char f31;
     /* 0x32 */ u_char f32;
@@ -473,8 +473,8 @@ typedef struct vs_battle_aiState {
     /* 0x40 */ u_short targetMemoryFrames;
     /* 0x42 */ short options;
     /* 0x44 */ u_char timer44;
-    /* 0x45 */ u_char unk45;
-    /* 0x46 */ u_short unk46;
+    /* 0x45 */ u_char detourStepFrames;
+    /* 0x46 */ u_short stallFrames;
     /* 0x48 */ union { targetMovementPoint targetMovementPoint; vs_battle_movementPosition movementPosition; int target48; } previous48;
     /* 0x4c */ union { SVECTOR v; short xyz[3]; movementStepPosition step; obstructionVector obstruction; int word[2]; } position;
     /* 0x54 */ vs_battle_actor* actor;
@@ -599,8 +599,8 @@ typedef struct vs_battle_aiState {
     /* 0x168 */ union { u_int destination; directionalCachePoint directionalCachePoint; targetMovementPoint targetMovementPoint; terrainMovementPoint terrainMovementPoint; vs_battle_movementPosition movementPosition; candidateMovementWord candidateMovementWord; stuckMovementPosition stuckMovementPosition; } destination168;
     char unk16C[0x4];
     /* 0x170 */ union { int nextView; vs_battle_movementPosition movementPosition; } next;
-    /* 0x174 */ u_int unk174;
-    /* 0x178 */ u_short unk178;
+    /* 0x174 */ u_int destinationXY;
+    /* 0x178 */ u_short destinationZ;
     /* 0x17a */ u_short unk17A;
     /* 0x17c */ int moveX;
     /* 0x180 */ int moveZ;

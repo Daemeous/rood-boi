@@ -182,13 +182,13 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                             if (index != 0) {
                                 return 3;
                             }
-                            const jump_flags = psx.getBits(actor, "unk5B0_0");
+                            const jump_flags = psx.getBits(actor, "jumpProfileAndStarted");
                             if (@divTrunc(distance, 4096) >= @as(c_int, actor.runSpeed)) {
                                 if ((jump_flags & 4) == 0) {
                                     distance = @as(c_int, actor.walkSpeed) << 12;
                                 }
                             } else {
-                                psx.setBits(actor, "unk5B0_0", jump_flags & 3);
+                                psx.setBits(actor, "jumpProfileAndStarted", jump_flags & 3);
                             }
                             const moveType: c_int = @as(c_int, psx.getBits(body(actor), "movementMode"));
                             if (moveType != 0) {
@@ -640,7 +640,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             const fast = distance >= @as(c_int, actor.runSpeed);
             const jump_profile: u3 = if (fast) 2 else 1;
             const jump_started: u3 = @intFromBool(fast);
-            psx.setBits(actor, "unk5B0_0", jump_profile | (jump_started << 2));
+            psx.setBits(actor, "jumpProfileAndStarted", jump_profile | (jump_started << 2));
             psx.setBits(body(actor), "supportLayer", 0);
             return 3;
         }

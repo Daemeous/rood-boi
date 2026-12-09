@@ -619,7 +619,7 @@ void vs_battle_aiSelectActionMovementMode(void* state);
 
 
 extern unsigned short (*vs_battle_aiTileFlagMap)[32];
-extern unsigned D_800F590C;
+extern unsigned vs_battle_aiAttributeActorMask;
 extern int vs_battle_aiSecondPerceptionTarget;
 extern void vs_battle_aiCacheActorAiWorkingState(void); /* pc/src/actor_update.c */
 extern void vs_battle_aiUpdatePerceivingActor(void);

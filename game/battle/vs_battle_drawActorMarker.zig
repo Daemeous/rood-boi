@@ -51,7 +51,7 @@ pub fn vs_battle_drawActorMarker(actor: c_int, kind_arg: c_int) callconv(.c) voi
         } else if (z >= 2048) {
             z = 2047;
         }
-        const ot = slot(&common.scratch.get().unk4) + @as(usize, @intCast(z)); // 64 <= z < 2048
+        const ot = slot(&common.scratch.get().depthOt) + @as(usize, @intCast(z)); // 64 <= z < 2048
         side = (flagsWord.* >> @truncate(@as(c_uint, @bitCast(actor)))) & 1;
 
         record.draw = 1;
@@ -144,7 +144,7 @@ pub fn vs_battle_drawActorMarker(actor: c_int, kind_arg: c_int) callconv(.c) voi
             depth = projected.ir0;
             side = @bitCast(projected.flag);
             v.g.pc_gte_anchored().* -%= 1;
-            const ot = slot(&common.scratch.get().unk4);
+            const ot = slot(&common.scratch.get().depthOt);
             position.vx = psx.conv(i16, @as(c_int, position.vx) -% 8);
             position.vy = psx.conv(i16, @as(c_int, position.vy) -% 8);
             const xy = packed_xy(&position);

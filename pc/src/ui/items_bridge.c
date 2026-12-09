@@ -1629,7 +1629,7 @@ void pc_ui_items_cast(int go)
     vs_menu_frameworkActionSelection.executeAbility.u16[1] = (short)vs_main_inventory.misc[vs_battle_miscItemInvoked].id;
     /* vs_menu3_exec: row 3, then state 12 */
     vs_battle_menuState.executeAbilityType = 13;
-    vs_menu_frameworkActionSelection.unk2 = 8;
+    vs_menu_frameworkActionSelection.selectionKind = 8;
     vs_battle_menuState.returnState = TOP_LEVEL_ITEMS;
 }
 

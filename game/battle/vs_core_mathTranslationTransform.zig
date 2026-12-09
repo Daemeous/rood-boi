@@ -10,7 +10,7 @@ pub fn vs_core_mathTranslationTransform(arg0: ?*v.SVECTOR, arg1: ?*v.func_800CFE
     c.vs_core_mathIdentityRotation(@ptrCast(arg1));
     const vector = arg0.?;
     const record = arg1.?;
-    record.unk14.vx = psx.conv(i32, vector.vx);
-    record.unk14.vy = psx.conv(i32, vector.vy);
-    record.unk14.vz = psx.conv(i32, vector.vz);
+    record.translation.vx = psx.conv(i32, vector.vx);
+    record.translation.vy = psx.conv(i32, vector.vy);
+    record.translation.vz = psx.conv(i32, vector.vz);
 }

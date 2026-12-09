@@ -13,17 +13,17 @@ const psx = @import("common").psx;
 pub fn leaveEncounter(state: *ai.vs_battle_aiState) callconv(.c) void {
     const room = v.g.vs_battle_aiRoomAiState().*.?;
     const id: c_int = state.id;
-    const mask: c_uint = room.unk10;
+    const mask: c_uint = room.engagedActorMask;
     // id >= 32 is undefined in C; the x86 shift takes the count modulo 32.
     const bit: c_uint = @as(c_uint, 1) << @truncate(@as(c_uint, @bitCast(id)));
     if (mask & bit == 0) return;
-    room.unk10 = psx.conv(u16, mask -% bit);
+    room.engagedActorMask = psx.conv(u16, mask -% bit);
     state.timer8E = 0;
     const first: *ai.vs_battle_actor = @ptrCast(@alignCast(v.g.vs_battle_actors()[0].?));
     const second = first.next;
     state.timer98 = if (second != null and second.?.next == null) 0 else 0x30;
     state.timer = 90;
     c.vs_battle_aiUnlinkEngagedActor(state);
-    room.unk12 -%= 1;
+    room.engagedActorCount -%= 1;
     c.vs_battle_aiSetActorAwarenessIndicator(id, 0);
 }

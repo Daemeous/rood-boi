@@ -24,7 +24,7 @@ pub fn vs_effects_tickEffectTimeline(arg0: ?*v.vs_effects_EffectInstance, arg1: 
                 4 => c.vs_effects_tickRendererTrack(@ptrCast(self), @ptrCast(temp_a1)),
                 5 => c.vs_effects_tickVibrationTrack(@ptrCast(self), @ptrCast(temp_a1)),
                 6 => c.vs_effects_tickSourceActorColourTrack(@ptrCast(self), @ptrCast(temp_a1)),
-                7 => c.vs_effects_tickTargetActorColourTrack(@ptrCast(self), @ptrCast(temp_a1), @as(c_int, psx.get(self.context.timeline).?.unk1) & 2),
+                7 => c.vs_effects_tickTargetActorColourTrack(@ptrCast(self), @ptrCast(temp_a1), @as(c_int, psx.get(self.context.timeline).?.flags) & 2),
                 8 => c.vs_effects_tickOtherActorColourTrack(@ptrCast(self), @ptrCast(temp_a1)),
                 9 => c.vs_effects_tickSceneColourTrack(@ptrCast(self), @ptrCast(temp_a1)),
                 10 => c.vs_effects_tickBackgroundColourTrack(@ptrCast(self), @ptrCast(temp_a1)),
@@ -40,7 +40,7 @@ pub fn vs_effects_tickEffectTimeline(arg0: ?*v.vs_effects_EffectInstance, arg1: 
         if (psx.get(self.context.timeline) == null) return;
     }
     const timeline = psx.get(self.context.timeline).?;
-    if ((timeline.unk1 & 1) == 0) {
+    if ((timeline.flags & 1) == 0) {
         timeline.frame +%= 1;
     }
 }

@@ -13,10 +13,10 @@ pub fn vs_battle_previewActionAgainstLimb(action: c_int, actorIndex: c_int, targ
 
     sp10.targets[0].target.targetActor = psx.conv(u8, targetActor);
     sp10.actionIndex = psx.conv(u16, action);
-    sp10.primaryTarget.unk40 = 0;
+    sp10.primaryTarget.kind = 0;
     sp10.primaryTarget.target.targetActor = psx.conv(u8, actorIndex);
     sp10.targetCount = 1;
-    sp10.targets[0].unk40 = 0;
+    sp10.targets[0].kind = 0;
     sp10.targets[0].target.targetLimb = psx.conv(i8, targetLimb);
 
     c.vs_battle_resolveActionTargets(action, @ptrCast(arg4), @ptrCast(&sp10), 0);

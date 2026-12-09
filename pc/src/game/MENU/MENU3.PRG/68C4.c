@@ -121,7 +121,7 @@ void _populateDataSlot(int wepId, int material)
     objData.modelId = wepId;
     objData.destination = vs_battle_characterState->equipmentModels[index];
     objData.actorId = 0;
-    objData.unk11 = var_a3;
+    objData.asset.attachmentSlot = var_a3;
     objData.material = material;
 
     vs_battle_populateDataSlot(&objData);

@@ -10,7 +10,7 @@ const Layer = *const fn (c_int, c_int) callconv(.c) void;
 /// orig: vs_render_drawGimFramebufferFade (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Draws the image's two frame sprites, offset by the frame buffer's x position.
 pub fn vs_render_drawGimFramebufferFade(gim: ?*v.gim_t, arg1: c_int, prims: [*c]c_uint) callconv(.c) void {
-    const temp_s0: c_int = @as(c_int, gim.?.unk3);
+    const temp_s0: c_int = @as(c_int, gim.?.brightness);
 
     if (temp_s0 == 0x80) {
         c.vs_render_drawGimTiles(@ptrCast(gim), arg1, prims);

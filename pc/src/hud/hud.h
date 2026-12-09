@@ -51,22 +51,22 @@ enum { PC_HUD_NONE = 0, PC_HUD_STATUS = 1, PC_HUD_CHAIN, PC_HUD_BUFF, PC_HUD_DAM
  * (vs_render_drawGimLayer; its tiled drawer, vs_render_gimLayerDrawRoutines[0]: the others stay the game's). target_row: a row of the
  * targeting list (58578.c vs_battle_drawSphereTargetLabel: a part's name by the raw printer, its plate; its fade stepped by the
  * game), in the slot the game linked it into. target_line: a selected row's leader lines (vs_battle_drawRightTargetLabelLink, vs_battle_drawLeftTargetLabelLink:
- * from the part's point to the row, swept in by their age), in vs_scratch.unk8. target_marker: the area target's
- * marker (vs_battle_drawSpherePositionCursor: the brackets' quads, its sprites, one pulsing), in vs_scratch.unk4 - 4. menu_background,
+ * from the part's point to the row, swept in by their age), in vs_scratch.frontOt. target_marker: the area target's
+ * marker (vs_battle_drawSpherePositionCursor: the brackets' quads, its sprites, one pulsing), in vs_scratch.depthOt - 4. menu_background,
  * menu_command, menu_row, menu_cursor, menu_tabs: MAINMENU's shared frame (58EC.c; every menu screen's): the
  * background's four sprites (its own slot), the command title's sprite, a row of vs_battle_menuItems (its window,
- * label, counts and icons in vs_scratch.unk8 - 4 .. + 12), the pointing hand and the tab arrows (vs_scratch.unk8).
+ * label, counts and icons in vs_scratch.frontOt - 4 .. + 12), the pointing hand and the tab arrows (vs_scratch.frontOt).
  * option_value: a row's value in our Option pages (pc/src/ui/classic_options.c, the game's printers and gauge, in
- * vs_scratch.unk8 - 4 and + 8). items_category, items_status_button: the Items screen's own (MENU3): its eight
- * category icons (items0.h _renderItemCategory: vs_scratch.unk4 and, the selected one raised, unk8) and the STATUS
- * strip (16C.c: the button's window, vs_scratch.unk4 - 12; the Square button and the word, unk8). equip_stats,
+ * vs_scratch.frontOt - 4 and + 8). items_category, items_status_button: the Items screen's own (MENU3): its eight
+ * category icons (items0.h _renderItemCategory: vs_scratch.depthOt and, the selected one raised, unk8) and the STATUS
+ * strip (16C.c: the button's window, vs_scratch.depthOt - 12; the Square button and the word, unk8). equip_stats,
  * dp_pp_bars: MAINMENU's equipment panels (C48.c) as Items draws them (its status views, its Equip menus): the stats
- * panel (vs_mainMenu_renderEquipStats: its words and numbers in vs_scratch.unk4 - 24) and the DP / PP bars
+ * panel (vs_mainMenu_renderEquipStats: its words and numbers in vs_scratch.depthOt - 24) and the DP / PP bars
  * (vs_mainMenu_renderDpPpBars: words, digits and gauges in unk4 - 12). gem_slots: a grip's status view's gem icon
  * and slot count (items1.h: unk8 + 4, unk8). stat_page: the class / affinity / type table (C48.c _renderStatPage:
- * its rows' numbers, names, gauges and tiles, the shaded lines, vs_scratch.unk4 - 12; the Square button and the
+ * its rows' numbers, names, gauges and tiles, the shaded lines, vs_scratch.depthOt - 12; the Square button and the
  * header's glyphs, unk4 - 16). ok_mark: the pulsing OK beside a menu's last choice (MENUC _drawOk, MENUD's top menu:
- * vs_scratch.unk4 - 12). storage_buttons, storage_counts: Storage's (MENUD) button strip (its windows, unk4 - 12; the
+ * vs_scratch.depthOt - 12). storage_buttons, storage_counts: Storage's (MENUD) button strip (its windows, unk4 - 12; the
  * buttons and words, unk8) and its category counts (the strip's or the top menu's, unk8). loot_capacities: Loot's
  * (MENUB) capacities strip (the bag's counts, its windows, unk4 - 12, buttons and words, unk8). discard_count: a misc
  * item's discard amount (items1.h _discardMenu, MENUD's copy: three digits in the text boxes' font, unk8). rename_grid,
@@ -187,7 +187,7 @@ typedef struct {
     struct { int screen, phase, uploads; } menuf_load; /* menuf_load: pc_classic_menuf_load's, the uploads recorded */
     struct { int yaw, pitch, distance, gx, gy, pan[3], epoch; } map_rooms; /* map_rooms: pc_classic_map_rooms's */
     struct { int yaw, slide; } minimap; /* minimap: pc_classic_minimap's */
-    int items_slot; /* items_category: the dim icons' slot (bytes from vs_scratch.unk4) */
+    int items_slot; /* items_category: the dim icons' slot (bytes from vs_scratch.depthOt) */
     int items_step, items_highlight, items_selected, items_on_row; /* items_category: pc_classic_items_category's;
                                                                     * items_status_button: items_step its slide (row),
                                                                     * items_highlight its state */
@@ -295,7 +295,7 @@ enum {
                           * a, b the tile's place, c, d its size */
     PC_HUD_CMD_LEADER,   /* a target row's leader line by the game's routine (vs_battle_drawRightTargetLabelLink; b 1: vs_battle_drawLeftTargetLabelLink, the left
                           * half's) as vs_battle_drawSphereTargetLabel calls it: x, y its start, c, d where it meets the row, a the count
-                          * (its sweep); in the kind's slot (the routine's vs_scratch.unk8) */
+                          * (its sweep); in the kind's slot (the routine's vs_scratch.frontOt) */
     PC_HUD_CMD_QUAD,     /* a textured four-point polygon as the label loop's draws build theirs (POLY_FT4: the
                           * numbers, buffs): a the page word (with its blending), b the CLUT word, c, d its u, v;
                           * x, y, w x h on the screen; font, align the texels' w x h; color the colour word (PS1
@@ -352,14 +352,14 @@ typedef struct {
     int fade_on, fade_a0, fade_a1; /* d.fade: opacity (0..255) at its two screen lines */
     float fade_y0, fade_y1;
     int opacity;             /* 1..255 of 256: drawn at that opacity over what is behind it (d.opacity: a fade); 0 none */
-    int layer;               /* the ordering-table slot (bytes from vs_scratch.unk4, d.layer); PC_HUD_LAYER_KIND: the
+    int layer;               /* the ordering-table slot (bytes from vs_scratch.depthOt, d.layer); PC_HUD_LAYER_KIND: the
                               * kind's own */
     int edge;                /* d.anchor when the command was made (PC_HUD_ANCHOR_*), -1: the element's (read by the draws made at once) */
 } pc_hud_classic_cmd;
 #define PC_HUD_LAYER_KIND (-0x7FFF)
 #define PC_HUD_LAYER_UNK8 (-0x7FFE) /* resolve the actual scratchpad OT pointer each draw */
 #define PC_HUD_LAYER_ELEMENT (-0x7FFD) /* the element's own slot, as the game linked it (an emote's depth) */
-#define PC_HUD_LAYER_UNK8_AT(bytes) (-0x7F00 + (bytes)) /* vs_scratch.unk8 + bytes (-64..64), resolved each draw */
+#define PC_HUD_LAYER_UNK8_AT(bytes) (-0x7F00 + (bytes)) /* vs_scratch.frontOt + bytes (-64..64), resolved each draw */
 #define PC_HUD_LAYER_IS_UNK8_AT(layer) ((layer) >= -0x7F40 && (layer) <= -0x7EC0)
 #define PC_HUD_CLASSIC_COMMANDS 512 /* (MENUF's congratulations: about 270, the stat wheel's lines) */
 /* lua_api_hud.cpp: the claim on the element just recorded draws in the classic flavour;

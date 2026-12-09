@@ -115,7 +115,7 @@ Unless the notes say otherwise, a hit on any of these means corrupt data, or a s
 | effect_particles.c:22 | invalid particle color curve | a | only curve index ≥ 32 is left (corrupt effect data). Size 0 is now translated |
 | effect_particles.c:129 | unknown particle sprite command | a | effect script data |
 | battle_helpers.c:13 | battle zero-fill invalid span | a | |
-| battle_helpers.c:185/229 | actor evaluation / stat snapshot with empty actor list | a | the AI driver only runs with actors present (D_800F590C); Ashley is always listed |
+| battle_helpers.c:185/229 | actor evaluation / stat snapshot with empty actor list | a | the AI driver only runs with actors present (vs_battle_aiAttributeActorMask); Ashley is always listed |
 | battle_helpers.c:358/373 | candidate sort > 256 / shuffle > 16 | a | candidate list bounds |
 | battle_helpers.c:448 | AI driver with no active actors | a | the original spins forever (hang) |
 | battle_movement.c:190 | actor engagement read outside guest RAM | a | unaligned or non-RAM address: a PS1 address or bus error |

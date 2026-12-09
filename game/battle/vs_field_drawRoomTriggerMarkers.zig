@@ -19,7 +19,7 @@ pub fn vs_field_drawRoomTriggerMarkers() callconv(.c) void {
             i +%= 1;
             s3 = psx.at(s3, 1);
         }) {
-            if (v.g.vs_main_stateFlags().floorTrapsDisabled20 == 0 and v.g.vs_main_stateFlags().floorTrapsDisabled40 == 0 and s3.unkA != 0) {
+            if (v.g.vs_main_stateFlags().floorTrapsDisabled20 == 0 and v.g.vs_main_stateFlags().floorTrapsDisabled40 == 0 and s3.parameter.activation != 0) {
                 var j: c_int = 0;
                 while (j < (v.g.vs_gametime_tickspeed().* *% 2)) : (j +%= 1) {
                     if (@as(i8, @bitCast(s3.markerFade)) >= 0) {

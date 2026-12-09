@@ -88,7 +88,7 @@ typedef struct {
     u_int key;
     saveFileSubInfo_t summary;
     char unk44[0x1C];
-    char unk60[0x20];
+    char iconHeaderBytes[0x20];
 } saveFileInfo_t;
 
 enum fileMenuElementState_e {
@@ -119,7 +119,7 @@ typedef struct {
 
 typedef struct {
     u_short locationCluts[2][256];
-    char unk400[7][32];
+    char fileIconPalettes[7][32];
     char fileIconBitmaps[7][128];
     char unk860[7][128];
     char unkBE0[8][128];
@@ -337,7 +337,7 @@ static void _packageGameSaveData(int targetFile)
         tail[14] += (vs_main_gametime.t.s % 10) << 8;
     }
     tail[15] = 0;
-    _rMemcpy(save->cardArt.iconPalette, _mcData->unk400[targetFile], sizeof save->cardArt.iconPalette);
+    _rMemcpy(save->cardArt.iconPalette, _mcData->fileIconPalettes[targetFile], sizeof save->cardArt.iconPalette);
     _rMemcpy(save->cardArt.iconPixels, _mcData->fileIconBitmaps[targetFile], sizeof save->cardArt.iconPixels);
     _nativePendingStorage = resident;
     if (resident) {

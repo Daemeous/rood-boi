@@ -38,8 +38,8 @@ pub fn tileEnterable(state: *ai.vs_battle_aiState, tile: c_uint) callconv(.c) c_
         var position: c_uint = undefined;
         var depth: c_uint = undefined;
         if (id != 0 and (psx.getBits(&model.instance, "movementMode") != 0 or psx.getBits(&model.instance, "locomotionState") != 0)) {
-            position = other.unk174;
-            depth = other.unk178;
+            position = other.destinationXY;
+            depth = other.destinationZ;
         } else {
             const at = &model.instance.position;
             position = @bitCast([2]i16{ at.vx, at.vy });

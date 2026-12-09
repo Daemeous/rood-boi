@@ -14,7 +14,7 @@ pub fn vs_battle_aiUpdateCandidateHitWeight(arg0: ?*v.func_800DCAA0_t) callconv(
 
     while (i < @as(c_int, table.targetCount)) : (i +%= 1) {
         const entry = psx.at(&table.targets, i);
-        if (entry.unk40 == 0 and id == @as(c_int, entry.targetActor)) {
+        if (entry.kind == 0 and id == @as(c_int, entry.targetActor)) {
             threshold = @as(c_int, entry.hitThreshold);
             break;
         }

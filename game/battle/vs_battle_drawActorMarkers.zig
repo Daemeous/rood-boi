@@ -11,7 +11,7 @@ const site_emote: c_int = 15;
 
 /// The packet cursor.
 fn scratchPtr() ?*anyopaque {
-    return common.scratch.get().unk0;
+    return common.scratch.get().nextPrim;
 }
 
 /// orig: vs_battle_drawActorMarkers (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)

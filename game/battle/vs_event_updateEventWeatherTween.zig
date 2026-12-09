@@ -16,9 +16,9 @@ pub fn vs_event_updateEventWeatherTween() callconv(.c) void {
         const temp_lo: i16 = psx.conv(i16, step);
         const t: c_int = temp_lo;
         s.windDirection = psx.conv(i16, (@as(c_int, s.startWindDirection) +% ((@as(c_int, s.deltaWindDirection) *% t) >> 12)) & 0xFFF);
-        s.unkA = psx.conv(i16, @as(c_int, s.unkC) +% ((@as(c_int, s.unkE) *% t) >> 12));
+        s.windStrength = psx.conv(i16, @as(c_int, s.startWindStrength) +% ((@as(c_int, s.deltaWindStrength) *% t) >> 12));
         s.intensity = psx.conv(i16, @as(c_int, s.startIntensity) +% ((@as(c_int, s.deltaIntensity) *% t) >> 12));
-        c.vs_field_setWeatherWindAngles(@as(c_int, s.windDirection), @as(c_int, s.unkA));
+        c.vs_field_setWeatherWindAngles(@as(c_int, s.windDirection), @as(c_int, s.windStrength));
         c.vs_field_setWeatherIntensity(@as(c_int, s.intensity));
         if (s.elapsedFrames == s.durationFrames) {
             s.durationFrames = 0;

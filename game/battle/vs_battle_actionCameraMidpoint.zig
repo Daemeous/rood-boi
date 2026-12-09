@@ -14,7 +14,7 @@ pub fn vs_battle_actionCameraMidpoint(arg0: ?*v.SVECTOR) callconv(.c) void {
 
     c.vs_actors_getBoneEndpointByIndex(@as(c_int, temp_s0.primaryTarget.target.targetActor), 0, psx.cptr(c.SVECTOR, &sp10), 0);
     if (temp_s0.targetCount != 0) {
-        if (temp_s0.targets[0].unk40 == 0) {
+        if (temp_s0.targets[0].kind == 0) {
             c.vs_battle_actionTargetLimbPosition(
                 @as(c_int, temp_s0.targets[0].target.targetActor),
                 @as(c_int, temp_s0.targets[0].target.targetLimb),

@@ -33,7 +33,7 @@ pub fn validateShortcutSelection(shortcut: c_int) callconv(.c) c_int {
     if (noneUnlocked != 0) {
         c.vs_battle_playInvalidSfx();
         menuState = 0;
-        v.g.vs_menu_frameworkActionSelection().unk2 = 0;
+        v.g.vs_menu_frameworkActionSelection().selectionKind = 0;
         v.g.vs_menu_frameworkActionSelection().menuStatus = 2;
     } else {
         menuState = c.vs_menu_frameworkOpenGameMenu(menuState, 0);

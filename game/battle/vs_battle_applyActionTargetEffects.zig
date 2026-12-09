@@ -17,8 +17,8 @@ pub fn vs_battle_applyActionTargetEffects(arg0: c_int, arg1: ?*v.func_8006CE70_t
         var i: c_int = 0;
         while (i < @as(c_int, temp_s0.targetCount)) : (i +%= 1) {
             const entry = psx.at(&temp_s0.targets, i);
-            if (@as(c_int, entry.target.targetActor) == arg0 and entry.unk40 == 0) {
-                switch (@as(c_int, entry.target.unk3)) {
+            if (@as(c_int, entry.target.targetActor) == arg0 and entry.kind == 0) {
+                switch (@as(c_int, entry.target.impactKind)) {
                     0, 1 => {
                         effect = 0;
                     },

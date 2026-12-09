@@ -17,7 +17,7 @@ fn scratch() *v.vs_scratch_t {
 
 /// The packet cursor (what the packets made so far end at).
 fn cursor() ?*anyopaque {
-    return psx.get(scratch().unk0);
+    return psx.get(scratch().nextPrim);
 }
 
 const ItemCount = *const fn () callconv(.c) c_int;
@@ -34,7 +34,7 @@ fn placeMinimap(first: c_int) void {
 const minimapSlot = 5;
 
 fn minimapOrderingEntry() *u32 {
-    const entries: [*]u32 = @ptrCast(@alignCast(psx.get(scratch().unk4).?));
+    const entries: [*]u32 = @ptrCast(@alignCast(psx.get(scratch().depthOt).?));
     return &entries[minimapSlot];
 }
 
@@ -198,7 +198,7 @@ fn runningAction() ?*v.vs_battle_ActionRequest {
 
 /// Whether a target entry is an actor (the others are points).
 fn targetsActor(entry: anytype) bool {
-    return entry.unk40 == 0;
+    return entry.kind == 0;
 }
 
 /// orig: pc_battle_action (pc/src/game/BATTLE/BATTLE.PRG/146C.c)

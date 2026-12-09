@@ -5,7 +5,7 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
 /// orig: vs_effects_tickParticleEmissionTrack (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// From the command's frame on: vs_effects_sampleAllEffectCurves(unk8), vs_effects_emitParticleEvent with the entry's fields, unk8 + 1; unkA counts down unless the script is paused (unk1 bit 0); the next command at 0.
+/// From the command's frame on: vs_effects_sampleAllEffectCurves(curveFrame), vs_effects_emitParticleEvent with the entry's fields, curveFrame + 1; keyTimer counts down unless the script is paused (unk1 bit 0); the next command at 0.
 pub fn vs_effects_tickParticleEmissionTrack(script: ?*v.vs_effects_EffectInstance, cmd_arg: ?*v.func_800D5780_t) callconv(.c) c_int {
     const s = script.?;
     const cmd = cmd_arg.?;
@@ -16,16 +16,16 @@ pub fn vs_effects_tickParticleEmissionTrack(script: ?*v.vs_effects_EffectInstanc
     if (cur < key) {
         return ret;
     }
-    c.vs_effects_sampleAllEffectCurves(cmd.unk8);
+    c.vs_effects_sampleAllEffectCurves(cmd.curveFrame);
     const entry = psx.at(e, cmd.keyIndex);
     c.vs_effects_emitParticleEvent(@ptrCast(s), psx.getBits(entry, "unk0_20"), psx.getBits(entry, "unk0_26"), psx.getBits(entry, "unk0_16"), null);
-    cmd.unk8 +%= 1;
-    if ((psx.get(s.context.timeline).?.unk1 & 1) == 0) {
-        cmd.unkA -%= 1;
+    cmd.curveFrame +%= 1;
+    if ((psx.get(s.context.timeline).?.flags & 1) == 0) {
+        cmd.keyTimer -%= 1;
     }
-    if (cmd.unkA == 0) {
+    if (cmd.keyTimer == 0) {
         ret = c.vs_effects_advanceTimelineKey(@ptrCast(cmd));
-        cmd.unk8 = 0;
+        cmd.curveFrame = 0;
     }
     return ret;
 }

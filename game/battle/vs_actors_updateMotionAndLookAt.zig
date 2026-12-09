@@ -94,7 +94,7 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
             body.roll = psx.conv(i16, (@as(c_int, body.roll) +% dx) & 0xFFF);
             body.turnFrames -%= 1;
         }
-        if (psx.getBits(a, "unk5B0_4") != 0) {
+        if (psx.getBits(a, "rootKeyPinned") != 0) {
             a.blendPose.turns[0].vx = 0x800;
             a.pose.turns[0].vx = 0x800;
         }

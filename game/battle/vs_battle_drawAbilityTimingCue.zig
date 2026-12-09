@@ -23,6 +23,6 @@ pub fn vs_battle_drawAbilityTimingCue() callconv(.c) void {
     // setTPage(prim, 0, 0, 448, 256): texture page 23; setClut(prim, 960, 221).
     const tpage: c_int = ((0 & 0x3) << 7) | ((0 & 0x3) << 5) | ((256 & 0x100) >> 4) | ((448 & 0x3ff) >> 6) | ((256 & 0x200) << 2);
     const clut: c_int = (221 << 6) | ((960 >> 4) & 0x3f);
-    const ot = &foreground.before(scratch.unk4).actorValueLabels;
+    const ot = &foreground.before(scratch.depthOt).actorValueLabels;
     _ = sprite_item.ft4(ot, false, false, tpage, clut, 0xF0 | (0x40 << 8) | (0x20 << 16), &corners, &texels);
 }

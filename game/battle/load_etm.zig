@@ -59,11 +59,11 @@ pub fn loadEtm(objdata: ?*v.vs_battle_objectData) callconv(.c) c_int {
         psx.at(v.g.vs_actors_sequenceTexturePagesOneBased(), od.index).* = 0;
     }
 
-    if (c.vs_render_reserveTexturePages(psx.conv(c_uint, od.unk11), 1, 4) == 0) {
+    if (c.vs_render_reserveTexturePages(psx.conv(c_uint, od.asset.textureSlot), 1, 4) == 0) {
         return -2;
     }
 
-    psx.at(v.g.vs_actors_sequenceTexturePagesOneBased(), od.index).* = od.unk11;
+    psx.at(v.g.vs_actors_sequenceTexturePagesOneBased(), od.index).* = od.asset.textureSlot;
 
     // ++_etmData; h = *_etmData; ++_etmData;
     v.g._etmData().* = v.g._etmData().*.? + 1;
@@ -71,7 +71,7 @@ pub fn loadEtm(objdata: ?*v.vs_battle_objectData) callconv(.c) c_int {
     v.g._etmData().* = v.g._etmData().*.? + 1;
 
     var rect: v.RECT = .{
-        .x = psx.conv(i16, (@as(c_int, od.unk11) & 0xF) << 6),
+        .x = psx.conv(i16, (@as(c_int, od.asset.textureSlot) & 0xF) << 6),
         .y = 256,
         .w = 64,
         .h = psx.conv(i16, h),

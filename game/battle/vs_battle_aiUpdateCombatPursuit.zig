@@ -23,7 +23,7 @@ pub fn vs_battle_aiUpdateCombatPursuit(state: ?*v.vs_battle_aiState) callconv(.c
             var i: c_int = 1;
             while (i < st.count470) : (i +%= 1) {
                 entry = psx.get(psx.at(&st.entries.candidates, i).*).?;
-                if (@as(c_int, psx.getBits(entry, "threshold")) < @as(c_int, v.g.vs_battle_aiRoomAiState().*.?.unk18) and
+                if (@as(c_int, psx.getBits(entry, "threshold")) < @as(c_int, v.g.vs_battle_aiRoomAiState().*.?.readinessLevel) and
                     @as(c_int, psx.getBits(entry, "targetId")) != id)
                 {
                     return c.vs_battle_aiMoveForActionCandidate(@ptrCast(st), @ptrCast(entry));

@@ -26,8 +26,8 @@ pub fn vs_battle_drawChainCount(x_arg: c_int, y: c_int, p: *v.D_800F1BAC_t) call
         _ = c.sprintf(&text, @constCast("$%d CHAINS"), @as(c_int, p.value));
     }
     // PC_TEXT_STATUS (ui_text: the status words' packets).
-    const first = psx.get(common.scratch.get().unk0);
-    const prims: ?*anyopaque = &foreground.before(psx.get(common.scratch.get().unk4)).actionText;
+    const first = psx.get(common.scratch.get().nextPrim);
+    const prims: ?*anyopaque = &foreground.before(psx.get(common.scratch.get().depthOt)).actionText;
     c.vs_battle_renderTextRawColor(&text, (x & 0xFFFF) | (y << 16), 0x1040A0, prims);
-    if (psx.weak(TextStatus, "pc_text_status")) |status| status(first, psx.get(common.scratch.get().unk0));
+    if (psx.weak(TextStatus, "pc_text_status")) |status| status(first, psx.get(common.scratch.get().nextPrim));
 }

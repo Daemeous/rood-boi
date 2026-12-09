@@ -44,7 +44,7 @@ pub fn vs_battle_drawDirectionalGroundMarker(position: ?*v.SVECTOR, direction: c
     // setUV4(48, 48, 63, 48, 48, 63, 63, 63)
     const texels = [4]c_int{ 48 | (48 << 8), 63 | (48 << 8), 48 | (63 << 8), 63 | (63 << 8) };
     // AddPrim(psx_get(unk4) - 16, ...): the ordering table address is a guest address, 16 bytes back.
-    const slot = &foreground.before(psx.get(scratch.unk4).?).actionText;
+    const slot = &foreground.before(psx.get(scratch.depthOt).?).actionText;
     // (the packet's colour was never set: a shade-tex polygon ignores it)
     _ = sprite_item.ft4(slot, true, false, (768 & 0x3ff) >> 6, (223 << 6) | ((976 >> 4) & 0x3f), 0, &corners, &texels);
 }

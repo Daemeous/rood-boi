@@ -59,7 +59,7 @@ pub fn vs_battle_drawActorValueLabel(x_in: c_int, y_in: c_int, p: ?*v.D_800F1BAC
 
     const ci: usize = @intCast(color);
     const scratch = common.scratch.get();
-    const ot = &foreground.before(psx.get(scratch.unk4).?).actorValueLabels;
+    const ot = &foreground.before(psx.get(scratch.depthOt).?).actorValueLabels;
 
     i = @as(c_int, q.displayTextLen) -% 1;
     while (i >= 0) : ({

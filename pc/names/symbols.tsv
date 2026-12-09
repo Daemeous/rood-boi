@@ -2765,3 +2765,5 @@ function	SLUS_010.40	func_80048A3C	vs_render_stopClutTransition	high	F03560
 function	SLUS_010.40	func_80048B8C	vs_render_transformClutBase	high	F03562
 function	SLUS_010.40	func_80048E68	vs_render_offsetClutBase	high	F03563
 function	SLUS_010.40	func_80048EC4	vs_render_captureRoomBackgroundColors	high	F03564
+data	BATTLE/BATTLE.PRG	D_800F5684	vs_effects_purgeOverlayLoaded	medium	VS-NativePort:G00564,ModulePointers.cpp
+data	BATTLE/BATTLE.PRG	D_800F590C	vs_battle_aiAttributeActorMask	medium	VS-NativePort:G00596,ModulePointers.cpp

@@ -9,7 +9,7 @@ pub fn vs_effects_screenDistortionReleaseScreenOverlay() callconv(.c) void {
     if (v.g.vs_effects_screenEffectOverlay().* != null) {
         _ = c.vs_content_releaseOverlayWorkspace(6);
         // vs_effects_screenEffectOverlay is reloaded after vs_content_releaseOverlayWorkspace, as the C does.
-        if (v.g.vs_effects_screenEffectOverlay().*.?.unk1 == 1) {
+        if (v.g.vs_effects_screenEffectOverlay().*.?.blurActive == 1) {
             _ = c.vs_render_retireTexturePages(0x1B, 5, 6);
         }
         c.vs_effects_screenDistortionResetScreenOverlay();

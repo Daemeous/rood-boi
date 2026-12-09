@@ -986,7 +986,7 @@ loop_1:
         }
 
         vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory = (itemCategory + 1) & 7;
-        (&vs_menu_frameworkMenuMemory.inventoryCursors)->unk2[itemCategory].value =
+        (&vs_menu_frameworkMenuMemory.inventoryCursors)->byCategory[itemCategory].value =
             vs_mainMenu_findItem(itemCategory, i - 1) - 1;
 
         state = init;

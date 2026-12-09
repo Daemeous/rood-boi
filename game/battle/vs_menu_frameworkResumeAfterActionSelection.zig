@@ -8,7 +8,7 @@ const c = @import("c_5BF94");
 /// Back to the menu it came from (the item shortcut's own menu for shortcut 5; ROOD_PC: the top level when a modern-menu cast was cancelled), and the menu sound unless muted.
 pub fn vs_menu_frameworkResumeAfterActionSelection() callconv(.c) void {
     const CastCancelled = *const fn () callconv(.c) c_int;
-    v.g.vs_menu_frameworkActionSelection().unk2 = 0;
+    v.g.vs_menu_frameworkActionSelection().selectionKind = 0;
     v.g.vs_menu_frameworkActionSelection().menuStatus = 1;
     const menu = v.g.vs_battle_menuState();
     if (v.g.vs_battle_shortcutInvoked().* == 5) {

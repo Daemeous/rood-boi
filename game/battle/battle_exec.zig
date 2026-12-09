@@ -18,11 +18,11 @@ const StickMenu = *const fn (?*anyopaque, c_int, c_int, c_int) callconv(.c) c_in
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() ?*anyopaque {
-    return v.g.vs_scratch().unk0;
+    return v.g.vs_scratch().nextPrim;
 }
 
 fn setCursor(end: ?*anyopaque) void {
-    psx.put(&v.g.vs_scratch().unk0, end);
+    psx.put(&v.g.vs_scratch().nextPrim, end);
 }
 
 /// The playable character's stats record (`psx_get(vs_battle_characterState->stats)`).
@@ -98,12 +98,12 @@ fn prepareFrame() bool {
     }
     const ot: [*c]c.u_long = @ptrCast(@alignCast(v.g.vs_render_legacyOrderingTables()[psx.conv(usize, v.g.vs_main_frameBuf().*)]));
     psx.put(v.g.vs_render_legacyCurrentOrderingTable(), ot);
-    psx.put(&v.g.vs_scratch().unk8, ot + 2);
-    psx.put(&v.g.vs_scratch().unk4, ot + 18);
+    psx.put(&v.g.vs_scratch().frontOt, ot + 2);
+    psx.put(&v.g.vs_scratch().depthOt, ot + 18);
     c.pc_frame_table_clear(ot, 0x822, 1);
     // ROOD_PC: the frame's typed draw items (the effects') start empty with its table.
     c.pc_frame_begin();
-    psx.put(&v.g.vs_scratch().unk0, v.g.vs_render_legacyPrimitiveBuffers()[psx.conv(usize, v.g.vs_main_frameBuf().*)]);
+    psx.put(&v.g.vs_scratch().nextPrim, v.g.vs_render_legacyPrimitiveBuffers()[psx.conv(usize, v.g.vs_main_frameBuf().*)]);
     sprite_item.mask(ot, false);
     if ((v.g.vs_main_startState().* == 3 or v.g.vs_main_startState().* == 4) and
         (buttonsPressed() & 0x9FF) != 0)

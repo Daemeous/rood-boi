@@ -54,12 +54,12 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
             absent_ability = std.mem.zeroes(v.D_800F18EC_t);
             break :blk &absent_ability;
         };
-        if (ability.unk2 != 7) {
-            if (ability.unk2 == 8) {
+        if (ability.selectionKind != 7) {
+            if (ability.selectionKind == 8) {
                 _ = c.vs_battle_decreaseMiscCount(@as(c_int, ability.executeAbility.u16[1]));
             }
         }
-        ability.unk2 = 0;
+        ability.selectionKind = 0;
     } else {
         c.vs_battle_aiDisengageActorById(@as(c_int, state().selection.primaryTarget.target.targetActor));
     }
@@ -75,7 +75,7 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
 
     if (state().selection.primaryTarget.target.targetActor == 0) {
         const index: c_int = state().selection.actionIndex;
-        if ((index == 1 or psx.conv(c_uint, index -% 0xB8) < 0x28) and state().selection.targets[0].unk40 == 0 and
+        if ((index == 1 or psx.conv(c_uint, index -% 0xB8) < 0x28) and state().selection.targets[0].kind == 0 and
             // the target is not bounded by the C
             psx.at(v.g.vs_battle_actors(), state().selection.targets[0].target.targetActor).*.?.roomSpawnIndex != 0x80)
         {

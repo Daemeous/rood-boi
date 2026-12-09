@@ -61,9 +61,9 @@ vs_battle_recoveryResetWord	-	2148487520	2
 D_800F51C8	-	2148487624	1
 vs_effects_primaryResetWord	-	2148488116	4
 vs_effects_textureLoadState	-	2148488832	4
-D_800F5684	-	2148488836	4
+vs_effects_purgeOverlayLoaded	-	2148488836	4
 vs_effects_loadedTextureSlots	-	2148489332	4
-D_800F590C	-	2148489484	4
+vs_battle_aiAttributeActorMask	-	2148489484	4
 vs_effects_plg141TrailEmissionCounter__plg141	plg141	2148514304	4
 vs_effects_plg141TrailEmissionCounter__plg232	plg232	2148514304	4
 vs_effects_plg134TrailEmissionCounter__plg134	plg134	2148518252	4

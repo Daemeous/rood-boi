@@ -10,14 +10,14 @@ const c = @import("c_5BF94");
 pub fn loadScreff2(load: c_int) callconv(.c) void {
     const p = v.g.vs_effects_screenEffectOverlay().*.?;
     if (load != 0) {
-        p.unk0 = 1;
+        p.loading = 1;
         psx.put(&p.slot, @as(?*v.vs_main_CdQueueSlot, @ptrCast(c.vs_main_allocateAssetSlot(assets.VS_SCREFF2_PRG_ASSET, 4096))));
         c.vs_main_cdEnqueue(@ptrCast(@alignCast(psx.get(p.slot))), v.g.vs_overlay_slots()[1]);
         return;
     }
     if (c.vs_main_cdSlotLoaded(@ptrCast(psx.get(p.slot).?)) != 0) {
         c.vs_main_freeCdQueueSlot(@ptrCast(@alignCast(psx.get(p.slot))));
-        p.unk0 = 0;
+        p.loading = 0;
         c.vs_main_wait();
     }
 }

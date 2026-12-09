@@ -24,7 +24,7 @@ const GimmickRotation = extern struct {
         const start = @offsetOf(Instance, "rotationTicks");
         if (@offsetOf(@This(), "rotationX") != @offsetOf(Instance, "rotationX") - start or
             @offsetOf(@This(), "rotationY") != @offsetOf(Instance, "rotationY") - start or
-            @offsetOf(@This(), "rotationZ") != @offsetOf(Instance, "unk28") - start)
+            @offsetOf(@This(), "rotationZ") != @offsetOf(Instance, "rotationZWord") - start)
             @compileError("gimmick rotation must match the shared instance");
     }
 };
@@ -39,10 +39,10 @@ pub fn vs_field_setGimmickOrientation(index: c_int, material: c_int) callconv(.c
     const m: c_int = material *% 4;
     const scratch: *v.D_1F80035C_t = pad.xform(v.D_1F80035C_t);
     const table = v.g.vs_field_gimmickOrientationRotations();
-    scratch.unk84.vx = psx.conv(i16, @as(c_int, psx.at(table, m).*) *% 1024);
-    scratch.unk84.vy = psx.conv(i16, @as(c_int, psx.at(table, m +% 1).*) *% 1024);
-    scratch.unk84.vz = psx.conv(i16, @as(c_int, psx.at(table, m +% 2).*) *% 1024);
-    _ = native_math.vs_core_mathRotationYXZ(@ptrCast(&scratch.unk84), @ptrCast(&obj.unk6C[4]));
+    scratch.rotationAngles.vx = psx.conv(i16, @as(c_int, psx.at(table, m).*) *% 1024);
+    scratch.rotationAngles.vy = psx.conv(i16, @as(c_int, psx.at(table, m +% 1).*) *% 1024);
+    scratch.rotationAngles.vz = psx.conv(i16, @as(c_int, psx.at(table, m +% 2).*) *% 1024);
+    _ = native_math.vs_core_mathRotationYXZ(@ptrCast(&scratch.rotationAngles), @ptrCast(&obj.modelData.transform.bones[4]));
     const rotation: *GimmickRotation = @ptrCast(&obj.rotationTicks);
     rotation.rotationTicks = 0;
     rotation.rotationX = 0;

@@ -114,14 +114,14 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
         },
         21 => {
             _ = c.vs_actors_playActorAnimation(id, s[1], 0, 0);
-            psx.setBits(actor, "unk5AC_16", 0);
+            psx.setBits(actor, "animationEventFlag", 0);
             return .reload;
         },
         22 => {
             arg.* = s[1];
             sfx0 = s[2];
             _ = c.vs_actors_playActorAnimation(id, arg.*, 0, sfx0);
-            psx.setBits(actor, "unk5AC_16", 0);
+            psx.setBits(actor, "animationEventFlag", 0);
             return .reload;
         },
         4 => {
@@ -173,7 +173,7 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
         11 => c.vs_audio_playActorSurfaceContactSound(id, @ptrCast(actor), op),
         1 => {
             c.vs_actors_initializeActorAnimationPose(actor, state);
-            psx.setBits(actor, "unk5AC_16", 1);
+            psx.setBits(actor, "animationEventFlag", 1);
             return .reload;
         },
         12 => {
@@ -182,7 +182,7 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
         13 => {
             if (v.g.vs_effects_effectBusyFlags().* == 1 and word5AC(actor) & 0x40000 == 0) {
                 c.vs_actors_initializeActorAnimationPose(actor, state);
-                psx.setBits(actor, "unk5AC_16", 1);
+                psx.setBits(actor, "animationEventFlag", 1);
                 return .reload;
             }
             psx.setBits(actor, "advanceRequested", 0);

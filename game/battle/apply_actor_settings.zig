@@ -27,7 +27,7 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
     s.angle128 = v.g.vs_battle_aiViewAngles()[@as(usize, w.half[1] & 3)][0];
     const halfAngle: c_int = @divTrunc(@as(c_int, s.angle128), 2);
     s.angleLimit = @bitCast(fixed_angle.cosineQ12(@divTrunc(halfAngle *% 4096, 360)));
-    s.unk25 = psx.conv(u8, (w.raw >> 15) & 1);
+    s.ignorePerceptionReach = psx.conv(u8, (w.raw >> 15) & 1);
     s.f29 = psx.conv(u8, (w.raw >> 14) & 1);
     s.f24 = psx.conv(u8, (w.raw >> 13) & 1);
     s.f2D = 0;
@@ -46,9 +46,9 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
     s.delay = psx.conv(u16, (step *% @as(c_uint, v.g.vs_battle_aiFacingDelayScales()[@as(usize, (w.raw >> 2) & 3)])) >> 4);
     s.f23 = 1;
     s.f21 = w.byte[3] & 1;
-    s.unk22 = psx.conv(u8, (w.raw >> 23) & 1);
+    s.ageInactiveHostileTargets = psx.conv(u8, (w.raw >> 23) & 1);
     s.f2C = psx.conv(u8, (w.raw >> 21) & 3);
-    s.unk2F = psx.conv(u8, (w.raw >> 28) & 3);
+    s.alertRule = psx.conv(u8, (w.raw >> 28) & 3);
     s.f31 = psx.conv(u8, w.raw >> 30);
     s.flag20 = psx.conv(u8, (w.raw >> 26) & 1);
     s.movePeriod = v.g.vs_battle_aiWanderTimingPresets()[@as(usize, (w.raw >> 4) & 7)].first;

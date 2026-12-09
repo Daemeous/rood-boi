@@ -141,8 +141,8 @@ transform:;
         return; /* off: the anchor above is still recorded, as the game uses it */
     unsigned center = (unsigned)light * 0x010101;
     unsigned edge = (unsigned)(light >> 1) * 0x010101;
-    unsigned* packet = vs_scratch.unk0;
-    unsigned* ot = vs_scratch.unk4;
+    unsigned* packet = vs_scratch.nextPrim;
+    unsigned* ot = vs_scratch.depthOt;
     unsigned* start = packet;
     unsigned char kept[24];
     unsigned short kept_bucket[24];
@@ -215,5 +215,5 @@ transform:;
         if (pc_shadow_items)
             pc_shadow_items(start, packet);
     }
-    vs_scratch.unk0 = packet;
+    vs_scratch.nextPrim = packet;
 }

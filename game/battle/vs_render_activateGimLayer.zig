@@ -10,9 +10,9 @@ pub fn vs_render_activateGimLayer(arg0: c_uint, _: ?*anyopaque, _: [*c]u8) callc
     const base: *v.gim_t = v.g.vs_render_gimLayers().*.?;
     const gim: *v.gim_t = psx.at(base, arg0);
 
-    psx.setBits(gim, "unk0_0", 1);
+    psx.setBits(gim, "visible", 1);
 
-    if (psx.getBits(gim, "unk0_3") == 2) {
+    if (psx.getBits(gim, "drawMode") == 2) {
         const p = &gim.scanlineWipeWidths;
         var angle: c_int = psx.conv(c_int, c.vs_battle_keystreamBits(9));
         var target: c_int = psx.conv(c_int, c.vs_battle_keystreamBits(10));
@@ -44,8 +44,8 @@ pub fn vs_render_activateGimLayer(arg0: c_uint, _: ?*anyopaque, _: [*c]u8) callc
         }
     }
 
-    if (psx.getBits(gim, "unk0_3") == 3) {
-        const sum: c_int = @as(c_int, base.unk2) +% @as(c_int, psx.getBits(base, "unk0_9"));
+    if (psx.getBits(gim, "drawMode") == 3) {
+        const sum: c_int = @as(c_int, base.vramSlot) +% @as(c_int, psx.getBits(base, "pageCount"));
         _ = c.vs_render_reserveTexturePages(psx.conv(c_uint, sum), 1, 6);
     }
 }

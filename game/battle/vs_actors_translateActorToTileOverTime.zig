@@ -12,8 +12,8 @@ pub fn vs_actors_translateActorToTileOverTime(arg0: c_int, arg1: ?*v.func_8006EB
     if (temp_s0) |t| {
         c.vs_actors_setActorTileTranslation(arg0, @ptrCast(arg1), arg2, psx.conv(c_int, t.moveRate));
         const fields = arg1.?;
-        t.instance.currentTileX = psx.getBits(fields, "unk0_0");
-        t.instance.currentTileLayer = psx.getBits(fields, "unk0_8");
-        t.instance.currentTileZ = psx.getBits(fields, "unk0_16");
+        t.instance.currentTileX = psx.getBits(fields, "tileX");
+        t.instance.currentTileLayer = psx.getBits(fields, "tileLayer");
+        t.instance.currentTileZ = psx.getBits(fields, "tileZ");
     }
 }

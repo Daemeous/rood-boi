@@ -8836,11 +8836,11 @@ void vs_save_captureAshleySnapshot(void)
     vs_state_savedEntryDoor = vs_field_pendingDestinationDoor;
     vs_actors_actorPlacement(0, &sp10);
 
-    vs_state_savedEntryDoor.unk4_8 = sp10.location.packedTile.fields.unk0_0;
-    vs_state_savedEntryDoor.unk6_10 = sp10.location.packedTile.fields.unk0_16;
-    vs_state_savedEntryDoor.tileLocation.unk0_13 = sp10.location.packedTile.fields.unk0_8;
-    vs_state_savedEntryDoor.unk4_13 = sp10.location.packedTile.fields.unk0_24 >> 6;
-    vs_state_savedEntryDoor.unk6_0 = _zoneContext.currentSceneId & 0x3FF;
+    vs_state_savedEntryDoor.entryTileX = sp10.location.packedTile.fields.tileX;
+    vs_state_savedEntryDoor.entryWord.entry.entryTileZ = sp10.location.packedTile.fields.tileZ;
+    vs_state_savedEntryDoor.tileLocation.entrySurface = sp10.location.packedTile.fields.tileLayer;
+    vs_state_savedEntryDoor.entryFacing = sp10.location.packedTile.fields.facing >> 6;
+    vs_state_savedEntryDoor.entryWord.entry.sceneId = _zoneContext.currentSceneId & 0x3FF;
 
     for (var_s1 = 0; var_s1 < 32; ++var_s1) {
         for (actionsLearned = 0, i = 0; i < 8; ++i) {
@@ -11245,7 +11245,7 @@ void vs_render_setModelTint(int arg0, int arg1, vs_render_ColorRgb8* arg2)
     sp10.red = (temp_a3[0] / 65536) - 64;
     sp10.green = (temp_a3[1] / 65536) - 64;
     sp10.blue = (temp_a3[2] / 65536) - 64;
-    sp10.unk3 = 0;
+    sp10.code = 0;
 
     if (arg1 != 0) {
         vs_actors_setActorFadeParameters(arg1 - 1, &sp10);
@@ -11420,7 +11420,7 @@ void vs_render_transformModelTint(int arg0, int arg1, int arg2, int arg3, int ar
             var_v0 = var_v1 >> 0x10;
         }
         sp10.blue = var_v0 - 0x40;
-        sp10.unk3 = 0;
+        sp10.code = 0;
         if (arg2 != 0) {
             vs_actors_setActorFadeParameters(arg2 - 1, &sp10);
         } else {
@@ -11523,7 +11523,7 @@ void vs_render_updateModelTintTransitions(void)
                 var_v0 += 0xFFFF;
             }
             sp18.blue = (var_v0 >> 16) - 0x40;
-            sp18.unk3 = 0;
+            sp18.code = 0;
 
             if (i != 0) {
                 vs_actors_setActorFadeParameters(i - 1, &sp18);

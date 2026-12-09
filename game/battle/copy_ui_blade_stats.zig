@@ -22,7 +22,7 @@ pub fn copyUiBladeStats(target: ?*v.vs_main_inventoryBlade, source: ?*v.vs_battl
     t.cost = s.cost;
     psx.setBits(t, "damageType", psx.conv(u2, @as(c_int, s.damageType) & 3));
     psx.setBits(t, "costType", psx.conv(u3, @as(c_int, s.costType) & 7));
-    t.unk12 = psx.conv(u16, s.unk14);
+    t.recoveryDelay = psx.conv(u16, s.recoveryDelay);
     t.range = s.range;
 
     // The C goes through tempBlade, which is target itself.

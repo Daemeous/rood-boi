@@ -13,7 +13,7 @@ pub fn canUseBattleAbility(button: c_int) callconv(.c) c_int {
     const current = &block.queue[block.queueIndex & 3];
     var ret: c_int = 1;
 
-    if (current.primaryTarget.unk40 == 0 and current.targetCount != 0 and current.targets[0].unk40 == 0) {
+    if (current.primaryTarget.kind == 0 and current.targetCount != 0 and current.targets[0].kind == 0) {
         if (current.primaryTarget.target.targetActor == 0) {
             var hasMappedAbility: c_int = 0;
             if (button == 0) {

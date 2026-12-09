@@ -16,8 +16,8 @@ pub fn vs_battle_aiFindNearestRouteGateEntry(group: c_int, x: c_int, y: c_int, o
     found: {
         while (i < end) : (i +%= 1) {
             const e = psx.at(table, i *% 2 +% 1);
-            if (@as(c_int, psx.getBits(e, "unk0_0")) == x_key and
-                @as(c_int, psx.getBits(e, "unk0_5")) == y_key)
+            if (@as(c_int, psx.getBits(e, "tileX")) == x_key and
+                @as(c_int, psx.getBits(e, "tileZ")) == y_key)
             {
                 break :found;
             }
@@ -27,6 +27,6 @@ pub fn vs_battle_aiFindNearestRouteGateEntry(group: c_int, x: c_int, y: c_int, o
 
     const first = psx.at(table, i *% 2);
     const o = out.?;
-    o.unk0 = psx.conv(u8, psx.getBits(first, "unk0_0"));
-    o.unk2 = psx.conv(u8, psx.getBits(first, "unk0_5"));
+    o.tileX = psx.conv(u8, psx.getBits(first, "tileX"));
+    o.tileZ = psx.conv(u8, psx.getBits(first, "tileZ"));
 }

@@ -74,7 +74,7 @@ pub fn vs_event_scriptSetCameraProjectionAndShake(script: [*c]u8, _: c_short) ca
                     entry.cycles = script[1];
                     entry.amplitude = script[2];
                     entry.axisMask = script[3];
-                    entry.unk0.u8[1] = script[4];
+                    entry.control.envelope.shape = script[4];
                     entry.durationFrames = script[5];
                     entry.elapsedFrames = 0;
                     break;

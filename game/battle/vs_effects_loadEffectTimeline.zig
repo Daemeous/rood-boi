@@ -35,13 +35,13 @@ pub fn vs_effects_loadEffectTimeline(arg0: ?*v.vs_effects_EffectInstance, arg1: 
         }
 
         slot.keyIndex = -1;
-        slot.unk8 = 0;
-        slot.unkA = 0;
-        slot.unkC = 0;
+        slot.curveFrame = 0;
+        slot.keyTimer = 0;
+        slot.keyParameter = 0;
         _ = c.vs_effects_advanceTimelineKey(@ptrCast(slot));
         // i & 31: the C shifts by i, and x86 takes the count modulo 32.
         p.activeTracks |= @as(i32, @bitCast(@as(c_uint, 1) << psx.conv(u5, i)));
     }
 
-    p.unk1 = if (count != 0) 2 else 0;
+    p.flags = if (count != 0) 2 else 0;
 }

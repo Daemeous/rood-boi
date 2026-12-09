@@ -33,10 +33,10 @@ pub fn vs_effects_updateEffectCameraMotion() callconv(.c) void {
     if (v.g.vs_effects_enabledShakeChannels().* != 0) {
         c.vs_effects_updateCameraShakeChannels();
     } else {
-        state.unk2C = 0;
-        state.unk28 = 0;
-        state.unk24 = 0;
-        state.unk20 = 0;
+        state.shakeRoll = 0;
+        state.shakeDepth = 0;
+        state.shakeVertical = 0;
+        state.shakeLateral = 0;
     }
 
     // vs_effects_enabledShakeChannels is read again here: the branch above may have changed it.

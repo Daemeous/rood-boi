@@ -69,7 +69,7 @@ void vs_battle_aiInitializeRoomAiMap(void);
 
 void vs_battle_aiInitializeRoomNavigation(void);
 
-extern int D_800F590C;
+extern int vs_battle_aiAttributeActorMask;
 void vs_actors_anchorPoint(unsigned char, int, void*, int);
 int vs_actors_findBoneIndex(int, int, int);
 

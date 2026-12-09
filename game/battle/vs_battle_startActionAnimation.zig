@@ -18,7 +18,7 @@ pub fn vs_battle_startActionAnimation() callconv(.c) void {
     state().battleAbilityTargetWindow = 0;
     state().battleAbilityTimer = 0;
     const slot = &state().queue[state().queueIndex & 3];
-    if (psx.conv(c_uint, @as(c_int, slot.actionIndex)) -% 0x16 < 0x20 and slot.primaryTarget.unk40 == 0 and
+    if (psx.conv(c_uint, @as(c_int, slot.actionIndex)) -% 0x16 < 0x20 and slot.primaryTarget.kind == 0 and
         slot.primaryTarget.target.targetActor == 0)
     {
         c.vs_battle_setStateFlag(0xB8, 1);

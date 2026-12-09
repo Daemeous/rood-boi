@@ -47,7 +47,7 @@ typedef int (*effectExec)(func_800D4910_t*, u_int, int);
 struct func_800D4910_t {
     struct func_800D4910_t* next;
     effectExec renderer;
-    void* unk8;
+    void* state;
 };
 
 void vs_effects_acquireParticlePool(int);
@@ -87,7 +87,7 @@ void vs_battle_aiRunActorAiUpdateStages(void);
 void vs_battle_aiUpdateActorNavigationOverrides(void);
 int vs_battle_loadEffPurge(void);
 
-extern int D_800F5684;
+extern int vs_effects_purgeOverlayLoaded;
 extern void* vs_battle_pfileBuf;
 extern _loadFileContext vs_battle_pFileLoadContext;
 extern func_800CF0E8_t vs_effects_actionRequest;

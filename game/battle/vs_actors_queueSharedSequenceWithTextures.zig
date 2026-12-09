@@ -13,6 +13,6 @@ pub fn vs_actors_queueSharedSequenceWithTextures(index: c_int, wepId: c_int, arg
     objData.index = psx.conv(i8, index);
     objData.modelId = psx.conv(i16, wepId);
     objData.actorId = 2;
-    objData.unk11 = psx.conv(u8, arg2);
+    objData.asset.textureSlot = psx.conv(u8, arg2);
     _ = c.vs_battle_populateDataSlot(@ptrCast(&objData));
 }

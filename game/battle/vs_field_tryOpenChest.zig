@@ -22,15 +22,15 @@ pub fn vs_field_tryOpenChest(arg0: ?*v._mpdRoomSectionA, arg1: c_int) callconv(.
             var_s1 = 1;
         },
         1, 3 => {
-            if (c.vs_battle_getStateFlag(psx.conv(c_short, @as(c_int, section.unkE) +% 0x1B6)) == 0) {
-                if (c.vs_battle_itemIdIsInInventory(@as(c_int, section.unkE)) == 0) break :sw;
-                c.vs_battle_setStateFlag(psx.conv(c_short, @as(c_int, section.unkE) +% 0x1B6), 1);
-                if (@as(c_int, section.unkE) >= 0x1D2) {
-                    _ = c.vs_battle_decreaseMiscCount(@as(c_int, section.unkE));
+            if (c.vs_battle_getStateFlag(psx.conv(c_short, @as(c_int, section.interaction.chest.requiredItemId) +% 0x1B6)) == 0) {
+                if (c.vs_battle_itemIdIsInInventory(@as(c_int, section.interaction.chest.requiredItemId)) == 0) break :sw;
+                c.vs_battle_setStateFlag(psx.conv(c_short, @as(c_int, section.interaction.chest.requiredItemId) +% 0x1B6), 1);
+                if (@as(c_int, section.interaction.chest.requiredItemId) >= 0x1D2) {
+                    _ = c.vs_battle_decreaseMiscCount(@as(c_int, section.interaction.chest.requiredItemId));
                 }
             }
             section.keyOrSigil = 0;
-            c.vs_battle_displaySceneMessage(4, @as(c_int, section.unkE), 1);
+            c.vs_battle_displaySceneMessage(4, @as(c_int, section.interaction.chest.requiredItemId), 1);
             var_s1 = 1;
         },
         else => {},

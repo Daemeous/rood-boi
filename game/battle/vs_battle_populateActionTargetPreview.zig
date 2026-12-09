@@ -17,20 +17,20 @@ pub fn vs_battle_populateActionTargetPreview(out: ?*v.func_8006F630_t1, input: ?
     switch (effect) {
         0x3A, 0x3E => {
             dst.effect = psx.conv(u8, effect);
-            dst.unkC = h.unk4;
+            dst.previewAmount = h.hp;
         },
         0x3B, 0x3F => {
             dst.effect = psx.conv(u8, effect);
-            dst.unkC = h.unk6;
+            dst.previewAmount = h.mp;
         },
         else => dst.effect = psx.conv(u8, effect),
     }
 
-    dst.unkE = psx.conv(i16, h.unk2);
-    dst.unk10 = h.unk14 & 0x1FFFFFE0;
-    dst.unk14 = @as(u8, psx.getBits(action, "category"));
-    dst.unk15 = src.unk3;
-    dst.unk16 = src.unk2;
+    dst.hitChance = psx.conv(i16, h.hitThreshold);
+    dst.removedStatuses = h.inflictStatuses & 0x1FFFFFE0;
+    dst.actionKind = @as(u8, psx.getBits(action, "category"));
+    dst.damageType = src.damageType;
+    dst.affinity = src.affinity;
 
     // vs_battle_actors[actorId] and its stats are dereferenced unconditionally in the C.
     const actor = v.g.vs_battle_actors()[psx.getBits(h, "actorId")].?;

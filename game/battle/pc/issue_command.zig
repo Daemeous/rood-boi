@@ -134,8 +134,8 @@ fn walkToTile(state: *ai.vs_battle_aiState, cmd: *ActorCommand) void {
     cmd.arg0.word = tile;
     const x: c_int = @bitCast((tile & 0xff) *% 128 +% 64);
     const z: c_int = @as(c_int, @bitCast((tile << 8) >> 17)) +% 64;
-    state.unk178 = psx.conv(u16, z);
-    state.unk174 = (@as(c_uint, @bitCast(c.vs_field_groundHeightAtWorldPosition(x, z))) << 16) | @as(c_uint, @bitCast(x));
+    state.destinationZ = psx.conv(u16, z);
+    state.destinationXY = (@as(c_uint, @bitCast(c.vs_field_groundHeightAtWorldPosition(x, z))) << 16) | @as(c_uint, @bitCast(x));
     const own_x: c_int = state.position.xyz[0];
     const own_z: c_int = state.position.xyz[2];
     const heading = fixed_angle.atan2Angle(own_x -% x, own_z -% z);
@@ -251,8 +251,8 @@ pub fn issueCommand(state: *ai.vs_battle_aiState, action: c_int) callconv(.c) vo
             const tile_z: c_int = @intCast((tile >> 16) & 0xff);
             const x = tile_x *% 128 +% 64;
             const z = tile_z *% 128 +% 64;
-            state.unk178 = psx.conv(u16, z);
-            state.unk174 = (@as(c_uint, @bitCast(c.vs_field_groundHeightAtWorldPosition(x, z))) << 16) | @as(c_uint, @bitCast(x));
+            state.destinationZ = psx.conv(u16, z);
+            state.destinationXY = (@as(c_uint, @bitCast(c.vs_field_groundHeightAtWorldPosition(x, z))) << 16) | @as(c_uint, @bitCast(x));
             var speed: c_uint = undefined;
             var kind: c_int = undefined;
             if (gaitSpeed(state, true, &speed, &kind) < 0) {

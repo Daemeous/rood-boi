@@ -11,10 +11,10 @@ pub fn vs_actors_saveActorGroundedTransform(arg0: ?*v.D_800F45E0_t) callconv(.c)
     const tile: i32 = @bitCast([4]u8{ a.tileX, a.tileLayer, a.tileZ, a.tileExtra });
     a.savedTile = tile;
     // The words at 0x1C and 0x20 land at 0x4C and 0x50 (the halfword at 0x52 is then taken from 0x26 below).
-    a.unk4C = @bitCast([2]i16{ a.positionX, a.positionY });
-    a.unk50 = a.positionZ;
+    a.lastPositionXY = @bitCast([2]i16{ a.positionX, a.positionY });
+    a.lastPositionZ = a.positionZ;
     if (psx.getBits(a, "unkC_0") == 0) {
-        a.unk1868 = tile;
+        a.savedPlacement = tile;
     }
-    a.unk52 = a.rotationY;
+    a.savedRotationY = a.rotationY;
 }

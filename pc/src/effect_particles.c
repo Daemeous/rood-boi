@@ -32,7 +32,7 @@ typedef struct func_800D6E44_t {
             u_int unk60_12 : 4;
             u_int unk62 : 16;
         } bits;
-    } unk60;
+    } drawSettings;
     short unk64[2];
     short lifetime;
     u_char matrixIndex;

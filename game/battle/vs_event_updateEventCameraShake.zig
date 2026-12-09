@@ -46,7 +46,7 @@ pub fn vs_event_updateEventCameraShake() callconv(.c) void {
         }
     }
 
-    base.shakeOscillatorA.unk0.s16 = count;
+    base.shakeOscillatorA.control.activeOscillatorCount = count;
     if (count != 0) {
         const a: *v.SVECTOR = &shake.a;
         const b: *v.SVECTOR = &shake.b;

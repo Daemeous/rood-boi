@@ -11,8 +11,8 @@ pub fn vs_effects_detachEffectRenderer(arg0: ?*v.vs_effects_EffectInstance, arg1
     const owner = arg0.?;
     const node = arg1.?;
 
-    if (node.unk8 != null) {
-        c.vs_main_freeHeapR(node.unk8);
+    if (node.state != null) {
+        c.vs_main_freeHeapR(node.state);
     }
 
     if (psx.get(owner.context.renderer) == arg1) {

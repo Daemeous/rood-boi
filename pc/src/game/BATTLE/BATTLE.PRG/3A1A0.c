@@ -22,10 +22,10 @@ typedef struct {
 } vs_actors_FallDirection;
 
 typedef struct {
-    short unk0;
-    short unk2;
-    short unk4;
-    short unk6;
+    short x;
+    short y;
+    short z;
+    short id;
 } func_8008D2C0_t;
 
 /* The block-scope static of the original function: the Zig reaches this storage through the views
@@ -34,7 +34,7 @@ static func_8008D2C0_t vs_field_findMovingPlatformById__sp10[4] __attribute__((u
 
 typedef struct {
     char unk0[6];
-    short unk6;
+    short restartTurn;
 } func_800A6660_t;
 
 void vs_actors_updateActorTeleportTransition(D_800F4538_t*);

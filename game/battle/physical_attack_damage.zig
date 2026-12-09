@@ -150,7 +150,7 @@ fn physicalAttackDamage(action: *v.vs_action_t, source: *v._hitEntity_t, target:
             psx.Global(c_int, "vs_battle_criticalHitOccurred").ptr().* = 1;
         }
         if (nHit == 0) {
-            if (target.unk40 == 0) {
+            if (target.kind == 0) {
                 c.vs_items_growAttackerWeaponRatings(@ptrCast(action), @ptrCast(attacker), @as(c_int, psx.getBits(defender, "enemyClass")) + 1, @as(c_int, sp18.targetAffinity) + 1);
                 c.vs_items_growDefenderEquipmentRatings(@ptrCast(action), @ptrCast(defender), @as(c_int, psx.getBits(attacker, "enemyClass")) + 1, @as(c_int, sp18.sourceAffinity) + 1, limb_index);
             }

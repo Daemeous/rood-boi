@@ -4,14 +4,14 @@ const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
-/// The P-file's sound-target block (vs_effects_package->unkD0), read afresh each time as the C does.
-fn targetsOf() *@FieldType(v.D_800F569C_t, "unkD0") {
-    return &v.g.vs_effects_package().*.?.unkD0;
+/// The P-file's sound-target block (vs_effects_package->targetData.soundTargets), read afresh each time as the C does.
+fn targetsOf() *@FieldType(@FieldType(v.D_800F569C_t, "targetData"), "soundTargets") {
+    return &v.g.vs_effects_package().*.?.targetData.soundTargets;
 }
 
 fn targetsCount() u8 {
     const targets: *v.func_800D6894_t = @ptrCast(@alignCast(psx.get(targetsOf().*).?));
-    return targets.unk2;
+    return targets.targetList.count;
 }
 
 /// psx_set of a guest address: the 4-byte field's address on 64-bit, the pointer's bits on 32-bit (stored as

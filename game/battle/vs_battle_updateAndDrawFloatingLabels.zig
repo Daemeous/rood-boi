@@ -13,7 +13,7 @@ const PlaceMarkers = *const fn (c_int, c_int) callconv(.c) void;
 
 /// The packet cursor.
 fn scratchPtr() ?*anyopaque {
-    return common.scratch.get().unk0;
+    return common.scratch.get().nextPrim;
 }
 
 /// `*vs_battle_floatingLabels`: the label array's base.

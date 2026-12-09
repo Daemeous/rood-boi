@@ -22,11 +22,11 @@ pub fn vs_items_restoreRoomChestStates() callconv(.c) void {
             const temp = c.vs_field_collisionCellAt(
                 psx.conv(c_uint, s3.tileX),
                 psx.conv(c_uint, s3.tileZ),
-                psx.conv(c_int, s3.unk4),
+                psx.conv(c_int, s3.layer),
             );
             if (c.vs_battle_getStateFlag(psx.conv(c_short, @as(c_int, s3.openedFlag) +% 0x3C0)) != 0) {
                 s3.isOpen = 1;
-                c.vs_field_finishRoomTiltRotation(psx.conv(c_int, s3.unk6));
+                c.vs_field_finishRoomTiltRotation(psx.conv(c_int, s3.lidRotationId));
                 if (temp) |t| {
                     const sec3: *v._mpdRoomSection3 = @ptrCast(t);
                     psx.setBits(sec3, "passability", 5);

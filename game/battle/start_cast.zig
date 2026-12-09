@@ -105,11 +105,11 @@ pub fn startCast() callconv(.c) void {
     // the hit count is not bounded by the C: unk4C[i] and targets[count] through byte offsets
     while (i < action.targetCount) : (i += 1) {
         const hit = psx.at(&action.targets, i);
-        if (hit.unk40 == 0) {
+        if (hit.kind == 0) {
             var duplicate = false;
             var j: c_int = 0;
             while (j < count) : (j += 1) {
-                if (psx.at(&action.targets, j).unk40 == 0 and
+                if (psx.at(&action.targets, j).kind == 0 and
                     target(&request, j).value.actor.actor == hit.target.targetActor)
                 {
                     target(&request, j).value.actor.part = 0;
@@ -147,7 +147,7 @@ pub fn startCast() callconv(.c) void {
             var j: c_int = 0;
             while (j < action.targetCount) : (j += 1) {
                 // Original bug: the C tests hit j's unk40 but hit `other`'s target (unk4C[i], not unk4C[j]).
-                if (psx.at(&action.targets, j).unk40 == 0 and other == psx.at(&action.targets, other).target.targetActor) {
+                if (psx.at(&action.targets, j).kind == 0 and other == psx.at(&action.targets, other).target.targetActor) {
                     duplicate = true;
                     break;
                 }
@@ -165,7 +165,7 @@ pub fn startCast() callconv(.c) void {
     request.position.vx = action.focusPosition.vx;
     request.position.vy = action.focusPosition.vy;
     request.position.vz = action.focusPosition.vz;
-    if (request.effectId == 0x27 and action.targets[0].unk40 == 4) {
+    if (request.effectId == 0x27 and action.targets[0].kind == 4) {
         request.effectId = 0x24;
     }
     _ = c.vs_effects_beginActionEffect(psx.cptr(c.func_800CF0E8_t, &request), mode, @as(c_int, action.affinity));
@@ -203,5 +203,5 @@ fn armorModel(actor: *v.vs_battle_actor) i16 {
     const stats = psx.get(actor.stats).?;
     const flat: *[24]v.vs_battle_actor_unk8C0 = @ptrCast(&stats.armor);
     const entry = psx.at(flat, @as(c_int, halves[0]) * 4 + halves[1]);
-    return @as(i16, psx.getBits(entry, "unk2_4"));
+    return @as(i16, psx.getBits(entry, "effectModelId"));
 }

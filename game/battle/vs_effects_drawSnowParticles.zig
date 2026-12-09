@@ -9,7 +9,7 @@ const weather_item = @import("common").weather_item;
 
 /// `ot + depth` with the C's 4-byte u_long entries.
 fn ordering(scratch: *v.vs_scratch_t, depth: c_int) ?*anyopaque {
-    return @ptrCast(psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.unk4).?))), depth));
+    return @ptrCast(psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.depthOt).?))), depth));
 }
 
 /// Projects a flake (anchored for the widescreen hook); its screen place as x low, y high in `sxy`.

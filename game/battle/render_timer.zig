@@ -22,6 +22,6 @@ pub fn renderTimer(value: [*c]c_int) callconv(.c) void {
         text[@intCast(6 - i * 3)] = psx.conv(u8, (bcd >> 4) +% '0');
         text[@intCast(7 - i * 3)] = psx.conv(u8, (bcd & 0xF) +% '0');
     }
-    const ot: ?*anyopaque = &foreground.before(psx.get(v.g.vs_scratch().unk4)).cursorAndStatus;
+    const ot: ?*anyopaque = &foreground.before(psx.get(v.g.vs_scratch().depthOt)).cursorAndStatus;
     c.vs_battle_renderTextRaw(text, (200 << 16) | (128 & 0xFFFF), ot);
 }

@@ -3,11 +3,11 @@
 #include "pc/src/psx_types.h"
 
 typedef struct {
-    u_char unk0;
-    u_char unk1;
-    u_short unk2;
-    short unk4;
-    short unk6;
+    u_char loading;
+    u_char blurActive;
+    u_short blurDepth;
+    short lensZoom;
+    short lensDistortion;
     int vignetteEnabled;
     vs_main_CdQueueSlot* slot;
 } D_800EB9B4_t;

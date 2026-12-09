@@ -2,10 +2,10 @@
 #include <libgte.h>
 
 typedef struct {
-    u_int unk0_0 : 8;
-    u_int unk0_8 : 8;
-    u_int unk0_16 : 8;
-    u_int unk0_24 : 8;
+    u_int tileX : 8;
+    u_int tileLayer : 8;
+    u_int tileZ : 8;
+    u_int facing : 8;
 } func_8006EBF8_t_fields;
 
 typedef struct {

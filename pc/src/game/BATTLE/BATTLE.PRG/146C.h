@@ -49,7 +49,7 @@ void vs_znd_decode(vs_znd_file* out, const void* file);
 typedef struct {
     short width;
     short height;
-    short unk4;
+    short heightOrigin;
     short cellCount;
 } _mpdRoomCollisionMapSection;
 
@@ -129,33 +129,41 @@ typedef struct {
         short s16;
         struct {
             char state;
-            char unk1;
+            char effectId;
         } lock;
     } lockState;
-    char unkA;
+    union {
+        char activation;
+        char savePointId;
+        char lockDelayFrames;
+    } parameter;
     char markerFade;
 } _mpdRoomSection9;
 
 typedef struct {
     _mpdRoomSection9 trigger;
     short keyOrSigil;
-    short unkE;
+    union {
+        struct {
+            short isOpen;
+        } door;
+        struct {
+            short requiredItemId;
+        } chest;
+    } interaction;
     short linkedLockIndex;
-    char unk12;
+    char isTriggered;
     char delayFrames;
 } _mpdRoomSectionA;
 
 typedef struct {
     int backgroundColors[5];
-    int unk14;
-    int unk18;
-    int unk1C;
-    int unk20;
+    VECTOR backgroundRotation;
     int unk24;
     int unk28;
     int freezeEffectId;
     char isWorkshop;
-    char unk31;
+    char environmentFlags;
     char trapLevel;
     char unk33;
     short weatherKind;
@@ -175,16 +183,16 @@ typedef struct {
     short sceneId;
     short fallDestinationZone;
     short fallDestinationRoom;
-    short unk56;
+    short opaque56;
 } _mpdRoomSectionB;
 
 typedef struct {
     int unk0;
-    int unk4;
-    int unk8;
-    u_int unkC; /* from the section's start: the entries after the header */
-    u_int unk10; /* the same, past the first unk4 / 4 words; 0 when the section has no more */
-    int unk14[0];
+    int firstArraySize;
+    int hasSecondArray;
+    u_int firstArrayOffset; /* from the section's start: the entries after the header */
+    u_int secondArrayOffset; /* the same, past the first firstArraySize / 4 words; 0 when the section has no more */
+    int payload[0];
 } _mpdRoomSectionE;
 PSX_ASSERT_SIZE(_mpdRoomSectionE, 0x14);
 
@@ -229,7 +237,7 @@ typedef struct {
     u_int terminalWaypoint : 2;
     u_int unk4_10 : 6;
     u_int motionTicks : 16;
-    VECTOR unk8[10];
+    VECTOR waypoints[10];
     int positionX;
     int positionY;
     int positionZ;
@@ -239,11 +247,11 @@ typedef struct {
 typedef struct {
     short tileX;
     short tileZ;
-    short unk4;
-    short unk6;
+    short layer;
+    short lidRotationId;
     short isOpen;
     short unkA;
-    short unkC;
+    short lockLevel;
     short unkE;
     short openedFlag;
     short facing;
@@ -354,7 +362,7 @@ typedef struct {
     /* 0x11 */ char costType;
     /* 0x12 */ char cost;
     /* 0x13 */ char material;
-    /* 0x14 */ char unk14;
+    /* 0x14 */ char recoveryDelay;
     /* 0x15 */ char gemSlots;
     /* 0x16 */ char gemEffects;
     /* 0x17 */ char index;
@@ -434,7 +442,7 @@ typedef struct {
     /* 0x48 */ vs_battle_classAffinityCurrent classAffinityCurrent;
     /* 0x88 */ short affinityModifiers[8];
     /* 0x98 */ char dropRate;
-    /* 0x99 */ char unk99;
+    /* 0x99 */ char opaque99;
     /* 0x9A */ u_char index;
     /* 0x9B */ u_char unk9B;
     /* 0x9C */ vs_battle_classAffinityBaseline classAffinityBaseline;
@@ -486,8 +494,8 @@ typedef struct {
 typedef struct {
     short id;
     char index : 4;
-    char unk2_4 : 4;
-    char unk3;
+    char effectModelId : 4;
+    char opaque3;
 } vs_battle_actor_unk8C0;
 
 typedef struct {
@@ -720,14 +728,18 @@ typedef struct {
     char unk23;
 } vs_battle_manualDisplayState_t;
 
-typedef struct {
-    char unk0[0x464];
+typedef union {
+    char bytes[0x464];
+    struct {
+        char subtypeBytes[2];
+        char characterKind;
+    } header;
 } _zndEnemy;
 
 typedef struct {
     u_char unk0;
     u_char unk1;
-    u_char unk2;
+    u_char hidden;
     u_char unk3;
     int unk4;
     int unk8;
@@ -753,16 +765,16 @@ typedef struct {
     void* zndData;
     int musicId;
     int musicSlot;
-    int unk30;
+    int musicFadeEnabled;
     int mapId;
-    int unk38;
+    int reserved38;
     short tileColumns;
     short tileRows;
     _zoneContextBounds bounds;
-    int unk48;
-    int unk4C;
-    int unk50;
-    int unk54;
+    int reserved48;
+    int reserved4c;
+    int reserved50;
+    int reserved54;
     vs_main_CdQueueSlot* mpdCdFile;
     void* mpdData;
     u_int mpdEnemyCount;
@@ -773,8 +785,8 @@ typedef struct {
 typedef struct {
     int x;
     int y;
-    int unk8;
-    int unkC;
+    int reserved08;
+    int reserved0c;
 } vs_render_FramebufferEffectTranslation;
 
 typedef struct {
@@ -872,7 +884,7 @@ typedef struct {
     vs_battle_uiEquipment equip;
     char material;
     char dropRate;
-    char unk32;
+    char opaque32;
     char index;
 } _armorIntermediate;
 
@@ -886,7 +898,7 @@ typedef struct {
 
 typedef struct {
     u_short id;
-    char unk2;
+    char effectModel;
     char index;
 } _actions;
 
@@ -906,24 +918,27 @@ typedef struct {
     u_short subType;
     char characterKind;
     u_int reach : 5;
-    u_int unk3_5 : 3;
+    u_int enemyClass : 3;
     char name[24];
     short hp;
     short mp;
     char strength;
     char intelligence;
     char agility;
-    char unk23;
-    char unk24;
+    char recoveryDelayBonus;
+    union {
+        char material;
+        char movementClass;
+    } body;
     char walkSpeed;
-    char unk26;
+    char gaitClass;
     char runSpeed;
-    int unk28;
-    int unk2C;
-    char unk30;
-    char unk31;
-    char unk32;
-    char unk33;
+    int statusImmunities;
+    int aiSettings;
+    char mobilityLimb0;
+    char mobilityLimb1;
+    char defaultTargetLimb;
+    char reserved33;
     vs_battle_weaponIntermediate weapon;
     vs_battle_shieldIntermediate shield;
     _accessoryIntermediate accessory;
@@ -931,10 +946,11 @@ typedef struct {
     int mpdIdentifer;
 } vs_battle_charInitData;
 
-typedef struct {
-    int unk0;
-    short unk4;
-    short unk6;
+typedef union {
+    struct {
+        int actorWord;
+    } actor;
+    SVECTOR position;
 } func_8006CE70_t;
 
 void vs_battle_armDefenseAbilityTimingWindow(int);

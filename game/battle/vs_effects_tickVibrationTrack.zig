@@ -20,18 +20,18 @@ pub fn vs_effects_tickVibrationTrack(actor_arg: ?*v.vs_effects_EffectInstance, e
     }
     switch (packed_word >> 14) {
         1 => {
-            if (actor.context.source.type == 4 and psx.conv(u8, actor.context.source.value.unk0) == 0) play = true;
+            if (actor.context.source.type == 4 and psx.conv(u8, actor.context.source.value.actor.actorWord) == 0) play = true;
         },
         2 => {
-            if (actor.context.target.type == 4 and psx.conv(u8, actor.context.target.value.unk0) == 0) play = true;
+            if (actor.context.target.type == 4 and psx.conv(u8, actor.context.target.value.actor.actorWord) == 0) play = true;
         },
         0 => play = true,
         3 => {
-            const targets: *v.soundEventTargets = @ptrCast(@alignCast(psx.get(v.g.vs_effects_package().*.?.unkD0).?));
+            const targets: *v.soundEventTargets = @ptrCast(@alignCast(psx.get(v.g.vs_effects_package().*.?.targetData.soundTargets).?));
             var i: c_int = 0;
             while (i < targets.count) : (i += 1) { // i < a u8 count
                 const target = psx.at(&targets.target, i);
-                if (target.type == 4 and psx.conv(u8, target.value.unk0) == 0) {
+                if (target.type == 4 and psx.conv(u8, target.value.actor.actorWord) == 0) {
                     play = true;
                     break;
                 }

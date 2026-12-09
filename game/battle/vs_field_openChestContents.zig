@@ -19,7 +19,7 @@ pub fn vs_field_openChestContents() callconv(.c) void {
             3 => message = 3,
             else => {},
         }
-        c.vs_battle_displaySceneMessage(message, psx.get(v.g.vs_field_interactionFocus().triggerRecord).?.unkE, 1);
+        c.vs_battle_displaySceneMessage(message, psx.get(v.g.vs_field_interactionFocus().triggerRecord).?.interaction.chest.requiredItemId, 1);
         c.vs_field_pauseFieldForInteractionDialog();
     } else {
         const item = psx.get(v.g.vs_field_interactionFocus().triggerRecord).?.linkedLockIndex;

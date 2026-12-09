@@ -49,7 +49,7 @@
  *              Accepted, pc_ui_abilities_cast(1) (the shell returned no
  *              result on that tick) writes MENU1's hand-off (vs_menu1_exec
  *              artsMenu + executeArt): vs_menu_frameworkActionSelection.executeAbility.s32 = id,
- *              executeAbilityType 5, vs_menu_frameworkActionSelection.unk2 = 6, returnState = the
+ *              executeAbilityType 5, vs_menu_frameworkActionSelection.selectionKind = 6, returnState = the
  *              top level as MENU1's own currentMenu (2 | 0x40, command 1
  *              opened from the menu), the list's cursor memory on the art's
  *              row and the top level's cursor on Break Arts.
@@ -462,7 +462,7 @@ void pc_ui_abilities_cast(int go)
     category = (id - FIRST_ART) / PC_UI_ARTS + 1;
     vs_menu_frameworkActionSelection.executeAbility.s32 = id;
     vs_battle_menuState.executeAbilityType = 5;
-    vs_menu_frameworkActionSelection.unk2 = 6;
+    vs_menu_frameworkActionSelection.selectionKind = 6;
     vs_battle_menuState.returnState = TOP_LEVEL_BREAK_ARTS;
     vs_menu_frameworkMenuMemory.cursorMemories[(category + 11) * 2] = art_row(id);
     vs_menu_frameworkMenuMemory.cursorMemories[(category + 11) * 2 + 1] = 0;

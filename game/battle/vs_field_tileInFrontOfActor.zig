@@ -12,9 +12,9 @@ pub fn vs_field_tileInFrontOfActor(info: ?*v.func_8006EBF8_t, offsets: [*c]u8) c
     if (var_v1 < 0) {
         var_v1 +%= 0x3FF;
     }
-    offsets[0] = psx.getBits(&a.location.packedTile.fields, "unk0_0");
-    offsets[2] = psx.getBits(&a.location.packedTile.fields, "unk0_16");
-    offsets[1] = psx.getBits(&a.location.packedTile.fields, "unk0_8");
+    offsets[0] = psx.getBits(&a.location.packedTile.fields, "tileX");
+    offsets[2] = psx.getBits(&a.location.packedTile.fields, "tileZ");
+    offsets[1] = psx.getBits(&a.location.packedTile.fields, "tileLayer");
 
     var_v1 = common.analog.cardinal(var_v1); // PC: Ashley's side with hysteresis under analog movement (analog_move.c); else var_v1 >> 10
     switch (var_v1) {

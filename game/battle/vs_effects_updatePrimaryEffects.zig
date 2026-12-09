@@ -25,9 +25,9 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 } else {
                     c.vs_effects_setPrimaryEffectPhase(2);
                 }
-                if (v.g.D_800F5684().* != 0) {
+                if (v.g.vs_effects_purgeOverlayLoaded().* != 0) {
                     _ = c.vs_content_releaseOverlayWorkspace(2);
-                    v.g.D_800F5684().* = 0;
+                    v.g.vs_effects_purgeOverlayLoaded().* = 0;
                 }
             }
         },
@@ -47,7 +47,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 c.vs_effects_bindEffectPackageBlocks(v.g.vs_battle_pfileBuf().*);
                 c.vs_effects_setPrimaryEffectPhase(5);
 
-                v.g.vs_effects_trackCount().* = @as(i32, psx.get(v.g.vs_effects_package().*.?.block9Data).?.unk14);
+                v.g.vs_effects_trackCount().* = @as(i32, psx.get(v.g.vs_effects_package().*.?.block9Data).?.trackCount);
                 v.g.vs_effects_startedTrackCount().* = 0;
 
                 var i: c_int = 0;
@@ -104,9 +104,9 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 v.g.vs_effects_primaryLoaded().* = 0;
                 v.g.vs_effects_primaryToken().* = 0;
 
-                if (v.g.D_800F5684().* != 0) {
+                if (v.g.vs_effects_purgeOverlayLoaded().* != 0) {
                     _ = c.vs_content_releaseOverlayWorkspace(2);
-                    v.g.D_800F5684().* = 0;
+                    v.g.vs_effects_purgeOverlayLoaded().* = 0;
                 }
 
                 c.vs_effects_resetEffectCameraMotion();

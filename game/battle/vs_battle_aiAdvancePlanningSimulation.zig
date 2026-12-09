@@ -13,14 +13,14 @@ pub fn vs_battle_aiAdvancePlanningSimulation(elapsed: c_int) callconv(.c) void {
     const timing = status_timings.pc_status_catalog_timings();
     const ticks: c_int = (elapsed >> 5) +% (elapsed >> 9);
     const clock = v.g.vs_battle_aiRoomAiState().*.?;
-    clock.unk18 = psx.conv(u16, @as(c_int, clock.unk18) +% elapsed);
+    clock.readinessLevel = psx.conv(u16, @as(c_int, clock.readinessLevel) +% elapsed);
 
     var actor = v.g.vs_battle_actors()[0];
     while (actor) |a| : (actor = psx.get(a.next)) {
         const stats = psx.get(a.stats).?;
         var statuses: c_int = stats.statuses;
 
-        if (@as(c_int, v.g.vs_battle_aiRoomAiState().*.?.unk18) > 2880) {
+        if (@as(c_int, v.g.vs_battle_aiRoomAiState().*.?.readinessLevel) > 2880) {
             var limb: usize = 0;
             while (limb < 6) : (limb += 1) {
                 const limbs = &stats.limbs[limb];
@@ -75,7 +75,7 @@ pub fn vs_battle_aiAdvancePlanningSimulation(elapsed: c_int) callconv(.c) void {
             if (@as(c_uint, @bitCast(statuses)) & mask != 0) {
                 var duration: c_int = stats.statusTimers[i];
                 duration = (duration << 5) -% (duration << 1);
-                if (@as(c_int, v.g.vs_battle_aiRoomAiState().*.?.unk18) >= duration) {
+                if (@as(c_int, v.g.vs_battle_aiRoomAiState().*.?.readinessLevel) >= duration) {
                     statuses = @bitCast(@as(c_uint, @bitCast(statuses)) & ~v.g.vs_battle_aiTimedStatusFlags()[i]);
                 }
             }

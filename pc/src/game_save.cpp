@@ -300,7 +300,7 @@ void fields(IO& io, vs_Gametime_t& record)
 template <typename IO>
 void fields(IO& io, vs_main_settings_t& record)
 {
-    BITS(modeFlags, unk0_0, 0, 15);
+    BITS(modeFlags, modeFlags, 0, 15);
     BITS(containerEmpty, containerEmpty, 0, 1);
     BITS(abilityTimingDisplay, abilityTimingDisplay, 0, 1);
     BITS(weaponStatChange, weaponStatChange, 0, 1);
@@ -355,7 +355,7 @@ void fields(IO& io, vs_main_inventoryBlade& record)
     FIELD(cost);
     BITS(damageType, damageType, 0, 3);
     BITS(costType, costType, 0, 7);
-    member(io, "recoveryDelay", record, &vs_main_inventoryBlade::unk12);
+    FIELD(recoveryDelay);
     FIELD(range);
     FIELD(classes);
     FIELD(affinities);

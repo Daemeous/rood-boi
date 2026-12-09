@@ -18,7 +18,7 @@ const FrameScratch = extern struct {
     comptime {
         const Shared = common.scratch.Scratch;
         if (@sizeOf(@This()) != @sizeOf(Shared) or
-            @offsetOf(@This(), "orderingTable") != @offsetOf(Shared, "unk4"))
+            @offsetOf(@This(), "orderingTable") != @offsetOf(Shared, "depthOt"))
             @compileError("ordering table must match the shared scratch layout");
     }
 };

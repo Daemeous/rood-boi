@@ -6,7 +6,7 @@ extern unsigned char* vs_battle_aiActorAiStates[];
 /* Guest words at 0x800F58xx: 32-bit guest addresses. */
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
 extern unsigned short (*vs_battle_aiTileFlagMap)[32];
-extern unsigned D_800F590C;
+extern unsigned vs_battle_aiAttributeActorMask;
 extern void* vs_battle_aiArenaOrbit;
 extern void vs_battle_aiFreeActorNavigationOverride(unsigned);
 extern void vs_battle_setActorMarker(int, int);

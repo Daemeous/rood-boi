@@ -21,7 +21,7 @@ pub fn vs_audio_playActorSurfaceContactSound(arg0: c_int, arg1: ?*v.D_800F4538_t
         // The int at 0x5AC (the C's *((int*)&commonEntryCount - 2)): its top nibble is supportGimmick.
         const k = c.vs_field_findTopGimmickAtTile(a.instance.currentTileX, a.instance.currentTileZ, 1);
         const e = psx.at(v.g.vs_field_gimmickInstances(), k).*.?;
-        const actorId = psx.getBits(&e.unk6C[8], "actorId");
+        const actorId = psx.getBits(&e.modelData.object.info, "actorId");
         id = @as(c_int, v.g.vs_audio_objectSurfaceSoundIds()[actorId]);
     } else {
         var floor: c_int = a.instance.currentTileLayer;

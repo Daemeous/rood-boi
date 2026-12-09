@@ -22,11 +22,11 @@ pub fn vs_effects_buildCameraAttachment(arg0: c_int, effect: ?*v.func_800D0C60_t
     end.vx = camera.position.vx >> 12;
     end.vy = camera.position.vy >> 12;
     end.vz = camera.position.vz >> 12;
-    const matrix: *v.MATRIX = @ptrCast(&e.unk78);
+    const matrix: *v.MATRIX = @ptrCast(&e.attachment);
     c.vs_battle_lookAt(@ptrCast(&start), @ptrCast(&end), @ptrCast(matrix));
-    e.unk78.unk14.vx = start.vx;
-    e.unk78.unk14.vy = start.vy;
-    e.unk78.unk14.vz = start.vz;
+    e.attachment.translation.vx = start.vx;
+    e.attachment.translation.vy = start.vy;
+    e.attachment.translation.vz = start.vz;
     if (push != 0) {
         delta.vx = end.vx -% start.vx;
         delta.vy = end.vy -% start.vy;
@@ -37,8 +37,8 @@ pub fn vs_effects_buildCameraAttachment(arg0: c_int, effect: ?*v.func_800D0C60_t
         offset.vz = psx.conv(i16, distance -% 0x600);
         const view = gte.viewOf(matrix, gte.no_screen);
         gte.transformTo(&start, &view, &offset);
-        e.unk78.unk14.vx = start.vx;
-        e.unk78.unk14.vy = start.vy;
-        e.unk78.unk14.vz = start.vz;
+        e.attachment.translation.vx = start.vx;
+        e.attachment.translation.vy = start.vy;
+        e.attachment.translation.vz = start.vz;
     }
 }

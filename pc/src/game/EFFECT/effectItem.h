@@ -15,9 +15,9 @@
 #define VS_EFFECT_LINE (PC_ITEM_SEMI | PC_ITEM_BRACKET)
 
 /* The frame's packet cursor and ordering table the plugins draw into (the scratch pad's first two words). */
-static inline unsigned* vs_effect_cursor(void) { return vs_scratch.unk0; }
-static inline void vs_effect_set_cursor(unsigned* cursor) { vs_scratch.unk0 = cursor; }
-static inline unsigned* vs_effect_ot(void) { return vs_scratch.unk4; }
+static inline unsigned* vs_effect_cursor(void) { return vs_scratch.nextPrim; }
+static inline void vs_effect_set_cursor(unsigned* cursor) { vs_scratch.nextPrim = cursor; }
+static inline unsigned* vs_effect_ot(void) { return vs_scratch.depthOt; }
 
 static inline pc_item* vs_effect_item(int kind, int verts, int flags, int depth)
 {

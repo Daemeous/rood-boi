@@ -12,7 +12,7 @@ pub fn vs_effects_loadRegisterTimeline(arg0: ?*v.vs_effects_EffectInstance) call
 
     if (psx.get(arg0.?.previous) == null and index < 4) {
         const block9 = psx.get(v.g.vs_effects_package().*.?.block9Data).?;
-        const id: c_int = block9.unk16[index];
+        const id: c_int = block9.timelineIds[index];
         if (id != 0 and psx.get(v.g.vs_effects_package().*.?.block3Data) != null and
             id < psx.get(v.g.vs_effects_package().*.?.block3Data).?.count)
         {

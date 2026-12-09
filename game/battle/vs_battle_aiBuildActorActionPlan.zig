@@ -82,7 +82,7 @@ pub fn vs_battle_aiBuildActorActionPlan(state: ?*v.vs_battle_aiState) callconv(.
     if (snapshotActorStats() != 0) {
         const fromStats: c_int = @divTrunc(@as(c_int, psx.get(s.stats.actor2).?.actionRecoveryTimer), 35);
         const minDelay: c_int = if (@as(c_int, s.minDelay) < fromStats) fromStats else s.minDelay;
-        v.g.vs_battle_aiRoomAiState().*.?.unk18 = 0;
+        v.g.vs_battle_aiRoomAiState().*.?.readinessLevel = 0;
 
         var pass: usize = 0;
         while (pass < 3) : (pass += 1) {
@@ -143,7 +143,7 @@ pub fn vs_battle_aiBuildActorActionPlan(state: ?*v.vs_battle_aiState) callconv(.
             }
         }
         restoreActorStats();
-        v.g.vs_battle_aiRoomAiState().*.?.unk18 = 0;
+        v.g.vs_battle_aiRoomAiState().*.?.readinessLevel = 0;
     } else {
         @extern(*const fn (?*anyopaque, c_int) callconv(.c) void, .{ .name = "vs_battle_aiEnumerateActionCandidates" })(s, 0);
         planFn("vs_battle_aiSortActionCandidates")(s);

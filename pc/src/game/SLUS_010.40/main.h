@@ -109,7 +109,7 @@ typedef struct {
 } soundData_t;
 
 typedef struct {
-    u_char unk0_0 : 4;
+    u_char modeFlags : 4;
     u_char containerEmpty : 1;
     u_char abilityTimingDisplay : 1;
     u_char weaponStatChange : 1;
@@ -217,9 +217,9 @@ typedef struct {
     char unk9;
     char unkA;
     char unkB;
-    char unkC;
-    char unkD;
-    char unkE;
+    char opaqueC;
+    char opaqueD;
+    char opaqueE;
     char unkF;
     char textBoxSelection;
     char textBoxDefaultChoice;
@@ -253,7 +253,7 @@ typedef struct {
     char unkA9;
     char unkAA;
     char introState;
-    char unkAC[9];
+    char opaqueAc[9];
     char teleportationState;
     char menuFSubmenu;
     char magicUsed;
@@ -392,7 +392,7 @@ typedef struct {
     u_short tileX : 5;
     u_short tileZ : 5;
     u_short floorLayer : 3;
-    u_short unk0_13 : 3;
+    u_short entrySurface : 3;
 } _mpdRoomDoorSection2;
 
 typedef struct {
@@ -400,12 +400,20 @@ typedef struct {
     u_char mpdId;
     _mpdRoomDoorSection2 tileLocation;
     u_short requiredFlagValue : 8;
-    u_short unk4_8 : 5;
-    u_short unk4_13 : 2;
+    u_short entryTileX : 5;
+    u_short entryFacing : 2;
     u_short hasEntryStep : 1;
-    u_short unk6_0 : 10;
-    u_short unk6_10 : 5;
-    u_short walksIn : 1;
+    union {
+        struct {
+            u_short sceneId : 10;
+            u_short entryTileZ : 5;
+            u_short walksIn : 1;
+        } entry;
+        struct {
+            u_short requiredFlagId : 10;
+            u_short entryFlags : 6;
+        } trigger;
+    } entryWord;
     u_char doorId;
     u_char unk9;
     u_char unkA;

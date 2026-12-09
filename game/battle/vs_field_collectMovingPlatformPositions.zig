@@ -23,12 +23,12 @@ pub fn vs_field_collectMovingPlatformPositions(points: [*c]v.func_8008D2C0_t) ca
             entry += 1;
         }) {
             if (psx.getBits(&entry[0], "isHidden") == 0) {
-                point.*.unk0 = psx.conv(i16, @divTrunc(entry[0].positionX, 4096));
+                point.*.x = psx.conv(i16, @divTrunc(entry[0].positionX, 4096));
                 const y = @divTrunc(entry[0].positionY, 4096);
                 // vs_field_platformBounceFrames's counters are 0..7: larger would read further past the table (the port traps).
-                point.*.unk1 = psx.conv(i16, @as(c_int, heights[v.g.vs_field_platformBounceFrames()[@intCast(i)]]) -% y);
-                point.*.unk2 = psx.conv(i16, @divTrunc(entry[0].positionZ, 4096));
-                point.*.unk3 = psx.conv(i16, i);
+                point.*.y = psx.conv(i16, @as(c_int, heights[v.g.vs_field_platformBounceFrames()[@intCast(i)]]) -% y);
+                point.*.z = psx.conv(i16, @divTrunc(entry[0].positionZ, 4096));
+                point.*.id = psx.conv(i16, i);
                 point += 1;
                 found +%= 1;
             }

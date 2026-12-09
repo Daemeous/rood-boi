@@ -5,7 +5,7 @@ const c = @import("c_146C");
 
 
 fn musicFadeEnabled() bool {
-    return v.g._zoneContext().unk30 != 0;
+    return v.g._zoneContext().musicFadeEnabled != 0;
 }
 
 const pendingMusicId = psx.Global(c_int, "vs_field_pendingZoneMusicId");
@@ -79,8 +79,8 @@ pub fn finishLoadZnd(_: c_int) callconv(.c) void {
 fn finishZoneMusic(musicId: c_int) void {
     const zone = v.g._zoneContext();
     zone.musicId = musicId;
-    zone.unk30 = 1;
-    zone.unk38 = 0;
+    zone.musicFadeEnabled = 1;
+    zone.reserved38 = 0;
 }
 
 pub fn stepMusicLoad() bool {
@@ -104,7 +104,7 @@ pub fn stepMusicLoad() bool {
 
 /// orig: _loadZnd (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Queues zone file `id` (vs_main_zndFiles) into a fresh heap block, the slot and block kept in _zoneContext
-/// (vs_main_nop9 notes a slot or block still held); with music on (unk30), stops the current music when the
+/// (vs_main_nop9 notes a slot or block still held); with music on (musicFadeEnabled), stops the current music when the
 /// zone's (vs_field_zoneMusicIds) differs. Static in the C: ported with each caller (PORTING.md §13).
 fn loadZnd(id: c_int) void {
     const zone = v.g._zoneContext();

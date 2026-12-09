@@ -33,7 +33,7 @@ pub fn vs_actors_enableModelPalettePulse(arg0: c_int, arg1: c_int, arg2: c_int) 
         } else {
             const e = t0.?;
             _ = c.vs_main_loadClut(
-                @ptrCast(&e.unk6C[6]),
+                @ptrCast(&e.modelData.palette.reference),
                 0x1F,
                 psx.conv(c_uint, @as(c_int, e.slot) *% 0x10),
                 0x10,

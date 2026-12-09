@@ -78,7 +78,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
                     var i: c_int = 0;
                     while (i < list.count) : (i += 1) { // i < an int
                         const entry = psx.get(psx.at(&list.values, i).*).?;
-                        if (c.vs_battle_getStateFlag(psx.conv(c_short, psx.getBits(entry, "unk6_0"))) >= psx.getBits(entry, "requiredFlagValue")) {
+                        if (c.vs_battle_getStateFlag(psx.conv(c_short, psx.getBits(&entry.entryWord.trigger, "requiredFlagId"))) >= psx.getBits(entry, "requiredFlagValue")) {
                             if (@as(c_int, entry.zndId) == v.g._zoneContext().zndId) {
                                 _ = c.vs_field_beginRoomTransition(@ptrCast(entry), 0, 8);
                             } else {
@@ -103,14 +103,14 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
             door.zndId = psx.conv(u8, @divTrunc(status, 65536));
             door.mpdId = psx.conv(u8, @rem(status, 65536));
             psx.setBits(&door.tileLocation, "tileX", psx.conv(u5, tile.tileX));
-            psx.setBits(&door, "unk4_8", psx.getBits(&door.tileLocation, "tileX"));
+            psx.setBits(&door, "entryTileX", psx.getBits(&door.tileLocation, "tileX"));
             psx.setBits(&door.tileLocation, "tileZ", psx.conv(u5, tile.tileZ));
-            psx.setBits(&door, "unk6_10", psx.getBits(&door.tileLocation, "tileZ"));
+            psx.setBits(&door.entryWord.entry, "entryTileZ", psx.getBits(&door.tileLocation, "tileZ"));
             psx.setBits(&door.tileLocation, "floorLayer", psx.conv(u3, tile.tileLayer));
-            psx.setBits(&door.tileLocation, "unk0_13", 7);
-            psx.setBits(&door, "unk4_13", psx.conv(u2, tile.facing >> 6));
+            psx.setBits(&door.tileLocation, "entrySurface", 7);
+            psx.setBits(&door, "entryFacing", psx.conv(u2, tile.facing >> 6));
             psx.setBits(&door, "hasEntryStep", 0);
-            psx.setBits(&door, "walksIn", 0);
+            psx.setBits(&door.entryWord.entry, "walksIn", 0);
             if (@as(c_int, door.zndId) == v.g._zoneContext().zndId) {
                 _ = c.vs_field_beginRoomTransition(@ptrCast(&door), 0, 8);
             } else if (psx.get(actor.stats).?.actorId != 0) {

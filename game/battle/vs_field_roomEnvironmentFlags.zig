@@ -8,5 +8,5 @@ const v = @import("views_146C");
 pub fn vs_field_roomEnvironmentFlags() callconv(.c) c_int {
     const room = v.g.vs_battle_roomData();
     const section_b = psx.get(room.sectionB).?;
-    return @as(c_int, section_b.unk31);
+    return @as(c_int, section_b.environmentFlags);
 }

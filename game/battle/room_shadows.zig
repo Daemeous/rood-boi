@@ -29,7 +29,7 @@ pub fn vs_field_drawMovingPlatformShadows() callconv(.c) void {
 
     if (psx.get(v.g.vs_battle_roomData().section12) == null) return;
     var object = psx.get(v.g.vs_battle_roomData().section12).?;
-    const packets_start = psx.get(scratch().unk0);
+    const packets_start = psx.get(scratch().nextPrim);
 
     const count: c_int = psx.conv(c_int, @as(usize, v.g.vs_battle_roomData().header.section12Len) / @sizeOf(v._mpdRoomSection12));
     var i: c_int = 0;
@@ -76,16 +76,16 @@ pub fn vs_field_drawMovingPlatformShadows() callconv(.c) void {
             c.pc_insert_tpage(depth, 64);
             if (psx.weak(ShadowNative, "pc_platform_shadow_native")) |native| {
                 const centre = [3]c_int{ @divTrunc(object.positionX, 4096), height, @divTrunc(object.positionZ, 4096) };
-                const end = native(i, &centre, shade, @ptrCast(@alignCast(otEntry(depth))), @ptrCast(@alignCast(psx.get(scratch().unk0))));
-                psx.put(&scratch().unk0, @as(?*anyopaque, @ptrCast(end)));
+                const end = native(i, &centre, shade, @ptrCast(@alignCast(otEntry(depth))), @ptrCast(@alignCast(psx.get(scratch().nextPrim))));
+                psx.put(&scratch().nextPrim, @as(?*anyopaque, @ptrCast(end)));
             }
         }
     }
-    if (psx.weak(ShadowsEnd, "pc_platform_shadows_end")) |end_hook| end_hook(packets_start, psx.get(scratch().unk0));
+    if (psx.weak(ShadowsEnd, "pc_platform_shadows_end")) |end_hook| end_hook(packets_start, psx.get(scratch().nextPrim));
 }
 
 /// `(u_long*)ot + depth`: the ordering table entry `depth` words in.
 fn otEntry(depth: c_int) ?*anyopaque {
-    const table: [*c]u32 = @ptrCast(@alignCast(psx.get(scratch().unk4)));
+    const table: [*c]u32 = @ptrCast(@alignCast(psx.get(scratch().depthOt)));
     return @ptrCast(table + @as(usize, @bitCast(@as(isize, depth))));
 }

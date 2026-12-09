@@ -9,6 +9,6 @@ const c = @import("c_5BF94");
 pub fn vs_effects_defenseTimingTarget(script: ?*v.vs_effects_EffectInstance) callconv(.c) void {
     const s = script.?;
     if (s.context.emitTo.type == 4) {
-        c.vs_battle_armDefenseAbilityTimingWindow(@as(c_int, psx.conv(u8, s.context.emitTo.value.unk0)));
+        c.vs_battle_armDefenseAbilityTimingWindow(@as(c_int, psx.conv(u8, s.context.emitTo.value.actor.actorWord)));
     }
 }

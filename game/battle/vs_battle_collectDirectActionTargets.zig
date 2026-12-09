@@ -130,7 +130,7 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
                 target.limb = 16;
                 target.actorId = psx.conv(u8, j | 0x20);
                 target.previewAmount = 0;
-                if (psx.conv(c_uint, @as(c_int, @as(u16, @bitCast(chest.unkC))) - 2) < 2 and chest.isOpen == 0) {
+                if (psx.conv(c_uint, @as(c_int, @as(u16, @bitCast(chest.lockLevel))) - 2) < 2 and chest.isOpen == 0) {
                     target.hitChance = psx.conv(i16, @divTrunc((@as(c_int, attacker.?.risk) + 150) * 100, 256)); // a u16: no overflow
                 } else {
                     target.hitChance = 0;

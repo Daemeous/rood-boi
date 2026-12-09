@@ -20,7 +20,7 @@ const ViewLayer = *const fn (c_int, c_int) callconv(.c) void;
 
 /// The packet cursor.
 fn scratchPtr() ?*anyopaque {
-    return v.g.vs_scratch().unk0;
+    return v.g.vs_scratch().nextPrim;
 }
 
 /// orig: vs_battle_drawCursor (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)

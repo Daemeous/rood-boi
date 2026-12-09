@@ -9,8 +9,8 @@ const c = @import("c_5BF94");
 pub fn vs_effects_sourceActionImpact(script: ?*v.vs_effects_EffectInstance) callconv(.c) void {
     const s = script.?;
     if (s.context.source.type == 4) {
-        c.vs_battle_applyActionSourceEffects(@as(c_int, psx.conv(u8, s.context.source.value.unk0)), null);
+        c.vs_battle_applyActionSourceEffects(@as(c_int, psx.conv(u8, s.context.source.value.actor.actorWord)), null);
     } else {
-        c.vs_battle_applyActionSourceEffects(s.context.source.value.unk6, @ptrCast(&s.context.source.value));
+        c.vs_battle_applyActionSourceEffects(s.context.source.value.position.pad, @ptrCast(&s.context.source.value));
     }
 }

@@ -9,26 +9,26 @@ const c = @import("c_146C");
 pub fn vs_field_startDoorAnimation(arg0: ?*v._mpdRoomSectionA) callconv(.c) c_int {
     const section = arg0.?;
 
-    if (section.unkE == 0) {
+    if (section.interaction.door.isOpen == 0) {
         c.vs_main_playSfxDefault(0x7E, 0x1D);
         c.vs_main_playSfxDefault(0x7E, 0x1E);
     } else {
         c.vs_main_playSfxDefault(0x7E, 0x16);
         c.vs_main_playSfxDefault(0x7E, 0x17);
     }
-    _ = c.vs_field_startRoomEffect(@as(c_int, section.trigger.lockState.lock.unk1));
-    if (section.unkE != 0) {
+    _ = c.vs_field_startRoomEffect(@as(c_int, section.trigger.lockState.lock.effectId));
+    if (section.interaction.door.isOpen != 0) {
         c.vs_field_toggleDoorCollision(psx.cptr(c._mpdRoomSectionA, section));
     }
     if (section.linkedLockIndex != -1) {
         const temp_s0 = psx.get(v.g.vs_battle_roomData().sectionA).?;
         // The index is re-read from the section at each use, as the C re-reads it after calls.
-        if (psx.at(temp_s0, section.linkedLockIndex).trigger.unkA != 0) {
-            _ = c.vs_field_startRoomEffect(@as(c_int, psx.at(temp_s0, section.linkedLockIndex).trigger.lockState.lock.unk1));
-            if (psx.at(temp_s0, section.linkedLockIndex).unkE != 0) {
+        if (psx.at(temp_s0, section.linkedLockIndex).trigger.parameter.activation != 0) {
+            _ = c.vs_field_startRoomEffect(@as(c_int, psx.at(temp_s0, section.linkedLockIndex).trigger.lockState.lock.effectId));
+            if (psx.at(temp_s0, section.linkedLockIndex).interaction.door.isOpen != 0) {
                 c.vs_field_toggleDoorCollision(psx.cptr(c._mpdRoomSectionA, psx.at(temp_s0, section.linkedLockIndex)));
             }
-            psx.at(temp_s0, section.linkedLockIndex).unk12 = 1;
+            psx.at(temp_s0, section.linkedLockIndex).isTriggered = 1;
         }
     }
     c.vs_field_queueGimmickAnimation(1, psx.cptr(c._mpdRoomSectionA, section));

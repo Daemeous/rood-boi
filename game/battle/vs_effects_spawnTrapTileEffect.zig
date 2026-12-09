@@ -18,8 +18,8 @@ pub fn vs_effects_spawnTrapTileEffect(source: ?*v.vs_actors_ActorLocation) callc
     sp10.otherCount = 0;
     sp10.sourceValueLow.u8[0] = 0;
     sp10.firstTargetType = 5;
-    sp10.firstTargetValueLow.u16 = psx.conv(u16, (@as(c_int, psx.getBits(&src.packedTile.fields, "unk0_0")) << 7) +% 0x40);
-    sp10.firstTargetPositionZ = psx.conv(i16, (@as(c_int, psx.getBits(&src.packedTile.fields, "unk0_16")) << 7) +% 0x40);
+    sp10.firstTargetValueLow.u16 = psx.conv(u16, (@as(c_int, psx.getBits(&src.packedTile.fields, "tileX")) << 7) +% 0x40);
+    sp10.firstTargetPositionZ = psx.conv(i16, (@as(c_int, psx.getBits(&src.packedTile.fields, "tileZ")) << 7) +% 0x40);
     sp10.firstTargetValueHigh.u16 = psx.conv(u16, src.position.vy);
     if ((v.g.vs_effects_effectBusyFlags().* & 2) == 0) {
         _ = c.vs_effects_beginSecondaryEffects(psx.cptr(c.func_800CF0E8_t, &sp10), 0);

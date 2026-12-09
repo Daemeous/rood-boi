@@ -28,7 +28,7 @@ fn fadeBegin(box: *v.vs_battle_textBox, box_id: c_int) bool {
     const table: [*c]u32 = @ptrCast(v.g.vs_menu_activeTextBoxOrderingTable().*);
     const slot = box_id *% 4;
     v.g._pcFadeOt().* = @ptrCast(table + @as(usize, @bitCast(@as(isize, slot))));
-    v.g._pcFadeStart().* = psx.get(v.g.vs_scratch().unk0);
+    v.g._pcFadeStart().* = psx.get(v.g.vs_scratch().nextPrim);
     v.g._pcFadeColor().* = v.g.vs_render_fontPaletteStyle().*;
     v.g._pcFadeBrightness().* = v.g._fontBrightness().*;
     v.g.vs_render_fontPaletteStyle().* = psx.conv(u8, (1 -% (@as(c_int, @as(*const u8, @ptrCast(box)).*) & 1)) *% 4);
@@ -46,7 +46,7 @@ fn fadeGlyph(character: c_uint, x: c_int, y: c_int) void {
 /// The glyphs drawn since fadeBegin at `alpha` (16.16); the colour and brightness restored.
 fn fadeEnd(alpha: c_int, first_item: c_int, box_id: c_int, opening: bool) void {
     if (psx.weak(GlyphFadeRange, "pc_frame_glyph_fade_range")) |packets| {
-        packets(v.g._pcFadeStart().*, psx.get(v.g.vs_scratch().unk0), alpha);
+        packets(v.g._pcFadeStart().*, psx.get(v.g.vs_scratch().nextPrim), alpha);
     }
     // The glyphs are draw items: faded as the packets are.
     if (psx.weak(ItemCount, "pc_frame_count")) |count| {

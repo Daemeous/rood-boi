@@ -12,7 +12,7 @@ pub fn vs_effects_attachEffectRenderer(arg0: ?*v.vs_effects_EffectInstance, rend
     node.next = @alignCast(psx.get(base.context.renderer));
     psx.put(&base.context.renderer, node);
     node.renderer = @ptrCast(renderer);
-    node.unk8 = null;
+    node.state = null;
     const call: c.effectExec = @ptrCast(node.renderer);
     _ = call.?(psx.cptr(c.func_800D4910_t, node), 1, arg2);
     return node;

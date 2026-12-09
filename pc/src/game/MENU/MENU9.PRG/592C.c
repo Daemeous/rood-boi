@@ -209,7 +209,7 @@ int vs_menu9_parseZudFile(void)
             slot.modelId = _variantMap[_modelVariant];
             slot.destination = _zudBuffer + VS_OBJECT_REGION;
             slot.actorId = 1;
-            slot.unk11 = 0xFC;
+            slot.asset.attachmentSlot = 0xFC;
             slot.variant = 0;
             vs_battle_populateDataSlot(&slot);
         } else {
@@ -221,7 +221,7 @@ int vs_menu9_parseZudFile(void)
                 slot.modelId = zud.weapon;
                 slot.destination = _zudBuffer + VS_OBJECT_REGION;
                 slot.actorId = 1;
-                slot.unk11 = 0xF0;
+                slot.asset.attachmentSlot = 0xF0;
                 slot.material = zud.weaponMaterial;
                 vs_battle_populateDataSlot(&slot);
             }
@@ -233,7 +233,7 @@ int vs_menu9_parseZudFile(void)
                 slot.modelId = zud.shield;
                 slot.destination = _zudBuffer + VS_OBJECT_REGION + sizeof(vs_battle_wepModels_t);
                 slot.actorId = 1;
-                slot.unk11 = 0xF1;
+                slot.asset.attachmentSlot = 0xF1;
                 slot.material = zud.shieldMaterial;
                 vs_battle_populateDataSlot(&slot);
             }

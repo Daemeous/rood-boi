@@ -637,14 +637,14 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     func_800FA76C_arg3* temp_v0;
 
     vs_effects_ParticleEmitterScratch* s4 = &pc_effect_scratch;
-    func_800FA76C_arg3* temp_s0 = arg0->unk8;
+    func_800FA76C_arg3* temp_s0 = arg0->state;
     vs_effects_EffectInstance* temp_s5 = vs_effects_currentInstance;
     int var_s6 = 1;
 
     switch (arg1) {
     case 1:
         temp_v0 = vs_main_allocHeapR(sizeof *temp_v0 + 8);
-        arg0->unk8 = temp_v0;
+        arg0->state = temp_v0;
         temp_v0->effect = arg2 >> 8;
         temp_v0->lifetime = arg2;
         temp_v0->curveSampleDistance = 0;

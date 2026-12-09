@@ -83,21 +83,21 @@ typedef struct {
 
 /* The GIM image loader's record: three in a row, shared with 4A0A8.c's view of them. */
 typedef struct {
-    u_int unk0_0 : 1;
-    u_int unk0_1 : 1;
-    u_int unk0_2 : 1;
-    u_int unk0_3 : 3;
-    u_int unk0_6 : 3;
-    u_int unk0_9 : 3;
-    u_int unk0_12 : 1;
+    u_int visible : 1;
+    u_int loading : 1;
+    u_int is8Bit : 1;
+    u_int drawMode : 3;
+    u_int loadState : 3;
+    u_int pageCount : 3;
+    u_int slotClut : 1;
     u_int unk0_13 : 3;
-    char unk2;
-    char unk3;
-    short unk4;
+    char vramSlot;
+    char brightness;
+    short tileDimensions;
     short id;
-    short unk8;
-    short unkA;
-    short unkC;
+    short x;
+    short y;
+    short scale;
     short backdropColor;
     u_short* data;
     vs_main_CdQueueSlot* cdQueueSlot;
@@ -106,22 +106,30 @@ typedef struct {
     int unk3F4;
 } gim_t;
 
-typedef struct {
-    u_int unk0_0 : 4;
-    u_int unk0_4 : 2;
-    u_int unk0_6 : 2;
-    u_int unk0_8 : 4;
-    u_int unk0_12 : 4;
-    u_int arrowAnimFrame : 8;
-    u_int unk0_24 : 6;
-    u_int done : 1;
-    u_int unk0_31 : 1;
+typedef union {
+    struct {
+        u_int kind : 4;
+        u_int openStyle : 2;
+        u_int alignment : 2;
+        u_int frameShape : 4;
+        u_int framePart : 4;
+        u_int arrowAnimFrame : 8;
+        u_int speakerTexture : 6;
+        u_int done : 1;
+        u_int frozen : 1;
+    } frame;
+    struct {
+        u_int beforeHeader : 8;
+        u_int headerIcon : 4;
+        u_int afterHeader : 20;
+    } information;
+    u_int word;
 } vs_battle_textBox_fields;
 
 typedef struct {
     vs_battle_textBox_fields flags;
-    short unk4;
-    short unk6;
+    short opaque4;
+    short opaque6;
     char* string;
     u_short speed;
     u_short prevChunksPrinted;
@@ -158,7 +166,7 @@ typedef struct {
                 u_char page;
             } cursor;
             u_short value;
-        } unk2[8];
+        } byCategory[8];
     } inventoryCursors;
     char unk4C[4];
     char unk50;
@@ -172,7 +180,7 @@ typedef struct {
 
 typedef struct {
     short menuStatus;
-    short unk2;
+    short selectionKind;
     union {
         struct {
             u_int unk0_0 : 9;
@@ -191,15 +199,15 @@ typedef struct {
 } vs_battle_stringContext_t;
 
 typedef struct {
-    short unk0[6];
-    short unkC[2];
+    short gravityRange[6];
+    short dragRange[2];
     u_char unk10;
     u_char unk11;
-    u_char unk12;
-    u_char unk13;
-    u_char unk14;
-    u_char unk15;
-    u_char unk16[4];
+    u_char gravityCurve;
+    u_char dragCurve;
+    u_char trackCount;
+    u_char transformCount;
+    u_char timelineIds[4];
 } pFileBlock9;
 
 typedef struct {
@@ -214,7 +222,7 @@ typedef struct {
 } func_800CFE1C_t;
 
 typedef struct {
-    u_short unk0;
+    u_short tileCount;
     u_short dataIndex;
 } pFileBlock1Indices;
 
@@ -368,16 +376,19 @@ typedef struct {
     void* block12Data;
     void* block13Data;
     int auxiliarySoundHandle;
-    void* unkD0;
+    union {
+        void* request;
+        void* soundTargets;
+    } targetData;
 } D_800F569C_t;
 
 typedef struct {
     VECTOR position;
     VECTOR lookAt;
-    int unk20;
-    int unk24;
-    int unk28;
-    int unk2C;
+    int shakeLateral;
+    int shakeVertical;
+    int shakeDepth;
+    int shakeRoll;
     int roll;
     int nearClip;
     int projectionDistance;
@@ -451,14 +462,14 @@ typedef struct {
     /* 0x0 */ u_long* keys;
     /* 0x4 */ func_800D5780_t2 header;
     /* 0x6 */ short keyIndex;
-    /* 0x8 */ short unk8;
-    /* 0xA */ short unkA;
-    /* 0xC */ int unkC;
+    /* 0x8 */ short curveFrame;
+    /* 0xA */ short keyTimer;
+    /* 0xC */ int keyParameter;
 } func_800D5780_t;
 
 typedef struct {
     char trackCount;
-    char unk1;
+    char flags;
     short frame;
     int activeTracks;
     func_800D5780_t tracks[0];

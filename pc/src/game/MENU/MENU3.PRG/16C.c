@@ -1480,7 +1480,7 @@ int vs_menu3_exec(u_char* state)
         if ((vs_mainMenu_backgroundFadeStep == 0)
             && vs_mainMenu_ensureItemTextUnloaded()) {
 
-            vs_menu_frameworkActionSelection.unk2 = 8;
+            vs_menu_frameworkActionSelection.selectionKind = 8;
             temp_a1_2 = vs_battle_menuState.currentMenu;
             vs_battle_menuState.currentMenu = 4;
             vs_battle_menuState.returnState = temp_a1_2;

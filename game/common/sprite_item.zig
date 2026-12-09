@@ -27,7 +27,7 @@ pub fn rgbCode(rgb: c_uint, code: c_uint) c_uint {
     return rgb | (code << 24);
 }
 
-/// A sprite at `ot` (null: vs_scratch.unk8): `brightness` (bit 8: semi-transparent), place (x low, y high), size, draw mode as
+/// A sprite at `ot` (null: vs_scratch.frontOt): `brightness` (bit 8: semi-transparent), place (x low, y high), size, draw mode as
 /// an E1 word (0: the GPU's), texels and CLUT. Returns the item.
 pub fn sprite(ot: ?*anyopaque, brightness: c_int, xy: c_int, wh: c_int, mode: c_int, uv_clut: c_int) c_int {
     return psx.weak(Item, "vs_battle_spriteItem").?(ot, brightness, xy, wh, mode, uv_clut);
@@ -132,7 +132,7 @@ pub fn bracketed(item: c_int) void {
 
 const Gt4 = *const fn (c_int, c_int, c_int, c_int, [*]const c_int, [*]const c_int, [*]const c_int) callconv(.c) void;
 
-/// An effect trail's textured Gouraud quad at slot `depth` of the table vs_scratch.unk4, bracketed by the default draw mode as the
+/// An effect trail's textured Gouraud quad at slot `depth` of the table vs_scratch.depthOt, bracketed by the default draw mode as the
 /// effect plugins' packets were: its page word and CLUT, a colour, corner (x low, y high) and texel (u low, v high) each.
 pub fn gt4(depth: c_int, semi: bool, tpage: c_int, clut: c_int, rgb: []const c_int, xy: []const c_int, uv: []const c_int) void {
     psx.weak(Gt4, "vs_battle_gt4Item").?(depth, @intFromBool(semi), tpage, clut, rgb.ptr, xy.ptr, uv.ptr);

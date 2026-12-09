@@ -10,7 +10,7 @@ pub fn vs_field_dispatchBattleActionMenuResult(command: ?*v.D_800F18EC_t) callco
     _ = c.vs_field_setMinimapVisible(1);
     c.vs_battle_setHudBattleMode(v.g.vs_battle_characterState().*.?.weaponDrawn & 1);
 
-    switch (@as(c_int, cmd.unk2)) {
+    switch (@as(c_int, cmd.selectionKind)) {
         5 => {},
         6, 7, 8 => {
             c.vs_battle_beginActorActionSelection(0, psx.conv(u16, cmd.executeAbility.s32));

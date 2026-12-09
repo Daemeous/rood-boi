@@ -14,7 +14,7 @@ pub fn applyBattleAbilityEffect(arg0: ?*v._hitEntity_t) callconv(.c) void {
     const targetLimb: c_int = @as(c_int, hit.target.targetLimb);
     const actor = psx.get(psx.at(v.g.vs_battle_actors(), targetActorId).*.?.stats);
 
-    if (hit.target.unk3 == 4) {
+    if (hit.target.impactKind == 4) {
         c.vs_battle_queueActorStatChangeNumber(targetActorId, targetLimb, 0, 2);
     }
 

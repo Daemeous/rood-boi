@@ -12,9 +12,9 @@ pub fn vs_effects_tickRendererTrack(script: ?*v.vs_effects_EffectInstance, cmd_a
     // The byte displacement in the original zero-extends even a negative index.
     const index = psx.conv(u32, @as(c_int, cmd.keyIndex) *% @sizeOf(v.func_800D5D74_t)) / @sizeOf(v.func_800D5D74_t);
     const entry = psx.at(keys, index);
-    if (@as(c_int, psx.getBits(entry, "unk0_0")) == psx.get(script.?.context.timeline).?.frame) {
+    if (@as(c_int, psx.getBits(entry, "frame")) == psx.get(script.?.context.timeline).?.frame) {
         const renderer = v.g.vs_battle_effectRenderers()[psx.getBits(entry, "effectRenderer")];
-        const params = (@as(c_int, psx.getBits(entry, "unk0_9")) +% @as(c_int, psx.getBits(entry, "unk0_21")) *% 256) | (@as(c_int, entry.unk4) << 0x10);
+        const params = (@as(c_int, psx.getBits(entry, "parameterLow")) +% @as(c_int, psx.getBits(entry, "parameterMiddle")) *% 256) | (@as(c_int, entry.parameterHigh) << 0x10);
         _ = c.vs_effects_attachEffectRenderer(@ptrCast(script), @ptrCast(renderer), params);
         return c.vs_effects_advanceTimelineKey(@ptrCast(cmd));
     }

@@ -26,7 +26,7 @@ int pc_photo_hide_savepoints;
 int pc_photo_hud_words = 1;
 int pc_photo_hud_timer = 1;
 int pc_photo_actors_held = 1;
-int pc_photo_game2d_slots = 35; /* the field's ordering table: entries 0..34, vs_scratch.unk4 (entry 18) +- 16 */
+int pc_photo_game2d_slots = 35; /* the field's ordering table: entries 0..34, vs_scratch.depthOt (entry 18) +- 16 */
 extern int pc_gl_view[4] __attribute__((weak));
 }
 

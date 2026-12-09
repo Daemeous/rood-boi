@@ -19,7 +19,7 @@
  * (MAINMENU.PRG is resident: this runs inside its vs_mainMenu_exec, which
  * only runs once MAINMENU has loaded, and vs_mainMenu_exec only reaches its
  * direct entries with the submenu loaded). So the bag, its index lists, the
- * key flags and vs_menu_frameworkActionSelection.unk2 end byte for byte as the original menu leaves
+ * key flags and vs_menu_frameworkActionSelection.selectionKind end byte for byte as the original menu leaves
  * them (ui_loot_smoke). What is the original's presentation only (the rows'
  * animations, the information box, the item names MENUB loads for its rows,
  * cursor and scroll) is left out; the shell has its own.
@@ -74,7 +74,7 @@
  *           a key or sigil in the list cannot be left (invalidDiscard: the
  *           shell says so); else the Yes / No (on No): Yes sfx 0x7E 0x1C,
  *           ends with 2 if nothing was taken, else 1.
- *   end     vs_menuB_exec state 3 / 5 (1895, 1907): vs_menu_frameworkActionSelection.unk2 = (the
+ *   end     vs_menuB_exec state 3 / 5 (1895, 1907): vs_menu_frameworkActionSelection.selectionKind = (the
  *           result is 1); then, once text box 7 is dismissed
  *           (vs_battle_dismissTextBox(7)), the allocation freed, the drops
  *           list freed (vs_items_clearRoomLootList) when the loot came from it; *state 0, return 1
@@ -134,7 +134,7 @@ enum { lootStateNone, lootStateCopied, lootStateNoIndent, lootStateIndent1, loot
 typedef struct {
     char itemCategory;
     u_char itemIndex;
-    char unk2;
+    char slideStep;
     char state;
 } loot_item;
 
@@ -336,7 +336,7 @@ static void add_loot(int itemCategory, int itemIndex) /* _addLootToList 874 */
     loot_item* item = &L.list[L.count++];
     item->itemCategory = itemCategory;
     item->itemIndex = itemIndex - 1;
-    item->unk2 = 0;
+    item->slideStep = 0;
 }
 
 /* _itemIncludesItemsInCategory (885). */
@@ -459,7 +459,7 @@ static void set_key_flag(int arg0) /* _setKeyFlag 1966 */
 static void finish(int result)
 {
     if (result != 0) {
-        vs_menu_frameworkActionSelection.unk2 = result == 1;
+        vs_menu_frameworkActionSelection.selectionKind = result == 1;
     }
     L.closing = 1;
     pc_ui_loot_close();
@@ -493,7 +493,7 @@ static void remove_claimed(void)
     int i;
     while (1) {
         for (i = 0; i < L.count; ++i) {
-            if (L.list[i].unk2 != 0) {
+            if (L.list[i].slideStep != 0) {
                 break;
             }
         }
@@ -570,7 +570,7 @@ static void take_all(int hook)
                 }
             }
 
-            loot->unk2 = 1;
+            loot->slideStep = 1;
             ++L.claimed;
         }
     }
@@ -580,7 +580,7 @@ static void take_all(int hook)
         unsigned char stored[LIST_ENTRIES];
 
         for (i = 0; i < L.count && left < LIST_ENTRIES; ++i) {
-            if (L.list[i].unk2 == 0) {
+            if (L.list[i].slideStep == 0) {
                 left_rows[left].category = L.list[i].itemCategory;
                 left_rows[left].index = L.list[i].itemIndex;
                 left_at[left] = (unsigned char)i;
@@ -590,7 +590,7 @@ static void take_all(int hook)
         pc_ext_take_all_apply(L.inventory, left_rows, left, stored);
         for (i = 0; i < left; ++i) {
             if (stored[i]) {
-                L.list[left_at[i]].unk2 = 1;
+                L.list[left_at[i]].slideStep = 1;
                 ++L.claimed;
             }
         }
@@ -620,7 +620,7 @@ static void ext_row(loot_item* loot)
         return;
     }
     vs_main_playSfxDefault(0x7E, 0xD);
-    loot->unk2 = 1;
+    loot->slideStep = 1;
     ++L.claimed;
     remove_claimed();
 }
@@ -643,7 +643,7 @@ static void take(loot_item* loot)
 
     vs_mainMenu_copyItem(loot->itemCategory | 0x10, &vs_main_inventory, loot->itemIndex, L.inventory);
 
-    loot->unk2 = 1;
+    loot->slideStep = 1;
     ++L.claimed;
     remove_claimed();
 }
@@ -806,7 +806,7 @@ static void consolidate(int lootIndex)
         loot = &L.list[L.count++];
         loot->itemCategory = itemCategoryMisc;
         loot->itemIndex = i;
-        loot->unk2 = 0;
+        loot->slideStep = 0;
         L.inventory->misc[i].id = itemId;
         loot->state = amountToAdd != 0;
 
@@ -866,7 +866,7 @@ static void consolidate(int lootIndex)
         loot = &L.working[lootCount++];
         loot->itemCategory = itemCategoryMisc;
         loot->itemIndex = j;
-        loot->unk2 = 0;
+        loot->slideStep = 0;
         loot->state = L.list[i].state;
         item = &L.backup->misc[j];
         item->id = itemId;
@@ -1526,7 +1526,7 @@ int pc_ui_menuf_debug_open(int submenu, int boss)
  * vs_field_findFacingUnlootedChest finds in front of Ashley), so field mode 9 runs as in play:
  * Ashley faces it, opens it (vs_field_openChestContents: vs_menu_frameworkOpenLootEntryMenu on its loot, the
  * menu), and vs_field_updateChestContentsSelection ticks the menu and, when it closes, sets the
- * chest's flag when something was taken (vs_menu_frameworkActionSelection.unk2) or closes the lid
+ * chest's flag when something was taken (vs_menu_frameworkActionSelection.selectionKind) or closes the lid
  * (func_8008D5FC). Only in the field with Ashley free to act and the chest
  * not opened before. */
 void vs_field_beginChestInteraction(_mpdRoomSectionA* arg0, int arg1); /* BATTLE 146C.c */
@@ -1549,10 +1549,10 @@ int pc_ui_loot_debug_chest(int index, int out[12])
         return n;
     out[0] = c->tileX;
     out[1] = c->tileZ;
-    out[2] = c->unk4;
+    out[2] = c->layer;
     out[3] = c->openedFlag;
     out[4] = vs_battle_getStateFlag(c->openedFlag + 0x3C0);
-    out[5] = c->unkC;
+    out[5] = c->lockLevel;
     out[6] = c->loot.weapon.blade.id;
     out[7] = c->loot.shield.shield.id;
     out[8] = c->loot.armor[0].armor.id;

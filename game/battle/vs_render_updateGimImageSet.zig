@@ -3,9 +3,9 @@ const psx = @import("common").psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
-/// The loader's picture size: its width in the low byte of unk4 and its height (the row count) in the high.
+/// The loader's picture size: its width in the low byte of tileDimensions and its height (the row count) in the high.
 fn setSize(gim: *v.gim_t, width: c_int, height: c_int) void {
-    gim.unk4 = @bitCast([2]u8{ psx.conv(u8, width), psx.conv(u8, height) });
+    gim.tileDimensions = @bitCast([2]u8{ psx.conv(u8, width), psx.conv(u8, height) });
 }
 
 /// orig: vs_render_updateGimImageSet (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -21,7 +21,7 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
     var tiles: c_int = 0;
     var height: c_int = 0;
 
-    switch (psx.getBits(gim, "unk0_6")) {
+    switch (psx.getBits(gim, "loadState")) {
         0 => {},
         1 => {
             const slot = psx.get(gim.cdQueueSlot).?;
@@ -65,7 +65,7 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
             }
 
             count = (count +% 1) & 0xFFFE;
-            width = (@as(c_int, gim.unk2) -% 24) *% 64;
+            width = (@as(c_int, gim.vramSlot) -% 24) *% 64;
             c.vs_battle_renderImage(((width +% 512) | 0x1FF0000), psx.at(data, count), 0x10040);
 
             j = 0;
@@ -73,17 +73,17 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
                 const current = psx.at(gim, j);
                 switch (current.imageTable[2]) {
                     0 => {
-                        psx.setBits(current, "unk0_2", 0);
+                        psx.setBits(current, "is8Bit", 0);
                         current.backdropColor = psx.conv(i16, psx.at(data, count +% j *% 16).*);
                     },
                     1 => {
-                        psx.setBits(current, "unk0_2", 1);
+                        psx.setBits(current, "is8Bit", 1);
                         current.backdropColor = psx.conv(i16, psx.at(data, count +% 64).*);
                     },
                     2 => {
-                        psx.setBits(current, "unk0_2", 1);
+                        psx.setBits(current, "is8Bit", 1);
                         current.backdropColor = psx.conv(i16, psx.at(data, count +% 320).*);
-                        psx.setBits(current, "unk0_12", 1);
+                        psx.setBits(current, "slotClut", 1);
                         c.vs_battle_renderImage(((width +% 512) | 0x1FF0000), psx.at(data, count +% 320), 0x10100);
                     },
                     else => {},
@@ -96,12 +96,12 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
             height = i >> 8;
             i &= 0xFF;
             j = @divTrunc(i +% 16, 17);
-            psx.setBits(gim, "unk0_9", psx.conv(u3, j));
-            psx.setBits(second, "unk0_9", psx.conv(u3, j));
-            psx.setBits(third, "unk0_9", psx.conv(u3, j));
+            psx.setBits(gim, "pageCount", psx.conv(u3, j));
+            psx.setBits(second, "pageCount", psx.conv(u3, j));
+            psx.setBits(third, "pageCount", psx.conv(u3, j));
             height *%= 16;
             count +%= height;
-            _ = c.vs_render_reserveTexturePages(@as(c_uint, gim.unk2), @as(c_uint, psx.getBits(gim, "unk0_9")), 6);
+            _ = c.vs_render_reserveTexturePages(@as(c_uint, gim.vramSlot), @as(c_uint, psx.getBits(gim, "pageCount")), 6);
 
             while (i > 0) {
                 c.vs_battle_renderImage(
@@ -113,20 +113,20 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
                 count +%= 0x3FC0;
                 width +%= 64;
             }
-            psx.setBits(gim, "unk0_6", 2);
+            psx.setBits(gim, "loadState", 2);
         },
         2 => {
             c.vs_main_freeHeapR(@ptrCast(psx.get(gim.data)));
             j = 0;
             while (j < 3) : (j +%= 1) {
-                psx.setBits(psx.at(gim, j), "unk0_1", 0);
+                psx.setBits(psx.at(gim, j), "loading", 0);
             }
-            psx.setBits(gim, "unk0_6", 3);
+            psx.setBits(gim, "loadState", 3);
         },
         3 => {
             j = 0;
             while (j < 3) : (j +%= 1) {
-                if (psx.getBits(psx.at(gim, j), "unk0_0") != 0) {
+                if (psx.getBits(psx.at(gim, j), "visible") != 0) {
                     c.vs_render_drawGimLayer(j);
                 }
             }

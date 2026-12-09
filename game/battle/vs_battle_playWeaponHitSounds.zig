@@ -24,14 +24,14 @@ pub fn vs_battle_playWeaponHitSounds(slot: c_int) callconv(.c) c_int {
     while (i < @as(c_int, temp.targetCount)) : (i +%= 1) {
         // unk4A may exceed the 30 entries of unk4C: the C does not check it.
         const entry = psx.at(&temp.targets, i);
-        if (entry.unk40 == 0) {
+        if (entry.kind == 0) {
             _ = c.vs_actors_actorPlacement(@as(c_int, entry.target.targetActor), &sp10);
 
             sp20.vx = sp10.location.position.vx;
             sp20.vz = sp10.location.position.vz;
             sp20.vy = sp10.location.position.vy;
 
-            switch (entry.target.unk3) {
+            switch (entry.target.impactKind) {
                 0, 1, 2, 4 => switch (psx.at(v.g.vs_battle_actors(), slot).*.?.equippedWeaponCategory) {
                     1 => {
                         panSound(0x47, &sp20);

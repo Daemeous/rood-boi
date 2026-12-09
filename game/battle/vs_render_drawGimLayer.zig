@@ -10,12 +10,12 @@ pub fn vs_render_drawGimLayer(index: c_int) callconv(.c) void {
     const Drawer = *const fn (?*v.gim_t, c_int, [*c]c_uint) callconv(.c) void;
     const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
     const gim = psx.at(v.g.vs_render_gimLayers().*.?, index);
-    var clut: c_int = (@as(c_int, gim.unk2) - 16) << 6;
-    if (gim.unk3 == 0 and psx.getBits(gim, "unk0_3") != 2) {
+    var clut: c_int = (@as(c_int, gim.vramSlot) - 16) << 6;
+    if (gim.brightness == 0 and psx.getBits(gim, "drawMode") != 2) {
         return;
     }
-    if (psx.getBits(gim, "unk0_2") != 0) {
-        if (psx.getBits(gim, "unk0_12") != 0) {
+    if (psx.getBits(gim, "is8Bit") != 0) {
+        if (psx.getBits(gim, "slotClut") != 0) {
             clut = (511 << 6) | ((clut >> 4) & 0x3F);
         } else {
             clut = (227 << 6) | ((768 >> 4) & 0x3F);
@@ -26,23 +26,23 @@ pub fn vs_render_drawGimLayer(index: c_int) callconv(.c) void {
     v.g.D_800F51C8().* = 0;
     // ROOD_PC: PC_CLASSIC (classic_hook.h) around the draw: the image, its drawer, CLUT and slot.
     const scratch = v.g.vs_scratch();
-    const ot: [*c]c_uint = if ((gim.unkC & 0x4000) != 0)
-        psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.unk4).?))), 0x7FE - @as(isize, index))
+    const ot: [*c]c_uint = if ((gim.scale & 0x4000) != 0)
+        psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.depthOt).?))), 0x7FE - @as(isize, index))
     else
-        psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.unk8).?))), 6 - @as(isize, index) * 2);
+        psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.frontOt).?))), 6 - @as(isize, index) * 2);
     var record = c.pc_classic_image{
         .image = index,
-        .mode = psx.getBits(gim, "unk0_3"),
+        .mode = psx.getBits(gim, "drawMode"),
         .clut = clut << 16,
-        .slot = @truncate(@as(isize, @bitCast(@intFromPtr(ot) -% @intFromPtr(psx.get(scratch.unk4).?)))),
+        .slot = @truncate(@as(isize, @bitCast(@intFromPtr(ot) -% @intFromPtr(psx.get(scratch.depthOt).?)))),
         .gim = gim,
     };
-    const first: ?*anyopaque = v.g.vs_scratch().unk0;
-    const drawer: ?Drawer = @ptrCast(psx.at(v.g.vs_render_gimLayerDrawRoutines(), psx.getBits(gim, "unk0_3")).*); // vs_render_gimLayerDrawRoutines[4]: the 3-bit mode is not checked
+    const first: ?*anyopaque = v.g.vs_scratch().nextPrim;
+    const drawer: ?Drawer = @ptrCast(psx.at(v.g.vs_render_gimLayerDrawRoutines(), psx.getBits(gim, "drawMode")).*); // vs_render_gimLayerDrawRoutines[4]: the 3-bit mode is not checked
     drawer.?(gim, clut << 16, ot);
-    if (psx.weak(Site, "pc_classic_site")) |site| site(19, &record, index, 0, first, v.g.vs_scratch().unk0); // PC_CLASSIC_SITE_IMAGE
+    if (psx.weak(Site, "pc_classic_site")) |site| site(19, &record, index, 0, first, v.g.vs_scratch().nextPrim); // PC_CLASSIC_SITE_IMAGE
     // ROOD_PC: the opening's first image is ready.
-    if (index == 0 and gim.unk3 == 0x80) {
+    if (index == 0 and gim.brightness == 0x80) {
         c.pc_opening_image_ready(gim.id);
     }
 }

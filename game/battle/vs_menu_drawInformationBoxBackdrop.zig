@@ -17,7 +17,7 @@ pub fn vs_menu_drawInformationBoxBackdrop(id: c_int) callconv(.c) void {
     const box = psx.at(v.g.textBoxes(), id);
     const ot: ?*anyopaque = @ptrCast(psx.at(v.g.vs_menu_activeTextBoxOrderingTable().*.?, id *% 4 +% 1));
     const top = box.y == 0;
-    const header_index: c_uint = @bitCast(@as(c_int, psx.getBits(&box.flags, "unk0_8")) - 1);
+    const header_index: c_uint = @bitCast(@as(c_int, psx.getBits(&box.flags.information, "headerIcon")) - 1);
     // The header: only a bottom box that has settled shows it.
     const header = !top and box.state == @as(c_int, box.animationDuration) + 1 and header_index < 3;
     var wh: c_int = 0;

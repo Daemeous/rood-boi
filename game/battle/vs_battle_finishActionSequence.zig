@@ -66,7 +66,7 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
                 if (chain.targetCount != 0) {
                     while (true) {
                         const hit = psx.at(&chain.targets, h);
-                        if (hit.unk40 == 0 and c.vs_actors_isActorActionAnimationBusy(hit.target.targetActor) +% 1 >= 2) {
+                        if (hit.kind == 0 and c.vs_actors_isActorActionAnimationBusy(hit.target.targetActor) +% 1 >= 2) {
                             idle = false;
                         }
                         h += 1; // h < a u16
@@ -88,7 +88,7 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
                     var h: c_int = 0;
                     if (chain.targetCount != 0) {
                         while (true) {
-                            if (psx.at(&chain.targets, h).unk40 == 0) {
+                            if (psx.at(&chain.targets, h).kind == 0) {
                                 _ = c.vs_battle_resolveActorDefeat(chain.primaryTarget.target.targetActor, psx.at(&chain.targets, h).target.targetActor, 1);
                             }
                             h += 1; // h < a u16
@@ -103,7 +103,7 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
             if (state().chainStep != 0) {
                 while (true) {
                     const chain = link(k);
-                    if (chain.primaryTarget.unk40 == 0) {
+                    if (chain.primaryTarget.kind == 0) {
                         const user = chain.primaryTarget.target.targetActor;
                         _ = c.vs_battle_resolveActorDefeat(user, user, 1);
                     }

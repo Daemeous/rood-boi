@@ -30,14 +30,14 @@ pub fn vs_effects_drawTrailSegment(trail: ?*v.effectTrailState, head: c_int, tai
         const head_c = [3]u8{ psx.conv(u8, @as(c_int, table[color].r) *% head -% 128), psx.conv(u8, @as(c_int, table[color].@"g") *% head -% 128), psx.conv(u8, @as(c_int, table[color].b) *% head -% 128) };
         const tail_c = [3]u8{ psx.conv(u8, @as(c_int, table[color].r) *% tail -% 128), psx.conv(u8, @as(c_int, table[color].@"g") *% tail -% 128), psx.conv(u8, @as(c_int, table[color].b) *% tail -% 128) };
         for (0..4) |k| {
-            record.unk8[k].unk4 = psx.conv(i16, xy[k]);
-            record.unk8[k].unk6 = psx.conv(i16, xy[k] >> 16);
+            record.vertices[k].x = psx.conv(i16, xy[k]);
+            record.vertices[k].y = psx.conv(i16, xy[k] >> 16);
             const c3 = if (k < 2) head_c else tail_c;
             rgb[k] = @as(c_int, c3[0]) | (@as(c_int, c3[1]) << 8) | (@as(c_int, c3[2]) << 16);
         }
         c.vs_effects_mapTrailFramebufferTexture(@ptrCast(&record), head, head, 0);
-        for (0..4) |k| uv[k] = @as(c_int, @as(u16, @bitCast(record.unk8[k].unk8)));
-        sprite_item.gt4(depth, false, @as(c_int, @as(u16, @bitCast(record.unk8[1].unkA))), 0, &rgb, &xy, &uv);
+        for (0..4) |k| uv[k] = @as(c_int, @as(u16, @bitCast(record.vertices[k].uv)));
+        sprite_item.gt4(depth, false, @as(c_int, @as(u16, @bitCast(record.vertices[1].textureWord))), 0, &rgb, &xy, &uv);
     } else {
         // Semi-transparent, textured from vs_effects_trailAdditiveColors's page 0x38 (0x58 for config 7) and CLUT 0x3C30, the head's and tail's brightness scaling the colour.
         const page: c_int = if ((t.config.value & 0xF0000) != 0x70000) 0x38 else 0x58;

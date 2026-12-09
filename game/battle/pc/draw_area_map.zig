@@ -20,7 +20,7 @@ pub fn drawAreaMap(rooms: [*]c_uint, camera: *const gte.View) callconv(.c) void 
     const sceneBytes: [*]const u8 = @ptrCast(scene);
     const count: c_uint = @bitCast(scene.roomCount);
     const scratch = common.scratch.get();
-    const ot: [*]c_uint = @ptrCast(@alignCast(scratch.unk4.?));
+    const ot: [*]c_uint = @ptrCast(@alignCast(scratch.depthOt.?));
     // Indices in the scene's faces and markers are bytes. RTPT writes a final group of three.
     var projected_vertices: [258]c_uint = undefined;
     const xy: [*]c_uint = &projected_vertices;

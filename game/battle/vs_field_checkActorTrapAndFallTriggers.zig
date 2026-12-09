@@ -15,9 +15,9 @@ pub fn vs_field_checkActorTrapAndFallTriggers(arg0: c_int, arg1: ?*v.vs_actors_A
         @ptrCast(c.vs_field_collisionCellAt(0, 0, psx.conv(c_int, temp_a2 >> 16)))
     else
         @ptrCast(c.vs_field_collisionCellAt(
-            psx.conv(c_uint, psx.getBits(&arg1.?.packedTile.fields, "unk0_0")),
-            psx.conv(c_uint, psx.getBits(&arg1.?.packedTile.fields, "unk0_16")),
-            psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "unk0_8")),
+            psx.conv(c_uint, psx.getBits(&arg1.?.packedTile.fields, "tileX")),
+            psx.conv(c_uint, psx.getBits(&arg1.?.packedTile.fields, "tileZ")),
+            psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "tileLayer")),
         ));
 
     if (v.g.vs_battle_screenTransitionStep().* == 0) {
@@ -32,9 +32,9 @@ pub fn vs_field_checkActorTrapAndFallTriggers(arg0: c_int, arg1: ?*v.vs_actors_A
                     if (psx.getBits(temp_s4.?, "unk0_16") != 0) {
                         if ((temp_v0 & 0x1670_4000) == 0) {
                             const temp_v0_2: ?*v._mpdRoomSection9 = @ptrCast(c.vs_field_findRoomTriggerAtTile(
-                                psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "unk0_0")),
-                                psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "unk0_16")),
-                                psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "unk0_8")),
+                                psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "tileX")),
+                                psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "tileZ")),
+                                psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "tileLayer")),
                             ));
                             if (temp_v0_2) |sec| {
                                 if (sec.kind != 0x10) {

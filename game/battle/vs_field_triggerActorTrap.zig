@@ -10,9 +10,9 @@ const c = @import("c_146C");
 pub fn vs_field_triggerActorTrap(arg0: ?*v._mpdRoomSectionA, arg1: ?*v.func_8006EBF8_t, targetActor: c_int) callconv(.c) void {
     var sp10: v.func_800CF0E8_t = std.mem.zeroes(v.func_800CF0E8_t);
 
-    v.g.vs_battle_actionState().*.?.selection.primaryTarget.unk40 = 3;
+    v.g.vs_battle_actionState().*.?.selection.primaryTarget.kind = 3;
     v.g.vs_battle_actionState().*.?.selection.targetCount = 1;
-    v.g.vs_battle_actionState().*.?.selection.targets[0].unk40 = 0;
+    v.g.vs_battle_actionState().*.?.selection.targets[0].kind = 0;
     v.g.vs_battle_actionState().*.?.selection.targets[0].target.targetActor = psx.conv(u8, targetActor);
     const actor = psx.get(psx.at(v.g.vs_battle_actors(), targetActor).*.?.stats).?;
     v.g.vs_battle_actionState().*.?.selection.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(actor, "defaultTargetLimb"));

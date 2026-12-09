@@ -27,7 +27,7 @@ pub fn renderMenuItem(menuItem: ?*v.vs_battle_menuItem_t) callconv(.c) void {
         if (psx.weak(ViewLayer, "pc_frame_view_layer")) |place| place(first, c.PC_LAYER_SLIDING_MENU);
     };
     var y: c_int = m.gradientState;
-    const table: [*c]u32 = @ptrCast(@alignCast(v.g.vs_scratch().unk8));
+    const table: [*c]u32 = @ptrCast(@alignCast(v.g.vs_scratch().frontOt));
     const scratch = table + 2;
     const w: c_int = m.w;
     const bgWidth: c_int = m.backgroundWidth;

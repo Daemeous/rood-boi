@@ -13,7 +13,7 @@ pub fn vs_battle_setSingleActionTarget() callconv(.c) void {
     const entry = psx.at(&d.previews, d.selectedTargetPreviewIndex);
     const temp: u8 = entry.actorId;
     if (temp < 16) {
-        d.selection.targets[0].unk40 = 0;
+        d.selection.targets[0].kind = 0;
         d.selection.targets[0].target.targetActor = entry.actorId;
         d.selection.targets[0].target.targetLimb = psx.conv(i8, entry.limb);
         if (d.selection.targets[0].target.targetLimb == -1) {
@@ -22,13 +22,13 @@ pub fn vs_battle_setSingleActionTarget() callconv(.c) void {
             d.selection.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(stats, "defaultTargetLimb"));
         }
     } else {
-        d.selection.targets[0].unk40 = if ((temp & 0x10) != 0) 4 else 1;
+        d.selection.targets[0].kind = if ((temp & 0x10) != 0) 4 else 1;
         // *(SVECTOR*)&unk4C[0].unk0 = entry.position: an 8-byte copy into an align(2) field.
         const dst: *align(1) v.SVECTOR = @ptrCast(&d.selection.targets[0].target);
         dst.* = entry.position;
         d.selection.targets[0].target.mp = psx.conv(i16, entry.actorId);
     }
-    if (d.selection.primaryTarget.unk40 == 0) {
+    if (d.selection.primaryTarget.kind == 0) {
         if (entry.actorId == d.selection.primaryTarget.target.targetActor) {
             _ = c.vs_battle_aimActionBehindSource(@ptrCast(&d.selection));
             return;

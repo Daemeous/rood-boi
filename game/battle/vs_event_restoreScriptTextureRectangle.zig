@@ -9,10 +9,10 @@ const c = @import("c_40564");
 pub fn vs_event_restoreScriptTextureRectangle() callconv(.c) void {
     var sp10: v.RECT = .{ .x = 470, .y = 384, .w = 18, .h = 36 };
 
-    const temp_s0: [*c]c.DR_MOVE = @ptrCast(@alignCast(common.scratch.get().unk0));
+    const temp_s0: [*c]c.DR_MOVE = @ptrCast(@alignCast(common.scratch.get().nextPrim));
 
     c.pc_frame_move(@ptrCast(temp_s0), @ptrCast(&sp10), 16, 400);
 
     // One DR_MOVE past the packet.
-    common.scratch.get().unk0 = temp_s0 + 1;
+    common.scratch.get().nextPrim = temp_s0 + 1;
 }

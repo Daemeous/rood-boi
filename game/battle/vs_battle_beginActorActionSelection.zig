@@ -9,7 +9,7 @@ const c = @import("c_146C");
 pub fn vs_battle_beginActorActionSelection(arg0: c_int, arg1: c_ushort) callconv(.c) void {
     v.g.vs_battle_execMode().* = 2;
     c.vs_main_bzero(&v.g.vs_battle_actionState().*.?.selection, 0x84C);
-    v.g.vs_battle_actionState().*.?.selection.primaryTarget.unk40 = 0;
+    v.g.vs_battle_actionState().*.?.selection.primaryTarget.kind = 0;
     v.g.vs_battle_actionState().*.?.selection.primaryTarget.target.targetActor = psx.conv(u8, arg0);
     v.g.vs_battle_actionState().*.?.selection.actionIndex = arg1;
     c.vs_field_storePreferredActionCameraDistance();

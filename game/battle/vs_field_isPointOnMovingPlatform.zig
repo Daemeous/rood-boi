@@ -16,7 +16,7 @@ pub fn vs_field_isPointOnMovingPlatform(arg0: c_int, arg1: ?*v.SVECTOR) callconv
     var i: c_int = 0;
     while (i < n) : (i +%= 1) {
         const entry = psx.at(&sp10, i);
-        if (@as(c_int, entry.unk6) == want) {
+        if (@as(c_int, entry.id) == want) {
             p = entry;
             break;
         }
@@ -26,14 +26,14 @@ pub fn vs_field_isPointOnMovingPlatform(arg0: c_int, arg1: ?*v.SVECTOR) callconv
     const pr = p.?;
     const vec = arg1.?;
 
-    if (@as(c_int, pr.unk0) +% 0x40 < @as(c_int, vec.vx)) {
+    if (@as(c_int, pr.x) +% 0x40 < @as(c_int, vec.vx)) {
         return 0;
     }
-    if (@as(c_int, vec.vx) < @as(c_int, pr.unk0) -% 0x40) {
+    if (@as(c_int, vec.vx) < @as(c_int, pr.x) -% 0x40) {
         return 0;
     }
-    if (@as(c_int, pr.unk4) +% 0x40 < @as(c_int, vec.vz)) {
+    if (@as(c_int, pr.z) +% 0x40 < @as(c_int, vec.vz)) {
         return 0;
     }
-    return @as(c_int, @intFromBool(@as(c_int, vec.vz) >= @as(c_int, pr.unk4) -% 0x40));
+    return @as(c_int, @intFromBool(@as(c_int, vec.vz) >= @as(c_int, pr.z) -% 0x40));
 }

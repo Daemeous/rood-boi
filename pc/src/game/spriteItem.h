@@ -1,5 +1,5 @@
 /* A sprite as a draw item (pc/src/draw_items.h), what vs_battle_setSprite and its kin made as packets: placed in the
- * ordering table at the slot `ot` (NULL: vs_scratch.unk8, as vs_battle_setSpriteDefault linked) (a marker, as the packet linked there), `brightness` the grey it is drawn in (bit 7 of it
+ * ordering table at the slot `ot` (NULL: vs_scratch.frontOt, as vs_battle_setSpriteDefault linked) (a marker, as the packet linked there), `brightness` the grey it is drawn in (bit 7 of it
  * set again as bit 8: semi-transparent, as the packet's code took it), its place and size (x low, y high; w low, h high), the
  * draw mode as a GP0 E1 word (vs_getTpage; VS_SPRITE_PAGE: the default texture page; 0: the GPU's) and the texels and CLUT
  * (u, v, CLUT words as vs_getUV0Clut packs them). Returns the item, whose command word ui_text keys on

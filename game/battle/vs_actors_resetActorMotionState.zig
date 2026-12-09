@@ -44,7 +44,7 @@ pub fn vs_actors_resetActorMotionState(index: c_int, _: c_int) callconv(.c) void
         slot.speedQuarters = 4;
         slot.ledgeAttempts = 0;
         slot.instance.palettePulse.pulse.kind = 0;
-        slot.unk1860 = 0;
+        slot.opaque1860 = 0;
         psx.setBits(&slot.instance, "supportLayer", 0);
         psx.setBits(&slot.instance, "placementLayer", 0);
         psx.setBits(&slot.instance, "locomotionState", 0);

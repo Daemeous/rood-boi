@@ -10,7 +10,7 @@ pub fn vs_battle_updateTargetingRiskPenalty() callconv(.c) void {
     if (v.g.vs_battle_execMode().* == 2 and v.g._cameraMode().* < 4 and v.g._cameraMode().* != 0) {
         if (v.g.vs_battle_targetingRiskTimer().* == 0 and
             (psx.get(v.g.vs_battle_actors()[@as(usize, v.g.vs_battle_actionState().*.?.selection.primaryTarget.target.targetActor)].?.stats).?.statuses & 8) != 0 and
-            v.g.vs_battle_actionState().*.?.selection.primaryTarget.unk40 == 0)
+            v.g.vs_battle_actionState().*.?.selection.primaryTarget.kind == 0)
         {
             if (v.g.vs_battle_actionState().*.?.selection.primaryTarget.target.targetActor == 0) {
                 const stats = psx.get(v.g.vs_battle_characterState().*.?.stats).?;

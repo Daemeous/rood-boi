@@ -89,15 +89,15 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
                 }
                 c.vs_main_memcpy(buf, source, @sizeOf(v._wepModelOffsets));
             }
-            m.clutSlotOffset = psx.conv(u8, @as(c_int, object.unk11) +% (@as(c_int, object.actorId) << 1) +% 16);
+            m.clutSlotOffset = psx.conv(u8, @as(c_int, object.asset.clutSlotOffset) +% (@as(c_int, object.actorId) << 1) +% 16);
             c._loadMaterialPalette(object.index, object.material);
             m.scale = 64;
             psx.setBits(m, "shown", 0);
             psx.setBits(m, "brightnessOverride", 0);
             m.scaleSteps = 0;
             psx.setBits(m, "actorId", psx.conv(u4, object.actorId));
-            m.attachmentSlot = object.unk11;
-            m.attachmentBone = psx.conv(u8, c.vs_actors_findBoneIndex(object.actorId, object.unk11, 0));
+            m.attachmentSlot = object.asset.attachmentSlot;
+            m.attachmentBone = psx.conv(u8, c.vs_actors_findBoneIndex(object.actorId, object.asset.attachmentSlot, 0));
             pass.* = 0;
             return 0;
         },
@@ -119,8 +119,8 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
             psx.setBits(m, "brightnessOverride", 0);
             m.scaleSteps = 0;
             psx.setBits(m, "actorId", psx.conv(u4, object.actorId));
-            m.attachmentSlot = object.unk11;
-            m.attachmentBone = psx.conv(u8, c.vs_actors_findBoneIndex(object.actorId, object.unk11, 0));
+            m.attachmentSlot = object.asset.attachmentSlot;
+            m.attachmentBone = psx.conv(u8, c.vs_actors_findBoneIndex(object.actorId, object.asset.attachmentSlot, 0));
             pass.* = 0;
             return 0;
         },
@@ -154,7 +154,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
     if (i < 0) return -2;
 
     m.texSlot = psx.conv(u8, i);
-    m.clutSlotOffset = psx.conv(u8, @as(c_int, object.unk11) +% (@as(c_int, object.actorId) << 1) +% 16);
+    m.clutSlotOffset = psx.conv(u8, @as(c_int, object.asset.clutSlotOffset) +% (@as(c_int, object.actorId) << 1) +% 16);
     if (file.doublePalette()) {
         psx.setBits(m, "isDoubleClut", 1);
         m.nClutColors = 96;

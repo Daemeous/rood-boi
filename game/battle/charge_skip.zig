@@ -139,7 +139,7 @@ pub fn keepName(now_: c_int) callconv(.c) void {
     }
     if (now_ == 0 and v.g.vs_battle_execMode().* == 2 and v.g.vs_battle_actionState().* != null and
         (c.pc_vsync_count() -% v.g.charge_skip_held_at().* < psx.conv(c_uint, v.g.charge_skip_held_vsyncs().*) or
-            psx.getBits(&v.g.textBoxes()[7].flags, "done") == 0))
+            psx.getBits(&v.g.textBoxes()[7].flags.frame, "done") == 0))
     {
         return;
     }

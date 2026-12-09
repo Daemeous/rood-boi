@@ -23,9 +23,9 @@ pub fn vs_field_resetMovingPlatformWaypoint(arg0: c_int, arg1: c_int) callconv(.
     psx.setBits(s0, "motionTicks", 0);
     psx.setBits(s0, "isWaiting", 0);
 
-    s0.positionX = s0.unk8[psx.getBits(s0, "currentWaypoint")].vx;
-    s0.positionY = s0.unk8[psx.getBits(s0, "currentWaypoint")].vy;
-    s0.positionZ = s0.unk8[psx.getBits(s0, "currentWaypoint")].vz;
+    s0.positionX = s0.waypoints[psx.getBits(s0, "currentWaypoint")].vx;
+    s0.positionY = s0.waypoints[psx.getBits(s0, "currentWaypoint")].vy;
+    s0.positionZ = s0.waypoints[psx.getBits(s0, "currentWaypoint")].vz;
 
     if (psx.getBits(s0, "startWaypoint") == psx.getBits(s0, "endWaypoint")) {
         psx.setBits(s0, "isMovingForward", 0);

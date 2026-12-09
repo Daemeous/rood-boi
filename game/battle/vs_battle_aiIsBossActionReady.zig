@@ -16,8 +16,8 @@ pub fn vs_battle_aiIsBossActionReady(arg0: ?*v.vs_battle_aiState) callconv(.c) c
 
     if (self.count470 != 0 and c.vs_battle_aiIsActionCooldownReady(@ptrCast(self), @ptrCast(psx.get(self.entries.first))) != 0) {
         // (u_short) truncates the shifted word to 16 bits.
-        a = @as(c_int, psx.conv(u16, psx.get(self.entries.first).?.unk4 >> 13));
-        b = v.g.vs_battle_aiRoomAiState().*.?.unk18;
+        a = @as(c_int, psx.conv(u16, psx.get(self.entries.first).?.readinessWord >> 13));
+        b = v.g.vs_battle_aiRoomAiState().*.?.readinessLevel;
         r = @intFromBool(a < b);
     }
     return r;

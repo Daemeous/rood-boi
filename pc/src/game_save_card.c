@@ -111,9 +111,9 @@ void pc_game_save_write_rooms(vs_state_RoomEnemyStates to[4], const pc_saved_roo
 #define LOCATION_FIELDS(E) \
     E(zone, zndId) E(room, mpdId) E(doorId, doorId) \
     E(tileX, tileLocation.tileX) E(tileZ, tileLocation.tileZ) \
-    E(floorLayer, tileLocation.floorLayer) E(entrySurface, tileLocation.unk0_13) \
-    E(requiredFlagValue, requiredFlagValue) E(entryTileX, unk4_8) E(entryFacing, unk4_13) \
-    E(hasEntryStep, hasEntryStep) E(scene, unk6_0) E(entryTileZ, unk6_10) E(walksIn, walksIn)
+    E(floorLayer, tileLocation.floorLayer) E(entrySurface, tileLocation.entrySurface) \
+    E(requiredFlagValue, requiredFlagValue) E(entryTileX, entryTileX) E(entryFacing, entryFacing) \
+    E(hasEntryStep, hasEntryStep) E(scene, entryWord.entry.sceneId) E(entryTileZ, entryWord.entry.entryTileZ) E(walksIn, entryWord.entry.walksIn)
 
 void pc_game_save_read_location(pc_saved_location* to, const _mpdRoomDoorSection_t* from)
 {

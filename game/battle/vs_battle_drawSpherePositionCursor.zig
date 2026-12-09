@@ -10,7 +10,7 @@ const sprite_item = common.sprite_item;
 /// orig: vs_battle_drawSpherePositionCursor (pc/src/game/BATTLE/BATTLE.PRG/58578.c)
 /// Projects `position` to the screen and links the target marker's sprites into the ordering table; `arg1` selects the marker half (0 links the frame primitives too).
 pub fn vs_battle_drawSpherePositionCursor(position: ?*v.SVECTOR, arg1: c_int) callconv(.c) void {
-    const ot = &foreground.before(psx.get(v.g.vs_scratch().unk4).?).cursorAndStatus;
+    const ot = &foreground.before(psx.get(v.g.vs_scratch().depthOt).?).cursorAndStatus;
 
     var pcMarker: v.pc_classic_target_marker = undefined;
 
@@ -30,7 +30,7 @@ pub fn vs_battle_drawSpherePositionCursor(position: ?*v.SVECTOR, arg1: c_int) ca
     pcMarker.y = xy >> 16;
     pcMarker.lock = arg1;
     pcMarker.step = @as(c_int, v.g.vs_battle_positionCursorBlinkFrame().*);
-    const pcMarkerFirst = v.g.vs_scratch().unk0;
+    const pcMarkerFirst = v.g.vs_scratch().nextPrim;
 
     if (arg1 == 0) {
         // The marker's frame: two textured quads (page 12, the clut 0x37FD), draw items placed at the slot where their packets linked.
@@ -62,7 +62,7 @@ pub fn vs_battle_drawSpherePositionCursor(position: ?*v.SVECTOR, arg1: c_int) ca
             pcMarker.x,
             pcMarker.y,
             pcMarkerFirst,
-            v.g.vs_scratch().unk0,
+            v.g.vs_scratch().nextPrim,
         );
     }
 }

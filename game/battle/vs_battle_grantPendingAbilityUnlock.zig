@@ -9,7 +9,7 @@ pub fn vs_battle_grantPendingAbilityUnlock() callconv(.c) void {
     const d = v.g.vs_battle_actionState().*.?;
     if (d.selection.actionIndex != 0 and
         psx.getBits(psx.at(v.g.actions(), d.selection.actionIndex), "unlocked") == 0 and
-        d.selection.primaryTarget.unk40 == 0 and
+        d.selection.primaryTarget.kind == 0 and
         d.defenseContinued == 0 and
         d.selection.primaryTarget.target.targetActor == 0)
     {

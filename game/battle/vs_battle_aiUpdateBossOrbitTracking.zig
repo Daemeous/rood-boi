@@ -30,7 +30,7 @@ pub fn vs_battle_aiUpdateBossOrbitTracking(state: ?*v.vs_battle_aiState) callcon
         motion.distanceSquared = psx.conv(i32, c.vs_core_mathSquaredVectorLength(0x7C0 -% @as(c_int, st.position.v.vx), 0, 0x7C0 -% @as(c_int, st.position.v.vz)));
         motion.distanceCached +%= 1;
     }
-    psx.setBits(psx.get(st.object.D_800F4538_t).?, "unk5B0_4", 0); // the radial motion's active flag
+    psx.setBits(psx.get(st.object.D_800F4538_t).?, "rootKeyPinned", 0); // the radial motion's active flag
 
     var radius: c_int = c.vs_gte_rsqrt(motion.distanceSquared);
     if (radius < 1024) radius +%= 32;

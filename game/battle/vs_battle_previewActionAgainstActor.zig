@@ -21,7 +21,7 @@ pub fn vs_battle_previewActionAgainstActor(action: c_int, user: c_int, target: c
     const area = &frame.area;
     const point = &frame.point;
     request.actionIndex = psx.conv(u16, action);
-    request.primaryTarget.unk40 = 0;
+    request.primaryTarget.kind = 0;
     request.primaryTarget.target.targetActor = psx.conv(u8, user);
     request.targetCount = 0;
     // vs_main_actions has 256 entries in the views; the action index is not bounded by the C: psx.at.
@@ -60,7 +60,7 @@ pub fn vs_battle_previewActionAgainstActor(action: c_int, user: c_int, target: c
             while (i < 6) : (i += 1) { // i < 6
                 if (c.vs_actors_getBoneEndpointByLimb(target, i, point, 2) >= 0 and c.vs_battle_isPointInTargetVolume(@ptrCast(area), point) != 0) {
                     // unk4C has 30 entries: at most 6 here
-                    request.targets[@intCast(count)].unk40 = 0;
+                    request.targets[@intCast(count)].kind = 0;
                     request.targets[@intCast(count)].target.targetActor = psx.conv(u8, target);
                     request.targets[@intCast(count)].target.targetLimb = psx.conv(i8, i);
                     count += 1;
@@ -69,13 +69,13 @@ pub fn vs_battle_previewActionAgainstActor(action: c_int, user: c_int, target: c
             request.targetCount = psx.conv(u16, count);
         },
         5, 7 => {
-            request.targets[0].unk40 = 0;
+            request.targets[0].kind = 0;
             request.targets[0].target.targetActor = psx.conv(u8, target);
             request.targets[0].target.targetLimb = psx.conv(i8, limb);
             request.targetCount = 1;
         },
         1, 2, 3, 4 => {
-            request.targets[0].unk40 = 0;
+            request.targets[0].kind = 0;
             request.targets[0].target.targetActor = psx.conv(u8, target);
             request.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(psx.get(psx.at(v.g.vs_battle_actors(), target).*.?.stats).?, "defaultTargetLimb"));
             request.targetCount = 1;

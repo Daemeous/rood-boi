@@ -61,7 +61,7 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     srcY +%= @as(c_int, psx.at(&a.textureRowOffsets, sel).*);
 
     // vs_battlePacketBegin
-    const packet: *v.DR_MOVE = @ptrCast(@alignCast(common.scratch.get().unk0));
+    const packet: *v.DR_MOVE = @ptrCast(@alignCast(common.scratch.get().nextPrim));
 
     const slot: c_int = a.textureSlot;
     if (c.pc_table_index_ok("actor texture slots", slot, 24, "actor texture slot", @intCast(slot), 0) == 0) return;
@@ -80,5 +80,5 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     c.pc_frame_move(@ptrCast(packet), @ptrCast(&rect), dstX +% place.x, srcY);
 
     // vs_battlePacketEnd: the cursor advances by one DR_MOVE.
-    common.scratch.get().unk0 = psx.at(packet, 1);
+    common.scratch.get().nextPrim = psx.at(packet, 1);
 }

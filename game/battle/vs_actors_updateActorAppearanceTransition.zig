@@ -6,23 +6,20 @@ const v = @import("views_40564");
 const c = @import("c_40564");
 
 /// An object's stats block (a.unk5EC) up to the one field read here: how far its fade-out slide goes.
-const SlideStats = extern struct { before: [0x50]u8, slideRadius: u16 };
 /// The object's colour tint (a.baseColor): red, green and blue, then the step count of the flash.
 const Tint = extern struct { r: u8, g: u8, b: u8, flashStep: u8 };
 /// The two palettes of a playing object (a.unk11A4): what its colours fade from (160 entries), and the live ones the fade writes (the same).
-const ClutBank = extern struct { before: [0x280]u8, reference: [0xA0]u16, current: [0xA0]u16 };
 /// The same for a prop (a.unk6C): 16 entries each.
-const PropClut = extern struct { before: [0xC0]u8, reference: [16]u16, current: [16]u16 };
 
 /// orig: vs_actors_updateActorAppearanceTransition (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
 /// Runs one frame of an object's colour fade and CLUT animation, and of its weapon models'.
 pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callconv(.c) void {
     const State = enum { block19, block20, block32, block38, block60, tail };
     const a = arg0.?;
-    const stats: *const SlideStats = @ptrCast(@alignCast(&a.unk5EC));
+    const stats = &a.movementData.slide;
     const tint: *Tint = @ptrCast(&a.baseColor);
-    const bank: *ClutBank = @ptrCast(@alignCast(&a.unk11A4));
-    const prop: *PropClut = @ptrCast(@alignCast(&a.unk6C));
+    const bank = &a.appearanceData.clut;
+    const prop = &a.modelData.palette;
     var sp18: v.SVECTOR = undefined;
     var sp20: v.SVECTOR = undefined;
     var sp28: [*c]u16 = null;
@@ -256,7 +253,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                 }
             },
             .block38 => {
-                const shown: *PropClut = @ptrCast(@alignCast(&var_s5.?.unk6C));
+                const shown = &var_s5.?.modelData.palette;
                 c.vs_main_loadClut(&shown.current, 0x1F, @as(c_uint, var_s5.?.slot) *% 0x10, 0x10);
                 st = .tail;
             },

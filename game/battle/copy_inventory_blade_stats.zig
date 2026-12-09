@@ -22,7 +22,7 @@ pub fn copyInventoryBladeStats(target: ?*v.vs_battle_uiEquipment, source: ?*v.vs
     t.cost = s.cost;
     t.damageType = psx.conv(u8, psx.getBits(s, "damageType"));
     t.costType = psx.conv(u8, psx.getBits(s, "costType"));
-    t.unk14 = psx.conv(u8, s.unk12);
+    t.recoveryDelay = psx.conv(u8, s.recoveryDelay);
     t.range = s.range;
     t.index = s.index;
 

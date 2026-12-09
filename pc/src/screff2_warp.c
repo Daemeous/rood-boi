@@ -64,5 +64,5 @@ void pc_screff2_warp(void)
 {
     unsigned short factors[444];
     pc_screff2_warp_packets(
-        (unsigned*)PC_OT_BASE, vs_effects_screenEffectOverlay->unk4, vs_effects_screenEffectOverlay->unk6, factors);
+        (unsigned*)PC_OT_BASE, vs_effects_screenEffectOverlay->lensZoom, vs_effects_screenEffectOverlay->lensDistortion, factors);
 }

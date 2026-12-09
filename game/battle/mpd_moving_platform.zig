@@ -31,7 +31,7 @@ pub const MovingPlatform = extern struct {
     comptime {
         const Shared = v._mpdRoomSection12;
         if (@sizeOf(@This()) != @sizeOf(Shared) or
-            @offsetOf(@This(), "waypoints") != @offsetOf(Shared, "unk8") or
+            @offsetOf(@This(), "waypoints") != @offsetOf(Shared, "waypoints") or
             @offsetOf(@This(), "segmentVelocities") != @offsetOf(v.RoomMotionVectors, "velocities") or
             @offsetOf(@This(), "positionX") != @offsetOf(Shared, "positionX") or
             @offsetOf(@This(), "tileCell") != @offsetOf(Shared, "tileCell"))

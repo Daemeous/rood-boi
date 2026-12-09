@@ -4236,10 +4236,10 @@ static void _initGameData(void)
     vs_main_memcpy(&vs_main_inventory, vs_title_newGameInventoryTemplate, sizeof vs_main_inventory);
 
     vs_gametime_tickspeed = 2;
-    vs_state_savedEntryDoor.unk4_8 = 4;
-    vs_state_savedEntryDoor.unk6_10 = 2;
-    vs_state_savedEntryDoor.tileLocation.unk0_13 = 0;
-    vs_state_savedEntryDoor.unk4_13 = 2;
+    vs_state_savedEntryDoor.entryTileX = 4;
+    vs_state_savedEntryDoor.entryWord.entry.entryTileZ = 2;
+    vs_state_savedEntryDoor.tileLocation.entrySurface = 0;
+    vs_state_savedEntryDoor.entryFacing = 2;
 }
 
 static void _setTitleExitFlags(int cause)
@@ -4251,32 +4251,32 @@ static void _setTitleExitFlags(int cause)
 
     switch (cause) {
     case 0: // New Game
-        vs_main_stateFlags.unkC = 0;
-        vs_main_stateFlags.unkD = 0;
+        vs_main_stateFlags.opaqueC = 0;
+        vs_main_stateFlags.opaqueD = 0;
         vs_state_savedEntryDoor.zndId = 1;
         vs_state_savedEntryDoor.mpdId = 0;
         return;
     case 3: // Timeout cutscene1
-        vs_main_stateFlags.unkC = 0;
-        vs_main_stateFlags.unkD = 1;
-        vs_main_stateFlags.unkE = 1;
+        vs_main_stateFlags.opaqueC = 0;
+        vs_main_stateFlags.opaqueD = 1;
+        vs_main_stateFlags.opaqueE = 1;
         vs_state_savedEntryDoor.zndId = 20;
         vs_state_savedEntryDoor.mpdId = 0;
         return;
     case 4: // Timeout cutscene2
-        vs_main_stateFlags.unkC = 0;
-        vs_main_stateFlags.unkD = 1;
-        vs_main_stateFlags.unkE = 1;
+        vs_main_stateFlags.opaqueC = 0;
+        vs_main_stateFlags.opaqueD = 1;
+        vs_main_stateFlags.opaqueE = 1;
         vs_state_savedEntryDoor.zndId = 2;
         vs_state_savedEntryDoor.mpdId = 1;
         return;
     case 1: // Continue
-        vs_main_stateFlags.unkC = 0;
-        vs_main_stateFlags.unkD = 0;
+        vs_main_stateFlags.opaqueC = 0;
+        vs_main_stateFlags.opaqueD = 0;
         return;
     default:
-        vs_main_stateFlags.unkC = 0;
-        vs_main_stateFlags.unkD = 0;
+        vs_main_stateFlags.opaqueC = 0;
+        vs_main_stateFlags.opaqueD = 0;
         return;
     }
 }

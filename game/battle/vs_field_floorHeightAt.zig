@@ -15,7 +15,7 @@ pub fn vs_field_floorHeightAt(arg0: c_int, arg1: c_int) callconv(.c) c_short {
         {
             // vs_field_sampleCollisionHeightCode takes its first argument as u_int and returns u_char.
             var_a2 = @as(c_int, c.vs_field_sampleCollisionHeightCode(psx.conv(c_uint, arg0 >> 5), arg1 >> 5, 0));
-            const unk4: c_int = collisionMap.unk4;
+            const unk4: c_int = collisionMap.heightOrigin;
             var_a2 = (((unk4 -% ((var_a2 & 0x7F) *% 2)) *% 8) & 0x7FFF) | ((var_a2 & 0x80) << 8);
         }
     }

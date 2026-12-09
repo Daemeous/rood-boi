@@ -75,7 +75,7 @@ pub fn vs_battle_aiUpdateGuardMovementBehavior(state: ?*v.vs_battle_aiState) cal
     // fallback:
     if (valid) {
         if (oldFlag != 0) {
-            if (psx.conv(c_uint, c.vs_battle_aiNextActorRandomMasked(128)) < 128) s.unk18 = 1;
+            if (psx.conv(c_uint, c.vs_battle_aiNextActorRandomMasked(128)) < 128) s.alerted = 1;
             c.vs_battle_aiSetTemporaryAwarenessIndicator(@ptrCast(s), 6, 0);
         }
         if (c.vs_battle_aiFleeVisibleEnemies(@ptrCast(s), 1) != 0) return 1;

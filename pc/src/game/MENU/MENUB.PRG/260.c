@@ -2235,13 +2235,13 @@ int vs_menuB_exec(u_char* state)
     case 3:
         i = _processLootMenu(0);
         if (i != 0) {
-            vs_menu_frameworkActionSelection.unk2 = i == 1;
+            vs_menu_frameworkActionSelection.selectionKind = i == 1;
             *state = 5;
         }
         break;
 
     case 4:
-        if ((vs_battle_textBoxes[7].flags.done)
+        if ((vs_battle_textBoxes[7].flags.frame.done)
             && (vs_main_buttonsPressed.pad[0].low != 0)) {
             *state = 5;
         }

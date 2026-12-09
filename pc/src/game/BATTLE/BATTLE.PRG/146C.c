@@ -39,7 +39,7 @@ typedef struct {
     u_char targetActor;
     signed char targetLimb;
     char hitThreshold;
-    char unk3;
+    char impactKind;
     short hp;
     short mp;
 } func_8008631C_t2;
@@ -82,7 +82,7 @@ typedef struct {
     short weaponPp;
     short armorDp;
     short shieldPp;
-    int unk40;
+    int kind;
 } _hitEntity_t;
 
 typedef struct {
@@ -160,7 +160,7 @@ typedef struct {
 
 typedef struct {
     char spawnSlot;
-    char unk1;
+    char isHidden;
     short aiFlags;
     short currentHP;
     short maxHP;
@@ -249,33 +249,33 @@ typedef struct {
 typedef struct {
     char unk0;
     char unk1;
-    char unk2;
-    char unk3;
+    char hitThreshold;
+    char impactKind;
     int unk4;
     int unk8;
     int unkC;
     int unk10;
-    int unk14;
-    int unk18;
-    int unk1C;
+    int inflictStatuses;
+    int removeStatuses;
+    int effectFlags;
     int unk20[8];
-    int unk40;
+    int kind;
 } func_80085A34_t;
 
 typedef struct {
-    short unk0;
-    char unk2;
-    char unk3;
-    short unk4;
+    short effectId;
+    char count;
+    char otherCount;
+    short sourceType;
     short unk6;
     char targetActor;
     char unk9;
-    char unkA;
+    char sourcePart;
     char unkB;
     int unkC;
-    short unk10;
-    short unk12;
-    func_8008631C_t2 unk14;
+    short targetType;
+    short targetAffinity;
+    func_8008631C_t2 targetValue;
     int unk18[50];
 #ifdef ROOD_PC
     /* vs_effects_beginSecondaryEffects copies 0xE8 bytes (func_800CF0E8_t) from this request; the PS1 local is 0xE4 and the last four
@@ -291,10 +291,10 @@ typedef struct {
 } vs_field_GimmickAnimationJob;
 
 typedef struct {
-    short unk0;
-    short unk1;
-    short unk2;
-    short unk3;
+    short x;
+    short y;
+    short z;
+    short id;
 } func_8008D2C0_t;
 
 typedef struct {
@@ -303,19 +303,19 @@ typedef struct {
     short unk8;
     char unkA;
     char effect;
-    short unkC;
-    short unkE;
-    int unk10;
-    char unk14;
-    char unk15;
-    char unk16;
+    short previewAmount;
+    short hitChance;
+    int removedStatuses;
+    char actionKind;
+    char damageType;
+    char affinity;
     char enemyClass;
 } func_8006F630_t1;
 
 typedef struct {
     u_short actionId;
-    char unk2;
-    char unk3;
+    char affinity;
+    char damageType;
 } func_8006F630_t2;
 
 typedef struct {
@@ -346,9 +346,9 @@ typedef struct {
     u_char item2Count;
     u_char item3Count;
     u_char facing;
-    u_char unk24;
+    u_char retainAfterDefeat;
     u_char variant;
-    u_char unk26;
+    u_char combatPose;
     u_char sceneTest;
 } mpdEnemySpawn;
 
@@ -394,14 +394,14 @@ typedef struct {
     u_char actorId : 4;
     char unk0_4 : 4;
     char unk1;
-    char unk2;
+    char hitThreshold;
     char unk3;
-    short unk4;
-    short unk6;
+    short hp;
+    short mp;
     int unk8;
     int unkC;
     int unk10;
-    int unk14;
+    int inflictStatuses;
 } func_8006F630_t3;
 
 typedef struct {
@@ -1773,7 +1773,7 @@ static short _getPhysicalAttackDamage(vs_action_t* action, _hitEntity_t* source,
         }
 
         if (nHit == 0) {
-            if (target->unk40 == 0) {
+            if (target->kind == 0) {
                 vs_items_growAttackerWeaponRatings(action, sourceActor, (targetActor->enemyClass) + 1,
                     sp18.targetAffinity + 1);
                 vs_items_growDefenderEquipmentRatings(action, targetActor, (sourceActor->enemyClass) + 1,
@@ -1866,7 +1866,7 @@ static void _loadZnd(int id)
     _zoneContext.zndData = vs_main_allocHeapR(vs_main_zndFiles[id].size);
     vs_main_cdEnqueuePriority(
         _zoneContext.zndCdFile, _zoneContext.zndData);
-    if (_zoneContext.unk30 != 0) {
+    if (_zoneContext.musicFadeEnabled != 0) {
         int temp_s0 = vs_field_zoneMusicIds[id];
         if (vs_main_getCurrentMusicId() != temp_s0) {
             vs_audio_fadeMusicSlotVolume(vs_main_soundData.currentMusicSlot, 0, 0x78);

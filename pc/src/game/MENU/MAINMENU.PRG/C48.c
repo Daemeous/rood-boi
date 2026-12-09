@@ -805,7 +805,7 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
         }
 
         if (selectedRow > 0) {
-            vs_menu_frameworkActionSelection.unk2 = 8;
+            vs_menu_frameworkActionSelection.selectionKind = 8;
         }
 
         vs_battle_menuState.currentMenu = menuStateNoneClosed;

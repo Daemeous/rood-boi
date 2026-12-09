@@ -42,8 +42,8 @@ typedef struct {
         short s16[2];
         int s32;
     } operands[4];
-    int unk14;
-    int unk18;
+    int extraOperandOne;
+    int extraOperandTwo;
 } vs_field_RoomEffectCommand;
 
 typedef struct {
@@ -65,7 +65,7 @@ typedef struct {
     char isActive;
     u_char kindOrObjectCount;
     char isUpdateEnabled;
-    char unk3;
+    char reserved03;
     vs_field_SwingEffectRecord* currentData;
     vs_field_SwingEffectRecord* originalData;
 } vs_field_RoomEffectInstance;
@@ -76,14 +76,14 @@ typedef struct {
 } vs_field_RoomEffectCommandHeader;
 
 typedef struct {
-    u_short unk0;
-    u_short unk2;
-    u_short unk4;
+    u_short positionX;
+    u_short positionY;
+    u_short positionZ;
     u_short unk6;
-    char unk8;
+    char kind;
     char unk9;
     char unkA;
-    char unkB;
+    char frame;
     short unkC;
     char unkE;
     char unkF;

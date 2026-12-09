@@ -54,7 +54,7 @@ pub fn vs_battle_drawSphereWireLine(start: ?*v.SVECTOR, end: ?*v.SVECTOR, color:
 
     // A flat line (the code byte of `color`: 0x40, or 0x42 for a semi-transparent one) in the default draw mode, `intensity` scaling
     // the packed colour as the C does (the product's overflow into the code byte is the game's).
-    const ot_base: [*]align(1) u32 = @ptrCast(psx.get(v.g.vs_scratch().unk4).?);
+    const ot_base: [*]align(1) u32 = @ptrCast(psx.get(v.g.vs_scratch().depthOt).?);
     const ot = ot_base + @as(usize, @intCast(depth));
     const word: u32 = ((((color << 8) >> 8) *% psx.conv(c_uint, intensity)) | ((color >> 24) << 24));
     const start_xy: c_int = @bitCast((psx.conv(c_uint, ay) & 0xFFFF) | (psx.conv(c_uint, ax) << 16));

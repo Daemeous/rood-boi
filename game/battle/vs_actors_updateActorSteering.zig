@@ -14,7 +14,7 @@ pub fn vs_actors_updateActorSteering(arg0: ?*v.D_800F4538_t, arg1: c_int, arg2: 
         return;
     }
     if (u.turnFrames != 0) {
-        if (arg2.?.unk6 == 0) {
+        if (arg2.?.restartTurn == 0) {
             var delta: c_int = arg1 -% ((facing +% @as(c_int, u.facingDelta)) & 0xFFF);
             if (delta >= 4096 / 2) {
                 delta -%= 4096;

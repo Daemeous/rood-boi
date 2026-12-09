@@ -14,7 +14,7 @@ pub fn vs_field_findSharedGimmickModel(object: ?*v.vs_battle_objectData) callcon
         const slot = slots[@intCast(i)];
         if (i != @as(c_int, data.index) and
             slot != null and
-            @as(c_int, psx.getBits(&slot.?.unk6C[8], "actorId")) == @as(c_int, data.actorId))
+            @as(c_int, psx.getBits(&slot.?.modelData.object.info, "actorId")) == @as(c_int, data.actorId))
         {
             data.dataAddr = psx.conv(u32, i);
             return 1;

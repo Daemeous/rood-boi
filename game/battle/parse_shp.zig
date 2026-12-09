@@ -296,7 +296,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
     actor.idleTicks = 0;
     actor.sequenceModelId = 0;
     actor.animationLength = 0;
-    actor.unk6DC = 0;
+    actor.opaque6dc = 0;
     psx.setBits(&actor.instance, "weaponDrawn", 0);
     psx.setBits(actor, "advanceRequested", 0);
     psx.setBits(actor, "customTint", 0);
@@ -356,7 +356,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
     if (object.actorId == 0xFF) {
         c.vs_actors_placeActorInRoom(object.index, @ptrCast(&object.placement), 0, object.material);
         actor.instance.attachParent = 0xFF;
-    } else if (object.unk11 == 0xFC) {
+    } else if (object.asset.attachmentSlot == 0xFC) {
         actor.instance.attachParent = object.actorId;
         actor.instance.attachment.companionMarker = 0xFC;
         psx.at(actors, actor.instance.attachParent).*.?.companionSlot = psx.conv(u8, object.index);
@@ -366,7 +366,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
         psx.at(actors, actor.instance.attachParent).*.?.companionState.otDepth = 8;
     } else {
         actor.instance.attachParent = 0xFF;
-        c.vs_actors_attachActorToParentBone(object.index, object.actorId, object.unk11, 0);
+        c.vs_actors_attachActorToParentBone(object.index, object.actorId, object.asset.attachmentSlot, 0);
     }
     pass.* = 0;
     return 0;

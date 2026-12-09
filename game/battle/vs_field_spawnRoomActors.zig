@@ -150,11 +150,11 @@ pub fn step() bool {
                 2 => param.* = 1,
                 else => {},
             }
-            if (enemy.unk24 != 0) {
+            if (enemy.retainAfterDefeat != 0) {
                 param.* |= 0x80;
             }
             const template = &@as([*]v._zndEnemy, @ptrCast(psx.get(zone.zndEnemies).?))[id];
-            const two_part = psx.GlobalMany(u8, "vs_actors_usesSecondaryBodyModel").ptr()[template.unk0[2]] != 0;
+            const two_part = psx.GlobalMany(u8, "vs_actors_usesSecondaryBodyModel").ptr()[template.header.characterKind] != 0;
             var slot: u16 = enemy.slot;
             // slots has 16 entries: the list's slots stay below 12 (slot + 4 is not bounded by the C).
             if (slot == 0) {

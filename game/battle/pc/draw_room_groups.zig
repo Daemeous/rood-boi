@@ -30,10 +30,10 @@ const SceneRoomData = *const fn () callconv(.c) ?*const anyopaque;
 /// hidden flags and the native-room, free-camera and occlusion hooks.
 pub fn drawRoomGroups(data: [*]u8, mode: c_uint) callconv(.c) void {
     const scratch = common.scratch.get();
-    var packet: [*]c_uint = @ptrCast(@alignCast(scratch.unk0.?));
+    var packet: [*]c_uint = @ptrCast(@alignCast(scratch.nextPrim.?));
     const limit: [*]c_uint = packet + 0x10000 / @sizeOf(c_uint);
     const first = packet;
-    const ot: [*]c_uint = @ptrCast(@alignCast(scratch.unk4.?));
+    const ot: [*]c_uint = @ptrCast(@alignCast(scratch.depthOt.?));
     const count: c_uint = @as(*align(1) const c_uint, @ptrCast(data)).*;
     var group: [*]u8 = data + 4;
     if (count > 4096) c.pc_unimplemented("room group count");
@@ -103,5 +103,5 @@ pub fn drawRoomGroups(data: [*]u8, mode: c_uint) callconv(.c) void {
     }
     if (native.* != 0) packet = @ptrCast(@alignCast(psx.weak(NativeEnd, "pc_room_native_end").?(packet, ot)));
     native.* = 0;
-    scratch.unk0 = packet;
+    scratch.nextPrim = packet;
 }

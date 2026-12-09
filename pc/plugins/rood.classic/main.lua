@@ -75,7 +75,7 @@ local function make_look()
     -- bar, its digits (the current value large, the maximum small with a separator) and its label; with no
     -- risk, RISK ZERO. The game's places (vs_battle_hudGaugePositions, vs_battle_hudGaugeLabelPositions: x, y before the display's slide), labels
     -- (the field UI page's HP, MP, RISK: vs_battle_hudGaugeLabelWidths, vs_battle_hudGaugeLabelTextureOffsets) and the steps between them as data; the
-    -- slots (bytes from vs_scratch.unk4) the game links them into.
+    -- slots (bytes from vs_scratch.depthOt) the game links them into.
     gauges = rood.hud.look_data("gauges"),
     -- Ashley's silhouette: vs_battle_limbDisplaySpriteOffsets / vs_battle_limbDisplaySpriteSizes / vs_battle_limbDisplaySpriteTexCoords, in the game's limb order.
     -- Each row is {dx, dy, width, height, u, v}; stance 0 then 1. Colours are vs_battle_limbStatusColors,
@@ -491,7 +491,7 @@ local function make_look()
     },
     -- MENUF's screens (3B8.c: the congratulations, the time attack's start and end, the cube puzzle's start, end and
     -- quit), drawn from the record's calls to the game's leaves (each with its picture's texels, page and CLUT), in
-    -- `layer` (vs_scratch.unk4 - 28; the prompt's words in unk8): a picture fading in (`fade`: `steps` steps of
+    -- `layer` (vs_scratch.depthOt - 28; the prompt's words in unk8): a picture fading in (`fade`: `steps` steps of
     -- `unit`, `grey` after; the page's blending `semi` and the next CLUT while it fades), tinted (two colours by
     -- the step), popping in (`pop`: the flash greys at steps 8 and 9, then three steps from `toward` to the
     -- colours; the dim CLUT below step `settle`), wiped in (`wipe`: `strip` wide strips, lit over `edge` pixels
@@ -1058,7 +1058,7 @@ M.draw.target_row = function(e, d)
   d.text_raw(e.text, x + (left and n.left or n.right), y + n.dy, e.selected and n.selected or n.colour)
 end
 
--- target_line: vs_battle_drawSphereTargetLabel's leader lines for the selected row. Each links at the head of vs_scratch.unk8: the
+-- target_line: vs_battle_drawSphereTargetLabel's leader lines for the selected row. Each links at the head of vs_scratch.frontOt: the
 -- second (from `trail` on) is drawn first, so its command goes first.
 M.draw.target_line = function(e, d)
   local l = look.target_line
@@ -1122,7 +1122,7 @@ M.draw.menu_row = function(e, d)
   end
 end
 
--- menu_cursor: vs_mainMenu_renderCursor's sprite (setSpriteDefaultTexPage in vs_scratch.unk8).
+-- menu_cursor: vs_mainMenu_renderCursor's sprite (setSpriteDefaultTexPage in vs_scratch.frontOt).
 M.draw.menu_cursor = function(e, d)
   local c = look.menu_cursor
   local s = c.sprite
@@ -1243,7 +1243,7 @@ M.draw.menu_command = function(e, d)
 end
 
 -- menu_tabs: vs_mainMenu_renderTabNavigation (in drawing order: the right arrow, the left, then the labels last
--- to first; each links at the head of vs_scratch.unk8).
+-- to first; each links at the head of vs_scratch.frontOt).
 M.draw.menu_tabs = function(e, d)
   local t = look.menu_tabs
   local s, at, bob = t.sprite, t.arrows[e.mode ~= 0 and 1 or 0], e.step // 4

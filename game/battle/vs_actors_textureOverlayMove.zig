@@ -6,12 +6,12 @@ const c = @import("c_40564");
 
 /// Reads the packet cursor from the cursor (vs_battlePacketBegin).
 fn packetBegin() *v.DR_MOVE {
-    return @ptrCast(@alignCast(common.scratch.get().unk0));
+    return @ptrCast(@alignCast(common.scratch.get().nextPrim));
 }
 
 /// Stores the packet cursor past `p` into the cursor (vs_battlePacketEnd).
 fn packetEnd(p: *v.DR_MOVE) void {
-    common.scratch.get().unk0 = psx.at(p, 1);
+    common.scratch.get().nextPrim = psx.at(p, 1);
 }
 
 /// orig: vs_actors_textureOverlayMove (pc/src/game/BATTLE/BATTLE.PRG/40564.c)

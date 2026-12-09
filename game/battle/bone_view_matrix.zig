@@ -47,7 +47,7 @@ pub fn boneViewMatrix(actorId: c_int, bone: c_int, _: ?*v.MATRIX) callconv(.c) ?
         }
     } else {
         const object = psx.at(v.g.vs_field_gimmickInstances(), actorId).* orelse return null;
-        scratch.matrix = @as(*const v.MATRIX, @ptrCast(psx.at(&object.unk6C, bone))).*;
+        scratch.matrix = @as(*const v.MATRIX, @ptrCast(psx.at(&object.modelData.transform.bones, bone))).*;
     }
 
     const camera = v.g.vs_actors_boneMatrixScratch();

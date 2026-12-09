@@ -19,8 +19,8 @@ fn wipeSegment(ot: [*c]c_uint, a: c_int, b: c_int, y: c_int, tile: c_int, tpage:
 }
 
 /// orig: vs_render_drawGimScanlineWipe (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Draws the image's 15-line tile rows clipped per line to a span that grows (unkC below 4096) or shrinks
-/// (above) with each line's width, from the side unk3 names; the full image at 4096 (vs_render_drawGimTiles).
+/// Draws the image's 15-line tile rows clipped per line to a span that grows (scale below 4096) or shrinks
+/// (above) with each line's width, from the side brightness names; the full image at 4096 (vs_render_drawGimTiles).
 /// The reveal follows the viewport edges, with ground colour outside the image tiles.
 pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint) callconv(.c) void {
     const Span = *const fn (*[2]c_int) callconv(.c) c_int;
@@ -30,9 +30,9 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
     var left: [240]i16 = undefined;
     var right: [240]i16 = undefined;
     const tiles: [*]align(1) u16 = @ptrCast(&image.imageTable[4]); // the PS1's image + 0x200: past the table's first four words
-    const mode: c_int = psx.getBits(image, "unk0_2");
+    const mode: c_int = psx.getBits(image, "is8Bit");
     const widths: [*]u16 = @ptrCast(&image.scanlineWipeWidths);
-    const page: c_int = @as(c_int, image.unk2) - 18;
+    const page: c_int = @as(c_int, image.vramSlot) - 18;
     const color: c_int = @as(u16, @bitCast(image.backdropColor));
     var y: c_int = undefined;
     var column: c_int = undefined;
@@ -41,12 +41,12 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
     const count = psx.weak(Count, "pc_frame_count").?;
     const wipe_start = count();
 
-    end = image.unk3;
-    x = image.unkC & 0x3FFF;
+    end = image.brightness;
+    x = image.scale & 0x3FFF;
     if (x == 4096) {
-        image.unk3 = 0x80;
+        image.brightness = 0x80;
         c.vs_render_drawGimTiles(@ptrCast(image), clut, ot);
-        image.unk3 = psx.conv(u8, end);
+        image.brightness = psx.conv(u8, end);
         return;
     }
     if (x < 4096) {

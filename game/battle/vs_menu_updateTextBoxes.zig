@@ -23,7 +23,7 @@ const ViewLayer = *const fn (c_int, c_int) callconv(.c) void;
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() *?*anyopaque {
-    return &v.g.vs_scratch().unk0;
+    return &v.g.vs_scratch().nextPrim;
 }
 
 /// PC_CLASSIC (classic_hook.h) around a draw: the classic-site record of what it drew.
@@ -36,7 +36,7 @@ fn text(box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, sca
     // A band box's first line sits where the layout puts it (pc_info_box_body_y: the box's settled top and the body's offset), as its header does.
     const was_y = box.yIndent;
     defer box.yIndent = was_y;
-    if (psx.getBits(&box.flags, "unk0_0") == 4) if (psx.weak(BodyY, "pc_info_box_body_y")) |body_y| {
+    if (psx.getBits(&box.flags.frame, "kind") == 4) if (psx.weak(BodyY, "pc_info_box_body_y")) |body_y| {
         box.yIndent = psx.conv(i16, body_y(was_y, box.lineCount, @intFromBool(box.y == 0)));
     };
     const edge: c_int = if (psx.weak(InfoEdge, "pc_menu_info_edge")) |e| e(id) else 0;
@@ -91,7 +91,7 @@ pub fn vs_menu_updateTextBoxes() callconv(.c) void {
             continue;
         }
         const duration: c_int = box.animationDuration;
-        const kind = psx.getBits(&box.flags, "unk0_0");
+        const kind = psx.getBits(&box.flags.frame, "kind");
         var scale: c_int = v.g.vs_gametime_tickspeed().* >> 1;
         if (state < 0) {
             state -%= scale;
@@ -195,7 +195,7 @@ pub fn vs_menu_updateTextBoxes() callconv(.c) void {
     }
     const ot_base = v.g.vs_menu_activeTextBoxOrderingTable();
     const textSlots: [*c]u32 = @ptrCast(ot_base.*);
-    const frameSlots: [*c]u32 = @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk4)));
+    const frameSlots: [*c]u32 = @ptrCast(@alignCast(psx.get(v.g.vs_scratch().depthOt)));
     // The page of the text boxes' table is walked after the frame's slot (unk4 - 6 words) and then that slot's own link: the
     // table's packets are not linked into the frame's (the frame's walk, boot_runtime.c, follows the splice).
     psx.weak(Splice, "pc_frame_table_after").?(@ptrCast(frameSlots - 6), @ptrCast(textSlots), @ptrCast(textSlots + 33));

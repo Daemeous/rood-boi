@@ -48,13 +48,13 @@ static vs_battle_charInitData vs_actors_ashleyInitialLoadout = {
     .strength     = 100,
     .intelligence = 100,
     .agility      = 100,
-    .unk23        = 1,
-    .unk24        = 2,
+    .recoveryDelayBonus        = 1,
+    .body.material        = 2,
     .walkSpeed    = 10,
-    .unk26        = 4,
+    .gaitClass        = 4,
     .runSpeed     = 20,
-    .unk30        = 4,
-    .unk32        = 3,
+    .mobilityLimb0        = 4,
+    .defaultTargetLimb        = 3,
     .weapon = {
         .blade = {
             .id           = 14,
@@ -122,7 +122,7 @@ static vs_battle_charInitData vs_actors_ashleyInitialLoadout = {
                     .affinities   = {2, 5, 5, -1, -1, -5, -5, 0},
                 },
                 .material = 2,
-                .unk32    = 1,
+                .opaque32    = 1,
             },
             .dpSplash = {100, 0, 0, 5, 0, 0},
         },
@@ -147,7 +147,7 @@ static vs_battle_charInitData vs_actors_ashleyInitialLoadout = {
                     .affinities   = {2, 5, 5, -1, -1, -5, -5, 0},
                  },
                 .material = 2,
-                .unk32    = 1,
+                .opaque32    = 1,
             },
             .dpSplash = {0, 100, 0, 5, 0, 0},
         },
@@ -171,7 +171,7 @@ static vs_battle_charInitData vs_actors_ashleyInitialLoadout = {
                     .affinities = {2, 5, 5, -1, -1, -5, -5, 0},
                 },
                 .material = 2,
-                .unk32    = 1,
+                .opaque32    = 1,
             },
             .dpSplash = {0, 0, 100, 10, 0, 0},
         },
@@ -196,7 +196,7 @@ static vs_battle_charInitData vs_actors_ashleyInitialLoadout = {
                     .affinities   = {2, 5, 5, -1, -1, -5, -5, 0},
                 },
                 .material = 2,
-                .unk32 = 1,
+                .opaque32 = 1,
             },
             .dpSplash = {5, 5, 5, 100, 5, 0},
         },
@@ -220,7 +220,7 @@ static vs_battle_charInitData vs_actors_ashleyInitialLoadout = {
                     .affinities   = {2, 5, 5, -1, -1, -5, -5, 0},
                 },
                 .material = 2,
-                .unk32    = 1,
+                .opaque32    = 1,
             },
             .dpSplash = {0, 0, 0, 5, 100, 0},
         },
@@ -372,10 +372,10 @@ static void _queueAshleyEquipment(void)
     int shieldMaterial = 0;
     vs_battle_objectData_flags sp20;
 
-    sp20.unk0_0 = 4;
-    sp20.unk0_16 = 2;
-    sp20.unk0_8 = 0;
-    sp20.unk0_24 = 128;
+    sp20.position.tileX = 4;
+    sp20.position.tileZ = 2;
+    sp20.position.surface = 0;
+    sp20.position.facing = 128;
 
     _ashleyBladeWepId = 0;
     _ashleyBladeIndex = 0;
@@ -510,7 +510,7 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_main_resetPadAct();
     vs_battle_applyLearnedActionUnlocks();
     _zoneContext.currentSceneId = 0;
-    _zoneContext.unk38 = 0;
+    _zoneContext.reserved38 = 0;
     _zoneContext.mapId = 0;
     _zoneContext.zndId = 0;
     _zoneContext.zudDiscRequest = 0;
@@ -520,7 +520,7 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     _zoneContext.zndData = NULL;
     _zoneContext.musicSlot = 0;
     _zoneContext.musicId = 0;
-    _zoneContext.unk30 = 1;
+    _zoneContext.musicFadeEnabled = 1;
     _zoneContext.loadedZudIndexPlusOne = 0;
     vs_field_pendingDestinationDoor = vs_state_savedEntryDoor;
     vs_battle_screenTransitionEffect = 0;
@@ -539,7 +539,7 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_state_sceneTimer.minutes = 0;
     vs_state_sceneTimer.seconds = 0;
     vs_state_sceneTimer.frames = 0;
-    _zoneContext.currentSceneId = vs_state_savedEntryDoor.unk6_0;
+    _zoneContext.currentSceneId = vs_state_savedEntryDoor.entryWord.entry.sceneId;
     vs_battle_cameraTransition = NULL;
     vs_field_resetCameraToAshley();
     vs_view.camera.farClip = 0x1000;

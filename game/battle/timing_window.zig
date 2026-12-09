@@ -66,7 +66,7 @@ pub fn timingWindow() callconv(.c) void {
         const settings = v.g.vs_main_settings();
 
         var mapped = false;
-        if (slot.primaryTarget.unk40 == 0) {
+        if (slot.primaryTarget.kind == 0) {
             if (slot.primaryTarget.target.targetActor == 0) {
                 mapped = settings.mappedChainAbilities[index] != 0;
             } else if (settings.mappedDefenseAbilities[index] != 0) {
@@ -79,7 +79,7 @@ pub fn timingWindow() callconv(.c) void {
                 if (state().battleAbilityTargetWindow == 0) {
                     _ = c.vs_battle_renderBattleAbilityTimingResult(1);
                     state().battleAbilityInputAttempted = 1;
-                } else if (slot.primaryTarget.unk40 == 0) {
+                } else if (slot.primaryTarget.kind == 0) {
                     const window: c_int = state().battleAbilityTargetWindow;
                     if (window -% margin >= timer) {
                         _ = c.vs_battle_renderBattleAbilityTimingResult(0);
@@ -105,7 +105,7 @@ pub fn timingWindow() callconv(.c) void {
                                     // The loop's index is unused: every pass tests the first hit, as in the C.
                                     var i: c_int = 0;
                                     while (i < slot.targetCount) : (i += 1) {
-                                        if (slot.targets[0].target.targetActor == 0 and slot.targets[0].unk40 == 0) {
+                                        if (slot.targets[0].target.targetActor == 0 and slot.targets[0].kind == 0) {
                                             if (state().previousChainInput != button and settings.mappedDefenseAbilities[index] != 0) {
                                                 state().previousChainInput = psx.conv(u8, button);
                                                 state().chainAbilitySlot = state().previousChainInput;
@@ -147,7 +147,7 @@ pub fn timingWindow() callconv(.c) void {
         }
     }
 
-    if (slot.primaryTarget.unk40 == 0) {
+    if (slot.primaryTarget.kind == 0) {
         if (c.vs_actors_isActorActionAnimationBusy(@as(c_int, slot.primaryTarget.target.targetActor)) != 0) {
             return;
         }
@@ -155,7 +155,7 @@ pub fn timingWindow() callconv(.c) void {
             c.func_8009E5C4(@as(c_int, slot.primaryTarget.target.targetActor));
         }
         // the first hit's target is not bounded by the C
-        if (slot.targets[0].unk40 == 0 and
+        if (slot.targets[0].kind == 0 and
             psx.get(psx.at(v.g.vs_battle_actors(), slot.targets[0].target.targetActor).*.?.stats).?.currentHP == 0)
         {
             c.func_8009E5C4(@as(c_int, slot.primaryTarget.target.targetActor));

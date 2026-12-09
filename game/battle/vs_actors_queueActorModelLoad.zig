@@ -19,7 +19,7 @@ pub fn vs_actors_queueActorModelLoad(actor: ?*v.vs_battle_actor, index: c_int, w
     psx.put(&request.destination, @as(?*anyopaque, psx.get(actor.?.model)));
     if (arg4 & 0x80 != 0) {
         request.actorId = psx.conv(u8, (arg4 & 0xF00) >> 8);
-        request.unk11 = psx.conv(u8, (arg4 & 0xF000) >> 0xC);
+        request.asset.attachmentSlot = psx.conv(u8, (arg4 & 0xF000) >> 0xC);
     } else {
         request.actorId = 0xFF;
     }

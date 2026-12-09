@@ -28,7 +28,7 @@ pub export const pc_snapshot_ai_layout: extern struct {
     .candidates = @offsetOf(ActorAI, "entries"),
     .engaged = .{
         @offsetOf(RoomAI, "engagedHead"),
-        @offsetOf(RoomAI, "unk20"),
+        @offsetOf(RoomAI, "engagedCursor"),
     },
     .registered = @offsetOf(RoomAI, "registered"),
     .callbacks = .{ @offsetOf(ActorAI, "callback"), @offsetOf(ActorAI, "savedCallback") },

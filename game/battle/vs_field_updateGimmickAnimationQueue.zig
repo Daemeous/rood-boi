@@ -23,8 +23,8 @@ pub fn vs_field_updateGimmickAnimationQueue() callconv(.c) void {
         } else if (slot.jobKind == 2) {
             const entry = psx.get(slot.target).?;
             // unkA is a u8 promoted to int before the shift: the shift wraps in C, so it wraps here.
-            entry.trigger.unkA -%= 1;
-            const shifted: c_int = @bitCast(@as(c_uint, entry.trigger.unkA) << 24);
+            entry.trigger.parameter.lockDelayFrames -%= 1;
+            const shifted: c_int = @bitCast(@as(c_uint, entry.trigger.parameter.lockDelayFrames) << 24);
             if (shifted <= 0) {
                 c.vs_field_toggleRoomSwitch(@ptrCast(entry));
                 slot.jobKind = 0;

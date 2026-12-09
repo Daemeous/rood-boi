@@ -29,14 +29,14 @@ pub fn vs_field_interpolatedFloorHeight(x_arg: c_int, z_arg: c_int) callconv(.c)
             return -0x8000;
         }
         tile = c.vs_field_sampleCollisionHeightCode(psx.conv(c_uint, x), z, 0);
-        var height: c_int = (@as(c_int, map.unk4) -% ((tile & 0x7F) *% 2)) *% 8;
+        var height: c_int = (@as(c_int, map.heightOrigin) -% ((tile & 0x7F) *% 2)) *% 8;
         var side_x: c_int = if (fx < 0x10) x -% 1 else x +% 1;
         var side_z: c_int = z -% 1;
         if (fz >= 0x10) {
             side_z = z +% 1;
         }
         if (psx.conv(c_uint, side_x >> 2) < psx.conv(c_uint, @as(c_int, map.width))) {
-            side_x = (@as(c_int, map.unk4) -% ((c.vs_field_sampleCollisionHeightCode(psx.conv(c_uint, side_x), z, 0) & 0x7F) *% 2)) *% 8;
+            side_x = (@as(c_int, map.heightOrigin) -% ((c.vs_field_sampleCollisionHeightCode(psx.conv(c_uint, side_x), z, 0) & 0x7F) *% 2)) *% 8;
             if (abs(side_x -% height) >= 0x40) {
                 side_x = height;
             }
@@ -44,7 +44,7 @@ pub fn vs_field_interpolatedFloorHeight(x_arg: c_int, z_arg: c_int) callconv(.c)
             side_x = height;
         }
         if (psx.conv(c_uint, side_z >> 2) < psx.conv(c_uint, @as(c_int, map.height))) {
-            side_z = (@as(c_int, map.unk4) -% ((c.vs_field_sampleCollisionHeightCode(psx.conv(c_uint, x), side_z, 0) & 0x7F) *% 2)) *% 8;
+            side_z = (@as(c_int, map.heightOrigin) -% ((c.vs_field_sampleCollisionHeightCode(psx.conv(c_uint, x), side_z, 0) & 0x7F) *% 2)) *% 8;
             if (abs(side_z -% height) >= 0x40) {
                 side_z = height;
             }

@@ -43,7 +43,7 @@ typedef struct {
     unsigned short mp, mp_max;
     unsigned short unk20[16];
     char unk44[0x1C];
-    char unk60[0x20];
+    char iconHeaderBytes[0x20];
 } pc_ui_data_menu7_file;
 
 /* MENU7's fileMenuElements_t (52 bytes). */

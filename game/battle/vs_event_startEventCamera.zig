@@ -85,8 +85,8 @@ pub fn vs_event_startEventCamera() callconv(.c) void {
     cam().farClip.value = 0x1000;
     cam().farClip.durationFrames = 0;
     cam().farClip.hasChanged = 1;
-    cam().shakeOscillatorA.unk0.s16 = 0;
-    cam().shakeOscillatorA.unkB = 0;
-    cam().shakeOscillatorB.unkB = 0;
+    cam().shakeOscillatorA.control.activeOscillatorCount = 0;
+    cam().shakeOscillatorA.reserved0b = 0;
+    cam().shakeOscillatorB.reserved0b = 0;
     cam().originActorId = 0x2000;
 }

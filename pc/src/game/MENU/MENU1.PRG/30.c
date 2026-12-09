@@ -466,7 +466,7 @@ int vs_menu1_exec(u_char* state)
 
     case executeArt:
         if (vs_mainmenu_ready() != 0) {
-            vs_menu_frameworkActionSelection.unk2 = 6;
+            vs_menu_frameworkActionSelection.selectionKind = 6;
             vs_battle_menuState.returnState = vs_battle_menuState.currentMenu;
             vs_battle_menuState.currentMenu = 2;
             *state = none;

@@ -12,7 +12,7 @@ const ScreenEffectState = extern struct {
 
     comptime {
         const Shared = v.D_800EB9B4_t;
-        if (@offsetOf(@This(), "radialWarpScale") != @offsetOf(Shared, "unk4") or
+        if (@offsetOf(@This(), "radialWarpScale") != @offsetOf(Shared, "lensZoom") or
             @offsetOf(@This(), "vignetteEnabled") != @offsetOf(Shared, "vignetteEnabled"))
             @compileError("screen-effect state prefix must match the shared overlay");
     }

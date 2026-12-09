@@ -16,12 +16,12 @@ pub fn vs_event_scriptChangeRoomThroughDoor(arg0: [*c]u8, _: c_short) callconv(.
     if (state.* == 0) {
         sp10.zndId = arg0[1];
         sp10.mpdId = arg0[2];
-        psx.setBits(&sp10, "unk4_8", psx.conv(u5, arg0[3]));
-        psx.setBits(&sp10.tileLocation, "unk0_13", psx.conv(u3, arg0[4]));
-        psx.setBits(&sp10, "unk6_10", psx.conv(u5, arg0[5]));
-        psx.setBits(&sp10, "unk4_13", psx.conv(u2, arg0[6]));
+        psx.setBits(&sp10, "entryTileX", psx.conv(u5, arg0[3]));
+        psx.setBits(&sp10.tileLocation, "entrySurface", psx.conv(u3, arg0[4]));
+        psx.setBits(&sp10.entryWord.entry, "entryTileZ", psx.conv(u5, arg0[5]));
+        psx.setBits(&sp10, "entryFacing", psx.conv(u2, arg0[6]));
         psx.setBits(&sp10, "hasEntryStep", psx.conv(u1, arg0[7]));
-        psx.setBits(&sp10, "walksIn", psx.conv(u1, @as(c_int, arg0[7]) >> 1));
+        psx.setBits(&sp10.entryWord.entry, "walksIn", psx.conv(u1, @as(c_int, arg0[7]) >> 1));
 
         if (arg0[1] == 0) {
             c.vs_field_beginScriptedRoomTransition(@ptrCast(&sp10), @as(c_int, arg0[8]), @as(c_int, arg0[9]));

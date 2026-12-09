@@ -25,10 +25,10 @@ pub fn vs_actors_updateAshleyMovementInput() callconv(.c) c_int {
 
     const step = v.g.vs_battle_screenTransitionStep().*;
     if ((step -% 1) < 2 or step == 4) {
-        if (psx.getBits(v.g.vs_field_pendingDestinationDoor(), "walksIn") != 0) {
+        if (psx.getBits(&v.g.vs_field_pendingDestinationDoor().entryWord.entry, "walksIn") != 0) {
             c.vs_actors_setDirectMovement(
                 0,
-                @as(c_int, psx.getBits(v.g.vs_field_pendingDestinationDoor(), "unk4_13")) << 10,
+                @as(c_int, psx.getBits(v.g.vs_field_pendingDestinationDoor(), "entryFacing")) << 10,
                 @divTrunc(@as(c_int, temp_s0.?.walkSpeed) *% 4096, 2),
             );
         } else {

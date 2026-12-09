@@ -11,9 +11,9 @@ pub fn vs_event_scriptSetActorTint(script: [*c]u8, _: c_short) callconv(.c) c_in
     setting.red = script[3];
     setting.green = script[4];
     setting.blue = script[5];
-    // unk3 is uninitialised in the original and vs_actors_setActorTint copies all four bytes into the
-    // actor (unk0.unk58.unk3): 0 here (PORTING.md §11.4).
-    setting.unk3 = 0;
+    // code is uninitialised in the original and vs_actors_setActorTint copies all four bytes into the
+    // actor (the actor tint record): 0 here (PORTING.md §11.4).
+    setting.code = 0;
     if (setting.red | setting.green | setting.blue != 0) {
         _ = c.vs_actors_setActorTint(c.vs_event_resolveScriptActorReference(psx.conv(u16, c.vs_battle_getShort(script + 1))), psx.cptr(c.D_800F4538_unk58_2, &setting));
     } else {

@@ -14,6 +14,6 @@ pub fn vs_actors_actorSavedPlacement(arg0: c_int, arg1: c_int, arg2: ?*v.func_80
             const word: *align(1) i32 = @ptrCast(&t.instance.currentTileX);
             out.location.packedTile.value = word.*;
         }
-        psx.setBits(&out.location.packedTile.fields, "unk0_24", psx.conv(u8, @divTrunc(@as(c_int, t.instance.facing), 16)));
+        psx.setBits(&out.location.packedTile.fields, "facing", psx.conv(u8, @divTrunc(@as(c_int, t.instance.facing), 16)));
     }
 }

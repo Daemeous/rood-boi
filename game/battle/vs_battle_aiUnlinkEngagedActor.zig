@@ -13,10 +13,10 @@ pub fn vs_battle_aiUnlinkEngagedActor(entry: ?*v.vs_battle_aiState) callconv(.c)
     self.phase12F = 0;
     data.commandFlags = (data.commandFlags & 0xf3) | (2 << 2);
 
-    if (psx.get(hub.unk20) == self) {
+    if (psx.get(hub.engagedCursor) == self) {
         data.commandFlags = (data.commandFlags & 0xf3) | (2 << 2);
-        const next = psx.get(psx.get(hub.unk20).?.next1A0);
-        psx.put(&hub.unk20, if (next != null) next else psx.get(hub.engagedHead));
+        const next = psx.get(psx.get(hub.engagedCursor).?.next1A0);
+        psx.put(&hub.engagedCursor, if (next != null) next else psx.get(hub.engagedHead));
     }
 
     if (psx.get(hub.engagedHead) == self) {
@@ -32,6 +32,6 @@ pub fn vs_battle_aiUnlinkEngagedActor(entry: ?*v.vs_battle_aiState) callconv(.c)
     }
 
     if (psx.get(hub.engagedHead) == null) {
-        psx.put(&hub.unk20, null);
+        psx.put(&hub.engagedCursor, null);
     }
 }

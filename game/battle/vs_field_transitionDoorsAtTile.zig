@@ -15,7 +15,7 @@ pub fn vs_field_transitionDoorsAtTile(arg0: c_int, arg1: c_int, arg2: c_int) cal
     out.count = 0;
     const temp_s1: c_int = psx.conv(c_int, room.header.doorSectionLen / 12);
 
-    v.g.vs_main_stateFlags().unkAC[7] = psx.conv(u8, nextRandom15());
+    v.g.vs_main_stateFlags().opaqueAc[7] = psx.conv(u8, nextRandom15());
 
     var i: c_int = 0;
     while (i < temp_s1) : (i +%= 1) {

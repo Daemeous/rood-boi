@@ -9,7 +9,7 @@ const c = @import("c_4A0A8");
 /// Runs the camera, fade, colour or screen-effect opcode at script; returns 1 while a timed effect in progress blocks it.
 pub fn vs_event_scriptSetFramebufferEffect(script: [*c]u8, _: c_short) callconv(.c) c_int {
     // uninitialised in the original: the callees copy the whole struct, but only the fields written here are read.
-    var values: v.vs_render_FramebufferEffectTranslation = .{ .x = 0, .y = 0, .unk8 = 0, .unkC = 0 };
+    var values: v.vs_render_FramebufferEffectTranslation = .{ .x = 0, .y = 0, .reserved08 = 0, .reserved0c = 0 };
     var color: v.P_CODE = .{ .r0 = 0, .g0 = 0, .b0 = 0, .code = 0 };
 
     switch (script[0]) {

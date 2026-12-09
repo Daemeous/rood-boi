@@ -41,9 +41,9 @@ pub fn vs_battle_collectEnvironmentActionTargets() callconv(.c) void {
                 const p = psx.at(&points, i);
                 const t = psx.at(&list.targets, list.count);
                 t.kind = 5;
-                t.x = p.unk0;
-                t.y = p.unk1;
-                t.z = p.unk2;
+                t.x = p.x;
+                t.y = p.y;
+                t.z = p.z;
                 t.radius = 64;
                 list.count +%= 1;
             }

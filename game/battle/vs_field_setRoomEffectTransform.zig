@@ -12,8 +12,8 @@ pub fn vs_field_setRoomEffectTransform(arg0: ?*v.func_80092F74_t, arg1: ?*v.vs_f
     dst.positionY = src.operands[1].s32;
     dst.positionZ = src.operands[2].s32;
     dst.rotation.vx = psx.conv(i16, src.operands[3].s32);
-    dst.rotation.vy = psx.conv(i16, src.unk14);
-    dst.rotation.vz = psx.conv(i16, src.unk18);
+    dst.rotation.vy = psx.conv(i16, src.extraOperandOne);
+    dst.rotation.vz = psx.conv(i16, src.extraOperandTwo);
     c.vs_field_writeRoomEffectTransform(psx.cptr(c.func_80092F74_t, dst));
     return 0;
 }

@@ -12,12 +12,12 @@
 #include "pc/src/psx_types.h"
 
 typedef struct {
-    u_short unk0[3];
+    u_short position[3];
     u_char unk6;
     u_char unk7;
     u_char unk8;
-    u_char unk9;
-    signed char unkA;
+    u_char actorId;
+    signed char limb;
     char unkB[0xD];
 } func_800C4650_t;
 

@@ -13,12 +13,12 @@ fn spline(t: *v.effectTrailState, comptime side: []const u8, base: c_int, phase:
 /// 1: a new trail (its state allocated, the config kept); 2: samples the next pair of points and, from the fourth frame, draws the trail through them in spline segments (vs_effects_drawTrailSegment), returning 0 when its life runs out; 3: life 8; 4: frees it (0).
 pub fn vs_effects_updateBoneTrail(node_arg: [*c]v.func_800D4910_t, mode: c_uint, config: c_int) callconv(.c) c_int {
     const node: *v.func_800D4910_t = node_arg;
-    var trail: ?*v.effectTrailState = @ptrCast(@alignCast(node.unk8));
+    var trail: ?*v.effectTrailState = @ptrCast(@alignCast(node.state));
     var result: c_int = 1;
     switch (mode) {
         1 => {
             trail = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(v.effectTrailState))));
-            node.unk8 = @ptrCast(trail);
+            node.state = @ptrCast(trail);
             trail.?.index = 0;
             trail.?.age = 0;
             trail.?.config.value = config;
@@ -70,7 +70,7 @@ pub fn vs_effects_updateBoneTrail(node_arg: [*c]v.func_800D4910_t, mode: c_uint,
         3 => trail.?.config.bytes[3] = 8,
         4 => {
             c.vs_main_freeHeapR(trail);
-            node.unk8 = null;
+            node.state = null;
             result = 0;
         },
         else => {},

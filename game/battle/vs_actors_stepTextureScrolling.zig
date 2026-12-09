@@ -10,13 +10,13 @@ extern fn pc_actor_texture_scroll(actor: *const anyopaque, move: *const v.RECT, 
 /// orig: vs_battlePacketBegin (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
 /// Reads the packet cursor from the cursor (a file-scope static inline).
 fn packetBegin() *v.DR_MOVE {
-    return @ptrCast(@alignCast(common.scratch.get().unk0));
+    return @ptrCast(@alignCast(common.scratch.get().nextPrim));
 }
 
 /// orig: vs_battlePacketEnd (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
 /// Stores the packet cursor past `p` into the cursor (a file-scope static inline).
 fn packetEnd(p: *v.DR_MOVE) void {
-    common.scratch.get().unk0 = psx.at(p, 1);
+    common.scratch.get().nextPrim = psx.at(p, 1);
 }
 
 /// orig: vs_actors_stepTextureScrolling (pc/src/game/BATTLE/BATTLE.PRG/40564.c)

@@ -920,7 +920,7 @@ int api_image(lua_State* L)
 }
 
 // d.menu_row([{x, y, w}]): classic only (menu_row's): the row the element recorded drawn by the game's own emit
-// (58EC.c: its window, label, counts, icons and scroll arrow, in vs_scratch.unk8's slots) on a copy of its record;
+// (58EC.c: its window, label, counts, icons and scroll arrow, in vs_scratch.frontOt's slots) on a copy of its record;
 // x, y (its place) and w (its window's width, 0..255) replace the record's when given.
 int api_menu_row(lua_State* L)
 {
@@ -1364,7 +1364,7 @@ int api_font_width(lua_State* L)
 // d.button_background(x, y, w, h): classic only: a button's window as MAINMENU draws it behind a button and its word
 // (vs_mainmenu_renderButtonBackground: h shaded lines, the i-th from x to x + w - i, dark gold to near black, each
 // semi-transparent; the Items screen's STATUS strip), at x, y. In the kind's slot unless d.layer names another (the
-// game's: vs_scratch.unk4 - 12).
+// game's: vs_scratch.depthOt - 12).
 int api_button_background(lua_State* L)
 {
     const char* fn = "rood.draw.button_background";
@@ -1629,8 +1629,8 @@ int api_edge(lua_State* L)
 }
 
 // d.layer(offset | nil): classic only: the ordering-table slot the commands that follow link into, as the
-// game names its slots: bytes from vs_scratch.unk4 (-64..64, a multiple of 4; the status words' -16, the
-// gauges' bars -12 and digits -16), "unk8" (vs_scratch.unk8: the menus'), "unk8", n (unk8 + n bytes, -64..64,
+// game names its slots: bytes from vs_scratch.depthOt (-64..64, a multiple of 4; the status words' -16, the
+// gauges' bars -12 and digits -16), "unk8" (vs_scratch.frontOt: the menus'), "unk8", n (unk8 + n bytes, -64..64,
 // a multiple of 4: a menu row icon's + 4); nil: the kind's own. The slot orders packets as the game's do.
 int api_layer(lua_State* L)
 {
@@ -1640,7 +1640,7 @@ int api_layer(lua_State* L)
         if (strcmp(lua_tostring(L, 1), "unk8"))
             return luaL_error(L, "%s: the named slot is 'unk8'", fn);
         layer = PC_HUD_LAYER_UNK8;
-        if (!lua_isnoneornil(L, 2)) { // ("unk8", bytes): vs_scratch.unk8 + bytes
+        if (!lua_isnoneornil(L, 2)) { // ("unk8", bytes): vs_scratch.frontOt + bytes
             lua_Integer v = luaL_checkinteger(L, 2);
             if (v < -64 || v > 64 || v % 4)
                 return luaL_error(L, "%s: unk8's offset is -64..64 bytes, a multiple of 4", fn);
@@ -2111,7 +2111,7 @@ const char* const ANCHORS_OF[] = { "centre", "left", "right", "picture" };
 // An element's fields into the table on top (reused: every field set every time, those another
 // kind has to nil). parts: fresh tables (rood.dev.list), else the registry's reused ones.
 // MAINMENU's frame (58EC.c, the menu_* kinds): what each piece drew from. menu_background: fade (0..16), brightness
-// (opaque), ot_slot (bytes from vs_scratch.unk4), buffer (the frame buffer drawn: 0 or 1); menu_command: action (call_y its
+// (opaque), ot_slot (bytes from vs_scratch.depthOt), buffer (the frame buffer drawn: 0 or 1); menu_command: action (call_y its
 // slide); menu_cursor: step, color (call_x, call_y its place); menu_tabs: mode, step, lit; menu_row: row = the
 // record's fields (a copy, read before the emit steps its gradient), drawn as it is by d.menu_row.
 // clear: nil the menu kinds' keys first (the table last held another kind; each kind below sets all of its own).
@@ -3264,7 +3264,7 @@ int hud_pass()
 // classic commands, a panel at a time.
 double panel_dt;
 float panel_width = 320; // the picture's width in square pixels (the last presented frame's)
-constexpr int PANEL_LAYER = -12; // classic panels link where the menus' windows do (bytes from vs_scratch.unk4)
+constexpr int PANEL_LAYER = -12; // classic panels link where the menus' windows do (bytes from vs_scratch.depthOt)
 bool panel_runs(Panel& pn)
 {
     Plugin* p = pn.plugin;

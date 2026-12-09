@@ -12,7 +12,7 @@ const PlaceMarkers = *const fn (c_int, c_int) callconv(.c) void;
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() ?*anyopaque {
-    return v.g.vs_scratch().unk0;
+    return v.g.vs_scratch().nextPrim;
 }
 
 /// PC_CLASSIC (classic_hook.h) after a draw: the classic-site record of what it drew.
@@ -22,7 +22,7 @@ fn classic(kind: c_int, record: ?*anyopaque, x: c_int, first: ?*anyopaque) void 
 
 /// Ordering table entry `words` slots before the front table's end.
 fn frontOt(words: usize) [*c]c_uint {
-    const table: [*c]u32 = @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk4)));
+    const table: [*c]u32 = @ptrCast(@alignCast(psx.get(v.g.vs_scratch().depthOt)));
     return table - words;
 }
 

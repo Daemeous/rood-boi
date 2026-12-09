@@ -18,7 +18,7 @@ pub fn vs_battle_waitForTargetRecovery() callconv(.c) void {
         var j: c_int = 0;
         while (j < @as(c_int, s3.targetCount)) : (j +%= 1) {
             const e = psx.at(&s3.targets, j);
-            if (e.unk40 == 0 and (c.vs_actors_isActorActionAnimationBusy(@as(c_int, e.target.targetActor)) +% 1) > 1) {
+            if (e.kind == 0 and (c.vs_actors_isActorActionAnimationBusy(@as(c_int, e.target.targetActor)) +% 1) > 1) {
                 s4 = 0;
             }
         }
@@ -29,13 +29,13 @@ pub fn vs_battle_waitForTargetRecovery() callconv(.c) void {
         i = 0;
         while (psx.conv(c_uint, i) < base.chainStep) : (i +%= 1) {
             s3 = &base.queue[@intCast(@rem(i, 4))];
-            if (s3.primaryTarget.unk40 == 0) {
+            if (s3.primaryTarget.kind == 0) {
                 _ = c.vs_battle_beginActorDefeatAnimation(@as(c_int, s3.primaryTarget.target.targetActor));
             }
             var j: c_int = 0;
             while (j < @as(c_int, s3.targetCount)) : (j +%= 1) {
                 const e = psx.at(&s3.targets, j);
-                if (e.unk40 == 0 and c.vs_battle_beginActorDefeatAnimation(@as(c_int, e.target.targetActor)) != 0) {
+                if (e.kind == 0 and c.vs_battle_beginActorDefeatAnimation(@as(c_int, e.target.targetActor)) != 0) {
                     s4 = 2;
                 }
             }

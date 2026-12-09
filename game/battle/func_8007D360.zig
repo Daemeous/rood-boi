@@ -21,7 +21,7 @@ pub fn func_8007D360() callconv(.c) void {
     v.g.vs_render_framebufferEffectResetBytes()[2] = 0x80;
     v.g.vs_render_framebufferEffectOffset().x = 0;
     v.g.vs_render_framebufferEffectOffset().y = 0;
-    v.g.vs_render_framebufferEffectOffset().unk8 = 0;
+    v.g.vs_render_framebufferEffectOffset().reserved08 = 0;
     v.g.vs_render_framebufferEffectDepth().* = 0;
     v.g.vs_render_framebufferEffectUsesPreviousFrame().* = 0;
 }

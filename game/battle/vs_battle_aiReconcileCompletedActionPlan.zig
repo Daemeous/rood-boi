@@ -10,10 +10,10 @@ const c = @import("c_74088");
 /// Checks a request against its slot's candidate list and cancels or keeps the slot's entry.
 pub fn vs_battle_aiReconcileCompletedActionPlan(arg0: ?*v.func_800DEEA4_t) callconv(.c) void {
     const req = arg0 orelse return;
-    if (req.unk44 != 0) return;
+    if (req.sourceKind != 0) return;
 
     // The C dereferences the slot before its NULL check, so a NULL slot crashes there: `.?` traps here.
-    const entry = psx.at(v.g.vs_battle_aiActorAiStates(), req.unk4).*.?;
+    const entry = psx.at(v.g.vs_battle_aiActorAiStates(), req.sourceActor).*.?;
     const temp_t1 = entry.actor.?;
     const temp_c: u32 = @bitCast(temp_t1.commandArg0);
     if (temp_t1.commandOpcode != 24) return;
@@ -32,7 +32,7 @@ pub fn vs_battle_aiReconcileCompletedActionPlan(arg0: ?*v.func_800DEEA4_t) callc
             while (j < req.targetCount) : (j +%= 1) {
                 const elem = psx.at(&req.targets, j);
 
-                if (elem.unk40 == 0) {
+                if (elem.kind == 0) {
                     const actor: ?*v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), elem.targetActor).*;
 
                     if (actor == null or

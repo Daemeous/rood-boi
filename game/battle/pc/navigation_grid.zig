@@ -81,7 +81,7 @@ comptime {
     std.debug.assert(@offsetOf(RoomOptions, "dimensions") == @offsetOf(GridHeader, "unk4"));
     std.debug.assert(@offsetOf(RoomOptions, "defaultActionDelay") == @offsetOf(GridHeader, "unk8"));
     std.debug.assert(@offsetOf(RoomOptions, "allowsNonSpellActions") == @offsetOf(GridHeader, "allowsNonSpellActions"));
-    std.debug.assert(@offsetOf(RoomOptions, "engagementLimit") == @offsetOf(GridHeader, "unkD"));
+    std.debug.assert(@offsetOf(RoomOptions, "engagementLimit") == @offsetOf(GridHeader, "engagementLimit"));
     std.debug.assert(@offsetOf(RoomOptions, "flightCeiling") == @offsetOf(GridHeader, "flightCeiling"));
 }
 

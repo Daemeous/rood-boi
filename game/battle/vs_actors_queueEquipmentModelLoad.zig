@@ -22,9 +22,9 @@ pub fn vs_actors_queueEquipmentModelLoad(actor: ?*v.vs_battle_actor, actorId: c_
     psx.put(&sp10.destination, psx.get(psx.at(&actor.?.equipmentModels, isShield).*));
     sp10.actorId = psx.conv(u8, actorId);
     if (isShield == 0) {
-        sp10.unk11 = 0xF0;
+        sp10.asset.attachmentSlot = 0xF0;
     } else {
-        sp10.unk11 = 0xF1;
+        sp10.asset.attachmentSlot = 0xF1;
     }
     sp10.material = psx.conv(u8, material);
     _ = c.vs_battle_populateDataSlot(@ptrCast(&sp10));

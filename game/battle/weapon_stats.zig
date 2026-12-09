@@ -27,7 +27,7 @@ pub fn applyWeaponStats(target: ?*v.vs_battle_uiWeapon, source: ?*v.vs_battle_we
     // grip.types[damageType]: the C does not check the damage type.
     t.damageTypeValue = psx.conv(u8, psx.at(&s.grip.types, t.damageType).*);
     t.risk = s.blade.cost;
-    t.recoveryDelay = s.blade.unk14;
+    t.recoveryDelay = s.blade.recoveryDelay;
     t.range = s.blade.range;
     t.currentDp = s.blade.currentDp;
     t.maxDp = s.blade.maxDp;

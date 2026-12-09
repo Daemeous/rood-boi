@@ -43,5 +43,5 @@ pub fn applyArmorStats(target: ?*v.vs_battle_uiArmor, source: ?*v._armorIntermed
     }
 
     t.dropRate = s.dropRate;
-    t.unk99 = s.unk32;
+    t.opaque99 = s.opaque32;
 }

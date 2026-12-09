@@ -3,9 +3,9 @@ const psx = @import("common").psx;
 const v = @import("views_44F14");
 
 /// orig: vs_actors_advanceShadowBlend (pc/src/game/BATTLE/BATTLE.PRG/44F14.c)
-/// Moves a fraction of the remaining value of two pairs of counters at `arg0.unk1864` each frame, and masks the shadow angle to 12 bits.
+/// Moves a fraction of the remaining value of two pairs of counters at `arg0.shadowBlend` each frame, and masks the shadow angle to 12 bits.
 pub fn vs_actors_advanceShadowBlend(arg0: ?*v.D_800F45E0_t) callconv(.c) void {
-    const a2 = &arg0.?.unk1864;
+    const a2 = &arg0.?.shadowBlend;
 
     if (a2.levelFrames != 0) {
         const temp_lo: c_int = @divTrunc(@as(c_int, a2.levelDelta), @as(c_int, a2.levelFrames));

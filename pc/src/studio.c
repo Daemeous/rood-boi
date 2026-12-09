@@ -14,7 +14,7 @@
 /* The record's first member and the loader's weapon-slot byte are still named by their offsets in the headers (pc/names; the
  * PS1-ties lint counts those names): reached here by offsetof. */
 #define BODY(a) ((vs_actors_ModelInstance*)((char*)(a) + __builtin_offsetof(D_800F4538_t, instance)))
-static void set_wep_byte(vs_battle_objectData* d, int v) { *((char*)d + __builtin_offsetof(vs_battle_objectData, unk11)) = (char)v; }
+static void set_wep_byte(vs_battle_objectData* d, int v) { *((char*)d + __builtin_offsetof(vs_battle_objectData, asset.attachmentSlot)) = (char)v; }
 
 extern void* memcpy(void*, const void*, unsigned long);
 extern void* memset(void*, int, unsigned long);

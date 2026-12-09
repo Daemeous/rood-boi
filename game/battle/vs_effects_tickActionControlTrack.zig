@@ -11,11 +11,11 @@ pub fn vs_effects_tickActionControlTrack(arg0: ?*v.vs_effects_EffectInstance, ar
     const entry = psx.at(keys, arg1.?.keyIndex);
 
     const expected = psx.get(arg0.?.context.timeline).?;
-    if (@as(c_int, entry.unk0) & 0x1FF == @as(c_int, expected.frame)) {
-        const a1: u8 = entry.unk2;
-        const a2: u8 = entry.unk3;
+    if (@as(c_int, entry.key.timing) & 0x1FF == @as(c_int, expected.frame)) {
+        const a1: u8 = entry.key.operand0;
+        const a2: u8 = entry.key.operand1;
 
-        switch (@as(c_int, entry.unk0) >> 9) {
+        switch (@as(c_int, entry.key.timing) >> 9) {
             0 => c.vs_effects_targetActionImpact(@ptrCast(arg0)),
             1 => c.vs_effects_sourceActionImpact(@ptrCast(arg0)),
             2 => c.vs_effects_targetRoomTile(@ptrCast(arg0)),

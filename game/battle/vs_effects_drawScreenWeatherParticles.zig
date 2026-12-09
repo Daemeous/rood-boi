@@ -48,7 +48,7 @@ pub fn vs_effects_drawScreenWeatherParticles() callconv(.c) void {
     gte.transformTo(&velocity, &view, weatherParameters);
 
     // The slot 4 entries past the table's base.
-    const orderingTable: [*c]u32 = @ptrCast(@alignCast(scratch.unk4));
+    const orderingTable: [*c]u32 = @ptrCast(@alignCast(scratch.depthOt));
     const weatherSlot: ?*anyopaque = @ptrCast(orderingTable + 4);
     origin.vx = (velocity.vx -% origin.vx) >> 3;
     origin.vy = (velocity.vy -% origin.vy) >> 3;

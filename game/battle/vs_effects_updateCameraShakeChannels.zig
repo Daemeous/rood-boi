@@ -6,7 +6,7 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
 /// orig: vs_effects_updateCameraShakeChannels (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// For each of the four active shakes (vs_effects_enabledShakeChannels's bits): its amplitude from vs_effects_sampleSegmentedEffectCurve times a sine into the camera's unk20..unk2C, its phase advanced; a finished one (negative) is stopped (vs_effects_stopCameraShakeChannels).
+/// For each of the four active shakes (vs_effects_enabledShakeChannels's bits): its amplitude from vs_effects_sampleSegmentedEffectCurve times a sine into the camera's four shake offsets, its phase advanced; a finished one (negative) is stopped (vs_effects_stopCameraShakeChannels).
 pub fn vs_effects_updateCameraShakeChannels() callconv(.c) void {
     const shakes = v.g.vs_effects_cameraShakeChannels();
     const camera = v.g.vs_effects_effectCamera();
@@ -20,10 +20,10 @@ pub fn vs_effects_updateCameraShakeChannels() callconv(.c) void {
         if (amount >= 0) {
             amount = ((fixed_angle.sineQ12(@as(c_int, shake.angle) * 32) *% amount) *% shake.amplitude) >> 8;
             switch (i) {
-                0 => camera.unk20 = amount,
-                1 => camera.unk24 = amount,
-                2 => camera.unk28 = amount,
-                3 => camera.unk2C = amount >> 12,
+                0 => camera.shakeLateral = amount,
+                1 => camera.shakeVertical = amount,
+                2 => camera.shakeDepth = amount,
+                3 => camera.shakeRoll = amount >> 12,
                 else => unreachable,
             }
             // Object order: vs_effects_cameraShakePhaseStep, then vs_effects_randomCameraShakePhaseStep.

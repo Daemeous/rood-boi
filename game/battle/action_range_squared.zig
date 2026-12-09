@@ -9,7 +9,7 @@ const c = @import("c_7CD68");
 pub fn actionRangeSquared(actor: ?*v.vs_battle_aiState, actionId: c_int) callconv(.c) c_int {
     const action = psx.at(v.g.actions(), actionId);
     const range: *v.func_800E5568_t = if (action.rangeX == 0xFF)
-        &@as(*v.func_800E5698_t2, @ptrCast(actor.?.stats.actor2.?)).unk38
+        &@as(*v.func_800E5698_t2, @ptrCast(actor.?.stats.actor2.?)).weaponRange
     else
         @ptrCast(&action.rangeX);
 

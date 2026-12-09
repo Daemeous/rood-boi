@@ -60,7 +60,7 @@ pub fn applyCameraState() callconv(.c) void {
             _ = c._vectorAdd(cv(&position), cv(&position), cv(&camera().originOffset));
         }
     }
-    if (camera().shakeOscillatorA.unk0.s16 != 0) {
+    if (camera().shakeOscillatorA.control.activeOscillatorCount != 0) {
         _ = sVectorToFixedPointVector(v1, @ptrCast(&camera().shakeEyeOffsetX)); // (SVECTOR*)&unk1BE: unk1BE..shakeEyeOffsetZ
         _ = sVectorToFixedPointVector(v2, @ptrCast(&camera().shakeLookAtOffsetX)); // (SVECTOR*)&unk1C6: unk1C6..shakeLookAtOffsetZ
         rotation.vz = 0;

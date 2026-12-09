@@ -40,7 +40,7 @@ typedef struct {
 
 typedef struct {
     u_char unk0[0x84];
-    SVECTOR unk84;
+    SVECTOR rotationAngles;
 } D_1F80035C_t;
 
 void vs_field_setMovingPlatformActor(int, int);

@@ -40,7 +40,7 @@ pub fn vs_field_drawRoomBackground(arg0: ?*v.VECTOR) callconv(.c) void {
         if (arg0) |given| {
             angles = given;
         } else if (psx.get(v.g.vs_battle_roomData().sectionB)) |room| {
-            angles = @ptrCast(&room.unk14);
+            angles = &room.backgroundRotation;
         } else {
             angles = @ptrCast(v.g.vs_field_backgroundReferenceVectors());
         }

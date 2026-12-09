@@ -11,14 +11,14 @@ pub fn vs_battle_script_3E_setActorEdgeHighlight(script: [*c]u8, _: c_short) cal
     entries[0].red = script[7];
     entries[0].green = script[8];
     entries[0].blue = script[9];
-    // entries[0].unk3 is uninitialised in the original and vs_battle_setActorEdgeHighlight copies all four bytes
-    // into the actor (companionColor.unk3): 0 here (PORTING.md §11.4).
-    entries[0].unk3 = 0;
+    // entries[0].code is uninitialised in the original and vs_battle_setActorEdgeHighlight copies all four bytes
+    // into the actor (companionColor.code): 0 here (PORTING.md §11.4).
+    entries[0].code = 0;
     if (entries[0].red | entries[0].green | entries[0].blue != 0) {
         entries[2].red = script[3];
         entries[2].green = script[4];
         entries[2].blue = script[5];
-        entries[2].unk3 = script[6];
+        entries[2].code = script[6];
         c.vs_battle_setActorEdgeHighlight(c.vs_event_resolveScriptActorReference(psx.conv(u16, c.vs_battle_getShort(script + 1))), 1, psx.cptr(c.D_800F4538_unk58_2, &entries[2]), psx.cptr(c.D_800F4538_unk58_2, &entries[0]));
     } else {
         c.vs_battle_setActorEdgeHighlight(c.vs_event_resolveScriptActorReference(psx.conv(u16, c.vs_battle_getShort(script + 1))), 0, null, null);

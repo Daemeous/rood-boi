@@ -14,7 +14,7 @@ pub fn candidateStartable(state: *ai.vs_battle_aiState, candidate: *v.actionCand
     const target: usize = psx.getBits(candidate, "targetId");
     if (psx.getBits(candidate, "weight") == 0) return 0;
     const room = v.g.vs_battle_aiRoomAiState().*.?;
-    if (room.unk18 < psx.getBits(candidate, "threshold")) return 0;
+    if (room.readinessLevel < psx.getBits(candidate, "threshold")) return 0;
     if (c.vs_battle_aiIsActionCooldownReady(state, candidate) == 0) return 0;
     const limit: c_int = @bitCast(state.tbl.t.distances[target]); // target < 16
     if (v.g.vs_field_gimmickInstances()[target] != null) {

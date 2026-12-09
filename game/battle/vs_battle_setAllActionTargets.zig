@@ -15,7 +15,7 @@ pub fn vs_battle_setAllActionTargets() callconv(.c) void {
         const src = psx.at(&d.previews, i);
         const dst = psx.at(&d.selection.targets, i);
         if (@as(c_int, src.actorId) < 0x10) {
-            dst.unk40 = 0;
+            dst.kind = 0;
             dst.target.targetActor = src.actorId;
             dst.target.targetLimb = psx.conv(i8, src.limb);
 
@@ -25,7 +25,7 @@ pub fn vs_battle_setAllActionTargets() callconv(.c) void {
                 dst.target.targetLimb = psx.conv(i8, psx.getBits(stats, "defaultTargetLimb"));
             }
         } else {
-            dst.unk40 = 1;
+            dst.kind = 1;
             @as(*align(1) v.SVECTOR, @ptrCast(&dst.target)).* = src.position;
             dst.target.mp = psx.conv(i16, src.actorId);
         }

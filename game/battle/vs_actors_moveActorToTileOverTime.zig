@@ -16,7 +16,7 @@ pub fn vs_actors_moveActorToTileOverTime(arg0: c_int, arg1: ?*v.func_8006EBF8_t_
         if (arg2 == 0 and arg3 == 0) {
             c.vs_actors_setActorTileTranslation(arg0, @ptrCast(arg1), -1, 0);
 
-            var temp_a1: c_int = @as(c_int, psx.getBits(arg1.?, "unk0_24"));
+            var temp_a1: c_int = @as(c_int, psx.getBits(arg1.?, "facing"));
             temp_a1 *%= 0x10;
             temp_a1 = @rem(temp_a1, 0x1000);
             temp_a1 -%= @as(c_int, s.instance.facing);
@@ -28,9 +28,9 @@ pub fn vs_actors_moveActorToTileOverTime(arg0: c_int, arg1: ?*v.func_8006EBF8_t_
             psx.setBits(s, "routePhase", 1);
         }
 
-        s.instance.currentTileX = psx.getBits(arg1.?, "unk0_0");
-        s.instance.currentTileLayer = psx.getBits(arg1.?, "unk0_8");
-        s.instance.currentTileZ = psx.getBits(arg1.?, "unk0_16");
+        s.instance.currentTileX = psx.getBits(arg1.?, "tileX");
+        s.instance.currentTileLayer = psx.getBits(arg1.?, "tileLayer");
+        s.instance.currentTileZ = psx.getBits(arg1.?, "tileZ");
         psx.setBits(s, "routeUsesDuration", 1);
     }
 }

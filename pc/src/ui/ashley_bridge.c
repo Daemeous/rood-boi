@@ -433,7 +433,7 @@ static void no_rim_copy(void)
 static int ot_model; /* this tick's ordering table holds the tile (and the model): pc_ui_ashley_ot_model */
 static void clear_behind(void)
 {
-    unsigned* back = (unsigned*)((char*)vs_scratch.unk4 + 0x1FF4); /* (an item placed in the table's back slot) */
+    unsigned* back = (unsigned*)((char*)vs_scratch.depthOt + 0x1FF4); /* (an item placed in the table's back slot) */
     int r, g, b;
 
     pc_ui_theme_ground_rgb(&r, &g, &b);

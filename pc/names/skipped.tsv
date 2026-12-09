@@ -229,12 +229,10 @@ data	D_800F55A0	confidence med (deferred)	vs_effects_cameraMotionDuration
 data	D_800F55E8	confidence med (deferred)	vs_effects_cameraTransitionMode
 data	D_800F5610	confidence low (deferred)	vs_effects_scriptSelector
 data	D_800F5680	confidence med (deferred)	vs_effects_textureLoadState
-data	D_800F5684	confidence med (deferred)	vs_effects_purgeOverlayLoaded
 data	D_800F56C8	confidence med (deferred)	vs_effects_actionPackage
 data	D_800F57A0	confidence med (deferred)	vs_effects_secondaryPackage
 data	D_800F5874	confidence med (deferred)	vs_effects_loadedTextureSlots
 data	D_800F58B8	confidence med (deferred)	vs_battle_aiTileFlagMap
-data	D_800F58C0	confidence low (deferred)	vs_battle_aiRoomHasWaypoints
 data	D_800F58C8	confidence med (deferred)	vs_battle_aiRoomWaypoints
 data	D_800F58D0	confidence med (deferred)	vs_battle_aiSpecialTerrainHeights
 data	D_800F58D4	confidence low (deferred)	vs_battle_aiSecondPerceptionTarget
@@ -245,7 +243,6 @@ data	D_800F58F0	confidence med (deferred)	vs_battle_aiFallbackCandidateCount
 data	D_800F58F4	confidence low (deferred)	vs_battle_aiUnusedPlanCounter
 data	D_800F58F8	confidence med (deferred)	vs_battle_aiFallbackCandidates
 data	D_800F5904	confidence med (deferred)	vs_battle_aiCandidateExclusions
-data	D_800F590C	confidence low (deferred)	vs_battle_aiAttributeActorMask
 data	D_800F5910	confidence med (deferred)	vs_battle_aiRouteGates
 data	D_800F5918	confidence med (deferred)	vs_battle_aiOrbitAngularVelocity
 data	D_800F591C	confidence med (deferred)	vs_battle_aiOrbitHeightOffset

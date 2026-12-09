@@ -27,7 +27,7 @@ pub fn vs_battle_drawSphereTargetLabel(arg0: ?*target_row.Row) callconv(.c) void
     var color: c_int = undefined;
     var pcRowFirst: ?*anyopaque = undefined;
 
-    const table: [*]align(1) c_uint = @ptrCast(psx.get(v.g.vs_scratch().unk8).?);
+    const table: [*]align(1) c_uint = @ptrCast(psx.get(v.g.vs_scratch().frontOt).?);
     const np: [*]align(1) c_uint = @ptrCast(psx.at(table, 2 -% @as(c_int, selected)));
 
     if (selected != 0) gradient = 8;
@@ -62,8 +62,8 @@ pub fn vs_battle_drawSphereTargetLabel(arg0: ?*target_row.Row) callconv(.c) void
     pcRow.selected = @as(c_int, selected);
     pcRow.fade = @as(c_int, row.gradient);
     pcRow.bank = @as(c_int, row.fade);
-    pcRow.slot = @truncate(@as(isize, @bitCast(@intFromPtr(np) -% @intFromPtr(psx.get(v.g.vs_scratch().unk4).?))));
-    pcRowFirst = v.g.vs_scratch().unk0;
+    pcRow.slot = @truncate(@as(isize, @bitCast(@intFromPtr(np) -% @intFromPtr(psx.get(v.g.vs_scratch().depthOt).?))));
+    pcRowFirst = v.g.vs_scratch().nextPrim;
 
     c.vs_battle_renderTextRawColor(row.limbName, textXy, color, @ptrCast(np));
 
@@ -84,7 +84,7 @@ pub fn vs_battle_drawSphereTargetLabel(arg0: ?*target_row.Row) callconv(.c) void
     sprite_item.tileFlat(@ptrCast(np), false, 0, ((x +% 2 -% gradient) & 0xFFFF) | ((y +% 2) << 16), (gradient +% 0x48) | 0x80000);
 
     if (psx.weak(SiteFn, "pc_classic_site")) |site| {
-        site(20, &pcRow, pcRow.x, pcRow.y, pcRowFirst, v.g.vs_scratch().unk0);
+        site(20, &pcRow, pcRow.x, pcRow.y, pcRowFirst, v.g.vs_scratch().nextPrim);
     }
 
     if (selected != 0) {
@@ -106,7 +106,7 @@ pub fn vs_battle_drawSphereTargetLabel(arg0: ?*target_row.Row) callconv(.c) void
         pcLine.row_x = @as(c_int, row.screenX);
         pcLine.row_y = y -% 4;
         pcLine.age = @as(c_int, row.pulsePhase);
-        pcRowFirst = v.g.vs_scratch().unk0;
+        pcRowFirst = v.g.vs_scratch().nextPrim;
 
         if (@as(c_int, row.screenX) < 160) {
             x = (x +% 0x47) & 0xFFFF;
@@ -124,7 +124,7 @@ pub fn vs_battle_drawSphereTargetLabel(arg0: ?*target_row.Row) callconv(.c) void
         }
 
         if (psx.weak(SiteFn, "pc_classic_site")) |site| {
-            site(21, &pcLine, pcLine.x, pcLine.y, pcRowFirst, v.g.vs_scratch().unk0);
+            site(21, &pcLine, pcLine.x, pcLine.y, pcRowFirst, v.g.vs_scratch().nextPrim);
         }
     }
 }

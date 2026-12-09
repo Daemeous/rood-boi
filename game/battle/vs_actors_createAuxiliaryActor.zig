@@ -40,16 +40,16 @@ pub fn queue(slot: c_int, actorId: c_int, flags: ?*v.vs_battle_objectData_flags,
         request.dataType = 6;
         request.index = psx.conv(i8, index);
         request.placement = flags.?.*;
-        psx.setBits(&request.placement, "unk0_8", psx.getBits(&request.placement, "unk0_8") & 1);
+        psx.setBits(&request.placement.position, "surface", psx.getBits(&request.placement.position, "surface") & 1);
         var high = actorId;
         psx.put(&request.destination, @as(?*anyopaque, psx.get(actor.model)));
         request.actorId = psx.conv(u8, actorId);
         if (actorId < 0) {
             high = actorId +% 0xFF;
         }
-        request.unk11 = psx.conv(u8, high >> 8);
+        request.asset.gimmickSubtype = psx.conv(u8, high >> 8);
         request.material = psx.conv(u8, material);
-        request.variant = psx.getBits(flags.?, "unk0_8") >> 4;
+        request.variant = psx.getBits(&flags.?.auxiliary, "surfaceAndVariant") >> 4;
         _ = c.vs_battle_populateDataSlot(@ptrCast(&request));
         return actor;
     }

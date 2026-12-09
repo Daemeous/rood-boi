@@ -14,9 +14,9 @@ pub fn vs_event_scriptFaceTile(arg0: [*c]u8, _: c_short) callconv(.c) c_int {
     const temp_s0: c_int = c.vs_event_resolveScriptActorReference(index) & 0xFFFF;
 
     var sp10 = std.mem.zeroes(v.func_8006EBF8_t_fields);
-    psx.setBits(&sp10, "unk0_0", arg0[3]);
-    psx.setBits(&sp10, "unk0_8", arg0[4]);
-    psx.setBits(&sp10, "unk0_16", arg0[5]);
+    psx.setBits(&sp10, "tileX", arg0[3]);
+    psx.setBits(&sp10, "tileLayer", arg0[4]);
+    psx.setBits(&sp10, "tileZ", arg0[5]);
 
     const flag: c_int = if (arg0[6] != 0xFF) @as(c_int, arg0[6]) else -1;
     c.vs_actors_turnActorTowardTileAtRate(temp_s0, @ptrCast(&sp10), flag);

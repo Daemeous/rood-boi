@@ -17,10 +17,10 @@ pub fn canEngageTarget(state: *ai.vs_battle_aiState, candidate: *align(1) v.acti
     const target: usize = psx.getBits(candidate, "targetId");
     if (state.tbl.t.targets.bits32[target] & 1 == 0) return 0; // target < 16
 
-    const count: c_uint = room.unkD;
+    const count: c_uint = room.engagementLimit;
     if (count < @as(c_uint, @bitCast(room.approachMoves))) return 0;
     // The actor id is a byte: the x86 shift takes the count modulo 32.
     const bit: c_uint = @as(c_uint, 1) << @truncate(@as(c_uint, state.id));
-    if (@as(c_uint, room.unk10) & bit != 0) return 1;
-    return @intFromBool(!(count < room.unk12));
+    if (@as(c_uint, room.engagedActorMask) & bit != 0) return 1;
+    return @intFromBool(!(count < room.engagedActorCount));
 }

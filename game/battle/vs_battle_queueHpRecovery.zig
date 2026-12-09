@@ -10,7 +10,7 @@ pub fn vs_battle_queueHpRecovery(action: ?*v.vs_action_t, source: ?*v._hitEntity
     const entity = target.?;
     entity.target.hp = psx.conv(i16, @as(c_int, entity.target.hp) +% amount);
     psx.setBits(entity, "hpEffect", 2);
-    if (entity.unk40 == 0) {
+    if (entity.kind == 0) {
         c.vs_battle_distributeLimbRecovery(@ptrCast(action), @ptrCast(target), amount);
     }
     return 0; // no return statement in the C (the result register's leftover)

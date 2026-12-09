@@ -225,8 +225,8 @@ typedef struct {
     short reserved22;
     short rotationX;
     short rotationY;
-    u_char transformAndBones[__builtin_offsetof(D_800F45E0_t, unk6C)
-        + sizeof(D_800F4538_t2[42]) - __builtin_offsetof(D_800F45E0_t, unk28)];
+    u_char transformAndBones[__builtin_offsetof(D_800F45E0_t, modelData)
+        + sizeof(D_800F4538_t2[42]) - __builtin_offsetof(D_800F45E0_t, rotationZWord)];
     u_int poseFlags;
 } gimmick_state_record;
 
@@ -237,9 +237,9 @@ _Static_assert(__builtin_offsetof(gimmick_state_record, parent) ==
 _Static_assert(__builtin_offsetof(gimmick_state_record, positionX) ==
     __builtin_offsetof(D_800F45E0_t, positionX), "gimmick position");
 _Static_assert(__builtin_offsetof(gimmick_state_record, transformAndBones) ==
-    __builtin_offsetof(D_800F45E0_t, unk28), "gimmick RPC header size");
+    __builtin_offsetof(D_800F45E0_t, rotationZWord), "gimmick RPC header size");
 _Static_assert(__builtin_offsetof(gimmick_state_record, poseFlags) ==
-    __builtin_offsetof(D_800F45E0_t, unk6C) + sizeof(D_800F4538_t2[42]), "gimmick pose flags");
+    __builtin_offsetof(D_800F45E0_t, modelData) + sizeof(D_800F4538_t2[42]), "gimmick pose flags");
 
 /* The effect runtime (the script nodes of vs_effects_primaryInstances and their particles), by value: a 64-bit FNV-1a of each node's
  * records and, per particle, its numbers as text. Pointers are left out, so two builds with different layouts
@@ -358,7 +358,7 @@ void pc_rpc_battle_state(char* out, unsigned size)
             put(&j, "flags0", s->flags0.word); put(&j, "flags4", s->flags4.word); put(&j, "flags8", s->flags8.word);
             put(&j, "flagsC", s->flagsC.word); F(&j, s, flagE); F(&j, s, flagF); put(&j, "unk10", s->resourceStatusRestricted); put(&j, "unk11", s->lowMp);
             put(&j, "unk12", s->lowHp); F(&j, s, flag13); put(&j, "unk14", s->perceptionSkipped); F(&j, s, target16); F(&j, s, maxActionCost);
-            F(&j, s, unk18); F(&j, s, dead); F(&j, s, flag20); F(&j, s, f21); F(&j, s, f23); F(&j, s, f24);
+            put(&j, "unk18", s->alerted); F(&j, s, dead); F(&j, s, flag20); F(&j, s, f21); F(&j, s, f23); F(&j, s, f24);
             F(&j, s, allowFallback); F(&j, s, field2A); F(&j, s, special); F(&j, s, f2C); F(&j, s, f2D);
             put(&j, "tile", s->tile.raw); put(&j, "unk3C", s->rememberedTargetTile); put(&j, "unk40", s->targetMemoryFrames); F(&j, s, options); F(&j, s, timer44);
             put(&j, "px", s->position.xyz[0]); put(&j, "py", s->position.xyz[1]); put(&j, "pz", s->position.xyz[2]);

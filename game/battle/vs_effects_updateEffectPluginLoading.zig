@@ -34,9 +34,9 @@ pub fn vs_effects_updateEffectPluginLoading() callconv(.c) c_int {
     // Case 1 falls through to case 2 (written as two tests: a labelled `continue :sw`
     // emits a writable jump table in the engine library's .data).
     if (state == 1) {
-        if (v.g.D_800F5684().* == 0) {
+        if (v.g.vs_effects_purgeOverlayLoaded().* == 0) {
             _ = c.vs_content_acquireOverlayWorkspace(2);
-            v.g.D_800F5684().* = psx.conv(i32, state);
+            v.g.vs_effects_purgeOverlayLoaded().* = psx.conv(i32, state);
         }
     }
     if (state == 1 or state == 2) {

@@ -12,11 +12,11 @@ fn uv(u: c_int, t: c_int) c_int {
     return @bitCast((@as(c_uint, @bitCast(u)) & 0xFF) | ((@as(c_uint, @bitCast(t)) & 0xFF) << 8));
 }
 
-/// One quad of the row: a draw item at slot 2 of the table at scratch.unk4 (the row's own slot), the page and colour every
+/// One quad of the row: a draw item at slot 2 of the table at scratch.depthOt (the row's own slot), the page and colour every
 /// piece of the row has (page 768, 0; its colour from the sign), a rectangle of the page's texels (`ux`, `uy`, `w`, `h`).
 fn piece(x: c_int, y: c_int, w: c_int, h: c_int, ux: c_int, uy: c_int, clut: c_int, rgb: [4]u8) void {
     const scratch = common.scratch.get();
-    const table: [*c]u32 = @ptrCast(@alignCast(psx.get(scratch.unk4)));
+    const table: [*c]u32 = @ptrCast(@alignCast(psx.get(scratch.depthOt)));
     const ot: ?*anyopaque = @ptrCast(table + 2);
     const corners = [4]c_int{ xy(x, y), xy(x +% w, y), xy(x, y +% h), xy(x +% w, y +% h) };
     const texels = [4]c_int{ uv(ux, uy), uv(ux +% w, uy), uv(ux, uy +% h), uv(ux +% w, uy +% h) };

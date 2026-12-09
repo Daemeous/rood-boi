@@ -54,16 +54,19 @@ typedef struct {
 
 typedef struct {
     union {
-        u_char u8[2];
-        short s16;
-    } unk0;
+        struct {
+            u_char reserved;
+            u_char shape;
+        } envelope;
+        short activeOscillatorCount;
+    } control;
     short displacement;
     short cycles;
     short amplitude;
     char elapsedFrames;
     char durationFrames;
     char axisMask;
-    char unkB;
+    char reserved0b;
 } vs_event_ShakeOscillator;
 
 typedef struct {
@@ -165,9 +168,9 @@ typedef struct {
     short windDirection;
     short startWindDirection;
     short deltaWindDirection;
-    short unkA;
-    short unkC;
-    short unkE;
+    short windStrength;
+    short startWindStrength;
+    short deltaWindStrength;
     short intensity;
     short startIntensity;
     short deltaIntensity;

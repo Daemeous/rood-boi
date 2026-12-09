@@ -10,7 +10,7 @@ pub fn vs_field_interactiveDoorAtTile(arg0: c_int, arg1: c_int, arg2: c_int) cal
     if (psx.get(room.sectionA)) |first| {
         const temp_t2: c_int = psx.conv(c_int, room.header.sectionALen / 20);
         const base: *v._mpdRoomSectionA = first;
-        if (base.trigger.unkA != 0) {
+        if (base.trigger.parameter.activation != 0) {
             var i: c_int = 0;
             while (i < temp_t2) : (i +%= 1) {
                 const row: *v._mpdRoomSectionA = psx.at(base, i);

@@ -11,11 +11,11 @@ pub fn setTextBox(boxId: c_int, str: [*c]u8) callconv(.c) c_int {
     if (str != null) {
         psx.put(&box.string, str);
         box.speed = 1;
-        box.unk4 = 0;
+        box.opaque4 = 0;
         box.prevChunksPrinted = 0;
-        if ((@as(c_int, psx.getBits(&box.flags, "unk0_24")) & 0x20) == 0) {
+        if ((@as(c_int, psx.getBits(&box.flags.frame, "speakerTexture")) & 0x20) == 0) {
             _ = c.vs_actors_setTextureAnimation(
-                @as(c_int, psx.getBits(&box.flags, "unk0_24")),
+                @as(c_int, psx.getBits(&box.flags.frame, "speakerTexture")),
                 0,
                 @as(c_int, box.speakerAnimation) + 1,
                 1,

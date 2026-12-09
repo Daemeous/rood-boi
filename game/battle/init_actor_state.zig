@@ -40,7 +40,7 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
         // 1 << id: the x86 shift takes the count modulo 32.
         const sh: u5 = @truncate(@as(c_uint, @bitCast(id)));
         const bit: i32 = @bitCast(@as(c_uint, 1) << sh);
-        v.g.D_800F590C().* |= bit;
+        v.g.vs_battle_aiAttributeActorMask().* |= bit;
     }
 
     if (a.allocationKind == 0) {

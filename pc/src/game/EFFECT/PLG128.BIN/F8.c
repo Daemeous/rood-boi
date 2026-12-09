@@ -104,12 +104,12 @@ int vs_effect_bloodySin_1(func_800D4910_t* arg0, u_int arg1, int arg2)
     pc_item* prim;
     pFileBlock1Data* texture;
     alive = 1;
-    state = arg0->unk8;
+    state = arg0->state;
     battle = vs_effects_currentInstance;
     switch (arg1) {
     case 1:
         state = vs_main_allocHeapR(sizeof(*state));
-        arg0->unk8 = state;
+        arg0->state = state;
         state->lifetime = arg2;
         state->effect = arg2 >> 8;
         state->radiusSpeed = 0;
@@ -412,7 +412,7 @@ void vs_effects_plg128StoreCameraEndpoints(func_800FD9A4_t* arg0, vs_effects_Par
 int vs_effect_bloodySin_5(func_800D4910_t* arg0, u_int arg1, int arg2)
 {
     vs_gte_view view;
-    func_800FD9A4_t* state = arg0->unk8;
+    func_800FD9A4_t* state = arg0->state;
     vs_effects_EffectInstance* battle = vs_effects_currentInstance;
     vs_effects_ParticleEmitterScratch* scratch = &pc_effect_scratch;
     vs_effects_ParticleDefinition* effect;
@@ -420,7 +420,7 @@ int vs_effect_bloodySin_5(func_800D4910_t* arg0, u_int arg1, int arg2)
     int curve;
     switch (arg1) {
     case 1:
-        state = arg0->unk8 = vs_main_allocHeapR(sizeof(*state));
+        state = arg0->state = vs_main_allocHeapR(sizeof(*state));
         state->effect = arg2 >> 8;
         state->lifetime = arg2;
         state->mode = arg2 >> 16;

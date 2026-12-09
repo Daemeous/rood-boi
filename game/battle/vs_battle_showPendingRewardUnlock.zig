@@ -12,7 +12,7 @@ pub fn vs_battle_showPendingRewardUnlock() callconv(.c) void {
     // vs_main_actions has 256 entries in the views; actionIndex is a u16 the C does not bound: psx.at.
     if (block.*.?.selection.actionIndex != 0 and
         psx.getBits(psx.at(v.g.actions(), block.*.?.selection.actionIndex), "unlocked") == 0 and
-        block.*.?.selection.primaryTarget.unk40 == 0 and block.*.?.defenseContinued == 0 and
+        block.*.?.selection.primaryTarget.kind == 0 and block.*.?.defenseContinued == 0 and
         block.*.?.selection.primaryTarget.target.targetActor == 0)
     {
         v.g._cameraMode().* = 6;

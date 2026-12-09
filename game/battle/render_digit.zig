@@ -28,6 +28,6 @@ pub fn renderDigit(font: c_int, xy: c_int, digit: c_int, before: [*c]c_uint) cal
     sprite(0, @as(i16, @truncate(at)), @as(i16, @truncate(at >> 16)), tex & 0xFFFF, tex >> 16, uv & 0xFF, (uv >> 8) & 0xFF, 0x808080,
         (223 << 6) | ((832 >> 4) & 0x3f), 0x0C, 0);
     const scratch = v.g.vs_scratch();
-    const cursor: [*]u32 = @ptrCast(@alignCast(psx.get(scratch.unk0).?));
-    psx.put(&scratch.unk0, @as(*anyopaque, @ptrCast(place(first, count() - first, @ptrCast(@alignCast(before)), cursor))));
+    const cursor: [*]u32 = @ptrCast(@alignCast(psx.get(scratch.nextPrim).?));
+    psx.put(&scratch.nextPrim, @as(*anyopaque, @ptrCast(place(first, count() - first, @ptrCast(@alignCast(before)), cursor))));
 }

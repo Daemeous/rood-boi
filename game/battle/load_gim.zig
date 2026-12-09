@@ -15,14 +15,14 @@ pub fn loadGim(id: c_int, palette: c_int) callconv(.c) void {
         var i: c_int = 0;
         while (i < 3) : (i += 1) { // i < 3
             @as(*u16, @ptrCast(&gim[0])).* = 0;
-            psx.setBits(&gim[0], "unk0_1", 1);
-            psx.setBits(&gim[0], "unk0_6", 1);
-            gim[0].unk2 = psx.conv(u8, palette);
-            gim[0].unk3 = 0x80;
+            psx.setBits(&gim[0], "loading", 1);
+            psx.setBits(&gim[0], "loadState", 1);
+            gim[0].vramSlot = psx.conv(u8, palette);
+            gim[0].brightness = 0x80;
             gim[0].id = psx.conv(i16, id);
-            gim[0].unk8 = 0;
-            gim[0].unkA = 0;
-            gim[0].unkC = 0x1000;
+            gim[0].x = 0;
+            gim[0].y = 0;
+            gim[0].scale = 0x1000;
             gim += 1;
         }
         const first = v.g.vs_render_gimLayers().*.?;

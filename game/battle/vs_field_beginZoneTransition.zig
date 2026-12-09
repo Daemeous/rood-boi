@@ -35,7 +35,7 @@ fn loadZnd(id: c_int) void {
     }
     psx.put(&zone.zndData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
     c.vs_main_cdEnqueuePriority(@ptrCast(@alignCast(psx.get(zone.zndCdFile))), psx.get(zone.zndData));
-    if (zone.unk30 != 0) {
+    if (zone.musicFadeEnabled != 0) {
         const music: c_int = psx.at(psx.GlobalMany(u8, "vs_field_zoneMusicIds").ptr(), id).*;
         if (c.vs_main_getCurrentMusicId() != music) {
             _ = c.vs_audio_fadeMusicSlotVolume(v.g.vs_main_soundData().currentMusicSlot, 0, 0x78);

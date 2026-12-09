@@ -45,7 +45,7 @@ typedef struct { int draw, kind, side, x, y, z, direction, frame; } pc_classic_e
 #define PC_CLASSIC_SITE_TEXT_BAND 17 /* vs_menu_drawInformationBoxBackdrop: likewise */
 #define PC_CLASSIC_SITE_BOX_TEXT 18 /* _printVariableWidthFont: likewise (its glyphs recorded as it sets them) */
 /* An image (vs_render_drawGimLayer: the portraits and stills): its index (0..2), drawer (vs_render_gimLayerDrawRoutines), CLUT word and slot
- * (bytes from vs_scratch.unk4: the table's far end, or after unk8). */
+ * (bytes from vs_scratch.depthOt: the table's far end, or after unk8). */
 typedef struct {
     int image, mode, clut, slot;
     void* gim; /* its record (gim_t: identity, for the drawer) */
@@ -53,7 +53,7 @@ typedef struct {
 #define PC_CLASSIC_SITE_IMAGE 19
 /* A target row (58578.c vs_battle_drawSphereTargetLabel: a part's name and its plate), as the game reads it before it draws: the row
  * (identity only), its name, place (x the row's, y with the list's offset), selected, the plate's fade step
- * (before the call steps it), its colour bank and its ordering-table slot (bytes from vs_scratch.unk4). */
+ * (before the call steps it), its colour bank and its ordering-table slot (bytes from vs_scratch.depthOt). */
 typedef struct {
     const void* row;
     const char* text;
@@ -72,7 +72,7 @@ typedef struct {
 typedef struct { int x, y, lock, step; } pc_classic_target_marker;
 #define PC_CLASSIC_SITE_TARGET_MARKER 22
 /* MAINMENU's shared frame (58EC.c), every menu screen's: the background (its fade step, the opaque brightness, its
- * slot: words from vs_scratch.unk4, the frame buffer), the command title's sprite (the action shown, its slide),
+ * slot: words from vs_scratch.depthOt, the frame buffer), the command title's sprite (the action shown, its slide),
  * a row of vs_battle_menuItems (its emit after its slide is stepped: the row, identity only; its id; a copy of its
  * record, 0x40 bytes, before the emit steps its gradient), the pointing hand (vs_mainMenu_renderCursor: its
  * step, packed place, colour) and the tab arrows (vs_mainMenu_renderTabNavigation: mode, the step just taken,
@@ -117,7 +117,7 @@ typedef struct {
  * loop uses it, (animationStep * 8) - 16; the highlight; the selected category; on_row the icon the loop hands to row
  * 31 instead of drawing, -1 none) and the STATUS strip (16C.c: its slide, row, and its state: lit when 1). */
 typedef struct { int step, highlight, selected, on_row, slot; } pc_classic_items_category; /* slot: the dim icons'
- * ordering-table slot, bytes from vs_scratch.unk4 (items0.h's 0; MENUD's copy, 234.c func_80103E24, -12) */
+ * ordering-table slot, bytes from vs_scratch.depthOt (items0.h's 0; MENUD's copy, 234.c func_80103E24, -12) */
 #define PC_CLASSIC_SITE_ITEMS_CATEGORY 29
 typedef struct { int row, state; } pc_classic_items_status_button;
 #define PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON 30

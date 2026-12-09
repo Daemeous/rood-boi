@@ -892,13 +892,13 @@ glabel vs_battle_aiFreeActorAiState
     lw      $s1, 0x4($s0)
     andi    $a3, $a3, 0x14
     beqz    $a3, .L800E74A8
-    lui     $a1, %hi(D_800F590C)
-    lw      $a1, %lo(D_800F590C)($a1)
+    lui     $a1, %hi(vs_battle_aiAttributeActorMask)
+    lw      $a1, %lo(vs_battle_aiAttributeActorMask)($a1)
     addiu   $v0, $zero, 0x1
     sllv    $v0, $v0, $s1
     subu    $a1, $a1, $v0
-    lui     $at, %hi(D_800F590C)
-    sw      $a1, %lo(D_800F590C)($at)
+    lui     $at, %hi(vs_battle_aiAttributeActorMask)
+    sw      $a1, %lo(vs_battle_aiAttributeActorMask)($at)
 .L800E74A8:
     lui     $t0, %hi(vs_battle_actors)
     lw      $t0, %lo(vs_battle_actors)($t0)

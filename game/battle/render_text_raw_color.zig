@@ -16,7 +16,7 @@ const clut: c_int = 0x37F6;
 
 /// orig: vs_battle_renderTextRawColor (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Adds the glyph and underline sprites for `text` at (x, y) in `color` as items, placed in the ordering table at `nextPrim`
-/// (the slot they link at; null: vs_scratch.unk8), and moves the packet cursor past their marker. The draw mode (the info
+/// (the slot they link at; null: vs_scratch.frontOt), and moves the packet cursor past their marker. The draw mode (the info
 /// style's page) is set by the first of them, or alone when the text has none, as the packets' first one did.
 pub fn renderTextRawColor(text: [*c]const u8, x: c_int, color: c_int, nextPrim: ?*anyopaque) callconv(.c) void {
     layout(text, x, color, nextPrim);
@@ -31,7 +31,7 @@ fn layout(text: [*c]const u8, x: c_int, color: c_int, nextPrim: ?*anyopaque) voi
     const y: c_int = x >> 16;
     var cx: c_int = psx.conv(i16, x);
     var next: ?*anyopaque = nextPrim;
-    if (next == null) next = psx.get(scratch.unk8);
+    if (next == null) next = psx.get(scratch.frontOt);
 
     // The glyphs in the order the string sets them, added last first (items of one depth draw the later one first).
     var glyphs: [256][6]c_int = undefined;
@@ -115,6 +115,6 @@ fn layout(text: [*c]const u8, x: c_int, color: c_int, nextPrim: ?*anyopaque) voi
     const count = count_fn() - first;
     if (psx.weak(Group, "pc_frame_group")) |group| group(first, count);
     const place = psx.weak(Place, "pc_frame_place").?;
-    const cursor: [*]u32 = @ptrCast(@alignCast(psx.get(scratch.unk0).?));
-    psx.put(&scratch.unk0, @as(*anyopaque, @ptrCast(place(first, count, @ptrCast(@alignCast(next.?)), cursor))));
+    const cursor: [*]u32 = @ptrCast(@alignCast(psx.get(scratch.nextPrim).?));
+    psx.put(&scratch.nextPrim, @as(*anyopaque, @ptrCast(place(first, count, @ptrCast(@alignCast(next.?)), cursor))));
 }

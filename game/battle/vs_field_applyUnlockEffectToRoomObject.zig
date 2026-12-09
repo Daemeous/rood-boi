@@ -21,7 +21,7 @@ const TreasureChest = extern struct {
     comptime {
         if (@sizeOf(@This()) != @sizeOf(v._mpdRoomSection13) or
             @alignOf(@This()) != @alignOf(v._mpdRoomSection13) or
-            @offsetOf(@This(), "lockLevel") != @offsetOf(v._mpdRoomSection13, "unkC") or
+            @offsetOf(@This(), "lockLevel") != @offsetOf(v._mpdRoomSection13, "lockLevel") or
             @offsetOf(@This(), "openedFlag") != @offsetOf(v._mpdRoomSection13, "openedFlag"))
             @compileError("treasure chest view must match the shared MPD record");
     }
@@ -31,11 +31,7 @@ const TreasureChest = extern struct {
 /// Opens a lock or switch slot when its state is in range and the check passes; otherwise runs the fallback.
 pub fn vs_field_applyUnlockEffectToRoomObject(arg0: ?*v.func_8006CE70_t) callconv(.c) void {
     const self = arg0.?;
-    comptime {
-        if (@offsetOf(v.func_8006CE70_t, "unk6") != @offsetOf(v.SVECTOR, "pad"))
-            @compileError("unlock effect target selector must match SVECTOR.pad");
-    }
-    const position: *const v.SVECTOR = @ptrCast(self);
+    const position = &self.position;
     const target = @as(c_int, position.pad);
     const slot: usize = @intCast(target & 0xF);
 

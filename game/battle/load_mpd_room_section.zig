@@ -49,11 +49,11 @@ pub fn loadMpdRoomSection(room: c_int, data: ?*anyopaque) callconv(.c) c_int {
     }
     if (psx.get(rooms.sectionE)) |section| {
         // Offsets from the section's start, not addresses: the section is file data with 4-byte slots.
-        section.unkC = @sizeOf(v._mpdRoomSectionE);
-        if (section.unk8 > 0) {
-            section.unk10 = @sizeOf(v._mpdRoomSectionE) +% @as(u32, @bitCast(section.unk4 >> 2)) *% 4;
+        section.firstArrayOffset = @sizeOf(v._mpdRoomSectionE);
+        if (section.hasSecondArray > 0) {
+            section.secondArrayOffset = @sizeOf(v._mpdRoomSectionE) +% @as(u32, @bitCast(section.firstArraySize >> 2)) *% 4;
         } else {
-            section.unk10 = 0;
+            section.secondArrayOffset = 0;
         }
     }
     if (psx.get(rooms.collisionMapSection) != null) {

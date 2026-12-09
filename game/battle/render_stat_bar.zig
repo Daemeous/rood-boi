@@ -10,7 +10,7 @@ const sprite_item = @import("common").sprite_item;
 pub fn renderStatBar(colorIndex: c_int, current: c_int, max: c_int) callconv(.c) void {
     var cur = current;
 
-    const prim: [*c]c_uint = &foreground.before(psx.get(v.g.vs_scratch().unk4).?).statusGauges;
+    const prim: [*c]c_uint = &foreground.before(psx.get(v.g.vs_scratch().depthOt).?).statusGauges;
     var xy: c_int = psx.at(v.g.vs_battle_hudGaugePositions(), colorIndex).* -% v.g.vs_battle_hudSlideOffset().*;
 
     if (max != 0) {

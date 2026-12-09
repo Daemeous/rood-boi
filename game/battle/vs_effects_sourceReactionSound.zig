@@ -10,7 +10,7 @@ pub fn vs_effects_sourceReactionSound(script: ?*v.vs_effects_EffectInstance, var
     const s = script.?;
     if (s.context.emitFrom.type == 4) {
         if (variant < 4) {
-            c.vs_audio_playActorModelSoundVariant(@as(c_int, psx.conv(u8, s.context.emitFrom.value.unk0)), variant);
+            c.vs_audio_playActorModelSoundVariant(@as(c_int, psx.conv(u8, s.context.emitFrom.value.actor.actorWord)), variant);
         } else {
             var pick: c_int = undefined;
             while (true) {
@@ -18,7 +18,7 @@ pub fn vs_effects_sourceReactionSound(script: ?*v.vs_effects_EffectInstance, var
                 if (pick != v.g.vs_effects_lastReactionSoundVariant().*) break;
             }
             v.g.vs_effects_lastReactionSoundVariant().* = psx.conv(u8, pick);
-            c.vs_audio_playActorModelSoundVariant(@as(c_int, psx.conv(u8, s.context.emitFrom.value.unk0)), v.g.vs_effects_lastReactionSoundVariant().*);
+            c.vs_audio_playActorModelSoundVariant(@as(c_int, psx.conv(u8, s.context.emitFrom.value.actor.actorWord)), v.g.vs_effects_lastReactionSoundVariant().*);
         }
     }
 }

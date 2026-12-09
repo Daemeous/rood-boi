@@ -16,11 +16,25 @@ typedef struct {
     vs_battle_backgroundTile tiles[0];
 } vs_battle_backgroundLayout;
 
-typedef struct {
-    u_int unk0_0 : 8;
-    u_int unk0_8 : 8;
-    u_int unk0_16 : 8;
-    u_int unk0_24 : 8;
+typedef union {
+    struct {
+        u_int tileX : 8;
+        u_int surface : 8;
+        u_int tileZ : 8;
+        u_int facing : 8;
+    } position;
+    struct {
+        u_int tileX : 8;
+        u_int direction : 8;
+        u_int tileZ : 8;
+        u_int height : 8;
+    } enemySpawn;
+    struct {
+        u_int tileX : 8;
+        u_int surfaceAndVariant : 8;
+        u_int tileZ : 8;
+        u_int facing : 8;
+    } auxiliary;
 } vs_battle_objectData_flags;
 
 typedef struct {
@@ -31,7 +45,12 @@ typedef struct {
     __UINTPTR_TYPE__ dataAddr; /* the file's data (an address in the heap), or the slot of another loaded object that has it (below 20) */
     vs_battle_objectData_flags placement;
     u_char actorId;
-    char unk11;
+    union {
+        char textureSlot;
+        char attachmentSlot;
+        char clutSlotOffset;
+        char gimmickSubtype;
+    } asset;
     char material;
     char variant;
 } vs_battle_objectData;

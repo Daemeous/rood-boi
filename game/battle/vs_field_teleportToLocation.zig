@@ -13,9 +13,9 @@ pub fn vs_field_teleportToLocation(location: c_int, arg1: c_int, arg2: c_int, ef
     const zndId: c_int = psx.at(ids, location *% 2).*;
     const mpdId: c_int = psx.at(ids, location *% 2 +% 1).*;
     const door = v.g.vs_field_pendingDestinationDoor();
-    psx.setBits(door, "unk4_8", psx.conv(u5, arg1));
-    psx.setBits(door, "unk6_10", psx.conv(u5, arg2));
-    psx.setBits(&door.tileLocation, "unk0_13", 0);
+    psx.setBits(door, "entryTileX", psx.conv(u5, arg1));
+    psx.setBits(&door.entryWord.entry, "entryTileZ", psx.conv(u5, arg2));
+    psx.setBits(&door.tileLocation, "entrySurface", 0);
     _ = c.vs_actors_actorPlacement(0, &actor);
     const facing: c_int = @as(c_int, actor.location.position.pad) +% 0x200;
     var quarter = facing -% @divTrunc(facing, 4096) *% 4096;
@@ -25,8 +25,8 @@ pub fn vs_field_teleportToLocation(location: c_int, arg1: c_int, arg2: c_int, ef
     v.g.vs_battle_screenTransitionStep().* = 1;
     v.g.vs_battle_screenTransitionEffect().* = effect;
     v.g.vs_battle_screenTransitionSpeed().* = speed;
-    psx.setBits(door, "unk4_13", psx.conv(u2, quarter >> 10));
-    psx.setBits(door, "walksIn", 0);
+    psx.setBits(door, "entryFacing", psx.conv(u2, quarter >> 10));
+    psx.setBits(&door.entryWord.entry, "walksIn", 0);
     if (zndId != door.zndId) {
         v.g.vs_battle_screenTransitionStep().* = 2;
         loadZnd(zndId);
@@ -59,7 +59,7 @@ fn loadZnd(id: c_int) void {
     }
     psx.put(&zone.zndData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
     c.vs_main_cdEnqueuePriority(@ptrCast(@alignCast(psx.get(zone.zndCdFile))), psx.get(zone.zndData));
-    if (zone.unk30 != 0) {
+    if (zone.musicFadeEnabled != 0) {
         const music: c_int = psx.at(psx.GlobalMany(u8, "vs_field_zoneMusicIds").ptr(), id).*;
         if (c.vs_main_getCurrentMusicId() != music) {
             _ = c.vs_audio_fadeMusicSlotVolume(v.g.vs_main_soundData().currentMusicSlot, 0, 0x78);

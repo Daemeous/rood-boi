@@ -18,8 +18,8 @@ pub fn vs_actors_setActorTileTranslation(arg0: c_int, arg1: ?*v.func_8006EBF8_t_
 
     // target.vy is uninitialised in the original; it is zeroed here.
     var target: v.SVECTOR = .{ .vx = 0, .vy = 0, .vz = 0, .pad = 0 };
-    target.vx = psx.conv(i16, @as(c_int, psx.getBits(field, "unk0_0")) *% 128 +% 64);
-    target.vz = psx.conv(i16, @as(c_int, psx.getBits(field, "unk0_16")) *% 128 +% 64);
+    target.vx = psx.conv(i16, @as(c_int, psx.getBits(field, "tileX")) *% 128 +% 64);
+    target.vz = psx.conv(i16, @as(c_int, psx.getBits(field, "tileZ")) *% 128 +% 64);
     actor.instance.rootMotion.vx = psx.conv(i16, @as(c_int, target.vx) -% @as(c_int, actor.instance.position.vx));
     actor.instance.rootMotion.vz = psx.conv(i16, @as(c_int, target.vz) -% @as(c_int, actor.instance.position.vz));
     actor.instance.rootMotion.vy = psx.conv(i16, c.vs_field_sampleActorSupportHeight(psx.cptr(c.SVECTOR, &target), 0, 0, 4) -% @as(c_int, actor.instance.position.vy));

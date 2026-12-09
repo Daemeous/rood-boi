@@ -18,7 +18,7 @@ pub fn vs_field_findMovingPlatformById(arg0: c_int) callconv(.c) ?*v.func_8008D2
     var i: c_int = 0;
     while (i < count) : (i += 1) {
         const entry = psx.at(table, i);
-        if (@as(c_int, entry.unk6) == id) return entry;
+        if (@as(c_int, entry.id) == id) return entry;
     }
     return psx.absent(v.func_8008D2C0_t, @src()); // no platform: the original's callers read zeroes
 }

@@ -49,7 +49,7 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
         sp10.dataAddr = temp_s2->companionSlot;
         sp10.destination = temp_v0;
         sp10.actorId = 1;
-        sp10.unk11 = 0xFC;
+        sp10.asset.attachmentSlot = 0xFC;
         sp10.variant = temp_s2->instance.variant;
         sp10.material = 0;
 
@@ -67,7 +67,7 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
             sp10.dataAddr = arg0 * 2 + i;
             sp10.destination = temp_v0;
             sp10.actorId = 1;
-            sp10.unk11 = temp_s0->attachmentSlot;
+            sp10.asset.attachmentSlot = temp_s0->attachmentSlot;
             sp10.material = temp_s0->material;
             vs_battle_populateDataSlot(&sp10);
         }
@@ -119,7 +119,7 @@ void vs_menu_frameworkResetActorPreviewPose(void)
     vs_actors_recordAppearance(temp_s0)->instance.position.vx = 0;
     vs_actors_recordAppearance(temp_s0)->instance.position.vy = 0;
     vs_actors_recordAppearance(temp_s0)->instance.position.vz = 0;
-    temp_s0->unk5B0_4 = 0;
+    temp_s0->rootKeyPinned = 0;
     vs_actors_recordAppearance(temp_s0)->instance.skip = 0;
     vs_actors_recordAppearance(temp_s0)->instance.soundEnabled = 0;
     sp10.red = -1;
@@ -271,7 +271,7 @@ static int vs_field_measureTileStack(int arg0, int arg1, int* arg2)
             && ((((!var_t0[i]->unk8_0) && (!temp_v1->unk9_0)) && (temp_v1->mode == 0))
                 && (temp_v1->tileX == arg0))
             && (temp_v1->tileZ == arg1)) {
-            if (temp_v1->unk6C[8].stackState == 2) {
+            if (temp_v1->modelData.object.info.stackState == 2) {
                 ret = 1;
             } else {
                 var_t2 -= 0x80;

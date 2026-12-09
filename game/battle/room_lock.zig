@@ -10,7 +10,7 @@ pub fn operateLock(lock: ?*v._mpdRoomSectionA) callconv(.c) void {
     if (psx.conv(i8, lock.?.trigger.markerFade) == 0) {
         lock.?.trigger.markerFade = 1;
         if (lock.?.trigger.lockState.s16 == 0) {
-            lock.?.trigger.unkA = 0x14;
+            lock.?.trigger.parameter.lockDelayFrames = 0x14;
             c.vs_field_queueGimmickAnimation(2, psx.cptr(c._mpdRoomSectionA, lock.?));
             return;
         }

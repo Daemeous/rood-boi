@@ -150,7 +150,7 @@ pub fn getMagicAttackDamage(action: ?*v.vs_action_t, source: ?*v._hitEntity_t, t
         value = psx.conv(c_short, @as(c_int, value) +% (1 +% c.vs_main_getRand(5)));
         if (nHit == 0) {
             if (sp18.sourceAffinity != 0) {
-                if (tgt.unk40 == 0) {
+                if (tgt.kind == 0) {
                     _ = c.vs_items_growDefenderEquipmentRatings(@ptrCast(act), @ptrCast(targetActor), 0, @as(c_int, sp18.sourceAffinity) +% 1, limb);
                 }
             }

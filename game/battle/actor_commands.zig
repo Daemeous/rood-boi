@@ -162,8 +162,8 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 } else {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);
                     angle = fixed_angle.atan2Angle(
-                        (@as(c_int, psx.getBits(&target.location.packedTile.fields, "unk0_0")) -% cmd.arg0.bytes[0]) << 12,
-                        (@as(c_int, psx.getBits(&target.location.packedTile.fields, "unk0_16")) -% cmd.arg0.bytes[2]) << 12,
+                        (@as(c_int, psx.getBits(&target.location.packedTile.fields, "tileX")) -% cmd.arg0.bytes[0]) << 12,
+                        (@as(c_int, psx.getBits(&target.location.packedTile.fields, "tileZ")) -% cmd.arg0.bytes[2]) << 12,
                     ) +% 0x800;
                 }
                 c.vs_actors_beginTeleport(i, &cmd.arg0.signed, angle);
@@ -245,9 +245,9 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
             },
             21 => {
                 if (cmd.target >= 16) {
-                    vector.vx = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.bytes[0]), 4096) -% psx.getBits(&position.location.packedTile.fields, "unk0_0"));
-                    vector.vy = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.bytes[1]), 4096) -% psx.getBits(&position.location.packedTile.fields, "unk0_8"));
-                    vector.vz = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.bytes[2]), 4096) -% psx.getBits(&position.location.packedTile.fields, "unk0_16"));
+                    vector.vx = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.bytes[0]), 4096) -% psx.getBits(&position.location.packedTile.fields, "tileX"));
+                    vector.vy = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.bytes[1]), 4096) -% psx.getBits(&position.location.packedTile.fields, "tileLayer"));
+                    vector.vz = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.bytes[2]), 4096) -% psx.getBits(&position.location.packedTile.fields, "tileZ"));
                     angle = fixed_angle.atan2Angle(vector.vx, vector.vz) +% 0x800;
                 } else {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);

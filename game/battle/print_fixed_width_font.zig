@@ -19,10 +19,10 @@ pub fn printFixedWidthFont(box_arg: ?*v.vs_battle_textBox, scale: c_int) callcon
         var print_x: c_int = (@as(c_int, box.frameX) << 16) +% ((@as(c_int, box.xIndent) - box.x) *% scale);
         var print_y: c_int = (@as(c_int, box.frameY) << 16) +% ((@as(c_int, box.yIndent) - box.y) *% scale);
         v.g.vs_render_fontPaletteStyle().* = psx.conv(u8, (1 - (@as(c_int, @as(*const u8, @ptrCast(box)).*) & 1)) * 4);
-        v.g.vs_battle_fontBank().* = @intFromBool(psx.getBits(&box.flags, "unk0_0") != 4);
+        v.g.vs_battle_fontBank().* = @intFromBool(psx.getBits(&box.flags.frame, "kind") != 4);
         v.g._fontBrightness().* = box.brightness;
         const line_start = print_x;
-        if (psx.getBits(&box.flags, "unk0_0") == 2) {
+        if (psx.getBits(&box.flags.frame, "kind") == 2) {
             v.g.vs_battle_fontBank().* = 0;
             v.g.vs_render_fontPaletteStyle().* = 0;
         }

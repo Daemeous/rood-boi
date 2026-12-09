@@ -7,8 +7,8 @@ const c = @import("c_146C");
 /// Runs the lock state of a room section: unlocks it when its key or sigil is held, else shows the lock message.
 pub fn vs_field_interactWithLockedRoomObject(arg0: ?*v._mpdRoomSectionA) callconv(.c) c_int {
     const sec = arg0.?;
-    if (sec.unkE != 0) return 1;
-    if (sec.unk12 != 0) return 1;
+    if (sec.interaction.door.isOpen != 0) return 1;
+    if (sec.isTriggered != 0) return 1;
 
     // sp10[1] and sp10[3] are never written in the original; they are zeroed here.
     var sp10 = [_]i16{ 0, 0, 0, 0 };

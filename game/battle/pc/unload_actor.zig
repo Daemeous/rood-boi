@@ -6,14 +6,14 @@ const psx = @import("common").psx;
 
 /// orig: vs_battle_aiFreeActorAiState (pc/src/actor_cleanup.c)
 /// Releases an actor node's hold on the navigation data: its bit in
-/// D_800F590C, other actors' target ids, the grid record's actor slots and
+/// vs_battle_aiAttributeActorMask, other actors' target ids, the grid record's actor slots and
 /// (for nodes flagged 1 or 4) its AI state, its bit in the grid's busy mask
 /// and, for types 0xAC and 0xAD, the data block at vs_battle_aiArenaOrbit. Nothing
 /// without a grid (vs_battle_aiTileFlagMap).
 pub fn unloadActor(node: *ai.vs_battle_actor) callconv(.c) void {
     if (v.g.vs_battle_aiTileFlagMap().* == null) return;
     const id: c_uint = @bitCast(node.id);
-    if (@as(u8, @truncate(node.allegiance)) & 0x14 != 0) v.g.D_800F590C().* -%= @as(c_uint, 1) << @intCast(id & 31);
+    if (@as(u8, @truncate(node.allegiance)) & 0x14 != 0) v.g.vs_battle_aiAttributeActorMask().* -%= @as(c_uint, 1) << @intCast(id & 31);
     const states = v.g.vs_battle_aiActorAiStates();
     var peer: ?*ai.vs_battle_actor = @ptrCast(@alignCast(v.g.vs_battle_actors()[0]));
     while (peer) |p| : (peer = @ptrCast(p.next)) {
@@ -31,10 +31,10 @@ pub fn unloadActor(node: *ai.vs_battle_actor) callconv(.c) void {
     c.vs_battle_aiFreeActorNavigationOverride(id);
     c.vs_battle_aiReleaseActorAiReservations(state);
     if (id == 0) return;
-    const bit = (@as(c_uint, 1) << @intCast(id & 31)) & grid.unk10;
+    const bit = (@as(c_uint, 1) << @intCast(id & 31)) & grid.engagedActorMask;
     if (bit != 0) {
-        grid.unk10 = @truncate(@as(c_uint, grid.unk10) -% bit);
-        grid.unk12 -%= 1;
+        grid.engagedActorMask = @truncate(@as(c_uint, grid.engagedActorMask) -% bit);
+        grid.engagedActorCount -%= 1;
     }
     node.commandFlags &= 0xfc;
     if (state != null) {

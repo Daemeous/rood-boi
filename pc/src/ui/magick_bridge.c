@@ -60,7 +60,7 @@
  *              func_800FAA5C makes it 0x7F) and BATTLE vs_field_dispatchBattleActionMenuResult runs the
  *              spell (unk2 7: vs_battle_beginActorActionSelection, targeting). A cancelled target
  *              reopens the shell on the same spell (pc_ui_menu_cast_cancelled).
- *   TELEPORT {slot = save point}  Accepted: vs_menu_frameworkActionSelection.unk2 = 0xA and
+ *   TELEPORT {slot = save point}  Accepted: vs_menu_frameworkActionSelection.selectionKind = 0xA and
  *              executeAbility.s32 = MENU0's packing (room = save point data &
  *              0x1FF, bits 16-20 at 9, bits 24-28 at 14, the cost at 19;
  *              _teleportMenu returns it + 1, vs_menu0_exec stores it - 1),
@@ -504,7 +504,7 @@ void pc_ui_magick_cast(int go)
         /* the destinations list's memory ([22]/[23]) is not written:
          * _teleportMenu overwrites it on every open (the cursor starts on
          * the nearest circle), so nothing ever reads what a confirm leaves */
-        vs_menu_frameworkActionSelection.unk2 = 0xA;
+        vs_menu_frameworkActionSelection.selectionKind = 0xA;
         vs_menu_frameworkActionSelection.executeAbility.s32 = cast.id;
         return;
     }
@@ -517,6 +517,6 @@ void pc_ui_magick_cast(int go)
     /* <school>Menu, then executeMagic */
     vs_menu_frameworkActionSelection.executeAbility.s32 = cast.id;
     vs_battle_menuState.executeAbilityType = 6 + cast.school * 2;
-    vs_menu_frameworkActionSelection.unk2 = 7;
+    vs_menu_frameworkActionSelection.selectionKind = 7;
     vs_battle_menuState.returnState = TOP_LEVEL_MAGIC;
 }

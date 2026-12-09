@@ -180,7 +180,7 @@ static int fit(u_char* g, int n, int room, const char* what)
 }
 
 /* The OT slot the menu windows' labels go in (vs_battle_renderMenuItem's). */
-static u_long* label_slot(void) { return (u_long*)((char*)vs_scratch.unk8 + 8); }
+static u_long* label_slot(void) { return (u_long*)((char*)vs_scratch.frontOt + 8); }
 
 /* Glyphs in the game's menu font (font colour c: 0 white, 1 lit, 3 grey); returns the pen. */
 static int draw_glyphs(const u_char* g, int n, int x, int y, int c)
@@ -550,7 +550,7 @@ static void draw_values(void)
             r.row.index, x, right, c, r.row.enabled ? style(PC_STYLE_OTHER) : 3, style(PC_STYLE_TOGGLE_GAP),
             style(PC_STYLE_BAR_COLOUR), style(PC_STYLE_BAR_WIDTH), 0, r.row.enabled && r.link >= 0,
             style(PC_STYLE_UPPERCASE), item->x, y, pc_classic_edge_code(layer), r.row.value, "On", "Off", r.row.label };
-        void* first = vs_scratch.unk0;
+        void* first = vs_scratch.nextPrim;
         int first_item = pc_frame_count();
         int first_marker = pc_frame_marker_count();
         if (r.row.kind == PC_UI_SET_TOGGLE) {
@@ -603,7 +603,7 @@ static void draw_values(void)
         default:
             break;
         }
-        void* last = vs_scratch.unk0;
+        void* last = vs_scratch.nextPrim;
         if (layer != PC_LAYER_DEFAULT && pc_menu_edges) {
             pc_frame_view_layer_markers(first_marker, layer);
             pc_frame_view_layer(first_item, layer);

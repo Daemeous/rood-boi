@@ -23,7 +23,7 @@ pub fn vs_event_updateEventShakeOscillator(arg0: ?*v.vs_event_ShakeOscillator) c
     const durationFrames: c_int = e.durationFrames;
 
     const scale = ShakeScale.ptr();
-    scale.* = switch (e.unk0.u8[1]) {
+    scale.* = switch (e.control.envelope.shape) {
         0 => 0x1000,
         1 => fixed_angle.sineQ12(@divTrunc(elapsedFrames << 10, durationFrames) +% 0x400),
         2 => fixed_angle.sineQ12(@divTrunc(elapsedFrames << 11, durationFrames)),

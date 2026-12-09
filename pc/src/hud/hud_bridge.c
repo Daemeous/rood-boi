@@ -86,13 +86,13 @@ static pc_view_layer classic_layer(int anchor)
 }
 void _renderDigit(int font, int xy, int digit, u_long* before); /* 5BF94.c */
 
-/* The ordering-table slot each kind's game drawing links into (bytes from vs_scratch.unk4): the status
+/* The ordering-table slot each kind's game drawing links into (bytes from vs_scratch.depthOt): the status
  * words and the chain count -16 (vs_battle_drawAbilityTimingResult, vs_battle_drawChainCount), a buff +8 (vs_battle_drawEquipmentStatChange), a number -20
  * (vs_battle_drawActorValueLabel) and a word over an actor -20, the timer -4 (_renderTimer), an emote its own (its actor's
  * depth: element_slot) (vs_battle_drawLockedFloatingLabel, vs_battle_drawActorStatusLabel, its arrow vs_battle_drawStatusRemovalMarker), the
- * gauges -12 (their bars, labels and separators; their digits -16), a target row its own (vs_scratch.unk8 + 8, the
- * selected + 4: element_slot) and its leader lines vs_scratch.unk8, the area target's marker -4, MAINMENU's background
- * its own (_backgroundOtOffset: element_slot), its command title, rows, hand and tab arrows vs_scratch.unk8 (a row's
+ * gauges -12 (their bars, labels and separators; their digits -16), a target row its own (vs_scratch.frontOt + 8, the
+ * selected + 4: element_slot) and its leader lines vs_scratch.frontOt, the area target's marker -4, MAINMENU's background
+ * its own (_backgroundOtOffset: element_slot), its command title, rows, hand and tab arrows vs_scratch.frontOt (a row's
  * emit links at unk8 - 4 .. + 12: d.menu_row's own). A classic draw links its packets there too, unless it names another (d.layer). */
 static const int kind_slot[PC_HUD_KINDS] = { 0, -16, -16, 8, -20, 0, 0, 0, -12, -4, -4, -12, PC_HUD_LAYER_UNK8, -20, -4,
     PC_HUD_LAYER_ELEMENT, 0, 0, 0, PC_HUD_LAYER_ELEMENT, PC_HUD_LAYER_ELEMENT, PC_HUD_LAYER_UNK8, -4,
@@ -331,8 +331,8 @@ static int site_empty(const void* first, const void* end)
     pc_classic_site_items(&a, &b);
     return first == end && a == b;
 }
-static u_long* packet_cursor(void) { return vs_scratch.unk0; }
-static void packet_cursor_set(u_long* p) { vs_scratch.unk0 = p; }
+static u_long* packet_cursor(void) { return vs_scratch.nextPrim; }
+static void packet_cursor_set(u_long* p) { vs_scratch.nextPrim = p; }
 static int lua_anchor HUD_HOST;
 /* The parity mode's pieces that hold an edge of their own (d.edge): the packets [from, to) and the items' packets [item_from, item_to] of a
  * run of commands, and the anchor a range of them records (classic_packets). */
@@ -355,27 +355,27 @@ static int shadow_anchor(const unsigned* tag, void* user)
  * the ordering table's; walked in the table's drawing order (the higher slot first). */
 #define SHADOW_SLOTS 8
 static struct {
-    int offset; /* bytes from vs_scratch.unk4 */
+    int offset; /* bytes from vs_scratch.depthOt */
     u_long head;
 } shadows[SHADOW_SLOTS] __attribute__((section(".data.rood_host"))); /* (host scratch: the phase lists use them too, and the game's state is not theirs) */
 static int shadow_count __attribute__((section(".data.rood_host"))), shadowing __attribute__((section(".data.rood_host")));
 /* A claim's draws as draw items (the game's own were: classic_finish): placed in the ordering table by markers
- * (a frame that has one) or not (items alone); `depth` the slot the command draws at, in words from vs_scratch.unk4. */
+ * (a frame that has one) or not (items alone); `depth` the slot the command draws at, in words from vs_scratch.depthOt. */
 static int emit_items HUD_HOST, emit_placed HUD_HOST, emit_depth HUD_HOST;
-/* vs_scratch.unk8 from unk4, in bytes: the battle's own table's 16 words before it, and a frame of items alone has
+/* vs_scratch.frontOt from unk4, in bytes: the battle's own table's 16 words before it, and a frame of items alone has
  * neither pointer set. */
 static int unk8_offset(void)
 {
     if (emit_items && !emit_placed)
         return -64;
-    return (int)((char*)vs_scratch.unk8 - (char*)vs_scratch.unk4);
+    return (int)((char*)vs_scratch.frontOt - (char*)vs_scratch.depthOt);
 }
 static int slot_offset(int kind, int layer)
 {
     int slot = layer != PC_HUD_LAYER_KIND ? layer : kind_slot[kind >= 1 && kind < PC_HUD_KINDS ? kind : 1];
     if (slot == PC_HUD_LAYER_ELEMENT)
         slot = element_slot;
-    if (PC_HUD_LAYER_IS_UNK8_AT(slot)) /* (vs_scratch.unk8 + bytes) */
+    if (PC_HUD_LAYER_IS_UNK8_AT(slot)) /* (vs_scratch.frontOt + bytes) */
         return unk8_offset() + (slot + 0x7F00);
     /* Resolve before shadow lookup/sort: aliases coalesce and real OT order is preserved. */
     return slot == PC_HUD_LAYER_UNK8 ? unk8_offset() : slot;
@@ -384,7 +384,7 @@ static u_long* slot_for(int kind, int layer)
 {
     int offset = slot_offset(kind, layer), i;
     if (!shadowing)
-        return (u_long*)((char*)vs_scratch.unk4 + offset);
+        return (u_long*)((char*)vs_scratch.depthOt + offset);
     for (i = 0; i < shadow_count; ++i)
         if (shadows[i].offset == offset)
             return &shadows[i].head;
@@ -401,9 +401,9 @@ static u_long* slot_for(int kind, int layer)
  * the draw modes). A classic frame drawn in the parity mode goes into a table of its own (box_shadow, never
  * spliced). */
 extern u_long* vs_menu_activeTextBoxOrderingTable; /* 5BF94.c */
-static u_long box_shadow[34] HUD_HOST, band_icon_shadow HUD_HOST; /* (band_icon_shadow: vs_scratch.unk8's for the band's icon) */
+static u_long box_shadow[34] HUD_HOST, band_icon_shadow HUD_HOST; /* (band_icon_shadow: vs_scratch.frontOt's for the band's icon) */
 static int box_shadow_id HUD_HOST = -1;
-/* A menu row's emit links at vs_scratch.unk8 - 4, + 0, + 4, + 8 and + 12 (its glyphs, the scroll arrow and the
+/* A menu row's emit links at vs_scratch.frontOt - 4, + 0, + 4, + 8 and + 12 (its glyphs, the scroll arrow and the
  * material, the row icon, the window and its sprites, the tile): in the parity mode d.menu_row runs with unk8 pointed
  * at menu_shadow + 2 (never drawn). */
 static u_long menu_shadow[8] HUD_HOST;
@@ -412,7 +412,7 @@ extern int pc_hw_anchor_muted __attribute__((weak)), pc_hw_anchor_muted_as __att
 static int text_recording HUD_HOST, text_glyph_count HUD_HOST, text_box_id HUD_HOST; /* the text boxes' glyphs (below, char_packets) */
 static void* image_records[3] HUD_HOST; /* the images recorded this frame (pc_hud_image, image_packets) */
 /* A kind's entries: the frames' 1 and 2, the text's 3 (vs_battle_printVariableWidthFontChar links at the box's
- * entry 3). Then the head of `icon` (vs_scratch.unk8: the band's header, pc_info_box_emit, links there), when it is of
+ * entry 3). Then the head of `icon` (vs_scratch.frontOt: the band's header, pc_info_box_emit, links there), when it is of
  * this range. */
 static int box_entries(int kind, const u_long* table, int id, const u_long* icon, const void* first, const void* end,
     pc_classic_packet* out, int max)
@@ -649,7 +649,7 @@ static int publish_native_ui(const pc_hud_fields* f, int first, int end);
 
 /* After a hook's statement, its fields read: the capture (RPC packets, the gate), the record, then the
  * parity gate, the classic claim's draw (the game's packets suppressed) or the game's own drawing.
- * slots: the game's (bytes from vs_scratch.unk4), drawing order sorted by the walk; enclosing: the
+ * slots: the game's (bytes from vs_scratch.depthOt), drawing order sorted by the walk; enclosing: the
  * anchor a caller gives the range after the hook (the gauges' panel, 146C.c). Returns pc_hud_record's. */
 static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, const int* slots, int nslots,
     int enclosing)
@@ -668,7 +668,7 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
             /* (items alone: nothing is linked into a table) */
         } else if (kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_TEXT_BAND || kind == PC_HUD_BOX_TEXT) /* (the text boxes'
                                                                                                 * own table) */
-            count = box_entries(kind, vs_menu_activeTextBoxOrderingTable, f->box_id, kind == PC_HUD_TEXT_BAND ? vs_scratch.unk8 : NULL, first,
+            count = box_entries(kind, vs_menu_activeTextBoxOrderingTable, f->box_id, kind == PC_HUD_TEXT_BAND ? vs_scratch.frontOt : NULL, first,
                 end, game, PC_CLASSIC_CAPTURE);
         else
             count = pc_classic_walk_slots(slots, nslots, kind == PC_HUD_ABILITY_ICONS, enclosing, first, end, game,
@@ -696,12 +696,12 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
         pc_classic_suppress(first, end); /* (emit-only: the game's call ran, its packets are no-ops) */
         pc_frame_suppress(items_first, items_end); /* (and its items not drawn) */
         if (packets) { /* (and by the slots' links: an empty stat bar's 3-word tile in 14 words ends the allocation walk) */
-            char* base = vs_scratch.unk4;
+            char* base = vs_scratch.depthOt;
             int i;
             for (i = 0; i < nslots; ++i)
                 pc_classic_suppress_linked((const unsigned*)(base + slots[i]), first, end);
             if (kind == PC_HUD_ABILITY_ICONS)
-                pc_classic_suppress_linked((const unsigned*)vs_scratch.unk8, first, end);
+                pc_classic_suppress_linked((const unsigned*)vs_scratch.frontOt, first, end);
         }
         shown_first = pc_frame_count();
         classic_packets(cmds, count, f->anchor, kind, 0);
@@ -874,7 +874,7 @@ void pc_hud_target_line(void* record, void* first, void* end)
     f.x = (float)line->x, f.y = (float)line->y;
     f.anchor = PC_HUD_ANCHOR_CENTRE;
     append(f.text, f.text + sizeof f.text, "line");
-    slot = (int)((char*)vs_scratch.unk8 - (char*)vs_scratch.unk4);
+    slot = (int)((char*)vs_scratch.frontOt - (char*)vs_scratch.depthOt);
     classic_finish(PC_HUD_TARGET_LINE, &f, first, end, &slot, 1, 0);
 }
 
@@ -899,7 +899,7 @@ void pc_hud_target_marker(void* record, void* first, void* end)
 
 /* MAINMENU's shared frame (58EC.c's PC_CLASSIC sites, classic_hook.h): each piece as the game drew it, with what
  * it drew it from. A row is one element per row (0..39); the others one each. The game's packets are walked from
- * its slots: the background's own, vs_scratch.unk8 (a row's: unk8 - 4 .. + 12). */
+ * its slots: the background's own, vs_scratch.frontOt (a row's: unk8 - 4 .. + 12). */
 /* The screens toured (vs_battle_menuState.currentMenu & 0x3F, a bit each; menu_model.c SCREENS): 1 Magic (MENU0),
  * 2 Break Arts (MENU1), 3 Battle Abilities (MENU2), 4 Items (MENU3), 5 Status (MENU4), 6 the Map (MENU5), 7 Data
  * (MENU7), 8 the Option screen (MENU8), 9 Score (MENU9), 10 the Quick Manual (MENUE), 12 Loot (MENUB), 13 Setup
@@ -947,7 +947,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
 {
     static pc_hud_fields rows[40] HUD_HOST, one[5] HUD_HOST;
     pc_hud_fields* f;
-    int slots[5], nslots = 1, unk8 = (int)((char*)vs_scratch.unk8 - (char*)vs_scratch.unk4);
+    int slots[5], nslots = 1, unk8 = (int)((char*)vs_scratch.frontOt - (char*)vs_scratch.depthOt);
     if (!record)
         return;
     int fade_end = kind == PC_HUD_MENU_BACKGROUND && ((const pc_classic_menu_background*)record)->fade == 0
@@ -1171,13 +1171,13 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
 /* MENUF's screens (3B8.c's PC_CLASSIC around _execMenu, currentMenu 15 only; and ENDING's MISSION COMPLETE screen, D4.c's
  * range around the same leaves: screen PC_CLASSIC_MENUF_ENDING): one element a frame, its record the
  * leaves' calls (pc_classic_menuf: copied out of the save state's sections for the Lua side, classic_parity.c). The
- * sprites, draw areas and the prompt's sprite link into vs_scratch.unk4 - 28, the prompt's words into unk8. A frame
+ * sprites, draw areas and the prompt's sprite link into vs_scratch.depthOt - 28, the prompt's words into unk8. A frame
  * with more calls than the record holds is the game's. */
 void pc_hud_menuf(void* record, void* first, void* end)
 {
     static pc_hud_fields f HUD_HOST;
     const pc_classic_menuf* m = record;
-    int slots[2], unk8 = (int)((char*)vs_scratch.unk8 - (char*)vs_scratch.unk4), items_first, items_end;
+    int slots[2], unk8 = (int)((char*)vs_scratch.frontOt - (char*)vs_scratch.depthOt), items_first, items_end;
     pc_classic_site_items(&items_first, &items_end);
     if (!m || (first == end && items_first == items_end)
         || ((vs_battle_menuState.currentMenu & 0x3F) != 15 && m->screen != PC_CLASSIC_MENUF_ENDING) || m->count < 0
@@ -1223,7 +1223,7 @@ void pc_hud_minimap(void* record, void* first, void* end)
 {
     static pc_hud_fields f HUD_HOST;
     const pc_classic_minimap* m = record;
-    static const int slots[2] = { 16, 20 }; /* (bytes from vs_scratch.unk4: the markers' slot 4, the shapes' slot 5) */
+    static const int slots[2] = { 16, 20 }; /* (bytes from vs_scratch.depthOt: the markers' slot 4, the shapes' slot 5) */
     if (!m || site_empty(first, end))
         return;
     typedef char pc_hud_minimap_agrees[sizeof f.minimap == sizeof *m ? 1 : -1];
@@ -1257,7 +1257,7 @@ void pc_hud_minimap(void* record, void* first, void* end)
 void pc_field_minimap_draw(int yaw, int slide);
 static void minimap_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
-    char** base = &vs_scratch.unk4;
+    char** base = &vs_scratch.depthOt;
     char* table = *base;
     if (shadowed) {
         *base = (char*)menu_shadow;
@@ -1274,7 +1274,7 @@ void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const 
 static void menu_row_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
     vs_battle_menuItem_t item;
-    void* slot = vs_scratch.unk8;
+    void* slot = vs_scratch.frontOt;
     memcpy(&item, menu_row_item, sizeof item);
     if (c->a & 1)
         item.x = (short)c->x;
@@ -1283,12 +1283,12 @@ static void menu_row_packets(const pc_hud_classic_cmd* c, int shadowed)
     if (c->a & 4)
         item.w = (u_char)c->w;
     if (shadowed) {
-        vs_scratch.unk8 = &menu_shadow[2];
+        vs_scratch.frontOt = &menu_shadow[2];
         menu_shadowed = 1;
     }
     int first = pc_frame_count();
     pc_mainmenu_render_row(&item);
-    vs_scratch.unk8 = slot;
+    vs_scratch.frontOt = slot;
     if (c->sub[0] != 0 || c->sub[1] != 0) {
         /* Move the plate, its shadow, and the glyph run by the same fraction. */
         for (int i = first; i < pc_frame_count(); ++i) {
@@ -1300,17 +1300,17 @@ static void menu_row_packets(const pc_hud_classic_cmd* c, int shadowed)
     }
 }
 
-/* Our Option pages' value text and gauge by classic_options.c's own draws (the labels' slot: vs_scratch.unk8 + 8,
+/* Our Option pages' value text and gauge by classic_options.c's own draws (the labels' slot: vs_scratch.frontOt + 8,
  * its glyphs at - 4), into the menu shadow for the parity gate. */
 int pc_options_text_draw(const char* utf8, int upper, int room, int x, int y, int c); /* classic_options.c */
 void pc_options_bar_draw(int colour, int fill, int x, int y);
 static void option_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
     char text[128];
-    void* slot = vs_scratch.unk8;
+    void* slot = vs_scratch.frontOt;
     int n = c->length < (int)sizeof text - 1 ? c->length : (int)sizeof text - 1;
     if (shadowed) {
-        vs_scratch.unk8 = &menu_shadow[2];
+        vs_scratch.frontOt = &menu_shadow[2];
         menu_shadowed = 1;
     }
     if (c->type == PC_HUD_CMD_OPTION_BAR) {
@@ -1320,12 +1320,12 @@ static void option_packets(const pc_hud_classic_cmd* c, int shadowed)
         text[n] = 0;
         pc_options_text_draw(text, c->a, c->w, c->x, c->y, (int)c->color);
     }
-    vs_scratch.unk8 = slot;
+    vs_scratch.frontOt = slot;
 }
 
 int vs_mainMenu_renderIntColor(int value, int xy, int color, u_long* before); /* MAINMENU 58EC.c (d.menu_int) */
 /* A button's window as MAINMENU's vs_mainmenu_renderButtonBackground builds it (58EC.c; its own copy: the game's
- * links at vs_scratch.unk4 - 12 always): h lines, each a draw mode (dithered), a shaded line (64, 56, 32 at x to
+ * links at vs_scratch.depthOt - 12 always): h lines, each a draw mode (dithered), a shaded line (64, 56, 32 at x to
  * 16, 16, 8 at x + w - i) and a draw mode (semi-transparent, half), into ot. */
 static void button_background_packets(u_long* ot, int x, int y, int w, int h)
 {
@@ -1381,7 +1381,7 @@ void pc_hud_text_band(void* record, int id, void* first, void* end)
     f.key = &keys[id];
     f.box_id = id;
     f.band_top = box->y == 0, f.band_edge = box->frameHeight, f.band_lines = box->lineCount;
-    f.band_settled = box->state == box->animationDuration + 1, f.band_icon = box->flags.unk0_8;
+    f.band_settled = box->state == box->animationDuration + 1, f.band_icon = box->flags.information.headerIcon;
     f.x = 160, f.y = f.band_top ? f.band_edge * 0.5f : 240 - f.band_edge * 0.5f;
     f.w = 320, f.h = (float)f.band_edge;
     f.anchor = PC_HUD_ANCHOR_CENTRE;
@@ -1403,7 +1403,7 @@ void pc_hud_text_frame(void* record, int id, void* first, void* end)
     f.key = &keys[id];
     f.box_id = id;
     f.box_x = box->frameX, f.box_y = box->frameY, f.box_w = box->frameWidth, f.box_h = box->frameHeight;
-    f.box_shape = box->flags.unk0_8, f.box_flip = box->flags.unk0_6, f.box_tail = box->flags.unk0_12;
+    f.box_shape = box->flags.frame.frameShape, f.box_flip = box->flags.frame.alignment, f.box_tail = box->flags.frame.framePart;
     f.x = (float)f.box_x + f.box_w * 0.5f, f.y = (float)f.box_y + f.box_h * 0.5f;
     f.w = (float)f.box_w, f.h = (float)f.box_h;
     f.anchor = PC_HUD_ANCHOR_CENTRE;
@@ -1712,7 +1712,7 @@ int pc_hud_bridge_name_window(pc_hud_fields* f)
     f->kind = PC_HUD_NAME_WINDOW;
     f->key = &name;
     pc_ui_text_decode((const unsigned char*)vs_menu_sceneNotificationBuffer, 112, f->text, sizeof f->text);
-    if (box->flags.unk0_0 == 4) { /* (the scene message's kind: vs_menu_drawInformationBoxBackdrop's band across the screen's bottom,
+    if (box->flags.frame.kind == 4) { /* (the scene message's kind: vs_menu_drawInformationBoxBackdrop's band across the screen's bottom,
                                   * or its top when the box is at 0, unk2A rows high) */
         f->w = 320, f->h = (float)box->frameHeight;
         f->x = 160, f->y = box->y == 0 ? f->h * 0.5f : 240.0f - f->h * 0.5f;
@@ -1840,9 +1840,9 @@ void pc_hud_bridge_release(int kind, const pc_hud_spawn* s)
 /* ---- the classic flavour's packets (hud.h pc_hud_classic_cmd) ----
  *
  * Each command as packets of the kinds the game's own HUD builds, from the
- * packet pointer (vs_scratch.unk0), linked into the HUD labels' slot of the
+ * packet pointer (vs_scratch.nextPrim), linked into the HUD labels' slot of the
  * ordering table (the status words' and digits': 4 entries before
- * vs_scratch.unk4). A packet linked at a slot's head draws before what the
+ * vs_scratch.depthOt). A packet linked at a slot's head draws before what the
  * slot held, so the commands go in last first.
  *   text     the info style's capitals (vs_battle_renderTextRawColor, as the
  *            status words and labels: its '$' centres, '#' right-aligns;
@@ -2154,16 +2154,16 @@ static int primitive_items(const pc_hud_classic_cmd* c, int creation, int* first
 }
 
 /* A target row's leader line by the game's own routine (vs_battle_drawRightTargetLabelLink, the left half's vs_battle_drawLeftTargetLabelLink) as
- * vs_battle_drawSphereTargetLabel calls it: it links into vs_scratch.unk8, so that is the kind's slot (the shadow's, for the parity
+ * vs_battle_drawSphereTargetLabel calls it: it links into vs_scratch.frontOt, so that is the kind's slot (the shadow's, for the parity
  * gate) for the call and given back after. */
 void vs_battle_drawRightTargetLabelLink(int x0, int x1, int count); /* 58578.c */
 void vs_battle_drawLeftTargetLabelLink(int x0, int x1, int count);
 static void leader_packets(u_long* ot, const pc_hud_classic_cmd* c)
 {
-    u_long* slot = vs_scratch.unk8;
-    vs_scratch.unk8 = ot;
+    u_long* slot = vs_scratch.frontOt;
+    vs_scratch.frontOt = ot;
     (c->b ? vs_battle_drawLeftTargetLabelLink : vs_battle_drawRightTargetLabelLink)((int)xy(c->x, c->y), (int)xy(c->c, c->d), c->a);
-    vs_scratch.unk8 = slot;
+    vs_scratch.frontOt = slot;
 }
 
 /* A text box's frame by the game's own routine (vs_menu_drawTextBoxFrame) on a copy of the box: the box's place, size, shape,
@@ -2180,7 +2180,7 @@ static void frame_packets(const pc_hud_classic_cmd* c, int shadowed)
     short place[4] = { box->frameX, box->frameY, box->frameWidth, box->frameHeight };
     u_long* table = vs_menu_activeTextBoxOrderingTable;
     box->frameX = (short)c->x, box->frameY = (short)c->y, box->frameWidth = (short)c->w, box->frameHeight = (short)c->h;
-    box->flags.unk0_8 = (u_int)c->b & 15, box->flags.unk0_6 = (u_int)c->c & 3, box->flags.unk0_12 = (u_int)c->d & 15;
+    box->flags.frame.frameShape = (u_int)c->b & 15, box->flags.frame.alignment = (u_int)c->c & 3, box->flags.frame.framePart = (u_int)c->d & 15;
     if (shadowed) {
         vs_menu_activeTextBoxOrderingTable = box_shadow;
         box_shadow_id = id;
@@ -2208,20 +2208,20 @@ static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
     short y = box->y, edge = box->frameHeight, state = box->state;
     char lines = box->lineCount;
     u_long* table = vs_menu_activeTextBoxOrderingTable;
-    u_long* icon = vs_scratch.unk8;
+    u_long* icon = vs_scratch.frontOt;
     box->y = c->b ? 0 : 1, box->frameHeight = (short)c->c, box->lineCount = (char)c->d;
     box->state = c->font ? box->animationDuration + 1 : 0;
-    box->flags.unk0_8 = (u_int)c->align & 15;
+    box->flags.information.headerIcon = (u_int)c->align & 15;
     if (shadowed) {
         vs_menu_activeTextBoxOrderingTable = box_shadow;
         box_shadow_id = id;
         band_icon_shadow = 0;
-        vs_scratch.unk8 = &band_icon_shadow; /* (its icon's slot: setSpriteDefault reads it there) */
+        vs_scratch.frontOt = &band_icon_shadow; /* (its icon's slot: setSpriteDefault reads it there) */
     }
     pc_info_box_set_fraction(c->sub[0]);
     vs_menu_drawInformationBoxBackdrop(id);
     vs_menu_activeTextBoxOrderingTable = table;
-    vs_scratch.unk8 = icon;
+    vs_scratch.frontOt = icon;
     box->flags = fields;
     box->y = y, box->frameHeight = edge, box->state = state, box->lineCount = lines;
 }
@@ -2595,7 +2595,7 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
  * A claim's commands made in their order (not last to first: nothing links them into a table), each packet drawn at
  * once as it is made (DrawPrim's way; draw 0, the parity mode: only normalised), the image commands done (a read
  * always; an upload only when drawing) and each entry kept as the recorder keeps the game's (classic_parity.h). The
- * packets go to the draw's arena past the frame's (vs_scratch.unk0), linked to no table, and it is given back after.
+ * packets go to the draw's arena past the frame's (vs_scratch.nextPrim), linked to no table, and it is given back after.
  * A d.text_glyph before a packet reports it to ui_text as a printer's glyph (pc_text_glyph: its line layout and the
  * button roles' glyph, as MENU7's printer does). */
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
@@ -2803,7 +2803,7 @@ void pc_classic_immediate_site(int kind, void* record)
 /* The classic panels (rood.draw.panel with {classic = true}, the classic look): at the game's frame, just
  * before its ordering table is drawn, each panel's commands become packets in the menus' slot (unk4 - 12) of
  * the table, placed by their anchor (default the left edge: the game's 320 x 240, as the menus). Not a claim:
- * nothing of the game's is suppressed. Only where the table is the scene's (vs_scratch.unk4 below its top),
+ * nothing of the game's is suppressed. Only where the table is the scene's (vs_scratch.depthOt below its top),
  * and not in a photo's render. */
 extern int pc_photo_rendering __attribute__((weak));
 static unsigned long long panel_first HUD_HOST, panel_last HUD_HOST; /* the last frame's panel packets (addresses), RPC hud stats */
@@ -2815,7 +2815,7 @@ void pc_hud_panels_classic(void* otag)
 {
     const pc_hud_classic_cmd* cmds;
     int cursor = 0, anchor, count;
-    unsigned long scene = (unsigned long)vs_scratch.unk4, top = (unsigned long)otag;
+    unsigned long scene = (unsigned long)vs_scratch.depthOt, top = (unsigned long)otag;
     void* start = packet_cursor();
     if (!pc_hud_classic_panel || (&pc_photo_rendering && pc_photo_rendering))
         return;

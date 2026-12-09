@@ -939,7 +939,7 @@ void vs_audio_driverResetPlaybackState(void)
     g_pActiveMusicConfig->ActiveNoteMask = 0;
     g_pActiveMusicConfig->PendingKeyOnMask = 0;
     g_Sound_VoiceSchedulerState.TempoAccumumulator = 1;
-    g_Sound_VoiceSchedulerState.unk14 = 0x66A80000;
+    g_Sound_VoiceSchedulerState.effectTempo = 0x66A80000;
     g_Sound_VoiceSchedulerState.KeyOffFlags = 0;
     g_Sound_VoiceSchedulerState.KeyedFlags = 0;
     g_Sound_VoiceSchedulerState.KeyOnFlags = 0;
@@ -2387,14 +2387,14 @@ void Sound_LoadAkaoSequence(FAkaoSequence* in_Sequence)
     g_pActiveMusicConfig->AllocatedVoiceMask = pSequence->AllocatedVoiceMask;
     g_pActiveMusicConfig->StatusFlags &= ~0x61;
     g_pActiveMusicConfig->StatusFlags |=
-        pSequence->unk14 == vs_audio_musicBankIds.alternate ? 0x40 : 0x20;
+        pSequence->sampleBankId == vs_audio_musicBankIds.alternate ? 0x40 : 0x20;
     pRegion = (char*)pSequence + (pSequence->PatchRegionOffset + 0x30);
     g_pActiveMusicConfig->SequencePatchTable = pSequence->PatchRegionOffset != 0 ? (FAkaoSequence*)pRegion : NULL;
     pRegion = (char*)pSequence + (pSequence->KeymapRegionOffset + 0x34);
     g_pActiveMusicConfig->KeymapTable = pSequence->KeymapRegionOffset != 0 ? (u_short*)pRegion : NULL;
     g_pActiveMusicConfig->SomeIndexRelatedToSpuVoiceInfo = 0;
-    g_pActiveMusicConfig->resumeKeyOnMask = pSequence->unk38;
-    g_pActiveMusicConfig->pushReleaseMask = pSequence->unk3C;
+    g_pActiveMusicConfig->resumeKeyOnMask = pSequence->resumeKeyOnMask;
+    g_pActiveMusicConfig->pushReleaseMask = pSequence->pushReleaseMask;
 
     mask = 1;
     i = 0;
@@ -2836,7 +2836,7 @@ void Sound_SetMusicSequence(FAkaoSequence* in_Sequence, int in_SwapWithSavedStat
 
     g_pActiveMusicConfig->StatusFlags &= ~0x60;
     g_pActiveMusicConfig->StatusFlags |=
-        in_Sequence->unk14 == vs_audio_musicBankIds.alternate ? 0x40 : 0x20;
+        in_Sequence->sampleBankId == vs_audio_musicBankIds.alternate ? 0x40 : 0x20;
 
     delta = (int)(__UINTPTR_TYPE__)in_Sequence - vs_audio_seqPrimaryMusicConfig.sequenceBase;
     g_pActiveMusicConfig->sequenceBase = (int)(__UINTPTR_TYPE__)in_Sequence; /* an identity: compared, never followed */
@@ -4335,7 +4335,7 @@ psx_long vs_audio_seqTickPlayback(void)
     if (g_Sound_VoiceSchedulerState.ActiveChannelMask != 0) {
         i = g_Sound_VoiceSchedulerState.ActiveChannelMask;
         g_Sound_VoiceSchedulerState.TempoAccumumulator +=
-            (g_Sound_VoiceSchedulerState.unk14 >> 0x10) & 0xFFFF;
+            (g_Sound_VoiceSchedulerState.effectTempo >> 0x10) & 0xFFFF;
         if ((g_Sound_VoiceSchedulerState.TempoAccumumulator & 0xFFFF0000)
             || (g_Sound_Cutscene_StreamState.ControlFlags & 4)) {
             g_Sound_VoiceSchedulerState.TempoAccumumulator &= 0xFFFF;

@@ -46,7 +46,7 @@ fn curveValue(block: ?*const v.pFileCurveBlock, index: c_uint, clock: c_uint) c_
 }
 
 fn otSlot(depth: c_int) *c_uint {
-    const ot: [*]c_uint = @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk4).?));
+    const ot: [*]c_uint = @ptrCast(@alignCast(psx.get(v.g.vs_scratch().depthOt).?));
     return psx.at(ot, depth);
 }
 
@@ -131,7 +131,7 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
         const centre_sz = otz;
         const centre_xy: c_uint = @bitCast(a);
         otz >>= 2;
-        const mode: c_int = if (node.unk60.value & 0xF00 != 0) @intCast((node.unk60.value >> 8) & 0xF) else node.sprite.frameFlags;
+        const mode: c_int = if (node.drawSettings.value & 0xF00 != 0) @intCast((node.drawSettings.value >> 8) & 0xF) else node.sprite.frameFlags;
         var depth = otz;
         switch (mode) {
             3 => depth -%= 8,
@@ -187,10 +187,10 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
         // they are draw items (one marker each at its slot, where the packets linked), the markers' range [start, end) noted after.
         const layered = mode >= 5 and mode <= 8;
         const native = if (psx.weak(NativeTakes, "pc_particles_native_takes")) |takes|
-            takes(indices.unk0, depth, @intFromBool(layered), centre_sz) != 0
+            takes(indices.tileCount, depth, @intFromBool(layered), centre_sz) != 0
         else
             false;
-        const node_start: [*c]c_uint = @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk0).?));
+        const node_start: [*c]c_uint = @ptrCast(@alignCast(psx.get(v.g.vs_scratch().nextPrim).?));
         var page_clut: [max_node_tiles]c_int = undefined;
         var tile_rgb: [max_node_tiles]c_int = undefined;
         var tile_xy: [max_node_tiles * 4]c_int = undefined;
@@ -199,7 +199,7 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
         const tiles: [*c]align(1) const SpriteTile = @ptrCast(psx.get(v.g.vs_effects_package().*.?.block1Data));
         var tile = tiles + indices.dataIndex;
         a = projection_scale;
-        const scale: c_int = psx.getBits(&node.unk60.bits, "scale");
+        const scale: c_int = psx.getBits(&node.drawSettings.bits, "scale");
         b = a *% (@divTrunc(fixed_angle.cosineQ12(animation.rotation) *% scale, 4));
         var sinv: c_int = @divTrunc(fixed_angle.sineQ12(animation.rotation) *% scale, 4);
         b >>= 12;
@@ -235,7 +235,7 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
             rgb |= 0x800000;
         }
         var index: c_int = 0;
-        while (index < indices.unk0) : (index +%= 1) {
+        while (index < indices.tileCount) : (index +%= 1) {
             var xy: [4]c_int = undefined;
             var uv: [4]c_int = undefined;
             y = (@as(c_int, tile[0].tpage) << 16) | tile[0].clut;
@@ -276,15 +276,15 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
                 const attached = node.flags & 0x20000 != 0;
                 const source: c_uint = (@as(c_uint, @truncate(@intFromPtr(psx.get(animation.program)))) *% 2654435761) ^ (@as(c_uint, animation.textureIndex) << 8) ^
                     (if (attached) 0x10000 +% @as(c_uint, node.matrixIndex) else 0);
-                native_node(indices.unk0, &page_clut, &tile_rgb, &tile_xy, &tile_uv, &view, centre_sz, centre_xy, depth, node, node.curves.fields.age, (source & 0x07ffffff) | (if (attached) @as(c_uint, 0x08000000) else 0) | 1, &light, &local_corners); // attached: glows.c
+                native_node(indices.tileCount, &page_clut, &tile_rgb, &tile_xy, &tile_uv, &view, centre_sz, centre_xy, depth, node, node.curves.fields.age, (source & 0x07ffffff) | (if (attached) @as(c_uint, 0x08000000) else 0) | 1, &light, &local_corners); // attached: glows.c
             }
         } else if (psx.weak(NativeItems, "pc_particles_native_items")) |items| {
-            items(node_start, @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk0).?)), &view, depth,
+            items(node_start, @ptrCast(@alignCast(psx.get(v.g.vs_scratch().nextPrim).?)), &view, depth,
                 if (layered) node else null, node.curves.fields.age);
         }
     }
     if (psx.weak(NativeEnd, "pc_particles_native_end")) |native_end| {
-        const end = native_end(@ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk0).?)), @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk4).?)));
-        psx.put(&v.g.vs_scratch().unk0, @as(?*anyopaque, @ptrCast(end)));
+        const end = native_end(@ptrCast(@alignCast(psx.get(v.g.vs_scratch().nextPrim).?)), @ptrCast(@alignCast(psx.get(v.g.vs_scratch().depthOt).?)));
+        psx.put(&v.g.vs_scratch().nextPrim, @as(?*anyopaque, @ptrCast(end)));
     }
 }

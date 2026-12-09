@@ -20,7 +20,7 @@ pub fn vs_battle_drawStatusRemovalMarker(arg0: c_int, arg1: c_int, arg2: c_int) 
     // arg2 <<= 4 wraps as a 32-bit shift.
     const tex: c_int = @bitCast(@as(c_uint, @bitCast(arg2)) << 4);
     // The slot 20 bytes before the table the scratchpad names (its base).
-    const ot: ?*anyopaque = &foreground.before(common.scratch.get().unk4).actorValueLabels;
+    const ot: ?*anyopaque = &foreground.before(common.scratch.get().depthOt).actorValueLabels;
 
     // A raw-textured quad (the shade bit set on it: setShadeTex(prim, 1)).
     _ = sprite_item.ft4(ot, true, false, 0x17, 0x373E, 0,

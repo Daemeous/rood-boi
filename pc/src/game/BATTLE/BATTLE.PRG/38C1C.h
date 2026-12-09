@@ -2,12 +2,12 @@
 #include <libgte.h>
 
 typedef struct {
-    int unk0;
-    int unk4;
-    int unk8;
-    int unkC;
-    int unk10;
-    VECTOR unk14;
+    int rotationXXAndXY;
+    int rotationXZAndYX;
+    int rotationYYAndYZ;
+    int rotationZXAndZY;
+    int rotationZZAndPad;
+    VECTOR translation;
 } func_800CFE98_t;
 
 int vs_actors_findBoneIndex(int actorId, int, int);

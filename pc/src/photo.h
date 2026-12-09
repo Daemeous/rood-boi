@@ -22,7 +22,7 @@ extern "C" {
 
 /* ---- read by the host's units (host-owned blocks in the split build: data, never calls per packet) ---- */
 /* The game's 2D layer hidden (boot_runtime.c draw_packet): the field's ordering-table slots below
- * pc_photo_game2d_slots (the HUD and text layer, vs_scratch.unk4 +- 16 entries) are not drawn. */
+ * pc_photo_game2d_slots (the HUD and text layer, vs_scratch.depthOt +- 16 entries) are not drawn. */
 extern int pc_photo_hide_game2d;
 extern int pc_photo_game2d_slots;
 /* Input captured by a plugin (boot_window.c): the game sees no buttons, no stick; and the buttons the

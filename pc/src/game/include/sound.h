@@ -263,7 +263,7 @@ typedef struct {
     u_int KeyedFlags;
     u_int KeyOffFlags;
     u_int unk_Flags_0x10;
-    u_int unk14;
+    u_int effectTempo;
     u_int TempoAccumumulator;
     u_int NoiseVoiceFlags;
     u_int ReverbVoiceFlags;
@@ -428,7 +428,7 @@ typedef struct {
     /* 0x0C */ u_int unk0C;
 
     /* 0x10 */ u_int unk10;
-    /* 0x14 */ u_int unk14;
+    /* 0x14 */ u_int sampleBankId;
     /* 0x18 */ u_int unk18;
     /* 0x1C */ u_int unk1C;
 
@@ -439,8 +439,8 @@ typedef struct {
 
     /* 0x30 */ int PatchRegionOffset; // field-relative
     /* 0x34 */ int KeymapRegionOffset; // field-relative
-    /* 0x38 */ u_int unk38;
-    /* 0x3C */ u_int unk3C;
+    /* 0x38 */ u_int resumeKeyOnMask;
+    /* 0x3C */ u_int pushReleaseMask;
     /* 0x40 */ char Payload[1]; // starts at 0x40 (variable length)
 } FAkaoSequence; // size 0x40 (header), data blob variable
 

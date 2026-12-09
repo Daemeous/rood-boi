@@ -51,7 +51,7 @@ pub fn vs_battle_drawRightTargetLabelLink(x0_in: c_int, x1_in: c_int, count: c_i
             const end: c_int = segmentEnd >> 4;
             if (end < dx) {
                 sprite_item.lineFlat(
-                    @ptrCast(@alignCast(psx.get(scratch.unk8))),
+                    @ptrCast(@alignCast(psx.get(scratch.frontOt))),
                     true,
                     color,
                     ((x1 -% start *% signX) & 0xFFFF) | y1Bits,
@@ -59,7 +59,7 @@ pub fn vs_battle_drawRightTargetLabelLink(x0_in: c_int, x1_in: c_int, count: c_i
                 );
             } else {
                 sprite_item.lineFlat(
-                    @ptrCast(@alignCast(psx.get(scratch.unk8))),
+                    @ptrCast(@alignCast(psx.get(scratch.frontOt))),
                     true,
                     color,
                     ((x1 -% start *% signX) & 0xFFFF) | y1Bits,
@@ -68,7 +68,7 @@ pub fn vs_battle_drawRightTargetLabelLink(x0_in: c_int, x1_in: c_int, count: c_i
                 const tail: c_int = length *% (15 -% i);
                 if (y1 != y0 -% ((tail >> 4) *% signY)) {
                     sprite_item.lineFlat(
-                        @ptrCast(@alignCast(psx.get(scratch.unk8))),
+                        @ptrCast(@alignCast(psx.get(scratch.frontOt))),
                         true,
                         color,
                         (midX & 0xFFFF) | y1Bits,
@@ -81,7 +81,7 @@ pub fn vs_battle_drawRightTargetLabelLink(x0_in: c_int, x1_in: c_int, count: c_i
             const far2: c_int = length *% (16 -% i);
             const near2: c_int = length *% (15 -% i);
             sprite_item.lineFlat(
-                @ptrCast(@alignCast(psx.get(scratch.unk8))),
+                @ptrCast(@alignCast(psx.get(scratch.frontOt))),
                 true,
                 color,
                 ((x0 +% (far2 >> 5)) & 0xFFFF) | ((y0 -% ((far2 >> 4) *% signY)) << 16),
@@ -90,5 +90,5 @@ pub fn vs_battle_drawRightTargetLabelLink(x0_in: c_int, x1_in: c_int, count: c_i
             );
         }
     }
-    sprite_item.drawMode(@ptrCast(@alignCast(psx.get(scratch.unk8))), @as(c_int, @bitCast(@as(c_uint, 0xE1000020))));
+    sprite_item.drawMode(@ptrCast(@alignCast(psx.get(scratch.frontOt))), @as(c_int, @bitCast(@as(c_uint, 0xE1000020))));
 }

@@ -22,7 +22,7 @@ fn vary(base: i16, varied: c_int) i16 {
 /// (each varied by -10..10 when `varied`, kept in 0..999), speeds (nine tenths of the walk and run speeds), class,
 /// reach, the weapon, shield and accessory (their ranges plus the reach), each limb's HP, defense, part and name
 /// (vs_actors_findBoneIndex/vs_actors_boneTagValue), types, affinities, armor, actions and DP splash, and its statuses (the top bit
-/// when unk28 is negative).
+/// when statusImmunities is negative).
 pub fn vs_actors_applyActorInitialStats(slot: c_int, actor: ?*v.vs_battle_actor2, init: ?*v.vs_battle_charInitData, varied: c_int) callconv(.c) void {
     const a = actor.?;
     const d = init.?;
@@ -49,18 +49,18 @@ pub fn vs_actors_applyActorInitialStats(slot: c_int, actor: ?*v.vs_battle_actor2
     value = vary(d.agility, varied);
     a.totalAgility = psx.conv(u16, value);
     a.agility = psx.conv(u16, value);
-    a.movementClass = d.unk24;
-    a.gaitClass = d.unk26;
+    a.movementClass = d.body.movementClass;
+    a.gaitClass = d.gaitClass;
     a.baseWalkSpeed = psx.conv(u8, @divTrunc(@as(c_int, d.walkSpeed) * 9, 10)); // a byte times 9: no overflow
     a.walkSpeed = a.baseWalkSpeed;
     a.baseRunSpeed = psx.conv(u8, @divTrunc(@as(c_int, d.runSpeed) * 9, 10)); // a byte times 9: no overflow
     a.runSpeed = a.baseRunSpeed;
-    psx.setBits(a, "enemyClass", psx.getBits(d, "unk3_5"));
+    psx.setBits(a, "enemyClass", psx.getBits(d, "enemyClass"));
     psx.setBits(a, "reach", psx.getBits(d, "reach"));
-    psx.setBits(a, "recoveryDelayBonus", psx.conv(u6, d.unk23));
-    psx.setBits(a, "mobilityLimb0", d.unk30);
-    psx.setBits(a, "mobilityLimb1", d.unk31);
-    psx.setBits(a, "defaultTargetLimb", d.unk32);
+    psx.setBits(a, "recoveryDelayBonus", psx.conv(u6, d.recoveryDelayBonus));
+    psx.setBits(a, "mobilityLimb0", d.mobilityLimb0);
+    psx.setBits(a, "mobilityLimb1", d.mobilityLimb1);
+    psx.setBits(a, "defaultTargetLimb", d.defaultTargetLimb);
     psx.setBits(a, "cancelsHitResults", 0);
     psx.setBits(a, "isAnalyzed", 0);
     c.vs_battle_applyWeaponStats(@ptrCast(&a.weapon), @ptrCast(&d.weapon));
@@ -103,8 +103,8 @@ pub fn vs_actors_applyActorInitialStats(slot: c_int, actor: ?*v.vs_battle_actor2
             const act = &d.limbs[l].actions[k];
             slot_.id = @bitCast(act.id);
             psx.setBits(slot_, "index", psx.conv(u4, act.index));
-            psx.setBits(slot_, "unk2_4", psx.conv(u4, act.unk2));
-            slot_.unk3 = 1;
+            psx.setBits(slot_, "effectModelId", psx.conv(u4, act.effectModel));
+            slot_.opaque3 = 1;
         }
     }
     for (0..6) |l| {
@@ -112,7 +112,7 @@ pub fn vs_actors_applyActorInitialStats(slot: c_int, actor: ?*v.vs_battle_actor2
             a.dpSplash[l][k] = d.limbs[l].dpSplash[k];
         }
     }
-    a.statusImmunities = d.unk28;
+    a.statusImmunities = d.statusImmunities;
     a.statuses = 0;
     if (a.statusImmunities < 0) {
         a.statuses = @bitCast(@as(c_uint, 1) << 31);

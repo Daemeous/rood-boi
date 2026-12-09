@@ -12,6 +12,6 @@ pub fn vs_event_eventCameraCompletionMask() callconv(.c) c_int {
     if (d.nearClip.durationFrames == 0) temp |= 0x10;
     if (d.farClip.durationFrames == 0) temp |= 0x20;
     if (d.screenEffectTween.durationFrames == 0) temp |= 0x40;
-    if (@as(c_int, d.shakeOscillatorA.unkB) + @as(c_int, d.shakeOscillatorB.unkB) == 0) temp |= 0x80;
+    if (@as(c_int, d.shakeOscillatorA.reserved0b) + @as(c_int, d.shakeOscillatorB.reserved0b) == 0) temp |= 0x80;
     return temp;
 }

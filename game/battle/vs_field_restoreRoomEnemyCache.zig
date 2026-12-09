@@ -22,7 +22,7 @@ pub fn vs_field_restoreRoomEnemyCache() callconv(.c) void {
                 const temp: ?[*]u8 = @ptrCast(c.vs_actors_findRememberedEnemy(i));
                 if (temp) |t| {
                     // The list is only dereferenced here, as in the C (its pointer may be null without a match).
-                    psx.at(psx.get(zone.mpdEnemies).?, i).unk2 = t[1];
+                    psx.at(psx.get(zone.mpdEnemies).?, i).hidden = t[1];
                 }
             }
             break;

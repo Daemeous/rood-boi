@@ -21,7 +21,7 @@ fn byteOf(word: c_int, comptime n: u5) u8 {
 /// Fills each effect transform state from its definition: rotation, the actor and bone it is attached to, and its target.
 pub fn vs_effects_initializeTransformStates(arg0: ?*v.vs_effects_EffectInstance) callconv(.c) void {
     var i: c_int = 0;
-    while (i < @as(c_int, psx.get(v.g.vs_effects_package().*.?.block9Data).?.unk15)) : (i +%= 1) {
+    while (i < @as(c_int, psx.get(v.g.vs_effects_package().*.?.block9Data).?.transformCount)) : (i +%= 1) {
         const ctx = arg0.?;
         const raw10: *align(4) anyopaque = @alignCast(psx.get(v.g.vs_effects_package().*.?.block10Data).?);
         const definitions: [*]v.func_800D0B30_t = @ptrCast(raw10);
@@ -29,9 +29,9 @@ pub fn vs_effects_initializeTransformStates(arg0: ?*v.vs_effects_EffectInstance)
         const transforms: [*]v.func_800CE714_t2_2 = @ptrCast(&ctx.transforms);
         const state: *v.effectTransformState = @ptrCast(&transforms[@intCast(i)]);
 
-        state.rotation[0] = psx.conv(i16, definition.unk8);
-        state.rotation[1] = psx.conv(i16, definition.unkC);
-        state.rotation[2] = psx.conv(i16, definition.unk10);
+        state.rotation[0] = psx.conv(i16, definition.rotationXAndTarget);
+        state.rotation[1] = psx.conv(i16, definition.rotationYAndLimits);
+        state.rotation[2] = psx.conv(i16, definition.rotationZAndShape);
         state.position.vx = 0;
         state.position.vy = 0;
         state.position.vz = 0;
@@ -40,8 +40,8 @@ pub fn vs_effects_initializeTransformStates(arg0: ?*v.vs_effects_EffectInstance)
         state.frame = 0;
         @as(*align(1) c_int, @ptrCast(&state.actor)).* = 0;
 
-        if ((@as(c_int, definition.unk0) & 2) != 0) {
-            switch (@as(c_int, definition.unk0) & 0x18) {
+        if ((@as(c_int, definition.flags) & 2) != 0) {
+            switch (@as(c_int, definition.flags) & 0x18) {
                 0x10 => {
                     if (ctx.context.emitTo.type == 4) {
                         state.actor = actorOf(&ctx.context.emitTo).actor;
@@ -61,17 +61,17 @@ pub fn vs_effects_initializeTransformStates(arg0: ?*v.vs_effects_EffectInstance)
                     }
                 },
                 0 => {
-                    state.actor = psx.conv(u8, definition.unk2);
+                    state.actor = psx.conv(u8, definition.attachmentActorBone);
                     state.bone = 0;
                 },
                 else => {},
             }
-            if ((@as(c_int, definition.unk0) & 4) == 0)
-                state.bone = @truncate(definition.unk2 >> 8);
+            if ((@as(c_int, definition.flags) & 4) == 0)
+                state.bone = @truncate(definition.attachmentActorBone >> 8);
         }
 
-        if ((@as(c_int, definition.unk0) & 0x80) != 0) {
-            switch (@as(c_int, definition.unk0) & 0xC00) {
+        if ((@as(c_int, definition.flags) & 0x80) != 0) {
+            switch (@as(c_int, definition.flags) & 0xC00) {
                 0x800 => {
                     if (ctx.context.emitTo.type == 4) {
                         state.targetActor = actorOf(&ctx.context.emitTo).actor;
@@ -91,13 +91,13 @@ pub fn vs_effects_initializeTransformStates(arg0: ?*v.vs_effects_EffectInstance)
                     }
                 },
                 0 => {
-                    state.targetActor = byteOf(definition.unk8, 2) & 31;
+                    state.targetActor = byteOf(definition.rotationXAndTarget, 2) & 31;
                     state.targetBone = 0;
                 },
                 else => {},
             }
-            if ((@as(c_int, definition.unk0) & 0x200) == 0)
-                state.targetBone = byteOf(definition.unk8, 3);
+            if ((@as(c_int, definition.flags) & 0x200) == 0)
+                state.targetBone = byteOf(definition.rotationXAndTarget, 3);
         }
     }
 }

@@ -28,7 +28,7 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
     v.g.vs_battle_aiCandidateEngagedThisUpdate().* = 0;
     const bc = v.g.vs_battle_aiRoomAiState().*.?;
     bc.approachMoves = 0;
-    if (@as(c_int, bc.unk18) < 0xFFFE) bc.unk18 +%= 1;
+    if (@as(c_int, bc.readinessLevel) < 0xFFFE) bc.readinessLevel +%= 1;
 
     var actor: ?*v.vs_battle_actor = @ptrCast(v.g.vs_battle_actors()[0]);
     while (actor) |a| {
@@ -68,41 +68,41 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
             arg = c.vs_core_elapsedFrameCounterTicks();
             if (v.g.vs_battle_aiFrameTickBudget().* < arg) break :outcome_blk .idle;
             @as(*c_int, @ptrCast(&pad.move.randomIncrement)).* = arg;
-            if (state.unk18 != 0) {
+            if (state.alerted != 0) {
                 if (state.awarenessFramesRemaining != 0 and state.awarenessMarker == 6) break :outcome_blk .idle;
-                state.unk18 = 0;
+                state.alerted = 0;
             }
             if (state.waitTimer != 0) {
                 state.waitTimer -%= 1;
                 c.vs_battle_aiRecoverMovement(@ptrCast(state));
                 c.vs_battle_aiUpdateTargetPerception(@ptrCast(state), 0);
                 state.partialPerception = 1;
-                if (state.unk46 >= 2) state.unk46 -%= 1;
+                if (state.stallFrames >= 2) state.stallFrames -%= 1;
                 break :outcome_blk .idle;
             }
 
             state.perceptionSkipped = 0;
             if ((psx.get(state.tilePointer.actorUpdatePoint).?.position & 0xFF00FF) == (state.tile.raw & 0xFF00FF)) {
-                if (state.unk46 != 0) {
-                    state.unk46 -%= 1;
-                    if (state.unk46 == 0) {
+                if (state.stallFrames != 0) {
+                    state.stallFrames -%= 1;
+                    if (state.stallFrames == 0) {
                         state.previous.aiWord.value = psx.conv(i32, psx.get(state.tilePointer.actorUpdatePoint).?.position);
                         state.detourTarget = 16;
                         state.holdsStallTile = 1;
-                        state.unk45 = 40;
+                        state.detourStepFrames = 40;
                     }
                 }
-                if (state.unk45 != 0) {
-                    state.unk45 -%= 1;
-                    if (state.unk45 == 0) {
+                if (state.detourStepFrames != 0) {
+                    state.detourStepFrames -%= 1;
+                    if (state.detourStepFrames == 0) {
                         state.detourStep +%= 1;
                         if (@as(c_int, state.detourStep) >= 5) state.detourStep = 1;
-                        state.unk45 = 40;
+                        state.detourStepFrames = 40;
                     }
                 }
                 state.flags8.b[0] = 1;
             } else {
-                state.unk46 = 0xA8C;
+                state.stallFrames = 0xA8C;
                 state.flags8.b[0] = 0;
                 if (state.holdsStallTile != 0) {
                     c.vs_battle_aiForgetAiActionTarget(@ptrCast(state));
@@ -116,7 +116,7 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
             state.previousCommandOpcode = a.commandOpcode;
             state.tile.raw = psx.get(state.object.actorObject).?.tile.raw;
             const x: c_uint = psx.get(state.position60.actorUpdatePoint).?.position;
-            const z: c_uint = psx.get(state.position60.actorUpdatePoint).?.unk4;
+            const z: c_uint = psx.get(state.position60.actorUpdatePoint).?.zAndPad;
             state.position.word[0] = psx.conv(i32, x);
             state.position.word[1] = psx.conv(i32, z);
             state.finePositionXZ = (((z & 0xFFFF) >> 6) << 16) | ((x & 0xFFFF) >> 6);
@@ -157,10 +157,10 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
             const stats: *v.actorUpdateStats = @ptrCast(psx.get(psx.get(state.actor).?.stats).?);
             const current: c_int = psx.getBits(&stats.hp, "current");
             const max: c_int = psx.getBits(&stats.hp, "max");
-            if (state.unk2F != 0) {
-                if (state.unk2F == 1) {
+            if (state.alertRule != 0) {
+                if (state.alertRule == 1) {
                     alert = @intFromBool(current *% 4 < max);
-                } else if (state.unk2F == 2) {
+                } else if (state.alertRule == 2) {
                     if (current *% 2 < max) alert = 1;
                 } else if (state.fleeTimer != 0) {
                     alert = 1;

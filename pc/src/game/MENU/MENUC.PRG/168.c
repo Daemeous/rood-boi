@@ -4635,7 +4635,7 @@ static int _combineBlades(vs_main_inventoryBlade* first,
     result->cost = info->cost;
     result->damageType = info->damage_type;
     result->costType = info->cost_type;
-    result->unk12 = 0;
+    result->recoveryDelay = 0;
     result->range.range = info->range;
     result->range.rangeY = info->range_near;
     result->range.rangeZ = info->range_far;

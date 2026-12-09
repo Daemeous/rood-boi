@@ -57,10 +57,17 @@ typedef struct {
     vs_content_PFileTimelineTrackEntry tracks[0];
 } vs_content_PFileTimelineTable;
 
-typedef struct {
-    u_short unk0;
-    u_char unk2;
-    u_char unk3;
+typedef union {
+    struct {
+        u_short timing;
+        u_char operand0;
+        u_char operand1;
+    } key;
+    struct {
+        u_short effectId;
+        u_char count;
+        u_char otherCount;
+    } targetList;
 } func_800D6894_t;
 
 typedef struct {
@@ -88,15 +95,15 @@ typedef struct {
 
 typedef struct {
     char unk0[4];
-    short unk4;
-    short unk6;
-    short unk8;
-    short unkA;
+    short x;
+    short y;
+    short uv;
+    short textureWord;
 } func_800CF988_t2;
 
 typedef struct {
     char unk0[8];
-    func_800CF988_t2 unk8[4];
+    func_800CF988_t2 vertices[4];
 } func_800CF988_t;
 
 typedef struct {
@@ -111,12 +118,12 @@ typedef struct {
 typedef struct {
     int unk0;
     int unk4;
-    SVECTOR unk8;
-    VECTOR unk10;
-    VECTOR unk20;
+    SVECTOR rotationOffset;
+    VECTOR translation;
+    VECTOR scale;
     int unk30[2];
     VECTOR target;
-    MATRIX unk48;
+    MATRIX local;
     int unk5C;
     int unk60;
     int unk64;
@@ -124,12 +131,12 @@ typedef struct {
 
 typedef struct {
     u_char unk0[0x34];
-    u_char unk34;
-    u_char unk35;
+    u_char actor;
+    u_char bone;
     char unk36[0x42];
-    func_800CFE98_t unk78;
+    func_800CFE98_t attachment;
     char unk9C[0x22];
-    short unkBE;
+    short savedYaw;
 } func_800D0C60_t;
 
 typedef struct {
@@ -143,16 +150,16 @@ typedef struct {
 
 typedef struct {
     char unk0[0x10];
-    D_800F53B8_t3_2 unk10[16];
+    D_800F53B8_t3_2 targets[16];
 } func_800D6048_t;
 
 typedef struct {
-    u_int unk0_0 : 9;
-    u_int unk0_9 : 9;
+    u_int frame : 9;
+    u_int parameterLow : 9;
     u_int effectRenderer : 3;
-    u_int unk0_21 : 6;
-    u_int unk0_27 : 5;
-    u_short unk4;
+    u_int parameterMiddle : 6;
+    u_int reserved3Bit3 : 5;
+    u_short parameterHigh;
 } func_800D5D74_t;
 
 typedef struct {
@@ -186,26 +193,26 @@ typedef struct {
 } pFileBlock11;
 
 typedef struct {
-    u_short unk0;
-    u_short unk2;
-    u_char unk4;
+    u_short flags;
+    u_short attachmentActorBone;
+    u_char translationCurve;
     u_char unk5;
-    u_char unk6;
-    u_char unk7;
-    int unk8;
-    int unkC;
-    int unk10;
-    short unk14[6];
-    short unk20[6];
-    short unk2C[6];
+    u_char rotationCurve;
+    u_char scaleCurve;
+    int rotationXAndTarget;
+    int rotationYAndLimits;
+    int rotationZAndShape;
+    short rotationRange[6];
+    short translationRange[6];
+    short scaleRange[6];
 } func_800D0B30_t;
 
 
 typedef struct {
-    int unk0_0 : 12;
-    int unk0_12 : 12;
-    u_int unk0_24 : 2;
-    u_int unk0_26 : 4;
+    int x : 12;
+    int y : 12;
+    u_int alignment : 2;
+    u_int framePart : 4;
 } func_800CCE10_t;
 
 void _renderDigit(int, int, int, u_long*);

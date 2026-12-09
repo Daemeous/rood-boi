@@ -15,9 +15,9 @@ pub fn vs_field_currentSavePointId() callconv(.c) c_int {
     const temp_a2: c_uint = temp_v0_2 & 0x70000;
     const s0: *v.func_8006EBF8_t_fields = &sp10.location.packedTile.fields;
 
-    const var_a0: c_int = if (temp_a2 != 0) 0 else @as(c_int, psx.getBits(s0, "unk0_0"));
-    const var_a1: c_int = if (temp_a2 != 0) 0 else @as(c_int, psx.getBits(s0, "unk0_16"));
-    const var_a2: c_uint = if (temp_a2 != 0) temp_a2 >> 16 else @as(c_uint, psx.getBits(s0, "unk0_8"));
+    const var_a0: c_int = if (temp_a2 != 0) 0 else @as(c_int, psx.getBits(s0, "tileX"));
+    const var_a1: c_int = if (temp_a2 != 0) 0 else @as(c_int, psx.getBits(s0, "tileZ"));
+    const var_a2: c_uint = if (temp_a2 != 0) temp_a2 >> 16 else @as(c_uint, psx.getBits(s0, "tileLayer"));
 
     // vs_field_collisionCellAt(u_int, u_int, int): the first two ints are converted to unsigned, the third unsigned to int.
     const sec3 = c.vs_field_collisionCellAt(
@@ -30,13 +30,13 @@ pub fn vs_field_currentSavePointId() callconv(.c) c_int {
     if (tile.hasRoomTrigger and (temp_v0_2 & 0x504000) == 0) {
         // The section lookup reads the fields again: the C re-reads them after the calls above.
         const room: ?*v._mpdRoomSection9 = @ptrCast(c.vs_field_findRoomTriggerAtTile(
-            @as(c_int, psx.getBits(s0, "unk0_0")),
-            @as(c_int, psx.getBits(s0, "unk0_16")),
-            @as(c_int, psx.getBits(s0, "unk0_8")),
+            @as(c_int, psx.getBits(s0, "tileX")),
+            @as(c_int, psx.getBits(s0, "tileZ")),
+            @as(c_int, psx.getBits(s0, "tileLayer")),
         ));
         if (room) |r| {
             if (r.kind == 16) {
-                return @as(c_int, r.unkA);
+                return @as(c_int, r.parameter.savePointId);
             }
         }
     }

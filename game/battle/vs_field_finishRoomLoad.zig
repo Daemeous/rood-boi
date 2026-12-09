@@ -67,11 +67,11 @@ pub fn vs_field_finishRoomLoad(_: c_int) callconv(.c) void {
     }
 
     {
-        // The zone's unk48..unk54 words: the first and third cleared whole, the second's and fourth's low halves.
-        zone.unk48 = 0;
-        zone.unk4C = @bitCast(@as(u32, @bitCast(zone.unk4C)) & 0xFFFF0000);
-        zone.unk50 = 0;
-        zone.unk54 = @bitCast(@as(u32, @bitCast(zone.unk54)) & 0xFFFF0000);
+        // The zone's reserved words at offsets 0x48 through 0x54: the first and third cleared whole, the second's and fourth's low halves.
+        zone.reserved48 = 0;
+        zone.reserved4c = @bitCast(@as(u32, @bitCast(zone.reserved4c)) & 0xFFFF0000);
+        zone.reserved50 = 0;
+        zone.reserved54 = @bitCast(@as(u32, @bitCast(zone.reserved54)) & 0xFFFF0000);
     }
 
     c.vs_render_captureRoomBackgroundColors();

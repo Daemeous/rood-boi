@@ -99,7 +99,7 @@ pub fn vs_battle_drawActorStatusLabel(x_arg: c_int, y: c_int, p: ?*v.D_800F1BAC_
             const rx: c_int = rect.x;
             const ry: c_int = rect.y;
             // A semi-transparent quad (the page and CLUT of the label's colour: step 4 has its own).
-            _ = sprite_item.ft4(&foreground.before(psx.get(scratch.unk4)).actorValueLabels, false, true,
+            _ = sprite_item.ft4(&foreground.before(psx.get(scratch.depthOt)).actorValueLabels, false, true,
                 if (step != 4) 0x37 else 0x17, if (step != 4) 14140 else 14141, rgb,
                 &[4]c_int{ xy(x, y -% 6), xy(x +% w, y -% 6), xy(x, y +% 6), xy(x +% w, y +% 6) },
                 &[4]c_int{ uv(rx, ry), uv(rx +% w, ry), uv(rx, ry +% 12), uv(rx +% w, ry +% 12) });

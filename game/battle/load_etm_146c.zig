@@ -13,6 +13,6 @@ pub fn loadEtm(index: c_int, wepId: c_int, arg2: c_int) callconv(.c) void {
     request.dataType = 9;
     request.index = psx.conv(i8, index);
     request.modelId = psx.conv(i16, wepId);
-    request.unk11 = psx.conv(u8, arg2);
+    request.asset.textureSlot = psx.conv(u8, arg2);
     _ = c.vs_battle_populateDataSlot(@ptrCast(&request));
 }

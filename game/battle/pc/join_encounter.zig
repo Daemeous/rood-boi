@@ -13,17 +13,17 @@ const psx = @import("common").psx;
 pub fn joinEncounter(state: *ai.vs_battle_aiState) callconv(.c) c_int {
     const room = v.g.vs_battle_aiRoomAiState().*.?;
     if (state.timer8E != 0) return 1;
-    const members: c_uint = room.unk12;
-    if (room.unkD < members) return 0;
+    const members: c_uint = room.engagedActorCount;
+    if (room.engagementLimit < members) return 0;
     if ((state.timer98 | v.g.vs_battle_aiCandidateEngagedThisUpdate().*) != 0) return 0;
     state.engagementRequest = 0;
     // The actor id is a byte: the x86 shift takes the count modulo 32.
     const bit: c_uint = @as(c_uint, 1) << @truncate(@as(c_uint, state.id));
-    room.unk10 = psx.conv(u16, @as(c_uint, room.unk10) | bit);
-    room.unk12 = psx.conv(u8, members +% 1);
+    room.engagedActorMask = psx.conv(u16, @as(c_uint, room.engagedActorMask) | bit);
+    room.engagedActorCount = psx.conv(u8, members +% 1);
     state.timer8E = if (state.timer != 0) 0x20 else 1;
     const head = room.engagedHead;
-    if (head == null) room.unk20 = @ptrCast(state);
+    if (head == null) room.engagedCursor = @ptrCast(state);
     state.next1A0 = @ptrCast(head);
     room.engagedHead = @ptrCast(state);
     return 1;

@@ -17,14 +17,14 @@ pub fn vs_actors_beginActorJumpMovement(index: c_int, direction: c_int, distance
     }
 
     if (distance == 0) {
-        psx.setBits(actor, "unk5B0_0", 0); // stopped
+        psx.setBits(actor, "jumpProfileAndStarted", 0); // stopped
         _ = c.vs_actors_playActorAnimation(index, 0x2F, 0, 4);
         actor.instance.jumpCountdown = 6;
         psx.setBits(&actor.instance, "movementMode", 2);
     } else {
         const fast = @divTrunc(distance, 4096) >= @as(c_int, actor.runSpeed);
         const mode: u3 = if (fast) 2 else 1;
-        psx.setBits(actor, "unk5B0_0", mode | (@as(u3, @intFromBool(fast)) << 2));
+        psx.setBits(actor, "jumpProfileAndStarted", mode | (@as(u3, @intFromBool(fast)) << 2));
         actor.instance.jumpCountdown = 0;
         psx.setBits(&actor.instance, "movementMode", 1);
     }

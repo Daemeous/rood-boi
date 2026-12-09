@@ -7,14 +7,14 @@ const c = @import("c_146C");
 /// Sets up a room section once: runs its key or sigil effect, then its follow-up call; returns 1 if it ran, 0 if already set up.
 pub fn vs_field_beginDoorToggle(arg0: ?*v._mpdRoomSectionA) callconv(.c) c_int {
     const section = arg0.?;
-    if (section.unk12 != 0) return 0;
+    if (section.isTriggered != 0) return 0;
 
     const temp_a0: c_uint = psx.conv(c_uint, psx.conv(u16, section.keyOrSigil));
-    section.unk12 = 1;
+    section.isTriggered = 1;
     if ((temp_a0 -% 0x1CA) < 7) {
         c.vs_field_markSigilDoorUnlocked(@as(c_int, psx.conv(i16, temp_a0)) -% 0x1CA);
     }
-    if (section.unkE == 0) {
+    if (section.interaction.door.isOpen == 0) {
         section.delayFrames = 8;
         c.vs_field_queueGimmickAnimation(3, psx.cptr(c._mpdRoomSectionA, section));
         return 1;

@@ -77,12 +77,12 @@ int vs_effect_vermillionAura_2(func_800D4910_t* arg0, u_int arg1, int arg2)
     pc_item* prim;
     pFileBlock1Data* texture;
     alive = 1;
-    state = arg0->unk8;
+    state = arg0->state;
     battle = vs_effects_currentInstance;
     switch (arg1) {
     case 1:
         state = vs_main_allocHeapR(sizeof(*state));
-        arg0->unk8 = state;
+        arg0->state = state;
         state->lifetime = arg2;
         state->effect = arg2 >> 8;
         state->radiusSpeed = 0;

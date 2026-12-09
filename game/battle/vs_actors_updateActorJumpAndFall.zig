@@ -26,7 +26,7 @@ fn getProfile(actor: *Actor) c_int {
     if (flags & 0x400000 != 0) return 4;
     if (flags & 0x200000 != 0) return 5;
     if (common.object.flags5AC(actor).* & 8 != 0) return 6;
-    return @as(c_int, psx.getBits(actor, "unk5B0_0")) & 3;
+    return @as(c_int, psx.getBits(actor, "jumpProfileAndStarted")) & 3;
 }
 
 const Next = enum { proceed, land, fall };

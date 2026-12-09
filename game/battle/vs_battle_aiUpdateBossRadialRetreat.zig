@@ -14,7 +14,7 @@ pub fn vs_battle_aiUpdateBossRadialRetreat(state: ?*v.vs_battle_aiState) callcon
     const context = psx.get(st.object.D_800F4538_t).?;
     const motion = orbit.state().*.?;
     st.count470 = 0;
-    psx.setBits(context, "unk5B0_4", @intFromBool(motion.pathStep < 14)); // the active flag
+    psx.setBits(context, "rootKeyPinned", @intFromBool(motion.pathStep < 14)); // the active flag
     _ = c.vs_core_mathSquaredVectorLength(@as(c_int, 0x7C0) -% @as(c_int, st.position.v.vx), 0, @as(c_int, 0x7C0) -% @as(c_int, st.position.v.vz));
     switch (motion.phase) {
         0 => {
@@ -40,7 +40,7 @@ pub fn vs_battle_aiUpdateBossRadialRetreat(state: ?*v.vs_battle_aiState) callcon
                 angle = -%angle;
                 angle +%= 0xC00;
                 motion.heading = psx.conv(u16, angle & 0xFFF);
-                psx.setBits(context, "unk5B0_4", 0);
+                psx.setBits(context, "rootKeyPinned", 0);
                 return 1;
             }
         },

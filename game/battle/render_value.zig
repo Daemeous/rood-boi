@@ -14,7 +14,7 @@ pub fn renderValue(font: c_int, xy: c_int, value: c_int, before: [*c]c_uint) cal
     var b: [*c]c_uint = before;
 
     if (b == null) {
-        b = &foreground.before(psx.get(v.g.vs_scratch().unk4).?).actionText;
+        b = &foreground.before(psx.get(v.g.vs_scratch().depthOt).?).actionText;
     }
 
     while (true) {

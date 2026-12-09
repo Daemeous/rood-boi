@@ -102,7 +102,7 @@ pub fn vs_battle_aiUpdateTargetPerception(state: ?*v.vs_battle_aiState, id: c_in
         const view = c.vs_battle_aiTargetFacingCosine(
             @ptrCast(&s.position.v),
             @ptrCast(&objectOf(id).position),
-            @as(c_int, own.facing) +% @as(c_int, own.unk14),
+            @as(c_int, own.facing) +% @as(c_int, own.facingOffset),
             psx.at(&s.tbl.t.distances, id).*,
         );
         psx.setBits(&rel.bits, "inView", @intFromBool(view >= psx.conv(c_int, s.angleLimit)));
@@ -118,7 +118,7 @@ pub fn vs_battle_aiUpdateTargetPerception(state: ?*v.vs_battle_aiState, id: c_in
         if (psx.at(&s.tbl.t.distances, id).* <= s.rangeSquared and
             psx.getBits(&relation.bits, "inView") != 0 and
             id != @as(c_int, s.id) and
-            (s.unk25 != 0 or psx.getBits(&relation.bits, "outOfReach") != 0))
+            (s.ignorePerceptionReach != 0 or psx.getBits(&relation.bits, "outOfReach") != 0))
         {
             active = 1;
         }
@@ -216,7 +216,7 @@ pub fn vs_battle_aiUpdateTargetPerception(state: ?*v.vs_battle_aiState, id: c_in
                 psx.setBits(&result.bits, "kind", psx.getBits(&result.bits, "previousKind"));
             }
         }
-        if (s.unk22 != 0 and psx.getBits(&result.bits, "kind") == 3) {
+        if (s.ageInactiveHostileTargets != 0 and psx.getBits(&result.bits, "kind") == 3) {
             if (psx.getBits(&result.bits, "active") != 0) {
                 psx.setBits(&result.bits, "counter", 0);
             } else {

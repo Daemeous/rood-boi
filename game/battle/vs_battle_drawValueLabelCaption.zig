@@ -23,7 +23,7 @@ pub fn vs_battle_drawValueLabelCaption(x0: c_int, y: c_int, p: ?*v.D_800F1BAC_t)
     var sign: c_int = q.value;
     const width: c_int = @divTrunc(@as(c_int, q.displayTextLen) *% 6 +% @as(c_int, rect.w) +% 12, 2);
     var x = x0 -% width;
-    const ot = &foreground.before(psx.get(scratch.unk4).?).actorValueLabels;
+    const ot = &foreground.before(psx.get(scratch.depthOt).?).actorValueLabels;
 
     // The label (raw texels) and, past it, a sign.
     const rx: c_int = rect.x;

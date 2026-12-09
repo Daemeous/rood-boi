@@ -15,7 +15,7 @@ pub fn markTargetHostile(state: *ai.vs_battle_aiState, id: c_int) callconv(.c) v
     const flags = target.*;
     if (((flags >> 6) & 3) < 3) {
         _ = nextRandom15();
-        state.unk18 = 1;
+        state.alerted = 1;
         c.vs_battle_aiSetTemporaryAwarenessIndicator(state, 6, 0x28);
         c.vs_battle_aiRequestCommandWithCooldown(state, 2, 0x80);
     }

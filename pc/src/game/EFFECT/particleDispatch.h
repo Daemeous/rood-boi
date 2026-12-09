@@ -6,7 +6,7 @@ int VS_PARTICLE_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     int var_a0;
     short var_v0;
     vs_effects_ParticleEmitterScratch* a2 = &pc_effect_scratch;
-    func_800FA098_arg3* temp_s1 = arg0->unk8;
+    func_800FA098_arg3* temp_s1 = arg0->state;
     vs_effects_EffectInstance* temp_s0 = vs_effects_currentInstance;
     int s3 = 1;
 
@@ -18,7 +18,7 @@ int VS_PARTICLE_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
 #else
         temp_s1 = vs_main_allocHeapR(PSX_SIZE(func_800FA098_arg3, 0x30));
 #endif
-        arg0->unk8 = temp_s1;
+        arg0->state = temp_s1;
         temp_s1->state.definitionIndex = arg2 >> 8;
         temp_s1->state.lifetime = arg2;
         temp_s1->state.age = 0;

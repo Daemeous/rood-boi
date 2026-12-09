@@ -32,12 +32,12 @@ pub fn vs_battle_drawAbilityTimingResult(x_arg: c_int, y: c_int, p: *v.D_800F1BA
     }
     // PC_TEXT_STATUS (ui_text: the status words' packets). value is 0..4 and displayTextLen 0..7 here
     // (the result and the praise drawn for it): past them the C reads its stack as the text.
-    const first = psx.get(common.scratch.get().unk0);
-    const prims: ?*anyopaque = &foreground.before(psx.get(common.scratch.get().unk4)).actionText;
+    const first = psx.get(common.scratch.get().nextPrim);
+    const prims: ?*anyopaque = &foreground.before(psx.get(common.scratch.get().depthOt)).actionText;
     if (p.value != 2) {
         c.vs_battle_renderTextRawColor(timing[p.value], (x & 0xFFFF) | (y << 16), colors[p.value], prims);
     } else {
         c.vs_battle_renderTextRawColor(success[p.displayTextLen], (x & 0xFFFF) | (y << 16), 0x408040, prims);
     }
-    if (psx.weak(TextStatus, "pc_text_status")) |status| status(first, psx.get(common.scratch.get().unk0));
+    if (psx.weak(TextStatus, "pc_text_status")) |status| status(first, psx.get(common.scratch.get().nextPrim));
 }

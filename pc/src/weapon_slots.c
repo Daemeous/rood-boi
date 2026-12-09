@@ -268,7 +268,7 @@ static void queue_entry(vs_battle_objectData** q, int direct, int type, int inde
         e->destination = vs_battle_characterState->equipmentModels[index];
     e->actorId = 0;
     if (type == 3) {
-        e->unk11 = 240 + index;
+        e->asset.attachmentSlot = 240 + index;
         e->material = material;
     }
     if (direct)

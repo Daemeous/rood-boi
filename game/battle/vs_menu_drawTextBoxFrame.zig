@@ -17,14 +17,14 @@ const BubbleFrame = *const fn (c_int, *const c_uint, *const [4]i16, ?*const anyo
 pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
     const first = if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else 0;
     const scratch = v.g.vs_scratch();
-    const frame_start = psx.get(scratch.unk0);
+    const frame_start = psx.get(scratch.nextPrim);
     const box = psx.at(v.g.textBoxes(), index);
     const x: c_int = box.frameX;
     const y: c_int = box.frameY;
     const rect = [4]c_int{ x, y, box.frameWidth, box.frameHeight };
     var w = rect[2];
     var h = rect[3];
-    var verts: ?[*]align(1) u16 = @ptrCast(psx.at(v.g.vs_event_textBoxFrameStyles(), psx.getBits(&box.flags, "unk0_8")).*);
+    var verts: ?[*]align(1) u16 = @ptrCast(psx.at(v.g.vs_event_textBoxFrameStyles(), psx.getBits(&box.flags.frame, "frameShape")).*);
     // vs_menu_activeTextBoxOrderingTable + index * 4: computed before the shape test, read only after it.
     const table: [*c]c_uint = @ptrCast(v.g.vs_menu_activeTextBoxOrderingTable().*);
     const ot = table + @as(usize, @bitCast(@as(isize, index) * 4));
@@ -34,10 +34,10 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
     var projected: [256]c_int = undefined; // The style header and its point indices are bytes.
     const points: [*]c_int = &projected;
     var out: [*]i16 = @ptrCast(&projected);
-    const shape_flip: c_int = psx.getBits(&box.flags, "unk0_6");
+    const shape_flip: c_int = psx.getBits(&box.flags.frame, "alignment");
     var flip = shape_flip;
     const shape: [*]u8 = @ptrCast(verts.?);
-    const tail: c_int = psx.getBits(&box.flags, "unk0_12");
+    const tail: c_int = psx.getBits(&box.flags.frame, "framePart");
     var part: c_uint = @bitCast(psx.at(@as([*]align(1) const c_int, @ptrCast(shape)), tail).*);
     verts = @ptrCast(shape + (@as(usize, shape[1]) + 1) * 4);
     const count: u8 = shape[2];
@@ -131,5 +131,5 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
         publish(index, shape, size, tail, shape_flip, flip, &rect, first);
     }
     // ROOD_PC: the talk bubble's frame.
-    if (psx.weak(BubbleFrame, "pc_bubble_frame")) |hook| hook(index, @ptrCast(&box.flags), @ptrCast(&box.frameX), shape, frame_start, psx.get(scratch.unk0));
+    if (psx.weak(BubbleFrame, "pc_bubble_frame")) |hook| hook(index, @ptrCast(&box.flags), @ptrCast(&box.frameX), shape, frame_start, psx.get(scratch.nextPrim));
 }

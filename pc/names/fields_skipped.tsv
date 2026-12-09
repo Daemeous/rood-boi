@@ -51,7 +51,6 @@ D_800F16EC_t	unk0_6	not a placeholder name (already descriptive: left)	reserved6
 D_800F18C8_t		no struct of that name in our tree	
 D_800F18E8_t		no struct of that name in our tree	
 D_800F18EC_t	unk0	confidence med (deferred)	menuStatus
-D_800F18EC_t	unk2	confidence med (deferred)	selectionKind
 D_800F1910_t		no struct of that name in our tree	
 D_800F19CC_t		no struct of that name in our tree	
 D_800F19CC_t2		no struct of that name in our tree	
@@ -81,7 +80,6 @@ D_800F4538_unk58	unk3	confidence med (deferred)	depthBias
 D_800F4538_unk58_2	unk0	confidence med (deferred)	red
 D_800F4538_unk58_2	unk1	confidence med (deferred)	green
 D_800F4538_unk58_2	unk2	confidence med (deferred)	blue
-D_800F4538_unk58_2	unk3	confidence low (deferred)	code
 D_800F4538_unk58_3	unk0_0	not a placeholder name (already descriptive: left)	opaque0Bit0
 D_800F4538_unk58_3	unk0_16	not a placeholder name (already descriptive: left)	opaque2Bit0
 D_800F4538_unk58_3	unk0_24	not a placeholder name (already descriptive: left)	opaque3Bit0
@@ -117,17 +115,10 @@ D_800F54B8_t	unk2	confidence med (deferred)	stepCurve
 D_800F54B8_t	unk3	confidence med (deferred)	randomStepCurve
 D_800F54B8_t	unk4	confidence med (deferred)	amplitude
 D_800F54B8_t	unk5	confidence med (deferred)	angle
-D_800F54D8_t	unk20	confidence med (deferred)	shakeLateral
-D_800F54D8_t	unk24	confidence med (deferred)	shakeVertical
-D_800F54D8_t	unk28	confidence med (deferred)	shakeDepth
-D_800F54D8_t	unk2C	confidence med (deferred)	shakeRoll
 D_800F5620_t		no struct of that name in our tree	
 D_800F5638_t		no struct of that name in our tree	
 D_800F569C_t		members differ from the ledger's (names or order or count)	
 D_800F58BC_t		members differ from the ledger's (names or order or count)	
-D_800F5910_t	unk0_0	not a placeholder name (already descriptive: left)	tileX
-D_800F5910_t	unk0_10	not a placeholder name (already descriptive: left)	reservedBits10
-D_800F5910_t	unk0_5	not a placeholder name (already descriptive: left)	tileZ
 D_800F5920_t		members differ from the ledger's (names or order or count)	
 FAkaoFileBlob	Magic	not a placeholder name (already descriptive: left)	magic
 FAkaoFileBlob	MetadataTableA	not a placeholder name (already descriptive: left)	metadataTableA
@@ -156,12 +147,9 @@ FAkaoSequence	unk04	confidence low (deferred)	reserved04
 FAkaoSequence	unk08	confidence low (deferred)	reserved08
 FAkaoSequence	unk0C	confidence low (deferred)	reserved0C
 FAkaoSequence	unk10	confidence low (deferred)	reserved10
-FAkaoSequence	unk14	confidence med (deferred)	sampleBankId
 FAkaoSequence	unk18	confidence low (deferred)	reserved18
 FAkaoSequence	unk1C	confidence med (deferred)	instrumentDataOffset
 FAkaoSequence	unk2C	confidence low (deferred)	reserved2C
-FAkaoSequence	unk38	confidence med (deferred)	resumeKeyOnMask
-FAkaoSequence	unk3C	confidence med (deferred)	pushReleaseMask
 FSound80094FA0	ChannelFlags	not a placeholder name (already descriptive: left)	channelFlags
 FSound80094FA0	ControlFlags	not a placeholder name (already descriptive: left)	controlFlags
 FSound80094FA0	VoiceIndex	not a placeholder name (already descriptive: left)	voiceIndex
@@ -270,7 +258,6 @@ FSoundVoiceSchedulerState	TempoAccumumulator	not a placeholder name (already des
 FSoundVoiceSchedulerState	field11_0x2a	not a placeholder name (already descriptive: left)	pad2A
 FSoundVoiceSchedulerState	field12_0x2b	not a placeholder name (already descriptive: left)	pad2B
 FSoundVoiceSchedulerState	field13_0x2c	not a placeholder name (already descriptive: left)	reserved2C
-FSoundVoiceSchedulerState	unk14	confidence med (deferred)	effectTempo
 FSoundVoiceSchedulerState	unk_Flags_0x10	not a placeholder name (already descriptive: left)	pausedEffectVoices
 FSpuVoiceInfo	pEnvx	not a placeholder name (already descriptive: left)	envelopeLevel
 FSpuVoiceInfo	unk0	confidence low (deferred)	reserved0
@@ -319,12 +306,10 @@ _accessoryIntermediate	equip	not a placeholder name (already descriptive: left)	
 _accessoryIntermediate	unk32	confidence low (deferred)	reserved32
 _accessoryIntermediate	unk33	confidence low (deferred)	reserved33
 _actions	id	not a placeholder name (already descriptive: left)	actionId
-_actions	unk2	confidence low (deferred)	opaque2
 _armature_t		members differ from the ledger's (names or order or count)	
 _armorInfo	_	not a placeholder name (already descriptive: left)	reserved7
 _armorInfo	subId	not a placeholder name (already descriptive: left)	reserved0
 _armorIntermediate	equip	not a placeholder name (already descriptive: left)	equipment
-_armorIntermediate	unk32	confidence low (deferred)	opaque32
 _clutSlot	animState	not a placeholder name (already descriptive: left)	transition
 _clutSlot	clutBase	not a placeholder name (already descriptive: left)	baseColors
 _clutSlot	colorInfo	not a placeholder name (already descriptive: left)	entries
@@ -386,7 +371,6 @@ _mpdPolygt4		a member of ours could not be read
 _mpdRoomCollisionMapSection		members differ from the ledger's (names or order or count)	
 _mpdRoomDoorSection2	unk0_0	not a placeholder name (already descriptive: left)	tileX
 _mpdRoomDoorSection2	unk0_10	not a placeholder name (already descriptive: left)	floorLayer
-_mpdRoomDoorSection2	unk0_13	not a placeholder name (already descriptive: left)	entryDirection
 _mpdRoomDoorSection2	unk0_5	not a placeholder name (already descriptive: left)	tileZ
 _mpdRoomDoorSection_t		members differ from the ledger's (names or order or count)	
 _mpdRoomSection	collisionMapSection	not a placeholder name (already descriptive: left)	collisionMap
@@ -417,11 +401,6 @@ _mpdRoomSection9		members differ from the ledger's (names or order or count)
 _mpdRoomSectionA		members differ from the ledger's (names or order or count)	
 _mpdRoomSectionB		members differ from the ledger's (names or order or count)	
 _mpdRoomSectionE	unk0	confidence low (deferred)	reserved00
-_mpdRoomSectionE	unk10	type differs from the ledger's (ours int, theirs int *)	secondArray
-_mpdRoomSectionE	unk14	confidence med (deferred)	payload
-_mpdRoomSectionE	unk4	confidence med (deferred)	secondArrayOffset
-_mpdRoomSectionE	unk8	confidence med (deferred)	hasSecondArray
-_mpdRoomSectionE	unkC	type differs from the ledger's (ours int, theirs int *)	firstArray
 _sphericalCamera	unk24	confidence med (deferred)	zoomVelocity
 _syd	data	not a placeholder name (already descriptive: left)	reservedC
 _textBoxSelector_t	unk8	confidence low (deferred)	reserved8
@@ -434,7 +413,6 @@ _wepModelOffsets	unk0	confidence med (deferred)	header
 _wepModelOffsets	unk40	confidence low (deferred)	fileBody
 _wepModelOffsets	vertexGroupsOffset	not a placeholder name (already descriptive: left)	vertexGroupSection
 _wepModelOffsets	verticesOffset	not a placeholder name (already descriptive: left)	vertexSection
-_zndEnemy	unk0	confidence med (deferred)	recordBytes
 _zndHeader	enemiesLen	not a placeholder name (already descriptive: left)	enemiesSize
 _zndHeader	mpdLen	not a placeholder name (already descriptive: left)	mpdListSize
 _zndHeader	mpdOffset	not a placeholder name (already descriptive: left)	mpdListOffset
@@ -584,7 +562,6 @@ actorSettingsWord	raw	not a placeholder name (already descriptive: left)	word
 actorTimerState		no struct of that name in our tree	
 actorTransformScratch		defined differently in several of our files	
 actorUpdateActor		no struct of that name in our tree	
-actorUpdatePoint	unk4	confidence low (deferred)	opaque4
 actorUpdateState		no struct of that name in our tree	
 actorUpdateStats	current	not a placeholder name (already descriptive: left)	reserved1C
 actorUpdateStats	max	not a placeholder name (already descriptive: left)	reserved20
@@ -665,10 +642,6 @@ func_8006EBF8_t2	unk0	confidence low (deferred)	reserved0
 func_8006EBF8_t2	unk4	confidence low (deferred)	reserved4
 func_8006EBF8_t2	unk8	confidence low (deferred)	reserved8
 func_8006EBF8_t3		no struct of that name in our tree	
-func_8006EBF8_t_fields	unk0_0	not a placeholder name (already descriptive: left)	tileX
-func_8006EBF8_t_fields	unk0_16	not a placeholder name (already descriptive: left)	tileZ
-func_8006EBF8_t_fields	unk0_24	not a placeholder name (already descriptive: left)	facing
-func_8006EBF8_t_fields	unk0_8	not a placeholder name (already descriptive: left)	tileLayer
 func_800765B0_t		a member of ours could not be read	
 func_80077DF0_t2	unk0	confidence low (deferred)	reserved0
 func_80077DF0_t3	unk0	confidence low (deferred)	reserved0
@@ -676,17 +649,10 @@ func_80077DF0_t3	unk44	confidence low (deferred)	reserved44
 func_80085A34_t	unk0	confidence low (deferred)	reserved0
 func_80085A34_t	unk1	confidence low (deferred)	reserved1
 func_80085A34_t	unk10	confidence low (deferred)	reserved10
-func_80085A34_t	unk14	confidence low (deferred)	opaque14
-func_80085A34_t	unk18	confidence low (deferred)	opaque18
-func_80085A34_t	unk1C	confidence low (deferred)	opaque1C
-func_80085A34_t	unk2	confidence low (deferred)	opaque2
 func_80085A34_t	unk20	confidence low (deferred)	reserved20
-func_80085A34_t	unk3	confidence low (deferred)	opaque3
 func_80085A34_t	unk4	confidence low (deferred)	reserved4
-func_80085A34_t	unk40	confidence low (deferred)	opaque40
 func_80085A34_t	unk8	confidence low (deferred)	reserved8
 func_80085A34_t	unkC	confidence low (deferred)	reservedC
-func_8008631C_t2	unk3	confidence med (deferred)	impactKind
 func_80089888_t		no struct of that name in our tree	
 func_8008D2C0_t		defined differently in several of our files	
 func_8008D2C0_t		defined differently in several of our files	
@@ -705,14 +671,9 @@ func_80092F74_t		members differ from the ledger's (names or order or count)
 func_80092F74_t2		no struct of that name in our tree	
 func_80093914_t		no struct of that name in our tree	
 func_80093914_t2		no struct of that name in our tree	
-func_800962E4_t	unk0	confidence low (deferred)	opaque0
-func_800962E4_t	unk2	confidence low (deferred)	opaque2
-func_800962E4_t	unk4	confidence low (deferred)	opaque4
 func_800962E4_t	unk6	confidence low (deferred)	reserved6
-func_800962E4_t	unk8	confidence low (deferred)	opaque8
 func_800962E4_t	unk9	confidence low (deferred)	reserved9
 func_800962E4_t	unkA	confidence low (deferred)	reservedA
-func_800962E4_t	unkB	confidence low (deferred)	opaqueB
 func_800962E4_t	unkC	confidence low (deferred)	reservedC
 func_800962E4_t	unkE	confidence low (deferred)	reservedE
 func_800962E4_t	unkF	confidence low (deferred)	reservedF
@@ -730,7 +691,6 @@ func_800A1108_t	unkC	confidence low (deferred)	reservedC
 func_800A1DE8_t		no struct of that name in our tree	
 func_800A3054_t		no struct of that name in our tree	
 func_800A6660_t	unk0	confidence low (deferred)	reserved0
-func_800A6660_t	unk6	confidence med (deferred)	restartTurn
 func_800A6798_t		no struct of that name in our tree	
 func_800AAE9C_t		no struct of that name in our tree	
 func_800AB358_t		no struct of that name in our tree	
@@ -764,21 +724,14 @@ func_800C1564_t	unk1	confidence low (deferred)	opaque1
 func_800C1564_t	unk2	confidence med (deferred)	angle
 func_800C1564_t	unk4	confidence med (deferred)	scale
 func_800C1564_t	unk8	type differs from the ledger's (ours SVECTOR, theirs short[4])	position
-func_800C4650_t	unk0	confidence low (deferred)	opaque0
 func_800C4650_t	unk6	confidence low (deferred)	reserved6
 func_800C4650_t	unk7	confidence low (deferred)	reserved7
 func_800C4650_t	unk8	confidence low (deferred)	reserved8
-func_800C4650_t	unk9	confidence low (deferred)	opaque9
-func_800C4650_t	unkA	confidence low (deferred)	opaqueA
 func_800C4650_t	unkB	confidence low (deferred)	reservedB
 func_800C4794_t	vec	not a placeholder name (already descriptive: left)	vector
 func_800C56C0_t		no struct of that name in our tree	
 func_800C56C0_t2		no struct of that name in our tree	
 func_800C5798_t		members differ from the ledger's (names or order or count)	
-func_800CCE10_t	unk0_0	not a placeholder name (already descriptive: left)	x
-func_800CCE10_t	unk0_12	not a placeholder name (already descriptive: left)	y
-func_800CCE10_t	unk0_24	not a placeholder name (already descriptive: left)	alignment
-func_800CCE10_t	unk0_26	not a placeholder name (already descriptive: left)	opaque3Bit2
 func_800CFAAC_t		no struct of that name in our tree	
 func_800CFE1C_t	unk0	confidence low (deferred)	reserved0
 func_800CFE1C_t	unk2	confidence low (deferred)	reserved2
@@ -795,19 +748,14 @@ func_800D0548_arg0	unk10	confidence low (deferred)	reserved10
 func_800D0548_arg1		members differ from the ledger's (names or order or count)	
 func_800D0B30_t		members differ from the ledger's (names or order or count)	
 func_800D0B30_t2	unk0	confidence low (deferred)	reserved0
-func_800D0B30_t2	unk10	confidence med (deferred)	translation
-func_800D0B30_t2	unk20	confidence med (deferred)	scale
 func_800D0B30_t2	unk30	confidence low (deferred)	reserved30
 func_800D0B30_t2	unk4	confidence low (deferred)	reserved4
-func_800D0B30_t2	unk48	confidence med (deferred)	local
 func_800D0B30_t2	unk5C	confidence low (deferred)	reserved68
 func_800D0B30_t2	unk60	confidence low (deferred)	reserved6C
 func_800D0B30_t2	unk64	confidence low (deferred)	reserved70
-func_800D0B30_t2	unk8	confidence med (deferred)	rotationOffset
 func_800D0C60_t		members differ from the ledger's (names or order or count)	
 func_800D2904_curves		a member of ours could not be read	
 func_800D2904_t		members differ from the ledger's (names or order or count)	
-func_800D4910_t	unk8	confidence med (deferred)	rendererState
 func_800D52A4_t		no struct of that name in our tree	
 func_800D52A4_t2		no struct of that name in our tree	
 func_800D55A4_t		no struct of that name in our tree	
@@ -824,13 +772,7 @@ func_800D57FC_t2	unk0_0	not a placeholder name (already descriptive: left)	reser
 func_800D57FC_t2	unk0_4	not a placeholder name (already descriptive: left)	curve
 func_800D5A98_t		no struct of that name in our tree	
 func_800D5A98_t2		no struct of that name in our tree	
-func_800D5D74_t	unk0_0	not a placeholder name (already descriptive: left)	frame
-func_800D5D74_t	unk0_21	not a placeholder name (already descriptive: left)	opaque2Bit5
-func_800D5D74_t	unk0_27	not a placeholder name (already descriptive: left)	reserved3Bit3
-func_800D5D74_t	unk0_9	not a placeholder name (already descriptive: left)	opaque1Bit1
-func_800D5D74_t	unk4	confidence low (deferred)	opaque4
 func_800D6048_t	unk0	confidence low (deferred)	reserved0
-func_800D6048_t	unk10	type differs from the ledger's (ours D_800F53B8_t3_2[16], theirs actionEffectTarget[16])	reserved10
 func_800D6310_t	unk0	confidence med (deferred)	frame
 func_800D6310_t	unk2	confidence low (deferred)	duration
 func_800D6310_t	unk4	confidence med (deferred)	red
@@ -838,9 +780,6 @@ func_800D6310_t	unk5	confidence med (deferred)	green
 func_800D6310_t	unk6	confidence med (deferred)	blue
 func_800D6310_t	unk7	confidence low (deferred)	mode
 func_800D6508_t		no struct of that name in our tree	
-func_800D6894_t	unk0	confidence med (deferred)	frame
-func_800D6894_t	unk2	confidence low (deferred)	opaque2
-func_800D6894_t	unk3	confidence low (deferred)	opaque3
 func_800D6A18_t	unk0_0	not a placeholder name (already descriptive: left)	frame
 func_800D6A18_t	unk0_9	not a placeholder name (already descriptive: left)	reserved1Bit1
 func_800D6A18_t	unk2	confidence low (deferred)	reserved2
@@ -863,20 +802,14 @@ func_800DEB10_t		members differ from the ledger's (names or order or count)
 func_800DEB10_t2		no struct of that name in our tree	
 func_800DEEA4_t		members differ from the ledger's (names or order or count)	
 func_800DEEA4_t2		no struct of that name in our tree	
-func_800DFA54_t	unk0	confidence low (deferred)	opaque0
-func_800DFA54_t	unk1	confidence low (deferred)	opaque1
-func_800DFA54_t	unk2	confidence low (deferred)	opaque2
 func_800E0850_t		no struct of that name in our tree	
 func_800E1238_t		members differ from the ledger's (names or order or count)	
 func_800E5568_t	rangeX	not a placeholder name (already descriptive: left)	reserved0
 func_800E5698_t		no struct of that name in our tree	
 func_800E5698_t2	unk0	confidence low (deferred)	reserved0
-func_800E5698_t2	unk38	confidence low (deferred)	opaque38
 func_800E5A74_t	unk0	confidence low (deferred)	reserved0
-func_800E5A74_t	unk4	confidence low (deferred)	opaque4
 func_800E78F4_t		no struct of that name in our tree	
 func_800E78F4_t2	unk0	confidence low (deferred)	reserved0
-func_800E78F4_t2	unk4	confidence low (deferred)	reserved4
 func_800FA098_arg0		no struct of that name in our tree	
 func_800FA098_arg1		no struct of that name in our tree	
 func_800FA098_arg3	unk0	confidence low (deferred)	opaque0
@@ -915,7 +848,6 @@ limbEffects_t	value1	not a placeholder name (already descriptive: left)	opaque2
 mcdata_t	_dirEntBuf	not a placeholder name (already descriptive: left)	directoryEntry
 mcdata_t	locationCluts	not a placeholder name (already descriptive: left)	locationPalettes
 mcdata_t	saveFileInfo	not a placeholder name (already descriptive: left)	fileHeaders
-mcdata_t	unk400	confidence med (deferred)	fileIconPalettes
 mcdata_t	unk4E0	confidence med (deferred)	fileIconBitmaps
 mcdata_t	unk860	confidence low (deferred)	reserved860
 mcdata_t	unkBE0	confidence low (deferred)	reservedBE0
@@ -997,15 +929,8 @@ obstructionState		no struct of that name in our tree
 obstructionVector	pad	not a placeholder name (already descriptive: left)	reserved6
 pFileBlock2		members differ from the ledger's (names or order or count)	
 pFileBlock5		members differ from the ledger's (names or order or count)	
-pFileBlock9	unk0	confidence med (deferred)	gravityRange
 pFileBlock9	unk10	confidence low (deferred)	reserved10
 pFileBlock9	unk11	confidence low (deferred)	reserved11
-pFileBlock9	unk12	confidence med (deferred)	gravityCurve
-pFileBlock9	unk13	confidence med (deferred)	dragCurve
-pFileBlock9	unk14	confidence low (deferred)	frameCount
-pFileBlock9	unk15	confidence med (deferred)	transformCount
-pFileBlock9	unk16	confidence med (deferred)	timelineIds
-pFileBlock9	unkC	confidence med (deferred)	dragRange
 pFileTexture		no struct of that name in our tree	
 pFileTextureInfo		no struct of that name in our tree	
 p_file_t	data	not a placeholder name (already descriptive: left)	blocks
@@ -1137,8 +1062,6 @@ vs_battle_actor4	unk0	type differs from the ledger's (ours char[sizeof(vs_battle
 vs_battle_actor_dat		members differ from the ledger's (names or order or count)	
 vs_battle_actor_dat2		members differ from the ledger's (names or order or count)	
 vs_battle_actor_unk8C0	id	not a placeholder name (already descriptive: left)	actionId
-vs_battle_actor_unk8C0	unk2_4	not a placeholder name (already descriptive: left)	effectModelId
-vs_battle_actor_unk8C0	unk3	confidence low (deferred)	opaque3
 vs_battle_backgroundLayout	unk8	confidence low (deferred)	reserved08
 vs_battle_backgroundTile	colors	not a placeholder name (already descriptive: left)	cornerColors
 vs_battle_backgroundTile	uv	not a placeholder name (already descriptive: left)	textureRect
@@ -1187,10 +1110,6 @@ vs_battle_movementPosition	raw	not a placeholder name (already descriptive: left
 vs_battle_movementPosition	raw	not a placeholder name (already descriptive: left)	word
 vs_battle_movementPosition	raw	not a placeholder name (already descriptive: left)	word
 vs_battle_objectData		members differ from the ledger's (names or order or count)	
-vs_battle_objectData_flags	unk0_0	not a placeholder name (already descriptive: left)	tileX
-vs_battle_objectData_flags	unk0_16	not a placeholder name (already descriptive: left)	tileZ
-vs_battle_objectData_flags	unk0_24	not a placeholder name (already descriptive: left)	height
-vs_battle_objectData_flags	unk0_8	not a placeholder name (already descriptive: left)	direction
 vs_battle_prim	p0	not a placeholder name (already descriptive: left)	reserved0
 vs_battle_prim	p1	not a placeholder name (already descriptive: left)	reserved1
 vs_battle_prim	p2	not a placeholder name (already descriptive: left)	reserved2
@@ -1204,17 +1123,8 @@ vs_battle_texInfo_t	clut1	not a placeholder name (already descriptive: left)	alt
 vs_battle_texInfo_t	refCount	not a placeholder name (already descriptive: left)	referenceCount
 vs_battle_texInfo_t	tpage	not a placeholder name (already descriptive: left)	texturePage
 vs_battle_textBox		members differ from the ledger's (names or order or count)	
-vs_battle_textBox_fields	unk0_0	not a placeholder name (already descriptive: left)	kind
-vs_battle_textBox_fields	unk0_12	not a placeholder name (already descriptive: left)	framePart
-vs_battle_textBox_fields	unk0_24	not a placeholder name (already descriptive: left)	speakerTexture
-vs_battle_textBox_fields	unk0_31	not a placeholder name (already descriptive: left)	opaque3Bit7
-vs_battle_textBox_fields	unk0_4	not a placeholder name (already descriptive: left)	openStyle
-vs_battle_textBox_fields	unk0_6	not a placeholder name (already descriptive: left)	alignment
-vs_battle_textBox_fields	unk0_8	not a placeholder name (already descriptive: left)	frameShape
 vs_battle_uiArmor	unk88	confidence med (deferred)	affinityModifiers
-vs_battle_uiArmor	unk99	confidence low (deferred)	opaque99
 vs_battle_uiArmor	unk9B	confidence low (deferred)	reserved9B
-vs_battle_uiEquipment	unk14	confidence low (deferred)	opaque14
 vs_battle_uiEquipment	wepId	not a placeholder name (already descriptive: left)	weaponModelId
 vs_battle_uiEquipment_limb		members differ from the ledger's (names or order or count)	
 vs_battle_uiMisc	unk3	confidence low (deferred)	reserved03
@@ -1306,7 +1216,6 @@ vs_main_flags_t	unkA7	confidence low (deferred)	opaqueA7
 vs_main_flags_t	unkA8	confidence low (deferred)	opaqueA8
 vs_main_flags_t	unkA9	confidence low (deferred)	reservedA9
 vs_main_flags_t	unkAA	confidence low (deferred)	reservedAA
-vs_main_flags_t	unkAC	confidence low (deferred)	opaqueAC
 vs_main_flags_t	unkB	confidence low (deferred)	reservedB
 vs_main_flags_t	unkB5	confidence low (deferred)	opaqueB5
 vs_main_flags_t	unkBA	confidence low (deferred)	reservedBA
@@ -1315,7 +1224,6 @@ vs_main_flags_t	unkBC	confidence low (deferred)	reservedBC
 vs_main_flags_t	unkBD	confidence low (deferred)	reservedBD
 vs_main_flags_t	unkBE	confidence low (deferred)	reservedBE
 vs_main_flags_t	unkBF	confidence low (deferred)	reservedBF
-vs_main_flags_t	unkC	confidence low (deferred)	opaqueC
 vs_main_flags_t	unkC0	confidence low (deferred)	reservedC0
 vs_main_flags_t	unkC1	confidence low (deferred)	reservedC1
 vs_main_flags_t	unkC2	confidence low (deferred)	reservedC2
@@ -1324,19 +1232,15 @@ vs_main_flags_t	unkC8	confidence low (deferred)	reservedC8
 vs_main_flags_t	unkC9	confidence low (deferred)	reservedC9
 vs_main_flags_t	unkCA	confidence low (deferred)	reservedCA
 vs_main_flags_t	unkCB	confidence low (deferred)	reservedCB
-vs_main_flags_t	unkD	confidence low (deferred)	opaqueD
 vs_main_flags_t	unkD2	confidence low (deferred)	reservedD2
-vs_main_flags_t	unkE	confidence low (deferred)	opaqueE
 vs_main_flags_t	unkF	confidence low (deferred)	reservedF
 vs_main_flags_t	verbenaSigilUsed	not a placeholder name (already descriptive: left)	reserved398
 vs_main_inventoryBlade	unk10_5	not a placeholder name (already descriptive: left)	reserved10Bit5
 vs_main_inventoryBlade	unk11	confidence low (deferred)	reserved11
-vs_main_inventoryBlade	unk12	confidence low (deferred)	opaque12
 vs_main_inventoryGem	unk3	confidence low (deferred)	reserved3
 vs_main_inventoryShield	unk2	confidence low (deferred)	reserved2
 vs_main_scoredata_t	unk10	confidence low (deferred)	reserved10
 vs_main_scoredata_t	unk8A	confidence low (deferred)	reserved8A
-vs_main_settings_t	unk0_0	not a placeholder name (already descriptive: left)	reserved0Bit0
 vs_main_sfxContext		members differ from the ledger's (names or order or count)	
 vs_main_statusEffectParams_t		no struct of that name in our tree	
 vs_menu_container	data	not a placeholder name (already descriptive: left)	items

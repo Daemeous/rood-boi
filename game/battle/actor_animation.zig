@@ -18,7 +18,7 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
     if (psx.bitsAt(c_int, &actor._bits_routePhase, 0).* & 0x1000000 != 0) {
         return 0;
     }
-    psx.setBits(actor, "unk5AC_16", 0);
+    psx.setBits(actor, "animationEventFlag", 0);
     if (psx.bitsAt(c_int, &actor._bits_routePhase, 0).* & 0x800000 != 0) {
         c.vs_actors_restartActorAnimationEvents(@ptrCast(actor));
     }

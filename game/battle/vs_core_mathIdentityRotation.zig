@@ -5,9 +5,9 @@ const v = @import("views_5BF94");
 /// Initialises the record's scale-like fields (0x1000 = one) and clears the other two.
 pub fn vs_core_mathIdentityRotation(arg0: ?*v.func_800CFE98_t) callconv(.c) void {
     const r = arg0.?;
-    r.unk10 = 0x1000;
-    r.unk8 = 0x1000;
-    r.unk0 = 0x1000;
-    r.unkC = 0;
-    r.unk4 = 0;
+    r.rotationZZAndPad = 0x1000;
+    r.rotationYYAndYZ = 0x1000;
+    r.rotationXXAndXY = 0x1000;
+    r.rotationZXAndZY = 0;
+    r.rotationXZAndYX = 0;
 }

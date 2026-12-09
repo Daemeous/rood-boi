@@ -25,7 +25,7 @@ typedef struct {
     char costType : 3;
     char unk10_5 : 3;
     char unk11;
-    u_short unk12;
+    u_short recoveryDelay;
     vs_battle_range_t range;
     signed char classes[8];
     signed char affinities[8];

@@ -1,10 +1,10 @@
 //! The packet cursor and the ordering table (vs_scratch, pc/src/game/include/scratch.h), for natives whose module
-//! has no view of it: unk0 is where the next packet is built, unk4 the ordering table's base, unk8 and unkC the
+//! has no view of it: nextPrim is where the next packet is built, depthOt the ordering table's base, frontOt and unkC the
 //! tables the menus link into. Real pointers, in a global defined in 146C.c.
 pub const Scratch = extern struct {
-    unk0: ?*anyopaque,
-    unk4: ?*anyopaque,
-    unk8: ?*anyopaque,
+    nextPrim: ?*anyopaque,
+    depthOt: ?*anyopaque,
+    frontOt: ?*anyopaque,
     unkC: ?*anyopaque,
 };
 

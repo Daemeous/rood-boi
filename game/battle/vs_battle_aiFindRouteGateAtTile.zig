@@ -20,13 +20,13 @@ pub fn vs_battle_aiFindRouteGateAtTile(_: c_int, arg1: c_uint, arg2: c_int) call
         const e = psx.at(table, first);
         // i >> 1 is 0..3: within sp10's four entries.
         const j: usize = @intCast(i >> 1);
-        if (@as(c_int, psx.conv(u8, arg1)) == @as(c_int, psx.getBits(e, "unk0_0")) and
-            @as(c_int, psx.conv(u8, arg1 >> 16)) == @as(c_int, psx.getBits(e, "unk0_5")))
+        if (@as(c_int, psx.conv(u8, arg1)) == @as(c_int, psx.getBits(e, "tileX")) and
+            @as(c_int, psx.conv(u8, arg1 >> 16)) == @as(c_int, psx.getBits(e, "tileZ")))
         {
             const m = &sp10[j];
             const next = psx.at(table, i * 2 + 1);
-            if (@as(c_int, psx.getBits(next, "unk0_0")) == @as(c_int, m.unk0) >> 7 and
-                @as(c_int, psx.getBits(next, "unk0_5")) == @as(c_int, m.unk2) >> 7)
+            if (@as(c_int, psx.getBits(next, "tileX")) == @as(c_int, m.x) >> 7 and
+                @as(c_int, psx.getBits(next, "tileZ")) == @as(c_int, m.z) >> 7)
             {
                 return i;
             }

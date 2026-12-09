@@ -1,7 +1,7 @@
 /* The menus' flat and shaded primitives as typed draw items (pc/src/draw_items.h), for the screens that built them
  * as packets by hand. Each takes the words the packet had: colours as 0xBBGGRR (a code in the top byte is ignored), places
  * as x in the low half and y in the high, the draw mode as the GP0 E1 word (vs_getTpage). `depth` is the ordering-table
- * slot the packet was linked at, in words from vs_scratch.unk4 (unk8 is -16): the item takes its place there by a
+ * slot the packet was linked at, in words from vs_scratch.depthOt (unk8 is -16): the item takes its place there by a
  * marker, as the packet did. */
 #ifndef VS_MENU_ITEM_H
 #define VS_MENU_ITEM_H
@@ -111,7 +111,7 @@ static inline void vs_menu_sprite(int depth, int mode, int semi, int raw, unsign
     item->u[0] = (unsigned char)u, item->v[0] = (unsigned char)v;
 }
 
-/* The slot a packet linked at `ot` is, as a depth: words from vs_scratch.unk4. */
+/* The slot a packet linked at `ot` is, as a depth: words from vs_scratch.depthOt. */
 static inline int vs_menu_depth(const void* ot) { return (int)((const unsigned*)ot - (const unsigned*)vs_scratch_menu()->orderingTable); }
 
 /* A shaded line between two points, drawn in `mode`, with the E1 word `after` left as the draw mode (0: it is left as it was). */

@@ -8,14 +8,14 @@
 
 void vs_setScreenBlurDepth(int arg0)
 {
-    vs_effects_screenEffectOverlay->unk2 = arg0;
-    if (vs_effects_screenEffectOverlay->unk1 == 0) {
+    vs_effects_screenEffectOverlay->blurDepth = arg0;
+    if (vs_effects_screenEffectOverlay->blurActive == 0) {
         if (arg0 != 0) {
-            vs_effects_screenEffectOverlay->unk1 = 1U;
+            vs_effects_screenEffectOverlay->blurActive = 1U;
             vs_render_reserveTexturePages(0x1B, 5, 6);
         }
     } else if (arg0 == 0) {
-        vs_effects_screenEffectOverlay->unk1 = 0U;
+        vs_effects_screenEffectOverlay->blurActive = 0U;
         vs_render_retireTexturePages(0x1B, 5, 6);
     }
 }
@@ -81,7 +81,7 @@ void vs_effects_drawScreenBlur(void)
 
     /* The picture's own screen area (the sprites above draw in it) and, drawn last, the display's again: items drawn in
      * the reverse of the order they are made in, so the last is made first. */
-    var_s0 = vs_effects_screenEffectOverlay->unk2 - 3;
+    var_s0 = vs_effects_screenEffectOverlay->blurDepth - 3;
     vs_battle_maskItem(temp_s4 + var_s0, 1);
     vs_battle_tileFlatItem(temp_s4 + var_s0, 0, 0, 0, 0x140 | (0xE0 << 16));
     vs_battle_areaItem(temp_s4 + var_s0, 704, 256, 320, 224, 1, 704, 256);
@@ -94,6 +94,6 @@ void vs_effects_drawScreenBlur(void)
 
 void vs_effects_setScreenLensDistortion(short arg0, short arg1)
 {
-    vs_effects_screenEffectOverlay->unk4 = arg0;
-    vs_effects_screenEffectOverlay->unk6 = arg1;
+    vs_effects_screenEffectOverlay->lensZoom = arg0;
+    vs_effects_screenEffectOverlay->lensDistortion = arg1;
 }

@@ -16,9 +16,9 @@ pub fn vs_field_updateCameraTileConstraint(arg0: c_int, arg1: ?*v.func_8006EBF8_
         var_a2 = psx.conv(c_int, temp_v0 >> 16);
     } else {
         const f = arg1.?;
-        var_a0 = psx.getBits(f, "unk0_0");
-        var_a1 = psx.getBits(f, "unk0_16");
-        var_a2 = @as(c_int, psx.getBits(f, "unk0_8"));
+        var_a0 = psx.getBits(f, "tileX");
+        var_a1 = psx.getBits(f, "tileZ");
+        var_a2 = @as(c_int, psx.getBits(f, "tileLayer"));
     }
 
     const room = c.vs_field_collisionCellAt(psx.conv(c_uint, var_a0), psx.conv(c_uint, var_a1), var_a2);
@@ -26,9 +26,9 @@ pub fn vs_field_updateCameraTileConstraint(arg0: c_int, arg1: ?*v.func_8006EBF8_
     if ((tile.occlusionAndFloorFlags & 1) != 0) {
         const f = arg1.?;
         _ = c.vs_field_applyCameraGeometryOcclusion(
-            @as(c_int, psx.getBits(f, "unk0_0")),
-            @as(c_int, psx.getBits(f, "unk0_16")),
-            @as(c_int, psx.getBits(f, "unk0_8")),
+            @as(c_int, psx.getBits(f, "tileX")),
+            @as(c_int, psx.getBits(f, "tileZ")),
+            @as(c_int, psx.getBits(f, "tileLayer")),
             @intFromBool(v.g.vs_battle_cameraCurrentSpherical().initialDistance == 0x900),
         );
         return;
