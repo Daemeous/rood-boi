@@ -130,12 +130,12 @@ static void place_clone(pc_ui_model_host* h)
     h->spot.vx = h->spot.vy = h->spot.vz = 0;
     if (!clone || !actor)
         return;
-    h->spot.vx = actor->unk0.position.vx;
-    h->spot.vy = actor->unk0.position.vy;
-    h->spot.vz = actor->unk0.position.vz;
-    clone->unk0.position.vx = h->spot.vx;
-    clone->unk0.position.vy = h->spot.vy;
-    clone->unk0.position.vz = h->spot.vz;
+    h->spot.vx = actor->instance.position.vx;
+    h->spot.vy = actor->instance.position.vy;
+    h->spot.vz = actor->instance.position.vz;
+    clone->instance.position.vx = h->spot.vx;
+    clone->instance.position.vy = h->spot.vy;
+    clone->instance.position.vz = h->spot.vz;
 }
 
 /* The game's rim: vs_menu_frameworkResetActorPreviewPose gives the preview a second copy of itself
@@ -172,7 +172,7 @@ void pc_ui_model_host_place(pc_ui_model_host* h)
 static int ot_model; /* this tick's ordering table holds the tile (and the model): pc_ui_ashley_ot_model */
 void pc_ui_model_host_clear_behind(void)
 {
-    unsigned* back = (unsigned*)((char*)vs_scratch.unk4 + 0x1FF4); /* (an item placed in the table's back slot) */
+    unsigned* back = (unsigned*)((char*)vs_scratch.depthOt + 0x1FF4); /* (an item placed in the table's back slot) */
     int r, g, b;
 
     pc_ui_theme_ground_rgb(&r, &g, &b);

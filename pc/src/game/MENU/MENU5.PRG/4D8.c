@@ -2610,7 +2610,7 @@ static void _pcPublishMap(vs_battle_scene* scene)
             int entered = ashley && k == vs_battle_doorEntered;
             int mapId;
 
-            if (p[3] != 0 && current && func_8010839C(p[3], room->zoneId, room->mapId) != 0) {
+            if (p[3] != 0 && current && vs_menu_mapShouldDrawDoorStateMarker(p[3], room->zoneId, room->mapId) != 0) {
                 pc_ui_map_frame_mark(i, p[0], PC_UI_MAP_MARK_LOCK, tags, 0, vs_main_stateFlags.doorLockStates[p[3]] & 1,
                     &_doors[_doors[(p[3] - 1) & 0x7F]]);
                 continue;

@@ -1315,7 +1315,7 @@ static void split_point(int side) /* the focused side's direction: the pointer f
     vs_menu_inventoryStorage_t* st = vs_menu_inventoryStorage;
     S.side = side;
     S.dir = side == 0;
-    vs_menuD_containerData = S.dir ? &st->unk105B0 : &st->unkC430;
+    vs_menuD_containerData = S.dir ? &st->gadgetBag : &st->container;
 }
 
 static void split_other(void) /* the other side's rows (no writes) */
@@ -1325,8 +1325,8 @@ static void split_other(void) /* the other side's rows (no writes) */
     vs_menu_inventoryStorage_t* st = vs_menu_inventoryStorage;
     pc_ctr c = ctx();
     int i, n, tab = tab_now(), cur;
-    c.src = S.dir ? &st->unkC430 : &st->unk105B0;
-    c.dst = S.dir ? &st->unk105B0 : &st->unkC430;
+    c.src = S.dir ? &st->container : &st->gadgetBag;
+    c.dst = S.dir ? &st->gadgetBag : &st->container;
     c.mode = !S.dir;
     n = pc_ctr_rows(&c, tab, category, slot, flags, PC_UI_CTR_ROWS);
     m->other_rows = n;
@@ -1371,11 +1371,11 @@ static void split_open(void) /* the session's start: the container's side, the w
      * move enters its direction (the same defragment), the hand-back defragments the container anyway and the bag's
      * lists are already whole (_copyInventoryToContainer). */
     for (i = 0; i < 7; ++i) {
-        pc_ctr_defragment(i, &st->unkC430);
-        pc_ctr_defragment(i, &st->unk105B0);
+        pc_ctr_defragment(i, &st->container);
+        pc_ctr_defragment(i, &st->gadgetBag);
     }
     if (tab_now() == 7)
-        vs_menu_frameworkMenuMemory.unkA0[0] = 1;
+        vs_menu_frameworkMenuMemory.containerCursors[0] = 1;
     split_point(S.side);
     split_list();
 }
@@ -1428,7 +1428,7 @@ static void split_tab(int tab)
         return;
     CHANGE_SFX();
     split_store_cursor();
-    vs_menu_frameworkMenuMemory.unkA0[0] = tab + 1;
+    vs_menu_frameworkMenuMemory.containerCursors[0] = tab + 1;
     split_list();
     pc_ui_ctr_state()->refusal[0] = 0;
 }
