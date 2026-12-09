@@ -25,7 +25,8 @@ Cases (A: ui_menus off, MENU9 by pad; B: native by pad; C: native by pointer):
              foe (sound 7): the cursor memories equal A's after every step;
              the sounds played equal A's; after Triangle: vs_field_isFieldRenderingEnabled,
              vs_battle_hudSlideOffset, currentMenu equal A's (closed). B alone: Circle on an
-             unlocked foe shows the hint only (no ZUD load, nothing delivered)
+             unlocked foe opens the viewer (nothing delivered to MENU9; the foe's model loads:
+             ui_bestiary_viewer_smoke.py has the viewer), Cross gives the heap back
   3 sweep    boundaries from the fresh fixture (chain tiers and 29 / 30,
              clear-time tiers, the cap, the rank's point thresholds on both
              sides, kills 4999 / 5000, attacks 499 / 500 / 4999 / 5000, chests
@@ -405,8 +406,8 @@ def story(s, check, dumps):
 
 
 def bestiary_unlocked(b, check):
-    """B: Circle on an unlocked foe: the hint only. Nothing delivered to MENU9 (currentMenu, MENU9's state),
-    no ZUD load (the CD queue and the heap's head unchanged), the cursor memory unchanged."""
+    """B: Circle on an unlocked foe opens the viewer. Nothing delivered to MENU9 (currentMenu, MENU9's state),
+    the cursor memory unchanged; Cross back to the list gives the foe's heap back (the heap's head as before)."""
     g = b.game
     b.fixture("fresh", 1, [0] * 8, kill_flags=[-1] * 26)
     b.open()
@@ -421,14 +422,20 @@ def bestiary_unlocked(b, check):
     def state():  # a ZUD load allocates from heapA: its head block unchanged
         return (g.data("heapA", 24), b.current_menu(), b.menu_state(), b.rd("vs_battle_menu9CursorMemory", 8),
                 b.played())
-    before = state()
+    def kept():  # what the viewer never touches: MENU9's state, the cursor memory
+        return state()[1:4]
+    before, kept0 = state(), kept()
     b.step("circle", None)
-    g.run(10)
-    after = state()
+    viewer = lambda: (b.score() or {}).get("viewer") or {}  # noqa: E731
+    shown = b.wait(lambda: viewer().get("model") == 2, 900, 2)
     sc = b.score()
-    check(unlocked and sc["hint"] and sc["mode"] == "bestiary" and before == after,
-          f"bestiary: Circle on an unlocked foe shows the hint only (hint {sc['hint']}, nothing loaded, "
-          f"currentMenu / MENU9 state / cursor memory / sounds unchanged: {before == after})")
+    check(unlocked and shown and viewer()["on"] and sc["mode"] == "bestiary" and kept() == kept0,
+          f"bestiary: Circle on an unlocked foe opens the viewer (model {viewer().get('model')}; currentMenu / "
+          f"MENU9 state / cursor memory unchanged: {kept() == kept0})")
+    b.step("cross", None)
+    b.wait(lambda: viewer().get("model") == 0, 300, 2)
+    after = state()
+    check(after[:4] == before[:4], f"bestiary: Cross back to the list: the heap's head as before ({after[0] == before[0]})")
     b.step("triangle", None)
     b.wait_closed()
 

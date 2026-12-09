@@ -2,16 +2,20 @@
 // strip: L1 / R1 are its sections). Top: the score and the Risk Breaker rank; under it the section strip
 // (Titles, Records, Time Attack, Bestiary, each with its count); then the page: Home's summary card and
 // the four sections, or a section's list and its detail card; the footer. Every rect, size and the lists'
-// rows are theme data (theme.json "score", ui::ScoreTheme), per layout width.
+// rows are theme data (theme.json "score", ui::ScoreTheme), per layout width. The Bestiary's viewer puts the
+// foe's live model (bestiary_bridge.c, drawn by the game) where the list goes, its card beside it.
 #include "ui/ui_draw_internal.h"
 #include "ui/ui_score.h"
 #include "ui/score_format.h"
 #include "ui/score_nav.h"
 #include "button_prompts.h"
+#include "view.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
+
+extern "C" unsigned pc_vsync_count(void) __attribute__((weak));
 
 namespace uidraw {
 namespace {
@@ -396,6 +400,37 @@ void draw_trials(const Frame& f, const ui::Theme& t, const ui::ScoreLayout& L, c
     text_right(f, fonts.data, st.time_size, x1, y - 4, on ? t.gold : t.dim, on ? s.trial_ref[i] : "--:--:--");
 }
 
+// The viewer's model as last published, when it is this foe's and fresh (the game side publishes every
+// top-level tick; a stale one is a session that ended).
+const pc_ui_score_viewer_model* viewer_model(int foe)
+{
+    const pc_ui_score_viewer_model* vm = pc_ui_score_viewer_model_get();
+    if (pc_vsync_count && pc_vsync_count() - vm->tick > 8)
+        return nullptr;
+    return vm->foe == foe ? vm : nullptr;
+}
+
+// The viewer's model column: the model shows through (no panel there); "Turn" under it, or why there is none.
+void viewer_column(const Frame& f, const ui::Theme& t, const pc_ui_score_view& v, Pointer& m, Hits& hits)
+{
+    float r[4];
+    pc_ui_score_model_rect(r);
+    m.hit(PC_UI_MOUSE_SCORE_PANEL, 1, r[0], r[1], r[0] + r[2], r[1] + r[3]);
+    hits.add("model", 0, r[0], r[1], r[0] + r[2], r[1] + r[3]);
+    const pc_ui_score_viewer_model* vm = viewer_model(v.foe);
+    const pc_ui_score_viewer_model* any = pc_ui_score_viewer_model_get();
+    float cx = r[0] + r[2] * 0.5f;
+    if (vm && vm->model == 2) {
+        turn_hint(f, t, cx, r[1] + r[3] * 0.94f);
+    } else if (!vm && any->foe < 0 && any->blocked != PC_UI_MODEL_OK) {
+        const char* note = any->blocked == PC_UI_MODEL_FREE_CAMERA ? "MODEL HIDDEN (FREE CAMERA)" : "MODEL UNAVAILABLE";
+        float nw = measure(f, fonts.label, 10, note, 0.3f);
+        text(f, fonts.label, 10, cx - nw * 0.5f, r[1] + r[3] * 0.5f - 5, t.dim, note, 0.3f);
+    } else {
+        spinner(f, cx, r[1] + r[3] * 0.5f, 8, t.ash);
+    }
+}
+
 void draw_bestiary(const Frame& f, const ui::Theme& t, const ui::ScoreLayout& L, const pc_ui_score& s,
     const pc_ui_score_view& v, Pointer& m, Hits& hits, ScreenOut& out)
 {
@@ -403,6 +438,10 @@ void draw_bestiary(const Frame& f, const ui::Theme& t, const ui::ScoreLayout& L,
     float y0 = L.content[0], y1 = L.content[1];
     float lx0 = L.bestiary_list[0], lx1 = L.bestiary_list[1];
     bool ok = s.mon_ok != 0;
+    bool viewer = v.viewer && ok && v.foe >= 0 && v.foe < PC_MON_ENEMIES;
+    if (viewer)
+        viewer_column(f, t, v, m, hits);
+    else
     list(f, t, 3, lx0, lx1, y0, y1, PC_MON_ENEMIES, v.focus, m, hits, ok, [&](int i, float ry, float rh, bool focus) {
         bool on = ok && s.mon[i].unlocked;
         float a = on ? 1.0f : st.locked_alpha;
@@ -427,7 +466,7 @@ void draw_bestiary(const Frame& f, const ui::Theme& t, const ui::ScoreLayout& L,
             t.dim);
         return;
     }
-    int i = v.focus;
+    int i = viewer ? v.foe : v.focus;
     bool on = s.mon[i].unlocked != 0;
     char no[24];
     std::snprintf(no, sizeof no, "No. %03d/078", i + 1);
@@ -443,14 +482,13 @@ void draw_bestiary(const Frame& f, const ui::Theme& t, const ui::ScoreLayout& L,
         y += st.line_gap;
         text(f, fonts.name, st.note_size, x0, y, t.ash, line);
     }
-    // the viewer is the original's (pass 1): Square opens MENU9 on its top menu, the Encyclopaedia row selected
-    if (v.hint && on) {
-        float hy = y1 - st.hint_y;
-        float gw = glyph(f, PC_PROMPT_SQUARE, st.glyph_size, x0, hy + st.glyph_size * 0.5f);
-        text(f, fonts.name, st.hint_size, x0 + gw + 10, hy, t.gold, "Original screen (Encyclopaedia)");
+    if (viewer) { // L1 / R1: the ring of unlocked foes (its own footer; the sections wait for Cross)
+        if (s.mon[i].next != i || s.mon[i].prev != i)
+            out.hint(PC_PROMPT_L1, PC_PROMPT_R1, "Foe", PC_UI_TAB_NEXT);
+        return;
     }
     out.hint(PC_PROMPT_L2, PC_PROMPT_R2, "Page", PC_UI_SUB_NEXT);
-    if (on && !v.hint)
+    if (on)
         out.hint(PC_PROMPT_CIRCLE, -1, "Viewer", PC_UI_CONFIRM);
 }
 
@@ -478,7 +516,10 @@ void draw_score(const Frame& f, const ui::Theme& t, float dt, Pointer& m, Screen
         draw_home(f, t, L, s, v, m, hits);
     } else {
         out.crumb += std::string(" > ") + SECTION_LABEL[v.section];
-        out.hint(PC_PROMPT_L1, PC_PROMPT_R1, "Section", PC_UI_TAB_NEXT);
+        if (v.viewer)
+            out.crumb += " > Viewer";
+        else
+            out.hint(PC_PROMPT_L1, PC_PROMPT_R1, "Section", PC_UI_TAB_NEXT);
         switch (v.mode) {
         case PC_UI_SCORE_TITLES:
             draw_titles(f, t, L, s, v, m, hits);
@@ -503,4 +544,26 @@ void draw_score(const Frame& f, const ui::Theme& t, float dt, Pointer& m, Screen
     out.hint(PC_PROMPT_TRIANGLE, -1, "Exit menu", PC_UI_EXIT);
 }
 
+bool bestiary_model_shown(float out[4])
+{
+    pc_ui_score_view v;
+    pc_ui_score_view_get(&v);
+    const pc_ui_score_viewer_model* vm = v.viewer ? viewer_model(v.foe) : nullptr;
+    if (!vm || vm->model != 2 || vm->rect[2] <= 0 || vm->rect[3] <= 0)
+        return false;
+    std::memcpy(out, vm->rect, sizeof vm->rect);
+    return true;
+}
+
 } // namespace uidraw
+
+// The viewer's model column: the Bestiary list's place in the content band, on the layout the game shows now
+// (bestiary_bridge.c reads it every tick, as the Ashley tab's pc_ui_draw_model_column).
+extern "C" void pc_ui_score_model_rect(float out[4])
+{
+    const ui::ScoreLayout& L = ui::theme().score.layout(pc_view_logical_w(pc_view_n()));
+    out[0] = L.bestiary_list[0];
+    out[1] = L.content[0];
+    out[2] = L.bestiary_list[1] - L.bestiary_list[0];
+    out[3] = L.content[1] - L.content[0];
+}

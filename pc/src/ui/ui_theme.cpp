@@ -144,6 +144,38 @@ bool score_key_set(ScoreTheme& s, const char* key, int index, float value)
     return false;
 }
 
+// "model": per kind ("ashley", "bestiary") its framing (model_host.h); missing keys keep their values,
+// numbers clamped to what the draw copes with.
+static bool model_parse(const prefab::Json& g, ModelFraming& out, std::string* error)
+{
+    static const char* const KINDS[PC_UI_MODEL_KINDS] = {"ashley", "bestiary"};
+    for (int k = 0; k < PC_UI_MODEL_KINDS; ++k) {
+        const prefab::Json* o = g.get(KINDS[k]);
+        if (!o)
+            continue;
+        pc_ui_model_framing& f = out.kind[k];
+        struct { const char* key; float* f; int* i; double lo, hi; } nums[] = {
+            {"fill", &f.fill, nullptr, 0.05, 1.5}, {"reference_height", &f.reference_height, nullptr, 4, 4000},
+            {"look_up", &f.look_up, nullptr, -1, 1}, {"yaw_start", nullptr, &f.yaw_start, 0, 4095},
+            {"pitch_max", nullptr, &f.pitch_max, 0, 1024}, {"distance_min", nullptr, &f.distance_min, 0, 65535},
+            {"distance_max", nullptr, &f.distance_max, 0, 65535}};
+        for (auto& n : nums)
+            if (const prefab::Json* v = o->get(n.key)) {
+                if (v->type != prefab::Json::Number || !std::isfinite(v->number)) {
+                    if (error)
+                        *error = std::string("model.") + KINDS[k] + "." + n.key + ": expected a number";
+                    return false;
+                }
+                double x = std::fmin(std::fmax(v->number, n.lo), n.hi);
+                if (n.f)
+                    *n.f = (float)x;
+                else
+                    *n.i = (int)std::lround(x);
+            }
+    }
+    return true;
+}
+
 bool theme_parse(const char* text, Theme& t, std::string* error)
 {
     prefab::Json root;
@@ -209,6 +241,9 @@ bool theme_parse(const char* text, Theme& t, std::string* error)
             }
     if (const prefab::Json* m = root.get("menu_model_light"))
         if (!menu_light_parse(*m, t.menu_light, error))
+            return false;
+    if (const prefab::Json* m = root.get("model"))
+        if (!model_parse(*m, t.model, error))
             return false;
     return true;
 }
@@ -500,7 +535,19 @@ void theme_json(std::string& j)
     hex("rule2", t.rule2, false);
     hex("dim", t.dim, false);
     hex("ash", t.ash, false);
-    j += "}";
+    static const char* const KINDS[PC_UI_MODEL_KINDS] = {"ashley", "bestiary"};
+    j += ",\"model\":{";
+    for (int k = 0; k < PC_UI_MODEL_KINDS; ++k) {
+        const pc_ui_model_framing& f = t.model.kind[k];
+        char m[256];
+        std::snprintf(m, sizeof m,
+            "%s\"%s\":{\"fill\":%g,\"reference_height\":%g,\"look_up\":%g,\"yaw_start\":%d,\"pitch_max\":%d,"
+            "\"distance_min\":%d,\"distance_max\":%d}",
+            k ? "," : "", KINDS[k], (double)f.fill, (double)f.reference_height, (double)f.look_up, f.yaw_start,
+            f.pitch_max, f.distance_min, f.distance_max);
+        j += m;
+    }
+    j += "}}";
 }
 
 void score_json(std::string& j)
@@ -558,6 +605,14 @@ extern "C" void pc_ui_theme_file_ground_rgb(int* r, int* g, int* b)
 
 // The ground colour's red, green and blue (0..255) for C (ashley_bridge.c
 // paints the model column's ground in it).
+// The live models' framing (model_host.h; theme.json "model"), for the game side's hosts.
+extern "C" void pc_ui_theme_model_framing(int kind, pc_ui_model_framing* out)
+{
+    if (kind < 0 || kind >= PC_UI_MODEL_KINDS)
+        kind = PC_UI_MODEL_KIND_ASHLEY;
+    *out = ui::theme().model.kind[kind];
+}
+
 extern "C" void pc_ui_theme_ground_rgb(int* r, int* g, int* b)
 {
     unsigned c = ui::theme().ground; // 0xAABBGGRR

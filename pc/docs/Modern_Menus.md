@@ -163,7 +163,8 @@ BATTLE `vs_menu_frameworkOpenChestStorageMenu`, MENU7 then MENUD). See "Containe
 `pc/docs/plans/2026-10-15-modern-menus-container.md`.
 Phase 7f: Score (pass 1). System > Score is native (MENU9.PRG never loads
 for it). See "Score" below. Plan: `pc/docs/plans/2026-10-15-modern-menus-score.md`.
-Plans: `pc/docs/plans/`. Next: phase 7+ (Title; the Score's enemy viewer), then the HUD.
+Plans: `pc/docs/plans/`. Next: phase 7+ (Title), then the HUD. The Score's Bestiary viewer (a
+foe's live model on the Ashley tab's model host) is in ("Score" below).
 
 | Phase | Screens |
 | --- | --- |
@@ -219,19 +220,52 @@ Intended differences from the original:
   close against MENU9's.
 - A click focuses its row through the canonical pair Down presses from
   (0, 0) would reach; the pad keeps MENU9's exact pairs.
-- No 3D in pass 1: Home has no Ashley pose; the Bestiary's model viewer is
-  the original's (Circle on an unlocked foe shows the hint "Original screen
-  (Encyclopaedia)"; Square opens MENU9 on its top menu with the
-  Encyclopaedia row selected, the list position kept with cursor memory
-  on). The camera backup MENU9 makes is never needed (nothing moves it).
+- Home has no Ashley pose.
 - L1 / R1 switch sections (MENU9 has no such shortcut; Home's row follows).
 
-Follow-ups: the native enemy viewer (after an original-path ZUD smoke on
-32-bit, 64-bit GL and Vulkan; shared menu-model code out of
-`ashley_bridge.c`, a 592C.c table for the heap pre-check, `vs_menu9_loadZud`
-/ `vs_menu9_freeZud`); Ashley's pose 33 on Home; preview on focus; the
-"score" group in the editor's schema (`rood_schema::add_kind`, on another
-branch).
+**The Bestiary's viewer.** Circle on an unlocked foe (sound 5, as MENU9's)
+shows the foe's live model where the list was, its card beside it, "Turn"
+under it: the right stick (the camera stick's settings) or a drag turns it,
+never on its own; L1 / R1 the previous / next unlocked foe (MON.BIN's ring,
+sound 11; the list's cursor memory stays, as MENU9's `_selectedEnemy` does),
+Cross back to the list (sound 6), Square MENU9 as anywhere. The game side is
+`bestiary_bridge.c`: the foe is loaded by MENU9's own loader
+(`vs_menu9_loadZud`, 57BC.c / 592C.c: the ZUD into the game heap, parsed into
+actor slot 1, and 16 for the two-part foes; MAINMENU's preview pose and the
+first animation), so model, weapon, shield, colours and camera distance are
+the Encyclopaedia's. Before a load starts: MAINMENU resident, the load queue
+and object loader free, actor slot 1 free (16 too for a two-part foe, else
+"MODEL UNAVAILABLE"), and the heap has one block for the file, the model
+buffer and a margin (`vs_menu9_zudHeapBytes`; else "MODEL UNAVAILABLE", tried
+again each tick). A load is never abandoned: when the viewer goes away
+during one (Cross, Triangle, a tab), it runs to its end and is freed then;
+the menu's result waits meanwhile (as for the Equipment screen's model
+reload), so an original screen never starts over a load. Another foe is a
+free then a load, the view kept (MENU9's states 25 / 26); a new viewer
+starts at MENU9's view. Slot 16 is released only for a foe that used it
+(MENU9 releases it always; outside its own menu a world actor could hold
+it). `ui_bestiary_viewer_smoke` checks it with MENU9's own viewer (ui_menus
+off) on the same build.
+
+The viewer and the Ashley tab share the **model host** (`model_host.c` /
+`.h`): the freeze (the world stopped, the field HUD's status line off, the
+window's resolution), the preview stood at Ashley's place without the game's
+rim copy, the turning, the back tile that tags the frame for the presenters
+(the kept world behind, the studio light `menu_model_light` on the model:
+one rig for both), the orbit camera and the framing. The framing is data:
+theme.json's `model` group, one block per kind (`ashley`, `bestiary`):
+
+| Key (`model.<kind>.`) | Ashley | Bestiary | Range | What |
+| --- | --- | --- | --- | --- |
+| `fill` | 0.8 | 0.8 | 0.05..1.5 | the model's height on screen as a share of the column's |
+| `reference_height` | 145 | 145 | 4..4000 | its height in PS1 lines at projection distance 512 from its record's menu camera distance (Ashley's measured on MENU4's Status) |
+| `look_up` | 0.09 | 0.09 | -1..1 | the outline's centre below the look-at point, a share of the height |
+| `yaw_start` | 2816 | 3328 | 0..4095 | the view's yaw when it starts (MENU4's `_xPos`; MENU9's `vy` 0x100 in the orbit's terms) |
+| `pitch_max` | 896 | 1024 | 0..1024 | the highest the view rises |
+| `distance_min`, `distance_max` | 0, 0 | 640, 6144 | 0..65535 | the orbit's radius (menu camera distance x 4) clamped, as MENU9 does (0: not clamped) |
+
+Follow-ups: Ashley's pose 33 on Home; preview on focus; the "score" and
+"model" groups in the editor's schema (`rood_schema::add_kind`).
 
 ## Container (phase 7e)
 
@@ -473,7 +507,7 @@ Prototype (private, placeholder data): the "Riskbreaker Menus" artifact.
 
 Screens not yet replaced open as the game's own screens from the shell:
 Workshop (assemble, gems, disassemble, rename, repair, combine), Container,
-Score's enemy model viewer, Map internals, Results, Title, Game over. They
+Map internals, Results, Title, Game over. They
 are replaced one by one later.
 
 ### System settings
