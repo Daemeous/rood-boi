@@ -886,6 +886,15 @@ static void graphics_panel()
             extern float pc_ui_glide_curve, pc_ui_glide_max;
             extern int pc_native_sphere; /* draw_items.c */
             bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0, menus = pc_interp_ui_menus != 0, text = pc_interp_ui_text != 0, map = pc_interp_ui_map != 0, fades = pc_interp_ui_fades != 0;
+            {
+                extern int pc_interp_ui_modern; /* project_settings.cpp */
+                bool modern = pc_interp_ui_modern != 0;
+                if (ImGui::Checkbox("Modern UI at the display's rate", &modern))
+                    pc_interp_ui_modern = modern;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The modern menus are drawn again for the images between two game fields (visual only; Vulkan,\n"
+                                      "with frame interpolation): off, they move once per field. Settings key interp_ui_modern.");
+            }
             if (ImGui::Checkbox("Classic UI at the display's rate", &master))
                 pc_interp_ui = master;
             if (ImGui::IsItemHovered())
@@ -2859,16 +2868,38 @@ extern "C" void pc_photo_format_draw(void) __attribute__((weak));
  * copied): the window's size as the last present left it, and a copy of the draw data for the renderer. */
 extern "C" void pc_vk_window_size(int* w, int* h);
 extern "C" void pc_vk_overlay_snapshot(void);
+extern "C" void pc_vk_overlay_phases_begin(const void* menus, int count);
+extern "C" void pc_vk_overlay_snapshot_phase(const void* menus, int k);
+extern "C" int pc_present_modern_phases(void); /* project_settings.cpp: interp_ui_modern, ui_modern_phases */
 extern "C" void pc_overlay_frame(int width, int height);
+/* The modern menus at the display's rate (interp_ui_modern): the pictures a field the last build asked for (1: the build alone), and
+ * how far (seconds) the menus' glides have already run past that build's time, which the next build's step leaves out. */
+static int modern_phases = 1;
+static double modern_ahead;
 extern "C" void pc_overlay_build(void)
 {
 #ifdef ROOD_VULKAN
     int w = 0, h = 0;
     pc_vk_window_size(&w, &h);
     uint64_t cost = pc_cost_begin();
+    modern_phases = 1;
     if (w > 0 && h > 0)
         pc_overlay_frame(w, h);
     pc_vk_overlay_snapshot();
+    /* The menus again, visual only, at k / n of the field on (the game's step: the simulated display's, else 59.94 Hz), each a
+     * picture the presenter shows for the images nearest that time (vk_overlay.cpp pc_vk_overlay_render). */
+    int n = modern_phases;
+    pc_vk_overlay_phases_begin(n > 1 && pc_ui_draw_phasable() ? pc_ui_draw_own_list() : nullptr, n);
+    if (n > 1 && pc_ui_draw_phasable()) {
+        double field = pc_window_ui_field_delta && pc_window_ui_field_delta() > 0 ? pc_window_ui_field_delta() : 1.0 / 59.94;
+        float step = (float)(field / n);
+        for (int k = 1; k < n; k++) {
+            if (!pc_ui_draw_phase(step))
+                break;
+            pc_vk_overlay_snapshot_phase(pc_ui_draw_own_list(), k);
+            modern_ahead += step;
+        }
+    }
     pc_cost_end(PC_COST_OVERLAY, cost);
 #endif
 }
@@ -2996,7 +3027,20 @@ extern "C" void pc_overlay_frame(int width, int height)
     if (pc_vk_on() && pc_window_ui_field_delta)
         ui_dt = pc_window_ui_field_delta();
 #endif
-    pc_ui_draw_frame((float)(ui_dt > 0 ? ui_dt : dt)); /* modern menus over the game picture */
+    float menu_dt = (float)(ui_dt > 0 ? ui_dt : dt);
+    int menu_phases = 1;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on()) {
+        /* interp_ui_modern: the menus in a list of their own (attached below, where the background list drew them), drawn again
+         * between this build and the next (pc_overlay_build); their glides ran on by modern_ahead already. */
+        menu_phases = pc_present_modern_phases();
+        if (menu_phases > 1)
+            menu_dt = menu_dt > (float)modern_ahead ? menu_dt - (float)modern_ahead : 0.0f;
+        modern_ahead = 0;
+        modern_phases = menu_phases;
+    }
+#endif
+    pc_ui_draw_frame_ex(menu_dt, menu_phases > 1); /* modern menus over the game picture */
     option_peek_readout(); /* the Option pages' preview: the row and its value, small, over the live view */
     if (!hide_hud)
         pc_savestate_notice_draw(); /* the save state slots' notice, unless a plugin drew it (the HUD pass) */
@@ -3009,6 +3053,8 @@ extern "C" void pc_overlay_frame(int width, int height)
         shader_error_banner();
 #endif
     ImGui::Render();
+    if (menu_phases > 1)
+        pc_ui_draw_attach(); /* (the menus' own list, after the background one) */
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
         return; /* vk_present.c records the draw data (pc_vk_overlay_render) */

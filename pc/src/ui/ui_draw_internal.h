@@ -43,6 +43,9 @@ std::string fit(const Frame& f, ImFont* font, float size, const char* str, float
 // ASCII and Latin-1 letters to capitals ("Léa Monde" -> "LÉA MONDE").
 std::string upper(const char* s);
 float approach(float cur, float target, float dt, float seconds);
+// The menus are being drawn again for an image between two builds (interp_ui_modern, pc_ui_draw_phase):
+// draw only; send, publish and change nothing outside the drawing's own glides.
+bool visual_pass();
 // The prompt icon of PS1 button `button` (PC_PROMPT_*) `size` high with its
 // left edge at x, centred on cy; returns its width (0: no icon). measure_only draws nothing.
 float glyph(const Frame& f, int button, float size, float x, float cy, bool measure_only = false,

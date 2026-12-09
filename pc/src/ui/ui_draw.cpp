@@ -209,6 +209,19 @@ int last_tab = -1;
 bool forced = false; // pc_ui_draw_pointer: the next frame's pointer
 Pointer forced_pointer;
 
+// The images between two overlay builds (interp_ui_modern, pc_ui_draw_phase): the menus are drawn again,
+// visual only, at the image's time. Such a pass reads no input and sends nothing: it takes the last full
+// build's pointer with its events spent (hover stays, clicks, moves and the wheel are not repeated).
+bool visual = false;
+Pointer phase_pointer;
+// The menus' own draw list when the presenter takes one picture of them per image (interp_ui_modern on
+// Vulkan): pc_ui_draw_attach puts it right after the background list, where they drew before.
+ImDrawList* own_list = nullptr;
+bool own_used = false;
+// What the last full build drew can be drawn again at an image's time (shown, not the Map frame: its
+// drag and wheel go to the game from inside the draw).
+bool phasable = false;
+
 } // namespace
 
 void uidraw::ensure_fonts(const ui::Theme& t) { load_fonts(t); }
@@ -284,7 +297,20 @@ namespace {
 
 // The pointer from ImGui's IO in layout units; nothing while an editor
 // window or widget has it, or while the shell is held (not ticked).
+Pointer read_pointer_live(const Frame& f);
 Pointer read_pointer(const Frame& f)
+{
+    if (visual) {
+        Pointer m = phase_pointer;
+        m.moved = m.clicked = m.right = false;
+        m.wheel = 0;
+        m.kind = PC_UI_MOUSE_NONE, m.index = 0;
+        return m;
+    }
+    phase_pointer = read_pointer_live(f);
+    return phase_pointer;
+}
+Pointer read_pointer_live(const Frame& f)
 {
     Pointer m;
     ImGuiIO& io = ImGui::GetIO();
@@ -317,7 +343,7 @@ Pointer read_pointer(const Frame& f)
 // from the keyboard or pad (or follow a list scrolling under it).
 void send_pointer(const Pointer& m)
 {
-    if (!m.ok)
+    if (!m.ok || visual)
         return;
     // the Loot screen (a direct session) has the pointer while it shows
     void (*mouse)(int, int, int, float) = pc_ui_loot_visible() ? pc_ui_loot_mouse : pc_ui_shell_mouse;
@@ -339,7 +365,7 @@ void send_pointer(const Pointer& m)
 // footer hint is its button's verb.
 void send_data_pointer(const Pointer& m)
 {
-    if (!m.ok)
+    if (!m.ok || visual)
         return;
     int kind = m.kind == PC_UI_MOUSE_BUTTON ? (int)PC_UI_MOUSE_DATA_BUTTON : m.kind;
     if (kind != PC_UI_MOUSE_NONE && kind != PC_UI_MOUSE_DATA_PANEL)
@@ -356,7 +382,7 @@ void send_data_pointer(const Pointer& m)
 // footer hint is its button's press.
 void send_container_pointer(const Pointer& m)
 {
-    if (!m.ok)
+    if (!m.ok || visual)
         return;
     int kind = m.kind == PC_UI_MOUSE_BUTTON ? (int)PC_UI_MOUSE_CTR_BUTTON : m.kind;
     if (kind != PC_UI_MOUSE_NONE && kind != PC_UI_MOUSE_CTR_PANEL)
@@ -445,6 +471,8 @@ struct Drag {
 } mouse_drag, rpc_drag;
 void drag_model(const Pointer& m, const float r[4])
 {
+    if (visual)
+        return; // (the full build turned the model)
     Drag& d = m.rpc ? rpc_drag : mouse_drag;
     bool inside = m.ok && m.x >= r[0] && m.x < r[0] + r[2] && m.y >= r[1] && m.y < r[1] + r[3];
     if (inside || d.on)
@@ -560,19 +588,95 @@ static void draw_frame(float dt);
 static const float AT_REST = 0.01f;
 static bool last_at_rest = true;
 
-extern "C" void pc_ui_draw_frame(float dt)
+// The menus' own list, empty, for this build (its clip and texture as ImGui sets up the background list's).
+static ImDrawList* begin_own_list()
 {
+    if (!own_list) {
+        own_list = IM_NEW(ImDrawList)(ImGui::GetDrawListSharedData());
+        own_list->_OwnerName = "##ModernMenus";
+    }
+    ImGuiViewport* viewport = ImGui::GetMainViewport();
+    own_list->_ResetForNewFrame();
+    own_list->_SetPixelDensity(viewport->FramebufferScale.x);
+    own_list->PushTexture(ImGui::GetIO().Fonts->TexRef);
+    own_list->PushClipRect(viewport->Pos, ImVec2(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y), false);
+    return own_list;
+}
+
+// A full build would draw a screen that can be drawn again at an image's time.
+static bool phasable_now()
+{
+    if (pc_option_peek_active && pc_option_peek_active())
+        return false;
+    if ((!pc_ui_shell_drawn() && !pc_ui_loot_visible() && !pc_ui_map_visible() && !pc_ui_data_visible()
+            && !pc_ui_container_visible())
+        || pc_gl_view[2] <= 0 || pc_gl_view[3] <= 0)
+        return false;
+    return !(pc_ui_map_visible() && !pc_ui_shell_drawn() && !pc_ui_loot_visible()); // (the Map frame: not again)
+}
+
+extern "C" void pc_ui_draw_frame_ex(float dt, int own)
+{
+    own_used = own != 0;
+    if (own_used)
+        begin_own_list();
+    phasable = own_used && phasable_now();
     uidraw::frame_motion = 0;
     draw_frame(dt);
     last_at_rest = uidraw::frame_motion <= AT_REST;
 }
 
+extern "C" void pc_ui_draw_frame(float dt) { pc_ui_draw_frame_ex(dt, 0); }
+
+bool uidraw::visual_pass() { return visual; }
+
 extern "C" int pc_ui_draw_at_rest(void) { return last_at_rest; }
+
+extern "C" int pc_ui_draw_phasable(void) { return phasable && own_used; }
+
+extern "C" const void* pc_ui_draw_own_list(void) { return own_used ? own_list : nullptr; }
+
+extern "C" int pc_ui_draw_phase(float dt)
+{
+    if (!phasable || !own_used || !own_list)
+        return 0;
+    begin_own_list();
+    float motion = uidraw::frame_motion;
+    visual = true;
+    draw_frame(dt);
+    visual = false;
+    uidraw::frame_motion = motion; // (pc_ui_draw_at_rest is the full build's)
+    own_list->_PopUnusedDrawCmd();
+    return 1;
+}
+
+extern "C" void pc_ui_draw_attach(void)
+{
+    if (!own_used || !own_list)
+        return;
+    ImDrawData* data = ImGui::GetDrawData();
+    if (!data || !data->Valid)
+        return;
+    int before = data->CmdLists.Size;
+    data->AddDrawList(own_list); // (nothing when it is empty)
+    if (data->CmdLists.Size == before)
+        return;
+    // Where the menus drew before: the first list after the background one (under the windows and the foreground).
+    const ImDrawList* background = ((ImGuiViewportP*)ImGui::GetMainViewport())->BgFgDrawLists[0];
+    int at = 0;
+    for (int i = 0; i < before; i++)
+        if (data->CmdLists[i] == background)
+            at = i + 1;
+    for (int i = data->CmdLists.Size - 1; i > at; i--)
+        data->CmdLists[i] = data->CmdLists[i - 1];
+    data->CmdLists[at] = own_list;
+}
 
 static void draw_frame(float dt)
 {
     // the System pages' save debounce (ui_settings.cpp): every frame, shell up or not
-    pc_ui_settings_tick(ImGui::GetTime());
+    if (!visual)
+        pc_ui_settings_tick(ImGui::GetTime());
     if (pc_option_peek_active && pc_option_peek_active())
         return; // the Option pages' preview: the menu steps aside for the live 3D view (option_peek.h)
     if ((!pc_ui_shell_drawn() && !pc_ui_loot_visible() && !pc_ui_map_visible() && !pc_ui_data_visible()
@@ -589,7 +693,7 @@ static void draw_frame(float dt)
     const ui::Theme& t = ui::theme();
     load_fonts(t);
     Frame f;
-    f.dl = ImGui::GetBackgroundDrawList();
+    f.dl = own_used ? own_list : ImGui::GetBackgroundDrawList();
     f.k = pc_gl_view[3] / 720.0f;
     f.W = pc_gl_view[2] / f.k;
     f.ox = (float)pc_gl_view[0];
