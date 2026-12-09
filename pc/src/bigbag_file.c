@@ -5,8 +5,7 @@
 #include "platform.h"
 #include "bigbag.h"
 
-int pc_memory_card_sidecar_path(int port, int file, char* out, int size);
-int pc_memory_card_read_file(int port, int file, unsigned offset, void* buf, unsigned size);
+int pc_native_save_file_path(int slot, int file, char* out, int size); /* memory_card.c */
 extern void pc_log(const char*);
 
 static pc_store scratch;
@@ -23,33 +22,103 @@ void pc_bigbag_log(const char* text)
 int pc_bigbag_path(int port, int file, char* out, int size)
 {
     char* dot;
-    if (!pc_memory_card_sidecar_path(port, file, out, size))
+    if (!pc_native_save_file_path(port, file, out, size))
         return 0;
-    /* beside the storage sidecar: <card>.container<file> -> <card>.bigbag<file> (card files), and with native saves
-     * <folder>/BASLUS-01040VAG<file>.container -> .bigbag */
-    dot = strrchr(out, '.');
-    if (!dot || strncmp(dot, ".container", 10) != 0)
+    dot = strrchr(out, '.'); /* <folder>/BASLUS-01040VAG<file>.json -> .bigbag */
+    if (!dot || strcmp(dot, ".json") != 0 || (int)(dot - out) + 8 > size)
         return 0;
-    if (dot[10])
-        snprintf(dot, (size_t)(size - (dot - out)), ".bigbag%d", file);
-    else
-        snprintf(dot, (size_t)(size - (dot - out)), ".bigbag");
+    strcpy(dot, ".bigbag");
     return 1;
+}
+
+static unsigned long long fnv_file(const char* path, long skip, int* ok)
+{
+    unsigned long long h = 0xCBF29CE484222325ull;
+    unsigned char buf[4096];
+    size_t n, i;
+    FILE* in = fopen(path, "rb");
+
+    *ok = 0;
+    if (!in)
+        return h;
+    if (skip && fseek(in, skip, SEEK_SET) != 0) {
+        fclose(in);
+        return h;
+    }
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
+        for (i = 0; i < n; ++i) {
+            h ^= buf[i];
+            h *= 0x100000001B3ull;
+        }
+        *ok = 1;
+    }
+    if (ferror(in))
+        *ok = 0;
+    fclose(in);
+    return h;
 }
 
 unsigned long long pc_bigbag_save_digest(int port, int file, int* ok)
 {
-    static unsigned char buf[0x10000]; /* a save file is 0x5C00 bytes */
-    unsigned long long h = 0xCBF29CE484222325ull;
-    int n = pc_memory_card_read_file(port, file, 0, buf, sizeof buf);
-    int i;
+    char path[1024];
+    *ok = 0;
+    if (!pc_native_save_file_path(port, file, path, sizeof path))
+        return 0;
+    return fnv_file(path, 0, ok);
+}
 
-    *ok = n > 0;
-    for (i = 0; i < n; ++i) {
-        h ^= buf[i];
+unsigned long long pc_bigbag_legacy_digest(int port, int file, int* ok)
+{
+    char path[1024];
+    char* dot;
+    *ok = 0;
+    if (!pc_native_save_file_path(port, file, path, sizeof path) || !(dot = strrchr(path, '.'))
+        || (size_t)(dot - path) + 6 > sizeof path)
+        return 0;
+    strcpy(dot, ".rsav"); /* the RSAV beside it (save_store.c's format: a 128-byte header, then the game's bytes,
+                           * which the old bag file's digest covered) */
+    return fnv_file(path, 128, ok);
+}
+
+static unsigned long long fnv_bytes(const void* data, size_t size)
+{
+    const unsigned char* p = (const unsigned char*)data;
+    unsigned long long h = 0xCBF29CE484222325ull;
+    size_t i;
+    for (i = 0; i < size; ++i) {
+        h ^= p[i];
         h *= 0x100000001B3ull;
     }
     return h;
+}
+
+/* memory_card.c converted an old save (a card file's or an RSAV's game bytes, `payload`) to the JSON `json_path`: a bag
+ * file written against those bytes, beside the storage sidecar (<card>.container<N> -> <card>.bigbag<N>,
+ * <folder>/<name>.container -> <name>.bigbag), is written again beside the JSON against the JSON. */
+void pc_bigbag_imported(const char* sidecar_path, const void* payload, unsigned size, const char* json_path,
+    const void* json, size_t length)
+{
+    static pc_bigbag bag;
+    char from[1100], to[1100];
+    const char* dot = strrchr(sidecar_path, '.');
+    const char* jdot = strrchr(json_path, '.');
+
+    if (!dot || strncmp(dot, ".container", 10) != 0 || !jdot || strcmp(jdot, ".json") != 0
+        || strlen(sidecar_path) + 8 > sizeof from || strlen(json_path) + 8 > sizeof to)
+        return;
+    snprintf(from, sizeof from, "%.*s.bigbag%s", (int)(dot - sidecar_path), sidecar_path, dot + 10);
+    snprintf(to, sizeof to, "%.*s.bigbag", (int)(jdot - json_path), json_path);
+    if (pc_bigbag_read(from, &bag) != 1)
+        return;
+    if (bag.save_digest != fnv_bytes(payload, size)) {
+        pc_bigbag_log("import: the old bag file is for another save: its items stay in storage");
+        return;
+    }
+    bag.save_digest = fnv_bytes(json, length);
+    if (pc_bigbag_write(to, &bag))
+        pc_bigbag_log("import: the bag file moved along with the save");
+    else
+        pc_bigbag_log("import: cannot write the bag file beside the JSON save");
 }
 
 /* little endian, field by field: "RBAG", u32 version, u32 in_store, u64 digest, 6 x u32 counts, then per item
