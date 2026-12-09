@@ -351,6 +351,10 @@ suites = ["display_rate_smoke", "particles_smoke", "render_jitter_smoke"]
 
 # ---- the classic UI's presenters (T2 slice 1: pc/docs/plans/2026-12-01-t2-display-rate.md) ----
 [[rule]]
+paths = ["pc/src/gpu_hw.c", "pc/src/hud/ui_damage.h", "pc/src/game/TITLE/TITLE.PRG/22C.c", "pc/tests/title_present_smoke.py"]
+suites = ["title_present_smoke"]
+
+[[rule]]
 paths = ["pc/src/gpu_hw.c", "pc/src/hw_cmd.c", "pc/src/hw_meter.h", "game/battle/pc/draw_menu_target_shape.zig", "game/common/sprite_item.zig"]
 suites = ["sphere_present_smoke", "wire_sphere_smoke"]
 

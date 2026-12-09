@@ -5850,6 +5850,7 @@ typedef struct {
     float palette[3]; /* palette_sum when it was recorded */
     int room_dim; /* the game advanced its room palette transform */
     float fade, fade_rect[4]; /* a screen fade's amount (0..1; record_fade) and where it covers */
+    uint64_t fade_order; /* the submission order of its last quad: text submitted before it is under the fade */
     int ui_count;
     pc_ui_record ui[PC_UI_RECORDS];
     int fade_triangles; /* the triangles of the fade quads among the frame's (a frame of nothing else draws only the fade: the title's 64 tiles) */
@@ -6258,9 +6259,12 @@ static void record_fade(float amount, const float rect[4])
         rec->fade_rect[k + 2] = fmaxf(rec->fade_rect[k + 2], fminf(rect[k + 2], 1.0f));
     }
     rec->fade = fabsf(amount) > fabsf(rec->fade) ? amount : rec->fade;
+    if (primitive_order > rec->fade_order)
+        rec->fade_order = primitive_order;
     rec->fade_triangles += amount < 0 ? 1 : 2; /* (the triangle, and its copy at far depth when it subtracts) */
 }
 static float present_fade, present_fade_rect[4]; /* the shown picture's (hw_target) */
+static uint64_t present_fade_order;
 static float fade_image; /* interp_ui_fades: the fade of the image being presented where it is not present_fade (the RPC and the header read present_fade: the game frame's) */
 static int fade_image_on, fade_picture;
 static float fade_world; /* with fade_picture: the level of the retained picture's 3D pixels (the fade is a level of the picture, not a step of it: screen_fade.h) */
@@ -7814,6 +7818,10 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
     float snap_delta[2] = { 0, 0 };
     float image_t = presenting_replay ? present_blend : 1.0f; /* (the phase list the image shows: the replay's, else the tick's) */
     run_refs_make(rect, view_w, drop, image_t);
+    /* The held text is drawn after the grade pass, which fades the picture: the text the game drew before its fade quad takes the same
+     * level (its colour scaled; the digits of the HUD stayed lit over a room exit's black). */
+    float text_fade = fade_image_on ? (fade_picture ? fade_world : fade_image) : present_fade;
+    text_fade = text_fade > 0.0f ? fminf(text_fade, 1.0f) : 0.0f;
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count ? &overlay[i] : NULL;
         if (o && (o->box[2] <= r[0] || o->box[0] >= r[0] + r[2] || o->box[3] <= r[1] || o->box[1] >= r[1] + r[3]
@@ -7842,6 +7850,10 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
         blend = o->blend;
         memcpy(clip, o->clip, sizeof clip);
         memcpy(v + n, o->v, sizeof o->v);
+        if (text_fade > 0.0f && o->order && o->order < present_fade_order)
+            for (int k = 0; k < 3; k++)
+                v[n + k].r = (uint8_t)(v[n + k].r * (1.0f - text_fade)), v[n + k].g = (uint8_t)(v[n + k].g * (1.0f - text_fade)),
+                v[n + k].b = (uint8_t)(v[n + k].b * (1.0f - text_fade));
         {
             /* Distance texels read only their CLUT: from the palette resource when it is current now, else the VRAM image (OpenGL: always). */
             unsigned key = (o->v[0].clut & 0x7fffu) | (unsigned)(pc_tex_depth(o->v[0].tpage) & 3) << 16;
@@ -7986,7 +7998,7 @@ static void close_frame(unsigned vsync)
         next->photo_placement_incomplete = 0;
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
-        next->fade = 0, next->fade_triangles = 0;
+        next->fade = 0, next->fade_triangles = 0, next->fade_order = 0;
         next->ui_count = 0;
         next->menu_model = 0;
         next->valid = 0;
@@ -8024,6 +8036,7 @@ static GLuint hw_target(void)
     int cut = cut_seen != pc_hw_history_cut; /* the first present after a skip */
     cut_seen = pc_hw_history_cut;
     present_fade = recordings[newest].fade; /* the newest frame's screen fade (interpolated below) */
+    present_fade_order = recordings[newest].fade_order;
     memcpy(present_fade_rect, recordings[newest].fade_rect, sizeof present_fade_rect);
     present_menu_model = recordings[newest].menu_model;
     present_world = recordings[newest].triangle_count > 0;
@@ -8561,23 +8574,32 @@ static void append_ui_glyphs(const ui_glyph_order* order, int gap)
     }
 }
 
+/* The title's 4:3 picture compresses about the middle of its draw area in a wider view, as the game's own sprites do. */
+static float title_menu_scale = 1.0f;
+
 static void title_menu_sprite(float x, float y, int w, int h, unsigned page,
     unsigned uv, int light, int semi)
 {
+    const float middle = shown_rect[2] * 0.5f;
     const pc_ui_cell cell = {
-        .x = x - shown_rect[0], .y = y - shown_rect[1], .w = (float)w, .h = (float)h,
+        .x = middle + (x - shown_rect[0] - middle) * title_menu_scale, .y = y - shown_rect[1],
+        .w = w * title_menu_scale, .h = (float)h,
         .u = uv & 255, .v = (uv >> 8) & 255, .tex_w = w, .tex_h = h,
         .tpage = page, .clut = uv >> 16, .bgr = (unsigned)light * 0x010101, .semi = semi,
     };
     ui_cell(&cell);
 }
 
-static void draw_title_menu(const pc_ui_title_menu* title, float time)
+static void draw_title_menu(const pc_ui_title_menu* title, float time, int narrowing)
 {
+    title_menu_scale = pc_view_k(narrowing);
     for (int i = 0; i < 2; ++i) {
         pc_ui_cell cell = title->background[i];
         cell.x += title->draw_x - shown_rect[0];
         cell.y += title->draw_y - shown_rect[1];
+        const float middle = shown_rect[2] * 0.5f;
+        cell.x = middle + (cell.x - middle) * title_menu_scale;
+        cell.w *= title_menu_scale;
         ui_cell(&cell);
     }
     for (int i = PC_UI_TITLE_LABELS - 1; i >= 0; --i) {
@@ -8640,6 +8662,15 @@ static void draw_title_menu(const pc_ui_title_menu* title, float time)
  * behind showed unfaded over a door's black; a retained picture's at the level its 3D pixels are, not the step of the game frame). */
 static float ui_over_fade;
 
+/* Whether any label of the title menu is between two poses: at rest the game's own picture is the menu, and nothing is drawn over it. */
+static int title_menu_moving(const pc_ui_title_menu* title)
+{
+    for (int i = 0; i < PC_UI_TITLE_LABELS; ++i)
+        if (memcmp(&title->labels[i].before, &title->labels[i].now, sizeof title->labels[i].now))
+            return 1;
+    return 0;
+}
+
 static void draw_present_ui(const recording* shown, float time, const ui_glyph_order* glyphs,
     int first, int end, unsigned char used[PC_UI_RECORDS])
 {
@@ -8680,7 +8711,7 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
         const pc_ui_record* item = &shown->ui[i];
         primitive_order = item->order;
         if (item->kind == PC_UI_TITLE_MENU) {
-            draw_title_menu(&item->title, time);
+            draw_title_menu(&item->title, time, shown->narrowing);
             continue;
         }
         if (item->kind == PC_UI_MENU_HAND) {
@@ -8831,7 +8862,7 @@ static GLuint present_ui(GLuint source)
         return source;
     const int last = shown->ui_count - 1;
     const int title = shown->ui[last].kind == PC_UI_TITLE_MENU;
-    if (title && (!pc_hw_draw_interpolate || pc_present_phase <= 0 || shown->narrowing))
+    if (title && (!pc_hw_draw_interpolate || pc_present_phase <= 0 || !title_menu_moving(&shown->ui[last].title)))
         return source;
     const float time = title ? (shown->ui[last].title.field + pc_present_phase) * 0.5f
         : presenting_replay ? present_blend : 1;
