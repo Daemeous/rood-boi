@@ -3,6 +3,7 @@
 #include <string>
 
 #include "ui/menu_light.h"
+#include "ui/model_host.h"
 
 namespace ui {
 
@@ -65,6 +66,15 @@ bool score_key_set(ScoreTheme& s, const char* key, int index, float value);
 bool score_tune(const char* key, int index, float value);
 // The group as shown, for the RPC: appends ,"tunables":{...},"tune_overrides":["key[index]", ...].
 void score_json(std::string& j);
+// The live models' framing (theme.json "model": "ashley", "bestiary"; model_host.h has the keys).
+struct ModelFraming {
+    pc_ui_model_framing kind[PC_UI_MODEL_KINDS];
+    ModelFraming()
+    {
+        for (int i = 0; i < PC_UI_MODEL_KINDS; ++i)
+            pc_ui_model_framing_defaults(i, &kind[i]);
+    }
+};
 inline pc_menu_light menu_light_defaults()
 {
     pc_menu_light l;
@@ -93,6 +103,8 @@ struct Theme {
     ScoreTheme score;
     // the menu model's studio light ("menu_model_light"; menu_light.h)
     pc_menu_light menu_light = menu_light_defaults();
+    // the live models' framing ("model"; model_host.h)
+    ModelFraming model;
 };
 
 // Parse theme JSON over `t` (missing keys keep their values). False on a syntax or value error.

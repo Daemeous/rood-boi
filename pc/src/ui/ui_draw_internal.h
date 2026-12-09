@@ -183,6 +183,12 @@ void draw_container_frame(const Frame& f, const ui::Theme& t, float dt, Pointer&
 void container_title(const Frame& f, const ui::Theme& t, const char* sub);
 // The Ashley screen's model column (layout units x, y, w, h) on a W-wide layout.
 void model_column(const ui::Theme& t, float W, float out[4]);
+// "Turn" (the right stick's icon, or the keys' caps, or "Drag to turn") centred on cx under a live model
+// (ui_ashley_draw.cpp; the Bestiary's viewer shows it too).
+void turn_hint(const Frame& f, const ui::Theme& t, float cx, float y);
+// The Score screen's Bestiary viewer shows its foe's live model now (ui_score_draw.cpp): its rect (layout
+// units x, y, w, h) for the drag, as the Ashley tab's.
+bool bestiary_model_shown(float out[4]);
 // The right card's width (16:9: 396, 4:3: 344).
 inline float card_width(float W) { return W < 1100 ? 344.0f : 396.0f; }
 
