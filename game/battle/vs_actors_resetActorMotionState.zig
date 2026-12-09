@@ -11,20 +11,20 @@ pub fn vs_actors_resetActorMotionState(index: c_int, _: c_int) callconv(.c) void
         slot.unk0.scaleY = 0x1000;
         slot.unk0.scaleZ = 0x1000;
         slot.headTrackTarget = -2;
-        slot.unk0.unk11 = 0;
+        slot.unk0.jumpCountdown = 0;
         slot.scaleFrames = 0;
         slot.unk0.turnFrames = 0;
         @as(*align(1) i32, @ptrCast(&slot.unk0.pitch)).* = 0; // *(int*)&unk24: pitch and facing
         @as(*align(1) i32, @ptrCast(&slot.unk0.roll)).* = 0; // *(int*)&unk28: roll and unk2A
         slot.unk0.translationFrames = 0;
-        slot.unk0.unk16 = 0;
-        slot.unk0.unk14 = 0;
+        slot.unk0.lookPitch = 0;
+        slot.unk0.lookYaw = 0;
         psx.setBits(&slot.unk0, "unkA_0", 0);
-        psx.setBits(slot, "unk5AC_0", 0);
-        psx.setBits(&slot.unk0, "unkB_0", 0);
-        psx.setBits(&slot.unk0, "unkB_4", 0);
+        psx.setBits(slot, "routePhase", 0);
+        psx.setBits(&slot.unk0, "reactionState", 0);
+        psx.setBits(&slot.unk0, "poseState", 0);
         _ = c.vs_actors_headTrackingSpeed(@ptrCast(slot));
-        if (v.g.D_800F2450()[v.g.vs_actors_sharedSequenceBankIndex().*] != 0) {
+        if (v.g.vs_actors_sharedSequenceBankTexturePages()[v.g.vs_actors_sharedSequenceBankIndex().*] != 0) {
             _ = c.vs_actors_textureFrameMove(@ptrCast(slot), 0, 0);
             _ = c.vs_actors_textureFrameMove(@ptrCast(slot), 1, 0);
         }
@@ -48,7 +48,7 @@ pub fn vs_actors_resetActorMotionState(index: c_int, _: c_int) callconv(.c) void
         psx.setBits(&slot.unk0, "unkC_0", 0);
         psx.setBits(&slot.unk0, "unkC_4", 0);
         psx.setBits(&slot.unk0, "unkA_3", 0);
-        psx.setBits(&slot.unk0, "unk9_6", 0);
+        psx.setBits(&slot.unk0, "movementPending", 0);
         psx.setBits(slot, "isCarrying", 0);
         psx.setBits(&slot.unk0, "unk9_0", 0);
         var var_a2: c_int = 0x62;

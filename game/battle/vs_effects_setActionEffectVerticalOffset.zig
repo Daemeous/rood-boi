@@ -13,12 +13,12 @@ pub fn vs_effects_setActionEffectVerticalOffset(state: ?*v.vs_effects_EffectInst
         var i: c_int = 0;
         // The slot count is re-read each pass, as the C's loop condition does.
         while (i < @as(c_int, psx.get(v.g.vs_effects_package().*.?.block9Data).?.unk15)) : (i +%= 1) {
-            psx.at(&self.unk1C, i).unk20 = -0x80;
+            psx.at(&self.transforms, i).unk20 = -0x80;
         }
-    } else if (unk38 == 0x38 and self.unk10[3] == 0x2B) {
+    } else if (unk38 == 0x38 and self.registers[3] == 0x2B) {
         var i: c_int = 0;
         while (i < @as(c_int, psx.get(v.g.vs_effects_package().*.?.block9Data).?.unk15)) : (i +%= 1) {
-            psx.at(&self.unk1C, i).unk20 = 0x80;
+            psx.at(&self.transforms, i).unk20 = 0x80;
         }
     }
     return 1;

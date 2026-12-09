@@ -19,7 +19,7 @@ pub fn initTextBox(id: c_int, flags: c_int, x: c_int, y: c_int, charsPerLine: c_
     box.speed = 0;
     box.xIndent = psx.conv(i16, x +% 5);
     box.yIndent = psx.conv(i16, y +% 3);
-    box.unk2E = 0;
+    box.speakerAnimation = 0;
     box.brightness = 0x80;
     box.charsPerLine = psx.conv(u8, charsPerLine);
     box.lineCount = psx.conv(u8, h);

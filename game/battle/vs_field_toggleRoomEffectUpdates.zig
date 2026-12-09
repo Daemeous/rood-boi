@@ -9,12 +9,12 @@ pub fn vs_field_toggleRoomEffectUpdates(arg0: c_int) callconv(.c) c_int {
     if (arg0 < @as(c_int, v.g.vs_field_textureEffectCount().*)) {
         // arg0 may be negative here: psx.at indexes without a bounds check, as the C does.
         const entry = psx.at(v.g.vs_field_roomEffectInstances(), arg0);
-        entry.unk2 = @as(u8, @intFromBool(entry.unk2 < 1));
+        entry.isUpdateEnabled = @as(u8, @intFromBool(entry.isUpdateEnabled < 1));
         return 1;
     }
     if ((arg0 >= 0x40) and (arg0 < @as(c_int, v.g.vs_field_roomEffectScriptCount().*) +% 0x40)) {
         const entry = psx.at(v.g.vs_field_roomEffectInstances(), arg0);
-        entry.unk2 = @as(u8, @intFromBool(entry.unk2 < 1));
+        entry.isUpdateEnabled = @as(u8, @intFromBool(entry.isUpdateEnabled < 1));
         return 1;
     }
     return 0;

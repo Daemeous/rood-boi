@@ -27,10 +27,10 @@ pub fn vs_event_updateEventImageTweens() callconv(.c) void {
 
             if (v.g.vs_render_gimLayers().* != null) {
                 const s1 = psx.at(layers, i);
-                s1.unk8 = psx.conv(i16, @as(c_int, s0.startX) +% ((@as(c_int, s0.deltaX) *% t) >> 12));
-                s1.unkA = psx.conv(i16, @as(c_int, s0.startY) +% ((@as(c_int, s0.deltaY) *% t) >> 12));
-                s1.unkC = psx.conv(i16, @as(c_int, s0.startScaleFixed12) +% ((@as(c_int, s0.deltaScaleFixed12) *% t) >> 12));
-                psx.setBits(s1, "unk0_24", psx.conv(u8, @as(c_int, s0.startBrightness) +% ((@as(c_int, s0.deltaBrightness) *% t) >> 12)));
+                s1.offsetX = psx.conv(i16, @as(c_int, s0.startX) +% ((@as(c_int, s0.deltaX) *% t) >> 12));
+                s1.offsetY = psx.conv(i16, @as(c_int, s0.startY) +% ((@as(c_int, s0.deltaY) *% t) >> 12));
+                s1.scaleFixed12 = psx.conv(i16, @as(c_int, s0.startScaleFixed12) +% ((@as(c_int, s0.deltaScaleFixed12) *% t) >> 12));
+                psx.setBits(s1, "brightness", psx.conv(u8, @as(c_int, s0.startBrightness) +% ((@as(c_int, s0.deltaBrightness) *% t) >> 12)));
             }
 
             if (s0.elapsedFrames >= s0.durationFrames) {

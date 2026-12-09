@@ -6,11 +6,11 @@
 #include "pc/src/psx_types.h"
 
 typedef struct {
-    int unk0;
+    int searchFloor;
     int pad04[5];
     int pad18; /* the guest pointer to the probed actor was here: it is a real pointer now, after the struct */
-    short unk1C[18];
-    int unk40;
+    short sampleHeights[18];
+    int searchCeiling;
     D_800F45E0_t* actor __attribute__((packed, aligned(4))); /* 0x44: ends at 0x3BC + 0x4C, 8 bytes past the 1 KB pad */
 } D_1F8003BC_t;
 PSX_ASSERT_SIZE(D_1F8003BC_t, 0x4c);
@@ -30,7 +30,7 @@ typedef struct {
 
 /* The block-scope static of the original function: the Zig reaches this storage through the views
  * (battle_statics.py, STATE.tsv). */
-static func_8008D2C0_t func_800A4A24__sp10[4] __attribute__((used));
+static func_8008D2C0_t vs_field_findMovingPlatformById__sp10[4] __attribute__((used));
 
 typedef struct {
     char unk0[6];
@@ -61,11 +61,11 @@ int vs_battle_aiRoomNavigationCeilingHeight(void);
 int vs_actors_actorFacingDeltaToPoint(D_800F4538_t*, SVECTOR*);
 
 extern u_int* vs_field_collisionProbeTile;
-extern int D_800F49F4;
+extern int vs_actors_platformContactId;
 extern u_char vs_actors_supportingGimmickIndex;
 extern u_char vs_field_collisionProbeDirection;
 extern SVECTOR vs_field_collisionProbePosition;
-extern char D_800F4B18;
+extern char vs_actors_isActorUpdateComplete;
 extern u_char D_800E9278[];
 
 void vs_actors_updateActorTeleportTransition(D_800F4538_t* arg0);
@@ -85,7 +85,7 @@ void vs_actors_setActorFallDestination(D_800F4538_t* arg0, vs_actors_FallDirecti
 inline int vs_actors_findActorAtFlightPosition(int, SVECTOR*);
 void vs_actors_separateActorFlightPlacement(int, SVECTOR*);
 int vs_field_actorSupportHeight(int, int);
-func_8008D2C0_t* func_800A4A24(int);
+func_8008D2C0_t* vs_field_findMovingPlatformById(int);
 void vs_actors_saveActorGroundedTransform(D_800F4538_t*);
 
 void vs_actors_placeActorInRoom(int actorId, vs_field_ActorPlacement* placement, int height, int mode);
@@ -122,7 +122,7 @@ D_800F4538_t* vs_field_findActorOccupyingTile(int arg0, int arg1, int arg2, int 
 int vs_field_canPlaceGimmickAtPoint(int x, int z, int minimumHeight);
 
 extern int vs_field_interactingGimmickId;
-extern u_char D_800E8FD0[];
+extern u_char vs_field_gimmickRollOrientations[];
 void vs_audio_playActorSoundPair(D_800F4538_t*, int, int);
 void vs_battle_aiReserveAiDestinationTile(int, int);
 void vs_actors_turnActorTowardTileOverTime(int, func_8006EBF8_t_fields*, int);
@@ -158,7 +158,7 @@ typedef struct {
 } vs_battleMovementModeFlags;
 void vs_actors_beginActorJumpMovement(int index, int direction, int distance);
 
-inline func_8008D2C0_t* func_800A4A24(int arg0);
+inline func_8008D2C0_t* vs_field_findMovingPlatformById(int arg0);
 
 void vs_field_setMovingPlatformActor(int, int);
 void vs_battle_aiClearAiContactOccupancy(int);
@@ -189,10 +189,10 @@ typedef struct {
     int words[2];
 } probePosition;
 extern int D_800E90BC;
-extern u_char D_800E90C3[];
-extern u_char D_800E90C4;
-extern u_char D_800E90C6;
-extern u_char D_800E91AC[];
+extern u_char vs_actors_motionResultAnimations[];
+extern u_char vs_actors_motionResultOneAnimationId;
+extern u_char vs_actors_hangMotionAnimationId;
+extern u_char vs_field_gimmickSpinHeightSteps[];
 extern u_char vs_field_areMovingPlatformsPaused[];
 int vs_field_canActorHangFromLedge(D_800F4538_t*, SVECTOR*, SVECTOR*);
 int vs_field_hasActorLedgeSideSupport(D_800F4538_t*);
@@ -212,8 +212,8 @@ int vs_field_canActorHangFromLedge(D_800F4538_t* actor, SVECTOR* offset, SVECTOR
 
 int vs_field_hasActorLedgeSideSupport(D_800F4538_t* arg0);
 
-extern u_char D_800E90CC[];
-extern u_char D_800E90D0[];
+extern u_char vs_actors_slowQuadrantMoveAnimations[];
+extern u_char vs_actors_fastQuadrantMoveAnimations[];
 void* vs_actors_findActorAnimationHeader(void*, int, u_short**);
 
 int vs_actors_updateActorLocomotionAnimation(D_800F4538_t* actor, int speed, int direction);

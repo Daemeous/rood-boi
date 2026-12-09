@@ -14,7 +14,7 @@ extern int vs_field_sampleActorSupportHeight(SVECTOR*, int, int, int);
 extern MATRIX* vs_core_mathRotationYXZ(SVECTOR*, MATRIX*);
 extern MATRIX* vs_core_mathPremultiplyRotationMatrix(MATRIX*, MATRIX*);
 extern MATRIX* vs_core_mathScaleMatrixColumns(MATRIX*, VECTOR*);
-extern int D_800F49F4; /* the platform contact: its index plus two, 0 for none */
+extern int vs_actors_platformContactId; /* the platform contact: its index plus two, 0 for none */
 extern unsigned D_800E9A68[], D_800E9AD4[];
 extern void pc_unimplemented(const char*);
 /* Native drop shadows (effect_native.c; absent in unit probes): the kept
@@ -73,21 +73,21 @@ void pc_actor_shadow(D_800F4538_t* actor)
     if (mode == 2)
         size = size * 9 / 16; /* contact: a small, faint disc right under the feet */
     SVECTOR slope = { 0 };
-    if (D_800F49F4 > 0)
+    if (vs_actors_platformContactId > 0)
         goto flat;
     int plus = vs_field_sampleActorSupportHeight(position, radius, 0, 3);
-    if (D_800F49F4 > 0)
+    if (vs_actors_platformContactId > 0)
         goto flat;
     int minus = vs_field_sampleActorSupportHeight(position, -radius, 0, 3);
-    if (D_800F49F4 > 0)
+    if (vs_actors_platformContactId > 0)
         goto flat;
     if (plus != minus)
         slope.vz = slope_angle(floor - minus, plus - floor, radius);
     minus = vs_field_sampleActorSupportHeight(position, 0, -radius, 3);
-    if (D_800F49F4 > 0)
+    if (vs_actors_platformContactId > 0)
         goto flat;
     plus = vs_field_sampleActorSupportHeight(position, 0, radius, 3);
-    if (D_800F49F4 > 0)
+    if (vs_actors_platformContactId > 0)
         goto flat;
     if (plus != minus)
         slope.vx = slope_angle(floor - plus, minus - floor, radius);

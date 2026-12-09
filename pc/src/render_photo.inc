@@ -272,14 +272,14 @@ static int photo_clone_mesh(render_mesh* id, render_mesh* map)
     return 1;
 }
 
-int render_photo_mark(void)
+static int render_photo_mark_from(const draw_list* source, uint32_t serial)
 {
     render_photo_drop();
     photo_lists = calloc(PHOTO_LIST_COUNT, sizeof *photo_lists);
     if (!photo_lists)
         return 0;
     for (int i = 0; i < PHOTO_LIST_COUNT; ++i) {
-        const draw_list* src = &lists[i];
+        const draw_list* src = &source[i];
         draw_list* dst = &photo_lists[i];
         *dst = *src;
         dst->shadow_candidates = NULL;
@@ -335,13 +335,65 @@ int render_photo_mark(void)
                 goto failed;
     }
     free(map);
-    photo_list_serial = frame_serial;
+    photo_list_serial = serial;
     return 1;
 
 failed:
     free(map);
     render_photo_drop();
     return 0;
+}
+int render_photo_mark(void)
+{
+    return render_photo_mark_from(lists, frame_serial);
+}
+
+typedef struct {
+    draw_list* lists;
+    render_mesh* meshes;
+    int mesh_count;
+    uint32_t serial;
+} photo_native_checkpoint;
+static photo_native_checkpoint rewind_native_checkpoint;
+
+static photo_native_checkpoint photo_native_take(void)
+{
+    photo_native_checkpoint checkpoint = { photo_lists, photo_meshes, photo_mesh_count, photo_list_serial };
+    photo_lists = NULL;
+    photo_meshes = NULL;
+    photo_mesh_count = 0;
+    return checkpoint;
+}
+
+static void photo_native_use(photo_native_checkpoint checkpoint)
+{
+    photo_lists = checkpoint.lists;
+    photo_meshes = checkpoint.meshes;
+    photo_mesh_count = checkpoint.mesh_count;
+    photo_list_serial = checkpoint.serial;
+}
+
+void render_photo_rewind_drop(void)
+{
+    photo_native_checkpoint held = photo_native_take();
+    photo_native_use(rewind_native_checkpoint);
+    int instances = photo_presented_instances;
+    render_photo_drop();
+    photo_presented_instances = instances;
+    rewind_native_checkpoint = (photo_native_checkpoint){0};
+    photo_native_use(held);
+}
+
+int render_photo_rewind_mark(void)
+{
+    render_photo_rewind_drop();
+    photo_native_checkpoint held = photo_native_take();
+    int instances = photo_presented_instances;
+    int copied = held.lists ? render_photo_mark_from(held.lists, held.serial) : render_photo_mark();
+    rewind_native_checkpoint = photo_native_take();
+    photo_native_use(held);
+    photo_presented_instances = instances;
+    return copied;
 }
 void render_photo_restore(void)
 {
@@ -360,6 +412,18 @@ void render_photo_restore(void)
     photo_meshes = NULL;
     photo_mesh_count = 0;
     render_photo_drop();
+}
+
+int render_photo_rewind_restore(void)
+{
+    if (!rewind_native_checkpoint.lists)
+        return 0;
+    photo_native_checkpoint held = photo_native_take();
+    int copied = render_photo_mark_from(rewind_native_checkpoint.lists, rewind_native_checkpoint.serial);
+    if (copied)
+        render_photo_restore();
+    photo_native_use(held);
+    return copied;
 }
 
 /* Compose the held model-view matrices with the change of view. The

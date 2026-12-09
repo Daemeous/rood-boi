@@ -7,7 +7,7 @@ const v = @import("views_146C");
 /// Returns the battle room's section 9 and stores its entry count (section9Len / 12) in `arg0`, or 0 and null.
 pub fn vs_field_activeRoomTriggers(arg0: [*c]c_int) callconv(.c) ?*v._mpdRoomSection9 {
     const flags = v.g.vs_main_stateFlags();
-    if (flags.unk20 != 0 or flags.unk40 != 0) {
+    if (flags.floorTrapsDisabled20 != 0 or flags.floorTrapsDisabled40 != 0) {
         arg0.?.* = 0;
         return null;
     }

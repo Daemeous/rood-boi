@@ -3,6 +3,7 @@
 
 #include "draw_items.h"
 #include "gte_value_core.h"
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -48,6 +49,41 @@ typedef struct {
     int kind, count, vel[3], time; /* the pool as the game last handed it; the ticks it has run (the box's particles are on the same clock) */
 } weather_pool;
 
+/* The same world-fixed weather lattice is sampled around both the game
+ * camera and the moved camera, at the clock captured with the pool. */
+static inline double weather_box_fraction(unsigned i, unsigned axis)
+{
+    unsigned x = i * 4u + axis + 1u;
+    x ^= x >> 16, x *= 0x7feb352dU, x ^= x >> 15, x *= 0x846ca68bU, x ^= x >> 16;
+    return (double)(x >> 8) / 16777216.0;
+}
+
+static inline int weather_box_position(int kind, int i, double size, const weather_pool* pool,
+    const double eye[3], short pos[3])
+{
+    const double lo = kind == 4 ? -1024.0 : -2816.0;
+    const double span = kind == 4 ? 1280.0 : 2816.0;
+    const double half = size * 0.5;
+    double p[3] = {
+        weather_box_fraction((unsigned)i, 0) * size + (double)pool->vel[0] * pool->time,
+        0,
+        weather_box_fraction((unsigned)i, 2) * size + (double)pool->vel[2] * pool->time
+    };
+    double y = weather_box_fraction((unsigned)i, 1) * span + (double)pool->vel[1] * pool->time;
+    for (int k = 0; k < 3; k += 2) {
+        double w = p[k] - eye[k];
+        w -= size * floor(w / size);
+        p[k] = eye[k] + w - half;
+    }
+    y -= span * floor(y / span);
+    p[1] = lo + y;
+    if (fabs(p[0]) > 32000.0 || fabs(p[2]) > 32000.0)
+        return 0;
+    for (int k = 0; k < 3; ++k)
+        pos[k] = (short)lround(p[k]);
+    return 1;
+}
+
 enum { BUBBLE_FACE = 1, BUBBLE_SHADOW = 2 }; /* the item's `verts`: which part of the box it is */
 
 typedef struct {
@@ -69,7 +105,8 @@ typedef struct {
 
 typedef struct {
     vs_gte_view view;
-    float blend, pool_rate;
+    float blend, pool_rate, box_size;
+    int box_count;
 } photo_weather_view;
 
 /* Draw state at the point where the typed item is expanded. The draw mode

@@ -33,8 +33,8 @@ fn placeMinimap(first: c_int) void {
 
 /// `(u_long*)ot + 5`: the ordering table entry five words in.
 fn otPlus5() ?*anyopaque {
-    const base: usize = @intFromPtr(psx.get(scratch().unk4));
-    return @ptrFromInt(base +% 20);
+    const slots: [*c]align(1) u32 = @ptrCast(psx.get(scratch().unk4));
+    return @ptrCast(slots + 5);
 }
 
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;

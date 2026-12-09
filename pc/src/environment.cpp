@@ -38,12 +38,12 @@ unsigned pc_frame_vsync_count(void);
 extern int vs_field_backgroundGradientColors[5] __attribute__((weak));
 extern char vs_field_isSolidBackground __attribute__((weak));
 typedef struct {
-    signed char unk0;
-    signed char unk1;
-    signed char unk2;
+    signed char red;
+    signed char green;
+    signed char blue;
     char unk3;
-    short unk4;
-    short unk6;
+    short strength;
+    short isActive;
 } vs_field_RoomTint;
 extern vs_field_RoomTint D_800F1BB0 __attribute__((weak));
 /* The sky panorama (2842C.h; vs_field_drawRoomBackgroundTiles), drawn instead of the sphere while a
@@ -211,8 +211,8 @@ GameSky game_sky_read()
         if (!seen)
             return g;
         int tint[3] = { 128, 128, 128 };
-        if (&D_800F1BB0 && D_800F1BB0.unk6) {
-            tint[0] = 128 + D_800F1BB0.unk0 * 4, tint[1] = 128 + D_800F1BB0.unk1 * 4, tint[2] = 128 + D_800F1BB0.unk2 * 4;
+        if (&D_800F1BB0 && D_800F1BB0.isActive) {
+            tint[0] = 128 + D_800F1BB0.red * 4, tint[1] = 128 + D_800F1BB0.green * 4, tint[2] = 128 + D_800F1BB0.blue * 4;
             for (int& t : tint)
                 t = t < 0 ? 0 : t > 255 ? 255 : t;
         }
@@ -488,7 +488,7 @@ extern "C" int pc_env_gpu_get(pc_env_gpu* out)
 extern "C" {
 long pc_weather_drops, pc_weather_drops_hidden; /* asked, hidden (RPC render_stats rain_drops*) */
 }
-static int drop_hidden(int x, int y, int z);
+static int drop_hidden(int x, int y, int z, const float* eye = nullptr);
 /* The game still draws every drop (native VRAM, the game's state and its replays stay the PS1's); the hardware picture
  * leaves the hidden ones out (the drop's item is marked PC_ITEM_HW_HIDDEN by 146C.c vs_effects_drawRainParticles). */
 extern "C" int pc_weather_drop_hidden(int x, int y, int z)
@@ -499,7 +499,16 @@ extern "C" int pc_weather_drop_hidden(int x, int y, int z)
     ++pc_weather_drops_hidden;
     return 1;
 }
-static int drop_hidden(int x, int y, int z)
+extern "C" int pc_weather_moved_drop_hidden(int x, int y, int z, const int moved_eye[3])
+{
+    const float eye[] = { (float)moved_eye[0], (float)moved_eye[1], (float)moved_eye[2] };
+    ++pc_weather_drops;
+    if (!drop_hidden(x, y, z, eye))
+        return 0;
+    ++pc_weather_drops_hidden;
+    return 1;
+}
+static int drop_hidden(int x, int y, int z, const float* moved_eye)
 {
     if (!pc_scene_room_data()) /* a room transition, not this frame's geometry */
         return 0;
@@ -543,12 +552,17 @@ static int drop_hidden(int x, int y, int z)
     }
     /* A surface between the eye (the GTE camera the frame is built with:
      * the free camera's while one flies) and the drop. */
-    float rot[3][3], tr[3], inv[3][3], h, ofx, ofy;
-    if (!pc_scene_game_camera(rot, tr, &h, &ofx, &ofy) || !pc_scene_game_inverse(inv))
-        return 0;
     float eye[3], d[3], lo[3], hi[3];
-    for (int k = 0; k < 3; k++) {
-        eye[k] = -(inv[k][0] * tr[0] + inv[k][1] * tr[1] + inv[k][2] * tr[2]);
+    if (moved_eye) {
+        memcpy(eye, moved_eye, sizeof eye);
+    } else {
+        float rot[3][3], tr[3], inv[3][3], h, ofx, ofy;
+        if (!pc_scene_game_camera(rot, tr, &h, &ofx, &ofy) || !pc_scene_game_inverse(inv))
+            return 0;
+        for (int k = 0; k < 3; ++k)
+            eye[k] = -(inv[k][0] * tr[0] + inv[k][1] * tr[1] + inv[k][2] * tr[2]);
+    }
+    for (int k = 0; k < 3; ++k) {
         d[k] = p[k] - eye[k];
         lo[k] = fminf(eye[k], p[k]), hi[k] = fmaxf(eye[k], p[k]);
     }

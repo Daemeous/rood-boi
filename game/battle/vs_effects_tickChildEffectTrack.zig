@@ -52,14 +52,14 @@ pub fn vs_effects_tickChildEffectTrack(script: ?*v.vs_effects_EffectInstance, st
                     setAddress(&spawn.target, @intFromPtr(psx.get(targetsOf().*)) +% @as(usize, @as(u32, @bitCast(@as(i32, state.index) *% 12 +% 16))));
                     setAddress(&spawn.emitTo, @intFromPtr(psx.get(targetsOf().*)) +% @as(usize, @as(u32, @bitCast(@as(i32, state.index) *% 12 +% 16))));
                     psx.put(&spawn.parent, s);
-                    spawn.token = psx.getBits(s, "unk14_0");
+                    spawn.token = psx.getBits(s, "token");
                     const child: *v.vs_effects_EffectInstance = @ptrCast(@alignCast(c.vs_effects_createPrimaryEffectInstance(@ptrCast(&spawn)).?));
-                    psx.setBits(s, "unk14_11", psx.getBits(s, "unk14_11") +% 1);
+                    psx.setBits(s, "childCount", psx.getBits(s, "childCount") +% 1);
                     const target: *align(1) const ActorTarget = @ptrCast(psx.get(spawn.target).?);
                     if (target.kind == 4) {
-                        child.unk10[1] = psx.at(&event.actors, target.binding.actorIndex).*; // actors[6]: the byte is not checked
+                        child.registers[1] = psx.at(&event.actors, target.binding.actorIndex).*; // actors[6]: the byte is not checked
                     } else {
-                        child.unk10[1] = event.actors[0];
+                        child.registers[1] = event.actors[0];
                     }
                     state.index +%= 1;
                     if (state.index == targetsCount()) break;
@@ -71,7 +71,7 @@ pub fn vs_effects_tickChildEffectTrack(script: ?*v.vs_effects_EffectInstance, st
                 state.delay -%= 1;
             }
         } else if (state.index == targetsCount()) {
-            if (psx.getBits(s, "unk14_11") == 0) {
+            if (psx.getBits(s, "childCount") == 0) {
                 setAddress(&spawn.script, @intFromPtr(psx.get(v.g.vs_effects_package().*.?.block8Data)));
                 spawn.scriptOffset = kind;
                 spawn.priority = 0;
@@ -80,10 +80,10 @@ pub fn vs_effects_tickChildEffectTrack(script: ?*v.vs_effects_EffectInstance, st
                 setAddress(&spawn.target, @intFromPtr(psx.get(targetsOf().*)) +% 16);
                 setAddress(&spawn.emitTo, @intFromPtr(psx.get(targetsOf().*)) +% 16);
                 psx.put(&spawn.parent, s);
-                spawn.token = psx.getBits(s, "unk14_0");
+                spawn.token = psx.getBits(s, "token");
                 const child: *v.vs_effects_EffectInstance = @ptrCast(@alignCast(c.vs_effects_createPrimaryEffectInstance(@ptrCast(&spawn)).?));
-                psx.setBits(s, "unk14_11", psx.getBits(s, "unk14_11") +% 1);
-                child.unk10[1] = event.final;
+                psx.setBits(s, "childCount", psx.getBits(s, "childCount") +% 1);
+                child.registers[1] = event.final;
                 state.index +%= 1;
             }
         } else {

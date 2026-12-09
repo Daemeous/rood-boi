@@ -20,7 +20,7 @@ pub fn vs_effects_advanceTextureAnimation(sequence: [*c]v.func_800D6CF_t) callco
         const word = command.*;
         switch (@as(c_uint, @bitCast(word)) & 0xF0000000) {
             0 => {
-                const table = psx.get(psx.at(&v.g.vs_effects_package().*.?.block1Tables, s.textureIndex).*); // block1Tables[4]: unk16 is not checked
+                const table = psx.get(psx.at(&v.g.vs_effects_package().*.?.block1Tables, s.textureIndex).*); // block1Tables[4]: textureIndex is not checked
                 if (table == null) { // ROOD_PC guard: the effect's data names a table its file does not have (another action's file is loaded: the dev RPC action's start); the PS1 reads low RAM here
                     psx.put(&s.textureInfo, @as(?*v.pFileBlock1Indices, null));
                     return;
@@ -29,7 +29,7 @@ pub fn vs_effects_advanceTextureAnimation(sequence: [*c]v.func_800D6CF_t) callco
                 psx.put(&s.textureInfo, frames + @as(u16, @truncate(@as(u32, @bitCast(word)))));
                 const delay: u14 = @truncate(@as(u32, @bitCast(word)) >> 16);
                 s.frameTimer = @truncate(delay);
-                s.reserved7 = @intCast(delay >> 8);
+                s.frameFlags = @intCast(delay >> 8);
                 s.cursor +%= 4;
                 return;
             },

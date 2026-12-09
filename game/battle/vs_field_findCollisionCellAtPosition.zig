@@ -22,7 +22,7 @@ pub fn vs_field_findCollisionCellAtPosition(arg0: ?*v.SVECTOR, arg1: c_int) call
 
     // Values 6 and 7 of the 3-bit field match no case; the C falls off the end and
     // returns whatever is in the return register. Taken here as the found section.
-    switch (@as(c_int, psx.getBits(found, "unk0_10"))) {
+    switch (@as(c_int, psx.getBits(found, "passability"))) {
         0 => return found,
         1 => {
             if (temp_s1 +% temp_s0 > 0x80) return null;

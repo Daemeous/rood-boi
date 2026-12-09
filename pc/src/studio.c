@@ -1,13 +1,5 @@
-/* The model studio, the game side (studio.h): the stage and the summoned model, built inside a photo mode
- * render (the state is rewound to the held moment when the render ends, so nothing here is undone).
- *
- * The stage is the loaded room's geometry block, overwritten in place with a lathe surface (a floor disc, a
- * quarter-circle fillet and a wall: a cyclorama) of untextured gouraud room polygons in the game's own
- * block format. Every consumer of the room (the native room list, the scene capture that feeds ray
- * tracing, the probes and shadows, the editor) then sees it as the room.
- *
- * The model is built as the Bestiary builds its enemies (MENU9 592C.c): the loader's object-data slots
- * (vs_battle_populateDataSlot) filled from files read by the host, pumped until the queue is empty. */
+/* Live model oracle for the native Studio. It uses the game's actor loader
+ * and animation player so model decoding and poses can be checked independently. */
 #include "game_pointer.h"
 #include "psx_types.h"
 #include "common.h"
@@ -18,69 +10,23 @@
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "../../pc/src/game/SLUS_010.40/main.h"
 #include "studio.h"
-#include "studio_stage.h"
 
 /* The record's first member and the loader's weapon-slot byte are still named by their offsets in the headers (pc/names; the
  * PS1-ties lint counts those names): reached here by offsetof. */
 #define BODY(a) ((vs_actors_ModelInstance*)((char*)(a) + __builtin_offsetof(D_800F4538_t, unk0)))
 static void set_wep_byte(vs_battle_objectData* d, int v) { *((char*)d + __builtin_offsetof(vs_battle_objectData, unk11)) = (char)v; }
 
-extern double floor(double), ceil(double), sin(double), cos(double);
 extern void* memcpy(void*, const void*, unsigned long);
 extern void* memset(void*, int, unsigned long);
 extern int snprintf(char*, unsigned long, const char*, ...);
 
-extern char vs_field_isSolidBackground;
-extern char vs_field_textureEffectCount; /* the old room's texture-effect slots: their handlers write UV bytes at the old room's polygon offsets, which in the stage's block are vertex words */
-extern unsigned char vs_field_isTiledBackgroundEnabled;
-
 int pc_room_loaded(void);
 const unsigned char* pc_room_geometry(unsigned* length);
 
-int pc_studio_room_ready(void)
+static int pc_studio_room_ready(void)
 {
     unsigned length = 0;
     return pc_room_loaded() && pc_room_geometry(&length) && length >= 4096;
-}
-
-/* ---- the stage ---- (studio_stage.c builds the block; here it goes over the loaded room's) */
-
-static pc_stage_cfg stage_cfg_of(const pc_studio_scene_cfg* c)
-{
-    pc_stage_cfg k;
-    k.radius = c->radius, k.fillet = c->fillet, k.height = c->height, k.grey = c->grey, k.facet = c->facet;
-    k.floor_step = c->floor_step, k.wall_step = c->wall_step;
-    k.shape = c->shape, k.ring_max = c->ring_max, k.ring_growth = c->ring_growth, k.facet_growth = c->facet_growth;
-    return k;
-}
-static unsigned build_hidden(float cx, float fy, float cz, char* why, int why_size, char* info, int info_size)
-{
-    unsigned length = 0;
-    unsigned char* block = (unsigned char*)pc_room_geometry(&length);
-    unsigned used = pc_stage_build_hidden(cx, fy, cz, block, length, why, why_size, info, info_size);
-    if (used)
-        vs_battle_roomData.header.textureEffectsSectionLen = 0;
-    return used;
-}
-static unsigned build_stage(const pc_studio_scene_cfg* c, float cx, float fy, float cz, char* why, int why_size, char* info, int info_size)
-{
-    unsigned length = 0, need = 0;
-    unsigned char* block = (unsigned char*)pc_room_geometry(&length);
-    pc_stage_cfg k = stage_cfg_of(c);
-    unsigned used = pc_stage_build(&k, cx, fy, cz, block, length, &need, why, why_size, info, info_size);
-    if (!used && need > length) { /* the room's own block is too small: a block of the heap's (put back with the rest of the state) */
-        unsigned char* big = vs_main_allocHeap(need);
-        if (!big) {
-            snprintf(why, (unsigned long)why_size, "stage needs %u bytes, the room's block is %u and the heap has no more", need, length);
-            return 0;
-        }
-        vs_battle_roomData.geometrySection = (int*)big;
-        vs_battle_roomData.header.geometrySectionLen = need;
-        used = pc_stage_build(&k, cx, fy, cz, big, need, &need, why, why_size, info, info_size);
-    }
-    if (used)
-        vs_battle_roomData.header.textureEffectsSectionLen = 0;
-    return used;
 }
 
 /* ---- the model ---- */
@@ -137,31 +83,11 @@ int pc_studio_scene(const pc_studio_scene_cfg* c, pc_studio_scene_out* out)
     out->slot = out->weapon_slot = -1;
     D_800F4538_t* player = actor_at(0);
     if (!pc_studio_room_ready() || !player) {
-        snprintf(out->message, sizeof out->message, "no room with a player to stand the stage in");
+        snprintf(out->message, sizeof out->message, "no loaded room with a player");
         return -1;
     }
     float cx = BODY(player)->position.vx, fy = BODY(player)->position.vy, cz = BODY(player)->position.vz;
     out->position[0] = cx, out->position[1] = fy, out->position[2] = cz;
-    if (c->backdrop || c->sky) { /* the game's background in one colour: its sky dome's five colours equal, its tiles off */
-        int colours[5];
-        for (int i = 0; i < 5; i++)
-            colours[i] = c->backdrop_rgb & 0xffffff;
-        vs_field_isTiledBackgroundEnabled = 0;
-        vs_field_isSolidBackground = 0;
-        vs_field_setRoomBackgroundColors(colours);
-    }
-    if (c->stage && c->backdrop) {
-        if (!build_hidden(cx, fy, cz, out->message, sizeof out->message, out->info, sizeof out->info))
-            return -1;
-    } else if (c->stage && !build_stage(c, cx, fy, cz, out->message, sizeof out->message, out->info, sizeof out->info))
-        return -1;
-    if (c->stage)
-        vs_field_textureEffectCount = 0; /* (put back by the render's rewind) */
-    if (c->stage) { /* the room's light triangles gone: the models take one colour everywhere (table[0]) */
-        unsigned* table = (unsigned*)vs_battle_roomData.lightingSection;
-        if (pc_game_pointer_ok(table, 12))
-            table[0] = (unsigned)c->actor_light, table[1] = table[2] = 0;
-    }
     if (c->hide_others)
         for (int i = 0; i < 17; i++) {
             if (actor_at(i))
@@ -321,8 +247,8 @@ int pc_studio_scene(const pc_studio_scene_cfg* c, pc_studio_scene_out* out)
     return 0;
 }
 
-/* rood-studio (rood_studio.c) gives the scene capture, ray tracing and the probes a room: this block, as the loaded room's geometry (the same
- * words the in-game studio writes over a room's). Not a room's loading: nothing else of a room is set. */
+/* The battle probe's standalone Studio entry point gives the scene tools
+ * its stage geometry. In-game Studio uses pc_scene_studio_room instead. */
 void pc_studio_app_room(unsigned char* block, unsigned length)
 {
     *((char*)&vs_battle_roomData + __builtin_offsetof(_mpdRoomSection, unk0)) = 1; /* (the room's first byte, still named by its offset: pc/names) */

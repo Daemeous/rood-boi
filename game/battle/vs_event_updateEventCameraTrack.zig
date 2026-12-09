@@ -131,7 +131,7 @@ pub fn vs_event_updateEventCameraTrack(arg: ?*v.vs_event_CameraTrack, _: ?*v.vs_
             _ = c._vectorAdd(cv(&cam.computed), cv(sVectorToFixedPointVector(v1, rotation)), cv(&cam.velocity));
         },
         9 => _ = c._vectorAdd(cv(&cam.computed), cv(&cam.velocity), cv(&cam.target)),
-        11 => c.func_800BCFB4(psx.cptr(c.vs_event_CameraTrack, cam)),
+        11 => c.vs_event_advanceTerrainCameraTrack(psx.cptr(c.vs_event_CameraTrack, cam)),
         else => {},
     }
     _ = copyVector(&cam.previousCamera, &cam.current);

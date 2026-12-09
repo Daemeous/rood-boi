@@ -55,9 +55,9 @@ pub fn func_800CF218(request_arg: ?*v.func_800CF0E8_t, arg1: c_int, arg2: c_int)
         s.context.unk3C = arg2;
         s.context.effectId = @bitCast(request.effectId);
         if (request.effectId == 54) {
-            psx.setBits(s, "unk14_8", 4);
+            psx.setBits(s, "busyBits", 4);
         } else {
-            psx.setBits(s, "unk14_8", 2);
+            psx.setBits(s, "busyBits", 2);
         }
         c.vs_effects_setSecondaryEffectPhase(3, child);
     }

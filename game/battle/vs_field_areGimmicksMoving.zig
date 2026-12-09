@@ -8,7 +8,7 @@ const v = @import("views_3A1A0");
 pub fn vs_field_areGimmicksMoving() callconv(.c) c_int {
     for (v.g.vs_field_gimmickInstances().*) |slot| {
         if (slot) |entry| {
-            if (psx.getBits(entry, "unk8_0") == 0 and psx.getBits(entry, "unk9_0") == 0 and entry.unk1A != 0) {
+            if (psx.getBits(entry, "unk8_0") == 0 and psx.getBits(entry, "unk9_0") == 0 and entry.mode != 0) {
                 return 1;
             }
         }

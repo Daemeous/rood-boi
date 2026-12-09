@@ -689,12 +689,14 @@ typedef struct {
  * are renderer-local and never occupy a native marker. */
 #define PHOTO_ACTOR_FRAMES 4
 #define PHOTO_ACTOR_LIST (UINT32_C(1) << 24)
-#define PHOTO_LIST_COUNT (LIST_RING + PHOTO_ACTOR_FRAMES)
+#define STUDIO_LIST_FIRST (PHOTO_ACTOR_LIST + PHOTO_ACTOR_FRAMES)
+#define STUDIO_LIST_COUNT 4
+#define PHOTO_LIST_COUNT (LIST_RING + PHOTO_ACTOR_FRAMES + STUDIO_LIST_COUNT)
 static draw_list lists[PHOTO_LIST_COUNT];
 
 static unsigned list_slot(uint32_t id)
 {
-    if (id >= PHOTO_ACTOR_LIST && id < PHOTO_ACTOR_LIST + PHOTO_ACTOR_FRAMES)
+    if (id >= PHOTO_ACTOR_LIST && id < STUDIO_LIST_FIRST + STUDIO_LIST_COUNT)
         return LIST_RING + id - PHOTO_ACTOR_LIST;
     return id % LIST_RING;
 }
@@ -760,6 +762,21 @@ uint32_t render_list_begin(const render_camera* camera, const render_rules* rule
         pc_render_next_id = 1;
     begin_list(&lists[list_slot(id)], id, camera, rules);
     return id;
+}
+
+uint32_t render_list_studio_begin(int slot, const render_camera* camera, const render_rules* rules)
+{
+    if ((unsigned)slot >= STUDIO_LIST_COUNT || !pc_hw_active || !ensure_program())
+        return 0;
+    uint32_t id = STUDIO_LIST_FIRST + (unsigned)slot;
+    begin_list(&lists[list_slot(id)], id, camera, rules);
+    return id;
+}
+
+void render_list_studio_clear(void)
+{
+    for (unsigned slot = 0; slot < STUDIO_LIST_COUNT; ++slot)
+        photo_list_free(&lists[list_slot(STUDIO_LIST_FIRST + slot)]);
 }
 
 uint32_t render_list_rejected_actors(const render_camera* camera)
@@ -1231,7 +1248,7 @@ void render_list_add(uint32_t id, const render_instance* instance)
 {
     draw_list* list = find_list(id);
     if (list)
-        list_add_instance(list, instance, id < PHOTO_ACTOR_LIST && !photo_scene_active);
+        list_add_instance(list, instance, id >= STUDIO_LIST_FIRST || (id < PHOTO_ACTOR_LIST && !photo_scene_active));
 }
 
 void render_list_order(uint32_t id, const uint32_t* order, int count)
@@ -1415,14 +1432,15 @@ static int posed_instance(render_mesh mesh, mesh_slot** slot_out, const list_ins
         return 0;
     const draw_list* list = NULL;
     const list_instance* in = NULL;
-    /* In a photo hold, the lists the picture on show is made of (a photo render runs on a few game frames past the one it keeps, so
-     * the newest list is a later pose than the picture's): the newest drawing the mesh among them, else the newest of all. A running
-     * game's newest list is the one its actors' state belongs to. */
+    /* In a photo hold, prefer lists belonging to the presented picture. Otherwise
+     * a running game's newest list is the one its actor state belongs to. */
     uint32_t shown[64];
     float shown_t;
     int shown_count = pc_hw_present_lists && pc_photo_holding && pc_photo_holding() ? pc_hw_present_lists(shown, 64, &shown_t) : 0;
     for (int pass = shown_count > 0 ? 0 : 1; pass < 2 && !list; pass++)
-        for (int i = 0; i < LIST_RING; i++) {
+        for (int i = 0; i < PHOTO_LIST_COUNT; i++) {
+            if (i >= LIST_RING && i < LIST_RING + PHOTO_ACTOR_FRAMES)
+                continue;
             const draw_list* l = &lists[i];
             if (!l->id || (list && l->id < list->id))
                 continue;
@@ -1572,11 +1590,17 @@ int render_mesh_bind_triangles(render_mesh mesh, render_posed_triangle* out, int
 {
     return mesh_triangles(mesh, out, max, 1);
 }
+static float surface_material(int objects)
+{
+    const float object_surface = 0.75f;
+    return objects ? object_surface : 1.0f;
+}
+
 /* A list carries the viewport's horizontal projection at submission. An
  * interpolated or held camera can replace the lens and pose for the draw. */
 static float viewport_focal_x(const render_camera* viewport, float focal_length)
 {
-    return focal_length * pc_view_k(viewport->widescreen);
+    return focal_length * pc_view_k(viewport->view_n);
 }
 
 /* Both rasterizers and bounds projection use the same lens and target offset. */
@@ -3054,7 +3078,7 @@ static void draw_instances(const draw_list* list, const render_target* target, c
  * 1 when they test with the slack. */
 static int layer_slack(const draw_list* list)
 {
-    return pc_native_room_order && (list->rules.objects || list->rules.layered) && !list->rules.effects;
+    return pc_hwc_native_draw_settings()->room_order && (list->rules.objects || list->rules.layered) && !list->rules.effects;
 }
 /* State shared by list and translucent draws: framebuffer, viewport,
  * drawing area, program and the list's uniforms. */
@@ -3109,7 +3133,7 @@ static const render_camera* begin_draw(const draw_list* list, const render_targe
     gl_Uniform2f(u_clip_z, 1.0f, 65536.0f);
     gl_Uniform1i(u_objects, list->rules.objects != 0);
     gl_Uniform1i(u_zsf3, list->rules.zsf3);
-    gl_Uniform1f(u_surface, list->rules.objects ? 0.75f : 1.0f);
+    gl_Uniform1f(u_surface, surface_material(list->rules.objects));
     float cut_focus[4], cut_scale[4];
     cutaway_params(list, cam, cut_focus, cut_scale);
     gl_Uniform4fv(u_cut_focus, 1, cut_focus);

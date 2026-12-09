@@ -363,7 +363,7 @@ int vs_menu9_exec(u_char* state)
 
 typedef struct {
     char selected;
-    char unk1;
+    char unlocked;
     char animationState;
     char disabled;
     short x;
@@ -1697,11 +1697,11 @@ void _setTitleRows(void)
         row->disabled = 0;
 
         if (vs_main_scoredata.titles & ((new_var = 1) << i)) {
-            row->unk1 = 1;
+            row->unlocked = 1;
             row->title = (char*)&_titleText[_titleText[i]];
             row->description = (char*)&_titleDescriptions[_titleDescriptions[i]];
         } else {
-            row->unk1 = 0;
+            row->unlocked = 0;
             row->title = (char*)&_miscInfo[_miscInfo[VS_miscInfo_INDEX_noneClear]];
             row->description =
                 (char*)&_miscInfo[_miscInfo[VS_miscInfo_INDEX_conditionsNotMet]];
@@ -1733,7 +1733,7 @@ void _renderTitleMenu(int animState)
                 vs_mainmenu_setInformationMessage(row->description);
             }
             row->selected = 1;
-            if (row->unk1 != 0) {
+            if (row->unlocked != 0) {
                 row->animationState = 8;
             }
         } else {
@@ -1763,7 +1763,7 @@ void _renderTitleMenu(int animState)
 
         menuItem = vs_battle_setMenuItem(0, row->x, y, 200, 0, row->title);
 
-        if (row->unk1 == 0) {
+        if (row->unlocked == 0) {
             menuItem->fontColor = 3;
         }
         menuItem->gradientState = row->animationState;
@@ -2141,7 +2141,7 @@ void _setStatText(void)
         p->rowIndex = i + 1;
         p->selected = 0;
         p->disabled = 0;
-        p->unk1 = 1;
+        p->unlocked = 1;
     }
 }
 
@@ -2413,7 +2413,7 @@ void _printBossRushMenuRow(void)
         }
         row->selected = 0;
         row->animationState = i + 1;
-        row->unk1 = 1;
+        row->unlocked = 1;
     }
 }
 

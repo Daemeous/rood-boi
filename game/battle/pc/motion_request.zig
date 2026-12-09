@@ -22,17 +22,17 @@ fn setPosition(a: *v.D_800F4538_t, words: [*]const c_uint) void {
 
 /// The kind word of the request: unk0 to unk3 as one u32, set to `n`.
 fn setKind(a: *v.D_800F4538_t, n: u8) void {
-    a.turnState.unk0 = n;
-    a.turnState.unk1 = 0;
-    a.turnState.unk2 = 0;
-    a.turnState.unk3 = 0;
+    a.turnState.mode = n;
+    a.turnState.reserved1 = 0;
+    a.turnState.reserved2 = 0;
+    a.turnState.reserved3 = 0;
 }
 
 /// orig: vs_actors_setDirectMovement (pc/src/battle_motion.c)
 /// func_800B64CC with c = a, then byte 0x1848 cleared (the kind becomes 0).
 pub fn setMotionRequestParams(id: c_int, a: c_int, b: c_int) callconv(.c) void {
     c.func_800B64CC(id, a, b, a);
-    objectOf(id).turnState.unk0 = 0;
+    objectOf(id).turnState.mode = 0;
 }
 
 /// orig: vs_actors_queueGroundOffset (pc/src/battle_motion.c)
@@ -48,8 +48,8 @@ pub fn setMotionRequestPosition(id: c_int, pos: [*]const c_uint) callconv(.c) vo
 /// bit 5 of byte 0xA set.
 pub fn setMotionRequestAnimated(id: c_int, pos: [*]const c_uint, b: c_int, cc: c_int) callconv(.c) void {
     const a = objectOf(id);
-    a.turnState.unk8 = @bitCast(b);
-    a.turnState.unk6 = @bitCast(@as(u16, @truncate(@as(c_uint, @bitCast(cc)))));
+    a.turnState.distance = @bitCast(b);
+    a.turnState.facing = @bitCast(@as(u16, @truncate(@as(c_uint, @bitCast(cc)))));
     setPosition(a, pos);
     psx.bitsAt(u8, &a.unk0._bits_skip, 2).* |= 0x20;
     setKind(a, 3);

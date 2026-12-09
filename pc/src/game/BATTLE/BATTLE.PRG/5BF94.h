@@ -98,10 +98,10 @@ typedef struct {
     short unk8;
     short unkA;
     short unkC;
-    short unkE;
+    short backdropColor;
     u_short* data;
     vs_main_CdQueueSlot* cdQueueSlot;
-    short unk18[240];
+    short scanlineWipeWidths[240];
     u_short imageTable[254];
     int unk3F4;
 } gim_t;
@@ -143,12 +143,12 @@ typedef struct {
     short unk28;
     short unk2A;
     short unk2C;
-    short unk2E;
+    short speakerAnimation;
 } vs_battle_textBox;
 
 typedef struct {
     char cursorMemories[52];
-    char unk34[6];
+    char abilityUnlockCursors[6];
     struct {
         char currentItemCategory;
         char unk1;
@@ -171,7 +171,7 @@ typedef struct {
 } D_800F4EE8_t;
 
 typedef struct {
-    short unk0;
+    short menuStatus;
     short unk2;
     union {
         struct {
@@ -219,60 +219,60 @@ typedef struct {
 } pFileBlock1Indices;
 
 typedef struct {
-    int unk0;
-    short unk4;
-    u_char unk6;
-    u_char unk7;
-    short unk8;
-    short unkA;
-    short unkC;
-    u_short unkE;
-    int unk10;
-    short unk14;
-    u_char unk16;
-    u_char unk17;
-    u_char* unk18;
-    pFileBlock1Indices* unk1C;
+    int reserved0;
+    short reserved4;
+    u_char frameTimer;
+    u_char frameFlags;
+    short frameOffsetX;
+    short frameOffsetY;
+    short reservedC;
+    u_short cursor;
+    int reserved10;
+    short rotation;
+    u_char textureIndex;
+    u_char reserved17;
+    u_char* program;
+    pFileBlock1Indices* textureInfo;
 } func_800D6CF_t;
 
 typedef struct {
-    u_char unk0;
-    u_char unk1;
-    u_char unk2;
-    u_char unk3;
+    u_char animationId;
+    u_char textureIndex;
+    u_char endEvent;
+    u_char tickEvent;
     u_int flags : 26;
     u_int transparencyCurve : 6;
-    u_char unk8;
-    u_char unk9;
-    u_char unkA;
-    u_char unkB;
-    u_char unkC;
-    u_char unkD;
-    u_char unkE;
-    u_char unkF;
-    u_char unk10;
-    u_char unk11;
-    u_char unk12;
-    u_char unk13;
-    u_char unk14;
-    u_char unk15;
-    u_char unk16;
-    u_char unk17;
-    short unk18[6];
-    short unk24[6];
-    short unk30[2];
-    short unk34[8][6];
+    u_char positionCurve;
+    u_char extentCurve;
+    u_char directionCurve;
+    u_char directionJitterCurve;
+    u_char speedCurve;
+    u_char forceCurve;
+    u_char accelerationCurve;
+    u_char attractionOffsetCurve;
+    u_char attractionJitterCurve;
+    u_char attractionCurve;
+    u_char massCurve;
+    u_char gravityScaleCurve;
+    u_char lifetimeCurve;
+    u_char countCurve;
+    u_char intervalCurve;
+    u_char innerExtentCurve;
+    short positionRange[6];
+    short extentRange[6];
+    short innerExtentRange[2];
+    short vectorRanges[8][6];
     short pairRanges[5][4];
-    short unkBC[2];
-    short unkC0[2];
+    short countRange[2];
+    short intervalRange[2];
     u_char rCurve;
     u_char gCurve;
     u_char bCurve;
-    u_char unkC7;
-    u_char unkC8;
-    u_char unkC9;
-    u_char unkCA;
-    u_char unkCB;
+    u_char reservedC7;
+    u_char transformIndex;
+    u_char attractionTransform;
+    u_char ringSegments;
+    u_char ringPositions;
 } vs_effects_ParticleDefinition;
 
 typedef union {
@@ -286,45 +286,45 @@ typedef union {
 } func_800D2904_curves;
 
 typedef struct {
-    VECTOR unk0;
-    VECTOR unk10;
-    int unk20;
+    VECTOR reserved0;
+    VECTOR reserved10;
+    int reserved20;
     u_int flags;
-    u_short unk28;
-    u_short unk2A;
-    SVECTOR unk2C;
-    VECTOR unk34;
-    VECTOR unk44;
-    u_char unk54[0x10];
-    MATRIX unk64;
-    u_char unk84[0x14];
-    VECTOR unk98;
-    VECTOR unkA8;
-    VECTOR unkB8;
-    VECTOR unkC8;
-    VECTOR unkD8;
-    VECTOR unkE8;
+    u_short savedFlags;
+    u_short reserved2a;
+    SVECTOR vector;
+    VECTOR aimPoint;
+    VECTOR spawnPoint;
+    u_char reserved54[0x10];
+    MATRIX aimMatrix;
+    u_char reserved84[0x14];
+    VECTOR position;
+    VECTOR extent;
+    VECTOR direction;
+    VECTOR directionJitter;
+    VECTOR innerExtent;
+    VECTOR baseDirection;
     SVECTOR forceMin;
-    SVECTOR unk100;
+    SVECTOR forceMax;
     SVECTOR accelerationMin;
     SVECTOR accelerationMax;
     int speedRange[2];
-    int unk120;
-    int unk124[2];
-    int unk12C[2];
-    int unk134[2];
+    int speed;
+    int massRange[2];
+    int gravityScaleRange[2];
+    int lifetimeRange[2];
     SVECTOR attractionOffset;
     SVECTOR attractionJitter;
     int attractionRange[2];
     func_800D2904_curves colorCurves;
-    u_char unk158[0x10];
-    int unk168;
-    int unk16C;
-    int unk170;
-    int unk174;
-    int unk178;
+    u_char reserved158[0x10];
+    int transformIndex;
+    int attractionTransform;
+    int sinAngle0;
+    int sinAngle1;
+    int cosAngle0;
     int cosAngle1;
-    u_char unk180;
+    u_char transparencyCurve;
     int ringSegments;
     int ringPositions;
 } vs_effects_ParticleEmitterScratch;
@@ -479,17 +479,17 @@ typedef struct {
 typedef struct vs_effects_EffectInstance {
     struct vs_effects_EffectInstance* next;
     struct vs_effects_EffectInstance* previous;
-    char unk8;
-    char unk9;
+    char particleCount;
+    char priority;
     u_short cursor; /* the script cursor: offset of the next command byte */
-    char* unkC;
-    char unk10[4];
-    u_int unk14_0 : 8;
-    u_int unk14_8 : 3;
-    u_int unk14_11 : 5;
-    u_int unk14_16 : 16;
-    func_800D2904_t* unk18;
-    func_800CE714_t2_2 unk1C[16];
+    char* script;
+    char registers[4];
+    u_int token : 8;
+    u_int busyBits : 3;
+    u_int childCount : 5;
+    u_int frame : 16;
+    func_800D2904_t* particles;
+    func_800CE714_t2_2 transforms[16];
     D_800F53B8_t3 context;
 } vs_effects_EffectInstance;
 
@@ -664,7 +664,7 @@ void vs_battle_lerp2DVector(short* src, int t, int* vec);
 void vs_battle_lerpSvector(short* src, int t, SVECTOR* vec);
 void vs_battle_lerpVector(short* src, int t, VECTOR* vec);
 int vs_battle_randUniformInt(int, int);
-int func_800CFE1C(short* arg0, int arg1);
+int vs_core_mathInterpolateShortPairQ7(short* arg0, int arg1);
 void vs_effects_advanceTextureAnimation(func_800D6CF_t* arg0);
 
 /**
@@ -734,7 +734,7 @@ extern D_800F4EE8_t vs_menu_frameworkMenuMemory;
 extern char vs_battle_unlockedBattleAbility;
 extern char D_800F4FDB;
 extern D_800F569C_t* vs_effects_package;
-extern D_800F569C_t D_800F56C8;
+extern D_800F569C_t vs_effects_actionPackage;
 extern vs_battle_textBox vs_battle_textBoxes[];
 extern vs_effects_EffectInstance* vs_effects_primaryInstances; /* the effect scripts, the first of a list */
 /* The particle emitter's working record (the PS1 kept it in the scratchpad at 0x1F8001D0). */

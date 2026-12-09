@@ -16,12 +16,12 @@ pub fn vs_actors_resetAllActorMovement() callconv(.c) void {
             psx.setBits(actor, "isCarrying", 0);
         }
 
-        actor.unk0.unk11 = 0;
+        actor.unk0.jumpCountdown = 0;
         psx.setBits(actor, "unk5AC_20", 0);
         psx.setBits(&actor.unk0, "unkC_0", 0);
         psx.setBits(&actor.unk0, "unkC_4", 0);
         psx.setBits(&actor.unk0, "unkA_3", 0);
-        psx.setBits(&actor.unk0, "unk9_6", 0);
+        psx.setBits(&actor.unk0, "movementPending", 0);
         psx.setBits(actor, "unk5AC_15", 0);
         psx.setBits(&actor.unk0, "unkA_0", 0);
 

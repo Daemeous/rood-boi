@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "render_thread.h"
 #include "present_guard.h" /* PC_PRESENT_GUARD (T1 R4a) */
 
 /* ---- GL entry points (gl_api.h), resolved through SDL_GL_GetProcAddress ---- */
@@ -1474,6 +1475,23 @@ static void brightness_draw(int view_x, int view_y)
  * consecutive images go to <path>.0000.ppm, <path>.0001.ppm, ... */
 char pc_present_capture[400];
 int pc_present_burst;
+struct present_dump_request {
+    const char* path;
+    int has_count, count;
+};
+static void present_dump_request(void* arg)
+{
+    const struct present_dump_request* request = arg;
+    if (request->has_count)
+        pc_present_burst = request->count;
+    snprintf(pc_present_capture, sizeof pc_present_capture, "%s", request->path);
+}
+void pc_present_dump_request(const char* path, int has_count, int count)
+{
+    struct present_dump_request request = { path, has_count, count };
+    pc_rt_call(present_dump_request, &request);
+}
+
 static int burst_index;
 /* Presented images so far (RPC status "presents": tests wait for a redraw
  * with it instead of sleeping). */

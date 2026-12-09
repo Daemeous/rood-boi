@@ -11,7 +11,7 @@ pub fn vs_event_finishSkippedCutscene(script_arg: [*c]u8) callconv(.c) void {
     var i: i16 = 0;
     while (i < 3) : (i += 1) { // i < 3: no overflow
         v.g.vs_event_skipPaletteResetCommand()[1] = psx.conv(u8, (@as(c_int, i) << 4) | 8);
-        _ = c.func_800B9C58(v.g.vs_event_skipPaletteResetCommand(), 0);
+        _ = c.vs_battle_script_70_transformColors(v.g.vs_event_skipPaletteResetCommand(), 0);
     }
     c.vs_event_restoreScriptTextureRectangle();
     i = 0xF;

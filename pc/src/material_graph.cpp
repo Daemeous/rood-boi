@@ -9,6 +9,9 @@
 // instance's master; knob and parameter values are reads of the values table (binding 7, filled per
 // frame: a value edit needs no new shader), entry 0 the game time. Everything here is CPU work;
 // the draw shaders (native_frag.glsl) call material_graph where a texel's cell carries a slot.
+#include "render_thread.h"
+#include "present_guard.h"
+#include <memory>
 #include "material_graph.h"
 
 #include <math.h>
@@ -1116,28 +1119,74 @@ void fill_values()
 } // namespace
 } // namespace material_graph
 
-extern "C" unsigned pc_vsync_count(void) __attribute__((weak)); /* boot_runtime.c: held while paused, M's in a photo render */
+extern "C" unsigned pc_vsync_count(void) __attribute__((weak)); /* boot_runtime.c: held during a photo session */
+namespace {
+struct GraphDraw {
+    std::vector<float> values;
+    std::unordered_map<std::string, int> slots;
+};
+std::unique_ptr<GraphDraw> renderer_graph;
+void adopt_graph(void* arg)
+{
+    GraphDraw* snapshot;
+    memcpy(&snapshot, arg, sizeof snapshot);
+    renderer_graph.reset(snapshot);
+}
+}
+
 extern "C" const float* pc_material_graph_values(int* count)
 {
+    if (pc_rt_on_thread()) {
+        if (count)
+            *count = renderer_graph ? (int)renderer_graph->values.size() / 4 : 0;
+        return renderer_graph ? renderer_graph->values.data() : nullptr;
+    }
     if (refs.size() > 1) {
         refresh_slots(); /* (an instance's value edited since the last poll: this frame shows it) */
         fill_values();
     }
-    /* The game time: vsyncs at 60 a second, so pausing holds it and a photo render (rewound to its moment)
+    /* The game time: vsyncs at 60 a second, so pausing holds it and a photo render
      * draws the same time every time; looped at TIME_WRAP to keep float precision. */
     unsigned v = pc_vsync_count ? pc_vsync_count() : 0;
     table_values[0] = (float)fmod((double)v / 60.0, TIME_WRAP);
     if (count) *count = (int)refs.size();
     return table_values.data();
 }
+extern "C" void pc_material_graph_publish(void)
+{
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[material graph] error: publication called from the renderer thread (refused)\n");
+        return;
+    }
+    refresh_slots();
+    static unsigned sent_serial, sent_vsync;
+    unsigned vsync = pc_vsync_count ? pc_vsync_count() : 0;
+    if (sent_serial == dirty_serial && sent_vsync == vsync)
+        return;
+    pc_material_graph_values(nullptr);
+    sent_serial = dirty_serial;
+    sent_vsync = vsync;
+    auto* snapshot = new GraphDraw{table_values, slot_of};
+    pc_rt_post(adopt_graph, &snapshot, sizeof snapshot);
+}
 extern "C" int pc_material_graph_slot(const char* instance_id)
 {
+    if (pc_rt_on_thread()) {
+        if (!renderer_graph)
+            return 0;
+        auto it = renderer_graph->slots.find(instance_id ? instance_id : "");
+        return it == renderer_graph->slots.end() ? 0 : it->second;
+    }
     refresh_slots();
     auto it = slot_of.find(instance_id ? instance_id : "");
     return it == slot_of.end() ? 0 : it->second;
 }
 extern "C" void pc_material_graph_poll(void)
 {
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[material graph] error: poll called from the renderer thread (refused)\n");
+        return;
+    }
     refresh_slots();
     /* Files edited outside: the caches notice by stamp; regenerate then too (looked at twice a second:
      * four folders' files stat'ed). */

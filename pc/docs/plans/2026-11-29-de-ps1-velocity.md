@@ -71,7 +71,11 @@ Why this order:
 
 ## Photo mode (2026-12-04)
 
-Photo mode's camera moves below the display rate because each picture re-runs the game's frame. It is fixed by the tracks above,
+The retained scene landed on the photo branch during December 2026. The
+paragraph below records the earlier replay path. See [Native Rendering](../Native_Rendering.md)
+for the current renderer.
+
+Photo mode's camera moved below the display rate because each picture re-runs the game's frame. It is fixed by the tracks above,
 not by its own: [Photo mode as a consumer](2026-11-08-off-the-ps1.md) lists what a held frame draws (measured) and which track
 makes each part native. The track that moves it most is T24, native effects, sky and weather (the only game-built scene content
 of any size: up to 256 of a 410-item frame while a spell plays), then T1 (its item 7 fences photo's rewind)

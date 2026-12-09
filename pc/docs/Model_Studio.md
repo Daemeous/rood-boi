@@ -2,26 +2,19 @@
 
 Design: `pc/docs/plans/2026-11-22-model-studio-and-paint-channels-design.md` (section 4, phase P2). This page is what is built.
 
-A neutral workshop in which any model can be summoned and looked at from every side: a character, an enemy (with its weapon and shield) or a weapon. Code: `pc/src/studio.cpp` (the host: look, camera, catalog, RPC, the Studio window), `pc/src/studio.c` (the game side: the stage and the summon), `pc/src/studio.h`. Proof: `pc/tests/studio_smoke.py`.
+A neutral workshop in which any model can be summoned and looked at from every side: a character, an enemy (with its weapon and shield) or a weapon. Code: `pc/src/studio.cpp` (the host: look, camera, catalog, RPC, the Studio window), `pc/src/rood_studio.c` (native model and stage rendering), `pc/src/studio.h`. Proof: `pc/tests/studio_smoke.py`.
 
 ## How it holds the game
 
-The studio is a client of the photo mode (`photo.h`). Entering holds the game at a vsync boundary M ("studio" owns the pause, the camera session and the hidden HUD). Every picture is a photo mode render: the game runs a few frames from M, then its state is rewound to M with the picture kept. Two hooks were added to photo parts: `render` (a render is about to run, the game at M) and `landed` (it has ended, the game at M again).
+Studio uses photo mode to hold the game at a vsync boundary. It owns the pause, camera and HUD visibility until leaving. The in-game and standalone Studio draw the same native stage, meshes and poses. The renderer retains the decoded models and textures for camera moves and draws them through photo mode's held presentation. On exit, photo mode restores the game's presentation and Studio releases its transient lighting and room settings.
 
-At each render's start the studio calls `pc_studio_scene` once (studio.c):
+Summoning reads assets from the disc image. A character uses `OBJ/%02X.SHP`, a weapon uses `OBJ/%02X.WEP` and its rig, and an enemy uses the model, equipment and sequences in `MAP/<file>.ZUD`. A SHP that refers to another model's texture block loads the shared texture with the model.
 
-- the loaded room's geometry block is overwritten with the stage (below), the room's actors are skipped, the room's light triangles are replaced by one colour so the models take the game's shading evenly (`stage.actor_light`), and the model is built in a spare actor slot (1..9) as the Bestiary builds its enemies;
-- nothing built is undone: the render ends by rewinding the guest's memory, so what leaving the studio leaves behind is the game as it was held. The state digest (heap, VRAM, overlays, vsync) is equal before and after.
-
-What is not in guest memory is given back by hand: the sun and sky (`pc_env_studio`, a transient layer in environment.cpp), the room settings (`pc_room_look_set`, the cutscene player's transient layer), the fog switch, the occlusion switch. Leaving does one last render of the game as it is (the renderers keep what they built from the last picture: the stage's ray-traced scene), then releases the pause, the camera and the HUD.
-
-Summoning reads the model's files from the disc image (`pc_ui_disc_read`): `OBJ/%02X.SHP` (a character), `OBJ/%02X.WEP` (a weapon, held by a rig model, `model.rig`, whose body is not drawn), `MAP/<file>.ZUD` (an enemy: model, weapon, shield, sequences). A SHP whose texture block names another model's (about a third of them) gets that model loaded first, hidden. The loader ids the models are filed under (`model.loader_id`, 200) are numbers the room's actors do not use.
-
-Framing: the render before measures the world-space box of what it drew (`actor_native.c`, from the bone palette and the vertices); the camera's target and distance come from it, one render later than the summon (the studio asks for that render itself). The stage grows with the camera's reach (`stage.reach`, `stage.max_scale`): a dragon is a model of 1500 units.
+Framing uses the world-space bounds measured from the posed vertices. The next draw fits the camera to those bounds. `stage.reach` and `stage.max_scale` control the stage size when a model needs more room.
 
 Camera in rood-studio (the pointer over the picture; with a paint tool on, Alt+left drags to orbit): drag orbits, middle drag pans (the view follows the pointer, `camera.pan_speed`), the wheel zooms, F frames the model again (and undoes a pan), T starts and stops the turntable.
 
-A live game's hold is led (photo.cpp: the last frames replayed to M), so the render's first frame is the replay's first: the studio's scene is built there, and the replay's frames draw it (built only for the replay's last frame the room's own picture stayed on screen). The Studio window is the state line (in the studio / Leave, or Enter) and two columns that scroll on their own, the controls and the catalog (`window.controls_share`), so it works docked short and wide; RPC `studio state` reports what it drew (`window`). Proof of the live editor path: `pc/tests/studio_window_smoke.py`.
+The Studio window is the state line (in the studio / Leave, or Enter) and two columns that scroll on their own, the controls and the catalog (`window.controls_share`), so it works docked short and wide; RPC `studio state` reports what it drew (`window`). Proof of the live editor path: `pc/tests/studio_window_smoke.py`.
 
 ## Open in Studio (2026-11-28)
 
@@ -51,7 +44,7 @@ A look's `lights` are an array in its data (each also a row group in the Studio 
 
 ## RPC `studio`
 
-`{action}`: `state` (default), `enter`, `leave`, `summon {kind: character|enemy|weapon, id}`, `clear`, `camera {yaw, elevation, zoom, fov, orbit_yaw, orbit_elevation, zoom_by, frame}`, `look {name, set: path, value, save, reload}`, `get {path}`, `list {kind, filter, all}`, `names {op: reload}`. The reply carries the state: entered, settled (no render waiting), framed, the item, the camera, the box, the stage's size, the scene's message.
+`{action}`: `state` (default), `enter`, `leave`, `summon {kind: character|enemy|weapon, id}`, `clear`, `camera {yaw, elevation, zoom, fov, orbit_yaw, orbit_elevation, zoom_by, frame}`, `look {name, set: path, value, save, reload}`, `get {path}`, `list {kind, filter, all}`, `names {op: reload}`. The reply carries the state: entered, settled (no render waiting), framed, the item, the camera, the box and the scene's message.
 
 ## Turntable and backdrop
 
@@ -79,8 +72,8 @@ Every shield (the weapon files MENU/SHIELD.SYD names) came up pointing down: a w
 
 ## Known limits
 
-- The stage is a room-format block (so ray tracing, probes and shadows see it). Its black facets of the first build were the old room's texture effects: their per-frame handlers (`vs_field_textureEffectCount` slots, BATTLE 2842C.c) wrote UV bytes at the old room's polygon offsets, and in the stage's layout those bytes are vertex words, which the native room mesh re-decoded (`mesh_follow`) into holes and slivers; `scene_dump` is captured before the writes, so it looked clean. The studio zeroes the count when it builds the stage; the render's rewind puts it back. `studio_smoke` checks 0 black pixels over 15 views and that the room's effects are back after leaving.
-- Animations are not scrubbed or chosen yet (P7): every render replays from M, so a model shows the pose of the same few ticks.
+- The stage is a room-format block so ray tracing, probes and shadows can use its geometry. Studio owns the block separately from the loaded room.
+- Studio evaluates the selected animation and time from retained pose data.
 - Names are data and what the disc says; nobody is named by guess (see "Names", below). A character or weapon file the disc gives no name keeps "Character NN" / "Weapon NN": about 120 characters and 21 weapon files (WEP 91 to 95 and 112 to 127) are still anonymous.
 
 ## Names (2026-12-01)
@@ -180,11 +173,11 @@ Each render that lands leaves the model's posed triangles and the view the pictu
 
 ## rood-studio, the same studio with no game
 
-`rood-studio` (the game binary started under that name; design and proof: `pc/docs/plans/2026-11-24-standalone-studio-design.md`) is this studio's code with no game behind it: the models are read from the disc by native decoders (`pc/src/native_model`), the stage and the look are the data above, and the Studio window's controls and catalog are its own screen (`studio.cpp` app mode: `pc_studio_app_*`). RPC `studio` works on it as it does in the game (`enter` and `leave` do nothing), with `animation {id, time, play, speed}` for the model's sequences. `pc/tests/rood_studio_smoke.py` compares it with this studio: the polygons, texture and CLUT words, content keys, bone matrices (the sequence decoder's, for the idle and other animations) and the pictures.
+The standalone `rood-studio` executable links the Studio host and native renderer. It shares the disc decoders (`pc/src/native_model`), stage data, looks, controls, and catalog with in-game Studio. The Studio window is its own screen (`studio.cpp` app mode, `pc_studio_app_*`). RPC `studio` works on it as it does in the game (`enter` and `leave` do nothing), with `animation {id, time, play, speed}` for the model's sequences. `pc/tests/rood_studio_smoke.py` compares it with this studio: the polygons, texture and CLUT words, content keys, bone matrices (the sequence decoder's, for the idle and other animations) and the pictures.
 
 ## Smooth animation (rood-studio)
 
-`animation.smooth` (data, default on; the Studio window's "Smooth" box): the model's pose is shown at the time between the game's steps, not only at whole frames. The player's poses at the two steps around the time (`pc_nm_anim_play`, kept so only the next step is played as time goes on; a loop's end carries on from frame 1) are mixed by `pc_nm_pose_mix`: each bone's turn is a quaternion slerp (shortest way, so bones keep their lengths), the chain's scales, the root's place and offset are linear. At a whole frame the pose is the player's exactly (the frame slider and RPC `animation {time}` take fractions). Off, the game's own 30 (tickspeed 2) or 15 poses a second. A change of animation fades the shown pose into the new one over `animation.smooth_blend` frames (real time, 0: a cut). The in-game studio has no animation player (its models stand at the held frame), so there is nothing to smooth there. Proof: `rood-studio --check-smooth ENEMY ANIMATION` (run by `rood_studio_smoke.py`): whole steps exact, turns between and at the fraction, bone lengths kept; and the app's pictures at frame 10 and 10.5.
+`animation.smooth` (data, default on; the Studio window's "Smooth" box): the model's pose is shown at the time between the game's steps, not only at whole frames. The player's poses at the two steps around the time (`pc_nm_anim_play`, kept so only the next step is played as time goes on; a loop's end carries on from frame 1) are mixed by `pc_nm_pose_mix`: each bone's turn is a quaternion slerp (shortest way, so bones keep their lengths), the chain's scales, the root's place and offset are linear. At a whole frame the pose is the player's exactly (the frame slider and RPC `animation {time}` take fractions). Off, the game's own 30 (tickspeed 2) or 15 poses a second. A change of animation fades the shown pose into the new one over `animation.smooth_blend` frames (real time, 0: a cut). In-game Studio can hold a selected pose from the same decoder. Proof: `rood-studio --check-smooth ENEMY ANIMATION` (run by `rood_studio_smoke.py`): whole steps exact, turns between and at the fraction, bone lengths kept; and the app's pictures at frame 10 and 10.5.
 
 ## Your own character files
 

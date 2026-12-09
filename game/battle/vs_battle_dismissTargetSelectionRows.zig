@@ -13,12 +13,12 @@ pub fn vs_battle_dismissTargetSelectionRows() callconv(.c) void {
     var i: c_int = 0;
     while (i < @as(c_int, v.g.vs_battle_firstColumnEntryCount().*)) : (i +%= 1) {
         const slot = psx.at(&v.g.vs_battle_targetColumnEntries()[0], i).*;
-        psx.at(&v.g.vs_battle_targetSphere().*.?.unk990, slot).state = 3;
+        psx.at(&v.g.vs_battle_targetSphere().*.?.labels, slot).state = 3;
     }
 
     i = 0;
     while (i < @as(c_int, v.g.vs_battle_secondColumnEntryCount().*)) : (i +%= 1) {
         const slot = psx.at(&v.g.vs_battle_targetColumnEntries()[1], i).*;
-        psx.at(&v.g.vs_battle_targetSphere().*.?.unk990, slot).state = 2;
+        psx.at(&v.g.vs_battle_targetSphere().*.?.labels, slot).state = 2;
     }
 }

@@ -22,7 +22,7 @@ pub fn vs_battle_setAllActionTargets() callconv(.c) void {
             if (dst.target.targetLimb == -1) {
                 const enemy = v.g.vs_battle_actors()[dst.target.targetActor].?;
                 const stats = psx.get(enemy.stats).?;
-                dst.target.targetLimb = psx.conv(i8, psx.getBits(stats, "unk36"));
+                dst.target.targetLimb = psx.conv(i8, psx.getBits(stats, "defaultTargetLimb"));
             }
         } else {
             dst.unk40 = 1;
@@ -33,7 +33,7 @@ pub fn vs_battle_setAllActionTargets() callconv(.c) void {
 
     if (d.selection.primaryTarget.target.targetActor != 0) {
         const enemy = v.g.vs_battle_actors()[d.selection.primaryTarget.target.targetActor].?;
-        d.selection.focusPosition = @as(*align(1) v.SVECTOR, @ptrCast(&enemy.unk10)).*;
+        d.selection.focusPosition = @as(*align(1) v.SVECTOR, @ptrCast(&enemy.commandArg1)).*;
         return;
     }
     d.selection.focusPosition = d.savedAreaCenter;

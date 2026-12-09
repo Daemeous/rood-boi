@@ -34,7 +34,7 @@ enum lootItemState {
 typedef struct {
     char itemCategory;
     u_char itemIndex;
-    char unk2;
+    char slideStep;
     char state;
 } _lootListItem;
 
@@ -548,7 +548,7 @@ static int _consolidateMiscItems(int lootIndex)
                 loot = &_lootList[_lootListCount++];
                 loot->itemCategory = itemCategoryMisc;
                 loot->itemIndex = i;
-                loot->unk2 = 0;
+                loot->slideStep = 0;
                 _inventory->misc[i].id = itemId;
                 loot->state = amountToAdd != 0;
 
@@ -677,7 +677,7 @@ static int _consolidateMiscItems(int lootIndex)
             loot = &_lootListWorkingCopy[lootCount++];
             loot->itemCategory = itemCategoryMisc;
             loot->itemIndex = j;
-            loot->unk2 = 0;
+            loot->slideStep = 0;
             loot->state = _lootList[i].state;
             item = &_inventoryBackup->misc[j];
             item->id = itemId;
@@ -907,7 +907,7 @@ static void _addLootToList(int itemCategory, int itemIndex)
     _lootListItem* item = &_lootList[_lootListCount++];
     item->itemCategory = itemCategory;
     item->itemIndex = itemIndex - 1;
-    item->unk2 = 0;
+    item->slideStep = 0;
 }
 
 static char* _itemCategoryHeaders[] = { "WEAPON", "BLADE", "GRIP", "SHIELD", "ARMOR",
@@ -1228,10 +1228,10 @@ static void _displayCurrentLoot(int x)
         menuItem->gradientState = gradientStates[i + _lootListOffset];
         menuItem->unselectable = loot->state == 0;
 
-        if (loot->unk2 != 0) {
-            menuItem->x -= loot->unk2 * 48;
-            ++loot->unk2;
-            if (loot->unk2 == 4) {
+        if (loot->slideStep != 0) {
+            menuItem->x -= loot->slideStep * 48;
+            ++loot->slideStep;
+            if (loot->slideStep == 4) {
                 menuItem->gradientState = 0;
             }
         }
@@ -1652,7 +1652,7 @@ static int _takeAllLoot(int hook)
                 }
             }
 
-            loot->unk2 = 1;
+            loot->slideStep = 1;
             ++_lootClaimed;
         }
     }
@@ -1663,7 +1663,7 @@ static int _takeAllLoot(int hook)
         for (i = 0; i < _lootListCount && left < 160; ++i) {
             _lootListItem* loot = &_lootList[i];
 
-            if (loot->unk2 == 0) {
+            if (loot->slideStep == 0) {
                 _left[left].category = loot->itemCategory;
                 _left[left].index = loot->itemIndex;
                 _leftRow[left] = i;
@@ -1675,7 +1675,7 @@ static int _takeAllLoot(int hook)
 
         for (i = 0; i < left; ++i) {
             if (_leftStored[i]) {
-                _lootList[_leftRow[i]].unk2 = 1;
+                _lootList[_leftRow[i]].slideStep = 1;
                 ++_lootClaimed;
             }
         }
@@ -1862,7 +1862,7 @@ int _processLootMenu(int initialize)
                         }
                     }
 
-                    loot->unk2 = 1;
+                    loot->slideStep = 1;
                     ++_lootClaimed;
                 }
             }
@@ -1908,7 +1908,7 @@ int _processLootMenu(int initialize)
                 vs_mainMenu_copyItem(loot->itemCategory | 0x10, &vs_main_inventory,
                     loot->itemIndex, _inventory);
 
-                loot->unk2 = 1;
+                loot->slideStep = 1;
                 updateLootDelay = 3;
                 ++_lootClaimed;
                 state = updateLoot;
@@ -2027,7 +2027,7 @@ int _processLootMenu(int initialize)
 
                 if (pc_effect_loot_stored(_lootList[temp_s2].itemCategory, _lootList[temp_s2].itemIndex)) {
                     vs_main_playSfxDefault(0x7E, 0xD);
-                    _lootList[temp_s2].unk2 = 1;
+                    _lootList[temp_s2].slideStep = 1;
                     updateLootDelay = 3;
                     ++_lootClaimed;
                     _controlsEnabled = 1;
@@ -2116,7 +2116,7 @@ int _processLootMenu(int initialize)
 
             while (1) {
                 for (i = 0; i < _lootListCount; ++i) {
-                    if (_lootList[i].unk2 != 0) {
+                    if (_lootList[i].slideStep != 0) {
                         break;
                     }
                 }

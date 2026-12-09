@@ -11,6 +11,7 @@
 #include <string.h>
 #include <time.h>
 #include "boot_controller.h"
+#include "present_guard.h"
 #include "frame_cost.h"
 #include "present_service.h"
 #include "present_header.h"
@@ -256,40 +257,22 @@ extern int pc_input_stick(float out[2], int live_valid);
 /* button_roles.c (battle builds): Circle and Cross exchanged where the
  * options qol_confirm_cross / qol_field_cross_attack cover the game's context. */
 extern unsigned pc_button_roles_buttons(unsigned buttons) __attribute__((weak));
-/* photo.cpp: a plugin captures the input (rood.input.capture), or a photo mode render runs (the game
- * runs from the frozen moment): the game sees no buttons and no stick. */
+/* A plugin may capture input while it holds the game. */
 extern int pc_photo_input_captured __attribute__((weak));
-extern int pc_photo_rendering __attribute__((weak));
 extern int pc_photo_input_event(const void* event) __attribute__((weak));
 extern int pc_photo_input_escape(const void* event) __attribute__((weak));
 extern unsigned pc_photo_input_swallowed __attribute__((weak));
 extern void pc_photo_input_tick(void) __attribute__((weak));
-/* photo.cpp: the pad and the camera stick the game read while the hold's lead ran, logged and given back to a render. */
 extern unsigned pc_vsync_count(void);
-extern void pc_photo_history_note_buttons(unsigned vsync, unsigned pad) __attribute__((weak));
-extern int pc_photo_history_take_buttons(unsigned vsync, unsigned* pad) __attribute__((weak));
-extern void pc_photo_history_note_stick(int which, unsigned vsync, const float v[2], int valid) __attribute__((weak));
-extern int pc_photo_history_take_stick(int which, unsigned vsync, float v[2], int* valid) __attribute__((weak));
 extern void pc_photo_action(const char* name, const char* device) __attribute__((weak));
 static int photo_blind(void)
 {
-    return (&pc_photo_input_captured && pc_photo_input_captured) || (&pc_photo_rendering && pc_photo_rendering);
+    return &pc_photo_input_captured && pc_photo_input_captured;
 }
 /* Raw host camera controls must respect binding capture, including the element held
  * after capture completed (not merely whether the settings prompt is visible). */
 int pc_window_pad_captured(void) { return capture_filter(NULL); }
-static unsigned window_buttons(void);
 unsigned pc_window_buttons(void)
-{
-    unsigned pad = 0;
-    if (&pc_photo_rendering && pc_photo_rendering) /* a render: what the game read at this vsync live, or nothing */
-        return pc_photo_history_take_buttons && pc_photo_history_take_buttons(pc_vsync_count(), &pad) ? pad : 0;
-    pad = window_buttons();
-    if (pc_photo_history_note_buttons)
-        pc_photo_history_note_buttons(pc_vsync_count(), pad);
-    return pad;
-}
-static unsigned window_buttons(void)
 {
     if (photo_blind()) {
         pc_input_buttons(0, 0); /* (a recording's vsync still counted) */
@@ -307,19 +290,7 @@ static unsigned window_buttons(void)
     return pc_camera_stick_buttons(result);
 }
 /* The camera's stick: the gamepad's right stick and the keys (focused). */
-static int window_stick(float out[2]);
 int pc_window_stick(float out[2])
-{
-    int valid = 0;
-    if (&pc_photo_rendering && pc_photo_rendering && pc_photo_history_take_stick
-        && pc_photo_history_take_stick(0, pc_vsync_count(), out, &valid))
-        return valid;
-    valid = window_stick(out);
-    if (pc_photo_history_note_stick)
-        pc_photo_history_note_stick(0, pc_vsync_count(), out, valid);
-    return valid;
-}
-static int window_stick(float out[2])
 {
     int valid = focused && !photo_blind();
     out[0] = out[1] = 0;
@@ -541,11 +512,7 @@ void pc_window_tick(void)
     charge_update();
     /* The cutscene player (cutscene.cpp): 0 while it goes to a frame (unpaced), 2 or 4 in slow motion. */
     int pace = pc_take_pace ? pc_take_pace() : 1;
-    if (&pc_photo_rendering && pc_photo_rendering) {
-        /* A photo mode render's vsyncs run unpaced, the deadline kept: the render's time counts toward
-         * the paused redraw's period like a frame's own work. Restarting the pacing from after each
-         * render added a whole field to every camera step (about 37 pictures a second). */
-    } else if (fast_forward_held() || charge_hidden || pace <= 0)
+    if (fast_forward_held() || charge_hidden || pace <= 0)
         deadline.tv_sec = 0; /* pace again from now when it is released (or presents again) */
     else if (!fast || pace > 1) {
         /* Pace to absolute NTSC field deadlines (59.94 Hz) so the frame's own
@@ -615,12 +582,11 @@ static void window_image(int x, int y, int w, int h)
     if (pc_vk_on()) {
         pc_cost_marks_begin();
         pc_present_enter();
+        int reload = pc_ph()->shader_reload, poll_ms = pc_ph()->shader_reload_poll_ms;
         pc_vk_present(x, y, w, h);
         pc_present_leave();
         pc_cost_mark("present_done");
-        pc_material_graph_poll(); /* the node graphs' generated include, when they changed */
-        pc_cost_mark("material_graph_poll");
-        pc_shader_reload_poll(); /* between frames: shader hot reload */
+        pc_shader_reload_poll(reload, poll_ms); /* between frames: shader hot reload */
         pc_cost_mark("shader_reload_poll");
         pc_cost_marks_end();
         return;
@@ -987,6 +953,12 @@ static int display_rate(void)
  * phase lists are sized by (project_settings.cpp pc_present_phases). */
 int pc_window_display_images(void)
 {
+    if (pc_present_inside)
+        return pc_ph()->display_images;
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[present] error: display refresh queried from the renderer thread (refused)\n");
+        return 1;
+    }
     double hz = sim_hz() > 0 ? (double)sim_hz() : 0;
     if (hz <= 0) {
         hz = window_refresh_hz();
@@ -1196,7 +1168,7 @@ static void present_display_images(const pc_present_request* r, int limit, int b
                 ? (double)(shown - previous_sim_present) / 1e9 : 1.0 / sim_hz();
             previous_sim_present = shown;
         }
-        window_image(r->x, r->y, r->w, r->h);
+        window_image(r->source.x, r->source.y, r->source.w, r->source.h);
         ui_present_delta = 0;
         if (!k)
             pc_cost_end(PC_COST_PRESENT, cost);
@@ -1229,7 +1201,7 @@ static void present_images(void* arg)
     if (pc_jitter)
         pc_jitter(PC_JITTER_PRESENT);
     uint64_t cost = pc_cost_begin();
-    window_image(r->x, r->y, r->w, r->h);
+    window_image(r->source.x, r->source.y, r->source.w, r->source.h);
     pc_cost_end(PC_COST_PRESENT, cost);
     stat_present(field_counter - 1, 0.0f);
     /* More images per vsync (frame interpolation at its fractions): present_rate, its "match display" and the vsync cap. */
@@ -1241,7 +1213,7 @@ static void present_images(void* arg)
             if (pc_jitter)
                 pc_jitter(PC_JITTER_FRACTION);
             pc_present_phase = (float)k / (float)rate;
-            window_image(r->x, r->y, r->w, r->h);
+            window_image(r->source.x, r->source.y, r->source.w, r->source.h);
             stat_present(field_counter - 1, pc_present_phase);
             ++stats.extras;
         }

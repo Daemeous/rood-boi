@@ -12,30 +12,30 @@ pub fn vs_battle_aiSimulateActionCandidate(arg0: ?*v.vs_battle_aiState, arg1: ?*
     const a2 = arg2.?;
     var sp20: v.SVECTOR = undefined;
     var sp28: v.SVECTOR = undefined;
-    const temp_s0: c_int = @as(c_int, psx.getBits(a2, "unkC_0"));
+    const temp_s0: c_int = @as(c_int, psx.getBits(a2, "targetId"));
     var temp_v0: c_int = undefined;
 
     if (arg3 != 3) {
         temp_v0 = c.vs_battle_previewActionAgainstLimb(
-            @as(c_int, psx.getBits(a2, "unk4_5")),
+            @as(c_int, psx.getBits(a2, "action")),
             @as(c_int, a0.id),
             temp_s0,
-            @as(c_int, psx.getBits(a2, "unkC_4")),
+            @as(c_int, psx.getBits(a2, "targetLimb")),
             v.g.vs_battle_aiPlanningWorkspace().*,
         );
     } else {
         const actor = v.g.vs_actors_actorRecords()[@intCast(temp_s0)].?;
         sp28.vx = actor.unk0.position.vx;
         sp28.vz = actor.unk0.position.vz;
-        sp28.vy = psx.conv(i16, @as(c_int, actor.unk0.position.vy) -% @as(c_int, psx.getBits(a2, "unkC_7")));
+        sp28.vy = psx.conv(i16, @as(c_int, actor.unk0.position.vy) -% @as(c_int, psx.getBits(a2, "heightOffset")));
         sp20.vx = sp28.vx;
         sp20.vy = sp28.vy;
-        sp20.vz = psx.conv(i16, @as(c_int, sp28.vz) +% psx.conv(c_int, c.vs_gte_rsqrt(a2.unk8)));
+        sp20.vz = psx.conv(i16, @as(c_int, sp28.vz) +% psx.conv(c_int, c.vs_gte_rsqrt(a2.distanceSquared)));
         temp_v0 = c.vs_battle_previewActionAgainstActor(
-            @as(c_int, psx.getBits(a2, "unk4_5")),
+            @as(c_int, psx.getBits(a2, "action")),
             @as(c_int, a0.id),
             temp_s0,
-            @as(c_int, psx.getBits(a2, "unkC_4")),
+            @as(c_int, psx.getBits(a2, "targetLimb")),
             psx.cptr(c.SVECTOR, &sp20),
             psx.cptr(c.SVECTOR, &sp28),
             v.g.vs_battle_aiPlanningWorkspace().*,

@@ -43,7 +43,7 @@ static char _itemActionCount = 0;
 static char _itemActionListOffset = 0;
 
 char _rangeRiskData[8];
-short D_80102488[4];
+short vs_menu_equipmentComparisonValues[4];
 char D_80102490[8];
 short vs_menu_frameworkComparisonAccessoryStats[4];
 
@@ -538,7 +538,7 @@ int vs_mainMenu_renderCursor(u_int animStep, int xy)
         clut = vs_getUV0Clut(32, 48, 928, 223);
     }
 
-    PC_MENU_VIEW_EDGE(pc_menu_cursor_edge((short)xy, xy >> 16),
+    PC_MENU_VIEW_LAYER(pc_menu_cursor_edge((short)xy, xy >> 16),
         vs_battle_spriteItem(NULL, vs_battle_cursorBrightnessAnimation[cursorAnimStep], xy,
             vs_getWH(16, 16), VS_SPRITE_PAGE, clut));
     vs_mainMenu_cursorColor = 0;
@@ -1702,14 +1702,14 @@ void pc_mainmenu_render_row(vs_battle_menuItem_t* copy) { _renderMenuItem(copy);
 /* menu_edges (pc/src/menu_edges.h): the edge a row holds, from its resting extent; where each row rested is kept so a row sliding out is
  * drawn where it was. The classic look reads the same (lua_api_hud.cpp: a row's `edge`). */
 static unsigned char _rowEdgeRested[40] __attribute__((section(".data.rood_host"))); /* (host-only memory of the layout: not game state, not snapshotted or state-compared) */
-int pc_menu_row_edge(int id, const void* item)
+pc_view_layer pc_menu_row_edge(int id, const void* item)
 {
     const vs_battle_menuItem_t* row = item;
-    int edge;
+    pc_view_layer edge;
     if (!pc_menu_edges_held())
-        return PC_MENU_EDGE_GAME;
+        return PC_LAYER_DEFAULT;
     if (id < 0 || id >= 40) /* (a row of another array: no memory of where it rested) */
-        return pc_menu_row_edge_of(row->state, row->x, row->w, row->targetPosition0, 0);
+        return pc_menu_row_edge_of(row->state, row->x, row->w, row->targetPosition0, PC_LAYER_DEFAULT);
     edge = pc_menu_row_edge_of(row->state, row->x, row->w, row->targetPosition0, _rowEdgeRested[id]);
     if (row->state != menuItemStateDismiss)
         _rowEdgeRested[id] = (unsigned char)edge;
@@ -1718,17 +1718,17 @@ int pc_menu_row_edge(int id, const void* item)
 
 /* The hand holds the edge of the row it points at (the nearest row to it), else the extent rule on its own 16 pixels; a screen whose hand
  * points at something that is no row (the rename grid's characters) names the edge for the hand it draws (pc_menu_cursor_hold). */
-static int _cursorHeld __attribute__((section(".data.rood_host"))); /* (host-only, set and cleared around one draw) */
-void pc_menu_cursor_hold(int edge)
+static pc_view_layer _cursorHeld __attribute__((section(".data.rood_host"))); /* (host-only, set and cleared around one draw) */
+void pc_menu_cursor_hold(pc_view_layer layer)
 {
-    _cursorHeld = edge;
+    _cursorHeld = layer;
 }
-int pc_menu_cursor_edge(int x, int y)
+pc_view_layer pc_menu_cursor_edge(int x, int y)
 {
     const vs_battle_menuItem_t* row = vs_battle_menuItems;
     int best = -1, bestDistance = 1 << 30, i;
     if (!pc_menu_edges_held())
-        return PC_MENU_EDGE_GAME;
+        return PC_LAYER_DEFAULT;
     if (_cursorHeld)
         return _cursorHeld;
     for (i = 0; i < 40; ++i, ++row) {
@@ -1941,7 +1941,7 @@ static void _renderMenuItems(void)
             }
             vs_battle_memcpy(pcRow.item, menuItem, sizeof pcRow.item);
             PC_CLASSIC(PC_CLASSIC_SITE_MENU_ROW, &pcRow, menuItem->x, menuItem->y,
-                PC_MENU_VIEW_EDGE(pc_menu_row_edge(i, menuItem), _renderMenuItem(menuItem)));
+                PC_MENU_VIEW_LAYER(pc_menu_row_edge(i, menuItem), _renderMenuItem(menuItem)));
         }
     }
 }

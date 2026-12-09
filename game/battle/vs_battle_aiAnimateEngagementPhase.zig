@@ -7,7 +7,7 @@ const v = @import("views_73700");
 /// orig: vs_battle_aiAnimateEngagementPhase (pc/src/game/BATTLE/BATTLE.PRG/73700.c)
 /// Steps the actor timer states from the list head, stopping after the first one whose phase reached an end.
 pub fn vs_battle_aiAnimateEngagementPhase() callconv(.c) void {
-    const head: ?*v.vs_battle_aiState = @ptrCast(@alignCast(psx.get(v.g.vs_battle_aiRoomAiState().*.?.unk1C)));
+    const head: ?*v.vs_battle_aiState = @ptrCast(@alignCast(psx.get(v.g.vs_battle_aiRoomAiState().*.?.engagedHead)));
     var changed: c_int = 0;
     if (head) |first| {
         var state: *v.vs_battle_aiState = first;

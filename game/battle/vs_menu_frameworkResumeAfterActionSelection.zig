@@ -9,7 +9,7 @@ const c = @import("c_5BF94");
 pub fn vs_menu_frameworkResumeAfterActionSelection() callconv(.c) void {
     const CastCancelled = *const fn () callconv(.c) c_int;
     v.g.vs_menu_frameworkActionSelection().unk2 = 0;
-    v.g.vs_menu_frameworkActionSelection().unk0 = 1;
+    v.g.vs_menu_frameworkActionSelection().menuStatus = 1;
     const menu = v.g.vs_battle_menuState();
     if (v.g.vs_battle_shortcutInvoked().* == 5) {
         menu.currentMenu = 4;

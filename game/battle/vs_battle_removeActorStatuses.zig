@@ -69,16 +69,16 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
 
     if ((mask & 0x8010) != 0) {
         if ((mask & 0x10) != 0) {
-            // unk34 and unk35 index the six limbs unchecked, as the C does.
-            if (psx.getBits(actor, "unk34") != 0) {
-                const limb = psx.at(&actor.limbs, psx.getBits(actor, "unk34"));
+            // mobilityLimb0 and mobilityLimb1 index the six limbs unchecked, as the C does.
+            if (psx.getBits(actor, "mobilityLimb0") != 0) {
+                const limb = psx.at(&actor.limbs, psx.getBits(actor, "mobilityLimb0"));
                 if (limb.maxHp != 0 and limb.hp < 2) {
                     limb.hp = 2;
                 }
             }
 
-            if (psx.getBits(actor, "unk35") != 0) {
-                const limb = psx.at(&actor.limbs, psx.getBits(actor, "unk35"));
+            if (psx.getBits(actor, "mobilityLimb1") != 0) {
+                const limb = psx.at(&actor.limbs, psx.getBits(actor, "mobilityLimb1"));
                 if (limb.maxHp != 0 and limb.hp < 2) {
                     limb.hp = 2;
                 }
@@ -86,16 +86,16 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
         }
 
         if ((actor.statuses & 0x10) == 0) {
-            actor.unk31 = actor.unk2E;
-            actor.unk33 = actor.unk2F;
+            actor.unk31 = actor.baseWalkSpeed;
+            actor.unk33 = actor.baseRunSpeed;
         }
 
         c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, actor.actorId), @as(c_int, actor.unk31), @as(c_int, actor.unk33));
     }
 
     if ((mask & 0x800) != 0 and (actor.statuses & 0x8010) == 0) {
-        actor.unk31 = actor.unk2E;
-        actor.unk33 = actor.unk2F;
+        actor.unk31 = actor.baseWalkSpeed;
+        actor.unk33 = actor.baseRunSpeed;
 
         c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, actor.actorId), @as(c_int, actor.unk31), @as(c_int, actor.unk33));
     }
@@ -229,8 +229,8 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
                 }
             }
 
-            actor.shield.unk134[inc] = 0;
-            actor.shield.unk134[dec] = 0;
+            actor.shield.affinityModifiers[inc] = 0;
+            actor.shield.affinityModifiers[dec] = 0;
 
             c._calculateShieldClassAffinity(@ptrCast(actor));
 
@@ -254,8 +254,8 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
                     }
                 }
 
-                limb.armor.unk88[inc] = 0;
-                limb.armor.unk88[dec] = 0;
+                limb.armor.affinityModifiers[inc] = 0;
+                limb.armor.affinityModifiers[dec] = 0;
 
                 c._calculateArmorClassAffinity(@ptrCast(actor), @as(c_int, @intCast(i)));
             }

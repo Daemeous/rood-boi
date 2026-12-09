@@ -133,12 +133,12 @@ typedef struct {
 } func_800D0C60_t;
 
 typedef struct {
-    short unk0;
-    short unk2;
-    unsigned char unk4;
-    unsigned char unk5;
-    unsigned char unk6;
-    unsigned char unk7;
+    short frame;
+    short duration;
+    unsigned char red;
+    unsigned char green;
+    unsigned char blue;
+    unsigned char mode;
 } func_800D6310_t;
 
 typedef struct {
@@ -169,15 +169,15 @@ typedef struct {
 } func_800D6A18_t;
 
 typedef struct {
-    u_char unk0;
-    u_char unk1_0 : 5;
-    u_char unk1_5 : 1;
-    u_char unk1_6 : 1;
+    u_char phase;
+    u_char shapeCurve : 5;
+    u_char stepUsesCurve : 1;
+    u_char randomStepUsesCurve : 1;
     u_char unk1_7 : 1;
-    u_char unk2;
-    u_char unk3;
-    u_char unk4;
-    u_char unk5;
+    u_char stepCurve;
+    u_char randomStepCurve;
+    u_char amplitude;
+    u_char angle;
 } D_800F54B8_t;
 
 typedef struct {
@@ -833,7 +833,7 @@ void vs_battle_lerpSvector(short* src, int t, SVECTOR* vec);
 
 void vs_battle_lerp2DVector(short* src, int t, int* vec);
 
-int func_800CFE1C(short* arg0, int arg1);
+int vs_core_mathInterpolateShortPairQ7(short* arg0, int arg1);
 
 void _addSVectorToVector(SVECTOR* svec, VECTOR* vec, VECTOR* out) __attribute__((unused));
 void _addSVectorToVector(SVECTOR* svec, VECTOR* vec, VECTOR* out);

@@ -16,7 +16,7 @@ How the game starts a scene (BATTLE.PRG 4A0A8.c, 146C.c):
     (EVENT/nnnn.EVT, source 0) or, bit 15 set, a script of the room's door
     section (source 2);
   - a script may chain to an EVT file when it ends (op 0xF7, vs_event_commandLoadNextEvent)
-    and move to another room (op 0x68, func_800B98C0).
+    and move to another room (op 0x68, vs_event_scriptChangeRoomThroughDoor).
   - story progress is state flag 130 (vs_main_stateFlags byte 0x82): room
     scripts test it (op 0x40) and each story scene sets it to the next step
     (op 0x50 mode 0x70). Flags 16-31 are cleared per event, 32-63 per room
@@ -218,7 +218,7 @@ def walk(code, flags, lengths, evts, trace=None, depth=0, kind="entry", event=0x
                 break
             elif op == 0xF7:
                 chain = b[1] | b[2] << 8
-            elif op == 0x68:  # func_800B98C0 [op, zone (0: this one), room, ..., b[7] bit 2: the script goes on]
+            elif op == 0x68:  # vs_event_scriptChangeRoomThroughDoor [op, zone (0: this one), room, ..., b[7] bit 2: the script goes on]
                 room = (b[1] or room[0], b[2])
                 seg.moves.append(room)
                 # without bit 2 the new room's entry script takes over (the event ends as it loads). Scripts

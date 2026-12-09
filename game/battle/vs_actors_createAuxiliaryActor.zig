@@ -41,7 +41,7 @@ pub fn vs_actors_createAuxiliaryActor(slot: c_int, actorId: c_int, flags: ?*v.vs
         actor.unk40 = 0;
         actor.id = index;
         psx.put(&actor.next, null);
-        actor.unk26 = 0;
+        actor.retainAfterDefeat = 0;
         request.dataType = 6;
         request.index = psx.conv(i8, index);
         request.placement = flags.?.*;

@@ -17,7 +17,7 @@ pub fn vs_battle_aiUpdateActorDecisions() callconv(.c) void {
 
         if (state.unk14 == 0 or state.unk1D != 0) {
             const value = c.vs_core_elapsedFrameCounterTicks();
-            if (v.g.D_800F16F4().* < value) {
+            if (v.g.vs_battle_aiFrameTickBudget().* < value) {
                 c.vs_battle_aiIssueActorCommand(@ptrCast(state), 17);
             } else {
                 @as(*c_int, @ptrCast(&pad.move.randomIncrement)).* = value;

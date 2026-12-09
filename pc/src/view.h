@@ -7,10 +7,82 @@
 #ifndef ROOD_VIEW_H
 #define ROOD_VIEW_H
 #define PC_VIEW_ONE 1000000
-#define PC_VIEW_BASE_W 320 /* the display area's width (the original's) */
+#define PC_VIEW_BASE_W 320 /* width of the game's projection space */
+#define PC_VIEW_BASE_H 224 /* height of the game's display source */
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* Coordinate spaces for native scene and cutscene layers, stored in the item's placement byte.
+ * The low values remain available for saved items with classic layout anchors. */
+typedef enum {
+    PC_LAYER_DEFAULT = 0,
+    PC_LAYER_COVER_IMAGE = 8,
+    PC_LAYER_WORLD,
+    PC_LAYER_VIEW_PIXELS,
+    PC_LAYER_CENTERED_IMAGE,
+    PC_LAYER_PROJECTED,
+    PC_LAYER_SLIDING_MENU,
+    PC_LAYER_MENU_LEFT,
+    PC_LAYER_MENU_RIGHT,
+    PC_LAYER_MENU_CENTER,
+    PC_LAYER_MINIMAP,
+    PC_LAYER_FIXED_CENTER, /* unconditional HUD placement, including inside a larger HUD run */
+    PC_LAYER_FIXED_LEFT,
+    PC_LAYER_FIXED_RIGHT,
+    PC_LAYER_CLASSIC_LEFT, /* plugin placement with no geometry heuristics */
+    PC_LAYER_CLASSIC_RIGHT,
+    PC_LAYER_EXACT_COVER_IMAGE,
+    PC_LAYER_EXACT_WORLD,
+    PC_LAYER_EXACT_VIEW_PIXELS,
+    PC_LAYER_EXACT_PROJECTED,
+    PC_LAYER_EXACT_SLIDING_MENU,
+    /* Saved geometry bytes 0x20 through 0x27 are reserved by the restore decoder. */
+} pc_view_layer;
+/* Geometry understood by the rasterizers. Keep these values for stream digests and classic parity. */
+typedef enum {
+    PC_VIEW_UNPLACED = -1,
+    PC_VIEW_CENTER,
+    PC_VIEW_LEFT,
+    PC_VIEW_RIGHT,
+    PC_VIEW_FILL,
+    PC_VIEW_WORLD,
+    PC_VIEW_PIXELS,
+    PC_VIEW_PROJECTED,
+    PC_VIEW_SLIDE,
+} pc_view_geometry;
+
+typedef struct {
+    pc_view_geometry geometry;
+    unsigned char exact;
+} pc_view_placement;
+
+static inline pc_view_placement pc_view_layer_geometry(pc_view_layer layer)
+{
+    switch (layer) {
+    case PC_LAYER_CENTERED_IMAGE: return (pc_view_placement) { PC_VIEW_CENTER, 1 };
+    case PC_LAYER_CLASSIC_LEFT: return (pc_view_placement) { PC_VIEW_LEFT, 1 };
+    case PC_LAYER_CLASSIC_RIGHT: return (pc_view_placement) { PC_VIEW_RIGHT, 1 };
+    case PC_LAYER_EXACT_COVER_IMAGE: return (pc_view_placement) { PC_VIEW_FILL, 1 };
+    case PC_LAYER_EXACT_WORLD: return (pc_view_placement) { PC_VIEW_WORLD, 1 };
+    case PC_LAYER_EXACT_VIEW_PIXELS: return (pc_view_placement) { PC_VIEW_PIXELS, 1 };
+    case PC_LAYER_EXACT_PROJECTED: return (pc_view_placement) { PC_VIEW_PROJECTED, 1 };
+    case PC_LAYER_EXACT_SLIDING_MENU: return (pc_view_placement) { PC_VIEW_SLIDE, 1 };
+    case PC_LAYER_MENU_LEFT:
+    case PC_LAYER_FIXED_LEFT: return (pc_view_placement) { PC_VIEW_LEFT, 0 };
+    case PC_LAYER_MENU_RIGHT:
+    case PC_LAYER_FIXED_RIGHT:
+    case PC_LAYER_MINIMAP: return (pc_view_placement) { PC_VIEW_RIGHT, 0 };
+    case PC_LAYER_MENU_CENTER:
+    case PC_LAYER_FIXED_CENTER: return (pc_view_placement) { PC_VIEW_CENTER, 0 };
+    case PC_LAYER_COVER_IMAGE: return (pc_view_placement) { PC_VIEW_FILL, 0 };
+    case PC_LAYER_WORLD: return (pc_view_placement) { PC_VIEW_WORLD, 0 };
+    case PC_LAYER_VIEW_PIXELS: return (pc_view_placement) { PC_VIEW_PIXELS, 0 };
+    case PC_LAYER_PROJECTED: return (pc_view_placement) { PC_VIEW_PROJECTED, 0 };
+    case PC_LAYER_SLIDING_MENU: return (pc_view_placement) { PC_VIEW_SLIDE, 0 };
+    default: return (pc_view_placement) { PC_VIEW_UNPLACED, 0 };
+    }
+}
+
 typedef enum {
     PC_VIEW_BACKGROUND_HELD,
     PC_VIEW_BACKGROUND_SKY,
@@ -31,9 +103,13 @@ void pc_view_set_env(const char* value); /* ROOD_WIDESCREEN */
 void pc_view_window(int w, int h); /* feed auto aspect the drawable area on the game thread */
 double pc_view_aspect(void); /* the picture's shape now, w / h */
 int pc_view_margin_now(void);
+int pc_view_overlay_x(int x);
 void pc_view_world_span_now(int x[2]);
 /* The drawable area in window pixels, with the editor's reserved insets removed. */
 void pc_view_area(int width, int height, const int inset[4], int area[4]);
+/* Rectangle of the picture supplied to the viewport for this present. */
+typedef struct { int x, y, w, h; } pc_view_source;
+
 /* Source placement in the game viewport. The movie's display aspect is 4:3. */
 typedef enum {
     PC_VIEW_GAME,

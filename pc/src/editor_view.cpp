@@ -30,7 +30,6 @@ static inline int pc_vk_on(void) { return 0; }
 #include "ImGuizmo.h"
 #include "scene_capture.h"
 extern "C" {
-#include "view_state.h" /* vs_view: the game camera's angles at 0x44 (pitch, yaw, roll) */
 }
 #include "dev_state.h"
 #include "room_editor.h"
@@ -546,11 +545,11 @@ void matrices(float aspect, float view[16], float projection[16])
 }
 
 /* Start from the game camera: same position, direction and field of view. */
-void from_game_camera()
+int from_game_camera()
 {
     float r[3][3], t[3], h, ox, oy;
     if (!pc_scene_camera_get(r, t, &h, &ox, &oy))
-        return;
+        return 0;
     /* The rows carry different scales (X is stretched for the 320 x 224
      * display's pixel aspect), so invert properly: eye = -R^-1 t. */
     float c[3][3] = {
@@ -560,7 +559,7 @@ void from_game_camera()
     };
     float det = r[0][0] * c[0][0] + r[0][1] * c[1][0] + r[0][2] * c[2][0];
     if (fabsf(det) < 1e-9f)
-        return;
+        return 0;
     for (int k = 0; k < 3; k++)
         eye[k] = -(c[k][0] * t[0] + c[k][1] * t[1] + c[k][2] * t[2]) / det;
     float scale[3];
@@ -581,27 +580,22 @@ void from_game_camera()
     for (int k = 0; k < 3; k++)
         pivot[k] = eye[k] + f[k] * 1500;
     grid_height = 0;
+    return (int)lroundf(h);
 }
 
-/* The photo mode's camera (photo.cpp, rood.camera): the live free camera driven by a plugin while the
- * game is paused. It borrows the editor's camera (eye, yaw, pitch, the projection) for its time and gives
- * it back as it was; the editor itself (active, its panel) is not turned on. Roll and the field of view
- * are the game's own: the roll the view matrix takes (vs_view.camera.angles.vz) and the projection
- * distance (vs_battle_setProjectionDistance), set in vs_render_buildCameraViewMatrix's hook each frame (the game's state
- * of a render is rewound after it, photo.cpp). */
+/* Photo mode borrows the editor's view controls. Its projection belongs to
+ * the held scene redraw in pc_editor_photo_view. */
 bool photo;
 float photo_roll;          /* degrees */
 float photo_fov;           /* degrees of the vertical field of view; 0: the game's */
 float photo_game_fov = 25; /* the game camera's when the photo camera began */
-int photo_game_h;          /* its projection distance (vs_main_projectionDistance) */
+int photo_game_h;          /* focal length of the displayed game view */
 struct EditorCamera {
     bool active, live;
     float eye[3], yaw, pitch, fov_y, pivot[3], stretch, centre[2];
 } editor_saved;
 } // namespace
 
-extern "C" int vs_main_projectionDistance __attribute__((weak));
-extern "C" void vs_battle_setProjectionDistance(int) __attribute__((weak));
 
 extern "C" int pc_editor_active(void) { return active; }
 extern "C" int pc_editor_flying(void) { return active && flying; }
@@ -618,9 +612,8 @@ extern "C" int pc_editor_photo_begin(void)
     memcpy(editor_saved.pivot, pivot, sizeof pivot);
     editor_saved.stretch = stretch;
     memcpy(editor_saved.centre, centre, sizeof centre);
-    from_game_camera();
+    photo_game_h = from_game_camera();
     photo_game_fov = fov_y;
-    photo_game_h = &vs_main_projectionDistance ? vs_main_projectionDistance : 0;
     photo_roll = 0, photo_fov = 0;
     photo = true;
     return 1;
@@ -688,6 +681,9 @@ extern "C" int pc_editor_photo_view(photo_view* result)
     projection.angles[1] = (int)lround(atan2(-f[0], -f[2]) * turn) & 0xfff;
     projection.angles[2] = (int)lroundf(photo_roll * 4096.0f / 360.0f);
     projection.screen = vs_gte_screen_current();
+    // The renderer's displayed lens can lag the live GTE registers.
+    if (photo_game_h > 0)
+        projection.screen.h = photo_game_h;
     if (photo_fov > 0 && photo_game_h > 0) {
         const float h = photo_game_h * tanf(photo_game_fov * 3.14159265f / 360.0f) / tanf(photo_fov * 3.14159265f / 360.0f);
         projection.screen.h = (int)lroundf(fmaxf(16, fminf(h, 8192)));
@@ -916,7 +912,9 @@ extern "C" void pc_editor_set_focus(int fixed, const float point[3])
 
 extern "C" int pc_live_camera(PsxVector* position, PsxVector* look_at)
 {
-    if ((!active || !live) && !photo) {
+    if (photo)
+        return 0;
+    if (!active || !live) {
         if (render_cutaway)
             render_cutaway(0, nullptr, 0);
         cutaway_amount = 0;
@@ -924,11 +922,7 @@ extern "C" int pc_live_camera(PsxVector* position, PsxVector* look_at)
         return 0;
     }
     float focus[3];
-    /* A plugin's free camera sees the whole room (room_editor.h pc_photo_full_room): nothing ghosted. */
-    bool whole = photo && pc_room_photo_whole();
-    bool has_focus = !whole && cutaway_focus(focus);
-    if (whole)
-        cutaway_amount = 0, cutaway_hidden = hidden_frames = visible_frames = 0;
+    bool has_focus = cutaway_focus(focus);
     update_cutaway(has_focus, focus);
     if (render_cutaway)
         render_cutaway(has_focus, focus, cutaway_amount);
@@ -941,24 +935,6 @@ extern "C" int pc_live_camera(PsxVector* position, PsxVector* look_at)
     look_at->vx = (int32_t)((eye[0] + f[0] * 1024) * 4096);
     look_at->vy = (int32_t)((eye[1] + f[1] * 1024) * 4096);
     look_at->vz = (int32_t)((eye[2] + f[2] * 1024) * 4096);
-    if (photo) {
-        /* The roll vs_render_buildCameraViewMatrix turns the view by next (vs_view.camera.angles.vz, 4096 a turn). */
-        *(volatile int32_t*)(vs_view + 0x44 + 8) = (int32_t)lroundf(photo_roll * 4096.0f / 360.0f);
-        /* Its yaw and pitch as vs_battle_syncCameraAnglesFromPosition derives them (the direction from the
-         * target to the eye: yaw ratan2(x, z) in 0..4095, pitch ratan2(y, horizontal), y down), for what the
-         * frame draws from them after this: the sky panorama's place (func_8008EC48), sprites turned to
-         * the camera. The game derives them again from its own camera each frame; a render's state is
-         * rewound after it (photo.cpp), so the game never keeps them. */
-        double to_x = -f[0], to_y = -f[1], to_z = -f[2], tau = 2 * 3.14159265358979323846;
-        int32_t game_yaw = ((int32_t)lround(atan2(to_x, to_z) / tau * 4096) + 4096) & 0xfff;
-        int32_t game_pitch = (int32_t)lround(atan2(to_y, sqrt(to_x * to_x + to_z * to_z)) / tau * 4096);
-        *(volatile int32_t*)(vs_view + 0x44) = game_pitch;
-        *(volatile int32_t*)(vs_view + 0x44 + 4) = game_yaw;
-        if (photo_fov > 0 && photo_game_h > 0 && vs_battle_setProjectionDistance) {
-            float h = photo_game_h * tanf(photo_game_fov * 3.14159265f / 360.0f) / tanf(photo_fov * 3.14159265f / 360.0f);
-            vs_battle_setProjectionDistance((int)lroundf(h < 16 ? 16 : h > 8192 ? 8192 : h));
-        }
-    }
     return 1;
 }
 

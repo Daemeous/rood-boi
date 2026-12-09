@@ -40,6 +40,6 @@ pub fn fleeFromHostiles(state: *ai.vs_battle_aiState, kind: c_int) callconv(.c) 
     state.moveX = (tile & 0xff) *% 128 +% 64;
     state.moveZ = ((tile >> 16) & 0xff) *% 128 +% 64;
     state.destination168.destination = @bitCast(tile);
-    c.func_800E4FE0(state, kind);
+    c.vs_battle_aiBeginAiMovementTowardPoint(state, kind);
     return c.vs_battle_aiSetMovementBehavior(state, 4);
 }

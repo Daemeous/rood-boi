@@ -185,7 +185,7 @@ int pc_vk_fogvol_update(int x, int y, int w, int h, int replay, int traced)
     lu->info[0] = FV_GRID, lu->info[1] = count, lu->info[2] = (int)vfv.frame, lu->info[3] = reset_all;
     memcpy(lu->reset, resets, sizeof lu->reset);
     lu->params[0] = 0.35f;
-    int rt = traced && vfv.light_rt && pc_fog_volume_shadows && vrt.tlas;
+    int rt = traced && vfv.light_rt && pc_ph()->fog_volume_shadows && vrt.tlas;
     lu->params[1] = rt ? 1.0f : 0.0f;
     lu->medium = medium;
     lu->fogvol = record;

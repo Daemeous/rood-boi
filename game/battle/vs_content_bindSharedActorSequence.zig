@@ -9,7 +9,7 @@ pub fn vs_content_bindSharedActorSequence(arg0: ?*v.D_800F4538_t, arg1: c_int) c
     const s = arg0.?;
     const ids = psx.at(v.g.vs_actors_sharedSequenceAnimationIds(), arg1);
     const names = psx.at(v.g.vs_actors_sharedSequenceAnimationData(), arg1);
-    const values = psx.at(v.g.D_800F4938(), arg1);
+    const values = psx.at(v.g.vs_actors_sharedSequenceEntryParams(), arg1);
 
     var i: c_int = 0;
     var p: ?*align(1) anyopaque = null;
@@ -17,7 +17,7 @@ pub fn vs_content_bindSharedActorSequence(arg0: ?*v.D_800F4538_t, arg1: c_int) c
     while (true) {
         const id: c_int = @as(c_int, psx.at(ids, i).*);
         if (id == -1) break;
-        if (id == @as(c_int, psx.at(v.g.D_800E8960(), s.unk6E6).*) or id == @as(c_int, s.unk6E6)) {
+        if (id == @as(c_int, psx.at(v.g.vs_actors_sharedSequenceIdsByKind(), s.unk6E6).*) or id == @as(c_int, s.unk6E6)) {
             const entry: [*c]u8 = @ptrCast(psx.at(names, i).*);
             p = @ptrCast(entry + 8);
             hit = true;

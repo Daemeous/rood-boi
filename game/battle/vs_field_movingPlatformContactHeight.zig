@@ -7,7 +7,7 @@ const c = @import("c_40564");
 /// orig: vs_field_movingPlatformContactHeight (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
 /// Looks up the entries of vs_field_collectMovingPlatformPositions around (arg0, arg2) under mode arg3, records the matched entry's id, and returns its height or 0.
 pub fn vs_field_movingPlatformContactHeight(arg0: c_int, arg1: c_int, arg2: c_int, arg3: c_int) callconv(.c) c_int {
-    v.g.D_800F49F4().* = 0;
+    v.g.vs_actors_platformContactId().* = 0;
     var sp10: [4]v.func_8008D2C0_t = undefined;
     const count = c.vs_field_collectMovingPlatformPositions(@ptrCast(&sp10));
 
@@ -57,7 +57,7 @@ pub fn vs_field_movingPlatformContactHeight(arg0: c_int, arg1: c_int, arg2: c_in
             else => {},
         }
 
-        v.g.D_800F49F4().* = id + 2;
+        v.g.vs_actors_platformContactId().* = id + 2;
         return y;
     }
 

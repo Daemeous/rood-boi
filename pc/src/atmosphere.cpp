@@ -43,6 +43,7 @@
 #include "lights_internal.h"
 #include "platform.h"
 #include "scene_capture.h"
+#include "render_thread.h"
 #include "present_guard.h" /* PC_PRESENT_GUARD (T1 R4a) */
 
 extern "C" {
@@ -598,7 +599,7 @@ namespace {
 const int TS = PC_MEDIUM_TEX_SIZE, PERIOD = PC_MEDIUM_TEX_SIZE - 1;
 unsigned char medium_tex[PC_MEDIUM_TEX_SIZE * PC_MEDIUM_TEX_SIZE * PC_MEDIUM_TEX_DEPTH * 4]; /* RGBA8 */
 unsigned medium_tex_serial;
-bool medium_tex_noise; /* the noise is in (the main thread's view) */
+bool medium_fields_ready;
 std::atomic<bool> noise_done { false }; /* the background thread finished it */
 std::string layer_ids[PC_MEDIUM_TEX_LAYERS];
 
@@ -741,18 +742,35 @@ rood_fog_sim::Frame frame_of(const Volume& v)
 bool simulated(const Volume& v) { return v.sim && v.enabled && v.density > 0; }
 } // namespace
 
-extern "C" const unsigned char* pc_medium_texture(unsigned* serial)
+extern "C" const unsigned char* pc_medium_fields(unsigned* serial)
 {
-    if (!medium_tex_noise) {
-        while (!noise_done) /* only if asked within ~0.2 s of start-up */
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        medium_tex_noise = true;
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[fog] error: medium fields called from the renderer thread (refused)\n");
+        *serial = 0;
+        return nullptr;
+    }
+    if (!medium_fields_ready) {
         for (int l = 0; l < PC_MEDIUM_TEX_LAYERS; l++)
             layer_rest(l);
+        medium_fields_ready = true;
         medium_tex_serial++;
     }
     *serial = medium_tex_serial;
+    return medium_tex + texel(0, 0, PC_MEDIUM_TEX_NOISE);
+}
+
+/* The worker writes the immutable noise prefix once. It never touches the
+ * fields the game publishes with each present. */
+extern "C" const unsigned char* pc_medium_noise(void)
+{
+    while (!noise_done)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     return medium_tex;
+}
+
+extern "C" const unsigned char* pc_medium_texture(unsigned* serial)
+{
+    return pc_medium_fields(serial) ? pc_medium_noise() : nullptr;
 }
 
 /* Once per game vsync (pc_tick): the simulated volumes step (the first
@@ -778,9 +796,9 @@ static void fog_tick(void)
         bool moved = rood_fog_sim::step(v.id.c_str(), frame_of(v), vsync);
         const float* field = rood_fog_sim::field(v.id.c_str());
         if (field && (moved || layer_ids[layer] != v.id)) {
-            if (!medium_tex_noise) {
+            if (!medium_fields_ready) {
                 unsigned s;
-                pc_medium_texture(&s);
+                pc_medium_fields(&s);
             }
             static float velocity[PC_FOG_SIM_GRID * PC_FOG_SIM_GRID * 2];
             rood_fog_sim::velocity_world(v.id.c_str(), frame_of(v), velocity);

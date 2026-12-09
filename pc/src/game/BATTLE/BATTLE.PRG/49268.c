@@ -15,8 +15,8 @@ int pc_weapon_pose_state(const void* weapon, pc_nm_weapon_pose* pose);
 extern struct {
     char prefix[0x1FD0];
     int scales[3];
-    int pad1FDC; /* the 4th word of the last bone scale: 0x1FE0 bytes in all, up to D_800F4438 */
-} D_800F2458;
+    int pad1FDC; /* the 4th word of the last bone scale: 0x1FE0 bytes in all, up to vs_actors_roomActorScale */
+} vs_actors_modelRenderContext;
 
 typedef struct {
     char prefix[0x34];
@@ -31,7 +31,7 @@ typedef struct {
 } weaponTransformScratch;
 PSX_ASSERT_SIZE(weaponTransformScratch, 0xa4);
 extern MATRIX vs_actors_skeletonPose[];
-extern MATRIX D_800F3C78;
+extern MATRIX vs_actors_skeletonRootMatrix;
 void vs_core_mathBuildEulerRotationMatrixQuadrant(SVECTOR*, MATRIX*);
 void vs_core_mathPremultiplyRotationMatrix(MATRIX*, MATRIX*);
 void vs_core_mathScaleMatrixColumns(MATRIX*, VECTOR*);

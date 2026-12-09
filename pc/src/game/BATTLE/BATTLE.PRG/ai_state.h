@@ -187,15 +187,15 @@ typedef union {
 
 typedef struct {
     int unk0;
-    u_int unk4_0 : 3;
-    u_int unk4_3 : 2;
-    u_int unk4_5 : 8;
+    u_int row : 3;
+    u_int column : 2;
+    u_int action : 8;
     u_int unk4_13 : 19;
-    int unk8;
-    u_int unkC_0 : 4;
-    u_int unkC_4 : 3;
-    u_int unkC_7 : 12;
-    u_int unkC_19 : 8;
+    int distanceSquared;
+    u_int targetId : 4;
+    u_int targetLimb : 3;
+    u_int heightOffset : 12;
+    u_int weight : 8;
     u_int unkC_27 : 5;
 } func_800DCAA0_t;
 
@@ -352,7 +352,7 @@ typedef struct D_800F58BC_t {
     u_short unk4;
     u_short unk6;
     u_short unk8;
-    u_char unkA;
+    u_char allowsNonSpellActions;
     u_char unkB;
     u_char unkC;
     u_char unkD; /* the most that can engage at once */
@@ -361,12 +361,12 @@ typedef struct D_800F58BC_t {
     u_short unk10; /* the actors engaged, one bit each */
     u_char unk12; /* how many */
     u_char unk13;
-    int unk14; /* the height limit */
+    int flightCeiling; /* the height limit */
     u_short unk18; /* the encounter clock */
-    char unk1A[2];
-    vs_battle_aiState* unk1C; /* the engaged list: first, last */
+    char reserved1a[2];
+    vs_battle_aiState* engagedHead; /* the engaged list: first, last */
     vs_battle_aiState* unk20;
-    int unk24;
+    int approachMoves;
     vs_battle_actor* registered[4];
     u_short cells[]; /* 0x400 cell flags; the heights are at cells + 0x400 */
 } D_800F58BC_t;
@@ -374,16 +374,16 @@ typedef struct D_800F58BC_t {
 typedef struct {
     char unk0[0xA];
     u_char unkA;
-    char unkB;
-    short unkC;
-    short unkE;
+    char pathStep;
+    short cooldown;
+    short moveRequested;
     char unk10[2];
-    u_short unk12;
+    u_short orbitHeight;
     char unk14[2];
-    u_char unk16;
-    u_char unk17;
+    u_char planSaved;
+    u_char savedPlanCount;
     char unk18[4];
-    u_char unk1C;
+    u_char started;
 } D_800F5920_t;
 
 typedef struct {
@@ -407,22 +407,22 @@ typedef struct {
 } actionScoreTarget;
 
 typedef struct {
-    u_char unk0;
+    u_char targetActor;
     char unk1;
-    u_char unk2;
+    u_char hitThreshold;
     char unk3[0x3D];
     int unk40;
 } func_800DEB10_t;
 
 typedef struct {
-    u_short unk0;
+    u_short actionId;
     char unk2[2];
     u_char unk4;
     char unk5[0x3F];
     int unk44;
     char unk48[2];
-    u_short unk4A;
-    func_800DEB10_t unk4C[0];
+    u_short targetCount;
+    func_800DEB10_t targets[0];
 } func_800DEEA4_t;
 
 typedef struct vs_battle_aiState {

@@ -5,7 +5,7 @@
 
 .section .text, "ax"
 
-glabel func_800E6828
+glabel vs_battle_aiMergeActorMovementFlags
     lhu     $a1, 0x224($a0)
     addiu   $a3, $zero, 0x1
     srl     $a2, $a1, 8
@@ -20,4 +20,4 @@ glabel func_800E6828
 .L800E6854:
     jr      $ra
     sb      $a3, 0x125($a0)
-endlabel func_800E6828
+endlabel vs_battle_aiMergeActorMovementFlags

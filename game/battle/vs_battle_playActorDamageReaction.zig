@@ -66,12 +66,12 @@ pub fn vs_battle_playActorDamageReaction(actorId: c_int, source: ?*v.SVECTOR) ca
         }
         animation = 0x3B;
     } else {
-        if (psx.getBits(&actor.unk0, "unkB_0") == 3) c.vs_actors_cancelActorTeleportTransition(@ptrCast(actor));
+        if (psx.getBits(&actor.unk0, "reactionState") == 3) c.vs_actors_cancelActorTeleportTransition(@ptrCast(actor));
         actor.unk0.turnFrames = 0;
         if (actor.unk0.slot == 0) {
-            actor.unk0.unk11 = 0;
+            actor.unk0.jumpCountdown = 0;
             psx.setBits(&actor.unk0, "unkA_3", 0);
-            psx.setBits(&actor.unk0, "unk9_6", 0);
+            psx.setBits(&actor.unk0, "movementPending", 0);
             psx.setBits(&actor.unk0, "unkA_0", 0);
             blend = 0;
         } else {

@@ -4,7 +4,7 @@ const psx = @import("common").psx;
 const c = @import("c_battle_movement");
 const v = @import("views_battle_movement");
 
-/// orig: func_800E4180 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiRequestActorCry (pc/src/battle_movement.c)
 /// Per-slot cry/animation request (0x474 + slot * 2: count << 8 | kind). A
 /// new request (kind != 3) fires with chance/128 and loads its length from
 /// D_800F1758; each call counts down, sets 0x13A = 0x40 and, for kinds 1 and

@@ -3,6 +3,7 @@
 // evaluation for glows, and the RPC. The editor panel is emissive_editor.cpp.
 #include "tex_provider.h"
 #include "emissive.h"
+#include "hw_cmd.h"
 #include "emissive_internal.h"
 
 #include <map>
@@ -364,7 +365,20 @@ std::string object_palette_key(unsigned tpage, unsigned clut, int extent)
 /* ---------------------------------------------------------------- catalog */
 
 namespace {
-Catalog curated, user, merged;
+Catalog curated, user, merged, renderer_catalog;
+uint32_t renderer_catalog_generation;
+struct CatalogPublication {
+    Catalog catalog;
+    uint32_t generation;
+};
+void adopt_catalog(void* arg)
+{
+    CatalogPublication* value;
+    memcpy(&value, arg, sizeof value);
+    const std::unique_ptr<CatalogPublication> publication(value);
+    renderer_catalog = std::move(publication->catalog);
+    renderer_catalog_generation = publication->generation;
+}
 bool loaded;
 long long curated_stamp, user_stamp;
 int frames_since_check;
@@ -782,8 +796,24 @@ static void ensure_loaded()
             reload();
     }
 }
+extern "C" void pc_emissive_catalog_publish(void)
+{
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[emissive] error: publication called from the renderer thread (refused)\n");
+        return;
+    }
+    ensure_loaded();
+    static uint32_t sent_generation;
+    if (sent_generation == catalog_generation)
+        return;
+    sent_generation = catalog_generation;
+    auto* publication = new CatalogPublication{merged, catalog_generation};
+    pc_rt_post(adopt_catalog, &publication, sizeof publication);
+}
 const Catalog& catalog()
 {
+    if (pc_rt_on_thread())
+        return renderer_catalog;
     if (!loaded)
         reload();
     return merged;
@@ -795,7 +825,7 @@ const Catalog& curated_catalog()
     return curated;
 }
 const std::string& status() { return status_text; }
-uint32_t generation() { return catalog_generation; }
+uint32_t generation() { return pc_rt_on_thread() ? renderer_catalog_generation : catalog_generation; }
 
 bool user_dirty() { return dirty_user; }
 const Entry* find(const std::string& id)
@@ -1100,7 +1130,12 @@ extern "C" void pc_emissive_frame_room(int valid, int zone, int room)
 }
 bool current_room(int* zone, int* room)
 {
-    if (frame_room_known) {
+    if (pc_rt_on_thread()) {
+        *zone = frame_room_known ? frame_room[1] : -1;
+        *room = frame_room_known ? frame_room[2] : -1;
+        return frame_room_known && frame_room[0] != 0;
+    }
+    if (!pc_rt_active() && frame_room_known) {
         *zone = frame_room[1], *room = frame_room[2];
         return frame_room[0] != 0;
     }
@@ -1433,29 +1468,59 @@ static void write_marks()
     }
     any_marks |= highlight.cells > 0;
 }
+static Highlight requested_highlight;
+
+static void adopt_highlight(void* arg)
+{
+    Highlight* value;
+    memcpy(&value, arg, sizeof value);
+    const std::unique_ptr<Highlight> update(value);
+    marks_changed |= update->clut != highlight.clut || update->key != highlight.key
+        || update->w != highlight.w || update->h != highlight.h;
+    params_changed |= memcmp(update->rgb, highlight.rgb, sizeof highlight.rgb) != 0
+        || update->strength != highlight.strength || update->flat != highlight.flat
+        || update->dim != highlight.dim || update->grey != highlight.grey;
+    update->cells = highlight.cells;
+    highlight = std::move(*update);
+}
+
+static void post_highlight()
+{
+    auto* update = new Highlight(requested_highlight);
+    pc_rt_post(adopt_highlight, &update, sizeof update);
+}
+
 void set_highlight(const std::string& clut, const std::string& key, int w, int h, const float rgb[3], float strength,
     bool flat)
 {
-    if (clut != highlight.clut || key != highlight.key || w != highlight.w || h != highlight.h)
-        marks_changed = true;
-    for (int k = 0; k < 3; k++)
-        if (rgb[k] != highlight.rgb[k])
-            params_changed = true;
-    if (strength != highlight.strength || flat != highlight.flat)
-        params_changed = true;
-    highlight.clut = clut, highlight.key = key, highlight.w = w, highlight.h = h;
-    for (int k = 0; k < 3; k++)
-        highlight.rgb[k] = rgb[k];
-    highlight.strength = strength;
-    highlight.flat = flat;
+    Highlight& next = requested_highlight;
+    if (clut == next.clut && key == next.key && w == next.w && h == next.h
+        && memcmp(rgb, next.rgb, sizeof next.rgb) == 0 && strength == next.strength && flat == next.flat)
+        return;
+    next.clut = clut, next.key = key, next.w = w, next.h = h;
+    memcpy(next.rgb, rgb, sizeof next.rgb);
+    next.strength = strength;
+    next.flat = flat;
+    post_highlight();
 }
 void set_isolate(float dim, float grey)
 {
-    if (dim != highlight.dim || grey != highlight.grey)
-        params_changed = true;
-    highlight.dim = dim, highlight.grey = grey;
+    Highlight& next = requested_highlight;
+    if (dim == next.dim && grey == next.grey)
+        return;
+    next.dim = dim, next.grey = grey;
+    post_highlight();
 }
-int highlight_cells() { return highlight.cells; }
+static void get_highlight_cells(void* arg)
+{
+    *static_cast<int*>(arg) = highlight.cells;
+}
+int highlight_cells()
+{
+    int cells;
+    pc_rt_call(get_highlight_cells, &cells);
+    return cells;
+}
 
 /* The Material review's Focus: the captured room's triangles drawn with the
  * palette (its CLUT's colours, any texture) or with the 15-bit texture `key`
@@ -1579,13 +1644,18 @@ struct KeyMatches {
 };
 static const KeyMatches& key_index_lookup(const Catalog& c, const std::string& key)
 {
-    static std::unordered_map<std::string, KeyMatches> index;
-    static uint32_t made_for;
-    static const Catalog* made_from;
+    /* By side (the game thread's, the renderer thread's): not thread_local, whose destructor would keep a reloaded engine library loaded. */
+    static std::unordered_map<std::string, KeyMatches> indexes[2];
+    static uint32_t made_fors[2];
+    static const Catalog* made_froms[2];
     static const KeyMatches none;
-    if (made_for != catalog_generation || made_from != &c) {
+    const int side = pc_rt_on_thread() ? 1 : 0;
+    std::unordered_map<std::string, KeyMatches>& index = indexes[side];
+    uint32_t& made_for = made_fors[side];
+    const Catalog*& made_from = made_froms[side];
+    if (made_for != generation() || made_from != &c) {
         index.clear();
-        made_for = catalog_generation, made_from = &c;
+        made_for = generation(), made_from = &c;
         for (size_t i = 0; i < c.entries.size(); i++) {
             if (!c.entries[i].enabled)
                 continue;
@@ -1664,9 +1734,10 @@ static void match_use(Use& u)
 /* The height estimate's settings changed since the planes were written. */
 static bool relief_changed()
 {
-    return applied_relief[0] != (float)pc_auto_height || applied_relief[1] != pc_auto_height_strength
-        || applied_relief[2] != (float)pc_auto_height_preview || applied_relief[3] != pc_baked_texture_relief
-        || applied_relief[4] != pc_painted_texture_relief;
+    const auto& settings = *pc_hwc_native_draw_settings();
+    return applied_relief[0] != (float)settings.auto_height || applied_relief[1] != settings.auto_height_strength
+        || applied_relief[2] != (float)settings.auto_height_preview || applied_relief[3] != settings.baked_texture_relief
+        || applied_relief[4] != settings.painted_texture_relief;
 }
 /* How much of the texture's own estimate goes on top of a height map, 0..1: the baked layer's and the painted ones (the user's layer, and
  * maps set live: what the Aseprite paint loop writes) have a share each; a shipped map is the whole relief. A painted map starts as the
@@ -1675,7 +1746,8 @@ static float estimate_share(const materials::Channel& map)
 {
     if (map.shipped)
         return 0.0f;
-    return std::clamp(map.baked ? pc_baked_texture_relief : pc_painted_texture_relief, 0.0f, 1.0f);
+    const auto& settings = *pc_hwc_native_draw_settings();
+    return std::clamp(map.baked ? settings.baked_texture_relief : settings.painted_texture_relief, 0.0f, 1.0f);
 }
 /* A use's relief (pc/docs/Materials.md "Height and normals"): heights in
  * height units (one unit: bump_strength texels of depth) per texel of its
@@ -1712,8 +1784,9 @@ static int estimate_heights(const Use* u, const materials::Surface& value, int w
 {
     out.clear();
     float bump = value.bump;
-    float strength = std::clamp(pc_auto_height_strength, 0.0f, 2.0f);
-    if (!((value.auto_height && pc_auto_height) || pc_auto_height_preview) || strength <= 0 || bump <= 0)
+    const auto& settings = *pc_hwc_native_draw_settings();
+    float strength = std::clamp(settings.auto_height_strength, 0.0f, 2.0f);
+    if (!((value.auto_height && settings.auto_height) || settings.auto_height_preview) || strength <= 0 || bump <= 0)
         return 0;
     out.assign((size_t)w * h, -1.0f);
     std::vector<float> seen;
@@ -1957,7 +2030,7 @@ static void make_stamp(const Use& u, MaterialStamp& out)
     }
     /* (anything but a painted height map, when the estimate was tried) */
     out.colours = (!(height_map && height_map->w == w && height_map->h == h) || estimate_share(*height_map) > 0)
-        && ((v.auto_height && pc_auto_height) || pc_auto_height_preview);
+        && ((v.auto_height && pc_hwc_native_draw_settings()->auto_height) || pc_hwc_native_draw_settings()->auto_height_preview);
     uint8_t s = (uint8_t)std::clamp((int)lroundf(v.specular * 255.0f), 0, 255);
     uint8_t m = (uint8_t)std::clamp((int)lroundf(v.metal * 255.0f), 0, 255);
     uint8_t r = (uint8_t)std::clamp((int)lroundf(v.roughness * 255.0f), 0, 255);
@@ -2127,9 +2200,10 @@ static void write_materials(bool fresh = false)
         stamp_cache.clear(), stamp_cache_bytes = 0;
     }
     applied_material_maps = materials::generation();
-    applied_relief[0] = (float)pc_auto_height, applied_relief[1] = pc_auto_height_strength;
-    applied_relief[2] = (float)pc_auto_height_preview, applied_relief[3] = pc_baked_texture_relief;
-    applied_relief[4] = pc_painted_texture_relief;
+    const auto& settings = *pc_hwc_native_draw_settings();
+    applied_relief[0] = (float)settings.auto_height, applied_relief[1] = settings.auto_height_strength;
+    applied_relief[2] = (float)settings.auto_height_preview, applied_relief[3] = settings.baked_texture_relief;
+    applied_relief[4] = settings.painted_texture_relief;
     current_room(&material_zone, &material_room);
     uint32_t catalog = materials::catalog_generation();
     if (catalog != resolved_catalog || zone != material_zone || room != material_room)
@@ -2165,7 +2239,7 @@ static void write_materials(bool fresh = false)
     any_material = false;
     material_areas.clear();
     material_row0 = 0, material_row1 = 512;
-    material_on = pc_specular != 0;
+    material_on = pc_hwc_native_draw_settings()->specular != 0;
     if (!material_on)
         return;
     std::vector<Use*> order = material_order(fresh, false);
@@ -2373,7 +2447,7 @@ extern "C" void pc_emissive_note_instance(uint32_t mesh, const void* polygons, i
 {
     if (!mesh || !polygons || count <= 0)
         return;
-    if (!loaded)
+    if (!pc_rt_on_thread() && !loaded)
         reload();
     int texture = (override & RENDER_OVERRIDE_TEXTURE) != 0;
     uint64_t ik = (uint64_t)mesh << 32 | (texture ? ((uint64_t)(tpage & 0xffff) << 16 | (clut & 0xffff)) : 0xffffffffu);
@@ -2455,10 +2529,15 @@ extern "C" void pc_emissive_room_mesh(uint32_t mesh, unsigned offset, unsigned t
     m.applied.clear();
     scope_pending.insert(mesh);
 }
-extern "C" void pc_emissive_model_mesh(uint32_t mesh, uint32_t model, uint64_t key)
+struct ModelMesh {
+    uint32_t mesh, model;
+    uint64_t key;
+};
+static void adopt_model_mesh(void* arg)
 {
-    if (!mesh)
-        return;
+    ModelMesh record;
+    memcpy(&record, arg, sizeof record);
+    auto [mesh, model, key] = record;
     MeshInfo& m = mesh_info[mesh];
     m.kind = SURFACE_MODEL;
     m.model = model;
@@ -2470,6 +2549,14 @@ extern "C" void pc_emissive_model_mesh(uint32_t mesh, uint32_t model, uint64_t k
     }
     m.applied.clear();
     scope_pending.insert(mesh);
+}
+
+extern "C" void pc_emissive_model_mesh(uint32_t mesh, uint32_t model, uint64_t key)
+{
+    if (mesh) {
+        ModelMesh record{mesh, model, key};
+        pc_rt_post(adopt_model_mesh, &record, sizeof record);
+    }
 }
 
 /* The scope bits of a mesh's polygons (empty: none set). */
@@ -2572,7 +2659,7 @@ std::vector<std::string> use_palette_keys(const Use& u, int extent = 0)
 static void rebuild_variants()
 {
     variant_dirty = false;
-    bool objects = materials::catalog_has_objects() && pc_specular != 0;
+    bool objects = materials::catalog_has_objects() && pc_hwc_native_draw_settings()->specular != 0;
     if (!objects && !variants_live)
         return;
     int zone = -1, room = -1;
@@ -2845,14 +2932,15 @@ extern "C" int pc_emissive_sync(int* row0, int* row1)
 }
 static int emissive_sync_body(int* row0, int* row1)
 {
-    ensure_loaded();
-    float strength = std::clamp(pc_emissive, 0.0f, 4.0f);
+    if (!pc_rt_on_thread())
+        ensure_loaded();
+    float strength = std::clamp(pc_hwc_native_draw_settings()->emissive, 0.0f, 4.0f);
     /* Uses are noted and matched whatever the setting (cheap: only textures
      * of a catalogued size are hashed), so switching it on shows the marks at
      * once, even in a paused game; with 0 nothing is written into the map. */
     uint32_t material_catalog = materials::catalog_generation();
-    if (applied_generation != catalog_generation || applied_material_catalog != material_catalog) {
-        applied_generation = catalog_generation;
+    if (applied_generation != generation() || applied_material_catalog != material_catalog) {
+        applied_generation = generation();
         applied_material_catalog = material_catalog;
         materials_changed = true;
         sizes.clear();
@@ -2928,7 +3016,7 @@ static int emissive_sync_body(int* row0, int* row1)
     {
         int zone, room;
         current_room(&zone, &room);
-        if (zone != material_zone || room != material_room || (pc_specular != 0) != material_on
+        if (zone != material_zone || room != material_room || (pc_hwc_native_draw_settings()->specular != 0) != material_on
             || materials::generation() != applied_material_maps || relief_changed())
             materials_changed = true;
     }
@@ -2957,25 +3045,26 @@ extern "C" int pc_emissive_pending(void)
 {
     if (tint_changed())
         return 1;
-    float strength = std::clamp(pc_emissive, 0.0f, 4.0f);
+    float strength = std::clamp(pc_hwc_native_draw_settings()->emissive, 0.0f, 4.0f);
     if (strength != applied_strength)
         return 1;
-    static int calls;
-    if (loaded && ++calls >= 30) {
+    const bool have_catalog = pc_rt_on_thread() ? renderer_catalog_generation != 0 : loaded;
+    static thread_local int calls;
+    if (have_catalog && ++calls >= 30) {
         calls = 0;
         materials::poll(); /* maps painted outside (a paused game's redraws show them) */
     }
-    if (loaded && materials::generation() != applied_materials)
+    if (have_catalog && materials::generation() != applied_materials)
         return 1;
-    if (loaded && ((pc_specular != 0) != material_on || materials::generation() != applied_material_maps
+    if (have_catalog && ((pc_hwc_native_draw_settings()->specular != 0) != material_on || materials::generation() != applied_material_maps
                       || relief_changed()))
         return 1;
-    if (loaded && (marks_changed || params_changed))
+    if (have_catalog && (marks_changed || params_changed))
         return 1; /* (the review's highlight) */
     /* (the material catalog: two stat calls; edits in the editor bump it at once) */
-    if (loaded && materials::catalog_generation() != applied_material_catalog)
+    if (have_catalog && materials::catalog_generation() != applied_material_catalog)
         return 1;
-    return loaded && (applied_generation != catalog_generation || (strength > 0) != marks_on);
+    return have_catalog && (applied_generation != generation() || (strength > 0) != marks_on);
 }
 /* ---- the studio's display-only tint (emissive.h PC_TINT_ROW) ---- */
 namespace {
@@ -3057,7 +3146,7 @@ extern "C" int pc_material_rows(const uint8_t** planes, int* row0, int* row1)
         material_row0 = 512, material_row1 = 0;
     return dirty;
 }
-extern "C" int pc_material_active(void) { return (any_material && pc_specular != 0) || variant_count_now > 0; }
+extern "C" int pc_material_active(void) { return (any_material && pc_hwc_native_draw_settings()->specular != 0) || variant_count_now > 0; }
 /* Materials by object: the variants' map (rows of PC_EMISSIVE_MAP_W bytes); nonzero when it changed since the last call. */
 extern "C" int pc_material_variants(const uint8_t** map, int* rows)
 {

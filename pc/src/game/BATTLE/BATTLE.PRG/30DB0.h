@@ -31,14 +31,14 @@ extern int vs_battle_unusedGlobal2;
 extern _wepModelOffsets* vs_battle_commonWepBuffs[2];
 extern vs_battle_texInfo_t vs_render_legacyActorTextureSlots[24]; /* the actors' texture slots, as vs_actors_textureSlotOrigins */
 extern vs_battle_texInfo_t vs_battle_wepTextures[20];
-extern char D_800F49DC;
+extern char vs_actors_lastResolvedSequenceIndex;
 
 u_char vs_field_sampleCollisionHeightCode(u_int, int, int);
 int vs_field_releaseGimmickInstance(int);
 int vs_content_releaseWeaponModel(int);
 void vs_content_copyWeaponSequence(func_8009C378_t*, func_8009C378_t*);
 int vs_content_releaseSequenceEffectTexture(int);
-void func_8009D7E8(int, int);
+void vs_battle_setActorSway(int, int);
 void vs_actors_resetActorWeaponVisibilityBlend(int);
 void vs_actors_setActorWeaponDrawn(int, int, int);
 void vs_actors_playActorWeaponDrawSound(int, int);
@@ -62,7 +62,7 @@ int vs_actors_setActorTravelAnimation(int, int);
 int vs_actors_startHeadTracking(int, int, SVECTOR*, int);
 int vs_actors_disableModelPalettePulse(int arg0, int arg1);
 void vs_actors_attachActorToParentBone(int, int, int, int);
-int func_8009FFA8(int arg0, int arg1);
+int vs_battle_detachActor(int arg0, int arg1);
 int vs_actors_queueActorAnimation(int, int, int, int);
 int vs_actors_playActorAnimation(int, int, int, int);
 int vs_actors_playActorAnimationAtFrame(int, int, int, int);

@@ -670,7 +670,7 @@ void pc_native_camera_lens(render_camera* camera, int focal, int centre_y)
     camera->h = (float)((unsigned)focal & 0xffff);
     camera->ofx = pc_gte_view_ofx();
     camera->ofy = centre_y / 65536.0f;
-    camera->widescreen = pc_view_n();
+    camera->view_n = pc_view_n();
 }
 
 static int read_camera(uint32_t serial)

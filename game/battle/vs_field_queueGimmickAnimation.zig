@@ -12,9 +12,9 @@ pub fn vs_field_queueGimmickAnimation(arg0: c_int, arg1: ?*v._mpdRoomSectionA) c
     const slots = v.g.vs_field_gimmickAnimationQueue();
     var i: usize = 0;
     while (i < 8) : (i += 1) {
-        if (slots[i].unk0 == 0) {
-            slots[i].unk0 = arg0;
-            psx.put(&slots[i].unk4, arg1);
+        if (slots[i].jobKind == 0) {
+            slots[i].jobKind = arg0;
+            psx.put(&slots[i].target, arg1);
             return;
         }
     }

@@ -5,7 +5,7 @@ const c = @import("c_3A1A0");
 
 /// What a.unk17EC remembers of the platform the actor stands on: its position and its contact id.
 const PlatformMemory = extern struct { x: i16, y: i16, z: i16, id: i16 };
-/// A platform record (func_800A4A24): the position of its anchor.
+/// A platform record (vs_field_findMovingPlatformById): the position of its anchor.
 const PlatformAnchor = extern struct { x: c_int, z: c_int };
 
 /// orig: vs_actors_placeActorInRoom (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c)
@@ -18,8 +18,8 @@ pub fn vs_actors_placeActorInRoom(actorId: c_int, placement: ?*v.vs_field_ActorP
     const tile: *align(1) const [4]u8 = @ptrCast(pl);
     const current: *align(1) [4]u8 = @ptrCast(&actor.unk0.currentTileX);
     current.* = tile.*;
-    actor.unk0.position.vx = psx.conv(i16, (@as(c_int, pl.unk0_0) << 7) + 0x40);
-    const z: i16 = psx.conv(i16, (@as(c_int, pl.unk0_16) << 7) + 0x40);
+    actor.unk0.position.vx = psx.conv(i16, (@as(c_int, pl.tileX) << 7) + 0x40);
+    const z: i16 = psx.conv(i16, (@as(c_int, pl.tileZ) << 7) + 0x40);
     actor.unk0.position.vz = z;
     actor.unk0.position.vy = psx.conv(i16, c.vs_field_actorSupportHeight(actor.unk0.position.vx, z));
 
@@ -45,16 +45,16 @@ pub fn vs_actors_placeActorInRoom(actorId: c_int, placement: ?*v.vs_field_ActorP
         if (mode == 0x40 or mode == 0x80) {
             psx.setBits(&actor.unk0, "unkA_6", 1);
         }
-        const tileType: u8 = pl.unk0_8;
+        const tileType: u8 = pl.surface;
         if (tileType == 7) {
             actor.unk0.unk5D = 0;
             actor.unk0.position.vy = psx.conv(i16, height);
-            actor.unk0.unk34.vy = 0;
+            actor.unk0.rootMotion.vy = 0;
             psx.setBits(&actor.unk0, "unkA_0", 3);
         } else {
             if (tileType >= 2) {
-                const anchorPtr = c.func_800A4A24(tileType);
-                // (no matching platform: func_800A4A24 returns a zeroed record, as the original's NULL read gave zeroes)
+                const anchorPtr = c.vs_field_findMovingPlatformById(tileType);
+                // (no matching platform: vs_field_findMovingPlatformById returns a zeroed record, as the original's NULL read gave zeroes)
                 const anchor: *align(1) const PlatformAnchor = @ptrCast(anchorPtr.?);
                 const memory: *PlatformMemory = @ptrCast(@alignCast(&actor.unk17EC));
                 // The anchor's two words land on the position (x, y) pair and (z, unused) pair: vx/vy take x, vz/pad take z.

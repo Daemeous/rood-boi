@@ -14,7 +14,7 @@ fn easeStepped(a: *v.D_800F4538_t) void {
     const f = psx.weak(EaseStepFn, "pc_actor_ease_stepped") orelse return;
     const body = &a.unk0;
     const position = [3]c_int{ @as(c_int, body.position.vx), @as(c_int, body.position.vy), @as(c_int, body.position.vz) };
-    const left = [3]c_int{ @as(c_int, body.unk34.vx), @as(c_int, body.unk34.vy), @as(c_int, body.unk34.vz) };
+    const left = [3]c_int{ @as(c_int, body.rootMotion.vx), @as(c_int, body.rootMotion.vy), @as(c_int, body.rootMotion.vz) };
     f(@as(c_int, body.slot), &position, &left, @as(c_int, body.translationFrames));
 }
 
@@ -27,16 +27,16 @@ fn apply(a: *v.D_800F4538_t, scratch: *v.actorTransformScratch, yaw0: c_int, pit
     var yaw = yaw0;
     var pitch = pitch0;
     const limit: c_int = a.headTracking.pad;
-    yaw -%= @as(i16, @bitCast(a.unk0.unk14));
+    yaw -%= @as(i16, @bitCast(a.unk0.lookYaw));
     if (yaw > limit) yaw = limit;
     if (yaw < -%limit) yaw = -%limit;
-    pitch -%= @as(i16, @bitCast(a.unk0.unk16));
+    pitch -%= @as(i16, @bitCast(a.unk0.lookPitch));
     if (pitch > limit) pitch = limit;
     if (pitch < -%limit) pitch = -%limit;
-    scratch.angleX = psx.conv(u16, @as(c_int, a.unk0.unk14) +% yaw);
-    scratch.angleY = psx.conv(u16, @as(c_int, a.unk0.unk16) +% pitch);
-    a.unk0.unk14 = scratch.angleX;
-    a.unk0.unk16 = scratch.angleY;
+    scratch.angleX = psx.conv(u16, @as(c_int, a.unk0.lookYaw) +% yaw);
+    scratch.angleY = psx.conv(u16, @as(c_int, a.unk0.lookPitch) +% pitch);
+    a.unk0.lookYaw = scratch.angleX;
+    a.unk0.lookPitch = scratch.angleY;
 }
 
 fn wrapClamp(angle0: c_int) c_int {
@@ -99,21 +99,21 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
             a.pose.turns[0].vx = 0x800;
         }
         if (body.translationFrames != 0) {
-            var dx: c_int = @divTrunc(@as(c_int, body.unk34.vx), body.translationFrames);
-            body.unk34.vx = psx.conv(i16, @as(c_int, body.unk34.vx) -% dx);
+            var dx: c_int = @divTrunc(@as(c_int, body.rootMotion.vx), body.translationFrames);
+            body.rootMotion.vx = psx.conv(i16, @as(c_int, body.rootMotion.vx) -% dx);
             body.position.vx = psx.conv(i16, @as(c_int, body.position.vx) +% dx);
-            dx = @divTrunc(@as(c_int, body.unk34.vy), body.translationFrames);
-            body.unk34.vy = psx.conv(i16, @as(c_int, body.unk34.vy) -% dx);
+            dx = @divTrunc(@as(c_int, body.rootMotion.vy), body.translationFrames);
+            body.rootMotion.vy = psx.conv(i16, @as(c_int, body.rootMotion.vy) -% dx);
             body.position.vy = psx.conv(i16, @as(c_int, body.position.vy) +% dx);
-            dx = @divTrunc(@as(c_int, body.unk34.vz), body.translationFrames);
-            body.unk34.vz = psx.conv(i16, @as(c_int, body.unk34.vz) -% dx);
+            dx = @divTrunc(@as(c_int, body.rootMotion.vz), body.translationFrames);
+            body.rootMotion.vz = psx.conv(i16, @as(c_int, body.rootMotion.vz) -% dx);
             body.position.vz = psx.conv(i16, @as(c_int, body.position.vz) +% dx);
             body.translationFrames -%= 1;
             easeStepped(a);
             if (body.translationFrames == 0) {
                 if (psx.getBits(body, "unkA_3") == 1) {
                     psx.setBits(body, "unkA_3", 0);
-                    psx.setBits(body, "unk9_6", 0);
+                    psx.setBits(body, "movementPending", 0);
                     a.animationSet = 0xFF;
                 }
                 if (psx.getBits(body, "unkA_3") != 2) {
@@ -127,18 +127,18 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
     }
     c.vs_actors_transformRootOffset(@ptrCast(a));
     if (word8(a) & 0x3F0000 == 0) {
-        // The tile the actor stands on is remembered as the last touched one; its position (x, y, z and the pad) is saved in unk4C..unk52.
+        // The tile the actor stands on is remembered as the last touched one; its grounded position and facing are saved.
         body.lastTouchedTileX = body.currentTileX;
-        body.unk61 = body.unk5D;
+        body.previousTileLayer = body.unk5D;
         body.lastTouchedTileZ = body.currentTileZ;
-        body.unk63 = body.unk5F;
-        body.unk4C = @bitCast([2]i16{ body.position.vx, body.position.vy });
-        body.unk50 = body.position.vz;
-        body.unk52 = body.position.pad;
+        body.previousTileSpare = body.currentTileSpare;
+        body.groundedXy = @bitCast([2]i16{ body.position.vx, body.position.vy });
+        body.groundedZ = body.position.vz;
+        body.previousFacing = body.position.pad;
         if (psx.getBits(body, "unkC_0") == 0) {
-            a.savedPlacement = @bitCast([4]u8{ body.currentTileX, body.unk5D, body.currentTileZ, body.unk5F });
+            a.savedPlacement = @bitCast([4]u8{ body.currentTileX, body.unk5D, body.currentTileZ, body.currentTileSpare });
         }
-        body.unk52 = body.facing;
+        body.previousFacing = body.facing;
     }
 
     if (a.headTrackTarget != -2) {
@@ -205,7 +205,7 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
         yaw = wrapClamp(yaw);
         pitch = wrapClamp(pitch);
         apply(a, scratch, yaw, pitch);
-    } else if ((body.unk14 != 0 or body.unk16 != 0)) {
+    } else if ((body.lookYaw != 0 or body.lookPitch != 0)) {
         apply(a, scratch, 0, 0);
     } else {
         scratch.angleX = 0;

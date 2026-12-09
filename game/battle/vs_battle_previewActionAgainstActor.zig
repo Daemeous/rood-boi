@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// orig: vs_battle_previewActionAgainstActor (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Builds a request for action `action` by actor `user` on `target`: for area kinds (2, 4, 6, 8: the action's
 /// area at `to`; 11, 12: its range aimed from `from` to `to`) every limb of the target inside the area, for kinds
-/// 5 and 7 limb `limb`, for 1..4 the target's own limb (unk36); resolves it into `result` (vs_battle_resolveActionTargets). Returns
+/// 5 and 7 limb `limb`, for 1..4 the target's own limb (defaultTargetLimb); resolves it into `result` (vs_battle_resolveActionTargets). Returns
 /// the top byte of the action's cost for the user.
 pub fn vs_battle_previewActionAgainstActor(action: c_int, user: c_int, target: c_int, limb: c_int, from: ?*v.SVECTOR, to: ?*v.SVECTOR, result: ?*v.vs_battle_ActionRequest) callconv(.c) c_int {
     // ROOD_PC: the request is cleared first (its unwritten parts were stack residue, pc/docs/Oracle.md).
@@ -26,7 +26,7 @@ pub fn vs_battle_previewActionAgainstActor(action: c_int, user: c_int, target: c
     request.targetCount = 0;
     // vs_main_actions has 256 entries in the views; the action index is not bounded by the C: psx.at.
     const spec = psx.at(v.g.actions(), action);
-    switch (psx.getBits(spec, "unk2_4")) {
+    switch (psx.getBits(spec, "category")) {
         11, 12 => {
             area.kind = psx.getBits(spec, "shape");
             area.rangeKind = 1;
@@ -53,7 +53,7 @@ pub fn vs_battle_previewActionAgainstActor(action: c_int, user: c_int, target: c
         },
         else => {},
     }
-    switch (psx.getBits(spec, "unk2_4")) {
+    switch (psx.getBits(spec, "category")) {
         6, 8, 11, 12 => {
             var count: c_int = 0;
             var i: c_int = 0;
@@ -77,7 +77,7 @@ pub fn vs_battle_previewActionAgainstActor(action: c_int, user: c_int, target: c
         1, 2, 3, 4 => {
             request.targets[0].unk40 = 0;
             request.targets[0].target.targetActor = psx.conv(u8, target);
-            request.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(psx.get(psx.at(v.g.vs_battle_actors(), target).*.?.stats).?, "unk36"));
+            request.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(psx.get(psx.at(v.g.vs_battle_actors(), target).*.?.stats).?, "defaultTargetLimb"));
             request.targetCount = 1;
         },
         else => {},

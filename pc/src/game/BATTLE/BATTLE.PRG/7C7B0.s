@@ -5,7 +5,7 @@
 
 .section .text, "ax"
 
-glabel func_800E4FB0
+glabel vs_battle_aiIsAiTargetBeyondNearRadius
     lw      $t0, 0x54($a0)
     sll     $a1, $a1, 2
     lbu     $t0, 0x9($t0)
@@ -19,4 +19,4 @@ glabel func_800E4FB0
     mflo    $v0
     jr      $ra
     sltu    $v0, $v0, $t0
-endlabel func_800E4FB0
+endlabel vs_battle_aiIsAiTargetBeyondNearRadius

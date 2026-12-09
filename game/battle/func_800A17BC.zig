@@ -7,7 +7,7 @@ const c = @import("c_38C1C");
 /// Copies an actor part's matrix to `outMatrix` and its armature's first value to `outArmature`.
 pub fn func_800A17BC(actorSlot: c_int, armatureIndex: c_int, outMatrix: ?*anyopaque, outArmature: [*c]c_int) callconv(.c) c_int {
     // ROOD_PC: an empty actor slot gives NULL here; the PS1 copies the matrix from address 0 (zeroes).
-    const matrix = c.func_800A1DE8(actorSlot, armatureIndex, psx.cptr(c.MATRIX, v.g.D_800F49B8()));
+    const matrix = c.func_800A1DE8(actorSlot, armatureIndex, psx.cptr(c.MATRIX, v.g.vs_actors_boneMatrixScratch()));
     const src: *align(1) const v.MATRIX = if (matrix != null) @ptrCast(matrix) else psx.absent(v.MATRIX, @src());
     const m = src.*;
     const dst: *align(1) v.MATRIX = @ptrCast(outMatrix.?);
@@ -18,7 +18,7 @@ pub fn func_800A17BC(actorSlot: c_int, armatureIndex: c_int, outMatrix: ?*anyopa
         const objSlot = psx.at(v.g.vs_field_gimmickInstances(), actorSlot).*;
         if (objSlot == null) return 0;
         const obj: *v.D_800F4538_t = @ptrCast(objSlot.?);
-        outArmature.* = psx.at(&psx.get(obj.unk0.model).?.armatures, armatureIndex).unk0;
+        outArmature.* = psx.at(&psx.get(obj.unk0.model).?.armatures, armatureIndex).length;
         return 0;
     }
 
@@ -28,9 +28,9 @@ pub fn func_800A17BC(actorSlot: c_int, armatureIndex: c_int, outMatrix: ?*anyopa
         const model = psx.at(v.g.vs_battle_wepModels(), actorSlot *% 2).*;
         if (model == null) return 0;
         const offsets: *v.vs_actors_ShpModel = @ptrCast(psx.get(model.?.offsets).?);
-        outArmature.* = psx.at(&offsets.armatures, armatureIndex -% 0x3F).unk0;
+        outArmature.* = psx.at(&offsets.armatures, armatureIndex -% 0x3F).length;
     } else {
-        outArmature.* = psx.at(&psx.get(actor.?.unk0.model).?.armatures, armatureIndex).unk0;
+        outArmature.* = psx.at(&psx.get(actor.?.unk0.model).?.armatures, armatureIndex).length;
     }
     return 0;
 }

@@ -4,7 +4,7 @@ D_800F58B8 (tile flag map / navigation cells)	pc units: unsigned (4 bytes of a p
 D_800F58D0 (special terrain heights / floor grid)	as above	u_short (*)[32]	4/8	8	
 D_800F58CC (occupancy bitmap)	unsigned (pc), u32 (Zig)	unsigned char *	4	8	
 D_800F58C0 (room section / exit table)	unsigned (pc), int (BATTLE decl), u32 (Zig)	unsigned char *	4	8	
-D_800F58C8, D_800F58D8, D_800F5908, D_800F5910	unsigned/u32 in the pc views, pointers in BATTLE	pointers everywhere	4/8	8	the navigation grid builder (navigation_grid.zig) stores real pointers
+vs_battle_roomNavigationWaypoints, vs_battle_roomNavigationPatrolRoutes, D_800F5908, vs_battle_roomNavigationRouteGates	unsigned/u32 in the pc views, pointers in BATTLE	pointers everywhere	4/8	8	the navigation grid builder (navigation_grid.zig) stores real pointers
 vs_pad[0x37C..0x3BC) AI state table	17 x 4-byte guest pointers, filled by pc_actor_scratch	vs_nav.aiStates[17]	68	136	separate native struct vs_nav (scratch.h, pad.zig Nav)
 vs_pad[0x3BC] floor grid slot	4-byte guest pointer	vs_nav.floors	4	8	the collision overlays at 0x3BC no longer share it
 vs_pad[0x3C0] navigation cells slot	4-byte guest pointer	vs_nav.cells	4	8	the matrix overlay at 0x3C0 no longer shares it

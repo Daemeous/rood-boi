@@ -46,14 +46,14 @@ typedef struct __attribute__((may_alias)) {
 #define VS_MOTION_FIELD(name, field) \
     _Static_assert(__builtin_offsetof(vs_actors_MovementRequest, name) \
         == __builtin_offsetof(D_800F4538_unk1848, field), "movement request layout: " #name)
-VS_MOTION_FIELD(mode, unk0);
-VS_MOTION_FIELD(reserved1, unk1);
-VS_MOTION_FIELD(reserved2, unk2);
-VS_MOTION_FIELD(reserved3, unk3);
-VS_MOTION_FIELD(direction, unk4);
-VS_MOTION_FIELD(facing, unk6);
-VS_MOTION_FIELD(distance, unk8);
-VS_MOTION_FIELD(reservedC, unkC);
+VS_MOTION_FIELD(mode, mode);
+VS_MOTION_FIELD(reserved1, reserved1);
+VS_MOTION_FIELD(reserved2, reserved2);
+VS_MOTION_FIELD(reserved3, reserved3);
+VS_MOTION_FIELD(direction, direction);
+VS_MOTION_FIELD(facing, facing);
+VS_MOTION_FIELD(distance, distance);
+VS_MOTION_FIELD(reservedC, reserved0c);
 VS_MOTION_FIELD(step, step);
 #undef VS_MOTION_FIELD
 _Static_assert(sizeof(vs_actors_MovementRequest) == sizeof(D_800F4538_unk1848),

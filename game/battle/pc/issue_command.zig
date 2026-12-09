@@ -164,7 +164,7 @@ pub fn issueCommand(state: *ai.vs_battle_aiState, action: c_int) callconv(.c) vo
             const model: *align(1) const ai.vs_actors_ModelInstance = @ptrCast(state.object.actorObject.?);
             const target: c_int = state.angle18A & 0xfff;
             const heading: c_int = model.facing;
-            const look: *align(1) const LookRotation = @ptrCast(&model.unk14);
+            const look: *align(1) const LookRotation = @ptrCast(&model.lookYaw);
             const turn: c_int = look.yaw;
             const offset: c_int = (target -% (turn +% heading)) & 0xfff;
             var sign: c_int = undefined;

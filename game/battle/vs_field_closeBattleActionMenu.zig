@@ -6,6 +6,6 @@ const v = @import("views_146C");
 /// Runs vs_menu_frameworkReleaseMenuRows, clears the first halfword of arg0, then runs vs_field_resumeFieldAfterMenu.
 pub fn vs_field_closeBattleActionMenu(arg0: ?*v.D_800F18EC_t) callconv(.c) void {
     c.vs_menu_frameworkReleaseMenuRows();
-    arg0.?.unk0 = 0;
+    arg0.?.menuStatus = 0;
     c.vs_field_resumeFieldAfterMenu();
 }

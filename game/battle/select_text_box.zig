@@ -33,7 +33,7 @@ pub fn selectTextBox(box_mask: u8) callconv(.c) c_int {
             selector.order[k] = @intCast(sorted);
             y_positions[sorted] = 0x7FFF;
         }
-        selected = @as(c_int, v.g.vs_main_stateFlags().unk11) - 1;
+        selected = @as(c_int, v.g.vs_main_stateFlags().textBoxDefaultChoice) - 1;
         if (psx.conv(c_uint, selected) >= count) { // unsigned, as the C compares it
             selected = 0;
         }

@@ -20,7 +20,7 @@ void func_800F9800(int arg0)
     }
 }
 
-void func_800F986C(void)
+void vs_effects_drawScreenBlur(void)
 {
     int temp_v0;
     int var_s0;
@@ -92,7 +92,7 @@ void func_800F986C(void)
     vs_battle_areaItem(temp_s4, x, 0, 320, 224, 1, x, 0);
 }
 
-void func_800F9BC0(short arg0, short arg1)
+void vs_effects_setScreenLensDistortion(short arg0, short arg1)
 {
     vs_effects_screenEffectOverlay->unk4 = arg0;
     vs_effects_screenEffectOverlay->unk6 = arg1;

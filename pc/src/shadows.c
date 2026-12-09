@@ -198,7 +198,7 @@ int pc_shadows_update(int count, const float world[][4], const int* wants, int* 
 static GLuint sun_map;
 static float sun_cached[4];
 static int sun_serial = -1, sun_caster_serial = -1;
-extern void pc_scene_bounds(float lo[3], float hi[3]);
+extern void pc_ph_scene_bounds(float lo[3], float hi[3]);
 
 /* The sun's map transform: column-major 4x4 world -> GL clip (orthographic,
  * along -dir, covering the room's bounds) and the far point and radius the
@@ -206,7 +206,7 @@ extern void pc_scene_bounds(float lo[3], float hi[3]);
 void pc_shadow_sun_matrix(const float dir[3], float out[16], float light[4])
 {
     float lo[3], hi[3];
-    pc_scene_bounds(lo, hi);
+    pc_ph_scene_bounds(lo, hi);
     float c[3], r = 0;
     for (int k = 0; k < 3; k++) {
         c[k] = 0.5f * (lo[k] + hi[k]);

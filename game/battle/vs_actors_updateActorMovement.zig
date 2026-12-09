@@ -31,7 +31,7 @@ pub fn vs_actors_updateActorMovement(arg0: c_int) callconv(.c) void {
         var callAC690 = !usable;
         if (usable) {
             var tail = false;
-            switch (s.turnState.unk0) {
+            switch (s.turnState.mode) {
                 0, 7 => {
                     // movement.vx is not set on this path: uninitialised in the original.
                     movement.pad = 0;
@@ -39,7 +39,7 @@ pub fn vs_actors_updateActorMovement(arg0: c_int) callconv(.c) void {
                 },
                 1 => {
                     movement.pad = 1;
-                    movement.vx = s.turnState.unk6;
+                    movement.vx = s.turnState.facing;
                     tail = true;
                 },
                 2 => c.vs_actors_applyActorGroundOffset(@ptrCast(s)),
@@ -48,8 +48,8 @@ pub fn vs_actors_updateActorMovement(arg0: c_int) callconv(.c) void {
             if (tail) {
                 _ = c.vs_actors_moveActorWithCollision(
                     0,
-                    psx.conv(c_int, psx.conv(i16, s.turnState.unk4)),
-                    psx.conv(c_int, s.turnState.unk8),
+                    psx.conv(c_int, psx.conv(i16, s.turnState.direction)),
+                    psx.conv(c_int, s.turnState.distance),
                     psx.cptr(c.SVECTOR, &movement),
                 );
                 if ((statusWord(s) & 0x70000) != 0) callAC690 = true;
@@ -60,7 +60,7 @@ pub fn vs_actors_updateActorMovement(arg0: c_int) callconv(.c) void {
         vs_actors_updateActorPlatformContact(s, 2);
     } else {
         vs_actors_updateActorPlatformContact(s, 0);
-        if (s.turnState.unk0 == 2) {
+        if (s.turnState.mode == 2) {
             c.vs_actors_applyActorGroundOffset(@ptrCast(s));
         } else {
             const a0 = statusWord(s);
@@ -72,15 +72,15 @@ pub fn vs_actors_updateActorMovement(arg0: c_int) callconv(.c) void {
                 } else if ((a0 & 0x70000000) != 0) {
                     vs_actors_updateActorTravelTransition(s);
                 } else {
-                    switch (s.turnState.unk0) {
+                    switch (s.turnState.mode) {
                         1 => {
                             if ((a0 & 0x8000_0000) == 0 and (a0 & 0x200000) == 0) {
                                 movement.pad = 1;
-                                movement.vx = s.turnState.unk6;
+                                movement.vx = s.turnState.facing;
                                 _ = c.vs_actors_moveActorWithCollision(
                                     arg0,
-                                    psx.conv(c_int, psx.conv(i16, s.turnState.unk4)),
-                                    psx.conv(c_int, s.turnState.unk8),
+                                    psx.conv(c_int, psx.conv(i16, s.turnState.direction)),
+                                    psx.conv(c_int, s.turnState.distance),
                                     psx.cptr(c.SVECTOR, &movement),
                                 );
                                 if ((statusWord(s) & 0x70000) != 0) callAC690 = true;

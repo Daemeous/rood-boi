@@ -36,7 +36,7 @@ alabel L800E66F8
     or      $v0, $v0, $t6
 endlabel vs_battle_aiPackActorAiPersistenceFlags
 
-glabel func_800E6700
+glabel vs_battle_aiReleaseIdleActorReservation
     lui     $a1, %hi(vs_battle_actors)
     addiu   $a1, $a1, %lo(vs_battle_actors)
     sll     $v0, $a0, 2
@@ -62,9 +62,9 @@ glabel func_800E6700
     beqz    $v0, .L800E6768
     addu    $t0, $zero, $zero
     jr      $ra
-endlabel func_800E6700
+endlabel vs_battle_aiReleaseIdleActorReservation
 
-glabel func_800E6764
+glabel vs_battle_aiHoldActor
     addiu   $t0, $zero, 0x1
 .L800E6768:
     lui     $a1, %hi(vs_battle_aiActorAiStates)
@@ -76,7 +76,7 @@ glabel func_800E6764
     bnez    $a0, .L800E6798
     addu    $t8, $ra, $zero
     jr      $ra
-endlabel func_800E6764
+endlabel vs_battle_aiHoldActor
 
 glabel vs_battle_aiReleaseActorAiReservations
     addu    $t0, $zero, $zero

@@ -75,7 +75,15 @@ int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int o
 static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, int kind, int shadowed);
 int pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int enclosing, const void* first,
     const void* end, pc_classic_packet* out, int max); /* classic_bridge.c */
-extern int pc_hw_anchor_recorded(int anchor) __attribute__((weak)); /* gpu_hw.c */
+static pc_view_layer classic_layer(int anchor)
+{
+    switch (anchor) {
+    case PC_HUD_ANCHOR_LEFT: return PC_LAYER_CLASSIC_LEFT;
+    case PC_HUD_ANCHOR_RIGHT: return PC_LAYER_CLASSIC_RIGHT;
+    case PC_HUD_ANCHOR_GAME: return PC_LAYER_DEFAULT;
+    default: return PC_LAYER_CENTERED_IMAGE;
+    }
+}
 void _renderDigit(int font, int xy, int digit, u_long* before); /* 5BF94.c */
 
 /* The ordering-table slot each kind's game drawing links into (bytes from vs_scratch.unk4): the status
@@ -447,10 +455,7 @@ static void parity(int kind, int element_anchor)
     menu_shadowed = 0;
     classic_packets(cmds, count, anchor, kind, 1);
     shadowing = 0;
-    lua_anchor = !pc_hw_anchor_recorded || anchor == PC_HUD_ANCHOR_GAME ? 0
-        : pc_hw_anchor_recorded(anchor == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE
-                : anchor == PC_HUD_ANCHOR_RIGHT          ? PC_ANCHOR_RIGHT_EDGE
-                                                         : PC_ANCHOR_CENTRE);
+    lua_anchor = pc_frame_layer_recorded(classic_layer(anchor));
     if (&pc_hw_anchor_muted_as && pc_hw_anchor_muted_as >= 0)
         lua_anchor = pc_hw_anchor_muted_as; /* (a game routine anchored its own range, as it does the game's) */
     walker.anchor = shadow_anchor;
@@ -619,9 +624,7 @@ static void classic_phases(int kind, int anchor, int box_id)
         shadowing = 0;
         a = pc_hud_classic_anchor && pc_hud_classic_anchor() >= 0 ? pc_hud_classic_anchor() : anchor;
         if (a != PC_HUD_ANCHOR_GAME) /* (placed by data, exactly: as the tick's list is) */
-            pc_frame_anchor(items, pc_frame_count(),
-                (a == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE : a == PC_HUD_ANCHOR_RIGHT ? PC_ANCHOR_RIGHT_EDGE : PC_ANCHOR_CENTRE)
-                    | PC_ANCHOR_EXACT);
+            pc_frame_view_layer(items, classic_layer(a));
         if (!(menu_shadowed ? pc_frame_variant_take_placed(element, k, items, shown_first, shown_end, menu_shadow, 8)
                             : pc_frame_variant_take(element, k, items, shown_first, shown_end))) { /* (the lists are full: this element has none) */
             pc_frame_scratch_end();
@@ -2259,7 +2262,7 @@ static void char_packets(const pc_hud_classic_cmd* c, int shadowed)
 }
 
 /* An image by the game's own drawer, as vs_render_drawGimLayer calls it (D_800F51C8 cleared first: the drawers set it);
- * into the shadow, the drawers' own widescreen ranges (pc_hw_anchor_packets) are not recorded. */
+ * into the shadow, the drawers report their placement for parity capture. */
 extern void (*vs_render_gimLayerDrawRoutines[])(void*, int, u_long*); /* 5BF94.c (gim_t* its first) */
 extern char D_800F51C8;
 static void image_packets(u_long* ot, const pc_hud_classic_cmd* c, int shadowed)
@@ -2275,7 +2278,7 @@ static void image_packets(u_long* ot, const pc_hud_classic_cmd* c, int shadowed)
 }
 
 /* The commands as packets in the kind's slot (shadow: into that word instead, for the parity gate:
- * nothing reported to ui_text or widescreen), the range anchored exactly (PC_ANCHOR_EXACT) where
+ * nothing reported to ui_text or widescreen), the range placed by the classic layer where
  * `anchor` says (PC_HUD_ANCHOR_*; d.anchor's, else the element's). */
 extern void pc_vram_transfer(int x, int y, int w, int h, void* data, int write); /* boot_runtime.c */
 /* The draw's own VRAM buffer (d.image_store, d.image_restore): the last rectangle read (classic_parity.c's: kept out
@@ -2510,27 +2513,28 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
             break;
         }
 }
-/* The packets [from, to) and the items [items, items_end) of a run of a draw's commands that hold a screen edge (PC_HUD_ANCHOR_LEFT / _RIGHT), placed exactly. */
-static void classic_edge_range(void* from, void* to, int items, int items_end, int edge, int shadowed)
+/* Place a classic edge run. Shadow capture keeps the packet and item bounds until it has walked the shadow. */
+static void classic_edge_range(void* from, void* to, int items, int items_end, int marker, int edge, int shadowed)
 {
-    int anchor = (edge == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE : PC_ANCHOR_RIGHT_EDGE) | PC_ANCHOR_EXACT;
+    pc_view_layer layer = classic_layer(edge);
     if (shadowed) { /* (the parity mode: noted for the walk of the shadow, which reads each packet's anchor) */
-        if (shadow_run_count < 16 && pc_hw_anchor_recorded) {
+        if (shadow_run_count < 16) {
             shadow_runs[shadow_run_count].from = from, shadow_runs[shadow_run_count].to = to;
             shadow_runs[shadow_run_count].item_from = items_end > items && pc_frame_packet ? pc_frame_packet(items) : NULL;
             shadow_runs[shadow_run_count].item_to = items_end > items && pc_frame_packet ? pc_frame_packet(items_end - 1) : NULL;
-            shadow_runs[shadow_run_count++].anchor = pc_hw_anchor_recorded(anchor & ~PC_ANCHOR_EXACT);
+            shadow_runs[shadow_run_count++].anchor = pc_frame_layer_recorded(layer);
         }
         return;
     }
-    if (pc_hw_anchor_packets)
-        pc_hw_anchor_packets(from, to, anchor);
-    pc_frame_anchor(items, items_end, anchor);
+    if (emit_placed)
+        pc_frame_view_layer_markers(marker, layer);
+    pc_frame_view_layer_range(items, items_end, layer);
 }
 static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, int kind, int shadowed)
 {
     void* start = packet_cursor();
     int items_start = pc_frame_count();
+    int marker_start = pc_frame_marker_count(), run_marker = marker_start;
     int i, run_edge = -1, run_items = 0;
     void* run_start = start;
     restyle = !shadowed;
@@ -2552,8 +2556,9 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
             edge = -1;
         if (edge != run_edge) {
             if (run_edge >= 0)
-                classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_edge, shadowed);
+                classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_marker, run_edge, shadowed);
             run_edge = edge, run_start = packet_cursor(), run_items = pc_frame_count();
+            run_marker = pc_frame_marker_count();
         }
         emit_depth = slot_offset(kind, c->layer) / 4;
         before = pc_frame_count();
@@ -2575,21 +2580,15 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
             tick_text[tick_text_count][0] = before, tick_text[tick_text_count++][1] = pc_frame_count();
     }
     if (run_edge >= 0)
-        classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_edge, shadowed);
+        classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_marker, run_edge, shadowed);
     restyle = 1;
     emit_depth = 0; /* (a claim's scratch: the state proofs see none of it) */
-    if (!shadowed && pc_hw_anchor_packets && anchor != PC_HUD_ANCHOR_GAME) /* placed by data: exactly, no heuristics */
-        pc_hw_anchor_packets(start, packet_cursor(),
-            (anchor == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE
-                    : anchor == PC_HUD_ANCHOR_RIGHT ? PC_ANCHOR_RIGHT_EDGE
-                                                    : PC_ANCHOR_CENTRE)
-                | PC_ANCHOR_EXACT);
-    if (!shadowed && anchor != PC_HUD_ANCHOR_GAME) /* (its items, by their packets' addresses) */
-        pc_frame_anchor(items_start, pc_frame_count(),
-            (anchor == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE
-                    : anchor == PC_HUD_ANCHOR_RIGHT ? PC_ANCHOR_RIGHT_EDGE
-                                                    : PC_ANCHOR_CENTRE)
-                | PC_ANCHOR_EXACT);
+    if (!shadowed && anchor != PC_HUD_ANCHOR_GAME) {
+        pc_view_layer layer = classic_layer(anchor);
+        if (emit_placed)
+            pc_frame_view_layer_markers(marker_start, layer);
+        pc_frame_view_layer(items_start, layer);
+    }
 }
 
 /* ---- immediate draws (classic_hook.h PC_CLASSIC_IMMEDIATE: MENU7's file menu) ----
@@ -2615,9 +2614,8 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
         const pc_hud_classic_cmd* c = &cmds[i];
         u_long *from, *to, *p;
         if (draw) /* (a screen's piece that holds a screen edge: d.anchor, as the commands that follow it) */
-            pc_frame_immediate_hold(c->edge == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE | PC_ANCHOR_EXACT
-                    : c->edge == PC_HUD_ANCHOR_RIGHT          ? PC_ANCHOR_RIGHT_EDGE | PC_ANCHOR_EXACT
-                                                              : -1);
+            pc_frame_hold_layer(c->edge == PC_HUD_ANCHOR_LEFT || c->edge == PC_HUD_ANCHOR_RIGHT
+                    ? classic_layer(c->edge) : PC_LAYER_DEFAULT);
         if (c->type == PC_HUD_CMD_TEXT_GLYPH) {
             if (c->a >= 0)
                 glyph = c;
@@ -2707,7 +2705,7 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
         }
     }
     if (draw)
-        pc_frame_immediate_hold(-1);
+        pc_frame_hold_layer(PC_LAYER_DEFAULT);
     packet_cursor_set(start); /* (given back: nothing links to them) */
     restyle = 1;
     return count;

@@ -50,7 +50,7 @@ pub fn vs_battle_aiUpdateFlightMovement(state: ?*v.vs_battle_aiState, action: c_
         return;
     }
     s.flags4.b[3] = 1;
-    if (c.func_800E4764(@ptrCast(s), &step, &mode) == 0) {
+    if (c.vs_battle_aiPickArmedReaction(@ptrCast(s), &step, &mode) == 0) {
         return recover(s);
     }
     var x: c_int = @as(c_int, s.destination168.directionalCachePoint.p.x) * 128 + 64;
@@ -65,8 +65,8 @@ pub fn vs_battle_aiUpdateFlightMovement(state: ?*v.vs_battle_aiState, action: c_
         var selectedHeight: c_int = undefined;
         if (actorY >= rise) {
             selectedHeight = rise +% s.heightBE;
-        } else if (v.g.vs_battle_aiRoomAiState().*.?.unk14 != 0 and v.g.vs_battle_aiRoomAiState().*.?.unk14 >= actorY) {
-            selectedHeight = v.g.vs_battle_aiRoomAiState().*.?.unk14;
+        } else if (v.g.vs_battle_aiRoomAiState().*.?.flightCeiling != 0 and v.g.vs_battle_aiRoomAiState().*.?.flightCeiling >= actorY) {
+            selectedHeight = v.g.vs_battle_aiRoomAiState().*.?.flightCeiling;
         } else {
             selectedHeight = psx.conv(i16, actorY);
         }
@@ -150,8 +150,8 @@ pub fn vs_battle_aiUpdateFlightMovement(state: ?*v.vs_battle_aiState, action: c_
             const py: c_int = @as(c_int, @bitCast(s.position.step.raw)) >> 16;
             const pz: c_int = s.position.v.vz;
             var ground: c_int = c.vs_battle_aiMinimumAiGroundHeightAlongSegment(px, pz, x, z) +% s.clearance;
-            if (v.g.vs_battle_aiRoomAiState().*.?.unk14 != 0) {
-                ground = if (ground < v.g.vs_battle_aiRoomAiState().*.?.unk14) v.g.vs_battle_aiRoomAiState().*.?.unk14 else ground;
+            if (v.g.vs_battle_aiRoomAiState().*.?.flightCeiling != 0) {
+                ground = if (ground < v.g.vs_battle_aiRoomAiState().*.?.flightCeiling) v.g.vs_battle_aiRoomAiState().*.?.flightCeiling else ground;
             }
             const top: c_int = c.vs_battle_aiLowestReachableGroundHeight(@ptrCast(s), @bitCast(angle)) +% s.heightBE;
             ground = if (top > ground) ground else top;
@@ -160,7 +160,7 @@ pub fn vs_battle_aiUpdateFlightMovement(state: ?*v.vs_battle_aiState, action: c_
             // value 0 divides by zero in the C too (SIGFPE).
             const denom: c_uint = @as(c_uint, @bitCast(c.vs_gte_rsqrt(@divTrunc(value << 12, value) << 12))) +% 4096;
             if (denom == 0) {
-                c.func_800E1238(@ptrCast(s), angle);
+                c.vs_battle_aiUpdateFlightDirectionalMovement(@ptrCast(s), angle);
                 return;
             }
             value = @bitCast((distance << 12) / denom);
@@ -180,7 +180,7 @@ pub fn vs_battle_aiUpdateFlightMovement(state: ?*v.vs_battle_aiState, action: c_
                 return;
             }
             if (@as(c_uint, @bitCast(step)) >= distance) {
-                c.func_800E1238(@ptrCast(s), angle);
+                c.vs_battle_aiUpdateFlightDirectionalMovement(@ptrCast(s), angle);
                 return;
             }
             height = @bitCast(@as(c_uint, @bitCast(offset *% (step -% value) *% (step -% value))) / square +% @as(c_uint, @bitCast(ground)));

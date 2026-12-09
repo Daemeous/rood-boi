@@ -10,9 +10,9 @@ pub fn vs_actors_actorRootOffset(actor: ?*v.D_800F4538_t) callconv(.c) void {
     const a = actor.?;
     const scratch: *v.actorTransformScratch = pad.xform(v.actorTransformScratch);
 
-    v.g.D_800F2458().scales[0] = 64;
-    v.g.D_800F2458().scales[1] = 64;
-    v.g.D_800F2458().scales[2] = 64;
+    v.g.vs_actors_modelRenderContext().scales[0] = 64;
+    v.g.vs_actors_modelRenderContext().scales[1] = 64;
+    v.g.vs_actors_modelRenderContext().scales[2] = 64;
 
     // 0x10001000 as one int covers unk2C and unk2E, both 0x1000 (little endian).
     if (a.unk0.scaleX == 0x1000 and a.unk0.scaleY == 0x1000 and a.unk0.scaleZ == 4096) {
@@ -31,6 +31,6 @@ pub fn vs_actors_actorRootOffset(actor: ?*v.D_800F4538_t) callconv(.c) void {
 
     c.vs_actors_transformRootOffset(@ptrCast(a));
 
-    scratch.angleX = a.unk0.unk14;
-    scratch.angleY = a.unk0.unk16;
+    scratch.angleX = a.unk0.lookYaw;
+    scratch.angleY = a.unk0.lookPitch;
 }

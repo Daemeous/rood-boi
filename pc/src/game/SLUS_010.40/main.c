@@ -30,7 +30,6 @@ extern void pc_unimplemented(const char*) __attribute__((noreturn));
 #include "pc/src/psx_types.h"
 #include "pc/src/gte_value.h"
 #ifdef ROOD_PC
-#include "pc/src/upload_mode.h"
 #endif
 
 /* Where a loaded overlay file lands (overlay.c on the PS1). The files' code and data are linked natively, so
@@ -8485,28 +8484,14 @@ static void _initRand(void)
 
 int vs_main_getRand(int max)
 {
-    int temp_s0;
-    int var_a0;
-    int var_v0;
+    const int sampleRange = 0x8000;
+    int slot = randArr[randIndex] * (int)(sizeof randArr / sizeof randArr[0]);
+    randIndex = slot / sampleRange;
 
-    var_v0 = randArr[randIndex] * (sizeof randArr / sizeof randArr[0]);
-
-    if (var_v0 < 0) {
-        var_v0 += 0x7FFF;
-    }
-
-    randIndex = var_v0 >> 0xF;
-
-    temp_s0 = 0x7FFF - randArr[randIndex];
+    int value = sampleRange - 1 - randArr[randIndex];
     randArr[randIndex] = vs_main_nextRandom15();
 
-    var_a0 = temp_s0 * max;
-
-    if (var_a0 < 0) {
-        var_a0 += 0x7FFF;
-    }
-
-    return var_a0 >> 0xF;
+    return value * max / sampleRange;
 }
 
 int vs_main_getRandSmoothed(int arg0)
@@ -9531,7 +9516,7 @@ int vs_audio_stopMusicSlotPlayback(int id)
     return 1;
 }
 
-int func_80044EC8(int id)
+int vs_main_queueMusicSlot(int id)
 {
 #ifdef ROOD_PC_NO_AUDIO
     extern void pc_log(const char*);
@@ -11130,9 +11115,9 @@ void func_80047910(int arg0, int arg1, vs_render_ColorRgb8* arg2)
     }
 
     temp_t0->progress[0] = 0;
-    sp10.unk0 = (temp_a3[0] / 65536) - 64;
-    sp10.unk1 = (temp_a3[1] / 65536) - 64;
-    sp10.unk2 = (temp_a3[2] / 65536) - 64;
+    sp10.red = (temp_a3[0] / 65536) - 64;
+    sp10.green = (temp_a3[1] / 65536) - 64;
+    sp10.blue = (temp_a3[2] / 65536) - 64;
     sp10.unk3 = 0;
 
     if (arg1 != 0) {
@@ -11142,7 +11127,7 @@ void func_80047910(int arg0, int arg1, vs_render_ColorRgb8* arg2)
     }
 }
 
-static void func_80047AB4(int arg0, int arg1, vs_render_ColorRgb8* arg2)
+static void vs_render_setModelTintBase(int arg0, int arg1, vs_render_ColorRgb8* arg2)
 {
     if (_clutState.active != 0) {
         func_80047910(arg0, arg1, arg2);
@@ -11150,7 +11135,7 @@ static void func_80047AB4(int arg0, int arg1, vs_render_ColorRgb8* arg2)
     }
 }
 
-void func_80047B30(int arg0, int arg1, int arg2, int arg3, int arg4, int arg5)
+void vs_render_transformModelTint(int arg0, int arg1, int arg2, int arg3, int arg4, int arg5)
 {
     D_800F4538_unk58_2 sp10;
     short var_t4;
@@ -11295,19 +11280,19 @@ void func_80047B30(int arg0, int arg1, int arg2, int arg3, int arg4, int arg5)
             var_v1 = t2[0] + 0xFFFF;
             var_v0 = var_v1 >> 0x10;
         }
-        sp10.unk0 = var_v0 - 0x40;
+        sp10.red = var_v0 - 0x40;
         var_v0 = t2[1] >> 0x10;
         if (t2[1] < 0) {
             var_v1 = t2[1] + 0xFFFF;
             var_v0 = var_v1 >> 0x10;
         }
-        sp10.unk1 = var_v0 - 0x40;
+        sp10.green = var_v0 - 0x40;
         var_v0 = t2[2] >> 0x10;
         if (t2[2] < 0) {
             var_v1 = t2[2] + 0xFFFF;
             var_v0 = var_v1 >> 0x10;
         }
-        sp10.unk2 = var_v0 - 0x40;
+        sp10.blue = var_v0 - 0x40;
         sp10.unk3 = 0;
         if (arg2 != 0) {
             vs_actors_setActorFadeParameters(arg2 - 1, &sp10);
@@ -11320,7 +11305,7 @@ void func_80047B30(int arg0, int arg1, int arg2, int arg3, int arg4, int arg5)
 void func_80047FC0(int arg0, int arg1, int arg2, int arg3, int arg4, int arg5)
 {
     if (_clutState.active != 0) {
-        func_80047B30(arg0, arg1, arg2, arg3, arg4, arg5);
+        vs_render_transformModelTint(arg0, arg1, arg2, arg3, arg4, arg5);
     }
 }
 
@@ -11400,17 +11385,17 @@ void vs_render_updateModelTintTransitions(void)
             if (var_v0 < 0) {
                 var_v0 += 0xFFFF;
             }
-            sp18.unk0 = (var_v0 >> 16) - 0x40;
+            sp18.red = (var_v0 >> 16) - 0x40;
             var_v0 = a2[1];
             if (var_v0 < 0) {
                 var_v0 += 0xFFFF;
             }
-            sp18.unk1 = (var_v0 >> 16) - 0x40;
+            sp18.green = (var_v0 >> 16) - 0x40;
             var_v0 = a2[2];
             if (var_v0 < 0) {
                 var_v0 += 0xFFFF;
             }
-            sp18.unk2 = (var_v0 >> 16) - 0x40;
+            sp18.blue = (var_v0 >> 16) - 0x40;
             sp18.unk3 = 0;
 
             if (i != 0) {
@@ -11426,11 +11411,11 @@ void vs_render_updateModelTintTransitions(void)
                         p[i].blendParams[2] / 2);
                     p[i].progress[4] = 10;
                 } else if (p[i].progress[4] == 10) {
-                    func_80047B30(
+                    vs_render_transformModelTint(
                         9, p[i].progress[3], i, p[i].blendParams[0], p[i].blendParams[1], p[i].blendParams[2]);
                     p[i].progress[4] = 9;
                 } else if (p[i].progress[4] == 14) {
-                    func_80047B30(15, p[i].progress[3], i, 0, 0, 0);
+                    vs_render_transformModelTint(15, p[i].progress[3], i, 0, 0, 0);
                     p[i].progress[4] = 15;
                 } else {
                     p[i].progress[0] = 0;
@@ -11732,11 +11717,12 @@ void vs_main_commitClut(void)
     if (_clutState.uploadPending != 0) {
         setRECT(&rect, 768, 224, 256, 14);
 #ifdef ROOD_PC
-        if (roomDimUpload)
-            PC_UPLOAD_AS(PC_UPLOAD_ROOM_DIM);
+        pc_upload_role role = roomDimUpload ? PC_UPLOAD_ROOM_DIM : PC_UPLOAD_TEXTURE;
         roomDimUpload = 0;
-#endif
+        pc_surface_upload(&rect, _clutBuffer[0], role);
+#else
         pc_texture_upload(&rect, (u_long*)_clutBuffer[0]);
+#endif
         _clutState.uploadPending = 0;
     }
 }

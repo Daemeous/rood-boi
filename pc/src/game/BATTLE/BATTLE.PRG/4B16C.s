@@ -96,8 +96,8 @@ glabel vs_render_projectModelVertices
     lw      $s4, 0x10($s6)
     lw      $s5, 0x14($s6)
     lw      $t3, 0x0($t2)
-    lui     $gp, %hi(D_800F2458)
-    addiu   $gp, $gp, %lo(D_800F2458)
+    lui     $gp, %hi(vs_actors_modelRenderContext)
+    addiu   $gp, $gp, %lo(vs_actors_modelRenderContext)
 .L800B3AD0:
     srl     $t4, $t3, 16
 .L800B3AD4:
@@ -1232,8 +1232,8 @@ glabel func_800B4B14
     .nop
     ori     $v0, $zero, 0x14
 .L800B4BA8:
-    lui     $s5, %hi(D_800F49F4)
-    addiu   $s5, $s5, %lo(D_800F49F4)
+    lui     $s5, %hi(vs_actors_platformContactId)
+    addiu   $s5, $s5, %lo(vs_actors_platformContactId)
     .nop
     lb      $t0, 0x0($s5)
     sll     $s6, $v0, 7

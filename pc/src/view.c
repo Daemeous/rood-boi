@@ -62,6 +62,22 @@ int pc_view_n(void)
     refresh();
     return cache.n;
 }
+/* Convert the narrowed map projection to the centered 2D layer's coordinates.
+ * Preserve the map's integer rounding at either side of the projection center. */
+int pc_view_overlay_x(int x)
+{
+    extern int pc_widescreen_layout __attribute__((weak));
+    int narrowing = pc_view_n();
+    if (!narrowing || (&pc_widescreen_layout && pc_widescreen_layout == 0))
+        return x;
+
+    const int center = PC_VIEW_BASE_W / 2;
+    const long long scale = PC_VIEW_ONE - narrowing;
+    const long long distance = x - center;
+    const long long magnitude = distance < 0 ? -distance : distance;
+    int offset = (int)((magnitude * PC_VIEW_ONE + scale / 3) / scale);
+    return center + (distance < 0 ? -offset : offset);
+}
 double pc_view_aspect(void)
 {
     refresh();

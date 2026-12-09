@@ -18,10 +18,10 @@ fn scanFloor(arg0: c_int, arg1: c_int) c_int {
         const temp_v1 = slots[@intCast(i)] orelse continue;
 
         if (psx.getBits(temp_v1, "unk8_0") == 0 and
-            @as(c_int, temp_v1.unk5C) == arg0 and
-            @as(c_int, temp_v1.unk5E) == arg1 and
+            @as(c_int, temp_v1.tileX) == arg0 and
+            @as(c_int, temp_v1.tileZ) == arg1 and
             psx.getBits(temp_v1, "unk9_0") == 0 and
-            @as(c_int, temp_v1.unk1A) != 0xFE and
+            @as(c_int, temp_v1.mode) != 0xFE and
             @as(c_int, temp_v1.positionY) < var_t0)
         {
             var_t0 = @as(c_int, temp_v1.positionY);
@@ -112,6 +112,6 @@ pub fn vs_actors_moveActorToPositionAtRate(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
     }
 
     temp_s0.routeTarget.pad = psx.conv(i16, psx.conv(u16, s.pad));
-    psx.setBits(temp_s0, "unk5AC_0", 1);
+    psx.setBits(temp_s0, "routePhase", 1);
     psx.setBits(temp_s0, "routeUsesDuration", 0);
 }

@@ -10,7 +10,7 @@ const c = @import("c_44F14");
 const Tail = enum { next, reload, done };
 
 fn word5AC(actor: *v.D_800F4538_t) c_int {
-    return psx.bitsAt(c_int, &actor._bits_unk5AC_0, 0).*;
+    return psx.bitsAt(c_int, &actor._bits_routePhase, 0).*;
 }
 
 /// The model's editable vertex array begins at its vertex table offset.
@@ -128,9 +128,9 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
             arg.* = s[1];
             if (arg.* == 0x58) {
                 if (actor.unk5B1 == 0 or psx.getBits(&actor.unk0, "weaponDrawn") == 0) {
-                    arg.* = v.g.D_800E92DC()[0];
+                    arg.* = v.g.vs_actors_drawnWeaponSoundIds()[0];
                 } else {
-                    arg.* = v.g.D_800E92DC()[actor.unk5B1];
+                    arg.* = v.g.vs_actors_drawnWeaponSoundIds()[actor.unk5B1];
                 }
             }
             if (actor.unk0.position.vy < 3000) {
@@ -288,16 +288,16 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
             }
         },
         59 => {
-            actor.unk0.unk34.vy = 3;
+            actor.unk0.rootMotion.vy = 3;
             psx.setBits(&actor.unk0, "unkA_0", 3);
             psx.setBits(&actor.unk0, "unkA_3", 0);
-            psx.setBits(&actor.unk0, "unk9_6", 0);
+            psx.setBits(&actor.unk0, "movementPending", 0);
         },
         61 => psx.setBits(actor, "fastAnimation", 0),
         62 => psx.setBits(actor, "fastAnimation", 1),
         60 => {
             arg.* = s[1];
-            const point: [*]const u16 = @as([*]const u16, @ptrCast(&v.g.D_800E9A28()[0])) + @as(usize, @intCast(arg.*)) * 4;
+            const point: [*]const u16 = @as([*]const u16, @ptrCast(&v.g.vs_actors_animationEventPoints()[0])) + @as(usize, @intCast(arg.*)) * 4;
             motion.radiusExpandDelta = psx.conv(i16, @as(c_int, point[0]) -% motion.radiusExpandRate);
             motion.radiusShrinkDelta = psx.conv(i16, @as(c_int, point[1]) -% motion.radiusShrinkRate);
             if (motion.unk5 == 0) {

@@ -7,6 +7,6 @@ const v = @import("views_146C");
 /// Returns byte 0x26 of battle actor slot `arg0`, or 0 when the slot is empty.
 pub fn vs_actors_isActorRetainedAfterDefeat(arg0: c_int) callconv(.c) u8 {
     const actor = psx.at(v.g.vs_battle_actors(), arg0).*;
-    if (actor) |a| return a.unk26;
+    if (actor) |a| return a.retainAfterDefeat;
     return 0;
 }

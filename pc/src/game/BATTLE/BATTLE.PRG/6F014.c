@@ -61,7 +61,7 @@ int vs_battle_aiUpdateFlightGroundTransition(struct vs_battle_aiState*, int, int
 void vs_battle_aiRecoverMovement(vs_battle_aiState*);
 void vs_battle_aiResolveDirectionalMovement(vs_battle_aiState*, int, int);
 int vs_field_groundHeightAtTile(int, int);
-int func_800E4764(vs_battle_aiState*, int*, int*);
+int vs_battle_aiPickArmedReaction(vs_battle_aiState*, int*, int*);
 void func_800E4B18(vs_battle_aiState*);
 void vs_battle_aiRememberAiActionTarget(vs_battle_aiState*);
 void vs_battle_aiForgetAiActionTarget(vs_battle_aiState* arg0);
@@ -73,7 +73,7 @@ void vs_battle_aiUpdateBossOrbitTracking(vs_battle_aiState*);
 /* The default effect package: a P-file chain of 9 blocks (0x10000 to 0xB0000, 20988 bytes) and its end marker, 20992 bytes (read by the block walk, so its
  * words are file data: bytes of tables, never pointers). */
 extern u_char vs_effects_emptyPackage[20992];
-extern D_800F16EC_t D_800F16EC[8];
+extern D_800F16EC_t vs_battle_aiDirectionDeltas[8];
 extern int vs_effects_curveSamples[];
 extern char vs_effects_secondaryRequest[232];
 extern int vs_effects_textureLoadIndex;
@@ -88,18 +88,18 @@ extern effectExec vs_effects_rendererTableAlias[];
 #ifndef ROOD_PC
 extern func_800CF0E8_t* vs_effects_actionRequestPointer;
 #endif
-/* Defined here with D_800F56C8: the two contexts mix words with pointers, so they cannot be LP64 imports. */
-D_800F569C_t D_800F57A0;
-D_800F569C_t D_800F56C8;
+/* Defined here with vs_effects_actionPackage: the two contexts mix words with pointers, so they cannot be LP64 imports. */
+D_800F569C_t vs_effects_secondaryPackage;
+D_800F569C_t vs_effects_actionPackage;
 extern int D_800F5874;
 extern vs_battle_aiState* vs_battle_aiActorAiStates[];
 extern u_short (*D_800F58B8)[32];
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
 extern u_short (*D_800F58D0)[32];
 extern func_800DEEA4_t* vs_battle_aiPlanningWorkspace;
-extern D_800F5910_t* D_800F5910;
-extern int D_800F5918;
-extern int D_800F591C;
+extern D_800F5910_t* vs_battle_roomNavigationRouteGates;
+extern int vs_battle_aiOrbitAngularVelocity;
+extern int vs_battle_aiOrbitHeightOffset;
 extern D_800F5920_t* D_800F5920;
 
 void vs_effects_initializeEffectResources(void);

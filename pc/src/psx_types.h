@@ -1,14 +1,12 @@
 /* Layout helpers and the guest memory's extents for the 64-bit (LP64) port.
  *
  * Structs that overlay PS1 data (disc files, save data) keep the PS1 layout; a pointer in a struct the game builds itself is a native
- * pointer (the 4-byte guest pointer words and their psx_ptr/psx_get/psx_set accessors are gone: no struct holds one). PSX_SIZE and
- * PSX_OFFSET give a literal the original wrote its native value, and PSX_ASSERT_SIZE/OFFSET fail the build, not memory, where a layout
- * is load-bearing:
+ * pointer. PSX_SIZE supplies the native size of a runtime struct, and
+ * PSX_ASSERT_SIZE/OFFSET check layouts used by disc and save data:
  *
  *   PSX_ASSERT_SIZE(Node, 8);
  *   PSX_ASSERT_OFFSET(Node, x, 4);
  *   vs_main_bzero(state, PSX_SIZE(State, 0xC4));        // runtime struct
- *   p = (u8*)actor + PSX_OFFSET(Actor, position, 0x34); // byte offsets
  *
  * The header includes nothing, because src/ is preprocessed with -nostdinc against the PS1 SDK headers.
  */
@@ -67,16 +65,10 @@ typedef unsigned long psx_ulong;
     PSX_STATIC_ASSERT_(__builtin_offsetof(T, field) == (n),                    \
                        "PS1 layout: offsetof(" #T ", " #field ") != " #n)
 
-/* A size or offset the original code wrote as a literal. Native layouts use
- * the real value; wherever pointers are 4 bytes (the 32-bit build) the
- * literal is also checked, so a wrong T or field fails to compile. The
- * result is an int, like the literal, so signed arithmetic is unchanged. */
+/* Use the native size as an int and check the literal when pointers are four bytes. */
 #define PSX_CHECK_ILP32_(actual, n)                                            \
     (0 * sizeof(char[(sizeof(void*) != 4 || (actual) == (n)) ? 1 : -1]))
 #define PSX_SIZE(T, n) ((int)(sizeof(T) + PSX_CHECK_ILP32_(sizeof(T), n)))
-#define PSX_OFFSET(T, field, n)                                                \
-    ((int)(__builtin_offsetof(T, field)                                        \
-           + PSX_CHECK_ILP32_(__builtin_offsetof(T, field), n)))
 
 #else /* PS1: the original literal, so matched objects do not change. */
 

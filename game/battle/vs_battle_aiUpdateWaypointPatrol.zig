@@ -14,7 +14,7 @@ fn patrolWaypoint(row: [*]u16, index: c_int) c_uint {
 /// Steps a patrol state to its next waypoint and sets the destination tile from it.
 pub fn vs_battle_aiUpdateWaypointPatrol(state: ?*v.vs_battle_aiState) callconv(.c) void {
     const s = state.?;
-    const table = v.g.D_800F58D8();
+    const table = v.g.vs_battle_roomNavigationPatrolRoutes();
     const row: [*]u16 = &table.*.?[@as(usize, s.row)];
     const entry: c_uint = patrolWaypoint(row, @as(c_int, s.index));
 

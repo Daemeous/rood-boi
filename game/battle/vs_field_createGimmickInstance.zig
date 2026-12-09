@@ -55,15 +55,15 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
             return -2;
         }
         const ent: *v.D_800E8FB4_t = @ptrCast(@alignCast(psx.at(v.g.vs_field_gimmickModelTemplates(), idx).*.?));
-        const counts: *align(1) ModelCounts = @ptrCast(&s1.unk0);
-        counts.* = @bitCast(ent.unk0);
-        s1.unk4 = ent.unk4;
-        const temp_s0: c_int = ent.unk8;
+        const counts: *align(1) ModelCounts = @ptrCast(&s1.boneCount);
+        counts.* = @bitCast(ent.instanceFlags);
+        s1.unk4 = ent.instanceWord4;
+        const temp_s0: c_int = ent.polygonCount;
         const after: *anyopaque = @ptrCast(@as([*]v.D_800E8FB4_t, @ptrCast(ent)) + 1);
-        psx.put(&s1.unk68, c.vs_content_copyModelGeometry(null, after, ent.unkC));
+        psx.put(&s1.model, c.vs_content_copyModelGeometry(null, after, ent.modelDataSize));
 
-        if (psx.get(s1.unk68) == null) return -2;
-        const header = psx.get(s1.unk68).?;
+        if (psx.get(s1.model) == null) return -2;
+        const header = psx.get(s1.model).?;
         const model: *align(1) v.vs_actors_ShpModel = @ptrCast(header);
         const modelBytes: [*]u8 = @ptrCast(model);
         const polygons = psx.at(modelBytes, model.polyOffset);
@@ -77,45 +77,45 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
             polygons,
             temp_s0,
             1,
-            @as(c_int, v.g.D_800E8FA8()[@intCast(j * 2)]),
-            @as(c_int, v.g.D_800E8FA8()[@intCast(j * 2 + 1)]),
+            @as(c_int, v.g.vs_field_gimmickPaletteParameters()[@intCast(j * 2)]),
+            @as(c_int, v.g.vs_field_gimmickPaletteParameters()[@intCast(j * 2 + 1)]),
         );
     }
 
     const var_s0 = &s1.unk6C[6];
 
-    s1.unkF = psx.conv(u8, obj.index);
+    s1.slot = psx.conv(u8, obj.index);
     psx.setBits(&s1.unk6C[8], "actorId", psx.conv(u3, obj.actorId));
 
     const src = @as([*]u8, @ptrCast(v.g.vs_field_gimmickPaletteColors())) + @as(usize, psx.getBits(&s1.unk6C[8], "actorId")) *% 32;
     c.vs_main_memcpy(@ptrCast(var_s0), @ptrCast(src), @sizeOf(v.D_800F4538_t2));
-    c.vs_main_loadClut(@ptrCast(var_s0), 0xD, @as(c_uint, s1.unkF) *% 0x10, 0x10);
+    c.vs_main_loadClut(@ptrCast(var_s0), 0xD, @as(c_uint, s1.slot) *% 0x10, 0x10);
 
-    s1.unk6C[8].unk3 = 0xFF;
-    s1.unk12 = 0xFF;
+    s1.unk6C[8].carrier = 0xFF;
+    s1.parent = 0xFF;
 
     if (psx.getBits(&s1.unk6C[8], "actorId") == 1) {
-        s1.unk6C[8].unk1 = obj.unk11;
+        s1.unk6C[8].subtype = obj.unk11;
     }
 
-    s1.unk54 = 0x808080;
-    s1.unk2C = 0x40;
-    s1.unk2E = 0x40;
-    s1.unk30 = 0x40;
-    s1.unk1A = 0;
-    s1.unk64.unk0 = 0;
+    s1.baseColor = 0x808080;
+    s1.scaleX = 0x40;
+    s1.scaleY = 0x40;
+    s1.scaleZ = 0x40;
+    s1.mode = 0;
+    s1.palettePulse.unk0 = 0;
     psx.setBits(s1, "unk8_0", 1);
     psx.setBits(s1, "unk8_1", 0);
     const placement: *align(1) const tile.TileTarget = @ptrCast(&obj.placement);
     const currentTile = @constCast(tile.gimmickTile(s1));
     currentTile.* = placement.*;
     currentTile.facing = 0;
-    s1.positionX = psx.conv(i16, (@as(c_int, s1.unk5C) << 7) +% 0x40);
-    s1.positionZ = psx.conv(i16, (@as(c_int, s1.unk5E) << 7) +% 0x40);
+    s1.positionX = psx.conv(i16, (@as(c_int, s1.tileX) << 7) +% 0x40);
+    s1.positionZ = psx.conv(i16, (@as(c_int, s1.tileZ) << 7) +% 0x40);
     s1.positionY = psx.conv(i16, c.vs_field_sampleActorSupportHeight(@ptrCast(&s1.positionX), 0, 0, 1) -% (@as(c_int, obj.variant) << 7));
     _ = c.vs_field_setGimmickOrientation(@as(c_int, obj.index), @as(c_int, obj.material));
     c.vs_battle_aiAddAiTileOccupant(@ptrCast(s1));
-    psx.setBits(&s1.unk6C[8], "unk0_4", 0);
+    psx.setBits(&s1.unk6C[8], "stackState", 0);
 
     if (@as(c_int, psx.getBits(&s1.unk6C[8], "actorId")) > 4) {
         var j: c_int = 0;
@@ -128,9 +128,9 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
                 if (@as(c_int, psx.getBits(&temp_a0.unk6C[8], "actorId")) !=
                     @as(c_int, psx.getBits(&s1.unk6C[8], "actorId")))
                 {
-                    psx.setBits(&s1.unk6C[8], "unk0_4", 1);
+                    psx.setBits(&s1.unk6C[8], "stackState", 1);
                 } else {
-                    psx.setBits(&s1.unk6C[8], "unk0_4", 2);
+                    psx.setBits(&s1.unk6C[8], "stackState", 2);
                     s1.positionY = psx.conv(i16, @as(c_int, s1.positionY) -% 0x80);
                     c.vs_battle_aiAddAiTileOccupant(@ptrCast(s1));
                 }

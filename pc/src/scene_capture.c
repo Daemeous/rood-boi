@@ -26,6 +26,7 @@ typedef struct {
 #include "scene_capture.h"
 #include "room_effects.h"
 #include "floor_grid.h"
+#include "render_thread.h"
 #include "present_guard.h" /* PC_PRESENT_GUARD (T1 R4a) */
 
 /* The game's room (vs_battle_roomData, BATTLE 146C.h _mpdRoomSection):
@@ -120,8 +121,15 @@ static void decode(const unsigned* poly, unsigned shift, int out[4][3], int quad
 
 /* The game's loaded room geometry block and its size, or NULL while no
  * room is loaded (or the block is too small for its group records). */
+static const unsigned char* studio_room;
+static unsigned studio_room_length;
+
 static const unsigned char* live_block(unsigned* length)
 {
+    if (studio_room) {
+        *length = studio_room_length;
+        return studio_room;
+    }
     if (!pc_room_loaded || !pc_room_loaded())
         return NULL;
     unsigned size;
@@ -250,6 +258,25 @@ void pc_scene_room(const void* data)
     }
 }
 
+void pc_scene_studio_room(const void* data, unsigned length)
+{
+    if (!studio_room && !data)
+        return;
+    studio_room = data;
+    studio_room_length = length;
+    const void* room = live_block(&length);
+    if (room)
+        pc_scene_room(room);
+}
+
+void pc_scene_rebuild_room(void)
+{
+    unsigned length;
+    const void* room = live_block(&length);
+    if (room)
+        pc_scene_room(room);
+}
+
 /* ---- animated UVs (room texture effects) ---- */
 
 static int* animated; /* triangle indices */
@@ -316,10 +343,11 @@ void pc_scene_uv_refresh(void)
 }
 const int* pc_scene_animated(int* count)
 {
+    PC_PRESENT_GUARD("pc_scene_animated");
     *count = animated_scene == scene_serial ? animated_count : 0;
     return animated;
 }
-int pc_scene_uv_serial(void) { return uv_serial; }
+int pc_scene_uv_serial(void) { PC_PRESENT_GUARD("pc_scene_uv_serial"); return uv_serial; }
 int pc_scene_triangle_at(const float p[3], float slack)
 {
     int best = -1;
@@ -402,6 +430,7 @@ int pc_scene_triangles(void) { return triangle_count; }
  * it is still the game's loaded room (scene_capture.h). */
 const void* pc_scene_room_block(unsigned* length)
 {
+    PC_PRESENT_GUARD("pc_scene_room_block");
     unsigned live_length = 0;
     const void* live = live_block(&live_length);
     if (!captured_data || live != captured_data || live_length != captured_length)
@@ -413,6 +442,7 @@ const void* pc_scene_room_block(unsigned* length)
 const void* pc_scene_room_data(void) { return pc_scene_room_block(NULL); }
 const scene_triangle* pc_scene_triangle_data(int* count)
 {
+    PC_PRESENT_GUARD("pc_scene_triangle_data");
     *count = triangle_count;
     return triangles;
 }
@@ -420,6 +450,11 @@ const scene_triangle* pc_scene_triangle_data(int* count)
  * until the next room capture (compare pc_scene_serial). */
 const float* pc_scene_positions(int* count)
 {
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[scene] error: live shadow positions called from the renderer thread (refused)\n");
+        *count = 0;
+        return NULL;
+    }
     static float* positions;
     static int positions_serial = -1, capacity, opaque;
     if (positions_serial != scene_serial) {
@@ -451,6 +486,7 @@ extern int pc_hw_view_camera(float r[3][3], float t[3], float* h, float* ofx, fl
 /* The GTE camera of the frame the game is building (no overrides). */
 int pc_scene_game_camera(float rotation[3][3], float translation[3], float* h, float* ofx, float* ofy)
 {
+    PC_PRESENT_GUARD("pc_scene_game_camera");
     if (!camera_valid)
         return 0;
     memcpy(rotation, camera_rotation, sizeof camera_rotation);
@@ -502,9 +538,10 @@ int pc_scene_camera_inverse(float inverse[3][3])
 }
 /* The game camera's inverse and projection (GTE drawing as it happens:
  * packets are unprojected with the camera in effect). */
-int pc_scene_game_inverse(float inverse[3][3]) { return camera_valid && invert_camera(camera_rotation, inverse); }
+int pc_scene_game_inverse(float inverse[3][3]) { PC_PRESENT_GUARD("pc_scene_game_inverse"); return camera_valid && invert_camera(camera_rotation, inverse); }
 int pc_scene_game_projection(float* h, float* ofx, float* ofy)
 {
+    PC_PRESENT_GUARD("pc_scene_game_projection");
     if (!camera_valid || camera_h <= 0)
         return 0;
     *h = camera_h, *ofx = camera_ofx, *ofy = camera_ofy;
@@ -518,7 +555,7 @@ int pc_scene_projection(float* h, float* ofx, float* ofy)
         return 0;
     return pc_scene_camera_get(r, t, h, ofx, ofy);
 }
-int pc_scene_serial(void) { return scene_serial; }
+int pc_scene_serial(void) { PC_PRESENT_GUARD("pc_scene_serial"); return scene_serial; }
 void pc_scene_bounds(float lo[3], float hi[3])
 {
     PC_PRESENT_GUARD("pc_scene_bounds");

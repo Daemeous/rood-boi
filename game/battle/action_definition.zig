@@ -20,7 +20,7 @@ const ActionTargeting = extern struct {
     },
 
     comptime {
-        if (@offsetOf(@This(), "flags") != v.vs_action_t.bitfields.unk2_4.byte or
+        if (@offsetOf(@This(), "flags") != v.vs_action_t.bitfields.category.byte or
             @offsetOf(@This(), "rangeShape") != v.vs_action_t.bitfields.angle.byte or
             @sizeOf(@This()) != @offsetOf(v.vs_action_t, "aoe_0"))
             @compileError("action targeting layout changed");

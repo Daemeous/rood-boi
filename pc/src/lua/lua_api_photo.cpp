@@ -14,7 +14,7 @@
 //
 // Everything a plugin holds is its own (stacked per plugin: the pause holds while any plugin holds
 // it, hidden layers add up, post overrides apply in the order the plugins began). Nothing reaches
-// settings.cfg or the game's state (photo.cpp: a paused game's renders are rewound).
+// settings.cfg or the game's state (photo.cpp draws the retained scene).
 #include "lua_photo.h"
 
 #include <cstring>

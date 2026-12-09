@@ -254,12 +254,6 @@ enum { BOX_REF_N = 16384, BOX_REF_EVERY = 4, BOX_MAX = 16384 };
 #include "view.h"
 extern int pc_weather_drop_hidden(int x, int y, int z) __attribute__((weak)); /* environment.cpp: the drop is under a roof or behind a wall */
 
-static unsigned box_hash(unsigned x)
-{
-    x ^= x >> 16, x *= 0x7feb352dU, x ^= x >> 15, x *= 0x846ca68bU, x ^= x >> 16;
-    return x;
-}
-static double box_frac(unsigned i, unsigned k) { return (double)(box_hash(i * 4u + k + 1u) >> 8) / 16777216.0; }
 /* The eye in the world: the view rotates then translates, so it is where that gives the origin (the rotation is 4096 a unit). */
 static void box_eye(double e[3])
 {
@@ -268,14 +262,6 @@ static void box_eye(double e[3])
         for (int j = 0; j < 3; j++)
             e[k] -= (double)weather_view.rot[j][k] * (double)weather_view.t[j] / 4096.0;
     }
-}
-/* The game's column the particles fall in (world y, y runs down): rain and snow from the room's ceiling, the streaks rising from the floor. */
-static void box_column(int kind, double* lo, double* span)
-{
-    if (kind == 4)
-        *lo = -1024.0, *span = 1280.0;
-    else
-        *lo = -2816.0, *span = 2816.0;
 }
 /* Whether a projected place is on the view the way the game's own culling of this kind decides (its window and its depths). */
 static int box_on_view(int kind, const vs_gte_result* r, const int edges[2])
@@ -289,28 +275,17 @@ typedef void (*box_emit)(void* ctx, int i, const short pos[3], const short back[
 /* The box of `n` particles `size` across, its places on the view: each is handed to `emit` (when there is one); the count of them. */
 static int box_run(int kind, int n, double size, const weather_pool* pool, box_emit emit, void* ctx)
 {
-    double eye[3], lo, span, half = size * 0.5;
+    double eye[3];
     /* Rain projects straight into the viewport. Snow and streaks use the
      * unnarrowed projection so their geometry keeps its proportions. */
     int seen = 0, edges[2];
     pc_view_world_span(kind == 1 ? 0 : pc_view_n(), edges);
     box_eye(eye);
-    box_column(kind, &lo, &span);
-    for (int i = 0; i < n; i++) {
-        double p[3] = { box_frac((unsigned)i, 0) * size + (double)pool->vel[0] * pool->time, 0, box_frac((unsigned)i, 2) * size + (double)pool->vel[2] * pool->time };
-        double y = box_frac((unsigned)i, 1) * span + (double)pool->vel[1] * pool->time;
+    for (int i = 0; i < n; ++i) {
         short pos[3], back[3];
         vs_gte_result r;
-        for (int k = 0; k < 3; k += 2) {
-            double w = p[k] - eye[k];
-            w -= size * floor(w / size);
-            p[k] = eye[k] + w - half;
-        }
-        y -= span * floor(y / span);
-        p[1] = lo + y;
-        if (fabs(p[0]) > 32000.0 || fabs(p[2]) > 32000.0)
+        if (!weather_box_position(kind, i, size, pool, eye, pos))
             continue;
-        pos[0] = (short)lround(p[0]), pos[1] = (short)lround(p[1]), pos[2] = (short)lround(p[2]);
         if (kind != 1)
             pc_gte_anchored++;
         r = weather_project(pos);

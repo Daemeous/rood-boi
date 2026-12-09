@@ -120,64 +120,64 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
         state->age = 0;
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         vs_effects_clearTextureAnimation((int*)(&state->texture));
-        vs_effects_restartTextureAnimation(&state->texture, effect->unkCA, effect->unkCB);
+        vs_effects_restartTextureAnimation(&state->texture, effect->ringSegments, effect->ringPositions);
         break;
 
     case 2: {
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        actorMatrix = &battle->unk1C[effect->unkC8].unk38;
+        actorMatrix = &battle->transforms[effect->transformIndex].unk38;
         effect = &vs_effects_package->block5Data->definitions[state->effect];
-        column = vs_battle_sampleCurve(effect->unk17, state->age);
-        fraction = func_800CFE1C(effect->unk30, column);
+        column = vs_battle_sampleCurve(effect->innerExtentCurve, state->age);
+        fraction = vs_core_mathInterpolateShortPairQ7(effect->innerExtentRange, column);
         column = ((u_char*)effect)[7];
         factorBytes = ((u_char*)vs_effects_plg128ClosedRingColorFactors) + (column & 0x1C);
         factors[0] = factorBytes[0];
         factors[1] = factorBytes[1];
         factors[2] = factorBytes[2];
-        vs_battle_lerpVector(effect->unk18,
-            vs_battle_sampleCurve(effect->unk8, state->age), &scratch->unk98);
+        vs_battle_lerpVector(effect->positionRange,
+            vs_battle_sampleCurve(effect->positionCurve, state->age), &scratch->position);
         switch (scratch->flags & 7) {
         case 0:
             break;
 
         case 1:
-            vs_battle_addVecToSvec(&scratch->unk98, vs_effects_effectOrigin, &scratch->unk98);
+            vs_battle_addVecToSvec(&scratch->position, vs_effects_effectOrigin, &scratch->position);
             break;
 
         case 2:
-            scratch->unk98.vx += actorMatrix->t[0];
-            scratch->unk98.vy += actorMatrix->t[1];
-            scratch->unk98.vz += actorMatrix->t[2];
+            scratch->position.vx += actorMatrix->t[0];
+            scratch->position.vy += actorMatrix->t[1];
+            scratch->position.vz += actorMatrix->t[2];
             break;
         }
 
-        vs_battle_lerpVector(effect->unk24,
-            vs_battle_sampleCurve(effect->unk9, state->age), &scratch->unkA8);
-        column = vs_battle_sampleCurve(effect->unkD, state->age);
-        vs_battle_lerpSvector(effect->unk34[2], column, &scratch->forceMin);
-        vs_battle_lerpSvector(effect->unk34[3], column, &scratch->unk100);
-        column = vs_battle_sampleCurve(effect->unkE, state->age);
-        vs_battle_lerpSvector(effect->unk34[4], column, &scratch->accelerationMin);
-        vs_battle_lerpSvector(effect->unk34[5], column, &scratch->accelerationMax);
-        vs_battle_lerpVector(effect->unk34[0],
-            vs_battle_sampleCurve(effect->unkA, state->age), &scratch->unkE8);
+        vs_battle_lerpVector(effect->extentRange,
+            vs_battle_sampleCurve(effect->extentCurve, state->age), &scratch->extent);
+        column = vs_battle_sampleCurve(effect->forceCurve, state->age);
+        vs_battle_lerpSvector(effect->vectorRanges[2], column, &scratch->forceMin);
+        vs_battle_lerpSvector(effect->vectorRanges[3], column, &scratch->forceMax);
+        column = vs_battle_sampleCurve(effect->accelerationCurve, state->age);
+        vs_battle_lerpSvector(effect->vectorRanges[4], column, &scratch->accelerationMin);
+        vs_battle_lerpSvector(effect->vectorRanges[5], column, &scratch->accelerationMax);
+        vs_battle_lerpVector(effect->vectorRanges[0],
+            vs_battle_sampleCurve(effect->directionCurve, state->age), &scratch->baseDirection);
         vs_battle_lerp2DVector(effect->pairRanges[2],
-            vs_battle_sampleCurve(effect->unkC, state->age), scratch->speedRange);
+            vs_battle_sampleCurve(effect->speedCurve, state->age), scratch->speedRange);
         state->radiusSpeed += scratch->accelerationMin.vx;
 
         radiusValue = (state->radius += scratch->forceMin.vx + state->radiusSpeed);
         height[0] = 0;
-        radius[0] = radiusValue + scratch->unkA8.vx;
+        radius[0] = radiusValue + scratch->extent.vx;
         state->heightSpeed += scratch->accelerationMin.vy;
         state->height += scratch->forceMin.vy + state->heightSpeed;
-        radius[2] = state->height + scratch->unkA8.vy;
+        radius[2] = state->height + scratch->extent.vy;
 
-        column = vs_core_mathSineQ12(scratch->unkE8.vx);
+        column = vs_core_mathSineQ12(scratch->baseDirection.vx);
         height[2] = (radius[2] * column) >> 12;
         radius[1] = (radius[2] * fraction) >> 12;
         height[1] = (radius[1] * column) >> 12;
-        row = vs_core_mathCosineQ12(scratch->unkE8.vx);
+        row = vs_core_mathCosineQ12(scratch->baseDirection.vx);
         radius[1] = ((radius[1] * row) >> 12) + radius[0];
         radius[2] = ((radius[2] * row) >> 12) + radius[0];
         oldAngle = state->angle;
@@ -213,9 +213,9 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
 
         for (drawRow = 0; drawRow < 3; ++drawRow) {
             for (drawColumn = 0; drawColumn < 16; ++drawColumn) {
-                vertices[drawRow][drawColumn].vx += scratch->unk98.vx;
-                vertices[drawRow][drawColumn].vy += scratch->unk98.vy;
-                vertices[drawRow][drawColumn].vz += scratch->unk98.vz;
+                vertices[drawRow][drawColumn].vx += scratch->position.vx;
+                vertices[drawRow][drawColumn].vy += scratch->position.vy;
+                vertices[drawRow][drawColumn].vz += scratch->position.vz;
             }
 
             if (effect->rCurve) {
@@ -242,7 +242,7 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
 
         if (scratch->flags & 0x20000) {
-            view = vs_gte_view_of(&battle->unk1C[effect->unkC8].unk58, vs_gte_screen_current());
+            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].unk58, vs_gte_screen_current());
         } else {
             view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
         }
@@ -256,7 +256,7 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
 
         vs_effects_advanceTextureAnimation(&state->texture);
         texture =
-            &vs_effects_package->block1Data[state->texture.unk1C->dataIndex];
+            &vs_effects_package->block1Data[state->texture.textureInfo->dataIndex];
         for (column = 0; column < 5; ++column)
             u[column] = texture->u0 + ((texture->u1 * column) / 4);
 
@@ -278,23 +278,23 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
             vs_effect_patch(&patch, &vertices[0][0], &view, state);
         }
 
-        if (effect->unk3) {
+        if (effect->tickEvent) {
             child.unk60 = 0;
             if (effect->flags & 0x20000) {
                 view = vs_gte_view_of(actorMatrix, VS_GTE_NO_SCREEN);
-                (&scratch->unk2C)->vx = scratch->unk98.vx,
-                (&scratch->unk2C)->vy = scratch->unk98.vy,
-                (&scratch->unk2C)->vz = scratch->unk98.vz;
-                vs_gte_transform_to(&scratch->unk34, &view, &scratch->unk2C);
-                (&child.unkC)->vx = scratch->unk34.vx * 4096,
-                (&child.unkC)->vy = scratch->unk34.vy * 4096,
-                (&child.unkC)->vz = scratch->unk34.vz * 4096;
+                (&scratch->vector)->vx = scratch->position.vx,
+                (&scratch->vector)->vy = scratch->position.vy,
+                (&scratch->vector)->vz = scratch->position.vz;
+                vs_gte_transform_to(&scratch->aimPoint, &view, &scratch->vector);
+                (&child.unkC)->vx = scratch->aimPoint.vx * 4096,
+                (&child.unkC)->vy = scratch->aimPoint.vy * 4096,
+                (&child.unkC)->vz = scratch->aimPoint.vz * 4096;
             } else {
-                (&child.unkC)->vx = scratch->unk98.vx * 4096,
-                (&child.unkC)->vy = scratch->unk98.vy * 4096,
-                (&child.unkC)->vz = scratch->unk98.vz * 4096;
+                (&child.unkC)->vx = scratch->position.vx * 4096,
+                (&child.unkC)->vy = scratch->position.vy * 4096,
+                (&child.unkC)->vz = scratch->position.vz * 4096;
             }
-            vs_effects_emitParticleEvent(battle, effect->unk3 - 1, 0, 0, &child);
+            vs_effects_emitParticleEvent(battle, effect->tickEvent - 1, 0, 0, &child);
         }
         ++state->age;
         if (state->lifetime) {
@@ -344,24 +344,24 @@ void func_800FDA04(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
     case 0:
         break;
     case 1:
-        vs_battle_addVecToSvec(&arg1->unk98, vs_effects_effectOrigin, &arg1->unk98);
+        vs_battle_addVecToSvec(&arg1->position, vs_effects_effectOrigin, &arg1->position);
         break;
     case 2:
-        arg1->unk98.vx += arg2->unk1C[arg3->unkC8].unk38.t[0];
-        arg1->unk98.vy += arg2->unk1C[arg3->unkC8].unk38.t[1];
-        arg1->unk98.vz += arg2->unk1C[arg3->unkC8].unk38.t[2];
+        arg1->position.vx += arg2->transforms[arg3->transformIndex].unk38.t[0];
+        arg1->position.vy += arg2->transforms[arg3->transformIndex].unk38.t[1];
+        arg1->position.vz += arg2->transforms[arg3->transformIndex].unk38.t[2];
         break;
     }
-    arg0->position.vx = arg1->unk98.vx;
-    arg0->position.vy = arg1->unk98.vy;
-    arg0->position.vz = arg1->unk98.vz;
+    arg0->position.vx = arg1->position.vx;
+    arg0->position.vy = arg1->position.vy;
+    arg0->position.vz = arg1->position.vz;
     switch (arg1->flags & 0x1C0) {
     case 0:
         break;
     case 0xC0:
-        arg1->attractionOffset.vx += arg2->unk1C[arg3->unkC9].unk38.t[0];
-        arg1->attractionOffset.vy += arg2->unk1C[arg3->unkC9].unk38.t[1];
-        arg1->attractionOffset.vz += arg2->unk1C[arg3->unkC9].unk38.t[2];
+        arg1->attractionOffset.vx += arg2->transforms[arg3->attractionTransform].unk38.t[0];
+        arg1->attractionOffset.vy += arg2->transforms[arg3->attractionTransform].unk38.t[1];
+        arg1->attractionOffset.vz += arg2->transforms[arg3->attractionTransform].unk38.t[2];
         break;
     case 0x80:
         arg1->attractionOffset.vx += vs_effects_actionRequest.unkE0.vx;
@@ -381,22 +381,22 @@ void func_800FDC80(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
     case 0:
         break;
     case 1:
-        vs_battle_addVecToSvec(&arg1->unk98, vs_effects_effectOrigin, &arg1->unk98);
+        vs_battle_addVecToSvec(&arg1->position, vs_effects_effectOrigin, &arg1->position);
         break;
     case 2:
-        arg1->unk98.vx += arg2->unk1C[arg3->unkC8].unk38.t[0];
-        arg1->unk98.vy += arg2->unk1C[arg3->unkC8].unk38.t[1];
-        arg1->unk98.vz += arg2->unk1C[arg3->unkC8].unk38.t[2];
+        arg1->position.vx += arg2->transforms[arg3->transformIndex].unk38.t[0];
+        arg1->position.vy += arg2->transforms[arg3->transformIndex].unk38.t[1];
+        arg1->position.vz += arg2->transforms[arg3->transformIndex].unk38.t[2];
         break;
     }
-    arg0->target.vx = arg1->unk98.vx;
-    arg0->target.vy = arg1->unk98.vy;
-    arg0->target.vz = arg1->unk98.vz;
-    arg0->position.vx = arg1->unk98.vx
-                   + ((-arg1->attractionJitter.vx * vs_core_mathSineQ12(arg2->unk1C[arg3->unkC8].unkBE)) >> 12);
-    arg0->position.vz = arg1->unk98.vz
-                   + ((-arg1->attractionJitter.vx * vs_core_mathCosineQ12(arg2->unk1C[arg3->unkC8].unkBE)) >> 12);
-    arg0->position.vy = arg1->unk98.vy;
+    arg0->target.vx = arg1->position.vx;
+    arg0->target.vy = arg1->position.vy;
+    arg0->target.vz = arg1->position.vz;
+    arg0->position.vx = arg1->position.vx
+                   + ((-arg1->attractionJitter.vx * vs_core_mathSineQ12(arg2->transforms[arg3->transformIndex].unkBE)) >> 12);
+    arg0->position.vz = arg1->position.vz
+                   + ((-arg1->attractionJitter.vx * vs_core_mathCosineQ12(arg2->transforms[arg3->transformIndex].unkBE)) >> 12);
+    arg0->position.vy = arg1->position.vy;
 }
 
 void func_800FDE78(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* scratch)
@@ -439,21 +439,21 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
     case 2:
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        curve = effect->unk8;
+        curve = effect->positionCurve;
         vs_battle_lerpVector(
-            effect->unk18, vs_battle_sampleCurve(curve, state->age), &scratch->unk98);
+            effect->positionRange, vs_battle_sampleCurve(curve, state->age), &scratch->position);
         vs_battle_lerpVector(
-            effect->unk24, vs_battle_sampleCurve(curve, state->age), &scratch->unkA8);
-        vs_battle_lerpVector(effect->unk34[0],
-            vs_battle_sampleCurve(effect->unkA, state->age), &scratch->unkE8);
+            effect->extentRange, vs_battle_sampleCurve(curve, state->age), &scratch->extent);
+        vs_battle_lerpVector(effect->vectorRanges[0],
+            vs_battle_sampleCurve(effect->directionCurve, state->age), &scratch->baseDirection);
         vs_battle_lerp2DVector(effect->pairRanges[2],
-            vs_battle_sampleCurve(effect->unkC, state->age), scratch->speedRange);
-        vs_battle_lerpSvector(effect->unk34[6],
-            vs_battle_sampleCurve(effect->unkF, state->age), &scratch->attractionOffset);
-        vs_battle_lerpSvector(effect->unk34[7],
-            vs_battle_sampleCurve(effect->unk10, state->age), &scratch->attractionJitter);
-        state->nearClip = func_800CFE1C(
-            effect->unk30, vs_battle_sampleCurve(effect->unk17, state->age));
+            vs_battle_sampleCurve(effect->speedCurve, state->age), scratch->speedRange);
+        vs_battle_lerpSvector(effect->vectorRanges[6],
+            vs_battle_sampleCurve(effect->attractionOffsetCurve, state->age), &scratch->attractionOffset);
+        vs_battle_lerpSvector(effect->vectorRanges[7],
+            vs_battle_sampleCurve(effect->attractionJitterCurve, state->age), &scratch->attractionJitter);
+        state->nearClip = vs_core_mathInterpolateShortPairQ7(
+            effect->innerExtentRange, vs_battle_sampleCurve(effect->innerExtentCurve, state->age));
         switch (state->mode) {
         case 0:
             func_800FDA04(state, scratch, battle, effect);
@@ -465,29 +465,29 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
         switch (scratch->flags & 0x38) {
         case 0:
             func_800FD9A4(state, &state->position);
-            scratch->unk170 = vs_core_mathSineQ12(scratch->unkE8.vx);
-            if (scratch->unk170 > 0)
-                scratch->unk170 = -scratch->unk170;
-            scratch->unk178 = vs_core_mathCosineQ12(scratch->unkE8.vx);
-            scratch->unk174 = vs_core_mathSineQ12(scratch->unkE8.vy);
-            scratch->cosAngle1 = vs_core_mathCosineQ12(scratch->unkE8.vy);
-            scratch->unk2C.vx =
-                (((scratch->unkA8.vx * scratch->unk178) >> 12) * scratch->cosAngle1) >> 12;
-            scratch->unk2C.vy =
-                (((scratch->unkA8.vy * scratch->unk178) >> 12) * scratch->unk174) >> 12;
-            scratch->unk2C.vz = (scratch->unkA8.vz * scratch->unk170) >> 12;
+            scratch->sinAngle0 = vs_core_mathSineQ12(scratch->baseDirection.vx);
+            if (scratch->sinAngle0 > 0)
+                scratch->sinAngle0 = -scratch->sinAngle0;
+            scratch->cosAngle0 = vs_core_mathCosineQ12(scratch->baseDirection.vx);
+            scratch->sinAngle1 = vs_core_mathSineQ12(scratch->baseDirection.vy);
+            scratch->cosAngle1 = vs_core_mathCosineQ12(scratch->baseDirection.vy);
+            scratch->vector.vx =
+                (((scratch->extent.vx * scratch->cosAngle0) >> 12) * scratch->cosAngle1) >> 12;
+            scratch->vector.vy =
+                (((scratch->extent.vy * scratch->cosAngle0) >> 12) * scratch->sinAngle1) >> 12;
+            scratch->vector.vz = (scratch->extent.vz * scratch->sinAngle0) >> 12;
             break;
         case 0x20:
             func_800FD9A4(state, &state->position);
-            scratch->unk170 = vs_core_mathSineQ12(scratch->unkE8.vx);
-            scratch->unk178 = vs_core_mathCosineQ12(scratch->unkE8.vx);
-            scratch->unk2C.vx = (scratch->unkA8.vx * scratch->unk178) >> 12;
-            scratch->unk2C.vz = scratch->unkA8.vz;
-            scratch->unk2C.vy = (scratch->unkA8.vy * scratch->unk170) >> 12;
+            scratch->sinAngle0 = vs_core_mathSineQ12(scratch->baseDirection.vx);
+            scratch->cosAngle0 = vs_core_mathCosineQ12(scratch->baseDirection.vx);
+            scratch->vector.vx = (scratch->extent.vx * scratch->cosAngle0) >> 12;
+            scratch->vector.vz = scratch->extent.vz;
+            scratch->vector.vy = (scratch->extent.vy * scratch->sinAngle0) >> 12;
             break;
         }
         view = vs_gte_view_of(&state->view, VS_GTE_NO_SCREEN);
-        vs_gte_transform_to(&state->position, &view, &scratch->unk2C);
+        vs_gte_transform_to(&state->position, &view, &scratch->vector);
         switch (state->mode) {
         case 0:
         case 1:

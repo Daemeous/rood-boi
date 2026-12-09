@@ -8,8 +8,8 @@ const c = @import("c_4A0A8");
 /// (0x2003: only the hostile ones); otherwise the one actor vs_event_resolveScriptActorReference resolves.
 pub fn vs_event_buildScriptActorSelection(ref: u16, set: *v.vs_event_ActorSelection) callconv(.c) void {
     var count: i16 = 0;
-    set.unk0 = 0;
-    set.unk1 = 0;
+    set.remainingCount = 0;
+    set.cursor = 0;
     if ((ref & 0x2000) != 0) {
         var allegiance: i16 = -1;
         if (ref == 0x2003) allegiance = 4;
@@ -18,14 +18,14 @@ pub fn vs_event_buildScriptActorSelection(ref: u16, set: *v.vs_event_ActorSelect
             if (c.vs_actors_isBattleActorSlot(i)) |p| {
                 const actor: *v.vs_battle_actor = @ptrCast(@alignCast(p));
                 if (allegiance < 0 or @as(c_int, actor.allegiance) == allegiance) {
-                    set.unk2[@intCast(count)] = psx.conv(u8, i); // count <= i < 17: inside unk2[22]
+                    set.actorIds[@intCast(count)] = psx.conv(u8, i); // count <= i < 17: inside actorIds[22]
                     count += 1;
-                    set.unk0 +%= 1;
+                    set.remainingCount +%= 1;
                 }
             }
         }
         return;
     }
-    set.unk0 +%= 1;
-    set.unk2[0] = psx.conv(u8, c.vs_event_resolveScriptActorReference(ref));
+    set.remainingCount +%= 1;
+    set.actorIds[0] = psx.conv(u8, c.vs_event_resolveScriptActorReference(ref));
 }

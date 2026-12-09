@@ -4,6 +4,7 @@
  *    pc/build/boot64/gte.o pc/build/boot64/gte_value.o -o photo-projection-probe
  */
 #include "photo_projection.h"
+#include "view.h"
 #include <stdio.h>
 #include <string.h>
 

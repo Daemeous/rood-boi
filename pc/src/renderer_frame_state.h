@@ -10,7 +10,7 @@ typedef struct {
     uint16_t tpage, clut;
 } pc_frame_surface; /* (gpu_hw.c pc_hw_surface) */
 typedef struct {
-    int world, menu_model;
+    int world, menu_model, baked_shadows_active;
     float fade, fade_rect[4];
     int emissive_count;
     float emissives[PC_FRAME_EMISSIVES * 9];

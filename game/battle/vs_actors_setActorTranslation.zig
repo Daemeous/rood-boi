@@ -19,9 +19,9 @@ fn easeStarted(slot: c_int, actor: *v.D_800F4538_t, s: *const v.SVECTOR, frames:
 pub fn vs_actors_setActorTranslation(slot: c_int, step: ?*v.SVECTOR, mode: c_int) callconv(.c) void {
     const actor: *v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), slot).* orelse return;
     const s = step.?;
-    actor.unk0.unk34.vx = s.vx;
-    actor.unk0.unk34.vy = s.vy;
-    actor.unk0.unk34.vz = s.vz;
+    actor.unk0.rootMotion.vx = s.vx;
+    actor.unk0.rootMotion.vy = s.vy;
+    actor.unk0.rootMotion.vz = s.vz;
 
     if (mode == 0) {
         actor.unk0.translationFrames = 0;
@@ -31,17 +31,17 @@ pub fn vs_actors_setActorTranslation(slot: c_int, step: ?*v.SVECTOR, mode: c_int
     }
 
     if (mode == -1) {
-        var temp: c_int = @as(c_int, actor.unk0.unk34.vx);
+        var temp: c_int = @as(c_int, actor.unk0.rootMotion.vx);
         temp = temp *% temp;
         if (temp < 0) temp = -%temp;
         var dist: c_int = temp;
 
-        temp = @as(c_int, actor.unk0.unk34.vz);
+        temp = @as(c_int, actor.unk0.rootMotion.vz);
         temp = temp *% temp;
         if (temp < 0) temp = -%temp;
         dist = dist +% temp;
 
-        temp = @as(c_int, actor.unk0.unk34.vy);
+        temp = @as(c_int, actor.unk0.rootMotion.vy);
         temp = temp *% temp;
         if (temp < 0) temp = -%temp;
 

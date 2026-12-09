@@ -11,8 +11,8 @@ pub fn vs_items_growDefenderEquipmentRatings(arg0: ?*v.vs_action_t, arg1: ?*v.vs
     var sp10: [8]c_int = undefined;
     var count: c_int = 0;
 
-    // The switch on unk2_4, with the C's fall-through from cases 5/7/14 into 6/8/11/12 as two tests.
-    const kind: u8 = switch (@as(c_int, psx.getBits(action, "unk2_4"))) {
+    // The switch on category, with the C's fall-through from cases 5/7/14 into 6/8/11/12 as two tests.
+    const kind: u8 = switch (@as(c_int, psx.getBits(action, "category"))) {
         1, 2, 3, 4 => 1,
         5, 7, 14 => 2,
         6, 8, 11, 12 => 3,

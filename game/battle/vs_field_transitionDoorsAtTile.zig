@@ -21,10 +21,10 @@ pub fn vs_field_transitionDoorsAtTile(arg0: c_int, arg1: c_int, arg2: c_int) cal
     while (i < temp_s1) : (i +%= 1) {
         const section = psx.at(first, i);
         const key = &section.tileLocation;
-        if ((arg2 >= 2 and @as(c_int, psx.getBits(key, "unk0_10")) == arg2) or
-            (@as(c_int, psx.getBits(key, "unk0_0")) == arg0 and
-                @as(c_int, psx.getBits(key, "unk0_5")) == arg1 and
-                @as(c_int, psx.getBits(key, "unk0_10")) == arg2))
+        if ((arg2 >= 2 and @as(c_int, psx.getBits(key, "floorLayer")) == arg2) or
+            (@as(c_int, psx.getBits(key, "tileX")) == arg0 and
+                @as(c_int, psx.getBits(key, "tileZ")) == arg1 and
+                @as(c_int, psx.getBits(key, "floorLayer")) == arg2))
         {
             // values[count++]: the index is the count before the increment.
             const index = out.count;

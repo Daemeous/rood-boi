@@ -71,12 +71,12 @@ pub fn vs_battle_updateActorStatusTimers(actor: ?*v.vs_battle_actor2) callconv(.
     }
 
     if ((a.statuses & 0x10) != 0) {
-        // unk34/unk35 index limbs past the six entries in the original: no bounds check
+        // mobilityLimb0/mobilityLimb1 index limbs past the six entries in the original: no bounds check
         var found: c_int = 0;
-        if (psx.getBits(a, "unk34") != 0) {
-            found = @intFromBool(psx.at(&a.limbs, psx.getBits(a, "unk34")).hp >= 2);
+        if (psx.getBits(a, "mobilityLimb0") != 0) {
+            found = @intFromBool(psx.at(&a.limbs, psx.getBits(a, "mobilityLimb0")).hp >= 2);
         }
-        if (psx.getBits(a, "unk35") != 0 and psx.at(&a.limbs, psx.getBits(a, "unk35")).hp >= 2) {
+        if (psx.getBits(a, "mobilityLimb1") != 0 and psx.at(&a.limbs, psx.getBits(a, "mobilityLimb1")).hp >= 2) {
             found = 1;
         }
         if (found != 0) statuses |= 0x10;
@@ -88,7 +88,7 @@ pub fn vs_battle_updateActorStatusTimers(actor: ?*v.vs_battle_actor2) callconv(.
                 const flag = v.g.vs_battle_limbStatusFlags()[i];
                 if ((a.statuses & flag) != 0) {
                     var found: c_int = 0;
-                    if (psx.getBits(a, "unk34") != 0) {
+                    if (psx.getBits(a, "mobilityLimb0") != 0) {
                         found = @intFromBool(a.limbs[i].hp >= 2);
                     }
                     if (found != 0) statuses |= flag;

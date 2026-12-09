@@ -34,7 +34,7 @@ pub fn vs_battle_aiAdvancePlanningSimulation(elapsed: c_int) callconv(.c) void {
             }
         }
 
-        if (psx.at(&stats.limbs, psx.getBits(stats, "unk34")).hp >= 2 or psx.at(&stats.limbs, psx.getBits(stats, "unk35")).hp >= 2) {
+        if (psx.at(&stats.limbs, psx.getBits(stats, "mobilityLimb0")).hp >= 2 or psx.at(&stats.limbs, psx.getBits(stats, "mobilityLimb1")).hp >= 2) {
             statuses &= ~@as(c_int, 0x10);
         }
 
@@ -74,12 +74,12 @@ pub fn vs_battle_aiAdvancePlanningSimulation(elapsed: c_int) callconv(.c) void {
 
         var i: usize = 0;
         while (i < 5) : (i += 1) {
-            const mask: c_uint = v.g.D_80069BBC()[i];
+            const mask: c_uint = v.g.vs_battle_aiTimedStatusFlags()[i];
             if (@as(c_uint, @bitCast(statuses)) & mask != 0) {
                 var duration: c_int = stats.statusTimers[i];
                 duration = (duration << 5) -% (duration << 1);
                 if (@as(c_int, v.g.vs_battle_aiRoomAiState().*.?.unk18) >= duration) {
-                    statuses = @bitCast(@as(c_uint, @bitCast(statuses)) & ~v.g.D_80069BBC()[i]);
+                    statuses = @bitCast(@as(c_uint, @bitCast(statuses)) & ~v.g.vs_battle_aiTimedStatusFlags()[i]);
                 }
             }
         }

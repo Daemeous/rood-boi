@@ -43,7 +43,7 @@ pub fn updateActorNavigation() callconv(.c) void {
     while (actor) |a| : (actor = @ptrCast(a.next)) {
         visited +%= 1;
         if (visited > 17) c.pc_unimplemented("actor navigation list cycle");
-        if (a.unk8 & 0xc0 != 0) continue;
+        if (a.commandState & 0xc0 != 0) continue;
         const id: c_uint = @bitCast(a.id);
         if (id >= 17) c.pc_unimplemented("actor navigation index");
         const base: ?*align(4) ai.vs_battle_aiState = @ptrCast(@alignCast(pad.aiState(id)));

@@ -8,7 +8,7 @@ const v = @import("views_5BF94");
 /// Splices the owner's record chain onto the head of the free list, then debits the free count by the owner's count and clears it.
 pub fn vs_effects_releaseAllEffectParticles(arg0: ?*v.vs_effects_EffectInstance) callconv(.c) void {
     const owner = arg0.?;
-    const temp_a1 = psx.get(owner.unk18);
+    const temp_a1 = psx.get(owner.particles);
     var var_a0 = temp_a1;
 
     if (temp_a1 == null) {
@@ -21,6 +21,6 @@ pub fn vs_effects_releaseAllEffectParticles(arg0: ?*v.vs_effects_EffectInstance)
 
     psx.put(&var_a0.?.next, v.g.vs_effects_freeParticles().*);
     v.g.vs_effects_freeParticles().* = temp_a1;
-    v.g.vs_effects_usedParticleCount().* -%= @as(c_int, owner.unk8);
-    owner.unk8 = 0;
+    v.g.vs_effects_usedParticleCount().* -%= @as(c_int, owner.particleCount);
+    owner.particleCount = 0;
 }

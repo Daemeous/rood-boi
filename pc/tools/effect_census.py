@@ -104,7 +104,7 @@ HELPER_ENTRY = re.compile(r"^(?:static\s+)?(?:inline\s+)?(?:void|int)\s+\*?(VS_\
 
 def helper_table():
     """{plugin function name: the shared helper header it is built from}: a plugin's source defines a header's entry macros
-    (`#define VS_RING_FUNCTION func_800FB71C`) and includes the header, which then defines functions under those names."""
+    (`#define VS_RING_FUNCTION vs_effects_plg065UpdateRing`) and includes the header, which then defines functions under those names."""
     entries = {}
     for header in EFFECT_DIR.glob("*.h"):
         macros = {m.group(1) for line in header.read_text().splitlines() if (m := HELPER_ENTRY.match(line))}

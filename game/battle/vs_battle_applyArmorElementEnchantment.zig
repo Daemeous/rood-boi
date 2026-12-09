@@ -14,8 +14,8 @@ pub fn vs_battle_applyArmorElementEnchantment(actor: ?*v.vs_battle_actor2, first
         up.* = psx.conv(i16, @as(c_int, up.*) +% amount);
         const down = psx.at(&self.shield.classAffinityCurrent.affinity[0], second);
         down.* = psx.conv(i16, @as(c_int, down.*) -% amount);
-        psx.at(&self.shield.unk134, first).* = psx.conv(i16, amount);
-        psx.at(&self.shield.unk134, second).* = psx.conv(i16, -%amount);
+        psx.at(&self.shield.affinityModifiers, first).* = psx.conv(i16, amount);
+        psx.at(&self.shield.affinityModifiers, second).* = psx.conv(i16, -%amount);
     }
 
     for (0..6) |i| {
@@ -25,8 +25,8 @@ pub fn vs_battle_applyArmorElementEnchantment(actor: ?*v.vs_battle_actor2, first
             up.* = psx.conv(i16, @as(c_int, up.*) +% amount);
             const down = psx.at(&armor.classAffinityCurrent.affinity[0], second);
             down.* = psx.conv(i16, @as(c_int, down.*) -% amount);
-            psx.at(&armor.unk88, first).* = psx.conv(i16, amount);
-            psx.at(&armor.unk88, second).* = psx.conv(i16, -%amount);
+            psx.at(&armor.affinityModifiers, first).* = psx.conv(i16, amount);
+            psx.at(&armor.affinityModifiers, second).* = psx.conv(i16, -%amount);
         }
     }
 }

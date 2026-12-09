@@ -15,7 +15,7 @@ pub fn vs_effects_updateParticleGravityAndDrag() callconv(.c) void {
 
     const block9 = psx.get(v.g.vs_effects_package().*.?.block9Data).?;
     c.vs_battle_lerpVector(@ptrCast(&block9.unk0), v.g.vs_effects_curveSamples()[block9.unk12], @ptrCast(&sp10));
-    sp20 = c.func_800CFE1C(@ptrCast(&block9.unkC), v.g.vs_effects_curveSamples()[block9.unk13]);
+    sp20 = c.vs_core_mathInterpolateShortPairQ7(@ptrCast(&block9.unkC), v.g.vs_effects_curveSamples()[block9.unk13]);
     c.vs_effects_setParticleGravity(@ptrCast(&sp10));
     c.vs_effects_setParticleDrag(@ptrCast(&sp20));
 }

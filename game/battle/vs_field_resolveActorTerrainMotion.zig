@@ -117,17 +117,17 @@ fn slideXProbe(l: *Locals) c_int {
     setV(&l.probe, "vx", @as(c_int, pos.vx) +% l.crossOffset +% l.offset);
     setV(&l.probe, "vz", @as(c_int, pos.vz) +% l.cross);
     l.zResults[1] = tileProbe(&l.probe, l.direction);
-    if (l.zResults[1] < l.scratch.unk40) l.zResults[1] = 0xFF;
+    if (l.zResults[1] < l.scratch.searchCeiling) l.zResults[1] = 0xFF;
     l.direction +%= l.crossDiagonalOffset;
     setV(&l.probe, "vx", @as(c_int, pos.vx) +% l.crossOffset +% l.diagonalOffset);
     setV(&l.probe, "vz", @as(c_int, pos.vz) +% l.cross +% l.crossDiagonal);
     l.zResults[2] = tileProbe(&l.probe, l.direction);
-    if (l.zResults[2] < l.scratch.unk40) l.zResults[2] = 0xFF;
+    if (l.zResults[2] < l.scratch.searchCeiling) l.zResults[2] = 0xFF;
     l.direction +%= l.cornerStep;
     setV(&l.probe, "vx", pos.vx);
     setV(&l.probe, "vz", @as(c_int, pos.vz) +% l.crossOffset +% l.sideOffset);
     l.zResults[3] = tileProbe(&l.probe, l.direction);
-    if (l.zResults[3] < l.scratch.unk40) l.zResults[3] = 0xFF;
+    if (l.zResults[3] < l.scratch.searchCeiling) l.zResults[3] = 0xFF;
     v.g.vs_field_collisionProbePosition().* = l.probe;
     if (l.zResults[1] < 2 and l.zResults[2] < 2) {
         if (l.zResults[3] >= 2) return 3;
@@ -211,17 +211,17 @@ fn slideZProbe(l: *Locals) c_int {
     setV(&l.probe, "vz", @as(c_int, pos.vz) +% l.crossOffset +% l.offset);
     setV(&l.probe, "vx", @as(c_int, pos.vx) +% l.cross);
     l.zResults[1] = tileProbe(&l.probe, l.direction);
-    if (l.zResults[1] < l.scratch.unk40) l.zResults[1] = 0xFF;
+    if (l.zResults[1] < l.scratch.searchCeiling) l.zResults[1] = 0xFF;
     l.direction +%= l.crossDiagonalOffset;
     setV(&l.probe, "vz", @as(c_int, pos.vz) +% l.crossOffset +% l.diagonalOffset);
     setV(&l.probe, "vx", @as(c_int, pos.vx) +% l.cross +% l.crossDiagonal);
     l.zResults[2] = tileProbe(&l.probe, l.direction);
-    if (l.zResults[2] < l.scratch.unk40) l.zResults[2] = 0xFF;
+    if (l.zResults[2] < l.scratch.searchCeiling) l.zResults[2] = 0xFF;
     l.direction +%= l.cornerStep;
     setV(&l.probe, "vz", pos.vz);
     setV(&l.probe, "vx", @as(c_int, pos.vx) +% l.cross +% l.sideOffset);
     l.zResults[3] = tileProbe(&l.probe, l.direction);
-    if (l.zResults[3] < l.scratch.unk40) l.zResults[3] = 0xFF;
+    if (l.zResults[3] < l.scratch.searchCeiling) l.zResults[3] = 0xFF;
     v.g.vs_field_collisionProbePosition().* = l.probe;
     if (l.zResults[1] < 2 and l.zResults[2] < 2) {
         if (l.zResults[3] >= 2) return 3;
@@ -367,18 +367,18 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
         .radius = radius,
         .diagonal = @divTrunc(fixed_angle.sineQ12(0x200) *% radius, 4096),
     };
-    scratch.unk0 = -0xC0;
+    scratch.searchFloor = -0xC0;
     if (common.object.flags8(a).* & 0x800000 != 0) {
-        scratch.unk40 = -0x40;
+        scratch.searchCeiling = -0x40;
     } else if (common.object.flags5AC(a).* & 8 != 0) {
-        scratch.unk0 = -0x140;
-        scratch.unk40 = -0x40;
+        scratch.searchFloor = -0x140;
+        scratch.searchCeiling = -0x40;
     } else {
-        scratch.unk40 = -0x100;
+        scratch.searchCeiling = -0x100;
     }
 
     if (probeOnly != 0) {
-        scratch.unk40 = -0x100;
+        scratch.searchCeiling = -0x100;
         psx.setBits(a, "unk5AC_10", 0);
         psx.setBits(a, "unk5AC_12", 0);
         if (common.object.modelSupport(a).supportLayer == 0) {
@@ -387,8 +387,8 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
         }
         setV(&l.probe, "vx", @as(c_int, a.unk0.position.vx) +% m.vx);
         setV(&l.probe, "vz", @as(c_int, a.unk0.position.vz) +% m.vz);
-        scratch.unk1C[0] = a.unk0.position.vy;
-        scratch.unk0 = 0;
+        scratch.sampleHeights[0] = a.unk0.position.vy;
+        scratch.searchFloor = 0;
         l.xResults[0] = tileProbe(&l.probe, 0);
         v.g.vs_field_collisionProbePosition().* = l.probe;
         if (l.xResults[0] == 0xFF) {

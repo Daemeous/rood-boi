@@ -43,9 +43,9 @@ pub fn vs_battle_aiRebuildActorActionPlans(arg0: ?*anyopaque) callconv(.c) c_int
     v.g.vs_battle_aiPlanningWorkspace().* = @ptrCast(heap);
     // The interior bindings retain their offsets on allocation failure.
     const workspace: *allowzero PlanningWorkspace = @ptrCast(heap);
-    psx.Global(?*anyopaque, "D_800F58EC").ptr().* = @ptrCast(&workspace.passCandidates);
-    psx.Global(?[*][256]u8, "D_800F5904").ptr().* = &workspace.candidateExclusions;
-    psx.Global(?*v.actionCandidateEntry, "D_800F58F8").ptr().* = @ptrCast(&workspace.fallbackCandidates);
+    psx.Global(?*anyopaque, "vs_battle_aiPlanningPassCandidates").ptr().* = @ptrCast(&workspace.passCandidates);
+    psx.Global(?[*][256]u8, "vs_battle_aiCandidateExclusions").ptr().* = &workspace.candidateExclusions;
+    psx.Global(?*v.actionCandidateEntry, "vs_battle_aiFallbackCandidates").ptr().* = @ptrCast(&workspace.fallbackCandidates);
 
     if (v.g.vs_battle_aiPlanningWorkspace().* != null) {
         c.vs_battle_aiReconcileCompletedActionPlan(@ptrCast(@alignCast(arg0)));
@@ -77,7 +77,7 @@ pub fn vs_battle_aiRebuildActorActionPlans(arg0: ?*anyopaque) callconv(.c) c_int
             const state: *v.vs_battle_aiState = @ptrCast(psx.at(v.g.vs_battle_aiActorAiStates(), a.id).*.?);
             planStateFn()(@ptrCast(state));
             if (state.flag13 != 0) {
-                if ((a.unk8 & 32) != 0) {
+                if ((a.commandState & 32) != 0) {
                     actionEvaluatedFn()(@ptrCast(state));
                 } else {
                     c.vs_battle_aiSetActorAwarenessIndicator(@as(c_int, state.id), 128);

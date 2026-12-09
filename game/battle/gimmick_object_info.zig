@@ -18,10 +18,12 @@ pub inline fn objectInfo(instance: anytype) *ObjectInfo {
     const Instance = @TypeOf(instance.*);
     const Slot = @TypeOf(instance.unk6C[8]);
     comptime {
-        if (@sizeOf(Slot) != 32 or @offsetOf(Slot, "unk1") != @offsetOf(ObjectInfo, "subtype") or
+        if (@sizeOf(Slot) != 32 or @offsetOf(Slot, "subtype") != @offsetOf(ObjectInfo, "subtype") or
+            @offsetOf(Slot, "material") != @offsetOf(ObjectInfo, "material") or
+            @offsetOf(Slot, "carrier") != @offsetOf(ObjectInfo, "carrier") or
             @offsetOf(Slot, "unk4") != @offsetOf(ObjectInfo, "supportIndex") or
             @offsetOf(Slot, "unk8") != @offsetOf(ObjectInfo, "reservedWord") or
-            @offsetOf(Instance, "unk6C") != @offsetOf(Instance, "unk68") + @sizeOf(?*anyopaque))
+            @offsetOf(Instance, "unk6C") != @offsetOf(Instance, "model") + @sizeOf(?*anyopaque))
             @compileError("gimmick object info must match the shared instance layout");
     }
     return @ptrCast(&instance.unk6C[8]);

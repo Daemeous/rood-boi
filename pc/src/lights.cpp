@@ -258,7 +258,7 @@ void rood_lights::track_room()
     if (pc_rt_on_thread()) {
         static std::atomic<bool> told { false };
         if (!told.exchange(true))
-            fprintf(stderr, "[lights] error: room tracking called from the renderer thread (refused)\n");
+            pc_render_guard_refuse("[lights] error: room tracking called from the renderer thread (refused)\n");
         return;
     }
     if (!pc_dev_state) {
@@ -1762,6 +1762,7 @@ extern "C" void pc_lights_studio(const pc_studio_light* in, int n)
 extern "C" int pc_lights_world(float position[][4], float color[][4], float direction[][4],
     float extent_right[][4], float extent_up[][4], int shadows[], int max)
 {
+    PC_PRESENT_GUARD("pc_lights_world");
     last_dropped = 0;
     if (!pc_lights_enabled)
         return 0;

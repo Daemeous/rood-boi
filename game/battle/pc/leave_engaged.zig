@@ -16,5 +16,5 @@ pub fn leaveEngaged(state: *ai.vs_battle_aiState) callconv(.c) void {
     if (callback != null) state.callback = callback;
     if (state.f30 != 0) return;
     c.vs_battle_aiSetTemporaryAwarenessIndicator(state, 6, 0x28);
-    c.func_800E48A8(state, 2, 0x80);
+    c.vs_battle_aiRequestCommandWithCooldown(state, 2, 0x80);
 }

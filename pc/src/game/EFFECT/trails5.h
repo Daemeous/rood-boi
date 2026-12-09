@@ -38,10 +38,10 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
     u_short var_v1;
     u_short var_v1_2;
 
-    vs_battle_lerpVector(arg0->unk18,
-        vs_battle_sampleCurve(arg0->unk8, arg3->curveSampleDistance), &arg1->unk98);
+    vs_battle_lerpVector(arg0->positionRange,
+        vs_battle_sampleCurve(arg0->positionCurve, arg3->curveSampleDistance), &arg1->position);
 
-    matrix = &arg2->unk1C[arg0->unkC8].unk38;
+    matrix = &arg2->transforms[arg0->transformIndex].unk38;
 
     // Determines trail origin:
     switch (arg1->flags & 7) {
@@ -49,16 +49,16 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
         break;
     // Fixed point vs_effects_effectOrigin
     case 1:
-        vs_battle_addVecToSvec(&arg1->unk98, vs_effects_effectOrigin, &arg1->unk98);
+        vs_battle_addVecToSvec(&arg1->position, vs_effects_effectOrigin, &arg1->position);
         break;
     // Caster
     case 2:
-        applyVector(&arg1->unk98, matrix->t[0], matrix->t[1], matrix->t[2], +=);
+        applyVector(&arg1->position, matrix->t[0], matrix->t[1], matrix->t[2], +=);
         break;
     }
 
-    vs_battle_lerpVector(arg0->unk24,
-        vs_battle_sampleCurve(arg0->unk9, arg3->curveSampleDistance), &arg1->unkA8);
+    vs_battle_lerpVector(arg0->extentRange,
+        vs_battle_sampleCurve(arg0->extentCurve, arg3->curveSampleDistance), &arg1->extent);
     view = vs_gte_view_rotation(matrix, VS_GTE_NO_SCREEN);
 
     switch (arg1->flags & 0x38) {
@@ -68,24 +68,24 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
             splinePoint = &arg3->trails[i].splinePoints[0];
 
             temp_v0 = vs_main_nextRandom15();
-            arg1->unk170 = vs_core_mathSineQ12(temp_v0);
-            arg1->unk178 = vs_core_mathCosineQ12(temp_v0);
+            arg1->sinAngle0 = vs_core_mathSineQ12(temp_v0);
+            arg1->cosAngle0 = vs_core_mathCosineQ12(temp_v0);
 
             temp_v0 = vs_main_nextRandom15();
-            arg1->unk174 = vs_core_mathSineQ12(temp_v0);
+            arg1->sinAngle1 = vs_core_mathSineQ12(temp_v0);
             arg1->cosAngle1 = vs_core_mathCosineQ12(temp_v0);
 
             setVector(splinePoint,
-                ((((arg1->unkA8.vx * arg1->unk178) >> 0xC) * arg1->cosAngle1) >> 0xC),
-                ((((arg1->unkA8.vy * arg1->unk178) >> 0xC) * arg1->unk174) >> 0xC),
-                ((arg1->unkA8.vz * arg1->unk170) >> 0xC));
+                ((((arg1->extent.vx * arg1->cosAngle0) >> 0xC) * arg1->cosAngle1) >> 0xC),
+                ((((arg1->extent.vy * arg1->cosAngle0) >> 0xC) * arg1->sinAngle1) >> 0xC),
+                ((arg1->extent.vz * arg1->sinAngle0) >> 0xC));
 
             if (arg1->flags & 0x40000) {
-                vs_gte_rotate_to(&arg1->unk34, &view, splinePoint);
-                copyVector(splinePoint, &arg1->unk34);
+                vs_gte_rotate_to(&arg1->aimPoint, &view, splinePoint);
+                copyVector(splinePoint, &arg1->aimPoint);
             }
 
-            addVector(splinePoint, &arg1->unk98);
+            addVector(splinePoint, &arg1->position);
         }
         return;
 
@@ -99,42 +99,42 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
             case 0x800:
                 switch (vs_main_nextRandom15() % 6) {
                 case 0:
-                    splinePoint->vx = arg1->unkA8.vx;
+                    splinePoint->vx = arg1->extent.vx;
                     if (0) {
                     case 1:
-                        splinePoint->vx = -arg1->unkA8.vx;
+                        splinePoint->vx = -arg1->extent.vx;
                     }
 
                     splinePoint->vy =
-                        vs_battle_randUniformInt(arg1->unkA8.vy, -arg1->unkA8.vy);
+                        vs_battle_randUniformInt(arg1->extent.vy, -arg1->extent.vy);
                     splinePoint->vz =
-                        vs_battle_randUniformInt(arg1->unkA8.vz, -arg1->unkA8.vz);
+                        vs_battle_randUniformInt(arg1->extent.vz, -arg1->extent.vz);
                     break;
 
                 case 2:
-                    splinePoint->vy = arg1->unkA8.vy;
+                    splinePoint->vy = arg1->extent.vy;
                     if (0) {
                     case 3:
-                        splinePoint->vy = -arg1->unkA8.vy;
+                        splinePoint->vy = -arg1->extent.vy;
                     }
 
                     splinePoint->vx =
-                        vs_battle_randUniformInt(arg1->unkA8.vx, -arg1->unkA8.vx);
+                        vs_battle_randUniformInt(arg1->extent.vx, -arg1->extent.vx);
                     splinePoint->vz =
-                        vs_battle_randUniformInt(arg1->unkA8.vz, -arg1->unkA8.vz);
+                        vs_battle_randUniformInt(arg1->extent.vz, -arg1->extent.vz);
                     break;
 
                 case 4:
-                    splinePoint->vz = arg1->unkA8.vz;
+                    splinePoint->vz = arg1->extent.vz;
                     if (0) {
                     case 5:
-                        splinePoint->vz = -arg1->unkA8.vz;
+                        splinePoint->vz = -arg1->extent.vz;
                     }
 
                     splinePoint->vx =
-                        vs_battle_randUniformInt(arg1->unkA8.vx, -arg1->unkA8.vx);
+                        vs_battle_randUniformInt(arg1->extent.vx, -arg1->extent.vx);
                     splinePoint->vy =
-                        vs_battle_randUniformInt(arg1->unkA8.vy, -arg1->unkA8.vy);
+                        vs_battle_randUniformInt(arg1->extent.vy, -arg1->extent.vy);
                     break;
                 }
 
@@ -144,20 +144,20 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
                 temp_a1 = VS_TRAIL_CORNER_STATE + 1;
                 VS_TRAIL_CORNER_STATE = temp_a1 & 7;
 
-                var_a0 = arg1->unkA8.vx;
+                var_a0 = arg1->extent.vx;
                 if (!(temp_a1 & 1)) {
                     var_a0 = -var_a0;
                 }
 
                 splinePoint->vx = var_a0;
 
-                var_v1 = arg1->unkA8.vy;
+                var_v1 = arg1->extent.vy;
                 if (!(temp_a1 & 2)) {
                     var_v1 = -var_v1;
                 }
                 splinePoint->vy = var_v1;
 
-                var_v1_2 = arg1->unkA8.vz;
+                var_v1_2 = arg1->extent.vz;
                 if (!(temp_a1 & 4)) {
                     var_v1_2 = -var_v1_2;
                 }
@@ -167,11 +167,11 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
             }
 
             if (arg1->flags & 0x40000) {
-                vs_gte_rotate_to(&arg1->unk34, &view, splinePoint);
-                copyVector(splinePoint, &arg1->unk34);
+                vs_gte_rotate_to(&arg1->aimPoint, &view, splinePoint);
+                copyVector(splinePoint, &arg1->aimPoint);
             }
 
-            addVector(splinePoint, &arg1->unk98);
+            addVector(splinePoint, &arg1->position);
         }
 
         return;
@@ -185,11 +185,11 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
         break;
 
     case 48:
-        arg1->ringSegments = arg0->unkCA;
+        arg1->ringSegments = arg0->ringSegments;
         if (arg1->ringSegments == 0) {
             arg1->ringSegments = 1;
         }
-        arg1->ringPositions = arg0->unkCB;
+        arg1->ringPositions = arg0->ringPositions;
         if (arg1->ringPositions == 0) {
             arg1->ringPositions = arg1->ringSegments;
         }
@@ -204,16 +204,16 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
     if ((arg1->flags & 0x1800) != 0x1000) {
         VS_TRAIL_CORNER_STATE = VS_TRAIL_CORNER_STATE % arg1->ringPositions;
         temp_s0_2 = (VS_TRAIL_CORNER_STATE * temp_lo) + ONE / 8;
-        sp10 = (vs_core_mathCosineQ12(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
-        sp14 = (vs_core_mathSineQ12(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
+        sp10 = (vs_core_mathCosineQ12(temp_s0_2) * arg1->extent.vx) >> 0xC;
+        sp14 = (vs_core_mathSineQ12(temp_s0_2) * arg1->extent.vz) >> 0xC;
     }
 
     for (i = 0; i < arg3->trailcount; ++i) {
         splinePoint = &arg3->trails[i].splinePoints[0];
         VS_TRAIL_CORNER_STATE = (VS_TRAIL_CORNER_STATE + 1) % arg1->ringPositions;
         temp_s0_2 = (VS_TRAIL_CORNER_STATE * temp_lo) + ONE / 8;
-        temp_s3 = (vs_core_mathCosineQ12(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
-        temp_s0_2 = (vs_core_mathSineQ12(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
+        temp_s3 = (vs_core_mathCosineQ12(temp_s0_2) * arg1->extent.vx) >> 0xC;
+        temp_s0_2 = (vs_core_mathSineQ12(temp_s0_2) * arg1->extent.vz) >> 0xC;
 
         if ((arg1->flags & 0x1800) == 0x1000) {
             splinePoint->vx = temp_s3;
@@ -227,11 +227,11 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
         splinePoint->vy = 0;
 
         if (arg1->flags & 0x40000) {
-            vs_gte_rotate_to(&arg1->unk34, &view, splinePoint);
-            copyVector(splinePoint, &arg1->unk34);
+            vs_gte_rotate_to(&arg1->aimPoint, &view, splinePoint);
+            copyVector(splinePoint, &arg1->aimPoint);
         }
 
-        addVector(splinePoint, &arg1->unk98);
+        addVector(splinePoint, &arg1->position);
     }
 }
 
@@ -240,18 +240,18 @@ void VS_TRAIL_TARGET_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
 {
     int i;
 
-    vs_battle_lerpSvector(arg0->unk34[6],
-        vs_battle_sampleCurve(arg0->unkF, arg3->curveSampleDistance), &arg1->attractionOffset);
-    vs_battle_lerpSvector(arg0->unk34[7],
-        vs_battle_sampleCurve(arg0->unk10, arg3->curveSampleDistance), &arg1->attractionJitter);
+    vs_battle_lerpSvector(arg0->vectorRanges[6],
+        vs_battle_sampleCurve(arg0->attractionOffsetCurve, arg3->curveSampleDistance), &arg1->attractionOffset);
+    vs_battle_lerpSvector(arg0->vectorRanges[7],
+        vs_battle_sampleCurve(arg0->attractionJitterCurve, arg3->curveSampleDistance), &arg1->attractionJitter);
 
     switch (arg1->flags & 0x1C0) {
     case 0:
         break;
 
     case 0xC0:
-        applyVector(&arg1->attractionOffset, arg2->unk1C[arg0->unkC9].unk38.t[0],
-            arg2->unk1C[arg0->unkC9].unk38.t[1], arg2->unk1C[arg0->unkC9].unk38.t[2], +=);
+        applyVector(&arg1->attractionOffset, arg2->transforms[arg0->attractionTransform].unk38.t[0],
+            arg2->transforms[arg0->attractionTransform].unk38.t[1], arg2->transforms[arg0->attractionTransform].unk38.t[2], +=);
         break;
 
     case 0x80:
@@ -287,31 +287,31 @@ void VS_TRAIL_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_P
 
         SVECTOR* temp_s5 = arg3->trails[i].splinePoints;
 
-        arg1->unk34.vx = temp_s5[3].vx - temp_s5[0].vx;
-        arg1->unk34.vy = temp_s5[3].vy - temp_s5[0].vy;
-        arg1->unk34.vz = temp_s5[3].vz - temp_s5[0].vz;
+        arg1->aimPoint.vx = temp_s5[3].vx - temp_s5[0].vx;
+        arg1->aimPoint.vy = temp_s5[3].vy - temp_s5[0].vy;
+        arg1->aimPoint.vz = temp_s5[3].vz - temp_s5[0].vz;
 
-        temp_s0 = vs_gte_rsqrt((arg1->unk34.vx * arg1->unk34.vx)
-                               + (arg1->unk34.vy * arg1->unk34.vy)
-                               + (arg1->unk34.vz * arg1->unk34.vz));
+        temp_s0 = vs_gte_rsqrt((arg1->aimPoint.vx * arg1->aimPoint.vx)
+                               + (arg1->aimPoint.vy * arg1->aimPoint.vy)
+                               + (arg1->aimPoint.vz * arg1->aimPoint.vz));
 
         vs_battle_lerp2DVector(arg0->pairRanges[0],
-            vs_battle_sampleCurve(arg0->unk12, arg3->curveSampleDistance), arg1->unk124);
+            vs_battle_sampleCurve(arg0->massCurve, arg3->curveSampleDistance), arg1->massRange);
         vs_battle_lerp2DVector(arg0->pairRanges[1],
-            vs_battle_sampleCurve(arg0->unk13, arg3->curveSampleDistance), arg1->unk12C);
+            vs_battle_sampleCurve(arg0->gravityScaleCurve, arg3->curveSampleDistance), arg1->gravityScaleRange);
         vs_battle_lerp2DVector(arg0->pairRanges[2],
-            vs_battle_sampleCurve(arg0->unkC, arg3->curveSampleDistance), arg1->speedRange);
-        vs_battle_lerpVector(arg0->unk34[1],
-            vs_battle_sampleCurve(arg0->unkB, arg3->curveSampleDistance), &arg1->unkC8);
-        vs_battle_lerpVector(arg0->unk34[0],
-            vs_battle_sampleCurve(arg0->unkA, arg3->curveSampleDistance), &arg1->unkE8);
-        vs_battle_lerpSvector(arg0->unk34[2],
-            vs_battle_sampleCurve(arg0->unkD, arg3->curveSampleDistance), &arg1->forceMin);
+            vs_battle_sampleCurve(arg0->speedCurve, arg3->curveSampleDistance), arg1->speedRange);
+        vs_battle_lerpVector(arg0->vectorRanges[1],
+            vs_battle_sampleCurve(arg0->directionJitterCurve, arg3->curveSampleDistance), &arg1->directionJitter);
+        vs_battle_lerpVector(arg0->vectorRanges[0],
+            vs_battle_sampleCurve(arg0->directionCurve, arg3->curveSampleDistance), &arg1->baseDirection);
+        vs_battle_lerpSvector(arg0->vectorRanges[2],
+            vs_battle_sampleCurve(arg0->forceCurve, arg3->curveSampleDistance), &arg1->forceMin);
 
         if (arg1->forceMin.vx != 0) {
             int var_v0_2 =
                 (arg1->speedRange[0] + (vs_main_nextRandom15() % arg1->forceMin.vx)) - (arg1->forceMin.vx / 2);
-            if (&arg1->unk34) {
+            if (&arg1->aimPoint) {
                 sp10.vz = (temp_s0 * var_v0_2) / 256;
             } else {
                 sp10.vz = (temp_s0 * var_v0_2) / 256;
@@ -328,28 +328,28 @@ void VS_TRAIL_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_P
             sp18.vz = temp_s0 + ((temp_s0 * arg1->speedRange[1]) / 256);
         }
 
-        var_s3 = arg1->unk124[0];
+        var_s3 = arg1->massRange[0];
 
-        if (arg1->unk124[1] != 0) {
-            var_s3 += vs_main_nextRandom15() % arg1->unk124[1];
+        if (arg1->massRange[1] != 0) {
+            var_s3 += vs_main_nextRandom15() % arg1->massRange[1];
         }
 
-        var_s4 = arg1->unk12C[0];
+        var_s4 = arg1->gravityScaleRange[0];
 
-        if (arg1->unk12C[1] != 0) {
-            var_s4 += vs_main_nextRandom15() % arg1->unk12C[1];
+        if (arg1->gravityScaleRange[1] != 0) {
+            var_s4 += vs_main_nextRandom15() % arg1->gravityScaleRange[1];
         }
 
-        var_s0 = arg1->unkE8.vx;
+        var_s0 = arg1->baseDirection.vx;
 
-        if (arg1->unkC8.vx != 0) {
-            var_s0 += (vs_main_nextRandom15() % (arg1->unkC8.vx * 2)) - arg1->unkC8.vx;
+        if (arg1->directionJitter.vx != 0) {
+            var_s0 += (vs_main_nextRandom15() % (arg1->directionJitter.vx * 2)) - arg1->directionJitter.vx;
         }
 
-        var_s1 = arg1->unkE8.vy;
+        var_s1 = arg1->baseDirection.vy;
 
-        if (arg1->unkC8.vy != 0) {
-            var_s1 += (vs_main_nextRandom15() % (arg1->unkC8.vy * 2)) - arg1->unkC8.vy;
+        if (arg1->directionJitter.vy != 0) {
+            var_s1 += (vs_main_nextRandom15() % (arg1->directionJitter.vy * 2)) - arg1->directionJitter.vy;
         }
 
         sp10.vx = (vs_core_mathCosineQ12(var_s0) * var_s3) >> 0xC;
@@ -357,14 +357,14 @@ void VS_TRAIL_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_P
         sp18.vx = (vs_core_mathCosineQ12(var_s1) * var_s4) >> 0xC;
         sp18.vy = (vs_core_mathSineQ12(var_s1) * var_s4) >> 0xC;
 
-        vs_battle_svecToVec(temp_s5, &arg1->unk34);
-        vs_battle_svecToVec(temp_s5 + 3, &arg1->unk44);
-        vs_battle_lookAt(&arg1->unk34, &arg1->unk44, &arg1->unk64);
-        view = vs_gte_view_at(&arg1->unk64, &arg1->unk34, VS_GTE_NO_SCREEN);
-        vs_gte_transform_to(&arg1->unk34, &view, &sp10);
-        vs_battle_vecToSvec(&arg1->unk34, temp_s5 + 1);
-        vs_gte_transform_to(&arg1->unk44, &view, &sp18);
-        vs_battle_vecToSvec(&arg1->unk44, temp_s5 + 2);
+        vs_battle_svecToVec(temp_s5, &arg1->aimPoint);
+        vs_battle_svecToVec(temp_s5 + 3, &arg1->spawnPoint);
+        vs_battle_lookAt(&arg1->aimPoint, &arg1->spawnPoint, &arg1->aimMatrix);
+        view = vs_gte_view_at(&arg1->aimMatrix, &arg1->aimPoint, VS_GTE_NO_SCREEN);
+        vs_gte_transform_to(&arg1->aimPoint, &view, &sp10);
+        vs_battle_vecToSvec(&arg1->aimPoint, temp_s5 + 1);
+        vs_gte_transform_to(&arg1->spawnPoint, &view, &sp18);
+        vs_battle_vecToSvec(&arg1->spawnPoint, temp_s5 + 2);
     }
 }
 
@@ -374,12 +374,12 @@ void VS_TRAIL_INIT_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Part
     int speed;
     int i;
 
-    vs_battle_lerp2DVector(arg0->pairRanges[4], 0, arg1->unk134);
+    vs_battle_lerp2DVector(arg0->pairRanges[4], 0, arg1->lifetimeRange);
 
-    speed = func_800CFE1C(arg0->unk30, 0) << 0xC;
+    speed = vs_core_mathInterpolateShortPairQ7(arg0->innerExtentRange, 0) << 0xC;
 
     for (i = 0; i < arg3->trailcount; ++i) {
-        int stepCount = vs_battle_randUniformInt(arg1->unk134[0], arg1->unk134[1]);
+        int stepCount = vs_battle_randUniformInt(arg1->lifetimeRange[0], arg1->lifetimeRange[1]);
         if (stepCount == 0) {
             stepCount = 1;
         }
@@ -463,8 +463,8 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
     DVECTOR* temp2;
     int temp_s3;
 
-    vs_battle_lerpSvector(arg0->unk34[4],
-        vs_battle_sampleCurve(arg0->unkE, arg3->curveSampleDistance), &arg1->accelerationMin);
+    vs_battle_lerpSvector(arg0->vectorRanges[4],
+        vs_battle_sampleCurve(arg0->accelerationCurve, arg3->curveSampleDistance), &arg1->accelerationMin);
 
     if (arg0->rCurve != 0) {
         j = vs_battle_sampleCurve(arg0->rCurve, arg3->curveSampleDistance) * 2;
@@ -489,14 +489,14 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
 
 
     if (arg1->flags & 0x20000) {
-        view = vs_gte_view_of(&arg2->unk1C[arg0->unkC8].unk58, vs_gte_screen_current());
+        view = vs_gte_view_of(&arg2->transforms[arg0->transformIndex].unk58, vs_gte_screen_current());
     } else {
         view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
     }
 
     vs_effects_advanceTextureAnimation(&arg3->texture);
 
-    temp_s7 = &vs_effects_package->block1Data[arg3->texture.unk1C->dataIndex];
+    temp_s7 = &vs_effects_package->block1Data[arg3->texture.textureInfo->dataIndex];
 
     for (i = 0; i < arg3->trailcount; ++i) {
 
@@ -649,7 +649,7 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         temp_v0->lifetime = arg2;
         temp_v0->curveSampleDistance = 0;
         temp_s3 = &vs_effects_package->block5Data->definitions[temp_v0->effect];
-        trail = temp_s3->unkC0[0];
+        trail = temp_s3->intervalRange[0];
 
         if (trail > 16) {
             trail = 16;
@@ -681,7 +681,7 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
 
         vs_effects_clearTextureAnimation((int*)&temp_v0->texture);
-        vs_effects_restartTextureAnimation(&temp_v0->texture, temp_s3->unk1, temp_s3->unk0);
+        vs_effects_restartTextureAnimation(&temp_v0->texture, temp_s3->textureIndex, temp_s3->animationId);
         break;
 
     case 2:
@@ -699,31 +699,31 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         VS_TRAIL_UPDATE_FUNCTION(temp_s3, s4, temp_s5, temp_s0);
         VS_TRAIL_RENDER_FUNCTION(temp_s3, s4, temp_s5, temp_s0);
 
-        if (temp_s3->unk3 != 0) {
+        if (temp_s3->tickEvent != 0) {
             for (trail = 0; trail < temp_s0->trailcount; ++trail) {
 
                 sp18.unk60 = 0;
 
                 if (temp_s3->flags & 0x20000) {
-                    view = vs_gte_view_of(&temp_s5->unk1C[temp_s3->unkC8].unk38, VS_GTE_NO_SCREEN);
-                    s4->unk2C.vx =
+                    view = vs_gte_view_of(&temp_s5->transforms[temp_s3->transformIndex].unk38, VS_GTE_NO_SCREEN);
+                    s4->vector.vx =
                         temp_s0->trails[trail]
                             .splineSamples[temp_s0->trails[trail].currentSplineSample]
                             .vx;
-                    s4->unk2C.vy =
+                    s4->vector.vy =
                         temp_s0->trails[trail]
                             .splineSamples[temp_s0->trails[trail].currentSplineSample]
                             .vy;
-                    s4->unk2C.vz =
+                    s4->vector.vz =
                         temp_s0->trails[trail]
                             .splineSamples[temp_s0->trails[trail].currentSplineSample]
                             .vz;
 
-                    vs_gte_transform_to(&s4->unk34, &view, &s4->unk2C);
+                    vs_gte_transform_to(&s4->aimPoint, &view, &s4->vector);
 
-                    sp18.unkC.vx = s4->unk34.vx * ONE;
-                    sp18.unkC.vy = s4->unk34.vy * ONE;
-                    sp18.unkC.vz = s4->unk34.vz * ONE;
+                    sp18.unkC.vx = s4->aimPoint.vx * ONE;
+                    sp18.unkC.vy = s4->aimPoint.vy * ONE;
+                    sp18.unkC.vz = s4->aimPoint.vz * ONE;
                 } else {
                     sp18.unkC.vx =
                         temp_s0->trails[trail]
@@ -742,7 +742,7 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                         * ONE;
                 }
 
-                vs_effects_emitParticleEvent(temp_s5, temp_s3->unk3 - 1, 0, 0, &sp18);
+                vs_effects_emitParticleEvent(temp_s5, temp_s3->tickEvent - 1, 0, 0, &sp18);
             }
         }
 

@@ -33,16 +33,16 @@ fn state() *v.vs_battle_ActionState {
     return v.g.vs_battle_actionState().*.?;
 }
 
-/// A half of the user actor's unk10 word (its selected target and limb).
+/// A half of the user actor's commandArg1 word (its selected target and limb).
 fn userHalf(high: bool) c_int {
-    const word: u32 = @bitCast(v.g.vs_battle_actors()[state().selection.primaryTarget.target.targetActor].?.unk10.s32);
+    const word: u32 = @bitCast(v.g.vs_battle_actors()[state().selection.primaryTarget.target.targetActor].?.commandArg1.s32);
     return @intCast(if (high) word >> 16 else word & 0xFFFF);
 }
 
 /// orig: vs_battle_collectDirectActionTargets (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Records the action's shape, the user's facing and its range (the user's own for 0xFF), previews it; lists the
 /// actors 0..15 it may target that the range covers (each limb with a part for limb-targeting kinds, else the
-/// body) with their hit previews, then, for kinds that reach objects (0x80), the closed chests (unk10 < 64)
+/// body) with their hit previews, then, for kinds that reach objects (0x80), the closed chests (openedFlag < 64)
 /// inside it (a trapped chest, kind 2 or 3 untouched, carries the user's risk); the list preview; and for an
 /// enemy user, the entry it targeted last (its target and limb, else its target). Camera mode 1.
 pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
@@ -60,8 +60,8 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
     const attacker = psx.get(actors[state().selection.primaryTarget.target.targetActor].?.stats);
     if (spec.rangeX == 0xFF) {
         state().rangeX = psx.getBits(attacker.?, "currentRange");
-        state().rangeY = psx.getBits(attacker.?, "unk39");
-        state().rangeZ = psx.getBits(attacker.?, "unk3A");
+        state().rangeY = psx.getBits(attacker.?, "currentRangeY");
+        state().rangeZ = psx.getBits(attacker.?, "currentRangeZ");
         state().rangeAngle = @as(u8, psx.getBits(attacker.?, "currentAttackShapeAngle")) << 3;
     } else {
         state().rangeX = spec.rangeX;
@@ -73,7 +73,7 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
     if (state().isPlayerAction != 0) {
         c.vs_battle_setSphereVolumes(&state().rangeShape, null, 0, null);
     }
-    const kind = psx.getBits(psx.at(v.g.actions(), action), "unk2_4");
+    const kind = psx.getBits(psx.at(v.g.actions(), action), "category");
     var count: c_int = 0;
     var i: c_int = 0;
     while (i < 16) : (i += 1) { // i < 16
@@ -89,7 +89,7 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
             if (v.g.vs_battle_categoryTargetsBodyParts()[kind] != 0) {
                 var limb: c_int = 0;
                 while (limb < 6) : (limb += 1) { // limb < 6
-                    const part = c.func_800A152C(i, limb, 2);
+                    const part = c.vs_actors_findBoneIndex(i, limb, 2);
                     if (part >= 0) {
                         _ = c.func_800A1B9C(i, limb, @ptrCast(psx.at(&state().previews, count)), 0);
                         if (c.vs_battle_isPointInTargetVolume(@ptrCast(&state().rangeShape), @ptrCast(psx.at(&state().previews, count))) != 0) {
@@ -109,7 +109,7 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
                     psx.at(&@as(*v.actionTargetContextView, @ptrCast(state())).targets, count).limb = -1;
                     psx.at(&state().previews, count).actorId = psx.conv(u8, i);
                     _ = c.vs_battle_previewActionAgainstLimb(action, state().selection.primaryTarget.target.targetActor, i,
-                        psx.getBits(psx.get(actors[@intCast(i)].?.stats).?, "unk36"), &result);
+                        psx.getBits(psx.get(actors[@intCast(i)].?.stats).?, "defaultTargetLimb"), &result);
                     c.vs_battle_populateActionTargetPreview(@ptrCast(psx.at(&state().previews, count)), @ptrCast(&result), @ptrCast(&result.targets[0]));
                     count += 1; // at most 96
                 }

@@ -110,7 +110,7 @@ pub fn vs_battle_updateActorVitals() callconv(.c) c_int {
                             c.vs_battle_updateActorStatusTimers(@ptrCast(stats));
                         }
                         if (stats.currentHP == 0) {
-                            if (actor.?.unk26 == 0) {
+                            if (actor.?.retainAfterDefeat == 0) {
                                 _ = c.vs_battle_beginActorDefeatAnimation(i);
                             } else {
                                 outcome = defeated(i);

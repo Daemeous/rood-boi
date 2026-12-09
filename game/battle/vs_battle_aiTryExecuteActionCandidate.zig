@@ -15,7 +15,7 @@ pub fn vs_battle_aiTryExecuteActionCandidate(context: ?*v.vs_battle_aiState, act
     const ctx = context.?;
     const act = action.?;
     ctx.candidate = act;
-    v.g.D_800F58E0().* = 1;
+    v.g.vs_battle_aiCandidateEngagedThisUpdate().* = 1;
 
     const actor = v.g.vs_actors_actorRecords()[psx.getBits(act, "targetId")];
     if (actor != null and psx.getBits(&actor.?.unk0, "unkA_3") != 0) {

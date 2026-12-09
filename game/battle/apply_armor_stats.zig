@@ -36,7 +36,7 @@ pub fn applyArmorStats(target: ?*v.vs_battle_uiArmor, source: ?*v._armorIntermed
 
     for (0..7) |i| {
         const av = s.equip.affinities[i];
-        t.unk88[i] = 0;
+        t.affinityModifiers[i] = 0;
         t.classAffinityCurrent.affinity[1][i] = psx.conv(i16, av);
         t.classAffinityCurrent.affinity[0][i] = psx.conv(i16, av);
         t.classAffinityBaseline.affinity[i] = psx.conv(u16, av);

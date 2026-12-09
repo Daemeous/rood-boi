@@ -129,15 +129,15 @@ typedef struct {
 
 typedef struct {
     u_int unk0_0 : 1;
-    u_int unk0_1 : 1;
+    u_int isLoadPending : 1;
     u_int unk0_2 : 1;
-    u_int unk0_3 : 3;
+    u_int renderMode : 3;
     u_int unk0_6 : 18;
-    u_int unk0_24 : 8;
+    u_int brightness : 8;
     int unk4;
-    short unk8;
-    short unkA;
-    short unkC;
+    short offsetX;
+    short offsetY;
+    short scaleFixed12;
     char rest[sizeof(gim_t) - 0x10]; /* the rest of the 5BF94.h gim_t this views (three of them in a row) */
 } D_800EB9BC_t;
 _Static_assert(sizeof(D_800EB9BC_t) == sizeof(gim_t), "D_800EB9BC_t != gim_t");
@@ -161,22 +161,22 @@ typedef struct {
     char unk0;
     char unk1;
     char elapsedFrames;
-    char unk3;
+    char durationFrames;
     short windDirection;
-    short unk6;
-    short unk8;
+    short startWindDirection;
+    short deltaWindDirection;
     short unkA;
     short unkC;
     short unkE;
     short intensity;
-    short unk12;
-    short unk14;
+    short startIntensity;
+    short deltaIntensity;
 } vs_event_WeatherTween;
 
 typedef struct {
-    char unk0;
-    char unk1;
-    char unk2[22];
+    char remainingCount;
+    char cursor;
+    char actorIds[22];
 } vs_event_ActorSelection;
 
 typedef struct {
@@ -232,7 +232,7 @@ void vs_actors_anchorPoint(int, int, SVECTOR*, int);
 void vs_event_restoreScriptTextureRectangle(void);
 int vs_event_calcDialogAnchorPlacement(
     SVECTOR* origin, u_char* script, textPlacement* result, u_char direction);
-int func_800B9C58(u_char*, short);
+int vs_battle_script_70_transformColors(u_char*, short);
 void vs_event_buildScriptActorSelection(u_short, vs_event_ActorSelection*);
 u_short vs_event_nextScriptSelectedActor(vs_event_ActorSelection* arg0);
 int vs_event_actorDialogAnchor(int arg0, SVECTOR* arg1);
@@ -240,7 +240,7 @@ void vs_event_setCameraOriginStep(u_short);
 void vs_event_eventFieldCameraOverride(int arg0);
 void vs_event_updateEventCameraOrigin(void);
 void vs_event_updateEventCameraTrack(vs_event_CameraTrack*, vs_event_CameraTrack*);
-void func_800BCFB4(vs_event_CameraTrack*);
+void vs_event_advanceTerrainCameraTrack(vs_event_CameraTrack*);
 void vs_event_restoreEventFieldCamera(short, int);
 int vs_event_eventCameraGroundClearance(MATRIX*);
 void vs_event_updateEventAngleTween(vs_event_AngleTween* arg0);
@@ -266,7 +266,7 @@ int vs_battle_setTextBox(int, char*);
 void vs_effects_screenDistortionAcquireScreenOverlay(void);
 int vs_battle_dismissTextBox(int);
 void vs_effects_requeueTrack(int);
-void func_800F9BC0(int, int);
+void vs_effects_setScreenLensDistortion(int, int);
 int vs_main_getcurrentMusicSlot(void);
 static int _vectorMagnitude(VECTOR*);
 static VECTOR* _copyVector(VECTOR* arg0, VECTOR* arg1);
@@ -592,7 +592,7 @@ int func_800B66E4(u_char* arg0, short arg1);
 
 int vs_event_scriptWaitForEventFile(u_char* arg0, short arg1);
 
-int func_800B6724(u_char* arg0, short arg1);
+int vs_battle_script_0C_waitGimLoad(u_char* arg0, short arg1);
 
 int vs_event_scriptBeginSkippableCutscene(u_char* arg0, short arg1);
 
@@ -620,13 +620,13 @@ int vs_battle_script_buttonPressed(u_char* arg0, short arg1);
 
 int vs_battle_script_loadGim(u_char* arg0, short arg1);
 
-int func_800B7014(u_char* arg0, short arg1);
+int vs_event_scriptSetGimLayerTransform(u_char* arg0, short arg1);
 
-int func_800B70E8(u_char* arg0, short arg1);
+int vs_event_scriptStartGimLayerTween(u_char* arg0, short arg1);
 
-int func_800B71C4(u_char* arg0, short arg1);
+int vs_event_scriptReleaseGimImageSet(u_char* arg0, short arg1);
 
-int func_800B71F4(u_char* arg0, short arg1);
+int vs_event_scriptWaitForGimLayerTweens(u_char* arg0, short arg1);
 
 int vs_battle_script_setStringContextInt(u_char* arg0, short arg1);
 
@@ -634,7 +634,7 @@ int vs_event_scriptSetDialogTransitionDuration(u_char* arg0, short arg1);
 
 int vs_battle_script_selectTextBox(u_char* script, short arg1 __attribute__((unused)));
 
-int func_800B7428(u_char* arg0, short arg1);
+int vs_battle_script_1E_actorDeath(u_char* arg0, short arg1);
 
 int vs_event_scriptStoreActorTile(u_char* arg0, short arg1);
 
@@ -674,13 +674,13 @@ int vs_event_scriptRemoveActorGroup(u_char* arg0, short arg1);
 
 int vs_event_scriptWaitForActorFlags(u_char* arg0);
 
-int func_800B81A0(u_char* arg0, short arg1);
+int vs_event_scriptSetActorTint(u_char* arg0, short arg1);
 
 int vs_event_scriptQueueActorAnimation(u_char* arg0);
 
 int vs_event_scriptRotateActorAxes(u_char* arg0, short arg1);
 
-int func_800B8360(u_char* arg0, short arg1);
+int vs_event_scriptTrackHeadByAngles(u_char* arg0, short arg1);
 
 int vs_event_scriptPlayActorAnimationAtFrame(u_char* arg0);
 
@@ -688,9 +688,9 @@ int vs_event_scriptQueueActorAnimationAtFrame(u_char* arg0);
 
 int vs_event_scriptSetActorIdleAnimation(u_char* arg0, short arg1);
 
-int func_800B8510(u_char* arg0, short arg1);
+int vs_event_scriptTrackHeadTowardActor(u_char* arg0, short arg1);
 
-int func_800B8590(u_char* arg0, short arg1);
+int vs_event_scriptTrackHeadTowardPoint(u_char* arg0, short arg1);
 
 int vs_event_scriptLoadObjectModel(u_char* arg0, short arg1);
 
@@ -700,7 +700,7 @@ int vs_event_scriptReleaseObjectModel(u_char* arg0, short arg1);
 
 int vs_event_scriptSelectObjectTextureBank(u_char* arg0, short arg1);
 
-int func_800B8788(u_char* arg0, short arg1);
+int vs_battle_script_3E_setActorEdgeHighlight(u_char* arg0, short arg1);
 
 int vs_event_scriptSetActorWeaponDrawn(u_char* arg0, short arg1);
 
@@ -732,9 +732,9 @@ int vs_battle_script_setFlag(u_char* arg0, short arg1);
 
 int vs_battle_script_setFlagIfItemInInventory(u_char* arg0, short arg1);
 
-int func_800B91C4(u_char* arg0, short arg1);
+int vs_battle_script_53_forgetZoneEnemies(u_char* arg0, short arg1);
 
-int func_800B91F0(u_char* arg0, short arg1);
+int vs_event_scriptPlayWeaponDrawSound(u_char* arg0, short arg1);
 
 int vs_event_scriptSetNpcUpdatesEnabled(u_char* arg0, short arg1);
 
@@ -742,9 +742,9 @@ int vs_battle_script_setFlagIfButton(u_char* arg0, short arg1);
 
 int vs_event_scriptRestoreActorVitals(u_char* arg0, short arg1);
 
-int func_800B92D0(u_char* arg0, short arg1);
+int vs_battle_script_58_setUiVisible(u_char* arg0, short arg1);
 
-int func_800B92F4(u_char* script, short arg1);
+int vs_event_scriptRunScreenTransitionOrMenu(u_char* script, short arg1);
 
 int vs_event_scriptConfigureTimer(u_char* arg0, short arg1);
 
@@ -758,67 +758,67 @@ int vs_event_scriptWaitForButtonOrTimeout(u_char* arg0, short arg1);
 
 int vs_event_scriptConfigureEasingCurve(u_char* arg0, short arg1);
 
-int func_800B9770(u_char* arg0, short arg1);
+int vs_event_scriptSetMovingPlatformVisibility(u_char* arg0, short arg1);
 
-int func_800B979C(u_char* arg0, short arg1);
+int vs_event_scriptSetBackdropAndTextureDepth(u_char* arg0, short arg1);
 
-int func_800B97E4(u_char* arg0, short arg1);
+int vs_event_scriptSetRoomGeometryDrawMode(u_char* arg0, short arg1);
 
 int vs_event_scriptClearAshleyStatusEffects(u_char* arg0, short arg1);
 
-int func_800B9818(u_char* arg0, short arg1);
+int vs_event_scriptShowRoomGeometryGroup(u_char* arg0, short arg1);
 
-int func_800B983C(u_char* arg0, short arg1);
+int vs_event_scriptHideRoomGeometryGroup(u_char* arg0, short arg1);
 
-int func_800B9860(u_char* arg0, short arg1);
+int vs_event_scriptSwapRoomGeometryGroupFlags(u_char* arg0, short arg1);
 
-int func_800B988C(u_char* arg0, short arg1);
+int vs_battle_script_67_setTileBlocked(u_char* arg0, short arg1);
 
-int func_800B98C0(u_char* arg0, short arg1);
+int vs_event_scriptChangeRoomThroughDoor(u_char* arg0, short arg1);
 
-int func_800B9A40(u_char* arg0, short arg1);
+int vs_event_scriptBeginScreenFadeOut(u_char* arg0, short arg1);
 
-int func_800B9A94(u_char* arg0);
+int vs_event_scriptBeginScreenFadeIn(u_char* arg0);
 
-int func_800B9AC4(u_char* arg0, short arg1);
+int vs_event_scriptSetTransitionWipeAngle(u_char* arg0, short arg1);
 
-int func_800B9AE8(u_char* arg0, short arg1);
+int vs_event_scriptConfigureScreenTransition(u_char* arg0, short arg1);
 
-int func_800B9B18(u_char* arg0, short arg1);
+int vs_event_scriptApplyFieldVisibilityFlags(u_char* arg0, short arg1);
 
-int func_800B9BF8(void);
+int vs_event_scriptWaitForScreenTransition(void);
 
-int func_800B9C18(u_char* arg0, short arg1);
+int vs_battle_script_6F_setUnk(u_char* arg0, short arg1);
 
-int func_800B9C58(u_char* arg0, short arg1);
+int vs_battle_script_70_transformColors(u_char* arg0, short arg1);
 
-int func_800B9D74(u_char* arg0, short arg1);
+int vs_event_scriptStartActorAppearanceTransition(u_char* arg0, short arg1);
 
 int vs_event_scriptSetAshleyBattleMode(u_char* arg0, short arg1);
 
-int func_800B9F28(u_char* arg0, short arg1);
+int vs_event_scriptSetTiledBackgroundEnabled(u_char* arg0, short arg1);
 
-int func_800B9F4C(u_char* arg0, short arg1);
+int vs_event_scriptQueueTiledBackground(u_char* arg0, short arg1);
 
-int func_800B9F70(u_char* arg0, short arg1);
+int vs_event_scriptWaitForTiledBackground(u_char* arg0, short arg1);
 
-int func_800B9F90(u_char* arg0, short arg1);
+int vs_event_scriptReleaseTiledBackground(u_char* arg0, short arg1);
 
-int func_800B9FC0(u_char* arg0, short arg1);
+int vs_event_scriptSetRoomWeatherTween(u_char* arg0, short arg1);
 
-int func_800BA0E4(u_char* arg0, short arg1);
+int vs_event_scriptSetWeatherVariation(u_char* arg0, short arg1);
 
-int func_800BA108(u_char* arg0, short arg1);
+int vs_battle_script_7A_setParticleEffectSoundScripted(u_char* arg0, short arg1);
 
-int func_800BA194(u_char* arg0, short arg1);
+int vs_event_scriptControlRoomEffect(u_char* arg0, short arg1);
 
-int func_800BA218(u_char* arg0, short arg1);
+int vs_event_scriptSetRoomBackgroundOffset(u_char* arg0, short arg1);
 
-int func_800BA264(u_char* arg0, short arg1);
+int vs_event_scriptSetFirstPersonViewDisabled(u_char* arg0, short arg1);
 
-int func_800BA288(u_char* arg0, short arg1);
+int vs_event_scriptAddRoomGeometryDepthBias(u_char* arg0, short arg1);
 
-int func_800BA2B4(u_char* arg0, short arg1);
+int vs_event_scriptSetBackgroundParallaxScale(u_char* arg0, short arg1);
 
 int vs_event_scriptPlaySoundCommand(u_char* arg0);
 
@@ -856,7 +856,7 @@ int vs_event_commandSlideMusicPitch(u_char* arg0, short arg1);
 
 int vs_event_commandStopMusic(u_char* arg0, short arg1);
 
-int func_800BA6E0(u_char* arg0, short arg1);
+int vs_battle_script_97_waitMusicSilent(u_char* arg0, short arg1);
 
 int vs_event_commandPushMusicState(u_char* arg0, short arg1);
 
@@ -868,15 +868,15 @@ int vs_battle_script_processSoundQueue(u_char* arg0, short arg1);
 
 int vs_event_commandWaitMusicTimer(u_char* arg0, short arg1);
 
-int func_800BA800(u_char* arg0, short arg1);
+int vs_battle_script_9B_rampSfxPitch(u_char* arg0, short arg1);
 
-int func_800BA848(u_char* arg0, short arg1);
+int vs_battle_script_9C_rampSfxPan(u_char* arg0, short arg1);
 
-int func_800BA890(u_char* arg0, short arg1);
+int vs_battle_script_9F_queueMusic(u_char* arg0, short arg1);
 
 int vs_event_commandPlayActorEffect(u_char* arg0, short arg1);
 
-int func_800BA90C(u_char* arg0, short arg1);
+int vs_event_scriptReleaseEffectTrigger(u_char* arg0, short arg1);
 
 int vs_event_commandWaitEffectState(u_char* arg0, short arg1);
 
@@ -898,7 +898,7 @@ int vs_event_commandSetEnteredDoor(u_char* arg0, short arg1);
 
 int vs_event_commandStoreActorRangeBearing(u_char* arg0, short arg1);
 
-int func_800BAD78(u_char* arg0, short arg1);
+int vs_event_scriptSetSelectedActorsLogic(u_char* arg0, short arg1);
 
 int vs_event_commandAwardMiscLoot(u_char* arg0);
 
@@ -912,7 +912,7 @@ int vs_battle_script_specialOp(u_char* arg0, short arg1);
 
 int vs_event_commandWaitScreenEffectLoad(u_char* arg0, short arg1);
 
-int func_800BB2B8(u_char* arg0, short arg1);
+int vs_event_scriptStartScreenEffect(u_char* arg0, short arg1);
 
 int vs_event_commandLoadScreenEffects(u_char* arg0, short arg1);
 
@@ -920,17 +920,17 @@ int func_800BB304(u_char* arg0, short arg1);
 
 int vs_event_commandFreeScreenEffects(u_char* arg0, short arg1);
 
-int func_800BB33C(u_char* arg0, short arg1);
+int vs_event_scriptStopCameraMotion(u_char* arg0, short arg1);
 
-int func_800BB35C(u_char* arg0, short arg1);
+int vs_event_scriptSetCameraFollowing(u_char* arg0, short arg1);
 
-int func_800BB38C(u_char* arg0, short arg1);
+int vs_event_scriptSetCameraOriginActor(u_char* arg0, short arg1);
 
-int func_800BB3BC(u_char* arg0, short arg1);
+int vs_event_scriptRestoreFieldCamera(u_char* arg0, short arg1);
 
-int func_800BB41C(u_char* arg0, short arg1);
+int vs_event_scriptWaitForCameraTracks(u_char* arg0, short arg1);
 
-int func_800BB450(u_char* arg0, short arg1);
+int vs_event_scriptSetFramebufferEffectEnabled(u_char* arg0, short arg1);
 
 int vs_event_commandWaitFrames(u_char* arg0, short arg1);
 
@@ -979,29 +979,29 @@ void vs_battle_applyCameraState(void);
 
 void vs_event_restoreEventFieldCamera(short arg0, int arg1);
 
-int func_800BC2E8(u_char* script, short unused);
+int vs_event_scriptMoveCameraTrack(u_char* script, short unused);
 
 void vs_event_updateEventCameraTracks(void);
 
 void vs_event_updateEventCameraTrack(vs_event_CameraTrack* c, vs_event_CameraTrack* other);
 
-void func_800BCFB4(vs_event_CameraTrack* c);
+void vs_event_advanceTerrainCameraTrack(vs_event_CameraTrack* c);
 
 int vs_event_eventCameraGroundClearance(MATRIX* arg0);
 
-int func_800BD444(u_char* arg0, short arg1);
+int vs_event_scriptSetCameraAngleTrack(u_char* arg0, short arg1);
 
 void vs_event_updateEventAngleTween(vs_event_AngleTween* arg0);
 
 int vs_event_eventCameraCompletionMask(void);
 
-int func_800BD6C4(u_char* script, short arg1);
+int vs_event_scriptSetFramebufferEffect(u_char* script, short arg1);
 
 void vs_event_updateEventScreenTransforms(void);
 
 int vs_event_updateEventTripleTween(vs_event_TripleTween* arg0);
 
-int func_800BDC9C(u_char* script, short arg1);
+int vs_event_scriptSetCameraProjectionAndShake(u_char* script, short arg1);
 
 void vs_event_updateEventLensTween(vs_event_LensTween* arg0);
 
@@ -1138,7 +1138,7 @@ int pc_event_func_800BAB14(u_char* script, short slot);
 int pc_event_func_800BADE0(u_char* script, short slot);
 int vs_battle_invalidOpcode(u_char* script, short slot);
 int vs_event_scriptWaitForEventFile(u_char* script, short slot);
-int func_800B6724(u_char* script, short slot);
+int vs_battle_script_0C_waitGimLoad(u_char* script, short slot);
 int vs_event_scriptBeginSkippableCutscene(u_char* script, short slot);
 int vs_event_scriptEndCutsceneAndJump(u_char* script, short slot);
 int vs_event_scriptEndCutscene(u_char* script, short slot);
@@ -1149,14 +1149,14 @@ int vs_event_scriptInitActorDialogBox(u_char* script, short slot);
 int vs_event_scriptWaitForDialogDismissal(u_char* script, short slot);
 int vs_battle_script_buttonPressed(u_char* script, short slot);
 int vs_battle_script_loadGim(u_char* script, short slot);
-int func_800B7014(u_char* script, short slot);
-int func_800B70E8(u_char* script, short slot);
-int func_800B71C4(u_char* script, short slot);
-int func_800B71F4(u_char* script, short slot);
+int vs_event_scriptSetGimLayerTransform(u_char* script, short slot);
+int vs_event_scriptStartGimLayerTween(u_char* script, short slot);
+int vs_event_scriptReleaseGimImageSet(u_char* script, short slot);
+int vs_event_scriptWaitForGimLayerTweens(u_char* script, short slot);
 int vs_battle_script_setStringContextInt(u_char* script, short slot);
 int vs_battle_script_selectTextBox(u_char* script, short slot);
 int vs_event_scriptSetDialogTransitionDuration(u_char* script, short slot);
-int func_800B7428(u_char* script, short slot);
+int vs_battle_script_1E_actorDeath(u_char* script, short slot);
 int vs_event_scriptStoreActorTile(u_char* script, short slot);
 int vs_event_scriptSpawnActor(u_char* script, short slot);
 int vs_event_scriptNavigateActorToTile(u_char* script, short slot);
@@ -1173,17 +1173,17 @@ int vs_event_scriptFaceOtherActor(u_char* script, short slot);
 int vs_event_scriptFaceTile(u_char* script, short slot);
 int vs_event_scriptScaleActor(u_char* script, short slot);
 int vs_event_scriptRemoveActorGroup(u_char* script, short slot);
-int func_800B81A0(u_char* script, short slot);
+int vs_event_scriptSetActorTint(u_char* script, short slot);
 int vs_event_scriptRotateActorAxes(u_char* script, short slot);
-int func_800B8360(u_char* script, short slot);
+int vs_event_scriptTrackHeadByAngles(u_char* script, short slot);
 int vs_event_scriptSetActorIdleAnimation(u_char* script, short slot);
-int func_800B8510(u_char* script, short slot);
-int func_800B8590(u_char* script, short slot);
+int vs_event_scriptTrackHeadTowardActor(u_char* script, short slot);
+int vs_event_scriptTrackHeadTowardPoint(u_char* script, short slot);
 int vs_event_scriptLoadObjectModel(u_char* script, short slot);
 int vs_event_scriptWaitForObjectLoad(u_char* script, short slot);
 int vs_event_scriptReleaseObjectModel(u_char* script, short slot);
 int vs_event_scriptSelectObjectTextureBank(u_char* script, short slot);
-int func_800B8788(u_char* script, short slot);
+int vs_battle_script_3E_setActorEdgeHighlight(u_char* script, short slot);
 int vs_event_scriptSetActorWeaponDrawn(u_char* script, short slot);
 int vs_battle_script_jumpFwdIfFlag(u_char* script, short slot);
 int vs_battle_script_jumpFwdIfFlags(u_char* script, short slot);
@@ -1200,48 +1200,48 @@ int vs_battle_script_jumpFwd3(u_char* script, short slot);
 int vs_battle_script_setFlagImm(u_char* script, short slot);
 int vs_battle_script_setFlag(u_char* script, short slot);
 int vs_battle_script_setFlagIfItemInInventory(u_char* script, short slot);
-int func_800B91C4(u_char* script, short slot);
-int func_800B91F0(u_char* script, short slot);
+int vs_battle_script_53_forgetZoneEnemies(u_char* script, short slot);
+int vs_event_scriptPlayWeaponDrawSound(u_char* script, short slot);
 int vs_event_scriptSetNpcUpdatesEnabled(u_char* script, short slot);
 int vs_battle_script_setFlagIfButton(u_char* script, short slot);
 int vs_event_scriptRestoreActorVitals(u_char* script, short slot);
-int func_800B92D0(u_char* script, short slot);
-int func_800B92F4(u_char* script, short slot);
+int vs_battle_script_58_setUiVisible(u_char* script, short slot);
+int vs_event_scriptRunScreenTransitionOrMenu(u_char* script, short slot);
 int vs_event_scriptConfigureTimer(u_char* script, short slot);
 int vs_event_scriptSetDialogSpeaker(u_char* script, short slot);
 int vs_event_scriptSetActorEquipmentModels(u_char* script, short slot);
 int vs_event_scriptSetActorYawOscillation(u_char* script, short slot);
 int vs_event_scriptWaitForButtonOrTimeout(u_char* script, short slot);
 int vs_event_scriptConfigureEasingCurve(u_char* script, short slot);
-int func_800B9770(u_char* script, short slot);
-int func_800B979C(u_char* script, short slot);
-int func_800B97E4(u_char* script, short slot);
+int vs_event_scriptSetMovingPlatformVisibility(u_char* script, short slot);
+int vs_event_scriptSetBackdropAndTextureDepth(u_char* script, short slot);
+int vs_event_scriptSetRoomGeometryDrawMode(u_char* script, short slot);
 int vs_event_scriptClearAshleyStatusEffects(u_char* script, short slot);
-int func_800B9818(u_char* script, short slot);
-int func_800B983C(u_char* script, short slot);
-int func_800B9860(u_char* script, short slot);
-int func_800B988C(u_char* script, short slot);
-int func_800B98C0(u_char* script, short slot);
-int func_800B9A40(u_char* script, short slot);
-int func_800B9AC4(u_char* script, short slot);
-int func_800B9AE8(u_char* script, short slot);
-int func_800B9B18(u_char* script, short slot);
-int func_800B9C18(u_char* script, short slot);
-int func_800B9C58(u_char* script, short slot);
-int func_800B9D74(u_char* script, short slot);
+int vs_event_scriptShowRoomGeometryGroup(u_char* script, short slot);
+int vs_event_scriptHideRoomGeometryGroup(u_char* script, short slot);
+int vs_event_scriptSwapRoomGeometryGroupFlags(u_char* script, short slot);
+int vs_battle_script_67_setTileBlocked(u_char* script, short slot);
+int vs_event_scriptChangeRoomThroughDoor(u_char* script, short slot);
+int vs_event_scriptBeginScreenFadeOut(u_char* script, short slot);
+int vs_event_scriptSetTransitionWipeAngle(u_char* script, short slot);
+int vs_event_scriptConfigureScreenTransition(u_char* script, short slot);
+int vs_event_scriptApplyFieldVisibilityFlags(u_char* script, short slot);
+int vs_battle_script_6F_setUnk(u_char* script, short slot);
+int vs_battle_script_70_transformColors(u_char* script, short slot);
+int vs_event_scriptStartActorAppearanceTransition(u_char* script, short slot);
 int vs_event_scriptSetAshleyBattleMode(u_char* script, short slot);
-int func_800B9F28(u_char* script, short slot);
-int func_800B9F4C(u_char* script, short slot);
-int func_800B9F70(u_char* script, short slot);
-int func_800B9F90(u_char* script, short slot);
-int func_800B9FC0(u_char* script, short slot);
-int func_800BA0E4(u_char* script, short slot);
-int func_800BA194(u_char* script, short slot);
-int func_800BA108(u_char* script, short slot);
-int func_800BA218(u_char* script, short slot);
-int func_800BA264(u_char* script, short slot);
-int func_800BA288(u_char* script, short slot);
-int func_800BA2B4(u_char* script, short slot);
+int vs_event_scriptSetTiledBackgroundEnabled(u_char* script, short slot);
+int vs_event_scriptQueueTiledBackground(u_char* script, short slot);
+int vs_event_scriptWaitForTiledBackground(u_char* script, short slot);
+int vs_event_scriptReleaseTiledBackground(u_char* script, short slot);
+int vs_event_scriptSetRoomWeatherTween(u_char* script, short slot);
+int vs_event_scriptSetWeatherVariation(u_char* script, short slot);
+int vs_event_scriptControlRoomEffect(u_char* script, short slot);
+int vs_battle_script_7A_setParticleEffectSoundScripted(u_char* script, short slot);
+int vs_event_scriptSetRoomBackgroundOffset(u_char* script, short slot);
+int vs_event_scriptSetFirstPersonViewDisabled(u_char* script, short slot);
+int vs_event_scriptAddRoomGeometryDepthBias(u_char* script, short slot);
+int vs_event_scriptSetBackgroundParallaxScale(u_char* script, short slot);
 int vs_event_commandPlayActorSfx(u_char* script, short slot);
 int vs_event_commandSlideSfxVolume(u_char* script, short slot);
 int vs_event_commandStopAllSfx(u_char* script, short slot);
@@ -1258,17 +1258,17 @@ int vs_event_commandSlideMusicVolume(u_char* script, short slot);
 int vs_event_commandSlideMusicTempo(u_char* script, short slot);
 int vs_event_commandSlideMusicPitch(u_char* script, short slot);
 int vs_event_commandStopMusic(u_char* script, short slot);
-int func_800BA6E0(u_char* script, short slot);
+int vs_battle_script_97_waitMusicSilent(u_char* script, short slot);
 int vs_event_commandPushMusicState(u_char* script, short slot);
 int vs_battle_script_clearMusicLoadSlot(u_char* script, short slot);
 int vs_event_commandWaitMusicTimer(u_char* script, short slot);
-int func_800BA800(u_char* script, short slot);
-int func_800BA848(u_char* script, short slot);
+int vs_battle_script_9B_rampSfxPitch(u_char* script, short slot);
+int vs_battle_script_9C_rampSfxPan(u_char* script, short slot);
 int vs_battle_script_loadSoundFile2(u_char* script, short slot);
 int vs_battle_script_processSoundQueue(u_char* script, short slot);
-int func_800BA890(u_char* script, short slot);
+int vs_battle_script_9F_queueMusic(u_char* script, short slot);
 int vs_event_commandPlayActorEffect(u_char* script, short slot);
-int func_800BA90C(u_char* script, short slot);
+int vs_event_scriptReleaseEffectTrigger(u_char* script, short slot);
 int vs_event_commandWaitEffectState(u_char* script, short slot);
 int vs_event_commandYieldEffectRelease(u_char* script, short slot);
 int vs_event_commandWaitEffectContinuation(u_char* script, short slot);
@@ -1278,25 +1278,25 @@ int vs_event_commandSetMusicJumpThreshold(u_char* script, short slot);
 int vs_event_commandSetActorTrail(u_char* script, short slot);
 int vs_event_commandSetEnteredDoor(u_char* script, short slot);
 int vs_event_commandStoreActorRangeBearing(u_char* script, short slot);
-int func_800BAD78(u_char* script, short slot);
+int vs_event_scriptSetSelectedActorsLogic(u_char* script, short slot);
 int vs_event_commandConsumeMiscItem(u_char* script, short slot);
 int vs_event_commandStoreActorDistance(u_char* script, short slot);
 int vs_battle_script_specialOp(u_char* script, short slot);
 int vs_event_commandWaitScreenEffectLoad(u_char* script, short slot);
-int func_800BD6C4(u_char* script, short slot);
-int func_800BB2B8(u_char* script, short slot);
+int vs_event_scriptSetFramebufferEffect(u_char* script, short slot);
+int vs_event_scriptStartScreenEffect(u_char* script, short slot);
 int vs_event_commandLoadScreenEffects(u_char* script, short slot);
 int func_800BB304(u_char* script, short slot);
 int vs_event_commandFreeScreenEffects(u_char* script, short slot);
-int func_800BC2E8(u_char* script, short slot);
-int func_800BB33C(u_char* script, short slot);
-int func_800BB35C(u_char* script, short slot);
-int func_800BB41C(u_char* script, short slot);
-int func_800BB450(u_char* script, short slot);
-int func_800BD444(u_char* script, short slot);
-int func_800BB38C(u_char* script, short slot);
-int func_800BB3BC(u_char* script, short slot);
-int func_800BDC9C(u_char* script, short slot);
+int vs_event_scriptMoveCameraTrack(u_char* script, short slot);
+int vs_event_scriptStopCameraMotion(u_char* script, short slot);
+int vs_event_scriptSetCameraFollowing(u_char* script, short slot);
+int vs_event_scriptWaitForCameraTracks(u_char* script, short slot);
+int vs_event_scriptSetFramebufferEffectEnabled(u_char* script, short slot);
+int vs_event_scriptSetCameraAngleTrack(u_char* script, short slot);
+int vs_event_scriptSetCameraOriginActor(u_char* script, short slot);
+int vs_event_scriptRestoreFieldCamera(u_char* script, short slot);
+int vs_event_scriptSetCameraProjectionAndShake(u_char* script, short slot);
 int vs_event_commandWaitFrames(u_char* script, short slot);
 int vs_event_commandSetTickSpeed(u_char* script, short slot);
 int vs_battle_script_playMenuSelectSfx(u_char* script, short slot);
@@ -1319,7 +1319,7 @@ int (*_opcodeFunctionTable[256])(u_char*, short) = {
     vs_battle_invalidOpcode, /* 0x09 */
     vs_event_scriptWaitForEventFile, /* 0x0a */
     vs_battle_invalidOpcode, /* 0x0b */
-    func_800B6724, /* 0x0c */
+    vs_battle_script_0C_waitGimLoad, /* 0x0c */
     vs_event_scriptBeginSkippableCutscene, /* 0x0d */
     vs_event_scriptEndCutsceneAndJump, /* 0x0e */
     vs_event_scriptEndCutscene, /* 0x0f */
@@ -1330,14 +1330,14 @@ int (*_opcodeFunctionTable[256])(u_char*, short) = {
     vs_event_scriptWaitForDialogDismissal, /* 0x14 */
     vs_battle_script_buttonPressed, /* 0x15 */
     vs_battle_script_loadGim, /* 0x16 */
-    func_800B7014, /* 0x17 */
-    func_800B70E8, /* 0x18 */
-    func_800B71C4, /* 0x19 */
-    func_800B71F4, /* 0x1a */
+    vs_event_scriptSetGimLayerTransform, /* 0x17 */
+    vs_event_scriptStartGimLayerTween, /* 0x18 */
+    vs_event_scriptReleaseGimImageSet, /* 0x19 */
+    vs_event_scriptWaitForGimLayerTweens, /* 0x1a */
     vs_battle_script_setStringContextInt, /* 0x1b */
     vs_battle_script_selectTextBox, /* 0x1c */
     vs_event_scriptSetDialogTransitionDuration, /* 0x1d */
-    func_800B7428, /* 0x1e */
+    vs_battle_script_1E_actorDeath, /* 0x1e */
     vs_event_scriptStoreActorTile, /* 0x1f */
     vs_event_scriptSpawnActor, /* 0x20 */
     vs_event_scriptNavigateActorToTile, /* 0x21 */
@@ -1356,20 +1356,20 @@ int (*_opcodeFunctionTable[256])(u_char*, short) = {
     vs_event_scriptScaleActor, /* 0x2e */
     vs_event_scriptRemoveActorGroup, /* 0x2f */
     pc_event_func_800B810C, /* 0x30 */
-    func_800B81A0, /* 0x31 */
+    vs_event_scriptSetActorTint, /* 0x31 */
     pc_event_func_800B822C, /* 0x32 */
     vs_event_scriptRotateActorAxes, /* 0x33 */
-    func_800B8360, /* 0x34 */
+    vs_event_scriptTrackHeadByAngles, /* 0x34 */
     pc_event_func_800B83D4, /* 0x35 */
     pc_event_func_800B8438, /* 0x36 */
     vs_event_scriptSetActorIdleAnimation, /* 0x37 */
-    func_800B8510, /* 0x38 */
-    func_800B8590, /* 0x39 */
+    vs_event_scriptTrackHeadTowardActor, /* 0x38 */
+    vs_event_scriptTrackHeadTowardPoint, /* 0x39 */
     vs_event_scriptLoadObjectModel, /* 0x3a */
     vs_event_scriptWaitForObjectLoad, /* 0x3b */
     vs_event_scriptReleaseObjectModel, /* 0x3c */
     vs_event_scriptSelectObjectTextureBank, /* 0x3d */
-    func_800B8788, /* 0x3e */
+    vs_battle_script_3E_setActorEdgeHighlight, /* 0x3e */
     vs_event_scriptSetActorWeaponDrawn, /* 0x3f */
     vs_battle_script_jumpFwdIfFlag, /* 0x40 */
     vs_battle_script_jumpFwdIfFlags, /* 0x41 */
@@ -1390,50 +1390,50 @@ int (*_opcodeFunctionTable[256])(u_char*, short) = {
     vs_battle_script_setFlagImm, /* 0x50 */
     vs_battle_script_setFlag, /* 0x51 */
     vs_battle_script_setFlagIfItemInInventory, /* 0x52 */
-    func_800B91C4, /* 0x53 */
-    func_800B91F0, /* 0x54 */
+    vs_battle_script_53_forgetZoneEnemies, /* 0x53 */
+    vs_event_scriptPlayWeaponDrawSound, /* 0x54 */
     vs_event_scriptSetNpcUpdatesEnabled, /* 0x55 */
     vs_battle_script_setFlagIfButton, /* 0x56 */
     vs_event_scriptRestoreActorVitals, /* 0x57 */
-    func_800B92D0, /* 0x58 */
-    func_800B92F4, /* 0x59 */
+    vs_battle_script_58_setUiVisible, /* 0x58 */
+    vs_event_scriptRunScreenTransitionOrMenu, /* 0x59 */
     vs_event_scriptConfigureTimer, /* 0x5a */
     vs_event_scriptSetDialogSpeaker, /* 0x5b */
     vs_event_scriptSetActorEquipmentModels, /* 0x5c */
     vs_event_scriptSetActorYawOscillation, /* 0x5d */
     vs_event_scriptWaitForButtonOrTimeout, /* 0x5e */
     vs_event_scriptConfigureEasingCurve, /* 0x5f */
-    func_800B9770, /* 0x60 */
-    func_800B979C, /* 0x61 */
-    func_800B97E4, /* 0x62 */
+    vs_event_scriptSetMovingPlatformVisibility, /* 0x60 */
+    vs_event_scriptSetBackdropAndTextureDepth, /* 0x61 */
+    vs_event_scriptSetRoomGeometryDrawMode, /* 0x62 */
     vs_event_scriptClearAshleyStatusEffects, /* 0x63 */
-    func_800B9818, /* 0x64 */
-    func_800B983C, /* 0x65 */
-    func_800B9860, /* 0x66 */
-    func_800B988C, /* 0x67 */
-    func_800B98C0, /* 0x68 */
-    func_800B9A40, /* 0x69 */
+    vs_event_scriptShowRoomGeometryGroup, /* 0x64 */
+    vs_event_scriptHideRoomGeometryGroup, /* 0x65 */
+    vs_event_scriptSwapRoomGeometryGroupFlags, /* 0x66 */
+    vs_battle_script_67_setTileBlocked, /* 0x67 */
+    vs_event_scriptChangeRoomThroughDoor, /* 0x68 */
+    vs_event_scriptBeginScreenFadeOut, /* 0x69 */
     pc_event_func_800B9A94, /* 0x6a */
-    func_800B9AC4, /* 0x6b */
-    func_800B9AE8, /* 0x6c */
-    func_800B9B18, /* 0x6d */
+    vs_event_scriptSetTransitionWipeAngle, /* 0x6b */
+    vs_event_scriptConfigureScreenTransition, /* 0x6c */
+    vs_event_scriptApplyFieldVisibilityFlags, /* 0x6d */
     pc_event_func_800B9BF8, /* 0x6e */
-    func_800B9C18, /* 0x6f */
-    func_800B9C58, /* 0x70 */
-    func_800B9D74, /* 0x71 */
+    vs_battle_script_6F_setUnk, /* 0x6f */
+    vs_battle_script_70_transformColors, /* 0x70 */
+    vs_event_scriptStartActorAppearanceTransition, /* 0x71 */
     vs_event_scriptSetAshleyBattleMode, /* 0x72 */
-    func_800B9F28, /* 0x73 */
-    func_800B9F4C, /* 0x74 */
-    func_800B9F70, /* 0x75 */
-    func_800B9F90, /* 0x76 */
-    func_800B9FC0, /* 0x77 */
-    func_800BA0E4, /* 0x78 */
-    func_800BA194, /* 0x79 */
-    func_800BA108, /* 0x7a */
-    func_800BA218, /* 0x7b */
-    func_800BA264, /* 0x7c */
-    func_800BA288, /* 0x7d */
-    func_800BA2B4, /* 0x7e */
+    vs_event_scriptSetTiledBackgroundEnabled, /* 0x73 */
+    vs_event_scriptQueueTiledBackground, /* 0x74 */
+    vs_event_scriptWaitForTiledBackground, /* 0x75 */
+    vs_event_scriptReleaseTiledBackground, /* 0x76 */
+    vs_event_scriptSetRoomWeatherTween, /* 0x77 */
+    vs_event_scriptSetWeatherVariation, /* 0x78 */
+    vs_event_scriptControlRoomEffect, /* 0x79 */
+    vs_battle_script_7A_setParticleEffectSoundScripted, /* 0x7a */
+    vs_event_scriptSetRoomBackgroundOffset, /* 0x7b */
+    vs_event_scriptSetFirstPersonViewDisabled, /* 0x7c */
+    vs_event_scriptAddRoomGeometryDepthBias, /* 0x7d */
+    vs_event_scriptSetBackgroundParallaxScale, /* 0x7e */
     vs_battle_invalidOpcode, /* 0x7f */
     pc_event_func_800BA2E0, /* 0x80 */
     vs_event_commandPlayActorSfx, /* 0x81 */
@@ -1458,17 +1458,17 @@ int (*_opcodeFunctionTable[256])(u_char*, short) = {
     vs_event_commandSlideMusicTempo, /* 0x94 */
     vs_event_commandSlideMusicPitch, /* 0x95 */
     vs_event_commandStopMusic, /* 0x96 */
-    func_800BA6E0, /* 0x97 */
+    vs_battle_script_97_waitMusicSilent, /* 0x97 */
     vs_event_commandPushMusicState, /* 0x98 */
     vs_battle_script_clearMusicLoadSlot, /* 0x99 */
     vs_event_commandWaitMusicTimer, /* 0x9a */
-    func_800BA800, /* 0x9b */
-    func_800BA848, /* 0x9c */
+    vs_battle_script_9B_rampSfxPitch, /* 0x9b */
+    vs_battle_script_9C_rampSfxPan, /* 0x9c */
     vs_battle_script_loadSoundFile2, /* 0x9d */
     vs_battle_script_processSoundQueue, /* 0x9e */
-    func_800BA890, /* 0x9f */
+    vs_battle_script_9F_queueMusic, /* 0x9f */
     vs_event_commandPlayActorEffect, /* 0xa0 */
-    func_800BA90C, /* 0xa1 */
+    vs_event_scriptReleaseEffectTrigger, /* 0xa1 */
     vs_event_commandWaitEffectState, /* 0xa2 */
     vs_event_commandYieldEffectRelease, /* 0xa3 */
     vs_event_commandWaitEffectContinuation, /* 0xa4 */
@@ -1486,67 +1486,67 @@ int (*_opcodeFunctionTable[256])(u_char*, short) = {
     vs_battle_invalidOpcode, /* 0xb0 */
     vs_event_commandSetEnteredDoor, /* 0xb1 */
     vs_event_commandStoreActorRangeBearing, /* 0xb2 */
-    func_800BAD78, /* 0xb3 */
+    vs_event_scriptSetSelectedActorsLogic, /* 0xb3 */
     pc_event_func_800BADE0, /* 0xb4 */
     vs_event_commandConsumeMiscItem, /* 0xb5 */
     vs_event_commandStoreActorDistance, /* 0xb6 */
     vs_battle_script_specialOp, /* 0xb7 */
     vs_event_commandWaitScreenEffectLoad, /* 0xb8 */
-    func_800BD6C4, /* 0xb9 */
-    func_800BD6C4, /* 0xba */
-    func_800BB2B8, /* 0xbb */
+    vs_event_scriptSetFramebufferEffect, /* 0xb9 */
+    vs_event_scriptSetFramebufferEffect, /* 0xba */
+    vs_event_scriptStartScreenEffect, /* 0xbb */
     vs_event_commandLoadScreenEffects, /* 0xbc */
     func_800BB304, /* 0xbd */
     vs_event_commandFreeScreenEffects, /* 0xbe */
-    func_800BD6C4, /* 0xbf */
-    func_800BC2E8, /* 0xc0 */
-    func_800BC2E8, /* 0xc1 */
-    func_800BC2E8, /* 0xc2 */
-    func_800BC2E8, /* 0xc3 */
-    func_800BC2E8, /* 0xc4 */
-    func_800BC2E8, /* 0xc5 */
+    vs_event_scriptSetFramebufferEffect, /* 0xbf */
+    vs_event_scriptMoveCameraTrack, /* 0xc0 */
+    vs_event_scriptMoveCameraTrack, /* 0xc1 */
+    vs_event_scriptMoveCameraTrack, /* 0xc2 */
+    vs_event_scriptMoveCameraTrack, /* 0xc3 */
+    vs_event_scriptMoveCameraTrack, /* 0xc4 */
+    vs_event_scriptMoveCameraTrack, /* 0xc5 */
     vs_battle_invalidOpcode, /* 0xc6 */
-    func_800BC2E8, /* 0xc7 */
-    func_800BC2E8, /* 0xc8 */
-    func_800BC2E8, /* 0xc9 */
-    func_800BC2E8, /* 0xca */
-    func_800BC2E8, /* 0xcb */
+    vs_event_scriptMoveCameraTrack, /* 0xc7 */
+    vs_event_scriptMoveCameraTrack, /* 0xc8 */
+    vs_event_scriptMoveCameraTrack, /* 0xc9 */
+    vs_event_scriptMoveCameraTrack, /* 0xca */
+    vs_event_scriptMoveCameraTrack, /* 0xcb */
     vs_battle_invalidOpcode, /* 0xcc */
     vs_battle_invalidOpcode, /* 0xcd */
     vs_battle_invalidOpcode, /* 0xce */
     vs_battle_invalidOpcode, /* 0xcf */
-    func_800BC2E8, /* 0xd0 */
-    func_800BC2E8, /* 0xd1 */
-    func_800BC2E8, /* 0xd2 */
-    func_800BC2E8, /* 0xd3 */
-    func_800BC2E8, /* 0xd4 */
-    func_800BC2E8, /* 0xd5 */
+    vs_event_scriptMoveCameraTrack, /* 0xd0 */
+    vs_event_scriptMoveCameraTrack, /* 0xd1 */
+    vs_event_scriptMoveCameraTrack, /* 0xd2 */
+    vs_event_scriptMoveCameraTrack, /* 0xd3 */
+    vs_event_scriptMoveCameraTrack, /* 0xd4 */
+    vs_event_scriptMoveCameraTrack, /* 0xd5 */
     vs_battle_invalidOpcode, /* 0xd6 */
-    func_800BC2E8, /* 0xd7 */
-    func_800BC2E8, /* 0xd8 */
-    func_800BC2E8, /* 0xd9 */
-    func_800BC2E8, /* 0xda */
-    func_800BC2E8, /* 0xdb */
+    vs_event_scriptMoveCameraTrack, /* 0xd7 */
+    vs_event_scriptMoveCameraTrack, /* 0xd8 */
+    vs_event_scriptMoveCameraTrack, /* 0xd9 */
+    vs_event_scriptMoveCameraTrack, /* 0xda */
+    vs_event_scriptMoveCameraTrack, /* 0xdb */
     vs_battle_invalidOpcode, /* 0xdc */
     vs_battle_invalidOpcode, /* 0xdd */
-    func_800BB33C, /* 0xde */
-    func_800BB35C, /* 0xdf */
-    func_800BB41C, /* 0xe0 */
-    func_800BB450, /* 0xe1 */
-    func_800BD444, /* 0xe2 */
-    func_800BD444, /* 0xe3 */
-    func_800BD6C4, /* 0xe4 */
-    func_800BD6C4, /* 0xe5 */
-    func_800BD6C4, /* 0xe6 */
-    func_800BD6C4, /* 0xe7 */
-    func_800BB38C, /* 0xe8 */
-    func_800BB3BC, /* 0xe9 */
-    func_800BDC9C, /* 0xea */
-    func_800BDC9C, /* 0xeb */
-    func_800BDC9C, /* 0xec */
-    func_800BD6C4, /* 0xed */
-    func_800BDC9C, /* 0xee */
-    func_800BDC9C, /* 0xef */
+    vs_event_scriptStopCameraMotion, /* 0xde */
+    vs_event_scriptSetCameraFollowing, /* 0xdf */
+    vs_event_scriptWaitForCameraTracks, /* 0xe0 */
+    vs_event_scriptSetFramebufferEffectEnabled, /* 0xe1 */
+    vs_event_scriptSetCameraAngleTrack, /* 0xe2 */
+    vs_event_scriptSetCameraAngleTrack, /* 0xe3 */
+    vs_event_scriptSetFramebufferEffect, /* 0xe4 */
+    vs_event_scriptSetFramebufferEffect, /* 0xe5 */
+    vs_event_scriptSetFramebufferEffect, /* 0xe6 */
+    vs_event_scriptSetFramebufferEffect, /* 0xe7 */
+    vs_event_scriptSetCameraOriginActor, /* 0xe8 */
+    vs_event_scriptRestoreFieldCamera, /* 0xe9 */
+    vs_event_scriptSetCameraProjectionAndShake, /* 0xea */
+    vs_event_scriptSetCameraProjectionAndShake, /* 0xeb */
+    vs_event_scriptSetCameraProjectionAndShake, /* 0xec */
+    vs_event_scriptSetFramebufferEffect, /* 0xed */
+    vs_event_scriptSetCameraProjectionAndShake, /* 0xee */
+    vs_event_scriptSetCameraProjectionAndShake, /* 0xef */
     vs_event_commandWaitFrames, /* 0xf0 */
     vs_event_commandSetTickSpeed, /* 0xf1 */
     vs_battle_script_playMenuSelectSfx, /* 0xf2 */

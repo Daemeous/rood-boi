@@ -181,12 +181,11 @@ played. While it runs:
   camera stick and every value of the scanline estimate (the one host-clock
   input of game state: the AI reads it as a time budget).
 
-Going to frame t rewinds to an earlier mark and steps there unpaced. When
-available, a short replay lead-in rebuilds native renderer lists and targets
-(the game-state marks do not contain them), avoiding a blank picture when t
-is exactly a mark. Frames already played **replay** their logged input (the window
-says REPLAY), so they are the frames played before, byte for byte (the
-smoke test compares per-vsync state digests, the hashes and both pictures).
+Going to frame t rewinds to an earlier mark and advances the game unpaced.
+The seek leaves time for a genuine game draw to supply the retained scene,
+including when t falls on a mark. Frames already played use their logged
+input (the window says REPLAY). The player smoke test compares per-vsync
+state digests, the hashes and both pictures.
 Past the head the game is **live** again and the take grows. *Cut here*
 drops everything after the current frame (to try another branch).
 
@@ -267,10 +266,14 @@ Captures go to `pc/user/cutscenes/<scene>/f<frame>.png` (gitignored;
 `ROOD_CUTSCENES` moves the folder). A capture is the photo mode's: it holds
 the frozen moment and redraws it with the HUD and this overlay hidden (and
 the dialogue with *Hide dialogue too*), at the window's resolution with
-post-processing. The redraw runs the game a frame or two from the moment
-(then rewinds): the picture is that redraw's. Where the photo mode refuses
-to hold (a room transition, loading, a card write) the picture is taken as
-shown instead, and the capture says so.
+post-processing. The retained scene supplies the redraw. Where photo mode
+refuses to hold (a room transition, loading, a card write), the capture
+uses the displayed picture and reports that fallback.
+
+The free camera takes ownership of the displayed scene. A seek to the first
+mark can land before any draw is available. Turning on the camera then lets
+the game finish one draw and holds that scene, even before the display flips. Moving the held camera
+does not advance the take.
 
 **Copy repro** writes `repro-f<frame>.json` beside them: the scene, the
 frame, a save state of the mark at or before it (`.snap`), the take's log
@@ -308,7 +311,10 @@ not undo it).
 
 ### What the free camera shows
 
-The free camera draws the moment as the game built it, from another place:
+The free camera and clean capture use the scene retained from the presented
+game frame. Moving the camera rebuilds the view from its native meshes and
+effect data while the game clock stays paused. A seek gives the camera back
+and the next camera session uses the scene captured at the destination.
 
 - **The room is the game's set.** Story rooms are built for the game's
   cameras: one-sided walls (the PS1 culls their backs too), no outer shells,

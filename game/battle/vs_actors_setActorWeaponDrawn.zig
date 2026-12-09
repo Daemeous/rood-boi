@@ -30,9 +30,9 @@ pub fn vs_actors_setActorWeaponDrawn(arg0: c_int, arg1: c_int, arg2: c_int) call
     var temp_s1: c_int = undefined;
     if (arg2 != 0) {
         var_s2 = 16;
-        temp_s1 = @as(c_int, v.g.D_800E9090()[@as(usize, entity.unk5B1)]);
+        temp_s1 = @as(c_int, v.g.vs_actors_drawnWeaponAnimationBases()[@as(usize, entity.unk5B1)]);
     } else {
-        temp_s1 = @as(c_int, v.g.D_800E909C()[@as(usize, entity.unk5B1)]);
+        temp_s1 = @as(c_int, v.g.vs_actors_sheathedWeaponAnimationBases()[@as(usize, entity.unk5B1)]);
     }
 
     if (@as(c_int, c.vs_event_eventPlaybackState()) == 4) {

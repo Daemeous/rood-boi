@@ -10,7 +10,7 @@ const c = @import("c_40564");
 pub fn vs_actors_updateActorRoute(arg0: c_int, arg1: ?*v.D_800F4538_t) callconv(.c) void {
     const p = arg1.?;
 
-    switch (@as(c_int, psx.getBits(p, "unk5AC_0"))) {
+    switch (@as(c_int, psx.getBits(p, "routePhase"))) {
         1 => {
             if (p.unk0.turnFrames == 0) {
                 if (psx.getBits(&p.unk0, "unkA_5") != 0) {
@@ -25,7 +25,7 @@ pub fn vs_actors_updateActorRoute(arg0: c_int, arg1: ?*v.D_800F4538_t) callconv(
                     c.vs_actors_translateActorToOverTime(arg0, @ptrCast(&p.routeTarget), @as(c_int, p.routeMoveRate));
                 }
 
-                psx.setBits(p, "unk5AC_0", 2);
+                psx.setBits(p, "routePhase", 2);
             }
         },
         2 => {
@@ -43,7 +43,7 @@ pub fn vs_actors_updateActorRoute(arg0: c_int, arg1: ?*v.D_800F4538_t) callconv(
                     }
                 }
 
-                psx.setBits(p, "unk5AC_0", 0);
+                psx.setBits(p, "routePhase", 0);
             }
         },
         else => {},

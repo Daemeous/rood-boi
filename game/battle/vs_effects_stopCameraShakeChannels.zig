@@ -11,7 +11,7 @@ pub fn vs_effects_stopCameraShakeChannels(arg0: c_int) callconv(.c) void {
     var i: c_int = 0;
     while (i < 4) : (i += 1) {
         if (((arg0 >> @intCast(i)) & 1) != 0) {
-            v.g.vs_effects_cameraShakeChannels()[@intCast(i)].unk0 = 0xFF;
+            v.g.vs_effects_cameraShakeChannels()[@intCast(i)].phase = 0xFF;
             c.vs_effects_disableCameraShakeChannels(@as(c_int, 1) << @intCast(i));
         }
     }

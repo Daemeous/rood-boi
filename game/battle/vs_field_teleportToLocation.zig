@@ -26,7 +26,7 @@ pub fn vs_field_teleportToLocation(location: c_int, arg1: c_int, arg2: c_int, ef
     v.g.vs_battle_screenTransitionEffect().* = effect;
     v.g.vs_battle_screenTransitionSpeed().* = speed;
     psx.setBits(door, "unk4_13", psx.conv(u2, quarter >> 10));
-    psx.setBits(door, "unk6_15", 0);
+    psx.setBits(door, "walksIn", 0);
     if (zndId != door.zndId) {
         v.g.vs_battle_screenTransitionStep().* = 2;
         loadZnd(zndId);

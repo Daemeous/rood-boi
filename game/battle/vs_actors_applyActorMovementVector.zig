@@ -20,5 +20,5 @@ pub fn vs_actors_applyActorMovementVector(arg0: ?*v.D_800F4538_t) callconv(.c) v
     self.unk0.currentTileX = psx.conv(u8, @divTrunc(@as(c_int, pos.vx), 128));
     self.unk0.currentTileZ = psx.conv(u8, @divTrunc(@as(c_int, pos.vz), 128));
 
-    c.vs_actors_turnActorToOverTime(self.unk0.slot, self.turnState.unk6, 12);
+    c.vs_actors_turnActorToOverTime(self.unk0.slot, self.turnState.facing, 12);
 }

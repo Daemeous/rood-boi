@@ -16,7 +16,7 @@ pub fn vs_actors_targetPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
 
         const actor = psx.at(v.g.vs_actors_actorRecords(), arg0).*;
         if (actor) |a| {
-            if (psx.getBits(&a.unk0, "unkB_0") != 0) return -1;
+            if (psx.getBits(&a.unk0, "reactionState") != 0) return -1;
             arg2.?.vx = a.unk0.position.vx;
             arg2.?.vz = a.unk0.position.vz;
             arg2.?.vy = psx.conv(i16, @as(c_int, a.unk0.position.vy) -% @as(c_int, a.targetPointHeight));
@@ -45,12 +45,12 @@ pub fn vs_actors_targetPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
         return 0;
     }
 
-    const var_v0 = c.func_800A152C(arg0, arg1, 0);
+    const var_v0 = c.vs_actors_findBoneIndex(arg0, arg1, 0);
     if (var_v0 < 0) {
         return var_v0;
     }
 
-    const v1 = c.func_800A141C(arg0, var_v0, arg2, arg3);
+    const v1 = c.vs_actors_getBoneScreenPosition(arg0, var_v0, arg2, arg3);
     if (v1 < 0) {
         return v1;
     }

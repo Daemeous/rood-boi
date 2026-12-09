@@ -10,11 +10,11 @@ extern char D_800E8F2B;
 extern char vs_actors_sharedSequenceBankIndex;
 extern char _loadEtmState;
 extern char D_800E8FC0;
-extern char D_800F2450[];
+extern char vs_actors_sharedSequenceBankTexturePages[];
 extern void* vs_actors_sharedSequenceData[]; /* 30DB0.c: heap buffer pointers (8 bytes each on LP64) */
-extern void* D_800F4768;
-extern char D_800F4B18;
-extern char D_800F4B19;
+extern void* vs_actors_sequenceWorkBuffer;
+extern char vs_actors_isActorUpdateComplete;
+extern char vs_actors_pushedGimmickIndex;
 
 void func_800FA7B0(void)
 {
@@ -42,8 +42,8 @@ void func_800FA7B0(void)
         vs_actors_actorRecords[i] = NULL;
     }
 
-    D_800F4930 = vs_main_allocHeap(0x7800);
-    D_800F4768 = vs_main_allocHeap(0x4800);
+    vs_actors_primarySequenceBuffer = vs_main_allocHeap(0x7800);
+    vs_actors_sequenceWorkBuffer = vs_main_allocHeap(0x4800);
 
     for (i = 0; i < 20; ++i) {
         pc_nm_texture_slot place;
@@ -69,9 +69,9 @@ void func_800FA7B0(void)
     }
 
     vs_actors_sharedSequenceBankIndex = 0;
-    D_800F2450[0] = 0;
-    D_800F2450[1] = 0;
-    D_800F2450[2] = 0;
+    vs_actors_sharedSequenceBankTexturePages[0] = 0;
+    vs_actors_sharedSequenceBankTexturePages[1] = 0;
+    vs_actors_sharedSequenceBankTexturePages[2] = 0;
     vs_actors_sharedSequenceData[0] = 0;
     vs_actors_sharedSequenceData[1] = 0;
     vs_actors_sharedSequenceData[2] = 0;
@@ -86,6 +86,6 @@ void func_800FA7B0(void)
     sp10.vy = 0x1000;
     sp10.vz = 0x1000;
     vs_actors_setRoomActorScale(&sp10);
-    D_800F4B19 = 0;
-    D_800F4B18 = 0;
+    vs_actors_pushedGimmickIndex = 0;
+    vs_actors_isActorUpdateComplete = 0;
 }

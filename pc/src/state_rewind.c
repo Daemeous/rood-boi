@@ -2,9 +2,7 @@
  * allocations stay outside snapshot ranges; restoration runs on a side stack
  * because the game stack itself is restored. Slots: 0 the RPC's (snapshot
  * mark / rewind: the RPC pauses at the rewound vsync and the hardware target
- * is rebuilt from native VRAM), 1 the photo mode's (photo.cpp: the frozen
- * moment a render returns to, the picture kept, the RPC left as it is), 2 the photo mode's
- * lead (the moment its hold was asked at: a render replays the recorded frames from it), and
+ * is rebuilt by the renderer), and
  * PC_REWIND_TAKE_FIRST.. the cutscene player's ring (cutscene.cpp; restored
  * like the RPC's). A slot's bookkeeping is allocated on first use. */
 #include "snapshot_context.h"
@@ -53,17 +51,18 @@ extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak))
 extern void pc_hwc_resync(void) __attribute__((weak));
 extern void pc_hwc_resync_picture(const uint8_t* picture) __attribute__((weak));
 extern void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture) __attribute__((weak)); /* hw_cmd.c */
-extern int pc_hwc_texmem_feed(const uint16_t* image) __attribute__((weak)); /* hw_cmd.c: the renderer's texture memory alone */
 extern int pc_hwc_capture_picture(uint8_t* rgba) __attribute__((weak)); /* hw_cmd.c: the target's own pixels (RGBA8 1024 x 512) */
 extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: the host held for the frame the game was in */
+extern void pc_hw_photo_rewind_mark(void) __attribute__((weak));
+extern void pc_hw_photo_rewind_restore(void) __attribute__((weak));
+extern void pc_hw_photo_rewind_drop(void) __attribute__((weak));
+extern void pc_scene_rebuild_room(void) __attribute__((weak));
 extern void pc_photo_state_replaced(void) __attribute__((weak));
 extern void pc_input_rewound(void) __attribute__((weak));
 #define MAX_RANGES 170
-#define PC_REWIND_TAKE_FIRST 3   /* cutscene.cpp's slots: PC_REWIND_TAKE_FIRST .. + PC_REWIND_TAKE_SLOTS - 1 */
+#define PC_REWIND_TAKE_FIRST 1   /* cutscene.cpp's slots: PC_REWIND_TAKE_FIRST .. + PC_REWIND_TAKE_SLOTS - 1 */
 #define PC_REWIND_TAKE_SLOTS 512
-#define SLOTS (PC_REWIND_TAKE_FIRST + PC_REWIND_TAKE_SLOTS) /* 0: the RPC's, 1: the photo mode's */
-#define PHOTO_SLOT 1
-#define PHOTO_LEAD_SLOT 2 /* the photo mode's lead: the moment a hold was asked at (photo.cpp: renders replay from it) */
+#define SLOTS (PC_REWIND_TAKE_FIRST + PC_REWIND_TAKE_SLOTS) /* slot 0 is the explicit RPC mark */
 static struct rewind_mark {
     int valid, count, spu_size, fog_size;
     unsigned gen; /* a new number each time the slot is marked (the write tracking's pair cache is keyed by it) */
@@ -417,7 +416,7 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
     /* The renderer draws every pixel of the frame (T5-6): what a primitive drew lives in the target and the game's array lacks it, so the
      * mark keeps the target's own pixels too and the rewind puts them back (the opening's card stays where a rewind to a mark after it lands). */
     mark.has_picture = 0;
-    if (slot != PHOTO_SLOT && slot != PHOTO_LEAD_SLOT && pc_hwc_capture_picture) {
+    if (pc_hwc_capture_picture) {
         static uint8_t* rgba; /* the capture (2 MB), packed into the slot's own sparse blob */
         if (!rgba)
             rgba = malloc((size_t)1024 * 512 * 4);
@@ -426,6 +425,8 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
             mark.has_picture = 1, mark.bytes += mark.picture_size;
         }
     }
+    if (slot == 0 && pc_hw_photo_rewind_mark)
+        pc_hw_photo_rewind_mark();
     mark.valid = 1;
     return 0;
 oom:
@@ -434,19 +435,21 @@ oom:
 #undef mark
 }
 __attribute__((noinline)) int pc_snapshot_mark_point(char* error, int size) { return pc_snapshot_mark_slot(0, error, size); }
-/* The slot no longer holds a moment, but keeps its buffers: the next mark of it copies only what changed since (the photo mode re-marks its held moment each render). */
+/* Invalidate a mark while keeping its allocated buffers for reuse. */
 void pc_snapshot_invalidate_slot(int slot)
 {
     if (slot >= 0 && slot < SLOTS && marks[slot])
         marks[slot]->valid = 0;
 }
-/* The slot's memory given back (the photo mode's moment, once resumed). */
+/* Give back the memory allocated to this mark. */
 void pc_snapshot_drop_slot(int slot)
 {
     if (slot < 0 || slot >= SLOTS || !marks[slot])
         return;
     struct rewind_mark* m = marks[slot];
     m->valid = 0;
+    if (slot == 0 && pc_hw_photo_rewind_drop)
+        pc_hw_photo_rewind_drop();
 #ifdef __linux__
     if (trk.known == slot)
         trk.known = -1;
@@ -476,7 +479,7 @@ __asm__(".text\n.globl pc_rewind_call_on_stack\n.type pc_rewind_call_on_stack,@f
         " movl %eax,%esp\n andl $-16,%esp\n calll *%ecx\n ud2\n"
         ".size pc_rewind_call_on_stack,.-pc_rewind_call_on_stack\n");
 #endif
-/* A restore writes only the 4 KB blocks that differ: between two marks of a photo render the game changes a few of them, and a compare reads what a copy reads and writes none of it. */
+/* Copy only the 4 KB blocks whose contents differ from the mark. */
 static void copy_changed(void* dst, const void* src, size_t size)
 {
     enum { BLOCK = 4096 };
@@ -585,21 +588,22 @@ static __attribute__((noreturn)) void restore(void)
     if (mark.fog_size) pc_fog_state_load(mark.fog, mark.fog_size);
     if (pc_scene_camera_state_load) pc_scene_camera_state_load(mark.camera);
     if (pc_input_rewound) pc_input_rewound();
-    /* The photo mode's slot keeps the hardware target (the render's picture: photo.cpp resyncs before
-     * the next one and at resume) and the RPC as it is (photo.cpp knows it landed). */
-    if (restoring != PHOTO_SLOT && restoring != PHOTO_LEAD_SLOT) {
-        if (pc_photo_state_replaced) pc_photo_state_replaced();
-        if (pc_hw_forget_timeline) pc_hw_forget_timeline();
-        static uint8_t rgba[1024 * 512 * 4];
-        int have_rgba = mark.has_picture && state_cells_unpack(mark.picture, mark.picture_size, 4, rgba);
-        if (have_image && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the mark's cells, not from the game's array) */
-            pc_hwc_resync_texmem(image, have_rgba ? rgba : NULL);
-        else if (have_rgba && pc_hwc_resync_picture)
-            pc_hwc_resync_picture(rgba);
-        else if (pc_hwc_resync) pc_hwc_resync();
-        pc_rpc_rewound();
-    } else if (have_image && pc_hwc_texmem_feed)
-        pc_hwc_texmem_feed(image); /* (the photo mode's restore puts the picture back and resyncs the sampled copy from it: the renderer's texture memory is the mark's now) */
+    if (pc_photo_state_replaced) pc_photo_state_replaced();
+    if (pc_hw_forget_timeline) pc_hw_forget_timeline();
+    static uint8_t rgba[1024 * 512 * 4];
+    int have_rgba = mark.has_picture && state_cells_unpack(mark.picture, mark.picture_size, 4, rgba);
+    if (have_image && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the mark's cells, not from the game's array) */
+        pc_hwc_resync_texmem(image, have_rgba ? rgba : NULL);
+    else if (have_rgba && pc_hwc_resync_picture)
+        pc_hwc_resync_picture(rgba);
+    else if (pc_hwc_resync) pc_hwc_resync();
+    if (restoring == 0) {
+        if (pc_scene_rebuild_room)
+            pc_scene_rebuild_room();
+        if (pc_hw_photo_rewind_restore)
+            pc_hw_photo_rewind_restore();
+    }
+    pc_rpc_rewound();
     /* Same process/thread: the TLS stack canary has not changed. The rest of
      * the marked vsync runs again from the boundary, as after a resume. */
     pc_snap_enter(&mark.context, pc_tick_resumed);

@@ -26,8 +26,8 @@ pub fn vs_effects_initializeTransformStates(arg0: ?*v.vs_effects_EffectInstance)
         const raw10: *align(4) anyopaque = @alignCast(psx.get(v.g.vs_effects_package().*.?.block10Data).?);
         const definitions: [*]v.func_800D0B30_t = @ptrCast(raw10);
         const definition: *v.func_800D0B30_t = &definitions[@intCast(i)];
-        const unk1C: [*]v.func_800CE714_t2_2 = @ptrCast(&ctx.unk1C);
-        const state: *v.effectTransformState = @ptrCast(&unk1C[@intCast(i)]);
+        const transforms: [*]v.func_800CE714_t2_2 = @ptrCast(&ctx.transforms);
+        const state: *v.effectTransformState = @ptrCast(&transforms[@intCast(i)]);
 
         state.rotation[0] = psx.conv(i16, definition.unk8);
         state.rotation[1] = psx.conv(i16, definition.unkC);

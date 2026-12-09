@@ -15,12 +15,12 @@ pub fn vs_field_findEntranceDoorNearTile(x: c_int, y: c_int, kind: c_int) callco
         var i: c_int = 0;
         while (i < temp_t4) : (i +%= 1) {
             const entry = psx.at(base, i);
-            if (kind >= 2 and @as(c_int, psx.getBits(&entry.tileLocation, "unk0_10")) == kind) break;
-            if (@as(c_int, psx.getBits(&entry.tileLocation, "unk0_10")) == kind) {
+            if (kind >= 2 and @as(c_int, psx.getBits(&entry.tileLocation, "floorLayer")) == kind) break;
+            if (@as(c_int, psx.getBits(&entry.tileLocation, "floorLayer")) == kind) {
                 var j: c_int = 0;
                 while (j < 9) : (j +%= 1) {
-                    if (@as(c_int, psx.getBits(&entry.tileLocation, "unk0_0")) == (x -% 1) +% (j -% @divTrunc(j, 3) *% 3) and
-                        @as(c_int, psx.getBits(&entry.tileLocation, "unk0_5")) == (y -% 1) +% @divTrunc(j, 3))
+                    if (@as(c_int, psx.getBits(&entry.tileLocation, "tileX")) == (x -% 1) +% (j -% @divTrunc(j, 3) *% 3) and
+                        @as(c_int, psx.getBits(&entry.tileLocation, "tileZ")) == (y -% 1) +% @divTrunc(j, 3))
                     {
                         break;
                     }

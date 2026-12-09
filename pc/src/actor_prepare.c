@@ -46,7 +46,7 @@ extern struct {
     char prefix[0x1800];
     MATRIX boneMatrices[42];
     VECTOR boneScales[42];
-} D_800F2458;
+} vs_actors_modelRenderContext;
 extern MATRIX vs_actors_skeletonPose[];
 
 typedef struct {
@@ -118,7 +118,7 @@ static inline void vs_actors_applyLockedBoneTransform(void* actorData, MATRIX* p
     matrix->t[0] = transformed.mac[1];
     matrix->t[1] = transformed.mac[2];
     matrix->t[2] = transformed.mac[3];
-    D_800F2458.boneMatrices[bone] = *matrix;
+    vs_actors_modelRenderContext.boneMatrices[bone] = *matrix;
     actor->bones[bone] = *matrix;
 }
 
@@ -164,10 +164,10 @@ typedef struct {
     u_char reserved[3];
 } bone_link;
 _Static_assert(sizeof(bone_link) == sizeof(_armature_t), "armature stride");
-_Static_assert(__builtin_offsetof(bone_link, length) == __builtin_offsetof(_armature_t, unk0), "armature length");
-_Static_assert(__builtin_offsetof(bone_link, parentIndex) == __builtin_offsetof(_armature_t, unk4), "armature parent");
-_Static_assert(__builtin_offsetof(bone_link, auxiliaryTag) == __builtin_offsetof(_armature_t, unk8), "armature tag");
-_Static_assert(__builtin_offsetof(bone_link, poseLockSlot) == __builtin_offsetof(_armature_t, unkC), "armature pose lock");
+_Static_assert(__builtin_offsetof(bone_link, length) == __builtin_offsetof(_armature_t, length), "armature length");
+_Static_assert(__builtin_offsetof(bone_link, parentIndex) == __builtin_offsetof(_armature_t, parentIndex), "armature parent");
+_Static_assert(__builtin_offsetof(bone_link, auxiliaryTag) == __builtin_offsetof(_armature_t, auxiliaryTag), "armature tag");
+_Static_assert(__builtin_offsetof(bone_link, poseLockSlot) == __builtin_offsetof(_armature_t, poseLockSlot), "armature pose lock");
 
 extern int pc_actor_subunit_offset(int index, int x, int y, int z, float out[3]); /* analog_move.c */
 /* The fraction of a unit each actor's body was last drawn past the game's offset, and the position it was for, is kept by analog_move.c (this
@@ -457,9 +457,9 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     }
     *vs_actors_skeletonPose = scratch->matrix;
 
-    D_800F2458.boneScales[0].vx = scratch->scale.vx = actor->blendPose.scaleKeys[0].vx;
-    D_800F2458.boneScales[0].vy = scratch->scale.vy = actor->blendPose.scaleKeys[0].vy;
-    D_800F2458.boneScales[0].vz = scratch->scale.vz = actor->blendPose.scaleKeys[0].vz;
+    vs_actors_modelRenderContext.boneScales[0].vx = scratch->scale.vx = actor->blendPose.scaleKeys[0].vx;
+    vs_actors_modelRenderContext.boneScales[0].vy = scratch->scale.vy = actor->blendPose.scaleKeys[0].vy;
+    vs_actors_modelRenderContext.boneScales[0].vz = scratch->scale.vz = actor->blendPose.scaleKeys[0].vz;
     if (scratch->scale.vx != 64 || scratch->scale.vy != 64 || scratch->scale.vz != 64) {
         scratch->scale.vx <<= 6;
         scratch->scale.vy <<= 6;
@@ -597,38 +597,38 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 vs_core_mathBuildEulerRotationMatrixQuadrant(&scratch->rotation, &scratch->matrix);
                 if (capture_photo)
                     photo_bone_capture(&photo_bones[i], &scratch->matrix, &scratch->translation, parentBone, parentBone);
-                vs_core_mathPremultiplyRotationMatrix(&D_800F2458.boneMatrices[parentBone], &scratch->matrix);
+                vs_core_mathPremultiplyRotationMatrix(&vs_actors_modelRenderContext.boneMatrices[parentBone], &scratch->matrix);
             }
 
             if (actor->blendPose.scaleKeys[i].vx == 64
                 && actor->blendPose.scaleKeys[i].vy == 64
                 && actor->blendPose.scaleKeys[i].vz == 64) {
-                D_800F2458.boneScales[i].vx = scratch->scale.vx =
-                    D_800F2458.boneScales[parentBone].vx;
-                D_800F2458.boneScales[i].vy = scratch->scale.vy =
-                    D_800F2458.boneScales[parentBone].vy;
-                D_800F2458.boneScales[i].vz = scratch->scale.vz =
-                    D_800F2458.boneScales[parentBone].vz;
+                vs_actors_modelRenderContext.boneScales[i].vx = scratch->scale.vx =
+                    vs_actors_modelRenderContext.boneScales[parentBone].vx;
+                vs_actors_modelRenderContext.boneScales[i].vy = scratch->scale.vy =
+                    vs_actors_modelRenderContext.boneScales[parentBone].vy;
+                vs_actors_modelRenderContext.boneScales[i].vz = scratch->scale.vz =
+                    vs_actors_modelRenderContext.boneScales[parentBone].vz;
             } else {
-                scratch->scale.vx = D_800F2458.boneScales[parentBone].vx;
-                scratch->scale.vy = D_800F2458.boneScales[parentBone].vy;
-                scratch->scale.vz = D_800F2458.boneScales[parentBone].vz;
+                scratch->scale.vx = vs_actors_modelRenderContext.boneScales[parentBone].vx;
+                scratch->scale.vy = vs_actors_modelRenderContext.boneScales[parentBone].vy;
+                scratch->scale.vz = vs_actors_modelRenderContext.boneScales[parentBone].vz;
                 scratch->scale.vx *= actor->blendPose.scaleKeys[i].vx;
                 scratch->scale.vy *= actor->blendPose.scaleKeys[i].vy;
                 scratch->scale.vz *= actor->blendPose.scaleKeys[i].vz;
                 scratch->scale.vx >>= 6;
                 scratch->scale.vy >>= 6;
                 scratch->scale.vz >>= 6;
-                D_800F2458.boneScales[i].vx = scratch->scale.vx;
-                D_800F2458.boneScales[i].vy = scratch->scale.vy;
-                D_800F2458.boneScales[i].vz = scratch->scale.vz;
+                vs_actors_modelRenderContext.boneScales[i].vx = scratch->scale.vx;
+                vs_actors_modelRenderContext.boneScales[i].vy = scratch->scale.vy;
+                vs_actors_modelRenderContext.boneScales[i].vz = scratch->scale.vz;
             }
             if (capture_photo) {
                 photo_bones[i].draw_scale[0] = scratch->scale.vx * 64;
                 photo_bones[i].draw_scale[1] = scratch->scale.vy * 64;
                 photo_bones[i].draw_scale[2] = scratch->scale.vz * 64;
             }
-            *(D_800F2458.boneMatrices + i) = scratch->matrix;
+            *(vs_actors_modelRenderContext.boneMatrices + i) = scratch->matrix;
             if (scratch->scale.vx != 64 || scratch->scale.vy != 64
                 || scratch->scale.vz != 64) {
                 scratch->scale.vx <<= 6;
@@ -706,7 +706,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         draw->isPreviewModel = 0;
         if (!draw->uvLayout) {
             if (arg2 == 1) {
-                vs_render_drawModelFlatPolygons(&D_800F2458, actor, &appearance->companionColor, scratch->model);
+                vs_render_drawModelFlatPolygons(&vs_actors_modelRenderContext, actor, &appearance->companionColor, scratch->model);
             } else {
                 actor_body_tint(appearance, draw, actor->unk648_16, &scratch->offset, &draw->tint);
                 if (sourceDraw->actionAnimationState < 4) {
@@ -719,10 +719,10 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 }
                 if (blend) {
                     func_800B516C(
-                        &D_800F2458, actor, &sourceDraw->baseColor, scratch->model);
+                        &vs_actors_modelRenderContext, actor, &sourceDraw->baseColor, scratch->model);
                 } else {
                     vs_render_drawModelFlatPolygons(
-                        &D_800F2458, actor, &sourceDraw->baseColor, scratch->model);
+                        &vs_actors_modelRenderContext, actor, &sourceDraw->baseColor, scratch->model);
                 }
             }
         } else {
@@ -742,9 +742,9 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 ((u_char*)&appearance->shadowBlend)[2] = value;
             }
             if (blend) {
-                vs_render_drawModelGouraudPolygonsWithOverrides(&D_800F2458, actor, &draw->baseColor, scratch->model);
+                vs_render_drawModelGouraudPolygonsWithOverrides(&vs_actors_modelRenderContext, actor, &draw->baseColor, scratch->model);
             } else {
-                vs_render_drawModelGouraudPolygons(&D_800F2458, actor, &draw->baseColor, scratch->model);
+                vs_render_drawModelGouraudPolygons(&vs_actors_modelRenderContext, actor, &draw->baseColor, scratch->model);
             }
         }
     }

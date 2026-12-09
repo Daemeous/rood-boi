@@ -41,7 +41,7 @@ pub fn vs_battle_aiCanFlyInDirection(state: ?*v.vs_battle_aiState, direction: c_
 
         if (@as(c_int, st.previous.directionalCachePoint.p.x) == x and @as(c_int, st.previous.directionalCachePoint.p.z) == z) break :check false;
 
-        if (bounds.unk14 != 0 and c.vs_field_groundHeightAtTile(x, z) +% @as(c_int, st.heightBE) < bounds.unk14) {
+        if (bounds.flightCeiling != 0 and c.vs_field_groundHeightAtTile(x, z) +% @as(c_int, st.heightBE) < bounds.flightCeiling) {
             return 0;
         }
 

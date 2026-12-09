@@ -864,9 +864,11 @@ advances in real time and resumes from where it got to. Game logic and its
 vsync stay at the held boundary (RPC `photo` `audio`, `audio_vsyncs`). The window, the overlay, Lua's frames
 (`frame` events, `{clock = "real"}` timers), the post stack (the focus and
 auto exposure follow real time while held) and the RPC go on. Refused, with
-the reason, while it is not safe: loading (no room: a door, a movie), a room
-transition, memory card I/O (a card file open, the save screen). The title
-and the attract demo may be held.
+the reason, during loading without a room or memory card I/O (a card file
+open, the save screen). At the start of a room's outgoing fade, the last
+whole displayed room can still be held. Once that boundary has passed,
+entry waits for the transition to finish. The title and the attract demo
+may be held.
 
 The hardware renderer draws camera moves and visibility changes from the
 held scene. It keeps the displayed frame’s room, models, material inputs,
@@ -876,11 +878,12 @@ checkpoint includes the original colour, G-buffer and depth targets, the
 displayed rectangle and interpolation state. Camera finish restores the held
 view. Visibility choices from any active holder still apply.
 
-An RPC rewind restores game state and the displayed pixels. The renderer
-needs a fresh game frame to build the scene data before the regular photo
-camera can begin. Studio’s in-game stage and cleanup still use temporary
-game frames and a rewind. The cutscene camera and capture keep their
-existing held-stage path and seek workflow.
+An explicit RPC rewind restores the scene saved with the mark. Photo mode
+can open at that boundary. Studio retains its native stage, model textures
+and pose while the game is held. The cutscene camera and capture use the
+same retained presentation as photo mode. When a seek to the first mark
+leaves the renderer without a scene, camera entry holds the first completed
+game draw from a ready room.
 
 The host poll allocates the checkpoint
 before the first borrowed render, outside budgeted Lua callbacks. Allocation
@@ -890,8 +893,8 @@ makes restoration incompatible is reported in `photo.error`, never silently
 claimed as an exact restoration. Loading or seeking to another game state
 discards the old presentation checkpoint and releases/notifies the camera
 owner (other pause owners remain held). The RPC `renders` counter counts
-completed presentation updates, including restoration; a restored image has
-`last_render_vsyncs: 0` because no game frames were simulated.
+completed presentation updates, including restoration. The hardware meter's
+`frames` counter measures game vsyncs independently of photo redraws.
 
 ### rood.camera
 
@@ -909,7 +912,7 @@ plugin's free camera sees the whole room").
 
 | | |
 |---|---|
-| `begin() -> true \| nil, why` | needs the game paused (or asked to be) and a room; starts at the game's camera (the same picture), the orbit's target on Ashley's middle (else 1500 units ahead) |
+| `begin() -> true \| nil, why` | needs the game paused (or asked to be) and a room; starts with the displayed game camera and its focal length, the orbit's target on Ashley's middle (else 1500 units ahead) |
 | `finish()` | releases the borrowed camera and redraws the held moment with the game's camera; when the last pause owner resumes, the original renderer presentation is restored exactly rather than regenerated from the later pause boundary |
 | `get() -> {position, target, yaw, pitch, roll, fov, collision}` | nil unless begun by this plugin |
 | `set{position, target, yaw, pitch, roll, fov, collision}` | any of them: `position` / `target` as `{x, y, z}` or `{x =, y =, z =}`; a target without yaw / pitch turns the camera to it; a position alone keeps the direction (the target moves along); `pitch` -89..89; `roll` (-180..180) is the game's own view roll (`vs_scratch.camera.angles.vz`); `fov` (5..120, vertical) scales the game's projection distance; `collision` keeps the eye in front of the room's solid surfaces between the target and it |
@@ -1011,15 +1014,12 @@ plugin holds the game, Escape or Start gives every plugin's photo holds back
 
 ### RPC and the engine reload
 
-RPC `photo` (`pc/tools/rood_rpc.py`: `Game.call("photo")`): `phase`
-(`running`, `asked`, `held`, `rendering`), `owners`, `held_vsync`,
-`renders`, `last_render_ms`, `last_render_vsyncs`, `mark`, `error`,
-`camera` (owner and pose), `hidden`, `format`, `input`, `captures`; params
-`game2d_slots`, `hud_words`, `hud_timer`, and `actors_held` tune its
-visibility. `render_frames` applies to the Studio and cutscene stage path. An engine reload
-(`build_boot.py --engine-library`) is refused while a render runs
-(`retry`); otherwise every hold is given back first (the state is M's) and
-the plugins, started again by the next library, ask again.
+RPC `photo` (`pc/tools/rood_rpc.py`: `Game.call("photo")`) reports the pause
+phase (`running`, `asked`, `held`), owners, vsync, presentation updates,
+render time, error, camera, visibility, format, input and captures. The
+`game2d_slots`, `hud_words`, `hud_timer` and `actors_held` parameters tune
+visibility. Before an engine reload (`build_boot.py --engine-library`),
+each owner gives back its hold.
 
 ### Example
 

@@ -17,7 +17,7 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
     switch (mode) {
         0 => {
             if (psx.getBits(&a.unk0, "unkC_0") == 0) return;
-            contact = @ptrCast(c.func_800A4A24(@as(c_int, psx.getBits(&a.unk0, "unkC_0"))));
+            contact = @ptrCast(c.vs_field_findMovingPlatformById(@as(c_int, psx.getBits(&a.unk0, "unkC_0"))));
             a.platformOffsetX = psx.conv(u8, @as(c_int, contact.unk0) -% @as(c_int, memory.x));
             a.platformOffsetZ = psx.conv(u8, @as(c_int, contact.unk4) -% @as(c_int, memory.z));
             a.unk0.position.vx = psx.conv(i16, @as(c_int, a.unk0.position.vx) +% @as(c_int, psx.conv(i8, a.platformOffsetX)));
@@ -39,7 +39,7 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
                 a.platformOffsetZ = 0;
             }
             if (psx.getBits(&a.unk0, "unkC_0") == 0) return;
-            contact = @ptrCast(c.func_800A4A24(@as(c_int, psx.getBits(&a.unk0, "unkC_0"))));
+            contact = @ptrCast(c.vs_field_findMovingPlatformById(@as(c_int, psx.getBits(&a.unk0, "unkC_0"))));
         },
         2 => {
             const current: c_int = @as(c_int, psx.getBits(&a.unk0, "unkC_0"));

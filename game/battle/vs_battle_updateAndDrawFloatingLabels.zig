@@ -8,7 +8,8 @@ const v = @import("views_2842C");
 const c = @import("c_2842C");
 
 const SiteFn = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
-const AnchorFn = *const fn (?*anyopaque, ?*anyopaque, c_int) callconv(.c) void;
+const MarkerCount = *const fn () callconv(.c) c_int;
+const PlaceMarkers = *const fn (c_int, c_int) callconv(.c) void;
 
 /// The packet cursor.
 fn scratchPtr() ?*anyopaque {
@@ -72,10 +73,10 @@ fn actorWord(miss: c_int, x: c_int, y: c_int, label: *v.D_800F1BAC_t) void {
     if (psx.weak(SiteFn, "pc_classic_site")) |site| site(site_actor_word, &word, x, y, first, scratchPtr());
 }
 
-/// PC_ANCHOR_PACKETS: the widescreen anchor over the packets the draw wrote.
-fn anchorPackets(start: ?*anyopaque) void {
-    if (psx.weak(AnchorFn, "pc_view_anchor_range")) |hook| {
-        hook(start, scratchPtr(), @as(c_int, c.PC_ANCHOR_LEFT_EDGE));
+/// Place the submitted HUD items at the left menu edge.
+fn placeLabel(first_marker: c_int) void {
+    if (psx.weak(PlaceMarkers, "pc_frame_view_layer_markers")) |hook| {
+        hook(first_marker, @as(c_int, c.PC_LAYER_MENU_LEFT));
     }
 }
 
@@ -212,9 +213,9 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
                 },
                 4 => {
                     const first = scratchPtr();
-                    const start = scratchPtr();
+                    const first_marker = if (psx.weak(MarkerCount, "pc_frame_marker_count")) |count| count() else -1;
                     _ = c.vs_battle_drawAbilityTimingResult(44, 48, psx.cptr(c.D_800F1BAC_t, label));
-                    anchorPackets(start);
+                    placeLabel(first_marker);
                     hudSite(@as(c_int, c.PC_HUD_STATUS), label, 44, 48, first);
                     advance(label);
                     if (label.unkB >= 46) {
@@ -224,9 +225,9 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
                 },
                 5 => {
                     const first = scratchPtr();
-                    const start = scratchPtr();
+                    const first_marker = if (psx.weak(MarkerCount, "pc_frame_marker_count")) |count| count() else -1;
                     _ = c.vs_battle_drawChainCount(44, 64, psx.cptr(c.D_800F1BAC_t, label));
-                    anchorPackets(start);
+                    placeLabel(first_marker);
                     hudSite(@as(c_int, c.PC_HUD_CHAIN), label, 44, 64, first);
                     advance(label);
                     if (label.unkB >= 91) {
@@ -237,9 +238,9 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
                 6 => {
                     if (label.unk6 >= 0) break :sw;
                     const first = scratchPtr();
-                    const start = scratchPtr();
+                    const first_marker = if (psx.weak(MarkerCount, "pc_frame_marker_count")) |count| count() else -1;
                     _ = c.vs_battle_drawEquipmentStatChange(8, 172, psx.cptr(c.D_800F1BAC_t, label));
-                    anchorPackets(start);
+                    placeLabel(first_marker);
                     hudSite(@as(c_int, c.PC_HUD_BUFF), label, 8, 172, first);
                     if (v.g.vs_field_areRoomUpdatesPaused().* != 0) break :sw;
                     advance(label);

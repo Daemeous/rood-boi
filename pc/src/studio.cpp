@@ -1,13 +1,9 @@
 // The model studio, the host side (studio.h; pc/docs/plans/2026-11-22-model-studio-and-paint-channels-design.md, P2):
 // a neutral workshop in which any model can be summoned and looked at from every side.
 //
-// It is a client of the photo mode (photo.h): entering holds the game at a vsync boundary M ("studio" owns the pause, the
-// camera session and the hidden HUD), and every picture is a photo mode render. A render starts at M and runs the game a few
-// frames from it, then rewinds to M with the picture kept. studio_render (the photo Part's `render` callback) is called as a
-// render begins, with the game at M and about to run: it hands studio.c (the game side) the stage and the model to build, and
-// everything built there is gone again when the render ends. So the studio changes nothing of the game it holds, and leaving
-// it (releasing the pause) goes on from M exactly.
-//
+// The in-game Studio owns the photo pause and camera. Its meshes, textures and pose are shared with the
+// standalone renderer. The held game picture returns when Studio releases its camera.
+
 // Everything that is a look or a feel is data: pc/assets/studio/studio.json (the stage, the camera, the looks, the catalog's
 // paths), with the user's overlay (pc/user/studio/studio.json, ROOD_STUDIO) deep-merged over it; RPC `studio` reads and sets
 // any member by its path.
@@ -612,9 +608,6 @@ float model_angle, light_angle; // the turntable's, degrees in [0, 360)
 bool turn_was_running;
 double turn_last, landed_at;
 bool entered;
-bool leaving;        // left, and waiting for the render that shows the game as it is (the stage was the last picture)
-bool glows_kept;     // the room's glow tracks are saved for this visit
-bool clean_seen;     // that render has begun
 std::string look_name = "neutral";
 // The plane's background (0xBBGGRR), the colour the lit floor has far away: the look's `horizon` (r, g, b 0..255), else its `horizon_gain` times the stage's grey (the
 // light's gain on the floor: 1 for ambient light only), else stage.plane.horizon_gain.
@@ -648,7 +641,7 @@ bool framed;          // the model's box has been measured and the camera fitted
 int frame_attempts;
 float centre[3];      // the stage's centre (the player's feet)
 bool have_centre;
-std::string scene_message, scene_info;
+std::string scene_message;
 int scene_slot = -1, scene_animation = -1, scene_animation_frames;
 unsigned scenes;      // renders that built a scene
 // What entering changed that is not in the guest's memory (given back on leaving).
@@ -1595,23 +1588,15 @@ void sync_hold()
         ++app_serial;
     }
 }
-void studio_render()
+void studio_render(bool live = false)
 {
     dirty = false;
-    pc_studio_edges = entered && !leaving; // (the presenter keeps the stage's far rim apart from the backdrop while the studio is up)
-    if (leaving)
-        clean_seen = true;
+    pc_studio_edges = entered;
     if (!entered)
         return;
     again = false;
     advance_turntable();
     apply_look();
-    if (!pc_studio_scene && !app_mode)
-        return;
-    if (!glows_kept && !app_mode) { // the room's glows are game-time state: kept while the stage replaces its scene, given back on leaving
-        pc_glows_keep();
-        glows_kept = true;
-    }
     // The box the render before this one measured; the camera is fitted to it before the frames run.
     if (current && !framed)
         fit_camera();
@@ -1627,7 +1612,6 @@ void studio_render()
     float step = num("stage.scale_step", 1.5f);
     if (step > 1.001f && scale > 1.0f)
         scale = fminf(powf(step, ceilf(logf(scale) / logf(step) - 0.001f)), fmaxf(1.0f, num("stage.max_scale", 12)));
-    c.stage = 1;
     c.radius = radius * scale, c.fillet = fillet * scale, c.height = height * scale;
     if (stage_is_plane()) { // built once: it reaches past every camera the studio allows, so the camera's reach never rebuilds it
         c.shape = PC_STAGE_PLANE, c.radius = num("stage.plane.radius", 30000), c.fillet = c.height = 0;
@@ -1675,21 +1659,18 @@ void studio_render()
             c.material = (int)num("model.weapon_material", 0);
         }
     }
-    pc_studio_scene_out out;
-    int status = 0;
-    if (app_mode) {
-        memset(&out, 0, sizeof out);
-        out.slot = out.weapon_slot = -1;
-        app_scene = c;
-    } else
-        status = pc_studio_scene(&c, &out);
-    scene_message = out.message;
-    scene_info = out.info;
-    (void)status;
-    scene_slot = out.slot;
-    scene_animation = out.animation, scene_animation_frames = out.animation_frames;
-    pc_studio_hide_bodies = (c.kind == PC_STUDIO_WEP && out.slot >= 0 ? 1 << out.slot : 0) | 0x30000;
-    memcpy(centre, out.position, sizeof centre);
+    app_scene = c;
+    memset(centre, 0, sizeof centre);
+    if (live && pc_studio_scene) {
+        pc_studio_scene_out out;
+        pc_studio_scene(&c, &out);
+        scene_message = out.message;
+        scene_slot = out.slot;
+        pc_studio_hide_bodies = (c.kind == PC_STUDIO_WEP && out.slot >= 0 ? 1 << out.slot : 0) | 0x30000;
+        scene_animation = out.animation;
+        scene_animation_frames = out.animation_frames;
+        memcpy(centre, out.position, sizeof centre);
+    }
     have_centre = true;
     ++scenes;
     if (!current) { // the empty stage: about the centre
@@ -1711,21 +1692,12 @@ void studio_render()
         pc_studio_bounds_reset();
 }
 
-// A render has landed (the game is at M again): the camera was not fitted, so another.
 void studio_landed()
 {
     landed_at = photo::now_seconds();
     capture_take(entered && !(again || dirty));
-    if (entered && (again || dirty)) {
-        again = false;
+    if (entered && (again || dirty))
         request();
-    } else if (leaving) {
-        if (clean_seen) {
-            leaving = false;
-            pc_photo_release(OWNER); // the pause, the camera (the game's own again) and the hidden HUD
-        } else
-            request(); // the render that was running when the studio was left drew the stage
-    }
 }
 
 // Held and idle: the turntable asks for its next step (a render a poll later than the last, so that the RPC and the window are
@@ -1749,15 +1721,6 @@ std::string enter()
 {
     if (entered || app_mode)
         return "";
-    if (leaving) { // still holding the game from the last visit: this one goes on from there
-        leaving = false;
-        entered = true;
-        framed = false;
-        frame_attempts = 0;
-        read_camera_defaults();
-        request();
-        return "";
-    }
     char why[256] = "";
     saved_fog_global = pc_fog_global;
     saved_occlusion = pc_occlusion;
@@ -1770,7 +1733,10 @@ std::string enter()
         return why;
     }
     pc_photo_ui_hide(OWNER, PC_PHOTO_HIDE_HUD | PC_PHOTO_HIDE_GAME2D);
+    pc_glows_keep();
     entered = true;
+    scene_slot = -1;
+    scene_message.clear();
     framed = false;
     frame_attempts = 0;
     have_centre = false;
@@ -1792,18 +1758,10 @@ std::string leave()
     current = nullptr;
     file_data.clear(), rig_data.clear(), base_data.clear(), hold_data.clear(), seq_common_data.clear(), seq_battle_data.clear(), applied_hold = applied_material = applied_sets = -2;
     base_id = -1;
-    // The renderers keep what they built from the last picture (the stage's ray-traced scene, its lighting): one render of the game
-    // as it is rebuilds them from the room, the room's glows being the ones kept at the start of the visit and put back by that
-    // render (they are game-time state: rebuilt, the sparks would pop away and grow back). Then the pause, the camera and the HUD
-    // are given back.
-    if (glows_kept)
-        pc_glows_give_back();
-    glows_kept = false;
-    if (pc_photo_holding() || pc_photo_rendering) {
-        leaving = true, clean_seen = false;
-        request();
-    } else
-        pc_photo_release(OWNER);
+    pc_glows_give_back();
+    pc_studio_held_drop();
+    pc_studio_edges = 0;
+    pc_photo_release(OWNER);
     return "";
 }
 std::string summon(const std::string& kind, int id)
@@ -1872,11 +1830,11 @@ void clear()
 // The photo mode's Part: a release by the safety, an engine reload or the owner itself.
 void part_release(const std::string& owner)
 {
-    if (owner == OWNER && (entered || leaving)) {
-        entered = leaving = false;
-        if (glows_kept)
-            pc_glows_give_back();
-        glows_kept = false;
+    if (owner == OWNER && entered) {
+        entered = false;
+        pc_glows_give_back();
+        pc_studio_held_drop();
+        pc_studio_edges = 0;
         pc_studio_hide_bodies = 0;
         capture_clear();
         remove_look();
@@ -1890,13 +1848,15 @@ void part_owners(std::vector<std::string>& out)
 }
 void part_reset()
 {
-    entered = leaving = false;
+    entered = false;
+    pc_studio_held_drop();
+    pc_studio_edges = 0;
     pc_studio_hide_bodies = 0;
     capture_clear();
     remove_look();
     current = nullptr;
 }
-photo::Register part({ "studio", part_release, part_owners, part_reset, nullptr, nullptr, studio_render, studio_idle, studio_landed });
+photo::Register part({ "studio", part_release, part_owners, part_reset, nullptr, nullptr, studio_idle });
 
 // ---------------------------------------------------------------- RPC
 
@@ -1974,11 +1934,8 @@ std::string state_json()
     }
     j += ",\"slot\":" + std::to_string(scene_slot) + ",\"animation\":" + std::to_string(scene_animation) + ",\"animation_frames\":" + std::to_string(scene_animation_frames);
     j += ",\"message\":" + jstr(scene_message);
-    j += ",\"info\":" + jstr(scene_info);
     if (key_index_built)
         j += ",\"key_index\":{\"models\":" + std::to_string(key_index.size()) + ",\"seconds\":" + jnum(key_index_seconds) + "}";
-    j += ",\"leaving\":";
-    j += leaving ? "true" : "false";
     j += ",\"error\":" + jstr(load_error);
     {
         auto rect = [](const float r[4]) {
@@ -3147,8 +3104,8 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
         if (entered)
             request();
     } else if (action == "live") {
-        // live {kind, id}: for tests: the model built once in the game as it runs (not held), by the same scene the renders build; the game's own frames then
-        // play it (live_dump writes what the renderer draws of it, frame by frame)
+        // Independent loader and animation reference for the native Studio tests.
+        // live_dump records the meshes and poses drawn by the game.
         if (!text("kind").empty()) {
             float id = -1;
             number("id", &id);
@@ -3157,7 +3114,7 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
         if (why.empty()) {
             bool was = entered;
             entered = true;
-            studio_render();
+            studio_render(true);
             entered = was;
             dirty = false;
         }
@@ -3403,7 +3360,7 @@ extern "C" void pc_studio_app_begin(void)
 // This frame: the studio's state for the app. Returns the serial of the model (it changes with every summon and clear).
 extern "C" int pc_studio_app_frame(pc_studio_app_view* v)
 {
-    if (!app_mode)
+    if (!entered)
         return -1;
     studio_render();
     memset(v, 0, sizeof *v);
@@ -3442,7 +3399,7 @@ extern "C" int pc_studio_app_frame(pc_studio_app_view* v)
     snprintf(v->look, sizeof v->look, "%s", look_name.c_str());
     // the sequence: time runs at the game's 30 frames a second (the animations' own rate in the field) when playing
     double now = photo::now_seconds();
-    if (animation.playing && animation.frames > 1 && animation.last > 0)
+    if (app_mode && animation.playing && animation.frames > 1 && animation.last > 0)
         animation.time += (float)(fmin(fmax(now - animation.last, 0.0), 0.1) * 30.0 * animation.speed);
     animation.last = now;
     if (animation.frames > 0 && !flag("animation.handover")) { // (a handover plays on: the player's own commands carry the animation past its end)
@@ -3453,6 +3410,10 @@ extern "C" int pc_studio_app_frame(pc_studio_app_view* v)
     }
     v->animation = animation.id;
     v->animation_time = animation.time;
+    if (!app_mode) {
+        v->animation = app_scene.animation + (app_scene.weapon_drawn && app_scene.animation > 0 && app_scene.animation < 100 ? 100 : 0);
+        v->animation_time = (float)std::max(1, app_scene.animation_frame);
+    }
     v->holds = !at("animation.holds") || flag("animation.holds");
     v->smooth = !at("animation.smooth") || flag("animation.smooth"), v->smooth_blend = (float)num("animation.smooth_blend", 6);
     v->handover = flag("animation.handover"), v->weapon_drawn = flag("animation.weapon_drawn"), v->stance_a5 = flag("animation.stance_a5");
@@ -3467,7 +3428,7 @@ extern "C" void pc_studio_app_measured(const float lo[3], const float hi[3], con
         pc_studio_bounds_set(lo, hi, meshes, keys, count);
 }
 // A picture has been drawn: the locator's capture of it (a change waiting means the next picture shows it).
-extern "C" void pc_studio_app_landed(void) { capture_take(entered && !(again || dirty)); }
+extern "C" void pc_studio_app_landed(void) { studio_landed(); }
 // The app's own start: a model and a look from its command line (the same actions RPC `studio` has).
 extern "C" int pc_studio_app_summon(const char* kind, int id, char* why, int size)
 {
@@ -3650,4 +3611,5 @@ extern "C" void pc_studio_app_animations(const int* ids, int count, int frames, 
     animation.ids.assign(ids, ids + count);
     animation.frames = frames > 0 ? frames : 1;
     animation.shown = shown;
+    scene_animation = shown, scene_animation_frames = animation.frames;
 }

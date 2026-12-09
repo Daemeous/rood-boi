@@ -69,6 +69,7 @@ def main():
             failures.append(text)
         return ok
 
+    (out / "settings.cfg").write_text("disc_log_reads 1\n")
     game = launch_at("title", fast=True, log=out / "game.log",
                      socket_path=f"/tmp/rood-freecam-{os.getpid()}.sock", extra_env={
         "ROOD_CARD1": str(out / "absent1.mcd"), "ROOD_CARD2": str(out / "absent2.mcd"),
@@ -76,7 +77,7 @@ def main():
         "ROOD_PHOTOS": str(out / "photos"), "ROOD_SETTINGS": str(out / "settings.cfg"),
         "ROOD_PREFABS": str(out / "prefabs"), "ROOD_PLUGIN_DATA": str(out / "plugin-data"),
         "ROOD_VK_PIPELINE_CACHE": str(out / "vk-pipelines.bin"),
-        "ROOD_WINDOW": "960x720", "ROOD_GI": "0"})
+        "ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_HW_METER": "1"})
 
     def cs(**params):
         return game.call("cutscene", **params)
@@ -104,7 +105,7 @@ def main():
     def settled_photo():
         deadline = Deadline(60)
         game.wait_presents(2)
-        while game.call("photo")["phase"] != "held":  # (rendering: the redraw's frames still run)
+        while game.call("photo")["phase"] != "held":
             if deadline.passed():
                 raise RpcError(f"photo not held: {game.call('photo')}")
             time.sleep(0.02)
@@ -119,9 +120,20 @@ def main():
         return np.asarray(Image.open(path).convert("RGB")).astype(int)
 
     def camera(on, **pose):
+        before = game.call("photo")["renders"]
+        meter = game.call("hw_meter")
+        log = out / "game.log"
+        offset = log.stat().st_size
         reply = cs(action="camera", on=on, **pose)
         if on:
             settled_photo()
+            photo = game.call("photo")
+            with log.open("rb") as stream:
+                stream.seek(offset)
+                reads = sum(line.startswith(b"[disc] ") and b" LBA " in line for line in stream)
+            check(meter["on"] and meter["frames"] > 0 and meter["frames"] == game.call("hw_meter")["frames"]
+                  and photo["renders"] > before and not photo["error"]
+                  and reads == 0, f"retained cutscene view with zero simulated vsyncs and {reads} asset reads")
         return reply
 
     def stats():
@@ -238,6 +250,30 @@ def main():
         check(not cs()["camera"] and game.call("photo")["camera"] is None
               and "cutscene.camera" not in game.call("photo")["owners"], "play gives the camera and pause back")
 
+        # Mark the cutscene once the room is ready. Seeking back to this take's
+        # first mark leaves no earlier draw for the renderer to retain.
+        cs(action="here", name="hall-first-mark")
+        cs(action="step", frames=12)
+        game.wait_paused()
+        first = cs()["first"]
+        cs(action="seek", frame=first)
+        at_mark = settle()
+        check(at_mark["frame"] == first, f"the seek lands at the exact first mark ({first})")
+        before = game.status()["battle_frame"]
+        renders = game.call("photo")["renders"]
+        cs(action="camera", on=True, yaw=87)
+        landing = settle()
+        if not landing["camera"]:
+            raise RpcError(f"camera at first mark {first}: {landing['message']}")
+        settled_photo()
+        after = game.status()["battle_frame"]
+        photo = game.call("photo")
+        check(landing["camera"] and landing["frame"] > first and after == before + 1
+              and photo["renders"] > renders and not photo["error"] and photo["camera"]["yaw"] == 87,
+              f"camera at first mark {first}: landed at {landing['frame']}, "
+              f"{after - before} game draws, requested pose applied")
+        camera(False)
+
         # ---- rain in the open courtyard still falls ----
         scene(COURTYARD, 1400)
         before = stats()
@@ -288,6 +324,12 @@ def main():
             whole = stats()["instances"]
             camera(False)
             game.store_data(geometry, struct.pack("<I", flags | 0x100), offset=group)  # as vs_field_hideRoomGeometryGroup (an event script) does
+            vsync = cs()["vsync"]
+            game.run(16)
+            game.wait_presents(2)
+            flag_now = game.call("room_groups")["groups"][target]["flags"]
+            check(cs()["vsync"] == vsync + 16 and flag_now & 0x100,
+                  "the live game presented with the room group's hide flag")
             camera(True, position=[-2500, -5000, -5000], target=[1300, -1000, 0])
             hid = stats()["instances"]
             camera(False)

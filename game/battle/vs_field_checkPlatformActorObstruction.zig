@@ -37,14 +37,14 @@ pub fn vs_field_checkPlatformActorObstruction(contact: c_int, point: ?*v.SVECTOR
             if (psx.getBits(&actor.unk0, "unkA_3") != 2) return 1;
         }
         // transition: the knockback state
-        actor.unk0.unk34.vx = 0;
-        actor.unk0.unk34.vy = 3;
-        actor.unk0.unk34.vz = 0;
+        actor.unk0.rootMotion.vx = 0;
+        actor.unk0.rootMotion.vy = 3;
+        actor.unk0.rootMotion.vz = 0;
         actor.platformOffsetX = 0;
         actor.platformOffsetZ = 0;
         psx.setBits(&actor.unk0, "unkA_0", 3);
         psx.setBits(&actor.unk0, "unkA_3", 0);
-        psx.setBits(&actor.unk0, "unk9_6", 0);
+        psx.setBits(&actor.unk0, "movementPending", 0);
         psx.setBits(&actor.unk0, "unkC_0", 0);
         _ = c.vs_actors_updateActorPlatformContact(@ptrCast(actor), 2);
         return 1;

@@ -11,7 +11,7 @@ const c = @import("c_3A1A0");
 pub fn vs_field_findInteractableGimmickAhead(actorId: c_int) callconv(.c) c_int {
     const actor = psx.at(v.g.vs_actors_actorRecords(), actorId).* orelse return -1;
 
-    if (psx.getBits(actor, "unk5AC_0") != 0) return -1;
+    if (psx.getBits(actor, "routePhase") != 0) return -1;
     if (psx.getBits(&actor.unk0, "unkA_0") != 0) return -1;
     if (psx.getBits(&actor.unk0, "unkA_3") != 0) return -1;
 
@@ -42,7 +42,7 @@ pub fn vs_field_findInteractableGimmickAhead(actorId: c_int) callconv(.c) c_int 
         const objectId: c_int = actor.unk0.unk13;
         const object = psx.at(v.g.vs_field_gimmickInstances(), objectId).*;
         z = (z *% 128) +% 64;
-        if (object.?.unk1A != 0) return -1;
+        if (object.?.mode != 0) return -1;
         if (c.vs_field_canPlaceGimmickAtPoint(x, z, @as(c_int, actor.unk0.position.vy) -% 128) == 0) return -1;
         direction = @as(c_int, actor.unk0.position.vy) -% 384;
         if (direction < c.vs_field_roomCeilingHeight(actor.unk0.position.vx, actor.unk0.position.vz)) return -1;
@@ -56,7 +56,7 @@ pub fn vs_field_findInteractableGimmickAhead(actorId: c_int) callconv(.c) c_int 
     const objectId: c_int = found;
     const flags = objectInfo(object.?).flags;
     if (flags.interaction == 1) return -1;
-    if (object.?.unk1A != 0) return -1;
+    if (object.?.mode != 0) return -1;
 
     x = (x *% 128) +% 64;
     z = (z *% 128) +% 64;

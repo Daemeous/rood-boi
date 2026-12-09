@@ -157,7 +157,7 @@ static void fft_dispatch(VkPipeline pipeline, const vk_image* a, const vk_image*
 /* The convolution bloom; `uv` gets the result's mapping from the view's uv. NULL when unavailable. */
 static const vk_image* vk_bloom_convolution(const pc_post_frame* pf, const vk_image* source, int w, int h, float uv[4])
 {
-    int n = pc_post_fft_size >= 512 ? 512 : 256;
+    int n = pc_ph()->post_fft_size >= 512 ? 512 : 256;
     VkImageUsageFlags storage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     if (bloom_pyramid_down(pf, source, w, h, 2) < 2
         || !ensure_post_image(&fft_domain, n, n, FFT_FORMAT, storage | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)

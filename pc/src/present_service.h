@@ -4,6 +4,7 @@
 #ifndef PC_PRESENT_SERVICE_H
 #define PC_PRESENT_SERVICE_H
 #include <stdint.h>
+#include "view.h"
 /* What the frame loop owns that the images' pacing reads, as of the request (boot_window.c): the service never looks at the game thread's
  * variables. */
 typedef struct {
@@ -17,7 +18,7 @@ typedef struct {
     long long field_start_ns; /* when this field began, on the pacing clock */
 } pc_present_pacing_in;
 typedef struct {
-    int x, y, w, h;       /* the display rectangle */
+    pc_view_source source;
     /* filled by the service's post: */
     int header;                  /* the slot of the frame header (present_header.h) the images read, -1: none */
     pc_present_pacing_in pace;

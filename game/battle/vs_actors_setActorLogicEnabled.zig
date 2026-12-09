@@ -8,14 +8,14 @@ const c = @import("c_146C");
 pub fn vs_actors_setActorLogicEnabled(arg0: c_int, arg1: c_int) callconv(.c) c_int {
     if (arg1 != 0) {
         if (psx.at(v.g.vs_battle_actors(), arg0).*) |actor| {
-            if (actor.unk8 == 0x20) {
-                actor.unk8 = 0;
+            if (actor.commandState == 0x20) {
+                actor.commandState = 0;
                 actor.allegiance &= 0x7FFF;
             }
         }
     } else {
         if (psx.at(v.g.vs_battle_actors(), arg0).*) |actor| {
-            actor.unk8 = 0x20;
+            actor.commandState = 0x20;
             actor.allegiance |= 0x8000;
             c.vs_battle_setActorMarker(arg0, 0);
             c.vs_battle_setActorMarker(arg0, 0x40);

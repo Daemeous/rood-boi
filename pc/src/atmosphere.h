@@ -141,6 +141,9 @@ extern int pc_fog_sim_budget;
 /* The medium's texture (above): its texels, and a serial that changes when
  * they do (renderers upload the field slices then). */
 const unsigned char* pc_medium_texture(unsigned* serial);
+/* Immutable noise and the mutable fields, for separate publication and upload. */
+const unsigned char* pc_medium_noise(void);
+const unsigned char* pc_medium_fields(unsigned* serial);
 /* Once per game vsync (boot_runtime.c pc_tick): the interactive fog steps. */
 void pc_fog_vsync(void);
 /* The atmosphere's limits (room settings haze_max_opacity, haze_max_light,

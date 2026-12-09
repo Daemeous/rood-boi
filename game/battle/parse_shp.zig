@@ -41,7 +41,7 @@ const Reset = *const fn (c_int) callconv(.c) void;
 
 /// *(u_int*)((char*)actor + 0x5AC): the actor's flag word.
 inline fn flagWord(actor: *v.D_800F4538_t) c_uint {
-    return psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0).*;
+    return psx.bitsAt(c_uint, &actor._bits_routePhase, 0).*;
 }
 
 /// The file's texels into the texture slot and its palettes into `cluts`, through the file decoded by native_model (`file` the file's start: the model block is 0xF8 bytes in).
@@ -321,14 +321,14 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
     actor.unk0.unk54 = 0x808080;
     const tint: *Tint = @ptrCast(&actor.unk0.tint);
     tint.* = .{ .red = 0x40, .green = 0x40, .blue = 0x40, .step = 0 };
-    actor.scale = psx.conv(i16, v.g.D_800F4438().vx);
+    actor.scale = psx.conv(i16, v.g.vs_actors_roomActorScale().vx);
 
     var i: c_int = 0;
     while (i < actor.unk0.nBones) : (i += 1) {
         const armature = psx.at(&psx.get(actor.unk0.model).?.armatures, i);
-        if (armature.unk8 >= 3 and armature.unk8 < 7) {
+        if (armature.auxiliaryTag >= 3 and armature.auxiliaryTag < 7) {
             const joints: *align(1) [4]Joint = @ptrCast(&actor.unk1880);
-            joints[armature.unk8 - 3] = .{
+            joints[armature.auxiliaryTag - 3] = .{
                 .armatureValue = @as(u16, armature.unkA) | (@as(u16, armature.unkB) << 8),
                 .reserved = 0,
             };
@@ -354,7 +354,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
     while (i < 3) : (i += 1) {
         if (effects[@intCast(i)] != null) c.vs_content_bindSharedActorSequence(@ptrCast(actor), i);
     }
-    c.func_8009D7E8(object.index, 0);
+    c.vs_battle_setActorSway(object.index, 0);
     reset(actor.unk0.slot);
     actor.unk0.unk13 = 0;
     psx.setBits(&actor.unk0, "unk9_5", 0);

@@ -26,11 +26,11 @@ pub fn vs_field_executeRoomEffectCommands(arg0: ?*v.func_80092F74_t, arg1: c_int
     var i: c_int = 0;
     while (i < arg1) : (i +%= 1) {
         const entry = &entries[@intCast(i)];
-        if (psx.get(entry.unk4) != null) {
+        if (psx.get(entry.scriptCursor) != null) {
             while (true) {
-                const cmd: *align(1) RoomEffectCommandHeader = @ptrCast(psx.get(entry.unk4).?);
+                const cmd: *align(1) RoomEffectCommandHeader = @ptrCast(psx.get(entry.scriptCursor).?);
                 if (cmd.size != 0 and cmd.opcode < 0xD) {
-                    const flagged = v.g.vs_main_stateFlags().unkA8 != 0;
+                    const flagged = v.g.vs_main_stateFlags().roomScriptFastForward != 0;
                     if (flagged) {
                         if (cmd.opcode == 0xB) break;
                     }
@@ -46,10 +46,10 @@ pub fn vs_field_executeRoomEffectCommands(arg0: ?*v.func_80092F74_t, arg1: c_int
                         }
                     }
                     if (stop) break;
-                    const cursor: [*]u8 = @ptrCast(psx.get(entry.unk4).?);
-                    psx.put(&entry.unk4, psx.at(cursor, cmd.size));
+                    const cursor: [*]u8 = @ptrCast(psx.get(entry.scriptCursor).?);
+                    psx.put(&entry.scriptCursor, psx.at(cursor, cmd.size));
                 } else {
-                    psx.put(&entry.unk4, null);
+                    psx.put(&entry.scriptCursor, null);
                     break;
                 }
             }

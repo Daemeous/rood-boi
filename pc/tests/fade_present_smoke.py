@@ -788,7 +788,7 @@ def workshop_ok(g):
             g.run(1)
             mark = next((e for e in g.call("hud", action="list")["elements"]
                          if e["kind"] == "ok_mark" and e["live"]), None)
-            phase = cp.ovl(g, "menuc", "D_8010BB55", 1)
+            phase = cp.ovl(g, "menuc", "vs_menu_setupAssemblyOkBlinkPhase", 1)
             if mark and first is None:
                 first = max(0, before - 1)
                 layout = (mark["x"], mark["y"], g.call("ui_upscale")["display"][3])

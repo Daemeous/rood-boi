@@ -4,10 +4,10 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 
 /// orig: vs_battle_queueNumbnessCure (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Sets the target's inflicted statuses from set 0xF; when that reports any, its unk1C_16 becomes 2.
+/// Sets the target's inflicted statuses from set 0xF; when that reports any, its statStatusEffect becomes 2.
 pub fn vs_battle_queueNumbnessCure(_: ?*v.vs_action_t, _: ?*v._hitEntity_t, target: ?*v._hitEntity_t, _: c_int, _: c_int) callconv(.c) c_int {
     if (c._setInflictedStatuses(0xF, @ptrCast(target)) != 0) {
-        psx.setBits(target.?, "unk1C_16", 2);
+        psx.setBits(target.?, "statStatusEffect", 2);
     }
     return 0; // no return statement in the C (the result register's leftover)
 }

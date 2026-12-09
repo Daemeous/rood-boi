@@ -41,7 +41,7 @@ pub fn vs_battle_playDefenseAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, _: 
         if (psx.getBits(&temp_s0.unk0, "unkA_0") != 3) {
             psx.setBits(&temp_s0.unk0, "unkA_0", 0);
         }
-        temp_s0.unk0.unk11 = 0;
+        temp_s0.unk0.jumpCountdown = 0;
     }
 
     _ = c.vs_effects_queueActionImpactEffects(arg0);

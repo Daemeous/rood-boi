@@ -4,7 +4,7 @@ const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const psx = @import("common").psx;
 
-/// orig: func_800E4FE0 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiBeginAiMovementTowardPoint (pc/src/battle_movement.c)
 /// Aims at the point (0x17C, 0x180), records it packed at 0x158, marks
 /// movement (byte 1 = kind, byte 9 = 1) and dispatches with the heading
 /// toward it.

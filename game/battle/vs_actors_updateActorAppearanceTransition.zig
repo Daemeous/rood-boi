@@ -7,7 +7,7 @@ const c = @import("c_40564");
 
 /// An object's stats block (a.unk5EC) up to the one field read here: how far its fade-out slide goes.
 const SlideStats = extern struct { before: [0x50]u8, slideRadius: u16 };
-/// The object's colour tint (a.unk54): red, green and blue, then the step count of the flash.
+/// The object's colour tint (a.baseColor): red, green and blue, then the step count of the flash.
 const Tint = extern struct { r: u8, g: u8, b: u8, flashStep: u8 };
 /// The two palettes of a playing object (a.unk11A4): what its colours fade from (160 entries), and the live ones the fade writes (the same).
 const ClutBank = extern struct { before: [0x280]u8, reference: [0xA0]u16, current: [0xA0]u16 };
@@ -20,7 +20,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
     const State = enum { block19, block20, block32, block38, block60, tail };
     const a = arg0.?;
     const stats: *const SlideStats = @ptrCast(@alignCast(&a.unk5EC));
-    const tint: *Tint = @ptrCast(&a.unk54);
+    const tint: *Tint = @ptrCast(&a.baseColor);
     const bank: *ClutBank = @ptrCast(@alignCast(&a.unk11A4));
     const prop: *PropClut = @ptrCast(@alignCast(&a.unk6C));
     var sp18: v.SVECTOR = undefined;
@@ -49,17 +49,17 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
             var_a1 = var_v0;
             if (var_v0 < 0) var_a1 = var_v0 +% 0xFFF;
             c.vs_field_sampleActorCollisionPerimeter(a, var_a1 >> 12);
-            c.vs_field_applyActorWallRepulsion(a, &a.unk34);
-            const temp_a2: u16 = @bitCast(a.unk38);
-            a.unk34 = psx.conv(i16, @divTrunc(@as(c_int, a.unk34), 2));
-            a.unk38 = psx.conv(i16, @divTrunc(@as(c_int, psx.conv(i16, temp_a2)), 2));
-            c.vs_actors_updateActorJumpAndFall(@as(c_int, a.unkF), @ptrCast(a));
+            c.vs_field_applyActorWallRepulsion(a, &a.slideX);
+            const temp_a2: u16 = @bitCast(a.slideZ);
+            a.slideX = psx.conv(i16, @divTrunc(@as(c_int, a.slideX), 2));
+            a.slideZ = psx.conv(i16, @divTrunc(@as(c_int, psx.conv(i16, temp_a2)), 2));
+            c.vs_actors_updateActorJumpAndFall(@as(c_int, a.slot), @ptrCast(a));
             if ((psx.bitsAt(u16, &a._bits_unk8_0, 2).* & 7) >= 4) {
-                if (a.unkF != 0) {
+                if (a.slot != 0) {
                     _ = c.vs_actors_findActorAnimationHeader(a, 0xAB, &sp28);
                     if (sp28 != null) {
                         psx.bitsAt(u32, &a._bits_unk5AC_0, 0).* &= 0xFEFF_FFFF;
-                        c.vs_actors_playActorAnimation(@as(c_int, a.unkF), 0x47, 0, 8);
+                        c.vs_actors_playActorAnimation(@as(c_int, a.slot), 0x47, 0, 8);
                         psx.bitsAt(u32, &a._bits_unk5AC_0, 0).* |= 0x0100_0000;
                     }
                 }
@@ -106,34 +106,34 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
         },
         4 => {
             if ((psx.bitsAt(u32, &a._bits_unk5AC_0, 0).* & 8) != 0) {
-                var_s5 = psx.at(v.g.vs_field_gimmickInstances(), a.unk13).*;
+                var_s5 = psx.at(v.g.vs_field_gimmickInstances(), a.linkedGimmick).*;
                 const v5 = var_s5.?;
-                c.vs_actors_anchorPoint(@as(c_int, v5.unk12), 0xF0, @ptrCast(&sp18), 1);
-                c.vs_actors_anchorPoint(@as(c_int, v5.unk12), 0xF1, @ptrCast(&sp20), 1);
+                c.vs_actors_anchorPoint(@as(c_int, v5.parent), 0xF0, @ptrCast(&sp18), 1);
+                c.vs_actors_anchorPoint(@as(c_int, v5.parent), 0xF1, @ptrCast(&sp20), 1);
                 v5.positionX = a.positionX;
                 v5.positionZ = a.positionZ;
                 v5.positionY = psx.conv(i16, @divTrunc(@as(c_int, sp18.vy) + @as(c_int, sp20.vy), 2) +% 0x3C);
                 const angle: c_int = @as(c_int, psx.conv(u16, a.rotationY));
-                v5.unk1A = 0xFC;
-                v5.unk34 = 0;
-                v5.unk36 = 0;
-                v5.unk12 = 0xFF;
+                v5.mode = 0xFC;
+                v5.slideX = 0;
+                v5.velocityY = 0;
+                v5.parent = 0xFF;
                 v5.rotationY = psx.conv(i16, (@as(c_int, psx.conv(u16, v5.rotationY)) +% angle) & 0xFFF);
                 psx.bitsAt(u32, &a._bits_unk5AC_0, 0).* &= 0xFFFF_FFF7;
-                v.g.D_800F4B19().* = a.unk13;
+                v.g.vs_actors_pushedGimmickIndex().* = a.linkedGimmick;
             }
-            var_v1 = @as(c_int, psx.conv(u8, a.unk54)) -% (var_s4 *% 4);
+            var_v1 = @as(c_int, psx.conv(u8, a.baseColor)) -% (var_s4 *% 4);
             var_s3 = 0;
             if (var_v1 < 0) var_v1 = 0;
             if (var_v1 != 0) var_s3 = 1;
             tint.r = psx.conv(u8, var_v1);
             tint.g = psx.conv(u8, var_v1);
-            var_s0 = @as(c_int, psx.conv(i8, a.unk6F2));
+            var_s0 = @as(c_int, psx.conv(i8, a.fadeRed));
             var_s0 +%= var_s4 *% 2;
             tint.b = psx.conv(u8, var_v1);
             if (var_s0 >= 0x41) var_s0 = 0x40;
             if (var_s0 != 0x40) var_s3 = 1;
-            a.unk6F2 = psx.conv(u8, var_s0);
+            a.fadeRed = psx.conv(u8, var_s0);
             st = .block32;
         },
         6 => {
@@ -142,7 +142,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
             var_v1 +%= 1;
             var_v0 = var_v1 & 255;
             var_s3 = @as(c_int, @intFromBool(psx.conv(c_uint, var_v0) < 15));
-            var_s0 = @as(c_int, psx.conv(i8, a.unk6F2));
+            var_s0 = @as(c_int, psx.conv(i8, a.fadeRed));
             var_s0 +%= var_s4 *% 2;
             var_v0 = @as(c_int, @intFromBool(var_s0 < 0x41));
             tint.flashStep = psx.conv(u8, var_v1);
@@ -151,7 +151,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
         7 => {
             var_s3 = 0;
             var_s2 = 1;
-            var_s0 = @as(c_int, psx.conv(i8, a.unk6F2));
+            var_s0 = @as(c_int, psx.conv(i8, a.fadeRed));
             var_s0 +%= var_s4 *% 2;
             var_v0 = @as(c_int, @intFromBool(var_s0 < 0x41));
             st = .block60;
@@ -166,14 +166,14 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
         },
         10 => {
             var_s3 = 0;
-            const temp_v1_5: c_int = @as(c_int, psx.conv(i8, a.unk6F1));
-            var_s0 = @as(c_int, psx.conv(i8, a.unk6F2));
+            const temp_v1_5: c_int = @as(c_int, psx.conv(i8, a.fadeGreen));
+            var_s0 = @as(c_int, psx.conv(i8, a.fadeRed));
             var_s0 -%= var_s4 *% 2;
             var_s2 = 4;
             if (var_s0 < temp_v1_5) var_s0 = temp_v1_5;
             if (var_s0 != temp_v1_5) var_s3 = 1;
-            a.unk6F2 = psx.conv(u8, var_s0);
-            var_s3 |= c.vs_actors_stepRgbTowardTarget(&tint.r, &a.unk58.unk0, (0 -% var_s4) *% 8);
+            a.fadeRed = psx.conv(u8, var_s0);
+            var_s3 |= c.vs_actors_stepRgbTowardTarget(&tint.r, &a.tint.red, (0 -% var_s4) *% 8);
             st = .block20;
         },
         11 => {
@@ -186,7 +186,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
             st = .block20;
         },
         14 => {
-            a.unk6F2 = 0x40;
+            a.fadeRed = 0x40;
             var_s2 = 6;
             st = .block19;
         },
@@ -204,7 +204,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                 if ((psx.bitsAt(u32, &a._bits_unk8_0, 0).* & 0x80) != 0) {
                     var_s0 = 0;
                     while (true) {
-                        weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.unkF) *% 2 +% var_s0).*;
+                        weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
                         if (weapon0) |w| {
                             reference = &w.workingPalette;
                             var_s3 |= c.vs_actors_applyPaletteTransition(&w.uploadPalette, @as(c_int, w.nClutColors), var_s4, var_s2, reference);
@@ -214,12 +214,12 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                     }
                 }
                 if (((psx.bitsAt(u32, &a._bits_unk8_0, 0).* & 0xF00) == 0x300) and var_s3 == 0) {
-                    a.unk54 = 0x404040;
+                    a.baseColor = 0x404040;
                     _ = c.vs_actors_applyPaletteTransition(var_fp, sp2C -% var_s6, var_s4, 2, sp30);
                     var_s0 = 0;
                     if ((psx.bitsAt(u32, &a._bits_unk8_0, 0).* & 0x80) != 0) {
                         while (true) {
-                            weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.unkF) *% 2 +% var_s0).*;
+                            weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
                             if (weapon0) |w| {
                                 reference = &w.workingPalette;
                                 _ = c.vs_actors_applyPaletteTransition(&w.uploadPalette, @as(c_int, w.nClutColors), var_s4, 2, reference);
@@ -237,14 +237,14 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
             },
             .block32 => {
                 if ((psx.bitsAt(u32, &a._bits_unk8_0, 0).* & 0x80) != 0) {
-                    c.vs_main_loadClut(&bank.current[0], @as(c_uint, a.unkF) +% 4, 0, psx.conv(c_uint, sp2C));
+                    c.vs_main_loadClut(&bank.current[0], @as(c_uint, a.slot) +% 4, 0, psx.conv(c_uint, sp2C));
                     var_s0 = 0;
                     var clutOffset: c_int = 0xA0;
                     while (true) {
-                        weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.unkF) *% 2 +% var_s0).*;
+                        weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
                         if (weapon0) |w| {
                             psx.setBits(w, "unk9_0", psx.getBits(a, "unk9_0"));
-                            c.vs_main_loadClut(&w.uploadPalette, @as(c_uint, a.unkF) +% 4, psx.conv(c_uint, clutOffset), @as(c_uint, w.nClutColors));
+                            c.vs_main_loadClut(&w.uploadPalette, @as(c_uint, a.slot) +% 4, psx.conv(c_uint, clutOffset), @as(c_uint, w.nClutColors));
                         }
                         var_s0 +%= 1;
                         clutOffset +%= 0x30;
@@ -257,12 +257,12 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
             },
             .block38 => {
                 const shown: *PropClut = @ptrCast(@alignCast(&var_s5.?.unk6C));
-                c.vs_main_loadClut(&shown.current, 0x1F, @as(c_uint, var_s5.?.unkF) *% 0x10, 0x10);
+                c.vs_main_loadClut(&shown.current, 0x1F, @as(c_uint, var_s5.?.slot) *% 0x10, 0x10);
                 st = .tail;
             },
             .block60 => {
                 if (var_v0 == 0) var_s0 = 0x40;
-                a.unk6F2 = psx.conv(u8, var_s0);
+                a.fadeRed = psx.conv(u8, var_s0);
                 st = .block20;
             },
             .tail => {
@@ -274,7 +274,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                     var_s0 = 0;
                     if ((temp_v1_3 & 0x80) != 0) {
                         while (true) {
-                            weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.unkF) *% 2 +% var_s0).*;
+                            weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
                             if (weapon0) |w| {
                                 psx.setBits(w, "unk9_0", psx.getBits(a, "unk9_0"));
                             }

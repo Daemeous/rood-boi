@@ -15,9 +15,7 @@ struct Part {
     void (*reset)();                               /* back to rest (an engine reload; after the releases) */
     void (*json)(std::string& out);                /* RPC photo: ,"key":value fields */
     void (*params)(const char* json);              /* RPC photo: its tunables */
-    void (*render)();                              /* a render begins: the game is at M, about to run from it (may be null) */
     void (*idle)();                                /* held, nothing rendering: every poll (may ask for a render; may be null) */
-    void (*landed)();                              /* a render ended: the game is at M again, held, picture kept (may be null) */
 };
 std::vector<Part>& parts();
 struct Register {
@@ -41,6 +39,7 @@ unsigned game_frames(); /* game frames completed (pc_battle_frame_count) */
 /* photo_ui.cpp, for a capture: the picture's rectangle cropped to the format (x, y, w, h, top-left
  * origin), and the game frame the hidden layers last changed at. */
 void format_rect(const int view[4], int out[4]);
+void format_rect(const int view[4], int out[4], float aspect);
 unsigned hide_changed_frame();
 } // namespace photo
 #endif

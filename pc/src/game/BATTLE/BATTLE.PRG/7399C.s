@@ -34,7 +34,7 @@ glabel vs_battle_aiEndAshleyAlliance
     addiu   $a2, $zero, 0x80
     lui     $ra, %hi(.L800DC274)
     addiu   $ra, $ra, %lo(.L800DC274)
-    bgez    $zero, func_800E48A8
+    bgez    $zero, vs_battle_aiRequestCommandWithCooldown
     addu    $a0, $s0, $zero
 endlabel vs_battle_aiEndAshleyAlliance
 

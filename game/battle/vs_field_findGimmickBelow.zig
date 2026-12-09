@@ -14,8 +14,8 @@ pub fn vs_field_findGimmickBelow(arg0: ?*v.D_800F45E0_t) callconv(.c) c_int {
     var i: usize = 0;
     while (i < 16) : (i += 1) {
         const temp = v.g.vs_field_gimmickInstances()[i];
-        if (temp != null and psx.getBits(temp.?, "unk8_0") == 0 and temp.?.unk1A == 0 and
-            !objectInfo(temp.?).flags.isFalling and temp.?.unk12 == 0xFF and
+        if (temp != null and psx.getBits(temp.?, "unk8_0") == 0 and temp.?.mode == 0 and
+            !objectInfo(temp.?).flags.isFalling and temp.?.parent == 0xFF and
             tile == @as(u32, @bitCast(gimmickTile(temp.?).*)))
         {
             const temp2: c_int = temp.?.positionY;

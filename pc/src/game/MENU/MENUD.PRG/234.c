@@ -277,7 +277,7 @@ void func_80103E24(int arg0, int arg1)
 #endif
 }
 
-void func_80103F64(int arg0)
+void vs_menu_containerBeginDetailsTransition(int arg0)
 {
     vs_battle_menuItem_t* menuItem;
 
@@ -295,7 +295,7 @@ void func_80103F64(int arg0)
     menuItem->unselectable = 0;
 }
 
-void func_80103FD4(int arg0)
+void vs_menu_frameworkContinueItemDetailsTransition(int arg0)
 {
     vs_battle_menuItem_t* menuItem;
 
@@ -309,11 +309,11 @@ void func_80103FD4(int arg0)
     menuItem->targetPosition0 = 0x12;
 }
 
-static void func_80104034(int arg0, int arg1)
+static void vs_menu_containerInitializeDetailsLayout(int arg0, int arg1)
 {
     vs_menu_containerCategoryIconsVisible = 0;
     vs_menu_containerControlsPanelMode = 0;
-    func_80103FD4(arg0);
+    vs_menu_frameworkContinueItemDetailsTransition(arg0);
     vs_mainMenu_drawClassAffinityType(arg1);
     vs_mainMenu_renderEquipStats(1);
 }
@@ -388,7 +388,7 @@ int _weaponNavigation(int weaponIndex)
     if (weaponIndex != 0) {
         vs_menu_containerWeaponDetailsItemSource = weaponIndex >> 16;
         _selectedWeapon = (u_short)(weaponIndex & 0xFFFF) - 1;
-        func_80103F64(vs_menu_containerWeaponDetailsItemSource);
+        vs_menu_containerBeginDetailsTransition(vs_menu_containerWeaponDetailsItemSource);
         vs_menu_containerUnusedWeaponDetailsFlag = 0;
         vs_menu_containerWeaponDetailsSlideStep = 0;
         vs_menu_containerWeaponDetailsStep = 0;
@@ -398,7 +398,7 @@ int _weaponNavigation(int weaponIndex)
     switch (vs_menu_containerWeaponDetailsStep) {
     case init:
         if (vs_mainmenu_ready() != 0) {
-            func_80104034(vs_menu_containerWeaponDetailsItemSource, 7);
+            vs_menu_containerInitializeDetailsLayout(vs_menu_containerWeaponDetailsItemSource, 7);
             vs_mainMenu_setStatsFromWeapon(
                 vs_menuD_containerData->indices.weapons[_selectedWeapon]);
             vs_mainMenu_renderDpPpBars(3);
@@ -460,7 +460,7 @@ int _bladeNavigation(int bladeIndex)
     if (bladeIndex != 0) {
         vs_menu_containerBladeDetailsItemSource = bladeIndex >> 16;
         vs_menu_containerBladeDetailsItemIndex = (u_short)(bladeIndex & 0xFFFF) - 1;
-        func_80103F64(vs_menu_containerBladeDetailsItemSource);
+        vs_menu_containerBeginDetailsTransition(vs_menu_containerBladeDetailsItemSource);
         vs_menu_containerBladeDetailsDelay = 10;
         vs_menu_containerBladeDetailsStep = 0;
         return 0;
@@ -469,7 +469,7 @@ int _bladeNavigation(int bladeIndex)
     switch (vs_menu_containerBladeDetailsStep) {
     case init:
         if (vs_mainmenu_ready() != 0) {
-            func_80104034(vs_menu_containerBladeDetailsItemSource, 3);
+            vs_menu_containerInitializeDetailsLayout(vs_menu_containerBladeDetailsItemSource, 3);
             vs_mainMenu_setStatsFromBlade(
                 vs_menuD_containerData->indices.blades[vs_menu_containerBladeDetailsItemIndex]);
             vs_mainMenu_renderDpPpBars(3);
@@ -530,7 +530,7 @@ int _gripNavigation(int arg0)
     if (arg0 != 0) {
         vs_menu_containerGripDetailsItemSource = arg0 >> 16;
         vs_menu_containerGripDetailsItemIndex = (u_short)(arg0 & 0xFFFF) - 1;
-        func_80103F64(vs_menu_containerGripDetailsItemSource);
+        vs_menu_containerBeginDetailsTransition(vs_menu_containerGripDetailsItemSource);
         vs_menu_containerUnusedGripDetailsFlag = 0;
         vs_menu_containerGripDetailsSlideStep = 0;
         vs_menu_containerGripDetailsStep = 0;
@@ -539,7 +539,7 @@ int _gripNavigation(int arg0)
     switch (vs_menu_containerGripDetailsStep) {
     case 0:
         if (vs_mainmenu_ready() != 0) {
-            func_80104034(vs_menu_containerGripDetailsItemSource, 4);
+            vs_menu_containerInitializeDetailsLayout(vs_menu_containerGripDetailsItemSource, 4);
             vs_mainMenu_setStatsFromGrip(
                 vs_menuD_containerData->indices.grips[vs_menu_containerGripDetailsItemIndex]);
             vs_menu_containerGripDetailsStep = 1U;
@@ -611,7 +611,7 @@ int _shieldNavigation(int arg0)
     if (arg0 != 0) {
         vs_menu_containerShieldDetailsItemSource = arg0 >> 16;
         vs_menu_containerShieldDetailsItemIndex = (u_short)(arg0 & 0xFFFF) - 1;
-        func_80103F64(vs_menu_containerShieldDetailsItemSource);
+        vs_menu_containerBeginDetailsTransition(vs_menu_containerShieldDetailsItemSource);
         vs_menu_containerUnusedShieldDetailsFlag = 0;
         vs_menu_containerShieldDetailsSlideStep = 0;
         vs_menu_containerShieldDetailsStep = 0;
@@ -621,7 +621,7 @@ int _shieldNavigation(int arg0)
     switch (vs_menu_containerShieldDetailsStep) {
     case 0:
         if (vs_mainmenu_ready() != 0) {
-            func_80104034(vs_menu_containerShieldDetailsItemSource, 7);
+            vs_menu_containerInitializeDetailsLayout(vs_menu_containerShieldDetailsItemSource, 7);
             vs_mainMenu_setStatsFromShield(
                 vs_menuD_containerData->indices.shields[vs_menu_containerShieldDetailsItemIndex]);
             vs_mainMenu_renderDpPpBars(3);
@@ -683,7 +683,7 @@ int _armorNavigation(int arg0)
     if (arg0 != 0) {
         vs_menu_containerArmorDetailsItemSource = arg0 >> 16;
         vs_menu_containerArmorDetailsItemIndex = (u_short)(arg0 & 0xFFFF) - 1;
-        func_80103F64(vs_menu_containerArmorDetailsItemSource);
+        vs_menu_containerBeginDetailsTransition(vs_menu_containerArmorDetailsItemSource);
         vs_menu_containerArmorDetailsDelay = 10;
         vs_menu_containerArmorDetailsStep = 0;
         return 0;
@@ -692,7 +692,7 @@ int _armorNavigation(int arg0)
     switch (vs_menu_containerArmorDetailsStep) {
     case 0:
         if (vs_mainmenu_ready() != 0) {
-            func_80104034(vs_menu_containerArmorDetailsItemSource, 7);
+            vs_menu_containerInitializeDetailsLayout(vs_menu_containerArmorDetailsItemSource, 7);
             vs_mainMenu_setStatsFromArmor(
                 vs_menuD_containerData->indices.armor[vs_menu_containerArmorDetailsItemIndex]);
             if (vs_main_inventory
@@ -749,7 +749,7 @@ int _gemNavigation(int arg0)
     if (arg0 != 0) {
         vs_menu_containerGemDetailsItemSource = arg0 >> 16;
         vs_menu_containerGemDetailsItemIndex = (u_short)(arg0 & 0xFFFF) - 1;
-        func_80103F64(vs_menu_containerGemDetailsItemSource);
+        vs_menu_containerBeginDetailsTransition(vs_menu_containerGemDetailsItemSource);
         vs_menu_containerGemDetailsDelay = 10;
         vs_menu_containerGemDetailsStep = 0;
         return 0;
@@ -758,7 +758,7 @@ int _gemNavigation(int arg0)
     switch (vs_menu_containerGemDetailsStep) {
     case 0:
         if (vs_mainmenu_ready() != 0) {
-            func_80104034(vs_menu_containerGemDetailsItemSource, 3);
+            vs_menu_containerInitializeDetailsLayout(vs_menu_containerGemDetailsItemSource, 3);
             vs_mainMenu_setStatsFromGem(vs_menuD_containerData->indices.gems[vs_menu_containerGemDetailsItemIndex]);
             vs_menu_containerGemDetailsStep = 1;
         }

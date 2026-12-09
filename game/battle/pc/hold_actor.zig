@@ -4,7 +4,7 @@ const c = @import("c_battle_movement");
 const psx = @import("common").psx;
 const v = @import("views_battle_movement");
 
-/// orig: func_800E6764 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiHoldActor (pc/src/battle_movement.c)
 /// Releases actor `id`'s tile reservation (vs_battle_aiReleaseActorAiReservations) and marks it held
 /// (0x1A = 1); an empty slot does nothing.
 pub fn holdActor(id: c_int) callconv(.c) void {

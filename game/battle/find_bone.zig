@@ -3,7 +3,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_38C1C");
 
-/// orig: func_800A152C (pc/src/game/BATTLE/BATTLE.PRG/38C1C.c)
+/// orig: vs_actors_findBoneIndex (pc/src/game/BATTLE/BATTLE.PRG/38C1C.c)
 /// Returns the first bone whose armature field `field` selects matches the low byte of `wanted` (0 for 0xFF, -1 for an empty slot, -4 for no match).
 pub fn findBone(actorId: c_int, wanted: c_int, field: c_int) callconv(.c) c_int {
     var model: ?*v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), actorId).*;
@@ -23,17 +23,17 @@ pub fn findBone(actorId: c_int, wanted: c_int, field: c_int) callconv(.c) c_int 
         const armature = psx.at(&var_v1.?.armatures, i);
         switch (field) {
             0 => {
-                if (@as(c_int, armature.unk6) == code) return i;
+                if (@as(c_int, armature.tag) == code) return i;
             },
             1 => {
-                const new_var: c_int = @intFromBool((@as(c_int, armature.unk7) >> 4) == code +% 1);
+                const new_var: c_int = @intFromBool((@as(c_int, armature.limbIds) >> 4) == code +% 1);
                 if (new_var != 0) return i;
             },
             2 => {
-                if ((@as(c_int, armature.unk7) & 0xF) == code +% 1) return i;
+                if ((@as(c_int, armature.limbIds) & 0xF) == code +% 1) return i;
             },
             3 => {
-                if (@as(c_int, armature.unk8) == code) return i;
+                if (@as(c_int, armature.auxiliaryTag) == code) return i;
             },
             else => {},
         }

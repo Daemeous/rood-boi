@@ -13,7 +13,6 @@
 extern unsigned pc_ui_text_glyph_at(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
     __attribute__((weak));
 /* gpu_hw.c: the widescreen anchor of a packet in the ordering table being built */
-extern int pc_hw_anchor_of(const void* packet) __attribute__((weak));
 
 /* draw_items.c: typed draw items placed in a table by marker packets (pc_frame_place); the walker draws them
  * where the marker is, so a capture reads them there (as the packets they lower to). Absent in the probe. */
@@ -25,7 +24,7 @@ extern int pc_frame_markers_at(const void* entry, const void* lo, const void* hi
 extern const void* pc_frame_packet(int index) __attribute__((weak));
 extern pc_item* pc_frame_item(int index) __attribute__((weak)); /* (absent in classic_parity_probe, as the others) */
 
-extern int pc_frame_item_placement(const pc_item* item) __attribute__((weak));
+extern pc_view_placement pc_frame_item_placement(const pc_item* item) __attribute__((weak));
 
 static const char* const KIND_NAMES[PC_CLASSIC_KINDS] = { "", "status", "chain", "buff", "damage", "", "", "",
     "gauges", "figure", "status_icons", "battle_mode", "ability_icons", "actor_word", "timer", "emote", "text_frame", "text_band", "box_text", "image", "target_row", "target_line", "target_marker", "menu_background", "menu_command", "menu_row", "menu_cursor", "menu_tabs", "option_value", "items_category", "items_status_button", "equip_stats", "dp_pp_bars", "gem_slots", "stat_page", "ok_mark", "storage_buttons", "storage_counts", "loot_capacities", "discard_count", "rename_grid", "rename_box", "file_menu", "file_element", "menuf", "menuf_load", "map_rooms", "minimap", "status_panel" }; /* (hud.h's travel, notice, name_window: not the classic layer's) */
@@ -43,8 +42,9 @@ int pc_classic_kind_of(const char* name)
 
 static int guest_anchor(const unsigned* tag, void* user)
 {
+    (void)tag;
     (void)user;
-    return pc_hw_anchor_of ? pc_hw_anchor_of(tag) : 0;
+    return PC_VIEW_CENTER;
 }
 pc_classic_walker pc_classic_guest(void)
 {
@@ -150,10 +150,11 @@ static int item_packets(const pc_classic_walker* walker, const unsigned* tag, co
             p->words = (unsigned char)lengths[j];
             memcpy(p->w, words[j], (size_t)lengths[j] * sizeof words[j][0]);
             normalise(p);
-            {   /* (an item carries its own anchor: pc_frame_anchor; else the walker's, by its lowered packet's address) */
+            {   /* An item supplies its placement. The walker's fallback handles unplaced shadow items. */
                 const pc_item* held = pc_frame_item ? pc_frame_item(order[k]) : NULL;
-                int placement = held && pc_frame_item_placement ? pc_frame_item_placement(held) : -1;
-                p->anchor = (signed char)(placement >= 0 ? placement & 0x1f
+                pc_view_geometry geometry = held && pc_frame_item_placement
+                    ? pc_frame_item_placement(held).geometry : PC_VIEW_UNPLACED;
+                p->anchor = (signed char)(geometry != PC_VIEW_UNPLACED ? geometry
                         : walker->anchor && pc_frame_packet ? walker->anchor(pc_frame_packet(order[k]), walker->user) : 0);
             }
             p->at = (unsigned short)(tag ? ((const char*)tag - (const char*)lo) / 4 : 0);

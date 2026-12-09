@@ -1,5 +1,6 @@
 // Material detail's data and its GPU tables (material_detail.h).
 #include "material_detail.h"
+#include "present_guard.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <map>
+#include <memory>
 
 #include "light_prefabs.h"
 #include "materials.h"
@@ -15,6 +17,7 @@
 #include "png_io.h"
 #include "files_due.h"
 #include "frame_cost.h"
+#include "render_thread.h"
 
 using prefab::Json;
 namespace fs = std::filesystem;
@@ -48,6 +51,29 @@ struct State {
     int missing = 0;
     std::string status;
 } S;
+unsigned atlas_version, table_version;
+struct DetailDraw {
+    bool active;
+    float uniforms[8];
+    std::vector<detail::Binding> bindings;
+    std::vector<float> table;
+    std::shared_ptr<const std::vector<uint8_t>> atlas;
+    int rows;
+    unsigned atlas_version;
+};
+std::unique_ptr<DetailDraw> renderer_detail;
+unsigned uploaded_atlas;
+void adopt_detail(void* arg)
+{
+    DetailDraw* snapshot;
+    memcpy(&snapshot, arg, sizeof snapshot);
+    renderer_detail.reset(snapshot);
+}
+const std::vector<detail::Binding>& draw_bindings()
+{
+    static const std::vector<detail::Binding> empty;
+    return renderer_detail ? renderer_detail->bindings : empty;
+}
 
 bool read_file(const std::string& path, std::string* out)
 {
@@ -152,6 +178,7 @@ void read_bindings(const Json& j, std::vector<detail::Binding>& out)
 void load()
 {
     S = State();
+    ++atlas_version;
     S.loaded = true;
     Json j;
     if (read_json(shipped_file(), &j)) {
@@ -256,6 +283,7 @@ void refresh()
     float now[3] = { (float)pc_material_detail, pc_material_detail_strength, pc_material_detail_roughness };
     if (memcmp(now, S.built_for, sizeof now) != 0) {
         build_table();
+        ++table_version;
         memcpy(S.built_for, now, sizeof now);
     }
 }
@@ -282,16 +310,20 @@ const std::vector<Binding>& bindings()
 }
 int binding_id(const std::string& name)
 {
-    ensure();
-    for (const Binding& b : S.bindings)
+    if (!pc_rt_on_thread())
+        ensure();
+    const auto& bindings = pc_rt_on_thread() ? draw_bindings() : S.bindings;
+    for (const Binding& b : bindings)
         if (b.name == name)
             return b.id;
     return 0;
 }
 const Binding* binding_by_id(int id)
 {
-    ensure();
-    for (const Binding& b : S.bindings)
+    if (!pc_rt_on_thread())
+        ensure();
+    const auto& bindings = pc_rt_on_thread() ? draw_bindings() : S.bindings;
+    for (const Binding& b : bindings)
         if (b.id == id)
             return &b;
     return nullptr;
@@ -302,6 +334,8 @@ void reload() { load(); }
 extern "C" {
 int pc_material_detail_active(void)
 {
+    if (pc_rt_on_thread())
+        return renderer_detail && renderer_detail->active;
     refresh();
     if (!pc_material_detail)
         return 0;
@@ -312,7 +346,13 @@ int pc_material_detail_active(void)
 }
 void pc_material_detail_uniforms(float out[8])
 {
+    if (pc_rt_on_thread() && renderer_detail) {
+        memcpy(out, renderer_detail->uniforms, sizeof renderer_detail->uniforms);
+        return;
+    }
     memset(out, 0, 8 * sizeof(float));
+    if (pc_rt_on_thread())
+        return;
     out[0] = 1;
     out[1] = std::max(pc_material_detail_fade_start, 0.0f);
     out[2] = std::max(pc_material_detail_fade_end, out[1] + 1e-4f);
@@ -321,18 +361,60 @@ void pc_material_detail_uniforms(float out[8])
 }
 const float* pc_material_detail_table(int* count)
 {
+    if (pc_rt_on_thread()) {
+        *count = renderer_detail ? (int)(renderer_detail->table.size() / 8) : 0;
+        return renderer_detail ? renderer_detail->table.data() : nullptr;
+    }
     refresh();
     *count = (int)(S.table.size() / 8);
     return S.table.data();
 }
 int pc_material_detail_tiles(const uint8_t** rgba, int* rows)
 {
+    if (pc_rt_on_thread()) {
+        if (!renderer_detail || renderer_detail->atlas_version == uploaded_atlas || renderer_detail->rows <= 0)
+            return 0;
+        uploaded_atlas = renderer_detail->atlas_version;
+        *rgba = renderer_detail->atlas->data();
+        *rows = renderer_detail->rows;
+        return 1;
+    }
     refresh();
     if (!S.atlas_dirty || S.atlas_rows <= 0)
         return 0;
     S.atlas_dirty = false;
     *rgba = S.atlas.data(), *rows = S.atlas_rows;
     return 1;
+}
+void pc_material_detail_publish(void)
+{
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[material detail] error: publication called from the renderer thread (refused)\n");
+        return;
+    }
+    refresh();
+    static unsigned sent_atlas, sent_table;
+    static float sent_uniforms[8];
+    static std::shared_ptr<const std::vector<uint8_t>> published_atlas;
+    float uniforms[8];
+    pc_material_detail_uniforms(uniforms);
+    if (sent_atlas == atlas_version && sent_table == table_version
+        && memcmp(uniforms, sent_uniforms, sizeof uniforms) == 0)
+        return;
+    if (sent_atlas != atlas_version)
+        published_atlas = std::make_shared<const std::vector<uint8_t>>(S.atlas);
+    auto* snapshot = new DetailDraw{};
+    snapshot->active = pc_material_detail_active();
+    memcpy(snapshot->uniforms, uniforms, sizeof uniforms);
+    snapshot->bindings = S.bindings;
+    snapshot->table = S.table;
+    snapshot->atlas = published_atlas;
+    snapshot->rows = S.atlas_rows;
+    snapshot->atlas_version = atlas_version;
+    sent_atlas = atlas_version;
+    sent_table = table_version;
+    memcpy(sent_uniforms, uniforms, sizeof uniforms);
+    pc_rt_post(adopt_detail, &snapshot, sizeof snapshot);
 }
 const char* pc_material_detail_status(void)
 {

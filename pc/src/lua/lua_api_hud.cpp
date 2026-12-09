@@ -32,6 +32,8 @@
 // moments belong to the host (hud_elements.cpp) and survive a reload.
 #include <time.h>
 #include "view.h"
+#include "draw_items.h"
+#include "menu_edges.h"
 #include "rl_internal.h"
 #include "hud/hud_internal.h"
 #include "classic/classic_parity.h"
@@ -52,10 +54,10 @@ extern "C" int pc_ui_text_override(int style, const char* field, const char* val
 extern "C" void pc_ui_text_override_clear(int style) __attribute__((weak));
 extern "C" unsigned pc_ui_text_overridden(int style) __attribute__((weak));
 /* (At file scope: a C-linkage variable declared inside rl's anonymous namespace gets a mangled name.) */
-extern "C" int pc_menu_row_edge(int id, const void* item) __attribute__((weak)); // 58EC.c (menu_edges: the edge a row holds)
+extern "C" pc_view_layer pc_menu_row_edge(int id, const void* item) __attribute__((weak)); // 58EC.c (menu_edges: the edge a row holds)
 extern "C" int pc_menu_edges_held(void) __attribute__((weak)); // 58EC.c
 extern "C" int pc_menu_info_edge(int id) __attribute__((weak)); // 5BF94.c (menu_edges: the edge a text box holds)
-extern "C" int pc_menu_cursor_edge(int x, int y) __attribute__((weak));
+extern "C" pc_view_layer pc_menu_cursor_edge(int x, int y) __attribute__((weak));
 extern "C" unsigned pc_frame_serial(void) __attribute__((weak)); // draw_items.c (absent in lua_probe)
 extern "C" int vs_encode(const char* utf8, unsigned char* out, int cap, int* bad);
 extern "C" char vs_battle_characterWidths[];
@@ -2139,7 +2141,7 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "color", f.menu_color);
         { // the edge the hand holds in 16:9 (menu_edges: the row it points at's)
             static const char* const edges[] = { "game", "left", "right" };
-            int edge = pc_menu_cursor_edge ? pc_menu_cursor_edge(f.call_x, f.call_y) : 0;
+            int edge = pc_menu_cursor_edge ? pc_classic_edge_code(pc_menu_cursor_edge(f.call_x, f.call_y)) : 0;
             lua_pushstring(L, edges[edge >= 0 && edge < 3 ? edge : 0]);
             lua_setfield(L, -2, "edge");
         }
@@ -2177,7 +2179,7 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "target", s16(24));
         { // the edge the row holds in 16:9 (menu_edges, pc/src/menu_edges.h: the game's own drawing places it by the same call)
             static const char* const edges[] = { "game", "left", "right" };
-            int edge = pc_menu_row_edge ? pc_menu_row_edge(f.menu_id, f.menu_item) : 0;
+            int edge = pc_menu_row_edge ? pc_classic_edge_code(pc_menu_row_edge(f.menu_id, f.menu_item)) : 0;
             lua_pushstring(L, edges[edge >= 0 && edge < 3 ? edge : 0]);
             lua_setfield(L, -2, "edge");
         }
@@ -2449,11 +2451,14 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         for (int i = 0; i < n; ++i) {
             const pc_classic_menuf_call& c = m->call[i];
             lua_createtable(L, 0, 15);
-            { // the edge the piece holds in 16:9 (menu_edges: the game's drawing of it is anchored to the same)
-                static const char* const edges[] = { "game", "left", "right" };
-                lua_pushstring(L, edges[c.edge < 3 ? c.edge : 0]);
-                lua_setfield(L, -2, "edge");
-            }
+            // Saved call records can still carry the previous edge values.
+            const char* edge = "game";
+            if (c.layer == PC_LAYER_MENU_LEFT || c.layer == 1)
+                edge = "left";
+            else if (c.layer == PC_LAYER_MENU_RIGHT || c.layer == 2)
+                edge = "right";
+            lua_pushstring(L, edge);
+            lua_setfield(L, -2, "edge");
             set_int(L, "op", c.op);
             set_int(L, "tex", c.tex);
             set_int(L, "u", c.u);

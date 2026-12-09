@@ -66,6 +66,7 @@
     X(gi_method, pc_gi_method) \
     X(haze_quality, pc_haze_quality) \
     X(lights_enabled, pc_lights_enabled) \
+    X(post_fft_size, pc_post_fft_size) \
     X(particles_untraced, pc_particles_untraced)
 #define PC_PH_FLOATS(X) \
     X(aa_ssaa, pc_aa_ssaa) \
@@ -122,6 +123,9 @@ typedef struct {
 #undef PC_PH_FLOAT_FIELD
     pc_view_picture picture;
     int gl_inset[4];
+    int display_masked, movie_picture_ok;
+    int shader_reload, shader_reload_poll_ms;
+    unsigned char movie_picture[320 * 224 * 3];
     /* the scene (scene_capture.c): projection, camera and its inverse, the room's bounds */
     /* The GTE camera of the frame the game is building (no overrides): the picture's camera is the renderer's to decide while it presents (the
      * newest frame or an interpolated one: gpu_hw.c), so pc_ph_scene_camera_get applies that to this at the call, as the live one did. */
@@ -139,11 +143,11 @@ typedef struct {
     pc_menu_light menu_light;
     /* the post profile for this present, photo capture and emissive flags, lighting quality's answers */
     pc_post_frame post;
-    int photo_wanted, emissive_active, ao_traced, ssao[2];
-    float low_haze, baked_scale, traced_haze;
+    int photo_wanted, emissive_active, material_active, ao_traced, ssao[2];
+    float low_haze, baked_scale, traced_haze, photo_aspect;
     /* scene_capture.c's serials and the animated triangles' indices (the room's UV effects) */
-    int scene_serial, scene_uv_serial, animated_count, animated_overflow;
-    int animated[4096];
+    int scene_serial, scene_uv_serial, animated_count, animated_capacity;
+    int* animated;
     /* every light of the list whatever the projection (the Vulkan trace's), and the full count */
     /* the last gather's keys and importance (lights.cpp pc_lights_output): the renderer's shadow pick reads them */
     int out_count;
@@ -157,19 +161,22 @@ typedef struct {
     float world_lights[5][16][4];
     pc_env_gpu env;
     /* the atmosphere (atmosphere.cpp, environment.cpp, probe_overlay.cpp): the medium at the two hazes the presenter asks for (scene bounds), the
-     * fog volumes, the change hashes, the probes' base lights; a call with other arguments falls back to the live function (a guard hit) */
+     * fog volumes, the change hashes, the probes' base lights; the renderer only uses these records */
     unsigned medium_hash, env_hash;
     int medium_traced_ok, medium_low_ok, fogvol_count, probe_light_count;
     int medium_has_fog; /* pc_medium_has_fog, asked on the game thread: it follows the room, which the renderer must not load */
     pc_medium_gpu medium_traced, medium_low, fogvol_medium;
     pc_fogvol_gpu fogvol;
     pc_fogvol_info fogvol_info;
+    unsigned medium_texture_serial;
+    unsigned char medium_fields[PC_MEDIUM_TEX_SIZE * PC_MEDIUM_TEX_SIZE * PC_MEDIUM_TEX_LAYERS * 4];
     float probe_lights[5][16][4];
     int probe_light_shadows[16];
     /* the emitters (ptgi.c pc_ptgi_emitters_gather: glows from the room's emissive triangles, the emissive lights and the effects' lists,
      * through glows.c's stable ids and smoothing and the editor's overrides): game-side state, gathered once at the fill */
     unsigned vsync_count;         /* pc_vsync_count(): the game's vsync this frame was requested at (the interpolation's clock) */
     int vsync;                    /* pc_vsync_get(): the swap waits for the display (boot_window.c: the setting, display pacing)  */
+    int display_images;           /* the display refresh as sampled for this frame */
     int window_px_w, window_px_h; /* the window's size in pixels (SDL: the game thread's), what a swapchain made in this present is sized to */
     pc_renderer_frame_state shown; /* the renderer's say on the picture shown (renderer_frame_state.h), asked at the fill */
     int emitter_count;

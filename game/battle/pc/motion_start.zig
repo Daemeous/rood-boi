@@ -35,7 +35,7 @@ pub fn startMove(id: c_int, target: ?[*]c_int, speed: c_int, facing: c_int) call
         motionAnimated(id, model, target, speed, facing);
         return;
     }
-    const mode = psx.bitsAt(u8, &model._bits_unk5AC_0, 4);
+    const mode = psx.bitsAt(u8, &model._bits_routePhase, 4);
     mode.* = (mode.* & 0xfc) | 1;
     c.vs_actors_beginActorJumpToTile(model, target, speed, facing);
 }

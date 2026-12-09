@@ -18,7 +18,7 @@ pub fn vs_field_isHangingActorObstructed(actor: ?*v.D_800F4538_t) callconv(.c) c
 
     psx.setBits(&a.unk0, "unkC_0", 0);
     psx.setBits(&a.unk0, "unkA_3", 0);
-    psx.setBits(&a.unk0, "unk9_6", 0);
+    psx.setBits(&a.unk0, "movementPending", 0);
     _ = c.vs_field_sampleActorCollisionPerimeter(@ptrCast(a), @divTrunc(fixed_angle.sineQ12(512) *% radius, 4096));
     psx.setBits(&a.unk0, "unkC_0", saved);
     psx.setBits(&a.unk0, "unkA_3", 2);

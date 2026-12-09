@@ -2,7 +2,7 @@
 const ai = @import("views_71618");
 const psx = @import("common").psx;
 
-/// orig: func_800E4BB8 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiRebuildMovementFlags (pc/src/battle_movement.c)
 /// Rebuilds the movement flags at 0x190: keeps the bits outside 0xFE1 (mask
 /// 0xFFFFF01E) and sets 0x3C0 when the byte at 0x23 is nonzero.
 pub fn rebuildMovementFlags(state: *ai.vs_battle_aiState) callconv(.c) void {

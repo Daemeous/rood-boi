@@ -28,7 +28,7 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
         if (pending == 0xFF) {
             if (state().selection.primaryTarget.target.targetActor != 0) {
                 c.vs_menu_frameworkReleaseMenuRows();
-                c.func_800E4C64(@as(c_int, state().selection.primaryTarget.target.targetActor));
+                c.vs_battle_aiAlertActor(@as(c_int, state().selection.primaryTarget.target.targetActor));
                 state().selection.actionIndex = 0;
                 c.vs_battle_beginPostActionRecovery(0);
                 return;

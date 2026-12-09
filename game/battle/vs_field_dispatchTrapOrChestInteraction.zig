@@ -9,8 +9,8 @@ pub fn vs_field_dispatchTrapOrChestInteraction() callconv(.c) void {
     v.g._cameraMode().* = 2;
     if (v.g.vs_battle_execMode().* == 8) {
         v.g.vs_gametime_tickspeed().* = 4;
-        c.vs_field_triggerActorTrap(@ptrCast(psx.get(v.g.vs_field_interactionFocus().unk0)), @ptrCast(&v.g.vs_field_interactionFocus().unk4), v.g.vs_field_interactionFocus().unk4.actorIndex);
+        c.vs_field_triggerActorTrap(@ptrCast(psx.get(v.g.vs_field_interactionFocus().triggerRecord)), @ptrCast(&v.g.vs_field_interactionFocus().actorQuery), v.g.vs_field_interactionFocus().actorQuery.actorIndex);
         return;
     }
-    c.vs_field_tryOpenChest(@ptrCast(psx.get(v.g.vs_field_interactionFocus().unk0)), v.g.vs_field_interactionFocus().unk4.actorIndex);
+    c.vs_field_tryOpenChest(@ptrCast(psx.get(v.g.vs_field_interactionFocus().triggerRecord)), v.g.vs_field_interactionFocus().actorQuery.actorIndex);
 }

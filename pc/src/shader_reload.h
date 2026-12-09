@@ -18,7 +18,7 @@ extern "C" {
  * 500, 100..5000). */
 extern int pc_shader_reload, pc_shader_reload_poll_ms;
 /* Once per presented frame, between frames: polls, and applies a finished compile. */
-void pc_shader_reload_poll(void);
+void pc_shader_reload_poll(int enabled, int poll_ms);
 /* The node material graphs' generated include (material_graph.cpp): once per
  * frame before the poll above, regenerates it when the graphs or the
  * instances changed. A generated file was written: the next poll is at once. */

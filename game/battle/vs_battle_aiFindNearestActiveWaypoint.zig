@@ -27,7 +27,7 @@ pub fn vs_battle_aiFindNearestActiveWaypoint(state: ?*v.vs_battle_aiState, desti
     pad.nav.floors = RoomTiles.heights().*;
 
     while (index < 8) : (index +%= 1) {
-        const entry: u16 = nearestWaypointAddress(v.g.D_800F58C8().*.?, index).*;
+        const entry: u16 = nearestWaypointAddress(v.g.vs_battle_roomNavigationWaypoints().*.?, index).*;
         const @"packed": c_uint = @as(c_uint, entry) & 0xFFFF;
         if ((@"packed" >> 15) != 0) {
             const x: c_int = ((@as(c_int, entry) & 0x1F) << 7) +% 0x40;
@@ -40,9 +40,9 @@ pub fn vs_battle_aiFindNearestActiveWaypoint(state: ?*v.vs_battle_aiState, desti
             const distance: c_uint = c.vs_core_mathSquaredVectorLength(dx, dy, dz);
             if (distance < closest) {
                 const dst = destination.?;
-                dst.x = psx.conv(u8, nearestWaypointValue(v.g.D_800F58C8().*.?, index) & 0x1F);
+                dst.x = psx.conv(u8, nearestWaypointValue(v.g.vs_battle_roomNavigationWaypoints().*.?, index) & 0x1F);
                 closest = distance;
-                dst.z = psx.conv(u8, (nearestWaypointValue(v.g.D_800F58C8().*.?, index) >> 5) & 0x1F);
+                dst.z = psx.conv(u8, (nearestWaypointValue(v.g.vs_battle_roomNavigationWaypoints().*.?, index) >> 5) & 0x1F);
             }
         }
     }

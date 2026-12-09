@@ -56,12 +56,12 @@ pub fn vs_battle_aiBuildActorActionPlan(state: ?*v.vs_battle_aiState) callconv(.
     var selected = [3]c_int{ 0, 0, 0 };
     const s = state.?;
     const stats = psx.get(s.stats.actor2);
-    const pass1 = psx.Global(?[*][16]v.actionCandidateEntry, "D_800F58EC").ptr();
-    const fallbacks = psx.Global(?[*]v.actionCandidateEntry, "D_800F58F8").ptr();
-    const used = psx.Global(?[*][256]u8, "D_800F5904").ptr();
+    const pass1 = psx.Global(?[*][16]v.actionCandidateEntry, "vs_battle_aiPlanningPassCandidates").ptr();
+    const fallbacks = psx.Global(?[*]v.actionCandidateEntry, "vs_battle_aiFallbackCandidates").ptr();
+    const used = psx.Global(?[*][256]u8, "vs_battle_aiCandidateExclusions").ptr();
 
-    psx.Global(c_int, "D_800F58F0").ptr().* = 0;
-    psx.Global(c_int, "D_800F58F4").ptr().* = 0;
+    psx.Global(c_int, "vs_battle_aiFallbackCandidateCount").ptr().* = 0;
+    psx.Global(c_int, "vs_battle_aiFallbackSlotMask").ptr().* = 0;
 
     var row: usize = 0;
     while (row < 6) : (row += 1) {
@@ -132,13 +132,13 @@ pub fn vs_battle_aiBuildActorActionPlan(state: ?*v.vs_battle_aiState) callconv(.
 
             if (s.count470 == 0 and s.allowFallback != 0) {
                 var i: c_int = 0;
-                while (i < psx.Global(c_int, "D_800F58F0").ptr().*) : (i += 1) {
+                while (i < psx.Global(c_int, "vs_battle_aiFallbackCandidateCount").ptr().*) : (i += 1) {
                     const fallback = psx.at(&s.candidates, i);
                     c.vs_battle_aiCopyActionCandidate(@ptrCast(fallback), @ptrCast(psx.at(fallbacks.*.?, i)));
                     psx.setBits(fallback, "weight", 128);
                     psx.put(psx.at(&s.entries.candidates, i), fallback);
                 }
-                s.count470 = psx.Global(c_int, "D_800F58F0").ptr().*;
+                s.count470 = psx.Global(c_int, "vs_battle_aiFallbackCandidateCount").ptr().*;
                 planFn("vs_battle_aiSortActionCandidates")(s);
             }
         }
@@ -177,7 +177,7 @@ pub fn vs_battle_aiBuildActorActionPlan(state: ?*v.vs_battle_aiState) callconv(.
 
     if (orbit.state().*) |motion| {
         const self = psx.get(s.actor).?;
-        if (c.vs_battle_getStateFlag(0xA6) == 4 and self.unk9 == 24 and self.unkC == 4) {
+        if (c.vs_battle_getStateFlag(0xA6) == 4 and self.commandOpcode == 24 and self.commandArg0 == 4) {
             c.vs_battle_setStateFlag(0xA6, 5);
         }
         if (motion.planSaved != 0 and @as(c_uint, @bitCast(@as(c_int, self.subType) -% 172)) < 2) {

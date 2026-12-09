@@ -14,7 +14,7 @@ pub fn releaseActorRoomFlag(id: c_int) callconv(.c) void {
     const actor = psx.at(v.g.vs_battle_actors(), id).* orelse return;
     const state_slot = psx.at(v.g.vs_battle_aiActorAiStates(), id).* orelse return;
     const state: *ai.vs_battle_aiState = @ptrCast(@alignCast(state_slot));
-    const kind: c_uint = @as(*ai.vs_battle_actor, @ptrCast(@alignCast(actor))).unk9;
+    const kind: c_uint = @as(*ai.vs_battle_actor, @ptrCast(@alignCast(actor))).commandOpcode;
     if (((@as(c_uint, 1) << @intCast(kind & 31)) & 0x4800) == 0) return;
     const flags: c_uint = state.next.movementPosition.raw & 0xff00;
     const model: [*]u8 = @ptrCast(state.object.actorObject);

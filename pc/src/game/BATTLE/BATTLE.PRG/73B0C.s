@@ -27,8 +27,8 @@ endlabel vs_battle_aiApplySimulatedStatDelta
 glabel vs_battle_aiAppendActionCandidate
     lw      $v0, 0x470($a0)
     addiu   $t3, $zero, 0x14
-    lui     $t0, %hi(D_800F5904)
-    addiu   $t0, $t0, %lo(D_800F5904)
+    lui     $t0, %hi(vs_battle_aiCandidateExclusions)
+    addiu   $t0, $t0, %lo(vs_battle_aiCandidateExclusions)
     lw      $v1, 0xC($a1)
     mult    $v0, $t3
     slti    $a3, $v0, 0x10

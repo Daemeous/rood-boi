@@ -44,10 +44,10 @@ pub fn vs_field_applyUnlockEffectToRoomObject(arg0: ?*v.func_8006CE70_t) callcon
             var sp10: c_int = undefined;
             const rooms: [*c]v._mpdRoomSectionA = @ptrCast(c.vs_field_roomInteractiveDoors(&sp10));
             const entry = &rooms[slot];
-            const state: c_int = entry.trigger.unk8.lock.state;
+            const state: c_int = entry.trigger.lockState.lock.state;
 
             if (state < 4 and state >= 2 and c.vs_field_rollRiskLockBreak() != 0) {
-                entry.trigger.unk8.lock.state = 0;
+                entry.trigger.lockState.lock.state = 0;
 
                 c.vs_main_playSfxDefault(0x7E, 0x3F);
                 c.vs_main_playSfxDefault(0x7E, 0x40);

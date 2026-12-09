@@ -36,7 +36,7 @@ pub fn vs_battle_filterAreaActionTargets() callconv(.c) void {
     var kept: c_int = 0;
     var i: c_int = 0;
     while (i < @as(c_int, d.previewCount)) : (i +%= 1) {
-        if (v.g.vs_battle_categoryTargetsBodyParts()[psx.getBits(psx.at(v.g.actions(), action), "unk2_4")] != 0) {
+        if (v.g.vs_battle_categoryTargetsBodyParts()[psx.getBits(psx.at(v.g.actions(), action), "category")] != 0) {
             if (c.vs_battle_isPointInTargetVolume(@ptrCast(&d.areaShape), @ptrCast(psx.at(&d.previews, i))) != 0) {
                 c.vs_main_memcpy(@ptrCast(psx.at(&d.previews, kept)), @ptrCast(psx.at(&d.previews, i)), 24);
                 _ = c.vs_battle_previewActionAgainstLimb(
@@ -61,7 +61,7 @@ pub fn vs_battle_filterAreaActionTargets() callconv(.c) void {
                 action,
                 @as(c_int, d.selection.primaryTarget.target.targetActor),
                 @as(c_int, slot),
-                @as(c_int, psx.getBits(stats, "unk36")),
+                @as(c_int, psx.getBits(stats, "defaultTargetLimb")),
                 &result,
             );
             c.vs_battle_populateActionTargetPreview(@ptrCast(psx.at(&d.previews, kept)), @ptrCast(&result), @ptrCast(&result.targets[0]));

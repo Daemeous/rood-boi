@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "platform.h" /* pc_capture_file */
+#include "photo.h"
 #include "vk_hooks.h" /* pc_vk_on */
 
 /* engine_host.c */
@@ -52,7 +53,6 @@ extern void pc_lua_init(void);
 extern void pc_hwc_resync(void);
 extern void pc_hwc_flush(void);
 extern void pc_rt_stop(void);
-extern int pc_photo_engine_unload(char* why, int size);
 
 struct window_carry {
     SDL_Window* window;
@@ -94,11 +94,8 @@ int rood_engine_unload(char* why, int size)
         snprintf(why, (size_t)size, "retry: %s is open (the reload goes through once it closes)", open);
         return -1;
     }
-    /* The photo mode (photo.cpp): refused while a render runs the game from its frozen moment; else every
-     * plugin's pause, camera, hidden layers and input capture are given back here (the state is the
-     * moment's: renders rewind), and the plugins, started again by the next library, ask again. */
-    if (pc_photo_engine_unload(why, size))
-        return -1;
+    /* Release the retained view and all photo holds before tearing down the renderer. */
+    pc_photo_engine_unload();
     pc_atmosphere_settle();
     pc_shader_reload_settle(); /* a compile running on its thread finishes first (its result is dropped) */
     size_t n = 0;

@@ -9,10 +9,10 @@ const c = @import("c_5BF94");
 /// Rolls a random value below the bound: the curve sampled when the flag is set, else the stored value; 0 when the bound is 0.
 pub fn vs_effects_randomCameraShakePhaseStep(arg0: ?*v.D_800F54B8_t) callconv(.c) u8 {
     const p = arg0.?;
-    const var_s0: c_int = if (psx.getBits(p, "unk1_6") != 0)
-        c.vs_battle_sampleCurve(@as(c_int, p.unk3), @as(c_int, p.unk0))
+    const var_s0: c_int = if (psx.getBits(p, "randomStepUsesCurve") != 0)
+        c.vs_battle_sampleCurve(@as(c_int, p.randomStepCurve), @as(c_int, p.phase))
     else
-        @as(c_int, p.unk3);
+        @as(c_int, p.randomStepCurve);
 
     if (var_s0 == 0) {
         return 0;

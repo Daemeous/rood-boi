@@ -16,9 +16,9 @@ pub fn vs_effects_updateCameraShakeChannels() callconv(.c) void {
             continue;
         }
         const shake = &shakes[i];
-        var amount = c.vs_effects_sampleSegmentedEffectCurve(psx.getBits(shake, "unk1_0"), shake.unk0);
+        var amount = c.vs_effects_sampleSegmentedEffectCurve(psx.getBits(shake, "shapeCurve"), shake.phase);
         if (amount >= 0) {
-            amount = ((fixed_angle.sineQ12(@as(c_int, shake.unk5) * 32) *% amount) *% shake.unk4) >> 8;
+            amount = ((fixed_angle.sineQ12(@as(c_int, shake.angle) * 32) *% amount) *% shake.amplitude) >> 8;
             switch (i) {
                 0 => camera.unk20 = amount,
                 1 => camera.unk24 = amount,
@@ -29,8 +29,8 @@ pub fn vs_effects_updateCameraShakeChannels() callconv(.c) void {
             // Object order: vs_effects_cameraShakePhaseStep, then vs_effects_randomCameraShakePhaseStep.
             const first = c.vs_effects_cameraShakePhaseStep(@ptrCast(shake));
             const second = c.vs_effects_randomCameraShakePhaseStep(@ptrCast(shake));
-            shake.unk5 = psx.conv(u8, @as(c_int, shake.unk5) + first + second);
-            shake.unk0 +%= 1;
+            shake.angle = psx.conv(u8, @as(c_int, shake.angle) + first + second);
+            shake.phase +%= 1;
         } else {
             c.vs_effects_stopCameraShakeChannels(@as(c_int, 1) << i);
         }

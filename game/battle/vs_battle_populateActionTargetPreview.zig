@@ -28,7 +28,7 @@ pub fn vs_battle_populateActionTargetPreview(out: ?*v.func_8006F630_t1, input: ?
 
     dst.unkE = psx.conv(i16, h.unk2);
     dst.unk10 = h.unk14 & 0x1FFFFFE0;
-    dst.unk14 = @as(u8, psx.getBits(action, "unk2_4"));
+    dst.unk14 = @as(u8, psx.getBits(action, "category"));
     dst.unk15 = src.unk3;
     dst.unk16 = src.unk2;
 

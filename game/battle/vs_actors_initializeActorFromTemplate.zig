@@ -13,8 +13,8 @@ pub fn vs_actors_initializeActorFromTemplate(id: c_int, arg1: ?*v.vs_battle_char
     const temp_s4 = psx.get(actor.stats);
     actor.unk18 = arg1.?.characterKind;
     actor.subType = arg1.?.subType;
-    actor.unk2A = psx.conv(u8, arg2);
-    actor.unk2B = psx.conv(u8, arg3);
+    actor.bladeId = psx.conv(u8, arg2);
+    actor.shieldId = psx.conv(u8, arg3);
     actor.weaponDrawn = 0;
 
     switch (id) {
@@ -40,9 +40,9 @@ pub fn vs_actors_initializeActorFromTemplate(id: c_int, arg1: ?*v.vs_battle_char
         },
     }
 
-    actor.unk26 = if ((arg4 & 0x80) != 0) 1 else 0;
-    actor.unk24 = psx.conv(u8, arg4 & 0x1C);
-    actor.unk8 = 0;
-    actor.unk2C.u8 = .{ 0, 0, 0, 0 };
+    actor.retainAfterDefeat = if ((arg4 & 0x80) != 0) 1 else 0;
+    actor.interactionFlags = psx.conv(u8, arg4 & 0x1C);
+    actor.commandState = 0;
+    actor.lastTriggerTile.u8 = .{ 0, 0, 0, 0 };
     c.vs_actors_applyActorInitialStats(id, @ptrCast(temp_s4), @ptrCast(arg1), arg5);
 }

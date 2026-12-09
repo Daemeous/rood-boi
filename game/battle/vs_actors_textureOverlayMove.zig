@@ -20,7 +20,7 @@ pub fn vs_actors_textureOverlayMove(index: c_int, arg: [*c]u8) callconv(.c) void
     // The actor pointer is only dereferenced inside the branch, as in the C.
     const actorPtr: ?*v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), index).*;
 
-    if (v.g.D_800F2450()[v.g.vs_actors_sharedSequenceBankIndex().*] != 0) {
+    if (v.g.vs_actors_sharedSequenceBankTexturePages()[v.g.vs_actors_sharedSequenceBankIndex().*] != 0) {
         const actorStruct = actorPtr.?;
         const row_offsets: *[3]u8 = @ptrCast(&actorStruct.textureRowOffsets);
         const selected = v.g.vs_actors_sharedSequenceBankIndex().*;
@@ -48,7 +48,7 @@ pub fn vs_actors_textureOverlayMove(index: c_int, arg: [*c]u8) callconv(.c) void
         var place: c.pc_nm_texture_slot = undefined;
         if (c.pc_nm_actor_texture_slot(@intCast(slot), &place) == 0) return;
         const py: c_int = part.y;
-        const page: c_int = v.g.D_800F2450()[v.g.vs_actors_sharedSequenceBankIndex().*];
+        const page: c_int = v.g.vs_actors_sharedSequenceBankTexturePages()[v.g.vs_actors_sharedSequenceBankIndex().*];
 
         var rect: v.RECT = undefined;
         rect.y = psx.conv(i16, srcY +% 256);

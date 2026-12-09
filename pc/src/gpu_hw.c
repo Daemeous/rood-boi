@@ -56,6 +56,9 @@ extern void pc_settings_env_override(const char* key) __attribute__((weak)); /* 
 extern int pc_present_rate; /* below */
 extern int pc_hw_scale_setting; /* below */
 extern float pc_present_phase;
+static uint32_t photo_studio_lists[4];
+static uint16_t* photo_studio_game_textures;
+static int rewind_presented;
 static int photo_restored; /* the restored presentation, until the next game draw */
 static int photo_preparing; /* keep the selected presentation until the host can checkpoint it */
 static render_camera photo_restored_camera;
@@ -121,10 +124,10 @@ unsigned pc_hw_history_cut;
 /* Widescreen (16:9 Hor+): the GTE compresses projected X by 3/4
  * (the view record, view.h); 2D primitives, which the GTE did not project, are
  * compressed here about the drawing area's centre so they keep their shape. */
-/* The renderer's copy of the view record, set by the stream (hw_cmd.c C_SET_WIDESCREEN). */
+/* The renderer's copy of the view record, set by the stream (hw_cmd.c C_SET_VIEW). */
 static int hw_n; /* the viewport record's narrowing (view.h), as the stream gave it */
 static float hw_k = 1.0f; /* the squeeze it makes: 3/4 at 16:9 */
-void pc_hw_set_widescreen(int n) { hw_n = n, hw_k = pc_view_k(n); }
+void pc_hw_set_view(int n) { hw_n = n, hw_k = pc_view_k(n); }
 static int primitive_2d, primitive_cover;
 static uint64_t primitive_order; /* the game submission currently being lowered */
 /* Widescreen: untextured 2D reaching the screen's right (1) or left (-1)
@@ -137,9 +140,6 @@ static float primitive_span[2];
 static int primitive_narrowed;
 static uintptr_t current_packet; /* the GPU packet being drawn (pc_hw_set_packet) */
 static int primitive_uv_shift[2]; /* pc_hw_set_flipped_uv */
-/* Widescreen placement kinds of packet ranges (widescreen.h PC_ANCHOR_*, low bits). */
-enum { PC_ANCHOR_NONE, PC_ANCHOR_LEFT, PC_ANCHOR_RIGHT, PC_ANCHOR_FILL, PC_ANCHOR_SCENE, PC_ANCHOR_COVER,
-    PC_ANCHOR_PROJECTED, PC_ANCHOR_SLIDE };
 static int primitive_anchor; /* of the packet being drawn (pc_hw_set_attr) */
 static int primitive_opacity = 256; /* of the packet being drawn (pc_hw_opacity_packets): 0..256 */
 /* The fade of a menu list's end rows (the top and bottom row of a list that goes on): the game dims them with twelve one-pixel lines,
@@ -166,9 +166,9 @@ void pc_hw_set_2d(int is_2d)
     primitive_order = 0;
     primitive_cover = 0;
     primitive_extend = 0;
-    /* (A range of 2D made from projections, PC_ANCHOR_PROJECTED: narrowed
+    /* (A range of 2D made from projections, PC_VIEW_PROJECTED: narrowed
      * whatever the projection log finds.) */
-    primitive_narrowed = is_2d && primitive_anchor == PC_ANCHOR_PROJECTED;
+    primitive_narrowed = is_2d && primitive_anchor == PC_VIEW_PROJECTED;
     primitive_uv_shift[0] = primitive_uv_shift[1] = 0;
 }
 /* Widescreen with the projection log off (every 3D draw native): 2D packets
@@ -233,9 +233,7 @@ void pc_hw_set_flipped_uv(const int* xy, const int* uv)
 int pc_widescreen_cover = -1; /* ROOD_WIDESCREEN_COVER=0: compress them too (as before; for comparisons) */
 static int cover_enabled(void)
 {
-    if (pc_widescreen_cover < 0)
-        pc_widescreen_cover = !getenv("ROOD_WIDESCREEN_COVER") || *getenv("ROOD_WIDESCREEN_COVER") != '0';
-    return pc_widescreen_cover;
+    return pc_hwc_native_draw_settings()->widescreen_cover;
 }
 /* Frame buffer pictures in VRAM: x, y, w, h and the VRAM position of the
  * screen's top-left corner (a copy keeps its source's). */
@@ -318,7 +316,7 @@ static int layout_enabled(void)
 /* RPC widescreen_trace: log every 2D primitive of the next N ordering
  * tables (bounds relative to the drawing area, how widescreen places it). */
 int pc_widescreen_trace;
-static int primitive_exact; /* of the packet being drawn: its range is PC_ANCHOR_EXACT (widescreen.h) */
+static int primitive_exact; /* the viewport placement bypasses geometry heuristics */
 static void trace_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, const int* uv, const int* clip)
 {
     if (!pc_widescreen_trace)
@@ -330,8 +328,8 @@ static void trace_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned
     fprintf(stderr, "[widescreen trace] code 0x%02x (%d,%d)-(%d,%d) area %d,%d %dx%d%s: %s\n", code & 0xff,
         x0 - clip[0], y0 - clip[1], x1 - clip[0], y1 - clip[1], clip[0], clip[1], clip[2], clip[3], texture,
         primitive_narrowed ? "projected" : primitive_cover ? "cover"
-        : primitive_anchor == PC_ANCHOR_SCENE ? "scene (compressed, whole view)"
-        : primitive_anchor == PC_ANCHOR_SLIDE ? "slide (compressed, clipped to the whole view)"
+        : primitive_anchor == PC_VIEW_WORLD ? "scene (compressed, whole view)"
+        : primitive_anchor == PC_VIEW_SLIDE ? "slide (compressed, clipped to the whole view)"
         : primitive_anchor ? (primitive_anchor == 1 ? "anchor left" : primitive_anchor == 2 ? "anchor right" : "fill")
         : primitive_extend > 0 ? "extend right" : primitive_extend < 0 ? "extend left" : "compress");
 }
@@ -393,18 +391,18 @@ void pc_hw_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tp
             copy = dx >= -40 && dx <= 40 && dy >= -16 && dy <= 16; /* (the map ripples by up to 32) */
         }
     }
-    /* 2D of the 3D view (PC_ANCHOR_SCENE) keeps its place among the rest of
+    /* 2D of the 3D view (PC_VIEW_WORLD) keeps its place among the rest of
      * the view: a polygon of it never stands for the screen, however large
      * (the background sphere's triangles reach far past the top and bottom;
      * drawn uncompressed they left gaps between them and the compressed
      * ones). A screen-wide rectangle in it is a clear (the black tile behind
      * the sky panorama) and covers the view. */
-    if (primitive_anchor == PC_ANCHOR_SCENE) {
+    if (primitive_anchor == PC_VIEW_WORLD) {
         tall = copy = 0;
         wide = wide && (code & 0xe0) == 0x60;
     }
-    primitive_cover = wide || tall || copy || primitive_anchor == PC_ANCHOR_COVER;
-    if (primitive_cover || primitive_anchor == PC_ANCHOR_SCENE)
+    primitive_cover = wide || tall || copy || primitive_anchor == PC_VIEW_PIXELS;
+    if (primitive_cover || primitive_anchor == PC_VIEW_WORLD)
         primitive_extend = 0;
     trace_bounds(x0, y0, x1, y1, code, tpage, uv, clip);
     side_paint_primitive(x0, y0, x1, y1, code, clip);
@@ -454,16 +452,16 @@ static int poly_effect = -1; /* its effect range at the last pc_hw_set_packet (w
  * ranges. Their primitives are scaled by 3/4 about that edge of the screen
  * instead of the drawing area's centre, so they keep their shape and sit at
  * the edges of the 16:9 picture. Nested ranges are allowed: the innermost
- * wins (PC_ANCHOR_NONE inside a range keeps the centred behaviour).
- * PC_ANCHOR_FILL: a full-screen picture (a cutscene still) is magnified by
+ * wins (PC_VIEW_CENTER inside a range keeps the centred behaviour).
+ * PC_VIEW_FILL: a full-screen picture (a cutscene still) is magnified by
  * 4/3 about the screen's centre instead, so it fills the 16:9 view in its
  * own proportions (its top and bottom eighths fall outside). */
 /* (The anchor kinds: above, with primitive_anchor.) */
-/* PC_ANCHOR_SCENE: 2D the game draws as part of the 3D view (the sky
+/* PC_VIEW_WORLD: 2D the game draws as part of the 3D view (the sky
  * panorama's tiles, particles at projected points): compressed about the
  * centre like the narrowed 3D, but clipped to the whole view, not to the
  * compressed drawing area, so what the game draws past the 4:3 screen's
- * sides fills the 16:9 view's sides. PC_ANCHOR_COVER: screen-space 2D
+ * sides fills the 16:9 view's sides. PC_VIEW_PIXELS: screen-space 2D
  * spread over the whole screen (the floating dust motes), drawn over the
  * whole view like screen-covering 2D. Both off with ROOD_WIDESCREEN_SCENE=0
  * (RPC graphics widescreen_scene; for comparisons). */
@@ -474,7 +472,7 @@ static int scene_enabled(void)
         pc_widescreen_scene = !getenv("ROOD_WIDESCREEN_SCENE") || *getenv("ROOD_WIDESCREEN_SCENE") != '0';
     return pc_widescreen_scene;
 }
-/* PC_ANCHOR_SLIDE: 2D the menu slides in from (or out to) a screen edge, compressed like the rest of the 2D but clipped to the
+/* PC_VIEW_SLIDE: 2D the menu slides in from (or out to) a screen edge, compressed like the rest of the 2D but clipped to the
  * whole 16:9 view, so it travels from the view's own edge to its place in the 4:3 screen (the game's clip is the compressed
  * 4:3 drawing area, which made it appear from nothing a fifth of the view in). Setting menu_slide (on), ROOD_MENU_SLIDE over it;
  * off: the original's clipped slide. */
@@ -490,7 +488,7 @@ int pc_hw_slide_enabled(void) { return slide_enabled(); }
 /* Scaled about a screen edge (the HUD's anchors). */
 static int edge_anchored(void)
 {
-    return hw_n && (primitive_anchor == PC_ANCHOR_LEFT || primitive_anchor == PC_ANCHOR_RIGHT);
+    return hw_n && (primitive_anchor == PC_VIEW_LEFT || primitive_anchor == PC_VIEW_RIGHT);
 }
 /* primitive_anchor (above): of the packet being drawn */
 static float anchor_left, anchor_right; /* the screen's edges in VRAM X */
@@ -510,8 +508,8 @@ void pc_hw_set_attr(const pc_hw_attr* a, int screen_x, int screen_w)
 { PC_HW_METER(set_attr);
     cur_attr = *a;
     has_sphere_seg = 0;
-    primitive_anchor = a->anchor;
-    primitive_exact = a->exact;
+    primitive_anchor = a->placement.geometry;
+    primitive_exact = a->placement.exact;
     primitive_opacity = a->opacity;
     primitive_edge_fade = a->has_fade;
     primitive_screen = a->screen;
@@ -532,7 +530,7 @@ static int has_line_x;
 /* VRAM X of an anchored primitive in widescreen: 3/4 about its edge. */
 static float anchor_x(float x)
 {
-    float edge = primitive_anchor == PC_ANCHOR_LEFT ? anchor_left : anchor_right;
+    float edge = primitive_anchor == PC_VIEW_LEFT ? anchor_left : anchor_right;
     return edge + (x - edge) * hw_k;
 }
 
@@ -569,13 +567,19 @@ typedef struct {
     uint16_t tpage, clut;
 } pc_hw_surface;
 static pc_hw_surface surface_collect[MAX_CASTER_TRIANGLES], surface_ready[MAX_CASTER_TRIANGLES];
+static float studio_casters[MAX_CASTER_TRIANGLES * 9];
+static pc_hw_surface studio_surfaces[MAX_CASTER_TRIANGLES];
+static int studio_caster_count;
 const float* pc_hw_casters_now(int* count, int* serial)
 { PC_HW_METER(casters);
-    *count = ready_count;
     *serial = caster_serial;
-    return caster_ready;
+    *count = photo_studio_lists[0] ? studio_caster_count : ready_count;
+    return photo_studio_lists[0] ? studio_casters : caster_ready;
 }
-const void* pc_hw_caster_surfaces_now(void) { PC_HW_METER(caster_surfaces); return surface_ready; }
+const void* pc_hw_caster_surfaces_now(void)
+{ PC_HW_METER(caster_surfaces);
+    return photo_studio_lists[0] ? studio_surfaces : surface_ready;
+}
 size_t pc_hw_caster_surface_size(void) { return sizeof surface_ready[0]; }
 /* Glowing things: additive translucent 3D triangles that are not room
  * geometry (flames, glows, effects), in world space with their surfaces;
@@ -636,7 +640,7 @@ void pc_hw_begin_ot(void)
     occlusion_on = surface_valid = 0;
     drawn_list_count = 0;
     cur_attr.span = -1;
-    primitive_anchor = PC_ANCHOR_NONE;
+    primitive_anchor = PC_VIEW_CENTER;
     primitive_exact = 0;
     primitive_opacity = 256;
     primitive_edge_fade = 0;
@@ -658,9 +662,7 @@ void pc_hw_begin_ot(void)
 }
 extern int pc_scene_camera_get(float rotation[3][3], float translation[3], float* h, float* ofx, float* ofy);
 extern int pc_scene_camera_inverse(float inverse[3][3]);
-extern int pc_scene_game_camera(float rotation[3][3], float translation[3], float* h, float* ofx, float* ofy);
-extern int pc_scene_game_inverse(float inverse[3][3]);
-extern int pc_scene_game_projection(float* h, float* ofx, float* ofy);
+extern int pc_scene_invert_camera(const float r[3][3], float inverse[3][3]);
 static GLuint native_texture, target_texture, target_fbo, copy_texture, copy_fbo, depth_texture;
 /* G-buffer beside the VRAM colour target, for lighting in the present pass:
  * view-space normals (rgb = n * 0.5 + 0.5, a = 1 for lit 3D surfaces) and
@@ -810,7 +812,7 @@ static void own_apply(void);
  * channel sums for replay, excluding unrelated actor and effect palettes in
  * the same upload. */
 static float palette_sum[3];
-static int upload_mode, room_dim_upload;
+static int room_dim_upload;
 static pc_tex_versions texture_versions;
 static pc_tex_view renderer_view(void)
 {
@@ -2849,20 +2851,12 @@ static int screen_fade(const int* xy, const int* rgb, const int* clip)
 }
 /* The game's afterimage: a 2D sprite that draws the other frame buffer (the
  * picture shown last: the game camera's previous frame) over this frame,
- * semi-transparent (the opening's shot dissolves and credit trails, 5BF94.c
- * vs_render_drawGimFramebufferFade). From a free camera (the editor's, the photo mode's, the
- * cutscene player's) that picture is not this view's previous frame: a held
- * moment's render starts from the native game-camera picture (pc_hw_resync)
- * and blends it in again each render frame, so the view showed the game
- * camera's shot smeared over its own and the rain lines piled up. The
- * hardware target leaves it out while a free camera flies (native VRAM, the
- * game's own state, still draws it); the game camera's view is unchanged. */
+ * semi-transparent. A moved view leaves out samples of the other buffer. */
 extern int pc_live_camera_active(void) __attribute__((weak));
-long pc_hw_afterimages_skipped; /* triangles left out (RPC render_stats afterimages_skipped) */
-static int free_camera_afterimage(const int* uv, unsigned code, unsigned tpage, const int* clip, int is_2d)
+long pc_hw_afterimages_skipped;
+static int other_frame_sample(const int* uv, unsigned code, unsigned tpage, const int* clip, int is_2d)
 {
-    if (!(code & 4) || !is_2d || ((tpage >> 7) & 3) != 2 || !clip || clip[2] <= 0 || clip[3] <= 0
-        || !pc_live_camera_active || !pc_live_camera_active())
+    if (!(code & 4) || !is_2d || ((tpage >> 7) & 3) != 2 || !clip || clip[2] <= 0 || clip[3] <= 0)
         return 0;
     int u0 = uv[0], u1 = uv[0], v0 = uv[1], v1 = uv[1];
     for (int i = 1; i < 3; i++) {
@@ -2874,6 +2868,12 @@ static int free_camera_afterimage(const int* uv, unsigned code, unsigned tpage, 
     /* The other buffer: the drawing area's neighbour (side by side). */
     int other = clip[0] >= clip[2] ? clip[0] - clip[2] : clip[0] + clip[2];
     if (x0 >= other + clip[2] || x1 < other || y0 >= clip[1] + clip[3] || y1 < clip[1])
+        return 0;
+    return 1;
+}
+static int free_camera_afterimage(const int* uv, unsigned code, unsigned tpage, const int* clip, int is_2d)
+{
+    if (!pc_live_camera_active || !pc_live_camera_active() || !other_frame_sample(uv, code, tpage, clip, is_2d))
         return 0;
     ++pc_hw_afterimages_skipped;
     return 1;
@@ -2987,12 +2987,12 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
      * projections were not narrowed) scales about that edge, its drawing
      * area with it; other 2D compresses about the drawing area's centre,
      * except screen-covering 2D (pc_hw_set_bounds), which spans the view. */
-    int fill = hw_n && primitive_anchor == PC_ANCHOR_FILL && !primitive_cover && layout_enabled();
+    int fill = hw_n && primitive_anchor == PC_VIEW_FILL && !primitive_cover && layout_enabled();
     int anchored = edge_anchored() && !primitive_cover;
     int extend = hw_n && primitive_2d && !anchored && !fill && !primitive_cover ? primitive_extend : 0;
     int compress = hw_n && primitive_2d && !anchored && !fill && !primitive_cover && !extend
         && !primitive_narrowed;
-    float middle = clip[1] + clip[3] * 0.5f; /* PC_ANCHOR_FILL magnifies Y about it */
+    float middle = clip[1] + clip[3] * 0.5f; /* PC_VIEW_FILL magnifies Y about it */
     float centre = clip[0] + clip[2] * 0.5f;
     int area[4];
     if (anchored) {
@@ -3001,7 +3001,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         area[1] = clip[1];
         area[2] = (int)ceilf(right) - area[0];
         area[3] = clip[3];
-    } else if ((compress || extend) && layout_enabled() && primitive_anchor != PC_ANCHOR_SCENE && primitive_anchor != PC_ANCHOR_SLIDE) {
+    } else if ((compress || extend) && layout_enabled() && primitive_anchor != PC_VIEW_WORLD && primitive_anchor != PC_VIEW_SLIDE) {
         /* The drawing area compressed like its contents (an extended side
          * reaches the view's edge). */
         float left = extend < 0 ? (float)clip[0] : centre + (clip[0] - centre) * hw_k;
@@ -3169,9 +3169,9 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
      * projection (sx = ofx + H x / z, X narrowed by 3/4 in widescreen). The
      * drawing area's origin is the framebuffer's screen origin. */
     int8_t normal[4] = { 0, 0, 0, 0 };
-    float h, ofx, ofy, world[9];
+    float r[3][3], t[3], h, ofx, ofy, world[9];
     int has_world = 0;
-    if (depth[0] > 0 && depth[1] > 0 && depth[2] > 0 && pc_scene_game_projection(&h, &ofx, &ofy)) {
+    if (depth[0] > 0 && depth[1] > 0 && depth[2] > 0 && pc_hwc_scene_camera(r, t, &h, &ofx, &ofy) && h > 0) {
         float view[3][3], hx = h * (hw_k);
         for (int i = 0; i < 3; i++) {
             view[i][2] = (float)depth[i];
@@ -3187,8 +3187,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         float length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
         /* World space (view -> world through the camera), for frame
          * interpolation and for the shadow casters below. */
-        float r[3][3], t[3], ch, cx, cy, inverse[3][3];
-        if (pc_scene_game_camera(r, t, &ch, &cx, &cy) && pc_scene_game_inverse(inverse)) {
+        float inverse[3][3];
+        if (pc_scene_invert_camera(r, inverse)) {
             has_world = 1;
             for (int i = 0; i < 3; i++) {
                 float d[3] = { view[i][0] - t[0], view[i][1] - t[1], view[i][2] - t[2] };
@@ -4200,8 +4200,8 @@ static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, 
     int inner_left = (int)ceilf(centre + (left - centre) * hw_k - 0.001f);
     int inner_right = (int)floorf(centre + (right - centre) * hw_k + 0.001f);
     int anchored = edge_anchored() && !primitive_cover;
-    if (primitive_cover || primitive_narrowed || primitive_anchor == PC_ANCHOR_SCENE || primitive_anchor == PC_ANCHOR_SLIDE
-        || (primitive_anchor == PC_ANCHOR_FILL && !primitive_cover)) {
+    if (primitive_cover || primitive_narrowed || primitive_anchor == PC_VIEW_WORLD || primitive_anchor == PC_VIEW_SLIDE
+        || (primitive_anchor == PC_VIEW_FILL && !primitive_cover)) {
         /* Full-view, projected or view-wide 2D: it may draw anywhere in the area. */
         if (side_paint_count)
             side_paint_forget(primitive_cover ? x0 : left, y0, primitive_cover ? x1 - x0 : right - left, y1 - y0);
@@ -4232,8 +4232,8 @@ static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, 
             side_paint_clear(left, y0, inner_left, y1);
     }
 }
-static int widescreen_screen_upload(int x, int y, int w, int h);
-static int screen_upload_compressed(int x, int y, int w, int h);
+static int widescreen_screen_upload(int x, int y, int w, int h, pc_upload_role role);
+static int screen_upload_compressed(int x, int y, int w, int h, pc_upload_role role);
 typedef enum {
     IMAGE_UPLOAD, IMAGE_COPY, IMAGE_CAPTURE, IMAGE_SAMPLE, IMAGE_OPENING,
 } recorded_image_kind;
@@ -4272,7 +4272,7 @@ static void upload_target_gl(GLuint fbo, int x, int y, int w, int h)
 
 /* Native VRAM rectangle (already written by the CPU) into the scaled target. */
 /* apply_scale's whole-image upload: the new targets get the picture memory; the textures are as they were (not fed to the store again). */
-void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, uint64_t order)
+void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_role role, uint64_t order)
 { PC_HW_METER(upload);
     if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
         texture_put(x, y, w, h, pixels); /* (the null renderer: the texture memory alone) */
@@ -4282,7 +4282,7 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, uint64_t o
         return;
     texture_put(x, y, w, h, pixels); /* the stream's upload event */
     palette_measure(x, y, w, h);
-    if (upload_mode == PC_UPLOAD_ROOM_DIM)
+    if (role == PC_UPLOAD_ROOM_DIM)
         room_dim_upload = 1;
     flush();
     overlay_bake_rect(x, y, x + w, y + h);
@@ -4298,8 +4298,8 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, uint64_t o
         bands_for(x, y, x + w - 1, y + h - 1, rect);
         upload_dirty(rect);
     }
-    record_image_upload(x, y, w, h, pixels, screen_upload_compressed(x, y, w, h), order);
-    if (widescreen_screen_upload(x, y, w, h))
+    record_image_upload(x, y, w, h, pixels, screen_upload_compressed(x, y, w, h, role), order);
+    if (widescreen_screen_upload(x, y, w, h, role))
         return;
     pc_stale_clear_covered(&cstale, x, y, w, h); /* (the array and the target are equal there now) */
 #ifdef ROOD_VULKAN
@@ -4335,7 +4335,7 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
     if (sx + w > 1024 || sy + h > 512 || dx + w > 1024 || dy + h > 512) {
         /* Wrapping copies are rare; take them from the exact native result. */
         pc_hw_mark(dx, dy, dx + w - 1, dy + h - 1);
-        pc_hw_upload(dx, dy, dx + w > 1024 ? 1024 - dx : w, dy + h > 512 ? 512 - dy : h, NULL, order);
+        pc_hw_upload(dx, dy, dx + w > 1024 ? 1024 - dx : w, dy + h > 512 ? 512 - dy : h, NULL, PC_UPLOAD_TEXTURE, order);
         return;
     }
     record_image_colour(IMAGE_COPY, sx, sy, dx, dy, w, h, order);
@@ -4430,7 +4430,7 @@ int pc_hw_set_scale_now(int scale)
     if (!pc_hw_scale_auto)
         pc_hw_scale_setting = scale;
     int x, y;
-    wanted_scales(pc_aa_ssaa, &x, &y);
+    wanted_scales(pc_hwc_native_draw_settings()->ssaa, &x, &y);
     width_hold = height_hold = (scale_hold){ 0 };
     return apply_scale(x, y);
 }
@@ -4438,10 +4438,11 @@ int pc_hw_set_scale_now(int scale)
 /* Grow immediately. Shrink an axis to the largest need seen during its wait. */
 static int hold_scale(int want, int current, scale_hold* hold)
 {
-    if (want < current && pc_hw_scale_hold > 0) {
+    int hold_presents = pc_hwc_native_draw_settings()->scale_hold;
+    if (want < current && hold_presents > 0) {
         if (want > hold->peak)
             hold->peak = want;
-        if (++hold->waited < pc_hw_scale_hold)
+        if (++hold->waited < hold_presents)
             return current;
         want = hold->peak;
     }
@@ -4480,7 +4481,7 @@ void pc_hw_detail_view_now(int on)
     detail_min_lines = on > 1 ? on : 0;
     if (last_sampling.view_h > 0 && last_sampling.source_h > 0) {
         pc_view_sampling sampling = last_sampling;
-        sampling.ssaa = pc_aa_ssaa;
+        sampling.ssaa = pc_hwc_native_draw_settings()->ssaa;
         pc_hw_supersample(sampling);
     }
 }
@@ -4499,9 +4500,8 @@ static void forget_pending(void)
     if (pc_ui_bubbles_forget_pending)
         pc_ui_bubbles_forget_pending();
 }
-/* A restored game (snapshot.c's resume or load, state_rewind.c's rewind): what the host held for the frame the game was in
- * belongs to the timeline that is gone. The photo mode's own resyncs are not this: it renders again from the moment it holds,
- * and the ranges of that frame (a hidden actor's) are what its renders need. */
+/* A load or rewind discards the renderer's held-back text from the old
+ * timeline. Photo mode redraws its own retained frame. */
 void pc_hw_forget_timeline_now(void)
 {
     text_piece_count = 0; /* (the last table's held-back text: it would draw into the replayed frame) */
@@ -4530,7 +4530,10 @@ int pc_hw_texmem_view(uint16_t* out)
 {
     if (!pc_hw_active && !pc_hw_store)
         return 0;
-    pc_tex_read(renderer_view(), 0, 0, 1024, 512, out);
+    if (photo_studio_game_textures)
+        memcpy(out, photo_studio_game_textures, 1024 * 512 * sizeof *out);
+    else
+        pc_tex_read(renderer_view(), 0, 0, 1024, 512, out);
     return 1;
 }
 /* After a restore (save state, rewind, engine reload, photo): the renderer's state rebuilt from the texture memory image `vram` (a state's or a mark's cells, the engine
@@ -4553,7 +4556,7 @@ void pc_hw_resync(const uint16_t* vram, const uint8_t* picture)
     mark_dirty_tiles(0xffffffffu);
     if (vram)
         pc_tex_feed_cells_over(&texture_versions, vram);
-    pc_hw_upload(0, 0, 1024, 512, NULL, 0);
+    pc_hw_upload(0, 0, 1024, 512, NULL, PC_UPLOAD_TEXTURE, 0);
     /* A state file's picture (snapshot.c): the target holds what the primitives drew, which the array lacks, in the cells the game's own
      * mask says a primitive drew in: stale again, as they were when the state was saved. */
     if (picture) {
@@ -4600,7 +4603,7 @@ static int apply_scale(int scale_x, int scale_y)
         pc_hw_scale_x = scale_x, pc_hw_scale = scale_y;
         forget_recordings();
         mark_dirty_tiles(0xffffffffu);
-        pc_hw_upload(0, 0, 1024, 512, NULL, 0);
+        pc_hw_upload(0, 0, 1024, 512, NULL, PC_UPLOAD_TEXTURE, 0);
         /* (the texture store's versions moved by the change: 0, or every page and palette in use is read and filled again at once: 35 fills in the
          * next picture, after which a save point's column blinked out for seconds; resolution_switch_smoke.py) */
         fprintf(stderr, "[gpu] internal resolution %dx%d (texture versions moved: %u)\n", scale_x, scale_y, (unsigned)(texture_versions.epoch - epoch_before));
@@ -4646,7 +4649,7 @@ static int apply_scale(int scale_x, int scale_y)
     forget_recordings();
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
     mark_dirty_tiles(0xffffffffu);
-    pc_hw_upload(0, 0, 1024, 512, NULL, 0);
+    pc_hw_upload(0, 0, 1024, 512, NULL, PC_UPLOAD_TEXTURE, 0);
     fprintf(stderr, "[gpu] internal resolution %dx%d\n", scale_x, scale_y);
     return scale_y;
 }
@@ -4731,7 +4734,7 @@ int pc_aa_msaa_max(void)
 /* The samples MSAA runs with now: the setting, halved until it runs here. */
 static int msaa_samples(void)
 {
-    int want = pc_aa_msaa, max = pc_aa_msaa_max();
+    int want = pc_hwc_native_draw_settings()->msaa, max = pc_aa_msaa_max();
     while (want > max && want > 1)
         want /= 2;
     return want >= 2 ? want : 0;
@@ -5081,7 +5084,7 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
             target.surface_sync = ms_surface_sync;
         }
     }
-    if (objects == 1 && pc_native_actor_order) {
+    if (objects == 1 && pc_hwc_native_draw_settings()->actor_order) {
         /* The surfaces before this list, for its PS1-ordered instances. */
         int x0 = area[0] * pc_hw_scale_x, y0 = area[1] * pc_hw_scale, x1 = (area[0] + area[2]) * pc_hw_scale_x,
             y1 = (area[1] + area[3]) * pc_hw_scale;
@@ -5149,11 +5152,13 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
 static void collect_caster(void* context, const float world[9], const uint8_t rgb[9], const uint8_t uv[6],
     unsigned code, unsigned tpage, unsigned clut)
 {
-    (void)context;
-    if (collect_count >= MAX_CASTER_TRIANGLES)
+    int* count = context ? &studio_caster_count : &collect_count;
+    float* positions = context ? studio_casters : caster_collect;
+    pc_hw_surface* surfaces = context ? studio_surfaces : surface_collect;
+    if (*count >= MAX_CASTER_TRIANGLES)
         return;
-    memcpy(caster_collect + collect_count * 9, world, 9 * sizeof(float));
-    pc_hw_surface* sf = &surface_collect[collect_count++];
+    memcpy(positions + *count * 9, world, 9 * sizeof(float));
+    pc_hw_surface* sf = &surfaces[(*count)++];
     memcpy(sf->rgb, rgb, sizeof sf->rgb);
     memcpy(sf->uv, uv, sizeof sf->uv);
     sf->code = (uint8_t)code;
@@ -5800,7 +5805,7 @@ static int display_rect[4]; /* the display area (pc_hw_set_display) */
 static int shown_rect[4];   /* the area presented: the display area, or B's area for its replay */
 /* Widescreen: a picture the game loads straight into a frame buffer (the
  * title screen's background, loaded before the title's display is set;
- * pc_hw_upload_mode 2) is copied 1:1 and would spread over the 16:9 view.
+ * PC_UPLOAD_SCREEN_PICTURE) is copied 1:1 and would spread over the 16:9 view.
  * At the first present that shows it, the display area is drawn again from
  * native VRAM compressed about its centre like other 2D (the 2D the game
  * drew over it since is compressed there too), the sides black, so it keeps
@@ -5812,7 +5817,7 @@ static int picture_rect[4], picture_pending;
 static void draw_compressed_rect(int x, int y, int w, int h, const int* screen)
 {
     int anchor = primitive_anchor;
-    primitive_anchor = PC_ANCHOR_NONE;
+    primitive_anchor = PC_VIEW_CENTER;
     for (int ty = y; ty < y + h;) {
         int py = ty & ~255, rows = (py + 256 < y + h ? py + 256 : y + h) - ty;
         for (int tx = x; tx < x + w;) {
@@ -5829,25 +5834,16 @@ static void draw_compressed_rect(int x, int y, int w, int h, const int* screen)
     primitive_anchor = anchor;
     flush();
 }
-/* Widescreen: the game code says what its next LoadImage is
- * (pc_hw_upload_mode, pc/src/widescreen.h): 1, a 2D image loaded into the
- * shown frame buffer (the title's copyright fading in), drawn compressed
- * like other 2D instead of 1:1; 2, a picture loaded into a frame buffer
- * before it is shown (the title's background), drawn compressed at the
- * first present that shows it (widescreen_picture). */
-void pc_hw_upload_mode(int mode) { PC_HW_METER(upload_mode); upload_mode = mode; }
-static int screen_upload_compressed(int x, int y, int w, int h)
+static int screen_upload_compressed(int x, int y, int w, int h, pc_upload_role role)
 {
     const int* d = display_rect;
-    return upload_mode == PC_UPLOAD_SCREEN_IMAGE && hw_n && layout_enabled() && x >= d[0] && y >= d[1]
+    return role == PC_UPLOAD_SCREEN_IMAGE && hw_n && layout_enabled() && x >= d[0] && y >= d[1]
         && x + w <= d[0] + d[2] && y + h <= d[1] + d[3];
 }
-static int widescreen_screen_upload(int x, int y, int w, int h)
+static int widescreen_screen_upload(int x, int y, int w, int h, pc_upload_role role)
 {
-    int mode = upload_mode;
-    const int compressed = screen_upload_compressed(x, y, w, h);
-    upload_mode = 0;
-    if (mode == 2) {
+    const int compressed = screen_upload_compressed(x, y, w, h, role);
+    if (role == PC_UPLOAD_SCREEN_PICTURE) {
         picture_rect[0] = x, picture_rect[1] = y, picture_rect[2] = w, picture_rect[3] = h;
         picture_pending = hw_n && layout_enabled();
         return 0; /* (1:1 until it is shown) */
@@ -5883,7 +5879,7 @@ static void widescreen_picture(const int* d)
     compressed = wanted;
     if (!wanted) {
         flush();
-        pc_hw_upload(d[0], d[1], d[2], d[3], NULL, 0); /* (the picture compressing off: the renderer's VRAM again: a resync path) */
+        pc_hw_upload(d[0], d[1], d[2], d[3], NULL, PC_UPLOAD_TEXTURE, 0); /* (the picture compressing off: the renderer's VRAM again: a resync path) */
         return;
     }
     int y0 = p[1] > d[1] ? p[1] : d[1], y1 = p[1] + p[3] < d[1] + d[3] ? p[1] + p[3] : d[1] + d[3];
@@ -6583,7 +6579,7 @@ static int recording_camera(const recording* rec, float r[3][3], float t[3], flo
         *h = camera.h, *ofx = camera.ofx, *ofy = camera.ofy;
         return 1;
     }
-    return pc_scene_game_camera(r, t, h, ofx, ofy);
+    return pc_hwc_scene_camera(r, t, h, ofx, ofy);
 }
 static int recording_screen_art(const recording* rec)
 {
@@ -7270,7 +7266,7 @@ static void replay_frame(const recording* a, const recording* b, float t)
             memcpy(camera.rotation, replay_r, sizeof camera.rotation);
             memcpy(camera.translation, replay_t, sizeof camera.translation);
             camera.h = replay_h, camera.ofx = replay_ofx, camera.ofy = replay_ofy;
-            camera.widescreen = b->narrowing;
+            camera.view_n = b->narrowing;
             if (op->fill == 3) {
                 if (surface_valid)
                     draw_translucent(replay.fbo, (uint32_t)op->first, op->range_first, op->range_count, op->clip,
@@ -7870,6 +7866,10 @@ static GLuint hw_target(void)
     fade_image_on = fade_picture = 0;
     if (photo_restored || photo_preparing)
         return presenting_replay ? replay.color : target_texture;
+    if (rewind_presented) {
+        recordings[newest].valid = recordings[previous].valid = 0;
+        rewind_presented = 0;
+    }
     overlay_update(); /* (for this view: whether the next frame's text is held back) */
     flush();
     ms_end(); /* MSAA: the frame complete in the target */
@@ -8603,6 +8603,14 @@ int pc_hw_present_replayed(void) { return presenting_replay; }
  * replays blend from the frame before): the path tracer's moving geometry. */
 int pc_hw_present_lists_now(uint32_t* lists, int max, float* t)
 { PC_HW_METER(present_lists);
+    if (photo_studio_lists[0]) {
+        int count = 0;
+        *t = 1.0f;
+        for (int i = 1; i < 4 && count < max; ++i)
+            if (photo_studio_lists[i])
+                lists[count++] = photo_studio_lists[i];
+        return count;
+    }
     /* The recording whose picture is shown (its surfaces are in the
      * G-buffer), at the blend it was drawn with. */
     int replayed;
@@ -8628,6 +8636,14 @@ int pc_hw_present_lists_now(uint32_t* lists, int max, float* t)
  * objects; not effects): the editor's texture picking (emissive_editor.cpp). */
 int pc_hw_present_all_lists_now(uint32_t* lists, int max)
 { PC_HW_METER(present_all_lists);
+    if (photo_studio_lists[0]) {
+        int count = 0;
+
+        for (int i = 0; i < 4 && count < max; ++i)
+            if (photo_studio_lists[i])
+                lists[count++] = photo_studio_lists[i];
+        return count;
+    }
     int replayed;
     uint32_t room;
     const recording* b = shown_recording(&replayed, &room);
@@ -8682,7 +8698,7 @@ void pc_hw_present_done(void)
 }
 static void forget_recordings(void)
 {
-    photo_restored = 0;
+    rewind_presented = photo_restored = 0;
     presenting_replay = 0;
     ui_image.valid = 0;
     ui_overlay_selected = 0;

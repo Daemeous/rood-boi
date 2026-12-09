@@ -943,14 +943,14 @@ dashed while it is in plain view.
 
 **A plugin's free camera sees the whole room (`photo_full_room`, default
 on).** Photo mode and the cutscene player borrow the editor’s free camera.
-Photo mode selects groups from the renderer’s held room and rebuilds their
-ordering for the moved camera. The cutscene player still runs the room
-draw at its temporary stage camera. The whole-room reasons and group
-rules are shared:
+Both select groups from the same retained room and rebuild their ordering
+for the moved view. The retained actor lists carry poses and equipment, and
+the same frame supplies effects and screen-space layers. The group rules
+apply to both cameras.
 
 | Layer (game camera) | With a plugin's free camera |
 | --- | --- |
-| facing cutaway (flags low byte vs the camera's three yaw bits) | none: `pc_room_editor_facing` gives 0x10000 |
+| facing cutaway (flags low byte vs the camera's three yaw bits) | whole-room selection skips the facing mask |
 | the hide list (group flag 0x1000: room section 11 by Ashley's place, the camera's direction and zoom, `vs_field_applyCameraGeometryOcclusion`; cleared by `vs_field_clearGeometryOcclusion`) | ignored |
 | the room's own hides (flag 0x100: event scripts, `vs_field_hideRoomGeometryGroup` / `vs_field_showRoomGeometryGroup`) | kept (the room's state) |
 | the alternate set (flag 0x8000 with the mode's bit 0) | kept as the game draws it |
@@ -975,8 +975,7 @@ the free camera's view matrix that left it offset by the distance between the
 two eyes, off the screen: black where the sky belongs. While a free camera
 flies the sphere stays centred on its eye. The retained renderer rotates its
 authored colours with the moved view. Panorama and remaining screen-space
-effects use their held draws. The cutscene stage can still rebuild these
-from its temporary view. `env sky` describes lighting derived from the
+effects use draws from the held frame. `env sky` describes lighting derived from the
 scene’s sky, flat backdrop or panorama. See [Vulkan_Renderer.md](Vulkan_Renderer.md).
 `pc/tests/photo_full_room_smoke.py` checks room coverage and the spherical sky.
 

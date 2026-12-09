@@ -11,7 +11,7 @@ pub fn finishStopRequest(state: *ai.vs_battle_aiState) callconv(.c) void {
     const request: c_int = state.mode12D;
     if (request == 0) return;
     if (request == 1) {
-        if (psx.get(state.actor).?.unk9 < 9) {
+        if (psx.get(state.actor).?.commandOpcode < 9) {
             c.vs_battle_aiIssueActorCommand(state, 1);
             return;
         }

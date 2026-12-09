@@ -23,12 +23,12 @@ pub fn of(actor: anytype) *ActorCommand {
     comptime {
         const std = @import("std");
         const Actor = @typeInfo(@TypeOf(actor)).pointer.child;
-        const first = @offsetOf(Actor, "unk8");
-        std.debug.assert(@offsetOf(ActorCommand, "opcode") == @offsetOf(Actor, "unk9") - first);
-        std.debug.assert(@offsetOf(ActorCommand, "target") == @offsetOf(Actor, "unkA") - first);
-        std.debug.assert(@offsetOf(ActorCommand, "arg0") == @offsetOf(Actor, "unkC") - first);
-        std.debug.assert(@offsetOf(ActorCommand, "arg1") == @offsetOf(Actor, "unk10") - first);
-        std.debug.assert(@offsetOf(ActorCommand, "arg2") == @offsetOf(Actor, "unk14") - first);
+        const first = @offsetOf(Actor, "commandState");
+        std.debug.assert(@offsetOf(ActorCommand, "opcode") == @offsetOf(Actor, "commandOpcode") - first);
+        std.debug.assert(@offsetOf(ActorCommand, "target") == @offsetOf(Actor, "commandTarget") - first);
+        std.debug.assert(@offsetOf(ActorCommand, "arg0") == @offsetOf(Actor, "commandArg0") - first);
+        std.debug.assert(@offsetOf(ActorCommand, "arg1") == @offsetOf(Actor, "commandArg1") - first);
+        std.debug.assert(@offsetOf(ActorCommand, "arg2") == @offsetOf(Actor, "commandArg2") - first);
     }
-    return @ptrCast(@alignCast(&actor.unk8));
+    return @ptrCast(@alignCast(&actor.commandState));
 }

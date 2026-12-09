@@ -10,7 +10,7 @@ typedef struct {
     VECTOR unk14;
 } func_800CFE98_t;
 
-int func_800A152C(int actorId, int, int);
+int vs_actors_findBoneIndex(int actorId, int, int);
 int vs_actors_boneTagValue(int, int, int);
 void func_800A1720(int, int, func_800CFE98_t*, void*);
 void func_800A1AF8(int, int, SVECTOR*, int);

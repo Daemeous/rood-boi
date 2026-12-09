@@ -789,7 +789,7 @@ int pc_nm_pose_transforms(const pc_nm_model* m, const pc_nm_pose* pose, render_t
 {
     if (!m->bone || m->bones <= 0 || m->bones > RENDER_MAX_BONES)
         return -1;
-    float unscaled[RENDER_MAX_BONES][3][3]; /* what the children turn from (D_800F2458.boneMatrices) */
+    float unscaled[RENDER_MAX_BONES][3][3]; /* what the children turn from (vs_actors_modelRenderContext.boneMatrices) */
     float scale[RENDER_MAX_BONES][3];
     for (int i = 1; i < m->bones; i++)
         if (m->bone[i].parent >= i)
@@ -1647,7 +1647,7 @@ static void sim_update(pc_nm_anim* a, struct pc_nm_sim* m)
                     quick = 0; /* (playActorAnimation clears fastAnimation and the pose locks first of all, started or not) */
                     for (int b = 0; b < RENDER_MAX_BONES; b++)
                         m->since[b] = -1;
-                    if (!w->event_playback && table.bytes == cur->source.bytes && index == cur->record) { /* the same table and record as the last start (unk187C, D_800F49DC), outside an event's playback: the game starts nothing; the command's reload still takes the counter back to 0 */
+                    if (!w->event_playback && table.bytes == cur->source.bytes && index == cur->record) { /* the same table and record as the last start (unk187C, vs_actors_lastResolvedSequenceIndex), outside an event's playback: the game starts nothing; the command's reload still takes the counter back to 0 */
                         reload = 1;
                         goto consumed;
                     }

@@ -9,5 +9,5 @@ pub fn vs_effects_readScriptByte(script: ?*v.vs_effects_EffectInstance) callconv
     const s = script.?;
     const cursor = s.cursor;
     s.cursor = cursor +% 1;
-    return @as([*]u8, @ptrCast(psx.get(s.unkC).?))[cursor];
+    return @as([*]u8, @ptrCast(psx.get(s.script).?))[cursor];
 }

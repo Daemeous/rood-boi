@@ -63,6 +63,6 @@ pub fn vs_event_scriptInitActorDialogBox(script: [*c]u8, _: c_short) callconv(.c
     psx.setBits(&box.flags, "unk0_24", psx.conv(u6, texture));
     psx.setBits(&box.flags, "unk0_6", psx.getBits(&b.offset, "alignment"));
     psx.setBits(&box.flags, "unk0_12", psx.getBits(&b.offset, "flags"));
-    box.unk2E = psx.conv(i16, script[8]);
+    box.speakerAnimation = psx.conv(i16, script[8]);
     return 0;
 }

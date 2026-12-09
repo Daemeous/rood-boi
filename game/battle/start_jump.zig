@@ -11,12 +11,12 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
     const flags: *align(1) c_uint = psx.bitsAt(c_uint, &a.unk0._bits_skip, 0);
     if ((flags.* & 0x70000) != 0) return;
 
-    a.unk0.unk11 = 6;
-    const word5ac: *align(1) c_uint = psx.bitsAt(c_uint, &a._bits_unk5AC_0, 0);
+    a.unk0.jumpCountdown = 6;
+    const word5ac: *align(1) c_uint = psx.bitsAt(c_uint, &a._bits_routePhase, 0);
     word5ac.* &= ~@as(c_uint, 0x4000000);
     var speed = speed_in;
     if (speed >= @as(c_int, a.runSpeed)) {
-        a.unk0.unk11 = 2;
+        a.unk0.jumpCountdown = 2;
     }
     if (speed < 18) {
         speed = 18;
@@ -27,7 +27,7 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
     var y: c_int = 0;
     var z: c_int = 0;
     if (target[1] >= 2) {
-        const anchor: *v.SVECTOR = @ptrCast(c.func_800A4A24(@as(c_int, target[1])));
+        const anchor: *v.SVECTOR = @ptrCast(c.vs_field_findMovingPlatformById(@as(c_int, target[1])));
         x = @as(c_int, anchor.vx);
         y = @as(c_int, anchor.vy);
         z = @as(c_int, anchor.vz);
@@ -78,11 +78,11 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
                 fall -%= @divTrunc(velocity, 2);
             }
             frames +%= hangFrames;
-            a.unk0.unk34.vx = psx.conv(i16, @divTrunc(x, frames));
-            a.unk0.unk34.vz = psx.conv(i16, @divTrunc(z, frames));
-            a.unk0.unk34.vy = psx.conv(i16, @divTrunc(-%velocity, 2));
-            const vx: c_int = @as(c_int, a.unk0.unk34.vx);
-            const vz: c_int = @as(c_int, a.unk0.unk34.vz);
+            a.unk0.rootMotion.vx = psx.conv(i16, @divTrunc(x, frames));
+            a.unk0.rootMotion.vz = psx.conv(i16, @divTrunc(z, frames));
+            a.unk0.rootMotion.vy = psx.conv(i16, @divTrunc(-%velocity, 2));
+            const vx: c_int = @as(c_int, a.unk0.rootMotion.vx);
+            const vz: c_int = @as(c_int, a.unk0.rootMotion.vz);
             const vxAbs: c_int = if (vx >= 0) vx else -%vx;
             const vzAbs: c_int = if (vz >= 0) vz else -%vz;
             if (!(vxAbs > speed or vzAbs > speed)) break;
@@ -107,9 +107,9 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
             hangFrames +%= @divTrunc(minFrames -% frames, 2) +% 1;
             frames = minFrames;
         }
-        a.unk0.unk34.vx = psx.conv(i16, @divTrunc(x, frames));
-        a.unk0.unk34.vz = psx.conv(i16, @divTrunc(z, frames));
-        a.unk0.unk34.vy = psx.conv(i16, @divTrunc((-%(hangFrames +% 1)) *% accel, 2));
+        a.unk0.rootMotion.vx = psx.conv(i16, @divTrunc(x, frames));
+        a.unk0.rootMotion.vz = psx.conv(i16, @divTrunc(z, frames));
+        a.unk0.rootMotion.vy = psx.conv(i16, @divTrunc((-%(hangFrames +% 1)) *% accel, 2));
         if ((flags.* & 0x400000) != 0) animation = 35;
     }
 

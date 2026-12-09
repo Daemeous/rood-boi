@@ -2,6 +2,7 @@
 // the room's emitters (lighting items, their assets resolved), the frame the
 // renderers draw, OpenGL's CPU path, RPC particles.
 #include "view.h"
+#include "present_guard.h"
 #include "present_header.h"
 #include "particles.h"
 #include "particles_internal.h"
@@ -28,6 +29,7 @@
 #include "lights_internal.h"
 #include "particle_assets.h"
 #include "scene_capture.h"
+#include "render_thread.h"
 
 extern "C" {
 unsigned pc_vsync_count(void) __attribute__((weak)); /* game time */
@@ -255,6 +257,10 @@ void pack(const Emitter& e, int first, int count, const float lo[3], const float
 /* This present's motes for a display w x h: false when there are none (Dust Off, nothing enabled, no camera). */
 bool gather(Frame& f, int w, int h)
 {
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[particles] error: particle gather called from the renderer thread (refused)\n");
+        return false;
+    }
     rood_lights::track_room();
     f.motes = 0;
     f.ids.clear();
@@ -473,51 +479,39 @@ extern "C" int pc_particles_cpu_frame(int w, int h, const uint32_t** keys, const
     *keys = cpu_keys.data(), *colours = cpu_colours.data(), *count = n;
     return 1;
 }
-/* The game thread's half of this present's motes (T1 R4b): the emitters, the room, the lights, the environment, gathered when the present
- * is requested (present_header.c, before the presenter runs) at a placeholder display size; pc_particles_gpu_frame then hands the presenter
- * this copy with its own size. Returns the motes (0: none). */
-static Frame snapshot;
-static int snapshot_motes = -1;
-extern "C" int pc_particles_gpu_snapshot(void)
+/* A particle snapshot follows the lifetime of its present header slot. */
+static Frame snapshots[PC_HEADER_SLOTS];
+extern "C" void pc_particles_gpu_snapshot(int slot)
 {
-    snapshot_motes = gather(snapshot, 1, 1) ? snapshot.motes : 0;
-    return snapshot_motes;
+    gather(snapshots[slot], 1, 1);
 }
 extern "C" int pc_particles_gpu_frame(int w, int h, pc_particles_gpu* out, pc_light_gpu* lights, int max, int* light_count)
 {
-    auto start = std::chrono::steady_clock::now();
-    if (pc_present_inside && snapshot_motes >= 0 && w > 0 && h > 0) {
-        if (!snapshot_motes) {
-            stats.motes = 0, stats.path = "off";
-            return 0;
-        }
-        frame = snapshot; /* (the rest of the pass reads `frame`) */
-        frame.w = w, frame.h = h;
-        frame.gpu.info[2] = w, frame.gpu.info[3] = h;
-        *out = frame.gpu;
-        int n = std::min(frame.light_count, max);
-        memcpy(lights, frame.lights.data(), (size_t)n * sizeof(pc_light_gpu));
-        *light_count = n;
-        out->info2[0] = n;
-        stats.motes = frame.motes;
-        perf_add(start);
-        return frame.motes;
-    }
-    if (!gather(frame, w, h)) {
+    *light_count = 0;
+    if (!pc_present_inside || w <= 0 || h <= 0)
+        return 0;
+    const Frame& snapshot = snapshots[pc_ph() - pc_present_header_slots];
+    if (!snapshot.motes) {
         stats.motes = 0, stats.path = "off";
         return 0;
     }
+    auto start = std::chrono::steady_clock::now();
+    frame = snapshot; /* the diagnostics use the records the pass drew */
+    frame.w = w, frame.h = h;
+    frame.gpu.info[2] = w, frame.gpu.info[3] = h;
     *out = frame.gpu;
     int n = std::min(frame.light_count, max);
     memcpy(lights, frame.lights.data(), (size_t)n * sizeof(pc_light_gpu));
     *light_count = n;
     out->info2[0] = n;
     stats.motes = frame.motes;
-    perf_add(start); /* gathering the records (the pass itself: the GPU section "particles") */
+    perf_add(start);
     return frame.motes;
 }
 extern "C" int pc_particles_cpu_perf(double* ms, int reset)
 {
+    if (pc_rt_active() && !pc_rt_on_thread())
+        pc_rt_drain();
     int frames = perf_frames;
     *ms = frames ? perf_sum / frames : 0.0;
     if (reset)
@@ -791,6 +785,9 @@ std::string emitter_json(int i)
  * (each with its resolved fields). */
 extern "C" int pc_particles_rpc(const char* params_text, char* out, int size)
 {
+    /* The diagnostics inspect the last completed pass. The game is the only producer. */
+    if (pc_rt_active())
+        pc_rt_drain();
     Json params;
     std::string error;
     if (!prefab::json_parse(params_text && *params_text ? params_text : "{}", params, &error) || params.type != Json::Object) {

@@ -24,7 +24,7 @@ fn project(view: *const gte.View, drop: *v.D_800F1DD4_t, sxy: *c_int, projection
 }
 
 /// orig: vs_effects_drawSnowParticles (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// For each of the vs_field_weatherParticleCount flakes: a falling flake (scaled by unkE) drops with the wind, an unscaled one
+/// For each of the vs_field_weatherParticleCount flakes: a falling flake (scaled by fallShift) drops with the wind, an unscaled one
 /// drifts in a random walk (unkF) and sometimes flutters up (unkD, 32 ticks); on screen it is drawn as a white
 /// tile and a second one offset by its slot's angle (sizes 2 and 1 alternating), off screen recycled
 /// (vs_effects_initializeFallingWeatherParticle). A drawn flake above the floor on an odd slot lands at the floor height (vs_field_floorHeightAt). A landed
@@ -46,13 +46,13 @@ pub fn vs_effects_drawSnowParticles() callconv(.c) void {
         particle += 1;
     }) {
         const drop = &particle[0];
-        if (drop.unkC == 0) {
+        if (drop.hasLanded == 0) {
             if (v.g.vs_field_areRoomUpdatesPaused().* == 0) {
                 var j: c_int = 0;
                 while (j < (v.g.vs_gametime_tickspeed().* >> 1)) : (j += 1) { // j < an int
-                    if (drop.unkE != 0) {
-                        // x86 shifts by the amount & 31 (unkE is 2 here).
-                        drop.unk2 = psx.conv(i16, @as(c_int, drop.unk2) +% (@as(c_int, wind[1]) << @truncate(drop.unkE)));
+                    if (drop.fallShift != 0) {
+                        // x86 shifts by the amount & 31 (fallShift is 2 here).
+                        drop.unk2 = psx.conv(i16, @as(c_int, drop.unk2) +% (@as(c_int, wind[1]) << @truncate(drop.fallShift)));
                     } else {
                         drop.unkF = psx.conv(u8, @as(c_int, drop.unkF) +% ((nextRandom15() & 15) - 7));
                         drop.unkF &= 127;
@@ -75,7 +75,7 @@ pub fn vs_effects_drawSnowParticles() callconv(.c) void {
                     }
                 }
             }
-            drop.unkE = 2;
+            drop.fallShift = 2;
             var sxy: c_int = 0;
             const depth = project(&view, drop, &sxy, &projection, &flags);
             if (psx.conv(u16, @as(c_int, psx.conv(i16, sxy)) +% 639) < 1599 and depth < 2048) {
@@ -86,7 +86,7 @@ pub fn vs_effects_drawSnowParticles() callconv(.c) void {
                     var tiles: c_int = 0;
                     if (psx.conv(c_uint, @as(c_int, psx.conv(u16, y)) - 1) < 239 and x > edges[0] and x < edges[1]) {
                         tiles |= 1 | (if (i & 1 != 0) @as(c_int, 4) else 0);
-                        drop.unkE = 0;
+                        drop.fallShift = 0;
                     }
                     const dx = fixed_angle.sineQ12(i << 5) >> 6;
                     const dy = -%(fixed_angle.cosineQ12(i << 5) >> 6);
@@ -94,12 +94,12 @@ pub fn vs_effects_drawSnowParticles() callconv(.c) void {
                     flags = y +% dy;
                     if (psx.conv(c_uint, flags -% 1) < 239 and projection > edges[0] and projection < edges[1] and depth > 4) {
                         tiles |= 2 | (if ((i & 1) == 0) @as(c_int, 8) else 0);
-                        drop.unkE = 0;
+                        drop.fallShift = 0;
                     }
                     if (tiles != 0) {
                         weather_item.flake(ordering(scratch, depth), drop, dx, dy, tiles, 255);
                     }
-                    if (drop.unkE == 0) {
+                    if (drop.fallShift == 0) {
                         c.pc_insert_tpage(depth, 0x71);
                     }
                 }
@@ -107,8 +107,8 @@ pub fn vs_effects_drawSnowParticles() callconv(.c) void {
                 c.vs_effects_initializeFallingWeatherParticle(@ptrCast(drop));
             }
             if (drop.unk2 > 0) {
-                if (drop.unkE == 0 and (i & 1) != 0) {
-                    drop.unkC = 1;
+                if (drop.fallShift == 0 and (i & 1) != 0) {
+                    drop.hasLanded = 1;
                     drop.unkD = 0;
                     projection = (@as(c_int, c.vs_field_floorHeightAt(drop.unk0, drop.unk4)) << 17) >> 17;
                     drop.unk2 = psx.conv(i16, projection);

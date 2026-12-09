@@ -6,14 +6,14 @@ const psx = @import("common").psx;
 const v = @import("views_40564");
 const c = @import("c_40564");
 
-/// orig: func_800A4A24@40564.c (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
-/// 40564's inlined copy of 3A1A0's func_800A4A24: lists the room's platforms
+/// orig: vs_field_findMovingPlatformById@40564.c (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
+/// 40564's inlined copy of 3A1A0's vs_field_findMovingPlatformById: lists the room's platforms
 /// (vs_field_collectMovingPlatformPositions) into its own static table (`platforms`, globalised by the
-/// build: views func_800A4A24__platforms) and returns the entry whose id is
+/// build: views vs_field_findMovingPlatformById__platforms) and returns the entry whose id is
 /// `arg0 - 2`; none: PS1 address 0, which the caller reads (the PS1 returned
 /// NULL, and a pointer into its stack frame for a match: BUG in the original).
 fn platformById(arg0: c_int) *v.func_8008D2C0_t {
-    const table = v.g.func_800A4A24__platforms();
+    const table = v.g.vs_field_findMovingPlatformById__platforms();
     const id = arg0 -% 2;
     const count = c.vs_field_collectMovingPlatformPositions(@ptrCast(table));
     var i: c_int = 0;
@@ -26,7 +26,7 @@ fn platformById(arg0: c_int) *v.func_8008D2C0_t {
 
 /// The actor's flag word at byte 0x5AC.
 fn flagsOf(actor: *v.D_800F4538_t) *align(1) c_uint {
-    return psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0);
+    return psx.bitsAt(c_uint, &actor._bits_routePhase, 0);
 }
 
 /// orig: vs_field_calcActorLedgeOffset (pc/src/game/BATTLE/BATTLE.PRG/40564.c)

@@ -35,13 +35,13 @@ pub fn vs_actors_applyActorGroundOffset(actor: ?*v.D_800F4538_t) callconv(.c) vo
         if (@as(c_int, height) > @as(c_int, a.unk0.position.vy) and
             @as(c_int, height) -% @as(c_int, a.unk0.position.vy) >= 64)
         {
-            a.unk0.unk34.vx = 0;
-            a.unk0.unk34.vy = 0;
-            a.unk0.unk34.vz = 0;
+            a.unk0.rootMotion.vx = 0;
+            a.unk0.rootMotion.vy = 0;
+            a.unk0.rootMotion.vz = 0;
             c.vs_actors_playActorAnimation(@as(c_int, a.unk0.slot), 47, 0, 4);
             a.destinationMode = 0;
             psx.setBits(&a.unk0, "unkA_3", 0);
-            psx.setBits(&a.unk0, "unk9_6", 0);
+            psx.setBits(&a.unk0, "movementPending", 0);
             psx.setBits(&a.unk0, "unkA_0", 3);
         } else {
             a.unk0.position.vy = height;

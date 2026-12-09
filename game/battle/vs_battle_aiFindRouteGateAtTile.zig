@@ -1,5 +1,5 @@
 //! Battle unit 771A8 (pc/src/game/BATTLE/BATTLE.PRG/771A8.c): finds the entry of the
-//! D_800F5910 pair table whose two bitfield keys match the arguments and the
+//! vs_battle_roomNavigationRouteGates pair table whose two bitfield keys match the arguments and the
 //! sp10 record.
 const common = @import("common");
 const psx = common.psx;
@@ -7,12 +7,12 @@ const v = @import("views_771A8");
 const c = @import("c_771A8");
 
 /// orig: vs_battle_aiFindRouteGateAtTile (pc/src/game/BATTLE/BATTLE.PRG/771A8.c)
-/// Returns the index i (0..7) of the matching D_800F5910 pair, or -1 when none matches.
+/// Returns the index i (0..7) of the matching vs_battle_roomNavigationRouteGates pair, or -1 when none matches.
 pub fn vs_battle_aiFindRouteGateAtTile(_: c_int, arg1: c_uint, arg2: c_int) callconv(.c) c_int {
     var sp10: [4]v.func_8008D2C0_t = undefined;
     _ = c.vs_field_collectMovingPlatformPositions(psx.cptr(c.func_8008D2C0_t, &sp10[0]));
 
-    const table = v.g.D_800F5910().*.?;
+    const table = v.g.vs_battle_roomNavigationRouteGates().*.?;
     var i: c_int = 0;
     while (i < 8) : (i += 1) {
         // i < 8: the indices i * 2 and i * 2 + 1 stay within the 16-entry table.

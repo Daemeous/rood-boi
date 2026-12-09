@@ -7,7 +7,7 @@
 #include "pc/src/game/spriteItem.h"
 #include <libgte.h>
 
-void func_800F9DE8(int arg0) { vs_effects_screenEffectOverlay->vignetteEnabled = arg0; }
+void vs_effects_setScreenEdgeGlow(int arg0) { vs_effects_screenEffectOverlay->vignetteEnabled = arg0; }
 
 static int func_800F9DF8(int arg0, int arg1)
 {
@@ -35,7 +35,7 @@ static void func_800F9EBC(int arg0, int arg1, void** arg3)
     }
 }
 
-void func_800F9FB8(void)
+void vs_effects_drawScreenEdgeGlow(void)
 {
     int i;
     void** temp_s4;

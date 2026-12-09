@@ -18,7 +18,7 @@ pub fn vs_battle_updateSphereTargetLabels() callconv(.c) void {
 
     var i: c_int = 0;
     while (i < 24) : (i += 1) {
-        const s1 = &base.unk990[@intCast(i)];
+        const s1 = &base.labels[@intCast(i)];
         const s0 = &s1.screenX;
         const from_x = s0.*;
 

@@ -1218,7 +1218,7 @@ static void vrt_trace_descriptors(vk_descriptors* d, vk_slice ubo)
 }
 static void vrt_reflect(vk_slice trace_ubo, float footprint)
 {
-    if (!pc_material_active() || pc_ph()->reflection_bounces <= 0) {
+    if (!pc_ph()->material_active || pc_ph()->reflection_bounces <= 0) {
         vrt.reflect_valid = 0;
         vrt.reflect_result = 0;
         return;
@@ -1516,7 +1516,7 @@ static void vrt_run(const float to_image[16], const float eye[3], float footprin
     vrt.result = source;
     vrt.result_extra = source_extra;
     /* NRD for the indirect light (when there is any to denoise). */
-    if (pc_ph()->gi_denoise >= 2 && pc_gi_enabled && vrt_nrd_usable())
+    if (pc_ph()->gi_denoise >= 2 && pc_ph()->gi_enabled && vrt_nrd_usable())
         vrt_nrd(eye, vrt.result, vrt.result_extra);
     else
         vrt.nrd.denoised = 0;
@@ -1534,13 +1534,12 @@ void pc_vk_gi_dump_burst(const char* path, int count)
 /* Game view (vk_present.c): this frame's indirect light and shadow
  * visibility for the display area (x, y, w, h in VRAM) from the live or the
  * replay target. Returns 1 when there is a result (pc_vk_gi_bind). */
+static int baked_shadows_active;
+int pc_vk_baked_shadows_active(void) { return baked_shadows_active; }
+
 int pc_vk_gi_update(int x, int y, int w, int h, int replay)
 {
-    static int checked;
-    const char* setting = getenv("ROOD_GI");
-    if (!checked++ && setting && *setting == '0')
-        pc_gi_enabled = pc_rt_shadows = pc_baked_shadows = 0; /* as ptgi.c's init() */
-    pc_baked_shadows_active = 0; /* until this frame's trace */
+    baked_shadows_active = 0; /* until this frame's trace */
     int ao = pc_ph_lighting_ao_traced(); /* lighting quality: AO traced with the GI rays */
     if (w <= 0 || h <= 0 || !(pc_ph()->gi_enabled || pc_ph()->rt_shadows || pc_ph()->baked_shadows || ao) || !pc_ph()->lights_enabled
         || !vrt_init())
@@ -1556,11 +1555,11 @@ int pc_vk_gi_update(int x, int y, int w, int h, int replay)
     pc_ph_scene_bounds(room_lo, room_hi);
     gather_lights();
     vrt_light_count = pc_ph_lights_list(vrt_light_list, PC_LIGHTS_MAX);
-    int lights = vrt_light_count || (pc_ph()->gi_baked_bounce > 0 && pc_gi_enabled);
+    int lights = vrt_light_count || (pc_ph()->gi_baked_bounce > 0 && pc_ph()->gi_enabled);
     gather_env(); /* the room's sun and sky: the passes run for them alone too */
     pc_cost_mark("gi_lights");
-    pc_baked_shadows_active = pc_ph()->baked_shadows && (emitter_count || pc_ph()->contact_radius > 0);
-    if (!(lights || pc_ph()->baked_shadows_active || (emitter_count && pc_emitter_light > 0) || ao || env_active))
+    baked_shadows_active = pc_ph()->baked_shadows && (emitter_count || pc_ph()->contact_radius > 0);
+    if (!(lights || baked_shadows_active || (emitter_count && pc_ph()->emitter_light > 0) || ao || env_active))
         return 0;
     vk_section("gi scene");
     if (!vrt_scene())

@@ -16,11 +16,11 @@ pub fn vs_field_findTopGimmickAtTile(arg0: c_int, arg1: c_int, arg2: c_int) call
         if (temp == null) continue;
         const t = temp.?;
         if (psx.getBits(t, "unk8_0") != 0) continue;
-        if (arg2 != 0 and t.unk1A != 0) continue;
-        if (t.unk12 != 0xFF) continue;
-        if (@as(c_int, objectInfo(t).carrier) != @as(c_int, t.unk12)) continue;
-        if (@as(c_int, t.unk5C) != arg0) continue;
-        if (@as(c_int, t.unk5E) != arg1) continue;
+        if (arg2 != 0 and t.mode != 0) continue;
+        if (t.parent != 0xFF) continue;
+        if (@as(c_int, objectInfo(t).carrier) != @as(c_int, t.parent)) continue;
+        if (@as(c_int, t.tileX) != arg0) continue;
+        if (@as(c_int, t.tileZ) != arg1) continue;
         if (var_t2 < @as(c_int, t.positionY)) continue;
 
         var_t2 = @as(c_int, t.positionY);

@@ -3,8 +3,8 @@
 
     python3 pc/tests/rood_studio_smoke.py [--out DIR]
 
-The game (started with no title: ROOD_STUDIO_BOOT) shows models in its own studio through its own loaders; RPC `studio dump_model` writes what the
-renderer was given for each. rood-studio then loads the same models from the disc with the native decoders and compares:
+The live game (ROOD_STUDIO_BOOT) loads models through its game loader, and RPC `studio live_dump` records their geometry and poses.
+The in-game Studio supplies its retained pictures. rood-studio loads the same models from the disc and compares:
   - the polygons (positions, texture coordinates, vertex colours, bones, codes, flags), the page and CLUT words and the content key, for several
     characters (flat and coloured layouts), an enemy (a ZUD's SHP) and a weapon;
   - the skeleton's chain: the game's turns put through the studio's chain give the game's bone matrices back (except a hand a pose lock holds);
@@ -190,7 +190,7 @@ def run(out):
         g.run(1500)  # (the opening room is faded in: the stage shows its grey)
         g.call("studio", action="enter")
         g.call("studio", action="look", name="flat")
-        g.run(1)
+        g.wait_presents(2)
         slot_tables = g.data("vs_render_legacyActorTextureSlots") + g.data("vs_battle_wepTextures")
         def capture(kind, ident, tag):
             """The game's studio shows the model (a character may hold a weapon: model.hold) and dumps what the renderer was given and the picture."""
@@ -255,15 +255,41 @@ def run(out):
                 if time.time() > deadline:
                     raise SystemExit(f"{kind} {ident} animation {number}: the game's studio did not settle")
                 time.sleep(0.05)
-            g.wait_presents(3)
-            path = out / f"ref_{kind}_{ident}_a{number}.bin"
-            pathlib.Path(f"{path}.0").unlink(missing_ok=True)
-            g.call("studio", action="dump_model", path=str(path))
-            rood_rpc.wait_for_file(pathlib.Path(f"{path}.0"), 30)
-            time.sleep(0.3)
-            others[(kind, ident, s["animation"])] = (f"{path}.0", s["models"][0])
+            others[(kind, ident, number, frame)] = s["models"][0]
     finally:
         g.close()
+
+    def live_references():
+        """Independent references from the game's loader and animation player."""
+        oracle = Game.launch(fast=True, log=out / "game_references.log", extra_env={**env, "ROOD_STUDIO_BOOT": "1"})
+        try:
+            oracle.pause()
+            run_aligned(oracle)
+            oracle.mark()
+
+            def reference(kind, ident, animation=1, start=0, hold=-1, material=0):
+                oracle.rewind()
+                for path, value in (("model.animation", animation), ("model.animation_frame", start),
+                                    ("model.hold", hold), ("model.hold_material", material)):
+                    oracle.call("studio", action="look", set=path, value=value)
+                st = oracle.call("studio", action="live", kind=kind, id=ident)
+                assert st["slot"] >= 1 and not st["message"], st
+                oracle.run(16)
+                base = out / f"oracle_{kind}_{ident}_{animation}_{hold}.bin"
+                oracle.call("studio", action="live_dump", path=str(base))
+                assert pathlib.Path(f"{base}.0").is_file(), base
+                if kind != "weapon":
+                    assert pathlib.Path(f"{base}.0.pose").is_file(), base
+                return f"{base}.0", st["animation"]
+
+            normal = {key: reference(*key) for key in refs}
+            special = {key: reference(*key) for key in others}
+            equipment = {key: reference("character", key[0], hold=key[1], material=key[2]) for key in held}
+            return normal, special, equipment
+        finally:
+            oracle.close()
+
+    live_models, live_animations, live_equipment = live_references()
 
     # the Golem's attack played by the game itself, frame after frame (not started at a frame: its events hold bones 22 and 23 from the animation's
     # frame 17, which the game saves between frames), the pose before the holds, during and after
@@ -361,18 +387,22 @@ def run(out):
 
     studio = studio_runner(binary, env)
 
-    for (kind, ident), (ref, key, animation) in refs.items():
+    for (kind, ident), (_, key, _) in refs.items():
+        ref, animation = live_models[kind, ident]
         code, log = studio(f"--{kind}", str(ident), "--reference", ref, "--expect-key", key, "--animation", str(max(animation, 0)), "--exact-pose", *(["--sets"] if kind == "character" else []))
         check(code == 0, f"{kind} {ident}: decode equal to the game's (polygons, page, CLUT, key {key}, the skeleton's chain)\n{log}")
 
-    for (kind, ident, animation), (ref, key) in others.items():
+    for key_tuple, key in others.items():
+        kind, ident, _, _ = key_tuple
+        ref, animation = live_animations[key_tuple]
         code, log = studio(f"--{kind}", str(ident), "--reference", ref, "--expect-key", key, "--animation", str(animation), "--exact-pose")
         check(code == 0, f"{kind} {ident}: animation {animation} decoded to the game's bone matrices\n{log}")
 
     for gone, back in hold_changes:
         check(gone and back, f"the game's studio: clearing the hold takes the weapon out of his hand and setting it brings it back, with no new summon (gone {gone}, back {back})")
 
-    for (ident, hold, material), (ref, key, animation) in held.items():
+    for (ident, hold, material), (_, key, _) in held.items():
+        ref, animation = live_equipment[ident, hold, material]
         code, log = studio("--character", str(ident), "--hold", str(hold), "--hold-material", str(material), "--reference", ref, "--expect-key", key,
                            "--animation", str(max(animation, 0)), "--exact-pose", "--sets")
         check(code == 0, f"character {ident} holding weapon {hold} (material {material}): the weapon's polygons, page and CLUT words and key, its pose exactly the game's "

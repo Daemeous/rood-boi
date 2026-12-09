@@ -131,6 +131,9 @@ static void exit_stop(void)
     pc_rt_finish();
     trace_report();
 }
+static _Thread_local unsigned renderer_vsync;
+unsigned pc_rt_frame_vsync(void) { return renderer_vsync; }
+void pc_rt_set_frame_vsync(unsigned vsync) { renderer_vsync = vsync; }
 int pc_rt_on_thread(void) { return is_renderer; }
 unsigned long long pc_rt_pushed(void) { return rt.pushed; }
 static int usable(void)

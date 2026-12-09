@@ -15,16 +15,16 @@ pub fn vs_field_updateGimmickReactionAnimation(object: ?*v.objectMotionContext) 
 
     const step: Step = blk: {
         if (value == 0xFD) {
-            o.y = psx.conv(i16, @as(c_int, o.y) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.D_800E91AC(), frame).*))));
-            o.rotationX = psx.conv(i16, @as(c_int, o.rotationX) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.D_800E91BC(), frame).*))));
-            o.rotationY = psx.conv(i16, @as(c_int, o.rotationY) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.D_800E91CC(), frame).*))));
-            o.rotationZ = psx.conv(i16, @as(c_int, o.rotationZ) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.D_800E91DC(), frame).*))));
+            o.y = psx.conv(i16, @as(c_int, o.y) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickSpinHeightSteps(), frame).*))));
+            o.rotationX = psx.conv(i16, @as(c_int, o.rotationX) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickSpinPitchSteps(), frame).*))));
+            o.rotationY = psx.conv(i16, @as(c_int, o.rotationY) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickSpinYawSteps(), frame).*))));
+            o.rotationZ = psx.conv(i16, @as(c_int, o.rotationZ) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickSpinRollSteps(), frame).*))));
             if (frame == 14) break :blk .complete;
             break :blk .next;
         } else if (value == 0xFB) {
             const orientation: c_int = o.orientation;
-            o.z = psx.conv(i16, @as(c_int, o.z) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.D_800E91F0(), frame).*))));
-            var value2: c_int = @as(i8, @bitCast(psx.at(v.g.D_800E91FC(), frame).*));
+            o.z = psx.conv(i16, @as(c_int, o.z) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickTiltDepthSteps(), frame).*))));
+            var value2: c_int = @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickTiltAngleSteps(), frame).*));
             if (orientation == 0 or orientation == 3) value2 = -%value2;
             if ((orientation & 1) != 0) {
                 o.rotationZ = psx.conv(i16, @as(c_int, o.rotationZ) +% value2);
@@ -34,16 +34,16 @@ pub fn vs_field_updateGimmickReactionAnimation(object: ?*v.objectMotionContext) 
             if (frame == 9) break :blk .complete;
             break :blk .next;
         } else if (value == 0xFA) {
-            o.y = psx.conv(i16, @as(c_int, o.y) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.D_800E91EC(), frame).*))));
-            o.deltaY = psx.conv(i16, @as(i8, @bitCast(psx.at(v.g.D_800E91EC(), frame).*)));
+            o.y = psx.conv(i16, @as(c_int, o.y) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickBounceHeightSteps(), frame).*))));
+            o.deltaY = psx.conv(i16, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickBounceHeightSteps(), frame).*)));
             if (frame == 3) break :blk .complete;
             break :blk .next;
         } else if (value == 0xF9) {
-            const dy: c_int = @as(i8, @bitCast(psx.at(v.g.D_800E9208(), frame).*));
+            const dy: c_int = @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickRollHeightSteps(), frame).*));
             o.y = psx.conv(i16, @as(c_int, o.y) +% dy);
-            var value3: c_int = @as(i8, @bitCast(psx.at(v.g.D_800E9218(), frame).*));
+            var value3: c_int = @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickRollDisplacementSteps(), frame).*));
             const orientation: c_int = o.orientation;
-            var value2: c_int = psx.at(v.g.D_800E9228(), frame).*;
+            var value2: c_int = psx.at(v.g.vs_field_gimmickRollAngleSteps(), frame).*;
             if (orientation >= 2) value3 = -%value3;
             if (psx.conv(c_uint, orientation -% 1) < 2) value2 = -%value2;
             if ((orientation & 1) != 0) {
@@ -74,10 +74,10 @@ pub fn vs_field_updateGimmickReactionAnimation(object: ?*v.objectMotionContext) 
             }
             break :blk .next;
         } else if (value == 0xF7) {
-            o.y = psx.conv(i16, @as(c_int, o.y) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.D_800E9238(), frame).*))));
-            o.scaleX = psx.conv(i16, @as(i8, @bitCast(psx.at(v.g.D_800E9248(), frame).*)));
-            o.scaleY = psx.conv(i16, @as(i8, @bitCast(psx.at(v.g.D_800E9258(), frame).*)));
-            o.scaleZ = psx.conv(i16, @as(i8, @bitCast(psx.at(v.g.D_800E9268(), frame).*)));
+            o.y = psx.conv(i16, @as(c_int, o.y) +% @as(c_int, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickSquashHeightSteps(), frame).*))));
+            o.scaleX = psx.conv(i16, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickSquashScaleX(), frame).*)));
+            o.scaleY = psx.conv(i16, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickSquashScaleY(), frame).*)));
+            o.scaleZ = psx.conv(i16, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickSquashScaleZ(), frame).*)));
             if (frame == 14) break :blk .complete;
             break :blk .next;
         }

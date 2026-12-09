@@ -108,9 +108,9 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
             9 => {
                 _ = c.vs_actors_startHeadTracking(i, -2, null, -1);
                 const stats = psx.get(actor.stats).?;
-                if (stats.unk32 == 2) {
+                if (stats.gaitClass == 2) {
                     speed = @as(c_int, stats.unk33) << 12;
-                } else if (stats.unk32 == 0x40) {
+                } else if (stats.gaitClass == 0x40) {
                     speed = @as(c_int, stats.unk33) << 12;
                 } else {
                     speed = @as(c_int, stats.unk31) << 12;
@@ -126,9 +126,9 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
             10 => {
                 _ = c.vs_actors_startHeadTracking(i, -2, null, -1);
                 const stats = psx.get(actor.stats).?;
-                if (stats.unk32 == 4) {
+                if (stats.gaitClass == 4) {
                     speed = @as(c_int, stats.unk33) << 12;
-                } else if (stats.unk32 == 0x80) {
+                } else if (stats.gaitClass == 0x80) {
                     speed = @as(c_int, stats.unk33) << 12;
                 } else {
                     speed = @as(c_int, stats.unk31) << 12;
@@ -171,7 +171,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
             },
             16 => {
                 _ = c.vs_actors_startHeadTracking(i, -2, null, -1);
-                if (psx.get(actor.stats).?.unk32 == 0x10) {
+                if (psx.get(actor.stats).?.gaitClass == 0x10) {
                     speed = @as(c_int, psx.get(actor.stats).?.unk33) << 12;
                 } else {
                     speed = @as(c_int, psx.get(actor.stats).?.unk31) << 12;
@@ -188,7 +188,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
             },
             17 => {
                 _ = c.vs_actors_startHeadTracking(i, -2, null, -1);
-                if (psx.get(actor.stats).?.unk32 == 0x20) {
+                if (psx.get(actor.stats).?.gaitClass == 0x20) {
                     speed = @as(c_int, psx.get(actor.stats).?.unk33) << 12;
                 } else {
                     speed = @as(c_int, psx.get(actor.stats).?.unk31) << 12;

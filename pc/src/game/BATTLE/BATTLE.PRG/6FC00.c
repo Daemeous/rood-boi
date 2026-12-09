@@ -23,7 +23,7 @@ int vs_battle_aiDestinationOccupancy(vs_battle_aiState*, unsigned int);
 unsigned int vs_battle_aiFindGapLandingTile(vs_battle_aiState*, unsigned int, int, unsigned int);
 unsigned int vs_battle_aiFindAdjacentMovementDestination( vs_battle_aiState* state, int first, int second, unsigned int direction);
 
-int func_800E4CF4(vs_battle_aiState*, actionCandidateEntry*, int);
+int vs_battle_aiCanAiActionAffectActor(vs_battle_aiState*, actionCandidateEntry*, int);
 int vs_battle_aiRefreshAiActionUsability(vs_battle_aiState*, int, int);
 void vs_battle_aiSelectActionMovementMode(vs_battle_aiState*);
 int vs_battle_aiRefreshActionCandidateReadiness(vs_battle_aiState* state);
@@ -92,9 +92,9 @@ static inline int historyStalled(vs_battle_aiState* state)
     return state->historyMask == 0xFF ? historyRepeats(state) : 0;
 }
 
-extern int D_800F58D4;
-extern int D_800F58E0;
-extern int D_800F16F4;
+extern int vs_battle_aiSecondPerceptionTarget;
+extern int vs_battle_aiCandidateEngagedThisUpdate;
+extern int vs_battle_aiFrameTickBudget;
 struct vs_battle_aiState;
 struct vs_battle_aiState;
 void vs_battle_aiResetActorAwarenessIndicator(struct vs_battle_aiState*);
@@ -103,8 +103,8 @@ void vs_battle_aiUpdateEngagementBuildup(struct vs_battle_aiState*);
 void vs_battle_aiRefreshAiResourceRestrictions(void*);
 void vs_battle_aiUpdateTemporaryAwarenessIndicator(vs_battle_aiState*);
 void vs_battle_aiTickActorDecisionTimers(vs_battle_aiState*);
-void func_800E48F8(vs_battle_aiState*);
-void func_800E48A8(vs_battle_aiState*, int, int);
+void vs_battle_aiRefreshAiTargetTileWhenTracking(vs_battle_aiState*);
+void vs_battle_aiRequestCommandWithCooldown(vs_battle_aiState*, int, int);
 
 void vs_battle_aiUpdatePerceivingActor(void);
 

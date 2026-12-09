@@ -19,7 +19,7 @@ fn setAddress(field: anytype, address: usize) void {
 pub fn vs_effects_spawnChildScript(script: ?*v.vs_effects_EffectInstance) callconv(.c) c_int {
     const s = script.?;
     var spawn: v.vs_effects_EffectSpawnRequest = undefined; // the C leaves the other fields uninitialised
-    setAddress(&spawn.script, @intFromPtr(psx.get(s.unkC)));
+    setAddress(&spawn.script, @intFromPtr(psx.get(s.script)));
     spawn.scriptOffset = c.vs_effects_readScriptHalfword(@ptrCast(s));
     psx.put(&spawn.source, &s.context);
     _ = c.vs_effects_createPrimaryEffectInstance(@ptrCast(&spawn));

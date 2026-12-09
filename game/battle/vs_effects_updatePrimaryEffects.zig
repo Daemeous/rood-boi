@@ -68,7 +68,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 v.g.vs_effects_currentInstance().* = node;
 
                 if (psx.get(v.g.vs_effects_package().*.?.curveBlock) != null) {
-                    c.vs_effects_sampleAllEffectCurves(@as(c_int, psx.getBits(node, "unk14_16")));
+                    c.vs_effects_sampleAllEffectCurves(@as(c_int, psx.getBits(node, "frame")));
                 }
 
                 c.vs_effects_updateParticleGravityAndDrag();
@@ -76,7 +76,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 if (c.vs_effects_runScript(@ptrCast(node)) == 0) {
                     _ = c.vs_effects_destroyPrimaryEffectInstance(@ptrCast(node));
                 } else {
-                    psx.setBits(node, "unk14_16", psx.conv(u16, @as(c_int, psx.getBits(node, "unk14_16")) +% 1));
+                    psx.setBits(node, "frame", psx.conv(u16, @as(c_int, psx.getBits(node, "frame")) +% 1));
                 }
 
                 var_s0 = temp_s1;

@@ -6,7 +6,7 @@ const v = @import("views_navigation");
 /// Clears the 0x8000/0x80000000 "closed" flags of the navigation table's links
 /// (0x100 words at D_800F58C0) whose room exit is active: the exits are the
 /// records vs_field_collectMovingPlatformPositions fills (halfword 3 of each is a bit number), and each
-/// link word is matched against the eight tile words at D_800F5910. The
+/// link word is matched against the eight tile words at vs_battle_roomNavigationRouteGates. The
 /// oracle keeps the PS1 registers' mutation across iterations: `bit0` and
 /// `bit1` are shifted into themselves, and `one` (the register the assembly
 /// leaves 0 or 1) carries over from one iteration, and from one word, to the
@@ -38,7 +38,7 @@ pub fn enableExitLinks() callconv(.c) void {
             var bit1 = (value >> 29) & 3;
             var i: c_uint = 0;
             while (i < 8) : (i += 1) {
-                const links: [*]align(1) const c_uint = @ptrCast(v.g.D_800F5910().*.?);
+                const links: [*]align(1) const c_uint = @ptrCast(v.g.vs_battle_roomNavigationRouteGates().*.?);
                 const link = links[i];
                 const x = link & 31;
                 const z = (link >> 5) & 31;

@@ -9,10 +9,10 @@ pub fn vs_field_finishRoomDoorRotation(arg0: c_int) callconv(.c) void {
     if (arg0 < 0x40) {
         // Signed index: the C does not check arg0 < 0 either.
         const entry = psx.at(v.g.vs_field_roomEffectInstances(), arg0);
-        if (entry.unk1 == 6) {
-            const temp_a2 = psx.get(entry.unk4);
+        if (entry.kindOrObjectCount == 6) {
+            const temp_a2 = psx.get(entry.currentData);
             const a0 = psx.get(v.g.vs_battle_roomData().geometrySection);
-            if (entry.unk0 != 0) {
+            if (entry.isActive != 0) {
                 const a2 = temp_a2.?;
                 const group = geometry.atOffset(a0.?, a2.geometryOffset);
                 group.rotationY = a2.restAngle;
@@ -24,7 +24,7 @@ pub fn vs_field_finishRoomDoorRotation(arg0: c_int) callconv(.c) void {
                 a2.startAngle = a2.restAngle;
                 a2.restAngle = temp_a1;
                 a2.acceleration = -%a2.acceleration;
-                entry.unk0 = 0;
+                entry.isActive = 0;
             }
         }
     }

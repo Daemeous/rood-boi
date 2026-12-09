@@ -7,7 +7,8 @@ const c = @import("c_5BF94");
 const sprite_item = common.sprite_item;
 
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
-const Anchor = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
+const MarkerCount = *const fn () callconv(.c) c_int;
+const PlaceMarkers = *const fn (c_int, c_int) callconv(.c) void;
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() ?*anyopaque {
@@ -39,9 +40,9 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
     const actor = psx.get(v.g.vs_battle_characterState().*.?.stats);
     var ot: [*c]c_uint = frontOt(1);
     {
-        const start = psx.get(v.g.vs_scratch().unk0);
+        const first_marker = if (psx.weak(MarkerCount, "pc_frame_marker_count")) |count| count() else -1;
         c.vs_battle_drawShortcutHud();
-        if (psx.weak(Anchor, "pc_view_anchor_range")) |anchor| anchor(start, psx.get(v.g.vs_scratch().unk0), 0);
+        if (psx.weak(PlaceMarkers, "pc_frame_view_layer_markers")) |anchor| anchor(first_marker, @as(c_int, c.PC_LAYER_FIXED_CENTER));
     }
     const mode_step = v.g.vs_battle_battleModeIndicatorStep();
     if (v.g.vs_battle_hudBattleMode().* == 1) {
@@ -53,14 +54,14 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
         mode_step.* -%= 1;
     }
     if (mode_step.* != 0) {
-        const start = psx.get(v.g.vs_scratch().unk0);
+        const first_marker = if (psx.weak(MarkerCount, "pc_frame_marker_count")) |count| count() else -1;
         var notice = c.pc_classic_battle_mode{ .step = mode_step.*, .slide = v.g.vs_battle_hudSlideOffset().*, .pulse = 0 };
         const first = cursor();
         const pulse = fixed_angle.sineQ12(v.g.vs_battle_battleModeIndicatorWobble().* & 0x7FF);
         // The sprite (brightness 0x140: grey 0x40, semi-transparent) in its own draw mode, its colour word raised by the pulse.
         const item = sprite_item.sprite(frontOt(3), 0x140, (((@as(c_int, mode_step.*) * 3 - 4) << 16) -% v.g.vs_battle_hudSlideOffset().*) | 0xEC, 0xA0049, @bitCast(@as(c_uint, 0xE1000017)), 0x373D0040);
         sprite_item.color(item, @as(c_int, 0x404040) +% (pulse >> 5), true);
-        if (psx.weak(Anchor, "pc_view_anchor_range")) |anchor| anchor(start, psx.get(v.g.vs_scratch().unk0), 2);
+        if (psx.weak(PlaceMarkers, "pc_frame_view_layer_markers")) |anchor| anchor(first_marker, @as(c_int, c.PC_LAYER_FIXED_RIGHT));
         notice.pulse = pulse >> 5;
         classic(11, &notice, 0, first); // PC_CLASSIC_SITE_BATTLE_MODE
         v.g.vs_battle_battleModeIndicatorWobble().* = psx.conv(u16, @as(c_int, v.g.vs_battle_battleModeIndicatorWobble().*) +% v.g.vs_gametime_tickspeed().* *% 64);

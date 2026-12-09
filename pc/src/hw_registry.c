@@ -1,5 +1,5 @@
 /* The registrations of an ordering table (T1 R4e): the packet ranges the game's code records while it builds a table (the room, a native
- * room list, an object, an effects list, an anchor, an opacity, a scanline shape) and the table that becomes active at DrawOTag. They
+ * room list, an object, an effects list, opacity, a scanline shape) and the table that becomes active at DrawOTag. They
  * are the producer's: the walk's code registers them and reads them back (pc_hw_resolve gives each packet its attributes by value), and the
  * renderer is told what it needs in the records, never by looking in these tables. */
 #include "hw_registry.h"
@@ -12,15 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Widescreen placement kinds of packet ranges (widescreen.h PC_ANCHOR_*, low bits). */
-enum { PC_ANCHOR_NONE, PC_ANCHOR_LEFT, PC_ANCHOR_RIGHT, PC_ANCHOR_FILL, PC_ANCHOR_SCENE, PC_ANCHOR_COVER, PC_ANCHOR_PROJECTED, PC_ANCHOR_SLIDE };
 extern int pc_hw_active;
 extern int pc_hw_suppress;
 extern void pc_ui_bubbles_frame(void) __attribute__((weak));
-int pc_hw_layout_enabled(void); /* gpu_hw.c: the widescreen layout fixes are on */
-int pc_hw_scene_enabled(void);  /* gpu_hw.c: the widescreen scene anchors are on */
-int pc_hw_slide_enabled(void);  /* gpu_hw.c: the menus' slide-in anchors are on (setting menu_slide) */
-
 /* Drop shadow and effect packet ranges (effect_native.c): [start, end) of the markers and lowered items of effects list `list`
  * (0: no list took them, the items draw as they are). Recorded while an ordering table is built and made active at its DrawOTag.
  * They are covered once one of the list's translucent markers drew; the hardware path then skips them all (every polygon of an
@@ -63,108 +57,14 @@ void pc_hwr_cover_effects(uint32_t list)
 }
 const effect_range* pc_hwr_effect(int index) { return index >= 0 && index < active_effect_count ? &active_effects[index] : NULL; }
 
-#define MAX_ANCHOR_RANGES 32
-typedef struct {
-    uintptr_t start, end;
-    int anchor;
-    int exact; /* PC_ANCHOR_EXACT: placed by data, no heuristics */
-} anchor_range;
-static anchor_range pending_anchors[MAX_ANCHOR_RANGES], active_anchors[MAX_ANCHOR_RANGES];
-static int pending_anchor_count, active_anchor_count;
+/* Shadow draws report the layer that would have been recorded for a live item run. */
+int pc_hw_anchor_muted, pc_hw_anchor_muted_as = -1;
 
-/* Set while the classic layer's parity gate draws into its shadow (pc/src/hud/hud_bridge.c): those packets are
- * given back and the space reused, so they are anchored nowhere. */
-int pc_hw_anchor_muted, pc_hw_anchor_muted_as = -1; /* (muted: what the range would have recorded) */
-int pc_hw_anchor_recorded(int anchor);
-extern void pc_frame_anchor_markers(const void* start, const void* end, int anchor) __attribute__((weak));
-void pc_hw_anchor_packets(const void* start, const void* end, int anchor)
-{
-    if (pc_hw_anchor_muted) {
-        if (end > start)
-            pc_hw_anchor_muted_as = pc_hw_anchor_recorded(anchor);
-        return;
-    }
-    int exact = (anchor & 0x20) != 0; /* PC_ANCHOR_EXACT */
-    anchor &= ~0x20;
-    /* Ranges marked 0x10 belong to the widescreen layout fixes
-     * (pc/src/widescreen.h): off with them (ROOD_WIDESCREEN_LAYOUT=0). */
-    if (anchor & 0x10) {
-        if (!pc_hw_layout_enabled())
-            return;
-        anchor &= 0x0f;
-    }
-    if (((anchor == PC_ANCHOR_SCENE || anchor == PC_ANCHOR_COVER) && !pc_hw_scene_enabled()) || (anchor == PC_ANCHOR_SLIDE && !pc_hw_slide_enabled()))
-        return;
-    if (end > start && pc_frame_anchor_markers) /* (the draw items a marker in the range places are anchored as the packets were) */
-        pc_frame_anchor_markers(start, end, anchor | (exact ? 0x20 : 0));
-    if (pending_anchor_count < MAX_ANCHOR_RANGES && end > start) {
-        anchor_range* r = &pending_anchors[pending_anchor_count++];
-        r->start = (uintptr_t)start;
-        r->end = (uintptr_t)end;
-        r->anchor = anchor;
-        r->exact = exact;
-    }
-}
-/* Game-facing anchor for a draw whose bounds are the submission cursors. */
-void pc_view_anchor_range(const void* start, const void* end, int anchor)
-{
-    pc_hw_anchor_packets(start, end, anchor);
-}
-
-/* The anchor a draw item in a range anchored `anchor` carries (draw_items.c pc_frame_anchor): the same filters as a range of
- * packets has, then the value the draw uses (PC_ANCHOR_*, with 0x20 for exact); -1 when the range records nothing (muted, or
- * its kind is off). An item holds it as a field, so no range of the item arena's addresses is kept. */
-int pc_hw_item_anchor(int anchor)
-{
-    if (pc_hw_anchor_muted) {
-        pc_hw_anchor_muted_as = pc_hw_anchor_recorded(anchor);
-        return -1;
-    }
-    int exact = (anchor & 0x20) != 0;
-    anchor &= ~0x20;
-    if (anchor & 0x10) {
-        if (!pc_hw_layout_enabled())
-            return -1;
-        anchor &= 0x0f;
-    }
-    if (((anchor == PC_ANCHOR_SCENE || anchor == PC_ANCHOR_COVER) && !pc_hw_scene_enabled()) || (anchor == PC_ANCHOR_SLIDE && !pc_hw_slide_enabled()))
-        return -1;
-    return anchor | (exact ? 0x20 : 0);
-}
-/* What a range anchored `anchor` records (pc/src/classic: a classic draw's
- * anchor, compared with the game's): 0 (centred) when it records nothing. */
-int pc_hw_anchor_recorded(int anchor)
-{
-    anchor &= ~0x20;
-    if (anchor & 0x10) {
-        if (!pc_hw_layout_enabled())
-            return 0;
-        anchor &= 0x0f;
-    }
-    if (((anchor == PC_ANCHOR_SCENE || anchor == PC_ANCHOR_COVER) && !pc_hw_scene_enabled()) || (anchor == PC_ANCHOR_SLIDE && !pc_hw_slide_enabled()))
-        return 0;
-    return anchor;
-}
-/* The anchor of a packet of the ordering table being built (the innermost
- * pending range holding it; 0: none, centred): the parity gate's. */
-int pc_hw_anchor_of(const void* packet)
-{
-    uintptr_t best = UINTPTR_MAX;
-    int anchor = PC_ANCHOR_NONE;
-    for (int i = 0; i < pending_anchor_count; i++) {
-        const anchor_range* r = &pending_anchors[i];
-        if ((uintptr_t)packet >= r->start && (uintptr_t)packet < r->end && r->end - r->start < best) {
-            best = r->end - r->start;
-            anchor = r->anchor;
-        }
-    }
-    return anchor;
-}
 /* Opacity: packet ranges of 2D drawn at an opacity the PS1 composites on the
  * CPU (BATTLE _renderTextImmediate: a text box's text fading out, read back
  * from the frame buffer, blended and uploaded again; the port draws it as
  * glyph sprites instead, 5BF94.c ROOD_PC), recorded while an OT is built and
- * made active at its DrawOTag like the anchor ranges. Their primitives are
+ * made active at its DrawOTag. Their primitives are
  * drawn "over" at that opacity (FLAG_FADE). */
 #define MAX_OPACITY_RANGES 16
 typedef struct {
@@ -246,21 +146,12 @@ const span_shape* pc_hwr_span_shape_of(uintptr_t packet)
 }
 
 /* The attributes of the packet whose tag word is at `p` (guest memory for a table's packets, the lowered arena for items):
- * the effect, anchor, opacity and span ranges it lies in. */
+ * the effect, opacity and span ranges it lies in. Items supply their own placement. */
 void pc_hw_resolve(const void* p, pc_hw_attr* a)
 {
-    uintptr_t best = UINTPTR_MAX, at = (uintptr_t)p;
+    uintptr_t at = (uintptr_t)p;
     a->effect = (short)effect_range_index(at);
-    a->anchor = PC_ANCHOR_NONE;
-    a->exact = 0;
-    for (int i = 0; i < active_anchor_count; i++) {
-        const anchor_range* r = &active_anchors[i];
-        if (at >= r->start && at < r->end && r->end - r->start < best) {
-            best = r->end - r->start;
-            a->anchor = r->anchor;
-            a->exact = (unsigned char)r->exact;
-        }
-    }
+    a->placement = pc_view_layer_geometry(PC_LAYER_FIXED_CENTER);
     a->opacity = 256;
     for (int i = 0; i < active_opacity_count; i++)
         if (at >= active_opacities[i].start && at < active_opacities[i].end)
@@ -283,9 +174,6 @@ void pc_hwr_activate(void)
     active_effect_count = pending_effect_count;
     pending_effect_count = 0;
     last_effect_range = 0;
-    memcpy(active_anchors, pending_anchors, sizeof active_anchors);
-    active_anchor_count = pending_anchor_count;
-    pending_anchor_count = 0;
     memcpy(active_opacities, pending_opacities, sizeof active_opacities);
     active_opacity_count = pending_opacity_count;
     pending_opacity_count = 0;
@@ -294,7 +182,7 @@ void pc_hwr_activate(void)
     pending_span_count = 0;
     qsort(active_spans, (size_t)active_span_count, sizeof *active_spans, compare_span_shapes);
 }
-void pc_hwr_forget_pending(void) { pending_effect_count = pending_anchor_count = pending_opacity_count = pending_span_count = 0; }
+void pc_hwr_forget_pending(void) { pending_effect_count = pending_opacity_count = pending_span_count = 0; }
 
 /* ---- what the producer knows of the renderer's coverage (T1 R4e) ----
  * A native list's marker covers the packet ranges of its list when the renderer draws it. The producer sets the flags itself, at the marker

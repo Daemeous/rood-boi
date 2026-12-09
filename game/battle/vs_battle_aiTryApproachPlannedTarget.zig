@@ -16,7 +16,7 @@ pub fn vs_battle_aiTryApproachPlannedTarget(state: ?*v.vs_battle_aiState, entry:
         const s = state.?;
         var radius: c_int = distance +% (@as(c_int, s.step) << 5);
         radius = radius *% radius;
-        v.g.vs_battle_aiRoomAiState().*.?.unk24 +%= 1;
+        v.g.vs_battle_aiRoomAiState().*.?.approachMoves +%= 1;
         if (s.tbl.t.distances[@intCast(target)] < psx.conv(c_uint, radius)) {
             if ((s.tbl.t.targets.bits32[@intCast(e.flagsC & 15)] & 1) != 0) {
                 c.vs_battle_aiTryEngageActor(@ptrCast(state));

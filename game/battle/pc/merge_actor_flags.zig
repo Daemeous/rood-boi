@@ -1,7 +1,7 @@
 //! An actor's two flag bytes (D2: 7E028.s; oracle pc/src/battle_helpers.c).
 
 const ai = @import("views_71618");
-/// orig: func_800E6828 (pc/src/battle_helpers.c)
+/// orig: vs_battle_aiMergeActorMovementFlags (pc/src/battle_helpers.c)
 /// Merges the actor's flag halfword at 0x224 with its own high byte (flags |=
 /// flags >> 8), stores the result at 0x15E, and sets byte 0x125 to 1 when
 /// any of bits 4-5 is set, else 2 when bit 3 is, else 0.

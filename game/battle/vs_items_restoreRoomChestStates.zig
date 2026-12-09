@@ -29,13 +29,13 @@ pub fn vs_items_restoreRoomChestStates() callconv(.c) void {
                 c.vs_field_finishRoomTiltRotation(psx.conv(c_int, s3.unk6));
                 if (temp) |t| {
                     const sec3: *v._mpdRoomSection3 = @ptrCast(t);
-                    psx.setBits(sec3, "unk0_10", 5);
+                    psx.setBits(sec3, "passability", 5);
                 }
             } else {
                 s3.isOpen = 0;
                 if (temp) |t| {
                     const sec3: *v._mpdRoomSection3 = @ptrCast(t);
-                    psx.setBits(sec3, "unk0_10", 0);
+                    psx.setBits(sec3, "passability", 0);
                 }
             }
         }

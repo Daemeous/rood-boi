@@ -6,7 +6,7 @@
 #define VS_TRAIL_INIT_FUNCTION func_800FA850
 #define VS_TRAIL_UPDATE_FUNCTION func_800FA9C8
 #define VS_TRAIL_RENDER_FUNCTION func_800FAB54
-#define VS_TRAIL_DISPATCH_FUNCTION func_800FB5B0
+#define VS_TRAIL_DISPATCH_FUNCTION vs_effects_plg255UpdateFivePointTrail
 #define VS_TRAIL_CORNER_STATE vs_effects_plg255TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails5.h"
 
@@ -30,6 +30,6 @@
 #define VS_PARTICLE_TARGET_FUNCTION func_800FC280
 #define VS_PARTICLE_CONTROL_FUNCTION func_800FC498
 #define VS_PARTICLE_RENDER_FUNCTION func_800FC948
-#define VS_PARTICLE_DISPATCH_FUNCTION func_800FCE78
+#define VS_PARTICLE_DISPATCH_FUNCTION vs_effects_plg255UpdateLineParticles
 #define VS_PARTICLE_UNTEXTURED
 #include "pc/src/game/EFFECT/particleDispatch.h"

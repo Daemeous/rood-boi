@@ -15,7 +15,7 @@ pub fn vs_battle_distributeHitLimbDamage(action: ?*v.vs_action_t, entity: ?*v._h
 
     const actor = psx.get(v.g.vs_battle_actors()[ent.target.targetActor].?.stats).?;
 
-    switch (psx.getBits(action.?, "unk2_4")) {
+    switch (psx.getBits(action.?, "category")) {
         0, 1, 2, 3, 4 => {
             var limbs: c_int = 0;
             i = 0;

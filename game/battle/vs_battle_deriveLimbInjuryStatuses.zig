@@ -12,10 +12,10 @@ pub fn vs_battle_deriveLimbInjuryStatuses(arg0: ?*v._hitEntity_t) callconv(.c) v
 
     var a2: u16 = undefined;
     var a1: i16 = undefined;
-    const tu34 = psx.getBits(target, "unk34");
-    const tu35 = psx.getBits(target, "unk35");
+    const tu34 = psx.getBits(target, "mobilityLimb0");
+    const tu35 = psx.getBits(target, "mobilityLimb1");
 
-    // unk34/unk35 are 8-bit indices into 6-entry limb arrays: the C does not bound them.
+    // mobilityLimb0/mobilityLimb1 are 8-bit indices into 6-entry limb arrays: the C does not bound them.
     switch (psx.getBits(hit, "hpEffect")) {
         2 => {
             a2 = psx.conv(u16, psx.conv(c_uint, psx.at(&target.limbs, tu34).hp) +%

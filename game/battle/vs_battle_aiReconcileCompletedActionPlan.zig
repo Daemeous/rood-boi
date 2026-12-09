@@ -15,25 +15,25 @@ pub fn vs_battle_aiReconcileCompletedActionPlan(arg0: ?*v.func_800DEEA4_t) callc
     // The C dereferences the slot before its NULL check, so a NULL slot crashes there: `.?` traps here.
     const entry = psx.at(v.g.vs_battle_aiActorAiStates(), req.unk4).*.?;
     const temp_t1 = entry.actor.?;
-    const temp_c: u32 = @bitCast(temp_t1.unkC);
-    if (temp_t1.unk9 != 24) return;
+    const temp_c: u32 = @bitCast(temp_t1.commandArg0);
+    if (temp_t1.commandOpcode != 24) return;
 
     var i: c_int = 0;
     while (i < entry.count470) : (i +%= 1) {
         const temp_a2 = psx.get(psx.at(&entry.entries.actions, i).*).?;
 
-        if (@as(c_int, req.unk0) == @as(c_int, psx.getBits(temp_a2, "unk4_5")) and
-            @as(c_int, @as(u16, @truncate(temp_c))) == @as(c_int, psx.getBits(temp_a2, "unk4_0")) and
-            @as(c_int, @as(u16, @truncate(temp_c >> 16))) == @as(c_int, psx.getBits(temp_a2, "unk4_3")))
+        if (@as(c_int, req.actionId) == @as(c_int, psx.getBits(temp_a2, "action")) and
+            @as(c_int, @as(u16, @truncate(temp_c))) == @as(c_int, psx.getBits(temp_a2, "row")) and
+            @as(c_int, @as(u16, @truncate(temp_c >> 16))) == @as(c_int, psx.getBits(temp_a2, "column")))
         {
-            entry.unkFB = psx.conv(u8, psx.getBits(temp_a2, "unkC_0"));
+            entry.unkFB = psx.conv(u8, psx.getBits(temp_a2, "targetId"));
 
             var j: c_int = 0;
-            while (j < req.unk4A) : (j +%= 1) {
-                const elem = psx.at(&req.unk4C, j);
+            while (j < req.targetCount) : (j +%= 1) {
+                const elem = psx.at(&req.targets, j);
 
                 if (elem.unk40 == 0) {
-                    const actor: ?*v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), elem.unk0).*;
+                    const actor: ?*v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), elem.targetActor).*;
 
                     if (actor == null or
                         ((@as(c_int, 0x14) >> @as(u5, objectInfo(actor.?).flags.objectId)) & 1) != 0)

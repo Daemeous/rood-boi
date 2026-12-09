@@ -32,11 +32,11 @@ pub fn vs_actors_restoreActorBasePose(actorId: c_int, animation: c_int) callconv
                             a.unk0.translationFrames = 0;
                             a.unk0.turnFrames = 0;
                             a.unk0.position.vx = psx.conv(i16, @as(c_int, psx.conv(u16, a.unk0.position.vx)) +%
-                                @as(c_int, psx.conv(u16, a.unk0.unk34.vx)));
+                                @as(c_int, psx.conv(u16, a.unk0.rootMotion.vx)));
                             a.unk0.position.vy = psx.conv(i16, @as(c_int, psx.conv(u16, a.unk0.position.vy)) +%
-                                @as(c_int, psx.conv(u16, a.unk0.unk34.vy)));
+                                @as(c_int, psx.conv(u16, a.unk0.rootMotion.vy)));
                             a.unk0.position.vz = psx.conv(i16, @as(c_int, psx.conv(u16, a.unk0.position.vz)) +%
-                                @as(c_int, psx.conv(u16, a.unk0.unk34.vz)));
+                                @as(c_int, psx.conv(u16, a.unk0.rootMotion.vz)));
                             a.unk0.facing = psx.conv(i16, @as(c_int, psx.conv(u16, a.unk0.facing)) +%
                                 @as(c_int, psx.conv(u16, a.unk0.facingDelta)));
                         }
@@ -105,9 +105,9 @@ pub fn vs_actors_restoreActorBasePose(actorId: c_int, animation: c_int) callconv
     } else {
         const object = psx.at(v.g.vs_field_gimmickInstances(), actorId).*;
         if (object) |obj| {
-            const objectState: c_int = obj.unk1A;
+            const objectState: c_int = obj.mode;
             if ((objectState == 0xF9 or objectState == 0xFF) and objectInfo(obj).supportIndex == 0) {
-                obj.unk1A = 0;
+                obj.mode = 0;
             }
         }
     }

@@ -10,9 +10,9 @@ pub fn vs_effects_tickSourceActorColourTrack(script_arg: ?*v.vs_effects_EffectIn
     const script = script_arg.?;
     const cmd = cmd_arg.?;
     const entry: *v.func_800D6310_t = @ptrCast(psx.at(@as([*]u32, @ptrCast(psx.get(cmd.keys).?)), @as(c_int, cmd.keyIndex) *% 2));
-    if (entry.unk0 == psx.get(script.context.unk30).?.frame) {
+    if (entry.frame == psx.get(script.context.unk30).?.frame) {
         if (script.context.unkC.unk0 == 4 and (c.vs_actors_actorStateFlags(@as(c_int, psx.conv(u8, script.context.unkC.unk4.unk0))) & 2) != 0) {
-            c.vs_render_transformActorColors(entry.unk7, entry.unk2, @as(c_int, psx.conv(u8, script.context.unkC.unk4.unk0)), psx.conv(c_short, @as(c_int, entry.unk4) - 0x80), psx.conv(c_short, @as(c_int, entry.unk5) - 0x80), psx.conv(c_short, @as(c_int, entry.unk6) - 0x80));
+            c.vs_render_transformActorColors(entry.mode, entry.duration, @as(c_int, psx.conv(u8, script.context.unkC.unk4.unk0)), psx.conv(c_short, @as(c_int, entry.red) - 0x80), psx.conv(c_short, @as(c_int, entry.green) - 0x80), psx.conv(c_short, @as(c_int, entry.blue) - 0x80));
         }
         return c.vs_effects_advanceTimelineKey(@ptrCast(cmd));
     }

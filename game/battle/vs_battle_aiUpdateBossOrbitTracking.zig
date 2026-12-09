@@ -15,8 +15,8 @@ fn abs32(x: c_int) c_int {
 pub fn vs_battle_aiUpdateBossOrbitTracking(state: ?*v.vs_battle_aiState) callconv(.c) void {
     const st = state.?;
     const motion = orbit.state().*.?;
-    const rate = v.g.D_800F5918();
-    const drift = v.g.D_800F591C();
+    const rate = v.g.vs_battle_aiOrbitAngularVelocity();
+    const drift = v.g.vs_battle_aiOrbitHeightOffset();
 
     if (motion.started == 0) {
         var initialAngle: c_int = fixed_angle.atan2Angle(0x7C0 -% @as(c_int, st.position.v.vx), 0x7C0 -% @as(c_int, st.position.v.vz)) & 0xFFF;

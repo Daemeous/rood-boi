@@ -124,8 +124,8 @@ glabel vs_battle_aiSetMovementBehavior
     bne     $v0, $a1, .L800DB59C
     addi    $v0, $zero, -0x1 /* handwritten instruction */
     lbu     $t0, 0x101($a0)
-    lui     $t1, %hi(D_800F58D8)
-    lw      $t1, %lo(D_800F58D8)($t1)
+    lui     $t1, %hi(vs_battle_roomNavigationPatrolRoutes)
+    lw      $t1, %lo(vs_battle_roomNavigationPatrolRoutes)($t1)
     sll     $t0, $t0, 4
     lw      $t3, 0x34($a0)
     addu    $t1, $t1, $t0
@@ -168,7 +168,7 @@ glabel vs_battle_aiSetMovementBehavior
     sb      $a1, 0x8A($a0)
     sll     $a2, $a1, 1
     addu    $a2, $a0, $a2
-    bgez    $zero, func_800E4BB8
+    bgez    $zero, vs_battle_aiRebuildMovementFlags
     sb      $zero, 0x474($a2)
 endlabel vs_battle_aiSetMovementBehavior
 
@@ -282,7 +282,7 @@ glabel vs_battle_aiFleeVisibleEnemies
     addiu   $t1, $t1, 0x40
     sw      $t0, 0x17C($s0)
     sw      $t1, 0x180($s0)
-    jal     func_800E4FE0
+    jal     vs_battle_aiBeginAiMovementTowardPoint
     sw      $v1, 0x168($s0)
     addiu   $v0, $zero, 0x1
 .L800DB72C:

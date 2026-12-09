@@ -19,23 +19,23 @@ pub fn vs_field_drawRoomTriggerMarkers() callconv(.c) void {
             i +%= 1;
             s3 = psx.at(s3, 1);
         }) {
-            if (v.g.vs_main_stateFlags().unk20 == 0 and v.g.vs_main_stateFlags().unk40 == 0 and s3.unkA != 0) {
+            if (v.g.vs_main_stateFlags().floorTrapsDisabled20 == 0 and v.g.vs_main_stateFlags().floorTrapsDisabled40 == 0 and s3.unkA != 0) {
                 var j: c_int = 0;
                 while (j < (v.g.vs_gametime_tickspeed().* *% 2)) : (j +%= 1) {
-                    if (@as(i8, @bitCast(s3.unkB)) >= 0) {
-                        s3.unkB +%= 1;
+                    if (@as(i8, @bitCast(s3.markerFade)) >= 0) {
+                        s3.markerFade +%= 1;
                     }
                 }
             } else {
                 var j: c_int = 0;
                 while (j < v.g.vs_gametime_tickspeed().*) : (j +%= 1) {
-                    if (s3.unkB != 0) {
-                        s3.unkB -%= 1;
+                    if (s3.markerFade != 0) {
+                        s3.markerFade -%= 1;
                     }
                 }
             }
 
-            if (s3.unkB != 0 and s3.unk6 < 0x10) {
+            if (s3.markerFade != 0 and s3.kind < 0x10) {
                 if (s2 != 0) {
                     c.vs_main_memcpy(&marker.matrix, common.view.at(anyopaque, common.view.matrix_offset), @sizeOf(v.MATRIX));
                     v.g.vs_field_triggerMarkerFrameTicks().* = psx.conv(u16, @as(c_int, v.g.vs_field_triggerMarkerFrameTicks().*) +% v.g.vs_gametime_tickspeed().*);
@@ -57,7 +57,7 @@ pub fn vs_field_drawRoomTriggerMarkers() callconv(.c) void {
                     @as(c_int, s3.tileX) << 7,
                     @as(c_int, s3.tileZ) << 7,
                     psx.conv(c_short, j >> 17),
-                    @as(c_uint, s3.unkB),
+                    @as(c_uint, s3.markerFade),
                 );
             }
         }

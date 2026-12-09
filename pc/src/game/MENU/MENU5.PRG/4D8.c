@@ -1514,10 +1514,9 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
     }
 
 #ifdef ROOD_PC
-    /* Widescreen: the markers, icons and labels below are 2D at the
-     * projected points; they take the 4:3 positions (pc/src/widescreen.h). */
+    /* Place the markers, icons and labels in the centered 2D layer. */
     for (i = 0; i < pc_vertex_count; ++i) {
-        projected_vertices[i].x = pc_gte_unnarrow_x(projected_vertices[i].x);
+        projected_vertices[i].x = pc_view_overlay_x(projected_vertices[i].x);
     }
 #endif
     elementCount = *(int*)var_s3;

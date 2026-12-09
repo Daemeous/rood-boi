@@ -123,9 +123,9 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
             // color.cd is uninitialised in the first branch; the port zeroes it.
             var color: v.CVECTOR = .{ .r = 0, .g = 0, .b = 0, .cd = 0 };
             if (psx.getBits(w, "unk8_6") != 0) {
-                color.r = w.unk5C0;
-                color.g = w.unk5C0;
-                color.b = w.unk5C0;
+                color.r = w.brightness;
+                color.g = w.brightness;
+                color.b = w.brightness;
             } else {
                 const rgbc: [4]u8 = @bitCast(a.unk0.unk54);
                 color = .{ .r = rgbc[0], .g = rgbc[1], .b = rgbc[2], .cd = rgbc[3] };
@@ -139,10 +139,10 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
             scratch.clut = clut;
 
             if (value != 0) {
-                c.func_800B516C(v.g.D_800F2458(), w, &color, psx.get(scratch.model));
+                c.func_800B516C(v.g.vs_actors_modelRenderContext(), w, &color, psx.get(scratch.model));
                 return;
             }
-            c.vs_render_drawModelFlatPolygons(v.g.D_800F2458(), w, &color, psx.get(scratch.model));
+            c.vs_render_drawModelFlatPolygons(v.g.vs_actors_modelRenderContext(), w, &color, psx.get(scratch.model));
         }
     }
 }

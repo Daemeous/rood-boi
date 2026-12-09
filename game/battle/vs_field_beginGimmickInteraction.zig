@@ -10,7 +10,7 @@ const c = @import("c_3A1A0");
 /// Sets up the actor's object step and moves the actor one tile; returns -1 when it cannot.
 pub fn vs_field_beginGimmickInteraction(actorId: c_int) callconv(.c) c_int {
     const actor: *v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), actorId).*.?;
-    if ((psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0).* & 0x100000) != 0) {
+    if ((psx.bitsAt(c_uint, &actor._bits_routePhase, 0).* & 0x100000) != 0) {
         return -1;
     }
     const objectId = c.vs_field_findInteractableGimmickAhead(actorId);
@@ -18,53 +18,53 @@ pub fn vs_field_beginGimmickInteraction(actorId: c_int) callconv(.c) c_int {
         return -1;
     }
     const object: *v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), objectId).*.?;
-    object.unk3A = psx.conv(i16, v.g.vs_field_gimmickInteractionDirection().*);
+    object.orientation = psx.conv(i16, v.g.vs_field_gimmickInteractionDirection().*);
     v.g.vs_field_interactingGimmickId().* = objectId;
     var height: c_int = @as(c_int, actor.unk0.position.vy) -% @as(c_int, object.positionY);
     height = @divTrunc(height, 64);
     height +%= 1;
 
-    object.unk34 = 0;
-    object.unk38 = 0;
+    object.slideX = 0;
+    object.slideZ = 0;
     const mode = objectInfo(object).flags.objectId;
     var step: c_int = 0;
     if (mode <= 3) {
         if (mode <= 1) {
             const idx: c_int = @as(c_int, objectInfo(object).material) *% 4 +% v.g.vs_field_gimmickInteractionDirection().*;
-            objectInfo(object).material = psx.at(v.g.D_800E8FD0(), idx).*;
+            objectInfo(object).material = psx.at(v.g.vs_field_gimmickRollOrientations(), idx).*;
         }
         if (mode == 3) {
             step = 0x20;
-            object.unk34 = 0;
-            object.unk38 = 0;
+            object.slideX = 0;
+            object.slideZ = 0;
             if (v.g.vs_field_gimmickInteractionDirection().* < 2) step = -0x20;
         } else {
             step = 0x80;
             if (v.g.vs_field_gimmickInteractionDirection().* < 2) step = -0x80;
         }
         if ((v.g.vs_field_gimmickInteractionDirection().* & 1) != 0) {
-            object.unk34 = psx.conv(i16, step);
+            object.slideX = psx.conv(i16, step);
         } else {
-            object.unk38 = psx.conv(i16, step);
+            object.slideZ = psx.conv(i16, step);
         }
         // shared tail of cases 2 and 3 (the C's `move:` label)
-        object.unk36 = 0;
+        object.velocityY = 0;
         _ = c.vs_audio_playActorSoundPair(@ptrCast(actor), 0x2C, 0x2D);
         _ = c.vs_actors_playActorAnimation(actorId, height +% 0x4F, 0, 4);
-        psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0).* |= 0x100000;
+        psx.bitsAt(c_uint, &actor._bits_routePhase, 0).* |= 0x100000;
         _ = c.vs_battle_aiReserveAiDestinationTile(
-            @divTrunc(@as(c_int, object.positionX) +% @as(c_int, object.unk34), 128),
-            @divTrunc(@as(c_int, object.positionZ) +% @as(c_int, object.unk38), 128),
+            @divTrunc(@as(c_int, object.positionX) +% @as(c_int, object.slideX), 128),
+            @divTrunc(@as(c_int, object.positionZ) +% @as(c_int, object.slideZ), 128),
         );
     } else if (mode >= 4 and mode <= 6) {
-        if ((psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0).* & 8) != 0) {
+        if ((psx.bitsAt(c_uint, &actor._bits_routePhase, 0).* & 8) != 0) {
             _ = c.vs_actors_playActorAnimation(actorId, 0x4C, 0, 4);
             _ = c.vs_audio_playActorSoundPair(@ptrCast(actor), 0x2E, 0x2F);
-            psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0).* |= 0x100000;
+            psx.bitsAt(c_uint, &actor._bits_routePhase, 0).* |= 0x100000;
         } else {
             _ = c.vs_actors_playActorAnimation(actorId, height +% 0x47, 0, 4);
             _ = c.vs_audio_playActorSoundPair(@ptrCast(actor), 0x2C, 0x2D);
-            psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0).* |= 0x100000;
+            psx.bitsAt(c_uint, &actor._bits_routePhase, 0).* |= 0x100000;
         }
         var dx: c_int = 0;
         var dz: c_int = 0;
@@ -87,7 +87,7 @@ pub fn vs_field_beginGimmickInteraction(actorId: c_int) callconv(.c) c_int {
         actor.unk0.currentTileX,
         actor.unk0.unk5D,
         actor.unk0.currentTileZ,
-        actor.unk0.unk5F,
+        actor.unk0.currentTileSpare,
     };
     if (v.g.vs_field_gimmickInteractionDirection().* < 2) step = -1;
     if ((v.g.vs_field_gimmickInteractionDirection().* & 1) != 0) {

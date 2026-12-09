@@ -6,14 +6,14 @@ const v = @import("views_146C");
 /// Copies the three flag bytes of `arg0` and `arg1` into D_800F1BB0; clears vs_field_isRoomTintActive when all are zero.
 pub fn vs_field_setRoomTint(arg0: ?*v.D_800F4538_unk58_2, arg1: c_int) callconv(.c) void {
     const src = arg0.?;
-    if (src.unk0 == 0 and src.unk1 == 0 and src.unk2 == 0 and arg1 == 0) {
+    if (src.red == 0 and src.green == 0 and src.blue == 0 and arg1 == 0) {
         v.g.vs_field_isRoomTintActive().* = 0;
         return;
     }
     const rec = v.g.D_800F1BB0();
-    rec.unk6 = 1;
-    rec.unk4 = psx.conv(i16, arg1);
-    rec.unk0 = psx.conv(i8, src.unk0);
-    rec.unk1 = psx.conv(i8, src.unk1);
-    rec.unk2 = psx.conv(i8, src.unk2);
+    rec.isActive = 1;
+    rec.strength = psx.conv(i16, arg1);
+    rec.red = psx.conv(i8, src.red);
+    rec.green = psx.conv(i8, src.green);
+    rec.blue = psx.conv(i8, src.blue);
 }

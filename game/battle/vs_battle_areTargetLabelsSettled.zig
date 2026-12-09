@@ -1,4 +1,4 @@
-//! Checks whether any of the 24 entries of the battle table at `vs_battle_targetSphere->unk990` has its first byte above 1 (pc/src/game/BATTLE/BATTLE.PRG/58578.c).
+//! Checks whether any of the 24 entries of the battle table at `vs_battle_targetSphere->labels` has its first byte above 1 (pc/src/game/BATTLE/BATTLE.PRG/58578.c).
 const v = @import("views_58578");
 
 /// orig: vs_battle_areTargetLabelsSettled (pc/src/game/BATTLE/BATTLE.PRG/58578.c)
@@ -7,7 +7,7 @@ pub fn vs_battle_areTargetLabelsSettled() callconv(.c) c_int {
     const table = v.g.vs_battle_targetSphere().*.?;
     var i: usize = 0;
     while (i < 24) : (i += 1) {
-        if (table.unk990[i].state > 1) {
+        if (table.labels[i].state > 1) {
             return 0;
         }
     }

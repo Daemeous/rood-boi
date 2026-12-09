@@ -14,5 +14,5 @@ pub fn vs_actors_readBoneTransformAndArmature(index: c_int, bone: c_int, out_mat
     const m = model.?;
     out_matrix.?.* = psx.at(&m.bones, bone).*;
     const shape = psx.get(m.unk0.model).?;
-    out_armature[0] = psx.conv(c_uint, psx.at(&shape.armatures, bone).unk0);
+    out_armature[0] = psx.conv(c_uint, psx.at(&shape.armatures, bone).length);
 }

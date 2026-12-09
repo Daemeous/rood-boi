@@ -35,11 +35,6 @@ int pc_charge_skip_hold(void);
 void pc_charge_skip_name(int now);
 #endif
 
-/* The block-scope static of the original function: the Zig reaches this storage through the views
- * (battle_statics.py, STATE.tsv). */
-/* Passed as a 32-bit int: needs a guest-range address. */
-static char func_80074860__sp20[4] __attribute__((used));
-
 typedef struct {
     u_char targetActor;
     signed char targetLimb;
@@ -72,12 +67,12 @@ typedef struct {
     u_int agilityEffect : 2;
     u_int maxHpEffect : 2;
     u_int maxMpEffect : 2;
-    u_int unk1C_16 : 2;
+    u_int statStatusEffect : 2;
     u_int weaponDpEffect : 2;
     u_int weaponPpEffect : 2;
     u_int armorDpEffect : 2;
     u_int shieldPpEffect : 2;
-    u_int unk1C_26 : 2;
+    u_int sourceResult : 2;
     u_int unk1C_28 : 4;
     union {
         limbEffects_t effects;
@@ -92,8 +87,8 @@ typedef struct {
 
 typedef struct {
     u_short actionIndex;
-    char unk2;
-    char unk3;
+    char affinity;
+    char damageType;
     _hitEntity_t primaryTarget;
     u_short targetRedirected;
     u_short targetCount;
@@ -180,17 +175,17 @@ typedef struct {
 } vs_actors_RoomActorRecordWrite;
 
 typedef struct {
-    _mpdRoomSectionA* unk0;
-    func_8006EBF8_t unk4;
+    _mpdRoomSectionA* triggerRecord;
+    func_8006EBF8_t actorQuery;
 } vs_field_InteractionFocus;
 
 typedef struct {
-    signed char unk0;
-    signed char unk1;
-    signed char unk2;
+    signed char red;
+    signed char green;
+    signed char blue;
     char unk3;
-    short unk4;
-    short unk6;
+    short strength;
+    short isActive;
 } vs_field_RoomTint;
 
 typedef struct {
@@ -204,25 +199,25 @@ typedef struct {
     short unk2;
     short unk4;
     short unk6;
-    short unk8;
-    short unkA;
-    char unkC;
+    short screenX;
+    short screenY;
+    char hasLanded;
     char unkD;
-    char unkE;
+    char fallShift;
     char unkF;
 } D_800F1DD4_t;
 
 typedef struct {
-    short unk0;
-    short unk2;
-    short unk4;
+    short positionX;
+    short height;
+    short positionZ;
     short unk6;
     int unk8;
-    char unkC[3][4];
+    char vertexShades[3][4];
     int unk18;
     int unk1C;
     int unk20;
-    char unk24[4];
+    char lastVertexShade[4];
 } D_800E8594_t;
 
 /* The packed room-geometry record vs_field_drawRoomTriggerMarker hands vs_render_drawRoomGeometry (the floor marker's animated quad), 0x7c bytes at
@@ -291,8 +286,8 @@ typedef struct {
 } func_8006C4C4_t;
 
 typedef struct {
-    int unk0;
-    _mpdRoomSectionA* unk4;
+    int jobKind;
+    _mpdRoomSectionA* target;
 } vs_field_GimmickAnimationJob;
 
 typedef struct {
@@ -523,7 +518,7 @@ void vs_battle_checkRewardUnlocks(void);
 void vs_battle_openPendingLootRewards(void);
 void vs_battle_setRewardCameraMode(void);
 void vs_state_resetSceneTimer(void);
-int func_8007BD8C(int arg0);
+int vs_battle_setUiHidden(int arg0);
 void vs_actors_enableActorModel(int);
 void vs_actors_disableActorModel(int);
 void vs_battle_setActorBattleMode(int, int);
@@ -610,7 +605,7 @@ void vs_field_drawRoomTriggerMarker(int arg0, int arg1, short arg2, u_int arg3);
 _mpdRoomSection13* vs_items_roomTreasureChests(int* arg0);
 _mpdRoomSectionA* vs_field_roomInteractiveDoors(int* arg0);
 void vs_audio_setRoomAmbienceDucked(int arg0);
-void func_800E4C64(int);
+void vs_battle_aiAlertActor(int);
 void vs_field_setPlatformFreezeAppearance(int);
 void _loadMpdLootSection(void* arg0);
 void vs_field_markSigilDoorUnlocked(int);
@@ -644,7 +639,7 @@ void vs_render_tintRoomGeometryPrimitives(void*, void*, vs_field_RoomTint*, int)
 void vs_field_setGimmickPaletteTable(u_short*);
 void func_8009D458(void);
 void vs_actors_resetAllActorMovement(void);
-void func_8009D7E8(int, int);
+void vs_battle_setActorSway(int, int);
 void vs_battle_setEnemyCombatPose(int, int);
 void vs_actors_playActorActionPose(int, short*, int);
 int vs_actors_isAshleyTransitionPose(void);
@@ -1075,7 +1070,7 @@ void pc_action_start_actor(int actor, int action)
      * vs_battle_collectDirectActionTargets then picks the target list entry that choice names, and with none (unk298C stays 0xFF) the AI does not carry the ability
      * out. The driver has no such command: Ashley (actor 0) is the choice, as it is for an enemy with no other to choose. */
     if (actor != 0 && vs_battle_actors[actor])
-        vs_battle_actors[actor]->unk10.s32 = 0;
+        vs_battle_actors[actor]->commandArg1.s32 = 0;
     vs_battle_beginActorActionSelection(actor, (u_short)action);
 }
 /* The player's action committed (what the menus' target confirmation calls), likewise. */
@@ -1353,7 +1348,7 @@ void vs_state_resetSceneTimer(void);
 
 void vs_state_setSceneTimerPaused(int arg0);
 
-int func_8007BD8C(int arg0);
+int vs_battle_setUiHidden(int arg0);
 
 int vs_field_setFirstPersonViewDisabled(int arg0);
 
@@ -1389,7 +1384,7 @@ void vs_actors_restoreActorVitals(int arg0);
 
 void vs_battle_preserveAshleyStatuses(void);
 
-void func_8007C348(int arg0, int arg1);
+void vs_battle_triggerActorDeath(int arg0, int arg1);
 
 int vs_state_selectTickSpeed(int arg0);
 
@@ -1469,7 +1464,7 @@ int vs_actors_countActorsByDisposition(int arg0);
 
 char vs_actors_isActorRetainedAfterDefeat(int arg0);
 
-void func_8007CFF8(int arg0, SVECTOR* arg1);
+void vs_battle_walkActorToCoordinate(int arg0, SVECTOR* arg1);
 
 int vs_actors_isScriptedActorPathFinished(int arg0);
 
@@ -1960,7 +1955,7 @@ _zoneContextBounds* _getMapBounds(int arg0 __attribute__((unused)));
 
 _mpdRoomSection3* vs_field_collisionCellAt(u_int width, u_int height, int arg2);
 
-int func_8008B808(int arg0, int arg1, int arg2, int arg3);
+int vs_battle_setTileBlocked(int arg0, int arg1, int arg2, int arg3);
 
 void vs_field_setEntranceDoorRecord(char (*arg0)[12]);
 

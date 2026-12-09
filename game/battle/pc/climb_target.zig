@@ -3,7 +3,7 @@ const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const pad = @import("common").pad;
 
-/// orig: func_800E49D8 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiFindClimbTarget (pc/src/battle_movement.c)
 /// Tries climbing toward a higher tile: from `tile` walks up to steps - 1
 /// tiles in `dir` while the floor stays at least as high; on the first lower
 /// tile returns it if vs_battle_aiCanTraverseTileEdge and vs_battle_aiDestinationOccupancy accept the step, else 0.

@@ -8,7 +8,7 @@ fn TextureAnimation(comptime Shared: type) type {
         reserved0: i32,
         reserved4: i16,
         frameTimer: u8,
-        reserved7: u8,
+        frameFlags: u8,
         frameOffsetX: i16,
         frameOffsetY: i16,
         reservedC: i16,
@@ -18,14 +18,14 @@ fn TextureAnimation(comptime Shared: type) type {
         textureIndex: u8,
         reserved17: u8,
         program: ?*u8,
-        textureInfo: @FieldType(Shared, "unk1C"),
+        textureInfo: @FieldType(Shared, "textureInfo"),
 
         comptime {
             if (@sizeOf(@This()) != @sizeOf(Shared) or @alignOf(@This()) != @alignOf(Shared) or
-                @offsetOf(@This(), "frameTimer") != @offsetOf(Shared, "unk6") or
-                @offsetOf(@This(), "cursor") != @offsetOf(Shared, "unkE") or
-                @offsetOf(@This(), "program") != @offsetOf(Shared, "unk18") or
-                @offsetOf(@This(), "textureInfo") != @offsetOf(Shared, "unk1C"))
+                @offsetOf(@This(), "frameTimer") != @offsetOf(Shared, "frameTimer") or
+                @offsetOf(@This(), "cursor") != @offsetOf(Shared, "cursor") or
+                @offsetOf(@This(), "program") != @offsetOf(Shared, "program") or
+                @offsetOf(@This(), "textureInfo") != @offsetOf(Shared, "textureInfo"))
                 @compileError("texture animation must match the shared layout");
         }
     };

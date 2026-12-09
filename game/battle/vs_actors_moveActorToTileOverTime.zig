@@ -22,10 +22,10 @@ pub fn vs_actors_moveActorToTileOverTime(arg0: c_int, arg1: ?*v.func_8006EBF8_t_
             temp_a1 -%= @as(c_int, s.unk0.facing);
 
             c.vs_actors_setActorYawTurn(arg0, psx.conv(c_short, temp_a1), 0);
-            psx.setBits(s, "unk5AC_0", 0);
+            psx.setBits(s, "routePhase", 0);
         } else {
             c.vs_actors_setActorTileTurn(arg0, @ptrCast(arg1), arg3, @as(c_int, s.turnRate));
-            psx.setBits(s, "unk5AC_0", 1);
+            psx.setBits(s, "routePhase", 1);
         }
 
         s.unk0.currentTileX = psx.getBits(arg1.?, "unk0_0");

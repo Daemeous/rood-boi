@@ -35,7 +35,7 @@ pub inline fn modelSupport(a: anytype) *ModelSupport {
 }
 /// The state flag run after the bone matrices.
 pub inline fn flags5AC(a: anytype) *align(1) c_uint {
-    return psx.bitsAt(c_uint, &a._bits_unk5AC_0, 0);
+    return psx.bitsAt(c_uint, &a._bits_routePhase, 0);
 }
 const ActorAnimationFlags = packed struct(u8) {
     jumpProfile: u2,
@@ -54,7 +54,7 @@ pub inline fn animationFlags(a: anytype) *const ActorAnimationFlags {
         if (fastAnimation.bit != 3 or fastAnimation.width != 1)
             @compileError("fast animation must match the shared actor bitfield");
     }
-    return @ptrCast(&a._bits_unk5AC_0[fastAnimation.byte - @offsetOf(Actor, "_bits_unk5AC_0")]);
+    return @ptrCast(&a._bits_routePhase[fastAnimation.byte - @offsetOf(Actor, "_bits_routePhase")]);
 }
 /// unkC54's flag run.
 pub inline fn flags119C(a: anytype) *align(1) c_uint {

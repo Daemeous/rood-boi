@@ -1,3 +1,4 @@
+#include "scene_capture.h"
 /* The draw walk's commands to the hardware renderer (hw_cmd.h). Host state: nothing here is game state. */
 #include "hw_cmd.h"
 #include "photo_effects.h"
@@ -6,6 +7,8 @@
 #include "render_thread.h"
 #include "ui_text.h"
 #include "render.h"
+#include "emissive.h"
+#include "antialias.h"
 #include "dev_state.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -24,7 +27,7 @@ extern void pc_hw_set_bounds(int, int, int, int, unsigned, unsigned, unsigned, c
 extern void pc_hw_set_attr(const pc_hw_attr*, int, int);
 extern void pc_hw_set_sphere(const pc_hw_sphere_seg*);
 extern int pc_sphere_segment(int, pc_hw_sphere_seg*);
-extern void pc_hw_set_widescreen(int);
+extern void pc_hw_set_view(int);
 extern void pc_hw_set_settings(const int*);
 extern int pc_present_fades_on(void) __attribute__((weak)); /* project_settings.cpp: interp_ui_fades under the master */
 extern void pc_hw_set_exact(const float*, int, uint64_t);
@@ -34,6 +37,12 @@ extern void pc_hw_dialogue_end(int, int, int);
 extern void pc_hw_skip_present_now(unsigned);
 extern unsigned pc_ph_vsync(void) __attribute__((weak));
 extern unsigned pc_vsync_count(void);
+extern int pc_hw_scale_hold, pc_materials_baked, pc_widescreen_cover;
+extern int pc_vk_active __attribute__((weak));
+extern void pc_material_graph_publish(void) __attribute__((weak));
+extern void pc_material_detail_publish(void) __attribute__((weak));
+extern void pc_materials_publish(void) __attribute__((weak));
+extern void pc_emissive_catalog_publish(void) __attribute__((weak));
 extern int pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interpolate, pc_hw_menu_studio;
 extern void pc_hw_frame_menu_model(int);
 extern void pc_hw_frame_ui(const pc_ui_record*, int);
@@ -59,9 +68,8 @@ extern void pc_emissive_room_mesh(uint32_t, unsigned, unsigned, unsigned);
 extern void pc_emissive_frame_room(int valid, int zone, int room);
 extern void pc_hw_frame_background(pc_view_background, const int[4]);
 extern void pc_hw_fill(int, int, int, int, int, int, int, const uint16_t*, uint64_t);
-extern void pc_hw_upload(int, int, int, int, const uint16_t*, uint64_t);
+extern void pc_hw_upload(int, int, int, int, const uint16_t*, pc_upload_role, uint64_t);
 extern void pc_hw_copy(int, int, int, int, int, int, int, int, uint64_t);
-extern void pc_hw_upload_mode(int);
 extern void pc_hw_sample_texture(unsigned, unsigned, unsigned, int, int, int, int, const int*);
 extern void pc_stream_apply(int op, unsigned tag, const int* v, int n); /* boot_runtime.c: the digest's side of a record */
 extern void pc_stream_apply_words(const uint32_t* p, unsigned n);
@@ -72,7 +80,7 @@ extern int pc_hw_store; /* gpu_hw.c: the null renderer keeps the texture memory 
 extern int pc_gpu_immediate; /* DrawPrim, not an ordering table: ui_text identifies the info signs by it */
 extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws (boot_runtime.c) */
 
-enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_WIDESCREEN, C_UPLOAD_MODE, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
+enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END, C_PHOTO_EFFECT, C_PHOTO_EFFECT_END };
 enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END };
@@ -94,6 +102,7 @@ static int inline_now(void)
 #define POOL_PIXELS (1 << 21)
 typedef struct {
     unsigned char buffer[1 << 18]; /* a walk's records: about 40 bytes each, a few thousand a frame at most */
+    unsigned vsync;                /* the game clock when the batch was published */
     int pending;                   /* bytes recorded (while the batch is current, pc_hwc_pending is the count) */
     uint16_t pool[POOL_PIXELS];
     size_t pool_used;
@@ -116,14 +125,14 @@ static unsigned char* record_raw(int type, int size)
 }
 /* The viewport record's narrowing (view.h: the Hor+ layout the renderer's drawing reads) travels in the stream: a record when it changed, ahead of the
  * record that follows (and at each present's header fill), so the renderer never reads the game's variable. */
-void pc_hwc_sync_widescreen(void)
+void pc_hwc_sync_view(void)
 {
-    if (pc_present_inside || pc_rt_on_thread() || pc_view_n() == pc_hwc_mirror.widescreen)
+    if (pc_present_inside || pc_rt_on_thread() || pc_view_n() == pc_hwc_mirror.view_n)
         return; /* (inside a present the game's variable is not the stream's to read: the canary poisons it) */
-    pc_hwc_mirror.widescreen = pc_view_n();
-    memcpy(record_raw(C_SET_WIDESCREEN, sizeof(int)), &pc_hwc_mirror.widescreen, sizeof(int));
+    pc_hwc_mirror.view_n = pc_view_n();
+    memcpy(record_raw(C_SET_VIEW, sizeof(int)), &pc_hwc_mirror.view_n, sizeof(int));
 }
-/* The suppress flag (the game side leaves this packet out of the hardware picture: ui_bubbles) travels in the stream like the widescreen flag: a record
+/* The suppress flag (the game side leaves this packet out of the hardware picture: ui_bubbles) travels in the stream like the viewport narrowing: a record
  * when it changed, ahead of the record that follows, so the renderer never reads the game's variable. */
 void pc_hwc_sync_suppress(void)
 {
@@ -132,22 +141,97 @@ void pc_hwc_sync_suppress(void)
     pc_hwc_mirror.suppress = pc_hw_suppress;
     memcpy(record_raw(C_SET_SUPPRESS, sizeof(int)), &pc_hwc_mirror.suppress, sizeof(int));
 }
-/* The draw settings the renderer reads (the settings perspective_textures, smooth_textures, subpixel, interpolate and the menu studio) travel in the
- * stream like the widescreen flag: a record when one changed, ahead of the record that follows (and at each header fill), so the renderer never
- * reads the game's variables (the settings code and the overlay write them on the game thread). */
+static pc_native_draw_settings native_sent, native_renderer;
+static int native_sent_valid;
+static pc_native_draw_settings native_live(void)
+{
+    if (pc_widescreen_cover < 0) {
+        const char* cover = getenv("ROOD_WIDESCREEN_COVER");
+        pc_widescreen_cover = !cover || *cover != '0';
+    }
+    return (pc_native_draw_settings){
+        .vertex_snap = pc_vertex_snap,
+        .room_order = pc_native_room_order,
+        .actor_order = pc_native_actor_order,
+        .scale_hold = pc_hw_scale_hold,
+        .msaa = pc_aa_msaa,
+        .widescreen_cover = pc_widescreen_cover,
+        .ssaa = pc_aa_ssaa,
+        .specular = pc_specular,
+        .auto_height = pc_auto_height,
+        .auto_height_preview = pc_auto_height_preview,
+        .materials_baked = pc_materials_baked,
+        .room_slack = { pc_native_room_slack[0], pc_native_room_slack[1] },
+        .actor_window = pc_native_actor_window,
+        .relief_aniso = pc_relief_aniso,
+        .relief_footprint = pc_relief_footprint,
+        .emissive = pc_emissive,
+        .auto_height_strength = pc_auto_height_strength,
+        .baked_texture_relief = pc_baked_texture_relief,
+        .painted_texture_relief = pc_painted_texture_relief,
+    };
+}
+const pc_native_draw_settings* pc_hwc_native_draw_settings(void)
+{
+    static _Thread_local pc_native_draw_settings live;
+    if (pc_rt_on_thread())
+        return &native_renderer;
+    live = native_live();
+    return &live;
+}
+typedef struct {
+    int valid;
+    float rotation[3][3], translation[3], h, ofx, ofy;
+} draw_camera_record;
+
+static draw_camera_record camera_sent, camera_renderer;
+
+int pc_hwc_scene_camera(float rotation[3][3], float translation[3], float* h, float* ofx, float* ofy)
+{
+    if (!pc_rt_on_thread() && !pc_present_inside)
+        return pc_scene_game_camera(rotation, translation, h, ofx, ofy);
+    if (!camera_renderer.valid)
+        return 0;
+    memcpy(rotation, camera_renderer.rotation, sizeof camera_renderer.rotation);
+    memcpy(translation, camera_renderer.translation, sizeof camera_renderer.translation);
+    *h = camera_renderer.h, *ofx = camera_renderer.ofx, *ofy = camera_renderer.ofy;
+    return 1;
+}
+
+typedef struct {
+    int draw[6];
+    pc_native_draw_settings native;
+    draw_camera_record camera;
+} draw_settings_record;
+
+/* Renderer settings travel with the draw stream and are also refreshed at
+ * the present boundary, for draws from the recorded frame. */
 void pc_hwc_sync_settings(void)
 {
-    int now[6] = { pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interpolate, pc_hw_menu_studio, pc_present_fades_on ? pc_present_fades_on() : 1 };
-    if (!memcmp(now, pc_hwc_mirror.settings, sizeof now) || pc_present_inside || pc_rt_on_thread())
+    if (pc_present_inside || pc_rt_on_thread())
         return;
-    memcpy(pc_hwc_mirror.settings, now, sizeof now);
-    memcpy(record_raw(C_SET_SETTINGS, sizeof now), now, sizeof now);
+    draw_settings_record now = {
+        .draw = { pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interpolate, pc_hw_menu_studio,
+            pc_present_fades_on ? pc_present_fades_on() : 1 },
+        .native = native_live(),
+    };
+    now.camera.valid = pc_scene_game_camera(now.camera.rotation, now.camera.translation,
+        &now.camera.h, &now.camera.ofx, &now.camera.ofy);
+    if (native_sent_valid && !memcmp(&now.camera, &camera_sent, sizeof now.camera)
+        && !memcmp(now.draw, pc_hwc_mirror.settings, sizeof now.draw)
+        && !memcmp(&now.native, &native_sent, sizeof now.native))
+        return;
+    memcpy(pc_hwc_mirror.settings, now.draw, sizeof now.draw);
+    native_sent = now.native;
+    camera_sent = now.camera;
+    native_sent_valid = 1;
+    memcpy(record_raw(C_SET_SETTINGS, sizeof now), &now, sizeof now);
 }
 static unsigned char* record(int type, int size)
 {
     pc_hwc_sync_settings();
     pc_hwc_sync_suppress();
-    pc_hwc_sync_widescreen();
+    pc_hwc_sync_view();
     return record_raw(type, size);
 }
 
@@ -294,7 +378,7 @@ void pc_hwc_shape_triangle(const float* xy, const int* uv, const int* rgb, unsig
     if (inline_now())
         pc_hwc_flush();
 }
-/* A frame ends without being presented (photo rendering, the hidden charge skip): the batch is closed as at a present, at the vsync the game is at. */
+/* A frame ends without being presented (the hidden charge skip): the batch is closed as at a present, at the vsync the game is at. */
 void pc_hwc_skip_present(void)
 {
     unsigned vsync = pc_ph_vsync ? pc_ph_vsync() : pc_vsync_count();
@@ -748,12 +832,6 @@ void pc_hwc_frame_room(void)
         pc_hwc_flush();
 }
 
-void pc_hwc_upload_mode(int mode)
-{
-    memcpy(record(C_UPLOAD_MODE, sizeof mode), &mode, sizeof mode);
-    if (inline_now())
-        pc_hwc_flush();
-}
 /* ---- VRAM events with their payload (hw_cmd.h) ---- */
 /* The rectangle the event leaves in the texture memory (rows in order), taken into the pool (or a block of its own) the way a raster post's
  * pixels are: from the event's own pixels (an upload's rows, a fill's colour); the diagnostic fill (the undrawn debug's, which changes the target alone)
@@ -803,6 +881,7 @@ typedef struct {
     vram_pixels p;
     uint64_t order;
     int x, y, w, h;
+    pc_upload_role role;
 } vram_upload_record;
 typedef struct {
     uint64_t order;
@@ -822,11 +901,11 @@ static void vram_fill_event(int x, int y, int w, int h, int r, int g, int b, int
 }
 void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b) { vram_fill_event(x, y, w, h, r, g, b, -1); }
 void pc_hwc_vram_filled(int x, int y, int w, int h, int r, int g, int b, unsigned colour) { vram_fill_event(x, y, w, h, r, g, b, (int)(colour & 0xffff)); }
-void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels)
+void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_role role)
 {
     if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
         return;
-    vram_upload_record q = { .order = pc_hwc_next_2d_order(), .x = x, .y = y, .w = w, .h = h };
+    vram_upload_record q = { .order = pc_hwc_next_2d_order(), .x = x, .y = y, .w = w, .h = h, .role = role };
     unsigned char* slot = vram_reserve(C_VRAM_UPLOAD, sizeof q, (size_t)w * (size_t)h);
     vram_take(&q.p, x, y, w, h, pixels, -1);
     memcpy(slot, &q, sizeof q);
@@ -1002,17 +1081,19 @@ static void apply_batch(batch* b)
             break;
         }
         case C_SET_SETTINGS: {
-            int v[6];
-            memcpy(v, r, sizeof v);
-            pc_hw_set_settings(v);
+            draw_settings_record v;
+            memcpy(&v, r, sizeof v);
+            pc_hw_set_settings(v.draw);
+            native_renderer = v.native;
+            camera_renderer = v.camera;
             at += 1 + (int)sizeof v;
             break;
         }
-        case C_SET_WIDESCREEN: {
-            int w;
-            memcpy(&w, r, sizeof w);
-            pc_hw_set_widescreen(w);
-            at += 1 + (int)sizeof w;
+        case C_SET_VIEW: {
+            int narrowing;
+            memcpy(&narrowing, r, sizeof narrowing);
+            pc_hw_set_view(narrowing);
+            at += 1 + (int)sizeof narrowing;
             break;
         }
         case C_SET_ATTR: {
@@ -1151,13 +1232,6 @@ static void apply_batch(batch* b)
             pc_hw_end_ot();
             at += 1;
             break;
-        case C_UPLOAD_MODE: {
-            int mode;
-            memcpy(&mode, r, sizeof mode);
-            pc_hw_upload_mode(mode);
-            at += 1 + (int)sizeof mode;
-            break;
-        }
         case C_FRAME_BACKGROUND: {
             int v[5];
             memcpy(v, r, sizeof v);
@@ -1176,7 +1250,7 @@ static void apply_batch(batch* b)
         case C_VRAM_UPLOAD: {
             vram_upload_record q;
             memcpy(&q, r, sizeof q);
-            pc_hw_upload(q.x, q.y, q.w, q.h, vram_pixels_of(b, &q.p), q.order);
+            pc_hw_upload(q.x, q.y, q.w, q.h, vram_pixels_of(b, &q.p), q.role, q.order);
             free(q.p.block);
             at += 1 + (int)sizeof q;
             break;
@@ -1207,6 +1281,7 @@ struct apply_args {
 static void apply_call(void* arg)
 {
     batch* b = ((struct apply_args*)arg)->b;
+    pc_rt_set_frame_vsync(b->vsync);
     apply_batch(b);
     __atomic_store_n(&b->busy, 0, __ATOMIC_RELEASE);
 }
@@ -1218,8 +1293,19 @@ static void hwc_post(void)
         return;
     batch* b = current;
     b->pending = pc_hwc_pending;
+    b->vsync = pc_vsync_count();
     pc_hwc_pending = 0;
     struct apply_args args = { b };
+    if (pc_render_thread && &pc_vk_active && pc_vk_active) {
+        if (pc_emissive_catalog_publish)
+            pc_emissive_catalog_publish();
+        if (pc_materials_publish)
+            pc_materials_publish();
+        if (pc_material_graph_publish)
+            pc_material_graph_publish();
+        if (pc_material_detail_publish)
+            pc_material_detail_publish();
+    }
     if (pc_render_thread >= 2) {
         __atomic_store_n(&b->busy, 1, __ATOMIC_RELAXED);
         pc_rt_post(apply_call, &args, sizeof args);

@@ -14,6 +14,7 @@
 #include "cutscene_sequencer.h"
 #include "light_prefabs.h"
 #include "photo.h"
+#include "photo_internal.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -54,6 +55,7 @@ void pc_room_warp_cancel(void) __attribute__((weak));
 extern int pc_room_warp_enemies __attribute__((weak));
 extern int pc_room_warp_scripts __attribute__((weak));
 extern volatile int pc_ending_request __attribute__((weak));
+int pc_hw_photo_needs_frame(void) __attribute__((weak));
 int pc_photo_camera_begin(const char* owner, char* why, int size) __attribute__((weak));
 int pc_story_request(const unsigned char start[12], const signed char* values, int count, int start_event,
     const int sfx[4]) __attribute__((weak));
@@ -88,7 +90,7 @@ unsigned pad_focus_vsync = 0;
 namespace {
 using cutscene::Scene;
 
-enum { TAKE_FIRST = 3, TAKE_SLOTS = 512 }; // state_rewind.c's PC_REWIND_TAKE_FIRST / _SLOTS
+enum { TAKE_FIRST = 1, TAKE_SLOTS = 512 }; // state_rewind.c's PC_REWIND_TAKE_FIRST / _SLOTS
 const char* const CAPTURE_OWNER = "cutscene.capture";
 const char* const CAMERA_OWNER = "cutscene.camera";
 
@@ -135,7 +137,7 @@ int repro_frame = -1;
 std::string repro_path;
 
 // Captures.
-enum CapPhase { CAP_IDLE, CAP_WAIT, CAP_STEP } cap_phase = CAP_IDLE;
+enum CapPhase { CAP_IDLE, CAP_DRAW, CAP_WAIT, CAP_STEP } cap_phase = CAP_IDLE;
 int capture_left = 0, capture_id = 0, capture_step_from = 0;
 bool cap_held = false; /* this capture holds the photo mode's pause (the UI hidden) */
 int cap_waits = 0;
@@ -165,6 +167,19 @@ struct Jump {
 } jump_state;
 
 bool camera_on = false;
+constexpr int scene_draw_window = 16;
+int camera_warm_until = -1;
+pc_photo_pose camera_warm_pose = {};
+unsigned camera_warm_mask = 0;
+
+bool update_camera_pose(const pc_photo_pose& pose, unsigned mask, std::string* why)
+{
+    char error[200] = "";
+    if (!mask || !pc_photo_camera_set(CAMERA_OWNER, &pose, mask, error, sizeof error))
+        return true;
+    *why = error;
+    return false;
+}
 int last_event_state = 0;
 std::vector<Scene> catalog;
 bool catalog_loaded = false;
@@ -427,10 +442,10 @@ bool start_seek(int target, std::string* why)
     seek_target = target;
     pc_rpc_set_paused(1);
     playing = false;
-    // Rewind marks contain game state, not the renderer's in-flight native
-    // lists/targets. Replay a short lead-in instead of landing directly on a
-    // mark with an empty or stale picture. The requested game frame is unchanged.
-    int warm_from = std::max(take.first, target - 16);
+    // Take marks keep game state. Leave enough distance from the mark for a
+    // real game draw and its presentation at or before the requested boundary.
+    // The camera and captures then consume that frame's retained scene.
+    int warm_from = std::max(take.first, target - scene_draw_window);
     if (target >= f) {
         const Mark* m = mark_at_or_before(warm_from);
         if (!m || m->frame <= f || target == f) {
@@ -459,6 +474,28 @@ bool start_seek(int target, std::string* why)
     return false;
 }
 void write_repro_here();
+void camera_warm_service(int f)
+{
+    if (camera_warm_until < 0)
+        return;
+    const bool needs_frame = pc_hw_photo_needs_frame();
+    if (needs_frame && f < camera_warm_until && !pc_photo_paused()) {
+        if (pc_rpc_is_paused())
+            pc_rpc_request_step(1);
+        return;
+    }
+    camera_warm_until = -1;
+    std::string why;
+    if (!needs_frame) {
+        if (cutscene::free_camera(true, &why))
+            update_camera_pose(camera_warm_pose, camera_warm_mask, &why);
+    } else
+        why = "no game frame available for the free camera";
+    camera_warm_mask = 0;
+    if (!why.empty())
+        message = why;
+}
+
 void seek_service(int f)
 {
     if (seek_target < 0)
@@ -503,15 +540,30 @@ void capture_service(int f)
             return;
     }
     if (cap_phase == CAP_IDLE) {
-        char why[200] = "", out[512] = "";
+        char why[200] = "";
         /* The photo mode's hold redraws the frozen moment with the HUD (and the dialogue) hidden. It
          * refuses some moments (a room transition, loading, a card write): then the picture as it is
          * shown (the overlay is never in it). */
         cap_held = !pc_photo_pause(CAPTURE_OWNER, why, (int)sizeof why);
         capture_error = cap_held ? "" : std::string("as shown (") + why + ")";
-        if (cap_held)
+        if (cap_held) {
             pc_photo_ui_hide(CAPTURE_OWNER,
                 PC_PHOTO_HIDE_HUD | PC_PHOTO_HIDE_OVERLAY | (cutscene::hide_text ? PC_PHOTO_HIDE_GAME2D : 0));
+            pc_photo_redraw();
+        }
+        cap_phase = CAP_DRAW;
+    }
+    if (cap_phase == CAP_DRAW) {
+        if (cap_held && !photo::settled())
+            return;
+        if (cap_held && *pc_photo_last_error()) {
+            capture_error = pc_photo_last_error();
+            capture_left = 0;
+            cap_phase = CAP_IDLE;
+            pc_photo_release(CAPTURE_OWNER);
+            return;
+        }
+        char why[200] = "", out[512] = "";
         if (!make_dirs(scene_dir())) {
             capture_error = "cannot make " + scene_dir();
             capture_left = 0;
@@ -1010,6 +1062,10 @@ void service(bool vsync)
     cutscene::sequencer_prune(take.first);
     cutscene::sequencer_evaluate(f);
     seek_service(f);
+    // The paused window poll finishes the recording before we decide
+    // whether the game needs another step.
+    if (!vsync)
+        camera_warm_service(f);
     capture_service(f);
 }
 
@@ -1035,8 +1091,6 @@ extern "C" void pc_take_vsync(void) { service(true); }
 extern "C" void pc_take_idle(void) { service(false); }
 extern "C" int pc_take_active(void) { return take.on; }
 
-/* While a photo mode render runs the game from a held moment, live frames are not logged (the render
- * is rewound; the frame runs again for real) and replayed frames give the log back as always. */
 extern "C" int pc_take_buttons(unsigned vsync, unsigned* pad)
 {
     int f = (int)(vsync - take.start_vsync);
@@ -1054,7 +1108,6 @@ extern "C" int pc_take_buttons(unsigned vsync, unsigned* pad)
     auto it = take.inject.find(f);
     if (it != take.inject.end())
         *pad |= it->second;
-    if (!pc_photo_rendering)
         fr.buttons = *pad;
     return 1;
 }
@@ -1069,7 +1122,6 @@ extern "C" int pc_take_stick(unsigned vsync, float stick[2], int* valid)
         *valid = fr.stick_valid;
         return 1;
     }
-    if (!pc_photo_rendering)
         fr.stick[0] = stick[0], fr.stick[1] = stick[1], fr.stick_valid = *valid;
     return 1;
 }
@@ -1087,7 +1139,7 @@ extern "C" int pc_take_scanlines(int value)
         ++take.divergences; /* the frame reads more than it did: a host input this log misses */
         return value;
     }
-    if (pc_photo_rendering || f != take.head - 1)
+    if (f != take.head - 1)
         return value;
     take.scan.push_back((uint16_t)value);
     return value;
@@ -1307,7 +1359,7 @@ Status status()
     if (*pc_photo_last_error())
         s.message += std::string("; last photo error: ") + pc_photo_last_error();
     s.busy = recipe.on || seek_target >= 0 || capture_left > 0 || repro_frame >= 0 || jump_state.pending
-        || jump_state.landing || landing;
+        || jump_state.landing || landing || camera_warm_until >= 0;
     return s;
 }
 
@@ -1501,6 +1553,8 @@ bool free_camera(bool on, std::string* why)
             pc_photo_camera_finish(CAMERA_OWNER);
         pc_photo_resume(CAMERA_OWNER);
         camera_on = false;
+        camera_warm_until = -1;
+        camera_warm_mask = 0;
         return true;
     }
     if (camera_on) {
@@ -1514,6 +1568,16 @@ bool free_camera(bool on, std::string* why)
         if (why)
             *why = "no photo camera in this build";
         return false;
+    }
+    if (camera_warm_until >= 0)
+        return true;
+    // A rewind landing at the first mark can leave the renderer empty.
+    // Keep the seek exact, then finish the first real draw before taking the hold.
+    if (take.on && seek_target < 0 && !recipe.on && !capture_left
+        && pc_rpc_is_paused() && !pc_photo_paused()
+        && pc_hw_photo_needs_frame && pc_hw_photo_needs_frame()) {
+        camera_warm_until = current_frame() + scene_draw_window;
+        return true;
     }
     if (pc_photo_pause(CAMERA_OWNER, w, (int)sizeof w) || pc_photo_camera_begin(CAMERA_OWNER, w, (int)sizeof w)) {
         pc_photo_resume(CAMERA_OWNER);
@@ -1722,10 +1786,12 @@ extern "C" int pc_take_rpc(const char* params, char* out, int size)
             pose.yaw = (float)f->number, mask |= PC_POSE_YAW;
         if ((f = p.get("pitch")) && f->type == prefab::Json::Number)
             pose.pitch = (float)f->number, mask |= PC_POSE_PITCH;
-        char w[200] = "";
-        if (ok && on && mask && pc_photo_camera_set(CAMERA_OWNER, &pose, mask, w, (int)sizeof w)) {
-            ok = false;
-            why = w;
+        if (ok && on && mask) {
+            if (camera_warm_until >= 0) {
+                camera_warm_pose = pose;
+                camera_warm_mask = mask;
+            } else
+                ok = update_camera_pose(pose, mask, &why);
         }
     } else {
         ok = false;

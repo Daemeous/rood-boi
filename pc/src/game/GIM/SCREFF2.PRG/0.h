@@ -15,17 +15,17 @@ typedef struct {
 #ifdef ROOD_PC
 /* This overlay shares guest addresses with unrelated effect plugins. */
 #define func_800F9800 pc_screff2_start
-#define func_800F986C pc_screff2_tiles
-#define func_800F9BC0 pc_screff2_set_warp
+#define vs_effects_drawScreenBlur pc_screff2_tiles
+#define vs_effects_setScreenLensDistortion pc_screff2_set_warp
 #define func_800F9BD8 pc_screff2_warp
-#define func_800F9DE8 pc_screff2_set_border
-#define func_800F9FB8 pc_screff2_border
+#define vs_effects_setScreenEdgeGlow pc_screff2_set_border
+#define vs_effects_drawScreenEdgeGlow pc_screff2_border
 #endif
 
 void func_800F9800(int);
-void func_800F986C(void);
+void vs_effects_drawScreenBlur(void);
 void func_800F9BD8(void);
-void func_800F9DE8(int);
-void func_800F9FB8(void);
+void vs_effects_setScreenEdgeGlow(int);
+void vs_effects_drawScreenEdgeGlow(void);
 
 extern D_800EB9B4_t* vs_effects_screenEffectOverlay;

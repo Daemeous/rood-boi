@@ -36,6 +36,7 @@
 
 #include "light_prefabs.h" /* prefab::Json: RPC params, json_quote */
 #include "shader_compiler.h"
+#include "render_thread.h"
 #include "vk_core.h"
 #include "vk_hooks.h" /* pc_vk_on */
 
@@ -78,7 +79,8 @@ std::map<std::string, std::vector<std::string>> reads; /* stage -> the files its
 std::map<std::string, std::vector<Error>> errors; /* stage -> its compile's errors */
 std::vector<std::string> last_stages; /* the names the last applied job compiled */
 Job* job;
-bool scanned, reload_wanted, reset_wanted, redraw;
+bool scanned, reload_wanted, reset_wanted;
+std::atomic<bool> redraw{false}, poll_requested{false};
 int generation;
 double last_ms = -1;
 
@@ -409,7 +411,7 @@ bool start()
 {
     dir = source_dir();
     std::vector<std::string> stages = stage_files(dir);
-    if (stages.empty() || !pc_shader_reload || !shader_compiler::init()) {
+    if (stages.empty() || !shader_compiler::init()) {
         state = -1;
         return false;
     }
@@ -552,16 +554,14 @@ extern "C" void pc_shader_reload_settle(void)
 }
 
 /* A generated include was written (material_graph.cpp): poll at once. */
-extern "C" void pc_shader_reload_request(void) { last_poll = 0; }
+extern "C" void pc_shader_reload_request(void) { poll_requested = true; }
 
 extern "C" int pc_shader_reload_redraw(void)
 {
-    bool was = redraw;
-    redraw = false;
-    return was;
+    return redraw.exchange(false);
 }
 
-extern "C" void pc_shader_reload_poll(void)
+extern "C" void pc_shader_reload_poll(int enabled, int poll_ms)
 {
     if (state < 0 || !pc_vk_on() || vk_is_recording())
         return;
@@ -571,12 +571,14 @@ extern "C" void pc_shader_reload_poll(void)
         reset_wanted = false;
         reset_all();
     }
-    if (!pc_shader_reload)
+    if (!enabled)
         return;
     if (state == 0 && !start())
         return;
     Uint64 now = SDL_GetTicks();
-    int every = pc_shader_reload_poll_ms < 100 ? 100 : pc_shader_reload_poll_ms > 5000 ? 5000 : pc_shader_reload_poll_ms;
+    int every = std::clamp(poll_ms, 100, 5000);
+    if (poll_requested.exchange(false))
+        last_poll = 0;
     if (now - last_poll < (Uint64)every && !reload_wanted)
         return;
     last_poll = now;
@@ -659,6 +661,10 @@ static int rpc_reply(const std::string& text, char* out, int size)
 
 extern "C" int pc_shader_reload_rpc(const char* params_text, char* out, int size)
 {
+    /* GPU status and commands belong to the reload service. The game is the
+     * sole producer and can inspect or modify them between completed presents. */
+    if (pc_rt_active() && !pc_rt_on_thread())
+        pc_rt_drain();
     prefab::Json params;
     std::string error;
     if (!prefab::json_parse(params_text && *params_text ? params_text : "{}", params, &error)

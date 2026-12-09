@@ -111,13 +111,13 @@ def run(args):
             check(item is not None and item["key"] == key and st["models"] == [key],
                   f"{r['label']}: the studio holds exactly that model ({item and item['kind']} {item and item['id']} {item and item['name']}; "
                   f"key {item and item['key']}, drawn {st['models']}, picked {key})")
-            check(st["slot"] >= 1 and st["message"] == "" and "box" in st, f"{r['label']}: built on the stage, framed and drawn (slot {st['slot']}, {st['info']})")
+            check(st["models"] and st["message"] == "" and "box" in st, f"{r['label']}: built on the stage, framed and drawn ({st['models']})")
             img = shot(f"{r['label'].replace(' ', '_')}_{key}")
             share = float((np.abs(img.astype(int) - img[5:6, 5:6].astype(int)).max(axis=2) > 12).mean())
             check(share > 0.01, f"{r['label']}: the model is in the picture ({share * 100:.1f}% of it is not backdrop)")
             studio(action="leave")
             deadline = Deadline(60)
-            while studio()["entered"] or studio()["leaving"] or g.call("photo")["owners"]:
+            while studio()["entered"] or g.call("photo")["owners"]:
                 if deadline.passed():
                     check(False, "leaving the studio")
                     break
@@ -145,7 +145,7 @@ def run(args):
                   f"{kind} {ident}: its key {k} finds {back['kind']} {back['id']} ({back['name']}), the same model")
         st = studio(action="open", key=keys["enemy"])
         st = settled("enemy")
-        check(st["models"][0] == keys["enemy"] and st["slot"] >= 1,
+        check(st["models"][0] == keys["enemy"],
               f"open {{key}} (what the command runs) holds the enemy on the stage ({st['item']['name']}, drawn {st['models']})")
         shot(f"enemy_{keys['enemy']}")
         index = studio()["key_index"]

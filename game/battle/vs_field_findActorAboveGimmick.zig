@@ -10,8 +10,8 @@ pub fn vs_field_findActorAboveGimmick(slot: ?*v.D_800F45E0_t, index: c_uint) cal
     const e = slot orelse return null;
 
     const raw: ?*anyopaque = c.vs_field_findActorOccupyingTile(
-        @as(c_int, e.unk5C),
-        @as(c_int, e.unk5E),
+        @as(c_int, e.tileX),
+        @as(c_int, e.tileZ),
         @as(c_int, e.positionY),
         @bitCast(index),
     );

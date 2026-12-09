@@ -5,10 +5,10 @@ const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
-/// The 8 bytes from the actor's unk10 (a SVECTOR of its last target position).
+/// The 8 bytes from the actor's commandArg1 (a SVECTOR of its last target position).
 fn unk10Vector(actor: ?*v.vs_battle_actor) v.SVECTOR {
     const base: [*]const u8 = @ptrCast(actor.?);
-    return @as(*const v.SVECTOR, @ptrCast(@alignCast(base + @offsetOf(v.vs_battle_actor, "unk10")))).*;
+    return @as(*const v.SVECTOR, @ptrCast(@alignCast(base + @offsetOf(v.vs_battle_actor, "commandArg1")))).*;
 }
 
 /// vs_battle_actionState, read at each use as the C does.
@@ -68,7 +68,7 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
             if (v.g.vs_battle_categoryTargetsBodyParts()[category] != 0) {
                 var limb: c_int = 0;
                 while (limb < 6) : (limb += 1) { // limb < 6
-                    const part = c.func_800A152C(i, limb, 2);
+                    const part = c.vs_actors_findBoneIndex(i, limb, 2);
                     if (part >= 0) {
                         _ = c.func_800A1B9C(i, limb, @ptrCast(psx.at(&state().previews, count)), 0);
                         if (c.vs_battle_isPointInTargetVolume(@ptrCast(&state().areaShape), @ptrCast(psx.at(&state().previews, count))) != 0) {
@@ -88,7 +88,7 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
                     psx.at(&@as(*v.actionTargetContextView, @ptrCast(state())).targets, count).limb = -1;
                     psx.at(&state().previews, count).actorId = psx.conv(u8, i);
                     _ = c.vs_battle_previewActionAgainstLimb(action, state().selection.primaryTarget.target.targetActor, i,
-                        psx.getBits(psx.get(actors[@intCast(i)].?.stats).?, "unk36"), &result);
+                        psx.getBits(psx.get(actors[@intCast(i)].?.stats).?, "defaultTargetLimb"), &result);
                     c.vs_battle_populateActionTargetPreview(@ptrCast(psx.at(&state().previews, count)), @ptrCast(&result), @ptrCast(&result.targets[0]));
                     count += 1; // at most 96
                 }

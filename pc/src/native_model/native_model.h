@@ -199,7 +199,7 @@ int pc_nm_map_animation(const pc_nm_model* m, const pc_nm_world* world, int numb
 void pc_nm_anim_play(pc_nm_anim* a, int steps, pc_nm_pose* pose, int* frame, int* animation);
 void pc_nm_anim_holds(pc_nm_anim* a, int on); /* the events' bone holds (on by default) */
 
-/* The first bone whose armature carries `code` (the weapon's 0xF0 and the shield's 0xF1 mark the hand that holds them; func_800A152C field 0), -1 none. */
+/* The first bone whose armature carries `code` (the weapon's 0xF0 and the shield's 0xF1 mark the hand that holds them; vs_actors_findBoneIndex field 0), -1 none. */
 int pc_nm_find_bone(const pc_nm_model* m, int code);
 /* The weapon pose of a decoded weapon (scale 64: whole): what the game's record holds for it once loaded. Returns the bone count, -1 when the model is no weapon. */
 int pc_nm_weapon_pose_of(const pc_nm_model* weapon, pc_nm_weapon_pose* pose);

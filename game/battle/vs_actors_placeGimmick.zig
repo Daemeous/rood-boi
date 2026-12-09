@@ -30,7 +30,7 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
     var photo_scale: v.VECTOR = .{ .vx = 4096, .vy = 4096, .vz = 4096, .pad = 0 };
     var anchors: [2]v.SVECTOR = undefined;
 
-    psx.put(&scratch.model, psx.get(obj.unk68));
+    psx.put(&scratch.model, psx.get(obj.model));
     const view = gte.viewOf(cam, gte.no_screen);
     // The registers' MAC1-3, what gte_stlvnl stores: the last transform's.
     var mac: [3]i32 = undefined;
@@ -41,10 +41,10 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
     const attachment: c_uint = @as(c_uint, objectInfo(obj).flags.objectId);
 
     composed: {
-        if (attachment >= 4 and obj.unk12 != 0xFF) {
-            const holder = psx.at(v.g.vs_actors_actorRecords(), obj.unk12).*;
-            _ = c.vs_actors_anchorPoint(@as(c_int, obj.unk12), 0xF0, psx.cptr(c.SVECTOR, &anchors[0]), 1);
-            _ = c.vs_actors_anchorPoint(@as(c_int, obj.unk12), 0xF1, psx.cptr(c.SVECTOR, &anchors[1]), 1);
+        if (attachment >= 4 and obj.parent != 0xFF) {
+            const holder = psx.at(v.g.vs_actors_actorRecords(), obj.parent).*;
+            _ = c.vs_actors_anchorPoint(@as(c_int, obj.parent), 0xF0, psx.cptr(c.SVECTOR, &anchors[0]), 1);
+            _ = c.vs_actors_anchorPoint(@as(c_int, obj.parent), 0xF1, psx.cptr(c.SVECTOR, &anchors[1]), 1);
             scratch.translation.vx = psx.conv(i16, @divTrunc(@as(c_int, anchors[0].vx) +% anchors[1].vx, 2));
             scratch.translation.vy = psx.conv(i16, @divTrunc(@as(c_int, anchors[0].vy) +% anchors[1].vy, 2));
             scratch.translation.vz = psx.conv(i16, @divTrunc(@as(c_int, anchors[0].vz) +% anchors[1].vz, 2));
@@ -61,7 +61,7 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
             c.vs_core_mathBuildEulerRotationMatrixQuadrant(psx.cptr(c.SVECTOR, &scratch.rotation), psx.cptr(c.MATRIX, &holderRotation));
             c.vs_core_mathPremultiplyRotationMatrix(psx.cptr(c.MATRIX, &holderRotation), psx.cptr(c.MATRIX, &scratch.matrix));
         } else if (attachment < 2) {
-            if (obj.unk1A != 0) {
+            if (obj.mode != 0) {
                 scratch.rotation.vx = obj.rotationX;
                 scratch.rotation.vy = obj.rotationY;
                 scratch.rotation.vz = psx.conv(i16, obj.unk28);
@@ -104,10 +104,10 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
     );
     v.g.vs_actors_skeletonPose()[0] = scratch.matrix;
     placed_matrix.* = scratch.matrix;
-    if (obj.unk2C != 0x40 or obj.unk2E != 0x40 or obj.unk30 != 64) {
-        scratch.scale.vx = obj.unk2C;
-        scratch.scale.vy = obj.unk2E;
-        scratch.scale.vz = obj.unk30;
+    if (obj.scaleX != 0x40 or obj.scaleY != 0x40 or obj.scaleZ != 64) {
+        scratch.scale.vx = obj.scaleX;
+        scratch.scale.vy = obj.scaleY;
+        scratch.scale.vz = obj.scaleZ;
         scratch.scale.vx <<= 6;
         scratch.scale.vy <<= 6;
         scratch.scale.vz <<= 6;
@@ -116,13 +116,13 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
         v.g.vs_actors_skeletonPose()[0] = scratch.matrix;
         placed_matrix.* = scratch.matrix;
     }
-    v.g.D_800F3C78().* = scratch.matrix;
+    v.g.vs_actors_skeletonRootMatrix().* = scratch.matrix;
     @as(*v.MATRIX, @ptrCast(&obj.unk6C[1])).* = scratch.matrix;
     if ((psx.bitsAt(c_int, &obj._bits_unk8_0, 0).* & 2) != 0) {
         if (psx.weak(PhotoPose, "pc_photo_gimmick_pose")) |capture| {
             capture(placed_matrix, cam, &photo_rotation, photo_post, &scratch.translation, view_scale, &photo_scale);
         }
-        const model = psx.get(obj.unk68);
+        const model = psx.get(obj.model);
         const accepted = c.vs_render_projectModelVertices(
             obj,
             psx.cptr(c.MATRIX, placed_matrix),
@@ -132,8 +132,8 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
         const rejected = psx.weak(PhotoRejectedColored, "pc_photo_actor_rejected_colored");
         if (accepted or rejected != null) {
             const tpage: u16 = @intCast(sprite_item.texturePageKey(0, 0, 0x40, 0x100));
-            const palette_x = (@as(c_int, obj.unkF) << 4) +% 0x300;
-            const clut = if (obj.unk64.unk0 != 0 or ((psx.bitsAt(c_uint, &obj._bits_unk8_0, 0).* >> 8) & 0xF) >= 6)
+            const palette_x = (@as(c_int, obj.slot) << 4) +% 0x300;
+            const clut = if (obj.palettePulse.unk0 != 0 or ((psx.bitsAt(c_uint, &obj._bits_unk8_0, 0).* >> 8) & 0xF) >= 6)
                 sprite_item.paletteKey(palette_x, 0xFF)
             else
                 sprite_item.paletteKey(palette_x, 0xED);
@@ -144,16 +144,16 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
             }
             if (((flags >> 8) & 0xF) >= 12) value = true;
             if (!accepted) {
-                if (model) |asset| rejected.?(@intFromBool(value), obj, asset, &obj.unk54, @as(c_uint, tpage) | (@as(c_uint, clut) << 16));
+                if (model) |asset| rejected.?(@intFromBool(value), obj, asset, &obj.baseColor, @as(c_uint, tpage) | (@as(c_uint, clut) << 16));
                 return;
             }
             scratch.tpage = tpage;
             scratch.clut = clut;
             if (value) {
-                c.vs_render_drawModelGouraudPolygonsWithOverrides(v.g.D_800F2458(), obj, &obj.unk54, psx.get(scratch.model));
+                c.vs_render_drawModelGouraudPolygonsWithOverrides(v.g.vs_actors_modelRenderContext(), obj, &obj.baseColor, psx.get(scratch.model));
                 return;
             }
-            c.vs_render_drawModelGouraudPolygons(v.g.D_800F2458(), obj, &obj.unk54, psx.get(scratch.model));
+            c.vs_render_drawModelGouraudPolygons(v.g.vs_actors_modelRenderContext(), obj, &obj.baseColor, psx.get(scratch.model));
         }
     }
 }

@@ -3,7 +3,7 @@
 
 splat names words inside structs and arrays separately, so the decompiled
 units often reach one guest word under two names: vs_effects_actionRequestPointer is
-D_800F56C8.unkD0 (0x800F56C8 + 0xD0), vs_actors_zoneCharacterInitData is _zoneContext.zndEnemies.
+vs_effects_actionPackage.unkD0 (0x800F56C8 + 0xD0), vs_actors_zoneCharacterInitData is _zoneContext.zndEnemies.
 On the PS1 both names are the same 4 bytes. On LP64, build_boot.py moves an
 import to a native slot while a name for the same bytes inside another
 import stays at its PS1 address: the two names become two storages, and a
@@ -51,7 +51,7 @@ BENIGN = {}
 # (wrong declarations are fixed instead; pc/docs/LP64_Audit.md, "Import
 # aliases"). Only REVIEWs are silenced: a HAZARD for the pair still reports.
 REVIEWED = {
-    # (empty: D_800F4438, the shared scale VECTOR after the 63 bone matrices, is no longer inside D_800F2458: the container's
+    # (empty: vs_actors_roomActorScale, the shared scale VECTOR after the 63 bone matrices, is no longer inside vs_actors_modelRenderContext: the container's
     # declaration is 8160 bytes (0x1FE0) now, so the vector is its own import and nothing aliases)
 }
 

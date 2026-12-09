@@ -76,14 +76,14 @@ void vs_battle_aiInitializeRoomNavigation(void);
 struct vs_battle_actor;
 int vs_battle_aiCreateActorAiState(struct vs_battle_actor*, int);
 short vs_battle_aiPackActorAiPersistenceFlags(int);
-void func_800E6700(int);
+void vs_battle_aiReleaseIdleActorReservation(int);
 void vs_battle_aiMarkAiTileDynamicObstacle(int, int);
 void func_800E6EAC(void);
 void vs_battle_aiFreeRoomAiState(void);
 void vs_battle_aiFreeActorAiState(vs_battle_actor*);
 void vs_battle_aiClearActorAiLinksAndPlan(int);
 int vs_core_elapsedFrameCounterTicks(void);
-void func_800E511C(void);
+void vs_battle_aiRunActorAiUpdateStages(void);
 void vs_battle_aiUpdateActorNavigationOverrides(void);
 int vs_battle_loadEffPurge(void);
 

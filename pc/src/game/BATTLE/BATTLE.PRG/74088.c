@@ -25,7 +25,7 @@ extern u_short (*D_800F58D0)[32];
 extern func_800DEEA4_t* vs_battle_aiPlanningWorkspace;
 extern D_800F5920_t* D_800F5920;
 
-int func_800E4CF4(vs_battle_aiState*, actionCandidateEntry*, int);
+int vs_battle_aiCanAiActionAffectActor(vs_battle_aiState*, actionCandidateEntry*, int);
 int vs_battle_aiRefreshAiActionUsability(vs_battle_aiState*, int, int);
 void vs_battle_aiSelectActionMovementMode(vs_battle_aiState*);
 int vs_battle_aiRefreshActionCandidateReadiness(vs_battle_aiState* state);
@@ -79,7 +79,7 @@ void vs_battle_aiUpdateCandidateHitWeight(func_800DCAA0_t* arg0);
 
 INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/74088", D_80069B68);
 
-INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/74088", D_80069BBC);
+INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/74088", vs_battle_aiTimedStatusFlags);
 
 typedef struct {
     char pad[14];
@@ -124,7 +124,7 @@ typedef struct {
 typedef struct {
     unsigned char x, y, z, flags;
 } nearestWaypointDestination;
-extern unsigned short* D_800F58C8;
+extern unsigned short* vs_battle_roomNavigationWaypoints;
 static inline unsigned int nearestWaypointValue(unsigned short* row, int index)
 {
     unsigned short* p = row;
@@ -138,7 +138,7 @@ static inline unsigned short* nearestWaypointAddress(unsigned short* row, int in
 }
 void vs_battle_aiFindNearestActiveWaypoint(vs_battle_aiState* state, nearestWaypointDestination* destination);
 
-extern u_char (*D_800F5904)[256];
+extern u_char (*vs_battle_aiCandidateExclusions)[256];
 void vs_core_memoryClearAlignedWords(void*, int);
 void vs_battle_aiCopyActionCandidate(actionCandidateEntry*, actionCandidateEntry*);
 void vs_battle_aiAppendActionCandidate(vs_battle_aiState*, actionCandidateEntry*);
@@ -160,7 +160,7 @@ typedef struct {
     statusEffectTick entries[1];
 } statusEffectTable;
 
-extern u_int D_80069BBC[];
+extern u_int vs_battle_aiTimedStatusFlags[];
 void vs_battle_aiRefreshAiResourceRestrictions(void*);
 
 void vs_battle_aiAdvancePlanningSimulation(int elapsed);
@@ -168,11 +168,11 @@ void vs_battle_aiAdvancePlanningSimulation(int elapsed);
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) < (b) ? (b) : (a))
 
-extern int D_800F58F0;
-extern int D_800F58F4;
+extern int vs_battle_aiFallbackCandidateCount;
+extern int vs_battle_aiFallbackSlotMask;
 extern vs_battle_actor2* vs_battle_aiPlanningStatsSnapshot;
-extern actionCandidateEntry (*D_800F58EC)[16];
-extern actionCandidateEntry* D_800F58F8;
+extern actionCandidateEntry (*vs_battle_aiPlanningPassCandidates)[16];
+extern actionCandidateEntry* vs_battle_aiFallbackCandidates;
 void vs_battle_aiCopyPlanningActorStats(vs_battle_actor2* src, vs_battle_actor2* dst);
 void vs_battle_aiSortActionCandidates(vs_battle_aiState*);
 void vs_battle_aiPromoteRandomizedActionCandidate(vs_battle_aiState*, int);
@@ -220,7 +220,7 @@ typedef struct actorEvaluationContext {
     char pad5[63];
     int f44;
 } actorEvaluationContext;
-extern u_char (*D_800F5904)[256];
+extern u_char (*vs_battle_aiCandidateExclusions)[256];
 void vs_battle_aiSetActorVerticalMovementSteps(int, int, int);
 void vs_battle_aiResetActorAwarenessIndicator(vs_battle_aiState*);
 int vs_battle_aiRebuildActorActionPlans(void* arg0);

@@ -30,7 +30,7 @@ typedef union {
     int words[2];
 } func_800C4794_t;
 
-/* One drawn row of the list (D_800EB9B8_t.unk990). */
+/* One drawn row of the list (D_800EB9B8_t.labels). */
 typedef struct {
     char state;
     char unk1;
@@ -63,7 +63,7 @@ typedef struct {
     func_800C5798_t* unk40; /* the rows (vs_battle_setSphereTargets's argument, vs_battle_initTargetSelectionRow) */
     func_800C5798_t* unk44; /* the triggers (vs_battle_setSphereVolumes's argument) */
     menuCircleVertex points[297]; /* the target shapes' points (8 bytes each); the PS1's 0x48..0x990 */
-    D_800EB9B8_unk990 unk990[24];
+    D_800EB9B8_unk990 labels[24];
     char spans[0x3800]; /* the map screen: 224 rows of 32 x-coordinates (span pairs) */
     int cellValues[81];
     char outlines[0x604];

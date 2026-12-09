@@ -10,7 +10,7 @@ const c = @import("c_3A1A0");
 pub fn vs_field_classifyActorTerrainProbe(point: ?*v.SVECTOR, slot: c_int) callconv(.c) c_int {
     const sb: *v.D_1F8003BC_t = pad.collision(v.D_1F8003BC_t);
     const actor: *v.D_800F45E0_t = @alignCast(psx.get(sb.actor).?);
-    const limit: c_int = @as(c_int, sb.unk1C[@intCast(slot & 7)]);
+    const limit: c_int = @as(c_int, sb.sampleHeights[@intCast(slot & 7)]);
 
     if ((@as(c_int, psx.getBits(actor, "unk5AC_9")) << 9) != 0) return 0;
 
@@ -21,7 +21,7 @@ pub fn vs_field_classifyActorTerrainProbe(point: ?*v.SVECTOR, slot: c_int) callc
     elev2 <<= 17;
     elev2 >>= 17;
 
-    if (limit +% sb.unk0 < elev2) return 0xFF;
+    if (limit +% sb.searchFloor < elev2) return 0xFF;
 
     const ent = c.vs_field_findCollisionCellAtPosition(psx.cptr(c.SVECTOR, pos), 0);
     if (ent == null) return 0xFF;
@@ -44,13 +44,13 @@ pub fn vs_field_classifyActorTerrainProbe(point: ?*v.SVECTOR, slot: c_int) callc
     if (los == 0) {
         pos.pad = 0;
     } else {
-        pos.pad = psx.conv(i16, v.g.D_800F49F4().*);
+        pos.pad = psx.conv(i16, v.g.vs_actors_platformContactId().*);
         h = los;
     }
     pos.pad = psx.conv(i16, @as(c_int, pos.pad) | (@as(c_int, v.g.vs_actors_supportingGimmickIndex().*) << 8));
 
-    if (sb.unk0 < elev2 -% h) return 0xFF;
-    if (h < sb.unk40 +% limit) return 0xFF;
+    if (sb.searchFloor < elev2 -% h) return 0xFF;
+    if (h < sb.searchCeiling +% limit) return 0xFF;
     if (c.vs_field_isActorPositionUnoccupied(@ptrCast(actor), psx.cptr(c.SVECTOR, pos)) == 0) return 0xFF;
 
     pos.vy = psx.conv(i16, h);

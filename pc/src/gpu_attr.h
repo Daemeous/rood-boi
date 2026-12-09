@@ -6,6 +6,7 @@
 #ifndef ROOD_GPU_ATTR_H
 #define ROOD_GPU_ATTR_H
 #include "present_path.h"
+#include "view.h"
 #define PC_DIALOGUE_BOXES 8
 enum {
     PC_UI_MOTION_STAT_PAGE = PC_DIALOGUE_BOXES,
@@ -80,8 +81,7 @@ typedef struct {
     unsigned char fade_a[2];
     float fade_y[2];
     short precise; /* the recorded sub-pixel corners of its first command (ui_upscale.c), -1 none */
-    int anchor;    /* PC_ANCHOR_*: the innermost anchored range */
-    unsigned char exact;
+    pc_view_placement placement;
     unsigned char has_span; /* a draw item's scanline fill shape (draw_items.h pc_frame_span): span_shape = length, top left and right, bottom left and right */
     float span_shape[5];
     unsigned char has_wire; /* a draw item's line ends, unrounded (draw_items.h PC_ITEM_WIRE): wire = x0, y0, x1, y1 before the drawing offset */

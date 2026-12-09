@@ -37,10 +37,10 @@ pub fn pc_event_func_800B8438(script: [*c]u8, slot: c_short) callconv(.c) c_int 
 }
 
 /// orig: pc_event_func_800B9A94 (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)
-/// Opcode table entry: runs func_800B9A94 on the script pointer; the slot is unused.
+/// Opcode table entry: runs vs_event_scriptBeginScreenFadeIn on the script pointer; the slot is unused.
 pub fn pc_event_func_800B9A94(script: [*c]u8, slot: c_short) callconv(.c) c_int {
     _ = slot;
-    return c.func_800B9A94(script);
+    return c.vs_event_scriptBeginScreenFadeIn(script);
 }
 
 /// orig: pc_event_func_800BA2E0 (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)
@@ -72,9 +72,9 @@ pub fn pc_event_func_800BADE0(script: [*c]u8, slot: c_short) callconv(.c) c_int 
 }
 
 /// orig: pc_event_func_800B9BF8 (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)
-/// Opcode table entry: runs func_800B9BF8; the slot is unused.
+/// Opcode table entry: runs vs_event_scriptWaitForScreenTransition; the slot is unused.
 pub fn pc_event_func_800B9BF8(script: [*c]u8, slot: c_short) callconv(.c) c_int {
     _ = script;
     _ = slot;
-    return c.func_800B9BF8();
+    return c.vs_event_scriptWaitForScreenTransition();
 }

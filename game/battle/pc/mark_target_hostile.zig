@@ -9,7 +9,7 @@ const c = @import("c_battle_helpers");
 /// and clears bits 8-14 (flags & 0xFFFF803F | 0xC0). Unless it already was 3,
 /// the actor first reacts: rand() is drawn (its result unused),
 /// byte 0x18 is set to 1, then vs_battle_aiSetTemporaryAwarenessIndicator(state, 6, 0x28) and
-/// func_800E48A8(state, 2, 0x80). The old word is kept across those calls.
+/// vs_battle_aiRequestCommandWithCooldown(state, 2, 0x80). The old word is kept across those calls.
 pub fn markTargetHostile(state: *ai.vs_battle_aiState, id: c_int) callconv(.c) void {
     const target = psx.at(&state.tbl.t.targets.bits32, id);
     const flags = target.*;
@@ -17,7 +17,7 @@ pub fn markTargetHostile(state: *ai.vs_battle_aiState, id: c_int) callconv(.c) v
         _ = nextRandom15();
         state.unk18 = 1;
         c.vs_battle_aiSetTemporaryAwarenessIndicator(state, 6, 0x28);
-        c.func_800E48A8(state, 2, 0x80);
+        c.vs_battle_aiRequestCommandWithCooldown(state, 2, 0x80);
     }
     target.* = (flags & 0xffff803f) | 0xc0;
 }

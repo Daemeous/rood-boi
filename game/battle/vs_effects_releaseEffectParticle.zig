@@ -17,11 +17,11 @@ pub fn vs_effects_releaseEffectParticle(arg0: ?*v.func_800D2904_t, arg1: ?*v.vs_
     if (psx.get(self.previous)) |prev| {
         prev.next = self.next;
     } else {
-        owner.unk18 = psx.get(self.next);
+        owner.particles = psx.get(self.next);
     }
 
     psx.put(&self.next, v.g.vs_effects_freeParticles().*);
     v.g.vs_effects_freeParticles().* = self;
     v.g.vs_effects_usedParticleCount().* -%= 1;
-    owner.unk8 -%= 1;
+    owner.particleCount -%= 1;
 }

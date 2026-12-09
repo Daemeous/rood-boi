@@ -19,7 +19,7 @@ pub fn vs_battle_setSingleActionTarget() callconv(.c) void {
         if (d.selection.targets[0].target.targetLimb == -1) {
             const actor = v.g.vs_battle_actors()[@as(usize, d.selection.targets[0].target.targetActor)].?;
             const stats = psx.get(actor.stats).?;
-            d.selection.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(stats, "unk36"));
+            d.selection.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(stats, "defaultTargetLimb"));
         }
     } else {
         d.selection.targets[0].unk40 = if ((temp & 0x10) != 0) 4 else 1;

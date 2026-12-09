@@ -21,8 +21,8 @@ pub fn vs_effects_initializeScreenWeatherParticles(arg0: c_int, arg1: c_int) cal
         e.unk0 = psx.conv(i16, @rem(nextRandom15(), 320));
         e.unk2 = psx.conv(i16, @rem(nextRandom15(), 240));
         e.unk4 = psx.conv(i16, @rem(nextRandom15(), 256));
-        e.unk8 = -1;
-        e.unkA = -1;
+        e.screenX = -1;
+        e.screenY = -1;
         s1 = psx.at(e, 1);
     }
 }

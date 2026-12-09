@@ -14,7 +14,7 @@ pub fn vs_field_releaseGimmickInstance(arg0: c_int) callconv(.c) c_int {
     // A negative arg0 reads before the array, as the C does.
     const temp: *v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), arg0).* orelse return -1;
 
-    if (temp.unk0 == 0) {
+    if (temp.boneCount == 0) {
         return -1;
     }
 
@@ -36,7 +36,7 @@ pub fn vs_field_releaseGimmickInstance(arg0: c_int) callconv(.c) c_int {
     }
 
     if (!found) {
-        c.vs_main_freeHeap(psx.get(temp.unk68));
+        c.vs_main_freeHeap(psx.get(temp.model));
     }
 
     c.vs_battle_aiRemoveAiTileOccupant(@ptrCast(temp));

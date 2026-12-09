@@ -350,6 +350,12 @@ def suites(args, mode="egl"):
         *([Suite("vertex_seams_smoke", [PY, str(TESTS / "vertex_seams_smoke.py"), "--card", str(args.save)], 600,
                  note="no seams between a room's polygons at 4x without vertex snapping (depth view gap pixels, three rooms)")]
           if args.save.exists() else []),
+        *([Suite("render_thread_room_smoke", [PY, str(TESTS / "render_thread_room_smoke.py"), "--card", str(args.save)], 600,
+                 note="async Vulkan through the title idle cutscene, a door and a native save/load, with present guards"),
+           Suite("render_thread_room_fatal_smoke",
+                 [PY, str(TESTS / "render_thread_room_smoke.py"), "--card", str(args.save), "--fatal-guards"], 600,
+                 note="the same async room route with fatal renderer ownership guards")]
+          if args.save.exists() and args.renderer == "vulkan" else []),
         Suite("render_thread_tsan", [PY, str(TESTS / "render_thread_tsan.py")], 300,
               note="the renderer thread's mailbox under ThreadSanitizer, lockstep and async (order, copies, calls, drains)"),
         Suite("render_exit_smoke", [PY, str(TESTS / "render_exit_smoke.py")], 300,
@@ -799,13 +805,11 @@ def suites(args, mode="egl"):
           if args.save.exists() else []),
         *([Suite("photo_pose_smoke", [PY, str(TESTS / "photo_pose_smoke.py"), "--card", str(args.save)], 300,
                  note="photo mode: the left stick (analog_move, anim_blend on) never changes the held picture of Ashley: "
-                      "a render sees no stick, so her pose and place are the held moment's whatever the camera "
-                      "or the stick does")]
+                      "the retained pose and position stay fixed through camera moves")]
           if args.save.exists() else []),
         *([Suite("photo_firstmove_smoke", [PY, str(TESTS / "photo_firstmove_smoke.py"), "--card", str(args.save)], 300,
-                 note="photo mode: a hold asked while the game runs lands render_frames later with its last frames kept; "
-                      "a render replays them, so the first render is the held picture exactly (Ashley walking, the column, "
-                      "the NPC), and held, rendered and resumed the game is the run that never held")]
+                 note="photo mode: the first redraw keeps Ashley walking, the column and the NPC at their displayed poses; "
+                      "holding, redrawing and resuming preserves the game state")]
           if args.save.exists() else []),
         *([Suite("photo_savepoint_smoke", [PY, str(TESTS / "photo_savepoint_smoke.py"), "--card", str(args.save)], 300,
                  note="photo mode hides save points (rood.ui.hide{savepoints}): the save room's circle and column leave the "
@@ -819,6 +823,10 @@ def suites(args, mode="egl"):
                  300, note="the photo mode's free camera sees the whole room (every group: no facing cutaway, no "
                            "hide list; the picture not black where the mesh projects) and the sky (Rue Vermillion, "
                            "looking up); the game's camera and culling exactly as before afterwards")]
+          if args.save.exists() else []),
+        *([Suite("photo_equipment_smoke", [PY, str(TESTS / "photo_equipment_smoke.py"), "--card", str(args.save)],
+                 300, note="the reversed game camera rejects Ashley's weapon and shield; the retained moved view "
+                           "matches the equipment's live footprint at the same frame")]
           if args.save.exists() else []),
         *([Suite("studio_smoke", [PY, str(TESTS / "studio_smoke.py"), "--card", str(args.save)], 600,
                  note="the model studio (photo mode holds the game, every picture a render): the catalog (every "
@@ -1526,7 +1534,7 @@ CHECKPOINT_SUITES = {
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
     "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke",
-    "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
+    "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",
     "text_fade_smoke", "menu_fade_smoke", "ui_text_msdf_smoke",
 }

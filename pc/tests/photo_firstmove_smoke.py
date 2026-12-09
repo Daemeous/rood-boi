@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The first render of the photo mode draws the held moment, not the held moment plus render_frames.
+"""The first photo render uses the displayed scene at the pause boundary.
 
     python3 pc/tests/photo_firstmove_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
 
 A normal photo hold keeps the displayed scene. Exercise two games with a hold asked during live play:
 Ashley mid-stride in the Crumbling Market (48/21), and the save room's NPC, column and sigil.
 
-- asked (rood.game.pause), the hold lands without recording lead frames or replaying input
+- asked (rood.game.pause), the game holds at the displayed scene
 - the first render (the HUD hidden: the game's own camera, so the free camera's slightly different projection does not hide
   what is compared) equals the picture that was on the screen when the hold began, over Ashley and the room (< 0.05
   mean difference; it was 0.57 in the idle save room and 3 or more with her walking), and so does another render
@@ -102,14 +102,14 @@ def scenario(out, name, card_source, check, room, stick, region):
                 time.sleep(0.02)
             return g.call("photo")
 
-        # ---- the game runs live (not held by the RPC) with the stick held, so the hold is led ----
+        # Request a hold during live play with the stick held.
         g.call("input", vsyncs=100000, left_stick=stick_at(160, stick))
         g.pause(False)
         g.wait_presents(30)
         check(value("return rood.game.pause()") is True, f"{name}: asked (rood.game.pause)")
         p = held()
-        check(p["phase"] == "held" and p.get("history") is False,
-              f"{name}: held with no replay history (phase {p['phase']}, history {p.get('history')})")
+        check(p["phase"] == "held" and p["held_vsync"] == g.status()["vsync"],
+              f"{name}: held at vsync {p['held_vsync']}")
         digest = g.call("snapshot", action="hash")
         entry = shot(f"entry")  # what was on the screen at M
         r0 = g.call("photo")["renders"]
@@ -118,7 +118,7 @@ def scenario(out, name, card_source, check, room, stick, region):
         value("return rood.ui.hide { hud = true }")
         first = shot("first")
         update = g.call("photo")
-        check(update["renders"] > r0 and update["last_render_vsyncs"] == 0,
+        check(update["renders"] > r0 and g.status()["vsync"] == p["held_vsync"],
               f"{name}: hiding the HUD draws with zero simulated vsyncs")
         d = difference(entry, first, region)
         check(d < SAME, f"{name}: the first render is the entry picture ({d:.3f} over {region})")
@@ -138,8 +138,8 @@ def scenario(out, name, card_source, check, room, stick, region):
         check(value("return rood.game.pause()") is True, f"{name}: asked again")
         p = held()
         m = p["held_vsync"]
-        check(p["phase"] == "held" and p.get("history") is False and m > x,
-              f"{name}: held {m - x} vsyncs on (phase {p['phase']}, history {p.get('history')})")
+        check(p["phase"] == "held" and g.status()["vsync"] == m and m > x,
+              f"{name}: held {m - x} vsyncs after the mark")
         value("return rood.ui.hide { hud = true }")  # (a render in between)
         shot("second")
         value("rood.ui.show() rood.game.resume() return true")

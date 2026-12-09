@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+extern int pc_vk_baked_shadows_active(void) __attribute__((weak));
 extern void pc_hw_drain(void) __attribute__((weak));
 extern void pc_hw_resync(const uint16_t*, const uint8_t*) __attribute__((weak));
 extern int pc_hw_texmem_view(uint16_t*) __attribute__((weak));
@@ -30,8 +31,11 @@ void pc_rq_run(pc_rq* rq)
             pc_hw_drain();
         break;
     case PC_RQ_FRAME_STATE:
-        if (rq->out)
-            pc_hw_frame_state(rq->out);
+        if (rq->out) {
+            pc_renderer_frame_state* state = rq->out;
+            pc_hw_frame_state(state);
+            state->baked_shadows_active = pc_vk_baked_shadows_active ? pc_vk_baked_shadows_active() : 0;
+        }
         break;
     case PC_RQ_RESYNC:
         if (pc_hw_resync)

@@ -8,7 +8,7 @@ const c = @import("c_5BF94");
 /// Chooses the slot the unit's menu opens on, redirects it through the block 9 table, and opens it.
 pub fn vs_effects_loadRegisterTimeline(arg0: ?*v.vs_effects_EffectInstance) callconv(.c) c_int {
     const slot: u8 = c.vs_effects_readScriptByte(@ptrCast(arg0));
-    var index: u8 = psx.at(&arg0.?.unk10, slot).*;
+    var index: u8 = psx.at(&arg0.?.registers, slot).*;
 
     if (psx.get(arg0.?.previous) == null and index < 4) {
         const block9 = psx.get(v.g.vs_effects_package().*.?.block9Data).?;

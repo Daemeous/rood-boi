@@ -25,10 +25,10 @@ const RoomEffectObject = extern struct {
     comptime {
         const Shared = v.func_80092F74_t;
         if (@sizeOf(@This()) != @sizeOf(Shared) or
-            @offsetOf(@This(), "scriptCursor") != @offsetOf(Shared, "unk4") or
-            @offsetOf(@This(), "objectId") != @offsetOf(Shared, "unk8") or
+            @offsetOf(@This(), "scriptCursor") != @offsetOf(Shared, "scriptCursor") or
+            @offsetOf(@This(), "objectId") != @offsetOf(Shared, "objectId") or
             @offsetOf(@This(), "position") != @offsetOf(Shared, "unkC") or
-            @offsetOf(@This(), "rotation") != @offsetOf(Shared, "unk1C"))
+            @offsetOf(@This(), "rotation") != @offsetOf(Shared, "rotation"))
             @compileError("room effect object layout changed");
     }
 };
@@ -37,13 +37,13 @@ const RoomEffectObject = extern struct {
 /// Allocates one entry per script id, initializes it from its scene group, and points the block at the table.
 pub fn vs_field_createRoomEffectObjects(arg0: ?*v.vs_field_RoomEffectInstance) callconv(.c) void {
     const instance = arg0.?;
-    const objectCount: u32 = instance.unk1;
+    const objectCount: u32 = instance.kindOrObjectCount;
     const objects: ?*RoomEffectObject = @ptrCast(@alignCast(c.vs_main_allocHeap(
         @as(c_uint, @sizeOf(RoomEffectObject)) *% objectCount,
     )));
 
-    const currentData = psx.get(instance.unk4);
-    psx.put(&instance.unk4, @as(?*v.vs_field_SwingEffectRecord, @ptrCast(objects)));
+    const currentData = psx.get(instance.currentData);
+    psx.put(&instance.currentData, @as(?*v.vs_field_SwingEffectRecord, @ptrCast(objects)));
     if (objectCount == 0) return;
     const header: *align(1) RoomEffectScriptHeader = @ptrCast(currentData.?);
     const ids: [*]i8 = &header.objectIds;

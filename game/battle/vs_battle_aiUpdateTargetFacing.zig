@@ -17,7 +17,7 @@ pub fn vs_battle_aiUpdateTargetFacing(context: ?*v.vs_battle_aiState, targetId: 
     }
     if (ctx.delay == 0) return 0;
     if (ctx.reaction != 0) {
-        if (c.func_800E4180(ctx, 128, 3, 6) != 0) return 1;
+        if (c.vs_battle_aiRequestActorCry(ctx, 128, 3, 6) != 0) return 1;
         ctx.pending = 0;
         return 0;
     }
@@ -34,10 +34,10 @@ pub fn vs_battle_aiUpdateTargetFacing(context: ?*v.vs_battle_aiState, targetId: 
     if (ctx.pending == 0) return 0;
     ctx.timer13A = ctx.delay;
     const facing: c_int = @as(c_int, actor.?.unk0.facing) +%
-        @as(c_int, psx.conv(i16, actor.?.unk0.unk14));
+        @as(c_int, psx.conv(i16, actor.?.unk0.lookYaw));
     if ((facing & 0xFFF) == (@as(c_int, ctx.angle18A) & 0xFFF)) {
         if (((psx.at(&ctx.tbl.targetFlags, targetId).* >> 5) & 1) == 0) {
-            if (c.func_800E4180(ctx, 128, 1, 6) != 0) return 1;
+            if (c.vs_battle_aiRequestActorCry(ctx, 128, 1, 6) != 0) return 1;
             ctx.pending = 0;
             return 0;
         }

@@ -8,16 +8,16 @@ const action_flags = @import("../action_flags.zig");
 /// orig: vs_battle_aiCacheFallbackActionCandidate (pc/src/battle_helpers.c)
 /// Remembers the first candidate for each action slot (word 1: bits 0-2 and
 /// 3-4 pick the slot bit) whose action info (halfword at 0xE) has flag 0x40,
-/// up to 16 entries copied to the list at D_800F58F8. The slot bit is set
+/// up to 16 entries copied to the list at vs_battle_aiFallbackCandidates. The slot bit is set
 /// even when the list is full.
 pub fn recordCandidate(candidate: *align(1) v.actionCandidateEntry, info: *const v.vs_action_t) callconv(.c) void {
     const bit = @as(c_uint, 1) << @intCast(@as(c_uint, psx.getBits(candidate, "row")) *% 4 +% psx.getBits(candidate, "column")); // at most 7 * 4 + 3
-    if (action_flags.of(info) & 0x40 == 0 or v.g.D_800F58F4().* & bit != 0) return;
-    v.g.D_800F58F4().* |= bit;
-    const count = v.g.D_800F58F0().*;
+    if (action_flags.of(info) & 0x40 == 0 or v.g.vs_battle_aiFallbackSlotMask().* & bit != 0) return;
+    v.g.vs_battle_aiFallbackSlotMask().* |= bit;
+    const count = v.g.vs_battle_aiFallbackCandidateCount().*;
     if (count < 16) {
-        v.g.D_800F58F0().* = count +% 1;
-        const list: [*]align(1) v.actionCandidateEntry = @ptrCast(v.g.D_800F58F8().*);
+        v.g.vs_battle_aiFallbackCandidateCount().* = count +% 1;
+        const list: [*]align(1) v.actionCandidateEntry = @ptrCast(v.g.vs_battle_aiFallbackCandidates().*);
         c.vs_battle_aiCopyActionCandidate(@ptrCast(&list[@intCast(count)]), @ptrCast(candidate));
     }
 }
@@ -25,11 +25,11 @@ pub fn recordCandidate(candidate: *align(1) v.actionCandidateEntry, info: *const
 /// orig: vs_battle_aiAppendActionCandidate (pc/src/battle_helpers.c)
 /// Appends a scored candidate (fewer than 16 so far, nonzero weight in bits
 /// 19-26 of word 3) to the state's list at 0x2F0, records its pointer at
-/// 0x430, and marks (target, action) used in the table at D_800F5904.
+/// 0x430, and marks (target, action) used in the table at vs_battle_aiCandidateExclusions.
 pub fn addScoredCandidate(state: *ai.vs_battle_aiState, candidate: *align(1) v.actionCandidateEntry) callconv(.c) void {
     const count = state.count470;
     if (count >= 16 or psx.getBits(candidate, "weight") == 0) return;
-    const used: [*]u8 = @ptrCast(v.g.D_800F5904().*.?);
+    const used: [*]u8 = @ptrCast(v.g.vs_battle_aiCandidateExclusions().*.?);
     used[(@as(usize, psx.getBits(candidate, "targetId")) << 8) + psx.getBits(candidate, "action")] = 1;
     const record = &state.candidates[@intCast(count)];
     psx.at(&state.entries.candidates, count).* = record;
@@ -37,7 +37,7 @@ pub fn addScoredCandidate(state: *ai.vs_battle_aiState, candidate: *align(1) v.a
     c.vs_battle_aiCopyActionCandidate(record, @ptrCast(candidate));
 }
 
-/// orig: func_800E4CF4 (pc/src/battle_helpers.c)
+/// orig: vs_battle_aiCanAiActionAffectActor (pc/src/battle_helpers.c)
 /// Whether a candidate may target actor `id`: needs a peer entity and a
 /// relation (bits 6-7 of the state's word at 0x1A4 + id * 4) of at least 2;
 /// candidate bit 5 adds a relation < 3 check against the action's target

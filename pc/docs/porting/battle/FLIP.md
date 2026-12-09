@@ -210,7 +210,7 @@ These stay in `src/` at the flip (PORTING.md §12). Their rows are in the append
   `vs_effects_makeBoneTrailRequest`, `vs_effects_updateParticleGravityAndDrag`...); (b) PS1 reads of address 0 mapped to `0x80000000` or skipped
   when an actor slot is empty (`_removeActorAtIndex`, `vs_battle_playWeaponDrawnAttack`, `func_800A17BC`, `vs_actors_moveActorToTileAtRate`,
   `vs_actors_updateAndDrawRoomModels`, `vs_effects_tickEffectTimeline`...); (c) stack arrays made `static` so a returned pointer stays
-  readable (`func_800A4A24` in `3A1A0.c` and `40564.c`); (d) fail-loud checks
+  readable (`vs_field_findMovingPlatformById` in `3A1A0.c` and `40564.c`); (d) fail-loud checks
   (`pc_require_native_callback`, `pc_unimplemented`); (e) four in SLUS (`25AC.c` NULL music config
   and LFO wave, the two `vs_main_playSfx` current-set tests). They "define where the oracle survives":
   the Zig ports must repeat each one that is in an owned function; the shadow runs report the
@@ -524,11 +524,11 @@ Line numbers are those of `9a402e6`. Files are in `src/BATTLE/BATTLE.PRG/` excep
 | 86 | 30DB0.c:1661-1670 | vs_content_copyWeaponSequence | L |  | Relocate the two guest pointers from arg1's copy to arg0's. |  |  | keep |
 | 87 | 30DB0.c:2433-2440 | vs_battle_playWeaponDrawnAttack | S |  | An effect can hit an empty actor slot: |  |  | keep |
 | 88 | 30DB0.c:2759-2766 | func_8009E5C4 | S |  | The original reads animationId through empty slots (PS1 low RAM); |  |  | keep |
-| 89 | 30DB0.c:3767-3771 | func_8009FFA8 | S |  | Falling off the end returns whatever the compiler left in the return register (-1 under GCC 13, -2 under... | stack only |  | keep |
+| 89 | 30DB0.c:3767-3771 | vs_battle_detachActor | S |  | Falling off the end returns whatever the compiler left in the return register (-1 under GCC 13, -2 under... | stack only |  | keep |
 | 90 | 30DB0.c:4375-4379 | vs_actors_targetPoint | F | F17 | `PC_GTE_UNNARROWED(arg2->vz = RotTransPers(arg2, &sp10, &sp14, &sp18));` | GTE output when on (pc_gte_anchored counter balanced when off) | yes | delete the C block; Zig keeps the call |
 | 91 | 38C1C.c:7-10 | (file scope) | F | F17 | `#include "pc/src/psx_types.h"` | GTE output when on (pc_gte_anchored counter balanced when off) | decl | delete with its call sites |
-| 92 | 38C1C.c:38-60 | func_800A141C | A |  | SetRotMatrix/SetTransMatrix for the PS1 inline asm |  |  | keep |
-| 93 | 38C1C.c:76-94 | func_800A141C | F | F17 | A screen position for 2D (labels, icons, sound): 4:3, not narrowed (pc/src/widescreen.h). | GTE output when on (pc_gte_anchored counter balanced when off) | yes | delete the C block; Zig keeps the call |
+| 92 | 38C1C.c:38-60 | vs_actors_getBoneScreenPosition | A |  | SetRotMatrix/SetTransMatrix for the PS1 inline asm |  |  | keep |
+| 93 | 38C1C.c:76-94 | vs_actors_getBoneScreenPosition | F | F17 | A screen position for 2D (labels, icons, sound): 4:3, not narrowed (pc/src/widescreen.h). | GTE output when on (pc_gte_anchored counter balanced when off) | yes | delete the C block; Zig keeps the call |
 | 94 | 38C1C.c:206-212 | func_800A1720 | S |  | Empty slot: see func_800A17BC (PS1 address 0 at 0x80000000). |  |  | keep |
 | 95 | 38C1C.c:226-238 | func_800A17BC | S |  | An effect can follow an actor slot that is empty (a room entered out of story order: |  |  | keep |
 | 96 | 38C1C.c:286-292 | vs_actors_anchorPoint | S |  | An empty slot: the PS1 reads physical address 0 (as 0xFA below). |  |  | keep |
@@ -536,11 +536,11 @@ Line numbers are those of `9a402e6`. Files are in `src/BATTLE/BATTLE.PRG/` excep
 | 98 | 38C1C.c:380-386 | func_800A1C10 | S |  | The original reads the model before its NULL check (PS1 low RAM); |  |  | keep |
 | 99 | 3A1A0.c:347-353 | vs_actors_placeActorInRoom | S |  | No matching platform: the original reads through NULL, i.e. |  |  | keep |
 | 100 | 3A1A0.c:665-671 | vs_field_findActorAboveGimmick | S |  | vs_field_dropUnsupportedGimmickStack passes vs_field_gimmickInstances[0] when no object stacks on the removed one; |  |  | keep |
-| 101 | 3A1A0.c:1098-1104 | func_800A4A24 | S |  | The original returns a pointer into this stack array, which stays readable on PS1; |  |  | keep |
-| 102 | 3A1A0.c:1117-1123 | func_800A4A24 | S |  | No matching platform: callers read through NULL, i.e. |  |  | keep |
+| 101 | 3A1A0.c:1098-1104 | vs_field_findMovingPlatformById | S |  | The original returns a pointer into this stack array, which stays readable on PS1; |  |  | keep |
+| 102 | 3A1A0.c:1117-1123 | vs_field_findMovingPlatformById | S |  | No matching platform: callers read through NULL, i.e. |  |  | keep |
 | 103 | 3A1A0.c:2350-2359 | vs_field_sampleActorCollisionPerimeter | S |  | Off the floor vs_field_findCollisionCellAtPosition returns NULL and the original reads PS1 address 0 (the host maps it at... |  |  | keep |
-| 104 | 40564.c:351-356 | func_800A4A24 | S |  | static array so the returned pointer stays readable (see 3A1A0.c) |  |  | keep |
-| 105 | 40564.c:368-373 | func_800A4A24 | S |  | No matching platform: see 3A1A0.c (reads of PS1 address 0). |  |  | keep |
+| 104 | 40564.c:351-356 | vs_field_findMovingPlatformById | S |  | static array so the returned pointer stays readable (see 3A1A0.c) |  |  | keep |
+| 105 | 40564.c:368-373 | vs_field_findMovingPlatformById | S |  | No matching platform: see 3A1A0.c (reads of PS1 address 0). |  |  | keep |
 | 106 | 40564.c:466-475 | vs_actors_moveActorToTileAtRate | S |  | A room entered out of story order can run an entry script that walks an enemy the room never spawned (its... |  |  | keep |
 | 107 | 40564.c:576-581 | vs_actors_moveActorToPositionAtRate | S |  | Empty actor slot: see vs_actors_moveActorToTileAtRate. |  |  | keep |
 | 108 | 40564.c:697-704 | vs_actors_translateActorToAtRate | S |  | An event can move an actor whose slot is empty. |  |  | keep |
@@ -648,8 +648,8 @@ Line numbers are those of `9a402e6`. Files are in `src/BATTLE/BATTLE.PRG/` excep
 | 210 | 5BF94.c:8861-8863 | vs_effects_drawEffectParticleList | A |  | PS1 wrapper vs_effects_drawEffectParticleList left out; the PC has vs_effects_drawAnimatedSpriteParticles(list) |  |  | keep |
 | 211 | 5BF94.c:8865-8869 | effect_callbacks.inc | O |  | `#include "pc/build/boot/effect_callbacks.inc"` |  |  | keep |
 | 212 | 6E644.h:54-59 | (file scope) | A |  | prototype of vs_effects_drawAnimatedSpriteParticles with the list argument |  |  | keep |
-| 213 | 6F014.c:297-299 | (file scope) | L |  | vs_effects_actionRequestPointer lives in D_800F56C8.unkD0 (guest pointer) |  |  | keep |
-| 214 | 6F014.c:321-329 | vs_effects_initializeEffectResources | L |  | vs_effects_actionRequestPointer is D_800F56C8.unkD0 (0x800F56C8 + 0xD0), a 4-byte guest pointer. |  |  | keep |
+| 213 | 6F014.c:297-299 | (file scope) | L |  | vs_effects_actionRequestPointer lives in vs_effects_actionPackage.unkD0 (guest pointer) |  |  | keep |
+| 214 | 6F014.c:321-329 | vs_effects_initializeEffectResources | L |  | vs_effects_actionRequestPointer is vs_effects_actionPackage.unkD0 (0x800F56C8 + 0xD0), a 4-byte guest pointer. |  |  | keep |
 | 215 | 6F014.c:356-361 | vs_effects_updateParticleGravityAndDrag | S |  | vs_battle_lerpVector writes vx..vz only, and vs_effects_setParticleGravity copies the whole VECTOR into vs_effects_particleGravity: | stack only |  | keep |
 | 216 | 74088.c:1219-1224 | vs_battle_aiReconcileCompletedActionPlan | L |  | `func_800DCAA0_t* temp_a2 = psx_get(entry->unk430[i]);` |  |  | keep |
 | 217 | 771A8.c:1066-1070 | vs_battle_aiProjectClearRadialDestination | S |  | Only x and z are written: y and status were stack residue, copied whole into state->destination | stack only |  | keep |
@@ -670,7 +670,7 @@ Line numbers are those of `9a402e6`. Files are in `src/BATTLE/BATTLE.PRG/` excep
 | 232 | main.c:9443-9448 | _diskReset | O |  | `vs_main_disk.state = diskIdle;` |  |  | keep |
 | 233 | main.c:9554-9569 | pc_cd_queue_load | F | F1 | pc/src/charge_skip.inc: `slot` read now, as the queue would over the next two vertical blanks (the host's... | yes | n/p | delete from src/ (function stays C) (tick-mode check first) |
 | 234 | main.c:9577-9579 | vs_audio_setMusicJumpThreshold | O |  | `vs_audio_controlSetMusicBranchThreshold(psx_to_ptr(void*, arg0));` |  |  | keep |
-| 235 | main.c:9613-9617 | func_80044EC8 | O |  | `extern void pc_log(const char*);` |  |  | keep |
+| 235 | main.c:9613-9617 | vs_main_queueMusicSlot | O |  | `extern void pc_log(const char*);` |  |  | keep |
 | 236 | main.c:9662-9666 | vs_audio_playMusicSlot | O |  | `extern void pc_log(const char*);` |  |  | keep |
 | 237 | main.c:9689-9693 | vs_audio_playMusicSlot | O |  | keep an out-of-line vs_audio_playMusicSlot for overlays (build_boot.py) |  |  | keep |
 | 238 | main.c:9859-9861 | vs_audio_fadeMusicSlotVolume | O |  | `vs_audio_controlFadeMusicVolume(vs_main_soundData.unk4, arg2, arg1);` |  |  | keep |

@@ -23,7 +23,7 @@ pub fn vs_effects_drawRisingEmberParticles() callconv(.c) void {
     var i: c_int = 0;
     while (i < @as(c_int, v.g.vs_field_weatherParticleCount().*)) : (i +%= 1) {
         const particle: *v.D_800F1DD4_t = psx.at(base.?, i);
-        if (particle.unkC != 0) continue;
+        if (particle.hasLanded != 0) continue;
         if (v.g.vs_field_areRoomUpdatesPaused().* == 0) {
             particle.unk2 = psx.conv(i16, @as(c_int, particle.unk2) -% (@as(c_int, particle.unkF) *% v.g.vs_gametime_tickspeed().*));
             if (@as(c_int, particle.unk2) < -1024) c.vs_effects_resetRisingEmberParticle(psx.cptr(c.D_800F1DD4_t, particle));

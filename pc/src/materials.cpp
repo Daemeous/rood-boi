@@ -1,5 +1,9 @@
 // Material channel maps (materials.h, pc/docs/Materials.md).
 #include "materials.h"
+#include "present_guard.h"
+#include "hw_cmd.h"
+#include <memory>
+#include <mutex>
 #include "files_due.h"
 
 #include <stdio.h>
@@ -184,22 +188,34 @@ struct Cached {
     bool present = false;
     Channel channel;
 };
-std::map<std::pair<std::string, std::string>, Cached> cache;
 /* Maps set in memory (set_live): by folder and name, with the user file's stamp when set; a change of that file ends them. */
 struct Live {
     Channel channel;
     long long stamp = 0;
 };
-std::map<std::pair<std::string, std::string>, Live> live_maps;
-uint32_t files_generation = 1;
-int applied_baked = -1; /* pc_materials_baked the cache was loaded with */
+using LiveMaps = std::map<std::pair<std::string, std::string>, Live>;
+LiveMaps live_maps, renderer_live_maps;
+unsigned live_serial = 1;
+/* What a side has read of the files: the game thread's and the renderer thread's (pc_rt_on_thread), each its own. Not
+ * thread_local: a thread-local with a destructor (__cxa_thread_atexit) keeps the engine library loaded after its dlclose,
+ * and the engine reload's next library cannot take its place. */
+struct FileState {
+    std::map<std::pair<std::string, std::string>, Cached> cache;
+    uint32_t files_generation = 1;
+    int applied_baked = -1; /* pc_materials_baked the cache was loaded with */
+    std::map<std::string, long long> json_watch; /* the normal.json files read, by path: their stamp when read */
+    uint64_t poll_last = 0;
+    std::pair<std::string, std::string> poll_next; /* where poll's last slice stopped */
+};
+FileState file_states[2];
+FileState& files() { return file_states[pc_rt_on_thread() ? 1 : 0]; }
 
 std::string channel_path(const std::string& dir, const std::string& key, const std::string& name)
 {
     return dir + "/" + key + "/" + name + ".png";
 }
 std::string layer_dir(int layer) { return layer == USER ? user_dir() : layer == SHIPPED ? shipped_dir() : baked_dir(); }
-bool layer_on(int layer) { return layer != BAKED || pc_materials_baked; }
+bool layer_on(int layer) { return layer != BAKED || pc_hwc_native_draw_settings()->materials_baked; }
 long long layer_stamp(int layer, const std::string& key, const std::string& name)
 {
     return layer_on(layer) ? stamp(channel_path(layer_dir(layer), key, name)) : 0;
@@ -210,13 +226,16 @@ void load(const std::string& key, const std::string& name, Cached& c)
     c.channel = Channel();
     for (int layer = 0; layer < LAYERS; layer++)
         c.stamps[layer] = layer_stamp(layer, key, name);
-    if (auto live = live_maps.find({ key, name }); live != live_maps.end()) {
+    LiveMaps& maps = pc_rt_on_thread() ? renderer_live_maps : live_maps;
+    if (auto live = maps.find({ key, name }); live != maps.end()) {
         if (live->second.stamp == c.stamps[USER]) { /* (the file is as it was: the map in memory is the newer) */
             c.channel = live->second.channel;
             c.present = true;
             return;
         }
-        live_maps.erase(live); /* (the file was written since: it wins) */
+        maps.erase(live); /* (the file was written since: it wins) */
+        if (!pc_rt_on_thread())
+            ++live_serial;
     }
     for (int layer = 0; layer < LAYERS && !c.present; layer++) {
         if (!c.stamps[layer])
@@ -235,10 +254,12 @@ void load(const std::string& key, const std::string& name, Cached& c)
 /* The baked layer switched: everything reloads. */
 void check_baked()
 {
-    if (applied_baked != (pc_materials_baked != 0)) {
-        applied_baked = pc_materials_baked != 0;
-        cache.clear();
-        ++files_generation;
+    int baked = pc_hwc_native_draw_settings()->materials_baked != 0;
+    FileState& f = files();
+    if (f.applied_baked != baked) {
+        f.applied_baked = baked;
+        f.cache.clear();
+        ++f.files_generation;
     }
 }
 } // namespace
@@ -248,9 +269,9 @@ const Channel* channel(const std::string& key, const std::string& name)
     if (!valid_key(key) || !valid_name(name))
         return nullptr;
     check_baked();
-    auto found = cache.find({ key, name });
-    if (found == cache.end()) {
-        found = cache.emplace(std::make_pair(key, name), Cached()).first;
+    auto found = files().cache.find({ key, name });
+    if (found == files().cache.end()) {
+        found = files().cache.emplace(std::make_pair(key, name), Cached()).first;
         load(key, name, found->second);
     }
     return found->second.present ? &found->second.channel : nullptr;
@@ -265,21 +286,20 @@ const Channel* channel(const std::string& key, const std::string& name, const st
     check_baked();
     /* (the cache is by key and name: the object is a folder under the key) */
     std::string folder = key + "/@" + object;
-    auto found = cache.find({ folder, name });
-    if (found == cache.end()) {
-        found = cache.emplace(std::make_pair(folder, name), Cached()).first;
+    auto found = files().cache.find({ folder, name });
+    if (found == files().cache.end()) {
+        found = files().cache.emplace(std::make_pair(folder, name), Cached()).first;
         load(folder, name, found->second);
     }
     return found->second.present ? &found->second.channel : channel(key, name); /* else the texture's own */
 }
 namespace { std::string read_text(const std::string& path); bool number_field(const prefab::Json& j, const char* name, float* out); }
-static std::map<std::string, long long> json_watch; /* the normal.json files read, by path: their stamp when read */
 float normal_strength(const std::string& key, const std::string& object)
 {
     if (!valid_key(key) || object.size() > 120 || object.find_first_not_of("0123456789abcdefgmp+-") != std::string::npos)
         return 2.0f;
     std::string path = user_dir() + "/" + key + (object.empty() ? "" : "/@" + object) + "/normal.json";
-    json_watch[path] = stamp(path); /* (poll() looks at it: an edit of the strength is read again at once) */
+    files().json_watch[path] = stamp(path); /* (poll() looks at it: an edit of the strength is read again at once) */
     prefab::Json j;
     std::string error;
     float strength = 2.0f;
@@ -318,7 +338,7 @@ std::vector<Present> channels(const std::string& key)
 uint32_t generation()
 {
     check_baked();
-    return files_generation;
+    return files().files_generation;
 }
 void poll()
 {
@@ -326,18 +346,18 @@ void poll()
     /* A slice of the files at a time (three stat calls each), at most every
      * 50 ms: a large catalog looks at thousands, and a sweep of them all on
      * every call cost a millisecond, several times a frame. */
-    static uint64_t last;
-    static std::pair<std::string, std::string> next; /* where the last slice stopped */
+    FileState& f = files();
+    std::map<std::pair<std::string, std::string>, Cached>& cache = f.cache;
     uint64_t now = SDL_GetTicks();
-    if (now - last < 50)
+    if (now - f.poll_last < 50)
         return;
-    last = now;
-    for (auto& w : json_watch) /* normal.json (the strength of a painted normal): few, and read where the planes are made */
+    f.poll_last = now;
+    for (auto& w : f.json_watch) /* normal.json (the strength of a painted normal): few, and read where the planes are made */
         if (stamp(w.first) != w.second) {
             w.second = stamp(w.first);
-            ++files_generation;
+            ++f.files_generation;
         }
-    auto it = cache.lower_bound(next);
+    auto it = cache.lower_bound(f.poll_next);
     for (size_t n = 0; n < 256 && n < cache.size(); n++, ++it) {
         if (it == cache.end())
             it = cache.begin();
@@ -347,15 +367,17 @@ void poll()
             changed |= layer_stamp(layer, key, name) != it->second.stamps[layer];
         if (changed) {
             load(key, name, it->second);
-            ++files_generation;
+            ++f.files_generation;
         }
     }
-    next = it == cache.end() ? std::pair<std::string, std::string>() : it->first;
+    f.poll_next = it == cache.end() ? std::pair<std::string, std::string>() : it->first;
 }
 void forget()
 {
-    cache.clear();
-    ++files_generation;
+    files().cache.clear();
+    ++files().files_generation;
+    if (!pc_rt_on_thread())
+        ++live_serial;
 }
 
 bool set_live(const std::string& key, const std::string& object, const std::string& name, int w, int h,
@@ -376,11 +398,12 @@ bool set_live(const std::string& key, const std::string& object, const std::stri
     l.channel.values.assign(values, values + (size_t)w * h * l.channel.comp);
     l.channel.path = "(memory)";
     l.stamp = layer_stamp(USER, folder, name);
-    auto found = cache.find({ folder, name });
-    if (found == cache.end())
-        found = cache.emplace(std::make_pair(folder, name), Cached()).first;
+    auto found = files().cache.find({ folder, name });
+    if (found == files().cache.end())
+        found = files().cache.emplace(std::make_pair(folder, name), Cached()).first;
     load(folder, name, found->second);
-    ++files_generation;
+    ++files().files_generation;
+    ++live_serial;
     return true;
 }
 bool clear_live(const std::string& key, const std::string& object, const std::string& name, std::string* error)
@@ -393,10 +416,11 @@ bool clear_live(const std::string& key, const std::string& object, const std::st
     }
     std::string folder = object.empty() ? key : key + "/@" + object;
     if (live_maps.erase({ folder, name })) {
-        auto found = cache.find({ folder, name });
-        if (found != cache.end())
+        auto found = files().cache.find({ folder, name });
+        if (found != files().cache.end())
             load(folder, name, found->second);
-        ++files_generation;
+        ++files().files_generation;
+        ++live_serial;
     }
     return true;
 }
@@ -411,10 +435,11 @@ bool write_channel(const std::string& key, const std::string& name, int w, int h
     std::string path = channel_path(user_dir(), key, name);
     if (!write_png(path, w, h, channel_components(name), values, error))
         return false;
-    auto found = cache.find({ key, name });
-    if (found != cache.end())
+    auto found = files().cache.find({ key, name });
+    if (found != files().cache.end())
         load(key, name, found->second);
-    ++files_generation;
+    ++files().files_generation;
+    ++live_serial;
     return true;
 }
 bool import_channel(const std::string& key, const std::string& name, const std::string& source, int w, int h,
@@ -647,7 +672,11 @@ struct CatalogState {
     std::unordered_map<std::string, size_t> entry_at; /* instance id -> its entry in `entries` */
     uint32_t generation = 0, structure = 0; /* any change; a change of more than values (structure) */
 };
-CatalogState catalog_cache;
+CatalogState catalog_cache, renderer_catalog;
+const CatalogState& read_catalog()
+{
+    return pc_rt_on_thread() ? renderer_catalog : catalog_cache;
+}
 /* The two files as read (instances and their problems): read again only when
  * a file's stamp or the masters changed, on Revert and on reload; an edit is
  * laid over this copy in memory (pending_list), never by reading the files. */
@@ -1024,6 +1053,8 @@ void rebuild_catalog()
 }
 const std::vector<Entry>& current_catalog()
 {
+    if (pc_rt_on_thread())
+        return renderer_catalog.entries;
     /* Asked for every draw batch and, when a palette changes, for every texture it
      * touches: the files are stat'ed at most four times a second, as the masters are.
      * stat is cheap on Linux but not on Windows, where this took much of the game
@@ -1237,13 +1268,13 @@ const Entry* find_match(const std::string& key, int w, int h, const std::string&
     /* The last matching entry naming the texture, else the last palette
      * entry (only where no entry names the texture itself). */
     const std::vector<Entry>& entries = current_catalog();
-    if (auto found = catalog_cache.by_key.find(key); found != catalog_cache.by_key.end())
+    if (auto found = read_catalog().by_key.find(key); found != read_catalog().by_key.end())
         for (auto i = found->second.rbegin(); i != found->second.rend(); ++i) {
             const Entry& e = entries[*i];
             if (e.in_scope(zone, room) && e.w == w && e.h == h && (e.clut.empty() || e.clut == clut)) return &e;
         }
     if (clut.empty()) return nullptr;
-    if (auto found = catalog_cache.by_clut.find(clut); found != catalog_cache.by_clut.end())
+    if (auto found = read_catalog().by_clut.find(clut); found != read_catalog().by_clut.end())
         for (auto i = found->second.rbegin(); i != found->second.rend(); ++i) {
             const Entry& e = entries[*i];
             if (e.in_scope(zone, room) && (e.w == 0 || (e.w == w && e.h == h))) return &e;
@@ -1258,14 +1289,14 @@ const Entry* find_match(const std::string& key, int w, int h, const std::vector<
      * (with any of them), then the palette entries, variant by variant. */
     if (cluts.size() <= 1) return find_match(key, w, h, cluts.empty() ? std::string() : cluts[0], zone, room);
     const std::vector<Entry>& entries = current_catalog();
-    if (auto found = catalog_cache.by_key.find(key); found != catalog_cache.by_key.end())
+    if (auto found = read_catalog().by_key.find(key); found != read_catalog().by_key.end())
         for (const std::string& clut : cluts)
             for (auto i = found->second.rbegin(); i != found->second.rend(); ++i) {
                 const Entry& e = entries[*i];
                 if (e.in_scope(zone, room) && e.w == w && e.h == h && (e.clut.empty() || e.clut == clut)) return &e;
             }
     for (const std::string& clut : cluts)
-        if (auto found = catalog_cache.by_clut.find(clut); found != catalog_cache.by_clut.end())
+        if (auto found = read_catalog().by_clut.find(clut); found != read_catalog().by_clut.end())
             for (auto i = found->second.rbegin(); i != found->second.rend(); ++i) {
                 const Entry& e = entries[*i];
                 if (e.in_scope(zone, room) && (e.w == 0 || (e.w == w && e.h == h))) return &e;
@@ -1286,18 +1317,27 @@ static std::string alias_path()
     const char* e = getenv("ROOD_MODEL_ALIASES");
     return e && *e ? e : pc_path_join("ROOD_LIGHTS", "pc/user/lighting", "model_aliases.json");
 }
-static std::map<std::string, std::string> aliases_file, aliases_seen; /* legacy -> content: the file's, and what the game drew */
-static long long aliases_stamp = -1;
-static std::chrono::steady_clock::time_point aliases_checked;
+/* The aliases file as read, by side (the game thread's, the renderer thread's; not thread_local, as FileState). */
+struct AliasFile {
+    std::map<std::string, std::string> aliases; /* legacy -> content */
+    long long stamp = -1;
+    std::chrono::steady_clock::time_point checked;
+};
+static AliasFile alias_files[2];
+static AliasFile& alias_file() { return alias_files[pc_rt_on_thread() ? 1 : 0]; }
+static std::map<std::string, std::string> aliases_seen; /* legacy -> content: what the game drew */
+static std::mutex aliases_lock;
 std::string model_alias(const std::string& legacy)
 {
+    AliasFile& a = alias_file();
+    std::map<std::string, std::string>& aliases_file = a.aliases;
     auto now = std::chrono::steady_clock::now();
-    if (aliases_stamp < 0 || now - aliases_checked > std::chrono::milliseconds(500)) {
-        aliases_checked = now;
+    if (a.stamp < 0 || now - a.checked > std::chrono::milliseconds(500)) {
+        a.checked = now;
         std::string path = alias_path();
         long long s = stamp(path);
-        if (s != aliases_stamp) {
-            aliases_stamp = s;
+        if (s != a.stamp) {
+            a.stamp = s;
             aliases_file.clear();
             Json j;
             if (s && prefab::json_parse(read_text(path).c_str(), j) && j.type == Json::Object)
@@ -1309,13 +1349,16 @@ std::string model_alias(const std::string& legacy)
     auto it = aliases_file.find(legacy);
     if (it != aliases_file.end())
         return it->second;
+    const std::lock_guard<std::mutex> lock(aliases_lock);
     auto seen = aliases_seen.find(legacy);
     return seen == aliases_seen.end() ? std::string() : seen->second;
 }
 void note_model(const std::string& legacy, const std::string& content)
 {
-    if (legacy.size() == 8 && content.size() == 10)
+    if (legacy.size() == 8 && content.size() == 10) {
+        const std::lock_guard<std::mutex> lock(aliases_lock);
         aliases_seen[legacy] = content;
+    }
 }
 bool object_matches(const ObjectRef& r, const ObjectId& o)
 {
@@ -1330,8 +1373,8 @@ bool object_matches(const ObjectRef& r, const ObjectId& o)
 static const std::vector<size_t>* by_model_gen(const std::string& model)
 {
     if (model.empty()) return nullptr;
-    auto found = catalog_cache.generated_by_model.find(model);
-    return found != catalog_cache.generated_by_model.end() ? &found->second : nullptr;
+    auto found = read_catalog().generated_by_model.find(model);
+    return found != read_catalog().generated_by_model.end() ? &found->second : nullptr;
 }
 const Entry* find_object_match(const ObjectId& obj, const std::string& key, int w, int h,
     const std::vector<std::string>& cluts, int zone, int room)
@@ -1345,7 +1388,7 @@ const Entry* find_object_match(const ObjectId& obj, const std::string& key, int 
      * within each kind, the last matching one. */
     const std::vector<size_t>* by_model = nullptr;
     if (!obj.model.empty())
-        if (auto found = catalog_cache.object_by_model.find(obj.model); found != catalog_cache.object_by_model.end()) by_model = &found->second;
+        if (auto found = read_catalog().object_by_model.find(obj.model); found != read_catalog().object_by_model.end()) by_model = &found->second;
     for (int own_palette = 1; own_palette >= 0; own_palette--) {
         const Entry* best = nullptr;
         size_t best_at = 0;
@@ -1355,14 +1398,14 @@ const Entry* find_object_match(const ObjectId& obj, const std::string& key, int 
             if (e.key.empty() ? clut_ok(e) && (e.w == 0 || (e.w == w && e.h == h)) : e.key == key && e.w == w && e.h == h && clut_ok(e))
                 best = &e, best_at = at;
         };
-        for (size_t at : catalog_cache.object_scanned) consider(at);
+        for (size_t at : read_catalog().object_scanned) consider(at);
         if (by_model) for (size_t at : *by_model) consider(at);
         if (best) return best;
     }
     /* Last, the generated entries (the shipped weapon materials), a model's by its key and palette: every entry of the catalog and the user's layer wins over them. */
     if (by_model_gen(obj.model))
         for (size_t at : *by_model_gen(obj.model)) {
-            const Entry& e = catalog_cache.generated[at];
+            const Entry& e = read_catalog().generated[at];
             if (e.key == key && e.w == w && e.h == h && clut_ok(e)) return &e;
         }
     return nullptr;
@@ -1379,23 +1422,23 @@ std::vector<std::pair<int, int>> generated_sizes()
 {
     current_catalog();
     std::vector<std::pair<int, int>> out;
-    for (const Entry& e : catalog_cache.generated)
+    for (const Entry& e : read_catalog().generated)
         if (e.w > 0 && std::find(out.begin(), out.end(), std::make_pair(e.w, e.h)) == out.end()) out.push_back({ e.w, e.h });
     return out;
 }
 bool catalog_has_objects()
 {
     current_catalog();
-    return !catalog_cache.object_at.empty() || !catalog_cache.generated.empty();
+    return !read_catalog().object_at.empty() || !read_catalog().generated.empty();
 }
 bool catalog_needs_clut(const std::string& key)
 {
-    return catalog_cache.palette_clut || catalog_cache.clut_keys.count(key) > 0;
+    return read_catalog().palette_clut || read_catalog().clut_keys.count(key) > 0;
 }
 bool catalog_has_palette_entries()
 {
     current_catalog();
-    return catalog_cache.palette_entries || catalog_cache.object_wide; /* (an object entry with no texture: every size) */
+    return read_catalog().palette_entries || read_catalog().object_wide; /* (an object entry with no texture: every size) */
 }
 Surface match(const std::string& key, int w, int h, const std::string& clut, int zone, int room)
 {
@@ -1405,17 +1448,17 @@ Surface match(const std::string& key, int w, int h, const std::string& clut, int
 bool catalog_has_size(int w, int h)
 {
     if (w < 1 || h < 1 || w > 256 || h > 256) return false;
-    return catalog_cache.palette_entries || catalog_cache.object_wide || catalog_cache.sizes.count((w - 1) << 8 | (h - 1)) > 0;
+    return read_catalog().palette_entries || read_catalog().object_wide || read_catalog().sizes.count((w - 1) << 8 | (h - 1)) > 0;
 }
 uint32_t catalog_generation()
 {
     current_catalog();
-    return catalog_cache.generation;
+    return read_catalog().generation;
 }
 uint32_t catalog_structure_generation()
 {
     current_catalog();
-    return catalog_cache.structure;
+    return read_catalog().structure;
 }
 unsigned catalog_file_reads() { return catalog_reads; }
 /* The presets: every root instance (a file's `presets`), resolved, in name order. */
@@ -1423,10 +1466,10 @@ std::vector<std::pair<std::string, Surface>> catalog_presets()
 {
     current_catalog();
     std::map<std::string, Surface> out;
-    for (const Instance& i : catalog_cache.instances) {
+    for (const Instance& i : read_catalog().instances) {
         if (!i.root) continue;
         std::map<std::string, float> values;
-        if (resolve_in(catalog_cache.instances, catalog_cache.by_id, i, values, nullptr, nullptr))
+        if (resolve_in(read_catalog().instances, read_catalog().by_id, i, values, nullptr, nullptr))
             out[i.id] = surface_of(values);
     }
     return std::vector<std::pair<std::string, Surface>>(out.begin(), out.end());
@@ -1738,7 +1781,7 @@ void reload()
 {
     forget();
     masters_stamp = -2;
-    aliases_stamp = -1; /* (the model aliases too) */
+    alias_file().stamp = -1; /* (the model aliases too) */
     file_layer.stale = true;
     ++pending_serial; /* (the catalog is read again on the next look) */
 }
@@ -1781,3 +1824,45 @@ bool remove_user_entry(const std::string& id, std::string* error)
 }
 
 } // namespace materials
+
+namespace {
+struct MaterialPublication {
+    std::unique_ptr<materials::CatalogState> catalog;
+    std::unique_ptr<materials::LiveMaps> maps;
+};
+
+void adopt_materials(void* arg)
+{
+    MaterialPublication* publication;
+    memcpy(&publication, arg, sizeof publication);
+    const std::unique_ptr<MaterialPublication> pending(publication);
+    if (pending->catalog)
+        materials::renderer_catalog = std::move(*pending->catalog);
+    if (pending->maps) {
+        materials::renderer_live_maps = std::move(*pending->maps);
+        materials::files().cache.clear(); /* (the adopting side: the renderer thread's when it runs) */
+        ++materials::files().files_generation;
+    }
+}
+}
+
+extern "C" void pc_materials_publish(void)
+{
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[materials] error: publication called from the renderer thread (refused)\n");
+        return;
+    }
+    materials::current_catalog();
+    static unsigned sent_catalog, sent_live;
+    unsigned catalog = materials::catalog_cache.generation;
+    if (sent_catalog == catalog && sent_live == materials::live_serial)
+        return;
+    auto* publication = new MaterialPublication{};
+    if (sent_catalog != catalog)
+        publication->catalog = std::make_unique<materials::CatalogState>(materials::catalog_cache);
+    if (sent_live != materials::live_serial)
+        publication->maps = std::make_unique<materials::LiveMaps>(materials::live_maps);
+    sent_catalog = catalog;
+    sent_live = materials::live_serial;
+    pc_rt_post(adopt_materials, &publication, sizeof publication);
+}

@@ -31,7 +31,7 @@ comptime {
             @compileError("Unexpected layout of planning stats field " ++ field);
         }
     }
-    if (@offsetOf(PlanningStats, "gait") != @offsetOf(ActorStats, "unk30")) {
+    if (@offsetOf(PlanningStats, "gait") != @offsetOf(ActorStats, "movementClass")) {
         @compileError("Unexpected AI planning gait layout");
     }
 }

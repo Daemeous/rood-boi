@@ -20,7 +20,7 @@ pub fn vs_battle_collectEnvironmentActionTargets() callconv(.c) void {
             i = 0;
             while (i < count) : (i +%= 1) {
                 const r = psx.at(rooms, i);
-                if (r.unk6 != 16) {
+                if (r.kind != 16) {
                     const t = psx.at(&list.targets, list.count);
                     t.kind = 3;
                     t.x = psx.conv(i16, @as(c_int, r.tileX) *% 128 +% 64);

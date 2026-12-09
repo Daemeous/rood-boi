@@ -55,7 +55,7 @@ pub fn vs_event_restoreEventFieldCamera(arg0: c_short, arg1: c_int) callconv(.c)
         const commands = v.g.vs_event_fieldCameraReturnCommands();
         commands[6] = psx.conv(u8, duration);
         commands[2] = commands[6];
-        _ = c.func_800BC2E8(commands, 0);
-        _ = c.func_800BC2E8(commands + 3, 0);
+        _ = c.vs_event_scriptMoveCameraTrack(commands, 0);
+        _ = c.vs_event_scriptMoveCameraTrack(commands + 3, 0);
     }
 }

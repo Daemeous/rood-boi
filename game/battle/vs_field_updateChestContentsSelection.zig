@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// orig: vs_field_updateChestContentsSelection (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Advances the battle state one step; returns 1 while the step is not finished, 0 when it is.
 pub fn vs_field_updateChestContentsSelection() callconv(.c) c_int {
-    if (psx.get(v.g.vs_field_interactionFocus().unk0).?.keyOrSigil != 0) {
+    if (psx.get(v.g.vs_field_interactionFocus().triggerRecord).?.keyOrSigil != 0) {
         if (c.vs_menu_pollSceneMessage() != 0) return 1;
         c.vs_field_resumeFieldAfterMenu();
         return 0;
@@ -18,11 +18,11 @@ pub fn vs_field_updateChestContentsSelection() callconv(.c) c_int {
     if (temp.menuStatus == 1) return 1;
     if (temp.selectionKind != 0) {
         c.vs_battle_setStateFlag(
-            psx.conv(c_short, @as(c_int, psx.get(v.g.vs_field_interactionFocus().unk0).?.linkedLockIndex) +% 0x3C0),
+            psx.conv(c_short, @as(c_int, psx.get(v.g.vs_field_interactionFocus().triggerRecord).?.linkedLockIndex) +% 0x3C0),
             1,
         );
     } else {
-        c.func_8008D5FC(psx.cptr(c._mpdRoomSectionA, psx.get(v.g.vs_field_interactionFocus().unk0).?));
+        c.func_8008D5FC(psx.cptr(c._mpdRoomSectionA, psx.get(v.g.vs_field_interactionFocus().triggerRecord).?));
     }
     c.vs_menu_frameworkReleaseMenuRows();
     c.vs_field_resumeFieldAfterMenu();

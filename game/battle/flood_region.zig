@@ -18,7 +18,7 @@ pub fn floodRegion(arg0: c_int, arg1: c_int, arg2: c_int) callconv(.c) void {
 
     var i: c_int = 0;
     while (i < 4) : (i +%= 1) {
-        const step = psx.at(v.g.D_800F16EC(), i *% 2);
+        const step = psx.at(v.g.vs_battle_aiDirectionDeltas(), i *% 2);
         const x: c_uint = psx.conv(c_uint, arg0 +% @as(c_int, psx.getBits(step, "dx")));
         const z: c_uint = psx.conv(c_uint, arg1 +% @as(c_int, psx.getBits(step, "dz")));
 

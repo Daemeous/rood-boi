@@ -67,8 +67,8 @@ static vs_battle_charInitData vs_actors_ashleyInitialLoadout = {
             .cost         = 1,
             .range        = {
                 .range            = 3,
-                .unk1             = 2,
-                .unk2             = 3,
+                .rangeY           = 2,
+                .rangeZ           = 3,
                 .attackShape      = 1,
             },
             .classes      = {-1, -1, -2, -1, -1, -5},
@@ -410,15 +410,15 @@ static void vs_actors_spawnAshleyWithEquipment(void)
     vs_battle_actorStats(vs_battle_characterState)->currentRange =
         vs_battle_actorStats(vs_battle_characterState)->weapon.range.range
         + vs_battle_actorStats(vs_battle_characterState)->reach;
-    vs_battle_actorStats(vs_battle_characterState)->unk39 =
-        vs_battle_actorStats(vs_battle_characterState)->weapon.range.unk1
+    vs_battle_actorStats(vs_battle_characterState)->currentRangeY =
+        vs_battle_actorStats(vs_battle_characterState)->weapon.range.rangeY
         + vs_battle_actorStats(vs_battle_characterState)->reach;
-    vs_battle_actorStats(vs_battle_characterState)->unk3A =
-        vs_battle_actorStats(vs_battle_characterState)->weapon.range.unk2
+    vs_battle_actorStats(vs_battle_characterState)->currentRangeZ =
+        vs_battle_actorStats(vs_battle_characterState)->weapon.range.rangeZ
         + vs_battle_actorStats(vs_battle_characterState)->reach;
     vs_battle_actorStats(vs_battle_characterState)->currentAttackShapeAngle =
         vs_battle_actorStats(vs_battle_characterState)->weapon.range.attackShapeAngle;
-    vs_battle_actorStats(vs_battle_characterState)->unk3B_0 = 1;
+    vs_battle_actorStats(vs_battle_characterState)->currentAttackShape = 1;
 
     if (shieldIndex != 0) {
         vs_battle_applyShield(&vs_battle_actorStats(vs_battle_characterState)->shield,
@@ -557,7 +557,7 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
 
 static void func_800FA6B8(void)
 {
-    vs_main_bzero(D_800F1CE0, 0x20);
+    vs_main_bzero(vs_field_backgroundReferenceVectors, 0x20);
     vs_main_bzero(&vs_battle_roomData, sizeof vs_battle_roomData);
     vs_main_bzero(&vs_field_entranceDoorRecord, sizeof vs_field_entranceDoorRecord);
     vs_main_bzero(&vs_battle_menu9CursorMemory, sizeof vs_battle_menu9CursorMemory);
@@ -574,5 +574,5 @@ static void func_800FA6B8(void)
     vs_field_minimapSlideFrame = 8;
     vs_field_initializeRoomBackground();
     vs_field_resetGimmickAnimationQueue();
-    vs_field_setRoomBackgroundColors(D_800F1CE0);
+    vs_field_setRoomBackgroundColors(vs_field_backgroundReferenceVectors);
 }

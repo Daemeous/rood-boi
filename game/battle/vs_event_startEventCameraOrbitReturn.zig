@@ -42,6 +42,6 @@ pub fn vs_event_startEventCameraOrbitReturn(arg0: u8) callconv(.c) void {
     const cam2 = v.g.vs_event_camera().*.?;
     _ = copyVector(&cam2.eye.position, &aimEye);
     _ = copyVector(&cam2.lookAt.position, &aimLookAt);
-    _ = c.func_800BC2E8(v.g.vs_event_orbitReturnFirstCommand(), 0);
-    _ = c.func_800BC2E8(v.g.vs_event_orbitReturnSecondCommand(), 0);
+    _ = c.vs_event_scriptMoveCameraTrack(v.g.vs_event_orbitReturnFirstCommand(), 0);
+    _ = c.vs_event_scriptMoveCameraTrack(v.g.vs_event_orbitReturnSecondCommand(), 0);
 }

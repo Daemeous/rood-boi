@@ -14,8 +14,8 @@ extern unsigned short* vs_field_findRoomTriggerAtTile(unsigned, unsigned, int);
 extern int vs_field_floorHeightAt(int, int);
 /* The navigation record's pointers (real pointers: the decomp's BATTLE units declare them so too). */
 extern unsigned char *D_800F58C0, *D_800F58CC, *D_800F5908;
-extern unsigned short (*D_800F58D8)[8];
-extern unsigned short *D_800F58C8, *D_800F5910;
+extern unsigned short (*vs_battle_roomNavigationPatrolRoutes)[8];
+extern unsigned short *vs_battle_roomNavigationWaypoints, *vs_battle_roomNavigationRouteGates;
 extern unsigned short (*D_800F58B8)[32];
 extern unsigned short (*D_800F58D0)[32];
 extern void pc_unimplemented(const char*);

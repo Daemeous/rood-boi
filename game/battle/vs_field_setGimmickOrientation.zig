@@ -21,7 +21,7 @@ const GimmickRotation = extern struct {
 
     comptime {
         const Instance = v.D_800F45E0_t;
-        const start = @offsetOf(Instance, "unk18");
+        const start = @offsetOf(Instance, "rotationTicks");
         if (@offsetOf(@This(), "rotationX") != @offsetOf(Instance, "rotationX") - start or
             @offsetOf(@This(), "rotationY") != @offsetOf(Instance, "rotationY") - start or
             @offsetOf(@This(), "rotationZ") != @offsetOf(Instance, "unk28") - start)
@@ -43,7 +43,7 @@ pub fn vs_field_setGimmickOrientation(index: c_int, material: c_int) callconv(.c
     scratch.unk84.vy = psx.conv(i16, @as(c_int, psx.at(table, m +% 1).*) *% 1024);
     scratch.unk84.vz = psx.conv(i16, @as(c_int, psx.at(table, m +% 2).*) *% 1024);
     _ = native_math.vs_core_mathRotationYXZ(@ptrCast(&scratch.unk84), @ptrCast(&obj.unk6C[4]));
-    const rotation: *GimmickRotation = @ptrCast(&obj.unk18);
+    const rotation: *GimmickRotation = @ptrCast(&obj.rotationTicks);
     rotation.rotationTicks = 0;
     rotation.rotationX = 0;
     rotation.rotationY = 0;

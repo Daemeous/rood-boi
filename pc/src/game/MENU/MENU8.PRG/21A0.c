@@ -380,9 +380,9 @@ static int _highlightCharSelection(int cursorState, int column, int row)
     _highlightSelection(x + 128, y + 76, 10, 18);
 
 #ifdef ROOD_PC
-    pc_menu_cursor_hold(PC_MENU_EDGE_RIGHT); /* (the hand in the grid points at no row: it holds the grid's edge) */
+    pc_menu_cursor_hold(PC_LAYER_MENU_RIGHT); /* (the hand in the grid points at no row: it holds the grid's edge) */
     cursorState = vs_mainMenu_renderCursor(cursorState, (x + 112) | ((y + 66) << 16));
-    pc_menu_cursor_hold(0);
+    pc_menu_cursor_hold(PC_LAYER_DEFAULT);
     return cursorState;
 #else
     return vs_mainMenu_renderCursor(cursorState, (x + 112) | ((y + 66) << 16));

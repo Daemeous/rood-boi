@@ -44,7 +44,7 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
     const Boxes = *const fn (*[64]c_int) callconv(.c) c_int;
     var boxes: [64]c_int = undefined;
     const box_count: usize = if (replaced) (if (psx.weak(Boxes, "pc_gim_text_boxes")) |get| @intCast(@max(get(&boxes), 0)) else 0) else 0;
-    const color: c_int = @as(u16, @bitCast(image.unkE));
+    const color: c_int = @as(u16, @bitCast(image.backdropColor));
     if (color != 0) {
         const r = ((color << 3) & 0xF8) * alpha;
         const g = ((color >> 2) & 0xF8) * alpha;

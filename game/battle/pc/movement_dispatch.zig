@@ -10,9 +10,9 @@ pub fn dispatchMovement(state: *ai.vs_battle_aiState, kind: c_int, angle: c_int)
     const index: c_uint = @as(c_uint, state.unk125) *% 2 +% @as(c_uint, @bitCast(kind));
     switch (index) {
         0 => c.vs_battle_aiMoveActorTowardDestinationTile(state, angle),
-        1 => c.func_800E4B70(state, angle),
+        1 => c.vs_battle_aiBeginAiGroundMovement(state, angle),
         2 => c.vs_battle_aiUpdateFlightMovement(state, angle),
-        3 => c.func_800E1238(state, angle),
+        3 => c.vs_battle_aiUpdateFlightDirectionalMovement(state, angle),
         4 => c.vs_battle_aiMoveToRadialDestination(state, angle),
         5 => c.vs_battle_aiMoveAwayFromReference(state, angle),
         else => c.pc_unimplemented("actor movement dispatch index"),

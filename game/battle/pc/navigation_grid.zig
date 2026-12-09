@@ -62,9 +62,9 @@ comptime {
     std.debug.assert(@sizeOf(Grid) == @sizeOf(GridHeader) + 0x1000);
     std.debug.assert(@offsetOf(RoomOptions, "dimensions") == @offsetOf(GridHeader, "unk4"));
     std.debug.assert(@offsetOf(RoomOptions, "defaultActionDelay") == @offsetOf(GridHeader, "unk8"));
-    std.debug.assert(@offsetOf(RoomOptions, "allowsNonSpellActions") == @offsetOf(GridHeader, "unkA"));
+    std.debug.assert(@offsetOf(RoomOptions, "allowsNonSpellActions") == @offsetOf(GridHeader, "allowsNonSpellActions"));
     std.debug.assert(@offsetOf(RoomOptions, "engagementLimit") == @offsetOf(GridHeader, "unkD"));
-    std.debug.assert(@offsetOf(RoomOptions, "flightCeiling") == @offsetOf(GridHeader, "unk14"));
+    std.debug.assert(@offsetOf(RoomOptions, "flightCeiling") == @offsetOf(GridHeader, "flightCeiling"));
 }
 
 /// orig: vs_battle_aiInitializeRoomAiMap (pc/src/navigation.c)
@@ -74,10 +74,10 @@ pub fn buildNavigationGrid() callconv(.c) void {
     // The table slots retain their offsets as sentinel values when section 6 is absent.
     const tables: *allowzero align(2) RoomNavigationSection = @ptrCast(section);
     v.g.D_800F58C0().* = @ptrCast(section);
-    v.g.D_800F58D8().* = @ptrCast(&tables.patrolRoutes);
-    v.g.D_800F58C8().* = @ptrCast(&tables.waypoints);
+    v.g.vs_battle_roomNavigationPatrolRoutes().* = @ptrCast(&tables.patrolRoutes);
+    v.g.vs_battle_roomNavigationWaypoints().* = @ptrCast(&tables.waypoints);
     v.g.D_800F5908().* = @ptrCast(&tables.settings);
-    v.g.D_800F5910().* = @ptrCast(&tables.routeGates);
+    v.g.vs_battle_roomNavigationRouteGates().* = @ptrCast(&tables.routeGates);
     v.g.D_800F58CC().* = @ptrCast(&tables.occupancy);
     const bytes = @sizeOf(Grid);
     const grid: *Grid = @ptrCast(@alignCast(c.vs_main_allocHeap(bytes) orelse {

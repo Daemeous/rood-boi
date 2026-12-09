@@ -8,7 +8,7 @@ vs_scratch	Scratchpad block at 0x1F800000: GPU packet cursor (unk0) and OT point
 _cameraMode	Action phase while vs_battle_execMode == 2: 3 confirm, 4 camera zoom, 5 cast wait, 6 cast flash, 7 wind-down/timing window, 8 re-cast	per-action	
 vs_main_actions	Action table (256): spells, arts, items; name, type, unlocked, hitParams, unk2_0 = has an effect	static (SLUS data)	actions
 vs_gametime_tickspeed	Game-time tick speed (timers scale by it; set to 4 at an action's release)	per-frame	
-vs_effects_package	Current effect file (PFILE) parse target: points at D_800F57A0 or D_800F56C8 (vs_effects_selectEffectResourceContext)	per-effect	
+vs_effects_package	Current effect file (PFILE) parse target: points at vs_effects_secondaryPackage or vs_effects_actionPackage (vs_effects_selectEffectResourceContext)	per-effect	
 vs_battle_aiRoomAiState	Zone navigation record: bounds (minX..maxZ), gates (closedGates, registered), AI entity lists (unk1C, unk20)	per-room	
 vs_battle_execMode	vs_battle_exec's top-level mode (1..12; 2 = normal play, where actions run)	per-mode change	
 vs_battle_aiActorAiStates	Enemy AI entities by actor (depth, height, dead, maxActionCost; actionStatusScore)	per-room	

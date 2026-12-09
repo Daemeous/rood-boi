@@ -367,7 +367,7 @@ static int vk_palette(vk_draw_state* s, const render_camera* cam, const render_t
         for (int c = 0; c < 3; c++) {
             for (int a = 0; a < 3; a++) {
                 double r = w->rotation[a][c];
-                if (pc_vertex_snap) { /* the PS1's: one camera-composed matrix per bone (the camera stage is then the identity) */
+                if (pc_hwc_native_draw_settings()->vertex_snap) { /* the PS1's: one camera-composed matrix per bone (the camera stage is then the identity) */
                     r = 0;
                     for (int k = 0; k < 3; k++)
                         r += (double)cam->rotation[a][k] * w->rotation[k][c];
@@ -378,7 +378,7 @@ static int vk_palette(vk_draw_state* s, const render_camera* cam, const render_t
         }
         for (int a = 0; a < 3; a++) {
             double t = w->translation[a];
-            if (pc_vertex_snap) {
+            if (pc_hwc_native_draw_settings()->vertex_snap) {
                 t = cam->translation[a];
                 for (int k = 0; k < 3; k++)
                     t += (double)cam->rotation[a][k] * w->translation[k];
@@ -483,28 +483,29 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
     s->ubo_alignment = vk.properties.limits.minUniformBufferOffsetAlignment;
     s->ssbo_alignment = vk.properties.limits.minStorageBufferOffsetAlignment;
     native_ubo* u = &s->ubo;
+    const pc_native_draw_settings* settings = pc_hwc_native_draw_settings();
     u->normal_matrix[0][0] = u->normal_matrix[1][1] = u->normal_matrix[2][2] = 1;
     u->perspective = target->perspective;
     u->filtering = target->filtering;
     u->emissive = pc_hw_emissive(NULL);
     u->materials = pc_material_active();
-    u->relief_fade[0] = pc_relief_aniso < 0 ? 0 : pc_relief_aniso, u->relief_fade[1] = pc_relief_footprint < 0 ? 0 : pc_relief_footprint;
+    u->relief_fade[0] = fmaxf(0, settings->relief_aniso), u->relief_fade[1] = fmaxf(0, settings->relief_footprint);
     u->window = target->window;
     u->mask_set = target->mask_set;
     const render_camera* cam = list_projection(list, target, u->projection);
     for (int a = 0; a < 3; a++) {
         for (int b = 0; b < 3; b++)
-            u->cam_rows[a][b] = pc_vertex_snap ? (float)(a == b) : cam->rotation[a][b];
-        u->cam_rows[a][3] = pc_vertex_snap ? 0.0f : cam->translation[a];
+            u->cam_rows[a][b] = settings->vertex_snap ? (float)(a == b) : cam->rotation[a][b];
+        u->cam_rows[a][3] = settings->vertex_snap ? 0.0f : cam->translation[a];
     }
-    u->vertex_snap = pc_vertex_snap;
+    u->vertex_snap = settings->vertex_snap;
     u->offset[0] = cam->ofx, u->offset[1] = cam->ofy;
     for (int i = 0; i < 4; i++)
         u->tint[i] = (float)list->tint[i], u->gain[i] = list_gain[i];
     u->clip_z[0] = 1.0f, u->clip_z[1] = 65536.0f;
     u->objects = list->rules.objects != 0;
     u->zsf3 = list->rules.zsf3;
-    u->surface = list->rules.objects ? 0.75f : 1.0f;
+    u->surface = surface_material(list->rules.objects);
     cutaway_params(list, cam, u->cut_focus, u->cut_scale);
     occlusion_draw occl;
     occlusion_params(list, cam, target->t, &occl);
@@ -545,7 +546,7 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
             memcpy(u->detail, uniforms, sizeof u->detail), memcpy(u->detail_distance, uniforms + 4, sizeof u->detail_distance);
         }
     }
-    u->room_slack[0] = pc_native_room_slack[0], u->room_slack[1] = pc_native_room_slack[1];
+    u->room_slack[0] = settings->room_slack[0], u->room_slack[1] = settings->room_slack[1];
     u->layer_slack = layer_slack(list);
     s->surface_depth = vk_hw.dummy_depth.view;
     s->surface_before = vk_hw.dummy_depth.view;
@@ -710,7 +711,7 @@ static int vk_draw_list(uint32_t id, const render_target* target)
     int layered = list->rules.objects || list->rules.layered;
     if (layered && (!target->object_fbo || !target->surface_depth))
         return -1;
-    if (!layered && pc_native_room_order && target->object_fbo && target->surface_depth)
+    if (!layered && pc_hwc_native_draw_settings()->room_order && target->object_fbo && target->surface_depth)
         return vk_draw_room_ordered(list, target);
     vk_draw_state s;
     const render_camera* cam = vk_begin_draw(&s, list, target);
@@ -753,12 +754,12 @@ static int vk_draw_list(uint32_t id, const render_target* target)
             s.surface_before = before->view;
     }
     /* PS1-ordered objects near the room's surfaces: its order keys. */
-    if (list->rules.objects && target->surface_before && vk_room_keyed == set && pc_native_actor_window > 0) {
+    if (list->rules.objects && target->surface_before && vk_room_keyed == set && pc_hwc_native_draw_settings()->actor_window > 0) {
         const vk_image* key = vk_hw_depth(samples > 1 ? VK_TOKEN_MS_ROOM_KEY : VK_TOKEN_ROOM_KEY);
         const vk_image* room = vk_hw_depth(samples > 1 ? VK_TOKEN_MS_ROOM_ONLY : VK_TOKEN_ROOM_ONLY);
         if (key && room) {
             s.room_key = key->view, s.room_only = room->view;
-            s.ubo.actor_window[0] = pc_native_actor_window;
+            s.ubo.actor_window[0] = pc_hwc_native_draw_settings()->actor_window;
         }
     }
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_native_opaque[set]);

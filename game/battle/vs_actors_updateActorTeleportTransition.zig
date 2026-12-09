@@ -1,14 +1,14 @@
-//! Steps an actor's state machine: its unkB_0 state and the status word at +8 (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c).
+//! Steps an actor's state machine: its reactionState state and the status word at +8 (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c).
 const psx = @import("common").psx;
 const v = @import("views_3A1A0");
 const c = @import("c_3A1A0");
 
 /// orig: vs_actors_updateActorTeleportTransition (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c)
-/// Runs one step of the actor's state machine, dispatching on its unkB_0 state.
+/// Runs one step of the actor's state machine, dispatching on its reactionState state.
 pub fn vs_actors_updateActorTeleportTransition(arg0: ?*v.D_800F4538_t) callconv(.c) void {
     const a = arg0.?;
     const word: *align(1) c_uint = psx.bitsAt(c_uint, &a.unk0._bits_skip, 0);
-    switch (@as(c_int, psx.getBits(&a.unk0, "unkB_0"))) {
+    switch (@as(c_int, psx.getBits(&a.unk0, "reactionState"))) {
         1 => {
             word.* &= 0xFFDF_FFFF;
             _ = c.vs_actors_playActorAnimation(@as(c_int, a.unk0.slot), 0x13, 0, 8);

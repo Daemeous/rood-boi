@@ -14,25 +14,25 @@ pub fn vs_field_updateRoomEffects() callconv(.c) void {
     var i: c_int = 0;
     while (i < @as(c_int, v.g.vs_field_textureEffectCount().*)) : (i +%= 1) {
         const e = &v.g.vs_field_roomEffectInstances()[@as(usize, @intCast(i))];
-        if (e.unk0 != 0 and e.unk1 < 7 and e.unk2 != 0) {
-            const handler: Handler = @ptrCast(v.g.vs_field_textureEffectHandlers()[e.unk1].?);
-            e.unk0 = psx.conv(u8, handler(psx.get(e.unk4)));
+        if (e.isActive != 0 and e.kindOrObjectCount < 7 and e.isUpdateEnabled != 0) {
+            const handler: Handler = @ptrCast(v.g.vs_field_textureEffectHandlers()[e.kindOrObjectCount].?);
+            e.isActive = psx.conv(u8, handler(psx.get(e.currentData)));
         }
     }
 
     i = 0;
     while (i < @as(c_int, v.g.vs_field_roomEffectScriptCount().*)) : (i +%= 1) {
         const e = &v.g.vs_field_roomEffectInstances()[@as(usize, @intCast(i + 64))];
-        if (e.unk0 != 0 and e.unk2 != 0) {
-            e.unk0 = psx.conv(u8, c.vs_field_executeRoomEffectCommands(
-                @ptrCast(@alignCast(psx.get(e.unk4))),
-                @as(c_int, e.unk1),
+        if (e.isActive != 0 and e.isUpdateEnabled != 0) {
+            e.isActive = psx.conv(u8, c.vs_field_executeRoomEffectCommands(
+                @ptrCast(@alignCast(psx.get(e.currentData))),
+                @as(c_int, e.kindOrObjectCount),
                 @ptrCast(e),
             ));
-            if (e.unk0 == 0) {
-                c.vs_main_freeHeap(psx.get(e.unk4));
-                // psx_copy: the raw guest address of unk8 becomes unk4 (same field type, bitwise copy).
-                e.unk4 = e.unk8;
+            if (e.isActive == 0) {
+                c.vs_main_freeHeap(psx.get(e.currentData));
+                // psx_copy: the raw guest address of originalData becomes currentData (same field type, bitwise copy).
+                e.currentData = e.originalData;
             }
         }
     }

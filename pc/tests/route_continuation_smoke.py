@@ -4,7 +4,7 @@
 The path an enemy takes after it has used one of a room's links (a gate,
 byte 0x19B of its AI state, set by vs_battle_aiResolveNavigationAreaRoute; the room records held
 gates in byte 0xE of vs_battle_aiRoomAiState). Its next movement command for priority
-state 0 (vs_battle_aiMoveActorTowardDestinationTile / func_800E4B70, or the route records of
+state 0 (vs_battle_aiMoveActorTowardDestinationTile / vs_battle_aiBeginAiGroundMovement, or the route records of
 vs_battle_aiUpdateActorNavigationOverrides) continues the route through the link; on ordinary ground it
 releases the gate. The port used to stop there ("[UNIMPLEMENTED] actor route
 continuation L800DF8A4").
@@ -12,7 +12,7 @@ continuation L800DF8A4").
 Continues a copy of the card's save, warps with enemies (no scripts) to the
 Wine Guild Hall (zone 9 room 5, one of the few rooms with links), marks
 gate 3 held by every enemy and in the room, and plays: the enemies whose
-movement runs through vs_battle_aiMoveActorTowardDestinationTile/func_800E4B70 continue the route
+movement runs through vs_battle_aiMoveActorTowardDestinationTile/vs_battle_aiBeginAiGroundMovement continue the route
 (pc_route_continuations counts it), release the gate (state byte 0x19B 0,
 far end 0x19C -1, room bit 3 clear), and the game goes on.
 

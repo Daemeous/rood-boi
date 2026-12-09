@@ -562,7 +562,7 @@ Why the 301 are pinned (each counted once, in this order; `lp64_imports.json` sa
   its address: the array may run into it. An unsized array moves only together with the imports that follow
   it, as one native region with the guest layout (each region starts at the guest address's alignment: a
   member keeps its low address bits), each member after an array extended to the next import (the bytes
-  between labels are read through the table's base). An import declared with different sizes (D_800E909C:
+  between labels are read through the table's base). An import declared with different sizes (vs_actors_sheathedWeaponAnimationBases:
   `u_char []` here, `vs_actors_TextureAnimationKey [][28]` there; 11 imports) stays: the labels after it lie inside a larger
   table, and moving it with the extent of the next label dropped Ashley's mouth texture in the story scenes.
 - 121 are in the plug-in slot: the link places each in `pc_plugin_slot` (see T10), not at its PS1 address.
@@ -580,7 +580,7 @@ What the original data really points into (a scan of every PRG, BIN and the main
 that fall in an import's range): 116 imports are pointed at by game data and must stay at their
 address while the file's bytes are loaded as they are: 6 in the main program (`_trig_table`,
 `vs_main_inventoryIndices`, `StCdIntrFlag`, ...), 27 in the BATTLE/ENDING slot (tables in the BATTLE and
-ENDING files: `_saveMenuBg_clut`, `_uiTable`, `_menuCopyright`, `D_800F591C` with 114 pointers, ...), 83 in the effect plug-in slot (each plug-in's tables, the highest counts in PLG045,
+ENDING files: `_saveMenuBg_clut`, `_uiTable`, `_menuCopyright`, `vs_battle_aiOrbitHeightOffset` with 114 pointers, ...), 83 in the effect plug-in slot (each plug-in's tables, the highest counts in PLG045,
 PLG049 and PLG057). The scan covers the program and every overlay file, not other data files. No test or tool reads a
 moved global by a literal address (a grep of `pc/`, `game/` and the tests for each moved address found
 none; `ending_smoke.py` reads ENDING's globals by address, and those stay).

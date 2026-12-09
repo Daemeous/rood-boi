@@ -22,6 +22,7 @@
 /* (plain C types: the game's own headers, which do not have stdint.h, include it) */
 
 #include "present_path.h"
+#include "view.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -59,30 +60,16 @@ enum {
     PC_ITEM_OFFSET = 512, /* drawing area: x[1], y[1] is also the draw offset (GP0 E5) it sets */
     PC_ITEM_SPAN = 8192,     /* `span` is the shape of the scanline fill this line is a row of (pc_frame_span) */
     PC_ITEM_WIRE = 32768,    /* line: `wire` is its ends unrounded (screen pixels before the drawing offset: x0, y0, x1, y1), drawn from them as a thin line (ui_wire_width) */
-    PC_ITEM_ANCHORED = 2048, /* `anchor` is the widescreen anchor it draws with (pc_frame_anchor) */
+    PC_ITEM_ANCHORED = 2048, /* `anchor` is the viewport layer it draws with */
     PC_ITEM_OPACITY = 4096,  /* `opacity` (0..256) is how opaque it draws (pc_frame_opacity) */
     PC_ITEM_FADE = 16384,    /* `fade_y`, `fade_a`: its opacity runs from fade_a[0] at screen line fade_y[0] to fade_a[1] at fade_y[1] (pc_frame_fade) */
     PC_ITEM_BEFORE = 256  /* textured polygon: `before` is the draw mode (GP0 E1) set before it, whose dither and display bits it
                            * draws with (its own page word sets the rest) */
 };
 
-/* Coordinate spaces for native scene and cutscene layers, stored in the item's placement byte.
- * The low values remain available for saved items with classic layout anchors. */
-typedef enum {
-    PC_LAYER_DEFAULT = 0,
-    PC_LAYER_COVER_IMAGE = 8,
-    PC_LAYER_WORLD,
-    PC_LAYER_VIEW_PIXELS,
-    PC_LAYER_CENTERED_IMAGE,
-    PC_LAYER_PROJECTED,
-    PC_LAYER_SLIDING_MENU,
-    PC_LAYER_MENU_LEFT,
-    PC_LAYER_MENU_RIGHT,
-    PC_LAYER_MENU_CENTER,
-    PC_LAYER_MINIMAP,
-} pc_view_layer;
 void pc_frame_view_layer(int first, pc_view_layer layer);
-void pc_frame_view_menu_edge(int first, int edge);
+void pc_frame_view_layer_range(int first, int end, pc_view_layer layer);
+int pc_frame_layer_recorded(pc_view_layer layer);
 int pc_frame_wipe_span(int edges[2]);
 
 /* The draw mode a tile, a sprite or an untextured polygon draws with, from a
@@ -119,7 +106,7 @@ typedef struct {
     int native_first, native_count; /* PC_ITEM_NATIVE, translucent: its entries */
     unsigned short after;     /* PC_ITEM_AFTER: the draw mode word's bits */
     unsigned short before;    /* PC_ITEM_BEFORE: likewise */
-    unsigned char anchor;     /* PC_ITEM_ANCHORED: viewport layer or classic placement */
+    unsigned char anchor;     /* PC_ITEM_ANCHORED: viewport layer */
     unsigned short opacity;   /* PC_ITEM_OPACITY */
     float fade_y[2];          /* PC_ITEM_FADE: the two screen lines (draw coordinates, fractions of a pixel too) the opacity is given at */
     unsigned char fade_a[2];  /* PC_ITEM_FADE: the opacity (0..255) at each; past them the nearer one's */
@@ -130,7 +117,7 @@ typedef struct {
     float wire[4];            /* PC_ITEM_WIRE */
     float span[5];            /* PC_ITEM_SPAN: the row's length (x1 - x0) and how its ends join the rows above and below: top left, top right, bottom left, bottom right */
 } pc_item;
-int pc_frame_item_placement(const pc_item* item);
+pc_view_placement pc_frame_item_placement(const pc_item* item);
 
 /* The line item `it` takes the ends set by pc_frame_wire_next (if any). */
 void pc_frame_wire_take(pc_item* it);
@@ -321,9 +308,6 @@ int pc_frame_order(int first, int count, int unplaced, int* out, int max);
  * primitive; a polygon that carries its page has no mode packet). The payload words of packet k go to words[k] (at most 16),
  * how many in lengths[k]; returns the number of packets. */
 int pc_frame_lower(int index, unsigned words[3][16], int lengths[3]);
-/* Widescreen: items [first, end) anchored as pc_hw_anchor_packets does a range of packets (their lowered packets have
- * a stable address per index). */
-void pc_frame_anchor(int first, int end, int anchor);
 /* Phase lists (draw_items.c): the tick's items [first, end) of an element the classic draw animates are phase `phases` of its lists (the call
  * returns the element's number, 0: none); the items [first, count) just built (host-side, for the phase: a list the draw function evaluated at
  * phase / phases of the way from the previous game frame) are kept by pc_frame_variant_take, and drawn tagged with their phase where the tick's
@@ -352,8 +336,9 @@ void pc_frame_immediate(int first);
 /* The items from `first` on, a run (pc_frame_run_end), drawn at once in the order the run made them, as one packet through DrawPrim, then
  * given back. */
 void pc_frame_immediate_run(int first);
-/* The anchor (PC_ANCHOR_*, widescreen.h; -1 none) of what is drawn at once from here on, until the next hold. */
-void pc_frame_immediate_hold(int anchor);
+/* Place immediate draws until the next hold. PC_LAYER_DEFAULT clears it. */
+void pc_frame_hold_layer(pc_view_layer layer);
+pc_view_placement pc_frame_immediate_placement(void);
 /* Words the game wrote that are no item (a code the colour overflowed into): drawn as they are, as one packet. */
 void pc_frame_immediate_words(const unsigned* words, int n);
 /* The packet's last primitive's first word (the command word ui_text keys on), the packet built as pc_frame_immediate draws it. */
@@ -407,8 +392,9 @@ void pc_frame_restyle(int first, int count, int mode, int clut, int semi);
  * item too (a printer with nothing to print still set its draw mode). */
 void pc_frame_group(int first, int count);
 void pc_frame_mode_item(int depth, int mode);
-/* The runs a marker placed in [start, end) of packet memory are anchored as that range is (pc_hw_anchor_packets). */
-void pc_frame_anchor_markers(const void* start, const void* end, int anchor);
+/* The next marker index, and placement for the item runs submitted since that index. */
+int pc_frame_marker_count(void);
+void pc_frame_view_layer_markers(int first, pc_view_layer layer);
 /* Items [first, end) drawn with an opacity that runs down the screen: `a0` (0..255) at line `y0`, `a1` at line `y1`, linearly between
  * and the nearer one's beyond, by each vertex's own line (a menu list's end rows fading out: setting menu_fade). Over the item's own
  * opacity. The hardware path's 2D opacity (draw_items.h pc_frame_opacity), one value to a vertex. */
@@ -473,6 +459,7 @@ void pc_frame_span(int item, int length, float top_left, float top_right, float 
 void pc_frame_move(unsigned* packet, const short* rect, int x, int y);
 /* The frame's serial: the classic UI's presenters keep what they read from one game frame for the next, and the frames built are counted. */
 unsigned pc_frame_serial(void);
+void pc_frame_restore_placement(void); /* normalize the restored in-flight frame's saved placements */
 void pc_frame_restored(void); /* the game's state was put back: the presenters' records of the frame before are not this frame's */
 /* Draws the frame's items in order: what DrawOTag did for a table. */
 void pc_frame_draw(void);

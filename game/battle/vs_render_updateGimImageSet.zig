@@ -74,15 +74,15 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
                 switch (current.imageTable[2]) {
                     0 => {
                         psx.setBits(current, "unk0_2", 0);
-                        current.unkE = psx.conv(i16, psx.at(data, count +% j *% 16).*);
+                        current.backdropColor = psx.conv(i16, psx.at(data, count +% j *% 16).*);
                     },
                     1 => {
                         psx.setBits(current, "unk0_2", 1);
-                        current.unkE = psx.conv(i16, psx.at(data, count +% 64).*);
+                        current.backdropColor = psx.conv(i16, psx.at(data, count +% 64).*);
                     },
                     2 => {
                         psx.setBits(current, "unk0_2", 1);
-                        current.unkE = psx.conv(i16, psx.at(data, count +% 320).*);
+                        current.backdropColor = psx.conv(i16, psx.at(data, count +% 320).*);
                         psx.setBits(current, "unk0_12", 1);
                         c.vs_battle_renderImage(((width +% 512) | 0x1FF0000), psx.at(data, count +% 320), 0x10100);
                     },

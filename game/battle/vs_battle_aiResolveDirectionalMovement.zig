@@ -22,7 +22,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
     if ((state.movementFlags.raw & 1) != 0) {
         const action = c.vs_battle_aiFollowObstacleDetour(@ptrCast(state), @ptrCast(approachTest), mask);
         if (action < 0) {
-            c.func_800E4BB8(@ptrCast(state));
+            c.vs_battle_aiRebuildMovementFlags(@ptrCast(state));
             c.vs_battle_aiRecoverMovement(@ptrCast(state));
             return;
         }
@@ -55,7 +55,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
     if (distance >= quadrant) {
         distance = quadrant;
     }
-    point.raw = c.func_800E49D8(@ptrCast(state), point.raw, nearest, distance);
+    point.raw = c.vs_battle_aiFindClimbTarget(@ptrCast(state), point.raw, nearest, distance);
     if (point.raw != 0) {
         point._bytes[1] = 0;
         state.next.movementPosition = point;
@@ -81,8 +81,8 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
                         return;
                     }
                     if (first != 0) {
-                        if (c.func_800E47E4(@ptrCast(state), first) != 0 and
-                            c.func_800E4180(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
+                        if (c.vs_battle_aiIsTileBehindActorTarget(@ptrCast(state), first) != 0 and
+                            c.vs_battle_aiRequestActorCry(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
                         state.next.movementPosition.raw = first;
                         c.vs_battle_aiIssueActorCommand(@ptrCast(state), 14);
                         return;
@@ -120,8 +120,8 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
                 return;
             }
             if (second != 0) {
-                if (c.func_800E47E4(@ptrCast(state), second) != 0 and
-                    c.func_800E4180(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
+                if (c.vs_battle_aiIsTileBehindActorTarget(@ptrCast(state), second) != 0 and
+                    c.vs_battle_aiRequestActorCry(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
                 state.next.movementPosition.raw = second;
                 c.vs_battle_aiIssueActorCommand(@ptrCast(state), 14);
                 return;
@@ -172,8 +172,8 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
             return;
         }
         if (third != 0) {
-            if (c.func_800E47E4(@ptrCast(state), third) != 0 and
-                c.func_800E4180(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
+            if (c.vs_battle_aiIsTileBehindActorTarget(@ptrCast(state), third) != 0 and
+                c.vs_battle_aiRequestActorCry(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
             state.next.movementPosition.raw = third;
             c.vs_battle_aiIssueActorCommand(@ptrCast(state), 14);
             return;

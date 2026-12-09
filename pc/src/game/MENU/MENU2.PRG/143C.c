@@ -169,7 +169,7 @@ static int _battleAbilityUnlocked(int initialize)
 
         ++vs_main_artsStatus.kills.battleAbilitiesUnlocked;
 
-        memset(vs_menu_frameworkMenuMemory.unk34, 0, sizeof vs_menu_frameworkMenuMemory.unk34);
+        memset(vs_menu_frameworkMenuMemory.abilityUnlockCursors, 0, sizeof vs_menu_frameworkMenuMemory.abilityUnlockCursors);
 
         remainingChainAbilityCount = 0;
 

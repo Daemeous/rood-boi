@@ -21,6 +21,7 @@ typedef struct {
 #ifdef __cplusplus
 extern "C" {
 #endif
+void pc_scene_studio_room(const void* data, unsigned length);
 const scene_triangle* pc_scene_triangle_data(int* count);
 /* The room geometry block last captured while it is still the game's loaded
  * room (vs_battle_roomData), and its size in bytes; NULL while a room loads

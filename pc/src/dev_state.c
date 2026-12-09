@@ -233,7 +233,7 @@ typedef struct {
 _Static_assert(__builtin_offsetof(gimmick_state_record, motionFlags) == 8, "gimmick motion flags");
 _Static_assert(__builtin_offsetof(gimmick_state_record, supportFlags) == 12, "gimmick support flags");
 _Static_assert(__builtin_offsetof(gimmick_state_record, parent) ==
-    __builtin_offsetof(D_800F45E0_t, unk12), "gimmick parent");
+    __builtin_offsetof(D_800F45E0_t, parent), "gimmick parent");
 _Static_assert(__builtin_offsetof(gimmick_state_record, positionX) ==
     __builtin_offsetof(D_800F45E0_t, positionX), "gimmick position");
 _Static_assert(__builtin_offsetof(gimmick_state_record, transformAndBones) ==
@@ -259,12 +259,14 @@ static void effect_nodes(struct json* j)
         if (j->p + 8192 > j->end)
             break;
         j->p += sprintf(j->p, "{");
-        F(j, n, unk8); F(j, n, unk9); put(j, "unkA", n->cursor); /* the key keeps the old name: build_compare compares it across builds */
-        put(j, "word14", *(unsigned*)(n->unk10 + 4));
+        /* Keep the existing JSON keys for build_compare across builds. */
+        put(j, "unk8", (long)n->particleCount); put(j, "unk9", (long)n->priority);
+        put(j, "unkA", n->cursor);
+        put(j, "word14", *(unsigned*)(n->registers + 4));
         for (int i = 0; i < 4; ++i)
-            j->p += sprintf(j->p, "\"unk10_%d\":%d,", i, n->unk10[i]);
+            j->p += sprintf(j->p, "\"unk10_%d\":%d,", i, n->registers[i]);
         for (int i = 0; i < 16; ++i) {
-            func_800CE714_t2_2* e = &n->unk1C[i];
+            func_800CE714_t2_2* e = &n->transforms[i];
             j->p += sprintf(j->p, "\"entry%d\":\"%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%llx,%llx\",", i, e->unk0, e->unk4,
                 e->unk8, e->unkC, e->unk10, e->unk14, e->unk18, e->unk1C, e->unk20, e->unk24, e->unk28, e->unk2C,
                 e->unk30, e->unk34, e->unk35, e->unk36, e->unk37, e->unkBE, fnv(&e->unk38, sizeof e->unk38 + sizeof e->unk58),
@@ -273,7 +275,7 @@ static void effect_nodes(struct json* j)
         put(j, "t3a", n->context.effectId); put(j, "t3b", n->context.unk3A); put(j, "t3c", n->context.unk3C);
         j->p += sprintf(j->p, "\"particles\":[");
         int k = 0;
-        for (func_800D2904_t* p = n->unk18; p && k < 96 && pc_game_pointer_ok(p, sizeof *p); p = p->next, ++k) {
+        for (func_800D2904_t* p = n->particles; p && k < 96 && pc_game_pointer_ok(p, sizeof *p); p = p->next, ++k) {
             if (j->p + 512 > j->end)
                 break;
             j->p += sprintf(j->p, "\"%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%llx,%u,%d,%d,%d,%d,%d,%d\",",
@@ -305,8 +307,15 @@ void pc_rpc_battle_state(char* out, unsigned size)
         j.p += sprintf(j.p, "{");
         if (a) {
             j.p += sprintf(j.p, "\"actor\":{");
-            F(&j, a, id); F(&j, a, unk8); F(&j, a, unk9); F(&j, a, unkA); F(&j, a, unkB); F(&j, a, unkC);
-            put(&j, "unk10", a->unk10.s32); F(&j, a, unk14); F(&j, a, unk18); F(&j, a, subType); F(&j, a, unk1C);
+            F(&j, a, id);
+            put(&j, "unk8", (long)a->commandState);
+            put(&j, "unk9", (long)a->commandOpcode);
+            put(&j, "unkA", (long)a->commandTarget);
+            F(&j, a, unkB);
+            put(&j, "unkC", (long)a->commandArg0);
+            put(&j, "unk10", a->commandArg1.s32);
+            put(&j, "unk14", (long)a->commandArg2);
+            F(&j, a, unk18); F(&j, a, subType); F(&j, a, unk1C);
             F(&j, a, weaponDrawn); F(&j, a, defeated); put(&j, "flags30", a->flags30.raw); F(&j, a, unk34);
             F(&j, a, unk38); F(&j, a, unk40);
             const vs_battle_actor2* t = vs_battle_actorStats(a);

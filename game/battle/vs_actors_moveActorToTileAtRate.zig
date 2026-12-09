@@ -21,7 +21,7 @@ pub fn vs_actors_moveActorToTileAtRate(arg0: c_int, arg1: ?*v.func_8006EBF8_t_fi
 
         c.vs_actors_setActorYawTurn(arg0, psx.conv(i16, angle), 0);
 
-        psx.setBits(actor, "unk5AC_0", 0);
+        psx.setBits(actor, "routePhase", 0);
         actor.unk0.currentTileX = psx.getBits(arg1.?, "unk0_0");
         actor.unk0.unk5D = psx.getBits(arg1.?, "unk0_8");
         actor.unk0.currentTileZ = psx.getBits(arg1.?, "unk0_16");
@@ -50,7 +50,7 @@ pub fn vs_actors_moveActorToTileAtRate(arg0: c_int, arg1: ?*v.func_8006EBF8_t_fi
             actor.routeTarget.pad = psx.conv(i16, @as(c_int, psx.getBits(arg1.?, "unk0_24")) *% 16);
         }
 
-        psx.setBits(actor, "unk5AC_0", 1);
+        psx.setBits(actor, "routePhase", 1);
         psx.setBits(actor, "routeUsesDuration", 0);
     }
 }

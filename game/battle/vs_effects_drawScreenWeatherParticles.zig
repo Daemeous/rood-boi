@@ -36,7 +36,7 @@ const WeatherParticle = extern struct {
 pub fn vs_effects_drawScreenWeatherParticles() callconv(.c) void {
     const scratch = v.g.vs_scratch();
     const screenWeatherFade = v.g.vs_field_screenWeatherFade();
-    const backgroundReference = v.g.D_800F1CE0();
+    const backgroundReference = v.g.vs_field_backgroundReferenceVectors();
     const weatherParameters = v.g.vs_field_weatherParameters();
 
     const view = gte.viewOf(&v.g.vs_view().viewMatrix, gte.no_screen);

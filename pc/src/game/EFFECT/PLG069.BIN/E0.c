@@ -11,10 +11,10 @@
 #define VS_TRAIL_INIT_FUNCTION func_800FB278
 #define VS_TRAIL_UPDATE_FUNCTION func_800FB3F0
 #define VS_TRAIL_RENDER_FUNCTION func_800FB57C
-#define VS_TRAIL_DISPATCH_FUNCTION func_800FBFCC
+#define VS_TRAIL_DISPATCH_FUNCTION vs_effects_plg069UpdateNinePointTrail
 #define VS_TRAIL_CORNER_STATE vs_effects_plg069TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails9.h"
 
-#define VS_TILED_RING_FUNCTION func_800FC50C
+#define VS_TILED_RING_FUNCTION vs_effects_plg069UpdateTiledRing
 #define VS_TILED_RING_COLORS D_800FD4D8
 #include "pc/src/game/EFFECT/tiledRings.h"

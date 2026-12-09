@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// else its unk10 below 0x40 hands the loot after it to vs_menu_frameworkOpenLootEntryMenu, from 0x40 up the item unk10 - 0x40 to
 /// vs_menu_frameworkOpenChestStorageMenu, then vs_field_pauseFieldForMenu.
 pub fn vs_field_openChestContents() callconv(.c) void {
-    const kind: c_int = psx.get(v.g.vs_field_interactionFocus().unk0).?.keyOrSigil;
+    const kind: c_int = psx.get(v.g.vs_field_interactionFocus().triggerRecord).?.keyOrSigil;
     v.g._cameraMode().* = 3;
     if (kind != 0) {
         // Uninitialised in the original when kind is not 1..3 (no default case).
@@ -19,12 +19,12 @@ pub fn vs_field_openChestContents() callconv(.c) void {
             3 => message = 3,
             else => {},
         }
-        c.vs_battle_displaySceneMessage(message, psx.get(v.g.vs_field_interactionFocus().unk0).?.unkE, 1);
+        c.vs_battle_displaySceneMessage(message, psx.get(v.g.vs_field_interactionFocus().triggerRecord).?.unkE, 1);
         c.vs_field_pauseFieldForInteractionDialog();
     } else {
-        const item = psx.get(v.g.vs_field_interactionFocus().unk0).?.linkedLockIndex;
+        const item = psx.get(v.g.vs_field_interactionFocus().triggerRecord).?.linkedLockIndex;
         if (item < 0x40) {
-            c.vs_menu_frameworkOpenLootEntryMenu(@ptrCast(psx.at(psx.get(v.g.vs_field_interactionFocus().unk0).?, 1)));
+            c.vs_menu_frameworkOpenLootEntryMenu(@ptrCast(psx.at(psx.get(v.g.vs_field_interactionFocus().triggerRecord).?, 1)));
         } else {
             c.vs_menu_frameworkOpenChestStorageMenu(@as(c_int, item) -% 0x40);
         }

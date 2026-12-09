@@ -49,7 +49,7 @@ pub fn vs_actors_anchorPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
         arg2.?.vy = psx.conv(i16, @as(c_int, arg2.?.vy) +% v0);
         return 0;
     } else {
-        v0 = c.func_800A152C(arg0, arg1, 0);
+        v0 = c.vs_actors_findBoneIndex(arg0, arg1, 0);
 
         if (v0 < 0) {
             return v0;

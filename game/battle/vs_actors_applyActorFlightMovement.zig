@@ -8,7 +8,7 @@ const c = @import("c_38C1C");
 /// Advances an actor by its velocity, sets its flag bit 21, and picks its movement animation.
 pub fn vs_actors_applyActorFlightMovement(actor: ?*v.D_800F4538_t) callconv(.c) void {
     const a = actor.?;
-    const speed: c_int = psx.conv(c_int, a.turnState.unk8);
+    const speed: c_int = psx.conv(c_int, a.turnState.distance);
 
     const dvx: c_int = @divTrunc(@as(c_int, a.turnState.step.vx) *% speed, 0x1000000);
     const dvy: c_int = @divTrunc(@as(c_int, a.turnState.step.vy) *% speed, 0x1000000);
@@ -25,7 +25,7 @@ pub fn vs_actors_applyActorFlightMovement(actor: ?*v.D_800F4538_t) callconv(.c) 
     const flags = psx.bitsAt(u32, &a.unk0._bits_skip, 0);
     flags.* |= 0x200000;
 
-    c.vs_actors_turnActorToOverTime(a.unk0.slot, a.turnState.unk6, 12);
+    c.vs_actors_turnActorToOverTime(a.unk0.slot, a.turnState.facing, 12);
 
     var animation: c_int = 1;
     if (speed > 0) {

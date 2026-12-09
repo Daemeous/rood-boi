@@ -122,9 +122,9 @@ void vs_menu_frameworkResetActorPreviewPose(void)
     temp_s0->unk5B0_4 = 0;
     vs_actors_recordAppearance(temp_s0)->instance.skip = 0;
     vs_actors_recordAppearance(temp_s0)->instance.unk9_7 = 0;
-    sp10.unk0 = -1;
-    sp10.unk1 = -1;
-    sp10.unk2 = -1;
+    sp10.red = -1;
+    sp10.green = -1;
+    sp10.blue = -1;
 
     sp18.unk0_0 = 2;
     sp18.unk0_8 = 254;
@@ -137,9 +137,9 @@ void vs_menu_frameworkResetActorPreviewPose(void)
         vs_actors_recordAppearance(vs_actors_actorRecords[16])->instance.skip = 0;
     }
 
-    sp10.unk0 = 0;
-    sp10.unk1 = 0;
-    sp10.unk2 = 0;
+    sp10.red = 0;
+    sp10.green = 0;
+    sp10.blue = 0;
 
     vs_actors_setActorFadeParameters(1, &sp10);
     vs_actors_setActorTint(1, 0);
@@ -268,10 +268,10 @@ static int vs_field_measureTileStack(int arg0, int arg1, int* arg2)
     for (i = 0; i < 16; ++i) {
         D_800F45E0_t* temp_v1 = var_t0[i];
         if ((var_t0[i] != 0)
-            && ((((!var_t0[i]->unk8_0) && (!temp_v1->unk9_0)) && (temp_v1->unk1A == 0))
-                && (temp_v1->unk5C == arg0))
-            && (temp_v1->unk5E == arg1)) {
-            if (temp_v1->unk6C[8].unk0_4 == 2) {
+            && ((((!var_t0[i]->unk8_0) && (!temp_v1->unk9_0)) && (temp_v1->mode == 0))
+                && (temp_v1->tileX == arg0))
+            && (temp_v1->tileZ == arg1)) {
+            if (temp_v1->unk6C[8].stackState == 2) {
                 ret = 1;
             } else {
                 var_t2 -= 0x80;
@@ -294,7 +294,7 @@ static int vs_field_isGimmickWithinHeightBand(int arg0, int arg1, int arg2)
         D_800F45E0_t* temp_v1 = var_t0[i];
 
         if (var_t0[i] && !var_t0[i]->unk8_0 && !temp_v1->unk9_0
-            && (temp_v1->unk5C == arg0) && (temp_v1->unk5E == arg1)
+            && (temp_v1->tileX == arg0) && (temp_v1->tileZ == arg1)
             && (temp_v1->positionY >= arg2) && (new_var >= temp_v1->positionY)) {
             return 1;
         }
@@ -338,7 +338,7 @@ void vs_menu_frameworkResetAshleyEquipmentPose(void)
     temp_s1->unk5AC_20 = 0;
     /* the animation table's identity (actor_animation.zig compares it); only its low 32 bits are kept */
     appearance->animationTableToken = (int)(__UINTPTR_TYPE__)vs_actors_findActorAnimationHeader(temp_s1, i_2, &sp10);
-    appearance->animationRecord = D_800F49DC;
+    appearance->animationRecord = vs_actors_lastResolvedSequenceIndex;
     appearance->animationFrameCount = *sp10;
 
     vs_actors_initializeActorAnimationPose(temp_s1, &temp_s1->pose);

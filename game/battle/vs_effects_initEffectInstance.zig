@@ -10,17 +10,17 @@ pub fn vs_effects_initEffectInstance(src_block: ?*v.vs_effects_EffectSpawnReques
     const dst = dst_block.?;
 
     psx.put(&dst.previous, psx.get(src.parent));
-    dst.unk8 = 0;
-    dst.unk9 = psx.conv(u8, src.priority);
+    dst.particleCount = 0;
+    dst.priority = psx.conv(u8, src.priority);
     dst.cursor = psx.conv(u16, src.scriptOffset);
-    dst.unkC = src.script;
-    @as(*align(1) i32, @ptrCast(&dst.unk10)).* = 0;
-    psx.setBits(dst, "unk14_0", src.token);
-    psx.put(&dst.unk18, null);
-    psx.setBits(dst, "unk14_11", 0);
-    psx.setBits(dst, "unk14_16", 0);
+    dst.script = src.script;
+    @as(*align(1) i32, @ptrCast(&dst.registers)).* = 0;
+    psx.setBits(dst, "token", src.token);
+    psx.put(&dst.particles, null);
+    psx.setBits(dst, "childCount", 0);
+    psx.setBits(dst, "frame", 0);
 
-    for (&dst.unk1C) |*entry| {
+    for (&dst.transforms) |*entry| {
         const transform: *align(1) v.effectTransformState = @ptrCast(entry);
         transform.flags = 0;
         transform.rotation[2] = 0;

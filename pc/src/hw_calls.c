@@ -22,6 +22,8 @@ extern unsigned pc_hw_native_texture_now(void);
 extern const float* pc_hw_casters_now(int*, int*);
 extern const void* pc_hw_caster_surfaces_now(void);
 extern size_t pc_hw_caster_surface_size(void);
+extern int pc_hw_photo_needs_frame_now(void);
+extern int pc_hw_photo_has_displayed_room_now(void);
 extern int pc_hw_photo_prepare_now(int require_scene);
 extern void pc_hw_photo_drop_now(void);
 extern int pc_hw_photo_mark_now(void);
@@ -88,6 +90,7 @@ int pc_hw_redraw_present(void)
 static void set_scale_call(void* p) { int_args* a = p; a->result = pc_hw_set_scale_now(a->value); }
 int pc_hw_set_scale(int scale)
 {
+    pc_hwc_sync_settings();
     int_args a = { scale, 0 };
     call(set_scale_call, &a);
     return a.result;
@@ -175,6 +178,7 @@ int pc_hw_present_menu_model(void)
 static void detail_view_call(void* p) { pc_hw_detail_view_now(((int_args*)p)->value); }
 void pc_hw_detail_view(int on)
 {
+    pc_hwc_sync_settings();
     int_args a = { on, 0 };
     call(detail_view_call, &a);
 }
@@ -300,6 +304,7 @@ typedef struct {
     const photo_view* view;
     int require_scene;
 } photo_args;
+extern int pc_hw_photo_studio_textures_now(void);
 static void photo_call(void* p)
 {
     photo_args* a = p;
@@ -309,6 +314,9 @@ static void photo_call(void* p)
     case 2: a->result = pc_hw_photo_mark_now(); break;
     case 3: a->result = pc_hw_photo_restore_now(); break;
     case 4: a->result = pc_hw_photo_present_now(a->view); break;
+    case 5: a->result = pc_hw_photo_studio_textures_now(); break;
+    case 6: a->result = pc_hw_photo_needs_frame_now(); break;
+    case 7: a->result = pc_hw_photo_has_displayed_room_now(); break;
     }
 }
 static int photo(int op)
@@ -323,15 +331,48 @@ int pc_hw_photo_prepare(int require_scene)
     call(photo_call, &a);
     return a.result;
 }
+int pc_hw_photo_needs_frame(void) { return photo(6); }
+int pc_hw_photo_has_displayed_room(void) { return photo(7); }
 void pc_hw_photo_drop(void) { photo(1); }
 int pc_hw_photo_mark(void) { return photo(2); }
 int pc_hw_photo_restore(void) { return photo(3); }
+int pc_hw_photo_studio_textures(void) { return photo(5); }
 int pc_hw_photo_present(const photo_view* view)
 {
     photo_args a = { .op = 4, .view = view };
     call(photo_call, &a);
     return a.result;
 }
+
+typedef struct {
+    const render_camera* camera;
+    const uint32_t* lists;
+    unsigned background;
+    int result;
+} photo_studio_args;
+static void photo_studio_call(void* data)
+{
+    photo_studio_args* a = data;
+    a->result = pc_hw_photo_studio_now(a->camera, a->lists, a->background);
+}
+int pc_hw_photo_studio(const render_camera* camera, const uint32_t lists[4], unsigned background)
+{
+    photo_studio_args a = { camera, lists, background, 0 };
+    call(photo_studio_call, &a);
+    return a.result;
+}
+
+extern void pc_hw_photo_rewind_mark_now(void);
+extern void pc_hw_photo_rewind_restore_now(void);
+extern void pc_hw_photo_rewind_drop_now(void);
+
+static void photo_rewind_mark_call(void* unused) { (void)unused; pc_hw_photo_rewind_mark_now(); }
+static void photo_rewind_restore_call(void* unused) { (void)unused; pc_hw_photo_rewind_restore_now(); }
+static void photo_rewind_drop_call(void* unused) { (void)unused; pc_hw_photo_rewind_drop_now(); }
+
+void pc_hw_photo_rewind_mark(void) { call(photo_rewind_mark_call, NULL); }
+void pc_hw_photo_rewind_restore(void) { call(photo_rewind_restore_call, NULL); }
+void pc_hw_photo_rewind_drop(void) { call(photo_rewind_drop_call, NULL); }
 
 /* A restored timeline forgets the registrations the abandoned one made (the producer's: here) and the text the renderer held back. */
 static void forget_call(void* p) { (void)p; pc_hw_forget_timeline_now(); }

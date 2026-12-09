@@ -20,7 +20,7 @@ pub fn vs_battle_aiRefreshActionCandidateReadiness(state: ?*v.vs_battle_aiState)
             @as(c_int, psx.getBits(entry, "threshold")) <= @as(c_int, v.g.vs_battle_aiRoomAiState().*.?.unk18))
         {
             const targetId: c_int = @as(c_int, psx.getBits(entry, "targetId"));
-            if (c.func_800E4CF4(@ptrCast(st), @ptrCast(entry), targetId) == 0 or
+            if (c.vs_battle_aiCanAiActionAffectActor(@ptrCast(st), @ptrCast(entry), targetId) == 0 or
                 c.vs_battle_aiRefreshAiActionUsability(
                     @ptrCast(st),
                     @as(c_int, psx.getBits(entry, "row")),

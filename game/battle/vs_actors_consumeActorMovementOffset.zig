@@ -9,51 +9,51 @@ pub fn vs_actors_consumeActorMovementOffset(arg0: ?*v.vs_battle_actor, arg1: ?*v
     const actor = arg0.?;
     const vec = arg1.?;
 
-    if (actor.unkC < 0) {
-        if (actor.unkC >= -0x7FFF) {
-            vec.vx = psx.conv(i16, @divTrunc(actor.unkC, 4096));
-            actor.unkC = 0;
+    if (actor.commandArg0 < 0) {
+        if (actor.commandArg0 >= -0x7FFF) {
+            vec.vx = psx.conv(i16, @divTrunc(actor.commandArg0, 4096));
+            actor.commandArg0 = 0;
         } else {
             vec.vx = -8;
-            actor.unkC +%= 0x8000;
+            actor.commandArg0 +%= 0x8000;
         }
-    } else if (actor.unkC <= 0x7FFF) {
-        vec.vx = psx.conv(i16, @divTrunc(actor.unkC, 4096));
-        actor.unkC = 0;
+    } else if (actor.commandArg0 <= 0x7FFF) {
+        vec.vx = psx.conv(i16, @divTrunc(actor.commandArg0, 4096));
+        actor.commandArg0 = 0;
     } else {
         vec.vx = 8;
-        actor.unkC -%= 0x8000;
+        actor.commandArg0 -%= 0x8000;
     }
 
-    if (actor.unk10.s32 < 0) {
-        if (actor.unk10.s32 >= -0x7FFF) {
-            vec.vz = psx.conv(i16, @divTrunc(actor.unk10.s32, 4096));
-            actor.unk10.s32 = 0;
+    if (actor.commandArg1.s32 < 0) {
+        if (actor.commandArg1.s32 >= -0x7FFF) {
+            vec.vz = psx.conv(i16, @divTrunc(actor.commandArg1.s32, 4096));
+            actor.commandArg1.s32 = 0;
         } else {
             vec.vz = -8;
-            actor.unk10.s32 +%= 0x8000;
+            actor.commandArg1.s32 +%= 0x8000;
         }
-    } else if (actor.unk10.s32 <= 0x7FFF) {
-        vec.vz = psx.conv(i16, @divTrunc(actor.unk10.s32, 4096));
-        actor.unk10.s32 = 0;
+    } else if (actor.commandArg1.s32 <= 0x7FFF) {
+        vec.vz = psx.conv(i16, @divTrunc(actor.commandArg1.s32, 4096));
+        actor.commandArg1.s32 = 0;
     } else {
         vec.vz = 8;
-        actor.unk10.s32 -%= 0x8000;
+        actor.commandArg1.s32 -%= 0x8000;
     }
 
-    if (actor.unk14 < 0) {
-        if (actor.unk14 >= -0x7FFF) {
-            vec.vy = psx.conv(i16, @divTrunc(actor.unk14, 4096));
-            actor.unk14 = 0;
+    if (actor.commandArg2 < 0) {
+        if (actor.commandArg2 >= -0x7FFF) {
+            vec.vy = psx.conv(i16, @divTrunc(actor.commandArg2, 4096));
+            actor.commandArg2 = 0;
         } else {
             vec.vy = -8;
-            actor.unk14 +%= 0x8000;
+            actor.commandArg2 +%= 0x8000;
         }
-    } else if (actor.unk14 <= 0x7FFF) {
-        vec.vy = psx.conv(i16, @divTrunc(actor.unk14, 4096));
-        actor.unk14 = 0;
+    } else if (actor.commandArg2 <= 0x7FFF) {
+        vec.vy = psx.conv(i16, @divTrunc(actor.commandArg2, 4096));
+        actor.commandArg2 = 0;
     } else {
         vec.vy = 8;
-        actor.unk14 -%= 0x8000;
+        actor.commandArg2 -%= 0x8000;
     }
 }

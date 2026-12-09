@@ -7,7 +7,7 @@ const v = @import("views_2842C");
 /// Restores the resting angle before reversing the swing record.
 pub fn vs_field_finishRoomTiltRotation(arg0: c_int) callconv(.c) void {
     const entry = psx.at(v.g.vs_field_roomEffectInstances(), arg0);
-    const temp_a2 = psx.get(entry.unk4).?;
+    const temp_a2 = psx.get(entry.currentData).?;
     const base = psx.get(v.g.vs_battle_roomData().geometrySection).?;
     const group = geometry.atOffset(base, temp_a2.geometryOffset);
 

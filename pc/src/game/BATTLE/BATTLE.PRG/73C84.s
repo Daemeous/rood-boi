@@ -43,15 +43,15 @@ endlabel vs_battle_aiIsActionBeneficialToActor
 glabel vs_battle_aiCacheFallbackActionCandidate
     addiu   $a2, $zero, 0x1
     lw      $t0, 0x4($a0)
-    lui     $t3, %hi(D_800F58F0)
-    addiu   $t3, $t3, %lo(D_800F58F0)
+    lui     $t3, %hi(vs_battle_aiFallbackCandidateCount)
+    addiu   $t3, $t3, %lo(vs_battle_aiFallbackCandidateCount)
     lhu     $t1, 0xE($a1)
     andi    $v0, $t0, 0x7
     sll     $v0, $v0, 2
     srl     $v1, $t0, 3
     andi    $v1, $v1, 0x3
-    lui     $t2, %hi(D_800F58F4)
-    lw      $t2, %lo(D_800F58F4)($t2)
+    lui     $t2, %hi(vs_battle_aiFallbackSlotMask)
+    lw      $t2, %lo(vs_battle_aiFallbackSlotMask)($t2)
     add     $v0, $v0, $v1 /* handwritten instruction */
     sll     $t1, $t1, 25
     bgez    $t1, .L800DC4EC
@@ -62,12 +62,12 @@ glabel vs_battle_aiCacheFallbackActionCandidate
     lw      $a3, 0x0($t3)
     or      $t2, $t2, $a2
     mult    $v0, $a3
-    lui     $v1, %hi(D_800F58F8)
-    lw      $v1, %lo(D_800F58F8)($v1)
+    lui     $v1, %hi(vs_battle_aiFallbackCandidates)
+    lw      $v1, %lo(vs_battle_aiFallbackCandidates)($v1)
     addu    $a1, $a0, $zero
     mflo    $v0
-    lui     $at, %hi(D_800F58F4)
-    sw      $t2, %lo(D_800F58F4)($at)
+    lui     $at, %hi(vs_battle_aiFallbackSlotMask)
+    sw      $t2, %lo(vs_battle_aiFallbackSlotMask)($at)
     addu    $a0, $v0, $v1
     slti    $v0, $a3, 0x10
     beqz    $v0, .L800DC4EC
@@ -152,8 +152,8 @@ glabel vs_battle_aiUpdateRouteGateAvailability
 .L800DC674:
     lui     $a1, %hi(D_800F58C0)
     lw      $a1, %lo(D_800F58C0)($a1)
-    lui     $t0, %hi(D_800F5910)
-    lw      $t0, %lo(D_800F5910)($t0)
+    lui     $t0, %hi(vs_battle_roomNavigationRouteGates)
+    lw      $t0, %lo(vs_battle_roomNavigationRouteGates)($t0)
     addu    $a0, $zero, $zero
     beqz    $a1, .L800DC778
 .L800DC68C:
@@ -256,7 +256,7 @@ glabel vs_battle_aiMakeTargetHostile
     addu    $a0, $s0, $zero
     addiu   $a1, $zero, 0x2
     addiu   $a2, $zero, 0x80
-    jal     func_800E48A8
+    jal     vs_battle_aiRequestCommandWithCooldown
     addu    $a0, $s0, $zero
 .L800DC7FC:
     addi    $v0, $zero, -0x7FC1 /* handwritten instruction */

@@ -17,7 +17,7 @@ pub fn vs_effects_updateEffectTransforms(arg0: ?*v.vs_effects_EffectInstance) ca
     while (i < @as(c_int, psx.get(v.g.vs_effects_package().*.?.block9Data).?.unk15)) : (i +%= 1) {
         const defs: [*]v.func_800D0B30_t = @ptrCast(@alignCast(psx.get(v.g.vs_effects_package().*.?.block10Data).?));
         const definition = psx.at(defs, i);
-        const state: *v.effectTransformState = @ptrCast(@alignCast(psx.at(&arg0.?.unk1C, i)));
+        const state: *v.effectTransformState = @ptrCast(@alignCast(psx.at(&arg0.?.transforms, i)));
 
         c.vs_effects_buildAnimatedLocalTransform(psx.cptr(c.func_800D0B30_t, definition), @ptrCast(state), psx.cptr(c.func_800D0B30_t2, scratch));
 

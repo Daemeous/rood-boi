@@ -123,7 +123,7 @@ whatever module a function lives in. Each file imports:
 Rules:
 - **Use the `c` and `views` of the unit you are porting**, never another
   unit's. Units declare the same function or type differently
-  (`func_800A4A24` returns `func_8008D2C0_t*` in `3A1A0.c` and `SVECTOR*` in
+  (`vs_field_findMovingPlatformById` returns `func_8008D2C0_t*` in `3A1A0.c` and `SVECTOR*` in
   `38C1C.c`; `D_800EB9B8_t` is 72 bytes in `573B8.c` and 19212 bytes in
   `58578.c`). Each unit's machine code used its own declaration; so does its
   port. (`pc/tools/decl_mismatch.py` reports the dangerous ones; fixing them
@@ -369,11 +369,11 @@ so **read every pointer field with `psx.get`, write with `psx.put`**:
 
 ```c
 vs_battle_actor2* a = psx_get(enemy->unk3C);
-psx_set(D_800F57A0.curveBlock, NULL);
+psx_set(vs_effects_secondaryPackage.curveBlock, NULL);
 ```
 ```zig
 const a = psx.get(enemy.unk3C);                 // ?*v.vs_battle_actor2
-psx.put(&v.g.D_800F57A0().curveBlock, null);    // psx.put: proposed, §20
+psx.put(&v.g.vs_effects_secondaryPackage().curveBlock, null);    // psx.put: proposed, §20
 ```
 
 `psx.get` already accepts both shapes. Never touch `.raw` directly except
@@ -513,7 +513,7 @@ every target: read them as `u32` and widen (`psx_load`/`psx_slot_get` in C).
 
 ### 5.8 Pointers to locals that escape
 
-The C sometimes returns or stores the address of a stack array (`func_800A4A24`
+The C sometimes returns or stores the address of a stack array (`vs_field_findMovingPlatformById`
 returns `sp10`; the PC branch made it `static`). A Zig function cannot return
 a pointer into its own frame, and owned code has no statics (§6.3): such a
 buffer stays a C definition (the existing `static` in the unit, made global
@@ -527,8 +527,8 @@ by the build, or a definition in `pc/src`) and the port uses it through
 Every global, guest or host, is reached through the views accessor
 `v.g.<name>()` (a `*T`) or `psx.global(T, "name")` / `psx.globalMany(T,
 "name")` for unsized arrays. A global pointer to integers (`u_short*
-D_800F58C8`, `int* vs_menu_sceneNotificationBuffer`) is many-item (`*?[*]u16`): the C indexes it,
-so `v.g.D_800F58C8().*.?[i]`, and `[0]` for `*p`. No `extern var`: on Windows it goes through a
+vs_battle_roomNavigationWaypoints`, `int* vs_menu_sceneNotificationBuffer`) is many-item (`*?[*]u16`): the C indexes it,
+so `v.g.vs_battle_roomNavigationWaypoints().*.?[i]`, and `[0]` for `*p`. No `extern var`: on Windows it goes through a
 `.refptr` stub the overlay renames cannot follow, and the build rejects it.
 
 ```c
@@ -547,7 +547,7 @@ write the plain name. The build renames the battle Zig object's reference to
 ### 6.2 Names that alias
 
 splat names any address code takes, so one byte range can have two names:
-`vs_effects_actionRequestPointer` is `D_800F56C8.unkD0`, `vs_field_auxiliaryActor` is `vs_battle_actors[1]`.
+`vs_effects_actionRequestPointer` is `vs_effects_actionPackage.unkD0`, `vs_field_auxiliaryActor` is `vs_battle_actors[1]`.
 The C uses whichever name its author used; so does the port. `STATE.tsv`
 marks aliases ("inside X+0xNN" in `ps1_specific`, and in `zig_plan` the other
 names in the same 64-bit `rood_lp64_*` region). On 64-bit an alias of a moved
@@ -626,12 +626,9 @@ one. Where the object holds several (`vs_actors_restartActorAnimationEvents`'s a
 `reported` in 44F14), the DWARF scope decides (gdb: the block-scope statics
 of the function, an inlined copy included, at their addresses). A static the
 configuration does not declare is skipped, and that configuration's views
-have no accessor for it (`146C`'s `sp20` is a static only under
-`ROOD_PC_LP64`, a stack buffer on 32-bit: `vs_field_tryTriggerFacingTileEvent`'s port takes
-`g.func_80074860__sp20()` when `comptime @sizeOf(usize) == 8`, else a local
-array, as the C does); any other mismatch, a listed static gone or not told
-apart, fails the build. Inlined copies of one function in two units are two
-statics (`func_800A4A24`'s `sp10` in 3A1A0 and `platforms` in 40564's
+have no accessor for it. A listed static that has disappeared or cannot
+be distinguished from another fails the build. Inlined copies of one function in two units are two
+statics (`vs_field_findMovingPlatformById`'s `sp10` in 3A1A0 and `platforms` in 40564's
 copy): the unit prefix keeps them apart. zig_diff applies the same step to
 its reference object (only the statics the kept bodies use exist there), so
 the harness's C and port share them too; they sit in `zdiff_fixed`, compared
@@ -930,7 +927,7 @@ Keep the C's label names as the block or enum names.
 | In the C | In the Zig |
 |---|---|
 | `func_800xxxxx`, `D_800xxxxx`, `unkXX`, `temp_v0`, `var_s1`, `sp10`, `new_var` | readable names where the meaning is known, with `orig:` comments; the original where it is not (§16) |
-| `static inline` "inlined copy" of another unit's function (`40564.c` `func_800A4A24`) | its own private Zig function in that unit's file, with its own statics; do not call the original instead |
+| `static inline` "inlined copy" of another unit's function (`40564.c` `vs_field_findMovingPlatformById`) | its own private Zig function in that unit's file, with its own statics; do not call the original instead |
 | gnu89 `inline` without `static` (`3A1A0.c`) | a normal function (it has an external definition) |
 | `INCLUDE_ASM` with a `ROOD_PC` C replacement | port the replacement (§12) |
 | block-scope `extern` declarations (the `ROOD_PC` hooks declare their host functions inside the body) | nothing: `ownership.strip_bodies` hoists them, so `c` declares them (a weak one is still called through `psx.weak`) |

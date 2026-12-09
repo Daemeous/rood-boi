@@ -17,22 +17,22 @@ comptime {
 pub fn vs_field_drawRoomTriggerMarker(arg0: c_int, arg1: c_int, arg2: c_short, arg3: c_uint) callconv(.c) void {
     const record: *v.vs_field_triggerMarkerBlock_t = @ptrCast(&v.g.vs_battle_mapCompletionFlags()[16]); // the record's header is the tail of vs_battle_mapCompletionFlags
     const block = &record.vertex;
-    block.unk0 = psx.conv(i16, arg0 +% 0x80);
-    block.unk4 = psx.conv(i16, arg1 +% 0x80);
-    block.unk2 = arg2;
+    block.positionX = psx.conv(i16, arg0 +% 0x80);
+    block.positionZ = psx.conv(i16, arg1 +% 0x80);
+    block.height = arg2;
 
     // The C stores arg3 into char bytes: only the low byte survives.
     const fill = psx.conv(u8, arg3);
-    // Three rows of unkC, each with its first three bytes written (row[3] is untouched).
-    for (&block.unkC) |*row| {
+    // Three rows of vertexShades, each with its first three bytes written (row[3] is untouched).
+    for (&block.vertexShades) |*row| {
         row[0] = fill;
         row[1] = fill;
         row[2] = fill;
     }
-    // The C's `var_t0 += 3` after the loop lands on unk24.
-    block.unk24[0] = fill;
-    block.unk24[1] = fill;
-    block.unk24[2] = fill;
+    // The C's `var_t0 += 3` after the loop lands on lastVertexShade.
+    block.lastVertexShade[0] = fill;
+    block.lastVertexShade[1] = fill;
+    block.lastVertexShade[2] = fill;
 
     c.vs_render_drawRoomGeometry(@ptrCast(record), v.g.vs_field_roomGeometryDrawMode().*);
 }

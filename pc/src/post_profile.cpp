@@ -10,6 +10,8 @@
 // place, and every layer, file format and the editor know it.
 #include "post.h"
 #include "present_header.h"
+#include "render_thread.h"
+#include <mutex>
 
 #include <math.h>
 #include <time.h>
@@ -1326,9 +1328,38 @@ void add_items(lighting::State& s)
 extern "C" int pc_post_context(void) { return effective_context(); }
 extern "C" int pc_post_event_id(void) { return event_now; }
 
+/* Vulkan publishes readbacks in the other direction. The game applies them
+ * at the next frame evaluation, after the previous present's results are ready. */
+static std::mutex post_feedback_lock;
+static std::vector<std::pair<float, float>> post_focus_feedback;
+static float post_meter_feedback[2];
+static bool post_meter_pending;
+
+static void receive_post_feedback()
+{
+    const std::lock_guard<std::mutex> lock(post_feedback_lock);
+    if (post_meter_pending) {
+        meter_mean = post_meter_feedback[0];
+        meter_weight = post_meter_feedback[1];
+        meter_fresh = true;
+        post_meter_pending = false;
+    }
+    for (const auto& sample : post_focus_feedback) {
+        if (probe_skip > 0) {
+            --probe_skip;
+            continue;
+        }
+        probe_share = sample.second;
+        if (sample.second > 0.05f && isfinite(sample.first))
+            probe_sz = exp2f(sample.first);
+    }
+    post_focus_feedback.clear();
+}
+
 extern "C" void pc_post_frame_get(pc_post_frame* out)
 {
     PC_PRESENT_GUARD("pc_post_frame_get");
+    receive_post_feedback();
     rood_lights::track_room(); /* the room's `post` items */
     unsigned vsync = pc_vsync_count ? pc_vsync_count() : 0;
     static unsigned last_vsync;
@@ -1593,6 +1624,13 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
 
 extern "C" void pc_post_meter_result(float mean_log2, float weight)
 {
+    if (pc_rt_on_thread() || pc_present_inside) {
+        const std::lock_guard<std::mutex> lock(post_feedback_lock);
+        post_meter_feedback[0] = mean_log2;
+        post_meter_feedback[1] = weight;
+        post_meter_pending = true;
+        return;
+    }
     meter_mean = mean_log2;
     meter_weight = weight;
     meter_fresh = true;
@@ -1615,6 +1653,11 @@ extern "C" void pc_post_meter_reduce(const float* texels, int w, int h, int stri
 
 extern "C" void pc_post_focus_result(float mean_log2, float share)
 {
+    if (pc_present_inside) {
+        const std::lock_guard<std::mutex> lock(post_feedback_lock);
+        post_focus_feedback.emplace_back(mean_log2, share);
+        return;
+    }
     if (probe_skip > 0) { /* measured before a jump */
         probe_skip--;
         return;
@@ -1624,10 +1667,44 @@ extern "C" void pc_post_focus_result(float mean_log2, float share)
         probe_sz = exp2f(mean_log2);
 }
 
+struct PostSnapshot {
+    Values values;
+    float tone_from, tone_mix;
+    bool bokeh_test;
+    int lut_size;
+    unsigned lut_serial;
+    std::vector<unsigned char> lut;
+};
+static PostSnapshot post_snapshots[PC_HEADER_SLOTS];
+
+extern "C" void pc_post_publish(int slot)
+{
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[post] error: publication called from the renderer thread (refused)\n");
+        return;
+    }
+    PostSnapshot& snapshot = post_snapshots[slot];
+    snapshot.values = frame_values;
+    snapshot.tone_from = frame_tone_from;
+    snapshot.tone_mix = frame_tone_mix;
+    snapshot.bokeh_test = bokeh_test;
+    if (snapshot.lut_serial != lut_serial) {
+        snapshot.lut_size = lut_size;
+        snapshot.lut_serial = lut_serial;
+        snapshot.lut = lut_strip;
+    }
+}
+
+static const PostSnapshot& present_post()
+{
+    return post_snapshots[pc_ph() - pc_present_header_slots];
+}
+
 extern "C" void pc_post_dof_pack(pc_post_dof_gpu* out, int lit_w, int lit_h)
 {
     memset(out, 0, sizeof *out);
-    const Values& v = frame_values;
+    const Values& v = pc_present_inside ? present_post().values : frame_values;
+    const pc_post_frame& frame = pc_present_inside ? pc_ph()->post : ::frame;
     float (*g)[4] = out->v;
     float largest = fmaxf(frame.dof_radius, frame.tilt[2]) * lit_h / 720.0f * 0.5f; /* half-size pixels */
     g[1][1] = largest;
@@ -1643,7 +1720,7 @@ extern "C" void pc_post_dof_pack(pc_post_dof_gpu* out, int lit_w, int lit_h)
     g[3][3] = get(v, "bokeh_cats_eye");
     g[4][0] = get(v, "bokeh_highlights");
     g[4][1] = fmaxf(get(v, "bokeh_samples"), 1.0f);
-    g[4][2] = bokeh_test && (frame.flags & 1) ? 1.0f : 0.0f;
+    g[4][2] = (pc_present_inside ? present_post().bokeh_test : bokeh_test) && (frame.flags & 1) ? 1.0f : 0.0f;
     if (g[4][2] != 0)
         g[4][0] = 0; /* the test card shows the kernel as it is (its dots are the highlights) */
     g[4][3] = lit_h > 0 ? (float)lit_w / lit_h : 1.0f;
@@ -1651,6 +1728,12 @@ extern "C" void pc_post_dof_pack(pc_post_dof_gpu* out, int lit_w, int lit_h)
 
 extern "C" const unsigned char* pc_post_lut(int* size, unsigned* serial)
 {
+    if (pc_present_inside) {
+        const PostSnapshot& snapshot = present_post();
+        *size = snapshot.lut_size;
+        *serial = snapshot.lut_serial;
+        return *size ? snapshot.lut.data() : nullptr;
+    }
     *size = lut_size;
     *serial = lut_serial;
     return lut_size ? lut_strip.data() : nullptr;
@@ -1659,7 +1742,8 @@ extern "C" const unsigned char* pc_post_lut(int* size, unsigned* serial)
 extern "C" void pc_post_gpu_pack(pc_post_gpu* out, int lit_w, int lit_h, int view_w, int view_h, const float bloom_uv[4])
 {
     memset(out, 0, sizeof *out);
-    const Values& v = frame_values;
+    const Values& v = pc_present_inside ? present_post().values : frame_values;
+    const pc_post_frame& frame = pc_present_inside ? pc_ph()->post : ::frame;
     float (*g)[4] = out->v;
     g[0][0] = frame.exposure_scale;
     g[0][1] = frame.bloom ? get(v, "bloom_intensity") : 0;
@@ -1674,9 +1758,9 @@ extern "C" void pc_post_gpu_pack(pc_post_gpu* out, int lit_w, int lit_h, int vie
     g[2][3] = get(v, "grain_color");
     g[3][0] = (float)(pc_hw_frame_serial() % 4096u);
     g[3][1] = (float)view_w, g[3][2] = (float)view_h, g[3][3] = view_h > 0 ? (float)view_w / view_h : 1.0f;
-    g[4][0] = frame_tone_from;
+    g[4][0] = pc_present_inside ? present_post().tone_from : frame_tone_from;
     g[4][1] = get(v, "tonemapper");
-    g[4][2] = frame_tone_mix;
+    g[4][2] = pc_present_inside ? present_post().tone_mix : frame_tone_mix;
     g[4][3] = get(v, "tonemap_white");
     float wb[3][3];
     bool wb_on = get(v, "temperature") != 6500 || get(v, "tint") != 0;
@@ -1690,7 +1774,7 @@ extern "C" void pc_post_gpu_pack(pc_post_gpu* out, int lit_w, int lit_h, int vie
     g[8][0] = get(v, "shadows_max");
     g[8][1] = get(v, "highlights_min");
     g[8][2] = frame.lut ? get(v, "lut_intensity") : 0;
-    g[8][3] = frame.lut ? (float)lut_size : 0;
+    g[8][3] = frame.lut ? (float)(pc_present_inside ? present_post().lut_size : lut_size) : 0;
     /* Grading: each region's parameters with the global ones folded in (Unreal's
      * ColorCorrect: saturation, contrast, gamma, gain multiply; offsets add), per channel x master. */
     static const char* const params[5] = { "saturation", "contrast", "gamma", "gain", "offset" };
@@ -1740,6 +1824,7 @@ extern "C" void pc_post_gpu_pack(pc_post_gpu* out, int lit_w, int lit_h, int vie
 
 extern "C" unsigned pc_post_kernel_hash(int n, int picture)
 {
+    const pc_post_frame& frame = pc_present_inside ? pc_ph()->post : ::frame;
     float p[8] = { (float)n, (float)picture, frame.bloom_size, frame.bloom_kernel[0], frame.bloom_kernel[1],
         frame.bloom_kernel[2], frame.bloom_kernel[3], frame.bloom_kernel[4] };
     unsigned h = 2166136261u;
@@ -1755,6 +1840,7 @@ extern "C" unsigned pc_post_kernel_hash(int n, int picture)
  * streaks): its spectrum is real. */
 extern "C" void pc_post_kernel_build(float* out, int n, int picture)
 {
+    const pc_post_frame& frame = pc_present_inside ? pc_ph()->post : ::frame;
     float size = fmaxf(frame.bloom_size, 0.05f), streaks = floorf(frame.bloom_kernel[0] / 2.0f + 0.5f) * 2.0f;
     float streak_share = streaks > 0 ? fminf(fmaxf(frame.bloom_kernel[1], 0.0f), 1.0f) : 0.0f;
     float angle = frame.bloom_kernel[2] * 3.14159265f / 180.0f, falloff = frame.bloom_kernel[3];
@@ -1986,6 +2072,9 @@ Layer* layer_named(const std::string& name)
  * layers are saved with lighting {action: "save"}; the others with settings {action: "save"}. */
 extern "C" int pc_post_rpc(const char* params_text, char* out, int size)
 {
+    if (pc_rt_active())
+        pc_rt_drain();
+    receive_post_feedback();
     prefab::Json params;
     std::string error;
     if (!prefab::json_parse(params_text && *params_text ? params_text : "{}", params, &error)

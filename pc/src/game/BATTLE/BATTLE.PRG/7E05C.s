@@ -558,17 +558,17 @@ glabel vs_battle_aiInitializeRoomAiMap
     lui     $at, %hi(D_800F58C0)
     sw      $v0, %lo(D_800F58C0)($at)
     addiu   $v0, $v0, 0x400
-    lui     $at, %hi(D_800F58D8)
-    sw      $v0, %lo(D_800F58D8)($at)
+    lui     $at, %hi(vs_battle_roomNavigationPatrolRoutes)
+    sw      $v0, %lo(vs_battle_roomNavigationPatrolRoutes)($at)
     addiu   $v0, $v0, 0x40
-    lui     $at, %hi(D_800F58C8)
-    sw      $v0, %lo(D_800F58C8)($at)
+    lui     $at, %hi(vs_battle_roomNavigationWaypoints)
+    sw      $v0, %lo(vs_battle_roomNavigationWaypoints)($at)
     addiu   $v0, $v0, 0x10
     lui     $at, %hi(D_800F5908)
     sw      $v0, %lo(D_800F5908)($at)
     addiu   $v0, $v0, 0x4
-    lui     $at, %hi(D_800F5910)
-    sw      $v0, %lo(D_800F5910)($at)
+    lui     $at, %hi(vs_battle_roomNavigationRouteGates)
+    sw      $v0, %lo(vs_battle_roomNavigationRouteGates)($at)
     addiu   $v0, $v0, 0x44
     lui     $at, %hi(D_800F58CC)
     sw      $v0, %lo(D_800F58CC)($at)

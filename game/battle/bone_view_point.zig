@@ -18,7 +18,7 @@ pub fn boneViewPoint(actorId: c_int, bone_in: c_int, result: [*c]c_ushort, endpo
     }
 
     // NULL for a weapon bone without a weapon model: the C reads it only after that -1 return.
-    const matrix: ?*v.MATRIX = @ptrCast(c.func_800A1DE8(actorId, bone, psx.cptr(c.MATRIX, v.g.D_800F49B8())));
+    const matrix: ?*v.MATRIX = @ptrCast(c.func_800A1DE8(actorId, bone, psx.cptr(c.MATRIX, v.g.vs_actors_boneMatrixScratch())));
     if (endpoint == 0) {
         result[0] = psx.conv(c_ushort, matrix.?.t[0]);
         result[1] = psx.conv(c_ushort, matrix.?.t[1]);
@@ -40,10 +40,10 @@ pub fn boneViewPoint(actorId: c_int, bone_in: c_int, result: [*c]c_ushort, endpo
 
     const arm = psx.at(&model.?.armatures, bone);
     if (endpoint == 1) {
-        const u: c_ushort = psx.conv(c_ushort, arm.unk0);
+        const u: c_ushort = psx.conv(c_ushort, arm.length);
         local.vx = psx.conv(i16, -%@as(c_int, u));
     } else {
-        local.vx = psx.conv(i16, @divTrunc(-%arm.unk0, 2));
+        local.vx = psx.conv(i16, @divTrunc(-%arm.length, 2));
     }
 
     // gte_SetRotMatrix, gte_SetTransMatrix, gte_ldv0, gte_rtv0tr2, gte_stlvnl as a value.

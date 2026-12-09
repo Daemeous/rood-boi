@@ -197,23 +197,23 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
 
     i = 0;
     const objects = v.g.vs_field_gimmickInstances();
-    const pushedGimmickIndex = v.g.D_800F4B19();
-    const isActorUpdateComplete = v.g.D_800F4B18();
+    const pushedGimmickIndex = v.g.vs_actors_pushedGimmickIndex();
+    const isActorUpdateComplete = v.g.vs_actors_isActorUpdateComplete();
     shiftTable(4);
     while (true) {
         if (psx.at(objects, i).*) |object| {
-            if (object.unk0 != 0) {
-                if ((i == pushedGimmickIndex.* and isActorUpdateComplete.* == 0) or object.unk1A == 0xF7) {
+            if (object.boneCount != 0) {
+                if ((i == pushedGimmickIndex.* and isActorUpdateComplete.* == 0) or object.mode == 0xF7) {
                     const tick = v.g.vs_gametime_tickspeed().*;
                     c.vs_field_updateGimmickMotion(@ptrCast(object), (tick +% @as(c_int, @bitCast(@as(c_uint, @bitCast(tick)) >> 31))) >> 1);
                 }
                 const offset = objectOffset();
                 offset.vz = object.positionZ;
-                const model: *align(1) const GimmickModel = @ptrCast(psx.get(object.unk68).?);
+                const model: *align(1) const GimmickModel = @ptrCast(psx.get(object.model).?);
                 offset.vx = object.positionX;
                 offset.vy = object.positionY;
                 offset.vy = psx.conv(i16, @as(c_int, @as(u16, @bitCast(offset.vy))) +% @divTrunc(model.modelHeight, 2));
-                if (object.unk64.unk0 != 0) c.vs_actors_updatePalettePulse(null, @ptrCast(object), 0);
+                if (object.palettePulse.unk0 != 0) c.vs_actors_updatePalettePulse(null, @ptrCast(object), 0);
                 if (psx.getBits(object, "unk9_0") != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(object));
                 c.vs_actors_placeGimmick(@ptrCast(object), @ptrCast(camera));
             }
@@ -223,5 +223,5 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
     }
     isActorUpdateComplete.* = 0;
     shiftTable(-4);
-    v.g.D_800E9308().* +%= 1;
+    v.g.vs_actors_renderPassCounter().* +%= 1;
 }

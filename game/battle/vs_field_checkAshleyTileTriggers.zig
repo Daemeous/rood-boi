@@ -36,15 +36,15 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
     }
     const actor = psx.at(v.g.vs_battle_actors(), actorId).*.?;
     const word: *const i32 = &position.packedTile.value;
-    if ((word.* & 0xFFFFFF) != (actor.unk2C.s32 & 0xFFFFFF) or falling != actor.unk2C.u8[3] or (status & 0x70000) != 0) {
+    if ((word.* & 0xFFFFFF) != (actor.lastTriggerTile.s32 & 0xFFFFFF) or falling != actor.lastTriggerTile.u8[3] or (status & 0x70000) != 0) {
         if (v.g.vs_battle_execMode().* != 3) {
             if (room.?.hasEventTrigger and c.vs_event_evaluateRoomEventTriggers(2, 0, 0, 0) == 1) {
                 c.vs_event_enterQueuedOrPreparedCutscene();
-                actor.unk2C.s32 = word.*;
-                actor.unk2C.u8[3] = @intCast(falling); // 0 or 1
+                actor.lastTriggerTile.s32 = word.*;
+                actor.lastTriggerTile.u8[3] = @intCast(falling); // 0 or 1
                 if (room.?.hasRoomTrigger) {
                     const object = c.vs_field_findRoomTriggerAtTile(tile.tileX, tile.tileZ, tile.tileLayer);
-                    if (object != null and object.*.unk6 == 0x10) {
+                    if (object != null and object.*.kind == 0x10) {
                         c.vs_effects_spawnTrapTileEffect(@ptrCast(position));
                     }
                 }
@@ -54,10 +54,10 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
             if (room.?.hasRoomTrigger and (status & 0x504000) == 0) {
                 const object = c.vs_field_findRoomTriggerAtTile(tile.tileX, tile.tileZ, tile.tileLayer);
                 if (object != null) {
-                    if (object.*.unk6 != 0x10) {
+                    if (object.*.kind != 0x10) {
                         c.vs_field_beginTrapInteraction(@ptrCast(object), @ptrCast(position), actorId);
-                        actor.unk2C.s32 = word.*;
-                        actor.unk2C.u8[3] = @intCast(falling); // 0 or 1
+                        actor.lastTriggerTile.s32 = word.*;
+                        actor.lastTriggerTile.u8[3] = @intCast(falling); // 0 or 1
                         return 1;
                     }
                     c.vs_effects_spawnTrapTileEffect(@ptrCast(position));
@@ -78,7 +78,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
                     var i: c_int = 0;
                     while (i < list.count) : (i += 1) { // i < an int
                         const entry = psx.get(psx.at(&list.values, i).*).?;
-                        if (c.vs_battle_getStateFlag(psx.conv(c_short, psx.getBits(entry, "unk6_0"))) >= psx.getBits(entry, "unk4_0")) {
+                        if (c.vs_battle_getStateFlag(psx.conv(c_short, psx.getBits(entry, "unk6_0"))) >= psx.getBits(entry, "requiredFlagValue")) {
                             if (@as(c_int, entry.zndId) == v.g._zoneContext().zndId) {
                                 _ = c.vs_field_beginRoomTransition(@ptrCast(entry), 0, 8);
                             } else {
@@ -93,24 +93,24 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
             }
         }
         if ((status & 0x104000) == 0) {
-            actor.unk2C.s32 = word.*;
+            actor.lastTriggerTile.s32 = word.*;
         }
-        actor.unk2C.u8[3] = @intCast(falling); // 0 or 1
+        actor.lastTriggerTile.u8[3] = @intCast(falling); // 0 or 1
     }
     if (!entered and room.?.isPit and position.position.vy > 16) {
         status = c.vs_field_roomFallDestination();
         if (status != -1 and status != 0) {
             door.zndId = psx.conv(u8, @divTrunc(status, 65536));
             door.mpdId = psx.conv(u8, @rem(status, 65536));
-            psx.setBits(&door.tileLocation, "unk0_0", psx.conv(u5, tile.tileX));
-            psx.setBits(&door, "unk4_8", psx.getBits(&door.tileLocation, "unk0_0"));
-            psx.setBits(&door.tileLocation, "unk0_5", psx.conv(u5, tile.tileZ));
-            psx.setBits(&door, "unk6_10", psx.getBits(&door.tileLocation, "unk0_5"));
-            psx.setBits(&door.tileLocation, "unk0_10", psx.conv(u3, tile.tileLayer));
+            psx.setBits(&door.tileLocation, "tileX", psx.conv(u5, tile.tileX));
+            psx.setBits(&door, "unk4_8", psx.getBits(&door.tileLocation, "tileX"));
+            psx.setBits(&door.tileLocation, "tileZ", psx.conv(u5, tile.tileZ));
+            psx.setBits(&door, "unk6_10", psx.getBits(&door.tileLocation, "tileZ"));
+            psx.setBits(&door.tileLocation, "floorLayer", psx.conv(u3, tile.tileLayer));
             psx.setBits(&door.tileLocation, "unk0_13", 7);
             psx.setBits(&door, "unk4_13", psx.conv(u2, tile.facing >> 6));
-            psx.setBits(&door, "unk4_15", 0);
-            psx.setBits(&door, "unk6_15", 0);
+            psx.setBits(&door, "hasEntryStep", 0);
+            psx.setBits(&door, "walksIn", 0);
             if (@as(c_int, door.zndId) == v.g._zoneContext().zndId) {
                 _ = c.vs_field_beginRoomTransition(@ptrCast(&door), 0, 8);
             } else if (psx.get(actor.stats).?.actorId != 0) {

@@ -17,7 +17,7 @@ pub fn setTextBox(boxId: c_int, str: [*c]u8) callconv(.c) c_int {
             _ = c.vs_actors_setTextureAnimation(
                 @as(c_int, psx.getBits(&box.flags, "unk0_24")),
                 0,
-                @as(c_int, box.unk2E) + 1,
+                @as(c_int, box.speakerAnimation) + 1,
                 1,
             );
             box.unk2C = 1;

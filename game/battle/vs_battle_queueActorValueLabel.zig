@@ -11,7 +11,7 @@ pub fn vs_battle_queueActorValueLabel(actor: c_int, limbIndex: c_int, value: c_i
     var position: v.SVECTOR = undefined;
     var limb: c_int = undefined;
     if (limbIndex != -1) {
-        limb = c.func_800A152C(actor, limbIndex, 2);
+        limb = c.vs_actors_findBoneIndex(actor, limbIndex, 2);
         if (limb < 0) return -2;
     } else {
         limb = 255;

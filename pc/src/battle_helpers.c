@@ -12,7 +12,7 @@ void vs_core_memoryClearAlignedWords(void* destination, unsigned bytes);
 
 /* 7E028.s: merge the two actor flags and derive their priority state.
  * Explicit offsets preserve the assembly ABI until this structure is shared. */
-void func_800E6828(void* actor);
+void vs_battle_aiMergeActorMovementFlags(void* actor);
 
 
 extern unsigned char* vs_battle_aiActorAiStates[];
@@ -571,9 +571,9 @@ int vs_battle_aiIsActionHarmfulToActor(int action, int id);
 int vs_battle_aiIsActionBeneficialToActor(int action, int id);
 
 
-extern int D_800F58F0;
-extern unsigned D_800F58F4;
-extern unsigned char* D_800F58F8; /* the fallback candidates (16 entries of 0x14 bytes) */
+extern int vs_battle_aiFallbackCandidateCount;
+extern unsigned vs_battle_aiFallbackSlotMask;
+extern unsigned char* vs_battle_aiFallbackCandidates; /* the fallback candidates (16 entries of 0x14 bytes) */
 /* 73C84.s: remember the first candidate for each action slot whose action has
  * flag 0x40, up to 16 entries. The slot bit is set even when the list is full. */
 void vs_battle_aiCacheFallbackActionCandidate(void* candidate, void* info);
@@ -583,10 +583,10 @@ void vs_battle_aiCacheFallbackActionCandidate(void* candidate, void* info);
  * relation >= 2; candidate bit 5 adds a relation < 3 check against the action's
  * target mask (unless action flag 0x100); bit 4 rejects relation < 3; a slot
  * flag bit 1 rejects targeting oneself. */
-int func_800E4CF4(void* state, void* candidate, int id);
+int vs_battle_aiCanAiActionAffectActor(void* state, void* candidate, int id);
 
 
-extern unsigned char (*D_800F5904)[256]; /* the (target, action) used flags */
+extern unsigned char (*vs_battle_aiCandidateExclusions)[256]; /* the (target, action) used flags */
 /* 73B0C.s: append a scored candidate (up to 16, nonzero weight) to the state's
  * list at 0x2F0, record its pointer at 0x430, and mark (target, action) used. */
 void vs_battle_aiAppendActionCandidate(void* state, void* candidate);
@@ -602,11 +602,11 @@ void vs_battle_aiAppendActionCandidate(void* state, void* candidate);
  * capped at 0x4C); it swaps with the first entry and the rest are re-sorted
  * (L800E6958, the vs_core_sortPointersByDescendingKey quicksort from index 1). */
 extern void vs_battle_aiSetTemporaryAwarenessIndicator(void*, int, int);
-extern void func_800E48A8(void*, int, int);
+extern void vs_battle_aiRequestCommandWithCooldown(void*, int, int);
 /* 73C84.s: mark target `id` (word 0x1A4 + id * 4) as classification 3 and
  * clear bits 8-14. Unless it already was, the actor first reacts: byte 0x18
  * is set (the original's rand() & 0x7F < 0x80 always holds, but rand is
- * still drawn), then vs_battle_aiSetTemporaryAwarenessIndicator(6, 0x28) and func_800E48A8(2, 0x80). */
+ * still drawn), then vs_battle_aiSetTemporaryAwarenessIndicator(6, 0x28) and vs_battle_aiRequestCommandWithCooldown(2, 0x80). */
 void vs_battle_aiMakeTargetHostile(void* state, int id);
 
 
@@ -620,7 +620,7 @@ void vs_battle_aiSelectActionMovementMode(void* state);
 
 extern unsigned short (*D_800F58B8)[32];
 extern unsigned D_800F590C;
-extern int D_800F58D4;
+extern int vs_battle_aiSecondPerceptionTarget;
 extern void vs_battle_aiCacheActorAiWorkingState(void); /* pc/src/actor_update.c */
 extern void vs_battle_aiUpdatePerceivingActor(void);
 extern void vs_battle_aiUpdateActorDecisions(void);
@@ -633,7 +633,7 @@ extern void vs_battle_aiSaveMovementRandomState(void);
  * vs_battle_aiSaveMovementRandomState. The table is fixed data, so it is called directly here; the
  * stack switch is a speed trick and is not reproduced (the host stack does not
  * overwrite scratchpad below 0x374 as the original's frames would). */
-void func_800E511C(void);
+void vs_battle_aiRunActorAiUpdateStages(void);
 
 
 extern void vs_battle_setActorMarker(int, int);

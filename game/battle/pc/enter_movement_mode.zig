@@ -8,7 +8,7 @@ const psx = @import("common").psx;
 /// Enters movement mode `mode` (byte 0x89 always records the request).
 /// Re-entering the current mode (0x8A) does nothing. Modes reset their own
 /// fields; mode 5 picks the nearest flagged waypoint of the actor's set
-/// (D_800F58D8, 8 halfwords; bit 15 marks an entry, bits 0-4/5-9 its tile)
+/// (vs_battle_roomNavigationPatrolRoutes, 8 halfwords; bit 15 marks an entry, bits 0-4/5-9 its tile)
 /// by Manhattan distance to the actor tile at 0x34. Returns the original
 /// $v0, which is always nonzero.
 pub fn enterMovementMode(state: *ai.vs_battle_aiState, mode: c_int) callconv(.c) c_int {
@@ -32,7 +32,7 @@ pub fn enterMovementMode(state: *ai.vs_battle_aiState, mode: c_int) callconv(.c)
         const tile_x: c_int = @intCast(tile & 0xff);
         const tile_z: c_int = @intCast((tile >> 16) & 0xff);
         var choice: c_int = -1;
-        const entries = &v.g.D_800F58D8().*.?[state.row];
+        const entries = &v.g.vs_battle_roomNavigationPatrolRoutes().*.?[state.row];
         var i: c_int = 0;
         while (i < 8) : (i += 1) { // i < 8: the entry count
             const entry: c_int = @as(i16, @bitCast(entries[@intCast(i)]));
@@ -52,6 +52,6 @@ pub fn enterMovementMode(state: *ai.vs_battle_aiState, mode: c_int) callconv(.c)
     state.field8A = psx.conv(u8, mode);
     const requests: [*]u16 = @ptrCast(&state.requests);
     requests[@intCast(mode)] &= 0xff00; // (its low byte: the kind)
-    c.func_800E4BB8(state);
+    c.vs_battle_aiRebuildMovementFlags(state);
     return result;
 }

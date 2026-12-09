@@ -52,7 +52,7 @@ pub fn findAnimation(actor_: ?*anyopaque, animation: c_int, frames: [*c][*c]u16)
         p = table(psx.get(psx.at(&actor.unk5DC, v.g.vs_actors_sharedSequenceBankIndex().*).*));
         idx = animation -% 0xDC;
     } else if (animation >= 0xCA) {
-        p = table(v.g.D_800F4768().*);
+        p = table(v.g.vs_actors_sequenceWorkBuffer().*);
         idx = animation -% 0xCA;
     } else if (animation >= 100) {
         p = table(psx.get(actor.unk5D8));
@@ -75,7 +75,7 @@ pub fn findAnimation(actor_: ?*anyopaque, animation: c_int, frames: [*c][*c]u16)
     // the animation's record in the table (native_model's pc_nm_table_record: a negative animation below 100 reads before the table, as the C does)
     var record: c_int = undefined;
     const at = c.pc_nm_table_record(@ptrCast(p.?), @as(c_int, actor.unk0.nBones), idx, &record);
-    v.g.D_800F49DC().* = psx.conv(u8, record);
+    v.g.vs_actors_lastResolvedSequenceIndex().* = psx.conv(u8, record);
 
     if (record == 0xFF) {
         frames.* = null;

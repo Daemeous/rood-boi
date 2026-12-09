@@ -35,7 +35,7 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
         samples.blocked[@intCast(i)] = 0;
     }
 
-    if ((psx.bitsAt(c_uint, &a._bits_unk5AC_0, 0).* & 0x600) != 0) {
+    if ((psx.bitsAt(c_uint, &a._bits_routePhase, 0).* & 0x600) != 0) {
         i = 7;
         while (i >= 0) : (i -%= 1) {
             samples.heights[@intCast(i)] = 0;
@@ -79,9 +79,9 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
     samples.attributes[4] = floorAttribute();
 
     var j: c_int = undefined;
-    if (psx.getBits(&a.unk0, "unkA_0") == 3 and a.unk0.unk34.vy > 0) {
+    if (psx.getBits(&a.unk0, "unkA_0") == 3 and a.unk0.rootMotion.vy > 0) {
         j = @as(c_int, a.unk0.position.vy) -% 32;
-    } else if (a.turnState.unk8 == 0) {
+    } else if (a.turnState.distance == 0) {
         j = @as(c_int, a.unk0.position.vy) -% 64;
     } else {
         j = @as(c_int, a.unk0.position.vy) -% 96;
@@ -102,7 +102,7 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
     }
 
     if (psx.getBits(&a.unk0, "unkA_0") != 0) {
-        i = @divTrunc(@as(c_int, psx.conv(i16, a.turnState.unk4)) +% 256, 512);
+        i = @divTrunc(@as(c_int, psx.conv(i16, a.turnState.direction)) +% 256, 512);
         j = 0;
         while (true) {
             const delta = relativeSampleHeight(samples, i, j -% 1, @as(c_int, a.unk0.position.vy));

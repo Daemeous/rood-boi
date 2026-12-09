@@ -97,7 +97,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
             m.scaleSteps = 0;
             psx.setBits(m, "actorId", psx.conv(u4, object.actorId));
             m.unkC = object.unk11;
-            m.unkD = psx.conv(u8, c.func_800A152C(object.actorId, object.unk11, 0));
+            m.unkD = psx.conv(u8, c.vs_actors_findBoneIndex(object.actorId, object.unk11, 0));
             pass.* = 0;
             return 0;
         },
@@ -120,7 +120,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
             m.scaleSteps = 0;
             psx.setBits(m, "actorId", psx.conv(u4, object.actorId));
             m.unkC = object.unk11;
-            m.unkD = psx.conv(u8, c.func_800A152C(object.actorId, object.unk11, 0));
+            m.unkD = psx.conv(u8, c.vs_actors_findBoneIndex(object.actorId, object.unk11, 0));
             pass.* = 0;
             return 0;
         },

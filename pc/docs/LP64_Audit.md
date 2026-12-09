@@ -261,7 +261,7 @@ native table. Imports without a seen declaration are referenced only by
 overlay-local renames or through asm-era code.
 
 Contents in the local image (bytes are read, never stored): zero 580, initialised 340, unknown 21. 18 hold words that look like guest pointers (0x8001xxxx-0x801Fxxxx):
-`vs_core_mathReciprocalSqrtTable` (8/1024 words, `short[]`), `vs_field_weatherVolumeByIntensity` (5/20 words, `char[]`), `D_800691E4` (447/630 words, `char[]`), `vs_battle_bladePpDamageBonuses` (97/103 words, `u_short[]`), `vs_field_triggerMarkerPaletteSource` (20/22 words, `RECT`), `vs_field_gimmickModelTemplates` (3/3 words, `void *[]`), `vs_event_opcodeSizes` (256/320 words, `u_char[]`), `vs_battle_sphereWireframeCommands` (1/109 words, `u_short[]`), `vs_event_textBoxFrameStyles` (9/96 words, `u_char *[]`), `vs_battle_puzzleTimerTextPointer` (1/1 words, `char *`), `vs_effects_trailColors` (1/8 words, `CVECTOR[]`), `vs_effects_particleColorPresetTable` (49/84 words, `u_char[][5][4]`), `D_800F175C` (21/23 words, `u_char[]`), `_itemCategorySizes` (48/56 words, `u_int[]`), `_spellIds` (4/4 words, `u_char *[]`), `g_Sound_LfoTable` (403/1024 words, `short *[]`), `vs_battle_limbNames` (20/20 words, `char *[]`), `vs_overlay_slots` (5/5 words, `void *const[5]`).
+`vs_core_mathReciprocalSqrtTable` (8/1024 words, `short[]`), `vs_field_weatherVolumeByIntensity` (5/20 words, `char[]`), `D_800691E4` (447/630 words, `char[]`), `vs_battle_bladePpDamageBonuses` (97/103 words, `u_short[]`), `vs_field_triggerMarkerPaletteSource` (20/22 words, `RECT`), `vs_field_gimmickModelTemplates` (3/3 words, `void *[]`), `vs_event_opcodeSizes` (256/320 words, `u_char[]`), `vs_battle_sphereWireframeCommands` (1/109 words, `u_short[]`), `vs_event_textBoxFrameStyles` (9/96 words, `u_char *[]`), `vs_battle_puzzleTimerTextPointer` (1/1 words, `char *`), `vs_effects_trailColors` (1/8 words, `CVECTOR[]`), `vs_effects_particleColorPresetTable` (49/84 words, `u_char[][5][4]`), `vs_battle_aiRouteStepDirections` (21/23 words, `u_char[]`), `_itemCategorySizes` (48/56 words, `u_int[]`), `_spellIds` (4/4 words, `u_char *[]`), `g_Sound_LfoTable` (403/1024 words, `short *[]`), `vs_battle_limbNames` (20/20 words, `char *[]`), `vs_overlay_slots` (5/5 words, `void *const[5]`).
 Zero-initialised imports are runtime state that only lives at its PS1 address because
 the port links it there; they can become native globals (native layout) unless
 something else addresses them by number (asm-era code, guest pointers in other data,
@@ -306,9 +306,9 @@ Pointer-typed imports:
 | `vs_actors_actorRecords` | `D_800F4538_t *[17]` | - | zero | BATTLE, MENU, pc | 262 |
 | `vs_battle_unusedGlobal1` | `vs_menu_FrameworkPreviewPoseState *[]` | - | unknown | MENU | 4 |
 | `vs_field_gimmickInstances` | `D_800F45E0_t *[16]` | - | zero | BATTLE, MENU, pc | 73 |
-| `D_800F4768` | `void *` | - | zero | BATTLE | 3 |
+| `vs_actors_sequenceWorkBuffer` | `void *` | - | zero | BATTLE | 3 |
 | `vs_actors_sharedSequenceAnimationData` | `char *[4][16]` | - | zero | BATTLE | 10 |
-| `D_800F4930` | `void *` | - | zero | BATTLE | 3 |
+| `vs_actors_primarySequenceBuffer` | `void *` | - | zero | BATTLE | 3 |
 | `vs_field_collisionProbeTile` | `u_int *` | - | zero | BATTLE | 21 |
 | `vs_event_camera` | `vs_event_CameraState *` | - | zero | BATTLE | 242 |
 | `vs_event_dialogStrings` | `u_short *` | - | zero | BATTLE | 3 |
@@ -332,7 +332,7 @@ Pointer-typed imports:
 | `vs_effects_actionRequestPointer` | `func_800CF0E8_t *` | - | zero | BATTLE | 1 |
 | `vs_battle_aiActorAiStates` | `unsigned char *[]` | - | zero | BATTLE, pc | 47 |
 | `vs_battle_aiPlanningStatsSnapshot` | `vs_battle_actor2 *` | - | zero | BATTLE | 5 |
-| `D_800F58EC` | `actionCandidateEntry (*)[16]` | - | zero | BATTLE | 3 |
+| `vs_battle_aiPlanningPassCandidates` | `actionCandidateEntry (*)[16]` | - | zero | BATTLE | 3 |
 | `vs_battle_aiPlanningWorkspace` | `func_800DEEA4_t *` | - | zero | BATTLE | 19 |
 | `_cdReadBuffer` | `vs_main_HeapHeader *` | - | zero | main | 8 |
 | `_etmData` | `u_short *` | - | zero | BATTLE | 8 |
@@ -705,7 +705,7 @@ actor_blend, actor_vertices). The 4 left are packed OT links
   `SCRATCH_AT`/`SCRATCH_PTR`.
 - *Scalar guest words:* port code declares the 0x800F58xx BATTLE words it
   shares with the game (`D_800F58B8/BC/C0/C8/CC/D0/D8`, `D_800F5908/10/20`,
-  `D_800F58F8`, `D_800F5904`) as `unsigned` and converts with
+  `vs_battle_aiFallbackCandidates`, `vs_battle_aiCandidateExclusions`) as `unsigned` and converts with
   `psx_to_ptr`/`psx_to_int`. Declared as pointers they would be 8-byte stores
   into consecutive 4-byte imports (the game even declares `D_800F58C0` `int`);
   as 32-bit words they stay right whether task 7 keeps the imports at their
@@ -716,7 +716,7 @@ actor_blend, actor_vertices). The 4 left are packed OT links
   `vs_battle_actors[1]`) reads 0 there if task 7 makes the array native.
 - *Left for task 7:* the 4 OT links above; the pointer-typed imports
   `vs_actors_actorRecords`, `vs_field_gimmickInstances`, `vs_battle_aiActorAiStates`, `vs_battle_actors`, `vs_battle_aiPlanningStatsSnapshot`,
-  `D_800F58EC`, `vs_battle_aiPlanningWorkspace` and the game-side declarations of the 0x800F58xx
+  `vs_battle_aiPlanningPassCandidates`, `vs_battle_aiPlanningWorkspace` and the game-side declarations of the 0x800F58xx
   words (pointer types in 6F014/71618/73700/74088/771A8/7CD68/7EE98).
   Not checked: heap high-water (no struct of the family grew).
 
@@ -1144,7 +1144,7 @@ files match"):
   record's guest address as `int`): the caller took a 64-bit register whose
   upper half the callee never sets. Prototype `int`, the two calls
   `psx_to_ptr(u_char**, ...)`.
-- *`func_800A141C` parameter 3* (30DB0.c:72 said `int*`, 38C1C.c takes the
+- *`vs_actors_getBoneScreenPosition` parameter 3* (30DB0.c:72 said `int*`, 38C1C.c takes the
   output address as `int`): the two callers pass `psx_to_int(int, arg2)`
   (checked truncation instead of a silent one).
 - *`vs_battle_setSphereVolumes` parameter 4* (146C.c said `void*`, 573B8.c stores it in an
@@ -1189,7 +1189,7 @@ under two import names. `build_boot.py --arch 64` moves an import whose
 declared type holds host pointers to a native 8-byte slot, while a struct
 import whose pointers are `psx_ptr` stays at its PS1 address: if one name is a
 field of the other, they become two storages. The levelled-spell crash was
-one (`vs_effects_actionRequestPointer` = `D_800F56C8.unkD0`, fixed in 6F014.c). The mover already
+one (`vs_effects_actionRequestPointer` = `vs_effects_actionPackage.unkD0`, fixed in 6F014.c). The mover already
 refuses the other direction (a guest import inside a moved region) and merges
 overlapping moved imports.
 
@@ -1262,8 +1262,8 @@ REVIEW 0; `lp64_alias_scan_test.py` fails on any new REVIEW, and on a stale
   a pointer field is `unk14 = 0` (`mpdData` = NULL after the room data is
   freed). `psx_ptr` fields are 4-byte guest addresses, so the int write is the
   NULL psx_ptr on both builds.
-- *`D_800F4438` = `D_800F2458+0x1FE0`* (`VECTOR` over a `u_short`): reviewed.
-  `D_800F4438` is the shared scale vector after the 63 bone matrices
+- *`vs_actors_roomActorScale` = `vs_actors_modelRenderContext+0x1FE0`* (`VECTOR` over a `u_short`): reviewed.
+  `vs_actors_roomActorScale` is the shared scale vector after the 63 bone matrices
   (`vs_actors_skeletonPose[63]`); 30DB0.c's `D_800F2458_t.unk1FE0` only spells the offset
   of its `vx` low half for a matching `u_short` load.
 - *`vs_battle_legacyUnusedTargetBlock` = `vs_effects_actionRequest+0x4`* (`D_800F53B8_t3` over `unk4`): reviewed.

@@ -1,9 +1,10 @@
 //! Loads an object's animation sequence into battle actor slots (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
-const std = @import("std");
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
+
+const endOfAnimationStreams: ?*u8 = null;
 
 /// A sequence block and a shared set as native_model reads them (pc_nm_seq_block_at, pc_nm_seq_shared_at: the one reading of the format).
 fn seqBlock(file: [*c]const u8) c.pc_nm_seq_block {
@@ -63,7 +64,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
             if (obj.index < 2) {
                 var doClone = false;
                 if (actor.unk0.slot == 0) {
-                    seq = seqOf(v.g.D_800F4930().*);
+                    seq = seqOf(v.g.vs_actors_primarySequenceBuffer().*);
                     doClone = true;
                 } else if (at == 0) {
                     seq = seqOf(c.vs_main_allocHeap(0x7800));
@@ -85,7 +86,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
             if (alloc == null) return -2;
             seq = seqOf(alloc);
         } else {
-            seq = seqOf(v.g.D_800F4930().*);
+            seq = seqOf(v.g.vs_actors_primarySequenceBuffer().*);
         }
         psx.put(&actor.unk5D8, seq);
         actor.unk5B1 = psx.conv(u8, obj.modelId);
@@ -93,7 +94,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
     } else if (obj.actorId == 3) {
         const blk = seqBlock(file);
         const size = roundUp4(blk.size);
-        return copySequence(seqOf(v.g.D_800F4768().*), size, blk.data);
+        return copySequence(seqOf(v.g.vs_actors_sequenceWorkBuffer().*), size, blk.data);
     } else if (obj.actorId == 4 or obj.actorId == 5) {
         const actor = psx.at(v.g.vs_actors_actorRecords(), obj.index).*.?;
         const blk = seqBlock(file);
@@ -106,7 +107,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
         return copySequence(seq, size, blk.data);
     } else {
         const slot: c_int = @as(c_int, obj.index) -% 1;
-        psx.at(v.g.D_800F2450(), slot).* = 0;
+        psx.at(v.g.vs_actors_sharedSequenceBankTexturePages(), slot).* = 0;
         if (psx.at(v.g.vs_actors_sharedSequenceData(), slot).* != null) return -2;
         psx.at(v.g.vs_actors_sharedSequenceData(), slot).* = @ptrCast(file);
         const set = seqShared(file);
@@ -117,7 +118,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
         }
         i = 0;
         while (i < count) : (i += 1) {
-            psx.at(psx.at(v.g.D_800F4938(), slot), i).* = psx.conv(i16, c.pc_nm_seq_shared_key(&set, i));
+            psx.at(psx.at(v.g.vs_actors_sharedSequenceEntryParams(), slot), i).* = psx.conv(i16, c.pc_nm_seq_shared_key(&set, i));
         }
         psx.at(psx.at(v.g.vs_actors_sharedSequenceAnimationIds(), slot), i).* = -1;
         const streams = c.pc_nm_seq_shared_streams(&set);
@@ -126,7 +127,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
             const stream = streams + c.pc_nm_seq_shared_offset(&set, i);
             psx.at(psx.at(v.g.vs_actors_sharedSequenceAnimationData(), slot), i).* = @constCast(stream);
         }
-        psx.at(psx.at(v.g.vs_actors_sharedSequenceAnimationData(), slot), i).* = @ptrFromInt(std.math.maxInt(usize));
+        psx.at(psx.at(v.g.vs_actors_sharedSequenceAnimationData(), slot), i).* = endOfAnimationStreams;
         i = 0;
         while (i < 17) : (i += 1) {
             if (v.g.vs_actors_actorRecords().*[@intCast(i)]) |other| c.vs_content_bindSharedActorSequence(@ptrCast(other), slot);

@@ -2,9 +2,15 @@
 #include <sys/types.h>
 #include <libgte.h>
 #include <libgpu.h>
+#ifdef ROOD_PC
+#include "pc/src/upload_mode.h"
+#endif
 
 /* Upload packed texture or palette words, or clear a rectangular drawing surface. */
 extern void pc_texture_upload(const RECT* rect, const void* pixels);
+#ifdef ROOD_PC
+extern void pc_surface_upload(const RECT* rect, const void* pixels, pc_upload_role role);
+#endif
 extern void pc_surface_clear(const RECT* rect, unsigned char red, unsigned char green, unsigned char blue);
 /* Read packed texture words or capture the drawn frame. */
 extern int pc_vram_read(RECT* rect, u_long* p);

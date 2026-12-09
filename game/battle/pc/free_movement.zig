@@ -3,7 +3,7 @@ const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const pad = @import("common").pad;
 
-/// orig: func_800E4B70 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiBeginAiGroundMovement (pc/src/battle_movement.c)
 /// Held actors (0x1A) go to vs_battle_aiMoveWithHeightFilteredDirections; with a gate held (0x19B) the route
 /// continues through it; otherwise sets byte 2, clears scratchpad byte 0x3D0
 /// and starts free movement (vs_battle_aiResolveDirectionalMovement mode 1) at `angle & 0xFFF`.

@@ -24,7 +24,7 @@ pub fn vs_effects_tickSoundTrack(script_arg: ?*v.vs_effects_EffectInstance, cmd_
             if (((command >> 20) & 3) == 0) {
                 c.vs_main_playSfxDefault(bank, @intCast((command >> 9) & 0x1FF));
             } else {
-                const entry = psx.at(&script.unk1C, (psx.at(commands, cmd.keyIndex).* >> 22) & 63); // unk1C[16]: up to 63, unchecked
+                const entry = psx.at(&script.transforms, (psx.at(commands, cmd.keyIndex).* >> 22) & 63); // transforms[16]: up to 63, unchecked
                 position.vx = psx.conv(i16, entry.unk38.t[0]);
                 position.vy = psx.conv(i16, entry.unk38.t[1]);
                 position.vz = psx.conv(i16, entry.unk38.t[2]);

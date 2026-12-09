@@ -205,9 +205,8 @@ def run(out, card):
             return len(shown), listed
 
         def whole_room(what):
-            """The render's room list holds every group the room has (room_groups' drawn record is the
-            game's, rewound to the held moment's; the renderer's count of the list's instances is the
-            render's)."""
+            """The render's room list holds every group the room has (room_groups' drawn record is the game's original draw; the renderer's
+            instance count reports the retained redraw)."""
             expected, _ = room_shows()
             stats = g.call("render_stats")
             return check(stats["instances"] == expected,
@@ -278,8 +277,38 @@ def run(out, card):
         check([x["drawn"] for x in after] == [x["drawn"] for x in play],
               "resumed: the game's own culling again (the same groups drawn as before the session)")
 
+        # Catch the start of a real zone transition while the previous room is still displayed.
+        outgoing_groups, _ = room_shows()
+        g.call("room_goto", zone=OUTDOOR[0], room=OUTDOOR[1], hold=True)
+        step = 0
+        for _ in range(16):
+            g.run(1)
+            step = int.from_bytes(g.data("vs_battle_screenTransitionStep", 4), "little")
+            if step:
+                break
+        if check(step in (1, 2), "outgoing room transition began"):
+            transition = digest()
+            rendered("assert(rood.game.pause()) assert(rood.camera.begin()) return true", "transition camera begins")
+            check(photo()["phase"] == "held", "the transition is held at the current vsync")
+            rendered("return rood.camera.orbit(18, 0)", "transition camera moves")
+            check(g.call("render_stats")["instances"] == outgoing_groups, "the camera draws the whole outgoing room")
+            check(digest() == transition, "transition camera leaves the held state intact")
+            rendered("rood.camera.finish() return true", "transition camera finishes")
+            value("rood.game.resume() return true")
+            g.run(6)
+            refusal = value("local ok, why = rood.game.pause() if ok then rood.game.resume() end return why or ''")
+            check(refusal in ("cannot pause now: a room transition without a complete pre-transition presentation",
+                              "cannot pause now: loading (no room)"),
+                  f"entry is refused once the outgoing presentation is unavailable ({refusal})")
+        for _ in range(90):
+            g.run(20)
+            if g.call("room_goto", action="status")["phase"] in (0, 4):
+                break
+        g.run(60)
+
         # ---- outdoors: the sky ----
-        if check(warp(*OUTDOOR), f"warped to zone {OUTDOOR[0]} room {OUTDOOR[1]} (Rue Vermillion)"):
+        st = g.state()
+        if check((st["zone"], st["room"]) == OUTDOOR, f"warped to zone {OUTDOOR[0]} room {OUTDOOR[1]} (Rue Vermillion)"):
             check(value("rood.game.pause()") is True, "held outdoors")
             rendered("rood.ui.hide()", "hidden")
             rendered("assert(rood.camera.begin()) return true", "camera.begin")

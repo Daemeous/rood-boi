@@ -16,7 +16,7 @@ pub fn vs_field_interactWithLockedRoomObject(arg0: ?*v._mpdRoomSectionA) callcon
     sp10[2] = psx.conv(i16, (@as(c_int, sec.trigger.tileZ) << 7) +% 0x40);
     var action: c_int = 0;
 
-    switch (sec.trigger.unk8.lock.state) {
+    switch (sec.trigger.lockState.lock.state) {
         0 => action = 1,
         1, 3 => {
             if (c.vs_battle_itemIdIsInInventory(@as(c_int, sec.keyOrSigil)) != 0) {
@@ -24,10 +24,10 @@ pub fn vs_field_interactWithLockedRoomObject(arg0: ?*v._mpdRoomSectionA) callcon
                     c.vs_battle_setStateFlag(psx.conv(c_short, @as(c_int, sec.keyOrSigil) +% 0x1B6), 2);
                     _ = c.vs_battle_decreaseMiscCount(@as(c_int, sec.keyOrSigil));
                 }
-                sec.trigger.unk8.lock.state = 0;
+                sec.trigger.lockState.lock.state = 0;
                 action = 2;
             } else if (c.vs_battle_getStateFlag(psx.conv(c_short, @as(c_int, sec.keyOrSigil) +% 0x1B6)) != 0) {
-                sec.trigger.unk8.lock.state = 0;
+                sec.trigger.lockState.lock.state = 0;
                 action = 3;
             }
         },
@@ -47,10 +47,10 @@ pub fn vs_field_interactWithLockedRoomObject(arg0: ?*v._mpdRoomSectionA) callcon
         return 0;
     }
 
-    if (sec.trigger.unk8.lock.state != 0) {
+    if (sec.trigger.lockState.lock.state != 0) {
         // Other lock states leave template unset in the original; it is zeroed here.
         var template: c_int = 0;
-        switch (sec.trigger.unk8.lock.state) {
+        switch (sec.trigger.lockState.lock.state) {
             1 => {
                 template = 6;
                 if (@as(c_int, sec.keyOrSigil) >= c.chamomileSigil) {

@@ -6,6 +6,7 @@
  * A slot is redrawn only when the room, the casters or the light changed. */
 #include <stdlib.h>
 #include "vk_hw.h"
+#include "present_header.h"
 #include "vk_shaders.h"
 #include <math.h>
 #include <stdio.h>
@@ -17,8 +18,6 @@
 #define ATLAS_W (SIZE * 6)
 #define ATLAS_H (SIZE * SLOTS + SUN_SIZE)
 
-extern const float* pc_scene_positions(int* count);
-extern int pc_scene_serial(void);
 extern const float* pc_hw_casters(int* count, int* serial);
 
 static int ready; /* 0 untried, 1 ready, -1 unavailable */
@@ -99,24 +98,45 @@ static void face_matrix(int face, const float light[4], float out[16])
     }
 }
 
+static int shadow_room(int serial)
+{
+    if (room_serial == serial)
+        return room_vertices != 0;
+    int count;
+    const scene_triangle* triangles = pc_ph_scene_triangle_data(&count);
+    if (!triangles || !count)
+        return 0;
+    int opaque = 0;
+    for (int i = 0; i < count; i++)
+        opaque += !(triangles[i].code & 2); /* translucent surfaces do not cast */
+    if (!opaque)
+        return 0;
+    vk_buffer_destroy_later(&room);
+    if (!vk_buffer_create(&room, (VkDeviceSize)opaque * 9 * sizeof(float), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1))
+        return 0;
+    float* positions = room.mapped;
+    for (int i = 0; i < count; i++) {
+        if (triangles[i].code & 2)
+            continue;
+        for (int j = 0; j < 3; j++) {
+            memcpy(positions, triangles[i].vertex[j].position, 3 * sizeof(float));
+            positions += 3;
+        }
+    }
+    room_serial = serial;
+    room_vertices = opaque * 3;
+    return 1;
+}
+
 static void render(int slot, const float light[4])
 {
-    int serial = pc_scene_serial(), casters, caster_serial, count;
+    int serial = pc_ph_scene_serial(), casters, caster_serial;
     const float* caster_positions = pc_hw_casters(&casters, &caster_serial);
     if (cached_serial[slot] == serial && cached_casters[slot] == caster_serial
         && !memcmp(cached[slot], light, sizeof cached[slot]))
         return;
-    const float* positions = pc_scene_positions(&count);
-    if (!positions || !count)
+    if (!shadow_room(serial))
         return;
-    if (room_serial != serial) {
-        vk_buffer_destroy_later(&room);
-        if (!vk_buffer_create(&room, (VkDeviceSize)count * 36, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1))
-            return;
-        memcpy(room.mapped, positions, (size_t)count * 36);
-        room_serial = serial;
-        room_vertices = count * 3;
-    }
     vk_slice moving = { 0 };
     if (casters) {
         moving = vk_arena((VkDeviceSize)casters * 36, 16);
@@ -192,22 +212,13 @@ int pc_vk_shadows_sun(const float dir[3], float matrix[16], float light[4], floa
         return 0;
     pc_shadow_sun_matrix(dir, matrix, light);
     tile[0] = 0, tile[1] = (float)(SIZE * SLOTS), tile[2] = SUN_SIZE, tile[3] = 0;
-    int serial = pc_scene_serial(), casters, caster_serial, count;
+    int serial = pc_ph_scene_serial(), casters, caster_serial;
     const float* caster_positions = pc_hw_casters(&casters, &caster_serial);
     float key[4] = { dir[0], dir[1], dir[2], light[3] };
     if (sun_serial == serial && sun_casters == caster_serial && !memcmp(sun_cached, key, sizeof key))
         return 1;
-    const float* positions = pc_scene_positions(&count);
-    if (!positions || !count)
+    if (!shadow_room(serial))
         return 0;
-    if (room_serial != serial) {
-        vk_buffer_destroy_later(&room);
-        if (!vk_buffer_create(&room, (VkDeviceSize)count * 36, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1))
-            return 0;
-        memcpy(room.mapped, positions, (size_t)count * 36);
-        room_serial = serial;
-        room_vertices = count * 3;
-    }
     vk_slice moving = { 0 };
     if (casters) {
         moving = vk_arena((VkDeviceSize)casters * 36, 16);

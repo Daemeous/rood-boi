@@ -98,11 +98,11 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
     state.unk89 = 0;
     state.field8A = 0;
     state.direction = 1;
-    state.field2A = @intFromBool(c.func_800A152C(id, 2, 3) >= 0);
+    state.field2A = @intFromBool(c.vs_actors_findBoneIndex(id, 2, 3) >= 0);
 
     const stats = psx.get(a.stats).?;
-    state.field224 = stats.unk30;
-    state.field225 = stats.unk32;
+    state.field224 = stats.movementClass;
+    state.field225 = stats.gaitClass;
     state.field226 = stats.unk31;
     state.field227 = stats.unk33;
     if ((state.field224 & 8) != 0) {
@@ -110,7 +110,7 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
     } else if ((state.field225 & 8) != 0) {
         state.distance = @as(c_int, state.field227) << 7;
     }
-    c.func_800E6828(@ptrCast(state));
+    c.vs_battle_aiMergeActorMovementFlags(@ptrCast(state));
 
     var range: c_uint = state.field226;
     if (range < state.field227) range = state.field227;
@@ -151,9 +151,9 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
         }
     }
 
-    a.unk9 = 0;
+    a.commandOpcode = 0;
     a.unkB &= 0xf0;
-    state.unk124 = a.unk9;
+    state.unk124 = a.commandOpcode;
     state.previous.previousView = -1;
     state.options = so;
 

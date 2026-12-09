@@ -509,10 +509,36 @@ void pc_frame_ui_target_plate(int item, int bank)
 
 static pc_sphere_state sphere_now; /* the targeting sphere's shapes of this game frame (pc_sphere_begin) */
 unsigned pc_frame_serial(void) { return frame_serial; }
+/* Saved frames once stored rasterizer geometry with an optional exact bit.
+ * The anchored flag distinguishes a saved centered placement from an unplaced item. */
+void pc_frame_restore_placement(void)
+{
+    static const unsigned char layers[] = {
+        PC_LAYER_FIXED_CENTER, PC_LAYER_FIXED_LEFT, PC_LAYER_FIXED_RIGHT, PC_LAYER_COVER_IMAGE,
+        PC_LAYER_WORLD, PC_LAYER_VIEW_PIXELS, PC_LAYER_PROJECTED, PC_LAYER_SLIDING_MENU,
+    };
+    static const unsigned char exact_layers[] = {
+        PC_LAYER_CENTERED_IMAGE, PC_LAYER_CLASSIC_LEFT, PC_LAYER_CLASSIC_RIGHT, PC_LAYER_EXACT_COVER_IMAGE,
+        PC_LAYER_EXACT_WORLD, PC_LAYER_EXACT_VIEW_PIXELS, PC_LAYER_EXACT_PROJECTED, PC_LAYER_EXACT_SLIDING_MENU,
+    };
+    enum { saved_exact = 0x20 };
+    for (int i = 0; i < pc_item_frame.count && i < ITEMS; i++) {
+        pc_item* item = &pc_item_frame.item[i];
+        if (!(item->flags & PC_ITEM_ANCHORED))
+            continue;
+        unsigned anchor = item->anchor;
+        if (anchor < sizeof layers)
+            item->anchor = layers[anchor];
+        else if (anchor >= saved_exact && anchor - saved_exact < sizeof exact_layers)
+            item->anchor = exact_layers[anchor - saved_exact];
+    }
+}
+
 /* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
  * time's. The serial skips, so no record is the frame before's of this one. */
 void pc_frame_restored(void)
 {
+    pc_frame_restore_placement();
     frame_serial += 2;
     clear_frame_dialogue();
 }
@@ -1372,31 +1398,9 @@ void pc_frame_mode_item(int depth, int mode)
         it->mode = (uint16_t)mode;
 }
 
-void pc_frame_anchor_markers(const void* start, const void* end, int anchor)
+int pc_frame_marker_count(void)
 {
-    /* (the runs of the markers in the range, joined where they touch: an anchor range is a scarce thing) */
-    int lo = -1, hi = -1;
-    for (;;) {
-        int next = -1;
-        for (int i = 0; i < marker_count; i++) {
-            if (markers[i].packet < start || markers[i].packet >= end || markers[i].first + markers[i].count <= hi)
-                continue;
-            if (next < 0 || markers[i].first < markers[next].first)
-                next = i;
-        }
-        if (next < 0)
-            break;
-        if (lo >= 0 && markers[next].first <= hi) {
-            if (markers[next].first + markers[next].count > hi)
-                hi = markers[next].first + markers[next].count;
-        } else {
-            if (lo >= 0)
-                pc_frame_anchor(lo, hi, anchor);
-            lo = markers[next].first, hi = lo + markers[next].count;
-        }
-    }
-    if (lo >= 0)
-        pc_frame_anchor(lo, hi, anchor);
+    return marker_count;
 }
 
 int pc_frame_marker_range(const void* start, const void* end, int* first, int* last)
@@ -1483,85 +1487,128 @@ int pc_frame_command_item(const void* command)
 /* The anchor (and opacity) an item draws with are its own fields: a range of items sets them on its items, the innermost range
  * (the fewest items) winning, as the smallest range of packets did. They used to be ranges of the item arena's addresses in
  * the hardware path's tables, which outlived the frame whose items they named. */
-extern int pc_hw_item_anchor(int anchor) __attribute__((weak));
-extern int pc_hw_anchor_recorded(int anchor) __attribute__((weak));
-static int layer_placement(int layer)
+pc_view_placement pc_frame_item_placement(const pc_item* item)
 {
-    switch (layer) {
-    case PC_LAYER_COVER_IMAGE: return PC_ANCHOR_FILL;
-    case PC_LAYER_WORLD: return PC_ANCHOR_SCENE;
-    case PC_LAYER_VIEW_PIXELS: return PC_ANCHOR_COVER;
-    case PC_LAYER_CENTERED_IMAGE: return PC_ANCHOR_CENTRE | PC_ANCHOR_EXACT;
-    case PC_LAYER_PROJECTED: return PC_ANCHOR_PROJECTED;
-    case PC_LAYER_SLIDING_MENU: return PC_ANCHOR_SLIDE;
-    case PC_LAYER_MENU_LEFT: return PC_ANCHOR_LEFT_EDGE;
-    case PC_LAYER_MENU_RIGHT: return PC_ANCHOR_RIGHT_EDGE;
-    case PC_LAYER_MENU_CENTER: return PC_ANCHOR_CENTRE;
-    /* The minimap keeps its own viewport placement when menu layout is disabled. */
-    case PC_LAYER_MINIMAP: return PC_ANCHOR_RIGHT_EDGE & ~0x10;
-    default: return 0;
-    }
-}
-
-int pc_frame_item_placement(const pc_item* item)
-{
-    if (!(item->flags & PC_ITEM_ANCHORED))
-        return -1;
-    int placement = layer_placement(item->anchor);
-    return placement ? placement & ~0x10 : item->anchor;
+    return pc_view_layer_geometry(item->flags & PC_ITEM_ANCHORED ? item->anchor : PC_LAYER_DEFAULT);
 }
 
 extern int pc_hw_layout_enabled(void) __attribute__((weak));
 extern int pc_hw_scene_enabled(void) __attribute__((weak));
+extern int pc_hw_slide_enabled(void) __attribute__((weak));
+extern int pc_hw_anchor_muted __attribute__((weak)), pc_hw_anchor_muted_as __attribute__((weak));
+
+static int layer_enabled(pc_view_layer layer)
+{
+    switch (layer) {
+    case PC_LAYER_DEFAULT: return 0;
+    case PC_LAYER_FIXED_CENTER:
+    case PC_LAYER_FIXED_LEFT:
+    case PC_LAYER_FIXED_RIGHT:
+    case PC_LAYER_MINIMAP: return 1;
+    default: break;
+    }
+    if (!pc_hw_layout_enabled || !pc_hw_layout_enabled())
+        return 0;
+    if (layer == PC_LAYER_WORLD || layer == PC_LAYER_VIEW_PIXELS)
+        return pc_hw_scene_enabled && pc_hw_scene_enabled();
+    if (layer == PC_LAYER_SLIDING_MENU)
+        return pc_hw_slide_enabled && pc_hw_slide_enabled();
+    return 1;
+}
+
 int pc_frame_wipe_span(int edges[2])
 {
     pc_view_world_span_now(edges);
     return edges[0] != 0 && pc_hw_scene_enabled && pc_hw_scene_enabled() && pc_hw_layout_enabled && pc_hw_layout_enabled();
 }
 
-static void place_items(int first, int end, int a)
+static void place_items(int first, int end, pc_view_layer layer)
 {
     /* A sliding panel supplies viewport clipping to items without a more specific placement. */
-    const int slide = PC_ANCHOR_SLIDE & ~0x10;
-    int sliding = a == PC_LAYER_SLIDING_MENU || a == slide;
+    int sliding = layer == PC_LAYER_SLIDING_MENU;
     for (int i = first; i < end && i < pc_item_frame.count; i++) {
         pc_item* it = &pc_item_frame.item[i];
         int held = it->flags & PC_ITEM_ANCHORED;
-        int held_slide = held && (it->anchor == PC_LAYER_SLIDING_MENU || it->anchor == slide);
+        int held_slide = held && pc_frame_item_placement(it).geometry == PC_VIEW_SLIDE;
         if (!held || (!sliding && (held_slide || end - first < it->anchor_span))) {
             it->flags |= PC_ITEM_ANCHORED;
-            it->anchor = (unsigned char)a;
+            it->anchor = (unsigned char)layer;
             it->anchor_span = end - first;
         }
     }
 }
 
-void pc_frame_view_layer(int first, pc_view_layer layer)
+int pc_frame_layer_recorded(pc_view_layer layer)
 {
-    int end = pc_item_frame.count;
-    int placement = layer_placement(layer);
-    /* Native placement lives on the items, including the temporary items built for a classic draw.
-     * Use the display gates without the side effects of the muted legacy range path. */
-    if (end > first && placement && pc_hw_anchor_recorded && pc_hw_anchor_recorded(placement))
+    return layer_enabled(layer) ? pc_view_layer_geometry(layer).geometry : PC_VIEW_CENTER;
+}
+
+static int pc_frame_accept_layer(pc_view_layer layer)
+{
+    if (layer == PC_LAYER_DEFAULT)
+        return 0;
+    if (&pc_hw_anchor_muted && pc_hw_anchor_muted) {
+        pc_hw_anchor_muted_as = pc_frame_layer_recorded(layer);
+        return 0;
+    }
+    return layer_enabled(layer);
+}
+
+void pc_frame_view_layer_markers(int first, pc_view_layer layer)
+{
+    if (first < 0 || first >= marker_count || !pc_frame_accept_layer(layer))
+        return;
+    /* A submission can place several disjoint runs. Join only the runs that touch,
+     * so the span used to resolve overlapping item placement stays the same. */
+    int lo = -1, hi = -1;
+    for (;;) {
+        int next = -1;
+        for (int i = first; i < marker_count; i++) {
+            if (markers[i].first + markers[i].count <= hi)
+                continue;
+            if (next < 0 || markers[i].first < markers[next].first)
+                next = i;
+        }
+        if (next < 0)
+            break;
+        if (lo >= 0 && markers[next].first <= hi) {
+            if (markers[next].first + markers[next].count > hi)
+                hi = markers[next].first + markers[next].count;
+        } else {
+            if (lo >= 0)
+                place_items(lo, hi, layer);
+            lo = markers[next].first, hi = lo + markers[next].count;
+        }
+    }
+    if (lo >= 0)
+        place_items(lo, hi, layer);
+}
+
+void pc_frame_view_layer_range(int first, int end, pc_view_layer layer)
+{
+    if (end > first && pc_frame_accept_layer(layer))
         place_items(first, end, layer);
 }
 
-void pc_frame_view_menu_edge(int first, int edge)
+void pc_frame_view_layer(int first, pc_view_layer layer)
 {
-    switch (edge) {
-    case PC_MENU_EDGE_LEFT: pc_frame_view_layer(first, PC_LAYER_MENU_LEFT); break;
-    case PC_MENU_EDGE_RIGHT: pc_frame_view_layer(first, PC_LAYER_MENU_RIGHT); break;
-    case PC_MENU_EDGE_CENTRE: pc_frame_view_layer(first, PC_LAYER_MENU_CENTER); break;
-    }
+    int end = pc_item_frame.count;
+    /* Native placement lives on the items, including the temporary items built for a classic draw.
+     * Use the display gates without the side effects of the muted legacy range path. */
+    if (end > first && layer != PC_LAYER_DEFAULT && layer != PC_LAYER_FIXED_CENTER && layer_enabled(layer))
+        place_items(first, end, layer);
 }
 
-void pc_frame_anchor(int first, int end, int anchor)
+static pc_view_layer immediate_layer;
+
+void pc_frame_hold_layer(pc_view_layer layer)
 {
-    if (end <= first) /* an empty range records nothing, including in a muted run */
-        return;
-    int a = pc_hw_item_anchor ? pc_hw_item_anchor(anchor) : -1;
-    if (a >= 0)
-        place_items(first, end, a);
+    immediate_layer = pc_frame_accept_layer(layer) ? layer : PC_LAYER_DEFAULT;
+}
+
+pc_view_placement pc_frame_immediate_placement(void)
+{
+    return pc_view_layer_geometry(immediate_layer);
 }
 
 /* Items [first, end) drawn at `opacity` (16.16: 0x10000 opaque), as the packets of a range were (the last range to name an item wins). */
@@ -1598,14 +1645,8 @@ void pc_frame_wire_take(pc_item* it)
             sphere_item[at] = sphere_pending + 1;
     }
 }
-int pc_frame_drawing_anchor = -1, pc_frame_drawing_opacity = -1; /* the item being drawn's anchor and opacity (boot_runtime.c), -1 none */
-/* The anchor the packets drawn at once (DrawPrim: the file menu, the title's copy of it) carry while a hold is set: they sit in no range of
- * packets or items, nothing is linked, so the hold is what places them (boot_runtime.c reads it for a packet drawn with no chain). */
-int pc_frame_immediate_anchor = -1;
-void pc_frame_immediate_hold(int anchor)
-{
-    pc_frame_immediate_anchor = anchor < 0 || !pc_hw_item_anchor ? -1 : pc_hw_item_anchor(anchor);
-}
+pc_view_placement pc_frame_drawing_placement = { PC_VIEW_UNPLACED, 0 };
+int pc_frame_drawing_opacity = -1;
 void pc_frame_fade_extent(int first, int end, int a0, int a1)
 {
     int lo = 0x7fff, hi = -0x7fff;
@@ -1891,7 +1932,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     int mode = *mode_in;
     unsigned window = *window_in;
     int textured_poly = it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED);
-    pc_frame_drawing_anchor = pc_frame_item_placement(it);
+    pc_frame_drawing_placement = pc_frame_item_placement(it);
     pc_frame_drawing_opacity = it->flags & PC_ITEM_OPACITY ? it->opacity : -1;
     pc_frame_drawing_screen = it->kind == PC_ITEM_SCREEN;
     if (it->flags & PC_ITEM_FADE)
@@ -1939,7 +1980,8 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || (index >= 0 && index == ui_published_item);
     pc_draw_item_packet(at + 2);
     pc_frame_drawing_hidden = 0;
-    pc_frame_drawing_anchor = pc_frame_drawing_opacity = -1;
+    pc_frame_drawing_placement.geometry = PC_VIEW_UNPLACED;
+    pc_frame_drawing_opacity = -1;
     pc_frame_drawing_screen = 0;
     pc_frame_drawing_fade[4] = 0;
     pc_frame_drawing_span = NULL;
@@ -1958,8 +2000,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
 /* Convert a native layer's coordinate space to the rasterizer's placement. */
 static void place_view_overlay(pc_item* item, pc_view_layer layer)
 {
-    int anchor = pc_hw_item_anchor ? pc_hw_item_anchor(layer_placement(layer)) : -1;
-    if (anchor >= 0) {
+    if (pc_frame_accept_layer(layer)) {
         item->flags |= PC_ITEM_ANCHORED;
         item->anchor = (unsigned char)layer;
     }
@@ -2033,7 +2074,8 @@ static void photo_effect_submit(const pc_item* item, int element, int phase, int
             table = world;
             submission.table_bytes = (unsigned)sparkles.count * sizeof world[0];
         } else {
-            weather = (photo_weather_view){ weather_view, weather_blend, weather_rate };
+            weather = (photo_weather_view){ weather_view, weather_blend, weather_rate,
+                fmaxf(pc_weather_box_size, 256.0f), box_count() };
             state = &weather;
             submission.state_bytes = sizeof weather;
             if (item->verts == WEATHER_POOL) {

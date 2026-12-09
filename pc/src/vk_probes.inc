@@ -327,10 +327,6 @@ int pc_vk_probes_update(int x, int y, int w, int h, int replay)
 {
     probe.fresh = 0;
     pvk.volume.data = NULL;
-    static int checked;
-    const char* setting = getenv("ROOD_GI");
-    if (!checked++ && setting && *setting == '0')
-        pc_gi_enabled = pc_rt_shadows = pc_baked_shadows = 0; /* as ptgi.c's init() */
     if (!probe_wanted() || !probe_vk_init())
         return 0;
     int room_count;

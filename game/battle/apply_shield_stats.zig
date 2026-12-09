@@ -65,6 +65,6 @@ pub fn applyShieldStats(target: ?*v.vs_battle_uiShield, source: ?*v.vs_battle_sh
         t.classAffinityCurrent.affinity[1][i] = cur;
         t.classAffinityCurrent.affinity[0][i] = cur;
         t.classAffinityBaseline.affinity[i] = psx.conv(u16, cur);
-        t.unk134[i] = 0;
+        t.affinityModifiers[i] = 0;
     }
 }

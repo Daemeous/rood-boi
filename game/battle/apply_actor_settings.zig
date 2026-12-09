@@ -28,7 +28,7 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
     s.f24 = psx.conv(u8, (w.raw >> 13) & 1);
     s.f2D = 0;
     if (v.g.D_800F58C0().* != 0) {
-        const table = v.g.D_800F58C8().*.?;
+        const table = v.g.vs_battle_roomNavigationWaypoints().*.?;
         var i: c_int = 0;
         while (i < 8) : (i += 1) {
             if (table[@intCast(i)] >> 15 != 0) break;
@@ -36,10 +36,10 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
         if (i != 8) s.f2D = psx.conv(u8, (w.raw >> 12) & 1);
     }
     s.radiusB2 = psx.conv(u8, ((w.raw >> 10) & 3) +% 1);
-    s.fB0 = v.g.D_800F17C8()[@as(usize, (w.raw >> 8) & 3)][0];
+    s.fB0 = v.g.vs_battle_aiStepHeights()[@as(usize, (w.raw >> 8) & 3)][0];
     var step: c_uint = 128;
     if (s.collisionRadius > 128) step = 32;
-    s.delay = psx.conv(u16, (step *% @as(c_uint, v.g.D_800F17D8()[@as(usize, (w.raw >> 2) & 3)])) >> 4);
+    s.delay = psx.conv(u16, (step *% @as(c_uint, v.g.vs_battle_aiFacingDelayScales()[@as(usize, (w.raw >> 2) & 3)])) >> 4);
     s.f23 = 1;
     s.f21 = w.byte[3] & 1;
     s.unk22 = psx.conv(u8, (w.raw >> 23) & 1);
@@ -52,7 +52,7 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
     s.rate = v.g.vs_battle_aiWanderTimingPresets()[@as(usize, (w.raw >> 4) & 7)].third;
     s.flag27 = psx.conv(u8, (w.raw >> 27) & 1);
     s.f30 = psx.conv(u8, (w.raw >> 25) & 1);
-    if ((s.flags & 0xC0) == 0) s.f32 = v.g.D_80069C18()[@as(usize, s.f31)];
+    if ((s.flags & 0xC0) == 0) s.f32 = v.g.vs_battle_aiTerrainRejectMasks()[@as(usize, s.f31)];
     s.f33 = w.byte[0] >> 7;
 
     const actor = psx.get(s.actor).?;
@@ -65,7 +65,7 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
     s.fCC = psx.conv(u8, (actor.flags30.raw >> 22) & 31);
     s.fCE = psx.conv(u8, actor.flags30.raw >> 27);
     if (psx.conv(c_uint, @as(c_int, actor.subType) -% 0xAC) < 2) {
-        const handler: ?*anyopaque = @ptrCast(@constCast(&c.func_800E7F8C));
+        const handler: ?*anyopaque = @ptrCast(@constCast(&c.vs_battle_aiUpdateOrbitingBossBehavior));
         psx.put(&s.callback, handler);
         s.f19 = 1;
         c.vs_battle_aiAllocateOrbitingBossState(@ptrCast(s));

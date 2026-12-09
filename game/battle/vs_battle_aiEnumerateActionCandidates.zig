@@ -59,8 +59,8 @@ pub fn vs_battle_aiEnumerateActionCandidates(state: ?*v.vs_battle_aiState, thres
                 psx.setBits(&list[1], "flag4", psx.conv(u1, c.vs_battle_aiIsActionHarmfulToActor(action, psx.conv(c_int, id))));
                 psx.setBits(&list[1], "flag5", psx.conv(u1, c.vs_battle_aiIsActionBeneficialToActor(action, psx.conv(c_int, id))));
                 psx.setBits(&list[1], "low", @intFromBool(psx.getBits(config, "flag5") != 0 and psx.getBits(&list[1], "flag4") != 0));
-                if (c.func_800E4CF4(@ptrCast(st), @ptrCast(candidate), psx.conv(c_int, id)) == 0 or
-                    psx.at(psx.at(v.g.D_800F5904().*.?, id), action).* != 0) continue;
+                if (c.vs_battle_aiCanAiActionAffectActor(@ptrCast(st), @ptrCast(candidate), psx.conv(c_int, id)) == 0 or
+                    psx.at(psx.at(v.g.vs_battle_aiCandidateExclusions().*.?, id), action).* != 0) continue;
 
                 switch (psx.getBits(config, "mode")) {
                     1 => {

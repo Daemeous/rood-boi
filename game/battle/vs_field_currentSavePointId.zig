@@ -35,7 +35,7 @@ pub fn vs_field_currentSavePointId() callconv(.c) c_int {
             @as(c_int, psx.getBits(s0, "unk0_8")),
         ));
         if (room) |r| {
-            if (r.unk6 == 16) {
+            if (r.kind == 16) {
                 return @as(c_int, r.unkA);
             }
         }

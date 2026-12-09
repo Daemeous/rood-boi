@@ -158,7 +158,8 @@ the sticks (or I J K L; F H T G turn, C V zoom) move and turn the camera,
 L2 / R2 (U O) lower and raise it; Circle saves a PNG in `pc/user/photos`,
 Triangle hides the card, Square resets a row, R3 (R) the tab, Select (Tab)
 everything; Cross (or Start, Escape, F12 again) leaves and gives everything
-back. In menus, scenes and loading it says it cannot open. The button is a
+back. The camera moves through the renderer's retained scene while the
+game remains held. In menus, scenes and loading it says it cannot open. The button is a
 binding (System > Bindings: Photo mode; `bind_key_photo`, `bind_pad_photo`);
 the Option screen's Photo mode page has its settings. See
 [docs/Extensions.md](docs/Extensions.md) "Photo mode".
@@ -959,9 +960,8 @@ screen; a battle number's digit landing on an enemy's vertices jumped about
 projected (`pc/tests/narrowed_2d_smoke.py`). 2D the game
 places at a projected point (damage numbers, ability and timing labels over
 characters, target lines, icons over actors, the map screen's room icons)
-takes un-narrowed projections (`pc/src/widescreen.h`,
-`PC_GTE_UNNARROWED`/`pc_gte_unnarrow_x`), so after compression it sits on
-the narrowed 3D. 2D the game computes from narrowed projections itself (the
+uses the original projection scale, so after compression it sits on
+the narrowed 3D. The map converts marker positions with `pc_view_overlay_x`. 2D the game computes from narrowed projections itself (the
 area-targeting floor fill around a spell's target, one semi-transparent line
 per scanline, `pc/src/map_view.c`) is marked so (`PC_ANCHOR_PROJECTED`) and
 drawn where it is: by the log alone only the rows whose ends happened to land
@@ -989,7 +989,7 @@ row's items, `PC_ITEM_FADE`, and the hardware path (gpu_hw.c `edge_fade_at`) giv
 own opacity (a smooth varying, `v_fade`). 0 draws the game's own lines. The dev panel's sliders; RPC
 `settings {apply: "menu_end_fade 0.5"}`; `pc/tests/menu_end_fade_smoke.py`.
 A picture the game loads straight into the frame buffer (the title
-screen, its copyright; the game code marks those LoadImages, `PC_UPLOAD_AS`)
+screen and its copyright, submitted with their picture roles)
 is drawn compressed like the 2D over it; StoreImage
 reads back only what native VRAM lacks (native 3D), so the CPU's own 2D
 round trips stay 4:3; a texture sampling the frame being drawn (the
@@ -3121,14 +3121,14 @@ triangle's packets, UV/clut/tpage words and ordering-table links.
 
 The enemy-AI candidate evaluation that starts after the gateway scene is
 hand-written assembly. Native translations with focused fixtures now cover
-`vs_battle_aiSetActorVerticalMovementSteps`, `vs_battle_aiRefreshAiActionUsability`, `vs_battle_aiRefreshAiResourceRestrictions`, `func_800E4CF4` (7C4F4/7E05C),
+`vs_battle_aiSetActorVerticalMovementSteps`, `vs_battle_aiRefreshAiActionUsability`, `vs_battle_aiRefreshAiResourceRestrictions`, `vs_battle_aiCanAiActionAffectActor` (7C4F4/7E05C),
 `vs_battle_aiApplyActionRelationshipChanges`, `vs_battle_aiIsActionHarmfulToActor`/`48C`, `vs_battle_aiCacheFallbackActionCandidate` (73C84), `vs_battle_aiCaptureActorConditionTable`
 (73C24), `vs_battle_aiCopyPlanningActorStats`/`344`/`3CC` (73B0C, including the K&R candidate
 quicksort from 7E05C), `vs_battle_aiCopyActionCandidate` (73AE0), `vs_battle_aiSelectActionMovementMode` (70D4C) and the
 MVMVA weighted sum `vs_battle_aiScoreActorCondition` (7399C, `pc/src/battle_gte.c`). Remaining
 routines in those files (`72B70.s`, `vs_battle_aiApplySimulatedStatDelta`, `vs_battle_aiPromoteRandomizedActionCandidate`,
 `vs_battle_aiMakeTargetHostile`, `vs_battle_aiEndAshleyAlliance`/`210`, the rest of `7E05C.s`)
-still trap explicitly when reached. The per-frame AI driver `func_800E511C`
+still trap explicitly when reached. The per-frame AI driver `vs_battle_aiRunActorAiUpdateStages`
 (fixed table `D_800F16BC`, called directly, scratchpad stack switch omitted),
 `vs_battle_aiSetActorAwarenessIndicator`/`826C`/`8280`, `vs_battle_aiTickActorDecisionTimers`, `vs_core_mathSquaredDistanceWithHeightOffsets`,
 `vs_field_isPositionAboveGround`/`44E8` (floor and line of sight) and `vs_battle_aiTargetFacingCosine` (facing

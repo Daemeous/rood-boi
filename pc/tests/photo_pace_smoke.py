@@ -3,42 +3,11 @@
 
     python3 pc/tests/photo_pace_smoke.py [--card pc/build/test-card1.mcd]
 
-In real time (paced, not --fast): the presents per second of play, then of the
-shipped photo mode (rood.photo, F12) while its yaw key turns the camera. Each
-camera step is a render (the game run from the held moment, rewound); its time
-counts toward the field like a frame's own work, so the photo mode keeps the
-play's rate. It did not: the pacing restarted after every render (a whole field
-on top of it) and the paused loop waited its redraw period before starting one,
-about 37 pictures a second against play's 60.
-
-Each picture costs its render plus what surrounds it (the held moment's mark, the
-rewind, the redraw: about 12 ms where the renders take 14, with the renderer thread
-or without), so a render that fits in a field does not reach the play rate; what
-the bug added was a whole field on top. The bound is on that surround: the period
-of a picture less its render's measured time stays under a field and a quarter
-(the fixed code about 11 to 13 ms, the bug 28 to 30). A loaded machine, or
-render_thread 2 (a render's time is the renderer's own, the game waits for it),
-slows the renders and moves the rate; the surround does not follow.
-
-The camera also keeps the display's rate: turning, the presents per second and the
-pictures per second (a render each) stay within reach of play's. They fell to about
-25 a second against play's 60 when the texture provider's layers were filled by every
-write (each camera step replays the held frame, and its replayed writes and the
-rewind's whole-image resync were fed and rebuilt again each time) and returned to
-about 45 to 50 when a replayed write that leaves the words as they are, and a restore
-that puts back the image it has, write nothing, and to 58 to 59 (the old rate) when a state load stopped
-clearing what it overwrites (the sound RAM, the voices, reverb histories nothing had touched), the area
-versions were kept per epoch, and the bands of a rectangle were counted, not walked. The bound is a floor
-on the best of three windows, so another worker's load does not fail it (the regression's best was 30, the
-stage before this one's 48 to 50, now 58 to 59 in a window; the test harness's headless EGL renders slower, where the best of
-three windows is 42 to 48 on this branch and 40 to 42 on the stage before it, so the floor is 0.65 of play's: 39).
-
-On a shared machine (the suites of a verify run, other workers) the floor is on the pictures a second of the game's
-own CPU time, not of the wall clock: play is paced to the display and needs about 3 ms of a core a frame, so it keeps
-60 a second when the cores are shared, while photo mode renders flat out (about 17 to 25 ms of CPU a picture) and gets
-a fraction of a core: the same code gave 40 to 50 pictures a second alone and 13 to 25 beside four other suites (the
-wall clock then measures the load). The CPU time of a picture moves with the load too (memory-bound work: the rewind's
-compares and copies), so the median of twelve windows is the figure.
+Compare real-time play with the shipped photo mode (F12) while the yaw key
+turns the camera. Measure the cost of drawing the retained scene and the time
+around each redraw. The redraw and the presenter should stay within reach of
+the play rate. Use per-process CPU time and the median of several windows to
+account for load from other jobs.
 """
 import argparse
 import pathlib
@@ -55,7 +24,7 @@ from checkpoints import launch_at  # noqa: E402
 SECONDS = 0.75  # a window (the median of WINDOWS is the figure)
 FLOOR = 0.65  # of play's rate: the presents and the pictures a second turning (the median of WINDOWS windows)
 WINDOWS = 12
-SURROUND = 1.25  # fields: the bug put a whole one (and the unmeasured work, 11 to 13 ms) on top of the render
+SURROUND = 1.25  # fields outside the measured redraw
 
 
 def cpu_seconds(pid):

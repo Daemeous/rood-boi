@@ -1,5 +1,5 @@
 //! Builds the camera rotation and zoom matrix in the scratchpad and stores it
-//! in D_800F49B8 with the source's translation (pc/src/game/BATTLE/BATTLE.PRG/44F14.c).
+//! in vs_actors_boneMatrixScratch with the source's translation (pc/src/game/BATTLE/BATTLE.PRG/44F14.c).
 const fixed_angle = @import("common").fixed_angle;
 const std = @import("std");
 const common = @import("common");
@@ -10,7 +10,7 @@ const v = @import("views_44F14");
 const c = @import("c_44F14");
 
 /// orig: vs_render_prepareActorCameraMatrices (pc/src/game/BATTLE/BATTLE.PRG/44F14.c)
-/// Builds the camera transform from the view matrix, rotation and zoom, and stores it in D_800F49B8 with the source's translation.
+/// Builds the camera transform from the view matrix, rotation and zoom, and stores it in vs_actors_boneMatrixScratch with the source's translation.
 pub fn vs_render_prepareActorCameraMatrices(source: ?*v.MATRIX) callconv(.c) void {
     var rotation: v.MATRIX = std.mem.zeroes(v.MATRIX);
     const scratch: *v.cameraTransformScratch = pad.xform(v.cameraTransformScratch);
@@ -56,8 +56,8 @@ pub fn vs_render_prepareActorCameraMatrices(source: ?*v.MATRIX) callconv(.c) voi
     v.g.D_800F4910().* = std.mem.zeroes(v.MATRIX);
     @as(*c_uint, @ptrCast(v.g.D_800F4910())).* = @truncate(@intFromPtr(src)); // an identity token (the low 32 bits of the source's address)
 
-    v.g.D_800F49B8().* = scratch.matrix;
-    v.g.D_800F49B8().t[0] = src.t[0];
-    v.g.D_800F49B8().t[1] = src.t[1];
-    v.g.D_800F49B8().t[2] = src.t[2];
+    v.g.vs_actors_boneMatrixScratch().* = scratch.matrix;
+    v.g.vs_actors_boneMatrixScratch().t[0] = src.t[0];
+    v.g.vs_actors_boneMatrixScratch().t[1] = src.t[1];
+    v.g.vs_actors_boneMatrixScratch().t[2] = src.t[2];
 }

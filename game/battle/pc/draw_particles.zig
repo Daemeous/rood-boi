@@ -87,7 +87,7 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
                         psx.put(&animation.textureInfo, frames + @as(u16, @truncate(@as(u32, @bitCast(cmd)))));
                         const delay: u14 = @truncate(@as(u32, @bitCast(cmd)) >> 16);
                         animation.frameTimer = @truncate(delay);
-                        animation.reserved7 = @intCast(delay >> 8);
+                        animation.frameFlags = @intCast(delay >> 8);
                         animation.cursor +%= 4;
                         break :script;
                     },
@@ -109,14 +109,14 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
         var projView: gte.View = undefined; // the matrices the registers held for this node's projections
         if (node.flags & 0x20000 != 0) {
             if (node.flags & 0x80000 != 0) {
-                const m = &psx.at(&parent.?.unk1C, node.matrixIndex).unk38;
+                const m = &psx.at(&parent.?.transforms, node.matrixIndex).unk38;
                 const attached = gte.viewOf(m, gte.screenCurrent());
                 b = z;
                 const moved = gte.transform(&attached, &[3]i16{ psx.conv(i16, a), psx.conv(i16, a >> 16), psx.conv(i16, b) });
                 b = moved.mac[2];
                 if (b > 0) continue;
             }
-            const m = &psx.at(&parent.?.unk1C, node.matrixIndex).unk58;
+            const m = &psx.at(&parent.?.transforms, node.matrixIndex).unk58;
             projView = gte.viewOf(m, gte.screenCurrent());
         } else {
             if ((node.flags & 0x80000) != 0 and y > 0) continue;
@@ -131,7 +131,7 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
         const centre_sz = otz;
         const centre_xy: c_uint = @bitCast(a);
         otz >>= 2;
-        const mode: c_int = if (node.unk60.value & 0xF00 != 0) @intCast((node.unk60.value >> 8) & 0xF) else node.sprite.unk7;
+        const mode: c_int = if (node.unk60.value & 0xF00 != 0) @intCast((node.unk60.value >> 8) & 0xF) else node.sprite.frameFlags;
         var depth = otz;
         switch (mode) {
             3 => depth -%= 8,

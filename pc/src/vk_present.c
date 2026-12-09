@@ -27,7 +27,6 @@ int pc_vk_shadows_sun(const float dir[3], float matrix[16], float light[4], floa
 #include <stdlib.h>
 #include <string.h>
 
-extern int pc_display_masked __attribute__((weak)); /* boot_sdk.c SetDispMask */
 extern int pc_hw_active, pc_hw_scale_x, pc_hw_scale, pc_hw_perspective;
 extern int pc_gl_view[4], pc_gl_display[4], pc_present_view_n;
 static pc_post_frame post_frame; /* this present's resolved post profile (post.h) */
@@ -109,7 +108,6 @@ static int swapchain_vsync; /* the swapchain waits for the refresh (FIFO): setti
 extern int pc_vsync_get(void); /* boot_window.c */
 #define VSYNC_NOW() (pc_present_inside ? pc_ph()->vsync : pc_vsync_get()) /* (the header's inside a present: the loop's own variables are the game thread's) */
 extern unsigned pc_window_presents; /* gl_present.c: images that reached the window (RPC status) */
-const unsigned char* pc_movie_picture(void); /* movie.c */
 static vk_image window_image, present_vram, present_movie;
 typedef struct {
     vk_image image;
@@ -573,8 +571,8 @@ VkImageView pc_vk_medium_texture(void)
     static unsigned uploaded[VK_FRAMES];
     static int whole[VK_FRAMES];
     vk_image* image = &images[vk.frame];
-    unsigned serial;
-    const unsigned char* texels = pc_medium_texture(&serial);
+    const pc_present_header* header = pc_ph();
+    unsigned serial = header->medium_texture_serial;
     if (!image->image) {
         if (!vk_image_create_3d(image, PC_MEDIUM_TEX_SIZE, PC_MEDIUM_TEX_SIZE, PC_MEDIUM_TEX_DEPTH, VK_FORMAT_R8G8B8A8_UNORM,
                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
@@ -586,7 +584,10 @@ VkImageView pc_vk_medium_texture(void)
         size_t slice = (size_t)PC_MEDIUM_TEX_SIZE * PC_MEDIUM_TEX_SIZE * 4, bytes = slice * depth; /* RGBA8 */
         vk_slice staging = vk_arena(bytes, 16);
         if (staging.data) {
-            memcpy(staging.data, texels + slice * z0, bytes);
+            size_t noise_bytes = whole[vk.frame] ? slice * PC_MEDIUM_TEX_NOISE : 0;
+            if (noise_bytes)
+                memcpy(staging.data, pc_medium_noise(), noise_bytes);
+            memcpy((unsigned char*)staging.data + noise_bytes, header->medium_fields, sizeof header->medium_fields);
             vk_end_rendering();
             VkCommandBuffer cmd = vk_cmd();
             VkBufferImageCopy region = { .bufferOffset = staging.offset,
@@ -963,20 +964,23 @@ static void capture_present(void)
 
 /* photo.cpp (rood.capture.photo): the picture as presented (post applied, the overlay not drawn yet),
  * the view's rectangle of the window image read back for a photo when one waits. */
-extern int pc_photo_capture_wanted(void) __attribute__((weak));
-extern void pc_photo_capture_pixels(const unsigned char* rgba, int w, int h, int stride, int bottom_up)
-    __attribute__((weak));
+extern void pc_photo_publish_pixels(int id, float aspect, unsigned char* rgba, int w, int h) __attribute__((weak));
 static void photo_capture(void)
 {
-    if (!pc_ph()->photo_wanted || pc_gl_view[2] <= 0 || pc_gl_view[3] <= 0)
+    static int last_capture;
+    int capture = pc_ph()->photo_wanted;
+    if (!pc_photo_publish_pixels || !capture || capture == last_capture || pc_gl_view[2] <= 0 || pc_gl_view[3] <= 0)
         return;
     int x = pc_gl_view[0], y = pc_gl_view[1], w = pc_gl_view[2], h = pc_gl_view[3];
     if (x < 0 || y < 0 || x + w > (int)window_image.width || y + h > (int)window_image.height)
         return;
     unsigned char* pixels = malloc((size_t)w * h * 4);
-    if (pixels && vk_read_image(&window_image, VK_IMAGE_ASPECT_COLOR_BIT, x, y, w, h, pixels, 4))
-        pc_photo_capture_pixels(pixels, w, h, w * 4, 0);
-    free(pixels);
+    if (pixels && vk_read_image(&window_image, VK_IMAGE_ASPECT_COLOR_BIT, x, y, w, h, pixels, 4)) {
+        pc_photo_publish_pixels(capture, pc_ph()->photo_aspect, pixels, w, h);
+        last_capture = capture;
+    } else {
+        free(pixels);
+    }
 }
 
 /* ---- the frame ---- */
@@ -1119,7 +1123,7 @@ void pc_vk_present(int x, int y, int w, int h)
     VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     vkCmdClearColorImage(cmd, window_image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
     vk_barrier();
-    if (w > 0 && h > 0 && !(&pc_display_masked && pc_display_masked)) { /* SetDispMask(0): black */
+    if (w > 0 && h > 0 && !header->display_masked) { /* SetDispMask(0): black */
         pc_present_view_n = pc_view_place_picture(area, header->gl_inset, header->gl_aspect, header->view_n,
             header->picture, pc_gl_view, crop);
         const int view_w = pc_gl_view[2], view_h = pc_gl_view[3];
@@ -1256,7 +1260,7 @@ void pc_vk_present(int x, int y, int w, int h)
             pu->material3[1] = pc_ph()->relief_indirect < 0 ? 0 : pc_ph()->relief_indirect > 4 ? 4 : pc_ph()->relief_indirect;
             pu->material3[2] = pc_ph()->relief_reach < 0 ? 0 : pc_ph()->relief_reach > 4096 ? 4096 : pc_ph()->relief_reach;
             pu->material3[3] = pc_ph()->relief_overhead < 0 ? 0 : pc_ph()->relief_overhead > 1 ? 1 : pc_ph()->relief_overhead;
-            pu->material[2] = !pc_ph()->gl_show_depth && pc_material_active() ? 1.0f : 0.0f;
+            pu->material[2] = !pc_ph()->gl_show_depth && pc_ph()->material_active ? 1.0f : 0.0f;
             /* The key light shows the maps' relief: nothing to show (no material in view, the specular switch off)
              * leaves the frame exactly as it was. */
             if (pu->material[2] > 0)
@@ -1370,7 +1374,7 @@ void pc_vk_present(int x, int y, int w, int h)
             pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage);
             pc_cost_mark("text_overlay");
         } else {
-            const unsigned char* movie_picture = header->picture != PC_VIEW_GAME ? pc_movie_picture() : NULL;
+            const unsigned char* movie_picture = header->picture != PC_VIEW_GAME && header->movie_picture_ok ? header->movie_picture : NULL;
             vk_slice staging = movie_picture ? vk_arena(320 * 224 * 4, 16) : vk_arena(1024 * 512 * 2, 16);
             if (staging.data) {
                 vk_end_rendering();

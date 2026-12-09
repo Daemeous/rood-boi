@@ -689,8 +689,8 @@ alabel L800DF8A4
     ori     $a2, $a2, (0xFF00FFFF & 0xFFFF)
     lui     $a3, (0xFFFF00FF >> 16)
     ori     $a3, $a3, (0xFFFF00FF & 0xFFFF)
-    lui     $v0, %hi(D_800F5910)
-    lw      $v1, %lo(D_800F5910)($v0)
+    lui     $v0, %hi(vs_battle_roomNavigationRouteGates)
+    lw      $v1, %lo(vs_battle_roomNavigationRouteGates)($v0)
     sll     $v0, $s1, 2
     addu    $a0, $s0, $zero
     addu    $v0, $v0, $v1

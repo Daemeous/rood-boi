@@ -31,9 +31,9 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
     var right: [240]i16 = undefined;
     const tiles: [*]align(1) u16 = @ptrCast(&image.imageTable[4]); // the PS1's image + 0x200: past the table's first four words
     const mode: c_int = psx.getBits(image, "unk0_2");
-    const widths: [*]u16 = @ptrCast(&image.unk18);
+    const widths: [*]u16 = @ptrCast(&image.scanlineWipeWidths);
     const page: c_int = @as(c_int, image.unk2) - 18;
-    const color: c_int = @as(u16, @bitCast(image.unkE));
+    const color: c_int = @as(u16, @bitCast(image.backdropColor));
     var y: c_int = undefined;
     var column: c_int = undefined;
     var x: c_int = undefined;

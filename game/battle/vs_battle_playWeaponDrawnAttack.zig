@@ -47,6 +47,6 @@ pub fn vs_battle_playWeaponDrawnAttack(arg0: c_int, arg1: ?*v.SVECTOR) callconv(
         if (psx.getBits(hdr, "unkA_0") != 3) {
             psx.setBits(hdr, "unkA_0", 0);
         }
-        hdr.unk11 = 0;
+        hdr.jumpCountdown = 0;
     }
 }

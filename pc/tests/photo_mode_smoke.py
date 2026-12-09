@@ -396,7 +396,7 @@ def run(out, card):
         # ---- F12 enters ----
         press("f12")
         until("F12: the photo mode open (held, the camera, hidden layers, the input)",
-              lambda: (lambda p: p["phase"] in ("held", "rendering") and p["owners"] == [PLUGIN]
+              lambda: (lambda p: p["phase"] == "held" and p["owners"] == [PLUGIN]
                        and p["camera"] and p["camera"]["owner"] == PLUGIN and p["hidden"] == 7
                        and p["input"] == PLUGIN)(photo()))
         held = digest()

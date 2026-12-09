@@ -8,8 +8,8 @@ const v = @import("views_40564");
 /// Copies the words at 0x5C and 0x1C into 0x60 and 0x4C, the word at 0x5C into 0x1868 unless bit C_0 is set, and 0x26 into 0x52.
 pub fn vs_actors_saveActorGroundedTransform(arg0: ?*v.D_800F45E0_t) callconv(.c) void {
     const a = arg0.?;
-    const tile: i32 = @bitCast([4]u8{ a.unk5C, a.unk5D, a.unk5E, a.unk5F });
-    a.unk60 = tile;
+    const tile: i32 = @bitCast([4]u8{ a.tileX, a.tileLayer, a.tileZ, a.tileExtra });
+    a.savedTile = tile;
     // The words at 0x1C and 0x20 land at 0x4C and 0x50 (the halfword at 0x52 is then taken from 0x26 below).
     a.unk4C = @bitCast([2]i16{ a.positionX, a.positionY });
     a.unk50 = a.positionZ;

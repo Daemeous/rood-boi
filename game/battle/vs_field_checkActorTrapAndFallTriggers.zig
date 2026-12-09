@@ -24,8 +24,8 @@ pub fn vs_field_checkActorTrapAndFallTriggers(arg0: c_int, arg1: ?*v.vs_actors_A
         if ((temp_v0 & 0x0100_0000) == 0) {
             const temp_s0: *v.vs_battle_actor = psx.at(v.g.vs_battle_actors(), arg0).*.?;
 
-            if ((arg1.?.packedTile.value & 0xFFFFFF) != (temp_s0.unk2C.s32 & 0xFFFFFF) or
-                temp_s3 != @as(c_int, temp_s0.unk2C.u8[3]) or
+            if ((arg1.?.packedTile.value & 0xFFFFFF) != (temp_s0.lastTriggerTile.s32 & 0xFFFFFF) or
+                temp_s3 != @as(c_int, temp_s0.lastTriggerTile.u8[3]) or
                 (temp_v0 & 0x70000) != 0)
             {
                 if (v.g.vs_battle_execMode().* != 3) {
@@ -37,10 +37,10 @@ pub fn vs_field_checkActorTrapAndFallTriggers(arg0: c_int, arg1: ?*v.vs_actors_A
                                 psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "unk0_8")),
                             ));
                             if (temp_v0_2) |sec| {
-                                if (sec.unk6 != 0x10) {
+                                if (sec.kind != 0x10) {
                                     c.vs_field_beginTrapInteraction(@ptrCast(sec), @ptrCast(arg1), arg0);
-                                    temp_s0.unk2C.s32 = arg1.?.packedTile.value;
-                                    temp_s0.unk2C.u8[3] = psx.conv(u8, temp_s3);
+                                    temp_s0.lastTriggerTile.s32 = arg1.?.packedTile.value;
+                                    temp_s0.lastTriggerTile.u8[3] = psx.conv(u8, temp_s3);
                                     return 3;
                                 }
                             }
@@ -48,9 +48,9 @@ pub fn vs_field_checkActorTrapAndFallTriggers(arg0: c_int, arg1: ?*v.vs_actors_A
                     }
                 }
                 if ((temp_v0 & 0x504000) == 0) {
-                    temp_s0.unk2C.s32 = arg1.?.packedTile.value;
+                    temp_s0.lastTriggerTile.s32 = arg1.?.packedTile.value;
                 }
-                temp_s0.unk2C.u8[3] = psx.conv(u8, temp_s3);
+                temp_s0.lastTriggerTile.u8[3] = psx.conv(u8, temp_s3);
             }
 
             if (psx.getBits(temp_s4.?, "unk0_17") != 0) {

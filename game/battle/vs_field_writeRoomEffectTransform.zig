@@ -7,14 +7,14 @@ const v = @import("views_2842C");
 /// When the record's flag is non-negative, writes its position (divided by 16) and its vector into the block it points at.
 pub fn vs_field_writeRoomEffectTransform(arg0: ?*v.func_80092F74_t) callconv(.c) void {
     const rec = arg0.?;
-    if (rec.unk8 >= 0) {
-        const temp_v1: [*]i32 = @ptrCast(psx.get(rec.unk0).?);
+    if (rec.objectId >= 0) {
+        const temp_v1: [*]i32 = @ptrCast(psx.get(rec.sceneEntry).?);
         temp_v1[1] = @divTrunc(rec.unkC, 16);
         temp_v1[2] = @divTrunc(rec.unk10, 16);
         temp_v1[3] = @divTrunc(rec.unk14, 16);
 
-        temp_v1[4] = rec.unk1C.vx;
-        temp_v1[5] = rec.unk1C.vy;
-        temp_v1[6] = rec.unk1C.vz;
+        temp_v1[4] = rec.rotation.vx;
+        temp_v1[5] = rec.rotation.vy;
+        temp_v1[6] = rec.rotation.vz;
     }
 }

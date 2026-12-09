@@ -14,30 +14,30 @@ pub fn vs_field_updateGimmickAnimationQueue() callconv(.c) void {
     const slots = v.g.vs_field_gimmickAnimationQueue();
     for (0..8) |i| {
         const slot = &slots[i];
-        if (slot.unk0 == 1) {
-            if (c.vs_field_finishDoorAnimation(@ptrCast(psx.get(slot.unk4))) != 0) {
-                slot.unk0 = 0;
-                psx.put(&slot.unk4, null);
+        if (slot.jobKind == 1) {
+            if (c.vs_field_finishDoorAnimation(@ptrCast(psx.get(slot.target))) != 0) {
+                slot.jobKind = 0;
+                psx.put(&slot.target, null);
                 v.g.vs_field_pendingGimmickAnimationCount().* -%= 1;
             }
-        } else if (slot.unk0 == 2) {
-            const entry = psx.get(slot.unk4).?;
+        } else if (slot.jobKind == 2) {
+            const entry = psx.get(slot.target).?;
             // unkA is a u8 promoted to int before the shift: the shift wraps in C, so it wraps here.
             entry.trigger.unkA -%= 1;
             const shifted: c_int = @bitCast(@as(c_uint, entry.trigger.unkA) << 24);
             if (shifted <= 0) {
                 c.vs_field_toggleRoomSwitch(@ptrCast(entry));
-                slot.unk0 = 0;
-                psx.put(&slot.unk4, null);
+                slot.jobKind = 0;
+                psx.put(&slot.target, null);
                 v.g.vs_field_pendingGimmickAnimationCount().* -%= 1;
             }
-        } else if (slot.unk0 == 3) {
-            const entry = psx.get(slot.unk4).?;
+        } else if (slot.jobKind == 3) {
+            const entry = psx.get(slot.target).?;
             entry.delayFrames -%= 1;
             if (entry.delayFrames == 0) {
                 _ = c.vs_field_startDoorAnimation(@ptrCast(entry));
-                slot.unk0 = 0;
-                psx.put(&slot.unk4, null);
+                slot.jobKind = 0;
+                psx.put(&slot.target, null);
                 v.g.vs_field_pendingGimmickAnimationCount().* -%= 1;
             }
         }

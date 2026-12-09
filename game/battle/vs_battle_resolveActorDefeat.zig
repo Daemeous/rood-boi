@@ -18,7 +18,7 @@ pub fn vs_battle_resolveActorDefeat(arg0: c_int, arg1: c_int, arg2: c_int) callc
                 _ = c.vs_event_evaluateRoomEventTriggers(0x40, 0, 0, 0);
                 c.vs_event_enterQueuedOrPreparedCutscene();
                 ret = 1;
-            } else if (psx.at(v.g.vs_battle_actors(), arg1).*.?.unk26 == 0) {
+            } else if (psx.at(v.g.vs_battle_actors(), arg1).*.?.retainAfterDefeat == 0) {
                 _ = c._removeActorAtIndex(psx.conv(c_uint, arg1), 1);
             }
         } else {

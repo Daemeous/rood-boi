@@ -71,7 +71,7 @@ def main():
                 actors[((model >> 12) | (model & 0xF00)) & 0xFF] += 1  # vs_field_spawnRoomActors' actor id, as a byte (vs_battle_objectData.actorId)
                 objects += 1
     print(f"room objects (MPD, type != 0): {objects}; actor ids (the low byte createAuxiliaryActor stores): {sorted(actors.items())}")
-    print(f"  vs_field_gimmickTemplateIndices: indexed by an id up to {max(actors)}; vs_field_gimmickPaletteColors: by id * 32; D_800E8FA8: by min(id, 5) * 2")
+    print(f"  vs_field_gimmickTemplateIndices: indexed by an id up to {max(actors)}; vs_field_gimmickPaletteColors: by id * 32; vs_field_gimmickPaletteParameters: by min(id, 5) * 2")
     indices = battle[0x800E919C - BATTLE_BASE:0x800E919C - BATTLE_BASE + 8]
     print(f"  template indices for ids 0..7: {list(indices)} -> vs_field_gimmickModelTemplates entries used: {sorted({indices[a] for a in actors if a < 8})}")
     scan_shp(data)

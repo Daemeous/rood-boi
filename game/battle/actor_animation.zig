@@ -15,11 +15,11 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
     }
     // vs_actors_actorRecords[actorId]: the C does not check the id.
     const actor = psx.at(v.g.vs_actors_actorRecords(), actorId).* orelse return -1;
-    if (psx.bitsAt(c_int, &actor._bits_unk5AC_0, 0).* & 0x1000000 != 0) {
+    if (psx.bitsAt(c_int, &actor._bits_routePhase, 0).* & 0x1000000 != 0) {
         return 0;
     }
     psx.setBits(actor, "unk5AC_16", 0);
-    if (psx.bitsAt(c_int, &actor._bits_unk5AC_0, 0).* & 0x800000 != 0) {
+    if (psx.bitsAt(c_int, &actor._bits_routePhase, 0).* & 0x800000 != 0) {
         c.vs_actors_restartActorAnimationEvents(@ptrCast(actor));
     }
     psx.setBits(actor, "unk5AC_23", 0);
@@ -34,7 +34,7 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
     actor.unk1802[6] = 0;
     _ = c.vs_actors_setTextureAnimation(actorId, 1, 1, 1);
     c.vs_actors_clearActorBonePoseLocks(@ptrCast(actor));
-    if (psx.bitsAt(c_int, &actor._bits_unk5AC_0, 0).* & 0x8000 != 0 and keepFlag15 == 0) {
+    if (psx.bitsAt(c_int, &actor._bits_routePhase, 0).* & 0x8000 != 0 and keepFlag15 == 0) {
         psx.setBits(actor, "unk5AC_15", 0);
     }
     var anim = animation;
@@ -84,9 +84,9 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
         } else if (psx.getBits(&actor.unk0, "weaponDrawn") == 0 and (anim == 41 or anim == 59)) {
             psx.setBits(&actor.unk0, "unkA_3", 2);
         } else {
-            if (@as(*align(1) c_int, @ptrCast(&actor.unk0.unk34)).* == 0 and actor.unk0.unk34.vz == 0) {
+            if (@as(*align(1) c_int, @ptrCast(&actor.unk0.rootMotion)).* == 0 and actor.unk0.rootMotion.vz == 0) {
                 psx.setBits(&actor.unk0, "unkA_3", 0);
-                psx.setBits(&actor.unk0, "unk9_6", 0);
+                psx.setBits(&actor.unk0, "movementPending", 0);
             }
             break :setHeading;
         }
@@ -111,8 +111,8 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
     actor.animationId = psx.conv(u8, anim);
     // The table's identity, kept in the actor as the low 32 bits of its address (only compared).
     const token: c_int = @bitCast(@as(c_uint, @truncate(@intFromPtr(found))));
-    if (c.vs_event_eventPlaybackState() == 4 or actor.unk187C != token or @as(c_int, v.g.D_800F49DC().*) != actor.animationSet) {
-        actor.animationSet = v.g.D_800F49DC().*;
+    if (c.vs_event_eventPlaybackState() == 4 or actor.unk187C != token or @as(c_int, v.g.vs_actors_lastResolvedSequenceIndex().*) != actor.animationSet) {
+        actor.animationSet = v.g.vs_actors_lastResolvedSequenceIndex().*;
         actor.unk187C = token;
         actor.animationLength = psx.conv(i16, frames[0]);
         c.vs_actors_initializeActorAnimationPose(@ptrCast(actor), &actor.pose);

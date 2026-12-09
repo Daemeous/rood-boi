@@ -36,29 +36,29 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
     DVECTOR* point;
     int width;
 
-    width = func_800CFE1C(arg0->unk30, vs_battle_sampleCurve(arg0->unk17, arg3->age));
+    width = vs_core_mathInterpolateShortPairQ7(arg0->innerExtentRange, vs_battle_sampleCurve(arg0->innerExtentCurve, arg3->state.age));
     if (!width)
         width = 1;
 
     vs_battle_lerpSvector(
-        arg0->unk34[4], vs_battle_sampleCurve(arg0->unkE, arg3->age), &arg1->accelerationMin);
+        arg0->vectorRanges[4], vs_battle_sampleCurve(arg0->accelerationCurve, arg3->state.age), &arg1->accelerationMin);
 
     if (arg0->rCurve != 0) {
-        segment = vs_battle_sampleCurve(arg0->rCurve, arg3->age) * 2;
+        segment = vs_battle_sampleCurve(arg0->rCurve, arg3->state.age) * 2;
         color.r = segment <= 255 ? segment : 255;
     } else {
         color.r = 128;
     }
 
     if (arg0->gCurve != 0) {
-        segment = vs_battle_sampleCurve(arg0->gCurve, arg3->age) * 2;
+        segment = vs_battle_sampleCurve(arg0->gCurve, arg3->state.age) * 2;
         color.g = segment <= 255 ? segment : 255;
     } else {
         color.g = 128;
     }
 
     if (arg0->bCurve != 0) {
-        segment = vs_battle_sampleCurve(arg0->bCurve, arg3->age) * 2;
+        segment = vs_battle_sampleCurve(arg0->bCurve, arg3->state.age) * 2;
         color.b = segment <= 255 ? segment : 255;
     } else {
         color.b = 128;
@@ -66,18 +66,18 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
 
 
     if (arg1->flags & 0x20000) {
-        view = vs_gte_view_of(&arg2->unk1C[arg0->unkC8].unk58, vs_gte_screen_current());
+        view = vs_gte_view_of(&arg2->transforms[arg0->transformIndex].unk58, vs_gte_screen_current());
     } else {
         view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
     }
 
     vs_effects_advanceTextureAnimation(&arg3->textureAnimation);
 
-    texture = &vs_effects_package->block1Data[arg3->textureAnimation.unk1C->dataIndex];
+    texture = &vs_effects_package->block1Data[arg3->textureAnimation.textureInfo->dataIndex];
 
-    for (particleIndex = 0; particleIndex < arg3->count; ++particleIndex) {
+    for (particleIndex = 0; particleIndex < arg3->state.count; ++particleIndex) {
 
-        controlPoints = &arg3->controlPoints[particleIndex * 4];
+        controlPoints = &arg3->state.controlPoints[particleIndex * 4];
         projected = vs_gte_project(&view, controlPoints);
         held[0] = controlPoints[0];
         screenPoints[0].vx = projected.sx;
@@ -95,8 +95,8 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
             curveSamples[segment] = segment * 0x600 + jitter - width / 2;
             vs_battle_splineInterpolate(controlPoints, controlPoints + 1,
                 controlPoints + 2, controlPoints + 3, curveSamples[segment] - 0x1000,
-                &arg1->unk2C);
-            projected = vs_gte_project(&view, &arg1->unk2C);
+                &arg1->vector);
+            projected = vs_gte_project(&view, &arg1->vector);
             vs_battle_splineInterpolate(controlPoints, controlPoints + 1,
                 controlPoints + 2, controlPoints + 3, segment * 0x600 - 0x1000, &held[segment]);
             screenPoints[segment].vx = projected.sx;
@@ -152,7 +152,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
             angleOrDepth = (depths[segment] + depths[segment + 1]) / 2;
 
             if ((angleOrDepth < 0x800) && (vs_main_nearClip < angleOrDepth)) {
-                switch (arg0->unk34[5][0]) {
+                switch (arg0->vectorRanges[5][0]) {
                 case 0:
                     break;
                 case 1:
@@ -199,7 +199,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
         angleOrDepth = (depths[segment] + depths[segment + 1]) / 2;
 
         if ((angleOrDepth < 0x800) && (vs_main_nearClip < angleOrDepth)) {
-            switch (arg0->unk34[5][0]) {
+            switch (arg0->vectorRanges[5][0]) {
             case 0:
                 break;
             case 1:

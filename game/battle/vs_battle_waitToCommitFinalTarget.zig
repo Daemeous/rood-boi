@@ -18,7 +18,7 @@ pub fn vs_battle_waitToCommitFinalTarget() callconv(.c) void {
             v.g.vs_battle_actionState().*.?.selectedTargetPreviewIndex = v.g.vs_battle_actionState().*.?.highlightedTargetPreviewIndex;
             if (@as(c_int, v.g.vs_battle_actionState().*.?.selectedTargetPreviewIndex) == 0xFF) {
                 const action = psx.at(v.g.actions(), v.g.vs_battle_actionState().*.?.selection.actionIndex);
-                if (v.g.vs_battle_actionCategoryUsesTargeting()[psx.getBits(action, "unk2_4")] != 0) {
+                if (v.g.vs_battle_actionCategoryUsesTargeting()[psx.getBits(action, "category")] != 0) {
                     c.vs_battle_initializeActionTargeting(@as(c_int, v.g.vs_battle_actionState().*.?.selection.actionIndex));
                     return;
                 }

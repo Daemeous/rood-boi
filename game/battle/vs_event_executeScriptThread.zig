@@ -67,10 +67,7 @@ pub fn vs_event_executeScriptThread(arg0: [*c][*c]u8, arg1: c_short) callconv(.c
                 script = event_jump.take();
                 continue;
             },
-            else => {
-                script = @ptrFromInt(@as(usize, @as(u32, @bitCast(ret))));
-                continue;
-            },
+            else => @panic("invalid event opcode result"),
         }
 
         arg0[0] = script;

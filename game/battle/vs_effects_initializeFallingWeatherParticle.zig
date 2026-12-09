@@ -23,8 +23,8 @@ pub fn vs_effects_initializeFallingWeatherParticle(arg0: ?*v.D_800F1DD4_t) callc
         out.unk4 = psx.conv(i16, @rem(nextRandom15(), 4096));
     }
     out.unk2 = psx.conv(i16, @rem(nextRandom15(), 512) -% 2560);
-    out.unkE = 2;
-    out.unkC = 0;
+    out.fallShift = 2;
+    out.hasLanded = 0;
     out.unkD = 0;
     out.unkF = psx.conv(u8, nextRandom15() & 0x7F);
 }

@@ -3,20 +3,20 @@
 #include "pc/src/psx_types.h"
 
 typedef struct {
-    char unk0_0;
-    char unk0_8;
-    char unk0_16;
-    u_int unk0_24 : 8;
+    char tileX;
+    char surface;
+    char tileZ;
+    u_int facing : 8;
 } vs_field_ActorPlacement;
 
 typedef struct {
     u_char actorId : 3;
     u_char unk0_3 : 1;
-    u_char unk0_4 : 2;
+    u_char stackState : 2;
     u_char unk0_7 : 2;
-    u_char unk1;
-    u_char unk2;
-    u_char unk3;
+    u_char subtype;
+    u_char material;
+    u_char carrier;
     u_char unk4;
     u_char unk5;
     u_char unk6;
@@ -37,9 +37,9 @@ typedef struct {
 } D_800F4538_unk58;
 
 typedef struct {
-    u_char unk0;
-    u_char unk1;
-    u_char unk2;
+    u_char red;
+    u_char green;
+    u_char blue;
     u_char unk3;
 } D_800F4538_unk58_2;
 
@@ -73,16 +73,16 @@ typedef struct {
 } D_800F4538_unkC54;
 
 typedef struct {
-    int unk0;
-    u_char unk4;
+    int length;
+    u_char parentIndex;
     u_char unk5;
-    u_char unk6;
-    u_char unk7;
-    u_char unk8;
+    u_char tag;
+    u_char limbIds;
+    u_char auxiliaryTag;
     u_char unk9;
     u_char unkA;
     u_char unkB;
-    u_char unkC;
+    u_char poseLockSlot;
     u_char unkD;
     u_char unkE;
     u_char unkF;
@@ -107,14 +107,14 @@ typedef struct {
 } D_800F4538_unk64;
 
 typedef struct {
-    u_char unk0;
-    u_char unk1;
-    u_char unk2;
-    u_char unk3;
-    u_short unk4;
-    short unk6;
-    u_int unk8;
-    int unkC;
+    u_char mode;
+    u_char reserved1;
+    u_char reserved2;
+    u_char reserved3;
+    u_short direction;
+    short facing;
+    u_int distance;
+    int reserved0c;
     SVECTOR step;
 } D_800F4538_unk1848;
 
@@ -142,15 +142,15 @@ typedef struct {
     u_char unk9_0 : 4;
     u_char unk9_4 : 1;
     u_char unk9_5 : 1;
-    u_char unk9_6 : 1;
+    u_char movementPending : 1;
     u_char unk9_7 : 1;
     u_char unkA_0 : 3;
     u_char unkA_3 : 2;
     u_char unkA_5 : 1;
     u_char unkA_6 : 1;
     u_char weaponDrawn : 1;
-    u_char unkB_0 : 4;
-    u_char unkB_4 : 3;
+    u_char reactionState : 4;
+    u_char poseState : 3;
     u_char unkB_7 : 1;
     u_char unkC_0 : 4;
     u_char unkC_4 : 4;
@@ -158,11 +158,11 @@ typedef struct {
     u_char unkE;
     u_char slot;
     u_char variant;
-    u_char unk11;
+    u_char jumpCountdown;
     u_char attachParent;
     u_char unk13;
-    u_short unk14;
-    u_short unk16;
+    u_short lookYaw;
+    u_short lookPitch;
     u_short turnFrames;
     u_short translationFrames;
     SVECTOR position;
@@ -174,25 +174,25 @@ typedef struct {
     short scaleY;
     short scaleZ;
     short unk32;
-    SVECTOR unk34;
+    SVECTOR rootMotion;
     short rotationStepX;
     short facingDelta;
     short rotationStepZ;
     u_short unk42;
     SVECTOR scaleDelta;
-    int unk4C;
-    short unk50;
-    short unk52;
+    int groundedXy;
+    short groundedZ;
+    short previousFacing;
     int unk54;
     D_800F4538_unk58_2 tint;
     u_char currentTileX;
     u_char unk5D;
     u_char currentTileZ;
-    u_char unk5F;
+    u_char currentTileSpare;
     u_char lastTouchedTileX;
-    u_char unk61;
+    u_char previousTileLayer;
     u_char lastTouchedTileZ;
-    u_char unk63;
+    u_char previousTileSpare;
     D_800F4538_unk64 palettePulse;
     vs_actors_ShpModel* model;
 } vs_actors_ModelInstance;
@@ -215,7 +215,7 @@ typedef struct {
 typedef struct {
     vs_actors_ModelInstance unk0;
     MATRIX bones[42];
-    u_char unk5AC_0 : 2;
+    u_char routePhase : 2;
     u_char routeUsesDuration : 1;
     u_char isCarrying : 1;
     u_char attachedChildCount : 2;
@@ -506,7 +506,7 @@ typedef struct {
     u_short palettes[7][64];
     u_short workingPalette[96];
     u_short uploadPalette[96];
-    u_char unk5C0;
+    u_char brightness;
     u_char unk5C1;
     u_short unk5C2;
     int unk5C4;
@@ -531,7 +531,7 @@ typedef struct {
 PSX_ASSERT_SIZE(D_800F45E0_unk68, 0x40);
 
 typedef struct {
-    char unk0;
+    char boneCount;
     char unk1;
     char unk2;
     char unk3;
@@ -557,14 +557,14 @@ typedef struct {
     u_char unkC_4 : 4;
     u_char unkD;
     u_char unkE;
-    u_char unkF;
+    u_char slot;
     u_char unk10;
     u_char unk11;
-    u_char unk12;
-    u_char unk13;
+    u_char parent;
+    u_char linkedGimmick;
     int unk14;
-    short unk18;
-    short unk1A;
+    short rotationTicks;
+    short mode;
     short positionX;
     short positionY;
     short positionZ;
@@ -572,14 +572,14 @@ typedef struct {
     short rotationX;
     short rotationY;
     int unk28;
-    short unk2C;
-    short unk2E;
-    short unk30;
+    short scaleX;
+    short scaleY;
+    short scaleZ;
     short unk32;
-    short unk34;
-    short unk36;
-    short unk38;
-    short unk3A;
+    short slideX;
+    short velocityY;
+    short slideZ;
+    short orientation;
     int unk3C;
     int unk40;
     int unk44;
@@ -587,15 +587,15 @@ typedef struct {
     int unk4C;
     short unk50;
     short unk52;
-    int unk54;
-    D_800F4538_unk58_2 unk58;
-    char unk5C;
-    volatile char unk5D; // dear god why
-    char unk5E;
-    char unk5F;
-    int unk60;
-    D_800F4538_unk64 unk64;
-    D_800F45E0_unk68* unk68;
+    int baseColor;
+    D_800F4538_unk58_2 tint;
+    char tileX;
+    volatile char tileLayer; // dear god why
+    char tileZ;
+    char tileExtra;
+    int savedTile;
+    D_800F4538_unk64 palettePulse;
+    D_800F45E0_unk68* model;
     D_800F4538_t2 unk6C[42];
     u_int unk5AC_0 : 4;
     u_int unk5AC_4 : 2;
@@ -665,8 +665,8 @@ typedef struct {
     short unk6EA;
     int unk6EC;
     u_char unk6F0;
-    u_char unk6F1;
-    u_char unk6F2;
+    u_char fadeGreen;
+    u_char fadeRed;
     u_char unk6F3;
     D_800F4538_unk58 unk6F4;
     D_800F4538_unk58_2 unk6F8;

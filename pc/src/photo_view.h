@@ -23,6 +23,9 @@ int pc_editor_photo_view(photo_view* result);
 int pc_photo_view_far_scale(void);
 int pc_hw_photo_present(const photo_view* view);
 int pc_hw_photo_present_now(const photo_view* view);
+int pc_hw_photo_studio_textures(void);
+int pc_hw_photo_studio(const render_camera* camera, const uint32_t lists[4], unsigned background);
+int pc_hw_photo_studio_now(const render_camera* camera, const uint32_t lists[4], unsigned background);
 
 #ifdef __cplusplus
 }

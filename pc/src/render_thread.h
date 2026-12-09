@@ -25,6 +25,8 @@ void pc_rt_call(void (*fn)(void*), void* arg);
 void pc_rt_post(void (*fn)(void*), const void* arg, size_t size);
 /* Wait until everything posted so far has run (async: a fence; the snapshot, rewind and reload paths use it). */
 void pc_rt_drain(void);
+unsigned pc_rt_frame_vsync(void); /* the current draw batch or present's game clock */
+void pc_rt_set_frame_vsync(unsigned vsync);
 int pc_rt_on_thread(void); /* the caller is the renderer thread */
 unsigned long long pc_rt_pushed(void); /* messages posted so far (the game thread's: an answer the renderer gave stays right until this moves) */
 int pc_rt_direct_json(char* out, int size); /* the direct hook calls so far, as JSON */

@@ -68,7 +68,7 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
     } else {
         best = 0;
     }
-    res.unk2 = psx.conv(u8, best);
+    res.affinity = psx.conv(u8, best);
 
     var params = spec.hitParams[0];
     const calc = psx.getBits(&params, "statCalculator");
@@ -76,15 +76,15 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
     if (calc == 2 or calc == 25) {
         if (ty == 0) {
             if (attacker.?.weapon.blade.id != 0) {
-                res.unk3 = attacker.?.weapon.damageType;
+                res.damageType = attacker.?.weapon.damageType;
             } else {
-                res.unk3 = 1;
+                res.damageType = 1;
             }
         } else {
-            res.unk3 = psx.conv(u8, ty);
+            res.damageType = psx.conv(u8, ty);
         }
     } else {
-        res.unk3 = psx.conv(u8, ty);
+        res.damageType = psx.conv(u8, ty);
     }
 
     var hit: c_int = 0;
@@ -105,7 +105,7 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
                 v.g.vs_battle_actionTargetHitResult().* = psx.conv(u32, c._doesAttackHit(@ptrCast(spec), @ptrCast(entry), @ptrCast(entry), hit, arg3));
                 if (v.g.vs_battle_actionTargetHitResult().* != 0 or arg3 == 0) {
                     c.vs_battle_applyActionHitEffect(@ptrCast(spec), @ptrCast(entry), @ptrCast(entry), arg3, hit);
-                    if (arg3 != 0 and psx.getBits(stats.?, "unk956_0") != 0) {
+                    if (arg3 != 0 and psx.getBits(stats.?, "cancelsHitResults") != 0) {
                         c.vs_battle_initializeActionHit(@ptrCast(entry));
                         entry.target.unk3 = 4;
                     }
@@ -141,7 +141,7 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
                                     target = impact.pad;
                                     if (target -% 1 != @as(c_int, entry.target.targetActor)) {
                                         entry.target.targetActor = psx.conv(u8, target -% 1);
-                                        entry.target.targetLimb = psx.conv(i8, psx.getBits(psx.get(v.g.vs_battle_actors()[entry.target.targetActor].?.stats).?, "unk36"));
+                                        entry.target.targetLimb = psx.conv(i8, psx.getBits(psx.get(v.g.vs_battle_actors()[entry.target.targetActor].?.stats).?, "defaultTargetLimb"));
                                         res.targetRedirected = 1;
                                     }
                                 }
@@ -158,14 +158,14 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
                         if (v.g.vs_battle_actionTargetHitResult().* != 0 or arg3 == 0) {
                             c.vs_battle_applyActionHitEffect(@ptrCast(spec), @ptrCast(user), @ptrCast(entry), arg3, hit);
                             target = entry.target.targetActor;
-                            if (v.g.vs_battle_actors()[@intCast(target)].?.unk27 == 0x80 and target != 0 and psx.getBits(stats.?, "unk956_0") != 0) {
+                            if (v.g.vs_battle_actors()[@intCast(target)].?.unk27 == 0x80 and target != 0 and psx.getBits(stats.?, "cancelsHitResults") != 0) {
                                 limb = psx.conv(u8, entry.target.targetLimb);
                                 c.vs_battle_initializeActionHit(@ptrCast(entry));
                                 entry.target.targetActor = psx.conv(u8, target);
                                 entry.target.unk3 = 4;
                                 entry.target.targetLimb = psx.conv(i8, limb);
                             }
-                            if (arg3 != 0 and psx.getBits(stats.?, "unk956_0") != 0) {
+                            if (arg3 != 0 and psx.getBits(stats.?, "cancelsHitResults") != 0) {
                                 limb = psx.conv(u8, entry.target.targetLimb);
                                 target = entry.target.targetActor;
                                 c.vs_battle_initializeActionHit(@ptrCast(entry));

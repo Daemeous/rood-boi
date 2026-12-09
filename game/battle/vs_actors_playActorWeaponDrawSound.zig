@@ -10,7 +10,7 @@ pub fn vs_actors_playActorWeaponDrawSound(slot: c_int, offset: c_int) callconv(.
     // slot is not bounded by the C: psx.at indexes the pointer array as C does.
     const temp = psx.at(v.g.vs_actors_actorRecords(), slot).*;
     if (temp) |actor| {
-        const table_entry = v.g.D_800E9090()[actor.unk5B1];
+        const table_entry = v.g.vs_actors_drawnWeaponAnimationBases()[actor.unk5B1];
         c.vs_audio_playActorSoundPair(@ptrCast(actor), @as(c_int, table_entry) +% offset, 0);
     }
 }

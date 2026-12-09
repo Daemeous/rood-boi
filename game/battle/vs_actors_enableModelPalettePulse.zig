@@ -16,7 +16,7 @@ pub fn vs_actors_enableModelPalettePulse(arg0: c_int, arg1: c_int, arg2: c_int) 
     } else {
         t0 = psx.at(v.g.vs_field_gimmickInstances(), arg0).*;
         const e = t0 orelse return -1;
-        s = &e.unk64;
+        s = &e.palettePulse;
     }
 
     if (s.unk0 == 0) {
@@ -35,7 +35,7 @@ pub fn vs_actors_enableModelPalettePulse(arg0: c_int, arg1: c_int, arg2: c_int) 
             _ = c.vs_main_loadClut(
                 @ptrCast(&e.unk6C[6]),
                 0x1F,
-                psx.conv(c_uint, @as(c_int, e.unkF) *% 0x10),
+                psx.conv(c_uint, @as(c_int, e.slot) *% 0x10),
                 0x10,
             );
         }

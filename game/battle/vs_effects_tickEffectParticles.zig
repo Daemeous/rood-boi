@@ -21,11 +21,11 @@ fn parentOf(n: *v.func_800D2904_t) v.func_800FB4C0_t {
 /// Advances every effect node on the list: ages it, fires its tick event, counts its lifetime down and ends it.
 pub fn vs_effects_tickEffectParticles(arg0: ?*v.vs_effects_EffectInstance) callconv(.c) c_int {
     const a = arg0.?;
-    var next: ?*v.func_800D2904_t = psx.get(a.unk18);
+    var next: ?*v.func_800D2904_t = psx.get(a.particles);
 
     c.vs_effects_integrateParticleMotion(@ptrCast(next));
-    // ROOD_PC: the head is read again after the call, as the C reads arg0->unk18 twice.
-    c.vs_effects_drawAnimatedSpriteParticles(@ptrCast(psx.get(a.unk18)));
+    // ROOD_PC: the head is read again after the call, as the C reads arg0->particles twice.
+    c.vs_effects_drawAnimatedSpriteParticles(@ptrCast(psx.get(a.particles)));
 
     var node: ?*v.func_800D2904_t = next;
     while (next != null) {
@@ -37,7 +37,7 @@ pub fn vs_effects_tickEffectParticles(arg0: ?*v.vs_effects_EffectInstance) callc
             c.vs_effects_emitParticleEvent(@ptrCast(a), @as(c_int, n.tickEvent) -% 1, 0, 0, @ptrCast(&parent));
         }
         if (n.lifetime == -1) {
-            if (n.sprite.unk6 == 0) {
+            if (n.sprite.frameTimer == 0) {
                 if (n.endEvent != 0) {
                     var parent = parentOf(n);
                     c.vs_effects_emitParticleEvent(@ptrCast(a), @as(c_int, n.endEvent) -% 1, 0, 0, @ptrCast(&parent));

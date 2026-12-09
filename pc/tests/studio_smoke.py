@@ -104,11 +104,11 @@ def run(out, card):
     # hold the game keeps the studio's scale for 240 presents, and this test's game is stepped, not running: the shrink would
     # land in the middle of the comparisons, as a frame the stepped game has not redrawn yet. The hold has its own test:
     # resolution_switch_smoke.)
-    settings.write_text("aspect 4:3\nui_menus 0\nlight_animation 0\ndust 0\naa off\ninternal_resolution_hold 0\n")
+    settings.write_text("aspect 4:3\nui_menus 0\nlight_animation 0\ndust 0\naa off\ndisc_log_reads 1\ninternal_resolution_hold 0\n")
     (work / "lights").mkdir()
     env = {"ROOD_WINDOW": f"{WINDOW[0]}x{WINDOW[1]}", "ROOD_SETTINGS": str(settings), "ROOD_GI": "1", "ROOD_SCALE": "2",
            "ROOD_LIGHTS": str(work / "lights"), "ROOD_STUDIO": str(work / "user" / "studio.json"),
-           "ROOD_PAUSED_REDRAW_HZ": "60"}
+           "ROOD_PAUSED_REDRAW_HZ": "60", "ROOD_HW_METER": "1"}
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env=env)
     try:
         def studio(**params):
@@ -247,8 +247,8 @@ def run(out, card):
                 pictures[(kind, look)] = img
                 if look == "flat":
                     box = model_box(img, grey)
-                    check(s["message"] == "" and s["slot"] >= 1 and box is not None and "bytes" in s["info"],
-                          f"{kind} {ident} ({s['item']['name']}): summoned into slot {s['slot']} ({s['info']})")
+                    check(s["message"] == "" and s["models"] and box is not None,
+                          f"{kind} {ident} ({s['item']['name']}): retained model {s['models']}")
                     if box:
                         cx, cy = (box[0] + box[2]) / 2 / WINDOW[0], (box[1] + box[3]) / 2 / WINDOW[1]
                         share = (box[3] - box[1]) / WINDOW[1]
@@ -269,6 +269,25 @@ def run(out, card):
         settled("front")
         front_img = shot("front_default")
         fbox = model_box(front_img, grey)
+        meter = g.call("hw_meter")
+        list_id = g.value("pc_render_next_id")
+        log = out / "game.log"
+        times = []
+        for step in range(8):
+            before_render = g.call("photo")["renders"]
+            log_offset = log.stat().st_size
+            studio(action="camera", orbit_yaw=20)
+            settled("orbit")
+            update = g.call("photo")
+            with log.open("rb") as stream:
+                stream.seek(log_offset)
+                reads = sum(line.startswith(b"[disc] ") and b" LBA " in line for line in stream)
+            check(meter["on"] and meter["frames"] > 0 and update["renders"] == before_render + 1
+                  and g.call("hw_meter")["frames"] == meter["frames"]
+                  and g.value("pc_render_next_id") == list_id and reads == 0,
+                  f"Studio orbit {step + 1}: one draw, zero game vsyncs, {reads} asset reads, game list IDs unchanged")
+            times.append(update["last_render_ms"])
+        print(f"Studio orbit CPU draw requests, ms: {times}", flush=True)
         studio(action="camera", yaw=180)
         settled("back")
         back_img = shot("front_from_behind")

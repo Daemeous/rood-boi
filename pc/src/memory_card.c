@@ -906,13 +906,8 @@ int pc_save_card_list(int slot, pc_save_card_file* files, int capacity)
  * was warped to (room_warp.c): a save there would resume in that room. The
  * game sees a card that cannot be written. */
 int pc_room_warp_blocks_saving(void) __attribute__((weak));
-extern int pc_photo_rendering __attribute__((weak)); /* photo.cpp: a photo mode render (rewound after) */
 static int saving_blocked(const char* what, const char* path)
 {
-    if (&pc_photo_rendering && pc_photo_rendering) {
-        fprintf(stderr, "[card] %s %s refused: a photo mode render (the game is rewound after it)\n", what, path);
-        return 1;
-    }
     if (fail_writes) {
         fprintf(stderr, "[card] %s %s refused: the card RPC's fail_writes\n", what, path);
         return 1;

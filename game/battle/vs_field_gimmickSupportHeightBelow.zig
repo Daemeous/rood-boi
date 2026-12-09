@@ -16,8 +16,8 @@ pub fn vs_field_gimmickSupportHeightBelow(arg0: c_int, arg1: c_int, arg2: c_int)
 
         if (psx.getBits(temp_v1, "unk8_0") != 0) continue;
         if (objectInfo(temp_v1).flags.isFalling) continue;
-        if (@as(c_int, temp_v1.unk5C) != arg0) continue;
-        if (@as(c_int, temp_v1.unk5E) != arg1) continue;
+        if (@as(c_int, temp_v1.tileX) != arg0) continue;
+        if (@as(c_int, temp_v1.tileZ) != arg1) continue;
 
         const temp_v1_2: c_int = @as(c_int, temp_v1.positionY);
 

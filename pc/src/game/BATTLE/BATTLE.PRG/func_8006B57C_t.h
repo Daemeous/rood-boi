@@ -2,8 +2,8 @@
 
 typedef struct {
     char range;
-    char unk1;
-    char unk2;
+    char rangeY;
+    char rangeZ;
     char attackShape : 3;
     char attackShapeAngle : 5;
 } vs_battle_range_t;

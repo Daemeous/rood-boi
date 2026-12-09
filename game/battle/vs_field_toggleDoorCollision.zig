@@ -15,11 +15,11 @@ pub fn vs_field_toggleDoorCollision(arg0: ?*v._mpdRoomSectionA) callconv(.c) voi
         psx.conv(c_int, sec.trigger.floorLayer),
     ));
     if (var_a0) |s| {
-        psx.setBits(s, "unk0_10", psx.getBits(s, "unk0_10") ^ 5);
+        psx.setBits(s, "passability", psx.getBits(s, "passability") ^ 5);
     }
 
     var_a0 = null;
-    switch (@as(c_int, sec.trigger.unk6) -% 4) {
+    switch (@as(c_int, sec.trigger.kind) -% 4) {
         0 => var_a0 = @ptrCast(c.vs_field_collisionCellAt(
             psx.conv(c_uint, sec.trigger.tileX),
             psx.conv(c_uint, @as(c_int, sec.trigger.tileZ) -% 1),
@@ -43,9 +43,9 @@ pub fn vs_field_toggleDoorCollision(arg0: ?*v._mpdRoomSectionA) callconv(.c) voi
         else => {},
     }
 
-    if (sec.trigger.unk6 >= 4) {
+    if (sec.trigger.kind >= 4) {
         if (var_a0) |s| {
-            psx.setBits(s, "unk0_10", psx.getBits(s, "unk0_10") ^ 5);
+            psx.setBits(s, "passability", psx.getBits(s, "passability") ^ 5);
         }
     }
 }

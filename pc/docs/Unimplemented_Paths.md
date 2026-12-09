@@ -24,8 +24,8 @@ The audit started from 87 sites:
 
 ### Route continuation through a room link: L800DF8A4
 
-- **Sites:** `battle_movement.c` `vs_battle_aiMoveActorTowardDestinationTile`, `battle_movement.c` `func_800E4B70` and `actor_update.c` `route_target`. All three printed "actor route continuation L800DF8A4".
-- **Action:** `pc_route_continuation` (766FC.s L800DF8A4), reached from 7BDD4.s vs_battle_aiMoveActorTowardDestinationTile / func_800E4B70 and from 7C7E0.s L800E550C.
+- **Sites:** `battle_movement.c` `vs_battle_aiMoveActorTowardDestinationTile`, `battle_movement.c` `vs_battle_aiBeginAiGroundMovement` and `actor_update.c` `route_target`. All three printed "actor route continuation L800DF8A4".
+- **Action:** `pc_route_continuation` (766FC.s L800DF8A4), reached from 7BDD4.s vs_battle_aiMoveActorTowardDestinationTile / vs_battle_aiBeginAiGroundMovement and from 7C7E0.s L800E550C.
 - **Byte 3 of the new step tile:** this comes from the caller's `$s2`. The original never initialises that register.
   - Along the route-record path, `$s2` is the record itself, so byte 3 is the top byte of its address.
   - On the other two paths the compiled C callers' `$s2` is not known. 0 is passed there.
@@ -119,10 +119,10 @@ Unless the notes say otherwise, a hit on any of these means corrupt data, or a s
 | battle_helpers.c:358/373 | candidate sort > 256 / shuffle > 16 | a | candidate list bounds |
 | battle_helpers.c:448 | AI driver with no active actors | a | the original spins forever (hang) |
 | battle_movement.c:190 | actor engagement read outside guest RAM | a | unaligned or non-RAM address: a PS1 address or bus error |
-| battle_movement.c:366 | actor movement dispatch index | a | 0x125 is 0-2 (func_800E6828), kind 0/1 |
+| battle_movement.c:366 | actor movement dispatch index | a | 0x125 is 0-2 (vs_battle_aiMergeActorMovementFlags), kind 0/1 |
 | battle_movement.c:1506 | actor command beyond jtbl_800F16F8 | a | 18-entry table |
 | battle_movement.c:1599 | obstacle point buffer overflow | a | the scan below shows at most 2 active section-12 objects per room (buffer 8) |
-| battle_movement.c:1786 | func_800E4764 endless reaction scan | a | the original loops forever when byte 1 is set and no gait bit is (hang) |
+| battle_movement.c:1786 | vs_battle_aiPickArmedReaction endless reaction scan | a | the original loops forever when byte 1 is set and no gait bit is (hang) |
 | navigation.c:73 | navigation allocation failed | a | heap exhausted |
 | navigation.c:124 | room exit count exceeds original buffer | a | scan: at most 2 active section-12 objects in any room (buffer 13) |
 | navigation.c:156 | navigation relies on original stack address in v1 | a | scan: no room's route table entry 0 has bit 26 without bit 10; links exist in only 6 of 418 rooms (MAP014/055/077/084/150/429) |
@@ -180,7 +180,7 @@ No `[UNIMPLEMENTED]` was hit. Four native crashes were found and fixed. Each one
 
 | Room | Crash | Fix |
 |---|---|---|
-| zone 24 room 7 (Cracked Pleasures) | `vs_actors_updateActorPlatformContact`: no matching platform (`func_800A4A24` NULL) | both copies of `func_800A4A24` (3A1A0.c, 40564.c) return address 0 |
+| zone 24 room 7 (Cracked Pleasures) | `vs_actors_updateActorPlatformContact`: no matching platform (`vs_field_findMovingPlatformById` NULL) | both copies of `vs_field_findMovingPlatformById` (3A1A0.c, 40564.c) return address 0 |
 | zone 24 room 7 | `vs_field_sampleActorCollisionPerimeter`: off-floor centre tile (`vs_field_findCollisionCellAtPosition` NULL) | read address 0 |
 | zone 49 room 4 (A Knight Sells his Sword) | `vs_battle_setSecondarySphereVolume`: target shape already freed | write to address 0 |
 | zones 53/55 (Bonfire, Burning, Bootikens) | `vs_battle_playWeaponDrawnAttack`: a fire effect hits an empty actor slot | the actor is read at address 0 |

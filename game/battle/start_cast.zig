@@ -92,13 +92,13 @@ pub fn startCast() callconv(.c) void {
         mode = 1;
     }
 
-    request.effectId = psx.at(v.g.actions(), action.actionIndex).unk1;
+    request.effectId = psx.at(v.g.actions(), action.actionIndex).effectId;
     request.unk3 = 0; // otherCount
     const source = target(&request, -1);
     source.kind = 4;
     source.value.actor.actor = action.primaryTarget.target.targetActor;
     source.value.actor.reserved = 0;
-    source.value.actor.part = psx.conv(i8, c.func_800A152C(@as(c_int, action.primaryTarget.target.targetActor), 255, 2));
+    source.value.actor.part = psx.conv(i8, c.vs_actors_findBoneIndex(@as(c_int, action.primaryTarget.target.targetActor), 255, 2));
 
     var count: c_int = 0;
     var i: c_int = 0;
@@ -121,13 +121,13 @@ pub fn startCast() callconv(.c) void {
             slot.kind = 4;
             slot.value.actor.actor = hit.target.targetActor;
             slot.value.actor.reserved = 0;
-            slot.value.actor.part = psx.conv(i8, c.func_800A152C(@as(c_int, hit.target.targetActor), @as(c_int, hit.target.targetLimb), 2));
+            slot.value.actor.part = psx.conv(i8, c.vs_actors_findBoneIndex(@as(c_int, hit.target.targetActor), @as(c_int, hit.target.targetLimb), 2));
             // Original bug: the limb tested is hit `count`'s, not hit `i`'s (the part is then set again either way).
             if (psx.at(&action.targets, count).target.targetLimb == -1) {
-                const limb = psx.getBits(psx.get(psx.at(v.g.vs_battle_actors(), hit.target.targetActor).*.?.stats).?, "unk36");
-                slot.value.actor.part = psx.conv(i8, c.func_800A152C(@as(c_int, hit.target.targetActor), @as(c_int, limb), 2));
+                const limb = psx.getBits(psx.get(psx.at(v.g.vs_battle_actors(), hit.target.targetActor).*.?.stats).?, "defaultTargetLimb");
+                slot.value.actor.part = psx.conv(i8, c.vs_actors_findBoneIndex(@as(c_int, hit.target.targetActor), @as(c_int, limb), 2));
             } else {
-                slot.value.actor.part = psx.conv(i8, c.func_800A152C(@as(c_int, hit.target.targetActor), @as(c_int, hit.target.targetLimb), 2));
+                slot.value.actor.part = psx.conv(i8, c.vs_actors_findBoneIndex(@as(c_int, hit.target.targetActor), @as(c_int, hit.target.targetLimb), 2));
             }
             count += 1; // at most unk4A (u16)
         } else {
@@ -168,7 +168,7 @@ pub fn startCast() callconv(.c) void {
     if (request.effectId == 0x27 and action.targets[0].unk40 == 4) {
         request.effectId = 0x24;
     }
-    _ = c.vs_effects_beginActionEffect(psx.cptr(c.func_800CF0E8_t, &request), mode, @as(c_int, action.unk2));
+    _ = c.vs_effects_beginActionEffect(psx.cptr(c.func_800CF0E8_t, &request), mode, @as(c_int, action.affinity));
 
     if (action.actionIndex >= 0x8D and action.actionIndex < 0xE0) {
         // the caster is not bounded by the C
@@ -197,9 +197,9 @@ pub fn startCast() callconv(.c) void {
     v.g._cameraMode().* = 5;
 }
 
-/// The actor's armour model: armor[unkC's low half][unkC's high half].unk2_4 (indices unchecked, as in the C).
+/// The actor's armour model: armor[commandArg0's low half][commandArg0's high half].unk2_4 (indices unchecked, as in the C).
 fn armorModel(actor: *v.vs_battle_actor) i16 {
-    const halves: *align(4) const [2]u16 = @ptrCast(&actor.unkC);
+    const halves: *align(4) const [2]u16 = @ptrCast(&actor.commandArg0);
     const stats = psx.get(actor.stats).?;
     const flat: *[24]v.vs_battle_actor_unk8C0 = @ptrCast(&stats.armor);
     const entry = psx.at(flat, @as(c_int, halves[0]) * 4 + halves[1]);

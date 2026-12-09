@@ -72,7 +72,10 @@ def main():
             failures.append(message)
         return ok
 
+    settings = out / "capture-settings.cfg"
+    settings.write_text("disc_log_reads 1\n")
     game = launch_at("title", fast=True, log=out / "game.log", socket_path=socket, extra_env={
+        "ROOD_SETTINGS": str(settings), "ROOD_HW_METER": "1",
         "ROOD_CARD1": str(out / "absent-card1.mcd"), "ROOD_CARD2": str(out / "absent-card2.mcd"),
         "ROOD_CUTSCENES": str(cutscenes), "ROOD_PHOTOS": str(out / "photos"), "ROOD_WINDOW": "640x480",
         "ROOD_SCALE": str(SCALE)})
@@ -179,12 +182,24 @@ def main():
         check(s["frame"] == N - 1, f"<1: one frame back lands on {N - 1} ({s['frame']})")
         go(N)
 
+        renders = game.call("photo")["renders"]
+        meter = game.call("hw_meter")
+        log = out / "game.log"
+        offset = log.stat().st_size
         cs(action="capture", count=1)
         s = settle("capture")
         png = pathlib.Path(s["last_capture"])
         check(not s["capture_error"] and png.exists() and png.read_bytes()[:4] == b"\x89PNG"
               and png.parent == cutscenes / "opening" and png.name.startswith(f"f{N:06d}"),
               f"capture frame: {png} ({s['capture_error']})")
+        game.wait_presents(2)
+        photo = game.call("photo")
+        with log.open("rb") as stream:
+            stream.seek(offset)
+            reads = sum(line.startswith(b"[disc] ") and b" LBA " in line for line in stream)
+        check(meter["on"] and meter["frames"] > 0 and game.call("hw_meter")["frames"] == meter["frames"]
+              and photo["renders"] >= renders + 2 and reads == 0,
+              f"capture drew the retained scene and restored the game view with zero game vsyncs and {reads} asset reads")
         cs(action="capture", count=3)
         s = settle("capture next 3")
         shots = sorted(p.name for p in (cutscenes / "opening").glob("f*.png"))
@@ -266,7 +281,7 @@ def main():
 
 
 WIPE_COVERED = (6530, 10250)  # the card's black still over the screen's right side
-WIPE_BARS = (6560, 10280)  # the tear's bars across the screen's right side
+WIPE_BARS = (6556, 10280)  # frames whose live pictures still show the tear's bars
 
 
 def opening_wipe_widescreen(out, socket, check):

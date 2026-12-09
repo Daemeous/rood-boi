@@ -5,6 +5,9 @@
 extern int render_photo_mark(void);
 extern void render_photo_restore(void);
 extern void render_photo_drop(void);
+extern int render_photo_rewind_mark(void);
+extern int render_photo_rewind_restore(void);
+extern void render_photo_rewind_drop(void);
 
 typedef struct {
     photo_effect_submission submission;
@@ -142,16 +145,16 @@ typedef struct {
     GLuint fbo, color, normal, albedo, shade, depth;
 } photo_target;
 static photo_target photo_gl[2], photo_gl_depth[2];
-static struct {
+typedef struct {
     recording frames[3];
     int index, newest, previous, display[4], shown[4], replayed;
     unsigned arrival[3], serial;
-    int scene_frame, scene_previous;
+    int scene_frame, scene_previous, scene_rect[4];
     float scene_fraction;
     photo_scene_draw* scene_draws;
     int scene_draw_count, scene_complete;
     float blend, r[3][3], t[3], h, ofx, ofy, fade, fade_rect[4];
-    int menu_model, redraw, redraw_origin[2];
+    int world, menu_model, redraw, redraw_origin[2];
     overlay_triangle* overlay; /* overlay_count held triangles, copied */
     int overlay_count;
     uint64_t overlay_cells[32];
@@ -161,20 +164,68 @@ static struct {
     int scale_x, scale_y, vulkan;
     render_camera view;
     int view_valid;
-} *photo_picture;
+} photo_checkpoint;
+static photo_checkpoint *photo_picture, *rewind_scene;
 
 /* The projection and recorded operations must come from the same picture.
  * A live double-buffered picture can show A while the game just drew B.
  * An interpolated picture shows B's operations and palettes at its latched
  * fraction from A. The screenshot targets do not identify these records. */
+static const recording* photo_displayed_recording(int* replayed)
+{
+    if (rewind_presented && photo_restored && rewind_scene)
+        return &recordings[rewind_scene->scene_frame];
+    uint32_t room;
+    if (*replayed)
+        return &recordings[newest];
+    const recording* frame = shown_recording(replayed, &room);
+    if (frame)
+        return frame;
+    /* A credits card can have no native room in its display area. */
+    int current_area, previous_area;
+    recording_op(&recordings[newest], shown_rect, 0, &current_area);
+    recording_op(&recordings[previous], shown_rect, 0, &previous_area);
+    if (!current_area && !previous_area)
+        return NULL;
+    return &recordings[current_area >= previous_area ? newest : previous];
+}
+
+/* At the first mark a real room draw can be finished in the back buffer
+ * before a display flip exists. Keep its draw area as the scene's source
+ * and checkpoint the displayed targets separately for camera release. */
+static const recording* photo_scene_recording(int* replayed, int rect[4])
+{
+    memcpy(rect, shown_rect, sizeof shown_rect);
+    const recording* frame = photo_displayed_recording(replayed);
+    if (frame && frame->op_count) {
+        if (rewind_presented && photo_restored && rewind_scene)
+            memcpy(rect, rewind_scene->scene_rect, sizeof rewind_scene->scene_rect);
+        return frame;
+    }
+    static const int everywhere[4] = { -4096, -4096, 8192, 8192 };
+    int overlap;
+    const recording* drawn = &recordings[newest];
+    const recorded_op* room = recording_op(drawn, everywhere, 1, &overlap);
+    if (!room)
+        return NULL;
+    rect[0] = room->clip[0], rect[1] = room->clip[1];
+    if (rect[2] <= 0 || rect[2] > room->clip[2])
+        rect[2] = room->clip[2];
+    if (rect[3] <= 0 || rect[3] > room->clip[3])
+        rect[3] = room->clip[3];
+    *replayed = 0;
+    return drawn;
+}
+
 static void photo_select_displayed_recording(void)
 {
-    uint32_t room;
     int replayed = presenting_replay;
-    const recording* shown = presenting_replay ? &recordings[newest] : shown_recording(&replayed, &room);
+    const recording* shown = photo_scene_recording(&replayed, photo_picture->scene_rect);
     photo_picture->scene_frame = shown ? (int)(shown - recordings) : -1;
-    photo_picture->scene_previous = replayed ? previous : photo_picture->scene_frame;
-    photo_picture->scene_fraction = replayed ? present_blend : 1.0f;
+    photo_picture->scene_previous = rewind_presented && photo_restored && rewind_scene
+        ? rewind_scene->scene_previous : replayed ? previous : photo_picture->scene_frame;
+    photo_picture->scene_fraction = rewind_presented && photo_restored && rewind_scene
+        ? rewind_scene->scene_fraction : replayed ? present_blend : 1.0f;
 }
 
 static int photo_cursor_before(photo_draw_cursor a, photo_draw_cursor b)
@@ -256,15 +307,15 @@ int pc_hw_photo_scene_state_now(photo_scene_state* state)
         .fraction = photo_picture->scene_fraction, .operations = frame->op_count,
         .effect_bytes = frame->photo_effect_bytes, .draws = photo_picture->scene_draw_count,
         .complete = photo_picture->scene_complete };
-    memcpy(state->rect, photo_picture->shown, sizeof state->rect);
+    memcpy(state->rect, photo_picture->scene_rect, sizeof state->rect);
     return 1;
 }
 
-static int photo_copy_recordings(void)
+static int photo_copy_recordings(recording target[3], const recording source[3])
 {
     for (int i = 0; i < 3; ++i) {
-        const recording* src = &recordings[i];
-        recording* dst = &photo_picture->frames[i];
+        const recording* src = &source[i];
+        recording* dst = &target[i];
         size_t bytes = (size_t)src->op_count * sizeof *src->ops;
         recorded_op* ops = bytes ? malloc(bytes) : NULL;
         if (bytes && !ops)
@@ -299,6 +350,16 @@ static int photo_copy_recordings(void)
     return 1;
 }
 
+static void photo_free_recordings(recording frames[3])
+{
+    for (int i = 0; i < 3; ++i) {
+        free(frames[i].ops);
+        free(frames[i].photo_effects);
+        release_recorded_images(&frames[i].observed);
+        free(frames[i].photo_placements);
+    }
+}
+
 static void photo_gl_copy(GLuint from, GLuint to, int colors)
 {
     int w = 1024 * pc_hw_scale_x, h = 512 * pc_hw_scale;
@@ -318,6 +379,30 @@ static void photo_gl_copy(GLuint from, GLuint to, int colors)
     }
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
+static int photo_recording_complete(const recording* frame)
+{
+    return frame && frame->op_count && !frame->overflow
+        && !frame->photo_effect_incomplete && !frame->photo_effect_open && !frame->photo_placement_incomplete;
+}
+
+int pc_hw_photo_has_displayed_room_now(void)
+{
+    if (!pc_hw_active || (rewind_presented && !photo_restored))
+        return 0;
+    int replayed = presenting_replay;
+    const recording* frame = photo_displayed_recording(&replayed);
+    int overlap;
+    return photo_recording_complete(frame) && recording_room_list(frame, shown_rect, &overlap);
+}
+
+int pc_hw_photo_needs_frame_now(void)
+{
+    if (!pc_hw_active)
+        return 0;
+    int rect[4], replayed = presenting_replay;
+    return !photo_scene_recording(&replayed, rect);
+}
+
 /* Cheap request-time work: retain the selected target and its view until
  * the host poll can allocate/copy outside a budgeted Lua callback. */
 int pc_hw_photo_prepare_now(int require_scene)
@@ -328,11 +413,12 @@ int pc_hw_photo_prepare_now(int require_scene)
     if (photo_picture)
         return !require_scene || photo_picture->scene_complete;
     if (require_scene) {
-        int replayed = presenting_replay;
-        uint32_t room;
-        const recording* frame = replayed ? &recordings[newest] : shown_recording(&replayed, &room);
-        if (!frame || !frame->valid || !frame->photo_placement_count || frame->overflow
-            || frame->photo_effect_incomplete || frame->photo_effect_open || frame->photo_placement_incomplete)
+        int rect[4], replayed = presenting_replay;
+        const recording* frame = photo_scene_recording(&replayed, rect);
+        /* Frame interpolation rejects overlapping screen writes. The held
+         * scene owns the native lists and fixed spans separately, with a
+         * copy of the original target to restore on exit. */
+        if (!photo_recording_complete(frame))
             return 0;
     }
     int valid = pc_scene_camera_get(view.rotation, view.translation, &view.h, &view.ofx, &view.ofy);
@@ -344,6 +430,13 @@ int pc_hw_photo_prepare_now(int require_scene)
 void pc_hw_photo_drop_now(void)
 { PC_HW_METER(photo_drop);
     photo_preparing = 0;
+    if (photo_studio_lists[0]) {
+        ++caster_serial;
+        emissive_frame = UINT32_MAX;
+    }
+    memset(photo_studio_lists, 0, sizeof photo_studio_lists);
+    free(photo_studio_game_textures);
+    photo_studio_game_textures = NULL;
 #ifdef ROOD_VULKAN
     if (photo_picture && photo_picture->vulkan)
         pc_vk_hw_photo_drop();
@@ -362,12 +455,7 @@ void pc_hw_photo_drop_now(void)
         memset(photo_gl_depth, 0, sizeof photo_gl_depth);
     }
     if (photo_picture) {
-        for (int i = 0; i < 3; ++i) {
-            free(photo_picture->frames[i].ops);
-            free(photo_picture->frames[i].photo_effects);
-            release_recorded_images(&photo_picture->frames[i].observed);
-            free(photo_picture->frames[i].photo_placements);
-        }
+        photo_free_recordings(photo_picture->frames);
         free(photo_picture->overlay);
         free(photo_picture->scene_draws);
     }
@@ -430,7 +518,7 @@ int pc_hw_photo_mark_now(void)
         }
     }
     photo_select_displayed_recording();
-    if (!photo_copy_recordings() || !render_photo_mark()
+    if (!photo_copy_recordings(photo_picture->frames, recordings) || !render_photo_mark()
         || (!photo_picture->vulkan && gl_GetError() != GL_NO_ERROR)) {
         pc_hw_photo_drop();
         return 0;
@@ -440,6 +528,7 @@ int pc_hw_photo_mark_now(void)
 #define COPY(field, value) memcpy(photo_picture->field, value, sizeof photo_picture->field)
     KEEP(index, recording_index); KEEP(newest, newest); KEEP(previous, previous);
     COPY(arrival, arrival); COPY(display, display_rect); COPY(shown, shown_rect);
+    KEEP(world, present_world);
     KEEP(serial, frame_serial); KEEP(replayed, presenting_replay); KEEP(blend, present_blend);
     COPY(r, replay_r); COPY(t, replay_t); KEEP(h, replay_h); KEEP(ofx, replay_ofx); KEEP(ofy, replay_ofy);
     KEEP(fade, present_fade); COPY(fade_rect, present_fade_rect); KEEP(menu_model, present_menu_model);
@@ -467,15 +556,22 @@ int pc_hw_photo_mark_now(void)
 }
 int pc_hw_photo_restore_now(void)
 { PC_HW_METER(photo_restore);
-    if (!photo_picture || !pc_hw_active || photo_picture->scale_x != pc_hw_scale_x || photo_picture->scale_y != pc_hw_scale)
+    if (!photo_picture || !pc_hw_active)
+        return 0;
+    if (photo_studio_game_textures)
+        pc_hw_texmem_feed(photo_studio_game_textures);
+    if ((photo_studio_lists[0] || photo_studio_game_textures)
+        && (photo_picture->scale_x != pc_hw_scale_x || photo_picture->scale_y != pc_hw_scale))
+        apply_scale(photo_picture->scale_x, photo_picture->scale_y);
+    if (photo_picture->scale_x != pc_hw_scale_x || photo_picture->scale_y != pc_hw_scale)
         return 0;
 #ifdef ROOD_VULKAN
     if (photo_picture->vulkan != !!pc_vk_on())
         return 0;
 #endif
-    /* Guest VRAM has already rewound. Resync only the sampled texture before
-     * restoring the full-resolution backing targets and recording history. */
-    pc_hw_resync(NULL, NULL); /* (the sampled texture from the renderer's texture memory, which the rewind's resync has made the mark's) */
+    /* Rebuild the sampled texture from the game's texture store before
+     * restoring the full-resolution backing targets and their recordings. */
+    pc_hw_resync(NULL, NULL);
 #ifdef ROOD_VULKAN
     if (photo_picture->vulkan) {
         if (!pc_vk_on() || !pc_vk_hw_photo_restore())
@@ -491,12 +587,7 @@ int pc_hw_photo_restore_now(void)
     render_photo_restore();
 #define RESTORE(value, field) value = photo_picture->field
 #define COPY(value, field) memcpy(value, photo_picture->field, sizeof photo_picture->field)
-    for (int i = 0; i < 3; ++i) {
-        free(recordings[i].ops);
-        free(recordings[i].photo_effects);
-        release_recorded_images(&recordings[i].observed);
-        free(recordings[i].photo_placements);
-    }
+    photo_free_recordings(recordings);
     COPY(recordings, frames);
     for (int i = 0; i < 3; ++i) {
         photo_picture->frames[i].ops = NULL;
@@ -506,6 +597,7 @@ int pc_hw_photo_restore_now(void)
     }
     RESTORE(recording_index, index); RESTORE(newest, newest); RESTORE(previous, previous);
     COPY(arrival, arrival); COPY(display_rect, display); COPY(shown_rect, shown);
+    RESTORE(present_world, world);
     RESTORE(frame_serial, serial); RESTORE(presenting_replay, replayed); RESTORE(present_blend, blend);
     COPY(replay_r, r); COPY(replay_t, t); RESTORE(replay_h, h); RESTORE(replay_ofx, ofx); RESTORE(replay_ofy, ofy);
     RESTORE(present_fade, fade); COPY(present_fade_rect, fade_rect); RESTORE(present_menu_model, menu_model);
@@ -789,11 +881,82 @@ static int photo_draw_sky_sphere(const recording* frame, const photo_scene_draw*
     return 1;
 }
 
+extern int pc_weather_moved_drop_hidden(int, int, int, const int*);
+static void photo_rain_line(const short first[3], const short last[3], const photo_projection* projection,
+    const photo_effect_draw_state* draw)
+{
+    const photo_projected_vertex a = photo_project_vertex(projection, &projection->camera, first);
+    const photo_projected_vertex b = photo_project_vertex(projection, &projection->camera, last);
+    const int* offset = draw->offset;
+    const int* clip = draw->clip;
+    const int sx = (short)a.xy + offset[0], sy = (short)(a.xy >> 16) + offset[1];
+    if (a.depth < 16 || b.depth < 16 || a.depth >= 8192 ||
+        sx < clip[0] || sx >= clip[0] + clip[2] || sy < clip[1] || sy >= clip[1] + clip[3])
+        return;
+    if (pc_weather_moved_drop_hidden(first[0], first[1], first[2], projection->eye))
+        return;
+    const float x[2] = { (short)a.xy + offset[0], (short)b.xy + offset[0] };
+    const float y[2] = { (short)(a.xy >> 16) + offset[1], (short)(b.xy >> 16) + offset[1] };
+    const float dx = x[1] - x[0], dy = y[1] - y[0];
+    const float length = hypotf(dx, dy);
+    if (length < 1)
+        return;
+    static const int order[] = { 0, 1, 2, 1, 3, 2 };
+    hw_vertex vertices[6];
+    for (int i = 0; i < 6; ++i) {
+        const int index = order[i], end = index >> 1;
+        const float side = index & 1 ? 0.5f : -0.5f;
+        vertices[i] = (hw_vertex){ .x = x[end] - dy / length * side, .y = y[end] + dx / length * side,
+            .r = end ? 32 : 96, .g = end ? 32 : 96, .b = end ? 100 : 128, .flags = FLAG_SEMI };
+    }
+    const int blend = BLEND_WORLD_SCREEN + ((draw->mode >> 5) & 3);
+    draw_batch(replay.fbo, vertices, 6, blend, clip);
+}
+
+static void photo_draw_rain_pool(const recording* frame, const photo_view* view)
+{
+    if (!view->moved)
+        return;
+    for (size_t i = 0; i < frame->photo_effect_bytes;) {
+        photo_effect_record record;
+        memcpy(&record, frame->photo_effects + i, sizeof record);
+        const unsigned char* data = frame->photo_effects + i + sizeof record;
+        i += sizeof record + record.submission.state_bytes + record.submission.table_bytes;
+        const pc_item* item = &record.submission.item;
+        if (item->kind != PC_ITEM_WEATHER || item->verts != WEATHER_POOL ||
+            record.submission.state_bytes != sizeof(photo_weather_view) ||
+            record.submission.table_bytes != sizeof(weather_pool))
+            continue;
+        photo_weather_view weather;
+        weather_pool pool;
+        memcpy(&weather, data, sizeof weather);
+        memcpy(&pool, data + sizeof weather, sizeof pool);
+        if (pool.kind != 1)
+            continue;
+        const photo_projection* projection = &view->room.projection;
+        const double eye[] = { projection->eye[0], projection->eye[1], projection->eye[2] };
+        photo_effect_draw_state draw = record.submission.draw;
+        draw.mode = 96;
+        for (int drop = 0; drop < weather.box_count; ++drop) {
+            short first[3], last[3];
+            if (!weather_box_position(pool.kind, drop, weather.box_size, &pool, eye, first))
+                continue;
+            for (int k = 0; k < 3; ++k)
+                last[k] = (short)(first[k] - pool.vel[k]);
+            photo_rain_line(first, last, projection, &draw);
+        }
+        break;
+    }
+}
+
 static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw* span, const photo_view* view, int hidden)
 {
-    if (hidden && span->effect_offset != SIZE_MAX) {
+    if ((hidden || view->moved) && span->effect_offset != SIZE_MAX) {
         photo_effect_record record;
         memcpy(&record, frame->photo_effects + span->effect_offset, sizeof record);
+        if (view->moved && record.submission.item.kind == PC_ITEM_WEATHER
+            && (record.submission.item.verts == WEATHER_DROP || record.submission.item.verts == WEATHER_SPLASH))
+            return;
         switch (record.submission.item.photo_layer) {
         case PC_ITEM_PHOTO_HUD:
             if (hidden & PC_PHOTO_HIDE_HUD)
@@ -833,7 +996,15 @@ static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw
         int run = first;
         for (int v = first; v < last; v += 3) {
             const recorded_triangle* tri = &frame->triangles[v / 3];
-            if (((hidden & PC_PHOTO_HIDE_GAME2D) && (tri->ui_motion || tri->present || tri->wire))
+            const hw_vertex* vertices = frame->vertices + v;
+            int afterimage = 0;
+            if (view->moved && (vertices[0].flags & FLAG_TEXTURED)) {
+                int uv[6] = { vertices[0].u, vertices[0].v, vertices[1].u, vertices[1].v,
+                    vertices[2].u, vertices[2].v };
+                afterimage = other_frame_sample(uv, 4, vertices[0].tpage, op->clip, vertices[0].z <= 0);
+                pc_hw_afterimages_skipped += afterimage;
+            }
+            if (afterimage || ((hidden & PC_PHOTO_HIDE_GAME2D) && (tri->ui_motion || tri->present || tri->wire))
                 || (tri->phases && tri->phase != phase_pick(photo_picture->scene_fraction, tri->phases))) {
                 if (v > run)
                     draw_batch(replay.fbo, frame->vertices + run, v - run, op->blend, op->clip);
@@ -916,22 +1087,53 @@ static void photo_present_ui_records(int hidden)
     ui_overlay_selected = 0;
 }
 
+static void photo_publish_view(const photo_view* view, const int rect[4])
+{
+    photo_present_ui_records(view->hidden_layers);
+    photo_restored_camera = view->camera;
+    photo_restored_camera_valid = 1;
+    photo_restored = 1;
+    presenting_replay = 1;
+    present_blend = photo_picture->scene_fraction;
+    memcpy(replay_r, view->camera.rotation, sizeof replay_r);
+    memcpy(replay_t, view->camera.translation, sizeof replay_t);
+    replay_h = view->camera.h;
+    replay_ofx = view->camera.ofx;
+    replay_ofy = view->camera.ofy;
+    memcpy(shown_rect, rect, sizeof shown_rect);
+}
+
 int pc_hw_photo_present_now(const photo_view* requested)
 {
     if (!photo_picture || !photo_picture->scene_complete || photo_picture->scale_x != pc_hw_scale_x
         || photo_picture->scale_y != pc_hw_scale)
         return 0;
     const recording* frame = &photo_picture->frames[photo_picture->scene_frame];
-    const int* rect = photo_picture->shown;
-    if (rect[2] <= 0 || rect[3] <= 0 || !frame->photo_placement_count)
+    const int* rect = photo_picture->scene_rect;
+    if (rect[2] <= 0 || rect[3] <= 0 || !frame->op_count)
         return 0;
     int overlap;
     const recorded_op* room_op = recording_op(frame, rect, 1, &overlap);
-    if (!room_op)
-        return 0;
     photo_view view = *requested;
     if (!view.moved)
         view.camera = photo_picture->view;
+    if (!room_op) {
+        if (recording_op(frame, rect, 2, &overlap))
+            return 0; /* an object view needs its native lists */
+        const photo_draw_cursor begin = {0, 0}, end = {frame->op_count, frame->vertex_count};
+        flush();
+        ms_end();
+        sync_blend_format();
+        surface_valid = occlusion_on = 0;
+        fill_target(replay.fbo, rect[0], rect[1], rect[2], rect[3], 0, 0, 0);
+        photo_draw_fixed_between(frame, &view, begin, end, view.hidden_layers);
+        tex_restore();
+        ms_end();
+        photo_publish_view(&view, rect);
+        return 1;
+    }
+    if (!frame->photo_placement_count)
+        return 0;
     view.room.clip[0] = room_op->clip[0] - room_op->count;
     view.room.clip[1] = room_op->clip[1] - room_op->blend;
     view.room.clip[2] = view.room.clip[0] + room_op->clip[2];
@@ -981,23 +1183,183 @@ int pc_hw_photo_present_now(const photo_view* requested)
     photo_draw_fixed_between(frame, &view, begin, placements[0].cursor, hidden);
     if (n)
         photo_draw_ordered(frame, &view, fraction, ranges, n, hidden);
+    photo_draw_rain_pool(frame, &view);
     photo_draw_fixed_between(frame, &view, placements[frame->photo_placement_count - 1].end, end, hidden);
     free(ranges);
     tex_restore();
     ms_end();
     render_photo_presented_stats((uint32_t)room_op->first);
     render_photo_scene_end();
-    photo_present_ui_records(view.hidden_layers);
-    photo_restored_camera = view.camera;
-    photo_restored_camera_valid = 1;
-    photo_restored = 1;
-    presenting_replay = 1;
-    present_blend = fraction;
-    memcpy(replay_r, view.camera.rotation, sizeof replay_r);
-    memcpy(replay_t, view.camera.translation, sizeof replay_t);
-    replay_h = view.camera.h;
-    replay_ofx = view.camera.ofx;
-    replay_ofy = view.camera.ofy;
-    memcpy(shown_rect, rect, sizeof shown_rect);
+    photo_publish_view(&view, rect);
     return 1;
+}
+
+int pc_hw_photo_studio_now(const render_camera* camera, const uint32_t lists[4], unsigned background)
+{
+    if (!photo_picture || !lists[0])
+        return 0;
+    const int* clip = photo_picture->shown;
+    flush();
+    ms_end();
+    sync_blend_format();
+    surface_valid = occlusion_on = 0;
+    fill_target(replay.fbo, clip[0], clip[1], clip[2], clip[3], 0, 0, 0);
+    const int xs[] = { 0, 1, 0, 1, 0, 1 }, ys[] = { 0, 0, 1, 0, 1, 1 };
+    hw_vertex backdrop[6];
+    for (int i = 0; i < 6; ++i)
+        backdrop[i] = (hw_vertex){ .x = clip[0] + xs[i] * clip[2], .y = clip[1] + ys[i] * clip[3],
+            .r = background & 255, .g = background >> 8 & 255, .b = background >> 16 & 255 };
+    draw_batch(replay.fbo, backdrop, 6, -1, clip);
+    for (int i = 0; i < 4; ++i) {
+        if (!lists[i])
+            continue;
+        tex_restore();
+        draw_native(replay.fbo, lists[i], clip, clip[0], clip[1], 0, 0, camera, 1.0f);
+    }
+    for (int i = 0; i < 4; ++i) {
+        int count = lists[i] ? render_list_translucent_count(lists[i]) : 0;
+        if (count)
+            draw_translucent(replay.fbo, lists[i], 0, count, clip, clip[0], clip[1], 0, 0, camera, 1.0f);
+    }
+    tex_restore();
+    ms_end();
+    for (int i = 0; i < 3; ++i)
+        recordings[i].ui_count = 0;
+    overlay_count = 0;
+    memset(overlay_cells, 0, sizeof overlay_cells);
+    ui_overlay_selected = ui_image.valid = 0;
+    present_fade = present_menu_model = 0;
+    present_world = 1;
+    studio_caster_count = 0;
+    for (int i = 1; i < 4; ++i)
+        if (lists[i])
+            render_list_triangles(lists[i], collect_caster, &studio_caster_count);
+    ++caster_serial;
+    memcpy(photo_studio_lists, lists, sizeof photo_studio_lists);
+    photo_restored_camera = *camera;
+    photo_restored_camera_valid = 1;
+    memcpy(replay_r, camera->rotation, sizeof replay_r);
+    memcpy(replay_t, camera->translation, sizeof replay_t);
+    replay_h = camera->h, replay_ofx = camera->ofx, replay_ofy = camera->ofy;
+    memcpy(shown_rect, clip, sizeof shown_rect);
+    photo_restored = presenting_replay = 1;
+    present_blend = 1.0f;
+    return 1;
+}
+
+int pc_hw_photo_studio_textures_now(void)
+{
+    if (!photo_picture)
+        return 0;
+    emissive_frame = UINT32_MAX;
+    if (!photo_studio_game_textures) {
+        photo_studio_game_textures = malloc(1024 * 512 * sizeof *photo_studio_game_textures);
+        if (!photo_studio_game_textures)
+            return 0;
+        pc_tex_read(renderer_view(), 0, 0, 1024, 512, photo_studio_game_textures);
+    }
+    return 1;
+}
+
+/* The explicit RPC mark has one retained scene. Take marks continue to use
+ * their normal game frames to build the scene as the sequencer advances. */
+void pc_hw_photo_rewind_drop_now(void)
+{
+    if (rewind_scene) {
+        photo_free_recordings(rewind_scene->frames);
+        free(rewind_scene);
+        rewind_scene = NULL;
+    }
+    render_photo_rewind_drop();
+    rewind_presented = 0;
+}
+
+void pc_hw_photo_rewind_mark_now(void)
+{
+    photo_checkpoint* next = NULL;
+    if (pc_hw_active)
+        next = calloc(1, sizeof *next);
+    if (!next) {
+        pc_hw_photo_rewind_drop_now();
+        return;
+    }
+    flush();
+    if (photo_picture) {
+        next->index = photo_picture->index;
+        next->newest = photo_picture->newest;
+        next->previous = photo_picture->previous;
+        next->serial = photo_picture->serial;
+        next->scene_frame = photo_picture->scene_frame;
+        memcpy(next->scene_rect, photo_picture->scene_rect, sizeof next->scene_rect);
+        next->scene_previous = photo_picture->scene_previous;
+        next->scene_fraction = photo_picture->scene_fraction;
+        next->view = photo_picture->view;
+        next->view_valid = photo_picture->view_valid;
+        memcpy(next->display, photo_picture->display, sizeof next->display);
+        memcpy(next->shown, photo_picture->shown, sizeof next->shown);
+    } else {
+        int replayed = presenting_replay;
+        const recording* selected = photo_scene_recording(&replayed, next->scene_rect);
+        next->scene_frame = selected ? (int)(selected - recordings) : -1;
+        next->scene_previous = rewind_presented && photo_restored && rewind_scene
+            ? rewind_scene->scene_previous : replayed ? previous : next->scene_frame;
+        next->scene_fraction = rewind_presented && photo_restored && rewind_scene
+            ? rewind_scene->scene_fraction : replayed ? present_blend : 1.0f;
+        next->index = recording_index;
+        next->newest = newest;
+        next->previous = previous;
+        next->serial = frame_serial;
+        next->view_valid = pc_scene_camera_get(next->view.rotation, next->view.translation,
+            &next->view.h, &next->view.ofx, &next->view.ofy);
+        memcpy(next->display, display_rect, sizeof next->display);
+        memcpy(next->shown, shown_rect, sizeof next->shown);
+    }
+    const int still_restored = rewind_presented;
+    pc_hw_photo_rewind_drop_now();
+    if (next->scene_frame < 0 || !photo_copy_recordings(next->frames, photo_picture ? photo_picture->frames : recordings)
+        || !render_photo_rewind_mark()) {
+        photo_free_recordings(next->frames);
+        free(next);
+        return;
+    }
+    rewind_scene = next;
+    rewind_presented = still_restored;
+}
+
+void pc_hw_photo_rewind_restore_now(void)
+{
+    if (!rewind_scene || !pc_hw_active)
+        return;
+    recording* frames = calloc(3, sizeof *frames);
+    if (!frames)
+        return;
+    if (!photo_copy_recordings(frames, rewind_scene->frames) || !render_photo_rewind_restore()) {
+        photo_free_recordings(frames);
+        free(frames);
+        return;
+    }
+    /* The abandoned timeline can have reused a recorded physical texture
+     * slot. The restored texture provider owns the mark's contents now. */
+    for (int i = 0; i < 3; ++i) {
+        recording* frame = &frames[i];
+        for (int o = 0; o < frame->op_count; ++o)
+            if (!frame->ops[o].fill)
+                frame->ops[o].bind_count = 0;
+        for (int v = 0; v < frame->vertex_count; ++v)
+            frame->vertices[v].window &= ~WINDOW_RESOURCE;
+    }
+    photo_free_recordings(recordings);
+    memcpy(recordings, frames, sizeof recordings);
+    free(frames);
+    recording_index = rewind_scene->index;
+    newest = rewind_scene->newest;
+    previous = rewind_scene->previous;
+    frame_serial = rewind_scene->serial;
+    memcpy(display_rect, rewind_scene->display, sizeof display_rect);
+    memcpy(shown_rect, rewind_scene->shown, sizeof shown_rect);
+    photo_restored_camera = rewind_scene->view;
+    photo_restored_camera_valid = rewind_scene->view_valid;
+    presenting_replay = 0;
+    rewind_presented = photo_restored = 1;
+    ui_image.valid = 0;
 }

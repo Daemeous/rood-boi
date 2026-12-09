@@ -2,7 +2,7 @@
 const ai = @import("views_71618");
 const psx = @import("common").psx;
 
-/// orig: func_800E4FB0 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiIsAiTargetBeyondNearRadius (pc/src/battle_movement.c)
 /// Whether the distance recorded for actor `id` (0x1E4 + id * 4) is above 100
 /// (unsigned). The original adds 0x80 to `range` for model class 10 but then
 /// squares its constant 10 instead, so `range` is not read.

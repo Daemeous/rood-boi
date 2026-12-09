@@ -13,7 +13,7 @@ pub fn vs_render_activateGimLayer(arg0: c_uint, _: ?*anyopaque, _: [*c]u8) callc
     psx.setBits(gim, "unk0_0", 1);
 
     if (psx.getBits(gim, "unk0_3") == 2) {
-        const p = &gim.unk18;
+        const p = &gim.scanlineWipeWidths;
         var angle: c_int = psx.conv(c_int, c.vs_battle_keystreamBits(9));
         var target: c_int = psx.conv(c_int, c.vs_battle_keystreamBits(10));
 

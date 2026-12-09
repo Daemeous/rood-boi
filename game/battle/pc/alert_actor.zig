@@ -4,7 +4,7 @@ const c = @import("c_battle_movement");
 const psx = @import("common").psx;
 const v = @import("views_battle_movement");
 
-/// orig: func_800E4C64 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiAlertActor (pc/src/battle_movement.c)
 /// Sets actor `id`'s 0x13F countdown to 30 and continues into vs_battle_aiRememberAiActionTarget
 /// with that actor; id 0 and empty slots do nothing.
 pub fn alertActor(id: c_int) callconv(.c) void {

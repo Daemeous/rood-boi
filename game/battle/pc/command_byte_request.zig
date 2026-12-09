@@ -3,7 +3,7 @@ const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const psx = @import("common").psx;
 
-/// orig: func_800E48A8 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiRequestCommandWithCooldown (pc/src/battle_movement.c)
 /// With no route (0x18C) and no cooldown (0x155), and a random draw below
 /// `range` (always true for powers of two), sets command byte 0xB to `value`
 /// and starts a 30-frame cooldown. The original computes a masked byte but

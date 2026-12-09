@@ -9,10 +9,10 @@ pub const TileTarget = packed struct(u32) {
 pub inline fn gimmickTile(instance: anytype) *align(1) const TileTarget {
     const Instance = @TypeOf(instance.*);
     comptime {
-        if (@offsetOf(Instance, "unk5D") != @offsetOf(Instance, "unk5C") + 1 or
-            @offsetOf(Instance, "unk5E") != @offsetOf(Instance, "unk5C") + 2 or
-            @offsetOf(Instance, "unk5F") != @offsetOf(Instance, "unk5C") + 3)
+        if (@offsetOf(Instance, "tileLayer") != @offsetOf(Instance, "tileX") + 1 or
+            @offsetOf(Instance, "tileZ") != @offsetOf(Instance, "tileX") + 2 or
+            @offsetOf(Instance, "tileExtra") != @offsetOf(Instance, "tileX") + 3)
             @compileError("shared gimmick tile layout changed");
     }
-    return @ptrCast(&instance.unk5C);
+    return @ptrCast(&instance.tileX);
 }

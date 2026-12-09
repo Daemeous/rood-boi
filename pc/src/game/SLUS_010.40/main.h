@@ -69,10 +69,10 @@ enum enemyClasses { enemyClassUndead = 2 };
 
 typedef struct {
     char id;
-    char unk1;
+    char effectId;
     char unk2_0 : 1;
     char type : 3;
-    u_char unk2_4 : 4;
+    u_char category : 4;
     char cost;
     char rangeX;
     char rangeY;
@@ -249,7 +249,7 @@ typedef struct {
     char unkE;
     char unkF;
     char textBoxSelection;
-    char unk11;
+    char textBoxDefaultChoice;
     char unk12;
     char unk13;
     char unk14;
@@ -264,9 +264,9 @@ typedef struct {
     char unk1D;
     char unk1E;
     char unk1F;
-    char unk20;
+    char floorTrapsDisabled20;
     char unk21[0x1F];
-    char unk40;
+    char floorTrapsDisabled40;
     char unk41[0x5F];
     char puzzleTimerHundredths;
     char puzzleTimerSeconds;
@@ -276,7 +276,7 @@ typedef struct {
     char unkA5;
     char unkA6;
     char saveDisabled;
-    char unkA8;
+    char roomScriptFastForward;
     char unkA9;
     char unkAA;
     char introState;
@@ -416,9 +416,9 @@ typedef struct {
 } vs_state_SceneTimer;
 
 typedef struct {
-    u_short unk0_0 : 5;
-    u_short unk0_5 : 5;
-    u_short unk0_10 : 3;
+    u_short tileX : 5;
+    u_short tileZ : 5;
+    u_short floorLayer : 3;
     u_short unk0_13 : 3;
 } _mpdRoomDoorSection2;
 
@@ -426,13 +426,13 @@ typedef struct {
     u_char zndId;
     u_char mpdId;
     _mpdRoomDoorSection2 tileLocation;
-    u_short unk4_0 : 8;
+    u_short requiredFlagValue : 8;
     u_short unk4_8 : 5;
     u_short unk4_13 : 2;
-    u_short unk4_15 : 1;
+    u_short hasEntryStep : 1;
     u_short unk6_0 : 10;
     u_short unk6_10 : 5;
-    u_short unk6_15 : 1;
+    u_short walksIn : 1;
     u_char doorId;
     u_char unk9;
     u_char unkA;
@@ -471,7 +471,7 @@ extern vs_main_AssetFile vs_main_zndFiles[256];
 extern char vs_main_locationZoneMapIds[1024]; /* 512 locations x (zone, room) */
 extern int vs_main_statusEffectParams[][4];
 extern char vs_field_zoneMusicIds[];
-extern char D_8004FDD0[20]; /* a battle slot's starting name: 20 bytes; its stats block holds 24, see vs_actors_buildPlaceholderActorStats */
+extern char vs_actors_placeholderActorName[20]; /* a battle slot's starting name: 20 bytes; its stats block holds 24, see vs_actors_buildPlaceholderActorStats */
 extern u_short vs_main_artsPointsRequirements[15][4]; /* rows 0..9 are the weapon categories; a row is the points to each of 4 arts */
 extern u_short vs_main_battleAbilitiesPointsRequirements[22]; /* one per battle ability: the kills that unlock it */
 extern vs_state_SceneTimer vs_state_sceneTimer;
@@ -571,7 +571,7 @@ void vs_audio_saveMusicPlaybackState(void);
 int vs_audio_musicBeatPosition(void);
 void vs_audio_setMusicJumpThreshold(int);
 int vs_audio_stopMusicSlotPlayback(int);
-int func_80044EC8(int);
+int vs_main_queueMusicSlot(int);
 int vs_audio_crossfadeMusicSlot(int, int, u_int);
 int vs_audio_playMusicSlot(int id, int arg1, int arg2);
 int vs_audio_musicSlotVolume(int);

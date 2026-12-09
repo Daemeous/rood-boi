@@ -20,7 +20,7 @@ pub fn projectObjectVertices(object: [*]u8, matrices: [*c]c.MATRIX, near_clip: c
     const header: *align(1) const actors.vs_actors_ShpModel = @ptrCast(model);
     const groups: [*c]const c_uint = @ptrCast(@alignCast(model + header.groupOffset));
     const vertices: [*c]const c.SVECTOR = @ptrCast(@alignCast(model + header.vertexOffset));
-    const context: *ModelRenderContext = @ptrCast(v.g.D_800F2458());
+    const context: *ModelRenderContext = @ptrCast(v.g.vs_actors_modelRenderContext());
     return @bitCast(c.pc_project_bone_vertices(
         instance.nVertexGroups,
         groups,

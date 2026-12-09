@@ -2,7 +2,7 @@
 const v = @import("views_5BF94");
 
 /// orig: vs_effects_resetEffectCameraMotion (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Resets four battle globals to 0 and sets the unk0 byte of each of the four vs_effects_cameraShakeChannels entries to 0xFF.
+/// Resets four battle globals to 0 and sets the phase byte of each of the four vs_effects_cameraShakeChannels entries to 0xFF.
 pub fn vs_effects_resetEffectCameraMotion() callconv(.c) void {
     v.g.vs_effects_enabledShakeChannels().* = 0;
     v.g.vs_effects_cameraInterpolationMode().* = 0;
@@ -13,6 +13,6 @@ pub fn vs_effects_resetEffectCameraMotion() callconv(.c) void {
     var i: c_int = 0;
     while (i < 4) : (i +%= 1) {
         // i is 0..3 by the loop test, so the index is in range for the entries.
-        entries[@intCast(i)].unk0 = 0xFF;
+        entries[@intCast(i)].phase = 0xFF;
     }
 }

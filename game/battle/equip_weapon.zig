@@ -25,10 +25,10 @@ pub fn equipWeapon(weapon: ?*v.vs_main_inventoryWeapon) callconv(.c) void {
     const actor = psx.get(v.g.vs_battle_characterState().*.?.stats).?;
     const reach: c_int = @as(c_int, psx.getBits(actor, "reach"));
     psx.setBits(actor, "currentRange", psx.conv(u8, @as(c_int, actor.weapon.range.range) +% reach));
-    psx.setBits(actor, "unk39", psx.conv(u8, @as(c_int, actor.weapon.range.unk1) +% reach));
-    psx.setBits(actor, "unk3A", psx.conv(u8, @as(c_int, actor.weapon.range.unk2) +% reach));
+    psx.setBits(actor, "currentRangeY", psx.conv(u8, @as(c_int, actor.weapon.range.rangeY) +% reach));
+    psx.setBits(actor, "currentRangeZ", psx.conv(u8, @as(c_int, actor.weapon.range.rangeZ) +% reach));
     psx.setBits(actor, "currentAttackShapeAngle", psx.getBits(&actor.weapon.range, "attackShapeAngle"));
-    psx.setBits(actor, "unk3B_0", 1);
+    psx.setBits(actor, "currentAttackShape", 1);
 
     c.vs_items_removeEquipmentBoostOnEquip();
     c.vs_items_removeWeaponEnchantmentOnEquip();

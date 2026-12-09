@@ -15,19 +15,19 @@ pub fn vs_field_triggerActorTrap(arg0: ?*v._mpdRoomSectionA, arg1: ?*v.func_8006
     v.g.vs_battle_actionState().*.?.selection.targets[0].unk40 = 0;
     v.g.vs_battle_actionState().*.?.selection.targets[0].target.targetActor = psx.conv(u8, targetActor);
     const actor = psx.get(psx.at(v.g.vs_battle_actors(), targetActor).*.?.stats).?;
-    v.g.vs_battle_actionState().*.?.selection.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(actor, "unk36"));
+    v.g.vs_battle_actionState().*.?.selection.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(actor, "defaultTargetLimb"));
     v.g.vs_battle_actionState().*.?.chainStep = 1;
     v.g.vs_battle_actionState().*.?.queueIndex = 0;
     v.g.vs_battle_actionState().*.?.rangeOrigin.vx = arg1.?.location.position.vx;
     v.g.vs_battle_actionState().*.?.rangeOrigin.vy = arg1.?.location.position.vy;
     v.g.vs_battle_actionState().*.?.rangeOrigin.vz = arg1.?.location.position.vz;
     c.vs_battle_resolveActionTargets(
-        @as(c_int, arg0.?.trigger.unk6) +% 6,
+        @as(c_int, arg0.?.trigger.kind) +% 6,
         @ptrCast(&v.g.vs_battle_actionState().*.?.queue[0]),
         @ptrCast(&v.g.vs_battle_actionState().*.?.selection),
         1,
     );
-    sp10.effectId = psx.conv(u16, @as(c_int, arg0.?.trigger.unk6) +% 6);
+    sp10.effectId = psx.conv(u16, @as(c_int, arg0.?.trigger.kind) +% 6);
     sp10.unk4 = 5;
     sp10.unk10 = 4;
     sp10.unk2 = 1;

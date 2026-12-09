@@ -9,8 +9,8 @@ const c = @import("c_146C");
 pub fn vs_actors_resetActorMovement(slot: c_int) callconv(.c) void {
     const actor = psx.at(v.g.vs_battle_actors(), slot).*;
     if (actor) |a| {
-        if (a.unk8 != 0x20) {
-            a.unk8 = 0;
+        if (a.commandState != 0x20) {
+            a.commandState = 0;
         }
     }
     c.vs_actors_stopActorMotion(slot);

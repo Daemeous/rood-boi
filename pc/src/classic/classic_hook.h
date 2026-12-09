@@ -109,7 +109,7 @@ typedef struct { int mode, step, lit; } pc_classic_menu_tabs;
 typedef struct {
     int row, kind, enabled, focused, index, x, right, lit, other, gap, bar_colour, bar_width, fill, link, upper,
         window_x, y;
-    int edge; /* the edge the row holds in 16:9 (menu_edges.h PC_MENU_EDGE_*): its value holds the same */
+    int edge; /* classic edge code for the row (0 game, 1 left, 2 right): its value holds the same */
     const char *value, *on, *off, *label;
 } pc_classic_option_value;
 #define PC_CLASSIC_SITE_OPTION_VALUE 28
@@ -125,7 +125,7 @@ typedef struct { int row, state; } pc_classic_items_status_button;
  * (vs_mainMenu_renderEquipStats, after its slide is stepped: its packed place; whether the values are known
  * (vs_mainMenu_strIntAgi[3]); RANGE / RISK shown (_rangeRiskData[3]); the range's equipment delta (the actor's
  * currentRange - weapon range); the stat names' subtype (vs_mainMenu_equipmentSubtype); RANGE, RISK; STR / INT /
- * AGI, their thresholds (strIntAgi[4..6]), the base and total columns (D_80102488[0..2], [4..6]) and the accessory's
+ * AGI, their thresholds (strIntAgi[4..6]), the base and total columns (vs_menu_equipmentComparisonValues[0..2], [4..6]) and the accessory's
  * (vs_menu_frameworkComparisonAccessoryStats)) and the DP / PP bars (vs_mainMenu_renderDpPpBars after its step: the step, target (1 DP, 2 PP),
  * current and max DP (hundreds), PP). */
 typedef struct {

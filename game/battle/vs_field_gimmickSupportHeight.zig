@@ -16,10 +16,10 @@ pub fn vs_field_gimmickSupportHeight(arg0: c_int, arg1: c_int) callconv(.c) c_in
         const temp = table[@intCast(i)] orelse continue;
 
         if (psx.getBits(temp, "unk8_0") == 0 and
-            @as(c_int, temp.unk5C) == arg0 and
-            @as(c_int, temp.unk5E) == arg1 and
+            @as(c_int, temp.tileX) == arg0 and
+            @as(c_int, temp.tileZ) == arg1 and
             psx.getBits(temp, "unk9_0") == 0 and
-            @as(c_int, temp.unk1A) != 0xFE and
+            @as(c_int, temp.mode) != 0xFE and
             @as(c_int, temp.positionY) < var_t0)
         {
             var_t0 = @as(c_int, temp.positionY);

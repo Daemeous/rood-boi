@@ -17,13 +17,13 @@ pub fn vs_actors_beginActorDeath(actorId: c_int, context: ?*anyopaque, animate: 
                 psx.setBits(&actor.unk0, "unkC_0", 0);
             }
             actor.unk0.translationFrames = 0;
-            actor.unk0.unk34.vx = 0;
-            actor.unk0.unk34.vz = 0;
+            actor.unk0.rootMotion.vx = 0;
+            actor.unk0.rootMotion.vz = 0;
             // The vertical speed is kept only when falling-free: unkF == 0, mode 3, vy > 0.
             const keepVy = actor.unk0.slot == 0 and
                 (psx.bitsAt(c_int, &actor.unk0._bits_skip, 0).* & 0x70000) == 0x30000 and
-                actor.unk0.unk34.vy > 0;
-            if (!keepVy) actor.unk0.unk34.vy = -6;
+                actor.unk0.rootMotion.vy > 0;
+            if (!keepVy) actor.unk0.rootMotion.vy = -6;
             actor.destinationMode = 0;
             psx.bitsAt(c_int, &actor.unk0._bits_skip, 0).* = (psx.bitsAt(c_int, &actor.unk0._bits_skip, 0).* & ~@as(c_int, 0x70000)) | 0x30000;
         }
@@ -47,7 +47,7 @@ pub fn vs_actors_beginActorDeath(actorId: c_int, context: ?*anyopaque, animate: 
         }
     } else {
         if (psx.at(v.g.vs_field_gimmickInstances(), actorId).*) |object| {
-            object.unk1A = 0xF7;
+            object.mode = 0xF7;
             objectInfo(object).supportIndex = 0;
             _ = c.vs_audio_playGimmickSoundPair(@ptrCast(object), 0x32, 0);
         }

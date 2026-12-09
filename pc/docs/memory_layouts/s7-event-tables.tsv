@@ -10,7 +10,7 @@ vs_event_sceneTimerResetScopes	4	its data: four shorts (0..3); the index is a sc
 vs_field_gimmickTemplateIndices	8	the room objects' actor ids on the disc: 0..6 (324 objects in the 301 MPDs, the low byte createAuxiliaryActor stores); its first eight entries are 0 0 1 2 1 2 2 0 (the later bytes are other tables: 0xD, 0xE are not template indices)	index-checked (pc_gimmick_index_ok): the object is refused (-2) and logged once
 vs_field_gimmickModelTemplates	3	the entries those ids select: 0, 1, 2 (D_800E8FC0 and the bytes after the third pointer are other imports)	index-checked as above (the index is the template index)
 vs_field_gimmickPaletteColors	224	seven palettes of 32 bytes (the 0xE0 bytes vs_field_setGimmickPaletteTable copies), by actor id 0..6	index-checked (id < 7)
-D_800E8FA8	12	min(actor id, 5) * 2 + 1 at most	not checked: code-bounded
+vs_field_gimmickPaletteParameters	12	min(actor id, 5) * 2 + 1 at most	not checked: code-bounded
 # The scan: 512 event scripts, every main thread's opcodes (sized by vs_event_opcodeSizes) walk exactly from byte 16 to the first data block the header points at (so the walk is the scripts' own code, not a guess); opcode 0x5A appears 15 times, all resets.
 # The checks make the data-derived extents safe for a modded or unusual script: an index outside the declared extent is refused, never clamped to a wrong entry.
 # Batch 2: the texture slot and locked-door tables (the scan now reads data/OBJ/*.SHP too: 202 files, 10 share another's texture; (width, height) -> slots n = height / 64, or 8 for a 256-wide texture: n is at most 8)

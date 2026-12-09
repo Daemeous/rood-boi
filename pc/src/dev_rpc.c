@@ -23,9 +23,8 @@
  *   pause {paused}               stop (or resume) the game at vsync boundaries
  *   step {vsyncs}                run N vsyncs, then pause again (not while a
  *                                plugin's photo mode pause holds the game)
- *   photo {render_frames,        the photo mode's state (photo.cpp): phase, owners,
- *          game2d_slots,         renders, camera, hidden layers; tunes its renders;
- *          full_room}            full_room: its camera sees the whole room (photo_full_room)
+ *   photo {game2d_slots,         photo mode state (photo.cpp): phase, owners, renders,
+ *          full_room, ...}       camera and hidden layers, with visibility controls
  *   wait {timeout_ms}            reply (as status) once the game is paused with
  *                                no step left, or after timeout_ms (default
  *                                1000, at most 60000): a step's end without
@@ -4957,7 +4956,7 @@ static void handle_method(int fd, const char* request)
         reply(fd, id, out);
     } else if (!strcmp(method, "photo")) {
         /* The photo mode's state (photo.cpp): {phase, owners, renders, camera, ...}; params
-         * {render_frames, game2d_slots, hud_words, hud_timer, actors_held, full_room} tune it. */
+         * {game2d_slots, hud_words, hud_timer, actors_held, full_room} tune it. */
         extern int pc_photo_rpc(const char*, char*, int) __attribute__((weak));
         static char args[4096], out[4096];
         const char* end = params ? value_end(params) : NULL;
@@ -5004,8 +5003,8 @@ static void handle_method(int fd, const char* request)
         free(out);
     } else if (!strcmp(method, "present_dump")) {
         /* The next presented window image (as displayed) to a PPM. */
-        extern char pc_present_capture[400] __attribute__((weak));
-        if (!pc_present_capture) {
+        extern void pc_present_dump_request(const char*, int, int) __attribute__((weak));
+        if (!pc_present_dump_request) {
             fail(fd, id, -32000, "needs the OpenGL renderer");
             return;
         }
@@ -5013,11 +5012,9 @@ static void handle_method(int fd, const char* request)
         snprintf(path, sizeof path, "%s", pc_out_path("rpc-present.ppm"));
         if (params)
             string_value(member(params, "path"), path, sizeof path);
-        extern int pc_present_burst __attribute__((weak));
         double count = 0;
-        if (params && &pc_present_burst && real_value(member(params, "count"), &count))
-            pc_present_burst = (int)count;
-        snprintf(pc_present_capture, 400, "%s", path);
+        int has_count = params && real_value(member(params, "count"), &count);
+        pc_present_dump_request(path, has_count, (int)count);
         snprintf(result, sizeof result, "{\"path\":\"%s\"}", json_str(path));
         reply(fd, id, result);
     } else if (!strcmp(method, "editor_camera")) {
@@ -5993,11 +5990,9 @@ void pc_rpc_request_step(long vsyncs)
 }
 int pc_rpc_is_paused(void) { return paused && step_budget == 0; }
 
-/* photo.cpp (photo.h): the photo mode's pause, and its renders' vsyncs (the game runs from the frozen
- * moment with nothing to see; the RPC waits: its requests are served when the moment is back). */
-extern int pc_photo_poll(void) __attribute__((weak));
+/* The photo pause shares this service loop with the RPC pause. */
+extern void pc_photo_poll(void) __attribute__((weak));
 extern int pc_photo_holding(void) __attribute__((weak));
-extern int pc_photo_rendering __attribute__((weak));
 static int photo_holding(void) { return pc_photo_holding && pc_photo_holding(); }
 
 /* Called once per vsync from pc_tick, before the frame is presented. While
@@ -6009,10 +6004,6 @@ void pc_rpc_poll(void)
 {
     if (!initialized)
         open_listener();
-    if (&pc_photo_rendering && pc_photo_rendering) { /* a photo render's vsync: the input holds wait too */
-        poll_requests();
-        return;
-    }
     for (int i = 0; i < 16; i++)
         if (holds[i].vsyncs > 0)
             --holds[i].vsyncs;
@@ -6055,8 +6046,8 @@ void pc_rpc_reloaded(void)
 }
 static void poll_requests(void)
 {
-    if (pc_photo_poll && pc_photo_poll())
-        return; /* a photo render's vsync: the game runs it (photo.cpp) */
+    if (pc_photo_poll)
+        pc_photo_poll();
     if (listener >= 0)
         service();
     take_snapshot();
@@ -6110,11 +6101,8 @@ static void poll_requests(void)
             }
             now = rpc_now_ms();
             next_redraw = now + paused_redraw_ms();
-            /* A photo render the tick just asked for (the camera moved) starts now, not after
-             * the wait: the next redraw (on re-entry, at once) shows it, and the camera moves
-             * every field (boot_window.c paces the render's time into the period). */
-            if (pc_photo_poll && pc_photo_poll())
-                return;
+            if (pc_photo_poll)
+                pc_photo_poll();
         }
         wait_for_requests((int)(next_redraw - now));
         if (listener >= 0)
@@ -6128,8 +6116,8 @@ static void poll_requests(void)
             pc_savestate_poll();
         if (pc_take_idle)
             pc_take_idle(); /* the cutscene player's requests (may step, or rewind) */
-        if (pc_photo_poll && pc_photo_poll())
-            return; /* a photo render starts: this vsync runs it */
+        if (pc_photo_poll)
+            pc_photo_poll();
     }
     if (paused && step_budget > 0)
         --step_budget;

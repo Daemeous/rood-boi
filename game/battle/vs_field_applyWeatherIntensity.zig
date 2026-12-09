@@ -5,7 +5,7 @@ const v = @import("views_2842C");
 const c = @import("c_2842C");
 
 /// orig: vs_field_applyWeatherIntensity (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Clamps the effect's level into vs_field_weatherParticleCount, plays its sound if one is set, and stores its scaled value into D_800F1DA4.
+/// Clamps the effect's level into vs_field_weatherParticleCount, plays its sound if one is set, and stores its scaled value into vs_field_weatherIntensityScale.
 pub fn vs_field_applyWeatherIntensity() callconv(.c) void {
     v.g.vs_field_weatherParticleCount().* = psx.conv(i16, c.vs_battle_clamp(
         psx.conv(c_short, @as(c_int, v.g.vs_field_weatherIntensity().*) *% 8),
@@ -33,5 +33,5 @@ pub fn vs_field_applyWeatherIntensity() callconv(.c) void {
         90,
     ));
     const s: c_int = scale;
-    v.g.D_800F1DA4().* = psx.conv(i16, s +% (s >> 1) +% (s >> 2));
+    v.g.vs_field_weatherIntensityScale().* = psx.conv(i16, s +% (s >> 1) +% (s >> 2));
 }

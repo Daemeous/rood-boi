@@ -29,7 +29,7 @@ pub fn vs_effects_queueActionHitEffect(arg0: c_int, arg1: ?*v._hitEntity_t, targ
         sp10.unk10 = 4;
         sp10.unk14.targetActor = hit.target.targetActor;
         sp10.unk14.targetLimb = psx.conv(i8, targetLimb);
-        sp10.unk14.hitThreshold = psx.conv(u8, c.func_800A152C(
+        sp10.unk14.hitThreshold = psx.conv(u8, c.vs_actors_findBoneIndex(
             @as(c_int, hit.target.targetActor),
             @as(c_int, hit.target.targetLimb),
             2,
@@ -39,7 +39,7 @@ pub fn vs_effects_queueActionHitEffect(arg0: c_int, arg1: ?*v._hitEntity_t, targ
         sp10.unk14 = hit.target;
     }
 
-    sp10.unk12 = psx.conv(i16, temp.unk2);
+    sp10.unk12 = psx.conv(i16, temp.affinity);
 
     _ = c.vs_effects_beginSecondaryEffects(@ptrCast(&sp10), 0);
 }

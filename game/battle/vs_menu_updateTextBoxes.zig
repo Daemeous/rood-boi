@@ -19,7 +19,7 @@ const TextBegin = *const fn () callconv(.c) void;
 const InfoEdge = *const fn (c_int) callconv(.c) c_int;
 const BodyX = *const fn (c_int) callconv(.c) c_int;
 const BodyY = *const fn (c_int, c_int, c_int) callconv(.c) c_int;
-const ViewEdge = *const fn (c_int, c_int) callconv(.c) void;
+const ViewLayer = *const fn (c_int, c_int) callconv(.c) void;
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() *?*anyopaque {
@@ -40,14 +40,14 @@ fn text(box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, sca
         box.yIndent = psx.conv(i16, body_y(was_y, box.lineCount, @intFromBool(box.y == 0)));
     };
     const edge: c_int = if (psx.weak(InfoEdge, "pc_menu_info_edge")) |e| e(id) else 0;
-    if (edge != 0) if (psx.weak(ViewEdge, "pc_frame_view_menu_edge")) |place| {
+    if (edge != 0) if (psx.weak(ViewLayer, "pc_frame_view_layer")) |place| {
         if (psx.weak(ItemCount, "pc_frame_count")) |count| {
             const first = count();
             const was = box.xIndent;
             defer box.xIndent = was;
             if (psx.weak(BodyX, "pc_info_box_body_x")) |body_x| box.xIndent = psx.conv(i16, body_x(was));
             textDraw(box, id, state, duration, scale);
-            place(first, edge);
+            place(first, c.PC_LAYER_MENU_LEFT);
             return;
         }
     };

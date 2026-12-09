@@ -37,7 +37,7 @@ pub fn vs_battle_cacheSphereTerrainRow(position: [*c]c_ushort, row: c_uint) call
             if (((@as(c_int, psx.getBits(room, "unk0_5")) >> 1) & 1) != 0) {
                 value = @bitCast(@as(c_uint, 0xF0800000));
                 v.g.vs_battle_targetSphere().*.?.cellKinds[cell] = 0;
-            } else if (@as(c_int, psx.getBits(room, "unk0_10")) < 5 or ((@as(c_int, psx.getBits(room, "unk0_18")) >> 1) != 0)) {
+            } else if (@as(c_int, psx.getBits(room, "passability")) < 5 or ((@as(c_int, psx.getBits(room, "occlusionAndFloorFlags")) >> 1) != 0)) {
                 var offset: c_int = 0;
                 _ = c.vs_field_measureTileStack(x, z, &offset);
                 if (offset != 0) {
@@ -78,9 +78,9 @@ pub fn vs_battle_cacheSphereTerrainRow(position: [*c]c_ushort, row: c_uint) call
                 if (value != 0) {
                     value = @as(c_int, @intFromBool(low == high));
                 }
-                if (psx.conv(c_uint, @as(c_int, psx.getBits(room, "unk0_10")) -% 1) < 4) {
+                if (psx.conv(c_uint, @as(c_int, psx.getBits(room, "passability")) -% 1) < 4) {
                     low = high;
-                    v.g.vs_battle_targetSphere().*.?.cellKinds[cell] = psx.conv(u8, @as(c_int, psx.getBits(room, "unk0_10")) *% 6);
+                    v.g.vs_battle_targetSphere().*.?.cellKinds[cell] = psx.conv(u8, @as(c_int, psx.getBits(room, "passability")) *% 6);
                 }
                 value |= ((top +% 0x30) << 17) | ((low & 0x7FFF) << 2);
             }

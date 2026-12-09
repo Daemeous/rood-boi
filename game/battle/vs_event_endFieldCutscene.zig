@@ -15,8 +15,8 @@ pub fn vs_event_endFieldCutscene() callconv(.c) void {
     while (i < 16) : (i +%= 1) {
         const slot = v.g.vs_battle_actors()[@intCast(i)];
         if (slot) |actor| {
-            if (actor.unk8 == 0x10) {
-                actor.unk8 = 0x40;
+            if (actor.commandState == 0x10) {
+                actor.commandState = 0x40;
             }
         }
     }
@@ -37,14 +37,14 @@ pub fn vs_event_endFieldCutscene() callconv(.c) void {
 
     var j: c_int = 0;
     while (j < 16) : (j +%= 1) {
-        _ = c.func_8009D7E8(j, 0);
+        _ = c.vs_battle_setActorSway(j, 0);
         _ = c.vs_actors_setActorTint(j, 0);
     }
 
     c.vs_field_restoreRoomEffectSoundVolume();
     c.vs_battle_setFarClip(0x1000, 1);
     c.vs_battle_setCameraRoll(0);
-    _ = c.func_8007BD8C(0);
+    _ = c.vs_battle_setUiHidden(0);
 
     const sound = v.g.vs_main_soundData();
     if (sound.unk4 == 0xFFFF) {

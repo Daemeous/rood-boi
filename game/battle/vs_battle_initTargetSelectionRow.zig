@@ -8,7 +8,7 @@ const c = @import("c_5BF94");
 /// Clears battle item `arg0` and sets its kind, timing and limb name from source row `arg0`.
 pub fn vs_battle_initTargetSelectionRow(arg0: c_int, arg1: c_int, arg2: c_int) callconv(.c) ?*v.D_800EB9B8_unk990 {
     const base = v.g.vs_battle_targetSphere().*.?;
-    const item = psx.at(&base.unk990, arg0);
+    const item = psx.at(&base.labels, arg0);
     const src = psx.at(base.unk40.?, arg0);
 
     c.vs_battle_rMemzero(item, @sizeOf(v.D_800EB9B8_unk990));

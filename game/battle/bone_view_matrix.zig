@@ -50,7 +50,7 @@ pub fn boneViewMatrix(actorId: c_int, bone: c_int, _: ?*v.MATRIX) callconv(.c) ?
         scratch.matrix = @as(*const v.MATRIX, @ptrCast(psx.at(&object.unk6C, bone))).*;
     }
 
-    const camera = v.g.D_800F49B8();
+    const camera = v.g.vs_actors_boneMatrixScratch();
     const result = &scratch.matrix;
     c.vs_core_mathMultiplyMatrixIntoRight(psx.cptr(c.MATRIX, camera), psx.cptr(c.MATRIX, result));
     // The camera's rotation, translation zero (the translation matrix was uninitialised in the original).

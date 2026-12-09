@@ -95,7 +95,7 @@ typedef struct {
     void* user;
 } pc_classic_walker;
 /* The game's: links are guest addresses (| 0x80000000; the host maps them
- * there), anchors from gpu_hw.c's pending ranges (pc_hw_anchor_of). */
+ * there), with placement carried by the items. */
 pc_classic_walker pc_classic_guest(void); /* (made at the call: no host data points at the
                                               * engine library's functions, which reload in place) */
 
@@ -237,7 +237,7 @@ typedef struct {
     short x, y;
     int a, b;
     unsigned colour[2];
-    unsigned char edge; /* the edge the piece it draws holds (menu_edges.h PC_MENU_EDGE_*; 0 the game's) */
+    unsigned char layer; /* pc_view_layer for the piece this call draws */
 } pc_classic_menuf_call;
 #define PC_CLASSIC_MENUF_CALLS 128
 #define PC_CLASSIC_MENUF_ENDING 16 /* (a screen: ENDING's, past MENUF's submenus 0..6) */

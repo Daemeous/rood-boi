@@ -5,7 +5,7 @@
 
 .section .text, "ax"
 
-glabel func_800E4CF4
+glabel vs_battle_aiCanAiActionAffectActor
     lw      $t0, 0x4($a1)
     lui     $v0, %hi(vs_battle_aiActorAiStates)
     addiu   $v0, $v0, %lo(vs_battle_aiActorAiStates)
@@ -73,7 +73,7 @@ glabel func_800E4CF4
 .L800E4DF0:
     jr      $ra
     addu    $v0, $zero, $zero
-endlabel func_800E4CF4
+endlabel vs_battle_aiCanAiActionAffectActor
 
 glabel vs_battle_aiRefreshAiActionUsability
     lw      $t0, 0x54($a0)

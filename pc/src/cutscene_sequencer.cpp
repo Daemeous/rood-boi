@@ -159,7 +159,7 @@ void sequencer_sample(int frame, const EventInfo& e)
         if (samples.size() >= sample_limit) return;
         SequencerKey k; k.frame = frame; k.event = e.id; k.thread = t; k.offset = thread.offset;
         k.opcode = thread.opcode; k.name = thread.name; k.group = group(k.name);
-        if (k.name == "func_800BC2E8") k.group = "camera";
+        if (k.name == "vs_event_scriptMoveCameraTrack") k.group = "camera";
         if (pc_battle_event_arguments) { int args[16]; int n = pc_battle_event_arguments(t, args, &k.line, &k.actor);
             if (n > 0 && n <= 16) k.arguments.assign(args, args+n); }
         if (k.actor >= 0) k.group = "actors";

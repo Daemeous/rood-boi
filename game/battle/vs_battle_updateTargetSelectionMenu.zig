@@ -11,10 +11,10 @@ fn battleState() *v.D_800EB9B8_t {
 
 /// The current selection's slot in the battle state's 24-entry array.
 fn slotAt(idx: c_int) *v.D_800EB9B8_unk990 {
-    return psx.at(&battleState().unk990, idx);
+    return psx.at(&battleState().labels, idx);
 }
 
-/// The slot at the current cursor position (`vs_battle_targetSphere->unk990[vs_battle_targetSphere->selectedTarget]`).
+/// The slot at the current cursor position (`vs_battle_targetSphere->labels[vs_battle_targetSphere->selectedTarget]`).
 fn curSlot() *v.D_800EB9B8_unk990 {
     return slotAt(@as(c_int, battleState().selectedTarget));
 }

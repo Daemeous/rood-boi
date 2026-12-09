@@ -36,7 +36,7 @@ glabel vs_battle_aiInitializeObstacleDetour
     or      $s1, $s1, $v0
     addu    $a0, $s0, $zero
     addiu   $a1, $zero, 0x8
-    jal     func_800E4180
+    jal     vs_battle_aiRequestActorCry
     addiu   $a2, $zero, 0x1
 .L800E3E5C:
     addi    $v0, $zero, -0xFE1 /* handwritten instruction */
@@ -258,7 +258,7 @@ alabel func_800E3FF4
     addu    $a0, $s0, $zero
 endlabel vs_battle_aiInitializeObstacleDetour
 
-glabel func_800E4180
+glabel vs_battle_aiRequestActorCry
     addiu   $sp, $sp, -0x20
     sw      $ra, 0x18($sp)
     sll     $a3, $a3, 1
@@ -330,7 +330,7 @@ alabel D_800E425C
     addu    $a1, $a1, $a0
     jr      $ra
     sh      $zero, 0x474($a1)
-endlabel func_800E4180
+endlabel vs_battle_aiRequestActorCry
 
 glabel vs_core_memoryClearAlignedWords
     addu    $t0, $zero, $zero

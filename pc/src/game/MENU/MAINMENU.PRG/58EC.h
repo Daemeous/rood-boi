@@ -295,7 +295,7 @@ extern char vs_mainMenu_itemsListRow;
 extern char vs_mainMenu_freezeTabArrows;
 
 extern char _rangeRiskData[8];
-extern short D_80102488[4];
+extern short vs_menu_equipmentComparisonValues[4];
 
 /**
  * memzero'd but otherwise seems to be unused.

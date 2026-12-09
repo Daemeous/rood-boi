@@ -62,7 +62,7 @@ pub fn vs_battle_aiMoveForActionCandidate(state: ?*v.vs_battle_aiState, entry: ?
                 }
                 distance = psx.conv(c_uint, vs_gte_rsqrt(distance));
                 if (active != 0) {
-                    v.g.vs_battle_aiRoomAiState().*.?.unk24 +%= 1;
+                    v.g.vs_battle_aiRoomAiState().*.?.approachMoves +%= 1;
                     const target: usize = @intCast(psx.getBits(ent, "targetId"));
                     if (st.tbl.t.distances[@intCast(id)] < limit and (st.tbl.t.targets.word[target].raw & 1) != 0)
                         c.vs_battle_aiTryEngageActor(@ptrCast(st));

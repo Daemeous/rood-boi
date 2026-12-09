@@ -283,7 +283,7 @@ def run(out, card, engine_reload):
         rendered(r, "orbit")
         image_orbit = shot("orbit")
         update = photo()
-        check(update["renders"] == r + 1 and update["last_render_vsyncs"] == 0
+        check(update["renders"] == r + 1
               and g.call("hw_meter")["frames"] == meter["frames"],
               "a camera step draws once with zero simulated vsyncs")
         with log.open("rb") as stream:
@@ -373,7 +373,7 @@ def run(out, card, engine_reload):
         ev("rood.game.resume()")
         g.wait_presents(2)
         p = photo()
-        check(p["phase"] == "running" and not p["owners"] and not p["mark"], f"resumed ({p['phase']})")
+        check(p["phase"] == "running" and not p["owners"], f"resumed ({p['phase']})")
         check(digest() == held, "resumed at the held state: the same digest, the same vsync")
         g.run(8)
         check(g.status()["vsync"] == v0 + 8, "the game runs again")
@@ -431,16 +431,13 @@ def run(out, card, engine_reload):
         g.run(30)
 
         # ---- the example's own session ----
-        # Both arms draw a game frame after rewinding. The RPC mark saves
-        # the game and its pixels, and clears the renderer's draw lists.
+        # The explicit mark retains the scene. Both arms resume directly from it.
         g.mark()
         g.rewind()
-        g.run(4)
         before_session = digest()
         g.run(6)
         image_without = shot("without-session")
         g.rewind()
-        g.run(4)
         check(digest() == before_session, "both runs begin the session at the same state")
         ok, results, error = ev("return M.start()")
         check(ok and results and str(results[0]).endswith(".png"), f"M.start(): the example's session ({results}, {error})")

@@ -5,11 +5,11 @@ const v = @import("views_3A1A0");
 /// Resets the `turnState` block's counters and sets its flag from `unk0.unkF`.
 pub fn vs_actors_clearActorMovementRequest(arg0: ?*v.D_800F4538_t) callconv(.c) void {
     const p = arg0.?;
-    p.turnState.unk0 = 1;
+    p.turnState.mode = 1;
     if (p.unk0.slot == 0) {
-        p.turnState.unk0 = 0;
+        p.turnState.mode = 0;
     }
-    p.turnState.unk4 = 0;
-    p.turnState.unk8 = 0;
-    p.turnState.unk6 = 0;
+    p.turnState.direction = 0;
+    p.turnState.distance = 0;
+    p.turnState.facing = 0;
 }

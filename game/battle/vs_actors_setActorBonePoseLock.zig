@@ -17,14 +17,14 @@ pub fn vs_actors_setActorBonePoseLock(arg0: ?*v.D_800F4538_t, arg1: c_int, arg2:
             if (@as(c_int, self.lockedBones[idx]) == arg1) {
                 self.lockedBones[idx] = 0;
                 const armature = psx.at(&model.?.armatures, arg1);
-                armature.unkC = 0;
+                armature.poseLockSlot = 0;
                 return;
             }
         } else if (self.lockedBones[idx] == 0) {
             var sp10: c_int = undefined;
             c.func_800A1720(@as(c_int, self.unk0.slot), arg1, &self.unk1890[idx], &sp10);
             const armature = psx.at(&model.?.armatures, arg1);
-            armature.unkC = psx.conv(u8, i +% 1);
+            armature.poseLockSlot = psx.conv(u8, i +% 1);
             self.lockedBones[idx] = psx.conv(u8, arg1);
             return;
         }

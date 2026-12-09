@@ -29,9 +29,9 @@ typedef struct {
 
 /* The block-scope static of the original function: the Zig reaches this storage through the views
  * (battle_statics.py, STATE.tsv). */
-static func_8008D2C0_t func_800A4A24__platforms[4] __attribute__((used));
+static func_8008D2C0_t vs_field_findMovingPlatformById__platforms[4] __attribute__((used));
 #ifdef ROOD_PC
-static func_8008D2C0_t func_800A4A24__none; /* what a lookup that finds no platform returns (read-only: zeroes) */
+static func_8008D2C0_t vs_field_findMovingPlatformById__none; /* what a lookup that finds no platform returns (read-only: zeroes) */
 #endif
 
 void pc_frame_move(unsigned* packet, const short* rect, int x, int y);
@@ -51,15 +51,15 @@ void vs_actors_textureFrameMove(D_800F4538_t*, int, int);
 extern u_char vs_actors_sharedSequenceBankIndex;
 /* The first actor slot's texture animations: rows of 28 keys (56 bytes, ended by a key whose frame is 0), selected by an animation
  * number 1..3; row 0 is never a key row (0 means none) and holds other tables, among them the byte table vs_actors_setActorWeaponDrawn
- * reads by actor model. The three key rows and row 0 take the 0xD0 bytes up to D_800E916C (the third row's data ends 0x18 bytes
- * before it; the zeros after are not read: its terminator comes first). Rows are at D_800E909C + 56 * row. */
-extern u_char D_800E909C[0xD0];
-extern vs_actors_TextureAnimationKey D_800E916C[3][8]; /* the second slot: rows of 8 keys, animation numbers 1 and 2 (row 0 unused) */
-extern u_char D_800F2450[];
-extern void* D_800F4768;
-extern char D_800F49DC;
+ * reads by actor model. The three key rows and row 0 take the 0xD0 bytes up to vs_actors_secondarySlotSequences (the third row's data ends 0x18 bytes
+ * before it; the zeros after are not read: its terminator comes first). Rows are at vs_actors_sheathedWeaponAnimationBases + 56 * row. */
+extern u_char vs_actors_sheathedWeaponAnimationBases[0xD0];
+extern vs_actors_TextureAnimationKey vs_actors_secondarySlotSequences[3][8]; /* the second slot: rows of 8 keys, animation numbers 1 and 2 (row 0 unused) */
+extern u_char vs_actors_sharedSequenceBankTexturePages[];
+extern void* vs_actors_sequenceWorkBuffer;
+extern char vs_actors_lastResolvedSequenceIndex;
 extern u_char vs_battle_specialActionPitch;
-extern int D_800F49F4;
+extern int vs_actors_platformContactId;
 extern u_char vs_actors_supportingGimmickIndex;
 extern u_char vs_field_collisionProbeDirection;
 extern short vs_field_platformContactSearchDepth;
@@ -82,9 +82,9 @@ int vs_field_gimmickSupportHeight(int arg0, int arg1);
 
 int vs_field_movingPlatformContactHeight(int arg0, int arg1, int arg2, int arg3);
 
-// Inlined copy of 3A1A0 func_800A4A24.
+// Inlined copy of 3A1A0 vs_field_findMovingPlatformById.
 // BUG: returns the address of a stack variable
-static inline func_8008D2C0_t* func_800A4A24(int id)
+static inline func_8008D2C0_t* vs_field_findMovingPlatformById(int id)
 {
 #ifdef ROOD_PC
     /* See 3A1A0.c: keep the returned array readable on the host. */
@@ -105,7 +105,7 @@ static inline func_8008D2C0_t* func_800A4A24(int id)
     }
 #ifdef ROOD_PC
     /* No matching platform: see 3A1A0.c (the original's callers read PS1 address 0: zeroes). */
-    return &func_800A4A24__none;
+    return &vs_field_findMovingPlatformById__none;
 #else
     return NULL;
 #endif
@@ -133,8 +133,8 @@ static inline int scanFloor(int arg0, int arg1)
             continue;
         }
 
-        if (!temp_v1->unk8_0 && (temp_v1->unk5C == arg0) && (temp_v1->unk5E == arg1)
-            && !temp_v1->unk9_0 && (temp_v1->unk1A != 0xFE)
+        if (!temp_v1->unk8_0 && (temp_v1->tileX == arg0) && (temp_v1->tileZ == arg1)
+            && !temp_v1->unk9_0 && (temp_v1->mode != 0xFE)
             && (temp_v1->positionY < var_t0)) {
 
             var_t0 = temp_v1->positionY;
@@ -220,7 +220,7 @@ void vs_field_applyActorWallRepulsion(void*, void*);
 int vs_actors_stepRgbTowardTarget(u_char* arg0, u_char* arg1, int arg2);
 int vs_actors_applyPaletteTransition(u_short* colors, int count, int amount, int mode, u_short* reference);
 void vs_actors_updateActorJumpAndFall(int arg0, D_800F4538_t* arg1);
-extern u_char D_800F4B19;
+extern u_char vs_actors_pushedGimmickIndex;
 
 void vs_actors_updateActorAppearanceTransition(D_800F45E0_t* arg0);
 
@@ -242,14 +242,14 @@ short vs_field_ceilingHeightAt(int, int);
 void vs_actors_saveActorGroundedTransform(D_800F45E0_t*);
 void vs_audio_playActorSurfaceContactSound(int, D_800F4538_t*, int);
 void vs_battle_aiReleaseAiDestinationTile();
-void func_800E6764(int);
+void vs_battle_aiHoldActor(int);
 void vs_battle_aiReleaseActorAiContactOccupancy(int);
 extern u_int* vs_field_collisionProbeTile;
 extern u_char D_800E9278[];
-extern u_char D_800E92E8[];
-extern u_char D_800E92F0[];
-extern u_char D_800E92F8[];
-extern u_char D_800E9300[];
+extern u_char vs_actors_airTimerEndAnimations[];
+extern u_char vs_actors_softLandingAnimations[];
+extern u_char vs_actors_hardLandingAnimations[];
+extern u_char vs_actors_landingRecoveryAnimations[];
 
 typedef struct {
     u_int unk0 : 24;

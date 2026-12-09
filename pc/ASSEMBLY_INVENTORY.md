@@ -28,9 +28,9 @@
 | `src/EFFECT/PLG074.BIN/F8.c` | `func_800FC28C` |
 | `src/EFFECT/PLG074.BIN/F8.c` | `func_800FC404` |
 | `src/EFFECT/PLG074.BIN/F8.c` | `func_800FC590` |
-| `src/EFFECT/PLG074.BIN/F8.c` | `func_800FCFEC` |
-| `src/EFFECT/PLG074.BIN/F8.c` | `func_800FD534` |
-| `src/EFFECT/PLG074.BIN/F8.c` | `func_800FE3EC` |
+| `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073UpdateTrailEmitter` |
+| `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073RotatingSurface` |
+| `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073UpdateAnalyzeGrid` |
 | `src/SLUS_010.40/25AC.c` | `vs_audio_driverResetPlaybackState` |
 | `src/SLUS_010.40/25AC.c` | `vs_audio_seqReleaseSavedVoiceConflicts` |
 | `src/SLUS_010.40/libc/SPRINTF.c` | `sprintf` |

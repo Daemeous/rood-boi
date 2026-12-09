@@ -87,7 +87,7 @@ pub fn vs_battle_advanceBattleAbilitySequence() callconv(.c) void {
             }
         }
         state().selection.targets[0] = saved;
-        state().selection.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(stats(state().selection.targets[0].target.targetActor), "unk36"));
+        state().selection.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(stats(state().selection.targets[0].target.targetActor), "defaultTargetLimb"));
         state().selection.targetCount = 1;
         _ = c.vs_actors_actorPlacement(saved.target.targetActor, &position);
         state().selection.focusPosition.vx = position.location.position.vx;

@@ -44,7 +44,7 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     var width: c_int = overlay.w;
     const height: c_int = overlay.h;
 
-    if ((psx.bitsAt(c_int, &a._bits_unk5AC_0, 0).* & 0x0800_0000) == 0) {
+    if ((psx.bitsAt(c_int, &a._bits_routePhase, 0).* & 0x0800_0000) == 0) {
         srcX = @divTrunc(srcX, 4);
         width = @divTrunc(width, 4);
         dstX = @divTrunc(dstX, 4);
@@ -68,7 +68,7 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     var place: c.pc_nm_texture_slot = undefined;
     if (c.pc_nm_actor_texture_slot(slot, &place) == 0) return;
     const py: c_int = overlay.y;
-    const f: c_int = @as(c_int, psx.at(v.g.D_800F2450(), sel).*) & 15;
+    const f: c_int = @as(c_int, psx.at(v.g.vs_actors_sharedSequenceBankTexturePages(), sel).*) & 15;
 
     var rect: v.RECT = undefined;
     rect.x = psx.conv(i16, (f << 6) +% srcX);

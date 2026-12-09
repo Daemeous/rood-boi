@@ -1,6 +1,6 @@
 /* The host-only link (rood-studio as its own executable, no game units): what the host's units still name from the game, answered here.
  * Nothing of the game runs in this executable: its main hands straight to rood_studio.c. These are the 'no game' answers:
- *   - the room the studio shows (the same words the game's studio holds for it, studio.c pc_studio_app_room) for the scene capture and ray tracing;
+ *   - the room the studio shows (the native stage geometry) for the scene capture and ray tracing;
  *   - a vsync is the host's tick (the frame is presented); the game's functions that the host's units reach but the studio never calls do nothing;
  *   - the few game tables the host reads are empty (a game that is not loaded: zeros, as the game's own are before it loads anything). */
 #include "sound_stream.h"

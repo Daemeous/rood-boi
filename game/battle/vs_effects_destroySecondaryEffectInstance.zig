@@ -20,6 +20,6 @@ pub fn vs_effects_destroySecondaryEffectInstance(entry: ?*v.vs_effects_EffectIns
         }
     }
     c.vs_effects_releaseAllEffectParticles(@ptrCast(entry));
-    c.vs_effects_releaseEffectToken(@as(c_int, psx.getBits(entry.?, "unk14_0")));
+    c.vs_effects_releaseEffectToken(@as(c_int, psx.getBits(entry.?, "token")));
     c.vs_main_freeHeapR(entry);
 }

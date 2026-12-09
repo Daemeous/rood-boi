@@ -2,7 +2,7 @@
 const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 
-/// orig: func_800E4764 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiPickArmedReaction (pc/src/battle_movement.c)
 /// Picks the first armed reaction from the packed bytes at 0x224: flag 0x20
 /// (code 10) then 0x10 (code 9) when byte 1 is set, the reverse otherwise.
 /// Low byte flags select byte 2, byte 1 flags select byte 3.
@@ -27,6 +27,6 @@ pub fn pickReaction(state: *ai.vs_battle_aiState, value: *c_int, code: *c_int) c
     }
     // With byte 1 set the original keeps alternating between both tests
     // forever; with it clear it returns 0 after the 0x10 then 0x20 tests.
-    if (state.flags0.b[1] != 0) c.pc_unimplemented("func_800E4764 endless reaction scan");
+    if (state.flags0.b[1] != 0) c.pc_unimplemented("vs_battle_aiPickArmedReaction endless reaction scan");
     return 0;
 }

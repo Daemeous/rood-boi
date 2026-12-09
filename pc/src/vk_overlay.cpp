@@ -307,6 +307,7 @@ static void ui_apply_motion()
 }
 
 static ImDrawData snapshot;
+static void* snapshot_viewport_binding;
 static bool snapshot_ready;
 extern "C" void pc_vk_overlay_snapshot(void)
 {
@@ -332,7 +333,8 @@ extern "C" void pc_vk_overlay_snapshot(void)
     snapshot.FrameCount = data->FrameCount;
     snapshot.TotalIdxCount = data->TotalIdxCount, snapshot.TotalVtxCount = data->TotalVtxCount;
     snapshot.DisplayPos = data->DisplayPos, snapshot.DisplaySize = data->DisplaySize, snapshot.FramebufferScale = data->FramebufferScale;
-    snapshot.OwnerViewport = data->OwnerViewport;
+    /* The backend needs only its renderer-owned viewport data during the draw. */
+    snapshot_viewport_binding = data->OwnerViewport->RendererUserData;
     texture_ops_collect(data);
     snapshot.Textures = &shadow_list; /* (the renderer's textures, not the context's) */
     command_textures.clear();
@@ -380,6 +382,11 @@ extern "C" void pc_vk_overlay_render(VkCommandBuffer cmd)
         }
     VkViewport viewport = { 0, 0, data->DisplaySize.x, data->DisplaySize.y, 0, 1 };
     vkCmdSetViewport(cmd, 0, 1, &viewport);
+    ImGuiViewport viewport_binding;
+    viewport_binding.RendererUserData = snapshot_viewport_binding;
+    data->OwnerViewport = &viewport_binding;
     ImGui_ImplVulkan_RenderDrawData(data, cmd);
+    data->OwnerViewport = nullptr;
+    viewport_binding.RendererUserData = nullptr;
     texture_shadows_reap();
 }

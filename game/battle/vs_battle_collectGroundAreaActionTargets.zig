@@ -4,10 +4,10 @@ const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
-/// The 8 bytes from the actor's unk10 (a SVECTOR of its last target position).
+/// The 8 bytes from the actor's commandArg1 (a SVECTOR of its last target position).
 fn unk10Vector(actor: ?*v.vs_battle_actor) v.SVECTOR {
     const base: [*]const u8 = @ptrCast(actor.?);
-    return @as(*const v.SVECTOR, @ptrCast(@alignCast(base + @offsetOf(v.vs_battle_actor, "unk10")))).*;
+    return @as(*const v.SVECTOR, @ptrCast(@alignCast(base + @offsetOf(v.vs_battle_actor, "commandArg1")))).*;
 }
 
 /// vs_battle_actionState, read at each use as the C does.
@@ -38,8 +38,8 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
     // The C tests the whole range word's top 5 bits against 0xFF: never true.
     if (@as(u32, targeting.rangeShape.angle) == 0xFF) {
         state().rangeX = psx.getBits(attacker.?, "currentRange");
-        state().rangeY = psx.getBits(attacker.?, "unk39");
-        state().rangeZ = psx.getBits(attacker.?, "unk3A");
+        state().rangeY = psx.getBits(attacker.?, "currentRangeY");
+        state().rangeZ = psx.getBits(attacker.?, "currentRangeZ");
         state().rangeAngle = @as(u8, psx.getBits(attacker.?, "currentAttackShapeAngle")) << 3;
     } else {
         state().rangeX = spec.rangeX;
@@ -66,7 +66,7 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
                 if (v.g.vs_battle_categoryTargetsBodyParts()[kind] != 0) {
                     var limb: c_int = 0;
                     while (limb < 6) : (limb += 1) { // limb < 6
-                        const part = c.func_800A152C(i, limb, 2);
+                        const part = c.vs_actors_findBoneIndex(i, limb, 2);
                         if (part >= 0) {
                             _ = c.func_800A1B9C(i, limb, @ptrCast(psx.at(&state().previews, count)), 0);
                             psx.at(&state().previews, count).kind = psx.conv(u8, c.vs_actors_boneTagValue(i, part, 0));

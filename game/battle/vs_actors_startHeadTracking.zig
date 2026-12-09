@@ -11,7 +11,7 @@ pub fn vs_actors_startHeadTracking(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, 
     // arg0 is not checked against the array's bound: the C indexes without one.
     const temp_s0: *v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), arg0).* orelse return -1;
 
-    if (c.func_800A152C(arg0, 2, 3) < 0) {
+    if (c.vs_actors_findBoneIndex(arg0, 2, 3) < 0) {
         return -2;
     }
 
@@ -19,8 +19,8 @@ pub fn vs_actors_startHeadTracking(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, 
     if (arg2) |pos| {
         temp_s0.headTracking = pos.*;
     } else {
-        temp_s0.headTracking.vx = psx.conv(i16, temp_s0.unk0.unk16);
-        temp_s0.headTracking.vy = psx.conv(i16, temp_s0.unk0.unk14);
+        temp_s0.headTracking.vx = psx.conv(i16, temp_s0.unk0.lookPitch);
+        temp_s0.headTracking.vy = psx.conv(i16, temp_s0.unk0.lookYaw);
     }
     if (arg3 == -1) {
         c.vs_actors_headTrackingSpeed(@ptrCast(temp_s0));

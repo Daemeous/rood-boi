@@ -4,12 +4,12 @@ const v = @import("views_3A1A0");
 const c = @import("c_3A1A0");
 
 /// orig: vs_actors_updateRoomActorMovement (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c)
-/// Runs the per-tick update of each live entry of the first table, then of each unskipped enemy, and sets D_800F4B18.
+/// Runs the per-tick update of each live entry of the first table, then of each unskipped enemy, and sets vs_actors_isActorUpdateComplete.
 pub fn vs_actors_updateRoomActorMovement() callconv(.c) void {
     var i: usize = 0;
     while (i < 16) : (i += 1) {
         if (v.g.vs_field_gimmickInstances()[i]) |p| {
-            if (p.unk0 != 0) {
+            if (p.boneCount != 0) {
                 c.vs_field_updateGimmickMotion(@ptrCast(p), @divTrunc(v.g.vs_gametime_tickspeed().*, 2));
             }
         }
@@ -24,5 +24,5 @@ pub fn vs_actors_updateRoomActorMovement() callconv(.c) void {
         }
     }
 
-    v.g.D_800F4B18().* = 1;
+    v.g.vs_actors_isActorUpdateComplete().* = 1;
 }

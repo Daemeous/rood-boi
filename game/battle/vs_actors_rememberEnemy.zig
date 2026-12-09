@@ -39,7 +39,7 @@ pub fn vs_actors_rememberEnemy(arg0: c_int, arg1: c_int) callconv(.c) void {
     entry.aiFlags = c.vs_battle_aiPackActorAiPersistenceFlags(arg0);
 
     _ = c.vs_actors_actorPlacement(arg0, &sp10);
-    c.vs_actors_actorSavedPlacement(arg0, psx.conv(c_int, @as(c_int, stats.unk30)), @ptrCast(&sp10));
+    c.vs_actors_actorSavedPlacement(arg0, psx.conv(c_int, @as(c_int, stats.movementClass)), @ptrCast(&sp10));
 
     entry.placement = sp10.location.packedTile.value;
 }

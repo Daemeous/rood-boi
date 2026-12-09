@@ -1,4 +1,4 @@
-//! Battle per-frame step: runs three update calls unless the state at vs_menu_frameworkActionSelectionState's unk0 is 1
+//! Battle per-frame step: runs three update calls unless the state at vs_menu_frameworkActionSelectionState's menuStatus is 1
 //! (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const ActionSelection = @import("action_selection.zig").ActionSelection;
 const c = @import("c_146C");

@@ -23,10 +23,10 @@ pub fn vs_field_drawRoomBackground(arg0: ?*v.VECTOR) callconv(.c) void {
         // The full-screen flash: one texel of the page, stretched over the view and tinted by the flash colour (the renderer makes the quad).
         var rgb: c_int = undefined;
         const b = v.g.D_800F1BB0();
-        if (b.unk6 != 0) {
-            var red: c_int = 128 +% (@as(c_int, b.unk0) *% 4);
-            var green: c_int = 128 +% (@as(c_int, b.unk1) *% 4);
-            var blue: c_int = 128 +% (@as(c_int, b.unk2) *% 4);
+        if (b.isActive != 0) {
+            var red: c_int = 128 +% (@as(c_int, b.red) *% 4);
+            var green: c_int = 128 +% (@as(c_int, b.green) *% 4);
+            var blue: c_int = 128 +% (@as(c_int, b.blue) *% 4);
             red = @as(c_int, psx.conv(i16, c.vs_battle_clamp(psx.conv(i16, red), 0, 255)));
             green = @as(c_int, psx.conv(i16, c.vs_battle_clamp(psx.conv(i16, green), 0, 255)));
             blue = @as(c_int, psx.conv(i16, c.vs_battle_clamp(psx.conv(i16, blue), 0, 255)));
@@ -42,7 +42,7 @@ pub fn vs_field_drawRoomBackground(arg0: ?*v.VECTOR) callconv(.c) void {
         } else if (psx.get(v.g.vs_battle_roomData().sectionB)) |room| {
             angles = @ptrCast(&room.unk14);
         } else {
-            angles = @ptrCast(v.g.D_800F1CE0());
+            angles = @ptrCast(v.g.vs_field_backgroundReferenceVectors());
         }
 
         var position: v.VECTOR = undefined;

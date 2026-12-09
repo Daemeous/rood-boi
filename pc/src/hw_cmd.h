@@ -23,10 +23,19 @@
 extern "C" {
 #endif
 
+typedef struct {
+    int vertex_snap, room_order, actor_order, scale_hold, msaa, widescreen_cover;
+    int specular, auto_height, auto_height_preview, materials_baked;
+    float room_slack[2], actor_window, relief_aniso, relief_footprint, ssaa;
+    float emissive, auto_height_strength, baked_texture_relief, painted_texture_relief;
+} pc_native_draw_settings;
+const pc_native_draw_settings* pc_hwc_native_draw_settings(void);
+int pc_hwc_scene_camera(float rotation[3][3], float translation[3], float* h, float* ofx, float* ofy);
+
 /* The primitive state the walk has set (what the setter records will make the renderer's), as the producer side reads it. */
 extern struct pc_hwc_mirror_t {
     int is_2d, cur_effect, poly_effect; /* the current packet's effect range (pc_hwc_set_attr), and its value at the last set_packet */
-    int widescreen, suppress; /* (widescreen: the narrowing the renderer last got, pc_view_n() as of the last record) */
+    int view_n, suppress; /* view narrowing last sent to the renderer */
     int settings[6];          /* the draw settings the renderer last got (pc_hwc_sync_settings: perspective, texture filter, subpixel, interpolate, menu studio, screen fades) */
 } pc_hwc_mirror;
 /* A triangle's treatment, decided on the producer side (gpu_hw.c pc_hw_triangle_decide): ignore it (the renderer is off), drop
@@ -56,7 +65,7 @@ void pc_hwc_post(void); /* hand the recorded batch to the renderer without waiti
 #include "view.h"
 #include "render_thread.h"
 extern int pc_hw_suppress;
-void pc_hwc_sync_widescreen(void);
+void pc_hwc_sync_view(void);
 void pc_hwc_sync_suppress(void);
 void pc_hwc_sync_settings(void); /* a record when one of the draw settings the renderer reads changed (the header fill calls it) */
 extern int pc_render_thread;
@@ -64,8 +73,8 @@ static inline void pc_hwc_sync(void)
 {
     if (pc_rt_on_thread())
         return;
-    if (pc_view_n() != pc_hwc_mirror.widescreen)
-        pc_hwc_sync_widescreen();
+    if (pc_view_n() != pc_hwc_mirror.view_n)
+        pc_hwc_sync_view();
     if (pc_hw_suppress != pc_hwc_mirror.suppress)
         pc_hwc_sync_suppress();
     if (pc_hwc_pending || pc_render_thread >= 2)
@@ -115,7 +124,7 @@ void pc_hwc_frame_background(pc_view_background background, const int area[4]);
  * them without reading the game's memory. Call them where pc_hw_fill, pc_hw_upload and pc_hw_copy were called. */
 void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b); /* (the diagnostic fill of the target alone: it carries no pixels, the texture memory is left as it is) */
 void pc_hwc_vram_filled(int x, int y, int w, int h, int r, int g, int b, unsigned colour); /* a fill the game made: `colour` is the 15-bit word it leaves */
-void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels); /* an upload: its rows, w texels apart */
+void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_role role); /* an upload: its rows, w texels apart */
 void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check); /* (no pixels: the renderer applies the copy to its own VRAM) */
 int pc_hwc_frame_read(int x, int y, int w, int h, uint16_t* out); /* the game's read of the drawn frame: the target's pixels as halfwords in `out` (0: no renderer, read the array) */
 void pc_hwc_resync_picture(const uint8_t* picture); /* pc_hwc_resync with a state file's picture of the target over it */
@@ -144,7 +153,6 @@ void pc_hwc_emissive_mesh_gone(uint32_t mesh);
 void pc_hwc_emissive_room_mesh(uint32_t mesh, unsigned offset, unsigned tris, unsigned quads);
 void pc_hwc_frame_room(void);
 /* uv4 may be NULL (an untextured rectangle). */
-void pc_hwc_sync_widescreen(void); /* a record when the narrowing changed (the header fill calls it) */
 void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const int* clip4, uint64_t order);
 
 #ifdef __cplusplus

@@ -286,7 +286,7 @@ extern u_char vs_ending_creditsDecodeFillByteOne;
 extern u_short vs_ending_creditsDecodeRunLength;
 extern u_short vs_ending_creditsDecodeBackreferenceOffset;
 
-int func_800688D4(int angle)
+int vs_ending_creditsRippleSin(int angle)
 {
     const u_char* value = (const u_char*)_trig_table;
     int quadrant, test, index;
@@ -396,15 +396,15 @@ void _renderPhantomPain(_creditsElement* element)
             vertices[0].vy = vertices[1].vy = i * 4 - 8;
             vertices[2].vy = vertices[3].vy = (i + 1) * 4 - 8;
             vertices[0].vz =
-                (func_800688D4(vs_ending_creditsRipplePhaseAngle + _phantomPainRsqrt(i, j) * 400) * scale) >> 12;
+                (vs_ending_creditsRippleSin(vs_ending_creditsRipplePhaseAngle + _phantomPainRsqrt(i, j) * 400) * scale) >> 12;
             vertices[1].vz =
-                (func_800688D4(vs_ending_creditsRipplePhaseAngle + _phantomPainRsqrt(i, j + 1) * 400) * scale)
+                (vs_ending_creditsRippleSin(vs_ending_creditsRipplePhaseAngle + _phantomPainRsqrt(i, j + 1) * 400) * scale)
                 >> 12;
             vertices[2].vz =
-                (func_800688D4(vs_ending_creditsRipplePhaseAngle + _phantomPainRsqrt(i + 1, j) * 400) * scale)
+                (vs_ending_creditsRippleSin(vs_ending_creditsRipplePhaseAngle + _phantomPainRsqrt(i + 1, j) * 400) * scale)
                 >> 12;
             vertices[3].vz =
-                (func_800688D4(vs_ending_creditsRipplePhaseAngle + _phantomPainRsqrt(i + 1, j + 1) * 400)
+                (vs_ending_creditsRippleSin(vs_ending_creditsRipplePhaseAngle + _phantomPainRsqrt(i + 1, j + 1) * 400)
                     * scale)
                 >> 12;
 

@@ -780,7 +780,7 @@ int pc_effect_corner_world(const void* view_in, const short* point, int sx, int 
     if (!pc_hw_active || !patch_frame(&serial))
         return 0;
     double z = (view->rot[2][0] * (double)point[0] + view->rot[2][1] * (double)point[1] + view->rot[2][2] * (double)point[2]) / 4096.0 + view->t[2];
-    double h = patch_cam.h, hx = h * pc_view_k(patch_cam.widescreen);
+    double h = patch_cam.h, hx = h * pc_view_k(patch_cam.view_n);
     if (z < 1.0 || h < 1.0)
         return 0;
     double in[3] = { (sx - (double)patch_cam.ofx) * z / hx, (sy - (double)patch_cam.ofy) * z / h, z };
@@ -800,7 +800,7 @@ int pc_effect_ribbon_corner(const void* view_in, const short* point, int sx, int
     for (int r = 0; r < 3; r++)
         in[r] = (view->rot[r][0] * (double)point[0] + view->rot[r][1] * (double)point[1] + view->rot[r][2] * (double)point[2]) / 4096.0 + view->t[r];
     pc_native_world_point(in, world);
-    double c[3], h = patch_cam.h, hx = h * pc_view_k(patch_cam.widescreen);
+    double c[3], h = patch_cam.h, hx = h * pc_view_k(patch_cam.view_n);
     for (int a = 0; a < 3; a++)
         c[a] = patch_cam.rotation[a][0] * (double)world[0] + patch_cam.rotation[a][1] * (double)world[1] + patch_cam.rotation[a][2] * (double)world[2] + patch_cam.translation[a];
     if (c[2] < 1.0 || h < 1.0)

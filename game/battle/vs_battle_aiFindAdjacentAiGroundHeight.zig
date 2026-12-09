@@ -8,7 +8,7 @@ const c = @import("c_7CD68");
 /// orig: vs_battle_aiFindAdjacentAiGroundHeight (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c)
 /// Projects the centre of the first free of the four neighbour cells of (arg0, arg1), or returns -1.
 pub fn vs_battle_aiFindAdjacentAiGroundHeight(arg0: c_int, arg1: c_int) callconv(.c) c_int {
-    const offsets = v.g.D_800F16EC();
+    const offsets = v.g.vs_battle_aiDirectionDeltas();
     var i: usize = 0;
     while (i < 4) : (i += 1) {
         const entry = &offsets[i * 2];

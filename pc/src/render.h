@@ -114,7 +114,7 @@ typedef struct {
      * rows keep the GTE matrix's scales (X carries the pixel aspect). */
     float rotation[3][3], translation[3];
     float h, ofx, ofy; /* GTE H and screen offset (pixels) */
-    int widescreen; /* 16:9 Hor+: H x * 3/4 (ofx: pc_gte_view_ofx, narrowed about the screen centre) */
+    int view_n; /* viewport narrowing captured with the lens and pose */
 } render_camera;
 /* The PS1 rules room polygons follow (BATTLE/2EA3C.s): a polygon is kept when
  * its sort bucket (largest vertex depth >> 2, plus the instance's bias) lies
@@ -214,6 +214,9 @@ typedef struct {
 /* Start a list for this frame; returns its id (nonzero), 0 when native
  * drawing is unavailable. The camera and rules are copied. */
 uint32_t render_list_begin(const render_camera* camera, const render_rules* rules);
+/* Studio owns one room and up to three model lists while the game is held. */
+uint32_t render_list_studio_begin(int slot, const render_camera* camera, const render_rules* rules);
+void render_list_studio_clear(void);
 /* The camera list `id` was begun with (the camera its frame is drawn with);
  * 0 when the list is gone. */
 int render_list_camera(uint32_t list, render_camera* out);

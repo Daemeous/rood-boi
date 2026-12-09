@@ -31,11 +31,11 @@ pub fn vs_field_initializeRoomEffects() callconv(.c) void {
             const rec: *align(1) v.vs_field_SwingEffectRecord = @ptrCast(data);
             if (rec.kind < 7 and sizes[rec.kind] != 0) {
                 const entry = psx.at(v.g.vs_field_roomEffectInstances(), index);
-                psx.put(&entry.unk4, rec);
-                entry.unk0 = @intFromBool(rec.startsInactive == 0);
-                entry.unk2 = 1;
+                psx.put(&entry.currentData, rec);
+                entry.isActive = @intFromBool(rec.startsInactive == 0);
+                entry.isUpdateEnabled = 1;
                 entry.unk3 = 0;
-                entry.unk1 = rec.kind;
+                entry.kindOrObjectCount = rec.kind;
                 rec.needsReset = 1;
                 const step: c_int = sizes[rec.kind];
                 consumed +%= step;
@@ -57,21 +57,21 @@ pub fn vs_field_initializeRoomEffects() callconv(.c) void {
         while (offset < total) {
             const entry = psx.at(v.g.vs_field_roomEffectInstances(), count);
             const rec: *align(1) v.func_80092548_t = @ptrCast(data);
-            entry.unk0 = rec.active;
-            entry.unk1 = rec.count;
-            entry.unk2 = 1;
+            entry.isActive = rec.active;
+            entry.kindOrObjectCount = rec.count;
+            entry.isUpdateEnabled = 1;
             entry.unk3 = 0;
             const scriptRecord: *align(1) v.vs_field_SwingEffectRecord = @ptrCast(rec);
-            psx.put(&entry.unk4, scriptRecord);
-            psx.put(&entry.unk8, scriptRecord);
-            if (entry.unk0 != 0) {
+            psx.put(&entry.currentData, scriptRecord);
+            psx.put(&entry.originalData, scriptRecord);
+            if (entry.isActive != 0) {
                 c.vs_field_createRoomEffectObjects(psx.cptr(c.vs_field_RoomEffectInstance, entry));
             }
 
-            var size: c_int = @as(c_int, entry.unk1) +% 4;
-            if ((entry.unk1 & 3) != 0) {
-                const alignedSize: c_int = @as(c_int, entry.unk1) +% 8;
-                size = alignedSize -% (@as(c_int, entry.unk1) & 3);
+            var size: c_int = @as(c_int, entry.kindOrObjectCount) +% 4;
+            if ((entry.kindOrObjectCount & 3) != 0) {
+                const alignedSize: c_int = @as(c_int, entry.kindOrObjectCount) +% 8;
+                size = alignedSize -% (@as(c_int, entry.kindOrObjectCount) & 3);
             }
             data = @ptrCast(psx.at(data, size));
             offset +%= size;

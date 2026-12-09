@@ -13,9 +13,9 @@ pub fn vs_field_beginChestInteraction(arg0: ?*v._mpdRoomSectionA, arg1: c_int) c
     v.g.vs_battle_execMode().* = 9;
     v.g._cameraMode().* = 1;
     c.vs_field_storePreferredActionCameraDistance();
-    psx.put(&v.g.vs_field_interactionFocus().unk0, arg0);
-    _ = c.vs_actors_actorPlacement(arg1, @ptrCast(&v.g.vs_field_interactionFocus().unk4));
-    v.g.vs_field_interactionFocus().unk4.actorIndex = arg1;
+    psx.put(&v.g.vs_field_interactionFocus().triggerRecord, arg0);
+    _ = c.vs_actors_actorPlacement(arg1, @ptrCast(&v.g.vs_field_interactionFocus().actorQuery));
+    v.g.vs_field_interactionFocus().actorQuery.actorIndex = arg1;
 
     var i: c_int = 0;
     while (i < 16) : (i +%= 1) {

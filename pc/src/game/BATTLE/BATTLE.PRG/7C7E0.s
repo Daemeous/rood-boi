@@ -5,7 +5,7 @@
 
 .section .text, "ax"
 
-glabel func_800E4FE0
+glabel vs_battle_aiBeginAiMovementTowardPoint
     lw      $t0, 0x17C($a0)
     addu    $t9, $ra, $zero
     addu    $t8, $a0, $zero
@@ -55,7 +55,7 @@ alabel L800E5030
     addiu   $a1, $zero, 0x0
     addiu   $a1, $zero, 0x0
     addu    $a2, $zero, $zero
-endlabel func_800E4FE0
+endlabel vs_battle_aiBeginAiMovementTowardPoint
 
 glabel vs_battle_aiDispatchAiLocomotionMode
     lbu     $a3, 0x125($a0)
@@ -68,8 +68,8 @@ glabel vs_battle_aiDispatchAiLocomotionMode
     lw      $t0, 0x0($t0)
     addu    $a1, $a2, $zero
     jr      $t0
-    lui     $t1, %hi(D_800F58D4)
-    addiu   $t1, $t1, %lo(D_800F58D4)
+    lui     $t1, %hi(vs_battle_aiSecondPerceptionTarget)
+    addiu   $t1, $t1, %lo(vs_battle_aiSecondPerceptionTarget)
     lw      $a3, 0x0($t1)
     addiu   $v1, $zero, 0x1
     lui     $a2, %hi(D_800F590C)
@@ -92,7 +92,7 @@ glabel vs_battle_aiDispatchAiLocomotionMode
     jr      $ra
 endlabel vs_battle_aiDispatchAiLocomotionMode
 
-glabel func_800E511C
+glabel vs_battle_aiRunActorAiUpdateStages
     lui     $a3, %hi(D_800F58B8)
     lw      $a3, %lo(D_800F58B8)($a3)
     addiu   $sp, $sp, -0x30
@@ -107,7 +107,7 @@ glabel func_800E511C
     ori     $ra, $ra, (0x800E513C & 0xFFFF)
     jr      $t0
     addiu   $s0, $s0, 0x4
-endlabel func_800E511C
+endlabel vs_battle_aiRunActorAiUpdateStages
 
 glabel vs_battle_aiActorNavigationOverrideStatus
     addiu   $a3, $zero, 0x1

@@ -11,7 +11,7 @@ extern unsigned short (*D_800F58B8)[32];
 extern unsigned char *D_800F58CC, *D_800F58C0;
 extern unsigned vs_battle_aiSavedMovementRandomState;
 extern unsigned D_800F16E0, D_800F16E4, D_800F16E8;
-extern unsigned char D_800F16EC[8]; /* the eight directions' packed steps (D_800F16EC_t) */
+extern unsigned char vs_battle_aiDirectionDeltas[8]; /* the eight directions' packed steps (D_800F16EC_t) */
 extern void pc_unimplemented(const char*);
 extern int vs_core_elapsedFrameCounterTicks(void);
 extern int vs_core_mathSquaredVectorLength(int, int, int);
@@ -54,7 +54,7 @@ void pc_actor_scratch(void)
     memcpy(vs_move.lookup, &D_800F16E0, 4);
     memcpy(vs_move.lookup + 4, &D_800F16E4, 4);
     memcpy(vs_move.lookup + 8, &D_800F16E8, 4);
-    memcpy(vs_move.directions, D_800F16EC, 8);
+    memcpy(vs_move.directions, vs_battle_aiDirectionDeltas, 8);
     room_navigation_header room = {0};
     if (vs_battle_aiRoomAiState)
         memcpy(&room, vs_battle_aiRoomAiState, sizeof room);

@@ -56,8 +56,12 @@ std::vector<std::pair<std::string, unsigned>> format_colours; /* the bars' colou
 /* The picture's rectangle in the window cropped to the format: x, y, w, h (top-left origin). */
 void photo::format_rect(const int view[4], int out[4])
 {
+    format_rect(view, out, pc_photo_format());
+}
+
+void photo::format_rect(const int view[4], int out[4], float a)
+{
     memcpy(out, view, 4 * sizeof(int));
-    float a = pc_photo_format();
     if (a <= 0 || view[2] <= 0 || view[3] <= 0)
         return;
     float va = (float)view[2] / view[3];

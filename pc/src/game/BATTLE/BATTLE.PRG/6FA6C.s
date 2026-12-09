@@ -93,8 +93,8 @@ glabel vs_battle_aiTryEngageActor
     addiu   $v0, $zero, 0x1
     lbu     $t1, 0x12($v1)
     lbu     $a2, 0xD($v1)
-    lui     $a1, %hi(D_800F58E0)
-    lw      $a1, %lo(D_800F58E0)($a1)
+    lui     $a1, %hi(vs_battle_aiCandidateEngagedThisUpdate)
+    lw      $a1, %lo(vs_battle_aiCandidateEngagedThisUpdate)($a1)
     sltu    $v0, $a2, $t1
     lhu     $a3, 0x98($a0)
     bnez    $v0, L800D8278

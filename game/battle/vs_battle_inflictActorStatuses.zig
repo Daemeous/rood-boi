@@ -79,11 +79,11 @@ pub fn vs_battle_inflictActorStatuses(arg0: c_int, arg1: ?*v.vs_battle_actor2) c
 
     if ((arg0 & 0x8810) != 0) {
         if ((actor.statuses & 0x8010) != 0) {
-            actor.unk31 = actor.unk2E >> 1;
-            actor.unk33 = actor.unk2F >> 1;
+            actor.unk31 = actor.baseWalkSpeed >> 1;
+            actor.unk33 = actor.baseRunSpeed >> 1;
         } else if ((actor.statuses & 0x800) != 0) {
-            actor.unk31 = psx.conv(u8, @as(c_int, actor.unk2E) +% (@as(c_int, actor.unk2E) >> 2));
-            actor.unk33 = psx.conv(u8, @as(c_int, actor.unk2F) +% (@as(c_int, actor.unk2F) >> 2));
+            actor.unk31 = psx.conv(u8, @as(c_int, actor.baseWalkSpeed) +% (@as(c_int, actor.baseWalkSpeed) >> 2));
+            actor.unk33 = psx.conv(u8, @as(c_int, actor.baseRunSpeed) +% (@as(c_int, actor.baseRunSpeed) >> 2));
         }
 
         c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, actor.actorId), @as(c_int, actor.unk31), @as(c_int, actor.unk33));

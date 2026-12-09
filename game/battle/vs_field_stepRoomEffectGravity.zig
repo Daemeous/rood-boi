@@ -13,19 +13,19 @@ pub fn vs_field_stepRoomEffectGravity(motion: ?*v.func_80092F74_t) callconv(.c) 
     m.unkC +%= @as(c_int, m.unk24);
     m.unk10 +%= @as(c_int, m.unk26);
     m.unk14 +%= @as(c_int, m.unk28);
-    m.unk1C.vx = psx.conv(i16, @as(c_int, m.unk1C.vx) +% @as(c_int, m.unk2C));
-    m.unk1C.vy = psx.conv(i16, @as(c_int, m.unk1C.vy) +% @as(c_int, m.unk2E));
-    m.unk1C.vz = psx.conv(i16, @as(c_int, m.unk1C.vz) +% @as(c_int, m.unk30));
-    m.unk1C.vx = psx.conv(i16, @as(c_int, m.unk1C.vx) & 0xFFF);
-    m.unk1C.vy = psx.conv(i16, @as(c_int, m.unk1C.vy) & 0xFFF);
-    m.unk1C.vz = psx.conv(i16, @as(c_int, m.unk1C.vz) & 0xFFF);
+    m.rotation.vx = psx.conv(i16, @as(c_int, m.rotation.vx) +% @as(c_int, m.unk2C));
+    m.rotation.vy = psx.conv(i16, @as(c_int, m.rotation.vy) +% @as(c_int, m.unk2E));
+    m.rotation.vz = psx.conv(i16, @as(c_int, m.rotation.vz) +% @as(c_int, m.unk30));
+    m.rotation.vx = psx.conv(i16, @as(c_int, m.rotation.vx) & 0xFFF);
+    m.rotation.vy = psx.conv(i16, @as(c_int, m.rotation.vy) & 0xFFF);
+    m.rotation.vz = psx.conv(i16, @as(c_int, m.rotation.vz) & 0xFFF);
 
     // The low 15 bits hold the signed floor height; bit 15 is a collision flag.
     var height: c_int = @as(c_int, c.vs_field_floorHeightAt(@divTrunc(m.unkC, 16), @divTrunc(m.unk14, 16))) << 17;
     height >>= 17;
     if (height < @divTrunc(m.unk10, 16)) {
-        m.unk1C.pad +%= 1;
-        if (m.unk1C.pad < 3 and m.unk2A > 0) {
+        m.rotation.pad +%= 1;
+        if (m.rotation.pad < 3 and m.unk2A > 0) {
             const a2: c_int = @as(c_int, m.unk2A);
             const absA: c_int = if (a2 >= 0) a2 else -%a2;
             const velocity: c_int = @divTrunc(@as(c_int, m.unk26), -%(absA +% 2));
@@ -38,7 +38,7 @@ pub fn vs_field_stepRoomEffectGravity(motion: ?*v.func_80092F74_t) callconv(.c) 
             m.unk30 = psx.conv(i16, @divTrunc(@as(c_int, m.unk30), 2));
             m.unk26 = psx.conv(i16, velocity);
         } else {
-            m.unk1C.pad = 0;
+            m.rotation.pad = 0;
             return 0;
         }
     }

@@ -10,8 +10,10 @@
 #include <libpad.h>
 #include "pad_input.h"
 #include "host_format.h"
+#include "upload_mode.h"
 extern void pc_log(const char*);
 extern void pc_present(void);
+extern void pc_vram_upload(int, int, int, int, const void*, pc_upload_role);
 extern void pc_vram_transfer(int, int, int, int, void*, int);
 extern void pc_store_image_debug(int, int, int, int, const void*);
 extern void pc_vram_clear(int, int, int, int, int, int, int);
@@ -64,11 +66,15 @@ void pc_surface_clear(const RECT* r, unsigned char red, unsigned char green, uns
 extern int pc_classic_immediate_draw(const void* packet) __attribute__((weak));
 extern int pc_classic_immediate_load(int x, int y, int w, int h, const void* pixels) __attribute__((weak));
 extern void pc_classic_immediate_store(int x, int y, int w, int h) __attribute__((weak));
-void pc_texture_upload(const RECT* rect, const void* pixels)
+void pc_surface_upload(const RECT* rect, const void* pixels, pc_upload_role role)
 {
     if (pc_classic_immediate_load && pc_classic_immediate_load(rect->x, rect->y, rect->w, rect->h, pixels))
         return;
-    pc_vram_transfer(rect->x, rect->y, rect->w, rect->h, (void*)pixels, 1);
+    pc_vram_upload(rect->x, rect->y, rect->w, rect->h, pixels, role);
+}
+void pc_texture_upload(const RECT* rect, const void* pixels)
+{
+    pc_surface_upload(rect, pixels, PC_UPLOAD_TEXTURE);
 }
 /* Read packed texture words from the provider, or capture the drawn frame
  * from the renderer's target. */

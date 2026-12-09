@@ -7,7 +7,8 @@ const sprite_item = common.sprite_item;
 
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
 const PrimFlush = *const fn (?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque;
-const Anchor = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
+const MarkerCount = *const fn () callconv(.c) c_int;
+const PlaceMarkers = *const fn (c_int, c_int) callconv(.c) void;
 const StickMenu = *const fn (?*anyopaque, c_int, c_int, c_int) callconv(.c) c_int;
 
 /// The packet cursor (PC_CLASSIC's first and end).
@@ -143,7 +144,7 @@ pub fn battleExec() callconv(.c) void {
                                         }
                                     } else if ((status & 0x3F4000) == 0) {
                                         i = c.vs_actors_findNearestActorAhead(0, 0xA0, 0x80);
-                                        if (i >= 0 and psx.at(v.g.vs_battle_actors(), i).*.?.unk24 == 4 and
+                                        if (i >= 0 and psx.at(v.g.vs_battle_actors(), i).*.?.interactionFlags == 4 and
                                             c.vs_event_evaluateRoomEventTriggers(4, 0, i, 0) == 1)
                                         {
                                             c.vs_event_enterQueuedOrPreparedCutscene();
@@ -260,7 +261,7 @@ pub fn battleExec() callconv(.c) void {
                                     const menu = c.vs_menu_frameworkActionSelectionState();
                                     psx.put(v.g.vs_battle_actionSelection(), menu);
                                     const view: *v.D_800F18EC_t = @ptrCast(@alignCast(menu.?));
-                                    if (view.unk0 == 2) {
+                                    if (view.menuStatus == 2) {
                                         c.vs_field_dispatchBattleActionMenuResult(menu);
                                     }
                                 }
@@ -491,10 +492,10 @@ pub fn battleExec() callconv(.c) void {
                     // left edge (pc/src/gpu_hw.c).
                     {
                         const first = cursor();
-                        const hud = psx.get(cursor());
+                        const first_marker = if (psx.weak(MarkerCount, "pc_frame_marker_count")) |count| count() else -1;
                         c.vs_battle_drawBattleHud();
-                        if (psx.weak(Anchor, "pc_view_anchor_range")) |anchor| {
-                            anchor(hud, psx.get(cursor()), 1);
+                        if (psx.weak(PlaceMarkers, "pc_frame_view_layer_markers")) |anchor| {
+                            anchor(first_marker, @as(c_int, c.PC_LAYER_FIXED_LEFT));
                         }
                         if (psx.weak(Site, "pc_classic_site")) |site| site(46, null, 0, 0, first, cursor());
                     }
@@ -508,7 +509,7 @@ pub fn battleExec() callconv(.c) void {
                     c._drawScreenTransition(ot);
                     c.vs_render_drawFramebufferEffect(ot);
                     if (v.g.vs_battle_execMode().* == 1) {
-                        c.func_800E511C();
+                        c.vs_battle_aiRunActorAiUpdateStages();
                     } else if (v.g.vs_battle_execMode().* == 3) {
                         c.vs_battle_aiUpdateActorNavigationOverrides();
                     }

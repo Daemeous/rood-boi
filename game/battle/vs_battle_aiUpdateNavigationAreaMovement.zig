@@ -34,9 +34,9 @@ pub fn vs_battle_aiUpdateNavigationAreaMovement(state: ?*v.vs_battle_aiState) ca
                     at_move = true;
                 }
             } else {
-                c.func_800E4BB8(@ptrCast(st));
+                c.vs_battle_aiRebuildMovementFlags(@ptrCast(st));
                 if (mode == 5) {
-                    c.func_800E4B70(@ptrCast(st), @as(c_int, st.heading) << 9);
+                    c.vs_battle_aiBeginAiGroundMovement(@ptrCast(st), @as(c_int, st.heading) << 9);
                 } else {
                     c.vs_battle_aiIssueActorCommand(@ptrCast(st), mode);
                 }

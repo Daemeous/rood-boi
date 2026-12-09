@@ -32,9 +32,9 @@ void vs_actors_setActorBonePoseLock(D_800F4538_t* arg0, int arg1, int arg2);
 void vs_effects_makeSourceActorEffect(void);
 short vs_event_eventPlaybackState(void);
 extern u_char vs_actors_animationEventLengths[];
-extern u_char D_800E92DC[];
+extern u_char vs_actors_drawnWeaponSoundIds[];
 extern int vs_effects_effectBusyFlags;
-extern u_short D_800E9A28[][4];
+extern u_short vs_actors_animationEventPoints[][4];
 
 int vs_actors_runAnimationEvents(D_800F4538_t* actor, D_800F4538_unkC54* state, int mode);
 
@@ -68,15 +68,15 @@ typedef struct {
 extern struct {
     char prefix[0x1FD0];
     int scales[3];
-    int pad1FDC; /* the 4th word of the last bone scale: 0x1FE0 bytes in all, up to D_800F4438 */
-} D_800F2458;
+    int pad1FDC; /* the 4th word of the last bone scale: 0x1FE0 bytes in all, up to vs_actors_roomActorScale */
+} vs_actors_modelRenderContext;
 void vs_actors_transformRootOffset(D_800F4538_t*);
 
 void vs_actors_actorRootOffset(D_800F4538_t* actor);
 
 extern MATRIX vs_render_cameraBasisMatrix;
 extern MATRIX D_800F4910;
-extern MATRIX D_800F49B8;
+extern MATRIX vs_actors_boneMatrixScratch;
 
 /* The block-scope static of the original function: the Zig reaches this storage through the views
  * (battle_statics.py, STATE.tsv). */
@@ -104,8 +104,8 @@ void vs_actors_updateActorRoute(int, D_800F4538_t*);
 typedef struct objectAnimationState objectAnimationState;
 void vs_field_updateGimmickMotion(objectAnimationState*, int);
 void vs_actors_placeGimmick(D_800F45E0_t*, MATRIX*);
-extern int D_800E9308;
-extern u_char D_800F4B18, D_800F4B19;
+extern int vs_actors_renderPassCounter;
+extern u_char vs_actors_isActorUpdateComplete, vs_actors_pushedGimmickIndex;
 
 struct frameScratch {
     int unused;
@@ -192,10 +192,10 @@ typedef struct {
     char padding16C[2];
     u_char material, padding16F, frame;
 } objectMotionContext;
-extern u_char D_800E91AC[], D_800E91BC[], D_800E91CC[], D_800E91DC[];
-extern u_char D_800E91EC[], D_800E91F0[], D_800E91FC[], D_800E9208[];
-extern u_char D_800E9218[], D_800E9228[], D_800E9238[], D_800E9248[];
-extern u_char D_800E9258[], D_800E9268[];
+extern u_char vs_field_gimmickSpinHeightSteps[], vs_field_gimmickSpinPitchSteps[], vs_field_gimmickSpinYawSteps[], vs_field_gimmickSpinRollSteps[];
+extern u_char vs_field_gimmickBounceHeightSteps[], vs_field_gimmickTiltDepthSteps[], vs_field_gimmickTiltAngleSteps[], vs_field_gimmickRollHeightSteps[];
+extern u_char vs_field_gimmickRollDisplacementSteps[], vs_field_gimmickRollAngleSteps[], vs_field_gimmickSquashHeightSteps[], vs_field_gimmickSquashScaleX[];
+extern u_char vs_field_gimmickSquashScaleY[], vs_field_gimmickSquashScaleZ[];
 int vs_field_setGimmickOrientation(int, int);
 
 int vs_field_updateGimmickReactionAnimation(objectMotionContext* object);

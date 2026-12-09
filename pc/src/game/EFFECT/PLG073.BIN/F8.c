@@ -14,12 +14,12 @@
 #define VS_TRAIL_INIT_FUNCTION func_800FC28C
 #define VS_TRAIL_UPDATE_FUNCTION func_800FC404
 #define VS_TRAIL_RENDER_FUNCTION func_800FC590
-#define VS_TRAIL_DISPATCH_FUNCTION func_800FCFEC
+#define VS_TRAIL_DISPATCH_FUNCTION vs_effects_plg073UpdateTrailEmitter
 #define VS_TRAIL_CORNER_STATE vs_effects_plg073TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails5.h"
 
-#define VS_ROTATING_SURFACE_FUNCTION func_800FD534
+#define VS_ROTATING_SURFACE_FUNCTION vs_effects_plg073RotatingSurface
 #include "pc/src/game/EFFECT/rotatingSurfaces.h"
 
-#define VS_GRID_FUNCTION func_800FE3EC
+#define VS_GRID_FUNCTION vs_effects_plg073UpdateAnalyzeGrid
 #include "pc/src/game/EFFECT/grids.h"

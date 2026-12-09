@@ -202,7 +202,7 @@ int pc_skip_movies;
 int pc_skip_logos;
 static int intro_skipped_by_setting; /* 1: logos skipped; 2: and the movie (no --skip-movies) */
 extern int pc_skip_intro __attribute__((weak)); /* project_settings.cpp */
-static int display_x, display_y, display_w = 320, display_h = 224;
+static pc_view_source display_source = { 0, 0, PC_VIEW_BASE_W, PC_VIEW_BASE_H };
 static int draw_x, draw_y, clip_x, clip_y, clip_w = 1024, clip_h = 512, tpage;
 static unsigned int frames;
 static unsigned texture_window, mask_set, mask_check;
@@ -449,7 +449,7 @@ static void stream_vsync(void)
 {
     pc_hwc_post(); /* (the renderer has the records before the frame is presented: the present request posts them anyway) */
     if (vcen.on)
-        vcen_rect(VC_DISPLAY, display_x, display_y, display_w, display_h), ++vcen.frames;
+        vcen_rect(VC_DISPLAY, display_source.x, display_source.y, display_source.w, display_source.h), ++vcen.frames;
     stream.last = stream.frame, stream.last_events = stream.events;
     stream.frame = 0xcbf29ce484222325ull, stream.events = 0, stream.draws = 0, ++stream.frames;
 }
@@ -583,7 +583,7 @@ static int win_read(int x, int y, int w, int h, uint16_t* data)
             (size_t)w * sizeof(uint16_t));
     return 1;
 }
-static void vram_transfer(int x, int y, int w, int h, void* data, int write, int fenced)
+static void vram_transfer(int x, int y, int w, int h, void* data, int write, int fenced, pc_upload_role role)
 {
     if (x < 0 || y < 0 || w < 0 || h < 0 || x + w > 1024 || y + h > 512) {
         fprintf(stderr, "VRAM transfer: %d,%d %dx%d\n", x, y, w, h);
@@ -604,13 +604,17 @@ static void vram_transfer(int x, int y, int w, int h, void* data, int write, int
     {
         win_write(x, y, w, h, data, -1);
         vram_note_written(x, y, w, h);
-        pc_hwc_vram_upload(x, y, w, h, data);
+        pc_hwc_vram_upload(x, y, w, h, data, role);
     }
 }
 /* Every VRAM transfer the game makes: an upload (write), or a read of the frame (StoreImage of what the renderer drew: the target's pixels, as a capture reads them). */
-void pc_vram_transfer(int x, int y, int w, int h, void* data, int write) { vram_transfer(x, y, w, h, data, write, 1); }
+void pc_vram_transfer(int x, int y, int w, int h, void* data, int write) { vram_transfer(x, y, w, h, data, write, 1, PC_UPLOAD_TEXTURE); }
+void pc_vram_upload(int x, int y, int w, int h, const void* pixels, pc_upload_role role)
+{
+    vram_transfer(x, y, w, h, (void*)pixels, 1, 1, role);
+}
 /* A read of an area no primitive draws into (a CLUT row, a menu strip the game uploaded): the texture memory holds it exactly, so the target is not read. */
-void pc_vram_read_area(int x, int y, int w, int h, void* data) { vram_transfer(x, y, w, h, data, 0, 0); }
+void pc_vram_read_area(int x, int y, int w, int h, void* data) { vram_transfer(x, y, w, h, data, 0, 0, PC_UPLOAD_TEXTURE); }
 /* GPU fill (GP0 0x02) as the hardware does it: x is rounded down to 16
  * pixels, the width rounded up to 16, both wrapped to VRAM (1024 x 512).
  * Out-of-range requests are logged once, not rejected. */
@@ -713,14 +717,14 @@ static void display_pixel(int x, int y, unsigned char* rgb)
                 rgb[0] = rgb[1] = rgb[2] = 0;
             return;
         }
-        int byte = display_x * 2 + x * 3;
+        int byte = display_source.x * 2 + x * 3;
         for (int i = 0; i < 3; i++, byte++) {
-            uint16_t p = display_word(y + display_y, byte >> 1);
+            uint16_t p = display_word(y + display_source.y, byte >> 1);
             rgb[i] = byte & 1 ? p >> 8 : p & 0xFF;
         }
         return;
     }
-    uint16_t p = display_word(y + display_y, x + display_x);
+    uint16_t p = display_word(y + display_source.y, x + display_source.x);
     rgb[0] = ((p & 31) * 255) / 31;
     rgb[1] = (((p >> 5) & 31) * 255) / 31;
     rgb[2] = (((p >> 10) & 31) * 255) / 31;
@@ -742,12 +746,12 @@ static void write_display(void)
         perror("framebuffer");
         exit(1);
     }
-    fprintf(f, "P6\n%d %d\n255\n", display_w, display_h);
-    for (int y = 0; y < display_h; y++) {
+    fprintf(f, "P6\n%d %d\n255\n", display_source.w, display_source.h);
+    for (int y = 0; y < display_source.h; y++) {
         unsigned char row[1024 * 3];
-        for (int x = 0; x < display_w && x < 1024; x++)
+        for (int x = 0; x < display_source.w && x < 1024; x++)
             display_pixel(x, y, row + x * 3);
-        fwrite(row, 3, display_w < 1024 ? display_w : 1024, f);
+        fwrite(row, 3, display_source.w < 1024 ? display_source.w : 1024, f);
     }
     fclose(f);
     display_unwritten = 0;
@@ -818,7 +822,7 @@ static void present_checkpoint(void)
     pc_present_now();
     if (pc_hwc_capture_view) {
         pc_rq_readback capture = { 0 };
-        pc_hwc_capture_view(&capture, display_x, display_y, display_w, display_h);
+        pc_hwc_capture_view(&capture, display_source.x, display_source.y, display_source.w, display_source.h);
         display_view = &capture;
         pc_present_now();
         display_view = NULL;
@@ -1471,10 +1475,7 @@ void pc_display_env(int x, int y, int w, int h)
 {
     if (w <= 0 || h <= 0 || w > 1024 || h > 512)
         pc_unimplemented("display dimensions");
-    display_x = x;
-    display_y = y;
-    display_w = w;
-    display_h = h;
+    display_source = (pc_view_source) { x, y, w, h };
     { int v[4] = { x, y, w, h }; stream_record(1, v, 4); }
     if (frames)
         pc_present();
@@ -1787,8 +1788,9 @@ extern void pc_hw_native_translucent(uint32_t, int, int, int, int, const int*, u
 extern void pc_ui_bubble_packet(int, const void*, int, int, const int*) __attribute__((weak));
 extern int pc_hw_suppress __attribute__((weak)); /* gpu_hw.c: the packet is left out of the hardware picture */
 extern int pc_frame_drawing_hidden __attribute__((weak)); /* draw_items.c */
-extern int pc_frame_drawing_anchor __attribute__((weak)), pc_frame_drawing_opacity __attribute__((weak));
-extern int pc_frame_immediate_anchor __attribute__((weak)); /* draw_items.c: the hold on what DrawPrim draws at once */
+extern pc_view_placement pc_frame_drawing_placement __attribute__((weak));
+extern int pc_frame_drawing_opacity __attribute__((weak));
+extern pc_view_placement pc_frame_immediate_placement(void) __attribute__((weak));
 extern float pc_frame_drawing_fade[5] __attribute__((weak));
 extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
@@ -2103,10 +2105,10 @@ static void draw_packet(void* data, int chain)
         }
         pc_hw_attr single;
         const pc_hw_attr* attr = en ? &en->attr : (resolve_attr(guest, &single), &single);
-        if (!en && chain == 2 && &pc_frame_drawing_anchor) {
+        if (!en && chain == 2 && &pc_frame_drawing_placement) {
             /* a draw item carries its own anchor and opacity (draw_items.c), not a range of the arena's addresses */
-            if (pc_frame_drawing_anchor >= 0)
-                single.anchor = pc_frame_drawing_anchor & ~0x20, single.exact = (pc_frame_drawing_anchor & 0x20) != 0;
+            if (pc_frame_drawing_placement.geometry != PC_VIEW_UNPLACED)
+                single.placement = pc_frame_drawing_placement;
             if (pc_frame_drawing_opacity >= 0)
                 single.opacity = (short)pc_frame_drawing_opacity;
             if (&pc_frame_drawing_screen && pc_frame_drawing_screen)
@@ -2127,8 +2129,11 @@ static void draw_packet(void* data, int chain)
             if (&pc_frame_drawing_phases && pc_frame_drawing_phases)
                 single.phase = (unsigned char)pc_frame_drawing_phase, single.phases = (unsigned char)pc_frame_drawing_phases;
         }
-        if (!en && chain == 0 && &pc_frame_immediate_anchor && pc_frame_immediate_anchor >= 0)
-            single.anchor = pc_frame_immediate_anchor & ~0x20, single.exact = (pc_frame_immediate_anchor & 0x20) != 0;
+        if (!en && chain == 0 && pc_frame_immediate_placement) {
+            pc_view_placement placement = pc_frame_immediate_placement();
+            if (placement.geometry != PC_VIEW_UNPLACED)
+                single.placement = placement;
+        }
         /* An item marker is not a GPU packet: what it places is hashed as the items are lowered and drawn, so a run's index
          * (which moves when a producer becomes items) and its packet's own notes are not part of the digest. */
         int marker_first, marker_count;
@@ -2136,7 +2141,7 @@ static void draw_packet(void* data, int chain)
         int stream_was = pc_stream_on;
         if (item_marker || variant)
             stream_set_on(0);
-        pc_hwc_set_attr(attr, draw_x, display_w);
+        pc_hwc_set_attr(attr, draw_x, display_source.w);
         if ((chain == 0 || chain == 2) && &pc_frame_drawing_ui_slide && pc_frame_drawing_ui_slide) {
             const pc_ui_slide_sample* sample = pc_frame_drawing_ui_slide;
             float k = pc_view_k(pc_view_n());
@@ -2151,7 +2156,7 @@ static void draw_packet(void* data, int chain)
                 .plate_bank = sample->plate_bank,
                 .opacity = sample->opacity < 0 ? -1.0f : (float)sample->opacity / 65536.0f };
             if (motion.opening == PC_UI_MOTION_LEADER)
-                motion.draw_x += (float)display_w * 0.5f * (1.0f - k);
+                motion.draw_x += (float)display_source.w * 0.5f * (1.0f - k);
             pc_hwc_ui_motion(&motion);
         }
         if (pc_ui_bubble_packet) {
@@ -2224,7 +2229,7 @@ void pc_xa_stream_tick(void);
 void pc_movie_tick(void);
 extern void pc_fog_vsync(void) __attribute__((weak)); /* atmosphere.cpp: the interactive fog steps */
 static unsigned vsyncs;
-unsigned pc_vsync_count(void) { return vsyncs; }
+unsigned pc_vsync_count(void) { return pc_rt_on_thread() ? pc_rt_frame_vsync() : vsyncs; }
 unsigned pc_battle_frame_count(void) { return battle_frames; }
 /* Developer RPC screenshot: the displayed frame as a binary PPM. */
 int pc_capture_display(const char* path, int* width, int* height)
@@ -2232,7 +2237,7 @@ int pc_capture_display(const char* path, int* width, int* height)
     /* Capture into the caller's reply so taking a screenshot preserves the game and texture state. */
     pc_rq_readback capture = { 0 };
     if (pc_hwc_capture_view) {
-        pc_hwc_capture_view(&capture, display_x, display_y, display_w, display_h);
+        pc_hwc_capture_view(&capture, display_source.x, display_source.y, display_source.w, display_source.h);
         display_view = &capture;
     }
     FILE* f = fopen(path, "wb");
@@ -2241,26 +2246,25 @@ int pc_capture_display(const char* path, int* width, int* height)
         pc_rq_readback_free(&capture);
         return -1;
     }
-    fprintf(f, "P6\n%d %d\n255\n", display_w, display_h);
-    for (int y = 0; y < display_h; y++) {
+    fprintf(f, "P6\n%d %d\n255\n", display_source.w, display_source.h);
+    for (int y = 0; y < display_source.h; y++) {
         unsigned char row[1024 * 3];
-        for (int x = 0; x < display_w && x < 1024; x++)
+        for (int x = 0; x < display_source.w && x < 1024; x++)
             display_pixel(x, y, row + x * 3);
-        fwrite(row, 3, display_w < 1024 ? display_w : 1024, f);
+        fwrite(row, 3, display_source.w < 1024 ? display_source.w : 1024, f);
     }
-    *width = display_w;
-    *height = display_h;
+    *width = display_source.w;
+    *height = display_source.h;
     display_view = NULL;
     pc_rq_readback_free(&capture);
     return fclose(f) ? -1 : 0;
 }
 /* Present the current frame again (paused developer view). */
-void pc_window_redraw(void) { pc_window_frame(display_x, display_y, display_w, display_h); }
+void pc_window_redraw(void) { pc_window_frame(display_source.x, display_source.y, display_source.w, display_source.h); }
 /* Battle charging skip (charge_skip.c): this vsync judged (before its pacing),
  * and whether it is presented. */
 extern void pc_charge_skip_vsync(void) __attribute__((weak));
 extern int pc_charge_skip_hidden(void) __attribute__((weak));
-extern int pc_photo_rendering __attribute__((weak));       /* photo.cpp: a photo mode render runs */
 extern void pc_state_diff_vsync(void) __attribute__((weak));
 static void tick_frame(void);
 static void tick_frame_work(void);
@@ -2300,27 +2304,24 @@ static void tick_frame(void)
 }
 static void tick_frame_work(void)
 {
-    /* A photo mode render (photo.cpp): the game runs from the frozen moment, nothing to see (no
-     * present), no plugin tick (game time stays the moment's), no charging skip; then it is rewound. */
-    int photo = &pc_photo_rendering && pc_photo_rendering;
     if (pc_fog_vsync)
         pc_fog_vsync(); /* once per game vsync, after the RPC's changes, before the frame */
-    if (pc_lua_tick && !photo)
+    if (pc_lua_tick)
         pc_lua_tick(); /* plugins' tick handlers and game-time timers, after the RPC's changes */
-    if (pc_charge_skip_vsync && !photo)
+    if (pc_charge_skip_vsync)
         pc_charge_skip_vsync();
     pc_window_tick();
     pc_xa_stream_tick(); /* before the audio: this field's XA sectors (xa_audio.c: the ending's music) */
     pc_movie_tick();     /* (the intro movie's: movie.c) */
     pc_audio_frame();
-    if (photo || (pc_charge_skip_hidden && pc_charge_skip_hidden())) {
+    if (pc_charge_skip_hidden && pc_charge_skip_hidden()) {
         /* Not presented: the window keeps the last picture; the frame ends as at a present. */
         if (&pc_hw_active && pc_hw_active)
             pc_hwc_skip_present();
         return;
     }
     /* The images of this vsync, and its fractions when interpolating, are the present service's (present_service.h). */
-    pc_present_post(&(pc_present_request) { .x = display_x, .y = display_y, .w = display_w, .h = display_h });
+    pc_present_post(&(pc_present_request) { .source = display_source });
 }
 
 /* What the game is in, for host features that only belong in play (post.h:
@@ -2426,10 +2427,7 @@ void pc_battle_frame_complete(void)
         fprintf(
             stderr, "[boot] original battle loop completed %u frames\n", battle_frames);
     if (stop_at_battle_frame && battle_frames >= stop_at_battle_frame) {
-        display_x = clip_x;
-        display_y = clip_y;
-        display_w = clip_w;
-        display_h = clip_h;
+        display_source = (pc_view_source) { clip_x, clip_y, clip_w, clip_h };
         present_checkpoint();
     if (pc_replace_file(pc_out_path("loading.ppm"), pc_out_path("battle-checkpoint.ppm"))) {
             perror("battle checkpoint");
@@ -2445,10 +2443,7 @@ void pc_battle_frame_complete(void)
     /* Allow the original caption fade to complete over normal battle frames. */
     if (++opening_frames < 60)
         return;
-    display_x = clip_x;
-    display_y = clip_y;
-    display_w = clip_w;
-    display_h = clip_h;
+    display_source = (pc_view_source) { clip_x, clip_y, clip_w, clip_h };
     present_checkpoint();
     if (pc_replace_file(pc_out_path("loading.ppm"), pc_out_path("opening-checkpoint.ppm"))) {
         perror("opening checkpoint");

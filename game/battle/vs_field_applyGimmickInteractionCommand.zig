@@ -15,9 +15,9 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
     if (mode == 2) {
         const obj = object.?;
         switch (objectInfo(obj).flags.objectId) {
-            0, 1 => obj.unk1A = 0xF9,
-            2 => obj.unk1A = 0xFF,
-            3 => obj.unk1A = 0xFE,
+            0, 1 => obj.mode = 0xF9,
+            2 => obj.mode = 0xFF,
+            3 => obj.mode = 0xFE,
             else => {},
         }
         objectInfo(obj).supportIndex = 0;
@@ -40,19 +40,19 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
         }
         step = v.g.vs_field_gimmickInteractionDirection().*;
         const obj = object.?;
-        obj.unk5C = psx.conv(u8, x);
-        obj.unk5E = psx.conv(u8, z);
+        obj.tileX = psx.conv(u8, x);
+        obj.tileZ = psx.conv(u8, z);
         obj.positionX = psx.conv(i16, (x << 7) +% 0x40);
         obj.positionZ = psx.conv(i16, (z << 7) +% 0x40);
         obj.rotationY = psx.conv(i16, (@as(c_int, obj.rotationY) +% (step << 10)) & 0xFFF);
         // Uninitialised in the original; the callee fills both entries.
         var points = std.mem.zeroes([2]v.SVECTOR);
-        _ = c.vs_actors_anchorPoint(@as(c_int, obj.unk12), @as(c_int, 0xF0), psx.cptr(c.SVECTOR, &points[0]), @as(c_int, 1));
-        _ = c.vs_actors_anchorPoint(@as(c_int, obj.unk12), @as(c_int, 0xF1), psx.cptr(c.SVECTOR, &points[1]), @as(c_int, 1));
+        _ = c.vs_actors_anchorPoint(@as(c_int, obj.parent), @as(c_int, 0xF0), psx.cptr(c.SVECTOR, &points[0]), @as(c_int, 1));
+        _ = c.vs_actors_anchorPoint(@as(c_int, obj.parent), @as(c_int, 0xF1), psx.cptr(c.SVECTOR, &points[1]), @as(c_int, 1));
         obj.positionY = psx.conv(i16, @divTrunc(@as(c_int, points[0].vy) +% points[1].vy, 2) +% 0x3C);
-        obj.unk1A = 0xFC;
-        obj.unk36 = 0x18;
-        obj.unk12 = 0xFF;
+        obj.mode = 0xFC;
+        obj.velocityY = 0x18;
+        obj.parent = 0xFF;
         psx.setBits(act, "isCarrying", 0);
         return;
     }
@@ -66,7 +66,7 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
 
     const act = actor.?;
     const obj = object.?;
-    _ = c.vs_battle_aiReleaseAiDestinationTile(@as(c_int, obj.unk5C), @as(c_int, obj.unk5E));
+    _ = c.vs_battle_aiReleaseAiDestinationTile(@as(c_int, obj.tileX), @as(c_int, obj.tileZ));
     _ = c.vs_battle_aiRemoveAiTileOccupant(@ptrCast(obj));
     if (objectInfo(obj).flags.interaction == 2) {
         _ = c.vs_battle_aiRemoveAiTileOccupant(@ptrCast(obj));
@@ -77,9 +77,9 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
         step = 0x80;
     }
     if ((v.g.vs_field_gimmickInteractionDirection().* & 1) != 0) {
-        obj.unk34 = psx.conv(i16, @as(c_int, obj.unk34) +% step);
+        obj.slideX = psx.conv(i16, @as(c_int, obj.slideX) +% step);
     } else {
-        obj.unk38 = psx.conv(i16, @as(c_int, obj.unk38) +% step);
+        obj.slideZ = psx.conv(i16, @as(c_int, obj.slideZ) +% step);
     }
 
     const facing: c_int = (@as(c_int, psx.conv(u16, obj.rotationY)) +% ((4 -% v.g.vs_field_gimmickInteractionDirection().*) << 10)) & 0xFFF;
@@ -88,9 +88,9 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
     obj.rotationY = psx.conv(i16, facing);
     direction = @divTrunc(direction, 1024);
     obj.rotationY = psx.conv(i16, direction *% 1024);
-    obj.unk5C = 0xFF;
-    obj.unk1A = 8;
-    obj.unk12 = act.unk0.slot;
+    obj.tileX = 0xFF;
+    obj.mode = 8;
+    obj.parent = act.unk0.slot;
     act.unk0.unk13 = psx.conv(u8, v.g.vs_field_interactingGimmickId().*);
     psx.setBits(act, "isCarrying", 1);
 }

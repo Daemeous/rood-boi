@@ -13,7 +13,7 @@ static uint16_t image_a[1024 * 512], image_b[1024 * 512], read_a[1024 * 512], re
 static pc_tex_versions versions_rebuilt, versions_over;
 
 /* A replacing image fed as the cells that differ (pc_tex_feed_cells_over) gives the layers and palettes the full rebuild (pc_tex_feed_cells) gives, and leaves what it did not write
- * current: the photo mode's rewind puts back almost the image it has. */
+ * current when restoring a nearby rewind mark. */
 static void feed_over_equals_rebuild(void)
 {
     for (size_t i = 0; i < sizeof image_a / sizeof *image_a; i++)

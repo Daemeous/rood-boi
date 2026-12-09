@@ -19,7 +19,7 @@
 #endif
 
 typedef struct {
-    u_char unk0[0x1FE0]; /* the next import, D_800F4438, follows it: the u_short that was named unk1FE0 here was D_800F4438's x */
+    u_char unk0[0x1FE0]; /* the next import, vs_actors_roomActorScale, follows it: the u_short that was named unk1FE0 here was vs_actors_roomActorScale's x */
 } D_800F2458_t;
 
 typedef struct {
@@ -32,10 +32,10 @@ typedef struct {
 } func_800A0024_t;
 
 typedef struct {
-    int unk0;
-    int unk4;
-    int unk8;
-    int unkC;
+    int instanceFlags;
+    int instanceWord4;
+    int polygonCount;
+    int modelDataSize;
 } D_800E8FB4_t;
 
 typedef struct {
@@ -65,8 +65,8 @@ int vs_field_setGimmickOrientation(int, int);
 void vs_actors_beginActorShadowBlend(D_800F4538_t*, int);
 void vs_actors_readBoneTransformAndArmature(int, int, MATRIX*, u_long*);
 /* 38C1C.c takes the output vector's address as an int. */
-int func_800A141C(int arg0, int arg1, void* arg2, int arg3);
-int func_800A152C(int, int, int);
+int vs_actors_getBoneScreenPosition(int arg0, int arg1, void* arg2, int arg3);
+int vs_actors_findBoneIndex(int, int, int);
 void vs_actors_cancelActorTeleportTransition(D_800F4538_t*);
 void vs_actors_clearActorMovementRequest(D_800F4538_t*);
 int vs_field_sampleActorSupportHeight(short*, int, int, int);
@@ -86,7 +86,7 @@ void vs_battle_aiRemoveAiTileOccupant(D_800F45E0_t*);
 
 extern u_short _shpLbaOffsets[];
 extern u_char _shpFileSectorSizes[];
-extern u_char D_800E8960[];
+extern u_char vs_actors_sharedSequenceIdsByKind[];
 extern u_short _etmLbaOffsets[];
 extern u_char _etmFileSectorSizes[];
 extern u_char _wepFileSectorOffsets[];
@@ -96,14 +96,14 @@ extern u_char _loadShpState;
 extern u_char D_800E8F29;
 extern u_char vs_actors_sharedSequenceBankIndex;
 extern u_char _loadEtmState;
-extern u_char D_800E8FA8[12]; /* by min(actor id, 5) * 2 */
+extern u_char vs_field_gimmickPaletteParameters[12]; /* by min(actor id, 5) * 2 */
 extern void* vs_field_gimmickModelTemplates[3]; /* the three object models the disc uses (event_table_scan.py); index-checked */
 extern char D_800E8FC0;
 extern int D_800E8FC4;
 extern u_char _weaponMaterialPaletteMap[];
 extern u_char vs_field_gimmickOrientationRotations[];
-extern u_char D_800E9090[];
-extern u_char D_800E909C[0xD0]; /* see 40564.c: bytes up to D_800E916C */
+extern u_char vs_actors_drawnWeaponAnimationBases[];
+extern u_char vs_actors_sheathedWeaponAnimationBases[0xD0]; /* see 40564.c: bytes up to vs_actors_secondarySlotSequences */
 extern u_char vs_field_gimmickTemplateIndices[8]; /* by actor id 0..7: index-checked */
 extern void* _wepFileData;
 extern int _wepFileLoaded;
@@ -117,9 +117,9 @@ extern u_short* _etmData;
 extern vs_main_AssetFile _etmFile;
 extern vs_main_CdQueueSlot* _etmFileCdSlot;
 extern u_char vs_actors_sequenceTexturePagesOneBased[];
-extern u_char D_800F2450[];
-extern D_800F2458_t D_800F2458;
-extern VECTOR D_800F4438;
+extern u_char vs_actors_sharedSequenceBankTexturePages[];
+extern D_800F2458_t vs_actors_modelRenderContext;
+extern VECTOR vs_actors_roomActorScale;
 extern char vs_field_gimmickPaletteColors[224]; /* 7 palettes of 32 bytes (the 0xE0 vs_field_setGimmickPaletteTable copies), by actor id: index-checked */
 extern void pc_table_index_refused(const char*, long, long, const char*, unsigned long, unsigned long);
 /* An index a room object supplies for a table sized from the disc's data: 1 when inside, else logged once and refused (the caller fails the object). */
@@ -129,9 +129,9 @@ extern int D_800F4580;
 extern int D_800F45D8;
 extern short vs_actors_sharedSequenceAnimationIds[4][16];
 extern char* vs_actors_sharedSequenceAnimationData[4][16];
-extern short D_800F4938[4][16];
+extern short vs_actors_sharedSequenceEntryParams[4][16];
 extern int vs_battle_chainAbilityAnimationSide;
-extern u_int D_800F49E0;
+extern u_int vs_actors_stateFlagsScratch;
 
 int vs_battle_getEmptyObjectDataSlot(void);
 
@@ -182,7 +182,7 @@ int vs_content_updateActorSequenceLoad(vs_battle_objectData* object);
 inline void vs_content_copyWeaponSequence(func_8009C378_t* arg0, func_8009C378_t* arg1);
 
 extern u_char D_800E8F2B;
-extern void* D_800F4768;
+extern void* vs_actors_sequenceWorkBuffer;
 
 int _loadSeq(vs_battle_objectData* object);
 
@@ -208,7 +208,7 @@ void vs_actors_resetActorMotionState(int arg0, int arg1);
 
 void vs_actors_resetAllActorMovement(void);
 
-void func_8009D7E8(int arg0, int arg1);
+void vs_battle_setActorSway(int arg0, int arg1);
 
 void func_8009D854(int arg0);
 
@@ -290,7 +290,7 @@ int vs_actors_disableModelPalettePulse(int arg0, int arg1);
 
 void vs_actors_attachActorToParentBone(int arg0, int arg1, int arg2, int arg3);
 
-int func_8009FFA8(int arg0, int arg1);
+int vs_battle_detachActor(int arg0, int arg1);
 
 int vs_field_gimmickPlacement(int arg0, func_800A0024_t* arg1);
 

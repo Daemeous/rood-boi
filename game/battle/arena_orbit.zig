@@ -27,8 +27,8 @@ comptime {
     const std = @import("std");
     std.debug.assert(@offsetOf(ArenaOrbitState, "cooldown") == 0xc);
     std.debug.assert(@sizeOf(ArenaOrbitState) == 0x20);
-    std.debug.assert(@offsetOf(ArenaOrbitState, "savedHeight") == @offsetOf(views.D_800F5920_t, "unk12"));
-    std.debug.assert(@offsetOf(ArenaOrbitState, "started") == @offsetOf(views.D_800F5920_t, "unk1C"));
+    std.debug.assert(@offsetOf(ArenaOrbitState, "savedHeight") == @offsetOf(views.D_800F5920_t, "orbitHeight"));
+    std.debug.assert(@offsetOf(ArenaOrbitState, "started") == @offsetOf(views.D_800F5920_t, "started"));
 }
 
 pub fn state() *?*ArenaOrbitState {

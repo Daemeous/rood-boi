@@ -45,7 +45,7 @@ pub fn vs_field_canActorHangFromLedge(actor: ?*v.D_800F4538_t, offset: ?*v.SVECT
         }
     }
     psx.setBits(&a.unk0, "unkA_3", 0);
-    psx.setBits(&a.unk0, "unk9_6", 0);
+    psx.setBits(&a.unk0, "movementPending", 0);
     off.vx = 0;
     off.vz = 0;
     @as(*align(1) v.probePosition, @ptrCast(&a.unk0.position)).* = saved;

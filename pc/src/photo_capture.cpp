@@ -12,6 +12,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <sys/stat.h>
 #include <utility>
@@ -21,6 +23,7 @@
 #endif
 
 #include "platform.h"
+#include "render_thread.h"
 #include "present_guard.h" /* PC_PRESENT_GUARD (T1 R4a) */
 
 namespace {
@@ -35,6 +38,15 @@ struct Capture {
 std::vector<Capture> captures;
 std::vector<std::pair<int, pc_photo_capture_result>> results;
 int next_capture = 1;
+
+struct PhotoPixels {
+    std::unique_ptr<unsigned char, decltype(&free)> rgba{nullptr, free};
+    int id, w, h;
+    float aspect;
+};
+std::mutex pixels_lock;
+PhotoPixels captured;
+void receive_pixels();
 
 std::string stamp_name(const std::string& dir)
 {
@@ -133,6 +145,7 @@ extern "C" int pc_photo_capture(const char* owner, const char* path, int scale, 
 }
 extern "C" int pc_photo_capture_result_get(int id, pc_photo_capture_result* out)
 {
+    receive_pixels();
     if (pc_photo_capture_result* r = result_of(id)) {
         *out = *r;
         return 1;
@@ -151,22 +164,27 @@ extern "C" int pc_photo_capture_result_get(int id, pc_photo_capture_result* out)
 extern "C" int pc_photo_capture_wanted(void)
 {
     PC_PRESENT_GUARD("pc_photo_capture_wanted");
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[photo] error: capture request called from the renderer thread (refused)\n");
+        return 0;
+    }
+    receive_pixels();
     if (captures.empty() || !photo::settled())
         return 0;
     if (!photo::paused() && photo::game_frames() - photo::hide_changed_frame() < 2)
         return 0;
-    return 1;
+    return captures.front().id;
 }
-extern "C" void pc_photo_capture_pixels(const unsigned char* rgba, int w, int h, int stride, int bottom_up)
+static void write_pixels(int id, float aspect, const unsigned char* rgba, int w, int h, int stride, int bottom_up)
 {
-    PC_PRESENT_GUARD("pc_photo_capture_pixels");
-    if (captures.empty())
+    auto it = std::find_if(captures.begin(), captures.end(), [id](const Capture& c) { return c.id == id; });
+    if (it == captures.end())
         return;
-    Capture c = captures.front();
-    captures.erase(captures.begin());
+    Capture c = *it;
+    captures.erase(it);
     /* The view in the window (top-left origin) cropped to the format. */
     int view[4] = { 0, 0, w, h }, r[4];
-    photo::format_rect(view, r);
+    photo::format_rect(view, r, aspect);
     std::vector<unsigned char> rgb((size_t)r[2] * r[3] * 3);
     for (int y = 0; y < r[3]; y++) {
         int row = r[1] + y;
@@ -194,6 +212,37 @@ extern "C" void pc_photo_capture_pixels(const unsigned char* rgba, int w, int h,
         remove(part.c_str());
     finish_capture(c, error.empty(), r[2], r[3], error);
 }
+
+extern "C" void pc_photo_capture_pixels(const unsigned char* rgba, int w, int h, int stride, int bottom_up)
+{
+    if (pc_rt_on_thread()) {
+        pc_render_guard_refuse("[photo] error: capture completion called from the renderer thread (refused)\n");
+        return;
+    }
+    if (!captures.empty())
+        write_pixels(captures.front().id, pc_photo_format(), rgba, w, h, stride, bottom_up);
+}
+
+/* Vulkan transfers ownership of the readback to the game. A present publishes
+ * only its own capture ID; repeated images of that present are deduplicated. */
+extern "C" void pc_photo_publish_pixels(int id, float aspect, unsigned char* rgba, int w, int h)
+{
+    const std::lock_guard<std::mutex> lock(pixels_lock);
+    captured = {std::unique_ptr<unsigned char, decltype(&free)>(rgba, free), id, w, h, aspect};
+}
+
+namespace {
+void receive_pixels()
+{
+    PhotoPixels pixels;
+    {
+        const std::lock_guard<std::mutex> lock(pixels_lock);
+        pixels = std::move(captured);
+    }
+    if (pixels.rgba)
+        write_pixels(pixels.id, pixels.aspect, pixels.rgba.get(), pixels.w, pixels.h, pixels.w * 4, 0);
+}
+} // namespace
 
 namespace {
 void release(const std::string& owner)

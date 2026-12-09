@@ -87,6 +87,7 @@ void pc_post_focus_result(float mean_log2, float share);
 /* Resolve and blend for this present (once per present; the presenters
  * call it before drawing). view_h: the view's height (scales pixel sizes). */
 void pc_post_frame_get(pc_post_frame* out);
+void pc_post_publish(int slot);
 /* The grade pass's parameters for a lit image of lit_w x lit_h shown in a
  * view of view_w x view_h. bloom_uv: the convolution result's mapping
  * (scale.xy, offset.xy) from the view's uv, 0 for the Gaussian pyramid. */

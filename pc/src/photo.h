@@ -12,12 +12,8 @@
  *   capture  the presented picture (post applied, before the overlay) as a PNG;
  *   input    pad, keyboard and RPC input to the plugin instead of the game.
  *
- * A paused game is redrawn from its frozen moment M ("a render"): the game runs a few
- * vsyncs from M with nothing to see or hear (no presents, no audio, no input, no Lua
- * ticks, deterministic timing, no memory card writes) under the camera and the hidden
- * layers, then its state is rewound to M (state_rewind.c, slot PC_REWIND_PHOTO) while
- * the picture stays. So everything the game holds stays M's: the vsync count, the
- * state digest, the queries; only the picture moves. Every call is on the game thread. */
+ * The retained scene renders camera and layer changes while the game remains at
+ * its pause boundary. Calls are on the game thread. */
 #ifndef ROOD_PHOTO_H
 #define ROOD_PHOTO_H
 #ifdef __cplusplus
@@ -25,9 +21,6 @@ extern "C" {
 #endif
 
 /* ---- read by the host's units (host-owned blocks in the split build: data, never calls per packet) ---- */
-/* 1 while a render runs the game from M (boot_runtime.c: no present, no Lua tick, deterministic scanlines;
- * boot_window.c: no pacing, no input to the game; audio_output.c: nothing fed; memory_card.c: no writes). */
-extern int pc_photo_rendering;
 /* The game's 2D layer hidden (boot_runtime.c draw_packet): the field's ordering-table slots below
  * pc_photo_game2d_slots (the HUD and text layer, vs_scratch.unk4 +- 16 entries) are not drawn. */
 extern int pc_photo_hide_game2d;
@@ -38,12 +31,11 @@ extern int pc_photo_input_captured;
 extern unsigned pc_photo_input_swallowed;
 
 /* ---- dev_rpc.c's poll (the vsync boundary) ---- */
-/* At the top of every poll and in the paused loop: 1 when this vsync must run now without the RPC (a
- * render's vsync, or one starting); may rewind (does not return then). */
-int pc_photo_poll(void);
+/* Run photo presentation work at the boundary and in the paused loop. */
+void pc_photo_poll(void);
 /* The game is held (the paused loop runs while it is). */
 int pc_photo_holding(void);
-/* A foreign rewind/load replaced guest state (never the photo slot itself).
+/* A rewind or load replaced the game state.
  * Invalidate the old presentation even if the replacement has the same vsync. */
 void pc_photo_state_replaced(void);
 /* Camera-session presentation ownership; prepare is cheap, allocation is polled. */
@@ -52,7 +44,7 @@ int pc_photo_prepare_view(void);
 void pc_photo_restore_view(void);
 int pc_photo_restoring(void);
 const char* pc_photo_last_error(void); /* last asynchronous host error; cleared by a successful render */
-/* RPC photo: the state as JSON ({phase, owners, renders, ...}); params: {render_frames, game2d_slots}. */
+/* RPC photo: the state as JSON ({phase, owners, renders, ...}); params: {game2d_slots}. */
 int pc_photo_rpc(const char* params, char* out, int size);
 
 /* ---- pause ---- */
@@ -61,10 +53,9 @@ int pc_photo_rpc(const char* params, char* out, int size);
 int pc_photo_pause(const char* owner, char* why, int size);
 void pc_photo_resume(const char* owner);
 int pc_photo_paused(void);                  /* held, or asked for */
-int pc_photo_paused_by(const char* owner);  /* this owner's hold */
 /* What is heard while held (this owner's wish; with several holders the quietest wins): PC_PHOTO_AUDIO_STOP
  * (silence: the default), _KEEP (the sound driver and the SPU go on in real time: music and loops play;
- * the game's logic stays held; renders put the sound's state back after their rewind), _DUCK (kept, at
+ * the game's logic stays held), _DUCK (kept, at
  * `gain`). On resume the game goes on with the sound where it got to. */
 enum { PC_PHOTO_AUDIO_STOP = 0, PC_PHOTO_AUDIO_DUCK = 1, PC_PHOTO_AUDIO_KEEP = 2 };
 void pc_photo_pause_audio(const char* owner, int mode, float gain);
@@ -101,13 +92,6 @@ extern int pc_photo_hide_savepoints;
 /* The characters not drawn (actor_native.c: their models, weapons and shields; every owner's together):
  * bit 1 Ashley (actor slot 0), bit 2 the others (enemies, NPCs). */
 extern int pc_photo_hide_actors;
-/* The history (photo.cpp): the pad and the sticks the game read while the hold's lead ran, given back to a render that
- * replays them. Notes log (only while the lead runs); takes return 1 and the value while a render replays, else 0. */
-int pc_photo_history_replaying(void);
-void pc_photo_history_note_buttons(unsigned vsync, unsigned pad);
-int pc_photo_history_take_buttons(unsigned vsync, unsigned* pad);
-void pc_photo_history_note_stick(int which, unsigned vsync, const float v[2], int valid); /* 0 camera, 1 left */
-int pc_photo_history_take_stick(int which, unsigned vsync, float v[2], int* valid);
 /* Tunables (RPC photo params, 1 by default): the HUD hidden takes the words over the actors (hud_words)
  * and the time attack's timer (hud_timer) with it; a hidden character's held weapon and shield go with
  * it (actors_held: dev_state.c pc_dev_actor_of). */
@@ -177,8 +161,8 @@ void pc_photo_release_all(void);
 /* What was taken back from an owner without its asking (the safety, an engine reload): 1 and the next
  * notice (owner, what: "input", "everything"; why), oldest first; 0 none. */
 int pc_photo_notice_next(char* owner, int owner_size, char* what, int what_size, char* reason, int reason_size);
-/* engine_reload.c: before the library goes: 0 (everything given back), or -1 with why (a render running). */
-int pc_photo_engine_unload(char* why, int size);
+/* Release all photo ownership and restore the presentation before engine reload. */
+void pc_photo_engine_unload(void);
 
 #ifdef __cplusplus
 }

@@ -208,7 +208,7 @@ pub fn trace(out: [*]u8, size: c_int) callconv(.c) c_int {
     var n: c_int = c.snprintf(out, psx.conv(c_ulong, size), "%d:%u:%d:%d", psx.conv(c_int, v.g._cameraMode().*), v.g.vs_effects_primaryPhase().*, @as(c_int, @intFromBool(v.g.vs_battle_objectDataSlots()[0].dataType != 0)), v.g.vs_effects_effectBusyFlags().*);
     var e = v.g.vs_effects_secondaryInstances().*;
     while (e != null and n < size -% 16) : (e = psx.get(e.?.next)) {
-        n +%= c.snprintf(psx.at(out, n), psx.conv(c_ulong, size -% n), ",%d/%d", @as(c_int, e.?.context.effectId), @as(c_int, psx.getBits(e.?, "unk14_8")));
+        n +%= c.snprintf(psx.at(out, n), psx.conv(c_ulong, size -% n), ",%d/%d", @as(c_int, e.?.context.effectId), @as(c_int, psx.getBits(e.?, "busyBits")));
     }
     return if (n < size) n else size -% 1;
 }

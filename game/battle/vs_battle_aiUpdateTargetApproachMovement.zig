@@ -79,7 +79,7 @@ pub fn vs_battle_aiUpdateTargetApproachMovement(s: ?*v.vs_battle_aiState, option
                 0 => {
                     if (opt == 1) st.flags0.b[0] = 1;
                     st.flagsC.b[0] = 1;
-                    st.flags0.b[1] = psx.conv(u8, c.func_800E4FB0(st, target, st.range));
+                    st.flags0.b[1] = psx.conv(u8, c.vs_battle_aiIsAiTargetBeyondNearRadius(st, target, st.range));
                     if ((st.flags & 8) != 0) {
                         const oldPosition: c_uint = st.destination168.targetMovementPoint.raw;
                         const dx: c_int = @as(c_int, st.position.v.vx) -% (@as(c_int, st.destination168.targetMovementPoint.b[0]) << 7) -% 64;
@@ -137,7 +137,7 @@ pub fn vs_battle_aiUpdateTargetApproachMovement(s: ?*v.vs_battle_aiState, option
                         break :done;
                     }
                     c.vs_battle_aiSetTemporaryAwarenessIndicator(@ptrCast(st), 7, 40);
-                    if (c.func_800E4180(st, 128, 1, 1) == 0) result = 0;
+                    if (c.vs_battle_aiRequestActorCry(st, 128, 1, 1) == 0) result = 0;
                     break :done;
                 }
             }
@@ -155,7 +155,7 @@ pub fn vs_battle_aiUpdateTargetApproachMovement(s: ?*v.vs_battle_aiState, option
                         break :done;
                     }
                     c.vs_battle_aiSetTemporaryAwarenessIndicator(@ptrCast(st), 7, 40);
-                    if (c.func_800E4180(st, 128, 1, 1) == 0) {
+                    if (c.vs_battle_aiRequestActorCry(st, 128, 1, 1) == 0) {
                         st.bE4 = 0;
                         result = 0;
                     }
@@ -167,7 +167,7 @@ pub fn vs_battle_aiUpdateTargetApproachMovement(s: ?*v.vs_battle_aiState, option
                     st.bE4 = 0;
                     result = 0;
                 }
-            } else if (c.func_800E4180(st, 0, 3, 1) == 0) {
+            } else if (c.vs_battle_aiRequestActorCry(st, 0, 3, 1) == 0) {
                 result = 0;
             }
         }

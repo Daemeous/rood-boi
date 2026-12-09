@@ -11,8 +11,8 @@ pub fn vs_field_isActorPositionUnoccupied(actor: ?*v.D_800F4538_t, position: ?*v
     const excluded: [*]const u8 = @ptrCast(&pad.collision(v.actorCollisionExclusion).excluded);
     const a = actor.?;
     if (a.unk0.slot == 0) {
-        if ((psx.bitsAt(c_uint, &a._bits_unk5AC_0, 0).* & 0x800) != 0) return 1;
-        if ((psx.bitsAt(c_uint, &a._bits_unk5AC_0, 0).* & 0x1000) != 0) return 1;
+        if ((psx.bitsAt(c_uint, &a._bits_routePhase, 0).* & 0x800) != 0) return 1;
+        if ((psx.bitsAt(c_uint, &a._bits_routePhase, 0).* & 0x1000) != 0) return 1;
         var i: c_int = 2;
         while (i < 17) : (i +%= 1) {
             const other = v.g.vs_actors_actorRecords()[@intCast(i)];
@@ -20,7 +20,7 @@ pub fn vs_field_isActorPositionUnoccupied(actor: ?*v.D_800F4538_t, position: ?*v
             const o = other.?;
             const flags: c_int = @bitCast(psx.bitsAt(c_uint, &o.unk0._bits_skip, 0).*);
             if ((flags & 1) != 0) continue;
-            if ((psx.bitsAt(c_uint, &o._bits_unk5AC_0, 0).* & 0x1000000) != 0) continue;
+            if ((psx.bitsAt(c_uint, &o._bits_routePhase, 0).* & 0x1000000) != 0) continue;
             if (o.unk0.unk13 == 0xFC) continue;
             if ((flags & 0xF000000) == 0x2000000) continue;
             if (excluded[@intCast(i)] != 0) continue;

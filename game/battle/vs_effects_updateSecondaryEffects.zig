@@ -23,7 +23,7 @@ pub fn vs_effects_updateSecondaryEffects() callconv(.c) c_int {
             },
             4 => {
                 if (psx.get(v.g.vs_effects_package().*.?.curveBlock) != null) {
-                    c.vs_effects_sampleAllEffectCurves(@as(c_int, psx.getBits(node, "unk14_16")));
+                    c.vs_effects_sampleAllEffectCurves(@as(c_int, psx.getBits(node, "frame")));
                 }
 
                 c.vs_effects_updateParticleGravityAndDrag();
@@ -45,13 +45,13 @@ pub fn vs_effects_updateSecondaryEffects() callconv(.c) c_int {
                     c.vs_effects_destroySecondaryEffectInstance(@ptrCast(node));
                     c.vs_effects_releaseParticlePool();
                 } else {
-                    psx.setBits(node, "unk14_16", psx.conv(u16, @as(c_int, psx.getBits(node, "unk14_16")) +% 1));
+                    psx.setBits(node, "frame", psx.conv(u16, @as(c_int, psx.getBits(node, "frame")) +% 1));
                 }
             },
             else => {},
         }
 
-        s3 |= @as(c_int, psx.getBits(node, "unk14_8"));
+        s3 |= @as(c_int, psx.getBits(node, "busyBits"));
         s1 = next;
     }
     return s3;

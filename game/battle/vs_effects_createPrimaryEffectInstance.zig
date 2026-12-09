@@ -1,4 +1,4 @@
-//! Inserts a new node into the sorted list headed by vs_effects_primaryInstances, keyed by unk9
+//! Inserts a new node into the sorted list headed by vs_effects_primaryInstances, keyed by priority
 //! (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
 const common = @import("common");
 const psx = common.psx;
@@ -14,14 +14,14 @@ pub fn vs_effects_createPrimaryEffectInstance(arg0: ?*v.vs_effects_EffectSpawnRe
 
     var currentNode: ?*v.vs_effects_EffectInstance = v.g.vs_effects_primaryInstances().*;
 
-    if (currentNode == null or arg0.?.priority < @as(i32, currentNode.?.unk9)) {
+    if (currentNode == null or arg0.?.priority < @as(i32, currentNode.?.priority)) {
         psx.put(&newNode.next, currentNode);
         v.g.vs_effects_primaryInstances().* = newNode;
     } else {
         while (true) {
             // psx_copy/psx_set of guest pointer words: the following node is read once, its value is the same.
             const following = psx.get(currentNode.?.next);
-            if (following == null or arg0.?.priority < @as(i32, following.?.unk9)) {
+            if (following == null or arg0.?.priority < @as(i32, following.?.priority)) {
                 psx.put(&newNode.next, following);
                 psx.put(&currentNode.?.next, newNode);
                 break;

@@ -13,7 +13,7 @@ pub fn vs_battle_aiUpdateFlightGroundTransition(state: ?*v.vs_battle_aiState, ac
     if (mode != 0) {
         callback = @ptrCast(&c.vs_battle_aiMoveActorTowardDestinationTile);
     } else {
-        callback = @ptrCast(&c.func_800E4B70);
+        callback = @ptrCast(&c.vs_battle_aiBeginAiGroundMovement);
     }
     const s = state.?;
 
@@ -24,8 +24,8 @@ pub fn vs_battle_aiUpdateFlightGroundTransition(state: ?*v.vs_battle_aiState, ac
                 callback(state, action);
                 return 1;
             }
-        } else if (v.g.vs_battle_aiRoomAiState().*.?.unk14 != 0) {
-            if ((c.vs_field_groundHeightAtPackedTile(psx.conv(c_uint, s.tile.sraw)) +% @as(c_int, s.heightBE)) < v.g.vs_battle_aiRoomAiState().*.?.unk14) {
+        } else if (v.g.vs_battle_aiRoomAiState().*.?.flightCeiling != 0) {
+            if ((c.vs_field_groundHeightAtPackedTile(psx.conv(c_uint, s.tile.sraw)) +% @as(c_int, s.heightBE)) < v.g.vs_battle_aiRoomAiState().*.?.flightCeiling) {
                 if ((psx.get(s.object.movementCheckObject).?.flags & 0x200000) != 0) {
                     if (c.vs_battle_aiDestinationOccupancy(@ptrCast(s), psx.conv(c_uint, s.tile.sraw)) > 0) {
                         c.vs_battle_aiReleaseActorAiReservations(@ptrCast(s));

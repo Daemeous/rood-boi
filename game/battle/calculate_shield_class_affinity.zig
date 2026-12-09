@@ -30,6 +30,6 @@ pub fn calculateShieldClassAffinity(arg0: ?*v.vs_battle_actor2) callconv(.c) voi
         const temp: i16 = psx.conv(i16, sum);
         shield.classAffinityCurrent.affinity[1][i] = temp;
         shield.classAffinityCurrent.affinity[0][i] =
-            psx.conv(i16, @as(c_int, temp) +% @as(c_int, shield.unk134[i]));
+            psx.conv(i16, @as(c_int, temp) +% @as(c_int, shield.affinityModifiers[i]));
     }
 }

@@ -4,7 +4,7 @@ const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const v = @import("views_battle_movement");
 
-/// orig: func_800E47E4 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiIsTileBehindActorTarget (pc/src/battle_movement.c)
 /// Whether `tile` lies behind the actor relative to its facing target (actor
 /// 0x15C, or its own model heading when that is >= 16).
 pub fn isBehindFacing(state: *ai.vs_battle_aiState, tile: c_uint) callconv(.c) c_int {

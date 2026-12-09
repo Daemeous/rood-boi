@@ -20,7 +20,7 @@ pub fn vs_field_interactiveDoorAtTile(arg0: c_int, arg1: c_int, arg2: c_int) cal
 
                 if (x == arg0 and y == arg1 and z == arg2) return row;
 
-                switch (@as(c_int, row.trigger.unk6) -% 4) {
+                switch (@as(c_int, row.trigger.kind) -% 4) {
                     0 => {
                         if (x == arg0 and (y -% 1) == arg1 and z == arg2) return row;
                     },

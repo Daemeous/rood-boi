@@ -15,15 +15,15 @@
 /* One entry of a script block's table (vs_field_createRoomEffectObjects builds them on the heap): the effect file's record and
  * the script's cursor. vs_field_executeRoomEffectCommands steps the cursor; the handlers read and write the rest. */
 typedef struct {
-    int* unk0;
-    void* unk4;
-    short unk8;
+    int* sceneEntry;
+    void* scriptCursor;
+    short objectId;
     short unkA;
     int unkC;
     int unk10;
     int unk14;
     int unk18;
-    SVECTOR unk1C;
+    SVECTOR rotation;
     short unk24;
     short unk26;
     short unk28;
@@ -62,12 +62,12 @@ typedef struct {
 } vs_field_SwingEffectRecord;
 
 typedef struct {
-    char unk0;
-    u_char unk1;
-    char unk2;
+    char isActive;
+    u_char kindOrObjectCount;
+    char isUpdateEnabled;
     char unk3;
-    vs_field_SwingEffectRecord* unk4;
-    vs_field_SwingEffectRecord* unk8;
+    vs_field_SwingEffectRecord* currentData;
+    vs_field_SwingEffectRecord* originalData;
 } vs_field_RoomEffectInstance;
 
 typedef struct {
@@ -198,7 +198,7 @@ int vs_battle_queueActorStatusLabel(int, int, int, int);
 int vs_battle_drawValueLabelCaption(int, int, D_800F1BAC_t*);
 void vs_battle_drawActorMarker(int, int);
 int vs_actors_targetPoint(int, int, SVECTOR*, int);
-int func_800A152C(int, int, int);
+int vs_actors_findBoneIndex(int, int, int);
 int vs_actors_anchorPoint(int, int, SVECTOR*, int);
 int func_800A1AF8(int, int, u_short*, int);
 void* vs_battle_reserveFloatingLabel();
@@ -231,7 +231,7 @@ extern RECT vs_battle_lockedLabelPieces[];
 extern u_short vs_field_roomAnimationTicks;
 extern short vs_field_isRoomEffectSoundRestored;
 extern short vs_field_weatherParameters[];
-extern short D_800F1DA4;
+extern short vs_field_weatherIntensityScale;
 extern short D_800F1DA8;
 extern short vs_field_backgroundOffsetX;
 extern short vs_field_backgroundOffsetY;
@@ -248,8 +248,8 @@ vs_field_RoomEffectInstance vs_field_roomEffectInstances[96]; /* 0x480 bytes of 
 int pc_effect_slot(int slot, const unsigned char** record)
 {
     const vs_field_RoomEffectInstance* e = &vs_field_roomEffectInstances[slot];
-    *record = (const unsigned char*)e->unk4;
-    return e->unk0 && e->unk2;
+    *record = (const unsigned char*)e->currentData;
+    return e->isActive && e->isUpdateEnabled;
 }
 extern short vs_field_roomEffectSoundId;
 extern char vs_field_textureEffectCount;

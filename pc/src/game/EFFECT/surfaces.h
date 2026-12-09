@@ -88,63 +88,63 @@ int VS_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                 state->factors[initIndex] = maxFactor;
         }
         vs_effects_clearTextureAnimation((int*)&state->texture);
-        vs_effects_restartTextureAnimation(&state->texture, effect->unkCA, effect->unkCB);
+        vs_effects_restartTextureAnimation(&state->texture, effect->ringSegments, effect->ringPositions);
         break;
     case 2: {
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        actorMatrix = &battle->unk1C[effect->unkC8].unk38;
-        vs_battle_lerpVector(effect->unk18,
-            vs_battle_sampleCurve(effect->unk8, state->age), &scratch->unk98);
+        actorMatrix = &battle->transforms[effect->transformIndex].unk38;
+        vs_battle_lerpVector(effect->positionRange,
+            vs_battle_sampleCurve(effect->positionCurve, state->age), &scratch->position);
         switch (scratch->flags & 7) {
         case 0:
             break;
         case 1:
-            vs_battle_addVecToSvec(&scratch->unk98, vs_effects_effectOrigin, &scratch->unk98);
+            vs_battle_addVecToSvec(&scratch->position, vs_effects_effectOrigin, &scratch->position);
             break;
         case 2:
-            scratch->unk98.vx += actorMatrix->t[0];
-            scratch->unk98.vy += actorMatrix->t[1];
-            scratch->unk98.vz += actorMatrix->t[2];
+            scratch->position.vx += actorMatrix->t[0];
+            scratch->position.vy += actorMatrix->t[1];
+            scratch->position.vz += actorMatrix->t[2];
             break;
         }
         heightStep = 0;
-        vs_battle_lerpVector(effect->unk24,
-            vs_battle_sampleCurve(effect->unk9, state->age), &scratch->unkA8);
+        vs_battle_lerpVector(effect->extentRange,
+            vs_battle_sampleCurve(effect->extentCurve, state->age), &scratch->extent);
         radiusStep = 0;
-        sample = vs_battle_sampleCurve(effect->unkD, state->age);
-        vs_battle_lerpSvector(effect->unk34[2], sample, &scratch->forceMin);
-        vs_battle_lerpSvector(effect->unk34[3], sample, &scratch->unk100);
+        sample = vs_battle_sampleCurve(effect->forceCurve, state->age);
+        vs_battle_lerpSvector(effect->vectorRanges[2], sample, &scratch->forceMin);
+        vs_battle_lerpSvector(effect->vectorRanges[3], sample, &scratch->forceMax);
         row = 0;
-        sample = vs_battle_sampleCurve(effect->unkE, state->age);
-        vs_battle_lerpSvector(effect->unk34[4], sample, &scratch->accelerationMin);
-        vs_battle_lerpSvector(effect->unk34[5], sample, &scratch->accelerationMax);
-        vs_battle_lerpVector(effect->unk34[1],
-            vs_battle_sampleCurve(effect->unkB, state->age), &scratch->unkC8);
+        sample = vs_battle_sampleCurve(effect->accelerationCurve, state->age);
+        vs_battle_lerpSvector(effect->vectorRanges[4], sample, &scratch->accelerationMin);
+        vs_battle_lerpSvector(effect->vectorRanges[5], sample, &scratch->accelerationMax);
+        vs_battle_lerpVector(effect->vectorRanges[1],
+            vs_battle_sampleCurve(effect->directionJitterCurve, state->age), &scratch->directionJitter);
         vs_battle_lerp2DVector(effect->pairRanges[2],
-            vs_battle_sampleCurve(effect->unkC, state->age), scratch->speedRange);
+            vs_battle_sampleCurve(effect->speedCurve, state->age), scratch->speedRange);
         state->heightSpeed += scratch->accelerationMin.vy;
         tempHeight = state->height += scratch->forceMin.vy + state->heightSpeed;
-        heightValue = tempHeight + scratch->unkA8.vy;
+        heightValue = tempHeight + scratch->extent.vy;
         state->radiusSpeed += scratch->accelerationMin.vx;
         state->radius += scratch->forceMin.vx + state->radiusSpeed;
-        radiusValue = state->radius + scratch->unkA8.vx;
+        radiusValue = state->radius + scratch->extent.vx;
         for (row = 0; row < 5; ++row) {
             for (column = 0; column < 16; ++column) {
                 vertices[row][column].vx =
-                    scratch->unk98.vx
+                    scratch->position.vx
                     + ((VS_SURFACE_VERTICES[row][column].vx * radiusValue) >> 12);
                 vertices[row][column].vz =
-                    scratch->unk98.vz
+                    scratch->position.vz
                     + ((VS_SURFACE_VERTICES[row][column].vz * radiusValue) >> 12);
                 vertices[row][column].vy =
-                    scratch->unk98.vy
+                    scratch->position.vy
                     + ((VS_SURFACE_VERTICES[row][column].vy * heightValue) >> 12);
             }
             radiusStep += scratch->accelerationMax.vx;
-            radiusValue += radiusStep + scratch->unk100.vx;
+            radiusValue += radiusStep + scratch->forceMax.vx;
             heightStep += scratch->accelerationMax.vy;
-            heightValue += heightStep + scratch->unk100.vy;
+            heightValue += heightStep + scratch->forceMax.vy;
             if (effect->rCurve)
                 colors[row].r = state->factors[row]
                               * vs_battle_sampleCurve(effect->rCurve, state->age) / 128;
@@ -162,7 +162,7 @@ int VS_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                 colors[row].b = state->factors[row];
         }
         if (scratch->flags & 0x20000) {
-            view = vs_gte_view_of(&battle->unk1C[effect->unkC8].unk58, vs_gte_screen_current());
+            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].unk58, vs_gte_screen_current());
         } else {
             view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
         }
@@ -175,7 +175,7 @@ int VS_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
         vs_effects_advanceTextureAnimation(&state->texture);
         texture =
-            &vs_effects_package->block1Data[state->texture.unk1C->dataIndex];
+            &vs_effects_package->block1Data[state->texture.textureInfo->dataIndex];
         for (sample = 0; sample < VS_SURFACE_U_SEGMENTS + 1; ++sample)
             u[sample] = texture->u0 + texture->u1 * sample / VS_SURFACE_U_SEGMENTS;
         for (sample = 0; sample < 5; ++sample)

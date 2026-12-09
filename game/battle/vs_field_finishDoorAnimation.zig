@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// Toggles a room section and its linked section, returning 0 if the section's lock is held.
 pub fn vs_field_finishDoorAnimation(arg0: ?*v._mpdRoomSectionA) callconv(.c) c_int {
     const section = arg0.?;
-    if (c.vs_field_isRoomEffectActive(@as(c_int, section.trigger.unk8.lock.unk1)) != 0) {
+    if (c.vs_field_isRoomEffectActive(@as(c_int, section.trigger.lockState.lock.unk1)) != 0) {
         return 0;
     }
     if (section.unkE == 0) {

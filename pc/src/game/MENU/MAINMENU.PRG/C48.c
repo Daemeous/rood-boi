@@ -810,7 +810,7 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
         }
 
         vs_battle_menuState.currentMenu = menuStateNoneClosed;
-        vs_menu_frameworkActionSelection.unk0 = 2;
+        vs_menu_frameworkActionSelection.menuStatus = 2;
         return;
     }
 
@@ -1063,7 +1063,7 @@ static void vs_mainMenu_drawClassAffinityTypeBody(int arg0)
 void vs_mainMenu_drawClassAffinityType(int arg0)
 #endif
 {
-    static int D_801020F4 = 0;
+    static int vs_menu_frameworkStatPagePanelDirection = 0;
     static u_char vs_menu_frameworkStatPagePanelSlideStep = 0;
 
     int var_s1;
@@ -1078,7 +1078,7 @@ void vs_mainMenu_drawClassAffinityType(int arg0)
             vs_mainMenu_updateStatPage(arg0);
         }
 
-        D_801020F4 = arg0;
+        vs_menu_frameworkStatPagePanelDirection = arg0;
         vs_menu_frameworkStatPagePanelSlideStep = 10;
 
         return;
@@ -1086,7 +1086,7 @@ void vs_mainMenu_drawClassAffinityType(int arg0)
 
     statPage = vs_mainMenu_itemStatPage;
 
-    if (D_801020F4 > 0) {
+    if (vs_menu_frameworkStatPagePanelDirection > 0) {
 
         var_s1 = -vs_battle_rowAnimationSteps[vs_menu_frameworkStatPagePanelSlideStep];
 
@@ -1162,23 +1162,23 @@ void vs_mainMenu_setStrIntAgi(
 void vs_mainMenu_populateBaseStats(int actorId)
 {
     vs_battle_actor2* temp_t0 = vs_battle_actorStats(vs_battle_actors[actorId & 0xF]);
-    D_80102488[3] = actorId & 0xF;
+    vs_menu_equipmentComparisonValues[3] = actorId & 0xF;
     vs_menu_frameworkComparisonAccessoryStats[0] = temp_t0->accessory.currentStr;
     vs_menu_frameworkComparisonAccessoryStats[1] = temp_t0->accessory.currentInt;
     vs_menu_frameworkComparisonAccessoryStats[2] = temp_t0->accessory.currentAgility;
-    D_80102488[0] = temp_t0->strength;
-    D_80102488[1] = temp_t0->intelligence;
-    D_80102488[2] = temp_t0->agility;
-    D_80102488[4] = temp_t0->totalStrength;
-    D_80102488[5] = temp_t0->totalIntelligence;
+    vs_menu_equipmentComparisonValues[0] = temp_t0->strength;
+    vs_menu_equipmentComparisonValues[1] = temp_t0->intelligence;
+    vs_menu_equipmentComparisonValues[2] = temp_t0->agility;
+    vs_menu_equipmentComparisonValues[4] = temp_t0->totalStrength;
+    vs_menu_equipmentComparisonValues[5] = temp_t0->totalIntelligence;
     vs_mainMenu_equipmentSubtype = 0;
-    D_80102488[6] = temp_t0->totalAgility;
+    vs_menu_equipmentComparisonValues[6] = temp_t0->totalAgility;
 
     if (actorId < 16) {
         int i;
 
         for (i = 0; i < 3; ++i) {
-            D_80102488[i] -= D_80102488[4 + i];
+            vs_menu_equipmentComparisonValues[i] -= vs_menu_equipmentComparisonValues[4 + i];
         }
 
         vs_mainMenu_setStrIntAgi(temp_t0->totalStrength, temp_t0->totalIntelligence,
@@ -1215,7 +1215,7 @@ void vs_mainMenu_renderEquipStats(int animate)
     vs_battle_actor2* actor;
 
     position = vs_getXY(248, 126);
-    actor = vs_battle_actorStats(vs_battle_actors[D_80102488[3]]);
+    actor = vs_battle_actorStats(vs_battle_actors[vs_menu_equipmentComparisonValues[3]]);
     temp_s4 = vs_scratch_menu()->orderingTable - 0x18;
 
     if (animate != 0) {
@@ -1255,8 +1255,8 @@ void vs_mainMenu_renderEquipStats(int animate)
         for (i = 0; i < 3; ++i) {
             pcStats.stat[i] = vs_mainMenu_strIntAgi[i];
             pcStats.threshold[i] = vs_mainMenu_strIntAgi[i + 4];
-            pcStats.base[i] = D_80102488[i];
-            pcStats.total[i] = D_80102488[i + 4];
+            pcStats.base[i] = vs_menu_equipmentComparisonValues[i];
+            pcStats.total[i] = vs_menu_equipmentComparisonValues[i + 4];
             pcStats.accessory[i] = vs_menu_frameworkComparisonAccessoryStats[i];
         }
         PC_CLASSIC_LAYER(PC_CLASSIC_SITE_EQUIP_STATS, &pcStats, 0, 0, PC_LAYER_MENU_RIGHT, {
@@ -1298,8 +1298,8 @@ void vs_mainMenu_renderEquipStats(int animate)
             stat = vs_mainMenu_strIntAgi[i];
             vs_mainMenu_renderIntWithThreshold(
                 stat, position + 28, vs_mainMenu_strIntAgi[i + 4], temp_s4);
-            new_var2 = stat + D_80102488[i + 4];
-            stat += D_80102488[i];
+            new_var2 = stat + vs_menu_equipmentComparisonValues[i + 4];
+            stat += vs_menu_equipmentComparisonValues[i];
             var_a3 = valuesKnown & 1;
             if (var_a3 != 0) {
                 var_a3 = vs_menu_frameworkComparisonAccessoryStats[i];

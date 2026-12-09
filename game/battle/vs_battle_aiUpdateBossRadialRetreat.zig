@@ -29,7 +29,7 @@ pub fn vs_battle_aiUpdateBossRadialRetreat(state: ?*v.vs_battle_aiState) callcon
             motion.startZ = st.position.v.vz;
         },
         1 => {
-            if (v.g.D_800F17DC()[motion.pathStep][0] == 0 and v.g.D_800F17DC()[motion.pathStep][1] == 0) {
+            if (v.g.vs_battle_aiRadialRetreatPath()[motion.pathStep][0] == 0 and v.g.vs_battle_aiRadialRetreatPath()[motion.pathStep][1] == 0) {
                 const actor: *v.radialMotionActor = @ptrCast(v.g.vs_actors_actorRecords()[0].?);
                 if ((actor.flags & 0x70000) != 0) {
                     c.vs_battle_aiRecoverMovement(@ptrCast(st));
@@ -47,10 +47,10 @@ pub fn vs_battle_aiUpdateBossRadialRetreat(state: ?*v.vs_battle_aiState) callcon
         else => {},
     }
     var angle: c_int = fixed_angle.cosineQ12(@as(c_int, motion.orbitAngle));
-    st.moveX = (@as(c_int, st.position.v.vx) << 12) +% (@as(c_int, v.g.D_800F17DC()[motion.pathStep][0]) *% angle);
+    st.moveX = (@as(c_int, st.position.v.vx) << 12) +% (@as(c_int, v.g.vs_battle_aiRadialRetreatPath()[motion.pathStep][0]) *% angle);
     angle = fixed_angle.sineQ12(@as(c_int, motion.orbitAngle));
-    st.moveZ = (@as(c_int, st.position.v.vz) << 12) +% (@as(c_int, v.g.D_800F17DC()[motion.pathStep][0]) *% angle);
-    st.moveY = (@as(c_int, st.position.v.vy) +% @as(c_int, v.g.D_800F17DC()[motion.pathStep][1])) << 12;
+    st.moveZ = (@as(c_int, st.position.v.vz) << 12) +% (@as(c_int, v.g.vs_battle_aiRadialRetreatPath()[motion.pathStep][0]) *% angle);
+    st.moveY = (@as(c_int, st.position.v.vy) +% @as(c_int, v.g.vs_battle_aiRadialRetreatPath()[motion.pathStep][1])) << 12;
     c.vs_battle_aiIssueActorCommand(@ptrCast(st), 8);
     motion.distanceCached = 0;
     motion.pathStep +%= 1;

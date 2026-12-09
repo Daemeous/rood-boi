@@ -41,7 +41,7 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
         var limb: c_int = 0;
         var count: c_int = 0;
         while (limb < 6) : (limb +%= 1) {
-            const part = c.func_800A152C(1, limb, 2);
+            const part = c.vs_actors_findBoneIndex(1, limb, 2);
             if (part >= 0) {
                 // count <= limb < 6: below the 23 slots of unk29C0.
                 const slot: usize = @intCast(count);

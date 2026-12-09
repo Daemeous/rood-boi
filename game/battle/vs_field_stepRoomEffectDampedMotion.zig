@@ -12,13 +12,13 @@ pub fn vs_field_stepRoomEffectDampedMotion(arg0: ?*v.func_80092F74_t) callconv(.
     self.unk10 +%= @as(c_int, self.unk26);
     self.unk14 +%= @as(c_int, self.unk28);
 
-    self.unk1C.vx = psx.conv(i16, @as(c_int, self.unk1C.vx) +% @as(c_int, self.unk2C));
-    self.unk1C.vy = psx.conv(i16, @as(c_int, self.unk1C.vy) +% @as(c_int, self.unk2E));
-    self.unk1C.vz = psx.conv(i16, @as(c_int, self.unk1C.vz) +% @as(c_int, self.unk30));
+    self.rotation.vx = psx.conv(i16, @as(c_int, self.rotation.vx) +% @as(c_int, self.unk2C));
+    self.rotation.vy = psx.conv(i16, @as(c_int, self.rotation.vy) +% @as(c_int, self.unk2E));
+    self.rotation.vz = psx.conv(i16, @as(c_int, self.rotation.vz) +% @as(c_int, self.unk30));
 
-    self.unk1C.vx = psx.conv(i16, @as(c_int, self.unk1C.vx) & 0xFFF);
-    self.unk1C.vy = psx.conv(i16, @as(c_int, self.unk1C.vy) & 0xFFF);
-    self.unk1C.vz = psx.conv(i16, @as(c_int, self.unk1C.vz) & 0xFFF);
+    self.rotation.vx = psx.conv(i16, @as(c_int, self.rotation.vx) & 0xFFF);
+    self.rotation.vy = psx.conv(i16, @as(c_int, self.rotation.vy) & 0xFFF);
+    self.rotation.vz = psx.conv(i16, @as(c_int, self.rotation.vz) & 0xFFF);
 
     if (self.unk2A != 0) {
         const k: c_int = @as(c_int, self.unk2A);
