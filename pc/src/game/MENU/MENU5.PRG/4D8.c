@@ -80,6 +80,7 @@ static int _pcFramedNow(void);
 static int _pcMapSelection(void);
 static u_short* _pcPalingText; /* _renderScreen's _paling, for the frame's header */
 static void _pcPublish(void);
+static void _pcPublishMap(vs_battle_scene* scene);
 static int _pcApply(int phase, int padActive);
 static void _pcListOpen(void);
 static void _pcSetRoom(int roomIndex);
@@ -1234,6 +1235,9 @@ static void _renderMap(vs_battle_scene* scene)
     _mapLabelCount = 0;
 
 #ifdef ROOD_PC
+    if (_pcFramedNow()) {
+        _pcPublishMap(scene); /* the Map frame's native render (reads only) */
+    }
     {
         /* PC_CLASSIC (classic_hook.h): the rooms, with the camera they were projected from (a presenter draws them again from another). */
         pc_classic_map_rooms pcRooms = { _cameraAngles.vy, _cameraAngles.vx, _cameraDistance, _geomOffsetX, _geomOffsetY,
@@ -2561,6 +2565,92 @@ static void _pcPublish(void)
     g.room_names = _roomNamesTable;
     g.paling_text = _pcPalingText;
     pc_ui_map_frame_publish(&g);
+}
+
+/* The rooms for the frame's native render (map_frame.h pc_ui_map_frame_view):
+ * the view _renderRoom projects with (the geometry offset _renderMap has just
+ * set is in the screen), each visited room's data, and its points as
+ * _renderRoom decides them (1526-1634; reads only): a locked door (the
+ * padlock, the door's name), an exit (its tag and the other area's name), a
+ * door, the door Ashley came by (blinking), a marked spot's tags (cycled by
+ * the game, listed here). */
+static void _pcPublishMap(vs_battle_scene* scene)
+{
+    vs_gte_screen screen = vs_gte_screen_current();
+    vs_battle_room* room = scene->rooms;
+    int i;
+    int k;
+
+    pc_ui_map_frame_view((const short(*)[3])_cameraView.rot, _cameraView.t, screen.ofx, screen.ofy, screen.h,
+        screen.dqa, screen.dqb, _currentRoomIndex, _isCurrentScene, _pcEpoch);
+    for (i = 0; i < scene->roomCount; ++i, ++room) {
+        u_char* p;
+        int n;
+        int list;
+        int current = i == _currentRoomIndex;
+        int ashley = i == _isCurrentScene;
+
+        if (room->visited == 0) {
+            continue;
+        }
+        p = vs_battle_roomDataOf(scene, room);
+        pc_ui_map_frame_room(i, p);
+        n = *(int*)p;
+        p += 4 + n * 8;
+        for (list = 0; list < 4; ++list) { /* triangles, quads, edges, lines */
+            n = *(int*)p;
+            p += 4 + n * 4;
+        }
+        n = *(int*)p;
+        p += 4;
+        for (k = 0; k < n; ++k, p += 4) {
+            int kind = 0;
+            int tags[5];
+            int tagCount = 0;
+            int entered = ashley && k == vs_battle_doorEntered;
+            int mapId;
+
+            if (p[3] != 0 && current && func_8010839C(p[3], room->zoneId, room->mapId) != 0) {
+                pc_ui_map_frame_mark(i, p[0], PC_UI_MAP_MARK_LOCK, tags, 0, vs_main_stateFlags.doorLockStates[p[3]] & 1,
+                    &_doors[_doors[(p[3] - 1) & 0x7F]]);
+                continue;
+            }
+            if ((p[2] & 4) && current) {
+                kind |= PC_UI_MAP_MARK_EXIT | (entered ? PC_UI_MAP_MARK_ENTERED : 0);
+            }
+            if (current && p[2] == 0) {
+                kind |= PC_UI_MAP_MARK_DOOR | (entered ? PC_UI_MAP_MARK_ENTERED : 0);
+            }
+            if ((p[2] & 0xB) && ashley) {
+                tags[tagCount++] = PC_UI_MAP_TAG_ASHLEY;
+            }
+            if ((p[2] & 2) && current) {
+                tags[tagCount++] = PC_UI_MAP_TAG_ICON2;
+            }
+            if ((p[2] & 8) && current) {
+                tags[tagCount++] = PC_UI_MAP_TAG_ICON1;
+                tags[tagCount++] = PC_UI_MAP_TAG_ICON2;
+                tags[tagCount++] = PC_UI_MAP_TAG_ICON3;
+            }
+            if ((p[2] & 0x10) && current) {
+                tags[tagCount++] = PC_UI_MAP_TAG_ICON3;
+            }
+            if (tagCount > 0) {
+                kind |= PC_UI_MAP_MARK_SPOT;
+            }
+            if (kind == 0) {
+                continue;
+            }
+            mapId = p[1];
+            if ((kind & PC_UI_MAP_MARK_EXIT)
+                && !(vs_main_mapStatus.areaFlags[mapId >> 5] & (1 << (mapId & 0x1F)))) {
+                mapId = VS_connectingMaps_INDEX_notVisited; /* _renderConnectingMapName */
+            }
+            pc_ui_map_frame_mark(i, p[0], kind, tags, tagCount, 0,
+                (kind & PC_UI_MAP_MARK_EXIT) ? &_connectingMaps[_connectingMaps[mapId]] : NULL);
+        }
+    }
+    pc_ui_map_frame_view_end();
 }
 
 /* A visited room of the shown area (room rows, the frame's < >): as R1 / L1

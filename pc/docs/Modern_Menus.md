@@ -66,9 +66,9 @@ holding the sum, so the original keeps only the target's count
 (`ui_loot_smoke` checks both sides of this one difference). A direct session that is not ticked for a
 while stays as it is (only the game leaving its menu or a reset ends it).
 Phase 7b: the Map frame. Leá Monde > Map still runs the game's own map screen
-(MENU5): its pad, 3D map, markers and labels, sounds, VRAM, world freeze,
-HUD flags and exit codes are the original's. With the shell the screen gets
-native chrome around a cut-out of the picture: the tabs, a header (area,
+(MENU5): its pad, camera, sounds, VRAM, world freeze, HUD flags and exit
+codes are the original's. With the shell the screen gets native chrome
+around the map: the tabs, a header (area,
 "Ashley is here", the room with ‹ › and the rooms seen, a JAMMED badge and
 the paling's line), a rail (compass, map completion, the visited areas with
 the shown area's rooms nested, a legend in the game's marker colours) and
@@ -84,7 +84,17 @@ Original (the PlayStation's stick code on the right stick), framed or not
 menu state, HUD flags, the scene buffer, the field camera and MENU5's VRAM
 rects end equal to the original path's, and MENU5's own scene, room and
 camera after a switch, rooms and a turn, by pad and by pointer
-(`ui_map_smoke`). Plan: `pc/docs/plans/2026-10-14-modern-menus-map.md`.
+(`ui_map_smoke`). The map itself is drawn natively (`pc/src/ui/ui_map_render.cpp`):
+MENU5 publishes its camera, screen and the visited rooms' own shapes and marker points
+(`pc_ui_map_frame_view` / `_room` / `_mark` / `_view_end`, `map_bridge.c`), and the shell
+projects them as the GTE does (same depth cut and fog), draws faces, outlines and lines in
+the game's colours on the modern backdrop, and shows every marker's meanings side by side
+(EXIT / SAVE / WORKSHOP / Container pills, the Ashley mark, the way-in ring, padlocks
+"Locked" / "Unlockable", name plates beside the marker) instead of cycling them; the legend
+uses the same pieces. Between two game frames it is drawn from a camera and vertices a straight
+line between the last two sets (`interp_ui_map`; at the overlay's rate, one field today). When the published set is stale (loading, paling, closing) the game's
+own picture shows through as before. RPC `map` reports it under `native`.
+Plan: `pc/docs/plans/2026-10-14-modern-menus-map.md`.
 Quit to title / Quit to desktop (pc/src/quit_options.c): the last two System
 entries (an "Exit" group after the settings pages). Circle asks "Unsaved
 progress will be lost." in a Yes / No modal (the "Keep these settings?"
@@ -525,7 +535,7 @@ Prototype (private, placeholder data): the "Riskbreaker Menus" artifact.
 | Items | Category chips (L2/R2), capacity, list with quantities and equipped / part-of-a-set marks; Square: details | Circle: the original's actions per category (Use, Search, Discard with a quantity picker, Discard all, Sort by the original's stats), plus Move (swap, misc stacks merge up to 100) and "Original screen" (the original Items menu, also its Setup); every change is the original menu's own, byte for byte |
 | Abilities | Chain / Defense: 3 button slots + learned list with RISK cost; Break arts by weapon type with kills to the next art | Assign an ability to a button (swaps if already mapped) |
 | Magick | Warlock / Shaman / Sorcerer / Enchanter / Teleport; MP; cost per spell | Cast (target picked in the field as today) |
-| Leá Monde | Map frame (native rail, legend, prompts; the game's 3D map) | Open the map; areas and rooms by pad or click; drag / wheel / middle drag turn, zoom and pan |
+| Leá Monde | Map frame (native rail, legend, prompts; native render of the game's 3D rooms and markers) | Open the map; areas and rooms by pad or click; drag / wheel / middle drag turn, zoom and pan |
 | System | Game: Data (native Save / Load over the game's MENU7), Score (native: Titles, Records, Time Attack, Bestiary), Quick manual (native reader: topics rail, page card). Settings: the Option pages (`option_pages.h`, from the shipped `rood.options` plugin or its C++ fallback): Gameplay, Display, Graphics, Audio, Interface, Controls, Bindings, then plugins' pages | Settings change with left/right and apply at once; Data's clicks walk the game's own cursor; the manual scrolls by line or page, Square opens the original |
 
 Screens not yet replaced open as the game's own screens from the shell:
