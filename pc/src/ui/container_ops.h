@@ -107,6 +107,16 @@ int pc_ctr_transfer_count(const pc_ctr* c);
 /* func_80107490 state 15 YES (3010-3026): every staged entry into the
  * destination, then the destination defragmented */
 void pc_ctr_commit(const pc_ctr* c);
+/* The split view (one action, no staging left behind). pc_ctr_enter: what choosing c->mode's direction at the top
+ * menu writes (func_80107490's init, 2429: the staging cleared, the panel's misc count (returned), then its state 1's
+ * defragment and transfer-list clean); pc_ctr_rebuild: state 1's alone. pc_ctr_move_one: the original's single transfer,
+ * from the top menu: enter, row `row` (1-based, display order) of `category` picked twice, its first action (Remove /
+ * Store) taken, state 1, Cross (the commit asked), Yes. 1 moved; 0 the action is greyed (why: the action menu, its
+ * reason) or there is no such row, and then only the enter's writes happened, as in the original. */
+int pc_ctr_enter(const pc_ctr* c);
+void pc_ctr_rebuild(const pc_ctr* c);
+typedef struct pc_ctr_actions pc_ctr_actions;
+int pc_ctr_move_one(const pc_ctr* c, int category, int row, pc_ctr_actions* why);
 /* state 6 (2740-2766): rows a and b (1-based entries of the source's list of
  * `category`): two misc stacks of one item merge, anything else swaps */
 void pc_ctr_merge_or_swap(const pc_ctr* c, int category, int row_a, int row_b);
@@ -115,13 +125,13 @@ void pc_ctr_merge_or_swap(const pc_ctr* c, int category, int row_a, int row_b);
  * tab `tab` (0..6). Entries in order: kind (PC_CTR_ACT_*), enabled, reason
  * (a MENUD menuText offset when menu_text, else an ITEMHELP index; -1 none). */
 enum { PC_CTR_ACT_TRANSFER = 1, PC_CTR_ACT_SEARCH, PC_CTR_ACT_DISCARD, PC_CTR_ACT_DISCARD_ALL, PC_CTR_ACT_SORT };
-typedef struct {
+struct pc_ctr_actions {
     int count;
     int kind[5];
     int enabled[5];
     int reason[5];     /* -1: none (the action's own description) */
     int reason_menu[5]; /* reason is a menuText offset (MENUD) rather than an ITEMHELP index */
-} pc_ctr_actions;
+};
 void pc_ctr_build_actions(const pc_ctr* c, int tab, int row, pc_ctr_actions* out);
 
 /* Sorts (_displaySortMenu 1607): the category's stat list (PC_SORT_NAME last, name_sort.h), then a sort by entry i. */
