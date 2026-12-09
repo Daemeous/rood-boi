@@ -62,8 +62,10 @@ struct pc_game_save {
     vs_main_mapStatus_t visits;
     vs_main_settings_t settings;
     vs_state_AshleyStatsSnapshot ashley;
-    vs_main_inventory_t inventory;
-    vs_main_inventoryIndices_t inventoryIndices;
+    /* the original sizes also with the Merlose mod's bigger bag (VS_BIG_INVENTORY, which only the game's
+     * units are compiled with): its second half travels in the storage (pc/src/bigbag.h) */
+    vs_main_savedInventory_t inventory;
+    vs_main_savedInventoryIndices_t inventoryIndices;
     pc_saved_location location;
     vs_main_scoredata_t score;
     int roomCacheSlot;
