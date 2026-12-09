@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-"""The bigger bag's second half through an ordinary save and a load (pc/src/bigbag.h), in the game.
+"""The bigger bag's second half through an ordinary save and a load (pc/src/bigbag.h), in the game, on JSON saves.
 
-A --big-inventory build at the save room: a weapon (with a blade and grip) and an armour are put in the bag's
-second half (copies of items the bag holds, tagged), and an armour of the first half is sent to storage (the
-player's own stored item). The game is saved over file 2 by the original Data menu (MENU7), then:
+A --big-inventory build at the save room (the card imported into a new save folder): a weapon (with a blade and
+grip) and an armour are put in the bag's second half (copies of items the bag holds, tagged), and an armour of the
+first half is sent to storage (the player's own stored item). The game is saved over file 2 by the original Data
+menu (MENU7), then:
 
   - the journey's container is unchanged by the save (the second half is not the player's storage)
-  - the sidecar next to the card holds the player's items and then the second half; the bag file
-    <card>.bigbag2 names the same counts, in the store
-  - a new process (the bigger bag) Continues: the second half is back in its slots, whole, listed in the
-    bag's order, and the container is the player's items only
-  - a new process of a build without the bigger bag (--plain-exe) Continues: the container holds the
-    second half too (nothing is lost without the mod)
-  - native saves (save_store.h): that card is imported into a new save folder (its sidecar and bag file come
-    along as BASLUS-01040VAG2.container / .bigbag); Continue restores the second half as above, and a save over
-    file 2 writes both files beside the .rsav again
+  - the JSON's storage holds the player's items and then the second half; the bag file BASLUS-01040VAG2.bigbag
+    beside it names the same counts, in the store
+  - a new process (the bigger bag) Continues: the second half is back in its slots, whole, listed in the bag's
+    order, and the container is the player's items only; a save over file 2 there writes both files again, and
+    a third process Continues that save the same way
+  - a new process of a build without the bigger bag (--plain-exe) Continues: the container holds the second half
+    too (nothing is lost without the mod)
 
+Old saves (cards and RSAV folders with bag files): big_inventory_legacy_check.py.
 Card safety as the other save tests (card_fixtures.card_guard). Skipped (77) without a card.
 
     ROOD_BINARY=pc/build/boot64_callo_biginv/rood_battle_probe \\
         python3 pc/tests/big_inventory_journey_check.py --card CARD [--plain-exe pc/build/boot64_callo/rood_battle_probe]"""
 import argparse
+import json
 import pathlib
 import shutil
 import struct
@@ -32,7 +33,6 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
 from rood_rpc import OUT, Game  # noqa: E402
 import checkpoints  # noqa: E402
-from checkpoints import launch_at  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 from ui_data_smoke import Session, menu7_driver  # noqa: E402
 
@@ -42,6 +42,27 @@ W_REC, B_REC, G_REC, A_REC = 0x20, 0x2C, 0x10, 0x28
 ORDER = {"weapons": (0, 16), "blades": (16, 32), "grips": (48, 32), "shields": (80, 16), "armor": (96, 32), "gems": (128, 96)}
 ORDER_BYTES = 288
 TAIL = [1, 1, 1, 0, 1, 0]  # weapon, blade, grip, shield, armor, gem
+CATEGORIES = ("weapons", "blades", "grips", "shields", "armor", "gems", "misc")
+SAVE = "BASLUS-01040VAG2"
+
+
+def storage_counts(path):
+    """Items per category in a JSON save's storage."""
+    store = json.loads(path.read_bytes())["storage"]
+    return [len(store[c]) for c in CATEGORIES]
+
+
+def native_env(saves):
+    return {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves),
+            "ROOD_SAVE_IMPORT1": "", "ROOD_SAVE_IMPORT2": "", "ROOD_GI": "0", "ROOD_AUDIO": "none"}
+
+
+def continue_game(saves, log):
+    """A new process Continuing the newest save of the folder `saves`, at the save room."""
+    g = Game.launch(fast=True, log=log, extra_env=native_env(saves))
+    g.call("ui_menu", modern=False)
+    checkpoints._drive(g, "save_room", checkpoints.CHECKPOINTS["save_room"][1])
+    return g
 
 
 def save_file2(s, g, stuck):
@@ -64,20 +85,30 @@ def save_file2(s, g, stuck):
     g.run(30)
 
 
-def saved_files(side, bigbag, before, check, tag):
-    """The sidecar holds the storage, then the second half; the bag file names the same counts, in the store."""
-    check(side.exists() and bigbag.exists(), f"{tag}the save wrote {side.name} and {bigbag.name}")
-    if side.exists():
-        digest, items = cf.parse_store(side.read_bytes())
-        counts = [len(c) for c in items]
+def saved_files(slot1, before, check, tag):
+    """The JSON's storage holds the player's items, then the second half; the bag file names the same counts."""
+    save, bigbag = slot1 / f"{SAVE}.json", slot1 / f"{SAVE}.bigbag"
+    check(save.exists() and bigbag.exists(), f"{tag}the save wrote {save.name} and {bigbag.name}")
+    if save.exists():
+        counts = storage_counts(save)
         want = [before[c] + (TAIL[c] if c < 6 else 0) for c in range(7)]
-        check(counts == want and not cf.store_problems(items), f"{tag}the sidecar holds the storage then the second half ({counts}, want {want})")
+        check(counts == want, f"{tag}the JSON's storage holds the player's items then the second half ({counts}, want {want})")
     if bigbag.exists():
         raw = bigbag.read_bytes()
         magic, version, in_store = raw[:4], *struct.unpack_from("<II", raw, 4)
+        digest = struct.unpack_from("<Q", raw, 12)[0]
         counts = list(struct.unpack_from("<6I", raw, 20))
         check(magic == b"RBAG" and version == 1 and in_store == 1 and counts == TAIL,
               f"{tag}the bag file: {magic} v{version}, in the store {in_store}, counts {counts}")
+        if save.exists():
+            check(digest == cf_fnv(save.read_bytes()), f"{tag}the bag file names the JSON just written")
+
+
+def cf_fnv(data):
+    h = 0xCBF29CE484222325
+    for byte in data:
+        h = ((h ^ byte) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h
 
 
 def main():
@@ -154,14 +185,9 @@ def main():
             check(after == before, f"the save left the journey's container as it was ({before} -> {after})")
             now = g.data("vs_main_inventory", BAG_BYTES)
             check(now[WEAPONS + ws * W_REC:WEAPONS + ws * W_REC + 12] == wrec[:12], "the bag kept its second half")
-            side = pathlib.Path(str(s.card1) + ".container2")
-            bigbag = pathlib.Path(str(s.card1) + ".bigbag2")
-            saved_files(side, bigbag, before, check, "")
-            saved = out / "bigbag-saved.mcd"
-            shutil.copyfile(s.card1, saved)
-            for ext in (".container2", ".bigbag2"):
-                if pathlib.Path(str(s.card1) + ext).exists():
-                    shutil.copyfile(str(s.card1) + ext, str(saved) + ext)
+            saved = out / "saved"
+            saved_files(g.save_dir / "slot1", before, check, "")
+            shutil.copytree(g.save_dir, saved)
         finally:
             s.close()
 
@@ -180,49 +206,34 @@ def main():
                 at, n = ORDER[name]
                 check(list(order[at:at + n]).count(slot + 1) == 1, f"{tag}: {name} slot {slot + 1} is listed once")
 
-        # a new process with the bigger bag: Continue loads the newest save
-        g = launch_at("save_room", card=saved, fast=True, log=out / "loaded.log", extra_env={"ROOD_GI": "0"})
+        # a new process with the bigger bag: Continue, then a save over file 2 there
+        again = out / "again"
+        shutil.copytree(saved, again)
+        g = continue_game(again, out / "loaded.log")
         try:
             continued(g, "Continue")
-        finally:
-            g.close()
-
-        # native saves: the card is imported into a new save folder, then Continue and a save there
-        native = out / "native"
-        slot1 = native / "saves" / "slot1"
-        native.mkdir()
-        imported = native / "import1.mcd"
-        shutil.copyfile(saved, imported)
-        for ext in (".container2", ".bigbag2"):
-            shutil.copyfile(str(saved) + ext, str(imported) + ext)
-        env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(native / "saves"),
-               "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": "", "ROOD_GI": "0"}
-        side, bigbag = slot1 / "BASLUS-01040VAG2.container", slot1 / "BASLUS-01040VAG2.bigbag"
-        g = Game.launch(fast=True, log=out / "native.log", extra_env=env)
-        try:
-            g.call("ui_menu", modern=False)
-            checkpoints._drive(g, "save_room", checkpoints.CHECKPOINTS["save_room"][1])
-            check((slot1 / "BASLUS-01040VAG2.rsav").exists() and side.exists() and bigbag.exists(),
-                  "native: the import brought file 2, its sidecar and its bag file")
-            continued(g, "native Continue")
-            side.unlink(missing_ok=True)
-            bigbag.unlink(missing_ok=True)
+            for f in (again / "slot1" / f"{SAVE}.bigbag",):
+                f.unlink(missing_ok=True)
             if args.dismiss:
                 g.press("triangle", vsyncs=3, settle=40)
                 g.run(60)
-            s = menu7_driver(g, "native", out, modern=False)
-            save_file2(s, g, out / "native-save-stuck.ppm")
-            check(g.call("resident")["counts"] == before, "native: the save left the journey's container as it was")
-            saved_files(side, bigbag, before, check, "native: ")
+            s = menu7_driver(g, "again", out, modern=False)
+            save_file2(s, g, out / "again-save-stuck.ppm")
+            check(g.call("resident")["counts"] == before, "again: the save left the journey's container as it was")
+            saved_files(again / "slot1", before, check, "again: ")
+        finally:
+            g.close()
+        g = continue_game(again, out / "loaded-again.log")
+        try:
+            continued(g, "Continue the second save")
         finally:
             g.close()
 
         if args.plain_exe:
             rood_rpc.BINARY = pathlib.Path(args.plain_exe).resolve()
-            plain = out / "plain.mcd"
-            shutil.copyfile(saved, plain)
-            shutil.copyfile(str(saved) + ".container2", str(plain) + ".container2")
-            g = launch_at("save_room", card=plain, fast=True, log=out / "plain.log", extra_env={"ROOD_GI": "0"})
+            plain = out / "plain"
+            shutil.copytree(saved, plain)
+            g = continue_game(plain, out / "plain.log")
             try:
                 counts = g.call("resident")["counts"]
                 want = [before[c] + (TAIL[c] if c < 6 else 0) for c in range(7)]

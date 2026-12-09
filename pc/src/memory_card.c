@@ -334,6 +334,17 @@ static void native_path(const char* dir, int file, char path[640]) { file_path(d
 /* A save's picture is a PNG beside its JSON: the JSON's "picture" block says it is there. */
 static void picture_path(const char* dir, int file, char path[640]) { file_path(dir, file, "png", path); }
 
+/* The JSON file of save `file` in slot `slot` (the Merlose mod's bigger bag keeps its file beside it: bigbag_file.c);
+ * 0 when the slot has no folder */
+int pc_native_save_file_path(int slot, int file, char* out, int size)
+{
+    struct save_slot* folder = save_slot(slot);
+    if (!folder || file < 1 || file > 5)
+        return 0;
+    snprintf(out, (size_t)size, "%s/BASLUS-01040VAG%d.json", folder->path, file);
+    return 1;
+}
+
 static int exists(const char* path)
 {
     struct stat st;
@@ -639,6 +650,13 @@ done:
     return result;
 }
 
+/* The Merlose mod's bigger bag moves an old save's bag file along (pc/src/bigbag_file.c); nothing without it. */
+__attribute__((weak)) void pc_bigbag_imported(const char* sidecar_path, const void* payload, unsigned size,
+    const char* json_path, const void* json, size_t length)
+{
+    (void)sidecar_path, (void)payload, (void)size, (void)json_path, (void)json, (void)length;
+}
+
 static int import_payload(const char* path, const void* bytes, unsigned size, const char* sidecar_path)
 {
     unsigned char* json;
@@ -653,6 +671,8 @@ static int import_payload(const char* path, const void* bytes, unsigned size, co
         return 1;
     }
     int result = ss_payload_create(path, json, length);
+    if (result == 0)
+        pc_bigbag_imported(sidecar_path, bytes, size, path, json, length);
     free(json);
     return result;
 }
