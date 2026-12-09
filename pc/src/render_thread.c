@@ -29,7 +29,20 @@ static struct {
     int started, quit, finished, exit_registered; /* finished: the process is ending (pc_rt_finish) */
 } rt = { .lock = PTHREAD_MUTEX_INITIALIZER, .wake = PTHREAD_COND_INITIALIZER, .done = PTHREAD_COND_INITIALIZER,
          .room = PTHREAD_COND_INITIALIZER };
+#ifdef _WIN32
+/* On Windows the renderer is known by its thread id, not a __thread flag: MinGW's thread-local variables are emulated
+ * (__emutls_get_address -> winpthreads' pthread_getspecific, which takes a spin lock), and pc_rt_on_thread is asked per
+ * draw (pc_hwc_native_draw_settings): the save point's tinted room (every room polygon translucent) spent two thirds of
+ * the renderer thread in that lock, 13 ms a frame of game thread waiting. GetCurrentThreadId reads the thread block. */
+__declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
+static volatile unsigned long renderer_id; /* 0: no renderer thread */
+#define RENDERER_ENTER() (renderer_id = GetCurrentThreadId())
+#define RENDERER_LEAVE() (renderer_id = 0)
+#else
 static __thread int is_renderer;
+#define RENDERER_ENTER() (is_renderer = 1)
+#define RENDERER_LEAVE() ((void)0)
+#endif
 static int env_override;
 extern void pc_jitter(int) __attribute__((weak)); /* render_jitter.c (the R4 harness) */
 extern int pc_vk_active __attribute__((weak)); /* vk_hooks.h: the Vulkan presenter is the one the thread serves (a GL context is bound to its thread) */
@@ -45,13 +58,14 @@ __attribute__((constructor)) static void env_init(void)
 static void* thread_main(void* unused)
 {
     (void)unused;
-    is_renderer = 1;
+    RENDERER_ENTER();
     pthread_mutex_lock(&rt.lock);
     for (;;) {
         while (rt.completed == rt.pushed && !rt.quit)
             pthread_cond_wait(&rt.wake, &rt.lock);
         if (rt.completed == rt.pushed) {
             pthread_mutex_unlock(&rt.lock); /* (quit, and nothing left to run) */
+            RENDERER_LEAVE(); /* (a later thread may get the same id) */
             return NULL;
         }
         message* m = &rt.ring[rt.completed % RING];
@@ -134,11 +148,19 @@ static void exit_stop(void)
 static _Thread_local unsigned renderer_vsync;
 unsigned pc_rt_frame_vsync(void) { return renderer_vsync; }
 void pc_rt_set_frame_vsync(unsigned vsync) { renderer_vsync = vsync; }
+#ifdef _WIN32
+int pc_rt_on_thread(void)
+{
+    unsigned long id = renderer_id;
+    return id && id == GetCurrentThreadId();
+}
+#else
 int pc_rt_on_thread(void) { return is_renderer; }
+#endif
 unsigned long long pc_rt_pushed(void) { return rt.pushed; }
 static int usable(void)
 {
-    return pc_render_thread && !is_renderer && !rt.finished && &pc_vk_active && pc_vk_active && (rt.started || start());
+    return pc_render_thread && !pc_rt_on_thread() && !rt.finished && &pc_vk_active && pc_vk_active && (rt.started || start());
 }
 /* Push a message (waiting for a free place); the caller holds no lock. Returns its sequence number. */
 static unsigned long long push(void (*fn)(void*), void* arg, const void* copy, size_t size)
