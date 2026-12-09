@@ -299,7 +299,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
             // game's framing as the view opens to the whole picture
             float dx = ((cx0 + cx1) * 0.5f - (f.W * 0.5f + 3.0f * (144 - 160))) * (1 - open);
             float dy = ((cy0 + cy1) * 0.5f - 3.0f * 136) * (1 - open);
-            draw_map_native(f, t, x0, y0, x1, y1, 1.0f, !mm.hide_ui && mm.cmd_state != 5, ImGui::GetTime(), dx, dy);
+            draw_map_native(f, t, x0, y0, x1, y1, 1.0f, !mm.hide_ui && mm.cmd_state != 5, ImGui::GetTime() + phase_ahead(), dx, dy);
         }
     }
     int chrome_first = f.dl->VtxBuffer.Size;
@@ -486,7 +486,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
                 auto_first = max_first;
             if (auto_first < 0)
                 auto_first = 0;
-            if (mm.room != shown_room || mm.scene != shown_scene) // a new room in focus: the wheel's offset goes
+            if ((mm.room != shown_room || mm.scene != shown_scene) && !visual_pass()) // a new room in focus: the wheel's offset goes
                 pc_ui_map_rail_scroll_reset();
             shown_room = mm.room, shown_scene = mm.scene;
             // the wheel moves the window from there (cosmetic: no game state)
@@ -684,6 +684,8 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
     if (inside && a > 0.001f && !mm.paled)
         text(f, fonts.label, 10, cx0, cy1 + 7, fade(t.dim, a),
             "DRAG ROTATE \xc2\xb7 SHIFT OR MIDDLE DRAG PAN \xc2\xb7 WHEEL ZOOM", 0.22f);
+    if (visual_pass())
+        return; // (an image's picture between two builds: the drags, clicks and wheel are the full build's)
     for (int b = 0; b < 2; ++b) {
         Drag& d = drags[m.rpc ? 1 : 0][b];
         bool held = b == 0 ? m.down : m.middle;
