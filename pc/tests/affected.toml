@@ -208,7 +208,9 @@ suites = ["@default"]
 
 # ---- save states and the engine boundary ----
 [[rule]]
-paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.h", "pc/src/savestate_*",
+paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.h", "pc/src/snapshot_audio_layout.c",
+         "pc/src/snapshot_effect_layout.c",
+         "pc/src/field_continuation.h", "pc/src/savestate_*",
          "pc/src/game_heap.h", "pc/src/game_cd_queue.h", "pc/tests/snapshot_allocator_relocation.c"]
 suites = ["snapshot_equivalence", "snapshot_resume_smoke", "engine_saved_state_test", "engine_reload_smoke",
           "engine_rewind_smoke", "ownership_smoke"]

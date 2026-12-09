@@ -49,7 +49,7 @@ extern unsigned int vs_battle_aiPerceptionRangesSquared[8];
 extern unsigned short vs_battle_aiViewAngles[][2], vs_battle_aiStepHeights[][2];
 extern unsigned char vs_battle_aiFacingDelayScales[], vs_battle_aiTerrainRejectMasks[];
 extern actorSettingsEntry vs_battle_aiWanderTimingPresets[8]; /* indexed by three bits of an actor settings word */
-extern int D_800F58C0;
+extern int vs_battle_roomExitLinks;
 extern unsigned short* vs_battle_roomNavigationWaypoints;
 extern int (*vs_battle_aiDecisionCallbacks[])(vs_battle_aiState*);
 const unsigned char vs_battle_aiPatrolRates[4] = { 9, 7, 0, 0 };

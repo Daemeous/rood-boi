@@ -696,6 +696,12 @@ int pc_ui_menu_active(void)
     return shell_open;
 }
 
+int pc_ui_menu_snapshot_ready(void)
+{
+    return shell_open && mainmenu_resident() && !held && !closing && !pc_ui_equip_busy() &&
+           pc_ui_shell_snapshot_ready();
+}
+
 /* vs_menu_frameworkUpdateMenuOverlay: the original top-level rows stay hidden while the shell
  * owns this menu session, the close frames included. */
 int pc_ui_menu_hide_rows(void)

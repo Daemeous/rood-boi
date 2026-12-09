@@ -7960,6 +7960,12 @@ int D_8004EF1C = 32;
 extern int randArr[97];
 /* Each large motor's cursor and ticks occupy the next slot's two leading words. */
 padAct_t _padAct[3];
+#ifdef ROOD_PC
+void* pc_snapshot_vibration_pattern(unsigned slot)
+{
+    return &_padAct[slot].pattern;
+}
+#endif
 /* The heap's two list heads: native, the header holds real pointers. */
 vs_main_HeapHeader heapA;
 soundData_t vs_main_soundData; /* defined here: it mixes words with pointers (LP64) */
@@ -8158,6 +8164,22 @@ static int _loadSkipsVSync(void)
 #endif
 
 extern void pc_vblank_wait(void);
+#ifdef ROOD_PC
+extern void pc_vsync_boundary(void) __attribute__((weak));
+extern int pc_snapshot_enter_restored_phase(void) __attribute__((weak));
+int vs_main_phaseFieldWait;
+#endif
+
+static void _waitPhaseField(void)
+{
+#ifdef ROOD_PC
+    vs_main_phaseFieldWait = 1;
+#endif
+    pc_vblank_wait();
+#ifdef ROOD_PC
+    vs_main_phaseFieldWait = 0;
+#endif
+}
 static int _loadingScreenFields;
 static int _loadingScreenDrawPending;
 
@@ -8196,7 +8218,7 @@ static int _finishLoadingScreen(void)
 {
     if (_loadingScreenFields != 0) {
         --_loadingScreenFields;
-        pc_vblank_wait();
+        _waitPhaseField();
         return 0;
     }
     if (_loadingScreenDrawPending) {
@@ -8369,7 +8391,7 @@ static void _runReset(void)
     for (;;) {
         if (_resetFieldsRemaining > 0) {
             --_resetFieldsRemaining;
-            pc_vblank_wait();
+            _waitPhaseField();
             return;
         }
 
@@ -8436,7 +8458,7 @@ void vs_main_showEndingAndReturnToTitle(void)
 static void _runEnding(void)
 {
     if (vs_ending_exec()) {
-        pc_vblank_wait();
+        _waitPhaseField();
         return;
     }
     vs_main_setDisplayOn(0);
@@ -8635,7 +8657,7 @@ static void _finishTitleLoad(void)
 static void _finishTitleOverlay(void)
 {
     if (!_stepProgramLoad(VS_TITLE_PRG_ASSET, VS_TITLE_PRG_SIZE, 0)) {
-        pc_vblank_wait();
+        _waitPhaseField();
         return;
     }
     _loadEnd(0);
@@ -8651,7 +8673,7 @@ static void _finishTitleOverlay(void)
 static void _runTitle(void)
 {
     if (!vs_title_exec(&vs_main_startState)) {
-        pc_vblank_wait();
+        _waitPhaseField();
         return;
     }
     {
@@ -8678,7 +8700,7 @@ static void _runBattleLoad(void)
 static void _runBattleOverlay(void)
 {
     if (!_stepProgramLoad(VS_BATTLE_PRG_ASSET, VS_BATTLE_PRG_SIZE, 0)) {
-        pc_vblank_wait();
+        _waitPhaseField();
         return;
     }
     _phase = _phaseBattleInitOverlay;
@@ -8687,7 +8709,7 @@ static void _runBattleOverlay(void)
 static void _runBattleInitOverlay(void)
 {
     if (!_stepProgramLoad(VS_INITBTL_PRG_ASSET, VS_INITBTL_PRG_SIZE, 1)) {
-        pc_vblank_wait();
+        _waitPhaseField();
         return;
     }
     if (_jumpToBattleLoad) {
@@ -8710,7 +8732,7 @@ static void _runGame(void)
     vs_battle_exec();
 #ifdef ROOD_PC
     if (vs_battle_execPhase != 0) {
-        pc_vblank_wait();
+        _waitPhaseField();
         return;
     }
 #endif
@@ -8719,12 +8741,22 @@ static void _runGame(void)
     _phase = -1;
 }
 
-void vs_main_exec(void)
+#ifdef ROOD_PC
+__attribute__((noinline)) void pc_main_run_phases(int resume)
+#else
+static void pc_main_run_phases(int resume)
+#endif
 {
-    _sysInit();
-    _phase = _phaseTitle;
     /* Where _enterPhase lands: the frames of the program that was running are dropped, the next one starts from here. */
+#ifdef ROOD_PC
+    if (__builtin_setjmp(_phaseJump) == 0 && resume) {
+        pc_vsync_boundary();
+        vs_main_phaseFieldWait = 0;
+    }
+#else
+    (void)resume;
     __builtin_setjmp(_phaseJump);
+#endif
     while (_phase >= 0) {
         if (_phase == _phaseTitle)
             _beginTitleLoad();
@@ -8744,7 +8776,7 @@ void vs_main_exec(void)
             if (_stepProgramLoad(VS_ENDING_PRG_ASSET, VS_ENDING_PRG_SIZE, 0))
                 _phase = _phaseEnding;
             else
-                pc_vblank_wait();
+                _waitPhaseField();
         } else if (_phase == _phaseEnding)
             _runEnding();
 #ifdef ROOD_PC
@@ -8755,6 +8787,28 @@ void vs_main_exec(void)
             _runGame();
     }
 }
+
+void vs_main_exec(void)
+{
+    int resume = 0;
+#ifdef ROOD_PC
+    if (pc_snapshot_enter_restored_phase)
+        resume = pc_snapshot_enter_restored_phase();
+#endif
+    if (!resume) {
+        _sysInit();
+        _phase = _phaseTitle;
+    }
+    pc_main_run_phases(resume);
+}
+
+#ifdef ROOD_PC
+void* pc_field_phase_jump(unsigned* bytes)
+{
+    *bytes = sizeof _phaseJump;
+    return _phaseJump;
+}
+#endif
 
 void vs_main_wait(void) { }
 

@@ -39,6 +39,7 @@ int pc_ui_shell_tick(const pc_ui_input* input);
 void pc_ui_shell_close(void);
 /* The shell is up (opened and not closed). */
 int pc_ui_shell_visible(void);
+int pc_ui_shell_snapshot_ready(void);
 /* The right-stick camera's menu context for the tab shown (camera_stick.h
  * names), NULL while the shell is not up. */
 const char* pc_ui_shell_camera_context(void);

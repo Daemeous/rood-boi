@@ -37,6 +37,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <unwind.h>
+#include "field_continuation.h"
 
 extern void* rood_engine_slots[];
 extern const char* const rood_engine_slot_names[];
@@ -307,7 +308,6 @@ static int callback_text(struct dl_phdr_info* info, size_t size, void* data)
  * this vsync; reloading now would return into unmapped code. The unwinder
  * walks the real frames (the game's units have unwind tables): a word that
  * only looks like a return address in a frame's padding does not count. */
-extern void vs_main_exec(void); /* main.c: the game thread starts here (boot_runtime.c run_game) */
 struct frames {
     int engine, count;
     uintptr_t at;
@@ -318,10 +318,9 @@ static _Unwind_Reason_Code frame(struct _Unwind_Context* context, void* data)
     uintptr_t ip = _Unwind_GetIP(context);
     if (ip >= text_start && ip < text_end && !f->engine++)
         f->at = ip;
-    /* The game thread's first frame: what lies below it was made by the
-     * process that saved a resumed snapshot (its libc's addresses), which
-     * the unwinder must not try to read. */
-    if (_Unwind_GetRegionStart(context) == (uintptr_t)vs_main_exec)
+    /* Stop at the phase loop shared by cold boot and field resume.
+     * Frames below it in a legacy snapshot can hold the saving process's libc addresses. */
+    if (_Unwind_GetRegionStart(context) == (uintptr_t)pc_main_run_phases)
         return _URC_END_OF_STACK;
     return ++f->count < 4096 ? _URC_NO_REASON : _URC_END_OF_STACK;
 }

@@ -955,6 +955,15 @@ static void _renderStatusIcons(vs_battle_actor2* actor, int animationStep)
 
 static u_char _selectedElement;
 
+static vs_battle_actor2* statusModifersCurrentTarget;
+
+#ifdef ROOD_PC
+void* pc_snapshot_status_modifier_target(void)
+{
+    return &statusModifersCurrentTarget;
+}
+#endif
+
 /**
  * Updates the description box and ensures status navigation is
  * bounded correctly.
@@ -966,7 +975,6 @@ static int _navigateStatusModifiers(vs_battle_actor2* actor, int arg1)
     static u_char selectedStatusModifier;
     static u_char statusModifierCount;
     static char _[2] __attribute__((unused));
-    static vs_battle_actor2* statusModifersCurrentTarget;
 
     int yPos;
     int xPos;

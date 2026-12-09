@@ -13,28 +13,26 @@
 #ifndef ROOD_PSX_TYPES_H
 #define ROOD_PSX_TYPES_H
 
-/* The arenas (memory lane S4, S6): the game heap and the port arena live in their own mapping, at an address we
- * choose and keep the same in every process (so snapshots and rewind restore them). Pointers into them are ordinary 64-bit
- * pointers; no 32-bit word names them (the sound driver's words are pointer-sized since T18). ROOD_ARENA_SIZE is what is mapped (pages nobody touches cost nothing). */
+/* The heap and port arena share a mapping. These are the default addresses
+ * for a normal boot. A stack-free field resume can choose fresh addresses. */
 #define ROOD_ARENA_BASE 0x100000000ull
 #define ROOD_ARENA_SIZE 0x200000
-/* The game's stack (boot_runtime.c): 64 MB just above the arenas, at an address every process keeps, so a save state's frames (saved frame
- * pointers, return addresses, pointers to locals) mean the same when it resumes in a new process. Pointers are 64 bits: nothing needs it below 4 GB. */
 #define ROOD_STACK_BASE (ROOD_ARENA_BASE + 0x4000000ull)
 #define ROOD_STACK_SIZE (64u << 20)
-/* The game heap's arena: its used size is the original's (VS_MAIN_HEAP_SIZE); the snapshot saves this much of it. */
-#define ROOD_HEAP_BASE ROOD_ARENA_BASE
+/* The game heap uses the original capacity. Its mapping is owned by the host. */
+extern __UINTPTR_TYPE__ pc_game_arena_base __attribute__((weak));
+#define ROOD_HEAP_BASE (&pc_game_arena_base ? pc_game_arena_base : ROOD_ARENA_BASE)
 #define ROOD_HEAP_SIZE 0xF2000
 /* The port arena (memory lane S6): the decoded file objects live here, never in the game heap, so decoding does not
  * change the game's allocation pattern. game/common/port_arena.zig is the allocator (header, roots, size-class free
  * lists). The snapshot saves all of it as the "port" range, so its size is a deliberate setting (a snapshot only loads
  * into a build with the same range). */
-#define ROOD_PORT_BASE (ROOD_ARENA_BASE + 0x100000)
+#define ROOD_PORT_BASE (ROOD_HEAP_BASE + 0x100000)
 #define ROOD_PORT_SIZE 0x40000
 /* Whether [address, address + size) lies in the game's arenas (heap and port), as a host bridge needs. */
 static inline int rood_guest_memory(__UINTPTR_TYPE__ address, __UINTPTR_TYPE__ size)
 {
-    __UINTPTR_TYPE__ in_arena = address - ROOD_ARENA_BASE;
+    __UINTPTR_TYPE__ in_arena = address - ROOD_HEAP_BASE;
     return in_arena < ROOD_ARENA_SIZE && size <= ROOD_ARENA_SIZE - in_arena;
 }
 

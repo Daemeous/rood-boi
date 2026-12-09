@@ -707,7 +707,7 @@ actor_blend, actor_vertices). The 4 left are packed OT links
   shares with the game (`vs_battle_aiTileFlagMap/BC/C0/C8/CC/D0/D8`, `vs_battle_roomNavigationSettings/10/20`,
   `vs_battle_aiFallbackCandidates`, `vs_battle_aiCandidateExclusions`) as `unsigned` and converts with
   `psx_to_ptr`/`psx_to_int`. Declared as pointers they would be 8-byte stores
-  into consecutive 4-byte imports (the game even declares `D_800F58C0` `int`);
+  into consecutive 4-byte imports (the game even declares `vs_battle_roomExitLinks` `int`);
   as 32-bit words they stay right whether task 7 keeps the imports at their
   PS1 addresses or moves them to native globals (addresses fit in 32 bits).
   Pointer arrays (`vs_battle_aiActorAiStates[]`, `vs_actors_actorRecords[]`, `vs_field_gimmickInstances[]`,

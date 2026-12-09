@@ -822,6 +822,16 @@ static u_short _subMenuRowCount = 0;
 /* A list's text (128 bytes a row) is host memory: the game's heap is a megabyte shared with everything, and the Container's
  * lists run to 999 rows. */
 enum { PC_LIST_ROWS = 999 };
+
+void* pc_snapshot_main_menu_list_text(void)
+{
+    return &_itemsText;
+}
+
+void* pc_snapshot_main_menu_sort_text(void)
+{
+    return &_sortItemsTextBuf;
+}
 static u_short _pcItemsText[PC_LIST_ROWS * 64];
 static u_short* _allocItemsText(int rowCount)
 {

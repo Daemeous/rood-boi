@@ -10,6 +10,10 @@ const c = @import("c_7CD68");
 // same ABI without pulling that declaration into this object.
 extern fn vs_battle_aiBuildAiActionMetadata(state: ?*anyopaque) callconv(.c) void;
 
+export fn pc_snapshot_ai_boss_callback() callconv(.c) ?*anyopaque {
+    return @ptrCast(@constCast(&c.vs_battle_aiUpdateOrbitingBossBehavior));
+}
+
 /// orig: vs_battle_aiApplyActorAiSettings (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c)
 /// Fills an actor's settings state from its settings word and its actor's flags.
 pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSettingsWord) callconv(.c) void {
@@ -27,7 +31,7 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
     s.f29 = psx.conv(u8, (w.raw >> 14) & 1);
     s.f24 = psx.conv(u8, (w.raw >> 13) & 1);
     s.f2D = 0;
-    if (v.g.D_800F58C0().* != 0) {
+    if (v.g.vs_battle_roomExitLinks().* != 0) {
         const table = v.g.vs_battle_roomNavigationWaypoints().*.?;
         var i: c_int = 0;
         while (i < 8) : (i += 1) {
@@ -65,7 +69,7 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
     s.fCC = psx.conv(u8, (actor.flags30.raw >> 22) & 31);
     s.fCE = psx.conv(u8, actor.flags30.raw >> 27);
     if (psx.conv(c_uint, @as(c_int, actor.subType) -% 0xAC) < 2) {
-        const handler: ?*anyopaque = @ptrCast(@constCast(&c.vs_battle_aiUpdateOrbitingBossBehavior));
+        const handler = pc_snapshot_ai_boss_callback();
         psx.put(&s.callback, handler);
         s.f19 = 1;
         c.vs_battle_aiAllocateOrbitingBossState(@ptrCast(s));

@@ -26,6 +26,24 @@ const RoomNavigationSection = extern struct {
     occupancy: [0]u8,
 };
 
+const Nav = @import("common").pad.Nav;
+
+export const pc_snapshot_nav_layout: extern struct {
+    bytes: usize,
+    bitmap: usize,
+    absent: [5]usize,
+} = .{
+    .bytes = @sizeOf(Nav),
+    .bitmap = @offsetOf(Nav, "bitmap"),
+    .absent = .{
+        @offsetOf(RoomNavigationSection, "patrolRoutes"),
+        @offsetOf(RoomNavigationSection, "waypoints"),
+        @offsetOf(RoomNavigationSection, "routeGates"),
+        @offsetOf(RoomNavigationSection, "settings"),
+        @offsetOf(RoomNavigationSection, "occupancy"),
+    },
+};
+
 const Grid = extern struct {
     header: GridHeader,
     cells: TileGrid,
@@ -70,10 +88,14 @@ comptime {
 /// orig: vs_battle_aiInitializeRoomAiMap (pc/src/navigation.c)
 /// Bind the room's navigation tables and build the tile flags and heights.
 pub fn buildNavigationGrid() callconv(.c) void {
+    comptime {
+        _ = &pc_snapshot_nav_layout;
+        _ = &@import("../snapshot_navigation_layout.zig").pc_snapshot_ai_layout;
+    }
     const section: ?*align(2) RoomNavigationSection = @ptrCast(@alignCast(room_views.g.vs_battle_roomData().section6));
     // The table slots retain their offsets as sentinel values when section 6 is absent.
     const tables: *allowzero align(2) RoomNavigationSection = @ptrCast(section);
-    v.g.D_800F58C0().* = @ptrCast(section);
+    v.g.vs_battle_roomExitLinks().* = @ptrCast(section);
     v.g.vs_battle_roomNavigationPatrolRoutes().* = @ptrCast(&tables.patrolRoutes);
     v.g.vs_battle_roomNavigationWaypoints().* = @ptrCast(&tables.waypoints);
     v.g.vs_battle_roomNavigationSettings().* = @ptrCast(&tables.settings);

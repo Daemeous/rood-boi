@@ -13,7 +13,7 @@ extern unsigned* vs_field_collisionCellAt(unsigned, unsigned, int);
 extern unsigned short* vs_field_findRoomTriggerAtTile(unsigned, unsigned, int);
 extern int vs_field_floorHeightAt(int, int);
 /* The navigation record's pointers (real pointers: the decomp's BATTLE units declare them so too). */
-extern unsigned char *D_800F58C0, *vs_battle_roomNavigationOccupancy, *vs_battle_roomNavigationSettings;
+extern unsigned char *vs_battle_roomExitLinks, *vs_battle_roomNavigationOccupancy, *vs_battle_roomNavigationSettings;
 extern unsigned short (*vs_battle_roomNavigationPatrolRoutes)[8];
 extern unsigned short *vs_battle_roomNavigationWaypoints, *vs_battle_roomNavigationRouteGates;
 extern unsigned short (*vs_battle_aiTileFlagMap)[32];

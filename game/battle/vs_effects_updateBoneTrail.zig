@@ -2,6 +2,8 @@
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
+export const pc_snapshot_bone_trail_bytes: usize = @sizeOf(v.effectTrailState);
+
 fn spline(t: *v.effectTrailState, comptime side: []const u8, base: c_int, phase: c_int, out: *v.SVECTOR) void {
     const points = &@field(t, side);
     c.vs_battle_splineInterpolate(@ptrCast(&points[@intCast(base & 7)]), @ptrCast(&points[@intCast((base -% 1) & 7)]), @ptrCast(&points[@intCast((base -% 2) & 7)]), @ptrCast(&points[@intCast((base -% 3) & 7)]), phase, @ptrCast(out));

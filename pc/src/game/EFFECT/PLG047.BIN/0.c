@@ -1,4 +1,5 @@
 #include "pc/src/fixed_angle.h"
+#include "pc/src/snapshot_effect_layout.h"
 #include "pc/src/game_random.h"
 #include "common.h"
 #include "pc/src/gte_value.h"
@@ -19,6 +20,24 @@ typedef struct {
     int age;
     func_800D6CF_t texture;
 } vs_closedRingState;
+
+int vs_effect_vulcanLance_0(func_800D4910_t*, u_int, int);
+
+int pc_snapshot_vulcan_lance_layout(effectExec callback, snapshot_effect_payload_layout* layout)
+{
+    if (callback != vs_effect_vulcanLance_0)
+        return 0;
+    *layout = (snapshot_effect_payload_layout){
+        .bytes = sizeof(vs_closedRingState),
+        .count = 2,
+        .links = {
+            __builtin_offsetof(vs_closedRingState, texture.program),
+            __builtin_offsetof(vs_closedRingState, texture.textureInfo),
+        },
+    };
+    return 1;
+}
+
 typedef struct {
     u_char u;
     u_char v;

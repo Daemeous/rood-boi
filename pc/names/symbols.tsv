@@ -75,10 +75,18 @@ data	BATTLE/BATTLE.PRG	D_800E8FC0	vs_actors_forceTransitionBlend	high	rood-boi
 data	BATTLE/BATTLE.PRG	D_800E8FC4	vs_content_assetQueuePeakTicks	medium	VS-NativePort:G00074,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800E8FD0	vs_field_gimmickRollOrientations	medium	VS-NativePort:G00076
 data	BATTLE/BATTLE.PRG	D_800E9030	vs_field_gimmickOrientationRotations	high	G00077
+data	BATTLE/BATTLE.PRG	D_800E9090	vs_actors_drawnWeaponAnimationBases	medium	VS-NativePort:G00078
+data	BATTLE/BATTLE.PRG	D_800E909C	vs_actors_sheathedWeaponAnimationBases	medium	VS-NativePort:G00079
 data	BATTLE/BATTLE.PRG	D_800E90A8	vs_field_interactingGimmickId	high	G00080
 data	BATTLE/BATTLE.PRG	D_800E90AC	vs_actors_jumpHangFrames	high	G00081
 data	BATTLE/BATTLE.PRG	D_800E90B4	vs_actors_jumpHeightAdjustments	high	G00082
 data	BATTLE/BATTLE.PRG	D_800E90BC	vs_actors_motionResultResetWord	low	VS-NativePort:G00083
+data	BATTLE/BATTLE.PRG	D_800E90C3	vs_actors_motionResultAnimations	medium	VS-NativePort:G00084
+data	BATTLE/BATTLE.PRG	D_800E90C4	vs_actors_motionResultOneAnimationId	medium	VS-NativePort:G00085
+data	BATTLE/BATTLE.PRG	D_800E90C6	vs_actors_hangMotionAnimationId	medium	VS-NativePort:G00086
+data	BATTLE/BATTLE.PRG	D_800E90CC	vs_actors_slowQuadrantMoveAnimations	medium	VS-NativePort:G00087
+data	BATTLE/BATTLE.PRG	D_800E90D0	vs_actors_fastQuadrantMoveAnimations	medium	VS-NativePort:G00088
+data	BATTLE/BATTLE.PRG	D_800E916C	vs_actors_secondarySlotSequences	medium	VS-NativePort:G00089,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800E919C	vs_field_gimmickTemplateIndices	high	G00090
 data	BATTLE/BATTLE.PRG	D_800E91A4	vs_audio_objectSurfaceSoundIds	medium	VS-NativePort:G00091,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800E91AC	vs_field_gimmickSpinHeightSteps	medium	VS-NativePort:G00092,ModulePointers.cpp
@@ -97,6 +105,13 @@ data	BATTLE/BATTLE.PRG	D_800E9258	vs_field_gimmickSquashScaleY	medium	VS-NativeP
 data	BATTLE/BATTLE.PRG	D_800E9268	vs_field_gimmickSquashScaleZ	medium	VS-NativePort:G00105,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800E9278	vs_field_tileSurfaceIds	medium	VS-NativePort:G00106,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800E9298	vs_actors_animationEventLengths	high	G00107
+data	BATTLE/BATTLE.PRG	D_800E92DC	vs_actors_drawnWeaponSoundIds	medium	VS-NativePort:G00108,ModulePointers.cpp
+data	BATTLE/BATTLE.PRG	D_800E92E8	vs_actors_airTimerEndAnimations	medium	VS-NativePort:G00109,ModulePointers.cpp
+data	BATTLE/BATTLE.PRG	D_800E92F0	vs_actors_softLandingAnimations	medium	VS-NativePort:G00110,ModulePointers.cpp
+data	BATTLE/BATTLE.PRG	D_800E92F8	vs_actors_hardLandingAnimations	medium	VS-NativePort:G00111,ModulePointers.cpp
+data	BATTLE/BATTLE.PRG	D_800E9300	vs_actors_landingRecoveryAnimations	medium	VS-NativePort:G00112
+data	BATTLE/BATTLE.PRG	D_800E9308	vs_actors_renderPassCounter	low	VS-NativePort:G00113
+data	BATTLE/BATTLE.PRG	D_800E9A28	vs_actors_animationEventPoints	medium	VS-NativePort:G00114,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800E9B34	vs_event_sfxSourceIds	medium	VS-NativePort:G00115
 data	BATTLE/BATTLE.PRG	D_800E9B4C	vs_event_weaponDrawStates	medium	VS-NativePort:G00116,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800E9B58	vs_event_animationBankBases	medium	VS-NativePort:G00117,ModulePointers.cpp
@@ -307,7 +322,10 @@ data	BATTLE/BATTLE.PRG	D_800F22E0	vs_content_legacySequenceDiscRequest	high	G003
 data	BATTLE/BATTLE.PRG	D_800F22E4	vs_content_legacySequenceParseData	high	G00392
 data	BATTLE/BATTLE.PRG	D_800F244F	vs_actors_sequenceTexturePagesOneBased	high	G00397
 data	BATTLE/BATTLE.PRG	D_800F2450	vs_actors_sharedSequenceBankTexturePages	medium	VS-NativePort:G00398
+data	BATTLE/BATTLE.PRG	D_800F2458	vs_actors_modelRenderContext	medium	VS-NativePort:G00399,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F3C58	vs_actors_skeletonPose	high	G00400
+data	BATTLE/BATTLE.PRG	D_800F3C78	vs_actors_skeletonRootMatrix	medium	VS-NativePort:G00401,ModulePointers.cpp
+data	BATTLE/BATTLE.PRG	D_800F4438	vs_actors_roomActorScale	medium	VS-NativePort:G00402,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F4448	vs_field_gimmickPaletteColors	high	G00403
 data	BATTLE/BATTLE.PRG	D_800F4528	vs_actors_sharedSequenceData	high	G00404
 data	BATTLE/BATTLE.PRG	D_800F4538	vs_actors_actorRecords	high	G00405
@@ -324,15 +342,21 @@ data	BATTLE/BATTLE.PRG	D_800F4810	vs_actors_sharedSequenceAnimationData	high	G00
 data	BATTLE/BATTLE.PRG	D_800F4910	vs_render_actorCameraMatrix	medium	VS-NativePort:G00419
 data	BATTLE/BATTLE.PRG	D_800F4930	vs_actors_primarySequenceBuffer	medium	VS-NativePort:G00420
 data	BATTLE/BATTLE.PRG	D_800F4938	vs_actors_sharedSequenceEntryParams	medium	VS-NativePort:G00421
+data	BATTLE/BATTLE.PRG	D_800F49B8	vs_actors_boneMatrixScratch	medium	VS-NativePort:G00422,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F49D8	vs_battle_chainAbilityAnimationSide	high	G00423
+data	BATTLE/BATTLE.PRG	D_800F49DC	vs_actors_lastResolvedSequenceIndex	medium	VS-NativePort:G00424
+data	BATTLE/BATTLE.PRG	D_800F49E0	vs_actors_stateFlagsScratch	medium	VS-NativePort:G00425
 data	BATTLE/BATTLE.PRG	D_800F49E4	vs_battle_specialActionPitch	high	G00426
 data	BATTLE/BATTLE.PRG	D_800F49E8	vs_field_gimmickInteractionDirection	high	G00427
 data	BATTLE/BATTLE.PRG	D_800F49F0	vs_field_collisionProbeTile	high	G00428
+data	BATTLE/BATTLE.PRG	D_800F49F4	vs_actors_platformContactId	medium	VS-NativePort:G00429
 data	BATTLE/BATTLE.PRG	D_800F49F8	vs_actors_supportingGimmickIndex	high	G00430
 data	BATTLE/BATTLE.PRG	D_800F49F9	vs_field_collisionProbeDirection	high	G00431
 data	BATTLE/BATTLE.PRG	D_800F4B00	vs_field_platformContactSearchDepth	high	G00432
 data	BATTLE/BATTLE.PRG	D_800F4B08	vs_field_collisionProbePosition	high	G00433
 data	BATTLE/BATTLE.PRG	D_800F4B0A	vs_field_collisionProbeHeight	high	G00434
+data	BATTLE/BATTLE.PRG	D_800F4B18	vs_actors_isActorUpdateComplete	medium	VS-NativePort:G00435,ModulePointers.cpp
+data	BATTLE/BATTLE.PRG	D_800F4B19	vs_actors_pushedGimmickIndex	medium	VS-NativePort:G00436
 data	BATTLE/BATTLE.PRG	D_800F4B20	vs_event_scanlineOverlayFrame	high	G00437
 data	BATTLE/BATTLE.PRG	D_800F4B28	vs_event_customEasingCurves	high	G00438
 data	BATTLE/BATTLE.PRG	D_800F4B30	vs_event_splashTweens	high	G00439
@@ -354,6 +378,7 @@ data	BATTLE/BATTLE.PRG	D_800F4BE2	vs_event_roomChangeState	high	G00455
 data	BATTLE/BATTLE.PRG	D_800F4BE4	vs_event_isScanlineOverlayEnabled	high	G00456
 data	BATTLE/BATTLE.PRG	D_800F4BF0	vs_event_eventFileDiscLocation	high	G00458
 data	BATTLE/BATTLE.PRG	D_800F4BF8	vs_event_isMenuTransitionActive	high	G00459
+data	BATTLE/BATTLE.PRG	D_800F4C08	vs_event_isAmbientSoundSuspended	medium	VS-NativePort:G00461,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F4C10	vs_event_loopCounters	high	G00462
 data	BATTLE/BATTLE.PRG	D_800F4C20	vs_event_stopsMusicOnSkip	high	G00463
 data	BATTLE/BATTLE.PRG	D_800F4C22	vs_event_isMainThreadFinished	high	G00464
@@ -448,9 +473,10 @@ data	BATTLE/BATTLE.PRG	D_800F5874	vs_effects_loadedTextureSlots	medium	VS-Native
 data	BATTLE/BATTLE.PRG	D_800F5878	vs_battle_aiActorAiStates	high	G00579
 data	BATTLE/BATTLE.PRG	D_800F58B8	vs_battle_aiTileFlagMap	medium	VS-NativePort:G00580
 data	BATTLE/BATTLE.PRG	D_800F58BC	vs_battle_aiRoomAiState	high	G00581
+data	BATTLE/BATTLE.PRG	D_800F58C0	vs_battle_roomExitLinks	medium	VS-NativePort:G00582
 data	BATTLE/BATTLE.PRG	D_800F58C4	vs_battle_aiSavedMovementRandomState	high	G00583
-data	BATTLE/BATTLE.PRG	D_800F58D0	vs_battle_roomNavigationFloorHeights	medium	VS-NativePort:G00585
 data	BATTLE/BATTLE.PRG	D_800F58C8	vs_battle_roomNavigationWaypoints	medium	VS-NativePort:G00584
+data	BATTLE/BATTLE.PRG	D_800F58D0	vs_battle_roomNavigationFloorHeights	medium	VS-NativePort:G00585
 data	BATTLE/BATTLE.PRG	D_800F58D4	vs_battle_aiSecondPerceptionTarget	medium	VS-NativePort:G00586
 data	BATTLE/BATTLE.PRG	D_800F58D8	vs_battle_roomNavigationPatrolRoutes	medium	VS-NativePort:G00587
 data	BATTLE/BATTLE.PRG	D_800F58E0	vs_battle_aiCandidateEngagedThisUpdate	medium	VS-NativePort:G00588
@@ -863,8 +889,6 @@ function	-	func_800E3EAC	vs_battle_aiStepAroundObstacle	high	rood-boi
 function	-	func_800E3FF4	vs_battle_aiStepAlongObstacle	high	rood-boi
 function	-	func_800E40F0	vs_battle_aiStepTowardObstacleHeading	high	rood-boi
 function	BATTLE	func_8007BBB8	vs_battle_forgetZoneEnemies	high	rood-boi,rood-reverse:429a6a874, upstream spelling vs_battle_forgetZoneEnemies
-function	BATTLE,INITBTL	func_800BB304	vs_battle_script_BD_nop	high	rood-boi,rood-reverse:429a6a874, upstream spelling vs_battle_script_BD_nop
-function	BATTLE,MAINMENU,MENU9	func_8009F940	vs_battle_setActorEdgeHighlight	high	rood-boi,rood-reverse:429a6a874, upstream spelling vs_battle_setActorEdgeHighlight
 function	BATTLE	func_800B71F4	vs_event_scriptWaitForGimLayerTweens	high	rood-boi
 function	BATTLE	func_800B91F0	vs_event_scriptPlayWeaponDrawSound	high	rood-boi
 function	BATTLE	func_800B9A40	vs_event_scriptBeginScreenFadeOut	high	rood-boi
@@ -904,6 +928,7 @@ function	BATTLE,INITBTL	func_800BA288	vs_event_scriptAddRoomGeometryDepthBias	hi
 function	BATTLE,INITBTL	func_800BA2B4	vs_event_scriptSetBackgroundParallaxScale	high	rood-boi
 function	BATTLE,INITBTL	func_800BA90C	vs_event_scriptReleaseEffectTrigger	high	rood-boi
 function	BATTLE,INITBTL	func_800BAD78	vs_event_scriptSetSelectedActorsLogic	high	rood-boi
+function	BATTLE,INITBTL	func_800BB304	vs_battle_script_BD_nop	high	rood-boi,rood-reverse:429a6a874, upstream spelling vs_battle_script_BD_nop
 function	BATTLE,INITBTL	func_800BB33C	vs_event_scriptStopCameraMotion	high	rood-boi
 function	BATTLE,INITBTL	func_800BB35C	vs_event_scriptSetCameraFollowing	high	rood-boi
 function	BATTLE,INITBTL	func_800BB38C	vs_event_scriptSetCameraOriginActor	high	rood-boi
@@ -913,6 +938,7 @@ function	BATTLE,INITBTL	func_800BC2E8	vs_event_scriptMoveCameraTrack	high	rood-b
 function	BATTLE,INITBTL	func_800BD444	vs_event_scriptSetCameraAngleTrack	high	rood-boi
 function	BATTLE,INITBTL	func_800BD6C4	vs_event_scriptSetFramebufferEffect	high	rood-boi
 function	BATTLE,INITBTL	func_800BDC9C	vs_event_scriptSetCameraProjectionAndShake	high	rood-boi
+function	BATTLE,MAINMENU,MENU9	func_8009F940	vs_battle_setActorEdgeHighlight	high	rood-boi,rood-reverse:429a6a874, upstream spelling vs_battle_setActorEdgeHighlight
 function	BATTLE.PRG	D_800D9B6C	vs_battle_aiCanWalkInDirection	high	F04202
 function	BATTLE.PRG	D_800DBC0C	vs_battle_aiUpdateEngagementApproachBehavior	high	F04206
 function	BATTLE.PRG	func_80069C6C	vs_battle_armDefenseAbilityTimingWindow	high	F00000
@@ -2326,6 +2352,7 @@ function	EFFPURGE,PLG077	func_800FC97C	vs_effects_plg077StretchedClosedRing	high
 function	EFFPURGE,PLG224	func_800FAC78	vs_effects_plg224UpdateLineParticles	high	rood-boi
 function	EFFPURGE,PLG255	func_800FB5B0	vs_effects_plg255UpdateFivePointTrail	high	rood-boi
 function	EFFPURGE,PLG255	func_800FCE78	vs_effects_plg255UpdateLineParticles	high	rood-boi
+function	ENDING	func_800688D4	vs_ending_creditsRippleSin	high	upstream-decomp:8167d7170
 function	ENDING.PRG	func_80069388	vs_ending_creditsApplyRadialVertexFade	high	F02410
 function	ENDING.PRG	func_8006A4D8	vs_ending_creditsFadeOutForSkip	high	F02417
 function	ENDING.PRG	func_8006A888	vs_ending_creditsRunFrames	high	F02420
@@ -2557,6 +2584,10 @@ function	PLG291	func_800FAA74	vs_effects_plg291FivePointTrailDraw	high	rood-boi
 function	PLG300	func_800FA584	vs_effects_plg300TexturedParticlesSetOrigin	high	rood-boi
 function	PLG300	func_800FAD0C	vs_effects_plg300TexturedParticlesSetTarget	high	rood-boi
 function	PLG300	func_800FAF24	vs_effects_plg300TexturedParticlesSetControl	high	rood-boi
+function	SCREFF2.PRG	func_800F986C	vs_effects_drawScreenBlur	high	upstream-decomp:429a6a874
+function	SCREFF2.PRG	func_800F9BC0	vs_effects_setScreenLensDistortion	high	upstream-decomp:429a6a874
+function	SCREFF2.PRG	func_800F9DE8	vs_effects_setScreenEdgeGlow	high	upstream-decomp:429a6a874
+function	SCREFF2.PRG	func_800F9FB8	vs_effects_drawScreenEdgeGlow	high	upstream-decomp:429a6a874
 function	SLUS_010.40	func_80011E40	vs_audio_playbackActivePlaybackFlags	high	F03077
 function	SLUS_010.40	func_80011EBC	vs_audio_playbackMusicVolume	high	F03078
 function	SLUS_010.40	func_80011F08	vs_audio_playbackPackedMusicSampleBankIds	high	F03079
@@ -2734,32 +2765,3 @@ function	SLUS_010.40	func_80048A3C	vs_render_stopClutTransition	high	F03560
 function	SLUS_010.40	func_80048B8C	vs_render_transformClutBase	high	F03562
 function	SLUS_010.40	func_80048E68	vs_render_offsetClutBase	high	F03563
 function	SLUS_010.40	func_80048EC4	vs_render_captureRoomBackgroundColors	high	F03564
-data	BATTLE/BATTLE.PRG	D_800E9090	vs_actors_drawnWeaponAnimationBases	medium	VS-NativePort:G00078
-data	BATTLE/BATTLE.PRG	D_800E909C	vs_actors_sheathedWeaponAnimationBases	medium	VS-NativePort:G00079
-data	BATTLE/BATTLE.PRG	D_800E90C3	vs_actors_motionResultAnimations	medium	VS-NativePort:G00084
-data	BATTLE/BATTLE.PRG	D_800E90C4	vs_actors_motionResultOneAnimationId	medium	VS-NativePort:G00085
-data	BATTLE/BATTLE.PRG	D_800E90C6	vs_actors_hangMotionAnimationId	medium	VS-NativePort:G00086
-data	BATTLE/BATTLE.PRG	D_800E90CC	vs_actors_slowQuadrantMoveAnimations	medium	VS-NativePort:G00087
-data	BATTLE/BATTLE.PRG	D_800E90D0	vs_actors_fastQuadrantMoveAnimations	medium	VS-NativePort:G00088
-data	BATTLE/BATTLE.PRG	D_800E916C	vs_actors_secondarySlotSequences	medium	VS-NativePort:G00089,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800E92DC	vs_actors_drawnWeaponSoundIds	medium	VS-NativePort:G00108,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800E92E8	vs_actors_airTimerEndAnimations	medium	VS-NativePort:G00109,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800E92F0	vs_actors_softLandingAnimations	medium	VS-NativePort:G00110,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800E92F8	vs_actors_hardLandingAnimations	medium	VS-NativePort:G00111,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800E9300	vs_actors_landingRecoveryAnimations	medium	VS-NativePort:G00112
-data	BATTLE/BATTLE.PRG	D_800E9308	vs_actors_renderPassCounter	low	VS-NativePort:G00113
-data	BATTLE/BATTLE.PRG	D_800E9A28	vs_actors_animationEventPoints	medium	VS-NativePort:G00114,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800F2458	vs_actors_modelRenderContext	medium	VS-NativePort:G00399,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800F3C78	vs_actors_skeletonRootMatrix	medium	VS-NativePort:G00401,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800F4438	vs_actors_roomActorScale	medium	VS-NativePort:G00402,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800F49B8	vs_actors_boneMatrixScratch	medium	VS-NativePort:G00422,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800F49DC	vs_actors_lastResolvedSequenceIndex	medium	VS-NativePort:G00424
-data	BATTLE/BATTLE.PRG	D_800F49E0	vs_actors_stateFlagsScratch	medium	VS-NativePort:G00425
-data	BATTLE/BATTLE.PRG	D_800F49F4	vs_actors_platformContactId	medium	VS-NativePort:G00429
-data	BATTLE/BATTLE.PRG	D_800F4B18	vs_actors_isActorUpdateComplete	medium	VS-NativePort:G00435,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800F4B19	vs_actors_pushedGimmickIndex	medium	VS-NativePort:G00436
-function	ENDING	func_800688D4	vs_ending_creditsRippleSin	high	upstream-decomp:8167d7170
-function	SCREFF2.PRG	func_800F986C	vs_effects_drawScreenBlur	high	upstream-decomp:429a6a874
-function	SCREFF2.PRG	func_800F9BC0	vs_effects_setScreenLensDistortion	high	upstream-decomp:429a6a874
-function	SCREFF2.PRG	func_800F9DE8	vs_effects_setScreenEdgeGlow	high	upstream-decomp:429a6a874
-function	SCREFF2.PRG	func_800F9FB8	vs_effects_drawScreenEdgeGlow	high	upstream-decomp:429a6a874

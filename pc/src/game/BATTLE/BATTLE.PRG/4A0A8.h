@@ -173,7 +173,7 @@ void vs_actors_turnActorAtSpeed(int arg0, short arg1, int arg2);
 
 extern short vs_event_roomChangeState;
 extern char vs_battle_textBoxStatuses[];
-extern char D_800F4C08;
+extern char vs_event_isAmbientSoundSuspended;
 extern char vs_event_stopsMusicOnSkip;
 extern char vs_event_skipState;
 extern void* vs_event_scriptBuffer;

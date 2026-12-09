@@ -5,6 +5,8 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 
 const Actor = v.vs_battle_actor;
+const Model = v.D_800F4538_t;
+const Pose = v.D_800F4538_unkC54;
 
 // Describe the actor header using the same view as registration. Snapshot
 // links to the model's own allocations are handled separately.
@@ -16,6 +18,8 @@ export const pc_snapshot_actor_layout: extern struct {
     equipment: [2]usize,
     shape: usize,
     shape_bytes: usize,
+    animation: [9]usize,
+    allegiance: usize,
 } = .{
     .bytes = @sizeOf(Actor),
     .next = @offsetOf(Actor, "next"),
@@ -25,8 +29,37 @@ export const pc_snapshot_actor_layout: extern struct {
         @offsetOf(Actor, "equipmentModels"),
         @offsetOf(Actor, "equipmentModels") + @sizeOf(?*anyopaque),
     },
+    .allegiance = @offsetOf(Actor, "allegiance"),
     .shape = @offsetOf(v.vs_actors_ModelInstance, "model"),
     .shape_bytes = @sizeOf(v.vs_actors_ShpModel),
+    .animation = .{
+        @offsetOf(Model, "ownedSequence"),
+        @offsetOf(Model, "commonSequence"),
+        @offsetOf(Model, "battleSequence"),
+        @offsetOf(Model, "sharedSequences"),
+        @offsetOf(Model, "sharedSequences") + @sizeOf(?*anyopaque),
+        @offsetOf(Model, "sharedSequences") + 2 * @sizeOf(?*anyopaque),
+        @offsetOf(Model, "sharedSequences") + 3 * @sizeOf(?*anyopaque),
+        @offsetOf(Model, "blendPose") + @offsetOf(Pose, "eventScript"),
+        @offsetOf(Model, "pose") + @offsetOf(Pose, "eventScript"),
+    },
+};
+
+const Weapon = @import("views_30DB0").vs_battle_wepModels_t;
+const WeaponOffsets = @import("views_30DB0")._wepModelOffsets;
+
+export const pc_snapshot_weapon_layout: extern struct {
+    bytes: usize,
+    offsets: usize,
+    seq: usize,
+    offsets_header_bytes: usize,
+    common_offsets_bytes: usize,
+} = .{
+    .bytes = @sizeOf(Weapon),
+    .offsets = @offsetOf(Weapon, "offsets"),
+    .seq = @offsetOf(Weapon, "seq"),
+    .offsets_header_bytes = @offsetOf(WeaponOffsets, "polygonsOffset") + @sizeOf(c_int),
+    .common_offsets_bytes = @sizeOf(WeaponOffsets),
 };
 
 /// orig: vs_actors_registerLoadedActor (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
@@ -34,6 +67,7 @@ export const pc_snapshot_actor_layout: extern struct {
 pub fn vs_actors_registerLoadedActor(actor: ?*v.vs_battle_actor, slot: c_int, arg2: c_int, arg3: c_int, arg4: c_int, arg5: c_int) callconv(.c) void {
     comptime {
         _ = &pc_snapshot_actor_layout;
+        _ = &pc_snapshot_weapon_layout;
     }
     _ = c.vs_actors_playActorAnimation(slot, 0, 0, 0);
     c.vs_actors_setActorDisplayFlags(slot, 0x1847);

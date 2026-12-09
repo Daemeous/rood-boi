@@ -93,5 +93,64 @@ static inline int snapshot_heap_list_check(char* arena, char* root, size_t units
     return snapshot_heap_list_transform(arena, root, units, 0, 0, 0, 0);
 }
 
+static inline int snapshot_heap_payload_id(char* field, uintptr_t base, size_t units, int encode, uintptr_t* id)
+{
+    uintptr_t value;
+    memcpy(&value, field, sizeof value);
+    *id = value;
+    if (encode && value) {
+        if (value <= base || (value - base) % VS_HEAP_UNIT)
+            return 0;
+        *id = (value - base) / VS_HEAP_UNIT;
+    }
+    if (*id >= units)
+        return 0;
+    value = encode || !*id ? *id : base + *id * VS_HEAP_UNIT;
+    memcpy(field, &value, sizeof value);
+    return 1;
+}
+
+static inline size_t snapshot_heap_payload_size(const char* arena, const char* free_root, size_t units, uintptr_t id)
+{
+    snapshot_heap_links free_links;
+    memcpy(&free_links, free_root, sizeof free_links);
+    for (size_t index = 0; index < units && index < id;) {
+        const char* header = arena + index * VS_HEAP_UNIT;
+        unsigned size;
+        memcpy(&size, header + offsetof(vs_main_HeapHeader, blockSz), sizeof size);
+        if (!size || size > units - index)
+            return 0;
+        if (index + 1 == free_links.next)
+            memcpy(&free_links, header, sizeof free_links);
+        else if (index + 1 == id)
+            return (size - 1) * VS_HEAP_UNIT;
+        index += size;
+    }
+    return 0;
+}
+
+/* Bytes remaining at an interior pointer into a live allocation. The free
+ * list is in ID form, and has already been checked. An allocation header
+ * or a pointer into a free block has no readable payload. */
+static inline size_t snapshot_heap_payload_remaining(const char* arena, const char* free_root,
+    size_t units, size_t offset)
+{
+    snapshot_heap_links free_links;
+    memcpy(&free_links, free_root, sizeof free_links);
+    for (size_t index = 0; index < units && index * VS_HEAP_UNIT <= offset;) {
+        const char* header = arena + index * VS_HEAP_UNIT;
+        unsigned size;
+        memcpy(&size, header + offsetof(vs_main_HeapHeader, blockSz), sizeof size);
+        if (!size || size > units - index)
+            return 0;
+        if (index + 1 == free_links.next)
+            memcpy(&free_links, header, sizeof free_links);
+        else if ((index + 1) * VS_HEAP_UNIT <= offset && offset < (index + size) * VS_HEAP_UNIT)
+            return (index + size) * VS_HEAP_UNIT - offset;
+        index += size;
+    }
+    return 0;
+}
+
 #undef HEAP_HEAD_ID
 #endif

@@ -53,7 +53,7 @@ vs_content_legacyShpTextureWidth	-	2148475584	4
 vs_content_legacyShpTextureHeight	-	2148475588	4
 vs_actors_sharedSequenceBankTexturePages	-	2148475984	8
 vs_actors_sharedSequenceEntryParams	-	2148485432	128
-D_800F4C08	-	2148486152	1
+vs_event_isAmbientSoundSuspended	-	2148486152	1
 D_800F4E69	-	2148486761	1
 vs_menu_frameworkStateOpened_without_main_menu	-	2148487131	1
 vs_menu_saveLocationId	-	2148486763	1

@@ -52,7 +52,7 @@ def read(path):
             spu = body
         elif tag == CHUNK_LOG:
             log = body
-    return {"vsync": vsync, "code_hash": code_hash, "pointer_size": pointer_size, "memory": memory, "spu": spu,
+    return {"version": version, "vsync": vsync, "code_hash": code_hash, "pointer_size": pointer_size, "memory": memory, "spu": spu,
             "log": log, "stack_address": stack_address}
 
 
@@ -76,6 +76,8 @@ def stack_range(snapshot):
     address = snapshot.get("stack_address")
     if address is not None:
         return address, snapshot["memory"][address]
+    if snapshot["version"] >= 4:
+        return None, b""  # a named-region snapshot can omit the native stack
     # (the arenas and the stack are the chunks in 4..8 GB, ROOD_ARENA_BASE..: the stack is the one that ends highest)
     return max(snapshot["memory"].items(), key=lambda kv: kv[0] + len(kv[1]) if 0x100000000 <= kv[0] < 0x200000000 else -1)
 

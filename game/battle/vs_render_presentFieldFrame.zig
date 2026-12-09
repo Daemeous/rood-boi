@@ -28,7 +28,8 @@ pub fn stepPausePad() bool {
     return (temp_a0 & 0x100) != 0 or v.g.vs_render_isFrameStepPaused().* == 0;
 }
 
-pub fn draw(otag: [*c]c_uint) void {
+// Resolve host drawing hooks after the field wait.
+pub noinline fn draw(otag: [*c]c_uint) void {
     c.vs_main_showFrame(v.g.vs_main_frameBuf().*);
     c.vs_main_commitClut();
 

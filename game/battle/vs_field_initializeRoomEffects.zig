@@ -3,6 +3,21 @@ const psx = @import("common").psx;
 const v = @import("views_2842C");
 const c = @import("c_2842C");
 
+const RoomEffectInstance = v.vs_field_RoomEffectInstance;
+
+export const pc_snapshot_room_effect_layout: extern struct {
+    count: usize,
+    bytes: usize,
+    script_links: [2]usize,
+} = .{
+    .count = @typeInfo(@TypeOf(v.g.vs_field_roomEffectInstances().*)).array.len,
+    .bytes = @sizeOf(RoomEffectInstance),
+    .script_links = .{
+        @offsetOf(RoomEffectInstance, "currentData"),
+        @offsetOf(RoomEffectInstance, "originalData"),
+    },
+};
+
 const RoomEffectCommandHeader = extern struct {
     size: i16,
     opcode: i16,
@@ -16,6 +31,9 @@ fn sectionDRecordSize(cursor: [*]u8) c_int {
 /// orig: vs_field_initializeRoomEffects (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
 /// Walks the room's texture-effect and section D records, filling the entry table and calling each active entry's setup.
 pub fn vs_field_initializeRoomEffects() callconv(.c) void {
+    comptime {
+        _ = &pc_snapshot_room_effect_layout;
+    }
     const sizes = [7]c_int{ 24, 20, 32, 0, 0, 0, 36 };
     const room = v.g.vs_battle_roomData();
 

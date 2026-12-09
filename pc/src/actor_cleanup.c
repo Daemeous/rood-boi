@@ -23,7 +23,7 @@ void vs_battle_aiFreeActorAiState(void* actor);
 
 
 extern unsigned short (*vs_battle_roomNavigationFloorHeights)[32];
-extern unsigned char* D_800F58C0;
+extern unsigned char* vs_battle_roomExitLinks;
 void vs_battle_aiFreeRoomAiState(void);
 
 

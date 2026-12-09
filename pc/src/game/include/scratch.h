@@ -54,7 +54,7 @@ typedef struct {
     unsigned short (*floors)[32];  /* the room's floor grid, vs_battle_roomNavigationFloorHeights (was 0x3BC) */
     unsigned short (*cells)[32];   /* the navigation cells, vs_battle_aiTileFlagMap (was 0x3C0) */
     unsigned char* bitmap;         /* the occupancy bitmap, vs_battle_roomNavigationOccupancy (was 0x3C4) */
-    unsigned char* exits;          /* the room's exit table, D_800F58C0, non-null when the occupancy bitmap is active (was 0x3F4) */
+    unsigned char* exits;          /* the room's exit table, vs_battle_roomExitLinks, non-null when the occupancy bitmap is active (was 0x3F4) */
 } vs_nav_t;
 extern vs_nav_t vs_nav;
 /* The AI movement frame (memory lane S3b): what the movement code reads and keeps between its steps, filled each actor

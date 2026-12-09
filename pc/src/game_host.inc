@@ -47,7 +47,7 @@ static _Unwind_Reason_Code game_frame(struct _Unwind_Context* ctx, void* raw)
     struct game_frames* f = raw;
     uintptr_t ip = _Unwind_GetIP(ctx);
     if (ip >= game_lo && ip < game_hi && !f->live++) f->first = ip;
-    if (_Unwind_GetRegionStart(ctx) == (uintptr_t)vs_main_exec) {
+    if (_Unwind_GetRegionStart(ctx) == (uintptr_t)pc_main_run_phases) {
         f->complete = 1;
         return _URC_END_OF_STACK;
     }

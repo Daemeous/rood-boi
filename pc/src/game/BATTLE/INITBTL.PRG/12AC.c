@@ -66,9 +66,19 @@ static int (*vs_event_skipOpcodeHandlers[])(u_char*, short) = { vs_battle_invali
     vs_battle_invalidOpcode, vs_battle_invalidOpcode, vs_battle_invalidOpcode,
     vs_battle_invalidOpcode, vs_battle_invalidOpcode, vs_event_commandFinishEvent, vs_event_commandFinishEvent };
 
+#ifdef ROOD_PC
+_Static_assert(sizeof(vs_event_skipOpcodeHandlers) / sizeof(*vs_event_skipOpcodeHandlers) == 256,
+    "skip table covers all opcodes");
+
+int (*const* pc_snapshot_skip_opcode_handlers(void))(u_char*, short)
+{
+    return vs_event_skipOpcodeHandlers;
+}
+#endif
+
 void _initScriptFunctionTable(void)
 {
-    D_800F4C08 = 0;
+    vs_event_isAmbientSoundSuspended = 0;
     vs_event_roomChangeState = 0;
     vs_event_scriptBuffer = vs_main_allocHeap(0x1800);
     vs_event_vibrationPatternBuffer = vs_main_allocHeap(0x80);

@@ -196,6 +196,29 @@ void pc_frame_ui_submit(void)
     clear_frame_ui();
 }
 
+/* Visit the live links in a private image of the frame. A populated
+ * marker with a null entry still names packet memory for range queries. */
+int pc_snapshot_draw_book_links(char* image, int (*link)(void*, char*), void* context)
+{
+    __typeof__(book)* frame = (__typeof__(book)*)image;
+    if (frame->marker_count < 0 || frame->marker_count > ITEMS)
+        return 0;
+    for (int i = 0; i < frame->marker_count; i++) {
+        if (!link(context, (char*)&frame->markers[i].packet) ||
+            !link(context, (char*)&frame->markers[i].entry))
+            return 0;
+    }
+    for (int i = 0; i < TABLES; i++)
+        if (!link(context, (char*)&frame->tables[i].base))
+            return 0;
+    for (size_t i = 0; i < sizeof frame->splice_of / sizeof *frame->splice_of; i++) {
+        if (!link(context, (char*)&frame->splice_of[i].at) ||
+            !link(context, (char*)&frame->splice_of[i].head))
+            return 0;
+    }
+    return 1;
+}
+
 #define markers book.markers
 #define marker_count book.marker_count
 #define tables book.tables

@@ -8,7 +8,7 @@ extern unsigned char* vs_battle_aiActorAiStates[];
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
 extern unsigned short (*vs_battle_roomNavigationFloorHeights)[32];
 extern unsigned short (*vs_battle_aiTileFlagMap)[32];
-extern unsigned char *vs_battle_roomNavigationOccupancy, *D_800F58C0;
+extern unsigned char *vs_battle_roomNavigationOccupancy, *vs_battle_roomExitLinks;
 extern unsigned vs_battle_aiSavedMovementRandomState;
 extern unsigned vs_battle_aiMovementLookupWord0, vs_battle_aiMovementLookupWord1, vs_battle_aiMovementLookupWord2;
 extern unsigned char vs_battle_aiDirectionDeltas[8]; /* the eight directions' packed steps (D_800F16EC_t) */
@@ -49,7 +49,7 @@ void pc_actor_scratch(void)
     vs_nav.floors = vs_battle_roomNavigationFloorHeights;
     vs_nav.cells = vs_battle_aiTileFlagMap;
     vs_nav.bitmap = vs_battle_roomNavigationOccupancy;
-    vs_nav.exits = D_800F58C0;
+    vs_nav.exits = vs_battle_roomExitLinks;
     vs_move.randomState = vs_battle_aiSavedMovementRandomState;
     memcpy(vs_move.lookup, &vs_battle_aiMovementLookupWord0, 4);
     memcpy(vs_move.lookup + 4, &vs_battle_aiMovementLookupWord1, 4);

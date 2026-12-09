@@ -150,8 +150,8 @@ glabel vs_battle_aiUpdateRouteGateAvailability
     bgez    $zero, .L800DC650
     or      $a3, $a3, $a1
 .L800DC674:
-    lui     $a1, %hi(D_800F58C0)
-    lw      $a1, %lo(D_800F58C0)($a1)
+    lui     $a1, %hi(vs_battle_roomExitLinks)
+    lw      $a1, %lo(vs_battle_roomExitLinks)($a1)
     lui     $t0, %hi(vs_battle_roomNavigationRouteGates)
     lw      $t0, %lo(vs_battle_roomNavigationRouteGates)($t0)
     addu    $a0, $zero, $zero

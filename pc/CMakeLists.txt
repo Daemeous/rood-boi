@@ -175,7 +175,7 @@ target_compile_options(particles_probe PRIVATE -Wall -Wextra -Werror)
 add_test(NAME particles_probe COMMAND particles_probe ${CMAKE_CURRENT_SOURCE_DIR}/assets/emitters)
 
 # Modern menus: the shell's navigation (pc/src/ui/ui_shell.cpp) without the game.
-add_executable(ui_shell_probe tests/ui_shell_probe.cpp src/ui/ui_shell.cpp src/ui/ui_loot.cpp src/ui/ui_workshop.cpp
+add_executable(ui_shell_probe tests/ui_shell_probe.cpp src/ui/ui_shell.cpp src/ui/ui_shell_state.cpp src/ui/ui_loot.cpp src/ui/ui_workshop.cpp
     src/ui/ui_map.cpp
     src/ui/ui_data.cpp src/ui/data_plan.c src/ui/ui_container.cpp
     src/ui/ui_manual.cpp src/ui/manual_parse.c

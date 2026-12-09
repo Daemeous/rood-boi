@@ -531,8 +531,8 @@ glabel vs_battle_aiFreeRoomAiState
     sw      $zero, %lo(vs_battle_roomNavigationFloorHeights)($at)
     lui     $at, %hi(vs_battle_aiTileFlagMap)
     sw      $zero, %lo(vs_battle_aiTileFlagMap)($at)
-    lui     $at, %hi(D_800F58C0)
-    sw      $zero, %lo(D_800F58C0)($at)
+    lui     $at, %hi(vs_battle_roomExitLinks)
+    sw      $zero, %lo(vs_battle_roomExitLinks)($at)
     lui     $a0, %hi(vs_battle_aiRoomAiState)
     lw      $a0, %lo(vs_battle_aiRoomAiState)($a0)
     jal     vs_main_freeHeap
@@ -555,8 +555,8 @@ glabel vs_battle_aiInitializeRoomAiMap
     sw      $ra, 0x18($sp)
     jal     vs_field_roomAuxiliaryData
     sw      $s4, 0x24($sp)
-    lui     $at, %hi(D_800F58C0)
-    sw      $v0, %lo(D_800F58C0)($at)
+    lui     $at, %hi(vs_battle_roomExitLinks)
+    sw      $v0, %lo(vs_battle_roomExitLinks)($at)
     addiu   $v0, $v0, 0x400
     lui     $at, %hi(vs_battle_roomNavigationPatrolRoutes)
     sw      $v0, %lo(vs_battle_roomNavigationPatrolRoutes)($at)
@@ -671,8 +671,8 @@ glabel vs_battle_aiInitializeRoomAiMap
     addiu   $s3, $s3, 0x2
     jal     vs_battle_aiBuildAiTerrainHeightsWithWorkspace
     nop
-    lui     $a1, %hi(D_800F58C0)
-    lw      $a1, %lo(D_800F58C0)($a1)
+    lui     $a1, %hi(vs_battle_roomExitLinks)
+    lw      $a1, %lo(vs_battle_roomExitLinks)($a1)
     lui     $v1, %hi(vs_battle_roomNavigationSettings)
     lw      $v1, %lo(vs_battle_roomNavigationSettings)($v1)
     bnez    $a1, .L800E71A4

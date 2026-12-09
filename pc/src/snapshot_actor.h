@@ -5,6 +5,7 @@
 #include "snapshot_heap.h"
 
 #define SNAPSHOT_ACTOR_SLOTS 16
+#define SNAPSHOT_ACTOR_ANIMATION_LINKS 9
 
 typedef struct {
     size_t bytes;
@@ -14,29 +15,14 @@ typedef struct {
     size_t equipment[2];
     size_t shape;
     size_t shape_bytes;
+    size_t animation[SNAPSHOT_ACTOR_ANIMATION_LINKS];
+    size_t allegiance;
 } snapshot_actor_layout;
 
 typedef struct {
     uintptr_t id;
     size_t bytes;
 } snapshot_actor_allocation;
-
-static inline int snapshot_actor_id(char* field, uintptr_t base, size_t units, int encode, uintptr_t* id)
-{
-    uintptr_t value;
-    memcpy(&value, field, sizeof value);
-    *id = value;
-    if (encode && value) {
-        if (value <= base || (value - base) % VS_HEAP_UNIT)
-            return 0;
-        *id = (value - base) / VS_HEAP_UNIT;
-    }
-    if (*id >= units)
-        return 0;
-    value = encode || !*id ? *id : base + *id * VS_HEAP_UNIT;
-    memcpy(field, &value, sizeof value);
-    return 1;
-}
 
 static inline int snapshot_actor_relative(char* field, uintptr_t base, size_t bytes, int encode)
 {
@@ -57,23 +43,30 @@ static inline int snapshot_actor_relative(char* field, uintptr_t base, size_t by
     return 1;
 }
 
-static inline size_t snapshot_shape_allocation(const char* arena, const char* free_root, size_t units, uintptr_t id)
+/* Battle actors embed this record, while menu previews allocate it separately. */
+static inline int snapshot_actor_model_data(char* arena, const char* free_root, size_t units,
+    uintptr_t base, char* model, size_t bytes, snapshot_actor_layout layout, int full, int encode)
 {
-    snapshot_heap_links free_links;
-    memcpy(&free_links, free_root, sizeof free_links);
-    for (size_t index = 0; index < units && index < id;) {
-        const char* header = arena + index * VS_HEAP_UNIT;
-        unsigned size;
-        memcpy(&size, header + offsetof(vs_main_HeapHeader, blockSz), sizeof size);
-        if (!size || size > units - index)
+    if (bytes < layout.shape + sizeof(uintptr_t))
+        return 0;
+
+    /* SHP payloads already keep their sections as relative file offsets. */
+    uintptr_t id;
+    if (!snapshot_heap_payload_id(model + layout.shape, base, units, encode, &id) ||
+        (id && snapshot_heap_payload_size(arena, free_root, units, id) < layout.shape_bytes))
+        return 0;
+    if (!full)
+        return 1;
+
+    /* Animation sequences may be shared between actors. Their pose event
+     * cursors can be unaligned and can outlive the sequence after a swap. */
+    for (size_t i = 0; i < SNAPSHOT_ACTOR_ANIMATION_LINKS; i++) {
+        size_t link = layout.animation[i];
+        if (bytes < link + sizeof(uintptr_t) ||
+            !snapshot_actor_relative(model + link, base, units * VS_HEAP_UNIT, encode))
             return 0;
-        if (index + 1 == free_links.next)
-            memcpy(&free_links, header, sizeof free_links);
-        else if (index + 1 == id)
-            return (size - 1) * VS_HEAP_UNIT;
-        index += size;
     }
-    return 0;
+    return 1;
 }
 
 static inline int snapshot_actor_model(char* arena, const char* free_root, size_t units,
@@ -91,13 +84,12 @@ static inline int snapshot_actor_model(char* arena, const char* free_root, size_
     if (!model)
         return 1;
     size_t offset = model - start;
-    if (object.bytes - offset < layout.shape + sizeof(uintptr_t))
-        return 0;
 
-    /* SHP payloads already keep their sections as relative file offsets. */
-    uintptr_t id;
-    return snapshot_actor_id(actor + offset + layout.shape, base, units, encode, &id)
-        && (!id || snapshot_shape_allocation(arena, free_root, units, id) >= layout.shape_bytes);
+    /* An auxiliary actor holds the instance and eight matrices. */
+    uint16_t allegiance;
+    memcpy(&allegiance, actor + layout.allegiance, sizeof allegiance);
+    return snapshot_actor_model_data(arena, free_root, units, base, actor + offset,
+        object.bytes - offset, layout, !(allegiance & 0x10), encode);
 }
 
 /* The roster and player root may alias the same actor allocation. The model,
@@ -112,7 +104,7 @@ static inline int snapshot_actor_links(char* arena, const char* free_root, char*
     for (size_t i = 0; i <= SNAPSHOT_ACTOR_SLOTS; i++) {
         char* field = i == SNAPSHOT_ACTOR_SLOTS ? player : roster + i * sizeof(uintptr_t);
         uintptr_t id;
-        if (!snapshot_actor_id(field, base, units, encode, &id))
+        if (!snapshot_heap_payload_id(field, base, units, encode, &id))
             return 0;
         if (!id)
             continue;
@@ -150,7 +142,7 @@ static inline int snapshot_actor_links(char* arena, const char* free_root, char*
         char* actor = arena + offset;
         uintptr_t next;
         if (actors[i].bytes < layout.bytes ||
-            !snapshot_actor_id(actor + layout.next, base, units, encode, &next))
+            !snapshot_heap_payload_id(actor + layout.next, base, units, encode, &next))
             return 0;
         if (next) {
             size_t j = 0;

@@ -31,6 +31,13 @@ typedef struct {
 } _itemsText_t;
 
 static char* _itemsText;
+
+#ifdef ROOD_PC
+void* pc_snapshot_inventory_menu_text(void)
+{
+    return &_itemsText;
+}
+#endif
 static int _selectedItemRow;
 static u_char state;
 static char _menuRowCount;

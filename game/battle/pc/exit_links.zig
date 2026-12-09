@@ -4,7 +4,7 @@ const v = @import("views_navigation");
 
 /// orig: vs_battle_aiUpdateRouteGateAvailability (pc/src/navigation.c)
 /// Clears the 0x8000/0x80000000 "closed" flags of the navigation table's links
-/// (0x100 words at D_800F58C0) whose room exit is active: the exits are the
+/// (0x100 words at vs_battle_roomExitLinks) whose room exit is active: the exits are the
 /// records vs_field_collectMovingPlatformPositions fills (halfword 3 of each is a bit number), and each
 /// link word is matched against the eight tile words at vs_battle_roomNavigationRouteGates. The
 /// oracle keeps the PS1 registers' mutation across iterations: `bit0` and
@@ -22,10 +22,10 @@ pub fn enableExitLinks() callconv(.c) void {
     while (k >= 0) : (k -%= 1) {
         active |= @as(c_uint, 1) << @as(u5, @intCast(records[@intCast(k)][3] & 31));
     }
-    if (v.g.D_800F58C0().* == null) return;
+    if (v.g.vs_battle_roomExitLinks().* == null) return;
     var one: c_uint = 0;
     var one_known = false;
-    const area_links: *align(1) [256]u32 = @ptrCast(v.g.D_800F58C0().*.?);
+    const area_links: *align(1) [256]u32 = @ptrCast(v.g.vs_battle_roomExitLinks().*.?);
     for (area_links, 0..) |*entry, index| {
         var value = entry.*;
         if (value & 0x04000400 != 0) {

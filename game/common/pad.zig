@@ -8,7 +8,7 @@ pub const Nav = extern struct {
     floors: ?[*][32]u16, // the floor grid (vs_battle_roomNavigationFloorHeights)
     cells: ?[*][32]u16, // the navigation cells (vs_battle_aiTileFlagMap)
     bitmap: ?[*]u8, // the occupancy bitmap (vs_battle_roomNavigationOccupancy)
-    exits: ?[*]u8, // the room's exit table (D_800F58C0); non-null when the bitmap is active
+    exits: ?[*]u8, // the room's exit table (vs_battle_roomExitLinks); non-null when the bitmap is active
 };
 /// The AI state of actor `id`, unchecked as the pad's table was (a slot past the 17 reads on).
 pub inline fn aiState(id: anytype) ?*anyopaque {

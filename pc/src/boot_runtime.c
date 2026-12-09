@@ -29,6 +29,7 @@
 /* snapshot.c: the host resumes the game's saved field continuation after sampling input. */
 extern void pc_snapshot_run_fields(void (*start_game)(void)) __attribute__((weak));
 extern void pc_game_exec(void) __attribute__((weak));
+extern void pc_snapshot_boot_mapping(uintptr_t*, uintptr_t*) __attribute__((weak));
 /* engine_host.c (build_boot.py --engine-library only): load the engine
  * library before the first call into it; reload it at a vsync. */
 extern void pc_engine_start(void) __attribute__((weak));
@@ -986,23 +987,19 @@ static LONG WINAPI pc_exception(EXCEPTION_POINTERS* info)
     pc_dump_stack(0);
     _exit(3);
 }
-/* Reserved in main before the window. At ROOD_STACK_BASE (psx_types.h) when it
- * is free: a save state (snapshot.c) holds the game's stack and resumes it in
- * a new process, where every saved frame pointer and return address must mean
- * the same; elsewhere (taken) only resuming in a new process is lost. Host
- * statics (.data.rood_host): a snapshot of this unit's state must not carry
- * another process's. */
+/* A legacy save needs the address recorded in the file. A field resume can
+ * let the operating system choose. The mapping belongs to the current host. */
 static char* game_stack __attribute__((section(".data.rood_host"))) = NULL;
 static int game_stack_fixed __attribute__((section(".data.rood_host"))) = 0;
 static const size_t game_stack_size = ROOD_STACK_SIZE;
-static int reserve_game_stack(void)
+static int reserve_game_stack(uintptr_t address)
 {
-    game_stack = VirtualAlloc((void*)(uintptr_t)ROOD_STACK_BASE, game_stack_size, MEM_RESERVE | MEM_COMMIT,
+    game_stack = VirtualAlloc((void*)address, game_stack_size, MEM_RESERVE | MEM_COMMIT,
         PAGE_READWRITE);
-    game_stack_fixed = game_stack == (char*)(uintptr_t)ROOD_STACK_BASE;
-    if (!game_stack_fixed)
+    game_stack_fixed = game_stack == (char*)address;
+    if (address && !game_stack_fixed)
         fprintf(stderr, "[snapshot] game stack: 0x%llx is taken; save states load only in this session\n",
-            (unsigned long long)ROOD_STACK_BASE);
+            (unsigned long long)address);
     if (!game_stack)
         game_stack = VirtualAlloc(NULL, game_stack_size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     return game_stack != NULL;
@@ -1050,30 +1047,33 @@ static void run_game_on_low_stack(void)
 /* The switch between the host and the game's stack: host state (the registers and stack addresses of this process), not the
  * game's, so not in a save state or its hash. */
 static ucontext_t game_context __attribute__((section(".data.rood_host"))), host_context __attribute__((section(".data.rood_host")));
-/* The game's stack at a fixed address (both word sizes), reserved in main
- * before the window: a save state (snapshot.c) holds the game's stack and
- * resumes it in a new process, where every saved frame pointer and return
- * address must mean the same. Elsewhere (taken) only snapshots are lost. */
+/* Reserve a stack before the window. Legacy resumes require the recorded
+ * address. Field resumes can use a fresh address chosen by the system. */
 #define GAME_STACK_SIZE ROOD_STACK_SIZE
-static char* game_stack;
-static int game_stack_fixed;
-static void reserve_game_stack(void)
+/* The destination process owns this mapping even after guest state is installed. */
+static char* game_stack __attribute__((section(".data.rood_host"))) = NULL;
+static int game_stack_fixed __attribute__((section(".data.rood_host"))) = 0;
+static void reserve_game_stack(uintptr_t address)
 {
-    void* p = mmap((void*)(uintptr_t)ROOD_STACK_BASE, GAME_STACK_SIZE, PROT_READ | PROT_WRITE,
-        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
-    if (p != MAP_FAILED && (uintptr_t)p == ROOD_STACK_BASE) {
+    void* p = mmap((void*)address, GAME_STACK_SIZE, PROT_READ | PROT_WRITE,
+        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
+    if (p != MAP_FAILED && (!address || (uintptr_t)p == address)) {
         game_stack = p;
         game_stack_fixed = 1;
         return;
     }
     if (p != MAP_FAILED)
         munmap(p, GAME_STACK_SIZE); /* an old kernel's hint, not the address */
-    fprintf(stderr, "[snapshot] game stack: 0x%llx is taken; save states are off\n", (unsigned long long)ROOD_STACK_BASE);
+    if (!address) {
+        perror("game stack");
+        exit(1);
+    }
+    fprintf(stderr, "[snapshot] game stack: 0x%llx is taken; save states are off\n", (unsigned long long)address);
     FILE* maps = fopen("/proc/self/maps", "r"); /* by what */
     char line[512];
     while (maps && fgets(line, sizeof line, maps)) {
         unsigned long lo, hi;
-        if (sscanf(line, "%lx-%lx", &lo, &hi) == 2 && lo < ROOD_STACK_BASE + GAME_STACK_SIZE && hi > ROOD_STACK_BASE)
+        if (sscanf(line, "%lx-%lx", &lo, &hi) == 2 && lo < address + GAME_STACK_SIZE && hi > address)
             fprintf(stderr, "[snapshot]   %s", line);
     }
     if (maps)
@@ -1086,7 +1086,7 @@ static void reserve_game_stack(void)
     }
     game_stack = p;
 }
-/* snapshot.c: the stack's range (NULL when it is not at its fixed address). */
+/* snapshot.c: the stack mapping that can be used for save states. */
 char* pc_game_stack(size_t* size)
 {
     *size = GAME_STACK_SIZE;
@@ -1114,17 +1114,24 @@ static void run_game_on_low_stack(void)
 /* Guest memory at its PS1 addresses (RAM, scratchpad, the I/O page); NULL
  * when a range is taken. */
 /* The port arena's place, for game/common/port_arena.zig (the one definition is psx_types.h's). */
-const uintptr_t rood_port_base = ROOD_PORT_BASE;
+uintptr_t pc_game_arena_base __attribute__((section(".data.rood_host"))) = ROOD_ARENA_BASE;
+uintptr_t rood_port_base __attribute__((section(".data.rood_host"))) = ROOD_ARENA_BASE + 0x100000;
 const unsigned rood_port_size = ROOD_PORT_SIZE;
 
-static void* map_fixed(uintptr_t address, size_t size)
+static void* map_guest_arena(uintptr_t address, size_t size)
 {
 #ifdef _WIN32
     return VirtualAlloc((void*)address, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 #else
     void* p = mmap((void*)address, size, PROT_READ | PROT_WRITE,
-        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-    return p == MAP_FAILED ? NULL : p;
+        MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
+    if (p == MAP_FAILED)
+        return NULL;
+    if (address && (uintptr_t)p != address) {
+        munmap(p, size);
+        return NULL;
+    }
+    return p;
 #endif
 }
 int main(int argc, char** argv)
@@ -1191,24 +1198,27 @@ int main(int argc, char** argv)
         fprintf(stderr, "this checkpoint dumps the picture the renderer draws: pass --window (ROOD_HEADLESS=egl or xvfb needs no display)\n");
         return 1;
     }
-    /* Guest memory first: the window's graphics driver (Vulkan and its
-     * layers especially) maps memory of its own, which must not land in the
-     * guest's fixed ranges. */
-    void* arenas = map_fixed(ROOD_ARENA_BASE, ROOD_ARENA_SIZE);
+    /* Reserve the game memory before the graphics driver maps its own. */
+    uintptr_t arena_address = ROOD_ARENA_BASE, stack_address = ROOD_STACK_BASE;
+    if (pc_snapshot_boot_mapping)
+        pc_snapshot_boot_mapping(&arena_address, &stack_address);
+    void* arenas = map_guest_arena(arena_address, ROOD_ARENA_SIZE);
     if (!arenas) {
         perror("guest mapping");
         return 1;
     }
+    pc_game_arena_base = (uintptr_t)arenas;
+    rood_port_base = ROOD_PORT_BASE;
 #ifdef _WIN32
-    if (!reserve_game_stack()) {
+    if (!reserve_game_stack(stack_address)) {
         fprintf(stderr, "game stack: no free range\n");
         return 1;
     }
 #else
-    reserve_game_stack();
+    reserve_game_stack(stack_address);
 #endif
     if (pc_engine_start)
-        pc_engine_start(); /* the engine library, once the fixed ranges are taken */
+        pc_engine_start(); /* the engine library, once the game ranges are mapped */
     if (studio_app) {
         window = 1;
         extern int pc_studio_app_window(int*, int*) __attribute__((weak));

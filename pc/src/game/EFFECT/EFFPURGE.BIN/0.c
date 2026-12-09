@@ -507,7 +507,7 @@ static void _configurePlg(void)
     /* PLG addresses are overlay-relative: a shared address is not a shared
      * function. build_boot.py generates the native entry for each one. */
     for (i = 0; i < count; ++i) {
-        extern void* pc_plg_entry_points[];
+        extern void* const pc_plg_entry_points[];
         extern void pc_effect_plugin_unimplemented(unsigned);
         void* entry = pc_plg_entry_points[firstindex + i];
         if (entry == NULL) {
