@@ -184,7 +184,7 @@ void pc_encounter_room_loaded(void)
     _zoneContext.mpdEnemyCount = n;
 
     /* No memory of this room's enemies: fresh positions, none defeated. */
-    vs_main_bzero(D_80061078[vs_state_currentRoomStateSlot].actorStates, sizeof D_80061078[vs_state_currentRoomStateSlot].actorStates);
+    vs_main_bzero(vs_state_recentRoomEnemyStates[vs_state_currentRoomStateSlot].actorStates, sizeof vs_state_recentRoomEnemyStates[vs_state_currentRoomStateSlot].actorStates);
 
     if (lab.seeded)
         seed_random(lab.seed);
@@ -209,7 +209,7 @@ void pc_encounter_room_spawned(void)
         return;
     lab_slots = actor_slots() & ~slots_before;
     for (i = 0; i < 16; ++i)
-        if ((lab_slots & (1 << i)) && vs_battle_actors[i]->unk1C == 0x10)
+        if ((lab_slots & (1 << i)) && vs_battle_actors[i]->allegiance == 0x10)
             lab_slots &= ~(1 << i); /* objects */
     sprintf(line, "[encounter] spawned in slots 0x%04X", lab_slots);
     pc_log(line);
@@ -285,7 +285,7 @@ int pc_fight_snapshot(char* out, int size)
     for (i = 0; i < 16; ++i) {
         vs_battle_actor* a = vs_battle_actors[i];
         vs_battle_actor2* s;
-        if (a == NULL || a->unk1C == 0x10 || (s = psx_get(a->unk3C)) == NULL) {
+        if (a == NULL || a->allegiance == 0x10 || (s = psx_get(a->stats)) == NULL) {
             trace_seen[i] = NULL;
             continue;
         }
@@ -295,8 +295,8 @@ int pc_fight_snapshot(char* out, int size)
             out[used - 1] == '[' ? "" : ",", i, s->currentHP, s->maxHP, s->currentMP, s->maxMP, s->risk,
             s->totalStrength, s->totalIntelligence, s->totalAgility, s->statuses, a->weaponDrawn, a->defeated);
         if (vs_actors_actorRecords[i] != NULL)
-            used += sprintf(out + used, ",\"pos\":[%d,%d,%d]", vs_actors_actorRecords[i]->unk0.position.vx,
-                vs_actors_actorRecords[i]->unk0.position.vy, vs_actors_actorRecords[i]->unk0.position.vz);
+            used += sprintf(out + used, ",\"pos\":[%d,%d,%d]", vs_actors_actorRecords[i]->instance.position.vx,
+                vs_actors_actorRecords[i]->instance.position.vy, vs_actors_actorRecords[i]->instance.position.vz);
         if (trace_seen[i] != a) {
             used += hex_name(out + used, s->name);
             trace_seen[i] = a;
@@ -394,7 +394,7 @@ int pc_ashley_setup(int profile, const int stats[5], char* out, int size)
     for (i = 0; i < 5; ++i)
         if (stats[i] < 0 || stats[i] > 999)
             return 0;
-    if (vs_battle_actors[0] == NULL || (s = psx_get(vs_battle_actors[0]->unk3C)) == NULL)
+    if (vs_battle_actors[0] == NULL || (s = psx_get(vs_battle_actors[0]->stats)) == NULL)
         return sprintf(out, "{\"applied\":false,\"why\":\"Ashley is not in the field\"}");
     learned = 0;
     if (profile > 0) {
