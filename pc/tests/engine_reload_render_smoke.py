@@ -6,8 +6,8 @@
 The reload drains the renderer thread and ends it before the library is unloaded (the thread runs in it); the library loaded next starts its own at
 its first use. Per scene (a fight, the original menu open) a game reloads in the middle and another never does, and 90 vsyncs later:
 - the game state (RPC snapshot hash) is the same and the picture is the same;
-- positive control: a library built with an edit the picture shows (perspective-correct texturing off: gpu_hw.c's
-  ROOD_DRAW_PERSPECTIVE_DEFAULT=0) shows it after the reload, so the equal pictures above are not an equal blank.
+- positive control: an edited library forces affine texturing when the renderer consumes the draw settings.
+  The picture changes after the reload.
 Then 10 reloads in a row: every one goes through, no crash, the resident memory does not grow by more than LEAK_LIMIT MB each, and
 every reload ended one thread and started the next (the game log).
 """
@@ -37,13 +37,23 @@ check = base.check
 
 
 def edited_library(work):
-    """The library with gpu_hw.c compiled with ROOD_DRAW_PERSPECTIVE_DEFAULT=0 (the manifest's command and link, as the reload smoke's note build)."""
+    """Build a library that forces the renderer's perspective setting off."""
     manifest = json.loads((DEV / "engine_library.json").read_text())
     unit = next(u for u in manifest["units"] if u["object"].endswith("/gpu_hw.o"))
     obj = work / "gpu_hw_edit.o"
     command = list(unit["command"])
     command[command.index("-o") + 1] = str(obj)
-    subprocess.run(command + ["-DROOD_DRAW_PERSPECTIVE_DEFAULT=0"], cwd=ROOT, check=True)
+    source = ROOT / "pc/src/gpu_hw.c"
+    private = work / source.name
+    text = source.read_text()
+    setting = "pc_hw_draw_perspective = v[0],"
+    if text.count(setting) != 1:
+        raise RuntimeError("renderer perspective setting assignment changed")
+    private.write_text(text.replace(setting, "pc_hw_draw_perspective = 0,"))
+    command = [str(private) if a in (str(source), str(source.relative_to(ROOT))) else a for a in command]
+    if str(private) not in command:
+        raise RuntimeError("engine build command does not compile gpu_hw.c")
+    subprocess.run(command + ["-I", str(source.parent)], cwd=ROOT, check=True)
     link = [str(obj) if a == unit["object"] or a == str(ROOT / unit["object"]) else a for a in manifest["link"]]
     library = work / "librood_engine.edit.so"
     link[-1] = str(library)
@@ -57,7 +67,9 @@ def launch(work, name, card, mode):
     env = dict(checkpoints._base_env(work), ROOD_ENGINE_LIBRARY=str(library), ROOD_RENDER_THREAD=str(mode),
                ROOD_SETTINGS=str(work / f"{name}.ini"), ROOD_CARD1=str(card), ROOD_CARD2=str(work / "card2.mcd"),
                ROOD_PLUGINS=str(work / "plugins"), ROOD_PLUGIN_DATA=str(work / "plugin_data"))
-    (work / f"{name}.ini").write_text("qol_skip_charging 0\nui_menus 0\ninterpolate 1\npresent_rate 4\n")
+    (work / f"{name}.ini").write_text(
+        "qol_skip_charging 0\nui_menus 0\ninterpolate 1\npresent_rate 4\nperspective_textures 1\n"
+    )
     game = checkpoints.launch_at("save_room", card=card, fast=True, socket_path=f"/tmp/rood-reload-{os.getpid()}-{name}.sock",
                                  log=work / f"{name}.log", extra_env=env)
     return game, library

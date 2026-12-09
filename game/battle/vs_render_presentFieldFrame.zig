@@ -45,18 +45,3 @@ pub noinline fn draw(otag: [*c]c_uint) void {
     // ROOD_PC: frame-complete notification to the host.
     c.pc_battle_frame_complete();
 }
-
-/// orig: vs_render_presentFieldFrame (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// The room teardown draws this frame before it can release the room's buffers.
-pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
-    prepare();
-    const elapsed = c.vs_main_gametimeUpdate(v.g.vs_gametime_tickspeed().*);
-    if (v.g.vs_render_isFrameStepPaused().* != 0) {
-        while (true) {
-            _ = c.vs_main_gametimeUpdate(2);
-            if (stepPausePad()) break;
-        }
-    }
-    draw(otag);
-    return elapsed;
-}

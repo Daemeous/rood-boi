@@ -63,19 +63,3 @@ pub fn complete(actor: *v.vs_battle_actor, actorId: c_int) void {
     _ = c.vs_battle_aiCreateActorAiState(@ptrCast(actor), -1);
     c.vs_actors_setActorDisplayFlags(index, 0x1846);
 }
-
-/// orig: vs_actors_createAuxiliaryActor (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Slot 0xFF takes the first free of 2..15 (none: vs_main_nop10(0x86) and null). An empty slot gets a cleared heap
-/// actor (its stats and model block inside it, unk18 0xFE, allegiance 0x10), a model request (object data type 6,
-/// the flags with unk0_8 cut to its low bit, variant from its high nibble, actorId and its high byte, the
-/// material), waits for the object data queue, then is set up (vs_actors_buildPlaceholderActorStats, vs_battle_aiCreateActorAiState, vs_actors_setActorDisplayFlags).
-/// Returns the new actor, or null for a slot already in use.
-pub fn vs_actors_createAuxiliaryActor(slot: c_int, actorId: c_int, flags: ?*v.vs_battle_objectData_flags, material: c_int, _: c_int) callconv(.c) ?*v.vs_battle_actor {
-    const actor = queue(slot, actorId, flags, material) orelse return null;
-    while (c.vs_battle_getEmptyObjectDataSlot() != 0) {
-        _ = c.vs_battle_processObjectDataQueue();
-        _ = c.vs_main_gametimeUpdate(0);
-    }
-    complete(actor, actorId);
-    return actor;
-}

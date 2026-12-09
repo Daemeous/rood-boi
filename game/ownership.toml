@@ -49,18 +49,14 @@ types = ["vs_battle_textBox", "vs_battle_stringContext_t", "vs_action_t"]
 globals = ["vs_menu_sceneNotificationBuffer", "vs_menu_sceneNotificationTimer", "D_800F4E69", "vs_battle_stringContext", "vs_main_actions",
            "vs_battle_menuStrings", "vs_battle_textBoxes", "vs_battle_doorStrings"]
 
-# Battle's main loop and its per-frame function sit at the vsync, where snapshots, rewind and the hot-reload
-# host cut the stack. The development host's Zig below them is a reloadable library: a saved or rewound stack
-# must not hold return addresses into it (game_host.inc). So these two are resident: in the development build
-# they stay in the host's own object, and call the library through the routes below them, which return before
-# the vsync.
+# Keep the battle loop resident so snapshots and rewind can resume its stack
+# across a reload of the development host's Zig library.
 [subsystem.battle_frame]
 overlay = "battle"
 unit = "pc/src/game/BATTLE/BATTLE.PRG/146C.c"
 resident = true
 functions = [
     { addr = 0x800798A4, name = "vs_battle_exec", zig = "battle_exec.battleExec" },  # battle's main loop
-    { addr = 0x8007629C, name = "vs_render_presentFieldFrame", zig = "vs_render_presentFieldFrame.vs_render_presentFieldFrame" },
 ]
 
 # Eleven functions, one Zig module each.
@@ -310,7 +306,6 @@ functions = [
     { addr = 0x80075554, name = "vs_actors_executeQueuedActorCommands", zig = "actor_commands.vs_actors_executeQueuedActorCommands" },
     { addr = 0x800760CC, name = "vs_render_configureFieldDisplay", zig = "vs_render_configureFieldDisplay.vs_render_configureFieldDisplay" },
     { addr = 0x8007647C, name = "vs_actors_buildPlaceholderActorStats", zig = "vs_actors_buildPlaceholderActorStats.vs_actors_buildPlaceholderActorStats" },
-    { addr = 0x800765B0, name = "vs_actors_createAuxiliaryActor", zig = "vs_actors_createAuxiliaryActor.vs_actors_createAuxiliaryActor" },
     { addr = 0x80076784, name = "vs_actors_applyActorInitialStats", zig = "vs_actors_applyActorInitialStats.vs_actors_applyActorInitialStats" },
     { addr = 0x80076D50, name = "vs_actors_initializeActorDefaults", zig = "vs_actors_initializeActorDefaults.vs_actors_initializeActorDefaults" },
     { addr = 0x80076F24, name = "vs_actors_initializeActorFromTemplate", zig = "vs_actors_initializeActorFromTemplate.vs_actors_initializeActorFromTemplate" },
@@ -320,7 +315,6 @@ functions = [
     { addr = 0x800771E0, name = "vs_actors_queueActorWeaponSequenceLoad", zig = "vs_actors_queueActorWeaponSequenceLoad.vs_actors_queueActorWeaponSequenceLoad" },
     { addr = 0x80077240, name = "vs_actors_allocateActorWithEquipment", zig = "vs_actors_allocateActorWithEquipment.vs_actors_allocateActorWithEquipment" },
     { addr = 0x800773BC, name = "vs_actors_registerLoadedActor", zig = "vs_actors_registerLoadedActor.vs_actors_registerLoadedActor" },
-    { addr = 0x800774FC, name = "vs_actors_createActorWithEquipment", zig = "vs_actors_createActorWithEquipment.vs_actors_createActorWithEquipment" },
     { addr = 0x800775C0, name = "vs_actors_spawnRoomEnemy", zig = "vs_actors_spawnRoomEnemy.vs_actors_spawnRoomEnemy" },
     { addr = 0x80077DF0, name = "_isLookAtAtDestination", zig = "is_look_at_at_destination.isLookAtAtDestination" },
     { addr = 0x80077EC4, name = "vs_field_resetCameraToAshley", zig = "vs_field_resetCameraToAshley.vs_field_resetCameraToAshley" },

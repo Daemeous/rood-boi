@@ -9849,18 +9849,6 @@ int vs_main_loadMusicSlot(int id, int targetSlot)
     return 0;
 }
 
-static int _loadMusicIntoFreeSlot(int id)
-{
-    int i;
-
-    for (i = 0; i < 4; ++i) {
-        if (vs_main_soundData.musicData[i] == 0) {
-            return vs_main_loadMusicSlot(id, i + 1);
-        }
-    }
-    return 0;
-}
-
 int vs_main_clearMusicLoadSlot(u_int slot)
 {
     if ((slot - 1) < 4) {
@@ -9894,32 +9882,6 @@ int vs_main_clearMusicLoadQueue(void)
         ret |= vs_main_clearMusicLoadSlot(++i);
     } while (i < 4);
 
-    return ret;
-}
-
-int vs_main_loadAndWaitMusicSlot(int id, int targetSlot)
-{
-    int ret;
-
-    ret = vs_main_loadMusicSlot(id, targetSlot);
-    if (ret != 0) {
-        while (vs_main_clearMusicLoadSlot(targetSlot) != 0) {
-            vs_main_gametimeUpdate(0);
-        }
-    }
-    return ret;
-}
-
-static int _loadMusicIntoFreeSlotAndClearQueue(int id)
-{
-    int ret;
-
-    ret = _loadMusicIntoFreeSlot(id);
-    if (ret != 0) {
-        while (vs_main_clearMusicLoadQueue() != 0) {
-            vs_main_gametimeUpdate(0);
-        }
-    }
     return ret;
 }
 
@@ -10336,18 +10298,6 @@ int vs_main_loadSfxSlot(int id, u_int slot)
     return 0;
 }
 
-static int _loadSfx(int id)
-{
-    int i;
-
-    for (i = 0; i < 3; ++i) {
-        if (vs_main_soundData.sfxData[i] == NULL) {
-            return vs_main_loadSfxSlot(id, i + 1);
-        }
-    }
-    return 0;
-}
-
 int vs_main_freeSfxQueueSlot(u_int slot)
 {
     if ((slot - 1) < 3) {
@@ -10368,29 +10318,6 @@ int vs_main_freeSfxQueueSlot(u_int slot)
         }
     }
     return 0;
-}
-
-static int _freeSfxSlots(void)
-{
-    int i;
-    int ret = 0;
-    for (i = 0; i < 3; ++i) {
-        ret |= vs_main_freeSfxQueueSlot(i + 1);
-    }
-    return ret;
-}
-
-static int _loadAndFreeSfx(int id)
-{
-    int slot;
-
-    slot = _loadSfx(id);
-    if (slot != 0) {
-        while (_freeSfxSlots() != 0) {
-            vs_main_gametimeUpdate(0);
-        }
-    }
-    return slot;
 }
 
 int vs_main_setCurrentSfx(int id)
@@ -10710,15 +10637,6 @@ int vs_main_processSoundQueue(void)
         return 1;
     }
     return 0;
-}
-
-void vs_main_loadAndWaitSoundSlot(int id)
-{
-    vs_main_loadSoundFile(id);
-
-    while (vs_main_processSoundQueue() != 0) {
-        vs_main_gametimeUpdate(0);
-    }
 }
 
 void vs_main_setMonoSound(int set) { vs_sound_setMonoSound(set); }

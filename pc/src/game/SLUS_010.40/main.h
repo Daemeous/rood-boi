@@ -528,8 +528,6 @@ void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* vram);
 void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram);
 int vs_main_loadMusicSlot(int id, int targetSlot);
 int vs_main_clearMusicLoadQueue(void);
-int vs_main_loadAndWaitMusicSlot(int id, int targetSlot);
-void vs_main_loadAndWaitSoundSlot(int id);
 void vs_main_playSfx(int arg0, long id, int arg2, int arg3);
 void vs_main_playSfxDefault(int, int);
 void vs_main_stopMusic(void);
