@@ -24,7 +24,8 @@ the platform's room group stays where it is). The square is found from where
 the native draw put it (pc_platform_shadow_records), projected with the game
 camera and fitted to the frame. Its darkening is the square's light against
 the water around it, with the shadow over without it (the water animates
-between frames; its surroundings even that out). Checks:
+between frames; its surroundings even that out). The reference is classic
+B-F blending. Checks:
 
 - the square is drawn natively this frame,
 - it darkens (< 0.9; the packet path it replaced about 0.8),
@@ -112,8 +113,12 @@ def main():
     user = out / "lights"
     shutil.rmtree(user, ignore_errors=True)
     user.mkdir()
+    # c964ce530 made Modern the world default. Its multiplicative darkening
+    # differs from the classic B-F subtraction this fixture measures.
+    settings = out / "settings.cfg"
+    settings.write_text("blend_style classic\n")
     env = {"ROOD_SCALE": "2", "ROOD_WINDOW": "1280x960", "ROOD_LIGHTS": str(user),
-           "ROOD_LIGHTING": str(ROOT / "lighting")}
+           "ROOD_LIGHTING": str(ROOT / "lighting"), "ROOD_SETTINGS": str(settings)}
     socket = os.environ.get("ROOD_RPC") or f"/tmp/rood-platform-{os.getpid()}.sock"
     failures = []
 
