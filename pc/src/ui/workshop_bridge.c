@@ -213,7 +213,7 @@ static int first_empty_weapon(void)
 {
     int i;
 
-    for (i = 0; i < 8; ++i) {
+    for (i = 0; i < VS_INVENTORY_WEAPONS; ++i) {
         if (vs_main_inventory.weapons[i].blade == 0) {
             break;
         }
@@ -225,7 +225,7 @@ static int first_empty_weapon(void)
 /* MAINMENU vs_mainMenu_getItemCount (2D10.c:1320). */
 static int item_count(int itemCategory)
 {
-    static const u_char capacities[7] = { 8, 16, 16, 8, 16, 48, 64 };
+    static const u_char capacities[7] = VS_INVENTORY_CAPACITIES;
     int i;
     int count = 0;
 
@@ -390,7 +390,7 @@ static void repair(void)
     int i;
     int new_var;
 
-    for (i = 0; i < 16; ++i) {
+    for (i = 0; i < VS_INVENTORY_BLADES; ++i) {
         new_var = vs_main_inventoryIndices.blades[i];
         if (new_var != 0) {
             vs_main_inventoryBlade* blade = &vs_main_inventory.blades[new_var - 1];
@@ -407,7 +407,7 @@ static void repair(void)
         }
     }
 
-    for (i = 0; i < 8; ++i) {
+    for (i = 0; i < VS_INVENTORY_WEAPONS; ++i) {
         new_var = vs_main_inventoryIndices.weapons[i];
         if (new_var != 0) {
             vs_main_inventoryWeapon* weapon = &vs_main_inventory.weapons[new_var - 1];
@@ -417,7 +417,7 @@ static void repair(void)
         }
     }
 
-    for (i = 0; i < 8; ++i) {
+    for (i = 0; i < VS_INVENTORY_SHIELDS; ++i) {
         new_var = vs_main_inventoryIndices.shields[i];
         if (new_var != 0) {
             vs_main_inventoryShield* shield = &vs_main_inventory.shields[new_var - 1];
@@ -438,7 +438,7 @@ static void repair(void)
         }
     }
 
-    for (i = 0; i < 16; ++i) {
+    for (i = 0; i < VS_INVENTORY_ARMOR; ++i) {
         new_var = vs_main_inventoryIndices.armor[i];
         if (new_var != 0) {
             vs_main_inventoryArmor* armor = &vs_main_inventory.armor[new_var - 1];
@@ -672,17 +672,17 @@ static void fill_lists(void)
     pc_ui_ws_row* e;
 
     /* weapons, shields, blades, grips, gems: every listed record (MENUC's lists) */
-    for (i = n = 0; i < 8; ++i)
-        if ((index = vs_main_inventoryIndices.weapons[i]) && index <= 8 && vs_main_inventory.weapons[index - 1].blade)
+    for (i = n = 0; i < VS_INVENTORY_WEAPONS; ++i)
+        if ((index = vs_main_inventoryIndices.weapons[i]) && index <= VS_INVENTORY_WEAPONS && vs_main_inventory.weapons[index - 1].blade)
             weapon_row(&snap.weapons[n++], index - 1);
     snap.count[PC_UI_WSL_WEAPONS] = n;
-    for (i = n = 0; i < 8; ++i)
-        if ((index = vs_main_inventoryIndices.shields[i]) && index <= 8 && vs_main_inventory.shields[index - 1].base.id)
+    for (i = n = 0; i < VS_INVENTORY_SHIELDS; ++i)
+        if ((index = vs_main_inventoryIndices.shields[i]) && index <= VS_INVENTORY_SHIELDS && vs_main_inventory.shields[index - 1].base.id)
             shield_row(&snap.shields[n++], index - 1);
     snap.count[PC_UI_WSL_SHIELDS] = n;
-    for (i = n = 0; i < 16; ++i) {
+    for (i = n = 0; i < VS_INVENTORY_GRIPS; ++i) {
         vs_main_inventoryGrip* g;
-        if (!(index = vs_main_inventoryIndices.grips[i]) || index > 16 || !vs_main_inventory.grips[index - 1].id)
+        if (!(index = vs_main_inventoryIndices.grips[i]) || index > VS_INVENTORY_GRIPS || !vs_main_inventory.grips[index - 1].id)
             continue;
         g = &vs_main_inventory.grips[index - 1];
         e = &snap.grips[n++];
@@ -695,14 +695,14 @@ static void fill_lists(void)
                                                  : "");
         e->gem_slots = g->gemSlots;
         e->parent = g->assembledWeaponIndex ? g->assembledWeaponIndex - 1 : -1;
-        if (e->parent >= 0 && e->parent < 8)
+        if (e->parent >= 0 && e->parent < VS_INVENTORY_WEAPONS)
             e->mark = vs_main_inventory.weapons[e->parent].isEquipped ? PC_UI_MARK_EQUIPPED : PC_UI_MARK_SET;
     }
     snap.count[PC_UI_WSL_GRIPS] = n;
-    for (i = n = 0; i < 16; ++i) {
+    for (i = n = 0; i < VS_INVENTORY_BLADES; ++i) {
         vs_main_inventoryBlade* b;
         int k;
-        if (!(index = vs_main_inventoryIndices.blades[i]) || index > 16 || !vs_main_inventory.blades[index - 1].id)
+        if (!(index = vs_main_inventoryIndices.blades[i]) || index > VS_INVENTORY_BLADES || !vs_main_inventory.blades[index - 1].id)
             continue;
         b = &vs_main_inventory.blades[index - 1];
         e = &snap.blades[n++];
@@ -713,7 +713,7 @@ static void fill_lists(void)
         e->kind = (u_char)b->category;
         sub_line(e->sub, sizeof e->sub, e->material, blade_kind(e->kind));
         e->parent = b->assembledWeaponIndex ? b->assembledWeaponIndex - 1 : -1;
-        if (e->parent >= 0 && e->parent < 8)
+        if (e->parent >= 0 && e->parent < VS_INVENTORY_WEAPONS)
             e->mark = vs_main_inventory.weapons[e->parent].isEquipped ? PC_UI_MARK_EQUIPPED : PC_UI_MARK_SET;
         e->material_ok = material_ok(e->material);
         for (k = 0; k < snap.count[PC_UI_WSL_GRIPS]; ++k)
@@ -722,9 +722,9 @@ static void fill_lists(void)
     }
     snap.count[PC_UI_WSL_BLADES] = n;
     /* armor: _initUiArmor lists every record but accessories */
-    for (i = n = 0; i < 16; ++i) {
+    for (i = n = 0; i < VS_INVENTORY_ARMOR; ++i) {
         vs_main_inventoryArmor* a;
-        if (!(index = vs_main_inventoryIndices.armor[i]) || index > 16 || !vs_main_inventory.armor[index - 1].id)
+        if (!(index = vs_main_inventoryIndices.armor[i]) || index > VS_INVENTORY_ARMOR || !vs_main_inventory.armor[index - 1].id)
             continue;
         a = &vs_main_inventory.armor[index - 1];
         if (a->category == 7)
@@ -742,10 +742,10 @@ static void fill_lists(void)
         e->material_ok = material_ok(e->material);
     }
     snap.count[PC_UI_WSL_ARMOR] = n;
-    for (i = n = 0; i < 48; ++i) {
+    for (i = n = 0; i < VS_INVENTORY_GEMS; ++i) {
         vs_main_inventoryGem* g;
         int set;
-        if (!(index = vs_main_inventoryIndices.gems[i]) || index > 48 || !vs_main_inventory.gems[index - 1].id)
+        if (!(index = vs_main_inventoryIndices.gems[i]) || index > VS_INVENTORY_GEMS || !vs_main_inventory.gems[index - 1].id)
             continue;
         g = &vs_main_inventory.gems[index - 1];
         e = &snap.gems[n++];
@@ -757,7 +757,7 @@ static void fill_lists(void)
         if (set) {
             e->parent_shield = (set & 0x80) != 0;
             e->parent = (set & 0x7F) - 1;
-            if (e->parent >= 0 && e->parent < 8)
+            if (e->parent >= 0 && e->parent < VS_INVENTORY_WEAPONS) /* (shields: the same count) */
                 e->mark = (e->parent_shield ? vs_main_inventory.shields[e->parent].isEquipped
                                             : vs_main_inventory.weapons[e->parent].isEquipped)
                     ? PC_UI_MARK_EQUIPPED
@@ -774,17 +774,17 @@ static void fill_repairs(void)
 {
     int i, index, n = 0;
     pc_ui_ws_repair* e;
-    for (i = 0; i < 16 && n < PC_UI_WS_REPAIRS; ++i) {
+    for (i = 0; i < VS_INVENTORY_BLADES && n < PC_UI_WS_REPAIRS; ++i) {
         vs_main_inventoryBlade* b;
         int cost;
-        if (!(index = vs_main_inventoryIndices.blades[i]) || index > 16 || !vs_main_inventory.blades[index - 1].id)
+        if (!(index = vs_main_inventoryIndices.blades[i]) || index > VS_INVENTORY_BLADES || !vs_main_inventory.blades[index - 1].id)
             continue;
         b = &vs_main_inventory.blades[index - 1];
         e = &snap.repairs[n++];
         vs_main_bzero(e, sizeof *e);
         e->category = PC_UI_IC_BLADE;
         e->inventory = index - 1;
-        if (b->assembledWeaponIndex >= 1 && b->assembledWeaponIndex <= 8) {
+        if (b->assembledWeaponIndex >= 1 && b->assembledWeaponIndex <= VS_INVENTORY_WEAPONS) {
             vs_main_inventoryWeapon* w = &vs_main_inventory.weapons[b->assembledWeaponIndex - 1];
             pc_ui_text_decode((const unsigned char*)w->name, sizeof w->name, e->name, sizeof e->name);
             e->equipped = w->isEquipped != 0;
@@ -797,10 +797,10 @@ static void fill_repairs(void)
         e->dp_after = dp_shown(b->maxDp);
         e->pp_after = cost >= 0 ? cost : 0;
     }
-    for (i = 0; i < 8 && n < PC_UI_WS_REPAIRS; ++i) {
+    for (i = 0; i < VS_INVENTORY_SHIELDS && n < PC_UI_WS_REPAIRS; ++i) {
         vs_main_inventoryShield* sh;
         int cost;
-        if (!(index = vs_main_inventoryIndices.shields[i]) || index > 8 || !vs_main_inventory.shields[index - 1].base.id)
+        if (!(index = vs_main_inventoryIndices.shields[i]) || index > VS_INVENTORY_SHIELDS || !vs_main_inventory.shields[index - 1].base.id)
             continue;
         sh = &vs_main_inventory.shields[index - 1];
         e = &snap.repairs[n++];
@@ -815,10 +815,10 @@ static void fill_repairs(void)
         e->dp_after = dp_shown(sh->base.maxDp);
         e->pp_after = cost >= 0 ? cost : 0;
     }
-    for (i = 0; i < 16 && n < PC_UI_WS_REPAIRS; ++i) {
+    for (i = 0; i < VS_INVENTORY_ARMOR && n < PC_UI_WS_REPAIRS; ++i) {
         vs_main_inventoryArmor* a;
         int cost;
-        if (!(index = vs_main_inventoryIndices.armor[i]) || index > 16 || !vs_main_inventory.armor[index - 1].id
+        if (!(index = vs_main_inventoryIndices.armor[i]) || index > VS_INVENTORY_ARMOR || !vs_main_inventory.armor[index - 1].id
             || vs_main_inventory.armor[index - 1].category == 7)
             continue;
         a = &vs_main_inventory.armor[index - 1];
@@ -977,7 +977,7 @@ static void details_armor(pc_ui_item_details* d, vs_main_inventoryArmor* a)
 /* Record r of category c (0-based) exists. */
 static int exists(int c, int r)
 {
-    static const u_char capacities[7] = { 8, 16, 16, 8, 16, 48, 64 };
+    static const u_char capacities[7] = VS_INVENTORY_CAPACITIES;
     return c >= 0 && c < 7 && r >= 0 && r < capacities[c] && pc_ui_item_record_id(c, r) != 0;
 }
 
@@ -989,7 +989,7 @@ static int assemble_preview(pc_ui_item_details* d, int b, int g, int gems)
     static vs_main_inventory_t saved;
     static vs_main_inventoryIndices_t saved_indices;
     int slot = first_empty_weapon();
-    if (slot >= 8)
+    if (slot >= VS_INVENTORY_WEAPONS)
         return 0;
     memcpy(&saved, &vs_main_inventory, sizeof saved);
     memcpy(&saved_indices, &vs_main_inventoryIndices, sizeof saved_indices);
@@ -1200,7 +1200,7 @@ static int list_row(int c, int r)
     static u_char* const lists[7] = { vs_main_inventoryIndices.weapons, vs_main_inventoryIndices.blades,
         vs_main_inventoryIndices.grips, vs_main_inventoryIndices.shields, vs_main_inventoryIndices.armor,
         vs_main_inventoryIndices.gems, vs_main_inventoryIndices.misc };
-    static const u_char capacities[7] = { 8, 16, 16, 8, 16, 48, 64 };
+    static const u_char capacities[7] = VS_INVENTORY_CAPACITIES;
     int i, n = 0;
     for (i = 0; i < capacities[c]; ++i) {
         if (lists[c][i] == 0)
@@ -1250,7 +1250,7 @@ static int assemble_check(int b, int g, int gems)
         return PC_EFFECT_NO_FIT;
     if (!gems_ok(gems, vs_main_inventory.grips[g].gemSlots, -1, 0))
         return PC_MOVE_NO_ITEM;
-    if (first_empty_weapon() >= 8)
+    if (first_empty_weapon() >= VS_INVENTORY_WEAPONS)
         return PC_MOVE_FULL;
     if (!pc_ui_item_name_bytes(vs_main_inventory.blades[b].id))
         return PC_EFFECT_REFUSED;
@@ -1456,13 +1456,13 @@ static int combine_check(int c, int a, int b, int* unload)
             return PC_EFFECT_NO_COMBINE;
         if (c == 0) {
             int w = vs_main_inventory.blades[ids[i] - 1].assembledWeaponIndex;
-            un |= w >= 1 && w <= 8 && vs_main_inventory.weapons[w - 1].isEquipped;
+            un |= w >= 1 && w <= VS_INVENTORY_WEAPONS && vs_main_inventory.weapons[w - 1].isEquipped;
         } else if (c == 1) {
             un |= vs_main_inventory.shields[ids[i] - 1].isEquipped != 0;
         }
     }
     /* _combineTopMenu: fewer than two in the category greys it */
-    for (i = 0; i < 16; ++i)
+    for (i = 0; i < VS_INVENTORY_ARMOR; ++i)
         armor_count += vs_main_inventory.armor[i].id != 0 && vs_main_inventory.armor[i].category != 7;
     if ((c == 2 ? armor_count : item_count(cats[c])) < 2 || !combine_result(c, a, b))
         return PC_EFFECT_NO_COMBINE;
@@ -1658,7 +1658,7 @@ int pc_ui_workshop_debug_reequip(void)
     int i, n = 0;
     if (ashley() == NULL || (vs_battle_menuState.currentMenu & 0x3F) != 0x3F)
         return -1;
-    for (i = 0; i < 8; ++i) {
+    for (i = 0; i < VS_INVENTORY_WEAPONS; ++i) { /* (shields: the same count) */
         if (vs_main_inventory.weapons[i].blade != 0 && vs_main_inventory.weapons[i].isEquipped != 0) {
             vs_battle_equipWeapon(&vs_main_inventory.weapons[i]);
             ++n;
