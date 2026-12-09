@@ -809,6 +809,48 @@ static int vk_draw_list(uint32_t id, const render_target* target)
         counting.interpolated_instances += interpolated;
     return list->count;
 }
+/* Composite blending (linear, modern) reads the frame behind each polygon from a copy made before it is drawn.
+ * Where polygon `poly` of instance `in` draws: native pixels x, y, w, h within the target's clip, a margin of 4 (as
+ * render_list_screen_bounds, through the palette it is drawn with); 0 when that cannot be told (a corner at or
+ * behind the eye). */
+static int blend_polygon_rect(const draw_list* list, const list_instance* in, const render_polygon* poly,
+    const render_transform* palette, const render_target* target, const render_camera* cam, int out[4])
+{
+    if (in->bones <= 0 || in->bones > RENDER_MAX_BONES)
+        return 0;
+    float hx = viewport_focal_x(&list->camera, cam->h);
+    float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
+    int corners = poly->flags & RENDER_POLY_QUAD ? 4 : 3;
+    for (int c = 0; c < corners; c++) {
+        int b = poly->bone[c] < in->bones ? poly->bone[c] : 0;
+        const float* m = poly->position[c];
+        float w[3], v[3];
+        for (int k = 0; k < 3; k++)
+            w[k] = palette[b].rotation[k][0] * m[0] + palette[b].rotation[k][1] * m[1]
+                 + palette[b].rotation[k][2] * m[2] + palette[b].translation[k];
+        for (int k = 0; k < 3; k++)
+            v[k] = cam->rotation[k][0] * w[0] + cam->rotation[k][1] * w[1] + cam->rotation[k][2] * w[2]
+                 + cam->translation[k];
+        if (v[2] <= 1.0f)
+            return 0;
+        float sx = cam->ofx + hx * v[0] / v[2], sy = cam->ofy + cam->h * v[1] / v[2];
+        lo[0] = fminf(lo[0], sx), lo[1] = fminf(lo[1], sy);
+        hi[0] = fmaxf(hi[0], sx), hi[1] = fmaxf(hi[1], sy);
+    }
+    int x0 = (int)floorf(lo[0]) + target->ox - 4, y0 = (int)floorf(lo[1]) + target->oy - 4;
+    int x1 = (int)ceilf(hi[0]) + target->ox + 4, y1 = (int)ceilf(hi[1]) + target->oy + 4;
+    const int* clip = target->clip;
+    x0 = x0 < clip[0] ? clip[0] : x0, y0 = y0 < clip[1] ? clip[1] : y0;
+    x1 = x1 > clip[0] + clip[2] ? clip[0] + clip[2] : x1, y1 = y1 > clip[1] + clip[3] ? clip[1] + clip[3] : y1;
+    out[0] = x0, out[1] = y0, out[2] = x1 > x0 ? x1 - x0 : 0, out[3] = y1 > y0 ? y1 - y0 : 0;
+    return 1;
+}
+static int blend_rects_overlap(const int* a, const int* b)
+{
+    return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+}
+#define BLEND_GROUP 64
+
 static int vk_draw_translucent(uint32_t id, int first, int count, const render_target* target)
 {
     draw_list* list = find_list(id);
@@ -909,9 +951,46 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
             vk_depth_state(1, VK_COMPARE_OP_ALWAYS, 0);
             if (vk_use_instance(&s, list, in, target, cam, 1, &interpolated)) {
                 if (composite) {
-                    for (int poly = k; poly < run; poly++) {
-                        vk_hw_copy_blend_background(target->fbo, target->clip);
-                        vkCmdDrawIndexed(cmd, 4, 1, (uint32_t)poly * 4, 0, 0);
+                    /* Each polygon blends over everything drawn before it, so the copy is taken again before it.
+                     * The copy covers only the polygons' own rectangles, and polygons whose rectangles do not
+                     * overlap share one copy (none of them can see another): copying the whole clip per polygon
+                     * made a translucent model or a tinted room (hundreds of polygons) cost the GPU 10-20 ms. */
+                    render_transform palette[RENDER_MAX_BONES];
+                    int posed = in->bones > 0 && in->bones <= RENDER_MAX_BONES;
+                    if (posed)
+                        instance_palette(list, in, target->t, palette);
+                    for (int poly = k; poly < run;) {
+                        int rects[BLEND_GROUP][4], area[4] = { 0, 0, 0, 0 }, n = 0, end = poly, whole = 0;
+                        int ax1 = 0, ay1 = 0;
+                        for (; end < run && n < BLEND_GROUP; end++) {
+                            int r[4], overlap = 0;
+                            if (!posed || !blend_polygon_rect(list, in, &mesh->cpu[entries[end] & 0xffff], palette, target, cam, r)) {
+                                if (end == poly)
+                                    whole = 1, end++;
+                                break;
+                            }
+                            for (int i = 0; i < n && !overlap; i++)
+                                overlap = blend_rects_overlap(r, rects[i]);
+                            if (overlap)
+                                break;
+                            if (r[2] <= 0 || r[3] <= 0)
+                                continue; /* outside the clip: nothing drawn, nothing to copy */
+                            memcpy(rects[n], r, sizeof r);
+                            if (!n++)
+                                area[0] = r[0], area[1] = r[1], ax1 = r[0] + r[2], ay1 = r[1] + r[3];
+                            else {
+                                area[0] = r[0] < area[0] ? r[0] : area[0], area[1] = r[1] < area[1] ? r[1] : area[1];
+                                ax1 = r[0] + r[2] > ax1 ? r[0] + r[2] : ax1, ay1 = r[1] + r[3] > ay1 ? r[1] + r[3] : ay1;
+                            }
+                        }
+                        if (whole)
+                            vk_hw_copy_blend_background(target->fbo, target->clip);
+                        else if (n) {
+                            area[2] = ax1 - area[0], area[3] = ay1 - area[1];
+                            vk_hw_copy_blend_background(target->fbo, area);
+                        }
+                        vkCmdDrawIndexed(cmd, (uint32_t)(end - poly) * 4, 1, (uint32_t)poly * 4, 0, 0);
+                        poly = end;
                     }
                 } else {
                     vkCmdDrawIndexed(cmd, (uint32_t)(run - k) * 4, 1, (uint32_t)k * 4, 0, 0);
