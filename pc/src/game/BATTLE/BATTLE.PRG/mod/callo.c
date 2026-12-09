@@ -36,6 +36,12 @@ static void _applyLoadout(vs_battle_actor2* callo);
 static void _giveStartingArmor(void);
 static void _giveStartingWeapon(void);
 static void _placeBesideAshley(vs_battle_objectData_flags* position);
+static vs_battle_actor* _createActor(int slot, int model, int bladeWepId, int bladeMaterial, int shieldWepId,
+    int shieldMaterial, vs_battle_objectData_flags* position, int param);
+/* game/battle (Zig) */
+void* vs_actors_allocateActorWithEquipment(int slot, int model, int bladeWepId, int bladeMaterial, int shieldWepId,
+    int shieldMaterial, vs_battle_objectData_flags* position, int param);
+void vs_actors_registerLoadedActor(vs_battle_actor* actor, int slot, int model, int bladeWepId, int shieldWepId, int param);
 
 #ifndef CALLO_MODEL
 #define CALLO_MODEL 8
@@ -128,7 +134,7 @@ void vs_mod_spawnCallo(void)
 
     /* Next to Ashley: his tile is already set for the new room at this point.
      * Live tile block is {x, facing, z, height}, the same layout as the spawn flags. */
-    *(int*)&position = *(int*)&vs_actors_actorRecords[0]->unk0.currentTileX; /* +0x5C */
+    *(int*)&position = *(int*)&vs_actors_actorRecords[0]->instance.currentTileX; /* +0x5C */
     _placeBesideAshley(&position);
 
     _dropSharedItems();
@@ -139,12 +145,12 @@ void vs_mod_spawnCallo(void)
     _calloSpawning = slot; /* her animation set: vs_mod_animSet */
     if (weapon != NULL) {
         blade = &vs_main_inventory.blades[weapon->blade - 1];
-        callo = vs_actors_createActorWithEquipment(slot, CALLO_MODEL, blade->wepId, blade->material,
+        callo = _createActor(slot, CALLO_MODEL, blade->wepId, blade->material,
             shield ? shield->base.wepId : 0, shield ? shield->base.material : 0, &position,
             CALLO_SPAWN_PARAM);
     } else {
         /* No weapon: bare-handed */
-        callo = vs_actors_createActorWithEquipment(slot, CALLO_MODEL, 0, 0,
+        callo = _createActor(slot, CALLO_MODEL, 0, 0,
             shield ? shield->base.wepId : 0, shield ? shield->base.material : 0, &position,
             CALLO_SPAWN_PARAM);
     }
@@ -157,10 +163,10 @@ void vs_mod_spawnCallo(void)
      * only die by script (Grissom, Sydney), and made her immortal */
     vs_actors_initializeActorFromTemplate(slot, &_calloInitData, 0x10, 0, CALLO_SPAWN_PARAM, 0);
 
-    _copyAshleyBaseStats(psx_get(callo->unk3C));
-    _applyLoadout(psx_get(callo->unk3C));
-    _learnSpells(psx_get(callo->unk3C));
-    psx_get(callo->unk3C)->isAnalyzed = 1; /* status screen shows her stats, not "???" */
+    _copyAshleyBaseStats(psx_get(callo->stats));
+    _applyLoadout(psx_get(callo->stats));
+    _learnSpells(psx_get(callo->stats));
+    psx_get(callo->stats)->isAnalyzed = 1; /* status screen shows her stats, not "???" */
 
     /* Fields vs_actors_spawnRoomEnemy (enemy room spawn) copies from the room entry and Ashley's
      * spawn path leaves zeroed. Settings byte 0 matches the entry's index, so use an
@@ -171,11 +177,11 @@ void vs_mod_spawnCallo(void)
         for (i = 0; i < 8; ++i) {
             raw[0x30 + i] = MPD_ENEMY_SETTINGS(anchor)[i];
         }
-        callo->unk1F = MPD_ENEMY_UNK26(anchor);
+        callo->combatPose = MPD_ENEMY_UNK26(anchor);
     }
     raw[0x30] = CALLO_ENTRY_INDEX;
-    callo->unk1E = 2; /* room entry team byte for a hostile placement */
-    callo->unk27 = CALLO_ENTRY_INDEX;
+    callo->facing = 2; /* room entry team byte for a hostile placement */
+    callo->roomSpawnIndex = CALLO_ENTRY_INDEX;
     callo->defeated = 0;
     callo->killCounted = 0;
 
@@ -187,11 +193,11 @@ void vs_mod_spawnCallo(void)
      * creation path registered her under, change her fields, then initialise. */
     vs_battle_aiFreeActorAiState(callo);
 #ifndef CALLO_NO_AI
-    callo->unk38 = CALLO_AI_PARAMS;
+    callo->aiSettings = CALLO_AI_PARAMS;
 #endif
     /* She must stay on the enemy team (4): team 1 is driven by the controller (no AI)
      * and crashed when entering/leaving rooms with enemies (tests L1/L2). */
-    vs_battle_setEnemyCombatPose(slot, vs_battle_aiCreateActorAiState(callo, -1) ? 0 : callo->unk1F);
+    vs_battle_setEnemyCombatPose(slot, vs_battle_aiCreateActorAiState(callo, -1) ? 0 : callo->combatPose);
     _makeEnemiesHostile(slot);
 }
 
@@ -211,6 +217,25 @@ static const signed char _spawnOffsets[][2] = {
     { 1, 0 }, { -1, 0 }, { 0, -1 }, { 1, -1 }, { -1, -1 }, { 2, 0 }, { -2, 0 }, { 0, -2 },
     { 1, 1 }, { -1, 1 }, { 0, 1 }, { 0, 2 },
 };
+
+/* vs_actors_createActorWithEquipment, which the room load no longer uses (it steps through the object queue between
+ * fields now): allocate her, wait until the object-data queue has room, then register her. */
+static vs_battle_actor* _createActor(int slot, int model, int bladeWepId, int bladeMaterial, int shieldWepId,
+    int shieldMaterial, vs_battle_objectData_flags* position, int param)
+{
+    vs_battle_actor* actor = (vs_battle_actor*)vs_actors_allocateActorWithEquipment(
+        slot, model, bladeWepId, bladeMaterial, shieldWepId, shieldMaterial, position, param);
+
+    if (actor == NULL) {
+        return NULL;
+    }
+    while (vs_battle_getEmptyObjectDataSlot() != 0) {
+        vs_battle_processObjectDataQueue();
+        vs_main_gametimeUpdate(0);
+    }
+    vs_actors_registerLoadedActor(actor, slot, model, bladeWepId, shieldWepId, param);
+    return actor;
+}
 
 static int _floorAt(int tileX, int tileZ)
 {
@@ -263,7 +288,7 @@ static int _openAround(int tileX, int tileZ, int ashleyX, int ashleyZ, int floor
  * quarter turn. */
 static void _aheadOfAshley(int* aheadX, int* aheadZ)
 {
-    int quarter = ((vs_actors_actorRecords[0]->unk0.facing + 512) >> 10) & 3;
+    int quarter = ((vs_actors_actorRecords[0]->instance.facing + 512) >> 10) & 3;
 
     *aheadX = (quarter == 1) ? -1 : (quarter == 3) ? 1 : 0;
     *aheadZ = (quarter == 0) ? -1 : (quarter == 2) ? 1 : 0;
@@ -271,8 +296,8 @@ static void _aheadOfAshley(int* aheadX, int* aheadZ)
 
 static void _placeBesideAshley(vs_battle_objectData_flags* position)
 {
-    int x = position->unk0_0;
-    int z = position->unk0_16;
+    int x = position->position.tileX;
+    int z = position->position.tileZ;
     int floor = _floorAt(x, z);
     int aheadX;
     int aheadZ;
@@ -292,8 +317,8 @@ static void _placeBesideAshley(vs_battle_objectData_flags* position)
             continue;
         }
         if (_openAround(tileX, tileZ, x, z, floor) >= OPEN_TILE) {
-            position->unk0_0 = tileX;
-            position->unk0_16 = tileZ;
+            position->position.tileX = tileX;
+            position->position.tileZ = tileZ;
             return;
         }
         if (firstX < 0) {
@@ -302,12 +327,12 @@ static void _placeBesideAshley(vs_battle_objectData_flags* position)
         }
     }
     if (firstX >= 0) {
-        position->unk0_0 = firstX;
-        position->unk0_16 = firstZ;
+        position->position.tileX = firstX;
+        position->position.tileZ = firstZ;
         return;
     }
     /* Nothing better known: left of him, as before */
-    position->unk0_0 = x + ((x != 0) ? -1 : 1);
+    position->position.tileX = x + ((x != 0) ? -1 : 1);
 }
 
 /* The loadout's weapon, if it is still in its slot and is a type she can animate */
@@ -486,8 +511,8 @@ static void _applyLoadout(vs_battle_actor2* callo)
     if (weapon != NULL) {
         vs_battle_applyWeapon(&callo->weapon, weapon);
         callo->currentRange = callo->weapon.range.range + callo->reach;
-        callo->unk39 = callo->weapon.range.unk1 + callo->reach;
-        callo->unk3A = callo->weapon.range.unk2 + callo->reach;
+        callo->currentRangeY = callo->weapon.range.rangeY + callo->reach;
+        callo->currentRangeZ = callo->weapon.range.rangeZ + callo->reach;
         callo->currentAttackShapeAngle = callo->weapon.range.attackShapeAngle;
     }
 
@@ -651,8 +676,8 @@ void _learnSpells(vs_battle_actor2* callo)
         j = _spellSlots[j];
         entry[j].id = id;
         entry[j].index = j & 3;
-        entry[j].unk2_4 = 0;
-        entry[j].unk3 = 1;
+        entry[j].effectModelId = 0;
+        entry[j].opaque3 = 1;
         ++learned;
     }
 }
@@ -663,7 +688,7 @@ void _learnSpells(vs_battle_actor2* callo)
  * vice versa. Full HP/MP at spawn; her own gear then applies through the normal formulas. */
 static void _copyAshleyBaseStats(vs_battle_actor2* callo)
 {
-    vs_battle_actor2* ashley = psx_get(vs_battle_actors[0]->unk3C);
+    vs_battle_actor2* ashley = psx_get(vs_battle_actors[0]->stats);
 
     callo->maxHP = callo->currentHP = ashley->maxHP;
     callo->maxMP = callo->currentMP = ashley->maxMP;
@@ -682,7 +707,7 @@ static void _makeEnemiesHostile(int calloSlot)
 
     for (i = 2; i < 16; ++i) {
         if ((i == calloSlot) || (vs_battle_actors[i] == NULL)
-            || (vs_battle_actors[i]->unk1C != 4)) {
+            || (vs_battle_actors[i]->allegiance != 4)) {
             continue;
         }
         ai = vs_battle_aiActorAiStates[i];
@@ -706,14 +731,14 @@ static vs_battle_charInitData _calloInitData = {
     .strength     = 80,
     .intelligence = 120,
     .agility      = 100,
-    .unk23        = 2,
-    .unk24        = 2,
+    .recoveryDelayBonus = 2,
+    .body = 2,
     .walkSpeed    = 10,
-    .unk26        = 4,
+    .gaitClass = 4,
     .runSpeed     = 20,
-    .unk30        = 4,
-    .unk32        = 3,
-    .unk28        = 0x6009D2BF, /* Sydney's value (unique to him); purpose unknown */
+    .mobilityLimb0 = 4,
+    .defaultTargetLimb        = 3,
+    .statusImmunities = 0x6009D2BF, /* Sydney's value (unique to him); purpose unknown */
     .accessory = {
         .equip = {
             .id           = 223,
@@ -746,7 +771,7 @@ static vs_battle_charInitData _calloInitData = {
                     .affinities   = {2, 5, 5, -1, -1, -5, -5, 0},
                 },
                 .material = 2,
-                .unk32    = 1,
+                .opaque32    = 1,
             },
             .dpSplash = {100, 0, 0, 5, 0, 0},
         },
@@ -771,7 +796,7 @@ static vs_battle_charInitData _calloInitData = {
                     .affinities   = {2, 5, 5, -1, -1, -5, -5, 0},
                  },
                 .material = 2,
-                .unk32    = 1,
+                .opaque32    = 1,
             },
             .dpSplash = {0, 100, 0, 5, 0, 0},
         },
@@ -795,7 +820,7 @@ static vs_battle_charInitData _calloInitData = {
                     .affinities = {2, 5, 5, -1, -1, -5, -5, 0},
                 },
                 .material = 2,
-                .unk32    = 1,
+                .opaque32    = 1,
             },
             .dpSplash = {0, 0, 100, 10, 0, 0},
         },
@@ -820,7 +845,7 @@ static vs_battle_charInitData _calloInitData = {
                     .affinities   = {2, 5, 5, -1, -1, -5, -5, 0},
                 },
                 .material = 2,
-                .unk32 = 1,
+                .opaque32 = 1,
             },
             .dpSplash = {5, 5, 5, 100, 5, 0},
         },
@@ -844,7 +869,7 @@ static vs_battle_charInitData _calloInitData = {
                     .affinities   = {2, 5, 5, -1, -1, -5, -5, 0},
                 },
                 .material = 2,
-                .unk32    = 1,
+                .opaque32    = 1,
             },
             .dpSplash = {0, 0, 0, 5, 100, 0},
         },
@@ -880,8 +905,8 @@ static vs_battle_weaponIntermediate _vkpWeapon = {
         .material     = CALLO_WEAPON_MATERIAL,
         .range        = {
             .range       = 9,
-            .unk1        = 8,
-            .unk2        = 9,
+            .rangeY = 8,
+            .rangeZ = 9,
             .attackShape = 1,
         },
         .classes      = {-1, -1, -2, -1, -1, -5, 0, 0},
