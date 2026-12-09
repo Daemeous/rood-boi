@@ -1124,6 +1124,10 @@ def suites(args, mode="egl"):
                       "(grimoires too) and the equipped weapon's Break Arts: wind-ups <= 32 vsyncs, none "
                       "presented, a 2000-vsync watchdog, clean afterwards")]
           if args.save.exists() else []),
+        *([Suite("break_art_particles_smoke", [PY, str(TESTS / "break_art_particles_smoke.py"),
+                                                "--card", str(args.save)], 300,
+                 note="Break Arts 202 and 210 cast through the live menu and finish their particle effects")]
+          if args.save.exists() else []),
         *([Suite("gim_text_loading_smoke", [PY, str(TESTS / "gim_text_loading_smoke.py"), "--card", str(args.save)], 900,
                  note="the loading screen's NOW LOADING as real text with a glow: the pack measured from the executable's picture; original text "
                       "(with or without a pack) and modern text with no pack are the picture byte for byte; the words and halo are drawn at the picture's "

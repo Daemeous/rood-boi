@@ -298,8 +298,15 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
                         s.vz = s16(a.vz);
                     }
                     s.vy = s16(c.vs_gte_rsqrt(uniformWide(a.vy *% a.vy, 0)));
-                    s.vx = s16(@divTrunc(((@as(c_int, s.vx) *% scratch.cosAngle0) >> 12) *% s.vy, a.vy));
-                    s.vz = s16(@divTrunc(((@as(c_int, s.vz) *% scratch.sinAngle0) >> 12) *% s.vy, a.vy));
+                    if (a.vy == 0) {
+                        // The sampled height is zero, so vy and both numerators
+                        // are zero. The original signed DIV stores -1 for 0 / 0.
+                        s.vx = -1;
+                        s.vz = -1;
+                    } else {
+                        s.vx = s16(@divTrunc(((@as(c_int, s.vx) *% scratch.cosAngle0) >> 12) *% s.vy, a.vy));
+                        s.vz = s16(@divTrunc(((@as(c_int, s.vz) *% scratch.sinAngle0) >> 12) *% s.vy, a.vy));
+                    }
                 }
                 c.vs_effects_placeParticleSpawn(@ptrCast(scratch), @ptrCast(node), @ptrCast(&emitterView));
                 node = next(node.?);
