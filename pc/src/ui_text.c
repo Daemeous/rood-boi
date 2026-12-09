@@ -245,6 +245,18 @@ static float stroke_distance(float d, float stroke)
 float pc_ui_text_word_space = WORD_SPACE_DEFAULT, pc_ui_text_edge_margin = EDGE_MARGIN_DEFAULT;
 float pc_ui_text_word_gap = WORD_GAP_DEFAULT; /* PS1 pixels of blank ink a space the game left keeps at least (line layout) */
 float pc_ui_text_descender_lift = DESCENDER_LIFT_DEFAULT;
+/* Line layout's limits (ui_text.h): none on a string's end but its box (a negative slack), 0.5 pixels of blank ink between neighbours'
+ * letters, 1 pixel kept from the box's edge, 4 pixels past the game's ink where no box is known, 1.5 and 8 pixels for deciding a
+ * string's alignment. */
+#define LINE_SLACK_DEFAULT -1.0f
+#define MIN_GAP_DEFAULT 0.5f
+#define BOX_MARGIN_DEFAULT 1.0f
+#define UNBOXED_ROOM_DEFAULT 4.0f
+#define ALIGN_TOLERANCE_DEFAULT 1.5f
+#define ALIGN_EDGE_DEFAULT 8.0f
+float pc_ui_text_line_slack = LINE_SLACK_DEFAULT, pc_ui_text_min_gap = MIN_GAP_DEFAULT, pc_ui_text_box_margin = BOX_MARGIN_DEFAULT;
+float pc_ui_text_unboxed_room = UNBOXED_ROOM_DEFAULT, pc_ui_text_align_tolerance = ALIGN_TOLERANCE_DEFAULT;
+float pc_ui_text_align_edge = ALIGN_EDGE_DEFAULT;
 /* Small-capital words (info_words, below): on; the PS1 pixels a word set in
  * the font may run past the game's before it is condensed; the most tracking
  * (PS1 pixels between two letters) that widens a narrower word towards the
@@ -277,6 +289,12 @@ void pc_ui_text_capture(pc_ui_draw_settings* out)
     out->edge_margin = pc_ui_text_edge_margin;
     out->word_gap = pc_ui_text_word_gap;
     out->descender_lift = pc_ui_text_descender_lift;
+    out->line_slack = pc_ui_text_line_slack;
+    out->min_gap = pc_ui_text_min_gap;
+    out->box_margin = pc_ui_text_box_margin;
+    out->unboxed_room = pc_ui_text_unboxed_room;
+    out->align_tolerance = pc_ui_text_align_tolerance;
+    out->align_edge = pc_ui_text_align_edge;
     out->info_words = pc_ui_text_info_words;
     out->info_slack = pc_ui_text_info_slack;
     out->info_tracking = pc_ui_text_info_tracking;
@@ -1482,18 +1500,20 @@ int pc_ui_text_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, i
  *   pen is the previous pen + the font's advance, + its kerning or the font's
  *   space (widened: ui_text_word_space) for every space the game left (a gap of 3
  *   pixels or more, 6 each);
- * - it never runs ahead of the game: a glyph's ink ends at most SLACK
- *   pixels after the original glyph's ink (the font tightened where it is
- *   wider);
- * - letters never touch: on every row a glyph's ink stays MIN_GAP from the
+ * - a string need not end where the game's did: it ends where the font's own advances put it, and is only condensed
+ *   (fit_string) where it would leave its box: the window or bar drawn under it (pc_ui_text_box_note: found_box;
+ *   where none is known it may reach ui_text_unboxed_room past the game's ink), less ui_text_box_margin, and the neighbouring
+ *   strings of its line. Its alignment is the game's, read off the string's place in its box (fit_string: centred, right-aligned,
+ *   else left), kept on its own new width: a centred string stays centred, a right-aligned one ends where the game's ended.
+ *   ui_text_line_slack at 0 or more is the old bound instead (a glyph's ink ends at most that far after the original's, the
+ *   font tightened where it is wider, every string left-aligned: fit_segment);
+ * - letters never touch: on every row a glyph's ink stays ui_text_min_gap from the
  *   previous one's (row by row, so slanted and kerned pairs may share
  *   columns; at these sizes a script face's joins would otherwise run
- *   letters together); this wins over the tightening, and a segment that
- *   then still ends more than SLACK after the game's is condensed until it
- *   does not (fit_segment);
+ *   letters together); this wins over any tightening, and a segment that
+ *   then leaves its room is condensed until it does not (fit_string);
  * - talk bubbles are set on their whole line (from the text box) and, with
- *   ui_text_bubble_align centre, centred within its original extent
- *   (bubble_segments);
+ *   ui_text_bubble_align centre, centred on its original extent (bubble_segments);
  * - each glyph is drawn whole: below the cell (descenders) and beyond its
  *   slot, as the game's own sprite would (same colour, brightness, blending,
  *   rows of a strip-drawn glyph each with that strip's brightness, the rows
@@ -1512,8 +1532,8 @@ int pc_ui_text_field = PC_UI_TEXT_FIELD_MSDF;
 const char* const pc_ui_text_field_names[2] = { "sdf", "msdf" };
 int pc_ui_text_snap = 1;
 const char* const pc_ui_text_bubble_align_names[2] = { "left", "centre" };
-#define SLACK 1.0f   /* PS1 pixels a glyph's ink may end after the original's */
-#define MIN_GAP 0.5f /* PS1 pixels at least between neighbours' ink on any row */
+/* (ui_text_line_slack, ui_text_min_gap: settings) */
+#define MIN_GAP PC_UI_DRAW_SETTING(min_gap, pc_ui_text_min_gap) /* PS1 pixels at least between neighbours' ink on any row */
 #define DESCENT_ROWS 6 /* rows below the 12-pixel cell a glyph may reach */
 /* The font's space is widened (pc_ui_text_word_space, ui_text_word_space:
  * 1.5): the game's words stand a whole letter apart, and at these sizes
@@ -1735,6 +1755,8 @@ typedef struct {
     unsigned phase;    /* its phase list (pc_ui_text_piece_info.phase) */
     unsigned run;      /* its segment's number in the layout call (the line's first glyph's place in the order, and seg; 0: none): pc_ui_text_quad.run */
     int column;        /* it starts a column of a list (mark_columns): a segment starts here */
+    int boxed, align;  /* its string's box was found (box: x0, y0, x1, y1), and its alignment (ALIGN_*) */
+    float box[4], room[2]; /* ... and the room it was set in (screen pixels, left and right limit of its ink) */
 } run_glyph;
 static run_glyph run[RUN_GLYPHS];
 static text_image images[RUN_GLYPHS];
@@ -1744,23 +1766,82 @@ static int image_count;
 #define REPORT_GLYPHS 1024
 typedef struct {
     int line, segment;     /* line and segment (a run of glyphs set together) numbers in the frame */
+    int composed;          /* laid out when presented (speech), not when the frame was recorded (menus) */
     unsigned codepoint;
     float x, top, k;       /* the original glyph: left, cell top, scale */
     float advance;         /* the printer's advance (texels) */
     unsigned string;       /* the printer's string */
     float ink[4];          /* its ink (screen) */
+    int boxed, align;      /* its string's box found, its alignment (ALIGN_*) */
+    float box[4], room[2]; /* the box (screen), the limits its string's ink was set within */
     float pen, quad_x;     /* laid out: the pen and the image's left edge on screen */
     text_image image;
 } report_glyph;
 static report_glyph report[REPORT_GLYPHS];
-static int report_count, report_lines, report_segments, report_stale = 1;
+static int report_count, report_lines, report_segments;
+static int report_stale[2] = { 1, 1 }; /* by source: recorded frames' text, presented (composed) text */
+int pc_ui_text_composed_run;           /* gpu_hw.c: the layout run now is a presented frame's own */
+float pc_ui_text_report_shift;         /* ... and the report places it where the recorded frame's text is (its buffer) */
 static int report_unexplained; /* glyphs no printer reported (drawn glyph by glyph) */
 static unsigned column_frame = 100; /* (mark_columns; the zeroed records are stale) */
 static int column_active;         /* ... a record was made or kept since */
+void pc_ui_text_recording(void)
+{
+    report_stale[0] = 1; /* a recorded frame closed: its menus' text is new */
+}
 void pc_ui_text_frame(void)
 {
-    report_stale = 1;
+    report_stale[1] = 1; /* (a presented image: composed text is laid out again, a recorded frame's is not) */
     column_frame += column_active, column_active = 0; /* (a presented frame that laid out no text is not an age) */
+}
+
+/* The boxes strings are set inside: the bounds of the 2D primitives drawn lately (windows, bars, gradients; gpu_hw.c reports each
+ * one, pc_ui_text_box_note), in their drawing area. A string's box is the smallest of them that holds the game's ink of it and
+ * the height of its cell. They are kept for a couple of vsyncs (a window is redrawn every frame; one that moved is the new one). */
+#define BOX_SLOTS 512
+#define BOX_AGE 2 /* vsyncs */
+#define BOX_MIN_W 16
+#define BOX_MIN_H 10
+static struct {
+    int x0, y0, x1, y1, clip[4];
+    unsigned stamp;
+} boxes[BOX_SLOTS];
+static unsigned box_next;
+static pthread_mutex_t box_lock = PTHREAD_MUTEX_INITIALIZER;
+void pc_ui_text_box_note(const int* clip, int x0, int y0, int x1, int y1)
+{
+    if (x1 - x0 < BOX_MIN_W || y1 - y0 < BOX_MIN_H)
+        return;
+    pthread_mutex_lock(&box_lock);
+    unsigned now = call_now(), i = box_next++ % BOX_SLOTS;
+    boxes[i].x0 = x0, boxes[i].y0 = y0, boxes[i].x1 = x1, boxes[i].y1 = y1;
+    memcpy(boxes[i].clip, clip, sizeof boxes[i].clip);
+    boxes[i].stamp = now + 1; /* (0: never) */
+    pthread_mutex_unlock(&box_lock);
+}
+/* The box holding x in [x0, x1] and the cell rows [top, top + 12 k] in drawing area `clip`: 1 and box[4] (x0, y0, x1, y1), else 0
+ * (a primitive covering the whole drawing area is a backdrop: none). */
+static int found_box(const int* clip, float x0, float x1, float top, float k, float* box)
+{
+    unsigned now = call_now() + 1;
+    float best = 1e30f;
+    int found = 0;
+    pthread_mutex_lock(&box_lock);
+    for (int i = 0; i < BOX_SLOTS; i++) {
+        if (!boxes[i].stamp || now - boxes[i].stamp > BOX_AGE || memcmp(boxes[i].clip, clip, sizeof boxes[i].clip))
+            continue;
+        if (boxes[i].x0 > x0 + 1.0f || boxes[i].x1 < x1 - 1.0f || boxes[i].y0 > top + 3 * k || boxes[i].y1 < top + 9 * k)
+            continue;
+        if (boxes[i].x0 <= clip[0] + 1 && boxes[i].x1 >= clip[0] + clip[2] - 1 && boxes[i].y0 <= clip[1] + 1
+            && boxes[i].y1 >= clip[1] + clip[3] - 1)
+            continue; /* (the drawing area itself: a backdrop, no box) */
+        float area = (float)(boxes[i].x1 - boxes[i].x0) * (float)(boxes[i].y1 - boxes[i].y0);
+        if (area < best)
+            best = area, found = 1, box[0] = (float)boxes[i].x0, box[1] = (float)boxes[i].y0, box[2] = (float)boxes[i].x1,
+            box[3] = (float)boxes[i].y1;
+    }
+    pthread_mutex_unlock(&box_lock);
+    return found;
 }
 
 /* A glyph's ink per field row (field pixels from its origin). */
@@ -1921,8 +2002,9 @@ static void set_pens(run_glyph* const* line, int n, float slant, int mode, int s
         r->sx = r->m.sx;
         const glyph_metrics* m = &r->m;
         float k = r->k;
-        /* Ink ends at most SLACK after the original's. */
-        float cap = r->x + (m->ink[2] + SLACK - m->x1) * k;
+        /* With ui_text_line_slack 0 or more: ink ends at most that far after the original's. */
+        float slack = PC_UI_DRAW_SETTING(line_slack, pc_ui_text_line_slack);
+        float cap = slack >= 0 ? r->x + (m->ink[2] + slack - m->x1) * k : 1e30f;
         if (prev) {
             const glyph_metrics* q = &prev->m;
             /* The printer's own advance: what is left over are its spaces. */
@@ -1939,9 +2021,9 @@ static void set_pens(run_glyph* const* line, int n, float slant, int mode, int s
                 } else if (q->font == m->font)
                     pen += stbtt_GetGlyphKernAdvance(&m->font->info, q->index, m->index) * m->font->scale
                          * (q->sx + m->sx) * 0.5f * k;
-                /* Tightened where the font runs ahead, never into the previous glyph, and a space the game left stays a space
-                 * (ui_text_word_gap of blank ink, not just MIN_GAP: the font's capitals are wider than the game's, a long word
-                 * ate the space after it); the segment is condensed afterwards (fit_segment) where that runs it past the game's end. */
+                /* Tightened where the bound (ui_text_line_slack) runs ahead, never into the previous glyph, and a space the game left
+                 * stays a space (ui_text_word_gap of blank ink, not just ui_text_min_gap: the font's capitals are wider than the game's,
+                 * a long word ate the space after it); the segment is condensed afterwards (fit_string, fit_segment) where it leaves its room. */
                 float floor_ = prev->pen + (apart(q, m, slant) + (spaces ? fmaxf(PC_UI_DRAW_SETTING(word_gap, pc_ui_text_word_gap) - MIN_GAP, 0.0f) : 0.0f)) * k;
                 r->pen = fmaxf(fminf(pen, cap), floor_);
             }
@@ -1971,14 +2053,15 @@ static void condense(glyph_metrics* m, float c)
     m->sx *= c, m->adv *= c, m->x0 *= c, m->x1 *= c;
 }
 
-/* Segment [a, b) (set) condensed until its ink ends at most SLACK after the
- * original's: where the font's letters are wider than the game's, keeping
- * them from touching (apart) can run a line long. */
+/* ui_text_line_slack 0 or more (the old bound). Segment [a, b) (set) condensed until its ink
+ * ends at most that far after the original's: where the font's letters are wider than the game's, keeping them from touching
+ * (apart) can run a line long. */
 static void fit_segment(run_glyph* const* line, int a, int b, float slant)
 {
+    float slack = PC_UI_DRAW_SETTING(line_slack, pc_ui_text_line_slack);
     for (int pass = 0; pass < 6; pass++) {
         const run_glyph *p = line[a], *q = line[b - 1];
-        float end = q->x + (q->m.ink[2] + SLACK) * q->k;
+        float end = q->x + (q->m.ink[2] + slack) * q->k;
         float l0 = p->pen + p->m.x0 * p->k, l1 = q->pen + q->m.x1 * q->k;
         if (l1 <= end + 0.01f || l1 <= l0)
             return;
@@ -1987,6 +2070,83 @@ static void fit_segment(run_glyph* const* line, int a, int b, float slant)
             condense(&line[j]->m, c);
         set_pens(line + a, b - a, slant, PC_UI_TEXT_LAYOUT_LINE, line[a]->seg - 1);
     }
+}
+
+/* A string's alignment, read off the game's placement of it in its box. */
+enum { ALIGN_LEFT = 0, ALIGN_CENTRE = 1, ALIGN_RIGHT = 2 };
+static const char* const align_names[3] = { "left", "centre", "right" };
+
+/* Segment [a, b) of the `n` glyphs of `line` (set, from the game's start of it) kept inside its room: the box found under it (less
+ * ui_text_box_margin; where none, ui_text_unboxed_room past the game's ink each side) and the neighbouring segments
+ * of the line. It is condensed only if the room is narrower than it (fit_segment's way, never below half), then placed as the game
+ * placed it: left (its first ink where the game's starts), centred (on the game's centre) or right (its last ink where the game's
+ * ends); `force` (an ALIGN_*, or -1) is the caller's alignment, else it is read off the string's place in its box (ui_text_align_*).
+ * Returns how far the glyphs were moved. */
+static float fit_string(run_glyph* const* line, int n, int a, int b, float slant, int force)
+{
+    run_glyph *first = line[a], *last = line[b - 1];
+    const float k = first->k;
+    const float o0 = first->x + first->m.ink[0] * k, o1 = last->x + last->m.ink[2] * k;
+    const float margin = PC_UI_DRAW_SETTING(box_margin, pc_ui_text_box_margin);
+    const float gap = PC_UI_DRAW_SETTING(word_gap, pc_ui_text_word_gap);
+    float box[4], left, right;
+    int boxed = found_box(first->clip, o0, o1, first->top, k, box);
+    if (boxed)
+        left = box[0] + margin, right = box[2] - margin;
+    else {
+        float room = PC_UI_DRAW_SETTING(unboxed_room, pc_ui_text_unboxed_room);
+        left = o0 - room, right = o1 + room;
+    }
+    /* (Not clipped to the drawing area: a window sliding in or out is cut by it for a few frames, and the string in it must keep
+     * its gaps while it moves; its box is as far as the string goes.) */
+    left = fminf(left, o0), right = fmaxf(right, o1); /* (the game's own ink is always inside) */
+    if (a > 0 && line[a - 1]->ok && line[a - 1]->seg && line[a - 1]->seg != first->seg) {
+        const run_glyph* p = line[a - 1];
+        left = fmaxf(left, fminf(p->pen + p->m.x1 * p->k + gap, o0));
+    }
+    if (b < n && line[b]->ok && line[b]->seg && line[b]->seg != first->seg) {
+        const run_glyph* q = line[b];
+        right = fminf(right, fmaxf(q->x + q->m.ink[0] * q->k - gap, o1));
+    }
+    int align = force;
+    if (align < 0) {
+        align = ALIGN_LEFT;
+        if (boxed) {
+            const float lg = o0 - box[0], rg = box[2] - o1;
+            int others = 0; /* the other strings of this line in the same box */
+            for (int j = 0; j < n; j++) {
+                const run_glyph* r = line[j];
+                if (r->ok && r->seg && r->seg != first->seg && (j == 0 || line[j - 1]->seg != r->seg)
+                    && r->x + r->m.ink[0] * r->k >= box[0] && r->x + r->m.ink[2] * r->k <= box[2])
+                    ++others;
+            }
+            if (!others && fabsf(lg - rg) <= PC_UI_DRAW_SETTING(align_tolerance, pc_ui_text_align_tolerance))
+                align = ALIGN_CENTRE;
+            else if (rg <= PC_UI_DRAW_SETTING(align_edge, pc_ui_text_align_edge) && lg >= rg + PC_UI_DRAW_SETTING(align_edge, pc_ui_text_align_edge))
+                align = ALIGN_RIGHT;
+        }
+    }
+    float l0 = 0, l1 = 0;
+    for (int pass = 0; pass < 7; pass++) {
+        l0 = first->pen + first->m.x0 * k, l1 = last->pen + last->m.x1 * k;
+        const float centre = (o0 + o1) * 0.5f;
+        const float allowed = align == ALIGN_LEFT ? right - l0 : align == ALIGN_RIGHT ? o1 - left : 2.0f * fminf(centre - left, right - centre);
+        if (pass == 6 || l1 - l0 <= allowed + 0.01f || l1 <= l0)
+            break;
+        float c = fmaxf(allowed / (l1 - l0), 0.5f);
+        for (int j = a; j < b; j++)
+            condense(&line[j]->m, c);
+        set_pens(line + a, b - a, slant, PC_UI_TEXT_LAYOUT_LINE, first->seg - 1);
+    }
+    float shift = align == ALIGN_LEFT ? 0.0f : align == ALIGN_RIGHT ? o1 - l1 : (o0 + o1 - l0 - l1) * 0.5f;
+    for (int j = a; j < b; j++) {
+        line[j]->pen += shift;
+        line[j]->boxed = boxed, line[j]->align = align;
+        if (boxed)
+            memcpy(line[j]->box, box, sizeof box);
+        line[j]->room[0] = left, line[j]->room[1] = right;
+    }
+    return shift;
 }
 
 /* The game's whole line (text_lines.c, battle builds): each glyph's index
@@ -2004,6 +2164,7 @@ static void bubble_segments(pc_tex_view view, run_glyph* const* line, int n, flo
 {
     static run_glyph whole[128];
     static run_glyph* list[128];
+    const int legacy = PC_UI_DRAW_SETTING(line_slack, pc_ui_text_line_slack) >= 0;
     for (int a = 0; a < n;) {
         if (!line[a]->ok || !line[a]->seg) {
             ++a;
@@ -2045,19 +2206,28 @@ static void bubble_segments(pc_tex_view view, run_glyph* const* line, int n, flo
             while (end < m && list[end]->seg == list[0]->seg)
                 ++end;
             if (end >= b - a) {
-                fit_segment(list, 0, end, slant);
+                if (legacy)
+                    fit_segment(list, 0, end, slant);
+                else
+                    fit_string(list, m, 0, end, slant, centre ? ALIGN_CENTRE : ALIGN_LEFT);
                 for (int j = 0; j < b - a; j++) {
                     line[a + j]->m = list[j]->m;
                     line[a + j]->sx = list[j]->sx;
                     line[a + j]->pen = list[j]->pen;
+                    line[a + j]->boxed = list[j]->boxed, line[a + j]->align = list[j]->align;
+                    memcpy(line[a + j]->box, list[j]->box, sizeof list[j]->box);
+                    memcpy(line[a + j]->room, list[j]->room, sizeof list[j]->room);
                 }
-                shift = centre ? centring(list, 0, end) : 0.0f;
+                shift = legacy && centre ? centring(list, 0, end) : 0.0f;
                 done = 1;
             }
         }
         if (!done) {
-            fit_segment(line, a, b, slant);
-            shift = centre ? centring(line, a, b) : 0.0f;
+            if (legacy) {
+                fit_segment(line, a, b, slant);
+                shift = centre ? centring(line, a, b) : 0.0f;
+            } else
+                fit_string(line, n, a, b, slant, centre ? ALIGN_CENTRE : ALIGN_LEFT);
         }
         for (int j = a; j < b; j++)
             line[j]->pen += shift;
@@ -2072,8 +2242,18 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
     static int of_piece[4096];
     int reported = mode == (PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) ? PC_UI_TEXT_LAYOUT_LINE : PC_UI_TEXT_LAYOUT_GLYPH);
     image_count = 0;
-    if (report_stale && reported)
-        report_count = report_lines = report_segments = report_unexplained = 0, report_stale = 0;
+    if (report_stale[pc_ui_text_composed_run != 0] && reported) {
+        /* The report keeps the newest recorded frame's text and the newest presented frame's, each replaced by
+         * its own source (menus are laid out when recorded, speech each time it is presented). */
+        int kept = 0;
+        for (int i = 0; i < report_count; i++)
+            if (report[i].composed != (pc_ui_text_composed_run != 0))
+                report[kept++] = report[i];
+        report_count = kept;
+        if (!kept)
+            report_lines = report_segments = report_unexplained = 0;
+        report_stale[pc_ui_text_composed_run != 0] = 0;
+    }
     /* Glyphs: the pieces of one cell at one place. */
     for (int i = 0; i < count; i++) {
         const pc_ui_text_piece_info* p = &pieces[i];
@@ -2140,7 +2320,10 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
                 if (line[j]->ok && line[j]->seg) {
                     while (e < b - a && line[e]->ok && line[e]->seg == line[j]->seg)
                         ++e;
-                    fit_segment(line, j, e, st->slant);
+                    if (PC_UI_DRAW_SETTING(line_slack, pc_ui_text_line_slack) >= 0)
+                        fit_segment(line, j, e, st->slant);
+                    else
+                        fit_string(line, b - a, j, e, st->slant, -1);
                 }
                 j = e;
             }
@@ -2175,13 +2358,19 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             r->image = image_count++;
             if (reported && report_count < REPORT_GLYPHS) {
                 report_glyph* e = &report[report_count++];
-                e->line = report_lines, e->segment = report_segments;
+                e->line = report_lines, e->segment = report_segments, e->composed = pc_ui_text_composed_run != 0;
                 e->codepoint = m->g.codepoint;
-                e->x = r->x, e->top = r->top, e->k = k, e->advance = r->advance, e->string = r->string;
-                e->ink[0] = r->x + m->ink[0] * k, e->ink[1] = r->top + m->ink[1] * k;
-                e->ink[2] = r->x + m->ink[2] * k, e->ink[3] = r->top + m->ink[3] * k;
-                e->pen = r->pen;
-                e->quad_x = r->pen - im->left * k;
+                const float at = pc_ui_text_composed_run ? pc_ui_text_report_shift : 0.0f;
+                e->x = r->x + at, e->top = r->top, e->k = k, e->advance = r->advance, e->string = r->string;
+                e->ink[0] = r->x + at + m->ink[0] * k, e->ink[1] = r->top + m->ink[1] * k;
+                e->ink[2] = r->x + at + m->ink[2] * k, e->ink[3] = r->top + m->ink[3] * k;
+                e->boxed = r->boxed, e->align = r->align;
+                for (int c = 0; c < 4; c++)
+                    e->box[c] = r->box[c] + (c % 2 ? 0.0f : at);
+                for (int c = 0; c < 2; c++)
+                    e->room[c] = r->room[c] + at;
+                e->pen = r->pen + at;
+                e->quad_x = r->pen + at - im->left * k;
                 e->image = *im;
             }
         }
@@ -2788,8 +2977,8 @@ int pc_ui_text_lines_json(char* out, int size)
         float k = e->k;
         if (e->line != line) {
             used += snprintf(out + used, (size_t)(size - used),
-                "%s{\"style\":\"%s\",\"top\":%.3f,\"k\":%.4f,\"base\":%.3f,\"glyphs\":[", line >= 0 ? "]}," : "",
-                PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[e->image.style].name, e->top, k, e->top + e->image.base * k);
+                "%s{\"style\":\"%s\",\"composed\":%d,\"top\":%.3f,\"k\":%.4f,\"base\":%.3f,\"glyphs\":[", line >= 0 ? "]}," : "",
+                PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[e->image.style].name, e->composed, e->top, k, e->top + e->image.base * k);
             line = e->line;
         } else
             out[used++] = ',';
@@ -2797,8 +2986,10 @@ int pc_ui_text_lines_json(char* out, int size)
         const glyph_field* f = field(e->image.style, e->image.drawn);
         used += snprintf(out + used, (size_t)(size - used),
             "{\"c\":%u,\"seg\":%d,\"str\":%u,\"x\":%.3f,\"advance\":%g,\"ink\":[%.3f,%.3f,%.3f,%.3f],\"pen\":%.3f,"
-            "\"left\":%.3f,\"rows\":[",
-            e->codepoint, e->segment, e->string, e->x, (double)e->advance, e->ink[0], e->ink[1], e->ink[2], e->ink[3], e->pen, e->quad_x);
+            "\"align\":\"%s\",\"box\":[%.3f,%.3f,%.3f,%.3f],\"room\":[%.3f,%.3f],\"left\":%.3f,\"rows\":[",
+            e->codepoint, e->segment, e->string, e->x, (double)e->advance, e->ink[0], e->ink[1], e->ink[2], e->ink[3], e->pen,
+            align_names[e->align], e->boxed ? e->box[0] : 0.0f, e->boxed ? e->box[1] : 0.0f, e->boxed ? e->box[2] : 0.0f,
+            e->boxed ? e->box[3] : 0.0f, e->room[0], e->room[1], e->quad_x);
         int first = 1;
         for (int row = 0; f && row < e->image.h * 2 && used < size - 128; row++) {
             float lo = 1e9f, hi = -1e9f;
@@ -2887,7 +3078,7 @@ static const struct {
     { "stroke", offsetof(pc_ui_text_style, stroke), 0, 0.0f, 4.0f },
     { "tracking", offsetof(pc_ui_text_style, tracking), 0, -0.5f, 1.0f },
 };
-#define TUNABLES 8
+#define TUNABLES 14
 static const struct {
     const char* name;
     float* value;
@@ -2901,6 +3092,12 @@ static const struct {
     { "info_slack", &pc_ui_text_info_slack, INFO_SLACK_DEFAULT, 0.0f, 4.0f },
     { "info_tracking", &pc_ui_text_info_tracking, INFO_TRACKING_DEFAULT, 0.0f, 3.0f },
     { "word_gap", &pc_ui_text_word_gap, WORD_GAP_DEFAULT, 0.0f, 6.0f },
+    { "line_slack", &pc_ui_text_line_slack, LINE_SLACK_DEFAULT, -1.0f, 8.0f },
+    { "min_gap", &pc_ui_text_min_gap, MIN_GAP_DEFAULT, 0.0f, 2.0f },
+    { "box_margin", &pc_ui_text_box_margin, BOX_MARGIN_DEFAULT, 0.0f, 6.0f },
+    { "unboxed_room", &pc_ui_text_unboxed_room, UNBOXED_ROOM_DEFAULT, 0.0f, 16.0f },
+    { "align_tolerance", &pc_ui_text_align_tolerance, ALIGN_TOLERANCE_DEFAULT, 0.0f, 6.0f },
+    { "align_edge", &pc_ui_text_align_edge, ALIGN_EDGE_DEFAULT, 0.0f, 24.0f },
 };
 
 /* "ui_text_<style>_<field>": its style and field. */
@@ -2980,7 +3177,7 @@ int pc_ui_text_style_index(const char* name)
 /* The tunables (word_space, edge_margin, popup_scale, descender_lift) a plugin's typography overrides
  * too, through a style (the digits' descender lift is rood.classic's): the style that holds each (-1:
  * none) and the settings' value under it. */
-static int tunable_holder[TUNABLES] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+static int tunable_holder[TUNABLES] = { [0 ... TUNABLES - 1] = -1 };
 static float tunable_base[TUNABLES];
 #define TUNABLE_OVERRIDDEN (1u << 31) /* pc_ui_text_overridden's bit for them */
 

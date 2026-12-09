@@ -27,6 +27,7 @@ typedef struct {
     unsigned text_generation;
     pc_ui_text_style styles[PC_UI_TEXT_STYLES];
     float word_space, edge_margin, word_gap, descender_lift;
+    float line_slack, min_gap, box_margin, unboxed_room, align_tolerance, align_edge;
     float info_words, info_slack, info_tracking;
     pc_prompt_draw_settings prompts;
 } pc_ui_draw_settings;

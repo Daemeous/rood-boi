@@ -2654,6 +2654,15 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
         }
         if (c->type == PC_HUD_CMD_DRAW_RUN) {
             int first, made = draw_run_items(c->run, 0, 1, &first);
+            if (made == 1 && glyph && pc_text_glyph && draw) {
+                /* (a printer's glyph drawn as an item, d.draw_run: the file menu's characters: the packet it will be drawn as) */
+                const void* command = pc_frame_immediate_command(first);
+                if (command)
+                    pc_text_glyph((void* const[]) { (void*)command }, 1, glyph->a, glyph->x << 16, glyph->y << 16,
+                        (glyph->x + glyph->b) << 16, glyph->b);
+            }
+            if (made > 0)
+                glyph = NULL;
             if (made > 0 && count < max) {
                 /* Keep the capture entry whole, as for other immediate tagged runs. */
                 pc_classic_packet* entry = &out[count];

@@ -2916,7 +2916,8 @@ static void handle_method(int fd, const char* request)
          * out; {style, font, stretch, slant, embolden, aspect, small_caps,
          * outline, size, stroke, tracking} changes a style and {word_space,
          * edge_margin, popup_scale, descender_lift, info_words, info_slack,
-         * info_tracking, word_gap} a tunable, as the settings keys do. */
+         * info_tracking, word_gap, line_slack, min_gap, box_margin,
+         * unboxed_room, align_tolerance, align_edge} a tunable, as the settings keys do. */
         char style[32], text[300];
         if (params && string_value(member(params, "style"), style, sizeof style)) {
             static const char* const keys[] = { "font", "stretch", "slant", "embolden", "aspect", "small_caps",
@@ -2945,7 +2946,8 @@ static void handle_method(int fd, const char* request)
         }
         {
             static const char* const tunables[] = { "word_space", "edge_margin", "popup_scale", "descender_lift",
-                "info_words", "info_slack", "info_tracking", "word_gap" };
+                "info_words", "info_slack", "info_tracking", "word_gap", "line_slack", "min_gap", "box_margin",
+                "unboxed_room", "align_tolerance", "align_edge" };
             for (int k = 0; k < (int)(sizeof tunables / sizeof tunables[0]); k++) {
                 double value;
                 char key[64];

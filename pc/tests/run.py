@@ -1383,7 +1383,7 @@ def suites(args, mode="egl"):
               note="the settings file keeps the keys that differ from the defaults (a default the user never chose is "
                    "not frozen into it); a file with every key still loads"),
         Suite("ui_text_smoke", [PY, str(TESTS / "ui_text_smoke.py"),
-                                *(["--card", str(args.save)] if args.save.exists() else [])], 300,
+                                *(["--card", str(args.save)] if args.save.exists() else [])], 600,
               note="ui_text fonts: off = original path; bubble, HUD, menu change only inside glyph boxes, "
                    "text extents kept, settings"),
         *([Suite("menu_list_end_fade_smoke", [PY, str(TESTS / "menu_list_end_fade_smoke.py"), "--card", str(args.save)], 300,

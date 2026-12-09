@@ -160,6 +160,9 @@ typedef struct {
  * piece i's quad (unrounded: drawn anti-aliased). `scale`: internal resolution. */
 void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces, int count, int scale, int mode,
     pc_ui_text_quad* out);
+extern float pc_ui_text_report_shift; /* (its places in the report: where the recorded frame's text is) */
+extern int pc_ui_text_composed_run; /* set while a presented frame's own text is laid out (not a recorded frame's) */
+void pc_ui_text_recording(void);    /* a recorded frame closed */
 /* A laid-out glyph's image (valid until the next pc_ui_text_layout_run):
  * its content key and size in texels, and its texels at `factor` (PS1
  * colours, 0 transparent). */
@@ -239,6 +242,19 @@ unsigned pc_ui_text_overridden(int style);
 extern float pc_ui_text_word_space, pc_ui_text_edge_margin, pc_ui_text_descender_lift;
 /* The PS1 pixels of blank ink a space the game left keeps at least in line layout, whatever the words before it did (ui_text_word_gap, 3). */
 extern float pc_ui_text_word_gap;
+/* Line layout's limits (ui_text_line_slack ... ui_text_align_edge; PS1 pixels):
+ *  line_slack      -1: a string may end anywhere inside its own box (window, bar, drawing area: noted from the primitives
+ *                  drawn under it, pc_ui_text_box_note) and is condensed only where it would leave it; 0 and up: the old
+ *                  bound, a letter's ink ends at most this far after the game's;
+ *  min_gap         blank ink always kept between neighbouring letters (on every row they share);
+ *  box_margin      room kept between a string's ink and its box's edge;
+ *  unboxed_room    how far past the game's ink (each side) a string with no box found may reach;
+ *  align_tolerance how far apart the gaps either side of a string in its box may be for it to be centred;
+ *  align_edge      a string this near the box's right edge (and at least as much further from its left) is right-aligned. */
+extern float pc_ui_text_line_slack, pc_ui_text_min_gap, pc_ui_text_box_margin, pc_ui_text_unboxed_room, pc_ui_text_align_tolerance,
+    pc_ui_text_align_edge;
+/* gpu_hw.c: a 2D primitive's bounds (PS1 pixels, exclusive ends) in its drawing area `clip`: the boxes strings are set inside. */
+void pc_ui_text_box_note(const int* clip, int x0, int y0, int x1, int y1);
 /* Small-capital words (pc_ui_text_word_quad): on (ui_text_info_words 1), the
  * PS1 pixels a word may run past the game's (ui_text_info_slack 0.5), the
  * most tracking opened a gap towards the game's width (ui_text_info_tracking

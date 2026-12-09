@@ -342,6 +342,7 @@ void pc_hw_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tp
     primitive_order = order;
     if (!primitive_2d || clip[2] <= 0 || clip[3] <= 0)
         return;
+    pc_ui_text_box_note(clip, x0, y0, x1, y1); /* (the boxes a text string is set inside: ui_text.c) */
     (void)clut;
     if (primitive_narrowed) {
         trace_bounds(x0, y0, x1, y1, code, tpage, uv, clip);
@@ -7588,6 +7589,7 @@ void pc_hw_set_display(int x, int y, int w, int h)
  * as recorded (t = 1), into the replay target, so drawing options can be
  * compared on the very same frame. `area`: the drawing area it covers. */
 static int force_replay, replay_ui_composed;
+static void redraw_present_ui(const recording* shown);
 static int redraw_text = 1; /* pc_hw_redraw draws the held-back text into the picture */
 int pc_hw_redraw_now(int area[4])
 { PC_HW_METER(redraw);
@@ -7604,8 +7606,17 @@ int pc_hw_redraw_now(int area[4])
     memcpy(area, op->clip, 4 * sizeof(int));
     /* A developer option can change the colour format while paused. The
      * image operations convert the retained colours to the new target. */
-    replay_ui_composed = 0;
-    replay_frame(&recordings[previous], b, 1.0f, NULL);
+    /* The UI is composed from its records as the presented frame is (speech and
+     * the other UI draws have no place in the retained operations). */
+    pc_ui_text_frame(); /* (the lines report: this picture's own presented text, in the buffer redrawn) */
+    int shown_was[2] = { shown_rect[0], shown_rect[1] };
+    shown_rect[0] = area[0], shown_rect[1] = area[1]; /* (the buffer redrawn: the displayed one may be the other) */
+    replay_ui_composed = compose_frame(&recordings[previous], b, 1.0f);
+    if (!replay_ui_composed) { /* (bands that blend over the finished scene: drawn over it as presenting does) */
+        replay_frame(&recordings[previous], b, 1.0f, NULL);
+        redraw_present_ui(b);
+    }
+    shown_rect[0] = shown_was[0], shown_rect[1] = shown_was[1];
     if (overlay_count && redraw_text) { /* text held back for the window: drawn into the picture (as it would be) */
         memset(overlay_pick, 1, (size_t)overlay_count);
         overlay_draw_picked(replay.fbo, 0, NULL);
@@ -7980,6 +7991,7 @@ static void close_frame(unsigned vsync)
         ++frame_serial;
         previous = newest;
         newest = recording_index;
+        pc_ui_text_recording();
         arrival[newest] = vsync;
         recording_index = 3 - previous - newest;
         recording* next = recording_now();
@@ -8410,7 +8422,15 @@ static void dialogue_text_draw(const pc_ui_dialogue* a, const pc_ui_dialogue* b,
     text_emitting = 1;
     if (pc_ui_text_layout_on(pc_hw_scale) && pc_ui_upscale_draw_factor()) {
         triangle_tag = PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL;
+        pc_ui_text_composed_run = 1;
+        {
+            static const int everywhere[4] = { -4096, -4096, 8192, 8192 };
+            int overlap;
+            const recorded_op* recorded = recording_op(&recordings[newest], everywhere, 0, &overlap); /* (the report's frame: the newest, as a redraw) */
+            pc_ui_text_report_shift = recorded ? (float)(recorded->clip[0] - shown_rect[0]) : 0.0f;
+        }
         pc_ui_text_layout_run(renderer_view(), pieces, count, pc_hw_scale, PC_UI_DRAW_SETTING(layout, pc_ui_text_layout), quads);
+        pc_ui_text_composed_run = 0;
     } else {
         triangle_tag = 0;
         for (int i = 0; i < count; i++)
@@ -8849,6 +8869,21 @@ static int compose_frame(const recording* a, const recording* b, float time)
     ui_pass_fbo = 0;
     swap_ui_overlay();
     return 1;
+}
+
+static void redraw_present_ui(const recording* shown)
+{
+    if (!shown->ui_count)
+        return;
+    static ui_glyph_order glyphs;
+    if (!start_ui_overlay(shown, 1.0f, &glyphs))
+        return;
+    unsigned char used[PC_UI_RECORDS] = { 0 };
+    ui_pass_fbo = replay.fbo;
+    draw_present_ui(shown, 1.0f, &glyphs, 0, shown->ui_count, used);
+    append_ui_glyphs(&glyphs, shown->ui_count);
+    ui_pass_fbo = 0;
+    swap_ui_overlay();
 }
 
 static GLuint present_ui(GLuint source)

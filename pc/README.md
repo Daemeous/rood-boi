@@ -1409,7 +1409,8 @@ pixel's corner as the PS1 does, not one past the image (`pc_hw_set_flipped_uv`).
 | `ui_text_bubble_align` | `centre` | with `ui_text_layout line`, talk bubbles only (menus and the information box stay left): `centre` centres each line within the original line's extent, `left` starts it where the game does |
 | `ui_text_<style>_<field>` | the chosen fonts | per style (`dialogue`, `menu`, `info`, `digits`, `status`, `labels`; HUD typography below): `font` a TrueType file (relative to the repository root), `stretch` horizontal scale, `slant` added shear, `embolden` distance-field offset in em (bolder > 0), `aspect` for `digits` the least share of the font's own width/height a digit size may be condensed to (0.78; 0: any), `small_caps`, `outline` (the original is outlined), `size` (`status`, `labels`: cap height x the original's), `stroke` (outlined styles: the outline's width in PS1 pixels, 1), `tracking` (`status`, `labels`: letter spacing in em); saved only when they differ from the defaults |
 | `ui_text_word_space`, `ui_text_edge_margin`, `ui_text_popup_scale` | 1.5, 0.15, 1 | line layout's space (x the font's), the PS1 pixels an outline's anti-aliased edge keeps from the box the game draws it in, the battle number popups' size |
-| `ui_text_word_gap` | 3 | with `ui_text font`, line layout: the PS1 pixels of blank ink a space the game left keeps at least, whatever the words before it did (the font's capitals are wider than the game's: a long word used to eat the space after it, WEAPONQUICK SLOTS); the line is condensed after, where that runs it past the game's end |
+| `ui_text_word_gap` | 3 | with `ui_text font`, line layout: the PS1 pixels of blank ink a space the game left keeps at least, whatever the words before it did (the font's capitals are wider than the game's: a long word used to eat the space after it, WEAPONQUICK SLOTS); the line is condensed after, where that runs it out of its room (`ui_text_line_slack`) |
+| `ui_text_line_slack`, `ui_text_min_gap`, `ui_text_box_margin`, `ui_text_unboxed_room`, `ui_text_align_tolerance`, `ui_text_align_edge` | -1, 0.5, 1, 4, 1.5, 8 | with `ui_text font`, line layout, PS1 pixels: `line_slack` -1 lets a string end anywhere inside its own box (condensed only where it would leave it); 0 and up is the old bound, ink ending at most that far after the game's (every string left-aligned); `min_gap` the blank ink kept between neighbouring letters on every row; `box_margin` what a string's ink keeps from the edge of its window or bar; `unboxed_room` how far past the game's ink (each side) a string may reach where no box was drawn under it (talk bubbles); `align_tolerance` how far apart the gaps either side of a string in its box may be for it to count as centred; `align_edge` a string this near its box's right edge and at least as far again from the left is right-aligned |
 | `ui_text_info_words`, `ui_text_info_slack`, `ui_text_info_tracking` | 1, 0.5, 0.75 | with `ui_text font`: the menus' small-capital labels (WEAPON, UNDEAD, ATTACK/STR) set as words with the font's own spacing (0: letter by letter in the game's boxes), the PS1 pixels such a word may run past the game's before it is condensed, the most PS1 pixels a gap is opened towards the game's width (below) |
 | `ui_text_descender_lift` | 1 | 0..1: the HUD digits (old-style figures: 3 4 5 7 9 descend) rise together by this much of the room their deepest descender lacks below the baseline, into the room above them, so the figures keep their shape; what is still lacking is squeezed (0: squeezed only, a 5's bowl flattened) |
 | `gim_text`, `gim_text_size`, `gim_text_caps` | 1, 1, 0.8 | with `ui_text font`, the pictures of text the game stores as images (GIM: the intro quote, the briefing pages, the staff cards) drawn as real text from the player's text pack (below): on/off, the words' width against the picture's line (1: as wide), the small capitals' height against the capitals' (0: none). The font, weight and spacing are the `pictures` style (`ui_text_pictures_font`, `_embolden`, `_stretch`, ...; Graphics > 2D / UI > HUD typography). A picture with no pack is drawn as the game draws it, and `ui_text original` always is |
@@ -1817,20 +1818,32 @@ first letter's ink starts with the font's advances and kerning, its spaces
 (each 6-pixel space the game left) the font's space widened by half. A glyph
 no printer reported is laid out glyph by glyph instead (as `ui_text_layout
 glyph`); RPC `ui_text {lines}` counts them (`unexplained`, none on the
-screens the test visits). A letter never runs past the game's own letter by more than
-a pixel (tightened where the font is wider), and on every row its ink stays
-half a pixel from its neighbour's (that wins); a string the font would still
-run past the game's last letter by more than a pixel is condensed until it
-ends there. Each glyph is drawn whole, its
+screens the test visits: the title's file list included, drawn by the classic
+claim, which reports each character as a printer does, so no table of
+BATTLE.PRG's advances is needed where it is not loaded). A string is set as
+typography, not on the game's glyph grid: it ends where the font's advances
+put it (not where the game's string ended), and on every row a letter's ink
+stays half a pixel (`ui_text_min_gap`) from its neighbour's. It is condensed
+only where it would leave its box: the window or bar drawn under it
+(`pc_ui_text_box_note`: the bounds of the 2D primitives gpu_hw.c draws, the
+smallest holding the game's ink and the cell's height), less
+`ui_text_box_margin`, and the strings beside it on its line; where no box is
+known it may reach `ui_text_unboxed_room` past the game's ink. The game's
+alignment holds on the new width: a string whose gaps to its box's sides are
+equal (within `ui_text_align_tolerance`, and alone on its line in the box) stays
+centred, one at the box's right edge (`ui_text_align_edge`) ends where the game's
+ended, the rest start where the game's first ink starts. `ui_text_line_slack`
+at 0 or more is the old bound instead (letters end at most that far after the
+game's). Each glyph is drawn whole, its
 descenders below the cell, in the original sprite's colour, brightness and
 blending (a strip-drawn menu glyph row by row with each strip's brightness, the
 rows below the cell with the last strip's). A letter's place depends only on
 the letters before it, so text the game types out never moves: each letter
 appears where it stays, when the game draws it. Line breaks, colours,
-timing and the menu cursor are the game's; lines start where the game's do
-and end where the font's spacing takes them (usually a little shorter).
+timing and the menu cursor are the game's; windows, bars and rows stay where
+the game puts them and the strings in them where their alignment says.
 Talk bubbles are centred instead (`ui_text_bubble_align centre`, the
-default; `left` keeps the start): each line centred within the extent of the
+default; `left` keeps the start): each line centred on the centre of the
 game's own line. While a bubble types out only the start of a line is drawn,
 so the whole line comes from the game's text box (`pc/src/text_lines.c`
 walks the box's page as the game's printer does, every character counted):
@@ -1841,7 +1854,8 @@ original glyph sprites and both layouts' quads are recorded for each
 frame, so a redraw of the same frame can show any (RPC `ui_upscale
 redraw` after `graphics {ui_text, ui_text_layout}`). RPC `ui_text {lines: PATH}` writes
 the lines laid out in the newest frame (each glyph's original place, advance
-and ink, its laid-out pen and ink row by row) for tests.
+and ink, its string's alignment, box (zeros: none) and room, its laid-out pen
+and ink row by row) for tests.
 
 **Labels.** Words the game draws as pictures rather than glyphs are known
 by place (`pc/src/ui_labels.h`: the texture page, the word's box in it and
