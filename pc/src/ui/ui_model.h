@@ -198,7 +198,14 @@ typedef struct {
  * action menu show (MENU3 items2.h _populateItemRows / _itemNavigation
  * populateActions). One flat rows array: category c's rows are
  * rows[first[c] .. first[c] + count[c] - 1]. */
-enum { PC_UI_ITEM_CATEGORIES = 7, PC_UI_ITEM_ROWS = 8 + 16 + 16 + 8 + 16 + 48 + 64, PC_UI_SORT_STATS = 32,
+/* The biggest bag a build has (the Merlose mod's bigger bag, VS_BIG_INVENTORY, doubles the equipment): the models'
+ * arrays take this many in every build, as the host's units (built without that flag) share these structs. A build's
+ * own capacities are the game's (VS_INVENTORY_*, pc_ui_items.capacity). */
+enum { PC_UI_BAG_WEAPONS = 16, PC_UI_BAG_BLADES = 32, PC_UI_BAG_GRIPS = 32, PC_UI_BAG_SHIELDS = 16, PC_UI_BAG_ARMOR = 32,
+       PC_UI_BAG_GEMS = 96, PC_UI_BAG_MISC = 64 };
+enum { PC_UI_ITEM_CATEGORIES = 7,
+       PC_UI_ITEM_ROWS = PC_UI_BAG_WEAPONS + PC_UI_BAG_BLADES + PC_UI_BAG_GRIPS + PC_UI_BAG_SHIELDS + PC_UI_BAG_ARMOR
+           + PC_UI_BAG_GEMS + PC_UI_BAG_MISC, PC_UI_SORT_STATS = 32,
        PC_UI_STAT_NAMES = 58 };
 enum { PC_UI_IC_WEAPON, PC_UI_IC_BLADE, PC_UI_IC_GRIP, PC_UI_IC_SHIELD, PC_UI_IC_ARMOR, PC_UI_IC_GEM, PC_UI_IC_MISC };
 enum { PC_UI_MARK_NONE, PC_UI_MARK_EQUIPPED, PC_UI_MARK_SET }; /* the original row's icon (0xCA00 / 0xCC00) */
@@ -324,7 +331,8 @@ typedef struct {
  * character grid (MENU8's rename charTable) and the previews the shell asks
  * for (pc_ui_shell_workshop_wanted). */
 enum { PC_UI_WS_ACTIONS = 6, PC_UI_WS_TEXTS = 96, PC_UI_WS_TEXT = 160, PC_UI_WS_GRID_ROWS = 9,
-       PC_UI_WS_GRID_COLS = 14, PC_UI_WS_NAME_LEN = 20, PC_UI_WS_REPAIRS = 40 };
+       PC_UI_WS_GRID_COLS = 14, PC_UI_WS_NAME_LEN = 20,
+       PC_UI_WS_REPAIRS = PC_UI_BAG_BLADES + PC_UI_BAG_SHIELDS + PC_UI_BAG_ARMOR };
 enum { PC_UI_WSA_ASSEMBLE, PC_UI_WSA_GEMS, PC_UI_WSA_DISASSEMBLE, PC_UI_WSA_RENAME, PC_UI_WSA_REPAIR,
        PC_UI_WSA_COMBINE };
 enum { PC_UI_WSL_WEAPONS, PC_UI_WSL_BLADES, PC_UI_WSL_GRIPS, PC_UI_WSL_SHIELDS, PC_UI_WSL_ARMOR, PC_UI_WSL_GEMS,
@@ -364,8 +372,9 @@ typedef struct {
     int action_enabled[PC_UI_WS_ACTIONS];
     int action_reason[PC_UI_WS_ACTIONS]; /* greyed: the text index of why (-1 none: locked_reason) */
     int count[PC_UI_WSL_LISTS];
-    pc_ui_ws_row weapons[8], blades[16], grips[16], shields[8], armor[16], gems[48];
-    int weapon_slot;        /* Assemble: the record the new weapon takes (vs_mainMenu_getFirstEmptyItemSlot), 8 full */
+    pc_ui_ws_row weapons[PC_UI_BAG_WEAPONS], blades[PC_UI_BAG_BLADES], grips[PC_UI_BAG_GRIPS], shields[PC_UI_BAG_SHIELDS],
+        armor[PC_UI_BAG_ARMOR], gems[PC_UI_BAG_GEMS];
+    int weapon_slot;        /* Assemble: the record the new weapon takes (vs_mainMenu_getFirstEmptyItemSlot), the weapon capacity: full */
     int repair_count;
     pc_ui_ws_repair repairs[PC_UI_WS_REPAIRS];
     /* the preview the shell asked for (pc_ui_shell_workshop_wanted): key as asked, valid once computed */

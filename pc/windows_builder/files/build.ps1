@@ -97,7 +97,6 @@ if (-not $keep) {
         Say "end of the Container's own save data (plus a backup file next to the save), so the"
         Say "Container holds that many fewer (8 weapons, 8 shields, 16 blades, grips and armour,"
         Say "48 gems: out of 999 each). Build again with N and they are simply in your Container."
-        Say "(The new-style PC menus aren't available with it yet.)"
         $Options["bigger_inventory"] = YesNo (Ask "Bigger inventory (experimental)?")
     } else {
         $Options["bigger_inventory"] = "no"
