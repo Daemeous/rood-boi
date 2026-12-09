@@ -140,7 +140,7 @@ typedef struct {
 
 #define LIST_ENTRIES 160 /* _lootList / _lootListWorkingCopy entries (vs_menuB_exec's allocation) */
 #define LAST_USABLE 457  /* misc ids above: keys and sigils */
-static const u_char capacities[PC_UI_ITEM_CATEGORIES] = { 8, 16, 16, 8, 16, 48, 64 };
+static const u_char capacities[PC_UI_ITEM_CATEGORIES] = VS_INVENTORY_CAPACITIES;
 
 static struct {
     int active;
@@ -1060,23 +1060,23 @@ static int equipped_index(int kind, int armor_category, int* slot)
     int i;
     *slot = -1;
     if (kind == itemCategoryWeapon) {
-        for (i = 0; i < 8; ++i)
+        for (i = 0; i < VS_INVENTORY_WEAPONS; ++i)
             if (vs_main_inventory.weapons[i].isEquipped && vs_main_inventory.weapons[i].blade) {
                 *slot = PC_UI_SLOT_WEAPON;
                 return i;
             }
     } else if (kind == itemCategoryShield) {
-        for (i = 0; i < 8; ++i)
+        for (i = 0; i < VS_INVENTORY_SHIELDS; ++i)
             if (vs_main_inventory.shields[i].isEquipped && vs_main_inventory.shields[i].base.id) {
                 *slot = PC_UI_SLOT_SHIELD;
                 return i;
             }
     } else if (kind == itemCategoryArmor) {
         /* the worn record of the same kind, in the bag's list order (arms: the first of the two) */
-        for (i = 0; i < 16; ++i) {
+        for (i = 0; i < VS_INVENTORY_ARMOR; ++i) {
             int k = vs_main_inventoryIndices.armor[i];
             vs_main_inventoryArmor* a;
-            if (k == 0 || k > 16)
+            if (k == 0 || k > VS_INVENTORY_ARMOR)
                 continue;
             a = &vs_main_inventory.armor[k - 1];
             if (a->id && a->limb && a->category == armor_category) {

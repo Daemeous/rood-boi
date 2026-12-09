@@ -20,15 +20,16 @@ extern "C" {
 #endif
 
 #ifdef PC_CONTAINER_OPS_PROBE
-/* the probe has no main.h: the bag's layout (main.h vs_main_inventory_t, 0xF00 bytes) */
+/* the probe has no main.h: the bag's layout (main.h vs_main_inventory_t, VS_INVENTORY_BYTES: 0xF00, doubled
+ * equipment with VS_BIG_INVENTORY) */
 typedef struct {
-    vs_main_inventoryWeapon weapons[8];
-    vs_main_inventoryShield shields[8];
-    vs_main_inventoryBlade blades[16];
-    vs_main_inventoryGrip grips[16];
-    vs_main_inventoryArmor armor[16];
-    vs_main_inventoryGem gems[48];
-    vs_main_inventoryMisc misc[64];
+    vs_main_inventoryWeapon weapons[VS_INVENTORY_WEAPONS];
+    vs_main_inventoryShield shields[VS_INVENTORY_SHIELDS];
+    vs_main_inventoryBlade blades[VS_INVENTORY_BLADES];
+    vs_main_inventoryGrip grips[VS_INVENTORY_GRIPS];
+    vs_main_inventoryArmor armor[VS_INVENTORY_ARMOR];
+    vs_main_inventoryGem gems[VS_INVENTORY_GEMS];
+    vs_main_inventoryMisc misc[VS_INVENTORY_MISC];
 } vs_main_inventory_t;
 #endif
 

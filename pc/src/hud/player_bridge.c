@@ -64,7 +64,7 @@ PC_DISC_TEXT(menu12_text, "MENU/MENU12.BIN");
 #define ACCESSORY_LIMB 7
 
 /* MAINMENU vs_mainMenu_inventoryItemCapacities (2D10.c:1595) */
-static const u_char capacities[PC_PQ_BAG_CATEGORIES] = { 8, 16, 16, 8, 16, 48, 64 };
+static const u_char capacities[PC_PQ_BAG_CATEGORIES] = VS_INVENTORY_CAPACITIES;
 
 /* A pointer into guest RAM (as query_bridge.c checks: during room changes and the
  * attract demo the slots can hold stale values). */
@@ -396,7 +396,7 @@ static unsigned bag_key(vs_battle_actor2* a)
 /* The armor worn on limb (1..5, 7): the first in the list order, as MENU3 finds it. */
 static int worn_on(int limb)
 {
-    int rows[16], n = menu_order(4, rows), i;
+    int rows[VS_INVENTORY_ARMOR], n = menu_order(4, rows), i;
     for (i = 0; i < n; ++i)
         if (vs_main_inventory.armor[rows[i] - 1].limb == limb)
             return rows[i];
@@ -409,7 +409,7 @@ static void fill_bag(void)
     memset(&bag, 0, sizeof bag);
     bag.valid = 1;
     for (c = 0; c < PC_PQ_BAG_CATEGORIES; ++c) {
-        int rows[64], n = menu_order(c, rows);
+        int rows[VS_INVENTORY_MAX_ROWS], n = menu_order(c, rows);
         bag.capacity[c] = capacities[c];
         for (i = 0; i < n; ++i) {
             index = rows[i] - 1;
@@ -451,12 +451,12 @@ static void fill_bag(void)
             || (bag.gems[i].shield && vs_main_inventory.shields[bag.gems[i].shield - 1].isEquipped))
             bag.gems[i].equipped = 1;
     /* the Equipment screen's slots (equip_bridge.c) */
-    for (i = 0; i < 8; ++i)
+    for (i = 0; i < VS_INVENTORY_WEAPONS; ++i)
         if (vs_main_inventory.weapons[i].isEquipped && vs_main_inventory.weapons[i].blade) {
             bag.equipped[PC_PQ_SLOT_WEAPON] = i + 1;
             break;
         }
-    for (i = 0; i < 8; ++i)
+    for (i = 0; i < VS_INVENTORY_SHIELDS; ++i)
         if (vs_main_inventory.shields[i].isEquipped && vs_main_inventory.shields[i].base.id) {
             bag.equipped[PC_PQ_SLOT_SHIELD] = i + 1;
             break;
@@ -727,7 +727,7 @@ int pc_player_craftable(pc_pq_combine* out, int max)
         return 0;
     for (k = 0; k < 3; ++k) {
         /* MENUC's lists: the category in the menus' order (armor: not accessories) */
-        int listed[16], rows[16], count = 0, all = menu_order(categories[k], listed);
+        int listed[VS_INVENTORY_MAX_ROWS], rows[VS_INVENTORY_MAX_ROWS], count = 0, all = menu_order(categories[k], listed);
         for (i = 0; i < all; ++i)
             if (kinds[k] != PC_PQ_ARMOR || vs_main_inventory.armor[listed[i] - 1].category != 7)
                 rows[count++] = listed[i];

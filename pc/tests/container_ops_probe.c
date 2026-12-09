@@ -28,7 +28,7 @@ static int failures;
         }                                                                                                    \
     } while (0)
 
-static const u_char bag_caps[7] = { 8, 16, 16, 8, 16, 48, 64 };
+static const u_char bag_caps[7] = VS_INVENTORY_CAPACITIES; /* (-DVS_BIG_INVENTORY=1: the bigger bag's) */
 static vs_main_inventoryIndices_t bag_idx;
 static u_char* bag_indices[7];
 static vs_main_inventory_t bag;
@@ -136,7 +136,7 @@ static void weapon(vs_menu_container* k, int w, int b, int g, int g0, int g1, in
 static void test_layout(void)
 {
     CHECK(sizeof(vs_menu_cardContainer) == 0x3C00, "the card's container section is 0x3C00 (%#zx)", sizeof(vs_menu_cardContainer));
-    CHECK(sizeof(vs_main_inventory_t) == 0xF00, "the bag 0xF00 (%#zx)", sizeof(vs_main_inventory_t));
+    CHECK(sizeof(vs_main_inventory_t) == VS_INVENTORY_BYTES, "the bag %#x (%#zx)", VS_INVENTORY_BYTES, sizeof(vs_main_inventory_t));
     CHECK(pc_ctr_slots(0) == VS_MENU_CONTAINER_SLOTS && pc_ctr_slots(6) == 999 && pc_ctr_slots(7) == 2, "999 slots, the Manage entry 2");
     CHECK(pc_ctr_indices(6, &st->container) == st->container.indices.misc, "the misc list's offset (six lists of 999 before it)");
     CHECK(pc_ctr_indices(3, &st->container) == st->container.indices.shields, "the shields' list follows the grips'");
@@ -371,9 +371,9 @@ static void test_staging(void)
               && b->bladeWeapon[0] == 1,
         "commit: the weapon with its parts and the misc in the bag, the list empty");
     CHECK(st->gadgetBag.indices.weapons[0] == 1 && st->gadgetBag.indices.misc[1] == 2, "commit: the destination defragmented");
-    /* bag caps in Remove mode: 8 weapons */
+    /* bag caps in Remove mode: 8 weapons (the bigger bag's 16) */
     reset();
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < VS_INVENTORY_WEAPONS; ++i)
         st->gadgetBag.data.weaponBlade[i] = 1;
     weapon(&st->container, 0, 0, 0, 0, 0, 2);
     c = ctx(0);
@@ -1099,10 +1099,10 @@ static void test_move(void)
     /* a bag with no room: all or nothing */
     pc_store_copy(&before, &s);
     memcpy(&bag_before, &bag, sizeof bag), memcpy(&idx_before, &bag_idx, sizeof bag_idx);
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < VS_INVENTORY_SHIELDS; ++i)
         if (!bag.shields[i].base.id)
             bag.shields[i].base.id = 1;
-    for (int i = 0; i < 48; ++i)
+    for (int i = 0; i < VS_INVENTORY_GEMS; ++i)
         if (!bag.gems[i].id)
             bag.gems[i].id = 300;
     CHECK(pc_move_to_bag(&s, &b, 5, 0, 0, NULL) == PC_MOVE_FULL, "no room for a gem in the bag");
@@ -1111,7 +1111,7 @@ static void test_move(void)
     /* a weapon needing a gem slot the bag lacks: nothing taken */
     store_weapon(&big, 2);
     memset(&bag, 0, sizeof bag);
-    for (int i = 0; i < 47; ++i)
+    for (int i = 0; i < VS_INVENTORY_GEMS - 1; ++i)
         bag.gems[i].id = 300; /* one gem record free, the weapon brings two */
     order_all();
     memcpy(&bag_before, &bag, sizeof bag), memcpy(&idx_before, &bag_idx, sizeof bag_idx);
@@ -1119,7 +1119,7 @@ static void test_move(void)
     CHECK(pc_move_to_bag(&big, &b, 0, 0, 0, NULL) == PC_MOVE_FULL, "a weapon whose gems do not fit stays");
     CHECK(!memcmp(&bag, &bag_before, sizeof bag) && !memcmp(&bag_idx, &idx_before, sizeof bag_idx) && same_store(&big, &before),
         "refused: nothing moved");
-    bag.gems[47].id = 300;
+    bag.gems[VS_INVENTORY_GEMS - 1].id = 300;
     CHECK(pc_move_to_bag(&big, &b, 0, 0, 0, NULL) == PC_MOVE_FULL, "still: the weapon has no free slot at all (gems full)");
     memset(&bag, 0, sizeof bag);
     order_all();
@@ -1311,7 +1311,7 @@ static void split_world(void)
     int side;
     reset();
     for (side = 0; side < 2; ++side) {
-        vs_menu_container* k = side ? &st->unk105B0 : &st->unkC430;
+        vs_menu_container* k = side ? &st->gadgetBag : &st->container;
         vs_menu_containerData* d = &k->data;
         int blade = 0, grip = 0, gem = 1, i, n, c;
         n = side ? 1 + split_rand(7) : split_rand(12);
@@ -1365,7 +1365,7 @@ static int split_reference(const pc_ctr* c, int category, int row)
     pc_ctr_actions a;
     u_short* list;
     int i;
-    memset(&st->unk87B0, 0, sizeof st->unk87B0);                 /* func_80107490(dir): vs_battle_rMemzero x 2 */
+    memset(&st->stagedTransfer, 0, sizeof st->stagedTransfer);                 /* func_80107490(dir): vs_battle_rMemzero x 2 */
     memset(st->itemsToTransfer, 0, sizeof st->itemsToTransfer);
     pc_ctr_misc_count(c);                                        /* func_80103270 */
     for (i = 0; i < 7; ++i)                                      /* state 1 */
@@ -1427,7 +1427,7 @@ static void split_totals(long* t)
     int side, c, i;
     memset(t, 0, sizeof(long) * (7 + 0x200));
     for (side = 0; side < 2; ++side) {
-        vs_menu_containerData* d = side ? &st->unk105B0.data : &st->unkC430.data;
+        vs_menu_containerData* d = side ? &st->gadgetBag.data : &st->container.data;
         for (c = 0; c < 6; ++c)
             t[c] += pc_ctr_count(c, d);
         for (i = 0; i < pc_ctr_slots(6); ++i)
@@ -1486,11 +1486,11 @@ static void test_split_move(void)
             split_totals(after);
             if (memcmp(before, after, sizeof before))
                 ++kept_fail;
-            if (st->itemsToTransfer[0] || pc_ctr_count(0, &st->unk87B0) || pc_ctr_count(6, &st->unk87B0))
+            if (st->itemsToTransfer[0] || pc_ctr_count(0, &st->stagedTransfer) || pc_ctr_count(6, &st->stagedTransfer))
                 ++left_fail;
             if (r && category != 6 && pc_ctr_count(category, &c.src->data) != src_before - 1)
                 ++count_fail;
-            if (!split_sound(&st->unkC430, why, sizeof why) || !split_sound(&st->unk105B0, why, sizeof why)) {
+            if (!split_sound(&st->container, why, sizeof why) || !split_sound(&st->gadgetBag, why, sizeof why)) {
                 if (!sound_fail++)
                     fprintf(stderr, "split: world %d step %d: %s\n", world, step, why);
             }
@@ -1516,22 +1516,22 @@ static void test_split_move(void)
         if (!start)
             start = malloc(sizeof *start);
         if (n == 0) {
-            weapon(&st->unkC430, 30, 60, 60, 0, 0, 2);
-            pc_ctr_defragment(0, &st->unkC430), pc_ctr_defragment(1, &st->unkC430), pc_ctr_defragment(2, &st->unkC430);
+            weapon(&st->container, 30, 60, 60, 0, 0, 2);
+            pc_ctr_defragment(0, &st->container), pc_ctr_defragment(1, &st->container), pc_ctr_defragment(2, &st->container);
         }
         memcpy(start, st, sizeof *st);
         long t0[7 + 0x200], t1[7 + 0x200];
         split_totals(t0);
         c = ctx(0);
-        int w0 = pc_ctr_count(0, &st->unkC430.data);
-        int bag0 = pc_ctr_count(0, &st->unk105B0.data);
+        int w0 = pc_ctr_count(0, &st->container.data);
+        int bag0 = pc_ctr_count(0, &st->gadgetBag.data);
         int ok = pc_ctr_move_one(&c, 0, 1, NULL); /* the container's first weapon to the bag */
         CHECK(ok == (bag0 < 8), "split: the container's first weapon goes to the bag while it has room (%d, bag %d)", ok, bag0);
         if (ok) {
             pc_ctr b = ctx(1);
-            int last = pc_ctr_count(0, &st->unk105B0.data);
+            int last = pc_ctr_count(0, &st->gadgetBag.data);
             CHECK(pc_ctr_move_one(&b, 0, last, NULL) == 1, "split: and back from the bag's last row");
-            CHECK(pc_ctr_count(0, &st->unkC430.data) == w0 && pc_ctr_count(0, &st->unk105B0.data) == bag0,
+            CHECK(pc_ctr_count(0, &st->container.data) == w0 && pc_ctr_count(0, &st->gadgetBag.data) == bag0,
                 "split: there and back: the counts as they were");
         }
         split_totals(t1);

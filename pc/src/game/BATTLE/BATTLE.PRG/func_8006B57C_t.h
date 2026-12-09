@@ -176,6 +176,10 @@ typedef struct {
 #define VS_INVENTORY_ARMOR (16 * VS_INVENTORY_SCALE)
 #define VS_INVENTORY_GEMS (48 * VS_INVENTORY_SCALE)
 #define VS_INVENTORY_MISC 64
+/* vs_mainMenu_inventoryItemCapacities' order: weapons, blades, grips, shields, armor, gems, misc */
+#define VS_INVENTORY_CAPACITIES                                                                  \
+    { VS_INVENTORY_WEAPONS, VS_INVENTORY_BLADES, VS_INVENTORY_GRIPS, VS_INVENTORY_SHIELDS,        \
+        VS_INVENTORY_ARMOR, VS_INVENTORY_GEMS, VS_INVENTORY_MISC }
 /* Where the bigger bag's extra half is saved (mod/inventory.h, pc/src/bigbag.h): VS_BIG_INVENTORY is
  * VS_BIG_INVENTORY_CONTAINER (the PC's storage container and a file beside the card) or
  * VS_BIG_INVENTORY_SPARE (save space the game never uses: not written). */
