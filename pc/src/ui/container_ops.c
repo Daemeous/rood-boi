@@ -845,6 +845,47 @@ void pc_ctr_commit(const pc_ctr* c) /* func_80107490 state 15, YES (3010-3026) *
     }
 }
 
+/* ---- the split view's move (pc/docs/Modern_Menus.md "Container": one action, the original's single transfer) ---- */
+
+int pc_ctr_enter(const pc_ctr* c) /* func_80107490(arg0 != 0) (2429) and its state 1: the data they write */
+{
+    int i;
+    zero(&c->st->stagedTransfer, sizeof c->st->stagedTransfer); /* vs_battle_rMemzero */
+    zero(c->st->itemsToTransfer, sizeof c->st->itemsToTransfer);
+    i = pc_ctr_misc_count(c); /* the right panel's slide-in: func_80103270 */
+    pc_ctr_rebuild(c);
+    return i;
+}
+
+void pc_ctr_rebuild(const pc_ctr* c) /* func_80107490 state 1: the data it writes */
+{
+    int i;
+    for (i = 0; i < 7; ++i)
+        pc_ctr_defragment(i, c->src);
+    pc_ctr_transfer_clean(c);
+}
+
+int pc_ctr_move_one(const pc_ctr* c, int category, int row, pc_ctr_actions* why)
+{
+    pc_ctr_actions a;
+    u_short* list;
+    if (!why)
+        why = &a;
+    pc_ctr_enter(c); /* the direction chosen at the top menu */
+    if (category < 0 || category > 6 || row < 1 || row > pc_ctr_count(category, &c->src->data)) {
+        zero(why, sizeof *why);
+        return 0;
+    }
+    pc_ctr_build_actions(c, category, row, why); /* state 8: the row's actions (state 6 picked it twice) */
+    if (!why->enabled[0])
+        return 0; /* the transfer greyed: the original goes no further */
+    list = pc_ctr_indices(category, c->src);
+    pc_ctr_stage(c, category, list[row - 1] - 1); /* state 9: Remove / Store */
+    pc_ctr_rebuild(c);                            /* -> state 1 */
+    pc_ctr_commit(c);                             /* Cross, the commit asked (13 / 14), Yes (15) */
+    return 1;
+}
+
 void pc_ctr_merge_or_swap(const pc_ctr* c, int var_s4, int temp_s2, int temp_s3) /* state 6 (2740) */
 {
     u_short* temp_s1 = pc_ctr_indices(var_s4, c->src);

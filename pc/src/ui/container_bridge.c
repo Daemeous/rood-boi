@@ -14,7 +14,7 @@
  *    itemsToTransfer, transferPreview), vs_main_inventory and its index lists,
  *    vs_main_settings.containerEmpty, vs_battle_menuState, vs_menuD_containerData
  *    and the six vs_mainMenu_* pointers (234.c:3149), the cursor memories
- *    (vs_menu_frameworkMenuMemory: unk9E, unkA0, cursorMemories by the MAINMENU row and
+ *    (vs_menu_frameworkMenuMemory: unk9E, containerCursors, cursorMemories by the MAINMENU row and
  *    action lists' own arithmetic, below) and vs_battle_rowTypeBuf. The
  *    original's presentation (menu items, the information box, the item
  *    texts vs_mainMenu_loadItemText loads, as Loot leaves MENUB's out) is
@@ -169,6 +169,9 @@ static struct {
     int detail_cat, detail_sel;
     int dirty;
     int focus_seen;    /* the card's focus (cursor, tab, mode) when last filled */
+    int split;         /* the split view (setting ui_container_split, latched at the session's start) */
+    int side;          /* its focused side: 0 the bag (Store's rows), 1 the container (Remove's) */
+    int cur[2][8];     /* its cursor per side and category (host only: no cursor memory of the original's) */
 } S;
 
 static int tab_now(void) { return (vs_menu_frameworkMenuMemory.containerCursors[0] - 1) & 7; }
@@ -600,6 +603,7 @@ static void hand_back(int code) /* 234.c state 6 (3218) */
 
 /* func_80107490 state 1: the rebuild (state 0's initInformationBox is the shell's) */
 static void fill_rows(void);
+static void split_list(void);
 static void rebuild(void)
 {
     pc_ctr c = ctx();
@@ -607,6 +611,10 @@ static void rebuild(void)
     for (i = 0; i < 7; ++i)
         pc_ctr_defragment(i, c.src);
     pc_ctr_transfer_clean(&c);
+    if (S.split) { /* the item menu's way back: the split view, not the original's list */
+        split_list();
+        return;
+    }
     fill_rows();
     rows = pc_ui_ctr_state()->rows;
     S.empty = rows == 0;
@@ -651,7 +659,7 @@ static void commit_open(void)
     S.dirty = 1;
 }
 
-/* Cross with something staged on another tab: unkA0 0 (tab 7), states 13 / 14 */
+/* Cross with something staged on another tab: containerCursors 0 (tab 7), states 13 / 14 */
 static void commit_from_tab(void)
 {
     int rows;
@@ -731,6 +739,8 @@ static void search(void) /* state 10 (2894) */
     }
     vs_menu_frameworkMenuMemory.containerCursors[0] = (var_s4 + 1) & 7;
     pc_mainMenu_setCursorMemory(var_s4 + 0x51, temp_s3, temp_s2);
+    if (S.split)
+        S.cur[S.side][var_s4 & 7] = temp_v0_17 - 1;
     rebuild();
 }
 
@@ -896,6 +906,7 @@ static int pick2_step(const pad* in) /* state 6 */
     return 0;
 }
 
+static void split_move(int row);
 static int actions_step(const pad* in) /* state 9 */
 {
     int r = act_input(in), v, tab = tab_now();
@@ -910,6 +921,10 @@ static int actions_step(const pad* in) /* state 9 */
         SEL_SFX();
         switch (S.act_kind[v]) {
         case PC_CTR_ACT_TRANSFER:
+            if (S.split) { /* the split view: the whole single transfer (staged and committed), as Circle on the row */
+                split_move(S.picked);
+                break;
+            }
             pc_ctr_stage(&c, tab, list[S.picked - 1] - 1);
             rebuild();
             break;
@@ -1094,6 +1109,7 @@ static int commit_step(const pad* in) /* func_801072B0 state 1 and func_80107490
     return 0;
 }
 
+static void split_step(const pad* in);
 /* One frame of MENUD's input. */
 static void step(const pad* in)
 {
@@ -1142,6 +1158,7 @@ static void step(const pad* in)
     case PC_UI_CTR_SORT: r = sort_step(in); break;
     case PC_UI_CTR_DETAIL: r = detail_step(in); break;
     case PC_UI_CTR_COMMIT_CONFIRM: r = commit_step(in); break;
+    case PC_UI_CTR_SPLIT: split_step(in); break;
     }
     S.dirty |= in->pressed != 0 || in->repeat != 0;
     if (r == -2) {
@@ -1256,6 +1273,225 @@ static void fill_rows(void)
     m->empty_text[0] = 0;
     if (n == 0)
         menud(m->empty_text, sizeof m->empty_text, S.dir + 27 + (tab == 7) * 2);
+}
+
+/* ---- the split view (setting ui_container_split; pc/docs/Modern_Menus.md "Container") ----
+ *
+ * The bag on the left, the container on the right, one category at a time (L1 / R1). The focused side is the original's
+ * direction whose list it is (the bag's rows are Store's, the container's Remove's: vs_menuD_containerData points at it,
+ * as func_80107490's init points it). Circle on a row is the original's single transfer from the top menu, whole
+ * (pc_ctr_move_one: the direction chosen, the row picked twice, Remove / Store, the commit's Yes): every write the
+ * original makes, in its order, and nothing left staged; a greyed transfer is refused with its reason. Square opens
+ * the row's menu (the original's actions: the transfer, Search, Discard, Sort) on the entered direction; Cross is End
+ * (the save list), Triangle leaves as anywhere in MENUD. The cursors are host state: no cursor memory is written but
+ * the tab (containerCursors, which the actions read). */
+extern int pc_ui_container_split __attribute__((weak)); /* project_settings.cpp: 1 the split view, 0 the original's steps */
+
+static void split_window(int abs) /* the original's 8-row window over row abs (a click's focus does the same) */
+{
+    int n = S.list.count, page;
+    if (abs >= n)
+        abs = n - 1;
+    if (abs < 0)
+        abs = 0;
+    if (n <= 8 || abs < 8) {
+        S.list.page = 0;
+        S.list.sel = abs;
+        return;
+    }
+    page = abs - 6;
+    S.list.page = page > n - 8 ? n - 8 : page;
+    S.list.sel = abs - S.list.page;
+}
+
+static void split_store_cursor(void)
+{
+    if (S.list.count > 0)
+        S.cur[S.side][tab_now()] = S.list.sel + S.list.page;
+}
+
+static void split_point(int side) /* the focused side's direction: the pointer func_80107490's init sets */
+{
+    vs_menu_inventoryStorage_t* st = vs_menu_inventoryStorage;
+    S.side = side;
+    S.dir = side == 0;
+    vs_menuD_containerData = S.dir ? &st->gadgetBag : &st->container;
+}
+
+static void split_other(void) /* the other side's rows (no writes) */
+{
+    static int category[PC_UI_CTR_ROWS], slot[PC_UI_CTR_ROWS], flags[PC_UI_CTR_ROWS];
+    pc_ui_ctr_model* m = pc_ui_ctr_state();
+    vs_menu_inventoryStorage_t* st = vs_menu_inventoryStorage;
+    pc_ctr c = ctx();
+    int i, n, tab = tab_now(), cur;
+    c.src = S.dir ? &st->container : &st->gadgetBag;
+    c.dst = S.dir ? &st->gadgetBag : &st->container;
+    c.mode = !S.dir;
+    n = pc_ctr_rows(&c, tab, category, slot, flags, PC_UI_CTR_ROWS);
+    m->other_rows = n;
+    for (i = 0; i < n; ++i) {
+        pc_ui_ctr_row* e = &m->other_row[i];
+        zero(e, sizeof *e);
+        e->category = category[i];
+        e->slot = slot[i];
+        e->flags = flags[i];
+        row_text(e, &c.src->data, category[i], slot[i]);
+    }
+    cur = S.cur[!S.side][tab];
+    m->other_cursor = n == 0 ? 0 : cur >= n ? n - 1 : cur < 0 ? 0 : cur;
+}
+
+static void split_list(void) /* the focused side's rows, its cursor, the other side's rows (no writes) */
+{
+    pc_ui_ctr_model* m = pc_ui_ctr_state();
+    int tab = tab_now();
+    fill_rows();
+    S.list.count = m->rows;
+    S.list.id = tab + 0x51;
+    S.empty = m->rows == 0;
+    S.list.active = !S.empty;
+    S.switching = 0;
+    S.picked = 0;
+    if (!S.empty)
+        split_window(S.cur[S.side][tab]);
+    else
+        S.list.sel = S.list.page = 0;
+    S.mode = PC_UI_CTR_SPLIT;
+    split_other();
+    S.dirty = 1;
+}
+
+static void split_open(void) /* the session's start: the container's side, the weapons */
+{
+    vs_menu_inventoryStorage_t* st = vs_menu_inventoryStorage;
+    int i;
+    /* Both lists show from the start: the card's container comes without its display lists, which the original builds
+     * (state 1's defragment) when a direction is first chosen. Built here for both sides: no outcome changes, as every
+     * move enters its direction (the same defragment), the hand-back defragments the container anyway and the bag's
+     * lists are already whole (_copyInventoryToContainer). */
+    for (i = 0; i < 7; ++i) {
+        pc_ctr_defragment(i, &st->container);
+        pc_ctr_defragment(i, &st->gadgetBag);
+    }
+    if (tab_now() == 7)
+        vs_menu_frameworkMenuMemory.containerCursors[0] = 1;
+    split_point(S.side);
+    split_list();
+}
+
+static void split_reason(char* out, int size, const pc_ctr_actions* x)
+{
+    out[0] = 0;
+    if (x->count < 1 || x->reason[0] < 0)
+        return;
+    if (x->reason_menu[0] == 1)
+        menud_at(out, size, x->reason[0]);
+    else if (x->reason_menu[0] == 2)
+        menud(out, size, x->reason[0]);
+    else
+        copy_text(out, size, pc_ui_item_help(x->reason[0]));
+}
+
+static void split_move(int row)
+{
+    pc_ctr c = ctx();
+    pc_ctr_actions why;
+    pc_ui_ctr_model* m = pc_ui_ctr_state();
+    zero(&why, sizeof why);
+    m->refusal[0] = 0;
+    if (pc_ctr_move_one(&c, tab_now(), row, &why)) {
+        SEL_SFX();
+        ++m->moves;
+    } else {
+        INVALID_SFX();
+        ++m->refusals;
+        split_reason(m->refusal, sizeof m->refusal, &why);
+    }
+    split_list();
+}
+
+static void split_side(int side)
+{
+    if (side == S.side)
+        return;
+    CHANGE_SFX();
+    split_store_cursor();
+    split_point(side);
+    split_list();
+    pc_ui_ctr_state()->refusal[0] = 0;
+}
+
+static void split_tab(int tab)
+{
+    if (tab < 0 || tab > 6 || tab == tab_now())
+        return;
+    CHANGE_SFX();
+    split_store_cursor();
+    vs_menu_frameworkMenuMemory.containerCursors[0] = tab + 1;
+    split_list();
+    pc_ui_ctr_state()->refusal[0] = 0;
+}
+
+static void split_step(const pad* in)
+{
+    int tab = tab_now(), abs;
+    if (in->pressed & PADRup) { /* Triangle: out, as anywhere in MENUD (234.c state 5: -2) */
+        LEAVE_SFX();
+        split_store_cursor();
+        hand_back(-2);
+        return;
+    }
+    if (in->pressed & PADRdown) { /* Cross: End, the top menu's third row (code 3: the save) */
+        SEL_SFX();
+        split_store_cursor();
+        hand_back(3);
+        return;
+    }
+    if (in->pressed & (PADLleft | PADLright)) {
+        split_side(in->pressed & PADLleft ? 0 : 1);
+        return;
+    }
+    if (in->repeat & (PADL1 | PADR1)) {
+        split_tab(in->repeat & PADR1 ? (tab + 1) % 7 : (tab + 6) % 7);
+        return;
+    }
+    if (S.empty) {
+        if (in->pressed & (PADRright | PADRleft))
+            INVALID_SFX();
+        return;
+    }
+    abs = S.list.sel + S.list.page;
+    if (in->pressed & PADRright) {
+        split_store_cursor();
+        split_move(abs + 1);
+        return;
+    }
+    if (in->pressed & PADRleft) { /* Square: the row's menu, on the direction entered as the top menu enters it */
+        pc_ctr c = ctx();
+        SEL_SFX();
+        split_store_cursor();
+        pc_ui_ctr_state()->refusal[0] = 0;
+        pc_ctr_enter(&c);
+        fill_rows(); /* (the enter defragments: the same rows, maybe other slots) */
+        split_other();
+        S.picked = abs + 1;
+        actions_open();
+        return;
+    }
+    {
+        pad ud = *in;
+        ud.pressed &= PADLup | PADLdown;
+        ud.repeat &= PADLup | PADLdown;
+        ud.held &= PADLup | PADLdown;
+        if (ud.repeat) {
+            list_input(&ud);
+            split_store_cursor();
+            if (S.list.sel + S.list.page != abs)
+                pc_ui_ctr_state()->refusal[0] = 0;
+            S.dirty = 1;
+        }
+    }
 }
 
 static void parent_name(char* out, int size, vs_menu_containerData* d, int c, int index)
@@ -1435,6 +1671,8 @@ static void fill(void)
     m->session = S.active;
     m->stamp = now();
     m->mode = S.mode;
+    m->split = S.split;
+    m->side = S.side;
     m->dir = S.mode == PC_UI_CTR_TOP && !S.list.id ? -1 : S.dir;
     m->top = vs_menu_frameworkMenuMemory.directionSelection;
     if (!m->top_label[0][0]) { /* the top menu's texts (func_801089BC's) */
@@ -1516,7 +1754,7 @@ static void fill(void)
         copy_text(m->info, sizeof m->info, m->empty_text);
     }
     /* the card: refilled when the focus or the data changed */
-    focus_key = (S.mode << 24) ^ (tab << 20) ^ (m->cursor << 8) ^ S.detail_sel;
+    focus_key = (S.mode << 24) ^ (tab << 20) ^ (m->cursor << 8) ^ S.detail_sel ^ (S.side << 30);
     if (S.dirty || focus_key != S.focus_seen) {
         S.focus_seen = focus_key;
         if (S.mode == PC_UI_CTR_DETAIL && m->detail_slot >= 0)
@@ -1568,6 +1806,21 @@ static void focus(int what, int index)
             CHANGE_SFX();
             vs_menu_frameworkMenuMemory.directionSelection = index;
         }
+    } else if (what == PC_UI_CTR_F_SPLIT && S.mode == PC_UI_CTR_SPLIT) {
+        int side = (index >> 16) & 1, row = index & 0xFFFF, abs0;
+        split_side(side);
+        if (S.list.active && row < S.list.count) {
+            abs0 = S.list.sel + S.list.page;
+            if (row < S.list.page || row > S.list.page + 7)
+                split_window(row);
+            else
+                S.list.sel = row - S.list.page;
+            if (S.list.sel + S.list.page != abs0) {
+                CHANGE_SFX();
+                pc_ui_ctr_state()->refusal[0] = 0;
+            }
+            split_store_cursor();
+        }
     } else if (what == PC_UI_CTR_F_ROW && S.list.active && index >= 0 && index < S.list.count) {
         int abs0 = S.list.sel + S.list.page;
         if (index < S.list.page || index > S.list.page + 7) { /* off the original's window: scroll it there */
@@ -1599,6 +1852,10 @@ static void walk_tab(int target)
     int guard;
     if (target < 0 || target > 7)
         return;
+    if (S.mode == PC_UI_CTR_SPLIT) {
+        split_tab(target);
+        return;
+    }
     for (guard = 0; guard < 8 && S.active && tab_now() != target
          && (S.mode == PC_UI_CTR_LIST || S.mode == PC_UI_CTR_PICK2); ++guard) {
         int fwd = (target - tab_now()) & 7;
@@ -1650,6 +1907,8 @@ int pc_ui_container_begin(void)
     S.active = 1;
     S.first_top = 1;
     S.dir = 0;
+    S.split = &pc_ui_container_split && pc_ui_container_split;
+    S.side = 1;
     mirror_pointers();
     /* 234.c state 0 */
     vs_battle_memcpy(&st->container.data, &st->storedContainer, sizeof st->container.data);
@@ -1663,7 +1922,12 @@ int pc_ui_container_begin(void)
         m->handed_back = 0;
         m->phase = PC_UI_CTR_PH_TRANSFER;
         m->rows = 0;
+        m->other_rows = 0;
+        m->moves = m->refusals = 0;
+        m->refusal[0] = 0;
     }
+    if (S.split)
+        split_open();
     fill();
     return 1;
 }
@@ -1681,7 +1945,10 @@ int pc_ui_container_frame(int settling)
         m->run = F.run;
         m->hide_saved = F.hide_saved;
         m->handed_back = 0;
-        fill_rows();
+        if (S.mode == PC_UI_CTR_SPLIT)
+            split_list();
+        else
+            fill_rows();
     }
     m->phase = PC_UI_CTR_PH_TRANSFER;
     m->settling = settling;

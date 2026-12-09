@@ -8,7 +8,10 @@
 // then the transfer list), the source list (the original's rows and marks),
 // the right panel (the destination's room with what is staged, the focused
 // row's card); menus as popovers by the row, the amount and the Yes / No's
-// as centred cards; MENU7's prompts and its card wait as cards too. The
+// as centred cards; MENU7's prompts and its card wait as cards too. The split
+// view (setting ui_container_split): the categories across, the bag | the
+// container as two lists, the focused item's stats under them; Circle moves
+// the focused item across, Square opens its menu. The
 // save list is the Data screen's (ui_data_draw.cpp, container mode). Layout
 // units 1280 x 720 (16:9) or 960 x 720 (4:3).
 #include "ui/ui_draw_internal.h"
@@ -422,12 +425,12 @@ const char* draw_panel(const Frame& f, const ui::Theme& t, const Layout& L, cons
 }
 
 // ACTIONS / SORT: a popover by the row (7 entries shown, the original's window)
-void draw_menu(const Frame& f, const ui::Theme& t, const Layout& L, const pc_ui_ctr_model& c, Pointer& m)
+void draw_menu(const Frame& f, const ui::Theme& t, const Layout& L, const pc_ui_ctr_model& c, Pointer& m, float scroll)
 {
     const pc_ui_ctr_menu& mu = c.menu;
     int shown = mu.count < 7 ? mu.count : 7;
     float rh = 32, w = 280, h = shown * rh + 12;
-    float rowy = L.list_y0 + (c.cursor - anim.scroll) * L.row_h;
+    float rowy = L.list_y0 + (c.cursor - scroll) * L.row_h;
     float x = L.list_x1 - w - 20, y = rowy + L.row_h + 4;
     if (y + h > L.list_y1)
         y = rowy - h - 4;
@@ -536,9 +539,199 @@ void qty_card(const Frame& f, const ui::Theme& t, const pc_ui_ctr_model& c, Poin
     text(f, fonts.label, 15, ok + (120 - tw) * 0.5f, oy + 12, t.bone, "OK", 0.26f);
 }
 
+// ---- the split view ----
+
+const int SPLIT_VISIBLE = 11;
+
+struct SplitGeo {
+    float x0[2], x1[2]; // per side (0 the bag, left; 1 the container, right)
+    float tabs_y0, tabs_y1, head_y, y0, y1, rh, card_y;
+};
+
+SplitGeo split_geo(const Layout& L)
+{
+    SplitGeo g;
+    float l = L.wide ? 64 : 32, r = L.W - l, gap = L.wide ? 56 : 40, w = (r - l - gap) * 0.5f;
+    g.x0[0] = l, g.x1[0] = l + w;
+    g.x0[1] = r - w, g.x1[1] = r;
+    g.tabs_y0 = 96, g.tabs_y1 = 134;
+    g.head_y = 144;
+    g.rh = 34;
+    g.y0 = 182, g.y1 = g.y0 + SPLIT_VISIBLE * g.rh;
+    g.card_y = g.y1 + 12;
+    return g;
+}
+
+struct SplitAnim {
+    float scroll[2] = {0, 0};
+    int target[2] = {0, 0};
+    int tab = -1;
+    bool shown = false; // drawn last frame (draw_container_frame clears it on any other screen)
+} split_anim;
+
+void split_tabs(const Frame& f, const ui::Theme& t, const SplitGeo& g, const pc_ui_ctr_model& c, Pointer& m)
+{
+    float x0 = g.x0[0], x1 = g.x1[1], w = (x1 - x0) / 7;
+    for (int i = 0; i < 7; ++i) {
+        float cx = x0 + i * w;
+        bool on = c.tab == i;
+        bool o = hit(m, PC_UI_MOUSE_CTR_TAB, i, cx, g.tabs_y0, cx + w - 4, g.tabs_y1) || hovered(PC_UI_MOUSE_CTR_TAB, i);
+        unsigned col = on ? t.bone : o ? t.ash : t.dim;
+        bag_icon(f, i, 0, "", "", cx + 14, g.tabs_y0 + 16, 14, col);
+        std::string name = fit(f, fonts.label, 11, upper(CAT_NAMES[i]).c_str(), w - 36, 0.22f);
+        text(f, fonts.label, 11, cx + 30, g.tabs_y0 + 2, col, name.c_str(), 0.22f);
+        char b[32];
+        std::snprintf(b, sizeof b, "%d \xc2\xb7 %d", c.bag_count[i], c.box_count[i]); // the bag's · the container's
+        text(f, fonts.data, 12, cx + 30, g.tabs_y0 + 17, on ? t.ash : t.dim, fit(f, fonts.data, 12, b, w - 36).c_str());
+        f.dl->AddRectFilled(f.p(cx + 2, g.tabs_y1 - 2), f.p(cx + w - 6, g.tabs_y1), on ? t.accent : t.rule);
+    }
+}
+
+void split_column(const Frame& f, const ui::Theme& t, const SplitGeo& g, const pc_ui_ctr_model& c, int side, float dt,
+    bool reset, Pointer& m)
+{
+    bool focused = c.side == side;
+    const pc_ui_ctr_row* rows = focused ? c.row : c.other_row;
+    int n = focused ? c.rows : c.other_rows;
+    int cursor = focused ? c.cursor : c.other_cursor;
+    float x0 = g.x0[side], x1 = g.x1[side], y0 = g.y0, y1 = g.y1, rh = g.rh;
+    int tab = c.tab < 0 || c.tab > 6 ? 0 : c.tab;
+    // the header: the side's name, its count of this category against its room
+    int have = side ? c.box_count[tab] : c.bag_count[tab], cap = side ? c.box_cap[tab] : c.bag_cap[tab];
+    text(f, fonts.label, 13, x0, g.head_y + 4, focused ? t.bone : t.ash, side ? "CONTAINER" : "GADGET BAG", 0.26f);
+    count_text(f, t, x1, g.head_y + 2, have, cap);
+    f.dl->AddRectFilled(f.p(x0, g.head_y + 26), f.p(x1, g.head_y + 28), focused ? t.accent : t.rule);
+    panel(f, t, x0 - 8, y0 - 6, x1 + 14, y1 + 6, focused ? t.rule2 : 0);
+    if (n == 0) {
+        const char* empty = focused && c.empty_text[0] ? c.empty_text : "Nothing here.";
+        paragraph(f, t, x0 + 20, y0 + 24, x1 - x0 - 40, t.dim, empty, 15);
+        return;
+    }
+    cursor = cursor < 0 ? 0 : cursor >= n ? n - 1 : cursor;
+    int st = reset ? 0 : split_anim.target[side];
+    if (cursor < st + 1)
+        st = cursor - 1;
+    if (cursor > st + SPLIT_VISIBLE - 2)
+        st = cursor - SPLIT_VISIBLE + 2;
+    int max_scroll = n > SPLIT_VISIBLE ? n - SPLIT_VISIBLE : 0;
+    st = st < 0 ? 0 : st > max_scroll ? max_scroll : st;
+    split_anim.target[side] = st;
+    float& scroll = split_anim.scroll[side];
+    scroll = reset ? (float)st : approach(scroll, (float)st, dt, t.focus_grow);
+    bool menu = c.mode != PC_UI_CTR_SPLIT; // the item menu's popover over the focused side
+    f.dl->PushClipRect(f.p(x0, y0), f.p(x1 + 1, y1), true);
+    for (int i = 0; i < n; ++i) {
+        float ry = y0 + (i - scroll) * rh;
+        if (ry + rh < y0 || ry > y1)
+            continue;
+        const pc_ui_ctr_row& r = rows[i];
+        bool on = i == cursor;
+        float hy0 = ry < y0 ? y0 : ry, hy1 = ry + rh > y1 ? y1 : ry + rh;
+        int idx = side << 16 | i;
+        if (hy1 > hy0) {
+            bool o = hit(m, PC_UI_MOUSE_CTR_ROW, idx, x0, hy0, x1, hy1) || hovered(PC_UI_MOUSE_CTR_ROW, idx);
+            if (o && !(on && focused))
+                f.dl->AddRectFilled(f.p(x0, hy0), f.p(x1, hy1), t.accent_soft);
+        }
+        if (on && focused)
+            focus_band(f, t, x0, ry, x1, ry + rh);
+        else if (on) // the other side's place, kept for when the focus comes back
+            f.dl->AddRect(f.p(x0 + 1, ry + 1), f.p(x1 - 1, ry + rh - 1), t.rule2, 0, 0, f.s(1));
+        unsigned col = on && focused ? t.bone : focused ? t.ash : t.dim;
+        float cy = ry + rh * 0.5f;
+        bag_icon(f, r.category, r.id, r.sub, r.name, x0 + 20, cy, 14, col);
+        float right = marks(f, t, r, menu && on && focused, x1 - 10, cy);
+        if (r.category == 6 && r.count > 0) {
+            std::string cnt = std::string(TIMES) + num(r.count);
+            right -= text_right(f, fonts.data, 14, right, cy - 8, col, cnt.c_str()) + 10;
+        }
+        float nx = x0 + 40;
+        text(f, fonts.name, 17, nx, cy - 10, col, fit(f, fonts.name, 17, r.name, right - nx).c_str());
+        f.dl->AddLine(f.p(x0, ry + rh), f.p(x1, ry + rh), t.rule, f.s(1));
+    }
+    f.dl->PopClipRect();
+    if (n > SPLIT_VISIBLE) {
+        float track = y1 - y0, thumb = track * SPLIT_VISIBLE / n;
+        float ty = y0 + (track - thumb) * (max_scroll > 0 ? scroll / max_scroll : 0);
+        f.dl->AddRectFilled(f.p(x1 + 6, y0), f.p(x1 + 8, y1), t.rule);
+        f.dl->AddRectFilled(f.p(x1 + 6, ty), f.p(x1 + 8, ty + thumb), t.ash);
+    }
+}
+
+// the move's direction between the columns: an arrow from the focused side to the other
+void split_arrow(const Frame& f, const ui::Theme& t, const SplitGeo& g, const pc_ui_ctr_model& c)
+{
+    float cx = (g.x1[0] + 14 + g.x0[1] - 8) * 0.5f, cy = (g.y0 + g.y1) * 0.5f, d = c.side == 0 ? 1.0f : -1.0f;
+    unsigned col = c.rows > 0 ? t.accent : t.rule2;
+    f.dl->AddLine(f.p(cx - 10 * d, cy), f.p(cx + 6 * d, cy), col, f.s(2));
+    f.dl->AddTriangleFilled(f.p(cx + 11 * d, cy), f.p(cx + 3 * d, cy - 6), f.p(cx + 3 * d, cy + 6), col);
+}
+
+// the focused item's stats, one line under the lists (the info line below carries its description)
+void split_card(const Frame& f, const ui::Theme& t, const SplitGeo& g, const pc_ui_ctr_model& c)
+{
+    const pc_ui_ctr_card& k = c.card;
+    const pc_ui_ctr_row* r = c.rows > 0 && c.cursor >= 0 && c.cursor < c.rows ? &c.row[c.cursor] : nullptr;
+    if (!r)
+        return;
+    float x0 = g.x0[0], x1 = g.x1[1], y = g.card_y;
+    panel(f, t, x0 - 8, y - 4, x1 + 14, y + 32);
+    std::string line = r->sub;
+    if (!line.empty() && line.back() == '.')
+        line.pop_back();
+    char b[160];
+    if (k.valid) {
+        b[0] = 0;
+        int at = 0;
+        if (k.has_dp)
+            at += std::snprintf(b + at, sizeof b - at, "DP %d/%d   ", k.dp, k.dp_max);
+        if (k.has_pp)
+            at += std::snprintf(b + at, sizeof b - at, "PP %d/%d   ", k.pp, k.pp_max);
+        at += std::snprintf(b + at, sizeof b - at, "STR %d   INT %d   AGL %d", k.str, k.intel, k.agl);
+        if (k.gem_slots > 0)
+            std::snprintf(b + at, sizeof b - at, "   GEMS %d/%d", k.gems, k.gem_slots);
+        float w = text_right(f, fonts.data, 14, x1 - 6, y + 5, t.bone, b);
+        if (k.parent[0]) {
+            std::string p = std::string("Set in ") + k.parent;
+            line = line.empty() ? p : line + "  \xc2\xb7  " + p;
+        }
+        text(f, fonts.label, 13, x0 + 6, y + 7, k.parent[0] ? t.gold : t.ash,
+            fit(f, fonts.label, 13, line.c_str(), x1 - x0 - w - 30, 0.04f).c_str(), 0.04f);
+    } else {
+        if (r->category == 6 && r->count > 0) {
+            std::snprintf(b, sizeof b, "%s%d", TIMES, r->count);
+            text_right(f, fonts.data, 14, x1 - 6, y + 5, t.bone, b);
+        }
+        text(f, fonts.label, 13, x0 + 6, y + 7, t.ash, fit(f, fonts.label, 13, line.c_str(), x1 - x0 - 120, 0.04f).c_str(),
+            0.04f);
+    }
+}
+
+void draw_split(const Frame& f, const ui::Theme& t, const Layout& L, const pc_ui_ctr_model& c, float dt, Pointer& m)
+{
+    SplitGeo g = split_geo(L);
+    // a new category, or the screen just came up (from the prompts, the top menu): the lists placed at once
+    bool reset = split_anim.tab != c.tab || anim.mode < 0 || anim.mode == PC_UI_CTR_TOP || !split_anim.shown;
+    split_anim.shown = true;
+    split_tabs(f, t, g, c, m);
+    split_column(f, t, g, c, 0, dt, reset, m);
+    split_column(f, t, g, c, 1, dt, reset, m);
+    split_arrow(f, t, g, c);
+    split_card(f, t, g, c);
+    split_anim.tab = c.tab;
+    Layout M = L; // the item menu by the focused row
+    M.list_x0 = g.x0[c.side], M.list_x1 = g.x1[c.side], M.list_y0 = g.y0, M.list_y1 = g.y1, M.row_h = g.rh;
+    if (c.mode == PC_UI_CTR_ACTIONS || c.mode == PC_UI_CTR_SORT)
+        draw_menu(f, t, M, c, m, split_anim.scroll[c.side]);
+    else if (c.mode == PC_UI_CTR_DISCARD_QTY)
+        qty_card(f, t, c, m);
+    else if (c.mode == PC_UI_CTR_DISCARD_CONFIRM)
+        confirm_card(f, t, c, m, "Discard");
+}
+
 const char* subtitle(const pc_ui_ctr_model& c, std::string& buf)
 {
-    if (c.phase == PC_UI_CTR_PH_TRANSFER && c.session && c.mode != PC_UI_CTR_TOP)
+    if (c.phase == PC_UI_CTR_PH_TRANSFER && c.session && c.mode != PC_UI_CTR_TOP && !c.split)
         return c.dir ? "Store \xe2\x80\x94 bag to container" : "Remove \xe2\x80\x94 container to bag";
     buf = c.location_name;
     return buf.c_str();
@@ -563,6 +756,17 @@ void hints(const pc_ui_ctr_model& c, ScreenOut& out)
     }
     if (!c.session)
         return;
+    if (c.split && c.mode == PC_UI_CTR_SPLIT) {
+        if (c.rows > 0) {
+            out.hint(PC_PROMPT_CIRCLE, -1, c.side ? "To the bag" : "To the container", PC_UI_CONFIRM);
+            out.hint(PC_PROMPT_SQUARE, -1, "Item menu", PC_UI_ALT);
+        }
+        out.hint(PC_PROMPT_LEFT, PC_PROMPT_RIGHT, "Bag / container", 0);
+        out.hint(PC_PROMPT_L1, PC_PROMPT_R1, "Category", PC_UI_TAB_NEXT);
+        out.hint(PC_PROMPT_CROSS, -1, "Done", PC_UI_BACK);
+        out.hint(PC_PROMPT_TRIANGLE, -1, "Cancel all", PC_UI_EXIT);
+        return;
+    }
     switch (c.mode) {
     case PC_UI_CTR_TOP:
         out.hint(PC_PROMPT_CIRCLE, -1, "Select", PC_UI_CONFIRM);
@@ -628,6 +832,7 @@ void draw_container_frame(const Frame& f, const ui::Theme& t, float dt, Pointer&
     f.dl->AddRectFilled(v0, v1, t.ground);
     std::string buf;
     const char* shown = nullptr; // a text already on screen (the card's help, the empty tab's line)
+    bool split_drawn = false;
     container_title(f, t, subtitle(c, buf));
     out.crumb = "Container";
     switch (c.phase) {
@@ -645,7 +850,12 @@ void draw_container_frame(const Frame& f, const ui::Theme& t, float dt, Pointer&
             out.busy = true;
             break;
         }
-        if (c.mode == PC_UI_CTR_TOP) {
+        if (c.split && c.mode != PC_UI_CTR_TOP) {
+            draw_split(f, t, L, c, dt, m);
+            split_drawn = true;
+            if (c.rows == 0)
+                shown = c.empty_text;
+        } else if (c.mode == PC_UI_CTR_TOP) {
             draw_top(f, t, L, c, m);
             anim.tab = -1;
         } else {
@@ -655,7 +865,7 @@ void draw_container_frame(const Frame& f, const ui::Theme& t, float dt, Pointer&
             if (c.rows == 0)
                 shown = c.empty_text;
             if (c.mode == PC_UI_CTR_ACTIONS || c.mode == PC_UI_CTR_SORT)
-                draw_menu(f, t, L, c, m);
+                draw_menu(f, t, L, c, m, anim.scroll);
             else if (c.mode == PC_UI_CTR_DISCARD_QTY)
                 qty_card(f, t, c, m);
             else if (c.mode == PC_UI_CTR_DISCARD_CONFIRM)
@@ -664,7 +874,7 @@ void draw_container_frame(const Frame& f, const ui::Theme& t, float dt, Pointer&
                 confirm_card(f, t, c, m, c.dir ? "Store these items?" : "Remove these items?");
             anim.tab = c.tab;
         }
-        out.crumb = c.mode == PC_UI_CTR_TOP ? "Container" : c.dir ? "Container \xe2\x80\xba Store" : "Container \xe2\x80\xba Remove";
+        out.crumb = c.split || c.mode == PC_UI_CTR_TOP ? "Container" : c.dir ? "Container \xe2\x80\xba Store" : "Container \xe2\x80\xba Remove";
         break;
     case PC_UI_CTR_PH_CLOSING:
         out.busy = true;
@@ -676,13 +886,19 @@ void draw_container_frame(const Frame& f, const ui::Theme& t, float dt, Pointer&
         out.busy = true;
         break;
     }
-    // the info line (the original's information box)
-    if (c.phase == PC_UI_CTR_PH_TRANSFER && c.session && c.info[0] && !(shown && !std::strcmp(shown, c.info))) {
+    // the info line (the original's information box); in the split view a refused move's reason first
+    if (c.phase == PC_UI_CTR_PH_TRANSFER && c.session && c.split && c.refusal[0] && c.mode == PC_UI_CTR_SPLIT) {
+        float x0 = t.margin_x, x1 = f.W - t.margin_x, y = 636;
+        f.dl->AddRectFilled(f.p(x0, y + 2), f.p(x0 + 2, y + 18), t.down);
+        text(f, fonts.label, 15, x0 + 12, y, t.bone, fit(f, fonts.label, 15, c.refusal, x1 - x0 - 12, 0.02f).c_str(), 0.02f);
+    } else if (c.phase == PC_UI_CTR_PH_TRANSFER && c.session && c.info[0] && !(shown && !std::strcmp(shown, c.info))) {
         float x0 = t.margin_x, x1 = f.W - t.margin_x, y = 636;
         f.dl->AddRectFilled(f.p(x0, y + 2), f.p(x0 + 2, y + 18), t.gold);
         text(f, fonts.label, 15, x0 + 12, y, t.ash, fit(f, fonts.label, 15, c.info, x1 - x0 - 12, 0.02f).c_str(), 0.02f);
     }
     anim.mode = c.mode;
+    if (!split_drawn)
+        split_anim.shown = false;
     hints(c, out);
 }
 
