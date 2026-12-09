@@ -15,7 +15,8 @@
  * outline (0xRRGGBB; the game's: black), the outline's width in pixels (1: the game's one-pixel lines; more: flat quads). */
 
 
-#define BUBBLE_STAGE 128 /* cells of one box: its outline's edges and its face cells */
+#define BUBBLE_STAGE 512 /* cells of one box: its outline's edges and its face cells (a shape has up to 256 points and 255 faces:
+                          * the opening's widest bubbles passed 128, and their right end was left out, its shadow showing) */
 #define BUBBLE_CELLS 4096 /* cells of a frame, its phase lists' boxes too */
 #define BUBBLE_PAGE 0x17 /* the face's page: the paper texture's, and its CLUT */
 #define BUBBLE_CLUT 0x373E
@@ -83,8 +84,12 @@ void pc_bubble_edge(int from, int to)
 
 void pc_bubble_cell(int verts, const int xy[4])
 {
-    if (bubble_staged >= BUBBLE_STAGE)
+    if (bubble_staged >= BUBBLE_STAGE) {
+        static int warned;
+        if (!warned++)
+            fprintf(stderr, "[bubbles] a box holds more than %d cells: the rest are left out\n", BUBBLE_STAGE);
         return;
+    }
     bubble_cell* c = &bubble_stage[bubble_staged++];
     c->verts = (unsigned char)verts;
     for (int i = 0; i < 4; i++)
