@@ -33,13 +33,7 @@ extern const char* pc_asset_path(int id); /* asset_catalog.c */
 #include <libetc.h>
 #include "../present_guard.h" /* PC_PRESENT_GUARD (T1 R4a) */
 
-/* The modern menus don't know the bigger bag (VS_BIG_INVENTORY) yet: its builds keep the
- * original menus whatever System > Menus says. */
-#ifdef VS_BIG_INVENTORY
-#define MODERN_MENUS 0
-#else
 #define MODERN_MENUS (pc_ui_menus != 0)
-#endif
 
 static int shell_open; /* the shell owns the top level (ticks in vs_menu_frameworkUpdateMainMenuSelection(0)) */
 static int closing;    /* the shell closed the menu; set until currentMenu is 0x3F */

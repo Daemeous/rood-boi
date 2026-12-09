@@ -154,8 +154,7 @@ The builder starts by asking which of these you want:
   save data, with a backup file next to the save, so the Container holds
   that many fewer (8 weapons, 8 shields, 16 blades, grips and armour, 48
   gems, out of 999 each). Your saves stay compatible: build again without
-  it and the extra items are in your Container. The new-style PC menus
-  aren't available with it yet.
+  it and the extra items are in your Container.
 Your answers are remembered (in "rood-boi options.ini"): the next build
 shows them and asks whether to keep them. Answer N there to change them.
 

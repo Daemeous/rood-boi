@@ -509,7 +509,7 @@ static void narrow_refs(vs_main_inventory_t* bag, const vs_menu_containerData* d
 {
     int i, j;
 
-    for (i = 0; i < 8; ++i) {
+    for (i = 0; i < VS_INVENTORY_WEAPONS; ++i) { /* (shields: the same count) */
         bag->weapons[i].blade = (u_char)d->weaponBlade[i];
         bag->weapons[i].grip = (u_char)d->weaponGrip[i];
         for (j = 0; j < 3; ++j) {
@@ -517,11 +517,11 @@ static void narrow_refs(vs_main_inventory_t* bag, const vs_menu_containerData* d
             bag->shields[i].gems[j] = (u_char)d->shieldGems[i][j];
         }
     }
-    for (i = 0; i < 16; ++i) {
+    for (i = 0; i < VS_INVENTORY_BLADES; ++i) { /* (grips: the same count) */
         bag->blades[i].assembledWeaponIndex = (char)d->bladeWeapon[i];
         bag->grips[i].assembledWeaponIndex = d->gripWeapon[i];
     }
-    for (i = 0; i < 48; ++i) {
+    for (i = 0; i < VS_INVENTORY_GEMS; ++i) {
         bag->gems[i].setItemIndex = d->gemSet[i] & VS_CTR_SET_SHIELD
             ? (d->gemSet[i] & ~VS_CTR_SET_SHIELD) | gemTargetShield
             : d->gemSet[i];
@@ -555,7 +555,7 @@ void pc_ctr_bag_to_container(const pc_ctr* c) /* _copyInventoryToContainer 555 *
     copy(container->data.armor, inventory->armor, sizeof inventory->armor);
     copy(container->data.gems, inventory->gems, sizeof inventory->gems);
     copy(container->data.misc, inventory->misc, sizeof inventory->misc);
-    widen_refs(&container->data, 64); /* (the bag's biggest category) */
+    widen_refs(&container->data, VS_INVENTORY_MAX_ROWS); /* (the bag's biggest category) */
 }
 
 void pc_ctr_container_to_bag(const pc_ctr* c) /* _copyContainerToInventory 592 */
