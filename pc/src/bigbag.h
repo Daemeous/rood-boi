@@ -33,14 +33,17 @@ typedef struct {
     pc_store_item item[PC_BIGBAG_CATEGORIES][PC_BIGBAG_MAX];
     int slot[PC_BIGBAG_CATEGORIES][PC_BIGBAG_MAX]; /* the bag slot it came from (0-based) */
     int in_store;                                  /* the items were appended to the save's store */
-    unsigned long long save_digest;                /* FNV-1a 64 of the save file as the card holds it */
+    unsigned long long save_digest;                /* FNV-1a 64 of the JSON save file's bytes */
 } pc_bigbag;
 
 /* ---- host (bigbag_file.c) ---- */
-/* beside the storage sidecar: `<card>.bigbag<file>`, or `<folder>/BASLUS-01040VAG<file>.bigbag` with native saves; 0 when none */
+/* beside the save: `<folder>/BASLUS-01040VAG<file>.bigbag`; 0 when none */
 int pc_bigbag_path(int port, int file, char* out, int size);
-/* the save file's digest as the card holds it now; *ok 0 when it cannot be read */
+/* the save file's digest (FNV-1a 64 of the JSON file's bytes); *ok 0 when it cannot be read */
 unsigned long long pc_bigbag_save_digest(int port, int file, int* ok);
+/* the same of the game bytes of the RSAV file the JSON was converted from (bag files written before the JSON
+ * saves name those); *ok 0 when there is none */
+unsigned long long pc_bigbag_legacy_digest(int port, int file, int* ok);
 /* 1 written (atomically) */
 int pc_bigbag_write(const char* path, const pc_bigbag* b);
 /* 1 read, 0 no file, -1 damaged or another version */
@@ -59,6 +62,10 @@ int pc_bigbag_reserve(int category);
 pc_store* pc_bigbag_save_prepare(void* sorted, void* order, pc_store* journey);
 /* the save file (port, file) is written and verified: the bag file is written against it */
 void pc_bigbag_saved(int port, int file);
+/* The storage a save carries: `journey` (the journey's store, or a copy the save made of it) with the second half
+ * captured by pc_bigbag_capture appended (a host copy), or `journey` itself when nothing was captured or there
+ * is no room (the bag file alone then). */
+const pc_store* pc_bigbag_storage(const pc_store* journey);
 /* a save was loaded (its first half is in the bag, its store is resident): the second half joins the bag */
 void pc_bigbag_loaded(int port, int file);
 /* the container menu loaded the store from the save file again: the second half leaves it (it is in the bag) */

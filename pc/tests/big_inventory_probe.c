@@ -48,19 +48,19 @@ typedef struct {
 #include "pc/src/bigbag_tail.h"
 
 /* the host side's game hooks */
-static unsigned char card_file[0x5C00];
-int pc_memory_card_sidecar_path(int port, int file, char* out, int size)
+static unsigned char save_file[0x5C00]; /* stands in for the JSON save's bytes */
+int pc_native_save_file_path(int slot, int file, char* out, int size)
 {
-    (void)port;
-    return snprintf(out, (size_t)size, "big_inventory_probe.mcd.container%d", file) < size;
+    (void)slot;
+    return snprintf(out, (size_t)size, "big_inventory_probe%d.json", file) < size;
 }
-int pc_memory_card_read_file(int port, int file, unsigned offset, void* buf, unsigned size)
+static void writeSaveFile(void)
 {
-    (void)port, (void)file, (void)offset;
-    if (size > sizeof card_file)
-        size = sizeof card_file;
-    memcpy(buf, card_file, size);
-    return (int)size;
+    FILE* f = fopen("big_inventory_probe1.json", "wb");
+    if (f) {
+        fwrite(save_file, 1, sizeof save_file, f);
+        fclose(f);
+    }
 }
 void pc_log(const char* text) { (void)text; }
 int pc_bigbag_reserve(int c) { return c >= 0 && c < PC_BIGBAG_CATEGORIES ? _bbCaps[c] / 2 : 0; }
@@ -482,11 +482,12 @@ static void saveAndRead(int n)
     CHECK(len <= sizeof sidecar, "sidecar too big");
     CHECK(pc_store_deserialize(&reloaded, sidecar, len, &d1) == 0 && d1 == 77, "case %d: the sidecar refuses the saved store", n);
     /* the bag file's */
-    for (size_t i = 0; i < sizeof card_file; ++i)
-        card_file[i] = (unsigned char)rnd(256);
+    for (size_t i = 0; i < sizeof save_file; ++i)
+        save_file[i] = (unsigned char)rnd(256);
+    writeSaveFile();
     bb.save_digest = pc_bigbag_save_digest(0, 1, &ok);
     CHECK(ok, "digest");
-    CHECK(pc_bigbag_path(0, 1, path, sizeof path) && strstr(path, ".bigbag1"), "path %s", path);
+    CHECK(pc_bigbag_path(0, 1, path, sizeof path) && strstr(path, "big_inventory_probe1.bigbag"), "path %s", path);
     CHECK(pc_bigbag_write(path, &bb), "write");
     CHECK(pc_bigbag_read(path, &bbRead) == 1, "case %d: the bag file does not read back", n);
     d2 = pc_bigbag_save_digest(0, 1, &ok);
@@ -664,6 +665,7 @@ int main(void)
         oneCase(n);
     pc_bigbag_path(0, 1, path, sizeof path);
     remove(path);
+    remove("big_inventory_probe1.json");
     if (failures) {
         printf("FAIL: %d problems\n", failures);
         return 1;
