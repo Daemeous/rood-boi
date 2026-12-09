@@ -312,6 +312,7 @@ static int section_total_count;
 static struct {
     const char* name;
     double sum;
+    long runs; /* how many times the pass was recorded (a pass can run more than once a frame) */
 } section_rpc[VK_SECTIONS];
 static int section_rpc_count, section_rpc_frames;
 static vk_attachments current_attachments;
@@ -1593,9 +1594,11 @@ static void read_sections(int slot)
             if (k == VK_SECTIONS)
                 continue;
             section_rpc[section_rpc_count].name = name;
+            section_rpc[section_rpc_count].runs = 0;
             section_rpc[section_rpc_count++].sum = 0;
         }
         section_rpc[k].sum += ms;
+        ++section_rpc[k].runs;
     }
     ++section_rpc_frames;
 }
@@ -1609,6 +1612,10 @@ int pc_vk_perf_sections_json(char* out, int size, int reset)
         for (int k = 0; k < section_rpc_count && n < size - 64; k++)
             n += snprintf(out + n, (size_t)(size - n), "%s\"%s\":%.4f", k ? "," : "", section_rpc[k].name,
                 section_rpc[k].sum / section_rpc_frames);
+        n += snprintf(out + n, (size_t)(size - n), "},\"section_runs\":{");
+        for (int k = 0; k < section_rpc_count && n < size - 64; k++)
+            n += snprintf(out + n, (size_t)(size - n), "%s\"%s\":%.3f", k ? "," : "", section_rpc[k].name,
+                (double)section_rpc[k].runs / section_rpc_frames);
         n += snprintf(out + n, (size_t)(size - n), "}");
     }
     if (reset)

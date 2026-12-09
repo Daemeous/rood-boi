@@ -487,6 +487,85 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_native_layout);
     return mesh;
 }
+/* Where each polygon of an instance lands in the drawing area (game pixels x, y, w, h, with a margin, inside the target's clip), as the
+ * geometry shader places it: the composite blend keeps the surface behind a polygon, and has to keep only that much. w or h 0: nothing of it
+ * is seen. A polygon with a vertex at or behind the eye (the shader clips it): the whole clip. NULL when there is no room for the list. */
+static int (*vk_polygon_bounds(const vk_draw_state* s, const draw_list* list, const list_instance* in, const mesh_slot* mesh,
+    const render_target* target, const render_camera* cam))[4]
+{
+    static int (*bounds)[4];
+    static int capacity;
+    if (!mesh->cpu || mesh->polygons <= 0)
+        return NULL;
+    if (mesh->polygons > capacity) {
+        int (*grown)[4] = realloc(bounds, (size_t)mesh->polygons * sizeof *grown);
+        if (!grown)
+            return NULL;
+        bounds = grown, capacity = mesh->polygons;
+    }
+    render_transform palette[RENDER_MAX_BONES];
+    instance_palette(list, in, target->t, palette);
+    mesh_vertex* morphed = morph_vertices(in, mesh, target);
+    mesh_vertex* own = morphed ? NULL : mesh_vertices(mesh->cpu, mesh->polygons, NULL, NULL);
+    const mesh_vertex* v = morphed ? morphed : own;
+    if (!v) {
+        free(morphed);
+        return NULL;
+    }
+    const int snap = pc_hwc_native_draw_settings()->vertex_snap;
+    const float hx = s->ubo.projection[0], h = s->ubo.projection[1], aspect = hx / h;
+    const int* clip = target->clip;
+    for (int i = 0; i < mesh->polygons; i++) {
+        const mesh_vertex* q = &v[i * 4];
+        const int sprite = (q[0].flags & RENDER_POLY_SPRITE) != 0, ribbon = (q[0].flags & RENDER_POLY_RIBBON) != 0;
+        float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
+        int known = 1;
+        for (int k = 0; k < 4 && known; k++) {
+            /* the view position of the corner the shader reads (a sprite reads its first vertex's for all four) */
+            const mesh_vertex* at = sprite ? &q[0] : &q[k];
+            const render_transform* x = &palette[at->bone < in->bones ? at->bone : 0];
+            float view[3];
+            for (int a = 0; a < 3; a++) {
+                float w[3];
+                for (int b = 0; b < 3; b++)
+                    w[b] = x->rotation[b][0] * at->position[0] + x->rotation[b][1] * at->position[1]
+                         + x->rotation[b][2] * at->position[2] + x->translation[b];
+                view[a] = cam->rotation[a][0] * w[0] + cam->rotation[a][1] * w[1] + cam->rotation[a][2] * w[2] + cam->translation[a];
+                if (snap)
+                    view[a] = floorf(view[a]);
+            }
+            if (!(view[2] >= 1.0f)) {
+                known = 0;
+                break;
+            }
+            float sx = s->ubo.offset[0] + hx * view[0] / view[2], sy = s->ubo.offset[1] + h * view[1] / view[2];
+            if (snap)
+                sx = floorf(sx), sy = floorf(sy);
+            float dx = 0, dy = 0;
+            if (sprite) {
+                float scale = q[k].normal[2] > 0.0f ? q[k].normal[2] / view[2] : 1.0f;
+                dx = q[k].normal[0] * scale * aspect, dy = q[k].normal[1] * scale;
+            } else if (ribbon) {
+                dx = q[k].normal[0] * aspect, dy = q[k].normal[1];
+            }
+            lo[0] = fminf(lo[0], sx + dx), lo[1] = fminf(lo[1], sy + dy);
+            hi[0] = fmaxf(hi[0], sx + dx), hi[1] = fmaxf(hi[1], sy + dy);
+        }
+        int* r = bounds[i];
+        if (!known || !(lo[0] > -1e6f && hi[0] < 1e6f && lo[1] > -1e6f && hi[1] < 1e6f)) {
+            memcpy(r, clip, 4 * sizeof *r);
+            continue;
+        }
+        int x0 = (int)floorf(lo[0]) + target->ox - 4, y0 = (int)floorf(lo[1]) + target->oy - 4;
+        int x1 = (int)ceilf(hi[0]) + target->ox + 4, y1 = (int)ceilf(hi[1]) + target->oy + 4;
+        x0 = x0 < clip[0] ? clip[0] : x0, y0 = y0 < clip[1] ? clip[1] : y0;
+        x1 = x1 > clip[0] + clip[2] ? clip[0] + clip[2] : x1, y1 = y1 > clip[1] + clip[3] ? clip[1] + clip[3] : y1;
+        r[0] = x0, r[1] = y0, r[2] = x1 > x0 ? x1 - x0 : 0, r[3] = y1 > y0 ? y1 - y0 : 0;
+    }
+    free(morphed);
+    free(own);
+    return bounds;
+}
 /* The uniforms shared by list and translucent draws (as begin_draw). */
 static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* list, const render_target* target)
 {
@@ -856,7 +935,8 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
     s.ubo.surface_test = list->rules.objects ? 1 : effects == RENDER_EFFECTS_OVERLAY ? 0 : effects ? 3 : 2;
     if (effects)
         s.ubo.surface = 0.0f; /* unlit: effects light nothing up themselves */
-    int interpolated = 0, drawn = 0, current = -1;
+    int interpolated = 0, drawn = 0, current = -1, bounds_instance = -1;
+    int (*bounds)[4] = NULL;
     mesh_slot* mesh = NULL;
     for (int k = 0; k < count;) {
         int instance = (int)(entries[k] >> 16);
@@ -909,9 +989,31 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
             vk_depth_state(1, VK_COMPARE_OP_ALWAYS, 0);
             if (vk_use_instance(&s, list, in, target, cam, 1, &interpolated)) {
                 if (composite) {
-                    for (int poly = k; poly < run; poly++) {
-                        vk_hw_copy_blend_background(target->fbo, target->clip);
-                        vkCmdDrawIndexed(cmd, 4, 1, (uint32_t)poly * 4, 0, 0);
+                    /* Each polygon blends with the surface as it was before it: a copy of what it covers, kept before it
+                     * is drawn. Polygons that cover none of the same pixels are kept together and drawn together. */
+                    if (bounds_instance != instance) /* (once for each instance: its other runs reuse it) */
+                        bounds = vk_polygon_bounds(&s, list, in, mesh, target, cam), bounds_instance = instance;
+                    enum { GROUP = 32 };
+                    int group[GROUP][4], members = 0;
+                    for (int poly = k; poly <= run; poly++) {
+                        int rect[4] = { 0 }, flush = poly == run;
+                        if (!flush) {
+                            int polygon = (int)(entries[poly] & 0xffff);
+                            memcpy(rect, bounds && polygon < mesh->polygons ? bounds[polygon] : target->clip, sizeof rect);
+                            flush = members == GROUP;
+                            for (int m = 0; m < members && !flush && rect[2] > 0 && rect[3] > 0; m++)
+                                flush = rect[0] < group[m][0] + group[m][2] && group[m][0] < rect[0] + rect[2]
+                                     && rect[1] < group[m][1] + group[m][3] && group[m][1] < rect[1] + rect[3];
+                        }
+                        if (flush && members) {
+                            for (int m = 0; m < members; m++)
+                                vk_hw_snapshot_blend_background(target->fbo, group[m]);
+                            vk_begin_rendering(a);
+                            vkCmdDrawIndexed(cmd, (uint32_t)members * 4, 1, (uint32_t)(poly - members) * 4, 0, 0);
+                            members = 0;
+                        }
+                        if (poly < run)
+                            memcpy(group[members++], rect, sizeof rect);
                     }
                 } else {
                     vkCmdDrawIndexed(cmd, (uint32_t)(run - k) * 4, 1, (uint32_t)k * 4, 0, 0);

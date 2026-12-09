@@ -642,7 +642,7 @@ VkImageView vk_hw_blend_view(int ms, int composite)
     return ms ? vk_hw.ms_room.view : vk_hw.dummy_color.view;
 }
 
-void vk_hw_copy_blend_background(unsigned fbo, const int* clip)
+void vk_hw_snapshot_blend_background(unsigned fbo, const int* clip)
 {
     int x0 = clip[0] * vk_hw.scale_x, y0 = clip[1] * vk_hw.scale_y;
     int x1 = (clip[0] + clip[2]) * vk_hw.scale_x, y1 = (clip[1] + clip[3]) * vk_hw.scale_y;
@@ -656,6 +656,11 @@ void vk_hw_copy_blend_background(unsigned fbo, const int* clip)
     vk_end_rendering();
     copy_image(blend_color(fbo), background, x0, y0, x0, y0, x1 - x0, y1 - y0);
     vk_barrier();
+}
+
+void vk_hw_copy_blend_background(unsigned fbo, const int* clip)
+{
+    vk_hw_snapshot_blend_background(fbo, clip);
     vk_begin_rendering(vk_hw_attachments(fbo));
 }
 
