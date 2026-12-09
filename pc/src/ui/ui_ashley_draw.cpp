@@ -390,6 +390,8 @@ void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, 
     card_end(f, t, c, end < bottom ? end : bottom);
 }
 
+} // namespace
+
 // "Turn" under the model: the right stick's icon (keyboard: J and L caps).
 void turn_hint(const Frame& f, const ui::Theme& t, float cx, float y)
 {
@@ -422,8 +424,6 @@ void turn_hint(const Frame& f, const ui::Theme& t, float cx, float y)
     }
     text(f, fonts.label, 10, x + gw + 8, y, t.dim, verb, 0.3f);
 }
-
-} // namespace
 
 void draw_ashley(const Frame& f, const ui::Theme& t, float top, float dt, bool fresh, bool model_shown, Pointer& m,
     ScreenOut& out)

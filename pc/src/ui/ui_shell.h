@@ -151,6 +151,9 @@ void pc_ui_shell_model_drag(float dx, float dy);
 /* Consumes the drag accumulated since the last call (layout units: x turns
  * yaw, y pitch; the bridge scales it and adds the stick itself). */
 void pc_ui_shell_model_turn(float* yaw_delta, float* pitch_delta);
+/* The foe the Score screen's Bestiary viewer shows (a MON index), -1 when none is wanted
+ * (bestiary_bridge.c loads and draws it; the drag and turn above serve it too). */
+int pc_ui_shell_wants_foe(void);
 
 /* Held hand-off (menu_bridge.c): the shell returned -1 or n > 0 while a model
  * reload runs and the bridge delivers that result once the load is over. The

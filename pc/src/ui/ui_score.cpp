@@ -11,7 +11,7 @@ namespace {
 
 const int OUTBOX = 64;
 enum { MENU_LEAVE, MENU_SELECT, MENU_CHANGE };
-const int SFX_MOVE = 4, SFX_BACK = 6, SFX_INVALID = 7;
+const int SFX_MOVE = 4, SFX_OPEN = 5, SFX_BACK = 6, SFX_INVALID = 7, SFX_FOE = 11; // MENU9's 0x7E sounds
 // vs_battle_menu9CursorMemory_t's bytes (146C.h): titlePage, titleRow, encyclopaediaPage, encyclopaediaRow,
 // recordTimePage, recordTimeRow, gazettePage, gazetteRow
 const int PAGE_AT[PC_SCORE_LISTS] = {0, 4, 6, 2}, ROW_AT[PC_SCORE_LISTS] = {1, 5, 6, 3};
@@ -23,6 +23,8 @@ struct Score {
     int home = 0;               // Home's row (cursorMemories[2], gazetteRow at its exits)
     unsigned char cur[8] = {};  // the cursor memory as the bridge last wrote it
     int hint = 0;
+    bool viewer = false;        // the Bestiary's viewer shows foe `foe` (a MON index)
+    int foe = -1;
     bool original = false;      // Square: ORIGINAL follows the leave's events
     int sfx[16] = {};           // vs_main_playSfxDefault(0x7E, n) asked for
     int menu_sfx[3] = {};       // leave, select, change
@@ -31,6 +33,7 @@ struct Score {
     std::string hits = "[]";
 } m;
 pc_ui_score model;
+pc_ui_score_viewer_model viewer_model = {0, -1};
 
 void push(int kind, int a = 0, int b = 0, int c = 0)
 {
@@ -71,12 +74,18 @@ void leave_home()
     store_home();
     push(PC_UI_SEV_GAZETTE);
 }
+void close_viewer()
+{
+    m.viewer = false;
+    m.foe = -1;
+}
 void enter_section(int s)
 {
     m.home = s;
     leave_home();
     m.mode = PC_UI_SCORE_TITLES + s;
     m.hint = 0;
+    close_viewer();
 }
 // L1 / R1: the next section (wrapping); Home's row follows so the original opens on it
 void switch_section(int s)
@@ -88,6 +97,7 @@ void switch_section(int s)
     leave_home();
     m.mode = PC_UI_SCORE_TITLES + s;
     m.hint = 0;
+    close_viewer();
     sfx(SFX_MOVE);
 }
 void home_step(int d)
@@ -95,14 +105,30 @@ void home_step(int d)
     m.home = (m.home + d + 4) & 3; // the list's cursor (written at Home's exits: leave_home)
     menu_sfx(MENU_CHANGE);
 }
-// The Bestiary's Circle: a hint for an unlocked foe (its viewer is the original's), the invalid sound else
+// The Bestiary's Circle: an unlocked foe opens the viewer (MENU9 state 14's Circle: sound 5), the invalid
+// sound else. The list's cursor stays where it is (MENU9 keeps encyclopaediaPage / Row; its viewer's foe is
+// _selectedEnemy).
 void bestiary_confirm()
 {
     int i = focus_of(PC_SCORE_LIST_BESTIARY);
-    if (model.valid && model.mon_ok && model.mon[i].unlocked)
-        m.hint = 1;
-    else
+    if (model.valid && model.mon_ok && model.mon[i].unlocked) {
+        m.viewer = true;
+        m.foe = i;
+        sfx(SFX_OPEN);
+    } else {
         sfx(SFX_INVALID);
+    }
+}
+// L1 / R1 in the viewer: MON's ring of unlocked foes (prev / next), sound 11 (MENU9 state 20).
+void viewer_step(bool next)
+{
+    if (m.foe < 0 || m.foe >= PC_MON_ENEMIES)
+        return;
+    int to = next ? model.mon[m.foe].next : model.mon[m.foe].prev;
+    if (to < 0 || to >= PC_MON_ENEMIES || to == m.foe || !model.mon[to].unlocked)
+        return;
+    m.foe = to;
+    sfx(SFX_FOE);
 }
 std::string esc(const char* s)
 {
@@ -150,6 +176,7 @@ void pc_ui_score_forget(void)
     m.count = m.head = 0;
     m.original = false;
     m.hint = 0;
+    close_viewer();
     model.valid = 0;
 }
 int pc_ui_score_on(void) { return m.mode != PC_UI_SCORE_OFF; }
@@ -161,12 +188,18 @@ void pc_ui_score_enter(void)
     m.mode = PC_UI_SCORE_HOME;
     m.original = false;
     m.hint = 0;
+    close_viewer();
     push(PC_UI_SEV_OPEN);
     ++m.menu_sfx[MENU_SELECT]; // OPEN plays it (as deliver did for the original)
 }
 
 void pc_ui_score_back(const pc_ui_input*)
 {
+    if (m.viewer) { // the viewer: back to the list (MENU9 state 20's Cross)
+        sfx(SFX_BACK);
+        close_viewer();
+        return;
+    }
     if (in_section()) {
         sfx(SFX_BACK);
         m.mode = PC_UI_SCORE_HOME;
@@ -194,6 +227,7 @@ void pc_ui_score_leave(void)
         push(PC_UI_SEV_ORIGINAL);
     m.original = false;
     m.hint = 0;
+    close_viewer();
 }
 
 void pc_ui_score_exit_step(const pc_ui_input* in)
@@ -220,6 +254,11 @@ int pc_ui_score_tick(const pc_ui_input* in)
             home_step(-1);
         else if (in->repeat & PC_UI_DOWN)
             home_step(1);
+        return 0;
+    }
+    if (m.viewer) { // the viewer: L1 / R1 step the foes; nothing else moves (Cross: back, Square: above)
+        if (in->repeat & (PC_UI_TAB_PREV | PC_UI_TAB_NEXT))
+            viewer_step((in->repeat & PC_UI_TAB_NEXT) != 0);
         return 0;
     }
     int l = list();
@@ -274,7 +313,7 @@ int pc_ui_score_mouse_click(int kind, int index)
         }
         return 1;
     case PC_UI_MOUSE_SCORE_ROW: {
-        if (!in_section())
+        if (!in_section() || m.viewer)
             return 0;
         int l = list();
         if (index < 0 || index >= pc_score_nav_rows(l))
@@ -309,7 +348,13 @@ void pc_ui_score_view_get(pc_ui_score_view* v)
     v->page = in_section() ? page_of(l) : 0;
     v->row = in_section() && l != PC_SCORE_LIST_TRIALS ? row_of(l) : 0;
     v->hint = m.hint;
+    v->viewer = m.viewer;
+    v->foe = m.viewer ? m.foe : -1;
 }
+
+int pc_ui_score_viewer_foe(void) { return m.mode == PC_UI_SCORE_BESTIARY && m.viewer ? m.foe : -1; }
+void pc_ui_score_viewer_publish(const pc_ui_score_viewer_model* v) { viewer_model = *v; }
+const pc_ui_score_viewer_model* pc_ui_score_viewer_model_get(void) { return &viewer_model; }
 
 void pc_ui_score_hits(const char* json) { m.hits = json && *json ? json : "[]"; }
 
@@ -329,9 +374,10 @@ void pc_ui_score_json(std::string& j)
     char buf[512];
     // the sounds asked for since the process started (on or off: a test compares them across a close)
     std::snprintf(buf, sizeof buf,
-        ",\"score_sfx\":{\"move\":%d,\"back\":%d,\"invalid\":%d,\"leave\":%d,\"select\":%d,\"change\":%d}",
-        m.sfx[SFX_MOVE], m.sfx[SFX_BACK], m.sfx[SFX_INVALID], m.menu_sfx[MENU_LEAVE], m.menu_sfx[MENU_SELECT],
-        m.menu_sfx[MENU_CHANGE]);
+        ",\"score_sfx\":{\"move\":%d,\"back\":%d,\"invalid\":%d,\"open\":%d,\"foe\":%d,\"leave\":%d,\"select\":%d,"
+        "\"change\":%d}",
+        m.sfx[SFX_MOVE], m.sfx[SFX_BACK], m.sfx[SFX_INVALID], m.sfx[SFX_OPEN], m.sfx[SFX_FOE], m.menu_sfx[MENU_LEAVE],
+        m.menu_sfx[MENU_SELECT], m.menu_sfx[MENU_CHANGE]);
     j += buf;
     if (m.mode == PC_UI_SCORE_OFF) {
         j += ",\"score\":null";
@@ -351,6 +397,15 @@ void pc_ui_score_json(std::string& j)
         s.chests_best, s.max_chain, s.unlocked, s.mon_ok ? "true" : "false");
     j += buf;
     j += "\"mon_why\":\"" + esc(s.mon_why) + "\",\"rank_text\":\"" + esc(s.rank_text) + "\"";
+    // the Bestiary's viewer: the foe asked for and the model the game side last published
+    const pc_ui_score_viewer_model& vm = viewer_model;
+    std::snprintf(buf, sizeof buf,
+        ",\"viewer\":{\"on\":%s,\"foe\":%d,\"model\":%d,\"model_foe\":%d,\"blocked\":%d,\"rect\":[%.1f,%.1f,%.1f,%.1f],"
+        "\"yaw\":%d,\"pitch\":%d,\"heap_need\":%d,\"heap_free\":%d,\"tick\":%u}",
+        m.viewer ? "true" : "false", m.viewer ? m.foe : -1, vm.model, vm.foe, vm.blocked, (double)vm.rect[0],
+        (double)vm.rect[1], (double)vm.rect[2], (double)vm.rect[3], vm.yaw, vm.pitch, vm.heap_need, vm.heap_free,
+        vm.tick);
+    j += buf;
     ui::score_json(j);
     j += ",\"hits\":" + m.hits;
     // the text of this open (decoded once at OPEN): every string the screen can show

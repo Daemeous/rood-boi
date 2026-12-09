@@ -411,7 +411,8 @@ typedef struct {
     int heap_free, heap_need;           /* bytes: the game heap's largest free block, what the clone needs (0 unknown) */
     unsigned tick;                      /* pc_vsync_count at the fill (the drawing trusts `model` only while fresh) */
 } pc_ui_ashley;
-enum { PC_UI_MODEL_OK, PC_UI_MODEL_NO_HEAP, PC_UI_MODEL_FREE_CAMERA };
+enum { PC_UI_MODEL_OK, PC_UI_MODEL_NO_HEAP, PC_UI_MODEL_FREE_CAMERA,
+       PC_UI_MODEL_SLOT_BUSY }; /* (the Bestiary: a two-part foe's second actor slot is a world actor's) */
 
 #ifdef __cplusplus
 }
