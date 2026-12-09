@@ -24,7 +24,6 @@ int pc_fast_travel_poll(void); /* fast_travel.c */
 void pc_fast_travel_room_loaded(void);
 int pc_room_warp_warped(int* zone, int* room); /* room_catalog.c */
 int pc_story_field_poll(void); /* story_boot.c */
-void pc_story_room_loaded(void);
 
 /* savePointStates when a chain of warps started. A warp with scripts on runs
  * the room's entry script, and a Circle's room script records the Circle
@@ -169,7 +168,6 @@ static u_short actor_slots(void)
  * runs next. */
 void pc_room_warp_room_loaded(void)
 {
-    pc_story_room_loaded(); /* the cutscene viewer's scene (story_boot.c) */
     pc_fast_travel_room_loaded(); /* a fast travel trip arrives (fast_travel.c) */
     bench = 0;
     benched = 0;

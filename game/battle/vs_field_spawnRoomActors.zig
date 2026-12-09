@@ -2,6 +2,8 @@
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
+const auxiliary = @import("vs_actors_createAuxiliaryActor.zig");
+const enemy_spawn = @import("vs_actors_spawnRoomEnemy.zig");
 
 fn flag(id: c_int) c_int {
     return c.vs_battle_getStateFlag(psx.conv(c_short, id));
@@ -17,28 +19,27 @@ fn dropZud() void {
     zone.loadedZudIndexPlusOne = 0;
 }
 
+const spawnSlots = psx.Global([16]c_int, "vs_field_spawnSlots");
+const spawnData = psx.Global([4]u8, "vs_field_spawnPlacement");
+const spawnParam = psx.Global(u16, "vs_field_spawnParam");
+const spawnIndex = psx.Global(c_int, "vs_field_spawnIndex");
+const pendingObject = psx.Global(?*v.vs_battle_actor, "vs_field_pendingRoomObject");
+const pendingSlot = psx.Global(c_int, "vs_field_pendingEnemySlot");
+
 /// orig: vs_field_spawnRoomActors (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// With spawning on (D_800F18E0), reserves the slots the list names, then spawns each entry: an enemy (type 0)
-/// that passes its scene, flag and stat tests, facing as listed (0/3 -> 6, 1 -> 0, 2 -> 1; 0x80 with unk24), into
-/// its slot or the first free of 2..9 (a two-part enemy, vs_actors_usesSecondaryBodyModel, also takes slot + 4), as a plain model for id
-/// 0x7F (vs_actors_createActorWithEquipment) or a full enemy (vs_actors_spawnRoomEnemy); an object whose flag is in range into its slot or the first
-/// free of 2..15 (vs_actors_createAuxiliaryActor). No free slot: vs_main_nop10(0x86) and it stops. Then the saved states take the
-/// hidden flags, and the ZUD buffer is freed.
+/// Reserve the actor slots named by the MPD spawn list before loading actors.
 pub fn vs_field_spawnRoomActors() callconv(.c) void {
-    var slots: [16]c_int = undefined;
-    // The C's data union and param keep their values from one entry to the next; param is uninitialised in the
-    // original only for a first enemy whose facing is not 0..3 (0 here).
-    var data: [4]u8 = .{ 0, 0, 0, 0 };
-    var param: u16 = 0;
+    const slots = spawnSlots.ptr();
+    slots.* = @splat(0);
+    spawnData.ptr().* = @splat(0);
+    spawnParam.ptr().* = 0;
+    spawnIndex.ptr().* = 0;
+    pendingSlot.ptr().* = 0;
+    pendingObject.ptr().* = null;
     const zone = v.g._zoneContext();
-    const actors = v.g.vs_battle_actors();
-    if (v.g._zoneContext().mpdEnemyCount == 0) {
+    if (zone.mpdEnemyCount == 0)
         return;
-    }
-    var j: c_int = 15;
-    while (j >= 0) : (j -= 1) { // j >= 0
-        slots[@intCast(j)] = 0;
-    }
+
     const spawns: [*]v._mpdEnemy = @ptrCast(psx.get(zone.mpdEnemies).?);
     var i: c_int = 0;
     while (psx.conv(c_uint, i) < zone.mpdEnemyCount) : (i += 1) { // i below a u32
@@ -53,9 +54,50 @@ pub fn vs_field_spawnRoomActors() callconv(.c) void {
             slots[slot] = 1;
         }
     }
-    i = 0;
-    while (psx.conv(c_uint, i) < zone.mpdEnemyCount) : (i += 1) { // i below a u32
-        const enemy: *v.mpdEnemySpawn = @ptrCast(&spawns[@intCast(i)]);
+}
+
+fn drainObject(auxiliaryActor: bool, param: u16) bool {
+    const actor = pendingObject.ptr().* orelse return true;
+    if (c.vs_battle_getEmptyObjectDataSlot() != 0) {
+        _ = c.vs_battle_processObjectDataQueue();
+        return false;
+    }
+    if (auxiliaryActor) {
+        const model: c_uint = param;
+        auxiliary.complete(actor, @bitCast((model >> 12) | (model & 0xF00)));
+    } else {
+        c.vs_actors_registerLoadedActor(@ptrCast(actor), pendingSlot.ptr().*, 0x7F, 0, 0, param);
+    }
+    pendingObject.ptr().* = null;
+    pendingSlot.ptr().* = 0;
+    return true;
+}
+
+pub fn step() bool {
+    const zone = v.g._zoneContext();
+    if (zone.mpdEnemyCount == 0)
+        return true;
+    const slots = spawnSlots.ptr();
+    const data = spawnData.ptr();
+    const param = spawnParam.ptr();
+    const actors = v.g.vs_battle_actors();
+    const spawns: [*]v._mpdEnemy = @ptrCast(psx.get(zone.mpdEnemies).?);
+    var j: c_int = undefined;
+    const i = spawnIndex.ptr();
+    while (psx.conv(c_uint, i.*) < zone.mpdEnemyCount) : (i.* += 1) {
+        const enemy: *v.mpdEnemySpawn = @ptrCast(&spawns[@intCast(i.*)]);
+        if (pendingObject.ptr().* != null) {
+            if (!drainObject(enemy.@"type" != 0, param.*))
+                return false;
+            continue;
+        }
+        if (pendingSlot.ptr().* != 0) {
+            const templates: [*]v._zndEnemy = @ptrCast(psx.get(zone.zndEnemies).?);
+            if (!enemy_spawn.step(pendingSlot.ptr().*, enemy, @ptrCast(@alignCast(&templates[enemy.id])), param.*))
+                return false;
+            pendingSlot.ptr().* = 0;
+            continue;
+        }
         if (enemy.@"type" == 0) {
             var visible = enemy.hidden == 0;
             switch (enemy.sceneTest) {
@@ -103,13 +145,13 @@ pub fn vs_field_spawnRoomActors() callconv(.c) void {
             }
             const id: u16 = enemy.id;
             switch (enemy.facing) {
-                0, 3 => param = 6,
-                1 => param = 0,
-                2 => param = 1,
+                0, 3 => param.* = 6,
+                1 => param.* = 0,
+                2 => param.* = 1,
                 else => {},
             }
             if (enemy.unk24 != 0) {
-                param |= 0x80;
+                param.* |= 0x80;
             }
             const template = &@as([*]v._zndEnemy, @ptrCast(psx.get(zone.zndEnemies).?))[id];
             const two_part = psx.GlobalMany(u8, "vs_actors_usesSecondaryBodyModel").ptr()[template.unk0[2]] != 0;
@@ -132,7 +174,7 @@ pub fn vs_field_spawnRoomActors() callconv(.c) void {
                 if (j >= 10) {
                     c.vs_main_nop10(0x86, 0);
                     dropZud();
-                    return;
+                    return true;
                 }
             } else if (two_part) {
                 if (actors[slot + 4] == null and slots[slot + 4] == 0) {
@@ -140,7 +182,7 @@ pub fn vs_field_spawnRoomActors() callconv(.c) void {
                 } else {
                     c.vs_main_nop10(0x86, 0);
                     dropZud();
-                    return;
+                    return true;
                 }
             }
             if (visible) {
@@ -149,9 +191,22 @@ pub fn vs_field_spawnRoomActors() callconv(.c) void {
                     data[2] = enemy.z;
                     data[1] = enemy.direction;
                     data[3] = enemy.height << 6;
-                    _ = c.vs_actors_createActorWithEquipment(slot, 0x7F, 0, 0, 0, 0, @ptrCast(&data), param);
+                    pendingObject.ptr().* = @ptrCast(@alignCast(c.vs_actors_allocateActorWithEquipment(
+                        slot, 0x7F, 0, 0, 0, 0, @ptrCast(data), param.*,
+                    )));
+                    if (pendingObject.ptr().* != null) {
+                        pendingSlot.ptr().* = slot;
+                        if (!drainObject(false, param.*))
+                            return false;
+                    }
                 } else {
-                    _ = c.vs_actors_spawnRoomEnemy(slot, @ptrCast(enemy), @ptrCast(template), param);
+                    const init: *v.vs_battle_charInitData = @ptrCast(@alignCast(template));
+                    if (enemy_spawn.begin(slot, init)) {
+                        if (!enemy_spawn.step(slot, enemy, init, param.*)) {
+                            pendingSlot.ptr().* = slot;
+                            return false;
+                        }
+                    }
                 }
             }
         } else {
@@ -175,23 +230,26 @@ pub fn vs_field_spawnRoomActors() callconv(.c) void {
                     }
                     if (j >= 16) {
                         c.vs_main_nop10(0x86, 0);
-                        return;
+                        return true;
                     }
                 }
-                param = object.model;
-                const model: c_uint = param;
-                _ = c.vs_actors_createAuxiliaryActor(slot, @bitCast((model >> 12) | (model & 0xF00)), @ptrCast(&data),
-                    @bitCast(((model >> 3) & 0x1C) | (data[3] / 64)), 0);
+                param.* = object.model;
+                const model: c_uint = param.*;
+                pendingObject.ptr().* = auxiliary.queue(slot, @bitCast((model >> 12) | (model & 0xF00)), @ptrCast(data),
+                    @bitCast(((model >> 3) & 0x1C) | (data[3] / 64)));
+                if (!drainObject(true, param.*))
+                    return false;
             }
         }
     }
-    i = 0;
-    while (i < 32) : (i += 1) { // i < 32
-        const enemy: *v.mpdEnemySpawn = @ptrCast(&spawns[@intCast(i)]);
-        const saved: ?*v.savedEnemyState = @ptrCast(@alignCast(c.vs_actors_findRememberedEnemy(i)));
+    var saved_index: c_int = 0;
+    while (saved_index < 32) : (saved_index += 1) {
+        const enemy: *v.mpdEnemySpawn = @ptrCast(&spawns[@intCast(saved_index)]);
+        const saved: ?*v.savedEnemyState = @ptrCast(@alignCast(c.vs_actors_findRememberedEnemy(saved_index)));
         if (saved) |state| {
             state.hidden = enemy.hidden;
         }
     }
     dropZud();
+    return true;
 }

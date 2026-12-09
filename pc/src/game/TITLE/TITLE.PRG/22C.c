@@ -2679,19 +2679,9 @@ extern u_long _debugFont[4928]; /* 256 x 154 4-bit pixels */
 extern uiTable_t _uiTable;
 extern menuBg_t _saveMenuBg_clut;
 
-static int _gameLoadScreen(void)
+static void _initTitleCardScreen(void)
 {
-    enum state {
-        init = 0,
-        loadMemcardMenu = 1,
-        loadFileMenu = 2,
-    };
-
-    static RECT rect;
-    static char state;
-
-    int exit;
-
+    RECT rect;
     _drawImage(vs_getXY(768, 0), &_uiTable.page0, vs_getWH(64, 224));
     _drawImage(vs_getXY(448, 256), &_uiTable.page1, vs_getWH(64, 256));
     _drawImage(vs_getXY(832, 0), &_fontTable[0], vs_getWH(64, 224));
@@ -2704,72 +2694,126 @@ static int _gameLoadScreen(void)
     pc_surface_clear(&rect, 0, 0, 0);
     _drawImage(vs_getXY(672, 256), &_saveMenuBg_clut.data, vs_getWH(96, 240));
     _initSaveScreen();
-    state = init;
+}
 
-    while (1) {
-        vs_main_gametimeUpdate(2);
-        _saveScreenSwapBuf();
-        vs_main_processPadState();
-        switch (state) {
-        case init:
-            if (state == 0) {
-                _initMemcard(1);
-                state = loadMemcardMenu;
-            }
-            break;
-        case loadMemcardMenu:
-            if (_initMemcard(0) != 0) {
-                _initFileMenu();
-                _loadFileMenu(2);
-                state = loadFileMenu;
-            }
-            break;
-        case loadFileMenu:
-            exit = _loadFileMenu(0);
-            if (exit != 0) {
-                _shutdownMemcard();
-                vs_main_setDisplayOn(0);
-                return exit;
-            }
-            _drawFileMenuBg();
-            _drawFileMenu(_frameBuf);
-            break;
-        }
+int vs_main_beginGametimeFieldWait(int);
+void vs_main_endGametimeFieldWait(void);
+
+static int _titleCardFields;
+static int _titleCardGametime;
+
+static void _waitCardField(int gametime)
+{
+    _titleCardGametime = gametime;
+    if (gametime) {
+        _titleCardFields = vs_main_beginGametimeFieldWait(2);
+    } else {
+        vs_main_elapsedTicks();
+        _titleCardFields = 2;
     }
 }
 
-static int _saveFileExists(void)
+static int _cardFieldReady(void)
 {
-    int memCardState;
-    int i;
-    int ret = 0;
+    if (_titleCardFields > 0) {
+        --_titleCardFields;
+        return 0;
+    }
+    if (_titleCardGametime)
+        vs_main_endGametimeFieldWait();
+    return 1;
+}
 
+enum titleCardLoadPhase { cardLoadInit, cardLoadMenu, cardLoadFiles };
+static enum titleCardLoadPhase _titleCardLoadPhase;
+
+static void _beginGameLoadScreen(void)
+{
+    _initTitleCardScreen();
+    _titleCardLoadPhase = cardLoadInit;
+    _waitCardField(1);
+}
+
+static int _stepGameLoadScreen(int* result)
+{
+    int exit;
+
+    if (!_cardFieldReady())
+        return 0;
+    _saveScreenSwapBuf();
+    vs_main_processPadState();
+    switch (_titleCardLoadPhase) {
+    case cardLoadInit:
+        _initMemcard(1);
+        _titleCardLoadPhase = cardLoadMenu;
+        break;
+    case cardLoadMenu:
+        if (_initMemcard(0) != 0) {
+            _initFileMenu();
+            _loadFileMenu(2);
+            _titleCardLoadPhase = cardLoadFiles;
+        }
+        break;
+    case cardLoadFiles:
+        exit = _loadFileMenu(0);
+        if (exit != 0) {
+            _shutdownMemcard();
+            vs_main_setDisplayOn(0);
+            *result = exit;
+            return 1;
+        }
+        _drawFileMenuBg();
+        _drawFileMenu(_frameBuf);
+        break;
+    }
+    _waitCardField(1);
+    --_titleCardFields;
+    return 0;
+}
+
+static int _titleCardPort;
+static int _titleCardEvent;
+
+static void _beginSaveFileProbe(void)
+{
     _initMemcard(1);
+    _titleCardPort = 0;
+    _waitCardField(1);
+}
 
-    do {
-        vs_main_gametimeUpdate(2);
-    } while (_initMemcard(0) == 0);
+static int _stepSaveFileProbe(int* present)
+{
+    if (!_cardFieldReady())
+        return 0;
 
-    for (i = 1; i <= 2; ++i) {
-        _memcardEventHandler(i);
-        do {
-            memCardState = _memcardEventHandler(0) & 3;
-            vs_main_waitFrames(2);
-        } while (memCardState == memcardEventPending);
-
-        if (memCardState == memcardEventIoEnd) {
+    if (_titleCardPort == 0) {
+        if (_initMemcard(0) == 0) {
+            _waitCardField(1);
+            --_titleCardFields;
+            return 0;
+        }
+        _memcardEventHandler(++_titleCardPort);
+    } else if (_titleCardEvent != memcardEventPending) {
+        if (_titleCardEvent == memcardEventIoEnd) {
             for (int file = 1; file <= 5; ++file) {
-                if (pc_native_save_read(i - 1, file, NULL) == PC_NATIVE_SAVE_OK) {
-                    ret = 1;
-                    break;
+                if (pc_native_save_read(_titleCardPort - 1, file, NULL) == PC_NATIVE_SAVE_OK) {
+                    *present = 1;
+                    _shutdownMemcard();
+                    return 1;
                 }
             }
-            if (ret)
-                break;
         }
+        if (_titleCardPort == 2) {
+            *present = 0;
+            _shutdownMemcard();
+            return 1;
+        }
+        _memcardEventHandler(++_titleCardPort);
     }
-    _shutdownMemcard();
-    return ret;
+    _titleCardEvent = _memcardEventHandler(0) & 3;
+    _waitCardField(0);
+    --_titleCardFields;
+    return 0;
 }
 
 static int _saveScreenConfirmation(int init)
@@ -2861,179 +2905,159 @@ static void _saveScreenExitScreen(void)
     }
 }
 
-static void _gameSaveScreen(void)
+enum titleCardSavePhase { cardSaveInit, cardSaveLoading, cardSaveLoaded, cardSaveConfirmation, cardSaveExit };
+static enum titleCardSavePhase _titleCardSavePhase;
+static int _titleCardSaveFade;
+
+static void _beginGameSaveScreen(void)
 {
-    enum state { init = 0, loading = 1, loaded = 2, confirmation = 3, exit = 4 };
+    _initTitleCardScreen();
+    _titleCardSavePhase = cardSaveInit;
+    _waitCardField(1);
+}
 
-    static RECT rect;
-    static char state;
-    static char fadeTimer;
-    static char _[6] __attribute__((unused));
-
+static int _stepGameSaveScreen(void)
+{
     int val;
 
-    _drawImage(vs_getXY(768, 0), &_uiTable.page0, vs_getWH(64, 224));
-    _drawImage(vs_getXY(448, 256), &_uiTable.page1, vs_getWH(64, 256));
-    _drawImage(vs_getXY(832, 0), &_fontTable[0], vs_getWH(64, 224));
-    _drawImage(vs_getXY(896, 0), &_fontTable[1], vs_getWH(64, 224));
-    _drawImage(vs_getXY(960, 66), _debugFont, vs_getWH(64, 158));
-    _drawImage(vs_getXY(768, 227), &_saveMenuBg_clut.clut, vs_getWH(256, 1));
-    setRECT(&rect, 640, 256, 32, 240);
-    pc_surface_clear(&rect, 0, 0, 0);
-    setRECT(&rect, 768, 256, 32, 240);
-    pc_surface_clear(&rect, 0, 0, 0);
-    _drawImage(vs_getXY(672, 256), &_saveMenuBg_clut.data, vs_getWH(96, 240));
-    _initSaveScreen();
+    if (!_cardFieldReady())
+        return 0;
+    _saveScreenSwapBuf();
+    vs_main_processPadState();
+    _keystreamBits(0);
 
-    state = init;
-
-    while (1) {
-        vs_main_gametimeUpdate(2);
-        _saveScreenSwapBuf();
-        vs_main_processPadState();
-        _keystreamBits(0);
-
-        switch (state) {
-        case init:
-            _initMemcard(1);
-            state = loading;
-            continue;
-        case loading:
-            if (_initMemcard(0) != 0) {
-                _initFileMenu();
-                _showSaveMenu(1);
-                state = loaded;
-            }
-            continue;
-        case loaded:
-            val = _showSaveMenu(0);
-            if (val != 0) {
-                if (val < 0) {
-                    _memoryCardMessage =
-                        (char*)(_textTable + VS_MCMAN_BIN_OFFSET_savePrompt);
-                    _saveScreenConfirmation(1);
-                    state = confirmation;
-                } else {
-                    _shutdownMemcard();
-                    _saveScreenExitScreen();
-                    fadeTimer = 30;
-                    state = exit;
-                    continue;
-                }
-            }
-            _drawFileMenuBg();
-            _drawFileMenu(_frameBuf);
-            continue;
-        case confirmation:
-            val = _saveScreenConfirmation(0);
-            if (val != 0) {
-                if (val != 1) {
-                    _shutdownMemcard();
-                    _saveScreenExitScreen();
-                    fadeTimer = 30;
-                    state = exit;
-                    continue;
-                }
-                _showSaveMenu(1);
-                state = loaded;
-            }
-            _drawFileMenuBg();
-            _drawFileMenu(_frameBuf);
-            continue;
-        case exit:
-            _saveScreenExitScreen();
-            if (--fadeTimer == 0) {
-                vs_main_setDisplayOn(0);
-                return;
-            }
-            break;
+    switch (_titleCardSavePhase) {
+    case cardSaveInit:
+        _initMemcard(1);
+        _titleCardSavePhase = cardSaveLoading;
+        break;
+    case cardSaveLoading:
+        if (_initMemcard(0) != 0) {
+            _initFileMenu();
+            _showSaveMenu(1);
+            _titleCardSavePhase = cardSaveLoaded;
         }
+        break;
+    case cardSaveLoaded:
+        val = _showSaveMenu(0);
+        if (val != 0) {
+            if (val < 0) {
+                _memoryCardMessage =
+                    (char*)(_textTable + VS_MCMAN_BIN_OFFSET_savePrompt);
+                _saveScreenConfirmation(1);
+                _titleCardSavePhase = cardSaveConfirmation;
+            } else {
+                _shutdownMemcard();
+                _saveScreenExitScreen();
+                _titleCardSaveFade = 30;
+                _titleCardSavePhase = cardSaveExit;
+                break;
+            }
+        }
+        _drawFileMenuBg();
+        _drawFileMenu(_frameBuf);
+        break;
+    case cardSaveConfirmation:
+        val = _saveScreenConfirmation(0);
+        if (val != 0) {
+            if (val != 1) {
+                _shutdownMemcard();
+                _saveScreenExitScreen();
+                _titleCardSaveFade = 30;
+                _titleCardSavePhase = cardSaveExit;
+                break;
+            }
+            _showSaveMenu(1);
+            _titleCardSavePhase = cardSaveLoaded;
+        }
+        _drawFileMenuBg();
+        _drawFileMenu(_frameBuf);
+        break;
+    case cardSaveExit:
+        _saveScreenExitScreen();
+        if (--_titleCardSaveFade == 0) {
+            vs_main_setDisplayOn(0);
+            return 1;
+        }
+        break;
     }
+    _waitCardField(1);
+    --_titleCardFields;
+    return 0;
 }
 
 static u_int _introMovieDisplayedAt;
 static int _introMoviePlaying;
 
-static void _displayPublisherAndDeveloper()
+enum titleLogoPhase { logoBegin, logoPublisherStart, logoPublisher, logoDeveloper };
+static enum titleLogoPhase _titleLogoPhase;
+static int _titleLogoFrame;
+
+static void _swapLogoBuffers(int frame)
 {
-
-    RECT rect;
-    int var_a3;
-    int var_a3_2;
-    int i;
-
-#ifdef ROOD_PC_BOOT_DIAGNOSTIC
-    {
-        extern int pc_skip_logos;
-        if (pc_skip_logos) {
-            return;
-        }
-    }
-#endif
-
-    setRECT(&rect, 0, 0, 320, 512);
-    pc_surface_clear(&rect, 0, 0, 0);
-    _drawImage(vs_getXY(320, 64), publisher_clut, vs_getWH(16, 1));
-    _drawImage(vs_getXY(320, 0), publisher_clut + 32, vs_getWH(256 / 4, 48));
-    vs_main_setDisplay(0, 256, 320, 240, 224, 0);
-    vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
-    vs_main_waitFrames(0);
-    vs_main_setDisplayOn(1);
-
-    for (i = 0; i < 364; ++i) {
-        var_a3 = 0;
-        if (i < 32) {
-            var_a3 = (31 - i) * 4;
-        }
-        if (i > 331) {
-            var_a3 = (i - 331) * 4;
-        }
-        _drawSprtWithFade(vs_getXY(32, 88), vs_getUV0Clut(0, 0, 320, 64), vs_getWH(256, 48),
-            (var_a3 << 16) | (320 / 64), PC_UI_MOTION_PUBLISHER_LOGO);
-        vs_main_waitFrames(0);
-        vs_main_setDisplay(0, (i & 1) * 256, 320, 240, 224, 0);
-        vs_main_setDrawArea(0, (1 - (i & 1)) * 256, 320, 240, 10, 0, 0, 0, 0);
-    }
-
-    /* The publisher's two last images have different gain. Clear the old
-     * picture in both buffers before the smaller logo starts using them. */
-    for (i = 0; i < 2; ++i)
-        pc_vram_rect(32, i * 256 + 88, 256, 48, 0, 0, 0);
-    _drawImage(vs_getXY(0, 240), developer, vs_getWH(128 / 4, 14));
-
-    for (i = 0; i < 364; ++i) {
-        var_a3_2 = 0;
-        if (i < 32) {
-            var_a3_2 = (31 - i) * 4;
-        } else if (i > 331) {
-            var_a3_2 = (i - 331) * 4;
-        } else if ((vs_main_buttonsState & 0xFFFF) != 0) {
-            i = 331;
-        }
-        _drawSprtWithFade(vs_getXY(96, 104), vs_getUV0Clut(0, 240, 0, 253), vs_getWH(128, 13),
-            var_a3_2 << 16, PC_UI_MOTION_DEVELOPER_LOGO);
-        vs_main_waitFrames(0);
-        vs_main_processPadState();
-        vs_main_setDisplay(0, (i & 1) * 256, 320, 240, 224, 0);
-        vs_main_setDrawArea(0, (1 - (i & 1)) * 256, 320, 240, 10, 0, 0, 0, 0);
-    }
-    vs_main_setDisplayOn(0);
+    vs_main_setDisplay(0, (frame & 1) * 256, 320, 240, 224, 0);
+    vs_main_setDrawArea(0, (1 - (frame & 1)) * 256, 320, 240, 10, 0, 0, 0, 0);
 }
 
-static void _initIntroMovie(void)
+/* Each return of zero leaves one completed logo field for the title dispatcher. */
+static int _stepTitleLogos(void)
 {
+    if (_titleLogoPhase == logoBegin) {
 #ifdef ROOD_PC_BOOT_DIAGNOSTIC
-    extern int pc_skip_movies;
-    extern void pc_log(const char*);
-    if (pc_skip_movies) {
-        pc_log("intro movie explicitly disabled for diagnostic");
-        _introMoviePlaying = 0;
-        return;
-    }
+        extern int pc_skip_logos;
+        if (pc_skip_logos)
+            return 1;
 #endif
+        RECT rect = { 0, 0, 320, 512 };
+        pc_surface_clear(&rect, 0, 0, 0);
+        _drawImage(vs_getXY(320, 64), publisher_clut, vs_getWH(16, 1));
+        _drawImage(vs_getXY(320, 0), publisher_clut + 32, vs_getWH(256 / 4, 48));
+        vs_main_setDisplay(0, 256, 320, 240, 224, 0);
+        vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
+        _titleLogoPhase = logoPublisherStart;
+    } else {
+        if (_titleLogoPhase == logoPublisherStart) {
+            vs_main_setDisplayOn(1);
+            _titleLogoFrame = 0;
+            _titleLogoPhase = logoPublisher;
+        } else {
+            if (_titleLogoPhase == logoDeveloper)
+                vs_main_processPadState();
+            _swapLogoBuffers(_titleLogoFrame++);
+        }
 
-    vs_main_waitFrames(3);
-    pc_movie_start(VS_TITLE_STR_ASSET);
+        if (_titleLogoFrame == 364) {
+            if (_titleLogoPhase == logoDeveloper) {
+                vs_main_setDisplayOn(0);
+                return 1;
+            }
+
+            /* Both publisher buffers must be cleared before drawing the smaller logo. */
+            for (int i = 0; i < 2; ++i)
+                pc_vram_rect(32, i * 256 + 88, 256, 48, 0, 0, 0);
+            _drawImage(vs_getXY(0, 240), developer, vs_getWH(128 / 4, 14));
+            _titleLogoPhase = logoDeveloper;
+            _titleLogoFrame = 0;
+        }
+
+        int fade = 0;
+        if (_titleLogoFrame < 32)
+            fade = (31 - _titleLogoFrame) * 4;
+        else if (_titleLogoFrame > 331)
+            fade = (_titleLogoFrame - 331) * 4;
+
+        if (_titleLogoPhase == logoPublisher) {
+            _drawSprtWithFade(vs_getXY(32, 88), vs_getUV0Clut(0, 0, 320, 64), vs_getWH(256, 48),
+                (fade << 16) | (320 / 64), PC_UI_MOTION_PUBLISHER_LOGO);
+        } else {
+            if (_titleLogoFrame >= 32 && _titleLogoFrame <= 331 && (vs_main_buttonsState & 0xFFFF) != 0)
+                _titleLogoFrame = 331;
+            _drawSprtWithFade(vs_getXY(96, 104), vs_getUV0Clut(0, 240, 0, 253), vs_getWH(128, 13),
+                fade << 16, PC_UI_MOTION_DEVELOPER_LOGO);
+        }
+    }
+    vs_main_elapsedTicks();
+    return 0;
 }
 
 static void _stopIntroMovie(void)
@@ -3066,31 +3090,21 @@ static u_int _pollMoviePad(void)
 
 static void _unmaskDisplay(void) { vs_main_setDisplayOn(1); }
 
-static int _playIntroMovie(void)
+static int _stepIntroMovie(void)
 {
-#ifdef ROOD_PC_BOOT_DIAGNOSTIC
-    extern int pc_skip_movies;
-    if (pc_skip_movies) {
+    switch (pc_movie_step(_pollMoviePad, _unmaskDisplay, _introMovieDisplayedAt, 0x8F5,
+        PADRright | PADstart)) {
+    case PC_MOVIE_PRIMED:
+        _introMoviePlaying = 1;
+        _introMovieDisplayedAt = vs_main_frameCount();
         return 0;
+    case PC_MOVIE_WAIT:
+        return 0;
+    case PC_MOVIE_LIMIT:
+    case PC_MOVIE_SKIP:
+        return 1;
     }
-#endif
-
-    extern void pc_vblank_wait(void);
-    for (;;) {
-        pc_vblank_wait();
-        switch (pc_movie_step(_pollMoviePad, _unmaskDisplay, _introMovieDisplayedAt, 0x8F5, PADRright | PADstart)) {
-        case PC_MOVIE_PRIMED:
-            _introMoviePlaying = 1;
-            _introMovieDisplayedAt = vs_main_frameCount();
-            break;
-        case PC_MOVIE_WAIT:
-            break;
-        case PC_MOVIE_LIMIT:
-            return 0;
-        case PC_MOVIE_SKIP:
-            return 1;
-        }
-    }
+    return 0;
 }
 
 enum menuItemState_e {
@@ -3177,7 +3191,6 @@ static void _initTitleScreen(void)
         ;
     vs_main_setDisplay(512, 16, 512, 480, 224, 1);
     vs_main_setDrawArea(512, 0, 512, 480, 10, 0, 0, 0, 0);
-    vs_main_waitFrames(0);
 }
 
 static void* _initMenu(int menuItem)
@@ -3247,13 +3260,10 @@ static void _fadeInMenu(u_short* bgData, int textBlendFactor)
     pc_texture_upload(&rect, dst);
     setRECT(&rect, 352, 448, 160, 64);
     pc_texture_upload(&rect, dst + 160 * 64);
-    vs_main_waitFrames(4);
-    vs_main_processPadState();
 }
 
-static void _fadeInMenuCopyright(u_short* arg0, int textBlendFactor)
+static void _prepareMenuCopyright(u_short* arg0, int textBlendFactor)
 {
-    RECT rect;
     int i;
     int g0;
     int b0;
@@ -3286,9 +3296,12 @@ static void _fadeInMenuCopyright(u_short* arg0, int textBlendFactor)
                           | (((b0 << 5) + bdiff) & 0xF8000))
                   >> 5);
     }
-    vs_main_waitFrames(2);
-    vs_main_processPadState();
-    setRECT(&rect, 678, 376, 180, 24);
+}
+
+static void _uploadMenuCopyright(u_short* data)
+{
+    RECT rect = { 678, 376, 180, 24 };
+    u_short* dst = data + 0xF000 + 180 * 24;
 #ifdef ROOD_PC
     pc_surface_upload(&rect, dst, PC_UPLOAD_SCREEN_IMAGE);
 #else
@@ -3493,38 +3506,20 @@ static void _drawTitleMenuItems(void)
     }
 }
 
-static void _drawTitleMenu(void)
+static void _drawTitleMenuBuffer(void)
 {
-    int i;
     int first;
-
-    _setTitleMenuState();
-    for (i = 0; i < 2; ++i) {
-        first = vs_now_begin();
-        vs_now_sprite(vs_getTpage(192, 256, direct16Bit, semiTransparencyHalf, ditheringOff), 0,
-            vs_getRGB0(primSprt, 128, 128, 128), vs_getXY(176, 256), vs_getUV0Clut(0, 192, 0, 0),
-            vs_getWH(160, 64));
-        vs_now_end(first);
-        first = vs_now_begin();
-        vs_now_sprite(vs_getTpage(320, 256, direct16Bit, semiTransparencyHalf, ditheringOff), 0,
-            vs_getRGB0(primSprt, 128, 128, 128), vs_getXY(176, 320), vs_getUV0Clut(32, 192, 0, 0),
-            vs_getWH(160, 64));
-        vs_now_end(first);
-        _drawTitleMenuItems();
-        if (i == 0) {
-            vs_main_waitFrames(0);
-            vs_main_setVibrateParams();
-        } else {
-            _stopMovieIfComplete();
-        }
-    }
-}
-
-static void _drawAndSyncTitleMenu(void)
-{
-    _drawTitleMenu();
-    vs_main_waitFrames(0);
-    vs_main_processPadState();
+    first = vs_now_begin();
+    vs_now_sprite(vs_getTpage(192, 256, direct16Bit, semiTransparencyHalf, ditheringOff), 0,
+        vs_getRGB0(primSprt, 128, 128, 128), vs_getXY(176, 256), vs_getUV0Clut(0, 192, 0, 0),
+        vs_getWH(160, 64));
+    vs_now_end(first);
+    first = vs_now_begin();
+    vs_now_sprite(vs_getTpage(320, 256, direct16Bit, semiTransparencyHalf, ditheringOff), 0,
+        vs_getRGB0(primSprt, 128, 128, 128), vs_getXY(176, 320), vs_getUV0Clut(32, 192, 0, 0),
+        vs_getWH(160, 64));
+    vs_now_end(first);
+    _drawTitleMenuItems();
 }
 
 enum menuItems {
@@ -3539,216 +3534,199 @@ enum menuItems {
     menuItemSoundStereo = 7
 };
 
-static void _menuVibrationSettings(void)
+enum titleSettingsPhase {
+    settingsSlideIn, settingsSettle, settingsHighlight, settingsInput,
+    settingsToggle, settingsSlideOut, settingsOutline, settingsDone
+};
+static enum titleSettingsPhase _settingsPhase;
+static int _settingsItem;
+static int _settingsSelection;
+static int _settingsFrame;
+static int _settingsDrawPass;
+
+static void _beginTitleSettings(int item)
 {
-    int i;
-    int vibrationSetting;
+    int before = (item + 3) & 3;
+    int after = (item + 1) & 3;
+    int first = item == menuItemSound ? menuItemSoundStereo : menuItemVibrationOn;
+    int second = 11 - first;
 
-    _menuItemStates[menuItemContinue].state = menuItemStateUpper;
-    _menuItemStates[menuItemSound].state = menuItemStateLower;
-    _menuItemStates[menuItemSound].targetPos = 128;
-    _menuItemStates[menuItemContinue].targetPos = 0;
-    _menuItemStates[menuItemVibration].state = menuItemStateSubmenu;
-    vibrationSetting = vs_main_settings.vibrationOn + menuItemVibrationOff;
-    _setMenuItemFadeIn(menuItemVibrationOn, 64);
-    _setMenuItemFadeIn(menuItemVibrationOff, 96);
-    _menuItemStates[menuItemVibrationOff].state = menuItemStateSubmenu;
-    _menuItemStates[menuItemVibrationOn].state = menuItemStateSubmenu;
-    _setMenuItemClut(menuItemVibrationOff, 0, 0, 0);
-    _setMenuItemClut(menuItemVibrationOn, 0, 0, 0);
-    for (i = 1; i < 9; ++i) {
-        _setMenuItemClut(menuItemVibration, i * 2, 1, 3);
-        _menuItemStates[menuItemVibration].textPos -= 4;
-        _drawAndSyncTitleMenu();
-    }
-    _menuItemStates[menuItemNewGame].state = menuItemStateStatic;
-    _menuItemStates[menuItemContinue].state = menuItemStateStatic;
-    _menuItemStates[menuItemSound].state = menuItemStateStatic;
-    for (i = 1; i < 9; ++i) {
-        _drawAndSyncTitleMenu();
-    }
+    _menuItemStates[before].state = menuItemStateUpper;
+    _menuItemStates[after].state = menuItemStateLower;
+    _menuItemStates[before].targetPos = 0;
+    _menuItemStates[after].targetPos = 128;
+    _menuItemStates[item].state = menuItemStateSubmenu;
+    _setMenuItemFadeIn(first, 64);
+    _setMenuItemFadeIn(second, 96);
+    _menuItemStates[first].state = menuItemStateSubmenu;
+    _menuItemStates[second].state = menuItemStateSubmenu;
+    _setMenuItemClut(second, 0, 0, 0);
+    _setMenuItemClut(first, 0, 0, 0);
 
-    for (i = 0; i < 8; ++i) {
-        _setMenuItemClut(vibrationSetting, i * 2, 0, 1);
-        _menuItemStates[vibrationSetting].outlineSaturation =
-            i < 4 ? i * 64 : _menuItemStates[vibrationSetting].outlineSaturation - 16;
-        _drawAndSyncTitleMenu();
-    }
-    while (1) {
-        _drawAndSyncTitleMenu();
-        if (vs_main_buttonsState & (PADstart | PADRright)) {
-            _playMenuSelectSfx();
-            vs_main_settings.vibrationOn = vibrationSetting - 5;
-            if (vibrationSetting == menuItemVibrationOn) {
-                vs_input_playVibrationPreset(0);
-            }
-            break;
-        } else if (vs_main_buttonsState & PADRdown) {
-            _playMenuLeaveSfx();
-            break;
-        } else {
-            if (vs_main_buttonsPressed.all & (PADLup | PADLdown | PADselect)) {
-                vibrationSetting = 11 - vibrationSetting;
-                _playMenuChangeSfx();
-
-                for (i = 1; i < 8; ++i) {
-                    _setMenuItemClut(vibrationSetting, i * 2, 0, 1);
-                    _setMenuItemClut(11 - vibrationSetting, i * 2, 1, 0);
-                    _menuItemStates[vibrationSetting].outlineSaturation =
-                        i < 4 ? i * 64
-                              : _menuItemStates[vibrationSetting].outlineSaturation - 16;
-                    _menuItemStates[11 - vibrationSetting].outlineSaturation -= 16;
-                    if (i == 7) {
-                        break;
-                    }
-                    _drawAndSyncTitleMenu();
-                }
-            }
-        }
-    }
-    _setMenuItemFadeIn(menuItemContinue, 0);
-    _setMenuItemFadeIn(menuItemSound, 128);
-    _menuItemStates[menuItemContinue].state = menuItemStateLower;
-    _menuItemStates[menuItemContinue].targetPos = 32;
-    _menuItemStates[menuItemSound].state = menuItemStateUpper;
-    _menuItemStates[menuItemSound].targetPos = 96;
-    for (i = 1; i < 9; ++i) {
-        _setMenuItemClut(2, i * 2, 3, 1);
-        _menuItemStates[2].textPos += 4;
-        if (_menuItemStates[menuItemVibrationOff].textSaturation < 24) {
-            _menuItemStates[menuItemVibrationOff].textSaturation = 0;
-        } else {
-            _menuItemStates[menuItemVibrationOff].textSaturation -= 24;
-        }
-        if (_menuItemStates[menuItemVibrationOn].textSaturation < 24) {
-            _menuItemStates[menuItemVibrationOn].textSaturation = 0;
-        } else {
-            _menuItemStates[menuItemVibrationOn].textSaturation -= 24;
-        }
-        if (_menuItemStates[menuItemVibrationOff].outlineSaturation != 0) {
-            _menuItemStates[menuItemVibrationOff].outlineSaturation -= 16;
-        }
-        if (_menuItemStates[menuItemVibrationOn].outlineSaturation != 0) {
-            _menuItemStates[menuItemVibrationOn].outlineSaturation -= 16;
-        }
-        _drawAndSyncTitleMenu();
-    }
-    _menuItemStates[menuItemVibrationOff].enabled = 0;
-    _menuItemStates[menuItemVibrationOn].enabled = 0;
-    _menuItemStates[menuItemVibration].outlinePos = 64;
-    _menuItemStates[menuItemVibration].outlineSaturation = 64;
-    _drawAndSyncTitleMenu();
-    _menuItemStates[menuItemVibration].outlineSaturation = 128;
-    _drawAndSyncTitleMenu();
-    _menuItemStates[menuItemVibration].outlineSaturation = 192;
-    _drawTitleMenu();
-    _menuItemStates[menuItemVibration].textBlendFactor = 16;
-    _menuItemStates[menuItemVibration].state = menuItemStateStatic;
+    _settingsItem = item;
+    _settingsSelection = item == menuItemSound
+        ? menuItemSoundStereo - vs_main_settings.monoSound * 3
+        : menuItemVibrationOff + vs_main_settings.vibrationOn;
+    _settingsFrame = 1;
+    _settingsDrawPass = 0;
+    _settingsPhase = settingsSlideIn;
 }
 
-static void _menuSoundSettings(void)
+static void _titleSettingsHighlight(int frame)
 {
-    int i;
-    int soundSetting;
+    menuItemState_t* active = &_menuItemStates[_settingsSelection];
+    _setMenuItemClut(_settingsSelection, frame * 2, 0, 1);
+    active->outlineSaturation = frame < 4 ? frame * 64 : active->outlineSaturation - 16;
+}
 
-    _menuItemStates[menuItemVibration].state = menuItemStateUpper;
-    _menuItemStates[menuItemNewGame].state = menuItemStateLower;
-    _menuItemStates[menuItemNewGame].targetPos = 128;
-    _menuItemStates[menuItemVibration].targetPos = 0;
-    _menuItemStates[menuItemSound].state = menuItemStateSubmenu;
-    soundSetting = menuItemSoundStereo - (vs_main_settings.monoSound * 3);
-    _setMenuItemFadeIn(menuItemSoundStereo, 64);
-    _setMenuItemFadeIn(menuItemSoundMono, 96);
-    _menuItemStates[menuItemSoundMono].state = menuItemStateSubmenu;
-    _menuItemStates[menuItemSoundStereo].state = menuItemStateSubmenu;
-    _setMenuItemClut(menuItemSoundMono, 0, 0, 0);
-    _setMenuItemClut(menuItemSoundStereo, 0, 0, 0);
-    for (i = 1; i < 9; ++i) {
-        _setMenuItemClut(menuItemSound, i * 2, 1, 3);
-        _menuItemStates[menuItemSound].textPos -= 4;
-        _drawAndSyncTitleMenu();
+static void _titleSettingsFadeOption(int item)
+{
+    menuItemState_t* option = &_menuItemStates[item];
+    option->textSaturation = option->textSaturation < 24 ? 0 : option->textSaturation - 24;
+    if (option->outlineSaturation != 0)
+        option->outlineSaturation -= 16;
+}
+
+/* Returns zero after the next field is drawn, one after the submenu closes. */
+static int _stepTitleSettings(void)
+{
+    int item = _settingsItem;
+    int before = (item + 3) & 3;
+    int after = (item + 1) & 3;
+    int first = item == menuItemSound ? menuItemSoundMono : menuItemVibrationOff;
+    int second = 11 - first;
+
+    if (_settingsDrawPass == 1) {
+        vs_main_setVibrateParams();
+        _drawTitleMenuBuffer();
+        _stopMovieIfComplete();
+        if (_settingsPhase == settingsDone) {
+            _menuItemStates[item].textBlendFactor = 16;
+            _menuItemStates[item].state = menuItemStateStatic;
+            return 1;
+        }
+        _settingsDrawPass = 2;
+        vs_main_elapsedTicks();
+        return 0;
     }
-    _menuItemStates[menuItemNewGame].state = menuItemStateStatic;
-    _menuItemStates[menuItemContinue].state = menuItemStateStatic;
-    _menuItemStates[menuItemVibration].state = menuItemStateStatic;
-    for (i = 1; i < 9; ++i) {
-        _drawAndSyncTitleMenu();
-    }
-    for (i = 0; i < 8; ++i) {
-        _setMenuItemClut(soundSetting, i * 2, 0, 1);
-        _menuItemStates[soundSetting].outlineSaturation =
-            i < 4 ? i << 6 : _menuItemStates[soundSetting].outlineSaturation - 16;
-        _drawAndSyncTitleMenu();
-    }
-    while (1) {
-        _drawAndSyncTitleMenu();
-        if (vs_main_buttonsState & (PADstart | PADRright)) {
-            _playMenuSelectSfx();
-            soundSetting = (soundSetting + 1) & 1;
-            vs_main_settings.monoSound = soundSetting;
-            vs_main_setMonoSound(soundSetting);
-            vs_sound_setCdVol(0x7F);
-            break;
-        } else if (vs_main_buttonsState & PADRdown) {
-            _playMenuLeaveSfx();
-            break;
-        } else {
-            if (vs_main_buttonsPressed.all & (PADLup | PADLdown | PADselect)) {
-                soundSetting = 11 - soundSetting;
-                _playMenuChangeSfx();
-                for (i = 1; i < 8; ++i) {
-                    _setMenuItemClut(soundSetting, i * 2, 0, 1);
-                    _setMenuItemClut(11 - soundSetting, i * 2, 1, 0);
-                    _menuItemStates[soundSetting].outlineSaturation =
-                        i < 4 ? i << 6
-                              : _menuItemStates[soundSetting].outlineSaturation - 16;
-                    _menuItemStates[11 - soundSetting].outlineSaturation -= 16;
-                    if (i == 7) {
-                        break;
-                    }
-                    _drawAndSyncTitleMenu();
+    int haveInput = _settingsDrawPass == 2;
+    if (haveInput)
+        vs_main_processPadState();
+
+    for (;;) {
+        int frame = _settingsFrame;
+        switch (_settingsPhase) {
+        case settingsSlideIn:
+            if (frame == 9) {
+                for (int i = 0; i < 4; ++i) {
+                    if (i != item)
+                        _menuItemStates[i].state = menuItemStateStatic;
                 }
+                _settingsPhase = settingsSettle;
+                _settingsFrame = 1;
+                continue;
             }
+            _setMenuItemClut(item, frame * 2, 1, 3);
+            _menuItemStates[item].textPos -= 4;
+            ++_settingsFrame;
+            break;
+        case settingsSettle:
+            if (frame == 9) {
+                _settingsPhase = settingsHighlight;
+                _settingsFrame = 0;
+                continue;
+            }
+            ++_settingsFrame;
+            break;
+        case settingsHighlight:
+            if (frame == 8) {
+                _settingsPhase = settingsInput;
+                haveInput = 0; /* the input loop begins with its own draw */
+                continue;
+            }
+            _titleSettingsHighlight(frame);
+            ++_settingsFrame;
+            break;
+        case settingsInput:
+            if (haveInput && (vs_main_buttonsState & (PADstart | PADRright | PADRdown))) {
+                if (vs_main_buttonsState & (PADstart | PADRright)) {
+                    _playMenuSelectSfx();
+                    if (item == menuItemSound) {
+                        int mono = (_settingsSelection + 1) & 1;
+                        vs_main_settings.monoSound = mono;
+                        vs_main_setMonoSound(mono);
+                        vs_sound_setCdVol(0x7F);
+                    } else {
+                        vs_main_settings.vibrationOn = _settingsSelection - menuItemVibrationOff;
+                        if (_settingsSelection == menuItemVibrationOn)
+                            vs_input_playVibrationPreset(0);
+                    }
+                } else {
+                    _playMenuLeaveSfx();
+                }
+                _setMenuItemFadeIn(before, 0);
+                _setMenuItemFadeIn(after, 128);
+                _menuItemStates[before].state = menuItemStateLower;
+                _menuItemStates[before].targetPos = 32;
+                _menuItemStates[after].state = menuItemStateUpper;
+                _menuItemStates[after].targetPos = 96;
+                _settingsPhase = settingsSlideOut;
+                _settingsFrame = 1;
+                continue;
+            }
+            if (haveInput && (vs_main_buttonsPressed.all & (PADLup | PADLdown | PADselect))) {
+                _settingsSelection = 11 - _settingsSelection;
+                _playMenuChangeSfx();
+                _settingsPhase = settingsToggle;
+                _settingsFrame = 1;
+                continue;
+            }
+            break;
+        case settingsToggle: {
+            int other = 11 - _settingsSelection;
+            _setMenuItemClut(_settingsSelection, frame * 2, 0, 1);
+            _setMenuItemClut(other, frame * 2, 1, 0);
+            menuItemState_t* active = &_menuItemStates[_settingsSelection];
+            active->outlineSaturation = frame < 4 ? frame * 64 : active->outlineSaturation - 16;
+            _menuItemStates[other].outlineSaturation -= 16;
+            if (frame == 7) {
+                _settingsPhase = settingsInput;
+                haveInput = 0;
+                continue;
+            }
+            ++_settingsFrame;
+            break;
         }
+        case settingsSlideOut:
+            if (frame == 9) {
+                _menuItemStates[first].enabled = 0;
+                _menuItemStates[second].enabled = 0;
+                _menuItemStates[item].outlinePos = 64;
+                _settingsPhase = settingsOutline;
+                _settingsFrame = 1;
+                continue;
+            }
+            _setMenuItemClut(item, frame * 2, 3, 1);
+            _menuItemStates[item].textPos += 4;
+            _titleSettingsFadeOption(first);
+            _titleSettingsFadeOption(second);
+            ++_settingsFrame;
+            break;
+        case settingsOutline:
+            _menuItemStates[item].outlineSaturation = frame * 64;
+            ++_settingsFrame;
+            if (frame == 3)
+                _settingsPhase = settingsDone;
+            break;
+        case settingsDone:
+            return 1;
+        }
+        _setTitleMenuState();
+        _drawTitleMenuBuffer();
+        _settingsDrawPass = 1;
+        vs_main_elapsedTicks();
+        return 0;
     }
-    _setMenuItemFadeIn(menuItemVibration, 0);
-    _setMenuItemFadeIn(menuItemNewGame, 128);
-    _menuItemStates[menuItemVibration].state = menuItemStateLower;
-    _menuItemStates[menuItemVibration].targetPos = 32;
-    _menuItemStates[menuItemNewGame].state = menuItemStateUpper;
-    _menuItemStates[menuItemNewGame].targetPos = 96;
-    for (i = 1; i < 9; ++i) {
-        _setMenuItemClut(menuItemSound, i * 2, 3, 1);
-        _menuItemStates[menuItemSound].textPos += 4;
-        if (_menuItemStates[menuItemSoundMono].textSaturation < 24) {
-            _menuItemStates[menuItemSoundMono].textSaturation = 0;
-        } else {
-            _menuItemStates[menuItemSoundMono].textSaturation -= 24;
-        }
-        if (_menuItemStates[menuItemSoundStereo].textSaturation < 24) {
-            _menuItemStates[menuItemSoundStereo].textSaturation = 0;
-        } else {
-            _menuItemStates[menuItemSoundStereo].textSaturation -= 24;
-        }
-        if (_menuItemStates[menuItemSoundMono].outlineSaturation != 0) {
-            _menuItemStates[menuItemSoundMono].outlineSaturation -= 16;
-        }
-        if (_menuItemStates[menuItemSoundStereo].outlineSaturation != 0) {
-            _menuItemStates[menuItemSoundStereo].outlineSaturation -= 16;
-        }
-        _drawAndSyncTitleMenu();
-    }
-    _menuItemStates[menuItemSoundMono].enabled = 0;
-    _menuItemStates[menuItemSoundStereo].enabled = 0;
-    _menuItemStates[menuItemSound].outlinePos = 64;
-    _menuItemStates[menuItemSound].outlineSaturation = 64;
-    _drawAndSyncTitleMenu();
-    _menuItemStates[menuItemSound].outlineSaturation = 128;
-    _drawAndSyncTitleMenu();
-    _menuItemStates[menuItemSound].outlineSaturation = 192;
-    _drawTitleMenu();
-    _menuItemStates[menuItemSound].textBlendFactor = 16;
-    _menuItemStates[menuItemSound].state = menuItemStateStatic;
 }
 
 static void _initGameData(void);
@@ -3758,11 +3736,8 @@ static int _nop(void) { return 0; }
 
 static void _initEnvironment(void)
 {
-    int monoSound;
-    int vibrationOn;
-
-    vibrationOn = vs_main_settings.vibrationOn;
-    monoSound = vs_main_settings.monoSound;
+    int vibrationOn = vs_main_settings.vibrationOn;
+    int monoSound = vs_main_settings.monoSound;
     memset(&vs_main_settings, 0, sizeof vs_main_settings);
     vs_main_settings.menuFlags = 0x2D8;
     vs_main_settings.information = 1;
@@ -3773,13 +3748,16 @@ static void _initEnvironment(void)
 #endif
     vs_main_settings.abilityTimingDisplay = 1;
     vs_main_settings.cursorMemory = 1;
-    if (vs_main_titleScreenCount == 0) {
-        _displayPublisherAndDeveloper();
-        vibrationOn = 1;
-        monoSound = 0;
+    if (vs_main_titleScreenCount != 0) {
+        vs_main_settings.monoSound = monoSound != 0;
+        vs_main_settings.vibrationOn = vibrationOn != 0;
     }
-    vs_main_settings.monoSound = monoSound != 0;
-    vs_main_settings.vibrationOn = vibrationOn != 0;
+}
+
+static void _finishEnvironment(void)
+{
+    if (vs_main_titleScreenCount == 0)
+        vs_main_settings.vibrationOn = 1;
     vs_main_setMonoSound(vs_main_settings.monoSound);
     vs_sound_setCdVol(0x7F);
     memset(&vs_main_inventoryIndices, 0, sizeof vs_main_inventoryIndices);
@@ -3787,187 +3765,415 @@ static void _initEnvironment(void)
     vs_main_stateFlags.puzzleMode = 1;
 }
 
-int vs_title_exec(void)
+enum titleFadePhase {
+    titleFadeDisplay, titleFadeCopyright, titleFadeCapture, titleFadeItems,
+    titleFadeDraw, titleFadeDrawSecond, titleFadeSync
+};
+static enum titleFadePhase _titleFadePhase;
+static void* _titleFadeMenuData;
+static int _titleFadeFields;
+static int _titleFadeBlend;
+static int _titleFadeWarmup;
+
+static void _waitTitleFade(int fields)
+{
+    vs_main_elapsedTicks();
+    _titleFadeFields = fields;
+}
+
+/* Copyright uploads follow two fields. Menu images are uploaded before their
+ * four fields. Each menu draw still spans the same two buffers. */
+static int _stepMenuFadeIn(int menuItem)
+{
+    RECT rect;
+
+    for (;;) {
+        if (_titleFadeFields > 0) {
+            --_titleFadeFields;
+            return 0;
+        }
+        switch (_titleFadePhase) {
+        case titleFadeDisplay:
+            vs_main_setDisplayOn(1);
+            _titleFadeMenuData = _initMenu(menuItem);
+            _titleFadeBlend = 32;
+            _prepareMenuCopyright(_titleFadeMenuData, _titleFadeBlend);
+            _titleFadePhase = titleFadeCopyright;
+            _waitTitleFade(2);
+            break;
+        case titleFadeCopyright:
+            vs_main_processPadState();
+            _uploadMenuCopyright(_titleFadeMenuData);
+            _titleFadeBlend -= 2;
+            if (_titleFadeBlend >= 0) {
+                _prepareMenuCopyright(_titleFadeMenuData, _titleFadeBlend);
+                _waitTitleFade(2);
+            } else {
+                _titleFadePhase = titleFadeCapture;
+                _waitTitleFade(1);
+            }
+            break;
+        case titleFadeCapture:
+            setRECT(&rect, 688, 256, 160, 128);
+            pc_frame_read(&rect, _titleFadeMenuData);
+            _titleFadeBlend = 32;
+            _titleFadeWarmup = 0;
+            _titleFadePhase = titleFadeItems;
+            _waitTitleFade(1);
+            break;
+        case titleFadeItems:
+            _fadeInMenu(_titleFadeMenuData, _titleFadeBlend);
+            _titleFadePhase = titleFadeDraw;
+            _waitTitleFade(4);
+            break;
+        case titleFadeDraw:
+            if (_titleFadeMenuData)
+                vs_main_processPadState();
+            _setTitleMenuState();
+            _drawTitleMenuBuffer();
+            _titleFadePhase = titleFadeDrawSecond;
+            _waitTitleFade(1);
+            break;
+        case titleFadeDrawSecond:
+            vs_main_setVibrateParams();
+            _drawTitleMenuBuffer();
+            _stopMovieIfComplete();
+            if (!_titleFadeMenuData) {
+                _titleFadePhase = titleFadeSync;
+                _waitTitleFade(1);
+            } else if ((_titleFadeBlend -= 4) >= 0) {
+                _titleFadePhase = titleFadeItems;
+            } else {
+                _freeHeap(_titleFadeMenuData);
+                _titleFadeMenuData = NULL;
+                _titleFadePhase = titleFadeDraw;
+            }
+            break;
+        case titleFadeSync:
+            vs_main_processPadState();
+            if (++_titleFadeWarmup == 8)
+                return 1;
+            _titleFadePhase = titleFadeDraw;
+            break;
+        }
+    }
+}
+
+enum titlePhase {
+    titleEnter,
+    titleCardSave,
+    titleCardProbe,
+    titleCardLoad,
+    titleLogos,
+    titleBeginIntro,
+    titleMovieDelay,
+    titleMovieStep,
+    titleMenu,
+    titleMenuPoll,
+    titleSettings,
+    titleMenuSecondBuffer,
+    titleMenuScrollSecondBuffer,
+    titleMenuScrollPoll,
+    titleFadeOut
+};
+static enum titlePhase _titlePhase;
+static int _titleMovieDelay;
+static int _titleMenuItem;
+static int _titleMenuScrollDraws;
+static int _titleSelectedOption;
+static int _titleFadeOutDraws;
+
+void vs_title_begin(void)
+{
+    _titlePhase = titleEnter;
+}
+
+int vs_title_exec(int* result)
 {
     static int buttonsLastPressed;
     static int introMovieLastPlayed;
-    static char _[8] __attribute__((unused));
 
-    RECT rect;
     int i;
-    int menuItem;
+    int menuItem = _titleMenuItem;
     int selectedOption;
-    void* menuData;
 
-    if (vs_main_saveGameClearData != 0) {
-        vs_main_saveGameClearData = 0;
-        vs_main_titleScreenCount = 0;
-        _gameSaveScreen();
-    }
-    _initGameData();
-    _initEnvironment();
-    _introMoviePlaying = 0;
-    ++vs_main_titleScreenCount;
-    menuItem = _saveFileExists();
-#ifdef ROOD_PC
-    { /* spike: the standalone studio starts a New Game with no title (studio.cpp) */
-        extern int pc_studio_boot_skip_title(void) __attribute__((weak));
-        if (pc_studio_boot_skip_title && pc_studio_boot_skip_title()) {
-            _setTitleExitFlags(menuItemNewGame);
-            return menuItemNewGame;
+titleStep:
+    switch (_titlePhase) {
+    case titleEnter:
+        if (vs_main_saveGameClearData != 0) {
+            vs_main_saveGameClearData = 0;
+            vs_main_titleScreenCount = 0;
+            _beginGameSaveScreen();
+            _titlePhase = titleCardSave;
+            goto titleStep;
         }
-    }
+        goto titleInitialize;
+    case titleCardSave:
+        if (!_stepGameSaveScreen())
+            return 0;
+titleInitialize:
+        _initGameData();
+        _initEnvironment();
+        _titleLogoPhase = logoBegin;
+        _titlePhase = titleLogos;
+        /* fall through */
+    case titleLogos:
+        if (vs_main_titleScreenCount == 0 && !_stepTitleLogos())
+            return 0;
+        _finishEnvironment();
+        _introMoviePlaying = 0;
+        ++vs_main_titleScreenCount;
+        _beginSaveFileProbe();
+        _titlePhase = titleCardProbe;
+        /* fall through */
+    case titleCardProbe:
+        if (!_stepSaveFileProbe(&menuItem))
+            return 0;
+        _titleMenuItem = menuItem;
+#ifdef ROOD_PC
+        { /* spike: the standalone studio starts a New Game with no title (studio.cpp) */
+            extern int pc_studio_boot_skip_title(void) __attribute__((weak));
+            if (pc_studio_boot_skip_title && pc_studio_boot_skip_title()) {
+                _setTitleExitFlags(menuItemNewGame);
+                *result = menuItemNewGame;
+                return 1;
+            }
+        }
 #endif
-
-    do {
+        /* fall through */
+    case titleBeginIntro:
         for (i = 7; i >= 0; --i) {
             _menuItemStates[i].enabled = 0;
         }
-
         _copyTitleBgData();
-        _initIntroMovie();
-        _playIntroMovie();
-        _initTitleScreen();
-        vs_main_setDisplayOn(1);
-        menuData = _initMenu(menuItem);
-        for (i = 32; i >= 0; i -= 2) {
-            _fadeInMenuCopyright(menuData, i);
-        }
-        vs_main_waitFrames(0);
-        setRECT(&rect, 688, 256, 160, 128);
-        pc_frame_read(&rect, menuData);
-        vs_main_waitFrames(0);
-        for (i = 32; i >= 0; i -= 4) {
-            _fadeInMenu(menuData, i);
-            _drawTitleMenu();
-        }
-        _freeHeap(menuData);
-        for (i = 0; i < 8; ++i) {
-            _drawAndSyncTitleMenu();
-        }
-
-        vs_main_padDisconnectAll();
 #ifdef ROOD_PC_BOOT_DIAGNOSTIC
         {
-            extern void pc_title_menu_ready(void);
-            extern void pc_title_selection(int);
-            pc_title_menu_ready();
-            pc_title_selection(menuItem); /* the cursor: Continue when a save exists */
+            extern int pc_skip_movies;
+            extern void pc_log(const char*);
+            if (pc_skip_movies) {
+                pc_log("intro movie explicitly disabled for diagnostic");
+                _introMoviePlaying = 0;
+                goto titleMenuReady;
+            }
         }
 #endif
-        introMovieLastPlayed = vs_main_frameCount();
-        buttonsLastPressed = vs_main_frameCount();
+        vs_main_elapsedTicks();
+        _titleMovieDelay = 3;
+        _titlePhase = titleMovieDelay;
+        /* fall through */
+    case titleMovieDelay:
+        if (_titleMovieDelay-- > 0)
+            return 0;
+        pc_movie_start(VS_TITLE_STR_ASSET);
+        _titlePhase = titleMovieStep;
+        return 0;
+    case titleMovieStep:
+        if (!_stepIntroMovie())
+            return 0;
+        break;
+    case titleMenu:
+        goto titleFadeInStep;
+    case titleMenuPoll:
+        goto titleMenuPollStep;
+    case titleSettings:
+        goto titleSettingsStep;
+    case titleMenuSecondBuffer:
+        goto titleMenuSecondStep;
+    case titleMenuScrollSecondBuffer:
+        goto titleMenuScrollSecondStep;
+    case titleMenuScrollPoll:
+        goto titleMenuScrollPollStep;
+    case titleFadeOut:
+        goto titleFadeOutStep;
+    case titleCardLoad:
+        goto titleCardLoadStep;
+    }
 
-        while (1) {
-            vs_main_waitFrames(0);
-            vs_main_processPadState();
-            if (_introMoviePlaying != 0) {
-                introMovieLastPlayed = vs_main_frameCount();
-            }
-            if ((vs_main_buttonsState & 0xFFFF) != 0) {
-                buttonsLastPressed = vs_main_frameCount();
-            }
-            if (((vs_main_frameCount() - buttonsLastPressed) > 1000)
-                && ((vs_main_frameCount() - introMovieLastPlayed) > 100)) {
-                selectedOption = menuItemTimeout;
-                break;
-            }
-            if (vs_main_buttonsState & (PADRright | PADstart)) {
-                switch (menuItem) {
-                case menuItemNewGame:
-                    selectedOption = _nop();
-                    break;
-                case menuItemContinue:
-                    selectedOption = menuItemContinue;
-                    break;
-                case menuItemVibration:
-                    _playMenuSelectSfx();
-                    _menuVibrationSettings();
-                    break;
-                case menuItemSound:
-                    _playMenuSelectSfx();
-                    _menuSoundSettings();
-                    break;
-                }
-
-                if ((menuItem < menuItemVibration)
-                    && (selectedOption >= menuItemNewGame)) {
-                    break;
-                }
-                buttonsLastPressed = vs_main_frameCount();
-            }
-            i = 0;
-            if (vs_main_buttonsState & (PADLup | PADLleft)) {
-                --i;
-            }
-            if (vs_main_buttonsState & (PADselect | PADLright | PADLdown)) {
-                ++i;
-            }
-            if (i != 0) {
-                menuItem = (menuItem + i) & 3;
 #ifdef ROOD_PC_BOOT_DIAGNOSTIC
-                {
-                    extern void pc_title_selection(int);
-                    pc_title_selection(menuItem);
-                }
+titleMenuReady:
 #endif
-                _playMenuChangeSfx();
-                if (i == 1) {
-                    _setMenuItemFadeIn((menuItem + 1) & 3, 0x80);
-                    for (i = 0; i < 4; ++i) {
-                        _menuItemStates[i].state = menuItemStateUpper;
-                        _menuItemStates[i].targetPos = _menuItemStates[i].textPos - 32;
-                    }
-                } else {
-                    _setMenuItemFadeIn((menuItem - 1) & 3, 0);
-                    for (i = 0; i < 4; ++i) {
-                        _menuItemStates[i].state = menuItemStateLower;
-                        _menuItemStates[i].targetPos = _menuItemStates[i].textPos + 32;
-                    }
-                }
-                for (i = 0; i < 10; ++i) {
-                    _drawAndSyncTitleMenu();
-                }
-            }
-            _drawTitleMenu();
-        }
-        if (selectedOption >= menuItemNewGame) {
-            if (_introMoviePlaying != 0) {
-                _stopIntroMovie();
-            }
-            if (selectedOption == menuItemContinue) {
-                _playMenuSelectSfx();
-            } else {
-                _playNewGameSfx();
-                _setTitleExitFlags(selectedOption);
-            }
-        }
+    _initTitleScreen();
+    _titlePhase = titleMenu;
+    _titleFadePhase = titleFadeDisplay;
+    _waitTitleFade(1);
+titleFadeInStep:
+    if (!_stepMenuFadeIn(menuItem))
+        return 0;
+    vs_main_padDisconnectAll();
+#ifdef ROOD_PC_BOOT_DIAGNOSTIC
+    {
+        extern void pc_title_menu_ready(void);
+        extern void pc_title_selection(int);
+        pc_title_menu_ready();
+        pc_title_selection(menuItem); /* the cursor: Continue when a save exists */
+    }
+#endif
+    introMovieLastPlayed = vs_main_frameCount();
+    buttonsLastPressed = vs_main_frameCount();
 
-        if (selectedOption == menuItemTimeout) {
-            selectedOption = 4 - (vs_main_titleScreenCount & 1);
+    _titlePhase = titleMenuPoll;
+    vs_main_elapsedTicks();
+    return 0;
+
+titleMenuPollStep:
+    vs_main_processPadState();
+    if (_introMoviePlaying != 0) {
+        introMovieLastPlayed = vs_main_frameCount();
+    }
+    if ((vs_main_buttonsState & 0xFFFF) != 0) {
+        buttonsLastPressed = vs_main_frameCount();
+    }
+    if (((vs_main_frameCount() - buttonsLastPressed) > 1000)
+        && ((vs_main_frameCount() - introMovieLastPlayed) > 100)) {
+        selectedOption = menuItemTimeout;
+        goto titleChoice;
+    }
+    if (vs_main_buttonsState & (PADRright | PADstart)) {
+        if (menuItem < menuItemVibration) {
+            selectedOption = menuItem == menuItemNewGame ? _nop() : menuItemContinue;
+            goto titleChoice;
+        }
+        _playMenuSelectSfx();
+        _beginTitleSettings(menuItem);
+        _titlePhase = titleSettings;
+        goto titleSettingsStep;
+    }
+    goto titleMenuMovement;
+
+titleSettingsStep:
+    if (!_stepTitleSettings())
+        return 0;
+    buttonsLastPressed = vs_main_frameCount();
+
+titleMenuMovement:
+    i = 0;
+    if (vs_main_buttonsState & (PADLup | PADLleft)) {
+        --i;
+    }
+    if (vs_main_buttonsState & (PADselect | PADLright | PADLdown)) {
+        ++i;
+    }
+    if (i != 0) {
+        menuItem = (menuItem + i) & 3;
+#ifdef ROOD_PC_BOOT_DIAGNOSTIC
+        {
+            extern void pc_title_selection(int);
+            pc_title_selection(menuItem);
+        }
+#endif
+        _playMenuChangeSfx();
+        if (i == 1) {
+            _setMenuItemFadeIn((menuItem + 1) & 3, 0x80);
+            for (i = 0; i < 4; ++i) {
+                _menuItemStates[i].state = menuItemStateUpper;
+                _menuItemStates[i].targetPos = _menuItemStates[i].textPos - 32;
+            }
+        } else {
+            _setMenuItemFadeIn((menuItem - 1) & 3, 0);
+            for (i = 0; i < 4; ++i) {
+                _menuItemStates[i].state = menuItemStateLower;
+                _menuItemStates[i].targetPos = _menuItemStates[i].textPos + 32;
+            }
+        }
+        _titleMenuItem = menuItem;
+        _titleMenuScrollDraws = 10;
+        goto titleMenuScrollFirstStep;
+    }
+
+titleMenuFirstStep:
+    _setTitleMenuState();
+    _drawTitleMenuBuffer();
+    _titlePhase = titleMenuSecondBuffer;
+    vs_main_elapsedTicks();
+    return 0;
+
+titleMenuSecondStep:
+    vs_main_setVibrateParams();
+    _drawTitleMenuBuffer();
+    _stopMovieIfComplete();
+    _titlePhase = titleMenuPoll;
+    vs_main_elapsedTicks();
+    return 0;
+
+titleMenuScrollFirstStep:
+    _setTitleMenuState();
+    _drawTitleMenuBuffer();
+    _titlePhase = titleMenuScrollSecondBuffer;
+    vs_main_elapsedTicks();
+    return 0;
+
+titleMenuScrollSecondStep:
+    vs_main_setVibrateParams();
+    _drawTitleMenuBuffer();
+    _stopMovieIfComplete();
+    _titlePhase = titleMenuScrollPoll;
+    vs_main_elapsedTicks();
+    return 0;
+
+titleMenuScrollPollStep:
+    vs_main_processPadState();
+    if (--_titleMenuScrollDraws > 0)
+        goto titleMenuScrollFirstStep;
+    goto titleMenuFirstStep;
+
+titleChoice:
+    if (selectedOption >= menuItemNewGame) {
+        if (_introMoviePlaying != 0) {
+            _stopIntroMovie();
+        }
+        if (selectedOption == menuItemContinue) {
+            _playMenuSelectSfx();
+        } else {
+            _playNewGameSfx();
             _setTitleExitFlags(selectedOption);
         }
-        for (i = 64; i > 0; --i) {
-            vs_main_waitFrames(0);
-            vs_main_processPadState();
-            {
-                int first = vs_now_begin();
-                vs_now_tile(vs_getTpage(320, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
-                    vs_getRGB0(primTileSemiTrans, 8, 8, 8), vs_getXY(0, 0), vs_getWH(640, 480));
-                vs_now_end(first);
-            }
-            vs_main_setVibrateParams();
-        }
-        vs_main_waitFrames(0);
-        vs_main_setDisplayOn(0);
-        if (selectedOption == menuItemContinue) {
-            selectedOption = _gameLoadScreen();
-            if (selectedOption == menuItemContinue) {
-                _setTitleExitFlags(menuItemContinue);
-            }
-        }
-    } while (selectedOption < menuItemNewGame);
-    return selectedOption;
+    }
+
+    if (selectedOption == menuItemTimeout) {
+        selectedOption = 4 - (vs_main_titleScreenCount & 1);
+        _setTitleExitFlags(selectedOption);
+    }
+    _titleMenuItem = menuItem;
+    _titleSelectedOption = selectedOption;
+    _titleFadeOutDraws = 64;
+    _titlePhase = titleFadeOut;
+    vs_main_elapsedTicks();
+    return 0;
+titleFadeOutStep:
+    if (_titleFadeOutDraws > 0) {
+        --_titleFadeOutDraws;
+        vs_main_processPadState();
+        int first = vs_now_begin();
+        vs_now_tile(vs_getTpage(320, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
+            vs_getRGB0(primTileSemiTrans, 8, 8, 8), vs_getXY(0, 0), vs_getWH(640, 480));
+        vs_now_end(first);
+        vs_main_setVibrateParams();
+        vs_main_elapsedTicks();
+        return 0;
+    }
+    vs_main_setDisplayOn(0);
+    selectedOption = _titleSelectedOption;
+    if (selectedOption == menuItemContinue) {
+        _beginGameLoadScreen();
+        _titlePhase = titleCardLoad;
+        goto titleCardLoadStep;
+    }
+    goto titleDone;
+
+titleCardLoadStep:
+    if (!_stepGameLoadScreen(&selectedOption))
+        return 0;
+    if (selectedOption == menuItemContinue)
+        _setTitleExitFlags(menuItemContinue);
+
+titleDone:
+    if (selectedOption < menuItemNewGame) {
+        _titleMenuItem = menuItem;
+        _titlePhase = titleBeginIntro;
+        goto titleStep;
+    }
+    *result = selectedOption;
+    return 1;
 }
 
 static void _initScreen(int w, int h, int distance, int r, int g, int b)

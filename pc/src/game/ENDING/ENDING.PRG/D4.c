@@ -1,3 +1,4 @@
+#include "D4.h"
 #include "pc/src/fixed_angle.h"
 #include "common.h"
 #include "pc/src/game/SLUS_010.40/main.h"
@@ -18,6 +19,8 @@
 #include <abs.h>
 
 extern void pc_unimplemented(const char*) __attribute__((noreturn));
+extern int vs_main_beginGametimeFieldWait(int);
+extern void vs_main_endGametimeFieldWait(void);
 
 typedef struct _creditsElement {
     void (*renderer)(struct _creditsElement*);
@@ -96,7 +99,7 @@ void _renderPhantomPain(_creditsElement* arg0);
 void _renderVagrantStory(_creditsElement* arg0);
 void _renderText(_creditsElement* arg0);
 static void vs_ending_creditsStartMusic(void);
-static void vs_ending_creditsRunFrames(void);
+static void _renderCreditsFrame(void);
 static void vs_ending_creditsUploadTexture(vs_ending_CreditsTimHeader*);
 static void _resetElements(void);
 static int _renderElements(void);
@@ -104,13 +107,12 @@ static _creditsElement* _addRenderer(void (*arg0)(_creditsElement*));
 static void _parseCreditsScript(void);
 static void vs_ending_creditsQueueIllustrationDecode(vs_ending_CreditsTimHeader* arg0, void* arg1);
 int vs_ending_creditsDecodeIllustrationStep(void);
-static int _drawScreen(void);
+static void _showDrawnFrame(void);
 static void vs_ending_creditsAllocateRenderBuffers(void);
 static int _ease(short mode, short currentStep, short totalSteps);
 static void _updateClearGameStats(void);
 static void _beginFrame(void);
 static void _checkStreamXaEnd(void);
-static void vs_ending_showClearResults(void);
 static int vs_ending_loadClearResultsStep(void);
 static int _renderCongratulationsScreen(void);
 void vs_ending_drawRankBackground(int);
@@ -965,11 +967,27 @@ static void vs_ending_creditsFadeOutForSkip(_creditsElement* element)
         PC_ITEM_MODE(getTPage(clut4Bit, semiTransparencySubtract, 0, 0)), PC_ITEM_SEMI);
 }
 
-void vs_ending_exec(void)
-{
-    short i;
-    vs_main_CdQueueSlot* slot;
+enum endingPhase {
+    endingBegin,
+    endingQueueIllustration,
+    endingReadIllustration,
+    endingCredits,
+    endingShowCredits,
+    endingLoadResults,
+    endingShowLoadingResults,
+    endingRenderResults,
+    endingPrepareResults,
+    endingShowResults
+};
 
+static enum endingPhase _endingPhase;
+static short _illustration;
+static vs_main_CdQueueSlot* _illustrationSlot;
+static int _endingFieldsRemaining;
+static int _resultsStepComplete;
+
+static void _startEnding(void)
+{
     vs_ending_creditsAllocateRenderBuffers();
     vs_gte_set_projection_origin(0xA0, 0x70);
     vs_gte_set_projection_distance(0x200);
@@ -988,19 +1006,12 @@ void vs_ending_exec(void)
     vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture10);
     vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture11);
     vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture12);
+    _illustration = 5;
+    _endingPhase = endingQueueIllustration;
+}
 
-    for (i = 5; i < 16; ++i) {
-        vs_ending_creditsIllustrationResources[i] = vs_main_allocHeapR(_illustSizes[i - 5]);
-        slot = vs_main_allocateAssetSlot(_illustAssets[i - 5], _illustSizes[i - 5]);
-        vs_main_cdEnqueuePriority(slot, vs_ending_creditsIllustrationResources[i]);
-
-        do {
-            vs_main_gametimeUpdate(0);
-        } while (slot->state != 4);
-
-        vs_main_freeCdQueueSlot(slot);
-    }
-
+static void _startCredits(void)
+{
     vs_ending_creditsBackgroundBrightness = 0;
     _skipInvoked = 0;
 
@@ -1016,38 +1027,118 @@ void vs_ending_exec(void)
     vs_ending_creditsIsBackgroundFading = 1;
 
     vs_ending_creditsStartMusic();
-    vs_ending_creditsRunFrames();
-    vs_main_checkStreamXaEnd();
-    vs_main_setDisplayOn(0);
-
-    for (i = 5; i < 16; ++i) {
-        vs_main_freeHeapR(vs_ending_creditsIllustrationResources[i]);
-    }
-
-    _checkStreamXaEnd();
-    _updateClearGameStats();
-    vs_ending_showClearResults();
+    _endingPhase = endingCredits;
 }
 
-static void vs_ending_creditsRunFrames(void)
+static void _finishCredits(void)
 {
-    while (vs_ending_creditsHasFinished == 0) {
+    vs_main_checkStreamXaEnd();
+    vs_main_setDisplayOn(0);
+    for (short i = 5; i < 16; ++i) {
+        vs_main_freeHeapR(vs_ending_creditsIllustrationResources[i]);
+    }
+    _checkStreamXaEnd();
+    _updateClearGameStats();
+    _submenuState = 0;
+    vs_main_setDisplayOn(1);
+    _endingPhase = endingLoadResults;
+}
 
-        vs_ending_creditsDecodeBudgetStartTick = vs_main_elapsedTicks();
+static void _finishFrameAfter(enum endingPhase next)
+{
+    vs_main_frameBuf = vs_main_frameBuf == 0;
+    _endingFieldsRemaining = vs_main_beginGametimeFieldWait(0);
+    _endingPhase = next;
+}
 
-        _beginFrame();
-        _parseCreditsScript();
-        _renderElements();
-        vs_ending_creditsDecodeIllustrationStep();
-
-        if ((vs_main_buttonsPressed.all & PADstart) && (_skipInvoked == 0)) {
-            _addRenderer(vs_ending_creditsFadeOutForSkip);
-            _skipInvoked = 1;
+int vs_ending_exec(void)
+{
+    for (;;) {
+        if (_endingFieldsRemaining > 0) {
+            --_endingFieldsRemaining;
+            return 1;
         }
 
-        _drawScreen();
+        switch (_endingPhase) {
+        case endingBegin:
+            _startEnding();
+            break;
+        case endingQueueIllustration:
+            vs_ending_creditsIllustrationResources[_illustration] = vs_main_allocHeapR(_illustSizes[_illustration - 5]);
+            _illustrationSlot = vs_main_allocateAssetSlot(_illustAssets[_illustration - 5], _illustSizes[_illustration - 5]);
+            vs_main_cdEnqueuePriority(_illustrationSlot, vs_ending_creditsIllustrationResources[_illustration]);
+            _endingFieldsRemaining = vs_main_beginGametimeFieldWait(0);
+            _endingPhase = endingReadIllustration;
+            break;
+        case endingReadIllustration:
+            vs_main_endGametimeFieldWait();
+            if (_illustrationSlot->state != 4) {
+                _endingFieldsRemaining = vs_main_beginGametimeFieldWait(0);
+                break;
+            }
+            vs_main_freeCdQueueSlot(_illustrationSlot);
+            if (++_illustration < 16) {
+                _endingPhase = endingQueueIllustration;
+            } else {
+                _startCredits();
+            }
+            break;
+        case endingCredits:
+            _renderCreditsFrame();
+            _finishFrameAfter(endingShowCredits);
+            break;
+        case endingShowCredits:
+            _showDrawnFrame();
+            ++vs_ending_creditsElapsedFrames;
+            if (vs_ending_creditsHasFinished) {
+                _finishCredits();
+            } else {
+                _endingPhase = endingCredits;
+            }
+            break;
+        case endingLoadResults:
+            _beginFrame();
+            _resultsStepComplete = vs_ending_loadClearResultsStep();
+            _finishFrameAfter(endingShowLoadingResults);
+            break;
+        case endingShowLoadingResults:
+            _showDrawnFrame();
+            _endingPhase = _resultsStepComplete ? endingRenderResults : endingLoadResults;
+            break;
+        case endingRenderResults:
+            _beginFrame();
+            _resultsStepComplete = _renderCongratulationsScreen();
+            vs_main_elapsedTicks();
+            _endingFieldsRemaining = 1;
+            _endingPhase = endingPrepareResults;
+            break;
+        case endingPrepareResults:
+            _finishFrameAfter(endingShowResults);
+            break;
+        case endingShowResults:
+            _showDrawnFrame();
+            if (_resultsStepComplete) {
+                _endingPhase = endingBegin;
+                return 0;
+            }
+            _endingPhase = endingRenderResults;
+            break;
+        }
+    }
+}
 
-        ++vs_ending_creditsElapsedFrames;
+static void _renderCreditsFrame(void)
+{
+    vs_ending_creditsDecodeBudgetStartTick = vs_main_elapsedTicks();
+
+    _beginFrame();
+    _parseCreditsScript();
+    _renderElements();
+    vs_ending_creditsDecodeIllustrationStep();
+
+    if ((vs_main_buttonsPressed.all & PADstart) && (_skipInvoked == 0)) {
+        _addRenderer(vs_ending_creditsFadeOutForSkip);
+        _skipInvoked = 1;
     }
 }
 
@@ -1353,22 +1444,12 @@ static void vs_ending_creditsInitializeDisplay(int arg0, int arg1, int arg2, int
 }
 
 /* Every frame here is the frame's items alone: no ordering table, no packets. */
-static int _drawScreen(void)
+static void _showDrawnFrame(void)
 {
-    int _[2];
-    int temp_s1;
-
-    vs_main_frameBuf = vs_main_frameBuf == 0;
-
-
-    temp_s1 = vs_main_gametimeUpdate(0);
-
+    vs_main_endGametimeFieldWait();
     vs_main_showFrame(vs_main_frameBuf);
     pc_frame_draw();
-
     ++vs_main_frameDuration;
-
-    return temp_s1;
 }
 
 static void _updateTitles(void);
@@ -1536,27 +1617,6 @@ static void _updateTitles(void)
     if (vs_main_stateFlags.chestKeyObtained != 0) {
         vs_main_scoredata.titles |= 1 << 13;
     }
-}
-
-static void vs_ending_showClearResults(void)
-{
-    int temp_s0;
-
-    _submenuState = 0;
-    vs_main_setDisplayOn(1);
-
-    do {
-        _beginFrame();
-        temp_s0 = vs_ending_loadClearResultsStep();
-        _drawScreen();
-    } while (temp_s0 == 0);
-
-    do {
-        _beginFrame();
-        temp_s0 = _renderCongratulationsScreen();
-        vs_main_waitFrames(0);
-        _drawScreen();
-    } while (temp_s0 == 0);
 }
 
 #ifdef ROOD_PC

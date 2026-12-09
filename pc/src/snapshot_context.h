@@ -29,4 +29,6 @@ typedef struct {
 #define CTX_SP(c) ((c)->regs[SNAP_CTX_SP_INDEX])
 #define CTX_IP(c) ((c)->regs[SNAP_CTX_IP_INDEX])
 
+__attribute__((noreturn)) void pc_snap_resume_field(const snap_context* context);
+
 #endif

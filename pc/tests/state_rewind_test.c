@@ -1,8 +1,9 @@
 /* The rewind's checkpoint at the vsync boundary: a mark copies the state ranges
  * and the game stack below the boundary (snapshot.c's pc_snap_boundary); a
  * rewind restores both on its side stack, then enters the game at the mark's
- * boundary (pc_snap_enter with pc_tick_resumed). The enter is a test double
+ * boundary (pc_snap_resume_field). The enter is a test double
  * that checks what it would resume and returns to main. */
+#include "snapshot_context.h"
 #include "state_diff.h"
 #include <assert.h>
 #include <setjmp.h>
@@ -10,13 +11,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-typedef struct {
-    uintptr_t regs[8];
-    uint32_t mxcsr;
-    uint16_t fpu_cw;
-} snap_context;
-#define CTX_SP(c) ((c)->regs[sizeof(void*) == 8 ? 6 : 4])
 
 static char game_stack[1 << 16];
 static unsigned char memory[1 << 18] __attribute__((aligned(4096))); /* 64 pages: the write tracking works on pages */
@@ -40,11 +34,9 @@ const uint16_t* pc_texmem_state_view(void) { return texmem; }
 void pc_texmem_state_restore(const uint16_t* image) { memcpy(texmem, image, sizeof texmem); }
 void pc_input_rewound(void) { ++resyncs; }
 void pc_rpc_rewound(void) { ++rewound; }
-void pc_tick_resumed(void) { }
-void pc_snap_enter(const snap_context* c, void (*fn)(void))
+void pc_snap_resume_field(const snap_context* c)
 {
     /* What a real enter would resume: the mark's boundary, the stack and state as marked. */
-    assert(fn == pc_tick_resumed);
     if (expect_memory) {
         assert(!memcmp(memory, expect_memory, sizeof memory));
         ++entered;

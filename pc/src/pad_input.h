@@ -1,6 +1,6 @@
 #ifndef PAD_INPUT_H
 #define PAD_INPUT_H
-/* The pad as the game reads it: one snapshot per game field. The host writes it at each vertical blank (boot_sdk.c pc_vblank_wait: the
+/* The pad as the game reads it: one snapshot per game field. The host writes it at each vertical blank (boot_window.c pc_window_sample_pad: the
  * buttons and sticks of the gamepad or keyboard) and reads the game's rumble from it; the game reads it at its pad poll (main.c
  * vs_main_processPadState). It is the game's own data (main.c vs_main_padInput), so a save state holds it and a resumed game polls
  * what it was given; the next vertical blank refreshes it. */

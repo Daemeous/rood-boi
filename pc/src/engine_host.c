@@ -325,10 +325,25 @@ static _Unwind_Reason_Code frame(struct _Unwind_Context* context, void* data)
         return _URC_END_OF_STACK;
     return ++f->count < 4096 ? _URC_NO_REASON : _URC_END_OF_STACK;
 }
+/* Classify the suspended game's stack while its unwind records are live.
+ * Reload can inspect the result without traversing the host's own stack. */
+extern int pc_snapshot_field_live(void);
+extern int pc_snapshot_field_owned_safe(void);
+static struct frames game_engine_frames;
+
+void pc_engine_capture_field_frames(void)
+{
+    game_engine_frames = (struct frames) { 0 };
+    _Unwind_Backtrace(frame, &game_engine_frames);
+}
+
 static int engine_frame_on_stack(void)
 {
-    struct frames f = { 0, 0, 0 };
-    _Unwind_Backtrace(frame, &f);
+    struct frames f = game_engine_frames;
+    if (!pc_snapshot_field_live()) {
+        f = (struct frames) { 0 };
+        _Unwind_Backtrace(frame, &f);
+    }
     if (f.engine) {
         Dl_info where;
         fprintf(stderr, "[engine] a frame of the library is live: %#lx (%s)\n", (unsigned long)f.at,
@@ -805,7 +820,7 @@ static void reload(void)
         scan.found ? "; host data still pointed into the old library (above)" : "");
 }
 
-/* pc_tick (boot_runtime.c), after the RPC poll: a requested reload. A
+/* The host field step after the RPC poll: a requested reload. A
  * refused one is answered at once (the caller retries: dev_loop.sh): waiting
  * here would run frames of a paused game. */
 void pc_engine_vsync(void)

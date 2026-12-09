@@ -31,8 +31,6 @@ size_t pc_snapshot_slot_bytes(int slot) { return (void)slot, 0; }
 /* snapshot.c: the game side of the current vsync's boundary, and entering
  * the game there (a resume uses the same pair). */
 extern snap_context pc_snap_boundary;
-extern void pc_snap_enter(const snap_context*, void (*)(void)) __attribute__((noreturn));
-extern void pc_tick_resumed(void); /* boot_runtime.c */
 extern void pc_rpc_rewound(void);  /* dev_rpc.c: reply from the resumed vsync */
 extern char* pc_game_stack(size_t*);
 extern void pc_sound_lock(void) __attribute__((weak)), pc_sound_unlock(void) __attribute__((weak)); /* audio_output.c */
@@ -275,7 +273,8 @@ static int trk_pair(int a, int b)
 }
 #endif
 
-extern int pc_game_snapshot_safe(void) __attribute__((weak));
+extern int pc_snapshot_field_live(void) __attribute__((weak));
+extern int pc_snapshot_field_owned_safe(void) __attribute__((weak));
 extern void pc_hwc_drain(void) __attribute__((weak)); /* hw_cmd.c */
 __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int size)
 {
@@ -291,7 +290,11 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
     }
     struct rewind_mark* m = marks[slot];
 #define mark (*m)
-    if (pc_game_snapshot_safe && !pc_game_snapshot_safe()) {
+    if (pc_snapshot_field_live && !pc_snapshot_field_live()) {
+        snprintf(error, (size_t)size, "no suspended game field");
+        return -1;
+    }
+    if (pc_snapshot_field_owned_safe && !pc_snapshot_field_owned_safe()) {
         snprintf(error, (size_t)size, "mark refused: owned frame live or incomplete unwind");
         return -1;
     }
@@ -606,7 +609,7 @@ static __attribute__((noreturn)) void restore(void)
     pc_rpc_rewound();
     /* Same process/thread: the TLS stack canary has not changed. The rest of
      * the marked vsync runs again from the boundary, as after a resume. */
-    pc_snap_enter(&mark.context, pc_tick_resumed);
+    pc_snap_resume_field(&mark.context);
 #undef mark
 }
 int pc_snapshot_rewind_slot(int slot, char* error, int size)

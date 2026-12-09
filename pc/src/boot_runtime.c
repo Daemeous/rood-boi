@@ -26,7 +26,9 @@
 #include <execinfo.h>
 #include <ucontext.h>
 #endif
-extern void pc_snapshot_resume_if_requested(void) __attribute__((weak)); /* snapshot.c (ROOD_SNAPSHOT) */
+/* snapshot.c: the host resumes the game's saved field continuation after sampling input. */
+extern void pc_snapshot_run_fields(void (*start_game)(void)) __attribute__((weak));
+extern void pc_game_exec(void) __attribute__((weak));
 /* engine_host.c (build_boot.py --engine-library only): load the engine
  * library before the first call into it; reload it at a vsync. */
 extern void pc_engine_start(void) __attribute__((weak));
@@ -193,7 +195,8 @@ extern int pc_scene_game_projection(float*, float*, float*);
 static int stop_at_loading, stop_at_title, stop_at_opening, opening_ready;
 static unsigned opening_frames, battle_frames, stop_at_battle_frame;
 extern void pc_window_init(int, int);
-extern void pc_window_tick(void);
+extern void pc_window_poll_events(void);
+extern void pc_window_pace_field(void);
 extern void pc_window_frame(int, int, int, int);
 int pc_skip_movies;
 /* The publisher and developer logos before the first title (TITLE's
@@ -920,6 +923,15 @@ static void pc_crash(int sig)
     raise(sig);
 }
 /* The game's stack: the game thread runs on a stack of its own at a fixed address (ROOD_STACK_BASE), which save states need. */
+static void run_game(void)
+{
+    if (getenv("ROOD_STACK_SELFTEST"))
+        stack_selftest("game entry");
+    if (pc_game_exec)
+        pc_game_exec();
+    else
+        vs_main_exec();
+}
 #ifdef _WIN32
 /* Windows cannot place a thread's or a fiber's stack, so the main thread
  * switches to one of its own: rood_call_on_stack(top, fn) calls
@@ -1011,25 +1023,33 @@ void pc_game_stack_entered(void)
     tib->StackBase = game_stack + game_stack_size;
     tib->StackLimit = game_stack;
 }
-static void run_game_on_low_stack(void)
+static void* host_stack_base __attribute__((section(".data.rood_host")));
+static void* host_stack_limit __attribute__((section(".data.rood_host")));
+
+void pc_host_stack_remember(void)
 {
     NT_TIB* tib = (NT_TIB*)NtCurrentTeb();
-    void *base = tib->StackBase, *limit = tib->StackLimit;
+    host_stack_base = tib->StackBase;
+    host_stack_limit = tib->StackLimit;
+}
+
+void pc_host_stack_entered(void)
+{
+    NT_TIB* tib = (NT_TIB*)NtCurrentTeb();
+    tib->StackBase = host_stack_base;
+    tib->StackLimit = host_stack_limit;
+}
+
+static void run_game_on_low_stack(void)
+{
     pc_game_stack_entered();
-    rood_call_on_stack(game_stack + game_stack_size - 64, vs_main_exec);
-    tib->StackBase = base;
-    tib->StackLimit = limit;
+    rood_call_on_stack(game_stack + game_stack_size - 64, run_game);
+    pc_host_stack_entered();
 }
 #else
 /* The switch between the host and the game's stack: host state (the registers and stack addresses of this process), not the
  * game's, so not in a save state or its hash. */
 static ucontext_t game_context __attribute__((section(".data.rood_host"))), host_context __attribute__((section(".data.rood_host")));
-static void run_game(void)
-{
-    if (getenv("ROOD_STACK_SELFTEST"))
-        stack_selftest("game entry");
-    vs_main_exec();
-}
 /* The game's stack at a fixed address (both word sizes), reserved in main
  * before the window: a save state (snapshot.c) holds the game's stack and
  * resumes it in a new process, where every saved frame pointer and return
@@ -1232,9 +1252,14 @@ int main(int argc, char** argv)
                   : "backend: disconnected controllers, file-backed memory cards (pc/save)");
     pc_import_data_load(); /* the data imports' starting values, from the disc: before the overlay modules take their initial statics */
     pc_overlay_modules_init();
-    if (pc_snapshot_resume_if_requested)
-        pc_snapshot_resume_if_requested(); /* ROOD_SNAPSHOT: does not return (snapshot.c) */
-    run_game_on_low_stack();
+    if (pc_snapshot_run_fields) {
+        pc_snapshot_run_fields(run_game_on_low_stack);
+    } else {
+#ifdef _WIN32
+        pc_host_stack_remember();
+#endif
+        run_game_on_low_stack();
+    }
     return 0;
 }
 /* The stream digest (T4 slice S0, pc/docs/plans/2026-11-12-t4-survey.md): FNV-1a over every word the walk hands to
@@ -2272,15 +2297,19 @@ void pc_window_redraw(void) { pc_window_frame(display_source.x, display_source.y
 extern void pc_charge_skip_vsync(void) __attribute__((weak));
 extern int pc_charge_skip_hidden(void) __attribute__((weak));
 extern void pc_state_diff_vsync(void) __attribute__((weak));
-static void tick_frame(void);
-static void tick_frame_work(void);
-/* One vsync of the host, called by the game through pc_vsync_boundary
- * (boot_sdk.c's pc_vblank_wait, snapshot.c). */
-void pc_tick(void)
+static uint64_t field_cost __attribute__((section(".data.rood_host")));
+
+/* Exercise the game-stack ABI immediately before yielding the second field. */
+void pc_game_field_stack_check(void)
+{
+    if (vsyncs == 1 && getenv("ROOD_STACK_SELFTEST"))
+        stack_selftest("the host tick");
+}
+
+/* Account for the completed game field before servicing developer requests. */
+void pc_field_begin(void)
 {
     ++vsyncs;
-    if (vsyncs == 2 && getenv("ROOD_STACK_SELFTEST"))
-        stack_selftest("the host tick");
     stream_close(vsyncs);
     stream_vsync();
     pc_hw_meter_vsync();
@@ -2288,46 +2317,75 @@ void pc_tick(void)
     pc_cost_vsync();
     if (pc_state_diff_vsync)
         pc_state_diff_vsync(); /* compare the completed frame before RPC changes */
-    pc_rpc_poll();
-    if (pc_engine_vsync)
-        pc_engine_vsync(); /* an engine reload the RPC asked for, here: no engine frame is on the stack */
-    tick_frame();
 }
-/* snapshot.c: a resumed save state continues the vsync it was saved in
- * (inside pc_rpc_poll) on this process's frames, then returns to the game. */
-void pc_tick_resumed(void)
+
+void pc_field_rpc(void)
 {
     pc_rpc_poll();
+}
+
+void pc_field_reload(void)
+{
     if (pc_engine_vsync)
         pc_engine_vsync();
-    tick_frame();
 }
-static void tick_frame(void)
+
+void pc_field_prepare(void)
 {
-    uint64_t cost = pc_cost_begin();
-    tick_frame_work();
-    pc_cost_game_resumes(cost);
+    field_cost = pc_cost_begin();
 }
-static void tick_frame_work(void)
+
+void pc_field_charge_skip(void)
+{
+    if (pc_charge_skip_vsync)
+        pc_charge_skip_vsync();
+}
+
+void pc_field_plugins(void)
+{
+    if (pc_lua_tick)
+        pc_lua_tick(); /* plugins' tick handlers and game-time timers, after the RPC's changes */
+}
+
+void pc_field_fog(void)
 {
     if (pc_fog_vsync)
         pc_fog_vsync(); /* once per game vsync, after the RPC's changes, before the frame */
-    if (pc_lua_tick)
-        pc_lua_tick(); /* plugins' tick handlers and game-time timers, after the RPC's changes */
-    if (pc_charge_skip_vsync)
-        pc_charge_skip_vsync();
-    pc_window_tick();
-    pc_xa_stream_tick(); /* before the audio: this field's XA sectors (xa_audio.c: the ending's music) */
-    pc_movie_tick();     /* (the intro movie's: movie.c) */
+}
+
+void pc_field_media(void)
+{
+    pc_xa_stream_tick();
+    pc_movie_tick();
     pc_audio_frame();
-    if (pc_charge_skip_hidden && pc_charge_skip_hidden()) {
-        /* Not presented: the window keeps the last picture; the frame ends as at a present. */
-        if (&pc_hw_active && pc_hw_active)
-            pc_hwc_skip_present();
-        return;
+}
+
+void pc_field_present(void)
+{
+    if (!(pc_charge_skip_hidden && pc_charge_skip_hidden())) {
+        pc_present_post(&(pc_present_request) { .source = display_source });
+    } else if (&pc_hw_active && pc_hw_active) {
+        /* Keep the last picture and close the field as at a present. */
+        pc_hwc_skip_present();
     }
-    /* The images of this vsync, and its fractions when interpolating, are the present service's (present_service.h). */
-    pc_present_post(&(pc_present_request) { .source = display_source });
+    pc_cost_game_resumes(field_cost);
+}
+
+/* Studio previews and the direct tick on platforms without a saved context. */
+void pc_tick(void)
+{
+    pc_game_field_stack_check();
+    pc_field_begin();
+    pc_field_rpc();
+    pc_field_reload();
+    pc_field_prepare();
+    pc_field_fog();
+    pc_field_plugins();
+    pc_field_charge_skip();
+    pc_window_poll_events();
+    pc_window_pace_field();
+    pc_field_media();
+    pc_field_present();
 }
 
 /* What the game is in, for host features that only belong in play (post.h:

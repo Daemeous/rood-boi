@@ -5,27 +5,25 @@ const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
+fn transitionTable(frame: c_int) [*]u32 {
+    return @ptrCast(@alignCast(psx.at(v.g.vs_render_legacyOrderingTables(), frame).*.?));
+}
+
+pub fn prepareFade() void {
+    const slots = transitionTable(v.g.vs_main_frameBuf().*) + 4;
+    psx.put(&v.g.vs_scratch().unk4, slots);
+    c.pc_frame_table_clear(slots, 0x800, 1);
+    _ = c.func_8007DF40();
+    c._drawScreenTransition(slots);
+}
+
+pub fn fadeOrderingTable() [*c]u32 {
+    return transitionTable(1 - v.g.vs_main_frameBuf().*) + 0x803;
+}
+
 /// orig: vs_field_unloadCurrentRoom (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Clears and transitions both frame buffers, then tears down the battle's heap and scene state.
+/// Release the room after the transition has covered both frame buffers.
 pub fn vs_field_unloadCurrentRoom() callconv(.c) void {
-    var i: c_int = 0;
-    while (i < 2) : (i += 1) {
-        const frame: ?*anyopaque = psx.at(v.g.vs_render_legacyOrderingTables(), v.g.vs_main_frameBuf().*).*;
-        const table: [*]u32 = @ptrCast(@alignCast(frame.?));
-        const slots = table + 4;
-        psx.put(&v.g.vs_scratch().unk4, slots);
-
-        c.pc_frame_table_clear(slots, 0x800, 1);
-        _ = c.func_8007DF40();
-        c._drawScreenTransition(slots);
-
-        _ = c.vs_render_presentFieldFrame(&slots[0x7FF]);
-    }
-
-    // ROOD_PC: the room change's load begins (pc/src/game/SLUS_010.40/main.c pc_room_load_begin): the two frames above are real
-    // vblanks (the transition's cover on both buffers), the waits from here to the new room's first frame are not slept.
-    c.pc_room_load_begin();
-    _ = c.vs_main_gametimeUpdate(0);
     c.vs_event_freeRoomEventSections();
     c._setRoomSeen();
     _ = c.vs_field_releaseOwnedRoomSections(0);

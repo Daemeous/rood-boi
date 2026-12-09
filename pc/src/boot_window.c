@@ -12,6 +12,7 @@
 #include <time.h>
 #include "boot_controller.h"
 #include "present_guard.h"
+#include "pad_input.h"
 #include "frame_cost.h"
 #include "present_service.h"
 #include "present_header.h"
@@ -272,6 +273,22 @@ static int photo_blind(void)
 /* Raw host camera controls must respect binding capture, including the element held
  * after capture completed (not merely whether the settings prompt is visible). */
 int pc_window_pad_captured(void) { return capture_filter(NULL); }
+unsigned pc_window_buttons(void);
+/* The game's input for the next field, after host events and the present hand-off. */
+extern vs_main_PadInput vs_main_padInput[2] __attribute__((weak));
+void pc_window_sample_pad(void)
+{
+    if (!vs_main_padInput)
+        return;
+    vs_main_PadInput* pad = &vs_main_padInput[0];
+    pad->connected = pc_window_enabled != 0;
+    if (pad->connected) {
+        pad->buttons = (unsigned short)pc_window_buttons();
+        pad->lStickX = pad->lStickY = pad->rStickX = pad->rStickY = 128;
+        pad->analog = 0;
+    }
+    pc_controller_rumble(pad->smallMotor, pad->largeMotor);
+}
 unsigned pc_window_buttons(void)
 {
     if (photo_blind()) {
@@ -418,9 +435,8 @@ static void cursor_apply(void)
 }
 /* RPC (system): the cursor's state (cursor_autohide.h). */
 int pc_cursor_state_json(char* out, int size) { return pc_cursor_json(out, size, cursor_hidden); }
-void pc_window_tick(void)
+void pc_window_poll_events(void)
 {
-    long long paced_start = 0;
     if (!window)
         return;
     test_stall();
@@ -510,6 +526,13 @@ void pc_window_tick(void)
         pc_photo_input_tick(); /* a plugin's input capture: the pad's and the RPC's buttons as events */
     capture_tick();
     charge_update();
+}
+
+void pc_window_pace_field(void)
+{
+    if (!window)
+        return;
+    long long paced_start = 0;
     /* The cutscene player (cutscene.cpp): 0 while it goes to a frame (unpaced), 2 or 4 in slow motion. */
     int pace = pc_take_pace ? pc_take_pace() : 1;
     if (fast_forward_held() || charge_hidden || pace <= 0)
@@ -561,6 +584,14 @@ void pc_window_tick(void)
     }
     field_start_ns = paced_start ? paced_start : now_ns(); /* this field began */
 }
+
+/* The RPC's paused redraw still services its own window tick. */
+void pc_window_tick(void)
+{
+    pc_window_poll_events();
+    pc_window_pace_field();
+}
+
 /* The window's size in pixels (the game thread's to ask SDL: the presenter's copy is in the frame header). */
 void pc_window_pixel_size(int* w, int* h)
 {

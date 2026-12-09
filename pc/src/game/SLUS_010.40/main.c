@@ -8015,60 +8015,37 @@ static int _loadRoom __attribute__((section(".data.rood_host"))); /* 1: a room-t
 static void _showLoadingPicture(void);
 #endif
 
-static void _awaitLoad(vs_main_CdQueueSlot* slot)
+static vs_main_CdQueueSlot* _programLoadSlot;
+static int _programLoadFieldPending;
+
+int vs_main_beginGametimeFieldWait(int vsync);
+void vs_main_endGametimeFieldWait(void);
+
+/* A program owns its queue slot until the read commits the overlay's state. */
+static int _stepProgramLoad(int asset, int size, int overlay)
 {
-#ifdef ROOD_PC
-    if (_loadPhase == 1 && pc_cd_queue_load(slot)) {
-        return;
+    if (!_programLoadSlot) {
+        _programLoadSlot = vs_main_allocateAssetSlot(asset, size);
+        vs_main_cdEnqueuePriority(_programLoadSlot, vs_overlay_slots[overlay]);
+        if (_loadPhase == 1)
+            pc_cd_queue_load(_programLoadSlot);
     }
-#endif
-    vs_main_cdWait(slot);
-}
+    if (_programLoadFieldPending) {
+        _programLoadFieldPending = 0;
+        vs_main_endGametimeFieldWait();
+    }
 
-static void _loadBattlePrg(void)
-{
-    vs_main_CdQueueSlot* slot;
-
-    slot = vs_main_allocateAssetSlot(VS_BATTLE_PRG_ASSET, VS_BATTLE_PRG_SIZE);
-    vs_main_cdEnqueuePriority(slot, vs_overlay_slots[0]);
-
-    _awaitLoad(slot);
-
-    vs_main_freeCdQueueSlot(slot);
-
-    slot = vs_main_allocateAssetSlot(VS_INITBTL_PRG_ASSET, VS_INITBTL_PRG_SIZE);
-    vs_main_cdEnqueuePriority(slot, vs_overlay_slots[1]);
-
-    _awaitLoad(slot);
-
-    vs_main_freeCdQueueSlot(slot);
+    while (!vs_main_cdSlotLoaded(_programLoadSlot)) {
+        if (vs_main_beginGametimeFieldWait(0) != 0) {
+            _programLoadFieldPending = 1;
+            return 0;
+        }
+        vs_main_endGametimeFieldWait();
+    }
+    vs_main_freeCdQueueSlot(_programLoadSlot);
+    _programLoadSlot = NULL;
     vs_main_wait();
-}
-
-static void _loadTitlePrg(void)
-{
-    vs_main_CdQueueSlot* slot;
-
-    slot = vs_main_allocateAssetSlot(VS_TITLE_PRG_ASSET, VS_TITLE_PRG_SIZE);
-    vs_main_cdEnqueuePriority(slot, vs_overlay_slots[0]);
-
-    _awaitLoad(slot);
-
-    vs_main_freeCdQueueSlot(slot);
-    vs_main_wait();
-}
-
-static void _loadEndingPrg(void)
-{
-    vs_main_CdQueueSlot* slot;
-
-    slot = vs_main_allocateAssetSlot(VS_ENDING_PRG_ASSET, VS_ENDING_PRG_SIZE);
-    vs_main_cdEnqueuePriority(slot, vs_overlay_slots[0]);
-
-    _awaitLoad(slot);
-
-    vs_main_freeCdQueueSlot(slot);
-    vs_main_wait();
+    return 1;
 }
 
 static void _initScreen(int w, int h, int arg2 __attribute__((unused)),
@@ -8180,9 +8157,15 @@ static int _loadSkipsVSync(void)
 }
 #endif
 
+extern void pc_vblank_wait(void);
+static int _loadingScreenFields;
+static int _loadingScreenDrawPending;
+
 static void _displayLoadingScreen(void)
 {
     RECT rect;
+    _loadingScreenFields = 0;
+    _loadingScreenDrawPending = 0;
 #ifdef ROOD_PC
     if (pc_load_screen_auto()) {
         /* load_screen auto: the screen is black (the title's fade ends there; a restart has blanked the display) and the picture waits for
@@ -8203,8 +8186,24 @@ static void _displayLoadingScreen(void)
     _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
     setRECT(&rect, 0, 0, 1024, 512);
     pc_surface_clear(&rect, 0, 0, 0);
-    vs_main_waitFrames(2);
-    _drawLoadingPicture();
+    vs_main_elapsedTicks();
+    _loadingScreenFields = 2;
+    _loadingScreenDrawPending = 1;
+}
+
+/* Let the root return to the host until the loading picture can be drawn. */
+static int _finishLoadingScreen(void)
+{
+    if (_loadingScreenFields != 0) {
+        --_loadingScreenFields;
+        pc_vblank_wait();
+        return 0;
+    }
+    if (_loadingScreenDrawPending) {
+        _loadingScreenDrawPending = 0;
+        _drawLoadingPicture();
+    }
+    return 1;
 }
 
 static void _drawLoadingPicture(void)
@@ -8264,35 +8263,44 @@ static void _bufferLoadingScreen(void)
 }
 
 #ifdef ROOD_PC
-/* load_screen auto: the restart from play leaves the picture by a fade to black (the game's own kind: the title's, 22C.c, draws the same
- * subtractive tile over a picture it no longer redraws; the hardware renderer fades the 2D under it and the lit 3D after lighting) instead
- * of the cut to black the original's soft reset is. 12 vblanks of 24 darken it fully; always keeps the cut. The draw area is both frame
- * buffers (the displayed one is whichever the game swapped to last). */
-static void _fadeOutDisplay(void)
+/* Subtract from both frame buffers so the last visible image fades without
+ * a redraw. The reset program advances this once per requested field. */
+static void _drawResetFade(void)
 {
-    int i;
-
-    vs_main_setDrawArea(0, 0, 640, 224, 10, 0, 0, 0, 0);
-    for (i = 0; i < 12; ++i) {
-        int first;
-
-
-        vs_main_waitFrames(0);
-        first = vs_now_begin();
-        vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
-            vs_getRGB0(primTileSemiTrans, 24, 24, 24), vs_getXY(0, 0), vs_getWH(640, 224));
-        vs_now_end(first);
-    }
-    vs_main_waitFrames(0);
+    int first = vs_now_begin();
+    vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
+        vs_getRGB0(primTileSemiTrans, 24, 24, 24), vs_getXY(0, 0), vs_getWH(640, 224));
+    vs_now_end(first);
 }
 #endif
 
-/* The game's two programs, the title and the game (BATTLE with its menus), run one after the other from vs_main_exec's loop.
+/* The title, battle and ending run one after the other from vs_main_exec.
  * Leaving one for the other happens from deep inside the program that runs (a soft reset in a menu, the ending, a load from the
  * game-over menu), so the way out is a jump to the loop's frame: _phase names the program to run next. */
-enum { _phaseTitle, _phaseGame };
+enum { _phaseTitle, _phaseGame, _phaseEnding, _phaseReset, _phaseTitleLoad, _phaseBattleLoad,
+    _phaseTitleRun, _phaseTitleOverlay, _phaseBattleOverlay, _phaseBattleInitOverlay, _phaseEndingOverlay };
 static void* _phaseJump[5]; /* __builtin_setjmp's buffer: the SDK's jmp_buf is smaller */
 static int _phase;
+static int _jumpToBattleLoad;
+#ifdef ROOD_PC
+/* The battle's field continuation is part of the saved game state. */
+int vs_battle_execPhase;
+int vs_battle_fieldsRemaining;
+int vs_field_unloadFadeBuffers;
+int vs_field_pendingZoneMusicId;
+int vs_field_pendingZoneMusicSlot;
+int vs_field_roomScriptSetup;
+int vs_field_spawnSlots[16];
+u_char vs_field_spawnPlacement[4];
+u_short vs_field_spawnParam;
+int vs_field_spawnIndex;
+int vs_field_pendingEnemySlot;
+vs_battle_actor* vs_field_pendingRoomObject;
+vs_battle_actor* vs_actors_pendingSpawn;
+int vs_actors_spawnLoadPhase;
+int vs_battle_skipCameraUpdate;
+func_8006EBF8_t vs_battle_lastActorPlacement;
+#endif
 /* ui/menu_bridge.c: the modern menus end a session the jump leaves behind; weapon_slots.c forgets the battle it was in. */
 extern void pc_ui_menu_reset(void) __attribute__((weak));
 /* room_catalog.c: the Room Browser's warp belongs to the game being left: both programs replace the game's state (the title,
@@ -8312,17 +8320,15 @@ static void _enterPhase(int phase)
         pc_room_warp_reset();
     if (pc_fast_travel_reset)
         pc_fast_travel_reset();
+#ifdef ROOD_PC
+    vs_battle_execPhase = 0;
+#endif
     _phase = phase;
     __builtin_longjmp(_phaseJump, 1);
 }
 
-void vs_main_resetGame(void)
+static void _tearDownForReset(void)
 {
-#ifdef ROOD_PC
-    if (pc_load_screen_auto() && _inGame) {
-        _fadeOutDisplay();
-    }
-#endif
 #ifdef ROOD_PC
     pc_load_mark("resetGame");
 #endif
@@ -8334,17 +8340,63 @@ void vs_main_resetGame(void)
     vs_main_padConnect(1);
     TeardownSound();
     SpuQuit();
-#ifdef ROOD_PC
-    if (!pc_load_screen_auto())
-#endif
-    {
-        vs_main_waitFrames(10);
-    }
-#ifdef ROOD_PC
-    pc_load_mark("resetGame after VSync10");
-#endif
-    _enterPhase(_phaseTitle);
 }
+
+#ifdef ROOD_PC
+enum resetPhase { _resetFade, _resetTearDown, _resetFinish };
+static enum resetPhase _resetPhase;
+static int _resetFadeDraws;
+static int _resetFieldsRemaining;
+
+void vs_main_resetGame(void)
+{
+    if (pc_load_screen_auto() && _inGame) {
+        vs_main_setDrawArea(0, 0, 640, 224, 10, 0, 0, 0, 0);
+        _resetPhase = _resetFade;
+        _resetFadeDraws = 12;
+        vs_main_elapsedTicks();
+        _resetFieldsRemaining = 1;
+    } else {
+        _resetPhase = _resetTearDown;
+        _resetFieldsRemaining = 0;
+    }
+    _phase = _phaseReset;
+    __builtin_longjmp(_phaseJump, 1);
+}
+
+static void _runReset(void)
+{
+    for (;;) {
+        if (_resetFieldsRemaining > 0) {
+            --_resetFieldsRemaining;
+            pc_vblank_wait();
+            return;
+        }
+
+        switch (_resetPhase) {
+        case _resetFade:
+            _drawResetFade();
+            vs_main_elapsedTicks();
+            _resetFieldsRemaining = 1;
+            if (--_resetFadeDraws == 0)
+                _resetPhase = _resetTearDown;
+            break;
+        case _resetTearDown:
+            _tearDownForReset();
+            if (!pc_load_screen_auto()) {
+                vs_main_elapsedTicks();
+                _resetFieldsRemaining = 10;
+            }
+            _resetPhase = _resetFinish;
+            break;
+        case _resetFinish:
+            pc_load_mark("resetGame after VSync10");
+            _enterPhase(_phaseTitle);
+            break;
+        }
+    }
+}
+#endif
 
 void vs_main_jumpToBattle(void)
 {
@@ -8361,12 +8413,9 @@ void vs_main_jumpToBattle(void)
     vs_audio_playbackInvalidateSavedMusicId();
     vs_audio_samplesClearMusicBankIds();
     _displayLoadingScreen();
-    _loadBattlePrg();
-#ifdef ROOD_PC
-    pc_load_mark("jumpToBattle loaded");
-#endif
-    vs_main_startState = 1;
-    _enterPhase(_phaseGame);
+    _jumpToBattleLoad = 1;
+    _phase = _phaseBattleLoad;
+    __builtin_longjmp(_phaseJump, 1);
 }
 
 void vs_main_showEndingAndReturnToTitle(void)
@@ -8380,8 +8429,16 @@ void vs_main_showEndingAndReturnToTitle(void)
     vs_audio_controlStopAllMusic();
     vs_audio_controlStopSceneSoundEffects();
     vs_save_captureAshleySnapshot();
-    _loadEndingPrg();
-    vs_ending_exec();
+    _phase = _phaseEndingOverlay;
+    __builtin_longjmp(_phaseJump, 1);
+}
+
+static void _runEnding(void)
+{
+    if (vs_ending_exec()) {
+        pc_vblank_wait();
+        return;
+    }
     vs_main_setDisplayOn(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
@@ -8394,47 +8451,61 @@ void vs_main_showEndingAndReturnToTitle(void)
 }
 
 #ifdef ROOD_PC
-/* The wait for the vblank of vs_main_gametimeUpdate: vs_main_waitFrames(vsync), but during a load that load_screen auto speeds up it is not slept (a
- * function of its own: the stack frames of the game's loop stay what they were, which snapshot_resume_smoke compares). */
-__attribute__((noinline)) static int _gametimeVSync(int vsync)
+/* The synchronous and field-based waits use the same load-screen policy. */
+static int _gametimeUsesVSync(int vsync)
 {
     if (_loadPhase) {
         if (vsync != 0) { /* the game's own frames begin: the load is over */
             _loadEnd(1);
         } else if (_loadPhase == 1 && _loadSkipsVSync()) {
-            return vs_main_frameCount();
+            return 0;
         }
     }
-    return vs_main_waitFrames(vsync);
+    return 1;
+}
+
+__attribute__((noinline)) static int _gametimeVSync(int vsync)
+{
+    return _gametimeUsesVSync(vsync) ? vs_main_waitFrames(vsync) : vs_main_frameCount();
+}
+
+/* The field dispatcher only needs the wait length. Sample the budget at
+ * the same point as a synchronous wait, even though its result is unused. */
+int vs_main_beginGametimeFieldWait(int vsync)
+{
+    if (!_gametimeUsesVSync(vsync) || vsync < 0)
+        return 0;
+    vs_main_elapsedTicks();
+    if (vsync == 1)
+        return 0;
+    return vsync > 1 ? vsync : 1;
 }
 #endif
 
-int vs_main_gametimeUpdate(int vsync)
+void vs_main_endGametimeFieldWait(void)
 {
-    int vs = _gametimeVSync(vsync);
-
     _processCdQueue();
 
     if (vs_main_gametime.t.h >= 100) {
-        return vs;
+        return;
     }
 
     vs_main_gametime.t.f += vs_gametime_tickspeed;
 
     if (vs_main_gametime.t.f < 60) {
-        return vs;
+        return;
     }
 
     vs_main_gametime.t.f = 0;
 
     if (++vs_main_gametime.t.s < 60) {
-        return vs;
+        return;
     }
 
     vs_main_gametime.t.s = 0;
 
     if (++vs_main_gametime.t.m < 60) {
-        return vs;
+        return;
     }
 
     vs_main_gametime.t.m = 0;
@@ -8442,6 +8513,12 @@ int vs_main_gametimeUpdate(int vsync)
     if (++vs_main_gametime.t.h >= 100) {
         vs_main_gametime.t.h = 100;
     }
+}
+
+int vs_main_gametimeUpdate(int vsync)
+{
+    int vs = _gametimeVSync(vsync);
+    vs_main_endGametimeFieldWait();
     return vs;
 }
 
@@ -8507,10 +8584,6 @@ static void _sysReinit(void)
     int i;
     RECT rect0 __attribute__((unused));
     RECT rect1 __attribute__((unused)) = { .x = 819, .y = 819, .w = 819, .h = 0 };
-    RECT rect2 = { .x = 0, .y = 0, .w = 1024, .h = 512 };
-
-    pc_surface_clear(&rect2, 0, 0, 0);
-    _displayLoadingScreen();
     SsUtReverbOn();
     vs_gte_reset_projection();
     vs_main_initHeap();
@@ -8541,19 +8614,46 @@ static void _sysReinit(void)
 }
 
 /* The title program: start-up, the title, then the game's files; the game runs next. */
-static void _runTitle(void)
+static void _beginTitleLoad(void)
 {
+    RECT rect = { .x = 0, .y = 0, .w = 1024, .h = 512 };
     pc_load_mark("execTitle");
+    pc_surface_clear(&rect, 0, 0, 0);
+    _displayLoadingScreen();
+    _phase = _phaseTitleLoad;
+}
+
+static void _finishTitleLoad(void)
+{
+    if (!_finishLoadingScreen())
+        return;
     _sysReinit();
     pc_load_mark("sysReinit done");
-    _loadTitlePrg();
+    _phase = _phaseTitleOverlay;
+}
+
+static void _finishTitleOverlay(void)
+{
+    if (!_stepProgramLoad(VS_TITLE_PRG_ASSET, VS_TITLE_PRG_SIZE, 0)) {
+        pc_vblank_wait();
+        return;
+    }
     _loadEnd(0);
     pc_load_mark("title prg loaded");
     {
         extern int pc_load_watch;
         pc_load_watch = 4;
     }
-    vs_main_startState = vs_title_exec();
+    vs_title_begin();
+    _phase = _phaseTitleRun;
+}
+
+static void _runTitle(void)
+{
+    if (!vs_title_exec(&vs_main_startState)) {
+        pc_vblank_wait();
+        return;
+    }
     {
         /* The cutscene viewer: New Game into a story scene (pc/src/story_boot.c). */
         extern void pc_story_title_exit(int) __attribute__((weak));
@@ -8564,7 +8664,37 @@ static void _runTitle(void)
     vs_main_saveGameClearData = 0;
     pc_load_mark("title left");
     _displayLoadingScreen();
-    _loadBattlePrg();
+    _jumpToBattleLoad = 0;
+    _phase = _phaseBattleLoad;
+}
+
+static void _runBattleLoad(void)
+{
+    if (!_finishLoadingScreen())
+        return;
+    _phase = _phaseBattleOverlay;
+}
+
+static void _runBattleOverlay(void)
+{
+    if (!_stepProgramLoad(VS_BATTLE_PRG_ASSET, VS_BATTLE_PRG_SIZE, 0)) {
+        pc_vblank_wait();
+        return;
+    }
+    _phase = _phaseBattleInitOverlay;
+}
+
+static void _runBattleInitOverlay(void)
+{
+    if (!_stepProgramLoad(VS_INITBTL_PRG_ASSET, VS_INITBTL_PRG_SIZE, 1)) {
+        pc_vblank_wait();
+        return;
+    }
+    if (_jumpToBattleLoad) {
+        pc_load_mark("jumpToBattle loaded");
+        vs_main_startState = 1;
+        _enterPhase(_phaseGame);
+    }
     pc_load_mark("battle prg loaded");
     {
         extern int pc_load_watch;
@@ -8578,6 +8708,12 @@ static void _runTitle(void)
 static void _runGame(void)
 {
     vs_battle_exec();
+#ifdef ROOD_PC
+    if (vs_battle_execPhase != 0) {
+        pc_vblank_wait();
+        return;
+    }
+#endif
     vs_main_setDisplayOn(0);
     vs_main_stopMusic();
     _phase = -1;
@@ -8591,7 +8727,30 @@ void vs_main_exec(void)
     __builtin_setjmp(_phaseJump);
     while (_phase >= 0) {
         if (_phase == _phaseTitle)
+            _beginTitleLoad();
+        else if (_phase == _phaseTitleLoad)
+            _finishTitleLoad();
+        else if (_phase == _phaseTitleOverlay)
+            _finishTitleOverlay();
+        else if (_phase == _phaseTitleRun)
             _runTitle();
+        else if (_phase == _phaseBattleLoad)
+            _runBattleLoad();
+        else if (_phase == _phaseBattleOverlay)
+            _runBattleOverlay();
+        else if (_phase == _phaseBattleInitOverlay)
+            _runBattleInitOverlay();
+        else if (_phase == _phaseEndingOverlay) {
+            if (_stepProgramLoad(VS_ENDING_PRG_ASSET, VS_ENDING_PRG_SIZE, 0))
+                _phase = _phaseEnding;
+            else
+                pc_vblank_wait();
+        } else if (_phase == _phaseEnding)
+            _runEnding();
+#ifdef ROOD_PC
+        else if (_phase == _phaseReset)
+            _runReset();
+#endif
         else
             _runGame();
     }

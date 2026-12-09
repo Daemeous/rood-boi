@@ -18,14 +18,11 @@
  *  - the game's call stack: the game runs on a stack at a fixed address
  *    (boot_runtime.c) and hands control to the host once per vsync through
  *    pc_vsync_boundary (boot_sdk.c's pc_vblank_wait calls it instead of
- *    pc_tick). Every frame below that call is the game's, every frame above
- *    it the host's. The boundary records the game side's callee-saved
- *    registers and stack pointer; a snapshot is taken inside that vsync's
- *    pc_tick (dev_rpc.c's poll) and saves the stack from the boundary down,
- *    with those registers and the stack-protector canary. A new process
- *    copies the stack back and enters pc_tick_resumed as if the game had
- *    just called the boundary: the rest of that vsync runs on the new
- *    process's own host frames, then it returns into the game.
+ *    pc_tick). The boundary records the game's callee-saved registers and
+ *    stack pointer. A snapshot from the field's RPC phase saves those
+ *    registers, the game portion of the stack and its stack canary.
+ *    A restore reinstates that cut and services the restored field before
+ *    entering the game's saved return address.
  * Host state (window, renderer, lights, editor, settings, RPC, input) is not
  * saved: the new process starts its own, and caches derived from the game
  * (the hardware VRAM target, native room/actor data) rebuild from the
@@ -81,9 +78,26 @@
 
 extern unsigned pc_vsync_count(void);
 extern void pc_tick(void); /* boot_runtime.c */
+extern void pc_game_field_stack_check(void); /* boot_runtime.c */
+extern void pc_field_begin(void);
+extern void pc_field_rpc(void);
+extern void pc_field_reload(void);
+extern void pc_field_prepare(void);
+extern void pc_field_charge_skip(void);
+extern void pc_field_plugins(void);
+extern void pc_field_fog(void);
+extern void pc_field_media(void); /* boot_runtime.c */
+extern void pc_field_present(void); /* boot_runtime.c */
+extern void pc_window_poll_events(void); /* boot_window.c */
+extern void pc_window_pace_field(void); /* boot_window.c */
+extern void pc_window_sample_pad(void); /* boot_window.c */
 
 #if !(defined(__i386__) || defined(__x86_64__)) || (defined(_WIN32) && !defined(__x86_64__))
-void pc_vsync_boundary(void) { pc_tick(); }
+void pc_vsync_boundary(void)
+{
+    pc_tick();
+    pc_window_sample_pad();
+}
 int pc_state_ranges(pc_state_range* out, int max) { (void)out; (void)max; return 0; }
 int pc_snapshot_available(void) { return 0; }
 int pc_snapshot_point(const char* path, char* error, int size)
@@ -124,7 +138,8 @@ void pc_snapshot_restart(const char* path, int paused)
 /* ---- register context (snapshot_context.h) ---- */
 /* The game side of the current vsync's boundary: its callee-saved registers,
  * the stack pointer at the call (pointing at the return address) and that
- * return address (into pc_vblank_wait). */
+ * return address (into pc_vblank_wait). The normal and restored fields both
+ * yield at the end of the existing host work, before sampling input. */
 snap_context pc_snap_boundary;
 void pc_vsync_boundary(void);
 /* Load the registers of `c` and jump to `fn` with the stack pointer at the
@@ -162,7 +177,7 @@ __asm__(".text\n"
         "    movdqu %xmm13, 208(%rax)\n"
         "    movdqu %xmm14, 224(%rax)\n"
         "    movdqu %xmm15, 240(%rax)\n"
-        "    jmp pc_tick\n"
+        "    jmp pc_game_field_yield_after_tick\n"
         ".globl pc_snap_enter\n"
         ".def pc_snap_enter; .scl 2; .type 32; .endef\n"
         "pc_snap_enter:\n"
@@ -210,7 +225,7 @@ __asm__(".text\n"
         "    movq %rdx, 56(%rax)\n"
         "    stmxcsr 64(%rax)\n"
         "    fnstcw 68(%rax)\n"
-        "    jmp pc_tick\n"
+        "    jmp pc_game_field_yield_after_tick\n"
         ".size pc_vsync_boundary, .-pc_vsync_boundary\n"
         ".globl pc_snap_enter\n"
         ".type pc_snap_enter, @function\n"
@@ -247,7 +262,7 @@ __asm__(".text\n"
         "    movl %eax, pc_snap_boundary+20\n"
         "    stmxcsr pc_snap_boundary+32\n"
         "    fnstcw pc_snap_boundary+36\n"
-        "    jmp pc_tick\n"
+        "    jmp pc_game_field_yield_after_tick\n"
         ".size pc_vsync_boundary, .-pc_vsync_boundary\n"
         ".globl pc_snap_enter\n"
         ".type pc_snap_enter, @function\n"
@@ -332,7 +347,146 @@ extern const unsigned long long pc_snapshot_layout_key __attribute__((weak));
 extern char* pc_game_stack(size_t* size); /* boot_runtime.c */
 extern void pc_game_stack_entered(void);  /* boot_runtime.c: Windows' stack bounds for it */
 extern void pc_input_rewound(void) __attribute__((weak)); /* input_record.c */
-extern void pc_tick_resumed(void);        /* boot_runtime.c: the rest of a resumed vsync */
+extern int pc_game_snapshot_safe(void) __attribute__((weak));
+extern void pc_engine_capture_field_frames(void) __attribute__((weak));
+
+/* The host return point and stack guard belong to this process, even after
+ * the saved game context, stack and guard have been restored. */
+static void* host_field_return[5];
+static void* host_restore_return[5];
+static uintptr_t host_canary, game_canary;
+static uint32_t host_mxcsr;
+static uint16_t host_fpu_cw;
+enum field_stage { GAME_RUNNING, FIELD_SUSPENDED, GAME_FINISHED };
+static enum field_stage field_stage;
+static int field_fresh;
+static int owned_frames_safe;
+static int field_on_host;
+
+#ifdef _WIN32
+extern void pc_host_stack_remember(void);
+extern void pc_host_stack_entered(void);
+#endif
+
+void pc_snapshot_resume_if_requested(void);
+
+static __attribute__((noreturn)) void return_to_host(void** target)
+{
+    field_on_host = 1;
+    write_canary(host_canary);
+    __asm__ volatile("ldmxcsr %0" : : "m"(host_mxcsr));
+    __asm__ volatile("fldcw %0" : : "m"(host_fpu_cw));
+#ifdef _WIN32
+    pc_host_stack_entered();
+#endif
+    __builtin_longjmp(target, 1);
+}
+
+void pc_snapshot_game_finished(void)
+{
+    field_stage = GAME_FINISHED;
+    return_to_host(host_field_return);
+}
+
+static __attribute__((noreturn)) void capture_field(void)
+{
+    if (pc_engine_capture_field_frames)
+        pc_engine_capture_field_frames();
+    owned_frames_safe = !pc_game_snapshot_safe || pc_game_snapshot_safe();
+    game_canary = read_canary();
+    field_stage = FIELD_SUSPENDED;
+    return_to_host(host_field_return);
+}
+
+__attribute__((used, noreturn)) void pc_game_field_yield_after_tick(void)
+{
+    pc_game_field_stack_check();
+    field_fresh = 1;
+    capture_field();
+}
+
+/* A valid cut belongs to this field, including after a restore and during
+ * requests reached from the reload service. */
+int pc_snapshot_field_live(void)
+{
+    if (field_stage != FIELD_SUSPENDED)
+        return 0;
+    size_t size;
+    const char* stack = pc_game_stack(&size);
+    uintptr_t sp = CTX_SP(&pc_snap_boundary);
+    return stack && sp >= (uintptr_t)stack && sp <= (uintptr_t)stack + size - sizeof(uintptr_t)
+        && *(const uintptr_t*)sp == CTX_IP(&pc_snap_boundary);
+}
+
+int pc_snapshot_field_owned_safe(void)
+{
+    if (field_on_host)
+        return owned_frames_safe;
+    return !pc_game_snapshot_safe || pc_game_snapshot_safe();
+}
+
+/* pc_snap_enter jumps to this with the saved game's stack pointer and its
+ * return address in place. */
+static void return_to_game(void) { }
+
+/* Enter the game until it completes one field or leaves its program. */
+static int advance_game_field(void (*start)(void), void (*resume)(void))
+{
+    if (__builtin_setjmp(host_field_return) == 0) {
+        field_stage = GAME_RUNNING;
+        field_on_host = 0;
+        if (start) {
+            start();
+            return 0;
+        }
+        pc_game_stack_entered();
+        write_canary(game_canary);
+        pc_snap_enter(&pc_snap_boundary, resume);
+    }
+    return field_stage != GAME_FINISHED;
+}
+
+void pc_snapshot_run_fields(void (*start_game)(void))
+{
+#ifdef _WIN32
+    pc_host_stack_remember();
+#endif
+    host_canary = read_canary();
+    __asm__ volatile("stmxcsr %0" : "=m"(host_mxcsr));
+    __asm__ volatile("fnstcw %0" : "=m"(host_fpu_cw));
+    if (__builtin_setjmp(host_restore_return) == 0) {
+        pc_snapshot_resume_if_requested();
+        if (!advance_game_field(start_game, NULL))
+            return;
+    } else if (!advance_game_field(NULL, capture_field)) {
+        return;
+    }
+
+    do {
+        if (field_fresh)
+            pc_field_begin();
+        pc_field_rpc();
+        pc_field_reload();
+        pc_field_prepare();
+        pc_field_fog();
+        pc_field_plugins();
+        pc_field_charge_skip();
+        pc_window_poll_events();
+        pc_window_pace_field();
+        pc_field_media();
+        pc_field_present();
+        pc_window_sample_pad();
+    } while (advance_game_field(NULL, return_to_game));
+}
+
+/* Rewind and save-file restore replace the suspended game. Abandon the
+ * active host services and restart the restored field at its RPC point. */
+void pc_snap_resume_field(const snap_context* context)
+{
+    pc_snap_boundary = *context;
+    field_fresh = 0;
+    return_to_host(host_restore_return);
+}
 extern uint64_t pc_vram_transfer_digest(uint64_t seed); /* boot_runtime.c: the texture memory less the cells a primitive drew in (T5-6) */
 /* Subsystems with state outside those ranges (weak: absent in some builds). */
 extern void pc_sound_lock(void) __attribute__((weak)), pc_sound_unlock(void) __attribute__((weak)); /* audio_output.c */
@@ -750,7 +904,7 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
     h.layout_key = layout_key();
     h.vsync = pc_vsync_count();
     h.boundary = pc_snap_boundary;
-    h.canary = read_canary();
+    h.canary = game_canary;
     int ok = fwrite(&h, sizeof h, 1, f) == 1;
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
@@ -806,10 +960,7 @@ int pc_snapshot_available(void)
     return pc_game_stack(&size) != NULL;
 }
 
-/* Save to `path`: 0 when saved, -1 with `error` when it failed. Called
- * inside pc_tick (dev_rpc.c's poll), whose vsync boundary is live: the game
- * stack from the boundary down is saved, the host frames above it are not. */
-extern int pc_game_snapshot_safe(void) __attribute__((weak));
+/* Save the suspended game's stack and registers at the field boundary. */
 extern void pc_hwc_drain(void) __attribute__((weak)); /* hw_cmd.c: the renderer has applied everything posted and its GPU work is done */
 extern int pc_hwc_capture_picture(uint8_t* rgba) __attribute__((weak)); /* hw_cmd.c: the target's own pixels, 1024 x 512 RGBA8 */
 __attribute__((noinline)) int pc_snapshot_point(const char* path, char* error, int size)
@@ -822,16 +973,15 @@ __attribute__((noinline)) int pc_snapshot_point(const char* path, char* error, i
      * game and the renderer stay as they were) that the file carries as a chunk of its own; a load puts it back over the target. */
     static uint8_t picture[1024 * 512 * 4];
     save_picture = pc_hwc_capture_picture && pc_hwc_capture_picture(picture) ? picture : NULL;
-    if (pc_game_snapshot_safe && !pc_game_snapshot_safe()) {
+    if (!pc_snapshot_field_owned_safe()) {
         snprintf(error, (size_t)size, "save refused: owned frame live or incomplete unwind");
         return -1;
     }
-    uintptr_t sp = CTX_SP(&pc_snap_boundary), here = (uintptr_t)__builtin_frame_address(0);
-    if (!sp || here >= sp || *(uintptr_t*)sp != CTX_IP(&pc_snap_boundary)) {
+    if (!pc_snapshot_field_live()) {
         snprintf(error, (size_t)size, "not inside a vsync of the game (pc_tick through pc_vsync_boundary)");
         return -1;
     }
-    int saved = write_file(path, sp, error, size);
+    int saved = write_file(path, CTX_SP(&pc_snap_boundary), error, size);
     save_picture = NULL;
     return saved;
 }
@@ -1193,10 +1343,8 @@ static __attribute__((noreturn)) void enter_saved(prepared* p, char* stack_image
 {
     memcpy(p->stack_at, stack_image, stack_bytes);
     free(stack_image);
-    write_canary((uintptr_t)p->h.canary);
-    pc_snap_boundary = p->h.boundary;
-    pc_game_stack_entered();
-    pc_snap_enter(&pc_snap_boundary, pc_tick_resumed);
+    game_canary = (uintptr_t)p->h.canary;
+    pc_snap_resume_field(&p->h.boundary);
 }
 
 /* Called by main instead of starting the game, after the window, audio and
@@ -1238,13 +1386,12 @@ void pc_snapshot_resume_if_requested(void)
 }
 
 /* ---- loading in this process (the player's Load state) ---- */
-/* The game stack is replaced while the load runs, so the load runs on a side
- * stack: the bottom of the game stack's own reservation (inside the stack
- * bounds Windows keeps for this thread), far below anything the game uses. */
+/* Replace the game stack from the host stack, or from a side stack when a
+ * reload callback or a window event requests a load on the game stack. */
 #define SIDE_STACK (1u << 20)
 static prepared pending;
 static char pending_path[1024];
-static __attribute__((noreturn)) void load_on_side_stack(void)
+static __attribute__((noreturn)) void load_pending(void)
 {
     size_t stack_bytes;
     char* stack_image = apply(&pending, pending_path, 0, &stack_bytes);
@@ -1259,12 +1406,11 @@ static __attribute__((noreturn)) void load_on_side_stack(void)
  * Called inside pc_tick (dev_rpc.c's poll), like pc_snapshot_point. */
 __attribute__((noinline)) int pc_snapshot_load_now(const char* path, char* error, int size)
 {
-    if (pc_game_snapshot_safe && !pc_game_snapshot_safe()) {
+    if (!pc_snapshot_field_owned_safe()) {
         snprintf(error, (size_t)size, "load refused: owned frame live or incomplete unwind");
         return -1;
     }
-    uintptr_t sp = CTX_SP(&pc_snap_boundary), here = (uintptr_t)__builtin_frame_address(0);
-    if (!sp || here >= sp || *(uintptr_t*)sp != CTX_IP(&pc_snap_boundary)) {
+    if (!pc_snapshot_field_live()) {
         snprintf(error, (size_t)size, "not inside a vsync of the game (pc_tick through pc_vsync_boundary)");
         return -1;
     }
@@ -1280,7 +1426,9 @@ __attribute__((noinline)) int pc_snapshot_load_now(const char* path, char* error
         return -1;
     }
     snprintf(pending_path, sizeof pending_path, "%s", path);
-    pc_snap_call_on_stack(stack + SIDE_STACK, load_on_side_stack);
+    if (field_on_host)
+        load_pending();
+    pc_snap_call_on_stack(stack + SIDE_STACK, load_pending);
 }
 
 /* RPC snapshot {action: "ranges"}: each range's name, address, size and hash (where two runs' hashes differ). */

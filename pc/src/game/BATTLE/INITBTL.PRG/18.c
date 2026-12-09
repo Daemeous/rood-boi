@@ -27,7 +27,12 @@ typedef struct {
 void vs_menu_frameworkInitGameInterface(void*);
 static void vs_field_initializeRoomRuntimeState(void);
 void _initScriptFunctionTable(void);
-static void vs_actors_spawnAshleyWithEquipment(void);
+static void _queueAshleyEquipment(void);
+vs_battle_actor_dat* vs_actors_allocateActorWithEquipment(
+    int slot, int actorId, int blade, int bladeMaterial, int shield, int shieldMaterial,
+    vs_battle_objectData_flags* placement, int flags);
+void vs_actors_registerLoadedActor(vs_battle_actor* actor, int slot, int actorId,
+    int blade, int shield, int flags);
 void vs_actors_actorTextureSlotIds(void);
 
 #pragma vsstring(start)
@@ -354,17 +359,17 @@ static void vs_actors_restoreAshleyRuntimeState(void)
     vs_battle_cameraCurrentSpherical.initialDistance = s1->cameraDistance;
 }
 
-static void vs_actors_spawnAshleyWithEquipment(void)
-{
-    int i;
-    int bladeIndex;
-    int shieldIndex;
-    int j;
-    int shieldWepId;
-    int bladeWepId;
-    int bladeMaterial;
-    int shieldMaterial;
+static vs_battle_actor* _ashleyPendingActor;
+static int _ashleyBladeIndex;
+static int _ashleyShieldIndex;
+static int _ashleyBladeWepId;
+static int _ashleyShieldWepId;
+static int _ashleyRegistered;
 
+static void _queueAshleyEquipment(void)
+{
+    int bladeMaterial = 0;
+    int shieldMaterial = 0;
     vs_battle_objectData_flags sp20;
 
     sp20.unk0_0 = 4;
@@ -372,37 +377,48 @@ static void vs_actors_spawnAshleyWithEquipment(void)
     sp20.unk0_8 = 0;
     sp20.unk0_24 = 128;
 
-    bladeWepId = 0;
-    bladeIndex = 0;
+    _ashleyBladeWepId = 0;
+    _ashleyBladeIndex = 0;
 
-    for (i = 0; i < 8; ++i) {
+    for (int i = 0; i < 8; ++i) {
         if (vs_main_inventory.weapons[i].isEquipped != 0) {
-            bladeIndex = i + 1;
-            bladeWepId =
+            _ashleyBladeIndex = i + 1;
+            _ashleyBladeWepId =
                 vs_main_inventory.blades[vs_main_inventory.weapons[i].blade - 1].wepId;
             bladeMaterial =
                 vs_main_inventory.blades[vs_main_inventory.weapons[i].blade - 1].material;
         }
     }
 
-    shieldWepId = 0;
-    shieldIndex = 0;
+    _ashleyShieldWepId = 0;
+    _ashleyShieldIndex = 0;
 
-    for (i = 0; i < 8; ++i) {
+    for (int i = 0; i < 8; ++i) {
         if (vs_main_inventory.shields[i].isEquipped != 0) {
-            shieldIndex = i + 1;
-            shieldWepId = vs_main_inventory.shields[i].base.wepId;
+            _ashleyShieldIndex = i + 1;
+            _ashleyShieldWepId = vs_main_inventory.shields[i].base.wepId;
             shieldMaterial = vs_main_inventory.shields[i].base.material;
         }
     }
 
-    vs_battle_characterState = vs_actors_createActorWithEquipment(
-        0, 0, bladeWepId, bladeMaterial, shieldWepId, shieldMaterial, &sp20, 0);
+    _ashleyPendingActor = (vs_battle_actor*)vs_actors_allocateActorWithEquipment(
+        0, 0, _ashleyBladeWepId, bladeMaterial, _ashleyShieldWepId, shieldMaterial, &sp20, 0);
+    _ashleyRegistered = 0;
+}
 
+static void _registerAshleyEquipment(void)
+{
+    int i;
+    int j;
+
+    if (_ashleyPendingActor != NULL)
+        vs_actors_registerLoadedActor(_ashleyPendingActor, 0, 0, _ashleyBladeWepId, _ashleyShieldWepId, 0);
+    vs_battle_characterState = _ashleyPendingActor;
+    _ashleyPendingActor = NULL;
     vs_actors_initializeActorFromTemplate(0, &vs_actors_ashleyInitialLoadout, 0x10, 0, 0x80, 0);
-    if (bladeIndex != 0) {
+    if (_ashleyBladeIndex != 0) {
         vs_battle_applyWeapon(&vs_battle_actorStats(vs_battle_characterState)->weapon,
-            &vs_main_inventory.weapons[bladeIndex - 1]);
+            &vs_main_inventory.weapons[_ashleyBladeIndex - 1]);
     } else {
         vs_battle_applyWeapon(&vs_battle_actorStats(vs_battle_characterState)->weapon, NULL);
     }
@@ -420,9 +436,9 @@ static void vs_actors_spawnAshleyWithEquipment(void)
         vs_battle_actorStats(vs_battle_characterState)->weapon.range.attackShapeAngle;
     vs_battle_actorStats(vs_battle_characterState)->currentAttackShape = 1;
 
-    if (shieldIndex != 0) {
+    if (_ashleyShieldIndex != 0) {
         vs_battle_applyShield(&vs_battle_actorStats(vs_battle_characterState)->shield,
-            &vs_main_inventory.shields[shieldIndex - 1]);
+            &vs_main_inventory.shields[_ashleyShieldIndex - 1]);
     } else {
         vs_battle_applyShield(&vs_battle_actorStats(vs_battle_characterState)->shield, NULL);
     }
@@ -457,10 +473,6 @@ static void vs_actors_spawnAshleyWithEquipment(void)
 
     func_800F9AB0();
 
-    while (func_800F9AB8() != 0) {
-        vs_battle_processObjectDataQueue();
-        vs_main_gametimeUpdate(0);
-    }
 }
 
 static void _initTransitionState(void)
@@ -547,12 +559,30 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
         vs_battle_actors[i] = NULL;
     }
 
-    vs_actors_spawnAshleyWithEquipment();
+    _queueAshleyEquipment();
+}
+
+int vs_boot_stepAshleyEquipment(void)
+{
+    if (!_ashleyRegistered) {
+        if (_ashleyPendingActor != NULL && vs_battle_getEmptyObjectDataSlot() != 0) {
+            vs_battle_processObjectDataQueue();
+            return 0;
+        }
+        _registerAshleyEquipment();
+        _ashleyRegistered = 1;
+    }
+    if (func_800F9AB8() != 0) {
+        vs_battle_processObjectDataQueue();
+        return 0;
+    }
+
     vs_battle_actionState = vs_main_allocHeapR(0x2C10);
     vs_main_bzero(vs_battle_actionState, 0x2C10);
     vs_field_isFieldRenderingEnabled = 1;
     D_800F18F4 = 0;
     vs_render_configureFieldDisplay(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
+    return 1;
 }
 
 static void vs_field_initializeRoomRuntimeState(void)

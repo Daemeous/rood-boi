@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise room publication while async Vulkan presents are in flight."""
 import argparse
+import json
 import os
 import pathlib
 import sys
@@ -67,9 +68,11 @@ def main():
         writes = menu.writes()
         menu.press("circle", settle=4)
         menu.wait(lambda: menu.writes() > writes, "native save written")
-        saved = saves / "slot1" / f"{save_name(2)}.rsav"
+        saved = saves / "slot1" / f"{save_name(2)}.json"
         menu.wait(saved.exists, "native save committed after the temporary write")
-        require(saved.read_bytes().startswith(b"RSAV"), "the save menu wrote a new native save")
+        document = json.loads(saved.read_bytes())
+        require(document["version"] == 1 and isinstance(document["state"], dict)
+                and isinstance(document["storage"], dict), "the save menu wrote a new native JSON save")
         game.run(30)
         menu.press("circle", settle=10)
         menu.back_out()

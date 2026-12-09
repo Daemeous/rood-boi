@@ -8,7 +8,6 @@
 #include <libgpu.h>
 #include <libetc.h>
 #include <libpad.h>
-#include "pad_input.h"
 #include "host_format.h"
 #include "upload_mode.h"
 extern void pc_log(const char*);
@@ -29,8 +28,6 @@ extern void pc_tick(void);
 #pragma weak pc_audio_set_tick
 #pragma weak pc_audio_enable_tick
 extern int vs_core_elapsedFrameCounterTicks(void);
-extern unsigned pc_window_buttons(void);
-extern int pc_window_enabled;
 static unsigned int rng = 1;
 /* vs_main_setDisplayOn(0) blanks the display until vs_main_setDisplayOn(1): the PS1 shows
  * black, not VRAM, while the game loads or rebuilds its frame buffers
@@ -95,18 +92,27 @@ int pc_frame_read(RECT* r, u_long* p)
     pc_vram_transfer(r->x, r->y, r->w, r->h, p, 0);
     return 0;
 }
+/* This return site lives with the pinned game code, so a saved game can
+ * still complete after an engine-only relink. */
+extern void vs_main_exec(void) __attribute__((weak));
+extern void pc_snapshot_game_finished(void) __attribute__((weak, noreturn));
+void pc_game_exec(void)
+{
+    if (vs_main_exec)
+        vs_main_exec();
+    if (pc_snapshot_game_finished)
+        pc_snapshot_game_finished();
+}
 static int ticks;
-/* The pad snapshot (pad_input.h): the game's own data, written here at each vblank; its rumble goes to the gamepad's motors. */
-extern vs_main_PadInput vs_main_padInput[2] __attribute__((weak));
-extern void pc_controller_rumble(int small, int large) __attribute__((weak)); /* boot_gamepad.c */
 /* snapshot.c: pc_tick through the vsync boundary, where a save state cuts
  * the stack (the game's frames below, the host's above). Weak: the GTE probe
  * links this unit with its own pc_tick. */
 extern void pc_vsync_boundary(void) __attribute__((weak));
-/* Advance the frame clock, present the field and sample the controller. */
+/* Advance the game field clock and enter the host field step. */
 static int pc_load_trace_on(void);
 static void pc_load_slow_check(void);
-void pc_vblank_wait(void)
+/* Keep the save-state return site in this game frame. */
+__attribute__((noinline, optimize("no-optimize-sibling-calls"))) void pc_vblank_wait(void)
 {
     if (pc_load_trace_on())
         pc_load_slow_check();
@@ -115,17 +121,6 @@ void pc_vblank_wait(void)
         pc_vsync_boundary();
     else
         pc_tick();
-    if (vs_main_padInput) {
-        vs_main_PadInput* pad = &vs_main_padInput[0];
-        pad->connected = pc_window_enabled != 0;
-        if (pad->connected) {
-            pad->buttons = (unsigned short)pc_window_buttons();
-            pad->lStickX = pad->lStickY = pad->rStickX = pad->rStickY = 128; /* the digital pad: the sticks are the host's (T20a) */
-            pad->analog = 0;
-        }
-        if (pc_controller_rumble)
-            pc_controller_rumble(pad->smallMotor, pad->largeMotor);
-    }
 }
 /* ROOD_LOAD_TRACE=1: "[load] <label> tick=<vsyncs> ms=<since the first mark>" at the marks the game's load paths place (main.c). */
 /* read once at load of the program: the game's frames call pc_load_mark often, and a first-call getenv would leave a host return address

@@ -1,39 +1,34 @@
 //! Frame end for the battle overlay: flips the frame buffer, reads the pads, presents the frame and flushes text (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
-const gte = common.gte;
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
-/// orig: vs_render_presentFieldFrame (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Ends a battle frame: swaps the buffers, holds on pause while polling pads, then draws the ordering table.
-pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
+pub fn prepare() void {
     v.g.vs_main_frameBuf().* = @intFromBool(v.g.vs_main_frameBuf().* == 0);
     _ = c.vs_main_getRand(0);
-    gte.setProjectionOrigin(160, 112);
-    const ret: c_int = c.vs_main_gametimeUpdate(v.g.vs_gametime_tickspeed().*);
-    if (v.g.vs_render_isFrameStepPaused().* != 0) {
-        const state = v.g.vs_main_buttonsState();
-        const prev = v.g.vs_main_buttonsPreviousState();
-        while (true) {
-            _ = c.vs_main_gametimeUpdate(2);
-            state.* = psx.conv(i32, psx.conv(u16, c.vs_main_readPad(0)));
-            const pad1: c_int = c.vs_main_readPad(1);
-            state.* |= pad1 << 16;
-            c.vs_main_padConnect(0);
-            c.vs_main_padConnect(1);
-            v.g.vs_main_buttonsPressed().all = @bitCast(~prev.* & state.*);
-            const temp_a0: c_uint = v.g.vs_main_buttonsPressed().all >> 16;
-            v.g.vs_main_buttonsReleased().* = prev.* & ~state.*;
-            prev.* = state.*;
-            if ((temp_a0 & 0x800) != 0) {
-                v.g.vs_render_isFrameStepPaused().* ^= 1;
-            }
-            if ((temp_a0 & 0x100) != 0 or v.g.vs_render_isFrameStepPaused().* == 0) {
-                break;
-            }
-        }
+    common.gte.setProjectionOrigin(160, 112);
+}
+
+pub fn stepPausePad() bool {
+    const state = v.g.vs_main_buttonsState();
+    const prev = v.g.vs_main_buttonsPreviousState();
+    state.* = psx.conv(i32, psx.conv(u16, c.vs_main_readPad(0)));
+    const pad1: c_int = c.vs_main_readPad(1);
+    state.* |= pad1 << 16;
+    c.vs_main_padConnect(0);
+    c.vs_main_padConnect(1);
+    v.g.vs_main_buttonsPressed().all = @bitCast(~prev.* & state.*);
+    const temp_a0: c_uint = v.g.vs_main_buttonsPressed().all >> 16;
+    v.g.vs_main_buttonsReleased().* = prev.* & ~state.*;
+    prev.* = state.*;
+    if ((temp_a0 & 0x800) != 0) {
+        v.g.vs_render_isFrameStepPaused().* ^= 1;
     }
+    return (temp_a0 & 0x100) != 0 or v.g.vs_render_isFrameStepPaused().* == 0;
+}
+
+pub fn draw(otag: [*c]c_uint) void {
     c.vs_main_showFrame(v.g.vs_main_frameBuf().*);
     c.vs_main_commitClut();
 
@@ -48,6 +43,19 @@ pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
 
     // ROOD_PC: frame-complete notification to the host.
     c.pc_battle_frame_complete();
+}
 
-    return ret;
+/// orig: vs_render_presentFieldFrame (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
+/// The room teardown draws this frame before it can release the room's buffers.
+pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
+    prepare();
+    const elapsed = c.vs_main_gametimeUpdate(v.g.vs_gametime_tickspeed().*);
+    if (v.g.vs_render_isFrameStepPaused().* != 0) {
+        while (true) {
+            _ = c.vs_main_gametimeUpdate(2);
+            if (stepPausePad()) break;
+        }
+    }
+    draw(otag);
+    return elapsed;
 }

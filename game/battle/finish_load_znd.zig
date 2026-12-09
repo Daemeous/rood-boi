@@ -3,22 +3,39 @@ const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
-/// orig: _finishLoadZnd (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Queues zone file `id` unless one is queued, waits for it, frees its queue slot, hands its enemies, textures and
-/// map list to their loaders, frees it, and switches the music to the zone's (when the music is on, vs_audio_zoneMusicSwitchEnabled).
-pub fn finishLoadZnd(id: c_int) callconv(.c) void {
+
+fn musicFadeEnabled() bool {
+    return v.g._zoneContext().unk30 != 0;
+}
+
+const pendingMusicId = psx.Global(c_int, "vs_field_pendingZoneMusicId");
+const pendingMusicSlot = psx.Global(c_int, "vs_field_pendingZoneMusicSlot");
+
+pub fn begin(id: c_int) void {
     const zone = v.g._zoneContext();
+    pendingMusicId.ptr().* = 0;
     if (psx.get(zone.zndCdFile) == null) {
         loadZnd(id);
     }
     // ROOD_PC: while the old music fades out under this wait (loadZnd's fade, or the door's earlier one) the waits are heard: on an audio
     // device they stay real vblanks (pc/src/game/SLUS_010.40/main.c pc_room_load_audible).
-    const musicOn = zone.unk30 != 0;
+    const musicOn = musicFadeEnabled();
     const heard = musicOn and c.vs_main_getCurrentMusicId() != psx.at(psx.GlobalMany(u8, "vs_field_zoneMusicIds").ptr(), id).*;
     c.pc_load_mark(if (heard) "znd wait (music fades)" else "znd wait");
     if (heard) c.pc_room_load_audible(1);
-    c.vs_main_cdWait(@ptrCast(psx.get(zone.zndCdFile).?));
-    if (heard) c.pc_room_load_audible(0);
+}
+
+pub fn loaded() bool {
+    return c.vs_main_cdSlotLoaded(@ptrCast(psx.get(v.g._zoneContext().zndCdFile).?)) != 0;
+}
+
+/// orig: _finishLoadZnd (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
+/// Queues zone file `id` unless one is queued, waits for it, frees its queue slot, hands its enemies, textures and
+/// map list to their loaders, frees it, and switches the music to the zone's (when the music is on, vs_audio_zoneMusicSwitchEnabled).
+pub fn finishLoadZnd(_: c_int) callconv(.c) void {
+    const zone = v.g._zoneContext();
+    const musicOn = musicFadeEnabled();
+    c.pc_room_load_audible(0);
     c.pc_load_mark("znd wait done");
     c.vs_main_freeCdQueueSlot(@ptrCast(@alignCast(psx.get(zone.zndCdFile))));
     psx.put(&zone.zndCdFile, null);
@@ -49,14 +66,40 @@ pub fn finishLoadZnd(id: c_int) callconv(.c) void {
             }
             zone.musicSlot = 0;
             if (musicId != 0) {
-                c.vs_main_loadAndWaitSoundSlot(musicId);
-                zone.musicSlot = c.vs_main_loadAndWaitMusicSlot(musicId, 3);
+                pendingMusicId.ptr().* = musicId;
+                pendingMusicSlot.ptr().* = -1;
+                c.vs_main_loadSoundFile(musicId);
+                return;
             }
         }
     }
+    finishZoneMusic(musicId);
+}
+
+fn finishZoneMusic(musicId: c_int) void {
+    const zone = v.g._zoneContext();
     zone.musicId = musicId;
     zone.unk30 = 1;
     zone.unk38 = 0;
+}
+
+pub fn stepMusicLoad() bool {
+    const musicId = pendingMusicId.ptr().*;
+    if (musicId == 0)
+        return true;
+    if (pendingMusicSlot.ptr().* == -1) {
+        if (c.vs_main_processSoundQueue() != 0)
+            return false;
+        pendingMusicSlot.ptr().* = c.vs_main_loadMusicSlot(musicId, 3);
+    }
+    const slot = pendingMusicSlot.ptr().*;
+    if (slot != 0 and c.vs_main_clearMusicLoadSlot(3) != 0)
+        return false;
+
+    v.g._zoneContext().musicSlot = slot;
+    pendingMusicId.ptr().* = 0;
+    finishZoneMusic(musicId);
+    return true;
 }
 
 /// orig: _loadZnd (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
@@ -76,7 +119,7 @@ fn loadZnd(id: c_int) void {
     }
     psx.put(&zone.zndData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
     c.vs_main_cdEnqueuePriority(@ptrCast(@alignCast(psx.get(zone.zndCdFile))), psx.get(zone.zndData));
-    if (zone.unk30 != 0) {
+    if (musicFadeEnabled()) {
         const music: c_int = psx.at(psx.GlobalMany(u8, "vs_field_zoneMusicIds").ptr(), id).*;
         if (c.vs_main_getCurrentMusicId() != music) {
             _ = c.vs_audio_fadeMusicSlotVolume(v.g.vs_main_soundData().currentMusicSlot, 0, 0x78);
