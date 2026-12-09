@@ -688,6 +688,13 @@ def frame_checks(b, check, ground):
     check(m["geom"] == [0, 0] and m["distance"] == 768 and m["pitch"] == 568 and m["yaw"] == m["yaw0"],
           f"pad: Start resets the view ({m['geom']}, {m['distance']}, {m['pitch']}, {m['yaw']} / {m['yaw0']})")
     g.press("select", vsyncs=3, settle=30)
+    # the native map grows to the whole view on a glide that runs on real time (ui_map_draw.cpp): wait for it, not a count of vsyncs
+    for _ in range(24):
+        native = b.map().get("native") or {}
+        r = native.get("rect") or [0, 0, 0, 0]
+        if not native.get("drawn") or (r[0] <= 1 and r[1] <= 1 and r[3] >= 719):
+            break
+        g.run(5)
     m = b.map()
     image = b.image("hidden")
     rail = image[int(400 * sy), int(10 * sx)]
