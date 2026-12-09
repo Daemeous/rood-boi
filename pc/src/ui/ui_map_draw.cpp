@@ -1,6 +1,7 @@
-// Modern menus, the Map frame's chrome (map_frame.h): the game's map screen
-// (MENU5) shows through a cut-out (pc_ui_map_column: its 3D map, markers,
-// labels, the map backdrop and the paling warp); around it, opaque, the
+// Modern menus, the Map frame's chrome (map_frame.h): the map in a cut-out
+// (pc_ui_map_column), drawn natively from the rooms MENU5 publishes
+// (ui_map_render.cpp; the game's own picture shows there while the area is
+// jammed: its paling warp, or before MENU5 has published); around it, opaque, the
 // tabs (Leá Monde lit), a header (area, room, badges), the rail (compass,
 // completion, the area list with the shown area's rooms, the legend) and the
 // prompts. Layout units 960 x 720 (4:3) or 1280 x 720 (16:9); game x, y map to
@@ -20,7 +21,18 @@ extern "C" int pc_gl_view[4];
 extern "C" int pc_present_map_on();
 extern "C" int pc_qol_map_controls; // project_settings.cpp: 0 Modern, 1 Original (map_pad.h)
 
+extern "C" unsigned pc_vsync_count(void) __attribute__((weak));
+
 namespace uidraw {
+
+// ui_map_render.cpp: the map itself, native, and its marks for the legend.
+int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, float x1, float y1, float a, bool labels,
+    double time, float dx, float dy);
+unsigned map_marker_colour(int which, float a);
+void map_padlock(const Frame& f, const ui::Theme& t, float cx, float cy, bool open, float a);
+float map_tag_pill(const Frame& f, const ui::Theme& t, int tag, float x, float y, bool draw, float a);
+const pc_ui_map_geometry* map_geometry();
+
 namespace {
 
 const float PI = 3.14159265f;
@@ -39,22 +51,15 @@ int shown_room = -1, shown_scene = -1;
 
 unsigned rgb(int r, int g, int b, float a = 1) { return fade(0xFF000000u | (b << 16) | (g << 8) | r, a); }
 
-// The game's map colours (4D8.c _renderRoom): rooms' fill and the markers' crosses.
+// The game's map colours (4D8.c _renderRoom): rooms' fill and outline (the
+// markers' are ui_map_render.cpp's map_marker_colour).
 const unsigned ROOM_SELECTED = rgb(0, 128, 64), ROOM_OTHER = rgb(0, 64, 128), EDGE_SELECTED = rgb(0, 255, 128);
-const unsigned EDGE_OTHER = rgb(0, 128, 255), DOOR = rgb(192, 192, 192), WAY_IN = rgb(255, 0, 128);
-const unsigned EXIT = rgb(0, 192, 192), MARK = rgb(160, 160, 0);
+const unsigned EDGE_OTHER = rgb(0, 128, 255);
 
 void cross(const Frame& f, float cx, float cy, float r, unsigned col)
 {
     f.dl->AddLine(f.p(cx - r, cy), f.p(cx + r + 1, cy), col, f.s(2));
     f.dl->AddLine(f.p(cx, cy - r), f.p(cx, cy + r + 1), col, f.s(2));
-}
-
-void padlock(const Frame& f, float cx, float cy, unsigned col)
-{
-    f.dl->AddRectFilled(f.p(cx - 6, cy - 1), f.p(cx + 6, cy + 8), col, f.s(1.5f));
-    f.dl->PathArcTo(f.p(cx, cy - 1), f.s(4), PI, 2 * PI, 10);
-    f.dl->PathStroke(col, 0, f.s(2));
 }
 
 void room_swatch(const Frame& f, float cx, float cy, unsigned fill, unsigned edge)
@@ -275,6 +280,28 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
     Pointer hidden_pointer{};
     hidden_pointer.record = false;
     Pointer& chrome_pointer = hidden ? hidden_pointer : m;
+
+    // the map itself, native (ui_map_render.cpp), from the rooms MENU5 has
+    // just published: on the ground in the cut-out, growing to the whole view
+    // as the chrome hides (drawn before the chrome: its fade is not the map's).
+    // The game's own picture shows through only while the area is jammed (its
+    // warp), and before MENU5 publishes (or while it does not: a stale set).
+    {
+        const pc_ui_map_geometry* geo = map_geometry();
+        unsigned now = pc_vsync_count ? pc_vsync_count() : 0;
+        bool fresh = geo && geo->valid && geo->run == mm.run && now - geo->vsync <= 8;
+        if (fresh && !loading && !closing && !mm.paled && !mm.is_paling) {
+            float open = 1 - chrome;
+            float x0 = cx0 * (1 - open), y0 = cy0 * (1 - open);
+            float x1 = cx1 + (f.W - cx1) * open, y1 = cy1 + (720 - cy1) * open;
+            // MENU5 centres its map at game (144, 136) (_renderMap's geometry
+            // offset), left of the cut-out's centre: moved there, back to the
+            // game's framing as the view opens to the whole picture
+            float dx = ((cx0 + cx1) * 0.5f - (f.W * 0.5f + 3.0f * (144 - 160))) * (1 - open);
+            float dy = ((cy0 + cy1) * 0.5f - 3.0f * 136) * (1 - open);
+            draw_map_native(f, t, x0, y0, x1, y1, 1.0f, !mm.hide_ui && mm.cmd_state != 5, ImGui::GetTime(), dx, dy);
+        }
+    }
     int chrome_first = f.dl->VtxBuffer.Size;
     unsigned solid = t.ground | 0xFF000000u;
 
@@ -520,13 +547,14 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
         ly += 18;
         // (4D8.c _renderRoom's markers: grey door, magenta (blinking) the
         // door Ashley came in by, cyan an exit to another area with its tag,
-        // yellow a marked spot (the SAVE tag and the others cycling there),
-        // the padlock a locked door (func_80107630))
+        // yellow a marked spot (its tags: cycled by the game, side by side on
+        // the native map, which reads them itself), the padlock a locked door
+        // (func_80107630), Ashley's mark in the room she is in)
         struct Entry {
             int kind;
             const char* what;
         } entries[] = {{0, "Room shown"}, {1, "Other room"}, {2, "Door"}, {3, "Way in"}, {5, "Other area"},
-            {6, "Marked spot"}, {4, "Locked door"}};
+            {6, "Marked spot"}, {4, "Locked door"}, {7, "Ashley"}};
         const int entry_count = (int)(sizeof entries / sizeof entries[0]);
         for (int i = 0; i < entry_count; ++i) {
             float ex = lx + (L.wide ? 0 : (i % 2) * colw), ey = ly + (L.wide ? i * 30 : (i / 2) * 22);
@@ -534,11 +562,12 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
             switch (entries[i].kind) {
             case 0: room_swatch(f, icx, icy, fade(ROOM_SELECTED, a), fade(EDGE_SELECTED, a)); break;
             case 1: room_swatch(f, icx, icy, fade(ROOM_OTHER, a), fade(EDGE_OTHER, a)); break;
-            case 2: cross(f, icx, icy, 4, fade(DOOR, a)); break;
-            case 3: cross(f, icx, icy, 4, fade(WAY_IN, a)); break;
-            case 4: padlock(f, icx, icy, fade(t.ash, a)); break;
-            case 5: cross(f, icx, icy, 4, fade(EXIT, a)); break;
-            case 6: cross(f, icx, icy, 4, fade(MARK, a)); break;
+            case 2: cross(f, icx, icy, 4, map_marker_colour(PC_UI_MAP_MARK_DOOR, a)); break;
+            case 3: cross(f, icx, icy, 4, map_marker_colour(PC_UI_MAP_MARK_ENTERED, a)); break;
+            case 4: map_padlock(f, t, icx, icy - 2, false, a); break;
+            case 5: cross(f, icx, icy, 4, map_marker_colour(PC_UI_MAP_MARK_EXIT, a)); break;
+            case 6: cross(f, icx, icy, 4, map_marker_colour(PC_UI_MAP_MARK_SPOT, a)); break;
+            case 7: map_tag_pill(f, t, PC_UI_MAP_TAG_ASHLEY, icx - 8, icy + 8, true, a); break;
             }
             text(f, fonts.name, 13, ex + 24, ey + 1, fade(t.ash, a), entries[i].what);
         }

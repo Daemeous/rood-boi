@@ -70,6 +70,7 @@ static int pick;             /* an area row clicked: the list confirms that scen
 static int ready;            /* the list's rows still sliding in: the pad is not read (58EC.c case 16) */
 
 static unsigned now(void) { return pc_vsync_count ? pc_vsync_count() : 0; }
+static void geo_forget(void); /* the native render's geometry (the end of this file) */
 
 static void zero(void* p, unsigned n)
 {
@@ -147,6 +148,7 @@ void pc_ui_map_arm(void)
     pending_tab = -1;
     pick = ready = 0;
     pc_ui_map_reset_mailbox();
+    geo_forget();
     fill_areas(m);
 }
 
@@ -166,6 +168,7 @@ int pc_ui_map_end(void)
         return -1;
     zero(m, sizeof *m);
     pc_ui_map_reset_mailbox();
+    geo_forget();
     pending_tab = -1;
     pick = ready = 0;
     return t;
@@ -542,4 +545,175 @@ int pc_ui_map_pad(int cmd, short* pitch, short* yaw, int* distance, int* gx, int
     *pitch = (short)pad_view.pitch, *yaw = (short)pad_view.yaw, *distance = pad_view.distance;
     *gx = pad_view.gx, *gy = pad_view.gy;
     return cmd;
+}
+
+/* The map's geometry for the native render (map_frame.h): MENU5's rooms as
+ * its _renderRoom reads them, built into one set while _renderMap runs and
+ * published whole at its end (the drawing reads the last two published). */
+static pc_ui_map_geometry geo_sets[3];
+static int geo_shown; /* the published set's index */
+static int geo_building;
+
+static pc_ui_map_geometry* geo_next(void) { return &geo_sets[(geo_shown + 1) % 3]; }
+
+const pc_ui_map_geometry* pc_ui_map_geometry_state(void) { return &geo_sets[geo_shown]; }
+
+const pc_ui_map_geometry* pc_ui_map_geometry_previous(void)
+{
+    const pc_ui_map_geometry* now = &geo_sets[geo_shown];
+    const pc_ui_map_geometry* prev = &geo_sets[(geo_shown + 2) % 3];
+    return now->valid && prev->valid && prev->run == now->run && prev->serial == now->serial - 1 ? prev : 0;
+}
+
+/* A new frame, the frame's end, a reset: nothing published. */
+static void geo_forget(void)
+{
+    geo_sets[0].valid = geo_sets[1].valid = geo_sets[2].valid = 0;
+    geo_building = 0;
+}
+
+void pc_ui_map_frame_view(const short rot[3][3], const int t[3], int ofx, int ofy, int h, int dqa, int dqb, int room,
+    int is_current_scene, int epoch)
+{
+    pc_ui_map_geometry* g = geo_next();
+    pc_ui_map_model* m = pc_ui_map_state();
+    int i, j;
+    if (!m->framed)
+        return;
+    g->valid = 0;
+    for (i = 0; i < 3; ++i) {
+        for (j = 0; j < 3; ++j)
+            g->rot[i][j] = rot[i][j];
+        g->t[i] = t[i];
+    }
+    g->ofx = ofx, g->ofy = ofy, g->h = h, g->dqa = dqa, g->dqb = dqb;
+    g->run = m->run;
+    g->room = room;
+    g->is_current_scene = is_current_scene;
+    g->epoch = epoch;
+    g->room_count = g->vertex_count = g->face_count = g->line_count = g->mark_count = 0;
+    g->overflow = 0;
+    geo_building = 1;
+}
+
+static int rd32(const unsigned char* p) { return (int)(p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24)); }
+
+/* A room's data (4D8.c _renderRoom's walk): the vertex count and SVECTORs
+ * (8 bytes), then four lists of 4-byte records each after its count:
+ * triangles (3 vertex bytes), quads (4, around the face), the outline's
+ * edges (2) and the thin lines (2); the points follow (pc_ui_map_frame_mark). */
+void pc_ui_map_frame_room(int room, const void* data)
+{
+    pc_ui_map_geometry* g = geo_next();
+    const unsigned char* p = data;
+    pc_ui_map_geo_room* r;
+    int nv, n, i, k, base, list;
+    if (!geo_building || !p)
+        return;
+    nv = rd32(p);
+    p += 4;
+    /* (the game's draw does not take a room past its 256 projected vertices) */
+    if (nv <= 0 || nv > 256 || g->room_count >= PC_UI_MAP_ROOMS || g->vertex_count + nv > PC_UI_MAP_GEO_VERTICES) {
+        g->overflow |= nv > 0;
+        return;
+    }
+    r = &g->rooms[g->room_count];
+    r->room = room;
+    base = r->vertex_first = g->vertex_count;
+    r->vertex_count = nv;
+    for (i = 0; i < nv; ++i, p += 8) {
+        const short* v = (const short*)p;
+        g->vertices[base + i][0] = v[0], g->vertices[base + i][1] = v[1], g->vertices[base + i][2] = v[2];
+    }
+    r->face_first = g->face_count, r->face_count = 0;
+    for (list = 0; list < 2; ++list) { /* triangles, quads */
+        int corners = list == 0 ? 3 : 4;
+        n = rd32(p);
+        p += 4;
+        for (i = 0; i < n; ++i, p += 4) {
+            pc_ui_map_geo_face* f;
+            int bad = 0;
+            for (k = 0; k < corners; ++k)
+                bad |= p[k] >= nv;
+            if (bad)
+                continue;
+            if (g->face_count >= PC_UI_MAP_GEO_FACES) {
+                g->overflow = 1;
+                continue;
+            }
+            f = &g->faces[g->face_count++];
+            for (k = 0; k < 4; ++k)
+                f->v[k] = (unsigned short)(base + (k < corners ? p[k] : 0));
+            f->count = corners;
+            f->room = g->room_count;
+            ++r->face_count;
+        }
+    }
+    for (list = 0; list < 2; ++list) { /* the outline's edges, the thin lines */
+        int first = g->line_count, count = 0;
+        n = rd32(p);
+        p += 4;
+        for (i = 0; i < n; ++i, p += 4) {
+            pc_ui_map_geo_line* l;
+            if (p[0] >= nv || p[1] >= nv)
+                continue;
+            if (g->line_count >= PC_UI_MAP_GEO_LINES) {
+                g->overflow = 1;
+                continue;
+            }
+            l = &g->lines[g->line_count++];
+            l->a = (unsigned short)(base + p[0]), l->b = (unsigned short)(base + p[1]);
+            l->room = g->room_count;
+            ++count;
+        }
+        if (list == 0)
+            r->edge_first = first, r->edge_count = count;
+        else
+            r->line_first = first, r->line_count = count;
+    }
+    g->vertex_count += nv;
+    ++g->room_count;
+}
+
+void pc_ui_map_frame_mark(int room, int vertex, int kind, const int* tags, int tag_count, int lock_open,
+    const void* label)
+{
+    pc_ui_map_geometry* g = geo_next();
+    const pc_ui_map_geo_room* r = 0;
+    pc_ui_map_geo_mark* k;
+    int i;
+    if (!geo_building)
+        return;
+    for (i = g->room_count - 1; i >= 0; --i)
+        if (g->rooms[i].room == room) {
+            r = &g->rooms[i];
+            break;
+        }
+    if (!r || vertex < 0 || vertex >= r->vertex_count)
+        return;
+    if (g->mark_count >= PC_UI_MAP_GEO_MARKS) {
+        g->overflow = 1;
+        return;
+    }
+    k = &g->marks[g->mark_count++];
+    k->room = room;
+    k->vertex = r->vertex_first + vertex;
+    k->kind = kind;
+    k->tag_count = tag_count < 0 ? 0 : tag_count > 5 ? 5 : tag_count;
+    for (i = 0; i < k->tag_count; ++i)
+        k->tags[i] = tags[i];
+    k->lock_open = lock_open;
+    decode(label, 64, k->label);
+}
+
+void pc_ui_map_frame_view_end(void)
+{
+    pc_ui_map_geometry* g = geo_next();
+    if (!geo_building)
+        return;
+    geo_building = 0;
+    g->valid = 1;
+    g->vsync = now();
+    g->serial = geo_sets[geo_shown].serial + 1;
+    geo_shown = (geo_shown + 1) % 3;
 }

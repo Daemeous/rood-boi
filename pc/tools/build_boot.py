@@ -1571,6 +1571,7 @@ for source in [
     root / "pc/src/ui/ui_loot_draw.cpp",
     root / "pc/src/ui/ui_map.cpp",
     root / "pc/src/ui/ui_map_draw.cpp",
+    root / "pc/src/ui/ui_map_render.cpp",
     root / "pc/src/ui/ui_data.cpp",
     root / "pc/src/ui/ui_data_draw.cpp",
     root / "pc/src/ui/ui_container.cpp",
