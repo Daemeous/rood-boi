@@ -552,6 +552,11 @@ def compile_zig(name, modules, root_name, overlay=None, win_modules=None):
     obj = out / f"{name}.o"
     if not coff:
         build_zig_object(ZIG_ELF, modules, root_name, obj)
+    elif not engine_library:
+        # --coff (a Windows host): an ELF copy as well, never linked, only for the data imports' types
+        # (lp64_native_imports reads DWARF; a Zig COFF object carries CodeView, so the imports only the
+        # Zig declares had no types and stayed pinned). Zig cross-compiles it from the COFF twin's modules.
+        build_zig_object(ZIG_ELF, win_modules or modules, root_name, obj)
     if win:
         build_zig_object(ZIG_COFF, win_modules or modules, root_name, twin(obj))
     check_zig_object(obj, overlay)
@@ -1389,14 +1394,16 @@ if ZIG:
             {name: [path, deps] for name, (path, deps) in generated.get(owned_overlay, {}).items()}, indent=1))
     for owned_overlay in sorted({s.overlay for s in active.subsystems}):
         extra = generated.get(owned_overlay, {})
+        win_extra = win_generated.get(owned_overlay, {})
         modules = {
-            "root": (f"game/{owned_overlay}/root.zig", ["common", "ownership", "assets", *sorted(extra)]),
+            # (--coff, a Windows host: the c_ modules exist only for the COFF twin, but root must still depend on them,
+            # or zig refuses them as "declared but not used")
+            "root": (f"game/{owned_overlay}/root.zig", ["common", "ownership", "assets", *sorted(set(extra) | set(win_extra))]),
             "common": ("game/common/common.zig", []),
             "ownership": (str(ownership_module), []),
             "assets": (str(assets_module), []),
             **extra,
         }
-        win_extra = win_generated.get(owned_overlay, {})
         win_modules = dict(modules, **win_extra)
         if engine_library:
             wrapper = out / (owned_overlay + "_host.zig")
@@ -2079,13 +2086,15 @@ def lp64_native_imports():
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="import_types", dir=out))
     def query_types(item):
         obj, names = item
-        key = result_cache.key(["import_types-v2", query_tool("gdb"), *names], [aobj(obj), root / "pc/tools/import_types.py"])
+        # (on a Windows host the Zig's types come from its ELF copy: compile_zig)
+        typed = obj if coff and is_zig(obj) and pathlib.Path(obj).exists() else aobj(obj)
+        key = result_cache.key(["import_types-v2", query_tool("gdb"), *names], [typed, root / "pc/tools/import_types.py"])
         cached = result_cache.get(key)
         if cached is not None:
             return obj, json.loads(cached)
         request, reply = scratch / (obj.stem + ".in.json"), scratch / (obj.stem + ".out.json")
         request.write_text(json.dumps(names))
-        subprocess.run(["gdb", "-batch", "-nx", "-iex", "set auto-load off", str(aobj(obj)), "-ex",
+        subprocess.run(["gdb", "-batch", "-nx", "-iex", "set auto-load off", str(typed), "-ex",
                         f"python import sys; sys.argv = ['import_types', {str(request)!r}, {str(reply)!r}]",
                         "-x", str(root / "pc/tools/import_types.py")],
                        cwd=root, check=True, capture_output=True)
@@ -2248,7 +2257,7 @@ def lp64_native_imports():
         if is_zig(obj):
             return set()  # Zig's source is analysed below.
         return set(json.loads(result_cache.remember(
-            ["address-taken-v1", query_tool("objdump")], [aobj(obj)],
+            ["address-taken-v2", query_tool("objdump")], [aobj(obj)],
             lambda: json.dumps(sorted(scan_address_taken(obj))).encode())))
 
     def scan_address_taken(obj):
@@ -2267,10 +2276,11 @@ def lp64_native_imports():
             if label:
                 function = label.group(1)
                 continue
-            relocation = re.match(r"\s+[0-9a-f]+:\s+(R_X86_64_\w+)\s+([\w.]+)", line)
+            # (ELF names its relocations R_X86_64_*, COFF IMAGE_REL_AMD64_*: a Windows host's objects are COFF)
+            relocation = re.match(r"\s+[0-9a-f]+:\s+(R_X86_64_\w+|IMAGE_REL_AMD64_\w+)\s+([\w.]+)", line)
             if relocation:
-                if function != "pc_views_keep" and (relocation.group(1) != "R_X86_64_PC32"
-                                                                or instruction.startswith("lea")):
+                pc_relative = relocation.group(1) == "R_X86_64_PC32" or relocation.group(1).startswith("IMAGE_REL_AMD64_REL32")
+                if function != "pc_views_keep" and (not pc_relative or instruction.startswith("lea")):
                     taken.add(relocation.group(2))
                 continue
             instruction = line.split("\t", 1)[1].strip() if "\t" in line else ""
@@ -2280,7 +2290,7 @@ def lp64_native_imports():
             if header:
                 section = header.group(1)
                 continue
-            relocation = re.match(r"[0-9a-f]+\s+R_X86_64_\w+\s+([\w.]+)", line)
+            relocation = re.match(r"[0-9a-f]+\s+(?:R_X86_64|IMAGE_REL_AMD64)_\w+\s+([\w.]+)", line)
             if relocation and not section.startswith(".text"):
                 taken.add(relocation.group(1))
         return taken

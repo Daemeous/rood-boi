@@ -3564,7 +3564,7 @@ static void handle_method(int fd, const char* request)
         if (pc_lighting_sync)
             pc_lighting_sync(); /* a loaded preset applies now */
         const char* path = pc_settings_path();
-        int used = snprintf(result, sizeof result, "{\"status\":\"%s\",\"path\":\"%s\"", pc_settings_status(),
+        int used = snprintf(result, sizeof result, "{\"status\":\"%s\",\"path\":\"%s\"", json_str(pc_settings_status()),
             json_str(path));
         if (params && string_value(member(params, "get"), key, sizeof key)) {
             char line[1024];
