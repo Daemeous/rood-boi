@@ -62,6 +62,27 @@ static inline int pc_replace_file(const char* temp, const char* path)
 #endif
 }
 
+/* A change stamp for a file: its modification time in ns plus its size, 0
+ * when it is missing. On Windows stat() runs a directory search per call
+ * (FindFirstFile), several times slower than reading the attributes, and the
+ * renderer looks at hundreds of files (materials::poll). */
+static inline long long pc_file_stamp(const char* path)
+{
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &a))
+        return 0;
+    long long t = (long long)(((unsigned long long)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime);
+    long long size = (long long)(((unsigned long long)a.nFileSizeHigh << 32) | a.nFileSizeLow);
+    return (t - 116444736000000000LL) * 100 + size; /* 100 ns ticks since 1601 -> ns since 1970 */
+#else
+    struct stat st;
+    if (stat(path, &st))
+        return 0;
+    return PC_MTIME_NS(st) + st.st_size;
+#endif
+}
+
 /* Calls write(f) and returns what it wrote, malloc'd (*size bytes, plus a
  * NUL), or NULL. */
 static inline char* pc_capture_file(void (*write)(FILE*), size_t* size)
