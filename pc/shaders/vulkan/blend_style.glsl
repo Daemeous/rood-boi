@@ -12,15 +12,18 @@ vec3 blend_encode(vec3 c)
     return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, greaterThan(c, vec3(0.0031308)));
 }
 
-vec3 blend_composite(vec3 background, vec3 foreground, int mode, vec3 modern, float coverage)
+// A semi-transparent texel's source for the fixed-function blend of a linear-light target (vk_hw.c's linear session: the
+// target holds light there, the pipeline's blend state does the arithmetic). The rgb is the foreground in light, scaled by
+// the style's strength, so the state's factors (one, one: add; reverse subtract; zero, one minus source: darken) are all
+// there is to it; the alpha is the weight of the half blend (the state keeps the target's own alpha).
+vec4 blend_source(vec3 foreground, int mode, vec3 modern, float coverage)
 {
-    vec3 b = blend_decode(background), f = blend_decode(foreground);
+    vec3 f = blend_decode(foreground);
     switch (mode) {
-    case 0: return blend_encode(mix(b, f, modern.x * coverage));
-    case 1: return blend_encode(b + f * (modern.z * coverage));
-    case 2:
-        return blend_encode(modern.y < 0.0 ? b - f * coverage : b * (1.0 - f * (modern.y * coverage)));
-    default: return blend_encode(b + f * (0.25 * modern.z * coverage));
+    case 0: return vec4(f, modern.x * coverage);
+    case 1: return vec4(f * (modern.z * coverage), 1.0);
+    case 2: return vec4(f * ((modern.y < 0.0 ? 1.0 : modern.y) * coverage), 1.0);
+    default: return vec4(f * (0.25 * modern.z * coverage), 1.0);
     }
 }
 #endif

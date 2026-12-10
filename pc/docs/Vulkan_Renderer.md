@@ -203,6 +203,30 @@ each pass into the next of two lit-sized images or, last, the window's
 view. `ROOD_PERF` sections: `draw` (everything before the GI: the VRAM
 target, native lists, MSAA load/resolve), `aa`, `blur`, `downsample`.
 
+### Semi-transparency styles (`blend_style.h`, `blend_style.glsl`, the linear session)
+
+`blend_style` (world) and `blend_style_2d` choose how the PS1's four blend modes (B/2 + F/2, B + F, B - F, B + F/4) are
+drawn: `classic` (fixed-function blending on the target's own values), `alpha`, `opaque`, and the two that blend in
+linear light, `linear` (plain arithmetic) and `modern` (tunable: `blend_modern_half_alpha`, `_sub_strength`,
+`_add_gain`, per-effect overrides such as the save point's through `pc_blend_apply_effect`).
+
+Linear light and fixed-function blending: the target of those styles is a float format (`hdr_target`: its values are
+the encoded colours, above 1 where light adds up), and `blend_decode` / `blend_encode` are not a blend state. So a
+**linear session** (`vk_hw_linear_begin`, vk_hw.c) holds the region a draw lands in as light in a scratch image
+(`blend_background`, `ms_blend_background`): the first draw decodes the 32-pixel tiles it covers (`vk_hw_linear_cover`,
+`linear_decode*.frag`), the draws are made into the scratch image (colour 0; the G-buffer and depth are the target's),
+and when anything else begins a scope or ends one (a hook in `vk_end_rendering` / `vk_begin_rendering`) the tiles are
+encoded back (`linear_encode*.frag`). Inside it the arithmetic is the pipelines' blend state (`blend_state` codes 7-10:
+`VK_BLEND_LINEAR` + half = source alpha, add = one one, subtract = reverse subtract, darken = zero, one minus source
+colour), the shader only scaling its source: the gain, the half-blend weight, the darkening strength and the wall
+occlusion coverage (`blend_source`). Polygons of one draw blend in order, so a run is one draw: no read of the surface
+behind a polygon, no copy of it, and no scope broken per polygon (a spell of 50 effect markers was 340 scopes a frame,
+now about 60; classic is about 45). A multisampled pipeline of these styles shades every sample (`sample_shading`), as
+the shader that read the background per sample always did: the picture is the same to a level or two (with SMAA on, a few single pixels can differ by more where its edge detection flips on that level). A target
+without a float format, or without sample-rate shading when multisampled, draws these styles as classic.
+
+OpenGL has no blend styles (every blend is classic there), so it has no copy path to remove.
+
 ### Ray tracing (`vk_rt.inc`)
 
 The scene is `ptgi.c`'s (the captured room, the frame's characters, weapons

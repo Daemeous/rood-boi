@@ -1488,19 +1488,42 @@ void vk_barrier(void)
     vkCmdPipelineBarrier2(vk_cmd(), &dependency);
 }
 int vk_rendering_open(void) { return rendering; }
+static void (*rendering_hook)(const vk_attachments* next);
+static int in_rendering_hook;
+void vk_set_rendering_hook(void (*hook)(const vk_attachments* next)) { rendering_hook = hook; }
+static void end_scope(void)
+{
+    vkCmdEndRendering(vk_cmd());
+    rendering = 0;
+    vk_barrier();
+}
 void vk_end_rendering(void)
 {
     if (!rendering)
         return;
-    vkCmdEndRendering(vk_cmd());
-    rendering = 0;
-    vk_barrier();
+    if (rendering_hook && !in_rendering_hook) {
+        in_rendering_hook = 1;
+        rendering_hook(NULL); /* (may draw in scopes of its own: they end for real) */
+        in_rendering_hook = 0;
+        if (!rendering)
+            return;
+    }
+    end_scope();
 }
 void vk_begin_rendering(const vk_attachments* a)
 {
     if (rendering && !memcmp(a, &current_attachments, sizeof *a))
         return;
-    vk_end_rendering();
+    if (rendering && rendering_hook && !in_rendering_hook) {
+        /* (the hook may leave a scope of its own open: the one wanted, then, is not begun again) */
+        in_rendering_hook = 1;
+        rendering_hook(a);
+        in_rendering_hook = 0;
+        if (rendering && !memcmp(a, &current_attachments, sizeof *a))
+            return;
+    }
+    if (rendering)
+        end_scope();
     if (vk_checks_on() && !check_rendering(a, __builtin_return_address(0)))
         check_failures++;
     VkRenderingAttachmentInfo colors[5], depth;
@@ -2189,6 +2212,19 @@ static VkPipelineColorBlendAttachmentState blend_state(int blend, unsigned mask)
         s.srcColorBlendFactor = s.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
         s.dstColorBlendFactor = s.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         break;
+    case 7: /* a linear-light target (vk_hw.c's session): B (1 - a) + F a, the target's alpha kept */
+    case 8: /* B + F */
+    case 9: /* B - F */
+    case 10: /* B (1 - F) */
+        s.colorBlendOp = blend == 9 ? VK_BLEND_OP_REVERSE_SUBTRACT : VK_BLEND_OP_ADD;
+        s.alphaBlendOp = VK_BLEND_OP_ADD;
+        s.srcColorBlendFactor = blend == 7 ? VK_BLEND_FACTOR_SRC_ALPHA : blend == 10 ? VK_BLEND_FACTOR_ZERO : VK_BLEND_FACTOR_ONE;
+        s.dstColorBlendFactor = blend == 7 ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+                              : blend == 10 ? VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR
+                                            : VK_BLEND_FACTOR_ONE;
+        s.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        s.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        break;
     default: /* B + F, B - F */
         s.srcColorBlendFactor = s.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         s.dstColorBlendFactor = s.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -2229,7 +2265,9 @@ static VkPipeline create_graphics(const vk_pipeline_desc* d)
         .lineWidth = 1.0f };
     VkPipelineMultisampleStateCreateInfo multisample = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .rasterizationSamples = d->samples > 1 ? (VkSampleCountFlagBits)d->samples : VK_SAMPLE_COUNT_1_BIT };
+        .rasterizationSamples = d->samples > 1 ? (VkSampleCountFlagBits)d->samples : VK_SAMPLE_COUNT_1_BIT,
+        .sampleShadingEnable = d->sample_shading && d->samples > 1 && vk.sample_rate_shading,
+        .minSampleShading = 1.0f };
     /* Every sample at the pixel centre: coverage and depth as single-sampled. */
     VkSampleLocationEXT centres[16];
     for (int i = 0; i < 16; i++)

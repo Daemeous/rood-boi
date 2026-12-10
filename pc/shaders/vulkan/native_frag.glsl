@@ -21,13 +21,11 @@ layout(binding = 6) uniform usampler2D emissive_map; // emissive texels' slot ma
 layout(binding = 10) uniform usampler2D variant_map; // materials by object: variant records and cells (variant_texel)
 // MSAA (native_ms.frag): the surfaces' depth read from multisampled twins, sample 0.
 #ifdef SURFACE_MS
-layout(binding = 13) uniform sampler2DMS blend_background;
 layout(binding = 3) uniform sampler2DMS surface_depth;
 layout(binding = 4) uniform sampler2DMS surface_before;
 layout(binding = 8) uniform sampler2DMS room_key;
 layout(binding = 9) uniform sampler2DMS room_only;
 #else
-layout(binding = 13) uniform sampler2D blend_background;
 layout(binding = 3) uniform sampler2D surface_depth;
 layout(binding = 4) uniform sampler2D surface_before; // the native surfaces' depth before this list
 // The room list in PS1 order (vk_render.inc vk_draw_room_ordered): the order
@@ -155,7 +153,7 @@ bool variant_texel(uint variant, uint u, uint v, uint win, out vec4 material, ou
     return true;
 }
 #include "blend_style.glsl"
-void main() {
+void render() {
     // The editor's cutaway: inside the cone from the eye to the focus (its
     // radius at the focus cut_focus.w: a circle of constant size on screen),
     // a ghost out to 3/4 of the radius (cut_scale.w of its pixels kept, and
@@ -363,20 +361,14 @@ void main() {
         return;
     }
     color = vec4(c, float(mask));
-    if (u.composite_mode != 0) {
-        ivec2 pixel = ivec2(gl_FragCoord.xy);
-#ifdef BLEND_PER_SAMPLE
-        vec4 b = texelFetch(blend_background, pixel, gl_SampleID);
-#else
-        vec4 b = texelFetch(blend_background, pixel, 0);
-#endif
+    if (u.composite_mode >= 1 && u.composite_mode <= 4) {
         float coverage = 1.0;
         if (u.sub_strength >= 0.0 && u.composite_mode == 1 && u.surface_test == 3) {
+            ivec2 pixel = ivec2(gl_FragCoord.xy);
             float wall = texelFetch(surface_depth, pixel, 0).r * 65536.0;
             coverage = smoothstep(0.0, 8.0, wall - v_z);
         }
-        color = vec4(blend_composite(b.rgb, c, u.composite_mode - 1,
-            vec3(u.half_alpha, u.sub_strength, u.add_gain), coverage), b.a);
+        color = blend_source(c, u.composite_mode - 1, vec3(u.half_alpha, u.sub_strength, u.add_gain), coverage);
     }
     normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : u.surface);
     albedo_out = vec4(albedo, 1.0);
@@ -406,3 +398,10 @@ void main() {
     gl_FragDepth = u.room_order != 0 ? float(v_order) / 16777215.0 : u.layer_slack == 2 ? tested : depth;
 }
 #endif
+// composite_mode 1..4: a semi-transparent texel's source for the fixed-function blend (blend_source); 5: a texel drawn into
+// the linear target as it is (opaque, or the surface a blend is drawn over): its light.
+void main() {
+    render();
+    if (u.composite_mode == 5)
+        color.rgb = blend_decode(color.rgb);
+}

@@ -47,11 +47,26 @@ typedef struct {
 } vk_hw_state;
 extern vk_hw_state vk_hw;
 VkFormat vk_hw_color_format(void);
-int vk_hw_prepare_blend_background(unsigned fbo);
-VkImageView vk_hw_blend_view(int ms, int composite);
-void vk_hw_copy_blend_background(unsigned fbo, const int* clip);
-/* The same without beginning the drawing again: several rectangles can be kept, then one begin. */
-void vk_hw_snapshot_blend_background(unsigned fbo, const int* clip);
+/* Blend pipelines: [0..3] the PS1's modes as fixed-function blending on the target's own values; [4..7] on a linear-light
+ * target (the linear session below): half (source alpha), add, subtract, darken (zero, one minus source). */
+#define VK_BLEND_PIPELINES 8
+#define VK_BLEND_LINEAR 4
+/* The vk_pipeline_desc blend of pipeline m (vk_core.c blend_state). */
+static inline int vk_blend_code(int m) { return m < VK_BLEND_LINEAR ? m : m + 3; }
+/* The linear pipeline of a PS1 blend mode (0..3); a negative `sub_strength` subtracts, else darkens. */
+static inline int vk_linear_pipeline(int mode, float sub_strength)
+{
+    return VK_BLEND_LINEAR + (mode == 0 ? 0 : mode == 2 ? (sub_strength < 0.0f ? 2 : 3) : 1);
+}
+/* The linear session (the modern and linear blend styles): the semi-transparent draws of a target are made into a scratch
+ * image that holds the region's light (decoded from the target's colours), where add, subtract, half and darken are the
+ * pipelines' blend state, and the light is encoded back into the target when the session's scope ends (any other scope
+ * beginning, any copy: vk_end_rendering). No read of the surface behind a polygon, no scope broken per polygon.
+ * vk_hw_linear_begin: 0 when the target cannot (no HDR colour format, no sample-rate shading when multisampled): draw
+ * with the classic blend then. Else the scope is open on the scratch image (the draws' viewport, scissor, depth state and
+ * bindings are theirs to set again); vk_hw_linear_cover(x, y, w, h game pixels): the region the next draws land in. */
+int vk_hw_linear_begin(unsigned fbo);
+void vk_hw_linear_cover(const int* rect);
 
 #define VK_TEX_PAGES_Y 512
 #define VK_TEX_LAYERS 144 /* physical page layers (12 rows of 12): the 96 logical pages and the versions kept for a replay */

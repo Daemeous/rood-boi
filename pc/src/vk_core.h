@@ -262,6 +262,14 @@ typedef struct {
     int width, height;
 } vk_attachments;
 void vk_begin_rendering(const vk_attachments* attachments);
+/* Called as an open scope is about to end (next NULL) or give way to another scope (next: its attachments), once at a
+ * time, before it does: it may record scopes of its own, and leave one open (vk_hw.c's linear session writes its light
+ * back to the target there). */
+void vk_set_rendering_hook(void (*hook)(const vk_attachments* next));
+/* Called as an open scope is about to end (next NULL) or give way to another scope (next: its attachments), once at a
+ * time, before it does: it may record scopes of its own, and leave one open (vk_hw.c's linear session writes its light
+ * back to the target there). */
+void vk_set_rendering_hook(void (*hook)(const vk_attachments* next));
 int vk_checks_on(void); /* ROOD_VK_VALIDATE=1 / ROOD_VK_CHECKS=1: attachments are checked at every pass */
 int vk_check_failures(void);
 void vk_check_bind(VkPipelineBindPoint point, VkPipeline pipeline, void* caller); /* a pipeline's samples against the open pass's */
@@ -321,6 +329,8 @@ typedef struct {
      * vk.sample_location_counts has the count): rasterised as if
      * single-sampled, every sample written (2D in multisampled targets). */
     int samples, centre;
+    /* The fragment shader runs for every sample, not every pixel (sampleRateShading; multisampled only). */
+    int sample_shading;
     /* Depth test/write/compare are dynamic state. */
 } vk_pipeline_desc;
 VkPipeline vk_pipeline(const vk_pipeline_desc* desc);

@@ -32,11 +32,6 @@ layout(binding = 1) uniform sampler2D room_depth;
 #endif
 layout(binding = 2) uniform usampler2D ui_atlas; // 2D regions magnified with MMPX
 layout(binding = 3) uniform usampler2D emissive_map; // emissive texels' slot map (emissive.glsl)
-#ifdef SURFACE_MS
-layout(binding = 5) uniform sampler2DMS blend_background;
-#else
-layout(binding = 5) uniform sampler2D blend_background;
-#endif
 layout(binding = 6) uniform sampler2DArray host_pictures; // full-colour pictures shown in place of a sprite's texels (WINDOW_PICTURE; vk_hw.c pc_vk_hw_picture_set)
 layout(binding = 4) uniform sampler2D capture; // the render-target capture (vk_hw.c pc_vk_hw_capture): a frame buffer at the target's resolution
 layout(location = 0) out vec4 color;
@@ -176,22 +171,17 @@ void main() {
     if ((pc.pass == 3 && (semi || fade < 0.5 || (text_alpha >= 0.0 && text_alpha < 0.5))) || (pc.pass == 4 && semi)
         || (pc.pass == 5 && !semi)) discard;
     color = vec4(c, float(mask));
-    if (pc.composite_mode != 0) {
-        ivec2 pixel = ivec2(gl_FragCoord.xy);
-#ifdef BLEND_PER_SAMPLE
-        vec4 b = texelFetch(blend_background, pixel, gl_SampleID);
-#else
-        vec4 b = texelFetch(blend_background, pixel, 0);
-#endif
+    if (pc.composite_mode >= 1 && pc.composite_mode <= 4) {
         float coverage = 1.0;
         if (pc.sub_strength >= 0.0 && pc.composite_mode == 1 && pc.occlusion != 0 && v_z_affine > 0.0
                 && all(greaterThanEqual(gl_FragCoord.xy, pc.occlusion_rect.xy))
                 && all(lessThan(gl_FragCoord.xy, pc.occlusion_rect.zw))) {
-            float wall = texelFetch(room_depth, pixel, 0).r * 65536.0;
+            float wall = texelFetch(room_depth, ivec2(gl_FragCoord.xy), 0).r * 65536.0;
             coverage = smoothstep(0.0, 8.0, wall - v_z_affine);
         }
-        color = vec4(blend_composite(b.rgb, c, pc.composite_mode - 1,
-            vec3(pc.half_alpha, pc.sub_strength, pc.add_gain), coverage), b.a);
+        color = blend_source(c, pc.composite_mode - 1, vec3(pc.half_alpha, pc.sub_strength, pc.add_gain), coverage);
+    } else if (pc.composite_mode == 5) {
+        color.rgb = blend_decode(c); // (into the linear target: its light; the blend_style.glsl states)
     }
     if (pc.pass >= 4) color.a = (text_alpha < 0.0 ? 1.0 : text_alpha) * (pc.pass == 5 ? pc.text_factor : 1.0) * fade;
     // FLAG_COVER (untextured 2D shapes, gpu_hw.c BLEND_COVER): U is the coverage.

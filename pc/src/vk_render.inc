@@ -3,6 +3,7 @@
  * stays the reference). The control flow follows render_draw_list and
  * render_draw_translucent step by step; the GL state becomes pipelines,
  * dynamic depth state and a uniform block per draw. */
+#include <limits.h>
 #include "blend_style.h"
 #include "vk_hooks.h"
 #include <pthread.h>
@@ -246,15 +247,14 @@ static VkDescriptorSetLayout vk_native_set;
 static VkPipelineLayout vk_native_layout;
 /* The list pipelines: [0] single-sampled, [1] multisampled at
  * vk_native_ms_samples (MSAA, antialias.h; made when first needed). */
-static VkPipeline vk_native_opaque[10], vk_native_depth_only[10], vk_native_blend[10][5];
+static VkPipeline vk_native_opaque[10], vk_native_depth_only[10], vk_native_blend[10][VK_BLEND_PIPELINES];
 static int vk_native_ready = -1;
 static int vk_native_pipelines(int set, int samples)
 {
     VkShaderModule vs = VK_SHADER(native_vert),
                    gs = VK_SHADER(native_geom),
                    fs = samples > 1 ? VK_SHADER(native_ms_frag) /* surfaces multisampled */
-                            : VK_SHADER(native_frag),
-                   composite = samples > 1 && vk.sample_rate_shading ? VK_SHADER(native_ms_composite_frag) : VK_NULL_HANDLE;
+                            : VK_SHADER(native_frag);
     static const VkVertexInputBindingDescription binding = { 0, sizeof(mesh_vertex), VK_VERTEX_INPUT_RATE_VERTEX };
     static const VkVertexInputAttributeDescription attributes[9] = {
         { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(mesh_vertex, position) },
@@ -287,18 +287,18 @@ static int vk_native_pipelines(int set, int samples)
     memset(d.write_masks, 0, sizeof d.write_masks);
     vk_native_depth_only[set] = vk_pipeline(&d);
     d.write_masks[0] = 15;
-    for (int m = 0; m < 5; m++) {
-        d.blend = m == 4 ? -1 : m;
-        d.fragment = m == 4 && composite ? composite : fs;
+    for (int m = 0; m < VK_BLEND_PIPELINES; m++) {
+        d.blend = vk_blend_code(m);
+        d.sample_shading = m >= VK_BLEND_LINEAR; /* (the blend's texels as the shader wrote them per sample: the look this blend always had) */
         vk_native_blend[set][m] = vk_pipeline(&d);
     }
     vkDestroyShaderModule(vk.device, vs, NULL);
     vkDestroyShaderModule(vk.device, gs, NULL);
     vkDestroyShaderModule(vk.device, fs, NULL);
-    if (composite)
-        vkDestroyShaderModule(vk.device, composite, NULL);
-    return vk_native_opaque[set] && vk_native_depth_only[set] && vk_native_blend[set][0] && vk_native_blend[set][1]
-        && vk_native_blend[set][2] && vk_native_blend[set][3] && vk_native_blend[set][4];
+    for (int m = 0; m < VK_BLEND_PIPELINES; m++)
+        if (!vk_native_blend[set][m])
+            return 0;
+    return vk_native_opaque[set] && vk_native_depth_only[set];
 }
 static int vk_native_init(void)
 {
@@ -309,14 +309,13 @@ static int vk_native_init(void)
      * 8, 9: the room list's order key and its own depth (pc_native_actor_window).
      * 10: the material variants' atlas (materials by object: emissive.cpp variants, vk_hw.c).
      * 11, 12: material detail's bindings table and its tile atlas (material_detail.glsl). */
-    VkDescriptorType types[14] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+    VkDescriptorType types[13] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
-    vk_native_set = vk_push_layout(types, 14);
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
+    vk_native_set = vk_push_layout(types, 13);
     VkPipelineLayoutCreateInfo layout = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = 1,
         .pSetLayouts = &vk_native_set };
@@ -492,7 +491,6 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     vk_descriptors_buffer(&d, 11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, s->detail_table.buffer, s->detail_table.offset,
         (VkDeviceSize)s->detail_count * 32);
     vk_descriptors_image(&d, 12, vk_hw.detail_tiles.image ? vk_hw.detail_tiles.view : vk_hw.emissive.view, vk.nearest);
-    vk_descriptors_image(&d, 13, vk_hw_blend_view(vk_hw_token_samples(target->fbo) > 1, u->composite_mode != 0), vk.nearest);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_native_layout);
     return mesh;
 }
@@ -565,8 +563,8 @@ static int (*vk_polygon_bounds(const vk_draw_state* s, const draw_list* list, co
             memcpy(r, clip, 4 * sizeof *r);
             continue;
         }
-        int x0 = (int)floorf(lo[0]) + target->ox - 4, y0 = (int)floorf(lo[1]) + target->oy - 4;
-        int x1 = (int)ceilf(hi[0]) + target->ox + 4, y1 = (int)ceilf(hi[1]) + target->oy + 4;
+        int x0 = (int)floorf(lo[0]) + target->ox - 2, y0 = (int)floorf(lo[1]) + target->oy - 2;
+        int x1 = (int)ceilf(hi[0]) + target->ox + 2, y1 = (int)ceilf(hi[1]) + target->oy + 2;
         x0 = x0 < clip[0] ? clip[0] : x0, y0 = y0 < clip[1] ? clip[1] : y0;
         x1 = x1 > clip[0] + clip[2] ? clip[0] + clip[2] : x1, y1 = y1 > clip[1] + clip[3] ? clip[1] + clip[3] : y1;
         r[0] = x0, r[1] = y0, r[2] = x1 > x0 ? x1 - x0 : 0, r[3] = y1 > y0 ? y1 - y0 : 0;
@@ -930,14 +928,9 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
         s.surface_before = s.room_key = s.room_only = vk_hw.ms_room.view; /* unused, but of the multisampled kind */
     const pc_blend_settings settings = pc_blend_get();
     int world_style = settings.style[0];
-    if ((world_style == PC_BLEND_LINEAR || world_style == PC_BLEND_MODERN)
-        && !vk_hw_prepare_blend_background(target->fbo))
-        world_style = PC_BLEND_CLASSIC;
-    vk_begin_rendering(a);
     if (!vk_hw_viewport_scissor(target->clip))
         return 0;
     VkCommandBuffer cmd = vk_cmd();
-    vkCmdBindIndexBuffer(cmd, indices.buffer, indices.offset, VK_INDEX_TYPE_UINT32);
     s.surface_depth = surface->view;
     int effects = list->rules.effects;
     s.ubo.translucent = effects ? 2 : 1;
@@ -976,6 +969,32 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
         pc_blend_settings material = settings;
         pc_blend_apply_effect(in->blend_effect, &style, &material);
         int composite = style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN;
+        /* The linear and modern styles blend in a linear-light copy of what the run covers (vk_hw.h: the linear session,
+         * kept open across runs and lists); a target that has none draws with the classic blend. */
+        if (composite && !vk_hw_linear_begin(target->fbo))
+            composite = 0, style = PC_BLEND_CLASSIC;
+        if (!composite)
+            vk_begin_rendering(a);
+        int cover[4] = { 0 };
+        if (composite) {
+            if (bounds_instance != instance) /* (once for each instance: its other runs reuse it) */
+                bounds = vk_polygon_bounds(&s, list, in, mesh, target, cam), bounds_instance = instance;
+            int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
+            for (int poly = k; poly < run; poly++) {
+                int polygon = (int)(entries[poly] & 0xffff);
+                const int* r = bounds && polygon < mesh->polygons ? bounds[polygon] : target->clip;
+                if (r[2] <= 0 || r[3] <= 0)
+                    continue;
+                x0 = r[0] < x0 ? r[0] : x0, y0 = r[1] < y0 ? r[1] : y0;
+                x1 = r[0] + r[2] > x1 ? r[0] + r[2] : x1, y1 = r[1] + r[3] > y1 ? r[1] + r[3] : y1;
+            }
+            if (x1 > x0 && y1 > y0)
+                cover[0] = x0, cover[1] = y0, cover[2] = x1 - x0, cover[3] = y1 - y0;
+            vk_hw_linear_cover(cover); /* (the opaque texels of the run are drawn there too: as light) */
+        }
+        if (!vk_hw_viewport_scissor(target->clip))
+            return drawn;
+        vkCmdBindIndexBuffer(cmd, indices.buffer, indices.offset, VK_INDEX_TYPE_UINT32);
         s.ubo.add_gain = style == PC_BLEND_MODERN ? material.add_gain : 1.0f;
         s.ubo.half_alpha = style == PC_BLEND_MODERN ? material.half_alpha : 0.5f;
         s.ubo.sub_strength = style == PC_BLEND_MODERN ? material.sub_strength : -1.0f;
@@ -983,51 +1002,21 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
         s.ubo.forced[1] = (flags[k] & RENDER_TRANSLUCENT_HALVE) != 0;
         /* Opaque texels (no STP bit) as opaque surfaces... */
         s.ubo.semi_pass = style == PC_BLEND_OPAQUE ? 0 : 1;
-        s.ubo.composite_mode = 0;
+        s.ubo.composite_mode = composite ? 5 : 0;
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_native_opaque[set]);
         vk_depth_state(1, VK_COMPARE_OP_ALWAYS, 1);
         if (vk_use_instance(&s, list, in, target, cam, 0, &interpolated))
             vkCmdDrawIndexed(cmd, (uint32_t)(run - k) * 4, 1, (uint32_t)k * 4, 0, 0);
         /* ...then the semi-transparent ones blended, keeping the depth and
          * the surface behind them. */
-        if (style != PC_BLEND_OPAQUE) {
+        if (style != PC_BLEND_OPAQUE && (!composite || cover[2] > 0)) {
             s.ubo.semi_pass = 2;
             s.ubo.composite_mode = composite ? mode + 1 : 0;
-            int pipeline = composite ? 4 : style == PC_BLEND_ALPHA ? 0 : mode;
+            int pipeline = composite ? vk_linear_pipeline(mode, s.ubo.sub_strength) : style == PC_BLEND_ALPHA ? 0 : mode;
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_native_blend[set][pipeline]);
             vk_depth_state(1, VK_COMPARE_OP_ALWAYS, 0);
-            if (vk_use_instance(&s, list, in, target, cam, 1, &interpolated)) {
-                if (composite) {
-                    /* Each polygon blends with the surface as it was before it: a copy of what it covers, kept before it
-                     * is drawn. Polygons that cover none of the same pixels are kept together and drawn together. */
-                    if (bounds_instance != instance) /* (once for each instance: its other runs reuse it) */
-                        bounds = vk_polygon_bounds(&s, list, in, mesh, target, cam), bounds_instance = instance;
-                    enum { GROUP = 32 };
-                    int group[GROUP][4], members = 0;
-                    for (int poly = k; poly <= run; poly++) {
-                        int rect[4] = { 0 }, flush = poly == run;
-                        if (!flush) {
-                            int polygon = (int)(entries[poly] & 0xffff);
-                            memcpy(rect, bounds && polygon < mesh->polygons ? bounds[polygon] : target->clip, sizeof rect);
-                            flush = members == GROUP;
-                            for (int m = 0; m < members && !flush && rect[2] > 0 && rect[3] > 0; m++)
-                                flush = rect[0] < group[m][0] + group[m][2] && group[m][0] < rect[0] + rect[2]
-                                     && rect[1] < group[m][1] + group[m][3] && group[m][1] < rect[1] + rect[3];
-                        }
-                        if (flush && members) {
-                            for (int m = 0; m < members; m++)
-                                vk_hw_snapshot_blend_background(target->fbo, group[m]);
-                            vk_begin_rendering(a);
-                            vkCmdDrawIndexed(cmd, (uint32_t)members * 4, 1, (uint32_t)(poly - members) * 4, 0, 0);
-                            members = 0;
-                        }
-                        if (poly < run)
-                            memcpy(group[members++], rect, sizeof rect);
-                    }
-                } else {
-                    vkCmdDrawIndexed(cmd, (uint32_t)(run - k) * 4, 1, (uint32_t)k * 4, 0, 0);
-                }
-            }
+            if (vk_use_instance(&s, list, in, target, cam, 1, &interpolated))
+                vkCmdDrawIndexed(cmd, (uint32_t)(run - k) * 4, 1, (uint32_t)k * 4, 0, 0);
         }
         drawn += run - k;
         k = run;
