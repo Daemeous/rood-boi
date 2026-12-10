@@ -210,6 +210,9 @@ const Entry* find_object_match(const ObjectId& obj, const std::string& key, int 
 /* Whether the catalog has any object entry (then the draws are walked for their objects), and whether any names
  * no texture (every size and palette of its objects counts). */
 bool catalog_has_objects();
+/* Whether some object entry could match a texture with this key (it names the key, or names none): a key no object entry
+ * names changes nothing in the objects' variants. */
+bool catalog_object_key_possible(const std::string& key);
 /* Whether any entry names a texture of this size (and so its key is worth
  * hashing), and whether any entry needs the palette's key. */
 bool catalog_has_size(int w, int h);

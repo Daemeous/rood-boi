@@ -1110,7 +1110,13 @@ struct Resolved {
 std::unordered_map<std::string, Resolved> resolved;
 uint32_t resolved_serial;
 int material_row0 = 0, material_row1 = 512; /* rows of each plane changed since the upload */
-int pub_row0 = 0, pub_row1 = 512; /* ... and since the published copy was made (publish) */
+/* ... and since the published copy was made (publish), each row of the planes: the rows of two far-apart boxes are not the rows between */
+bool pub_dirty[512];
+void pub_rows(int row0, int row1)
+{
+    for (int r = std::max(row0, 0); r < std::min(row1, 512); r++)
+        pub_dirty[r] = true;
+}
 
 uint64_t use_key(unsigned page, unsigned clut, const uint8_t box[4])
 {
@@ -1629,8 +1635,10 @@ static bool material_check()
     return on;
 }
 /* A use's cells changed (its key, or it is gone): update_materials. */
-static void note_material(const Use& u)
+static bool material_objects_touched; /* a noted use's key is one an object entry could match (the objects' variants follow it) */
+static void note_material(const Use& u, bool object_relevant = true)
 {
+    material_objects_touched |= object_relevant;
     MaterialArea a;
     a.page = u.page;
     memcpy(a.box, u.box, 4);
@@ -1681,7 +1689,7 @@ static void match_use(Use& u)
     int w1 = u.box[2] - u.box[0], h1 = u.box[3] - u.box[1];
     if (!sizes.count(w1 << 8 | h1) && !materials::catalog_has_palette_entries()) {
         if (!u.key.empty())
-            note_material(u);
+            note_material(u, materials::catalog_object_key_possible(u.key));
         u.key.clear();
         remember_vram(u); /* (an unmatched use is tried again when the texels under it change) */
         return;
@@ -1703,7 +1711,7 @@ static void match_use(Use& u)
     } else if (material_check() && u.key != content_key(u.page, u.clut, u.box[0], u.box[1], u.box[2], u.box[3]))
         fprintf(stderr, "[materials] check: a kept key differs\n");
     if (u.key != was && materials::catalog_has_size(w1 + 1, h1 + 1))
-        note_material(u); /* (the material planes: update_materials) */
+        note_material(u, materials::catalog_object_key_possible(u.key) || materials::catalog_object_key_possible(was)); /* (the material planes: update_materials) */
     if (kept)
         remember_clut(u);
     else
@@ -2225,14 +2233,14 @@ static void write_materials(bool fresh = false)
             int row0 = (int)((w.page >> 4) & 1) * 256 + w.box[1];
             rows0 = std::min(rows0, row0), rows1 = std::max(rows1, row0 + w.box[3] - w.box[1] + 1);
         }
-        pub_row0 = std::min(pub_row0, rows0), pub_row1 = std::max(pub_row1, rows1); /* (the published copy: those rows) */
+        pub_rows(rows0, rows1); /* (the published copy: those rows) */
         material_written.clear();
     } else {
         material_planes.assign((size_t)PC_MATERIAL_MAP_H * PC_EMISSIVE_MAP_W, 0);
         memset(material_planes.data(), 255, plane);
         material_count.assign(plane, 0);
         material_written.clear();
-        pub_row0 = 0, pub_row1 = 512;
+        pub_rows(0, 512);
     }
     material_uses = material_cells = 0;
     material_list.clear();
@@ -2249,7 +2257,7 @@ static void write_materials(bool fresh = false)
     }
     for (const WrittenBox& w : material_written) { /* (the published copy: the rows just written) */
         int row0 = (int)((w.page >> 4) & 1) * 256 + w.box[1];
-        pub_row0 = std::min(pub_row0, row0), pub_row1 = std::max(pub_row1, row0 + w.box[3] - w.box[1] + 1);
+        pub_rows(row0, row0 + w.box[3] - w.box[1] + 1);
     }
     list_materials(order);
 }
@@ -2286,8 +2294,7 @@ static void update_materials()
         int row0 = (int)((a.page >> 4) & 1) * 256 + a.box[1];
         material_row0 = std::min(material_row0, row0);
         material_row1 = std::max(material_row1, row0 + a.box[3] - a.box[1] + 1);
-        pub_row0 = std::min(pub_row0, row0);
-        pub_row1 = std::max(pub_row1, row0 + a.box[3] - a.box[1] + 1);
+        pub_rows(row0, row0 + a.box[3] - a.box[1] + 1);
     }
     for (Use* u : order) {
         bool meets = false;
@@ -2900,18 +2907,38 @@ static void publish(int r0, int r1)
     pub.material_cells = material_cells, pub.marked_pages = marked_pages;
     pub.problems = problems;
     pub.map_generation = map_generation, pub.scope_zone = scope_zone, pub.scope_room = scope_room;
-    pub.palettes.clear();
-    for (const auto& kv : palette_keys)
-        pub.palettes[kv.first] = { kv.second.key, palette_identity_of(kv.second), kv.second.variants };
+    /* (each slot's entry changed only where it differs: copying every slot's variants every frame was a millisecond) */
+    for (auto it = pub.palettes.begin(); it != pub.palettes.end();)
+        it = palette_keys.count(it->first) ? std::next(it) : pub.palettes.erase(it);
+    for (const auto& kv : palette_keys) {
+        auto at = pub.palettes.find(kv.first);
+        std::string identity = palette_identity_of(kv.second);
+        if (at == pub.palettes.end())
+            pub.palettes[kv.first] = { kv.second.key, identity, kv.second.variants };
+        else if (at->second.key != kv.second.key || at->second.identity != identity || at->second.variants != kv.second.variants) {
+            at->second.key = kv.second.key, at->second.identity = identity;
+            if (at->second.variants != kv.second.variants)
+                at->second.variants = kv.second.variants;
+        }
+    }
     if (pub.planes.size() != material_planes.size()) {
         pub.planes = material_planes;
-        pub_row0 = 512, pub_row1 = 0;
-    } else if (pub_row1 > pub_row0) { /* (only the rows of each plane that changed: the planes are 14 MB) */
+        memset(pub_dirty, 0, sizeof pub_dirty);
+    } else { /* (only the rows of each plane that changed: the planes are 14 MB) */
         const size_t plane = (size_t)512 * PC_EMISSIVE_MAP_W;
-        for (int k = 0; k < PC_MATERIAL_PLANES; k++)
-            memcpy(&pub.planes[k * plane + (size_t)pub_row0 * PC_EMISSIVE_MAP_W], &material_planes[k * plane + (size_t)pub_row0 * PC_EMISSIVE_MAP_W],
-                (size_t)(pub_row1 - pub_row0) * PC_EMISSIVE_MAP_W);
-        pub_row0 = 512, pub_row1 = 0;
+        for (int r = 0; r < 512;) {
+            if (!pub_dirty[r]) {
+                ++r;
+                continue;
+            }
+            int e = r;
+            while (e < 512 && pub_dirty[e])
+                pub_dirty[e++] = false;
+            for (int k = 0; k < PC_MATERIAL_PLANES; k++)
+                memcpy(&pub.planes[k * plane + (size_t)r * PC_EMISSIVE_MAP_W], &material_planes[k * plane + (size_t)r * PC_EMISSIVE_MAP_W],
+                    (size_t)(e - r) * PC_EMISSIVE_MAP_W);
+            r = e;
+        }
     }
     pub.material_list = material_list;
     pub_uses.clear();
@@ -2988,8 +3015,12 @@ static int emissive_sync_body(int* row0, int* row1)
         if (budget <= 0)
             break;
         int was = u.entry;
-        variant_dirty = true; /* (a key computed: an object's polygons may now match) */
+        const std::string was_key = u.key;
         match_use(u);
+        /* (a key that changed, to or from one an object entry could match: an object's polygons may now match; the same key
+         * matches the same, and a key no object entry names changes no object's variants: the animated textures of a spell) */
+        if (u.entry != was || (u.key != was_key && (materials::catalog_object_key_possible(u.key) || materials::catalog_object_key_possible(was_key))))
+            variant_dirty = true;
         budget -= (long)(u.box[2] - u.box[0] + 1) * (u.box[3] - u.box[1] + 1);
         if (u.entry != was)
             marks_changed = true;
@@ -3021,6 +3052,8 @@ static int emissive_sync_body(int* row0, int* row1)
             materials_changed = true;
     }
     if (materials_changed || material_recheck || !material_areas.empty()) {
+        const bool objects_follow = materials_changed || material_recheck || material_objects_touched;
+        material_objects_touched = false;
         material_recheck = false;
         if (materials_changed)
             write_materials();
@@ -3030,7 +3063,7 @@ static int emissive_sync_body(int* row0, int* row1)
             check_materials();
         material_dirty = true;
         materials_changed = false;
-        variant_dirty = true;
+        variant_dirty |= objects_follow;
     }
     if (variant_dirty)
         rebuild_variants();

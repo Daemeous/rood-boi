@@ -208,6 +208,44 @@ static const vk_image* vk_bloom_convolution(const pc_post_frame* pf, const vk_im
     return &fft_result;
 }
 
+/* Host buffers for the small readbacks below (the exposure meter, the focus probe), kept: one made and freed each
+ * frame costs vkAllocateMemory and vkFreeMemory every frame, and those calls sometimes stall for tens of
+ * milliseconds. A readback takes one when it records its copy and gives it back when the frame is done. */
+#define READBACK_POOL 8
+static struct {
+    vk_buffer buffer;
+    int busy;
+} readback_pool[READBACK_POOL];
+static int readback_take(vk_buffer* out, VkDeviceSize size)
+{
+    for (int i = 0; i < READBACK_POOL; i++)
+        if (!readback_pool[i].busy && readback_pool[i].buffer.buffer && readback_pool[i].buffer.size >= size) {
+            readback_pool[i].busy = 1;
+            *out = readback_pool[i].buffer;
+            return 1;
+        }
+    for (int i = 0; i < READBACK_POOL; i++)
+        if (!readback_pool[i].busy) {
+            vk_buffer_destroy(&readback_pool[i].buffer); /* a free slot of another size */
+            if (!vk_buffer_create(&readback_pool[i].buffer, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, 2))
+                return 0;
+            readback_pool[i].busy = 1;
+            *out = readback_pool[i].buffer;
+            return 1;
+        }
+    return vk_buffer_create(out, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, 2); /* all busy: a one-off */
+}
+static void readback_give(vk_buffer* b)
+{
+    for (int i = 0; i < READBACK_POOL; i++)
+        if (readback_pool[i].buffer.buffer == b->buffer) {
+            readback_pool[i].busy = 0;
+            memset(b, 0, sizeof *b);
+            return;
+        }
+    vk_buffer_destroy(b);
+}
+
 /* Auto exposure: meter into a small image, copied to a host buffer read when the frame is done. */
 typedef struct {
     vk_buffer buffer;
@@ -225,7 +263,7 @@ static void meter_done(void* context)
             texels[i * 2 + k] = x & 0x8000 ? -v : v;
         }
     pc_post_meter_reduce(texels, PC_POST_METER_W, PC_POST_METER_H, 2);
-    vk_buffer_destroy(&m->buffer);
+    readback_give(&m->buffer);
     free(m);
 }
 static void vk_meter(const vk_image* source)
@@ -236,7 +274,7 @@ static void vk_meter(const vk_image* source)
     bloom_push p = { { 1.0f / PC_POST_METER_W, 1.0f / PC_POST_METER_H, 4, 1 }, { 0 }, { 0 } };
     bloom_pass(&meter_image, bloom_pipeline, source, NULL, &p);
     meter_readback* m = calloc(1, sizeof *m);
-    if (!m || !vk_buffer_create(&m->buffer, PC_POST_METER_W * PC_POST_METER_H * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT, 2)) {
+    if (!m || !readback_take(&m->buffer, PC_POST_METER_W * PC_POST_METER_H * 8)) {
         free(m);
         return;
     }
@@ -410,7 +448,7 @@ static void probe_done(void* context)
     probe_readback* m = context;
     unsigned short* h = m->buffer.mapped; /* RGBA16F */
     pc_post_focus_result(half_float(h[0]), half_float(h[1]));
-    vk_buffer_destroy(&m->buffer);
+    readback_give(&m->buffer);
     free(m);
 }
 static void vk_dof_probe(const pc_post_frame* pf, VkImageView depth, int x, int y, int w, int h)
@@ -419,7 +457,7 @@ static void vk_dof_probe(const pc_post_frame* pf, VkImageView depth, int x, int 
         || !ensure_post_image(&dof_probe_image, 1, 1, VIEW_FORMAT, POST_USAGE | VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
         return;
     probe_readback* m = calloc(1, sizeof *m);
-    if (!m || !vk_buffer_create(&m->buffer, 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT, 2)) {
+    if (!m || !readback_take(&m->buffer, 8)) {
         free(m);
         return;
     }

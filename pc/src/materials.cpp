@@ -667,6 +667,8 @@ struct CatalogState {
     std::vector<Entry> generated;
     std::unordered_map<std::string, std::vector<size_t>> generated_by_model;
     bool object_wide = false; /* an object entry names no texture: every size counts */
+    std::unordered_set<std::string> object_keys; /* the textures' keys the object entries (the generated ones too) name */
+    bool object_any_key = false; /* an object entry names no key: it matches whatever key the texture has */
     bool palette_clut = false; /* a palette entry with a palette (then every key needs it) */
     std::vector<std::string> problems;
     std::unordered_map<std::string, size_t> entry_at; /* instance id -> its entry in `entries` */
@@ -1017,6 +1019,7 @@ void rebuild_catalog()
     cc.by_key.clear(), cc.by_clut.clear(), cc.clut_keys.clear(), cc.object_at.clear(), cc.object_wide = false;
     cc.object_by_model.clear(), cc.object_scanned.clear();
     cc.generated.clear(), cc.generated_by_model.clear();
+    cc.object_keys.clear(), cc.object_any_key = false;
     {
         std::unordered_map<std::string, size_t> g_by_id;
         for (size_t k = 0; k < file_layer.generated.size(); k++) g_by_id[file_layer.generated[k].id] = k;
@@ -1026,6 +1029,7 @@ void rebuild_catalog()
             for (const std::string& m : e.object.models) cc.generated_by_model[m].push_back(cc.generated.size());
             if (e.w > 0) cc.sizes[(e.w - 1) << 8 | (e.h - 1)] = true;
             if (!e.clut.empty() && !e.key.empty()) cc.clut_keys.insert(e.key);
+            if (e.key.empty()) cc.object_any_key = true; else cc.object_keys.insert(e.key);
             cc.generated.push_back(e);
         }
     }
@@ -1037,6 +1041,7 @@ void rebuild_catalog()
             for (const std::string& m : e.object.models) by_content_key = by_content_key && m.size() == 10;
             if (by_content_key) for (const std::string& m : e.object.models) cc.object_by_model[m].push_back(i);
             else cc.object_scanned.push_back(i);
+            if (e.key.empty()) cc.object_any_key = true; else cc.object_keys.insert(e.key);
             if (e.w > 0) cc.sizes[(e.w - 1) << 8 | (e.h - 1)] = true;
             else cc.object_wide = true;
             if (!e.clut.empty() && e.key.empty()) cc.palette_clut = true;
@@ -1430,6 +1435,11 @@ bool catalog_has_objects()
 {
     current_catalog();
     return !read_catalog().object_at.empty() || !read_catalog().generated.empty();
+}
+bool catalog_object_key_possible(const std::string& key)
+{
+    current_catalog();
+    return read_catalog().object_any_key || read_catalog().object_keys.count(key) > 0;
 }
 bool catalog_needs_clut(const std::string& key)
 {
