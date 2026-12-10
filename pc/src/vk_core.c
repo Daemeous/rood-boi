@@ -164,14 +164,33 @@ static VKAPI_ATTR VkResult VKAPI_CALL counted_reset_pool(VkDevice device, VkDesc
     ++pool_resets;
     return real_reset_pool(device, pool, flags);
 }
+/* The larger allocations' sizes, for a slow free's report (a free does not know its size). */
+static struct {
+    VkDeviceMemory memory;
+    VkDeviceSize size;
+} large_memory[64];
 static VKAPI_ATTR VkResult VKAPI_CALL track_allocate_memory(VkDevice device, const VkMemoryAllocateInfo* info,
     const VkAllocationCallbacks* allocator, VkDeviceMemory* out)
 {
     uint64_t cost = pc_cost_begin();
+    uint64_t start = vk.serial ? SDL_GetTicksNS() : 0;
     VkResult result = real_allocate_memory(device, info, allocator, out);
     pc_cost_end(PC_COST_ALLOC, cost);
-    if (result == VK_SUCCESS && *out)
+    if (start && SDL_GetTicksNS() - start > 3000000) /* a hitch once frames are being presented: which memory */
+        fprintf(stderr, "[vk] allocation of %.2f MiB (memory type %u, %s) took %.1f ms after frame %llu\n",
+            (double)info->allocationSize / 1048576.0, info->memoryTypeIndex,
+            vk.memory.memoryTypes[info->memoryTypeIndex].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+                ? (vk.memory.memoryTypes[info->memoryTypeIndex].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT ? "device, host-visible" : "device")
+                : "system",
+            (double)(SDL_GetTicksNS() - start) * 1e-6, (unsigned long long)vk.serial);
+    if (result == VK_SUCCESS && *out) {
         track_add(TRACK_MEMORY, (uint64_t)(uintptr_t)*out);
+        if (info->allocationSize >= (4 << 20)) {
+            static unsigned next;
+            large_memory[next % 64].memory = *out, large_memory[next % 64].size = info->allocationSize;
+            next++;
+        }
+    }
     return result;
 }
 static VKAPI_ATTR void VKAPI_CALL track_free_memory(VkDevice device, VkDeviceMemory memory,
@@ -180,8 +199,17 @@ static VKAPI_ATTR void VKAPI_CALL track_free_memory(VkDevice device, VkDeviceMem
     if (memory)
         track_remove(TRACK_MEMORY, (uint64_t)(uintptr_t)memory);
     uint64_t cost = pc_cost_begin();
+    uint64_t start = vk.serial ? SDL_GetTicksNS() : 0;
     real_free_memory(device, memory, allocator);
     pc_cost_end(PC_COST_ALLOC, cost);
+    if (start && SDL_GetTicksNS() - start > 3000000) {
+        double mib = 0;
+        for (int i = 0; i < 64; i++)
+            if (large_memory[i].memory == memory)
+                mib = (double)large_memory[i].size / 1048576.0, large_memory[i].memory = VK_NULL_HANDLE;
+        fprintf(stderr, "[vk] free of %.2f MiB (0: under 4) took %.1f ms after frame %llu\n", mib,
+            (double)(SDL_GetTicksNS() - start) * 1e-6, (unsigned long long)vk.serial);
+    }
 }
 static void track_pipelines(VkResult result, uint32_t count, const VkPipeline* pipelines)
 {
@@ -463,10 +491,15 @@ static int format_ok(VkFormat format, VkFormatFeatureFlags needed)
  * vulkan-pipelines-<vendor>-<device>.bin; ROOD_VK_PIPELINE_CACHE=path
  * chooses the file, =0 none). The data's own header (vendor, device, the
  * driver's cache UUID) is checked before use, and a different driver
- * version or shader set (VK_SHADERS_DIGEST) starts the cache afresh. Saved
+ * version starts the cache afresh. An edited shader set does not: the driver
+ * keys each entry on the shader's own code and the pipeline state, so the
+ * pipelines of the shaders that did not change stay warm across a rebuild
+ * (their entries of an edited shader are only dead weight, and a file past
+ * PIPELINE_CACHE_LIMIT with another shader set starts afresh). Saved
  * once pipeline creation has settled for 120 frames (vk_frame_submit), to a
  * temporary file renamed over the old one. Only start-up time changes. */
 #define PIPELINE_CACHE_MAGIC "ROODVKPC"
+#define PIPELINE_CACHE_LIMIT ((uint64_t)64 << 20)
 typedef struct {
     char magic[8];
     uint32_t version; /* 1 */
@@ -539,8 +572,8 @@ static void pipeline_cache_init(void)
                 ;
             else if (p.driver_version != vk.properties.driverVersion)
                 why = "the driver changed";
-            else if (memcmp(p.shaders, VK_SHADERS_DIGEST, sizeof p.shaders))
-                why = "the shaders changed";
+            else if (p.size > PIPELINE_CACHE_LIMIT && memcmp(p.shaders, VK_SHADERS_DIGEST, sizeof p.shaders))
+                why = "the shaders changed and the file is large";
             else if (p.size && p.size < ((uint64_t)1 << 30) && (data = malloc((size_t)p.size))
                      && fread(data, 1, (size_t)p.size, f) == p.size && pipeline_cache_data_ok(data, p.size))
                 size = p.size;
@@ -601,15 +634,15 @@ static void pipeline_cache_save(void)
         remove(temp);
 }
 
-void vk_pipeline_cache_note(uint64_t ns)
+void vk_pipeline_cache_note(uint64_t ns, const char* first, const char* second, int blend, int samples)
 {
     pipeline_cache.created++;
     pipeline_cache.ns += ns;
     pipeline_cache.dirty = 1;
     pipeline_cache.dirty_serial = vk.serial;
     if (vk.serial && ns > 5000000) /* a hitch once frames are being presented */
-        fprintf(stderr, "[vk] pipeline created after frame %llu in %.1f ms\n", (unsigned long long)vk.serial,
-            ns * 1e-6);
+        fprintf(stderr, "[vk] pipeline created after frame %llu in %.1f ms (%s %s blend %d samples %d)\n",
+            (unsigned long long)vk.serial, ns * 1e-6, first ? first : "?", second ? second : "", blend, samples);
 }
 
 int vk_core_init(const char* const* instance_extensions, uint32_t extension_count)
@@ -2246,7 +2279,8 @@ static VkPipeline create_graphics(const vk_pipeline_desc* d)
     uint64_t start = SDL_GetTicksNS();
     vk_check(vkCreateGraphicsPipelines(vk.device, vk.pipeline_cache, 1, &info, NULL, &pipeline),
         "vkCreateGraphicsPipelines");
-    vk_pipeline_cache_note(SDL_GetTicksNS() - start);
+    const hot_module *vs = hot_find_module(d->vertex), *fs = hot_find_module(d->fragment);
+    vk_pipeline_cache_note(SDL_GetTicksNS() - start, vs ? vs->name : NULL, fs ? fs->name : NULL, d->blend, d->samples);
     return pipeline;
 }
 static VkPipeline create_compute(VkShaderModule module, VkPipelineLayout layout)
@@ -2261,7 +2295,8 @@ static VkPipeline create_compute(VkShaderModule module, VkPipelineLayout layout)
     uint64_t start = SDL_GetTicksNS();
     vk_check(vkCreateComputePipelines(vk.device, vk.pipeline_cache, 1, &info, NULL, &pipeline),
         "vkCreateComputePipelines");
-    vk_pipeline_cache_note(SDL_GetTicksNS() - start);
+    const hot_module* cs = hot_find_module(module);
+    vk_pipeline_cache_note(SDL_GetTicksNS() - start, cs ? cs->name : NULL, NULL, -1, 0);
     return pipeline;
 }
 /* A pipeline that fails with an overridden stage is made again from the

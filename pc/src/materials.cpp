@@ -654,6 +654,7 @@ struct CatalogState {
      * entries by palette, in catalog order; what needs a palette's key. */
     std::unordered_map<std::string, std::vector<size_t>> by_key, by_clut;
     std::unordered_set<std::string> clut_keys; /* keys some entry names with a palette */
+    std::unordered_set<std::string> clut_names; /* the palettes (CLUT keys) any entry names */
     std::vector<size_t> object_at; /* the entries that are for objects (find_object_match; never in by_key/by_clut) */
     /* find_object_match's index: an object entry that names only models by content key (10 hex digits) is found by the drawn model's key, the rest
      * (a group, a polygon, a legacy model id) are scanned: the shipped weapon materials are thousands of entries, a room's polygons ask for each. */
@@ -1013,7 +1014,7 @@ void rebuild_catalog()
         cc.entries.push_back(e);
     }
     cc.palette_entries = cc.palette_clut = false;
-    cc.by_key.clear(), cc.by_clut.clear(), cc.clut_keys.clear(), cc.object_at.clear(), cc.object_wide = false;
+    cc.by_key.clear(), cc.by_clut.clear(), cc.clut_keys.clear(), cc.clut_names.clear(), cc.object_at.clear(), cc.object_wide = false;
     cc.object_by_model.clear(), cc.object_scanned.clear();
     cc.generated.clear(), cc.generated_by_model.clear();
     cc.object_keys.clear(), cc.object_any_key = false;
@@ -1025,6 +1026,7 @@ void rebuild_catalog()
             if (!derive_entry(file_layer.generated, g_by_id, i, e, &error)) continue;
             for (const std::string& m : e.object.models) cc.generated_by_model[m].push_back(cc.generated.size());
             if (e.w > 0) cc.sizes[(e.w - 1) << 8 | (e.h - 1)] = true;
+            if (!e.clut.empty()) cc.clut_names.insert(e.clut);
             if (!e.clut.empty() && !e.key.empty()) cc.clut_keys.insert(e.key);
             if (e.key.empty()) cc.object_any_key = true; else cc.object_keys.insert(e.key);
             cc.generated.push_back(e);
@@ -1041,12 +1043,14 @@ void rebuild_catalog()
             if (e.key.empty()) cc.object_any_key = true; else cc.object_keys.insert(e.key);
             if (e.w > 0) cc.sizes[(e.w - 1) << 8 | (e.h - 1)] = true;
             else cc.object_wide = true;
+            if (!e.clut.empty()) cc.clut_names.insert(e.clut);
             if (!e.clut.empty() && e.key.empty()) cc.palette_clut = true;
             else if (!e.clut.empty()) cc.clut_keys.insert(e.key);
             continue;
         }
         if (e.w > 0) cc.sizes[(e.w - 1) << 8 | (e.h - 1)] = true;
         cc.palette_entries |= e.key.empty();
+        if (!e.clut.empty()) cc.clut_names.insert(e.clut);
         (e.key.empty() ? cc.by_clut[e.clut] : cc.by_key[e.key]).push_back(i);
         if (!e.clut.empty() && e.key.empty()) cc.palette_clut = true;
         else if (!e.clut.empty()) cc.clut_keys.insert(e.key);
@@ -1441,6 +1445,10 @@ bool catalog_object_key_possible(const std::string& key)
 bool catalog_needs_clut(const std::string& key)
 {
     return read_catalog().palette_clut || read_catalog().clut_keys.count(key) > 0;
+}
+bool catalog_names_clut(const std::string& clut)
+{
+    return read_catalog().clut_names.count(clut) > 0;
 }
 bool catalog_has_palette_entries()
 {

@@ -10,6 +10,7 @@ The game runs in real time (the display simulated at 60 Hz), so the numbers are 
 see per refresh, less the monitor's own vsync wait."""
 import argparse
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -32,7 +33,8 @@ def sample(g, seconds, label, rows):
     rows.append((label, perf, st))
     print(f"--- {label}: GPU {perf['gpu_ms']:.2f} ms avg, {perf['gpu_max_ms']:.2f} max over {perf['frames']} timed frames "
           f"({perf['frames'] / seconds:.1f}/s); presents {st.get('presents_per_second', 0):.1f}/s fields "
-          f"{st.get('fields_per_second', 0):.1f}/s", flush=True)
+          f"{st.get('fields_per_second', 0):.1f}/s; present interval max {st.get('interval_ms', {}).get('max', 0):.1f} ms, "
+          f"over 18/25/40/100 ms: " + "/".join(str(st.get('interval_ms', {}).get(f'over_{k}', 0)) for k in (18, 25, 40, 100)), flush=True)
     for name, ms in sorted(sec.items(), key=lambda kv: -kv[1]):
         print(f"      {name:18s} {ms:8.3f} ms/frame  x{runs.get(name, 0):.2f}/frame", flush=True)
     cpu, marks = perf.get("cpu_sections", {}), perf.get("cpu_marks", {})
@@ -63,6 +65,7 @@ def main():
     parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
     parser.add_argument("--out", default="")
     parser.add_argument("--away", type=int, default=0, help="save scene: alternate standing in the save point and this many world units away (a control)")
+    parser.add_argument("--cold-cast", action="store_true", help="delete the Vulkan pipeline cache (ROOD_VK_PIPELINE_CACHE must name a scratch file) before the cast's own launch, so the first cast compiles with a cold cache")
     parser.add_argument("--window", action="store_true", help="a real desktop window and its real vsync/compositor, not the headless simulated display")
     args = parser.parse_args()
     out = pathlib.Path(args.out or tempfile.mkdtemp(prefix="gpu-bench-")).resolve()
@@ -127,7 +130,12 @@ def main():
             g.call("snapshot", action="save", path=str(snap))
         finally:
             g.close()
-        r = soak.Soak("gpu_bench", snap, card, env, out, None, fast=False)
+        if args.cold_cast:
+            cache = os.environ.get("ROOD_VK_PIPELINE_CACHE", "")
+            if not cache or cache == "0":
+                sys.exit("--cold-cast needs ROOD_VK_PIPELINE_CACHE=<scratch file>")
+            pathlib.Path(cache).unlink(missing_ok=True)
+        r = soak.Soak("gpu_bench", snap, card, env, out, None, fast=False, window=args.window)
         g = r.g
         try:
             r.prepare()

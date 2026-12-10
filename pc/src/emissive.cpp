@@ -1054,7 +1054,8 @@ uint32_t light_pages, marked_pages; /* bit per texture page (tpage & 31): a ligh
  * specular, metal; emissive.h PC_MATERIAL_*), cell for cell like the slots. */
 std::vector<uint8_t> material_planes;
 bool materials_changed = true, any_material, material_dirty = true;
-bool material_recheck; /* some use's palette grew a variant: update_materials resolves the uses again */
+bool material_recheck; /* some use's palette grew a variant an entry names: update_materials resolves the uses again */
+bool object_recheck; /* ... a use whose key an object entry could match: the objects' variants are made again too */
 uint32_t applied_material_catalog, applied_material_maps;
 int material_zone = -1, material_room = -1, material_on = -1;
 float applied_relief[5] = { -1, -1, -1, -1, -1 }; /* the estimate's switch, strength, preview the planes have */
@@ -1095,6 +1096,10 @@ struct PaletteKey {
     std::vector<uint32_t> frames; /* per variant: the frames it was drawn in (track_palettes) */
     std::string variants_id; /* the variants, joined (the resolve cache's id) */
     bool grew = false; /* a variant after its first was added since track_palettes last looked */
+    bool grew_named = false; /* ... and one of them is a palette some material entry names (materials::catalog_names_clut) */
+    mutable bool named = false; /* some variant is */
+    mutable size_t named_checked = 0; /* the variants looked at for that, at the catalog generation named_generation */
+    mutable uint32_t named_generation = 0;
 };
 enum { PALETTE_VARIANTS = 64 };
 std::unordered_map<uint32_t, PaletteKey> palette_keys;
@@ -1878,9 +1883,21 @@ static PaletteKey& palette_slot(unsigned tpage, unsigned clut, const std::vector
         if (!k.key.empty() && k.variants.size() < PALETTE_VARIANTS
             && std::find(k.variants.begin(), k.variants.end(), k.key) == k.variants.end())
             k.variants.push_back(k.key), k.frames.push_back(0), k.variants_id += k.key,
-                k.grew = k.grew || k.variants.size() > 1;
+                k.grew = k.grew || k.variants.size() > 1,
+                k.grew_named = k.grew_named || (k.variants.size() > 1 && materials::catalog_names_clut(k.key));
     }
     return k;
+}
+/* Whether any palette of the slot (its colours now, or a variant) is one a material entry names: if none is, the slot's uses
+ * resolve as they do with no palette at all (materials::find_match compares the entries' palettes with these keys and nothing else). */
+static bool palette_named(const PaletteKey& k)
+{
+    uint32_t generation = materials::catalog_generation();
+    if (k.named_generation != generation)
+        k.named_generation = generation, k.named = false, k.named_checked = 0;
+    for (; !k.named && k.named_checked < k.variants.size(); k.named_checked++)
+        k.named = materials::catalog_names_clut(k.variants[k.named_checked]);
+    return k.named || materials::catalog_names_clut(k.key);
 }
 /* The slot's identity: the variant drawn in the most frames this room (the
  * first of those: a palette that only flashes or cycles now and then is its
@@ -1918,31 +1935,37 @@ static const PaletteKey& palette_key(const Use& u, const std::vector<uint16_t>& 
  * too, the last matching entry winning as ever). */
 static void track_palettes()
 {
-    std::unordered_map<uint32_t, bool> seen; /* slot -> it grew a variant this frame */
+    std::unordered_map<uint32_t, std::pair<bool, bool>> seen; /* slot -> it grew a variant this frame; one a material entry names */
     sync_palette_room();
     for (auto& kv : uses) {
         Use& u = kv.second;
         int depth = (u.page >> 7) & 3;
         if (depth >= 2)
             continue;
-        auto in = seen.emplace((uint32_t)depth << 16 | u.clut, false);
+        auto in = seen.emplace((uint32_t)depth << 16 | u.clut, std::make_pair(false, false));
         if (in.second) {
             /* (grew: whoever looked at the slot first since, match_use or an
              * RPC between frames, the growth is this frame's) */
             PaletteKey& k = palette_slot(u.page, u.clut, clut_colours(u.page, u.clut));
-            in.first->second = k.grew, k.grew = false;
+            in.first->second = { k.grew, k.grew_named }, k.grew = k.grew_named = false;
             auto at = std::find(k.variants.begin(), k.variants.end(), k.key);
             if (at != k.variants.end())
                 k.frames[(size_t)(at - k.variants.begin())]++;
         }
-        if (in.first->second && !u.key.empty()) {
+        if (in.first->second.first && !u.key.empty()) {
             /* (only a use an emissive entry of a palette variant can match is matched again; only one whose size a material
              * entry names, and that reads the palette, has cells that may change) */
             bool emissive = key_index_lookup(catalog(), u.key).palette;
             bool material = materials::catalog_has_size(u.box[2] - u.box[0] + 1, u.box[3] - u.box[1] + 1)
                 && materials::catalog_needs_clut(u.key);
-            if (material)
-                u.mat_serial = 0, material_recheck = true; /* (resolved again by update_materials: it notes the cells only if they changed) */
+            /* (a variant no entry names changes no use's entry; an object entry may still name the palette the object's own
+             * textures' colours make: its variants follow any growth of a use an object entry could match) */
+            const bool object = material && materials::catalog_object_key_possible(u.key);
+            if (material && (in.first->second.second || object)) {
+                if (in.first->second.second)
+                    u.mat_serial = 0; /* (resolved again by update_materials: it notes the cells only if they changed) */
+                material_recheck = true, object_recheck |= object;
+            }
             if (emissive)
                 u.state = 0;
         }
@@ -1959,6 +1982,14 @@ static bool resolve_material(Use& u, bool fresh, bool* changed)
     if (!fresh && u.mat_serial == material_serial && u.mat_key == u.key
         && ((!u.mat_found && !u.mat_palette) || clut_unchanged(u))) /* (a use no palette entry can match ignores its CLUT) */
         return u.mat_found;
+    /* A use with no entry whose palettes (the slot's variants, tracked this frame) no entry names stays without one, whatever its colours
+     * do; its colours are not kept (stamp_use, which they key, only reads a use that has an entry, and a use that gains one is resolved
+     * in full, with its colours). */
+    if (!fresh && u.mat_serial == material_serial && u.mat_key == u.key && !u.mat_found && ((u.page >> 7) & 3) < 2) {
+        auto slot = palette_keys.find((uint32_t)((u.page >> 7) & 3) << 16 | (u.clut & 0xffff));
+        if (slot != palette_keys.end() && slot->second.set && !palette_named(slot->second))
+            return false;
+    }
     int w = u.box[2] - u.box[0] + 1, h = u.box[3] - u.box[1] + 1;
     std::vector<uint16_t> clut = use_clut(u);
     if (resolved_serial != material_serial)
@@ -1969,6 +2000,8 @@ static bool resolve_material(Use& u, bool fresh, bool* changed)
         bool palette = materials::catalog_needs_clut(u.key); /* (palette entries too) */
         u.mat_palette = palette;
         const PaletteKey* k = palette ? &palette_key(u, clut) : nullptr;
+        if (k && !palette_named(*k))
+            k = nullptr; /* no entry names any of its palettes: as with none (and the id is not one that grows with its variants) */
         std::string id = u.key + (char)(w - 1) + (char)(h - 1);
         if (k)
             id += k->key + '/' + k->variants_id;
@@ -2171,8 +2204,8 @@ static std::vector<Use*> material_order(bool fresh, bool note)
             if (&a == &b || (a.listed == b.listed && a.cells == b.cells))
                 changed = false;
         }
-        if (note && changed && (found || was))
-            note_material(u);
+        if (note && changed && (found || was)) /* (the objects' variants follow only a use an object entry could match) */
+            note_material(u, materials::catalog_object_key_possible(u.key));
         if (found)
             order.push_back(&u);
     }
@@ -2510,8 +2543,8 @@ extern "C" void pc_emissive_mesh_gone(uint32_t mesh)
                 continue;
             if (it->second.entry >= 0)
                 marks_changed = true;
-            if (!it->second.key.empty())
-                note_material(it->second);
+            if (!it->second.key.empty()) /* (the objects' variants follow only a use an object entry could match) */
+                note_material(it->second, materials::catalog_object_key_possible(it->second.key));
             uses.erase(it);
         }
         instance_uses.erase(ii);
@@ -2694,7 +2727,11 @@ static void rebuild_variants()
                     over = true, over_page = (unsigned)(ik >> 16) & 0xffff, over_clut = (unsigned)ik & 0xffff;
         /* A model's palettes are told by the colours its textures use (object_palette_key): per (page, CLUT), the most any of its textures index. */
         std::map<uint32_t, int> extents;
-        if (info.kind == SURFACE_MODEL) {
+        bool extents_made = false; /* (made at the first polygon an object entry could match: most meshes have none) */
+        auto make_extents = [&]() {
+            if (extents_made || info.kind != SURFACE_MODEL)
+                return;
+            extents_made = true;
             std::unordered_set<uint64_t> counted;
             for (int i = 0; i < n; i++) {
                 unsigned page, clut;
@@ -2709,7 +2746,7 @@ static void rebuild_variants()
                 int& most = extents[(uint32_t)((page >> 7) & 3) << 16 | clut];
                 most = std::max(most, palette_extent(page, clut, box));
             }
-        }
+        };
         for (int i = 0; i < n; i++) {
             unsigned page, clut;
             unsigned char box[4];
@@ -2722,6 +2759,9 @@ static void rebuild_variants()
             if (found == uses.end() || found->second.key.empty())
                 continue;
             Use& u = found->second;
+            if (!materials::catalog_object_key_possible(u.key))
+                continue; /* (no object entry can match this key: nothing to look up) */
+            make_extents();
             materials::ObjectId id;
             if (info.kind == SURFACE_ROOM) {
                 id.group = (int)info.offset;
@@ -3052,9 +3092,10 @@ static int emissive_sync_body(int* row0, int* row1)
             materials_changed = true;
     }
     if (materials_changed || material_recheck || !material_areas.empty()) {
-        const bool objects_follow = materials_changed || material_recheck || material_objects_touched;
+        const bool objects_follow = materials_changed || object_recheck || material_objects_touched;
         material_objects_touched = false;
         material_recheck = false;
+        object_recheck = false;
         if (materials_changed)
             write_materials();
         else

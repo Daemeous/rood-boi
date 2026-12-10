@@ -10,6 +10,7 @@
 #include "vk_hooks.h"
 #include "vk_shaders.h"
 #include "ui_upscale.h"
+#include <SDL3/SDL_timer.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -635,14 +636,17 @@ static const vk_image* blend_color(unsigned fbo)
     return fbo == VK_TOKEN_UI ? &vk_hw.ui.color : &target_of(fbo)->color;
 }
 
-int vk_hw_prepare_blend_background(unsigned fbo)
+static int make_blend_background(int ms)
 {
-    int ms = vk_hw_token_samples(fbo) > 1;
     vk_image* background = ms ? &ms_blend_background : &blend_background;
     return background->view || vk_image_create_ms(background,
         ms ? vk_hw.ms_width : vk_hw.width, ms ? vk_hw.ms_height : vk_hw.height, vk_hw_color_format(),
         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         ms ? vk_hw.ms_samples : 1);
+}
+int vk_hw_prepare_blend_background(unsigned fbo)
+{
+    return make_blend_background(vk_hw_token_samples(fbo) > 1);
 }
 
 VkImageView vk_hw_blend_view(int ms, int composite)
@@ -1119,14 +1123,17 @@ static void copy_image(const vk_image* from, const vk_image* to, int sx, int sy,
         .extent = { (uint32_t)w, (uint32_t)h, 1 } };
     vkCmdCopyImage(vk_cmd(), from->image, VK_IMAGE_LAYOUT_GENERAL, to->image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
 }
-int pc_vk_hw_blend_format_pending(void)
+static int blend_wants_hdr(void)
 {
     const pc_blend_settings settings = pc_blend_get();
     int world = settings.style[0], screen = settings.style[1];
-    int hdr = world == PC_BLEND_LINEAR || world == PC_BLEND_MODERN
-        || screen == PC_BLEND_LINEAR || screen == PC_BLEND_MODERN;
-    return hdr != hdr_target;
+    return world == PC_BLEND_LINEAR || world == PC_BLEND_MODERN || screen == PC_BLEND_LINEAR || screen == PC_BLEND_MODERN;
 }
+int pc_vk_hw_blend_format_pending(void)
+{
+    return blend_wants_hdr() != hdr_target;
+}
+static int hdr_pipelines; /* packet_sets[1] made */
 
 /* Only the colour attachments change format. Keep the target's existing
  * contents for copies and redraws of a held frame. */
@@ -1136,7 +1143,6 @@ void pc_vk_hw_update_blend_format(void)
         return;
     hdr_target = !hdr_target;
     packet_pipelines* next = &packet_sets[hdr_target];
-    static int hdr_pipelines;
     if (hdr_target && !hdr_pipelines) {
         hdr_pipelines = make_packet_pipelines(next);
         if (!hdr_pipelines) {
@@ -1172,6 +1178,11 @@ void pc_vk_hw_update_blend_format(void)
     packet = next;
     vk_image_destroy_later(&blend_background);
     vk_image_destroy_later(&ms_blend_background);
+    if (hdr_target) { /* made again now, not under the first translucent draw */
+        make_blend_background(0);
+        if (vk_hw.ms_samples)
+            make_blend_background(1);
+    }
     live_attachments.colors[0] = object_attachments.colors[0] = vk_hw.live.color.view;
     replay_attachments.colors[0] = object_replay_attachments.colors[0] = vk_hw.replay.color.view;
     ui_attachments.colors[0] = vk_hw.ui.color.view;
@@ -1631,6 +1642,25 @@ static int ms_make_pipelines(int samples)
     }
     return ok;
 }
+/* The pipelines a room's first frames would make on the frame path (a cold pipeline cache: 10 to 100 ms of driver
+ * compile each time, a visible hitch): the packet set of the colour format the blend settings want, and the
+ * multisampled and native list sets at `samples` (0: no MSAA), made now, while the game is still starting. */
+void pc_vk_hw_prewarm(int samples)
+{
+    int keep = hdr_target, want = blend_wants_hdr();
+    uint64_t start = SDL_GetTicksNS();
+    hdr_target = want; /* (the formats the pipelines are made for) */
+    if (want && !hdr_pipelines)
+        hdr_pipelines = make_packet_pipelines(&packet_sets[1]);
+    if (samples >= 2 && (vk.msaa_counts & (VkSampleCountFlags)samples))
+        ms_make_pipelines(samples);
+    pc_vk_native_prewarm(samples);
+    if (want)
+        make_blend_background(0);
+    hdr_target = keep;
+    fprintf(stderr, "[vk] pipelines made ahead (%s, %d samples) in %.1f ms\n", want ? "HDR" : "SDR", samples,
+        (double)(SDL_GetTicksNS() - start) * 1e-6);
+}
 int pc_vk_hw_ms_make(int samples, int width, int height)
 {
     if (samples < 2 || !(vk.msaa_counts & (VkSampleCountFlags)samples))
@@ -1638,6 +1668,8 @@ int pc_vk_hw_ms_make(int samples, int width, int height)
     if (vk_hw.ms_samples == samples && vk_hw.ms_width >= width && vk_hw.ms_height >= height
         && vk_hw.ms.color.format == vk_hw_color_format())
         return 1;
+    fprintf(stderr, "[vk] MSAA twins %dx at %d x %d (were %d x %d at %dx)\n", samples, width, height, vk_hw.ms_width, vk_hw.ms_height,
+        vk_hw.ms_samples);
     vk_end_rendering();
     ms_destroy();
     if (!ms_make_pipelines(samples))
@@ -1664,6 +1696,10 @@ int pc_vk_hw_ms_make(int samples, int width, int height)
     vk_hw.ms_samples = samples;
     vk_hw.ms_width = width;
     vk_hw.ms_height = height;
+    /* The translucent draws' copy of the background, made with the twins: the first spell's first translucent
+     * draw made it (hundreds of megabytes: a frame of 20 to 40 ms in the cast). */
+    if (hdr_target)
+        make_blend_background(1); /* (the linear and modern blend styles read it) */
     make_attachments(&ms_attachments, &vk_hw.ms, &vk_hw.ms.depth);
     make_attachments(&ms_object_attachments, &vk_hw.ms, &vk_hw.ms_room);
     ms_attachments.width = ms_object_attachments.width = width;

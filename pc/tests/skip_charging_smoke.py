@@ -153,14 +153,14 @@ def card_default():
 class Run:
     """One paced game resumed from the room's save state, the option off or on."""
 
-    def __init__(self, mode, snap, card, env, out, socket, fast=False):
+    def __init__(self, mode, snap, card, env, out, socket, fast=False, window=False):
         self.mode = mode
         self.setting = "off" if mode.endswith("off") else "skip"
         # (the holds shown first: none in "skip", today's behaviour)
         self.holds = {"hold_mine": HOLD_MINE if "hold" in mode else 0.0,
                       "hold_enemy": HOLD_ENEMY if "hold" in mode else 0.0}
         self.g = Game.launch(card=str(card), log=out / f"{mode}.log", extra_env=env, socket_path=socket,
-                             snapshot=snap, fast=fast)
+                             snapshot=snap, fast=fast, window=window)
 
     def close(self):
         self.g.close()

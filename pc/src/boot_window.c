@@ -1055,13 +1055,14 @@ int pc_present_stats_json(char* out, int size)
         pc_rt_drain(); /* The game thread is the only producer. The stats stay idle until it posts again. */
     int n = stats.presents < STAT_RING ? (int)stats.presents : STAT_RING;
     double sum = 0, sq = 0, lo = 1e18, hi = 0, gsum = 0, gsq = 0, glo = 1e18, ghi = 0;
-    int count = 0;
+    int count = 0, over18 = 0, over25 = 0, over40 = 0, over100 = 0; /* intervals past a refresh (60 Hz: 16.7 ms) */
     for (int i = 1; i < n; i++) {
         unsigned long long a = stats.presents - (unsigned long long)n + (unsigned)i - 1, b = a + 1;
         double d = (double)(stats.at[b % STAT_RING] - stats.at[a % STAT_RING]) / 1e6;
         const image_note *na = &stats.note[a % STAT_RING], *nb = &stats.note[b % STAT_RING];
         double g = ((double)(nb->field - na->field) + (double)(nb->phase - na->phase)) * (double)FIELD_NS / 1e6;
         sum += d, sq += d * d, gsum += g, gsq += g * g, ++count;
+        over18 += d > 18, over25 += d > 25, over40 += d > 40, over100 += d > 100;
         lo = d < lo ? d : lo, hi = d > hi ? d : hi, glo = g < glo ? g : glo, ghi = g > ghi ? g : ghi;
     }
     double mean = count ? sum / count : 0, var = count ? sq / count - mean * mean : 0;
@@ -1072,11 +1073,11 @@ int pc_present_stats_json(char* out, int size)
         closed += stats.per_field[k], images += stats.per_field[k] * (unsigned)k;
     int used = snprintf(out, (size_t)size,
         "{\"pacing\":%d,\"sim_hz\":%.2f,\"presents\":%llu,\"fields\":%llu,\"presents_per_second\":%.2f,\"fields_per_second\":%.2f,"
-        "\"interval_ms\":{\"mean\":%.3f,\"stddev\":%.3f,\"min\":%.3f,\"max\":%.3f},"
+        "\"interval_ms\":{\"mean\":%.3f,\"stddev\":%.3f,\"min\":%.3f,\"max\":%.3f,\"over_18\":%d,\"over_25\":%d,\"over_40\":%d,\"over_100\":%d},"
         "\"image_spacing_ms\":{\"mean\":%.3f,\"stddev\":%.3f,\"min\":%.3f,\"max\":%.3f},\"order_violations\":%llu,"
         "\"images_per_field\":{\"mean\":%.3f,\"counts\":[%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu]},\"display_hz\":%.2f,\"recent\":[",
         pc_present_pacing, sim_hz(), stats.presents, stats.fields, seconds > 0 ? (double)stats.presents / seconds : 0,
-        seconds > 0 ? (double)stats.fields / seconds : 0, mean, var > 0 ? sqrt(var) : 0, count ? lo : 0, hi, gmean,
+        seconds > 0 ? (double)stats.fields / seconds : 0, mean, var > 0 ? sqrt(var) : 0, count ? lo : 0, hi, over18, over25, over40, over100, gmean,
         gvar > 0 ? sqrt(gvar) : 0, count ? glo : 0, ghi, stats.violations, closed ? (double)images / (double)closed : 0,
         stats.per_field[1], stats.per_field[2], stats.per_field[3], stats.per_field[4], stats.per_field[5], stats.per_field[6],
         stats.per_field[7], stats.per_field[8],

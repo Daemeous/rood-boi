@@ -222,7 +222,7 @@ int create(int w, int h)
         ci.stage.pName = desc.shaderEntryPoint;
         uint64_t start = SDL_GetTicksNS();
         VkResult result = vkCreateComputePipelines(vk.device, vk.pipeline_cache, 1, &ci, nullptr, &p.pipeline);
-        vk_pipeline_cache_note(SDL_GetTicksNS() - start);
+        vk_pipeline_cache_note(SDL_GetTicksNS() - start, "nrd", NULL, -1, 0);
         vkDestroyShaderModule(vk.device, module, nullptr);
         s.pipelines.push_back(p);
         if (!vk_check(result, "NRD pipeline"))

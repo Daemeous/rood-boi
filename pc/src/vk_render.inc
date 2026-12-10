@@ -339,6 +339,15 @@ static int vk_native_set_for(int samples)
     return ready[set] > 0 ? set : -1;
 }
 
+void pc_vk_native_prewarm(int samples)
+{
+    if (!vk_native_init())
+        return;
+    vk_native_set_for(1);
+    if (samples >= 2)
+        vk_native_set_for(samples);
+}
+
 /* ---- drawing ---- */
 
 typedef struct {

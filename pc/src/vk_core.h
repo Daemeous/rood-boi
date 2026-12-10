@@ -195,7 +195,7 @@ void vk_core_teardown(VkSurfaceKHR surface);
 /* Notes a pipeline created with vk.pipeline_cache outside vk_core.c (NRD,
  * the overlay) taking `ns` nanoseconds, so the cache is saved once creation
  * settles. */
-void vk_pipeline_cache_note(uint64_t ns);
+void vk_pipeline_cache_note(uint64_t ns, const char* first, const char* second, int blend, int samples); /* first, second: shader names when known */
 /* Note that the device was lost (vk.lost; logged once, `where` says which call saw it). */
 void vk_device_lost(const char* where);
 /* Report a failed call and return the condition. */

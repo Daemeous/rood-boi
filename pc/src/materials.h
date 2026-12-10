@@ -224,6 +224,8 @@ bool catalog_has_palette_entries();
  * names the key with a palette, or a palette entry exists). Like
  * catalog_has_size, as of the catalog's last read (no stat calls). */
 bool catalog_needs_clut(const std::string& key);
+/* Whether some entry (object, generated or texture) names the palette with this CLUT key: a use whose palette shows no named key resolves as it does with none. */
+bool catalog_names_clut(const std::string& clut);
 /* Changes whenever the catalog does: either file changed on disk (checks
  * their stamps: two stat calls), an unsaved edit, a preview. */
 uint32_t catalog_generation();

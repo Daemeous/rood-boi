@@ -615,9 +615,18 @@ static void text_run_flush(void);
 /* The drawn areas (hw_registry.h): where the target holds what the game's VRAM lacks; a draw that samples one takes own copies of it. */
 static pc_stale_set cstale;
 void pc_hw_end_ot(void) { PC_HW_METER(end_ot); cstale.in_ot = 0; }
+static int msaa_samples(void);
+static int ms_samples_in_budget(int samples);
 static void sync_blend_format(void)
 {
 #ifdef ROOD_VULKAN
+    static int prewarmed;
+    if (!prewarmed && pc_vk_on()) {
+        /* The first frame (the settings are in): the pipelines a room's first frames need, made now, not under them. */
+        prewarmed = 1;
+        int want = msaa_samples();
+        pc_vk_hw_prewarm(want ? ms_samples_in_budget(want) : 0);
+    }
     if (pc_vk_on() && pc_vk_hw_blend_format_pending()) {
         flush();
         ms_end();
@@ -4802,6 +4811,20 @@ int pc_aa_msaa_max(void)
 #endif
     return gl_ms_max();
 }
+/* The twins' memory budget (four colour images, two depths, six more at 24 bytes a sample): fewer samples past it
+ * (0: none fits). Decided over the WHOLE target, not the area (a count that followed the area re-made the twins and their pipelines several times a frame). */
+static int ms_samples_in_budget(int samples)
+{
+    double budget = 1073741824.0;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on())
+        budget = pc_vk_hw_ms_budget();
+#endif
+    double full = (double)(1024 * pc_hw_scale_x) * (512 * pc_hw_scale) * 24;
+    while (samples > 2 && full * samples > budget)
+        samples /= 2;
+    return full * samples > budget ? 0 : samples;
+}
 /* The samples MSAA runs with now: the setting, halved until it runs here. */
 static int msaa_samples(void)
 {
@@ -5004,15 +5027,8 @@ static int ms_begin(GLuint fbo, const int* clip)
      * and a count that followed it re-made the twins and their pipelines several times a frame (a pipeline destroyed under
      * the commands that bound it was the device loss of `aa msaa8` flipping). One count for the frame, and the same one
      * msaa_active reports. */
-    double budget = 1073741824.0;
-#ifdef ROOD_VULKAN
-    if (pc_vk_on())
-        budget = pc_vk_hw_ms_budget();
-#endif
-    double full = (double)(1024 * pc_hw_scale_x) * (512 * pc_hw_scale) * 24;
-    while (samples > 2 && full * samples > budget)
-        samples /= 2;
-    if (full * samples > budget)
+    samples = ms_samples_in_budget(samples);
+    if (!samples)
         return 0;
     int made;
 #ifdef ROOD_VULKAN
@@ -6099,9 +6115,10 @@ static recorded_colour_page* next_recorded_colour_page(recorded_image_store* sto
         || (pc_vk_on() && !pc_vk_hw_recorded_colour_matches(page->vk))
 #endif
     ) {
-        int rows = 64;
-        while (rows < height)
-            rows *= 2;
+        /* A whole VRAM high: a page that began at 64 rows and doubled as the images grew (a spell's copies of the picture) freed and
+         * made its images again, each time a stall of tens of milliseconds in the middle of the cast. */
+        const int rows = 512;
+        (void)height;
         const int s = pc_hw_scale_x, t = pc_hw_scale;
 #ifdef ROOD_VULKAN
         if (pc_vk_on()) {

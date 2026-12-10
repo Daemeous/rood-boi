@@ -135,6 +135,9 @@ int pc_vk_hw_ms_max(void);
 /* Bytes the multisampled twins may take: an eighth of the largest device-local heap, 1 to 6 GiB. */
 double pc_vk_hw_ms_budget(void);
 int pc_vk_hw_ms_make(int samples, int width, int height);
+/* Make the pipelines the first 3D frames need now (at start-up), for `samples` (0: none) and the colour format the blend settings want. */
+void pc_vk_hw_prewarm(int samples);
+void pc_vk_native_prewarm(int samples); /* render.c: the native list pipelines, single-sampled and at `samples` */
 void pc_vk_hw_ms_load(unsigned fbo, int x0, int y0, int x1, int y1, int room);
 void pc_vk_hw_ms_resolve(unsigned fbo, int x0, int y0, int x1, int y1);
 void pc_vk_hw_ms_sync_room(int x0, int y0, int x1, int y1);
