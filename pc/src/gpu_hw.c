@@ -8007,6 +8007,8 @@ unsigned pc_hw_frame_serial(void) { PC_HW_METER(frame_serial); return frame_seri
 /* The vsync's end: what was drawn since the last one is a finished frame. */
 static void close_frame(unsigned vsync)
 {
+    if (text_piece_count && !text_emitting)
+        text_run_flush(); /* the frame's last text is laid out (and drawn) in its own frame, with the boxes drawn in it, not with whatever the next table starts */
     recording* now = recording_now();
     if (now->op_count || now->triangle_count || now->ui_count) {
         packet_stats.stale_rects = pc_stale_cells(cstale.missing) + pc_stale_cells(cstale.placed);

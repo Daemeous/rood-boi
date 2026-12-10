@@ -1173,6 +1173,14 @@ def suites(args, mode="egl"):
                       "time attack's results (rating left, stored times right) keep their 4:3 distance to their edge, in the plugin's drawing "
                       "and the game's own; menu_edges 0 is the old layout; 4:3 is identical with the setting on and off")]
           if args.save.exists() else []),
+        *([Suite("text_banner_steady_smoke", [PY, str(TESTS / "text_banner_steady_smoke.py"), "--card", str(args.save)], 300,
+                 note="the battle's spell banner (Spell: \"Lightning Bolt\"): laid out centred in its box on every vsync, and in one place, "
+                      "centred where the game's own glyphs are, in every presented image (at the game's rate and three images to a frame)")]
+          if args.save.exists() else []),
+        *([Suite("text_banner_stutter_smoke", [PY, str(TESTS / "text_banner_steady_smoke.py"), "--card", str(args.save), "--stride", "3"], 300,
+                 note="the spell banner again with the layout's clock running three counts to a frame (a slow game's): still centred in its box, "
+                      "in one place and centred where the game's glyphs are in every image")]
+          if args.save.exists() else []),
         *([Suite("cast_speed_smoke", [PY, str(TESTS / "cast_speed_smoke.py"), "--card", str(args.save)], 300,
                  note="battle charging skip at fractional holds (0.75 s, 0.4 s, 1.3 s, mine and enemy, issue 25): "
                       "Ashley's Solid Shock and the casters' room (Information on and off) never hang (a 2400-vsync "

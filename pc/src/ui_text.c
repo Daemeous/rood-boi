@@ -1561,7 +1561,17 @@ static struct {
 } pen;
 static unsigned string_serial;
 extern unsigned pc_vsync_count(void) __attribute__((weak));
-static unsigned call_now(void) { return pc_vsync_count ? pc_vsync_count() : 0; }
+/* ROOD_TEST_VSYNC_STRIDE=n (tests): the clock this file's ages read advances n at a time, as one that ran on between a slow frame's draws would
+ * (text_banner_steady_smoke: no layout may depend on how many counts lie between two draws). */
+static unsigned call_now(void)
+{
+    static unsigned stride;
+    if (!stride) {
+        const char* v = getenv("ROOD_TEST_VSYNC_STRIDE");
+        stride = v && atoi(v) > 0 ? (unsigned)atoi(v) : 1;
+    }
+    return pc_vsync_count ? pc_vsync_count() * stride : 0;
+}
 
 static text_call* call_slot(const void* command, int insert)
 {
@@ -1785,10 +1795,6 @@ float pc_ui_text_report_shift;         /* ... and the report places it where the
 static int report_unexplained; /* glyphs no printer reported (drawn glyph by glyph) */
 static unsigned column_frame = 100; /* (mark_columns; the zeroed records are stale) */
 static int column_active;         /* ... a record was made or kept since */
-void pc_ui_text_recording(void)
-{
-    report_stale[0] = 1; /* a recorded frame closed: its menus' text is new */
-}
 void pc_ui_text_frame(void)
 {
     report_stale[1] = 1; /* (a presented image: composed text is laid out again, a recorded frame's is not) */
@@ -1797,36 +1803,44 @@ void pc_ui_text_frame(void)
 
 /* The boxes strings are set inside: the bounds of the 2D primitives drawn lately (windows, bars, gradients; gpu_hw.c reports each
  * one, pc_ui_text_box_note), in their drawing area. A string's box is the smallest of them that holds the game's ink of it and
- * the height of its cell. They are kept for a couple of vsyncs (a window is redrawn every frame; one that moved is the new one). */
+ * the height of its cell. A window is redrawn every frame; one that moved is the new one. They are kept for BOX_AGE recorded frames (pc_ui_text_recording counts the frames that drew something), not
+ * for a time: a string and its window are of one game frame, however many clock counts a slow frame took between their draws. */
 #define BOX_SLOTS 512
-#define BOX_AGE 2 /* vsyncs */
+#define BOX_AGE 3 /* recorded frames: the window's draw, the text's, and the flush of the text after the frame closed */
 #define BOX_MIN_W 16
 #define BOX_MIN_H 10
 static struct {
     int x0, y0, x1, y1, clip[4];
     unsigned stamp;
 } boxes[BOX_SLOTS];
-static unsigned box_next;
+static unsigned box_next, box_frame; /* (box_frame: recorded frames closed so far) */
 static pthread_mutex_t box_lock = PTHREAD_MUTEX_INITIALIZER;
+void pc_ui_text_recording(void)
+{
+    pthread_mutex_lock(&box_lock);
+    ++box_frame;
+    pthread_mutex_unlock(&box_lock);
+    report_stale[0] = 1; /* a recorded frame closed: its menus' text is new */
+}
 void pc_ui_text_box_note(const int* clip, int x0, int y0, int x1, int y1)
 {
     if (x1 - x0 < BOX_MIN_W || y1 - y0 < BOX_MIN_H)
         return;
     pthread_mutex_lock(&box_lock);
-    unsigned now = call_now(), i = box_next++ % BOX_SLOTS;
+    unsigned i = box_next++ % BOX_SLOTS;
     boxes[i].x0 = x0, boxes[i].y0 = y0, boxes[i].x1 = x1, boxes[i].y1 = y1;
     memcpy(boxes[i].clip, clip, sizeof boxes[i].clip);
-    boxes[i].stamp = now + 1; /* (0: never) */
+    boxes[i].stamp = box_frame + 1; /* (0: never) */
     pthread_mutex_unlock(&box_lock);
 }
 /* The box holding x in [x0, x1] and the cell rows [top, top + 12 k] in drawing area `clip`: 1 and box[4] (x0, y0, x1, y1), else 0
  * (a primitive covering the whole drawing area is a backdrop: none). */
 static int found_box(const int* clip, float x0, float x1, float top, float k, float* box)
 {
-    unsigned now = call_now() + 1;
     float best = 1e30f;
     int found = 0;
     pthread_mutex_lock(&box_lock);
+    const unsigned now = box_frame + 1;
     for (int i = 0; i < BOX_SLOTS; i++) {
         if (!boxes[i].stamp || now - boxes[i].stamp > BOX_AGE || memcmp(boxes[i].clip, clip, sizeof boxes[i].clip))
             continue;
