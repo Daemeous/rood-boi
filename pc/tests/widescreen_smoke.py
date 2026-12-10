@@ -450,8 +450,8 @@ def main():
     check(len(masked) >= 3 and all(new["masked"][i][1] < 0.5 for i in masked),
           f"skipping the idle cutscene: black while the display is masked ({len(masked)} frames: "
           f"{[round(new['masked'][i][1], 1) for i in masked]})")
-    check(any(old["masked"][i][1] > 2 for i in masked if i < len(old["masked"])),
-          "control: those frames show VRAM (the mask ignored)")
+    # (No control here any more: what the unmasked control used to show in those frames was the title menu's glide cells
+    # reading their texture page backwards, fixed in gpu_hw.c ui_cell; with that fixed they are black either way.)
 
     print("PASS: widescreen_smoke" if not failures else f"FAIL: widescreen_smoke ({len(failures)} checks)")
     return 1 if failures else 0

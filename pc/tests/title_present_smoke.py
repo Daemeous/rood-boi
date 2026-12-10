@@ -10,6 +10,8 @@ held between its frames), the same inputs and the same window:
 - the game's memory (statics, heap) is the same in both runs;
 - the images between the game's updates differ only inside the menu's own box; before the move and from the game's update on every image is the game's;
 - the menu changes on most of those images with the glide (the display's rate) and on few without it;
+- nothing is drawn away from where the game's own menu goes: no stray pieces of the texture pages beside it (a glide cell that read up to
+  the page's edge once ran the texture backwards and drew the pages' contents, mirrored, next to the menu);
 - at rest (a burst with no input) the two runs give the same image on every image: nothing is drawn that was not.
 
 Game imagery stays in DIR (keep it out of git). SKIP (77) without the pinned test card."""
@@ -37,6 +39,40 @@ def check(ok, what):
     if not ok:
         failures.append(what)
     return ok
+
+
+STRAY_REACH = 24  # game pixels of a 1280-wide picture a glided label may be from where the game's own menu has been
+STRAY_PIXELS = 100  # pixels on one image, away from every place the game's menu changes, that may differ from the picture at rest
+
+
+def dilate(mask, reach):
+    """`mask` grown by `reach` pixels each way (a box)."""
+    out = mask
+    for axis in (0, 1):
+        grown = out.copy()
+        for k in range(1, reach + 1):
+            lo, hi = [slice(None)] * 2, [slice(None)] * 2
+            lo[axis], hi[axis] = slice(k, None), slice(None, -k)
+            grown[tuple(lo)] |= out[tuple(hi)]
+            grown[tuple(hi)] |= out[tuple(lo)]
+        out = grown
+    return out
+
+
+def strays(moving, held):
+    """The most pixels on one image of `moving` that differ from the picture at rest (held[0]) at a place the game's own menu (the images of
+    `held`, the game's picture held between its updates) never changes, within STRAY_REACH of it."""
+    rest = held[0].astype(np.int16)
+    changed = np.zeros(rest.shape[:2], bool)
+    for f in held:
+        changed |= (np.abs(f.astype(np.int16) - rest).max(axis=2) > 24)
+    reach = max(1, round(STRAY_REACH * rest.shape[1] / 1280))
+    allowed = dilate(changed, reach)
+    worst = 0
+    for f in moving:
+        away = (np.abs(f.astype(np.int16) - rest).max(axis=2) > 24) & ~allowed
+        worst = max(worst, int(away.sum()))
+    return worst
 
 
 def play(out, card, hz, menus, aspect, move):
@@ -81,6 +117,8 @@ def run(out, card, hz, aspect):
     print(f"  on the {len(which)} images between updates the menu changes on {m} with the glide, {g} without", flush=True)
     check(m >= 0.75 * len(which), f"{label}: with the glide the menu changes on most images (the display's rate)")
     check(g <= 0.4 * len(which) + 1, f"{label}: without it only at the game's updates")
+    stray = strays(moving[:n], held[:n])
+    check(stray <= STRAY_PIXELS, f"{label}: nothing is drawn away from the game's own menu ({stray} stray pixels on the worst image)")
     rest_held, _ = play(out, card, hz, 0, aspect, False)
     rest_moving, _ = play(out, card, hz, 1, aspect, False)
     k = min(len(rest_held), len(rest_moving))

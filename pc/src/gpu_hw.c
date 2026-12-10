@@ -8211,7 +8211,9 @@ static void ui_cell(const pc_ui_cell* cell)
 {
     const float x = shown_rect[0] + cell->x, y = shown_rect[1] + cell->y;
     const float corners[4][2] = { { x, y }, { x + cell->w, y }, { x, y + cell->h }, { x + cell->w, y + cell->h } };
-    const int u = cell->u, v = cell->v, u1 = (u + cell->tex_w) & 255, v1 = (v + cell->tex_h) & 255;
+    /* (the far edge is exclusive, as a sprite's is: a cell that ends at the page's edge reads up to texel 256; wrapping that to 0 ran the
+     * texture backwards across the whole page) */
+    const int u = cell->u, v = cell->v, u1 = u + cell->tex_w, v1 = v + cell->tex_h;
     const int texels[4][2] = { { u, v }, { u1, v }, { u, v1 }, { u1, v1 } };
     static const int order[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
     const pc_hw_tri_decision decision = { .action = PC_HW_TRI_DRAW, .ui = 1 };
