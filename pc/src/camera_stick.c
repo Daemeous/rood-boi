@@ -177,6 +177,18 @@ float pc_camera_stick_ray_triangle(const float o[3], const float d[3], const flo
     return t > t0 && t <= t1 ? t : -1;
 }
 
+/* A turn from between two lines may begin within 0x78 of its target (a tap
+ * on L1/R1 near a line). The game's turn speeds up only while it is further
+ * than that from the target and its step is 0 after a room entry, so it would
+ * never move: the turn would never end, and an action waiting for the camera
+ * to settle (a spell cast from the menu, combat camera phase 4) waits for ever.
+ * A step of 8 is the one a turn ends with. */
+static void turn_needs_a_step(pc_spherical_camera* camera)
+{
+    if (camera->delta.distance < 8)
+        camera->delta.distance = 8;
+}
+
 int pc_camera_stick_reset_target(int yaw, int* direction)
 {
     yaw &= 0xFFF;
@@ -321,6 +333,7 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
             camera->values.yaw &= 0xFF8;
             camera->delta.yaw = direction;
             camera->delta.pitch = target;
+            turn_needs_a_step(camera);
         }
         return;
     }
@@ -454,9 +467,12 @@ int pc_camera_stick_menu(void* spherical, int field_mode, int camera_mode, int c
 void pc_camera_stick_turn(void* spherical)
 {
     pc_spherical_camera* camera = spherical;
+    if (!(camera->values.yaw & 0x1FF))
+        return; /* on a line: the game's own turn, exactly */
+    turn_needs_a_step(camera);
     /* The game aims R1 at (yaw - 0x200) & ~0x1FF: from between two lines
      * that is the second line down. Only for a yaw the stick set. */
-    if (!(camera->values.yaw & 0x1FF) || !s.stick_yaw_valid || camera->values.yaw != s.stick_yaw)
+    if (!s.stick_yaw_valid || camera->values.yaw != s.stick_yaw)
         return;
     if (camera->delta.yaw == 1)
         camera->delta.pitch = camera->values.yaw & ~0x1FF;

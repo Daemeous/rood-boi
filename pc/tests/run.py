@@ -1220,6 +1220,11 @@ def suites(args, mode="egl"):
                  note="Cure Root in the field (audio recorded): its streamed sound refilled by the host feeder and "
                       "keyed off at its end; afterwards the room's level and no repeating phrase (no endless echo)")]
           if args.save.exists() else []),
+        *([Suite("field_heal_smoke", [PY, str(TESTS / "field_heal_smoke.py"), "--card", str(args.save)], 600,
+                 note="Heal and two more spells cast from the field menu with the camera's turn left within 0x78 of its "
+                      "line (a tap on L1 from the right stick's yaw): the cast ends, HP and MP change, the effect "
+                      "runs and Ashley walks again")]
+          if args.save.exists() else []),
         *([Suite("sound_stream_smoke", [PY, str(TESTS / "sound_stream_smoke.py"), "--card", str(args.save)], 120,
                  gpu=False,
                  note="Cure Root stream: midstream snapshot and rewind PCM, plus the driver's explicit stop command")]
@@ -1540,7 +1545,7 @@ def stale_binaries(selected):
 # a suite that does not.
 CHECKPOINT_SUITES = {
     "hw_calls_smoke", "probe_gi_smoke", "animation_smoke", "editor_cutaway_smoke", "editor_undo_smoke", "editor_selection_smoke", "editor_schema_smoke", "editor_transform_smoke", "barn_doors_smoke", "editor_handles_smoke", "facing_cutaway_smoke",
-    "camera_stick_smoke", "camera_stick_menus_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
+    "camera_stick_smoke", "camera_stick_menus_smoke", "field_heal_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "menu_list_end_fade_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke",

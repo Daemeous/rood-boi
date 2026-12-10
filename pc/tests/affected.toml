@@ -700,7 +700,7 @@ suites = ["actor_subunit_smoke", "analog_corner_smoke", "analog_turn_smoke", "po
 
 [[rule]]
 paths = ["pc/src/camera_stick.*"]
-suites = ["camera_stick_smoke", "camera_options_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "facing_cutaway_smoke", "ctest"]
+suites = ["camera_stick_smoke", "field_heal_smoke", "camera_options_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "facing_cutaway_smoke", "ctest"]
 
 # ---- rooms, warps, fast travel ----
 [[rule]]

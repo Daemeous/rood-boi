@@ -530,6 +530,8 @@ class Game:
         # Game.launch can run several independent games in that suite.
         if env.get("ROOD_SAVE_DIR") in (None, str(OUT / "direct-saves")):
             env["ROOD_SAVE_DIR"] = str(OUT / "native-saves" / f"{os.getpid()}-{next(_launches)}")
+        if window:  # a test's desktop window never takes the focus from the game someone is playing (boot_window.c)
+            env.setdefault("ROOD_WINDOW_NOFOCUS", "1")
         env.update(extra_env or {})
         if snapshot:
             env["ROOD_SNAPSHOT"] = str(snapshot)
