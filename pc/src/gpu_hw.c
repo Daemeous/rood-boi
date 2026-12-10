@@ -4449,6 +4449,7 @@ int pc_hw_scale_hold = 240; /* presents a lower need of the internal resolution 
  * (up to 8x), at the view size the presenters last gave. */
 int pc_hw_scale_auto;
 static int apply_scale(int scale_x, int scale_y);
+static void widescreen_picture_again(void);
 /* The studio can request more lines for a view of a small subject. */
 static int detail_view;
 static pc_view_sampling last_sampling;
@@ -4684,6 +4685,7 @@ static int apply_scale(int scale_x, int scale_y)
         forget_recordings();
         mark_dirty_tiles(0xffffffffu);
         pc_hw_upload(0, 0, 1024, 512, NULL, PC_UPLOAD_TEXTURE, 0);
+        widescreen_picture_again();
         /* (the texture store's versions moved by the change: 0, or every page and palette in use is read and filled again at once: 35 fills in the
          * next picture, after which a save point's column blinked out for seconds; resolution_switch_smoke.py) */
         fprintf(stderr, "[gpu] internal resolution %dx%d (texture versions moved: %u)\n", scale_x, scale_y, (unsigned)(texture_versions.epoch - epoch_before));
@@ -4730,6 +4732,7 @@ static int apply_scale(int scale_x, int scale_y)
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
     mark_dirty_tiles(0xffffffffu);
     pc_hw_upload(0, 0, 1024, 512, NULL, PC_UPLOAD_TEXTURE, 0);
+    widescreen_picture_again();
     fprintf(stderr, "[gpu] internal resolution %dx%d\n", scale_x, scale_y);
     return scale_y;
 }
@@ -5999,6 +6002,15 @@ static void widescreen_picture(const int* d)
     fill_target(target_fbo, d[0], y0, d[2], y1 - y0, 0, 0, 0);
     int clip[4] = { d[0], y0, d[2], y1 - y0 };
     draw_compressed_rect(d[0], y0, d[2], y1 - y0, clip);
+}
+/* The targets were rebuilt from native VRAM (a new internal resolution): the picture shown is the game's 1:1 one again, spread over the view.
+ * It is compressed again, as it was when it was first shown. */
+static void widescreen_picture_again(void)
+{
+    if (picture_rect[2] <= 0)
+        return;
+    picture_pending = hw_n && layout_enabled();
+    widescreen_picture(display_rect);
 }
 static int presenting_replay;
 static float present_blend = 1.0f; /* the replay's t while presenting_replay */

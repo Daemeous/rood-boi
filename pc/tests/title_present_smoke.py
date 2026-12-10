@@ -12,7 +12,10 @@ held between its frames), the same inputs and the same window:
 - the menu changes on most of those images with the glide (the display's rate) and on few without it;
 - nothing is drawn away from where the game's own menu goes: no stray pieces of the texture pages beside it (a glide cell that read up to
   the page's edge once ran the texture backwards and drew the pages' contents, mirrored, next to the menu);
-- at rest (a burst with no input) the two runs give the same image on every image: nothing is drawn that was not.
+- at rest (a burst with no input) the two runs give the same image on every image: nothing is drawn that was not;
+- in 16:9 the 4:3 backdrop keeps its width when the internal resolution follows the window (internal_resolution auto changes the targets' size
+  once the view is known: the picture the game loaded into its frame buffer was left spread over the whole view, with the menu's pieces,
+  placed at 4:3, cut into it as dark rectangles).
 
 Game imagery stays in DIR (keep it out of git). SKIP (77) without the pinned test card."""
 import argparse
@@ -126,6 +129,35 @@ def run(out, card, hz, aspect):
     check(k >= 40 and differ == 0, f"{label}: at rest every image is the same with and without the glide ({differ} of {k} differ)")
 
 
+def logo_span(frame):
+    """The first and last columns (fractions of the width) that hold bright pixels in the rows of the logo's glow."""
+    h, w, _ = frame.shape
+    bright = frame[int(h * 0.28):int(h * 0.52)].max(axis=2).max(axis=0) > 60
+    cols = np.nonzero(bright)[0]
+    return (cols.min() / w, cols.max() / w) if len(cols) else (1.0, 0.0)
+
+
+def backdrop_width(out, card, hz, resolution):
+    os.environ["ROOD_WINDOW"] = "1280x720"
+    r = PS.Run(out, card, hz, True, checkpoint="title", settings=f"widescreen 1\ninternal_resolution {resolution}\n", tag=f"title_res_{resolution}")
+    try:
+        r.g.run(120)
+        frames = PS.burst(r.g, "title", 4, lambda: r.g.run(30), r.dir)
+        return logo_span(frames[-1])
+    finally:
+        r.close()
+
+
+def run_backdrop(out, card, hz):
+    label = "title (16:9, internal resolution)"
+    fixed = backdrop_width(out, card, hz, 2)
+    auto = backdrop_width(out, card, hz, "auto")
+    print(f"  the logo's glow spans {fixed[0]:.3f}..{fixed[1]:.3f} of the width at a set resolution, {auto[0]:.3f}..{auto[1]:.3f} following the window", flush=True)
+    check(fixed[0] > 0.10, f"{label}: the 4:3 backdrop is compressed into the middle of the view at a set resolution (left edge {fixed[0]:.3f})")
+    check(abs(auto[0] - fixed[0]) < 0.02 and abs(auto[1] - fixed[1]) < 0.02,
+          f"{label}: it is the same width when the resolution follows the window ({auto[0]:.3f}..{auto[1]:.3f} against {fixed[0]:.3f}..{fixed[1]:.3f})")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
@@ -144,6 +176,7 @@ def main():
     os.environ.pop("ROOD_SETTINGS", None)
     for aspect in args.aspects.split(","):
         run(out, args.card, args.hz, aspect)
+    run_backdrop(out, args.card, args.hz)
     print("PASS" if not failures else f"FAIL ({len(failures)})")
     return 1 if failures else 0
 
