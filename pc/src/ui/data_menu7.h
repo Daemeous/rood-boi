@@ -62,7 +62,10 @@ typedef struct {
     int* run;                       /* _pcRun: the runs latched (a save state brings back an old one) */
     /* MENU7's (read only) */
     unsigned short* const* text_table;  /* _textTable (MCMAN, heap) */
-    const void* files;              /* &_saveFileInfo (pc_ui_data_menu7_file*, heap) */
+    const void* files;              /* &_saveFileInfo (pc_ui_data_menu7_file*, the list's rows) */
+    const int* count;               /* _pcCount: the rows */
+    const unsigned char* slots;     /* _pcSlots: each row's folder (0, 1) */
+    const unsigned char* file_no;   /* _pcFileNo: each row's file number */
     const void* elements;           /* _fileMenuElements[10] (pc_ui_data_menu7_element) */
     char* const* message;           /* _memoryCardMessage */
     const int* cursor_xy;           /* _selectCursorXy */

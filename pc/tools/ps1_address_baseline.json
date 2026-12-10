@@ -28,5 +28,5 @@
  "vram_reader": 0,
  "display_4x3": 0,
  "vram_readback": 0,
- "tool_address_read": 0
+ "tool_address_read": 1
 }

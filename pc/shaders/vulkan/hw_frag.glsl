@@ -37,6 +37,7 @@ layout(binding = 5) uniform sampler2DMS blend_background;
 #else
 layout(binding = 5) uniform sampler2D blend_background;
 #endif
+layout(binding = 6) uniform sampler2DArray host_pictures; // full-colour pictures shown in place of a sprite's texels (WINDOW_PICTURE; vk_hw.c pc_vk_hw_picture_set)
 layout(binding = 4) uniform sampler2D capture; // the render-target capture (vk_hw.c pc_vk_hw_capture): a frame buffer at the target's resolution
 layout(location = 0) out vec4 color;
 layout(location = 1) out vec4 normal_out;
@@ -76,7 +77,14 @@ void main() {
     if ((flags & 1u) != 0u) {
         uint t;
         vec3 texel;
-        if ((win & 0x10000000u) != 0u && ((tpage >> 7) & 3u) < 2u) {
+        if ((win & 0x04000000u) != 0u) {
+            // WINDOW_PICTURE: a host picture over the sprite's texel box ([bounds.xy, bounds.zw]), its layer in the CLUT word,
+            // filtered from its mip levels: the picture's own colours (8 bits a channel), the sprite's colour scaling as ever.
+            vec2 span = max(vec2(v_bounds.zw) - vec2(v_bounds.xy), vec2(1.0));
+            vec2 at = clamp((v_uv - vec2(v_bounds.xy)) / span, vec2(0.0), vec2(1.0));
+            texel = texture(host_pictures, vec3(at, float(clut))).rgb * 31.0;
+            t = 0x7fffu;
+        } else if ((win & 0x10000000u) != 0u && ((tpage >> 7) & 3u) < 2u) {
             // WINDOW_CAPTURE, an indexed page over a frame buffer (gpu_hw.c tex_palette_ready): the texel's index is its bits of the halfword the
             // captured target holds there (the centre sample of the native pixel, 5 bits a channel, as vram_from_target.comp makes them), its
             // colour the palette resource's.

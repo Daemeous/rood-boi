@@ -592,9 +592,7 @@ def modern_data_load(g):
     session.m7 = menu7_symbols()
     session.open_data()
     session.chooser(1)
-    session.wait(lambda: (session.data() or {}).get("phase") in ("card", "files"), "the load card or file list")
-    if session.data()["phase"] == "card":
-        session.card_rows(1)
+    session.wait(lambda: (session.data() or {}).get("phase") == "files", "the list of saves")
     session.file_rows(0)
     session.confirm_pad()
     session.wait(lambda: (session.data() or {}).get("msg") == "loaded", "the file loading successfully")

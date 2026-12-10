@@ -837,6 +837,25 @@ extern "C" enum pc_game_save_result pc_game_save_decode_storage(
     reader.field("state", [&](Reader& field) { field.data(staged); });
     auto stagedStorage = std::make_unique<pc_store>();
     reader.field("storage", [&](Reader& field) { field.data(*stagedStorage); });
+    /* "picture" is optional: saves from before it have none. A version this build does not know is no picture. */
+    for (const auto& entry : root.fields) {
+        if (!reader.ok || entry.first != "picture")
+            continue;
+        ++reader.read;
+        Reader picture{entry.second};
+        int pictureVersion = 0, width = 0, height = 0;
+        if (entry.second.type != Value::Object)
+            return PC_GAME_SAVE_INVALID;
+        picture.field("version", [&](Reader& field) { field.number(pictureVersion, 0, 1 << 20); });
+        if (picture.ok && pictureVersion == PC_SAVE_PICTURE_VERSION) {
+            picture.field("width", [&](Reader& field) { field.number(width, 1, 16384); });
+            picture.field("height", [&](Reader& field) { field.number(height, 1, 16384); });
+            if (picture.ok)
+                staged.picture = { 1, static_cast<unsigned short>(width), static_cast<unsigned short>(height) };
+        } else if (!picture.ok) {
+            return PC_GAME_SAVE_INVALID;
+        }
+    }
     if (!reader.ok || reader.read != root.fields.size() || invalidState(staged) || !validStorage(*stagedStorage))
         return PC_GAME_SAVE_INVALID;
     if (storage)
@@ -866,6 +885,16 @@ extern "C" int pc_game_save_encode_storage(
     writer.field("version", [](Writer& field) { field.number(PC_GAME_SAVE_VERSION, 1, PC_GAME_SAVE_VERSION); });
     writer.field("state", [&](Writer& field) { field.data(staged); });
     writer.field("storage", [&](Writer& field) { field.data(*stagedStorage); });
+    if (staged.picture.present)
+        writer.field("picture", [&](Writer& field) {
+            field.text += '{';
+            Writer body{field.text};
+            body.field("version", [](Writer& v) { v.number(PC_SAVE_PICTURE_VERSION, 1, PC_SAVE_PICTURE_VERSION); });
+            body.field("width", [&](Writer& v) { v.number(staged.picture.width, 1, 16384); });
+            body.field("height", [&](Writer& v) { v.number(staged.picture.height, 1, 16384); });
+            field.ok = body.ok;
+            field.text += '}';
+        });
     text += "}\n";
     if (!writer.ok || text.size() > PC_GAME_SAVE_LIMIT)
         return -1;

@@ -43,6 +43,15 @@ typedef struct {
     unsigned short cumulativeSaveCount;
 } pc_saved_file_identity;
 
+/* The picture of the room taken when the save was made: a PNG beside the
+ * JSON (pc/src/save_picture.cpp). Only its presence and size are in the JSON;
+ * a save without one shows the game's own picture of the place. */
+typedef struct {
+    unsigned char present;
+    unsigned short width, height;
+} pc_saved_picture;
+enum { PC_SAVE_PICTURE_VERSION = 1 };
+
 struct pc_game_save {
     pc_saved_file_identity fileIdentity;
     vs_Gametime_t playTime;
@@ -62,6 +71,7 @@ struct pc_game_save {
     vs_main_artsStatus_t arts;
     vs_menu_cardContainer container;
     pc_saved_card_art cardArt;
+    pc_saved_picture picture;
 };
 
 #ifdef __cplusplus

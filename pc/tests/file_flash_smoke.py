@@ -10,11 +10,16 @@ bright band stood in the gap above the slot, its colour following whatever the p
 was pink after one load and yellow after another). The original draws the same band: it is the game's own out-of-range read; the fix
 (qol_file_flash_fix, default 1) ends the fade at colour 0 where the table's pattern goes (8 down to 0).
 
+What that byte holds depends on the build's layout (here it is padding, 0, and the game's own read draws nothing), so the test
+puts one there (through RPC): a bright colour, as a build that keeps data after the table would show. With it in place the fix is
+proved both ways: off, the band stands in the gap; on, it does not.
+
 Data > LOAD > card 1 > the first file, Circle (the load runs), the presents after it (RPC present_screenshot), from two places (the save
 room and another room), at 16:9 1280 x 720 and 4:3 960 x 720:
- - the gap above the slot (between the MEMORY CARD bar and the slot) never jumps by more than RISE over its last 4 frames once the
-   flash runs (the band is a jump of about 100 of 255 for two frames);
- - with qol_file_flash_fix 0 (the control: the game's read) that rise is there (the test sees it);
+ - the gap above the slot (between the list's bar and the slot) never jumps by more than RISE over its last 4 frames once the
+   flash runs (the band is a jump of BAND or more for two frames);
+ - with qol_file_flash_fix 0 (the control: the game's read of the byte after the table) that rise is there (the test sees it,
+   and fails when it does not: the control must catch what the fix removes);
  - the same fade's last step with the fix leaves the gap as dark as before the flash (within 6 of 255).
 --out keeps the frames (game imagery: keep it out of git)."""
 import argparse
@@ -34,8 +39,13 @@ from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import classic_parity as cp  # noqa: E402
 
+# MENU7's table (260.c _cursorFileOpSaturation, 16 entries) and the byte the game's last step reads past its end: the section's
+# padding in this layout, written with the strongest colour a signed byte gives, 128 (the entry is -colour)
+TABLE = "rood_ovl_menu_menu7_prg:_cursorFileOpSaturation"
+AFTER = (16, bytes([0x80]))
 FRAMES = 70
-RISE = 30
+RISE = 10   # what the fixed fade's gap may jump by (it measures 0)
+BAND = 15   # what the game's own read must jump by (the injected byte measures about 21 to 27: the band is a thin strip of the crop)
 GAP = (0.283, 0.319, 0.30, 0.85)  # rows y0..y1 and columns x0..x1, of the picture
 failures = []
 
@@ -70,10 +80,11 @@ def run(out, name, wide, fix, room):
         cp.data_open(g)
         g.press("down", vsyncs=3, settle=8)
         cp.press_until(g, "circle", lambda: cp.data_state(g) == cp.DATA_LOAD)
-        g.run(90)
-        g.press("circle", vsyncs=3, settle=8)
-        g.run(90)
+        g.run(90)  # (the list of saves comes straight up)
         cp.data_file_to(g, 0)
+        # the byte past the table is the gap between two overlays' data, no symbol names it and the named writes stop at the
+        # object: the one raw write here (the control below fails if it did not land, the fixed run's flat gap needs it)
+        g.write(g.field(TABLE).address + AFTER[0], AFTER[1])
         g.press("circle", vsyncs=2, settle=0)
         series = []
         for k in range(FRAMES):
@@ -112,7 +123,7 @@ def main():
         if name != "save_room_4x3":
             control = run(out, name + "_game", wide, 0, room)
             cjump, cat = spike(control)
-            check(cjump > 40, f"{name}: the game's own read (qol_file_flash_fix 0) shows the band: a jump of {cjump:.0f} at frame {cat}")
+            check(cjump > BAND, f"{name}: the game's own read (qol_file_flash_fix 0) shows the band: a jump of {cjump:.0f} at frame {cat}")
     print(f"{len(failures)} failure(s)" if failures else "file_flash_smoke: all checks passed")
     return 1 if failures else 0
 

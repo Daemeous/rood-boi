@@ -152,7 +152,7 @@ def forest(out, card, check):
     try:
         g.wait_title()
         g.press("start", vsyncs=4, settle=90)
-        for _ in range(3):  # Continue, the card, its first save
+        for _ in range(2):  # Continue, the newest save (the list comes straight up)
             g.press("circle", vsyncs=3, settle=90)
         g.run(400)
         g.call("graphics", **GRAPHICS)

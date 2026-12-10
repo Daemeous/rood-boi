@@ -44,7 +44,7 @@ def loading_frame(work, text, pack, wide, card, extra="", live=None):
         if live:
             g.call("graphics", **live)
         g.press("start", vsyncs=4, settle=90)
-        for _ in range(3):
+        for _ in range(2):  # Continue, the newest save (the list of saves comes straight up)
             g.press("circle", vsyncs=3, settle=90)
         path = work / "loading.ppm"
         for _ in range(400):

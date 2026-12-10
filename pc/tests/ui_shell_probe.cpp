@@ -2094,12 +2094,12 @@ static void container_tests()
     std::memset(d, 0, sizeof *d);
     pc_ui_data_reset_mailbox();
     d->framed = 1, d->container = 1, d->published = 1, d->stamped = 1, d->stamp = probe_vsync;
-    d->phase = PC_UI_DATA_PH_CARD;
+    d->phase = PC_UI_DATA_PH_FILES;
     pc_ui_data_post(PC_UI_DATA_GOAL_TAB, 2);
     pc_ui_data_post(PC_UI_DATA_GOAL_CLOSE, 0);
     CHECK(pc_ui_data_goal_slot()->kind == PC_UI_DATA_GOAL_NONE && d->rejected == 2);
-    pc_ui_data_post(PC_UI_DATA_GOAL_CARD, 1);
-    CHECK(pc_ui_data_goal_slot()->kind == PC_UI_DATA_GOAL_CARD);
+    pc_ui_data_post(PC_UI_DATA_GOAL_FILE, 1);
+    CHECK(pc_ui_data_goal_slot()->kind == PC_UI_DATA_GOAL_FILE);
     std::memset(d, 0, sizeof *d);
     pc_ui_data_reset_mailbox();
     std::memset(c, 0, sizeof *c);
@@ -2155,11 +2155,12 @@ static void data_tests()
     int hk, hi;
     pc_ui_data_hover(&hk, &hi);
     CHECK(hk == PC_UI_MOUSE_DATA_OP && hi == 2 && g->kind == 0);
-    // the file list: MENU7's cursor (24, slot * 40 + 62) on page 1 is file 2
+    // the list: MENU7's cursor (24, slot * 40 + 62) over the row element the bridge found (row 2)
     d->state = 8;
+    d->count = 5;
     d->cursor_xy = (102 << 16) | 24;
-    pc_ui_data_decode(d->cursor_xy, 72 - 40, &d->card, &d->file, &d->cancelled);
-    CHECK(d->file == 2 && d->card == -1 && d->cancelled == -1);
+    pc_ui_data_decode(d->cursor_xy, 2, &d->file, &d->cancelled);
+    CHECK(d->file == 2 && d->cancelled == -1);
     d->phase = pc_ui_data_phase(8, 1, 0, 0, d->cursor_xy, PC_UI_DATA_MSG_SELECT_FILE);
     CHECK(d->phase == PC_UI_DATA_PH_FILES);
     pc_ui_data_mouse(PC_UI_MOUSE_DATA_FILE, 4, 1, 0, 0);
@@ -2181,17 +2182,17 @@ static void data_tests()
     CHECK(g->kind == PC_UI_DATA_GOAL_MOVE && g->a == 3);
     CHECK(data_json_has("\"goal\":{\"kind\":\"move\",\"a\":3"));
     pc_ui_data_reset_mailbox();
-    d->cursor_xy = (62 << 16) | 24; // file 0 on page 0: the wheel up has nowhere to go
-    pc_ui_data_decode(d->cursor_xy, 72, &d->card, &d->file, &d->cancelled);
+    d->cursor_xy = (62 << 16) | 24; // row 0: the wheel up has nowhere to go
+    pc_ui_data_decode(d->cursor_xy, 0, &d->file, &d->cancelled);
     pc_ui_data_mouse(PC_UI_MOUSE_NONE, 0, 0, 1, 0);
     CHECK(d->file == 0 && g->kind == 0);
-    d->phase = PC_UI_DATA_PH_CARD; // the wheel elsewhere: nothing
+    d->phase = PC_UI_DATA_PH_OPS; // the wheel elsewhere: nothing
     pc_ui_data_mouse(PC_UI_MOUSE_NONE, 0, 0, -1, 0);
     CHECK(g->kind == 0);
     d->phase = PC_UI_DATA_PH_FILES;
     // a prompt: the dialog's focus is MENU7's cancelled; Yes / No are answers
     d->cursor_xy = 26 << 16;
-    pc_ui_data_decode(d->cursor_xy, 72, &d->card, &d->file, &d->cancelled);
+    pc_ui_data_decode(d->cursor_xy, -1, &d->file, &d->cancelled);
     d->msg = PC_UI_DATA_MSG_OVERWRITE_PROMPT;
     d->phase = pc_ui_data_phase(8, 1, 0, 0, d->cursor_xy, d->msg);
     d->prompt = pc_ui_data_msg_prompt(d->msg);
@@ -2220,6 +2221,8 @@ static void data_tests()
     // the files and their chips in the JSON
     std::memset(d->files, 0, sizeof d->files);
     d->files[0].state = 0x17385CA9, d->files[0].generation = 5, d->files[0].current = 1;
+    d->files[0].slot = 1, d->files[0].file = 3;
+    d->count = 4;
     d->files[0].h = 1, d->files[0].m = 2, d->files[0].s = 3, d->files[0].saves = 5, d->files[0].map = 3;
     std::snprintf(d->files[0].name, sizeof d->files[0].name, "%s", "Blackmarket");
     d->files[1].state = 1;
@@ -2229,9 +2232,9 @@ static void data_tests()
     CHECK(data_json_has("\"phase\":\"wait\""));
     CHECK(data_json_has("\"msg\":\"saved\""));
     CHECK(data_json_has("\"msg_text\":\"Saved \\\"here\\\".\""));
-    CHECK(data_json_has("{\"i\":0,\"state\":389569705,\"generation\":5,\"time\":\"1:02:03\",\"saves\":5"));
+    CHECK(data_json_has("{\"i\":0,\"slot\":1,\"file\":3,\"state\":389569705,\"generation\":5,\"time\":\"1:02:03\",\"saves\":5"));
     CHECK(data_json_has("\"current\":true,\"newest\":false,\"name\":\"Blackmarket\"}"));
-    CHECK(data_json_has("{\"i\":3,\"state\":389569705,\"generation\":7"));
+    CHECK(data_json_has("{\"i\":3,\"slot\":0,\"file\":0,\"state\":389569705,\"generation\":7"));
     CHECK(data_json_has("\"goal\":{\"kind\":\"dismiss\""));
     CHECK(data_json_has("\"cursor\":[0,0]"));
     // finished: hidden, nothing taken

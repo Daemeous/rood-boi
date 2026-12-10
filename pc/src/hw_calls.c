@@ -98,6 +98,17 @@ int pc_hw_set_scale(int scale)
     call(set_scale_call, &a);
     return a.result;
 }
+extern void pc_hw_picture_set_now(int, const unsigned char*, int, int);
+typedef struct {
+    int layer, width, height;
+    const unsigned char* rgba;
+} picture_args;
+static void picture_call(void* p) { picture_args* a = p; pc_hw_picture_set_now(a->layer, a->rgba, a->width, a->height); }
+void pc_hw_picture_set(int layer, const unsigned char* rgba, int width, int height)
+{
+    picture_args a = { layer, width, height, rgba };
+    call(picture_call, &a);
+}
 typedef struct {
     long *held, *baked, *presented;
 } overlay_args;

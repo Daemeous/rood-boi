@@ -737,7 +737,24 @@ static int text_bounds[4]; /* the image's texels (0, 0, w, h) */
 /* The vertex's window word (texture window: bits 0..19): the screen copy it samples is the render-target capture, at the
  * target's resolution (Vulkan: pc_vk_hw_capture, hw_frag.glsl binding 4), not the PS1-resolution copy of VRAM. */
 #define WINDOW_CAPTURE (1u << 28)
+#define WINDOW_PICTURE (1u << 26) /* the draw shows a host picture (pc_hw_picture_set) in place of its texels: the layer is in the vertex's CLUT word (hw_frag.glsl) */
 #define WINDOW_RESOURCE (1u << 27) /* the draw samples the texture resources (tex_resources.glsl; tex_note) */
+/* The host pictures the renderer holds (pc_hw_picture_set): a sprite names one in its CLUT word (triangle_apply_body). */
+enum { PICTURE_LAYERS = 8 };
+static unsigned char picture_held[PICTURE_LAYERS];
+void pc_hw_picture_set_now(int layer, const unsigned char* rgba, int width, int height)
+{
+    if (layer < 0 || layer >= PICTURE_LAYERS)
+        return;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on()) {
+        pc_vk_hw_picture_set(layer, rgba, width, height);
+        picture_held[layer] = rgba != NULL;
+        return;
+    }
+#endif
+    picture_held[layer] = 0; /* (OpenGL and the CPU path keep the sprite's own texels) */
+}
 static int capture_taken; /* the primitive being drawn: a capture of the texels it samples is in place */
 /* screen_copy native (default) | ps1: a screen copy is sampled from the capture, at the target's resolution, or from the PS1's
  * (the PS1-resolution copy of VRAM, as it was). OpenGL: the copy's pixels the average of the target's block, or its middle. */
@@ -2996,6 +3013,15 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     if (mask_check && !report_mask_check++)
         fprintf(stderr, "[gpu] mask-bit test is not mirrored by the hardware path yet\n");
     int ui = decision->ui, other = decision->other;
+    int textured_early = (code & 4) != 0;
+    /* A host picture stands in for a 15-bit sprite's texels: its CLUT word has bit 15 set (a CLUT's y is at most 511, so a real one never
+     * does) and its low bits name the picture (pc_hw_picture_set). One not held here (OpenGL, the CPU path) leaves the sprite as it is. */
+    const int picture_layer = textured_early && ((tpage >> 7) & 3) == 2 && (clut & 0x8000)
+        && (int)(clut & 0x7fff) < PICTURE_LAYERS && picture_held[clut & 0x7fff] ? (int)(clut & 0x7fff) : -1;
+    if (textured_early && (clut & 0x8000) && ((tpage >> 7) & 3) == 2)
+        clut = 0;
+    if (picture_layer >= 0)
+        ui = 0, window |= WINDOW_PICTURE;
     if (has_pending_translucent)
         flush();
     if (side_paint_count && !primitive_2d)
@@ -3287,7 +3313,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             memcpy(&v->nx, own, 4);
         } else
             memcpy(&v->nx, normal, 4);
-        v->clut = (uint16_t)clut;
+        v->clut = (uint16_t)(picture_layer >= 0 ? picture_layer : clut);
         int captured = !ui_pass_fbo && capture_taken && (((tpage >> 7) & 3) == 2 || (tpage == capture_tpage && clut == capture_clut)); /* (an indexed page: the one the capture was taken for) */
         if (!ui_pass_fbo && textured)
             ++tex_how[tex_pure ? 0 : captured ? 1 : 2];

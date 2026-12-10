@@ -43,6 +43,7 @@ extern void pc_material_detail_publish(void);
 extern void pc_materials_publish(void);
 extern void pc_emissive_catalog_publish(void);
 extern int pc_photo_capture_wanted(void) __attribute__((weak));
+extern int pc_save_picture_offscreen(int* w, int* h) __attribute__((weak));
 extern float pc_photo_format(void) __attribute__((weak));
 extern int pc_emissive_active(void);
 extern void pc_lighting_sync(void);
@@ -326,6 +327,9 @@ int pc_present_header_fill(void)
     /* post, photo, emissive, lighting quality */
     pc_post_frame_get(&h->post);
     pc_post_publish(slot);
+    h->capture_w = h->capture_h = 0;
+    if (pc_save_picture_offscreen && !pc_save_picture_offscreen(&h->capture_w, &h->capture_h))
+        h->capture_w = h->capture_h = 0;
     h->photo_wanted = pc_photo_capture_wanted ? pc_photo_capture_wanted() : 0;
     h->photo_aspect = h->photo_wanted && pc_photo_format ? pc_photo_format() : 0;
     h->emissive_active = pc_emissive_active();

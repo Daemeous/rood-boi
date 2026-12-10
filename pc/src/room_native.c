@@ -24,6 +24,7 @@
 #include "photo_room.h"
 #include "room_editor.h"
 #include "room_effects.h"
+#include "scene_capture.h"
 #include "blend_style.h"
 #include <math.h>
 #include "view_state.h"
@@ -55,6 +56,10 @@ typedef struct {
 typedef struct {
     unsigned word, keep; /* a geometry word and the bits of it compared */
 } word_mask;
+/* The save point's light left out of the room's vertex colours (pc_room_savelight): the floor polygons around it take the room's own floor
+ * colour in place of the pool of light the data bakes into them; the mesh is written again under the new setting. */
+static unsigned savelight_serial; /* 0: the colours as the data has them; else the setting in force (changes with each set) */
+static void savelight_apply(const void* data, render_polygon* polygons, int count);
 typedef struct {
     unsigned offset, shift;
     render_mesh mesh;
@@ -63,6 +68,7 @@ typedef struct {
     unsigned words; /* the geometry block's (counts and polygons) */
     unsigned* snapshot; /* its words when the mesh was written */
     uint32_t checked; /* frame serial of the last comparison (mesh_follow) */
+    unsigned savelight; /* the save light setting (pc_room_savelight) the mesh was written under */
     /* Animated materials (room_effects.c): the effects' generation the mesh
      * was tagged with, and the UV bytes they rewrite (not compared; sorted
      * by word). */
@@ -276,6 +282,8 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
         map = malloc(total * sizeof *map);
         uint8_t* tags = b->room ? tag_mesh(b->data, offset, geometry, &mask, &masks) : NULL;
         int count = map ? decode_polygons(geometry, shift, &polygons, map, tags) : 0;
+        if (count && b->room && savelight_serial)
+            savelight_apply(b->data, polygons, count);
         if (count)
             mesh = render_mesh_create(polygons, count);
         if (mesh && b->room)
@@ -317,6 +325,7 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
     g->mask_count = masks;
     g->generation = pc_uv_effects_generation();
     g->checked = render_frame_serial();
+    g->savelight = b->room ? savelight_serial : 0;
     return g;
 }
 /* Room texture animations rewrite polygons in the room data while it is
@@ -351,10 +360,12 @@ static void mesh_follow(room_block* b, group_mesh* g)
         if (w < g->words)
             g->snapshot[w] = (g->snapshot[w] & keep) | (geometry[w] & ~keep);
     }
-    if (!memcmp(g->snapshot, geometry, (size_t)g->words * sizeof *geometry) && generation == g->generation) {
+    unsigned light = b->room ? savelight_serial : 0;
+    if (!memcmp(g->snapshot, geometry, (size_t)g->words * sizeof *geometry) && generation == g->generation && light == g->savelight) {
         free(tags);
         return;
     }
+    g->savelight = light;
     memcpy(g->snapshot, geometry, (size_t)g->words * sizeof *geometry); /* (a failed update is not retried) */
     if (!tags && b->room) {
         word_mask* unused;
@@ -365,6 +376,8 @@ static void mesh_follow(room_block* b, group_mesh* g)
     g->generation = generation;
     render_polygon* polygons = NULL;
     int count = decode_polygons(geometry, g->shift, &polygons, NULL, tags);
+    if (count && light)
+        savelight_apply(b->data, polygons, count);
     if (count)
         render_mesh_update(g->mesh, polygons, count);
     free(polygons);
@@ -888,6 +901,7 @@ static void group_bounds(const void* data, unsigned index, int box[6], int* semi
         poly += quad ? 10 : 8;
     }
 }
+static int save_lo[3], save_hi[3], save_found; /* the save point's groups' bounds (work_out_save_points) */
 static void work_out_save_points(const void* data)
 {
     static int box[EDITOR_MAX_GROUPS][6];
@@ -913,6 +927,16 @@ static void work_out_save_points(const void* data)
                     editor_save[i] = 1, changed = 1;
             }
         }
+    }
+    save_found = 0;
+    for (unsigned i = 0; i < editor_count; i++) {
+        if (!editor_save[i] || box[i][0] > box[i][3])
+            continue;
+        for (int k = 0; k < 3; k++) {
+            save_lo[k] = save_found ? (save_lo[k] < box[i][k] ? save_lo[k] : box[i][k]) : box[i][k];
+            save_hi[k] = save_found ? (save_hi[k] > box[i][k + 3] ? save_hi[k] : box[i][k + 3]) : box[i][k + 3];
+        }
+        save_found = 1;
     }
 }
 static int group_is_save_point(const void* data, unsigned index)
@@ -1002,4 +1026,104 @@ void pc_room_editor_set_hidden(int index, int hidden)
         memset(editor_hidden, 0, sizeof editor_hidden);
     else if ((unsigned)index < editor_count)
         editor_hidden[index] = hidden != 0;
+}
+
+/* ---- the save point's light left out (save_picture.h: its capture only) ---- */
+static float savelight_radius = 320, savelight_strength = 1;
+static const void* savelight_for; /* the room block the values below were worked out for */
+static unsigned savelight_scene;
+static int savelight_ok;
+static float savelight_centre[3], savelight_ambient[3];
+static float smooth01(float x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
+static int floor_polygon(const float p[3][3])
+{
+    float a[3], b[3], n[3];
+    for (int k = 0; k < 3; k++)
+        a[k] = p[1][k] - p[0][k], b[k] = p[2][k] - p[0][k];
+    n[0] = a[1] * b[2] - a[2] * b[1], n[1] = a[2] * b[0] - a[0] * b[2], n[2] = a[0] * b[1] - a[1] * b[0];
+    float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    return l > 1e-3f && fabsf(n[1]) / l > 0.7f;
+}
+/* The room's own floor colour: the mean of the lit floor vertices beyond the pool, level with the save point. */
+static void savelight_prepare(const void* data)
+{
+    savelight_for = data, savelight_scene = (unsigned)pc_scene_serial(), savelight_ok = 0;
+    if (!editor_block(data))
+        return;
+    group_is_save_point(data, 0);
+    if (!save_found)
+        return;
+    savelight_centre[0] = 0.5f * (save_lo[0] + save_hi[0]);
+    savelight_centre[1] = (float)save_hi[1]; /* the floor under the sigil (y points down) */
+    savelight_centre[2] = 0.5f * (save_lo[2] + save_hi[2]);
+    int count = 0;
+    const scene_triangle* tris = pc_scene_triangle_data(&count);
+    double sum[3] = { 0, 0, 0 }, weight = 0;
+    for (int pass = 0; pass < 2 && weight <= 0; pass++)
+        for (int i = 0; i < count; i++) {
+            const scene_triangle* t = &tris[i];
+            float p[3][3];
+            if (t->code & 2)
+                continue;
+            for (int j = 0; j < 3; j++)
+                memcpy(p[j], t->vertex[j].position, sizeof p[j]);
+            if (!floor_polygon(p))
+                continue;
+            for (int j = 0; j < 3; j++) {
+                float dx = p[j][0] - savelight_centre[0], dz = p[j][2] - savelight_centre[2];
+                float d = sqrtf(dx * dx + dz * dz);
+                if (fabsf(p[j][1] - savelight_centre[1]) > 160 || d < (pass ? 0.5f : 1.0f) * savelight_radius)
+                    continue;
+                float lum = 0.299f * t->vertex[j].rgb[0] + 0.587f * t->vertex[j].rgb[1] + 0.114f * t->vertex[j].rgb[2];
+                if (lum < 8)
+                    continue; /* (black voids) */
+                for (int k = 0; k < 3; k++)
+                    sum[k] += t->vertex[j].rgb[k];
+                weight += 1;
+            }
+        }
+    if (weight <= 0)
+        return;
+    for (int k = 0; k < 3; k++)
+        savelight_ambient[k] = (float)(sum[k] / weight);
+    savelight_ok = 1;
+    fprintf(stderr, "[save light] centre %.0f %.0f %.0f radius %.0f, floor colour %.0f %.0f %.0f from %.0f vertices\n", savelight_centre[0], savelight_centre[1],
+        savelight_centre[2], savelight_radius, savelight_ambient[0], savelight_ambient[1], savelight_ambient[2], weight);
+}
+static void savelight_apply(const void* data, render_polygon* polygons, int count)
+{
+    if (savelight_for != data || savelight_scene != (unsigned)pc_scene_serial())
+        savelight_prepare(data);
+    if (!savelight_ok)
+        return;
+    for (int i = 0; i < count; i++) {
+        render_polygon* poly = &polygons[i];
+        int corners = (poly->flags & RENDER_POLY_QUAD) ? 4 : 3;
+        if ((poly->code & 2) || !floor_polygon(poly->position))
+            continue;
+        for (int k = 0; k < corners; k++) {
+            const float* p = poly->position[k];
+            float dx = p[0] - savelight_centre[0], dz = p[2] - savelight_centre[2];
+            if (fabsf(p[1] - savelight_centre[1]) > 160)
+                continue;
+            float d = sqrtf(dx * dx + dz * dz);
+            float w = smooth01((savelight_radius - d) / (0.4f * savelight_radius)) * savelight_strength;
+            for (int c = 0; c < 3; c++) {
+                float v = poly->rgb[k][c] + (savelight_ambient[c] - poly->rgb[k][c]) * (w > 1 ? 1 : w);
+                poly->rgb[k][c] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5f);
+            }
+        }
+    }
+}
+/* The save point's light off (radius: world units around the sigil; strength 0..1) or back on. The room's floor meshes are written again
+ * the next time they are drawn (mesh_follow). */
+void pc_room_savelight(int off, float radius, float strength)
+{
+    unsigned want = off ? savelight_serial | 1u : 0;
+    if (off && (savelight_serial == 0 || radius != savelight_radius || strength != savelight_strength)) {
+        savelight_radius = radius < 64 ? 64 : radius, savelight_strength = strength;
+        savelight_for = NULL;
+        want = (savelight_serial + 2) | 1u;
+    }
+    savelight_serial = want;
 }

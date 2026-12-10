@@ -34,6 +34,8 @@ struct Capture {
     int id;
     std::string owner, path;
     int scale;
+    pc_photo_frame_sink sink = nullptr; /* pixels for a caller instead of a file */
+    void* user = nullptr;
 };
 std::vector<Capture> captures;
 std::vector<std::pair<int, pc_photo_capture_result>> results;
@@ -143,6 +145,21 @@ extern "C" int pc_photo_capture(const char* owner, const char* path, int scale, 
     captures.push_back(c);
     return c.id;
 }
+extern "C" int pc_photo_capture_frame(const char* owner, pc_photo_frame_sink sink, void* user, char* why, int why_size)
+{
+    if (captures.size() >= 8) {
+        copy_out(why, why_size, "8 captures are waiting already");
+        return 0;
+    }
+    Capture c;
+    c.id = next_capture++;
+    c.owner = owner;
+    c.scale = 1;
+    c.sink = sink;
+    c.user = user;
+    captures.push_back(c);
+    return c.id;
+}
 extern "C" int pc_photo_capture_result_get(int id, pc_photo_capture_result* out)
 {
     receive_pixels();
@@ -182,6 +199,14 @@ static void write_pixels(int id, float aspect, const unsigned char* rgba, int w,
         return;
     Capture c = *it;
     captures.erase(it);
+    if (c.sink) {
+        std::vector<unsigned char> frame((size_t)w * h * 4);
+        for (int y = 0; y < h; y++)
+            memcpy(frame.data() + (size_t)y * w * 4, rgba + (size_t)(bottom_up ? h - 1 - y : y) * stride, (size_t)w * 4);
+        c.sink(c.user, frame.data(), w, h);
+        finish_capture(c, true, w, h, "");
+        return;
+    }
     /* The view in the window (top-left origin) cropped to the format. */
     int view[4] = { 0, 0, w, h }, r[4];
     photo::format_rect(view, r, aspect);

@@ -72,7 +72,7 @@ static inline pc_view_layer pc_menu_row_edge_of(int state, int x, int w, int tar
  * the left (left). Their x runs from off the screen to rest, which does not change the edge. */
 static inline pc_view_layer pc_menu_file_element_edge(int slot, int x, int w)
 {
-    return pc_menu_edge_of(slot < 5 ? x - 64 : x, x + w);
+    return pc_menu_edge_of(slot < 200 ? x - 64 : x, x + w); /* (a file row: below the list's length; the bars are 255) */
 }
 
 /* The edge of the row with this id (a copy of its record: pc/src/classic/classic_hook.h); remembers where it rests

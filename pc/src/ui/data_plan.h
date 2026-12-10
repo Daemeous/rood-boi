@@ -9,15 +9,13 @@
  *     repeat word: an edge each time);
  *   - nothing while the real pad is busy; a real press clears the goal;
  *   - a publish from a call that carried a press (settling) is waited out
- *     as BUSY: MENU7 lays the file list out from the old page before it
- *     reads Up / Down, so a press that pages the list publishes the new
- *     cursor over the old page (the file one page behind) for that call;
+ *     as BUSY (the row the hand is on is read from the frame's own state);
  *   - MOVE (the wheel) walks the file cursor and confirms nothing;
  *   - Circle only when the phase and the cursor are the goal's target;
  *   - Cross only for BACK, ANSWER(no) and CLOSE / TAB backing out of the
- *     card rows and the file list (never at a prompt: prompts are never
+ *     list of saves (never at a prompt: prompts are never
  *     answered for the player; CLOSE / TAB stop at a prompt or a message);
- *   - a goal waits through BUSY (MENU7 animating, card I/O) for at most 600
+ *   - a goal waits through BUSY (MENU7 animating, save I/O) for at most 600
  *     frames, expires after 60 frames in a phase that takes it, and is
  *     dropped in a phase that does not;
  *   - the chooser's goals (OPS) are the bridge's list's (PC_UI_DATA_PLAN_OPS).
@@ -43,8 +41,7 @@ enum {
 /* What the planner sees: one publish. */
 typedef struct {
     int phase;   /* PC_UI_DATA_PH_* */
-    int card;    /* the card row 1 / 2 (CARD) */
-    int file;    /* the file 0..4 (FILES) */
+    int file;    /* the list's row the hand is on (FILES) */
     int cancelled; /* the prompt's cursor: 0 Yes, 1 No (PROMPT) */
     int real;    /* the real pad pressed or repeated this frame */
     int settling; /* the publish seen came from a call with a press (its file may be stale) */
@@ -76,9 +73,13 @@ int pc_ui_data_msg_waits(int msg);
 /* The prompt kind of a message (PROMPT). */
 int pc_ui_data_msg_prompt(int msg);
 
-/* The cursor decoded: card 1 / 2, file 0..4 (from the page), cancelled 0 / 1;
- * -1 when the cursor is not on that screen. */
-void pc_ui_data_decode(int cursor_xy, int list_y0, int* card, int* file, int* cancelled);
+/* The cursor decoded: the list's row (cursor_row: the bridge's reading of which row the hand is on),
+ * cancelled 0 / 1; -1 when the cursor is not on that screen. */
+void pc_ui_data_decode(int cursor_xy, int cursor_row, int* file, int* cancelled);
+
+/* The first row of the PC_UI_DATA_FILES the frame draws with the focus on `row` of `count` (the focus a
+ * little below the top, the list never scrolled past its end). */
+int pc_ui_data_top(int row, int count);
 
 #ifdef __cplusplus
 }

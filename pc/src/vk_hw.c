@@ -45,6 +45,16 @@ VkFormat vk_hw_color_format(void)
     return hdr_target ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_TARGET_FORMAT;
 }
 static vk_image blend_background, ms_blend_background;
+/* Host pictures (pc_vk_hw_picture_set): full-colour images a draw shows in place of a sprite's texels (hw_frag.glsl
+ * WINDOW_PICTURE; the save list's pictures), one array layer each, with their mipmaps; kept as they came too, so the array
+ * can be made again at another size. */
+enum { PICTURE_LAYERS = 8, PICTURE_SIDE_MAX = 2048 };
+static vk_image host_pictures, dummy_pictures;
+static int host_picture_mips;
+static struct {
+    uint8_t* rgba;
+    int w, h;
+} host_picture_source[PICTURE_LAYERS];
 static vk_image picture_image; /* a state file's picture (pc_vk_hw_upload_picture): RGBA8 1024 x 512, made on first use */
 /* Text from distance texels (gpu_hw.c BLEND_TEXT): its solid pixels' G-buffer
  * and depth (colour untouched), its colour added / subtracted by coverage
@@ -337,10 +347,10 @@ int pc_vk_hw_init(int scale, size_t vertex_size)
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         return 0;
     /* hw_frag.glsl reads the capture and the blend background through separate bindings. */
-    VkDescriptorType draw_types[6];
-    for (int i = 0; i < 6; i++)
+    VkDescriptorType draw_types[7];
+    for (int i = 0; i < 7; i++)
         draw_types[i] = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    draw_set = vk_push_layout(draw_types, 6);
+    draw_set = vk_push_layout(draw_types, 7);
     upload_set = vk_push_layout(draw_types, 1);
     VkPushConstantRange draw_range = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
     VkPipelineLayoutCreateInfo layout = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
@@ -700,6 +710,7 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
     if ((style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN) && !vk_hw_prepare_blend_background(fbo))
         style = PC_BLEND_CLASSIC;
     vk_descriptors_image(&d, 5, vk_hw_blend_view(ms, style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN), vk.nearest);
+    vk_descriptors_image(&d, 6, host_pictures.image ? host_pictures.view : dummy_pictures.view, vk.mipmapped);
     vk_begin_rendering(a); /* initialising the blend snapshot may close the pass */
     if (occlusion) {
         push.occlusion_rect[0] = (float)(occlusion_rect[0] * vk_hw.scale_x);
@@ -807,6 +818,87 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
     }
 }
 
+/* ---- host pictures ---- */
+
+/* The source `src` (sw x sh RGBA) at dw x dh, bilinear (a picture meets an array made for another size). */
+static void picture_resize(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw, int dh)
+{
+    for (int y = 0; y < dh; y++) {
+        float fy = ((float)y + 0.5f) * (float)sh / (float)dh - 0.5f;
+        int y0 = (int)floorf(fy), y1 = y0 + 1;
+        float ty = fy - (float)y0;
+        y0 = y0 < 0 ? 0 : y0 >= sh ? sh - 1 : y0, y1 = y1 < 0 ? 0 : y1 >= sh ? sh - 1 : y1;
+        for (int x = 0; x < dw; x++) {
+            float fx = ((float)x + 0.5f) * (float)sw / (float)dw - 0.5f;
+            int x0 = (int)floorf(fx), x1 = x0 + 1;
+            float tx = fx - (float)x0;
+            x0 = x0 < 0 ? 0 : x0 >= sw ? sw - 1 : x0, x1 = x1 < 0 ? 0 : x1 >= sw ? sw - 1 : x1;
+            for (int c = 0; c < 4; c++) {
+                float a = src[((size_t)y0 * sw + x0) * 4 + c] * (1 - tx) + src[((size_t)y0 * sw + x1) * 4 + c] * tx;
+                float b = src[((size_t)y1 * sw + x0) * 4 + c] * (1 - tx) + src[((size_t)y1 * sw + x1) * 4 + c] * tx;
+                dst[((size_t)y * dw + x) * 4 + c] = (uint8_t)(a * (1 - ty) + b * ty + 0.5f);
+            }
+        }
+    }
+}
+/* One layer of the array: the picture at the array's size, then its mip levels (linear blits down the chain). */
+static void picture_upload_layer(int layer)
+{
+    const int aw = host_pictures.width, ah = host_pictures.height;
+    if (!host_picture_source[layer].rgba)
+        return;
+    vk_slice slice = vk_arena((VkDeviceSize)aw * ah * 4, 16);
+    if (!slice.data)
+        return;
+    if (host_picture_source[layer].w == aw && host_picture_source[layer].h == ah)
+        memcpy(slice.data, host_picture_source[layer].rgba, (size_t)aw * ah * 4);
+    else
+        picture_resize(host_picture_source[layer].rgba, host_picture_source[layer].w, host_picture_source[layer].h,
+            slice.data, aw, ah);
+    vk_end_rendering();
+    VkBufferImageCopy region = { .bufferOffset = slice.offset,
+        .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (uint32_t)layer, 1 },
+        .imageExtent = { (uint32_t)aw, (uint32_t)ah, 1 } };
+    vkCmdCopyBufferToImage(vk_cmd(), slice.buffer, host_pictures.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+    for (int m = 1; m < host_picture_mips; m++) {
+        vk_barrier();
+        VkImageBlit blit = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)(m - 1), (uint32_t)layer, 1 },
+            .srcOffsets = { { 0, 0, 0 }, { aw >> (m - 1) ? aw >> (m - 1) : 1, ah >> (m - 1) ? ah >> (m - 1) : 1, 1 } },
+            .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)m, (uint32_t)layer, 1 },
+            .dstOffsets = { { 0, 0, 0 }, { aw >> m ? aw >> m : 1, ah >> m ? ah >> m : 1, 1 } } };
+        vkCmdBlitImage(vk_cmd(), host_pictures.image, VK_IMAGE_LAYOUT_GENERAL, host_pictures.image,
+            VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_LINEAR);
+    }
+    vk_barrier();
+}
+/* The picture of `layer` (width x height RGBA, top row first), or none (rgba NULL). The array takes the size of the first
+ * picture (at most PICTURE_SIDE_MAX a side); another size is resampled to it. */
+void pc_vk_hw_picture_set(int layer, const uint8_t* rgba, int width, int height)
+{
+    if (layer < 0 || layer >= PICTURE_LAYERS)
+        return;
+    free(host_picture_source[layer].rgba);
+    host_picture_source[layer].rgba = NULL;
+    if (!rgba || width < 1 || height < 1)
+        return;
+    host_picture_source[layer].rgba = malloc((size_t)width * height * 4);
+    if (!host_picture_source[layer].rgba)
+        return;
+    memcpy(host_picture_source[layer].rgba, rgba, (size_t)width * height * 4);
+    host_picture_source[layer].w = width, host_picture_source[layer].h = height;
+    if (!dummy_pictures.image && !vk_image_create_array(&dummy_pictures, 1, 1, 1, 1, VK_FORMAT_R8G8B8A8_UNORM))
+        return;
+    if (!host_pictures.image) {
+        int aw = width > PICTURE_SIDE_MAX ? PICTURE_SIDE_MAX : width, ah = height > PICTURE_SIDE_MAX ? PICTURE_SIDE_MAX : height;
+        int mips = 1;
+        while ((aw > ah ? aw : ah) >> mips)
+            mips++;
+        if (!vk_image_create_array(&host_pictures, aw, ah, PICTURE_LAYERS, mips, VK_FORMAT_R8G8B8A8_UNORM))
+            return;
+        host_picture_mips = mips;
+    }
+    picture_upload_layer(layer);
+}
 /* ---- the text overlay (gpu_hw.c pc_hw_text_overlay) ---- */
 
 static int overlay_ready(void)

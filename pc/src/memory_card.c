@@ -335,7 +335,7 @@ static int exists(const char* path)
 static int native_count(const char* dir)
 {
     int count = 0;
-    for (int file = 1; file <= 5; ++file) {
+    for (int file = 1; file <= PC_NATIVE_SAVE_FILES; ++file) {
         char path[640];
         native_path(dir, file, path);
         count += exists(path);
@@ -360,11 +360,76 @@ static int native_read(const char* path, pc_game_save* save, pc_store* storage)
 int pc_native_save_read_storage(int slot, int file, pc_game_save* save, pc_store* storage)
 {
     struct save_slot* folder = save_slot(slot);
-    if (!folder || file < 1 || file > 5)
+    if (!folder || file < 1 || file > PC_NATIVE_SAVE_FILES)
         return -1;
     char path[640];
     native_path(folder->path, file, path);
     return exists(path) ? native_read(path, save, storage) : PC_NATIVE_SAVE_ABSENT;
+}
+
+/* The saves the list screens offer: every file of both folders, slot one's first. Returns how many (up to max). */
+int pc_native_save_list(unsigned char* slots, unsigned char* files, int max)
+{
+    int count = 0;
+    for (int slot = 0; slot < 2; ++slot) {
+        struct save_slot* folder = save_slot(slot);
+        if (!folder)
+            continue;
+        for (int file = 1; file <= PC_NATIVE_SAVE_FILES && count < max; ++file) {
+            char path[640];
+            native_path(folder->path, file, path);
+            if (!exists(path))
+                continue;
+            slots[count] = (unsigned char)slot;
+            files[count++] = (unsigned char)file;
+        }
+    }
+    return count;
+}
+
+/* The file number a new save takes in a folder: the lowest unused one, 0 when all of them are. */
+int pc_native_save_next_file(int slot)
+{
+    struct save_slot* folder = save_slot(slot);
+    if (!folder)
+        return 0;
+    for (int file = 1; file <= PC_NATIVE_SAVE_FILES; ++file) {
+        char path[640];
+        native_path(folder->path, file, path);
+        if (!exists(path))
+            return file;
+    }
+    return 0;
+}
+
+/* A save's picture is a PNG beside its JSON (BASLUS-01040VAGn.png): the JSON's "picture" block says it is there. */
+static void picture_path(const char* dir, int file, char path[640])
+{
+    snprintf(path, 640, "%s/BASLUS-01040VAG%d.png", dir, file);
+}
+
+int pc_native_save_picture_read(int slot, int file, unsigned char** bytes, size_t* size)
+{
+    struct save_slot* folder = save_slot(slot);
+    if (!folder || file < 1 || file > PC_NATIVE_SAVE_FILES)
+        return -1;
+    char path[640];
+    picture_path(folder->path, file, path);
+    return ss_payload_read(path, PC_GAME_SAVE_LIMIT, bytes, size);
+}
+
+/* Replaces the picture; no bytes removes it (a save made without one has none). */
+int pc_native_save_picture_write(int slot, int file, const void* bytes, size_t size)
+{
+    if (file < 1 || file > PC_NATIVE_SAVE_FILES || !pc_native_save_can_write(slot))
+        return -1;
+    char path[640];
+    picture_path(slots[slot].path, file, path);
+    if (!bytes || !size)
+        return exists(path) && remove(path) ? -1 : 0;
+    if (ss_mkdirs(slots[slot].path))
+        return -1;
+    return ss_payload_write(path, bytes, size);
 }
 
 int pc_native_save_read(int slot, int file, pc_game_save* save)
@@ -380,7 +445,7 @@ int pc_native_save_can_write(int slot)
 
 int pc_native_save_write(int slot, int file, const pc_game_save* save, const pc_store* storage)
 {
-    if (file < 1 || file > 5 || !pc_native_save_can_write(slot))
+    if (file < 1 || file > PC_NATIVE_SAVE_FILES || !pc_native_save_can_write(slot))
         return -1;
     struct save_slot* folder = &slots[slot];
     char path[640];
@@ -633,9 +698,12 @@ int pc_save_card_format(int slot)
     struct save_slot* folder = save_slot(slot);
     if (!folder || saving_blocked("format", folder->path) || ss_mkdirs(folder->path))
         return 0;
-    for (int file = 1; file <= 5; ++file) {
+    for (int file = 1; file <= PC_NATIVE_SAVE_FILES; ++file) {
         char path[640];
         native_path(folder->path, file, path);
+        if (exists(path) && remove(path))
+            return 0;
+        picture_path(folder->path, file, path);
         if (exists(path) && remove(path))
             return 0;
     }

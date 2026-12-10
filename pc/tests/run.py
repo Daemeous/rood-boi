@@ -706,6 +706,10 @@ def suites(args, mode="egl"):
                  note="native saves: the card is imported once (card untouched), the game Continues from it, DATA > SAVE "
                       "writes a native file, export to a card image, a second start loads the new save")]
           if args.save.exists() else []),
+        *([Suite("save_picture_smoke", [PY, str(TESTS / "save_picture_smoke.py"), "--card", str(args.save)], 420,
+                 note="the save list: Continue shows it without a card step; DATA > SAVE stores a picture of the room (HUD and "
+                      "save point hidden) next to the JSON; a save without one still loads")]
+          if args.save.exists() else []),
         *([Suite("screen_owner_smoke", [PY, str(TESTS / "screen_owner_smoke.py"), "--card", str(args.save)], 300,
                  note="16:9: Game Over (opaque 2D over the whole 4:3 screen) clears the room from the view's sides; "
                       "a field frame with the command menu never completes a screen")]

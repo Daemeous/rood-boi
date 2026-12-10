@@ -442,7 +442,7 @@ SCREENS = [
     ("status", [("triangle", 90), ("pick", "STATUS", 120)]),
     ("equip", [("triangle", 90), ("pick", "ITEMS", 90), ("pick", "EQUIP", 120)]),
     ("equip-weapons", [("circle", 120)]),  # (continues the equip screen: the weapon list, CLASS/AFFINITY/TYPE)
-    ("load", [("triangle", 90), ("pick", "DATA", 90), ("pick", "LOAD", 150), ("pick", "MEMORYCARDslot1", 150)]),
+    ("load", [("triangle", 90), ("pick", "DATA", 90), ("pick", "LOAD", 150)]),  # (the list of saves comes straight up)
     ("manual", [("triangle", 90), ("pick", "QUICKMANUAL", 150)]),
     ("manual-page", [("pick", "BASICCONTROLS", 150)]),  # (continues the quick manual)
     ("workshop", ["warp", ("triangle", 90), ("pick", "ITEMS", 90), ("pick", "SETUP", 120)]),
@@ -565,8 +565,7 @@ def run_overlay(work, card, shots):
     try:
         game.call("graphics", interpolate=False, aa="off")
         game.press("start", vsyncs=4, settle=60)
-        game.press("circle", vsyncs=4, settle=120)
-        game.press("circle", vsyncs=4, settle=150)  # Continue > MEMORY CARD slot 1: its files
+        game.press("circle", vsyncs=4, settle=150)  # Continue: the list of saves
         check(game.call("graphics")["ui_text_overlay"] == "auto", "overlay: default ui_text_overlay auto")
         # Original: nothing held back, the same picture either way.
         game.call("graphics", ui_text="original", ui_text_overlay="auto")
@@ -681,8 +680,7 @@ def run_screens(work, card, shots):
         game.call("graphics", interpolate=False, aa="off", ui_text_overlay="off")
         game.call("ui_text", forget_signs=True)  # (only this screen's)
         game.press("start", vsyncs=4, settle=60)
-        game.press("circle", vsyncs=4, settle=120)
-        game.press("circle", vsyncs=4, settle=150)  # Continue > MEMORY CARD slot 1: its files
+        game.press("circle", vsyncs=4, settle=150)  # Continue: the list of saves
         check_printers(game, work, "title-load", shots)
         check_signs(game, "title-load")
     finally:
@@ -725,7 +723,7 @@ def run_title_claim(work, card):
     """The title's Load list as the game ships it: drawn by the classic claim (the rood.classic plugin's file menu, at display rate), not
     by the title's own printer. Every glyph still belongs to a string (the claim reports each character it draws as a printer does:
     the title overlay holds no advance table of BATTLE's, the strings come from the reports alone), the words stay whole, and the
-    letters of each word are evenly spaced, never touching, each string inside its bar (MEMORY CARD slot 1, Game loaded., Empty)."""
+    letters of each word are evenly spaced, never touching, each string inside its bar (the saves' names, Game loaded., Empty)."""
     copy = work / "card.mcd"
     shutil.copyfile(card, copy)
     plugins = work / "plugins"
@@ -736,8 +734,7 @@ def run_title_claim(work, card):
         game.call("graphics", interpolate=False, aa="off", ui_text_overlay="off")
         game.call("ui_text", forget_signs=True)
         game.press("start", vsyncs=4, settle=60)
-        game.press("circle", vsyncs=4, settle=120)
-        game.press("circle", vsyncs=4, settle=150)  # Continue > MEMORY CARD slot 1: its files
+        game.press("circle", vsyncs=4, settle=150)  # Continue: the list of saves
         game.call("graphics", ui_text="font", ui_text_layout="line")
         game.run(6)
         path = work / "lines.json"
@@ -746,7 +743,7 @@ def run_title_claim(work, card):
         path.unlink()
         lines = [line for line in report["lines"] if line["style"] in ("dialogue", "menu")]
         text = " / ".join("".join(chr(g["c"]) for g in sorted(line["glyphs"], key=lambda g: g["x"])) for line in lines)
-        check("MEMORYCARD" in text.replace(" ", ""), f"title load (claim): the file list is drawn ('{text[:100]}')")
+        check("Blackmarket" in text.replace(" ", ""), f"title load (claim): the file list is drawn ('{text[:100]}')")
         check(bool(lines) and report["unexplained"] == 0,
               f"title load (claim): every glyph belongs to a string ({report['unexplained']} unexplained)")
         check_words(lines, "title load (claim)")

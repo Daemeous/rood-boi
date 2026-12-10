@@ -47,8 +47,8 @@ Sets (P1: the container fixture, in this order in one process each):
     items) swap;
     a staged / unstaged round trip on tab 7; Triangle
   4 the misc tab's first stack removed and committed, Cross at the top: the
-    cancel warning, No reverts the bag; again: Yes, then Cross at the save
-    list's card rows: the warning again; No reverts (no write)
+    cancel warning, No reverts the bag; again: Yes, then Cross in the list
+    of saves: the warning again; No reverts (no write)
   Each operation is checked to have happened (every process, the original
   too: unkC430's misc counts and order, the gems' order, itemsToTransfer,
   the bag), so a script that drifts cannot pass as A = B.
@@ -109,11 +109,13 @@ def storage_map(L):
     W = L["work"]
     S = W["storage"]
     STORAGE.clear()
-    STORAGE.update({"unk0": (0, 0xF00), "unkF00": (0xF00, 0xB0), "unkFB0": (S["unkFB0"], W["size"]),
-                    "unk87B0": (S["unk87B0"], W["size"]), "itemsToTransfer": (S["itemsToTransfer"], 0x80),
-                    "unkC430": (S["unkC430"], W["size"] + W["indices"]),
-                    "unk105B0": (S["unk105B0"], W["size"] + W["indices"])})
-    UNK4BB0 = (S["unk4BB0"], W["size"])
+    # (the labels are this test's, the old names of the offsets the probe now names: unkFB0 storedContainer, unk87B0
+    # stagedTransfer, unkC430 container, unk105B0 gadgetBag, unk4BB0 transferPreview)
+    STORAGE.update({"unk0": (0, 0xF00), "unkF00": (0xF00, 0xB0), "unkFB0": (S["storedContainer"], W["size"]),
+                    "unk87B0": (S["stagedTransfer"], W["size"]), "itemsToTransfer": (S["itemsToTransfer"], 0x80),
+                    "unkC430": (S["container"], W["size"] + W["indices"]),
+                    "unk105B0": (S["gadgetBag"], W["size"] + W["indices"])})
+    UNK4BB0 = (S["transferPreview"], W["size"])
     ITEMS_TO_TRANSFER = S["itemsToTransfer"]
 
 
@@ -198,11 +200,25 @@ class Session:
         return v & 0xFFFF, v >> 16, v
 
     def file_cursor(self):
+        """The list row the hand is on (the row element whose y is under the hand), -1 when there is no hand."""
         x, y, v = self.cursor()
         if not v or x != 24:
             return -1
-        page = (72 - self.g.value(self.m7["_fileMenuElements"] + "[5].y")) // 40
-        return (y - 62) // 40 + page
+        for j in range(5, 10):
+            if self.g.value(self.m7["_fileMenuElements"] + f"[{j}].y") == y + 10 \
+                    and self.g.value(self.m7["_fileMenuElements"] + f"[{j}].state") != 0:
+                return self.g.value(self.m7["_fileMenuElements"] + f"[{j}].slotId")
+        return -1
+
+    def rows(self):
+        """The list's rows as MENU7 holds them: (folder, file number), the NEW row first."""
+        n = struct.unpack("<i", self.g.data(self.m7["_pcCount"], 4))[0]
+        return list(zip(self.g.data(self.m7["_pcSlots"], n), self.g.data(self.m7["_pcFileNo"], n))) if n else []
+
+    def file_one(self):
+        """The list row of file 1 (the container's save), once the list is up."""
+        self.wait(lambda: self.cursor()[0] == 24 and self.cursor()[2] != 0, "the list of saves")
+        return self.rows().index((0, 1))
 
     def writes(self):
         return self.g.call("card")["writes"]
@@ -224,7 +240,7 @@ class Session:
         L, st = LAYOUT, STORAGE_AT
         W = L["work"]
         size, slots = W["size"], W["slots"]
-        at0 = W["storage"]["unkC430"]
+        at0 = W["storage"]["container"]
         data, idx = self.g.data(st, size, offset=at0), self.g.data(st, W["indices"], offset=at0 + size)
         at = slots * cf.INDEX_ORDER.index(kind) * 2
         out = []
@@ -461,16 +477,6 @@ class Session:
         self.g.run(20)
 
     # ---- the save list (MENU7 _showSaveMenu(2): A original, B / C the Data screen in container mode) ----
-    def card_rows(self, n=1):
-        self.wait(lambda: self.cursor()[0] == 180 and self.cursor()[2] != 0, "the card rows")
-        if self.mode == "C":
-            self.g.run(10)
-            self.click("card", n, block="data")
-            return
-        if (self.cursor()[1] - 26) // 16 != n:
-            self.press("down", settle=6)
-        self.press("circle", settle=6)
-
     def file_rows(self, i):
         self.wait(lambda: self.cursor()[0] == 24 and self.cursor()[2] != 0, "the file list")
         if self.mode == "C":
@@ -829,7 +835,7 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
                 s.exit_s1("cross")
             s.prompt()
             s.answer(True)  # Yes: the save list
-            s.wait(lambda: s.cursor()[0] == 180 and s.cursor()[2] != 0, "the card rows")
+            s.wait(lambda: s.cursor()[0] == 24 and s.cursor()[2] != 0, "the list of saves")
             s.g.run(10)
             if mode == "B":
                 d = s.data()
@@ -839,7 +845,7 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             if mode == "C":
                 s.right_click()
             else:
-                s.press("cross")  # cancel at the card rows: the warning again
+                s.press("cross")  # cancel at the list: the warning again
             s.prompt()
             check(s.m7_state() == 12, f"{name}: set 4: cancelling the save asks again (MENU7 {s.m7_state()})")
             s.answer(False)
@@ -878,9 +884,9 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
                 results[(mode, 1, "S1")] = s.exit_s1("circle")
             s1 = results[(mode, 1, "S1")][0]
             check(s1["menuState"][1] == 5, f"{name}: set 1: OK: returnState 5 (save) ({s1['menuState'][1]})")
-            s.card_rows(1)
-            s.file_rows(0)
-            n = s.save_over(0)
+            row = s.file_one()  # (the NEW row is the first, file 1 the next)
+            s.file_rows(row)
+            n = s.save_over(row)
             s.closed()
             check(n == 1, f"{name}: set 1: one write ({n})")
             after = s.card_snapshot()
@@ -927,9 +933,9 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             s.top_to(2)
             s.shot("store-end")
             results[(mode, 2, "S1")] = s.exit_s1("circle")
-            s.card_rows(1)
-            s.file_rows(0)
-            n = s.save_over(0)
+            row = s.file_one()  # (the NEW row is the first, file 1 the next)
+            s.file_rows(row)
+            n = s.save_over(row)
             s.closed()
             check(n == 1, f"{name}: set 2: one write ({n})")
             results[(mode, 2, "S2")] = s.card_snapshot()
@@ -1020,9 +1026,9 @@ def p8(mode, out, fx, box, check, shots, results):
         s.press("circle")  # Yes
         s.top_to(2)
         results[(mode, 8, "S1")] = s.exit_s1("circle")
-        s.card_rows(1)
-        s.file_rows(0)
-        n = s.save_over(0)
+        row = s.file_one()
+        s.file_rows(row)
+        n = s.save_over(row)
         s.closed()
         check(n == 1, f"{name}: set 8: one write ({n})")
         after = json.loads(s.saved_document().read_bytes())["storage"]
@@ -1168,7 +1174,7 @@ def p2(mode, out, none, check, shots, results):
 
 def p3(mode, out, fx, check, shots):
     """Set 7: a soft reset mid-transfer: nothing left over the title (the frame forgotten, hideMenu 0);
-    in the save list MENU7 has the reset off (vs_main_enableReset(0) while the card is in use, as on
+    in the save list MENU7 has the reset off (vs_main_enableReset(0) while its screen is up, as on
     the PlayStation): the combination does nothing there, the list still shows; then a container opens
     and closes again."""
     s = Session(f"P3{mode}", out, fx, mode, shots=shots)
@@ -1189,10 +1195,10 @@ def p3(mode, out, fx, check, shots):
         check(u.get("container") is None and u.get("data") is None and s.u8("vs_mainMenu_hideMenu") == 0,
               f"{s.name}: set 7: reset mid-transfer: nothing native over the title, hideMenu 0")
         g.press("start", vsyncs=4, settle=90)
-        for _ in range(3):
+        for _ in range(2):  # Continue, the newest save (the list of saves comes straight up)
             g.press("circle", vsyncs=3, settle=90)
         g.run(400)
-        # the save list: the reset is off while MENU7 has the card
+        # the save list: the reset is off while MENU7 is saving
         w0 = s.writes()
         s.open()
         s.answer(True)
@@ -1202,7 +1208,7 @@ def p3(mode, out, fx, check, shots):
         else:
             s.top_to(2)
             s.press("circle")
-        s.wait(lambda: s.cursor()[0] == 180 and s.cursor()[2] != 0, "the card rows")
+        s.wait(lambda: s.cursor()[0] == 24 and s.cursor()[2] != 0, "the list of saves")
         titles = pathlib.Path(g.log).read_text().count("TITLE MENU READY")
         g.call("input", buttons=["l1", "l2", "r1", "r2", "start", "select"], vsyncs=6)
         g.run(200)

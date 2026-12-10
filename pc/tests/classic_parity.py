@@ -908,10 +908,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "classic_parity"
     out.mkdir(parents=True, exist_ok=True)
-    card2 = card2_fixture(out, args.card)
+    STORAGE_CONTAINER.append(container_card(out, args.card))
     with card_guard(out / "cards", source=args.card) as cards:
-        MENUS_CARD2.append(cards.dir / "card2-menus.mcd")  # (the menus game's slot 2 only: the other games
-        shutil.copyfile(card2, MENUS_CARD2[0])                    # run with no card 2, the guard's)
         return run(out, cards.card1, args.renderer, [k for k in args.kind.split(",") if k], args.candidate)
 
 
@@ -2341,20 +2339,18 @@ def data_open(g):
 
 
 def data_files_open(g, state=DATA_SAVE):
-    """Data's SAVE (or LOAD), card 1's files at rest (MENU7's file menu: its frame and panels, drawn at once)."""
+    """Data's SAVE (or LOAD), the list of saves at rest (MENU7's file menu: its frame and panels, drawn at once)."""
     data_open(g)
     if not any(i == DATA_FIRST_ROW + (state == DATA_LOAD) and sel for i, _, sel in live_rows(g)):
         g.press("down", vsyncs=3, settle=8)
     press_until(g, "circle", lambda: data_state(g) == state)
-    g.run(90)  # (the cards' rows come in, the cards are read)
-    g.press("circle", vsyncs=3, settle=8)  # card 1's files
-    g.run(90)
+    g.run(90)  # (the list of saves comes straight up)
     g.press("down", vsyncs=3, settle=8)
     g.run(30)
 
 
 def data_files_leave(g):
-    """From a card's files: Cross back to Data's rows, the menu closed (nothing saved or loaded)."""
+    """From the list of saves: Cross back to Data's rows, the menu closed (nothing saved or loaded)."""
     press_until(g, "cross", lambda: data_state(g) == DATA_ROWS, tries=6, frames=60)
     items_ready(g)
     menu_close(g)
@@ -2362,7 +2358,7 @@ def data_files_leave(g):
 
 def tour_data(g, toured, frames):
     """Data (MENU7, currentMenu 7) through the original menus, nothing saved or loaded: opened; its rows walked
-    past both ends; SAVE: the memory cards walked, card 1's files walked down past the last page and back (the
+    past both ends; SAVE: the list of saves walked down past the last page and back (the
     pages), out with Cross to the rows; LOAD the same; Cross to the top level, closed; reopened, Triangle."""
     def press(button, settle=8):
         g.press(button, vsyncs=3, settle=settle)
@@ -2386,17 +2382,13 @@ def tour_data(g, toured, frames):
         before = frames()
         row(n)
         press_until(g, "circle", lambda: data_state(g) == state)
-        g.run(90)  # (the cards' rows come in, the cards are read)
-        for button in ("down", "up", "down", "up"):  # the two cards (on card 1 again)
-            press(button)
-        press("circle")  # card 1's files
-        g.run(90)
+        g.run(90)  # (the list of saves comes straight up)
         for button in ("down",) * 17 + ("up",) * 17:
             press(button, settle=4)
         press_until(g, "cross", lambda: data_state(g) == DATA_ROWS, tries=6, frames=60)
         items_ready(g)
         print(f"Data: {name} toured", flush=True)  # (progress)
-        toured(f"Data: {name}: the cards, card 1's files, out", before)
+        toured(f"Data: {name}: the list of saves walked, out", before)
     before = frames()
     press_until(g, "cross", lambda: current_menu(g) & 0x3F == 0)
     g.until(lambda: g.value("vs_menu_mainMenuCursorAnimation") >= 0, guard=30,
@@ -2418,77 +2410,6 @@ def data_file_to(g, index):
     if not ovl(g, "menu7", "_selectCursorXy", signed=False):
         raise RpcError("Data: the file list's hand is not up")
 
-
-def data_card2_open(g, state=DATA_SAVE):
-    """Data's SAVE (or LOAD), card 2's files at rest (card_fixtures.file_states_fixture: a file at 100 hours and 100%
-    map, the container's save, a temporary file, a slot free, a slot in use by another game's file)."""
-    data_open(g)
-    if not any(i == DATA_FIRST_ROW + (state == DATA_LOAD) and sel for i, _, sel in live_rows(g)):
-        g.press("down", vsyncs=3, settle=8)
-    press_until(g, "circle", lambda: data_state(g) == state)
-    g.run(90)  # (the cards' rows come in, the cards are read)
-    g.press("down", vsyncs=3, settle=8)  # card 2
-    g.run(20)
-    g.press("circle", vsyncs=3, settle=8)  # its files
-    g.run(90)
-
-
-def tour_data_card2(g, toured, frames):
-    """Data's file menu on card 2 (a private copy of card_fixtures' file_states, with the game state rewound
-    after each tour): SAVE: its files walked (100 hours and 100% map, a save, a temporary file, the free
-    slot's New; the slot in use drawn, not reached); a save to the free slot (the progress, its completion); LOAD: file 1
-    (100 hours) loaded (the progress, its completion, the game loaded)."""
-    import card_fixtures
-    card2 = MENUS_CARD2[0] if MENUS_CARD2 else None  # (a copy in the card guard's directory)
-    if not card2 or not pathlib.Path(card2).exists():
-        raise RpcError("Data: no card 2 (main() copies the file_states fixture to MENUS_CARD2)")
-
-    def progress(what, done):
-        seen = set()
-        for _ in range(1800):
-            seen.add(ovl(g, "menu7", "_fileProgressCounter") < 0)
-            if True in seen and done():
-                return
-            g.run(1)
-        raise RpcError(f"Data: {what}: never done (progress {ovl(g, 'menu7', '_fileProgressCounter')})")
-
-    g.pause()
-    g.mark()
-    before = frames()
-    data_card2_open(g)
-    for button in ("down",) * 4 + ("up",) * 4:
-        g.press(button, vsyncs=3, settle=8)
-    toured("Data: SAVE, card 2's files walked (100 hours, 100% map, a temporary file, New, a slot in use)", before)
-    before = frames()
-    data_file_to(g, 3)
-    writes = g.call("card")["writes"]
-    g.press("circle", vsyncs=3, settle=2)
-    progress("the save", lambda: g.call("card")["writes"] > writes and ovl(g, "menu7", "_fileProgressCounter") == 0)
-    g.run(30)
-    with tempfile.TemporaryDirectory(dir=card2.parent) as directory:
-        exported = pathlib.Path(directory) / "card2-after-save.mcd"
-        reply = g.call("card", slot=1, export=str(exported.resolve()))
-        if reply.get("done") != 1:
-            raise RpcError(f"Data: could not export card 2's saved files ({reply.get('message')})")
-        image = bytearray(exported.read_bytes())
-        saved = card_fixtures.saves(image)
-        if sorted(saved) != [1, 2, 4]:
-            raise RpcError(f"Data: the save to card 2's slot 4: exported saves {sorted(saved)}")
-    toured("Data: SAVE to card 2's free slot (a copy): the progress, its completion", before)
-    print("Data: card 2's SAVE toured", flush=True)  # (progress)
-    g.rewind()
-    before = frames()
-    data_card2_open(g, DATA_LOAD)
-    for button in ("down",) * 4 + ("up",) * 4:
-        g.press(button, vsyncs=3, settle=8)
-    data_file_to(g, 0)
-    press_until(g, "circle", lambda: ovl(g, "menu7", "_fileProgressCounter") != 0, frames=10)
-    progress("the load", lambda: current_menu(g) == 0x3F)
-    g.run(60)
-    toured("Data: LOAD card 2's file 1 (100 hours): the progress, its completion, the game loaded", before)
-    print("Data: card 2's LOAD toured", flush=True)  # (progress)
-    g.rewind()
-    menu_close(g)
 
 
 SETUP_ROW, SETUP_COMMANDS = 21, 3  # Items' Manage page: Setup's row; MENUC's state: its command list (rows 10..15)
@@ -3236,7 +3157,7 @@ def storage_warning_wait(g):
 
 
 def storage_save_list_wait(g):
-    """MENU7's save list after MENUD (the warning's Yes), its cards read."""
+    """MENU7's save list after MENUD (the warning's Yes), the list of saves up."""
     menu_wait(g, "MENU7's save list", lambda: data_state(g) == STORAGE_SAVE_LIST, limit=1200)
     g.run(120)
 
@@ -3250,7 +3171,7 @@ def storage_warning_open(g):
 
 
 def storage_save_list_open(g):
-    """MENU7's warning (storage_warning_open), Yes: the save list at rest (the cards)."""
+    """MENU7's warning (storage_warning_open), Yes: the save list at rest."""
     storage_warning_open(g)
     g.press("circle", vsyncs=3, settle=10)
     storage_save_list_wait(g)
@@ -3336,24 +3257,28 @@ def storage_status_open(g, grip=False):
     raise RpcError(f"Storage: no Store list's status view opened (grip {grip})")
 
 
-def storage_card2_current(g):
-    """RAM's settings pointed at card 2's file 2 (file_states_fixture's container, a generation ahead: the journey's
-    current save there, not card 1's) and containerEmpty cleared, so the container opens with its items. Returns
-    the settings' first 32 bytes as they were (put them back with storage_card2_restore)."""
+def storage_container_current(g):
+    """The container card's save imported into the second save folder (container_card: a generation ahead), RAM's
+    settings pointed at it (the journey's current save there, not card 1's) and containerEmpty cleared, so the
+    container opens with its items. Returns the settings' first 32 bytes as they were (put them back with
+    storage_container_restore)."""
+    reply = g.call("card", slot=1, **{"import": str(STORAGE_CONTAINER[0].resolve())})  # (once: the saves there are kept)
+    if reply.get("done") != 1:
+        raise RpcError(f"Storage: the container card was not imported ({reply.get('message')})")
     saved = g.data("vs_main_settings", 32)
     g.store("vs_main_settings.containerEmpty", 0)
     g.store("vs_main_settings.saveFileGeneration", int.from_bytes(saved[28:32], "little") + 1)
     return saved
 
 
-def storage_card2_restore(g, saved):
+def storage_container_restore(g, saved):
     g.store_data("vs_main_settings", saved)
 
 
 def storage_remove_open(g, view=False):
-    """The container with items (storage_card2_current), Storage's Remove: its first tab with rows at rest (`view`:
+    """The container with items (storage_container_current), Storage's Remove: its first tab with rows at rest (`view`:
     Square, its first item's status view at rest). Returns the settings as they were."""
-    saved = storage_card2_current(g)
+    saved = storage_container_current(g)
     storage_open(g)
     g.press("circle", vsyncs=3, settle=20)  # (Remove: the top menu's first row)
     items_ready(g)
@@ -3385,11 +3310,11 @@ def storage_remove_leave(g, saved):
         g.run(20)
     storage_warning_wait(g)
     storage_leave(g)
-    storage_card2_restore(g, saved)
+    storage_container_restore(g, saved)
 
 
 def tour_storage_remove(g, toured, frames):
-    """Storage's Remove with items (card 2's container: storage_card2_current; the save room's state rewound to after,
+    """Storage's Remove with items (the container card: storage_container_current; the save room's state rewound to after,
     nothing saved): every tab round with R1 and L1, each list walked and its first row's status view (as Store's);
     a weapon taken out (Circle on its row, the message); Cross at the top: MENU7's warning, No."""
     def press(button, settle=8):
@@ -3399,7 +3324,7 @@ def tour_storage_remove(g, toured, frames):
     g.pause()
     g.mark()
     g.store("vs_main_settings.cursorMemory", 0)
-    saved = storage_card2_current(g)
+    saved = storage_container_current(g)
     before = frames()
     storage_open(g)
     press("circle", settle=20)  # Remove
@@ -3518,15 +3443,11 @@ def tour_storage(g, toured, frames):
     before = frames()
     press("circle", settle=10)  # Yes: MENU7's save list
     storage_save_list_wait(g)
-    for button in ("down", "up", "down", "up"):  # the two cards (on card 1 again)
-        press(button, settle=8)
-    press("circle", settle=8)  # card 1's files
-    g.run(90)
-    for button in ("down",) * 17 + ("up",) * 17:
+    for button in ("down",) * 17 + ("up",) * 17:  # (the list of saves comes straight up)
         press(button, settle=4)
     press_until(g, "cross", lambda: data_state(g) == STORAGE_WARNING, tries=8, frames=60)
     storage_warning_wait(g)
-    toured("Storage: MENU7's save list after: the cards, card 1's files, out (the warning again)", before)
+    toured("Storage: MENU7's save list after: the list of saves walked, out (the warning again)", before)
     before = frames()
     storage_leave(g)
     toured("Storage: the warning's No: left, nothing saved", before)
@@ -3664,7 +3585,6 @@ def tour_remaining(g, toured, frames):
     tour_score(g, toured, frames)
     tour_map(g, toured, frames)
     tour_data(g, toured, frames)
-    tour_data_card2(g, toured, frames)
     tour_setup(g, toured, frames)
     tour_storage(g, toured, frames)
     tour_storage_remove(g, toured, frames)
@@ -3675,13 +3595,10 @@ def tour_remaining(g, toured, frames):
 def remaining_proofs(g, check, frame_kinds, toured_kinds, state_proof):
     """Each remaining screen at rest (screen_proofs): the default and the fallback of every kind it draws there, the
     state proof from that mark. (Data's file lists first: in the save room, where SAVE is taken.)"""
-    for name, opener in (("Data's SAVE, card 1's files (the file menu)", data_files_open),
-                         ("Data's LOAD, card 1's files (the file menu)",
+    for name, opener in (("Data's SAVE, the list of saves (the file menu)", data_files_open),
+                         ("Data's LOAD, the list of saves (the file menu)",
                           lambda g: data_files_open(g, DATA_LOAD)),
-                         ("Data's SAVE, card 2's files (100 hours, 100% map, a temporary file, slots in use)",
-                          data_card2_open),
-                         ("Data's LOAD, card 2's files (100 hours, 100% map, a temporary file, slots in use)",
-                          lambda g: data_card2_open(g, DATA_LOAD))):
+                         ):
         screen_proofs(g, check, frame_kinds, toured_kinds, state_proof, name, opener,
                       after=lambda g: data_files_leave(g))
     for name, opener in (("Score's top menu", score_open), ("the Map", map_open), ("the Map's area list", map_list),
@@ -3694,8 +3611,8 @@ def remaining_proofs(g, check, frame_kinds, toured_kinds, state_proof):
                          ("Storage's Store, a misc row's discard amount", storage_discard_open),
                          ("Storage's Store, a grip's status view", lambda g: storage_status_open(g, True))):
         screen_proofs(g, check, frame_kinds, toured_kinds, state_proof, name, opener)
-    for name, view in (("Storage's Remove, a container with items (card 2)", False),
-                       ("Storage's Remove, a container item's status view (card 2)", True)):
+    for name, view in (("Storage's Remove, a container with items (the container card)", False),
+                       ("Storage's Remove, a container item's status view (the container card)", True)):
         settings = []
         screen_proofs(g, check, frame_kinds, toured_kinds, state_proof, name,
                       lambda g, v=view: settings.append(storage_remove_open(g, v)),
@@ -3780,8 +3697,7 @@ def run_menus(out, card, env, check, waivers, kinds):
     Fullscreen mode's "Keep these settings?" (KEEP / REVERT: the test modes); the menu closed. Then the default and
     the fallback per kind, state parity from a mark as the list opens."""
     from menu_nav import top_command
-    env = dict(env, ROOD_TEST_FULLSCREEN_MODES="1920x1080@60,1280x720@60",
-               **({"ROOD_CARD2": str(MENUS_CARD2[0])} if MENUS_CARD2 else {}))
+    env = dict(env, ROOD_TEST_FULLSCREEN_MODES="1920x1080@60,1280x720@60")
     g = launch_at("save_room", card=card, fast=True, log=out / "game-menus.log", extra_env=env)
     covered = []
     try:
@@ -4057,23 +3973,14 @@ def file_rest_proofs(g, check, label):
     g.rewind()
 
 
-def run_file_screens(out, card, card2, env, check, waivers):
-    """The file menu outside MENU7's Data screen, its own game (card 1 and a copy of card 2's file_states fixture: read
-    only, nothing saved): the title's LOAD (TITLE 22C.c's copy of the drawing: Start, Continue): the memory cards
-    walked; card 1's files walked down past the last page and back; card 2's (100 hours and 100% map, a save a
-    generation ahead, a temporary file, a free slot, another game's file) walked; back to the cards. Proofs at rest
-    (card 1's file list): default, fallback, state parity. Then card 1's first file loaded (the progress, its
-    completion: the save room). The game over's LOAD (MENU7 vs_menu7_gameOver: Ashley's HP to 0, Continue, its
-    cards and files walked; its frame buffers cleared first, the 2026-10-21 fix); proofs at rest of its file list.
+def run_file_screens(out, card, env, check, waivers):
+    """The file menu outside MENU7's Data screen, its own game (card 1: read only, nothing saved): the title's LOAD
+    (TITLE 22C.c's copy of the drawing: Start, Continue): the list of saves straight up, walked down past the last
+    page and back. Proofs at rest (the list): default, fallback, state parity. Then the first save loaded (the
+    progress, its completion: the save room). The game over's LOAD (MENU7 vs_menu7_gameOver: Ashley's HP to 0,
+    Continue, the list walked; its frame buffers cleared first, the 2026-10-21 fix); proofs at rest of its list.
     The background (_drawFileMenuBg: file_menu part 2) is drawn on both."""
-    work = out / "file-screens"
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
-    second = work / "card2-files.mcd"  # (a copy of the fixture: this game's alone)
-    if card2:
-        shutil.copyfile(card2, second)
-    g = launch_at("title", card=str(card), fast=True, log=out / "game-file-screens.log",
-                  extra_env=dict(env, **({"ROOD_CARD2": str(second)} if card2 else {})))
+    g = launch_at("title", card=str(card), fast=True, log=out / "game-file-screens.log", extra_env=env)
     covered = []
     try:
         def frames():
@@ -4097,31 +4004,14 @@ def run_file_screens(out, card, card2, env, check, waivers):
         # the title's LOAD
         before = frames()
         g.press("start", vsyncs=4, settle=90)
-        press("circle", 90)  # Continue: the LOAD screen, its cards
-        toured("the title's LOAD: in, the cards", before)
+        press("circle", 90)  # Continue: the LOAD screen, the list of saves
+        toured("the title's LOAD: in, the list of saves", before)
         before = frames()
-        walk(("down", "up", "down", "up"))
-        toured("the title's LOAD: the two cards walked", before)
-        if card2:
-            before = frames()
-            walk(("down",))
-            press("circle", 90)  # card 2's files
-            walk(("down",) * 6 + ("up",) * 6, 6)
-            press("cross", 60)
-            walk(("up",))
-            toured("the title's LOAD: card 2's files (file_states) walked, back to the cards", before)
-        before = frames()
-        press("circle", 90)  # card 1's files
         walk(("down",) * 17 + ("up",) * 17, 4)
-        toured("the title's LOAD: card 1's files walked past the last page and back", before)
-        before = frames()
-        press("cross", 60)
-        press("circle", 90)
-        g.run(30)
-        toured("the title's LOAD: Cross to the cards, card 1's files again", before)
-        # proofs at rest: card 1's file list
+        toured("the title's LOAD: the saves walked past the last page and back", before)
+        # proofs at rest: the list
         g.call("classic", parity=False)
-        file_rest_proofs(g, check, "the title's LOAD, card 1's files at rest")
+        file_rest_proofs(g, check, "the title's LOAD, the list at rest")
         g.call("classic", parity=True)
         before = frames()
         press("circle", 0)  # its first file: loaded
@@ -4129,7 +4019,7 @@ def run_file_screens(out, card, card2, env, check, waivers):
                 step=2, guard=120)
         g.run(400)
         st = g.state()
-        toured(f"the title's LOAD: card 1's first file loaded (the progress, its completion; zone {st.get('zone')} "
+        toured(f"the title's LOAD: the first save loaded (the progress, its completion; zone {st.get('zone')} "
                f"room {st.get('room')})", before)
         # the game over's LOAD
         before = frames()
@@ -4149,22 +4039,14 @@ def run_file_screens(out, card, card2, env, check, waivers):
             if g.until(lambda: frames()["file_menu"] > before["file_menu"], step=2, guard=30):
                 break
         g.run(90)
-        toured("the game over's LOAD: Continue, the cards", before)
+        toured("the game over's LOAD: Continue, the list of saves", before)
         before = frames()
-        walk(("down", "up"))
-        if card2:
-            walk(("down",))
-            press("circle", 90)
-            walk(("down",) * 6 + ("up",) * 6, 6)
-            press("cross", 60)
-            walk(("up",))
-        press("circle", 90)  # card 1's files
         walk(("down",) * 17 + ("up",) * 17, 4)
         g.run(30)
-        toured("the game over's LOAD: the cards, card 2's files and card 1's walked", before)
+        toured("the game over's LOAD: the saves walked", before)
         reports = {kind: opening_report(g, check, waivers, kind, covered, set()) for kind in FILE_KINDS}
         g.call("classic", parity=False)
-        file_rest_proofs(g, check, "the game over's LOAD, card 1's files at rest")
+        file_rest_proofs(g, check, "the game over's LOAD, the list at rest")
         for kind, report in reports.items():
             path = out / f"{kind}-file-screens.json"
             path.write_text(json.dumps(report, indent=1))
@@ -4179,7 +4061,8 @@ def run_ending(out, card, env, check, waivers):
     and rank; D4.c's range around them, menuf's screen 16), its own game from the save room (a card copy; nothing
     saved): RPC ending, the credits skipped with Start; the screen coming in (every frame compared), at rest (proofs:
     default, fallback, state parity); left with Cross (its fade-out); then the title's clear-data save screen (TITLE
-    22C.c's file menu: the cards walked, card 1's save list walked, Cross: "Save now?", NO) to the title menu."""
+    22C.c's file menu: the list of saves straight up with the NEW row first, walked; Cross: "Save now?", NO) to the
+    title menu."""
     from ending_smoke import CREDITS_DONE, RANK_SCREEN_STEP
     g = launch_at("save_room", card=str(card), fast=True, log=out / "game-ending.log", extra_env=env)
     covered = []
@@ -4219,16 +4102,13 @@ def run_ending(out, card, env, check, waivers):
         g.rewind()
         g.call("classic", parity=True)
         before = frames()
-        press("cross", 240)  # leave it (its fade-out): the clear-data save screen, its cards
+        press("cross", 240)  # leave it (its fade-out): the clear-data save screen, the list of saves
         toured("the ending's MISSION COMPLETE: left (the fade-out)", before, ("menuf",))
         before = frames()
-        for b in ("down", "up"):
-            press(b)
-        press("circle", 90)  # card 1's save list
+        g.run(60)  # (the list comes straight up: no card step)
         for b in ("down",) * 6 + ("up",) * 6:
             press(b, 4)
-        press("cross", 60)
-        toured("the title's clear-data save: the cards, card 1's save list walked, back", before, FILE_KINDS)
+        toured("the title's clear-data save: the list of saves walked (the NEW row first)", before, FILE_KINDS)
         before = frames()
         press("cross", 60)  # "Game is not saved. Save now?"
         press("down", 30)   # NO
@@ -4337,13 +4217,13 @@ def run_opening(out, env, check, waivers, kinds):
         g.close()
 
 
-MENUS_CARD2 = []  # the menus game's card 2 (a copy in the card guard's directory: the Data tour saves to it)
+STORAGE_CONTAINER = []  # the card image holding the container Storage's Remove opens with items (container_card)
 
 
-def card2_fixture(out, card):
-    """Card 2 for the menus game (card_fixtures.file_states_fixture, a copy the Data tour saves to): MENU7's file
-    panels' other states, and a save holding a container built from the save room's bag (read from a game of its
-    own: Storage's Remove with items)."""
+def container_card(out, card):
+    """A card image whose file 1 holds a container built from the save room's bag (read from a game of its own), a
+    generation ahead of the journey's (card_fixtures.container_fixture, "container_none"): Storage's Remove with items
+    (storage_container_current imports it into the second save folder; the list of saves holds it with card 1's)."""
     import card_fixtures
     fixtures = out / "fixtures"
     fixtures.mkdir(parents=True, exist_ok=True)
@@ -4353,16 +4233,18 @@ def card2_fixture(out, card):
     settings = fixtures / "settings.cfg"
     settings.write_text("ui_menus 0\n")
     with card_guard(fixtures / "cards", source=card) as cards:
-        g = launch_at("save_room", card=cards.card1, fast=True, log=out / "game-card2.log",
+        g = launch_at("save_room", card=cards.card1, fast=True, log=out / "game-container-card.log",
                       extra_env={"ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(plugins),
                                  "ROOD_PLUGIN_DATA": str(fixtures / "plugin_data"),})
         try:
             bag = g.data("vs_main_inventory", INVENTORY_BYTES)
         finally:
             g.close()
-    path = fixtures / "file_states.mcd"
-    made = card_fixtures.file_states_fixture(card, path, bag, card_fixtures.container_layout(out=fixtures))
-    print(f"card 2: {path} (the container: {made})", flush=True)
+    path = fixtures / "container.mcd"
+    path.unlink(missing_ok=True)
+    made = card_fixtures.container_fixture(card, path, bag, card_fixtures.container_layout(out=fixtures),
+                                           kind="container_none")
+    print(f"container card: {path} (the container: {made})", flush=True)
     return path
 
 
@@ -4404,7 +4286,7 @@ def run(out, card, renderer, kinds, candidate=False):
             print(f"{'PASS' if not failures else 'FAIL'}: classic parity ({len(failures)} failures)")
             return 1 if failures else 0
     if any(k in FILE_KINDS for k in kinds):
-        run_file_screens(out, card, MENUS_CARD2[0] if MENUS_CARD2 else None, env, check, waivers)
+        run_file_screens(out, card, env, check, waivers)
     if "menuf" in kinds:
         run_ending(out, card, env, check, waivers)
     if any(k in MENUS for k in kinds):

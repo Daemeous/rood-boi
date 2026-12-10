@@ -37,8 +37,8 @@ control) and the defaults (the fixes), each:
   is on the compressed area's borders (x = 40 and 280 of 320) than in the
   columns around them (1: none); the VKP Headquarters still (vsyncs
   1240-1440): its sides; the skip: RPC status display_masked and the frame;
-- Continue: the memory-card screen (MENU7 holds its edges, b7844e982: the card bars reach the right edge and
-  nothing of the rows parked beyond the screen shows past their text; the CAUTION label starts at the left edge), then into the save room (zone 9 room 17):
+- Continue: the list of saves (MENU7 holds its edges, b7844e982: the file rows reach the right edge and
+  nothing of what is parked beyond the screen shows over the title bar; the message starts at the left edge), then into the save room (zone 9 room 17):
   HUD crop, VRAM read-backs over 240 vsyncs in the field (screen copies read
   the target back; the field must not);
 - a door transition (RPC room_goto zone 9 room 16, the game's door fade):
@@ -227,12 +227,12 @@ class Session:
             r["skip"].append(fade_seam(image))
             r["masked"].append((masked, float(image.mean())))
         game.run(300)
-        # ---- Continue: the memory-card screen, into the save room ----
+        # ---- Continue: the list of saves, into the save room ----
         game.run(8 - game.status()["vsync"] % 8)
         game.press("start", vsyncs=4, settle=90)
         game.press("circle", vsyncs=3, settle=90)  # Continue
-        r["card"] = self.capture("card")
-        for _ in range(2):  # the card, its first save
+        r["card"] = self.capture("card")  # (the list of saves: no card step now)
+        for _ in range(1):  # the newest save
             game.press("circle", vsyncs=3, settle=90)
         game.run(400)
         state = game.state()
@@ -407,20 +407,20 @@ def main():
         middle = slice(w // 8, w - w // 8)
         r["title_diff"] = float(np.abs(title16[:, middle].astype(np.int16) - title43[:, middle]).mean())
         card, menu, map_image = r["card"], r["menu"], r["map"][1]
-        # rows: the memory-card screen's slot rows (y 52..78 of 240), the
+        # rows: the list of saves' file row (y 160..215 of 480), its title bar (y 80..96), its message (y 400..440), the
         # command rows (y 18..140), the controls help (y 18..86)
-        r["card_edge"] = float(card[104:121, w - 50: w - 4, 2].astype(np.float32).mean())  # blue
-        # (the held rows end at the screen's right edge and their text ends inside it; what the game parks beyond the
-        # screen would show in the last fortieth, past the text)
-        r["card_peek"] = bright_count(card, slice(100, 160), slice(w * 39 // 40, w), level=170)
-        r["card_caution"] = first_bright_column(card, slice(380, 400))  # the label's left end (CAUTION)
+        r["card_edge"] = float(card[160:215, w - 50: w - 4, 2].astype(np.float32).mean())  # blue
+        # (the held rows end at the screen's right edge; what the game parks beyond the screen, the rows scrolled off the
+        # list among it, shows as dark gaps over the title bar's right end, which is otherwise a smooth fade)
+        r["card_peek"] = int((card[80:96, w * 4 // 5:].astype(np.int16).max(axis=2) < 12).sum())
+        r["card_caution"] = first_bright_column(card, slice(400, 440))  # the message's left end ("Select file.")
         r["menu_edge"] = blue_share(menu, slice(40, 280), slice(w - 30, w - 4))
         r["map_help"] = first_bright_column(map_image, slice(40, 60))
         r["good"] = green_left(r["labels"], slice(90, 120))  # y 48 of 240
         vkp = r["vkp"]
         r["vkp_boxed"] = sum(1 for sides, centre in vkp if sides < 1.5 and centre > 10)
-        print(f"{name}: title 16:9 vs 4:3 middle {r['title_diff']:.1f}; memory card row at the edge (blue) "
-              f"{r['card_edge']:.0f}, parked text in the right side {r['card_peek']}, CAUTION label from x "
+        print(f"{name}: title 16:9 vs 4:3 middle {r['title_diff']:.1f}; list row at the edge (blue) "
+              f"{r['card_edge']:.0f}, dark gaps in the title bar {r['card_peek']}, message from x "
               f"{r['card_caution']}; menu rows at the edge "
               f"{r['menu_edge']:.2f}; map help from x {r['map_help']}; GOOD! from x {r['good']}; VKP frames boxed "
               f"{r['vkp_boxed']}/{len(vkp)}; skip (masked, mean) "
@@ -429,12 +429,12 @@ def main():
     check(new["title_diff"] < 6 and old["title_diff"] > new["title_diff"] + 4,
           f"title: the 16:9 frame's middle is the 4:3 frame (fix {new['title_diff']:.1f}, "
           f"control {old['title_diff']:.1f})")
-    check(new["card_edge"] > 25, f"memory-card screen: its rows reach the right edge (blue {new['card_edge']:.0f})")
+    check(new["card_edge"] > 25, f"list of saves: its rows reach the right edge (blue {new['card_edge']:.0f})")
     check(new["card_peek"] == 0 and old["card_peek"] > 10,
-          f"memory-card screen: the rows parked beyond the screen stay hidden (text past the rows' own: fix "
+          f"list of saves: what is parked beyond the screen stays hidden (dark gaps over the title bar: fix "
           f"{new['card_peek']}, control {old['card_peek']})")
     check(new["card_caution"] < w * 5 // 100 and old["card_caution"] > w * 10 // 100,
-          f"memory-card screen: the CAUTION label is held at the left edge (from x {new['card_caution']}, "
+          f"list of saves: the message is held at the left edge (from x {new['card_caution']}, "
           f"control {old['card_caution']} of {w})")
     check(new["menu_edge"] > 0.5 and old["menu_edge"] < 0.1,
           f"main menu: command rows reach the right edge (fix {new['menu_edge']:.2f}, control {old['menu_edge']:.2f})")

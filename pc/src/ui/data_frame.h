@@ -2,7 +2,7 @@
  * pc/docs/plans/2026-10-15-modern-menus-data.md): System > Data runs the
  * game's own save / load screen (MENU7, pc/src/game/MENU/MENU7.PRG/260.c) unchanged
  * as the only state machine: its pad, decisions, sounds, cursor memories,
- * card I/O and every write to the game's settings. While a run is framed the
+ * save I/O and every write to the game's settings. While a run is framed the
  * screen differs in three things only (260.c, ROOD_PC):
  *   - MENU7's GPU and text output is gated (all its logic still runs);
  *   - a click is a goal: the planner (data_plan.c) turns it into at most one
@@ -34,56 +34,53 @@ extern "C" {
 /* Phases (derived from one publish only; data_plan.c pc_ui_data_phase). */
 enum {
     PC_UI_DATA_PH_OFF,    /* no framed run */
-    PC_UI_DATA_PH_BUSY,   /* MENU7 is not taking input (animating, card I/O, progress, fade) */
+    PC_UI_DATA_PH_BUSY,   /* MENU7 is not taking input (animating, save I/O, progress, fade) */
     PC_UI_DATA_PH_OPS,    /* the Save / Load chooser (MENU7 state 6, the bridge's list) */
-    PC_UI_DATA_PH_CARD,   /* the memory card rows (cursor x 180) */
-    PC_UI_DATA_PH_FILES,  /* the file list (cursor x 24) */
+    PC_UI_DATA_PH_FILES,  /* the list of saves (cursor x 24) */
     PC_UI_DATA_PH_PROMPT, /* a Yes / No prompt (cursor x 0) */
     PC_UI_DATA_PH_WAIT,   /* a message waiting for a press (no cursor) */
     PC_UI_DATA_PHASES
 };
 
 /* Goals (the mailbox holds one; a new post replaces it). a by kind: OP 1 save
- * 2 load; CARD 1 / 2; FILE 0..4; ANSWER 1 yes 0 no; TAB the shell tab. */
+ * 2 load; FILE a row of the list; ANSWER 1 yes 0 no; TAB the shell tab. */
 enum {
-    PC_UI_DATA_GOAL_NONE, PC_UI_DATA_GOAL_OP, PC_UI_DATA_GOAL_CARD, PC_UI_DATA_GOAL_FILE,
+    PC_UI_DATA_GOAL_NONE, PC_UI_DATA_GOAL_OP, PC_UI_DATA_GOAL_FILE,
     PC_UI_DATA_GOAL_ANSWER, PC_UI_DATA_GOAL_DISMISS, PC_UI_DATA_GOAL_BACK, PC_UI_DATA_GOAL_CLOSE,
     PC_UI_DATA_GOAL_TAB, PC_UI_DATA_GOAL_MOVE, PC_UI_DATA_GOALS
 };
 
 /* MENU7's message (_memoryCardMessage, by its MCMAN offset; data_bridge.c maps). */
 enum {
-    PC_UI_DATA_MSG_NONE, PC_UI_DATA_MSG_SELECT_SLOT, PC_UI_DATA_MSG_CHECKING, PC_UI_DATA_MSG_INSERT_ERROR,
-    PC_UI_DATA_MSG_EMPTY_CARD, PC_UI_DATA_MSG_SAVE_FAILED, PC_UI_DATA_MSG_LOAD_FAILED, PC_UI_DATA_MSG_SELECT_FILE,
-    PC_UI_DATA_MSG_FILE_CORRUPT, PC_UI_DATA_MSG_SAVING, PC_UI_DATA_MSG_LOADING, PC_UI_DATA_MSG_SAVED,
-    PC_UI_DATA_MSG_LOADED, PC_UI_DATA_MSG_REMOVED, PC_UI_DATA_MSG_ACCESSING0, PC_UI_DATA_MSG_ACCESSING1,
-    PC_UI_DATA_MSG_CONTAINER_WARN, PC_UI_DATA_MSG_FORMAT_PROMPT, PC_UI_DATA_MSG_FORMATTING,
-    PC_UI_DATA_MSG_FORMAT_FAILED, PC_UI_DATA_MSG_FORMAT_CANCELLED, PC_UI_DATA_MSG_OVERWRITE_PROMPT,
-    PC_UI_DATA_MSG_NO_DATA, PC_UI_DATA_MSG_CARD_FULL, PC_UI_DATA_MSG_CONTAINER_LOSS, PC_UI_DATA_MSG_OTHER,
-    PC_UI_DATA_MSGS
+    PC_UI_DATA_MSG_NONE, PC_UI_DATA_MSG_EMPTY, PC_UI_DATA_MSG_SAVE_FAILED, PC_UI_DATA_MSG_LOAD_FAILED,
+    PC_UI_DATA_MSG_SELECT_FILE, PC_UI_DATA_MSG_FILE_CORRUPT, PC_UI_DATA_MSG_SAVING, PC_UI_DATA_MSG_LOADING,
+    PC_UI_DATA_MSG_SAVED, PC_UI_DATA_MSG_LOADED, PC_UI_DATA_MSG_CONTAINER_WARN, PC_UI_DATA_MSG_OVERWRITE_PROMPT,
+    PC_UI_DATA_MSG_CONTAINER_LOSS, PC_UI_DATA_MSG_OTHER, PC_UI_DATA_MSGS
 };
 
 /* The prompt shown (PROMPT phase), by its message. */
 enum {
-    PC_UI_DATA_PROMPT_NONE, PC_UI_DATA_PROMPT_OVERWRITE, PC_UI_DATA_PROMPT_FORMAT, PC_UI_DATA_PROMPT_CONTAINER,
-    PC_UI_DATA_PROMPT_CONTAINER_LOSS
+    PC_UI_DATA_PROMPT_NONE, PC_UI_DATA_PROMPT_OVERWRITE, PC_UI_DATA_PROMPT_CONTAINER, PC_UI_DATA_PROMPT_CONTAINER_LOSS,
+    PC_UI_DATA_PROMPTS
 };
 
 /* How a framed run ended (pc_ui_data_frame_finish). */
 enum { PC_UI_DATA_RUNNING, PC_UI_DATA_BACK, PC_UI_DATA_CLOSED, PC_UI_DATA_LOADED };
 
-/* MENU7's cursor (_selectCursorXy = y << 16 | x) by screen: the card rows
- * (180, (card + 1) * 16 + 10), the file list (24, slot * 40 + 62, the file
- * slot + page with the window's page from element 5's y = 72 - page * 40),
- * the prompt (0, cancelled * 16 + 10). */
+/* MENU7's cursor (_selectCursorXy = y << 16 | x) by screen: the list (24, slot * 40 + 62: the
+ * hand's place in the window of three rows from the page; the row it is on is the one whose
+ * element sits at y + 10, published as cursor_row), the prompt (0, cancelled * 16 + 10). The
+ * list holds every save (PC_UI_DATA_ROWS at most), the NEW row first in save mode; the frame
+ * shows PC_UI_DATA_FILES of them at a time. */
 enum {
-    PC_UI_DATA_CURSOR_CARD_X = 180, PC_UI_DATA_CURSOR_FILE_X = 24, PC_UI_DATA_CURSOR_PROMPT_X = 0,
-    PC_UI_DATA_FILES = 5, PC_UI_DATA_NAME = 64, PC_UI_DATA_TEXT = 256
+    PC_UI_DATA_CURSOR_FILE_X = 24, PC_UI_DATA_CURSOR_PROMPT_X = 0,
+    PC_UI_DATA_FILES = 5, PC_UI_DATA_ROWS = 200, PC_UI_DATA_NAME = 64, PC_UI_DATA_TEXT = 256
 };
 
-/* One file of the scanned card (MENU7's _saveFileInfo[i]). */
+/* One row of the list (MENU7's _saveFileInfo[i]). */
 typedef struct {
-    int state;              /* slotState: 0 in use (no room), 1 free, 2 temporary, 3+ a save */
+    int state;              /* slotState: 0 in use, 1 the NEW row (free file number), 2 unreadable, 3+ a save */
+    int slot, file;         /* where the save is: the folder (0, 1) and the file number */
     unsigned generation;
     int h, m, s;            /* stats.gameTime */
     int saves;              /* stats.cumulativeSaveCount */
@@ -102,8 +99,9 @@ typedef struct {
     int container_empty;    /* vs_main_settings bit 0x10 */
     int cursor_xy;          /* _selectCursorXy (0 outside the flows) */
     int elements_active;    /* _fileMenuElementsActive(): nothing animating */
-    int list_up;            /* the file list's elements (5..9) are set up */
-    int list_y0;            /* element 5's y (the window's page) */
+    int list_up;            /* the list's row elements (5..9) are set up */
+    int cursor_row;         /* the list's row the hand is on (the row element under it), -1 none */
+    int count;              /* the rows of the list */
     int msg;                /* PC_UI_DATA_MSG_* (0 outside the flows) */
     int msg_off;            /* _memoryCardMessage - _textTable, or -1 */
     const unsigned char* msg_text; /* (decoded by the bridge, never kept) */
@@ -111,20 +109,18 @@ typedef struct {
     int progress_x;         /* the sweep's x as _drawFileMenuElement draws it (80 .. 320) */
     int progress_target;    /* _fileProgressTarget */
     int fade;               /* _fileMenuScreenFade (0..30) */
-    int files_valid;        /* files[] hold a completed scan (list_up) */
-    pc_ui_data_file_game files[PC_UI_DATA_FILES];
-    int current;            /* _findCurrentSaveOnActiveMemcard(): 1..5, 0 none */
-    int newest;             /* _getNewestSaveFile(): 0..4 */
+    int files_valid;        /* files[0 .. count) hold the list (list_up) */
+    pc_ui_data_file_game files[PC_UI_DATA_ROWS];
+    int current;            /* _findCurrentSaveOnActiveMemcard(): the row + 1 of this game's own save, 0 none */
+    int newest;             /* _getNewestSaveFile(): the row of the newest save */
     int location;           /* vs_menu_saveLocationId: this room's save point */
     const unsigned char* location_name;
-    int card_memory;        /* vs_menu_frameworkMenuMemory.optionsRow[3] + 1 where MENU7 starts its card rows */
     int gated;              /* drawing calls MENU7 made and the gate skipped this call */
 } pc_ui_data_game;
 
 /* The goal slot (ui_data.cpp's mailbox; the planner advances it). */
 typedef struct {
     int kind, a;
-    int automatic;          /* the auto-advance after an OP click (stops at WAIT / PROMPT) */
     int age;                /* frames in a phase that takes it (expires at 60) */
     int total;              /* frames since posted (expires at 600) */
     int cool;               /* a press went out last frame: this one has none */
@@ -161,12 +157,13 @@ int pc_ui_data_armed(void);  /* armed, no MENU7 run yet (C48.c: the title off sc
 int pc_ui_data_on(void);     /* armed or framed */
 int pc_ui_data_end(void);    /* the frame ends: the pending tab or -1 */
 void pc_ui_data_forget(void); /* a soft reset / jump (idempotent) */
-int pc_ui_data_busy(void);   /* a framed run in card I/O (PC resets and quits may defer) */
+int pc_ui_data_busy(void);   /* a framed run in save I/O (PC resets and quits may defer) */
 
 /* The model (data_bridge.c fills it, ui_data.cpp and ui_data_draw.cpp read it). */
 typedef struct {
     int state;              /* as pc_ui_data_file_game */
     unsigned generation;
+    int slot, file;
     int h, m, s, saves, hp, hp_max, mp, mp_max, location, clear, map;
     int current, newest;    /* this game's own save; the newest generation */
     char name[PC_UI_DATA_NAME];
@@ -181,19 +178,17 @@ typedef struct {
     int published;
     int state, op;          /* op: 1 save, 2 load, 0 the chooser */
     int save_ok, at_point, in_battle, warp_blocked, data_not_saved, container_empty;
-    int cursor_xy, elements_active, list_up, page;
-    int settling;           /* this publish's call carried a press: MENU7 lays the list out from the new
-                             * page next call (until then the page and the file read one page behind) */
-    int card, file, cancelled; /* the cursor decoded (-1: not on that screen) */
+    int cursor_xy, elements_active, list_up, count;
+    int focus, top;         /* the row the frame holds (the hand's, the last it was on), the first row drawn */
+    int settling;           /* this publish's call carried a press (the planner waits it out) */
+    int file, cancelled;    /* the cursor decoded: the list's row, the prompt's answer (-1: not on that screen) */
     int msg, msg_off, prompt;
     char msg_text[PC_UI_DATA_TEXT];
     int progress_counter, progress_x, progress_target, fade;
     int files_valid;
-    pc_ui_data_file files[PC_UI_DATA_FILES];
+    pc_ui_data_file files[PC_UI_DATA_ROWS];
     int current, newest;
     int phase;
-    int card_sel;           /* the card MENU7 checks / lists (1, 2), 0 none yet */
-    int card_status[2];     /* per card: -1 not checked, -2 no card, else its save count */
     int ops_row;            /* the chooser's cursor (0 Save, 1 Load) */
     int ops_open;           /* the chooser takes input */
     int play_h, play_m, play_s;

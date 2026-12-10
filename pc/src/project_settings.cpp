@@ -64,6 +64,7 @@ extern "C" int pc_container_capacity; /* ui/container_caps.c */
  * step, as its table's pattern goes; 0: it reads the byte after the table there, as the game does, and draws a bright band above
  * the file for two frames (its colour follows the picture behind it). */
 int pc_qol_file_flash_fix = 1;
+#include "save_picture.h"
 /* Its look and timing (weapon_slots.c): qol_weapon_slots_name_ticks, how long
  * a swapped weapon's name stays up (game ticks); qol_weapon_slots_label<N>
  * (N 0..7: 0..3 the button group, 4..7 the D-pad group) a label's text x, y
@@ -700,6 +701,18 @@ const Entry entries[] = {
     I("qol_weapon_slots", pc_qol_weapon_slots),
     I("container_capacity", pc_container_capacity), /* the storage container: items per category, 1..999 */
     I("qol_file_flash_fix", pc_qol_file_flash_fix),
+    /* The picture a save keeps of its room (save_picture.h). */
+    I("save_picture", pc_save_picture),
+    I("save_picture_ashley", pc_save_picture_ashley),
+    IN("save_picture_size", pc_save_picture_size, 2), /* width, height of the stored picture */
+    I("save_picture_hold", pc_save_picture_hold),
+    I("save_picture_settle", pc_save_picture_settle),
+    F("save_picture_light_radius", pc_save_picture_light_radius), /* world units */
+    F("save_picture_light_strength", pc_save_picture_light_strength),
+    F("save_picture_zoom", pc_save_picture_zoom),
+    F("save_picture_dx", pc_save_picture_dx),
+    F("save_picture_dy", pc_save_picture_dy),
+    IN("save_picture_vram", pc_save_picture_vram, 2),
     I("qol_weapon_slots_name_ticks", pc_qol_weapon_slots_name_ticks), /* game ticks */
     IN("qol_weapon_slots_label0", pc_qol_weapon_slots_label[0], 4), /* text x y, bullet x y */
     IN("qol_weapon_slots_label1", pc_qol_weapon_slots_label[1], 4),

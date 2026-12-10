@@ -7,15 +7,18 @@ statics are published for the frame.
 
     python3 pc/tests/ui_data_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--cases 1,2,...]
 
-Card safety: everything runs inside card_fixtures.card_guard (the player's
+Save safety: everything runs inside card_fixtures.card_guard (the player's
 cards hashed before and after; ROOD_CARD1 / ROOD_CARD2 temp copies set
-before any launch); every process gets its own copies under OUT/ui_data.
+before any launch: the game imports them into its own save folders, which
+the list of saves shows together); every process gets its own copies and
+save folders under OUT/ui_data.
 Skipped (77) without a card, or when the card's save room is not a save
 point (vs_field_currentSavePointId() 0: the frame's at_point).
 
 Parity: process A runs the original screen (ui_menus off), B the native
 one by pad, C the native one by the mouse (real SDL events through the
-system RPC, 960x720: layout units are pixels). A save's bytes depend on the
+system RPC, 960x720: layout units are pixels). Save and Load show the list of
+saves at once (every save, the NEW row first in Save, no card step). A save's bytes depend on the
 keystream (_keystreamState: the key and the encoding) and the play time:
 each process pins both at the vsync MENU7 takes the file's confirm (its
 cursor gone), so the same frames follow in every process.
@@ -23,32 +26,34 @@ cursor gone), so the same frames follow in every process.
 Cases:
   1 open through the shell: the chooser (ops), the DATA title off screen
     (item 6 at x 320), MENU7's drawing gated, the HUD held out
-  2 save parity (pad): A and B save a new file 2 on card 1: the 128 KiB
-    images byte-identical (the decoded difference reported as info when
-    not), one data write, no .tmp left, only file 2's blocks changed
-  3 the mouse (C): hover changes nothing, Save clicked (the card rows
-    advance by themselves), file 2 double-clicked and clicked while saving
-    (one write, busy drops), Continue, a right click goes back; still one
-    write after the close, only file 2's blocks changed, the image
-    byte-identical to A's
-  4 overwrite: No leaves the card as it was; Yes changes only that file,
-    exactly one write (also after Continue and the close)
-  5 load parity (card 2: a fixture with three saves; file 2, an older
-    generation with its own play time hours): A and B load it by pad, C by
-    the mouse (Load, back from card 1's list, card 2, file 2 clicked); the
-    play time hours in RAM are file 2's; after the jump every block
+  2 save parity (pad): A and B save to the NEW row (file 2) on card 1: the
+    128 KiB exported images byte-identical (the decoded difference reported
+    as info when not), one data write, no .tmp left, only file 2's blocks
+    changed
+  3 the mouse (C): hover changes nothing, Save clicked (the list comes up
+    by itself), the NEW row double-clicked and clicked while saving (one
+    write, busy drops), Continue, a right click goes back; still one write
+    after the close, only file 2's blocks changed, the image byte-identical
+    to A's
+  4 overwrite: No leaves the saves as they were; Yes changes only that
+    file, exactly one write (also after Continue and the close)
+  5 load parity (a second card of three saves is imported with the first's:
+    the list shows all four, newest first; its file 2, an older generation
+    with its own play time hours, is on its own row): A and B load it by pad,
+    C by the mouse (Load, a right click back, Load again, the row clicked);
+    the play time hours in RAM are file 2's; after the jump every block
     _applyLoadedSaveFile writes is equal (the RAM span; the snapshot hashes
     are reported: the menu paths' own state differs); no frame nor session
     left; nothing native over the loading screen
-  6 errors: card 2 absent (insertError, dismissed, no write); a corrupt save
-    (refused, RAM and card unchanged); a full card (cardFull); a blank card
-    (noData on load; a save makes file 1); writes refused (card fail_writes:
-    saveFailed, the card as before); an unformatted card (card unformatted:
-    the format prompt, No: the card as before)
+  6 errors: writes refused (card fail_writes: no NEW row offered, an
+    overwrite saveFailed, the saves as before); a corrupt save on the other
+    card (refused at import, never listed, the source card unchanged); no
+    saves at all (Load: the message, dismissed, nothing written; Save: only
+    the NEW row, a save makes file 1); the list scrolls (more saves than the
+    frame shows: the cursor's row always on screen, the last row reached)
   7 exits: Cross back to the shell's System list on Data (currentMenu 0,
     cursorMemory and the cursor memories as the original's), Triangle closes
-    (0x3F), the background fade and the HUD flag back, the card row
-    remembered (unk85[3])
+    (0x3F), the background fade and the HUD flag back
 
 --out keeps screenshots there (game imagery: keep it out of git)."""
 import argparse
@@ -71,7 +76,7 @@ CLOSED = 0x3F
 DATA_MENU = 7 | 0x40
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4
 MENU7_SECTION = "rood_ovl_menu_menu7_prg"
-MENU7_STATICS = ("_selectCursorXy", "_fileMenuElements")
+MENU7_STATICS = ("_selectCursorXy", "_fileMenuElements", "_pcCount", "_pcSlots", "_pcFileNo")
 # a menu item (Game.layout menuItem_size): x at +20
 KEY = 0x2468ACE1
 GAMETIME = bytes([0, 45, 23, 1])  # vs_main_gametime: 1:23:45
@@ -115,6 +120,9 @@ class Session:
                            socket_path=f"/tmp/rood-ui-data-{name}-{os.getpid()}.sock")
         self.g.call("graphics", interpolate=False)
         self.g.call("ui_menu", modern=bool(modern))
+        # a resumed checkpoint has not read the card yet (the game imports a card's saves on its first use): the saves are
+        # in the folder from here on, as after a boot through the title
+        self.card_snapshot()
         self.m7 = menu7_symbols()
 
     def documents(self, slot=0):
@@ -152,13 +160,24 @@ class Session:
         v = struct.unpack("<I", self.g.data(self.m7["_selectCursorXy"], 4))[0]
         return v & 0xFFFF, v >> 16, v
 
-    def page(self):
-        y = self.g.value(self.m7["_fileMenuElements"] + "[5].y")
-        return (72 - y) // 40
-
     def file_cursor(self):
+        """The list row the hand is on (the row element whose y is under the hand), -1 when there is no hand."""
         x, y, v = self.cursor()
-        return (y - 62) // 40 + self.page() if v and x == 24 else -1
+        if not v or x != 24:
+            return -1
+        for j in range(5, 10):
+            if self.g.value(self.m7["_fileMenuElements"] + f"[{j}].y") == y + 10 \
+                    and self.g.value(self.m7["_fileMenuElements"] + f"[{j}].state") != 0:
+                return self.g.value(self.m7["_fileMenuElements"] + f"[{j}].slotId")
+        return -1
+
+    def rows(self):
+        """The list's rows as MENU7 holds them: (folder, file number), the NEW row first in Save."""
+        n = struct.unpack("<i", self.g.data(self.m7["_pcCount"], 4))[0]
+        return list(zip(self.g.data(self.m7["_pcSlots"], n), self.g.data(self.m7["_pcFileNo"], n))) if n else []
+
+    def row_of(self, folder, file):
+        return self.rows().index((folder, file))
 
     def writes(self):
         return self.g.call("card")["writes"]
@@ -248,15 +267,8 @@ class Session:
             self.press("down", settle=4)
         self.press("circle", settle=4)
 
-    def card_rows(self, n):
-        self.wait(lambda: self.cursor()[0] == 180 and self.cursor()[2] != 0, "the card rows")
-        if (self.cursor()[1] - 26) // 16 != n:
-            self.press("down", settle=4)
-        self.wait(lambda: (self.cursor()[1] - 26) // 16 == n, f"card row {n}")
-        self.press("circle", settle=4)
-
     def file_rows(self, i):
-        self.wait(lambda: self.cursor()[0] == 24 and self.cursor()[2] != 0, "the file list")
+        self.wait(lambda: self.cursor()[0] == 24 and self.cursor()[2] != 0 and self.file_cursor() >= 0, "the file list")
         for _ in range(8):
             f = self.file_cursor()
             if f == i:
@@ -282,19 +294,19 @@ class Session:
         self.g.run(4)
 
     def to_chooser(self, limit=900):
-        """Cross out of the card rows (or wait) until the chooser is back."""
+        """Cross out of the list (or wait) until the chooser is back."""
         for _ in range(limit // 4):
             if self.menu7_state() == 6:
                 return
             x, _y, v = self.cursor()
-            if v and x == 180:
+            if v and x == 24:
                 self.press("cross", settle=6)
             else:
                 self.g.run(4)
         raise Timeout(f"{self.name}: back at the chooser")
 
     def back_out(self):
-        """From the chooser (or the card rows): Cross (back to the menu's top level)."""
+        """From the chooser (or the list): Cross (back to the menu's top level)."""
         self.to_chooser()
         self.g.run(10 if self.modern else 60)
         self.press("cross", settle=10)
@@ -311,7 +323,7 @@ class Session:
 
 
 def menu7_driver(g, name, out, modern=False, shots=False, card1=None):
-    """Session's MENU7 by pad (open_data, chooser, card_rows, file_rows,
+    """Session's MENU7 by pad (open_data, chooser, file_rows,
     confirm_pad, back_out, close_menu, writes) on a game launched elsewhere
     (fast_travel_smoke.py)."""
     s = Session.__new__(Session)
@@ -400,8 +412,8 @@ def run(cards, out, cases, check, shots):
     multi = cf.fixture("multi", base, fixtures / "multi.mcd")
     sessions = []
 
-    def session(name, **kw):
-        s = Session(name, out, base, shots=shots, **kw)
+    def session(name, card1=None, **kw):
+        s = Session(name, out, card1 or base, shots=shots, **kw)
         sessions.append(s)
         return s
 
@@ -434,8 +446,9 @@ def run(cards, out, cases, check, shots):
         for s in (a, b):
             w0 = s.writes()
             s.chooser(0)
-            s.card_rows(1)
-            s.file_rows(1)
+            s.file_rows(0)  # the NEW row (file 2): the list starts with it
+            check(s.rows()[0][1] == 2 and s.rows()[1:] == [(0, 1)], f"2: {s.name}: the list is the NEW row, then file 1 "
+                                                                    f"({s.rows()})")
             s.confirm_pad()
             s.wait(lambda: s.writes() > w0, "the save written")
             s.g.run(30)
@@ -475,8 +488,8 @@ def run(cards, out, cases, check, shots):
         if 4 in cases:
             b.open_data()
             b.chooser(0)
-            b.card_rows(1)
-            b.file_rows(1)
+            b.file_rows(1)  # (the newest save, file 2: the NEW row is file 3 now)
+            check(b.rows()[:2] == [(0, 3), (0, 2)], f"4: the list: the NEW row (file 3), then the newest save, file 2 ({b.rows()})")
             h0 = b.documents()
             b.press("circle", settle=4)
             b.wait_phase("prompt")
@@ -519,7 +532,7 @@ def run(cards, out, cases, check, shots):
             c.open_data()
             before_c = c.card_snapshot()
             h0 = c.documents()
-            for kind, i in (("op", 1), ("op", 2), ("card", 1), ("card", 2)):
+            for kind, i in (("op", 1), ("op", 2)):
                 xy = c.target(kind, i)
                 if xy:
                     c.move(xy)
@@ -528,7 +541,8 @@ def run(cards, out, cases, check, shots):
                   f"3: hover alone: nothing posted, the card unchanged ({d['goal']})")
             c.click("op", 1)
             c.wait_phase("files")
-            check(c.data()["op"] == 1, "3: Save clicked: the card rows advanced by themselves to the list")
+            check(c.data()["op"] == 1 and c.data()["count"] == 2,
+                  f"3: Save clicked: the list comes up by itself, the NEW row and file 1 ({c.data()['count']} rows)")
             for i in range(5):
                 xy = c.target("file", i)
                 if xy:
@@ -537,12 +551,12 @@ def run(cards, out, cases, check, shots):
             w0, drops0 = c.writes(), c.data()["busy_drops"]
 
             def double():
-                xy = c.target("file", 1)
+                xy = c.target("file", 0)  # the NEW row
                 for _ in range(2):  # a double click
                     c.g.call("system", mouse=xy, button=1, down=True)
                     c.g.call("system", mouse=xy, button=1, down=False)
             c.pin_at_confirm(double)  # the events queue; ImGui takes one change a frame
-            xy = c.target("file", 1)
+            xy = c.target("file", 0)
             c.g.call("system", mouse=xy, button=1, down=True)  # a click while saving
             c.g.run(1)
             c.g.call("system", mouse=xy, button=1, down=False)
@@ -581,23 +595,23 @@ def run(cards, out, cases, check, shots):
             for name, modern, mouse in (("LA", False, False), ("LB", True, False), ("LC", True, True)):
                 s = session(name, card2=multi, modern=modern)
                 s.open_data()
-                if mouse:  # Load clicked (the rows advance to card 1's list), back, card 2, file 2 clicked
+                if mouse:  # Load clicked (the list comes up), a right click back, Load again, file 2's row clicked
                     s.click("op", 2)
-                    s.wait(lambda: (s.data() or {}).get("phase") == "files" and s.data()["files_valid"],
-                           "card 1's load list")
-                    s.click("panel", 0, button=3)  # a right click: back to the card rows
-                    s.wait_phase("card")
-                    s.click("card", 2)
-                    s.wait(lambda: (s.data() or {}).get("phase") == "files" and s.data()["card_sel"] == 2
-                           and s.data()["files_valid"], "card 2's load list")
+                    s.wait(lambda: (s.data() or {}).get("phase") == "files" and s.data()["files_valid"], "the load list")
+                    s.click("panel", 0, button=3)  # a right click: back to the chooser
+                    s.wait_phase("ops")
+                    s.click("op", 2)
+                    s.wait(lambda: (s.data() or {}).get("phase") == "files" and s.data()["files_valid"], "the load list again")
                     check(s.file_cursor() == 0, f"5: {name}: the load list starts on the newest ({s.file_cursor()})")
-                    s.click("file", 1)
+                    row = s.row_of(1, 2)
+                    s.click("file", row)
                 else:
                     s.chooser(1)
-                    s.card_rows(2)
                     s.wait(lambda: s.cursor()[0] == 24 and s.cursor()[2] != 0, "the load list")
                     check(s.file_cursor() == 0, f"5: {name}: the load list starts on the newest ({s.file_cursor()})")
-                    s.file_rows(1)
+                    check(len(s.rows()) == 4 and (1, 2) in s.rows(), f"5: {name}: every save is listed: card 1's file and "
+                                                                     f"the second card's three ({s.rows()})")
+                    s.file_rows(s.row_of(1, 2))
                     s.confirm_pad()
                 if modern:
                     s.wait(lambda: (s.data() or {}).get("msg") == "loaded", "loaded")
@@ -639,55 +653,37 @@ def run(cards, out, cases, check, shots):
 
 
 def errors(session, cf, fixtures, base, check):
-    # slot 2 absent, writes refused, an unformatted card (card 1)
+    # writes refused: the list offers no NEW row, an overwrite fails and leaves everything as it was
     e = session("E1")
-    e.card_snapshot()
     h1 = e.documents()
-    e.open_data()
-    e.chooser(0)
-    e.card_rows(2)
-    e.wait_phase("wait")
-    d = e.data()
-    check(d["msg"] == "insert_error" and d["cards"][1] == -2, f"6: card 2 absent: insertError, No card ({d['msg']})")
-    w0 = e.writes()
-    e.click("status", 0)
-    e.wait_phase("card")
-    check(e.writes() == w0, "6: dismissed (Continue), nothing written")
-    e.back_out()
-    e.g.call("card", fail_writes=1)
-    e.close_menu()
     before = e.card_snapshot()
+    e.g.call("card", fail_writes=1)
     e.open_data()
     e.chooser(0)
-    e.card_rows(1)
-    e.file_rows(1)
-    e.press("circle", settle=4)
-    e.wait_phase("wait")
+    e.wait_phase("files")
     d = e.data()
-    check(d["msg"] == "save_failed" and e.card_snapshot() == before,
-          f"6: writes refused: saveFailed, the card as before ({d['msg']})")
-    e.g.call("card", fail_writes=0, unformatted=1)
-    e.press("circle", settle=10)
-    e.back_out()
-    e.close_menu()
-    e.open_data()
-    e.chooser(0)
-    e.card_rows(1)
+    check(e.rows() == [(0, 1)] and d["count"] == 1 and d["files"][0]["state"] >= 3,
+          f"6: writes refused: no NEW row is offered, the one save is listed ({e.rows()}, {d['count']} rows)")
     e.file_rows(0)
     e.press("circle", settle=4)
     e.wait_phase("prompt")
-    d = e.data()
-    check(d["prompt"] == "format", f"6: an unformatted card: the format prompt ({d['prompt']}, {d['msg_text']})")
-    e.press("cross", settle=4)
+    e.press("up", settle=4)  # Yes
+    e.press("circle", settle=4)
     e.wait_phase("wait")
     d = e.data()
-    check(d["msg"] == "format_cancelled" and e.card_snapshot() == before,
-          f"6: No: formatCancelled, the card as before ({d['msg']})")
-    e.g.call("card", unformatted=0)
+    check(d["msg"] == "save_failed" and e.card_snapshot() == before and e.documents() == h1,
+          f"6: writes refused: saveFailed, the saves as before ({d['msg']})")
+    e.g.call("card", fail_writes=0)
+    e.press("circle", settle=10)
+    # the failed save was over this game's own save (file 1): leaving asks whether to discard the changes (Yes)
+    e.wait_phase("prompt")
+    check(e.data()["prompt"] == "container_loss", f"6: leaving after a failed save of the current file: the discard prompt "
+                                                  f"({e.data()['prompt']})")
+    e.press("up", settle=4)
     e.press("circle", settle=10)
     e.back_out()
     e.close_menu()
-    check(e.documents() == h1, "6: card 1 as it was through the three cases")
+    check(e.documents() == h1, "6: the saves as they were through the refused save")
     e.close()
 
     # Corrupt imports are skipped before a save is offered for loading.
@@ -698,43 +694,73 @@ def errors(session, cf, fixtures, base, check):
     check(result["done"] == 1 and f"{cf.save_name(2)}.json" not in e.documents(slot=1),
           "6: the corrupt file was refused during import")
     check(e.card2.read_bytes() == raw, "6: the corrupt source card is unchanged")
+    e.open_data()
+    e.chooser(1)
+    e.wait_phase("files")
+    check(e.rows() == [(0, 1), (1, 1)], f"6: Load lists the readable saves only, not the corrupt one ({e.rows()})")
     e.close()
 
-    # A card full of other games leaves all five native save slots available.
+    # A card full of other games has nothing to import: the list is card 1's save and the NEW row.
     full = cf.fixture("full", base, fixtures / "full.mcd")
     e = session("E3", card2=full)
     raw = e.card2.read_bytes()
     e.open_data()
     e.chooser(0)
-    e.card_rows(2)
     e.wait_phase("files")
-    check(not e.documents(slot=1) and e.card2.read_bytes() == raw,
-          "6: a full foreign card leaves the native slot empty and the image unchanged")
+    check(not e.documents(slot=1) and e.card2.read_bytes() == raw and e.rows() == [(0, 2), (0, 1)],
+          f"6: a full foreign card adds no save and its image is unchanged ({e.rows()})")
     e.close()
 
-    # a blank card (card 2): nothing to load; a save makes file 1
-    blank = cf.fixture("blank", base, fixtures / "blank.mcd")
-    e = session("E4", card2=blank)
+    # no saves at all: Load says so, Save offers the NEW row alone and a save makes file 1
+    e = session("E4")
+    for name in e.documents():
+        (e.g.save_dir / "slot1" / name).unlink()
     e.open_data()
     e.chooser(1)
-    e.card_rows(2)
     e.wait_phase("wait")
     d = e.data()
-    check(d["msg"] == "no_data", f"6: a blank card: noData on load ({d['msg']})")
+    check(d["msg"] == "empty" and d["count"] == 0, f"6: no saves: Load says so ({d['msg']}, {d['count']} rows)")
+    w0 = e.writes()
     e.press("circle", settle=10)
+    check(e.writes() == w0, "6: dismissed (Circle), nothing written")
     e.back_out()
     e.close_menu()
     e.open_data()
     e.chooser(0)
-    e.card_rows(2)
+    e.wait_phase("files")
+    check(e.rows() == [(0, 1)], f"6: no saves: Save offers the NEW row alone ({e.rows()})")
     e.file_rows(0)
-    w0 = e.writes()
     e.press("circle", settle=4)
-    e.wait(lambda: e.writes() > w0, "the blank card's save")
+    e.wait(lambda: e.writes() > w0, "the first save")
     e.wait_phase("wait")
-    img = bytearray(e.card_snapshot(slot=1))
-    check(e.data()["msg"] == "saved" and sorted(cf.saves(img)) == [1],
-          f"6: a blank card: a save makes file 1 ({sorted(cf.saves(img))})")
+    check(e.data()["msg"] == "saved" and sorted(e.documents()) == ["BASLUS-01040VAG1.json"],
+          f"6: no saves: a save makes file 1 ({sorted(e.documents())})")
+    e.close()
+
+    # more saves than the frame shows: the list scrolls with the cursor
+    e = session("E5")
+    document = e.documents()["BASLUS-01040VAG1.json"]
+    for n in range(3, 10):  # files 3..9 (file 2 stays free for the NEW row)
+        (e.g.save_dir / "slot1" / f"BASLUS-01040VAG{n}.json").write_bytes(document)
+    e.open_data()
+    e.chooser(0)
+    e.wait_phase("files")
+    d = e.data()
+    check(e.rows()[0] == (0, 2) and d["count"] == 9 and len(d["files"]) == 5 and d["file"] == 1 and d["top"] == 0,
+          f"6: scrolling: nine rows (the NEW row and eight saves), five shown from the first, the hand on this game's own "
+          f"save, row 1 ({d['count']} rows, top {d['top']}, {len(d['files'])} shown, row {d['file']})")
+    seen = {d["file"]}
+    for _ in range(12):
+        e.press("down", settle=4)
+        d = e.data()
+        seen.add(d["file"])
+        check(d["top"] <= d["file"] < d["top"] + 5, f"6: scrolling: the cursor's row {d['file']} is shown (top {d['top']})")
+    check(d["file"] == 8 and d["top"] == 4 and seen == set(range(1, 9)),
+          f"6: scrolling: down to the last row, every row visited ({d['file']}, top {d['top']}, {sorted(seen)})")
+    for _ in range(12):
+        e.press("up", settle=4)
+    d = e.data()
+    check(d["file"] == 0 and d["top"] == 0, f"6: scrolling: back to the first row ({d['file']}, top {d['top']})")
     e.close()
 
 

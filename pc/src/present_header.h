@@ -143,6 +143,7 @@ typedef struct {
     pc_menu_light menu_light;
     /* the post profile for this present, photo capture and emissive flags, lighting quality's answers */
     pc_post_frame post;
+    int capture_w, capture_h; /* a save picture's capture is pending: presents draw offscreen at this size, none to the window */
     int photo_wanted, emissive_active, material_active, ao_traced, ssao[2];
     float low_haze, baked_scale, traced_haze, photo_aspect;
     /* scene_capture.c's serials and the animated triangles' indices (the room's UV effects) */

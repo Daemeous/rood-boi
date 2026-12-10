@@ -158,8 +158,7 @@ def run(cards, out, check):
         menu.open_data()
         writes = menu.writes()
         menu.chooser(0)
-        menu.card_rows(1)
-        menu.file_rows(1)
+        menu.file_rows(0)  # the NEW row (file 2): the list starts with it
         menu.confirm_pad()
         menu.wait(lambda: menu.writes() > writes, "the save written")
         menu.g.run(30)
@@ -208,7 +207,13 @@ def run(cards, out, check):
     try:
         checkpoints._drive(game, "save_room", at)
         migrated = migration_slot / f"{name}.json"
-        check(migrated.read_bytes() == saved, "JSON -> card payload -> RSAV migration writes identical JSON")
+        def without_picture(raw):  # (the picture is the port's own addition: a card payload has no room for it)
+            doc = json.loads(raw)
+            doc.pop("picture", None)
+            return doc
+        check(without_picture(migrated.read_bytes()) == without_picture(saved),
+              "JSON -> card payload -> RSAV migration writes identical JSON (but the picture's entry)")
+        print("saved JSON has picture:", "picture" in json.loads(saved))
         check(rsav.read_bytes() == original_rsav, "migration preserves the original RSAV")
 
         bad_export = work / "invalid.mcd"

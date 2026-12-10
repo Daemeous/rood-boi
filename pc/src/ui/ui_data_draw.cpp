@@ -3,9 +3,8 @@
 // shows: its drawing is gated). The shell's backdrop and tabs, a content
 // panel as see-through as the other tabs (ui_menu_opacity: the ground and
 // the panels as the theme scales them): a header (Save / Load, the reason
-// Save is off, the play time), the memory cards and this journey (16:9: a
-// left rail; 4:3: a strip in the header), the five saves of the scanned
-// card, the status line (MENU7's message), a Yes / No dialog for MENU7's
+// Save is off, the play time), this journey (16:9: a left rail), the list of
+// saves (five rows at a time, scrolling with MENU7's cursor), the status line (MENU7's message), a Yes / No dialog for MENU7's
 // prompts, and the load's fade (over the footer too). Focus mirrors MENU7's
 // cursor; the pointer's hover is a separate soft highlight; clicks are goals
 // and the wheel walks MENU7's cursor (ui_data.cpp). Layout units 1280 x 720 (16:9)
@@ -124,25 +123,16 @@ const char* save_reason(const pc_ui_data_model& d)
 int severity(int msg) // 0 info, 1 progress, 2 success, 3 error
 {
     switch (msg) {
-    case PC_UI_DATA_MSG_CHECKING:
     case PC_UI_DATA_MSG_SAVING:
     case PC_UI_DATA_MSG_LOADING:
-    case PC_UI_DATA_MSG_ACCESSING0:
-    case PC_UI_DATA_MSG_ACCESSING1:
-    case PC_UI_DATA_MSG_FORMATTING:
         return 1;
     case PC_UI_DATA_MSG_SAVED:
     case PC_UI_DATA_MSG_LOADED:
         return 2;
-    case PC_UI_DATA_MSG_INSERT_ERROR:
-    case PC_UI_DATA_MSG_EMPTY_CARD:
+    case PC_UI_DATA_MSG_EMPTY:
     case PC_UI_DATA_MSG_SAVE_FAILED:
     case PC_UI_DATA_MSG_LOAD_FAILED:
     case PC_UI_DATA_MSG_FILE_CORRUPT:
-    case PC_UI_DATA_MSG_NO_DATA:
-    case PC_UI_DATA_MSG_CARD_FULL:
-    case PC_UI_DATA_MSG_FORMAT_FAILED:
-    case PC_UI_DATA_MSG_REMOVED:
         return 3;
     default:
         return 0;
@@ -191,37 +181,6 @@ void segmented(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, fl
     }
 }
 
-// A memory card pill (a click: that card).
-void card_pill(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, int n, float x, float y, float w,
-    float h, bool compact, Pointer& m)
-{
-    int hk, hi;
-    pc_ui_data_hover(&hk, &hi);
-    bool over = hit(m, PC_UI_MOUSE_DATA_CARD, n, x, y, x + w, y + h);
-    bool cursor = d.phase == PC_UI_DATA_PH_CARD && d.card == n;
-    bool active = d.card_sel == n && d.op;
-    bool soft = over || (hk == PC_UI_MOUSE_DATA_CARD && hi == n);
-    f.dl->AddRectFilled(f.p(x, y), f.p(x + w, y + h), soft ? t.rule2 : t.panel, f.s(6));
-    f.dl->AddRect(f.p(x, y), f.p(x + w, y + h), cursor ? t.accent : t.rule2, f.s(6), 0, f.s(cursor ? 2.0f : 1.0f));
-    char title[32];
-    std::snprintf(title, sizeof title, compact ? "Card %d" : "Memory Card %d", n);
-    text(f, fonts.name, compact ? 17 : 20, x + 14, y + (compact ? 4 : 7), cursor || active ? t.bone : t.ash, title);
-    int st = d.card_status[n - 1];
-    char sub[48];
-    if (st == -2)
-        std::snprintf(sub, sizeof sub, "No card");
-    else if (st >= 0)
-        std::snprintf(sub, sizeof sub, st == 1 ? "1 save" : "%d saves", st);
-    else
-        std::snprintf(sub, sizeof sub, "Not checked");
-    text(f, fonts.label, compact ? 12 : 14, x + 14, y + h - (compact ? 18 : 22), st == -2 ? t.down : t.dim, sub, 0.04f);
-    if (active) { // a check mark
-        float cx = x + w - 20, cy = y + h * 0.5f;
-        f.dl->AddLine(f.p(cx - 6, cy), f.p(cx - 2, cy + 4), t.gold, f.s(2));
-        f.dl->AddLine(f.p(cx - 2, cy + 4), f.p(cx + 6, cy - 5), t.gold, f.s(2));
-    }
-}
-
 // "This journey": what a save now records (live globals, read only).
 float journey(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, float x, float y, float w, float a)
 {
@@ -243,7 +202,7 @@ bool selectable(const pc_ui_data_model& d, const pc_ui_data_file& file)
     return d.op == 1 ? file.state != 0 : file.state >= 3;
 }
 
-// One save of the scanned card.
+// One row of the list of saves.
 void save_card(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, int i, float x, float y, float w,
     float h, Pointer& m)
 {
@@ -251,8 +210,7 @@ void save_card(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, in
     int hk, hi;
     pc_ui_data_hover(&hk, &hi);
     bool over = hit(m, PC_UI_MOUSE_DATA_FILE, i, x, y, x + w, y + h);
-    bool focus = (d.phase == PC_UI_DATA_PH_FILES && d.file == i) || (d.phase != PC_UI_DATA_PH_FILES && active_file == i
-                                                                       && d.phase != PC_UI_DATA_PH_CARD);
+    bool focus = (d.phase == PC_UI_DATA_PH_FILES && d.file == i) || (d.phase != PC_UI_DATA_PH_FILES && active_file == i);
     bool soft = over || (hk == PC_UI_MOUSE_DATA_FILE && hi == i);
     bool ok = selectable(d, file);
     float a = ok ? 1.0f : 0.45f;
@@ -274,7 +232,7 @@ void save_card(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, in
         f.dl->AddRectFilled(f.p(x, y), f.p(x + w, y + h), fade(0xFFFFFFFFu, 0.5f * k), f.s(6));
     }
     char no[16];
-    std::snprintf(no, sizeof no, "No. %d", i + 1);
+    std::snprintf(no, sizeof no, "No. %d", file.file);
     text(f, fonts.data, 15, x + 16, y + 12, fade(t.ash, a), no);
     float nx = x + 84;
     // chips (right to left)
@@ -316,8 +274,8 @@ void save_card(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, in
             gauge(f, t, gx, y + 54, 120, "MP", file.mp, file.mp_max, MP, a);
         }
     } else {
-        const char* what = file.state == 2 ? "Unfinished save" : file.state == 1 ? (d.op == 1 ? "Empty slot" : "No data")
-                                                                                 : "No room on the card";
+        const char* what = file.state == 2 ? "Unfinished save" : file.state == 1 ? (d.op == 1 ? "Save to a new file" : "No data")
+                                                                                 : "In use";
         text(f, fonts.name, 22, nx, y + (h - 22) * 0.5f - 2, fade(t.dim, 1), what);
     }
 }
@@ -332,27 +290,25 @@ void dialog(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, const
     // the list dimmed behind
     f.dl->AddRectFilled(f.p(L.px0, L.py0), f.p(L.px1, L.py1), fade(0xFF000000u, 0.55f));
     hit(m, PC_UI_MOUSE_DATA_PANEL, 1, x, y, x + w, y + h);
-    bool warn = d.prompt == PC_UI_DATA_PROMPT_CONTAINER || d.prompt == PC_UI_DATA_PROMPT_CONTAINER_LOSS
-        || d.prompt == PC_UI_DATA_PROMPT_FORMAT;
+    bool warn = d.prompt == PC_UI_DATA_PROMPT_CONTAINER || d.prompt == PC_UI_DATA_PROMPT_CONTAINER_LOSS;
     f.dl->AddRectFilled(f.p(x, y), f.p(x + w, y + h), t.panel, f.s(8));
     f.dl->AddRect(f.p(x, y), f.p(x + w, y + h), warn ? t.down : t.rule2, f.s(8), 0, f.s(warn ? 2.0f : 1.0f));
     if (warn)
         f.dl->AddRectFilled(f.p(x, y + 12), f.p(x + 3, y + h - 12), t.down);
     const char* title = d.prompt == PC_UI_DATA_PROMPT_OVERWRITE ? "Overwrite this save?"
-        : d.prompt == PC_UI_DATA_PROMPT_FORMAT                  ? "Format the memory card?"
         : d.prompt == PC_UI_DATA_PROMPT_CONTAINER               ? "Container data"
         : d.prompt == PC_UI_DATA_PROMPT_CONTAINER_LOSS          ? "Discard the container's changes?"
                                                                 : "Confirm";
     text(f, fonts.name, 26, x + 24, y + 18, t.bone, title);
     float by = y + 58;
-    if (over && active_file >= 0 && active_file < PC_UI_DATA_FILES) {
+    if (over && active_file >= 0 && active_file < d.count) {
         float cw = (w - 72) * 0.5f;
         journey(f, t, d, x + 24, by, cw, 1);
         const pc_ui_data_file& r = d.files[active_file];
         float rx = x + 48 + cw;
         f.dl->AddLine(f.p(rx - 12, by), f.p(rx - 12, by + 150), t.rule2, f.s(1));
         char no[32];
-        std::snprintf(no, sizeof no, "Replaces No. %d", active_file + 1);
+        std::snprintf(no, sizeof no, "Replaces No. %d", d.files[active_file].file);
         label(f, t, rx, by, no, t.down);
         text(f, fonts.name, 22, rx, by + 20, t.bone, r.name[0] ? r.name : "Lea Monde");
         std::string play = "Play time " + hms(r.h, r.m, r.s);
@@ -427,29 +383,33 @@ void draw_data_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m, S
             segmented(f, t, d, 214, 104, 180, 36, m);
         if (reason)
             text(f, fonts.label, 13, 214, 144, t.gold, reason, 0.02f);
-        card_pill(f, t, d, 1, 414, 100, 150, 46, true, m);
-        card_pill(f, t, d, 2, 574, 100, 150, 46, true, m);
         text_right(f, fonts.data, 15, L.W - 40, 116, t.ash, play.c_str());
     }
     f.dl->AddLine(f.p(L.px0 + 16, 168), f.p(L.px1 - 16, 168), t.rule, f.s(1));
 
-    // ---- 16:9: the rail (cards, this journey) ----
+    // ---- 16:9: the rail (this journey) ----
     if (L.wide) {
-        card_pill(f, t, d, 1, L.rail_x, 184, L.rail_w, 56, false, m);
-        card_pill(f, t, d, 2, L.rail_x, 248, L.rail_w, 56, false, m);
-        f.dl->AddRectFilled(f.p(L.rail_x, 328), f.p(L.rail_x + L.rail_w, 528), t.panel, f.s(6));
-        f.dl->AddRect(f.p(L.rail_x, 328), f.p(L.rail_x + L.rail_w, 528), t.rule2, f.s(6), 0, f.s(1));
-        journey(f, t, d, L.rail_x + 16, 342, L.rail_w - 32, 1);
+        f.dl->AddRectFilled(f.p(L.rail_x, 184), f.p(L.rail_x + L.rail_w, 384), t.panel, f.s(6));
+        f.dl->AddRect(f.p(L.rail_x, 184), f.p(L.rail_x + L.rail_w, 384), t.rule2, f.s(6), 0, f.s(1));
+        journey(f, t, d, L.rail_x + 16, 198, L.rail_w - 32, 1);
     }
 
-    // ---- the saves, or what MENU7 is doing before a scan ----
-    if (d.files_valid) {
-        for (int i = 0; i < PC_UI_DATA_FILES; ++i)
-            save_card(f, t, d, i, L.list_x, L.list_y + i * (L.card_h + L.gap), L.list_w, L.card_h, m);
+    // ---- the saves (a window of the list: the hand's row near its top), or what MENU7 is doing before the list ----
+    if (d.files_valid && d.count > 0) {
+        for (int i = d.top; i < d.count && i < d.top + PC_UI_DATA_FILES; ++i)
+            save_card(f, t, d, i, L.list_x, L.list_y + (i - d.top) * (L.card_h + L.gap), L.list_w, L.card_h, m);
+        if (d.count > PC_UI_DATA_FILES) { // where the window is in the list
+            float x0 = L.px1 - 12, y0 = L.list_y, span = PC_UI_DATA_FILES * (L.card_h + L.gap) - L.gap;
+            float k0 = (float)d.top / d.count, k1 = (float)(d.top + PC_UI_DATA_FILES) / d.count;
+            f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + 4, y0 + span), t.rule, f.s(2));
+            f.dl->AddRectFilled(f.p(x0, y0 + span * k0), f.p(x0 + 4, y0 + span * k1), t.ash, f.s(2));
+            char b[32];
+            std::snprintf(b, sizeof b, "%d / %d", (d.focus < d.count ? d.focus : d.count - 1) + 1, d.count);
+            text_right(f, fonts.label, 13, L.list_x + L.list_w, L.list_y - 14, t.dim, b, 0.08f);
+        }
     } else {
-        const char* what = loading                      ? "Reading memory card\xe2\x80\xa6"
+        const char* what = loading                      ? "Reading saves\xe2\x80\xa6"
             : ops                                       ? "Choose Save or Load."
-            : d.phase == PC_UI_DATA_PH_CARD             ? "Choose a memory card."
             : d.msg_text[0]                             ? d.msg_text
                                                         : "\xe2\x80\xa6";
         float cx = L.list_x + L.list_w * 0.5f, cy = 360;
@@ -503,7 +463,7 @@ void draw_data_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m, S
     } else if (d.phase == PC_UI_DATA_PH_PROMPT) {
         out.hint(PC_PROMPT_CIRCLE, -1, "Confirm", PC_UI_CONFIRM);
         out.hint(PC_PROMPT_CROSS, -1, "No", PC_UI_BACK);
-    } else if (d.phase == PC_UI_DATA_PH_CARD || d.phase == PC_UI_DATA_PH_FILES) {
+    } else if (d.phase == PC_UI_DATA_PH_FILES) {
         out.hint(PC_PROMPT_CIRCLE, -1, "Confirm", PC_UI_CONFIRM);
         out.hint(PC_PROMPT_CROSS, -1, "Back", PC_UI_BACK);
         if (!d.container)

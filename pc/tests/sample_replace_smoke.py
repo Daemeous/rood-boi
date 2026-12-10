@@ -79,12 +79,16 @@ def capture(out, options, label, *, dump=None, replaced=False, snapshot=None, di
         game.call("skip_charging", mode="off", reset=True)
         start = game.status()["vsync"]
         first = recorded(game)
-        game.run(452)
-        left = recorded(game)
-        saved_at = game.run(1)["vsync"]
+        # The vsync the one-shot keys on (it follows from the room the save's list puts the battle in, so it is found, not
+        # assumed): `left` is the frame just before it, the voice's start address then the instrument's.
+        for _ in range(600):
+            left = recorded(game)
+            saved_at = game.run(1)["vsync"]
+            regs = struct.unpack("<8H", game.data("pc_spu_regs", length=16, offset=VOICE * 16))
+            if regs[3] * 8 == 0x1C5A0:
+                break
         saved_frame = recorded(game)
         spu = game.call("spu")
-        regs = struct.unpack("<8H", game.data("pc_spu_regs", length=16, offset=VOICE * 16))
         assert regs[3] * 8 == 0x1C5A0, "the battle did not key on the expected instrument"
         assert bool(spu["sounding"] & (1 << VOICE)) != ended
         assert not spu["reverb_voices"] & (1 << VOICE)

@@ -3,7 +3,7 @@
  *
  * The shell's System > Data row delivers command 7 as before: MAINMENU runs
  * MENU7 (vs_menu7_dataMenu) and MENU7 stays the only state machine: its pad,
- * decisions, sounds, card I/O, cursor memories and every write to the game's
+ * decisions, sounds, save I/O, cursor memories and every write to the game's
  * settings are the original's. With ui_menus modern and the overlay up the
  * run is framed (260.c, ROOD_PC):
  *   - MENU7 draws nothing (its GPU and text output gated, its logic running);
@@ -19,7 +19,7 @@
  * Lifecycle (data_frame.h's model):
  *   off      nothing armed or framed
  *   armed    menu_bridge.c deliver(7): the shell hid for Data; the frame
- *            draws "Reading memory card" until MENU7's first stamp (30
+ *            draws "Reading saves" until MENU7's first stamp (30
  *            vsyncs at most); MAINMENU keeps the DATA title off screen
  *   framed   vs_menu7_dataMenu state 3 latched this run; the frame draws
  *            while its stamp is at most 8 vsyncs old
@@ -49,13 +49,11 @@ extern unsigned pc_vsync_count(void) __attribute__((weak));
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size); /* ui_text.c */
 unsigned pc_ui_map_buttons(unsigned pad); /* menu_bridge.c: libetc PAD bits to PC_UI_* */
 int pc_ui_shell_step_tab(int dir);        /* ui_shell.cpp */
-int pc_room_warp_blocks_saving(void) __attribute__((weak)); /* room_warp.c: the card refuses writes */
+int pc_room_warp_blocks_saving(void) __attribute__((weak)); /* room_warp.c: saving is refused */
 
 static int pending_tab = -1; /* a tab click (or L1 / R1): the shell reopens there */
 static int ops_first;        /* the chooser's first frame: nothing taken from the pad */
 static int ops_row_set;      /* the chooser's row was placed this run */
-static int last_card;        /* the card rows' cursor last seen (1, 2) */
-static int card_memory = 1;  /* where MENU7 starts its card rows (the auto-advance's target) */
 static int call_input;       /* this call's pad (real or injected) was not idle: its publish settles */
 
 static unsigned now(void) { return pc_vsync_count ? pc_vsync_count() : 0; }
@@ -109,10 +107,9 @@ static void fill_journey(pc_ui_data_model* m)
 static void begin_model(pc_ui_data_model* m)
 {
     zero(m, sizeof *m);
-    m->card_status[0] = m->card_status[1] = -1;
-    m->card = m->file = m->cancelled = -1;
+    m->file = m->cancelled = -1;
     pending_tab = -1;
-    ops_first = ops_row_set = last_card = 0;
+    ops_first = ops_row_set = 0;
     pc_ui_data_reset_mailbox();
 }
 
@@ -251,7 +248,6 @@ void pc_ui_data_frame_inject(unsigned* pressed, int* repeat)
     if (!m->framed || m->finished)
         return;
     s.phase = m->published ? m->phase : PC_UI_DATA_PH_BUSY;
-    s.card = m->card;
     s.file = m->file;
     s.cancelled = m->cancelled;
     s.real = *pressed != 0 || *repeat != 0;
@@ -259,19 +255,14 @@ void pc_ui_data_frame_inject(unsigned* pressed, int* repeat)
     r = pc_ui_data_plan(&s, g, &press);
     if (r == PC_UI_DATA_PLAN_DROPPED && !s.real)
         ++m->expired;
-    /* L1 / R1 in the card rows or the file list (MENU7 ignores them): back
-     * out to the chooser, then that tab (the Container's save list has no tabs) */
-    if (!m->container && (real & (PC_UI_TAB_PREV | PC_UI_TAB_NEXT))
-        && (s.phase == PC_UI_DATA_PH_CARD || s.phase == PC_UI_DATA_PH_FILES)) {
+    /* L1 / R1 in the list of saves (MENU7 ignores them): back out to the
+     * chooser, then that tab (the Container's save list has no tabs) */
+    if (!m->container && (real & (PC_UI_TAB_PREV | PC_UI_TAB_NEXT)) && s.phase == PC_UI_DATA_PH_FILES) {
         zero(g, sizeof *g);
         g->kind = PC_UI_DATA_GOAL_TAB;
         g->a = pc_ui_shell_step_tab(real & PC_UI_TAB_NEXT ? 1 : -1);
         g->cool = 1; /* this frame is the player's */
     }
-    /* the card rows: MENU7 swaps them on Up / Down only; Left / Right swap
-     * them too (4:3 draws the two cards side by side in the header) */
-    if (s.phase == PC_UI_DATA_PH_CARD && !(*repeat & (PADLup | PADLdown)) && (*repeat & (PADLleft | PADLright)))
-        *repeat |= PADLup;
     /* a Yes / No prompt: MENU7 toggles it on Up / Down only (260.c _promptConfirm);
      * the native dialog lays Yes and No side by side, so Left goes to Yes and
      * Right to No (one toggle when it moves the focus, nothing at the edge) */
@@ -309,17 +300,6 @@ void pc_ui_data_frame_ops(int save_ok, int at_point, int in_battle)
 
 static int can_save(const pc_ui_data_model* m) { return m->save_ok && !m->warp_blocked; }
 
-/* The goal for the card rows after a click on Save or Load: MENU7's own
- * start row (the auto-advance; a message or a prompt on the way stops it). */
-static void advance(void)
-{
-    pc_ui_data_goal* g = pc_ui_data_goal_slot();
-    zero(g, sizeof *g);
-    g->kind = PC_UI_DATA_GOAL_CARD;
-    g->a = card_memory;
-    g->automatic = 1;
-}
-
 int pc_ui_data_frame_op(void)
 {
     pc_ui_data_model* m = pc_ui_data_state();
@@ -349,7 +329,6 @@ int pc_ui_data_frame_op(void)
             }
             vs_battle_playMenuSelectSfx();
             m->ops_open = 0;
-            advance();
             m->op = a;
             return a;
         }
@@ -397,7 +376,7 @@ int pc_ui_data_frame_op(void)
 void pc_ui_data_frame_publish(const pc_ui_data_game* g)
 {
     pc_ui_data_model* m = pc_ui_data_state();
-    int i, saves;
+    int i;
     if (!m->framed || m->finished)
         return;
     m->published = 1;
@@ -408,13 +387,16 @@ void pc_ui_data_frame_publish(const pc_ui_data_game* g)
     m->cursor_xy = g->cursor_xy;
     m->elements_active = g->elements_active;
     m->list_up = g->list_up;
-    m->page = g->list_up ? (72 - g->list_y0) / 40 : 0;
-    /* handleInput lays elements 5..9 out from the page before it reads Up /
-     * Down: a press that pages the list publishes the new cursor over the old
-     * page. The planner waits this publish out (the file reads one behind). */
+    m->count = g->count;
+    /* the planner waits out a publish from a call that carried a press */
     m->settling = call_input;
     call_input = 0;
-    pc_ui_data_decode(g->cursor_xy, g->list_y0, &m->card, &m->file, &m->cancelled);
+    pc_ui_data_decode(g->cursor_xy, g->cursor_row, &m->file, &m->cancelled);
+    if (!g->list_up)
+        m->focus = 0;
+    else if (m->file >= 0)
+        m->focus = m->file;
+    m->top = pc_ui_data_top(m->focus, g->count);
     m->msg = g->msg;
     m->msg_off = g->msg_off;
     decode(g->msg_text, PC_UI_DATA_TEXT, m->msg_text, sizeof m->msg_text);
@@ -425,25 +407,15 @@ void pc_ui_data_frame_publish(const pc_ui_data_game* g)
     m->phase = pc_ui_data_phase(g->state, g->elements_active, g->progress_counter, g->fade, g->cursor_xy, g->msg);
     m->prompt = m->phase == PC_UI_DATA_PH_PROMPT ? pc_ui_data_msg_prompt(g->msg) : PC_UI_DATA_PROMPT_NONE;
     m->gated += (unsigned)g->gated;
-    card_memory = g->card_memory == 2 ? 2 : 1;
     m->location = g->location;
     decode(g->location_name, 64, m->location_name, sizeof m->location_name);
-    if (g->state == 6)
-        m->card_sel = 0;
-    /* the card MENU7 checks: the card rows' cursor when "checking" shows */
-    if (m->phase == PC_UI_DATA_PH_CARD) {
-        last_card = m->card;
-        m->card_sel = 0;
-    }
-    if (g->msg == PC_UI_DATA_MSG_CHECKING && last_card)
-        m->card_sel = last_card;
     m->files_valid = g->files_valid;
     if (g->files_valid) {
-        saves = 0;
-        for (i = 0; i < PC_UI_DATA_FILES; ++i) {
+        for (i = 0; i < g->count && i < PC_UI_DATA_ROWS; ++i) {
             const pc_ui_data_file_game* s = &g->files[i];
             pc_ui_data_file* f = &m->files[i];
             f->state = s->state;
+            f->slot = s->slot, f->file = s->file;
             f->generation = s->generation;
             f->h = s->h, f->m = s->m, f->s = s->s;
             f->saves = s->saves;
@@ -452,21 +424,14 @@ void pc_ui_data_frame_publish(const pc_ui_data_game* g)
             f->current = g->current == i + 1;
             f->newest = s->state >= 3 && g->newest == i;
             decode(s->name, 64, f->name, sizeof f->name);
-            saves += s->state >= 3;
         }
         m->current = g->current;
         m->newest = g->newest;
-        if (m->card_sel)
-            m->card_status[m->card_sel - 1] = saves;
     } else {
         zero(m->files, sizeof m->files);
         m->current = 0;
         m->newest = 0;
     }
-    if (m->card_sel && g->msg == PC_UI_DATA_MSG_INSERT_ERROR)
-        m->card_status[m->card_sel - 1] = -2;
-    if (m->card_sel && g->msg == PC_UI_DATA_MSG_NO_DATA && !g->files_valid)
-        m->card_status[m->card_sel - 1] = 0;
     if (g->state != 6)
         m->ops_open = 0;
     fill_journey(m);
@@ -482,10 +447,7 @@ static int real_repeat;
 static int menu7_message(int offset)
 {
     switch (offset) {
-    case VS_MCMAN_BIN_OFFSET_selectSlot: return PC_UI_DATA_MSG_SELECT_SLOT;
-    case VS_MCMAN_BIN_OFFSET_checking: return PC_UI_DATA_MSG_CHECKING;
-    case VS_MCMAN_BIN_OFFSET_insertError: return PC_UI_DATA_MSG_INSERT_ERROR;
-    case VS_MCMAN_BIN_OFFSET_emptyCard: return PC_UI_DATA_MSG_EMPTY_CARD;
+    case VS_MCMAN_BIN_OFFSET_emptyCard: return PC_UI_DATA_MSG_EMPTY;
     case VS_MCMAN_BIN_OFFSET_saveFailed: return PC_UI_DATA_MSG_SAVE_FAILED;
     case VS_MCMAN_BIN_OFFSET_loadfailed: return PC_UI_DATA_MSG_LOAD_FAILED;
     case VS_MCMAN_BIN_OFFSET_selectFile: return PC_UI_DATA_MSG_SELECT_FILE;
@@ -494,17 +456,8 @@ static int menu7_message(int offset)
     case VS_MCMAN_BIN_OFFSET_loading: return PC_UI_DATA_MSG_LOADING;
     case VS_MCMAN_BIN_OFFSET_saved: return PC_UI_DATA_MSG_SAVED;
     case VS_MCMAN_BIN_OFFSET_loaded: return PC_UI_DATA_MSG_LOADED;
-    case VS_MCMAN_BIN_OFFSET_removed: return PC_UI_DATA_MSG_REMOVED;
-    case VS_MCMAN_BIN_OFFSET_accessing0: return PC_UI_DATA_MSG_ACCESSING0;
-    case VS_MCMAN_BIN_OFFSET_accessing1: return PC_UI_DATA_MSG_ACCESSING1;
     case VS_MCMAN_BIN_OFFSET_containerWarn: return PC_UI_DATA_MSG_CONTAINER_WARN;
-    case VS_MCMAN_BIN_OFFSET_formatPrompt: return PC_UI_DATA_MSG_FORMAT_PROMPT;
-    case VS_MCMAN_BIN_OFFSET_formatting: return PC_UI_DATA_MSG_FORMATTING;
-    case VS_MCMAN_BIN_OFFSET_formatFailed: return PC_UI_DATA_MSG_FORMAT_FAILED;
-    case VS_MCMAN_BIN_OFFSET_formatCancelled: return PC_UI_DATA_MSG_FORMAT_CANCELLED;
     case VS_MCMAN_BIN_OFFSET_overwritePrompt: return PC_UI_DATA_MSG_OVERWRITE_PROMPT;
-    case VS_MCMAN_BIN_OFFSET_noData: return PC_UI_DATA_MSG_NO_DATA;
-    case VS_MCMAN_BIN_OFFSET_cardFull: return PC_UI_DATA_MSG_CARD_FULL;
     case VS_MCMAN_BIN_OFFSET_containerWarnDataLoss: return PC_UI_DATA_MSG_CONTAINER_LOSS;
     default: return PC_UI_DATA_MSG_OTHER;
     }
@@ -536,7 +489,7 @@ static void menu7_publish(int state)
     const pc_ui_data_menu7_element* elements = (const pc_ui_data_menu7_element*)m7->elements;
     const unsigned short* table = *m7->text_table;
     const char* message = *m7->message;
-    pc_ui_data_game g;
+    static pc_ui_data_game g; /* (200 rows: not on the stack) */
     int loaded = state >= 5 && state <= 14;
     int flow = state >= 7 && state <= 10;
     int i;
@@ -546,7 +499,6 @@ static void menu7_publish(int state)
     g.data_not_saved = *m7->data_not_saved;
     g.container_empty = (*(int*)&vs_main_settings >> 4) & 1;
     g.msg_off = -1;
-    g.card_memory = vs_main_settings.cursorMemory != 0 ? vs_menu_frameworkMenuMemory.optionsRow[3] + 1 : 1;
     g.gated = *m7->gated;
     *m7->gated = 0;
     if (loaded) {
@@ -558,8 +510,15 @@ static void menu7_publish(int state)
         int position = *m7->progress_position;
         g.cursor_xy = *m7->cursor_xy;
         g.elements_active = m7->elements_active();
-        g.list_up = (state == 8 || state == 10) && elements[5].state != 0;
-        g.list_y0 = elements[5].y;
+        g.count = *m7->count;
+        for (i = 5; i < 10; ++i)
+            g.list_up = g.list_up || ((state == 8 || state == 10) && elements[i].state != 0);
+        g.cursor_row = -1;
+        if ((g.cursor_xy & 0xFFFF) == PC_UI_DATA_CURSOR_FILE_X) { /* the row element under the hand */
+            for (i = 5; i < 10; ++i)
+                if (elements[i].state != 0 && elements[i].y == ((g.cursor_xy >> 16) & 0xFFFF) + 10)
+                    g.cursor_row = elements[i].slot_id;
+        }
         if (message != 0) {
             g.msg_off = (const unsigned short*)message - table;
             g.msg = menu7_message(g.msg_off);
@@ -578,10 +537,12 @@ static void menu7_publish(int state)
     }
     if (g.files_valid) {
         const pc_ui_data_menu7_file* files = *(const pc_ui_data_menu7_file* const*)m7->files;
-        for (i = 0; i < PC_UI_DATA_FILES; ++i) {
+        for (i = 0; i < g.count && i < PC_UI_DATA_ROWS; ++i) {
             const pc_ui_data_menu7_file* info = &files[i];
             pc_ui_data_file_game* f = &g.files[i];
             f->state = info->slot_state;
+            f->slot = m7->slots[i];
+            f->file = m7->file_no[i];
             f->generation = info->generation;
             f->h = info->game_time.t.h;
             f->m = info->game_time.t.m;

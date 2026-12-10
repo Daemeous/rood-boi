@@ -180,7 +180,7 @@ def start_game(args, work, env):
     game.sock.settimeout(300)  # a hung game fails the room instead of the whole run
     game.wait_title()
     game.press("start", vsyncs=4, settle=90)
-    for _ in range(3):  # Continue, the card, its first save
+    for _ in range(2):  # Continue, the newest save (the list comes straight up)
         game.press("circle", vsyncs=3, settle=90)
     game.run(400)
     game.call("graphics", gi=True)

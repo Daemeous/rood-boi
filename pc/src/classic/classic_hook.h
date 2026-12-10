@@ -197,7 +197,7 @@ typedef struct {
 #define PC_CLASSIC_SITE_FILE_MENU 42
 /* One element of it (_drawFileMenuElement: a card's or a file's panel), after the menu stepped its slide: id (0..9),
  * place and size, selected, unavailable, the blend factors as the draw uses them (outer after its step, inner before),
- * slot (its file 0..4; 255 none), its location (saveLocation), saving (_isSaving), arrow (_printString's step before);
+ * slot (its row in the list; -1 none), its location (saveLocation), saving (_isSaving), arrow (_printString's step before);
  * the file's (slot under 5): slot_state, map %, saves, clears, the play time, HP / MP; the progress animation the draw
  * shows (0 none, 1 processing at progress_x, 2 complete in progress_colour); the edge it holds (menu_edges.h
  * pc_menu_file_element_edge); the codes of its words (text: the panel's,
@@ -207,6 +207,7 @@ typedef struct {
     int id, x, y, w, h, selected, unavailable, outer, inner, slot, location, saving, arrow;
     int slot_state, map, saves, clears, hours, minutes, seconds, hp, hp_max, mp, mp_max;
     int progress, progress_x, progress_colour, edge;
+    int number, picture, picture_page, picture_u, picture_v; /* the file number shown; a save's own small picture (cell's page word, u, v) */
     unsigned char text[32], place[48], in_use[32], empty[32], fresh[32];
     unsigned short cluts[2][256];
 } pc_classic_file_element;

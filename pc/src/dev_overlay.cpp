@@ -1670,6 +1670,7 @@ extern "C" const char* pc_memory_card_path_setting(int slot);
 extern "C" void pc_memory_card_describe(int slot, char* out, unsigned size);
 extern "C" int pc_save_export_card(int slot, const char* path, char* msg, unsigned size);
 extern "C" int pc_save_import_card(int slot, const char* path, char* msg, unsigned size);
+#include "save_picture.h"
 /* File > Memory cards...: import or export emulator saves. */
 static bool show_memory_cards;
 static void memory_cards_panel()
@@ -1720,6 +1721,28 @@ static void memory_cards_panel()
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped("The import source applies when the game next opens a file menu.");
     ImGui::PopStyleColor();
+    ImGui::SeparatorText("Save pictures");
+    {
+        bool on = pc_save_picture != 0, ashley = pc_save_picture_ashley != 0;
+        if (ImGui::Checkbox("Keep a picture of the room with each save", &on))
+            pc_save_picture = on;
+        if (ImGui::Checkbox("Show Ashley in it", &ashley))
+            pc_save_picture_ashley = ashley;
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Settings save_picture, save_picture_ashley. Enemies and characters, the save point, the HUD\n"
+                              "and the menu are always left out.");
+        ImGui::SliderInt2("Stored size (w, h)", pc_save_picture_size, 64, 4096);
+        ImGui::SliderInt("Frames drawn before the capture", &pc_save_picture_settle, 0, 30);
+        ImGui::SliderInt("Capture frames allowed", &pc_save_picture_hold, 1, 600);
+        ImGui::SliderFloat("Save point light radius", &pc_save_picture_light_radius, 64.0f, 2048.0f, "%.0f");
+        ImGui::SliderFloat("Save point light removed", &pc_save_picture_light_strength, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Zoom", &pc_save_picture_zoom, 0.25f, 4.0f, "x%.2f");
+        ImGui::SliderFloat("Shift across", &pc_save_picture_dx, -1.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Shift down", &pc_save_picture_dy, -1.0f, 1.0f, "%.2f");
+        ImGui::SliderInt2("Row picture VRAM x, y", pc_save_picture_vram, 0, 960);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Settings save_picture_size, _hold, _light_radius, _light_strength, _zoom, _dx, _dy, _vram (x y).");
+    }
     if (ImGui::Button("Save settings"))
         pc_settings_save();
 }

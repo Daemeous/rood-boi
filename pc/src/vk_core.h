@@ -166,6 +166,7 @@ typedef struct {
     int ray_query; /* VK_KHR_ray_query + acceleration structures enabled */
     VkFormat depth_format; /* X8_D24 when it can be sampled and attached, else D32_SFLOAT */
     VkSampler nearest, linear; /* clamp to edge */
+    VkSampler mipmapped;       /* trilinear, clamp to edge (a picture shown smaller than it is) */
     int frame; /* slot of the frame being recorded (0..VK_FRAMES-1) */
     uint64_t serial; /* frames submitted so far */
     float timestamp_period;
@@ -227,6 +228,8 @@ typedef struct {
 int vk_image_create(vk_image* image, int width, int height, VkFormat format, VkImageUsageFlags usage);
 /* The same with `samples` per pixel (2, 4, 8: multisampled). */
 int vk_image_create_ms(vk_image* image, int width, int height, VkFormat format, VkImageUsageFlags usage, int samples);
+/* A 2D array of `layers` images with `mips` levels (sampled and a blit's source and target; GENERAL like the rest), not cleared. */
+int vk_image_create_array(vk_image* image, int width, int height, int layers, int mips, VkFormat format);
 /* A 3D image (sampled; GENERAL like the rest), not cleared. */
 int vk_image_create_3d(vk_image* image, int width, int height, int depth, VkFormat format, VkImageUsageFlags usage);
 void vk_image_destroy(vk_image* image);

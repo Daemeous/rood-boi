@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""The save list's pictures: DATA > SAVE at a save point takes a picture of the room (the save point, the HUD and the
+menus left out), stores it next to the JSON, and the list shows it; Continue goes straight to the list of saves.
+
+    python3 pc/tests/save_picture_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+
+Continues from a private copy of the card into a temporary save folder (pc/save is never touched). Checks: Continue
+shows the list of saves without a card step (the game's own first Circle loads the newest save); DATA > SAVE > the NEW
+row writes the save and its picture file (a PNG, the size and version in the JSON); the picture differs from a frame
+of the same room with the HUD and the save point shown; deleting the picture (an old save) leaves the save loading
+from Continue; the saves list in the dev panel's order (newest first).
+--out keeps frames for looking (game imagery: keep it out of git)."""
+import argparse
+import json
+import os
+import pathlib
+import shutil
+import sys
+import tempfile
+import traceback
+
+import numpy as np
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pc/tools"))
+sys.path.insert(0, str(ROOT / "pc/tests"))
+from rood_rpc import OUT, Game  # noqa: E402
+import card_fixtures as cf  # noqa: E402
+import checkpoints  # noqa: E402
+from ui_data_smoke import menu7_driver, GAMETIME  # noqa: E402
+
+
+def launch(out, name, env, window="960x720", settings=""):
+    lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
+    env = dict(env, ROOD_WINDOW=window, ROOD_LIGHTS=str(lights), ROOD_GI="0")
+    if settings:
+        cfg = out / f"{name}.cfg"
+        cfg.write_text(settings)
+        env["ROOD_SETTINGS"] = str(cfg)
+    game = Game.launch(fast=True, log=out / f"{name}.log", extra_env=env,
+                       socket_path=f"/tmp/rood-save-picture-{name}-{os.getpid()}.sock")
+    game.call("graphics", interpolate=False)
+    game.call("ui_menu", modern=False)
+    return game
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--card", default=None)
+    parser.add_argument("--out")
+    args = parser.parse_args()
+    card = pathlib.Path(args.card) if args.card else cf.default_save()
+    if not card.exists():
+        print("SKIP: no memory card", card)
+        return 77
+    out = pathlib.Path(args.out) if args.out else OUT / "save_picture"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True, exist_ok=True)
+    failures = []
+
+    def check(ok, message):
+        print(("ok:   " if ok else "FAIL: ") + message, flush=True)
+        if not ok:
+            failures.append(message)
+
+    try:
+        with cf.card_guard(out / "cards", source=card) as cards:
+            run(cards, out, check)
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        check(False, f"{type(e).__name__}: {e}")
+    if failures:
+        print(f"FAIL: {len(failures)} check(s)")
+        return 1
+    print("PASS")
+    return 0
+
+
+def run(cards, out, check):
+    saves = out / "saves"
+    slot1 = saves / "slot1"
+    imported = out / "import1.mcd"
+    shutil.copyfile(cards.card1, imported)
+    env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves),
+           "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": ""}
+    at = checkpoints.CHECKPOINTS["save_room"][1]
+
+    game = launch(out, "first", env)
+    try:
+        checkpoints._drive(game, "save_room", at)  # Continue: Start, then the list (no card step), the newest save
+        check(game.state()["player"] is not None, "Continue reaches the room with the list of saves alone (no card step)")
+        game.run(60)
+        circle = game.call("fast_travel")["state"]["circle"]
+        shown = out / "room-shown.png"
+        game.present_screenshot(shown)
+        menu = menu7_driver(game, "P", out, modern=False)
+        menu.open_data()
+        writes = menu.writes()
+        menu.chooser(0)
+        menu.file_rows(0)
+        menu.confirm_pad()
+        menu.wait(lambda: menu.writes() > writes, "the save written")
+        menu.g.run(30)
+        game.present_screenshot(out / "list-after-save.png")
+    finally:
+        game.close()
+    jsons = sorted(slot1.glob("*.json"), key=lambda p: p.stat().st_mtime)
+    newest = jsons[-1]
+    doc = json.loads(newest.read_text())
+    picture = doc.get("picture")
+    check(picture is not None and picture.get("version") == 1, f"the save's JSON names its picture ({picture})")
+    files = [p for p in slot1.iterdir() if p.stem.startswith(newest.stem) and p.suffix == ".png"]
+    check(len(files) == 1, f"the picture file is next to the save ({[p.name for p in files]})")
+    if files:
+        image = Image.open(files[0]).convert("RGB")
+        check((image.width, image.height) == (picture["width"], picture["height"]) and image.width >= image.height,
+              f"the picture is the size the JSON says ({image.size})")
+        a = np.asarray(image.resize((320, 160)), dtype=np.int16)
+        full = Image.open(shown).convert("RGB")
+        w, h = full.size
+        ch = min(h, w // 2)
+        cw = ch * 2
+        crop = full.crop(((w - cw) // 2, (h - ch) // 2, (w + cw) // 2, (h + ch) // 2)).resize((320, 160))
+        diff = np.abs(a - np.asarray(crop, dtype=np.int16)).sum(axis=2)
+        check(float((diff > 60).mean()) > 0.002,
+              f"the picture differs from the room with the HUD and the save point shown ({(diff > 60).mean():.4f})")
+        check(float(a.mean()) > 8, f"the picture is not black (mean {a.mean():.1f})")
+        image.save(out / "picture.png")
+        files[0].rename(out / "removed.png")  # an old save: no picture
+        doc = json.loads(newest.read_text())
+        doc.pop("picture")
+        newest.write_text(json.dumps(doc))
+
+    game = launch(out, "second", env)
+    try:
+        checkpoints._drive(game, "save_room", at)
+        h, m = game.data("vs_main_gametime", 4)[3], game.data("vs_main_gametime", 4)[2]
+        check((h, m) == (GAMETIME[3], GAMETIME[2]), f"a save without a picture loads from Continue ({h}:{m:02d})")
+        game.run(60)
+        after = game.call("fast_travel")["state"]["circle"]
+        check(after == circle, f"the loaded save stands on the save point it was saved on (circle {circle} -> {after})")
+    finally:
+        game.close()
+    extra_checks(cards, out, check)
+
+
+def save_once(cards, out, name, settings, window, burst=0, list_shot=False):
+    """One run from the save room: DATA > SAVE > NEW under `settings` (settings file lines) in a `window`. Returns the
+    stored picture, the window's presented frames of the Data entry (burst) and the list's picture (list_shot)."""
+    saves = out / f"saves-{name}"
+    shutil.rmtree(saves, ignore_errors=True)
+    imported = out / f"import-{name}.mcd"
+    shutil.copyfile(cards.card1, imported)
+    env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves),
+           "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": ""}
+    at = checkpoints.CHECKPOINTS["save_room"][1]
+    game = launch(out, name, env, window, settings)
+    result = {"frames": [], "list": None}
+    try:
+        checkpoints._drive(game, "save_room", at)
+        game.run(60)
+        menu = menu7_driver(game, "P", out, modern=False)
+        if burst:
+            game.call("present_dump", path=str((out / f"{name}-burst.ppm").resolve()), count=burst)
+        menu.open_data()
+        writes = menu.writes()
+        menu.chooser(0)
+        menu.file_rows(0)
+        if list_shot:
+            game.run(30)
+            game.present_screenshot(out / f"{name}-list.png")
+            result["list"] = out / f"{name}-list.png"
+        menu.confirm_pad()
+        menu.wait(lambda: menu.writes() > writes, "the save written")
+        menu.g.run(30)
+        if list_shot:
+            game.present_screenshot(out / f"{name}-list-saved.png")
+            result["list_saved"] = out / f"{name}-list-saved.png"
+        result["frames"] = sorted(out.glob(f"{name}-burst.ppm.*.ppm"))
+    finally:
+        game.close()
+    pngs = sorted((saves / "slot1").glob("*.png"))
+    result["picture"] = pngs[-1] if pngs else None
+    return result
+
+
+def small(path, size=(160, 120)):
+    return np.asarray(Image.open(path).convert("RGB").resize(size, Image.BILINEAR), dtype=np.float32)
+
+
+def extra_checks(cards, out, check):
+    # The capture does not reach the window: every image the window presents around Data entry (the hidden room's frames
+    # would be the room without its HUD) is one a run without the picture presents too.
+    on = save_once(cards, out, "on", "save_picture 1\n", "960x720", burst=240)
+    off = save_once(cards, out, "off", "save_picture 0\n", "960x720", burst=240)
+    check(on["picture"] is not None and off["picture"] is None, "the picture is kept with save_picture 1, none with 0")
+    a = [small(f) for f in on["frames"]]
+    b = [small(f) for f in off["frames"]]
+    check(len(a) > 20 and len(b) > 20, f"presented frames recorded around Data entry ({len(a)} with, {len(b)} without)")
+    worst = max((min(float(np.abs(x - y).mean()) for y in b) for x in a), default=99.0)
+    # (the hidden room without its HUD is over 12 levels from any frame of the run without it; the list sliding in a few frames later is a few)
+    check(worst < 4.0, f"every frame presented while the picture is taken is one of the run without it (worst {worst:.2f} levels)")
+
+    # The stored picture is save_picture_size, whatever the window.
+    size = Image.open(on["picture"]).size
+    check(size == (1280, 640), f"the picture is save_picture_size, not the window's ({size})")
+    custom = save_once(cards, out, "size", "save_picture_size 960 540\n", "640x480")
+    csize = Image.open(custom["picture"]).size if custom["picture"] else None
+    check(csize == (960, 540), f"save_picture_size 960 540 in a 640 x 480 window ({csize})")
+
+    # The save point's own light is left out of the capture, the rest of the picture is the room's.
+    lit = save_once(cards, out, "lit", "save_picture_light_strength 0\n", "960x720")
+    pa, pb = np.asarray(Image.open(on["picture"]).convert("RGB"), dtype=np.float32), np.asarray(
+        Image.open(lit["picture"]).convert("RGB"), dtype=np.float32)
+    h, w = pa.shape[:2]
+    pool = (slice(int(h * 0.5), int(h * 0.95)), slice(int(w * 0.1), int(w * 0.55)))
+    blue = lambda p: float((p[pool][..., 2] - p[pool][..., 0]).mean())  # noqa: E731
+    check(blue(pb) > 6 and blue(pa) < 2,
+          f"the floor pool of the save point's light: blue excess {blue(pb):.1f} with it, {blue(pa):.1f} left out")
+    far = (slice(0, int(h * 0.15)), slice(0, w))
+    check(float(np.abs(pa[far] - pb[far]).mean()) < 1.0,
+          f"the rest of the room is the same ({np.abs(pa[far] - pb[far]).mean():.2f} levels at the far wall)")
+
+    # At 4K the list's row shows the stored picture itself: detail well beyond its 64 x 32 copy.
+    big = save_once(cards, out, "big", "save_picture 1\n", "3840x2160", list_shot=True)
+    check(big["list"] is not None, "the list captured at 3840 x 2160")
+    if big["list"]:
+        shot = Image.open(big["list_saved"] if big.get("list_saved") else big["list"]).convert("RGB")
+        W, H = shot.size
+        view_w = int(H * 4 / 3)
+        scale = view_w / 960
+        x0 = (W - view_w) // 2
+        # the newest row's picture box (64 x 32 at 3x in the 960 x 720 picture: the list's first row)
+        box = np.asarray(shot.crop((x0 + int(4 * scale), int(236 * scale), x0 + int(188 * scale), int(326 * scale))), dtype=np.float32)
+        bh, bw = box.shape[:2]
+        coarse = np.asarray(Image.fromarray(box.astype(np.uint8)).resize((64, 32), Image.BOX).resize((bw, bh), Image.NEAREST), dtype=np.float32)
+        detail = float(np.abs(box - coarse).mean())
+        check(detail > 2.5, f"the row's picture box holds detail beyond 64 x 32 at 4K ({detail:.2f} levels from its 64 x 32 average)")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

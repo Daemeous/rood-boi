@@ -457,7 +457,7 @@ local function make_look()
     -- current value: 7 x 12 from u 64, 8 a digit, 6 apart); the panels' gradient (`panel`: inner colours by the blend
     -- step, its two highlighted pairs; their draw mode and the shadow tile), the gauges (`gauge`: HP's and MP's
     -- colours, the full one's, its back tile), the location pictures (`picture`: 64 x 32 by location, the CLUT row
-    -- read, swapped and put back), the frame (`frame`: the band, its shaded rows, the caution, the message tile, the
+    -- read, swapped and put back), the frame (`frame`: the band, its shaded rows, the message tile, the
     -- hand, the fade; `background`: the title's and the game over's) and the progress animations (`progress`).
     -- Places are the game's (320 x 240); the pieces that hold a screen edge (menu_edges) say so with d.edge, the rest are the game's 2D.
     file_menu = {
@@ -481,7 +481,7 @@ local function make_look()
       clear_badge = { 240, 16, 912, 223, 16, 16, page = 0x0C },
       frame = { band = { { 256, 176, 64, 64, 0x9C }, { 0, 176, 256, 64, 0x9A }, v = 176, clut_x = 768, clut_y = 227 },
         background = { { 256, 0, 64, 176, 0x9C }, { 0, 0, 256, 176, 0x9A }, v = 0, clut_x = 768, clut_y = 227 },
-        rows = { top = 187, w = { 256, 64 } }, caution = { 10, 181, 64, 145, 848, 33, 7 },
+        rows = { top = 187, w = { 256, 64 } },
         message = { y = 187, h = 52, x = 16, text_y = 192 },
         hand = { u = 32, v = 48, clut_x = 896, w = 16, h = 16,
           saturation = { 0, -56, -112, -104, -96, -88, -80, -72, -64, -56, -48, -40, -32, -24, -16, -8 } },
@@ -2015,7 +2015,7 @@ M.draw.file_element = function(e, d)
     local w = font.widths
     for i = 1, #w, 2 do for _ = 1, w[i + 1] do file_widths[#file_widths + 1] = w[i] end end
   end
-  if not (f.slot >= 5 or ((f.y - c.panel.top) & W) < c.panel.rows) then return end
+  if not (f.slot < 0 or ((f.y - c.panel.top) & W) < c.panel.rows) then return end
   d.edge(anch("edges", f.edge)) -- (a card's or a command bar holds the edge it slides from; a file's panel and its picture span the screen)
   local p, outer, arrow = c.panel, f.outer, f.arrow
   local v1, v2 = file_panel_colour(p, 8 - outer, f.inner), file_panel_colour(p, outer, f.inner)
@@ -2030,7 +2030,7 @@ M.draw.file_element = function(e, d)
     else break end
     i = i + 1
   end
-  if f.slot >= 5 then return end
+  if f.slot < 0 then return end
   local pic = c.picture
   local location, state = f.location - 1, f.slot_state
   if state < 3 then
@@ -2041,7 +2041,11 @@ M.draw.file_element = function(e, d)
   d.image_store(pic.clut_x, pic.clut_y, pic.clut_w, 1)
   d.image_load(pic.clut_x, pic.clut_y, pic.clut_w, 1, f.cluts[(location < 0 or location >= 32) and 2 or 1])
   local fade = (8 - outer) << 19
-  if location < 0 then
+  if f.picture ~= 0 then -- the save's own picture of its room: a 15-bit sprite from its cell (MENU7 _pcBindPictures); its CLUT word 0x8000 | cell
+    -- names the full-size picture the renderer shows in its place (save_picture.h), the cell's texels where it has none
+    file_sprite(d, (f.x - 64) | y, f.picture_u | (f.picture_v << 8) | ((0x8000 | (f.picture - 1)) << 16), pic.w | (pic.h << 16),
+      f.picture_page | fade)
+  elseif location < 0 then
     file_sprite(d, (f.x - 64) | y, (~location << 13) | file_uvc(pic.special, 0, pic.clut_x, pic.clut_y),
       pic.w | (pic.h << 16), fade | 0x9C)
   else
@@ -2051,7 +2055,7 @@ M.draw.file_element = function(e, d)
   d.image_restore()
   local ids = c.info.ids
   file_info(d, c, (f.x - 22) | y, ids.number)
-  file_integer(d, c, (f.x - 9) | y, f.slot + 1, 10)
+  file_integer(d, c, (f.x - 9) | y, f.number, 10)
   if state == 0 then
     arrow = file_string(d, font, f.in_use, f.x + 6, f.y + 10, 3, arrow)
   elseif state == 1 then
@@ -2141,10 +2145,7 @@ M.draw.file_menu = function(e, d)
   end
   -- (menu_edges: the caution and the message hold the left edge, the hand that of the bar it points at; the rows' shading, the
   -- message's tile and the fade span the screen)
-  d.edge(anch("edge_left"))
-  local k = fr.caution
-  file_sprite(d, k[1] | (k[2] << 16), file_uvc(k[3], k[4], k[5], c.info.clut_y), k[6] | (k[7] << 16), c.digits.page)
-  d.edge("game")
+  -- (no caution label: the message no longer warns about memory cards)
   local msg = fr.message
   d.draw_run(nil, nil, classic_tile(0, msg.y, 320, msg.h, 0))
   if m.cursor_xy ~= 0 then

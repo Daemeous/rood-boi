@@ -122,6 +122,11 @@ typedef struct {
 int pc_photo_capture(const char* owner, const char* path, int scale, char* path_out, int path_size, char* why,
     int why_size);
 int pc_photo_capture_result_get(int id, pc_photo_capture_result* out); /* 1 when known */
+/* The next picture presented as pixels for the caller, not a file: the whole view (post applied, before the overlay,
+ * no format crop), top row first, RGBA, valid only during the call. The sink runs on the game thread, once; never
+ * when the owner is released first. Returns the id (> 0), or 0 with why. */
+typedef void (*pc_photo_frame_sink)(void* user, const unsigned char* rgba, int w, int h);
+int pc_photo_capture_frame(const char* owner, pc_photo_frame_sink sink, void* user, char* why, int why_size);
 const char* pc_photo_dir(void);
 /* The presenters (gl_present.c, vk_present.c), the post-processed picture finished, before the overlay:
  * 1 when a capture wants this present (then they call pc_photo_capture_pixels with its view's pixels). */

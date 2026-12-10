@@ -1082,11 +1082,34 @@ static void present_to_swapchain(void)
 
 extern int pc_hw_texmem_read(int, int, int, int, uint16_t*);
 
+static void present_frame(int x, int y, int w, int h);
+/* A save picture's capture (save_picture.h): the present draws into an image of its own size and nothing reaches the window, which keeps
+ * the last picture it showed. The window image, its size and the view are swapped for the call; every size-keyed pass follows them. */
+static int offscreen;
+static vk_image capture_image;
 void pc_vk_present(int x, int y, int w, int h)
 {
     /* (lighting quality's sync ran in the header's fill, on the game thread) */
     sync_swapchain(); /* a resize or window mode switch: the frame boundary */
     pc_cost_mark("sync_swapchain");
+    const pc_present_header* header = pc_ph();
+    if (header->capture_w <= 0 || header->capture_h <= 0) {
+        present_frame(x, y, w, h);
+        return;
+    }
+    vk_image saved_image = window_image;
+    int saved_w = window_w, saved_h = window_h;
+    window_image = capture_image;
+    window_w = header->capture_w, window_h = header->capture_h;
+    offscreen = 1;
+    present_frame(x, y, w, h);
+    offscreen = 0;
+    capture_image = window_image;
+    window_image = saved_image;
+    window_w = saved_w, window_h = saved_h;
+}
+static void present_frame(int x, int y, int w, int h)
+{
     const pc_present_header* header = pc_ph();
     int area[4];
     pc_view_area(window_w, window_h, header->gl_inset, area);
@@ -1425,6 +1448,11 @@ overlay:
     vk_section("photo");
     photo_capture();
     pc_cost_mark("photo_capture");
+    if (offscreen) { /* (no overlay, no screenshot, no window: the picture is read back above) */
+        vk_end_rendering();
+        vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
+        return;
+    }
     /* (the overlay was built on the game thread, with the header: pc_overlay_build; its draw data is the copy below) */
     {
         vk_section("overlay");

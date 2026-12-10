@@ -22,6 +22,9 @@ int pc_hw_dump(const char* path, pc_hw_dump_target target, int rect[4]);
 int pc_hw_redraw(int area[4]);
 int pc_hw_redraw_present(void);
 int pc_hw_set_scale(int scale);
+/* A host picture (full colour, RGBA, top row first) a 15-bit sprite whose CLUT word is 0x8000 | layer shows in place of its texels
+ * (the save list's pictures; Vulkan: elsewhere the sprite's own texels stay). rgba NULL: none in that layer. */
+void pc_hw_picture_set(int layer, const unsigned char* rgba, int width, int height);
 void pc_hw_text_overlay_stats(long* held, long* baked, long* presented);
 void pc_hw_display_rect(int r[4]);
 int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3]);

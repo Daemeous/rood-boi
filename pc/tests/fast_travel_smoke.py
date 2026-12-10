@@ -342,7 +342,7 @@ def soft_reset(t):
         raise TimeoutError("the soft reset did not reach the title menu")
     g.run(60)
     g.press("start", vsyncs=4, settle=90)
-    for _ in range(3):  # Continue, the card, its first save
+    for _ in range(2):  # Continue, the newest save (the list comes straight up)
         g.press("circle", vsyncs=3, settle=90)
     t.wait(lambda: t.ft()["state"]["circle"] and t.menu() == CLOSED and t.u8("vs_battle_execMode") == 1, 2400,
            "Continue: in the field again", step=8)
@@ -617,8 +617,7 @@ def case_save(t, check, args):
         t.shot("save-data-failed")
         raise
     d.chooser(0)       # Save
-    d.card_rows(1)     # memory card 1
-    d.file_rows(1)     # file 2 (new)
+    d.file_rows(0)     # the NEW row (file 2)
     d.confirm_pad()
     d.wait(lambda: d.writes() > w0, "the save written")
     t.g.run(30)
@@ -627,7 +626,11 @@ def case_save(t, check, args):
     d.close_menu()
     ram, settings = t.flags(), t.settings_bytes()
     zone, room = t.g.state()["zone"], t.g.state()["room"]
-    image = bytearray(t.card.read_bytes())
+    exported = t.out / "save-export.mcd"  # (saves are native files: the card image is made by the export)
+    exported.unlink(missing_ok=True)
+    reply = t.g.call("card", slot=0, export=str(exported))
+    check(reply.get("done") == 1, f"save: exported to a card image ({reply.get('message')})")
+    image = bytearray(exported.read_bytes())
     files = cf.saves(image)
     check(2 in files, f"save: file 2 written ({sorted(files)})")
     if 2 not in files:
@@ -642,14 +645,15 @@ def case_save(t, check, args):
           "save: menuFlags bit 0 (Magic) not stored")
     check((plain[SAVE_ROOM], plain[SAVE_ROOM + 1]) == (zone, room),
           f"save: the room record (unk1778) {plain[SAVE_ROOM]}/{plain[SAVE_ROOM + 1]} is the destination {zone}/{room}")
+    saved_to = t.g.save_dir  # (the native files: the second launch continues from them)
     t.close()
     # Continue from file 2
-    g = t.g = Game.launch(fast=True, card=str(t.card), log=t.out / "save-continue.log", extra_env=t.env)
+    g = t.g = Game.launch(fast=True, card=str(t.card), log=t.out / "save-continue.log",
+                          extra_env=dict(t.env, ROOD_SAVE_DIR=str(saved_to)))
     checkpoints.title(g)  # the title menu taking input (as the save_room checkpoint starts)
     g.press("start", vsyncs=4, settle=90)
     g.press("circle", vsyncs=3, settle=90)  # Continue
-    g.press("circle", vsyncs=3, settle=90)  # memory card 1
-    # (the load list starts on the save written last: file 2)
+    # (the list of saves comes straight up, on the save written last: file 2)
     g.press("circle", vsyncs=3, settle=1)
     loc = DATA[target] & 0x1FF
     # the report every vsync through the load (it must never read a room while one loads)

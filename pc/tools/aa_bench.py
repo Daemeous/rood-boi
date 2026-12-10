@@ -112,7 +112,7 @@ def main():
             game.call("graphics", interpolate=True, **extra)
             if card:
                 game.press("start", vsyncs=4, settle=90)
-                for _ in range(3):  # Continue, the card, its first save
+                for _ in range(2):  # Continue, the newest save (the list comes straight up)
                     game.press("circle", vsyncs=3, settle=90)
                 game.run(400)
                 state = game.state()

@@ -44,7 +44,7 @@ def main():
             title(g)
             g.call("post", layer="gameplay", clear="all", set=LENS, snap=True)
             g.press("start", vsyncs=4, settle=90)
-            for _ in range(3):  # Continue, the card, its first save
+            for _ in range(2):  # Continue, the newest save (the list comes straight up)
                 g.press("circle", vsyncs=3, settle=90)
             seen = []
             for _ in range(400):

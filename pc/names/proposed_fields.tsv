@@ -335,7 +335,6 @@ cameraScratch	unk60	pad60	char[16]	low	VS-NativePort:T00403.009	pc/src/game/BATT
 cameraScratch	unk8	pad08	char[8]	low	VS-NativePort:T00403.002	pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c declaration; ledger member name and type class agree
 da4bcEntry	unk0	reserved0	int	medium	VS-NativePort:T00409.000	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; ledger member name and type class agree
 da4bcEntry	unk4	reserved4	int	medium	VS-NativePort:T00409.001	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; ledger member name and type class agree
-fileMenuElements_t	unk7	reserved7	char	medium	VS-NativePort:T00425.007	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
 fileMenuElements_t	unkA	reservedA	short	medium	VS-NativePort:T00425.009	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
 func_800172D4_t	unk10	reserved10	int	medium	VS-NativePort:T00428.004	pc/src/game/SLUS_010.40/25AC.c declaration; ledger member name and type class agree
 func_800172D4_t	unk4	reserved04	int	medium	VS-NativePort:T00428.001	pc/src/game/SLUS_010.40/25AC.c declaration; ledger member name and type class agree

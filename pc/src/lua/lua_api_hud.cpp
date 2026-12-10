@@ -2403,6 +2403,11 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "progress", e.progress);
         set_int(L, "progress_x", e.progress_x);
         set_int(L, "progress_colour", e.progress_colour);
+        set_int(L, "number", e.number);
+        set_int(L, "picture", e.picture);
+        set_int(L, "picture_page", e.picture_page);
+        set_int(L, "picture_u", e.picture_u);
+        set_int(L, "picture_v", e.picture_v);
         { // the edge the panel holds in 16:9 (menu_edges, menu_edges.h: the game's own drawing places it by the same rule)
             static const char* const edges[] = { "game", "left", "right" };
             lua_pushstring(L, edges[e.edge >= 0 && e.edge < 3 ? e.edge : 0]);

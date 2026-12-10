@@ -164,8 +164,9 @@ def check_save_confirm(args, out, card, check):
         game.press("triangle", vsyncs=3, settle=60)
         top_command(game, DATA_COMMAND)
         game.press("circle", vsyncs=3, settle=60)  # DATA: SAVE is the first row
-        for _ in range(3):  # SAVE, MEMORY CARD slot 1, the first file: "Overwrite the file?"
-            game.press("circle", vsyncs=3, settle=150)
+        game.press("circle", vsyncs=3, settle=150)  # SAVE: the list of saves, the NEW row first
+        game.press("down", vsyncs=3, settle=30)
+        game.press("circle", vsyncs=3, settle=150)  # the newest save: "Overwrite the file?"
 
         def at_rest(name):
             """A presented image the same as the one before it (the rows have slid in)."""
@@ -272,8 +273,8 @@ def check_game_over_load(args, out, card, check):
         game.until(lambda: lit(cpu(), 160, 144), step=4, guard=120, what="Game Over screen")
         game.run(30)
         game.press("circle", vsyncs=3, settle=0)
-        # The LOAD menu: its title bar and both slot rows slid in (to x 180 / 194; rows at y 34..78).
-        game.until(lambda: all(lit(cpu(), x, y) for x, y in ((200, 40), (230, 56), (230, 72))), step=2,
+        # The LOAD menu: its title bar and the first saves' rows slid in (to x 180; row at y 72).
+        game.until(lambda: all(lit(cpu(), x, y) for x, y in ((250, 40), (230, 82), (230, 96))), step=2,
                    guard=120, what="the LOAD menu")
         game.run(20)
         if args.out:
@@ -281,7 +282,7 @@ def check_game_over_load(args, out, card, check):
 
         # The cursor hand (x 180, rows 26..90) changes colour every frame: left out.
         def cursor_43(x0, y0, x1, y1):
-            return x1 > 165 / 320 and x0 < 200 / 320 and y1 > 20 / 224 and y0 < 95 / 224
+            return x1 > 10 / 320 and x0 < 60 / 320 and y1 > 55 / 224 and y0 < 200 / 224
 
         frames = []
         for _ in range(4):  # both frame buffers, twice (a game frame is 2 vsyncs)
@@ -292,7 +293,7 @@ def check_game_over_load(args, out, card, check):
                           f"blocks that change: {moving[:6]})")
 
         def cursor_169(x0, y0, x1, y1):  # the 4:3 screen compressed about the 16:9 view's centre
-            return x1 > 0.125 + 0.75 * 165 / 320 and x0 < 0.125 + 0.75 * 200 / 320 and y1 > 20 / 224 and y0 < 95 / 224
+            return x1 > 0.125 + 0.75 * 10 / 320 and x0 < 0.125 + 0.75 * 60 / 320 and y1 > 55 / 224 and y0 < 200 / 224
 
         images = presents(8)
         moving = unstable_blocks(images, cursor_169)
@@ -329,8 +330,7 @@ def run(args, out, card, images):
         top_command(game, DATA_COMMAND)  # by the game's cursor (fast travel's Magic on a Circle)
         game.press("circle", vsyncs=3, settle=60)
         game.press("down", vsyncs=3, settle=10)
-        game.press("circle", vsyncs=3, settle=150)
-        game.press("circle", vsyncs=3, settle=150)
+        game.press("circle", vsyncs=3, settle=150)  # LOAD: the list of saves comes straight up
         if args.out:
             game.present_screenshot(out / "load-menu.png")
 

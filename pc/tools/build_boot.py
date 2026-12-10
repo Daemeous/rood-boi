@@ -1493,6 +1493,7 @@ for source in [
     root / "pc/src/photo_camera.cpp",
     root / "pc/src/photo_ui.cpp",
     root / "pc/src/photo_capture.cpp",
+    root / "pc/src/save_picture.cpp",
     root / "pc/src/photo_input.cpp",
     root / "pc/src/studio.cpp",
     root / "pc/src/studio_locate.cpp",

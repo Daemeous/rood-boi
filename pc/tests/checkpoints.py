@@ -14,8 +14,8 @@ New Game / Continue are pressed on a vsync multiple of 8):
   opening    New Game, run to vsync 3300: zone 1 room 0 after the opening pan
   first_bubble  New Game, Circle once, 2200 more vsyncs: the opening's first
              talk bubble is about to zoom in
-  save_room  Continue from the card (Start, then Circle three times: Load,
-             slot 1, its first save), 400 more vsyncs: the save's room
+  save_room  Continue from the card (Start, then Circle twice: Load,
+             the newest save), 493 more vsyncs: the save's room
              (needs card=; the card's contents are part of the key)
 
 launch_at returns a Game paused at the checkpoint. With save states on, it
@@ -123,7 +123,7 @@ def _first_bubble_saved(game, end):
 def _save_room(game, end):
     _title(game)
     game.press("start", vsyncs=4, settle=90)
-    for _ in range(3):  # Continue, the card, its first save
+    for _ in range(2):  # Continue, the newest save (the list of saves comes straight up)
         game.press("circle", vsyncs=3, settle=90)
     game.run(end - game.status()["vsync"])
 
@@ -140,7 +140,9 @@ CHECKPOINTS = {
     # talk bubble is about to zoom in
     "first_bubble": (False, TITLE_VSYNC + 94 + 63 + 2200, _first_bubble),
     "first_bubble_saved": (True, TITLE_VSYNC + 28 + 94 + 63 + 2200, _first_bubble_saved),
-    # 960 + Start (4 + 90) + 3 x Circle (3 + 90) + 400
+    # 960 + Start (4 + 90) + 3 x Circle's span (3 + 90) + 400: the vsync the card's three presses ended at, kept so the room
+    # is reached at the same vsync as before the list came straight up (the scenes' frame pacing depends on it); the
+    # two presses of the list leave 93 more vsyncs in the room
     "save_room": (True, TITLE_VSYNC + 94 + 3 * 93 + 400, _save_room),
 }
 
