@@ -254,6 +254,12 @@ def main():
         resets_before = cam["resets"]
 
         game.call("ui_menu", modern=True)
+        import numpy as np
+        from PIL import Image
+        game.run(60)
+        play_shot = out / "preview-play.png"
+        game.present_screenshot(play_shot)  # the field in play, before the menu opens
+        play_image = np.asarray(Image.open(play_shot).convert("RGB")).astype(np.float32)
         press("triangle", settle=40)
         press("l1", settle=10)
         s = shell()
@@ -323,8 +329,6 @@ def main():
         check(r2["value"] == r["value"] and sysv()["dirty"] == dirty and g["aa_downsample"]
               == game.call("graphics")["aa_downsample"], f"Right on the greyed row changes nothing ({r2['value']})")
         # the preview: Square held on a row that offers one hides the menu for the live 3D view
-        import numpy as np
-        from PIL import Image
         r = goto_row("emissive")
         settle()
         menu_shot = out / "preview-menu.png"
@@ -332,10 +336,17 @@ def main():
         menu_image = np.asarray(Image.open(menu_shot).convert("RGB")).astype(np.int16)
         game.call("input", buttons=["square"], vsyncs=40)
         wait(lambda: sysv().get("peek"), "the preview on", limit=30, step=1)
+        # the game's dim of the room (a menu open) fades out over ui_preview_fade: the field as bright as in play
+        wait(lambda: sysv().get("peek_level", -1) >= 0.999, "the room's dim faded out", limit=60, step=1)
         peek_shot = out / "preview-peek.png"
         game.present_screenshot(peek_shot)
         peek_image = np.asarray(Image.open(peek_shot).convert("RGB")).astype(np.int16)
         changed = float((np.abs(peek_image - menu_image).max(axis=2) > 16).mean())
+        H, W = play_image.shape[:2]
+        band = (slice(int(H * 0.22), int(H * 0.62)), slice(int(W * 0.05), int(W * 0.95)))  # (the HUD and the readout lie outside)
+        bright = float(peek_image[band].mean() / play_image[band].mean())
+        check(abs(bright - 1.0) < 0.08,
+              f"the preview shows the field as bright as in play (the middle band {bright:.3f} of it; the room's menu dim faded out)")
         before = r["value"]
         game.call("input", buttons=["square", "right"], vsyncs=4)
         game.run(6)
@@ -349,6 +360,7 @@ def main():
         check(rows()["emissive"]["value"] == before and sysv()["mode"] == "page",
               f"released: the page back ({rows()['emissive']['value']})")
         if not args.out:
+            play_shot.unlink(missing_ok=True)
             menu_shot.unlink(missing_ok=True)
             peek_shot.unlink(missing_ok=True)
         shot("graphics")

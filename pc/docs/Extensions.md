@@ -1541,10 +1541,21 @@ hidden, so the live 3D view shows the value; Left / Right still change it
 and a small readout at the bottom names the row and its value; releasing
 Square brings the menu back as it was. The game stays paused under the menu
 (the field does not move) while the 3D view is redrawn every frame (lighting,
-occlusion, post; lens blur is allowed during the preview). The classic menu
-draws no dimming layer: the field looks darker under it because the game
-holds its effects while a menu is open (torch flames and their glow lights),
-and that stays so in the preview. See-through walls only fade when Ashley is
+occlusion, post; lens blur is allowed during the preview). What darkens the
+field under a menu is the game's own dim of the room: opening a command menu
+scales the room's three palettes (CLUT slots 0 to 2) down to three quarters
+less a little (`vs_main_transformClutSlot` mode 13), which roughly halves the
+picture, glow lights included (they are read from the dimmed texels); the
+game's restore puts them back on close. It is not a layer of the menu's, and
+the held lights and flames are drawn as in play. During the preview that dim
+fades out over `ui_preview_fade` seconds (default 0.2; 0 at once; settings
+key, the dev tools slider "Option preview: dim fade", RPC `settings
+{apply: "ui_preview_fade 0.5"}`) and back in on release: the host commits the
+room's palettes `peek_level` of the way back to the base palette the game
+restores to (`main.c vs_main_commitClut`, `option_peek.c pc_option_peek_level`;
+the game's own palettes are not touched, and a room that is not dimmed
+is not changed). RPC `options` (classic) and `ui_menu` (modern, in `system`)
+report `peek_level`. See-through walls only fade when Ashley is
 hidden, so its help says to stand behind something first. RPC `options`
 (classic) and `ui_menu` (modern) report `peek` and each row's `preview`.
 

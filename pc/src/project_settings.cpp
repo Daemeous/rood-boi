@@ -345,6 +345,7 @@ int pc_ui_menu_tint_custom[3] = { 8, 7, 7 }; /* Custom's colour, 0..31 per chann
 #include "lighting_quality.h" /* the lighting quality keys (lighting_preset, gi_method, shadows, ...) */
 #include "probe_gi.h"
 #include "ui_upscale.h" /* 2D / UI: ui_upscale nearest | mmpx, ui_subpixel */
+#include "ui/option_peek.h" /* ui_preview_fade */
 extern int pc_menu_slide; /* gpu_hw.c */
 extern float pc_menu_end_fade, pc_menu_end_fade_length; /* gpu_hw.c */
 #include "ui_text.h"    /* 2D / UI: ui_text original | font, ui_text_<style>_font ... */
@@ -676,6 +677,7 @@ const Entry entries[] = {
     I("anim_blend", pc_anim_blend), /* percent: her slowed stride drawn between its ticks, 0..100 */
     I("enemy_free_angle", pc_enemy_free_angle), /* the enemies' free-angle steps carry their lost fraction */
     I("hud_label_opaque", pc_hud_label_opaque), /* the stat bars' label opaque (1) or the original's 0x180 (0) */
+    F("ui_preview_fade", pc_ui_preview_fade), /* the Option pages' preview: seconds the room's menu dim takes to fade out and back (0 at once) */
     F("menu_fade_dip", pc_menu_fade_dip), /* menu_fade plain: where the field is black, 0.05..0.95 of the fade */
     I("opacity_2d", pc_opacity_2d), /* 2D at an opacity as primitives (1) or the game's read-back (0; ROOD_OPACITY_2D wins) */
     I("screen_owner", pc_screen_owner), /* enable the matte declared by fullscreen artwork */

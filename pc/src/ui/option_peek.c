@@ -11,8 +11,14 @@ enum { HIDE_HUD = 1, HIDE_GAME2D = 2 }; /* photo.h PC_PHOTO_HIDE_HUD, _GAME2D */
 
 const char* const pc_option_peek_hint = "Hold SQUARE: preview.";
 
+/* Seconds the room's command-menu dim takes to fade out when the preview starts, and back in when it ends
+ * (setting ui_preview_fade, dev tools Display panel, RPC settings; 0 is at once). */
+float pc_ui_preview_fade = 0.2f;
+
 static int on;
 static unsigned last; /* the vsync of the latest call */
+static float level, shown; /* how far the dim is faded out: 0 the menu's, 1 the field as in play */
+static unsigned level_vsync; /* the vsync the level was last advanced at */
 static char label[96], value[96];
 
 static void hide(int yes)
@@ -50,3 +56,26 @@ int pc_option_peek_text(const char** l, const char** v)
     *l = label, *v = value;
     return 1;
 }
+
+/* The room's dim, faded out (0..1, eased), advanced by the vsyncs since the last ask: the game thread asks once a frame,
+ * where the room's palettes are committed (main.c vs_main_commitClut). */
+float pc_option_peek_level(void)
+{
+    unsigned now = pc_vsync_count ? pc_vsync_count() : 0;
+    unsigned elapsed = now - level_vsync;
+    float target = pc_option_peek_active() ? 1.0f : 0.0f;
+    level_vsync = now;
+    if (elapsed > 600) /* a long pause (the game stopped, a snapshot resumed): no catching up */
+        elapsed = 600;
+    if (pc_ui_preview_fade <= 0.001f)
+        level = target;
+    else {
+        float step = (float)elapsed / 59.94f / pc_ui_preview_fade;
+        level = target > level ? (level + step > target ? target : level + step)
+                               : (level - step < target ? target : level - step);
+    }
+    shown = level * level * (3.0f - 2.0f * level);
+    return shown;
+}
+
+float pc_option_peek_shown(void) { return shown; }

@@ -32,7 +32,11 @@ of its own: a header, a help line, settings it defines, an action):
   - Graphics > Glowing surfaces offers a preview ("Hold SQUARE: preview." in
     its help): Square held hides the menu's rows (the live 3D view), Right
     changes the value live meanwhile, release brings the menu back exactly,
-    the field does not move
+    the field does not move; and the game's own dim of the room (it scales the
+    room's palettes down while a menu is open) fades out over ui_preview_fade
+    seconds (the field's brightness matches the one in play: the palettes
+    back, the picture's middle band within a few percent; 0 seconds: at once)
+    and back in on release
   - Triangle on a page closes the menu
   - the game's own options (vs_main_settings) and the card are byte for byte
     what they were
@@ -103,6 +107,9 @@ def main():
     game = launch_at("save_room", card=card, log=out / "game.log", extra_env=env)
     try:
         game.call("ui_menu", modern=False)  # the game's own menus
+        game.run(120)
+        play_image = capture(game, out / "play")[1]  # (the field in play, before any menu)
+        play_clut = room_palette(game)
 
         def opt():
             return game.call("options")["classic"]
@@ -298,12 +305,60 @@ def main():
                 break
             game.run(2)
         o = wait("page")
+        for _ in range(60):  # (the room's dim fading back in takes its 0.2 s)
+            if (opt().get("peek_level") or 0) <= 0:
+                break
+            game.run(2)
         back_image = capture(game, out / "peek-off")[1]
         check(not o["peek"] and row(o, "emissive")["value"] == before
               and float(np.abs(back_image - page_image).mean()) < 1.0,
               f"released: the menu exactly as before (mean difference "
               f"{np.abs(back_image - page_image).mean():.2f}, {row(o, 'emissive')['value']})")
         check(game.state()["player"] == player, "the field did not move during the preview (the menu holds it)")
+        # ---- the preview shows the field as in play: the room's own menu dim fades out and back ----
+        menu_clut = room_palette(game)
+        check(menu_clut < 0.8 * play_clut,
+              f"the game dims the room's palettes while the menu is open ({menu_clut / play_clut:.2f} of the field in play)")
+
+        def level():
+            v = opt().get("peek_level")
+            return -1.0 if v is None else float(v)
+
+        game.call("input", buttons=["square"], vsyncs=70)
+        rise = []
+        for _ in range(14):
+            game.run(2)
+            rise.append(level())
+        check(rise[0] < 0.6 and all(b >= a for a, b in zip(rise, rise[1:])) and rise[-1] >= 0.999 and 0 < rise[3] < 1,
+              f"Square held: the dim fades out over about 0.2 s (levels every 2 vsyncs {[round(v, 2) for v in rise]})")
+        held_clut = room_palette(game)
+        peek_play = capture(game, out / "peek-play")[1]
+        H, W = play_image.shape[:2]
+        band = (slice(int(H * 0.22), int(H * 0.62)), slice(int(W * 0.05), int(W * 0.95)))  # (the HUD and the readout lie outside)
+        ratio = float(peek_play[band].mean() / play_image[band].mean())
+        check(held_clut > 0.97 * play_clut and abs(ratio - 1.0) < 0.08,
+              f"held: the room's palettes back ({held_clut / play_clut:.3f} of the field in play) and the picture as bright as in "
+              f"play (the middle band {ratio:.3f} of it, mean difference "
+              f"{float(np.abs(peek_play[band] - play_image[band]).mean()):.2f})")
+        fall = []
+        for _ in range(60):  # the hold ends
+            game.run(2)
+            fall.append(level())
+            if len(fall) > 8 and not opt()["peek"] and fall[-1] <= 0.0:
+                break
+        check(fall[-1] <= 0.0 and any(0.05 < v < 0.95 for v in fall),
+              f"released: the dim fades back in ({[round(v, 2) for v in fall if v > 0][:10]} ...)")
+        check(room_palette(game) < 0.8 * play_clut, "released: the room's palettes dimmed again, as the menu has them")
+        default_fade = float(game.call("settings", get="ui_preview_fade")["line"].split()[-1])
+        game.call("settings", apply="ui_preview_fade 0")
+        game.call("input", buttons=["square"], vsyncs=20)
+        game.run(4)
+        check(level() >= 0.999 and room_palette(game) > 0.97 * play_clut,
+              f"ui_preview_fade 0: the dim is out at once (level {level()})")
+        game.run(40)
+        game.call("settings", apply="ui_preview_fade 0.2")
+        check(abs(default_fade - 0.2) < 1e-6, f"ui_preview_fade is a setting, 0.2 s by default ({default_fade})")
+        o = wait("page")
         press("cross")
         wait("list")
 
@@ -409,6 +464,14 @@ def info_layout(game, work, check, shape):
     side = image[vy + int(224 * unit):vy + vh, vx + vw - int(3 * unit):vx + vw]
     check(float(max(bottom.max(), side.max())) <= 6, f"{shape}: the band is black across the view's last rows and right side "
           f"(max {float(max(bottom.max(), side.max())):.0f})")
+
+
+def room_palette(game):
+    """The sum of the room's three palettes (VRAM x 768..1023, y 224..226) as the renderer holds them: the game's dim of the room
+    (a menu open) scales them down."""
+    import struct
+    words = struct.unpack("<768H", bytes.fromhex(game.call("texmem", x=768, y=224, w=256, h=3)["hex"]))
+    return float(sum((w & 31) + (w >> 5 & 31) + (w >> 10 & 31) for w in words))
 
 
 def capture(game, path):

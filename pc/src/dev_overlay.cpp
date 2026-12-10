@@ -1125,6 +1125,11 @@ static void graphics_panel()
         }
         extern int pc_menu_slide; /* gpu_hw.c */
         extern float pc_menu_end_fade, pc_menu_end_fade_length; /* gpu_hw.c */
+        ImGui::SliderFloat("Option preview: dim fade", &pc_ui_preview_fade, 0.0f, 2.0f, "%.2f s");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Holding Square on an Option row that offers a preview fades the room's own menu dim (the game scales\n"
+                              "its palettes down while a menu is open) out over this long, and back in on release. 0: at once.\n"
+                              "Settings key ui_preview_fade; RPC settings {apply: \"ui_preview_fade 0.5\"}.");
         ImGui::SliderFloat("Menu list end rows: fade", &pc_menu_end_fade, 0.0f, 1.0f, "%.2f");
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("The top and bottom row of a menu list that goes on fade out toward the list's edge: the row is drawn\n"

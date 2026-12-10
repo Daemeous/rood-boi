@@ -7987,6 +7987,12 @@ extern _clutState_t _clutState;
  * Target selection freezes platforms too, including behind a CAUTION box. */
 extern int vs_field_isInteractionPaused;
 static unsigned roomRestoreSlots __attribute__((section(".data.rood_host")));
+/* Room slots (bits 0..2) the command-menu dim (mode 13: the palette at three quarters, less a little) holds now, and how far the
+ * Option pages' preview has faded it out (option_peek.h): the commit shows the base palette that far. */
+static unsigned roomDimSlots __attribute__((section(".data.rood_host")));
+static float peekRoomLevel __attribute__((section(".data.rood_host")));
+static u_short peekRoomClut[14][256] __attribute__((section(".data.rood_host")));
+extern float pc_option_peek_level(void) __attribute__((weak));
 #endif
 extern int D_8005DBF4[5][6];
 extern int vs_main_saveGameClearData;
@@ -10755,6 +10761,9 @@ void vs_main_loadClutTransition(
     int duration, int slot, u_short* sourceClut, int clutOffset)
 {
     if (_clutState.active != 0) {
+#ifdef ROOD_PC
+        roomDimSlots &= ~(1u << slot);
+#endif
         _loadClutTransition(duration, slot, sourceClut + (clutOffset * 16));
         _clutState.uploadPending = 1;
     }
@@ -10804,6 +10813,7 @@ static void _transformClutSlot(
     if ((unsigned)slot < 3) {
         unsigned bit = 1u << slot;
         roomRestoreSlots &= ~bit;
+        roomDimSlots = mode == 13 ? roomDimSlots | bit : roomDimSlots & ~bit;
         if (mode == 8 && duration && vs_field_isInteractionPaused
             && _clutState.slots[slot].animState.transitionMode == 13)
             roomRestoreSlots |= bit;
@@ -11702,6 +11712,9 @@ void vs_main_loadClut(u_short const* img, u_int slot, u_int colorOffset, u_int c
 
     if (_clutState.slots[slot].locked == 0) {
         _clutState.slots[slot].animState.active = 0;
+#ifdef ROOD_PC
+        roomDimSlots &= ~(1u << slot);
+#endif
         for (i = 0; i < count; ++i) {
             px = img[i];
             dst = &_clutState.slots[slot].colorInfo[colorOffset + i];
@@ -11841,13 +11854,40 @@ void vs_render_captureRoomBackgroundColors(void)
 void vs_main_commitClut(void)
 {
     RECT rect;
+#ifdef ROOD_PC
+    float level = pc_option_peek_level ? pc_option_peek_level() : 0.0f;
+    if (roomDimSlots == 0)
+        level = 0.0f; /* (nothing dimmed: the room is as in play) */
+    if (level != peekRoomLevel) { /* the preview fading the room's dim out or back in: a new palette this frame */
+        peekRoomLevel = level;
+        _clutState.uploadPending = 1;
+        roomDimUpload = 1;
+    }
+#endif
 
     if (_clutState.uploadPending != 0) {
         setRECT(&rect, 768, 224, 256, 14);
 #ifdef ROOD_PC
         pc_upload_role role = roomDimUpload ? PC_UPLOAD_ROOM_DIM : PC_UPLOAD_TEXTURE;
+        const u_short* palettes = _clutBuffer[0];
         roomDimUpload = 0;
-        pc_surface_upload(&rect, _clutBuffer[0], role);
+        if (peekRoomLevel > 0.0f) { /* each dimmed channel that far back to the base palette (what the game's own restore goes to) */
+            memcpy(peekRoomClut, _clutBuffer, sizeof peekRoomClut);
+            for (int s = 0; s < 3; s++) {
+                if (!(roomDimSlots & (1u << s)))
+                    continue;
+                for (int i = 0; i < 256; i++) {
+                    unsigned dim = _clutBuffer[s][i], base = _clutState.slots[s].clutBase[i], out = dim & 0x8000;
+                    for (int shift = 0; shift < 15; shift += 5) {
+                        float d = (float)((dim >> shift) & 31), b = (float)((base >> shift) & 31);
+                        out |= (unsigned)(d + (b - d) * peekRoomLevel + 0.5f) << shift;
+                    }
+                    peekRoomClut[s][i] = (u_short)out;
+                }
+            }
+            palettes = peekRoomClut[0];
+        }
+        pc_surface_upload(&rect, palettes, role);
 #else
         pc_texture_upload(&rect, (u_long*)_clutBuffer[0]);
 #endif

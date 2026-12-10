@@ -1376,7 +1376,8 @@ int pc_options_json(char* out, int size)
         PUT("%s", i > help.shown * help.per_box ? "," : "");
         TEXT_(line);
     }
-    PUT("],\"peek\":%s,\"info\":", pc_option_peek_active() ? "true" : "false");
+    PUT("],\"peek\":%s,\"peek_level\":%.3f,\"info\":", pc_option_peek_active() ? "true" : "false",
+        pc_option_peek_shown());
     TEXT_(S.state != S_NONE ? S.info_key : "");
     PUT("}");
 #undef PUT

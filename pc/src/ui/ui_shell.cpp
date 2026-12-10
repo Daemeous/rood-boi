@@ -670,6 +670,7 @@ int sys_clamp()
 // The Option pages' preview (option_peek.h): weak, the probes run without it.
 extern "C" void pc_option_peek(int on, const char* label, const char* value) __attribute__((weak));
 extern "C" int pc_option_peek_active(void) __attribute__((weak));
+extern "C" float pc_option_peek_shown(void) __attribute__((weak));
 extern "C" unsigned pc_ui_menu_held(void) __attribute__((weak)); // menu_bridge.c
 void peek(bool on, const pc_ui_setting_row* r = nullptr)
 {
@@ -955,8 +956,9 @@ void system_json(std::string& j)
             j += ",\"preview\":true";
         j += "}";
     }
-    std::snprintf(buf, sizeof buf, "],\"peek\":%s,\"capture\":\"%s\",\"dirty\":%s,\"saves\":%d,",
-        pc_option_peek_active && pc_option_peek_active() ? "true" : "false", capture_row_id(),
+    std::snprintf(buf, sizeof buf, "],\"peek\":%s,\"peek_level\":%.3f,\"capture\":\"%s\",\"dirty\":%s,\"saves\":%d,",
+        pc_option_peek_active && pc_option_peek_active() ? "true" : "false", pc_option_peek_shown ? pc_option_peek_shown() : 0.0f,
+        capture_row_id(),
         pc_ui_settings_dirty() ? "true" : "false", pc_ui_settings_saves());
     j += buf;
     double quiet, quiet_before;
