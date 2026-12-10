@@ -38,7 +38,7 @@ static int fast;
 /* Fast-forward while held: ` (backtick) or L3 + R3 (boot_gamepad.c). The game
  * runs unpaced, as with --fast; audio drops what it cannot play. */
 static int fast_forward_key;
-static int fast_forward_held(void) { return (focused && fast_forward_key) || pc_controller_fast_forward(); }
+static int fast_forward_held(void) { return focused && (fast_forward_key || pc_controller_fast_forward()); }
 /* Battle charging skip (charge_skip.c): the vsyncs of a skipped wind-up
  * that still run (its effect's loading) are not presented and not paced.
  * The sound is not tied to them: the audio thread keeps its own clock. */
@@ -289,6 +289,7 @@ void pc_window_sample_pad(void)
     }
     pc_controller_rumble(pad->smallMotor, pad->largeMotor);
 }
+static unsigned pad_swallow; /* pad buttons held across a focus loss (bits of pc_controller_buttons) */
 unsigned pc_window_buttons(void)
 {
     if (photo_blind()) {
@@ -298,9 +299,11 @@ unsigned pc_window_buttons(void)
     /* Developer RPC input (dev_rpc.c) applies even while unfocused. */
     unsigned keys = buttons | (pc_camera_stick_keys && (camera_keys & 16) ? 1u << 10 : 0);
     unsigned pad = capture_filter(NULL) ? 0 : pc_controller_buttons(); /* a binding capture takes the pad */
-    /* The gamepad's buttons count whatever window has the focus (SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS); the keys
-     * only while this window has it. */
-    unsigned result = pc_input_buttons((focused ? keys : 0) | pad, pc_rpc_buttons());
+    /* A pad button held while the focus was away is not the game's until it is let go (the press it began with came
+     * before the pause). */
+    pad_swallow &= pad;
+    pad &= ~pad_swallow;
+    unsigned result = pc_input_buttons(focused ? keys | pad : 0, pc_rpc_buttons());
     if (&pc_photo_input_swallowed)
         result &= ~pc_photo_input_swallowed; /* the photo mode's safety took it (photo.cpp) */
     if (pc_button_roles_buttons)
@@ -311,11 +314,11 @@ unsigned pc_window_buttons(void)
 /* The camera's stick: the gamepad's right stick and the keys (focused). */
 int pc_window_stick(float out[2])
 {
-    int valid = !photo_blind();
+    int valid = focused && !photo_blind();
     out[0] = out[1] = 0;
     if (valid) {
         pc_controller_right_stick(out);
-        if (focused && pc_camera_stick_keys) {
+        if (pc_camera_stick_keys) {
             out[0] += (camera_keys & 2 ? 1.0f : 0) - (camera_keys & 1 ? 1.0f : 0);
             out[1] += (camera_keys & 8 ? 1.0f : 0) - (camera_keys & 4 ? 1.0f : 0);
         }
@@ -442,16 +445,59 @@ int pc_cursor_state_json(char* out, int size) { return pc_cursor_json(out, size,
  * platform has sent a focus event at all: a display without a window manager (the tests' Xvfb) never does, and the
  * window counts as focused there. */
 static int focus_events_seen;
+static int test_focus = -1; /* pc_window_test_focus: the focus a test says the window has (-1: the real one) */
+/* The focus went away: nothing held on the keyboard stays held, and the pad's held buttons are not the game's until
+ * they are let go. */
+static void focus_lost(void)
+{
+    buttons = camera_keys = travel_key = fast_forward_key = 0;
+    pad_swallow = ~0u;
+    focused = 0;
+}
 static void focus_recheck(void)
 {
     if (!focus_events_seen)
         return;
-    int real = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+    int real = test_focus >= 0 ? test_focus : (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
     if (real == focused)
         return;
     if (!real)
-        buttons = camera_keys = travel_key = 0;
-    focused = real;
+        focus_lost();
+    else
+        focused = 1;
+}
+/* A test or benchmark window (ROOD_WINDOW_NOFOCUS; rood_rpc.py Game.launch window=True sets it) is deliberately never
+ * focused. */
+static int nofocus_window(void)
+{
+    const char* value = getenv("ROOD_WINDOW_NOFOCUS");
+    return value && *value && strcmp(value, "0");
+}
+extern int pc_pause_unfocused __attribute__((weak)); /* project_settings.cpp: settings key pause_unfocused */
+/* Whether the game is held: its window has lost the focus (and pause_unfocused is on). dev_rpc.c holds the game at
+ * its vsync boundary while this is 1, the window still presenting the last frame and serving events and the RPC.
+ * Never for a test or benchmark window, or where the platform sends no focus events (a bare Xvfb). */
+int pc_window_focus_hold(void)
+{
+    return window && !focused && &pc_pause_unfocused && pc_pause_unfocused && !nofocus_window();
+}
+/* RPC focus {focused}: a test's stand-in for the compositor moving the focus (the same events, the same path); -1
+ * gives it back to the window's real focus. */
+void pc_window_test_focus(int state)
+{
+    if (!window)
+        return;
+    test_focus = state;
+    if (state < 0) { /* back to the platform's word: none yet, as at the start */
+        focus_events_seen = 0;
+        focused = 1;
+        return;
+    }
+    focus_events_seen = 1;
+    SDL_Event e = { 0 };
+    e.type = state ? SDL_EVENT_WINDOW_FOCUS_GAINED : SDL_EVENT_WINDOW_FOCUS_LOST;
+    e.window.windowID = SDL_GetWindowID(window);
+    SDL_PushEvent(&e);
 }
 void pc_window_poll_events(void)
 {
@@ -491,9 +537,7 @@ void pc_window_poll_events(void)
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             focus_events_seen = 1;
-            buttons = camera_keys = 0;
-            travel_key = 0;
-            focused = 0;
+            focus_lost();
             break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             focus_events_seen = 1;
@@ -514,6 +558,8 @@ void pc_window_poll_events(void)
 #endif
             break;
         case SDL_EVENT_KEY_DOWN:
+            if (!focused)
+                break; /* a key that reached the window while it had no focus (a press racing the focus away) is not the game's */
             /* The save state actions bound to it (savestate_slots.c; it may share a PS1 button). */
             if (pc_savestate_actions && !event.key.repeat)
                 pc_savestate_actions(pc_keyboard_state_actions(event.key.key));
@@ -1344,7 +1390,7 @@ void pc_window_place(SDL_PropertiesID props, int width, int height)
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height);
     /* A test or benchmark window (rood_rpc.py Game.launch window=True sets this) never takes the keyboard focus from the
      * game someone is playing; its input is the RPC's. */
-    if (getenv("ROOD_WINDOW_NOFOCUS"))
+    if (nofocus_window())
         SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FOCUSABLE_BOOLEAN, false);
 }
 extern void pc_ui_settings_touch(void) __attribute__((weak)); /* ui_settings.cpp: something to save */
@@ -1611,6 +1657,6 @@ int pc_window_inject_pad(const char* name, int down)
  * or pad element (taken out of that frame when it fires). */
 int pc_window_travel_held(void)
 {
-    return (focused && travel_key) || (!capture_filter(NULL) && pc_controller_travel());
+    return focused && (travel_key || (!capture_filter(NULL) && pc_controller_travel()));
 }
 unsigned pc_window_travel_shared(void) { return pc_bind_shared_bits(PC_BIND_TRAVEL); }

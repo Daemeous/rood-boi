@@ -1067,6 +1067,15 @@ static void graphics_panel()
                 ImGui::SetTooltip("Vsyncs from a file's turn in the load queue to its being loaded: 2 is the original (menus, effects,\n"
                                   "spawns wait that long per file); 0 loads at the request. Settings key load_frames.");
         }
+        {
+            extern int pc_pause_unfocused; /* project_settings.cpp */
+            bool pause_unfocused = pc_pause_unfocused != 0;
+            if (ImGui::Checkbox("Pause when unfocused", &pause_unfocused))
+                pc_pause_unfocused = pause_unfocused;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("The game stands still, its sound stopped, while its window does not have the focus.\n"
+                                  "Settings key pause_unfocused. Test windows (ROOD_WINDOW_NOFOCUS) never pause.");
+        }
         ImGui::Checkbox("Log disc reads", &pc_disc_log_reads);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Log each asset read to stderr. Settings key disc_log_reads.");

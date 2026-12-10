@@ -401,6 +401,9 @@ def suites(args, mode="egl"):
                    "Windows build under Wine when installed"),
         Suite("window_smoke", [PY, str(TESTS / "window_smoke.py")], 180, binary="rood_boot",
               note="X11 events on Xvfb"),
+        Suite("focus_pause_smoke", [PY, str(TESTS / "focus_pause_smoke.py")], 300,
+              note="a window told it lost the focus holds the game (vsync and battle frame stand, still presenting; "
+                   "no key reaches it) and runs on from the same vsync; pause_unfocused 0 and test windows never hold"),
         Suite("opening_smoke", [PY, str(TESTS / "opening_smoke.py")], 120),
         Suite("scene_smoke", [PY, str(TESTS / "scene_smoke.py")], 300,
               note="the title's idle cutscene presented: a lit 3D scene and dialogue bubbles in the presented picture"),

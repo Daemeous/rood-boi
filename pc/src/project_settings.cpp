@@ -242,6 +242,7 @@ float pc_load_screen_delay = 0.5f;
 /* load_frames N (default 2): the load queue's latency in vsyncs (main.c: from a file's being first in line to its being Loaded; 2 is the original
  * queue, 0 loads at the request). The game's waits for loads, and so what moves when, follow it. */
 extern "C" int pc_load_frames = 2;
+extern "C" int pc_pause_unfocused = 1; /* the game stands still while its window has lost the focus (boot_window.c, dev_rpc.c) */
 extern "C" {
 bool pc_disc_log_reads = false;
 }
@@ -508,6 +509,7 @@ struct Entry {
 const Entry entries[] = {
     I("internal_resolution_hold", pc_hw_scale_hold), /* presents a lower need must hold before the targets shrink */
     I("filter", pc_gl_filter),
+    I("pause_unfocused", pc_pause_unfocused), /* 1 (default): the game holds, its sound stopped, while the window has lost the focus; 0 runs on */
     I("movie_filter", pc_movie_filter),
     B("disc_log_reads", pc_disc_log_reads),
     I("aspect", pc_gl_aspect),

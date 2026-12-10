@@ -21,6 +21,11 @@
  *   reload {target}             reload engine (default) or zig at the next vsync
  *   owner {subsystem, owner}     list ownership routes, or set original|owned|shadow
  *   pause {paused}               stop (or resume) the game at vsync boundaries
+ *   focus {focused}              a test's stand-in for the compositor: the window has (true) or has lost (false)
+ *                                the input focus, through the same events; focused: null gives it back to the
+ *                                platform. A window without the focus holds the game (settings key
+ *                                pause_unfocused; status focus_hold) unless it is a test window
+ *                                (ROOD_WINDOW_NOFOCUS)
  *   step {vsyncs}                run N vsyncs, then pause again (not while a
  *                                plugin's photo mode pause holds the game)
  *   photo {game2d_slots,         photo mode state (photo.cpp): phase, owners, renders,
@@ -1087,6 +1092,7 @@ static void fail(int fd, const char* id, int code, const char* message)
 /* ---- methods ---- */
 
 unsigned pc_rpc_buttons(void);
+static int focus_holding(void);
 static void status_json(char* out, size_t size)
 {
     extern int pc_display_masked __attribute__((weak)); /* vs_main_setDisplayOn(0) */
@@ -1101,11 +1107,11 @@ static void status_json(char* out, size_t size)
     snprintf(out, size,
         "{\"vsync\":%u,\"battle_frame\":%u,\"paused\":%s,\"step_budget\":%ld,\"buttons\":%u,"
         "\"display_masked\":%s,\"presents\":%u,\"window_presents\":%u,\"device_lost\":%s,"
-        "\"polls\":{\"files\":%u,\"plugins\":%u,\"theme\":%u}}",
+        "\"focus_hold\":%s,\"polls\":{\"files\":%u,\"plugins\":%u,\"theme\":%u}}",
         pc_vsync_count(), pc_battle_frame_count(), paused ? "true" : "false", step_budget,
         pc_rpc_buttons(), &pc_display_masked && pc_display_masked ? "true" : "false",
         &pc_presents ? pc_presents : 0u, &pc_window_presents ? pc_window_presents : 0u,
-        pc_vk_device_lost && pc_vk_device_lost() ? "true" : "false", &pc_file_polls ? pc_file_polls : 0u,
+        pc_vk_device_lost && pc_vk_device_lost() ? "true" : "false", focus_holding() ? "true" : "false", &pc_file_polls ? pc_file_polls : 0u,
         &pc_lua_file_polls ? pc_lua_file_polls : 0u, &pc_ui_theme_checks ? pc_ui_theme_checks : 0u);
 }
 /* Deferred "wait" replies: owed once the step is over (paused, no budget)
@@ -1655,6 +1661,18 @@ static void handle_method(int fd, const char* request)
         paused = value;
         step_budget = 0;
         reply(fd, id, paused ? "{\"paused\":true}" : "{\"paused\":false}");
+    } else if (!strcmp(method, "focus")) {
+        extern void pc_window_test_focus(int) __attribute__((weak));
+        int value = -1;
+        const char* member_value = params ? member(params, "focused") : NULL;
+        if (member_value && strncmp(skip(member_value), "null", 4))
+            bool_value(member_value, &value);
+        if (!pc_window_test_focus) {
+            fail(fd, id, -32000, "no window");
+            return;
+        }
+        pc_window_test_focus(value);
+        reply(fd, id, "{}");
     } else if (!strcmp(method, "step")) {
         if (!params || !number_value(member(params, "vsyncs"), &n) || n < 1 || n > 100000) {
             fail(fd, id, -32602, "step needs vsyncs 1..100000");
@@ -5996,6 +6014,23 @@ int pc_rpc_is_paused(void) { return paused && step_budget == 0; }
 extern void pc_photo_poll(void) __attribute__((weak));
 extern int pc_photo_holding(void) __attribute__((weak));
 static int photo_holding(void) { return pc_photo_holding && pc_photo_holding(); }
+/* The window lost the focus (pause_unfocused, boot_window.c): the game is held like the photo mode holds it, and its
+ * sound stopped (the audio thread's output is silence and its slices stop, so the SPU stands where it was; a game
+ * whose sound the field clocks stops with its vsyncs). The photo mode keeps its own say over the sound while it holds. */
+extern int pc_window_focus_hold(void) __attribute__((weak));
+extern void pc_audio_pause(int on) __attribute__((weak));
+static int focus_holding(void) { return pc_window_focus_hold && pc_window_focus_hold(); }
+static int host_holding(void) { return photo_holding() || focus_holding(); }
+static int focus_sound_stopped;
+static void focus_sound(void)
+{
+    int stop = focus_holding() && !photo_holding();
+    if (stop == focus_sound_stopped || !pc_audio_pause)
+        return;
+    focus_sound_stopped = stop;
+    if (stop || !photo_holding())
+        pc_audio_pause(stop);
+}
 
 /* Called once per vsync from pc_tick, before the frame is presented. While
  * paused it keeps the window (and overlay) live and serves requests. */
@@ -6061,7 +6096,7 @@ static void poll_requests(void)
         pc_savestate_poll();
     if (pc_take_vsync)
         pc_take_vsync(); /* the cutscene player's take: its log, its marks, a go-to (may rewind) */
-    if (paused && step_budget > 0 && !photo_holding()) {
+    if (paused && step_budget > 0 && !host_holding()) {
         --step_budget;
         return;
     }
@@ -6072,12 +6107,14 @@ static void poll_requests(void)
      * settings); a request is served as soon as it arrives instead of
      * after a fixed 16 ms sleep. */
     long long next_redraw = 0;
-    while ((paused && step_budget == 0) || photo_holding()) {
+    while ((paused && step_budget == 0) || host_holding()) {
         extern int pc_present_burst __attribute__((weak));
-        if (photo_holding() && step_budget) {
-            /* A plugin's photo mode pause wins: steps asked for meanwhile do not run (the game's
-             * vsync stays; a step's wait returns at once). */
-            fprintf(stderr, "[rpc] step of %ld vsyncs dropped: a photo mode pause holds the game\n", step_budget);
+        focus_sound();
+        if (host_holding() && step_budget) {
+            /* A plugin's photo mode pause (or a window without the focus) wins: steps asked for meanwhile do not run
+             * (the game's vsync stays; a step's wait returns at once). */
+            fprintf(stderr, "[rpc] step of %ld vsyncs dropped: a %s holds the game\n", step_budget,
+                photo_holding() ? "photo mode pause" : "window without the focus");
             step_budget = 0;
             serve_waiters();
         }
@@ -6121,6 +6158,7 @@ static void poll_requests(void)
         if (pc_photo_poll)
             pc_photo_poll();
     }
+    focus_sound();
     if (paused && step_budget > 0)
         --step_budget;
 }
