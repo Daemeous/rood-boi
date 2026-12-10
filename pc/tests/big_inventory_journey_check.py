@@ -43,7 +43,7 @@ ORDER = {"weapons": (0, 16), "blades": (16, 32), "grips": (48, 32), "shields": (
 ORDER_BYTES = 288
 TAIL = [1, 1, 1, 0, 1, 0]  # weapon, blade, grip, shield, armor, gem
 CATEGORIES = ("weapons", "blades", "grips", "shields", "armor", "gems", "misc")
-SAVE = "BASLUS-01040VAG2"
+SAVE = "BASLUS-01040VAG2"  # the file the first save made (the NEW row takes the first free number): set after it
 
 
 def storage_counts(path):
@@ -65,13 +65,13 @@ def continue_game(saves, log):
     return g
 
 
-def save_file2(s, g, stuck):
-    """Saves over file 2 of slot 1 by the original Data menu (MENU7)."""
+def save_file2(s, g, stuck, row):
+    """Saves a file of slot 1 by the original Data menu (MENU7). The save list is a NEW row (the next free file)
+    first, then the saves newest first: `row` 0 makes a new file, 1 is the newest (that file once saved)."""
     s.open_data()
     w0 = s.writes()
     s.chooser(0)
-    s.card_rows(1)
-    s.file_rows(1)
+    s.file_rows(row)
     s.confirm_pad()
     g.run(60)
     if s.writes() == w0:  # file 2 holds a save: "Overwrite the file?" (No by default): Yes
@@ -180,11 +180,14 @@ def main():
             if args.dismiss:
                 g.press("triangle", vsyncs=3, settle=40)
                 g.run(60)
-            save_file2(s, g, out / "save-stuck.ppm")
+            save_file2(s, g, out / "save-stuck.ppm", 0)
             after = g.call("resident")["counts"]
             check(after == before, f"the save left the journey's container as it was ({before} -> {after})")
             now = g.data("vs_main_inventory", BAG_BYTES)
             check(now[WEAPONS + ws * W_REC:WEAPONS + ws * W_REC + 12] == wrec[:12], "the bag kept its second half")
+            global SAVE
+            SAVE = max((g.save_dir / "slot1").glob("BASLUS-01040VAG*.json"), key=lambda f: f.stat().st_mtime).stem
+            print(f"the save made {SAVE}")
             saved = out / "saved"
             saved_files(g.save_dir / "slot1", before, check, "")
             shutil.copytree(g.save_dir, saved)
@@ -218,7 +221,7 @@ def main():
                 g.press("triangle", vsyncs=3, settle=40)
                 g.run(60)
             s = menu7_driver(g, "again", out, modern=False)
-            save_file2(s, g, out / "again-save-stuck.ppm")
+            save_file2(s, g, out / "again-save-stuck.ppm", 1)
             check(g.call("resident")["counts"] == before, "again: the save left the journey's container as it was")
             saved_files(again / "slot1", before, check, "again: ")
         finally:
