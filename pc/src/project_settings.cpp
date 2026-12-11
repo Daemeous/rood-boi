@@ -564,6 +564,8 @@ const Entry entries[] = {
     F("hud_figure_saturation", pc_hud_figure_saturation),
     F("hud_figure_brightness", pc_hud_figure_brightness),
     F("hud_figure_edge", pc_hud_figure_edge),
+    F("hud_figure_outline", pc_hud_figure_outline),
+    FN("hud_figure_outline_color", pc_hud_figure_outline_color, 3),
     F("hud_figure_hem", pc_hud_figure_hem),
     FN("hud_figure_color_critical", pc_hud_figure_colors[0], 3),
     FN("hud_figure_color_damaged", pc_hud_figure_colors[1], 3),

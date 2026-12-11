@@ -13,6 +13,8 @@ One game on Vulkan from the save_room checkpoint, the classic look (ui_menus 0),
   - the toggle, live both ways with no restart: sprite -> model -> sprite shows the same sprite pixels as before, the model's differ;
   - hud_figure auto follows ui_menus (model with the modern menus on, sprites off);
   - one limb changed: only its part's pixels change; body Good with legs Excellent: the skirt's hem splits the same on both sides;
+  - the outline (hud_figure_outline, _outline_color): on, it adds pixels of its colour in a ring just outside the silhouette and leaves the interior
+    unchanged; off again, the picture is the earlier one; the sprites are the same with it on; the ring fades with the screen (none on the black);
   - a screen fade (a room change), the same one in both modes, image for image (the table is kept in <out>/fade_frames.txt): the model
     is never lighter than the sprites (a fade step at most), dimmer on a partly faded image, and gone on the black picture.
 Pictures are kept in <out>."""
@@ -80,6 +82,10 @@ def median_hue(values):
     return float(np.rad2deg(np.arctan2(np.sin(ang).mean(), np.cos(ang).mean())) % 360)
 
 
+def window_height(window):
+    return int(window.split("x")[1])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(default_save()))
@@ -99,7 +105,7 @@ def run(out, card, window):
     from checkpoints import launch_at
     import present_steps as ps
     settings = out / "settings.cfg"
-    settings.write_text("aspect 16:9\nui_menus 0\nui_text font\ninterpolate 0\naa off\nhud_figure sprite\n")
+    settings.write_text("aspect 16:9\nui_menus 0\nui_text font\ninterpolate 0\naa off\nhud_figure sprite\nhud_figure_outline 0\n")
     env = {"ROOD_SETTINGS": str(settings), "ROOD_WINDOW": window}
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env=env)
     ashley = "vs_battle_actors[0]->stats"
@@ -226,6 +232,47 @@ def run(out, card, window):
         g.run(30)
         setting("hud_figure model")
 
+        # the outline: magenta (a colour nothing else in the corner has), 1 game pixel, round the silhouette. The earlier pictures were taken with it off.
+        def dilate(mask, r):
+            out_ = mask.copy()
+            for dy in range(-r, r + 1):
+                for dx in range(-r, r + 1):
+                    if dx * dx + dy * dy <= r * r:
+                        out_ |= np.roll(np.roll(mask, dy, axis=0), dx, axis=1)
+            return out_
+
+        def erode(mask, r):
+            return ~dilate(~mask, r)
+
+        plain = box(show([3] * 5, "outline_off"))
+        setting("hud_figure_outline_color 1 0 1")
+        setting("hud_figure_outline 1")
+        ringed = box(show([3] * 5, "outline_on"))
+        diff = np.abs(ringed.astype(int) - plain.astype(int)).max(axis=2) > 12
+        figure = figure_pixels(plain)
+        scale = float(window_height(window)) / 240.0
+        reach = int(round(scale)) + 4
+        magenta = (ringed[..., 0] > 100) & (ringed[..., 2] > 100) & (ringed[..., 1] < 0.5 * np.minimum(ringed[..., 0], ringed[..., 2]))
+        check(int(diff.sum()) > 40 and int((magenta & diff).sum()) > 20, f"outline on: a ring of its colour appears ({int(diff.sum())} pixels changed, {int((magenta & diff).sum())} of them the outline's colour)")
+        check(not (diff & erode(figure, 3)).any(), "outline on: the figure's interior is unchanged")
+        check(not (diff & ~dilate(figure, reach)).any(), f"outline on: the ring lies within {reach} pixels of the silhouette (one game pixel is {scale:.1f} window pixels)")
+        setting("hud_figure_outline 3")
+        wide = box(show([3] * 5, "outline_wide"))
+        wdiff = np.abs(wide.astype(int) - plain.astype(int)).max(axis=2) > 12
+        check(int(wdiff.sum()) > int(diff.sum()), f"outline 3 reaches further than 1 ({int(wdiff.sum())} against {int(diff.sum())} pixels changed)")
+        setting("hud_figure_outline 0")
+        off = box(show([3] * 5, "outline_off_again"))
+        check(np.array_equal(off, plain), "outline 0: the picture is the one before (no outline at all)")
+        setting("hud_figure_outline 1")
+        setting("hud_figure sprite")
+        sprites_on = box(show([3] * 5, "outline_sprite_on"))
+        setting("hud_figure_outline 0")
+        sprites_off = box(show([3] * 5, "outline_sprite_off"))
+        check(np.array_equal(sprites_on, sprites_off), "sprite mode: the same pixels with the outline on or off")
+        setting("hud_figure model")
+        setting("hud_figure_outline 1")
+        setting("hud_figure_outline_color 0 0 0")
+
         # a fade: the same room change in both modes, image for image. The figure goes down with the screen as the sprites do and is never lighter than they are
         # (one fade step, 8 of 255, is the model's lead at most), and is gone where the sprites are.
         state = g.state()
@@ -241,10 +288,11 @@ def run(out, card, window):
                     g.store_data(a, struct.pack("<hh", HP[c], 100))
                 g.run(10)
             frames = ps.burst(g, "fade_" + mode, 150, lambda: (g.call("room_goto", zone=state["zone"], room=rooms[0]["room"], enemies=False, scripts=False), g.run(120)), out)
-            return [(frame_picture(f), int(box(f).max())) for f in frames]
+            return [(frame_picture(f), int(box(f).max())) for f in frames], frames
 
-        sprite_rows = fade_rows("sprite")
-        model_rows = fade_rows("model")
+        setting("hud_figure_outline 0") # the figure against the sprites alone: the outline's own fade is checked below
+        sprite_rows, _ = fade_rows("sprite")
+        model_rows, _ = fade_rows("model")
         n = min(len(sprite_rows), len(model_rows))
         pic0 = max(r[0] for r in sprite_rows[:5])
         drift = max(abs(a[0] - b[0]) for a, b in zip(sprite_rows[:n], model_rows[:n])) / max(pic0, 1.0)
@@ -257,6 +305,16 @@ def run(out, card, window):
             partial = [i for i in range(n) if 0.2 * pic0 < sprite_rows[i][0] < 0.8 * pic0 and sprite_rows[i][1] > 20]
             mid = partial[len(partial) // 2] if partial else 0
             check(bool(partial) and 0 < model_rows[mid][1] < 0.9 * max(r[1] for r in model_rows[:5]), f"a partly faded image (the picture at {sprite_rows[mid][0] / pic0:.2f}): the figure is dimmer than at rest and not gone ({model_rows[mid][1]})")
+            # the outline fades with the figure: a magenta one is on the early images and gone from the black ones, and never lighter than the figure's cap
+            setting("hud_figure_outline 1")
+            setting("hud_figure_outline_color 1 0 1")
+            _, frames = fade_rows("model")
+            seen = [int(((c[..., 0] > 100) & (c[..., 2] > 100) & (c[..., 1] < 0.5 * np.minimum(c[..., 0], c[..., 2]))).sum()) for c in (box(f) for f in frames)]
+            lit = [i for i in range(min(n, len(seen))) if sprite_rows[i][0] > 0.95 * pic0]
+            dark = [i for i in range(min(n, len(seen))) if sprite_rows[i][0] < 0.005 * pic0]
+            check(bool(lit) and max(seen[i] for i in lit) > 20, f"fade: the outline shows on the unfaded images ({max(seen[i] for i in lit) if lit else 0} pixels)")
+            check(bool(dark) and all(seen[i] == 0 for i in dark), f"fade: none of the outline on the black picture ({len(dark)} images)")
+            setting("hud_figure_outline_color 0 0 0")
     finally:
         g.close()
     print("FAILED: %d" % len(failures) if failures else "all passed")

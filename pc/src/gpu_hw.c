@@ -8797,20 +8797,23 @@ static void draw_figure(const pc_ui_figure* figure, int narrowing, float picture
                 brightest = tris[t].rgb[i][c] > brightest ? tris[t].rgb[i][c] : brightest;
     if (brightest <= subtract)
         return; /* the fade has taken the whole figure to black: nothing to draw (a black figure still marks its outline in the grade) */
-    for (int t = 0; t < count; ++t) {
-        int xy[6], uv[6] = { 0 }, rgb[9];
-        exact_cover = t >= opaque;
-        if (exact_cover && tris[t].rgb[0][0] <= subtract && tris[t].rgb[0][1] <= subtract && tris[t].rgb[0][2] <= subtract)
-            continue; /* (an edge strip of a colour the fade has taken to black draws nothing) */
-        for (int i = 0; i < 3; ++i) {
-            exact_xy[2 * i] = shown_rect[0] + tris[t].xy[i][0], exact_xy[2 * i + 1] = shown_rect[1] + tris[t].xy[i][1];
-            xy[2 * i] = (int)exact_xy[2 * i], xy[2 * i + 1] = (int)exact_xy[2 * i + 1];
-            uv[2 * i] = tris[t].cover[i];
-            for (int c = 0; c < 3; ++c)
-                rgb[3 * i + c] = tris[t].rgb[i][c] > subtract ? tris[t].rgb[i][c] - subtract : 0;
+    for (int pass = 0; pass < 2; ++pass) /* the outline first, under the figure */
+        for (int t = 0; t < count; ++t) {
+            int xy[6], uv[6] = { 0 }, rgb[9];
+            if (tris[t].outline != (pass == 0))
+                continue;
+            exact_cover = tris[t].soft;
+            if (exact_cover && !tris[t].outline && tris[t].rgb[0][0] <= subtract && tris[t].rgb[0][1] <= subtract && tris[t].rgb[0][2] <= subtract)
+                continue; /* (an edge strip of a colour the fade has taken to black draws nothing; the outline's, black, still darkens what is behind it) */
+            for (int i = 0; i < 3; ++i) {
+                exact_xy[2 * i] = shown_rect[0] + tris[t].xy[i][0], exact_xy[2 * i + 1] = shown_rect[1] + tris[t].xy[i][1];
+                xy[2 * i] = (int)exact_xy[2 * i], xy[2 * i + 1] = (int)exact_xy[2 * i + 1];
+                uv[2 * i] = tris[t].cover[i];
+                for (int c = 0; c < 3; ++c)
+                    rgb[3 * i + c] = tris[t].rgb[i][c] > subtract ? tris[t].rgb[i][c] - subtract : 0;
+            }
+            pc_hw_triangle_apply(xy, uv, rgb, 0x30, 0, 0, 0, shown_rect, 0, 0, &decision);
         }
-        pc_hw_triangle_apply(xy, uv, rgb, 0x30, 0, 0, 0, shown_rect, 0, 0, &decision);
-    }
     exact_cover = saved_cover;
 }
 

@@ -22,6 +22,8 @@ extern float pc_hud_figure_saturation, pc_hud_figure_brightness; /* applied to t
 extern float pc_hud_figure_colors[5][3];  /* >= 0: a condition's colour (0..1), instead of the game's (index = the game's condition: 0 Critical .. 4 Excellent) */
 extern float pc_hud_figure_hem;           /* where the skirt's hem is, a fraction of the model's height from the top: the body above, the legs below */
 extern float pc_hud_figure_edge;          /* the soft edge's width, window pixels (0 hard) */
+extern float pc_hud_figure_outline;       /* the outline around the silhouette: its width in game pixels (0 off) */
+extern float pc_hud_figure_outline_color[3]; /* and its colour (r g b, 0..1; black) */
 
 /* Whether the figure is drawn as the model now: the setting (auto: the modern menus on), the hardware renderer on Vulkan. */
 int pc_hud_figure_native(void);
@@ -33,12 +35,15 @@ typedef struct {
     float xy[3][2];
     unsigned char rgb[3][3];
     short cover[3]; /* the soft edge's triangles: each corner's coverage, 0..256 */
+    unsigned char soft;    /* drawn by its coverage (the soft edge's) */
+    unsigned char outline; /* the outline's, drawn before the figure (under it) */
 } pc_figure_tri;
 /* The renderer's: the model's triangles for the conditions, placed in the box (x scaled by `k`: the view's), back to front, in game pixels: the faces
- * (*opaque of them) and then the soft edge's, along the outer outline, `soft_x` and `soft_y` game pixels wide (0: none). Returns the count (0: none built). */
+ * (*opaque of them), then the soft edge's, along the outer outline, `soft_x` and `soft_y` game pixels wide (0: none), then the outline's (the `outline` ones: a black rim of
+ * pc_hud_figure_outline game pixels round the silhouette, to be drawn first). Returns the count (0: none built). */
 int pc_hud_figure_triangles(const unsigned char status[5], float x, float y, float w, float h, float k, float soft_x, float soft_y, pc_figure_tri* out,
     int max, int* opaque);
-enum { PC_FIGURE_TRIANGLES = 2048 };
+enum { PC_FIGURE_TRIANGLES = 8192 };
 
 #ifdef __cplusplus
 }

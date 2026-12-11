@@ -1018,9 +1018,16 @@ static void graphics_panel()
                     ImGui::SliderFloat("Soft edge", &pc_hud_figure_edge, 0.0f, 4.0f, "%.1f px");
                     ImGui::SameLine();
                     ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Outline", &pc_hud_figure_outline, 0.0f, 4.0f, "%.2f game px");
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("The outline round the figure's silhouette: its width in game pixels (0 off). Settings keys hud_figure_outline, hud_figure_outline_color.");
+                    ImGui::SameLine();
+                    ImGui::ColorEdit3("Outline colour", pc_hud_figure_outline_color, ImGuiColorEditFlags_NoInputs);
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
                     ImGui::SliderFloat("Hem", &pc_hud_figure_hem, 0.4f, 0.9f, "%.2f");
                     if (ImGui::IsItemHovered())
-                        ImGui::SetTooltip("Settings keys hud_figure_pose, _view, _offset, _key, _fill, _fill_color, _rim, _ambient, _wrap, _saturation, _brightness, _edge, _hem, _bones (the limb each bone moves), _color_critical .. _color_excellent.");
+                        ImGui::SetTooltip("Settings keys hud_figure_pose, _view, _offset, _key, _fill, _fill_color, _rim, _ambient, _wrap, _saturation, _brightness, _edge, _outline, _outline_color, _hem, _bones (the limb each bone moves), _color_critical .. _color_excellent.");
                 }
                 extern float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c */
                 ImGui::SetNextItemWidth(120);

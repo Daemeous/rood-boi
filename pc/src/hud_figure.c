@@ -39,6 +39,8 @@ float pc_hud_figure_ambient = 0.30f, pc_hud_figure_wrap = 0.25f;
 float pc_hud_figure_saturation = 1.1f, pc_hud_figure_brightness = 1.0f;
 float pc_hud_figure_colors[5][3] = { { -1, -1, -1 }, { -1, -1, -1 }, { -1, -1, -1 }, { -1, -1, -1 }, { -1, -1, -1 } };
 float pc_hud_figure_edge = 1.0f;
+float pc_hud_figure_outline = 1.0f;
+float pc_hud_figure_outline_color[3] = { 0.0f, 0.0f, 0.0f };
 float pc_hud_figure_hem = 0.66f;
 
 extern int pc_vk_active __attribute__((weak));
@@ -378,6 +380,71 @@ static void direction(const float key[3], float out[3])
     out[0] = sinf(az) * cosf(el), out[1] = -sinf(el), out[2] = -cosf(az) * cosf(el);
 }
 
+/* The outline: every outer edge of the silhouette swept by a disc of the outline's width (a quad outward and a quarter-disc fan at each end, so the corners are
+ * round), opaque in the outline's colour out to that width, then a rim of the soft edge's width fading out. It is drawn first, under the figure, which covers
+ * it inside the silhouette, so it only shows outside. The width is in game pixels of the screen's height; x is the view's k wider. */
+static int outline_triangles(const figure_mesh* m, pc_figure_tri* out, int n, int max, float k, float soft_x, float soft_y)
+{
+    enum { SEGMENTS = 3 };
+    const float w = pc_hud_figure_outline;
+    unsigned char rgb[3];
+    for (int c = 0; c < 3; ++c)
+        rgb[c] = (unsigned char)(clamp01(pc_hud_figure_outline_color[c]) * 255.0f + 0.5f);
+    const int soft = soft_x > 0 && soft_y > 0;
+    const int most = 2 + 2 * SEGMENTS + (soft ? 2 + 4 * SEGMENTS : 0);
+    const int faces = n;
+#define PUSH(P0, P1, P2, C0, C1, C2, S) do { \
+        pc_figure_tri* t_ = &out[n++]; \
+        memcpy(t_->xy[0], (P0), sizeof t_->xy[0]), memcpy(t_->xy[1], (P1), sizeof t_->xy[1]), memcpy(t_->xy[2], (P2), sizeof t_->xy[2]); \
+        for (int i_ = 0; i_ < 3; ++i_) \
+            memcpy(t_->rgb[i_], rgb, 3); \
+        t_->cover[0] = (C0), t_->cover[1] = (C1), t_->cover[2] = (C2), t_->soft = (S), t_->outline = 1; \
+    } while (0)
+    for (int e = 0; e < m->edges && n + most <= max; ++e) {
+        const pc_figure_tri* f = &out[m->edge[e].tri < faces ? m->edge[e].tri : 0];
+        const float* va = f->xy[m->edge[e].a];
+        const float* vb = f->xy[m->edge[e].b];
+        const float nx = m->edge[e].normal[0], ny = m->edge[e].normal[1];
+        float tx = (vb[0] - va[0]) / k, ty = vb[1] - va[1]; /* along the edge, in unnarrowed units */
+        const float len = sqrtf(tx * tx + ty * ty);
+        if (len < 1e-4f)
+            continue;
+        tx /= len, ty /= len;
+        const float rx[2] = { w * k, w * k + soft_x }, ry[2] = { w, w + soft_y }; /* the two rings' reach */
+        /* the quad out from the edge */
+        float qa[2] = { va[0] + nx * rx[0], va[1] + ny * ry[0] }, qb[2] = { vb[0] + nx * rx[0], vb[1] + ny * ry[0] };
+        PUSH(va, vb, qb, 0, 0, 0, 0);
+        PUSH(va, qb, qa, 0, 0, 0, 0);
+        if (soft) {
+            const float sa[2] = { va[0] + nx * rx[1], va[1] + ny * ry[1] }, sb[2] = { vb[0] + nx * rx[1], vb[1] + ny * ry[1] };
+            PUSH(qa, qb, sb, 256, 256, 0, 1);
+            PUSH(qa, sb, sa, 256, 0, 0, 1);
+        }
+        /* a quarter-disc at each end, from the normal round to the edge's own line */
+        for (int end = 0; end < 2; ++end) {
+            const float* v = end ? vb : va;
+            const float sgn = end ? 1.0f : -1.0f;
+            float prev[2][2], now[2][2];
+            for (int j = 0; j <= SEGMENTS; ++j) {
+                const float th = (float)j / SEGMENTS * 1.57079632679f, c = cosf(th), s = sinf(th);
+                const float dx = nx * c + sgn * tx * s, dy = ny * c + sgn * ty * s;
+                for (int r = 0; r < 2; ++r)
+                    now[r][0] = v[0] + dx * rx[r], now[r][1] = v[1] + dy * ry[r];
+                if (j) {
+                    PUSH(v, prev[0], now[0], 0, 0, 0, 0);
+                    if (soft) {
+                        PUSH(prev[0], prev[1], now[1], 256, 0, 0, 1);
+                        PUSH(prev[0], now[1], now[0], 256, 0, 256, 1);
+                    }
+                }
+                memcpy(prev, now, sizeof prev);
+            }
+        }
+    }
+#undef PUSH
+    return n;
+}
+
 int pc_hud_figure_triangles(const unsigned char status[5], float x, float y, float w, float h, float k, float soft_x, float soft_y, pc_figure_tri* out,
     int max, int* opaque)
 {
@@ -414,6 +481,7 @@ int pc_hud_figure_triangles(const unsigned char status[5], float x, float y, flo
     for (int tri = 0; tri < m->count && n < max; ++tri) {
         pc_figure_tri* t = &out[n++];
         memset(t->cover, 0, sizeof t->cover);
+        t->soft = t->outline = 0;
         for (int i = 0; i < 3; ++i) {
             const float* p = m->pos[tri * 3 + i];
             const float* nv = m->normal[tri * 3 + i];
@@ -444,12 +512,14 @@ int pc_hud_figure_triangles(const unsigned char status[5], float x, float y, flo
             memcpy(t->xy[0], f->xy[a], sizeof t->xy[0]), memcpy(t->xy[1], f->xy[b], sizeof t->xy[1]), memcpy(t->xy[2], qb, sizeof qb);
             for (int i = 0; i < 3; ++i)
                 memcpy(t->rgb[i], mean, 3);
-            t->cover[0] = 256, t->cover[1] = 256, t->cover[2] = 0;
+            t->cover[0] = 256, t->cover[1] = 256, t->cover[2] = 0, t->soft = 1, t->outline = 0;
             t = &out[n++];
             memcpy(t->xy[0], f->xy[a], sizeof t->xy[0]), memcpy(t->xy[1], qb, sizeof qb), memcpy(t->xy[2], qa, sizeof qa);
             for (int i = 0; i < 3; ++i)
                 memcpy(t->rgb[i], mean, 3);
-            t->cover[0] = 256, t->cover[1] = 0, t->cover[2] = 0;
+            t->cover[0] = 256, t->cover[1] = 0, t->cover[2] = 0, t->soft = 1, t->outline = 0;
         }
+    if (pc_hud_figure_outline > 0)
+        n = outline_triangles(m, out, n, max, k, soft_x, soft_y);
     return n;
 }
