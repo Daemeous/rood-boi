@@ -65,6 +65,10 @@ extern "C" int pc_container_capacity; /* ui/container_caps.c */
  * step, as its table's pattern goes; 0: it reads the byte after the table there, as the game does, and draws a bright band above
  * the file for two frames (its colour follows the picture behind it). */
 int pc_qol_file_flash_fix = 1;
+/* title_menu_panel 1 (default) | 0: what is behind the title menu's labels. 1 (soft): the original disc's darker panel (the ring's lines and text
+ * dimmed so the labels read), its edges feathered into the backdrop over title_menu_feather game pixels (0..64) so no rectangle shows; 0 (clear): the
+ * plain backdrop, the ring's text running under the labels (TITLE 22C.c _uploadMenuPatch). */
+int pc_title_menu_panel = 1, pc_title_menu_feather = 24;
 #include "save_picture.h"
 /* Its look and timing (weapon_slots.c): qol_weapon_slots_name_ticks, how long
  * a swapped weapon's name stays up (game ticks); qol_weapon_slots_label<N>
@@ -716,6 +720,8 @@ const Entry entries[] = {
     I("qol_weapon_slots", pc_qol_weapon_slots),
     I("container_capacity", pc_container_capacity), /* the storage container: items per category, 1..999 */
     I("qol_file_flash_fix", pc_qol_file_flash_fix),
+    I("title_menu_panel", pc_title_menu_panel),
+    I("title_menu_feather", pc_title_menu_feather),
     /* The picture a save keeps of its room (save_picture.h). */
     I("save_picture", pc_save_picture),
     I("save_picture_ashley", pc_save_picture_ashley),

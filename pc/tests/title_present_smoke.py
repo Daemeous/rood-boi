@@ -15,7 +15,10 @@ held between its frames), the same inputs and the same window:
 - at rest (a burst with no input) the two runs give the same image on every image: nothing is drawn that was not;
 - in 16:9 the 4:3 backdrop keeps its width when the internal resolution follows the window (internal_resolution auto changes the targets' size
   once the view is known: the picture the game loaded into its frame buffer was left spread over the whole view, with the menu's pieces,
-  placed at 4:3, cut into it as dark rectangles).
+  placed at 4:3, cut into it as dark rectangles);
+- the area behind the menu is the backdrop (the title's own erase patch is the backdrop's texels, not a second picture: a darker panel
+  with the ring's lines and text cut off at its edges once sat there): once the menu is in, no pixel of that area is darker than it was
+  before the menu came in.
 
 Game imagery stays in DIR (keep it out of git). SKIP (77) without the pinned test card."""
 import argparse
@@ -158,6 +161,83 @@ def run_backdrop(out, card, hz):
           f"{label}: it is the same width when the resolution follows the window ({auto[0]:.3f}..{auto[1]:.3f} against {fixed[0]:.3f}..{fixed[1]:.3f})")
 
 
+# The menu's erase patch (the game's two 160 x 64 sprites at 176,256 and 176,320 of the 512 x 480 picture, which shows from 8 rows above the draw area's top).
+MENU_BOX = (176, 264, 336, 380)  # x0, y0, x1, y1 of the patch in the picture (the copyright's rows, from 384, left out)
+COPYRIGHT_BOX = (170, 384, 342, 396)  # the top of the copyright line (picture pixels: the rows the patch's lowest ones lie on)
+DARKER = 12  # a channel this much (0..255) darker than the backdrop alone: the menu's labels only ever add light
+
+
+def backdrop_pictures(out, card, hz, window, settings, tag):
+    """The title's picture before the menu's items come in (vsync ~770: the logo and the copyright) and with the menu in (vsync 960)."""
+    os.environ["ROOD_WINDOW"] = window
+    r = PS.Run(out, card, hz, True, checkpoint="developer_end", settings=settings, tag=tag)
+    try:
+        g = r.g
+        g.run(74)  # (the picture and the copyright, held: from vsync ~780 the copyright fades in and the menu's items follow)
+        before = PS.burst(g, "before", 3, lambda: g.run(4), r.dir)[-1]
+        g.run(186)
+        after = PS.burst(g, "after", 3, lambda: g.run(4), r.dir)[-1]
+        for name, frame in (("before", before), ("after", after)):  # (kept for a look: game imagery, not for git)
+            (r.dir / f"{name}.ppm").write_bytes(b"P6\n%d %d\n255\n" % (frame.shape[1], frame.shape[0]) + frame.tobytes())
+        return before, after
+    finally:
+        r.close()
+
+
+def box_blur(plane, k):
+    pad = np.pad(plane, ((k, k), (k, k)), mode="edge")
+    c = pad.cumsum(axis=0).cumsum(axis=1)
+    c = np.pad(c, ((1, 0), (1, 0)))
+    n = 2 * k + 1
+    return (c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n])[:plane.shape[0], :plane.shape[1]] / (n * n)
+
+
+def area_of(before, after, box, ring=0, both=False, level=DARKER, blur=0):
+    """The share of `box` (picture pixels; its `ring` outermost pixels only when `ring`) where `after` differs from `before` by more than DARKER
+    after a blur: only where it is darker, or either way with `both`."""
+    h, w, _ = before.shape
+    sy = h / 480.0
+    scale_x = sy * 4 / 3 * 480 / 512  # window pixels per picture pixel across
+    left = (w - 4 / 3 * h) / 2
+    x0, y0, x1, y1 = box
+    xs, xe = int(left + x0 * scale_x), int(left + x1 * scale_x)
+    ys, ye = int(y0 * sy), int(y1 * sy)
+    k = blur or max(3, round(sy * 4))  # (the picture is not the same to the pixel in both: a box of a few pixels, so only an area's level counts)
+    a, b = (np.stack([box_blur(f[:, :, c].astype(np.float32), k) for c in range(3)], axis=2)[ys:ye, xs:xe] for f in (before, after))
+    d = (a - b).max(axis=2) if not both else np.abs(a - b).max(axis=2)
+    mask = np.ones(d.shape, bool)
+    if ring:  # (the top and the two sides: the box ends above the patch's own bottom, which the copyright's rows cover)
+        r = max(1, round(ring * sy))
+        mask[:] = False
+        mask[:r, :] = True
+        mask[:, :r * 2] = mask[:, -r * 2:] = True
+    return float((d[mask] > level).mean())
+
+
+def run_menu_backdrop(out, card, hz):
+    pad = 4
+    inner = (MENU_BOX[0] + pad, MENU_BOX[1] + pad, MENU_BOX[2] - pad, MENU_BOX[3] - pad)
+    for label, window, settings in (("4:3", "960x720", "internal_resolution auto\n"),
+                                    ("16:9", "1280x720", "widescreen 1\ninternal_resolution auto\n"),
+                                    ("16:9 at 2x", "1280x720", "widescreen 1\ninternal_resolution 2\n")):
+        tag = "title_menu_" + label.replace(":", "").replace(" ", "_")
+        before, after = backdrop_pictures(out, card, hz, window, "title_menu_panel 0\n" + settings, tag)
+        share = area_of(before, after, inner)
+        print(f"  {label}: {share * 100:.2f}% of the menu's area is darker once the menu is in (title_menu_panel 0)", flush=True)
+        check(share < 0.005, f"title ({label}): the area behind the menu is the backdrop ({share * 100:.2f}% of it darker than the backdrop alone)")
+        share = area_of(before, after, COPYRIGHT_BOX, level=40, blur=1)  # (the labels' light may reach its top rows; what the patch once cut off was darker)
+        check(share < 0.02, f"title ({label}): the copyright line is whole ({share * 100:.2f}% of its pixels darker than before the menu came in)")
+    rims = {}
+    for feather in (0, 24):
+        before, after = backdrop_pictures(out, card, hz, "1280x720", f"title_menu_panel 1\ntitle_menu_feather {feather}\nwidescreen 1\ninternal_resolution auto\n", f"title_menu_soft_{feather}")
+        rims[feather] = area_of(before, after, MENU_BOX, ring=10, level=8)  # (the band along the top and the sides, 10 pixels in)
+        middle = area_of(before, after, inner)
+        print(f"  soft panel, feather {feather}: {rims[feather] * 100:.2f}% of the rectangle's outer band is darker, {middle * 100:.1f}% of its inside", flush=True)
+        check(middle > 0.1, f"title (panel, feather {feather}): the original's darker panel is behind the menu ({middle * 100:.1f}% of it darker)")
+    check(rims[0] > 0.02, f"title (panel, feather 0): the panel's edge shows, as the test needs ({rims[0] * 100:.1f}% of its edge band darker)")
+    check(rims[24] < 0.5 * rims[0], f"title (panel, feather 24): its edge is feathered into the backdrop ({rims[24] * 100:.1f}% of its edge band darker against {rims[0] * 100:.1f}% at feather 0)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
@@ -177,6 +257,7 @@ def main():
     for aspect in args.aspects.split(","):
         run(out, args.card, args.hz, aspect)
     run_backdrop(out, args.card, args.hz)
+    run_menu_backdrop(out, args.card, args.hz)
     print("PASS" if not failures else f"FAIL ({len(failures)})")
     return 1 if failures else 0
 

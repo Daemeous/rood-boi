@@ -1110,6 +1110,19 @@ static void graphics_panel()
                 ImGui::SetTooltip("The game stands still, its sound stopped, while its window does not have the focus.\n"
                                   "Settings key pause_unfocused. Test windows (ROOD_WINDOW_NOFOCUS) never pause.");
         }
+        {
+            extern int pc_title_menu_panel, pc_title_menu_feather; /* project_settings.cpp */
+            bool soft = pc_title_menu_panel != 0;
+            if (ImGui::Checkbox("Title menu: dim panel", &soft))
+                pc_title_menu_panel = soft;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Behind the title menu's labels: the original's darker panel (on, soft) or the plain backdrop (off, clear).\n"
+                                  "Read when the menu comes in. Settings key title_menu_panel.");
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderInt("Title menu: panel feather (px)", &pc_title_menu_feather, 0, 64);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("How far the dim panel's edges fade into the backdrop, in game pixels. Settings key title_menu_feather.");
+        }
         ImGui::Checkbox("Log disc reads", &pc_disc_log_reads);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Log each asset read to stderr. Settings key disc_log_reads.");
