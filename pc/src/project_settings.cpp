@@ -241,6 +241,23 @@ extern "C" int pc_present_phases(void)
     int rate = pc_window_display_images ? pc_window_display_images() : 1; /* a game frame is two vsyncs: four phases per image per vsync, the images falling between */
     return rate * 4 < 2 ? 2 : rate * 4 > 16 ? 16 : rate * 4;
 }
+/* interp_ui_modern 0 | 1 (default 1; issue #33, pc/docs/plans/2026-12-01-t2-display-rate.md "Why the modern UI is at 60, not 144"): the
+ * modern menus (ui_menus 1) at the display's rate on Vulkan. The overlay is built once per game field; with this on, the menus are drawn
+ * again, visual only (no input, no requests, no plugin frame), ui_modern_phases times a field at even steps of it, and each image shows
+ * the picture nearest its time. Off (or with frame interpolation off, or on a 60 Hz display) the overlay is the one build as before.
+ * ui_modern_phases 0 (auto: two for each image a vsync can show, at most 8) | 2 .. 8. */
+int pc_interp_ui_modern = 1, pc_ui_modern_phases = 0;
+extern "C" int pc_present_modern_phases(void)
+{
+    if (!(pc_interp_ui_modern && pc_hw_interpolate && &pc_hw_active && pc_hw_active))
+        return 1;
+    int images = pc_window_display_images ? pc_window_display_images() : 1;
+    if (images < 2)
+        return 1;
+    if (pc_ui_modern_phases > 0)
+        return pc_ui_modern_phases;
+    return images * 2 > 8 ? 8 : images * 2;
+}
 /* load_screen auto | always, load_screen_delay (seconds; T9, pc/docs/plans/2026-11-29-t9-disc-assets.md): the NOW LOADING picture and the waits
  * of the load paths (start-up, the restart from play, title into the game, and a room change: no picture there, the screen stays the transition's black). auto (default): the load completes as soon as its work is done
  * (a file is read when asked for; the game's per-vsync countdowns and the fixed waits are not slept through) and the picture appears only
@@ -334,11 +351,19 @@ float pc_qol_fast_travel_scale = 0.5f, pc_qol_fast_travel_prompt_offset_x = -0.0
 /* Modern menus (pc/src/ui, pc/docs/Modern_Menus.md): 0 the game's own
  * menus, 1 the modern shell. Off by default until the screens are verified. */
 int pc_ui_menus;
+/* Modern menus' Container (pc/docs/Modern_Menus.md "Container"): 1 the bag and the container side by side, one action
+ * moves an item across (the original's single transfer, whole); 0 the original's steps (a direction, staging, the
+ * commit). Read when the container opens. */
+int pc_ui_container_split = 1;
 /* Modern menus: the opacity of their backdrop over the game and their panels
  * (System > Interface > Menu opacity; ui/ui_theme.cpp theme()), 0..1. The
  * default is the theme's own ground alpha (0xF0): the menus' look before the
  * setting. */
 float pc_ui_menu_opacity = 0.94f;
+/* settings ui_scale (percent, 100..175) and ui_text_min (percent of the picture's height, 0 off): the modern menus' and
+ * HUD's size for play at a distance (ui_draw.cpp pc_ui_layout_scale, hud_draw.cpp, ui_text.c pc_ui_text_scale). */
+int pc_ui_scale = 100;
+float pc_ui_text_min = 0.0f;
 /* Modern menus: the backdrop and panel colour (System > Interface > Menu
  * tint; ui/ui_tint.h, ui/ui_theme.cpp theme()). 0 Lea Monde = the theme
  * file's own colours (the default). */
@@ -806,6 +831,7 @@ const Entry entries[] = {
     F("ui_prompt_tracking", pc_ui_prompt_tracking), /* em */
     I("skip_intro", pc_skip_intro),
     I("ui_menus", pc_ui_menus),
+    I("ui_container_split", pc_ui_container_split),
     I("quick_sort_hint", pc_quick_sort_hint),
     I("hud_classic_override", pc_hud_classic_override), /* HUD claims honoured with ui_menus 0 too (hud.h) */
     /* the classic look drawn in Lua per kind (a claim made for the classic flavour: rood.classic; hud.h);
@@ -860,6 +886,8 @@ const Entry entries[] = {
     I("shader_reload_poll_ms", pc_shader_reload_poll_ms),
 #endif
     F("ui_menu_opacity", pc_ui_menu_opacity),
+    I("ui_scale", pc_ui_scale),
+    F("ui_text_min", pc_ui_text_min),
 };
 const char* path()
 {
@@ -1067,6 +1095,7 @@ int apply_line(const char* line, int* scale, bool now)
         { "interp_ui_damage", &pc_interp_ui_damage }, { "interp_ui_actor_word", &pc_interp_ui_actor_word },
         { "interp_ui_gauges", &pc_interp_ui_gauges },
         { "interp_ui_effects", &pc_interp_ui_effects },
+        { "interp_ui_modern", &pc_interp_ui_modern },
     };
     for (const auto& setting : interp_ui_settings) {
         if (strcmp(key, setting.key))
@@ -1074,6 +1103,12 @@ int apply_line(const char* line, int* scale, bool now)
         char name[32] = "";
         sscanf(rest, "%31s", name);
         *setting.value = strcmp(name, "off") && strcmp(name, "0") && strcmp(name, "false");
+        return 1;
+    }
+    if (!strcmp(key, "ui_modern_phases")) { /* 0 (auto) | 2 .. 8 */
+        int n = 0;
+        if (sscanf(rest, "%d", &n) == 1)
+            pc_ui_modern_phases = n <= 0 ? 0 : n < 2 ? 2 : n > 8 ? 8 : n;
         return 1;
     }
     if (!strcmp(key, "ui_phases")) { /* 0 (auto) | 2 .. 16 */
@@ -1479,6 +1514,7 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "interp_ui_effects %d\n", pc_interp_ui_effects);
     fprintf(f, "interp_ui_actor_word %d\n", pc_interp_ui_actor_word);
     fprintf(f, "interp_ui_gauges %d\n", pc_interp_ui_gauges);
+    fprintf(f, "interp_ui_modern %d\nui_modern_phases %d\n", pc_interp_ui_modern, pc_ui_modern_phases);
     fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\ninterp_ui_text %d\ninterp_ui_map %d\ninterp_ui_fades %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     {

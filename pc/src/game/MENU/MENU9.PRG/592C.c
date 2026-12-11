@@ -279,5 +279,32 @@ void vs_menu9_freeZudFile(void)
     _zudBuffer = NULL;
 }
 
+/* The modern menus' Bestiary viewer (pc/src/ui/bestiary_bridge.c) loads a foe through
+ * vs_menu9_loadZud as the Encyclopaedia does; these answer what that load will take before it
+ * starts (MENU9 itself never checks). -1 for an id outside the tables. */
+int vs_menu9_zudCount(void) { return (int)(sizeof _zudSizes / sizeof _zudSizes[0]); }
+
+/* The bytes vs_menu9_loadZudFile(id) takes from the game heap: the file (vs_main_allocHeapR) and
+ * the model buffer (vs_main_allocHeap), as two allocations. */
+int vs_menu9_zudHeapBytes(int id, int* file, int* buffer)
+{
+    if (id < 0 || id >= vs_menu9_zudCount())
+        return -1;
+    *file = _zudSizes[id];
+    *buffer = vs_menu9_zudVariant(id) ? 2 * VS_OBJECT_REGION : VS_OBJECT_REGION + 2 * sizeof(vs_battle_wepModels_t);
+    return 0;
+}
+
+/* 1 when the foe is drawn with a second model (_modelVariants: the second model goes into actor
+ * slot 16, which vs_menu9_freeZud releases). */
+int vs_menu9_zudVariant(int id)
+{
+    int i;
+    for (i = 1; i < 6; ++i)
+        if (id == _modelVariants[i])
+            return 1;
+    return 0;
+}
+
 static void _nop(void) __attribute__((unused));
 static void _nop(void) { }

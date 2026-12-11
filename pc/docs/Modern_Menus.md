@@ -66,9 +66,9 @@ holding the sum, so the original keeps only the target's count
 (`ui_loot_smoke` checks both sides of this one difference). A direct session that is not ticked for a
 while stays as it is (only the game leaving its menu or a reset ends it).
 Phase 7b: the Map frame. Leá Monde > Map still runs the game's own map screen
-(MENU5): its pad, 3D map, markers and labels, sounds, VRAM, world freeze,
-HUD flags and exit codes are the original's. With the shell the screen gets
-native chrome around a cut-out of the picture: the tabs, a header (area,
+(MENU5): its pad, camera, sounds, VRAM, world freeze, HUD flags and exit
+codes are the original's. With the shell the screen gets native chrome
+around the map: the tabs, a header (area,
 "Ashley is here", the room with ‹ › and the rooms seen, a JAMMED badge and
 the paling's line), a rail (compass, map completion, the visited areas with
 the shown area's rooms nested, a legend in the game's marker colours) and
@@ -84,7 +84,17 @@ Original (the PlayStation's stick code on the right stick), framed or not
 menu state, HUD flags, the scene buffer, the field camera and MENU5's VRAM
 rects end equal to the original path's, and MENU5's own scene, room and
 camera after a switch, rooms and a turn, by pad and by pointer
-(`ui_map_smoke`). Plan: `pc/docs/plans/2026-10-14-modern-menus-map.md`.
+(`ui_map_smoke`). The map itself is drawn natively (`pc/src/ui/ui_map_render.cpp`):
+MENU5 publishes its camera, screen and the visited rooms' own shapes and marker points
+(`pc_ui_map_frame_view` / `_room` / `_mark` / `_view_end`, `map_bridge.c`), and the shell
+projects them as the GTE does (same depth cut and fog), draws faces, outlines and lines in
+the game's colours on the modern backdrop, and shows every marker's meanings side by side
+(EXIT / SAVE / WORKSHOP / Container pills, the Ashley mark, the way-in ring, padlocks
+"Locked" / "Unlockable", name plates beside the marker) instead of cycling them; the legend
+uses the same pieces. Between two game frames it is drawn from a camera and vertices a straight
+line between the last two sets (`interp_ui_map`; at the overlay's rate, one field today). When the published set is stale (loading, paling, closing) the game's
+own picture shows through as before. RPC `map` reports it under `native`.
+Plan: `pc/docs/plans/2026-10-14-modern-menus-map.md`.
 Quit to title / Quit to desktop (pc/src/quit_options.c): the last two System
 entries (an "Exit" group after the settings pages). Circle asks "Unsaved
 progress will be lost." in a Yes / No modal (the "Keep these settings?"
@@ -163,7 +173,8 @@ BATTLE `vs_menu_frameworkOpenChestStorageMenu`, MENU7 then MENUD). See "Containe
 `pc/docs/plans/2026-10-15-modern-menus-container.md`.
 Phase 7f: Score (pass 1). System > Score is native (MENU9.PRG never loads
 for it). See "Score" below. Plan: `pc/docs/plans/2026-10-15-modern-menus-score.md`.
-Plans: `pc/docs/plans/`. Next: phase 7+ (Title; the Score's enemy viewer), then the HUD.
+Plans: `pc/docs/plans/`. Next: phase 7+ (Title), then the HUD. The Score's Bestiary viewer (a
+foe's live model on the Ashley tab's model host) is in ("Score" below).
 
 | Phase | Screens |
 | --- | --- |
@@ -219,19 +230,52 @@ Intended differences from the original:
   close against MENU9's.
 - A click focuses its row through the canonical pair Down presses from
   (0, 0) would reach; the pad keeps MENU9's exact pairs.
-- No 3D in pass 1: Home has no Ashley pose; the Bestiary's model viewer is
-  the original's (Circle on an unlocked foe shows the hint "Original screen
-  (Encyclopaedia)"; Square opens MENU9 on its top menu with the
-  Encyclopaedia row selected, the list position kept with cursor memory
-  on). The camera backup MENU9 makes is never needed (nothing moves it).
+- Home has no Ashley pose.
 - L1 / R1 switch sections (MENU9 has no such shortcut; Home's row follows).
 
-Follow-ups: the native enemy viewer (after an original-path ZUD smoke on
-32-bit, 64-bit GL and Vulkan; shared menu-model code out of
-`ashley_bridge.c`, a 592C.c table for the heap pre-check, `vs_menu9_loadZud`
-/ `vs_menu9_freeZud`); Ashley's pose 33 on Home; preview on focus; the
-"score" group in the editor's schema (`rood_schema::add_kind`, on another
-branch).
+**The Bestiary's viewer.** Circle on an unlocked foe (sound 5, as MENU9's)
+shows the foe's live model where the list was, its card beside it, "Turn"
+under it: the right stick (the camera stick's settings) or a drag turns it,
+never on its own; L1 / R1 the previous / next unlocked foe (MON.BIN's ring,
+sound 11; the list's cursor memory stays, as MENU9's `_selectedEnemy` does),
+Cross back to the list (sound 6), Square MENU9 as anywhere. The game side is
+`bestiary_bridge.c`: the foe is loaded by MENU9's own loader
+(`vs_menu9_loadZud`, 57BC.c / 592C.c: the ZUD into the game heap, parsed into
+actor slot 1, and 16 for the two-part foes; MAINMENU's preview pose and the
+first animation), so model, weapon, shield, colours and camera distance are
+the Encyclopaedia's. Before a load starts: MAINMENU resident, the load queue
+and object loader free, actor slot 1 free (16 too for a two-part foe, else
+"MODEL UNAVAILABLE"), and the heap has one block for the file, the model
+buffer and a margin (`vs_menu9_zudHeapBytes`; else "MODEL UNAVAILABLE", tried
+again each tick). A load is never abandoned: when the viewer goes away
+during one (Cross, Triangle, a tab), it runs to its end and is freed then;
+the menu's result waits meanwhile (as for the Equipment screen's model
+reload), so an original screen never starts over a load. Another foe is a
+free then a load, the view kept (MENU9's states 25 / 26); a new viewer
+starts at MENU9's view. Slot 16 is released only for a foe that used it
+(MENU9 releases it always; outside its own menu a world actor could hold
+it). `ui_bestiary_viewer_smoke` checks it with MENU9's own viewer (ui_menus
+off) on the same build.
+
+The viewer and the Ashley tab share the **model host** (`model_host.c` /
+`.h`): the freeze (the world stopped, the field HUD's status line off, the
+window's resolution), the preview stood at Ashley's place without the game's
+rim copy, the turning, the back tile that tags the frame for the presenters
+(the kept world behind, the studio light `menu_model_light` on the model:
+one rig for both), the orbit camera and the framing. The framing is data:
+theme.json's `model` group, one block per kind (`ashley`, `bestiary`):
+
+| Key (`model.<kind>.`) | Ashley | Bestiary | Range | What |
+| --- | --- | --- | --- | --- |
+| `fill` | 0.8 | 0.8 | 0.05..1.5 | the model's height on screen as a share of the column's |
+| `reference_height` | 145 | 145 | 4..4000 | its height in PS1 lines at projection distance 512 from its record's menu camera distance (Ashley's measured on MENU4's Status) |
+| `look_up` | 0.09 | 0.09 | -1..1 | the outline's centre below the look-at point, a share of the height |
+| `yaw_start` | 2816 | 3328 | 0..4095 | the view's yaw when it starts (MENU4's `_xPos`; MENU9's `vy` 0x100 in the orbit's terms) |
+| `pitch_max` | 896 | 1024 | 0..1024 | the highest the view rises |
+| `distance_min`, `distance_max` | 0, 0 | 640, 6144 | 0..65535 | the orbit's radius (menu camera distance x 4) clamped, as MENU9 does (0: not clamped) |
+
+Follow-ups: Ashley's pose 33 on Home; preview on focus; the "score" and
+"model" groups in the editor's schema (`rood_schema::add_kind`).
 
 ## Container (phase 7e)
 
@@ -322,6 +366,29 @@ a tab: one step at a time with each step's writes; a prompt's button: the
 planner's goal); a right click is Cross, the wheel Up / Down; hover writes
 nothing; clicks while MENU7 is busy are dropped and counted.
 
+**Split view** (setting `ui_container_split`, default 1; System > Interface > Container: Side by side / Original steps;
+read when the container opens). In place of the top menu and the staging, MENUD's session opens on the split view
+(`PC_UI_CTR_SPLIT`): the categories across the top (each with the bag's and the container's counts), the gadget bag on the
+left and the container on the right as two lists, the focused item's stats under them and its description in the info
+line. The focused side is the original's direction whose list it is (the bag's rows are Store's, the container's
+Remove's: `vs_menuD_containerData` points at it as func_80107490's init points it). **Circle moves the focused item to the
+other side**, and that one action is the original's single transfer from the top menu, whole
+(`container_ops.c` `pc_ctr_move_one`): the direction chosen (the staging cleared, the panel's misc count, state 1's
+defragment and clean), the row picked twice, its actions built (state 8), Remove / Store (state 9's stage, state 1), Cross
+(the commit asked) and Yes (state 15's commit): every write the original makes, in its order, nothing left staged. Several
+moves are those transfers one after another. When the original's Remove / Store is greyed the move is refused with that
+reason (in the info line); only the direction's own writes happen, as in the original. Square opens the row's menu: the
+original's actions on the entered direction (the transfer, again a whole move; Search, Discard, Discard all, Sort), their
+way back is the split view. Left / Right the side, L1 / R1 the category (0..6, wrapping), Cross End (the save list, as the
+top menu's End), Triangle leaves as anywhere in MENUD. A click on a row moves it (the focus there, then Circle; hits
+`row` index `side << 16 | row`), a click on a category goes there. The cursors are host state per side and category: no
+cursor memory of the original's is written but the tab (`unkA0`, which the actions read). RPC `ui_menu` "container" adds
+split, side, moves, refusals, refusal, other_rows, other_cursor (`rows` is the focused side's). With the setting 0 the
+screen is the original's steps below, unchanged. Tests: `container_ops_probe` (test_split_move: 24 random journeys x 60
+moves against the transfer spelled out state by state, byte for byte; refusals write only the direction's writes; nothing
+lost per category and misc id; lists and part links sound), `ui_container_smoke` set 9 (D the split view by pad, E by the
+mouse, against A, the original doing the same moves one transfer at a time: S1 and the saved card equal).
+
 RPC `ui_menu` "container" (while latched, else null): run, visible, phase,
 m7_state, session, handed_back, mode, dir, top, tab, rows_n, cursor, sel,
 page, list_active, picked, staged, prompt_yes, prompt_ready, location,
@@ -381,6 +448,21 @@ Prototype (private, placeholder data): the "Riskbreaker Menus" artifact.
 - **Colour** (theme tokens): near-black warm ground, warm off-white text,
   crimson accent for focus and the active tab, gold for condition/rank,
   green/blue/red for HP/MP/RISK, green/red for stat deltas.
+- **Interface size** (System > Interface, settings `ui_scale` 100..175 %,
+  `ui_draw.cpp` pc_ui_layout_scale): the frame's units grow (k), so the
+  layout is 720 / s high and the picture's width / k wide, never under the
+  theme's `layout_min_w` x `layout_min_h` (720 x 405: 4:3 stops at 133 %).
+  A layout shorter than 720 draws the tab's body on its designed 720 page
+  and scrolls it (page_begin / page_end) to keep the focus band in view;
+  the Score screen scrolls whole. Narrower than 960: the tab strip scrolls
+  to the current tab, Score's narrow columns squeeze to the width, the
+  Equipment rail and the Items chips give way. The Map frame stays at 100 %
+  (its cut-out is MENU5's picture). The HUD's claimed elements
+  (`hud_draw.cpp`) scale about their own corner or middle (the third of the
+  picture they sit in); battle pop-ups multiply `ui_text` popup_scale.
+  Smallest text (`ui_text_min`, % of the picture's height) is a floor on
+  every menu text. RPC `ui_menu` "layout": the last full build's audit (its
+  texts past the edges, on each other), checked by `ui_scale_smoke.py`.
 - **Opacity**: the ground over the game is see-through on every tab
   (System > Interface > Menu opacity, settings `ui_menu_opacity` 0..1,
   default 0.94 = the theme's ground alpha); panels scale with it
@@ -468,12 +550,12 @@ Prototype (private, placeholder data): the "Riskbreaker Menus" artifact.
 | Items | Category chips (L2/R2), capacity, list with quantities and equipped / part-of-a-set marks; Square: details | Circle: the original's actions per category (Use, Search, Discard with a quantity picker, Discard all, Sort by the original's stats), plus Move (swap, misc stacks merge up to 100) and "Original screen" (the original Items menu, also its Setup); every change is the original menu's own, byte for byte |
 | Abilities | Chain / Defense: 3 button slots + learned list with RISK cost; Break arts by weapon type with kills to the next art | Assign an ability to a button (swaps if already mapped) |
 | Magick | Warlock / Shaman / Sorcerer / Enchanter / Teleport; MP; cost per spell | Cast (target picked in the field as today) |
-| Leá Monde | Map frame (native rail, legend, prompts; the game's 3D map) | Open the map; areas and rooms by pad or click; drag / wheel / middle drag turn, zoom and pan |
+| Leá Monde | Map frame (native rail, legend, prompts; native render of the game's 3D rooms and markers) | Open the map; areas and rooms by pad or click; drag / wheel / middle drag turn, zoom and pan |
 | System | Game: Data (native Save / Load over the game's MENU7), Score (native: Titles, Records, Time Attack, Bestiary), Quick manual (native reader: topics rail, page card). Settings: the Option pages (`option_pages.h`, from the shipped `rood.options` plugin or its C++ fallback): Gameplay, Display, Graphics, Audio, Interface, Controls, Bindings, then plugins' pages | Settings change with left/right and apply at once; Data's clicks walk the game's own cursor; the manual scrolls by line or page, Square opens the original |
 
 Screens not yet replaced open as the game's own screens from the shell:
 Workshop (assemble, gems, disassemble, rename, repair, combine), Container,
-Score's enemy model viewer, Map internals, Results, Title, Game over. They
+Map internals, Results, Title, Game over. They
 are replaced one by one later.
 
 ### System settings

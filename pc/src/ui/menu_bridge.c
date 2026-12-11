@@ -196,6 +196,12 @@ void pc_ui_ashley_model_open(int fresh);
 void pc_ui_ashley_model_tick(int resident, int held);
 void pc_ui_ashley_model_close(void);
 void pc_ui_ashley_model_forget(void);
+/* bestiary_bridge.c: the Score screen's Bestiary viewer (its foe's model) */
+void pc_ui_bestiary_model_tick(int resident, int held);
+void pc_ui_bestiary_model_close(void);
+void pc_ui_bestiary_model_forget(void);
+void pc_ui_bestiary_model_heartbeat(void);
+int pc_ui_bestiary_model_busy(void);
 
 /* loot_bridge.c: the Loot screen's game side (direct entry 12) */
 int pc_ui_loot_begin(void);
@@ -299,6 +305,7 @@ void pc_weapon_slots_left_battle(void);
 static void abandon(void)
 {
     pc_ui_ashley_model_close(); /* the world back before anything else runs */
+    pc_ui_bestiary_model_close(); /* (a load runs to its end first, here) */
     pc_ui_shell_close();
     pc_ui_manual_bridge_abandon(); /* the Quick manual's store and its world freeze back */
     pc_ui_score_bridge_abandon();  /* the Score screen's likewise */
@@ -321,6 +328,7 @@ static void abandon(void)
 void pc_ui_menu_heartbeat(void)
 {
     ++frames;
+    pc_ui_bestiary_model_heartbeat(); /* a foe's load whose viewer went away runs to its end */
     /* the game left a direct session's menu */
     if (direct.menu && (vs_battle_menuState.currentMenu & 0x3F) != direct.menu)
         direct_abandon(0);
@@ -370,6 +378,7 @@ void pc_ui_menu_reset(void)
     pc_ui_manual_bridge_reset(); /* nothing written: the game's memory is the next game's */
     pc_ui_score_bridge_reset();
     pc_ui_ashley_model_forget(); /* the heap is the next game's: nothing to free */
+    pc_ui_bestiary_model_forget();
     pc_ui_map_forget();
     pc_ui_data_forget(); /* (a load already ended it before its loading screen: 260.c) */
     pc_ui_container_forget(); /* both layers forgotten, hideMenu 0 (no other write) */
@@ -457,6 +466,7 @@ int pc_ui_menu_open(int mode)
     shell_open = top && session && pc_overlay_active && pc_overlay_active();
     if (!shell_open) {
         pc_ui_ashley_model_close();
+        pc_ui_bestiary_model_close();
         pc_ui_shell_close();
         pc_ui_manual_bridge_abandon(); /* the close's manual events (store, world back) applied now */
         pc_ui_score_bridge_abandon();
@@ -496,6 +506,7 @@ static int deliver(int r)
     int data = r == 7 && session && pc_overlay_active && pc_overlay_active();
     if (r != 0) {
         pc_ui_ashley_model_close(); /* before an original screen builds its own clone */
+        pc_ui_bestiary_model_close(); /* (no load runs here: results wait for it, pc_ui_menu_top) */
         /* original screens and the field manage the HUD themselves; the Data
          * frame keeps it out (MENU7 leaves it as the menu had it: the frame's
          * backdrop would show it; back with the session, pc_ui_menu_heartbeat) */
@@ -557,6 +568,7 @@ static int deliver(int r)
 static int close_for_cast(int target)
 {
     pc_ui_ashley_model_close();
+    pc_ui_bestiary_model_close();
     show_hud();
     vs_battle_playMenuSelectSfx();
     vs_battle_textBoxes[7].state = 0;
@@ -634,8 +646,9 @@ int pc_ui_menu_top(void)
     pc_ui_workshop_fill(resident);
     if (held) {
         pc_ui_ashley_model_tick(0, 1);
+        pc_ui_bestiary_model_tick(0, 1); /* a foe's load drains */
         vs_mainMenu_setMenuCommand(menuActionNone);
-        if (busy)
+        if (busy || pc_ui_bestiary_model_busy())
             return 0;
         r = held;
         held = 0;
@@ -677,10 +690,12 @@ int pc_ui_menu_top(void)
     /* Ashley's model: built, drawn or torn down for what the shell shows now
      * (a result hid the shell: torn down here, before delivery) */
     pc_ui_ashley_model_tick(resident, 0);
+    /* the Score screen's Bestiary viewer likewise (a load the shell no longer wants drains) */
+    pc_ui_bestiary_model_tick(resident, 0);
     /* MAINMENU sets its "COMMAND" title every frame before calling the top
      * level; the shell has its own tabs, so the title slides away. */
     vs_mainMenu_setMenuCommand(menuActionNone);
-    if (r != 0 && pc_ui_equip_busy()) {
+    if (r != 0 && (pc_ui_equip_busy() || pc_ui_bestiary_model_busy())) {
         held = r;
         pc_ui_shell_set_holding(1); /* the shell keeps drawing (loading) until delivery */
         return 0;

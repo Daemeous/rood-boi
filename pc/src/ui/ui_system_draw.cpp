@@ -27,7 +27,7 @@ namespace uidraw {
 namespace {
 
 // layout units
-const float BOTTOM = 720 - 56;  // the body's bottom (above the footer)
+#define BOTTOM (layout_h() - 56.0f)  // the body's bottom (above the footer)
 const float ENTRY_H = 36;       // a list entry
 const float ROW_H = 42;         // a settings row
 const float HEAD_H = 62;        // the card's title
@@ -249,8 +249,8 @@ void draw_value(const Frame& f, const ui::Theme& t, const pc_ui_setting_row& r, 
 // The capture's prompt over the whole layout; a click anywhere cancels it.
 void draw_capture(const Frame& f, const ui::Theme& t, int button, const char* label, Pointer& m)
 {
-    f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, 720), fade(t.ground | 0xFF000000u, 0.72f));
-    float w = 460, h = 150, x0 = (f.W - w) * 0.5f, y0 = 260;
+    f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, f.H), fade(t.ground | 0xFF000000u, 0.72f));
+    float w = std::fmin(460.0f, f.W - 40), h = 150, x0 = (f.W - w) * 0.5f, y0 = std::fmin(260.0f, (f.H - h) * 0.5f);
     f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + h), t.panel);
     f.dl->AddRect(f.p(x0, y0), f.p(x0 + w, y0 + h), t.rule2, 0, 0, f.s(1));
     f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + 2), t.accent);
@@ -275,7 +275,7 @@ void draw_capture(const Frame& f, const ui::Theme& t, int button, const char* la
                               : std::string("(Esc cancels; so does a click, or 5 s without the gamepad)");
     float sw = measure(f, fonts.name, 14, sub.c_str());
     text(f, fonts.name, 14, (f.W - sw) * 0.5f, y0 + 104, refused ? t.gold : t.ash, sub.c_str());
-    m.hit(PC_UI_MOUSE_BUTTON, PC_UI_BACK, 0, 0, f.W, 720);
+    m.hit(PC_UI_MOUSE_BUTTON, PC_UI_BACK, 0, 0, f.W, f.H);
 }
 
 } // namespace
@@ -343,12 +343,12 @@ void draw_system_confirm(const Frame& f, const ui::Theme& t, float dt, Pointer& 
     float alpha = vk_fade ? 1.0f : confirm.opacity;
     int first = f.dl->VtxBuffer.Size;
     auto colour = [&](unsigned rgb) { return fade(rgb, alpha); };
-    f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, 720), fade(t.ground | 0xFF000000u, 0.72f * alpha));
+    f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, f.H), fade(t.ground | 0xFF000000u, 0.72f * alpha));
     if (live)
-        m.hit(PC_UI_MOUSE_CONFIRM, 2, 0, 0, f.W, 720);
+        m.hit(PC_UI_MOUSE_CONFIRM, 2, 0, 0, f.W, f.H);
 
     float w = std::clamp(f.W - 2 * t.margin_x, 320.0f, 520.0f), h = 180;
-    float x0 = (f.W - w) * 0.5f, y0 = 260;
+    float x0 = (f.W - w) * 0.5f, y0 = std::fmin(260.0f, (f.H - h) * 0.5f);
     f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + h), colour(t.panel));
     f.dl->AddRect(f.p(x0, y0), f.p(x0 + w, y0 + h), colour(t.rule2), 0, 0, f.s(1));
     f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + 2), colour(t.accent));

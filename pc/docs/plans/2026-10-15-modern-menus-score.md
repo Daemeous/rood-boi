@@ -108,14 +108,10 @@ GL and Vulkan, with `ui_menus_smoke`, `ui_system_smoke`, `ui_ashley_smoke`,
 
 ## Follow-ups
 
-- **Native enemy viewer.** First an original-path ZUD smoke (Encyclopaedia,
-  Circle on an unlocked foe, R1 / L1, back) on 32-bit, 64-bit GL and Vulkan:
-  that path has never run on PC. Then: `menu_model.c` out of
-  `ashley_bridge.c` (FILL, ASHLEY_AT_512, LOOK_UP, PITCH_MAX into theme.json
-  "model"); a 592C.c table hook (about 5 lines: `_zudSizes`, the variants)
-  for the heap pre-check; `vs_menu9_loadZud` / `vs_menu9_freeZud` with the
-  states WAIT_SLOT, HEAP_CHECK, LOADING, DRAINING (a load is never
-  abandoned: drained, then freed); never `func_800F9E0C` on an enemy.
+- **Native enemy viewer: done** (`bestiary_bridge.c` on the shared host
+  `model_host.c`, framing in theme.json "model"; `Modern_Menus.md` "Score").
+  The original-path ZUD run (Encyclopaedia, Circle, R1, Cross) is
+  `ui_bestiary_viewer_smoke`'s first case (64-bit GL here).
 - Ashley's pose 33 on Home; preview on focus.
 - The "score" group in the editor's schema (`rood_schema::add_kind` /
   `rood_details::draw_kind`, not on this branch yet); sharing

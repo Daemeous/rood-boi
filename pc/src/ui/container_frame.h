@@ -53,6 +53,7 @@ enum {
     PC_UI_CTR_SORT,            /* _displaySortMenu */
     PC_UI_CTR_DETAIL,          /* func_80105008 */
     PC_UI_CTR_COMMIT_CONFIRM,  /* func_801072B0 */
+    PC_UI_CTR_SPLIT,           /* the split view (setting ui_container_split): the bag | the container, one action moves */
     PC_UI_CTR_MODES
 };
 
@@ -118,7 +119,7 @@ typedef struct {
     int top;                   /* the top menu's cursor (vs_menu_frameworkMenuMemory.directionSelection): 0 Remove, 1 Store, 2 End */
     char top_label[3][32];     /* MENUD's REMOVE / STORE, and End */
     char top_desc[3][PC_UI_CTR_TEXT]; /* removeDesc, storeDesc, "End item transfer." */
-    int tab;                   /* (unkA0[0] - 1) & 7 */
+    int tab;                   /* (containerCursors[0] - 1) & 7 */
     int rows, cursor, page, sel; /* the list; cursor = sel + page (the original's 8-row window) */
     int list_active;           /* the row list takes input (else the empty line) */
     int picked;                /* PICK2: the first pick's row, -1 */
@@ -133,6 +134,14 @@ typedef struct {
     int misc_live;             /* the same for what is staged now (host scratch: the panel's live count) */
     pc_ui_ctr_card card;
     pc_ui_ctr_menu menu;       /* ACTIONS, SORT, the Yes / No's */
+    /* the split view (PC_UI_CTR_SPLIT, and the item menu's modes over it): row[] / rows / cursor are the focused side's
+     * (its list as the original's direction shows it), other_row[] the other side's in its display order */
+    int split;                 /* this session is the split view */
+    int side;                  /* the focused side: 0 the bag (Store), 1 the container (Remove) */
+    int other_rows, other_cursor;
+    pc_ui_ctr_row other_row[PC_UI_CTR_ROWS];
+    unsigned moves, refusals;  /* the moves made and refused this session */
+    char refusal[PC_UI_CTR_TEXT]; /* the last refused move's reason (the greyed Remove / Store's), until the next action */
     int discard_type, discard_count, discard_max, discard_step;
     char confirm_text[PC_UI_CTR_TEXT];
     int detail_index, detail_count, detail_slot, detail_category;
@@ -146,9 +155,10 @@ enum { PC_UI_CTR_STAY = 0, PC_UI_CTR_HANDED_BACK = 1 };
  * tick in order). PRESS a: PC_UI_* bits as a pad press of that frame; FOCUS
  * a = what (PC_UI_CTR_F_*), b = the index: the cursor moved there (the top
  * menu writes unk9E as Up / Down do); TAB a: the tab, walked one step a
- * press; GOAL a = PC_UI_CTR_G_*, b: MENU7's prompts and wait. */
+ * press; GOAL a = PC_UI_CTR_G_*, b: MENU7's prompts and wait. In the split view FOCUS PC_UI_CTR_F_SPLIT b = side << 16 | row
+ * moves the focus there (to the other side as Left / Right do) and TAB walks the categories 0..6. */
 enum { PC_UI_CTR_REQ_PRESS = 1, PC_UI_CTR_REQ_FOCUS, PC_UI_CTR_REQ_TAB, PC_UI_CTR_REQ_GOAL };
-enum { PC_UI_CTR_F_TOP, PC_UI_CTR_F_ROW, PC_UI_CTR_F_MENU };
+enum { PC_UI_CTR_F_TOP, PC_UI_CTR_F_ROW, PC_UI_CTR_F_MENU, PC_UI_CTR_F_SPLIT /* b: side << 16 | row */ };
 enum { PC_UI_CTR_G_YES = 1, PC_UI_CTR_G_NO, PC_UI_CTR_G_DISMISS };
 typedef struct {
     int kind, a, b;

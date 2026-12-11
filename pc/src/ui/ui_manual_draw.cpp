@@ -26,7 +26,7 @@ extern "C" int pc_present_menus_on();
 namespace uidraw {
 namespace {
 
-const float BOTTOM = 720 - 56;
+#define BOTTOM (layout_h() - 56.0f)
 const float ENTRY_H = 36;
 const int TOPICS = PC_UI_MANUAL_TOPICS;
 float list_width(float W) { return W < 1100 ? 236.0f : 300.0f; }
@@ -292,8 +292,11 @@ void draw_manual(const Frame& f, const ui::Theme& t, float top, float dt, bool f
     float target_cx = reading && !wide ? t.margin_x : rail_cx;
     // a first frame (the tab, or the manual, not drawn on the last one): everything in place at once
     int frame = ImGui::GetFrameCount();
-    fresh = fresh || anim.frame != frame - 1;
-    anim.frame = frame;
+    // (a pass between two builds is on the build's own ImGui frame: never a first frame, or its glides would snap)
+    if (!visual_pass()) {
+        fresh = fresh || anim.frame != frame - 1;
+        anim.frame = frame;
+    }
     if (fresh)
         anim.card_x = target_cx;
     anim.card_x = approach(anim.card_x, target_cx, dt, t.focus_grow);
@@ -524,7 +527,8 @@ void draw_manual(const Frame& f, const ui::Theme& t, float top, float dt, bool f
     }
     card_end(f, t, card, py + 40);
     hits.json += "]";
-    pc_ui_manual_set_draw(k, size, over, art, art_prompts, hits.json.c_str());
+    if (!visual_pass())
+        pc_ui_manual_set_draw(k, size, over, art, art_prompts, hits.json.c_str());
 
     // footer
     out.crumb = "System > Quick manual";

@@ -271,6 +271,8 @@ void pc_ui_text_forget_signs(void);
  * a setting; RPC ui_text {scale}; 0.25-4). Applied to the battle
  * number popups (damage, heal, MP) with ui_text font. */
 float pc_ui_text_scale(void);
+/* The stored UI text scale alone (ui_text_popup_scale), without the Interface size: what a panel shows and sets. */
+float pc_ui_text_scale_stored(void);
 void pc_ui_text_set_scale(float scale);
 /* boot_polygons.inc: a 2D quad's corners (xy: 0 1 / 2 3, the packet's pixels)
  * moved to the UI text scale when its packet (`tag`: the ordering table's

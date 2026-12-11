@@ -21,19 +21,20 @@ container_ops_probe --layout), and container_none (its header's generation
 one ahead: MENU7 finds no save of this journey).
 
 Processes: A the original (ui_menus off, MENUD by pad), B the native screen
-by pad, C the native screen by the mouse (real SDL events through the system
+by pad, C the native screen by the mouse (B and C the original's steps, setting
+ui_container_split 0), D the split view by pad, E the split view by the mouse (real SDL events through the system
 RPC, 960x720: layout units are pixels). The container is opened through RPC
 container (the save room has no container object). Each set compares:
   S1  at MENUD's exit (currentMenu 14 -> 7): the bag and its lists, the
-      storage (unk0, unkF00, unkFB0, unk87B0, itemsToTransfer, unkC430,
-      unk105B0), containerEmpty, returnState / currentMenu,
+      storage (unk0, unkF00, unkFB0, stagedTransfer, itemsToTransfer, container,
+      gadgetBag), containerEmpty, returnState / currentMenu,
       vs_menuD_containerData and the six vs_mainMenu_* pointers: A = B = C;
       the cursor memories (vs_menu_frameworkMenuMemory): A = B; unk4BB0 reported (a scratch
       buffer MENUD always rewrites before reading it: the waiver, checked
       against 234.c's source below)
   S2  after a save (KEY and the play time pinned at the confirm): the card
       images byte-identical, one write, only file 1's blocks changed, the
-      decoded container block equal to S1's unkC430.data packed
+      decoded container block equal to S1's container.data packed
   S3  at the close: currentMenu 0x3F, vs_battle_hudSlideOffset 0, the background fade 0,
       the heap's free total equal across the processes (A = B = C; printed
       next to its value at the open, not checked against it), the HUD flag
@@ -50,7 +51,7 @@ Sets (P1: the container fixture, in this order in one process each):
     cancel warning, No reverts the bag; again: Yes, then Cross in the list
     of saves: the warning again; No reverts (no write)
   Each operation is checked to have happened (every process, the original
-  too: unkC430's misc counts and order, the gems' order, itemsToTransfer,
+  too: container's misc counts and order, the gems' order, itemsToTransfer,
   the bag), so a script that drifts cannot pass as A = B.
   1 Remove the weapon assembly and the 95 stack (onto the bag's stack), End,
     commit, End: save over file 1 (S2)
@@ -68,6 +69,12 @@ C runs sets 4, 1 and 7.
 Set 8 (A and B): the container at its capacity, from a native sidecar (999 of every category but 700 weapons and 500 shields,
 wide references): the 700th weapon (row 700 of its list, reached by Up at the top) is taken out into the bag, End, saved: the
 sidecar the save writes holds the rest, sound, the same bytes from MENUD and from the native screen.
+Set 9, the split view (setting ui_container_split 1; A, D and E): D the split view by pad, E by the mouse, against A, the
+original doing the same moves as single transfers, each committed on its own: the container's first weapon (with its blade,
+grip and gems) to the bag, the misc tab's first stack (95, onto the bag's stack), the bag's equipped weapon refused (D, E:
+nothing written but what choosing the direction writes, the greyed Store's reason shown), the weapon taken out stored again
+from the bag's last row; End (D, E: Cross / a right click), saved over file 1. S1 (but the cursor memories: the split view
+keeps its own) and S2: D = E = A. A, B and C run with ui_container_split 0 (the original's steps).
 
 --out keeps screenshots there (game imagery: keep it out of git)."""
 import argparse
@@ -109,12 +116,12 @@ def storage_map(L):
     W = L["work"]
     S = W["storage"]
     STORAGE.clear()
-    # (the labels are this test's, the old names of the offsets the probe now names: unkFB0 storedContainer, unk87B0
-    # stagedTransfer, unkC430 container, unk105B0 gadgetBag, unk4BB0 transferPreview)
+    # (the labels are this test's, the old names of the offsets the probe now names: unkFB0 storedContainer, stagedTransfer
+    # stagedTransfer, container container, gadgetBag gadgetBag, unk4BB0 transferPreview)
     STORAGE.update({"unk0": (0, 0xF00), "unkF00": (0xF00, 0xB0), "unkFB0": (S["storedContainer"], W["size"]),
-                    "unk87B0": (S["stagedTransfer"], W["size"]), "itemsToTransfer": (S["itemsToTransfer"], 0x80),
-                    "unkC430": (S["container"], W["size"] + W["indices"]),
-                    "unk105B0": (S["gadgetBag"], W["size"] + W["indices"])})
+                    "stagedTransfer": (S["stagedTransfer"], W["size"]), "itemsToTransfer": (S["itemsToTransfer"], 0x80),
+                    "container": (S["container"], W["size"] + W["indices"]),
+                    "gadgetBag": (S["gadgetBag"], W["size"] + W["indices"])})
     UNK4BB0 = (S["transferPreview"], W["size"])
     ITEMS_TO_TRANSFER = S["itemsToTransfer"]
 
@@ -140,7 +147,8 @@ class Session:
         assert self.card1.resolve() not in real
         lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
         self.settings = out / f"{name}-settings.cfg"
-        self.settings.write_text("")
+        # B and C: the original's steps (their scripts are the original's pad sequences); D and E: the split view
+        self.settings.write_text(f"ui_container_split {1 if mode in ('D', 'E') else 0}\n")
         env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0",
                "ROOD_SETTINGS": str(self.settings), **(extra or {})}
         self.g = launch_at("save_room", card=self.card1, fast=True, log=out / f"{name}.log", extra_env=env)
@@ -234,9 +242,9 @@ class Session:
             self.g.present_screenshot(self.out / f"{self.name}-{self.shot_n:02d}-{what}.png")
             self.shot_n += 1
 
-    # ---- the operations' own effects (the source container unkC430 while MENUD runs) ----
+    # ---- the operations' own effects (the source container container while MENUD runs) ----
     def source(self, kind, field, fmt="<B"):
-        """unkC430's records of `kind` in display order (its index list): field `field` of each."""
+        """container's records of `kind` in display order (its index list): field `field` of each."""
         L, st = LAYOUT, STORAGE_AT
         W = L["work"]
         size, slots = W["size"], W["slots"]
@@ -251,7 +259,7 @@ class Session:
         return out
 
     def misc(self):
-        """(id, count) of unkC430's misc stacks in display order, once the menu takes input again."""
+        """(id, count) of container's misc stacks in display order, once the menu takes input again."""
         self.settle()
         return list(zip(self.source("misc", "misc_id", "<H"), self.source("misc", "misc_count")))
 
@@ -532,8 +540,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=None)
     parser.add_argument("--out", help="keep screenshots here")
-    parser.add_argument("--sets", default="1,2,3,4,5,6,7,8")
-    parser.add_argument("--modes", default="A,B,C")
+    parser.add_argument("--sets", default="1,2,3,4,5,6,7,8,9")
+    parser.add_argument("--modes", default="A,B,C,D,E")
     args = parser.parse_args()
     card = pathlib.Path(args.card) if args.card else cf.default_save()
     if not card.exists():
@@ -624,22 +632,28 @@ def run(cards, out, sets, modes, check, shots):
     check(made.get("weapon") == 0 and made.get("shield") == 0 and made.get("gems", 0) >= 5,
           f"fixture: a weapon with gems, a shield with a gem, loose gems from the bag ({made})")
     results = {}
+    steps = [m for m in modes if m in ("A", "B", "C")]  # the original's steps (the split view: set 9)
     if sets & {1, 2, 3, 4, 6}:
-        for mode in modes:
+        for mode in steps:
             p1(mode, out, fx, box, made, sets, check, shots, results)
         compare(results, check)
     if 5 in sets:
-        for mode in [m for m in modes if m != "C"]:
+        for mode in [m for m in steps if m != "C"]:
             p2(mode, out, none, check, shots, results)
         compare({k: v for k, v in results.items() if k[1] == 5}, check)
     if 7 in sets:
-        for mode in [m for m in modes if m != "A"]:
+        for mode in [m for m in steps if m != "A"]:
             p3(mode, out, fx, check, shots)
     if 8 in sets:
         results8 = {}
-        for mode in [m for m in modes if m != "C"]:
+        for mode in [m for m in steps if m != "C"]:
             p8(mode, out, fx, box, check, shots, results8)
         compare(results8, check)
+    if 9 in sets:
+        results9 = {}
+        for mode in [m for m in modes if m in ("A", "D", "E")]:
+            p9(mode, out, fx, made, check, shots, results9)
+        compare(results9, check)
     return 0
 
 
@@ -650,7 +664,7 @@ def compare(results, check):
         a = results.get(("A", set_, what))
         if a is None:
             continue
-        for other in ("B", "C"):
+        for other in ("B", "C", "D", "E"):
             o = results.get((other, set_, what))
             if o is None:
                 continue
@@ -895,8 +909,8 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             results[(mode, 1, "S2")] = after
             saved = cf.decode(cf.read_file(bytearray(after), cf.save_name(1)))
             packed = saved[cf.CONTAINER_AT:cf.CONTAINER_AT + 0x3C00]
-            expected = pack(s1["unkC430"])
-            check(packed == expected, f"{name}: set 1: the saved container is S1's unkC430 packed "
+            expected = pack(s1["container"])
+            check(packed == expected, f"{name}: set 1: the saved container is S1's container packed "
                                       f"({changed_ranges(packed, expected)[:6]})")
             if packed != expected:
                 (out / f"{name}-saved.bin").write_bytes(packed)
@@ -959,6 +973,121 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             s.g.call("graphics", widescreen=False)
         if mode == "B":
             opacity(s, check)
+    finally:
+        s.close()
+
+
+def p9(mode, out, fx, made, check, shots, results):
+    """Set 9: the split view (D by pad, E by the mouse) against the original doing the same moves as single transfers (A)."""
+    name = f"P9{mode}"
+    s = Session(name, out, fx, mode, shots=shots)
+    tab = lambda: (s.g.data("vs_menu_frameworkMenuMemory", 1, offset=0xA0)[0] - 1) & 7  # noqa: E731
+    try:
+        before = s.card1.read_bytes()
+        s.open()
+        s.answer(True)
+        s.to_top()
+        if mode == "A":
+            def single(direction, to_tab, last=False):
+                """One transfer from the top menu: the direction, the tab, the row (the first, or Up: the last) picked
+                twice, Remove / Store, End: the commit asked, Yes; back at the top menu."""
+                s.top_to(direction)
+                s.press("circle")
+                for _ in range(8):
+                    if tab() == to_tab:
+                        break
+                    s.press("r1" if to_tab == 0 else "l1")
+                if last:
+                    s.press("up")
+                for btn in ("circle", "circle", "circle"):
+                    s.press(btn)
+                check(s.staged(), f"{name}: set 9: staged (direction {direction}, tab {to_tab})")
+                s.press("cross")  # the commit asked
+                s.press("circle")  # Yes
+                s.settle()
+                check(not s.staged(), f"{name}: set 9: committed (direction {direction}, tab {to_tab})")
+            single(0, 0)  # Remove: the container's first weapon
+            single(0, 6)  # Remove: the 95 stack
+            single(1, 0, last=True)  # Store: the weapon taken out (the bag's last)
+            s.top_to(2)
+            results[(mode, 9, "S1")] = s.exit_s1("circle")
+        else:
+            c = s.ctr()
+            check(c["mode"] == "split" and c["split"] == 1 and c["side"] == 1 and c["tab"] == 0,
+                  f"{name}: set 9: the split view opens on the container's weapons ({c['mode']}, side {c['side']}, tab {c['tab']})")
+            check(len(c["other_rows"]) > 0 and c["rows_n"] > 0,
+                  f"{name}: set 9: both sides listed ({len(c['other_rows'])} in the bag, {c['rows_n']} in the container)")
+            s.shot("split")
+            box_weapons = c["rows_n"]
+            if mode == "D":
+                s.press("circle")  # the container's first weapon across
+            else:
+                s.click("row", 1 << 16 | 0)
+            c = s.ctr()
+            check(c["moves"] == 1 and c["rows_n"] == box_weapons - 1 and not s.staged(),
+                  f"{name}: set 9: the weapon moved, nothing left staged ({c['moves']} moves, {c['rows_n']} left)")
+            if mode == "D":
+                s.press("l1")  # misc (the categories wrap)
+                s.press("circle")  # its first stack, the 95
+            else:
+                s.click("tab", 6)
+                s.click("row", 1 << 16 | 0)
+            c = s.ctr()
+            check(c["tab"] == 6 and c["moves"] == 2, f"{name}: set 9: the 95 stack moved (tab {c['tab']}, {c['moves']} moves)")
+            s.shot("moved")
+            keep = {k: s.g.data(STORAGE_AT, n, offset=o) for k, (o, n) in STORAGE.items()}
+            if mode == "D":
+                s.press("left")  # the bag
+                s.press("r1")  # weapons (6 -> 0)
+                rows = s.ctr()["rows"]
+                worn = next((i for i, r in enumerate(rows) if r["flags"] & 1), None)  # PC_CTR_ROW_EQUIPPED
+                check(worn is not None, f"{name}: set 9: the bag lists its equipped weapon ({[r['name'] for r in rows]})")
+                for _ in range(worn or 0):
+                    s.press("down")
+                s.press("circle")  # the equipped one
+            else:
+                s.click("tab", 0)
+                rows = s.ctr()["other_rows"]  # (the container still has the focus: the bag is the other side)
+                worn = next((i for i, r in enumerate(rows) if r["flags"] & 1), None)
+                check(worn is not None, f"{name}: set 9: the bag lists its equipped weapon ({[r['name'] for r in rows]})")
+                s.click("row", 0 << 16 | (worn or 0))
+            c = s.ctr()
+            after = {k: s.g.data(STORAGE_AT, n, offset=o) for k, (o, n) in STORAGE.items()}
+            check(c["side"] == 0 and c["refusals"] == 1 and c["moves"] == 2 and c["refusal"],
+                  f"{name}: set 9: the equipped weapon refused, with the reason ({c['refusals']}, {c['refusal']!r})")
+            # choosing the bag's direction clears the staging (func_80107490's init: stagedTransfer still holds the records the last
+            # commit emptied, their index bytes); nothing else is written
+            moved_keys = [k for k in keep if keep[k] != after[k] and k != "stagedTransfer"]
+            check(not moved_keys and after["stagedTransfer"] == bytes(len(after["stagedTransfer"])),
+                  f"{name}: set 9: the refusal wrote only the direction's clearing of the staging ({moved_keys})")
+            s.shot("refused")
+            if mode == "D":
+                c = s.ctr()
+                for _ in range(c["rows_n"] - 1 - c["cursor"]):  # the bag's last weapon: the one taken out
+                    s.press("down")
+                s.press("circle")
+            else:
+                last = s.ctr()["rows_n"] - 1
+                s.click("row", 0 << 16 | last)
+            c = s.ctr()
+            check(c["moves"] == 3, f"{name}: set 9: the weapon stored again ({c['moves']} moves)")
+            s.shot("stored")
+            if mode == "D":
+                results[(mode, 9, "S1")] = s.exit_s1("cross")  # Done: End
+            else:
+                results[(mode, 9, "S1")] = s.mouse_exit_s1(None, 0)  # a right click: Cross
+        s1 = results[(mode, 9, "S1")][0]
+        check(s1["menuState"][1] == 5, f"{name}: set 9: End: returnState 5 (save) ({s1['menuState'][1]})")
+        row = s.file_one()  # (the NEW row is the first, file 1 the next)
+        s.file_rows(row)
+        n = s.save_over(row)
+        s.closed()
+        check(n == 1, f"{name}: set 9: one write ({n})")
+        after = s.card1.read_bytes()
+        bad = file_bytes_only(before, after, cf.save_name(1))
+        check(not bad, f"{name}: set 9: only file 1's frames and blocks changed ({bad[:3]})")
+        results[(mode, 9, "S2")] = after
+        results[(mode, 9, "S3")] = s3_check(s, check, "set 9")
     finally:
         s.close()
 
@@ -1066,7 +1195,7 @@ def work_of(card_section):
 
 
 def pack(container):
-    """unkC430 (the working container, its data then its display order) as the card section the save carries."""
+    """container (the working container, its data then its display order) as the card section the save carries."""
     return convert("--card-from-work", container)
 
 

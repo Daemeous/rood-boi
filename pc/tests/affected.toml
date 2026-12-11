@@ -367,6 +367,10 @@ paths = ["pc/src/range_disk.*", "game/battle/pc/draw_area_map_screen.zig", "pc/s
 suites = ["range_disk_smoke", "narrowed_2d_smoke"]
 
 [[rule]]
+paths = ["pc/src/vk_overlay.cpp", "pc/src/dev_overlay.cpp", "pc/src/project_settings.cpp", "pc/src/ui/ui_draw.cpp", "pc/src/ui/ui_*_draw.cpp", "pc/src/ui/ui_present_fade.h", "pc/tests/modern_present_smoke.py"]
+suites = ["modern_present_smoke"]
+
+[[rule]]
 paths = ["pc/src/hud/hud_bridge.c", "pc/src/draw_items.*", "pc/src/gpu_attr.h", "pc/src/present_path.h", "pc/tests/ui_present_smoke.py", "pc/tests/gauge_present_smoke.py", "pc/tests/menu_present_smoke.py", "pc/tests/text_present_smoke.py", "pc/tests/sphere_present_smoke.py", "pc/tests/map_present_smoke.py", "pc/tests/minimap_present_smoke.py", "game/battle/scene_submit.zig", "game/battle/pc/draw_area_map.zig", "pc/src/game/MENU/MENU5.PRG/4D8.c", "pc/src/classic/classic_hook.h", "pc/tests/phase_robust_smoke.py", "pc/src/project_settings.cpp", "pc/src/lua/lua_api_hud.cpp", "pc/plugins/rood.classic/main.lua"]
 suites = ["ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "classic_hud_smoke"]
 
@@ -463,6 +467,11 @@ paths = ["pc/src/ui/*", "pc/assets/ui/*"]
 suites = ["ui_*", "ctest", "button_roles_smoke", "button_roles_symbols_smoke", "fast_travel_shell_smoke",
           "interp_menu_2d_smoke", "system_settings_smoke", "weapon_slots_smoke", "menu0_levelled_smoke",
           "save_menu_smoke", "options_*", "quit_smoke"]
+
+# the Score screen's original (MENU9) and its loader the Bestiary viewer shares
+[[rule]]
+paths = ["pc/src/game/MENU/MENU9.PRG/*"]
+suites = ["ui_score_smoke", "ui_bestiary_viewer_smoke"]
 
 # ---- menu extensions: the plugin rows of the bag's menus and the loot, the core's effects, the shipped rood.storage ----
 [[rule]]

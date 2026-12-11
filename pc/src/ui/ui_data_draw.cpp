@@ -58,7 +58,8 @@ Layout layout(float W)
 
 bool hit(Pointer& m, int kind, int index, float x0, float y0, float x1, float y1)
 {
-    pc_ui_data_hit_record(kind, index, x0, y0, x1, y1);
+    if (!visual_pass()) // (the hit lists are the full build's: a pass between two builds draws glide positions)
+        pc_ui_data_hit_record(kind, index, x0, y0, x1, y1);
     return m.hit(kind, index, x0, y0, x1, y1);
 }
 
@@ -344,7 +345,8 @@ void draw_data_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m, S
 {
     const pc_ui_data_model& d = *pc_ui_data_state();
     Layout L = layout(f.W);
-    pc_ui_data_hits_clear();
+    if (!visual_pass())
+        pc_ui_data_hits_clear();
     if (!d.files_valid)
         active_file = -1;
     else if (d.phase == PC_UI_DATA_PH_FILES && d.file >= 0)

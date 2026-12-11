@@ -3,6 +3,7 @@
 #include <string>
 
 #include "ui/menu_light.h"
+#include "ui/model_host.h"
 
 namespace ui {
 
@@ -54,7 +55,22 @@ struct ScoreTheme {
         {56, 820}, {852, 1224}, {56, 520}, {552, 1224}, {56, 560}, {592, 1224}};
     ScoreLayout narrow = {{32, 112}, {120, 168}, {184, 640}, {56, 500}, {524, 904}, {56, 500}, {524, 904},
         {56, 600}, {624, 904}, {56, 420}, {444, 904}, {56, 440}, {464, 904}};
-    const ScoreLayout& layout(float W) const { return W < 1100 ? narrow : wide; }
+    // (narrower than 960 at large interface sizes: the narrow layout's columns squeezed to W)
+    ScoreLayout layout(float W) const
+    {
+        if (W >= 1100)
+            return wide;
+        ScoreLayout L = narrow;
+        if (W < 960) {
+            float k = (W - 112) / (960 - 112);
+            float* xs[] = {L.home_card, L.home_list, L.titles_list, L.titles_detail, L.records_table,
+                L.records_detail, L.trials_list, L.trials_panel, L.bestiary_list, L.bestiary_detail};
+            for (float* r : xs)
+                for (int i = 0; i < 2; ++i)
+                    r[i] = 56 + (r[i] - 56) * k;
+        }
+        return L;
+    }
 };
 // The Score group's keys, for the RPC (ui_menu score_tune): a number ("row_h") or a rect's end
 // ("wide.titles_list", index 0 or 1). False: no such key (or index).
@@ -65,6 +81,15 @@ bool score_key_set(ScoreTheme& s, const char* key, int index, float value);
 bool score_tune(const char* key, int index, float value);
 // The group as shown, for the RPC: appends ,"tunables":{...},"tune_overrides":["key[index]", ...].
 void score_json(std::string& j);
+// The live models' framing (theme.json "model": "ashley", "bestiary"; model_host.h has the keys).
+struct ModelFraming {
+    pc_ui_model_framing kind[PC_UI_MODEL_KINDS];
+    ModelFraming()
+    {
+        for (int i = 0; i < PC_UI_MODEL_KINDS; ++i)
+            pc_ui_model_framing_defaults(i, &kind[i]);
+    }
+};
 inline pc_menu_light menu_light_defaults()
 {
     pc_menu_light l;
@@ -84,6 +109,9 @@ struct Theme {
     // sizes in layout units (1280 x 720 or 960 x 720)
     float tab_size = 15, label_size = 11, name_size = 19, body_size = 14.5f, hint_size = 12;
     float margin_x = 56, top = 34, tab_height = 44, row_height = 46, rail_width = 448;
+    // the smallest layout the screens are laid out for (settings ui_scale grows the menus as far as the picture
+    // still holds it: ui_draw.cpp pc_ui_layout_scale)
+    float layout_min_w = 720, layout_min_h = 405;
     // seconds
     float tab_slide = 0.24f, focus_grow = 0.16f, confirm_fade = 0.16f, map_chrome_fade = 0.12f, data_load_fade = 1.0f, manual_edge_fade = 0.18f;
     // font files (relative to the repository root)
@@ -93,6 +121,8 @@ struct Theme {
     ScoreTheme score;
     // the menu model's studio light ("menu_model_light"; menu_light.h)
     pc_menu_light menu_light = menu_light_defaults();
+    // the live models' framing ("model"; model_host.h)
+    ModelFraming model;
 };
 
 // Parse theme JSON over `t` (missing keys keep their values). False on a syntax or value error.

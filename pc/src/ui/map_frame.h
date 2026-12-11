@@ -112,6 +112,79 @@ typedef struct {
     } list;
 } pc_ui_map_model;
 
+/* The map's geometry for the native render (ui_map_render.cpp), published by
+ * 4D8.c _renderMap while framed (reads only), with the very view MENU5
+ * projects its rooms from: the view's rotation (Q12) and translation, the
+ * projection (OFX, OFY 16.16 with the geometry offset in, H, DQA, DQB).
+ * pc_ui_map_frame_view starts a set, pc_ui_map_frame_room adds a visited
+ * room's data (vs_battle_roomDataOf: vertices, triangles, quads, edges,
+ * lines, points), pc_ui_map_frame_mark a marker as _renderRoom decides it,
+ * pc_ui_map_frame_view_end publishes the set. */
+enum { PC_UI_MAP_GEO_VERTICES = 16384, PC_UI_MAP_GEO_FACES = 16384, PC_UI_MAP_GEO_LINES = 16384, PC_UI_MAP_GEO_MARKS = 192 };
+/* A marker's kinds (bits), as _renderRoom draws them: DOOR a door of the
+ * selected room (grey cross), EXIT an exit to another area (cyan cross, the
+ * exit tag, the area's name), ENTERED the door Ashley came in by (magenta,
+ * blinking: the game's colour only on its blink frames), LOCK a locked door
+ * (padlock and the door's name, no cross), SPOT a marked spot (yellow cross,
+ * its tags). */
+enum { PC_UI_MAP_MARK_DOOR = 1, PC_UI_MAP_MARK_EXIT = 2, PC_UI_MAP_MARK_ENTERED = 4, PC_UI_MAP_MARK_LOCK = 8, PC_UI_MAP_MARK_SPOT = 16 };
+/* A spot's tags: _renderRoom's cycling list (sp28) in its order; ASHLEY her
+ * icon (the room she is in), the others _renderIcon's word tags 2, 1, 3. */
+enum { PC_UI_MAP_TAG_ASHLEY, PC_UI_MAP_TAG_ICON2, PC_UI_MAP_TAG_ICON1, PC_UI_MAP_TAG_ICON3, PC_UI_MAP_TAGS };
+typedef struct {
+    int room;                       /* the room's index in the area */
+    int vertex_first, vertex_count; /* into vertices */
+    int face_first, face_count;     /* triangles then quads, into faces */
+    int edge_first, edge_count;     /* the outline (drawn thick), into lines */
+    int line_first, line_count;     /* the thin lines, into lines */
+} pc_ui_map_geo_room;
+typedef struct {
+    unsigned short v[4]; /* global vertex indices, around the face (a quad's data order) */
+    int count;           /* 3 or 4 */
+    int room;            /* index into rooms[] */
+} pc_ui_map_geo_face;
+typedef struct {
+    unsigned short a, b;
+    int room;
+} pc_ui_map_geo_line;
+typedef struct {
+    int room;   /* the room's index in the area */
+    int vertex; /* global vertex index (pc_ui_map_frame_mark takes the room's own) */
+    int kind;   /* PC_UI_MAP_MARK_* bits */
+    int tag_count, tags[5];
+    int lock_open;              /* LOCK: doorLockStates bit 0: 1 "Unlockable" (Ashley has the key), 0 "Locked" */
+    char label[PC_UI_MAP_NAME]; /* the door's name (LOCK) or the other area's (EXIT), or "" */
+} pc_ui_map_geo_mark;
+typedef struct {
+    int valid;      /* a set was published this run */
+    unsigned vsync; /* when */
+    int serial;     /* sets published so far */
+    int run, room, is_current_scene;
+    int epoch; /* MENU5's jumps so far (a snap to a room, the scale): nothing in between two sets of different epochs */
+    short rot[3][3];
+    int t[3];
+    int ofx, ofy, h, dqa, dqb;
+    int room_count, vertex_count, face_count, line_count, mark_count;
+    int overflow; /* the caps cut a set short (rooms past them are not drawn) */
+    pc_ui_map_geo_room rooms[PC_UI_MAP_ROOMS];
+    short vertices[PC_UI_MAP_GEO_VERTICES][3];
+    pc_ui_map_geo_face faces[PC_UI_MAP_GEO_FACES];
+    pc_ui_map_geo_line lines[PC_UI_MAP_GEO_LINES];
+    pc_ui_map_geo_mark marks[PC_UI_MAP_GEO_MARKS];
+} pc_ui_map_geometry;
+/* 4D8.c -> map_bridge.c, from _renderMap while framed */
+void pc_ui_map_frame_view(const short rot[3][3], const int t[3], int ofx, int ofy, int h, int dqa, int dqb, int room,
+    int is_current_scene, int epoch);
+void pc_ui_map_frame_room(int room, const void* data);
+void pc_ui_map_frame_mark(int room, int vertex, int kind, const int* tags, int tag_count, int lock_open,
+    const void* label);
+void pc_ui_map_frame_view_end(void);
+/* The last published set; valid 0 until one is (and after the frame ends). */
+const pc_ui_map_geometry* pc_ui_map_geometry_state(void);
+/* The set published just before it (serial one less), or null: the native
+ * render draws between the two at the display's moments (interp_ui_map). */
+const pc_ui_map_geometry* pc_ui_map_geometry_previous(void);
+
 /* ui_map.cpp */
 pc_ui_map_model* pc_ui_map_state(void);
 /* The chrome draws: framed with a stamp at most 8 vsyncs old, or armed and

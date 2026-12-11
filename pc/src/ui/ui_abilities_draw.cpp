@@ -31,13 +31,14 @@ const char* const BUTTON_NAMES[PC_UI_ABIL_BUTTONS] = {"Circle", "Triangle", "Squ
 const char* const NEXT = " \xe2\x80\xba "; // " › "
 
 // layout units
-const float BOTTOM = 720 - 64;   // the body's bottom (above the footer)
+#define BOTTOM (layout_h() - 64.0f)   // the body's bottom (above the footer)
 const float SLOT_H = 84;         // a button's slot card
 const float ROW_H = 38;          // a learned ability
 const float CAT_H = 48;          // a weapon category on the rail
 const float ART_H = 44;          // an art
 
-float left_width(float W) { return W < 1100 ? 448.0f : 560.0f; } // Chain / Defense column
+// Chain / Defense column: as wide as designed, but never under the card (a narrow layout, the largest Interface size)
+float left_width(float W, float margin) { return std::fmin(W < 1100 ? 448.0f : 560.0f, W - 2 * margin - card_width(W) - 24); }
 float rail_width(float W) { return W < 1100 ? 260.0f : 300.0f; } // Break Arts categories
 
 struct Anim {
@@ -139,8 +140,7 @@ void slot_cards(const Frame& f, const ui::Theme& t, float x0, float x1, float y,
             f.dl->AddRectFilledMultiColor(f.p(x, y), f.p(x + w, y + SLOT_H), t.accent_soft,
                 t.accent_soft & 0x00FFFFFFu, t.accent_soft & 0x00FFFFFFu, t.accent_soft);
         f.dl->AddRect(f.p(x, y), f.p(x + w, y + SLOT_H), on ? t.accent : t.rule2, 0, 0, f.s(1));
-        float gw = glyph(f, BUTTONS[b], 22, x + 12, y + 22);
-        text(f, fonts.label, 10, x + 12 + gw + 8, y + 17, on ? t.ash : t.dim, upper(BUTTON_NAMES[b]).c_str(), 0.24f);
+        glyph(f, BUTTONS[b], 22, x + 12, y + 22); /* the button's icon names it: no label beside it */
         float tw = w - 24;
         std::string name = fit(f, fonts.name, 17, has ? l.entries[e].name : "Empty", tw);
         text(f, fonts.name, 17, x + 12, y + 38, has ? t.bone : t.dim, name.c_str());
@@ -264,7 +264,7 @@ void ability_card(const Frame& f, const ui::Theme& t, float top, const pc_ui_abi
 void draw_chain(const Frame& f, const ui::Theme& t, float top, float y, const pc_ui_abilities& a,
     const pc_ui_abilities_view& v, float dt, bool reset, Pointer& m, ScreenOut& out)
 {
-    float x0 = t.margin_x, x1 = x0 + left_width(f.W);
+    float x0 = t.margin_x, x1 = x0 + left_width(f.W, t.margin_x);
     const pc_ui_ability_list& l = a.lists[v.kind == PC_UI_AB_DEFENSE ? 1 : 0];
     int count = l.count < 0 ? 0 : l.count > PC_UI_ABILITIES ? PC_UI_ABILITIES : l.count;
     y += 14;
@@ -476,7 +476,7 @@ void draw_abilities(const Frame& f, const ui::Theme& t, float top, float dt, boo
     pc_ui_shell_abilities_view(&v);
     const pc_ui_abilities& a = *pc_ui_shell_abilities();
     float x0 = t.margin_x;
-    float x1 = x0 + (v.kind == PC_UI_AB_ARTS ? f.W - 2 * t.margin_x : left_width(f.W));
+    float x1 = x0 + (v.kind == PC_UI_AB_ARTS ? f.W - 2 * t.margin_x : left_width(f.W, t.margin_x));
     if (v.kind == PC_UI_AB_ARTS && f.W >= 1100)
         x1 = f.W - t.margin_x - card_width(f.W) - 24;
     // the bands and the scroll are placed at once when the tab opens, the sub-tab or the mode changes
@@ -489,7 +489,7 @@ void draw_abilities(const Frame& f, const ui::Theme& t, float top, float dt, boo
             spinner(f, x0 + 22, y + 30, 6, t.ash);
             text(f, fonts.label, t.label_size, x0 + 38, y + 24, t.ash, "LOADING", 0.26f);
         } else {
-            paragraph(f, t, x0 + 14, y + 20, left_width(f.W) - 28, t.dim, "No abilities yet.");
+            paragraph(f, t, x0 + 14, y + 20, left_width(f.W, t.margin_x) - 28, t.dim, "No abilities yet.");
         }
         out.hint(PC_PROMPT_CROSS, -1, "Close", PC_UI_BACK);
         out.crumb = "Abilities";

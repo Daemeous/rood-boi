@@ -18,7 +18,7 @@ namespace uidraw {
 namespace {
 
 // layout units
-const float BOTTOM = 720 - 64;       // the body's bottom (above the footer)
+#define BOTTOM (layout_h() - 64.0f)       // the body's bottom (above the footer)
 const float GEAR_H = 74;             // a weapon / shield row
 const float LIMB_ROW = 31;           // a limb cell's height plus the gap below it
 const float CHIP_H = 26, CHIP_GAP = 8;
@@ -300,15 +300,27 @@ void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, 
             float sx = x;
             sx += text(f, fonts.data, 13, sx, y, t.ash, "DP ");
             sx += text(f, fonts.data, 13, sx, y, t.bone, (num(it.dp) + " / " + num(it.dp_max)).c_str()) + 22;
+            std::string pp = num(it.pp) + " / " + num(it.pp_max);
+            float pp_w = measure(f, fonts.data, 13, "PP ") + measure(f, fonts.data, 13, pp.c_str());
+            if (sx + pp_w > xr) { // (a narrow card, large text: PP under DP)
+                sx = x;
+                y += 22;
+            }
             sx += text(f, fonts.data, 13, sx, y, t.ash, "PP ");
-            text(f, fonts.data, 13, sx, y, t.bone, (num(it.pp) + " / " + num(it.pp_max)).c_str());
+            text(f, fonts.data, 13, sx, y, t.bone, pp.c_str());
             y += 22;
             const char* stats[3] = {"STR ", "INT ", "AGL "};
             int vals[3] = {it.str, it.intel, it.agl};
             sx = x;
             for (int k = 0; k < 3; ++k) {
+                std::string val = signed_num(vals[k]);
+                float need = measure(f, fonts.data, 13, stats[k]) + measure(f, fonts.data, 13, val.c_str());
+                if (sx > x && sx + need > xr) { // (a narrow card, large text: the next one on a new line)
+                    sx = x;
+                    y += 22;
+                }
                 sx += text(f, fonts.data, 13, sx, y, t.ash, stats[k]);
-                sx += text(f, fonts.data, 13, sx, y, t.bone, signed_num(vals[k]).c_str()) + 22;
+                sx += text(f, fonts.data, 13, sx, y, t.bone, val.c_str()) + 22;
             }
             y += 22;
             if (compact) {
@@ -353,9 +365,15 @@ void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, 
             const pc_ui_limb& l = a.limbs[i];
             int s = clamp_state(l.state);
             float lx = x + (i % cols) * (cw + gap), ly = y + (i / cols) * rh;
-            float sw = text_right(f, fonts.data, 12, lx + cw, ly, limb_colour(t, s), LIMB_STATES[s]);
-            float hw = text_right(f, fonts.data, 12, lx + cw - sw - (compact ? 10 : 18), ly, t.bone,
-                (num(l.hp) + " / " + num(l.hp_max)).c_str());
+            std::string hp = num(l.hp) + " / " + num(l.hp_max);
+            float sw = measure(f, fonts.data, 12, LIMB_STATES[s]), hw = measure(f, fonts.data, 12, hp.c_str());
+            float sep = compact ? 10 : 18;
+            bool state_word = cw - sw - sep - hw - 28 >= 40; // (a narrow column keeps the name and the HP: the state is its colour)
+            if (state_word)
+                text_right(f, fonts.data, 12, lx + cw, ly, limb_colour(t, s), LIMB_STATES[s]);
+            else
+                sw = -sep; // (no state word: the HP ends at the column's edge)
+            text_right(f, fonts.data, 12, lx + cw - sw - sep, ly, t.bone, hp.c_str());
             text(f, fonts.data, 12, lx, ly, i == limb ? t.bone : t.ash, fit(f, fonts.data, 12, l.name, cw - sw - hw - 28).c_str());
         }
         y += ((n + cols - 1) / cols) * rh;
@@ -390,6 +408,8 @@ void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, 
     card_end(f, t, c, end < bottom ? end : bottom);
 }
 
+} // namespace
+
 // "Turn" under the model: the right stick's icon (keyboard: J and L caps).
 void turn_hint(const Frame& f, const ui::Theme& t, float cx, float y)
 {
@@ -422,8 +442,6 @@ void turn_hint(const Frame& f, const ui::Theme& t, float cx, float y)
     }
     text(f, fonts.label, 10, x + gw + 8, y, t.dim, verb, 0.3f);
 }
-
-} // namespace
 
 void draw_ashley(const Frame& f, const ui::Theme& t, float top, float dt, bool fresh, bool model_shown, Pointer& m,
     ScreenOut& out)

@@ -18,6 +18,7 @@
 // nothing here changes it except through the pointer (Pointer hits, applied at
 // the shell's next tick).
 #include "ui/ui_draw_internal.h"
+#include <cmath>
 #include "button_prompts.h"
 #include <cstdio>
 #include <cstring>
@@ -30,7 +31,7 @@ const char* const SUB_NAMES[PC_UI_SCHOOLS + 1] = {"Warlock", "Shaman", "Sorcerer
 const char* const NEXT = " \xe2\x80\xba "; // " › "
 
 // layout units
-const float BOTTOM = 720 - 64; // the body's bottom (above the footer)
+#define BOTTOM (layout_h() - 64.0f) // the body's bottom (above the footer)
 const float ROW_H = 48;        // a spell or a destination
 const float CHIP_W = 34, CHIP_H = 20, CHIP_GAP = 4; // a LV chip
 
@@ -99,12 +100,14 @@ float subtabs(const Frame& f, const ui::Theme& t, float x0, float x1, float y, c
 
 // "MP ▬▬▬▬ 36 / 50" right-aligned at x1, the focused cost (spend > 0) lighter
 // at the fill's end; returns the meter's left edge.
-float mp_meter(const Frame& f, const ui::Theme& t, float x1, float y, int mp, int max, int spend)
+float mp_meter(const Frame& f, const ui::Theme& t, float x1, float y, int mp, int max, int spend, float x_min = -1e9f)
 {
     float tw = f.W < 1100 ? 120.0f : 160.0f;
     float rx = x1 - text_right(f, fonts.data, 13, x1, y - 1, t.bone, num(max).c_str());
     rx -= text_right(f, fonts.data, 13, rx, y - 1, t.dim, " / ");
     rx -= text_right(f, fonts.data, 13, rx, y - 1, t.bone, num(mp).c_str()) + 10;
+    // (a narrow layout: the bar gives way to the label on its left, x_min)
+    tw = std::fmax(std::fmin(tw, rx - 8 - measure(f, fonts.label, 12, "MP", 0.16f) - x_min), 32.0f);
     float bx0 = rx - tw, by = y + 5, bh = 4;
     f.dl->AddRectFilled(f.p(bx0, by), f.p(rx, by + bh), t.rule);
     float a = max > 0 ? (float)(mp < 0 ? 0 : mp > max ? max : mp) / max : 0;
@@ -402,8 +405,10 @@ void draw_magick(const Frame& f, const ui::Theme& t, float top, float dt, bool f
     bool has_focus = v.rows > 0 && v.cursor >= 0 && v.cursor < v.rows;
     if (has_focus)
         focus = row_of(g, v.kind, v.cursor, v.level);
-    label(f, t, x0, y, tele ? "Magic circles" : (std::string(sub_name) + " spells").c_str());
-    mp_meter(f, t, x1, y, g.mp, g.mp_max, has_focus && focus.usable ? focus.mp : 0);
+    std::string head = tele ? "Magic circles" : std::string(sub_name) + " spells";
+    label(f, t, x0, y, head.c_str());
+    float head_w = measure(f, fonts.label, t.label_size, upper(head.c_str()).c_str(), 0.26f);
+    mp_meter(f, t, x1, y, g.mp, g.mp_max, has_focus && focus.usable ? focus.mp : 0, x0 + head_w + 16);
     y += 13 + 10;
     const char* shared = shared_reason(g, v);
     if (shared) {

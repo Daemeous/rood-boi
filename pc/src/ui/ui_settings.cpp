@@ -56,7 +56,10 @@ extern int pc_analog_move, pc_analog_dead_zone, pc_analog_run, pc_rumble_strengt
 extern int pc_qol_map_controls;                   /* project_settings.cpp; map_pad.h */
 extern int pc_qol_confirm_cross, pc_qol_field_cross_attack; /* project_settings.cpp; button_roles.c */
 extern int pc_ui_menus;          /* project_settings.cpp; ui_shell */
+extern int pc_ui_container_split; /* project_settings.cpp; container_bridge.c */
 extern float pc_ui_menu_opacity; /* project_settings.cpp; ui_theme.cpp theme() */
+extern int pc_ui_scale;          /* project_settings.cpp; ui_draw.cpp pc_ui_layout_scale */
+extern float pc_ui_text_min;
 void pc_settings_save(void);
 void pc_settings_touched(const char* key) __attribute__((weak)); /* project_settings.cpp: the user's now */
 int pc_aa_msaa_max(void) __attribute__((weak)); /* gpu_hw.c */
@@ -588,9 +591,21 @@ void build()
     std::vector<Row>& u = homes[HOME_INTERFACE];
     u.push_back(choice("ui_menus", "Menus", "The modern menus or the game's own, from the next time the menu opens.",
         &pc_ui_menus, menus, 2));
+    static const char* const containers[] = {"Original steps", "Side by side"};
+    u.push_back(choice("ui_container_split", "Container",
+        "The modern menus' save-room container: the bag and the container side by side, one button moving an item across, "
+        "or the original's steps (choose a direction, mark items, confirm). From the next time it opens.",
+        &pc_ui_container_split, containers, 2));
     u.push_back(fslider("ui_menu_opacity", "Menu opacity",
         "How much the modern menus' backdrop and panels hide the game behind them. 1 is solid.",
         &pc_ui_menu_opacity, 0, 1, 0.02f, "%.2f"));
+    u.push_back(islider("ui_scale", "Interface size",
+        "The modern menus and HUD larger, for a TV across the room (and the battle pop-ups with them). Screens that "
+        "would no longer fit grow as far as they fit; the Map screen keeps its size.",
+        &pc_ui_scale, 100, 175, "%d%%"));
+    u.push_back(fslider("ui_text_min", "Smallest text",
+        "No text in the modern menus smaller than this share of the picture's height (0: as designed).",
+        &pc_ui_text_min, 0, 3, 0.1f, "%.1f%%"));
     {
         Row r = choice("ui_menu_tint", "Menu tint",
             "The colour of the modern menus' backdrop and panels, and of the game's own menus' panels. Le\xc3\xa1 Monde (Original with the game's own menus) leaves the colours as they are; the others recolour the panels; Custom is the "

@@ -191,12 +191,17 @@ static void texture_shadows_destroy(void)
     texture_ops.clear();
 }
 
+static void phases_clear(void);
+static void snapshot_free(void);
 /* Before an engine reload (dev_overlay.cpp): the backend's own objects, while the device lives. */
 extern "C" void pc_vk_overlay_shutdown(void)
 {
+    if (ready)
+        vkDeviceWaitIdle(vk.device);
+    phases_clear(); /* (the lists cloned for the images between two builds, and the last snapshot's) */
+    snapshot_free();
     if (!ready)
         return;
-    vkDeviceWaitIdle(vk.device);
     texture_shadows_destroy();
     ImGui_ImplVulkan_Shutdown();
     ready = false;
@@ -230,16 +235,65 @@ struct FadeRun {
     std::vector<unsigned> colors;
 };
 
-std::array<FadeTarget, uidraw::PresentFadeCount> ui_pending_fades, ui_snapshot_fades;
+/* What a snapshot's images move themselves (the fades' alphas, a list's scroll), on that snapshot's clones. */
+struct Motion {
+    std::array<FadeTarget, uidraw::PresentFadeCount> fades;
+    std::vector<FadeRun> ranges;
+    uidraw::ScrollSnapshot scroll{};
+    ImDrawList* scroll_list = nullptr;
+    std::vector<float> scroll_y;
+};
+
+std::array<FadeTarget, uidraw::PresentFadeCount> ui_pending_fades;
 std::vector<FadeRange> ui_pending_ranges;
-std::vector<FadeRun> ui_snapshot_ranges;
 std::array<float, uidraw::PresentFadeCount> ui_fade_opacity;
 std::array<bool, uidraw::PresentFadeCount> ui_fade_active;
-uidraw::ScrollSnapshot ui_pending_scroll{}, ui_snapshot_scroll{};
-ImDrawList* ui_scroll_list;
-std::vector<float> ui_scroll_y;
+uidraw::ScrollSnapshot ui_pending_scroll{};
 float ui_scroll_position;
 bool ui_scroll_active;
+Motion full_motion; /* the full build's */
+
+/* The modern menus at the display's rate (interp_ui_modern, dev_overlay.cpp pc_overlay_build): after the full build the game thread
+ * draws the menus again (pc_ui_draw_phase) k / phase_count of a game field on, k = 1 .. phase_count - 1, visual only; each of those
+ * pictures takes the place of the menus' list (snapshot list phase_slot) for the images nearest its time. */
+struct Phase {
+    ImDrawList* list = nullptr;
+    std::vector<int> textures;
+    Motion motion;
+};
+std::vector<Phase> phases; /* phases[k - 1]: k / phase_count of the field */
+int phase_count = 1, phase_slot = -1, phase_used = 0;
+ImVector<ImTextureData*>* phase_textures; /* the context's texture list (a phase's draw can add glyphs to the atlas) */
+}
+
+/* The pending fades and scroll become m's (bound to clones by motion_bind). */
+static void motion_take(Motion& m)
+{
+    m.scroll = ui_pending_scroll;
+    ui_pending_scroll = {};
+    m.scroll_list = nullptr;
+    m.scroll_y.clear();
+    m.fades = ui_pending_fades;
+    ui_pending_fades = {};
+    m.ranges.clear();
+}
+/* The scroll and fade vertices recorded on `list`, on its clone. */
+static void motion_bind(Motion& m, const std::vector<FadeRange>& ranges, const ImDrawList* list, ImDrawList* clone)
+{
+    if (m.scroll.list == list) {
+        m.scroll_list = clone;
+        m.scroll_y.reserve(m.scroll.end - m.scroll.first);
+        for (int i = m.scroll.first; i < m.scroll.end; i++)
+            m.scroll_y.push_back(clone->VtxBuffer[i].pos.y);
+    }
+    for (const FadeRange& range : ranges) {
+        if (range.source != list)
+            continue;
+        auto& run = m.ranges.emplace_back(FadeRun{range.id, clone, range.first, range.inverse, {}});
+        run.colors.reserve(range.end - range.first);
+        for (int i = range.first; i < range.end; ++i)
+            run.colors.push_back(clone->VtxBuffer[i].col);
+    }
 }
 
 void uidraw::vk_fade_target(PresentFade id, float level, float duration, float initial)
@@ -260,7 +314,7 @@ void uidraw::vk_scroll_vertices(const ScrollSnapshot& scroll)
 
 extern "C" double pc_window_ui_present_delta(void) __attribute__((weak));
 
-static void ui_apply_motion()
+static void ui_apply_motion(const Motion& motion)
 {
     using Clock = std::chrono::steady_clock;
     static auto last = Clock::now();
@@ -269,7 +323,7 @@ static void ui_apply_motion()
     float dt = simulated > 0 ? (float)simulated : std::chrono::duration<float>(now - last).count();
     last = now;
     for (int i = 0; i < uidraw::PresentFadeCount; ++i) {
-        const FadeTarget& target = ui_snapshot_fades[i];
+        const FadeTarget& target = motion.fades[i];
         if (target.active) {
             float& alpha = ui_fade_opacity[i];
             if (!ui_fade_active[i])
@@ -279,7 +333,7 @@ static void ui_apply_motion()
         }
         ui_fade_active[i] = target.active;
     }
-    for (const FadeRun& range : ui_snapshot_ranges) {
+    for (const FadeRun& range : motion.ranges) {
         float alpha = ui_fade_opacity[range.id];
         if (range.inverse)
             alpha = 1.0f - alpha;
@@ -289,8 +343,8 @@ static void ui_apply_motion()
             range.list->VtxBuffer[range.first + i].col = (c & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
         }
     }
-    if (ui_scroll_list) {
-        const uidraw::ScrollSnapshot& scroll = ui_snapshot_scroll;
+    if (motion.scroll_list) {
+        const uidraw::ScrollSnapshot& scroll = motion.scroll;
         if (!ui_scroll_active || scroll.snap || scroll.duration <= 0) {
             ui_scroll_position = scroll.target_line;
         } else {
@@ -300,28 +354,51 @@ static void ui_apply_motion()
                 ui_scroll_position = scroll.target_line;
         }
         float shift = (scroll.drawn_line - ui_scroll_position) * scroll.line_height;
-        for (int i = 0; i < (int)ui_scroll_y.size(); i++)
-            ui_scroll_list->VtxBuffer[scroll.first + i].pos.y = ui_scroll_y[i] + shift;
+        for (int i = 0; i < (int)motion.scroll_y.size(); i++)
+            motion.scroll_list->VtxBuffer[scroll.first + i].pos.y = motion.scroll_y[i] + shift;
     }
-    ui_scroll_active = ui_scroll_list != nullptr;
+    ui_scroll_active = motion.scroll_list != nullptr;
+}
+
+/* A list's clone for the renderer: its commands name their texture by handle (`textures`, parallel to the clone's CmdBuffer). */
+static ImDrawList* clone_for_renderer(const ImDrawList* list, std::vector<int>& textures)
+{
+    ImDrawList* clone = list->CloneOutput(); /* (not AddDrawList: it checks the writer's pointers, a clone has none) */
+    textures.clear();
+    for (ImDrawCmd& cmd : clone->CmdBuffer) {
+        int uid = cmd.TexRef._TexData ? texture_handle(cmd.TexRef._TexData) : 0;
+        textures.push_back(uid);
+        cmd.TexRef._TexData = nullptr; /* (the draw reads the renderer's texture, never the context's object) */
+        cmd.TexRef._TexID = ImTextureID_Invalid;
+    }
+    return clone;
+}
+
+static void phases_clear(void)
+{
+    for (Phase& phase : phases)
+        if (phase.list)
+            IM_DELETE(phase.list), phase.list = nullptr;
+    phase_count = 1, phase_slot = -1, phase_used = 0;
 }
 
 static ImDrawData snapshot;
 static void* snapshot_viewport_binding;
 static bool snapshot_ready;
-extern "C" void pc_vk_overlay_snapshot(void)
+static std::vector<const ImDrawList*> snapshot_sources; /* the context's list each snapshot list is a clone of */
+static void snapshot_free(void)
 {
     for (ImDrawList* list : snapshot.CmdLists)
         IM_DELETE(list);
     snapshot.Clear();
     snapshot_ready = false;
-    ui_snapshot_ranges.clear();
-    ui_snapshot_scroll = ui_pending_scroll;
-    ui_pending_scroll = {};
-    ui_scroll_list = nullptr;
-    ui_scroll_y.clear();
-    ui_snapshot_fades = ui_pending_fades;
-    ui_pending_fades = {};
+    snapshot_sources.clear();
+}
+extern "C" void pc_vk_overlay_snapshot(void)
+{
+    snapshot_free();
+    phases_clear();
+    motion_take(full_motion);
     auto ranges = std::move(ui_pending_ranges);
     ui_pending_ranges.clear();
     if (!ready || !ImGui::GetCurrentContext())
@@ -336,35 +413,62 @@ extern "C" void pc_vk_overlay_snapshot(void)
     /* The backend needs only its renderer-owned viewport data during the draw. */
     snapshot_viewport_binding = data->OwnerViewport->RendererUserData;
     texture_ops_collect(data);
+    phase_textures = data->Textures;
     snapshot.Textures = &shadow_list; /* (the renderer's textures, not the context's) */
     command_textures.clear();
     for (const ImDrawList* list : data->CmdLists) {
-        ImDrawList* clone = list->CloneOutput(); /* (not AddDrawList: it checks the writer's pointers, a clone has none) */
         command_textures.emplace_back();
-        for (ImDrawCmd& cmd : clone->CmdBuffer) {
-            int uid = cmd.TexRef._TexData ? texture_handle(cmd.TexRef._TexData) : 0;
-            command_textures.back().push_back(uid);
-            cmd.TexRef._TexData = nullptr; /* (the draw reads the renderer's texture, never the context's object) */
-            cmd.TexRef._TexID = ImTextureID_Invalid;
-        }
+        ImDrawList* clone = clone_for_renderer(list, command_textures.back());
         snapshot.CmdLists.push_back(clone);
-        if (ui_snapshot_scroll.list == list) {
-            ui_scroll_list = clone;
-            ui_scroll_y.reserve(ui_snapshot_scroll.end - ui_snapshot_scroll.first);
-            for (int i = ui_snapshot_scroll.first; i < ui_snapshot_scroll.end; i++)
-                ui_scroll_y.push_back(clone->VtxBuffer[i].pos.y);
-        }
-        for (const FadeRange& range : ranges) {
-            if (range.source != list)
-                continue;
-            auto& run = ui_snapshot_ranges.emplace_back(FadeRun{range.id, clone, range.first, range.inverse, {}});
-            run.colors.reserve(range.end - range.first);
-            for (int i = range.first; i < range.end; ++i)
-                run.colors.push_back(clone->VtxBuffer[i].col);
-        }
+        snapshot_sources.push_back(list);
+        motion_bind(full_motion, ranges, list, clone);
     }
     snapshot_ready = true;
 }
+
+/* After the full snapshot (interp_ui_modern): `count` pictures a field, the menus' list `menus` among the snapshot's (none: only the
+ * full build's picture). */
+extern "C" void pc_vk_overlay_phases_begin(const void* menus, int count)
+{
+    phases_clear();
+    if (!snapshot_ready || !menus || count < 2)
+        return;
+    for (int i = 0; i < (int)snapshot_sources.size(); i++)
+        if (snapshot_sources[i] == menus)
+            phase_slot = i;
+    if (phase_slot < 0)
+        return; /* (nothing drawn: the list was empty) */
+    phase_count = count;
+    if ((int)phases.size() < count - 1)
+        phases.resize(count - 1);
+}
+
+/* The menus' list just drawn again for picture k (1 .. count - 1). */
+extern "C" void pc_vk_overlay_snapshot_phase(const void* menus, int k)
+{
+    auto ranges = std::move(ui_pending_ranges);
+    ui_pending_ranges.clear();
+    if (phase_slot < 0 || k < 1 || k >= phase_count || k != phase_used + 1) {
+        ui_pending_scroll = {}, ui_pending_fades = {};
+        return;
+    }
+    if (phase_textures)
+        for (ImTextureData* tex : *phase_textures)
+            if (tex->Status != ImTextureStatus_OK && tex->Status != ImTextureStatus_Destroyed) {
+                ImDrawData textures;
+                textures.Textures = phase_textures;
+                texture_ops_collect(&textures); /* (glyphs the draw baked: queued with the full build's) */
+                break;
+            }
+    Phase& phase = phases[k - 1];
+    const ImDrawList* list = (const ImDrawList*)menus;
+    phase.list = clone_for_renderer(list, phase.textures);
+    motion_take(phase.motion);
+    motion_bind(phase.motion, ranges, list, phase.list);
+    phase_used = k;
+}
+
+extern "C" float pc_frame_phase(void) __attribute__((weak)); /* present_header.c: the phase of the image being drawn */
 
 /* The UI built for this present (pc_vk_overlay_snapshot), inside a rendering scope on the window image. */
 extern "C" void pc_vk_overlay_render(VkCommandBuffer cmd)
@@ -372,7 +476,23 @@ extern "C" void pc_vk_overlay_render(VkCommandBuffer cmd)
     if (!ready || !snapshot_ready)
         return;
     ImDrawData* data = &snapshot;
-    ui_apply_motion();
+    /* The menus' picture nearest this image's time (k / phase_count of the field: the full build's is 0). */
+    Phase* phase = nullptr;
+    if (phase_used > 0 && phase_slot >= 0 && phase_slot < data->CmdLists.Size) {
+        float at = pc_frame_phase ? pc_frame_phase() : 0.0f;
+        int k = (int)std::lround(at * (float)phase_count);
+        k = k < 0 ? 0 : k > phase_used ? phase_used : k;
+        if (k > 0 && phases[k - 1].list)
+            phase = &phases[k - 1];
+    }
+    if (phase) {
+        ImDrawList* full = data->CmdLists[phase_slot];
+        data->TotalVtxCount += phase->list->VtxBuffer.Size - full->VtxBuffer.Size;
+        data->TotalIdxCount += phase->list->IdxBuffer.Size - full->IdxBuffer.Size;
+        std::swap(data->CmdLists[phase_slot], phase->list);
+        std::swap(command_textures[phase_slot], phase->textures);
+    }
+    ui_apply_motion(phase ? phase->motion : full_motion);
     texture_ops_apply();
     for (int l = 0; l < data->CmdLists.Size; l++)
         for (int c = 0; c < data->CmdLists[l]->CmdBuffer.Size; c++) {
@@ -388,5 +508,12 @@ extern "C" void pc_vk_overlay_render(VkCommandBuffer cmd)
     ImGui_ImplVulkan_RenderDrawData(data, cmd);
     data->OwnerViewport = nullptr;
     viewport_binding.RendererUserData = nullptr;
+    if (phase) {
+        std::swap(data->CmdLists[phase_slot], phase->list);
+        std::swap(command_textures[phase_slot], phase->textures);
+        ImDrawList* full = data->CmdLists[phase_slot];
+        data->TotalVtxCount -= phase->list->VtxBuffer.Size - full->VtxBuffer.Size;
+        data->TotalIdxCount -= phase->list->IdxBuffer.Size - full->IdxBuffer.Size;
+    }
     texture_shadows_reap();
 }

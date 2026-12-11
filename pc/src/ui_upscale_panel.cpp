@@ -86,7 +86,7 @@ void hud_typography()
         snprintf(key, sizeof key, "ui_text_%s_outline", st.name);
         pc_ui_text_setting(key, outline ? "1" : "0");
     }
-    float word = pc_ui_text_word_space, margin = pc_ui_text_edge_margin, popup = pc_ui_text_scale();
+    float word = pc_ui_text_word_space, margin = pc_ui_text_edge_margin, popup = pc_ui_text_scale_stored();
     if (ImGui::SliderFloat("Word space", &word, 0.5f, 3.0f, "%.2f"))
         set("ui_text_word_space", word);
     if (ImGui::IsItemHovered())

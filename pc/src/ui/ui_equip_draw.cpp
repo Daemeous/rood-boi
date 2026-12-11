@@ -34,7 +34,8 @@ const char* const STATS[3] = {"STR", "INT", "AGL"};
 const char* const NEXT = " \xe2\x80\xba "; // " › "
 
 // layout units
-const float RAIL = 448, BODY_BOTTOM = 720 - 64;
+const float RAIL = 448;
+#define BODY_BOTTOM (layout_h() - 64.0f)
 const float GEAR_H = 51, PICK_H = 56, RING_R = 19;
 
 const Icon SLOT_ICONS[PC_UI_EQUIP_SLOTS] = {IC_SWORD, IC_SHIELD, IC_ARM, IC_ARM, IC_HEAD, IC_BODY, IC_LEGS, IC_RING};
@@ -136,6 +137,7 @@ void ring(const Frame& f, const ui::Theme& t, Icon ic, float cx, float cy, bool 
 
 void focus_band(const Frame& f, const ui::Theme& t, float x0, float y0, float x1, float y1)
 {
+    note_focus(y0, y1);
     float xm = x0 + (x1 - x0) * 0.85f;
     f.dl->AddRectFilledMultiColor(f.p(x0, y0), f.p(xm, y1), t.accent_soft, t.accent_soft & 0x00FFFFFFu,
         t.accent_soft & 0x00FFFFFFu, t.accent_soft);
@@ -235,9 +237,7 @@ float paragraph(const Frame& f, const ui::Theme& t, float x, float y, float max_
     float size)
 {
     ImFont* body = fonts.name ? fonts.name : ImGui::GetFont();
-    float px = f.s(size > 0 ? size : t.body_size);
-    f.dl->AddText(body, px, f.p(x, y), col, str, nullptr, f.s(max_w));
-    return body->CalcTextSizeA(px, 1e9f, f.s(max_w), str).y / f.k;
+    return paragraph_text(f, body, size > 0 ? size : t.body_size, x, y, max_w, col, str);
 }
 
 namespace {
@@ -737,7 +737,8 @@ void draw_equipment(const Frame& f, const ui::Theme& t, float top, float dt, boo
     pc_ui_equip_view v;
     pc_ui_shell_equip_view(&v);
     const pc_ui_equipment& e = *pc_ui_shell_equipment();
-    float x0 = t.margin_x, x1 = x0 + RAIL;
+    // (narrower than the rail and the card side by side at large interface sizes: the rail gives way)
+    float x0 = t.margin_x, x1 = x0 + std::fmin(RAIL, card_box(f, t, top).x - 24 - x0);
     bool reset = fresh || anim.mode != v.mode || anim.sub != v.sub;
     float y = subtabs(f, t, x0, x1, top, v.sub, m);
     out.busy = e.busy != 0;
@@ -763,7 +764,7 @@ void draw_equipment(const Frame& f, const ui::Theme& t, float top, float dt, boo
         if (!pick && v.locked && v.reason) {
             float ry = ly + PC_UI_EQUIP_SLOTS * GEAR_H + 16;
             f.dl->AddRectFilled(f.p(x0 + 14, ry + 1), f.p(x0 + 16, ry + t.body_size + 3), t.gold);
-            paragraph(f, t, x0 + 24, ry, RAIL - 38, t.gold, v.reason);
+            paragraph(f, t, x0 + 24, ry, x1 - x0 - 38, t.gold, v.reason);
         }
         compare_card(f, t, top, e, v);
         out.crumb = pick ? "Equipment" + std::string(NEXT) + SLOT_LABELS[v.slot] : "Equipment";
@@ -803,7 +804,7 @@ void draw_equipment(const Frame& f, const ui::Theme& t, float top, float dt, boo
         float hy = y + 10;
         if (shield && v.pending) {
             std::string head = upper(("Shield with " + std::string(v.pending->name)).c_str());
-            head = fit(f, fonts.label, t.label_size, head.c_str(), RAIL - 40, 0.26f);
+            head = fit(f, fonts.label, t.label_size, head.c_str(), x1 - x0 - 40, 0.26f);
             lx += text(f, fonts.label, t.label_size, lx, hy, t.ash, head.c_str(), 0.26f);
         } else {
             lx += text(f, fonts.label, t.label_size, lx, hy, t.ash, shield ? "SHIELD FOR" : "WEAPON FOR", 0.26f);

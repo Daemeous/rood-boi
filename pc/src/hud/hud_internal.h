@@ -133,6 +133,8 @@ struct Command {
     unsigned text, length; // CMD_TEXT: in text_arena()
     bool fit;              // CMD_TEXT: fitted inside w x h (w 0: any width), the outline kept in
     int button;            // CMD_GLYPH: PC_PROMPT_*
+    unsigned short group;  // the claimed element it draws (1 + its pool index; 0: a panel). The Interface
+                           // size scales an element's commands together (hud_draw.cpp render)
 };
 Command* commands(); // HUD_COMMANDS
 int command_count();
