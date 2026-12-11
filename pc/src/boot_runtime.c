@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include <time.h>
 #include <signal.h>
@@ -753,8 +754,13 @@ static void write_display(void)
     uint64_t cost = pc_cost_begin();
     FILE* f = fopen(pc_out_path("loading.ppm"), "wb");
     if (!f) {
-        perror("framebuffer");
-        exit(1);
+        /* A debug picture that cannot be written (ROOD_OUT missing or read-only) is skipped, never fatal: this also runs from an atexit
+         * hook, and exiting there again (exit inside exit) crashed the game on its way out. */
+        static int reported __attribute__((section(".data.rood_host"))) = 0; /* host */
+        if (!reported++)
+            fprintf(stderr, "[boot] cannot write %s (%s): the display picture is not kept\n", pc_out_path("loading.ppm"), strerror(errno));
+        display_unwritten = 0;
+        return;
     }
     fprintf(f, "P6\n%d %d\n255\n", display_source.w, display_source.h);
     for (int y = 0; y < display_source.h; y++) {

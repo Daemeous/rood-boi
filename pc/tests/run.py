@@ -1447,6 +1447,8 @@ def suites(args, mode="egl"):
               + (["--card", str(args.save)] if args.save.exists() else []), 300,
               note="the title's fade after Continue = the original frame by frame (4:3: no black box over the "
                    "menu, the backdrop fades; 16:9 brightness)"),
+        Suite("out_unwritable_smoke", [PY, str(TESTS / "out_unwritable_smoke.py")], 300,
+              note="a debug picture the game cannot write (ROOD_OUT missing) is skipped: no exit, no crash on the way out"),
         Suite("new_game_hud_smoke", [PY, str(TESTS / "new_game_hud_smoke.py")], 400,
               note="New Game from the title (the window's resolution as the internal one): no field HUD on the black between the "
                    "title's fade and the opening's picture"),

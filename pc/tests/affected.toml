@@ -850,3 +850,7 @@ suites = ["actor_word_present_smoke"]
 paths = ["pc/assets/ui/classic_gauges.json", "pc/src/hud/ui_damage.*", "pc/src/hud/hud_bridge.c",
          "pc/src/gpu_hw.c", "pc/tests/gauge_native_present_smoke.py", "pc/tests/actor_word_present_smoke.py"]
 suites = ["gauge_native_present_smoke"]
+
+[[rule]]
+paths = ["pc/src/boot_runtime.c"]
+suites = ["out_unwritable_smoke"]
