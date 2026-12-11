@@ -178,6 +178,10 @@ void ability_list(const Frame& f, const ui::Theme& t, float x0, float x1, float 
     f.dl->PushClipRect(f.p(x0, y0), f.p(x1 + 1, y1), true);
     if (listing)
         focus_band(f, t, x0, anim.list_y, x1, anim.list_y + ROW_H);
+    // The RISK costs are a column: each starts at the same x (the widest cost's), not each right-aligned to its own width.
+    float cost_w = 0;
+    for (int i = 0; i < count; ++i)
+        cost_w = std::fmax(cost_w, measure(f, fonts.data, 13, risk(l.entries[i].cost).c_str()));
     for (int i = 0; i < count; ++i) {
         float ry = y0 + (i - anim.scroll) * ROW_H;
         if (ry + ROW_H < y0 || ry > y1)
@@ -189,7 +193,8 @@ void ability_list(const Frame& f, const ui::Theme& t, float x0, float x1, float 
             m.hit(PC_UI_MOUSE_ABIL_ROW, i, x0, hy0, x1, hy1);
         float cy = ry + ROW_H * 0.5f, right = x1 - 12;
         std::string cost = risk(e.cost);
-        right -= text_right(f, fonts.data, 13, right, cy - 7, on ? t.bone : t.ash, cost.c_str()) + 12;
+        text(f, fonts.data, 13, right - cost_w, cy - 7, on ? t.bone : t.ash, cost.c_str());
+        right -= cost_w + 12;
         if (e.button >= 0 && e.button < PC_UI_ABIL_BUTTONS) {
             float gw = glyph(f, BUTTONS[e.button], 18, 0, 0, true);
             if (gw > 0) {
