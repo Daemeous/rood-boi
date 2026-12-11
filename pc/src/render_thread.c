@@ -44,6 +44,18 @@ static __thread int is_renderer;
 #define RENDERER_LEAVE() ((void)0)
 #endif
 static int env_override;
+/* A wait spins a little before it sleeps: the walk hands the thread one draw item at a time and waits for it (pc_draw_item_packet's
+ * drain), and a condition variable's sleep and wake cost more than the item's work, most of all on Windows (winpthreads wakes through
+ * the kernel): the classic map (some 3000 items a picture) spent over half the game thread waking up. ROOD_RT_SPIN_US (default 50, 0 off)
+ * is how long a wait polls the counters first. The order, the messages and what runs are the same: only how soon a side sees the other's. */
+static long long spin_ns = 50000;
+#if defined(__x86_64__) || defined(__i386__)
+#define SPIN_PAUSE() __builtin_ia32_pause()
+#elif defined(__aarch64__)
+#define SPIN_PAUSE() __asm__ __volatile__("yield")
+#else
+#define SPIN_PAUSE() ((void)0)
+#endif
 extern void pc_jitter(int) __attribute__((weak)); /* render_jitter.c (the R4 harness) */
 extern int pc_vk_active __attribute__((weak)); /* vk_hooks.h: the Vulkan presenter is the one the thread serves (a GL context is bound to its thread) */
 __attribute__((constructor)) static void env_init(void)
@@ -53,14 +65,44 @@ __attribute__((constructor)) static void env_init(void)
         env_override = 1;
         pc_render_thread = v[0] - '0';
     }
+    const char* spin = getenv("ROOD_RT_SPIN_US");
+    if (spin)
+        spin_ns = atoll(spin) * 1000;
 }
 
+static long long now_ns(void);
+/* Spin (without the lock) until ready() holds or the spin time runs out. */
+static void spin_until(int (*ready)(unsigned long long), unsigned long long arg)
+{
+    if (spin_ns <= 0 || ready(arg))
+        return;
+    long long until = now_ns() + spin_ns;
+    for (;;) {
+        for (int i = 0; i < 64; i++) {
+            SPIN_PAUSE();
+            if (ready(arg))
+                return;
+        }
+        if (now_ns() >= until)
+            return;
+    }
+}
+static unsigned long long load_pushed(void) { return __atomic_load_n(&rt.pushed, __ATOMIC_ACQUIRE); }
+static unsigned long long load_completed(void) { return __atomic_load_n(&rt.completed, __ATOMIC_ACQUIRE); }
+static int work_or_quit(unsigned long long completed) { return load_pushed() != completed || __atomic_load_n(&rt.quit, __ATOMIC_ACQUIRE); }
+static int completed_past(unsigned long long seq) { return load_completed() > seq; }
 static void* thread_main(void* unused)
 {
     (void)unused;
     RENDERER_ENTER();
     pthread_mutex_lock(&rt.lock);
     for (;;) {
+        if (rt.completed == rt.pushed && !rt.quit) {
+            unsigned long long completed = rt.completed; /* (only this thread moves it) */
+            pthread_mutex_unlock(&rt.lock);
+            spin_until(work_or_quit, completed);
+            pthread_mutex_lock(&rt.lock);
+        }
         while (rt.completed == rt.pushed && !rt.quit)
             pthread_cond_wait(&rt.wake, &rt.lock);
         if (rt.completed == rt.pushed) {
@@ -74,7 +116,7 @@ static void* thread_main(void* unused)
             pc_jitter(PC_JITTER_MAILBOX_RUN);
         m->fn(m->arg);
         pthread_mutex_lock(&rt.lock);
-        ++rt.completed;
+        __atomic_store_n(&rt.completed, rt.completed + 1, __ATOMIC_RELEASE);
         pthread_cond_broadcast(&rt.done);
         pthread_cond_signal(&rt.room);
     }
@@ -126,7 +168,7 @@ void pc_rt_stop(void)
         return;
     pc_rt_drain();
     pthread_mutex_lock(&rt.lock);
-    rt.quit = 1;
+    __atomic_store_n(&rt.quit, 1, __ATOMIC_RELEASE);
     pthread_cond_broadcast(&rt.wake);
     pthread_mutex_unlock(&rt.lock);
     pthread_join(rt.thread, NULL);
@@ -176,7 +218,8 @@ static unsigned long long push(void (*fn)(void*), void* arg, const void* copy, s
     } else {
         m->arg = arg;
     }
-    unsigned long long seq = rt.pushed++;
+    unsigned long long seq = rt.pushed;
+    __atomic_store_n(&rt.pushed, seq + 1, __ATOMIC_RELEASE);
     pthread_cond_signal(&rt.wake);
     pthread_mutex_unlock(&rt.lock);
     if (pc_jitter)
@@ -195,6 +238,7 @@ static long long now_ns(void)
 static void wait_for(unsigned long long seq)
 {
     long long t0 = now_ns();
+    spin_until(completed_past, seq);
     pthread_mutex_lock(&rt.lock);
     while (rt.completed <= seq)
         pthread_cond_wait(&rt.done, &rt.lock);
@@ -226,8 +270,11 @@ void pc_rt_drain(void)
     if (!usable())
         return;
     long long t0 = now_ns();
+    unsigned long long to = load_pushed(); /* (only the game thread pushes) */
+    if (to)
+        spin_until(completed_past, to - 1);
     pthread_mutex_lock(&rt.lock);
-    unsigned long long to = rt.pushed;
+    to = rt.pushed;
     while (rt.completed < to)
         pthread_cond_wait(&rt.done, &rt.lock);
     pthread_mutex_unlock(&rt.lock);
