@@ -200,7 +200,17 @@ typedef struct {
     const void *view, *owner;
     int plain; /* untextured: the cells are flat or shaded colour, the page only names the blend mode */
     const void* source; /* identity of this grid inside its effect, for projected cells */
+    /* A ring's parameters (vs_effect_patch_ring): the points above are the ring built from them. With them the renderer keeps the ring as state
+     * (centre, radii, heights, angles) and builds the points at the display's own instant, so a ring turning fast turns along its arc. */
+    const struct pc_ring* ring;
 } pc_patch;
+/* A ring of up to 3 rows of up to 16 columns, in the space `view` takes to the camera: the point of row r, column c is `centre` plus
+ * (radius[r] cos(angle[c]), height[r], radius[r] sin(angle[c])) (angles in 4096ths of a turn, unwrapped). */
+typedef struct pc_ring {
+    short centre[3];
+    int radius[3], height[3];
+    int angle[16];
+} pc_ring;
 /* The native shape of a patch (effect_native.c): the cells as world-space polygons of an effects list, which `pc_effect_patch_native` fills (its entries in the order `order` names the cells in: the order the table draws them). */
 int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list, int* first);
 /* One patch as one item and one marker placed in the table `ot` (a game's: ot + the cell's slot; NULL: a frame of items alone); 0 when the frame is full. */

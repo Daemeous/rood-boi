@@ -159,9 +159,10 @@
  *   present_dump {path}          the next presented window image (as seen) as a PPM
  *   vertex_trace {path, count}   a few vertices' view/screen positions, floored and
  *                                not, of the next `count` presented images (text)
- *   anim_trace {path, count}     the object instances (bone palettes, game frame,
+ *   anim_trace {path, count, effects}  the object instances (bone palettes, game frame,
  *                                blend) of the next `count` presented images to a
- *                                binary file (pc/tools/anim_trace.py); no count:
+ *                                binary file (pc/tools/anim_trace.py; `effects`: the
+ *                                effects' world-space lists too); no count:
  *                                the images still to trace
  *   ui_bubbles {path}            vector talk bubbles (ui_bubbles.h): counters,
  *                                line segments drawn, recent bubbles (shape,
@@ -4925,6 +4926,9 @@ static void handle_method(int fd, const char* request)
         if (params) {
             string_value(member(params, "path"), path, sizeof path);
             real_value(member(params, "count"), &count);
+            int effects = 0;
+            bool_value(member(params, "effects"), &effects);
+            render_anim_trace_effects = effects;
         }
         if (count >= 0 && render_anim_trace(path, (int)count)) {
             fail(fd, id, -32000, "cannot open the trace file");

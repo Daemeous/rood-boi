@@ -8022,6 +8022,9 @@ GLuint pc_hw_target(void)
         uint32_t lists[64];
         float t;
         int n = pc_hw_present_lists(lists, 64, &t);
+        if (render_anim_trace_effects) {
+            n += render_effect_lists(lists + n, 64 - n);
+        }
         render_anim_trace_present(PH_VSYNC(), presenting_replay, t, lists, n);
     }
     if (render_vertex_trace_remaining() > 0) {

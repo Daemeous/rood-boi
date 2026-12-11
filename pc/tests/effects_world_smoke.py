@@ -22,6 +22,11 @@ Spells 45, 78 and 98 (effect 45) draw ribbons (particleRender) whose width and c
 point (the unjittered spline point, blended between ticks) and the pixels the game put it from that point (the tick's jitter, held), and draws it there
 at whichever camera looks (RPC prims `ribbons`).
 
+A ring's patch (spell 126's, most of the plugins') is kept as the ring's state, not as points: its centre, the rows' radius and height and the
+columns' angles. An in-between image draws it at the fractional tick: its bones' rotations (the column's turn) are slerped and their scales (the
+radius, the height) lerped, so a ring that turns fast turns along its arc and keeps its radius, where blended points went along the chord and
+shortened it (RPC prims `rings`; anim_trace: the ring instance's palettes as drawn).
+
 Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures stay in --out."""
 import argparse
 import pathlib
@@ -190,6 +195,66 @@ def main():
             check(result[1][1] > result[0][1] * 1.5, f"in-between frames move the patches between images ({result[1][1]} changes with interpolation against {result[0][1]} without)")
             g.call("graphics", interpolate=False)
 
+        def arc(action_id):
+            """The ring's in-between palettes (anim_trace) turn it along its arc: at blend t a bone's column 0 (the radius, turned to its
+            column's angle) has the lerped length and has turned t of the way between the two ticks' directions."""
+            path = out / "ring-trace.bin"
+            g.call("settings", apply="effect_brightness 1")
+            g.call("graphics", interpolate=True, present_rate=0, present_pacing=1)
+            g.rewind()
+            g.run(20)
+            r.refill()
+            before = g.call("action")["started"]
+            g.call("action", id=action_id)
+            for _ in range(60):
+                g.run(2)
+                if g.call("action")["started"] > before:
+                    break
+            for _ in range(FRAMES):
+                g.run(2)
+                if g.call("prims")["rings"] > 0 and g.call("prims")["cells"] >= 24:
+                    break
+            print(f"      prims at the trace's start: {g.call('prims')}", flush=True)
+            g.call("anim_trace", path=str(path), count=120, effects=True)
+            g.run(40)
+            for _ in range(120):
+                if g.call("anim_trace")["remaining"] == 0:
+                    break
+                g.run(1)
+            import anim_trace
+
+            worst_radius, worst_angle, widest, samples = 0.0, 0.0, 0.0, 0
+            for frame in anim_trace.read(str(path)):
+                for ins in frame["instances"]:
+                    if ins["bones"] not in (27, 48) or not ins["has_prev"] or not ins["blended"]:
+                        continue
+                    if not np.allclose(ins["cur"][:, 9:], ins["cur"][0, 9:], atol=1e-3):
+                        continue  # (a ring's bones are all at its centre)
+                    t = frame["t"]
+                    for b in range(ins["bones"]):
+                        w, n, d = (a[b, :9].reshape(3, 3)[:, 0] for a in (ins["prev"], ins["cur"], ins["drawn"]))
+                        lw, ln, ld = (float(np.linalg.norm(v)) for v in (w, n, d))
+                        if min(lw, ln) < 5 or abs(lw - ln) > 0.1 * max(lw, ln):
+                            continue
+                        uw, un, ud = w / lw, n / ln, d / ld
+                        whole = float(np.arccos(np.clip(uw @ un, -1, 1)))
+                        if whole < 0.05:
+                            continue
+                        part = float(np.arccos(np.clip(uw @ ud, -1, 1)))
+                        worst_radius = max(worst_radius, abs(ld - (lw + (ln - lw) * t)) / ln)
+                        worst_angle = max(worst_angle, abs(part - whole * t))
+                        widest = max(widest, whole)
+                        samples += 1
+            print(f"      {samples} blended ring bones; the widest turn between two ticks {np.degrees(widest):.1f} degrees "
+                  f"(blended points would have shortened its radius {100 * (1 - np.cos(widest / 2)):.1f}%); worst radius error {100 * worst_radius:.3f}%, worst angle error "
+                  f"{np.degrees(worst_angle):.2f} degrees", flush=True)
+            import collections
+            print("      instances by bones:", dict(collections.Counter(i["bones"] for f in anim_trace.read(str(path)) for i in f["instances"])), flush=True)
+            check(samples > 20, f"the ring's blended bones are in the trace ({samples})")
+            check(worst_radius < 0.005, f"the in-between ring keeps the lerped radius ({100 * worst_radius:.3f}% off)")
+            check(worst_angle < 0.03 * max(widest, 0.1) + 0.01, f"the in-between ring has turned the fraction t of its two ticks' angle ({np.degrees(worst_angle):.2f} degrees off)")
+            g.call("graphics", interpolate=False)
+
         # the cast, to the held moment
         g.rewind()
         g.run(20)
@@ -234,6 +299,7 @@ def main():
         stats = g.call("render_stats")
         check(stats["effect_polygons"] > 0, f"the frame's render draws {stats['effect_polygons']} effect polygons from lists")
         inbetween(args.spell)
+        ringed = prims["rings"] > 0
 
         for capability in ("game.pause", "camera", "post", "ui.hide", "capture", "input.capture"):
             g.call("lua", action="grant", plugin=PLUGIN, capability=capability)
@@ -304,6 +370,8 @@ def main():
             check(abs(c[0] - c0[0]) + abs(c[1] - c0[1]) > 6 or overlap < 0.8, f"{tag}: the effect moved with the camera (its pixels' centre {c0[0]:.0f},{c0[1]:.0f} -> {c[0]:.0f},{c[1]:.0f})")
         away, _ = effect_mask("away")
         check(away.sum() < base.sum() / 4, f"turned away from the cast the effect is gone ({int(away.sum())} pixels against {int(base.sum())})")
+        if ringed:
+            arc(args.spell)
     finally:
         r.close()
     if failures:

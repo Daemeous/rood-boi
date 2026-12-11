@@ -1947,6 +1947,19 @@ int render_anim_trace(const char* path, int count)
     trace_left = count;
     return 0;
 }
+int render_effect_lists(uint32_t* ids, int max)
+{
+    uint32_t newest = 0;
+    int n = 0;
+    for (int i = 0; i < PHOTO_LIST_COUNT; i++)
+        if (lists[i].rules.effects && lists[i].count > 0 && lists[i].serial - newest < 0x80000000u)
+            newest = lists[i].serial;
+    for (int i = 0; i < PHOTO_LIST_COUNT && n < max; i++)
+        if (lists[i].rules.effects && lists[i].count > 0 && lists[i].serial == newest)
+            ids[n++] = lists[i].id;
+    return n;
+}
+int render_anim_trace_effects; /* RPC anim_trace `effects`: the lists that are not object lists too (the effects' world-space polygons) */
 int render_anim_trace_remaining(void) { return trace_left; }
 static void trace_palette(const render_transform* p, int bones)
 {

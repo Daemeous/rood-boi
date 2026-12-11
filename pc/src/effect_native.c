@@ -692,17 +692,23 @@ unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot)
  * (a translucent entry a cell). A patch of more than 64 points is cut into bands of rows, an instance each, which share their edge row. */
 #define PATCH_KEYS 256
 #define PATCH_POINTS 144 /* the most points of a patch (9 x 16) */
+/* A ring patch's state of one game frame (pc_ring, in the world): `a` takes a direction of the space the ring is in to a world direction, `t` is the centre. */
+typedef struct {
+    double a[3][3];
+    float t[3], radius[3], height[3], angle[16];
+} patch_ring;
 static struct {
     const void* owner;
-    int ordinal, rows, cols, has_was;
+    int ordinal, rows, cols, has_was, ring;
     uint32_t serial;
     float now[PATCH_POINTS][3], was[PATCH_POINTS][3];
+    patch_ring ring_now, ring_was; /* a ring: its state, in place of the points */
 } patch_keys[PATCH_KEYS];
 static uint32_t patch_list, patch_list_serial = ~0u, patch_camera_serial = ~0u;
 static int patch_camera_ok;
 static render_camera patch_cam; /* the frame's camera (patch_frame) */
 int pc_effect_hidden_by_surfaces; /* settings key effect_hidden_by_surfaces: 1 hides the patches behind nearer surfaces of the room (the game's own never were) */
-unsigned long long pc_effect_patches_made, pc_effect_patches_blended, pc_effect_patches_attached; /* (RPC prims) */
+unsigned long long pc_effect_patches_made, pc_effect_patches_blended, pc_effect_patches_attached, pc_effect_patches_ringed; /* (RPC prims) */
 
 /* The key of this frame's patch of `owner` (its `ordinal`th of the frame), its shape from the frame before when it has one. */
 static int patch_key(const void* owner, uint32_t serial, int rows, int cols)
@@ -760,6 +766,51 @@ static int patch_frame(uint32_t* serial_out)
     return patch_list != 0;
 }
 
+extern void pc_native_world_basis(double out[3][3]);
+/* A ring's state in the world: the view's rotation and the camera's inverse make `a`, the view's translation the centre's place. */
+static void patch_ring_state(const pc_ring* ring, const vs_gte_view* view, patch_ring* out)
+{
+    double basis[3][3];
+    pc_native_world_basis(basis);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) {
+            double sum = 0;
+            for (int k = 0; k < 3; k++)
+                sum += basis[r][k] * view->rot[k][c] / 4096.0;
+            out->a[r][c] = sum;
+        }
+    double in[3];
+    for (int a = 0; a < 3; a++)
+        in[a] = (view->rot[a][0] * (double)ring->centre[0] + view->rot[a][1] * (double)ring->centre[1] + view->rot[a][2] * (double)ring->centre[2]) / 4096.0 + view->t[a];
+    pc_native_world_point(in, out->t);
+    for (int r = 0; r < 3; r++)
+        out->radius[r] = (float)ring->radius[r], out->height[r] = (float)ring->height[r];
+    for (int c = 0; c < 16; c++)
+        out->angle[c] = (float)ring->angle[c];
+}
+
+/* One point of a ring as a bone: the point is `rotation * (sx, sy, 0) + translation` for the signs (sx, sy) the mesh holds, so a bone's rotation is the
+ * ring's turn to that column's angle and its column scales the radius and the height: the palette's blend (a slerp of the rotation, a lerp of the scales and
+ * the centre) takes the point round its arc and grows the ring as the game's state does. A scale of the other sign than the mesh's is no scale (the ring
+ * is at its centre or its plane there). */
+static void patch_ring_bone(const patch_ring* q, int row, int col, float sx, float sy, render_transform* out)
+{
+    const float least = 1e-3f;
+    double angle = (double)q->angle[col] * (6.283185307179586 / 4096.0), c = cos(angle), s = sin(angle);
+    float radius = q->radius[row] * sx, height = q->height[row] * sy;
+    double det = q->a[0][0] * (q->a[1][1] * q->a[2][2] - q->a[1][2] * q->a[2][1]) - q->a[0][1] * (q->a[1][0] * q->a[2][2] - q->a[1][2] * q->a[2][0])
+               + q->a[0][2] * (q->a[1][0] * q->a[2][1] - q->a[1][1] * q->a[2][0]);
+    float side = det < 0 ? -1.0f : 1.0f; /* (the third column moves nothing: the mesh's z is 0; it keeps the matrix a rotation) */
+    radius = radius < least ? least : radius, height = height < least ? least : height;
+    memset(out, 0, sizeof *out);
+    for (int a = 0; a < 3; a++) {
+        out->rotation[a][0] = (float)(q->a[a][0] * c + q->a[a][2] * s) * radius;
+        out->rotation[a][1] = (float)q->a[a][1] * height;
+        out->rotation[a][2] = (float)(-q->a[a][0] * s + q->a[a][2] * c) * side;
+        out->translation[a] = q->t[a];
+    }
+}
+
 int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list_out, int* first_out)
 {
     if (!pc_hw_active || !p->vertices || !p->view || p->rows < 2 || p->cols < 2 || p->rows * p->cols > PATCH_POINTS || p->cols > RENDER_MAX_BONES / 2)
@@ -776,20 +827,33 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
     int rows = p->rows, cols = p->cols, ncols = cols - 1 + (p->wrap != 0), cells = (rows - 1) * ncols;
     int key = patch_key(p->owner, serial, rows, cols);
     pc_effect_patches_attached += !pc_native_view_is_camera(view);
+    int ringed = p->ring && rows == 3 && cols <= 16;
     float world[PATCH_POINTS][3];
-    for (int r = 0; r < rows; r++)
-        for (int c = 0; c < cols; c++) {
-            const short* v = p->vertices + (size_t)(r * p->stride + c) * 4;
-            double in[3];
-            for (int a = 0; a < 3; a++)
-                in[a] = (view->rot[a][0] * (double)v[0] + view->rot[a][1] * (double)v[1] + view->rot[a][2] * (double)v[2]) / 4096.0 + view->t[a];
-            pc_native_world_point(in, world[r * cols + c]);
-        }
-    int has_was = patch_keys[key].serial + 1 == serial && patch_keys[key].rows == rows && patch_keys[key].cols == cols;
-    if (has_was)
-        memcpy(patch_keys[key].was, patch_keys[key].now, (size_t)(rows * cols) * sizeof patch_keys[key].was[0]);
-    memcpy(patch_keys[key].now, world, (size_t)(rows * cols) * sizeof world[0]);
-    patch_keys[key].serial = serial, patch_keys[key].rows = rows, patch_keys[key].cols = cols, patch_keys[key].has_was = has_was;
+    patch_ring ring;
+    if (ringed)
+        patch_ring_state(p->ring, view, &ring);
+    else
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++) {
+                const short* v = p->vertices + (size_t)(r * p->stride + c) * 4;
+                double in[3];
+                for (int a = 0; a < 3; a++)
+                    in[a] = (view->rot[a][0] * (double)v[0] + view->rot[a][1] * (double)v[1] + view->rot[a][2] * (double)v[2]) / 4096.0 + view->t[a];
+                pc_native_world_point(in, world[r * cols + c]);
+            }
+    int has_was = patch_keys[key].serial + 1 == serial && patch_keys[key].rows == rows && patch_keys[key].cols == cols && patch_keys[key].ring == ringed;
+    if (has_was) {
+        if (ringed)
+            patch_keys[key].ring_was = patch_keys[key].ring_now;
+        else
+            memcpy(patch_keys[key].was, patch_keys[key].now, (size_t)(rows * cols) * sizeof patch_keys[key].was[0]);
+    }
+    if (ringed)
+        patch_keys[key].ring_now = ring;
+    else
+        memcpy(patch_keys[key].now, world, (size_t)(rows * cols) * sizeof world[0]);
+    patch_keys[key].serial = serial, patch_keys[key].rows = rows, patch_keys[key].cols = cols, patch_keys[key].has_was = has_was, patch_keys[key].ring = ringed;
+    pc_effect_patches_ringed += ringed;
     /* the polygons, band by band; an entry a cell, in the cell order */
     static const int normal[4][2] = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 } }, flipped[4][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
     static uint32_t cell_entry[PATCH_POINTS * 2], entries[PATCH_POINTS * 2];
@@ -806,6 +870,12 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
         for (int r = r0; r <= r1; r++)
             for (int c = 0; c < cols; c++) {
                 int b = (r - r0) * cols + c;
+                if (ringed) {
+                    float sx = ring.radius[r] < 0 ? -1.0f : 1.0f, sy = ring.height[r] < 0 ? -1.0f : 1.0f;
+                    patch_ring_bone(&ring, r, c, sx, sy, &now[b]);
+                    patch_ring_bone(has_was ? &patch_keys[key].ring_was : &ring, r, c, sx, sy, &was[b]);
+                    continue;
+                }
                 now[b].rotation[0][0] = now[b].rotation[1][1] = now[b].rotation[2][2] = 1;
                 was[b] = now[b];
                 memcpy(now[b].translation, world[r * cols + c], sizeof now[b].translation);
@@ -820,6 +890,8 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
                     int u = dc ? p->ub[c] : p->ua[c], v = dr ? p->vb[r] : p->va[r];
                     int word = p->row_rgb[p->flat ? 0 : r + dr];
                     q->bone[k] = (uint8_t)((r + dr - r0) * cols + cc);
+                    if (ringed) /* the point is the bone's own, by the signs of its radius and height */
+                        q->position[k][0] = ring.radius[r + dr] < 0 ? -1.0f : 1.0f, q->position[k][1] = ring.height[r + dr] < 0 ? -1.0f : 1.0f;
                     q->uv[k][0] = (uint8_t)(p->transposed ? v : u), q->uv[k][1] = (uint8_t)(p->transposed ? u : v);
                     for (int a = 0; a < 3; a++) {
                         float shade = (float)((word >> (8 * a)) & 255) * pc_effect_brightness;

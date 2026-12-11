@@ -28,6 +28,7 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     SVECTOR vertices[3][9];
     int screen[3][9];
     int depths[3][9];
+    int columnAngles[9]; /* each column's angle (Q12), kept as the ring's state */
     int factors[3];
     CVECTOR colors[3];
     u_char u[9];
@@ -156,6 +157,7 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             angleA = baseAngleCopy + (scratch->directionJitter.vx * column) / 8;
             angleB = -scratch->directionJitter.vy / 2 + ((angle = scratch->directionJitter.vy) * column) / 8;
             angle = angleA + angleB;
+            columnAngles[column] = angle;
             cosAngle = vs_core_mathCosineQ12(angle);
             sinAngle = vs_core_mathSineQ12(angle);
             for (row = 0; row < 3; ++row) {
@@ -246,7 +248,7 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             patch = (pc_patch) { 3, 9, 9, &screen[0][0], &depths[0][0], 0, 0, 0, rowRgb, ua, ub, va, vb,
                 texture->tpage, texture->clut, 0, 0, vs_main_nearClip };
 #endif
-            vs_effect_patch(&patch, &vertices[0][0], &view, state);
+            vs_effect_patch_ring(&patch, &vertices[0][0], &view, state, &scratch->position, radius, height, columnAngles, 9);
         }
         if (effect->tickEvent) {
             child.transparency = 0;

@@ -849,6 +849,13 @@ void pc_native_world_point(const double view[3], float out[3])
         out[a] = (float)sum;
     }
 }
+/* The linear part of that map: the camera's inverse rotation (a view-space direction in GTE units to a world direction). */
+void pc_native_world_basis(double out[3][3])
+{
+    for (int a = 0; a < 3; a++)
+        for (int k = 0; k < 3; k++)
+            out[a][k] = camera_inverse[a][k];
+}
 /* The list being filled: a model drawn again right after itself in the same
  * frame (BATTLE/44F14.c draws some actors twice through vs_actors_drawActorModel: a
  * second, slightly offset copy with its own colour and an ordering-table

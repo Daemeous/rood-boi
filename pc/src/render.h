@@ -385,6 +385,9 @@ extern int pc_interp_skeleton, pc_interp_holds;
 int render_anim_trace(const char* path, int count);
 /* Presented images still to trace (0: idle). */
 int render_anim_trace_remaining(void);
+/* The newest frame's effects lists (the world-space effects), for the trace. */
+int render_effect_lists(uint32_t* ids, int max);
+extern int render_anim_trace_effects; /* the trace takes the effects' lists too (RPC anim_trace `effects`) */
 /* Called once per presented image by the hardware path. */
 void render_anim_trace_present(unsigned vsync, int replayed, float t, const uint32_t* lists, int count);
 

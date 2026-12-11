@@ -143,7 +143,7 @@ static void prim_remember(const void* owner, const void* start, uintptr_t end,
 }
 /* What the game made this frame and the frame before (not state: for the RPC). */
 static int prim_patches_now, prim_cells_now, prim_polys_now, prim_patches_last, prim_cells_last, prim_polys_last, prim_native_now, prim_native_last, prim_batches_native_now, prim_batches_native_last, prim_ribbons_now, prim_ribbons_last;
-extern unsigned long long pc_effect_patches_blended, pc_effect_patches_attached; /* effect_native.c */
+extern unsigned long long pc_effect_patches_blended, pc_effect_patches_attached, pc_effect_patches_ringed; /* effect_native.c */
 static uint32_t prim_words[STRIDE];
 float pc_effect_brightness = 1.0f; /* settings key effect_brightness */
 
@@ -685,8 +685,8 @@ static unsigned prim_triangles(const pc_item* it, unsigned* polygons)
 
 int pc_prim_json(char* out, int size)
 {
-    int n = snprintf(out, (size_t)size, "{\"patches\":%d,\"native\":%d,\"blended\":%llu,\"attached\":%llu,\"batches\":%d,\"batches_native\":%d,\"ribbons\":%d,\"cells\":%d,\"effect_brightness\":%.3f,\"lua\":%d,\"drawn_corners\":%llu,\"drawn_rgb\":%llu}", prim_patches_last,
-        prim_native_last, pc_effect_patches_blended, pc_effect_patches_attached, prim_polys_last, prim_batches_native_last, prim_ribbons_last, prim_cells_last, (double)pc_effect_brightness, prim_lua_count(), prim_drawn_cells, prim_drawn_rgb);
+    int n = snprintf(out, (size_t)size, "{\"patches\":%d,\"native\":%d,\"blended\":%llu,\"attached\":%llu,\"rings\":%llu,\"batches\":%d,\"batches_native\":%d,\"ribbons\":%d,\"cells\":%d,\"effect_brightness\":%.3f,\"lua\":%d,\"drawn_corners\":%llu,\"drawn_rgb\":%llu}", prim_patches_last,
+        prim_native_last, pc_effect_patches_blended, pc_effect_patches_attached, pc_effect_patches_ringed, prim_polys_last, prim_batches_native_last, prim_ribbons_last, prim_cells_last, (double)pc_effect_brightness, prim_lua_count(), prim_drawn_cells, prim_drawn_rgb);
     prim_drawn_rgb = prim_drawn_cells = 0;
     return n;
 }
