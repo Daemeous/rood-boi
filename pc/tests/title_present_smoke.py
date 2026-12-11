@@ -16,6 +16,9 @@ held between its frames), the same inputs and the same window:
 - in 16:9 the 4:3 backdrop keeps its width when the internal resolution follows the window (internal_resolution auto changes the targets' size
   once the view is known: the picture the game loaded into its frame buffer was left spread over the whole view, with the menu's pieces,
   placed at 4:3, cut into it as dark rectangles);
+- in 16:9 with the resolution following the window, Continue's list of saves is the picture it is at a set resolution: the resolution changes
+  as the title gives way to the list, and the title's backdrop, compressed again there at the title's display while the list's texture pages
+  and palettes already lay in it, once left stray texels beside the rows and a red box under the hand;
 - the area behind the menu is the backdrop (the title's own erase patch is the backdrop's texels, not a second picture: a darker panel
   with the ring's lines and text cut off at its edges once sat there): once the menu is in, no pixel of that area is darker than it was
   before the menu came in.
@@ -161,6 +164,33 @@ def run_backdrop(out, card, hz):
           f"{label}: it is the same width when the resolution follows the window ({auto[0]:.3f}..{auto[1]:.3f} against {fixed[0]:.3f}..{fixed[1]:.3f})")
 
 
+def load_list(out, card, hz, resolution):
+    """Continue's list of saves (16:9), its last presented image."""
+    os.environ["ROOD_WINDOW"] = "1280x720"
+    r = PS.Run(out, card, hz, True, checkpoint="title", settings=f"widescreen 1\ninternal_resolution {resolution}\n", tag=f"load_list_{resolution}")
+    try:
+        r.g.press("start", vsyncs=4, settle=60)
+        r.g.press("circle", vsyncs=4, settle=200)  # Continue: the list of saves
+        frame = PS.burst(r.g, "list", 4, lambda: r.g.run(30), r.dir)[-1]
+        (r.dir / "list.ppm").write_bytes(b"P6\n%d %d\n255\n" % (frame.shape[1], frame.shape[0]) + frame.tobytes())  # (game imagery: not for git)
+        return frame
+    finally:
+        r.close()
+
+
+def run_load_list(out, card, hz):
+    label = "Continue's list (16:9, internal resolution)"
+    fixed, auto = (load_list(out, card, hz, res) for res in (2, "auto"))
+
+    def cells(f):  # (8 x 8 window pixels a cell: the two resolutions' text and edges are not the same to the pixel)
+        h, w = f.shape[0] // 8 * 8, f.shape[1] // 8 * 8
+        return f[:h, :w].astype(np.float32).reshape(h // 8, 8, w // 8, 8, 3).mean(axis=(1, 3))
+    stray = int((np.abs(cells(fixed) - cells(auto)).max(axis=2) > 24).sum())  # (44 of 14400 with the fix, 2739 with the title redrawn into the list)
+    print(f"  {stray} cells of 8 x 8 pixels differ between the list at a set resolution and following the window", flush=True)
+    check(fixed.mean() > 8, f"{label}: the list is on screen (mean level {fixed.mean():.1f})")
+    check(stray <= 200, f"{label}: the same picture whether the resolution is set or follows the window ({stray} cells differ)")
+
+
 # The menu's erase patch (the game's two 160 x 64 sprites at 176,256 and 176,320 of the 512 x 480 picture, which shows from 8 rows above the draw area's top).
 MENU_BOX = (176, 264, 336, 380)  # x0, y0, x1, y1 of the patch in the picture (the copyright's rows, from 384, left out)
 COPYRIGHT_BOX = (170, 384, 342, 396)  # the top of the copyright line (picture pixels: the rows the patch's lowest ones lie on)
@@ -257,6 +287,7 @@ def main():
     for aspect in args.aspects.split(","):
         run(out, args.card, args.hz, aspect)
     run_backdrop(out, args.card, args.hz)
+    run_load_list(out, args.card, args.hz)
     run_menu_backdrop(out, args.card, args.hz)
     print("PASS" if not failures else f"FAIL ({len(failures)})")
     return 1 if failures else 0

@@ -5922,6 +5922,8 @@ static int shown_rect[4];   /* the area presented: the display area, or B's area
  * drew over it since is compressed there too), the sides black, so it keeps
  * its proportions. */
 static int picture_rect[4], picture_pending;
+/* The targets were rebuilt (widescreen_picture_again): the picture is compressed again at the next display the game sets, if it still shows it. */
+static int picture_redo;
 /* Draw native VRAM rectangle (x, y, w, h) into the target compressed about
  * the centre of screen area `screen` (as 2D; 15-bit texture pages are 256
  * texels square from multiples of 64; black texels stay transparent). */
@@ -5981,12 +5983,12 @@ static void widescreen_picture(const int* d)
         return;
     if (p[0] > d[0] || p[0] + p[2] < d[0] + d[2] || p[1] > d[1] + d[3] / 4 || p[1] + p[3] < d[1] + d[3] * 3 / 4) {
         if (!picture_pending)
-            picture_rect[2] = 0; /* shown and left: forgotten */
+            picture_rect[2] = 0, picture_redo = 0; /* shown and left: forgotten */
         return; /* not shown (yet) */
     }
-    if (!picture_pending && wanted == compressed)
+    if (!picture_pending && !picture_redo && wanted == compressed)
         return;
-    picture_pending = 0;
+    picture_pending = picture_redo = 0;
     compressed = wanted;
     if (!wanted) {
         flush();
@@ -6005,13 +6007,14 @@ static void widescreen_picture(const int* d)
     draw_compressed_rect(d[0], y0, d[2], y1 - y0, clip);
 }
 /* The targets were rebuilt from native VRAM (a new internal resolution): the picture shown is the game's 1:1 one again, spread over the view.
- * It is compressed again, as it was when it was first shown. */
+ * It is compressed again, as it was when it was first shown, at the next display the game sets (pc_hw_set_display) and only if that display
+ * still shows it. Not here: the change comes as the game leaves the title for its Load screen, before the new display is set, and the title's
+ * display area by then holds the Load screen's texture pages and palettes, which a redraw squeezed into themselves (stray texels at the
+ * screen's sides, a red box under the hand). A display that no longer shows the picture forgets it. */
 static void widescreen_picture_again(void)
 {
-    if (picture_rect[2] <= 0)
-        return;
-    picture_pending = hw_n && layout_enabled();
-    widescreen_picture(display_rect);
+    if (picture_rect[2] > 0)
+        picture_redo = 1;
 }
 static int presenting_replay;
 static float present_blend = 1.0f; /* the replay's t while presenting_replay */
