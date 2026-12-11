@@ -1444,6 +1444,13 @@ and a text pack for a picture, the game leaves out the picture's words (only the
 rule stay) and draws them as real text at the same places, whatever the resolution. The pack is the player's own and stays out of the repository
 (`pc/user/gim_text/<NAME>.txt`, or the directory `ROOD_GIM_TEXT` names): it holds the game's text.
 
+For the opening quote (`JO`) and the loading screen's NOW LOADING there is nothing to do: the build (`build_boot.py`) runs `gim_text_pack.py --generate`, which writes their
+packs from your disc files into `pc/build/gim_text`, and the game reads those for any file `pc/user/gim_text` (or `ROOD_GIM_TEXT`) has no pack of, so a pack of your
+own always wins, file by file. The generator writes a picture only when every line's words are checked: NOWLOADING's are the executable's own; the quote's are read by
+tesseract (needed for it: the quote is left as the picture without it) and kept only if they match the checked list in `pc/tools/gim_text_verified.json` (hashes, not
+the text), which also settles the letters a reading mistakes (an i for an l) and the small capitals' case. `ROOD_GIM_TEXT_GENERATED` names another directory for the
+generated packs (empty: none). The other pictures (DEMO_*, STAFF*) are not generated: their words are not checked; make a pack as below.
+
 `python3 pc/tools/gim_text_pack.py [--ocr auto|off] NAME ...` (`JO DEMO_001 STAFF*`) writes it from the player's own disc files: per image the boxes
 of its lines of ink, their words (tesseract's guess when it is installed: yours to correct), and a default fill. Whatever you edit by hand wins and survives
 re-runs: a line's words are kept while its box is the same, a `fill` line without `measured` is kept as written. The pack is re-read as it changes (about once

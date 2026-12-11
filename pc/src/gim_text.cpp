@@ -1,6 +1,6 @@
 // GIM pictures drawn as real text. The game shows some text as pictures (data/GIM: the intro quote, the briefing pages, the staff credit cards:
 // pc/tools/gim_decode.py). With the modern fonts on (ui_text font) and the player's own text pack for a picture (pc/user/gim_text/<FILE>.txt, written by
-// pc/tools/gim_text_pack.py from the player's disc, never in the repository) the picture's drawers (vs_render_drawGimTiles, the scanline wipe) leave what its pack
+// pc/tools/gim_text_pack.py from the player's disc, never in the repository; for JO and NOWLOADING the build writes one to pc/build/gim_text, below the player's) the picture's drawers (vs_render_drawGimTiles, the scanline wipe) leave what its pack
 // lines' boxes cover out of the picture and make a carrier sprite item per line at the place where they draw the picture (pc_gim_text_carry); ui_text.c sets the line
 // in the font as one glyph image coloured by the fill, and gpu_hw.c draws it where the carrier is in the ordering table: the game's own brightness, wipes and
 // fades apply to it, and (ui_text_overlay) at the window's resolution unless something is drawn over it. The original text setting, no pack for a picture, or
@@ -9,7 +9,8 @@
 // A pack file (text; '#' comments; pc/README.md "Pictures of text"):
 //   [1]                               the image of the file (0: the first), as the tool numbers them
 //   fill linear|flat [angle=N] [scope=block|line] [strength=X] [measured] | pos:rrggbb ...    how the words are coloured (a global fill: gim_text_fill)
-//   line x0 y0 x1 y1 | words          the line's box in the image's pixels, its words (a leading ~: ordinary case)
+//   line x0 y0 x1 y1 [clear=x0,y0,x1,y1] | words   the line's box in the image's pixels, its words (a leading ~: ordinary case); `clear`: the box left out of the
+//                                     picture (the line's box grown over the picture's dim edge pixels), else the box
 // The look is settings (project_settings.cpp), RPC graphics keys and the Graphics panel's 2D / UI section: gim_text (0 off), gim_text_size (the words' width
 // against the line's box), gim_text_gradient (0 the fill's average colour, 1 as it is), gim_text_caps (a small capital's height against a capital's, about 0.8;
 // 0 no small capitals), gim_text_fill; the font, weight and spacing are the pictures style of ui_text (ui_text_pictures_*).
@@ -50,6 +51,7 @@ const int STEM_COUNT = (int)(sizeof STEMS / sizeof STEMS[0]);
 
 struct Line {
     int box[4];                  // x0, y0, x1, y1 in the image's pixels (x1, y1 exclusive)
+    int clear[4];                // the box left out of the picture (the line's box and the dim pixels around its ink; `clear=` in the pack, else the box)
     std::string text;
     bool plain = false;          // set in ordinary case, not as small capitals (the words start with ~ in the pack)
 };
@@ -83,6 +85,14 @@ std::string pack_dir()
 {
     const char* e = getenv("ROOD_GIM_TEXT");
     return e && *e ? e : "pc/user/gim_text";
+}
+
+// The packs the build writes from the player's own disc files (pc/tools/gim_text_pack.py --generate, run by build_boot.py: the pictures whose words are checked):
+// read for a file the player's own directory has none of, so a hand-edited pack always wins. ROOD_GIM_TEXT_GENERATED names another directory ("": none).
+std::string generated_dir()
+{
+    const char* e = getenv("ROOD_GIM_TEXT_GENERATED");
+    return e ? e : "pc/build/gim_text";
 }
 
 // `type [angle=N] [scope=block|line] [strength=X] [glow=rrggbb [glow_radius=PS1px] [glow_strength=X]] [font=FILE [font_stretch=X] [font_embolden=EM]] [measured] | pos:rrggbb ...` (a flat fill's stops may be a
@@ -257,6 +267,13 @@ void parse(Pack& p, const std::string& path)
         size_t bar1 = s.find('|');
         if (bar1 == std::string::npos || sscanf(s.c_str() + 5, "%d %d %d %d", &l.box[0], &l.box[1], &l.box[2], &l.box[3]) != 4)
             continue;
+        std::copy(l.box, l.box + 4, l.clear);
+        size_t at = s.find(" clear=");
+        if (at != std::string::npos && at < bar1) {
+            int c[4];
+            if (sscanf(s.c_str() + at + 7, "%d,%d,%d,%d", &c[0], &c[1], &c[2], &c[3]) == 4 && c[0] <= l.box[0] && c[1] <= l.box[1] && c[2] >= l.box[2] && c[3] >= l.box[3])
+                std::copy(c, c + 4, l.clear);
+        }
         size_t start = s.rfind('|') + 1; // (the words follow the last bar)
         while (start < s.size() && s[start] == ' ')
             ++start;
@@ -282,6 +299,8 @@ const Pack* pack_of(const char* stem)
     p.checked = now;
     std::string path = pack_dir() + "/" + stem + ".txt";
     struct stat st;
+    if (stat(path.c_str(), &st) != 0 && !generated_dir().empty())
+        path = generated_dir() + "/" + stem + ".txt"; // (the player's own pack of this file wins; else the one the build generated)
     long long m = stat(path.c_str(), &st) == 0 ? (long long)st.st_mtime * 4096LL + (long long)(st.st_size & 4095) : -2;
     if (m != p.mtime) {
         p.mtime = m;
@@ -419,7 +438,7 @@ extern "C" int pc_gim_text_query(int id, int layer)
     last_boxes.clear();
     for (const Line& l : it->second)
         for (int k = 0; k < 4; k++)
-            last_boxes.push_back(l.box[k]);
+            last_boxes.push_back(l.clear[k]);
     return 1;
 }
 

@@ -36,7 +36,7 @@ def loading_frame(work, text, pack, wide, card, extra="", live=None):
     (work / "prefabs").mkdir(exist_ok=True)
     (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\ninterpolate 0\nload_screen auto\nload_screen_delay 0\nwidescreen {1 if wide else 0}\naspect 0\n{extra}")
     env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_WINDOW": "1280x720" if wide else "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
-           "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GIM_TEXT": str(pack), "ROOD_SCALE": "1"}
+           "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GIM_TEXT": str(pack), "ROOD_GIM_TEXT_GENERATED": "", "ROOD_SCALE": "1"}
     if wide:
         env["ROOD_WIDESCREEN"] = "1"
     g = launch_at("title", card=card, fast=True, log=work / "game.log", extra_env=env)
@@ -121,6 +121,10 @@ def main():
         f = loading_frame(base / "f", "font", pack, wide, args.card, live={"gim_text_fill": "NOWLOADING=flat glow=ff3000 glow_radius=5 glow_strength=1 | bdded5", "gim_text_fill_force": True})
         redder = f[..., 0].astype(int) - f[..., 2].astype(int)
         check(float(redder[(f.max(axis=2) > 12) & (f.max(axis=2) < 110)].mean()) > 10, f"{tag}: a fill with another glow colour tints the halo (live, no restart)")
+        # No ink or halo of the picture may stay under the words: with them drawn green (no glow), nothing blue is left on the screen.
+        z = loading_frame(base / "z", "font", pack, wide, args.card, live={"gim_text_fill": "NOWLOADING=flat | 00ff00", "gim_text_fill_force": True, "gim_text_glow": 0})
+        left = int((z[..., 2] > 3).sum())
+        check(left == 0, f"{tag}: nothing of the picture is left outside the words (they drawn green: {left} pixels with blue)")
     print("FAIL" if failures else "PASS")
     return 1 if failures else 0
 

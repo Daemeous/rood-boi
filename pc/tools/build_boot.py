@@ -144,6 +144,10 @@ analysis_enabled = os.environ.get("ROOD_ANALYSIS_CACHE", "1") != "0"
 
 text_sources = string_assets.generate(out / "include")  # (the menus' string tables: the committed headers; the text from the disc at start-up)
 asset_ids.write_headers(out / "include")  # before any game unit compiles: they include them (-iquote out/include)
+if not parsed.check:
+    # The text packs of the pictures of text the game draws as real text (the opening quote, the loading screen: pc/tools/gim_text_pack.py --generate), made from the
+    # player's own disc files into pc/build/gim_text, which holds the game's text and so is never committed. A failure only leaves the pictures as they are.
+    subprocess.run([sys.executable, str(root / "pc/tools/gim_text_pack.py"), "--generate"], cwd=root, check=False)
 
 
 def run(args, **kwargs):

@@ -3,10 +3,13 @@
 
     python3 pc/tools/gim_text_pack.py [--data data/GIM] [--out pc/user/gim_text] [--ocr auto|off] [NAME ...]    (JO DEMO_001 STAFF001 ...; STAFF* globs)
     python3 pc/tools/gim_text_pack.py NOWLOADING [--exe data/SLUS_010.40] [--font FILE]    (the loading screen's picture, which is in the executable)
+    python3 pc/tools/gim_text_pack.py --generate    (what build_boot.py runs: the pictures whose words are checked, JO and NOWLOADING, into pc/build/gim_text)
 
 Reads the player's own disc files (pc/tools/gim_decode.py: what the pictures are) and writes pc/user/gim_text/<NAME>.txt, which the game reads (pc/src/gim_text.cpp:
 with the modern fonts on, a picture the pack has words for is drawn as real text at its lines' places and in the colours sampled here, row by row).
-The pack is the player's: it holds the game's text, so it stays out of the repository (pc/user is ignored). A line's words come from tesseract (if it is installed:
+The pack is the player's: it holds the game's text, so it stays out of the repository (pc/user and pc/build are ignored).
+--generate writes only pictures whose every line was read and then checked (below), to pc/build/gim_text, where the game looks after the player's own pack in pc/user/gim_text
+(a file there wins over the generated one); a picture that cannot be checked gets no file, and the game leaves it as the picture. A line's words come from tesseract (if it is installed:
 --ocr auto) and are yours to correct: the tool keeps the words of a line it wrote before when its box is the same, and a line it could not read has none
 (`line ... |` and nothing after the bar: the game leaves that picture as it is until you write them in).
 
@@ -19,9 +22,13 @@ A pack file:   [1]                        the image of the file (0: the first)
                                           halo (the colour, the reach and the strength that, as the game draws them, best reproduce the pixels around the ink)
                                           the words' own font: `font=FILE font_stretch=X font_embolden=EM` (the file, its sideways stretch and its weight in ems; with none the
                                           pictures style's font; for NOWLOADING the tool measures the stretch and weight that match the picture's capitals)
-               line x0 y0 x1 y1 | words   the box in the image's pixels, its words
+               line x0 y0 x1 y1 [clear=x0,y0,x1,y1] | words   the box in the image's pixels, its words; `clear`: the box the game leaves out of the picture when it
+                                          draws them (the line's box grown over the picture's dim edge pixels: with none, the box itself)
                                           (words starting with ~: set in ordinary case, not as small capitals, as the staff cards' role titles are)"""
 import argparse
+import hashlib
+import itertools
+import json
 import pathlib
 import shutil
 import subprocess
@@ -103,6 +110,33 @@ def lines_of(image):
         columns = np.flatnonzero(ink[y0:y1 + 1].any(axis=0))
         x0, x1 = int(columns.min()), int(columns.max()) + 1
         out.append((x0, int(y0), x1, int(y1) + 1))
+    return out
+
+
+def clear_boxes(image, boxes):
+    """The boxes the game leaves out of the picture for each line: the line's box grown over every pixel of the picture that is not black (the dim rows and columns of the glyphs'
+    anti-aliased edges and halos, which INK leaves out of the line's box: the box fits the words' layout, this the picture's removal), up to halfway to the next line's box above
+    or below. A box that did not grow gets None."""
+    lit = (image[..., 3] > 0) & (image[..., :3].max(axis=2) > 0)
+    h, w = lit.shape
+    out = []
+    for i, (x0, y0, x1, y1) in enumerate(boxes):
+        top = max((b[3] for b in boxes if b[3] <= y0), default=0)
+        bottom = min((b[1] for b in boxes if b[1] >= y1), default=h)
+        lo, hi = (top + y0 + 1) // 2 if top else 0, (y1 + bottom) // 2 if bottom < h else h
+        a, b, c, d = x0, y0, x1, y1
+        grown = True
+        while grown:
+            grown = False
+            if a > 0 and lit[b:d, a - 1].any():
+                a, grown = a - 1, True
+            if c < w and lit[b:d, c].any():
+                c, grown = c + 1, True
+            if b > lo and lit[b - 1, a:c].any():
+                b, grown = b - 1, True
+            if d < hi and lit[d, a:c].any():
+                d, grown = d + 1, True
+        out.append(None if (a, b, c, d) == (x0, y0, x1, y1) else (a, b, c, d))
     return out
 
 
@@ -225,20 +259,69 @@ def glow_of(image, boxes):
     return colour, float(radius), float(strength)
 
 
-def read_words(image, box):
-    """The words of a line by tesseract (black on white, four times as large), or ''."""
+def ocr_texts(image, box):
+    """The readings of a line by tesseract, one after the other (black on white, magnified by a few factors and with a few contrasts: the readings differ where letters are
+    close); nothing without tesseract."""
     exe = shutil.which("tesseract")
     if not exe:
-        return ""
+        return
     x0, y0, x1, y1 = box
     crop = image[max(0, y0 - 3):y1 + 3, max(0, x0 - 6):x1 + 6]
     grey = np.where(crop[..., 3] > 0, crop[..., :3].max(axis=2), 0).astype(np.uint8)
-    picture = Image.fromarray(255 - np.minimum(grey.astype(int) * 2, 255).astype(np.uint8)).resize((grey.shape[1] * 4, grey.shape[0] * 4), Image.LANCZOS)
+    seen = set()
     with tempfile.TemporaryDirectory() as d:
-        path = pathlib.Path(d) / "line.png"
-        picture.save(path)
-        done = subprocess.run([exe, str(path), "stdout", "--psm", "7"], capture_output=True, text=True)
-    return " ".join(done.stdout.split())
+        for scale, gain in ((4, 2), (3, 2), (5, 2), (4, 1.5), (6, 2)):
+            picture = Image.fromarray(255 - np.minimum(grey.astype(int) * gain, 255).astype(np.uint8)).resize((grey.shape[1] * scale, grey.shape[0] * scale), Image.LANCZOS)
+            path = pathlib.Path(d) / "line.png"
+            picture.save(path)
+            done = subprocess.run([exe, str(path), "stdout", "--psm", "7"], capture_output=True, text=True)
+            text = " ".join(done.stdout.split())
+            if text and text not in seen:
+                seen.add(text)
+                yield text
+
+
+def read_words(image, box):
+    """The words of a line by tesseract (its first reading), or ''."""
+    return next(ocr_texts(image, box), "")
+
+
+VERIFIED = json.loads((ROOT / "pc/tools/gim_text_verified.json").read_text())  # {file: {image: [sha256 of "x0 y0 x1 y1|words" of each line known to be right]}}
+CONFUSED = ("IL1|", "O0", "S5")  # the letters a reading mistakes for one another (in capitals)
+
+
+def line_hash(box, words):
+    return hashlib.sha256(("%d %d %d %d|%s" % (*box, words)).encode()).hexdigest()
+
+
+def verified_words(stem, image_index, box, readings):
+    """The words of a line that the picture's checked list vouches for, or None. Tesseract reads capitals, and mistakes a few letters for others (an i for an l): so each reading is
+    tried as it is, with the first letter of any words in lower or upper case (the picture sets lower case as small capitals), and with up to three letters swapped for their
+    lookalikes; the one whose hash is on the list is the words. The list holds hashes, not the game's text, so the repository does not."""
+    known = set(VERIFIED.get(stem, {}).get(str(image_index), []))
+    if not known:
+        return None
+    for reading in readings:
+        upper = reading.upper()
+        spots = [i for i, c in enumerate(upper) if any(c in g for g in CONFUSED)]
+        for swaps in range(4):
+            for chosen in itertools.combinations(spots, swaps):
+                options = [[alt for g in CONFUSED if upper[i] in g for alt in g] for i in chosen]
+                for pick in itertools.product(*options):
+                    letters = list(upper)
+                    for i, c in zip(chosen, pick):
+                        letters[i] = c
+                    text = "".join(letters).lower()
+                    starts = [i for i, c in enumerate(text) if c.isalpha() and (i == 0 or text[i - 1] == " ")]
+                    for mask in range(1 << len(starts)):
+                        t = list(text)
+                        for k, i in enumerate(starts):
+                            if mask >> k & 1:
+                                t[i] = t[i].upper()
+                        words = "".join(t)
+                        if line_hash(box, words) in known:
+                            return words
+    return None
 
 
 fills = {}  # the earlier pack's fill line per image (kept when the player has edited it: it no longer says `measured`)
@@ -313,6 +396,7 @@ def font_hints(image, box, words, font):
     return stretch, embolden
 
 
+GENERATED = ("JO", "NOWLOADING")  # --generate: the pictures whose words have been checked against the pictures (JO's by their hashes, NOWLOADING's are the executable's own)
 FONT_PICTURES = {"JO"}  # GIM pictures whose pack also gets the font keys (the opening quote); NOWLOADING always does
 CAPS = 0.8              # a small capital's height against a capital's (the renderer's default, gim_text_caps)
 
@@ -384,12 +468,26 @@ def main():
     ap.add_argument("--ocr", choices=["auto", "off"], default="auto")
     ap.add_argument("--font", default="pc/third_party/fonts/Marcellus/Marcellus-Regular.ttf", help="NOWLOADING and the quote (JO): the font file (repo-relative) the words are set in; the pack gets its `font=` keys (\"\": the pictures style's font). The original's capitals are thin and wide, a flared humanist sans (Optima-like); Marcellus (OFL) is the nearest free face")
     ap.add_argument("--angle", type=float, default=0.0, help="measure the fill at this angle (0: left to right, 90: top to bottom)")
-    ap.add_argument("names", nargs="+")
+    ap.add_argument("--generate", action="store_true", help="what build_boot.py runs: JO and NOWLOADING into pc/build/gim_text, only those whose every line is checked (see the top), quietly, and nothing when the files are up to date")
+    ap.add_argument("names", nargs="*")
     args = ap.parse_args()
+    if args.generate:
+        args.names = list(GENERATED)
+        args.out = str(ROOT / "pc/build/gim_text")
+        args.ocr = "auto"
+        newest = max(pathlib.Path(x).stat().st_mtime for x in (__file__, ROOT / "pc/tools/gim_decode.py", ROOT / "pc/tools/gim_text_verified.json", ROOT / args.font,
+                                                           *[p for p in (args.exe, pathlib.Path(args.data) / "JO.GIM") if pathlib.Path(p).exists()]))
+        outputs = [pathlib.Path(args.out) / (n + ".txt") for n in args.names]
+        if all(o.exists() and o.stat().st_mtime >= newest for o in outputs):
+            return 0
+    elif not args.names:
+        ap.error("names or --generate")
     src, dst = pathlib.Path(args.data), pathlib.Path(args.out)
     dst.mkdir(parents=True, exist_ok=True)
-    pictures = [n for n in args.names if n in EXE_PICTURES]
+    pictures = [n for n in args.names if n in EXE_PICTURES and (not args.generate or pathlib.Path(args.exe).exists())]
     files = sorted({f for n in args.names if n not in EXE_PICTURES for f in src.glob(n if n.upper().endswith(".GIM") else n + ".GIM")})
+    if not files and not pictures and args.generate:
+        return 0  # (no disc files: nothing to generate)
     if not files and not pictures:
         print("no GIM files for", args.names, "in", src, file=sys.stderr)
         return 1
@@ -399,7 +497,7 @@ def main():
         f = pathlib.Path(src / (stem + ".GIM"))
         INK = EXE_PICTURES[special][1] if special else 40
         path = dst / f"{stem}.txt"
-        before = read_pack(path)
+        before = {} if args.generate else read_pack(path)
         text = [f"# gim_text pack of {label}: the lines of the pictures' ink; the words are yours (pc/tools/gim_text_pack.py keeps them)"]
         total = missing = 0
         for j, image in enumerate([exe_picture(args.exe, EXE_PICTURES[special][0])] if special else gim_decode.decode(f)):
@@ -420,16 +518,24 @@ def main():
                     text.append("fill linear angle=%g scope=block strength=1%s measured | " % (args.angle, glow) + " ".join("%.3f:%02x%02x%02x" % (pos, *c) for pos, c in stops))
             fill_at = len(text) - 1
             lines_words = []
-            for box in found:
-                words = before.get((j, box)) or near(before, j, box) or (EXE_PICTURES[special][2] if special else read_words(image, box) if args.ocr == "auto" else "")
+            clears = clear_boxes(image, found)
+            for box, clear in zip(found, clears):
+                if args.generate and not special:
+                    words = verified_words(stem, j, box, ocr_texts(image, box))
+                else:
+                    words = before.get((j, box)) or near(before, j, box) or (EXE_PICTURES[special][2] if special else read_words(image, box) if args.ocr == "auto" else "")
                 total += 1
                 missing += not words
-                text.append("line %d %d %d %d | %s" % (*box, words))
+                text.append("line %d %d %d %d%s | %s" % (*box, " clear=%d,%d,%d,%d" % clear if clear else "", words))
                 lines_words.append(words)
             if args.font and text[fill_at].startswith("fill ") and " measured" in text[fill_at] and all(lines_words) and (special or stem in FONT_PICTURES):
                 hints = font_hints(image, found[0], lines_words[0], ROOT / args.font) if special else font_hints_lines(image, found, lines_words, ROOT / args.font)
                 if hints:
                     text[fill_at] = text[fill_at].replace(" measured", " font=%s font_stretch=%.3f font_embolden=%.3f measured" % (args.font, *hints), 1)
+        if args.generate and missing:
+            path.unlink(missing_ok=True)  # (not every line is checked: the picture stays as it is)
+            print(f"{label}: {missing} of {total} line(s) not checked (is tesseract installed? pc/tools/gim_text_pack.py --generate): the picture is left as it is")
+            continue
         path.write_text("\n".join(text) + "\n")
         print(f"{label}: {total} line(s), {missing} without words -> {path}")
     return 0

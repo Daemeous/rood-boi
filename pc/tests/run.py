@@ -1155,6 +1155,11 @@ def suites(args, mode="egl"):
                       "ui_text_overlay auto and off and at 16:9; original text with or without a pack, and modern text with no pack, are the picture "
                       "byte for byte")]
           if (ROOT / "data/GIM/STAFF004.GIM").exists() else []),
+        *([Suite("gim_text_generated_smoke", [PY, str(TESTS / "gim_text_generated_smoke.py")], 900,
+                 note="the opening quote as real text with no pack of the player's and no manual step: the build's pack (pc/build/gim_text, from the "
+                      "disc, its words checked by hash) is read, the quote's lines are drawn as text (pc_gim_text_drawn, one band of changed rows per "
+                      "line), a player's pack of the file wins over it and one without the file leaves it in use")]
+          if (ROOT / "data/GIM/JO.GIM").exists() else []),
         *([Suite("battle_message_label_smoke", [PY, str(TESTS / "battle_message_label_smoke.py"), "--card", str(args.save)], 300,
                  note="battle message box (\"No target in range!\"): its header label (CAUTION) sits at the view's left edge in 16:9 "
                       "and the 4:3 screen's in 4:3, not inside the widened box")]
