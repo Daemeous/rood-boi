@@ -1443,6 +1443,9 @@ def suites(args, mode="egl"):
               + (["--card", str(args.save)] if args.save.exists() else []), 300,
               note="the title's fade after Continue = the original frame by frame (4:3: no black box over the "
                    "menu, the backdrop fades; 16:9 brightness)"),
+        Suite("new_game_hud_smoke", [PY, str(TESTS / "new_game_hud_smoke.py")], 400,
+              note="New Game from the title (the window's resolution as the internal one): no field HUD on the black between the "
+                   "title's fade and the opening's picture"),
         Suite("load_screen_smoke", [PY, str(TESTS / "load_screen_smoke.py")], 400,
               note="NOW LOADING: auto loads straight through (no fixed waits, no picture; the restart fades out), always is the "
                    "original's picture and waits, a passed load_screen_delay shows the picture"),
@@ -1566,7 +1569,7 @@ CHECKPOINT_SUITES = {
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke",
-    "transition_fade_smoke", "title_fade_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "window_mode_smoke",
+    "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "window_mode_smoke",
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",

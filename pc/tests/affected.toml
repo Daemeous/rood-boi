@@ -50,7 +50,7 @@ broad = ["rpc_smoke", "golden_frames", "opening_smoke", "scene_smoke", "title_fa
          "ctest"]
 # What every frame goes through (the scaled VRAM target, native meshes, 2D,
 # post, presentation): the suites that compare pictures of each kind.
-render = ["golden_frames", "opening_smoke", "scene_smoke", "title_fade_smoke", "transition_fade_smoke",
+render = ["golden_frames", "opening_smoke", "scene_smoke", "title_fade_smoke", "new_game_hud_smoke", "transition_fade_smoke",
           "widescreen_smoke", "widescreen_scene_smoke", "interpolation_smoke", "coplanar_order_smoke",
           "present_pacing_smoke", "present_canary_smoke", "stack_selftest_smoke",
           "flipped_sprite_smoke", "ui_text_smoke", "menu_list_end_fade_smoke", "ui_lines_smoke", "ui_upscale_smoke", "text_fade_smoke",

@@ -8740,6 +8740,19 @@ static void draw_title_menu(const pc_ui_title_menu* title, float time, int narro
  * belongs to that picture, which the grade pass fades; the UI is drawn after it, so it takes the same fade (else the HUD of the room left
  * behind showed unfaded over a door's black; a retained picture's at the level its 3D pixels are, not the step of the game frame). */
 static float ui_over_fade;
+/* With a level of fade over the UI of the newest frame (the picture is still the live target's): the submission order of the frame's last fade quad. What the
+ * game drew before that quad is under it and takes the level; what it drew after (a menu, a message) stays lit, as on the screen. 0: all of the UI is
+ * under the fade (the UI of a frame the target no longer shows). */
+static uint64_t ui_over_fade_order;
+
+static void draw_ui_fade_quad(uint64_t order)
+{
+    const int screen = primitive_screen;
+    primitive_screen = 1;
+    primitive_order = order;
+    dialogue_quad(0, 0, shown_rect[2], shown_rect[3], (unsigned)roundf(fminf(ui_over_fade, 1.0f) * 255.0f) * 0x010101, 2, 64);
+    primitive_screen = screen;
+}
 
 /* Whether any label of the title menu is between two poses: at rest the game's own picture is the menu, and nothing is drawn over it. */
 static int title_menu_moving(const pc_ui_title_menu* title)
@@ -8785,9 +8798,12 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
     anchor_right = shown_rect[0] + shown_rect[2];
     const float ordered_time = shown == &recordings[newest]
         && shown->seq == prior->seq + 1 ? time : 1;
+    int fade_drawn = 0;
     for (int i = first; i < end; ++i) {
         append_ui_glyphs(glyphs, i);
         const pc_ui_record* item = &shown->ui[i];
+        if (ui_over_fade > 0.0f && ui_over_fade_order && !fade_drawn && item->order > ui_over_fade_order)
+            draw_ui_fade_quad(ui_over_fade_order), fade_drawn = 1;
         primitive_order = item->order;
         if (item->kind == PC_UI_TITLE_MENU) {
             draw_title_menu(&item->title, time, shown->narrowing);
@@ -8847,13 +8863,8 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
         for (int j = 0; j < count; ++j)
             ui_cell(&cells[j]);
     }
-    if (ui_over_fade > 0.0f) {
-        const int screen = primitive_screen;
-        primitive_screen = 1;
-        primitive_order = shown->ui[end - 1].order + 1;
-        dialogue_quad(0, 0, shown_rect[2], shown_rect[3], (unsigned)roundf(fminf(ui_over_fade, 1.0f) * 255.0f) * 0x010101, 2, 64);
-        primitive_screen = screen;
-    }
+    if (ui_over_fade > 0.0f && !fade_drawn)
+        draw_ui_fade_quad(ui_over_fade_order ? ui_over_fade_order : shown->ui[end - 1].order + 1);
     flush();
 
     rsuppress = suppressed;
@@ -9012,9 +9023,17 @@ static GLuint present_ui(GLuint source)
         }
         unsigned char used[PC_UI_RECORDS] = { 0 };
         ui_pass_fbo = fbo;
-        ui_over_fade = fade_image_on && shown != &recordings[newest] ? (fade_picture ? fade_world : fade_image) : 0.0f;
+        if (shown != &recordings[newest]) {
+            ui_over_fade = fade_image_on ? (fade_picture ? fade_world : fade_image) : 0.0f;
+            ui_over_fade_order = 0;
+        } else { /* (the grade pass fades the picture under the UI, not the UI: what the game drew before its fade quad takes the level, as the held text does) */
+            ui_over_fade = fade_image_on ? (fade_picture ? fade_world : fade_image) : present_fade;
+            ui_over_fade = ui_over_fade > 0.0f ? fminf(ui_over_fade, 1.0f) : 0.0f;
+            ui_over_fade_order = present_fade_order;
+        }
         draw_present_ui(shown, time, &glyphs, title ? last : 0, shown->ui_count, used);
         ui_over_fade = 0.0f;
+        ui_over_fade_order = 0;
         append_ui_glyphs(&glyphs, shown->ui_count);
         ui_pass_fbo = 0;
         swap_ui_overlay();
