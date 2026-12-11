@@ -121,8 +121,20 @@ static batch* current = &batches[0];
 #define ROOM_FOR(n) ((int)sizeof current->buffer - pc_hwc_pending >= (n) + 1)
 static void hwc_post(void);
 
+/* The records whose hooks need nothing of the game's where they are applied (all they use is in the record or the renderer's
+ * own state): a draw item that made only these can stay pending (pc_draw_item_packet). The others (a rectangle: its hook finds
+ * the packet among the frame's items and the printers' strings; text pieces, native lists, VRAM, emissive, ...) set
+ * pc_hwc_reads_game, and the item is applied at once, as every item was. */
+#define BATCHABLE(t) (1ull << (t))
+static const unsigned long long batchable = BATCHABLE(C_SET_2D) | BATCHABLE(C_SET_NARROWED) | BATCHABLE(C_SET_PRECISE)
+    | BATCHABLE(C_SET_DEPTH) | BATCHABLE(C_SET_PACKET) | BATCHABLE(C_SET_FLIPPED_UV) | BATCHABLE(C_SET_BOUNDS)
+    | BATCHABLE(C_SET_ATTR) | BATCHABLE(C_LINE) | BATCHABLE(C_TRIANGLE) | BATCHABLE(C_MARK) | BATCHABLE(C_SET_VIEW)
+    | BATCHABLE(C_SET_SUPPRESS) | BATCHABLE(C_STREAM);
+int pc_hwc_reads_game;
 static unsigned char* record_raw(int type, int size)
 {
+    if (type >= 64 || !(batchable >> type & 1))
+        pc_hwc_reads_game = 1;
     if (!ROOM_FOR(size))
         hwc_post();
     unsigned char* at = current->buffer + pc_hwc_pending;

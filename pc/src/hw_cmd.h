@@ -59,6 +59,8 @@ void pc_hwc_triangle(const int* xy, const int* uv, const int* rgb, unsigned code
     const int* clip, int mask_set, int mask_check);
 
 extern int pc_hwc_pending; /* bytes recorded and not yet applied */
+/* Set when a record was made that is not known to be self-contained where it is applied (hw_cmd.c `batchable`). */
+extern int pc_hwc_reads_game;
 void pc_hwc_flush(void);
 void pc_hwc_post(void); /* hand the recorded batch to the renderer without waiting for it */
 /* The first thing a hook does: apply what the walk recorded before it. */
