@@ -1507,6 +1507,35 @@ void pc_hud_status_icons(void* record, void* first, void* end)
     classic_finish(PC_HUD_STATUS_ICONS, &f, first, end, slots, 2, 1);
 }
 
+/* The figure as Ashley's model (hud_figure.c; hud_figure model, Vulkan): the five limb sprites' items (what the game, or the classic claim, drew) are taken by
+ * a record the presenter draws in their place, at their order in the frame. The box is the sprites' own (the game's tables: place and size of each). */
+extern u_int vs_battle_limbStatusColors[]; /* 5BF94.c */
+extern int vs_battle_limbDisplaySpriteOffsets[], vs_battle_limbDisplaySpriteSizes[];
+extern int pc_hud_figure_native(void);
+extern void pc_hud_figure_prepare(void);
+extern void pc_hud_figure_game_colors(const unsigned* words, int count);
+static void publish_figure(const pc_hud_fields* f)
+{
+    if (!pc_hud_figure_native() || !pc_frame_ui_add || pc_classic_parity_on() || pc_classic_capturing()
+        || (pc_photo_hide_hud && pc_photo_hide_hud()) || shown_end <= shown_first)
+        return;
+    int x0 = 1 << 30, y0 = 1 << 30, x1 = -(1 << 30), y1 = -(1 << 30);
+    for (int i = 0; i < 5; ++i) {
+        const int j = i + (f->stance & 1) * 5;
+        const int at = 0xB80008 + vs_battle_limbDisplaySpriteOffsets[j], size = vs_battle_limbDisplaySpriteSizes[j];
+        const int x = (short)at, y = at >> 16, w = (short)size, h = size >> 16;
+        x0 = x < x0 ? x : x0, y0 = y < y0 ? y : y0, x1 = x + w > x1 ? x + w : x1, y1 = y + h > y1 ? y + h : y1;
+    }
+    pc_hud_figure_game_colors(vs_battle_limbStatusColors, 5);
+    pc_hud_figure_prepare();
+    pc_ui_record ui = { .kind = PC_HUD_FIGURE };
+    for (int i = 0; i < 5; ++i)
+        ui.figure.status[i] = (unsigned char)f->limb_status[i];
+    ui.figure.stance = (unsigned char)f->stance;
+    ui.figure.x = (short)x0, ui.figure.y = (short)y0, ui.figure.w = (short)(x1 - x0), ui.figure.h = (short)(y1 - y0);
+    pc_frame_ui_add(&ui, shown_first, shown_end);
+}
+
 /* The figure's visibility and limb-condition decisions stay in the game. */
 void pc_hud_figure(void* record, int stance, void* first, void* end)
 {
@@ -1523,6 +1552,7 @@ void pc_hud_figure(void* record, int stance, void* first, void* end)
         f.limb_status[i] = vs_battle_getLimbStatus(&actor->limbs[i]);
     f.anchor = PC_HUD_ANCHOR_LEFT;
     classic_finish(PC_HUD_FIGURE, &f, first, end, slots, 1, 1);
+    publish_figure(&f);
 }
 
 /* ---- the label over an actor: where in the world the label loop placed it ----

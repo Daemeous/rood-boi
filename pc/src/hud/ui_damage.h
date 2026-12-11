@@ -28,6 +28,12 @@ typedef struct {
     int hp, max_hp, mp, max_mp, risk, slide;
 } pc_ui_gauges;
 
+/* The battle HUD's figure drawn as Ashley's model (hud_figure.c): the five conditions, the stance and the sprites' box (game pixels). */
+typedef struct {
+    unsigned char status[5], stance;
+    short x, y, w, h;
+} pc_ui_figure;
+
 enum { PC_UI_GAUGE_CELLS = 64, PC_UI_WORD_CELLS = 4, PC_UI_DAMAGE_CELLS = 12, PC_UI_RECORDS = 128 };
 
 enum {
@@ -96,6 +102,7 @@ typedef struct {
         pc_ui_damage damage;
         pc_ui_actor_word word;
         pc_ui_gauges gauges;
+        pc_ui_figure figure;
         pc_ui_dialogue dialogue;
         pc_ui_menu_hand hand;
         pc_ui_title_menu title;

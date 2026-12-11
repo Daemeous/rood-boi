@@ -25,6 +25,7 @@ extern "C" double pc_window_ui_field_delta(void) __attribute__((weak));
 #include "gameplay_walls.h"
 #include "occlusion.h"
 #include "range_disk.h"
+#include "hud_figure.h"
 #include "ui/option_peek.h"
 #include "editor_overlays.h"
 #include "lighting_quality.h"
@@ -977,6 +978,49 @@ static void graphics_panel()
                     ImGui::SliderFloat("Up-facing", &pc_range_disk_up, 0.0f, 0.7f, "%.2f");
                     if (ImGui::IsItemHovered())
                         ImGui::SetTooltip("How far a surface must face up (the y of its normal) to be painted: walls and the sides of characters are not. Settings key range_disk_up.");
+                }
+                ImGui::SetNextItemWidth(120);
+                ImGui::Combo("HUD figure", &pc_hud_figure_mode, "Auto\0Sprite\0Model\0");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Ashley's body-part figure of the battle HUD.\nSprite: the game's five limb sprites. Model: his shaded model, each part tinted by its condition (Vulkan only).\nAuto: the model with the modern menus on. Takes effect at once. Settings key hud_figure.");
+                if (pc_hud_figure_mode != PC_FIGURE_SPRITE) {
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat2("Pose (animation, frame)", pc_hud_figure_pose, 0.0f, 250.0f, "%.0f");
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Turn", &pc_hud_figure_view[0], -180.0f, 180.0f, "%.0f deg");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Tilt", &pc_hud_figure_view[1], -45.0f, 45.0f, "%.0f deg");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Size", &pc_hud_figure_view[2], 0.5f, 1.5f, "%.2f");
+                    ImGui::SetNextItemWidth(140);
+                    ImGui::SliderFloat2("Offset", pc_hud_figure_offset, -16.0f, 16.0f, "%.1f px");
+                    ImGui::SetNextItemWidth(140);
+                    ImGui::SliderFloat3("Key (az, el, strength)", pc_hud_figure_key, -180.0f, 180.0f, "%.2f");
+                    ImGui::SetNextItemWidth(140);
+                    ImGui::SliderFloat3("Fill (az, el, strength)", pc_hud_figure_fill, -180.0f, 180.0f, "%.2f");
+                    ImGui::ColorEdit3("Fill colour", pc_hud_figure_fill_color, ImGuiColorEditFlags_NoInputs);
+                    ImGui::SetNextItemWidth(140);
+                    ImGui::SliderFloat2("Rim (strength, sharpness)", pc_hud_figure_rim, 0.0f, 8.0f, "%.2f");
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Ambient", &pc_hud_figure_ambient, 0.0f, 1.0f, "%.2f");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Wrap", &pc_hud_figure_wrap, 0.0f, 1.0f, "%.2f");
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Saturation", &pc_hud_figure_saturation, 0.0f, 2.0f, "%.2f");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Brightness", &pc_hud_figure_brightness, 0.2f, 1.5f, "%.2f");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Soft edge", &pc_hud_figure_edge, 0.0f, 4.0f, "%.1f px");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Hem", &pc_hud_figure_hem, 0.4f, 0.9f, "%.2f");
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("Settings keys hud_figure_pose, _view, _offset, _key, _fill, _fill_color, _rim, _ambient, _wrap, _saturation, _brightness, _edge, _hem, _bones (the limb each bone moves), _color_critical .. _color_excellent.");
                 }
                 extern float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c */
                 ImGui::SetNextItemWidth(120);

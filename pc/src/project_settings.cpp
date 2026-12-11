@@ -1,5 +1,6 @@
 #include "blend_style.h"
 #include "range_disk.h"
+#include "hud_figure.h"
 #include <mutex>
 // User settings for everything not tied to a room: graphics, post effects,
 // path tracer quality and shared lighting values. Loaded at startup from the
@@ -199,6 +200,8 @@ extern int pc_hw_active __attribute__((weak));
 extern int pc_ui_menus;
 extern "C" int pc_present_ui_record_on(int kind)
 {
+    if (kind == PC_HUD_FIGURE) // (Ashley's model in place of the limb sprites: its own setting, and on whatever the menus are)
+        return pc_hud_figure_native();
     if (!pc_interp_ui || pc_ui_menus || !&pc_hw_active || !pc_hw_active)
         return 0;
     switch (kind) {
@@ -545,6 +548,28 @@ const Entry entries[] = {
     F("range_disk_below", pc_range_disk_below),
     F("range_disk_soft", pc_range_disk_soft),
     F("range_disk_up", pc_range_disk_up),
+    /* The battle HUD's figure as Ashley's shaded model ("hud_figure sprite | model | auto" is parsed above; hud_figure.c): his pose (animation, frame), the bone of
+     * each of 32 that moves each part (the game's limb: 0 and 1 the arms, 2 head, 3 body, 4 legs), the view (turn, tilt, size), the offset in game pixels, the lights
+     * (azimuth, elevation, strength), the rim (strength, sharpness), the light everywhere, and the game's condition colours' saturation and brightness. */
+    FN("hud_figure_pose", pc_hud_figure_pose, 2),
+    FN("hud_figure_bones", pc_hud_figure_bones, PC_FIGURE_BONES),
+    FN("hud_figure_view", pc_hud_figure_view, 3),
+    FN("hud_figure_offset", pc_hud_figure_offset, 2),
+    FN("hud_figure_key", pc_hud_figure_key, 3),
+    FN("hud_figure_fill", pc_hud_figure_fill, 3),
+    FN("hud_figure_fill_color", pc_hud_figure_fill_color, 3),
+    FN("hud_figure_rim", pc_hud_figure_rim, 2),
+    F("hud_figure_ambient", pc_hud_figure_ambient),
+    F("hud_figure_wrap", pc_hud_figure_wrap),
+    F("hud_figure_saturation", pc_hud_figure_saturation),
+    F("hud_figure_brightness", pc_hud_figure_brightness),
+    F("hud_figure_edge", pc_hud_figure_edge),
+    F("hud_figure_hem", pc_hud_figure_hem),
+    FN("hud_figure_color_critical", pc_hud_figure_colors[0], 3),
+    FN("hud_figure_color_damaged", pc_hud_figure_colors[1], 3),
+    FN("hud_figure_color_wounded", pc_hud_figure_colors[2], 3),
+    FN("hud_figure_color_good", pc_hud_figure_colors[3], 3),
+    FN("hud_figure_color_excellent", pc_hud_figure_colors[4], 3),
     I("native_sphere", pc_native_sphere), /* the battle targeting sphere drawn from the game's state as a world object (draw_items.h), 0 the game's stepped lines */
     F("sky_dome_scale", pc_sky_dome_scale), /* the sky's gradient dome (the renderer's: pc/assets/environment/sky_dome.txt): its size about the eye, 1 the game's */
     F("weather_density", pc_weather_density), /* the weather's sparkles the renderer draws: the share of them (1: all, the game's) */
@@ -1095,6 +1120,19 @@ int apply_line(const char* line, int* scale, bool now)
             fprintf(stderr, "[settings] range_disk: expected classic or decal\n");
         return 1;
     }
+    if (!strcmp(key, "hud_figure")) { /* sprite | model | auto (the game's sprites, Ashley's model, or the model when the modern menus are on) */
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        if (!strcmp(name, "auto"))
+            pc_hud_figure_mode = PC_FIGURE_AUTO;
+        else if (!strcmp(name, "sprite") || !strcmp(name, "0"))
+            pc_hud_figure_mode = PC_FIGURE_SPRITE;
+        else if (!strcmp(name, "model") || !strcmp(name, "1"))
+            pc_hud_figure_mode = PC_FIGURE_MODEL;
+        else
+            fprintf(stderr, "[settings] hud_figure: expected sprite, model or auto\n");
+        return 1;
+    }
     if (!strcmp(key, "lighting_packs") || !strcmp(key, "lighting_active_pack")) {
         /* Comma-separated pack names, lowest first (lighting/README.md). */
         std::string value = rest;
@@ -1449,6 +1487,7 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "movie_scale %s\n", pc_movie_scale ? "fill" : "fit");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
     fprintf(f, "range_disk %s\n", pc_range_disk ? "decal" : "classic");
+    fprintf(f, "hud_figure %s\n", pc_hud_figure_mode == PC_FIGURE_MODEL ? "model" : pc_hud_figure_mode == PC_FIGURE_SPRITE ? "sprite" : "auto");
     pc_occlusion_settings_write(f);
     fprintf(f, "gim_text_fill %s\n", *pc_gim_text_fill ? pc_gim_text_fill : "-");
     fprintf(f, "ui_menu_tint %s\n", pc_ui_tint_id(pc_ui_tint_current()));

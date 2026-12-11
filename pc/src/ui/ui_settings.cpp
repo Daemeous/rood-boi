@@ -24,6 +24,7 @@ extern "C" {
 #include "lighting_quality.h"
 #include "occlusion.h"
 #include "ui_bubbles.h"
+#include "hud_figure.h"
 #include "ui_text.h"
 #include "ui_upscale.h"
 #include <cctype>
@@ -654,6 +655,13 @@ void build()
     u.push_back(choice("ui_bubbles", "Talk bubbles", "Vector: each bubble drawn as one smooth shape.", &pc_ui_bubbles,
         bubbles, 2)
                     .grey(need_hw));
+    {
+        static const char* const figure[] = { "Auto", "Sprite", "Model" };
+        u.push_back(choice("hud_figure", "Battle figure",
+            "Ashley's body-part figure in the lower left: the game's sprites, or his shaded model tinted by each limb's condition (Vulkan). Auto: the model with the modern menus on.",
+            &pc_hud_figure_mode, figure, 3)
+                        .grey(need_hw));
+    }
     u.push_back(choice("button_prompts", "Button prompts",
         "The buttons the game shows, as the keys or gamepad buttons you use. Auto follows the last device used.",
         &pc_button_prompts, prompts, PC_PROMPTS_MODES)

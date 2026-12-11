@@ -745,6 +745,10 @@ def suites(args, mode="egl"):
                       "enemy in their compressed boxes on every landing frame; the area-targeting floor "
                       "fill drawn projected (no bands beside it) with smooth edges")]
           if args.save.exists() else []),
+        *([Suite("hud_figure_smoke", [PY, str(TESTS / "hud_figure_smoke.py"), "--card", str(args.save)], 600,
+                 note="the battle HUD's figure as Ashley's shaded model (hud_figure model): each of the five conditions takes its hue on every part, "
+                      "each limb's part its own, the toggle live both ways with the sprites unchanged, and the model fades with the screen")]
+          if args.save.exists() and args.arch == "64" and args.renderer == "vulkan" else []),
         *([Suite("range_disk_smoke", [PY, str(TESTS / "range_disk_smoke.py"), "--card", str(args.save)], 900,
                  note="the battle range disk (the floor circle of the targeting sphere; Explosion's target on the Wine Cellar's stairs): range_disk decal draws one "
                       "disk the presenter paints on the scene, and changing the collision tiles under it changes nothing; the game's own fill (classic) "
@@ -1574,7 +1578,7 @@ CHECKPOINT_SUITES = {
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
     "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "title_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
-    "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke",
+    "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke", "hud_figure_smoke",
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",
     "text_fade_smoke", "menu_fade_smoke", "ui_text_msdf_smoke",

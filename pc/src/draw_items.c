@@ -66,6 +66,7 @@ static struct {
             pc_ui_damage damage;
             pc_ui_actor_word word;
             pc_ui_gauges gauges;
+            pc_ui_figure figure;
         };
         int actor;
         short world[3], spread[3];

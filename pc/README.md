@@ -1401,6 +1401,22 @@ Ray tracing and lighting always use the whole room either way.
 pc/docs/Native_Rendering.md "Smart walls" has the details; RPC `room_groups`
 reports each group's decision (`shown`, `occluding`, `cells`).
 
+### Battle HUD figure (Ashley's body-part figure as his model)
+
+The figure in the battle HUD's lower left shows Ashley's five limbs (the arm on the viewer's left, the other arm, head, body, legs) tinted by each limb's condition. `hud_figure sprite | model | auto`
+(default `auto`: the model when the modern menus are on, the sprites otherwise; Dev tools panel, Graphics: "HUD figure"; the in-game Options, Interface: "Battle figure"; settings RPC `settings` with
+`apply`) chooses between the game's five sprites and Ashley's own model, untextured and lit by a soft key, a cool fill and a rim, each part in its condition's colour. It switches live, no restart. When it
+shows, where, and each limb's condition stay the game's (`hud_bridge.c` `pc_hud_figure`); the model is drawn in place of the sprites' items, at their place in the frame, so it fades with the screen as they
+do. Vulkan only (OpenGL keeps the sprites, as the range disk keeps its lines). With `sprite` the game's own drawing runs untouched.
+
+The colours are the game's condition table (`vs_battle_limbStatusColors`, so Excellent is teal, Good green, Wounded yellow, Damaged orange, Critical crimson), with `hud_figure_saturation` and
+`hud_figure_brightness`; `hud_figure_color_critical` .. `_excellent` (r g b, 0..1) override one. The model is built natively once on the game thread (`pc/src/hud_figure.c`, from his shape file and the
+animation tables of the disc through `native_model`: bare body, no equipment, no actor or heap block, nothing of the world touched) in the pose `hud_figure_pose <animation> <frame>` (168 1: his
+battle stance). Each bone's limb is data, `hud_figure_bones` (24 numbers for his skeleton, -1 body). `hud_figure_view` (turn and tilt in degrees, size, 1 the sprites' height), `hud_figure_offset` (game
+pixels), `hud_figure_key` / `hud_figure_fill` (azimuth, elevation, strength), `hud_figure_fill_color`, `hud_figure_rim` (strength, sharpness), `hud_figure_ambient`, `hud_figure_wrap` set the look. The
+triangles are lit on the CPU each frame (a few hundred) and drawn as untextured Gouraud triangles in the UI pass at the internal resolution (the window's with `internal_resolution auto`), with a
+coverage edge `hud_figure_edge` pixels wide along the outline for anti-aliasing; the GPU cost is below the measurement's noise (0.05 ms at 4K). The skirt is skinned to the hips, thighs and shins together, so `hud_figure_hem` (a fraction of the model's height from the top) splits it level: the body above, the legs below. The figure takes the screen fade as the sprites do (the fade quad subtracts its amount from each channel; the model's brightest is capped at the sprites' 207 of 255, and it is not drawn at all once the fade has taken it to black): over a room change it is never lighter than the sprites by more than one fade step, and nothing of it shows on the black. Known and existing: a faint ring (at most 24/255) a few pixels outside the silhouettes, also in sprite mode on main. Tests: `pc/tests/hud_figure_smoke.py`.
+
 ### 2D / UI: MMPX and sub-pixel text
 
 Graphics > 2D / UI (RPC `graphics`, settings keys below) chooses how 2D
@@ -1434,6 +1450,7 @@ pixel's corner as the PS1 does, not one past the image (`pc_hw_set_flipped_uv`).
 | `ui_lines` | `joined` | 2D lines (GP0 0x40-0x5F: the map, the minimap, the targeting sphere, talk bubble outlines) at the internal resolution. `joined`: one PS1 pixel thick at any scale, joins closed, no light dots along outlines (below). `legacy`: the earlier one-pixel quads, for comparison |
 | `ui_outline_boost` | 0 | 2D lines (and vector bubble outlines) 0-3 output pixels thicker: a bolder inked look |
 | `ui_bubbles` | `original` | `original`: talk bubbles drawn from the game's packets. `vector`: each bubble the game builds drawn as one smooth shape, the emote bubbles over actors too (below) |
+| `hud_figure` | `auto` | `sprite`: the battle HUD's five limb sprites; `model`: Ashley's shaded model tinted by each limb's condition (Vulkan; OpenGL keeps the sprites); `auto`: the model with `ui_menus 1`. Live. The look: `hud_figure_pose`, `_bones`, `_view`, `_offset`, `_key`, `_fill`, `_fill_color`, `_rim`, `_ambient`, `_wrap`, `_saturation`, `_brightness`, `_edge`, `_color_critical` .. `_color_excellent` (section "Battle HUD figure") |
 | `ui_bubble_outline` | 1 | `vector`: the outline's thickness in PS1 pixels (0.25-8; the overlay offers 0.5-4) |
 | `ui_menu_opacity` | 0.94 | modern menus: the backdrop's opacity over the game (0..1; panels scale with it); 0.94 is the theme's own |
 | `ui_menu_tint` | `lea_monde` | modern menus: the backdrop and panel colour: `lea_monde` (the theme file's own colours), `classic`, `slate`, `crimson`, `verdant` or `custom` (or 0..5) |

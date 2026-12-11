@@ -47,6 +47,7 @@ extern void pc_ui_bubbles_frame(void) __attribute__((weak));
 #include "hw_registry.h" /* the producer-owned registrations of a table */
 #include "tex_provider.h" /* handles and versions over the renderer's VRAM */
 #include "vram_texels.h" /* the texture decode (pc_tex_index_at) the resources are filled with */
+#include "hud_figure.h" /* the HUD figure as the model */
 #include "screen_fade.h" /* the published screen fade and its evaluation at an image */
 #include "hw_calls.h"    /* the game side's calls into the renderer: requests (the renderer's own uses of them just run) */
 #include "gl_shaders.h" /* PC_GLSL_MS_RESOLVE (pc/shaders/vulkan/ms_resolve.glsl) */
@@ -1224,7 +1225,7 @@ static struct {
     unsigned frame, sequence;
     int rect[4], valid, overlay;
     GLuint source;
-    float time;
+    float time, figure_fade; /* (the fade the model figure was drawn at: a present at another level redraws) */
 } ui_image;
 
 static void make_ui_target(void)
@@ -6339,7 +6340,7 @@ static int present_world;
 int pc_hw_present_world_now(void) { PC_HW_METER(present_world); return pc_hw_active && present_world; }
 static int ui_record_has_submission_position(const pc_ui_record* ui)
 {
-    return ui->kind == PC_HUD_GAUGES || ui->kind == PC_HUD_DAMAGE || ui->kind == PC_HUD_ACTOR_WORD
+    return ui->kind == PC_HUD_GAUGES || ui->kind == PC_HUD_FIGURE || ui->kind == PC_HUD_DAMAGE || ui->kind == PC_HUD_ACTOR_WORD
         || ui->kind == PC_UI_MENU_HAND
         || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW);
 }
@@ -8763,6 +8764,53 @@ static int title_menu_moving(const pc_ui_title_menu* title)
     return 0;
 }
 
+/* The battle HUD's figure as Ashley's model (hud_figure.c): its lit triangles, back to front, untextured Gouraud in the UI pass at the sprites' place
+ * (x narrowed as the view's). */
+/* The fade the model figure takes: the largest of the shown frame's, the newest's and the one before's. The sprites sit under the game's own quad at a level between the two
+ * frames', so the model, which is drawn a step at a time, is never lighter than they are, and is black wherever they are. */
+static float figure_fade_of(const recording* shown)
+{
+    const float level = fmaxf(fmaxf(shown == &recordings[newest] ? 0.0f : shown->fade, present_fade), recordings[previous].fade);
+    return level > 0.0f && !present_world ? 1.0f : level;
+}
+
+static void draw_figure(const pc_ui_figure* figure, int narrowing, float picture_fade)
+{
+    static pc_figure_tri tris[PC_FIGURE_TRIANGLES];
+    int opaque = 0;
+    const float edge = pc_hud_figure_edge; /* output pixels the soft edge reaches out */
+    const int count = pc_hud_figure_triangles(figure->status, figure->x, figure->y, figure->w, figure->h, pc_view_k(narrowing),
+        edge / (float)pc_hw_scale_x, edge / (float)pc_hw_scale, tris, PC_FIGURE_TRIANGLES, &opaque);
+    const pc_hw_tri_decision decision = { .action = PC_HW_TRI_DRAW, .ui = 1 };
+    const int saved_cover = exact_cover;
+    /* The screen fade over the picture: the figure is under it as the sprites were (their items sit before the game's fade quad). A pass that draws a fade quad
+     * itself (ui_over_fade) dims it there too; the figure's own take keeps it dark where that quad's rounding leaves a trace. */
+    const float fade = fminf(fmaxf(picture_fade, ui_over_fade), 1.0f);
+    const int subtract = (int)(fade * 255.0f + 0.5f);
+    int brightest = 0;
+    for (int t = 0; t < opaque; ++t)
+        for (int i = 0; i < 3; ++i)
+            for (int c = 0; c < 3; ++c)
+                brightest = tris[t].rgb[i][c] > brightest ? tris[t].rgb[i][c] : brightest;
+    if (brightest <= subtract)
+        return; /* the fade has taken the whole figure to black: nothing to draw (a black figure still marks its outline in the grade) */
+    for (int t = 0; t < count; ++t) {
+        int xy[6], uv[6] = { 0 }, rgb[9];
+        exact_cover = t >= opaque;
+        if (exact_cover && tris[t].rgb[0][0] <= subtract && tris[t].rgb[0][1] <= subtract && tris[t].rgb[0][2] <= subtract)
+            continue; /* (an edge strip of a colour the fade has taken to black draws nothing) */
+        for (int i = 0; i < 3; ++i) {
+            exact_xy[2 * i] = shown_rect[0] + tris[t].xy[i][0], exact_xy[2 * i + 1] = shown_rect[1] + tris[t].xy[i][1];
+            xy[2 * i] = (int)exact_xy[2 * i], xy[2 * i + 1] = (int)exact_xy[2 * i + 1];
+            uv[2 * i] = tris[t].cover[i];
+            for (int c = 0; c < 3; ++c)
+                rgb[3 * i + c] = tris[t].rgb[i][c] > subtract ? tris[t].rgb[i][c] - subtract : 0;
+        }
+        pc_hw_triangle_apply(xy, uv, rgb, 0x30, 0, 0, 0, shown_rect, 0, 0, &decision);
+    }
+    exact_cover = saved_cover;
+}
+
 static void draw_present_ui(const recording* shown, float time, const ui_glyph_order* glyphs,
     int first, int end, unsigned char used[PC_UI_RECORDS])
 {
@@ -8817,6 +8865,10 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
             const float sample_time = item->kind != PC_UI_DIALOGUE_FADE && dialogue_tick_pose(ordered_time)
                 ? 1 : ordered_time;
             draw_dialogue(item, prior, sample_time);
+            continue;
+        }
+        if (item->kind == PC_HUD_FIGURE) {
+            draw_figure(&item->figure, shown->narrowing, figure_fade_of(shown));
             continue;
         }
         if (item->kind == PC_HUD_GAUGES) {
@@ -8984,6 +9036,7 @@ static GLuint present_ui(GLuint source)
     }
     if (ui_image.valid && ui_image.frame == frame_serial && ui_image.sequence == shown->seq
         && ui_image.source == source && ui_image.time == time && ui_image.overlay == overlay_on
+        && ui_image.figure_fade == figure_fade_of(shown)
         && !memcmp(ui_image.rect, shown_rect, sizeof shown_rect)) {
         ui_overlay_selected = 1;
         return colour;
@@ -9043,6 +9096,7 @@ static GLuint present_ui(GLuint source)
     ui_image.valid = 1;
     ui_image.frame = frame_serial, ui_image.sequence = shown->seq, ui_image.source = source;
     ui_image.time = time;
+    ui_image.figure_fade = figure_fade_of(shown);
     ui_image.overlay = overlay_on;
     memcpy(ui_image.rect, shown_rect, sizeof shown_rect);
     return colour;

@@ -55,7 +55,7 @@ render = ["golden_frames", "opening_smoke", "scene_smoke", "title_fade_smoke", "
           "present_pacing_smoke", "present_canary_smoke", "stack_selftest_smoke",
           "flipped_sprite_smoke", "ui_text_smoke", "menu_list_end_fade_smoke", "ui_lines_smoke", "ui_upscale_smoke", "text_fade_smoke",
           "hud_label_solid_smoke", "aa_smoke", "post_smoke", "gi_smoke", "emissive_smoke", "material_smoke",
-          "texture_animation_smoke", "photo_full_room_smoke", "rpc_smoke"]
+          "texture_animation_smoke", "photo_full_room_smoke", "rpc_smoke", "hud_figure_smoke"]
 # The test harness itself: the selector, verify.sh's argv, checkpoints and
 # save states, and a few game suites run through it end to end.
 harness = ["affected_test", "verify_args_test", "checkpoints_test", "snapshot_equivalence", "rpc_smoke",
@@ -357,6 +357,10 @@ suites = ["title_present_smoke"]
 [[rule]]
 paths = ["pc/src/gpu_hw.c", "pc/src/hw_cmd.c", "pc/src/hw_meter.h", "game/battle/pc/draw_menu_target_shape.zig", "game/common/sprite_item.zig"]
 suites = ["sphere_present_smoke", "wire_sphere_smoke"]
+
+[[rule]]
+paths = ["pc/src/hud_figure.*", "pc/src/hud/hud_bridge.c", "pc/tests/hud_figure_smoke.py"]
+suites = ["hud_figure_smoke", "classic_hud_smoke", "gauge_present_smoke"]
 
 [[rule]]
 paths = ["pc/src/range_disk.*", "game/battle/pc/draw_area_map_screen.zig", "pc/shaders/vulkan/scaled.frag", "pc/src/vk_present.c", "pc/tests/range_disk_smoke.py"]
