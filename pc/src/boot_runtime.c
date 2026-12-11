@@ -2045,9 +2045,22 @@ void pc_draw_item_dialogue_end(int id, int slide, int x)
 /* A packet lowered from a draw item (draw_items.c): drawn as one member of an ordering table. */
 void pc_draw_item_packet(void* packet)
 {
+    /* An item that made only self-contained records (lines, triangles, state: hw_cmd.c `batchable`) stays pending: applied with
+     * the next hook's sync, a full buffer or the walk's end, in batches (on the renderer thread one wait for many items instead of
+     * one per item, some 3000 a picture on the classic map). Any other record (pc_hwc_reads_game: a rectangle's hook looks the
+     * packet up in the game's text tables, ...) and everything recorded is applied now, as after every item before.
+     * ROOD_ITEM_SYNC=1: after every item (as before); 0: never (wrong pictures: for finding the readers); unset or anything
+     * else: only the items that need it. */
+    static int item_sync = -1;
+    if (item_sync < 0) {
+        const char* v = getenv("ROOD_ITEM_SYNC");
+        item_sync = v && (v[0] == '0' || v[0] == '1') && !v[1] ? v[0] - '0' : 2;
+    }
+    pc_hwc_reads_game = 0;
     pc_hw_meter_walk(1);
     draw_packet(packet, 2);
-    PC_HWC_SYNC();
+    if (item_sync == 1 || (item_sync == 2 && pc_hwc_reads_game))
+        PC_HWC_SYNC();
     pc_hw_meter_walk(0);
 }
 /* The photo mode's hidden game 2D (photo.cpp, rood.ui.hide{game2d}): in the field's ordering tables
