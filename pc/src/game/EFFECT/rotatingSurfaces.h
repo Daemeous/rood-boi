@@ -32,6 +32,9 @@ int VS_ROTATING_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     vs_gte_result projected;
     SVECTOR vertices[5][16];
     int screen[5][16];
+    int ringRadius[5];
+    int ringHeight[5];
+    int ringTwist[5];
     int depths[5][16];
     CVECTOR colors[5];
     int maxFactor;
@@ -155,6 +158,7 @@ int VS_ROTATING_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         radiusStep = 0;
         heightPosition = 0;
         for (row = 0; row < 5; ++row) {
+            ringRadius[row] = radiusValue, ringHeight[row] = heightPosition, ringTwist[row] = baseAngle;
             for (column = 0, quadrant = 0; column < 4; ++column, ++quadrant) {
                 vertices[row][quadrant].vx =
                     (cosAngle = (radiusValue * vs_core_mathCosineQ12(baseAngle + column * 256)) >> 12);
@@ -228,7 +232,7 @@ int VS_ROTATING_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                 rowRgb[row] = *(int*)&colors[row];
             patch = (pc_patch) { 5, 16, 16, &screen[0][0], &depths[0][0], 1, 0, 0, rowRgb, ua, ub, va, vb,
                 texture->tpage, texture->clut, 0, 0, vs_main_nearClip };
-            vs_effect_patch(&patch, &vertices[0][0], &view, state);
+            vs_effect_patch_twisted(&patch, &vertices[0][0], &view, state, &scratch->position, ringRadius, ringHeight, ringTwist);
         }
         ++state->age;
         if (state->lifetime) {

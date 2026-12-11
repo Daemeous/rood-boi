@@ -695,7 +695,7 @@ unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot)
 /* A ring patch's state of one game frame (pc_ring, in the world): `a` takes a direction of the space the ring is in to a world direction, `t` is the centre. */
 typedef struct {
     double a[3][3];
-    float t[3], radius[3], height[3], angle[16];
+    float t[3], radius[5], height[5], twist[5], angle[16];
 } patch_ring;
 static struct {
     const void* owner;
@@ -783,8 +783,8 @@ static void patch_ring_state(const pc_ring* ring, const vs_gte_view* view, patch
     for (int a = 0; a < 3; a++)
         in[a] = (view->rot[a][0] * (double)ring->centre[0] + view->rot[a][1] * (double)ring->centre[1] + view->rot[a][2] * (double)ring->centre[2]) / 4096.0 + view->t[a];
     pc_native_world_point(in, out->t);
-    for (int r = 0; r < 3; r++)
-        out->radius[r] = (float)ring->radius[r], out->height[r] = (float)ring->height[r];
+    for (int r = 0; r < 5; r++)
+        out->radius[r] = (float)ring->radius[r], out->height[r] = (float)ring->height[r], out->twist[r] = (float)ring->twist[r];
     for (int c = 0; c < 16; c++)
         out->angle[c] = (float)ring->angle[c];
 }
@@ -796,7 +796,7 @@ static void patch_ring_state(const pc_ring* ring, const vs_gte_view* view, patch
 static void patch_ring_bone(const patch_ring* q, int row, int col, float sx, float sy, render_transform* out)
 {
     const float least = 1e-3f;
-    double angle = (double)q->angle[col] * (6.283185307179586 / 4096.0), c = cos(angle), s = sin(angle);
+    double angle = ((double)q->angle[col] + (double)q->twist[row]) * (6.283185307179586 / 4096.0), c = cos(angle), s = sin(angle);
     float radius = q->radius[row] * sx, height = q->height[row] * sy;
     double det = q->a[0][0] * (q->a[1][1] * q->a[2][2] - q->a[1][2] * q->a[2][1]) - q->a[0][1] * (q->a[1][0] * q->a[2][2] - q->a[1][2] * q->a[2][0])
                + q->a[0][2] * (q->a[1][0] * q->a[2][1] - q->a[1][1] * q->a[2][0]);
@@ -827,7 +827,7 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
     int rows = p->rows, cols = p->cols, ncols = cols - 1 + (p->wrap != 0), cells = (rows - 1) * ncols;
     int key = patch_key(p->owner, serial, rows, cols);
     pc_effect_patches_attached += !pc_native_view_is_camera(view);
-    int ringed = p->ring && rows == 3 && cols <= 16;
+    int ringed = p->ring && rows <= 5 && cols <= 16;
     float world[PATCH_POINTS][3];
     patch_ring ring;
     if (ringed)

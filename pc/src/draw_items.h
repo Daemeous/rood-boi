@@ -204,11 +204,12 @@ typedef struct {
      * (centre, radii, heights, angles) and builds the points at the display's own instant, so a ring turning fast turns along its arc. */
     const struct pc_ring* ring;
 } pc_patch;
-/* A ring of up to 3 rows of up to 16 columns, in the space `view` takes to the camera: the point of row r, column c is `centre` plus
- * (radius[r] cos(angle[c]), height[r], radius[r] sin(angle[c])) (angles in 4096ths of a turn, unwrapped). */
+/* A ring of up to 5 rows of up to 16 columns, in the space `view` takes to the camera: the point of row r, column c is `centre` plus
+ * (radius[r] cos(a), height[r], radius[r] sin(a)) for a = angle[c] + twist[r] (angles in 4096ths of a turn, unwrapped; the twist is a row's
+ * turn about the axis, 0 for a ring and a row's own for a rotating surface). */
 typedef struct pc_ring {
     short centre[3];
-    int radius[3], height[3];
+    int radius[5], height[5], twist[5];
     int angle[16];
 } pc_ring;
 /* The native shape of a patch (effect_native.c): the cells as world-space polygons of an effects list, which `pc_effect_patch_native` fills (its entries in the order `order` names the cells in: the order the table draws them). */

@@ -595,7 +595,7 @@ def play_casts(binary, card, out, kinds, limit):
             print(f"build_compare: action {action_id} not started: no captured state", file=sys.stderr)
             self.why[what] = "no captured state"
             return None
-        for _ in range(60):
+        for _ in range(300):  # (the request waits for the battle to be free: an action of the enemies' own may be running, and takes its time)
             g.run(2)
             if g.call("action")["started"] > before:
                 return self.watch(what)
@@ -815,9 +815,14 @@ def play_casts(binary, card, out, kinds, limit):
                 g.call("room_goto", hold=True, zone=zone, room=room, enemies=True, scripts=False)
                 for _ in range(80):
                     g.run(20)
+                    r.refill()
                     if g.call("room_goto", action="status")["phase"] in (0, 4):
                         break
-                g.run(smoke.APPROACH)
+                # (the room's enemies get the approach's time to reach and attack Ashley: she is kept alive, or the frame phase the
+                # room is reached at decides whether she dies to them first and the battle ends in the game over screen)
+                for _ in range(smoke.APPROACH // 20):
+                    g.run(20)
+                    r.refill()
                 g.pause()
                 g.mark()
                 print(f"build_compare: enemies of zone {zone} room {room}", file=sys.stderr, flush=True)
