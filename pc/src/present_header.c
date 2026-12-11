@@ -320,6 +320,7 @@ int pc_present_header_fill(void)
     h->out_count = pc_lights_output(h->out_keys, h->out_importance, PC_LIGHTS_MAX, &h->lights_frame); /* (straight after the list the pick goes by) */
     pc_baked_shadow_params(h->baked_shadow);
     pc_key_light_params(h->key_light);
+    pc_range_disk_frame(&h->range_disk);
     /* the menu */
     h->menu_active = pc_ui_menu_active && pc_ui_menu_active();
     h->menu_backdrop_ok = pc_ui_menu_backdrop && pc_ui_menu_backdrop(h->menu_backdrop);

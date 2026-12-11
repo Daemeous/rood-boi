@@ -16,6 +16,7 @@
 #include "scene_capture.h"
 #include "atmosphere.h"
 #include "view.h"
+#include "range_disk.h"
 #define PC_PH_INTS(X) \
     X(aa_downsample, pc_aa_downsample) \
     X(aa_geometry_edges, pc_aa_geometry_edges) \
@@ -137,6 +138,7 @@ typedef struct {
     pc_light_gpu lights[PC_LIGHTS_MAX];
     float baked_shadow[5];
     float key_light[9]; /* the room's key light (room_settings.cpp pc_key_light_params) */
+    pc_range_disk_header range_disk; /* the battle range disk's circle and look (range_disk.c) */
     /* the menu (ui/): active, its backdrop, the model's light */
     int menu_active, menu_backdrop_ok, menu_light_ok;
     float menu_backdrop[4];

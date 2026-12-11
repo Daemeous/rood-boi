@@ -39,6 +39,7 @@ extern int pc_present_burst;
 extern void pc_hw_init(void);
 extern unsigned pc_hw_target(void);
 extern int pc_hw_present_replayed(void);
+extern float pc_hw_present_blend(void); /* gpu_hw.c */
 extern int pc_hw_present_fade_now(float* fade, float rect[4]); /* gpu_hw.c */
 static void apply_present_fade(pc_post_frame* f)
 {
@@ -184,6 +185,9 @@ typedef struct {
     /* The room's key light (room_settings.cpp pc_key_light_params): [0] azimuth, elevation (radians), relative to
      * the view (0/1), relief share; [1] colour x intensity, highlight share (scaled.frag key_). */
     float key[3][4];
+    /* The battle range disk (range_disk.c; scaled.frag disk_): [0] the circle's centre (world), w on; [1] its axes' inverse (row-major 2 x 2);
+     * [2] colour, mean radius; [3] the ramp's top and bottom, the rim's softness; [4] a surface above the plane still takes the disk up to x, fading over z, if it faces up (w). */
+    float disk[5][4];
 } present_ubo;
 
 /* ---- swapchain ---- */
@@ -851,6 +855,21 @@ static void fill_present_ubo(present_ubo* u, int x, int y, int w, int h, int vie
     for (int i = 0; i < count; i++)
         present_lights[i].info[0] = slots[i];
     present_light_count = count;
+    {
+        /* The battle range disk, between the game frames as the image is (range_disk.c); nothing in the depth view. */
+        float origin[3], inverse[4], radius;
+        const pc_range_disk_header* rd = &pc_ph()->range_disk;
+        if (!pc_ph()->gl_show_depth && pc_range_disk_blend(rd, pc_hw_present_blend(), origin, inverse, &radius)) {
+            for (int i = 0; i < 3; i++)
+                u->disk[0][i] = origin[i], u->disk[2][i] = rd->color[i];
+            u->disk[0][3] = 1.0f;
+            for (int i = 0; i < 4; i++)
+                u->disk[1][i] = inverse[i];
+            u->disk[2][3] = radius;
+            u->disk[3][0] = rd->top, u->disk[3][1] = rd->bottom, u->disk[3][2] = rd->rim;
+            u->disk[4][0] = rd->above, u->disk[4][1] = rd->below, u->disk[4][2] = rd->soft, u->disk[4][3] = rd->up;
+        }
+    }
     u->i1[0] = pc_ph()->gl_view_mode;
     u->i1[1] = count;
     u->i1[2] = gi ? (pc_ph()->gi_enabled ? (pc_ph()->gi_debug == 1 ? 2 : 1) : 0) | (pc_ph()->rt_shadows ? 4 : 0)

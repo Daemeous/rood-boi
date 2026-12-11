@@ -1357,6 +1357,17 @@ These switches persist with File > Save settings:
 | `editor_cutaway_opacity` | 0.3 | share of a cut surface still drawn as a ghost, with its edges (0: a hole) |
 | `editor_cutaway_auto` | 1 | cut only while room surfaces hide the focus from the camera |
 
+### Battle range disk (the targeting sphere's floor circle)
+
+The filled disk in the battle targeting sphere (an area spell's target, a range, the sphere at its plane) was drawn by the game from one translucent line per scanline, cut by the
+collision map's 9 x 9 tiles (`vs_battle_cacheSphereTerrainRow`, `drawAreaMapScreen` in `game/battle/pc/draw_area_map_screen.zig`): wherever neighbouring tiles differ in height or flags the fill
+had hard, tile-shaped holes and notches. `range_disk classic | decal` (default `decal`; Dev tools panel, Graphics: "Range disk"; settings RPC `settings` with `apply`) draws it as the circle
+itself: the game hands over the circle (centre, its axes, per game frame; `pc/src/range_disk.c`) and makes no lines, and the Vulkan presenter (`scaled.frag` `range_disk_add`) paints the sheet
+of the circle at the plane's height, clipped by the scene's own depth, and the floor a little above the plane (`range_disk_above` world units, fading over `range_disk_soft`, and the sheet gives way over a drop deeper than `range_disk_below`; only where it faces
+up, `range_disk_up`), so a step or a kerb takes the disk too and a wall or a character's side does not. No void (nothing drawn, the black shells) is painted. The edge is coverage over
+`range_disk_rim` game pixels. The strength is the game's: green, rising down the picture from `range_disk_top` (0) to `range_disk_bottom` (112 / 255) times `range_disk_color` (0 1 0). Between two
+game frames the circle follows the sphere's own interpolation. OpenGL keeps the game's lines (`classic`). Test: `pc/tests/range_disk_smoke.py`.
+
 ### Cutaway walls in gameplay
 
 Vagrant Story hides every wall that faces the camera's side of the room (a

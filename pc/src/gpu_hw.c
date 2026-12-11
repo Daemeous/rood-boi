@@ -9030,6 +9030,8 @@ static GLuint present_ui(GLuint source)
 }
 
 int pc_hw_present_replayed(void) { return presenting_replay; }
+/* The blend of the image being presented between two game frames (0 the one before, 1 the newest): 1 at a game frame. Moving world objects the presenter draws (range_disk.c) follow it. */
+float pc_hw_present_blend(void) { return presenting_replay ? present_blend : 1.0f; }
 
 /* The object lists (characters, weapons, props) of the frame being
  * presented and the blend their palettes are drawn at (1: as recorded;

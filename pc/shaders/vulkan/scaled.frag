@@ -82,6 +82,10 @@ layout(std140, binding = 0) uniform Present {
     // zero: off), w the highlight's strength; [2].x the relief gain (how many times the maps' slopes the
     // relief share exaggerates).
     vec4 key_[3];
+    // The battle range disk (range_disk.c, vk_present.c): [0] the circle's centre (world), w 1 on; [1] its axes' inverse (row-major 2 x 2);
+    // [2] its colour, mean radius (world units); [3] the ramp's top and bottom strength down the screen, the rim's softness (game pixels);
+    // [4] a surface above the plane still takes the disk up to this much (x), the fade over it (z), and how upward it must face (the y of its normal, full + 0.3).
+    vec4 disk_[5];
 } u;
 #include "material_pack.glsl"
 layout(binding = 23) uniform sampler2D material_tex; // the material target (material_pack.glsl)
@@ -375,6 +379,60 @@ vec3 world_at(ivec2 q, float z) {
     vec2 s = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
     return inverse_rotation() * (vec3(s.x * z / projection.x, s.y * z / projection.y, z) - camera_translation);
 }
+// The battle range disk (range_disk.c): the circle's flat sheet at the plane's height, added to what is behind it and clipped by the scene's own
+// depth. Per pixel the first thing its ray meets, the plane or the surface: where the plane comes first (it is in front of the surface) that point
+// is the sheet's, else the surface's (the floor a little above the plane: it takes the disk too, up to `above`, fading out over `soft`, and only
+// where it faces up: a wall or a character's side is not painted). The point inside the circle's ellipse in x and z is painted; the rim is
+// coverage over `rim` game pixels, from the neighbours' own points, so it is as smooth as the picture is fine.
+// The strength is the game's own ramp: green, 0 at the picture's top to 112 / 255 at its bottom (the rows of its lines).
+// Returns f (world units out of the rim, negative inside), gap (the surface below the plane: positive), and whether the plane is in front.
+void range_disk_at(ivec2 q, out float f, out float gap, out bool sheet) {
+    ivec2 c = clamp(q, ivec2(0), textureSize(depth_tex, 0) - 1);
+    float zs = max(texelFetch(depth_tex, c, 0).r * 65536.0, 1.0);
+    vec2 s = (vec2(c) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
+    mat3 rot = inverse_rotation();
+    vec3 eye = rot * -camera_translation;
+    vec3 dir = rot * vec3(s.x / projection.x, s.y / projection.y, 1.0);
+    vec3 surface = eye + dir * zs;
+    float zp = abs(dir.y) > 1e-5 ? (u.disk_[0].y - eye.y) / dir.y : -1.0;
+    sheet = zp > 0.0 && zp <= zs;
+    vec3 w = sheet ? eye + dir * zp : surface;
+    gap = surface.y - u.disk_[0].y;
+    vec2 r = w.xz - u.disk_[0].xz;
+    vec2 e = vec2(u.disk_[1].x * r.x + u.disk_[1].y * r.y, u.disk_[1].z * r.x + u.disk_[1].w * r.y);
+    f = (length(e) - 1.0) * u.disk_[2].w;
+}
+vec3 range_disk_add(ivec2 q, float d, vec4 n, bool void_px) {
+    // (the void around the room, nothing drawn or the black shells: no floor there for it to lie over)
+    if (u.disk_[0].w < 0.5 || d <= 0.0 || d >= 1.0 || view_mode != 0 || void_px) return vec3(0.0);
+    float z = d * 65536.0;
+    if (z < 0.5) return vec3(0.0);
+    float f, gap, fx, fy, unused;
+    bool sheet, other;
+    range_disk_at(q, f, gap, sheet);
+    // The rim: this pixel's change of f across the picture, from its neighbours (clamped: a silhouette's neighbour is another surface).
+    float per = z / projection.y / float(scale.y); // world units across one texel, face on
+    range_disk_at(q + ivec2(1, 0), fx, unused, other);
+    range_disk_at(q + ivec2(0, 1), fy, unused, other);
+    float g = clamp(max(abs(fx - f), abs(fy - f)), per * 0.5, per * 6.0);
+    float rim = max(u.disk_[3].z, 0.05) * float(scale.y);
+    float inside = clamp(0.5 - f / (g * rim), 0.0, 1.0);
+    if (inside <= 0.0) return vec3(0.0);
+    // A surface higher than the plane is cut, fading in from `above` over it over `soft`; one that takes the disk itself must face up.
+    float soft = max(u.disk_[4].z, 1.0);
+    float band = smoothstep(-u.disk_[4].x, -u.disk_[4].x + soft, gap);
+    // (the plane over a drop deeper than `below`, a pit or the black shell under the room: no floor there for the sheet to lie over)
+    band *= 1.0 - smoothstep(u.disk_[4].y, u.disk_[4].y + soft, gap);
+    float facing = 1.0;
+    if (!sheet) {
+        if (n.a < 0.5) return vec3(0.0);
+        vec3 wn = normalize(normal_to_world() * normalize(n.xyz * 2.0 - 1.0));
+        facing = smoothstep(u.disk_[4].w, u.disk_[4].w + 0.3, -wn.y);
+    }
+    float row = clamp(((float(q.y) + 0.5) / float(scale.y) - float(rect.y)) / float(rect.w), 0.0, 1.0);
+    float strength = mix(u.disk_[3].x, u.disk_[3].y, row);
+    return u.disk_[2].rgb * (strength * inside * band * facing);
+}
 // The GI result at this pixel: its 2 x 2 GI pixels weighted bilinearly and by
 // how well their surface matches this one (joint bilateral); when none
 // matches (silhouettes, thin geometry), the best-matching of the 3 x 3 around.
@@ -644,7 +702,7 @@ void main() {
         color = vec4(u.fogvol.w == 2 ? vec3(clamp(f.a, 0.0, 1.0)) : min(f.rgb, vec3(1.0)), ui_ ? 9999.0 : 0.0);
         return;
     }
-    bool haze_done = false, fogvol_done = false, particles_done = false;
+    bool haze_done = false, fogvol_done = false, particles_done = false, disk_done = false;
     if (u.quality1.z != 0) { // haze_debug 1: the haze's light alone (over black); 2: where the room's air is
         bool ui_ = d * 65536.0 < 0.5;
         if (u.quality1.z == 2) { // red: a void pixel; green: the room's interior at the surface (medium_interior);
@@ -896,6 +954,8 @@ void main() {
             }
             if (em_px) c = max(c, em);
             lit_done = true;
+            c += range_disk_add(q, d, n, void_px); // the battle range disk (above), under the fog and the haze like the surface
+            disk_done = true;
             if (u.particles_.x != 0 && view_mode == 0) { // the motes in front of it, before the fog and haze
                 c += particles_at(particle_keys, particle_colours, u.particles_.yz, uv, d);
                 particles_done = true;
@@ -911,6 +971,7 @@ void main() {
     }
     bool ui = d * 65536.0 < 0.5;
     if (em_px && !lit_done) c = max(c, em); // unlit: the raster's colour has it up to 1
+    if (!disk_done && u.disk_[0].w > 0.5 && !ui) c += range_disk_add(texel(uv), d, texelFetch(normal_tex, texel(uv), 0), void_px); // (the lit branch's, else here)
     bool over = blend_hdr || (post & 8) != 0 || (em_px && (post & 32) != 0);
     if (ui && u.backdrop.x != 0) // the menu's model view: the world behind, under the ground
         c = mix(u.backdrop.x == 2 ? texture(backdrop_tex, uv).rgb : u.backdrop_color.rgb, u.backdrop_color.rgb,

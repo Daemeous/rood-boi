@@ -24,6 +24,7 @@ extern "C" double pc_window_ui_field_delta(void) __attribute__((weak));
 #include "room_editor.h"
 #include "gameplay_walls.h"
 #include "occlusion.h"
+#include "range_disk.h"
 #include "ui/option_peek.h"
 #include "editor_overlays.h"
 #include "lighting_quality.h"
@@ -944,6 +945,39 @@ static void graphics_panel()
                     pc_native_sphere = sphere;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("The battle targeting sphere is a wire object built from the game's state: it turns, opens and follows the camera at the display's rate.\nOff: the game's lines, once per game frame. Settings key native_sphere.");
+                ImGui::SetNextItemWidth(120);
+                ImGui::Combo("Range disk", &pc_range_disk, "Classic\0Decal\0");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The filled floor circle of the battle targeting sphere.\nClassic: the game's rows of lines, cut by the collision map's tiles (and the only one on OpenGL).\nDecal: one disk the renderer paints on the scene, clipped only by what is there. Settings key range_disk.");
+                if (pc_range_disk) {
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(120);
+                    ImGui::ColorEdit3("Disk colour", pc_range_disk_color, ImGuiColorEditFlags_NoInputs);
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Top", &pc_range_disk_top, 0.0f, 1.0f, "%.2f");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Bottom", &pc_range_disk_bottom, 0.0f, 1.0f, "%.2f");
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("The disk's strength down the picture (added to the scene): the game's is 0 at the top to 0.44 at the bottom. Settings keys range_disk_top, range_disk_bottom.");
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Rim", &pc_range_disk_rim, 0.1f, 8.0f, "%.1f px");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Above plane", &pc_range_disk_above, 0.0f, 256.0f, "%.0f");
+                    ImGui::SliderFloat("Below plane", &pc_range_disk_below, 64.0f, 2048.0f, "%.0f");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Band fade", &pc_range_disk_soft, 1.0f, 256.0f, "%.0f");
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("Floor up to this far (world units) above the circle's plane still takes the disk, fading out over the fade; the sheet itself passes over anything lower. Settings keys range_disk_above, range_disk_below (the sheet is dropped over a deeper drop), range_disk_soft.");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(100);
+                    ImGui::SliderFloat("Up-facing", &pc_range_disk_up, 0.0f, 0.7f, "%.2f");
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("How far a surface must face up (the y of its normal) to be painted: walls and the sides of characters are not. Settings key range_disk_up.");
+                }
                 extern float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c */
                 ImGui::SetNextItemWidth(120);
                 ImGui::SliderFloat("Sky dome size", &pc_sky_dome_scale, 0.25f, 4.0f, "%.2f");

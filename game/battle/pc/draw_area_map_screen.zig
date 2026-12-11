@@ -9,6 +9,8 @@ const SpanShape = *const fn (c_int, c_int, f32, f32, f32, f32) callconv(.c) void
 const sprite_item = common.sprite_item;
 const FrameCount = *const fn () callconv(.c) c_int;
 const ViewLayer = *const fn (c_int, c_int) callconv(.c) void;
+/// pc_range_disk_publish (pc/src/range_disk.c): the circle's centre and axes; 1 when the presenter paints the disk.
+const PublishDisk = *const fn (c_int, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) c_int;
 
 /// orig: pc_map_partner (pc/src/map_view.c)
 /// The emitted span of row `row` overlapping [x0, x1] the most, or -1.
@@ -484,11 +486,15 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
 
     // 32-point circle of radius `scale` around the origin, in camera space
     // (SXY, SZ >> 2 per point); remember the topmost on-screen point.
+    // With the range disk as a decal (range_disk.c) the presenter paints the circle on the scene: the game's rows of lines (cut by the
+    // collision map's tiles) are not made, only this circle is handed over.
+    var native_disk = false;
     {
         const ax: c_int = (@as(c_int, m.m[0][0]) *% scale +% 0x800) >> 12;
         const az: c_int = (@as(c_int, m.m[2][0]) *% scale +% 0x800) >> 12;
         const bx: c_int = (@as(c_int, m.m[0][2]) *% scale +% 0x800) >> 12;
         const bz: c_int = (@as(c_int, m.m[2][2]) *% scale +% 0x800) >> 12;
+        if (psx.weak(PublishDisk, "pc_range_disk_publish")) |publish| native_disk = publish(origin_x, y, origin_z, ax, az, bx, bz) != 0;
         top = 0xe0;
         top_index = 9; // stale $s2 from the triangle loop when nothing is above row 0xE0
         i = 0;
@@ -585,7 +591,7 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
         }
         while (true) {
             const depth: c_int = z >> 16;
-            if (@as(c_uint, @bitCast(depth)) < 0x800) {
+            if (!native_disk and @as(c_uint, @bitCast(depth)) < 0x800) {
                 const color: c_uint = @as(c_uint, @bitCast((t1 >> 1) << 8));
                 const ot: [*]c_uint = @ptrCast(@alignCast(common.scratch.get().depthOt.?));
                 const ot_slot = psx.at(ot, depth);

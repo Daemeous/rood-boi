@@ -377,6 +377,7 @@ def fill(card, out):
             if g.call("room_goto", action="status")["phase"] in (0, 4):
                 break
         g.run(60)
+        g.call("settings", apply=["range_disk classic"])  # (the game's own fill: the decal has no rows to be narrowed; range_disk_smoke.py)
         g.call("ui_menu", modern=True)  # (cast through the shell; the targeting is the game's)
         b.shell_open("warlock")
         b.shell_row(ui_magick_smoke.explosion_row(b))

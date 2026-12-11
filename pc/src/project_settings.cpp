@@ -1,4 +1,5 @@
 #include "blend_style.h"
+#include "range_disk.h"
 #include <mutex>
 // User settings for everything not tied to a room: graphics, post effects,
 // path tracer quality and shared lighting values. Loaded at startup from the
@@ -530,6 +531,16 @@ const Entry entries[] = {
     I("ui_outline_boost", pc_ui_outline_boost),
     F("ui_bubble_outline", pc_ui_bubble_outline),
     F("ui_wire_width", pc_ui_wire_width),
+    /* The battle range disk as a decal (range_disk.c; "range_disk classic | decal" is parsed above): colour, the ramp down the screen, the rim's
+     * softness, how far above the plane a surface still takes it (world units) and its fade, the up-facing surface. */
+    FN("range_disk_color", pc_range_disk_color, 3),
+    F("range_disk_top", pc_range_disk_top),
+    F("range_disk_bottom", pc_range_disk_bottom),
+    F("range_disk_rim", pc_range_disk_rim),
+    F("range_disk_above", pc_range_disk_above),
+    F("range_disk_below", pc_range_disk_below),
+    F("range_disk_soft", pc_range_disk_soft),
+    F("range_disk_up", pc_range_disk_up),
     I("native_sphere", pc_native_sphere), /* the battle targeting sphere drawn from the game's state as a world object (draw_items.h), 0 the game's stepped lines */
     F("sky_dome_scale", pc_sky_dome_scale), /* the sky's gradient dome (the renderer's: pc/assets/environment/sky_dome.txt): its size about the eye, 1 the game's */
     F("weather_density", pc_weather_density), /* the weather's sparkles the renderer draws: the share of them (1: all, the game's) */
@@ -1067,6 +1078,17 @@ int apply_line(const char* line, int* scale, bool now)
             pc_gameplay_walls = 1;
         return 1;
     }
+    if (!strcmp(key, "range_disk")) { /* classic | decal (or 0 / 1): the battle range disk's fill (range_disk.c) */
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        if (!strcmp(name, "classic") || !strcmp(name, "0"))
+            pc_range_disk = 0;
+        else if (!strcmp(name, "decal") || !strcmp(name, "1"))
+            pc_range_disk = 1;
+        else
+            fprintf(stderr, "[settings] range_disk: expected classic or decal\n");
+        return 1;
+    }
     if (!strcmp(key, "lighting_packs") || !strcmp(key, "lighting_active_pack")) {
         /* Comma-separated pack names, lowest first (lighting/README.md). */
         std::string value = rest;
@@ -1420,6 +1442,7 @@ extern "C" void pc_settings_write(FILE* f)
     }
     fprintf(f, "movie_scale %s\n", pc_movie_scale ? "fill" : "fit");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
+    fprintf(f, "range_disk %s\n", pc_range_disk ? "decal" : "classic");
     pc_occlusion_settings_write(f);
     fprintf(f, "gim_text_fill %s\n", *pc_gim_text_fill ? pc_gim_text_fill : "-");
     fprintf(f, "ui_menu_tint %s\n", pc_ui_tint_id(pc_ui_tint_current()));
