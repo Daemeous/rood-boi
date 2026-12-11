@@ -2043,11 +2043,12 @@ void pc_draw_item_packet(void* packet)
      * the next hook's sync, a full buffer or the walk's end, in batches (on the renderer thread one wait for many items instead of
      * one per item, some 3000 a picture on the classic map). Any other record (pc_hwc_reads_game: a rectangle's hook looks the
      * packet up in the game's text tables, ...) and everything recorded is applied now, as after every item before.
-     * ROOD_ITEM_SYNC=1: after every item (as before); 0: never (wrong pictures: for finding the readers). */
+     * ROOD_ITEM_SYNC=1: after every item (as before); 0: never (wrong pictures: for finding the readers); unset or anything
+     * else: only the items that need it. */
     static int item_sync = -1;
     if (item_sync < 0) {
         const char* v = getenv("ROOD_ITEM_SYNC");
-        item_sync = v ? *v != '0' : 2;
+        item_sync = v && (v[0] == '0' || v[0] == '1') && !v[1] ? v[0] - '0' : 2;
     }
     pc_hwc_reads_game = 0;
     pc_hw_meter_walk(1);
