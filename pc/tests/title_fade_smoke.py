@@ -14,6 +14,8 @@ in 4:3 the fade skipped it: the backdrop kept its full brightness while the
 menu panel, redrawn as 2D sprites every menu frame, went black (a black
 rectangle under the fading CONTINUE).
 
+The soft reset (the chord, in a room) is checked the same way at its own steps, and for the game memory with and without the layer.
+
 Frame-exact check, from the title checkpoint (Start on the default item:
 Continue with a card, New Game without), every few vsyncs through the fade:
 the presented image against the software rasteriser's display
@@ -43,6 +45,8 @@ from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 STEPS = (1, 2, 4, 6, 9, 12, 16, 20, 25, 30, 36, 44)  # vsyncs after the press (the fade: 64)
+RESET_STEPS = (3, 5, 7, 9, 11)  # vsyncs after the soft reset chord (main.c _drawResetFade: 12 draws of a step of 24)
+RESET_CHORD = ["start", "select", "l1", "l2", "r1", "r2"]
 BLOCKS = 16  # blocks per picture height
 
 
@@ -159,10 +163,65 @@ def main():
     check(max(gaps)[0] <= 0.1, f"16:9: the picture fades as the original does (worst {max(gaps)[1]}: "
           f"{max(gaps)[0]:.3f} apart)")
 
+    # The soft reset fades the last picture out the same way (a step of 24 a game frame over the picture it keeps): its level is the game's
+    # own too, and the game's memory is the same with the layer as with the game's own tile only.
+    def run_reset(fades):
+        work = out / f"reset{fades}"
+        work.mkdir()
+        (work / "settings.cfg").write_text(f"interp_ui_fades {fades}\nwidescreen 0\ninternal_resolution 2\n")
+        cards = []
+        if card.exists():
+            cards = [work / "card.mcd"]
+            shutil.copyfile(card, cards[0])
+        env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
+        game = launch_at("save_room", card=cards[0] if cards else None, log=work / "game.log", extra_env=env,
+                         fast=True, socket_path=f"/tmp/rood-resetfade-{os.getpid()}-{fades}.sock")
+        frames = []
+        try:
+            game.call("graphics", widescreen=False, interpolate=False)
+            game.run(30)
+
+            def capture(label):
+                ppm = work / f"{label}.ppm"
+                ppm.unlink(missing_ok=True)
+                game.call("present_dump", path=str(ppm))
+                if not rood_rpc.wait_for_file(ppm, 20):
+                    raise rood_rpc.RpcError("no frame presented")
+                hw = load(ppm)
+                ppm.unlink()
+                ref_ppm = work / f"{label}-ref.ppm"
+                game.call("screenshot", path=str(ref_ppm.resolve()))
+                ref = np.asarray(Image.open(ref_ppm).convert("L"))
+                ref_ppm.unlink()
+                frames.append((label, hw, ref))
+
+            capture("room")
+            game.call("input", buttons=RESET_CHORD, vsyncs=2)
+            start = game.status()["vsync"]
+            for step in RESET_STEPS:
+                game.run(start + step - game.status()["vsync"])
+                capture(f"r{step:02d}")
+            game.run(start + 16 - game.status()["vsync"])
+            h = game.call("snapshot", action="hash")
+            return frames, (h["state"], h["heap"], h["overlays"])
+        finally:
+            game.close()
+
+    on, on_state = run_reset(1)
+    off, off_state = run_reset(0)
+    hw0, ref0 = on[0][1].mean(), on[0][2].mean()
+    gaps = []
+    for label, hw, ref in on[1:]:
+        gaps.append((abs(hw.mean() / hw0 - ref.mean() / ref0), label))
+        print(f"  reset {label}: brightness {hw.mean() / hw0:.3f} of the room (original {ref.mean() / ref0:.3f})")
+    check(ref0 > 0 and on[-1][2].mean() < ref0 * 0.95, "reset: the game's own display fades")
+    check(max(gaps)[0] <= 0.02, f"reset: the fade's level is the game's own display's (worst {max(gaps)[1]}: {max(gaps)[0]:.3f} apart)")
+    check(on_state == off_state, "reset: the game's memory is the same with and without the layer")
+
     if failures:
         print(f"FAIL: {len(failures)} check(s)")
         return 1
-    print("PASS: the title fades out as the original (4:3 frame-exact, 16:9 brightness)")
+    print("PASS: the title and the soft reset fade out as the original (4:3 frame-exact, 16:9 brightness)")
     return 0
 
 

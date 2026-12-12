@@ -8658,6 +8658,7 @@ static int continues_dialogue(const pc_ui_record* a, const pc_ui_record* b)
 }
 
 static int ui_fade_narrowing; /* the shown frame's view (draw_present_ui) */
+static const recording* ui_fade_shown; /* the frame whose pixels are shown (draw_present_ui): the fade layer's level runs from its level to the other frame's (the older when it is the newest, else the newest) */
 static void draw_dialogue(const pc_ui_record* item, const recording* prior, float time)
 {
     const pc_ui_dialogue* b = &item->dialogue;
@@ -8665,9 +8666,7 @@ static void draw_dialogue(const pc_ui_record* item, const recording* prior, floa
     if (time < 1) {
         for (int i = 0; i < prior->ui_count; ++i) {
             const pc_ui_record* prev = &prior->ui[i];
-            if (continues_dialogue(prev, item)
-                || (item->kind == PC_UI_SCREEN_FADE && prev->kind == item->kind
-                    && prev->dialogue.fade.white == b->fade.white)) {
+            if (continues_dialogue(prev, item)) {
                 a = &prev->dialogue;
                 break;
             }
@@ -8711,10 +8710,19 @@ static void draw_dialogue(const pc_ui_record* item, const recording* prior, floa
     case PC_UI_DIALOGUE_HEADER:
         dialogue_header(b);
         break;
-    case PC_UI_SCREEN_FADE: { /* the layer: the level between the two game frames' at the image's moment (from nothing when the last had none) */
-        const float from = time < 1 && a == b ? 0.0f : (float)a->fade.level;
+    case PC_UI_SCREEN_FADE: { /* the layer */
+        /* the level between the two game frames' at this image's moment: from the older frame's to the newer's when the newer's picture is shown, from
+         * the shown (older) frame's to the newer's when the older's is (a fade the other has none of is 0 there) */
+        const int shown_newest = ui_fade_shown == &recordings[newest];
+        const recording* other = shown_newest ? &recordings[previous] : &recordings[newest];
+        const pc_ui_dialogue* o = NULL;
+        for (int i = 0; i < other->ui_count && !o; ++i)
+            if (other->ui[i].kind == PC_UI_SCREEN_FADE && other->ui[i].dialogue.fade.white == b->fade.white && !other->ui[i].dialogue.fade.step)
+                o = &other->ui[i].dialogue;
+        const float other_level = o ? (float)o->fade.level : 0.0f;
         /* ... or of a step over a picture the game keeps (the game's own tile is in it): the fraction of the step this image has passed since the frame */
-        int level = b->fade.step ? (int)roundf(b->fade.level * time) : (int)roundf(ui_between(from, b->fade.level, time));
+        int level = b->fade.step ? (int)roundf(b->fade.level * time)
+            : (int)roundf(shown_newest ? ui_between(other_level, (float)b->fade.level, time) : ui_between((float)b->fade.level, other_level, time));
         if (b->fade.step && level == 0)
             break;
         const int screen = primitive_screen;
@@ -8974,6 +8982,7 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
         && shown->seq == prior->seq + 1 ? time : 1;
     int fade_drawn = 0;
     ui_fade_narrowing = shown->narrowing;
+    ui_fade_shown = shown;
     for (int i = first; i < end; ++i) {
         append_ui_glyphs(glyphs, i);
         const pc_ui_record* item = &shown->ui[i];
@@ -8996,7 +9005,7 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
             const float sample_time = item->kind == PC_UI_SCREEN_FADE && item->dialogue.fade.step
                 ? (image_fade_time >= 0.0f && !presenting_replay ? image_fade_time : 0.0f)
                 : item->kind == PC_UI_SCREEN_FADE && image_fade_time >= 0.0f && !presenting_replay
-                ? image_fade_time : item->kind != PC_UI_SCREEN_FADE && dialogue_tick_pose(ordered_time) ? 1 : ordered_time;
+                ? image_fade_time : item->kind == PC_UI_SCREEN_FADE && shown != &recordings[newest] ? 0.0f : item->kind != PC_UI_SCREEN_FADE && dialogue_tick_pose(ordered_time) ? 1 : ordered_time;
             draw_dialogue(item, prior, sample_time);
             continue;
         }

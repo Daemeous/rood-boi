@@ -1,6 +1,7 @@
 #include "main.h"
 #include "common.h"
 #include "pc/src/game/immediateItem.h"
+#include "pc/src/hud/ui_damage.h"
 #include "pc/src/overlay_module.h"
 #include "gpu.h"
 #include "overlay.h"
@@ -8299,6 +8300,7 @@ static void _drawResetFade(void)
     vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
         vs_getRGB0(primTileSemiTrans, 24, 24, 24), vs_getXY(0, 0), vs_getWH(640, 224));
     vs_now_end(first);
+    pc_screen_fade_step(24, 0);
 }
 #endif
 
