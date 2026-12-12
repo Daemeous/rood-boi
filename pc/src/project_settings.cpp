@@ -258,6 +258,13 @@ extern "C" int pc_present_modern_phases(void)
 int pc_load_screen = 0; /* 0 auto, 1 always */
 float pc_load_screen_delay = 0.5f;
 extern "C" int pc_pause_unfocused = 1; /* the game stands still while its window has lost the focus (boot_window.c, dev_rpc.c) */
+/* watch_files: files edited outside the game reload live (files_due.h pc_watch_files). Off on Windows, where each look is a slow
+ * call and the watchers look many times a second; the developer overlay and the editor watch whatever this says. */
+#ifdef _WIN32
+extern "C" int pc_watch_files_setting = 0;
+#else
+extern "C" int pc_watch_files_setting = 1;
+#endif
 extern "C" {
 bool pc_disc_log_reads = false;
 }
@@ -541,6 +548,7 @@ const Entry entries[] = {
     I("internal_resolution_hold", pc_hw_scale_hold), /* presents a lower need must hold before the targets shrink */
     I("filter", pc_gl_filter),
     I("pause_unfocused", pc_pause_unfocused), /* 1 (default): the game holds, its sound stopped, while the window has lost the focus; 0 runs on */
+    I("watch_files", pc_watch_files_setting), /* 1: files edited outside the game reload live; 0 (Windows default): only with F1 or the editor open */
     I("movie_filter", pc_movie_filter),
     B("disc_log_reads", pc_disc_log_reads),
     I("aspect", pc_gl_aspect),

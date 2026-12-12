@@ -16,6 +16,7 @@
 #include "light_prefabs.h"
 #include "lua_runtime.h"
 #include "sha256.h"
+#include "files_due.h" /* pc_files_watched (watch_files) */
 
 #include <algorithm>
 #include <cctype>
@@ -835,7 +836,7 @@ void tick()
     step_tests(true);
     if (!pc_overlay_active || !pc_overlay_active())
         frame_events(1.0 / 59.94); /* no overlay (software presenter): frames come from here */
-    if (config.watch_vsyncs > 0 && ticks % (unsigned)config.watch_vsyncs == 0)
+    if (config.watch_vsyncs > 0 && ticks % (unsigned)config.watch_vsyncs == 0 && pc_files_watched()) /* (watch_files) */
         poll_files();
     settle();
     tick_start(std::move(items), payload); /* runs during the next field, on the plugin thread */
@@ -848,7 +849,7 @@ void frame(double dt)
         hook();
     static double last_poll;
     double now = now_seconds();
-    if (now - last_poll >= 0.5) { /* paused redraws: edits still reload */
+    if (now - last_poll >= 0.5 && pc_files_watched()) { /* paused redraws: edits still reload (watch_files) */
         last_poll = now;
         poll_files();
     }
