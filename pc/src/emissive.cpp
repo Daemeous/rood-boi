@@ -32,6 +32,7 @@
 #include "frame_cost.h" /* ROOD_PERF: texels hashed */
 #include "editor_undo.h"
 #include "present_guard.h" /* PC_PRESENT_GUARD (T1 R4a) */
+#include "files_due.h" /* pc_files_watched (watch_files) */
 
 extern "C" {
 float pc_emissive = 1.0f;
@@ -793,7 +794,7 @@ static void ensure_loaded()
         frames_since_check = 0;
         materials::poll();
         auto now = std::chrono::steady_clock::now();
-        if (!user_dirty() && now - files_checked >= std::chrono::milliseconds(500)) {
+        if (!user_dirty() && now - files_checked >= std::chrono::milliseconds(500) && pc_files_watched()) {
             files_checked = now;
             if (stamp(catalog_path()) != curated_stamp || stamp(user_path()) != user_stamp)
                 reload();
