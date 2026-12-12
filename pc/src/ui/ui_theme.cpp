@@ -1,5 +1,6 @@
 #include "ui/ui_theme.h"
 #include "light_prefabs.h"
+#include "files_due.h" /* pc_files_watched (watch_files) */
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -272,6 +273,8 @@ const Theme& loaded(int* serial)
     if (t < next_check)
         return current;
     next_check = t + 0.5;
+    if (stamp_ns != -1 && !pc_files_watched()) /* (watch_files: the first read always) */
+        return current;
     const char* path = theme_path();
     struct stat st;
     pc_ui_theme_checks++; /* (the look below finishes before the next RPC request is served) */
