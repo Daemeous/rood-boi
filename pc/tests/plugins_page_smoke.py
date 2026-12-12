@@ -6,7 +6,7 @@ taking effect at once, saved as plugin_enabled in settings.cfg.
     python3 pc/tests/plugins_page_smoke.py [--card CARD] [--out DIR]
 
 From a copy of the card (skipped without one), the save room, the classic menus, ROOD_SETTINGS on a fresh file:
-  - the Option list has the Plugins page; its rows are the optional plugins (rood.storage, Storage extras) and none of the core ones
+  - the Option list has the Plugins page; its rows are the optional plugins (rood.storage, Storage extras; rood.craftbook, Craftbook) and none of the core ones
   - rood.storage off: MENU3's misc action menu ends at Sort (Down from it wraps to Use)
   - Circle on its row: On, the plugin loaded without a restart, settings.cfg says plugin_enabled rood.storage 1; the Items action menu
     now has Send to storage after Sort (Down from Sort lands on it)
@@ -107,7 +107,13 @@ def main():
                     break
                 press("down")
             press("circle")
-            return wait("page")
+            o = wait("page")
+            for _ in range(len(o["rows"])):  # (the rows are every optional plugin: Storage extras is not always the first)
+                if o["focus_id"] == ROW:
+                    break
+                press("down")
+                o = wait("page")
+            return o
 
         def leave_options():
             press("cross")
@@ -124,6 +130,7 @@ def main():
         o = to_page()
         ids = [r["id"] for r in o["rows"]]
         check(ROW in ids and o["focus_id"] == ROW, f"Options > Plugins lists Storage extras ({ids})")
+        check("plugin:rood.options/on_rood_craftbook" in ids, f"Options > Plugins lists the Craftbook ({ids})")
         check(not any("rood_options" in i or "rood_classic" in i or "rood_hud" in i for i in ids),
               "the core plugins (rood.classic, rood.options, rood.hud) are not on the page")
         check(next(r for r in o["rows"] if r["id"] == ROW)["value"].lower() == "off", "its switch reads Off")
