@@ -43,7 +43,7 @@ enum { PC_UI_GAUGE_CELLS = 64, PC_UI_WORD_CELLS = 4, PC_UI_DAMAGE_CELLS = 12, PC
 
 enum {
     PC_UI_DIALOGUE_TEXT = 1024, PC_UI_DIALOGUE_FACE, PC_UI_DIALOGUE_SHADOW,
-    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_DIALOGUE_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU, PC_UI_MENU_ROW
+    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_SCREEN_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU, PC_UI_MENU_ROW
 };
 enum { PC_UI_DIALOGUE_GLYPHS = 256, PC_UI_DIALOGUE_ART = 512 };
 
@@ -74,6 +74,7 @@ typedef struct {
         } band;
         struct {
             int level, white;
+            int flat; /* no 3D under the fade (the credits'): this layer is all of it, and the grade pass takes none */
         } fade;
     };
 } pc_ui_dialogue;

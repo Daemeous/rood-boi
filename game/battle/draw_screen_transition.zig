@@ -9,9 +9,9 @@ const c = @import("c_146C");
 const sprite_item = common.sprite_item;
 
 const ItemCount = *const fn () callconv(.c) c_int;
-const DialogueFade = *const fn (c_int, c_int, c_int) callconv(.c) void;
+const DialogueFade = *const fn (c_int, c_int, c_int, c_int) callconv(.c) void;
 fn publishFade(first: c_int, white: bool) void {
-    if (psx.weak(DialogueFade, "pc_dialogue_fade")) |publish| publish(first, alpha(), @intFromBool(white));
+    if (psx.weak(DialogueFade, "pc_screen_fade")) |publish| publish(first, alpha(), @intFromBool(white), 0);
 }
 fn itemCount() c_int {
     return if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else -1;

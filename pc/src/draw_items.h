@@ -275,6 +275,8 @@ void pc_frame_begin(void);
 pc_item* pc_frame_add(int kind, int depth);
 /* Helpers for the common ones (rgb, mode and clut are cut to their fields). */
 void pc_frame_tile(int depth, int x, int y, int w, int h, int rgb, int mode, int flags);
+/* A full-screen fade quad of the game (item `item`, a screen quad or tile): published as its level 0..255 (white: it adds, else it subtracts; flat: the screen has no 3D under it, so the layer is the whole fade) for the present pass to draw at each image's own level (interp_ui_fades), the quad itself not drawn. */
+void pc_screen_fade(int item, int level, int white, int flat);
 void pc_frame_sprite(int depth, int x, int y, int w, int h, int u, int v, int rgb, int clut, int mode, int flags);
 /* The next polygon item of a run of one, placed in the ordering table at slot
  * `depth` of the table at `ot` with a marker packet taken from `*cursor` (the

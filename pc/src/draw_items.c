@@ -126,24 +126,12 @@ void pc_frame_ui_add_immediate(const pc_ui_record* ui)
     ordered_ui[i].first = ordered_ui[i].end = 0;
 }
 
-static int dialogue_record_on(int kind)
-{
-    if (kind != PC_UI_DIALOGUE_FADE)
-        return 1;
-    for (int i = 0; i < ordered_ui_count; ++i)
-        if (ordered_ui[i].ui.kind >= PC_UI_DIALOGUE_TEXT && ordered_ui[i].ui.kind < PC_UI_DIALOGUE_FADE
-            && ordered_ui[i].ui.order)
-            return 1;
-    return 0;
-}
-
 static int ui_walk_item(int index)
 {
     if (index < 0 || (!book.ui_count && !ordered_ui_count))
         return 0;
     for (int i = ordered_ui_count - 1; i >= 0; --i) {
-        if (index < ordered_ui[i].first || index >= ordered_ui[i].end
-            || !dialogue_record_on(ordered_ui[i].ui.kind))
+        if (index < ordered_ui[i].first || index >= ordered_ui[i].end)
             continue;
         if (!ordered_ui[i].ui.order) {
             pc_ui_record* ui = &ordered_ui[i].ui;
@@ -975,6 +963,7 @@ void pc_frame_begin(void)
 extern int pc_hw_active __attribute__((weak));
 extern int pc_ui_menus __attribute__((weak));
 extern int pc_ui_bubbles __attribute__((weak));
+extern int pc_present_fades_on(void) __attribute__((weak));
 extern int pc_classic_capturing(void) __attribute__((weak));
 extern int pc_classic_parity_on(void) __attribute__((weak));
 
@@ -1123,14 +1112,23 @@ void pc_dialogue_band(int box, int top, int edge, int lines, int wh, int uv, int
         pc_frame_ui_add_ordered(&record, first, end);
 }
 
-void pc_dialogue_fade(int screen, int level, int white)
+/* A full-screen fade the game draws (the screen transition, the credits' skip): published as a record of its level, sign and place in the
+ * draw order, and not drawn as the quad it is; the present pass draws it at each image's level (interp_ui_fades). `item` is the quad's item. */
+int pc_screen_fade_present_on(void)
 {
-    if (!pc_dialogue_present_on() || screen < 0 || screen >= pc_item_frame.count
-        || pc_item_frame.item[screen].kind != PC_ITEM_SCREEN)
+    return &pc_hw_active && pc_hw_active && (!&pc_ui_menus || !pc_ui_menus) && pc_present_fades_on && pc_present_fades_on()
+        && (!pc_classic_capturing || !pc_classic_capturing())
+        && (!pc_classic_parity_on || !pc_classic_parity_on());
+}
+
+void pc_screen_fade(int item, int level, int white, int flat)
+{
+    if (!pc_screen_fade_present_on() || item < 0 || item >= pc_item_frame.count
+        || (pc_item_frame.item[item].kind != PC_ITEM_SCREEN && pc_item_frame.item[item].kind != PC_ITEM_TILE))
         return;
-    pc_ui_record record = { .kind = PC_UI_DIALOGUE_FADE,
-        .dialogue.fade = { .level = level, .white = white } };
-    pc_frame_ui_add_ordered(&record, screen, screen + 1);
+    pc_ui_record record = { .kind = PC_UI_SCREEN_FADE,
+        .dialogue.fade = { .level = level, .white = white, .flat = flat } };
+    pc_frame_ui_add_ordered(&record, item, item + 1);
 }
 
 void pc_dialogue_terminal(int box, int opacity, int item)

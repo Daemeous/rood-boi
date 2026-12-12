@@ -11,6 +11,7 @@
 #include "scratch.h"
 #define PC_LEAF_TABLE 0 /* (the frame is items alone: the leaves' items are placed in no table: menufLeaf.h) */
 #include "pc/src/draw_items.h"
+#include "pc/src/hud/ui_damage.h"
 #include "pc/src/widescreen.h"
 #include "pc/src/gte_value.h"
 #include <libetc.h>
@@ -963,8 +964,10 @@ static void vs_ending_creditsFadeOutForSkip(_creditsElement* element)
     }
 
     level = (_ease(easeModeEaseOut, element->currentStep, 128) * 255) >> 0xC;
+    int first = pc_frame_count();
     pc_frame_tile(0, 0, 0, 320, 240, PC_GREY(level),
         PC_ITEM_MODE(getTPage(clut4Bit, semiTransparencySubtract, 0, 0)), PC_ITEM_SEMI);
+    pc_screen_fade(first, level, 0, 1); /* (the layer: the renderer draws it at each image's own level) */
 }
 
 enum endingPhase {
@@ -1449,6 +1452,7 @@ static void _showDrawnFrame(void)
     vs_main_endGametimeFieldWait();
     vs_main_showFrame(vs_main_frameBuf);
     pc_frame_draw();
+    pc_frame_ui_submit(); /* (the frame's published records: the skip's fade layer) */
     ++vs_main_frameDuration;
 }
 

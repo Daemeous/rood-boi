@@ -1225,7 +1225,7 @@ static struct {
     unsigned frame, sequence;
     int rect[4], valid, overlay;
     GLuint source;
-    float time, figure_fade; /* (the fade the model figure was drawn at: a present at another level redraws) */
+    float time, figure_fade, fade_time; /* (the fade the model figure was drawn at: a present at another level redraws; the image's moment for a published fade layer) */
 } ui_image;
 
 static void make_ui_target(void)
@@ -6327,6 +6327,7 @@ static float present_fade, present_fade_rect[4]; /* the shown picture's (hw_targ
 static uint64_t present_fade_order;
 static float fade_image; /* interp_ui_fades: the fade of the image being presented where it is not present_fade (the RPC and the header read present_fade: the game frame's) */
 static int fade_image_on, fade_picture;
+static float image_fade_time = -1.0f; /* where the image being presented lies between the game frames (screen_fade.h), for the published fade layer (PC_UI_SCREEN_FADE); -1: at the frame */
 static float fade_world; /* with fade_picture: the level of the retained picture's 3D pixels (the fade is a level of the picture, not a step of it: screen_fade.h) */
 /* The modern menu's Ashley model view (ui/ashley_bridge.c): the frame just
  * drawn (its ordering table) is the menu's model alone over a flat 2D tile,
@@ -6370,9 +6371,11 @@ void pc_hw_frame_ui(const pc_ui_record* ui, int count)
     memcpy(rec->ui + rec->ui_count, ui, (size_t)count * sizeof *ui);
     rec->ui_count += count;
     for (int i = 0; i < count; ++i) {
-        if (ui[i].kind != PC_UI_DIALOGUE_FADE)
+        if (ui[i].kind != PC_UI_SCREEN_FADE || ui[i].dialogue.fade.flat) /* (a flat fade is the layer alone: the grade pass is not given its level) */
             continue;
-        const float rect[4] = { 0, 0, 1, 1 };
+        /* (the whole view, or with widescreen_cover 0 the 4:3 screen's place in it) */
+        const float margin = cover_enabled() ? 0.0f : (1.0f - pc_view_k(hw_n)) * 0.5f;
+        const float rect[4] = { margin, 0, 1.0f - margin, 1 };
         const int triangles = rec->fade_triangles;
         record_fade(ui[i].dialogue.fade.level / 255.0f * (ui[i].dialogue.fade.white ? -1 : 1), rect);
         rec->fade_triangles = triangles;
@@ -8094,6 +8097,7 @@ void pc_hw_skip_present_now(unsigned vsync)
 static GLuint hw_target(void)
 {
     fade_image_on = fade_picture = 0;
+    image_fade_time = -1.0f;
     if (photo_restored || photo_preparing)
         return presenting_replay ? replay.color : target_texture;
     if (rewind_presented) {
@@ -8125,10 +8129,7 @@ static GLuint hw_target(void)
         return replay.color;
     }
     recording *a = &recordings[previous], *b = &recordings[newest];
-    /* A screen of 2D alone (no camera: the credits, a logo, a file list) with a fade is the same picture at another level between two game frames:
-     * replayed, its fade quads are at the image's own level (replay_frame). */
-    int flat_fade = r_fades && a->h == 0.0f && b->h == 0.0f && (a->fade != 0.0f || b->fade != 0.0f);
-    int matching = a->valid && b->valid && a->narrowing == b->narrowing && (flat_fade || fabsf(a->h - b->h) < 0.25f * b->h);
+    int matching = a->valid && b->valid && a->narrowing == b->narrowing && fabsf(a->h - b->h) < 0.25f * b->h;
     /* A camera cut (a jump in rotation or position) is shown as is. */
     float turn = 0, move = 0, size = 0;
     for (int i = 0; i < 3; i++) {
@@ -8145,12 +8146,15 @@ static GLuint hw_target(void)
     /* At 60 fps there is nothing between vsyncs to show, unless images are
      * presented between them (pc_present_rate). */
     unsigned shortest = pc_present_phase > 0 || art >= 0 ? 1 : 2;
+    const int image_fades = r_fades && !cut && interval >= 1 && interval <= 8
+        && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1));
+    if (image_fades)
+        image_fade_time = pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval);
     /* A screen fade at the image's own moment (interp_ui_fades): a frame that draws nothing but the fade quad (the title's 64 tiles over a
      * picture it no longer redraws, which accumulates in the target) shows the fade's step by its fraction of the game frame: the grade pass
      * takes `t` of the tile's amount (t = 1 is today's picture), so the picture falls a step over the game frame and not once at its start. */
-    if (r_fades && !cut && fade_picture && interval >= 1 && interval <= 8
-        && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1))) {
-        float at = pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval);
+    if (image_fades && fade_picture) {
+        const float at = image_fade_time;
         fade_image = pc_screen_fade_level(0.0f, b->fade, at), fade_image_on = 1;
         /* ... which is a step of a screen without a camera (the title's tiles, subtracted from the picture it keeps), and a level of a room (a
          * door's, kept while the next loads: the grade pass fades its 3D pixels at the game's level, the line between the frames'; from 0 the
@@ -8160,9 +8164,8 @@ static GLuint hw_target(void)
     }
     /* ... and a fade that goes on across two frames the picture cannot be replayed between (a camera cut: the menu's close, a new room): the
      * fade's level alone is the line between the two frames' (a fade that starts there, A without one, shows the new picture as drawn). */
-    if (r_fades && !matching && !cut && a->fade != 0 && interval >= 1 && interval <= 8
-        && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1))) {
-        fade_image = pc_screen_fade_level(a->fade, b->fade, pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval)), fade_image_on = 1;
+    if (image_fades && !matching && a->fade != 0) {
+        fade_image = pc_screen_fade_level(a->fade, b->fade, image_fade_time), fade_image_on = 1;
         return target_texture;
     }
     if (!pc_hw_draw_interpolate || !matching || interval < shortest || interval > 8 || cut
@@ -8646,6 +8649,7 @@ static int continues_dialogue(const pc_ui_record* a, const pc_ui_record* b)
         && a->dialogue.lifetime == b->dialogue.lifetime && a->dialogue.state != 0;
 }
 
+static int ui_fade_narrowing; /* the shown frame's view (draw_present_ui) */
 static void draw_dialogue(const pc_ui_record* item, const recording* prior, float time)
 {
     const pc_ui_dialogue* b = &item->dialogue;
@@ -8654,7 +8658,7 @@ static void draw_dialogue(const pc_ui_record* item, const recording* prior, floa
         for (int i = 0; i < prior->ui_count; ++i) {
             const pc_ui_record* prev = &prior->ui[i];
             if (continues_dialogue(prev, item)
-                || (item->kind == PC_UI_DIALOGUE_FADE && prev->kind == item->kind
+                || (item->kind == PC_UI_SCREEN_FADE && prev->kind == item->kind
                     && prev->dialogue.fade.white == b->fade.white)) {
                 a = &prev->dialogue;
                 break;
@@ -8699,11 +8703,14 @@ static void draw_dialogue(const pc_ui_record* item, const recording* prior, floa
     case PC_UI_DIALOGUE_HEADER:
         dialogue_header(b);
         break;
-    case PC_UI_DIALOGUE_FADE: {
-        int level = (int)roundf(ui_between(a->fade.level, b->fade.level, time));
+    case PC_UI_SCREEN_FADE: { /* the layer: the level between the two game frames' at the image's moment (from nothing when the last had none) */
+        const float from = time < 1 && a == b ? 0.0f : (float)a->fade.level;
+        int level = (int)roundf(ui_between(from, b->fade.level, time));
         const int screen = primitive_screen;
         primitive_screen = 1;
-        dialogue_quad(0, 0, shown_rect[2], shown_rect[3], (unsigned)level * 0x010101,
+        /* (widescreen_cover 0, the comparison the smoke keeps: the quad is the 4:3 screen's, laid in the middle of the view) */
+        const float width = cover_enabled() ? shown_rect[2] : shown_rect[2] * pc_view_k(ui_fade_narrowing);
+        dialogue_quad((shown_rect[2] - width) * 0.5f, 0, width, shown_rect[3], (unsigned)level * 0x010101,
             b->fade.white && level == 255 ? 0 : 2, b->fade.white ? 32 : 64);
         primitive_screen = screen;
         break;
@@ -8955,6 +8962,7 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
     const float ordered_time = shown == &recordings[newest]
         && shown->seq == prior->seq + 1 ? time : 1;
     int fade_drawn = 0;
+    ui_fade_narrowing = shown->narrowing;
     for (int i = first; i < end; ++i) {
         append_ui_glyphs(glyphs, i);
         const pc_ui_record* item = &shown->ui[i];
@@ -8974,8 +8982,8 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
             continue;
         }
         if (item->kind >= PC_UI_DIALOGUE_TEXT) {
-            const float sample_time = item->kind != PC_UI_DIALOGUE_FADE && dialogue_tick_pose(ordered_time)
-                ? 1 : ordered_time;
+            const float sample_time = item->kind == PC_UI_SCREEN_FADE && image_fade_time >= 0.0f && !presenting_replay
+                ? image_fade_time : item->kind != PC_UI_SCREEN_FADE && dialogue_tick_pose(ordered_time) ? 1 : ordered_time;
             draw_dialogue(item, prior, sample_time);
             continue;
         }
@@ -9148,7 +9156,7 @@ static GLuint present_ui(GLuint source)
     }
     if (ui_image.valid && ui_image.frame == frame_serial && ui_image.sequence == shown->seq
         && ui_image.source == source && ui_image.time == time && ui_image.overlay == overlay_on
-        && ui_image.figure_fade == figure_fade_of(shown)
+        && ui_image.figure_fade == figure_fade_of(shown) && ui_image.fade_time == image_fade_time
         && !memcmp(ui_image.rect, shown_rect, sizeof shown_rect)) {
         ui_overlay_selected = 1;
         return colour;
@@ -9209,6 +9217,7 @@ static GLuint present_ui(GLuint source)
     ui_image.frame = frame_serial, ui_image.sequence = shown->seq, ui_image.source = source;
     ui_image.time = time;
     ui_image.figure_fade = figure_fade_of(shown);
+    ui_image.fade_time = image_fade_time;
     ui_image.overlay = overlay_on;
     memcpy(ui_image.rect, shown_rect, sizeof shown_rect);
     return colour;
