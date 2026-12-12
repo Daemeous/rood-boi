@@ -31,6 +31,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,7 @@ struct NativeStats {
     float rect[4] = {0, 0, 0, 0};
     int serial = 0, rooms = 0, rooms_drawn = 0, faces = 0, lines = 0, labels = 0;
     double between = -1; // the moment drawn between the last two sets (0..1), or -1: the last set's own
+    unsigned projected = 0, reused = 0; // draws that projected the set, draws that reused the last projection
     struct Mark {
         int room, kind, tags;
         float x, y;
@@ -80,9 +82,10 @@ void map_native_json(std::string& out)
     char buf[256];
     std::snprintf(buf, sizeof buf,
         ",\"native\":{\"drawn\":%s,\"rect\":[%g,%g,%g,%g],\"serial\":%d,\"rooms\":%d,\"rooms_drawn\":%d,\"faces\":%d,"
-        "\"lines\":%d,\"labels\":%d,\"between\":%.3f,\"marks\":[",
+        "\"lines\":%d,\"labels\":%d,\"between\":%.3f,\"projected\":%u,\"reused\":%u,\"marks\":[",
         stats.ever && now - stats.vsync <= 2 ? "true" : "false", stats.rect[0], stats.rect[1], stats.rect[2],
-        stats.rect[3], stats.serial, stats.rooms, stats.rooms_drawn, stats.faces, stats.lines, stats.labels, stats.between);
+        stats.rect[3], stats.serial, stats.rooms, stats.rooms_drawn, stats.faces, stats.lines, stats.labels, stats.between,
+        stats.projected, stats.reused);
     out += buf;
     for (size_t i = 0; i < stats.marks.size(); ++i) {
         const NativeStats::Mark& m = stats.marks[i];
@@ -196,6 +199,33 @@ struct Prim {
     int kind;  // 0 face, 1 edge, 2 thin line
     int index; // into faces or lines
 };
+
+// The last projection (draw_map_native): the projected vertices, the rooms
+// drawn and the primitives back to front, for the set `serial` at that framing.
+struct Projection {
+    bool valid = false;
+    int serial = -1, rooms_drawn = 0;
+    float W = 0, dx = 0, dy = 0;
+    std::vector<Projected> pv;
+    std::vector<char> room_on;
+    std::vector<Prim> prims;
+} proj;
+
+// Two sets that project to the same picture: the same camera and the same vertices.
+bool same_picture(const pc_ui_map_geometry& a, const pc_ui_map_geometry& b)
+{
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j)
+            if (a.rot[i][j] != b.rot[i][j])
+                return false;
+        if (a.t[i] != b.t[i])
+            return false;
+    }
+    if (a.ofx != b.ofx || a.ofy != b.ofy || a.h != b.h || a.dqa != b.dqa || a.dqb != b.dqb
+        || a.vertex_count != b.vertex_count)
+        return false;
+    return a.vertex_count <= 0 || std::memcmp(a.vertices, b.vertices, sizeof a.vertices[0] * (size_t)a.vertex_count) == 0;
+}
 
 // The padlock (the game's picture: a gold lock; "Unlockable", Ashley holds
 // its key: the key beside it).
@@ -370,60 +400,78 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         }
         view.ofx = a.ofx + (view.ofx - a.ofx) * bt, view.ofy = a.ofy + (view.ofy - a.ofy) * bt;
     }
+
+    // The same picture as the last set's: a still map (the camera and the rooms
+    // unchanged between the two sets) has nothing to move between them.
+    if (bt >= 0 && same_picture(*prev, g))
+        bt = -1;
     stats.between = bt;
 
-    // project every vertex; a room with a vertex outside the game's depth
-    // range is not drawn (_renderRoom returns before its first packet)
-    std::vector<Projected> pv((size_t)g.vertex_count);
-    std::vector<char> room_on((size_t)g.room_count, 1);
-    for (int r = 0; r < g.room_count; ++r) {
-        const pc_ui_map_geo_room& gr = g.rooms[r];
-        for (int i = 0; i < gr.vertex_count; ++i) {
-            Projected& p = pv[(size_t)(gr.vertex_first + i)];
-            const short* vb = g.vertices[gr.vertex_first + i];
-            double v[3] = { (double)vb[0], (double)vb[1], (double)vb[2] };
-            if (bt >= 0) {
-                const short* va = prev->vertices[gr.vertex_first + i];
-                for (int k = 0; k < 3; ++k)
-                    v[k] = va[k] + (v[k] - va[k]) * bt;
+    // The projection and the drawing order: kept while the map is still (the
+    // same set, nothing in between, the same framing), so the images between
+    // two game frames (interp_ui_modern) draw them again without redoing them.
+    bool reuse = bt < 0 && proj.valid && proj.serial == g.serial && proj.W == f.W && proj.dx == dx && proj.dy == dy;
+    std::vector<Projected>& pv = proj.pv;
+    std::vector<char>& room_on = proj.room_on;
+    std::vector<Prim>& prims = proj.prims;
+    if (!reuse) {
+        // project every vertex; a room with a vertex outside the game's depth
+        // range is not drawn (_renderRoom returns before its first packet)
+        pv.assign((size_t)g.vertex_count, Projected{});
+        room_on.assign((size_t)g.room_count, 1);
+        proj.rooms_drawn = 0;
+        for (int r = 0; r < g.room_count; ++r) {
+            const pc_ui_map_geo_room& gr = g.rooms[r];
+            for (int i = 0; i < gr.vertex_count; ++i) {
+                Projected& p = pv[(size_t)(gr.vertex_first + i)];
+                const short* vb = g.vertices[gr.vertex_first + i];
+                double v[3] = { (double)vb[0], (double)vb[1], (double)vb[2] };
+                if (bt >= 0) {
+                    const short* va = prev->vertices[gr.vertex_first + i];
+                    for (int k = 0; k < 3; ++k)
+                        v[k] = va[k] + (v[k] - va[k]) * bt;
+                }
+                p = project(view, v, f.W);
+                p.x += dx, p.y += dy;
+                if ((unsigned)(p.otz - 0x40) >= 0x7BFu)
+                    room_on[(size_t)r] = 0;
             }
-            p = project(view, v, f.W);
-            p.x += dx, p.y += dy;
-            if ((unsigned)(p.otz - 0x40) >= 0x7BFu)
-                room_on[(size_t)r] = 0;
+            proj.rooms_drawn += room_on[(size_t)r];
         }
-        stats.rooms_drawn += room_on[(size_t)r];
-    }
 
-    // back to front: the ordering table's slots by depth (the faces' deepest
-    // corner; a line one slot nearer than its deepest end)
-    std::vector<Prim> prims;
-    prims.reserve((size_t)(g.face_count + g.line_count));
-    for (int i = 0; i < g.face_count; ++i) {
-        const pc_ui_map_geo_face& fc = g.faces[i];
-        if (!room_on[(size_t)fc.room])
-            continue;
-        int d = 0;
-        for (int k = 0; k < fc.count; ++k)
-            d = std::max(d, pv[fc.v[k]].otz);
-        prims.push_back({d, 0, i});
-    }
-    for (int r = 0; r < g.room_count; ++r) {
-        if (!room_on[(size_t)r])
-            continue;
-        const pc_ui_map_geo_room& gr = g.rooms[r];
-        for (int i = 0; i < gr.edge_count; ++i) {
-            const pc_ui_map_geo_line& l = g.lines[gr.edge_first + i];
-            prims.push_back({std::max(pv[l.a].otz, pv[l.b].otz) - 1, 1, gr.edge_first + i});
+        // back to front: the ordering table's slots by depth (the faces' deepest
+        // corner; a line one slot nearer than its deepest end)
+        prims.clear();
+        prims.reserve((size_t)(g.face_count + g.line_count));
+        for (int i = 0; i < g.face_count; ++i) {
+            const pc_ui_map_geo_face& fc = g.faces[i];
+            if (!room_on[(size_t)fc.room])
+                continue;
+            int d = 0;
+            for (int k = 0; k < fc.count; ++k)
+                d = std::max(d, pv[fc.v[k]].otz);
+            prims.push_back({d, 0, i});
         }
-        for (int i = 0; i < gr.line_count; ++i) {
-            const pc_ui_map_geo_line& l = g.lines[gr.line_first + i];
-            prims.push_back({std::max(pv[l.a].otz, pv[l.b].otz) - 1, 2, gr.line_first + i});
+        for (int r = 0; r < g.room_count; ++r) {
+            if (!room_on[(size_t)r])
+                continue;
+            const pc_ui_map_geo_room& gr = g.rooms[r];
+            for (int i = 0; i < gr.edge_count; ++i) {
+                const pc_ui_map_geo_line& l = g.lines[gr.edge_first + i];
+                prims.push_back({std::max(pv[l.a].otz, pv[l.b].otz) - 1, 1, gr.edge_first + i});
+            }
+            for (int i = 0; i < gr.line_count; ++i) {
+                const pc_ui_map_geo_line& l = g.lines[gr.line_first + i];
+                prims.push_back({std::max(pv[l.a].otz, pv[l.b].otz) - 1, 2, gr.line_first + i});
+            }
         }
+        std::stable_sort(prims.begin(), prims.end(), [](const Prim& p, const Prim& q) {
+            return p.depth != q.depth ? p.depth > q.depth : p.kind < q.kind;
+        });
+        proj.valid = bt < 0, proj.serial = g.serial, proj.W = f.W, proj.dx = dx, proj.dy = dy;
     }
-    std::stable_sort(prims.begin(), prims.end(), [](const Prim& p, const Prim& q) {
-        return p.depth != q.depth ? p.depth > q.depth : p.kind < q.kind;
-    });
+    stats.rooms_drawn = proj.rooms_drawn;
+    ++(reuse ? stats.reused : stats.projected);
 
     for (const Prim& pr : prims) {
         if (pr.kind == 0) {
