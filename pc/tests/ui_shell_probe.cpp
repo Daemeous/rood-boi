@@ -3020,7 +3020,16 @@ static void score_tests()
     pc_ui_shell_mouse(PC_UI_MOUSE_SCORE_ROW, 5, 1, 0);
     tick(0);
     pc_ui_score_view_get(&v);
-    CHECK(v.hint && score_events().empty() && json_has("\"hint\":true"));
+    // (the hint is the Bestiary's viewer now: it opens on that foe, the list's cursor kept)
+    CHECK(v.viewer && v.foe == 5 && v.focus == 5 && !v.hint && json_has("\"viewer\":{\"on\":true"));
+    pc_ui_shell_mouse(PC_UI_MOUSE_SCORE_ROW, 50, 1, 0); // a row click while it shows: nothing
+    tick(0);
+    pc_ui_score_view_get(&v);
+    CHECK(v.viewer && v.focus == 5);
+    tick(PC_UI_BACK); // Cross: back to the list
+    pc_ui_score_view_get(&v);
+    CHECK(!v.viewer && v.foe == -1 && v.focus == 5);
+    score_events();
     pc_ui_shell_mouse(PC_UI_MOUSE_SCORE_ROW, 50, 1, 0);
     tick(0);
     pc_ui_score_view_get(&v);

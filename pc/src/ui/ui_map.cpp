@@ -302,8 +302,8 @@ extern "C" void pc_ui_map_reset_mailbox(void)
 extern "C" int pc_ui_map_heap_free(void) __attribute__((weak)); // map_bridge.c (battle builds)
 
 namespace uidraw {
-// ui_map_render.cpp: the native map's last draw, as ",\"native\":{...}"
-void map_native_json(std::string& out);
+// ui_map_render.cpp: the native map's last draw, as ",\"native\":{...}" (weak: ui_shell_probe draws nothing)
+void map_native_json(std::string& out) __attribute__((weak));
 }
 
 extern "C" void pc_ui_map_json(char* out, unsigned size)
@@ -373,7 +373,8 @@ extern "C" void pc_ui_map_json(char* out, unsigned size)
         j += buf;
     }
     j += "]";
-    uidraw::map_native_json(j);
+    if (uidraw::map_native_json)
+        uidraw::map_native_json(j);
     float col[4];
     pc_ui_map_column(col);
     std::snprintf(buf, sizeof buf, ",\"column\":[%g,%g,%g,%g]}%s", col[0], col[1], col[2], col[3], heap);

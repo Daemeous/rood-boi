@@ -23,6 +23,7 @@ extern "C" int pc_quit_pending(void) __attribute__((weak));
 extern "C" int pc_quit_ask(int) __attribute__((weak));
 extern "C" void pc_quit_answer(int) __attribute__((weak));
 extern "C" void pc_quit_cancel(void) __attribute__((weak));
+extern "C" void pc_ui_draw_layout_json(char* out, unsigned size) __attribute__((weak)); // ui_draw.cpp (ui_shell_probe: none)
 
 namespace {
 
@@ -2586,8 +2587,9 @@ extern "C" void pc_ui_shell_json(char* out, unsigned size)
     j += container;
     ui::theme_json(j); // the colours shown (menu tint), every screen
     {
-        char layout[512];
-        pc_ui_draw_layout_json(layout, sizeof layout);
+        char layout[512] = "null"; // (no drawing linked: ui_shell_probe)
+        if (pc_ui_draw_layout_json)
+            pc_ui_draw_layout_json(layout, sizeof layout);
         j += ",\"layout\":";
         j += layout;
     }
