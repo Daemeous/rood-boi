@@ -77,6 +77,7 @@ struct State {
     pc_ui_ashley ash = {};
     int ash_row = 0;         // PC_UI_ASH_*
     int ash_limb = -1;       // on the Condition row: the body part focused, -1 the panel (pc_ui_shell_ashley_limb)
+    bool ash_popup = false;  // the Ashley card's pop-up is open (ui_ashley_card 2 at a large Interface size)
     struct {
         int item = 0;  // focused list entry
         int page = -1; // the entered settings page; -1: the list has the focus

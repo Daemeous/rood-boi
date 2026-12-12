@@ -355,6 +355,10 @@ int pc_ui_menus;
  * moves an item across (the original's single transfer, whole); 0 the original's steps (a direction, staging, the
  * commit). Read when the container opens. */
 int pc_ui_container_split = 1;
+/* Modern menus' Ashley tab: where its detail card goes when the Interface size leaves no room beside the model (the tab's
+ * body a scrolled page; ui_ashley_draw.cpp): 0 under the row it explains, 1 in the model's place (no model then), 2 a
+ * pop-up Circle opens. */
+int pc_ui_ashley_card;
 /* Modern menus: the opacity of their backdrop over the game and their panels
  * (System > Interface > Menu opacity; ui/ui_theme.cpp theme()), 0..1. The
  * default is the theme's own ground alpha (0xF0): the menus' look before the
@@ -832,6 +836,7 @@ const Entry entries[] = {
     I("skip_intro", pc_skip_intro),
     I("ui_menus", pc_ui_menus),
     I("ui_container_split", pc_ui_container_split),
+    I("ui_ashley_card", pc_ui_ashley_card),
     I("quick_sort_hint", pc_quick_sort_hint),
     I("hud_classic_override", pc_hud_classic_override), /* HUD claims honoured with ui_menus 0 too (hud.h) */
     /* the classic look drawn in Lua per kind (a claim made for the classic flavour: rood.classic; hud.h);

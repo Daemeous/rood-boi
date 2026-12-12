@@ -57,6 +57,7 @@ extern int pc_qol_map_controls;                   /* project_settings.cpp; map_p
 extern int pc_qol_confirm_cross, pc_qol_field_cross_attack; /* project_settings.cpp; button_roles.c */
 extern int pc_ui_menus;          /* project_settings.cpp; ui_shell */
 extern int pc_ui_container_split; /* project_settings.cpp; container_bridge.c */
+extern int pc_ui_ashley_card;     /* project_settings.cpp; ui_draw.cpp ashley_card_layout */
 extern float pc_ui_menu_opacity; /* project_settings.cpp; ui_theme.cpp theme() */
 extern int pc_ui_scale;          /* project_settings.cpp; ui_draw.cpp pc_ui_layout_scale */
 extern float pc_ui_text_min;
@@ -596,6 +597,11 @@ void build()
         "The modern menus' save-room container: the bag and the container side by side, one button moving an item across, "
         "or the original's steps (choose a direction, mark items, confirm). From the next time it opens.",
         &pc_ui_container_split, containers, 2));
+    static const char* const ashley_cards[] = {"Under the row", "In the model's place", "Pop-up"};
+    u.push_back(choice("ui_ashley_card", "Ashley card",
+        "Where the Ashley tab's detail card goes when the Interface size leaves no room beside Ashley's model: under "
+        "the row it explains, in the model's place (the model is not shown then), or as a pop-up that Circle opens.",
+        &pc_ui_ashley_card, ashley_cards, 3));
     u.push_back(fslider("ui_menu_opacity", "Menu opacity",
         "How much the modern menus' backdrop and panels hide the game behind them. 1 is solid.",
         &pc_ui_menu_opacity, 0, 1, 0.02f, "%.2f"));

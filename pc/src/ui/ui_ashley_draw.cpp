@@ -6,6 +6,11 @@
 // row: right of the model in 16:9, under it (compact) in 4:3. State comes from
 // the shell (pc_ui_shell_ashley, pc_ui_shell_equipment); nothing here changes
 // it except through the pointer (Pointer hits, applied at the shell's next tick).
+// A large Interface size makes the body a page with no room for the card
+// there: it goes where setting ui_ashley_card says (ashley_card_layout): under
+// the row it explains (the rows below move down, the page longer), in the
+// model's place (draw_ashley_over; the shell asks for no model), or a pop-up
+// over the screen that Circle opens and Cross closes (draw_ashley_over).
 #include "ui/ui_draw_internal.h"
 #include "button_prompts.h"
 #include "camera_stick.h"
@@ -47,6 +52,8 @@ std::string time_left(int seconds)
 
 struct Anim {
     float band0 = 0, band1 = 0; // the focus band (weapon / shield / condition rows)
+    int card_row = -1;          // the card under its row: the row it explains,
+    float card_h = 0, card_full = 0; // its height shown (opening) and its whole height
 } anim;
 
 // A thin bar: track and fill, 3 high, from x0 to x1 at y.
@@ -272,9 +279,17 @@ std::string top3(const char* const* names, const int* v, int n)
     return s.empty() ? "None" : s;
 }
 
-// The inspector card for the focused row, at (c.x, c.y), c.w wide, cut at bottom.
-void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, bool compact, const pc_ui_ashley& a,
-    const pc_ui_equipment& e)
+// A label (capitals, tracked) cut to w.
+void label_fit(const Frame& f, const ui::Theme& t, float x, float y, float w, const char* s)
+{
+    text(f, fonts.label, t.label_size, x, y, t.ash, fit(f, fonts.label, t.label_size, upper(s).c_str(), w, 0.26f).c_str(),
+        0.26f);
+}
+
+// The inspector card for the focused row, at (c.x, c.y), c.w wide, cut at bottom; returns the bottom drawn (*whole:
+// where it ends uncut).
+float inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, bool compact, const pc_ui_ashley& a,
+    const pc_ui_equipment& e, float* whole = nullptr)
 {
     int row = pc_ui_shell_ashley_row();
     float x = c.x + 20, xr = c.x + c.w - 20, w = xr - x, y = c.y + (compact ? 14 : 18);
@@ -285,7 +300,8 @@ void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, 
         bool shield = row == PC_UI_ASH_SHIELD;
         const pc_ui_item& it = e.equipped[shield ? PC_UI_SLOT_SHIELD : PC_UI_SLOT_WEAPON];
         bool worn = e.valid && it.inventory >= 0;
-        label(f, t, x, y, shield ? "Shield" : it.two_handed ? "Weapon \xc2\xb7 Two-handed" : "Weapon");
+        const char* slot = shield ? "SHIELD" : it.two_handed ? "WEAPON \xc2\xb7 TWO-HANDED" : "WEAPON";
+        text(f, fonts.label, t.label_size, x, y, t.ash, fit(f, fonts.label, t.label_size, slot, w, 0.26f).c_str(), 0.26f);
         y += 13 + 8;
         text(f, fonts.name, title, x, y, worn ? t.bone : t.dim,
             fit(f, fonts.name, title, worn ? it.name : "Nothing equipped", w).c_str());
@@ -352,14 +368,14 @@ void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, 
         int limb = pc_ui_shell_ashley_limb();
         char head[96], line[192];
         pc_ui_ashley_condition_text(&a, limb, head, sizeof head, line, sizeof line);
-        label(f, t, x, y, limb >= 0 ? "Condition \xc2\xb7 Body part" : "Condition \xc2\xb7 Overall");
+        label_fit(f, t, x, y, w, limb >= 0 ? "Condition \xc2\xb7 Body part" : "Condition \xc2\xb7 Overall");
         y += 13 + 8;
         text(f, fonts.name, title, x, y, t.bone, fit(f, fonts.name, title, head, w).c_str());
         y += title + 6 + 8;
         y += paragraph(f, t, x, y, w, t.ash, line, 13.5f) + 8;
         // every limb: name, HP, state (two columns when compact); the focused one in the bright colour
         int n = a.limb_count < 0 ? 0 : a.limb_count > PC_UI_LIMBS ? PC_UI_LIMBS : a.limb_count;
-        int cols = compact ? 2 : 1;
+        int cols = compact && w >= 260 ? 2 : 1; // (a narrow card: one column)
         float gap = 24, cw = (w - (cols - 1) * gap) / cols, rh = compact ? 20 : 23;
         for (int i = 0; i < n; ++i) {
             const pc_ui_limb& l = a.limbs[i];
@@ -371,7 +387,10 @@ void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, 
             bool state_word = cw - sw - sep - hw - 28 >= 40; // (a narrow column keeps the name and the HP: the state is its colour)
             if (state_word)
                 text_right(f, fonts.data, 12, lx + cw, ly, limb_colour(t, s), LIMB_STATES[s]);
-            else
+            else if (cw - hw - 28 < 50) { // (narrower still: the name alone, in its state's colour)
+                text(f, fonts.data, 12, lx, ly, limb_colour(t, s), fit(f, fonts.data, 12, l.name, cw).c_str());
+                continue;
+            } else
                 sw = -sep; // (no state word: the HP ends at the column's edge)
             text_right(f, fonts.data, 12, lx + cw - sw - sep, ly, t.bone, hp.c_str());
             text(f, fonts.data, 12, lx, ly, i == limb ? t.bone : t.ash, fit(f, fonts.data, 12, l.name, cw - sw - hw - 28).c_str());
@@ -392,7 +411,7 @@ void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, 
             head += DOT + tl + " left";
         float lx = x;
         f.dl->AddRectFilled(f.p(lx, y), f.p(lx + 2, y + 12), fx.buff ? t.mp : t.risk);
-        label(f, t, lx + 10, y, head.c_str());
+        label_fit(f, t, lx + 10, y, w - 10, head.c_str());
         y += 13 + 8;
         text(f, fonts.name, title, x, y, t.bone, fit(f, fonts.name, title, fx.name, w).c_str());
         y += title + 6 + 8;
@@ -405,10 +424,28 @@ void inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom, 
     }
     f.dl->PopClipRect();
     float end = y + (compact ? 12 : 16);
+    if (whole)
+        *whole = end;
     card_end(f, t, c, end < bottom ? end : bottom);
+    return end < bottom ? end : bottom;
 }
 
 } // namespace
+
+void turn_hint(const Frame& f, const ui::Theme& t, float cx, float y);
+// Under the model "Turn", or why there is none (a spinner while it loads), in the column r.
+void model_notes(const Frame& f, const ui::Theme& t, const pc_ui_ashley& a, bool model_shown, const float r[4])
+{
+    if (model_shown) {
+        turn_hint(f, t, r[0] + r[2] * 0.5f, r[1] + r[3] * 0.92f);
+    } else if (a.model_blocked != PC_UI_MODEL_OK) {
+        const char* note = a.model_blocked == PC_UI_MODEL_NO_HEAP ? "MODEL UNAVAILABLE" : "MODEL HIDDEN (FREE CAMERA)";
+        float nw = measure(f, fonts.label, 10, note, 0.3f);
+        text(f, fonts.label, 10, r[0] + (r[2] - nw) * 0.5f, r[1] + r[3] * 0.5f - 5, t.dim, note, 0.3f);
+    } else if (a.model == 1) {
+        spinner(f, r[0] + r[2] * 0.5f, r[1] + r[3] * 0.5f, 8, t.ash);
+    }
+}
 
 // "Turn" under the model: the right stick's icon (keyboard: J and L caps).
 void turn_hint(const Frame& f, const ui::Theme& t, float cx, float y)
@@ -459,8 +496,10 @@ void draw_ashley(const Frame& f, const ui::Theme& t, float top, float dt, bool f
         out.crumb = "Ashley";
         return;
     }
-    if (row == PC_UI_ASH_WEAPON || row == PC_UI_ASH_SHIELD) { // Circle first
-        Hint h = {PC_PROMPT_CIRCLE, -1, "Equipment", PC_UI_CONFIRM};
+    int lay = ashley_card_layout();
+    bool popup = lay == ASH_CARD_POPUP, under = lay == ASH_CARD_INLINE;
+    if (popup || row == PC_UI_ASH_WEAPON || row == PC_UI_ASH_SHIELD) { // Circle first
+        Hint h = {PC_PROMPT_CIRCLE, -1, popup ? "Details" : "Equipment", PC_UI_CONFIRM};
         for (int i = out.hint_count; i > 0; --i)
             out.hints[i] = out.hints[i - 1];
         out.hints[0] = h;
@@ -482,28 +521,58 @@ void draw_ashley(const Frame& f, const ui::Theme& t, float top, float dt, bool f
     anim.band1 = approach(anim.band1, b1, dt, t.focus_grow);
     if (row < PC_UI_ASH_EFFECT)
         focus_band(f, t, x0, anim.band0, x1, anim.band1);
+    // the card under its row (under = a page with ui_ashley_card 0): it opens (grows) when the focus comes to a row;
+    // the page keeps the row and the whole card in view
+    if (fresh || !under || row != anim.card_row)
+        anim.card_row = row, anim.card_h = 0;
+    auto card_here = [&](float& at, bool here, float row_top) {
+        if (!under || !here)
+            return;
+        anim.card_h = approach(anim.card_h, anim.card_full, dt, t.focus_grow);
+        Card c = {x0, at + 10, t.rail_width};
+        float whole = c.y;
+        float end = inspector(f, t, c, c.y + anim.card_h, true, a, e, &whole);
+        anim.card_full = whole - c.y;
+        note_focus(row_top, whole);
+        at = end + 10;
+    };
     gear_row(f, t, x0, x1, y, PC_UI_ASH_WEAPON, e.equipped[PC_UI_SLOT_WEAPON], m);
     y += GEAR_H;
+    card_here(y, row == PC_UI_ASH_WEAPON, gear_y);
+    float shield_y = y;
     gear_row(f, t, x0, x1, y, PC_UI_ASH_SHIELD, e.equipped[PC_UI_SLOT_SHIELD], m);
-    y += GEAR_H + 16;
+    y += GEAR_H;
+    card_here(y, row == PC_UI_ASH_SHIELD, shield_y);
+    y += 16;
     y += attributes(f, t, x0 + 14, y, a) + 16;
-    y += condition(f, t, x0, x1, y, a, m) + 14;
-    effects(f, t, x0, x1, y, BOTTOM, a, m);
+    float cond_top = y;
+    y += condition(f, t, x0, x1, y, a, m);
+    card_here(y, row == PC_UI_ASH_CONDITION, cond_top);
+    y += 14;
+    float fx_top = y;
+    y += effects(f, t, x0, x1, y, under ? 3 * 720.0f : BOTTOM, a, m); // (under: the page grows instead)
+    card_here(y, row >= PC_UI_ASH_EFFECT, fx_top);
+    if (under)
+        page_extend(y + 16);
 
-    // the model column: the model shows through (no panel there); "Turn" under it
+    // the model column: the model shows through (no panel there); "Turn" under it (on a page with the card elsewhere:
+    // draw_ashley_over, not scrolled)
     float r[4];
     model_column(t, f.W, r);
-    if (model_shown) {
-        turn_hint(f, t, r[0] + r[2] * 0.5f, r[1] + r[3] * 0.92f);
-    } else if (a.model_blocked != PC_UI_MODEL_OK) {
-        const char* note = a.model_blocked == PC_UI_MODEL_NO_HEAP ? "MODEL UNAVAILABLE" : "MODEL HIDDEN (FREE CAMERA)";
-        float nw = measure(f, fonts.label, 10, note, 0.3f);
-        text(f, fonts.label, 10, r[0] + (r[2] - nw) * 0.5f, r[1] + r[3] * 0.5f - 5, t.dim, note, 0.3f);
-    } else if (a.model == 1) {
-        spinner(f, r[0] + r[2] * 0.5f, r[1] + r[3] * 0.5f, 8, t.ash);
-    }
+    if (lay == ASH_CARD_BESIDE)
+        model_notes(f, t, a, model_shown, r);
 
-    // the inspector card: right (16:9), or under the model (4:3)
+    // the inspector card: right (16:9), or under the model (4:3); on a page where ui_ashley_card says (above; over)
+    if (lay != ASH_CARD_BESIDE) {
+        std::string crumb = a.area;
+        if (a.room[0])
+            crumb += (crumb.empty() ? "" : DOT) + std::string(a.room);
+        out.crumb = crumb.empty() ? "Ashley" : crumb;
+        char play[32];
+        std::snprintf(play, sizeof play, "%d:%02d:%02d", a.play_h, a.play_m, a.play_s);
+        out.crumb_tail = std::string(DOT) + play;
+        return;
+    }
     bool compact = f.W < 1100;
     Card c;
     float bottom;
@@ -524,6 +593,44 @@ void draw_ashley(const Frame& f, const ui::Theme& t, float top, float dt, bool f
     char play[32];
     std::snprintf(play, sizeof play, "%d:%02d:%02d", a.play_h, a.play_m, a.play_s);
     out.crumb_tail = std::string(DOT) + play;
+}
+
+// The card in the model's place (right of the rail, below the tabs, above the footer), or the pop-up while the shell
+// has it open: over the page, not scrolled with it.
+void draw_ashley_over(const Frame& f, const ui::Theme& t, float top, bool model_shown, Pointer& m, ScreenOut& out)
+{
+    const pc_ui_ashley& a = *pc_ui_shell_ashley();
+    const pc_ui_equipment& e = *pc_ui_shell_equipment();
+    int lay = ashley_card_layout();
+    if (!a.valid || lay == ASH_CARD_BESIDE)
+        return;
+    if (lay != ASH_CARD_MODEL) { // the model's column, fixed (as pc_ui_draw_model_column gives it to the game)
+        float r[4];
+        model_column(t, f.W, r); // (no page height in it then: the window's)
+        model_notes(f, t, a, model_shown, r);
+    }
+    float bottom = f.H - 52 - 12;
+    if (lay == ASH_CARD_MODEL) {
+        float cx = t.margin_x + t.rail_width + 16;
+        inspector(f, t, Card{cx, top, f.W - t.margin_x - cx}, bottom, true, a, e);
+        return;
+    }
+    if (!pc_ui_shell_ashley_popup())
+        return;
+    // the veil over the screen (a click on it closes, as Cross does); the card centred across, under the tabs
+    f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, f.H - 52), fade(t.ground | 0xFF000000u, 0.6f));
+    m.hit(PC_UI_MOUSE_BUTTON, PC_UI_BACK, 0, 0, f.W, f.H - 52);
+    float w = std::clamp(f.W - 2 * t.margin_x, 320.0f, 520.0f), x = (f.W - w) * 0.5f;
+    size_t under = audit_mark();
+    float end = inspector(f, t, Card{x, top, w}, bottom, bottom - top < 460, a, e);
+    audit_cover(under, x, top, x + w, end); // (the card hides the screen's texts under it)
+    m.hit(PC_UI_MOUSE_NONE, 0, x, top, x + w, end); // (on the card: nothing)
+    int row = pc_ui_shell_ashley_row();
+    out.hint_count = 0;
+    if (row == PC_UI_ASH_WEAPON || row == PC_UI_ASH_SHIELD)
+        out.hint(PC_PROMPT_CIRCLE, -1, "Equipment", PC_UI_CONFIRM);
+    out.hint(PC_PROMPT_CROSS, -1, "Close", PC_UI_BACK);
+    out.hint(PC_PROMPT_TRIANGLE, -1, "Exit menu", PC_UI_EXIT);
 }
 
 } // namespace uidraw

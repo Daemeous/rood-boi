@@ -60,6 +60,11 @@ float layout_h();
 // moves what was drawn, the pointer back and the audit's boxes. `key` changes: the page starts at its top.
 void page_begin(const Frame& f, struct Pointer& m, float top, float bottom, int key);
 void page_end(const Frame& f, struct Pointer& m, float dt);
+// A page taller than 720 (layout units): its content goes down to `bottom`, and the scroll may follow it there.
+void page_extend(float bottom);
+// The layout audit's texts so far, and a panel drawn over them (a pop-up): those it hides leave the audit.
+size_t audit_mark();
+void audit_cover(size_t mark, float x0, float y0, float x1, float y1);
 // The page's scroll now (layout units; 0 when the frame holds the page).
 float page_scroll();
 void page_state(float o[6]); // scroll, target, focus y0 / y1, window top / bottom (the RPC)
@@ -163,6 +168,14 @@ float bars(const Frame& f, const ui::Theme& t, float x, float xr, float y, const
 void draw_equipment(const Frame& f, const ui::Theme& t, float top, float dt, bool fresh, Pointer& m, ScreenOut& out);
 // The Ashley tab's body (ui_ashley_draw.cpp). model_shown: the live model is
 // drawn in pc_ui_draw_model_column's rect (the backdrop leaves that rect open then).
+// The Ashley tab's detail card: beside the model as designed, or, when the tab's body is a page (an Interface size
+// that leaves it no room), as setting ui_ashley_card says: under the row it explains, in the model's place, or a
+// pop-up (ui_shell: Circle opens it).
+enum { ASH_CARD_BESIDE, ASH_CARD_INLINE, ASH_CARD_MODEL, ASH_CARD_POPUP };
+int ashley_card_layout();
+// The card in the model's place or the pop-up: over the page, after it (not scrolled).
+// With the card under its row or as a pop-up, the model column too (it does not scroll with the page then).
+void draw_ashley_over(const Frame& f, const ui::Theme& t, float top, bool model_shown, Pointer& m, ScreenOut& out);
 void draw_ashley(const Frame& f, const ui::Theme& t, float top, float dt, bool fresh, bool model_shown, Pointer& m,
     ScreenOut& out);
 // The System tab's body (ui_system_draw.cpp): the list, the page's card, a capture's prompt.

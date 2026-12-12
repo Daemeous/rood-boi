@@ -9,6 +9,8 @@ extern "C" {
 
 /* Settings key ui_menus: 0 the game's own menus (default), 1 modern. */
 extern int pc_ui_menus;
+/* The Ashley card's pop-up is open (setting ui_ashley_card 2 at a large Interface size; Circle opens it). */
+int pc_ui_shell_ashley_popup(void);
 
 /* Buttons in the shell's own order (bridge maps libetc PAD bits to these). */
 enum {

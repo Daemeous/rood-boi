@@ -454,7 +454,12 @@ Prototype (private, placeholder data): the "Riskbreaker Menus" artifact.
   theme's `layout_min_w` x `layout_min_h` (720 x 405: 4:3 stops at 133 %).
   A layout shorter than 720 draws the tab's body on its designed 720 page
   and scrolls it (page_begin / page_end) to keep the focus band in view;
-  the Score screen scrolls whole. Narrower than 960: the tab strip scrolls
+  the Score screen scrolls whole. The Ashley tab's card has no room beside
+  the model then: setting `ui_ashley_card` (System > Interface > Ashley
+  card) puts it under the row it explains (0, the default: the rows below
+  move down and the page grows, `page_extend`), in the model's place (1: no
+  model), or in a pop-up Circle opens and Cross closes (2); RPC `ui_menu`
+  ashley `card` / `popup`. Narrower than 960: the tab strip scrolls
   to the current tab, Score's narrow columns squeeze to the width, the
   Equipment rail and the Items chips give way. The Map frame stays at 100 %
   (its cut-out is MENU5's picture). The HUD's claimed elements

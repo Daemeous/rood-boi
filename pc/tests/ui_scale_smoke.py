@@ -16,7 +16,11 @@ From a copy of the card, in the save room, with the modern menus on:
     reach, or a screen it cannot open, FAILS;
   - the classic UI at the defaults: the screens at the start (keys absent) and with ui_scale 100, ui_text_min 0 set are
     the same pixels (the raw pictures are kept in --out as classic-*.ppm: compare them across builds);
-  - the RPC ui_text {scale} round trip at ui_scale 150: "scale" is the stored value, "effective" times the layout's.
+  - the RPC ui_text {scale} round trip at ui_scale 150: "scale" is the stored value, "effective" times the layout's;
+  - the Ashley tab's card at the largest size (its body a page: no room beside the model), each ui_ashley_card on each
+    row (weapon, shield, condition, the first effect): drawn with the audit's checks; under its row, the page keeps the
+    row and the whole card in view (or the card's top when it is taller than the window); in the model's place, no
+    model; as a pop-up, Circle opens it and Cross closes it (the menu stays).
 --shots: a picture of each screen (present_dump) in --out, and of the field's HUD at 100 % and the largest size."""
 import argparse
 import os
@@ -188,6 +192,53 @@ def main():
                     go_tab("system")
             close_shell()
 
+        def ashley_row(row):
+            for _ in range(12):
+                if (shell().get("ashley") or {}).get("row") == row:
+                    return True
+                g.press("down", vsyncs=3, settle=6)
+            return (shell().get("ashley") or {}).get("row") == row
+
+        def ashley_cards(tag):
+            """The Ashley card where ui_ashley_card puts it on a page (ui_ashley_draw.cpp ashley_card_layout)."""
+            for value, name in ((0, "under"), (1, "model"), (2, "popup")):
+                g.call("settings", apply=[f"ui_ashley_card {value}"])
+                open_shell()
+                if not go_tab("ashley"):
+                    check(False, f"{tag}: the ashley tab is reachable")
+                    close_shell()
+                    continue
+                a = settle().get("ashley") or {}
+                check(a.get("card") == name, f"{tag} ashley card {value}: placed {a.get('card')!r} (want {name!r})")
+                rows = ["weapon", "shield", "condition"] + (["effect0"] if a.get("effects") else [])
+                for row in rows:
+                    if not ashley_row(row):
+                        check(False, f"{tag} ashley card {name}: the {row} row is reachable")
+                        continue
+                    if name == "popup":
+                        g.press("circle", vsyncs=3, settle=20)
+                        s = shell()
+                        check(s.get("tab") == "ashley" and (s.get("ashley") or {}).get("popup") is True,
+                              f"{tag} ashley card popup {row}: Circle opens it (tab {s.get('tab')}, "
+                              f"popup {(s.get('ashley') or {}).get('popup')})")
+                    s = audit(f"{tag} ashley card {name} {row}", tag)
+                    if name == "under":
+                        scroll, target, fy0, fy1, top, bottom = ((s.get("layout") or {}).get("page") or [0] * 6)[:6]
+                        whole = fy1 - scroll <= bottom + 1 and fy0 - scroll >= top - 1
+                        tall = fy1 - fy0 > bottom - top and abs(fy0 - scroll - top) <= 1
+                        check(whole or tall, f"{tag} ashley card under {row}: the row and its card in view "
+                              f"(focus {fy0:g}..{fy1:g}, scroll {scroll:g}, window {top:g}..{bottom:g})")
+                    if name == "popup":
+                        g.press("cross", vsyncs=3, settle=20)
+                        s = shell()
+                        check(s.get("visible") and not (s.get("ashley") or {}).get("popup"),
+                              f"{tag} ashley card popup {row}: Cross closes it, not the menu")
+                if name == "model":
+                    a = shell().get("ashley") or {}
+                    check(a.get("model") == 0, f"{tag} ashley card model: no model (state {a.get('model')})")
+                close_shell()
+            g.call("settings", apply=["ui_ashley_card 0"])
+
         def classic_shots(name):
             """The Items and System screens as raw presented pixels (no encoder): {tab: bytes}."""
             got = {}
@@ -256,6 +307,7 @@ def main():
                 g.run(30)
                 g.present_screenshot(out / f"{aspect.replace(':', 'x')}-{args.scale}-field.png")
             tour(tag)
+            ashley_cards(tag)
             # TV text: the smallest text 2.2 % of the height
             for text_min in [float(v) for v in args.text_min.split(",") if v.strip()]:
                 if text_min > 0:

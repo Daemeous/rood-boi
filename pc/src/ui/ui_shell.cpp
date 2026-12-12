@@ -446,6 +446,11 @@ void ash_clamp()
         s.ash_limb = -1;
 }
 bool on_ashley() { return s.visible && TABS[s.tab].screen == SCREEN_ASHLEY; }
+// Where the drawing puts the Ashley card (ui_draw.cpp ashley_card_layout: 0 beside the model, 1 under its row, 2 in
+// the model's place, 3 a pop-up; ui_shell_probe draws nothing: 0).
+extern "C" int pc_ui_draw_ashley_card(void) __attribute__((weak));
+int ash_card() { return pc_ui_draw_ashley_card ? pc_ui_draw_ashley_card() : 0; }
+const int ASH_CARD_MODEL = 2, ASH_CARD_POPUP = 3;
 int tab_of(Screen screen)
 {
     for (int t = 0; t < TAB_COUNT; ++t)
@@ -467,6 +472,7 @@ void ash_confirm()
     equip_base();
     s.eq.slot = slot;
     s.drag_x = s.drag_y = 0;
+    s.ash_popup = false;
 }
 // One tick of the Ashley screen; the game's result (0 stay, 5 original Status).
 int ashley_tick(const pc_ui_input* in)
@@ -474,8 +480,11 @@ int ashley_tick(const pc_ui_input* in)
     if (in->pressed & PC_UI_ALT) {
         s.visible = false; // the game shows Status; it reopens the shell after
         s.drag_x = s.drag_y = 0;
+        s.ash_popup = false;
         return STATUS_COMMAND + 1;
     }
+    if (ash_card() != ASH_CARD_POPUP)
+        s.ash_popup = false;
     ash_clamp();
     int n = ash_rows();
     if (in->repeat & PC_UI_DOWN)
@@ -489,7 +498,9 @@ int ashley_tick(const pc_ui_input* in)
         s.ash_limb = at - 1;
     }
     ash_clamp();
-    if (in->pressed & PC_UI_CONFIRM)
+    if ((in->pressed & PC_UI_CONFIRM) && ash_card() == ASH_CARD_POPUP && !s.ash_popup)
+        s.ash_popup = true; // the card as a pop-up: Circle opens it (in it, on weapon / shield: Equipment)
+    else if (in->pressed & PC_UI_CONFIRM)
         ash_confirm();
     return 0;
 }
@@ -545,7 +556,12 @@ void ashley_json(std::string& j)
     char title[96] = "", line[192] = "";
     if (s.ash_row == PC_UI_ASH_CONDITION)
         pc_ui_ashley_condition_text(&a, pc_ui_shell_ashley_limb(), title, sizeof title, line, sizeof line);
-    j += ",\"details\":\"" + escape(title) + "\",\"details_line\":\"" + escape(line) + "\"}";
+    j += ",\"details\":\"" + escape(title) + "\",\"details_line\":\"" + escape(line) + "\"";
+    // where the card is (ashley_card_layout) and the pop-up's state
+    static const char* const cards[4] = {"beside", "under", "model", "popup"};
+    int card = ash_card();
+    j += std::string(",\"card\":\"") + cards[card >= 0 && card < 4 ? card : 0] + "\",\"popup\":"
+        + (s.ash_popup ? "true" : "false") + "}";
 }
 
 // ---- System ----
@@ -2198,6 +2214,7 @@ bool apply_mouse(pc_ui_input& in)
         ab_unpick();
         it_base();
         s.drag_x = s.drag_y = 0;
+        s.ash_popup = false;
         return true;
     case PC_UI_MOUSE_SUB:
         if (on_items()) { // a category, or the Workshop (index PC_UI_ITEM_CATEGORIES)
@@ -2343,6 +2360,7 @@ extern "C" void pc_ui_shell_open(const pc_ui_commands* commands, int remember)
     s.mouse = Mouse();
     s.drag_x = s.drag_y = 0;
     s.ash_shown = -1; // until the Ashley screen is drawn again
+    s.ash_popup = false;
     pc_ui_manual_leave(); // a manual left open by a session that ended without its close (nothing when off)
     pc_ui_score_leave();  // likewise the Score screen
     s.sys.page = -1; // the System screen opens on its list
@@ -2447,7 +2465,13 @@ extern "C" int pc_ui_shell_tick(const pc_ui_input* input)
         sys_leave();
         return 0;
     }
+    // the Ashley card's pop-up: Cross closes it
+    if ((in->pressed & PC_UI_BACK) && !(in->pressed & PC_UI_EXIT) && on_ashley() && s.ash_popup) {
+        s.ash_popup = false;
+        return 0;
+    }
     if (in->pressed & (PC_UI_BACK | PC_UI_EXIT)) {
+        s.ash_popup = false;
         sys_leave();
         if (on_items() && s.it.ws)
             pc_ui_ws_leave(); // Triangle out of a Workshop flow (the bridge drains after this tick)
@@ -2462,6 +2486,7 @@ extern "C" int pc_ui_shell_tick(const pc_ui_input* input)
     if (in->pressed & PC_UI_TAB_PREV)
         s.tab = step_tab(s.tab, -1);
     if (s.tab != was) {
+        s.ash_popup = false;
         sys_leave();  // out of a settings page: saved
         equip_base(); // leaving (or entering) the Equipment tab drops its pick list
         ab_unpick();
@@ -2723,7 +2748,9 @@ extern "C" void pc_ui_shell_ashley_effects_shown(int n)
     s.ash_shown = n < 0 ? -1 : n;
     ash_clamp();
 }
-extern "C" int pc_ui_shell_wants_model(void) { return on_ashley(); }
+// (not with the card in the model's place)
+extern "C" int pc_ui_shell_wants_model(void) { return on_ashley() && ash_card() != ASH_CARD_MODEL; }
+extern "C" int pc_ui_shell_ashley_popup(void) { return on_ashley() && s.ash_popup; }
 // The Score screen's Bestiary viewer (ui_score.cpp): its foe while the shell shows it.
 extern "C" int pc_ui_shell_wants_foe(void)
 {
