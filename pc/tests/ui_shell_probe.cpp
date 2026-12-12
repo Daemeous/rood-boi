@@ -39,6 +39,7 @@ int pc_ui_menu_tint = 0, pc_ui_menu_tint_custom[3] = {8, 7, 7}; // project_setti
 extern "C" int pc_ui_menu_backdrop(float rgba[4]);              // ui_theme.cpp
 static int failures;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
+static std::string read_text(const std::string& path); // (defined with the light tests)
 
 // ---- A stand-in settings model (ui_settings.h) ----
 // Pages of rows "p<page>_<row>"; Interface row 0 is the Menus choice (pc_ui_menus),
@@ -3109,6 +3110,20 @@ static void score_tests()
         CHECK(!ui::theme_parse("{\"score\":{\"layout\":{\"wide\":{\"header\":[1]}}}}", t, &err));
         // motion.screen_fade (read by nothing; removed) in an older theme file is ignored, the rest still read
         CHECK(ui::theme_parse("{\"motion\":{\"screen_fade\":0.2,\"tab_slide\":0.3}}", t, &err) && t.tab_slide == 0.3f);
+        // the native map's look (theme.json "map"; ui_map_render.cpp): read, clamped, a bad value refused;
+        // the shipped file's block is the built-in defaults
+        {
+            ui::Theme m;
+            CHECK(ui::theme_parse("{\"map\":{\"grid_step\":64,\"glow_alpha\":3,\"label_size\":1}}", m, &err));
+            CHECK(m.map.grid_step == 64 && m.map.glow_alpha == 1 && m.map.label_size == 4 && m.map.ring_size == 7);
+            CHECK(!ui::theme_parse("{\"map\":{\"cross_size\":\"big\"}}", m, &err) && err.find("map.cross_size") == 0);
+            std::string here = __FILE__;
+            std::string text = read_text(here.substr(0, here.find_last_of('/')) + "/../assets/ui/theme.json");
+            ui::Theme shipped, defaults;
+            shipped.map.grid_step = 1; // overwritten by the file's
+            CHECK(!text.empty() && ui::theme_parse(text.c_str(), shipped, &err));
+            CHECK(std::memcmp(&shipped.map, &defaults.map, sizeof defaults.map) == 0);
+        }
         const float row_h0 = ui::theme().score.row_h, card0 = ui::theme().score.narrow.home_card[1];
         CHECK(row_h0 != 60 && card0 != 480);
         CHECK(ui::score_tune("row_h", 0, 60) && ui::theme().score.row_h == 60);

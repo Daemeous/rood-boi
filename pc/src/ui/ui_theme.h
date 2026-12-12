@@ -97,6 +97,17 @@ inline pc_menu_light menu_light_defaults()
     return l;
 }
 
+// The Map frame's native map (theme.json "map"; ui_map_render.cpp): sizes in layout units, alphas 0..1.
+struct MapLook {
+    float grid_step = 48, grid_alpha = 0.45f;                    // the survey grid on the ground
+    float glow_width = 7, glow_alpha = 0.32f, outline_width = 1.8f; // a room's outline: glow, core line
+    float line_width = 1.2f, line_alpha = 0.3f;                  // a room's thin lines
+    float cross_size = 5.5f, cross_width = 2, lock_dot = 2.2f;   // a door's cross (half its arm), a lock's dot
+    float ring_size = 7, ring_grow = 5, ring_width = 1.6f;       // the pulsing ring of the door Ashley came by
+    float tag_size = 9, label_size = 14;                         // the tags' words, the names' plates
+    float plate_alpha = 0.92f, label_plate_alpha = 0.9f;         // the tags' and the names' plates
+};
+
 struct Theme {
     // colours as ImU32 (0xAABBGGRR)
     unsigned ground = 0xF00E0F11u, panel = 0xFF141619u, rule = 0xFF24272Cu, rule2 = 0xFF31363Du;
@@ -123,6 +134,8 @@ struct Theme {
     pc_menu_light menu_light = menu_light_defaults();
     // the live models' framing ("model"; model_host.h)
     ModelFraming model;
+    // the native map's look ("map")
+    MapLook map;
 };
 
 // Parse theme JSON over `t` (missing keys keep their values). False on a syntax or value error.

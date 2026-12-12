@@ -21,6 +21,8 @@
 //     commands state 5).
 //   - Motion: between two game frames the camera and the vertices are a
 //     straight line between the last two sets (interp_ui_map; between_t).
+//   - Look: the grid, line widths and glow, marker, ring and label sizes and
+//     the plates' alphas are theme.json's "map" block (ui_theme.h MapLook).
 //
 // Game screen to layout: x = W/2 + 3 (sx - 160), y = 3 sy (the Map frame's
 // mapping, ui_map_draw.cpp), with the projection's x unnarrowed (square in
@@ -309,12 +311,13 @@ float map_tag_pill(const Frame& f, const ui::Theme& t, int tag, float x, float y
         return w;
     }
     std::string word = upper(tag < 0 ? map_exit_word() : map_tag_word(tag));
-    float tw = measure(f, fonts.label, 9, word.c_str(), 0.2f), w = tw + 10;
+    float ts = t.map.tag_size, tw = measure(f, fonts.label, ts, word.c_str(), 0.2f), w = tw + 10;
     if (draw) {
         unsigned edge = tag < 0 ? map_marker_colour(PC_UI_MAP_MARK_EXIT, a) : map_marker_colour(PC_UI_MAP_MARK_SPOT, a);
-        f.dl->AddRectFilled(f.p(x, y - 15), f.p(x + w, y), fade(t.panel, 0.92f * a), f.s(3));
-        f.dl->AddRect(f.p(x, y - 15), f.p(x + w, y), edge, f.s(3), 0, f.s(1));
-        text(f, fonts.label, 9, x + 5, y - 13, fade(t.bone, a), word.c_str(), 0.2f);
+        float h = ts + 6;
+        f.dl->AddRectFilled(f.p(x, y - h), f.p(x + w, y), fade(t.panel, t.map.plate_alpha * a), f.s(3));
+        f.dl->AddRect(f.p(x, y - h), f.p(x + w, y), edge, f.s(3), 0, f.s(1));
+        text(f, fonts.label, ts, x + 5, y - h + 2, fade(t.bone, a), word.c_str(), 0.2f);
     }
     return w;
 }
@@ -335,6 +338,7 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
     if (!gp || !gp->valid)
         return 0;
     const pc_ui_map_geometry& g = *gp;
+    const ui::MapLook& L = t.map;
     ImDrawList* dl = f.dl;
     stats.vsync = pc_vsync_count ? pc_vsync_count() : 0;
     stats.ever = true;
@@ -349,8 +353,8 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
     // the ground: the theme's, opaque, with a faint survey grid
     dl->AddRectFilled(c0, c1, t.ground | 0xFF000000u);
     {
-        unsigned grid = fade(t.rule, 0.45f * a);
-        float step = 48, cx = f.W * 0.5f, cy = 3.0f * 136;
+        unsigned grid = fade(t.rule, L.grid_alpha * a);
+        float step = L.grid_step, cx = f.W * 0.5f, cy = 3.0f * 136;
         for (float x = cx - std::ceil((cx - x0) / step) * step; x <= x1; x += step)
             dl->AddLine(f.p(x, y0), f.p(x, y1), grid, 1.0f);
         for (float y = cy - std::ceil((cy - y0) / step) * step; y <= y1; y += step)
@@ -449,13 +453,17 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         if (pr.kind == 1) {
             // the outline: the game's four neighbour lines (additive, a quarter)
             // as a soft glow, then its core line (the selected room's green)
-            line_g(dl, A, B, dim(0, 0x80, 0xFF, pa.fog, 0.32f * a), dim(0, 0x80, 0xFF, pb.fog, 0.32f * a), f.s(7));
+            if (L.glow_width > 0 && L.glow_alpha > 0)
+                line_g(dl, A, B, dim(0, 0x80, 0xFF, pa.fog, L.glow_alpha * a), dim(0, 0x80, 0xFF, pb.fog, L.glow_alpha * a),
+                    f.s(L.glow_width));
             int cr = 0, cg = sel ? 0xFF : 0x80, cb = sel ? 0x80 : 0xFF;
-            line_g(dl, A, B, dim(cr, cg, cb, pa.fog, a), dim(cr, cg, cb, pb.fog, a), std::max(1.0f, f.s(1.8f)));
+            if (L.outline_width > 0)
+                line_g(dl, A, B, dim(cr, cg, cb, pa.fog, a), dim(cr, cg, cb, pb.fog, a), std::max(1.0f, f.s(L.outline_width)));
         } else {
             int cg = sel ? 0xFF : 0x40;
-            line_g(dl, A, B, dim(0, cg, 0x80, pa.fog, 0.3f * a), dim(0, cg, 0x80, pb.fog, 0.3f * a),
-                std::max(1.0f, f.s(1.2f)));
+            if (L.line_width > 0 && L.line_alpha > 0)
+                line_g(dl, A, B, dim(0, cg, 0x80, pa.fog, L.line_alpha * a), dim(0, cg, 0x80, pb.fog, L.line_alpha * a),
+                    std::max(1.0f, f.s(L.line_width)));
         }
     }
 
@@ -490,8 +498,8 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         const pc_ui_map_geo_mark& mk = *s.mk;
         float x = s.x, y = s.y;
         if (mk.kind & PC_UI_MAP_MARK_LOCK) {
-            dl->AddCircleFilled(f.p(x, y), f.s(3), rgba(0, 0, 0, 0.7f * a), 10);
-            dl->AddCircleFilled(f.p(x, y), f.s(2.2f), fade(t.gold, a), 10);
+            dl->AddCircleFilled(f.p(x, y), f.s(L.lock_dot + 0.8f), rgba(0, 0, 0, 0.7f * a), 10);
+            dl->AddCircleFilled(f.p(x, y), f.s(L.lock_dot), fade(t.gold, a), 10);
             continue;
         }
         unsigned col;
@@ -504,17 +512,17 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         else
             col = map_marker_colour(PC_UI_MAP_MARK_DOOR, a);
         if (mk.kind & PC_UI_MAP_MARK_ENTERED) {
-            dl->AddCircle(f.p(x, y), f.s(7 + 5 * (1 - pulse)),
-                map_marker_colour(PC_UI_MAP_MARK_ENTERED, a * (0.35f + 0.65f * pulse)), 24, f.s(1.6f));
+            dl->AddCircle(f.p(x, y), f.s(L.ring_size + L.ring_grow * (1 - pulse)),
+                map_marker_colour(PC_UI_MAP_MARK_ENTERED, a * (0.35f + 0.65f * pulse)), 24, f.s(L.ring_width));
             if (!(mk.kind & PC_UI_MAP_MARK_SPOT) && !blink)
                 col = map_marker_colour(PC_UI_MAP_MARK_ENTERED, a * 0.55f);
         }
         unsigned rim = rgba(0, 0, 0, 0.7f * a);
-        float rr = 5.5f;
-        dl->AddLine(f.p(x - rr - 1, y), f.p(x + rr + 1, y), rim, f.s(4));
-        dl->AddLine(f.p(x, y - rr - 1), f.p(x, y + rr + 1), rim, f.s(4));
-        dl->AddLine(f.p(x - rr, y), f.p(x + rr, y), col, f.s(2));
-        dl->AddLine(f.p(x, y - rr), f.p(x, y + rr), col, f.s(2));
+        float rr = L.cross_size, cw = L.cross_width;
+        dl->AddLine(f.p(x - rr - 1, y), f.p(x + rr + 1, y), rim, f.s(cw + 2));
+        dl->AddLine(f.p(x, y - rr - 1), f.p(x, y + rr + 1), rim, f.s(cw + 2));
+        dl->AddLine(f.p(x - rr, y), f.p(x + rr, y), col, f.s(cw));
+        dl->AddLine(f.p(x, y - rr), f.p(x, y + rr), col, f.s(cw));
     }
     for (const Shown& s : shown) {
         const pc_ui_map_geo_mark& mk = *s.mk;
@@ -522,11 +530,11 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         if (mk.kind & PC_UI_MAP_MARK_LOCK) {
             // the padlock above, its word under it (the game's two sprites)
             std::string word = upper(map_lock_word(mk.lock_open));
-            float tw = measure(f, fonts.label, 9, word.c_str(), 0.2f);
-            map_padlock(f, t, x, y - 34, mk.lock_open != 0, a);
-            dl->AddRectFilled(f.p(x - tw * 0.5f - 5, y - 21), f.p(x + tw * 0.5f + 5, y - 7), fade(t.panel, 0.92f * a),
-                f.s(3));
-            text(f, fonts.label, 9, x - tw * 0.5f, y - 19, fade(t.gold, a), word.c_str(), 0.2f);
+            float ts = L.tag_size, tw = measure(f, fonts.label, ts, word.c_str(), 0.2f), h = ts + 5;
+            map_padlock(f, t, x, y - 20 - h, mk.lock_open != 0, a);
+            dl->AddRectFilled(f.p(x - tw * 0.5f - 5, y - 7 - h), f.p(x + tw * 0.5f + 5, y - 7),
+                fade(t.panel, L.plate_alpha * a), f.s(3));
+            text(f, fonts.label, ts, x - tw * 0.5f, y - 5 - h, fade(t.gold, a), word.c_str(), 0.2f);
             continue;
         }
         int tags[6], n = 0;
@@ -553,7 +561,7 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
     // the left), moved down past the plates already placed, inside the
     // picture; a short leader from the marker
     if (labels) {
-        float size = 14;
+        float size = L.label_size;
         std::vector<ImVec4> placed;
         auto clash = [&](float a0, float b0, float a1, float b1) {
             for (const ImVec4& q : placed)
@@ -578,7 +586,7 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
             unsigned edge = lock ? fade(t.gold, a) : map_marker_colour(PC_UI_MAP_MARK_EXIT, a);
             float ex = bx > s.x ? bx : bx + w, ey = by + h * 0.5f;
             dl->AddLine(f.p(s.x, s.y), f.p(ex, ey), fade(t.ash, 0.7f * a), f.s(1));
-            dl->AddRectFilled(f.p(bx, by), f.p(bx + w, by + h), fade(t.panel, 0.9f * a), f.s(3));
+            dl->AddRectFilled(f.p(bx, by), f.p(bx + w, by + h), fade(t.panel, L.label_plate_alpha * a), f.s(3));
             dl->AddRectFilled(f.p(bx, by), f.p(bx + 2, by + h), edge);
             text(f, fonts.name, size, bx + 9, by + 4, fade(t.bone, a), mk.label);
             ++stats.labels;
