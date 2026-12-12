@@ -1305,12 +1305,14 @@ def run_at_game_rate(out, card):
     on, on_state, _ = play(out, card, 60.0, "title", 1)
     off, off_state, _ = play(out, card, 60.0, "title", 0)
     n = min(len(on), len(off))
-    differ = [i for i, (a, b) in enumerate(zip(on[:n], off[:n])) if (a != b).any()]
-    _, mean = PS.luma_series(off, 60.0)
-    start = next((i for i in range(n - 1) if abs(mean[i + 1] - mean[i]) > PS.LUMA_STEP), 0)
-    # (the game frame the fade starts in lasts two vsyncs, after the title's full frame: the one image between, as a 3D frame of two vsyncs has)
-    check(n >= 60 and len(differ) <= 1 and all(abs(i - start) <= 2 for i in differ),
-          f"title at 60 Hz: every image but the fade's first is the same with interp_ui_fades 1 and 0 ({len(differ)} of {n} differ, at {differ}; the fade starts at {start})")
+    # The control (interp_ui_fades 0) is the renderer's old fade: the game's tile subtracted once in the picture and the grade pass subtracting the
+    # frame's step again, one step darker than the game's own display at every game frame. The layer leaves the game's picture alone at the frame
+    # (the step it adds is the fraction of the way to the next): the game's own level, which title_fade_smoke checks against the CPU display. Here:
+    # the layer is never darker than the control, and above it by the one step (8 of 255) and no more.
+    gaps = [int(np.max(off[i].astype(int) - on[i].astype(int))) for i in range(n)]
+    above = [int(np.max(on[i].astype(int) - off[i].astype(int))) for i in range(n)]
+    check(n >= 60 and max(gaps) <= 0 and max(above) <= 9,
+          f"title at 60 Hz: the layer is the game's own level, the control's one step above (never darker than it: {max(gaps)}; at most {max(above)} of 255 above, one step is 8)")
     check(on_state == off_state, "title at 60 Hz: the game's memory is the same too")
 
 

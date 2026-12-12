@@ -5896,6 +5896,7 @@ typedef struct {
     int narrowing, valid;
     float palette[3]; /* palette_sum when it was recorded */
     int room_dim; /* the game advanced its room palette transform */
+    float step_fade; /* a published step (PC_UI_SCREEN_FADE .step) the game subtracts from the picture it keeps this frame (0..1); the layer shows the fraction an image has passed, and the quads' own recording is left out */
     float fade, fade_rect[4]; /* a screen fade's amount (0..1; record_fade) and where it covers */
     uint64_t fade_order; /* the submission order of its last quad: text submitted before it is under the fade */
     int ui_count;
@@ -6371,7 +6372,14 @@ void pc_hw_frame_ui(const pc_ui_record* ui, int count)
     memcpy(rec->ui + rec->ui_count, ui, (size_t)count * sizeof *ui);
     rec->ui_count += count;
     for (int i = 0; i < count; ++i) {
-        if (ui[i].kind != PC_UI_SCREEN_FADE || ui[i].dialogue.fade.flat) /* (a flat fade is the layer alone: the grade pass is not given its level) */
+        if (ui[i].kind != PC_UI_SCREEN_FADE)
+            continue;
+        if (ui[i].dialogue.fade.step) { /* the quad the game drew is the same step: this is its number, and the layer's (the quads' record is not the grade pass's) */
+            rec->step_fade = ui[i].dialogue.fade.level / 255.0f * (ui[i].dialogue.fade.white ? -1 : 1);
+            rec->fade = 0, rec->fade_triangles = 0, rec->fade_order = 0;
+            continue;
+        }
+        if (ui[i].dialogue.fade.flat) /* (a flat fade is the layer alone: the grade pass is not given its level) */
             continue;
         /* (the whole view, or with widescreen_cover 0 the 4:3 screen's place in it) */
         const float margin = cover_enabled() ? 0.0f : (1.0f - pc_view_k(hw_n)) * 0.5f;
@@ -8077,7 +8085,7 @@ static void close_frame(unsigned vsync)
         next->photo_placement_incomplete = 0;
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
-        next->fade = 0, next->fade_triangles = 0, next->fade_order = 0;
+        next->fade = 0, next->fade_triangles = 0, next->fade_order = 0, next->step_fade = 0;
         next->ui_count = 0;
         next->menu_model = 0;
         next->valid = 0;
@@ -8705,7 +8713,10 @@ static void draw_dialogue(const pc_ui_record* item, const recording* prior, floa
         break;
     case PC_UI_SCREEN_FADE: { /* the layer: the level between the two game frames' at the image's moment (from nothing when the last had none) */
         const float from = time < 1 && a == b ? 0.0f : (float)a->fade.level;
-        int level = (int)roundf(ui_between(from, b->fade.level, time));
+        /* ... or of a step over a picture the game keeps (the game's own tile is in it): the fraction of the step this image has passed since the frame */
+        int level = b->fade.step ? (int)roundf(b->fade.level * time) : (int)roundf(ui_between(from, b->fade.level, time));
+        if (b->fade.step && level == 0)
+            break;
         const int screen = primitive_screen;
         primitive_screen = 1;
         /* (widescreen_cover 0, the comparison the smoke keeps: the quad is the 4:3 screen's, laid in the middle of the view) */
@@ -8982,7 +8993,9 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
             continue;
         }
         if (item->kind >= PC_UI_DIALOGUE_TEXT) {
-            const float sample_time = item->kind == PC_UI_SCREEN_FADE && image_fade_time >= 0.0f && !presenting_replay
+            const float sample_time = item->kind == PC_UI_SCREEN_FADE && item->dialogue.fade.step
+                ? (image_fade_time >= 0.0f && !presenting_replay ? image_fade_time : 0.0f)
+                : item->kind == PC_UI_SCREEN_FADE && image_fade_time >= 0.0f && !presenting_replay
                 ? image_fade_time : item->kind != PC_UI_SCREEN_FADE && dialogue_tick_pose(ordered_time) ? 1 : ordered_time;
             draw_dialogue(item, prior, sample_time);
             continue;

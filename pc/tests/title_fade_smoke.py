@@ -139,6 +139,11 @@ def main():
     check(max(w[1] for w in worst) <= 2,
           f"4:3: the backdrop fades with the rest (worst {max(worst, key=lambda w: w[1])[2]}: "
           f"{max(w[1] for w in worst)} blocks lit where the original has faded)")
+    # The fade's level is the game's own: the mean brightness relative to the title frame, against the game's own display (the CPU's VRAM), within
+    # 2 percent at each game frame (the published step is a fraction of a step over the game's picture, which is 0 at the frame).
+    hw0, ref0 = frames[0][1].mean(), frames[0][2].mean()
+    level = max((abs(hw.mean() / hw0 - ref.mean() / ref0), label) for label, hw, ref in frames[1:])
+    check(level[0] <= 0.02, f"4:3: the fade's level is the game's own display's (worst {level[1]}: {level[0]:.3f} apart)")
     # The fade is live: the last frames are much darker than the title.
     check(frames[-1][1].mean() < frames[0][1].mean() * 0.25,
           f"4:3: the picture fades (mean {frames[0][1].mean():.1f} -> {frames[-1][1].mean():.1f})")

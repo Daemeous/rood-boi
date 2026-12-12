@@ -1131,6 +1131,19 @@ void pc_screen_fade(int item, int level, int white, int flat)
     pc_frame_ui_add_ordered(&record, item, item + 1);
 }
 
+/* A fade the game draws as a step each frame over a picture it keeps (the title's 64 tiles): the game draws its tile as always, so its own picture
+ * (and every byte of its memory) is the same; this is the step as a number, for the present pass to show the fraction of it each image has passed
+ * since the frame arrived (interp_ui_fades). Call after the tile's draw. `level` 0..255, `white` adds. */
+void pc_screen_fade_step(int level, int white)
+{
+    if (!pc_screen_fade_present_on())
+        return;
+    pc_ui_record record = { .kind = PC_UI_SCREEN_FADE,
+        .dialogue.fade = { .level = level, .white = white, .flat = 1, .step = 1 } };
+    pc_frame_ui_add_immediate(&record);
+    pc_frame_ui_submit();
+}
+
 void pc_dialogue_terminal(int box, int opacity, int item)
 {
     if (!pc_dialogue_present_on() || item < 0 || item >= pc_item_frame.count

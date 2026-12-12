@@ -3751,6 +3751,7 @@ titleFadeOutStep:
         vs_now_tile(vs_getTpage(320, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
             vs_getRGB0(primTileSemiTrans, 8, 8, 8), vs_getXY(0, 0), vs_getWH(640, 480));
         vs_now_end(first);
+        pc_screen_fade_step(8, 0);
         vs_main_setVibrateParams();
         vs_main_elapsedTicks();
         return 0;
