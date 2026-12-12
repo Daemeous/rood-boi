@@ -519,6 +519,7 @@ class Game:
             socket_path = unique_socket()  # runs at once (two build_compares, two worktrees) never share one
         socket_path = with_token(socket_path or DEFAULT_SOCKET)
         env = dict(os.environ, ROOD_RPC=socket_path, ROOD_CONTROLLER="none", ROOD_AUDIO=audio)
+        env.setdefault("ROOD_WATCH_FILES", "1")  # tests edit files and wait for the game to notice (watch_files)
         env.setdefault("ROOD_GI", "0")  # path tracing is slow on software GL; tests opt in
         # The PS1 glyphs, whatever device the machine has (button_prompts_smoke opts in).
         env.setdefault("ROOD_BUTTON_PROMPTS", "original")

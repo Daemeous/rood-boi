@@ -337,6 +337,8 @@ uint32_t generation()
 void poll()
 {
     check_baked();
+    if (!pc_files_watched()) /* (watch_files) */
+        return;
     /* A slice of the files at a time (three stat calls each), at most every
      * 50 ms: a large catalog looks at thousands, and a sweep of them all on
      * every call cost a millisecond, several times a frame. */
