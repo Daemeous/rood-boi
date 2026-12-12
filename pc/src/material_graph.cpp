@@ -13,6 +13,7 @@
 #include "present_guard.h"
 #include <memory>
 #include "material_graph.h"
+#include "files_due.h" /* pc_files_watched (watch_files) */
 
 #include <math.h>
 #include <stdio.h>
@@ -1192,9 +1193,11 @@ extern "C" void pc_material_graph_poll(void)
      * four folders' files stat'ed). */
     static long long seen = -1;
     static Uint64 last_scan;
+    static bool looked;
     Uint64 now = SDL_GetTicks();
-    if (now - last_scan >= 500 || generated_dirty) {
+    if ((now - last_scan >= 500 && (!looked || pc_files_watched())) || generated_dirty) { /* (watch_files: the first look always) */
         last_scan = now;
+        looked = true;
         long long st = dir_stamp(nodes_dir()) * 7 + dir_stamp(user_nodes_dir()) + dir_stamp(materials::masters_dir()) * 13
             + dir_stamp(materials::graphs_dir()) * 17;
         if (st != seen) seen = st, mark();
