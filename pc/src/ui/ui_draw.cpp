@@ -407,14 +407,30 @@ float uidraw::draw_tabs(const Frame& f, const ui::Theme& t, int cur, Pointer& m,
         n = MAX_TABS;
     std::string titles[MAX_TABS];
     float widths[MAX_TABS], total = 0;
-    for (int i = 0; i < n; ++i) {
+    for (int i = 0; i < n; ++i)
         titles[i] = upper(pc_ui_shell_tab_title(i));
-        total += widths[i] = measure(f, fonts.label, t.tab_size, titles[i].c_str(), 0.3f);
-    }
-    float gap = n > 1 ? ((right - left) - total) / (n - 1) : 0, x = left;
-    // too narrow (a large ui_scale): the tabs at their least gap, the strip moved so the current one shows, clipped
+    // too narrow (a large ui_scale): the letters closer (down to 0.12 em), then the capitals smaller (down to 80 %);
+    // what still does not fit scrolls: the tabs at their least gap, the strip moved so the current one shows, and
+    // only the tabs that show whole are drawn (none cut at the strip's ends)
     const float least = 22;
-    bool strip = n > 1 && gap < least;
+    float size = t.tab_size, track = 0.3f;
+    auto width_at = [&](float sz, float tr) {
+        float w = 0;
+        for (int i = 0; i < n; ++i)
+            w += measure(f, fonts.label, sz, titles[i].c_str(), tr);
+        return w + least * (n - 1);
+    };
+    if (n > 1 && width_at(size, track) > right - left) {
+        while (track > 0.12f + 1e-4f && width_at(size, track) > right - left)
+            track = std::fmax(track - 0.03f, 0.12f);
+        while (size > t.tab_size * 0.8f + 1e-4f && width_at(size, track) > right - left)
+            size = std::fmax(size - 0.5f, t.tab_size * 0.8f);
+    }
+    for (int i = 0; i < n; ++i)
+        total += widths[i] = measure(f, fonts.label, size, titles[i].c_str(), track);
+    float gap = n > 1 ? ((right - left) - total) / (n - 1) : 0, x = left;
+    float ty = y + (t.tab_size - size) * 0.5f; // (smaller capitals: on the same middle)
+    bool strip = n > 1 && gap < least - 1e-3f;
     if (strip) {
         gap = least;
         float cx = left, cur_x0 = left, cur_x1 = left;
@@ -430,6 +446,10 @@ float uidraw::draw_tabs(const Frame& f, const ui::Theme& t, int cur, Pointer& m,
         audit_side_scroll = true;
     }
     for (int i = 0; i < n; ++i) {
+        if (strip && i != cur && (x < left - 0.5f || x + widths[i] > right + 0.5f)) { // (cut at an end: not drawn)
+            x += widths[i] + gap;
+            continue;
+        }
         bool over = m.hit(tab_kind, i, x - gap * 0.5f, t.top, x + widths[i] + gap * 0.5f, t.top + t.tab_height);
         if (map && m.record && i != cur && !visual)
             pc_ui_map_hit_record(PC_UI_MOUSE_MAP_TAB, i, x - gap * 0.5f, t.top, x + widths[i] + gap * 0.5f,
@@ -439,7 +459,7 @@ float uidraw::draw_tabs(const Frame& f, const ui::Theme& t, int cur, Pointer& m,
                 t.top + t.tab_height);
         if ((map || data) && i == cur && over)
             m.kind = PC_UI_MOUSE_NONE; // the tab the frame is on: nothing to do
-        text(f, fonts.label, t.tab_size, x, y, i == cur ? t.bone : over ? t.ash : t.dim, titles[i].c_str(), 0.3f);
+        text(f, fonts.label, size, x, ty, i == cur ? t.bone : over ? t.ash : t.dim, titles[i].c_str(), track);
         if (i == cur) {
             if (last_tab < 0)
                 ink_x = x, ink_w = widths[i];
