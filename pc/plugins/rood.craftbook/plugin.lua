@@ -3,8 +3,8 @@ return {
   name = "Craftbook",
   version = "1.0.0",
   api_version = 1,
-  description = "At a workshop, a panel lists what Combine can make from your bag.", -- (the Option page's help lines)
-  optional = true, -- listed on Options > Plugins, where the player turns it on and off
+  description = "At a workshop, lists what the Combine screen can make from the bag. A template for the "
+    .. "player state queries. Off by default.",
   author = "rood-boi",
   default_enabled = false,
 }
