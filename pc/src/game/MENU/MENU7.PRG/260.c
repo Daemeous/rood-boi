@@ -427,8 +427,15 @@ static int _initMemcard(int init)
     return 0;
 }
 
+#ifdef ROOD_PC
+static void _pcPictureAreaRestore(void);
+#endif
+
 static void _shutdownMemcard(void)
 {
+#ifdef ROOD_PC
+    _pcPictureAreaRestore();
+#endif
     vs_main_enableReset(1);
     vs_main_freeHeap(_spmcimg);
     vs_render_retireTexturePages(0x1D, 3, 6);
@@ -1427,6 +1434,34 @@ static char* _pcFirstLine(int which, int offset)
  * its element (and its highlight) as the list scrolls; the rows seen are the three from page. */
 #define _PC_ELEMENT(row) (&_fileMenuElements[5 + (row) % 5])
 
+/* The row pictures' VRAM area (save_picture.h: 2 x 3 cells of 64 x 32) is texture memory the battle code hands out to
+ * characters (x 640.., y 0..: cells of D_800E8F30). The original screens borrow nothing there, and a character whose
+ * texture lies in it (a third model in a save room) came back with the pictures over it: kept as the first picture
+ * goes in and put back when the screen lets go of the memory card (_shutdownMemcard), as the game does with the
+ * palette row it borrows (768, 227). */
+static u_short _pcPictureArea[PC_SAVE_PICTURE_W * 2 * PC_SAVE_PICTURE_H * 3];
+static int _pcPictureAreaXy = -1;
+
+static void _pcPictureAreaKeep(void)
+{
+    int page, u, v;
+
+    if (_pcPictureAreaXy >= 0) {
+        return;
+    }
+    pc_save_picture_cell(0, &_pcPictureAreaXy, &page, &u, &v);
+    _readImage(_pcPictureAreaXy, _pcPictureArea, vs_getWH(PC_SAVE_PICTURE_W * 2, PC_SAVE_PICTURE_H * 3));
+}
+
+static void _pcPictureAreaRestore(void)
+{
+    if (_pcPictureAreaXy < 0) {
+        return;
+    }
+    _renderImage(_pcPictureAreaXy, _pcPictureArea, vs_getWH(PC_SAVE_PICTURE_W * 2, PC_SAVE_PICTURE_H * 3));
+    _pcPictureAreaXy = -1;
+}
+
 static void _pcBindPictures(void)
 {
     int j;
@@ -1447,6 +1482,7 @@ static void _pcBindPictures(void)
                                     && pc_save_picture_row(_pcSlots[row], _pcFileNo[row], pixels));
                 if (has) {
                     int xy, page, u, v;
+                    _pcPictureAreaKeep();
                     pc_save_picture_cell(j, &xy, &page, &u, &v);
                     _renderImage(xy, pixels, vs_getWH(PC_SAVE_PICTURE_W, PC_SAVE_PICTURE_H));
                     if (isNew) {
