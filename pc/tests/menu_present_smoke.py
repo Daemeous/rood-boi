@@ -171,6 +171,9 @@ SCENES = {
     "scroll_items_up": (setup_items_list(12, 5), act_up, "the Items list scrolls up a row", {"box": None, "count": 90}),
     "scroll_items_last": (setup_items_list(11), act_down, "the Items list scrolls down onto its last page", {"box": None, "count": 90}),
     "scroll_items_first": (setup_items_list(12, 10), act_up, "the Items list scrolls up onto its first page", {"box": None, "count": 90}),
+    # the field's command list itself (a claim of its own: the rows and the COMMAND title, whole, each a straight line between the game's frames)
+    "rows_command_in": (lambda g: g.run(120), act_button("triangle", 120), "the command list's rows and title slide in", ROWS),
+    "rows_command_out": (setup_command, act_button("cross", 120), "the command list's rows and title slide out", ROWS),
     "rows_options_in": (setup_at_command(7), act_button("circle"), "the Options list slides in", ROWS),
 }
 

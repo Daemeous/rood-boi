@@ -577,10 +577,9 @@ local function make_look()
   }
 end
 
-local SETTINGS = { "ui_text_edge_margin", "ui_text_word_space", "ui_text_descender_lift", "menu_edges", "ui_glide_curve",
+local SETTINGS = { "ui_text_edge_margin", "ui_text_word_space", "ui_text_descender_lift", "menu_edges",
   "menu_fade_dip" }
 local look
-local glide_curve = 2 -- the list's glide (setting ui_glide_curve)
 local fade_dip = 0.5 -- menu_fade plain: where in the fade the field is black (setting menu_fade_dip)
 local chain_text = {} -- "$3 CHAINS" by count, made once (no string per frame)
 
@@ -588,7 +587,6 @@ local function refresh()
   look = make_look()
   local edges = S("menu_edges")
   menu_edges_on = edges == nil or (edges ~= 0 and edges ~= false)
-  glide_curve = S("ui_glide_curve") or 2
   fade_dip = S("menu_fade_dip") or 0.5
   M.look = look
   chain_text = {}
@@ -1110,12 +1108,7 @@ end
 M.draw.menu_row = function(e, d)
   local p = look.menu_row.place
   d.anchor(anch(p.anchor, e.row.edge))
-  if e.fine then -- (a moment between two game frames: the row's place and width there)
-    local f = e.fade
-    if f then d.fade(f[1] + p.dy, f[2], f[3] + p.dy, f[4]) end
-    d.menu_row({ x = e.row.x + p.dx, y = e.row.y + p.dy, w = e.row.w })
-    if f then d.fade(nil) end
-  elseif p.dx ~= 0 or p.dy ~= 0 then
+  if p.dx ~= 0 or p.dy ~= 0 then
     d.menu_row({ x = e.row.x + p.dx, y = e.row.y + p.dy })
   else
     d.menu_row()
@@ -1131,53 +1124,6 @@ M.draw.menu_cursor = function(e, d)
   s.clut_x = c.cluts[e.color + 1] or c.cluts[1]
   s.bgr = c.pulse[e.step + 1] * 0x010101
   d.sprite(e.call_x + c.place.dx, e.call_y + c.place.dy, s)
-end
-
--- A row one game frame on (a claim's `at`: previous record, this record, t). The same row, its place and width (x, y, w) a straight line between
--- the two game frames' (the game itself eases them: its own steps per frame), the rest the game frame's. A row that does not move holds (nothing
--- in between); one that holds a different edge in 16:9 than the frame before did (it is not the same piece there) jumps.
--- A list that scrolls: the game keeps the list's top row (row.scroll, the page) and rewrites each row's text a place on at once when it changes. A
--- list that went one place (row.scroll one more or less than the game frame before's) slides: each row is drawn, with its own record, from the
--- place `scroll change` rows away (its slot's y + the change * 16) to its slot, the hand's ease-out; the row that comes in at the list's end
--- comes from beyond the list's window and is clear outside it (d.fade across the window's edge), so it appears as it crosses it. A move of
--- more than a place (the list wraps) jumps.
-local ROW_PITCH = 16
-local ROW_EDGE = 12
-local at_row_rec = {}
-local at_row = { fine = true, row = at_row_rec }
-M.at.menu_row = function(a, b, t)
-  local ra, rb = a.row, b.row
-  if ra.id ~= rb.id or ra.edge ~= rb.edge then return nil end
-  local r = at_row_rec
-  at_row.fade = nil
-  local delta = rb.scroll - ra.scroll
-  if rb.slots > 0 and delta ~= 0 and ra.first == rb.first and ra.slots == rb.slots and ra.x == rb.x and ra.y == rb.y then
-    if delta ~= 1 and delta ~= -1 then return nil end
-    local s = 1 - (1 - t) ^ glide_curve
-    local slot = rb.id - rb.first
-    r.id, r.edge, r.x, r.w = rb.id, rb.edge, rb.x, rb.w
-    r.y = rb.y + delta * ROW_PITCH * (1 - s)
-    local from = slot + delta -- (the place its text was at, in the list's slots)
-    if from < 0 or from >= rb.slots then -- (from beyond the window: the top row's top line, the bottom row's bottom line)
-      local top = rb.y - slot * ROW_PITCH
-      -- At the first/last page the arriving row is fully visible when
-      -- settled. Let its feather clear the row before handing off to that
-      -- opaque pose. At interior pages the end row keeps its feather.
-      local clear = rb.scrollable == 0 and s * ROW_EDGE or 0
-      if from < 0 then
-        at_row.fade = { top - clear, 0, top + ROW_EDGE - clear, 1 }
-      else
-        local bottom = top + (rb.slots - 1) * ROW_PITCH
-        at_row.fade = { bottom + ROW_EDGE + clear, 0, bottom + clear, 1 }
-      end
-    end
-    return at_row
-  end
-  if ra.x == rb.x and ra.y == rb.y and ra.w == rb.w then return nil end
-  r.id, r.edge = rb.id, rb.edge
-  r.x, r.y = ra.x + (rb.x - ra.x) * t, ra.y + (rb.y - ra.y) * t
-  r.w = round(ra.w + (rb.w - ra.w) * t)
-  return at_row
 end
 
 -- map_rooms: the map's rooms by MENU5's own draw from a camera: the game frame's own (the record's), or one of the phases between two (`at`'s:
@@ -2374,7 +2320,7 @@ for _, kind in ipairs({ "status", "chain", "gauges", "figure", "status_icons", "
                         "file_element", "menuf", "menuf_load", "map_rooms", "minimap" }) do
   local at = M.at[kind]
   rood.hud.claim(kind, function(e, d) return M.draw[kind](e, d) end, { flavour = "classic",
-    native_present = kind == "actor_word" or kind == "gauges" or kind == "menu_cursor",
+    native_present = kind == "actor_word" or kind == "gauges" or kind == "menu_cursor" or kind == "menu_command" or kind == "menu_row",
     at = at and function(a, b, t) return at(a, b, t) end })
 end
 

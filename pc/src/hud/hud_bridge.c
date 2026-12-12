@@ -526,14 +526,16 @@ extern int pc_dialogue_band_present_on(void) __attribute__((weak));
 extern void pc_dialogue_retarget(int, int, int, int) __attribute__((weak));
 extern int pc_frame_ui_add_ordered(const pc_ui_record*, int, int) __attribute__((weak));
 
-static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* cmd, int count)
+static u_long modulate(unsigned rgb);
+/* The pointing hand (a glide, ease-out) and the command title (a slide, a straight line): one sprite each, published with the tick and evaluated at each image. */
+static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* cmd, int count, int linear)
 {
     if (!pc_frame_ui_add_ordered || !&pc_hw_active || !pc_hw_active
         || !pc_present_menus_on || !pc_present_menus_on()
         || pc_classic_parity_on() || pc_classic_capturing()
         || (pc_photo_hide_hud && pc_photo_hide_hud()))
         return 0;
-    if (count != 1 || cmd->type != PC_HUD_CMD_SPRITE || cmd->align || !cmd->font || cmd->alpha < 0.99f)
+    if (count != 1 || cmd->type != PC_HUD_CMD_SPRITE || cmd->align || (!linear && (!cmd->font || cmd->alpha < 0.99f)))
         return 0;
     int anchor = pc_hud_classic_anchor ? pc_hud_classic_anchor() : f->anchor;
     if (cmd->edge == PC_HUD_ANCHOR_LEFT || cmd->edge == PC_HUD_ANCHOR_RIGHT)
@@ -544,14 +546,108 @@ static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* c
             .screen = vs_battle_menuState.currentMenu,
             .layer = slot_offset(f->kind, cmd->layer),
             .anchor = anchor < 0 ? f->anchor : anchor,
+            .linear = linear,
             .sprite = {
                 .x = cmd->x, .y = cmd->y, .w = cmd->w, .h = cmd->h,
                 .u = cmd->c, .v = cmd->d, .tex_w = cmd->w, .tex_h = cmd->h,
-                .tpage = cmd->a, .clut = cmd->b, .bgr = cmd->color & 0xffffff,
+                .tpage = cmd->a, .clut = cmd->b, .bgr = cmd->font ? cmd->color & 0xffffff : (unsigned)modulate(cmd->color),
+                .semi = cmd->alpha < 0.99f,
             },
         },
     };
     return pc_frame_ui_add_ordered(&record, shown_first, shown_end);
+}
+
+/* A menu row (the game's own emit of it: a gradient, a shadow, its glyphs) as a record: the cells of the items it made, slid by the presenter
+ * between the ticks. A row of anything else than flat or vertically shaded rectangles and sprites keeps the game's drawing. */
+static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cmd, int first, int end)
+{
+    if (!pc_frame_ui_add_ordered || !&pc_hw_active || !pc_hw_active
+        || !pc_present_menus_on || !pc_present_menus_on()
+        || pc_classic_parity_on() || pc_classic_capturing()
+        || (pc_photo_hide_hud && pc_photo_hide_hud()))
+        return 0;
+    pc_ui_record record = { .kind = PC_UI_MENU_ROW };
+    pc_ui_menu_row* row = &record.row;
+    int anchor = pc_hud_classic_anchor ? pc_hud_classic_anchor() : f->anchor;
+    if (cmd->edge == PC_HUD_ANCHOR_LEFT || cmd->edge == PC_HUD_ANCHOR_RIGHT)
+        anchor = cmd->edge;
+    row->key = f->menu_id;
+    row->scroll = f->menu_scroll, row->first = f->menu_first, row->slots = f->menu_slots;
+    row->x = f->x, row->y = f->y, row->scrollable = f->menu_item[5];
+    {   /* The row at the game frame before: only a row that moves (its place, or its list's scroll) is slid by the presenter; one that holds is the game's own drawing,
+         * as it was (its gradient and its blink step at the game's rate). */
+        static struct { unsigned serial; int x, y, scroll; } last[40] HUD_HOST;
+        const unsigned serial = pc_frame_serial();
+        if (f->menu_id >= 0 && f->menu_id < 40) {
+            if (last[f->menu_id].serial && last[f->menu_id].serial + 1 == serial)
+                row->has_prev = 1, row->prev_x = last[f->menu_id].x, row->prev_y = last[f->menu_id].y, row->prev_scroll = last[f->menu_id].scroll;
+            last[f->menu_id].serial = serial, last[f->menu_id].x = row->x, last[f->menu_id].y = row->y, last[f->menu_id].scroll = row->scroll;
+        }
+        if (!row->has_prev || (row->prev_x == row->x && row->prev_y == row->y && row->prev_scroll == row->scroll))
+            return 0;
+    }
+    row->anchor = anchor < 0 ? f->anchor : anchor;
+    unsigned mode = 0;
+    for (int i = first; i < end; ++i) {
+        const pc_item* it = pc_frame_item(i);
+        if (it->kind == PC_ITEM_NONE)
+            continue;
+        if (it->kind == PC_ITEM_MODE_SET) {
+            mode = it->mode;
+            continue;
+        }
+        if (row->count >= PC_UI_ROW_CELLS) return 0;
+        if (it->has_sub) return 0;
+        if (it->flags & PC_ITEM_WINDOW) return 0;
+        if (it->flags & PC_ITEM_WIRE) return 0;
+        const unsigned page = (it->mode == PC_ITEM_INHERIT ? mode : it->mode) & 0x9ff;
+        const unsigned rgb = it->rgb[0][0] | it->rgb[0][1] << 8 | it->rgb[0][2] << 16;
+        pc_ui_cell* c = &row->cell[row->count];
+        if (it->kind == PC_ITEM_TILE) {
+            *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .tpage = page, .bgr = rgb,
+                .untextured = 1, .right_bgr = rgb, .bottom_bgr = rgb, .semi = (it->flags & PC_ITEM_SEMI) != 0 };
+        } else if (it->kind == PC_ITEM_SPRITE) {
+            *c = (pc_ui_cell) { .glyph = it->w == 12 && it->h == 12 && (it->clut & 0xffc0) == 0x3780, .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .u = it->u[0], .v = it->v[0],
+                .tex_w = it->w, .tex_h = it->h, .tpage = page, .clut = it->clut, .bgr = rgb,
+                .raw = (it->flags & PC_ITEM_RAW) ? 1 : 0, .semi = (it->flags & PC_ITEM_SEMI) != 0 };
+        } else if (it->kind == PC_ITEM_POLY && it->verts == 4 && !(it->flags & PC_ITEM_TEXTURED)
+            && it->x[0] == it->x[2] && it->x[1] == it->x[3] && it->y[0] == it->y[1] && it->y[2] == it->y[3]) {
+            const unsigned right = it->rgb[1][0] | it->rgb[1][1] << 8 | it->rgb[1][2] << 16;
+            const unsigned low = it->rgb[2][0] | it->rgb[2][1] << 8 | it->rgb[2][2] << 16;
+            const unsigned low_right = it->rgb[3][0] | it->rgb[3][1] << 8 | it->rgb[3][2] << 16;
+            const int shaded = (it->flags & PC_ITEM_SHADED) != 0;
+            if (shaded && right != rgb && low == rgb && low_right == right) /* (left to right: a row's gradient) */
+                *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->x[1] - it->x[0], .h = it->y[2] - it->y[0], .tpage = page,
+                    .bgr = rgb, .right_bgr = right, .untextured = 1, .semi = (it->flags & PC_ITEM_SEMI) != 0 };
+            else if (!shaded || (right == rgb && low_right == low))
+                *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->x[1] - it->x[0], .h = it->y[2] - it->y[0], .tpage = page,
+                    .bgr = rgb, .right_bgr = rgb, .bottom_bgr = shaded ? low : rgb, .vertical = 1,
+                    .untextured = 1, .semi = (it->flags & PC_ITEM_SEMI) != 0 };
+            else return 0;
+        } else {
+            return 0;
+        }
+        c->opacity = (it->flags & PC_ITEM_OPACITY) ? it->opacity : 0;
+        if (it->flags & PC_ITEM_FADE)
+            c->has_fade = 1, c->fade_y[0] = it->fade_y[0], c->fade_y[1] = it->fade_y[1], c->fade_a[0] = it->fade_a[0] / 255.0f, c->fade_a[1] = it->fade_a[1] / 255.0f;
+        ++row->count;
+    }
+    for (int i = 0, line = 0; i < row->count; ++i) { /* (a glyph's advance: to the next one's place on its line; the text runs: a new line or a step back) */
+        pc_ui_cell* c = &row->cell[i];
+        if (!c->glyph)
+            continue;
+        const pc_ui_cell* next = NULL;
+        for (int j = i + 1; j < row->count && !next; ++j)
+            next = row->cell[j].glyph ? &row->cell[j] : NULL;
+        const int step = next && next->y == c->y ? (int)(next->x - c->x) : 0;
+        const int id = (int)(c->v / 12) * 21 + (int)(c->u / 12); /* (the font's cell: the game's glyph + its bank's 189) */
+        c->advance = id < 3 * 189 ? vs_battle_characterWidths[id] : 8; /* (its width: the gap to the next glyph, a space, is the layout's) */
+        if (next && (next->y != c->y || step <= 0))
+            ++line;
+        c->line = line;
+    }
+    return row->count && pc_frame_ui_add_ordered(&record, first, end);
 }
 
 static int phase_kind_on(int kind)
@@ -710,7 +806,8 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
             && pc_dialogue_retarget)
             pc_dialogue_retarget(items_first, items_end, shown_first, shown_end);
         const int published = kind != PC_HUD_DAMAGE && pc_hud_classic_native_present && pc_hud_classic_native_present(kind)
-            && (kind == PC_HUD_MENU_CURSOR ? publish_menu_hand(f, cmds, count)
+            && (kind == PC_HUD_MENU_ROW ? publish_menu_row(f, cmds, shown_first, shown_end)
+                : kind == PC_HUD_MENU_CURSOR || kind == PC_HUD_MENU_COMMAND ? publish_menu_hand(f, cmds, count, kind == PC_HUD_MENU_COMMAND)
                                            : publish_native_ui(f, shown_first, shown_end));
         if (!published && !native_cmd)
             classic_phases(kind, f->anchor, f->box_id);
@@ -922,6 +1019,7 @@ void pc_hud_target_marker(void* record, void* first, void* end)
 /* The field's command list (MAGIC .. QUICK MANUAL, currentMenu 0: vs_menu_frameworkUpdateMainMenuSelection, BATTLE's hand): only its hand is a
  * claim (the T2 glide); its rows and title are the game's own. */
 #define COMMAND_LIST_SCREEN 1u
+#define CLOSING_LIST_SCREEN (1u << 31) /* currentMenu 0x1F: the command list slides out and the framework (vs_menu_frameworkUpdateMenuOverlay) draws its rows */
 #define BATTLE_CURSOR_SCREENS (COMMAND_LIST_SCREEN | 1u << 3 | 1u << 7 | 1u << 8 | 1u << 12 | 1u << 13)
 static const unsigned short PANEL_SCREENS[PC_HUD_KINDS - PC_HUD_ITEMS_CATEGORY] = {
     [PC_HUD_ITEMS_CATEGORY - PC_HUD_ITEMS_CATEGORY] = 1u << 4 | 1u << 12 | 1u << 14, /* (14: MENUD's copy, 234.c) */
@@ -958,10 +1056,13 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
     /* Only the screens the gate tours (MENU_TOURED_SCREENS): every other MAINMENU screen keeps the game's own
      * drawing (no element, no claim) until its tour is green (the Quick Manual crashed with Lua's rows). */
     unsigned screens = MENU_TOURED_SCREENS;
-    if (kind == PC_HUD_MENU_CURSOR || kind == PC_HUD_MENU_BACKGROUND || kind == PC_HUD_MENU_ROW)
+    if (kind == PC_HUD_MENU_CURSOR || kind == PC_HUD_MENU_BACKGROUND || kind == PC_HUD_MENU_ROW || kind == PC_HUD_MENU_COMMAND)
         screens |= COMMAND_LIST_SCREEN;
+    if (kind == PC_HUD_MENU_ROW || kind == PC_HUD_MENU_COMMAND)
+        screens |= CLOSING_LIST_SCREEN;
     unsigned screen = vs_battle_menuState.currentMenu & 0x3F;
-    if (screen > 31 || !(screens & (1u << screen)))
+    const int closing = screen == 0x3F && (kind == PC_HUD_MENU_ROW || kind == PC_HUD_MENU_COMMAND); /* (the list's last ticks as it leaves) */
+    if (!closing && (screen > 31 || !(screens & (1u << screen))))
         return;
     /* The Items screen's own panels (piece 2): each on the screens whose tour covers it in every state (PANEL_SCREENS);
      * elsewhere the game draws it (items0.h / items1.h are MENUB's too; C48.c's panels are MENU4's, MENUC's, MENUD's). */
@@ -1286,18 +1387,8 @@ static void menu_row_packets(const pc_hud_classic_cmd* c, int shadowed)
         vs_scratch.frontOt = &menu_shadow[2];
         menu_shadowed = 1;
     }
-    int first = pc_frame_count();
     pc_mainmenu_render_row(&item);
     vs_scratch.frontOt = slot;
-    if (c->sub[0] != 0 || c->sub[1] != 0) {
-        /* Move the plate, its shadow, and the glyph run by the same fraction. */
-        for (int i = first; i < pc_frame_count(); ++i) {
-            pc_item* part = pc_frame_item(i);
-            part->has_sub = 1;
-            for (int k = 0; k < 3; ++k)
-                part->sub[k] += c->sub[k];
-        }
-    }
 }
 
 /* Our Option pages' value text and gauge by classic_options.c's own draws (the labels' slot: vs_scratch.frontOt + 8,

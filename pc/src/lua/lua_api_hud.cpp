@@ -954,11 +954,6 @@ int api_menu_row(lua_State* L)
     pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_MENU_ROW);
     if (k) {
         k->x = pixel(x), k->y = pixel(y), k->w = w, k->a = set;
-        if (phase_pass) {
-            k->x = (int)std::floor(x), k->y = (int)std::floor(y);
-            k->sub[0] = x - (float)k->x;
-            k->sub[1] = k->sub[2] = y - (float)k->y;
-        }
     }
     lua_pushboolean(L, k != nullptr);
     return 1;

@@ -33,7 +33,7 @@ struct Score {
     std::string hits = "[]";
 } m;
 pc_ui_score model;
-pc_ui_score_viewer_model viewer_model = {0, -1};
+pc_ui_score_viewer_model viewer_model = {0, -1, 0, {}, 0, 0, 0, 0, 0}; /* (every field: the probes build with -Werror=missing-field-initializers) */
 
 void push(int kind, int a = 0, int b = 0, int c = 0)
 {

@@ -6344,7 +6344,7 @@ int pc_hw_present_world_now(void) { PC_HW_METER(present_world); return pc_hw_act
 static int ui_record_has_submission_position(const pc_ui_record* ui)
 {
     return ui->kind == PC_HUD_GAUGES || ui->kind == PC_HUD_FIGURE || ui->kind == PC_HUD_DAMAGE || ui->kind == PC_HUD_ACTOR_WORD
-        || ui->kind == PC_UI_MENU_HAND
+        || ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
         || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW);
 }
 
@@ -8256,7 +8256,7 @@ static void ui_cell(const pc_ui_cell* cell)
     static const int order[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
     const pc_hw_tri_decision decision = { .action = PC_HW_TRI_DRAW, .ui = 1 };
     int rgb[9];
-    const int code = cell->untextured ? 0x38 : 0x2c | cell->raw | (cell->semi << 1);
+    const int code = cell->untextured ? 0x38 | (cell->semi << 1) : 0x2c | cell->raw | (cell->semi << 1);
     const unsigned left = cell->bgr, right = cell->untextured ? cell->right_bgr : left;
     for (int tri = 0; tri < 2; tri++) {
         int xy[6], uv[6];
@@ -8267,7 +8267,7 @@ static void ui_cell(const pc_ui_cell* cell)
                 xy[2 * i + k] = (int)corners[corner][k];
                 uv[2 * i + k] = texels[corner][k];
             }
-            const unsigned bgr = corner & 1 ? right : left;
+            const unsigned bgr = cell->vertical ? (corner < 2 ? left : cell->bottom_bgr) : corner & 1 ? right : left;
             for (int k = 0; k < 3; ++k)
                 rgb[3 * i + k] = (bgr >> (k * 8)) & 255;
         }
@@ -8445,6 +8445,39 @@ static void dialogue_header(const pc_ui_dialogue* header)
     primitive_narrowed = 1;
 }
 
+/* The text pieces just put in text_pieces[0..count) laid out and emitted (pieces: their infos; quads: room for count). */
+static void emit_text_run(pc_ui_text_piece_info* pieces, pc_ui_text_quad* quads, int count, float shift_x, float shift_y)
+{
+    const uint32_t saved_tag = triangle_tag;
+    text_emitting = 1;
+    if (pc_ui_text_layout_on(pc_hw_scale) && pc_ui_upscale_draw_factor()) {
+        triangle_tag = PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL;
+        pc_ui_text_composed_run = 1;
+        {
+            static const int everywhere[4] = { -4096, -4096, 8192, 8192 };
+            int overlap;
+            const recorded_op* recorded = recording_op(&recordings[newest], everywhere, 0, &overlap); /* (the report's frame: the newest, as a redraw) */
+            pc_ui_text_report_shift = recorded ? (float)(recorded->clip[0] - shown_rect[0]) : 0.0f;
+        }
+        pc_ui_text_layout_run(renderer_view(), pieces, count, pc_hw_scale, PC_UI_DRAW_SETTING(layout, pc_ui_text_layout), quads);
+        pc_ui_text_composed_run = 0;
+    } else {
+        triangle_tag = 0;
+        for (int i = 0; i < count; i++)
+            quads[i] = (pc_ui_text_quad){ .image = -1 };
+    }
+    for (int i = 0; i < count; i++) { /* (a slide lays the string out where it rests, then moves it whole: its gaps are the layout's own at any place) */
+        quads[i].x += shift_x, quads[i].y += shift_y;
+        text_pieces[i].info.x += shift_x, text_pieces[i].info.y += shift_y;
+    }
+    text_emit(count, quads);
+    text_emitting = 0;
+    triangle_tag = saved_tag;
+    primitive_narrowed = has_exact = 1;
+    primitive_anchor = 0;
+    primitive_opacity = 256;
+}
+
 static void dialogue_text_draw(const pc_ui_dialogue* a, const pc_ui_dialogue* b, float t)
 {
     static pc_ui_text_piece_info pieces[PC_UI_DIALOGUE_GLYPHS];
@@ -8484,30 +8517,7 @@ static void dialogue_text_draw(const pc_ui_dialogue* a, const pc_ui_dialogue* b,
             .sprite = !run->text.fixed
         };
     }
-    const uint32_t saved_tag = triangle_tag;
-    text_emitting = 1;
-    if (pc_ui_text_layout_on(pc_hw_scale) && pc_ui_upscale_draw_factor()) {
-        triangle_tag = PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL;
-        pc_ui_text_composed_run = 1;
-        {
-            static const int everywhere[4] = { -4096, -4096, 8192, 8192 };
-            int overlap;
-            const recorded_op* recorded = recording_op(&recordings[newest], everywhere, 0, &overlap); /* (the report's frame: the newest, as a redraw) */
-            pc_ui_text_report_shift = recorded ? (float)(recorded->clip[0] - shown_rect[0]) : 0.0f;
-        }
-        pc_ui_text_layout_run(renderer_view(), pieces, count, pc_hw_scale, PC_UI_DRAW_SETTING(layout, pc_ui_text_layout), quads);
-        pc_ui_text_composed_run = 0;
-    } else {
-        triangle_tag = 0;
-        for (int i = 0; i < count; i++)
-            quads[i] = (pc_ui_text_quad){ .image = -1 };
-    }
-    text_emit(count, quads);
-    text_emitting = 0;
-    triangle_tag = saved_tag;
-    primitive_narrowed = has_exact = 1;
-    primitive_anchor = 0;
-    primitive_opacity = 256;
+    emit_text_run(pieces, quads, count, 0, 0);
 }
 
 extern float pc_ui_glide_curve, pc_ui_glide_max;
@@ -8522,11 +8532,11 @@ static void draw_menu_hand(const pc_ui_menu_hand* hand, const recording* prior, 
             if (record->kind != PC_UI_MENU_HAND)
                 continue;
             const pc_ui_menu_hand* before = &record->hand;
-            if (before->screen != hand->screen || before->anchor != hand->anchor || before->layer != hand->layer)
+            if ((!hand->linear && before->screen != hand->screen) || before->anchor != hand->anchor || before->layer != hand->layer || before->linear != hand->linear)
                 continue;
             const float dx = sprite.x - before->sprite.x, dy = sprite.y - before->sprite.y;
-            if (dx * dx + dy * dy <= max * max) {
-                const float left = powf(1 - time, PC_UI_DRAW_SETTING(glide_curve, pc_ui_glide_curve));
+            if (dx * dx + dy * dy <= max * max && before->sprite.w == sprite.w && before->sprite.h == sprite.h) {
+                const float left = hand->linear ? 1 - time : powf(1 - time, PC_UI_DRAW_SETTING(glide_curve, pc_ui_glide_curve));
                 sprite.x -= dx * left;
                 sprite.y -= dy * left;
             }
@@ -8534,11 +8544,100 @@ static void draw_menu_hand(const pc_ui_menu_hand* hand, const recording* prior, 
         }
     }
     const float scale = pc_view_k(narrowing);
-    const float origin = hand->anchor == PC_HUD_ANCHOR_LEFT ? 0
+    const float origin = !layout_enabled() ? shown_rect[2] * 0.5f /* (the widescreen layout off: the screen compresses about its centre, a screen edge is not held) */
+        : hand->anchor == PC_HUD_ANCHOR_LEFT ? 0
         : hand->anchor == PC_HUD_ANCHOR_RIGHT ? shown_rect[2] : shown_rect[2] * 0.5f;
     sprite.x = origin + (sprite.x - origin) * scale;
     sprite.w *= scale;
     ui_cell(&sprite);
+}
+
+/* A menu row: its cells, each a straight line between the places they had at the row's key's last tick and this one's (a row that is new, or
+ * whose cells are not the same ones, or that jumped farther than the hand's glide may, is at its tick's place). */
+static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, float time, int narrowing)
+{
+    (void)prior;
+    float lift_x = 0, lift_y = 0, fade[4] = { 0 }; /* where the row's cells lie before this game frame's place (the straight line to it), and, for a list scrolled a place, the feather on the row that comes in at the list's end (two lines, two opacities) */
+    int fading = 0;
+    const int delta = row->scroll - row->prev_scroll;
+    if (delta && row->slots > 0 && (delta == 1 || delta == -1) && row->prev_x == row->x && row->prev_y == row->y) {
+        /* a list that scrolled a place: its rows' text came a place on at once; slide it from the place it was at (the hand's ease-out) */
+        const float s = 1 - powf(1 - time, PC_UI_DRAW_SETTING(glide_curve, pc_ui_glide_curve));
+        const int slot = row->key - row->first, from = slot + delta;
+        const float top = row->y - slot * 16.0f;
+        lift_y = delta * 16.0f * (1 - s);
+        if (from < 0 || from >= row->slots) { /* (from beyond the window: the top row's top line, the bottom row's bottom line) */
+            const float clear = row->scrollable == 0 ? s * 12.0f : 0.0f; /* (at the first and last page it is fully visible when settled) */
+            fading = 1;
+            if (from < 0)
+                fade[0] = top - clear, fade[1] = 0, fade[2] = top + 12 - clear, fade[3] = 1;
+            else {
+                const float bottom = top + (row->slots - 1) * 16.0f;
+                fade[0] = bottom + 12 + clear, fade[1] = 0, fade[2] = bottom + clear, fade[3] = 1;
+            }
+        }
+    } else if (!delta) {
+        const float dx = (float)(row->prev_x - row->x), dy = (float)(row->prev_y - row->y), max = PC_UI_DRAW_SETTING(glide_max, pc_ui_glide_max);
+        if (dx * dx + dy * dy <= max * max)
+            lift_x = dx * (1 - time), lift_y = dy * (1 - time); /* (a slide: the straight line from where it was) */
+    }
+    /* (the text moves in whole pixels of the target, so the gaps inside a string are the same on every image: the slide's step is snapped, the cells' own places are the game's) */
+    if (pc_hw_scale > 0)
+        lift_x = roundf(lift_x * pc_hw_scale) / pc_hw_scale, lift_y = roundf(lift_y * pc_hw_scale) / pc_hw_scale;
+    const float scale = pc_view_k(narrowing);
+    const float origin = !layout_enabled() ? shown_rect[2] * 0.5f /* (the widescreen layout off: the screen compresses about its centre, a screen edge is not held) */
+        : row->anchor == PC_HUD_ANCHOR_LEFT ? 0
+        : row->anchor == PC_HUD_ANCHOR_RIGHT ? shown_rect[2] : shown_rect[2] * 0.5f;
+    static pc_ui_text_piece_info pieces[PC_UI_ROW_CELLS];
+    static pc_ui_text_quad quads[PC_UI_ROW_CELLS];
+    int glyphs = 0;
+    for (int step = 0; step < 3 * row->count; ++step) { /* (the bars first, then the sprites on them (icons, digits), then the text, its glyphs last made first as the game's packets run) */
+        const int pass = step / row->count, at = step % row->count, i = pass == 2 ? row->count - 1 - at : at;
+        const pc_ui_cell* const given = &row->cell[i];
+        if (pass != (given->glyph ? 2 : given->untextured ? 0 : 1))
+            continue;
+        pc_ui_cell cell = *given;
+        cell.x += lift_x, cell.y += lift_y;
+        if (cell.glyph) { /* (the text goes through the typography, as the dialogue's does, in the row's own order) */
+            const pc_ui_text_piece_info info = {
+                .x = shown_rect[0] + cell.x - lift_x, .y = shown_rect[1] + cell.y - lift_y, .k = 1,
+                .u = cell.u, .v = cell.v, .h = 12, .tpage = 0x2d, .clut = cell.clut,
+                .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] },
+                .string = (unsigned)cell.line + 1, .advance = cell.advance
+            };
+            pieces[glyphs] = info;
+            text_pieces[glyphs] = (text_piece){ .info = info, .order = primitive_order, .rgb = cell.bgr,
+                .code = 0x64 | (cell.semi ? 2 : 0), .is_2d = 1, .anchor = row->anchor, .opacity = cell.opacity ? cell.opacity : 256, .sprite = 1 };
+            if (fading)
+                text_pieces[glyphs].edge_fade = 1, text_pieces[glyphs].edge_y[0] = shown_rect[1] + fade[0], text_pieces[glyphs].edge_y[1] = shown_rect[1] + fade[2],
+                    text_pieces[glyphs].edge_a[0] = fade[1], text_pieces[glyphs].edge_a[1] = fade[3];
+            else if (cell.has_fade)
+                text_pieces[glyphs].edge_fade = 1, text_pieces[glyphs].edge_y[0] = shown_rect[1] + cell.fade_y[0] + lift_y, text_pieces[glyphs].edge_y[1] = shown_rect[1] + cell.fade_y[1] + lift_y,
+                    text_pieces[glyphs].edge_a[0] = cell.fade_a[0], text_pieces[glyphs].edge_a[1] = cell.fade_a[1];
+            ++glyphs;
+            continue;
+        }
+        primitive_opacity = cell.opacity ? cell.opacity : 256;
+        primitive_edge_fade = fading || cell.has_fade;
+        if (fading)
+            edge_fade_y[0] = shown_rect[1] + fade[0], edge_fade_y[1] = shown_rect[1] + fade[2], edge_fade_a[0] = fade[1], edge_fade_a[1] = fade[3];
+        else if (cell.has_fade)
+            edge_fade_y[0] = shown_rect[1] + cell.fade_y[0] + lift_y, edge_fade_y[1] = shown_rect[1] + cell.fade_y[1] + lift_y, edge_fade_a[0] = cell.fade_a[0], edge_fade_a[1] = cell.fade_a[1];
+        /* (a bar that reaches an edge of the 4:3 screen from a tenth of it away is stretched to the view's edge, as the game's own is: its far end stays at the edge, the near one compresses) */
+        const float edge = shown_rect[2], reach = shown_rect[2] / 10, near = cell.x, far = cell.x + cell.w;
+        const int extend = cell.untextured || cell.w >= reach ? (far >= edge - 1 && near > 1 && edge - near >= reach ? 1 : near <= 1 && far < edge - 1 && far >= reach ? -1 : 0) : 0;
+        cell.x = origin + (cell.x - origin) * scale;
+        cell.w *= scale;
+        if (extend > 0)
+            cell.w = edge - cell.x;
+        else if (extend < 0)
+            cell.w += cell.x, cell.x = 0;
+        ui_cell(&cell);
+    }
+    primitive_edge_fade = 0;
+    primitive_opacity = 256;
+    if (glyphs)
+        emit_text_run(pieces, quads, glyphs, lift_x, lift_y);
 }
 
 static int continues_dialogue(const pc_ui_record* a, const pc_ui_record* b)
@@ -8868,6 +8967,10 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
         }
         if (item->kind == PC_UI_MENU_HAND) {
             draw_menu_hand(&item->hand, prior, ordered_time, shown->narrowing);
+            continue;
+        }
+        if (item->kind == PC_UI_MENU_ROW) {
+            draw_menu_row(&item->row, prior, ordered_time, shown->narrowing);
             continue;
         }
         if (item->kind >= PC_UI_DIALOGUE_TEXT) {

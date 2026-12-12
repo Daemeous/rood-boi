@@ -17,6 +17,11 @@ typedef struct {
     int raw, semi;
     int untextured;
     unsigned right_bgr;
+    unsigned bottom_bgr; /* untextured: the colour of the bottom edge (a row's gradient runs top to bottom); 0 with vertical 0 */
+    int vertical;
+    int opacity, has_fade; /* the game's own: how opaque it draws (0: 256) and whether its opacity runs between two lines (draw pixels) */
+    float fade_y[2], fade_a[2]; /* (opacities 0..1) */
+    int glyph, advance, line; /* a font glyph of a text run (typography lays it out, not the cell: draw_menu_row): its advance and the run's number in the row */
 } pc_ui_cell;
 
 typedef struct {
@@ -38,7 +43,7 @@ enum { PC_UI_GAUGE_CELLS = 64, PC_UI_WORD_CELLS = 4, PC_UI_DAMAGE_CELLS = 12, PC
 
 enum {
     PC_UI_DIALOGUE_TEXT = 1024, PC_UI_DIALOGUE_FACE, PC_UI_DIALOGUE_SHADOW,
-    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_DIALOGUE_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU
+    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_DIALOGUE_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU, PC_UI_MENU_ROW
 };
 enum { PC_UI_DIALOGUE_GLYPHS = 256, PC_UI_DIALOGUE_ART = 512 };
 
@@ -76,7 +81,17 @@ typedef struct {
 typedef struct {
     pc_ui_cell sprite;
     int screen, layer, anchor;
+    int linear; /* a sprite the game slides at a steady pace (the command title): its place is a straight line between the ticks', not the hand's ease-out */
 } pc_ui_menu_hand;
+
+/* A menu row's drawing (the cells its items made), slid as a whole: each cell a straight line between the ticks' places of the row with the same key. */
+enum { PC_UI_ROW_CELLS = 48 };
+typedef struct {
+    int key, anchor, count;
+    int has_prev, prev_x, prev_y, prev_scroll; /* where the row was at the game frame before (a row that does not move is not a record at all: the game draws it) */
+    int scroll, first, slots, x, y, scrollable; /* a list that scrolls: the game keeps its top row (scroll) and rewrites each row's text a place on at once */
+    pc_ui_cell cell[PC_UI_ROW_CELLS];
+} pc_ui_menu_row;
 
 enum { PC_UI_TITLE_LABELS = 10 };
 typedef struct {
@@ -105,6 +120,7 @@ typedef struct {
         pc_ui_figure figure;
         pc_ui_dialogue dialogue;
         pc_ui_menu_hand hand;
+        pc_ui_menu_row row;
         pc_ui_title_menu title;
     };
     int actor;
