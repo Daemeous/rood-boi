@@ -97,7 +97,7 @@ try:
     game.pause()
     game.mark()
     game.rewind()
-    masks = [{"path": "randIndex"}, {"path": "vs_scratch.unk0"},
+    masks = [{"path": "randIndex"}, {"path": "vs_scratch.nextPrim"},
              {"path": "vs_render_legacyPrimitiveBuffers[0]", "deref": True, "size": 0x20000}, {"path": "heapA", "size": 8}]
     assert game.digest("record", ticks=10, masks=masks)["error"] == 0
     game.run(2)

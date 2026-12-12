@@ -4538,7 +4538,7 @@ POINTER = 8  # a host pointer (the 64-bit build's)
 def state_masks(g):
     """What a state proof leaves out: the packet pointer, the frame's primitive buffers and ordering tables, the host
     clock, packet_masks'."""
-    masks = [{"path": "vs_scratch", "size": POINTER}]  # vs_scratch.unk0, the packet pointer
+    masks = [{"path": "vs_scratch", "size": POINTER}]  # vs_scratch.nextPrim, the packet pointer
     for name, size in (("vs_render_legacyPrimitiveBuffers", 0x20000), ("vs_render_legacyOrderingTables", 0x822 * 4)):  # the frame's two of each
         for i in range(2):
             masks.append({"path": f"{name}[{i}]", "deref": True, "size": size})

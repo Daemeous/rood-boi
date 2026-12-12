@@ -130,7 +130,8 @@ paths = []
 [[long]]
 # 180 s: every room's emissive glows and generated window lights
 suites = ["emissive_catalog"]
-paths = ["pc/assets/emissive/*", "pc/tools/generate_lighting.py", "lighting/default/generated/*"]
+paths = ["pc/assets/emissive/*", "pc/tools/generate_lighting.py", "pc/tools/fixture_lib.py", "pc/tools/outdoor.py",
+         "lighting/default/generated/*"]
 
 [[long]]
 # the story viewer: every chapter's scenes (900 s budget)
@@ -609,7 +610,7 @@ suites = ["light_actors_smoke", "fixture_lighting_smoke", "lighting_presets_smok
 paths = ["lighting/*", "pc/tools/lighting_*.py", "pc/tools/generate_lighting.py", "pc/tools/fixture_*.py",
          "pc/tools/estimate_lights.py", "pc/tools/outdoor.py"]
 suites = ["lighting_lint", "fixture_lighting_smoke", "light_actors_smoke", "sky_smoke", "atmosphere_smoke",
-          "glow_stability_smoke", "save_point_glow_smoke", "room_browser_smoke", "ctest"]
+          "glow_stability_smoke", "save_point_glow_smoke", "room_browser_smoke", "emissive_catalog", "ctest"]
 
 [[rule]]
 paths = ["pc/src/lighting_quality.*"]
