@@ -211,9 +211,21 @@ bool theme_parse(const char* text, Theme& t, std::string* error)
         {"confirm_fade", &t.confirm_fade, 0, 5}, {"map_chrome_fade", &t.map_chrome_fade, 0, 5},
         {"data_load_fade", &t.data_load_fade, 0, 5},
         {"manual_edge_fade", &t.manual_edge_fade, 0, 5}};
+    MapLook& ml = t.map;
+    const Num map[] = {
+        {"grid_step", &ml.grid_step, 8, 2000}, {"grid_alpha", &ml.grid_alpha, 0, 1},
+        {"glow_width", &ml.glow_width, 0, 64}, {"glow_alpha", &ml.glow_alpha, 0, 1},
+        {"outline_width", &ml.outline_width, 0, 64}, {"line_width", &ml.line_width, 0, 64},
+        {"line_alpha", &ml.line_alpha, 0, 1}, {"cross_size", &ml.cross_size, 0, 64},
+        {"cross_width", &ml.cross_width, 0, 64}, {"lock_dot", &ml.lock_dot, 0, 64},
+        {"ring_size", &ml.ring_size, 0, 64}, {"ring_grow", &ml.ring_grow, 0, 64},
+        {"ring_width", &ml.ring_width, 0, 64}, {"tag_size", &ml.tag_size, 4, 96},
+        {"label_size", &ml.label_size, 4, 96}, {"plate_alpha", &ml.plate_alpha, 0, 1},
+        {"label_plate_alpha", &ml.label_plate_alpha, 0, 1}};
     struct Group { const char* name; const Num* nums; size_t count; const char* expected; };
     const Group groups[] = {{"sizes", nums, sizeof nums / sizeof nums[0], "a number"},
-        {"motion", times, sizeof times / sizeof times[0], "seconds"}};
+        {"motion", times, sizeof times / sizeof times[0], "seconds"},
+        {"map", map, sizeof map / sizeof map[0], "a number"}};
     for (const Group& g : groups)
         if (const prefab::Json* obj = root.get(g.name))
             for (size_t i = 0; i < g.count; ++i)
@@ -536,6 +548,19 @@ void theme_json(std::string& j)
     hex("rule2", t.rule2, false);
     hex("dim", t.dim, false);
     hex("ash", t.ash, false);
+    const MapLook& ml = t.map;
+    char mb[512];
+    std::snprintf(mb, sizeof mb,
+        ",\"map\":{\"grid_step\":%g,\"grid_alpha\":%g,\"glow_width\":%g,\"glow_alpha\":%g,\"outline_width\":%g,"
+        "\"line_width\":%g,\"line_alpha\":%g,\"cross_size\":%g,\"cross_width\":%g,\"lock_dot\":%g,\"ring_size\":%g,"
+        "\"ring_grow\":%g,\"ring_width\":%g,\"tag_size\":%g,\"label_size\":%g,\"plate_alpha\":%g,"
+        "\"label_plate_alpha\":%g}",
+        (double)ml.grid_step, (double)ml.grid_alpha, (double)ml.glow_width, (double)ml.glow_alpha,
+        (double)ml.outline_width, (double)ml.line_width, (double)ml.line_alpha, (double)ml.cross_size,
+        (double)ml.cross_width, (double)ml.lock_dot, (double)ml.ring_size, (double)ml.ring_grow,
+        (double)ml.ring_width, (double)ml.tag_size, (double)ml.label_size, (double)ml.plate_alpha,
+        (double)ml.label_plate_alpha);
+    j += mb;
     static const char* const KINDS[PC_UI_MODEL_KINDS] = {"ashley", "bestiary"};
     j += ",\"model\":{";
     for (int k = 0; k < PC_UI_MODEL_KINDS; ++k) {

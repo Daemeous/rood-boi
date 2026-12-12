@@ -21,6 +21,8 @@
 //     commands state 5).
 //   - Motion: between two game frames the camera and the vertices are a
 //     straight line between the last two sets (interp_ui_map; between_t).
+//   - Look: the grid, line widths and glow, marker, ring and label sizes and
+//     the plates' alphas are theme.json's "map" block (ui_theme.h MapLook).
 //
 // Game screen to layout: x = W/2 + 3 (sx - 160), y = 3 sy (the Map frame's
 // mapping, ui_map_draw.cpp), with the projection's x unnarrowed (square in
@@ -31,6 +33,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -53,6 +56,7 @@ struct NativeStats {
     float rect[4] = {0, 0, 0, 0};
     int serial = 0, rooms = 0, rooms_drawn = 0, faces = 0, lines = 0, labels = 0;
     double between = -1; // the moment drawn between the last two sets (0..1), or -1: the last set's own
+    unsigned projected = 0, reused = 0; // draws that projected the set, draws that reused the last projection
     struct Mark {
         int room, kind, tags;
         float x, y;
@@ -80,9 +84,10 @@ void map_native_json(std::string& out)
     char buf[256];
     std::snprintf(buf, sizeof buf,
         ",\"native\":{\"drawn\":%s,\"rect\":[%g,%g,%g,%g],\"serial\":%d,\"rooms\":%d,\"rooms_drawn\":%d,\"faces\":%d,"
-        "\"lines\":%d,\"labels\":%d,\"between\":%.3f,\"marks\":[",
+        "\"lines\":%d,\"labels\":%d,\"between\":%.3f,\"projected\":%u,\"reused\":%u,\"marks\":[",
         stats.ever && now - stats.vsync <= 2 ? "true" : "false", stats.rect[0], stats.rect[1], stats.rect[2],
-        stats.rect[3], stats.serial, stats.rooms, stats.rooms_drawn, stats.faces, stats.lines, stats.labels, stats.between);
+        stats.rect[3], stats.serial, stats.rooms, stats.rooms_drawn, stats.faces, stats.lines, stats.labels, stats.between,
+        stats.projected, stats.reused);
     out += buf;
     for (size_t i = 0; i < stats.marks.size(); ++i) {
         const NativeStats::Mark& m = stats.marks[i];
@@ -197,6 +202,33 @@ struct Prim {
     int index; // into faces or lines
 };
 
+// The last projection (draw_map_native): the projected vertices, the rooms
+// drawn and the primitives back to front, for the set `serial` at that framing.
+struct Projection {
+    bool valid = false;
+    int serial = -1, rooms_drawn = 0;
+    float W = 0, dx = 0, dy = 0;
+    std::vector<Projected> pv;
+    std::vector<char> room_on;
+    std::vector<Prim> prims;
+} proj;
+
+// Two sets that project to the same picture: the same camera and the same vertices.
+bool same_picture(const pc_ui_map_geometry& a, const pc_ui_map_geometry& b)
+{
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j)
+            if (a.rot[i][j] != b.rot[i][j])
+                return false;
+        if (a.t[i] != b.t[i])
+            return false;
+    }
+    if (a.ofx != b.ofx || a.ofy != b.ofy || a.h != b.h || a.dqa != b.dqa || a.dqb != b.dqb
+        || a.vertex_count != b.vertex_count)
+        return false;
+    return a.vertex_count <= 0 || std::memcmp(a.vertices, b.vertices, sizeof a.vertices[0] * (size_t)a.vertex_count) == 0;
+}
+
 // The padlock (the game's picture: a gold lock; "Unlockable", Ashley holds
 // its key: the key beside it).
 void padlock_icon(const Frame& f, float cx, float cy, bool key, unsigned body, unsigned shackle, unsigned key_col)
@@ -309,12 +341,13 @@ float map_tag_pill(const Frame& f, const ui::Theme& t, int tag, float x, float y
         return w;
     }
     std::string word = upper(tag < 0 ? map_exit_word() : map_tag_word(tag));
-    float tw = measure(f, fonts.label, 9, word.c_str(), 0.2f), w = tw + 10;
+    float ts = t.map.tag_size, tw = measure(f, fonts.label, ts, word.c_str(), 0.2f), w = tw + 10;
     if (draw) {
         unsigned edge = tag < 0 ? map_marker_colour(PC_UI_MAP_MARK_EXIT, a) : map_marker_colour(PC_UI_MAP_MARK_SPOT, a);
-        f.dl->AddRectFilled(f.p(x, y - 15), f.p(x + w, y), fade(t.panel, 0.92f * a), f.s(3));
-        f.dl->AddRect(f.p(x, y - 15), f.p(x + w, y), edge, f.s(3), 0, f.s(1));
-        text(f, fonts.label, 9, x + 5, y - 13, fade(t.bone, a), word.c_str(), 0.2f);
+        float h = ts + 6;
+        f.dl->AddRectFilled(f.p(x, y - h), f.p(x + w, y), fade(t.panel, t.map.plate_alpha * a), f.s(3));
+        f.dl->AddRect(f.p(x, y - h), f.p(x + w, y), edge, f.s(3), 0, f.s(1));
+        text(f, fonts.label, ts, x + 5, y - h + 2, fade(t.bone, a), word.c_str(), 0.2f);
     }
     return w;
 }
@@ -335,6 +368,7 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
     if (!gp || !gp->valid)
         return 0;
     const pc_ui_map_geometry& g = *gp;
+    const ui::MapLook& L = t.map;
     ImDrawList* dl = f.dl;
     stats.vsync = pc_vsync_count ? pc_vsync_count() : 0;
     stats.ever = true;
@@ -349,8 +383,8 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
     // the ground: the theme's, opaque, with a faint survey grid
     dl->AddRectFilled(c0, c1, t.ground | 0xFF000000u);
     {
-        unsigned grid = fade(t.rule, 0.45f * a);
-        float step = 48, cx = f.W * 0.5f, cy = 3.0f * 136;
+        unsigned grid = fade(t.rule, L.grid_alpha * a);
+        float step = L.grid_step, cx = f.W * 0.5f, cy = 3.0f * 136;
         for (float x = cx - std::ceil((cx - x0) / step) * step; x <= x1; x += step)
             dl->AddLine(f.p(x, y0), f.p(x, y1), grid, 1.0f);
         for (float y = cy - std::ceil((cy - y0) / step) * step; y <= y1; y += step)
@@ -370,60 +404,78 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         }
         view.ofx = a.ofx + (view.ofx - a.ofx) * bt, view.ofy = a.ofy + (view.ofy - a.ofy) * bt;
     }
+
+    // The same picture as the last set's: a still map (the camera and the rooms
+    // unchanged between the two sets) has nothing to move between them.
+    if (bt >= 0 && same_picture(*prev, g))
+        bt = -1;
     stats.between = bt;
 
-    // project every vertex; a room with a vertex outside the game's depth
-    // range is not drawn (_renderRoom returns before its first packet)
-    std::vector<Projected> pv((size_t)g.vertex_count);
-    std::vector<char> room_on((size_t)g.room_count, 1);
-    for (int r = 0; r < g.room_count; ++r) {
-        const pc_ui_map_geo_room& gr = g.rooms[r];
-        for (int i = 0; i < gr.vertex_count; ++i) {
-            Projected& p = pv[(size_t)(gr.vertex_first + i)];
-            const short* vb = g.vertices[gr.vertex_first + i];
-            double v[3] = { (double)vb[0], (double)vb[1], (double)vb[2] };
-            if (bt >= 0) {
-                const short* va = prev->vertices[gr.vertex_first + i];
-                for (int k = 0; k < 3; ++k)
-                    v[k] = va[k] + (v[k] - va[k]) * bt;
+    // The projection and the drawing order: kept while the map is still (the
+    // same set, nothing in between, the same framing), so the images between
+    // two game frames (interp_ui_modern) draw them again without redoing them.
+    bool reuse = bt < 0 && proj.valid && proj.serial == g.serial && proj.W == f.W && proj.dx == dx && proj.dy == dy;
+    std::vector<Projected>& pv = proj.pv;
+    std::vector<char>& room_on = proj.room_on;
+    std::vector<Prim>& prims = proj.prims;
+    if (!reuse) {
+        // project every vertex; a room with a vertex outside the game's depth
+        // range is not drawn (_renderRoom returns before its first packet)
+        pv.assign((size_t)g.vertex_count, Projected{});
+        room_on.assign((size_t)g.room_count, 1);
+        proj.rooms_drawn = 0;
+        for (int r = 0; r < g.room_count; ++r) {
+            const pc_ui_map_geo_room& gr = g.rooms[r];
+            for (int i = 0; i < gr.vertex_count; ++i) {
+                Projected& p = pv[(size_t)(gr.vertex_first + i)];
+                const short* vb = g.vertices[gr.vertex_first + i];
+                double v[3] = { (double)vb[0], (double)vb[1], (double)vb[2] };
+                if (bt >= 0) {
+                    const short* va = prev->vertices[gr.vertex_first + i];
+                    for (int k = 0; k < 3; ++k)
+                        v[k] = va[k] + (v[k] - va[k]) * bt;
+                }
+                p = project(view, v, f.W);
+                p.x += dx, p.y += dy;
+                if ((unsigned)(p.otz - 0x40) >= 0x7BFu)
+                    room_on[(size_t)r] = 0;
             }
-            p = project(view, v, f.W);
-            p.x += dx, p.y += dy;
-            if ((unsigned)(p.otz - 0x40) >= 0x7BFu)
-                room_on[(size_t)r] = 0;
+            proj.rooms_drawn += room_on[(size_t)r];
         }
-        stats.rooms_drawn += room_on[(size_t)r];
-    }
 
-    // back to front: the ordering table's slots by depth (the faces' deepest
-    // corner; a line one slot nearer than its deepest end)
-    std::vector<Prim> prims;
-    prims.reserve((size_t)(g.face_count + g.line_count));
-    for (int i = 0; i < g.face_count; ++i) {
-        const pc_ui_map_geo_face& fc = g.faces[i];
-        if (!room_on[(size_t)fc.room])
-            continue;
-        int d = 0;
-        for (int k = 0; k < fc.count; ++k)
-            d = std::max(d, pv[fc.v[k]].otz);
-        prims.push_back({d, 0, i});
-    }
-    for (int r = 0; r < g.room_count; ++r) {
-        if (!room_on[(size_t)r])
-            continue;
-        const pc_ui_map_geo_room& gr = g.rooms[r];
-        for (int i = 0; i < gr.edge_count; ++i) {
-            const pc_ui_map_geo_line& l = g.lines[gr.edge_first + i];
-            prims.push_back({std::max(pv[l.a].otz, pv[l.b].otz) - 1, 1, gr.edge_first + i});
+        // back to front: the ordering table's slots by depth (the faces' deepest
+        // corner; a line one slot nearer than its deepest end)
+        prims.clear();
+        prims.reserve((size_t)(g.face_count + g.line_count));
+        for (int i = 0; i < g.face_count; ++i) {
+            const pc_ui_map_geo_face& fc = g.faces[i];
+            if (!room_on[(size_t)fc.room])
+                continue;
+            int d = 0;
+            for (int k = 0; k < fc.count; ++k)
+                d = std::max(d, pv[fc.v[k]].otz);
+            prims.push_back({d, 0, i});
         }
-        for (int i = 0; i < gr.line_count; ++i) {
-            const pc_ui_map_geo_line& l = g.lines[gr.line_first + i];
-            prims.push_back({std::max(pv[l.a].otz, pv[l.b].otz) - 1, 2, gr.line_first + i});
+        for (int r = 0; r < g.room_count; ++r) {
+            if (!room_on[(size_t)r])
+                continue;
+            const pc_ui_map_geo_room& gr = g.rooms[r];
+            for (int i = 0; i < gr.edge_count; ++i) {
+                const pc_ui_map_geo_line& l = g.lines[gr.edge_first + i];
+                prims.push_back({std::max(pv[l.a].otz, pv[l.b].otz) - 1, 1, gr.edge_first + i});
+            }
+            for (int i = 0; i < gr.line_count; ++i) {
+                const pc_ui_map_geo_line& l = g.lines[gr.line_first + i];
+                prims.push_back({std::max(pv[l.a].otz, pv[l.b].otz) - 1, 2, gr.line_first + i});
+            }
         }
+        std::stable_sort(prims.begin(), prims.end(), [](const Prim& p, const Prim& q) {
+            return p.depth != q.depth ? p.depth > q.depth : p.kind < q.kind;
+        });
+        proj.valid = bt < 0, proj.serial = g.serial, proj.W = f.W, proj.dx = dx, proj.dy = dy;
     }
-    std::stable_sort(prims.begin(), prims.end(), [](const Prim& p, const Prim& q) {
-        return p.depth != q.depth ? p.depth > q.depth : p.kind < q.kind;
-    });
+    stats.rooms_drawn = proj.rooms_drawn;
+    ++(reuse ? stats.reused : stats.projected);
 
     for (const Prim& pr : prims) {
         if (pr.kind == 0) {
@@ -449,13 +501,17 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         if (pr.kind == 1) {
             // the outline: the game's four neighbour lines (additive, a quarter)
             // as a soft glow, then its core line (the selected room's green)
-            line_g(dl, A, B, dim(0, 0x80, 0xFF, pa.fog, 0.32f * a), dim(0, 0x80, 0xFF, pb.fog, 0.32f * a), f.s(7));
+            if (L.glow_width > 0 && L.glow_alpha > 0)
+                line_g(dl, A, B, dim(0, 0x80, 0xFF, pa.fog, L.glow_alpha * a), dim(0, 0x80, 0xFF, pb.fog, L.glow_alpha * a),
+                    f.s(L.glow_width));
             int cr = 0, cg = sel ? 0xFF : 0x80, cb = sel ? 0x80 : 0xFF;
-            line_g(dl, A, B, dim(cr, cg, cb, pa.fog, a), dim(cr, cg, cb, pb.fog, a), std::max(1.0f, f.s(1.8f)));
+            if (L.outline_width > 0)
+                line_g(dl, A, B, dim(cr, cg, cb, pa.fog, a), dim(cr, cg, cb, pb.fog, a), std::max(1.0f, f.s(L.outline_width)));
         } else {
             int cg = sel ? 0xFF : 0x40;
-            line_g(dl, A, B, dim(0, cg, 0x80, pa.fog, 0.3f * a), dim(0, cg, 0x80, pb.fog, 0.3f * a),
-                std::max(1.0f, f.s(1.2f)));
+            if (L.line_width > 0 && L.line_alpha > 0)
+                line_g(dl, A, B, dim(0, cg, 0x80, pa.fog, L.line_alpha * a), dim(0, cg, 0x80, pb.fog, L.line_alpha * a),
+                    std::max(1.0f, f.s(L.line_width)));
         }
     }
 
@@ -490,8 +546,8 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         const pc_ui_map_geo_mark& mk = *s.mk;
         float x = s.x, y = s.y;
         if (mk.kind & PC_UI_MAP_MARK_LOCK) {
-            dl->AddCircleFilled(f.p(x, y), f.s(3), rgba(0, 0, 0, 0.7f * a), 10);
-            dl->AddCircleFilled(f.p(x, y), f.s(2.2f), fade(t.gold, a), 10);
+            dl->AddCircleFilled(f.p(x, y), f.s(L.lock_dot + 0.8f), rgba(0, 0, 0, 0.7f * a), 10);
+            dl->AddCircleFilled(f.p(x, y), f.s(L.lock_dot), fade(t.gold, a), 10);
             continue;
         }
         unsigned col;
@@ -504,17 +560,17 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         else
             col = map_marker_colour(PC_UI_MAP_MARK_DOOR, a);
         if (mk.kind & PC_UI_MAP_MARK_ENTERED) {
-            dl->AddCircle(f.p(x, y), f.s(7 + 5 * (1 - pulse)),
-                map_marker_colour(PC_UI_MAP_MARK_ENTERED, a * (0.35f + 0.65f * pulse)), 24, f.s(1.6f));
+            dl->AddCircle(f.p(x, y), f.s(L.ring_size + L.ring_grow * (1 - pulse)),
+                map_marker_colour(PC_UI_MAP_MARK_ENTERED, a * (0.35f + 0.65f * pulse)), 24, f.s(L.ring_width));
             if (!(mk.kind & PC_UI_MAP_MARK_SPOT) && !blink)
                 col = map_marker_colour(PC_UI_MAP_MARK_ENTERED, a * 0.55f);
         }
         unsigned rim = rgba(0, 0, 0, 0.7f * a);
-        float rr = 5.5f;
-        dl->AddLine(f.p(x - rr - 1, y), f.p(x + rr + 1, y), rim, f.s(4));
-        dl->AddLine(f.p(x, y - rr - 1), f.p(x, y + rr + 1), rim, f.s(4));
-        dl->AddLine(f.p(x - rr, y), f.p(x + rr, y), col, f.s(2));
-        dl->AddLine(f.p(x, y - rr), f.p(x, y + rr), col, f.s(2));
+        float rr = L.cross_size, cw = L.cross_width;
+        dl->AddLine(f.p(x - rr - 1, y), f.p(x + rr + 1, y), rim, f.s(cw + 2));
+        dl->AddLine(f.p(x, y - rr - 1), f.p(x, y + rr + 1), rim, f.s(cw + 2));
+        dl->AddLine(f.p(x - rr, y), f.p(x + rr, y), col, f.s(cw));
+        dl->AddLine(f.p(x, y - rr), f.p(x, y + rr), col, f.s(cw));
     }
     for (const Shown& s : shown) {
         const pc_ui_map_geo_mark& mk = *s.mk;
@@ -522,11 +578,11 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
         if (mk.kind & PC_UI_MAP_MARK_LOCK) {
             // the padlock above, its word under it (the game's two sprites)
             std::string word = upper(map_lock_word(mk.lock_open));
-            float tw = measure(f, fonts.label, 9, word.c_str(), 0.2f);
-            map_padlock(f, t, x, y - 34, mk.lock_open != 0, a);
-            dl->AddRectFilled(f.p(x - tw * 0.5f - 5, y - 21), f.p(x + tw * 0.5f + 5, y - 7), fade(t.panel, 0.92f * a),
-                f.s(3));
-            text(f, fonts.label, 9, x - tw * 0.5f, y - 19, fade(t.gold, a), word.c_str(), 0.2f);
+            float ts = L.tag_size, tw = measure(f, fonts.label, ts, word.c_str(), 0.2f), h = ts + 5;
+            map_padlock(f, t, x, y - 20 - h, mk.lock_open != 0, a);
+            dl->AddRectFilled(f.p(x - tw * 0.5f - 5, y - 7 - h), f.p(x + tw * 0.5f + 5, y - 7),
+                fade(t.panel, L.plate_alpha * a), f.s(3));
+            text(f, fonts.label, ts, x - tw * 0.5f, y - 5 - h, fade(t.gold, a), word.c_str(), 0.2f);
             continue;
         }
         int tags[6], n = 0;
@@ -553,7 +609,7 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
     // the left), moved down past the plates already placed, inside the
     // picture; a short leader from the marker
     if (labels) {
-        float size = 14;
+        float size = L.label_size;
         std::vector<ImVec4> placed;
         auto clash = [&](float a0, float b0, float a1, float b1) {
             for (const ImVec4& q : placed)
@@ -578,7 +634,7 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
             unsigned edge = lock ? fade(t.gold, a) : map_marker_colour(PC_UI_MAP_MARK_EXIT, a);
             float ex = bx > s.x ? bx : bx + w, ey = by + h * 0.5f;
             dl->AddLine(f.p(s.x, s.y), f.p(ex, ey), fade(t.ash, 0.7f * a), f.s(1));
-            dl->AddRectFilled(f.p(bx, by), f.p(bx + w, by + h), fade(t.panel, 0.9f * a), f.s(3));
+            dl->AddRectFilled(f.p(bx, by), f.p(bx + w, by + h), fade(t.panel, L.label_plate_alpha * a), f.s(3));
             dl->AddRectFilled(f.p(bx, by), f.p(bx + 2, by + h), edge);
             text(f, fonts.name, size, bx + 9, by + 4, fade(t.bone, a), mk.label);
             ++stats.labels;

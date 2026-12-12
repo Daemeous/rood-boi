@@ -11,6 +11,12 @@
     "margin_x": 56, "top": 34, "tab_height": 44, "row_height": 46, "rail_width": 448
   },
   "motion": { "tab_slide": 0.24, "focus_grow": 0.16, "confirm_fade": 0.16, "map_chrome_fade": 0.12, "data_load_fade": 1.0, "manual_edge_fade": 0.18 },
+  "map": {
+    "grid_step": 48, "grid_alpha": 0.45, "glow_width": 7, "glow_alpha": 0.32, "outline_width": 1.8,
+    "line_width": 1.2, "line_alpha": 0.3, "cross_size": 5.5, "cross_width": 2, "lock_dot": 2.2,
+    "ring_size": 7, "ring_grow": 5, "ring_width": 1.6, "tag_size": 9, "label_size": 14,
+    "plate_alpha": 0.92, "label_plate_alpha": 0.9
+  },
   "score": {
     "score_size": 40, "rank_size": 44, "row_h": 44, "visible_rows": 10, "page_rows": 8, "locked_alpha": 0.45,
     "title_size": 25, "name_size": 19, "number_size": 15, "section_size": 21, "help_size": 14, "value_size": 20,
