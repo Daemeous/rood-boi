@@ -520,6 +520,7 @@ class Game:
         socket_path = with_token(socket_path or DEFAULT_SOCKET)
         env = dict(os.environ, ROOD_RPC=socket_path, ROOD_CONTROLLER="none", ROOD_AUDIO=audio)
         env.setdefault("ROOD_TEST", "1")  # a test run: what must never happen is fatal (tex_window.h pc_tex_window_alarm)
+        env.setdefault("ROOD_WATCH_FILES", "1")  # tests edit files and wait for the game to notice (watch_files)
         env.setdefault("ROOD_GI", "0")  # path tracing is slow on software GL; tests opt in
         # The PS1 glyphs, whatever device the machine has (button_prompts_smoke opts in).
         env.setdefault("ROOD_BUTTON_PROMPTS", "original")
