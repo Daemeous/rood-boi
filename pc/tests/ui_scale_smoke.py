@@ -131,6 +131,33 @@ def main():
                 g.press("down", vsyncs=3, settle=6)
             return shell().get("row") == row
 
+        def equip_slot():
+            return (shell().get("equipment") or {}).get("slot")
+
+        def equipment_rows(tag):
+            """The Equipment list's lowest rows: in a short layout (16:9 at 150 %) the page scrolls them into view."""
+            if not go_tab("equipment"):
+                return
+            for want in ("body", "accessory"):
+                for _ in range(10):
+                    if equip_slot() == want:
+                        break
+                    g.press("down", vsyncs=3, settle=6)
+                at = equip_slot()
+                check(at == want, f"{tag}: the Equipment {want} row is reachable (at {at})")
+                if at != want:
+                    continue
+                s = audit(f"{tag} equipment {want}", tag)
+                pg = (s.get("layout") or {}).get("page") or []
+                if len(pg) == 6 and pg[3] > pg[2]:  # (scroll, target, focus y0, y1, window top, bottom)
+                    shown0, shown1 = pg[2] - pg[0], pg[3] - pg[0]
+                    check(shown0 >= pg[4] - 0.5 and shown1 <= pg[5] + 0.5,
+                          f"{tag} equipment {want}: the row in view ({shown0:g}..{shown1:g}, window {pg[4]:g}..{pg[5]:g})")
+            for _ in range(10):  # (back to the top for the next tour)
+                if equip_slot() == "weapon":
+                    break
+                g.press("up", vsyncs=3, settle=6)
+
         def tour(tag):
             open_shell()
             for tab in TABS:
@@ -138,6 +165,7 @@ def main():
                     check(False, f"{tag}: the {tab} tab is reachable (at {shell()['tab']})")
                     continue
                 audit(f"{tag} {tab}", tag)
+            equipment_rows(tag)
             # the System list's native pages
             go_tab("system")
             rows = [r["id"] for r in shell().get("rows", []) if r.get("enabled", True)]

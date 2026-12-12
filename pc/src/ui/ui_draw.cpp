@@ -44,6 +44,8 @@ struct AuditBox {
     float x0, y0, x1, y1;
     unsigned hash;
     std::string str;
+    float line_h = 0; // the line's height before a clip cut it (0: the box's own)
+    float h() const { return line_h > 0 ? line_h : y1 - y0; }
 };
 std::vector<AuditBox> audit_boxes;
 float audit_w = 0, audit_h = 0, audit_scale = 1;
@@ -81,7 +83,7 @@ void audit_text(const Frame& f, float x, float y, float w, float h, unsigned col
 {
     if (visual_pass() || (col >> 24) < 128)
         return;
-    AuditBox b{x, y, x + w, y + h, audit_hash(str), str};
+    AuditBox b{x, y, x + w, y + h, audit_hash(str), str, h};
     if (!f.dl->_ClipRectStack.empty() && !page_window_is(f.dl->_ClipRectStack.back())) {
         // what the clip rectangle shows of it (a list's rows scrolled under its edge)
         const ImVec4& c = f.dl->_ClipRectStack.back();
@@ -818,8 +820,9 @@ extern "C" void pc_ui_draw_layout_json(char* out, unsigned size)
             if (a.hash == b.hash)
                 continue;
             float w = std::fmin(a.x1, b.x1) - std::fmax(a.x0, b.x0), h = std::fmin(a.y1, b.y1) - std::fmax(a.y0, b.y0);
-            // more than a sliver: the ink's boxes are the lines' (their leading touches the next line's)
-            if (w > 2 && h > std::fmin(a.y1 - a.y0, b.y1 - b.y0) * 0.35f) {
+            // more than a sliver: the ink's boxes are the lines' (their leading touches the next line's);
+            // measured against the whole lines, as a clip edge can leave a line only a sliver tall
+            if (w > 2 && h > std::fmin(a.h(), b.h()) * 0.35f) {
                 if (!overlaps++)
                     first_overlap = a.str + " / " + b.str;
             }
