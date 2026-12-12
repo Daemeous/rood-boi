@@ -146,7 +146,7 @@ def run(cards, out, check):
     extra_checks(cards, out, check)
 
 
-def save_once(cards, out, name, settings, window, burst=0, list_shot=False):
+def save_once(cards, out, name, settings, window, burst=0, list_shot=False, stick=None):
     """One run from the save room: DATA > SAVE > NEW under `settings` (settings file lines) in a `window`. Returns the
     stored picture, the window's presented frames of the Data entry (burst) and the list's picture (list_shot)."""
     saves = out / f"saves-{name}"
@@ -161,6 +161,13 @@ def save_once(cards, out, name, settings, window, burst=0, list_shot=False):
     try:
         checkpoints._drive(game, "save_room", at)
         game.run(60)
+        if stick:  # the player's camera turned (the right stick) before the Data screen opens
+            game.call("input", right_stick=stick, vsyncs=60)
+            game.run(90)
+        game.present_screenshot(out / f"{name}-room.png")
+        result["room"] = out / f"{name}-room.png"
+        result["circle"] = game.call("fast_travel")["state"]["circle"]
+        result["rooms"] = game.call("rooms")["rooms"]
         menu = menu7_driver(game, "P", out, modern=False)
         if burst:
             game.call("present_dump", path=str((out / f"{name}-burst.ppm").resolve()), count=burst)
@@ -184,6 +191,37 @@ def save_once(cards, out, name, settings, window, burst=0, list_shot=False):
     pngs = sorted((saves / "slot1").glob("*.png"))
     result["picture"] = pngs[-1] if pngs else None
     return result
+
+
+CAMERAS = ROOT / "pc/assets/save_pictures/cameras.json"
+
+
+def cameras_checks(on, out, check, cards):
+    """The picture is taken from the camera the data gives the save location, not the player's: the same save point saved
+    with the player's camera turned gives the same picture; the table's entries all name rooms that exist."""
+    table = json.loads(CAMERAS.read_text())["locations"]
+    rooms = {(r["zone"], r["room"]) for r in on["rooms"]}
+    bad = [k for k, v in table.items() if not (len(v["room"]) == 2 and tuple(v["room"]) in rooms
+                                               and len(v["position"]) == 3 and len(v["target"]) == 3)]
+    check(table and not bad, f"the camera table loads, every entry names a room that exists ({len(table)} entries, bad {bad})")
+    location = on["circle"]
+    check(str(location) in table, f"the save room's location {location} has a camera in the table")
+    turned = save_once(cards, out, "turned", "save_picture 1\n", "960x720", stick=[1.0, 0.0])
+    moved = float(np.abs(small(turned["room"]) - small(on["room"])).mean())
+    check(moved > 6.0, f"the player's camera is not where it was ({moved:.1f} levels between the two rooms)")
+    plain = Image.open(on["picture"]).convert("RGB")
+    other = Image.open(turned["picture"]).convert("RGB")
+    check(plain.size == other.size, f"both pictures are the same size ({plain.size})")
+    pa = np.asarray(plain, dtype=np.float32)
+    pb = np.asarray(other, dtype=np.float32)
+    diff = float(np.abs(pa - pb).mean())
+    check(diff < 1.0, f"the picture does not depend on the player's camera at the save point ({diff:.2f} levels apart on average)")
+    # no region differs: a wall the room cut away for one camera and not the other is a block of the picture
+    h, w = pa.shape[:2]
+    block = np.abs(pa - pb)[: h // 32 * 32, : w // 32 * 32].mean(axis=2).reshape(h // 32, 32, w // 32, 32).mean(axis=(1, 3))
+    check(float(block.max()) < 20.0, f"no 32 x 32 block of the two pictures differs by 20 levels ({block.max():.1f} at most)")
+    plain.save(out / "camera-a.png")
+    other.save(out / "camera-b.png")
 
 
 def small(path, size=(160, 120)):
@@ -222,6 +260,8 @@ def extra_checks(cards, out, check):
     far = (slice(0, int(h * 0.15)), slice(0, w))
     check(float(np.abs(pa[far] - pb[far]).mean()) < 1.0,
           f"the rest of the room is the same ({np.abs(pa[far] - pb[far]).mean():.2f} levels at the far wall)")
+
+    cameras_checks(on, out, check, cards)
 
     # At 4K the list's row shows the stored picture itself: detail well beyond its 64 x 32 copy.
     big = save_once(cards, out, "big", "save_picture 1\n", "3840x2160", list_shot=True)

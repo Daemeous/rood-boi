@@ -23,10 +23,22 @@ extern int pc_save_picture_vram[2];  /* where the rows' small pictures are put i
  * the file element draws as a sprite. */
 enum { PC_SAVE_PICTURE_CELLS = 5, PC_SAVE_PICTURE_W = 64, PC_SAVE_PICTURE_H = 32 };
 
-/* The room's picture, as the player's view shows it now: asks for it (the HUD, the game's 2D layer, the save point
- * and the characters hidden meanwhile) and keeps it for the next save. Poll each game frame until it returns 1
- * (taken, or given up on). */
-void pc_save_picture_begin(void);
+/* The room's picture for a save at this save location (the save point's id, point + 1): asks for it (the HUD, the
+ * game's 2D layer, the save point and the characters hidden meanwhile; drawn from the location's camera in
+ * pc/assets/save_pictures/cameras.json, the player's own where the table has none) and keeps it for the next save.
+ * Poll each game frame until it returns 1 (taken, or given up on). */
+void pc_save_picture_begin(int location);
+/* BATTLE's view matrix: the capture's camera (position and look-at, world units << 12), 1 while one is in force. */
+int pc_save_picture_camera(int* position, int* look_at);
+/* The same camera's yaw in the game's angles (the room's cut-away walls follow it), 1 while the capture's camera is in force. */
+int pc_save_picture_yaw(int* vy);
+/* The developer panel: set a location's camera, hold or drop its preview, write the table to its file (1, else why). */
+void pc_save_picture_view_set(int location, int zone, int room, const float position[3], const float target[3], float zoom);
+int pc_save_picture_preview_get(void);
+void pc_save_picture_preview_set(int on, int location);
+int pc_save_picture_view_write(char* why, int size);
+/* A location's camera (the developer panel): 1 when the table has one. */
+int pc_save_picture_view_get(int location, int* zone, int* room, float position[3], float target[3], float* zoom);
 int pc_save_picture_offscreen(int* w, int* h); /* while a capture waits: the size its presents draw at, none to the window */
 int pc_save_picture_poll(void);
 int pc_save_picture_ready(void); /* a picture is kept */

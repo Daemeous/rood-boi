@@ -2971,7 +2971,7 @@ int vs_menu7_dataMenu(u_char* state)
          * and not once this screen turns it off). */
         if (!_pcFramed && !_pcPictureDone && vs_field_currentSavePointId() != 0
             && vs_main_stateFlags.saveDisabled == 0) {
-            pc_save_picture_begin();
+            pc_save_picture_begin(vs_field_currentSavePointId());
             *state = 15;
             break;
         }

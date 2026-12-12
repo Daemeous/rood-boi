@@ -7,6 +7,8 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 
 const LiveCamera = *const fn ([*c]c.VECTOR, [*c]c.VECTOR) callconv(.c) c_int;
+/// ROOD_PC: a save's picture is taken from the camera its location is given (pc/src/save_picture.cpp): position and look-at, world units << 12.
+const PictureCamera = *const fn ([*c]c_int, [*c]c_int) callconv(.c) c_int;
 /// ROOD_PC: the host keeps the same camera without these truncations (actor_native.c pc_camera_view_built).
 const ViewBuilt = *const fn (*const anyopaque, *const anyopaque, c_int, c_int, *const anyopaque) callconv(.c) void;
 
@@ -34,6 +36,9 @@ pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
     var lookAt = view.camera.lookAt;
     if (psx.weak(LiveCamera, "pc_live_camera")) |live| {
         _ = live(@ptrCast(&position), @ptrCast(&lookAt));
+    }
+    if (psx.weak(PictureCamera, "pc_save_picture_camera")) |picture| {
+        _ = picture(@ptrCast(&position), @ptrCast(&lookAt));
     }
     delta.vx = @divTrunc(position.vx -% lookAt.vx, 4096);
     delta.vy = @divTrunc(lookAt.vy -% position.vy, 4096);

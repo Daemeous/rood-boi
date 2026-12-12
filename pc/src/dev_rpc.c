@@ -28,6 +28,8 @@
  *                                (ROOD_WINDOW_NOFOCUS)
  *   step {vsyncs}                run N vsyncs, then pause again (not while a
  *                                plugin's photo mode pause holds the game)
+ *   save_picture_view {location,   the camera a save location's picture is taken from
+ *                                position, target, room, preview, write, reload}
  *   photo {game2d_slots,         photo mode state (photo.cpp): phase, owners, renders,
  *          full_room, ...}       camera and hidden layers, with visibility controls
  *   wait {timeout_ms}            reply (as status) once the game is paused with
@@ -4975,6 +4977,26 @@ static void handle_method(int fd, const char* request)
         }
         if (pc_take_rpc(args, out, (int)sizeof out)) {
             fail(fd, id, -32000, out);
+            return;
+        }
+        reply(fd, id, out);
+    } else if (!strcmp(method, "save_picture_view")) {
+        /* The camera each save location's picture is taken from (save_picture.cpp): {location} reads it, {location,
+         * room: [zone, room], position: [x, y, z], target: [x, y, z]} sets it (world units, y down), {preview: true,
+         * location | position and target} holds the view the picture is taken from (the HUD, the save point and
+         * Ashley left out as in the capture) until {preview: false}, {write: true} writes the table to its file,
+         * {reload: true} reads it again. */
+        extern int pc_save_picture_rpc(const char*, char*, int) __attribute__((weak));
+        static char args[2048], out[4096];
+        const char* end = params ? value_end(params) : NULL;
+        if (params && end && (size_t)(end - params) < sizeof args) {
+            memcpy(args, params, (size_t)(end - params));
+            args[end - params] = 0;
+        } else {
+            strcpy(args, "{}");
+        }
+        if (!pc_save_picture_rpc || pc_save_picture_rpc(args, out, (int)sizeof out)) {
+            fail(fd, id, -32000, out[0] ? out : "no save pictures in this build");
             return;
         }
         reply(fd, id, out);

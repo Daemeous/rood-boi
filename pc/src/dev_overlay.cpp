@@ -1865,6 +1865,31 @@ static void memory_cards_panel()
         ImGui::SliderInt2("Row picture VRAM x, y", pc_save_picture_vram, 0, 960);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Settings save_picture_size, _hold, _light_radius, _light_strength, _zoom, _dx, _dy, _vram (x y).");
+        /* The camera each save location's picture is taken from (pc/assets/save_pictures/cameras.json; RPC save_picture_view). */
+        static int location = 1;
+        static char note[160];
+        ImGui::SliderInt("Save location", &location, 1, 35);
+        int zr[2] = { 0, 0 };
+        float position[3] = {}, target[3] = {};
+        float zoom = 1;
+        pc_save_picture_view_get(location, &zr[0], &zr[1], position, target, &zoom);
+        bool edited = false;
+        edited |= ImGui::DragInt2("Room (zone, room)", zr, 0.2f, 0, 63);
+        edited |= ImGui::DragFloat3("Camera position", position, 4.0f, -32768.0f, 32768.0f, "%.0f");
+        edited |= ImGui::DragFloat3("Camera target", target, 4.0f, -32768.0f, 32768.0f, "%.0f");
+        edited |= ImGui::DragFloat("Lens (2: half as wide)", &zoom, 0.01f, 0.25f, 8.0f, "x%.2f");
+        if (edited)
+            pc_save_picture_view_set(location, zr[0], zr[1], position, target, zoom);
+        bool held = pc_save_picture_preview_get() != 0;
+        if (ImGui::Checkbox("Look through it (the room's picture, as saved)", &held))
+            pc_save_picture_preview_set(held, location);
+        ImGui::SameLine();
+        if (ImGui::Button("Write the cameras"))
+            pc_save_picture_view_write(note, sizeof note);
+        if (*note)
+            ImGui::TextWrapped("%s", note);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("World units, y down. A location without a camera is pictured from the player's.");
     }
     if (ImGui::Button("Save settings"))
         pc_settings_save();
