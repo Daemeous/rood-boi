@@ -19,6 +19,7 @@
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
+#include <chrono>
 
 #include "pc_paths.h"
 #include "platform.h"
@@ -382,6 +383,7 @@ void adopt_catalog(void* arg)
 bool loaded;
 long long curated_stamp, user_stamp;
 int frames_since_check;
+std::chrono::steady_clock::time_point files_checked; /* the catalog files' last look (ensure_loaded) */
 uint32_t catalog_generation = 1;
 std::string status_text;
 } // namespace
@@ -396,13 +398,8 @@ std::string user_path()
     const char* e = getenv("ROOD_EMISSIVE_USER");
     return e && *e ? e : pc_path_join("ROOD_LIGHTS", "pc/user/lighting", "emissive.json");
 }
-static long long stamp(const std::string& path)
-{
-    struct stat st;
-    if (stat(path.c_str(), &st))
-        return 0;
-    return PC_MTIME_NS(st) + st.st_size;
-}
+/* (pc_file_stamp: msvcrt's stat is a FindFirstFile on Windows, several times slower) */
+static long long stamp(const std::string& path) { return pc_file_stamp(path.c_str()); }
 static bool read_text(const std::string& path, std::string& out)
 {
     FILE* f = fopen(path.c_str(), "rb");
@@ -788,12 +785,19 @@ static void ensure_loaded()
 {
     if (!loaded)
         reload();
-    /* Files edited by hand reload live (unsaved editor changes win). */
+    /* Files edited by hand reload live (unsaved editor changes win). This
+     * runs per call, not per frame: pc_emissive_sync calls it for each palette
+     * texture, many times a frame. The files are looked at twice a second at
+     * most (two file stats, slow on Windows). */
     if (++frames_since_check >= 60) {
         frames_since_check = 0;
         materials::poll();
-        if (!user_dirty() && (stamp(catalog_path()) != curated_stamp || stamp(user_path()) != user_stamp))
-            reload();
+        auto now = std::chrono::steady_clock::now();
+        if (!user_dirty() && now - files_checked >= std::chrono::milliseconds(500)) {
+            files_checked = now;
+            if (stamp(catalog_path()) != curated_stamp || stamp(user_path()) != user_stamp)
+                reload();
+        }
     }
 }
 extern "C" void pc_emissive_catalog_publish(void)
