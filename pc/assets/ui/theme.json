@@ -8,7 +8,7 @@
   },
   "sizes": {
     "tab": 15, "label": 11, "name": 19, "body": 14.5, "hint": 12,
-    "margin_x": 56, "top": 34, "tab_height": 44, "row_height": 46, "rail_width": 448
+    "margin_x": 56, "top": 34, "tab_height": 44, "row_height": 46, "rail_width": 448, "page_max_h": 2160
   },
   "motion": { "tab_slide": 0.24, "focus_grow": 0.16, "confirm_fade": 0.16, "map_chrome_fade": 0.12, "data_load_fade": 1.0, "manual_edge_fade": 0.18 },
   "map": {

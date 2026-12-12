@@ -16,7 +16,10 @@ From a copy of the card, in the save room, with the modern menus on:
     reach, or a screen it cannot open, FAILS;
   - the classic UI at the defaults: the screens at the start (keys absent) and with ui_scale 100, ui_text_min 0 set are
     the same pixels (the raw pictures are kept in --out as classic-*.ppm: compare them across builds);
-  - the RPC ui_text {scale} round trip at ui_scale 150: "scale" is the stored value, "effective" times the layout's.
+  - the RPC ui_text {scale} round trip at ui_scale 150: "scale" is the stored value, "effective" times the layout's;
+  - the Ashley tab at the largest size (its body a page: no room for the card beside the model), on each row (weapon,
+    shield, condition, the first effect): drawn with the audit's checks, its card under the row, and the page, once its
+    scroll is at rest, keeps the row and the whole card in view (or their top when they are taller than the window).
 --shots: a picture of each screen (present_dump) in --out, and of the field's HUD at 100 % and the largest size."""
 import argparse
 import os
@@ -216,6 +219,46 @@ def main():
                     go_tab("system")
             close_shell()
 
+        def ashley_row(row):
+            for _ in range(12):
+                if (shell().get("ashley") or {}).get("row") == row:
+                    return True
+                g.press("down", vsyncs=3, settle=6)
+            return (shell().get("ashley") or {}).get("row") == row
+
+        def page_at_rest(limit=300):
+            """The page's scroll reached its target (a real-time glide that at_rest does not cover); the page's state."""
+            page = [0] * 6
+            for _ in range(limit // 5):
+                page = ((shell().get("layout") or {}).get("page") or [0] * 6)[:6]
+                if abs(page[0] - page[1]) <= 0.5:
+                    break
+                g.run(5)
+            return page
+
+        def ashley_cards(tag):
+            """The Ashley tab's card under its row (ui_ashley_draw.cpp, ashley_card_under)."""
+            open_shell()
+            if not go_tab("ashley"):
+                check(False, f"{tag}: the ashley tab is reachable")
+                close_shell()
+                return
+            a = settle().get("ashley") or {}
+            for row in ["weapon", "shield", "condition"] + (["effect0"] if a.get("effects") else []):
+                if not ashley_row(row):
+                    check(False, f"{tag} ashley card: the {row} row is reachable")
+                    continue
+                settle()  # (the card opened to its whole height, then the scroll it asks for)
+                page_at_rest()
+                audit(f"{tag} ashley card {row}", tag)
+                scroll, _, fy0, fy1, top, bottom = page_at_rest()
+                check(fy1 - fy0 > 100, f"{tag} ashley card {row}: the card is under its row (focus {fy0:g}..{fy1:g})")
+                whole = fy1 - scroll <= bottom + 1 and fy0 - scroll >= top - 1
+                tall = fy1 - fy0 > bottom - top and abs(fy0 - scroll - top) <= 1
+                check(whole or tall, f"{tag} ashley card {row}: the row and its card in view "
+                      f"(focus {fy0:g}..{fy1:g}, scroll {scroll:g}, window {top:g}..{bottom:g})")
+            close_shell()
+
         def classic_shots(name):
             """The Items and System screens as raw presented pixels (no encoder): {tab: bytes}."""
             got = {}
@@ -284,6 +327,7 @@ def main():
                 g.run(30)
                 g.present_screenshot(out / f"{aspect.replace(':', 'x')}-{args.scale}-field.png")
             tour(tag)
+            ashley_cards(tag)
             # TV text: the smallest text 2.2 % of the height
             for text_min in [float(v) for v in args.text_min.split(",") if v.strip()]:
                 if text_min > 0:

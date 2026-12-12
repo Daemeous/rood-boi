@@ -60,6 +60,8 @@ float layout_h();
 // moves what was drawn, the pointer back and the audit's boxes. `key` changes: the page starts at its top.
 void page_begin(const Frame& f, struct Pointer& m, float top, float bottom, int key);
 void page_end(const Frame& f, struct Pointer& m, float dt);
+// A page taller than 720 (layout units, up to the theme's page_max_h): its content goes down to `bottom`, and the scroll may follow it there.
+void page_extend(float bottom);
 // The page's scroll now (layout units; 0 when the frame holds the page).
 float page_scroll();
 void page_state(float o[6]); // scroll, target, focus y0 / y1, window top / bottom (the RPC)
@@ -165,6 +167,10 @@ float bars(const Frame& f, const ui::Theme& t, float x, float xr, float y, const
 void draw_equipment(const Frame& f, const ui::Theme& t, float top, float dt, bool fresh, Pointer& m, ScreenOut& out);
 // The Ashley tab's body (ui_ashley_draw.cpp). model_shown: the live model is
 // drawn in pc_ui_draw_model_column's rect (the backdrop leaves that rect open then).
+// Its detail card: beside the model as designed, or under the row it explains when the tab's body is a page (an
+// Interface size that leaves it no room). The model column does not scroll with the page then: its notes after it.
+bool ashley_card_under();
+void draw_ashley_model_notes(const Frame& f, const ui::Theme& t, bool model_shown);
 void draw_ashley(const Frame& f, const ui::Theme& t, float top, float dt, bool fresh, bool model_shown, Pointer& m,
     ScreenOut& out);
 // The System tab's body (ui_system_draw.cpp): the list, the page's card, a capture's prompt.

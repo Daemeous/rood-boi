@@ -204,7 +204,7 @@ bool theme_parse(const char* text, Theme& t, std::string* error)
         {"body", &t.body_size, 4, 96}, {"hint", &t.hint_size, 4, 96}, {"margin_x", &t.margin_x, 0, 2000},
         {"top", &t.top, 0, 2000}, {"tab_height", &t.tab_height, 0, 2000}, {"row_height", &t.row_height, 16, 2000},
         {"rail_width", &t.rail_width, 0, 2000}, {"layout_min_w", &t.layout_min_w, 320, 2000},
-        {"layout_min_h", &t.layout_min_h, 240, 720},
+        {"layout_min_h", &t.layout_min_h, 240, 720}, {"page_max_h", &t.page_max_h, 720, 20000},
     };
     const Num times[] = {
         {"tab_slide", &t.tab_slide, 0, 5}, {"focus_grow", &t.focus_grow, 0, 5},
