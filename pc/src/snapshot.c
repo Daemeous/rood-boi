@@ -2,12 +2,12 @@
  * resumed in a new process (ROOD_SNAPSHOT=path at launch; RPC snapshot).
  *
  * The game is native C, so its state is not one emulator struct:
- *  - guest memory: RAM (0x80000000), scratchpad, the I/O page;
  *  - the native statics of the game's own units (src/ and the pc/src units
- *    built like them, the SDK layer, the CPU rasterizer, GTE, CD
- *    drive, MDEC, XA): build_boot.py moves their .data/.bss into the sections
- *    rood_state_data / rood_state_bss; the overlays' statics are their
- *    rood_ovl_* sections (overlay_modules.c);
+ *    built like them, the SDK layer, GTE, XA): build_boot.py moves their
+ *    .data/.bss into the sections rood_state_data / rood_state_bss; the
+ *    overlays' statics are their rood_ovl_* sections (overlay_modules.c).
+ *    Each is a named region (CHUNK_MEMORY, keyed by name and section, not
+ *    by address); there is no PS1 RAM, scratchpad or I/O page to save;
  *  - the texture memory (CHUNK_TEXMEM, state_cells.h): the game's 1024 x 512
  *    texel array is not one of the saved statics; a state holds it as 64 x 16
  *    cells (the texture provider's grid, empty cells absent) and a load hands
@@ -27,7 +27,7 @@
  * saved: the new process starts its own, and caches derived from the game
  * (the hardware VRAM target, native room/actor data) rebuild from the
  * restored game state (pc_hw_resync and each subsystem's own change checks).
- * The memory card files are the launcher's (ROOD_CARD1/2): a snapshot is
+ * The card files the tests pin are the launcher's (ROOD_CARD1/2): a snapshot is
  * valid with the card contents it was made with (pc/tests/snapshots.py keys
  * its cache on them). The original run's log is replayed into the new one.
  *
