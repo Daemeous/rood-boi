@@ -24,7 +24,9 @@ pub fn vs_battle_aiTryExecutePlannedActions(state: ?*v.vs_battle_aiState) callco
             if (actor) |a| {
                 fallback.flagsC = (fallback.flagsC & ~@as(u32, 15)) | psx.conv(u32, a.id & 15);
                 const model: *v.actionDispatchModel = @ptrCast(psx.at(v.g.vs_field_gimmickInstances(), a.id).*.?);
-                if (model.id != 0 and model.status == 0) {
+                // Merlose leaves the room's objects (crates) alone (mod/hooks.h)
+                const allowed = if (comptime @hasDecl(c, "vs_mod_aiObjectFallback")) c.vs_mod_aiObjectFallback(st.id, a.id) != 0 else true;
+                if (model.id != 0 and model.status == 0 and allowed) {
                     if (c.vs_battle_aiTryExecuteActionCandidate(@ptrCast(st), @ptrCast(fallback)) != 0) return 1;
                 }
             }
