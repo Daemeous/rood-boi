@@ -3358,14 +3358,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         } else
             ++glyph_log_dropped;
     }
-    if (blend == BLEND_FADE || blend == BLEND_FADE_ADD) { /* the fade and the part of the drawing area it covers (widescreen: the view, or not) */
-        const hw_vertex* t = &batch[batch_count - 3];
-        float rect[4] = { (fminf(t[0].x, fminf(t[1].x, t[2].x)) - clip[0]) / clip[2],
-            (fminf(t[0].y, fminf(t[1].y, t[2].y)) - clip[1]) / clip[3],
-            (fmaxf(t[0].x, fmaxf(t[1].x, t[2].x)) - clip[0]) / clip[2],
-            (fmaxf(t[0].y, fmaxf(t[1].y, t[2].y)) - clip[1]) / clip[3] };
-        if (!ui_pass_fbo)
-            record_fade((blend == BLEND_FADE_ADD ? -1.0f : 1.0f) * rgb[0] / 255.0f, rect);
+    if (blend == BLEND_FADE || blend == BLEND_FADE_ADD) { /* (the fade's level is the game's published record, not read from this quad: pc_hw_frame_ui) */
         /* Again at far depth (z 65536: depth 1, what fills and uploads
          * leave): a backdrop the game filled or uploaded (ClearImage,
          * LoadImage) is no 3D either. Subtracted at depth 0 alone, the 2D
@@ -5902,7 +5895,6 @@ typedef struct {
     uint64_t fade_order; /* the submission order of its last quad: text submitted before it is under the fade */
     int ui_count;
     pc_ui_record ui[PC_UI_RECORDS];
-    int fade_triangles; /* the triangles of the fade quads among the frame's (a frame of nothing else draws only the fade: the title's 64 tiles) */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
     uint32_t slots[MATCH_SLOTS]; /* surface -> start of its run in by_surface + 1 */
     int slot_used[MAX_RECORDED_VERTICES / 3], slot_used_count; /* the slots set, in order (the next frame clears those, not the whole table) */
@@ -6323,14 +6315,12 @@ static void record_fade(float amount, const float rect[4])
     rec->fade = fabsf(amount) > fabsf(rec->fade) ? amount : rec->fade;
     if (primitive_order > rec->fade_order)
         rec->fade_order = primitive_order;
-    rec->fade_triangles += amount < 0 ? 1 : 2; /* (the triangle, and its copy at far depth when it subtracts) */
 }
 static float present_fade, present_fade_rect[4]; /* the shown picture's (hw_target) */
 static uint64_t present_fade_order;
 static float fade_image; /* interp_ui_fades: the fade of the image being presented where it is not present_fade (the RPC and the header read present_fade: the game frame's) */
-static int fade_image_on, fade_picture;
+static int fade_image_on;
 static float image_fade_time = -1.0f; /* where the image being presented lies between the game frames (screen_fade.h), for the published fade layer (PC_UI_SCREEN_FADE); -1: at the frame */
-static float fade_world; /* with fade_picture: the level of the retained picture's 3D pixels (the fade is a level of the picture, not a step of it: screen_fade.h) */
 /* The modern menu's Ashley model view (ui/ashley_bridge.c): the frame just
  * drawn (its ordering table) is the menu's model alone over a flat 2D tile,
  * the world frozen and not drawn. Tagged per frame, so what a present shows
@@ -6378,7 +6368,7 @@ void pc_hw_frame_ui(const pc_ui_record* ui, int count)
             continue;
         if (ui[i].dialogue.fade.step) { /* the quad the game drew is the same step: this is its number, and the layer's (the quads' record is not the grade pass's) */
             rec->step_fade = ui[i].dialogue.fade.level / 255.0f * (ui[i].dialogue.fade.white ? -1 : 1);
-            rec->fade = 0, rec->fade_triangles = 0, rec->fade_order = 0;
+            rec->fade = 0, rec->fade_order = 0;
             continue;
         }
         if (ui[i].dialogue.fade.flat) /* (a flat fade is the layer alone: the grade pass is not given its level) */
@@ -6386,9 +6376,7 @@ void pc_hw_frame_ui(const pc_ui_record* ui, int count)
         /* (the whole view, or with widescreen_cover 0 the 4:3 screen's place in it) */
         const float margin = cover_enabled() ? 0.0f : (1.0f - pc_view_k(hw_n)) * 0.5f;
         const float rect[4] = { margin, 0, 1.0f - margin, 1 };
-        const int triangles = rec->fade_triangles;
         record_fade(ui[i].dialogue.fade.level / 255.0f * (ui[i].dialogue.fade.white ? -1 : 1), rect);
-        rec->fade_triangles = triangles;
     }
 }
 void pc_hw_frame_menu_model(int on)
@@ -6423,20 +6411,6 @@ int pc_hw_present_fade_now(float* fade, float rect[4])
         return 0;
     *fade = fade_image_on ? fade_image : present_fade;
     memcpy(rect, present_fade_rect, sizeof present_fade_rect);
-    return 1;
-}
-/* A retained picture has no world/UI layering for this fade: the step
- * applies equally to the picture's uploaded and rasterized pixels. */
-int pc_hw_present_fade_picture(void)
-{
-    return fade_picture;
-}
-/* The level the 3D pixels of a retained picture are faded at (1: set; 0: the same as the picture's). */
-int pc_hw_present_fade_world(float* level)
-{
-    if (!fade_picture || !fade_image_on)
-        return 0;
-    *level = fade_world;
     return 1;
 }
 /* The shown picture's screen fade (0: none) and where it lands (u0, v0, u1, v1 of the display area). */
@@ -7615,14 +7589,6 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
         if (captured && !retained_capture)
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
 #endif
-        if (!authored && r_fades && (op->blend == BLEND_FADE || op->blend == BLEND_FADE_ADD)) { /* the fade layer: the quads at this image's level of the published fade */
-            float gain = pc_screen_fade_gain(b->fade, pc_screen_fade_level(a->fade, b->fade, t));
-            for (int v = 0; v < op->count; v++) {
-                scratch[v].r = (uint8_t)fminf(255.0f, (float)scratch[v].r * gain + 0.5f);
-                scratch[v].g = (uint8_t)fminf(255.0f, (float)scratch[v].g * gain + 0.5f);
-                scratch[v].b = (uint8_t)fminf(255.0f, (float)scratch[v].b * gain + 0.5f);
-            }
-        }
         int count = op->count;
         if (listed) { /* (the one list of an animated element the image is at: the others are not drawn) */
             count = 0;
@@ -7903,7 +7869,7 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
     run_refs_make(rect, view_w, drop, image_t);
     /* The held text is drawn after the grade pass, which fades the picture: the text the game drew before its fade quad takes the same
      * level (its colour scaled; the digits of the HUD stayed lit over a room exit's black). */
-    float text_fade = fade_image_on ? (fade_picture ? fade_world : fade_image) : present_fade;
+    float text_fade = fade_image_on ? fade_image : present_fade;
     text_fade = text_fade > 0.0f ? fminf(text_fade, 1.0f) : 0.0f;
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count ? &overlay[i] : NULL;
@@ -8087,7 +8053,7 @@ static void close_frame(unsigned vsync)
         next->photo_placement_incomplete = 0;
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
-        next->fade = 0, next->fade_triangles = 0, next->fade_order = 0, next->step_fade = 0;
+        next->fade = 0, next->fade_order = 0, next->step_fade = 0;
         next->ui_count = 0;
         next->menu_model = 0;
         next->valid = 0;
@@ -8106,7 +8072,7 @@ void pc_hw_skip_present_now(unsigned vsync)
 }
 static GLuint hw_target(void)
 {
-    fade_image_on = fade_picture = 0;
+    fade_image_on = 0;
     image_fade_time = -1.0f;
     if (photo_restored || photo_preparing)
         return presenting_replay ? replay.color : target_texture;
@@ -8130,8 +8096,6 @@ static GLuint hw_target(void)
     memcpy(present_fade_rect, recordings[newest].fade_rect, sizeof present_fade_rect);
     present_menu_model = recordings[newest].menu_model;
     present_world = recordings[newest].triangle_count > 0;
-    fade_picture = present_fade > 0 && present_world &&
-        recordings[newest].triangle_count == recordings[newest].fade_triangles;
     if (redraw_shown) { /* pc_hw_redraw_present */
         shown_rect[0] = redraw_origin[0], shown_rect[1] = redraw_origin[1];
         presenting_replay = 1;
@@ -8160,20 +8124,8 @@ static GLuint hw_target(void)
         && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1));
     if (image_fades)
         image_fade_time = pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval);
-    /* A screen fade at the image's own moment (interp_ui_fades): a frame that draws nothing but the fade quad (the title's 64 tiles over a
-     * picture it no longer redraws, which accumulates in the target) shows the fade's step by its fraction of the game frame: the grade pass
-     * takes `t` of the tile's amount (t = 1 is today's picture), so the picture falls a step over the game frame and not once at its start. */
-    if (image_fades && fade_picture) {
-        const float at = image_fade_time;
-        fade_image = pc_screen_fade_level(0.0f, b->fade, at), fade_image_on = 1;
-        /* ... which is a step of a screen without a camera (the title's tiles, subtracted from the picture it keeps), and a level of a room (a
-         * door's, kept while the next loads: the grade pass fades its 3D pixels at the game's level, the line between the frames'; from 0 the
-         * room came back at full brightness at the start of every game frame of the black). */
-        fade_world = b->valid && art < 0 ? pc_screen_fade_level(a->fade, b->fade, at) : fade_image;
-        return target_texture;
-    }
-    /* ... and a fade that goes on across two frames the picture cannot be replayed between (a camera cut: the menu's close, a new room): the
-     * fade's level alone is the line between the two frames' (a fade that starts there, A without one, shows the new picture as drawn). */
+    /* A published fade that goes on across two frames the picture cannot be replayed between (a camera cut: the menu's close, a new room): the
+     * fade's level alone is the line between the two frames' published levels (a fade that starts there, A without one, shows the new picture as drawn). */
     if (image_fades && !matching && a->fade != 0) {
         fade_image = pc_screen_fade_level(a->fade, b->fade, image_fade_time), fade_image_on = 1;
         return target_texture;
@@ -9226,10 +9178,10 @@ static GLuint present_ui(GLuint source)
         unsigned char used[PC_UI_RECORDS] = { 0 };
         ui_pass_fbo = fbo;
         if (shown != &recordings[newest]) {
-            ui_over_fade = fade_image_on ? (fade_picture ? fade_world : fade_image) : 0.0f;
+            ui_over_fade = fade_image_on ? fade_image : 0.0f;
             ui_over_fade_order = 0;
         } else { /* (the grade pass fades the picture under the UI, not the UI: what the game drew before its fade quad takes the level, as the held text does) */
-            ui_over_fade = fade_image_on ? (fade_picture ? fade_world : fade_image) : present_fade;
+            ui_over_fade = fade_image_on ? fade_image : present_fade;
             ui_over_fade = ui_over_fade > 0.0f ? fminf(ui_over_fade, 1.0f) : 0.0f;
             ui_over_fade_order = present_fade_order;
         }
@@ -9373,7 +9325,7 @@ static void forget_recordings(void)
         rec->photo_placement_incomplete = 0;
         memset(rec->segment_of, 0, sizeof rec->segment_of);
         rec->valid = rec->menu_model = 0;
-        rec->fade = 0, rec->fade_triangles = 0;
+        rec->fade = 0;
         rec->ui_count = 0;
     }
 }

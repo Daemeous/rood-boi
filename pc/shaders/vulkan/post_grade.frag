@@ -32,8 +32,7 @@ void main()
     vec4 c0 = texelFetch(image, p, 0);
     vec2 at = (vec2(p) + 0.5) / PG_LIT;
     if (c0.a > 9000.0) {
-        vec3 picture = PG(28).y != 0.0 ? pg_screen_fade(c0.rgb, at, PG(28).x) : c0.rgb;
-        color = vec4(picture, pc.last != 0 ? 1.0 : c0.a);
+        color = vec4(c0.rgb, pc.last != 0 ? 1.0 : c0.a);
         return;
     }
     color = vec4(pg_pixel(c0, at, at, vec2(1.0)), pc.last != 0 ? 1.0 : 0.0);

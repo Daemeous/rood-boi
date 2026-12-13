@@ -1,10 +1,11 @@
-/* The screen fade layer (T2, pc/docs/plans/2026-12-06-t2-native-ui.md): what a game frame publishes about the full-screen fade quads it drew, and
- * how the renderer evaluates it at an image of the display.
+/* The screen fade layer (T2, pc/docs/plans/2026-12-06-t2-native-ui.md): what a game frame publishes about the full-screen fades it
+ * draws (PC_UI_SCREEN_FADE, draw_items.c pc_screen_fade, pc_screen_fade_step, pc_screen_fade_immediate), and how the renderer evaluates it at an
+ * image of the display.
  *
- * Published per game frame (gpu_hw.c record_fade): `level`, the largest fade quad's amount (0..1; positive subtracts from the picture, negative
- * adds to it) and where the quads land. Every fade the game draws as a flat full-screen quad is covered: the title's, a door's, the credits' skip,
- * a Game Over exit. The game's own picture at a game frame is the quads at their amounts; an image between two game frames is the same picture at
- * the level the line between the two frames' levels has at that moment (a fade is a function of time: the game's steps are samples of it).
+ * Published per game frame: a `level` (0..255; or, for a screen that keeps its picture, the `step` it subtracts a frame), its sign and its place
+ * in the draw order. The sites: the transition, the credits' skip, Game Over's exit, the file menu's fade-out, the title's and the soft reset's
+ * steps. The renderer never reads a level off the quads the game draws. An image between two game frames is the same picture at the level the
+ * line between the two frames' levels has at that moment (a fade is a function of time: the game's steps are samples of it).
  *
  * Nothing here looks at a drawn picture: it takes the published numbers and the time. */
 #ifndef ROOD_SCREEN_FADE_H
@@ -22,14 +23,6 @@ static inline float pc_screen_fade_time(int since, float phase, unsigned interva
 static inline float pc_screen_fade_level(float from, float to, float t)
 {
     return from + (to - from) * t;
-}
-
-/* What the newer frame's fade quads (drawn at their own amounts: `drawn`, the frame's level) are scaled by to show `level` instead: 0 when the level
- * has the other sign (a quad subtracts or adds, and the line between the two crosses nothing in between). */
-static inline float pc_screen_fade_gain(float drawn, float level)
-{
-    float gain = drawn != 0.0f ? level / drawn : 0.0f;
-    return gain < 0.0f ? 0.0f : gain;
 }
 
 #endif

@@ -103,7 +103,8 @@ after the fade-in. `gpu_hw.c` recognises it (a flat, untextured,
 subtractive 2D triangle covering the whole drawing area: `BLEND_FADE`) and
 subtracts it only from the 2D under it (depth 0; on OpenGL `GL_EQUAL`, on
 Vulkan `VK_COMPARE_OP_EQUAL`); the 3D keeps its depth and surface, and the
-frame's fade amount (interpolated with the frame on interpolated presents,
+frame's published fade level (the game's record, `PC_UI_SCREEN_FADE`: not read
+from the quad; interpolated with the frame on interpolated presents,
 `pc_hw_present_fade`) is subtracted from the finished 3D picture as the last
 step of the grade pass, which runs for it whatever the profile, over the part
 of the view the quad covers (all of it; in widescreen without the cover fix,
@@ -112,9 +113,9 @@ after the fade (in front of it) stays unfaded, as on the PS1. What fills and
 uploads left (far depth: a backdrop the game uploaded, such as the title's)
 is no 3D either: the quad is drawn a second time at far depth, so it fades
 there too (the title's 64 subtractions after Continue, over a picture the
-game no longer redraws, darken its uploaded backdrop as on the PS1; the grade
-pass also subtracts the frame's amount there, a few levels per frame, not
-accumulated). `pc/tests/transition_fade_smoke.py` follows a door and a cross-zone
+game no longer redraws, darken its uploaded backdrop as on the PS1; the
+present pass adds the fraction of a step an image has passed since the game
+frame, from the step the title publishes). `pc/tests/transition_fade_smoke.py` follows a door and a cross-zone
 transition frame by frame; `pc/tests/title_fade_smoke.py` the title's fade
 against the software rasteriser.
 
