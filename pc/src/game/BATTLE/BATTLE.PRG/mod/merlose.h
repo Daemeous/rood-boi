@@ -726,6 +726,17 @@ extern u_char* vs_battle_actionState; /* the action being set up: action id (u16
 #define AREA_GRIMOIRE 12    /* the grimoires' area spells */
 #define TARGETABLE 1        /* vs_actors_actorStateFlags status bit */
 
+/* Map objects the room registers (crates, kinds 2 and 4: init_actor_state) are tried with an AI's
+ * fallback action when nothing else is chosen (vs_battle_aiTryExecutePlannedActions). Sydney's AI,
+ * which she uses, carries one, so she broke the puzzle crates between fights: she leaves them alone. */
+int vs_mod_aiObjectFallback(int actor, int object)
+{
+    if ((actor != _calloSlot) || (_calloActor() == NULL)) {
+        return 1;
+    }
+    return 0;
+}
+
 u_int vs_mod_targetStatus(int actor)
 {
     u_int status = vs_actors_actorStateFlags(actor);

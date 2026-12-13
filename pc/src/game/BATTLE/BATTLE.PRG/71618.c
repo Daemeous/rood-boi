@@ -3,6 +3,7 @@
 #include "4A0A8.h"
 #include "5BF94.h"
 #include "6E644.h"
+#include "mod/hooks.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "pc/src/game/SLUS_010.40/main.h"
 #include "pc/src/game/SLUS_010.40/overlay.h"
