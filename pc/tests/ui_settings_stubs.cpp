@@ -32,6 +32,10 @@ float pc_qol_fast_travel_scale = 0.5f, pc_qol_fast_travel_prompt_offset_x = -0.0
     pc_qol_fast_travel_prompt_offset_y = 0.035f, pc_qol_fast_travel_prompt_scale = 1.0f;
 float pc_ui_menu_opacity = 0.94f;
 float pc_ui_wire_width = 1.5f;
+int pc_ui_container_split = 1; // project_settings.cpp: the Container's split view
+int pc_ui_scale = 100;          // project_settings.cpp: Interface size (percent)
+float pc_ui_text_min = 0.0f;    // project_settings.cpp: smallest text (percent of the height)
+int pc_hud_figure_mode;         // hud_figure.c: Ashley's status figure (PC_FIGURE_AUTO)
 int pc_ui_menu_tint, pc_ui_menu_tint_custom[3] = {8, 7, 7};
 // ui_theme.cpp: the theme file's ground (#110f0e), Lea Monde's colour (ui_tint.cpp)
 void pc_ui_theme_file_ground_rgb(int* r, int* g, int* b) { *r = 0x11, *g = 0x0f, *b = 0x0e; }

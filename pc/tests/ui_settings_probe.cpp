@@ -112,8 +112,9 @@ static void pages()
     CHECK(pc_ui_settings_row(G, find(G, "aa"), &pr) && pr.preview);
     CHECK(pc_ui_settings_rows(D) == 13); // Images per vsync shows: interpolation is on
     CHECK(pc_ui_settings_rows(A) == (game ? 2 : 1));
-    CHECK(pc_ui_settings_rows(I) == 16); // with Menu opacity, Menu tint, Tint red, green, blue, and the Wire width after Outline boost
-    CHECK(find(I, "ui_menu_tint") == 2 && find(I, "ui_menu_tint_b") == 5);
+    CHECK(pc_ui_settings_rows(I) == 20); // with Container, Menu opacity, Interface size, Smallest text, Menu tint, Tint red, green, blue, the Wire width after Outline boost, and Battle figure
+    CHECK(find(I, "ui_container_split") == 1 && find(I, "ui_scale") == 3 && find(I, "ui_text_min") == 4);
+    CHECK(find(I, "ui_menu_tint") == 5 && find(I, "ui_menu_tint_b") == 8);
     // the 2D rows in order: Lines, Outline boost, Wire width (the targeting sphere's lines), Talk bubbles
     CHECK(find(I, "ui_outline_boost") == find(I, "ui_lines") + 1 && find(I, "ui_wire_width") == find(I, "ui_outline_boost") + 1
         && find(I, "ui_bubbles") == find(I, "ui_wire_width") + 1);

@@ -513,18 +513,20 @@ int api_screen_sort_criteria(lua_State* L)
 int api_screen_frame(lua_State* L)
 {
     float f[6];
-    if (!pc_ws_modern_frame_get || !&pc_gl_view[0] || pc_gl_view[3] <= 0 || !pc_ws_modern_frame_get(f)) {
+    // pc_gl_view is weak (absent in the probes); read through a volatile pointer so GCC keeps the null test
+    const int* volatile view = pc_gl_view;
+    if (!pc_ws_modern_frame_get || !view || view[3] <= 0 || !pc_ws_modern_frame_get(f)) {
         lua_pushnil(L);
         return 1;
     }
-    float to_panel = 240.0f / (float)pc_gl_view[3];
+    float to_panel = 240.0f / (float)view[3];
     lua_createtable(L, 0, 7);
     auto put = [&](const char* name, lua_Number v) {
         lua_pushnumber(L, v);
         lua_setfield(L, -2, name);
     };
-    put("x", (f[0] - (float)pc_gl_view[0]) * to_panel);
-    put("y", (f[1] - (float)pc_gl_view[1]) * to_panel);
+    put("x", (f[0] - (float)view[0]) * to_panel);
+    put("y", (f[1] - (float)view[1]) * to_panel);
     put("unit", f[2] * to_panel);
     put("w", f[3]);
     put("h", f[4]);

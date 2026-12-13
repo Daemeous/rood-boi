@@ -121,6 +121,9 @@ def run(out, card):
         queries = {q["name"]: q.get("value") for q in r[0]["result"]} if r and r[0].get("ok") else {}
         check(queries.get("rood.game.mode()") == "field" and queries.get("rood.game.ashley()", {}).get("hp", 0) > 0,
               f"queries: in the field, Ashley's record ({queries.get('rood.game.mode()')})")
+        large = [q["name"] for q in r[0]["result"] if q.get("large")] if r and r[0].get("ok") else []
+        check("rood.game.workshop_catalog()" in large and "rood.game.ashley()" not in large,
+              f"queries: a value too large for the reply is named with its size, not sent ({large})")
         status, r, _ = replies("-p", "rood.hud", "--inspect", "plugins")
         ids = [p["id"] for p in r[0]["result"]] if r and r[0].get("ok") else []
         check("rood.hud" in ids, f"plugins listed ({ids})")

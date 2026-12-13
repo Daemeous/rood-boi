@@ -500,13 +500,27 @@ local function make_env(id)
     sort(list, function(a, b) return a.name < b.name end)
     return list
   end
+  -- a query's value goes in the list only while small: the reply has to fit the RPC's buffer (the workshop catalog alone
+  -- is ~19000 values), so a large one is named with its size and left to be called
+  local QUERY_VALUES = 2000
+  local function values(v, budget)
+    if type(v) ~= "table" then return 1 end
+    local n = 1
+    for _, x in pairs(v) do
+      n = n + values(x, budget - n)
+      if n > budget then return n end
+    end
+    return n
+  end
   repl.queries = function()
     local list = {}
     local game = rawget(G, "rood") and G.rood.game
     if not game then return list end
     for name, f in pairs(game) do
       local ok, value = pcall(f)
-      list[#list + 1] = { name = "rood.game." .. name .. "()", value = ok and value or nil,
+      local big = ok and values(value, QUERY_VALUES) > QUERY_VALUES
+      list[#list + 1] = { name = "rood.game." .. name .. "()", value = ok and not big and value or nil,
+                          large = big and ("more than " .. QUERY_VALUES .. " values: call it to see them") or nil,
                           error = not ok and tostring(value) or nil }
     end
     sort(list, function(a, b) return a.name < b.name end)

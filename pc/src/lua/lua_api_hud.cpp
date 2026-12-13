@@ -52,6 +52,7 @@
 
 // ui_text.c's typography layer (ui_text.h; absent in lua_probe)
 extern "C" int pc_ui_theme_view_get(pc_ui_theme_view* out) __attribute__((weak)); // ui_theme_view.cpp (absent in lua_probe)
+extern "C" const char* const pc_ui_theme_color_names[PC_UI_THEME_COLORS] __attribute__((weak)); // with it
 extern "C" int pc_ui_text_style_index(const char* name) __attribute__((weak));
 extern "C" int pc_ui_text_override(int style, const char* field, const char* value) __attribute__((weak));
 extern "C" void pc_ui_text_override_clear(int style) __attribute__((weak));
