@@ -114,10 +114,15 @@ typedef struct {
     pc_ui_title_label labels[PC_UI_TITLE_LABELS];
 } pc_ui_title_menu;
 
-/* Screen art that fades by its colour (a tint ramp, T2 slice 4): the publisher's and developer's logos and the credits' backdrop. The game's sprites
- * (draw pixels) and their grey level this game frame (0..128, the sprites' colour); `from` is the level the art had the frame before, for the first frame
- * it is drawn in (0: each comes in from the black screen before it). The renderer draws them at the level of each image's moment. */
-enum { PC_UI_ART_PUBLISHER_LOGO = 1, PC_UI_ART_DEVELOPER_LOGO, PC_UI_ART_CREDITS_BACKGROUND };
+/* Screen art that fades by its colour (a tint ramp, T2 slice 4): the publisher's and developer's logos, the credits' backdrop and Game Over's choices
+ * (MENU7 _drawGameOverChoices: the two words at the screen's level, each word's glow, semi-transparent, at its own, up to 192 while it lights). The game's
+ * sprites (draw pixels) and their grey level this game frame (0..255, the sprites' colour: 128 the texture's own); `from` is the level the art had the
+ * frame before, for the first frame it is drawn in (0: the logos come in from the black screen before them). The renderer draws them at the level of each
+ * image's moment, at their place among the frame's draws (Game Over's as against its closing fade's tile). */
+enum {
+    PC_UI_ART_PUBLISHER_LOGO = 1, PC_UI_ART_DEVELOPER_LOGO, PC_UI_ART_CREDITS_BACKGROUND,
+    PC_UI_ART_GAME_OVER_CHOICES, PC_UI_ART_GAME_OVER_CONTINUE, PC_UI_ART_GAME_OVER_QUIT
+};
 enum { PC_UI_ART_CELLS = 2 };
 typedef struct {
     int id, level, from, count;

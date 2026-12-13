@@ -2323,6 +2323,7 @@ static int16_t tex_gpu_layer[TEX_LAYERS];  /* what the table holds on the GPU (a
 static int16_t tex_slot_of[2 * 32768];     /* clut | wide << 15 -> slot + 1: the current binding */
 static int16_t tex_gpu_slot[2 * 32768];
 static uint32_t tex_slot_version[TEX_SLOTS];
+static unsigned tex_slot_key[TEX_SLOTS]; /* the palette key (clut, wide) a slot was filled with: a version alone is shared by the CLUTs of one cell */
 static uint8_t tex_phys_bound[TEX_POOL], tex_phys_used[TEX_POOL], tex_slot_bound[TEX_SLOTS], tex_slot_used[TEX_SLOTS];
 static uint32_t tex_phys_stamp[TEX_POOL], tex_slot_stamp[TEX_SLOTS];
 static uint32_t tex_stamp_now, tex_keep; /* the recording being recorded; B's: what a replay may still draw with */
@@ -2409,12 +2410,26 @@ static int tex_fill_page(unsigned tpage, int layer, uint32_t version)
     ++tex_stat_fills;
     return 1;
 }
+/* A palette version a draw of the present pass reads in place of the current one (screen art: the CLUT its game frame drew with, which the game may
+ * have replaced since: Game Over's words crossfade theirs a frame at a time): key, slot + 1 and the slot's version, or 0. */
+static struct { unsigned key; int slot; uint32_t version; } tex_pin;
+static void tex_touch(int palette, unsigned key);
 /* The slot of (tpage, clut)'s palette, brought up to date; -1 when none is free. */
 static int tex_fill_palette(unsigned tpage, unsigned clut, uint32_t version)
 {
     int wide = pc_tex_depth(tpage) == 1;
     unsigned key = (clut & 0x7fff) | (unsigned)wide << 15;
     int slot = tex_slot_of[key] - 1;
+    if (tex_pin.slot && tex_pin.key == key && tex_slot_key[tex_pin.slot - 1] == key
+        && tex_slot_version[tex_pin.slot - 1] == tex_pin.version) {
+        if (tex_gpu_slot[key] != tex_pin.slot) {
+            flush();
+            pc_vk_hw_tex_bind_palette(key & 0x7fffu, key >> 15, tex_pin.slot - 1);
+            tex_gpu_slot[key] = (int16_t)tex_pin.slot;
+            tex_touch(1, key);
+        }
+        return tex_pin.slot - 1;
+    }
     if (slot >= 0 && tex_slot_version[slot] == version)
         return slot;
     flush(); /* (as for a page) */
@@ -2431,6 +2446,7 @@ static int tex_fill_palette(unsigned tpage, unsigned clut, uint32_t version)
     tex_slot_stamp[fresh] = 0;
     tex_slot_of[key] = tex_gpu_slot[key] = (int16_t)(fresh + 1);
     tex_slot_version[fresh] = version;
+    tex_slot_key[fresh] = key;
     ++tex_stat_fills;
     return fresh;
 }
@@ -2752,6 +2768,22 @@ static void tex_use(unsigned tpage, unsigned clut, uint32_t epoch, res_bind* out
             out[*count - 1] = (res_bind){ (uint16_t)key, (uint16_t)(tex_slot_of[key] - 1), 1 };
     }
 }
+/* The palette slot (+ 1) and its version (tpage, clut) reads now, stamped with the recording being recorded (kept while it is B or newer, as a batch's);
+ * 0 without a current resource. */
+static int tex_palette_now(unsigned tpage, unsigned clut, uint32_t* version)
+{
+    if (!tex_palette_ready(tpage, clut, 0))
+        return 0;
+    const unsigned key = (clut & 0x7fff) | (unsigned)(pc_tex_depth(tpage) == 1) << 15;
+    const int slot = tex_slot_of[key] - 1;
+    tex_slot_stamp[slot] = tex_stamp_now;
+    *version = tex_slot_version[slot];
+    return slot + 1;
+}
+static void tex_pin_palette(unsigned tpage, unsigned clut, int slot, uint32_t version)
+{
+    tex_pin.key = (clut & 0x7fff) | (unsigned)(pc_tex_depth(tpage) == 1) << 15, tex_pin.slot = slot, tex_pin.version = version;
+}
 /* A replay: point the table at the versions a batch drew with, and (tex_restore) back at the current ones. */
 static uint32_t tex_touched[8192]; /* palette << 16 | key */
 static int tex_touched_count;
@@ -2815,6 +2847,8 @@ static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int b
 static void tex_use(unsigned tpage, unsigned clut, uint32_t epoch, res_bind* out, int max, int* count) { (void)tpage, (void)clut, (void)epoch, (void)out, (void)max, (void)count; }
 static void tex_rebind(const res_bind* binds, int count) { (void)binds, (void)count; }
 static void tex_restore(void) { }
+static int tex_palette_now(unsigned tpage, unsigned clut, uint32_t* version) { (void)tpage, (void)clut, (void)version; return 0; }
+static void tex_pin_palette(unsigned tpage, unsigned clut, int slot, uint32_t version) { (void)tpage, (void)clut, (void)slot, (void)version; }
 static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { (void)recording_seq, (void)newest_seq; }
 static int tex_list_pure(uint32_t list) { (void)list; return 0; }
 static void tex_list_audit(uint32_t list) { (void)list; }
@@ -5899,6 +5933,7 @@ typedef struct {
     uint64_t fade_order; /* the submission order of its last quad: text submitted before it is under the fade */
     int ui_count;
     pc_ui_record ui[PC_UI_RECORDS];
+    struct { int slot; uint32_t version; } art_palette[PC_UI_RECORDS][PC_UI_ART_CELLS]; /* screen art's (tex_palette_now): the CLUTs its cells read when the frame drew them */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
     uint32_t slots[MATCH_SLOTS]; /* surface -> start of its run in by_surface + 1 */
     int slot_used[MAX_RECORDED_VERTICES / 3], slot_used_count; /* the slots set, in order (the next frame clears those, not the whole table) */
@@ -6367,6 +6402,10 @@ void pc_hw_frame_ui(const pc_ui_record* ui, int count)
     if (count > PC_UI_RECORDS - rec->ui_count)
         count = PC_UI_RECORDS - rec->ui_count;
     memcpy(rec->ui + rec->ui_count, ui, (size_t)count * sizeof *ui);
+    for (int i = 0; i < count; ++i)
+        for (int c = 0; ui[i].kind == PC_UI_SCREEN_ART && c < ui[i].art.count; ++c)
+            rec->art_palette[rec->ui_count + i][c].slot = tex_palette_now(ui[i].art.cell[c].tpage, ui[i].art.cell[c].clut,
+                &rec->art_palette[rec->ui_count + i][c].version);
     rec->ui_count += count;
     for (int i = 0; i < count; ++i) {
         if (ui[i].kind != PC_UI_SCREEN_FADE)
@@ -8734,12 +8773,14 @@ static const pc_ui_screen_art* screen_art_of(const recording* rec, int id)
     return NULL;
 }
 
-/* Screen art that fades by its colour (PC_UI_SCREEN_ART: the logos, the credits' backdrop): the game's sprites at the grey level of the image's moment, on the
+/* Screen art that fades by its colour (PC_UI_SCREEN_ART: the logos, the credits' backdrop, Game Over's choices): the game's sprites at the grey level of the image's moment, on the
  * line between the two game frames' published levels (screen_fade.h, as the fade layer: 0 at the older frame's, 1 at the newer's); an image at a game frame
  * (a display at the game's rate) the shown frame's own level, the game's picture. The sprites compress about the middle of the view, as
  * the game's own 2D does in a wider one. `time` is a replay's moment. */
-static void draw_screen_art(const pc_ui_screen_art* art, float time, int narrowing)
+static void draw_screen_art(const recording* shown, int index, float time)
 {
+    const pc_ui_screen_art* art = &shown->ui[index].art;
+    const int narrowing = shown->narrowing;
     const float t = presenting_replay ? time : image_fade_time;
     float level = (float)art->level;
     if (t >= 0.0f) {
@@ -8749,8 +8790,7 @@ static void draw_screen_art(const pc_ui_screen_art* art, float time, int narrowi
         const float from = older ? (float)older->level : newer ? (float)newer->from : level;
         level = pc_screen_fade_level(from, to, t);
     }
-    if (level < 0.0f)
-        level = 0.0f;
+    level = fminf(fmaxf(level, 0.0f), 255.0f);
     const int whole = (int)level;
     const float k = pc_view_k(narrowing), middle = shown_rect[2] * 0.5f;
     primitive_rgb_fraction = (int8_t)lroundf((level - (float)whole) * 127.0f); /* (the level between two whole ones: the shader adds it to the colour) */
@@ -8759,7 +8799,11 @@ static void draw_screen_art(const pc_ui_screen_art* art, float time, int narrowi
         cell.x = middle + (cell.x - middle) * k;
         cell.w *= k;
         cell.bgr = (unsigned)whole * 0x010101u;
+        tex_pin_palette(cell.tpage, cell.clut, shown->art_palette[index][i].slot, shown->art_palette[index][i].version);
         ui_cell(&cell);
+        flush();
+        tex_pin_palette(0, 0, 0, 0);
+        tex_restore();
     }
     primitive_rgb_fraction = 0;
 }
@@ -8973,7 +9017,7 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
             continue;
         }
         if (item->kind == PC_UI_SCREEN_ART) {
-            draw_screen_art(&item->art, time, shown->narrowing);
+            draw_screen_art(shown, i, time);
             continue;
         }
         if (item->kind == PC_UI_MENU_HAND) {

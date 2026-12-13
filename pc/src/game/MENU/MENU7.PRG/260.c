@@ -31,6 +31,7 @@
 #include "pc/src/ui/data_menu7.h"
 #include "pc/src/game/spriteItem.h"
 #include "pc/src/disc_text.h"
+#include "pc/src/hud/ui_damage.h"
 
 static int _pcNoDraw;
 static int _pcFramed;
@@ -2324,21 +2325,21 @@ static void _drawGameOverChoices(u_long* nextPrim, const int levels[3], const in
         vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 32, 53));
 
 #ifdef ROOD_PC
-    pc_frame_ui_brightness(first, pc_frame_count(), PC_UI_MOTION_GAME_OVER_CHOICES, levels[0], previous[0], 1);
+    pc_frame_screen_art(first, pc_frame_count(), PC_UI_ART_GAME_OVER_CHOICES, levels[0], previous[0], 0);
     first = pc_frame_count();
 #endif
     vs_battle_spriteItem(nextPrim, levels[1] | 256, vs_getXY(112, 128), vs_getWH(96, 32),
         vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 64, 54));
 
 #ifdef ROOD_PC
-    pc_frame_ui_brightness(first, pc_frame_count(), PC_UI_MOTION_GAME_OVER_CONTINUE, levels[1], previous[1], 1);
+    pc_frame_screen_art(first, pc_frame_count(), PC_UI_ART_GAME_OVER_CONTINUE, levels[1], previous[1], 0);
     first = pc_frame_count();
 #endif
     vs_battle_spriteItem(nextPrim, levels[2] | 256, vs_getXY(112, 160), vs_getWH(96, 32),
         vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 96, 54));
 
 #ifdef ROOD_PC
-    pc_frame_ui_brightness(first, pc_frame_count(), PC_UI_MOTION_GAME_OVER_QUIT, levels[2], previous[2], 1);
+    pc_frame_screen_art(first, pc_frame_count(), PC_UI_ART_GAME_OVER_QUIT, levels[2], previous[2], 0);
 #endif
 }
 

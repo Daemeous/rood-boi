@@ -1169,9 +1169,10 @@ void pc_screen_fade_immediate(int first, int level, int white)
     pc_frame_ui_submit();
 }
 
-/* Screen art that fades by its colour (the logos, the credits' backdrop: ui_damage.h PC_UI_SCREEN_ART): the sprites of items `first` .. `end` and their
- * grey level this game frame, published for the present pass to draw at each image's level; the sprites are left out of the hardware picture (drawn
- * into the game's own, as ever). With interp_ui_fades 0 nothing is published: the game's sprites are the picture, stepping at its rate. `level` is the sprites' colour (0..128), `from` the level before the art's first frame. `immediate`: the
+/* Screen art that fades by its colour (the logos, the credits' backdrop, Game Over's choices: ui_damage.h PC_UI_SCREEN_ART): the sprites of items `first` ..
+ * `end` and their grey level this game frame, published for the present pass to draw at each image's level; the sprites are left out of the hardware picture
+ * (drawn into the game's own, as ever). With interp_ui_fades 0 nothing is published: the game's sprites are the picture, stepping at its rate. `level` is the
+ * sprites' colour (0..255), `from` the level before the art's first frame. `immediate`: the
  * items are drawn at once (vs_now_end, after this call), not with the frame's ordering table. */
 void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate)
 {
