@@ -17,8 +17,11 @@ and 0 (the minimap held between the game's frames, as it was), the same inputs, 
 The box is also checked in the owner's setup (OWNER: widescreen 16:9, integer scale, MSAA 8 + SSAA 4 + SMAA at 2560x1440, font text) in the save room and in
 Snowfly Forest: Map Right at Frame against Map differ along all four sides of a rectangle in every image.
 
-In a window that is not 4:3 (1760x1216, widescreen; 2560x1440, widescreen 16:9) the minimap's box stays where it is in every image, in render thread 0 and 2: the player's
-marker, which sits at the middle of the map whatever the camera does, is at one place (to a pixel) in the images before, during and after a camera turn.
+In a window that is not 4:3 (1760x1216, widescreen; 2560x1440, widescreen 16:9) the minimap's box stays where it is in every image, in render thread 0 and 2: its
+frame's lines are at one place (to a pixel) in the images before, during and after a camera turn, and the rooms are drawn inside it where the game's own picture has them:
+the blinking marker by the map's centre (where the rooms turn about) stays within 3 of the game's pixels of one place (it is drawn at whole game pixels, so a turn moves it
+by one or two; the rooms of an image between two game frames left at the 4:3 position put it 16 or more away). The marker's blink is started as the burst starts, so it is
+lit through the turn's first images whatever the frame the test reaches the room at.
 
 --pics DIR keeps the corner's images of each run: game imagery, keep it out of git. SKIP (77) without the pinned test card."""
 import argparse
@@ -146,7 +149,7 @@ SHIFT_SETUPS = [("1760x1216", "widescreen 1", "1760x1216 widescreen"), ("2560x14
 
 
 def marker_places(frames):
-    """Where the player's marker (the pink cross in the middle of the map's box) is in the corner of each image that has it: (x, y) of its pixels' mean."""
+    """Where the blinking marker (the pink cross by the middle of the map's box) is in the corner of each image that has it: (x, y) of its pixels' mean, or None."""
     places = []
     for f in frames:
         c = corner(f).astype(int)
@@ -154,13 +157,36 @@ def marker_places(frames):
         if mask.sum() >= 20:
             ys, xs = np.nonzero(mask)
             places.append((float(xs.mean()), float(ys.mean())))
+        else:
+            places.append(None)
     return places
 
 
+TURN_START = 45  # the burst's first images, which the camera's turn starts in, have the marker lit
+BOX_WIDTH = 313 - 215  # the frame's width in the game's pixels (scene_submit.zig vs_field_drawRoomScene: its corners)
+
+
+def box_edges(frame, k=8):
+    """The minimap's frame in the corner of an image: (top, bottom, left, right), the outermost rows and columns (k or more from the corner's sides) along most of
+    which its green lines run, or None. The lines are added over the room: a line pixel is green above blue by 30 or more and not below red, or (over a bright
+    floor) greener by 20 or more than the pixels k to either side of it across the line."""
+    c = corner(frame).astype(int)
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    tint = (g - b > 30) & (g >= r - 5)
+    h, w = g.shape
+    across = [tint | ((g - np.roll(g, k, axis) > 20) & (g - np.roll(g, -k, axis) > 20)) for axis in (0, 1)]
+    rows, cols = np.nonzero(across[0].sum(axis=1) >= 0.4 * w)[0], np.nonzero(across[1].sum(axis=0) >= 0.4 * h)[0]
+    rows, cols = rows[(rows >= k) & (rows < h - k)], cols[(cols >= k) & (cols < w - k)]
+    if not len(rows) or not len(cols):
+        return None
+    return int(rows.min()), int(rows.max()), int(cols.min()), int(cols.max())
+
+
 def steady_box(out, card, hz, thread, window, settings, name):
-    """The minimap's box does not jump between images: the player's marker sits at the map's centre whatever the camera does, so over the rest before a turn, the turn
-    (the game's images and the display's in between) and the rest after, its place in the picture is the same in every image (to a pixel). The images between two game
-    frames put the rooms where the game's own picture does: the same anchor to the screen's edge in widescreen (one shifted them by the 4:3 screen's gap to the edge)."""
+    """The minimap's box does not jump between images: over the rest before a turn, the turn (the game's images and the display's in between) and the rest after, its
+    frame's lines are at one place in every image (to a pixel). The images between two game frames put the rooms where the game's own picture does: the same anchor to
+    the screen's edge in widescreen (one shifted them by the 4:3 screen's gap to the edge, 16 game pixels or more): the blinking marker by the map's centre, which the
+    rooms turn about, stays within 3 game pixels of one place (it is drawn at whole game pixels: the turn moves it by one or two)."""
     saved = {k: os.environ.get(k) for k in ("ROOD_WINDOW", "PRESENT_STEPS_SETTINGS")}
     os.environ["ROOD_WINDOW"], os.environ["PRESENT_STEPS_SETTINGS"] = window, settings
     try:
@@ -171,14 +197,27 @@ def steady_box(out, card, hz, thread, window, settings, name):
             g.store("vs_main_settings.simpleMap", 3)
             g.store("vs_field_isMinimapVisible", 1)
             g.run(30)
+            # (the marker is lit while bit 5 of the room's animation ticks is set: from 0x20 it is lit for the burst's first half, the turn's first images with it,
+            # whatever the frame the checkpoint reaches the room at)
+            g.store("vs_field_roomAnimationTicks", 0x20)
             frames = PS.burst(g, "steady", COUNT, lambda: turn(g), r.dir)
         finally:
             r.close()
+        edges = [box_edges(f) for f in frames]
+        found = [e for e in edges if e is not None]
+        check(len(found) == len(frames) and len(set(found)) == 1,
+              f"{name}, render thread {thread}: the minimap's frame is at one place in every image ({len(found)} of {len(frames)} found, {len(set(found))} places: {sorted(set(found))[:3]})")
         places = marker_places(frames)
-        xs, ys = [p[0] for p in places], [p[1] for p in places]
-        spread = (round(max(xs) - min(xs), 1), round(max(ys) - min(ys), 1)) if places else None
-        check(len(places) >= 60, f"{name}, render thread {thread}: the player's marker is found in {len(places)} of {len(frames)} images")
-        check(places and spread[0] <= 1.0 and spread[1] <= 1.0, f"{name}, render thread {thread}: the minimap's box does not move between images (the marker's place varies by {spread} pixels)")
+        lit = [i for i, p in enumerate(places) if p is not None]
+        at = [p for p in places if p is not None]
+        spread = (round(max(p[0] for p in at) - min(p[0] for p in at), 1), round(max(p[1] for p in at) - min(p[1] for p in at), 1)) if at else None
+        pixel = (found[0][3] - found[0][2]) / BOX_WIDTH if found else 1.0  # (output pixels a game pixel)
+        native = (round(spread[0] / pixel, 1), round(spread[1] / pixel, 1)) if at else None
+        early = sum(1 for p in places[:TURN_START] if p is not None)
+        check(len(lit) >= 60 and early == TURN_START,
+              f"{name}, render thread {thread}: the marker is found in {len(lit)} of {len(frames)} images, {early} of the first {TURN_START} (the turn starts with the burst)")
+        check(at and native[0] <= 3.0 and native[1] <= 3.0,
+              f"{name}, render thread {thread}: the rooms stay in the box where the game draws them (the marker's place varies by {spread} pixels, {native} game pixels)")
     finally:
         for k, v in saved.items():
             if v is None:
