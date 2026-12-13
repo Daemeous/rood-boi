@@ -37,6 +37,7 @@ void vs_mod_hud(void);
 int vs_mod_countTeam(int team);
 void vs_mod_cutscene(int on);
 unsigned int vs_mod_targetStatus(int actor);
+int vs_mod_aiObjectFallback(int actor, int object);
 int vs_mod_animSlot(void* actor, int id);
 int vs_mod_animSet(int slot, int category);
 
