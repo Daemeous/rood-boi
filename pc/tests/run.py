@@ -2123,10 +2123,17 @@ def main():
     print(f"headless: {mode}" + (f" ({renderer})" if renderer else " (software GL on Xvfb)"))
     for warning in stale_binaries(selected):
         print(f"warning: {warning}; rebuild with pc/tools/build_boot.py")
-    if any(s.name.startswith("ctest") for s in selected) and (ROOT / "pc/build/build.ninja").exists():
-        built = subprocess.run(["ninja", "-C", str(ROOT / "pc/build")], capture_output=True, text=True)
-        if built.returncode:
-            print(built.stdout[-2000:])
+    if any(s.name.startswith("ctest") for s in selected):
+        # a fresh worktree has no probe build: configure it, or ctest finds no test and fails for that alone
+        if not (ROOT / "pc/build/build.ninja").exists():
+            made = subprocess.run(["cmake", "-S", str(ROOT / "pc"), "-B", str(ROOT / "pc/build"), "-G", "Ninja"],
+                                  capture_output=True, text=True)
+            if made.returncode:
+                print(made.stdout[-2000:] + made.stderr[-2000:])
+        if (ROOT / "pc/build/build.ninja").exists():
+            built = subprocess.run(["ninja", "-C", str(ROOT / "pc/build")], capture_output=True, text=True)
+            if built.returncode:
+                print(built.stdout[-2000:])
     args.gpu_jobs = args.gpu_jobs or args.jobs
     print(f"{len(selected)} suites, {args.gpu_jobs} game ({args.heavy_jobs} heavy) and {args.cpu_jobs} other at a time"
           + (f", nice {args.nice}" if args.nice else "") + f"; logs in {OUT}/<suite>/output.log", flush=True)

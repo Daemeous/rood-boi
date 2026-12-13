@@ -926,8 +926,7 @@ def lua(g, code):
 
 
 PICK = """
-local plan = require("plan")
-local rows = plan.reachable(plan.live_env())
+local rows = smoke_job.result
 local seen = 0
 for _, row in ipairs(rows) do
   local list = { row.best }
@@ -946,14 +945,23 @@ return "none," .. #rows
 """
 
 STAND_IN = """
-local plan = require("plan")
-local names = rood.game.item_catalog("names")
-local job = plan.start("routes_to", plan.live_env(), { kind = "blade", type = names[14] })
-while not job:step() do end
 local partial = 0
-for _, r in ipairs(job.result) do if #r.missing > 0 then partial = partial + 1 end end
-return #job.result .. "," .. partial
+for _, r in ipairs(smoke_job.result) do if #r.missing > 0 then partial = partial + 1 end end
+return #smoke_job.result .. "," .. partial
 """
+
+REACHABLE = 'plan.start("reachable", plan.live_env())'
+ROUTES_TO_DAGGERS = 'plan.start("routes_to", plan.live_env(), { kind = "blade", type = rood.game.item_catalog("names")[14] })'
+
+
+def plan_job(g, start, read):
+    """A planner query run the way the plugin runs it: a job (`start`, a plan.start call) stepped a few slices per call,
+    each call well inside a test step's budget however loaded the machine is, then `read` over its answer (smoke_job)."""
+    lua(g, f'local plan = require("plan"); smoke_job = {start}; return true')
+    for _ in range(20000):
+        if lua(g, "for _ = 1, 4 do if smoke_job:step() then return true end end return false"):
+            return lua(g, read)
+    raise RuntimeError(f"plan job {start} did not finish")
 
 
 def plan_live(card, out, env, check):
@@ -975,14 +983,14 @@ def plan_live(card, out, env, check):
         s.o_close()
         g.call("lua", action="enable", plugin="rood.crafting", enabled=True)
         g.run(2)
-        got = lua(g, STAND_IN).split(",")
+        got = plan_job(g, ROUTES_TO_DAGGERS, STAND_IN).split(",")
         check(int(got[0]) >= 1 and int(got[1]) >= 1,
               f"plan_live: a target type with no material lists a partial route with stand-ins ({got})")
         # the clone, unassembled, stored loose: the one stored blade
         sent = g.call("resident", send_category=1, send_slot=rec["new_blade"])["sent"]
         g.run(2)
         check(sent == 0, f"plan_live: the blade copy is stored ({sent})")
-        pick = lua(g, PICK).split(",")
+        pick = plan_job(g, REACHABLE, PICK).split(",")
         if not check(pick[0] != "none", f"plan_live: a route with one stored blade is listed with storage == 1 ({pick})"):
             return
         a_stored, a_rec, b_stored, b_rec = pick[0] == "true", int(pick[1]), pick[2] == "true", int(pick[3])
