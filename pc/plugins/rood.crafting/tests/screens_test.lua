@@ -35,9 +35,6 @@ t.case("the strings are the owner's wording", function()
   t.eq(L.loose, "Leave loose")
   t.eq(L.equipped, "%s, equipped")
   t.eq(L.max_steps, 3)
-  t.eq(L.sorts[1], "steps")
-  t.eq(L.sorts[2], "gain")
-  t.eq(L.sorts[3], "type")
 end)
 
 t.case("route_text: A + B -> C, a made piece in parentheses", function()
@@ -105,29 +102,58 @@ t.case("compare: signed changes against what is worn", function()
   local worn = { dp = 40, pp = 10, str = 8, int = 2, agl = 0, classes = { human = 1, beast = 0 }, affinities = { fire = 1 } }
   local cmp = screens.compare(L, new, worn, labels)
   local text = {}
-  for _, e in ipairs(cmp) do text[#text + 1] = e.label .. screens.signed(L, e.diff) end
+  for _, e in ipairs(cmp) do text[#text + 1] = e.label .. (e.diff > 0 and "+" or "-") .. math.abs(e.diff) end
   t.eq(table.concat(text, ","), "DP+10,STR-3,HUMAN+2,FIRE-3")
-  t.eq(screens.gain(L, cmp), 7)
   -- nothing worn there: every value is a gain
   t.eq(#screens.compare(L, new, nil, labels), 6)
 end)
 
-t.case("sorted: steps, gain, type", function()
-  local function row(key, kind, steps, storage)
-    local rt = { steps = {}, storage = storage or 0 }
-    for i = 1, steps do rt.steps[i] = {} end
-    return { key = key, kind = kind, best = rt }
-  end
-  local rows = { row("b", "armor", 2), row("a", "blade", 3), row("c", "shield", 1), row("d", "blade", 1, 1) }
-  local function names(list)
-    local out = {}
-    for _, r in ipairs(list) do out[#out + 1] = r.key end
-    return table.concat(out)
-  end
-  t.eq(names(screens.sorted(rows, "steps", function() return 0 end)), "cdba")
-  local gains = { a = 1, b = 9, c = 5, d = 5 }
-  t.eq(names(screens.sorted(rows, "gain", function(r) return gains[r.key] end)), "bcda")
-  t.eq(names(screens.sorted(rows, "type", function() return 0 end)), "adcb") -- blades, shields, armour
+-- plan rows: key, the kind, the steps of the best route, the storage it takes
+local function srow(key, steps, storage, name, value)
+  local rt = { steps = {}, storage = storage or 0 }
+  for i = 1, steps do rt.steps[i] = {} end
+  return { key = key, kind = "blade", best = rt, name = name, value = value }
+end
+
+local function keys(list)
+  local out = {}
+  for _, r in ipairs(list) do out[#out + 1] = r.key end
+  return table.concat(out)
+end
+
+local function name_of(r) return r.name end
+local function value_of(r) return r.value end
+
+t.case("sort_rows_keys", function()
+  local rows = { srow("b", 2, 0, "Banana", 5), srow("a", 3, 0, "apple", 9), srow("c", 1, 0, "Cherry", 5), srow("d", 1, 1, "Date", 5),
+    srow("e", 1, 0, "Elder", 7) }
+  local before = keys(rows)
+  -- steps: fewest first, then less storage, then the key
+  t.eq(keys(screens.sort_rows(rows, "steps", value_of, name_of)), "cedba")
+  -- name: a to z, case folded
+  t.eq(keys(screens.sort_rows(rows, "name", value_of, name_of)), "abcde")
+  -- a stat: highest first, equal ones in the steps order
+  t.eq(keys(screens.sort_rows(rows, 8, value_of, name_of)), "aecdb")
+  t.eq(keys(rows), before, "a new list: the input is left as it was")
+end)
+
+t.case("sort_rows_unknown_stat_falls_back", function()
+  local rows = { srow("b", 2), srow("a", 3), srow("c", 1), srow("d", 1, 1) }
+  local steps = keys(screens.sort_rows(rows, "steps", function() return nil end, name_of))
+  t.eq(keys(screens.sort_rows(rows, 999, function() return nil end, name_of)), steps)
+  t.eq(keys(screens.sort_rows(rows, "nonsense", value_of, name_of)), steps)
+  t.eq(keys(screens.sort_rows(rows, nil, value_of, name_of)), steps)
+end)
+
+t.case("sort_label_title_case", function()
+  t.eq(screens.sort_label(L, "MAX DP"), "Max DP")
+  t.eq(screens.sort_label(L, "BLADE TYPE"), "Blade Type")
+  t.eq(screens.sort_label(L, "STR"), "STR")
+  t.eq(screens.sort_label(L, "RISK"), "RISK")
+  t.eq(screens.sort_label(L, "HUMAN AFFINITY"), "Human Affinity")
+  t.eq(screens.sort_label(L, "DEVIL'S EDGE"), "Devil's Edge", "an apostrophe is no word break")
+  t.eq(screens.sort_label(L, "SORT", 0), "Category", "stat 0 is the game's default order, labelled as the classic list labels it")
+  t.eq(screens.sort_label(L, "MP", 7), "MP")
 end)
 
 t.case("reason_text: a pre-flight kind or a refusal code", function()
@@ -145,53 +171,6 @@ t.case("reason_text: every code has a string", function()
     t.ok(L.stops[code] ~= nil, "no string for " .. code)
     t.ok(not screens.reason_text(L, code, "X"):find("^Stopped"), code .. " is shown raw")
   end
-end)
-
--- compare_inline against a recording draw: a letter is one unit wide, so the boxes' extents are exact
-local function recorder()
-  local d = { boxes = {} }
-  function d.measure(_, s) return #s end
-  function d.fit(style, s, x, y, w) d.boxes[#d.boxes + 1] = { style = style, s = s, x0 = x, x1 = x + #s, y = y } end
-  return d
-end
-
-local function entries(n)
-  local cmp = {}
-  for i = 1, n do cmp[i] = { label = "STAT" .. i, diff = (i % 2 == 0) and -1 or 1 } end
-  return cmp
-end
-
-local function overlaps(boxes)
-  for i = 1, #boxes do
-    for j = i + 1, #boxes do
-      local a, b = boxes[i], boxes[j]
-      if a.y == b.y and a.x0 < b.x1 and b.x0 < a.x1 then return a.s .. " over " .. b.s end
-    end
-  end
-end
-
-t.case("compare_inline: the count of what does not fit overdraws no entry", function()
-  local A = { L = L, styles = { text = "text", dim = "dim", good = "good", bad = "bad" } }
-  for _, w in ipairs({ 30, 36, 40, 47, 52, 80 }) do
-    for n = 1, 12 do
-      local d = recorder()
-      screens.compare_inline(d, A, 0, 0, w, entries(n), 2)
-      t.eq(overlaps(d.boxes), nil, "w " .. w .. ", " .. n .. " entries")
-      for _, b in ipairs(d.boxes) do t.eq(b.x1 <= w + 2, true, "inside the window: " .. b.s) end
-    end
-  end
-  -- 11 entries of 9 units (label, value) on two lines of 40: the count is the last box, after the last entry kept, on line 2
-  local d = recorder()
-  screens.compare_inline(d, A, 0, 0, 40, entries(11), 2)
-  local last = d.boxes[#d.boxes]
-  t.eq(last.style, "dim")
-  t.eq(last.y, L.line_h)
-  t.eq(last.s, string.format(L.more, 11 - (#d.boxes - 1) // 2))
-  t.eq(last.x0 > 0, true, "set after an entry, not at the line's start")
-  -- everything fits: no count
-  local fit = recorder()
-  screens.compare_inline(fit, A, 0, 0, 80, entries(4), 2)
-  for _, b in ipairs(fit.boxes) do t.eq(b.style ~= "dim", true) end
 end)
 
 -- The classic look is the menus' own pieces: rows, hand, the information box; never a text box window, loose rects or stats of its

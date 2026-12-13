@@ -143,6 +143,7 @@ local function item_of(c, a)
     material = r.material, type = r.type or r.name, raw = c.raw, combine = c, predicted = true,
     dp = r.dp, pp = r.pp, dp_max = r.dp_max, pp_max = r.pp_max, str = r.str, int = r.int, agl = r.agl,
     classes = r.classes, affinities = r.affinities, category = r.category, value = nil,
+    range = r.range, risk = r.risk, damage_type = r.damage_type, types = r.types, -- (display only: the modern card)
   }
 end
 

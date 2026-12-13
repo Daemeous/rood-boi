@@ -22,6 +22,13 @@
 #include <cstring>
 #include <string>
 
+// The hand-off's store (ui/workshop_screen.c): not linked into every target, as ui_workshop.cpp has it.
+extern "C" {
+void pc_ws_modern_frame(float ox, float oy, float k, float W, float H, float top) __attribute__((weak));
+int pc_ws_prompts_get(int i, int* b0, int* b1, const char** verb) __attribute__((weak));
+const char* pc_ws_crumb_get(int i) __attribute__((weak));
+}
+
 namespace uidraw {
 namespace {
 
@@ -601,8 +608,16 @@ void draw_workshop(const Frame& f, const ui::Theme& t, float top, float dt, bool
         return;
     }
     if (v.mode == PC_UI_WS_PLUGIN) { // a plugin's screen (workshop_screen.h) draws itself over the tab: the tab's frame only
+        if (pc_ws_modern_frame)
+            pc_ws_modern_frame(f.ox, f.oy, f.k, f.W, f.H, top); // the plugin lays itself out in this frame
+        int b0, b1;
+        const char* verb;
+        for (int i = 0; pc_ws_prompts_get && pc_ws_prompts_get(i, &b0, &b1, &verb); ++i)
+            out.hint(b0, b1, verb, 0); // the plugin reads its own pad: a click on a prompt presses nothing
         out.hint(PC_PROMPT_TRIANGLE, -1, "Exit menu", PC_UI_EXIT);
         out.crumb = crumb + NEXT + LABELS[PC_UI_WSA_COMBINE];
+        for (int i = 0; pc_ws_crumb_get && pc_ws_crumb_get(i); ++i)
+            out.crumb += NEXT + std::string(pc_ws_crumb_get(i));
         anim.mode = v.mode, anim.flow = v.flow;
         return;
     }

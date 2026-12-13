@@ -40,6 +40,8 @@
 #include "lua_bench.h"
 #include "light_prefabs.h"
 #include "hud/ui_look.h"
+#include "ui/ui_theme_view.h"
+#include "ui_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -49,6 +51,7 @@
 #include <cstring>
 
 // ui_text.c's typography layer (ui_text.h; absent in lua_probe)
+extern "C" int pc_ui_theme_view_get(pc_ui_theme_view* out) __attribute__((weak)); // ui_theme_view.cpp (absent in lua_probe)
 extern "C" int pc_ui_text_style_index(const char* name) __attribute__((weak));
 extern "C" int pc_ui_text_override(int style, const char* field, const char* value) __attribute__((weak));
 extern "C" void pc_ui_text_override_clear(int style) __attribute__((weak));
@@ -81,6 +84,18 @@ using hud::StyleSlot;
 
 // ui_text's styles (ui_text.h PC_UI_TEXT_*, in order): a style's font is one of theirs.
 const char* const FONTS[] = { "dialogue", "menu", "info", "digits", "status", "labels" };
+// ... and the modern menus' three (uidraw::fonts name, label, data: theme.json's files), the modern pass's only:
+// a Style's font is PC_UI_TEXT_STYLES + their index.
+const char* const THEME_FONTS[] = { "theme_name", "theme_label", "theme_data" };
+const char* const STYLE_FONTS[] = { "dialogue", "menu", "info", "digits", "status", "labels", "theme_name",
+    "theme_label", "theme_data" };
+bool theme_font(int font) { return font >= PC_UI_TEXT_STYLES; }
+const char* font_name(int font)
+{
+    if (theme_font(font))
+        return THEME_FONTS[font - PC_UI_TEXT_STYLES < 3 ? font - PC_UI_TEXT_STYLES : 0];
+    return FONTS[font >= 0 && font < 6 ? font : 5];
+}
 const char* const ALIGNS[] = { "left", "center", "right" };
 const char* const ANCHORS[] = { "top", "middle", "baseline", "bottom" };
 
@@ -255,7 +270,7 @@ int api_style(lua_State* L)
             return luaL_error(L, "rood.draw.style: fields are named (a %s key)", luaL_typename(L, -2));
         const char* k = lua_tostring(L, -2);
         if (!std::strcmp(k, "font"))
-            st.font = choice(L, k, FONTS, 6);
+            st.font = choice(L, k, STYLE_FONTS, 9), st.font = st.font >= 6 ? st.font + 1 : st.font; // (the pictures style is not offered)
         else if (!std::strcmp(k, "size"))
             st.size = (float)number(L, k, 1, 120);
         else if (!std::strcmp(k, "cap"))
@@ -314,7 +329,7 @@ int style_index(lua_State* L)
     const Style& st = slot_of(L, 1, "style").style;
     const char* k = luaL_checkstring(L, 2);
     if (!std::strcmp(k, "font"))
-        lua_pushstring(L, FONTS[st.font]);
+        lua_pushstring(L, font_name(st.font));
     else if (!std::strcmp(k, "size"))
         lua_pushnumber(L, st.size);
     else if (!std::strcmp(k, "cap"))
@@ -359,7 +374,7 @@ int style_gc(lua_State* L)
 int style_tostring(lua_State* L)
 {
     const Style& st = slot_of(L, 1, "style").style;
-    lua_pushfstring(L, "style(%s %d)", FONTS[st.font], (int)st.size);
+    lua_pushfstring(L, "style(%s %d)", font_name(st.font), (int)st.size);
     return 1;
 }
 
@@ -421,6 +436,14 @@ void need_classic(lua_State* L, const char* fn)
                       "with hud_classic_override)", fn);
 }
 
+// A primitive of the modern pass only (the modern menus' own drawing).
+void need_modern(lua_State* L, const char* fn)
+{
+    need_draw(L, fn);
+    if (classic_pass)
+        luaL_error(L, "%s: the modern pass only (a draw function's e.flavour == \"modern\")", fn);
+}
+
 float coordinate(lua_State* L, int idx, const char* fn)
 {
     lua_Number v = luaL_checknumber(L, idx);
@@ -471,6 +494,8 @@ int text_command(lua_State* L, const char* fn, bool fit)
     need_draw(L, fn);
     if (len > 255)
         return luaL_error(L, "%s: text longer than 255 bytes", fn);
+    if (classic_pass && theme_font(s.style.font))
+        return luaL_error(L, "%s: theme fonts are the modern pass's (a style with the game's fonts for the classic flavour)", fn);
     if (classic_pass) { // the game's font (its printers; ui_text restyles them)
         pc_hud_classic_cmd* c = classic_arena_used + len + 1 <= sizeof classic_arena ? next_classic(PC_HUD_CMD_TEXT)
                                                                                       : nullptr;
@@ -659,6 +684,116 @@ int api_gradient(lua_State* L)
         c->color = a, c->color2 = b, c->alpha = alpha, c->vertical = vertical;
     }
     lua_pushboolean(L, c != nullptr);
+    return 1;
+}
+
+// d.circle(cx, cy, r, color[, alpha[, width]]): a circle about (cx, cy), r in panel pixels; width nil or 0: filled,
+// else an outline that wide. The modern pass only.
+int api_circle(lua_State* L)
+{
+    const char* fn = "rood.draw.circle";
+    float x = coordinate(L, 1, fn), y = coordinate(L, 2, fn), r = coordinate(L, 3, fn);
+    unsigned colour = 0;
+    if (!colour_at(L, 4, &colour))
+        return luaL_error(L, "%s: argument 4 must be 0xRRGGBB or \"#rrggbb\"", fn);
+    float alpha = optional_alpha(L, 5, 1);
+    float width = lua_isnoneornil(L, 6) ? 0 : coordinate(L, 6, fn);
+    need_modern(L, fn);
+    Command* c = next_command();
+    if (c) {
+        *c = Command();
+        c->type = hud::CMD_CIRCLE;
+        c->anchor = (unsigned char)drawing.anchor;
+        c->x = x, c->y = y, c->w = r, c->h = width < 0 ? 0 : width;
+        c->color = colour, c->alpha = alpha;
+    }
+    lua_pushboolean(L, c != nullptr);
+    return 1;
+}
+
+// d.item_icon(kind, cx, cy, size, color[, alpha[, sub]]): the Items list's icon for a row of `kind` ("weapon",
+// "blade", "grip", "shield", "armor", "gem"), centred at (cx, cy), size panel pixels square; sub is the part's
+// category word ("Helm": an armour row picks its icon by it). The modern pass only.
+int api_item_icon(lua_State* L)
+{
+    const char* fn = "rood.draw.item_icon";
+    static const char* const kinds[] = { "weapon", "blade", "grip", "shield", "armor", "gem", nullptr };
+    int kind = luaL_checkoption(L, 1, nullptr, kinds); // (PC_UI_IC_WEAPON .. PC_UI_IC_GEM, in order)
+    float x = coordinate(L, 2, fn), y = coordinate(L, 3, fn), size = coordinate(L, 4, fn);
+    unsigned colour = 0;
+    if (!colour_at(L, 5, &colour))
+        return luaL_error(L, "%s: argument 5 must be 0xRRGGBB or \"#rrggbb\"", fn);
+    float alpha = optional_alpha(L, 6, 1);
+    size_t len = 0;
+    const char* sub = lua_isnoneornil(L, 7) ? "" : luaL_checklstring(L, 7, &len);
+    need_modern(L, fn);
+    if (len > 63)
+        return luaL_error(L, "%s: sub longer than 63 bytes", fn);
+    if (arena_used + len + 1 > HUD_TEXT_ARENA) {
+        ++dropped;
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    Command* c = next_command();
+    if (c) {
+        std::memcpy(arena + arena_used, sub, len);
+        arena[arena_used + len] = 0;
+        *c = Command();
+        c->type = hud::CMD_ICON;
+        c->anchor = (unsigned char)drawing.anchor;
+        c->x = x, c->y = y, c->h = size;
+        c->button = kind;
+        c->color = colour, c->alpha = alpha;
+        c->text = arena_used, c->length = (unsigned)len;
+        arena_used += (unsigned)len + 1;
+    }
+    lua_pushboolean(L, c != nullptr);
+    return 1;
+}
+
+// rood.draw.theme() -> {colors, alpha, sizes, fonts} | nil: the modern menus' live theme (tinted; the same one they
+// draw with), a new table each call. Colours 0xRRGGBB, alpha 0..1, sizes in layout units (1280 x 720 or 960 x 720;
+// focus_grow in seconds), fonts the style font names for the menus' three. nil where the menus are not linked.
+int api_theme(lua_State* L)
+{
+    pc_ui_theme_view v;
+    if (!pc_ui_theme_view_get || !pc_ui_theme_view_get(&v)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 4);
+    lua_createtable(L, 0, PC_UI_THEME_COLORS);
+    for (int i = 0; i < PC_UI_THEME_COLORS; ++i) {
+        lua_pushinteger(L, v.rgb[i]);
+        lua_setfield(L, -2, pc_ui_theme_color_names[i]);
+    }
+    lua_setfield(L, -2, "colors");
+    lua_createtable(L, 0, PC_UI_THEME_COLORS);
+    for (int i = 0; i < PC_UI_THEME_COLORS; ++i) {
+        lua_pushnumber(L, v.alpha[i]);
+        lua_setfield(L, -2, pc_ui_theme_color_names[i]);
+    }
+    lua_setfield(L, -2, "alpha");
+    const struct {
+        const char* name;
+        float value;
+    } sizes[] = { { "tab_size", v.tab_size }, { "label_size", v.label_size }, { "name_size", v.name_size },
+        { "body_size", v.body_size }, { "hint_size", v.hint_size }, { "margin_x", v.margin_x }, { "top", v.top },
+        { "tab_height", v.tab_height }, { "row_height", v.row_height }, { "rail_width", v.rail_width },
+        { "layout_min_w", v.layout_min_w }, { "focus_grow", v.focus_grow } };
+    lua_createtable(L, 0, 12);
+    for (const auto& z : sizes) {
+        lua_pushnumber(L, z.value);
+        lua_setfield(L, -2, z.name);
+    }
+    lua_setfield(L, -2, "sizes");
+    lua_createtable(L, 0, 3);
+    static const char* const roles[] = { "name", "label", "data" };
+    for (int i = 0; i < 3; ++i) {
+        lua_pushstring(L, THEME_FONTS[i]);
+        lua_setfield(L, -2, roles[i]);
+    }
+    lua_setfield(L, -2, "fonts");
     return 1;
 }
 
@@ -1591,6 +1726,8 @@ int api_measure(lua_State* L)
     size_t len;
     const char* text = luaL_checklstring(L, 2, &len);
     float w = 0, h = 0;
+    if (classic_pass && theme_font(s.style.font))
+        return luaL_error(L, "rood.draw.measure: theme fonts are the modern pass's");
     if (classic_pass && pc_hud_classic_measure) { // the game's font
         int iw = 0, ih = 0;
         pc_hud_classic_measure(s.style.font, text, (int)len, &iw, &ih);
@@ -3197,6 +3334,9 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "glyph", api_glyph);
     set_cfunction(L, -1, "glyph_width", api_glyph_width);
     set_cfunction(L, -1, "gradient", api_gradient);
+    set_cfunction(L, -1, "circle", api_circle);
+    set_cfunction(L, -1, "item_icon", api_item_icon);
+    set_cfunction(L, -1, "theme", api_theme);
     set_cfunction(L, -1, "sprite", api_sprite);
     set_cfunction(L, -1, "quad", api_quad);
     set_cfunction(L, -1, "menu_row", api_menu_row);
@@ -3737,6 +3877,8 @@ Summary summary(const double* ring, unsigned count, unsigned size)
     return out;
 }
 
+constexpr int STATS_COMMANDS = 256; // the commands stats["last"] lists: a full modern screen (the test tools read it), the JSON bounded
+
 std::string stats_json()
 {
     Summary modern = summary(frame_ms, frame_count, FRAME_RING);
@@ -3754,16 +3896,23 @@ std::string stats_json()
     }
     std::string cmds;
     size_t memory = 0;
-    for (int i = 0; i < command_used && i < 16; ++i) {
+    for (int i = 0; i < command_used && i < STATS_COMMANDS; ++i) {
         const Command& c = command_buffer[i];
         cmds += std::string(i ? "," : "") + "{\"type\":"
-            + q(c.type == hud::CMD_TEXT ? "text" : c.type == hud::CMD_GLYPH ? "glyph" : "rect")
+            + q(c.type == hud::CMD_TEXT ? "text" : c.type == hud::CMD_GLYPH ? "glyph"
+                    : c.type == hud::CMD_CIRCLE ? "circle" : c.type == hud::CMD_ICON ? "icon" : "rect")
             + ",\"x\":" + num(c.x) + ",\"y\":" + num(c.y) + ",\"color\":" + std::to_string(c.color);
         if (c.type == hud::CMD_TEXT) {
             const Style& st = style_slots[c.style].style;
-            cmds += ",\"text\":" + q(std::string(arena + c.text, c.length)) + ",\"font\":" + q(FONTS[st.font])
+            cmds += ",\"text\":" + q(std::string(arena + c.text, c.length)) + ",\"font\":" + q(font_name(st.font))
                 + ",\"size\":" + num(st.size) + ",\"cap\":" + num(st.cap) + ",\"stroke\":" + num(st.stroke)
                 + ",\"fit\":" + (c.fit ? "true" : "false") + ",\"w\":" + num(c.w) + ",\"h\":" + num(c.h);
+        } else if (c.type == hud::CMD_ICON) {
+            static const char* const kinds[] = { "weapon", "blade", "grip", "shield", "armor", "gem", "misc" };
+            cmds += ",\"kind\":" + q(kinds[c.button >= 0 && c.button < 7 ? c.button : 6]) + ",\"sub\":"
+                + q(std::string(arena + c.text, c.length)) + ",\"h\":" + num(c.h);
+        } else if (c.type == hud::CMD_CIRCLE) {
+            cmds += ",\"w\":" + num(c.w) + ",\"h\":" + num(c.h);
         } else if (c.type == hud::CMD_GLYPH) {
             cmds += ",\"button\":" + q(BUTTONS[c.button]) + ",\"w\":" + num(c.w) + ",\"h\":" + num(c.h);
         } else {

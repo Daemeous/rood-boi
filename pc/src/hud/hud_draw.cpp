@@ -17,6 +17,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "ui_text.h"
+#include "ui/ui_draw_internal.h" // the modern menus' fonts and the Items list's icons (read only)
 extern "C" float pc_ui_layout_scale(void) __attribute__((weak)); // ui_draw.cpp: the Interface size
 
 #include <cmath>
@@ -59,6 +60,13 @@ ImFont* font_file(const char* path)
 }
 ImFont* font_of(const Style& st)
 {
+    if (st.font >= PC_UI_TEXT_STYLES) { // the modern menus' fonts (theme.json's name, label and data files)
+        uidraw::ensure_fonts(ui::theme());
+        ImFont* f = st.font == PC_UI_TEXT_STYLES ? uidraw::fonts.name
+            : st.font == PC_UI_TEXT_STYLES + 1   ? uidraw::fonts.label
+                                                 : uidraw::fonts.data;
+        return f ? f : ImGui::GetFont();
+    }
     int i = st.font >= 0 && st.font < PC_UI_TEXT_STYLES ? st.font : PC_UI_TEXT_LABELS;
     ImFont* f = font_file(pc_ui_text_styles[i].font);
     return f ? f : ImGui::GetFont();
@@ -253,6 +261,10 @@ void render(const Command* cmds, int count, const char* text)
             float x1 = x0 + std::fmax(c.w, 0.0f) * m.across(c.anchor), y1 = m.y(c.y + std::fmax(c.h, 0.0f), c.anchor);
             if (c.type == hud::CMD_GLYPH) // (y its middle)
                 y0 -= c.h * 0.5f * m.down(c.anchor), y1 = y0 + c.h * m.down(c.anchor), x1 = x0 + c.h * m.down(c.anchor);
+            else if (c.type == hud::CMD_CIRCLE || c.type == hud::CMD_ICON) { // (x, y the centre; w the radius, h the size)
+                float half = (c.type == hud::CMD_CIRCLE ? c.w : c.h * 0.5f) * m.down(c.anchor);
+                x1 = x0 + half, y1 = y0 + half, x0 -= half, y0 -= half;
+            }
             float* b = box[c.group];
             b[0] = std::fmin(b[0], x0), b[1] = std::fmin(b[1], y0), b[2] = std::fmax(b[2], x1), b[3] = std::fmax(b[3], y1);
         }
@@ -274,7 +286,18 @@ void render(const Command* cmds, int count, const char* text)
             draw_text(dl, m, c, styles[c.style].style, text + c.text, xf);
         else if (c.type == hud::CMD_GLYPH)
             draw_glyph(dl, m, c, c.style < HUD_STYLES ? &styles[c.style].style : nullptr, xf);
-        else if (c.type == hud::CMD_RECT && c.w > 0 && c.h > 0)
+        else if (c.type == hud::CMD_CIRCLE && c.w > 0) {
+            ImVec2 centre(xf.x(m.x(c.x, c.anchor)), xf.y(m.y(c.y, c.anchor)));
+            float r = c.w * m.down(c.anchor) * xf.s, line = c.h * m.down(c.anchor) * xf.s;
+            if (line > 0)
+                dl->AddCircle(centre, r, rgba(c.color, c.alpha), 0, line);
+            else
+                dl->AddCircleFilled(centre, r, rgba(c.color, c.alpha));
+        } else if (c.type == hud::CMD_ICON && c.h > 0) { // the Items list's icon (window pixels; Frame{dl, 0, 0, 1})
+            uidraw::Frame frame{ dl, 0, 0, 1 };
+            uidraw::bag_icon(frame, c.button, 0, text + c.text, "", xf.x(m.x(c.x, c.anchor)),
+                xf.y(m.y(c.y, c.anchor)), c.h * m.down(c.anchor) * xf.s, rgba(c.color, c.alpha));
+        } else if (c.type == hud::CMD_RECT && c.w > 0 && c.h > 0)
             dl->AddRectFilled(ImVec2(xf.x(m.x(c.x, c.anchor)), xf.y(m.y(c.y, c.anchor))),
                 ImVec2(xf.x(m.x(c.x, c.anchor) + c.w * m.across(c.anchor)), xf.y(m.y(c.y + c.h, c.anchor))),
                 rgba(c.color, c.alpha));

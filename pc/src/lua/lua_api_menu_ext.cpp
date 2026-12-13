@@ -19,6 +19,8 @@
 #include "ui/menu_effects.h"
 #include "ui/menu_ext.h"
 #include "ui/workshop_screen.h"
+#include "ui/item_names.h"
+#include "../../names/string_headers/MENU/ITEMHELP.BIN.h"
 
 #include <algorithm>
 #include <cstring>
@@ -42,6 +44,13 @@ int pc_menuc_screen_sort_open(int kind, const char* label, const char* help) __a
 int pc_menuc_screen_sort_poll(void) __attribute__((weak));
 int pc_menuc_screen_sorting(void) __attribute__((weak));
 int pc_menuc_screen_sort_value(int kind, int stat, const void* record, unsigned size) __attribute__((weak));
+int pc_menuc_screen_sort_criteria(int kind, int* stats, int cap) __attribute__((weak));
+int pc_ws_modern_frame_get(float out[6]) __attribute__((weak));
+void pc_ws_prompts_set(int n, const int* b0, const int* b1, const char* const* verbs, int crumbs, const char* const* crumb)
+    __attribute__((weak));
+int pc_ws_prompts_get(int i, int* b0, int* b1, const char** verb) __attribute__((weak));
+const char* pc_ui_item_help(int index) __attribute__((weak));
+extern int pc_gl_view[4] __attribute__((weak));
 }
 
 namespace rl {
@@ -474,6 +483,128 @@ int api_screen_sort_value(lua_State* L)
     return 1;
 }
 
+// sort_criteria(kind) -> {{stat, name, help}...}: the game's sort criteria of that kind in the list's order (By name and the screen's
+// own row are not among them). name and help are the Items screen's stat_name / stat_help: ITEMHELP's sortRange / sortRangeDesc rows.
+int api_screen_sort_criteria(lua_State* L)
+{
+    screen_guard(L, "sort_criteria");
+    if (!pc_menuc_screen_sort_criteria || !pc_ui_item_help)
+        return luaL_error(L, "rood.game.workshop_screen: not available in this build");
+    int kind = screen_kind(L, 1);
+    int stats[64];
+    int n = std::min(pc_menuc_screen_sort_criteria(kind, stats, 64), 64);
+    lua_createtable(L, n, 0);
+    for (int i = 0; i < n; ++i) {
+        lua_createtable(L, 0, 3);
+        lua_pushinteger(L, stats[i]);
+        lua_setfield(L, -2, "stat");
+        lua_pushstring(L, pc_ui_item_help(stats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRange - 4));
+        lua_setfield(L, -2, "name");
+        lua_pushstring(L, pc_ui_item_help(stats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4));
+        lua_setfield(L, -2, "help");
+        lua_rawseti(L, -2, i + 1);
+    }
+    return 1;
+}
+
+// frame() -> {x, y, unit, w, h, top, prompts} | nil: the modern hand-off's layout (ui_workshop_draw.cpp's plugin branch) in panel
+// pixels (the 240 high panel space rood.draw.panel draws in): where layout (0, 0) is, a layout unit's size, the layout's size, the
+// body's top in layout units and the number of plugin prompts the footer drew. nil while the branch is not drawing.
+int api_screen_frame(lua_State* L)
+{
+    float f[6];
+    if (!pc_ws_modern_frame_get || !&pc_gl_view[0] || pc_gl_view[3] <= 0 || !pc_ws_modern_frame_get(f)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    float to_panel = 240.0f / (float)pc_gl_view[3];
+    lua_createtable(L, 0, 7);
+    auto put = [&](const char* name, lua_Number v) {
+        lua_pushnumber(L, v);
+        lua_setfield(L, -2, name);
+    };
+    put("x", (f[0] - (float)pc_gl_view[0]) * to_panel);
+    put("y", (f[1] - (float)pc_gl_view[1]) * to_panel);
+    put("unit", f[2] * to_panel);
+    put("w", f[3]);
+    put("h", f[4]);
+    put("top", f[5]);
+    int n = 0, b0, b1;
+    const char* verb;
+    while (pc_ws_prompts_get && pc_ws_prompts_get(n, &b0, &b1, &verb))
+        ++n;
+    lua_pushinteger(L, n);
+    lua_setfield(L, -2, "prompts");
+    return 1;
+}
+
+// prompts(list | nil[, crumb]): the footer's prompts of the modern hand-off (before Triangle's "Exit menu") and the breadcrumb's
+// parts after "Combine". list: {button, text} or {button, button2, text} (button names as d.glyph's), at most 5; crumb: at most 3
+// strings. Strings are cut at 31 bytes. nil clears both.
+int api_screen_prompts(lua_State* L)
+{
+    screen_guard(L, "prompts");
+    if (!pc_ws_prompts_set)
+        return luaL_error(L, "rood.game.workshop_screen: not available in this build");
+    static const char* const BUTTON[] = { "l2", "r2", "l1", "r1", "triangle", "circle", "cross", "square", "select", "l3", "r3",
+        "start", "up", "right", "down", "left", "travel" }; // button_prompts.h PC_PROMPT_*, in order
+    auto button = [&](int idx) {
+        const char* name = luaL_checkstring(L, idx);
+        for (int i = 0; i < 17; ++i)
+            if (!std::strcmp(name, BUTTON[i]))
+                return i;
+        return luaL_error(L, "rood.game.workshop_screen.prompts: unknown button '%s'", name);
+    };
+    int b0[PC_WS_PROMPTS], b1[PC_WS_PROMPTS], n = 0, crumbs = 0;
+    // each string is copied out and the stack popped as it is read: the call may hold any number of prompts in a fixed stack
+    char verb_text[PC_WS_PROMPTS][64], crumb_text[PC_WS_CRUMBS][64]; // (wider than the store's 31: its copy cuts at a code point)
+    const char* verbs[PC_WS_PROMPTS];
+    const char* crumb[PC_WS_CRUMBS];
+    auto copy = [](char* out, const char* in) {
+        std::strncpy(out, in, 63);
+        out[63] = 0; // (a long string is cut here, at a byte: the store's copy then cuts it to its 31 at a code point)
+    };
+    lua_settop(L, 2);
+    if (!lua_isnoneornil(L, 1)) {
+        luaL_checktype(L, 1, LUA_TTABLE);
+        n = (int)luaL_len(L, 1);
+        if (n > PC_WS_PROMPTS)
+            return luaL_error(L, "rood.game.workshop_screen.prompts: at most %d prompts, not %d", PC_WS_PROMPTS, n);
+        for (int i = 0; i < n; ++i) {
+            lua_rawgeti(L, 1, i + 1);
+            luaL_checktype(L, 3, LUA_TTABLE);
+            int len = (int)luaL_len(L, 3);
+            if (len != 2 && len != 3)
+                return luaL_error(L, "rood.game.workshop_screen.prompts: a prompt is {button, text} or {button, button2, text}");
+            lua_rawgeti(L, 3, 1);
+            b0[i] = button(4);
+            b1[i] = -1;
+            if (len == 3) {
+                lua_rawgeti(L, 3, 2);
+                b1[i] = button(5);
+            }
+            lua_rawgeti(L, 3, len);
+            copy(verb_text[i], luaL_checkstring(L, -1));
+            verbs[i] = verb_text[i];
+            lua_settop(L, 2);
+        }
+    }
+    if (!lua_isnoneornil(L, 2)) {
+        luaL_checktype(L, 2, LUA_TTABLE);
+        crumbs = (int)luaL_len(L, 2);
+        if (crumbs > PC_WS_CRUMBS)
+            return luaL_error(L, "rood.game.workshop_screen.prompts: at most %d crumb parts, not %d", PC_WS_CRUMBS, crumbs);
+        for (int i = 0; i < crumbs; ++i) {
+            lua_rawgeti(L, 2, i + 1);
+            copy(crumb_text[i], luaL_checkstring(L, -1));
+            crumb[i] = crumb_text[i];
+            lua_settop(L, 2);
+        }
+    }
+    pc_ws_prompts_set(n, b0, b1, verbs, crumbs, crumb);
+    return 0;
+}
+
 struct Register {
     Register()
     {
@@ -520,6 +651,9 @@ void open_game_screen(lua_State* L)
     set_cfunction(L, -1, "sort_poll", api_screen_sort_poll);
     set_cfunction(L, -1, "sorting", api_screen_sorting);
     set_cfunction(L, -1, "sort_value", api_screen_sort_value);
+    set_cfunction(L, -1, "sort_criteria", api_screen_sort_criteria);
+    set_cfunction(L, -1, "frame", api_screen_frame);
+    set_cfunction(L, -1, "prompts", api_screen_prompts);
     lock_table(L);
     lua_setfield(L, -2, "workshop_screen");
 }

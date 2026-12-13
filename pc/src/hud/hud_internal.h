@@ -93,7 +93,8 @@ bool claimed_classic(int kind); // ... and it was made for the classic flavour o
 enum Align { ALIGN_LEFT, ALIGN_CENTRE, ALIGN_RIGHT };
 enum VAnchor { V_TOP, V_MIDDLE, V_BASELINE, V_BOTTOM };
 struct Style {
-    int font = 5;        // a ui_text style's font (PC_UI_TEXT_*): labels
+    int font = 5;        // a ui_text style's font (PC_UI_TEXT_*): labels; PC_UI_TEXT_STYLES + 0..2: the modern
+                         // menus' name, label and data fonts (the modern pass's)
     float size = 10;     // em height in the game's pixels
     float cap = 0;       // > 0: the size that makes a capital H this tall (the game's pixels) instead
     unsigned color = 0xFFFFFF;
@@ -118,7 +119,7 @@ struct StyleSlot {
     Style style;
 };
 StyleSlot* styles(); // HUD_STYLES
-enum CommandType { CMD_TEXT, CMD_RECT, CMD_GLYPH, CMD_GRADIENT };
+enum CommandType { CMD_TEXT, CMD_RECT, CMD_GLYPH, CMD_GRADIENT, CMD_CIRCLE, CMD_ICON };
 #define HUD_NO_STYLE 0xFFFF
 struct Command {
     unsigned char type;
@@ -130,9 +131,11 @@ struct Command {
     unsigned color2;       // CMD_GRADIENT: the far end's (right, or bottom when vertical)
     bool vertical;         // CMD_GRADIENT: top to bottom
     float alpha;
-    unsigned text, length; // CMD_TEXT: in text_arena()
+    unsigned text, length; // CMD_TEXT: in text_arena(); CMD_ICON: its sub line
+                           // (CMD_CIRCLE: x, y its centre, w its radius, h its outline's width, 0 filled;
+                           // CMD_ICON: x, y its centre, h its size)
     bool fit;              // CMD_TEXT: fitted inside w x h (w 0: any width), the outline kept in
-    int button;            // CMD_GLYPH: PC_PROMPT_*
+    int button;            // CMD_GLYPH: PC_PROMPT_*; CMD_ICON: the Items list's category (PC_UI_IC_*)
     unsigned short group;  // the claimed element it draws (1 + its pool index; 0: a panel). The Interface
                            // size scales an element's commands together (hud_draw.cpp render)
 };

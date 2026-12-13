@@ -1261,6 +1261,20 @@ int pc_craft_sort_open(int kind, const char* ownLabel, const char* ownHelp)
     return 1;
 }
 
+/* The game's criteria for kind 0 blade / 1 shield / 2 armour: the stats pc_craft_sort_open lists, in its order (By name and the screen's
+ * own row follow them, and are not counted). Returns how many; at most `cap` are written to stats. */
+int pc_craft_sort_criteria(int kind, int* stats, int cap)
+{
+    int category, i;
+
+    if (kind < 0 || kind > 2)
+        return 0;
+    category = _craftSortCategory(kind);
+    for (i = 0; i < sortStatSizes[category] && i < cap; ++i)
+        stats[i] = sortStats[category][i];
+    return sortStatSizes[category];
+}
+
 /* The list is dropped without a choice (the screen ended with it open: a faulting plugin, a reload, a reset); its rows are the caller's to clear. */
 void pc_craft_sort_cancel(void) { craftSortKind = -1; }
 

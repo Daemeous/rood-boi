@@ -192,7 +192,7 @@ function rood.hud.typography(style, fields) end
 function rood.hud.view() end
 
 ---@class rood.DrawStyleSpec
----@field font? "dialogue" | "menu" | "info" | "digits" | "status" | "labels" A ui_text style's font.
+---@field font? "dialogue" | "menu" | "info" | "digits" | "status" | "labels" | "theme_name" | "theme_label" | "theme_data" A ui_text style's font; the `theme_` ones are the modern menus' name, label and data fonts (the modern pass only: `d.text`, `d.fit` and `d.measure` with one raise in the classic flavour).
 ---@field size? number Em, game pixels.
 ---@field cap? number Instead of size: a capital H this tall.
 ---@field color? rood.Color
@@ -351,6 +351,37 @@ function rood.draw.measure(style, s) end
 ---@param alpha? number
 ---@return boolean queued
 function rood.draw.gradient(x, y, w, h, color, color2, vertical, alpha) end
+
+---Modern pass only (raises in the classic flavour): a circle about (`cx`, `cy`), `r` in panel pixels. `width` nil or 0: filled; otherwise an outline that wide.
+---@param cx number
+---@param cy number
+---@param r number
+---@param color rood.Color
+---@param alpha? number
+---@param width? number
+---@return boolean queued
+function rood.draw.circle(cx, cy, r, color, alpha, width) end
+
+---Modern pass only: the Items list's own icon (the modern menus' `bag_icon`) of `kind`, centred at (`cx`, `cy`), `size` panel pixels square. `sub` is the part's category word (`rood.game` parts' `category`, e.g. "Helm"): an armour row picks its icon from it.
+---@param kind "weapon" | "blade" | "grip" | "shield" | "armor" | "gem"
+---@param cx number
+---@param cy number
+---@param size number
+---@param color rood.Color
+---@param alpha? number
+---@param sub? string
+---@return boolean queued
+function rood.draw.item_icon(kind, cx, cy, size, color, alpha, sub) end
+
+---@class rood.DrawTheme
+---@field colors table<string, integer> ground, panel, rule, rule2, bone, ash, dim, accent, accent_soft, gold, hp, mp, risk, up, down: `0xRRGGBB`.
+---@field alpha table<string, number> The same names: 0..1.
+---@field sizes table<string, number> tab_size, label_size, name_size, body_size, hint_size, margin_x, top, tab_height, row_height, rail_width, layout_min_w (layout units: 1280 x 720 or 960 x 720), focus_grow (seconds).
+---@field fonts { name: string, label: string, data: string } The style `font` values of the menus' three fonts.
+
+---The modern menus' live theme (tinted, at the menus' opacity: what they draw with), read only, a new table on each call. nil where the menus are not linked.
+---@return rood.DrawTheme?
+function rood.draw.theme() end
 
 ---Classic: a VRAM rectangle by the game's sprite call; `color` modulates it.
 ---@param x number

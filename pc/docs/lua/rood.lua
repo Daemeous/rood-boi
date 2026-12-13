@@ -1049,6 +1049,25 @@ function rood.game.workshop_screen.sorting() end
 ---@return integer
 function rood.game.workshop_screen.sort_value(kind, stat, raw) end
 
+---The modern hand-off's layout (the Workshop tab's plugin screen): `x`, `y` are where layout (0, 0) is, in panel pixels; `unit` the panel pixels a layout
+---unit is; `w`, `h` the layout's size (960 or 1280 by 720 at 100 % `ui_scale`); `top` the body's top in layout units, below the sub-tab strip;
+---`prompts` how many plugin prompts are set. Nil while the hand-off is not drawing (the classic look, or closed). Safe to call from `draw`.
+---@return { x: number, y: number, unit: number, w: number, h: number, top: number, prompts: integer } | nil
+function rood.game.workshop_screen.frame() end
+
+---The modern footer's prompts, drawn before Triangle's "Exit menu", and the breadcrumb's parts after "Combine". Each prompt is `{button, text}` or
+---`{button, button2, text}` (button names as `d.glyph`'s); at most 5, more raise. `crumb` holds at most 3 strings. Strings are cut at 31 bytes.
+---nil clears both. Cleared when the screen closes.
+---@param list { [integer]: string[] }|nil
+---@param crumb? string[]
+function rood.game.workshop_screen.prompts(list, crumb) end
+
+---The game's sort criteria of that kind, in its list's order (By name and the screen's own row are not among them). `name` and `help` are the
+---Items screen's, as the game words them.
+---@param kind "blade" | "shield" | "armor"
+---@return { stat: integer, name: string, help: string }[]
+function rood.game.workshop_screen.sort_criteria(kind) end
+
 ---@class rood.GameEffects
 ---Core effects a menu action may request. `check` only asks; `run` works only inside an
 ---action's `run` or a hook's `apply` (elsewhere it raises).

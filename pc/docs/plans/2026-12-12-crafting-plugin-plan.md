@@ -19,7 +19,7 @@ The plugin is Lua and data: a pure planner (`plan.lua`), a route runner (`run.lu
 ## Global Constraints
 
 - Build: `flock ~/.cache/cpu-heavy.lock nice -n 15 taskset -c 5-11 python3 pc/tools/build_boot.py --arch 64 --battle`
-- Tests: `flock /mnt/tomb-3/rood-boi/wip/codex-tests.lock env ROOD_ARCH=64 nice -n 15 taskset -c 5-15 python3 pc/tests/run.py --save $PWD/pc/build/test-card1.mcd <suites>`
+- Tests: `flock <the test lock> env ROOD_ARCH=64 nice -n 15 taskset -c 5-15 python3 pc/tests/run.py --save $PWD/pc/build/test-card1.mcd <suites>`
 - No PS1 patches or bridges. Each step is the game's own code: MENUC 168.c's `_combineBlades/_combineShields/_combineArmor` via `pc_workshop_combine`, and `workshop_bridge.c`'s commits, which mirror MENUC state 5.
 - The plugin is optional and off by default: `optional = true`, `default_enabled = false`. With it off, the Workshop is the original's.
 - No settings whose only job is correctness. Player choices (sort, the After pick) are fine.
@@ -278,7 +278,7 @@ The plugin is Lua and data: a pure planner (`plan.lua`), a route runner (`run.lu
     - `one_press_route`: Make, cross, cross runs a two-step route and the bag equals Task 6's parity result.
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement** `main.lua` and `screens.lua`.
-- [ ] **Step 4: Run** `crafting_smoke`, `menu_edges_tour_smoke` and `classic_parity`. Expected: PASS. Then take the real-play captures (owner's settings, 4:3 and 16:9, classic and modern: Make, Any weapon, Confirm with After) to `/mnt/tomb-3/rood-boi/wip/crafting/` and send them.
+- [ ] **Step 4: Run** `crafting_smoke`, `menu_edges_tour_smoke` and `classic_parity`. Expected: PASS. Then take the real-play captures (owner's settings, 4:3 and 16:9, classic and modern: Make, Any weapon, Confirm with After) to `<the proof folder>` and send them.
 - [ ] **Step 5: Commit** (the captures are not committed).
 
 ### Task 8: Options listing, docs, and culling rood.craftbook

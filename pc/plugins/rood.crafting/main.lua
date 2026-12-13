@@ -17,16 +17,6 @@ M.look = require("look") -- every string, both looks' geometry and styles (look.
 local KINDS = { "blade", "shield", "armor" }
 local ARMOUR_SLOTS = { "right_arm", "left_arm", "head", "body", "legs" }
 
--- Styles are handles: made once, at load.
-local drawn = {}
-for _, flavour in ipairs({ "classic", "modern" }) do
-  local L = M.look[flavour]
-  local st = {}
-  for _, name in ipairs({ "text", "dim", "good", "bad" }) do st[name] = L[name] and rood.draw.style(L[name]) end
-  st.head = L.head_style and rood.draw.style(L.head_style)
-  drawn[flavour] = st
-end
-
 -- What the screens' draw is given: the strings and the look's own values in one table.
 local function look_of(flavour)
   local merged = {}
@@ -122,8 +112,6 @@ local function compare_of(result)
   return c
 end
 
-local function gain_of(row) return screens.gain(S.L, compare_of(row.best.result)) end
-
 -- The rows of the section shown (blades, shields or armour: the game's own categories).
 local function section_rows()
   local out = {}
@@ -133,37 +121,29 @@ local function section_rows()
   return out
 end
 
--- The classic look sorts as the bag's lists do (rood.game.workshop_screen.sort_*): the game's criterion chosen from its sort list
--- orders the rows highest first (By name: a to z; the screen's own row: fewest steps first), equal ones in the steps order.
+-- The rows sort as the bag's lists do (rood.game.workshop_screen.sort_*): by a game criterion (highest first), By name (a to z) or the
+-- screen's own steps order, equal ones in the steps order. `key`: "steps", "name" or the criterion's stat number.
 local SORT_NAME, SORT_OWN = 57, 1000
 
-local function classic_sorted(rows)
-  local base = screens.sorted(rows, "steps", gain_of)
-  local crit = S.csort
-  if not crit or crit == SORT_OWN then return base end
-  local keys = {}
-  for i, row in ipairs(base) do
-    local result = row.best.result
-    if crit == SORT_NAME then
-      keys[row] = (screens.item_name(S.L, result) or ""):lower()
-    else
-      keys[row] = rood.game.workshop_screen.sort_value(row.kind, crit, result.raw or "")
-    end
-    row.order = i
+local function sorted_rows(rows, key)
+  local ws = rood.game.workshop_screen
+  return screens.sort_rows(rows, key, function(row)
+    return ws.sort_value(row.kind, key, row.best.result.raw or "")
+  end, function(row) return screens.item_name(S.L, row.best.result) end)
+end
+
+-- The sort the section shows: the classic look's from its game list (S.csort), the modern look's the player's pick for the section.
+local function sort_key()
+  if S.look == "classic" then
+    if not S.csort or S.csort == SORT_OWN then return "steps" end
+    return S.csort == SORT_NAME and "name" or S.csort
   end
-  table.sort(base, function(a, b)
-    if keys[a] ~= keys[b] then
-      if crit == SORT_NAME then return keys[a] < keys[b] end
-      return keys[a] > keys[b]
-    end
-    return a.order < b.order
-  end)
-  return base
+  return S.sort[S.section] or "steps"
 end
 
 local function resort()
   S.kind_key = KINDS[S.kind]
-  S.shown = S.look == "classic" and classic_sorted(section_rows()) or screens.sorted(section_rows(), S.L.sorts[S.sort], gain_of)
+  S.shown = sorted_rows(section_rows(), sort_key())
   S.flat = {}
   for _, row in ipairs(S.shown) do
     S.flat[#S.flat + 1] = { row = row, route = row.best }
@@ -173,6 +153,9 @@ local function resort()
   end
   if S.cur > #S.flat then S.cur = math.max(#S.flat, 1) end
 end
+
+-- The rows the list shows: the modern look's draw says how many fit (its first draw: the look's own guess), the classic list's are fixed.
+local function shown_rows() return S.vis or S.L.rows or S.L.rows_default end
 
 local function clamp_top(rows)
   local n = S.page == "any" and (S.sub == "pick" and #(S.targets or {}) or #(S.routes or {})) or #S.flat
@@ -188,6 +171,7 @@ local function start_make()
   S.rows, S.info, S.expanded, S.cmp = nil, nil, nil, nil
   S.flat, S.shown, S.cur, S.top = {}, {}, 1, 1
   S.status, S.runner, S.lines = nil, nil, nil
+  S.sorting, S.details = nil, nil
   S.make_job = plan.start("reachable", plan.live_env(), opts_of())
   S.index = nil
 end
@@ -210,6 +194,7 @@ end
 
 local function enter_confirm(route, back)
   S.back_page = back
+  S.sorting, S.details = nil, nil
   S.route = route
   S.opts = run.after_options(run.live_env(), route)
   S.pick = run.get_after()
@@ -230,6 +215,24 @@ local function enter_any()
   S.kind = S.kind or 1
   S.targets = targets[KINDS[S.kind]] or {}
   S.cur, S.top, S.material = 1, 1, nil
+end
+
+-- The modern look's sections (L.sections: Blades, Shields, Armor, Any weapon), `delta` along: a kind's Make rows, or the type picker of
+-- Any weapon (over the blade targets). Each starts at its top with the Steps order.
+local function set_section(delta)
+  local n = #S.L.sections
+  S.section = (S.section - 1 + delta) % n + 1
+  S.expanded, S.csort, S.note, S.route_job = nil, nil, nil, nil
+  S.sort[S.section], S.sorting, S.details = "steps", nil, nil -- (a stat of one kind is none of another: each section starts with Steps)
+  if S.L.sections[S.section] == "any" then
+    S.kind = 1
+    enter_any()
+  else
+    S.kind = S.section
+    S.page, S.sub = "make", nil
+    S.cur, S.top = 1, 1
+    resort()
+  end
 end
 
 -- The game's materials (1..n: the catalog's `material.N.*` fields; 0 is no material), read once.
@@ -353,7 +356,7 @@ local function move(delta, count)
   S.cur = S.cur + delta
   if S.cur < 1 then S.cur = count end
   if S.cur > count then S.cur = 1 end
-  clamp_top(S.L.rows)
+  clamp_top(shown_rows())
 end
 
 -- The other routes closed again, the focus on their row.
@@ -365,7 +368,7 @@ local function collapse()
   for i, e in ipairs(S.flat) do
     if e.row == row and not e.sub then S.cur = i break end
   end
-  clamp_top(S.L.rows)
+  clamp_top(shown_rows())
 end
 
 -- The rows sorted anew, the focus on the row it was on.
@@ -375,13 +378,65 @@ local function keep_focus_resort()
   for i, e in ipairs(S.flat) do
     if e.row == row and not e.sub then S.cur = i break end
   end
-  clamp_top(S.L.rows)
+  clamp_top(shown_rows())
+end
+
+-- The sort card's entries for the section: Steps, the game's criteria of its kind, Name ({key, label, help}; the key is "steps", a stat
+-- number or "name").
+local function sort_entries()
+  local L, ws = S.L, rood.game.workshop_screen
+  local out = { { key = "steps", label = L.words.sort_steps, help = L.words.sort_steps_help } }
+  for _, c in ipairs(ws.sort_criteria(KINDS[S.kind]) or {}) do
+    out[#out + 1] = { key = c.stat, label = screens.sort_label(L, c.name, c.stat), help = c.help }
+  end
+  out[#out + 1] = { key = "name", label = L.words.sort_name, help = L.words.sort_name_help }
+  return out
+end
+
+-- Select on the modern look: the sort card opens on the section's current sort.
+local function open_sort()
+  if #S.flat == 0 then return end
+  S.sort_entries = sort_entries()
+  local cur = 1
+  for i, e in ipairs(S.sort_entries) do
+    if e.key == (S.sort[S.section] or "steps") then cur = i end
+  end
+  S.sorting, S.details = { cur = cur, top = 1 }, nil
+end
+
+-- The pad while the sort card is open: Up and Down move (wrapping), Circle applies the sort and closes, Cross and Select close it.
+local function press_sort(name)
+  local K, n = S.L.keys, #S.sort_entries
+  if name == K.up then
+    S.sorting.cur = (S.sorting.cur - 2) % n + 1
+  elseif name == K.down then
+    S.sorting.cur = S.sorting.cur % n + 1
+  elseif name == K.ok then
+    S.sort[S.section] = S.sort_entries[S.sorting.cur].key
+    S.sorting = nil
+    keep_focus_resort()
+  elseif name == K.back or name == K.sort then
+    S.sorting = nil
+  end
 end
 
 local function press_make(name)
   local K = S.L.keys
+  if S.look == "modern" and (name == K.section_prev or name == K.section_next) then
+    set_section(name == K.section_next and 1 or -1) -- (while the planner works too)
+    return
+  end
   if S.make_job then
     if name == K.back then S.leave = "back" elseif name == K.classic then S.leave = "classic" end
+    return
+  end
+  if S.sorting then return press_sort(name) end
+  if S.look == "modern" and S.details and name == K.back then
+    S.details = nil
+    return
+  end
+  if S.look == "modern" and name == K.details then
+    S.details = not S.details and #S.flat > 0 or nil
     return
   end
   if name == K.up then
@@ -393,7 +448,7 @@ local function press_make(name)
     if e and not S.expanded and #e.row.others > 0 then
       S.expanded = e.row
       resort()
-      clamp_top(S.L.rows)
+      clamp_top(shown_rows())
     end
   elseif name == K.left then
     collapse()
@@ -401,8 +456,7 @@ local function press_make(name)
     if S.look == "classic" then
       rood.game.workshop_screen.sort_open(KINDS[S.kind], S.L.sort_label, S.L.sort_help) -- (the game's list: its own pad until it ends)
     else
-      S.sort = S.sort % #S.L.sorts + 1
-      keep_focus_resort()
+      open_sort()
     end
   elseif name == K.kind_prev or name == K.kind_next then
     S.kind = (S.kind - 1 + (name == K.kind_next and 1 or -1)) % #KINDS + 1
@@ -423,7 +477,9 @@ end
 local function press_any(name)
   local K = S.L.keys
   if S.sub == "pick" then
-    if name == K.up then
+    if S.look == "modern" and (name == K.section_prev or name == K.section_next) then
+      set_section(name == K.section_next and 1 or -1)
+    elseif name == K.up then
       move(-1, #S.targets)
       S.material = nil
     elseif name == K.down then
@@ -439,9 +495,13 @@ local function press_any(name)
         S.material = v > 0 and v or nil
       end
     elseif name == K.back then
-      S.page = "make"
-      S.cur, S.top = 1, 1
-      resort()
+      if S.look == "modern" then
+        S.leave = "back" -- (the picker is a section of its own: Cross leaves, as it does Make)
+      else
+        S.page = "make"
+        S.cur, S.top = 1, 1
+        resort()
+      end
     elseif name == K.classic then
       S.leave = "classic"
     elseif name == K.ok then
@@ -455,7 +515,11 @@ local function press_any(name)
     return
   end
   S.note = nil
-  if name == K.up then
+  if S.look == "modern" and S.details and name == K.back then
+    S.details = nil
+  elseif S.look == "modern" and name == K.details then
+    S.details = not S.details and S.routes ~= nil and #S.routes > 0 or nil
+  elseif name == K.up then
     move(-1, #(S.routes or {}))
   elseif name == K.down then
     move(1, #(S.routes or {}))
@@ -466,7 +530,7 @@ local function press_any(name)
       if t.type == S.target.type then S.cur = i break end
     end
     S.targets = targets[KINDS[S.kind]] or {}
-    clamp_top(S.L.rows)
+    clamp_top(shown_rows())
   elseif name == K.classic then
     S.leave = "classic"
   elseif name == K.ok then
@@ -499,7 +563,14 @@ end
 local function press_run(name)
   local K = S.L.keys
   if S.runner then return end -- (the route runs to its end: no stopping half way by a press)
-  if name == K.ok or name == K.back then start_make() end
+  if name == K.ok or name == K.back then
+    local was = S.section
+    start_make()
+    if S.look == "modern" and S.L.sections[was] == "any" then -- (back to the section the player was in)
+      S.section, S.kind = was, 1
+      enter_any()
+    end
+  end
 end
 
 local function button(name)
@@ -513,6 +584,70 @@ local function button(name)
   elseif S.page == "run" then
     press_run(name)
   end
+end
+
+-- ---- the modern look's footer and strip ------------------------------------------------------------------------------------
+
+-- The section counts (the strip): the rows of each kind, and the blade types of Any weapon once the scan has them.
+local function sync_counts()
+  local any = targets.blade
+  if S.counts_for == S.rows and S.counts_any == any then return end
+  S.counts_for, S.counts_any = S.rows, any
+  local c = {}
+  if S.rows then
+    c = { 0, 0, 0 }
+    for _, row in ipairs(S.rows) do
+      for i, kind in ipairs(KINDS) do
+        if row.kind == kind then c[i] = c[i] + 1 end
+      end
+    end
+  end
+  c[4] = any and #any or nil
+  S.counts = c
+end
+
+-- The footer's prompts and the breadcrumb (rood.game.workshop_screen.prompts), sent when the page, the section or the focused result's
+-- name changes: the section's name, then the focused result's.
+local function sync_prompts()
+  local L = S.L
+  local page = S.page == "any" and (S.sub == "pick" and "pick" or "routes") or S.page
+  local focus
+  if page == "make" then
+    local e = S.flat[S.cur]
+    focus = e and e.route.result.name
+  elseif page == "pick" then
+    local t = S.targets and S.targets[S.cur]
+    focus = t and t.type
+  elseif page == "routes" then
+    focus = S.target and S.target.type
+  else
+    focus = S.route and S.route.result.name
+  end
+  if page == "run" and S.runner then page = "busy" end
+  -- (the sort card and Details have prompts and a crumb part of their own)
+  local mode = S.sorting and "sort" or S.details and "details" or nil
+  -- (the frame's width is asked of the game now and then, not every tick: a window resize shows within a second)
+  S.frame_ticks = (S.frame_ticks or 0) - 1
+  if S.frame_ticks <= 0 then
+    local frame = rood.game.workshop_screen.frame()
+    S.frame_ticks = frame and L.frame_ticks or 0 -- (no frame yet: asked again next tick, and nothing sent before it is known)
+    if frame and (frame.w < L.crumb_min_w) ~= S.narrow then S.narrow, S.prompt_page = frame.w < L.crumb_min_w, nil end
+  end
+  if S.narrow == nil then return end
+  local narrow = S.narrow
+  if S.prompt_page == page and S.prompt_section == S.section and S.prompt_focus == focus and S.prompt_mode == mode then return end
+  S.prompt_page, S.prompt_section, S.prompt_focus, S.prompt_mode = page, S.section, focus, mode
+  -- (a narrow frame has the footer's prompts take the room: the strip already names the section and the card the result, so the
+  -- crumb keeps the page's own part, Sort or Details)
+  local crumb = {}
+  if not narrow then
+    crumb[1] = L.sections[S.section] == "any" and L.any_head or L.kind_names[KINDS[S.section]]
+    if focus then crumb[2] = focus end
+  end
+  if mode then crumb[#crumb + 1] = mode == "sort" and L.words.crumb_sort or L.words.crumb_details end
+  local list = L.prompts[page] or {}
+  if mode == "sort" then list = L.prompts.sort elseif mode == "details" then list = L.prompts[page .. "_details"] or list end
+  rood.game.workshop_screen.prompts(list, crumb)
 end
 
 -- ---- the tick ---------------------------------------------------------------------------------------------------------
@@ -537,7 +672,7 @@ local function tick()
     if job then
       S.rows, S.info = job.result, job.info
       S.make_job = nil
-      resort()
+      if S.page == "make" then resort() end -- (on Any weapon the picker's cursor and material are the player's: Make resorts when it is entered)
     end
   elseif S.route_job then
     local job = step_job("route_job", share)
@@ -558,36 +693,22 @@ local function tick()
     if state == "done" then
       S.status, S.status_bad = S.L.done, false
       S.runner, S.lines = nil, {} -- (what the route required is gone)
+      S.rows, S.info, S.index = nil, nil, nil -- (the bag has changed: the plan, and the strip's counts, are the next one's)
     elseif state == "stopped" then
       S.status, S.status_bad = screens.reason_text(S.L, reason, S.runner.detail), true
       S.runner, S.lines = nil, {}
+      S.rows, S.info, S.index = nil, nil, nil -- (some steps may have run)
     end
   end
   sync()
+  if S.look == "modern" then
+    sync_counts()
+    sync_prompts()
+  end
   return "running"
 end
 
 -- ---- the draw ---------------------------------------------------------------------------------------------------------
-
-local function hints_raw()
-  local H, G, K = S.L.hints, S.L.glyphs, S.L.keys
-  local function h(button, text, name) return { button = button, text = text, name = name } end
-  if S.page == "make" then
-    return { h(G.ok, H.ok, "ok"), h(G.back, H.back, "back"), h(G.routes, H.routes, "routes"), h(G.sort, H.sort, "sort"), h(G.kind, H.kind, "kind"), h(G.any, H.any, "any"),
-      h(G.classic, H.classic, "classic") }
-  elseif S.page == "any" then
-    if S.sub == "pick" then
-      return { h(G.ok, H.go, "go"), h(G.back, H.back, "back"), h(G.material, H.material, "material"), h(G.classic, H.classic, "classic") }
-    end
-    return { h(G.ok, H.craft_ready, "craft_ready"), h(G.back, H.back, "back"), h(G.classic, H.classic, "classic") }
-  elseif S.page == "confirm" then
-    local out = { h(G.ok, H.craft, "craft"), h(G.back, H.back, "back") }
-    if S.opts then out[#out + 1] = h(G.after, H.after, "after") end
-    return out
-  end
-  return S.runner and {} or { h(G.ok, H.again, "again") }
-end
-
 
 local function draw(d, view)
   -- (not once the game has closed the screen: a soft reset or any path out of the menu ends it without the plugin's say)
@@ -597,18 +718,17 @@ local function draw(d, view)
   S.L = A.L
   if view.flavour == "classic" then d.anchor("centre") end -- (each piece then holds its own edge: screens.lua)
   S.compare = compare_of
+  S.held = held_part
   S.target_raw = target_raw
   S.raw_of = raw_of
   S.kind_key = KINDS[S.kind]
   S.makeable = makeable
   S.job = (S.page == "make" and S.make_job) or (S.page == "any" and S.sub == "routes" and S.route_job) or nil
-  S.hints = hints_raw()
   local page = S.page
   if page == "make" then
     screens.draw_make(d, A, view, S)
   elseif page == "any" then
     if S.sub == "pick" then
-      S.kind_name = S.L.kind_names[KINDS[S.kind]]
       S.materials = S.targets[S.cur] and target_materials(S.targets[S.cur]) or {}
       screens.draw_pick(d, A, view, S)
     else
@@ -624,10 +744,10 @@ end
 local function open(look)
   local A = {}
   for _, flavour in ipairs({ "classic", "modern" }) do
-    A[flavour] = { look = flavour, L = look_of(flavour), styles = drawn[flavour] }
+    A[flavour] = { look = flavour, L = look_of(flavour) }
   end
-  S = { A = A, L = A[look == "modern" and "modern" or "classic"].L, sort = 1, cur = 1, top = 1, flat = {}, shown = {},
-    look = look }
+  S = { A = A, L = A[look == "modern" and "modern" or "classic"].L, sort = {}, cur = 1, top = 1, flat = {}, shown = {},
+    look = look, section = 1 }
   start_make()
   if not targets.blade or not targets.shield or not targets.armor then S.targets_job = targets_job() end
   rood.draw.panel(draw, { classic = true })

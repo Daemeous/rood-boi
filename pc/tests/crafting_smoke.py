@@ -31,7 +31,8 @@ craft_screens: the rood.crafting screens (pc/plugins/rood.crafting/main.lua, scr
 the modern one, the plugin enabled, a route's blade copy stored in the container; three sessions (classic at 16:9, which holds
 4:3's pixels too, and modern at 4:3 and at 16:9), each Make, Any weapon, Confirm with After and the route in one. Its own suite
 (run.py crafting_screens_smoke; the default run does not include it): `--only craft_screens`; --shots DIR keeps the pictures
-(all four look and size pairs: Make, Any weapon, Confirm with After, the finished route):
+(all four look and size pairs: Make, the modern sort card and Details, Any weapon (its picker, modern), Confirm with After, the
+finished route):
   cursor_on_row           classic: the hand is 8 game pixels above the focused row's text, as the game's own lists place it
   make_lists_rows         the names of the first rows (the planner's, by steps) are in the panel's commands (classic: panel_last,
                           modern: the modern pass's last frame)
@@ -44,13 +45,26 @@ the modern one, the plugin enabled, a route's blade copy stored in the container
   sort_is_the_games       classic: Select opens the game's sort list (its menu rows are on the screen, its criteria), Cross
                           leaves it and the screen stays on Make; By name (the list's row after its criteria) puts the rows in
                           name order; the screen's own row (last) puts them back in the steps order
+  modern_rows             modern: an icon command per drawn row (a blade's on Blades), the first rows' names in the name style
+  modern_layout           modern: the first row's name starts inside the frame's margin (the theme's margin_x times the frame's
+                          unit) and no command of the page runs past the right one
+  modern_theme            modern, 4:3: launched with ROOD_UI_THEME a copy of theme.json with `bone` changed: the focused row's
+                          name has that colour (the colours are read, not copied)
+  modern_sections         modern: R2 lights Shields, Armor, Any weapon, L2 Blades again, all four names are drawn
+  modern_empty_section    modern: with the planner's Shields left out after Done and Continue, the Shields section says so and Select,
+                          Circle and Square change nothing there; L2 leaves it
+  strip_counts_after_done modern: the strip shows no kind's count on the Done page (the plan is stale), and after Continue its counts
+                          are a fresh plan's
+  modern_sort             modern: Select draws the sort card (Steps, the game's first criterion, Category; Up wraps to Name), Circle
+                          puts the rows in name order; Select, Down (wraps to Steps), Circle puts the steps order back; a game criterion
+                          reorders the rows (the fixture's steps and name orders coincide, so the criterion proves a sort does something)
+  modern_details          modern: Square draws the first two class labels (the game's), a second Square removes them
   requires_icons          each Requires row's icon is its own part's (a bag part too: its record's category)
   unavailable_dim         the unavailable Reassemble row is marked unselectable (the game's dim words), colour 0
   soft_reset_closes_screen / soft_reset_no_draws
                           a soft reset to the title closes the screen (the fixture's close ran); the crafting screen draws no
                           rows or information at the title, and workshop_screen.open() is false
-  edges_hold              the title bar holds the left edge and the list's rows run to the right edge, at 4:3 and at 16:9 (modern:
-                          the list panel is centred)
+  edges_hold              classic: the title bar holds the left edge and the list's rows run to the right edge, at 4:3 and at 16:9
   one_press_route         Make, the two-step route's row (Right opens a row's other routes), Circle (Confirm: Requires,
                           (Storage)), Circle (craft): the bag, its lists and Ashley's record equal the runner's own run of
                           that route (route_parity_two_step), which equals the original screens by hand (routes above)
@@ -76,6 +90,9 @@ pc/tests/lua/plugins/test.workshop_screen), in the classic look (ui_menus off) a
   screen_opens_on_combine   Setup > Combine (modern: the Workshop's Combine command) opens the fixture: its label is in RPC hud
                             {stats} (panel_last / last), MENUC's rows are cleared (modern: the sub-tab is in its plugin mode)
   screen_gets_buttons       Cross twice reaches the fixture's counter as 2, and the game's menu does not move
+  screen_frame              modern: the hand-off's frame (unit > 0, w 960 or 1280, 0 < top < h)
+  screen_prompts            modern: the plugin's two footer prompts are counted; prompts_cleared_on_close: none after a back and reopen
+  sort_criteria             modern: the blade sort list's 24 criteria, the first named
   screen_back               Circle: back on the Setup list with the cursor on Combine (modern: the commands, Combine)
   screen_classic            Square: the original Combine top menu (its three category rows)
   plugin_off_is_original    the fixture off (not enabled yet, and turned off again), Combine's menu items equal a run with no
@@ -639,6 +656,63 @@ def screen_session(look, card, out, env, rec, original, check):
         st = fixture_state(g)
         check(st["look"] == look and st["opened"] == 1 and st["shown"], f"screen_opens_on_combine ({look}): open({st['look']})")
 
+        # screen_theme_primitives (modern: the theme, its fonts, d.circle and d.item_icon)
+        if modern:
+            fixture(g, "probe = true")
+            g.run(4)
+            g.wait_presents(2)
+            last = g.call("hud", action="stats")["last"]
+            circles = [c for c in last if c.get("type") == "circle"]
+            icons = [c for c in last if c.get("type") == "icon"]
+            check(len(circles) == 1 and len(icons) == 1 and icons[0].get("kind") == "armor" and icons[0].get("sub") == "Helm",
+                  f"screen_theme_primitives: one circle and one armor icon in the modern pass ({circles}, {icons})")
+            check(any(c.get("type") == "text" and c.get("font") == "theme_label" for c in last),
+                  "screen_theme_primitives: a fit in a theme_label style is drawn")
+            got = fixture(g, "string.format('%06x', theme.colors.ash) .. ',' .. string.format('%06x', theme.colors.rule) "
+                             ".. ',' .. theme.sizes.row_height .. ',' .. theme.fonts.label .. ',' .. theme.alpha.panel")
+            ash, rule, row_h, font, _ = got.split(",")
+            shown_theme = s.ui().get("theme") or {}
+            check(ash == shown_theme.get("ash", "?")[1:7] and rule == shown_theme.get("rule", "?")[1:7],
+                  f"screen_theme_primitives: the theme's ash and rule are the menus' ({ash}, {rule} vs {shown_theme})")
+            check(float(row_h) > 0 and font == "theme_label",
+                  f"screen_theme_primitives: row_height {row_h}, fonts.label {font}")
+            fixture(g, "probe = false")
+
+        # screen_frame / screen_prompts / sort_criteria / the pad's other buttons (modern: the hand-off's frame, footer prompts,
+        # the game's criteria; every button but Triangle reaches the plugin)
+        if modern:
+            g.run(4)
+            g.wait_presents(2)
+            fr = fixture(g, "(function() local f = rood.game.workshop_screen.frame() if not f then return 'nil' end "
+                            "return f.unit .. ',' .. f.w .. ',' .. f.h .. ',' .. f.top .. ',' .. f.prompts end)()")
+            check(fr != "nil", f"screen_frame (modern): the hand-off has a frame ({fr})")
+            if fr != "nil":
+                unit, w, h, top, nprompts = (float(v) for v in fr.split(","))
+                check(unit > 0 and w in (960, 1280) and 0 < top < h and nprompts == 0,
+                      f"screen_frame (modern): unit {unit}, w {w} (960 or 1280), 0 < top {top} < h {h}, no prompts yet ({nprompts})")
+            fixture(g, "prompt_now = true")
+            g.run(4)
+            g.wait_presents(2)
+            got = fixture(g, "rood.game.workshop_screen.frame().prompts")
+            check(got == 2, f"screen_prompts (modern): the two plugin prompts reach the footer ({got})")
+            fixture(g, "many_now = true")  # five three-element prompts and three crumb parts: the Lua stack stays bounded
+            g.run(4)
+            g.wait_presents(2)
+            got = fixture(g, "tostring(many) .. ',' .. rood.game.workshop_screen.frame().prompts")
+            check(got == "true,5", f"screen_prompts (modern): five three-element prompts and three crumb parts are taken ({got})")
+            fixture(g, "criteria_now = true")
+            g.run(4)
+            got = fixture(g, "criteria and (criteria[1] .. '|' .. criteria[2]) or 'none'")
+            check(got != "none" and int(got.split("|")[0]) == BLADE_CRITERIA and got.split("|", 1)[1] != "",
+                  f"sort_criteria (modern): the blade list has the game's {BLADE_CRITERIA} criteria, the first named ({got})")
+            for name in ("l1", "r1", "l2", "r2", "select", "start"):
+                s.press(name, settle=4)
+            seen = fixture(g, "(presses.l1 or 0) .. ',' .. (presses.r1 or 0) .. ',' .. (presses.l2 or 0) .. ',' .. "
+                              "(presses.r2 or 0) .. ',' .. (presses.select or 0) .. ',' .. (presses.start or 0)")
+            check(seen == "1,1,1,1,1,1" and mode() == "plugin" and s.ui().get("items", {}).get("category") == "workshop",
+                  f"screen_gets_buttons (modern): l1 r1 l2 r2 select start reach the fixture once each ({seen}), the Workshop stays "
+                  f"({mode()}, {s.ui().get('items', {}).get('category')})")
+
         # screen_gets_buttons
         still = None if modern else (shown_rows(s), s.menu() & 0x3F)
         s.press("cross", 2, settle=6)
@@ -662,6 +736,11 @@ def screen_session(look, card, out, env, rec, original, check):
         # screen_classic
         s.press("circle", settle=10)
         opened(2)
+        if modern:
+            g.run(4)
+            g.wait_presents(2)
+            got = fixture(g, "(function() local f = rood.game.workshop_screen.frame() return f and f.prompts or -1 end)()")
+            check(got == 0, f"prompts_cleared_on_close (modern): a reopen without the call has no prompts ({got})")
         s.press("square", settle=10)
         if modern:
             s.wait(lambda: mode() == "target", 100, "the original Combine")
@@ -803,6 +882,16 @@ def plan_env(env, out):
     return dict(env, ROOD_PLUGIN_DATA=str(out / "plugin_data"), ROOD_SETTINGS=str(out / "settings.cfg"))
 
 
+def modern_literals(src):
+    """The lines of modern.lua with `<number> * u` / `* lay.unit` or a fractional literal (comments left out)."""
+    bad = []
+    for n, line in enumerate(src.splitlines(), 1):
+        code = line.split("--")[0]
+        if re.search(r"(?<![\w.])\d+(\.\d+)? \* (u|lay\.unit)\b", code) or re.search(r"\* 0\.\d+", code):
+            bad.append(f"{n}: {line.strip()}")
+    return bad
+
+
 def plan_unit(card, out, env, check):
     """The rood.crafting planner's Lua unit tests (pc/plugins/rood.crafting/tests/plan_test.lua), plugin enabled."""
     g = launch_at("save_room", card=card, fast=True, log=out / "plan_unit.log", extra_env=plan_env(env, out))
@@ -814,6 +903,10 @@ def plan_unit(card, out, env, check):
               f"{'' if not run['failed'] else ': ' + json.dumps(run['results'])})")
     finally:
         g.close()
+    # modern.lua holds no size literal: a number times the unit, or a fractional multiplier, belongs in look.lua
+    root = pathlib.Path(__file__).resolve().parent.parent
+    bad = modern_literals((root / "plugins/rood.crafting/modern.lua").read_text())
+    check(not bad, f"plan_unit: modern.lua has no size literal ({bad[:3]})")
     # every code the game's effects give has words in the screens' look (not "Stopped: <code>")
     root = pathlib.Path(__file__).resolve().parent.parent
     src = (root / "src/ui/menu_effects.c").read_text().split("pc_effect_code(int result)")[1].split("\n}")[0]
@@ -1222,7 +1315,7 @@ NAMES_LUA = """
 local plan, screens, look = require("plan"), require("screens"), require("look")
 local rows = {}
 for _, r in ipairs(plan.reachable(plan.live_env())) do if r.kind == "blade" then rows[#rows + 1] = r end end -- (Make opens on its Blades section)
-local sorted = screens.sorted(rows, "steps", function() return 0 end)
+local sorted = screens.sort_rows(rows, "steps")
 local out = {}
 for i = 1, math.min(#sorted, 5) do out[#out + 1] = screens.item_name(look, sorted[i].best.result) end
 return table.concat(out, "|")
@@ -1251,7 +1344,7 @@ for _, row in ipairs(rows) do
   end
 end
 if not want then return "none" end
-local sorted = screens.sorted(rows, "steps", function() return 0 end)
+local sorted = screens.sort_rows(rows, "steps")
 for i, row in ipairs(sorted) do
   if row.key == at then return i .. "," .. nth end
 end
@@ -1262,7 +1355,7 @@ AFTER_LUA = """
 local plan, screens, run = require("plan"), require("screens"), require("run")
 local rows = {}
 for _, r in ipairs(plan.reachable(plan.live_env())) do if r.kind == "blade" then rows[#rows + 1] = r end end
-local sorted = screens.sorted(rows, "steps", function() return 0 end)
+local sorted = screens.sort_rows(rows, "steps")
 for i, row in ipairs(sorted) do
   if run.after_options(run.live_env(), row.best) then return tostring(i) end
 end
@@ -1302,7 +1395,7 @@ def craft_text(g, look):
     stats = g.call("hud", action="stats")
     if look == "classic":
         return json.dumps([c.get("text") for c in stats["panel_last"]])
-    return json.dumps(stats["last"])
+    return json.dumps([c["text"] for c in stats["last"] if c["type"] == "text"])
 
 
 def craft_wait_rows(s, look, names, limit=900):
@@ -1322,32 +1415,23 @@ def craft_columns(image, row, level=150):
     return (int(cols[0]), int(cols[-1])) if len(cols) else None
 
 
-def craft_edges(look, size, image, check):
-    """The head window holds the left edge, the list the same distance from both: 4:3's pixels per game pixel are 3, 16:9's
-    4.5 with the 4:3 picture in the middle (an offset of a quarter of the window's width)."""
+def craft_edges(size, image, check):
+    """classic: the category strip holds the left edge and the list's rows run to the right edge: 4:3's pixels per game pixel are
+    3, 16:9's 4.5 with the 4:3 picture in the middle (an offset of a quarter of the window's width). (The modern look's edges
+    are craft_modern's modern_layout.)"""
     w = int(size.split("x")[0])
     h = int(size.split("x")[1])
     scale = h / 240
     offset = (w - 4 * h / 3) / 2
-    tol = 3
-    if look == "classic":
-        yscale = h / 224  # (the classic picture is 224 lines high)
-        # the category strip (the game's own, in the left layer) holds the left edge, the list's blue rows run to the right edge: at 16:9
-        # both are at the screen's edges, not the 4:3 picture's (whose left edge is `offset` in)
-        title = craft_columns(image, int(26 * yscale))
-        rows = craft_columns(image, int(42 * yscale), level=40)  # (the rows' gradient ends dark)
-        ok_head = title is not None and title[0] <= 20 * scale
-        ok_list = rows is not None and w - 1 - rows[1] <= 2 * scale
-        check(ok_head, f"edges_hold (classic, {size}): the category strip holds the left edge ({title}, wanted <= {20 * scale:.0f}; the 4:3 picture's edge is at {offset:.0f})")
-        check(ok_list, f"edges_hold (classic, {size}): the list's rows run to the right edge ({rows}, wanted >= {w - 1 - 2 * scale:.0f})")
-    else:
-        # the modern panel's gold edge lines: the list's top line, found on the row of its first pixels
-        gold = (image[:, :, 0] > 150) & (image[:, :, 1] > 120) & (image[:, :, 2] < 130) & (image[:, :, 0] - image[:, :, 2] > 60)
-        rows = gold[int(70 * scale):int(90 * scale)].sum(axis=1)
-        y = int(70 * scale) + int(rows.argmax())
-        cols = gold[y].nonzero()[0]
-        ok = len(cols) > 0 and abs((cols[0]) - (w - 1 - cols[-1])) <= tol
-        check(ok, f"edges_hold (modern, {size}): the list panel is centred ({(int(cols[0]), int(cols[-1])) if len(cols) else None})")
+    yscale = h / 224  # (the classic picture is 224 lines high)
+    # the category strip (the game's own, in the left layer) holds the left edge, the list's blue rows run to the right edge: at 16:9
+    # both are at the screen's edges, not the 4:3 picture's (whose left edge is `offset` in)
+    title = craft_columns(image, int(26 * yscale))
+    rows = craft_columns(image, int(42 * yscale), level=40)  # (the rows' gradient ends dark)
+    ok_head = title is not None and title[0] <= 20 * scale
+    ok_list = rows is not None and w - 1 - rows[1] <= 2 * scale
+    check(ok_head, f"edges_hold (classic, {size}): the category strip holds the left edge ({title}, wanted <= {20 * scale:.0f}; the 4:3 picture's edge is at {offset:.0f})")
+    check(ok_list, f"edges_hold (classic, {size}): the list's rows run to the right edge ({rows}, wanted >= {w - 1 - 2 * scale:.0f})")
 
 
 def craft_pieces(size, image, check):
@@ -1401,11 +1485,315 @@ def craft_draw(look, size, s, check, names):
           "(CLUT 0x37b8)")
 
 
+# the words Confirm draws, read from the look: the classic look's heads and storage tag; the modern look's heads (drawn in capitals)
+# and its storage tag
+CONFIRM_WORDS_LUA = {
+    "classic": 'local l = require("look"); return l.requires .. "|" .. l.after .. "|" .. l.storage',
+    "modern": 'local l = require("look"); return l.requires:upper() .. "|" .. l.after:upper() .. "|" .. l.modern.words.storage_tag',
+}
+
+FRESH_COUNTS_LUA = """
+local plan = require("plan")
+local c = { blade = 0, shield = 0, armor = 0 }
+for _, r in ipairs(plan.reachable(plan.live_env())) do c[r.kind] = c[r.kind] + 1 end
+return c.blade .. "|" .. c.shield .. "|" .. c.armor
+"""
+
+# the planner's answer without its Shields: replans from here have an empty Shields section (restored by RESTORE_PLAN_LUA)
+NO_SHIELDS_LUA = """
+local plan = require("plan")
+plan.kept_start = plan.kept_start or plan.start
+local real = plan.kept_start
+plan.start = function(kind, ...)
+  local job = real(kind, ...)
+  if kind ~= "reachable" then return job end
+  return setmetatable({}, { __index = function(_, k)
+    local v = job[k]
+    if k == "result" and v then
+      local out = {}
+      for _, row in ipairs(v) do if row.kind ~= "shield" then out[#out + 1] = row end end
+      return out
+    end
+    if type(v) == "function" then return function(_, ...) return v(job, ...) end end
+    return v
+  end })
+end
+return "ok"
+"""
+# the planner of Make held back for a few seconds of real time (the Any picker is used while it works)
+STALL_PLAN_LUA = """
+local plan = require("plan")
+plan.kept_start = plan.kept_start or plan.start
+local real = plan.kept_start
+plan.start = function(kind, ...)
+  local job = real(kind, ...)
+  if kind ~= "reachable" then return job end
+  local t0 = rood.clock.real()
+  return setmetatable({}, { __index = function(_, k)
+    local v = job[k]
+    if k == "step" then return function(_, ...) return rood.clock.real() - t0 >= 3 and v(job, ...) end end
+    if type(v) == "function" then return function(_, ...) return v(job, ...) end end
+    return v
+  end })
+end
+return "ok"
+"""
+RESTORE_PLAN_LUA = 'local plan = require("plan"); plan.start = plan.kept_start or plan.start; return "ok"'
+
+MODERN_LUA = """
+local look, ws, theme = require("look").modern, rood.game.workshop_screen, rood.draw.theme()
+local f = ws.frame()
+return string.format("%.4f|%.4f|%.4f|%.4f|%.4f|%.4f|%d|%s", f.x, f.y, f.w, f.h, f.unit, theme.sizes.margin_x, theme.colors.bone,
+  table.concat(look.section_names, "|"))
+"""
+
+SORT_LABEL_LUA = """
+local look = require("look").modern
+return look.sort_stat_labels[0] .. "|" .. look.words.sort_steps .. "|" .. look.words.sort_name .. "|" .. look.words.nothing
+"""
+
+CLASS_LABELS_LUA = """
+local labels = rood.game.labels()
+return labels.classes[1] .. "|" .. labels.classes[2]
+"""
+
+
+def modern_cmds(g):
+    """The modern pass's last frame (stats `last`: the plugin's commands in the panel's pixels)."""
+    g.wait_presents(4)
+    return g.call("hud", action="stats")["last"]
+
+
+def modern_texts(cmds):
+    return [c["text"] for c in cmds if c["type"] == "text"]
+
+
+def modern_signature(cmds, first):
+    """(x, font, size) of the list's name text: the row named `first`."""
+    f = next((c for c in cmds if c["type"] == "text" and c["text"] == first), None)
+    return None if f is None else (f["x"], f["font"], f["size"])
+
+
+def modern_names(cmds, sig):
+    """The list's row names top to bottom: the texts in the name style at the name column."""
+    if sig is None:
+        return []
+    rows = [c for c in cmds if c["type"] == "text" and abs(c["x"] - sig[0]) < 0.01 and (c["font"], c["size"]) == sig[1:]]
+    return [c["text"] for c in sorted(rows, key=lambda c: c["y"])]
+
+
+def modern_lit(cmds, section_names, bone):
+    """The section strip's lit chip (its name in bone)."""
+    lit = [c["text"] for c in cmds if c["type"] == "text" and c["text"] in section_names and c["color"] == bone]
+    return lit[0] if lit else None
+
+
+def craft_modern(s, size, names, shot, check, theme):
+    """The modern look's Make screen: modern_rows, modern_layout, modern_theme (`theme`: the theme file's path, its stock text and the
+    changed bone, or None), modern_sort, modern_details, modern_sections. The theme file is put back before the pictures."""
+    g = s.g
+    first = names.split("|")[0]
+    frame_x, frame_y, frame_w, frame_h, unit, margin, bone, section_names = lua(g, MODERN_LUA).split("|", 7)
+    frame_x, frame_w, unit, margin, bone = float(frame_x), float(frame_w), float(unit), float(margin), int(bone)
+    section_names = section_names.split("|")
+    cmds = modern_cmds(g)
+    sig = modern_signature(cmds, first)
+    rows = modern_names(cmds, sig)
+    icons = [c for c in cmds if c["type"] == "icon"]
+    check(len(rows) >= 5 and len(icons) == len(rows) and all(c["kind"] == "blade" for c in icons),
+          f"modern_rows (modern, {size}): an icon per drawn row, a blade's on Blades ({len(icons)} icons, {len(rows)} rows, "
+          f"kinds {sorted(set(c['kind'] for c in icons))})")
+    # the frame's margins: the first row's name inside the left one, nothing past the right one
+    left = frame_x + margin * unit
+    right = frame_x + frame_w - margin * unit
+    ends = [c["x"] + c.get("w", 0) for c in cmds if c["type"] in ("text", "rect", "glyph")]
+    check(sig is not None and sig[0] >= left - 0.01 and ends and max(ends) <= right + 1,
+          f"modern_layout (modern, {size}): the rows start inside the frame's margin and nothing runs past the right one "
+          f"(name x {sig and sig[0]}, wanted >= {left:.1f}; rightmost {max(ends) if ends else None}, wanted <= {right + 1:.1f})")
+    if theme is not None:
+        path, stock, file_bone = theme
+        focus = next((c for c in cmds if c["type"] == "text" and c["text"] == first and (c["x"], c["font"], c["size"]) == sig), None)
+        check(focus is not None and focus["color"] == file_bone == bone,
+              f"modern_theme (modern, {size}): the focused row's name is in the theme file's bone, not a copy "
+              f"({focus and focus['color']:#x} drawn, {bone:#x} live, {file_bone:#x} in the file)")
+        path.write_text(stock)  # (the pictures are in the stock theme: the menus poll the file)
+        stock_bone = int(re.search(r'"bone":\s*"#([0-9a-fA-F]{6})"', stock).group(1), 16)
+        for _ in range(60):
+            g.run(30)
+            if int(lua(g, MODERN_LUA).split("|", 7)[6]) == stock_bone:
+                break
+        bone = stock_bone
+        check(int(lua(g, MODERN_LUA).split("|", 7)[6]) == stock_bone, f"modern_theme (modern, {size}): the stock theme is back for the pictures")
+    g.run(30)
+    shot("1-make")
+    # the sort card (Items' own): Steps, a game criterion, Name; Up wraps to Name, Circle sorts by it; the second pass back
+    criterion, steps_word, name_word, nothing = lua(g, SORT_LABEL_LUA).split("|")
+    s.press("select", settle=10)
+    g.run(30)
+    text = modern_texts(modern_cmds(g))
+    check(steps_word in text and criterion in text,
+          f"modern_sort (modern, {size}): Select draws the sort card, its Steps and the game's first criterion ({criterion})")
+    shot("1b-sort")
+    s.press("up", settle=6)  # (wraps to Name, the card's last row: scrolled in)
+    g.run(20)
+    check(name_word in modern_texts(modern_cmds(g)), f"modern_sort (modern, {size}): Up wraps to Name, the card scrolls to it")
+    s.press("circle", settle=10)
+    g.run(30)
+    by_name = modern_names(modern_cmds(g), sig)
+    check(len(by_name) >= 3 and by_name == sorted(by_name, key=str.lower),
+          f"modern_sort (modern, {size}): Circle puts the rows in name order ({by_name})")
+    s.press("select", settle=10)
+    g.run(30)
+    s.press("down", settle=6)
+    s.press("circle", settle=10)
+    g.run(30)
+    back = modern_names(modern_cmds(g), sig)
+    check(back[:1] == [first] and back == rows,
+          f"modern_sort (modern, {size}): Down wraps to Steps and Circle puts the steps order back ({back[:3]})")
+    # a game criterion whose order is not the steps order: the first of the first few that moves the rows (the fixture's steps and name
+    # orders coincide, so a sort that does nothing would pass the name check above)
+    moved = None
+    for k in range(1, 6):
+        s.press("select", settle=10)
+        g.run(20)
+        s.press("down", k, settle=6)
+        s.press("circle", settle=10)
+        g.run(30)
+        got = modern_names(modern_cmds(g), sig)
+        s.press("select", settle=10)
+        g.run(20)
+        s.press("up", k, settle=6)
+        s.press("circle", settle=10)
+        g.run(30)
+        if got != rows:
+            moved = (k, got)
+            break
+    check(moved is not None and sorted(moved[1]) == sorted(rows),
+          f"modern_sort (modern, {size}): a game criterion reorders the rows (criterion {moved and moved[0]}: {moved and moved[1]}, "
+          f"steps order {rows})")
+    check(modern_names(modern_cmds(g), sig) == rows, f"modern_sort (modern, {size}): Steps again puts the steps order back")
+    # Details: the class bars' first two words
+    classes = lua(g, CLASS_LABELS_LUA).split("|")
+    s.press("square", settle=10)
+    g.run(30)
+    text = modern_texts(modern_cmds(g))
+    check(all(c in text for c in classes), f"modern_details (modern, {size}): Square draws the class bars ({classes})")
+    shot("1c-details")
+    s.press("square", settle=10)
+    g.run(30)
+    text = modern_texts(modern_cmds(g))
+    check(not any(c in text for c in classes), f"modern_details (modern, {size}): a second Square puts the card back")
+    # the sections: R2 through Shields, Armor, Any weapon; L2 back to Blades; Select on an empty one changes nothing
+    ok, seen = True, []
+    for step, want in (("r2", 1), ("r2", 2), ("r2", 3), ("l2", 2), ("l2", 1), ("l2", 0)):
+        s.press(step, settle=10)
+        g.run(20)
+        cmds = modern_cmds(g)
+        lit = modern_lit(cmds, section_names, bone)
+        seen.append(lit)
+        ok = ok and lit == section_names[want]
+    check(ok and all(n in modern_texts(cmds) for n in section_names),
+          f"modern_sections (modern, {size}): R2 shows Shields, Armor, Any weapon and L2 back to Blades; all four names are drawn "
+          f"({seen}, of {section_names})")
+
+
+def modern_strip_counts(cmds, section_names):
+    """The section strip's counts by section name: the digits drawn after a name."""
+    texts = modern_texts(cmds)
+    return {t: int(texts[i + 1]) for i, t in enumerate(texts[:-1]) if t in section_names and texts[i + 1].isdigit()}
+
+
+NOTHING_LUA = 'return require("look").modern.words.nothing'
+
+
+def modern_focus(cmds, section_names, bone):
+    """The picker's focused row: the texts in bone that are not the strip's names (the row's name, the card's heading and material)."""
+    return sorted(set(c["text"] for c in cmds if c["type"] == "text" and c["color"] == bone and c["text"] not in section_names))
+
+
+def craft_modern_picker_while_planning(s, size, check):
+    """picker_survives_the_plan: L2 to Any weapon and Down a few rows while the planner still works; when its plan lands the lit
+    row is the same one."""
+    g = s.g
+    parts = lua(g, MODERN_LUA).split("|", 7)
+    bone, section_names = int(parts[6]), parts[7].split("|")
+    for name in ("l2",) + ("down",) * 7:  # (past the five Blades rows a plan will bring)
+        s.press(name, settle=4)
+    g.run(10)
+    cmds = modern_cmds(g)
+    before = modern_focus(cmds, section_names, bone)
+    early = modern_strip_counts(cmds, section_names)
+    check(section_names[0] not in early and len(before) >= 1 and "Battle Knife" not in before,
+          f"picker_survives_the_plan (modern, {size}): the planner is still working (no Blades count: {early}) and the lit row is not the first ({before})")
+    for _ in range(100):
+        g.run(20)
+        if section_names[0] in modern_strip_counts(modern_cmds(g), section_names):
+            break
+    g.run(20)
+    cmds = modern_cmds(g)
+    after = modern_focus(cmds, section_names, bone)
+    check(section_names[0] in modern_strip_counts(cmds, section_names) and after == before,
+          f"picker_survives_the_plan (modern, {size}): when the plan lands the picker's lit row is the same ({before} then {after})")
+    s.press("r2", settle=10)  # (Blades: Make, resorted for the plan)
+
+
+def craft_modern_after(s, size, check):
+    """strip_counts_after_done and modern_empty_section: from the Done page: the strip has no stale counts, Continue replans and the
+    counts are a fresh plan's; with the planner's Shields left out (the plugin's own planner module, put back after) the Shields
+    section is empty and Select, Circle and Square change nothing there."""
+    g = s.g
+    section_names = lua(g, MODERN_LUA).split("|", 7)[7].split("|")
+    counts = modern_strip_counts(modern_cmds(g), section_names)
+    check(not set(counts) & set(section_names[:3]),
+          f"strip_counts_after_done (modern, {size}): the strip shows no kind's count over a finished route's stale plan ({counts})")
+    lua(g, NO_SHIELDS_LUA)
+    try:
+        s.press("circle", settle=10)  # Continue: the plan is made anew
+        want = None
+        for _ in range(100):
+            g.run(20)
+            counts = modern_strip_counts(modern_cmds(g), section_names)
+            if all(n in counts for n in section_names[:3]):
+                break
+        fresh = [int(n) for n in lua(g, FRESH_COUNTS_LUA).split("|")]
+        want = [fresh[0], 0, fresh[2]]  # (the stub leaves the Shields out of the replan)
+        got = [counts.get(n) for n in section_names[:3]]
+        check(got == want, f"strip_counts_after_done (modern, {size}): after Continue the strip's counts are a fresh plan's "
+              f"({got}, wanted {want})")
+        nothing = lua(g, NOTHING_LUA)
+        s.press("r2", settle=10)
+        g.run(30)
+        before = modern_texts(modern_cmds(g))
+        check(nothing in before, f"modern_sections (modern, {size}): an empty section says so ({nothing})")
+        for name in ("select", "circle", "square"):
+            s.press(name, settle=8)
+            g.run(20)
+        after = modern_texts(modern_cmds(g))
+        check(after == before, f"modern_sections (modern, {size}): Select, Circle and Square on an empty section change nothing "
+              f"({[t for t in after if t not in before][:4]})")
+        s.press("l2", settle=10)
+        g.run(20)
+        check(nothing not in modern_texts(modern_cmds(g)),
+              f"modern_sections (modern, {size}): L2 leaves the empty section")
+    finally:
+        lua(g, RESTORE_PLAN_LUA)
+
+
 def craft_session(look, size, card, out, env, shots, b, check):
     """One look at one size: the draw checks, the edges, the other screens (pictures), then the route through the screen."""
     modern = look == "modern"
     name = f"craft-{look}-{size}"
-    s = Session(name, out, card, plan_env(dict(env, ROOD_WINDOW=size), out), False)
+    env = plan_env(dict(env, ROOD_WINDOW=size), out)
+    theme = None
+    if modern and size == "960x720":  # modern_theme: a theme file of its own, bone changed: the plugin draws what it reads
+        theme = (pathlib.Path(__file__).resolve().parent.parent / "assets/ui/theme.json").read_text()
+        changed, n = re.subn(r'"bone":\s*"#[0-9a-fA-F]{6}"', '"bone": "#a6d8c2"', theme)
+        assert n == 1, "theme.json: bone"
+        path = out / f"{name}-theme.json"
+        path.write_text(changed)
+        env["ROOD_UI_THEME"] = str(path)
+        theme = (path, theme, 0xA6D8C2)
+    s = Session(name, out, card, env, False)
     try:
         g = s.g
         g.call("ui_menu", modern=False)  # (the set-up goes by the original screens)
@@ -1427,26 +1815,34 @@ def craft_session(look, size, card, out, env, shots, b, check):
         g.call("lua", action="enable", plugin="rood.crafting", enabled=True)
         g.run(2)
         if modern:
+            lua(g, STALL_PLAN_LUA)
             s.s_open()
             s.s_command(5)
+            craft_modern_picker_while_planning(s, size, check)
+            lua(g, RESTORE_PLAN_LUA)
         else:
             s.o_setup()
             s.o_command(5)
         names = lua(g, NAMES_LUA)
+        words = tuple(lua(g, CONFIRM_WORDS_LUA[look]).split("|"))  # (the look's own words, as it draws them)
         if not check(craft_wait_rows(s, look, names), f"{name}: the Make screen lists its rows ({names})"):
             return
         craft_draw(look, size, s, check, names)
         shot = lambda tag: g.present_screenshot(str(shots / f"{look}-{size}-{tag}.png")) if shots else None  # noqa: E731
         g.run(4)
         image = np.asarray(Image.open(g.present_screenshot(str(out / f"{name}-make.png"))).convert("RGB")).astype(int)
-        craft_edges(look, size, image, check)
-        if not modern:
+        if modern:
+            craft_modern(s, size, names, shot, check, theme)  # (it takes the Make picture, once the stock theme is back)
+        else:
+            shot("1-make")
+            craft_edges(size, image, check)
             craft_pieces(size, image, check)
-        shot("1-make")
-        if not modern:
             craft_sort(s, look, size, names, shot, check)
         # Any weapon: a target (the second: the first may be a stand-in's), its routes
-        s.press("r2", settle=10)  # (Any weapon: inside the Blades section)
+        s.press("l2" if modern else "r2", settle=10)  # (Any weapon: L2 wraps from Blades to it; classic: inside the Blades section)
+        if modern:
+            g.run(30)
+            shot("2a-any-picker")
         s.press("down", settle=6)
         s.press("circle", settle=6)
         ready = None
@@ -1461,7 +1857,10 @@ def craft_session(look, size, card, out, env, shots, b, check):
             return
         shot("2-any-weapon")
         s.press("cross", settle=8)
-        s.press("cross", settle=8)
+        if modern:
+            s.press("r2", settle=10)  # (back to Blades)
+        else:
+            s.press("cross", settle=8)
         # Confirm with the After line: a row whose route takes apart the worn weapon
         at = lua(g, AFTER_LUA)
         if not check(at != "none", f"confirm_after ({look}, {size}): the fixture has a route through the worn weapon (a row "
@@ -1470,8 +1869,8 @@ def craft_session(look, size, card, out, env, shots, b, check):
         s.press("down", int(at) - 1, settle=4)
         s.press("circle", settle=8)
         text = craft_text(g, look)
-        check(L_REQUIRES in text and L_AFTER in text, f"confirm_after ({look}, {size}): Requires and the After line "
-              "are drawn for a route through the worn weapon")
+        check(words[0] in text and words[1] in text, f"confirm_after ({look}, {size}): Requires and the After line "
+              f"are drawn for a route through the worn weapon ({text[:600]})")
         if not modern:
             craft_icons(s, look, size, check, "after")
         shot("3-confirm-after")
@@ -1488,8 +1887,8 @@ def craft_session(look, size, card, out, env, shots, b, check):
             s.press("down", nth, settle=4)
         s.press("circle", settle=8)
         text = craft_text(g, look)
-        check(L_REQUIRES in text and L_STORAGE in text, f"one_press_route ({look}, {size}): Confirm lists Requires and the "
-              "stored item's (Storage) tag")
+        check(words[0] in text and words[2] in text, f"one_press_route ({look}, {size}): Confirm lists Requires and the "
+              f"stored item's (Storage) tag ({text[:600]})")
         if not modern:
             craft_icons(s, look, size, check, "storage")
             dim_rows = [c for c in g.call("hud", action="stats")["panel_last"]
@@ -1512,7 +1911,9 @@ def craft_session(look, size, card, out, env, shots, b, check):
         settle(s)
         g.run(30)
         shot("5-done")
-        if not modern:
+        if modern:
+            craft_modern_after(s, size, check)
+        else:
             # the screen is open on Make: a soft reset to the title ends it, and the plugin draws nothing over the title
             def at_title():
                 opened = lua(g, 'return tostring(rood.game.workshop_screen.open())')

@@ -41,6 +41,21 @@ int pc_ws_screen_open(void);
  * once; nothing when it is not open. */
 void pc_ws_screen_close(void);
 
+/* What the modern hand-off (ui_workshop_draw.cpp, the plugin branch of draw_workshop) shares with the plugin, read by
+ * rood.game.workshop_screen.frame / prompts. All of it is cleared when the screen closes. */
+#define PC_WS_PROMPTS 5 /* footer prompts a plugin may add (Triangle follows them) */
+#define PC_WS_CRUMBS 3  /* crumb parts after "Combine" */
+/* The layout frame the branch drew in: window = (ox, oy) + layout * k, the layout W x H, the body's top in layout units. */
+void pc_ws_modern_frame(float ox, float oy, float k, float W, float H, float top);
+/* The last frame as out[6] = ox, oy, k, W, H, top; 0 when the branch did not draw in the last two presented frames. */
+int pc_ws_modern_frame_get(float out[6]);
+/* The plugin's footer prompts: n of them (PC_PROMPT_* in b0, b1 or -1, a verb each) and crumbs parts; strings are copied (31 bytes). n = 0 clears. */
+void pc_ws_prompts_set(int n, const int* b0, const int* b1, const char* const* verbs, int crumbs, const char* const* crumb);
+/* Prompt i (0 .. n - 1): 1 and its buttons and verb, 0 past the end. */
+int pc_ws_prompts_get(int i, int* b0, int* b1, const char** verb);
+/* Crumb part i, NULL past the end. */
+const char* pc_ws_crumb_get(int i);
+
 #ifdef __cplusplus
 }
 #endif

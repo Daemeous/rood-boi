@@ -1360,7 +1360,8 @@ def suites(args, mode="egl"):
                                            "craft_screens"], CRAFTING_SCREENS_S,
                  note="the rood.crafting screens (Make, Any weapon, Confirm, one press runs a route): the rows drawn, "
                       "the classic look's window / font / prompts the game's with the hand on the focused row, the pieces "
-                      "holding their edges (classic 16:9; modern 4:3 and 16:9), the route's bag equal to the runner's; "
+                      "holding their edges (classic 16:9), the modern look's rows, margins, theme colours, sections, "
+                      "sort card and Details (4:3 and 16:9), the route's bag equal to the runner's; "
                       "its own suite: run it when the plugin's screens or the classic draw change")]
           if args.save.exists() else []),
         *([Suite("player_state_smoke", [PY, str(TESTS / "player_state_smoke.py"), "--card", str(args.save)], 300,

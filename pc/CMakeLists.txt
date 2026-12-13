@@ -180,7 +180,7 @@ add_executable(ui_shell_probe tests/ui_shell_probe.cpp src/ui/ui_shell.cpp src/u
     src/ui/ui_data.cpp src/ui/data_plan.c src/ui/ui_container.cpp
     src/ui/ui_manual.cpp src/ui/manual_parse.c
     src/ui/ui_score.cpp src/ui/score_nav.c
-    src/ui/ui_theme.cpp src/ui/menu_light.cpp src/ui/ui_tint.cpp src/ui/menu_ext.c
+    src/ui/ui_theme.cpp src/ui/ui_theme_view.cpp src/ui/menu_light.cpp src/ui/ui_tint.cpp src/ui/menu_ext.c
     src/light_prefabs.cpp src/display_confirm.c src/cursor_autohide.c)
 target_include_directories(ui_shell_probe PRIVATE src)
 target_compile_features(ui_shell_probe PRIVATE cxx_std_17)

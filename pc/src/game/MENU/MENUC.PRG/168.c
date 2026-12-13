@@ -4282,6 +4282,7 @@ static int _screenSortResult = PC_CRAFT_SORT_PENDING; /* the criterion it ended 
 extern int pc_craft_sort_open(int kind, const char* ownLabel, const char* ownHelp); /* MENU3, items1.h */
 extern int pc_craft_sort_frame(void);
 extern int pc_craft_sort_value(int kind, int stat, const void* record, unsigned size);
+extern int pc_craft_sort_criteria(int kind, int* stats, int cap);
 extern void pc_craft_category_frame(int category);
 extern void pc_craft_category_reset(void);
 extern void pc_craft_sort_cancel(void);
@@ -4340,6 +4341,8 @@ int pc_menuc_screen_sort_value(int kind, int stat, const void* record, unsigned 
 {
     return pc_craft_sort_value(kind, stat, record, size);
 }
+
+int pc_menuc_screen_sort_criteria(int kind, int* stats, int cap) { return pc_craft_sort_criteria(kind, stats, cap); }
 
 /* 1 while the models of a step the plugin's screen ran reload: _loadObject runs until it ends (also past the frame the load
  * queue drained, which its state 1 notices: the original's states 6 / 7 loop on it) */
