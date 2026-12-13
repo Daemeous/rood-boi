@@ -879,8 +879,8 @@ static void _renderBackground(_creditsElement* arg0 __attribute__((unused)))
     pc_frame_sprite(0x7FF, 256, 10, 64, 204, 0, 10, PC_GREY(vs_ending_creditsBackgroundBrightness),
         getClut(780, 255), PC_ITEM_MODE(getTPage(clut4Bit, semiTransparencyFull, 832, 0)), 0);
 
-    pc_frame_ui_brightness(first, pc_frame_count(), PC_UI_MOTION_CREDITS_BACKGROUND,
-        vs_ending_creditsBackgroundBrightness, 0, 1);
+    pc_frame_screen_art(first, pc_frame_count(), PC_UI_ART_CREDITS_BACKGROUND,
+        vs_ending_creditsBackgroundBrightness, 0, 0);
 #ifdef ROOD_PC
     if (pc_view_n()) {
         pc_item* matte = pc_frame_add(PC_ITEM_BACKGROUND, 0x7FF);

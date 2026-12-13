@@ -144,6 +144,7 @@ static uintptr_t current_packet; /* the GPU packet being drawn (pc_hw_set_packet
 static int primitive_uv_shift[2]; /* pc_hw_set_flipped_uv */
 static int primitive_anchor; /* of the packet being drawn (pc_hw_set_attr) */
 static int primitive_opacity = 256; /* of the packet being drawn (pc_hw_opacity_packets): 0..256 */
+static int8_t primitive_rgb_fraction; /* the UI pass's 2D: a colour between two whole levels (0..127 of one level; the shader adds it), for art drawn at a level between the game frames' */
 /* The fade of a menu list's end rows (the top and bottom row of a list that goes on): the game dims them with twelve one-pixel lines,
  * each a step darker, which at a higher resolution is a stair of bands. The producer (MAINMENU 58EC.c) draws the row as a plain one
  * instead and fades it: draw_items.h pc_frame_fade gives an opacity that runs down the screen, one value to a vertex (the hardware
@@ -3294,6 +3295,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     }
     if (fade)
         normal[0] = (int8_t)((primitive_opacity * 127 + 128) >> 8);
+    if (primitive_rgb_fraction && primitive_2d && !(depth[0] | depth[1] | depth[2]))
+        normal[1] = primitive_rgb_fraction; /* (screen vertices have no normal: its y is the colour's fraction) */
     if (!ui_pass_fbo)
         record_triangle(has_world ? world : NULL, code, tpage, clut, uv,
             screen_effect ? screen_delta : NULL, anchored || compress ? hw_k : extend ? extend_scale : 1.0f);
@@ -5884,6 +5887,7 @@ typedef struct {
     dialogue_end dialogue_ends[PC_UI_MOTION_COUNT];
     int dialogue_end_count;
     int write_rect[MAX_RECORDED_WRITES][5]; /* x, y, w, h, ops the recording had drawn before it */
+    int display[2]; /* where the display was (x, y) when the recording was closed */
     uint32_t seq; /* which recording it is (tex_frame: a layer or slot is kept while a recording from B on drew with it) */
     res_bind binds[MAX_BINDS];
     float r[3][3], t[3], h, ofx, ofy;
@@ -6339,6 +6343,7 @@ static int ui_record_has_submission_position(const pc_ui_record* ui)
     return ui->kind == PC_HUD_GAUGES || ui->kind == PC_HUD_FIGURE || ui->kind == PC_HUD_DAMAGE || ui->kind == PC_HUD_ACTOR_WORD
         || ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
         || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step && !ui->dialogue.fade.last) /* (a fade over a drawn picture has its place in it: what the game draws after it is not under it) */
+        || ui->kind == PC_UI_SCREEN_ART
         || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW);
 }
 
@@ -6747,23 +6752,13 @@ static int recording_camera(const recording* rec, float r[3][3], float t[3], flo
     }
     return pc_hwc_scene_camera(r, t, h, ofx, ofy);
 }
-static int recording_screen_art(const recording* rec)
-{
-    const int art[] = {
-        PC_UI_MOTION_PUBLISHER_LOGO, PC_UI_MOTION_DEVELOPER_LOGO, PC_UI_MOTION_CREDITS_BACKGROUND,
-    };
-    for (unsigned i = 0; i < sizeof art / sizeof art[0]; i++) {
-        if (rec->ui_motion[art[i]].has_brightness)
-            return art[i];
-    }
-    return -1;
-}
 
 /* Close the recording: drawing that rewrote the display area by other means
  * (uploads, copies) makes it unusable; group keyed triangles by surface. */
 static void finish_recording(recording* rec)
 {
     memcpy(rec->palette, palette_sum, sizeof rec->palette);
+    rec->display[0] = display_rect[0], rec->display[1] = display_rect[1];
     rec->room_dim = room_dim_upload;
     room_dim_upload = 0;
     rec->valid = !rec->overflow && rec->op_count > 0;
@@ -6782,13 +6777,7 @@ static void finish_recording(recording* rec)
         }
     }
     pc_hw_stats.valid += rec->valid;
-    if (recording_screen_art(rec) >= 0) {
-        /* This composition is authored in display coordinates. */
-        memset(rec->r, 0, sizeof rec->r);
-        memset(rec->t, 0, sizeof rec->t);
-        rec->r[0][0] = rec->r[1][1] = rec->r[2][2] = rec->h = 1;
-        rec->ofx = rec->ofy = 0;
-    } else if (!recording_camera(rec, rec->r, rec->t, &rec->h, &rec->ofx, &rec->ofy)) {
+    if (!recording_camera(rec, rec->r, rec->t, &rec->h, &rec->ofx, &rec->ofy)) {
         rec->valid = 0;
     }
     rec->narrowing = hw_n;
@@ -8113,13 +8102,10 @@ static GLuint hw_target(void)
             turn = fmaxf(turn, fabsf(a->r[i][k] - b->r[i][k]));
     }
     matching = matching && turn < 0.2f && move < 0.04f * size + 64.0f * 64.0f;
-    int art = recording_screen_art(b);
-    if (art >= 0 && art != recording_screen_art(a))
-        matching = 0;
     unsigned interval = arrival[newest] - arrival[previous];
     /* At 60 fps there is nothing between vsyncs to show, unless images are
      * presented between them (pc_present_rate). */
-    unsigned shortest = pc_present_phase > 0 || art >= 0 ? 1 : 2;
+    unsigned shortest = pc_present_phase > 0 ? 1 : 2;
     const int image_fades = r_fades && !cut && interval >= 1 && interval <= 8
         && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1));
     if (image_fades)
@@ -8159,7 +8145,7 @@ static GLuint hw_target(void)
             return target_texture;
         behind = 1;
     }
-    float t = ((float)(vsync - arrival[newest] + (!behind && art < 0)) + pc_present_phase) / (float)interval;
+    float t = ((float)(vsync - arrival[newest] + !behind) + pc_present_phase) / (float)interval;
     if (t <= 0.0f || t >= 1.0f)
         return target_texture;
     /* Present (and light, trace) B's area: its picture, G-buffer, camera and
@@ -8739,6 +8725,45 @@ static void append_ui_glyphs(const ui_glyph_order* order, int gap)
     }
 }
 
+/* The art of `id` a game frame published (PC_UI_SCREEN_ART), or NULL. */
+static const pc_ui_screen_art* screen_art_of(const recording* rec, int id)
+{
+    for (int i = 0; i < rec->ui_count; ++i)
+        if (rec->ui[i].kind == PC_UI_SCREEN_ART && rec->ui[i].art.id == id)
+            return &rec->ui[i].art;
+    return NULL;
+}
+
+/* Screen art that fades by its colour (PC_UI_SCREEN_ART: the logos, the credits' backdrop): the game's sprites at the grey level of the image's moment, on the
+ * line between the two game frames' published levels (screen_fade.h, as the fade layer: 0 at the older frame's, 1 at the newer's); an image at a game frame
+ * (a display at the game's rate) the shown frame's own level, the game's picture. The sprites compress about the middle of the view, as
+ * the game's own 2D does in a wider one. `time` is a replay's moment. */
+static void draw_screen_art(const pc_ui_screen_art* art, float time, int narrowing)
+{
+    const float t = presenting_replay ? time : image_fade_time;
+    float level = (float)art->level;
+    if (t >= 0.0f) {
+        const pc_ui_screen_art* older = screen_art_of(&recordings[previous], art->id);
+        const pc_ui_screen_art* newer = screen_art_of(&recordings[newest], art->id);
+        const float to = newer ? (float)newer->level : level;
+        const float from = older ? (float)older->level : newer ? (float)newer->from : level;
+        level = pc_screen_fade_level(from, to, t);
+    }
+    if (level < 0.0f)
+        level = 0.0f;
+    const int whole = (int)level;
+    const float k = pc_view_k(narrowing), middle = shown_rect[2] * 0.5f;
+    primitive_rgb_fraction = (int8_t)lroundf((level - (float)whole) * 127.0f); /* (the level between two whole ones: the shader adds it to the colour) */
+    for (int i = 0; i < art->count; ++i) {
+        pc_ui_cell cell = art->cell[i];
+        cell.x = middle + (cell.x - middle) * k;
+        cell.w *= k;
+        cell.bgr = (unsigned)whole * 0x010101u;
+        ui_cell(&cell);
+    }
+    primitive_rgb_fraction = 0;
+}
+
 /* The title's 4:3 picture compresses about the middle of its draw area in a wider view, as the game's own sprites do. */
 static float title_menu_scale = 1.0f;
 
@@ -8947,6 +8972,10 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
             draw_title_menu(&item->title, time, shown->narrowing);
             continue;
         }
+        if (item->kind == PC_UI_SCREEN_ART) {
+            draw_screen_art(&item->art, time, shown->narrowing);
+            continue;
+        }
         if (item->kind == PC_UI_MENU_HAND) {
             draw_menu_hand(&item->hand, prior, ordered_time, shown->narrowing);
             continue;
@@ -9104,6 +9133,15 @@ static void redraw_present_ui(const recording* shown)
     swap_ui_overlay();
 }
 
+/* Whether the picture shown is one the recordings drew: the display is where it was when one of them was closed. A screen that draws nothing does not
+ * close a frame, so the recordings stay the last drawn ones; when the display has moved on to a picture the game uploaded (the title's backdrop
+ * after the logos), their UI is not on it. */
+static int displayed_frame(void)
+{
+    return (recordings[newest].display[0] == shown_rect[0] && recordings[newest].display[1] == shown_rect[1])
+        || (recordings[previous].display[0] == shown_rect[0] && recordings[previous].display[1] == shown_rect[1]);
+}
+
 static GLuint present_ui(GLuint source)
 {
     ui_overlay_selected = 0;
@@ -9111,7 +9149,7 @@ static GLuint present_ui(GLuint source)
         || (!recordings[newest].ui_count && !recordings[previous].ui_count))
         return source;
     const recording* shown = ui_recording();
-    if (!shown->ui_count)
+    if (!shown->ui_count || (!presenting_replay && !displayed_frame()))
         return source;
     const int last = shown->ui_count - 1;
     const int title = shown->ui[last].kind == PC_UI_TITLE_MENU;
@@ -9146,7 +9184,8 @@ static GLuint present_ui(GLuint source)
      * needs its place among that frame's draws, the other frames' UI keeps the newest as before) */
     int ordered_fade = 0;
     for (int i = 0; i < shown->ui_count; ++i)
-        ordered_fade |= shown->ui[i].kind == PC_UI_SCREEN_FADE && !shown->ui[i].dialogue.fade.step && !shown->ui[i].dialogue.fade.last;
+        ordered_fade |= (shown->ui[i].kind == PC_UI_SCREEN_FADE && !shown->ui[i].dialogue.fade.step && !shown->ui[i].dialogue.fade.last)
+            || shown->ui[i].kind == PC_UI_SCREEN_ART; /* (the art is the bottom of its picture: what the game draws over it is drawn after it) */
     const recording* scene_frame = ordered_fade ? shown : &recordings[newest];
     int composed = presenting_replay && replay_ui_composed && source == replay.color && !photo_restored;
     if (!title && !presenting_replay && !photo_restored && recording_opening_matches(scene_frame)) {

@@ -137,7 +137,7 @@ static int ui_walk_item(int index)
             pc_ui_record* ui = &ordered_ui[i].ui;
             ui->order = pc_hwc_next_2d_order();
             if (ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
-                || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step)
+                || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step) || ui->kind == PC_UI_SCREEN_ART
                 || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW))
                 pc_hwc_ui_position(ui->order);
         }
@@ -1166,6 +1166,36 @@ void pc_screen_fade_immediate(int first, int level, int white)
     pc_ui_record record = { .kind = PC_UI_SCREEN_FADE,
         .dialogue.fade = { .level = level, .white = white, .flat = 1, .last = 1 } };
     pc_frame_ui_add_immediate(&record);
+    pc_frame_ui_submit();
+}
+
+/* Screen art that fades by its colour (the logos, the credits' backdrop: ui_damage.h PC_UI_SCREEN_ART): the sprites of items `first` .. `end` and their
+ * grey level this game frame, published for the present pass to draw at each image's level; the sprites are left out of the hardware picture (drawn
+ * into the game's own, as ever). With interp_ui_fades 0 nothing is published: the game's sprites are the picture, stepping at its rate. `level` is the sprites' colour (0..128), `from` the level before the art's first frame. `immediate`: the
+ * items are drawn at once (vs_now_end, after this call), not with the frame's ordering table. */
+void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate)
+{
+    if (!&pc_hw_active || !pc_hw_active || !pc_present_fades_on || !pc_present_fades_on()
+        || (pc_classic_capturing && pc_classic_capturing()) || (pc_classic_parity_on && pc_classic_parity_on())
+        || first < 0 || end > pc_item_frame.count || first >= end || end - first > PC_UI_ART_CELLS)
+        return;
+    pc_ui_record record = { .kind = PC_UI_SCREEN_ART, .art = { .id = id, .level = level, .from = from } };
+    for (int i = first; i < end; ++i) {
+        const pc_item* it = &pc_item_frame.item[i];
+        if (it->kind != PC_ITEM_SPRITE)
+            return;
+        record.art.cell[record.art.count++] = (pc_ui_cell){ .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h,
+            .u = it->u[0], .v = it->v[0], .tex_w = it->w, .tex_h = it->h, .tpage = it->mode & 0x1ffu, .clut = it->clut,
+            .semi = (it->flags & PC_ITEM_SEMI) != 0, .raw = it->flags & PC_ITEM_RAW ? 1 : 0 };
+    }
+    if (!immediate) {
+        pc_frame_ui_add_ordered(&record, first, end);
+        return;
+    }
+    for (int i = first; i < end; ++i)
+        pc_item_frame.item[i].flags |= PC_ITEM_HW_HIDDEN;
+    pc_frame_ui_add_immediate(&record);
+    pc_hwc_ui_position(ordered_ui[ordered_ui_count - 1].ui.order);
     pc_frame_ui_submit();
 }
 

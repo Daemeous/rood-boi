@@ -43,7 +43,7 @@ enum { PC_UI_GAUGE_CELLS = 64, PC_UI_WORD_CELLS = 4, PC_UI_DAMAGE_CELLS = 12, PC
 
 enum {
     PC_UI_DIALOGUE_TEXT = 1024, PC_UI_DIALOGUE_FACE, PC_UI_DIALOGUE_SHADOW,
-    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_SCREEN_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU, PC_UI_MENU_ROW
+    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_SCREEN_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU, PC_UI_MENU_ROW, PC_UI_SCREEN_ART
 };
 enum { PC_UI_DIALOGUE_GLYPHS = 256, PC_UI_DIALOGUE_ART = 512 };
 
@@ -114,6 +114,16 @@ typedef struct {
     pc_ui_title_label labels[PC_UI_TITLE_LABELS];
 } pc_ui_title_menu;
 
+/* Screen art that fades by its colour (a tint ramp, T2 slice 4): the publisher's and developer's logos and the credits' backdrop. The game's sprites
+ * (draw pixels) and their grey level this game frame (0..128, the sprites' colour); `from` is the level the art had the frame before, for the first frame
+ * it is drawn in (0: each comes in from the black screen before it). The renderer draws them at the level of each image's moment. */
+enum { PC_UI_ART_PUBLISHER_LOGO = 1, PC_UI_ART_DEVELOPER_LOGO, PC_UI_ART_CREDITS_BACKGROUND };
+enum { PC_UI_ART_CELLS = 2 };
+typedef struct {
+    int id, level, from, count;
+    pc_ui_cell cell[PC_UI_ART_CELLS];
+} pc_ui_screen_art;
+
 typedef struct {
     int kind;
     unsigned long long order; /* sequence of the game draw this record replaces */
@@ -126,6 +136,7 @@ typedef struct {
         pc_ui_menu_hand hand;
         pc_ui_menu_row row;
         pc_ui_title_menu title;
+        pc_ui_screen_art art;
     };
     int actor;
     short world[3], spread[3];
@@ -138,6 +149,7 @@ void pc_frame_ui_add_immediate(const pc_ui_record* ui);
 void pc_frame_ui_submit(void);
 void pc_screen_fade_step(int level, int white); /* (draw_items.c) */
 void pc_screen_fade_immediate(int first, int level, int white); /* (draw_items.c) */
+void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate); /* (draw_items.c) */
 
 int pc_ui_gauges_ready(void);
 int pc_ui_gauge_cells(const pc_ui_gauges* before, const pc_ui_gauges* now, float time, int narrowing,

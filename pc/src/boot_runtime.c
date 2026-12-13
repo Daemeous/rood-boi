@@ -2225,7 +2225,10 @@ static void draw_packet(void* data, int chain)
             int suppressed = &pc_hw_suppress ? pc_hw_suppress : 0;
             stream_defer(1, 0x104, &suppressed, 1);
         }
-        if ((chain == 0 || chain == 2) && pc_frame_drawing_hidden && &pc_hw_suppress) /* a draw item (or an immediate one) the hardware picture leaves out (a rain drop room geometry hides) */
+        /* a draw item (or an immediate one) the hardware picture leaves out (a rain drop room geometry hides): for this packet alone (an immediate one
+         * has no table to begin after it, which is where the flag is cleared: the logos', left set, hid the title's picture that followed) */
+        const int hidden_here = (chain == 0 || chain == 2) && pc_frame_drawing_hidden && &pc_hw_suppress && !pc_hw_suppress;
+        if (hidden_here)
             pc_hw_suppress = 1;
         if (render_is_marker && pc_hw_native_marker && render_is_marker(p)) {
             int clip[4] = { clip_x, clip_y, clip_w, clip_h };
@@ -2255,6 +2258,8 @@ static void draw_packet(void* data, int chain)
         drawing_tag = chain ? p : NULL; /* (the frame's copy: what follows it is the frame's next entry) */
         walk_precise = en ? attr->precise : -2;
         commands(p + 1, tag >> 24);
+        if (hidden_here)
+            pc_hw_suppress = 0;
         stream_set_on(stream_was);
         walk_precise = -2;
         drawing_tag = NULL;

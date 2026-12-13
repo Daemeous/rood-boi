@@ -428,21 +428,22 @@ typedef struct {
 static fileMenuElements_t _fileMenuElements[10];
 static char _2[8] __attribute__((unused));
 
-static void _drawSprtWithFade(int xy, int uvClut, int wh, int tpage, int fade)
+/* `art`: the logo's PC_UI_ART_* (ui_damage.h), its level published for the present pass (the logo fades by its colour), or 0. */
+static void _drawSprtWithFade(int xy, int uvClut, int wh, int tpage, int art)
 {
     int first = vs_now_begin();
     int brightness = 0x80 - (tpage >> 16);
     vs_now_sprite(tpage & 0x9FF, 0, brightness * 0x010101, xy, uvClut, wh);
 #ifdef ROOD_PC
-    if (fade >= 0)
-        pc_frame_ui_brightness(first, pc_frame_count(), fade, brightness, brightness, 1);
+    if (art)
+        pc_frame_screen_art(first, pc_frame_count(), art, brightness, 0, 1); /* (from the black screen before it) */
 #endif
     vs_now_end(first);
 }
 
 static void _drawSprt(int xy, int uvClut, int wh, int tpage)
 {
-    _drawSprtWithFade(xy, uvClut, wh, tpage, -1);
+    _drawSprtWithFade(xy, uvClut, wh, tpage, 0);
 }
 
 enum vs_fileMenuUiIds_e {
@@ -2603,12 +2604,12 @@ static int _stepTitleLogos(void)
 
         if (_titleLogoPhase == logoPublisher) {
             _drawSprtWithFade(vs_getXY(32, 88), vs_getUV0Clut(0, 0, 320, 64), vs_getWH(256, 48),
-                (fade << 16) | (320 / 64), PC_UI_MOTION_PUBLISHER_LOGO);
+                (fade << 16) | (320 / 64), PC_UI_ART_PUBLISHER_LOGO);
         } else {
             if (_titleLogoFrame >= 32 && _titleLogoFrame <= 331 && (vs_main_buttonsState & 0xFFFF) != 0)
                 _titleLogoFrame = 331;
             _drawSprtWithFade(vs_getXY(96, 104), vs_getUV0Clut(0, 240, 0, 253), vs_getWH(128, 13),
-                fade << 16, PC_UI_MOTION_DEVELOPER_LOGO);
+                fade << 16, PC_UI_ART_DEVELOPER_LOGO);
         }
     }
     vs_main_elapsedTicks();
