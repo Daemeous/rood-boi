@@ -967,6 +967,7 @@ if battle:
         ("pc/src/ui/score_bridge.c", "ui_score_bridge"),
         ("pc/src/ui/bestiary_bridge.c", "ui_bestiary_bridge"),
         ("pc/src/ui/workshop_bridge.c", "ui_workshop_bridge"),
+        ("pc/src/ui/workshop_screen.c", "ui_workshop_screen"),
         ("pc/src/ui/game_options.c", "ui_game_options"),
         ("pc/src/ui/classic_options.c", "ui_classic_options"),
     ]

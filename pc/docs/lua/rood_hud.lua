@@ -578,6 +578,19 @@ function rood.draw.image(image, drawer, clut) end
 ---@return boolean queued
 function rood.draw.window(x, y, w, h, brightness) end
 
+---Classic, a plugin's own screen: a menu row by the game's own emit, built from the fields
+---(x, y, w, text, icon, material, selected, gradient, color, invert, background, count, max, scroll,
+---outset, unselectable); a field not listed raises. See Extensions.md.
+---@param row table
+---@return boolean queued
+function rood.draw.menu_item(row) end
+
+---Classic: the words under INFORMATION, set by the game's own routine when `text` changes; `\n` splits
+---the two lines.
+---@param text string
+---@return boolean queued
+function rood.draw.information(text) end
+
 ---Classic: the menus' pointing hand at animation `step` (0..15).
 ---@param x number
 ---@param y number

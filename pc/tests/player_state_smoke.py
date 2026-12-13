@@ -23,14 +23,10 @@ One game from a copy of the test card (the save room), the original menus
      hash unchanged by each preview, then the same combine done for real on
      the original Combine screen (MENUC) in this process, the stored record
      byte for byte the preview's `raw`, and the bag's description of it the
-     preview's result;
-  4. the example plugin rood.craftbook turned on at the workshop: its panel
-     lists the craftable combinations (RPC hud stats: the panel's commands) in
-     the classic look and the modern one; its Lua tests.
+     preview's result.
 Skips without a card that resumes in the save room with two blades and two
 unworn armor pieces."""
 import argparse
-import json
 import os
 import pathlib
 import shutil
@@ -247,56 +243,107 @@ def combine_check(s, check, kind, a, b, category):
           + ("" if not diff else f" (differs: {diff}; {got} vs {p['result']})"))
 
 
-def craftbook_check(s, check, crafts):
-    """The example plugin (pc/plugins/rood.craftbook, off by default): turned on at the workshop it
-    draws its panel with the craftable list, in the classic look and the modern one; its Lua tests."""
+def chain_check(s, check):
+    """combine(combine(b1, b2), b3): the second step takes the first's result table; after the
+    real combine of b1 and b2 the preview combine(b1, b3) gives the same record, byte for byte."""
     g = s.g
-    r = g.call("lua", action="enable", plugin="rood.craftbook", enabled=True)
-    on = [p for p in r.get("plugins", []) if p["id"] == "rood.craftbook"]
-    check(on and on[0]["state"] == "loaded", f"craftbook: enabled ({on and on[0]['state']})")
-    first = crafts[0]
-    want = f"{first['first']['name']} + {first['second']['name']}: {first['result']['name']}"
-    for look in ("classic", "modern"):
-        g.call("ui_menu", modern=look == "modern")
-        g.run(40)
-        g.wait_presents(4)
-        stats = g.call("hud", action="stats")
-        packets = stats["panel_packets"]
-        if look == "modern":
-            text = json.dumps(stats["last"])
-            check(want in text and "Craftbook" in text, f"craftbook: its panel in the modern look lists {want!r}")
-            check(packets["end"] == packets["start"], "craftbook: the modern look draws no classic packets "
-                  f"({packets})")
-        else:
-            # the classic look: the game's frame draws it, the game's window and prompt sprites, its font
-            cmds = stats["panel_last"]
-            texts = json.dumps([c.get("text") for c in cmds])
-            check(want in texts and "Craftbook" in texts, f"craftbook: its panel in the classic look lists {want!r}")
-            check(any(c["type"] == "window" for c in cmds) and any(c["type"] == "glyph" for c in cmds),
-                  "craftbook: the classic panel is a game window and a button glyph: "
-                  + json.dumps([c["type"] for c in cmds]))
-            check(not stats["last"], "craftbook: the classic look draws nothing in the modern pass")
-            n = packets["end"] - packets["start"]
-            check(n > 0, f"craftbook: the classic panel left packets in the frame ({packets})")
-            if n > 0:
-                walk = g.call("packets", start=packets["start"], end=packets["end"])
-                words = [int(w, 16) for p in walk["packets"] for w in p["words"]]
-                # the window's body: a textured quad (code 0x2c) with the game's window CLUT (992, 220) =
-                # 0x373e; the menu font's glyph sprites: CLUT (896, 222) = 0x37b8; the button: the field page
-                # (768, 0) CLUT (944, 223) = 0x37fb
-                check(any(p["code"] == "0x2c" for p in walk["packets"]) and any(w >> 16 == 0x373E for w in words),
-                      "craftbook: the window body is the game's (textured, CLUT 0x373e)")
-                check(any(w >> 16 == 0x37B8 for w in words),
-                      "craftbook: its text is the menu font's glyphs (CLUT 0x37b8)")
-                check(any(w >> 16 == 0x37FB for w in words),
-                      "craftbook: its prompt is the game's button sprite (CLUT 0x37fb)")
-        s.shot(f"craftbook-{look}")
-    run = g.lua_test(plugin="rood.craftbook")
-    check(run["failed"] == 0 and run["passed"] >= 3, f"craftbook: its Lua tests ({run['passed']} passed, "
-          f"{run['failed']} failed{'' if not run['failed'] else ': ' + json.dumps(run['results'])})")
-    g.call("lua", action="enable", plugin="rood.craftbook", enabled=False)
-    g.call("ui_menu", modern=False)
-    g.run(10)
+    blades = s.bag().listed(1)
+    if len(blades) < 3:
+        check(False, f"chain: needs three blades ({len(blades)})")
+        return
+    b1, b2, b3 = (x + 1 for x in blades[:3])
+    g.call("pause")
+    before = hashes(g)
+    r = lua(g, f"local r1 = rood.game.combine({{kind = 'blade', record = {b1}}}, {{kind = 'blade', record = {b2}}}); "
+               f"local r2, why = rood.game.combine(r1, {{kind = 'blade', record = {b3}}}); "
+               "return tostring(r1.raw), tostring(r2 and r2.raw), tostring(why), tostring(r2 and r2.first.record), tostring(r2 and r2.result.name)")
+    check(hashes(g) == before, "chain: the state hash is unchanged by the two predictions")
+    g.call("pause", paused=False)
+    check(r[0] != "nil" and r[1] != "nil" and r[1] != r[0], f"chain: r2 is a record of its own {r}")
+    s.o_combine(1, b1 - 1, b2 - 1)
+    g.call("pause")
+    p = g.call("combine_preview", kind="blade", a=b1, b=b3)
+    g.call("pause", paused=False)
+    check(r[1] == p["raw"] and r[3] == str(b1) and r[4] == p["result"]["name"],
+          f"chain: the predicted second step is the real combine's preview ({r[1]} vs {p['raw']})")
+
+
+def guard_check(s, check):
+    """Same-record operands are refused; a forged raw is an error, not a crash."""
+    g = s.g
+    blades = s.bag().listed(1)
+    b1, b2, b3 = (x + 1 for x in blades[:3])
+    g.call("pause")
+    r = lua(g, f"local b = function(n) return {{kind = 'blade', record = n}} end; "
+               f"local r1 = rood.game.combine(b({b1}), b({b2})); "
+               "local function why(a, c) local x, w = rood.game.combine(a, c); return tostring(x) .. '|' .. tostring(w) end; "
+               f"local forged = {{kind = 'blade', first = {{record = {b3}}}, raw = string.rep('ff', #r1.raw // 2)}}; "
+               f"local short = {{kind = 'blade', first = {{record = {b3}}}, raw = 'ff'}}; "
+               f"local zero = {{kind = 'blade', first = {{record = {b3}}}, raw = string.rep('00', #r1.raw // 2)}}; "
+               f"return why(b({b1}), b({b1})), why(r1, b({b1})), why(r1, b({b2})), why(b({b2}), r1), why(r1, r1), "
+               f"why(r1, forged), why(forged, r1), why(r1, short), why(r1, zero)")
+    g.call("pause", paused=False)
+    check(r[0].startswith("nil|") and r[1].startswith("nil|") and r[2].startswith("nil|") and r[3].startswith("nil|")
+          and r[4].startswith("nil|"), f"guard: same-record operands are refused {r[:5]}")
+    check(all(x.startswith("nil|") for x in r[5:]) and g.state(), f"guard: a forged raw is refused, the game lives {r[5:]}")
+
+
+def storage_check(s, check):
+    """rood.game.storage(): a weapon made of the last blade and a loose copy of that blade, sent to the resident container (the
+    menus' Send to storage, RPC resident); the blade is listed with weapon == 0, the weapon's blade with
+    weapon > 0; the state hash is unchanged by the query; without a container: nil and "no_store"."""
+    g = s.g
+    bag = s.bag()
+    # the card's bag has no spare weapon by now: a weapon is made of the last blade and a grip (a free weapon
+    # slot), and a copy of the blade in a free blade slot is the loose one
+    blades, grips = bag.listed(1), bag.listed(2)
+    free = [i for i in range(16) if not bag.blade(i)["id"]]
+    spare = [i for i in range(8) if not bag.weapon(i)["blade"]]
+    if not blades or not grips or not free or not spare:
+        check(False, f"storage: needs a blade, a grip, a free blade slot and a free weapon slot ({blades}, {grips}, {free}, {spare})")
+        return
+    weapon, loose, base = spare[0], free[0], blades[0]
+    g.call("pause")
+    g.store_data(f"vs_main_inventory.blades[{loose}]", bag.inv[BLADES + base * BLADE:BLADES + (base + 1) * BLADE])
+    g.store_data(f"vs_main_inventory.weapons[{weapon}]", bytes([weapon + 1, base + 1, grips[0] + 1, 0, 0, 0, 0, 0]))
+    g.call("pause", paused=False)
+    g.run(2)
+    sent = [g.call("resident", send_category=0, send_slot=weapon)["sent"],
+            g.call("resident", send_category=1, send_slot=loose)["sent"]]
+    counts = g.call("resident")["counts"]
+    check(sent == [0, 0] and counts[0] == 1 and counts[1] == 2, f"storage: the weapon and a blade sent ({sent}, {counts})")
+    g.call("pause")
+    before = hashes(g)
+    parts = lua(g, "local out = {}; for i, p in ipairs(rood.game.storage()) do "
+                   "out[#out + 1] = table.concat({p.record, p.weapon or 0, tostring(p.storage), tostring(p.equipped), "
+                   "p.category, p.kind}, ',') end; return table.concat(out, ';')")[0].split(";")
+    again = lua(g, "return rood.game.storage() == rood.game.storage()")
+    check(hashes(g) == before, "storage: the state hash is unchanged by the query")
+    rows = [x.split(",") for x in parts]
+    loose = [r for r in rows if r[1] == "0"]
+    owned = [r for r in rows if int(r[1]) > 0]
+    check(len(rows) == 2 and len(loose) == 1 and len(owned) == 1 and owned[0][1] == "1",
+          f"storage_lists_weapon_parts: the blade loose, the weapon's blade with its weapon ({rows})")
+    check(all(r[2] == "true" and r[3] == "false" and r[4] == "1" and r[5] == "blade" for r in rows) and again == [True],
+          f"storage: parts are stored, unequipped blades of category 1, one table per vsync ({rows})")
+    raws = lua(g, "local out = {}; for i, p in ipairs(rood.game.storage()) do out[#out + 1] = #p.raw end; "
+                  "return table.concat(out, ',')")[0]
+    check(raws == f"{BLADE * 2},{BLADE * 2}", f"storage: every part carries its record as hex ({raws})")
+    comb = lua(g, "local st = rood.game.storage(); "
+                  "local c, why = rood.game.combine(st[1], st[2]); local d, why2 = rood.game.combine(st[1], st[1]); "
+                  "return tostring(c and c.first.record), tostring(why), tostring(d), tostring(why2), "
+                  "tostring(c and c.second.record)")
+    # a stored operand is predicted from its raw: its identity is -position (never a bag record); the same one twice
+    # is refused; a combine the recipes refuse says so (not a record problem)
+    check(comb[0] in ("-1", "nil") and comb[2] == "nil" and ("already used" in comb[3] or "twice" in comb[3]) and comb[4] in ("-2", "nil")
+          and "no such" not in comb[1], f"storage: combine takes stored parts by their raw ({comb})")
+    rpc = g.call("game_state", parts=["storage"])["storage"]
+    check(len(rpc) == 2 and rpc[0]["storage"] and rpc[0]["weapon"] == 1, f"storage: the RPC lists the same ({len(rpc)})")
+    g.call("pause", paused=False)
+    g.call("resident", invalidate=True)
+    g.run(2)  # the next vsync's query
+    none = lua(g, "local a, b = rood.game.storage(); return tostring(a), tostring(b)")
+    check(none == ["nil", "no_store"], f"storage: no container is nil and no_store {none}")
 
 
 def main():
@@ -367,9 +414,12 @@ def main():
         n = lua(g, "return #rood.game.craftable(), rood.game.workshop().number")
         check(n == [len(crafts), 6], f"craftable: Lua's list is the RPC's {n}")
 
-        craftbook_check(s, check, crafts)
+        guard_check(s, check)
+        chain_check(s, check)  # really combines two of the card's three blades
+        blades = s.bag().listed(1)
         combine_check(s, check, "blade", blades[0], blades[1], 1)
         combine_check(s, check, "armor", unworn[0], unworn[1], 4)
+        storage_check(s, check)
     finally:
         s.close()
     print(f"total {time.monotonic() - t0:.0f} s")

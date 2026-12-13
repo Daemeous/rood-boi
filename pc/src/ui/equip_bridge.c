@@ -38,7 +38,9 @@
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
 #include "../../../pc/src/game/SLUS_010.40/main.h"
+#include "container_move.h"
 #include "item_names.h"
+#include "menu_effects.h"
 #include "ui_shell.h"
 
 /* ui_text.h (stdio in a game-header unit is avoided) */
@@ -503,7 +505,13 @@ int pc_ui_equip_begin(int mainmenu)
     return loading;
 }
 
-int pc_ui_equip_busy(void) { return loading; }
+int pc_ui_equip_busy(void)
+{
+    /* the reload's end is seen here too: the screens' tick (pc_ui_equip_begin) runs only while the shell shows */
+    if (loading)
+        loading = pc_weapon_slots_menu_busy();
+    return loading;
+}
 
 /* ---- Requests ---- */
 
@@ -652,6 +660,23 @@ static int equip(const pc_ui_request* r)
     if (r->slot > PC_UI_SLOT_SHIELD && r->slot < PC_UI_EQUIP_SLOTS)
         return equip_armor(r->slot, r->item);
     return 0;
+}
+
+/* The weapon equip as an effect (menu_effects.h "equip.weapon"): the Equipment screen's own step (equip_hands), without the
+ * screen or its sound. PC_MOVE_OK or the reason (PC_EFFECT_BUSY: a model load runs, retry). */
+int pc_ui_equip_weapon_check(int weapon)
+{
+    if (!ashley() || weapon < 0 || weapon >= N_WEAPONS || !vs_main_inventory.weapons[weapon].blade)
+        return PC_MOVE_NO_ITEM;
+    return !loading && pc_weapon_slots_menu_can_load() ? PC_MOVE_OK : PC_EFFECT_BUSY;
+}
+
+int pc_ui_equip_weapon_apply(int weapon)
+{
+    int r = pc_ui_equip_weapon_check(weapon);
+    if (r == PC_MOVE_OK && !equip_hands(PC_UI_SLOT_WEAPON, weapon))
+        r = PC_EFFECT_BUSY;
+    return r;
 }
 
 void pc_ui_equip_requests(void)

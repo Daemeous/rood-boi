@@ -37,6 +37,34 @@ void* pc_snapshot_inventory_menu_text(void)
 {
     return &_itemsText;
 }
+
+/* The item category strip of the Items screens (_renderItemCategory: the eight icons, the selected one lit, the L1 / R1 triangles
+ * once it is in) for the workshop screen a plugin draws (rood.game.workshop_screen.category): `category` the lit one
+ * (itemCategory + 1), 0 to slide it out. One call a frame, from MENUC's state 12 (it steps the slide as the Items screens do). */
+static int craftCategoryStep;
+
+/* The strip is out (the screen was left or opens anew): its next slide starts from nothing, never from where it was. */
+void pc_craft_category_reset(void) { craftCategoryStep = 0; }
+
+void pc_craft_category_frame(int category)
+{
+    int step = craftCategoryStep;
+    char* current = &vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory;
+    char kept = *current;
+
+    if (category != 0 && step < 4) {
+        ++step;
+    } else if (category == 0 && step != 0) {
+        --step;
+    }
+    craftCategoryStep = step;
+    if (step == 0)
+        return;
+    if (category != 0)
+        *current = (char)category;
+    _renderItemCategory(step, 0);
+    *current = kept;
+}
 #endif
 static int _selectedItemRow;
 static u_char state;

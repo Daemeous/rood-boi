@@ -111,6 +111,7 @@ Windows device (`CON`, `COM1`, ...) and only regular files are read.
 | `plugin_load_budget_ms` | `load_budget_ms` | 250 | a main chunk, an eval, a test step |
 | `plugin_load_budget_instructions` | `load_budget_instructions` | 50000000 | |
 | `plugin_memory_mb` | `memory_mb` | 32 | each plugin's allocator refuses past it |
+| `plugin_gc_budget_ms`, `plugin_gc_pause`, `plugin_gc_full_fraction` | `gc_budget_ms`, `gc_pause`, `gc_full_fraction` | 1, 2, 0.75 | the collector never runs inside a handler; the host collects each plugin's heap once a frame (up to that many ms, when the heap has grown by that factor), and in full at once past that fraction of the memory cap |
 | `plugin_fault_limit`, `plugin_fault_window` | `fault_limit`, `fault_window_s` | 5, 10 | that many faults in that many seconds disable a plugin |
 | `plugin_fault_cooldown`, `plugin_fault_revivals` | `fault_cooldown_s`, `fault_revivals` | 20, 3 | a shipped plugin disabled by faults loads again after that many seconds; at most that many revivals (cool-down or button) in 10 minutes |
 | `plugin_watch_vsyncs` | `watch_vsyncs` | 30 | hot reload checks |
@@ -172,6 +173,7 @@ reloads). Every elevated call is logged (`<plugin_data>/audit.log`).
 | `game.pause`, `camera`, `post`, `ui.hide`, `capture`, `input.capture` | the photo mode foundation | below ("Photo mode foundation"); not elevated |
 | `dev.tools` | yes | `rood.plugins.list()`, `rood.plugins.set_enabled(id, on)` | every plugin found (`id name description optional enabled state`), and the switch (shipped plugins only; the target must be `optional`): settings.cfg's `plugin_enabled`, applied at the next safe point without a restart |
 | `rood.game.effect.check/run(name, args)` | the core's named effects a menu action may request ("Menu extensions") |
+| `rood.game.workshop_screen.*` | the game's own pieces a workshop screen drives ("Menu extensions", `menu.workshop_screen`): `open`, `stats(kind, raw)`, `category(kind)`, `panels(on)`, `sort_open`, `sort_poll`, `sorting`, `sort_value` |
 | `rood.imgui`, `rood.dev.window`, `rood.dev.rpc` (below, "Developer tool windows"); not elevated; in dev mode declared is granted |
 
 The photo mode's capabilities are not elevated: they need their grant (tied
@@ -285,6 +287,8 @@ drawing is the claims'.
 | `d.text_glyph(code, x, y, advance)` | classic only, immediate draws: the next packet is a printer's glyph `code` (the menu charset's) set at `x, y` with the printer's `advance`, reported to ui_text as the game's printer reports its own (`pc_text_glyph`: its line layout with the upgraded font, the button roles' glyph); `code` -1 a space (the pen moved, nothing drawn) |
 | `d.font_text(s, x, y, style[, step]) -> x`, `d.font_width(s, x) -> x` | classic only: `s` (the menu charset, `vs_encode`; or a table of the charset's codes as a record gives them, 0..0xE6, at most 64) in the text boxes' font by the game's printer (`vs_battle_printVariableWidthFontChar` after `vs_battle_setFontStyle(style)`: the header of the class / affinity / type table), from `x` along `y`; `step` (1..64) moves the pen that far a glyph whatever its width (the rename grid's table and words); returns the pen after it. `d.font_width`: that pen, nothing drawn |
 | `d.menu_row([{x, y, w}])` | classic only (menu_row's): the row the element recorded drawn by the game's own emit (58EC.c, through `pc_mainmenu_render_row`) on a copy of its record; `x, y` (its place) and `w` (its window's width, 0..255) replace the record's when given |
+| `d.menu_item{x, y, w, text, icon, material, selected, gradient, color, invert, background, count, max, scroll, outset, unselectable}` | classic only (a plugin's own screen's, `rood.draw.panel`): a menu row by the game's own emit (58EC.c, through `pc_mainmenu_render_row`, as `d.menu_row`) on a row built from the fields (the game's `vs_battle_menuItem_t`'s, idle at `x, y`) instead of a recorded one: the row's window, its words (UTF-8 in the menu charset, at most 31 glyphs; the game's row printer, so ui_text upgrades it as the game's), the item icon (`icon`: the row icon number: a blade's category, a shield 15, armour's limb + 14; the combine title's 24) and material mark (`material` 1 Wood .. 7 Damascus), the counts. `selected` 1 with `gradient` 7 is the lit row (the teal title bar: `w` 164, `background` 8, the title icon; the blue list rows: `w` 151 at x 169; the list's heading: `w` 165 at x 155, `color` 1 yellow). `w` 0..255; text, icon and the rest left out are 0. `unselectable` 1 draws the row unavailable, its words in the game's dim blue-grey as Setup shows outside a workshop (with `color` 0); `scroll` 1 / 2 the game's scroll-up / scroll-down arrows; `count` the number at the row's right end; a field not listed raises |
+| `d.information(text)` | classic only: the information box's words (the band under INFORMATION, where every menu screen describes itself) by the game's own routine (`vs_mainmenu_setInformationMessage`: 96 glyph bytes, two lines of about 44), set when `text` changes (the box types them out again for each set; it is not set in the images between two game frames); `\n` splits the lines. The plugin draws no text of its own there |
 | `d.quad(x, y, w, h, {page_x, page_y, bits, u, v, w, h, clut_x, clut_y, bgr?, raw?, abr?, corners?, uvs?}[, alpha])` | classic only: a textured four-point polygon (POLY_FT4) as the label loop builds its numbers and buffs (2842C.c vs_battle_drawActorValueLabel, vs_battle_drawEquipmentStatChange: setPolyFT4, setXY4, setUV4, setTPage, setClut, AddPrim): `x, y` its top-left, `w x h` on the screen; the descriptor's `u, v, w, h` its texels (their own size: a quad may squash them); `bgr` the colour word (`0xBBGGRR`, `0x80` full; default `0x808080`), `raw = true` the texture unmodulated (setShadeTex 1), `abr` the page's blending (0..3), `alpha` below 1 semi-transparent. `corners = {x0, y0, .. x3, y3}` (from `x, y`, in the packet's vertex order) with `uvs = {u0, v0, .. u3, v3}`: each corner and its texel given (a mirrored balloon, a turned arrow); `w, h` and the texel rectangle are then unused |
 | `d.frame(x, y, w, h, {box, shape, flip?, tail?})` | classic only: a text box's frame by the game's own routine (vs_menu_drawTextBoxFrame) on a copy of box `box` (0..7: it links into that box's entries of the text boxes' ordering table): its place, size, shape, flip and tail as given, the rest the box's. The vector talk bubbles (`ui_bubbles vector`, an option) redraw it as they redraw the game's |
 | `d.band(box, {top, edge, lines, settled?, icon?})` | classic only: a text box's band across the screen by the game's box record (vs_menu_drawInformationBoxBackdrop -> pc_info_box_emit, the name window's) on a copy of box `box`: from the top or the bottom, `edge` rows grown (a fraction of a row moves the feather's edge by it), its lines, its icon when settled |
@@ -292,7 +296,7 @@ drawing is the claims'.
 | `d.plate(x, y, w, h, left, right, shadow_x, shadow_y, shadow_w, shadow_h)` | classic only (target_row's): a target row's plate as vs_battle_drawSphereTargetLabel builds it, one packet: a black tile (the shadow), then a dithered gradient across `x, y, w x h` from the colour word `left` to `right` (`0xBBGGRR`, `0x80` full) |
 | `d.leader(x0, y0, x1, y1, count, left)` | classic only (target_line's): a leader line by the game's own routine (vs_battle_drawRightTargetLabelLink; `left` true: vs_battle_drawLeftTargetLabelLink) as vs_battle_drawSphereTargetLabel calls it: from `x0, y0` to `x1, y1`, `count` its sweep; in the kind's slot |
 | `d.image(image, drawer, clut)` | classic only (image's): a portrait or still by the game's own drawer (vs_render_gimLayerDrawRoutines[drawer], as vs_render_drawGimLayer calls it), in the kind's slot; the drawer's own widescreen placement (a full-screen still fills 16:9) applies as to the game's |
-| `d.window(x, y, w, h[, brightness])` | classic only: the game's text box window (its stone body, frame and shadow); brightness 1 a selected box, 0.5 the others |
+| `d.window(x, y, w, h[, brightness])` | classic only: the game's text box window (its stone body, frame and shadow); brightness 1 a selected box, 0.5 the others. It is the dialogue's box (speech, pick-up messages), not a menu piece: a screen that sits among the menus uses `d.menu_item` and `d.information` |
 | `d.cursor(x, y[, step])` | classic only: the menus' pointing hand, its brightness animation at `step` (0..15; default: the game's) |
 | `d.bar(x, y, value, max[, pool])` | classic only: the status display's bar (`hp`, `mp`, `risk`) filled value / max |
 | `d.text_raw(s, x, y, word[, typeset])` | classic only: the game's raw printer (`vs_battle_renderTextRawColor`: the status words, RISK ZERO) called as the game calls it: `s` as given (`$` centres it on `x`, `#` right-aligns, the game's narrow blanks), `word` the PS1 colour word (`0xBBGGRR`, `0x80` full); `typeset` how ui_text sets it: `{style = "status", blanks = "one" \| "each", keep_on_screen, screen_w, margin, word_space}` (fields left out: ui_text's defaults, its settings) |
@@ -395,7 +399,7 @@ read-only table per query per vsync (the same table until the next one, so
 | `rood.game.first_person()` | the first-person view |
 | `rood.game.menu()` | nil (no menu frame), or the classic menus' model (`pc/src/classic/menu_model.h`; battle builds): `{menu, screen, loaded, submenu, hidden, rows, cursor, command, command_next, fade, fade_in, info}`. `rows` are `vs_battle_menuItems`' live rows (`{id, state, x, y, w, background, target_x, target_y, selected, unselectable, invert, scrollable, gradient, anim, button, icon, outset, material, color, count, max, page, text, glyphs, sub}`: `text` decoded, `glyphs` the codes the game set); `cursor` MAINMENU's list (`{row, page, sub_menu, row_info, rows, list_open, list_row, row_offset, memory_row, memory_page}`); `info` text box 7 while it is up. A skin for the classic menus reads it; actions stay the game's |
 | `rood.game.paused()` | the photo mode's pause holds the game (or was asked for); `pause()` / `resume()` with the `game.pause` grant (below) |
-| `rood.game.inventory()`, `weapons()`, `shields()`, `armour()`, `accessories()`, `equipment()`, `workshop()`, `labels()`, `combine(a, b)`, `craftable()` | the player state: below |
+| `rood.game.inventory()`, `weapons()`, `shields()`, `armour()`, `accessories()`, `equipment()`, `workshop()`, `labels()`, `combine(a, b)`, `craftable()`, `storage()` | the player state: below |
 
 ### Player state
 
@@ -419,9 +423,8 @@ record back afterwards. A weapon or shield not equipped is computed with
 `vs_battle_applyWeapon` / `Shield` as the Items screen computes it; their
 scratch block in the game's heap is put back too. A query leaves the game's
 memory and save state byte for byte as they were (`player_state_smoke`: the
-RPC `snapshot {action "hash"}` before and after). The container's records
-are not in it: they live in MENUD's storage, filled only while the Container
-screen runs.
+RPC `snapshot {action "hash"}` before and after). The bag queries do not
+list the container's records; `storage()` does, from the resident store.
 
 | | |
 |---|---|
@@ -432,8 +435,11 @@ screen runs.
 | `equipment()` | nil, or what each slot holds: `weapon` (a weapon as `weapons()`), `shield`, `right_arm`, `left_arm`, `head`, `body`, `legs` (armor), `accessory`; an empty slot is absent |
 | `workshop()` | nil (not in a workshop), or `{number, name, materials}`: the game's workshop number (`vs_battle_inWorkshop`, 1..6), the room's name, the materials it works (MENUC `_workshopMaterials`), as names |
 | `labels()` | the game's words for the keys below, in its order: `{classes, affinities, types}` (its sort menu's names: HUMAN .. EVIL, PHYSICAL .. DARK, BLUNT .. PIERCING) |
-| `combine(a, b)` | the result the game would produce, or nil and why: `a`, `b` two blades, two shields or two armor records (tables from these queries, or `{kind = "blade", record = 3}`; a weapon stands for its blade). Gives `{kind, first, second, allowed, why, result}`: `first` / `second` `{record, name}` (the result goes into the first's record, so the order matters), `allowed` whether the current workshop would do it (not in a workshop, or a material it does not work: `why`, the game's own line), `result` a part as the game would store it |
+| `combine(a, b)` | the result the game would produce, or nil and why: `a`, `b` two blades, two shields or two armor records (tables from these queries, or `{kind = "blade", record = 3}`; a weapon stands for its blade). Gives `{kind, first, second, allowed, why, result}`: `first` / `second` `{record, name}` (the result goes into the first's record, so the order matters), `allowed` whether the current workshop would do it (not in a workshop, or a material it does not work: `why`, the game's own line), `result` a part as the game would store it, `raw` that record as the game stores it (hex). `a` or `b` may also be a result table of an earlier `combine` (recognised by its `raw`; its record is the first's `first.record`), so a route of several combines is predicted step by step on copies: `combine(combine(b1, b2), b3)` is what the game would make by combining b1 and b2 for real and then that result with b3. Each call predicts against the live bag, and the caller tracks what its route has consumed: a result stands for its `first` and `second` records, and a call refuses (nil and why) an operand pair that shares a record (the same record twice, or a record the result's own combine used), but a record consumed two steps back is not remembered. `a` or `b` may also be a part of `storage()` (`storage = true`) or `template()` (`template = true`): the game's code runs on its `raw`, and its identity for the same-record guard is the negative of its store position (a stand-in: of 1000000 and its `record`), so it never equals a bag record; a result made with a stored part first has that identity in `first.record`, and its own index is the stand-in 1 until the part is fetched A forged `raw` cannot crash the game: the game's own recipe lookup bounds-checks every index a record's ids and materials form and refuses what it does not know |
+| `template(kind, id, material)` | a stand-in for an item the player does not own: the workshop's template row `id` (a blade's item id; a shield's or armour's subId) in `material` 1..7, every stat zero, as a part with `raw` and `template = true` (nil for no such template). Give a copy a `record` of your own, its identity in `combine`: the game's recipes read only a record's id, category and material, so a stand-in combined with real parts gives the real result's type and material (the planner's "Any weapon") |
+| `grip_fits(grip, blade)` | whether a grip (a bag part or its record, or a stored weapon's `grip`) fits a blade given by its `raw` (a `combine`'s, or a stored part's): the assemble check's rule, nil when it cannot say; a plan asks it before the new blade exists |
 | `craftable()` | every combination the Combine screen allows here (an empty list outside a workshop): every ordered pair of two blades, two shields, two armor records (not accessories) whose materials the workshop works, each as `combine` gives it |
+| `storage()` | the resident container's blades, shields and armour (accessories are armor records of kind `accessory`), in the store's order, or nil and `"no_store"` when the game holds no container for the journey. Read anywhere (not only on the Container screen), and without `rood.storage`. Each is a part with `storage = true`, `equipped = false`, `where = "storage"`, `record` its store position (1-based, in its category), `category` the container's category (0..6: 1 blades, 3 shields, 4 armour; the game's word for the part's class is `category_name`), and for a blade of a stored weapon `weapon`, that weapon's store position (loose blades have none): a plan that takes such a blade must fetch the whole weapon. for a shield or a weapon's blade, `stored_gems` the gems fetching it brings, and for a weapon's blade `grip` `{raw, gem_slots}` (its weapon's grip, a part `grip_fits` takes); `raw` its record as the game stores it (hex), what `combine` reads, so a route over stored parts is predicted exactly before the fetch. RPC `game_state` parts `storage` |
 
 A part (a record) has the fields its kind has:
 
@@ -457,6 +463,7 @@ A part (a record) has the fields its kind has:
 | `gem_slots` | weapon, grip, shield | (a weapon: its grip's) |
 | `weapon` | blade, grip, gem | the weapon record it is part of (absent: none) |
 | `shield` | gem | the shield record it is set in |
+| `raw` | blades, shields, armor, accessories | the record as the game stores it (hex): what the classic look's rows take their icon from; a bag part's is read by `combine` through its `record`, not its `raw` |
 | `equipped`, `where` | all but misc | worn, equipped, or part of the equipped weapon or shield; `where` `equipped` or `bag` |
 | `slot` | weapon, shield, armor, accessory | the slot it is equipped on (`equipment()`'s names) |
 | `quick` | weapon | its quick-swap slot (the port's weapon slots), absent: none |
@@ -474,9 +481,14 @@ preview, checks the state hash is unchanged, then the same combine on the
 original Combine screen: the record it stores is the preview's `raw`, byte
 for byte (blades and armor).
 
-`pc/plugins/rood.craftbook` (off by default) is the example: at a workshop
-it lists `craftable()` in a panel (`rood.draw.panel`, both looks), as a
-template with a setting, a timer, a module and tests.
+`pc/plugins/rood.crafting` (optional, off by default; turned on in Options >
+Plugins) is the shipped example: at a workshop it plans routes of several
+combines from `craftable()`, the bag and storage, and draws its screens with
+`rood.draw.panel` in both looks (`README.md` in its folder). It has a section per kind the game's Combine makes
+(Blades, Shields, Armor; L1 / R1 between them, Select the game's sort list, R2 "Any weapon" in each; Start hands over to the original Combine). The classic look is
+the menus' own pieces: the heading and the list's blue rows (`d.menu_item`), the hand, the words under INFORMATION
+(`d.information`), and, by `rood.game.workshop_screen`, the Items screens' category strip, the Equip screen's DP / PP gauges,
+class / affinity / type page and ORG / EQP numbers for the focused result, and the bag's own sort list.
 
 ### The gallery
 
@@ -544,24 +556,23 @@ rect, the metrics: the menus' font is 12 pixels high, the game's 320 wide).
 rood.draw.panel(function(d, view)
   if view.flavour == "classic" then
     d.window(8, 42, 200, 40, 0.5)                      -- the game's own window
-    d.fit(menu, "Craftbook", 16, 50, 184, 12)           -- the game's font
+    d.fit(menu, "Crafting", 16, 50, 184, 12)           -- the game's font
     local w = d.glyph("triangle", 16, 70, 14, menu)     -- the game's button sprite
     d.fit(menu, "Combine", 16 + w + 2, 64, 160, 12)
   else
     d.rect(8, 42, 168, 40, 0x0E1014, 0.8)               -- the modern panel
-    d.fit(label, "Craftbook", 12, 46, 160, 9)
+    d.fit(label, "Crafting", 12, 46, 160, 9)
   end
 end, { classic = true })
 ```
 
 Panels are new drawing, not claims: no kind is suppressed, nothing is compared
 by the parity gate, `rood.classic`'s claims are unaffected. See
-`pc/plugins/rood.craftbook`. The game side is one hook under `ROOD_PC` in
+`pc/plugins/rood.crafting` (`screens.lua`). The game side is one hook under `ROOD_PC` in
 `BATTLE.PRG/146C.c` vs_render_presentFieldFrame (before `DrawOTag`), `hud_bridge.c`
-`pc_hud_panels_classic`; the test is player_state_smoke's craftbook checks (the
-window's body is the game's textured quad with the window's CLUT, the text the
-menu font's glyph sprites, the prompt the button sprite, nothing of it in the
-modern pass or the modern look).
+`pc_hud_panels_classic`; the test is `crafting_screens_smoke` (`crafting_smoke.py --only craft_screens`:
+the screens' rows drawn in the classic and the modern look, nothing of the
+classic panel in the modern pass).
 
 ### The classic look in Lua: rood.classic (shipped, on)
 
@@ -1597,19 +1608,46 @@ game's own logic, so a save stays valid whatever a plugin does. Off or without a
 | `menu.item_action` | `label`, `help`, `state(item) -> ok, reason`, `run(item)` | a row of the Items action list: MENU3's Items menu and MENUB's Organize inventory (classic), the Items screen and the Loot screen's bag panel (modern). `item = {category, slot}` (category: `weapon blade grip shield armor gem misc`, slot: the bag record, 0-based). Placed after the core row `after` names (`core/move` by default means after Move where the menu has one, else last); at most two rows (the classic list holds five) |
 | `menu.loot_organize` | the same; `item = {category, record}` (the loot's own record) | the loot's Organize menu (the one with Disassemble, Consolidate and Organize inventory), for a row the bag has no room for; listed only while `state` says ok; one row (the classic menu has one free slot) |
 | `menu.take_all_hook` | `ask(left) -> question or nil`, `apply(row)` | Take all would leave rows behind (`left = {{category, record}, ...}`): `ask` may return a question, which the menu puts in the game's Yes / No frame (`\n` breaks a line); Yes takes what fits and calls `apply(row)` for each row left; No takes only what fits (the original's); backing out takes nothing. The first hook decides |
+| `menu.workshop_screen` | `open(look)`, `button(name)`, `tick() -> "running" \| "back" \| "classic"`, `close()` | a screen that replaces **Setup > Combine** (MENUC, the classic look) and the **Workshop's Combine command** (the modern Items tab), in a workshop where Combine is on offer. Only the first registered is honoured (`tick` is required, the rest optional); a plugin that is off or unloaded leaves the original Combine, byte for byte. While it is open: MENUC's rows are cleared, the SETUP and COMBINE titles with them, as a sub screen's list does (the screen draws its own titles; modern: the tab's frame only) and the plugin draws the rest itself (`rood.draw.panel`, `{classic = true}` for the game's own frame). `open(look)` runs once (`look`: `"classic"` or `"modern"`), then each frame `button(name)` for every pressed edge of the pad, in PS1 names (`cross`, `circle`, `square`, `up`, `down`, `left`, `right`, `l1`, `r1`, `l2`, `r2`, `start`, `select`; never `triangle`, which closes the menu as everywhere) and `tick()`, whose answer says what is next: `"running"` (or nothing), `"back"` (to the Setup list on Combine; modern: the commands), `"classic"` (the original Combine top menu; modern: its category list). `close()` runs once whichever way the screen ends: back, classic, Triangle, the menu closing. `rood.game.effect.run` is allowed in all four, so a plugin can run one effect per `tick` (e.g. a route of combines); a weapon / shield model reload an effect starts is serviced by the menu (MENUC's `_loadObject`, as after the original's own combine), so the next step sees `busy` clear. A `tick` that raises hands the original Combine back. The classic look's screen is a classic panel (`rood.draw.panel` with `{classic = true}`): the game's information band covers the picture from line 186 down, so a screen's pieces end above it and its words are `d.information`'s (the game's own box); with `d.anchor("centre")` for the draw and `d.edge("left" \| "right" \| "element")` per piece each piece holds its 4:3 edge in 16:9. The shipped screen is `pc/plugins/rood.crafting` (off by default, a plugin of its own: `README.md`) |
+
+`rood.game.workshop_screen` (`lua_api_menu_ext.cpp`; MENUC state 12 in `168.c`, `2D10.c`, `items1.h`, `16C.c`) lets a workshop screen use the game's own
+stat panels, category strip and sort list instead of drawing look-alikes. It runs only inside the screen's `open`, `button`, `tick` and
+`close` (the game thread). A part is its hex `raw` as `rood.game.combine` answers it; `kind` is `"blade"`, `"shield"` or `"armor"`.
+
+| Call | Does |
+|---|---|
+| `stats(kind, raw)`, `stats()` | the stat panels (DP / PP gauges, the class / affinity / type page with its Square page flip, the ORG / EQP numbers) show that record, by the fill the bag's parts use (`2D10.c` `pc_mainMenu_setStatsFromRecord`: the same code as `vs_mainMenu_setStatsFromBlade`, `...Shield`, `...Armor`); `stats()` zeroes them. A record shorter than the kind's is refused (the panels stay zero) |
+| `category(kind)`, `category()` | the Items screens' category strip (`_renderItemCategory`: eight icons, L1 / R1 triangles) slides in with that kind's icon lit; `category()` slides it out. It sits where the game's Items screens have it, top left |
+| `panels(on)` | the stat panels slide in or out (they come in when the screen opens, as the Combine title does) |
+| `open()` | whether the screen is open: opened by the game's tick, closed by the game when the menu is left any way (Triangle, a back, a reset to the title). The calls below raise unless it is, and inside `open`, `button`, `tick` |
+| `sort_open(kind, label, help)` | opens the bag's sort list for that kind (`_sortItems`'s criteria, labels, descriptions in the information box, the action list's rows and pad) with one row more after By name: the screen's own (`label` at most 25 glyphs, `help` UTF-8). The screen gets no button edges while it is open; Triangle, like Cross, leaves it. Returns whether it opened |
+| `sort_poll()` | `nil` while the list is open (or none was asked), then once `false` (left without a choice) or the criterion: the game's sort stat id, 57 By name, 1000 the screen's own row |
+| `sorting()` | whether the list is open (the screen leaves the information box to it) |
+| `sort_value(kind, stat, raw)` | the number the bag's sort orders that record by under that criterion (`_getEquipmentStatValue`, `_getShieldStatValue`); the game sorts highest first, By name a to z |
+
+The same screen draws with two more primitives: `d.menu_item` and `d.information`, above.
 
 `state` returns `ok` (a missing function means enabled) and, when not ok, the reason shown as the row's information line; the menus grey
 the row (classic: the game's grey row; modern: the reason under the list) and refuse it. Queries and actions run in the plugin's sandbox
 under its budget; a query that errors greys its row. A locked Items menu (a disable mask: the game says why) greys every plugin row.
 
 `rood.game.effect.check(name, args) -> ok, code` and `rood.game.effect.run(name, args) -> ok, code` (`run` only inside an action's `run`
-or a hook's `apply`: elsewhere it raises). `args = {category, slot | record}`. The codes: `ok`, `full`, `no_item`, `assembled`
+or a hook's `apply`: elsewhere it raises). `args = {category, slot | record | index}` for the storage effects; the workshop's take
+`a`, `b` (two records, 0-based), `blade`, `grip`, `gems` (a gem record + 1 per byte, slot 0 low) and `record`; `category` is a name
+or the container's number (1 blade, 3 shield, 4 armor). The codes: `ok`, `full`, `no_item`, `assembled`
 (a blade, grip or gem that is part of a weapon or shield), `equipped`, `no_store` (the game holds no container for the journey), `key`
-(a key or sigil is a flag of the journey). The effects:
+(a key or sigil is a flag of the journey), `busy` (a weapon / shield model reload runs, or the worn piece cannot reload now: retry
+on a later tick), `material` (the workshop does not work a record's material), `no_combine` (no recipe for the pair, an accessory,
+or fewer than two of the kind), `not_workshop`, `no_fit` (the grip does not fit the blade), `refused` (the bag is locked). A refusal
+changes nothing; every workshop effect refuses with `busy` while a reload runs. (Tests: RPC `lua {action: "eval", acting: true}` runs the code as an action's `run` does.) The effects:
 
 | Effect | Does |
 |---|---|
 | `container.store_bag_item {category, slot}` | the bag's item (a weapon with its blade, grip and gems, a shield with its gems, a misc stack whole) into the journey's resident container (`menu_effects.c`, the move API); the bag's records keep their slots and its display order closes up |
+| `workshop.combine {category = 1\|3\|4, a, b}` | two records of blades, shields or armor combined as MENUC's Yes does it (`workshop_bridge.c` `pc_workshop_commit_combine`, shared with the modern Workshop tab): the first record becomes the result, the second is cleared, a worn weapon or shield is unequipped and its models reload |
+| `container.fetch {category, index}` | a stored item into the bag (`pc_move_to_bag`); a stored weapon comes whole, its blade, grip and gems with it, so a stored weapon's blade is fetched through the weapon (`rood.game.storage()` lists its `weapon`); the last item out sets the saved `containerEmpty` flag, as MENUD's exit does |
+| `workshop.assemble {blade, grip, gems}` | a weapon assembled from an unassembled blade and grip in the first free weapon slot, the name blank (the blade's) |
+| `equip.weapon {record}` | the weapon equipped as the Equipment screen does (`equip_hands`), models reloading |
 | `container.store_loot_row {category, record}` | a loot row into the container (a copy of the loot's inventory is what is emptied, the loot's records stay as Take leaves them); the menu then claims the row as a Take claims it |
 
 The C side is `pc/src/ui/menu_ext.h` (the menus' view: defs, state, run, the Take all hook, placement among the core rows), the
@@ -1746,7 +1784,7 @@ rood_repl.py --json -s hud -e 'repl.reload()'                     # or save main
   lists, Lua's tables once per vsync and read-only, the state hash unchanged
   by queries and previews, `workshop()` and `craftable()` at a workshop, the
   combine preview against the original Combine screen's stored record
-  (blades, armor), and `rood.craftbook`'s panel and Lua tests.
+  (blades, armor).
 - `pc/tests/run.py hud_bench_smoke`: one game in the save room:
   `rood.game` against RPC state; the name window (the game's own call,
   held, its event, closed; a damage number's event); SLOW! summoned and

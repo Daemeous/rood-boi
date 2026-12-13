@@ -126,6 +126,14 @@ void vs_mainMenu_setStatsFromShield(int shieldIndex);
  */
 void vs_mainMenu_setStatsFromArmor(int armorIndex);
 
+#ifdef ROOD_PC
+/**
+ * Sets up the stats UI from an inventory record that is not in the bag (a combine's predicted result), by the fill the bag's
+ * parts use: kind 0 blade, 1 shield, 2 armor. Returns 0 when the bytes are not a record of that kind.
+ */
+int pc_mainMenu_setStatsFromRecord(int kind, const void* record, unsigned size);
+#endif
+
 /**
  * Sets up the stats UI using the specified gem.
  */

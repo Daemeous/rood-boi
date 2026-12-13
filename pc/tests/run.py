@@ -121,6 +121,10 @@ NULL_SAFE = {"null_backend_smoke", "ownership_smoke", "zig_hotswap_smoke", "engi
              "menu_model_smoke"}
 
 
+CRAFTING_SMOKE_S = 300     # seconds (measured 91 s)
+CRAFTING_SCREENS_S = 180
+
+
 def suites(args, mode="egl"):
     # Software GL on Xvfb is several times slower than a GPU.
     scale = args.timeout_scale * (3 if mode == "xvfb" else 1)
@@ -1344,6 +1348,21 @@ def suites(args, mode="egl"):
                  note="Items > Workshop: same bag, indices and MENUC cursor memories as the original Setup screen "
                       "(MENUC / MENU8) for repair, gems, disassemble (equipped too), assemble, rename, combine x3")]
           if args.save.exists() else []),
+        *([Suite("crafting_smoke", [PY, str(TESTS / "crafting_smoke.py"), "--card", str(args.save)], CRAFTING_SMOKE_S,
+                 note="rood.game.effect workshop.combine / container.fetch / workshop.assemble / equip.weapon: the bag, "
+                      "indices and Ashley's record as the original Assemble / Equip / Combine screens leave them (blades, armour, "
+                      "shields, a fetched blade with the worn weapon), the reload's busy; container.fetch against MENUD's "
+                      "take-out (bag, containerEmpty, counts); the menu.workshop_screen hook, classic and modern: open, "
+                      "buttons, back, classic, close mid-route, plugin off is the original, a reload settles; the rood.crafting "
+                      "route runner: its Lua tests, and routes run by the plugin (a stored input, through the worn weapon "
+                      "with Reassemble, two stored copies) equal to the same by hand in the original screens"),
+          Suite("crafting_screens_smoke", [PY, str(TESTS / "crafting_smoke.py"), "--card", str(args.save), "--only",
+                                           "craft_screens"], CRAFTING_SCREENS_S,
+                 note="the rood.crafting screens (Make, Any weapon, Confirm, one press runs a route): the rows drawn, "
+                      "the classic look's window / font / prompts the game's with the hand on the focused row, the pieces "
+                      "holding their edges (classic 16:9; modern 4:3 and 16:9), the route's bag equal to the runner's; "
+                      "its own suite: run it when the plugin's screens or the classic draw change")]
+          if args.save.exists() else []),
         *([Suite("player_state_smoke", [PY, str(TESTS / "player_state_smoke.py"), "--card", str(args.save)], 300,
                  note="rood.game inventory / weapons / armour / equipment / workshop / combine / craftable and RPC "
                       "game_state / combine_preview: the records, the Items screen's lists, Lua tables once per vsync; "
@@ -1605,7 +1624,7 @@ CHECKPOINT_SUITES = {
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke",
-    "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "window_mode_smoke",
+    "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "crafting_smoke", "crafting_screens_smoke", "window_mode_smoke",
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",

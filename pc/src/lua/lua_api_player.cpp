@@ -106,6 +106,15 @@ Value part(const pc_pq_part& p)
         t.set("weapon", I(p.weapon));
     if (p.shield)
         t.set("shield", I(p.shield));
+    if (p.raw_size > 0) {
+        std::string hex;
+        char two[3];
+        for (int i = 0; i < p.raw_size; ++i) {
+            std::snprintf(two, sizeof two, "%02x", p.raw[i]);
+            hex += two;
+        }
+        t.set("raw", S(hex.c_str()));
+    }
     t.set("equipped", B(p.equipped != 0));
     t.set("where", S(p.equipped ? "equipped" : "bag"));
     if (p.slot >= 0 && p.slot < PC_PQ_SLOTS)
@@ -286,15 +295,16 @@ std::string record_name(int kind, int record)
     return "";
 }
 
-Value combine_value(const pc_pq_combine& c, bool raw)
+Value combine_value(const pc_pq_combine& c, bool raw, const std::string& first_name = "",
+    const std::string& second_name = "")
 {
     Value t = Value::new_table();
     t.set("kind", S(kind_names[c.kind]));
     Value first = Value::new_table(), second = Value::new_table();
     first.set("record", I(c.a));
-    first.set("name", S(record_name(c.kind, c.a).c_str()));
+    first.set("name", S((first_name.empty() ? record_name(c.kind, c.a) : first_name).c_str()));
     second.set("record", I(c.b));
-    second.set("name", S(record_name(c.kind, c.b).c_str()));
+    second.set("name", S((second_name.empty() ? record_name(c.kind, c.b) : second_name).c_str()));
     t.set("first", first);
     t.set("second", second);
     t.set("allowed", B(c.allowed != 0));
@@ -325,12 +335,51 @@ Value craftable_value(bool raw)
     return t;
 }
 
+// The resident container's blades, shields and armour as parts: `storage` true, `category` the
+// container's (0..6; the game's word for the part's class is `category_name`), `where` "storage".
+// nil (and "no_store" from the Lua call) when the game holds no container for the journey.
+Value storage_value()
+{
+    if (!pc_player_storage)
+        return Value();
+    std::vector<pc_pq_part> parts(PC_PQ_STORAGE_MAX);
+    int n = pc_player_storage(parts.data(), (int)parts.size());
+    if (n < 0)
+        return Value();
+    Value t = Value::new_table();
+    for (int i = 0; i < n; ++i) {
+        const pc_pq_part& p = parts[i];
+        Value v = part(p);
+        if (p.category[0])
+            v.set("category_name", S(p.category));
+        v.set("category", I(p.container));
+        v.set("storage", B(p.storage != 0));
+        v.set("where", S("storage"));
+        char two[3];
+        if (p.stored_gems)
+            v.set("stored_gems", I(p.stored_gems));
+        if (p.grip_raw_size) {
+            Value g = Value::new_table();
+            std::string gh;
+            for (int k = 0; k < p.grip_raw_size; ++k) {
+                std::snprintf(two, sizeof two, "%02x", p.grip_raw[k]);
+                gh += two;
+            }
+            g.set("raw", S(gh.c_str()));
+            g.set("gem_slots", I(p.grip_slots));
+            v.set("grip", g);
+        }
+        t.push_back(v);
+    }
+    return t;
+}
+
 // JSON as to_json writes it, except that the lists these queries make stay lists
 // when they are empty ([] where to_json would write {}).
 bool list_key(const std::string& k)
 {
     static const char* const lists[] = { "items", "keys", "sigils", "blades", "grips", "gems", "materials", "classes",
-        "affinities", "types", "weapons", "shields", "armour", "accessories", "craftable" };
+        "affinities", "types", "weapons", "shields", "armour", "accessories", "craftable", "storage" };
     for (const char* l : lists)
         if (k == l)
             return true;
@@ -361,12 +410,123 @@ std::string json(const Value& v, bool list)
     return s + "}";
 }
 
+// Something to combine: a bag record (kind, record), or a result of an earlier
+// combine (its `raw` record, which goes into the first's record).
+struct Operand {
+    int kind = 0, record = 0;
+    std::vector<int> records; // the bag records it stands for (a result: its first's and its second's)
+    bool from_result = false;
+    std::vector<unsigned char> raw;
+    std::string name;
+};
+
+bool hex_bytes(const std::string& hex, std::vector<unsigned char>* out, std::string* why);
+
+int hex_digit(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+bool hex_bytes(const std::string& hex, std::vector<unsigned char>* out, std::string* why)
+{
+    if (hex.size() % 2) {
+        *why = "a raw is not a record";
+        return false;
+    }
+    for (size_t i = 0; i < hex.size(); i += 2) {
+        int hi = hex_digit(hex[i]), lo = hex_digit(hex[i + 1]);
+        if (hi < 0 || lo < 0) {
+            *why = "a raw is not a record";
+            return false;
+        }
+        out->push_back((unsigned char)(hi * 16 + lo));
+    }
+    return true;
+}
+
 // The kind and record of something to combine: a table from these queries (a
-// blade, shield or armor; a weapon stands for its blade) or {kind =, record =}.
-bool combinable(const Value& v, int* kind, int* record, std::string* why)
+// blade, shield or armor; a weapon stands for its blade), {kind =, record =}, or a
+// result table of an earlier combine (the record is its first's).
+bool combinable(const Value& v, Operand* op, std::string* why)
 {
     const Value* k = v.get("kind");
     const Value* r = v.get("record");
+    const Value* raw = v.get("raw");
+    const Value* stored = v.get("storage");
+    const Value* stand_in = v.get("template");
+    bool is_stored = stored && stored->kind == Value::BOOLEAN && stored->b;
+    bool is_template = stand_in && stand_in->kind == Value::BOOLEAN && stand_in->b;
+    if (v.kind == Value::TABLE && raw && raw->kind == Value::STRING && (is_stored || is_template)) {
+        // a part of rood.game.storage() (its raw is the stored record) or of rood.game.template(): its identity is
+        // the negative of its store position (a stand-in: of 1000000 and the record the caller gave it), so it
+        // never equals a bag record or another; a result made from it carries that in first.record.
+        if (!k || k->kind != Value::STRING || !r || r->kind != Value::INTEGER || r->i < 1) {
+            *why = "a stored part without its kind and position";
+            return false;
+        }
+        if (k->s == "blade")
+            op->kind = PC_PQ_BLADE;
+        else if (k->s == "shield")
+            op->kind = PC_PQ_SHIELD;
+        else if (k->s == "armor")
+            op->kind = PC_PQ_ARMOR;
+        else {
+            *why = "the game combines blades, shields or armor, not " + k->s;
+            return false;
+        }
+        if (!hex_bytes(raw->s, &op->raw, why))
+            return false;
+        op->record = is_stored ? -(int)r->i : -(1000000 + (int)r->i);
+        op->records.push_back(op->record);
+        op->from_result = true;
+        const Value* name = v.get("name");
+        if (name && name->kind == Value::STRING)
+            op->name = name->s;
+        return true;
+    }
+    // (a bag part carries its raw too, for its icon: it has a record and no `first`, and is read by its record)
+    if (v.kind == Value::TABLE && raw && raw->kind == Value::STRING && (v.get("first") || !r)) {
+        const Value* first = v.get("first");
+        const Value* rec = first ? first->get("record") : nullptr;
+        if (!k || k->kind != Value::STRING || !rec || rec->kind != Value::INTEGER) {
+            *why = "a result table without its kind and first record";
+            return false;
+        }
+        if (k->s == "blade")
+            op->kind = PC_PQ_BLADE;
+        else if (k->s == "shield")
+            op->kind = PC_PQ_SHIELD;
+        else if (k->s == "armor")
+            op->kind = PC_PQ_ARMOR;
+        else {
+            *why = "the game combines blades, shields or armor, not " + k->s;
+            return false;
+        }
+        if (raw->s.size() % 2) {
+            *why = "a result table's raw is not a record";
+            return false;
+        }
+        for (size_t i = 0; i < raw->s.size(); i += 2) {
+            int hi = hex_digit(raw->s[i]), lo = hex_digit(raw->s[i + 1]);
+            if (hi < 0 || lo < 0) {
+                *why = "a result table's raw is not a record";
+                return false;
+            }
+            op->raw.push_back((unsigned char)(hi * 16 + lo));
+        }
+        op->record = (int)rec->i;
+        op->records.push_back(op->record);
+        const Value* second = v.get("second");
+        const Value* srec = second ? second->get("record") : nullptr;
+        if (srec && srec->kind == Value::INTEGER)
+            op->records.push_back((int)srec->i);
+        op->from_result = true;
+        const Value* result = v.get("result");
+        const Value* name = result ? result->get("name") : nullptr;
+        if (name && name->kind == Value::STRING)
+            op->name = name->s;
+        return true;
+    }
     if (v.kind != Value::TABLE || !k || k->kind != Value::STRING || !r || r->kind != Value::INTEGER) {
         *why = "expected a blade, shield or armor (a table with kind and record)";
         return false;
@@ -377,17 +537,19 @@ bool combinable(const Value& v, int* kind, int* record, std::string* why)
             *why = "a weapon without its blade";
             return false;
         }
-        *kind = PC_PQ_BLADE;
-        *record = (int)blade->get("record")->i;
+        op->kind = PC_PQ_BLADE;
+        op->record = (int)blade->get("record")->i;
+        op->records.push_back(op->record);
         return true;
     }
-    *record = (int)r->i;
+    op->record = (int)r->i;
+    op->records.push_back(op->record);
     if (k->s == "blade")
-        *kind = PC_PQ_BLADE;
+        op->kind = PC_PQ_BLADE;
     else if (k->s == "shield")
-        *kind = PC_PQ_SHIELD;
+        op->kind = PC_PQ_SHIELD;
     else if (k->s == "armor")
-        *kind = PC_PQ_ARMOR;
+        op->kind = PC_PQ_ARMOR;
     else {
         *why = "the game combines blades, shields or armor, not " + k->s;
         return false;
@@ -395,29 +557,86 @@ bool combinable(const Value& v, int* kind, int* record, std::string* why)
     return true;
 }
 
-bool combine(const Value& a, const Value& b, pc_pq_combine* out, std::string* why)
+// The record's bytes as the game stores it: a result's raw, or the bag's. Sized
+// to what the game stores of the kind (a result's raw must be that long).
+bool record_bytes(const Operand& op, unsigned char* out, std::string* why)
 {
-    int ka, ra, kb, rb;
-    if (!combinable(a, &ka, &ra, why) || !combinable(b, &kb, &rb, why))
+    if (!pc_player_record) {
+        *why = "no game in this build";
         return false;
-    if (ka != kb) {
+    }
+    unsigned char bag[64];
+    int size = pc_player_record(op.kind, op.from_result ? 1 : op.record, bag);
+    if (!size) {
+        *why = "no such record";
+        return false;
+    }
+    if (!op.from_result) {
+        std::memcpy(out, bag, size);
+    } else if ((int)op.raw.size() == size) {
+        std::memcpy(out, op.raw.data(), size);
+    } else {
+        *why = "a result table's raw is not a record of its kind";
+        return false;
+    }
+    return true;
+}
+
+bool combine(const Value& a, const Value& b, pc_pq_combine* out, std::string* why, std::string* first_name = nullptr,
+    std::string* second_name = nullptr)
+{
+    Operand oa, ob;
+    if (!combinable(a, &oa, why) || !combinable(b, &ob, why))
+        return false;
+    if (oa.kind != ob.kind) {
         *why = "two of the same kind";
         return false;
     }
+    // The game never combines a record with itself, nor with one an earlier step of the
+    // same route consumed (a result stands for its first's and its second's records).
+    for (int ra : oa.records)
+        for (int rb : ob.records)
+            if (ra == rb) {
+                *why = oa.from_result || ob.from_result ? "a record the earlier combine already used" : "the same record twice";
+                return false;
+            }
     char text[96] = "";
-    if (!pc_player_combine || !pc_player_combine(ka, ra, rb, out, text, sizeof text)) {
-        *why = pc_player_combine ? text : "no game in this build";
+    if (!oa.from_result && !ob.from_result) {
+        if (!pc_player_combine || !pc_player_combine(oa.kind, oa.record, ob.record, out, text, sizeof text)) {
+            *why = pc_player_combine ? text : "no game in this build";
+            return false;
+        }
+        return true;
+    }
+    unsigned char first[64], second[64];
+    if (!pc_player_combine_raw || !record_bytes(oa, first, why) || !record_bytes(ob, second, why)) {
+        if (!pc_player_combine_raw)
+            *why = "no game in this build";
         return false;
     }
+    // A stored first has no bag record (its identity is negative): the game's code gets record 1 as a stand-in
+    // (the record only goes into the result's index, which a fetch and a real combine set anew) and the result
+    // keeps the stored identity.
+    if (!pc_player_combine_raw(oa.kind, first, second, oa.record < 1 ? 1 : oa.record, out, text, sizeof text)) {
+        *why = text;
+        return false;
+    }
+    out->a = oa.record;
+    out->result.record = oa.record;
+    out->b = ob.record;
+    if (first_name)
+        *first_name = oa.name;
+    if (second_name)
+        *second_name = ob.name;
     return true;
 }
 
 // ---- the per-vsync values and tables ----
 
 enum Query { Q_INVENTORY, Q_WEAPONS, Q_SHIELDS, Q_ARMOUR, Q_ACCESSORIES, Q_EQUIPMENT, Q_WORKSHOP, Q_LABELS,
-    Q_CRAFTABLE, Q_COUNT };
+    Q_CRAFTABLE, Q_STORAGE, Q_COUNT };
 const char* const query_names[Q_COUNT] = { "inventory", "weapons", "shields", "armour", "accessories", "equipment",
-    "workshop", "labels", "craftable" };
+    "workshop", "labels", "craftable", "storage" };
 
 struct Built {
     unsigned long long tick = 0;
@@ -443,6 +662,8 @@ Value build(int q)
         return workshop_value();
     case Q_LABELS:
         return labels_value();
+    case Q_STORAGE:
+        return storage_value();
     default:
         return craftable_value(false);
     }
@@ -511,6 +732,17 @@ int api_workshop(lua_State* L) { return push_query(L, Q_WORKSHOP); }
 int api_labels(lua_State* L) { return push_query(L, Q_LABELS); }
 int api_craftable(lua_State* L) { return push_query(L, Q_CRAFTABLE); }
 
+// storage(): the container's parts, or nil and "no_store"
+int api_storage(lua_State* L)
+{
+    if (value_of(Q_STORAGE).kind != Value::TABLE) {
+        lua_pushnil(L);
+        lua_pushstring(L, "no_store");
+        return 2;
+    }
+    return push_query(L, Q_STORAGE);
+}
+
 // What combine reads of an argument, through __index (the queries' tables are
 // read-only views): kind, record, and a weapon's blade's record.
 Value fields(lua_State* L, int idx)
@@ -523,6 +755,55 @@ Value fields(lua_State* L, int idx)
     lua_getfield(L, idx, "record");
     if (lua_isinteger(L, -1))
         v.set("record", Value::integer(lua_tointeger(L, -1)));
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "raw");
+    if (lua_type(L, -1) == LUA_TSTRING)
+        v.set("raw", Value::str(lua_tostring(L, -1)));
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "storage");
+    if (lua_type(L, -1) == LUA_TBOOLEAN)
+        v.set("storage", Value::boolean(lua_toboolean(L, -1) != 0));
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "template");
+    if (lua_type(L, -1) == LUA_TBOOLEAN)
+        v.set("template", Value::boolean(lua_toboolean(L, -1) != 0));
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "name");
+    if (lua_type(L, -1) == LUA_TSTRING)
+        v.set("name", Value::str(lua_tostring(L, -1)));
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "first");
+    if (lua_istable(L, -1)) {
+        lua_getfield(L, -1, "record");
+        if (lua_isinteger(L, -1)) {
+            Value first = Value::new_table();
+            first.set("record", Value::integer(lua_tointeger(L, -1)));
+            v.set("first", first);
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "second");
+    if (lua_istable(L, -1)) {
+        lua_getfield(L, -1, "record");
+        if (lua_isinteger(L, -1)) {
+            Value second = Value::new_table();
+            second.set("record", Value::integer(lua_tointeger(L, -1)));
+            v.set("second", second);
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "result");
+    if (lua_istable(L, -1)) {
+        lua_getfield(L, -1, "name");
+        if (lua_type(L, -1) == LUA_TSTRING) {
+            Value result = Value::new_table();
+            result.set("name", Value::str(lua_tostring(L, -1)));
+            v.set("result", result);
+        }
+        lua_pop(L, 1);
+    }
     lua_pop(L, 1);
     lua_getfield(L, idx, "blade");
     if (lua_istable(L, -1)) {
@@ -540,19 +821,84 @@ Value fields(lua_State* L, int idx)
 
 // combine(a, b): a new table each call (its arguments vary); nil and why when the game
 // would not combine them.
+// template(kind, id, material): a stand-in part for the workshop's recipes (see pc_player_template), `template` true,
+// `raw`, record 0 (the caller numbers its stand-ins: combine reads `record` as their identity), or nil.
+int api_template(lua_State* L)
+{
+    const char* kind = luaL_checkstring(L, 1);
+    int id = (int)luaL_checkinteger(L, 2), material = (int)luaL_checkinteger(L, 3);
+    int k = !std::strcmp(kind, "blade") ? PC_PQ_BLADE : !std::strcmp(kind, "shield") ? PC_PQ_SHIELD
+        : !std::strcmp(kind, "armor") ? PC_PQ_ARMOR : -1;
+    pc_pq_part p;
+    if (k < 0 || !pc_player_template || !pc_player_template(k, id, material, &p)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    Value v = part(p);
+    v.set("template", B(true));
+    std::string hex;
+    char two[3];
+    for (int i = 0; i < p.raw_size; ++i) {
+        std::snprintf(two, sizeof two, "%02x", p.raw[i]);
+        hex += two;
+    }
+    v.set("raw", S(hex.c_str()));
+    push_locked(L, v);
+    return 1;
+}
+
+// grip_fits(grip, blade): whether the bag's grip (a part, or its record) fits a blade given by its `raw` (a combine's result,
+// or a part of the storage): the assemble check's rule, so a plan can tell before the blade exists. Nil when it cannot say.
+int api_grip_fits(lua_State* L)
+{
+    int grip = 0;
+    std::string grip_hex, why;
+    std::vector<unsigned char> grip_bytes;
+    if (lua_istable(L, 1)) {
+        lua_getfield(L, 1, "raw"); // a stored weapon's grip (a storage part's `grip`): its record, not the bag's
+        if (lua_isstring(L, -1))
+            grip_hex = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, 1, "record");
+        grip = (int)luaL_optinteger(L, -1, 0);
+        lua_pop(L, 1);
+    } else {
+        grip = (int)luaL_checkinteger(L, 1);
+    }
+    luaL_checktype(L, 2, LUA_TTABLE);
+    lua_getfield(L, 2, "raw");
+    std::string hex = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+    std::vector<unsigned char> bytes;
+    int r = -1;
+    if (hex_bytes(hex, &bytes, &why)) {
+        if (!grip_hex.empty()) {
+            if (pc_player_grip_raw_fits && hex_bytes(grip_hex, &grip_bytes, &why))
+                r = pc_player_grip_raw_fits(grip_bytes.data(), (int)grip_bytes.size(), bytes.data(), (int)bytes.size());
+        } else if (pc_player_grip_fits) {
+            r = pc_player_grip_fits(grip, bytes.data(), (int)bytes.size());
+        }
+    }
+    if (r < 0)
+        lua_pushnil(L);
+    else
+        lua_pushboolean(L, r);
+    return 1;
+}
+
 int api_combine(lua_State* L)
 {
     luaL_checktype(L, 1, LUA_TTABLE);
     luaL_checktype(L, 2, LUA_TTABLE);
     Value a = fields(L, 1), b = fields(L, 2);
     pc_pq_combine c;
-    std::string why;
-    if (!combine(a, b, &c, &why)) {
+    std::string why, first_name, second_name;
+    if (!combine(a, b, &c, &why, &first_name, &second_name)) {
         lua_pushnil(L);
         lua_pushstring(L, why.c_str());
         return 2;
     }
-    push_locked(L, combine_value(c, false));
+    // raw: the record as the game would store it (hex), for the next combine of a route
+    push_locked(L, combine_value(c, true, first_name, second_name));
     return 1;
 }
 
@@ -594,6 +940,9 @@ void open_game_player(lua_State* L)
     set_cfunction(L, -1, "labels", api_labels);
     set_cfunction(L, -1, "combine", api_combine);
     set_cfunction(L, -1, "craftable", api_craftable);
+    set_cfunction(L, -1, "storage", api_storage);
+    set_cfunction(L, -1, "template", api_template);
+    set_cfunction(L, -1, "grip_fits", api_grip_fits);
 }
 } // namespace rl
 
@@ -645,11 +994,11 @@ extern "C" int pc_player_rpc(const char* method, const char* params, char* out, 
             if (q < 0)
                 return fail(out, size,
                     "unknown part (inventory, weapons, shields, armour, accessories, equipment, workshop, labels, "
-                    "craftable)");
+                    "craftable, storage)");
             wanted.push_back(q);
         }
     } else {
-        for (int i = 0; i < Q_CRAFTABLE; ++i)
+        for (int i = 0; i < Q_CRAFTABLE; ++i) // (craftable and storage on request)
             wanted.push_back(i);
     }
     // fresh values (the RPC also runs while the game is paused, after writes)

@@ -1,0 +1,646 @@
+-- The Crafting plugin: the screen that replaces Setup > Combine (menu.workshop_screen). The planner (plan.lua) and the route
+-- runner (run.lua) are pure Lua; this file holds the screen's state, its input, and the glue that steps a job or the
+-- runner one slice a tick (effects run only inside tick). The wording and the drawing are screens.lua.
+--
+-- Pages: make (every result the bag and the container can reach), any (a target picker, then the routes to it, with
+-- the items still missing), confirm (Requires, Result, After; one press crafts), run (the runner's progress).
+local plan = require("plan")
+local run = require("run")
+local screens = require("screens")
+
+run.define() -- the After pick, remembered
+
+local M = { plan = plan, run = run, screens = screens }
+
+M.look = require("look") -- every string, both looks' geometry and styles (look.lua: data, a module of its own so the tests read it)
+
+local KINDS = { "blade", "shield", "armor" }
+local ARMOUR_SLOTS = { "right_arm", "left_arm", "head", "body", "legs" }
+
+-- Styles are handles: made once, at load.
+local drawn = {}
+for _, flavour in ipairs({ "classic", "modern" }) do
+  local L = M.look[flavour]
+  local st = {}
+  for _, name in ipairs({ "text", "dim", "good", "bad" }) do st[name] = L[name] and rood.draw.style(L[name]) end
+  st.head = L.head_style and rood.draw.style(L.head_style)
+  drawn[flavour] = st
+end
+
+-- What the screens' draw is given: the strings and the look's own values in one table.
+local function look_of(flavour)
+  local merged = {}
+  for k, v in pairs(M.look) do merged[k] = v end
+  for k, v in pairs(M.look[flavour]) do merged[k] = v end
+  return merged
+end
+
+-- ---- the state --------------------------------------------------------------------------------------------------------
+
+local S -- the open screen's state (nil: none open)
+
+local targets = {} -- kind -> {{kind, id, type}...}, read once from the game's catalogs (a job: a few thousand lookups)
+
+local function opts_of() return { max_steps = M.look.max_steps, slice = M.look.slice } end
+
+-- A job a slice at a time until the tick's time is spent (a plugin handler has 4 ms: M.look.step_s of real time), and
+-- the job when it is done.
+local function step_job(slot, share)
+  local job = S[slot]
+  if not job then return end
+  local t0 = rood.clock.real()
+  repeat
+    if job:step() then return job end -- (the caller keeps it in S until it has taken the result: a tick the budget cuts short loses nothing)
+  until rood.clock.real() - t0 >= M.look.step_s * (share or 1)
+end
+
+-- The catalogs' result ids per kind, in a job (`step` yields every 1500 pairs).
+local function targets_job()
+  local catalog, names = plan.catalogs()
+  if not (catalog and names) then return nil end
+  local function make() return coroutine.create(function()
+    local n = 0
+    for _, kind in ipairs(KINDS) do
+      local lay = plan.layout[kind]
+      local seen, ids = {}, {}
+      for slot = 0, lay.width * lay.width - 1 do
+        local id = catalog[kind .. ".pair." .. slot]
+        local name = id and names[id + lay.names]
+        if name and name ~= "" and not seen[id] then
+          seen[id] = true
+          ids[#ids + 1] = id
+        end
+        n = n + 1
+        if n % 1500 == 0 then coroutine.yield() end
+      end
+      table.sort(ids)
+      local list = {}
+      for _, id in ipairs(ids) do list[#list + 1] = { kind = kind, id = id, type = names[id + lay.names] } end
+      targets[kind] = list
+    end
+  end) end
+  local co = make()
+  return {
+    step = function()
+      if coroutine.status(co) == "dead" then return true end -- (done; a tick cut short just after it must not resume it)
+      local called, ok, err = pcall(coroutine.resume, co)
+      if not called then ok, err = false, ok end
+      if not ok then
+        -- (a step the plugin budget cut short: the scan starts over, as plan.lua's jobs do)
+        if tostring(err):find("budget exceeded", 1, true) then
+          co = make()
+          return false
+        end
+        error(err, 0)
+      end
+      return coroutine.status(co) == "dead"
+    end,
+  }
+end
+
+-- The part a result is compared with: the blade of the worn weapon (its grip and gems stay), the worn shield, the worn
+-- armour piece of the result's body part.
+local function held_part(result)
+  local eq = rood.game.equipment()
+  if not eq then return nil end
+  if result.kind == "blade" then return eq.weapon and eq.weapon.blade end
+  if result.kind == "shield" then return eq.shield end
+  for _, slot in ipairs(ARMOUR_SLOTS) do
+    local p = eq[slot]
+    if p and p.category == result.category then return p end
+  end
+  return nil
+end
+
+local function compare_of(result)
+  S.cmp = S.cmp or setmetatable({}, { __mode = "k" })
+  local c = S.cmp[result]
+  if not c then
+    c = screens.compare(S.L, result, held_part(result), rood.game.labels())
+    S.cmp[result] = c
+  end
+  return c
+end
+
+local function gain_of(row) return screens.gain(S.L, compare_of(row.best.result)) end
+
+-- The rows of the section shown (blades, shields or armour: the game's own categories).
+local function section_rows()
+  local out = {}
+  for _, row in ipairs(S.rows or {}) do
+    if row.kind == KINDS[S.kind] then out[#out + 1] = row end
+  end
+  return out
+end
+
+-- The classic look sorts as the bag's lists do (rood.game.workshop_screen.sort_*): the game's criterion chosen from its sort list
+-- orders the rows highest first (By name: a to z; the screen's own row: fewest steps first), equal ones in the steps order.
+local SORT_NAME, SORT_OWN = 57, 1000
+
+local function classic_sorted(rows)
+  local base = screens.sorted(rows, "steps", gain_of)
+  local crit = S.csort
+  if not crit or crit == SORT_OWN then return base end
+  local keys = {}
+  for i, row in ipairs(base) do
+    local result = row.best.result
+    if crit == SORT_NAME then
+      keys[row] = (screens.item_name(S.L, result) or ""):lower()
+    else
+      keys[row] = rood.game.workshop_screen.sort_value(row.kind, crit, result.raw or "")
+    end
+    row.order = i
+  end
+  table.sort(base, function(a, b)
+    if keys[a] ~= keys[b] then
+      if crit == SORT_NAME then return keys[a] < keys[b] end
+      return keys[a] > keys[b]
+    end
+    return a.order < b.order
+  end)
+  return base
+end
+
+local function resort()
+  S.kind_key = KINDS[S.kind]
+  S.shown = S.look == "classic" and classic_sorted(section_rows()) or screens.sorted(section_rows(), S.L.sorts[S.sort], gain_of)
+  S.flat = {}
+  for _, row in ipairs(S.shown) do
+    S.flat[#S.flat + 1] = { row = row, route = row.best }
+    if S.expanded == row then
+      for _, r in ipairs(row.others) do S.flat[#S.flat + 1] = { row = row, route = r, sub = true } end
+    end
+  end
+  if S.cur > #S.flat then S.cur = math.max(#S.flat, 1) end
+end
+
+local function clamp_top(rows)
+  local n = S.page == "any" and (S.sub == "pick" and #(S.targets or {}) or #(S.routes or {})) or #S.flat
+  if S.cur < S.top then S.top = S.cur end
+  if S.cur > S.top + rows - 1 then S.top = S.cur - rows + 1 end
+  if S.top > math.max(n - rows + 1, 1) then S.top = math.max(n - rows + 1, 1) end
+  if S.top < 1 then S.top = 1 end
+end
+
+local function start_make()
+  S.page, S.sub = "make", nil
+  S.kind = S.kind or 1
+  S.rows, S.info, S.expanded, S.cmp = nil, nil, nil, nil
+  S.flat, S.shown, S.cur, S.top = {}, {}, 1, 1
+  S.status, S.runner, S.lines = nil, nil, nil
+  S.make_job = plan.start("reachable", plan.live_env(), opts_of())
+  S.index = nil
+end
+
+local function make_index()
+  if S.index then return S.index end
+  if not S.rows then return nil end
+  S.index = {}
+  for _, row in ipairs(S.rows) do S.index[row.kind .. "/" .. row.type .. "/" .. tostring(row.material)] = row end
+  return S.index
+end
+
+local function makeable(leaf)
+  local idx = make_index()
+  local row = idx and idx[leaf.kind .. "/" .. tostring(leaf.type) .. "/" .. tostring(leaf.material)]
+  return row and #row.best.steps or nil
+end
+
+-- ---- the pages --------------------------------------------------------------------------------------------------------
+
+local function enter_confirm(route, back)
+  S.back_page = back
+  S.route = route
+  S.opts = run.after_options(run.live_env(), route)
+  S.pick = run.get_after()
+  S.lines = screens.confirm_lines(S.L, route, S.opts, S.pick)
+  S.page, S.status, S.status_bad = "confirm", nil, false
+end
+
+local function pick_after(v)
+  if not S.opts then return end
+  if v == "reassemble" and S.opts.reassemble == false then return end
+  S.pick = v
+  run.set_after(v)
+  S.lines = screens.confirm_lines(S.L, S.route, S.opts, S.pick)
+end
+
+local function enter_any()
+  S.page, S.sub = "any", "pick"
+  S.kind = S.kind or 1
+  S.targets = targets[KINDS[S.kind]] or {}
+  S.cur, S.top, S.material = 1, 1, nil
+end
+
+-- The game's materials (1..n: the catalog's `material.N.*` fields; 0 is no material), read once.
+local material_n
+local function material_count()
+  if material_n then return material_n end
+  material_n = 0
+  for key in pairs(rood.game.material_catalog() or {}) do
+    local n = tonumber(key:match("^material%.(%d+)%."))
+    if n and n > material_n then material_n = n end
+  end
+  return material_n
+end
+
+-- The materials a target is made in (read once a target row: a draw asks every frame).
+local function target_materials(t)
+  if t.mats then return t.mats end
+  local out = {}
+  for m = 1, material_count() do
+    local p = rood.game.template(t.kind, t.id, m)
+    if p and p.material then out[#out + 1] = p.material end
+  end
+  t.mats = out
+  return out
+end
+
+-- A target's raw record (its category: the row's icon), the template in the first material.
+local function target_raw(t)
+  if t.raw == nil then
+    local p = rood.game.template(t.kind, t.id, 1)
+    t.raw = p and p.raw or false
+  end
+  return t.raw or nil
+end
+
+-- A part's record for its row's icon (a result's own; else the template of its type, in the first material).
+local function raw_of(it)
+  if it.raw then return it.raw end
+  for _, t in ipairs(targets[it.kind] or {}) do
+    if t.type == it.type then return target_raw(t) end
+  end
+  return nil
+end
+
+-- The game's own pieces beside the list (rood.game.workshop_screen): the focused result's record for its stat panels, the section's
+-- category icon in the strip. Asked of the game when they change, not every frame.
+local function sync()
+  if not S or S.look ~= "classic" then return end
+  local ws = rood.game.workshop_screen
+  local kind, res
+  if S.page == "make" then
+    local e = S.flat[S.cur]
+    kind, res = KINDS[S.kind], e and e.route.result
+  elseif S.page == "any" then
+    kind = KINDS[S.kind]
+    if S.sub == "pick" then
+      local t = S.targets[S.cur]
+      res = t and { kind = t.kind, raw = target_raw(t) }
+    else
+      local r = S.routes and S.routes[S.cur]
+      res = r and r.route.result
+    end
+  elseif S.route then
+    res = S.route.result
+  end
+  local raw = res and res.raw
+  -- (not on Confirm, whose rows take the room of the panels, nor on the type picker: a type has no stats before its parts are chosen)
+  -- (nor under the game's sort list: the bag's has no stat page beside its rows)
+  local panels = (S.page == "make" or (S.page == "any" and S.sub == "routes")) and not ws.sorting()
+  if S.shown_panels ~= panels then
+    S.shown_panels = panels
+    ws.panels(panels)
+  end
+  if S.shown_kind ~= kind then
+    S.shown_kind = kind
+    ws.category(kind)
+  end
+  local pushed = raw and (res.kind .. raw) or false
+  if S.shown_stats ~= pushed then
+    S.shown_stats = pushed
+    if pushed then ws.stats(res.kind, raw) else ws.stats() end
+  end
+end
+
+local function start_routes()
+  local t = S.targets[S.cur]
+  if not t then return end
+  local mats = target_materials(t)
+  S.materials = mats
+  S.target = { kind = t.kind, type = t.type, material = S.material and mats[S.material] or nil }
+  S.sub, S.routes, S.info, S.cur, S.top = "routes", nil, nil, 1, 1
+  S.route_job = plan.start("routes_to", plan.live_env(), S.target, opts_of())
+end
+
+-- The steps of a route that are ready (every item they stand on is owned): a route that can be crafted so far.
+local function ready_part(route)
+  local done, steps = {}, {}
+  for _, st in ipairs(route.steps) do
+    local function ok(op)
+      if op.predicted then return done[op] end
+      return not op.missing
+    end
+    if ok(st.a) and ok(st.b) then
+      done[st.result] = true
+      steps[#steps + 1] = st
+    end
+  end
+  if #steps == 0 then return nil end
+  local part = {}
+  for k, v in pairs(route) do part[k] = v end
+  part.steps = steps
+  part.result = steps[#steps].result
+  part.missing = nil
+  return part
+end
+
+-- ---- input ------------------------------------------------------------------------------------------------------------
+
+local function move(delta, count)
+  if count == 0 then return end
+  S.cur = S.cur + delta
+  if S.cur < 1 then S.cur = count end
+  if S.cur > count then S.cur = 1 end
+  clamp_top(S.L.rows)
+end
+
+-- The other routes closed again, the focus on their row.
+local function collapse()
+  local row = S.expanded
+  if not row then return end
+  S.expanded = nil
+  resort()
+  for i, e in ipairs(S.flat) do
+    if e.row == row and not e.sub then S.cur = i break end
+  end
+  clamp_top(S.L.rows)
+end
+
+-- The rows sorted anew, the focus on the row it was on.
+local function keep_focus_resort()
+  local row = S.flat[S.cur] and S.flat[S.cur].row
+  resort()
+  for i, e in ipairs(S.flat) do
+    if e.row == row and not e.sub then S.cur = i break end
+  end
+  clamp_top(S.L.rows)
+end
+
+local function press_make(name)
+  local K = S.L.keys
+  if S.make_job then
+    if name == K.back then S.leave = "back" elseif name == K.classic then S.leave = "classic" end
+    return
+  end
+  if name == K.up then
+    move(-1, #S.flat)
+  elseif name == K.down then
+    move(1, #S.flat)
+  elseif name == K.right then
+    local e = S.flat[S.cur]
+    if e and not S.expanded and #e.row.others > 0 then
+      S.expanded = e.row
+      resort()
+      clamp_top(S.L.rows)
+    end
+  elseif name == K.left then
+    collapse()
+  elseif name == K.sort then
+    if S.look == "classic" then
+      rood.game.workshop_screen.sort_open(KINDS[S.kind], S.L.sort_label, S.L.sort_help) -- (the game's list: its own pad until it ends)
+    else
+      S.sort = S.sort % #S.L.sorts + 1
+      keep_focus_resort()
+    end
+  elseif name == K.kind_prev or name == K.kind_next then
+    S.kind = (S.kind - 1 + (name == K.kind_next and 1 or -1)) % #KINDS + 1
+    S.expanded, S.cur, S.top, S.csort = nil, 1, 1, nil -- (a section's sort list is its own)
+    resort()
+  elseif name == K.any then
+    enter_any()
+  elseif name == K.classic then
+    S.leave = "classic"
+  elseif name == K.back then
+    if S.expanded then collapse() else S.leave = "back" end
+  elseif name == K.ok then
+    local e = S.flat[S.cur]
+    if e then enter_confirm(e.route, "make") end
+  end
+end
+
+local function press_any(name)
+  local K = S.L.keys
+  if S.sub == "pick" then
+    if name == K.up then
+      move(-1, #S.targets)
+      S.material = nil
+    elseif name == K.down then
+      move(1, #S.targets)
+      S.material = nil
+    elseif name == K.left or name == K.right then
+      local t = S.targets[S.cur]
+      if t then
+        S.materials = target_materials(t)
+        local n = #S.materials
+        local v = (S.material or 0) + (name == K.right and 1 or -1)
+        if v > n then v = 0 elseif v < 0 then v = n end
+        S.material = v > 0 and v or nil
+      end
+    elseif name == K.back then
+      S.page = "make"
+      S.cur, S.top = 1, 1
+      resort()
+    elseif name == K.classic then
+      S.leave = "classic"
+    elseif name == K.ok then
+      start_routes()
+    end
+    return
+  end
+  -- the routes
+  if S.route_job then
+    if name == K.back then S.route_job, S.sub = nil, "pick" S.cur, S.top = 1, 1 S.targets = targets[KINDS[S.kind]] or {} end
+    return
+  end
+  S.note = nil
+  if name == K.up then
+    move(-1, #(S.routes or {}))
+  elseif name == K.down then
+    move(1, #(S.routes or {}))
+  elseif name == K.back then
+    S.sub = "pick"
+    S.cur, S.top = 1, 1
+    for i, t in ipairs(targets[KINDS[S.kind]] or {}) do
+      if t.type == S.target.type then S.cur = i break end
+    end
+    S.targets = targets[KINDS[S.kind]] or {}
+    clamp_top(S.L.rows)
+  elseif name == K.classic then
+    S.leave = "classic"
+  elseif name == K.ok then
+    local r = S.routes and S.routes[S.cur]
+    if not r then return end
+    local part = ready_part(r.route)
+    if part then enter_confirm(part, "any") else S.note = S.L.nothing_ready end
+  end
+end
+
+local function press_confirm(name)
+  local K = S.L.keys
+  if name == K.back then
+    S.page = S.back_page or "make"
+    S.lines = nil
+  elseif name == K.left or name == K.right then
+    pick_after(name == K.left and "reassemble" or "loose")
+  elseif name == K.ok then
+    local after = screens.effective_after(S.opts, S.pick) or run.get_after()
+    local ok, detail, kind = run.preflight(run.live_env(), S.route, after)
+    if not ok then
+      S.status, S.status_bad = screens.reason_text(S.L, kind, detail), true
+      return
+    end
+    S.runner = run.start(S.route, after)
+    S.page, S.status, S.status_bad = "run", S.L.working, false
+  end
+end
+
+local function press_run(name)
+  local K = S.L.keys
+  if S.runner then return end -- (the route runs to its end: no stopping half way by a press)
+  if name == K.ok or name == K.back then start_make() end
+end
+
+local function button(name)
+  if not S then return end
+  if S.page == "make" then
+    press_make(name)
+  elseif S.page == "any" then
+    press_any(name)
+  elseif S.page == "confirm" then
+    press_confirm(name)
+  elseif S.page == "run" then
+    press_run(name)
+  end
+end
+
+-- ---- the tick ---------------------------------------------------------------------------------------------------------
+
+local function tick()
+  if not S then return "running" end
+  if S.leave then
+    local to = S.leave
+    S.leave = nil
+    return to
+  end
+  if S.look == "classic" then
+    local chosen = rood.game.workshop_screen.sort_poll()
+    if chosen then
+      S.csort = chosen
+      keep_focus_resort()
+    end
+  end
+  local share = ((S.make_job or S.route_job) and S.targets_job) and 0.5 or 1 -- (the jobs share the handler's few milliseconds)
+  if S.make_job then
+    local job = step_job("make_job", share)
+    if job then
+      S.rows, S.info = job.result, job.info
+      S.make_job = nil
+      resort()
+    end
+  elseif S.route_job then
+    local job = step_job("route_job", share)
+    if job then
+      S.routes, S.info = job.result, job.info
+      S.route_job = nil
+      S.cur, S.top = 1, 1
+    end
+  end
+  if S.targets_job then
+    if step_job("targets_job", share) then
+      S.targets_job = nil
+      S.targets = S.page == "any" and targets[KINDS[S.kind or 1]] or S.targets
+    end
+  end
+  if S.runner then
+    local state, reason = S.runner:tick()
+    if state == "done" then
+      S.status, S.status_bad = S.L.done, false
+      S.runner, S.lines = nil, {} -- (what the route required is gone)
+    elseif state == "stopped" then
+      S.status, S.status_bad = screens.reason_text(S.L, reason, S.runner.detail), true
+      S.runner, S.lines = nil, {}
+    end
+  end
+  sync()
+  return "running"
+end
+
+-- ---- the draw ---------------------------------------------------------------------------------------------------------
+
+local function hints_raw()
+  local H, G, K = S.L.hints, S.L.glyphs, S.L.keys
+  local function h(button, text, name) return { button = button, text = text, name = name } end
+  if S.page == "make" then
+    return { h(G.ok, H.ok, "ok"), h(G.back, H.back, "back"), h(G.routes, H.routes, "routes"), h(G.sort, H.sort, "sort"), h(G.kind, H.kind, "kind"), h(G.any, H.any, "any"),
+      h(G.classic, H.classic, "classic") }
+  elseif S.page == "any" then
+    if S.sub == "pick" then
+      return { h(G.ok, H.go, "go"), h(G.back, H.back, "back"), h(G.material, H.material, "material"), h(G.classic, H.classic, "classic") }
+    end
+    return { h(G.ok, H.craft_ready, "craft_ready"), h(G.back, H.back, "back"), h(G.classic, H.classic, "classic") }
+  elseif S.page == "confirm" then
+    local out = { h(G.ok, H.craft, "craft"), h(G.back, H.back, "back") }
+    if S.opts then out[#out + 1] = h(G.after, H.after, "after") end
+    return out
+  end
+  return S.runner and {} or { h(G.ok, H.again, "again") }
+end
+
+
+local function draw(d, view)
+  -- (not once the game has closed the screen: a soft reset or any path out of the menu ends it without the plugin's say)
+  if not S or not rood.game.workshop_screen.open() then return end
+  local A = S.A[view.flavour]
+  if not A then return end
+  S.L = A.L
+  if view.flavour == "classic" then d.anchor("centre") end -- (each piece then holds its own edge: screens.lua)
+  S.compare = compare_of
+  S.target_raw = target_raw
+  S.raw_of = raw_of
+  S.kind_key = KINDS[S.kind]
+  S.makeable = makeable
+  S.job = (S.page == "make" and S.make_job) or (S.page == "any" and S.sub == "routes" and S.route_job) or nil
+  S.hints = hints_raw()
+  local page = S.page
+  if page == "make" then
+    screens.draw_make(d, A, view, S)
+  elseif page == "any" then
+    if S.sub == "pick" then
+      S.kind_name = S.L.kind_names[KINDS[S.kind]]
+      S.materials = S.targets[S.cur] and target_materials(S.targets[S.cur]) or {}
+      screens.draw_pick(d, A, view, S)
+    else
+      screens.draw_routes(d, A, view, S)
+    end
+  else
+    screens.draw_confirm(d, A, view, S)
+  end
+end
+
+-- ---- the hook ---------------------------------------------------------------------------------------------------------
+
+local function open(look)
+  local A = {}
+  for _, flavour in ipairs({ "classic", "modern" }) do
+    A[flavour] = { look = flavour, L = look_of(flavour), styles = drawn[flavour] }
+  end
+  S = { A = A, L = A[look == "modern" and "modern" or "classic"].L, sort = 1, cur = 1, top = 1, flat = {}, shown = {},
+    look = look }
+  start_make()
+  if not targets.blade or not targets.shield or not targets.armor then S.targets_job = targets_job() end
+  rood.draw.panel(draw, { classic = true })
+end
+
+local function close()
+  if S and S.runner then S.runner:cancel() end
+  rood.draw.panel(nil)
+  S = nil
+end
+
+rood.registry.register("menu.workshop_screen", "rood.crafting/screen", {
+  open = open, button = button, tick = tick, close = close,
+})
+
+return M

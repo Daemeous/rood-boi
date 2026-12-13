@@ -8338,6 +8338,8 @@ extern void pc_ui_menu_reset(void) __attribute__((weak));
 extern void pc_room_warp_reset(void) __attribute__((weak));
 /* fast_travel.c: the old game's room and actors are stale until a room loads (the RPC report reads none meanwhile) */
 extern void pc_fast_travel_reset(void) __attribute__((weak));
+/* ui/workshop_screen.c: a plugin's workshop screen (Setup > Combine) ends with the menu it was in: a soft reset never reaches MENUC's state 11 */
+extern void pc_ws_screen_close(void) __attribute__((weak));
 /* boot_runtime.c, saved in save states: what the game is in (1 the title), for host features that only belong in play. */
 extern int pc_game_phase;
 static void _enterPhase(int phase)
@@ -8350,6 +8352,8 @@ static void _enterPhase(int phase)
         pc_room_warp_reset();
     if (pc_fast_travel_reset)
         pc_fast_travel_reset();
+    if (pc_ws_screen_close)
+        pc_ws_screen_close();
 #ifdef ROOD_PC
     vs_battle_execPhase = 0;
 #endif

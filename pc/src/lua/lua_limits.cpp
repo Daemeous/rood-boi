@@ -73,8 +73,13 @@ void* alloc(void* ud, void* ptr, size_t osize, size_t nsize)
 lua_State* new_state(Plugin* p)
 {
     lua_State* L = lua_newstate(alloc, &p->mem);
-    if (L)
+    if (L) {
         *(Plugin**)lua_getextraspace(L) = p; /* threads created later copy it */
+        /* The collector never runs by itself: its steps inside a handler would be the handler's time. The
+         * host collects between calls (collect_garbage); an allocation the cap refuses still collects
+         * in full before it fails (lua's emergency collection ignores this stop). */
+        lua_gc(L, LUA_GCSTOP);
+    }
     return L;
 }
 
@@ -167,6 +172,47 @@ double end_budget(Plugin* p)
     p->budget.active = false;
     p->mem.grace = 0;
     return (now_seconds() - p->budget.wall_start) * 1000.0; /* (the stats: the wall clock's) */
+}
+
+/* The host's collection, once per frame per plugin, outside every handler: steps of the incremental collector
+ * while the heap is past its pause and the frame's gc_budget_ms lasts (the next frame goes on), a full
+ * collection at once when the heap nears its cap. */
+void collect_garbage()
+{
+    for (auto& up : all()) {
+        Plugin* p = up.get();
+        if (!p->L || p->depth > 0 || p->budget.active || !on_game_thread())
+            continue;
+        size_t used = p->mem.used;
+        bool full = p->mem.cap && (double)used > config.gc_full_fraction * (double)p->mem.cap;
+        if (!full && !p->gc_cycle && used < p->gc_next)
+            continue;
+        double start = budget_now();
+        begin_budget(p, BUDGET_CALL); /* a finalizer is plugin code: it is budgeted like a handler */
+        ++p->depth;
+        count_call(1);
+        bool done = full;
+        if (full) {
+            lua_gc(p->L, LUA_GCCOLLECT);
+        } else {
+            p->gc_cycle = true;
+            double limit = start + config.gc_budget_ms / 1000.0;
+            do
+                done = lua_gc(p->L, LUA_GCSTEP, 0) != 0;
+            while (!done && budget_now() < limit);
+        }
+        count_call(-1);
+        --p->depth;
+        end_budget(p);
+        if (done) {
+            p->gc_cycle = false;
+            p->gc_next = (size_t)((double)p->mem.used * std::max(config.gc_pause, 1.1));
+            ++p->stats.gc_cycles;
+        }
+        double ms = (budget_now() - start) * 1000.0;
+        p->stats.gc_total_ms += ms;
+        p->stats.gc_max_ms = std::max(p->stats.gc_max_ms, ms);
+    }
 }
 
 } // namespace rl

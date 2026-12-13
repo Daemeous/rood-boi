@@ -124,7 +124,9 @@
 #include "build/assets/MENU/MENU8.PRG/rename.h"
 #include "vs_string.h"
 #include "inventory_ops.h"
+#include "container_move.h"
 #include "item_names.h"
+#include "menu_effects.h"
 #include "ui_shell.h"
 #include "ui_workshop.h"
 #include <stdlib.h>
@@ -331,6 +333,12 @@ static int valid_grip(vs_main_inventoryBlade* blade, vs_main_inventoryGrip* grip
     }
     /* the shift by the blade's category as the R3000's sllv takes it (its low five bits) */
     return (1 << (blade->category & 0x1F)) & _validGripFlags[grip->category];
+}
+
+/* Whether the grip fits the blade (the assemble check's no_fit), for the crafting plugin's Reassemble option. */
+int pc_workshop_valid_grip(const vs_main_inventoryBlade* blade, const vs_main_inventoryGrip* grip)
+{
+    return valid_grip((vs_main_inventoryBlade*)blade, (vs_main_inventoryGrip*)grip) != 0;
 }
 
 /* _attachGems (1498) without its menu: combiningItem the weapon / shield. */
@@ -1222,25 +1230,71 @@ static void drop_quick_slot(int weapon)
         pc_weapon_slots_clear(slot);
 }
 
+/* The checks of an assemble on the bag as it is now (the request's and the effect's): PC_MOVE_OK or the reason, as
+ * pc_effect_code words it. The shell's own gate (the menu mask, a reload under way) is the caller's. */
+static int in_workshop(void) { return vs_battle_roomData.sectionB != NULL ? vs_battle_inWorkshop() : 0; }
+
+static int locked_now(void) { return ((u_int)vs_menu_frameworkActionRestrictions & ITEM_MASK) != 0; }
+
+static int assemble_check(int b, int g, int gems)
+{
+    if (!ashley() || locked_now())
+        return PC_EFFECT_REFUSED;
+    if (!in_workshop())
+        return PC_EFFECT_NOT_WORKSHOP;
+    if (!exists(PC_UI_IC_BLADE, b) || !exists(PC_UI_IC_GRIP, g))
+        return PC_MOVE_NO_ITEM;
+    if (vs_main_inventory.blades[b].assembledWeaponIndex || vs_main_inventory.grips[g].assembledWeaponIndex)
+        return PC_MOVE_ASSEMBLED;
+    if (!valid_grip(&vs_main_inventory.blades[b], &vs_main_inventory.grips[g]))
+        return PC_EFFECT_NO_FIT;
+    if (!gems_ok(gems, vs_main_inventory.grips[g].gemSlots, -1, 0))
+        return PC_MOVE_NO_ITEM;
+    if (first_empty_weapon() >= 8)
+        return PC_MOVE_FULL;
+    if (!pc_ui_item_name_bytes(vs_main_inventory.blades[b].id))
+        return PC_EFFECT_REFUSED;
+    return PC_MOVE_OK;
+}
+
+/* _assembleMenu's commit: the original's slot menu assembles on every frame (state 2): at least twice; then MENU8's name step
+ * (write_name, defined below). Returns the new weapon's record. */
+static int write_name(int weaponId, const unsigned char* field);
+
+static int commit_assemble(int b, int g, int gems, const unsigned char* name)
+{
+    int combining = first_empty_weapon();
+    assemble_weapon(combining, b, g, gems);
+    assemble_weapon(combining, b, g, gems);
+    write_name(combining, name);
+    return combining;
+}
+
 static int do_assemble(const pc_ui_request* r)
 {
-    int b = r->slot, g = r->item, gems = r->shield, combining;
-    if (!snap.action_enabled[PC_UI_WSA_ASSEMBLE] || !exists(PC_UI_IC_BLADE, b) || !exists(PC_UI_IC_GRIP, g)
-        || vs_main_inventory.blades[b].assembledWeaponIndex || vs_main_inventory.grips[g].assembledWeaponIndex
-        || !valid_grip(&vs_main_inventory.blades[b], &vs_main_inventory.grips[g])
-        || !gems_ok(gems, vs_main_inventory.grips[g].gemSlots, -1, 0))
-        return 0;
-    combining = first_empty_weapon();
-    if (combining >= 8 || !pc_ui_item_name_bytes(vs_main_inventory.blades[b].id))
+    int b = r->slot, g = r->item, gems = r->shield;
+    if (!snap.action_enabled[PC_UI_WSA_ASSEMBLE] || assemble_check(b, g, gems) != PC_MOVE_OK)
         return 0;
     remember(SETUP_MEMORY, PC_UI_WSA_ASSEMBLE, 0);
     vs_battle_playMenuSelectSfx(); /* _assembleMenu's confirm */
-    /* the original's slot menu assembles on every frame (state 2): at least twice */
-    assemble_weapon(combining, b, g, gems);
-    assemble_weapon(combining, b, g, gems);
-    write_name(combining, r->name);
+    commit_assemble(b, g, gems, r->name);
     return 1;
 }
+
+/* The effect's (menu_effects.c): the name left blank, as the original's player leaves it, so the weapon takes its blade's.
+ * PC_MOVE_OK or the reason. */
+int pc_workshop_commit_assemble(int blade, int grip, int gems)
+{
+    unsigned char blank[20];
+    int r = assemble_check(blade, grip, gems);
+    if (r == PC_MOVE_OK) {
+        memset(blank, vs_char_terminator, sizeof blank);
+        commit_assemble(blade, grip, gems, blank);
+    }
+    return r;
+}
+
+int pc_workshop_check_assemble(int blade, int grip, int gems) { return assemble_check(blade, grip, gems); }
 
 /* The gems weapon / shield `target` holds now (packed as the requests'), its
  * slot count in *slots; -1 when the request's target is not one. */
@@ -1376,41 +1430,54 @@ static int do_repair(void)
     return 1;
 }
 
-static int do_combine(const pc_ui_request* r)
+/* A combine's checks on the bag as it is now (the request's and the effect's): PC_MOVE_OK or the reason. c: 0 blades, 1
+ * shields, 2 armor; a, b: records (0-based). *unload: one of them is worn (the models reload). */
+static int combine_check(int c, int a, int b, int* unload)
 {
     static const int cats[3] = { PC_UI_IC_BLADE, PC_UI_IC_SHIELD, PC_UI_IC_ARMOR };
-    int c = r->slot, ids[2], i, unload = 0, armor_count = 0;
-    if (!snap.action_enabled[PC_UI_WSA_COMBINE] || c < 0 || c > 2 || r->item == r->shield
-        || !exists(cats[c], r->item) || !exists(cats[c], r->shield))
-        return 0;
-    ids[0] = r->item + 1;
-    ids[1] = r->shield + 1;
+    int ids[2], i, armor_count = 0, un = 0, workshop = in_workshop();
+    *unload = 0;
+    if (!ashley() || locked_now())
+        return PC_EFFECT_REFUSED;
+    if (!workshop)
+        return PC_EFFECT_NOT_WORKSHOP;
+    if (c < 0 || c > 2 || a == b || !exists(cats[c], a) || !exists(cats[c], b))
+        return PC_MOVE_NO_ITEM;
+    ids[0] = a + 1;
+    ids[1] = b + 1;
     /* the lists' checks: the material the workshop works; armor: no accessory */
     for (i = 0; i < 2; ++i) {
         int material = c == 0 ? vs_main_inventory.blades[ids[i] - 1].material
             : c == 1          ? vs_main_inventory.shields[ids[i] - 1].base.material
                               : vs_main_inventory.armor[ids[i] - 1].material;
-        if (!material_ok(material) || (c == 2 && vs_main_inventory.armor[ids[i] - 1].category == 7))
-            return 0;
+        if (material < 0 || material >= 8 || !((pc_workshop_material_mask(workshop) >> material) & 1))
+            return PC_EFFECT_MATERIAL;
+        if (c == 2 && vs_main_inventory.armor[ids[i] - 1].category == 7)
+            return PC_EFFECT_NO_COMBINE;
         if (c == 0) {
             int w = vs_main_inventory.blades[ids[i] - 1].assembledWeaponIndex;
-            unload |= w >= 1 && w <= 8 && vs_main_inventory.weapons[w - 1].isEquipped;
+            un |= w >= 1 && w <= 8 && vs_main_inventory.weapons[w - 1].isEquipped;
         } else if (c == 1) {
-            unload |= vs_main_inventory.shields[ids[i] - 1].isEquipped != 0;
+            un |= vs_main_inventory.shields[ids[i] - 1].isEquipped != 0;
         }
     }
     /* _combineTopMenu: fewer than two in the category greys it */
     for (i = 0; i < 16; ++i)
         armor_count += vs_main_inventory.armor[i].id != 0 && vs_main_inventory.armor[i].category != 7;
-    if ((c == 2 ? armor_count : item_count(cats[c])) < 2)
-        return 0;
-    if (unload && !pc_weapon_slots_menu_can_load())
-        return 0;
-    if (!combine_result(c, ids[0] - 1, ids[1] - 1))
-        return 0;
-    remember(SETUP_MEMORY, PC_UI_WSA_COMBINE, 0);
-    remember(COMBINE_MEMORY, c, 0);
-    vs_main_playSfxDefault(0x7E, 0x18);
+    if ((c == 2 ? armor_count : item_count(cats[c])) < 2 || !combine_result(c, a, b))
+        return PC_EFFECT_NO_COMBINE;
+    if (un && !pc_weapon_slots_menu_can_load())
+        return PC_EFFECT_BUSY;
+    *unload = un;
+    return PC_MOVE_OK;
+}
+
+/* The combine's commit (combine_check passed, its result in the buffers). */
+static void commit_combine(int c, int a, int b, int unload)
+{
+    int ids[2], i;
+    ids[0] = a + 1;
+    ids[1] = b + 1;
     if (unload)
         pc_ui_equip_models_mark();
     switch (c) {
@@ -1491,7 +1558,36 @@ static int do_combine(const pc_ui_request* r)
     }
     if (unload)
         pc_ui_equip_models_reload();
+}
+
+static int do_combine(const pc_ui_request* r)
+{
+    int c = r->slot, unload;
+    if (!snap.action_enabled[PC_UI_WSA_COMBINE] || combine_check(c, r->item, r->shield, &unload) != PC_MOVE_OK)
+        return 0;
+    remember(SETUP_MEMORY, PC_UI_WSA_COMBINE, 0);
+    remember(COMBINE_MEMORY, c, 0);
+    vs_main_playSfxDefault(0x7E, 0x18);
+    commit_combine(c, r->item, r->shield, unload);
     return 1;
+}
+
+/* The effects' (menu_effects.c): category 1 blades, 3 shields, 4 armor (PC_UI_IC_*), a, b the records (0-based). Check, or
+ * check and do (the game's own commit, a worn weapon / shield unequipped and its models reloaded): PC_MOVE_OK or the reason. */
+static int combine_category(int category) { return category == PC_UI_IC_BLADE ? 0 : category == PC_UI_IC_SHIELD ? 1 : category == PC_UI_IC_ARMOR ? 2 : -1; }
+
+int pc_workshop_check_combine(int category, int a, int b)
+{
+    int unload;
+    return combine_check(combine_category(category), a, b, &unload);
+}
+
+int pc_workshop_commit_combine(int category, int a, int b)
+{
+    int c = combine_category(category), unload, r = combine_check(c, a, b, &unload);
+    if (r == PC_MOVE_OK)
+        commit_combine(c, a, b, unload);
+    return r;
 }
 
 /* Returns 1 when the request was one of ours. */

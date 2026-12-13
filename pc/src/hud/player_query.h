@@ -48,10 +48,18 @@ typedef struct {
     int weapon;        /* blades, grips, gems: the weapon record (1-based) it is part of, 0 none */
     int shield;        /* gems: the shield record it is set in, 0 none */
     int equipped;      /* worn, equipped, or part of the equipped weapon / shield */
+    int storage;       /* 1: a record of the resident container (pc_player_storage), not the bag's */
+    int container;     /* storage: the container's category (0..6), -1 otherwise */
     int slot;          /* PC_PQ_SLOT_* it is equipped on, -1 none */
     int quick;         /* weapons: quick-swap slot 1..8 (the port's weapon slots), 0 none */
     int count;         /* misc: the stack's count */
     int misc_kind;     /* misc: PC_PQ_ITEM, _KEY, _SIGIL */
+    unsigned char raw[64]; /* a blade, shield or armor: the record as the game stores it (raw_size bytes of its kind), else 0 */
+    int raw_size;
+    int stored_gems;   /* storage: the gems fetching it brings (a weapon-locked blade: its weapon's; a shield's) */
+    unsigned char grip_raw[16]; /* storage: a weapon-locked blade: its weapon's grip record as the game stores it */
+    int grip_raw_size;
+    int grip_slots;    /* ... and that grip's gem slots */
 } pc_pq_part;
 
 /* A weapon (blade, grip, gems) or a shield (its gems): the whole as the
@@ -110,6 +118,32 @@ int pc_player_workshop(pc_pq_workshop* out) __attribute__((weak));
  * why (records missing, the same record, the wrong kind, an accessory, the
  * game's tables unreadable). Nothing of the game changes. */
 int pc_player_combine(int kind, int a, int b, pc_pq_combine* out, char* why, int why_size) __attribute__((weak));
+/* The same on caller-supplied records: first / second are the game's own records
+ * (blade, shield or armor structs, as pc_player_record gives them and as a
+ * combine's `raw` holds them), first_record the 1-based record the result takes
+ * the place of. out->b is left 0 (the records need not be the bag's). */
+int pc_player_combine_raw(int kind, const unsigned char* first, const unsigned char* second, int first_record,
+    pc_pq_combine* out, char* why, int why_size) __attribute__((weak));
+/* The bag's record (1-based) as the game stores it, copied to out (at most 64
+ * bytes); its size, 0 when there is none. */
+int pc_player_record(int kind, int record, unsigned char* out) __attribute__((weak));
+/* The resident container's blades, shields and armour (accessories are armor records), in the
+ * store's order: record = the store position (1-based) in its category, `container` the
+ * category (1 blades, 3 shields, 4 armour), `equipped` 0. A blade that is part of a stored
+ * weapon has `weapon` = that weapon's store position (1-based); loose ones 0. Returns the count
+ * (at most max), or -1 when the game holds no container for the journey. */
+enum { PC_PQ_STORAGE_MAX = 3 * 999 };
+int pc_player_storage(pc_pq_part* out, int max) __attribute__((weak));
+/* Whether the bag's grip (1-based) fits the blade record `raw` (hex of a blade as the game stores it: a combine's result):
+ * the assemble check's rule. 1 or 0; -1 when the grip or the record is not one. */
+int pc_player_grip_fits(int grip, const unsigned char* raw, int size) __attribute__((weak));
+/* The same for a grip record that is not the bag's (a stored weapon's: `grip_raw` of a storage part). */
+int pc_player_grip_raw_fits(const unsigned char* grip, int grip_size, const unsigned char* raw, int size)
+    __attribute__((weak));
+/* A stand-in for an item the player does not own: the record the workshop's recipes read (the template's id,
+ * category, and `material` 1..7) with every stat zero, as a part with its `raw`. 1 and the part, or 0 (no such
+ * template, kind or material). */
+int pc_player_template(int kind, int id, int material, pc_pq_part* out) __attribute__((weak));
 /* Every combination the game's Combine screen allows with this bag at this
  * workshop (both orders: the first's record keeps the result), with results;
  * 0 outside a workshop. */

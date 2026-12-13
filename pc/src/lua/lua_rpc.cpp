@@ -15,7 +15,7 @@
 //                             a grant as the user's dialog will make it (dev mode;
 //                             elevated: the master switch), saved in settings.cfg
 //   budget {budget_ms, host_budget_ms, budget_instructions, load_budget_ms, load_budget_instructions,
-//           memory_mb, fault_limit, fault_window_s, fault_cooldown_s, fault_revivals, watch_vsyncs,
+//           memory_mb, gc_budget_ms, gc_pause, gc_full_fraction, fault_limit, fault_window_s, fault_cooldown_s, fault_revivals, watch_vsyncs,
 //           reset_stats, slow_call {name, ms, plugin} (tests: that rood function made slow on the host's side)}
 //                             the tunables (tunables()), then them and every plugin
 //   test {plugin, filter}     start a test run (rood.test); test_status {run} polls it
@@ -153,7 +153,8 @@ std::string plugin_json(const rl::Plugin& p)
         + ",\"cap_kb\":" + num(p.mem.cap / 1024.0) + ",\"refusals\":" + std::to_string(p.mem.refusals) + "}"
         + ",\"calls\":" + std::to_string(p.stats.calls) + ",\"faults\":" + std::to_string(p.stats.faults)
         + ",\"kills\":" + std::to_string(p.stats.kills) + ",\"max_ms\":" + num(p.stats.max_ms)
-        + ",\"total_ms\":" + num(p.stats.total_ms) + ",\"handlers\":" + std::to_string(rl::handler_count(m.id))
+        + ",\"total_ms\":" + num(p.stats.total_ms) + ",\"gc_max_ms\":" + num(p.stats.gc_max_ms)
+        + ",\"gc_total_ms\":" + num(p.stats.gc_total_ms) + ",\"gc_cycles\":" + std::to_string(p.stats.gc_cycles) + ",\"handlers\":" + std::to_string(rl::handler_count(m.id))
         + ",\"timers\":" + std::to_string(rl::timer_count(m.id)) + ",\"entries\":" + std::to_string(rl::registry_count(m.id))
         + "}";
 }
@@ -220,7 +221,12 @@ extern "C" int pc_lua_rpc(const char* params_text, char* out, int size)
             rl::Plugin* p = plugin ? rl::find(*plugin) : rl::console();
             if (!p || p->state != rl::PLUGIN_LOADED)
                 return failure("lua: no loaded plugin '" + (plugin ? *plugin : std::string("@console")) + "'");
+            const bool acting = flag_param(params, "acting", false);
+            if (acting)
+                rl::effects_acting(1);
             ok = rl::eval(p, *code, &results, &error);
+            if (acting)
+                rl::effects_acting(-1);
         }
         rl::settle();
         reply = eval_reply(ok, results, error, since);

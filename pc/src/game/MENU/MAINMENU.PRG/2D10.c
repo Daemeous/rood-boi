@@ -401,10 +401,9 @@ void vs_mainMenu_setStatsFromWeapon(int weaponIndex)
     vs_mainMenu_updateStatPage(statPageEnabledAll);
 }
 
-void vs_mainMenu_setStatsFromBlade(int bladeIndex)
+static void _fillStatsFromBlade(const vs_main_inventoryBlade* blade)
 {
     int i;
-    vs_main_inventoryBlade* blade = &vs_mainMenu_blades[bladeIndex - 1];
 
     for (i = 0; i < 16; ++i) {
         vs_mainMenu_equipmentStats[i] = blade->classes[i & 7];
@@ -416,6 +415,11 @@ void vs_mainMenu_setStatsFromBlade(int bladeIndex)
     vs_mainMenu_setRangeRisk(blade->range.range, blade->cost, 0, 1);
 
     vs_mainMenu_equipmentSubtype = 2;
+}
+
+void vs_mainMenu_setStatsFromBlade(int bladeIndex)
+{
+    _fillStatsFromBlade(&vs_mainMenu_blades[bladeIndex - 1]);
     vs_mainMenu_currentStatusViewItem = bladeIndex;
 
     vs_mainMenu_updateStatPage(statPageEnabledClass | statPageEnabledAffinity);
@@ -437,10 +441,28 @@ void vs_mainMenu_setStatsFromGrip(int gripIndex)
     vs_mainMenu_updateStatPage(statPageEnabledType);
 }
 
+static void _fillStatsFromShield(const vs_battle_uiShield* shield)
+{
+    int i;
+
+    vs_battle_memcpy(vs_mainMenu_equipmentStats, &shield->classAffinityCurrent, 0x40);
+
+    for (i = 0; i < 4; ++i) {
+        vs_mainMenu_equipmentStats[32 + i] = shield->types[i];
+    }
+
+    vs_mainMenu_setDpPp(shield->currentDp, shield->maxDp, shield->currentPp, shield->maxPp);
+    vs_mainMenu_setStrIntAgi(
+        shield->currentStr, shield->currentInt, shield->currentAgility, 1);
+
+    vs_mainMenu_strIntAgi[4] = shield->baseStr;
+    vs_mainMenu_strIntAgi[5] = shield->baseInt;
+    vs_mainMenu_strIntAgi[6] = shield->baseAgility;
+}
+
 void vs_mainMenu_setStatsFromShield(int shieldIndex)
 {
     vs_battle_uiShield uiShield;
-    int i;
     vs_battle_uiShield* shield = &uiShield;
 
     vs_mainMenu_resetStats();
@@ -456,20 +478,7 @@ void vs_mainMenu_setStatsFromShield(int shieldIndex)
                 &vs_menuD_containerData->data);
         }
 
-        vs_battle_memcpy(vs_mainMenu_equipmentStats, &shield->classAffinityCurrent, 0x40);
-
-        for (i = 0; i < 4; ++i) {
-            vs_mainMenu_equipmentStats[32 + i] = shield->types[i];
-        }
-
-        vs_mainMenu_setDpPp(
-            shield->currentDp, shield->maxDp, shield->currentPp, shield->maxPp);
-        vs_mainMenu_setStrIntAgi(
-            shield->currentStr, shield->currentInt, shield->currentAgility, 1);
-
-        vs_mainMenu_strIntAgi[4] = shield->baseStr;
-        vs_mainMenu_strIntAgi[5] = shield->baseInt;
-        vs_mainMenu_strIntAgi[6] = shield->baseAgility;
+        _fillStatsFromShield(shield);
     }
 
     vs_mainMenu_equipmentSubtype = 8;
@@ -478,10 +487,28 @@ void vs_mainMenu_setStatsFromShield(int shieldIndex)
     vs_mainMenu_updateStatPage(statPageEnabledAll);
 }
 
+static void _fillStatsFromArmor(const vs_battle_uiArmor* armor, int isAccessory)
+{
+    int i;
+
+    vs_battle_memcpy(vs_mainMenu_equipmentStats, &armor->classAffinityCurrent, 0x40);
+
+    for (i = 0; i < 4; ++i) {
+        vs_mainMenu_equipmentStats[32 + i] = armor->types[i];
+    }
+
+    vs_mainMenu_setDpPp(armor->currentDp, armor->maxDp, 0, 0);
+    vs_mainMenu_setStrIntAgi(
+        armor->currentStr, armor->currentInt, armor->currentAgility, isAccessory + 1);
+
+    vs_mainMenu_strIntAgi[4] = armor->baseStr;
+    vs_mainMenu_strIntAgi[5] = armor->baseInt;
+    vs_mainMenu_strIntAgi[6] = armor->baseAgility;
+}
+
 void vs_mainMenu_setStatsFromArmor(int armorIndex)
 {
     vs_battle_uiArmor uiArmor;
-    int i;
     vs_battle_uiArmor* armor = &uiArmor;
     int isAccessory = 0;
 
@@ -499,19 +526,7 @@ void vs_mainMenu_setStatsFromArmor(int armorIndex)
 
         isAccessory = armor->armor.category == 7;
 
-        vs_battle_memcpy(vs_mainMenu_equipmentStats, &armor->classAffinityCurrent, 0x40);
-
-        for (i = 0; i < 4; ++i) {
-            vs_mainMenu_equipmentStats[32 + i] = armor->types[i];
-        }
-
-        vs_mainMenu_setDpPp(armor->currentDp, armor->maxDp, 0, 0);
-        vs_mainMenu_setStrIntAgi(
-            armor->currentStr, armor->currentInt, armor->currentAgility, isAccessory + 1);
-
-        vs_mainMenu_strIntAgi[4] = armor->baseStr;
-        vs_mainMenu_strIntAgi[5] = armor->baseInt;
-        vs_mainMenu_strIntAgi[6] = armor->baseAgility;
+        _fillStatsFromArmor(armor, isAccessory);
     }
 
     if (isAccessory != 0) {
@@ -524,6 +539,53 @@ void vs_mainMenu_setStatsFromArmor(int armorIndex)
 
     vs_mainMenu_updateStatPage(statPageEnabledAll);
 }
+
+#ifdef ROOD_PC
+/* A record that is not in the bag (rood.game.workshop_screen.stats: a combine's predicted result): the stats the Items and Equip
+ * screens set for a blade, a shield or an armour piece, by the same fill, for the panels the screen draws (kind 0 blade, 1 shield,
+ * 2 armour; `record` the inventory record's bytes, `size` their count). 0: not a record of that kind. */
+int pc_mainMenu_setStatsFromRecord(int kind, const void* record, unsigned size)
+{
+    vs_mainMenu_resetStats();
+    vs_mainMenu_setRangeRisk(0, 0, 0, 1);
+    if (kind == 0) {
+        vs_main_inventoryBlade blade;
+        if (size < sizeof blade)
+            return 0;
+        memcpy(&blade, record, sizeof blade);
+        _fillStatsFromBlade(&blade);
+        vs_mainMenu_updateStatPage(statPageEnabledClass | statPageEnabledAffinity);
+    } else if (kind == 1) {
+        vs_main_inventoryShield shield;
+        vs_battle_uiShield ui;
+        if (size < sizeof shield.base)
+            return 0;
+        memset(&shield, 0, sizeof shield);
+        if (size < sizeof shield) /* (the base record alone, as a combine's raw: no gems, not worn) */
+            memcpy(&shield.base, record, sizeof shield.base);
+        else
+            memcpy(&shield, record, sizeof shield);
+        vs_battle_applyShield(&ui, &shield);
+        _fillStatsFromShield(&ui);
+        vs_mainMenu_equipmentSubtype = 8;
+        vs_mainMenu_updateStatPage(statPageEnabledAll);
+    } else if (kind == 2) {
+        vs_main_inventoryArmor armor;
+        vs_battle_uiArmor ui;
+        if (size < sizeof armor)
+            return 0;
+        memcpy(&armor, record, sizeof armor);
+        vs_battle_applyArmor(&ui, &armor);
+        _fillStatsFromArmor(&ui, ui.armor.category == 7);
+        vs_mainMenu_equipmentSubtype = ui.armor.category == 7 ? 32 : 16;
+        vs_mainMenu_updateStatPage(statPageEnabledAll);
+    } else {
+        return 0;
+    }
+    vs_mainMenu_currentStatusViewItem = 0;
+    return 1;
+}
+#endif
 
 void vs_mainMenu_setStatsFromGem(int gemIndex)
 {

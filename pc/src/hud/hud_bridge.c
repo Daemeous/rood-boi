@@ -1372,17 +1372,77 @@ static void minimap_packets(const pc_hud_classic_cmd* c, int shadowed)
 void pc_mainmenu_render_row(vs_battle_menuItem_t* copy); /* 58EC.c */
 /* The map's rooms by MENU5's own draw (4D8.c) from a camera the command gives, into the items being made. */
 void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const int shift[3]);
+int vs_encode(const char* utf8, unsigned char* out, int cap, int* bad); /* (the menu charset) */
+/* The information box's words by the game's own routine (58EC.c vs_mainmenu_setInformationMessage: 96 glyph bytes, 0xE8 a new line, 0xE7 the end),
+ * set when they change (the box types them out again for each set). */
+void vs_mainmenu_setInformationMessage(char* message);
+static void information_message(const pc_hud_classic_cmd* c)
+{
+    static unsigned char last[96] HUD_HOST;
+    static unsigned seen HUD_HOST;
+    unsigned char glyphs[96], line[100];
+    char utf8[100];
+    int len = c->length < (int)sizeof utf8 - 1 ? c->length : (int)sizeof utf8 - 1, n = 0, at = 0;
+    memcpy(utf8, c->text, (size_t)len);
+    utf8[len] = 0;
+    memset(glyphs, 0xE7, sizeof glyphs);
+    for (char* part = utf8; at < 94 && part; ) {
+        char* next = strchr(part, '\n');
+        if (next)
+            *next = 0;
+        n = vs_encode(part, line, sizeof line, NULL) - 1;
+        for (int i = 0; i < n && at < 94; ++i)
+            glyphs[at++] = line[i];
+        part = next ? next + 1 : NULL;
+        if (part && at < 94)
+            glyphs[at++] = 0xE8;
+    }
+    /* (the box is set again when this call was not made in the last frames: the game's own words, or none, were there meanwhile) */
+    unsigned now = pc_vsync_count ? pc_vsync_count() : 0;
+    int fresh = now - seen > 2;
+    seen = now;
+    if (!fresh && memcmp(glyphs, last, sizeof last) == 0)
+        return;
+    memcpy(last, glyphs, sizeof last);
+    vs_mainmenu_setInformationMessage((char*)glyphs);
+}
+
 static void menu_row_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
     vs_battle_menuItem_t item;
     void* slot = vs_scratch.frontOt;
-    memcpy(&item, menu_row_item, sizeof item);
-    if (c->a & 1)
-        item.x = (short)c->x;
-    if (c->a & 2)
-        item.y = (short)c->y;
-    if (c->a & 4)
-        item.w = (u_char)c->w;
+    if (c->type == PC_HUD_CMD_MENU_ITEM) { /* d.menu_item: a row made from the fields (idle: its place is where it is drawn) */
+        unsigned char glyphs[100];
+        int n = 0;
+        memset(&item, 0, sizeof item);
+        if (c->text) {
+            char utf8[100];
+            int len = c->length < (int)sizeof utf8 - 1 ? c->length : (int)sizeof utf8 - 1;
+            memcpy(utf8, c->text, (size_t)len);
+            utf8[len] = 0;
+            n = vs_encode(utf8, glyphs, sizeof glyphs, NULL) - 1; /* (without its 0xE7) */
+            n = n < 0 ? 0 : n < (int)sizeof item.text - 1 ? n : (int)sizeof item.text - 1;
+        }
+        item.state = menuItemStateIdle;
+        item.x = (short)c->x, item.y = (short)c->y, item.w = (u_char)c->w, item.backgroundWidth = (u_char)c->h;
+        item.targetPosition0 = (short)c->x;
+        item.rowIcon = (u_char)c->a, item.material = (u_char)(c->a >> 8), item.selected = (u_char)(c->a >> 16),
+        item.gradientState = (u_char)(c->a >> 24);
+        item.fontColor = (u_char)c->b, item.invertGradient = (u_char)(c->b >> 8), item.isScrollable = (u_char)(c->b >> 16),
+        item.outsetIcon = (u_char)(c->b >> 24);
+        item.count = (u_short)c->c, item.max = (u_short)c->d;
+        item.unselectable = (u_char)c->color; /* (the dim words of an unavailable row: 58EC.c's glyph CLUT) */
+        memcpy(item.text, glyphs, (size_t)n);
+        item.text[n] = 0xFF; /* (a menu row's text ends in 0xFF) */
+    } else {
+        memcpy(&item, menu_row_item, sizeof item);
+        if (c->a & 1)
+            item.x = (short)c->x;
+        if (c->a & 2)
+            item.y = (short)c->y;
+        if (c->a & 4)
+            item.w = (u_char)c->w;
+    }
     if (shadowed) {
         vs_scratch.frontOt = &menu_shadow[2];
         menu_shadowed = 1;
@@ -2566,7 +2626,12 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
                 vs_battle_spriteColor(item, (int)(c->color & 0xFFFFFF), semi(c->alpha));
             break;
         }
+        case PC_HUD_CMD_INFORMATION:
+            if (!shadowed)
+                information_message(c);
+            break;
         case PC_HUD_CMD_MENU_ROW:
+        case PC_HUD_CMD_MENU_ITEM:
             menu_row_packets(c, shadowed);
             break;
         case PC_HUD_CMD_MINIMAP:

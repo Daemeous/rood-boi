@@ -30,6 +30,7 @@ import ui_items_smoke as items  # noqa: E402
 OPTION_COMMAND = 7
 VANILLA_ROWS = 9
 ROW = "plugin:rood.options/on_rood_storage"
+CRAFTING_ROW = "plugin:rood.options/on_rood_crafting"
 
 
 class Timeout(Exception):
@@ -107,7 +108,13 @@ def main():
                     break
                 press("down")
             press("circle")
-            return wait("page")
+            o = wait("page")
+            for _ in range(len(o["rows"])):  # (the page opens on its first row: Crafting, then Storage extras)
+                if o["focus_id"] == ROW:
+                    break
+                press("down")
+                o = wait("page")
+            return o
 
         def leave_options():
             press("cross")
@@ -127,6 +134,9 @@ def main():
         check(not any("rood_options" in i or "rood_classic" in i or "rood_hud" in i for i in ids),
               "the core plugins (rood.classic, rood.options, rood.hud) are not on the page")
         check(next(r for r in o["rows"] if r["id"] == ROW)["value"].lower() == "off", "its switch reads Off")
+        crafting = [r for r in o["rows"] if r["id"] == CRAFTING_ROW]
+        check(len(crafting) == 1 and crafting[0]["value"].lower() == "off",
+              f"crafting_listed: Options > Plugins lists Crafting, off ({crafting})")
         if args.out:
             game.run(20)
             game.present_screenshot(out / "plugins-page-off.png")

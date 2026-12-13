@@ -325,8 +325,13 @@ enum {
     PC_HUD_CMD_MAP_ROOMS, /* the map's rooms by MENU5's own draw (4D8.c pc_menu5_map_rooms) from a camera: a yaw, b pitch,
                            * c distance, x, y the screen pan (_geomOffsetX, Y), w, h, d the world shift (x, y, z) the vertices
                            * are put at past where they are now */
-    PC_HUD_CMD_MINIMAP /* the field's area map's rooms by the game's own draw (scene_submit.zig pc_field_minimap_draw) from a yaw (a) and the
-                        * slide it has made (b): its shapes at ordering table slot 5, its markers at slot 4 */
+    PC_HUD_CMD_MINIMAP, /* the field's area map's rooms by the game's own draw (scene_submit.zig pc_field_minimap_draw) from a yaw (a) and the
+                         * slide it has made (b): its shapes at ordering table slot 5, its markers at slot 4 */
+    PC_HUD_CMD_INFORMATION, /* the information box's words by the game's own routine (vs_mainmenu_setInformationMessage), once a change: text (UTF-8,
+                             * the lines split by newlines) */
+    PC_HUD_CMD_MENU_ITEM /* a menu row by the game's own emit (58EC.c pc_mainmenu_render_row) on a row built from the fields: x, y, w, h its
+                          * background width, text the row's words (the menu charset), a rowIcon | material << 8 | selected << 16 | gradient << 24,
+                          * b fontColor | invertGradient << 8 | isScrollable << 16 | outsetIcon << 24, c count, d max */
 };
 
 typedef struct pc_hud_draw_run {

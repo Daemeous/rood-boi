@@ -44,6 +44,9 @@ struct Config {
     double load_budget_ms = 250;            /* a main chunk, a test step, an eval */
     long long load_budget_instructions = 50000000;
     double memory_mb = 32;                  /* each plugin's cap */
+    double gc_budget_ms = 1;                /* the host's collection of one plugin's heap, per frame (outside every handler) */
+    double gc_pause = 2;                    /* a cycle starts when a heap has grown to this many times its size after the last */
+    double gc_full_fraction = 0.75;         /* a heap this near its cap is collected in full, at once */
     int fault_limit = 5;                    /* this many faults ... */
     double fault_window_s = 10;             /* ... within this many seconds disable a plugin */
     double fault_cooldown_s = 20;           /* a shipped plugin disabled by faults loads again after this (0: never) */
@@ -81,6 +84,8 @@ enum BudgetKind { BUDGET_CALL, BUDGET_LOAD, BUDGET_TEST };
 struct Stats {
     unsigned long long calls = 0, faults = 0, kills = 0;
     double total_ms = 0, max_ms = 0;
+    double gc_total_ms = 0, gc_max_ms = 0; /* the host's own collection (collect_garbage), outside every handler */
+    unsigned long long gc_cycles = 0;
 };
 enum PluginState { PLUGIN_OFF, PLUGIN_LOADED, PLUGIN_FAILED, PLUGIN_DISABLED };
 
@@ -97,6 +102,8 @@ struct Manifest {
 };
 
 struct Plugin {
+    size_t gc_next = 0;       /* the heap size at which the host starts its next collection cycle */
+    bool gc_cycle = false;    /* a cycle is under way */
     Manifest manifest;
     std::string dir;          /* its folder ("pc/plugins/rood.example"); "" for a console sandbox */
     std::string data_dir;     /* its storage ("pc/user/plugin_data/rood.example"); "" for a console */
@@ -218,6 +225,7 @@ bool eval(Plugin* p, const std::string& code, std::vector<Value>* results, std::
 void fault(Plugin* p, const char* what, const std::string& message, bool killed, bool counted);
 bool on_game_thread(); /* the first caller's thread is the game's */
 int calls_in_progress();
+void count_call(int delta); /* a host call into a plugin that bypasses run() */
 /* Lua helpers: C functions wrapped so a C++ exception becomes a Lua error; a read-only view. */
 void push_cfunction(lua_State* L, lua_CFunction f);
 void set_cfunction(lua_State* L, int table, const char* name, lua_CFunction f);
@@ -357,6 +365,7 @@ void init();
 bool initialized();
 void tick();
 void frame(double dt);
+void collect_garbage(); /* the host's collection of every plugin heap (lua_limits.cpp); never inside a handler */
 struct Tunable {
     const char* key;   /* settings.cfg */
     const char* rpc;   /* RPC lua {action "budget"} */
@@ -392,6 +401,9 @@ void open_game_pause(lua_State* L, Plugin* p); /* adds pause, resume, paused to 
 void open_game_player(lua_State* L);
 /* ---- lua_api_menu_ext.cpp: rood.game.effect (the core's named effects a menu action may request) on the rood.game table on top ---- */
 void open_game_effects(lua_State* L);
+void open_game_screen(lua_State* L);
+/* Inside a menu action's run for the effects' gate (+1 / -1): RPC lua eval {acting: true} (tests run effects as an action would). */
+void effects_acting(int delta);
 
 /* ---- lua_api_hud.cpp ---- */
 /* The claims' draws of the live HUD elements into the command buffer (pc_hud_frame, then

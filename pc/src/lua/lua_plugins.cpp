@@ -765,6 +765,7 @@ void settle()
 {
     if (calls_in_progress() > 0)
         return;
+    collect_garbage();
     for (auto& up : all()) {
         Plugin* p = up.get();
         if (p->disable_reason.empty())
@@ -862,6 +863,12 @@ const std::vector<Tunable>& tunables()
         { "plugin_load_budget_instructions", "load_budget_instructions", "Load budget (instructions)", nullptr,
             &config.load_budget_instructions, nullptr, 1000, 1e12 },
         { "plugin_memory_mb", "memory_mb", "Memory per plugin (MB)", &config.memory_mb, nullptr, nullptr, 1, 4096 },
+        { "plugin_gc_budget_ms", "gc_budget_ms", "Collection per frame (ms)", &config.gc_budget_ms, nullptr, nullptr,
+            0.05, 100 },
+        { "plugin_gc_pause", "gc_pause", "Collection starts at heap growth (x)", &config.gc_pause, nullptr, nullptr,
+            1.1, 100 },
+        { "plugin_gc_full_fraction", "gc_full_fraction", "Full collection near the cap (fraction)",
+            &config.gc_full_fraction, nullptr, nullptr, 0.1, 0.99 },
         { "plugin_fault_limit", "fault_limit", "Faults before disabling", nullptr, nullptr, &config.fault_limit, 1,
             1000 },
         { "plugin_fault_window", "fault_window_s", "Fault window (s)", &config.fault_window_s, nullptr, nullptr, 0.1,

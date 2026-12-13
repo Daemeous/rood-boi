@@ -41,7 +41,7 @@
 ---@alias rood.EffectName "container.store_bag_item" | "container.store_loot_row"
 
 ---The kinds of `rood.registry` the core itself reads.
----@alias rood.RegistryKind "menu.page" | "menu.item_action" | "menu.loot_organize" | "menu.take_all_hook" | string
+---@alias rood.RegistryKind "menu.page" | "menu.item_action" | "menu.loot_organize" | "menu.take_all_hook" | "menu.workshop_screen" | string
 
 ---The plugin's own manifest and what it holds (read only).
 ---@class rood.Plugin
@@ -241,7 +241,7 @@ function rood.clock.real() end
 rood.registry = {}
 
 ---Register `data` under `kind` with an id in the plugin's namespace. Gone when the plugin unloads.
----Registers for `menu.page`, `menu.item_action`, `menu.loot_organize`, `menu.take_all_hook` are
+---Registers for `menu.page`, `menu.item_action`, `menu.loot_organize`, `menu.take_all_hook`, `menu.workshop_screen` are
 ---read by the menus; see `rood.MenuItemAction` and friends.
 ---@param kind rood.RegistryKind
 ---@param id string `<plugin id>/<name>`
@@ -692,6 +692,19 @@ function rood.menu.style(style) end
 ---Called for each row left, when the player says Yes.
 ---@field apply fun(row: rood.LootRow)
 
+---`menu.workshop_screen`: a screen that replaces Setup > Combine and the modern Workshop's Combine. Only the
+---first registered is honoured. `rood.game.effect.run` is allowed in all four functions.
+---@class rood.MenuWorkshopScreen
+---Once, when the screen opens. `look`: "classic" or "modern".
+---@field open? fun(look: "classic"|"modern")
+---Each pressed edge of the pad: "cross", "circle", "square", "up", "down", "left", "right", "l1", "r1", "l2", "r2",
+---"start", "select" (never "triangle": it closes the menu).
+---@field button? fun(name: string)
+---Every frame while open: "running" (or nil), "back" (to the Setup list / the Workshop's commands) or "classic" (the original Combine).
+---@field tick fun(): "running"|"back"|"classic"|nil
+---Once, whichever way the screen ends (back, classic, Triangle, the menu closing).
+---@field close? fun()
+
 ---@class rood.EffectArgs
 ---@field category rood.ItemCategory
 ---@field slot? integer For `container.store_bag_item`.
@@ -827,6 +840,13 @@ function rood.menu.style(style) end
 ---A gem: the shield it is set in.
 ---@field shield? integer
 ---@field equipped? boolean
+---A stored part or a template: the record as the game stores it (hex).
+---@field raw? string
+---Storage: the gems fetching it brings (a shield's, or a weapon-locked blade's weapon's).
+---@field stored_gems? integer
+---Storage, a weapon-locked blade: its weapon's grip as `grip_fits` takes it.
+---@field grip? { raw: string, gem_slots: integer }
+---@field template? boolean A stand-in from `rood.game.template`.
 ---@field where? "equipped" | "bag"
 ---@field slot? string The slot it is equipped on.
 ---@field quick? integer The quick-swap slot.
@@ -866,7 +886,7 @@ function rood.menu.style(style) end
 ---@field types string[]
 
 ---@class rood.CombineInput
----A part from the queries, or `{kind = "blade", record = 3}`.
+---A part from the queries (a part of `rood.game.storage()` or `rood.game.template()` by its `raw`), or `{kind = "blade", record = 3}`.
 ---@field kind string
 ---@field record integer
 
@@ -955,9 +975,79 @@ function rood.game.labels() end
 ---@return string? why
 function rood.game.combine(a, b) end
 
+---Whether a grip (a bag part or its record, or the `grip` of a stored weapon's blade) fits a blade given by its `raw` (a combine's `raw`, or a part of the storage): the
+---assemble check's rule, so a plan can tell before the blade exists. Nil when it cannot say.
+---@param grip rood.Part | integer
+---@param blade { raw: string }
+---@return boolean?
+function rood.game.grip_fits(grip, blade) end
+
+---A stand-in for an item the player does not own: the template `id` (the game's row: a blade's item id, a shield's or
+---armour's subId) in `material` 1..7, every stat zero, with its `raw`, record 0 and `template = true`. Give a copy of it
+---a `record` of your own (it is the stand-in's identity in `combine`: two of one record are refused) to combine it. Nil
+---when the game has no such template.
+---@param kind "blade" | "shield" | "armor"
+---@param id integer
+---@param material integer
+---@return rood.Part?
+function rood.game.template(kind, id, material) end
+
 ---Every combination the Combine screen allows here (empty outside a workshop).
 ---@return rood.CombineResult[]
 function rood.game.craftable() end
+
+---The resident container's blades, shields and armor (accessories are armor of kind `accessory`), in the store's order: parts with
+---`storage = true`, `where = "storage"`, `record` the store position, `category` the container's category (0..6), `category_name` the
+---game's word, `raw` the record as the game stores it (hex: what `combine` reads), for a weapon's blade `weapon` and `grip`
+---`{raw, gem_slots}`, and `stored_gems`. Nil and `"no_store"` when the game holds no container for the journey.
+---@return rood.Part[]?
+---@return string? why
+function rood.game.storage() end
+
+---@class rood.GameWorkshopScreen
+---The game's own pieces a `menu.workshop_screen` drives: its stat panels, category strip and sort list. All but `open` and `sorting` work
+---only inside the screen's `open`, `button` and `tick` while it is open. `kind` is `"blade"`, `"shield"` or `"armor"`; a record is a
+---part's hex `raw`.
+rood.game.workshop_screen = {}
+
+---Whether the screen is open (the game closes it when the menu is left any way, a reset to the title too).
+---@return boolean
+function rood.game.workshop_screen.open() end
+
+---The DP / PP gauges, class / affinity / type page and ORG / EQP numbers show that record; no arguments: zeroes them.
+---@param kind? "blade" | "shield" | "armor"
+---@param raw? string
+function rood.game.workshop_screen.stats(kind, raw) end
+
+---The Items screens' category strip slides in with that kind's icon lit; no arguments: out.
+---@param kind? "blade" | "shield" | "armor"
+function rood.game.workshop_screen.category(kind) end
+
+---The stat panels slide in or out.
+---@param on boolean
+function rood.game.workshop_screen.panels(on) end
+
+---Opens the bag's sort list for a kind with one row more after By name: the screen's own (`label` at most 25 glyphs, `help`). Returns whether it opened.
+---@param kind "blade" | "shield" | "armor"
+---@param label string
+---@param help string
+---@return boolean
+function rood.game.workshop_screen.sort_open(kind, label, help) end
+
+---Nil while the list is open; then false (left without a choice) or the criterion: the game's sort stat id, 57 By name, 1000 the screen's own row.
+---@return integer | false | nil
+function rood.game.workshop_screen.sort_poll() end
+
+---Whether the sort list is open.
+---@return boolean
+function rood.game.workshop_screen.sorting() end
+
+---The number the bag's sort orders that record by under that criterion (highest first).
+---@param kind "blade" | "shield" | "armor"
+---@param stat integer
+---@param raw string
+---@return integer
+function rood.game.workshop_screen.sort_value(kind, stat, raw) end
 
 ---@class rood.GameEffects
 ---Core effects a menu action may request. `check` only asks; `run` works only inside an

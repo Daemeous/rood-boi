@@ -6,6 +6,11 @@
 #include "build/assets/MENU/ITEMHELP.BIN.h"
 #include "gpu.h"
 #include "vs_string.h"
+#ifdef ROOD_PC
+#include "pc/src/ui/vs_encode.h"
+#include "pc/src/ui/name_sort.h"
+#include <string.h>
+#endif
 #include <libetc.h>
 #include <limits.h>
 #ifdef ROOD_PC
@@ -1092,6 +1097,25 @@ static void _sortEquipment(int itemCategory, int stat)
     }
 }
 
+/* The criteria of each category's sort list (ITEMHELP's sort stats), by item category. */
+static u_char weaponSortStats[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+    15, 16, 17, 18, 19, 20, 21, 22, 23 };
+static u_char bladeSortStats[] = { 0, 8, 9, 10, 24, 25, 26 };
+static u_char gripSortStats[] = { 1, 4, 5, 6, 7, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30,
+    31, 32, 33, 34, 35, 36, 37, 38, 39 };
+static u_char shieldSortStats[] = { 0, 1, 4, 5, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30,
+    31, 32, 33, 34, 35, 36, 37, 38, 39 };
+static u_char equipmentSortStats[] = { 8, 9, 10, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+    36, 37, 38, 39 };
+static u_char miscSortStats[] = { 0, 56 };
+
+static u_char sortStatSizes[] = { sizeof weaponSortStats, sizeof weaponSortStats,
+    sizeof bladeSortStats, sizeof gripSortStats, sizeof shieldSortStats,
+    sizeof equipmentSortStats, sizeof miscSortStats };
+
+static u_char* sortStats[] = { weaponSortStats, weaponSortStats, bladeSortStats,
+    gripSortStats, shieldSortStats, equipmentSortStats, miscSortStats };
+
 /**
  * Dispatches category-based sort.
  *
@@ -1100,24 +1124,6 @@ static void _sortEquipment(int itemCategory, int stat)
 static int _sortItems(int initItemCategory)
 {
     enum state { init, sort };
-
-    static u_char weaponSortStats[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-        15, 16, 17, 18, 19, 20, 21, 22, 23 };
-    static u_char bladeSortStats[] = { 0, 8, 9, 10, 24, 25, 26 };
-    static u_char gripSortStats[] = { 1, 4, 5, 6, 7, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30,
-        31, 32, 33, 34, 35, 36, 37, 38, 39 };
-    static u_char shieldSortStats[] = { 0, 1, 4, 5, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30,
-        31, 32, 33, 34, 35, 36, 37, 38, 39 };
-    static u_char equipmentSortStats[] = { 8, 9, 10, 27, 28, 29, 30, 31, 32, 33, 34, 35,
-        36, 37, 38, 39 };
-    static u_char miscSortStats[] = { 0, 56 };
-
-    static u_char sortStatSizes[] = { sizeof weaponSortStats, sizeof weaponSortStats,
-        sizeof bladeSortStats, sizeof gripSortStats, sizeof shieldSortStats,
-        sizeof equipmentSortStats, sizeof miscSortStats };
-
-    static u_char* sortStats[] = { weaponSortStats, weaponSortStats, bladeSortStats,
-        gripSortStats, shieldSortStats, equipmentSortStats, miscSortStats };
 
     static u_char state;
     static u_char itemCategory;
@@ -1208,6 +1214,115 @@ static int _sortItems(int initItemCategory)
 
     return 0;
 }
+
+#if defined(ROOD_PC) && defined(_ITEMMENU)
+/* The workshop screen's sort list (rood.game.workshop_screen.sort_*, pc/docs/Extensions.md): the sort list of the bag's blades,
+ * shields and armour as _sortItems sets it up (the same criteria, labels and descriptions, the same action list rows and
+ * input), one row more than the bag's: the screen's own key (its label and description from the plugin). The values to sort
+ * by are the sort's own (_getEquipmentStatValue, _getShieldStatValue), of a record given by its bytes. Kinds: 0 blade, 1 shield,
+ * 2 armour. */
+#define PC_CRAFT_SORT_OWN 1000
+#define PC_CRAFT_SORT_PENDING (-2)
+static int craftSortKind = -1;
+
+static int _craftSortCategory(int kind)
+{
+    static const int category[3] = { itemCategoryBlade, itemCategoryShield, itemCategoryArmor };
+    return category[kind];
+}
+
+int pc_craft_sort_open(int kind, const char* ownLabel, const char* ownHelp)
+{
+    static unsigned char label[32], help[100];
+    char* menuText[2 * 32];
+    int rowTypes[32];
+    int category, i;
+    u_char* stats;
+
+    if (kind < 0 || kind > 2 || craftSortKind >= 0)
+        return 0;
+    category = _craftSortCategory(kind);
+    stats = sortStats[category];
+    for (i = 0; i < sortStatSizes[category]; ++i) {
+        menuText[i * 2] = pc_item_help_text(stats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRange - 4);
+        menuText[i * 2 + 1] = pc_item_help_text(stats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4);
+        rowTypes[i] = 0;
+        pc_sort_stat_text(stats[i], &menuText[i * 2]);
+    }
+    pc_sort_name_text(&menuText[i * 2], &menuText[i * 2 + 1]);
+    rowTypes[i++] = 0;
+    vs_encode(ownLabel, label, 26, NULL);
+    vs_encode(ownHelp, help, 92, NULL);
+    menuText[i * 2] = (char*)label;
+    menuText[i * 2 + 1] = (char*)help;
+    rowTypes[i++] = 0;
+    vs_mainMenu_addMenuActions(i, category + actionMenuSort, menuText, rowTypes);
+    craftSortKind = kind;
+    return 1;
+}
+
+/* The list is dropped without a choice (the screen ended with it open: a faulting plugin, a reload, a reset); its rows are the caller's to clear. */
+void pc_craft_sort_cancel(void) { craftSortKind = -1; }
+
+/* One frame of the open list: PC_CRAFT_SORT_PENDING while it is open, -1 when it was left, else the criterion chosen (an
+ * ITEMHELP sort stat, PC_SORT_NAME, or PC_CRAFT_SORT_OWN: the screen's own row). */
+int pc_craft_sort_frame(void)
+{
+    int category, row;
+
+    if (craftSortKind < 0)
+        return -1;
+    vs_mainMenu_renderItemActionMenu();
+    row = vs_mainMenu_actionInputProcessed();
+    if (row + 1 == 0)
+        return PC_CRAFT_SORT_PENDING;
+    category = _craftSortCategory(craftSortKind);
+    craftSortKind = -1;
+    if (row < 0) {
+        vs_battle_playMenuLeaveSfx();
+        return -1;
+    }
+    vs_battle_playMenuSelectSfx();
+    if (row < sortStatSizes[category])
+        return sortStats[category][row];
+    return row == sortStatSizes[category] ? PC_SORT_NAME : PC_CRAFT_SORT_OWN;
+}
+
+/* The value a sort stat orders a record by (the game sorts highest first); 0 when the bytes are not a record of that kind. */
+int pc_craft_sort_value(int kind, int stat, const void* record, unsigned size)
+{
+    if (kind == 1) {
+        vs_main_inventoryShield shield;
+        vs_battle_uiShield ui;
+        memset(&shield, 0, sizeof shield);
+        if (size < sizeof shield.base)
+            return 0;
+        if (size < sizeof shield)
+            memcpy(&shield.base, record, sizeof shield.base);
+        else
+            memcpy(&shield, record, sizeof shield);
+        vs_battle_applyShield(&ui, &shield);
+        return _getShieldStatValue(stat, &ui);
+    } else if (kind == 0) {
+        vs_main_inventoryBlade blade;
+        vs_battle_uiEquipment ui;
+        if (size < sizeof blade)
+            return 0;
+        memcpy(&blade, record, sizeof blade);
+        vs_battle_copyInventoryBladeStats(&ui, &blade);
+        return _getEquipmentStatValue(stat, &ui);
+    } else if (kind == 2) {
+        vs_main_inventoryArmor armor;
+        vs_battle_uiEquipment ui;
+        if (size < sizeof armor)
+            return 0;
+        memcpy(&armor, record, sizeof armor);
+        vs_battle_copyInventoryArmorStats(&ui, &armor);
+        return _getEquipmentStatValue(stat, &ui);
+    }
+    return 0;
+}
+#endif
 
 #ifdef ROOD_PC
 /* PC_CLASSIC (classic_hook.h) around the amount's digits below, from the count: the site

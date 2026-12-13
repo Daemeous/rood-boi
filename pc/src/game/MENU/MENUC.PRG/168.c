@@ -20,6 +20,9 @@
 #include <memory.h>
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
+#include "pc/src/ui/workshop_screen.h"
+#define PC_CRAFT_SORT_PENDING (-2) /* items1.h */
+int pc_ui_equip_busy(void); /* ui/equip_bridge.c: the worn weapon's or shield's models reload */
 #endif
 
 /**
@@ -4269,6 +4272,86 @@ static int _combineTopMenu(int arg0)
     return 0;
 }
 
+#ifdef ROOD_PC
+static char _screenExit; /* state 12: how the plugin's screen is to end once no model reload runs: 1 Triangle, 2 back, 3 classic */
+static int _screenCategory; /* state 12: the item category icon lit in the strip (itemCategory + 1; 0: no strip) */
+static int _screenSorting; /* state 12: the game's sort list is open for the screen */
+static int _screenPanels; /* state 12: the stat panels (gauges, class / affinity / type page, ORG / EQP) are in */
+static int _screenSortResult = PC_CRAFT_SORT_PENDING; /* the criterion it ended with, until the plugin asks */
+
+extern int pc_craft_sort_open(int kind, const char* ownLabel, const char* ownHelp); /* MENU3, items1.h */
+extern int pc_craft_sort_frame(void);
+extern int pc_craft_sort_value(int kind, int stat, const void* record, unsigned size);
+extern void pc_craft_category_frame(int category);
+extern void pc_craft_category_reset(void);
+extern void pc_craft_sort_cancel(void);
+
+/* What rood.game.workshop_screen sets (lua_api_menu_ext.cpp): the stat panels' record (kind < 0: none), the lit category icon, the
+ * game's sort list and its answer. */
+void pc_menuc_screen_stats(int kind, const void* record, unsigned size)
+{
+    if (kind < 0 || !pc_mainMenu_setStatsFromRecord(kind, record, size)) {
+        vs_mainMenu_resetStats();
+        vs_mainMenu_setRangeRisk(0, 0, 0, 1);
+    }
+}
+
+void pc_menuc_screen_category(int category) { _screenCategory = category; }
+
+/* The stat panels in (the Combine title's own: _initMenuItem) or slid out (as the Equip screen leaves). */
+void pc_menuc_screen_panels(int on)
+{
+    if (on == _screenPanels)
+        return;
+    _screenPanels = on;
+    if (on) {
+        vs_mainMenu_drawClassAffinityType(3);
+        vs_mainMenu_renderDpPpBars(3);
+        vs_mainMenu_renderEquipStats(1);
+    } else {
+        vs_mainMenu_drawClassAffinityType(-1);
+        vs_mainMenu_renderEquipStats(2);
+        vs_mainMenu_renderDpPpBars(4);
+    }
+}
+
+int pc_menuc_screen_sort_open(int kind, const char* label, const char* help)
+{
+    if (_screenSorting || !pc_craft_sort_open(kind, label, help))
+        return 0;
+    _screenSorting = 1;
+    _screenSortResult = PC_CRAFT_SORT_PENDING;
+    pc_ws_buttons(0);
+    return 1;
+}
+
+/* PC_CRAFT_SORT_PENDING while the list is open (or none was), -1 when it was left, else the criterion; asked once. */
+int pc_menuc_screen_sort_poll(void)
+{
+    int r = _screenSortResult;
+    if (r != PC_CRAFT_SORT_PENDING)
+        _screenSortResult = PC_CRAFT_SORT_PENDING;
+    return r;
+}
+
+int pc_menuc_screen_sorting(void) { return _screenSorting; }
+
+int pc_menuc_screen_sort_value(int kind, int stat, const void* record, unsigned size)
+{
+    return pc_craft_sort_value(kind, stat, record, size);
+}
+
+/* 1 while the models of a step the plugin's screen ran reload: _loadObject runs until it ends (also past the frame the load
+ * queue drained, which its state 1 notices: the original's states 6 / 7 loop on it) */
+static int _screenLoading(void)
+{
+    if (pc_ui_equip_busy() == 0 && vs_battle_loadObjectDataState == 0) {
+        return 0;
+    }
+    return _loadObject(0) != 0 || pc_ui_equip_busy() != 0;
+}
+#endif
+
 int vs_menuC_exec(u_char* state)
 {
     static char vs_menu_setupFirstEntry;
@@ -4377,6 +4460,25 @@ int vs_menuC_exec(u_char* state)
                     *state = 8;
                     break;
                 case 5:
+#ifdef ROOD_PC
+                    if (pc_ws_screen_held()) { /* a plugin's workshop screen (ui/workshop_screen.h): state 12 */
+                        pc_ws_screen_close(); /* (one left open by a path that never closed it ends first: open() runs anew) */
+                        _screenExit = 0;
+                        vs_mainMenu_flyoutMenuRightAndHoistSelection(5, 1); /* the rows go, COMBINE stays a title */
+                        vs_mainMenu_clearMenuExcept(vs_mainMenu_menuItemIds_none); /* as a sub screen's list: the titles go too (the plugin draws its own) */
+                        /* the stat panels as the Combine title sets them (_initMenuItem, the combine's icon): the plugin sets what they show */
+                        _screenCategory = 0;
+                        _screenSorting = 0;
+                        pc_craft_sort_cancel(); /* (a list left open by the last screen is dropped: its rows went with the titles) */
+                        pc_craft_category_reset();
+                        vs_mainMenu_resetStats();
+                        vs_mainMenu_setRangeRisk(0, 0, 0, 1);
+                        _screenPanels = 0;
+                        pc_menuc_screen_panels(1);
+                        *state = 12;
+                        break;
+                    }
+#endif
                     _combineTopMenu(1);
                     *state = 9;
                     break;
@@ -4453,6 +4555,78 @@ int vs_menuC_exec(u_char* state)
             }
         }
         break;
+#ifdef ROOD_PC
+    case 12: /* a plugin's workshop screen; the plugin's effects may reload Ashley's models (as state 6 of the combines) */
+        if (_screenLoading()) {
+            /* a reload under way is finished first, as the original's states 6 / 7 do: an exit asked meanwhile waits for it */
+            if (vs_main_buttonsPressed.all & PADRup) {
+                _screenExit = 1;
+            }
+            break;
+        }
+        {
+            int sortedNow = 0; /* the frame the sort list ended: the press that ended it is its own, not the screen's */
+            if (_screenSorting) { /* the game's sort list, as the bag's: it has the pad until it ends */
+                int row = pc_craft_sort_frame();
+                if (row != PC_CRAFT_SORT_PENDING) {
+                    _screenSorting = 0;
+                    sortedNow = 1;
+                    _screenSortResult = row;
+                    vs_mainMenu_flyoutLeftExcept(40); /* its rows go, as after the bag's sort (items2.h) */
+                    vs_mainMenu_clearMenuExcept(vs_mainMenu_menuItemIds_none);
+                }
+            }
+            pc_craft_category_frame(_screenCategory);
+            if (_screenExit == 0) {
+                if (!_screenSorting && !sortedNow && (vs_main_buttonsPressed.all & PADRup)) { /* Triangle: the menu closes, as from the Combine top menu */
+                    _screenExit = 1;
+                } else {
+                    switch (pc_ws_screen_tick(PC_WS_LOOK_CLASSIC)) {
+                    case PC_WS_BACK:
+                        _screenExit = 2;
+                        break;
+                    case PC_WS_CLASSIC:
+                        _screenExit = 3;
+                        break;
+                    }
+                }
+            }
+            if (!_screenSorting) {
+                pc_ws_buttons(1);
+            }
+            if (_screenExit != 0 && _screenLoading() == 0) { /* (a step of that tick may have started a reload: wait) */
+                pc_ws_screen_close();
+                if (_screenSorting) {
+                    _screenSorting = 0;
+                    pc_craft_sort_cancel();
+                    vs_mainMenu_clearMenuExcept(vs_mainMenu_menuItemIds_none);
+                }
+                _screenCategory = 0;
+                pc_craft_category_reset(); /* (it leaves with the screen: the Items screens' own strip starts from nothing) */
+                pc_menuc_screen_panels(0);
+                switch (_screenExit) {
+                case 1:
+                    vs_battle_playMenuLeaveSfx();
+                    vs_mainMenu_clearMenuExcept(0);
+                    *state = 0xB;
+                    break;
+                case 2: /* the Combine top menu's own Cross: back to the Setup list on Combine */
+                    vs_battle_playMenuLeaveSfx();
+                    vs_mainMenu_clearMenuExcept(0);
+                    *state = 0xA;
+                    break;
+                case 3: /* Start: the original Combine, from the Setup list as the game reaches it (SETUP and COMBINE titles up) */
+                    _setMenuTitle(0, VS_MENU12_BIN_OFFSET_setup);
+                    _setMenuTitle(15, VS_MENU12_BIN_OFFSET_combine);
+                    _combineTopMenu(1);
+                    *state = 9;
+                    break;
+                }
+                _screenExit = 0;
+            }
+        }
+        break;
+#endif
     case 10:
         vs_mainMenu_initInformationBox();
         if (vs_mainmenu_ready() != 0) {
@@ -4460,6 +4634,9 @@ int vs_menuC_exec(u_char* state)
         }
         break;
     case 11:
+#ifdef ROOD_PC
+        pc_ws_screen_close(); /* the Setup screen is left: a plugin's workshop screen is closed whatever way it was left */
+#endif
         vs_battle_menuState.currentMenu = vs_battle_menuState.returnState;
         vs_battle_menuState.returnState = 1;
         vs_menu_frameworkActionRestrictions &= ~0x200;

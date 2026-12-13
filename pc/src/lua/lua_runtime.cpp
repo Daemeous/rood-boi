@@ -285,6 +285,7 @@ bool on_game_thread()
     return thread_id() == owner_thread;
 }
 int calls_in_progress() { return in_progress; }
+void count_call(int delta) { in_progress += delta; }
 
 void push_cfunction(lua_State* L, lua_CFunction f)
 {

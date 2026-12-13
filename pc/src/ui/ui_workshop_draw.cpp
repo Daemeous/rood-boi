@@ -600,6 +600,12 @@ void draw_workshop(const Frame& f, const ui::Theme& t, float top, float dt, bool
         anim.mode = v.mode, anim.flow = v.flow;
         return;
     }
+    if (v.mode == PC_UI_WS_PLUGIN) { // a plugin's screen (workshop_screen.h) draws itself over the tab: the tab's frame only
+        out.hint(PC_PROMPT_TRIANGLE, -1, "Exit menu", PC_UI_EXIT);
+        out.crumb = crumb + NEXT + LABELS[PC_UI_WSA_COMBINE];
+        anim.mode = v.mode, anim.flow = v.flow;
+        return;
+    }
     commands(f, t, x0, x0 + cmd_w, top, g, v, m);
     f.dl->AddLine(f.p(mx0 - 12, top), f.p(mx0 - 12, BOTTOM - 8), t.rule, f.s(1));
     float y = top;

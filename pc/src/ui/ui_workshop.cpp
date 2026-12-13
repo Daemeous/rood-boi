@@ -2,9 +2,17 @@
 // Pure state; the bridge (workshop_bridge.c) carries out the requests and
 // fills the snapshot, ui_workshop_draw.cpp draws it.
 #include "ui/ui_workshop.h"
+#include "ui/workshop_screen.h"
 #include <cstdio>
 #include <cstring>
 #include <string>
+
+// The game build links the plugin's workshop screen (workshop_screen.c); the UI probes do not: weak, so Combine is the original's there.
+extern "C" {
+int pc_ws_screen_held(void) __attribute__((weak));
+int pc_ws_screen_tick(int look) __attribute__((weak));
+void pc_ws_screen_close(void) __attribute__((weak));
+}
 
 namespace {
 
@@ -329,14 +337,22 @@ void leave_gems()
 }
 
 // ---- flow steps ----
+// A plugin's screen is closed whichever way the sub-tab leaves it (workshop_screen.h).
+void close_plugin()
+{
+    if (w.mode == PC_UI_WS_PLUGIN && pc_ws_screen_close)
+        pc_ws_screen_close();
+}
 void to_rows()
 {
+    close_plugin();
     w.mode = PC_UI_WS_ROWS;
     w.flow = -1;
     w.cursor = 0;
 }
 void to_target(int flow, bool keep_cursor)
 {
+    close_plugin();
     w.mode = PC_UI_WS_TARGET;
     w.flow = flow;
     if (!keep_cursor)
@@ -380,6 +396,17 @@ void command(int row)
     case PC_UI_WSA_REPAIR:
         w.flow = row;
         open_confirm(PC_UI_WSA_REPAIR, 1);
+        break;
+    case PC_UI_WSA_COMBINE:
+        if (pc_ws_screen_held && pc_ws_screen_held()) { // a plugin's screen (workshop_screen.h) replaces the Combine flow
+            if (pc_ws_screen_close)
+                pc_ws_screen_close(); // (one left open by a path that never closed it ends first: open() runs anew)
+            w.flow = row;
+            w.mode = PC_UI_WS_PLUGIN;
+            w.cursor = 0;
+            break;
+        }
+        to_target(row, false);
         break;
     default:
         to_target(row, false);
@@ -744,13 +771,29 @@ extern "C" void pc_ui_ws_leave(void)
     pc_ui_ws_reset();
 }
 extern "C" int pc_ui_ws_base(void) { return w.mode == PC_UI_WS_ROWS; }
-extern "C" int pc_ui_ws_takes_tabs(void) { return w.mode == PC_UI_WS_NAME; }
+extern "C" int pc_ui_ws_takes_tabs(void) { return w.mode == PC_UI_WS_NAME || w.mode == PC_UI_WS_PLUGIN; }
+
+// PLUGIN: one frame of the plugin's screen, which has the pad (L1 / R1 and the rest reach it, Cross too: back below)
+static void plugin_step()
+{
+    int r = pc_ws_screen_tick ? pc_ws_screen_tick(PC_WS_LOOK_MODERN) : PC_WS_BACK;
+    if (r == PC_WS_BACK) {
+        to_rows();
+        sound(0);
+    } else if (r == PC_WS_CLASSIC) {
+        to_target(PC_UI_WSA_COMBINE, false);
+    }
+}
 
 extern "C" int pc_ui_ws_back(void)
 {
     switch (w.mode) {
     case PC_UI_WS_ROWS:
         return 0;
+    case PC_UI_WS_PLUGIN: // Cross is the plugin's button, not a step back: its screen says when it ends
+        plugin_step();
+        clamp();
+        return 1;
     case PC_UI_WS_TARGET:
     case PC_UI_WS_ASSEMBLE:
         to_rows();
@@ -862,6 +905,9 @@ extern "C" void pc_ui_ws_tick(const pc_ui_input* in)
     }
     case PC_UI_WS_NAME:
         name_tick(in);
+        break;
+    case PC_UI_WS_PLUGIN:
+        plugin_step();
         break;
     case PC_UI_WS_CONFIRM:
         if (in->repeat & (PC_UI_UP | PC_UI_DOWN))
@@ -1179,7 +1225,7 @@ std::string esc(const char* s)
     }
     return o;
 }
-const char* const MODE_IDS[] = {"rows", "target", "assemble", "slots", "combine", "pick", "name", "confirm"};
+const char* const MODE_IDS[] = {"rows", "target", "assemble", "slots", "combine", "pick", "name", "confirm", "plugin"};
 const char* const FLOW_IDS[] = {"assemble", "gems", "disassemble", "rename", "repair", "combine"};
 const char* const PICK_IDS[] = {"blade", "grip", "gem", "combine"};
 const char* const LIST_IDS[] = {"weapons", "blades", "grips", "shields", "armor", "gems"};

@@ -961,6 +961,104 @@ int api_menu_row(lua_State* L)
     return 1;
 }
 
+// d.menu_item{x, y, w, text, icon, material, selected, gradient, color, invert, background, count, max, scroll, outset, unselectable}: classic only: a menu
+// row by the game's own emit (58EC.c pc_mainmenu_render_row, as d.menu_row) on a row made from these fields instead of a recorded one: the
+// row's window (teal or blue by its gradient and icon), its words (UTF-8, the menu charset: vs_encode, at most 31 glyphs), the item icon
+// (the game's row icon number) and material mark, the counts, at x, y idle. The fields are the game's vs_battle_menuItem_t's: w the window's
+// width (0..255), icon rowIcon, material, selected (true: the lit row), gradient gradientState, color fontColor, invert invertGradient,
+// background backgroundWidth, count and max the counts, scroll isScrollable (1 the up arrow, 2 the down arrow), outset outsetIcon, unselectable (true: the unavailable row, its words in the
+// game's dim blue-grey: what Setup shows outside a workshop; only with color 0); those left out are 0.
+int api_menu_item(lua_State* L)
+{
+    const char* fn = "rood.draw.menu_item";
+    luaL_checktype(L, 1, LUA_TTABLE);
+    // (a key the row does not have is an error: a misspelt field would otherwise be ignored without a word)
+    static const char* const keys[] = { "x", "y", "w", "text", "icon", "material", "selected", "gradient", "color", "invert",
+        "background", "count", "max", "scroll", "outset", "unselectable" };
+    for (lua_pushnil(L); lua_next(L, 1) != 0; lua_pop(L, 1)) {
+        const char* name = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : nullptr;
+        bool known = false;
+        for (const char* k : keys)
+            known = known || (name && std::strcmp(name, k) == 0);
+        if (!known)
+            return luaL_error(L, "%s: no field '%s' (x, y, w, text, icon, material, selected, gradient, color, invert, background, count, max, scroll, outset, unselectable)",
+                fn, name ? name : "?");
+    }
+    auto num = [&](const char* k, int lo, int hi) {
+        lua_getfield(L, 1, k);
+        int v = 0;
+        if (lua_isboolean(L, -1))
+            v = lua_toboolean(L, -1);
+        else if (!lua_isnil(L, -1)) {
+            if (!lua_isinteger(L, -1))
+                luaL_error(L, "%s: '%s' must be an integer", fn, k);
+            lua_Integer n = lua_tointeger(L, -1);
+            if (n < lo || n > hi)
+                luaL_error(L, "%s: '%s' %d is outside %d..%d", fn, k, (int)n, lo, hi);
+            v = (int)n;
+        }
+        lua_pop(L, 1);
+        return v;
+    };
+    lua_getfield(L, 1, "x");
+    float x = coordinate(L, -1, fn);
+    lua_pop(L, 1);
+    lua_getfield(L, 1, "y");
+    float y = coordinate(L, -1, fn);
+    lua_pop(L, 1);
+    int w = num("w", 0, 255), icon = num("icon", 0, 255), material = num("material", 0, 255), selected = num("selected", 0, 1);
+    int gradient = num("gradient", 0, 255), color = num("color", 0, 255), invert = num("invert", 0, 1), background = num("background", 0, 255);
+    int count = num("count", 0, 65535), max = num("max", 0, 65535), scroll = num("scroll", 0, 2), outset = num("outset", 0, 255);
+    int unselectable = num("unselectable", 0, 1);
+    lua_getfield(L, 1, "text");
+    size_t n = 0;
+    const char* utf8 = lua_isnil(L, -1) ? "" : luaL_checklstring(L, -1, &n);
+    if (n > 96)
+        n = 96; // (the row holds 31 glyphs: the bridge cuts what is encoded)
+    char words[97];
+    std::memcpy(words, utf8, n);
+    lua_pop(L, 1);
+    need_classic(L, fn);
+    pc_hud_classic_cmd* c = classic_arena_used + n + 1 <= sizeof classic_arena ? next_classic(PC_HUD_CMD_MENU_ITEM) : nullptr;
+    if (c) {
+        std::memcpy(classic_arena + classic_arena_used, words, n);
+        classic_arena[classic_arena_used + n] = 0;
+        c->text = classic_arena + classic_arena_used;
+        c->length = (int)n;
+        classic_arena_used += (unsigned)n + 1;
+        c->x = pixel(x), c->y = pixel(y), c->w = w, c->h = background;
+        c->a = icon | (material << 8) | (selected << 16) | (gradient << 24);
+        c->b = color | (invert << 8) | (scroll << 16) | (outset << 24);
+        c->c = count, c->d = max;
+        c->color = (unsigned)unselectable;
+    }
+    lua_pushboolean(L, c != nullptr);
+    return 1;
+}
+
+// d.information(text): classic only: the information box's words (the band under INFORMATION that every menu screen describes itself in) by the
+// game's own routine (vs_mainmenu_setInformationMessage), set when they change; `text` UTF-8, its lines split by "\n" (two lines, about 44
+// glyphs each; the rest is cut). Nothing is drawn by the plugin: the game's box types and shows them.
+int api_information(lua_State* L)
+{
+    const char* fn = "rood.draw.information";
+    size_t n;
+    const char* text = luaL_checklstring(L, 1, &n);
+    if (n > 96)
+        n = 96;
+    need_classic(L, fn);
+    pc_hud_classic_cmd* c = classic_arena_used + n + 1 <= sizeof classic_arena ? next_classic(PC_HUD_CMD_INFORMATION) : nullptr;
+    if (c) {
+        std::memcpy(classic_arena + classic_arena_used, text, n);
+        classic_arena[classic_arena_used + n] = 0;
+        c->text = classic_arena + classic_arena_used;
+        c->length = (int)n;
+        classic_arena_used += (unsigned)n + 1;
+    }
+    lua_pushboolean(L, c != nullptr);
+    return 1;
+}
+
 // d.map_rooms(yaw, pitch, distance, gx, gy[, dx, dy, dz]): classic only (map_rooms'): the map's rooms by MENU5's own draw (4D8.c) from this camera:
 // the yaw and pitch (game angles, 4096 a turn), the distance, the screen pan (gx, gy), and the world shift (dx, dy, dz) the room vertices are put
 // at past where they are now (the centring's steps between the two game frames, as the record's px, py, pz differ).
@@ -3102,6 +3200,8 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "sprite", api_sprite);
     set_cfunction(L, -1, "quad", api_quad);
     set_cfunction(L, -1, "menu_row", api_menu_row);
+    set_cfunction(L, -1, "menu_item", api_menu_item);
+    set_cfunction(L, -1, "information", api_information);
     set_cfunction(L, -1, "map_rooms", api_map_rooms);
     set_cfunction(L, -1, "minimap", api_minimap);
     set_cfunction(L, -1, "option_text", api_option_text);
@@ -3341,16 +3441,17 @@ int panels_pass(float width, float height)
     return command_used;
 }
 // The last classic panels' first commands, for RPC hud stats (classic_buffer is the HUD claims' by then).
+constexpr int PANEL_SNAPSHOT_MAX = 128; // (a Make screen draws about a hundred: the rows, the gauges, the panel)
 struct PanelSnapshot {
     int count;
-    pc_hud_classic_cmd cmd[16];
-    char text[16][96];
+    pc_hud_classic_cmd cmd[PANEL_SNAPSHOT_MAX];
+    char text[PANEL_SNAPSHOT_MAX][96];
 } panel_snapshot;
 void panel_remember(int index)
 {
     if (index == 0)
         panel_snapshot.count = 0;
-    for (int i = 0; i < classic_used && panel_snapshot.count < 16; ++i) {
+    for (int i = 0; i < classic_used && panel_snapshot.count < PANEL_SNAPSHOT_MAX; ++i) {
         pc_hud_classic_cmd& c = panel_snapshot.cmd[panel_snapshot.count];
         c = classic_buffer[i];
         if (c.text) {
@@ -3677,15 +3778,18 @@ std::string stats_json()
         pc_hud_panel_range(&panel_first, &panel_last);
     auto classic_json = [&](const pc_hud_classic_cmd* buffer, int used) {
     std::string classic_cmds;
-    for (int i = 0; i < used && i < 16; ++i) {
+    for (int i = 0; i < used && i < PANEL_SNAPSHOT_MAX; ++i) {
         const pc_hud_classic_cmd& c = buffer[i];
         classic_cmds += std::string(i ? "," : "") + "{\"type\":"
-            + q(CLASSIC_TYPES[c.type >= 0 && c.type <= PC_HUD_CMD_QUAD ? c.type : 0]) + ",\"x\":"
+            + q(c.type == PC_HUD_CMD_INFORMATION ? "information" : c.type == PC_HUD_CMD_MENU_ITEM ? "menu_item" : c.type == PC_HUD_CMD_MENU_ROW ? "menu_row" : c.type == PC_HUD_CMD_MENU_INT ? "menu_int"
+                : c.type == PC_HUD_CMD_STAT_BAR ? "stat_bar" : c.type == PC_HUD_CMD_FONT_TEXT ? "font_text"
+                : CLASSIC_TYPES[c.type >= 0 && c.type <= PC_HUD_CMD_QUAD ? c.type : 0]) + ",\"x\":"
             + std::to_string(c.x) + ",\"y\":" + std::to_string(c.y) + ",\"w\":" + std::to_string(c.w) + ",\"h\":"
             + std::to_string(c.h) + ",\"color\":" + std::to_string(c.color)
-            + (c.type == PC_HUD_CMD_TEXT || c.type == PC_HUD_CMD_TEXT_RAW
+            + (c.type == PC_HUD_CMD_TEXT || c.type == PC_HUD_CMD_TEXT_RAW || c.type == PC_HUD_CMD_MENU_ITEM || c.type == PC_HUD_CMD_INFORMATION
                     ? ",\"text\":" + q(std::string(c.text, (size_t)c.length)) + ",\"font\":" + q(FONTS[c.font])
                         + ",\"align\":" + std::to_string(c.align) + ",\"word\":" + std::to_string(c.a)
+                        + (c.type == PC_HUD_CMD_MENU_ITEM ? ",\"fields\":" + std::to_string(c.b) + ",\"unselectable\":" + std::to_string(c.color) : std::string()) // (colour, invert, scroll, outset)
                     : std::string())
             + "}";
     }

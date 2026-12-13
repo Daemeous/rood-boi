@@ -59,7 +59,8 @@ extern "C" {
 #endif
 
 enum { PC_UI_WS_ROWS, PC_UI_WS_TARGET, PC_UI_WS_ASSEMBLE, PC_UI_WS_SLOTS, PC_UI_WS_COMBINE, PC_UI_WS_PICK,
-       PC_UI_WS_NAME, PC_UI_WS_CONFIRM };
+       PC_UI_WS_NAME, PC_UI_WS_CONFIRM,
+       PC_UI_WS_PLUGIN }; /* a plugin's screen replaces Combine (workshop_screen.h): drawn by the plugin, the tab's frame only */
 /* What a PICK list fills. */
 enum { PC_UI_WSP_BLADE, PC_UI_WSP_GRIP, PC_UI_WSP_GEM, PC_UI_WSP_COMBINE };
 /* NAME's action row (the grid's row PC_UI_WS_GRID_ROWS): its columns */
