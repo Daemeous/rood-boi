@@ -5,6 +5,13 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
 const DialogueArrow = *const fn (c_int) callconv(.c) void;
+const LineAlign = *const fn (c_int) callconv(.c) void;
+
+/// Says to ui_text (ui_text.h pc_text_line_align) how the line being printed is set: PC_TEXT_ALIGN_CENTRE (2) where the text's
+/// justify code is on, PC_TEXT_ALIGN_LEFT (1) where not; 0 when this printer is done.
+fn lineAlign(how: c_int) void {
+    if (psx.weak(LineAlign, "pc_text_line_align")) |set| set(how);
+}
 
 /// orig: _printVariableWidthFont (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Draws up to `speed` characters of the box's text (the typewriter), handling page breaks, the continue arrow,
@@ -36,7 +43,9 @@ pub fn printVariableWidthFont(box_arg: ?*v.vs_battle_textBox) callconv(.c) void 
     var print_x: c_int = box.xIndent;
     var print_y: c_int = box.yIndent;
     psx.setBits(&box.flags.frame, "done", 0);
+    defer lineAlign(0);
     while (chars_remaining > 0) {
+        lineAlign(if (justify != 0) 2 else 1); // ui_text.h PC_TEXT_ALIGN_CENTRE, PC_TEXT_ALIGN_LEFT
         if (post_continuation != 0) {
             post_continuation -= 1;
         }

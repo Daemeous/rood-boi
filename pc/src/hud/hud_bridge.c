@@ -1990,6 +1990,7 @@ extern void pc_text_status_typeset(const void* first, const void* end, const pc_
     __attribute__((weak));
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
     __attribute__((weak));
+extern void pc_text_align_hint(int hint) __attribute__((weak)); /* ui_text.c: PC_TEXT_ALIGN_LEFT 1, CENTRE 2, RIGHT 3 */
 
 static int restyle HUD_HOST = 1; /* text reported to ui_text (not for the parity gate's shadow packets) */
 
@@ -2096,6 +2097,8 @@ static void text_packets(u_long* ot, const pc_hud_classic_cmd* c)
         for (i = 0, pen = x; i < n && pc_text_glyph && restyle; ++i) {
             u_int glyph = glyphs[i];
             int advance = glyph == MENU_SPACE ? 6 : glyph < 0xE7 ? vs_battle_characterWidths[glyph] : 0;
+            if (&pc_text_align_hint && (command[i] || glyph == MENU_SPACE)) /* the command's own alignment: left, centre, right */
+                pc_text_align_hint(align == 1 ? 2 : align == 2 ? 3 : 1);
             if (command[i])
                 pc_text_glyph((void* const*)&command[i], 1, (int)glyph, pen << 16, y << 16, (pen + advance) << 16,
                     advance);
@@ -2352,18 +2355,19 @@ static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
  * (its table, colour style, brightness) and the place; a classic draw sets them again by the same printer, in the
  * element's box (text_box_id), its font state set for each and given back after. */
 #define BOX_GLYPHS 512
-static int text_glyphs[BOX_GLYPHS][6] __attribute__((section(".data.rood_host"))); /* (host capture state: the claim and the game record it alike, and the state proofs compare the game's memory) */
+static int text_glyphs[BOX_GLYPHS][7] __attribute__((section(".data.rood_host"))); /* (host capture state: the claim and the game record it alike, and the state proofs compare the game's memory) */
 extern char vs_battle_fontBank, vs_render_fontPaletteStyle;
 extern int _fontBrightness;
 int vs_battle_printVariableWidthFontChar(u_int glyphId, int x, int y, u_long* ot); /* 5BF94.c */
 void pc_classic_text_begin(void) { text_recording = 1, text_glyph_count = 0; }
+extern int pc_text_line_align_now(void) __attribute__((weak));
 void pc_classic_text_char(int glyph, int x, int y)
 {
     int* g;
     if (!text_recording || text_glyph_count >= BOX_GLYPHS)
         return;
     g = text_glyphs[text_glyph_count++];
-    g[0] = glyph, g[1] = vs_battle_fontBank, g[2] = vs_render_fontPaletteStyle, g[3] = x, g[4] = y, g[5] = _fontBrightness;
+    g[0] = glyph, g[1] = vs_battle_fontBank, g[2] = vs_render_fontPaletteStyle, g[3] = x, g[4] = y, g[5] = _fontBrightness, g[6] = &pc_text_line_align_now ? pc_text_line_align_now() : 0;
 }
 int pc_classic_text_muted(void) { return shadowing && !phase_list; } /* (the parity gate's copies: not ui_text's; a phase list's text is, so it is set as a string like the tick's) */
 int pc_hud_box_text_glyphs(const int** out)
@@ -2378,7 +2382,11 @@ static void char_packets(const pc_hud_classic_cmd* c, int shadowed)
     if (shadowed)
         box_shadow_id = text_box_id;
     vs_battle_fontBank = (char)c->b, vs_render_fontPaletteStyle = (char)c->c, _fontBrightness = c->d;
+    if (&pc_text_align_hint) /* its line's alignment as the printer said it (ui_text.h PC_TEXT_ALIGN_*; 0: nothing said) */
+        pc_text_align_hint(c->align);
     vs_battle_printVariableWidthFontChar((u_int)c->a, c->x, c->y, (shadowed ? box_shadow : vs_menu_activeTextBoxOrderingTable) + text_box_id * 4);
+    if (&pc_text_align_hint)
+        pc_text_align_hint(0); /* (a hint no glyph took, as in a muted shadow's copy, is not the next one's) */
     vs_battle_fontBank = table, vs_render_fontPaletteStyle = style, _fontBrightness = brightness;
 }
 

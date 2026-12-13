@@ -1036,6 +1036,7 @@ void pc_dialogue_arrow(int frame)
         dialogue_arrow = frame;
 }
 
+extern int pc_text_line_align_now(void) __attribute__((weak)); /* ui_text.c: how the printer at work says it sets its line */
 void pc_dialogue_glyph(int code, int bank, int style, unsigned brightness,
     int x, int y, int advance, int scale)
 {
@@ -1045,7 +1046,8 @@ void pc_dialogue_glyph(int code, int bank, int style, unsigned brightness,
     if (run->text.count < PC_UI_DIALOGUE_GLYPHS) {
         run->text.glyph[run->text.count++] = (pc_ui_dialogue_glyph){
             .code = code, .bank = bank, .style = style, .brightness = brightness,
-            .x = x, .y = y, .advance = advance, .scale = scale, .arrow = dialogue_arrow
+            .x = x, .y = y, .advance = advance, .scale = scale, .arrow = dialogue_arrow,
+            .align = (signed char)(&pc_text_line_align_now ? pc_text_line_align_now() : 0)
         };
     } else {
         run->text.count = 0;

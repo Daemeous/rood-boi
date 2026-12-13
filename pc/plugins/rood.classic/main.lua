@@ -1011,13 +1011,13 @@ M.draw.text_band = function(e, d)
   d.band(e.box, band)
 end
 
--- box_text: e.glyphs, 6 integers a glyph (code, font table, style, x, y, brightness) in the order the printer set
+-- box_text: e.glyphs, 7 integers a glyph (code, font table, style, x, y, brightness, align: how the printer set its line) in the order the printer set
 -- them; each links at the head of the box's entry, so the commands go last glyph first.
 M.draw.box_text = function(e, d)
   local p, g = look.box_text.place, e.glyphs
   d.anchor(anch(p.anchor, e.edge)) -- (a menu's information box holds the left edge: "edges" takes the record's)
-  for i = #g - 5, 1, -6 do
-    d.char(g[i], g[i + 3] + p.dx, g[i + 4] + p.dy, g[i + 1], g[i + 2], g[i + 5])
+  for i = #g - 6, 1, -7 do
+    d.char(g[i], g[i + 3] + p.dx, g[i + 4] + p.dy, g[i + 1], g[i + 2], g[i + 5], g[i + 6])
   end
 end
 

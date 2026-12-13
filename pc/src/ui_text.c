@@ -1557,12 +1557,15 @@ typedef struct {
     int glyph, strip;  /* glyph index (0-377); strip: its row (-1: the whole cell) */
     int x, y;          /* the packet's position (pixels before the drawing offset; a strip's first row) */
     float advance;     /* texels */
+    int align;         /* the printer's word on its string's alignment (PC_TEXT_ALIGN_*; 0: none) */
 } text_call;
 static text_call calls[CALL_SLOTS];
 static struct {
     int valid, y, next_x;
     unsigned string;
 } pen;
+static int align_hint;  /* pc_text_align_hint: for the next glyph reported */
+static int line_align;  /* pc_text_line_align: for every glyph reported while a printer sets its line */
 static unsigned string_serial;
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 /* ROOD_TEST_VSYNC_STRIDE=n (tests): the clock this file's ages read advances n at a time, as one that ran on between a slow frame's draws would
@@ -1633,6 +1636,8 @@ static void glyph_now(void* const* commands, int count, int glyph, int x, int y,
     /* One string: on the line the previous character was set on, where it
      * left the pen (a space or two of offset, 0xFA, allowed either way). */
     int d = x - pen.next_x;
+    const int hint = align_hint ? align_hint : line_align;
+    align_hint = 0;
     if (!pen.valid || y != pen.y || d < -(3 << 16) || d > (30 << 16))
         pen.string = ++string_serial ? string_serial : ++string_serial;
     pen.valid = 1, pen.y = y, pen.next_x = next_x;
@@ -1644,7 +1649,23 @@ static void glyph_now(void* const* commands, int count, int glyph, int x, int y,
         c->glyph = glyph, c->strip = count > 1 ? i : -1;
         c->x = x >> 16, c->y = y >> 16;
         c->advance = (float)advance;
+        c->align = hint;
     }
+}
+
+void pc_text_align_hint(int hint)
+{
+    align_hint = hint;
+}
+
+void pc_text_line_align(int align)
+{
+    line_align = align;
+}
+
+int pc_text_line_align_now(void)
+{
+    return line_align;
 }
 
 void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
@@ -1664,7 +1685,7 @@ int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info)
     int row = c->strip < 0 ? 0 : c->strip;
     if (x != c->x || y != c->y + row || u != c->glyph % 21 * 12 || v != c->glyph / 21 * 12 + row)
         return 0; /* another packet at that address since */
-    info->string = c->string, info->advance = c->advance;
+    info->string = c->string, info->advance = c->advance, info->align = c->align;
     return 1;
 }
 
@@ -1769,6 +1790,7 @@ typedef struct {
     unsigned phase;    /* its phase list (pc_ui_text_piece_info.phase) */
     unsigned run;      /* its segment's number in the layout call (the line's first glyph's place in the order, and seg; 0: none): pc_ui_text_quad.run */
     int column;        /* it starts a column of a list (mark_columns): a segment starts here */
+    int told;          /* what its printer said of its string's alignment (PC_TEXT_ALIGN_*; 0: nothing) */
     int boxed, align;  /* its string's box was found (box: x0, y0, x1, y1), and its alignment (ALIGN_*) */
     float box[4], room[2]; /* ... and the room it was set in (screen pixels, left and right limit of its ink) */
 } run_glyph;
@@ -1786,7 +1808,7 @@ typedef struct {
     float advance;         /* the printer's advance (texels) */
     unsigned string;       /* the printer's string */
     float ink[4];          /* its ink (screen) */
-    int boxed, align;      /* its string's box found, its alignment (ALIGN_*) */
+    int boxed, align, told; /* its string's box found, its alignment (ALIGN_*), what its printer said of it (PC_TEXT_ALIGN_*) */
     float box[4], room[2]; /* the box (screen), the limits its string's ink was set within */
     float pen, quad_x;     /* laid out: the pen and the image's left edge on screen */
     text_image image;
@@ -2127,6 +2149,11 @@ static float fit_string(run_glyph* const* line, int n, int a, int b, float slant
         right = fminf(right, fmaxf(q->x + q->m.ink[0] * q->k - gap, o1));
     }
     int align = force;
+    /* A printer that knows its string's alignment says so (pc_text_align_hint): the game's own mark (the text boxes' justify code, a
+     * plugin's align), not the string's gaps to its box, which a left-aligned line as wide as the box shows as equal. */
+    const int told = first->told;
+    if (align < 0 && told >= PC_TEXT_ALIGN_LEFT && told <= PC_TEXT_ALIGN_RIGHT)
+        align = told - PC_TEXT_ALIGN_LEFT;
     if (align < 0) {
         align = ALIGN_LEFT;
         if (boxed) {
@@ -2299,7 +2326,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             memset(r, 0, sizeof *r);
             r->ok = metrics(view, p->tpage, p->clut, g.box_u, g.box_v, 12, &r->m);
             r->x = p->x, r->top = top, r->k = p->k, r->tpage = p->tpage, r->clut = p->clut, r->phase = p->phase;
-            r->string = p->string, r->advance = p->advance;
+            r->string = p->string, r->advance = p->advance, r->told = p->align;
             r->m.g = g; /* (identity even when the metrics failed) */
             memcpy(r->clip, p->clip, sizeof r->clip);
             r->image = -1;
@@ -2307,6 +2334,8 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
         }
         if (run[found].string != p->string)
             run[found].string = 0; /* its pieces disagree: glyph by glyph */
+        if (run[found].told != p->align)
+            run[found].told = 0;
         last = found;
         of_piece[i] = found;
     }
@@ -2382,7 +2411,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
                 e->x = r->x + at, e->top = r->top, e->k = k, e->advance = r->advance, e->string = r->string;
                 e->ink[0] = r->x + at + m->ink[0] * k, e->ink[1] = r->top + m->ink[1] * k;
                 e->ink[2] = r->x + at + m->ink[2] * k, e->ink[3] = r->top + m->ink[3] * k;
-                e->boxed = r->boxed, e->align = r->align;
+                e->boxed = r->boxed, e->align = r->align, e->told = r->told;
                 for (int c = 0; c < 4; c++)
                     e->box[c] = r->box[c] + (c % 2 ? 0.0f : at);
                 for (int c = 0; c < 2; c++)
@@ -3004,9 +3033,9 @@ int pc_ui_text_lines_json(char* out, int size)
         const glyph_field* f = field(e->image.style, e->image.drawn);
         used += snprintf(out + used, (size_t)(size - used),
             "{\"c\":%u,\"seg\":%d,\"str\":%u,\"x\":%.3f,\"advance\":%g,\"ink\":[%.3f,%.3f,%.3f,%.3f],\"pen\":%.3f,"
-            "\"align\":\"%s\",\"box\":[%.3f,%.3f,%.3f,%.3f],\"room\":[%.3f,%.3f],\"left\":%.3f,\"rows\":[",
+            "\"align\":\"%s\",\"told\":%d,\"box\":[%.3f,%.3f,%.3f,%.3f],\"room\":[%.3f,%.3f],\"left\":%.3f,\"rows\":[",
             e->codepoint, e->segment, e->string, e->x, (double)e->advance, e->ink[0], e->ink[1], e->ink[2], e->ink[3], e->pen,
-            align_names[e->align], e->boxed ? e->box[0] : 0.0f, e->boxed ? e->box[1] : 0.0f, e->boxed ? e->box[2] : 0.0f,
+            align_names[e->align], e->told, e->boxed ? e->box[0] : 0.0f, e->boxed ? e->box[1] : 0.0f, e->boxed ? e->box[2] : 0.0f,
             e->boxed ? e->box[3] : 0.0f, e->room[0], e->room[1], e->quad_x);
         int first = 1;
         for (int row = 0; f && row < e->image.h * 2 && used < size - 128; row++) {

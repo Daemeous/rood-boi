@@ -52,6 +52,7 @@ typedef struct {
     unsigned brightness;
     short code, bank, style, advance;
     signed char arrow;
+    signed char align; /* what the printer said of the glyph's line (ui_text.h PC_TEXT_ALIGN_*; 0: nothing) */
 } pc_ui_dialogue_glyph;
 
 typedef struct {

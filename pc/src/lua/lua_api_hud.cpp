@@ -883,21 +883,24 @@ int api_band(lua_State* L)
     return 1;
 }
 
-// d.char(code, x, y, font, style, brightness): classic only, box_text's: one glyph of the text boxes' font set by
+// d.char(code, x, y, font, style, brightness[, align]): classic only, box_text's: one glyph of the text boxes' font set by
 // the game's printer (vs_battle_printVariableWidthFontChar) in the element's box: code as the printer takes it, font
-// its table (0, 1), style its colour style (0..7), brightness its sprites' (0x80 full, 0x180 half blended).
+// its table (0, 1), style its colour style (0..7), brightness its sprites' (0x80 full, 0x180 half blended), align how the printer set
+// the glyph's line (box_text's 7th integer: ui_text's PC_TEXT_ALIGN_*, 0 nothing said, 1 left, 2 centre, 3 right).
+
 int api_char(lua_State* L)
 {
     const char* fn = "rood.draw.char";
     lua_Integer code = luaL_checkinteger(L, 1);
     float x = coordinate(L, 2, fn), y = coordinate(L, 3, fn);
-    lua_Integer table = luaL_checkinteger(L, 4), style = luaL_checkinteger(L, 5), brightness = luaL_checkinteger(L, 6);
-    if (code < 0 || code > 0xFF || table < 0 || table > 1 || style < 0 || style > 7 || brightness < 0 || brightness > 0x1FF)
-        return luaL_error(L, "%s: code 0..255, font 0 or 1, style 0..7, brightness 0..0x1FF", fn);
+    lua_Integer table = luaL_checkinteger(L, 4), style = luaL_checkinteger(L, 5), brightness = luaL_checkinteger(L, 6),
+                align = luaL_optinteger(L, 7, 0);
+    if (code < 0 || code > 0xFF || table < 0 || table > 1 || style < 0 || style > 7 || brightness < 0 || brightness > 0x1FF || align < 0 || align > 3)
+        return luaL_error(L, "%s: code 0..255, font 0 or 1, style 0..7, brightness 0..0x1FF, align 0..3", fn);
     need_classic(L, fn);
     pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_CHAR);
     if (k)
-        k->x = pixel(x), k->y = pixel(y), k->a = (int)code, k->b = (int)table, k->c = (int)style, k->d = (int)brightness;
+        k->x = pixel(x), k->y = pixel(y), k->a = (int)code, k->b = (int)table, k->c = (int)style, k->d = (int)brightness, k->align = (int)align;
     lua_pushboolean(L, k != nullptr);
     return 1;
 }
@@ -2653,7 +2656,7 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         set_nil(L, "drawer");
         set_nil(L, "clut");
     }
-    if (k == PC_HUD_BOX_TEXT) { // the glyphs _printVariableWidthFont set: 6 integers each, one table reused
+    if (k == PC_HUD_BOX_TEXT) { // the glyphs _printVariableWidthFont set: 7 integers each, one table reused
         const int* g = nullptr;
         int n = pc_hud_box_text_glyphs ? pc_hud_box_text_glyphs(&g) : 0;
         set_int(L, "box", f.box_id);
@@ -2666,16 +2669,16 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         lua_getfield(L, -1, "glyphs");
         if (!lua_istable(L, -1)) {
             lua_pop(L, 1);
-            lua_createtable(L, n * 6, 0);
+            lua_createtable(L, n * 7, 0);
             lua_pushvalue(L, -1);
             lua_setfield(L, -3, "glyphs");
         }
         lua_Integer had = (lua_Integer)lua_rawlen(L, -1);
-        for (int i = 0; i < n * 6; ++i) {
+        for (int i = 0; i < n * 7; ++i) {
             lua_pushinteger(L, g[i]);
             lua_rawseti(L, -2, i + 1);
         }
-        for (lua_Integer i = n * 6 + 1; i <= had; ++i) {
+        for (lua_Integer i = n * 7 + 1; i <= had; ++i) {
             lua_pushnil(L);
             lua_rawseti(L, -2, i);
         }

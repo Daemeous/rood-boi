@@ -128,6 +128,7 @@ typedef struct {
     unsigned string;   /* the printer's string it belongs to (pc_text_glyph; 0: unknown, drawn glyph by glyph) */
     float advance;     /* the printer's advance after it (texels) */
     unsigned phase;    /* the phase list it belongs to (draw_items.h: phase | phases << 8; 0: the tick's): a list is laid out apart from the others and from the tick's */
+    int align;         /* what the printer said of its string's alignment (pc_text_align_hint; PC_TEXT_ALIGN_*, 0: nothing) */
 } pc_ui_text_piece_info;
 
 /* The game's text printers (src/, ROOD_PC: vs_battle_printVariableWidthFontChar,
@@ -139,6 +140,15 @@ typedef struct {
  * previous one left the pen (or a few spaces on), are one string: line layout
  * sets a string's glyphs together and only glyphs a printer reported. */
 void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance);
+/* A printer that knows how its string is aligned says so just before reporting the string's glyphs (each one: the hint is for the next
+ * glyph only): PC_TEXT_ALIGN_LEFT, _CENTRE or _RIGHT, as the game set it (_printVariableWidthFont: the justify code is centre, any other
+ * line left). Without one, line layout reads the alignment off the string's place in its box. */
+enum { PC_TEXT_ALIGN_NONE = 0, PC_TEXT_ALIGN_LEFT = 1, PC_TEXT_ALIGN_CENTRE = 2, PC_TEXT_ALIGN_RIGHT = 3 };
+void pc_text_align_hint(int hint);
+/* The same for every glyph reported until it is called again with 0: a printer that sets a whole line (_printVariableWidthFont, by its
+ * justify code) says so once; pc_text_line_align_now is what it said (0: nothing). */
+void pc_text_line_align(int align);
+int pc_text_line_align_now(void);
 /* The string of the sprite whose command word is at `command` (gpu_hw.c, as
  * a piece is buffered): info->string and info->advance; 0 when no printer
  * reported it. */

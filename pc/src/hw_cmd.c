@@ -54,7 +54,7 @@ extern void pc_hw_frame_menu_model(int);
 extern void pc_hw_ui_position(uint64_t order);
 extern void pc_hw_frame_ui(const pc_ui_record*, int);
 extern void pc_hw_set_suppress(int);
-extern void pc_hw_set_call(unsigned, float);
+extern void pc_hw_set_call(unsigned, float, int);
 #include "view.h"
 extern __thread int pc_present_inside;
 extern void pc_hw_native_marker(unsigned, int, int, const int*, unsigned, int) __attribute__((weak));
@@ -553,6 +553,7 @@ typedef struct {
     const void* command;
     int immediate;
     int marked, area[4]; /* the producer marked `area` stale (the renderer marks its own set when it applies the record) */
+    int align;       /* what the printer said of its string's alignment (ui_text.h PC_TEXT_ALIGN_*), carried with the string below */
     unsigned string; /* the printer's string and advance the packet belongs to, read where the walk is (the call table is the game's) */
     float advance;
 } rect_record;
@@ -575,7 +576,7 @@ void pc_hwc_rect(int x, int y, int w, int h, int u, int v, unsigned color, unsig
     {
         pc_ui_text_piece_info call = { 0 };
         if (pc_ui_text_piece_call(pc_gpu_command, &call))
-            r.string = call.string, r.advance = call.advance;
+            r.string = call.string, r.advance = call.advance, r.align = call.align;
     }
     memcpy(r.clip, clip4, sizeof r.clip);
     memcpy(record(C_RECT, sizeof r), &r, sizeof r);
@@ -1238,11 +1239,11 @@ static void apply_batch(batch* b)
             pc_gpu_command = q.command;
             int was_immediate = pc_gpu_immediate;
             pc_gpu_immediate = q.immediate;
-            pc_hw_set_call(q.string, q.advance);
+            pc_hw_set_call(q.string, q.advance, q.align);
             if (q.marked)
                 pc_hw_mark_drawn(q.area);
             pc_hw_rect(q.x, q.y, q.w, q.h, q.u, q.v, q.color, q.code, q.tpage, q.clut, q.window, q.clip, q.mask_set, q.mask_check);
-            pc_hw_set_call(0, -1.0f);
+            pc_hw_set_call(0, -1.0f, 0);
             pc_gpu_immediate = was_immediate;
             pc_gpu_command = was;
             at += 1 + (int)sizeof q;

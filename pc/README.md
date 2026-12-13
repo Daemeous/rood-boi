@@ -1878,7 +1878,12 @@ only where it would leave its box: the window or bar drawn under it
 smallest holding the game's ink and the cell's height), less
 `ui_text_box_margin`, and the strings beside it on its line; where no box is
 known it may reach `ui_text_unboxed_room` past the game's ink. The game's
-alignment holds on the new width: a string whose gaps to its box's sides are
+alignment holds on the new width. Where the printer knows it, it says so
+(`pc_text_align_hint`, `pc_text_line_align`: the text boxes' printer, by the
+justify code of the text, centre, else left; a plugin's `d.text` align, the
+classic claim's `d.char` align): a left-aligned line stays left whatever its
+width, even as wide as its box. Elsewhere it is read off the string's place in
+its box: a string whose gaps to its box's sides are
 equal (within `ui_text_align_tolerance`, and alone on its line in the box) stays
 centred, one at the box's right edge (`ui_text_align_edge`) ends where the game's
 ended, the rest start where the game's first ink starts. `ui_text_line_slack`
