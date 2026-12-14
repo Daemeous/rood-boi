@@ -800,6 +800,32 @@ def workshop_ok(g):
     return advance, 2.0
 
 
+def container_ok(g):
+    import classic_parity as cp
+    cp.storage_store(g)  # (from Store's list back to the top menu, where the OK pulses, and in again: the pictures before and after are still)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.call("input", buttons=["cross"], vsyncs=3)
+        first = shown = layout = None
+        for elapsed in range(160):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            mark = next((e for e in g.call("hud", action="list")["elements"]
+                         if e["kind"] == "ok_mark" and e["live"]), None)
+            if mark and first is None:
+                first, shown = max(0, before - 1), elapsed
+                layout = (mark["x"], mark["y"], g.call("ui_upscale")["display"][3])
+            if first is not None and elapsed - shown >= 64:  # (a whole pulse: 32 of the game's frames)
+                last = g.call("present_stats")["presents"] - origin
+                g.press("circle", vsyncs=3, settle=24)
+                g.run(185 - elapsed)
+                return first, last, *layout
+        raise RuntimeError("Storage's OK did not show")
+
+    return advance, 3.0
+
+
 # name: (checkpoint, route, minimum cadence)
 SCENES = {
     "title": ("title", title, 0.9),
@@ -842,6 +868,7 @@ SCENES = {
     "publisher_logo_out": ("publisher_fade", lambda g: boot_logo(g, "publisher_logo_out"), 0.9),
     "developer_logo_in": ("developer_fade", lambda g: boot_logo(g, "developer_logo_in"), 0.9),
     "workshop_ok": ("save_room", workshop_ok, 0.9),
+    "container_ok": ("save_room", container_ok, 0.9),
     "map_controls_in": ("save_room", lambda g: map_controls(g, False), 0.9),
     "map_controls_out": ("save_room", lambda g: map_controls(g, True), 0.9),
     "classic_map_hide": ("save_room", lambda g: classic_map_hide(g, True), 0.9),
@@ -887,6 +914,7 @@ PANELS = {"stat_page_in": (0.0, 0.196, 0.52, 0.25), "equip_stats_in": (0.73, 0.5
     "publisher_logo_out": (0.27, 83 / 224, 0.73, 138 / 224),
     "developer_logo_in": (0.30, 98 / 224, 0.70, 123 / 224),
     "workshop_ok": (0.54, 60 / 224, 0.61, 76 / 224),
+    "container_ok": (0.62, 66 / 224, 0.69, 76 / 224),
     "map_controls_in": (0.0, 15 / 240, 0.33, 79 / 240),
     "map_controls_out": (0.0, 15 / 240, 0.33, 79 / 240),
     "classic_map_hide": (0.0, 15 / 240, 0.33, 79 / 240),
@@ -913,7 +941,7 @@ MANUAL_EDGES = ("manual_top_edge", "manual_bottom_edge")
 CONTROL.update(dict.fromkeys(MANUAL_EDGES, "interp_ui_modern"))  # (the reader is a modern menu: its between-images are interp_ui_modern's)
 MODERN_PANELS = (*SYSTEM_CONFIRM, *MODERN_MAP, *MANUAL_EDGES, "data_load_out")
 SCREEN_ART = ("data_load_out", *LOGO_STAGES, "game_over_choices_in", "game_over_continue_out", "game_over_quit_out", "credits_background_in", "credits_skip_out",
-              "workshop_ok")
+              "workshop_ok", "container_ok")
 CONTROL.update(dict.fromkeys(SCREEN_ART, "interp_ui_fades"))
 CROPPED = {"info_band": (0.80, 0.60), "info_band_out": (0.80, 0.60)}      # (the part of the picture that holds the ramp alone: rows from, columns from, as fractions)
 OFF_AT_MOST = 0.6  # the control: a fade stepped at the game's frames changes on 0.2 to 0.5 of the image pairs at 144 Hz
@@ -1180,7 +1208,7 @@ def run_scene(scene, out, card, hz, pics):
             cols = slice(int(x + (right - paper_w) * k), int(x + (right - paper_w / 2) * k))
             top = edge_y if scene == "manual_top_edge" else edge_y - 16
             rows = slice(int(y + top * k), int(y + (top + 16) * k))
-        if scene == "workshop_ok":
+        if scene in ("workshop_ok", "container_ok"):
             tx, ty, display_height = layout
             k = h / 240
             ox = x + w - 320 * k  # (the word holds the menu's right edge in a wider view)

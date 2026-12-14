@@ -8766,7 +8766,7 @@ static const pc_ui_screen_art* screen_art_of(const recording* rec, int id)
     return NULL;
 }
 
-/* A word of the raw printer's small capitals (the Workshop's OK) as the typography sets the game's own (status_rect): each sprite drawn as itself for the
+/* A word of the raw printer's small capitals (the OK of the Workshop or Storage) as the typography sets the game's own (status_rect): each sprite drawn as itself for the
  * layout off (TEXT_TAG_GLYPH), then its glyph's image where the word is set (both layouts); 0 when the word is not set: the sprites are drawn plain. The
  * cells are in draw pixels, the string's last letter first; `origin` and `k` place them in the view. */
 static int screen_art_word(const pc_ui_screen_art* art, const pc_ui_cell* cells, float origin, float k, unsigned bgr)
@@ -8808,7 +8808,7 @@ static int screen_art_word(const pc_ui_screen_art* art, const pc_ui_cell* cells,
     return 1;
 }
 
-/* Screen art that fades by its colour (PC_UI_SCREEN_ART: the logos, the credits' backdrop, Game Over's choices, the Workshop's OK): the game's sprites at the
+/* Screen art that fades by its colour (PC_UI_SCREEN_ART: the logos, the credits' backdrop, Game Over's choices, the OKs of the Workshop and Storage): the game's sprites at the
  * grey level of the image's moment, on the line between the two game frames' published levels (screen_fade.h, as the fade layer: 0 at the older frame's, 1
  * at the newer's); an image at a game frame (a display at the game's rate) the shown frame's own level, the game's picture. In a wider view the sprites
  * hold the edge their items held, or compress about the middle, as the game's own 2D does (ui_anchor_origin). `time` is a replay's moment. */
