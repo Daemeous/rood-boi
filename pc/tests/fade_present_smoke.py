@@ -15,6 +15,8 @@ as the game steps it), the same inputs, a burst of the images through the fade; 
 - info_band, info_band_out: the information box's band opening with the Option list and closing with it (the box grows or shrinks from the screen's bottom, its feather's edge a fraction of a game
   line at each image: pc_info_box_emit) darkens the picture's bottom right on (nearly) every image pair too, with interp_ui_text 1 and 0 as the control;
 - dialogue_open, dialogue_close and their vector variants: the first dialogue box's paper changes area between the game's opening and closing markers;
+- title_items_in: the title menu's labels coming in (their light, then the chosen one's palette crossfade and outline), measured on the labels'
+  own pixels, with interp_ui_fades 1 and 0 (interp_ui_menus held at 0: the labels do not move);
 - title, on a 60 Hz simulated display (an image a vsync, nothing between): every image is the same with interp_ui_fades 1 and 0 (the picture at the
   game's frames is today's), but the one between in the two-vsync game frame the fade starts in.
 
@@ -619,6 +621,7 @@ def modern_data_load(g):
     return advance, 1.6
 
 
+TITLE_ITEMS = (782, 852, 870)  # (vsyncs from developer_end: the burst's start after the menu's panel is laid, the labels settled, the burst's end)
 LOGO_STAGES = {
     "publisher_logo_out": (None, 366, 435, 2.0),
     "developer_logo_in": (366, 410, 435, 1.2),
@@ -640,6 +643,21 @@ def boot_logo(g, scene):
         return 0, last
 
     return advance, length
+
+
+def title_items(g):
+    """The title menu's labels coming in: the three choices brighten by their light (eight levels a game frame of about five vsyncs), then the chosen
+    one's text crossfades its palette to the lit one and its outline lights and settles (a game frame of two vsyncs)."""
+    g.run(TITLE_ITEMS[0] - g.status()["vsync"])
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(TITLE_ITEMS[1] - g.status()["vsync"])
+        last = g.call("present_stats")["presents"] - origin
+        g.run(TITLE_ITEMS[2] - g.status()["vsync"])
+        return 0, last
+
+    return advance, 1.5
 
 
 def game_over_choices(g):
@@ -880,6 +898,7 @@ SCENES = {
     "manual_top_edge": ("save_room", lambda g: manual_edge(g, True), 0.85),  # (the glide's ease-out tail steps under the threshold)
     "manual_bottom_edge": ("save_room", lambda g: manual_edge(g, False), 0.9),
     "developer_logo_out": ("developer_end", lambda g: boot_logo(g, "developer_logo_out"), 0.9),
+    "title_items_in": ("developer_end", title_items, 0.9),
 }
 IDLE_MODEL = ("status_gauges_in",)  # (scenes that end on a character model playing its idle animation)
 WINDOWS = ("1440x1080", "1920x1080", "2520x1080", "1760x1216")  # (--windows: the four sizes; the first is 4:3, the others are widescreen)
@@ -926,6 +945,7 @@ PANELS = {"stat_page_in": (0.0, 0.196, 0.52, 0.25), "equip_stats_in": (0.73, 0.5
     "manual_top_edge": (0, 0, 0, 0),
     "manual_bottom_edge": (0, 0, 0, 0),
     "developer_logo_out": (0.30, 98 / 224, 0.70, 123 / 224),
+    "title_items_in": (176 / 512, 264 / 480, 336 / 512, 380 / 480),  # (of the title's 4:3 picture: the menu's patch, the copyright line under it left out)
 }
 CONTROL.update(dict.fromkeys(PANELS, "interp_ui_menus"))
 TARGETS = ("target_right_in", "target_right_out", "target_left_in", "target_left_out")
@@ -941,7 +961,7 @@ MANUAL_EDGES = ("manual_top_edge", "manual_bottom_edge")
 CONTROL.update(dict.fromkeys(MANUAL_EDGES, "interp_ui_modern"))  # (the reader is a modern menu: its between-images are interp_ui_modern's)
 MODERN_PANELS = (*SYSTEM_CONFIRM, *MODERN_MAP, *MANUAL_EDGES, "data_load_out")
 SCREEN_ART = ("data_load_out", *LOGO_STAGES, "game_over_choices_in", "game_over_continue_out", "game_over_quit_out", "credits_background_in", "credits_skip_out",
-              "workshop_ok", "container_ok")
+              "workshop_ok", "container_ok", "title_items_in")
 CONTROL.update(dict.fromkeys(SCREEN_ART, "interp_ui_fades"))
 CROPPED = {"info_band": (0.80, 0.60), "info_band_out": (0.80, 0.60)}      # (the part of the picture that holds the ramp alone: rows from, columns from, as fractions)
 OFF_AT_MOST = 0.6  # the control: a fade stepped at the game's frames changes on 0.2 to 0.5 of the image pairs at 144 Hz
@@ -976,7 +996,7 @@ def play(out, card, hz, scene, fades, interp=True):
                tag=f"fade_{scene}_{fades}_{int(hz)}_{window or 'default'}")
     try:
         g = r.g
-        if checkpoint != "first_bubble_saved" and scene not in LOGO_STAGES:
+        if checkpoint != "first_bubble_saved" and scene not in LOGO_STAGES and scene != "title_items_in":
             g.run(120 if checkpoint != "title" else 30)
         action, length = route(g)
         marker = None
@@ -1214,6 +1234,9 @@ def run_scene(scene, out, card, hz, pics):
             ox = x + w - 320 * k  # (the word holds the menu's right edge in a wider view)
             cols = slice(round(ox + (tx - 1) * k), round(ox + (tx + 18) * k))
             rows = slice(round(y + ty * h / display_height), round(y + (ty + 10) * h / display_height))
+        if scene == "title_items_in":
+            ox = x + (w - h * 4 / 3) / 2  # (the title's picture keeps 4:3 in the middle of a wider view)
+            cols = slice(round(ox + u0 * h * 4 / 3), round(ox + u1 * h * 4 / 3))
         if scene in MAP_CONTROLS:
             scale_y = h / layout[0]
             rows = slice(round(y + 16 * scale_y), round(y + 31 * scale_y))
@@ -1226,10 +1249,20 @@ def run_scene(scene, out, card, hz, pics):
             chrome_ink = change > 20
             if not check(chrome_ink.sum() > 40, f"{scene}: measured {chrome_ink.sum()} pixels in the Map tab strip"):
                 return
+        if scene == "title_items_in":
+            # The labels' own pixels (lit once they are in, against the backdrop before them): the mean of those alone, so a label's
+            # light a fraction of a level on is not lost in the backdrop around it.
+            change = np.abs(off[-1][rows, cols].astype(np.float32) - off[0][rows, cols]).max(axis=2)
+            chrome_ink = change > 20
+            if not check(chrome_ink.sum() > 400, f"{scene}: measured {chrome_ink.sum()} pixels of the labels"):
+                return
 
         def panel_frames(frames):
             for frame in frames[first:last]:
                 crop = frame[rows, cols]
+                if scene == "title_items_in":
+                    yield crop[chrome_ink]
+                    continue
                 if chrome_ink is not None:
                     crop = np.where(chrome_ink[..., None], crop, 0)
                 if scene in ("stat_page_in", "status_limbs_in", "status_limbs_out", "loot_capacities_in"):
@@ -1256,7 +1289,7 @@ def run_scene(scene, out, card, hz, pics):
         r_on, mean_on = PS.luma_series(list(panel_frames(on)), hz, step, spatial=spatial)
         # A held lane can advance in a single tick. Use the same visible
         # interval in both lanes while scoring the end row or highlight.
-        span = r_on.get("span") if scene in ("rename_highlight", *LIST_ENDS, *MODERN_MAP, *SYSTEM_CONFIRM) else None
+        span = r_on.get("span") if scene in ("rename_highlight", *LIST_ENDS, *MODERN_MAP, *SYSTEM_CONFIRM, "title_items_in") else None
         r_off, mean_off = PS.luma_series(list(panel_frames(off)), hz, step, spatial=spatial, span=span)
     else:
         r_on, mean_on = PS.luma_series(on, hz, step)

@@ -2682,6 +2682,12 @@ typedef struct {
 } menuItemState_t;
 
 static menuItemState_t _menuItemStates[10];
+/* Each label's text palette as the game last uploaded it (_setMenuItemClut), published with the label's pose. */
+static u_short _titleMenuClut[10][16];
+/* The labels' poses of the game frame drawn last and of the one before it, and when that frame's first field was drawn (vsyncs) and how long after
+ * the frame before's (publish_title_menu): kept whatever the settings, so the game's memory is the same with the present pass on or off. */
+static pc_ui_title_pose _titleMenuShown[PC_UI_TITLE_LABELS], _titleMenuBefore[PC_UI_TITLE_LABELS];
+static int _titleMenuFrameVsync, _titleMenuPeriod;
 
 static void _setMenuItemFadeIn(int menuItem, char pos)
 {
@@ -2736,6 +2742,8 @@ static void _copyTitleBgData(void)
         setRECT(&rect, 480, i + 384, 16, 1);
         pc_texture_upload(&rect, _menuItemTextClut);
     }
+    for (i = 0; i < 10; ++i)
+        memcpy(_titleMenuClut[i], _menuItemTextClut[0], sizeof _titleMenuClut[i]);
     setRECT(&rect, 480, 394, 16, 1);
     pc_texture_upload(&rect, _menuItemTextClut[2]);
     vs_main_freeHeap(data);
@@ -2761,6 +2769,7 @@ static void* _initMenu(int menuItem)
     for (i = 9; i >= 0; --i) {
         _menuItemStates[i].enabled = 0;
     }
+    memset(_titleMenuShown, 0, sizeof _titleMenuShown); /* (the menu comes in: its first frame has no pose before it) */
 
     _setMenuItemFadeIn(menuItem, 64);
     _setMenuItemFadeIn((menuItem + 1) & 3, 96);
@@ -2911,9 +2920,8 @@ static void _setMenuItemClut(int menuItem, int textBlendFactor, int clut0, int c
     }
     setRECT(&rect, 480, menuItem + 384, 16, 1);
     pc_texture_upload(&rect, clut);
+    memcpy(_titleMenuClut[menuItem], clut, sizeof clut);
 }
-
-static menuItemState_t _titleMenuBefore[PC_UI_TITLE_LABELS];
 
 static void _setTitleMenuState(void)
 {
@@ -2921,7 +2929,6 @@ static void _setTitleMenuState(void)
     int saturation;
     int textBlendFactor;
 
-    memcpy(_titleMenuBefore, _menuItemStates, sizeof _titleMenuBefore);
     i = 0;
 
     for (i = 0; i < 10; ++i) {
@@ -3075,23 +3082,37 @@ static void _drawTitleMenuItems(void)
 }
 
 extern int pc_present_menus_on(void);
+extern int pc_present_fades_on(void);
 
-static pc_ui_title_pose title_pose(const menuItemState_t* state)
+static pc_ui_title_pose title_pose(int i)
 {
-    return (pc_ui_title_pose){
+    const menuItemState_t* state = &_menuItemStates[i];
+    pc_ui_title_pose pose = {
         state->enabled, state->state == menuItemStateSubmenu,
         state->outlinePos, state->outlineSaturation, state->textPos, state->textSaturation,
     };
+    memcpy(pose.clut, _titleMenuClut[i], sizeof pose.clut);
+    return pose;
 }
 
-static void publish_title_menu(const menuItemState_t before[PC_UI_TITLE_LABELS], int field)
+static void publish_title_menu(int field)
 {
-    if (!pc_present_menus_on())
+    const int vsync = vs_main_frameCount();
+    if (field == 0) { /* a new game frame: what was shown is the pose before it */
+        const int period = vsync - _titleMenuFrameVsync;
+        _titleMenuPeriod = period >= 1 && period <= 8 ? period : 2;
+        _titleMenuFrameVsync = vsync;
+        memcpy(_titleMenuBefore, _titleMenuShown, sizeof _titleMenuBefore);
+        for (int i = 0; i < PC_UI_TITLE_LABELS; ++i)
+            _titleMenuShown[i] = title_pose(i);
+    }
+    if (!pc_present_menus_on() && !pc_present_fades_on())
         return;
     pc_ui_record record = {
         .kind = PC_UI_TITLE_MENU,
         .title = {
-            .field = field, .draw_x = titleMenuDrawX, .draw_y = titleMenuDrawY,
+            .elapsed = vsync - _titleMenuFrameVsync, .period = _titleMenuPeriod, .glide = pc_present_menus_on(),
+            .draw_x = titleMenuDrawX, .draw_y = titleMenuDrawY,
             .background = {
                 { .x = 176, .y = 256, .w = 160, .h = 64,
                     .u = 0, .v = 192, .tex_w = 160, .tex_h = 64, .bgr = 0x808080,
@@ -3107,7 +3128,7 @@ static void publish_title_menu(const menuItemState_t before[PC_UI_TITLE_LABELS],
             .outline_xy = outlineXys[i], .outline_wh = outlineWhs[i],
             .outline_page = outlineTpages[i], .outline_uv = outlineUvs[i],
             .text_page = textTpages[i], .text_uv = textUvs[i],
-            .before = title_pose(&before[i]), .now = title_pose(&_menuItemStates[i]),
+            .before = _titleMenuBefore[i], .now = _titleMenuShown[i],
         };
     }
     pc_frame_ui_add_immediate(&record);
@@ -3128,7 +3149,7 @@ static void _drawTitleMenuBuffer(int field)
         vs_getWH(160, 64));
     vs_now_end(first);
     _drawTitleMenuItems();
-    publish_title_menu(_titleMenuBefore, field);
+    publish_title_menu(field);
 }
 
 enum menuItems {

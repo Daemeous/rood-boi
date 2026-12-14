@@ -2784,6 +2784,30 @@ static void tex_pin_palette(unsigned tpage, unsigned clut, int slot, uint32_t ve
 {
     tex_pin.key = (clut & 0x7fff) | (unsigned)(pc_tex_depth(tpage) == 1) << 15, tex_pin.slot = slot, tex_pin.version = version;
 }
+/* A palette the present pass makes for (tpage, clut)'s next draws (the title's labels: each colour on the line between two game frames' CLUTs), in a
+ * slot of its own, pinned until tex_pin_palette(0, ..) and tex_restore. 0 when the draws do not read the palette resources (they read the CLUT as it is). */
+static int tex_pin_made_palette(unsigned tpage, unsigned clut, const uint16_t* colours, int count)
+{
+    static int made = -1;
+    static uint32_t version;
+    tex_init();
+    if (!tex_switch || !pc_vk_hw_tex_ready())
+        return 0;
+    if (made < 0) {
+        made = tex_alloc(tex_slot_bound, tex_slot_used, tex_slot_stamp, TEX_SLOTS, &tex_slot_cursor);
+        if (made < 0)
+            return 0;
+        tex_slot_bound[made] = tex_slot_used[made] = 1; /* (bound for good, to no key: nothing else fills it) */
+    }
+    uint16_t full[256] = { 0 };
+    memcpy(full, colours, (size_t)count * sizeof *colours);
+    flush(); /* (what is batched drew with the slot as it was) */
+    pc_vk_hw_tex_palette(made, full);
+    tex_slot_key[made] = (clut & 0x7fff) | (unsigned)(pc_tex_depth(tpage) == 1) << 15;
+    tex_slot_version[made] = ++version;
+    tex_pin_palette(tpage, clut, made + 1, version);
+    return 1;
+}
 /* A replay: point the table at the versions a batch drew with, and (tex_restore) back at the current ones. */
 static uint32_t tex_touched[8192]; /* palette << 16 | key */
 static int tex_touched_count;
@@ -2849,6 +2873,7 @@ static void tex_rebind(const res_bind* binds, int count) { (void)binds, (void)co
 static void tex_restore(void) { }
 static int tex_palette_now(unsigned tpage, unsigned clut, uint32_t* version) { (void)tpage, (void)clut, (void)version; return 0; }
 static void tex_pin_palette(unsigned tpage, unsigned clut, int slot, uint32_t version) { (void)tpage, (void)clut, (void)slot, (void)version; }
+static int tex_pin_made_palette(unsigned tpage, unsigned clut, const uint16_t* colours, int count) { (void)tpage, (void)clut, (void)colours, (void)count; return 0; }
 static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { (void)recording_seq, (void)newest_seq; }
 static int tex_list_pure(uint32_t list) { (void)list; return 0; }
 static void tex_list_audit(uint32_t list) { (void)list; }
@@ -8853,21 +8878,42 @@ static void draw_screen_art(const recording* shown, int index, float time)
 /* The title's 4:3 picture compresses about the middle of its draw area in a wider view, as the game's own sprites do. */
 static float title_menu_scale = 1.0f;
 
+/* `light`: the grey level (0..255), whole and the part between two whole levels (primitive_rgb_fraction: the lights between two game frames'). */
 static void title_menu_sprite(float x, float y, int w, int h, unsigned page,
-    unsigned uv, int light, int semi)
+    unsigned uv, float light, int semi)
 {
     const float middle = shown_rect[2] * 0.5f;
+    const int whole = (int)light;
     const pc_ui_cell cell = {
         .x = middle + (x - shown_rect[0] - middle) * title_menu_scale, .y = y - shown_rect[1],
         .w = w * title_menu_scale, .h = (float)h,
         .u = uv & 255, .v = (uv >> 8) & 255, .tex_w = w, .tex_h = h,
-        .tpage = page, .clut = uv >> 16, .bgr = (unsigned)light * 0x010101, .semi = semi,
+        .tpage = page, .clut = uv >> 16, .bgr = (unsigned)whole * 0x010101, .semi = semi,
     };
+    primitive_rgb_fraction = (int8_t)lroundf((light - (float)whole) * 127.0f);
     ui_cell(&cell);
+    primitive_rgb_fraction = 0;
 }
 
+/* A colour of a label's palette between two game frames' (PS1 5551: each channel on the line, the mask bit the newer one's). */
+static uint16_t title_menu_colour(uint16_t a, uint16_t b, float t)
+{
+    if (!a || !b) /* (a transparent entry stays one until the frame it changes) */
+        return t < 1.0f ? a : b;
+    unsigned out = b & 0x8000u;
+    for (int shift = 0; shift < 15; shift += 5) {
+        const float from = (float)(a >> shift & 31), to = (float)(b >> shift & 31);
+        out |= (unsigned)lroundf(from + (to - from) * t) << shift;
+    }
+    return (uint16_t)out;
+}
+
+/* The menu at an image: the places on the line between the two game frames' poses at `time` when the record says they glide (interp_ui_menus),
+ * else the newer frame's; the lights and the text's palette on it with interp_ui_fades (the tint ramps), else the newer frame's, as the game's own
+ * picture has them. */
 static void draw_title_menu(const pc_ui_title_menu* title, float time, int narrowing)
 {
+    const float glide = title->glide ? time : 1.0f, tint = r_fades ? time : 1.0f;
     title_menu_scale = pc_view_k(narrowing);
     for (int i = 0; i < 2; ++i) {
         pc_ui_cell cell = title->background[i];
@@ -8886,16 +8932,16 @@ static void draw_title_menu(const pc_ui_title_menu* title, float time, int narro
             continue;
         float y = b->outline, x = b->submenu ? 64 : y, light = b->outline_light;
         if (a->enabled) {
-            y = a->outline + (y - a->outline) * time;
+            y = a->outline + (y - a->outline) * glide;
             float ax = a->submenu ? 64 : a->outline;
-            x = ax + (x - ax) * time;
-            light = a->outline_light + (light - a->outline_light) * time;
+            x = ax + (x - ax) * glide;
+            light = a->outline_light + (light - a->outline_light) * tint;
         }
         if (light >= 1) {
             title_menu_sprite(title->draw_x + (short)label->outline_xy + x,
                 title->draw_y + (short)(label->outline_xy >> 16) + y,
                 label->outline_wh & 0xffff, label->outline_wh >> 16, label->outline_page,
-                label->outline_uv, (int)light, 1);
+                label->outline_uv, fminf(light, 255.0f), 1);
         }
     }
     for (int i = PC_UI_TITLE_LABELS - 1; i >= 0; --i) {
@@ -8905,9 +8951,16 @@ static void draw_title_menu(const pc_ui_title_menu* title, float time, int narro
         if (!b->enabled)
             continue;
         float text = b->text, saturation = b->text_light;
+        int pinned = 0;
         if (a->enabled) {
-            text = a->text + (text - a->text) * time;
-            saturation = a->text_light + (saturation - a->text_light) * time;
+            text = a->text + (text - a->text) * glide;
+            saturation = a->text_light + (saturation - a->text_light) * tint;
+            if (tint < 1.0f && memcmp(a->clut, b->clut, sizeof b->clut)) {
+                uint16_t colours[16];
+                for (int c = 0; c < 16; ++c)
+                    colours[c] = title_menu_colour(a->clut[c], b->clut[c], tint);
+                pinned = tex_pin_made_palette(label->text_page, label->text_uv >> 16, colours, 16);
+            }
         }
         /* Keep the original strip window and texture crop. */
         int x = b->submenu ? 192 : (int)text + 128;
@@ -8926,9 +8979,14 @@ static void draw_title_menu(const pc_ui_title_menu* title, float time, int narro
                 alpha *= (y - 32) / 32;
             if (!b->submenu && band == 3)
                 alpha *= (127 - y) / 32;
-            const int light = (int)fminf(255, fmaxf(0, alpha));
+            const float light = fminf(255, fmaxf(0, alpha));
             title_menu_sprite(title->draw_x + x, title->draw_y + y + 240, w, 1, label->text_page,
-                label->text_uv + left + ((unsigned)row << 8), light, light != 128 || (!b->submenu && band != 2));
+                label->text_uv + left + ((unsigned)row << 8), light, (int)light != 128 || (!b->submenu && band != 2));
+        }
+        if (pinned) {
+            flush();
+            tex_pin_palette(0, 0, 0, 0);
+            tex_restore();
         }
     }
 }
@@ -8951,12 +9009,18 @@ static void draw_ui_fade_quad(uint64_t order)
     primitive_screen = screen;
 }
 
-/* Whether any label of the title menu is between two poses: at rest the game's own picture is the menu, and nothing is drawn over it. */
+/* Whether any label of the title menu is between two poses in what the present pass draws between game frames (its places with the record's glide,
+ * its lights and palette with interp_ui_fades): else the game's own picture is the menu, and nothing is drawn over it. */
 static int title_menu_moving(const pc_ui_title_menu* title)
 {
-    for (int i = 0; i < PC_UI_TITLE_LABELS; ++i)
-        if (memcmp(&title->labels[i].before, &title->labels[i].now, sizeof title->labels[i].now))
+    for (int i = 0; i < PC_UI_TITLE_LABELS; ++i) {
+        const pc_ui_title_pose *a = &title->labels[i].before, *b = &title->labels[i].now;
+        if (title->glide && (a->enabled != b->enabled || a->submenu != b->submenu || a->outline != b->outline || a->text != b->text))
             return 1;
+        if (r_fades && a->enabled && b->enabled && (a->outline_light != b->outline_light || a->text_light != b->text_light
+            || memcmp(a->clut, b->clut, sizeof b->clut)))
+            return 1;
+    }
     return 0;
 }
 
@@ -9219,6 +9283,14 @@ static void redraw_present_ui(const recording* shown)
     swap_ui_overlay();
 }
 
+/* Where the image lies between the title menu's two poses: from its game frame's first field (`elapsed` vsyncs before `shown` was drawn) on to
+ * the next frame's, the frame `period` vsyncs long. */
+static float title_menu_time(const recording* shown, const pc_ui_title_menu* menu)
+{
+    const unsigned since = PH_VSYNC() - arrival[shown == &recordings[newest] ? newest : previous] + (unsigned)menu->elapsed;
+    return fminf(1.0f, ((float)since + pc_present_phase) / (float)(menu->period > 0 ? menu->period : 2));
+}
+
 /* Whether the picture shown is one the recordings drew: the display is where it was when one of them was closed. A screen that draws nothing does not
  * close a frame, so the recordings stay the last drawn ones; when the display has moved on to a picture the game uploaded (the title's backdrop
  * after the logos), their UI is not on it. */
@@ -9241,8 +9313,7 @@ static GLuint present_ui(GLuint source)
     const int title = shown->ui[last].kind == PC_UI_TITLE_MENU;
     if (title && (!pc_hw_draw_interpolate || pc_present_phase <= 0 || !title_menu_moving(&shown->ui[last].title)))
         return source;
-    const float time = title ? (shown->ui[last].title.field + pc_present_phase) * 0.5f
-        : presenting_replay ? present_blend : 1;
+    const float time = title ? title_menu_time(shown, &shown->ui[last].title) : presenting_replay ? present_blend : 1;
     GLuint fbo, colour;
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
