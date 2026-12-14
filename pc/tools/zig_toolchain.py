@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The pinned Zig toolchain for the owned game code in game/ (pc/docs/Ownership.md).
+"""The pinned Zig toolchain for the owned game code in game/ (pc/docs/porting/PORTING.md).
 
     python3 pc/tools/zig_toolchain.py                     the zig binary's path (exit 2: not installed)
     python3 pc/tools/zig_toolchain.py --from-tarball F    verify a release tarball already on disk, unpack it

@@ -1,5 +1,4 @@
-/* Native 3D submission (phase 2 of pc/docs/Modernization_Plan.md; design
- * notes in pc/docs/Native_Rendering.md).
+/* Native 3D submission (design notes in pc/docs/Native_Rendering.md).
  *
  * Game-side code registers immutable meshes once (PS1 polygons: positions,
  * normals, UVs, baked vertex colours, texture page/CLUT, GPU code and

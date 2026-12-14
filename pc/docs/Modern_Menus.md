@@ -3,9 +3,8 @@
 A native replacement for the game's menus, drawn by the PC runtime, with
 modern typography, layout and ergonomics. The game still decides every rule
 and runs every action; the new layer only presents state and forwards
-choices. Option `ui_menus original|modern` (default `original` until the
-first screens are verified); the original menus stay complete and reachable
-at all times. A modern HUD follows the menus (same layer, separate option).
+choices. Option `ui_menus 0|1` (0, the default, is the game's own menus, 1 the modern
+ones); the original menus stay complete and reachable at all times. A modern HUD follows the menus (same layer, separate option).
 
 Inspiration: Andrew Kuhar's [Vagrant Story UI Remaster](https://andrewkuhar.com/blog/the-phantom-pain/)
 ([Figma prototype](https://www.figma.com/proto/roPMrnFqsqd8lths3rJG6n/The-Phantom-Pain?node-id=429-804&starting-point-node-id=429%3A804)).
@@ -605,13 +604,12 @@ opens. It is also reachable from the editor (Graphics panel) and
 
 ## Architecture
 
-All new code in `pc/src/ui/`. Game-side changes only under `#ifdef ROOD_PC`;
-`make commit-check` keeps matching.
+All new code in `pc/src/ui/`. Game-side hooks are small `#ifdef ROOD_PC` blocks.
 
 1. **Bridge** (`ui/bridge`). The game opens its menu exactly as today
    (Triangle, `vs_menu_frameworkOpenGameMenu`), so pausing and the "menu not allowed now"
    rules stay the game's (`vs_menu_frameworkActionRestrictions` disable mask, `menuFlags`). With
-   `ui_menus modern` the bridge keeps the original top-level list from
+   `ui_menus 1` the bridge keeps the original top-level list from
    drawing and from reading the pad while the shell runs, and closes
    through the game's own close path (`vs_battle_menuState.currentMenu`).
    For screens not yet replaced, the shell asks the game to open that
@@ -643,16 +641,15 @@ All new code in `pc/src/ui/`. Game-side changes only under `#ifdef ROOD_PC`;
 3. **Actions** (`ui/actions`). Each action calls the same game functions
    the original menu calls (equip, map ability, use item, cast, discard,
    sort). Quick-swap slots reuse `weapon_slots.c` storage (slot byte in
-   `weapons[i].gems[3]`, shield masks in `shields[i].gems[3]`), so memory
-   cards stay compatible with the unmodded game and the mod; `weapon_slots`
-   gains exported helpers (assign weapon N to slot S with shield M).
+   `weapons[i].gems[3]`, shield masks in `shields[i].gems[3]`); `weapon_slots`
+   exports helpers (assign weapon N to slot S with shield M).
 4. **Draw** (`ui/draw`). Dear ImGui draw lists only (no ImGui widgets): the
-   overlay already renders on GL and Vulkan, and ImGui 1.93's dynamic font
+   overlay renders on Vulkan, and ImGui 1.93's dynamic font
    sizes give sharp text at any scale from the vendored TTFs. Our own
    widgets: rows, bars, rings, cards, diamonds, sub-tabs. Layout in virtual
    units (1280x720 or 960x720), scaled to the window, drawn after the game
-   frame. Controller glyphs from the main session's prompts API (Kenney
-   Input Prompts, CC0); stubbed until it lands.
+   frame. Controller glyphs from the `button_prompts` API (Kenney
+   Input Prompts, CC0).
 5. **Theme** (`pc/assets/ui/theme.json`). Colours, fonts, sizes, spacing,
    motion timings; live reload like `settings.cfg`.
 6. **Live model**. First version: the game renders Ashley itself, as the
@@ -663,27 +660,14 @@ All new code in `pc/src/ui/`. Game-side changes only under `#ifdef ROOD_PC`;
    sub-tabs, Circle confirm, Cross back, Triangle exit, Square secondary).
    New: mouse routed to the shell (hover focuses, click confirms, wheel
    scrolls). Prompts follow the last device used.
-8. **Tests**. RPC `ui_dump` returns the open screen as JSON (rows, values,
+8. **Tests**. RPC `ui_menu` returns the open screen as JSON (rows, values,
    focus, enabled/reason). Per screen: an RPC test that navigates and
-   checks the dump. Per action: a parity test that performs it through the
+   checks it. Per action: a parity test that performs it through the
    original menu and through the shell and compares the resulting game
-   RAM. Screenshot goldens stay local (`pc/build/golden`, never committed).
+   state. Screenshot goldens stay local (`pc/build/golden`, never committed).
    Suites register in `pc/tests/run.py`.
 
-## Build order and estimate (agent time)
-
-1. Foundation: bridge open/close, draw layer, theme, input, `ui_dump`,
-   shell with empty tabs (~1 day).
-2. Equipment: Gear + Quick swap, with parity tests (~1 day).
-3. Ashley summary (~1/2 day).
-4. System settings (~1/2 day).
-5. Abilities, Items, Magick (~1/2 day each).
-6. Later: Workshop and Loot (7a, done), Map frame (7b, done), Quick manual
-   (7c, done), Data (7d, done), Container (7e, done), Score (7f, pass 1 done), Title; then the HUD.
-
-The bottleneck is verification (action parity, playtesting feel), not code.
-
-### HUD backlog (user ideas, not started)
+## HUD backlog
 
 **Contextual action prompt bar** (bottom right; prompt icon + spaced caps verb in the label font, no panel or a very subtle one; follows button_prompts style and bindings). The game has no "can interact" indicator: field buttons are resolved at press time in `vs_battle_exec` (BATTLE 146C.c, field case `vs_battle_execMode == 1`). The bar runs the same side-effect-free probes each frame:
 
@@ -703,13 +687,3 @@ The bottleneck is verification (action parity, playtesting feel), not code.
 Gaps: `vs_actors_executeQueuedActorCommands` (undecompiled, per-frame field events), `vs_battle_execMode` values unnamed.
 
 **Vector limb-condition figure:** replace the blocky bottom-left limb sprite with an authored vector figure whose regions take the game's live limb-condition colours (`vs_battle_getLimbStatus`, `vs_battle_limbStatusColors`).
-
-## Ownership (agreed with the main session, 2026-10-12)
-
-- This work: `pc/src/ui/*`, HUD widgets, game-side mouse input, the
-  quick-swap assignment UI.
-- Main session: controller glyphs and `button_prompts` (exports a small C
-  API for drawing them), ui_text string layout in the game's own text,
-  talk bubbles (`ui_upscale.c`), renderer depth fixes.
-- Settings additions (`ui_menus`, theme path) live in their own block of
-  `project_settings.cpp`.

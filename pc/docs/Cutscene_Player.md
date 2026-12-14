@@ -16,9 +16,8 @@ repros, RPC), `pc/src/cutscene_panel.cpp` (the window),
 (the marks), hooks in `input_record.c`, `boot_runtime.c`
 (`vs_core_elapsedFrameCounterTicks`), `dev_rpc.c` (poll), `boot_window.c` (pacing),
 `scene_submit.inc` (the event interpreter's place, what it waits for),
-`room_warp.c` / `room_catalog.c` (the room's door), and three `ROOD_PC`
-hooks in src (`vs_battle_exec`'s frame, `vs_main_execTitle` after the
-title, `vs_main_playSfx` with no sound set). Data:
+`room_warp.c` / `room_catalog.c` (the room's door), and small hooks in
+the game's frame loop (`game/battle/battle_exec.zig`) and `vs_main_playSfx`. Data:
 `pc/assets/cutscenes/story.json` (the story's scenes),
 `pc/assets/cutscenes/catalog.json` (the player's recipes),
 `pc/assets/cutscenes/opcodes.json` (opcode names). Tools:
@@ -171,9 +170,8 @@ it is reached:
 A take runs from its start frame (frame 0) to its *head*, the newest frame
 played. While it runs:
 
-- a **mark** (an in-memory checkpoint of the whole game state: guest RAM,
-  scratchpad, I/O, the native game statics, overlays, VRAM, the game stack,
-  the SPU, the interactive fog) is taken every N frames (default 30) into a
+- a **mark** (an in-memory checkpoint of the whole game state: the native game
+  statics, overlays, VRAM, the game stack, the SPU, the interactive fog) is taken every N frames (default 30) into a
   ring of at most M marks (default 64) and a memory budget (default
   2048 MB). A full ring reuses the buffers of the mark it drops. The start
   mark and the newest stay; the others are thinned evenly;

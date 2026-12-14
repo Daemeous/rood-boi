@@ -1,4 +1,4 @@
-/* The game's Zig (game/, Zig; pc/docs/Ownership.md): the host side.
+/* The game's Zig (game/; pc/docs/porting/PORTING.md): the host side.
  * This part: the owned objects' panic handler and the ABI check. */
 #include <stdint.h>
 #include <stdio.h>

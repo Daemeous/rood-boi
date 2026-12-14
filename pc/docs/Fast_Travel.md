@@ -5,7 +5,7 @@ once the prologue is over. It is the game's own spell: the port adds no new
 way of moving, only an earlier unlock, a cost mode, a few refusals of its
 own, a Travel button and a prompt. Code: `pc/src/fast_travel_rules.c` (the
 rules, plain C), `pc/src/fast_travel.c` (the game side), four small
-`#ifdef ROOD_PC` hooks in `src/`, the modern menus' bridges. Plan:
+`#ifdef ROOD_PC` hooks in `pc/src/game/`, the modern menus' bridges. Plan:
 `pc/docs/plans/2026-10-16-fast-travel-plan.md`.
 
 ## What it is
@@ -212,21 +212,21 @@ own snapshot around Room Browser warps) or `magicUsed`. A save after a trip
 is the save the original writes on that Circle: `saveLocation` the
 destination + 1, the room record the destination. No sidecar file.
 
-## src hooks
+## Game hooks
 
-- `src/MENU/MENU0.PRG/15AC.c`: `TELEPORT_UNLOCK` (`pc_fast_travel_unlock()`
+- `pc/src/game/MENU/MENU0.PRG/15AC.c`: `TELEPORT_UNLOCK` (`pc_fast_travel_unlock()`
   for the four `unkB5` reads), `TELEPORT_COST` (the compare, the display and
   the packing), `TELEPORT_MASK` (free mode's MP-0 bit), the port's refusals on
   the Teleportation row, and the Travel button's entry
-  (`PC_SHORTCUT_TRAVEL` straight to the list, Cross closes). On the PS1 build
+  (`PC_SHORTCUT_TRAVEL` straight to the list, Cross closes). Without `ROOD_PC`
   every macro is the original's tokens.
-- `src/BATTLE/BATTLE.PRG/5BF94.c` `vs_menu_frameworkUpdateMainMenuSelection`: `pc_fast_travel_menu_bits()`
+- `pc/src/game/BATTLE/BATTLE.PRG/5BF94.c` `vs_menu_frameworkUpdateMainMenuSelection`: `pc_fast_travel_menu_bits()`
   ORed into its local copy of `menuFlags`; the Magic command's mask through
   `pc_fast_travel_mask`.
-- `src/BATTLE/BATTLE.PRG/146C.c` `vs_field_dispatchBattleActionMenuResult` case 10: `magicUsed` only
+- `pc/src/game/BATTLE/BATTLE.PRG/146C.c` `vs_field_dispatchBattleActionMenuResult` case 10: `magicUsed` only
   when `pc_fast_travel_begin` says so.
-- `src/MENU/MAINMENU.PRG/C48.c` `vs_mainMenu_exec`: the Magic title's mask
-  through `pc_fast_travel_mask` (`MAGIC_TITLE_MASK`, `0xB7` on the PS1).
+- `pc/src/game/MENU/MAINMENU.PRG/C48.c` `vs_mainMenu_exec`: the Magic title's mask
+  through `pc_fast_travel_mask` (`MAGIC_TITLE_MASK`, `0xB7` without `ROOD_PC`).
 
 ## Settings and RPC
 

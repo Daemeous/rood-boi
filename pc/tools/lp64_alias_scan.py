@@ -48,8 +48,7 @@ BENIGN = {}
 # (member import, container import): reason. Reviewed REVIEW findings: both
 # names stay at the PS1 address (the same bytes on every build) and the member
 # is a deliberate wider view of the container's data, not a wrong declaration
-# (wrong declarations are fixed instead; pc/docs/LP64_Audit.md, "Import
-# aliases"). Only REVIEWs are silenced: a HAZARD for the pair still reports.
+# (wrong declarations are fixed instead). Only REVIEWs are silenced: a HAZARD for the pair still reports.
 REVIEWED = {
     # (empty: vs_actors_roomActorScale, the shared scale VECTOR after the 63 bone matrices, is no longer inside vs_actors_modelRenderContext: the container's
     # declaration is 8160 bytes (0x1FE0) now, so the vector is its own import and nothing aliases)

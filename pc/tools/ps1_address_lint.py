@@ -46,7 +46,7 @@ RULES = {
     # pad.at(T, off) and pad.many(T, off) are the checked form and not counted
     "pad_offset": re.compile(r"\bpad\.addr\(|\bPC_PAD\(|\bSCRATCH_AT\("),
     # the overlays that stay shared after S3b (the checked form of the above): each is a place where two owners really use the
-    # same pad bytes at different times, listed in pc/docs/memory_layouts/s3b-pad-overlays.tsv; a single-owner use is a named
+    # same pad bytes at different times; a single-owner use is a named
     # native struct instead (vs_nav, vs_move) or a local, so the count falls as those are split out
     # a read or write of the pad's blocks (vs_pad, vs_xform, vs_collision) by byte offset from C, where the typed Zig views cannot be
     # followed: a host unit that reads by offset goes stale when the writers move (memory lane S3b, actor_native.c); counted so a

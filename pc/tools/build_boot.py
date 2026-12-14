@@ -314,7 +314,7 @@ _LONG_TOKEN = re.compile(rb'("(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')|\blong\
 
 def lp64_longs(text):
     """The game units' own `long` as `long long` (preprocessed source). The
-    64-bit port is LP64 (pc/docs/LP64_Audit.md): game code casts pointers
+    64-bit port is LP64: game code casts pointers
     through long, and the SDK's 4-byte longs are already respelled int;
     Windows' long is 4 bytes, so its twins get Linux's 8-byte long back.
     String and character literals are left alone."""
@@ -747,7 +747,7 @@ import symbol_names  # noqa: E402
 from import_tables import ImportTables  # noqa: E402
 from ps1_tables import FUNCTION_TABLE_IMAGES, NULL_WORD, load_symbols, select_function_tables, table_rows  # noqa: E402
 
-# The pinned Zig for the owned code in game/ (pc/docs/Ownership.md). Optional
+# The pinned Zig for the owned code in game/ (pc/docs/porting/PORTING.md). Optional
 # while no game code is owned yet: without it the owned objects are skipped
 # (a warning; ROOD_REQUIRE_ZIG=1 makes it an error, as it will be once a
 # module is owned).

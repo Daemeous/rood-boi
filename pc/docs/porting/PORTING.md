@@ -1,32 +1,26 @@
-> **2026-11-08:** battle's C originals are deleted, and with them zig_diff, the port pipeline, the model bake-off, the
-> differential corpus and the shadow, alternate and owner-switch routing. Where this document describes comparing a port
-> with its original, or routing between them, it describes how the port was done. What still applies: the rules for
-> writing owned Zig (views, guest pointers, naming, the `/// orig:` lines), and `game/ownership.toml`, which now lists
-> the functions the Zig exports under the original names.
-
 # Porting the decompiled C to Zig
 
-Status: guide for phase D of `pc/docs/plans/2026-10-18-freedom-and-fast-iteration.md`
-(the bulk port, battle first). Companions: `battle/STATE.tsv` (every global the
-battle code touches), `battle/FUNCTIONS.tsv` (every battle function, its
-neighbours and PS1 features), `REVIEW-NOTES.md` (what the adversarial reviews
-of this guide found).
+How owned game code is written: the Zig under `game/` that implements the decompiled functions (battle's logic
+is all Zig; its C originals are deleted). It is the rulebook for writing or changing that Zig, and for porting more
+of the game: the C-to-Zig semantics (integers, pointers, statics, control flow), the views and names, and what
+the build checks. Section numbers are cited from the Zig sources, so they stay.
 
-The port is **faithful first**. A ported function does exactly what the C
-object of the same target does, byte for byte in game state, and the oracle
-(shadow mode, tick mode) proves it. Restructuring and freeing the
-data from the PS1 layout come later (phase E); readable names come now, with
-the original symbol kept as the key (§16). If a rule here makes the Zig
-uglier than it could be, follow the rule anyway; phase E is where it gets
-pretty.
+Companions: `battle/STATE.tsv` (every global the battle code touches; the build reads it), `battle/MEANINGS.tsv`
+(readable names for the views; the build reads it) and `game/ownership.toml` (the original functions the Zig
+implements, keyed by their PS1 address).
+
+A port is **faithful first**: a ported function does what the C object of the same target did, byte for byte in
+game state. Restructuring and freeing the data from the PS1 layout come later; readable names come now, with the
+original symbol kept as the key (§16). If a rule here makes the Zig uglier than it could be, follow the rule
+anyway.
 
 Contents:
 
-1. What the oracle is, and what to read
+1. What the reference is, and what to read
 2. The modules a port uses
 3. Types
 4. Integers: promotions, conversions, overflow, shifts, division
-5. Pointers and the RAM image
+5. Pointers and the memory model
 6. Globals and statics
 7. Structs, unions and bitfields
 8. The GTE and fixed point
@@ -34,91 +28,56 @@ Contents:
 10. Function pointers, dispatch tables, varargs
 11. Control flow and decomp idioms
 12. `ROOD_PC` code
-13. Calling still-C code; the owner switch
-14. What must be bit-identical, and what may differ
+13. Calling still-C code
+14. What must be preserved, and what may differ
 15. Errors and panics
 16. Names
 17. Comments
 18. Never do this
 19. Reviewer checklist
-20. Prerequisites this guide assumes (not built yet)
+20. The build, the development library and the PC-assembly ports
 
 ---
 
-## 1. What the oracle is, and what to read
+## 1. What the reference is, and what to read
 
-- **The oracle is the PC build's C object for the same target** (32-bit,
-  64-bit), not the PS1 assembly. Where they differ (the `ROOD_PC` branches, the
-  LP64 adaptations, GCC's `-fwrapv`), the PC object wins: that is what shadow
-  mode compares against.
-- **Port from the preprocessed unit**, `pc/build/<tree>/battle_<unit>.i`, not
-  from the `.c`. The `.i` is what GCC compiled: `ROOD_PC` branches selected,
-  macros expanded (`psx_get`, `PC_GTE_UNNARROWED`, the `gte_*` macros),
-  `.inc` files inlined, and the string and character literals inside
-  `#pragma vsstring` blocks already re-encoded to the game's text encoding.
-  Keep the `.c` open beside it for names and comments.
-- **Functions that are MIPS assembly on the PS1** (the `*.s` units, and the
-  global `__asm__` blocks under `#ifndef ROOD_PC`) have no C in `src/`. Their
-  PC implementation is port-written C in `pc/src` (`battle_movement.c`,
-  `battle_helpers.c`, `battle_motion.c`, `actor_*.c`, ...;
-  `FUNCTIONS.tsv` names the file and line). That C is their oracle, and
-  porting it is the D2 pass (§20, "D2 workflow"); it can run before battle
-  flips, and until a function is ported the first pass calls it through `c.*`
-  like any other C.
-- The compiler flags that define the C semantics (`pc/tools/build_boot.py`):
-  `-O2 -fwrapv -funsigned-char -fno-strict-aliasing -fno-builtin -std=gnu17
-  -fgnu89-inline`, 32-bit `-m32` (i686, x87), 64-bit `-m64 -fpie` with
-  `ROOD_PC_LP64`. Every rule below follows from these:
+- **The reference is the C object of the same target** (64-bit), not the PS1 assembly. Where they differ (the
+  `ROOD_PC` branches, the LP64 adaptations, GCC's `-fwrapv`), the PC object is what the Zig reproduces.
+- **Port from the preprocessed unit**, `pc/build/<tree>/battle_<unit>.i`, not from the `.c`. The `.i` is what GCC
+  compiled: `ROOD_PC` branches selected, macros expanded (`psx_get`, `PC_GTE_UNNARROWED`, the `gte_*` macros),
+  `.inc` files inlined, and the string and character literals inside `#pragma vsstring` blocks already re-encoded to
+  the game's text encoding. Keep the `.c` open beside it for names and comments.
+- **Functions that were MIPS assembly on the PS1** (the `*.s` units, and the global `__asm__` blocks under
+  `#ifndef ROOD_PC`) were implemented as port-written C in `pc/src` and are Zig now (§20, "The PC-assembly ports").
+- The compiler flags that define the C semantics (`pc/tools/build_boot.py`): `-O2 -fwrapv -funsigned-char
+  -fno-strict-aliasing -fno-builtin -std=gnu17 -fgnu89-inline`, `-m64 -fpie` with `ROOD_PC_LP64`. Every rule below
+  follows from these:
   - `-fwrapv`: signed overflow wraps (two's complement), it is not UB.
-  - `-funsigned-char`: plain `char` is **unsigned** (`u8`); `signed char` is
-    `i8`.
+  - `-funsigned-char`: plain `char` is **unsigned** (`u8`); `signed char` is `i8`.
   - `-fno-strict-aliasing`: type punning through pointer casts is fine.
   - gnu17: GNU C rules for `<<` of negative values (two's complement).
-- When the C relies on undefined behaviour that GCC happens to compile one
-  way (an uninitialised local, an out-of-range shift, a missing `return`),
-  read the object (`objdump -d --no-show-raw-insn -r battle_<unit>.o`) and
-  port what it does; say so in one comment line.
-- **Before any game run, diff the port against its C body**
-  (`pc/tools/zig_diff.py FUNCTION`, CTest `zig_diff`): the build's own
-  `FUNCTION__orig` (from the routed `.i`, compiled with the game's flags) and
-  the Zig port run side by side on random and edge inputs, with every global
-  either reaches defined at its C size, every external call a recording stub
-  (arguments, and a hash of the state at the call), the scratchpad and PS1
-  low RAM (address 0 at `0x80000000`, where the PC C's NULL guards read) mapped;
-  touched memory, call traces and return values must agree. It takes
-  seconds, needs no game, and sees branches and values a corpus recipe never
-  reaches (the trial's K3, T2, T3, N3 slipped through the corpus; it catches
-  all of them). Each ported function gets a spec in `pc/tests/zig_diff/`
-  (a `prepare` that builds valid inputs, biased to the C's edges, and
-  `classes` naming the paths the inputs must reach) and its reviewers' wrong
-  variants as `mutation`s in `specs.toml`; `--self-check` requires every
-  mutation caught and every class reached. `--coverage` adds the coverage
-  lane: the original again at `-O0` with gcov and value probes, on the
-  spec's inputs, failing on any branch of the C the inputs never take and
-  on value edges branch coverage cannot see (an ordered compare whose two
-  sides were never, or only rarely, equal; a nonzero test only ever seen
-  with the sign bit set); gaps nothing can reach are waived in `specs.toml`
-  with a reason. It complements the oracle, it
-  does not replace it: it does not see state a stub hides (what a callee
-  would have done with the arguments it got), nor inputs the spec cannot
-  build.
+- When the C relies on undefined behaviour that GCC happens to compile one way (an uninitialised local, an
+  out-of-range shift, a missing `return`), read the object (`objdump -d --no-show-raw-insn -r
+  battle_<unit>.o`) and port what it does; say so in one comment line.
+- The checks that remain are the game's own suites (`golden_frames`, `scene_smoke`, `damage_numbers_smoke`,
+  `skip_charging_smoke`, the soaks) and `pc/tests/battle_statics_test.py`, `zig_views_test.py` and
+  `ownership_test.py`.
 
 ## 2. The modules a port uses
 
 Owned battle code lives in `game/battle/`, in modules named by meaning
 (§16: `score.zig`, `actor_transform.zig`), each function with its `orig:`
-line; D2's `pc/src` asm ports go to `game/battle/pc/` (§20, "D2 workflow":
-their unit, and so their `c` and `views`, is the `pc/src` oracle file). Routing subsystems are
-one per original unit (`battle_146C`, ...: the owner switch bisects by unit),
+line; the PC-assembly ports are in `game/battle/pc/` (§20). Subsystems in
+`game/ownership.toml` are one per original unit (`battle_146C`, ...),
 whatever module a function lives in. Each file imports:
 
 | Module | What it gives | Source |
 |---|---|---|
-| `common` → `psx` | `Ptr(T)`, `get`, `conv`, `getBits`/`setBits`, `global`/`globalMany`, `at`, `cptr`, `addr` | `game/common/psx.zig` (exists) |
-| `common` → `route` | `exportAll`: `F__owned`/`F__shadow` exports per routed function | `game/common/route.zig` (M0 task 9) |
+| `common` → `psx` | `get`, `put`, `conv`, `getBits`/`setBits`, `Global`/`GlobalMany`, `at`, `cptr`, `fieldAt`/`bitsAt`, `absent`, `weak` | `game/common/psx.zig` |
+| `common` → `route` | `exportAll`: each owned function exported under its original name | `game/common/route.zig` |
 | `c` | translate-c of the unit's own declarations: every prototype, typedef and enum constant **that unit** was compiled with, its block-scope `extern`s included; its data definitions become `extern` declarations (translate-c would export a second definition) | `pc/tools/zig_c.py`, one per unit (`c_146C`) |
 | `views` | struct layouts, bitfield tables and global accessors `v.g.<name>()` (readable names, §16) from the unit object's DWARF, per target, for the types and globals listed in the subsystem's `views` manifest in `ownership.toml` | `pc/tools/zig_views.py`, one per unit (`views_146C`) |
-| `gte` | one function per `gte_*` macro, exactly the PC macro's register sequence | `game/common/gte.zig` (to write, §8) |
+| `gte` | one function per `gte_*` macro, exactly the PC macro's register sequence | `game/common/gte.zig` (§8) |
 
 Rules:
 - **Use the `c` and `views` of the unit you are porting**, never another
@@ -139,25 +98,24 @@ Rules:
 | `signed char` | `i8` | |
 | `short` / `u_short` | `i16` / `u16` | |
 | `int` / `u_int`, `unsigned` | `c_int` / `c_uint` (= `i32` / `u32`) | use `c_int` in signatures, `i32` is the same type |
-| `long` / `unsigned long` **in game code** | `c_long` on Linux, 8 bytes on the Windows twin | see the `long` row below |
-| `u_long`, `long` **in SDK declarations** | `u32` / `i32` | the 64-bit build reads SDK headers with `long` spelled `int` (`pc/include/psx_sdk_long_begin.h`); the `c` module already says so |
+| `long` / `unsigned long` **in game code** | `psx.Long` (8 bytes) | see the `long` note below |
+| `u_long`, `long` **in SDK declarations** | `u32` / `i32` | the build reads SDK headers with `long` spelled `int` (`pc/include/psx_sdk_long_begin.h`); the `c` module already says so |
 | `long long` | `i64` | only where the C has it (`_fixedPointMult`) |
-| `size_t`, `sizeof` | `usize` | 4 bytes on 32-bit, 8 on 64-bit: see §4.6 |
-| `T*` to guest data | the view's field type: `?*T` or `psx.Ptr(T)` | §5 |
-| `psx_ptr(T)` field | `?*T` on 32-bit, `psx.Ptr(T)` on 64-bit (from DWARF); access only through `psx.get`/`psx.put` | §5.2 |
+| `size_t`, `sizeof` | `usize` | 8 bytes: see §4.6 |
+| `T*` | the view's field type: `?*T` | §5 |
+| `psx_ptr(T)` field | `?*T` (from DWARF); access through `psx.get`/`psx.put` | §5.2 |
 | function pointer | `?*const fn (...) callconv(.c) R` | §10 |
 | `float` | `f32` | only host code (`.inc` settings); the game logic is integer |
 | `_Bool`, comparison results | `c_int` 0/1 in C; `bool` in Zig | §4.7 |
 | bitfield | `psx.getBits`/`psx.setBits` through the view's `bitfields` table | §7.3 |
 | `enum` type | `c_uint` (GCC's type when no enumerator is negative), else `c_int`; constants as that type | never a Zig `enum` for guest data: a value outside it is not representable. An enum bitfield takes the enum's signedness |
 
-The `long` row: a plain `long` in battle code is the host width (4 bytes on
-32-bit, 8 on 64-bit Linux, and 8 on the Windows twin, which compiles with
-`long` rewritten to `long long`). Zig's `c_long` is 4 bytes on Windows, so
-`c_long` is wrong there. Spell it `psx.Long` (proposed addition, §20). In
-battle `long` appears only in pointer casts (`return (long)&arg0[k];` in the
-script opcodes), where the value is then truncated to `int` anyway: port those
-as `psx.addr` (§5.5).
+The `long` note: a plain `long` in battle code is 8 bytes on Linux, and 8 on
+the Windows build too, whose units are compiled with `long` rewritten to
+`long long`. Zig's `c_long` is 4 bytes on Windows, so `c_long` is wrong
+there: spell it `psx.Long`. In battle `long` appears only in pointer casts
+(`return (long)&arg0[k];` in the script opcodes), where the value is then
+truncated to `int` anyway.
 
 ## 4. Integers
 
@@ -250,7 +208,7 @@ convert the right side to the target's type, then wrap:
 ### 4.4 Overflow
 
 The C wraps everywhere: the PS1 code is `addu`/`subu`/`mult`, and the PC
-objects are built with `-fwrapv`. Shadow mode needs the same behaviour, so:
+objects are built with `-fwrapv`. The Zig keeps that behaviour, so:
 
 1. **Integer `+`, `-`, `*` (and unary `-`) wrap by default**: `+%`, `-%`,
    `*%`, `-%x`, and `+%=`/`-%=`/`*%=`, on the C's promoted type (§4.1),
@@ -291,15 +249,13 @@ Widen first, then wrap: `@as(c_int, a) +% b` with `a: i16`, never `a +% b`
 ### 4.6 `sizeof`, `size_t`
 
 `sizeof` is unsigned and pointer-sized: an `int` mixed with it becomes
-unsigned (and 64-bit on LP64). `randArr[randIndex] * (sizeof randArr /
-sizeof randArr[0])` is an `unsigned long` product on 64-bit, truncated to
-`int` on assignment; the low 32 bits are the same as on 32-bit, so compute it
-as `c_uint` with `*%` and `psx.conv` the result. That holds only when the
-product goes **straight** into a 32-bit store: if it is shifted, divided or
-compared first, the 64-bit and 32-bit oracles compute different values;
-compute in `usize` (which is exactly C's type on each target) and say so in
-`REVIEW-NOTES.md` if the two oracles disagree. A comparison `i < sizeof x`
-with a negative `i` is false in C: `psx.conv(usize, i) < @sizeOf(T)`.
+unsigned and 64-bit. `randArr[randIndex] * (sizeof randArr / sizeof
+randArr[0])` is an `unsigned long` product, truncated to `int` on
+assignment; compute it as `c_uint` with `*%` and `psx.conv` the result when
+it goes **straight** into a 32-bit store. If it is shifted, divided or
+compared first, compute in `usize` (exactly C's type). A comparison
+`i < sizeof x` with a negative `i` is false in C: `psx.conv(usize, i) <
+@sizeOf(T)`.
 
 ### 4.7 Booleans, `!`, `&&`, `||`, `?:`
 
@@ -338,134 +294,99 @@ units (the charge-skip settings in `charge_skip.inc`, widescreen math). Port
 those with `f32` and the same operation order; float to int is
 `@intFromFloat` (truncates toward zero like C; out of range it traps where the
 x86 C gives `0x80000000`: clamp first where the C value can be out of range).
-On 32-bit, GCC's x87 code keeps excess precision and LLVM rounds at other
-points, so `f32` results can differ in the last bit: float sites are host
-presentation (hold times, widescreen), not compared state; if one ever feeds
-game state, compare it in the oracle and record it in `REVIEW-NOTES.md`.
 
-## 5. Pointers and the RAM image
+## 5. Pointers and the memory model
 
 ### 5.1 The memory model
 
-- Guest RAM is mapped at its PS1 address (`0x80000000..0x80200000`), the
-  scratchpad at `0x1F800000..0x1F800400`, on both builds. A guest address is
-  a valid host pointer; zero-extended to 64 bits it still is.
-- Data the decompilation only *declares* (`extern` with no C definition; most
-  battle globals) is linked to its PS1 address: it lives **in the guest RAM
-  image**, loaded from the disc with its overlay (`STATE.tsv` "kind").
-- On 64-bit, pointer-bearing data imports are moved to native regions
-  (`rood_lp64_*`, 8-byte pointer slots); the symbol resolves there and the
-  64-bit views say so. On 32-bit the same symbol is in guest RAM.
-- Data the C *defines* (tables, `static`s, the `ROOD_PC` additions) is host
-  data in the object (BATTLE's in sections restored on each `BATTLE.PRG`
-  load, §6.4). Its address is below 4 GB (non-PIE link), so it fits a 4-byte
-  guest pointer too.
+- There is no guest RAM image, scratchpad or I/O page. Game data is host
+  memory: the games' statics in their objects (BATTLE's in sections restored
+  on each `BATTLE.PRG` load, §6.4), the game heap and the port arena at fixed
+  addresses (`pc/src/psx_types.h`: `ROOD_ARENA_BASE`, `ROOD_STACK_BASE`), and
+  the scratchpad's former uses as typed workspaces
+  (`game/common/pad.zig`, `scratch.zig`, `view.zig`).
+- Pointer fields are native pointers: `?*T` in the views, 8 bytes. Data the
+  decompilation only *declares* (`extern` with no C definition) is defined
+  natively by the build (`lp64_native_imports` in `pc/tools/build_boot.py`).
+- A guest address held as an integer (a script cursor, a 4-byte word in a
+  disc record) is an offset or an index into something the code names, not
+  a pointer; the game code that reads it does so by that name.
 
 ### 5.2 Pointer fields: `psx.get`, `psx.put`
 
-A `psx_ptr(T)` field is a `?*T` in the 32-bit views and a `psx.Ptr(T)` (a
-4-byte `raw`) in the 64-bit views. The same Zig source must compile for both,
-so **read every pointer field with `psx.get`, write with `psx.put`**:
+Read every pointer field with `psx.get`, write with `psx.put`:
 
 ```c
 vs_battle_actor2* a = psx_get(enemy->unk3C);
 psx_set(vs_effects_secondaryPackage.curveBlock, NULL);
 ```
 ```zig
-const a = psx.get(enemy.unk3C);                 // ?*v.vs_battle_actor2
-psx.put(&v.g.vs_effects_secondaryPackage().curveBlock, null);    // psx.put: proposed, §20
+const a = psx.get(enemy.unk3C);                                  // ?*v.vs_battle_actor2
+psx.put(&v.g.vs_effects_secondaryPackage().curveBlock, null);
 ```
 
-`psx.get` already accepts both shapes. Never touch `.raw` directly except
-where the C uses `psx_raw` (then `psx.rawOf`, proposed).
+`psx.get` returns the field as it is. `psx.put` `@alignCast`s the pointer to
+the field's type: a misaligned pointer (from integer arithmetic) stored into
+a `T*` field traps in ReleaseSafe where the C just stores it. Store such a
+pointer as the C does, by its bits
+(`@as(*usize, @ptrCast(field)).* = @intFromPtr(p)`), with a comment.
+`psx.copy(&dst, src)` copies one pointer field into another as stored.
 
-`psx.put` into a **native** pointer field `@alignCast`s the pointer to the
-field's type: a misaligned pointer (from `psx.byteAt`, `psx.lowRam` or
-integer arithmetic) stored into a `T*` field traps in ReleaseSafe where the C
-just stores it. Store such a pointer as the C does, by its bits
-(`@as(*usize, @ptrCast(field)).* = @intFromPtr(p)`), with a comment; the
-trial's stores (`vs_main_allocHeapR`'s 16-byte blocks) are aligned.
-
-A plain native pointer field (a runtime struct the 64-bit build keeps in the
-native layout) is `?*T` on both; `psx.get`/`psx.put` pass it through.
-
-### 5.3 Null, and the `0x80000000` guard
+### 5.3 Null reads
 
 A C dereference of `NULL` crashes the PC build; in Zig, unwrap with `.?`
-(ReleaseSafe reports it). The PS1 does **not** crash: it reads physical
-address 0, which the host maps at `0x80000000`. The port's `ROOD_PC` branches
-emulate exactly the reads the corpus showed the game does through `NULL`
-(empty actor slots, an unopened ability menu, a missing platform):
+(ReleaseSafe reports it). Where the C's own `ROOD_PC` branch deliberately
+reads through `NULL` (empty actor slots, an unopened ability menu, a missing
+platform: the PS1 read address 0 and got zeroes), the Zig uses
+`psx.absent(T, @src())`, a zeroed constant object per site:
 
-```c
-D_800F18EC_t* ability = vs_battle_actionSelection != NULL ? vs_battle_actionSelection : (D_800F18EC_t*)0x80000000;
-```
 ```zig
-const ability: *v.D_800F18EC_t = v.g.vs_battle_actionSelection().* orelse psx.lowRam(v.D_800F18EC_t);
+const ability: *v.D_800F18EC_t = v.g.vs_battle_actionSelection().* orelse psx.absent(v.D_800F18EC_t, @src());
 ```
 
-Port these guards **exactly where the PC C has them, and nowhere else**. Do
-not add a guard the C lacks (that hides a crash the original PC build has),
-and do not drop one (the oracle survives that path). `psx.lowRam(T)` is
-`@as(*T, @ptrFromInt(0x8000_0000))` (proposed helper, §20).
+Port these guards **exactly where the C has them, and nowhere else**. Do not
+add a guard the C lacks (that hides a crash), and do not drop one. A site that
+*writes* through `NULL` uses a local of its own (the writes are dropped).
 
 ### 5.4 Pointer arithmetic
 
 | C | Zig |
 |---|---|
 | `p + k`, `p[k]` with `k >= 0` known | `@as([*]T, @ptrCast(p)) + @as(usize, @intCast(k))` (keep `p`'s alignment: `[*]align(1) T` from an `align(1)` pointer) |
-| `p[k]` with a signed `k` (may be negative) | `psx.at(p, k).*` (after the §20 fixes to `at`) |
-| `(char*)p + off` | `psx.byteAt(T, p, off)` → `*align(1) T` (proposed, §20) |
+| `p[k]` with a signed `k` (may be negative) | `psx.at(p, k).*` |
+| `(char*)p + off` | `psx.fieldAt(T, field, off)` or `psx.bitsAt(T, group, off)` → `*align(1) T` |
 | `p - q` (elements) | `@divExact(@as(isize, @bitCast(@intFromPtr(p) -% @intFromPtr(q))), @sizeOf(T))` (traps on a non-multiple, which is UB in C: intended) |
-| `p++` on a `psx_ptr` field | `psx.put(&f, psx.at(psx.get(f).?, 1))` |
+| `p++` on a pointer field | `psx.put(&f, psx.at(psx.get(f).?, 1))` |
 
 Arrays in views are Zig arrays: `a[i]` is bounds-checked. The C is not. When
-the C indexes past an array's end on purpose (`vs_battle_actionState->unk854[unk0 & 3]`
-is fine; `mappedChainAbilities[x - 1]` with `x == 0` is not), use `psx.at`
-and keep the comment that says the original does it. The same when the index
-type can exceed the array even if the data never does: `enemyKills[6]`
-indexed by `u_int enemyClass : 3` (0..7) is `psx.at(&score.enemyKills, class)`
-(`_updateEnemyKills`); a plain index would trap where the C writes into the
-next field. Use a plain index only where the C's own checks bound it, with
-the one-line reason (`subType < 256`: below 8 of 26).
+the C indexes past an array's end on purpose, or when the index type can
+exceed the array even if the data never does (`enemyKills[6]` indexed by
+`u_int enemyClass : 3`, 0..7), use `psx.at` and keep a comment that the
+original does it. Use a plain index only where the C's own checks bound it,
+with the one-line reason.
 
 `psx.at`'s result is aligned to `min(base alignment, the largest power of two
 dividing @sizeOf(E))`: `&score.enemyKills` is `*align(4) [6]u16`, and its odd
-entries sit at 2 mod 4, so `psx.at` returns `*align(2) u16`, not
-`*align(4) u16`. (Until the trial fix it kept the base's alignment, and
-ReleaseSafe trapped "incorrect alignment" on the first odd class: a Beast,
-Phantom or Evil kill.) Any helper of your own that forms `&base[k]` must do
-the same; never give an element pointer its base's alignment, and never
-`@alignCast` one up to it.
+entries sit at 2 mod 4, so `psx.at` returns `*align(2) u16`. Any helper of
+your own that forms `&base[k]` must do the same; never give an element
+pointer its base's alignment, and never `@alignCast` one up to it.
 
 `psx.at` on a `[*c]T` base drops `allowzero`: `psx.at(null_cptr, k)` panics
-where C computes `NULL + k`. Where the C takes the address of an element of
-a possibly-null base without dereferencing it, test the base first and keep
-the C's result (`if (p) |q| psx.at(q, k) else null`, or the plain integer
-arithmetic of §5.5).
+where C computes `NULL + k`. Where the C takes the address of an element of a
+possibly-null base without dereferencing it, test the base first and keep the
+C's result.
 
-Alignment: a pointer built from a byte offset or an integer is `*align(1)
-T` unless the C type's alignment provably divides it. MIPS would have trapped
-on a misaligned access, x86 does not, and the oracle is x86: `align(1)` never
-traps. `@alignCast` is only for pointers the C already had as `T*`.
+Alignment: a pointer built from a byte offset or an integer is `*align(1) T`
+unless the C type's alignment provably divides it. `align(1)` never traps on
+x86. `@alignCast` is only for pointers the C already had as `T*`.
 
 ### 5.5 Pointers and integers
 
-```c
-u_int a = psx_to_int(u_int, actor);              /* (u_int)actor */
-T* p = psx_to_ptr(T*, base + 0x18A4);            /* (T*)(base + 0x18A4) */
-return (long)&script[off];                       /* a script opcode's next pc */
-```
-```zig
-const a: c_uint = psx.addr(actor);                       // traps above 4 GB, like psx_addr
-const p: *align(1) T = @ptrFromInt(@as(usize, psx.conv(u32, base) +% 0x18A4)); // via u32, never sign-extended
-return @bitCast(psx.addr(psx.at(script, off)));          // int return: the low 32 bits
-```
-
-`psx.addr` is the only pointer-to-integer conversion (it checks the 4 GB
-limit as `psx_addr` does). Integer-to-pointer goes through `u32` (zero
-extension, as `psx_to_ptr` does) and then `usize`, after the C's own (32-bit,
-wrapping) integer arithmetic; an `int` base is `psx.conv(u32, base)` first.
+A pointer-to-integer conversion is `@intFromPtr`; integer-to-pointer is
+`@ptrFromInt` on a `usize` (the C's own integer arithmetic first, then the
+conversion; an `int` base is widened by C's rules, §4.2). A script opcode's
+`return (long)&script[off];` is the pointer's value as a `c_int` (the low 32
+bits): `psx.conv(c_int, @intFromPtr(psx.at(script, off)))`.
 
 ### 5.6 Casts between struct types
 
@@ -473,60 +394,38 @@ wrapping) integer arithmetic; an `int` base is `psx.conv(u32, base)` first.
 
 ```c
 ((SVECTOR*)&arg0->unk8.unk4C[29].armorDp)->vx = x;
-vs_battleMovementModeFlags* flags = (void*)((char*)actor + 0x5B0);
 ```
 ```zig
 @as(*align(1) v.SVECTOR, @ptrCast(&arg0.unk8.unk4C[29].armorDp)).vx = x;
-const flags = psx.byteAt(v.vs_battleMovementModeFlags, actor, 0x5B0);
 ```
 
 To pass a view pointer to a `c` function that takes the C type, use
 `psx.cptr(c.T, p)`: it checks at comptime that the names and sizes match.
 
-### 5.7 Scratchpad and fixed addresses
+### 5.7 Fixed addresses and workspaces
 
-The decompilation addresses scratchpad slots by number
-(`(void*)0x1F8003A8`, `getScratchAddr(n)`, `vs_scratch`). Keep the numbers:
-
-```zig
-const scratch: *v.actorTransformScratch = @ptrFromInt(0x1F80035C);   // 0x...5C: a multiple of 4, the type's alignment
-const matrix: *align(1) v.MATRIX = @ptrFromInt(0x1F8003C2);          // 0x...C2: not a multiple of 4, so align(1)
-```
-
-The rule: use `*T` only when the slot's number is a multiple of `@alignOf(T)`
-**on every target** the game builds (i686, x86_64 Linux, the Windows twin:
-a view with an 8-byte member is 8-aligned on 64-bit only); otherwise
-`*align(1) T`. A comptime address is checked at compile time, so a wrong
-`*T` fails the build of that target rather than the run. With `*T` (most
-slots), its
-fields' addresses then go to `c` functions through `psx.cptr` (which cannot
-raise an `align(1)` pointer's alignment) and to `gte` as they are
-(`vs_actors_transformRootOffset`). The field mapper names such a block's fields from an
-ownership root `TYPE@ADDRESS` (`actorTransformScratch@0x1F80035C`), so a
-shadow mismatch in it reads `actorTransformScratch@0x1F80035C.offset.vy`.
-
-Two numbers can name the same bytes (`0x1F8003A8` is
-`scratch->translation`, `0x1F8003D4` is `matrix->t`): keep both spellings as
-the C has them, so the aliasing stays visible. Scratchpad pointer slots
-(`*(void**)0x1F800000`, the packet cursor) hold 4-byte guest addresses on
-every target: read them as `u32` and widen (`psx_load`/`psx_slot_get` in C).
+The scratchpad no longer exists as an address range. Its uses are typed
+workspaces with their own storage (`vs_nav`, `vs_move`, `vs_xform`, the
+collision workspace, the view record): reach them through the typed Zig views
+(`game/common/pad.zig`, `view.zig`) or the views' globals, never by a number.
 
 ### 5.8 Pointers to locals that escape
 
-The C sometimes returns or stores the address of a stack array (`vs_field_findMovingPlatformById`
-returns `sp10`; the PC branch made it `static`). A Zig function cannot return
-a pointer into its own frame, and owned code has no statics (§6.3): such a
-buffer stays a C definition (the existing `static` in the unit, made global
-by the build, or a definition in `pc/src`) and the port uses it through
-`psx.global`. `STATE.tsv` lists all of them ("function-local static").
+The C sometimes returns or stores the address of a stack array
+(`vs_field_findMovingPlatformById` returns `sp10`; the PC branch made it
+`static`). A Zig function cannot return a pointer into its own frame, and
+owned code has no statics (§6.3): such a buffer stays a C definition (the
+existing `static` in the unit, made global by the build, or a definition in
+`pc/src`) and the port uses it through `psx.Global`. `STATE.tsv` lists all of
+them ("function-local static").
 
 ## 6. Globals and statics
 
 ### 6.1 Access
 
-Every global, guest or host, is reached through the views accessor
-`v.g.<name>()` (a `*T`) or `psx.global(T, "name")` / `psx.globalMany(T,
-"name")` for unsized arrays. A global pointer to integers (`u_short*
+Every global is reached through the views accessor
+`v.g.<name>()` (a `*T`) or `psx.Global(T, "name").ptr()` /
+`psx.GlobalMany(T, "name").ptr()` for unsized arrays. A global pointer to integers (`u_short*
 vs_battle_roomNavigationWaypoints`, `int* vs_menu_sceneNotificationBuffer`) is many-item (`*?[*]u16`): the C indexes it,
 so `v.g.vs_battle_roomNavigationWaypoints().*.?[i]`, and `[0]` for `*p`. No `extern var`: on Windows it goes through a
 `.refptr` stub the overlay renames cannot follow, and the build rejects it.
@@ -547,27 +446,23 @@ write the plain name. The build renames the battle Zig object's reference to
 ### 6.2 Names that alias
 
 splat names any address code takes, so one byte range can have two names:
-`vs_effects_actionRequestPointer` is `vs_effects_actionPackage.unkD0`, `vs_field_auxiliaryActor` is `vs_battle_actors[1]`.
-The C uses whichever name its author used; so does the port. `STATE.tsv`
-marks aliases ("inside X+0xNN" in `ps1_specific`, and in `zig_plan` the other
-names in the same 64-bit `rood_lp64_*` region). On 64-bit an alias of a moved
-import is a hazard the C already had to fix (`6F014.c`); port the fixed C.
-The build maps a 4-byte integer alias of a moved pointer word to the low half
-of the 8-byte slot: **never write a pointer word through a 4-byte integer
-alias** unless the C does exactly that (the high half would stay stale).
+`vs_effects_actionRequestPointer` is `vs_effects_actionPackage.unkD0`,
+`vs_field_auxiliaryActor` is `vs_battle_actors[1]`. The C uses whichever name
+its author used; so does the port. `STATE.tsv` marks aliases ("inside
+X+0xNN" in `ps1_specific`).
 
 ### 6.3 Owned code has no statics
 
 The build rejects any nonzero `.data`/`.bss` in an overlay's Zig object. All
-state stays where the C keeps it, so save states, rewinds, overlay reloads,
-the owner switch and hot swap see one state. Consequences:
+state stays where the C keeps it, so save states, rewinds, overlay reloads
+and the development library's reload see one state. Consequences:
 
 - A C `static` variable (file or function scope) is **not** ported as a Zig
   `var`. It stays a C definition, made reachable by name (§6.5), and the port
-  reads and writes it with `psx.global`.
-- Zig `const` tables (`.rodata`) are allowed, but during D read the C table
-  through `psx.global` instead: one source of truth, and the address never
-  points into a library that hot swap unloads (§10.3).
+  reads and writes it with `psx.Global`.
+- Zig `const` tables (`.rodata`) are allowed, but reading the C table
+  through `psx.Global` keeps one source of truth, and the address never
+  points into a library the reload unloads (§10.3).
 - A `const` static the C keeps in `.rodata` is not restarted per load and is
   not compared state: it may stay C (globalised) or become a Zig `const` with
   the same value. Three `static const` locals have no storage at all (GCC
@@ -578,9 +473,8 @@ the owner switch and hot swap see one state. Consequences:
 
 | Where the data is | Restarted when |
 |---|---|
-| BATTLE's guest image `0x80068800..0x800F5924` (data and bss are both in the file: `BATTLE.PRG` is 577 828 = 0x8D124 bytes, checked) | every disc load of `BATTLE.PRG` |
-| BATTLE's C definitions (`.data`/`.bss`, including `-fdata-sections`' `.data.name`, renamed to `rood_ovl_battle_battle_prg_*`) and the 64-bit `rood_lp64_*` regions inside the BATTLE range | every load of `BATTLE.PRG` (`pc/src/overlay_statics.c`) |
-| BATTLE's C `const` data (`.rodata`) | never (and not compared) |
+| BATTLE's C definitions (`.data`/`.bss`, including `-fdata-sections`' `.data.name`, renamed to `rood_ovl_battle_battle_prg_*`) | every load of `BATTLE.PRG` (`pc/src/overlay_statics.c`) |
+| BATTLE's C `const` data (`.rodata`) | never |
 | SLUS data, `main.c` definitions (`rood_state_*`) | never (whole session) |
 | host settings (`pc_qol_*`) | never; owned code only reads them |
 
@@ -591,12 +485,12 @@ not by its storage: `STATE.tsv` "lifetime" says which where it is known.
 
 ### 6.5 Statics the Zig object cannot see
 
-A file `static` is a local symbol: `psx.global` cannot link to it. The build
-globalises the battle statics `STATE.tsv` lists (`pc/tools/battle_statics.py`,
-built 2026-11-02): after compiling a battle unit (and after the overlay
-section renames), it renames each listed static to a prefixed global with
+A file `static` is a local symbol: `psx.Global` cannot link to it. The build
+globalises the battle statics `STATE.tsv` lists (`pc/tools/battle_statics.py`):
+after compiling a battle unit (and after the overlay section renames), it
+renames each listed static to a prefixed global with
 `objcopy --redefine-sym`/`--globalize-symbol`, keeping its section, so the
-overlay restart still covers it and the C and the port use one storage:
+overlay restart still covers it and the C and the Zig use one storage:
 
 | C | object symbol | globalised as | views name (`ownership.toml`) | accessor |
 |---|---|---|---|---|
@@ -604,56 +498,41 @@ overlay restart still covers it and the C and the port use one storage:
 | `static int reported;` in `vs_actors_restartActorAnimationEvents` | `reported.2` | `battle_44F14__func_800AE47C__reported` | `vs_actors_restartActorAnimationEvents::reported` | `g.func_800AE47C__reported()` |
 | file static `clip_left` of `pc/src/room_render.c` | `clip_left` | `room_render__clip_left` | `clip_left` | `g.clip_left()` |
 
-The pc/src units of the D2 subsystems are not taken from `STATE.tsv` alone:
-their objects are globalised whole (all file-scope static data), see §20.
+The `pc/src` units that have a `d2_*` subsystem (§20) are globalised whole
+(`battle_statics.globalise_unit`: every file-scope static data symbol,
+listed in `STATE.tsv` or not).
 
-The port lists the static in its unit's `views` globals as `STATE.tsv` names
-it and reaches it through the accessor, like any global; the views link it to
-the globalised name. The list is `STATE.tsv`'s rows whose storage says "file
-static (local symbol)" or "function-local static in F (object symbol
-name.N in OBJECT.o ...)": 30 rows when it was made (6 file statics in
-`146C.c`, the `const` table and the five charging-skip variables of
-`charge_skip.inc`; 13 in the `pc/src` asm ports, D2, not globalised yet; 11
-function-local ones, of which 3 were folded away, with no symbol, and 2 are
-`const`), plus `5BF94.c`'s four `_pcFade*` text-fade statics, added by hand.
-A static that is not listed is not globalised: a views entry for one fails
-the build, naming it; add its row to `STATE.tsv` first.
+List the static in its unit's `views` globals as `STATE.tsv` names it and
+reach it through the accessor, like any global. The listed rows are
+`STATE.tsv`'s whose storage says "file static (local symbol)" or
+"function-local static in F (object symbol name.N ...)". A static that is
+not listed is not globalised: a views entry for one fails the build, naming
+it; add its row to `STATE.tsv` first.
 
 The `.N` suffix of a block-scope static is GCC's choice and changes with the
 compiler or the source, so the build finds the symbol by pattern: `name` (a
 file static) or `name.[0-9]+` among the object's local data symbols, exactly
-one. Where the object holds several (`vs_actors_restartActorAnimationEvents`'s and `vs_actors_updateAndDrawRoomModels`'s
-`reported` in 44F14), the DWARF scope decides (gdb: the block-scope statics
-of the function, an inlined copy included, at their addresses). A static the
-configuration does not declare is skipped, and that configuration's views
-have no accessor for it. A listed static that has disappeared or cannot
-be distinguished from another fails the build. Inlined copies of one function in two units are two
-statics (`vs_field_findMovingPlatformById`'s `sp10` in 3A1A0 and `platforms` in 40564's
-copy): the unit prefix keeps them apart. zig_diff applies the same step to
-its reference object (only the statics the kept bodies use exist there), so
-the harness's C and port share them too; they sit in `zdiff_fixed`, compared
-and restored every iteration, and a spec sets them in `prepare` through the
-accessor.
+one. Where the object holds several, the DWARF scope decides. A static the
+configuration does not declare is skipped; a listed static that has
+disappeared or cannot be distinguished from another fails the build. Inlined
+copies of one function in two units are two statics: the unit prefix keeps
+them apart.
 
 **The C was compiled believing the static private.** GCC may keep a static
 in a register across a call, or drop a store nothing in the unit reads, when
-no code outside the unit can see it. That is sound while every function that
-touches the static runs on one side (the C, or the port): port all of a
-static's readers and writers before routing any of them, or check the C's
-code for a cached value across the calls that become routed. A `const`
-static the C never writes may be folded into the code too; port that as a
-Zig `const` (the three folded ones above).
+no code outside the unit can see it. A `const` static the C never writes may
+be folded into the code too; port that as a Zig `const` (the three folded
+ones in §6.3).
 
 Never reach a static through `c`: translate-c would give the Zig object its
-own copy (a second `charge_skip_held`, a `.rodata` copy of `vs_field_platformBounceOffsets` at
-another address, which `psx_addr` rejects on 64-bit). `zig_c.py` therefore
-emits every file-scope static of the unit (variables, tables, static
-functions, header `static inline`s such as `psx_addr`) as a `@compileError`
-that names it: using one fails the build. A static function stays C: the port
-writes its own Zig copy of a small one (reaching its state through the views),
-or the C keeps its callers. Owned objects keep no `.data`/`.bss` of their own
-either: the build rejects them in an overlay's object, ELF and COFF twin alike
-(`check_zig_object`).
+own copy (a second `charge_skip_held`, a `.rodata` copy of a table at another
+address). `zig_c.py` therefore emits every file-scope static of the unit
+(variables, tables, static functions, header `static inline`s) as a
+`@compileError` that names it: using one fails the build. A static function
+stays C: the port writes its own Zig copy of a small one (reaching its state
+through the views), or the C keeps its callers. Owned objects keep no
+`.data`/`.bss` of their own either: the build rejects them in an overlay's
+object, ELF and COFF twin alike (`check_zig_object`).
 
 ## 7. Structs, unions and bitfields
 
@@ -697,8 +576,7 @@ psx.setBits(b, "f", psx.conv(u5, @as(c_int, psx.getBits(b, "f")) +% 1));   // b-
 - Pass the pointer to the struct that declares the bitfield (the view type
   whose `bitfields` table names it): for `actor->unk0.unkA_3` that is
   `&actor.unk0`, not `actor`. A bitfield inside an anonymous member is reached
-  through that member's view type (a views-generator contract to check in
-  the trial).
+  through that member's view type.
 - Signed bitfields sign-extend on read (`getBits` does).
 - A read-modify-write of one bitfield writes the bytes the field spans, as
   GCC does; adjacent fields in the same bytes keep their values.
@@ -712,7 +590,7 @@ reinterpretation and is correct here (it is what the C does).
 ### 7.5 Zero-length and unsized arrays
 
 `T x[]` / `T x[0]` at a struct's end, and unsized `extern` arrays: index
-through `psx.at` (no bounds) or `psx.globalMany`.
+through `psx.at` (no bounds) or `psx.GlobalMany`.
 
 ## 8. The GTE and fixed point
 
@@ -744,13 +622,7 @@ pub inline fn rtv0tr2() void {
 }
 ```
 
-The macros the battle code uses (counts in `src/BATTLE` and its `pc/src`
-ports): `SetRotMatrix` 13, `ldv0` 13, `stlvnl` 11, `SetTransMatrix` 9,
-`rtv0tr2` 9, `nclip` 7, `rtpt` 5, `rtps2` 5, `rtps` 4, `avsz3` 4, `ldsxy3` 3,
-`zrtr` 2, `stsxy` 2, `mvmva` 2, `stszotz`, `stotz`, `stopz`, `rt`, `op0`,
-`nclip2`, `gpf12`, `dpcs` 1 each. Note the PC differences: PsyCross's
-`gte_ldsxy3` loads through pointers (the PS1 macro takes values; see
-`58578.c`), and `gte_zrtr` is `CTC2(0, 5..7)`.
+Note the PC differences: PsyCross's `gte_ldsxy3` loads through pointers (the PS1 macro takes values; see `58578.c`), and `gte_zrtr` is `CTC2(0, 5..7)`.
 
 Rules:
 - Call the `gte` function where the C has the macro, in the same order
@@ -793,13 +665,10 @@ with the same state; the port calls them **the same number of times, in the
 same order**, with the same arguments.
 
 C leaves the evaluation order of function arguments and of most operands
-unspecified; GCC picks one per target. When one expression contains two
+unspecified; GCC picks one. When one expression contains two
 calls with side effects (two RNG draws, a draw and a state change) the order
 GCC emitted is the original behaviour. Read it from the object and write the
-calls as separate statements in that order, with a comment. If the 32-bit
-and 64-bit objects disagree, say so in `REVIEW-NOTES.md` (the oracles then
-differ from each other).
-
+calls as separate statements in that order, with a comment. 
 Short-circuit and conditional evaluation must be kept: a call on the right
 of `&&` happens only when the left is true.
 
@@ -808,18 +677,16 @@ of `&&` happens only when the left is true.
 ### 10.1 Calling through a table
 
 Tables of functions are either C definitions (`_opcodeFunctionTable[256]` in
-`4A0A8.c`) or guest tables the build rehomes into native ones
-(`function_tables.c`, `event_callbacks.inc`, `effect_callbacks.inc`). Either
-way their entries are the **public names**, which the routing trampolines
-define: calling through the table reaches the owner the switch selects.
-During D, call through the same table:
+`4A0A8.c`) or tables the build rehomes into native ones
+(`function_tables.c`, `event_callbacks.inc`, `effect_callbacks.inc`). Call
+through the same table:
 
 ```c
 ret = _opcodeFunctionTable[*script](script, arg1);
 ```
 ```zig
 const Op = *const fn ([*c]u8, c_short) callconv(.c) c_int;
-const table = psx.globalMany(?Op, "_opcodeFunctionTable");
+const table = psx.GlobalMany(?Op, "_opcodeFunctionTable").ptr();
 ret = table[script[0]].?(script, arg1);
 ```
 
@@ -841,10 +708,10 @@ const F = *const fn (?*anyopaque, ?*anyopaque) callconv(.c) void;
 
 ### 10.3 Never store an owned function's address
 
-Owned functions are reached through the trampoline name `F` only. Never write
+Owned functions are reached through their original name only. Never write
 the address of a Zig function, or of Zig `.rodata`, into game memory or a C
-table: a hot swap unloads it (§20), and the owner switch would be bypassed.
-Store the C symbol's address (`&c.F`), which is the trampoline.
+table: the development library's reload unloads it (§20). Store the C
+symbol's address (`&c.F`), which stays valid.
 
 ### 10.4 Varargs
 
@@ -854,7 +721,7 @@ integer argument as `c_int`/`c_uint` (C's default promotions) and pointers as
 pointers:
 
 ```zig
-_ = c.sprintf(&buf, "unknown code detected:%d,$%08x,$%02x", @as(c_int, arg1), psx.addr(arg0), @as(c_uint, arg0[0]));
+_ = c.sprintf(&buf, "unknown code detected:%d,$%08x,$%02x", @as(c_int, arg1), @as(c_uint, @truncate(@intFromPtr(arg0))), @as(c_uint, arg0[0]));
 ```
 
 Game text is never a Zig string literal: literals inside `#pragma vsstring`
@@ -901,7 +768,7 @@ which changes the behaviour silently.
 
 ### 11.2 `goto`
 
-76 battle functions use `goto` (decompiled branch spaghetti, mostly
+Many battle functions use `goto` (decompiled branch spaghetti, mostly
 "skip to the common tail" or a retry loop). Map each to:
 - a labeled block and `break :label` for forward jumps to a common tail;
 - `while (true)` + `continue` for backward jumps;
@@ -929,27 +796,25 @@ Keep the C's label names as the block or enum names.
 | `func_800xxxxx`, `D_800xxxxx`, `unkXX`, `temp_v0`, `var_s1`, `sp10`, `new_var` | readable names where the meaning is known, with `orig:` comments; the original where it is not (§16) |
 | `static inline` "inlined copy" of another unit's function (`40564.c` `vs_field_findMovingPlatformById`) | its own private Zig function in that unit's file, with its own statics; do not call the original instead |
 | gnu89 `inline` without `static` (`3A1A0.c`) | a normal function (it has an external definition) |
-| `INCLUDE_ASM` with a `ROOD_PC` C replacement | port the replacement (§12) |
+| a replacement for PS1 assembly (`ROOD_PC` C, `.inc`) | port the replacement (§12) |
 | block-scope `extern` declarations (the `ROOD_PC` hooks declare their host functions inside the body) | nothing: `ownership.strip_bodies` hoists them, so `c` declares them (a weak one is still called through `psx.weak`) |
 | a missing `return` in a non-void function (`vs_field_updateMovingPlatforms`) | return what the object returns (read `%eax`); comment it |
-| uninitialised locals read | what GCC's object does when it is deterministic; else initialise to 0, comment "uninitialised in the original" and expect the double oracle to mask it; passed to a call, the zig_diff spec excludes that argument on that path (`uninitialisedArgument`) |
+| uninitialised locals read | what GCC's object did when it is deterministic; else initialise to 0 and comment "uninitialised in the original" |
 | `do { } while (0)` from macros | plain statements |
 
 ## 12. `ROOD_PC` code
 
-The PC build's C differs from the PS1 source in four ways. `FUNCTIONS.tsv`
-column `rood_pc` names the blocks per function.
+The PC build's C differs from the PS1 source in four ways:
 
-| Kind | Examples | In D |
+| Kind | Examples | In the Zig |
 |---|---|---|
-| **Replacement of PS1 assembly** (`INCLUDE_ASM` or `__asm__` under `#ifndef ROOD_PC`, `.inc` replacements) | `vs_battle_applyActionTargetEffects`, `vs_battle_memcpy`, `_fixedPointMult`, `vs_battle_aiResolveDirectionalMovement`, `actor_commands.inc`, `scene_submit.inc` (`vs_field_drawRoomScene`), `room_shadows.inc` (`vs_field_drawMovingPlatformShadows`); in D2 also `pc/src/battle_*.c`, `actor_*.c`, `room_*.c` | port the PC C: it is the original on the PC |
-| **Safety guards** (reads of PS1 address 0, empty actor slots, stack arrays made `static`, uninitialised registers) | `146C.c:1002`, `30DB0.c:2422`, `38C1C.c:206..379`, `3A1A0.c:347..2350`, `40564.c:351..697`, `44F14.c:499..1027`, `5BF94.c:6939..8536` | port exactly; they define where the oracle survives |
-| **LP64 adaptations** (`psx_get`/`psx_set`, `psx_load`, `#ifdef ROOD_PC_LP64`, pointer globals that were aliases) | `6F014.c:321`, `146C.c:6632`, `30DB0.c:1650`, `44F14.c:1370`, `4A0A8.c:2989`, `74088.c:1219` | they come out naturally from §5 and the views; port the arithmetic they do (on guest addresses, 32-bit) |
-| **PC features**: calls into `pc/src` (charging skip, right-stick camera, widescreen, modern menus, weapon slots, fast travel, room warp, scene capture, text glyph capture, talk bubbles, diagnostics) | `pc_charge_skip*`, `pc_camera_stick_*`, `PC_GTE_UNNARROWED`, `PC_ANCHOR_PACKETS`, `pc_ui_menu_*`, `pc_weapon_slots_*`, `pc_fast_travel_*`, `pc_room_warp_*`, `pc_scene_*`, `pc_text_*`, `pc_bubble_*` | port the call as it is, with the same guard |
+| **Replacement of PS1 assembly** (`INCLUDE_ASM` or `__asm__` under `#ifndef ROOD_PC`, `.inc` replacements) | `vs_battle_applyActionTargetEffects`, `vs_battle_memcpy`, `_fixedPointMult`, `vs_battle_aiResolveDirectionalMovement`, `actor_commands.inc`, `scene_submit.inc`, `room_shadows.inc` | port the PC C: it is the original on the PC |
+| **Safety guards** (reads of PS1 address 0, empty actor slots, stack arrays made `static`, uninitialised registers) | the `ROOD_PC` blocks in `146C.c`, `30DB0.c`, `38C1C.c`, `3A1A0.c`, `40564.c`, `44F14.c`, `5BF94.c` | port exactly |
+| **LP64 adaptations** (`psx_get`/`psx_set`, `psx_load`, `#ifdef ROOD_PC_LP64`, pointer globals that were aliases) | `6F014.c`, `146C.c`, `30DB0.c`, `44F14.c`, `4A0A8.c`, `74088.c` | they come out naturally from §5 and the views |
+| **PC features**: calls into `pc/src` (charging skip, right-stick camera, widescreen, modern menus, weapon slots, fast travel, room warp, scene capture, text glyph capture, talk bubbles, diagnostics) | `pc_charge_skip*`, `pc_camera_stick_*`, `PC_GTE_UNNARROWED`, `PC_ANCHOR_PACKETS`, `pc_ui_menu_*`, `pc_weapon_slots_*`, `pc_fast_travel_*`, `pc_room_warp_*`, `pc_scene_*`, `pc_text_*`, `pc_bubble_*` | the owned function calls the same host function at the same point, with the same guard |
 
-Feature hooks in D: the owned function calls the same host function at the
-same point. The C declares many of them `__attribute__((weak))` and tests the
-address; keep the test:
+The feature hooks in the Zig are the old C hooks carried over: a Zig function calls the host function where the
+C did. The C declares many of them `__attribute__((weak))` and tests the address; keep the test:
 
 ```c
 extern void pc_hw_anchor_packets(const void*, const void*, int) __attribute__((weak));
@@ -960,142 +825,53 @@ const Anchor = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(
 if (psx.weak(Anchor, "pc_hw_anchor_packets")) |f| f(start, end, 2);
 ```
 
-Do **not** write `@extern(?F, .{ .linkage = .weak })` and test it directly:
-Zig 0.17 folds that test to "present" and calls unconditionally (checked on
-both ELF targets: the object has the weak symbol, the null test is gone, an
-absent hook crashes). `psx.weak` (proposed, §20) launders the address through
-a variable the optimiser cannot see into:
+Do **not** write `@extern(?F, .{ .linkage = .weak })` and test it directly: Zig folds that test to "present" and
+calls unconditionally, so an absent hook crashes. `psx.weak` launders the address through a register the optimiser
+cannot see into. On COFF, LLVM reaches a weak external only through a `.refptr` stub, which the build rejects, so
+there `psx.weak` is a strong PC-relative reference, never null: every Windows build links the whole game, so the
+hooks are defined, and a missing one is a link error rather than a skipped hook.
 
-```zig
-pub inline fn weak(comptime F: type, comptime name: []const u8) ?F {
-    var f: ?F = @extern(?F, .{ .name = name, .linkage = .weak });   // ELF (COFF: below)
-    std.mem.doNotOptimizeAway(&f);
-    return f;
-}
-```
+The charging skip's game side is `pc/src/charge_skip.inc`, compiled into `146C.c`, with its state
+(`charge_skip_held` and the others) as file statics there; the Zig calls `pc_charge_skip`/`pc_charge_skip_name`
+through `c.*`, and a feature's own setting (a `pc_qol_*` host value, which owned code only reads) turns it off.
 
-(Checked on `x86-linux-none` and `x86_64-linux-none` linked by gcc: null when
-the hook is absent, called when present. On COFF the trial found that LLVM
-reaches a weak external only through a `.refptr` stub, which the build
-rejects, where MinGW's C uses a PC-relative `lea`; `psx.weak` there is a
-strong PC-relative reference, never null: every Windows build links the
-whole game, so the hooks are defined, and a missing one is a link error
-rather than a skipped hook.) The twelve weak hooks battle uses today are
-all defined in every build that links BATTLE, so the test is always true
-there; it stays for the probes and smaller builds.
+## 13. Calling still-C code
 
-The charging skip is special: its game side is `pc/src/charge_skip.inc`,
-compiled into `146C.c`, with state (`charge_skip_held` and the others) as
-file statics there. In D it stays C and the owned `vs_battle_exec` and
-`vs_battle_displaySceneMessage` call `pc_charge_skip`/`pc_charge_skip_name`
-through `c.*`, as the C does. At the flip (D4) the skip becomes native owned
-code (behind the same settings, which at their original values reproduce the
-oracle), its state moves to a C definition the owned code reaches through
-`psx.global`, and the hooks are removed from `src/`.
-
-What "delete the `ROOD_PC` hooks" at the flip means: the **feature** hooks
-only. The safety guards, the asm replacements and the LP64 adaptations stay
-in `src/`: without them the oracle cannot run on a PC at all. After the flip
-the oracle is the game without PC features, so every feature in owned code
-needs a setting whose original value makes it inert (widescreen off, modern
-menus off, camera stick idle, weapon slots off, ...), and the differential
-runner pins them all off. Corpora used after the flip are recorded with that
-profile. A feature hook that touches game state (the charging skip's
-`pc_charge_skip_reseed` and its RNG pin, the effect loader pump) is removed
-only after its own tick-mode check: owned code with the feature on equals the
-original with its hook (the M0 plan's Task 28 pattern).
-
-`battle/FLIP.md` has the inventory of every hook with its class and fate, the
-settings that make each feature inert (the differential runner's `inert`
-profile, `pc/tests/diff/corpus.py`) and the ordered checklist for the flip.
-
-## 13. Calling still-C code; the owner switch
-
-- Call any C function through `c.<name>`. If that function is routed, the
-  call goes to its trampoline and the owner byte decides who runs it, so an
-  owned function calling a not-yet-owned one, or the other way round, needs
-  nothing special. In shadow runs nested routed calls follow the run's side.
-- Never call `F__orig` or `F__owned` by name (only `route.zig` does).
-- **A `static` C function cannot be routed** (`ownership.py` refuses it) and
-  cannot be called from another object. 41 battle functions are `static`.
-  When a ported function calls one, the static is ported too, as a private
-  Zig function in the same file. It is then checked only through its owned
-  callers (shadow mode cannot call it alone).
-- Functions in a `pc/src/*.inc` compiled into a unit (charge skip, scene
-  submit, actor commands, room shadows, room callbacks) and the generated
-  `event_callbacks.inc` / `effect_callbacks.inc` wrappers are routable.
-  `ownership.py` renames on the unit's `.i`, where the `.inc` text already
-  is, and it finds a definition's file from the `.i`'s linemarkers: a
-  `static` definition that comes from an `.inc` is made global (`static`
-  dropped from the definition, from its prelude declaration and from earlier
-  prototypes, so the trampoline's `F` is the external symbol and the unit's
-  calls and `&F` uses reach it); a `static` in a `.c` is still refused, and
-  so is a `static inline`. These host functions have no address in the
-  reference ELFs: route one with `{ name = "pc_cb_80092540", host = true,
-  zig = "..." }` (no `addr`; `Table.problems` skips the address check, the
-  build still requires the four symbols `F`, `F__orig`, `F__owned`,
-  `F__shadow`). Their unit is the including `.c` (`2842C.c` for
-  `room_callbacks.inc`, `146C.c` for the other four, `4A0A8.c` /
-  `5BF94.c` for the generated ones). A wrapper is a thin cast-and-call:
-  port it with its callee's signature, or leave it and route the callee.
-- Routing relies on every call to `F` inside its unit staying a call: the
-  rename makes them external. The build must check, after routing, that the
-  routed unit's object has no call to `F__orig` from inside it and that no
-  routed function was inlined (an `objdump -dr` relocation scan); gnu89
-  `inline` definitions (`3A1A0.c`) are the case to watch.
+- Call any C function through `c.<name>`.
+- **A `static` C function cannot be exported or called from another object.** When a ported function calls one,
+  the static is ported too, as a private Zig function in the same file (§6.5).
+- Functions in a `pc/src/*.inc` compiled into a unit (charge skip, scene submit, actor commands, room shadows, room
+  callbacks) and the generated `event_callbacks.inc` / `effect_callbacks.inc` wrappers are exportable: the build
+  (`ownership.py`) renames on the unit's `.i`, where the `.inc` text already is, and a `static` definition that
+  comes from an `.inc` is made global. These host functions have no address in the reference ELFs: list one in
+  `ownership.toml` as `{ name = "pc_cb_80092540", host = true, zig = "..." }` (no `addr`). A wrapper is a thin
+  cast-and-call: port it with its callee's signature, or leave it and port the callee.
 - Pass view pointers where `c` wants C pointers with `psx.cptr(c.T, p)`.
-- Struct arguments and returns by value: on x86-64 SysV `callconv(.c)` with
-  `extern struct` types matches GCC; on i386 GCC returns every struct through
-  a hidden pointer the callee pops (`ret $4`), and Zig's i386 aggregate ABI
-  must be checked on the trial (§20) before any such function is routed.
+- Struct arguments and returns by value: on x86-64 SysV, `callconv(.c)` with `extern struct` types matches GCC.
 
-## 14. What must be bit-identical, and what may differ
+## 14. What must be preserved, and what may differ
 
-Shadow mode compares, after each routed call: guest RAM, the scratchpad,
-the I/O page, the game's host statics (`rood_state_*`: the SDK layer, the
-software GTE registers, the CD drive, MDEC, XA, libspu, `main.c`'s data),
-the overlays' C statics (`rood_ovl_*`, which include BATTLE's), the SPU
-state, and the return value.
+Preserved, because it is game state (saved by a snapshot, and what the rewind and digest in `pc/docs/Oracle.md`
+cover): every byte of the games' statics (`rood_state_*`: the SDK layer, the software GTE registers, XA, libspu,
+`main.c`'s data), the overlays' C statics (`rood_ovl_*`, which include BATTLE's), and the SPU state. That means:
 
-Must be identical:
-- every byte of that state, including GTE registers left behind and bytes
-  the C writes that nobody reads later;
-- every call into C that changes state, in the same order and with the same
-  arguments (the callee's effects are compared);
-- the return value.
-
-Also identical, because they live in `rood_ovl_battle_*` and are compared:
-the charging skip's file statics and the log-once latches (`reported` in
-`vs_actors_restartActorAnimationEvents`/`vs_actors_updateAndDrawRoomModels`): the owned code must set them exactly when
-the C does.
+- every write to that state, including GTE registers left behind and bytes the C writes that nobody reads later;
+- every call into C that changes state, in the same order and with the same arguments;
+- the return value;
+- the charging skip's file statics and the log-once latches (`reported` in
+  `vs_actors_restartActorAnimationEvents`/`vs_actors_updateAndDrawRoomModels`): the Zig sets them exactly when the C
+  did.
 
 May differ:
-- dead stack bytes and values derived from uninitialised stack (the double
-  oracle masks bytes that differ between two original runs);
-- host side effects outside that state: log lines, renderer uploads, host
-  counters in units not saved with the game state (`charge_skip.c`'s
-  presentation counters, `pc_charge_skip_pumped`), timing;
+- dead stack bytes and values derived from uninitialised stack;
+- host side effects outside that state: log lines, renderer uploads, host counters in units not saved with the game
+  state (`charge_skip.c`'s presentation counters), timing;
 - the host stack layout, register use, inlining, code size.
 
-A feature hook whose host state is in a `pc/src` unit the build compiles as
-a game unit (`hud/hud_bridge.c`'s name-window record, which
-`pc_hud_name_window` updates at the end of `vs_battle_displaySceneMessage`)
-is inside the compared state sections: shadow mode restores it between the
-runs, so the hook runs once in effect. Check where a hook's state lives
-before assuming item 7 of §20 applies.
-
-Hazards the comparison does not see (so the port must get them right by
-construction):
+Hazards a state digest does not see, so the port must get them right by construction:
 - writes through a pointer into the **caller's stack** (out-parameters:
-  `vs_actors_actorPlacement(index, &sp10)`): if the caller is C and the callee owned,
-  shadow mode does not compare the caller's frame (§20, oracle item 4);
-- host state read by the C that is not in the compared ranges (settings,
-  input state the replay supplies);
-- feature hooks run three times per shadowed call (original twice, owned
-  once). A hook with host state outside the compared ranges (`pc_text_*`,
-  `pc_bubble_*`, `pc_scene_*`, the renderer anchors) must either keep that
-  state inside them or be suppressed during the extra runs (§20, oracle
-  item 7).
+  `vs_actors_actorPlacement(index, &sp10)`);
+- host state read by the C that is not in the saved state (settings, input state).
 
 ## 15. Errors and panics
 
@@ -1131,17 +907,16 @@ construction):
 - **Every ported function carries the line** `/// orig: <original symbol>
   (<unit>)` as the first line of its doc comment, with the unit as
   `ownership.toml` spells it (`/// orig: vs_actors_transformRootOffset
-  (src/BATTLE/BATTLE.PRG/44F14.c)`). A `static` C function ported as a
+  (pc/src/game/BATTLE/BATTLE.PRG/44F14.c)`). A `static` C function ported as a
   private Zig function carries it too.
 - **The ownership table maps the original symbol to the Zig function**:
   `{ addr = 0x800B07DC, name = "vs_actors_transformRootOffset", zig =
   "actor_transform.offsetToWorld" }`. `zig` is the declaration's path from
   the overlay's `root.zig` (which `pub const`-imports the module). Without
-  `zig` the Zig function has the original name (the M0 pass-through module).
+  `zig` the Zig function has the original name.
   `route.exportAll(..., ownership.routesOf(.<subsystem>), @This())` exports
-  `name__owned`/`name__shadow` (and the hot-swap `name__candidate`) from the
-  Zig function, so routing, the owner switch, shadow reports, hot swap and
-  the corpus all keep pairing by the **original** name. The build checks that
+  each function from its Zig function under the **original** name, so C
+  reaches the Zig directly (`game/common/route.zig`). The build checks that
   each `zig` path is a `pub fn` whose doc comment has the matching `orig:`
   line (`ownership.orig_comment_problems`).
 - **Globals** are reached through the views by a readable accessor when
@@ -1150,7 +925,7 @@ construction):
   `/// orig: vs_menu_sceneNotificationBuffer`; the symbol it links to is the original. Without a
   `zig_name` the accessor has the original name. Add the name to MEANINGS.tsv
   when the port reveals what a global is, not in the Zig.
-- **Fields** likewise: a MEANINGS.tsv row `Type.field` (`vs_battle_actor.unk3C`)
+- **Fields** likewise: a `MEANINGS.tsv` row `Type.field` (`vs_battle_actor.unk3C`)
   with a `zig_name` renames that field in the view of `Type` (with its
   `/// orig:` comment); the offset asserts still pin it to DWARF. Bitfields
   are renamed in the view's `bitfields` table the same way. Rename a field
@@ -1190,8 +965,8 @@ order).
 - **Silent behaviour changes.** No fixed original bugs, no reordered calls,
   no dropped or added guards, no "equivalent" library call for a register
   sequence, no reordered fields, no changed table, no float for fixed point.
-  A deliberate change is phase E work behind a setting whose original value
-  reproduces the oracle.
+  A deliberate change is separate work behind a setting whose original
+  value reproduces the original behaviour.
 - **A paragraph to justify a workaround.** If the code needs a long comment
   to argue it is still equivalent, rewrite it until it is plainly equivalent,
   or stop and ask.
@@ -1207,15 +982,11 @@ order).
   `switch` with `continue :label` over many cases (its jump table lands in
   `.data` there too: write a loop over a plain `switch`, or the fallthrough
   as two tests).
-- Editing `src/` to make a port easier (the only `src/` edit in D is the
-  feature-hook removal at the flip).
 - "Fixing" a prototype or a struct layout in one unit to match another.
-- Skipping or masking an oracle mismatch without a recorded reason; widening
-  a noise mask to make a queue empty.
 - `orelse` defaults or `if (p) |q|` guards where the C dereferences
-  unconditionally (they hide crashes the oracle has).
+  unconditionally (they hide crashes the original had).
 - Renames, reformatting into "idiomatic" Zig, helper abstractions across
-  units during D.
+  units in the same change as a port.
 
 ## 19. Reviewer checklist
 
@@ -1231,8 +1002,8 @@ For every ported function, against the `.i` and the object:
    with its one-line reason? `~` and `-` on widened operands? Negative
    constants against unsigned operands written as C converts them?
 5. Pointer fields through `psx.get`/`psx.put`; byte offsets through
-   `psx.byteAt` with `align(1)`; no new or missing null guard?
-6. Globals through `v.g`/`psx.global`; no statics; statics of the C still in
+   `psx.fieldAt`/`psx.bitsAt` with `align(1)`; no new or missing null guard?
+6. Globals through `v.g`/`psx.Global`; no statics; statics of the C still in
    C?
 7. Bitfields through `getBits`/`setBits`, widths and signedness right?
 8. `switch` fall-throughs, `break`s in prongs, `continue` in `do`/`while`, and
@@ -1241,207 +1012,42 @@ For every ported function, against the `.i` and the object:
    weak-symbol tests?
 10. Readable names per §16, each function with its `/// orig:` line and its
     `zig` entry in `ownership.toml`; comments only where §17 allows?
-11. A `pc/tests/zig_diff` spec whose classes cover every branch of the C, with
-    the wrong variants the review tried as mutations, passing
-    `zig_diff.py --self-check --coverage` (every waiver with a reason that
-    holds)?
 
-## 20. Prerequisites this guide assumes (not built yet)
+## 20. The build, the development library and the PC-assembly ports
 
-**Scope of D's first pass:** the 23 units of `src/BATTLE/BATTLE.PRG` and the
-host code compiled into them (`battle/README.md`). **D2**: INITBTL, and the
-`pc/src` C that implements BATTLE's PS1 assembly (`battle_movement.c`,
-`battle_helpers.c`, `battle_motion.c`, `battle_gte.c`, `actor_*.c`,
-`room_*.c`, ...), which is the oracle for those functions. The table rows
-for them say "D2". It was planned for after battle flips; the pilot
-(`d2-pilot`) did the tooling and nine functions before the flip, and D2
-ports are routed and tested like any other.
+**What the build checks** (`pc/tools/build_boot.py`, `pc/tools/ownership.py`): every route's address and original
+name against the reference ELFs, so an upstream rename fails the build; that each `zig` path is a `pub fn` whose doc
+comment has the matching `/// orig:` line (`ownership.orig_comment_problems`); that an overlay's Zig object keeps no
+mutable `.data`/`.bss` (§6.3, `check_zig_object`) and, on COFF, no `.refptr` stubs (reach globals with
+`psx.Global(T, name).ptr()`); that every views entry names a global or static that exists (§6.5); and that every
+offset and size in a view equals the DWARF.
 
-### D2 workflow
+**The development library.** `build_boot.py --engine-library` builds the game as a host plus a reloadable library
+(`game/common/route.zig`: `reload_mode` 0 is the static build, 1 the development host, 2 the library; `psx.host`
+and `psx.library` in `psx.zig`). In the library, globals are reached through the GOT, and the build rejects a
+module-level constant holding a function's address and a labelled `switch` with `continue :label` over many cases
+(each puts writable data in the object): take the pointer where it is called, or write a loop over a plain
+`switch`. A route marked `resident` stays in the host (it sits at the vsync, where snapshots, rewind and the reload
+cut the stack).
 
-A D2 function has no C in `src/`; its oracle is the port-written C in
-`pc/src` that the kind column of `FUNCTIONS.tsv` names ("PC oracle is
-`pc/src/battle_helpers.c:473`"). Rows with "calls trap (pc_unimplemented)" or
-no oracle have nothing to compare against: skip them. The only differences
-from a first-pass port:
+**The PC-assembly ports.** BATTLE's functions that were MIPS assembly on the PS1 were port-written C in `pc/src`
+(`battle_movement.c`, `battle_helpers.c`, `battle_motion.c`, `battle_gte.c`, `actor_*.c`, `room_*.c`, ...) and are
+Zig in `game/battle/pc/`, one file per function named by what it does (§16). `ownership.toml` has one `d2_<file
+stem>` subsystem per `pc/src` file that held the C (its `functions` list may be empty), and the route's `zig` path is
+`pc.<file>.<function>` (`"pc.tick_state_timers.tickStateTimers"`): `pc` is `game/battle/root.zig`'s `pub const pc =
+@import("pc/root.zig")`. Rules that differ from a port of a decompiled function:
 
-- **The unit is the oracle file.** `/// orig: vs_battle_aiIsEngagementReady
-  (pc/src/battle_helpers.c)`, `unit = "pc/src/battle_helpers.c"` in
-  `ownership.toml`, and `c_battle_helpers`/`views_battle_helpers` are the
-  modules to import (§2: the oracle's own declarations, not those of the
-  battle unit that calls the function). The `.s` file the function came from is
-  only where it was; `port_progress.py` counts a D2 function under its oracle
-  and reports it under "D2". Subsystem names are `d2_<file stem>`.
-- **Where it lives.** `game/battle/pc/<meaning>.zig`, one file per function
-  (a function and the oracle's `static` helper it calls may share one),
-  named by what the function does (§16). The route's `zig` path is
-  `pc.<file>.<function>` (`"pc.tick_state_timers.tickStateTimers"`): `pc` is
-  `game/battle/root.zig`'s `pub const pc = @import("pc/root.zig")`, and
-  `game/battle/pc/root.zig` has the `pub const tick_state_timers =
-  @import("tick_state_timers.zig");`. The tools resolve a path through those
-  imports (`ownership.zig_source`), so a port's file may be anywhere
-  `root.zig` reaches.
-- **The oracle is the C, so it is read as such.** The `.s` is irrelevant;
-  keep the oracle's behaviour, including what it leaves unchecked (a null
-  slot it dereferences, an unbounded index) and the order of its stores
-  (`look_request` writes a word and then a halfword over its upper half).
-  Oracles address guest records by byte offset (`state[0x12a]`); a port does
-  the same, with a comment saying what the field is when that is known. Do not
-  introduce the callers' types: the `c` and `views` modules are the oracle
-  unit's, which declares none of them (a readable-structure pass is a separate
-  change, once the field names are established). Guest pointers *stored in*
-  records are 4 bytes (`psx_load`/`psx_store`, §5); parameters and the global
-  tables the oracle declares (`unsigned char* vs_actors_actorRecords[]`) are native
-  pointers.
-- **Register the unit once, then fill it in.** `ownership.toml` already has
-  one `[subsystem.d2_<stem>]` (and `.views`) per oracle file, `root.zig` its
-  `exportAll` line, `game/battle/pc/root.zig` and
-  `pc/tests/zig_diff/specs.toml` one header section per file. A session adds
-  only: its `functions` entries (`{ addr = ..., name = ..., zig =
-  "pc.<file>.<fn>" }`, address order) and the `views` globals/types its ports
-  use in its file's subsystem; its `pub const` lines under its file's header
-  in `pc/root.zig`; its spec entries under its file's header in `specs.toml`.
-  Two sessions on different oracle files then touch different hunks; two on
-  the same file touch neighbouring lines of the same list (resolve by keeping
-  both). The `unit` of a subsystem must be a source the build compiles
-  (`sources` in `build_boot.py`). `pc/src/boot_sdk.c` (8 rows, `d2_boot_sdk`) is
-  one: it is in `sources` as `sdk` (and so in `units.json`) in every build. Its
-  subsystem is `overlay = "battle"` like the others, so the build routes it only
-  when it has BATTLE.PRG (`Table.for_build`: unit compiled *and* overlay built):
-  the plain boot build compiles `boot_sdk.c` without a battle Zig object and
-  without battle function addresses, and ignores the subsystem.
-- **The spec** names the port's Zig function as everywhere
-  (`pub const Args = std.meta.ArgsTuple(@TypeOf(@import("port").tickStateTimers))`)
-  and imports `views_<stem>`/`c_<stem>` of the oracle file. `zig_diff.py F`
-  finds the unit's preprocessed C through `units.json`, which `build_boot.py`
-  writes into the build directory (unit path -> object name), compiles
-  `F__orig` from it, and stubs every other function of that file (and every
-  extern), D2 neighbours included: a call from the port to another D2 function
-  goes through its stub in the test and its trampoline in the game. A `static`
-  function the oracle calls is kept whole in the reference (as a header inline
-  is): port it as a private Zig function with its own `/// orig:` line.
-- **Gate and builds** are the first pass's: `zig_diff.py F --self-check
-  --coverage`, `build_boot.py --arch 64` and `--battle`.
-
-Pitfalls (each found by the pilot):
-- Mutations of `target = "c"` edit the *routed function's own body*; the
-  stand-in is a copy of that body only, so a mutation of an oracle `static`
-  helper's text cannot be a C mutation. Mutate the call in the wrapper (the
-  constant it passes) and mutate the port's copy of the helper (a port
-  mutation, no `target`). A mutation's `from` text is the *preprocessed*
-  source: macros of `psx_types.h` (`psx_load`) are already expanded in it.
-- An oracle that dereferences a null slot crashes in the port too: a spec
-  that gives it null models the crash with `expect = "crash"` on the
-  mutation that removes the guard, and a port that must not crash needs the
-  oracle's guard.
-- A function whose result the assembly leaves undefined declares
-  `pub const ignore_return = "<why>";`; a function the oracle ends by falling
-  into another (`vs_battle_aiSetActorAwarenessIndicator` into `vs_battle_aiIsEngagementReady`'s tail) ports the
-  oracle's visible behaviour and says so in its doc comment.
-- Oracle files with file-scope `static` data (`room_render.c`'s clip and
-  depth values, `room_geometry.c`, `map_view.c`: §6.5) are globalised from
-  their objects: for a pc/src unit with a subsystem, `build_boot.py` runs
-  `battle_statics.globalise_unit` on `<unit>.o` (and the COFF twin), which
-  makes every file-scope static data symbol global as `<unit>__<name>`
-  (`room_render__clip_left`), the ones STATE.tsv lists and the ones it does
-  not (STATE.tsv comes from what BATTLE's C references, so it never saw
-  `map_view.c`'s own span table). Function-local statics (`name.N`), string
-  literals and static functions are not touched; a function-local static of a
-  pc/src unit still needs a STATE.tsv row (none exists). The views name them
-  as the listed ones (`globals = ["clip_left"]`, accessor `clip_left()`), and
-  `zig_diff.py` gives the reference object the same names. A D2 function that
-  reads or writes one lists it in its subsystem's `views.globals`; the build
-  refuses a view name the unit's object has no static for. After a unit's
-  statics change, `python3 pc/tools/battle_statics.py --unit build/<unit>.o`
-  prints what the build will globalise and what STATE.tsv lacks. Functions that
-  touch only the game's own globals (`D_800F....` imports, listed in the views
-  manifest) and their parameters never needed this.
-- The first-pass pipeline tools (`port_pipeline.py`, `bakeoff_*`,
-  `spec_bakeoff.py`) look units up by `*_<stem>.i` and port paths as
-  `file.function`; they do not know D2. Hand-port D2.
-- At most 128 subsystems (`pc_owner[]`): D2 uses 18.
-
-Things D needs that did not exist on `zig-ownership-m0`. The trial (plan
-step D.2, `battle/TRIAL.md`) built items 1-4 to the extent its three functions
-needed them: `pc/tools/zig_views.py` and `zig_c.py` per unit (generated by
-`build_boot.py` from the `views` manifest in `ownership.toml`, also for the
-COFF twin and the hot-swap library), `gte.zig` with the five macros
-`vs_actors_transformRootOffset` uses, and the `psx` additions with the `at` fixes. Item 5's
-per-unit subsystems exist for the three trial units, and the statics
-globalisation since 2026-11-02 (§6.5); the post-routing inlining check and
-the i386 struct-return probe do not.
-
-**Zig side (M0 tasks 9-13, extended):**
-1. `views` and `c` **per unit** for every battle unit (M0's Task 13 supports
-   one unit per overlay), namespaced per unit. Views must emit a pointer to
-   a struct whose natural alignment exceeds 4 as `?*align(4) T` (a guest
-   address is only 4-aligned; `@ptrFromInt` checks alignment), and enums as
-   their integer type.
-2. `game/common/gte.zig` (§8.2).
-3. Proposed `psx.zig` additions, each with a unit test like the existing
-   ones: `put(field_ptr, ?*T)` (uniform pointer-field store), `rawOf(field)`,
-   `lowRam(T)`, `byteAt(T, base, off: isize) *align(1) T`, `Long`
-   (`c_long`, `i64` on Windows), `weak(F, name) ?F` (§12).
-4. Fixes to the existing `psx.at`: it rejects a single-item `*T` base today
-   (`std.meta.Elem` compile error, checked on 0.17), its index is `isize`
-   so a `u32` index compiles on 64-bit and not on 32-bit, its address
-   arithmetic uses trapping `+`/`*` (guest addresses are negative as an
-   `isize` on 32-bit, so a negative `k` near `0x80000000` traps where C
-   wraps), and it drops the base's `align(1)`. Proposed: accept `*T`,
-   `[*]T`, `[*c]T` (and their `align(1)` forms), take any integer index
-   converted as C converts it, compute with `+%`/`*%`, and keep the base's
-   alignment as far as the element offset keeps it (built; the first version
-   kept all of it, which trapped on `enemyKills`' odd entries: §5.4).
-5. Build steps: globalise the battle statics `STATE.tsv` lists (§6.5, by
-   pattern; built: `battle_statics.py`, in `build_boot.py` and zig_diff);
-   ownership subsystems **one per unit** (`battle_146C`,
-   `battle_5BF94`, ...: the owner switch then bisects, and "flip battle" sets
-   them all) with `pc_owner[]` sized for them and the menus to come; the
-   post-routing check of §13 (no inlined or locally resolved routed
-   function); a probe of struct-by-value returns on i386 (§13).
-
-**The oracle (phase B) must provide:**
-0. **Routing wrappers for every battle signature.** M0's `route.zig`
-   `withSignature` (which builds `F__shadow` and the pass-through) stops at
-   **4 parameters**; battle has 130 five-, 9 six-, 4 seven- and 3
-   eight-parameter functions. B must lift it to at least 8 (or generate the
-   wrappers), or those functions cannot be routed at all.
-1. Shadow mode over every routed battle function, with per-function
-   mismatch reports mapped to fields (`field_map.py` over `STATE.tsv`'s roots).
-2. Recoverable panics in shadow runs: a Zig panic during the owned run is
-   reported as a mismatch (function, message) and the game continues on the
-   oracle's state, instead of aborting.
-3. The software GTE registers, `pc_gte_anchored` and the other host state
-   the battle C writes inside the compared ranges (check `gteRegs` is in
-   `rood_state_*`).
-4. Out-parameters on the caller's stack: compare the caller's frame (from the
-   call's stack pointer up to the caller's frame) for routed functions that
-   take pointers to locals, or the mapper lists them and they are checked at
-   the caller.
-5. A corpus that covers the whole BATTLE overlay, not only actions: field
-   roaming, rooms and doors, events and scripts, cutscenes, menus and HUD in
-   BATTLE (`5BF94.c`), effects, traps, loot, saves points; and a
-   per-function report of routed functions the corpus never calls.
-6. The settings profile that makes every PC feature inert (widescreen off,
-   modern menus off, camera stick idle, QoL off), pinned by the runner, for
-   after the flip (§12).
-7. Feature hooks with host state outside the compared ranges either moved
-   inside them or suppressed during the extra shadow runs (§14).
-8. For the trial: corpus paths that reach each trial function (an enemy kill
-   for `_updateEnemyKills`, an actor whose transform calls `vs_actors_transformRootOffset`,
-   an action name window for `vs_battle_displaySceneMessage`).
-
-**Hot swap (phase C) must provide** (all four are prerequisites: without
-them a reload either keeps running the old code or crashes):
-1. Trampolines that jump through a pointer table (repointed on reload), not
-   direct jumps to `F__owned` in the executable.
-2. A `psx.global` for the development shared library: hidden-visibility
-   PC-relative references cannot reach the executable's symbols from a
-   `.so`; the dev build switches `psx.global` to default visibility (GOT),
-   the executable exports its symbols (`--export-dynamic`), and the overlay
-   renames (`name__battle`) apply to the library too. Keeping every access
-   behind `psx.global` (§6.1) makes this a one-place change.
-3. A reload only between frames, never while an owned function is on the
-   stack (the event script interpreter calls back into owned code).
-4. The rule of §10.3 enforced: a check that no game memory holds an address
-   inside the library before it is unloaded.
+- The unit is the `pc/src` file: `/// orig: vs_battle_aiIsEngagementReady (pc/src/battle_helpers.c)`, and
+  `c_<stem>`/`views_<stem>` are the modules to import (§2: that file's own declarations, not those of the battle
+  unit that calls the function).
+- Keep the original C's behaviour, including what it left unchecked (a null slot it dereferenced, an unbounded
+  index) and the order of its stores. It addressed records by byte offset (`state[0x12a]`); the Zig does the
+  same, with a comment saying what the field is when known. Do not introduce the callers' types: the views are the
+  file's own.
+- A `static` function in the file stays whole in the Zig as a private function with its own `/// orig:` line.
+- `pc/src` files with file-scope `static` data (`room_render.c`, `room_geometry.c`, `map_view.c`: §6.5)
+  are globalised whole by `battle_statics.globalise_unit` as `<unit>__<name>` (`room_render__clip_left`).
+  Function-local statics (`name.N`), string literals and static functions are not touched.
+- The `unit` of a subsystem must be a source the build compiles (`sources` in `build_boot.py`); `pc/src/boot_sdk.c`
+  (`d2_boot_sdk`) is one. The subsystem is `overlay = "battle"` like the others, so the plain boot build, which has
+  no BATTLE.PRG, ignores it.

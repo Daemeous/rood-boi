@@ -21,7 +21,7 @@ else
     @extern(*Nav, .{ .name = "vs_nav", .visibility = .hidden });
 
 /// The actor transform block (scratch.h vs_xform): the registers the actor transform functions hand one another, a T over its
-/// start (the views are in the lifetime table, pc/docs/memory_layouts/s3b-pad-overlays.tsv).
+/// start.
 pub inline fn xform(comptime T: type) *T {
     comptime if (@sizeOf(T) > 0xA4) @compileError("pad.xform: the view is larger than the block");
     return @ptrCast(@alignCast(xform_block));

@@ -80,7 +80,7 @@ def use_dump_tools(windows):
 # native import regions, fail-fast traps): never definitions or declarations.
 GENERATED = {"function_tables", "plg_entries", "native_imports", "traps", "overlay_modules_table", "asset_catalog_table"}
 
-# (symbol, reason). Triaged by hand; see pc/docs/LP64_Audit.md.
+# (symbol, reason). Triaged by hand.
 BENIGN = {
     # Port code declares the 0x800F58xx AI words and other guest words as
     # 32-bit integers and converts with psx_to_ptr/psx_to_int (task 3/4).

@@ -17,22 +17,19 @@ pc/tools/verify.sh -- -j 8            # more run.py options for every suite
 work up: the quick lane is cut to a time budget and stopped at a hard limit,
 and a long suite runs only when a change touches its own files, after the
 publish rather than before it (a failure is fixed at once, or the merge
-reverted; publishing is cheap to undo). The full lane is for bigger releases
-or when asked, not a daily run.
-
-**No comparison suites.** Battle's Zig no longer has a C original to compare with: zig_diff, the port
-pipeline, the differential corpus and the shadow runs are gone (2026-11-08), and so is `--oracle`.
+reverted; publishing is cheap to undo). The full lane runs once a day and
+before bigger releases.
 
 **Quick** (the default; at most 15 minutes, enforced: `run.py --budget` cuts
 each renderer's selection to fit the last run's times, shortest first, and
-names the rest as deferred; a step past 20 minutes is stopped and fails). The builds (`build_boot.py`,
-`--battle`, `--arch 64`; Windows only with `--windows`), then on 64-bit:
+names the rest as deferred; a step past 20 minutes is stopped and fails). The 64-bit build
+(`build_boot.py --arch 64`; the Windows cross build only with `--windows`), then:
 
-- Vulkan: the suites the change can affect (`run.py --changed BASE --quick`,
+- Vulkan (the supported renderer): the suites the change can affect (`run.py --changed BASE --quick`,
   below) plus `ctest` (its fast part);
 - null renderer: the CPU-safe share of them (`NULL_SAFE` in `run.py`) plus
   `null_backend_smoke`; they do not run again on Vulkan;
-- OpenGL: a sanity subset (`rpc_smoke`, `opening_smoke`,
+- OpenGL (retired, contributor-maintained): a sanity subset (`rpc_smoke`, `opening_smoke`,
   `golden_frames`, `title_fade_smoke`), plus what the OpenGL renderer's own
   files select when one of them changed (`[quick] gl_paths`);
 - long suites (`[[long]]`: the charge skip, the soaks, `emissive_catalog`,
@@ -72,14 +69,13 @@ main, the tree diff) and uncommitted edits to tracked files. Untracked files
 never count, and `[ignore]` drops tool folders (`.kameosa/`, `.claude/`) even
 when tracked. They are mapped to suites by the table `pc/tests/affected.toml`:
 
-- `[core]`: code every suite runs through (the runtime and guest memory, the
-  SDK shims, the disc, the window, save states, the RPC client, the build's
-  generators, the decomp's shared headers and the main executable). One of
+- `[core]`: code every suite runs through (the runtime, the boot path, the SDK
+  shims, the window, save states, the RPC client, the build's generators,
+  the shared headers and the main executable). One of
   them selects the broad set (`@broad`: ~20 short suites, one or two per
   subsystem), not every suite: a break there shows in any suite.
 - `[[rule]]`: paths to suites (`pc/src/lua/*` to `lua_smoke` and `ctest`,
-  `pc/src/ui/*` to the menu suites, `src/BATTLE/*` and `config/BATTLE/*` to the
-  battle suites, the shared renderer to `@render`, `run.py` to `@harness`,
+  `pc/src/ui/*` to the menu suites, `game/battle/*` to the battle suites, the shared renderer to `@render`, `run.py` to `@harness`,
   docs to nothing...). Suites are names, patterns (`ui_*`) or sets (`@broad`,
   `@render`, `@harness`, `@default`, defined in `[sets]`).
 - `[baseline]`: `rpc_smoke` and `golden_frames` for any change to what the
@@ -99,16 +95,12 @@ select tens of suites, not all.
 
 ## What limits the suites, and the lanes
 
-The GPU. Measured on the RTX PRO 6000 (32-bit GL, the save room, 1200
-vsyncs stepped): one game steps ~560 vsyncs/s using a quarter of the GPU;
-two ~1120/s; four or eight together ~1430/s in all, the GPU 85-90% busy
-and each game waiting on its frame fence most of the time. A stepped vsync
-costs ~0.45 ms of GPU whatever the internal scale, window size, AA or
-lighting preset (fixed per-frame work), so throughput is frames rendered,
-and past three or four games stepping at once more games only queue. In a
-full `-j 8` run the GPU was busy the whole time while the CPU was ~40% busy.
-Booting, Xvfb/EGL start-up and save-state restore are small next to it
-(a resumed checkpoint is up in ~1 s; a boot to the save room ~4 s).
+The GPU. A stepped vsync costs a small, fixed amount of GPU time whatever the
+internal scale, window size, AA or lighting preset, so throughput is frames
+rendered: one game stepping uses a fraction of the GPU, and past three or four
+games stepping at once more games only queue behind the frame fence. Booting,
+EGL start-up and save-state restore are small next to it (a resumed checkpoint
+is up in about a second).
 
 So the runner:
 
@@ -119,25 +111,23 @@ So the runner:
   path tracer, probe GI, NRD): with more, the shared GPU made them fail
   (light not settled after N vsyncs). They form a queue of their own, so the
   list stays short (their summed time / `--heavy-jobs` is a floor for the
-  wall time: with soaks and paced suites in it a full run took 897 s instead
-  of 790), they start first, and a free slot takes the next suite it may
+  wall time), they start first, and a free slot takes the next suite it may
   run, so a capped one never holds a slot;
 - leaves the path tracer's automatic budget (`ptgi.c`) on: it times the
   shared GPU, so under load it traces less often. Pinning it for every suite
-  (`ROOD_GI_BUDGET=0`) made the whole run GPU-bound for longer (852 s
-  instead of 790); `save_point_glow_smoke`, whose light must settle in a
+  (`ROOD_GI_BUDGET=0`) makes the whole run GPU-bound for longer;
+  `save_point_glow_smoke`, whose light must settle in a
   fixed number of vsyncs, pins it itself;
 - lowers the redraw rate of a paused game nobody is talking to
   (`ROOD_PAUSED_REDRAW_HZ=20`; it still redraws at once after every
-  request): 4 paused games took ~10% of the GPU at 60 Hz, ~1% at 20;
+  request): paused games cost about a tenth as much GPU at 20 Hz as at 60;
 - waits up to `ROOD_LAUNCH_TIMEOUT` (180 s) for a starting game's RPC
   socket instead of 30 s (an exited game fails at once).
 
 ## Temperature
 
 `run.py` defaults to `-j 3` (`$ROOD_TEST_JOBS`): past three or four games
-the GPU is saturated anyway (above), and eight at once kept the CPU package
-near its limit. Before each suite starts it reads the package temperature
+the GPU is saturated anyway (above). Before each suite starts it reads the package temperature
 (hwmon: coretemp `Package id 0`, k10temp `Tctl`); at `--thermal-pause` (95
 C) or more no new suite starts until it is down to `--thermal-resume` (85
 C), at most `--thermal-wait` (900 s) at a time; the running suites go on.
@@ -193,15 +183,13 @@ a source line, after a file write or an X11 key), and `run.py --stall
 - Every suite runs at `nice 10` (`--nice N`, `0` = as is) in the idle I/O
   class.
 - NVIDIA's OpenGL spins a core while it waits for the GPU; the suites set
-  `__GL_YIELD=USLEEP`: same throughput, each of 8 games at ~0.4 of a core
-  instead of 1.0 (a full run: ~40% CPU busy before, ~20% after).
+  `__GL_YIELD=USLEEP`.
 - The Vulkan renderer asks for a low-priority queue
   (`ROOD_GPU_PRIORITY=low`, `VK_KHR_global_priority` where the driver has
-  it), so a game being played keeps the GPU first. OpenGL through SDL has no
-  context priority.
-- Stepped suites run unpaced (`--fast`) as before; only what checks wall
-  time runs paced (`skip_charging_smoke`'s wind-ups, compared with the
-  option off in the same run; its casters' run-on is unpaced now).
+  it), so a game being played keeps the GPU first.
+- Stepped suites run unpaced (`--fast`); only what checks wall time runs
+  paced (`skip_charging_smoke`'s wind-ups, compared with the option off in
+  the same run).
 
 ## Checkpoint save states
 
@@ -225,7 +213,7 @@ output directory and RPC socket path, a stack-guard-free hash). Nothing the rend
 is a logic or draw-data bug; a picture change shows only on the paired frames. About 2 to 3 minutes on two cores at nice 19 (fight and
 15 routes). `python3 pc/tools/build_compare.py OLD --states [--rooms 'zone,room;..'] [--menus a,b] [--seconds N]`.
 
-## Paired frames (`paired_frames.py`)
+## Paired frames (`pc/tools/paired_frames.py`)
 
 For a change that is meant to move a picture: `paired_frames.py OLD` renders nine views (title, the opening's first bubble, the save room,
 the fight in three rooms at two moments) with OLD and the current build, writes a sheet a view (old | new | difference x4) under
@@ -233,25 +221,3 @@ the fight in three rooms at two moments) with OLD and the current build, writes 
 a ratio beyond 3% is marked DRIFT. `--record` writes the current build's table to `pc/tests/look_reference.json` (numbers, no pictures)
 and `--check` compares the current build with it without an old binary. About 15 to 30 s on two cores. The original's values are the
 defaults: a look change that moves them is a finding for the user's sheet, not a note.
-
-## Measured
-
-All on the RTX PRO 6000 / Core Ultra 7 265K (8 P + 12 E cores), wall time
-of `run.py`, main's harness against this one on the same build:
-
-| Run | Before | After |
-| --- | --- | --- |
-| 32-bit GL, full, `-j 8` | 790 s, 108/111 (`save_point_glow_smoke` failed; 765 s and 3 failures on an earlier main) | 790 s, 109/111 (2 skipped, none failed) |
-| 32-bit GL, full, `-j 5` | | 905 s, 109/111 |
-| 64-bit Vulkan, full, `-j 8` | 372 s, 109/111 (`editor_library_smoke` failed) | 300 s, 109/111 |
-| CPU busy during the 32-bit run | ~43% | ~20% |
-| `snapshot_equivalence` (first job; the checkpoint suites wait) | 34 s, all four in a row | 15 s new build (save_room ready after ~9 s), 0.2 s same build |
-| 4 paused games, GPU busy | ~10% | ~1% |
-| `--changed`, a Lua runtime file (4 suites, `-j 3`) | full run | 22 s |
-| `--changed`, `emissive.cpp` (8 suites) | full run | 20 s |
-| `--changed`, a modern-menu file (32 suites) | full run | 375 s |
-
-A full run is GPU-bound, so its wall time hardly moved; what changed is
-that it passes under load, takes half the CPU, and that most changes need
-only part of it. The next lever is the GPU's fixed per-frame cost (a stepped
-vsync renders and presents a full frame even when no suite looks at it).

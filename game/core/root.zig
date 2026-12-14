@@ -1,4 +1,4 @@
-//! game_core.o: linked into every build (pc/docs/Ownership.md). ownership.c
+//! game_core.o: linked into every build (pc/docs/porting/PORTING.md). ownership.c
 //! logs the ABI version at start, so every target exercises the toolchain.
 const common = @import("common");
 pub const panic = common.Panic;

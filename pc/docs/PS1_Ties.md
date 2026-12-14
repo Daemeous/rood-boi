@@ -362,7 +362,6 @@ and `vs_audio_playActorSoundPair.zig`).
 The PS1 shared 1 KB of fast memory among drawing, camera, actor movement and geometry routines. The PC gives each use
 its own record or local: view and submission cursors, camera and text-box temporaries, the minimap, the area-target scan,
 the map menu, the screen warp, the targeting sphere, and the movement, navigation, transform and collision workspaces.
-See `pc/docs/memory_layouts/s3b-pad-overlays.tsv`.
 
 **Status.** Native. `scratchpad`, `pad_offset`, `pad_block_offset` and `pad_overlay` are 0.
 
@@ -571,10 +570,6 @@ What this says in plain order:
 
 ## Where the docs are out of date
 
-- `pc/docs/Modernization_Plan.md`: describes a 32-bit ABI, native code pinned below 16 MB for 24-bit ordering-table
-  links, and a byte-identical PS1 build checked by `make commit-check`. The 64-bit build is the only one and the
-  decompilation's `Makefile` is gone.
-- `pc/docs/LP64_Audit.md`: a snapshot from 2026-10-09 (no 64-bit link yet). Use `ps1_address_baseline.json`.
 - `pc/docs/Modern_Menus.md` says the default is `original` "until the first screens are verified"; the code's default is
   0 (original), so it is right, but the reason given is history.
 - The name `ROOD_PC_BOOT_DIAGNOSTIC` is a leftover from the first slice; it is on in the normal build and still guards

@@ -1,4 +1,4 @@
-//! Guest memory helpers for owned code (pc/docs/Ownership.md): the PS1's
+//! Memory helpers for the game's Zig (pc/docs/porting/PORTING.md): the PS1's
 //! pointer-field accessors, bitfields at DWARF positions, C's integer
 //! conversions, and guest/host globals reached the way GCC's objects reach
 //! them (PC-relative, no .refptr stubs on Windows).
