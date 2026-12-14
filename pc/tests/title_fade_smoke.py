@@ -14,12 +14,12 @@ in 4:3 the fade skipped it: the backdrop kept its full brightness while the
 menu panel, redrawn as 2D sprites every menu frame, went black (a black
 rectangle under the fading CONTINUE).
 
-The soft reset (the chord, in a room) is checked the same way at its own steps, and for the game memory with and without the layer.
+The soft reset (the chord, in a room) is checked the same way at its own steps, and for the game's saved state (RPC snapshot hash) with and without the layer.
 
 Frame-exact check, from the title checkpoint (Start on the default item:
 Continue with a card, New Game without), every few vsyncs through the fade:
-the presented image against the software rasteriser's display
-(RPC screenshot: the CPU VRAM, as the PS1 shows it), in blocks of 1/16 of
+the presented image against the game's own display
+(RPC screenshot: the game's VRAM, as the original shows it), in blocks of 1/16 of
 the picture height. No block may be black where the original is lit (the
 box), nor lit where the original has faded (the unfaded backdrop).
   - 4:3 with the user's anti-aliasing (MSAA 8 + FXAA): the case that broke;
@@ -143,7 +143,7 @@ def main():
     check(max(w[1] for w in worst) <= 2,
           f"4:3: the backdrop fades with the rest (worst {max(worst, key=lambda w: w[1])[2]}: "
           f"{max(w[1] for w in worst)} blocks lit where the original has faded)")
-    # The fade's level is the game's own: the mean brightness relative to the title frame, against the game's own display (the CPU's VRAM), within
+    # The fade's level is the game's own: the mean brightness relative to the title frame, against the game's own display (the game's VRAM), within
     # 2 percent at each game frame (the published step is a fraction of a step over the game's picture, which is 0 at the frame).
     hw0, ref0 = frames[0][1].mean(), frames[0][2].mean()
     level = max((abs(hw.mean() / hw0 - ref.mean() / ref0), label) for label, hw, ref in frames[1:])

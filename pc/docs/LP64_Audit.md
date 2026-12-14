@@ -589,7 +589,7 @@ Do not copy `pc/build/sdl3` (its CMake cache names the main checkout; let
 
 Loop (each command ~1 min unless noted):
 
-1. `python3 pc/tools/build_boot.py` then `--battle` (always last among the
+1. `python3 pc/tools/build_boot.py --arch 32` then `--arch 32 --battle` (always last among the
    32-bit builds: the plain build rewrites `imports.ld` with 153 imports, the
    battle build with all 941), then `--arch 64`.
 2. `pc/tools/memcap python3 pc/tools/lp64_audit.py --jobs 2` (~1 min,

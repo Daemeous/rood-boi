@@ -205,7 +205,7 @@ if(ROOD_HAVE_ASAN)
     add_test(NAME ui_shell_probe_asan COMMAND ui_shell_probe_asan)
 endif()
 add_custom_target(boot
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_boot.py
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_boot.py --arch 32
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..
     USES_TERMINAL)
 
@@ -215,7 +215,7 @@ add_custom_target(check-boot
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..
     USES_TERMINAL)
 add_custom_target(battle-probe
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_boot.py --battle
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_boot.py --arch 32 --battle
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..
     USES_TERMINAL)
 

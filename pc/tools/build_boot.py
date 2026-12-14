@@ -31,9 +31,10 @@ parser.add_argument(
 parser.add_argument(
     "--arch",
     choices=["32", "64"],
-    default="32",
-    help="64: the LP64 build (every source -m64 into pc/build/boot64, "
-    "report.txt; links pc/build/boot64/rood_battle_probe when all compile)",
+    default="64",
+    help="64 (the default): the LP64 build (every source -m64 into pc/build/boot64, "
+    "report.txt; links pc/build/boot64/rood_battle_probe when all compile). 32: the retired "
+    "32-bit build (pc/build/boot, OpenGL only, untested)",
 )
 parser.add_argument(
     "--nrd",

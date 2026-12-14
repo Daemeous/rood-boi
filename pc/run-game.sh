@@ -6,7 +6,7 @@
 # on (ROOD_GI=0 turns it off). It plays the 64-bit build with the Vulkan
 # renderer (hardware ray tracing) by default (--64 and --vulkan say so
 # explicitly); --gl plays it with OpenGL (frozen: no new features); --32 plays
-# the old 32-bit build (build_boot.py --battle, OpenGL only, no longer tested). --resume (or ROOD_RESUME=1)
+# the old 32-bit build (build_boot.py --arch 32 --battle, OpenGL only, no longer tested). --resume (or ROOD_RESUME=1)
 # continues where the last session quit (the auto-snapshot, below) when it
 # still fits the build, else boots normally. --reload plays the 64-bit
 # development split (pc/build/dev64: rood_host and the engine library it
@@ -37,7 +37,7 @@ if ((build)); then
     elif ((arch == 64)); then
         python3 pc/tools/build_boot.py --arch 64
     else
-        python3 pc/tools/build_boot.py --battle
+        python3 pc/tools/build_boot.py --arch 32 --battle
     fi
 fi
 binary=pc/build/boot/rood_battle_probe

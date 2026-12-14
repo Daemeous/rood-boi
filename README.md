@@ -314,7 +314,7 @@ offload; `ROOD_GPU=integrated` keeps the default GPU).
 | --- | --- |
 | *(none)*, `--64` or `--vulkan` | 64-bit build, Vulkan renderer (`ROOD_RENDERER=vulkan`). Falls back to OpenGL if Vulkan 1.3 is not available. |
 | `--gl` | 64-bit build with the retired OpenGL renderer (frozen, not tested) |
-| `--32` | the retired 32-bit build (`build_boot.py --battle`) with OpenGL: not tested, no Vulkan or NRD; contributors maintain it |
+| `--32` | the retired 32-bit build (`build_boot.py --arch 32 --battle`) with OpenGL: not tested, no Vulkan or NRD; contributors maintain it |
 | `--reload` | 64-bit development split: the engine is a library the running game reloads in place (below) |
 | `--no-build` | skip the build step and run the existing binary |
 | `--skip-movies` | (passed to the game) skip the intro movie |

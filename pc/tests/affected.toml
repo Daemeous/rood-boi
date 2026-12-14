@@ -766,7 +766,7 @@ suites = ["lp64_alias_scan"]
 
 # ---- tools no test uses (a test that imports one is found by the import scan) ----
 [[rule]]
-paths = ["pc/tools/aa_bench.py", "pc/tools/anim_trace.py", "pc/tools/font_match.py", "pc/tools/inventory.py",
+paths = ["pc/tools/aa_bench.py", "pc/tools/anim_trace.py", "pc/tools/font_match.py", 
          "pc/tools/manual_dump.py", "pc/tools/lighting_gallery.py", "pc/tools/windows_dist.py"]
 suites = ["ctest"]
 

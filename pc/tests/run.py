@@ -41,8 +41,8 @@ timeout); the rest are named as deferred (<out>/deferred.txt) and left to the
 daily full lane, so a big change never makes the quick lane run for hours.
 --profile adds <suite>/rpc-profile.txt and python.prof (profile_report.py).
 
-The game binaries are not rebuilt here (pc/tools/build_boot.py --battle, and
-without --battle for rood_boot); a warning names stale ones. Exit status 0
+The game binaries are not rebuilt here (pc/tools/build_boot.py --arch 64, and
+--arch 32 with and without --battle for the retired 32-bit builds); a warning names stale ones. Exit status 0
 when every selected suite passed.
 """
 import argparse

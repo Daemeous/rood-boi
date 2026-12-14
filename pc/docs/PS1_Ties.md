@@ -575,9 +575,6 @@ What this says in plain order:
   links, and a byte-identical PS1 build checked by `make commit-check`. The 64-bit build is the only one and the
   decompilation's `Makefile` is gone.
 - `pc/docs/LP64_Audit.md`: a snapshot from 2026-10-09 (no 64-bit link yet). Use `ps1_address_baseline.json`.
-- `pc/ASSEMBLY_INVENTORY.md`: paths are to the old top-level `src/` tree; `pc/src/game` has no `INCLUDE_ASM` left.
-- `pc/src/snapshot.c`'s header comment still lists guest RAM at 0x80000000, the scratchpad, the I/O page, the CPU
-  rasterizer, the CD drive, MDEC and the memory-card files as parts of a state; none of those exist now.
 - `pc/docs/Modern_Menus.md` says the default is `original` "until the first screens are verified"; the code's default is
   0 (original), so it is right, but the reason given is history.
 - The name `ROOD_PC_BOOT_DIAGNOSTIC` is a leftover from the first slice; it is on in the normal build and still guards

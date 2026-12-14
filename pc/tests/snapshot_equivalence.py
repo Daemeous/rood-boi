@@ -4,17 +4,19 @@ give the same game.
 
     python3 pc/tests/snapshot_equivalence.py [--card pc/save/card1.mcd] [checkpoint...]
 
-For each test checkpoint (pc/tests/checkpoints.py), with the fixed scanline step and frame
-interpolation off in both processes: boot and play the checkpoint's input,
-save a snapshot WARMUP vsyncs before the checkpoint, play on WARMUP + FRAMES
-vsyncs recording each vsync's guest RAM, scratchpad, I/O page, VRAM and
-overlay statics hashes and presented frame; then resume the snapshot in a
-new process and record the same. Passes when every recorded hash is equal,
-the presented frames are identical from within the warm-up on, and the two
-end states (snapshots) are byte-identical in guest memory, native game
-statics and SPU (pc/tests/snapshot_diff.py; only the wall-clock time of the
-last vsync and the host frames on the game stack may differ). The intro movie
-checkpoint also rewinds and compares each recorded frame and state hash.
+For each test checkpoint (pc/tests/checkpoints.py), with frame interpolation off
+in both processes: boot and play the checkpoint's input, save a snapshot
+WARMUP vsyncs before the checkpoint, play on WARMUP + FRAMES vsyncs
+recording each vsync's hashes (RPC snapshot hash: the heap, the native game
+statics' regions, the overlay statics and VRAM) and presented frame; then
+resume the snapshot in a new process and record the same. Passes when every
+recorded hash is equal, the presented frames are identical from within the
+warm-up on, and the two end states (snapshots) are byte-identical in every
+named region pc/src/snapshot.c saves (statics, heap, overlay statics, texture
+memory, SPU and the game's stack; pc/tests/snapshot_diff.py; only the
+wall-clock time of the last vsync and the host frames on the game stack may
+differ). The intro movie checkpoint also rewinds and compares each recorded
+frame and state hash.
 
 Under run.py this is the first job: it (re)makes the cache's snapshots
 ($ROOD_TEST_SNAPSHOT_DIR); the tests resume only the ones that pass here.
