@@ -18,36 +18,15 @@ licence, listed in [`THIRD_PARTY.md`](../THIRD_PARTY.md).
 
 ## Build and run
 
-Supply your own NTSC-U SLUS-010.40 disc as `disks/SLUS-01040.bin`. First complete
-this repository's normal matching build (see the root README, which also
-lists the packages to install). The host build uses its extracted assets,
-symbol manifests, and object files. Nothing extracted from the disc belongs
-in Git. `pc/run-game.sh --vulkan` (64-bit, Vulkan) is the recommended way to
-build and play (`pc/run-game.sh` alone plays the 64-bit build with OpenGL,
-`--32` the old 32-bit build); the commands below are the 32-bit build.
-
-Host dependencies: Python 3, GCC/G++ with x86 multilib libc, CMake and (optionally)
-Ninja. The window, input, gamepads and audio use SDL 3 (`pc/third_party/SDL3`,
-vendored, zlib licence), which the builder compiles as a static 32-bit library
-once per machine (the shared build cache, [below](#build-caches-worktrees-and-disk-space));
-distributions do not ship 32-bit SDL 3 development packages.
-SDL loads its platform libraries at run time, so the build only needs their
-headers (on Ubuntu: `libx11-dev libxext-dev libxi-dev libxcursor-dev
-libxfixes-dev libxrandr-dev libxss-dev libwayland-dev libxkbcommon-dev
-libdecor-0-dev libpulse-dev libasound2-dev libdbus-1-dev libudev-dev`), and
-running needs the 32-bit (`:i386`) runtime libraries of the backends used:
-`libx11-6 libxext6 libxi6 libxcursor1 libxfixes3 libxrandr2 libxss1` for X11,
-`libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0` (and
-`libdecor-0-0` for title bars on GNOME) for native Wayland, `libpulse0` or
-`libasound2` (`libasound2t64` on Ubuntu 24.04) for sound, and the 32-bit OpenGL driver. This is currently a Linux-only
-port; see `docs/Platform_Support.md` for other platforms.
-
-From the repository root:
-
-```sh
-python3 pc/tools/build_boot.py
-pc/run-boot.sh
-```
+Supply your own NTSC-U SLUS-010.40 disc as `disks/SLUS-01040.bin`. The root
+README lists the packages, the Zig toolchain and the build steps; nothing
+extracted from the disc belongs in Git. The game reads its files by name from
+the disc image through an asset catalog. `pc/run-game.sh` builds and plays the
+64-bit build with the Vulkan renderer (`pc/build/boot64/rood_battle_probe`);
+`--gl` (OpenGL) and `--32` (the 32-bit build) are retired, left to
+contributors and untested. `python3 pc/tools/build_boot.py --arch 64` only
+builds. The port runs on Linux, and on Windows from a build made on Linux or
+WSL; see `docs/Platform_Support.md`.
 
 Arrows navigate, Z is Circle (confirm/attack), X is Cross (cancel), A is Square,
 S is Triangle, Q/W are L1/R1, 1/2 are L2/R2, Enter is Start and Tab is Select;
@@ -60,38 +39,36 @@ come from `SDL_GAMECONTROLLERCONFIG`, `SDL_GAMECONTROLLERCONFIG_FILE`, or a
 community `gamecontrollerdb.txt` in `pc/user/` (or at `ROOD_GAMECONTROLLERDB`).
 Input is suppressed while unfocused. Gamepads connect and disconnect at any time;
 disconnection clears held buttons and the next connected gamepad takes over. The
-game sees a digital PS1 pad (analog pressure and rumble are not yet
-implemented); the right stick drives the camera (below). To choose a gamepad, set `ROOD_CONTROLLER` to its device path
+game sees a digital PS1 pad; the left stick gives analog movement
+(`analog_move`), the gamepad's motors take the game's vibration
+(`rumble_strength`) and the right stick drives the camera (below). To choose a gamepad, set `ROOD_CONTROLLER` to its device path
 (`/dev/input/event*`, or the older `/dev/input/js*` name of the same device) or to
 part of its name; set it to `none` to disable gamepad input. Keys and gamepad
 elements can be rebound per PS1 button (settings `bind_key_<button>`,
 `bind_pad_<button>`; see [Button prompts](#button-prompts)), and the buttons the
 game shows follow the device used last and the bindings.
-`pc/build/boot/controller_probe --hardware` reports the detected gamepad and its
+`controller_probe --hardware` reports the detected gamepad and its
 current buttons. Automated mapping tests (`controller_probe`, also in CTest)
 cover positional face buttons, shoulders, Start/Select, stick clicks, the stick
 dead zone, overlapping D-pad/stick input, and triggers. Physical button presses
 still need hands-on validation. The intro movie plays before the title
-(see [Intro movie and XA audio](#intro-movie-and-xa-audio-there-is-no-cd-drive)); `--skip-movies`
+(see [Intro movie and XA audio](#intro-movie-and-xa-audio)); `--skip-movies`
 skips it. Remaining untranslated routines exit with a named `[UNIMPLEMENTED]`
 diagnostic.
 
-Game saves are versioned JSON files, one per position in `pc/save/saves/slot1`
-and `slot2`. Set `save_dir` or `ROOD_SAVE_DIR` to select a different root.
-Old RSAV files and memory cards are read as migration inputs. `ROOD_CARD1`
-and `ROOD_CARD2` select legacy import sources, as do `ROOD_SAVE_IMPORT1`
-and `ROOD_SAVE_IMPORT2`. File > Memory cards can add imports or export to a
-new emulator card image (`card {slot, export}` in RPC). Export fits the
-emulator's container limits. The JSON holds the full resident container.
-
-Card import recognizes raw images (`.mcd`, `.mcr`, `.srm`, `.ddf`),
-DexDrive (`.gme`), VGS (`.mem`, `.vgs`), and PSP/Vita (`.vmp`) by size
-and signature. Export writes a new raw `.mcd` image.
+Game saves are JSON files with a PNG picture each, one folder per position:
+`pc/save/saves/slot1` and `slot2` (`pc/src/memory_card.c`). Set `save_dir` or
+`ROOD_SAVE_DIR` to select a different root. Old RSAV files and emulator
+memory cards are imported once; `ROOD_CARD1`, `ROOD_CARD2`,
+`ROOD_SAVE_IMPORT1` and `ROOD_SAVE_IMPORT2` name the sources. The editor's
+File > Memory cards imports more and exports to a new raw `.mcd` image (RPC
+`card {slot, export}`). Import recognizes raw, DexDrive (`.gme`), VGS and
+PSP/Vita (`.vmp`) images by size and signature.
 
 For a deterministic headless title checkpoint:
 
 ```sh
-pc/build/boot/rood_boot --window --skip-movies --title-checkpoint
+pc/build/boot64/rood_battle_probe --window --skip-movies --title-checkpoint
 ```
 
 It exits successfully only when the original title code reaches its input loop.
@@ -171,7 +148,7 @@ pc/run-game.sh --vulkan --resume # later: continue where the last session quit
   (Vulkan): a one-file renderer edit rebuilds in about 6 s and the game runs
   again at the same vsync about 0.5 s after the build ends.
 
-What survives a rebuild (64-bit build): the link pins the game's code,
+What survives a rebuild: the link pins the game's code,
 read-only data and state (`src/` and the `pc/src` units built like it, the
 state sections of the host units whose statics are game state) at a fixed
 address after the engine (`pc/tools/snapshot_layout.py`), and a snapshot
@@ -181,8 +158,7 @@ renderer, UI, editor, Lua host, platform glue, the runtime's code) resumes
 exactly. A change to the game's code, or to the layout of the saved state (a
 host unit's saved static added or resized), cannot: the snapshot's keys
 (`snapshot {action:"hash"}` shows this build's `code_key` and `layout_key`)
-differ, and it is refused with the reason. The 32-bit build resumes only
-snapshots of the same binary. Save states are Linux-only.
+differ, and it is refused with the reason. Save states are Linux-only.
 
 ### Build caches, worktrees and disk space
 
@@ -249,8 +225,6 @@ Agents and parallel sessions run every build and test under one lock,
 `ROOD_HEAVY_LOCK` is set), so their builds interleave instead of overlapping;
 the cache locks above only serialise two builds of the same entry.
 
-SIZES_TABLE
-
 ### Right-stick camera
 
 The right stick turns and zooms the game's own follow camera; the PS1 pad
@@ -284,7 +258,7 @@ the shell's Abilities, Magick and Lea Monde tabs. Not the full-screen ones
 equipment setup, the storage container): the map and the modern Ashley and
 Equipment screens use the stick themselves. The game's menus never see the
 stick (the PC pad is a digital one); only the camera's own yaw and zoom
-change, placed again by a `ROOD_PC` hook in `vs_battle_exec` (before the
+change, placed again by a `ROOD_PC` hook in `game/battle/battle_exec.zig` (before the
 frame's camera is derived), and closing the menu leaves them where the
 stick put them. An R3 reset in a menu waits for the field.
 
@@ -306,7 +280,7 @@ stick put them. An R3 reset in a menu waits for the field.
 | `qol_map_invert` | 0 | the map screen pans the other way on both axes (D-pad, the left stick the game reads as the D-pad, arrow keys) |
 | `qol_map_controls` | 0 | the map screen's right stick and triggers: 0 Modern (the right stick turns and tilts, L2 / R2 alone zoom out / in), 1 Original (the PlayStation's: L2 / R2 with the right stick, the right stick pans) |
 | `qol_fp_invert_y` | 0 | in the first-person view up looks down and down looks up (D-pad and right stick; left and right unchanged) |
-| `analog_move` | 1 | the left stick walks and runs Ashley at any angle (`pc/src/analog_move.c`, BATTLE `vs_actors_updateAshleyMovementInput`); on by default (a gamepad's stick; the keyboard has none); off: the D-pad's eight directions. The D-pad and the keyboard are unchanged either way |
+| `analog_move` | 1 | the left stick walks and runs Ashley at any angle (`pc/src/analog_move.c`, `game/battle/vs_actors_updateAshleyMovementInput.zig`); on by default (a gamepad's stick; the keyboard has none); off: the D-pad's eight directions. The D-pad and the keyboard are unchanged either way |
 | `analog_pace` | 1 | 1: the stick's pressure is her speed, continuous (`analog_min_speed` of the run at the dead zone's edge, the run at a full push, along `analog_curve`); 0: the original's two paces (`analog_run`) |
 | `analog_curve` / `analog_min_speed` | 100 / 10 | the pressure curve's exponent in percent (25..400; 100 straight) / the speed at the dead zone's edge, percent of the run (0..50) |
 | `analog_anim_rate` | 100 | percent (0..100): her one stride cycle (the original plays animations 13 and 14 at the walk and the run alike, so the feet slide at the walk) follows her speed, in whole game frames with a carried fraction; 0 the original's fixed rate |
@@ -333,8 +307,7 @@ what was sent (the recording backend without a gamepad).
 The two `qol_` options come from eremtsov's QoL mod (CC0) and are off by
 default: editor Graphics > Controls, the modern menus' System > Controls,
 RPC `camera_options {map_invert, fp_invert_y}`. The game tests them where
-it reads the direction (MENU5 `_menuManager`, BATTLE `vs_field_updateFirstPersonCamera`);
-the PS1 build keeps the original's directions (`make` still matches).
+it reads the direction (MENU5 `_menuManager`, `game/battle/vs_field_updateFirstPersonCamera.zig`).
 `pc/tests/camera_options_smoke.py` tests them and the first-person stick.
 
 The stick turns the game's own camera yaw, so the cutaway walls (facing
@@ -344,7 +317,6 @@ targeting sphere) and not during events, combat camera moves, menus or the
 first-person view, where the zoom also eases back to the game's distance.
 `pc/src/camera_stick.c` explains the game's camera and the design;
 `pc/tests/camera_stick_smoke.py` and the CTest `camera_stick_probe` test it.
-Hands-on stick feel (speeds, curve, dead zone) still needs a playtest.
 
 ### Weapon slots (optional)
 
@@ -374,19 +346,15 @@ control changes are separate options (the look inversions under
   stick the game folds into it). L2 alone keeps the normal shortcuts.
 - No conflict with the right-stick camera: it uses R3 (reset) and the stick;
   R2 + Select swallows only that Select press (no near/far camera toggle).
-- **Save compatibility:** the slots use the mod's format, so memory cards move
-  freely between rood-boi, the mod (DuckStation) and the unmodded game. A
-  weapon's slot (1-8, 0 none) is the 4th gem byte of its inventory record
-  (`weapons[i].gems[3]`, which no grip uses); a shield's 4th gem byte
-  (`shields[i].gems[3]`) is a bit mask of the slots it belongs to (bit N =
-  slot N+1). The unmodded game leaves both 0 and ignores them. Version 2
+- **Save format:** the slots use the mod's format, so a card imported from the
+  mod keeps them and the unmodded game ignores them. A weapon's slot (1-8, 0
+  none) is the 4th gem byte of its inventory record (`weapons[i].gems[3]`,
+  which no grip uses); a shield's 4th gem byte (`shields[i].gems[3]`) is a
+  bit mask of the slots it belongs to (bit N = slot N+1). Version 2
   favourites (several weapons marked 1) are moved to slots 1, 2, 3, ...
-- **Container fix:** saving the Container's contents remapped all four gem
-  bytes of weapons and shields as gem indices, scrambling the slot bytes. As
-  in the mod it now remaps three (MENU7 `_copyContainer`, `#ifdef ROOD_PC`).
-  This applies whether or not the option is on (a card may come from the mod):
-  for the unmodded game's data it changes nothing, because the fourth byte is
-  always 0 and the original loop skips zero bytes. Selling a shield or
+- **Container:** the container store carries the fourth gem byte as the slot
+  byte and remaps only three gem references (`pc/src/ui/container_store.c`),
+  so the slots survive saving the Container's contents. Selling a shield or
   combining it in a workshop still drops its slots, as in the mod.
 
 Its look and timing are settings too (Graphics > Gameplay > Weapon slots:
@@ -413,7 +381,7 @@ game's Information option on), the caster holds the cast while the magic
 circle builds, then the release begins. The hold alone takes about 2-3 s
 (the name window's own 2 s at least, then the cast animation and the
 effect's loading). **Off by default**: settings key `qol_skip_charging` (0
-Off, 1 Skip; older settings' Fast and Skip both read as Skip),
+Off, 1 Skip),
 `qol_skip_charging_who` (0 Mine: Ashley's actions, 1 All: the enemies' spells
 and arts too), `qol_skip_charging_name` (seconds the name stays up at
 least, 0..2, default 1) and `qol_skip_charging_hold_mine` /
@@ -426,9 +394,9 @@ hold_mine, hold_enemy, reset}`.
 **Skip** takes the hold out; nothing runs faster. The action is committed
 before the wind-up begins (BATTLE `vs_battle_commitSelectedAction`: MP, HP or RISK paid, the
 item used, hits, damage and statuses rolled), so the wind-up decides nothing,
-and skipping it keeps the outcome. `pc/src/charge_skip.inc` (included in
-BATTLE's `146C.c`; `ROOD_PC` hooks where the game runs `_cameraMode` 5, at the
-release, once a frame, and in `vs_battle_displaySceneMessage`):
+and skipping it keeps the outcome. `pc/src/charge_skip.inc` and
+`game/battle/charge_skip.zig` (hooks where the game runs `_cameraMode` 5, at
+the release, once a frame, and in `vs_battle_displaySceneMessage`):
 
 - the camera's move and zoom to the caster (`_cameraMode` 4) run as they
   always do, at their own pace, and the cast starts as the game starts it
@@ -445,7 +413,7 @@ release, once a frame, and in `vs_battle_displaySceneMessage`):
   once; the magic circle gets its end cue at once, so it is gone by the
   release;
 - the effect's files load back to back (the loader's own steps, each file
-  read when asked for: `main.c` `pc_cd_queue_load`), and the release starts
+  read when asked for: `pc_cd_queue_load` in `main.c`), and the release starts
   as soon as they are in;
 - the name window, which the game closes at the release, stays up past it
   until it has been shown for `qol_skip_charging_name` seconds, the hold
@@ -496,7 +464,7 @@ after it; with fast travel off the learned spell is the stock game's). Stand on 
 press Travel (Select on a gamepad; no key until you bind one: a prompt shows
 when it is available), or Magic > TELEPORTATION (Magick > Teleport with the
 modern menus). Free by default (also after the game teaches the spell); it
-does not count as using magic until the game teaches it. Nothing new reaches the memory card.
+does not count as using magic until the game teaches it. Nothing new reaches the save files.
 [docs/Fast_Travel.md](docs/Fast_Travel.md) has the rules and the tests.
 
 | Setting | Default | Meaning |
@@ -506,7 +474,7 @@ does not count as using magic until the game teaches it. Nothing new reaches the
 | `qol_fast_travel_flat` | 15 | flat mode's MP |
 | `qol_fast_travel_scale` | 0.5 | scaled mode: the game's cost times this |
 | `qol_fast_travel_prompt` | 1 | the Travel prompt on a Circle |
-| `qol_fast_travel_prompt_anchor` | 2 | where in the game picture the prompt goes: 0-8, top left to bottom right (2 top right; older `qol_fast_travel_prompt_x` / `_y` lines are dropped) |
+| `qol_fast_travel_prompt_anchor` | 2 | where in the game picture the prompt goes: 0-8, top left to bottom right (2 top right) |
 | `qol_fast_travel_prompt_offset_x`, `qol_fast_travel_prompt_offset_y` | -0.025, 0.035 | moved from the anchor, fractions of the picture (+ right, down) |
 | `qol_fast_travel_prompt_scale` | 1 | the prompt's size (x `qol_fast_travel_prompt_size`) |
 | `qol_fast_travel_prompt_hold` | 8 | vsyncs the prompt stays after the field last offered travel (a field frame is 2 or 3; more in a heavy room) |
@@ -603,7 +571,7 @@ exclusive modes of their own with `ROOD_TEST_FULLSCREEN_MODES=1920x1080@60,...`
 | `window_mode` | `windowed`, `borderless`, `fullscreen` | exclusive fullscreen uses `fullscreen_mode` |
 | `display` | `<index> <name>`, `primary` | the screen the window (centred) and fullscreen go on: matched by name, then index, then the primary |
 | `fullscreen_mode` | `WxH@Hz`, `desktop` | exclusive fullscreen's mode; one the display lacks: the closest it has |
-| `vsync` | `0` (default), `1` | images wait for the display's refresh (OpenGL swap interval, Vulkan FIFO) |
+| `vsync` | `0` (default), `1` | images wait for the display's refresh (Vulkan FIFO) |
 | `remember_window` | `0` (default), `1` | the window opens where and as large as it was last left (`window_rect x y w h`, written as it moves; `ROOD_WINDOW` wins) |
 | `pause_unfocused` | `0`, `1` (default) | a window that has lost the keyboard focus holds the game (no vsync work, play time, timers or battle frames; its sound stopped; the last picture stays up and the window, RPC and dev tools keep running); it runs on from the same vsync when the focus returns, with nothing held from before (keys and pad buttons held across the loss count only after they are let go). Never for a test window (`ROOD_WINDOW_NOFOCUS`) or a display that sends no focus events (a bare Xvfb). Dev tools: Pause when unfocused; RPC `status` reports `focus_hold`, RPC `focus {focused}` stands in for the compositor in tests. Input from a gamepad needs the focus like the keys |
 | `title_menu_panel` | `0`, `1` (default) | behind the title menu's labels: `1` (soft) the original disc's darker panel, so the ring's lines and text dim where the labels sit, its edges feathered into the backdrop; `0` (clear) the plain backdrop, the ring's text running under the labels. Read when the menu comes in. Dev tools: Title menu: dim panel; RPC `settings {apply}` |
@@ -623,13 +591,13 @@ keys directly (`display`, `fullscreen_mode`, `vsync`, `remember_window`).
 command list with a tabbed shell drawn by the PC runtime (`pc/src/ui`, design
 in `pc/docs/Modern_Menus.md`): L1/R1 switch tabs (Ashley, Equipment, Items,
 Abilities, Magick, Leá Monde, System; tabs with nothing unlocked yet are
-skipped), Up/Down move, Circle opens, Cross or Triangle close. Every row still
-opens the game's own screen for now (native screens replace them one by one),
-and the game keeps deciding what is allowed: a greyed row (e.g. Break arts
+skipped), Up/Down move, Circle opens, Cross or Triangle close. Most
+rows have a native screen below; the others open the game's own, and the
+game keeps deciding what is allowed: a greyed row (e.g. Break arts
 with the weapon sheathed, Magick at 0 MP) says why in the card and still
-opens, as in the original, where the game's screen greys what is off. Only
-the Triangle menu is replaced: L2 shortcuts, loot, containers, the save
-point and ability-learned messages stay the game's own. System > Menus
+opens, as in the original, where the game's screen greys what is off. The
+Triangle menu, the loot screens and the Workshop are replaced; L2 shortcuts
+and ability-learned messages stay the game's own. System > Menus
 switches back to the original menus from the next open (the current menu
 session keeps the shell). Without the Dear ImGui overlay (backend init
 failed) the original menus are used. With the option off (the default) the
@@ -718,16 +686,15 @@ and tabs; the game applies them at its own input point with its own limits.
 
 System > Data is the game's own save / load screen drawn natively: Save |
 Load (Save says why it is off: not at a save point, in battle, after a Room
-Browser warp), the two memory cards (checked, how many saves, no card), this
-journey (what a save now records), the card's five saves (location, map %,
-saves, clear count, play time, HP / MP; Current, Newest, Temporary, Empty or
-New save), the game's message as a status line, its Yes / No prompts as a
-dialog (an overwrite shows this journey against the save it replaces), its
-progress sweep and the load's fade. The game's screen still makes every
-decision and does every card access: the pad is its own (Circle confirm,
-Cross back, Triangle closes from the Save / Load choice, L1 / R1 tabs
-there), and a click is turned into the presses the game would get (a save
-card: walk there and confirm; an overwrite still asks). The bytes a save
+Browser warp), this journey (what a save now records), the list of saves
+(location, map %, saves, clear count, play time, HP / MP; Current, Newest,
+Temporary, Empty or New save), the game's message as a status line, its Yes /
+No prompts as a dialog (an overwrite shows this journey against the save it
+replaces), its progress sweep and the load's fade. The game's screen still
+makes every decision and does every save access: the pad is its own (Circle
+confirm, Cross back, Triangle closes from the Save / Load choice, L1 / R1
+tabs there), and a click is turned into the presses the game would get (a
+save row: walk there and confirm; an overwrite still asks). What a save
 writes and everything a load sets are the original screen's.
 
 The save room's container is native too: the game's own container screen
@@ -735,7 +702,7 @@ The save room's container is native too: the game's own container screen
 natively; the transfer screen (MENUD) is ported: Remove / Store / End, the
 eight tabs, the second pick (merge or swap), actions with the original's
 reasons, the amount picker, sorts and details, by pad (the original's
-controls exactly) or by mouse. The bag, the container and the saved card
+controls exactly) or by mouse. The bag, the container and the saved file
 are the original screen's byte for byte (`ui_container_smoke`).
 
 System > Quick manual reads the game's own manual natively: the 14 topics in
@@ -812,47 +779,56 @@ and rows are `pc/assets/ui/theme.json`'s "score" group (`ui_score_smoke`).
 - `pc/tests/ui_container_smoke.py`: the Container (card-safe): the bag, the
   storage, containerEmpty, the menu state and the cursor memories at
   MENUD's exit equal to the original's by pad (sorts, discard, merge /
-  swap, staging, Remove / Store, the cancel warning and its revert, no
-  card; each operation checked to have happened in the original), and by
+  swap, staging, Remove / Store, the cancel warning and its revert;
+  each operation checked to have happened in the original), and by
   mouse for Remove, the prompts, the cancel warning and the save list (not
-  its cursor memories); the saved cards byte-identical, the close, soft
+  its cursor memories); the saved files identical, the close, soft
   resets, presentation.
-- `pc/tests/ui_data_smoke.py`: the Data screen's saves byte-for-byte equal to
-  the original screen's by pad and by mouse (real SDL events), one write, the
-  overwrite's No and Yes, a load's blocks equal to the original's by pad and
-  by mouse (and the file read, by its play time), the error
-  paths (slot 2 absent, corrupt imports, a full foreign card, an empty bank,
-  writes refused, and the unformatted simulation), exits and cursor memories. Every test that
-  can save runs inside `pc/tests/card_fixtures.py`'s `card_guard` (also
-  `save_menu_smoke`, `ui_map_smoke`, `ui_ashley_backdrop_smoke`,
-  `hud_label_solid_smoke`): the player's `pc/save` cards are hashed before
-  and after (a change in another checkout's card names the games running
-  there: a save made while the test ran), `ROOD_CARD1` / `ROOD_CARD2` are
-  temp copies; the fixture cards are built there.
+- `pc/tests/ui_data_smoke.py`: the Data screen's saves equal to the original
+  screen's by pad and by mouse (real SDL events), one write, the overwrite's
+  No and Yes, a load's blocks equal to the original's by pad and by mouse,
+  the error paths (writes refused, a corrupt import, no saves at all), exits
+  and cursor memories. Every test that can save runs inside
+  `pc/tests/card_fixtures.py`'s `card_guard` (also `save_menu_smoke`,
+  `ui_map_smoke`, `ui_ashley_backdrop_smoke`, `hud_label_solid_smoke`): the
+  player's `pc/save` cards are hashed before and after (a change in another
+  checkout's card names the games running there: a save made while the test
+  ran), `ROOD_CARD1` / `ROOD_CARD2` are temp copies imported into the test's
+  own save folders.
 
-## Intro movie and XA audio (there is no CD drive)
+## Intro movie and XA audio
 
-The title's code (`pc/src/game/TITLE/TITLE.PRG/22C.c`) plays MOV/TITLE.STR (320x224 frames at 15 fps with interleaved 37.8 kHz stereo XA
-audio) through one host call, `pc_movie_play`, and keeps its own timing words (the display limit, Start to skip, the stop at 4401 vsyncs):
+There is no emulated CD drive. Ordinary file loads are synchronous
+(`pc_asset_read`) from the asset catalog (`pc/src/asset_catalog.c`); a stream
+asset's sectors come from `pc_asset_stream_sector(asset, index, out)` (2336
+bytes: subheader, data).
 
-- `pc/src/movie.c` is the host stream player. It reads the stream from the asset catalog, runs the sector clock (150 sectors a second at
-  double speed, from the vsync tick), plays the audio sectors through `xa_audio.c` with the game's CD attenuation, assembles the video
-  sectors into whole frames, and decodes them into a 320x224 RGB picture. The picture is shown through the presenters' 24-bit packing of a
-  host surface (`pc_movie_surface`), not the game's VRAM: the game no longer loads strips or enters the 24-bit display mode. Its state
-  (stream position, frames waiting, pictures) is saved with a save state, so a state taken during the movie resumes at the same frame
-  with sound.
-- The presenters sample the picture as an RGB texture of their own: setting `movie_filter 0 | 1` (nearest, the default, or bilinear; dev tools Graphics panel).
-- `movie_scale fit` keeps the full movie in view at its original 4:3 aspect. `movie_scale fill` crops the centre to fill the game view. Both are available in the dev tools Graphics panel.
-- `pc/src/str_decode.c` is the picture decoder: `DecDCTvlc2` is a label-by-label translation of Sony's MIPS (`libpress/VLC_C.s`, BS v2 and
-  v3) over the table from the game's own `DecDCTvlcBuild` (`libpress/BUILD.c`, compiled natively), and `pc_str_decode_picture` is the
-  MDEC chip's arithmetic (dequantisation, integer IDCT, YCbCr to 24-bit RGB; psx-spx).
-- There is no emulated CD drive (`cd_drive.c`, the libds commands and ready callbacks were removed 2026-12-05). Ordinary file loads are
-  synchronous (`pc_asset_read`); a stream asset's sectors are `pc_asset_stream_sector(asset, index, out)` (2336 bytes: subheader, data).
-- `pc/src/xa_audio.c` plays the ending's music itself (`pc_xa_stream_start/stop`, a 75-sectors-a-second clock from the vsync tick;
-  `vs_main_streamXa(VS_ENDING_XA_ASSET, volume)` keeps the game's own timing words around it), decodes XA-ADPCM sectors (file 1, channel 0),
-  applies the CdMix attenuators, resamples to 44.1 kHz and feeds the software SPU's CD-audio input, which applies the CD volume and enable bits the game
-  sets. The movie's audio track keeps playing under the title menu until the game stops the stream, as on the PS1. The decoder matches
-  ffmpeg's `adpcm_xa` sample for sample, and the frames matched ffmpeg's `psxstr` decoding at about 49-50 dB PSNR (rounding).
+The title's code (`pc/src/game/TITLE/TITLE.PRG/22C.c`) plays MOV/TITLE.STR
+(320x224 frames at 15 fps with interleaved XA audio) through
+`pc_movie_start` and `pc_movie_step`, and keeps its own timing words (the
+display limit, Start to skip, the stop):
+
+- `pc/src/movie.c` is the host stream player. It reads the stream from the
+  asset catalog, runs the sector clock (150 sectors a second at double speed,
+  from the vsync tick), plays the audio sectors through `xa_audio.c` with the
+  game's CD attenuation, assembles the video sectors into whole frames and
+  decodes them into a 320x224 RGB picture. The picture is shown through the
+  presenters as a host surface, not the game's VRAM. Its state (stream
+  position, frames waiting, pictures) is saved with a save state, so a state
+  taken during the movie resumes at the same frame with sound.
+- The presenters sample the picture as an RGB texture of their own: setting
+  `movie_filter 0 | 1` (nearest, the default, or bilinear) and `movie_scale
+  fit | fill` (the full movie at its 4:3 aspect, or the centre cropped to fill
+  the game view); both are in the dev tools Graphics panel.
+- `pc/src/str_decode.c` is the picture decoder: the Huffman step follows the
+  title's libpress decoder, then dequantisation, an integer IDCT and YCbCr to
+  RGB.
+- `pc/src/xa_audio.c` decodes XA-ADPCM sectors, applies the CdMix
+  attenuators, resamples to 44.1 kHz and feeds the software SPU's CD-audio
+  input, which applies the CD volume and enable bits the game sets. It plays
+  the movie's audio and the ending's music (`pc_xa_stream_start/stop`, a
+  75-sectors-a-second clock from the vsync tick).
+
 `python3 pc/tests/movie_smoke.py` plays the movie headless: 24-bit frames
 advancing at 15 fps, XA audio in the recorded output, Start to the title and
 New Game after the stream stops. `Game.launch(movies=True)` (or `rood_rpc.py
@@ -861,21 +837,16 @@ launch --movies`) plays it; the other tests skip it.
 ## Renderer and developer overlay
 
 The platform layer is SDL 3 (`pc/src/boot_window.c`, `boot_gamepad.c`,
-`audio_output.c`, `gl_present.c`, `dev_overlay.cpp`). SDL uses native Wayland
-where the compositor supports it well (it needs the fifo-v1 protocol for
-dependable presentation, e.g. GNOME 48 and later) and X11 otherwise, including
-XWayland; `SDL_VIDEO_DRIVER=wayland` or `x11` chooses explicitly. If OpenGL is
-not available on Wayland (the 32-bit NVIDIA driver cannot create EGL window
-surfaces there), the game reopens on XWayland rather than a software surface,
-which Wayland cannot show without OpenGL either. Installing the `:i386` Wayland
-libraries alongside an amd64 `libdecor-0-0` from a PPA can make apt remove
-desktop packages (multiarch versions must match): check apt's removal list. Window and mouse
+`audio_output.c`, `vk_present.c`, `dev_overlay.cpp`). SDL uses native Wayland
+where the compositor supports it and X11 otherwise, including XWayland;
+`SDL_VIDEO_DRIVER=wayland` or `x11` chooses explicitly. Window and mouse
 coordinates are pixels on both. The window opens at the largest 4:3 size within
 two thirds of the primary display's height (1440 x 1080 on a 4K screen, at least
 960 x 720); `ROOD_WINDOW=WIDTHxHEIGHT` sets it, and `ROOD_UI_SCALE` sizes the
 overlay (by default the desktop's content scale). Closing the window exits.
-The frame loop paces itself to 59.94 Hz deadlines (`--fast` runs unpaced), with
-swap interval 0. Sound goes to SDL's audio output (PipeWire, PulseAudio or ALSA)
+Presents follow the display's refresh (setting `present_pacing`, default 1);
+`present_pacing 0` sleeps to 59.94 Hz deadlines instead, and `--fast` runs unpaced.
+Sound goes to SDL's audio output (PipeWire, PulseAudio or ALSA)
 at 44.1 kHz stereo, run by an audio thread of its own that keeps `audio_latency_ms`
 (default 50) of sound queued ahead of the device, whatever the game's frames do;
 `ROOD_AUDIO=none` is silent and `ROOD_AUDIO=wav:PATH` records instead, and those
@@ -892,187 +863,126 @@ stream refills and terminates without leaving a repeating phrase.
 `pc/tests/sound_stream_smoke.py` checks PCM after rewind and process restart
 and exercises the driver's explicit stream stop command.
 
-The window uses an OpenGL 4.6 core context, or 3.3 core where 4.6 is not
-offered (`pc/src/gl_present.c`; SDL loads libGL or libEGL at run time and
-resolves the entry points in `gl_api.h`). There is no software presenter
-(the CPU rasterizer and its 640 x 480 surface were retired in T5-6, `pc/docs/plans/2026-11-17-vram.md`):
-without Vulkan or OpenGL the game does not start (`ROOD_RENDERER=null` runs it without pixels). The
-renderer (`pc/src/gpu_hw.c`) draws every primitive, fill, VRAM
-copy and upload into a VRAM render target at `ROOD_SCALE` times native
-resolution (1-8, default 4; 0 is 1). The game's VRAM array holds what transfers wrote, plus what the target's
-picture was read back into it where a game read needs it (StoreImage of a drawn area, a sprite sampling the frame, screenshots);
-textures are decoded from the renderer's own VRAM copy in the shader and re-uploaded
-per 64x256 tile only when it changed. Colors keep
-8-bit precision, the four semi-transparency modes map to GL blending (opaque
-and translucent texels in separate passes), and the window is resizable with
-4:3, stretch or integer-scale presentation and nearest or bilinear filtering.
-Not yet mirrored: mask-bit testing (reported once if a game path uses it).
-24-bit display mode (the intro movie) is presented from native VRAM.
+The renderer is Vulkan (`pc/src/gpu_hw.c` with the backend `vk_hw.c`, window and
+presentation in `vk_present.c`; `pc/docs/Vulkan_Renderer.md`). The OpenGL renderer
+(`gl_present.c`, `ROOD_RENDERER=gl`, the fallback when Vulkan is unavailable) and
+the 32-bit build are retired: contributors maintain them and they are untested.
+There is no software presenter and no CPU rasterizer: without Vulkan or OpenGL
+the game does not start (`ROOD_RENDERER=null` runs it without pixels). The
+renderer draws every primitive, fill, texture move and upload into a render
+target at `ROOD_SCALE` times native resolution (1-8, default 4; 0 is 1).
+Textures and palettes are read from the renderer's own texture memory
+(`pc/src/tex_provider.c`), addressed by the PS1's texture pages and palette
+rows, in the shader, and re-uploaded per 64x256 tile only when it changed; a
+game read of the drawn picture (a sprite sampling the frame, screenshots) is
+served from the target. Colors keep 8-bit precision, the four semi-transparency
+modes map to GPU blending (opaque and translucent texels in separate passes),
+and the window is resizable with 4:3, stretch or integer-scale presentation and
+nearest or bilinear filtering. Not yet mirrored: mask-bit testing (reported once
+if a game path uses it). The intro movie is decoded on the host (`pc/src/movie.c`)
+and presented from its own texture.
 
-Widescreen (`ROOD_WIDESCREEN=1`, the overlay checkbox or RPC `graphics`) is
-16:9 Hor+: the GTE compresses projected X by 3/4 about the screen centre, so the
-game's own screen-bounds culling admits the wider view, and the frame is shown
-at 16:9. 2D primitives keep their 4:3 shape: the GTE logs every screen position
-it projects, and the hardware rasterizer compresses primitives whose vertices
-were not projected (HUD, menus, sprites) about the drawing area's centre. 2D
-elements therefore sit within the central 4:3 area. 2D that stands for the
-whole screen draws over the full 16:9 view instead (`pc_hw_set_bounds` in
-`gpu_hw.c`): primitives spanning the screen's width (fades, flashes, the
-battle-mode message bar), untextured shapes reaching well past its top or
-bottom (wipes), full-height sprites at its edges (the map's background picture)
-and screen copies (textures sampling the frame buffer where they draw: the
-map's rippling transition, menu backgrounds). In widescreen the frame buffers
-are read back from the hardware target when the game samples or reads them, so
-such copies hold the widescreen picture. `ROOD_WIDESCREEN_DEBUG=1` logs them;
-`ROOD_WIDESCREEN_COVER=0` compresses them as before (comparisons;
-`pc/tests/widescreen_smoke.py`).
+**View shape.** The picture's shape is the setting `view_aspect`: `4:3`, `16:9`, `auto`
+(the window's shape) or a ratio such as `21:9`; `view_aspect_min` and
+`view_aspect_max` clamp it and the window shows bars beyond. `ROOD_WIDESCREEN` (1 is
+16:9, 0 is 4:3, or any of those values), the overlay and RPC `graphics`
+(`view_aspect`) set it too, and an old `widescreen` setting still loads. The view is
+Hor+: the GTE compresses projected X about the screen centre by `1 - n`
+(3/4 at 16:9; `pc_view_n`, `pc/src/view.h`), so the game's own screen-bounds
+culling admits the wider view and nothing the game projects is culled to the 4:3
+frame. Where a wide side shows a set that stops (a wall or the water ending in
+a diagonal edge, black or sky beyond), the modelled room ends there: the PS1
+camera never looked that way.
 
-The layout of the rest (`ROOD_WIDESCREEN_LAYOUT=0` or RPC `graphics
-widescreen_layout` turns it off for comparisons): menus stay laid out for
-the 4:3 middle, but untextured shapes reaching one edge of the screen (menu
-rows, title bars such as COMMAND or MAP / Wine Cellar, the RISK bar)
-stretch to that edge of the view; compressed 2D is clipped to the
-compressed drawing area, so what the game parks beyond the screen's edges
-stays hidden; 2D whose vertices the GTE projected this frame (the map
-screen's rooms, effects drawn as packets) is not compressed a second time
-(the GTE keeps logging projections in widescreen for this). That log only
-knows pixels, so screen furniture never counts as projected: the battle
-code links its menus and HUD in the ordering table's slots in front of the
-scene's (the scratchpad's OT pointer, `ot + 18`), and a primitive there is
-2D however its vertices fall (`boot_runtime.c` `ot_front`; with the menu's
-Ashley on screen, menu lines and bars landing on his vertices were drawn
-uncompressed: stat bars came apart and header bands left slivers beside the
-screen; a battle number's digit landing on an enemy's vertices jumped about
-180 pixels aside for that frame). RPC `render_stats` `narrowed_triangles` counts what was drawn as
-projected (`pc/tests/narrowed_2d_smoke.py`). 2D the game
-places at a projected point (damage numbers, ability and timing labels over
-characters, target lines, icons over actors, the map screen's room icons)
-uses the original projection scale, so after compression it sits on
-the narrowed 3D. The map converts marker positions with `pc_view_overlay_x`. 2D the game computes from narrowed projections itself (the
-area-targeting floor fill around a spell's target, one semi-transparent line
-per scanline, `pc/src/map_view.c`) is marked so (`PC_ANCHOR_PROJECTED`) and
-drawn where it is: by the log alone only the rows whose ends happened to land
-on a projected point stayed narrowed, the rest were compressed, so the fill
-was squeezed and its narrowed rows stuck out as bands to the view's sides.
-Screen furniture at the edges is anchored by packet ranges
-from the game code (`PC_ANCHOR_PACKETS`): the status display and the
-timing/chain labels beside it at the left, BATTLE MODE at the right, the map
-screen's controls help and compass at the left. A still that covers the
-screen (the idle cutscene's VKP Headquarters) is magnified to fill the view
-in its proportions (`PC_ANCHOR_FILL`; its top and bottom eighths fall
-outside). What a menu screen slides in from the screen's edges (its picture's
-label, tabs and rows, drawn between the framework's `vs_mainMenu_exec` and each
-row's `vs_battle_renderMenuItem` while it slides) is `PC_ANCHOR_SLIDE`: compressed
-like the other 2D but clipped to the whole view, so it travels in from the view's
-own edge to its place in the 4:3 screen, where the original's clip made it appear
-from nothing a fifth of the view in (setting `menu_slide`, on; 0 is the original's
-clipped slide; `pc/tests/menu_open_slide_smoke.py`). The fade of a menu list's top and bottom rows
-(the rows that show the list goes on) is the game's twelve one-pixel lines, each a step darker, and
-at a higher internal resolution each line is a band of one colour with the background showing
-through. With the setting `menu_end_fade` (0..1, default 1; `menu_end_fade_length`, the lines the
-fade takes, default 12) the row is drawn whole, as a plain row, and its opacity runs down it, from
-whole at the list's side to `1 - strength` at its outer edge: `pc_frame_fade_extent` marks the
-row's items, `PC_ITEM_FADE`, and the hardware path (gpu_hw.c `edge_fade_at`) gives each vertex its
-own opacity (a smooth varying, `v_fade`). 0 draws the game's own lines. The dev panel's sliders; RPC
-`settings {apply: "menu_end_fade 0.5"}`; `pc/tests/menu_end_fade_smoke.py`.
-A picture the game loads straight into the frame buffer (the title
-screen and its copyright, submitted with their picture roles)
-is drawn compressed like the 2D over it; StoreImage
-reads back only what native VRAM lacks (native 3D), so the CPU's own 2D
-round trips stay 4:3; a texture sampling the frame being drawn (the
-memory-card screens' text box) reads the target back first. Movie frames
-(24-bit) are pillarboxed. RPC `graphics widescreen_trace` (N ordering
-tables) logs every 2D primitive and how it was placed.
+**2D placement.** 2D the GTE did not project (HUD, menus, sprites) keeps its 4:3
+shape and sits in the central 4:3 area. A draw item says otherwise with a view
+layer (`pc_view_layer`, `pc/src/view.h`; set through `pc_frame_view_layer` and
+the `PC_MENU_VIEW_LAYER` macros of `pc/src/widescreen.h`, or by the classic
+look's `place.anchor`): held to the left or right edge (scaled about that edge,
+so it keeps its distance to it), filling the view (a full-screen still is
+magnified to fill it in its proportions, its top and bottom eighths outside),
+world (the sky panorama and weather: compressed like the narrowed 3D but
+clipped to the whole view), view pixels (screen-space effects spread over the
+whole view), projected (2D at a point the game projected: damage numbers,
+labels over actors, target lines, the map screen's room icons; they use the
+original projection scale and sit on the narrowed 3D) and sliding menu (a menu
+that slides in from the screen's edge starts at the view's own edge; setting
+`menu_slide`, default on, 0 is the original's clipped slide;
+`pc/tests/menu_open_slide_smoke.py`). 2D that stands for the whole screen draws
+over the full view (`pc_hw_set_bounds` in `gpu_hw.c`): primitives spanning the
+screen's width (fades, flashes, the battle-mode message bar), untextured shapes
+reaching well past the top or bottom (wipes) and screen copies (textures
+sampling the frame buffer where they draw: the map's rippling transition, menu
+backgrounds). Untextured shapes reaching one edge (menu rows, title bars, the
+RISK bar) stretch to that edge, and compressed 2D is clipped to the compressed
+drawing area, so what the game parks beyond the screen's edges stays hidden.
+2D the game computes from narrowed projections itself (the area-targeting floor
+fill, `pc/src/map_view.c`) is drawn where it is. RPC `render_stats`
+`narrowed_triangles` counts 2D drawn as projected (`pc/tests/narrowed_2d_smoke.py`).
+`ROOD_WIDESCREEN_DEBUG=1` logs the covering 2D, `ROOD_WIDESCREEN_COVER=0`,
+`ROOD_WIDESCREEN_LAYOUT=0` and `ROOD_WIDESCREEN_SCENE=0` (or the same keys in RPC
+`graphics`) turn the three behaviours off for comparisons, and RPC `graphics
+widescreen_trace` (N frames) logs how each 2D primitive was placed
+(`pc/tests/widescreen_smoke.py`, `pc/tests/widescreen_scene_smoke.py`).
 
-What the sides show. Nothing the game projects is culled to the 4:3 frame:
-the room renderer tests polygons against the screen in narrowed X (the whole
-16:9 view) and otherwise only by depth (the near clip, which is a depth, not
-a side test), and characters and effects only by depth; a census of every
-room polygon in the opening's and the town's cutscenes found none left out
-for lying beyond the 4:3 sides. Where a 16:9 side shows a set that stops
-(a wall or the water ending in a diagonal edge, black or sky beyond), the
-modelled room ends there: the PS1 camera simply never looked that way.
-Some of the 3D view is 2D, though, placed by the game in 4:3 screen space:
-the sky panorama of outdoor scenes (32x32 tiles of a 1024-wide picture
-scrolled with the camera, BATTLE `vs_field_drawRoomBackgroundTiles`; the opening's view of the
-manor) and the weather particles (Snowfly Forest's floating motes, snow and
-falling glints, `146C.c` `vs_effects_drawRisingEmberParticles`..`vs_effects_drawScreenWeatherParticles`). These were
-compressed into the 4:3 middle and clipped there; now the panorama and the
-snow draw compressed like the narrowed 3D but clipped to the whole view
-(`PC_ANCHOR_SCENE`), the game draws the panorama's tiles and accepts the
-particles as far past the 4:3 sides as the view reaches
-(`PC_WIDESCREEN_MARGIN`, `SKY_LEFT`/`SKY_RIGHT`, `WEATHER_LEFT`/`WEATHER_RIGHT`,
-all `ROOD_PC` and widescreen only), and the screen-space motes are drawn over
-the whole view (`PC_ANCHOR_COVER`). (The rain is projected lines and already
-covered the view. Particles past the 4:3 sides now count as on screen, so in
-widescreen their motion and the random numbers they draw follow the wider
-view, as the rain's always did; 4:3 is unchanged.) `ROOD_WIDESCREEN_SCENE=0` or RPC `graphics
-widescreen_scene` turns this off for comparisons
-(`pc/tests/widescreen_scene_smoke.py`).
+**The menu list's end fade.** The game fades a menu list's top and bottom rows
+(the rows that show the list goes on) with twelve one-pixel lines, each a step
+darker; at a higher internal resolution each line is a band of one colour. With
+`menu_end_fade` (0..1, default 1; `menu_end_fade_length`, the lines the fade
+takes, default 12) the row is drawn whole and its opacity runs down it, from
+whole at the list's side to `1 - strength` at its outer edge (`PC_ITEM_FADE`,
+`pc_frame_fade`; the renderer gives each vertex its own opacity, `edge_fade_at`
+in `gpu_hw.c`). 0 draws the game's own lines. Dev tools sliders; RPC `settings
+{apply: "menu_end_fade 0.5"}`; `pc/tests/menu_end_fade_smoke.py`.
 
-The fill rule for the sides: they show what the game draws there and nothing
-else. Where no geometry reaches, that is the game's own background: the
-sky it draws behind outdoor scenes (the panorama, or the gradient sky dome
-of the town's cutscenes, both the game's) and otherwise the frame's clear
-colour (black, or a room's fog colour such as Snowfly Forest's grey), as on
-the PS1 wherever its set ends inside the 4:3 frame. The renderer's own sky
-radiance (Sun and sky, below) lights surfaces and the haze; it never paints
-pixels where nothing is drawn, so the sides are never filled with it.
+Movie frames are pillarboxed.
 
-The field never clears its frame buffer (`PutDrawEnv` with `isbg` 0): its
-clear is the background sphere (a `PC_ITEM_SKY` item that the renderer builds into the
-dome's 64 triangles, a flat backdrop or the panorama's tiles: `pc/src/sky_native.inc`; tunable with `sky_dome_scale` and `sky_dome_lift`), a gradient about the camera
-(black indoors, a room's fog or sky colours elsewhere) drawn as 2D behind the
-set, radius about 410 screen pixels, so it covers any view. In widescreen
-its triangles are kept as far past the 4:3 sides as the view reaches and
-drawn as `PC_ANCHOR_SCENE` 2D (a polygon in a scene range never counts as
-screen-covering; a screen-wide rectangle there, the black tile behind the
-panorama, still does). Before, it was culled at the 4:3 sides and drawn
-compressed into the middle, its triangles reaching past the top or bottom
-uncompressed: where no set reached, mostly in the 16:9 sides, pixels were
-never drawn and kept the picture drawn there two frames before, so rain
-streaks piled up and edges smeared as the camera moved ("trails"; also with
-interpolation, which starts from that frame). Diagnostic:
+What the sides show is what the game draws there and nothing else: its sky
+(the panorama, or the gradient sky dome of the town's cutscenes), a held
+picture, a side matte (`pc_view_background`, chosen where a frame is
+submitted), or the frame's clear colour (black, or a room's fog colour such as
+Snowfly Forest's grey). The renderer's own sky radiance (Sun and sky, below)
+lights surfaces and the haze; it never paints pixels where nothing is drawn.
+The field never clears its frame buffer: its clear is the background sphere (a
+`PC_ITEM_SKY` item that the renderer builds into the dome's triangles from
+`pc/assets/environment/sky_dome.txt`, a flat backdrop or the panorama's tiles:
+`pc/src/sky_native.inc`; tunable with `sky_dome_scale` and `sky_dome_lift`), a
+gradient about the camera (black indoors, a room's fog or sky colours elsewhere)
+drawn as 2D behind the set that covers any view. Diagnostic:
 `ROOD_UNDRAWN_DEBUG=1` or RPC `graphics undrawn_debug` fills each new drawing
-area magenta in the hardware target first, so any pixel a frame does not
-draw shows magenta (the field draws everything; menus over a held picture
-show magenta by design). `pc/tests/widescreen_undrawn_smoke.py` checks the
-opening at 16:9 with it; `graphics widescreen_scene` off is its control.
+area magenta in the target first, so any pixel a frame does not draw shows
+magenta (the field draws everything; menus over a held picture show magenta by
+design). `pc/tests/widescreen_undrawn_smoke.py` checks the opening at 16:9
+with it.
 
 `SetDispMask(0)` shows black until `SetDispMask(1)`, as on the PS1 (it
 blanks the display while the game loads, e.g. skipping the idle cutscene);
 `ROOD_DISPLAY_MASK=0` ignores it, RPC `status` reports `display_masked`.
 
-The same log stores each projected vertex's GTE view depth (SZ), so 3D
-primitives carry depth into the hardware path: the target has a depth buffer
-written in the game's draw order (never tested; the PS1 sorts back to front),
-with 2D/UI at depth 0 and cleared areas at far. This is the input for post
-effects (depth of field, fog, ambient occlusion, lighting). With depth known,
-textures can also be mapped perspective-correct instead of the PS1's affine
-mapping (on by default; `ROOD_PERSPECTIVE=0` turns it off). The overlay and RPC `graphics` (`perspective`,
-`show_depth`) toggle both; the depth view shows far as black, UI as magenta
-and 3D as grey (near is brighter).
+3D primitives carry their GTE view depth (SZ) into the renderer: the target has
+a depth buffer written in the game's draw order (never tested; the PS1 sorts
+back to front), with 2D/UI at depth 0 and cleared areas at far. This is the
+input for post effects (depth of field, fog, ambient occlusion, lighting). With
+depth known, textures are mapped perspective-correct instead of the PS1's affine
+mapping (on by default; `ROOD_PERSPECTIVE=0` turns it off). The overlay and RPC
+`graphics` (`perspective`, `show_depth`) toggle both; the depth view shows far
+as black, UI as magenta and 3D as grey (near is brighter).
 
-Native room geometry (on by default; `ROOD_NATIVE_ROOM=0`, the editor's Graphics
-checkbox or RPC `graphics native_room` switch it) draws the room from meshes built once per room
-(`pc/src/room_native.c` through the render API in `pc/src/render.h`) instead of
-reconstructing it from packets: exact per-pixel depth and normals, real
-near-plane clipping, the PS1's per-polygon rules (back faces, ordering-table
-range, distance UV halving) and the game's group visibility and cutaways.
-The PS1's distance UV halving (far polygons use the half-size texture on the
-page before) is off by default so textures stay crisp at any distance;
+Room geometry is drawn from native meshes built once per room
+(`pc/src/room_native.c` through the render API in `pc/src/render.h`): exact
+per-pixel depth and normals, real near-plane clipping, the PS1's per-polygon
+rules (back faces, ordering-table range) and the game's group visibility and
+cutaways. The PS1's distance UV halving (far polygons use the half-size texture
+on the page before) is off by default so textures stay crisp at any distance;
 settings key `room_texture_lod 1` (or the Graphics checkbox "PS1 half-size
-textures in the distance") restores it. Native lists
-place vertices smoothly by default (sub-unit positions end to end, the camera built without the game's whole-unit
-arithmetic, room groups at their exact positions): characters, rooms and the camera no longer wobble by whole view
-units as they move. Settings key `vertex_snap 1` (env `ROOD_VERTEX_SNAP=1`, RPC `graphics vertex_snap`, Diagnostics
-checkbox "PS1 vertex snapping") restores the PS1's snapped positions. The
-list is drawn at its place in the ordering table and hides the packets drawn
-after it where they are behind it. Semi-transparent room polygons stay
-packets; `2` also stops building the opaque room packets for the CPU's
-reference VRAM (less CPU, but StoreImage readers then miss the room). RPC
-`render_stats` and the Diagnostics tab count native and packet submissions.
-Design notes: `pc/docs/Native_Rendering.md`.
+textures in the distance") restores it. Native lists place vertices smoothly by
+default (sub-unit positions end to end, the camera built without the game's
+whole-unit arithmetic, room groups at their exact positions): characters, rooms
+and the camera do not wobble by whole view units as they move. Settings key
+`vertex_snap 1` (env `ROOD_VERTEX_SNAP=1`, RPC `graphics vertex_snap`,
+Diagnostics checkbox "PS1 vertex snapping") restores the PS1's snapped
+positions. RPC `render_stats` and the Diagnostics tab count native and packet
+submissions. Design notes: `pc/docs/Native_Rendering.md`.
 
 ### Post-processing
 
@@ -1083,8 +993,7 @@ the room, and the target while targeting; never the depth under a wall in
 front; a softer foreground so walls in front become a veil), tilt-shift,
 depth fog, and in
 a grade pass sharpen, chromatic aberration, exposure (manual or auto),
-bloom (Gaussian on both renderers, an FFT convolution with our own lens
-kernel on Vulkan), white balance, colour grading (Unreal's ColorCorrect per
+bloom (an FFT convolution with our own lens kernel), white balance, colour grading (Unreal's ColorCorrect per
 shadows / midtones / highlights), vignette, tonemappers (none, ACES, AgX,
 filmic, Reinhard, neutral), a `.cube` LUT and film grain. **Everything is
 off by default** (the picture is the original, bit for bit); the 2D/UI and
@@ -1134,14 +1043,13 @@ Ashley whenever the subject is unknown. RPC `post` reports it: `subject`
 
 Graphics > Lighting quality > Display (not part of the lighting presets),
 the settings key `aa` and RPC `graphics` `aa` choose the methods, written as
-one value joined by `+` (`pc/src/antialias.c`); every one works on Vulkan and
-OpenGL. None of them filters textures: the PS1's texels stay one nearest
+one value joined by `+` (`pc/src/antialias.c`); None of them filters textures: the PS1's texels stay one nearest
 texel per pixel (TAA is not implemented yet).
 
 | `aa` word | What it does |
 | --- | --- |
 | `off` | nothing |
-| `fxaa` | FXAA on the lit image (the default, as before): cheap, but it smooths any contrast, texel steps and the HUD included |
+| `fxaa` | FXAA on the lit image (the built-in default): cheap, but it smooths any contrast, texel steps and the HUD included |
 | `smaa` | SMAA 1x (the reference shader, `pc/third_party/smaa`) on the lit image, with its colour edges kept only where the geometry breaks (`aa_geometry_edges`, on): texels inside a surface and 2D/UI pixels never blend |
 | `msaa2`, `msaa4`, `msaa8` | multisampled 3D: rooms, characters, effects meshes (and 3D packets) get coverage anti-aliasing; still one shading sample per pixel |
 | `ssaa`, `ssaa1.5` ... `ssaa4` | supersampling: the internal resolution raised to factor x the view (up to 8x), the lit image drawn at that resolution and filtered down (`aa_downsample`) |
@@ -1151,14 +1059,13 @@ Old settings files' `antialiasing 1/0` still load (FXAA/off); RPC `aa`
 true/false still means FXAA/off.
 
 **MSAA** (`gpu_hw.c` "MSAA", `vk_hw.c`, `ms_resolve.glsl`): the VRAM target
-stays single-sampled, so everything that reads VRAM (StoreImage, screen
+stays single-sampled, so everything that reads VRAM (screen
 copies, the replay copy for interpolation, picking, the path tracer) is
 unchanged. The 3D is drawn into multisampled twins of the target over one
 drawing area at a time: the first native list in an area loads the target
 there into every sample; native lists, their translucent markers, and the
 fills and packets inside the area then draw into the twins, 2D with every
-sample at the pixel centre (`VK_EXT_sample_locations`; OpenGL:
-`GL_MULTISAMPLE` off), so the HUD and text are bit-identical; anything else
+sample at the pixel centre (`VK_EXT_sample_locations`), so the HUD and text are bit-identical; anything else
 that touches the area (VRAM copies and uploads, readers, the replay copy,
 presenting) first resolves it. Sample shading is off and the 3D varyings are
 `centroid`: coverage is multisampled, texels are not. The resolve averages
@@ -1178,7 +1085,7 @@ at 4x: 0.25 GB at 4 samples); at most 1 GiB, fewer samples past that. RPC
 `msaa_max`. Polygon seams inside a surface are edges to MSAA too: where two
 polygons' textures meet, the seam's pixels blend them.
 
-**SMAA** runs on the lit image before the depth of field (as does FXAA now;
+**SMAA** runs on the lit image before the depth of field (as does FXAA;
 alpha, the blur radius, passes through), at the view's size or, with
 supersampling, the internal resolution.
 
@@ -1214,10 +1121,7 @@ a light, internal resolution 4x; "4K" is a 3840 x 2160 window, a 2880 x
 
 MSAA's share on the RTX: loading the twins 0.025, copies of the surfaces'
 depth 0.05, their single-sampled copy 0.012, the resolve 0.027 (8x: 0.046);
-on the iGPU each is 1-2 ms at 4x (it pays for multisampled bandwidth). On
-OpenGL (RTX) the methods cost about the same as on Vulkan; OpenGL on the
-Intel iGPU, which also keeps the single-sampled surfaces in step after each
-object list, takes 25-40 ms for MSAA (not recommended there).
+on the iGPU each is 1-2 ms at 4x (it pays for multisampled bandwidth).
 
 Defaults: the built-in value (and tests) stay `fxaa`. A first run with a
 settings file (`pc/run-game.sh`) picks for the GPU: `msaa4+smaa` on a
@@ -1353,7 +1257,7 @@ These switches persist with File > Save settings:
 | `fog_disturb_attacks`, `fog_disturb_spells` | 0, 0 | the same for weapon swings (any actor's, chain steps too) and spells/items (casting and where they land); off until tried |
 | `fog_sim_budget` | 4 | the most interactive (simulated) fog volumes per room (0-4; the first ones in the room's order) |
 | `fog_volume_render` | 1 | the fog volumes' own renderer (0: inside the haze as before; "Fog volumes' own renderer" below) |
-| `fog_volume_resolution`, `fog_volume_steps`, `fog_volume_steps_gl` | 0.5, 48, 20 | its march image per internal pixel (Vulkan), samples per ray (Vulkan, OpenGL) |
+| `fog_volume_resolution`, `fog_volume_steps` | 0.5, 48 | its march image per internal pixel, samples per ray |
 | `fog_volume_history` | 0.06 | the least weight of a new frame in its temporal accumulation (lower: steadier, slower) |
 | `fog_volume_ambient`, `fog_volume_glow`, `fog_volume_scattering`, `fog_volume_halo` | 1, 0.6, 0.5, 2 | its ambient light, the glows' light, the multiple-scattering octave, extra light near a light |
 | `fog_volume_shadows` | 1 | the scene shadows the volumes' lights (Vulkan ray queries) |
@@ -1362,7 +1266,6 @@ These switches persist with File > Save settings:
 | `dust` | 0 | dust motes in rooms that have them (pc/docs/Particles.md): 0 Off (the picture as before), 1 Low, 2 High; Graphics > Dust |
 | `dust_low` | 0.4 | the share of each dust emitter's particles Low draws |
 | `particles_glow`, `particles_lights`, `particles_glow_shadows` | 1, 2, 1 | the glows' light on particles; the strongest sources each is lit by (with a shadow ray each, and the sun); glows' light shadowed too |
-| `particles_cpu_rays` | 1536 | OpenGL: the particles' shadow rays a frame (their light refreshed round-robin) |
 | `editor_cutaway`, `editor_cutaway_radius` | 1, 320 | See into rooms > Cut to focus (key C) and its radius at the focus |
 | `editor_cutaway_opacity` | 0.3 | share of a cut surface still drawn as a ghost, with its edges (0: a hole) |
 | `editor_cutaway_auto` | 1 | cut only while room surfaces hide the focus from the camera |
@@ -1376,7 +1279,7 @@ itself: the game hands over the circle (centre, its axes, per game frame; `pc/sr
 of the circle at the plane's height, clipped by the scene's own depth, and the floor a little above the plane (`range_disk_above` world units, fading over `range_disk_soft`, and the sheet gives way over a drop deeper than `range_disk_below`; only where it faces
 up, `range_disk_up`), so a step or a kerb takes the disk too and a wall or a character's side does not. No void (nothing drawn, the black shells) is painted. The edge is coverage over
 `range_disk_rim` game pixels. The strength is the game's: green, rising down the picture from `range_disk_top` (0) to `range_disk_bottom` (112 / 255) times `range_disk_color` (0 1 0). Between two
-game frames the circle follows the sphere's own interpolation. OpenGL keeps the game's lines (`classic`). Test: `pc/tests/range_disk_smoke.py`.
+game frames the circle follows the sphere's own interpolation. Test: `pc/tests/range_disk_smoke.py`.
 
 ### Cutaway walls in gameplay
 
@@ -1415,7 +1318,7 @@ The figure in the battle HUD's lower left shows Ashley's five limbs (the arm on 
 (default `auto`: the model when the modern menus are on, the sprites otherwise; Dev tools panel, Graphics: "HUD figure"; the in-game Options, Interface: "Battle figure"; settings RPC `settings` with
 `apply`) chooses between the game's five sprites and Ashley's own model, untextured and lit by a soft key, a cool fill and a rim, each part in its condition's colour. It switches live, no restart. When it
 shows, where, and each limb's condition stay the game's (`hud_bridge.c` `pc_hud_figure`); the model is drawn in place of the sprites' items, at their place in the frame, so it fades with the screen as they
-do. Vulkan only (OpenGL keeps the sprites, as the range disk keeps its lines). With `sprite` the game's own drawing runs untouched.
+do. With `sprite` the game's own drawing runs untouched.
 
 The colours are the game's condition table (`vs_battle_limbStatusColors`, so Excellent is teal, Good green, Wounded yellow, Damaged orange, Critical crimson), with `hud_figure_saturation` and
 `hud_figure_brightness`; `hud_figure_color_critical` .. `_excellent` (r g b, 0..1) override one. The model is built natively once on the game thread (`pc/src/hud_figure.c`, from his shape file and the
@@ -1423,7 +1326,7 @@ animation tables of the disc through `native_model`: bare body, no equipment, no
 battle stance). Each bone's limb is data, `hud_figure_bones` (24 numbers for his skeleton, -1 body). `hud_figure_view` (turn and tilt in degrees, size, 1 the sprites' height), `hud_figure_offset` (game
 pixels), `hud_figure_key` / `hud_figure_fill` (azimuth, elevation, strength), `hud_figure_fill_color`, `hud_figure_rim` (strength, sharpness), `hud_figure_ambient`, `hud_figure_wrap` set the look. The
 triangles are lit on the CPU each frame (a few hundred) and drawn as untextured Gouraud triangles in the UI pass at the internal resolution (the window's with `internal_resolution auto`), with a
-coverage edge `hud_figure_edge` pixels wide along the outline for anti-aliasing; the GPU cost is below the measurement's noise (0.05 ms at 4K). `hud_figure_outline` (game pixels, 1 by default, 0 off) draws a black outline round the silhouette like the sprites' dark one, and `hud_figure_outline_color` (r g b, 0..1) sets its colour: each outer edge is swept by a disc of that width (a quad and round end caps, with a soft rim of the coverage edge's width), drawn first under the figure so the figure's interior is untouched, and it fades with the screen exactly as the figure does (and goes with it). It scales with the HUD at any resolution; the cost is a few hundred more small triangles, below the measurement's noise. The skirt is skinned to the hips, thighs and shins together, so `hud_figure_hem` (a fraction of the model's height from the top) splits it level: the body above, the legs below. The figure takes the screen fade as the sprites do (the fade quad subtracts its amount from each channel; the model's brightest is capped at the sprites' 207 of 255, and it is not drawn at all once the fade has taken it to black): over a room change it is never lighter than the sprites by more than one fade step, and nothing of it shows on the black. Known and existing: a faint ring (at most 24/255) a few pixels outside the silhouettes, also in sprite mode on main. Tests: `pc/tests/hud_figure_smoke.py`.
+coverage edge `hud_figure_edge` pixels wide along the outline for anti-aliasing. `hud_figure_outline` (game pixels, 1 by default, 0 off) draws a black outline round the silhouette like the sprites' dark one, and `hud_figure_outline_color` (r g b, 0..1) sets its colour: each outer edge is swept by a disc of that width (a quad and round end caps, with a soft rim of the coverage edge's width), drawn first under the figure so the figure's interior is untouched, and it fades with the screen exactly as the figure does (and goes with it). It scales with the HUD at any resolution. The skirt is skinned to the hips, thighs and shins together, so `hud_figure_hem` (a fraction of the model's height from the top) splits it level: the body above, the legs below. The figure takes the screen fade as the sprites do (the fade quad subtracts its amount from each channel; the model's brightest is capped at the sprites' 207 of 255, and it is not drawn at all once the fade has taken it to black): over a room change it is never lighter than the sprites by more than one fade step, and nothing of it shows on the black. Tests: `pc/tests/hud_figure_smoke.py`.
 
 ### 2D / UI: MMPX and sub-pixel text
 
@@ -1443,12 +1346,12 @@ pixel's corner as the PS1 does, not one past the image (`pc_hw_set_flipped_uv`).
 | `ui_text` | `original` | `original`: the PS1's glyphs. `font`: the game's text drawn anti-aliased from open-licensed fonts (below), at any internal resolution |
 | `ui_text_overlay` | `auto` | `auto`: while the window is finer than the internal resolution, text and button icons from fonts are drawn at the window's own resolution over the picture (below); `off`: into the picture at the internal resolution |
 | `ui_text_field` | `msdf` | the glyphs' distance fields: `msdf`: three channels from [msdfgen](https://github.com/Chlumsky/msdfgen) (core, `pc/third_party/msdfgen`; `pc/src/ui_msdf.cpp` turns stb_truetype's outlines into its shapes), the channels interpolated and their median taken as the distance, so a corner stays a corner at any magnification; `sdf`: one channel (stb_truetype's, a corner rounded to the field's resolution). Coverage, the CLUT ramp, the outline and the translucency are the same either way; settings key, dev tools (Text outlines), settings RPC, `ROOD_UI_TEXT_FIELD` for comparisons |
-| `ui_text_layout` | `line` | with `ui_text font`: `line` sets each string the game prints (talk bubbles, menus, the information box, the memory card screens) with the font's own spacing and kerning (below); `glyph`: each glyph in the original's 12-pixel cell at the game's advance, its descenders drawn whole below the cell |
+| `ui_text_layout` | `line` | with `ui_text font`: `line` sets each string the game prints (talk bubbles, menus, the information box, the file menu) with the font's own spacing and kerning (below); `glyph`: each glyph in the original's 12-pixel cell at the game's advance, its descenders drawn whole below the cell |
 | `ui_text_bubble_align` | `centre` | with `ui_text_layout line`, talk bubbles only (menus and the information box stay left): `centre` centres each line within the original line's extent, `left` starts it where the game does |
-| `ui_text_<style>_<field>` | the chosen fonts | per style (`dialogue`, `menu`, `info`, `digits`, `status`, `labels`; HUD typography below): `font` a TrueType file (relative to the repository root), `stretch` horizontal scale, `slant` added shear, `embolden` distance-field offset in em (bolder > 0), `aspect` for `digits` the least share of the font's own width/height a digit size may be condensed to (0.78; 0: any), `small_caps`, `outline` (the original is outlined), `size` (`status`, `labels`: cap height x the original's), `stroke` (outlined styles: the outline's width in PS1 pixels, 1), `tracking` (`status`, `labels`: letter spacing in em); saved only when they differ from the defaults |
+| `ui_text_<style>_<field>` | the chosen fonts | per style (`dialogue`, `menu`, `info`, `digits`, `status`, `labels`, `pictures`; HUD typography below): `font` a TrueType file (relative to the repository root), `stretch` horizontal scale, `slant` added shear, `embolden` distance-field offset in em (bolder > 0), `aspect` for `digits` the least share of the font's own width/height a digit size may be condensed to (0.78; 0: any), `small_caps`, `outline` (the original is outlined), `size` (`status`, `labels`: cap height x the original's), `stroke` (outlined styles: the outline's width in PS1 pixels, 1), `tracking` (`status`, `labels`: letter spacing in em); saved only when they differ from the defaults |
 | `ui_text_word_space`, `ui_text_edge_margin`, `ui_text_popup_scale` | 1.5, 0.15, 1 | line layout's space (x the font's), the PS1 pixels an outline's anti-aliased edge keeps from the box the game draws it in, the battle number popups' size |
-| `ui_text_word_gap` | 3 | with `ui_text font`, line layout: the PS1 pixels of blank ink a space the game left keeps at least, whatever the words before it did (the font's capitals are wider than the game's: a long word used to eat the space after it, WEAPONQUICK SLOTS); the line is condensed after, where that runs it out of its room (`ui_text_line_slack`) |
-| `ui_text_line_slack`, `ui_text_min_gap`, `ui_text_box_margin`, `ui_text_unboxed_room`, `ui_text_align_tolerance`, `ui_text_align_edge` | -1, 0.5, 1, 4, 1.5, 8 | with `ui_text font`, line layout, PS1 pixels: `line_slack` -1 lets a string end anywhere inside its own box (condensed only where it would leave it); 0 and up is the old bound, ink ending at most that far after the game's (every string left-aligned); `min_gap` the blank ink kept between neighbouring letters on every row; `box_margin` what a string's ink keeps from the edge of its window or bar; `unboxed_room` how far past the game's ink (each side) a string may reach where no box was drawn under it (talk bubbles); `align_tolerance` how far apart the gaps either side of a string in its box may be for it to count as centred; `align_edge` a string this near its box's right edge and at least as far again from the left is right-aligned |
+| `ui_text_word_gap` | 3 | with `ui_text font`, line layout: the PS1 pixels of blank ink a space the game left keeps at least, whatever the words before it did (the font's capitals are wider than the game's, so a long word would otherwise eat the space after it); the line is condensed after, where that runs it out of its room (`ui_text_line_slack`) |
+| `ui_text_line_slack`, `ui_text_min_gap`, `ui_text_box_margin`, `ui_text_unboxed_room`, `ui_text_align_tolerance`, `ui_text_align_edge` | -1, 0.5, 1, 4, 1.5, 8 | with `ui_text font`, line layout, PS1 pixels: `line_slack` -1 lets a string end anywhere inside its own box (condensed only where it would leave it); 0 and up bounds the ink to end at most that far after the game's (every string left-aligned); `min_gap` the blank ink kept between neighbouring letters on every row; `box_margin` what a string's ink keeps from the edge of its window or bar; `unboxed_room` how far past the game's ink (each side) a string may reach where no box was drawn under it (talk bubbles); `align_tolerance` how far apart the gaps either side of a string in its box may be for it to count as centred; `align_edge` a string this near its box's right edge and at least as far again from the left is right-aligned |
 | `ui_text_info_words`, `ui_text_info_slack`, `ui_text_info_tracking` | 1, 0.5, 0.75 | with `ui_text font`: the menus' small-capital labels (WEAPON, UNDEAD, ATTACK/STR) set as words with the font's own spacing (0: letter by letter in the game's boxes), the PS1 pixels such a word may run past the game's before it is condensed, the most PS1 pixels a gap is opened towards the game's width (below) |
 | `ui_text_descender_lift` | 1 | 0..1: the HUD digits (old-style figures: 3 4 5 7 9 descend) rise together by this much of the room their deepest descender lacks below the baseline, into the room above them, so the figures keep their shape; what is still lacking is squeezed (0: squeezed only, a 5's bowl flattened) |
 | `gim_text`, `gim_text_size`, `gim_text_caps` | 1, 1, 0.8 | with `ui_text font`, the pictures of text the game stores as images (GIM: the intro quote, the briefing pages, the staff cards) drawn as real text from the player's text pack (below): on/off, the words' width against the picture's line (1: as wide), the small capitals' height against the capitals' (0: none). The font, weight and spacing are the `pictures` style (`ui_text_pictures_font`, `_embolden`, `_stretch`, ...; Graphics > 2D / UI > HUD typography). A picture with no pack is drawn as the game draws it, and `ui_text original` always is |
@@ -1458,8 +1361,8 @@ pixel's corner as the PS1 does, not one past the image (`pc_hw_set_flipped_uv`).
 | `ui_lines` | `joined` | 2D lines (GP0 0x40-0x5F: the map, the minimap, the targeting sphere, talk bubble outlines) at the internal resolution. `joined`: one PS1 pixel thick at any scale, joins closed, no light dots along outlines (below). `legacy`: the earlier one-pixel quads, for comparison |
 | `ui_outline_boost` | 0 | 2D lines (and vector bubble outlines) 0-3 output pixels thicker: a bolder inked look |
 | `ui_bubbles` | `original` | `original`: talk bubbles drawn from the game's packets. `vector`: each bubble the game builds drawn as one smooth shape, the emote bubbles over actors too (below) |
-| `hud_figure` | `auto` | `sprite`: the battle HUD's five limb sprites; `model`: Ashley's shaded model tinted by each limb's condition (Vulkan; OpenGL keeps the sprites); `auto`: the model with `ui_menus 1`. Live. The look: `hud_figure_pose`, `_bones`, `_view`, `_offset`, `_key`, `_fill`, `_fill_color`, `_rim`, `_ambient`, `_wrap`, `_saturation`, `_brightness`, `_edge`, `_outline`, `_outline_color`, `_color_critical` .. `_color_excellent` (section "Battle HUD figure") |
-| `ui_bubble_outline` | 1 | `vector`: the outline's thickness in PS1 pixels (0.25-8; the overlay offers 0.5-4) |
+| `hud_figure` | `auto` | `sprite`: the battle HUD's five limb sprites; `model`: Ashley's shaded model tinted by each limb's condition; `auto`: the model with `ui_menus 1`. Live. The look: `hud_figure_pose`, `_bones`, `_view`, `_offset`, `_key`, `_fill`, `_fill_color`, `_rim`, `_ambient`, `_wrap`, `_saturation`, `_brightness`, `_edge`, `_outline`, `_outline_color`, `_color_critical` .. `_color_excellent` (section "Battle HUD figure") |
+| `ui_bubble_outline` | 1 | `vector`: the outline's thickness in PS1 pixels (the overlay offers 0.5-4) |
 | `ui_scale` | 100 | Interface size: the modern menus, the claimed HUD and the battle pop-ups (percent, 100..175; the menus' layout keeps the theme's `layout_min_w` x `layout_min_h`, 720 x 405) |
 | `ui_text_min` | 0 | modern menus: the smallest text, a percentage of the picture's height (0 off, up to 3; 2.2 suits a TV across the room) |
 | `ui_menu_opacity` | 0.94 | modern menus: the backdrop's opacity over the game (0..1; panels scale with it); 0.94 is the theme's own |
@@ -1520,10 +1423,10 @@ in its `fill` line (the file, its sideways stretch, its weight in ems; with none
 `pc/third_party/fonts/Marcellus`, for the loading screen and the opening quote JO; the stretch makes the capitals as tall as the picture's, the weight as thick as its strokes). Any pack's fill may carry these keys.
 
 Nothing is shipped: each region a 2D primitive samples (texture page, CLUT,
-texel rectangle) is decoded from the game's own VRAM when drawn and
+texel rectangle) is decoded from the renderer's texture memory when drawn and
 magnified once into an atlas (`pc/src/ui_upscale.c`): 2x per MMPX pass, so
 2x, 4x or 8x for internal resolution 2, 3-4 or 5-8 (3x samples the 4x atlas),
-on the GPU (Vulkan or OpenGL 4.3 compute, `pc/shaders/vulkan/ui_mmpx.comp`) or
+on the GPU (Vulkan compute, `pc/shaders/vulkan/ui_mmpx.comp`) or
 on the CPU without compute (`ROOD_UI_UPSCALE_CPU=1` forces it). The texels are
 PS1 colours (5:5:5 + semi-transparency bit, 0 transparent), and MMPX only
 copies input texels, so the opaque/translucent passes and the colour key work
@@ -1622,8 +1525,7 @@ own widths, so the font's letters, each centred in its own narrow box,
 spaced unevenly (UN DEAD, DR AGON, ACCESSO RY). With `ui_text font` and
 `ui_text_info_words 1` (the default, either `ui_text_layout`) each call's
 string is set as one word in the `info` style, as the status words are:
-found from any of its sprites through its packets in guest RAM (a texture
-page packet, then one linked 5-word sprite per character: no hook), set
+found from any of its sprites, set
 with the font's advances and kerning, condensed where it would run more
 than `ui_text_info_slack` (0.5 PS1 pixels) past the game's ink, opened by
 up to `ui_text_info_tracking` (0.75) a gap where it is narrower, and
@@ -1647,8 +1549,7 @@ alone and requires no ink in its outermost columns and rows.
 colours but its *distance texels* (`pc/src/ui_text.h`): the signed distance
 to the glyph's edge in PS1 pixels and how to colour it (the original's CLUT
 ramp, the outlined styles' index 1 outline, a label's two colours, a button
-icon's own colour). The 2D shaders (`pc/shaders/vulkan/text_dist.glsl`,
-shared by OpenGL and Vulkan) sample the distance bilinearly and draw the
+icon's own colour). The 2D shaders (`pc/shaders/vulkan/text_dist.glsl`) sample the distance bilinearly and draw the
 edge one pixel wide wherever it lands, coverage blended over what is behind
 (an opaque texel "over", a translucent one by its PS1 mode scaled by the
 coverage; the mask bit kept): text batches (`gpu_hw.c` `BLEND_TEXT`) draw
@@ -1682,7 +1583,7 @@ that scales the picture up again (4x internal in a window six times the
 PS1's: each pixel a pixel and a half, nearest). So while the window is finer
 than the target, text and icon batches are held back and the presenters
 draw them at the window's own resolution over the finished picture, before
-the brightness curve (`pc_hw_text_overlay`, GL and Vulkan, `pc/shaders/vulkan/text_overlay.*`).
+the brightness curve (`pc_hw_text_overlay`, `pc/shaders/vulkan/text_overlay.*`).
 The game's drawing order is kept: a held-back triangle is drawn into the
 picture ("baked", recorded with the frame where it is drawn) as soon as
 anything else would draw where it is (a primitive, a fill, an upload or
@@ -1698,25 +1599,22 @@ presented view).
 
 **Text fading out (text boxes without a bubble).** Narration and other text
 with no box (text box type 0) fades out when it closes, and type 6 boxes
-draw their text that way all the time: the PS1 reads the box's rectangle of
+draw their text that way all the time. The game reads the box's rectangle of
 the frame buffer back, blends the glyphs into it on the CPU at the fading
-alpha and uploads it again (BATTLE `_renderTextImmediate`). With the
-hardware renderers that frame buffer is the PS1-resolution copy, so the
-upload put a pixelated rectangle of an older picture over the scene with
-the old text faintly inside in the PS1 font. Instead the text is drawn as
-the box's glyph sprites (so `ui_text font` and line layout restyle it as
-they did while it was open) at the fading opacity: 5BF94.c marks the packet
-range (`pc_hw_opacity_packets`) and those primitives are drawn "over" at
-that opacity (`FLAG_FADE`, in the text passes; the window-resolution overlay
-too). The software renderer keeps the game's own path, and
-The setting `opacity_2d 0` (or `ROOD_OPACITY_2D=0`, which wins when set) brings it back on the hardware ones (for comparisons).
-Test: `pc/tests/text_fade_smoke.py`.
+alpha and uploads it again (BATTLE `_renderTextImmediate`), which would put a
+pixelated rectangle of an older picture over the scene. Instead the text is
+drawn as the box's glyph sprites (so `ui_text font` and line layout restyle it
+as they do while it is open) at the fading opacity: `5BF94.c` marks the packet
+range (`pc_hw_opacity_packets`) and those primitives are drawn "over" at that
+opacity (`FLAG_FADE`, in the text passes; the window-resolution overlay too).
+The setting `opacity_2d 0` (or `ROOD_OPACITY_2D=0`, which wins when set) brings
+the game's path back (for comparisons). Test: `pc/tests/text_fade_smoke.py`.
 
 **Menu fade (`menu_fade plain | original`, default plain).** A menu screen's
 background fades over eight game frames (MAINMENU `_renderBackground`): the
 game adds the menu's picture to a half blend of the *previous screen* (a
 sprite sampling the other frame buffer), so the field never goes dark, the
-picture's blue is added to its hue and, on the hardware renderers, the previous
+picture's blue is added to its hue and the previous
 screen is a PS1-resolution copy of the frame (the HUD's text in it is blocky,
 under the live text: doubled). `plain` is a normal fade by brightness alone,
 over the same frames: the field dims to black under a black tile drawn at an
@@ -1752,10 +1650,9 @@ range!" / "This command cannot be used when Silenced." with its CAUTION header, 
 or bottom of the screen: the name window's, a talk box's, and a menu's INFORMATION box) are one box layout,
 made by `pc_info_box_emit` (`pc/src/battle_helpers.c`) from the game's record of the box (which edge, how far it
 has grown, its lines, its header): the band is black over the picture, solid past a feather of 4 to 16 game lines
-whose opacity runs from the near stop to the far stop as one ramp (`pc_frame_fade`, now at a fraction of a line:
-the renderer gives each vertex its own line's opacity, so the ramp is smooth in the pixels it is drawn in), at the
-fractional edge the box has at the image (the classic Lua's phase lists, `M.at.text_band`, no longer round it);
-it covers the view (`PC_ANCHOR_COVER`), `info_box_cover` game pixels past the screen's sides, not a 320-wide screen
+whose opacity runs from the near stop to the far stop as one ramp (`pc_frame_fade`: the renderer gives each vertex its own line's opacity, so the ramp is smooth in the pixels it is drawn in), at the
+fractional edge the box has at the image;
+it covers the view, `info_box_cover` game pixels past the screen's sides, not a 320-wide screen
 copy in two texture pages. The header is a sprite at the viewport's left edge plus `info_box_inset`, its top
 `info_box_header_dy` from the box's settled top, the text's first line `info_box_body_dy` from the same top, and a menu's
 information text starts `info_box_body_indent` past the inset (the box is given back as the game had it); the
@@ -1763,61 +1660,45 @@ horizontal offsets are the same in output pixels in every aspect mode (a stretch
 `pc_info_box_pixel_ratio`). Game pixels are the viewport's height / 240, whatever its
 shape. Look values (settings, Dev tools panel Graphics, RPC): `info_box_feather_min`, `info_box_feather_max`,
 `info_box_alpha_near`, `info_box_alpha_far`, `info_box_cover`, `info_box_inset`, `info_box_body_indent`,
-`info_box_header_dy`, `info_box_body_dy`. The game's scanline band, the screen-copy ramp and `menu_gradient` are gone. Needs 2D at an
-opacity (`opacity_2d`, the hardware renderer): without it the band is solid. Test: `pc/tests/info_box_smoke.py`.
+`info_box_header_dy`, `info_box_body_dy`. Needs 2D at an
+opacity (`opacity_2d`): without it the band is solid. Test: `pc/tests/info_box_smoke.py`.
 
 **Menu edges (always on, at any aspect; no setting).** In 4:3 every piece of a classic menu is pinned to a
 screen edge: the rows of the right-hand column end at the right edge, the pointing hand sits beside
 them, the HP strip, the Items icon row, the STATUS strip and the information box start at the left.
 In 16:9 the game's 2D is compressed about the screen's centre and the bars that touch an edge are
 stretched out to the new one, which strands a row's label and count in the middle of its bar. Each
-piece is scaled about the edge it holds in 4:3 (`PC_ANCHOR_LEFT_EDGE` /
-`PC_ANCHOR_RIGHT_EDGE`), so it keeps its 4:3 distance to that edge, and a panel and the rows that
+piece is scaled about the edge it holds in 4:3 (`PC_LAYER_MENU_LEFT` /
+`PC_LAYER_MENU_RIGHT`), so it keeps its 4:3 distance to that edge, and a panel and the rows that
 belong to it move together; 4:3 is unchanged.
 A row's edge comes from its resting extent (`pc/src/menu_edges.h`: within 20 pixels of an edge holds
 it, within 20 of both is a bar across the screen and stays the game's, a piece between holds the
 nearer edge unless it is centred; a row sliding in is placed by where it is going, one sliding out
-by where it rested, and the hand by the row it points at); the other pieces name their edge
-(`PC_MENU_EDGE`, `PC_CLASSIC_EDGE`). Both drawing paths place alike: rood.classic's `place.anchor`
+by where it rested, and the hand by the row it points at); the other pieces name their layer
+(`PC_MENU_VIEW_LAYER`, `pc/src/widescreen.h`). Both drawing paths place alike: rood.classic's `place.anchor`
 (`"edge_left"`, `"edge_right"`, `"edges"` for a record's own `edge`: a row's, the hand's, the
 information box's text) and the game's own drawing. A menu's information box (its header and text)
 holds the left edge, its band still spans the view; dialogue and speech boxes and the field's
 scene message do not move. The file menu (MENU7: Data's SAVE and LOAD; the title's copy of it: LOAD)
 draws at once (`DrawPrim`, no ordering table), so there a piece is drawn held to its edge
-(`PC_MENU_EDGE_NOW`, the classic look's `d.edge`): the card and command bars that slide in from the
+(`PC_MENU_VIEW_NOW`, the classic look's `d.edge`): the card and command bars that slide in from the
 right edge, the Yes / No bars from the left edge and the caution and message hold their edge, a
 file's panel and its picture span the screen and stay the game's. The rename grid holds the left
 edge for its commands and the right for the name and the table (the hand in the table as well), and
 MENUF's time attack results the left for the rating and time, the right for the stored times
 (the PRESS BUTTON prompt of its screens slides in from the right edge); the other MENUF screens are
-centred compositions and stay the game's. A leftover `menu_edges` line in a settings file is ignored. Tests: `pc/tests/menu_edges_smoke.py`, `pc/tests/menu_edges_screens_smoke.py`, and `pc/tests/menu_edges_tour_smoke.py` (every classic menu screen at 16:9, 21:9 and a view_aspect_max-limited 21:9 window against 4:3: each piece keeps its distance to the edge it holds). The MENU title, the OK mark, the Data screens' header bars and PLAY TIME block hold the right edge like the rows; a file's panel and its picture, the 3D figure and centred tables (the container's counts) are the game's own.
+centred compositions and stay the game's. Tests: `pc/tests/menu_edges_smoke.py`, `pc/tests/menu_edges_screens_smoke.py`, and `pc/tests/menu_edges_tour_smoke.py` (every classic menu screen at 16:9, 21:9 and a view_aspect_max-limited 21:9 window against 4:3: each piece keeps its distance to the edge it holds). The MENU title, the OK mark, the Data screens' header bars and PLAY TIME block hold the right edge like the rows; a file's panel and its picture, the 3D figure and centred tables (the container's counts) are the game's own.
 
-**Classic UI at the display's rate (`interp_ui 0 | 1` default 1, `interp_ui_hud 0 | 1` default 1, `ui_phases 0 | 2..16` default 0, auto: four for each image a vsync can show).** The classic
-UI advances once per game frame (normally 30 a second). With frame interpolation on, the menus and other pieces with phase lists draw through
-rood.classic's `M.draw.*` and `M.at.*`. The presenter picks the phase list nearest each image's time (T2,
-`pc/docs/plans/2026-12-01-t2-display-rate.md`, "phase lists"). The battle HUD presenters are described below. With `interp_ui_menus 0 | 1`
-(default 1), the classic menus' pointing hand (`M.at.menu_cursor`: it glides from the cell it pointed at to the one the game moved it to, an ease-out over
-the game frame it moved in, so it arrives with the game's picture; `ui_glide_curve` is the ease's exponent, 1 linear, default 2, and `ui_glide_max` the farthest
-it glides in game pixels, default 48: a longer move, or one between two rows of different edges in 16:9, jumps; the pulse and colour stay the game frame's). The
-field's command list's hand is claimed too (its rows stay the game's). The rows of the MAINMENU screens slide in and out at the display's rate too (`M.at.menu_row`: x, y and width a straight line between two game frames' places; the row's pieces draw in the order the game's slots give them, `pc_frame_variant_take_placed`). A list that scrolls slides from the list's own state (`row.scroll`, its top row's index, with the window's first row id and size: MAINMENU's `_subMenuPage` and `_itemActionListOffset` in the row record): when it went one place, each row is drawn with its own record from its slot's place a row away to its slot (the hand's ease-out), and the row that comes in at the window's end is clear outside the window (`d.fade`), so it appears as it crosses the edge; a jump of more than a place (the list wraps) is not slid. With `interp_ui_text 0 | 1` (default 1) the text boxes' frames and bands grow at the display's rate (`M.at.text_frame`, `M.at.text_band`: a talk bubble's zoom, a window's growth; the box's place and size a straight line between two game frames' values, drawn by the game's own frame routine on a copy of the box; the typewriter and page timers stay the game's; the vector talk bubbles, `ui_bubbles vector`, keep the game frame's). With `interp_ui_map 0 | 1` (default 1) the field's area map (the minimap in the corner: its rooms turn with the camera's yaw between two game frames, `M.at.minimap`; its frame is the game's; `pc/tests/minimap_present_smoke.py`) and the classic map screen's rooms (MENU5) turn, zoom and scroll at the display's rate (`M.at.map_rooms`: the camera's yaw, pitch, distance and pan, and the centring's shift, a straight line between two game frames', the rooms drawn by the game's own room draw from it; a jump to a room or the scale is not interpolated; `pc/tests/map_present_smoke.py`). The frame itself,
-and the image that shows a game frame as drawn, are the game's picture, pixel for pixel; `interp_ui_hud 0` (or the master `interp_ui 0`) leaves
-the pieces stepping once per game frame as they did. The battle targeting sphere is drawn by the renderer, not a presenter (`native_sphere 0 | 1`, default 1; Dev tools panel, Graphics: "Targeting sphere"; settings RPC `native_sphere`):
-the game's wire (`drawMenuTargetShape`) hands the renderer each shape's state per game frame (the model points, the matrix that turns them, where the shape is, its colour and
-the depth rule of its brightness: `draw_items.h` `pc_sphere_begin`), the game's line items still go into the frame as they did (the game's memory is the same on and off) and each carries
-which segment of which shape it is. In an image between two game frames the renderer draws such a line again from the world: the segment's two points of the two frames' shapes lerped
-(the shape's own opening and turning), put in the world by the matrix and the place, projected by the image's camera (so the sphere also follows a moving camera), the line's corners
-hanging off its ends as drawn, its brightness following the depths by the game's own rule (`gpu_hw.c` `sphere_wire`). At a game frame the picture is the game's; a sphere that is new, of another
-kind or size, or has moved 256 units follows the camera only. Needs the hardware renderer's wire (`ui_wire_width` above 0, an internal resolution above 1x); otherwise, and with
-interpolation off, the lines step as the game's. Test: `pc/tests/sphere_present_smoke.py`. With `interp_ui_fades 0 | 1` (default 1) the fades are continuous ramps at the display's
-rate: each image shows the fade at its own moment between two game frames. The renderer evaluates it (`gpu_hw.c` `hw_target`; the grade pass takes the image's value, `pc_hw_present_fade_now`, not the one the
-frame header took once per game frame): a screen fade over a picture that is replayed between (a door) lerps the quad's level; a frame that draws nothing but the fade (the title's 64 tiles
-over a picture it no longer redraws, which accumulates in the target) takes `t` of the tile's amount in the grade pass; two frames the picture cannot be replayed between with a fade going on
-lerp the level alone. The Items screen's (the menu background's) fade is the claim's own (`M.at.menu_background`: the fade step lerped, and the brightness, the frame behind and the plain
-fade's two opacities, `menu_fade_dip`'s, are the same functions of it). At a game frame the picture is the game's; a fade that starts (the first frame has no frame before it) or ends
-(the element is gone the frame its step reaches 0), and the fades that are not a full-screen quad the renderer recognises (measured stepping: the field's brightness coming back after the Items screen closes, the field command menu's
-dimming) step as the game's. A screen of 2D alone with a fade (the credits' skip: no camera) is replayed between game frames with its fade quads at the image's level (`screen_fade.h`, `replay_frame`; `pc/tests/screen_fade_smoke.py`: 0.42 to 0.97 of the image pairs change at 144 Hz). Test: `pc/tests/fade_present_smoke.py`. The modern look's claims are not drawn this way (out of scope of T2). Dev tools panel
-(Graphics), settings RPC (`interp_ui`, `interp_ui_hud`, `interp_ui_menus`, `interp_ui_text`, `interp_ui_map`, `interp_ui_fades`, `ui_glide_curve`, `ui_glide_max`, `ui_phases`, `native_sphere`). Tests: `pc/tests/gauge_present_smoke.py`, `pc/tests/menu_present_smoke.py`, `pc/tests/text_present_smoke.py`, `pc/tests/ui_present_smoke.py`, `pc/tests/fade_present_smoke.py`,
-the `display_rate_smoke.py` rows.
+**Classic UI at the display's rate (`interp_ui 0 | 1` default 1; per kind `interp_ui_hud`, `interp_ui_menus`, `interp_ui_text`, `interp_ui_map`, `interp_ui_fades`, `interp_ui_damage`, `interp_ui_actor_word`, `interp_ui_gauges`, each default 1; `ui_phases 0 | 2..16` default 0, auto: four for each image a vsync can show).** The classic UI advances once per game frame (normally 30 a second). With frame interpolation on, the game publishes what a piece of UI is doing (a fade level, a slide from here to there, a gauge's value, a run of glyphs) as records (`pc/src/hud/ui_damage.h`), and the present-time UI pass (`compose_frame`, `draw_present_ui` and `present_ui` in `gpu_hw.c`) draws each at the image's own moment between two game frames, instead of replaying a recorded game frame. At a game frame the picture is the game's; a kind switched off (or the master `interp_ui 0`) steps once per game frame as the game draws it. Plans: `pc/docs/plans/2026-12-01-t2-display-rate.md`, `pc/docs/plans/2026-12-06-t2-native-ui.md`; what still steps is listed in `pc/docs/PS1_Ties.md` (T2). The kinds:
+
+- Menus (`interp_ui_menus`): the pointing hand glides from the cell it pointed at to the one the game moved it to, an ease-out over the game frame it moved in (`ui_glide_curve` is the ease's exponent, default 2; `ui_glide_max` the farthest it glides in game pixels, default 48: a longer move jumps); the rows of the menu screens slide in and out, and a list that scrolls slides from the list's own state.
+- Text (`interp_ui_text`): the text boxes' frames and bands grow at the display's rate (a talk bubble's zoom, a window's growth); the typewriter and page timers stay the game's.
+- Map (`interp_ui_map`): the field's minimap and the classic map screen's rooms turn, zoom and scroll (rood.classic's `M.at.minimap` and `M.at.map_rooms`; `pc/tests/minimap_present_smoke.py`, `pc/tests/map_present_smoke.py`).
+- Fades (`interp_ui_fades`): screen fades and the screen art that fades by its colour (the logos, the credits' backdrop, Game Over's choices, the Workshop's OK: `PC_UI_SCREEN_ART`) are continuous ramps; each image shows the level at its own moment between two game frames (`pc_screen_fade_level`, `screen_fade.h`). With it 0 the game's sprites are the picture and step at its rate. The menu background's fade is the classic look's `M.at.menu_background` (the plain fade's two opacities and `menu_fade_dip` are functions of the same step). Tests: `pc/tests/fade_present_smoke.py`, `pc/tests/screen_fade_smoke.py`.
+- Battle HUD (`interp_ui_hud`, and `interp_ui_gauges`, `interp_ui_damage`, `interp_ui_actor_word`): the gauges, damage numbers, MISS and the status words, and Ashley's figure (below) are drawn from their state each image; the art and curves are data in `pc/assets/ui/classic_gauges.json`, `classic_damage.json` and `classic_actor_word.json`. Tests: `pc/tests/gauge_native_present_smoke.py`, `pc/tests/damage_present_smoke.py`, `pc/tests/actor_word_present_smoke.py`.
+- The battle targeting sphere is drawn by the renderer (`native_sphere 0 | 1`, default 1; Dev tools panel, Graphics: "Targeting sphere"): the game hands over each shape's state per game frame (`pc_sphere_begin`, `draw_items.h`) and in an image between two game frames the renderer redraws each wire segment from the two frames' shapes through the image's camera (`sphere_wire` in `gpu_hw.c`), so the sphere also follows a moving camera. It needs `ui_wire_width` above 0 and an internal resolution above 1x; otherwise, and with interpolation off, the lines step as the game's. Test: `pc/tests/sphere_present_smoke.py`.
+
+Dev tools panel (Graphics) and the settings RPC carry the switches. Further tests: `pc/tests/gauge_present_smoke.py`, `pc/tests/menu_present_smoke.py`, `pc/tests/text_present_smoke.py`, `pc/tests/ui_present_smoke.py` and the `display_rate_smoke.py` rows.
 
 **Modern menus at the display's rate (`interp_ui_modern 0 | 1`, default 1; `ui_modern_phases 0 | 2..8`, default 0).** The overlay is built once per game field on the game thread (`pc_overlay_build`), so the modern menus' glides (the focus bar, a list's scroll, the tab ink) moved 60 times a second on any display. With this on (Vulkan, frame interpolation on, a display faster than 60 Hz), the menus draw in a list of their own (`pc_ui_draw_attach`: after the background list, where they drew before) and, after the full build, are drawn again `ui_modern_phases` times a field (0: two for each image a vsync can show, at most 8) at even steps of the field (`pc_ui_draw_phase`). Those passes are visual only: they read no input (the full build's pointer, its clicks, moves and wheel spent), send nothing to the shell or the game, run no settings tick and no plugin frame; the glides simply run on. The presenter shows each image the picture nearest its phase (`vk_overlay.cpp` `pc_vk_overlay_render`; the fades and the list scroll it moves itself stay per picture). The Map frame is drawn again too (its drags, clicks and wheel, sent from inside its draw, only in the full build; the native map's in-between clock and marker pulse read `uidraw::phase_ahead`, the pass's time past the build); the HUD claims stay at one picture a field. Off, at 60 Hz or with interpolation off, the overlay is the single build as before. Developer panel: Graphics > 2D / UI, Modern UI at the display's rate. Test: `pc/tests/modern_present_smoke.py`.
 
@@ -1836,13 +1717,11 @@ Gauge art and placement are in `pc/assets/ui/classic_gauges.json`. Test: `pc/tes
 **Screen copies (`screen_copy native | ps1`, default native).** A sprite that samples a
 frame buffer as a 16-bit texture (the menus' blend with the previous screen, the feathers
 and rows the menus and the battle text bands darken from the frame, the map's darkening and
-ripples, the afterimage) read a PS1-resolution copy of VRAM made from the target by a point
-sample: smooth text aliased into blocks, drawn under the live text. `native` (Vulkan)
-samples the render-target capture at the target's own resolution
-(`pc_vk_hw_capture`, `pc/docs/PS1_Ties.md` T5; OpenGL averages each PS1 pixel's block of
-the target); `ps1` is the PS1-resolution copy as it was (for comparisons: `ROOD_SCREEN_COPY`
-overrides). `ROOD_CAPTURE_LOG=1` logs each capture triangle (`pc/tools/capture_mask.py`
-checks that the frames that differ differ only inside them).
+ripples, the afterimage) reads the frame at the target's own resolution with `native`
+(the render-target capture, `pc_vk_hw_capture`); `ps1` reads a PS1-resolution copy made by a point
+sample (smooth text aliased into blocks, drawn under the live text; for comparisons:
+`ROOD_SCREEN_COPY` overrides). `ROOD_CAPTURE_LOG=1` logs each capture triangle
+(`pc/tools/capture_mask.py` checks that the frames that differ differ only inside them).
 
 **Lines (`ui_text_layout line`, the default).** The game sets its text a
 glyph at a time in 12 x 12 cells at its own advances (about 6 pixels a
@@ -1853,13 +1732,13 @@ and menu text is set again a string at a time (`pc/src/ui_text.c`,
 "string-level layout"). The game's text printers report each character they
 set (hooks under `ROOD_PC`: `vs_battle_printVariableWidthFontChar` for text
 boxes and most menus, `vs_mainMenu_renderRowLabel` for menu rows, MENU7's and
-TITLE's own `_printCharacter` for the memory card screens, with their own
+TITLE's own `_printCharacter` for the file menu and title screens, with their own
 advances, `pc/src/fixed_font.c` for zooming bubbles): characters set one
 after another on one line, each where the previous one left the pen (or a
 few spaces on), are one string, and the printer's own advance tells its
 spaces from its letters. The glyph sprites the game draws one after another
 (a text box's glyphs, a menu row's 12 one-pixel strips per glyph, a zooming
-bubble's scaled glyph quads) are held back by the hardware path until
+bubble's scaled glyph quads) are held back by the renderer until
 something else is drawn and grouped into lines (one style, one cell top, one
 drawing area); a string's glyphs on a line (a gap of more than three spaces
 or an overlap still starts a new segment) are set from where the game's
@@ -1938,18 +1817,14 @@ banding are not kept: a font's letters do not fall on the original's rows),
 with the `labels` style's outline (`stroke`, one pixel). Left original:
 pictographs and icons (button symbols, SET / EQP on its button, the lock
 and key icons, the compass letters N S E W, drawn as rotated strips), the
-Japanese line on the field UI page, the + between status words, the save
-screen's NEW DATA / USED / ERROR / NO DATA (8-bit pictures with a soft glow
-that a font outline would lose), the save slots (the game draws them into
-VRAM and shows the result as a 16-bit picture) and the location captions
-of cutscenes. `ROOD_UI_DEBUG=3` prints each label drawn, `4` also 2D
+Japanese line on the field UI page, the + between status words, and the location captions of cutscenes. `ROOD_UI_DEBUG=3` prints each label drawn, `4` also 2D
 regions on the glyph pages that are neither glyphs nor labels. RPC
 `ui_text` reports the styles and counters (`labels`, `labels_drawn`),
 takes style overrides and draws a single region (`render`, tests).
 
 The fonts were chosen with `pc/tools/font_match.py`, which never ships
 anything of the game: `capture` reads the glyphs from your running game's
-VRAM (a save on `pc/save/card1.mcd`), `fetch` downloads OFL/Apache
+VRAM (a game with a save), `fetch` downloads OFL/Apache
 candidates from the Google Fonts repository and `rank` places each candidate
 exactly as `ui_text.c` does and scores it against the original glyphs (soft
 IoU and chamfer distance of the ink at 1x, stroke weight, distortion), with
@@ -2022,7 +1897,7 @@ ImGui texture: `pc_prompt_glyph`, `pc_prompt_device`, `pc_prompt_generation`
 in `pc/src/button_prompts.h`.
 
 **Lines (`ui_lines joined`).** The PS1 draws a line one pixel per step of
-its major axis, end pixels included (the retired CPU rasterizer's rule, last in the build tagged `t5-last-cpu-frame`). Upscaled, a line is a band one PS1 pixel across its minor axis
+its major axis, end pixels included (the PS1's rule). Upscaled, a line is a band one PS1 pixel across its minor axis
 through the pixel centres, so 1x gives exactly the PS1's pixels
 (halves round away from the start, as it does) and 4x is the same line 4
 pixels thick; each end pixel is drawn whole, so the segments of a polyline,
@@ -2122,14 +1997,11 @@ shows the parameters with overridden ones highlighted and a reset arrow,
 JSON), *Break into lights*. *Create prefab...* on a light (Ctrl+click more
 lights in the Outliner) makes a prefab of them. Flicker and pulse are
 deterministic functions of time and the actor's seed, sampled once per
-presented frame, and reach every lighting path (present shader, GL PTGI,
-Vulkan RT). A glow linked to an actor is driven by its flicker (or
+presented frame, and reach every lighting path (the present shader, Vulkan ray tracing). A glow linked to an actor is driven by its flicker (or
 suppressed). Vulkan with ray tracing takes every light (a storage buffer;
 the shadow rays go to lights picked per pixel, so a hall of 67 candles costs
 about what 16 lights did: [pc/docs/Vulkan_Renderer.md](docs/Vulkan_Renderer.md),
-*Many lights*). The other paths have a budget: OpenGL's present 64 lights
-(16 with its path-traced shadows), shadow maps for the 4 most important
-casters. Past a budget the most important lights are kept (brightness x
+*Many lights*). The other paths have a fixed budget; past it the most important lights are kept (brightness x
 reach / distance from the camera, in view first, with hysteresis so the
 choice does not flicker), and the Outliner says how many were left out.
 RPC `actors` reports `lights_wanted` and `dropped`; `actors {budget: N}`
@@ -2225,8 +2097,8 @@ lists, each room's door table (where doors lead and where Ashley arrives)
 and the names the map screen uses (`MENU5.PRG`, `SCENnnn.ARM`).
 
 Go makes the game itself change rooms: the field loop takes the request
-where it checks doors (`src/BATTLE/BATTLE.PRG/146C.c`, a hook under
-`ROOD_PC`; game side `pc/src/room_warp.c`) and starts the game's own door
+where it checks doors (`pc/src/game/BATTLE/BATTLE.PRG/146C.c`; warp side
+`pc/src/room_warp.c`) and starts the game's own door
 transition (`vs_field_beginRoomTransition` within a zone, `vs_field_beginZoneTransition` across zones,
 which loads the other zone file first) with a door record taken from a real
 door into the target room, so Ashley arrives where that door puts him, from
@@ -2237,14 +2109,12 @@ Enemies, Room scripts): no cutscene, no story flag set by entering; the map
 screen's "rooms seen" bits are put back afterwards. The rooms' own temporary
 flags reset as on any room or zone change. Rooms you then walk into through
 doors behave as in play (their events may run). Rooms only reached by an event or
-a fall (no door leads in; 55 of 419) are listed greyed and cannot be warped
-to.
+a fall (no door leads in) are listed greyed and cannot be warped to
+(unless you give a floor cell: RPC `room_goto` `cell`).
 
 Saving after a warp would record a location the story never reached:
-**while warped the memory card refuses writes** (Refuse saves, on by
-default: opening a card file for writing, renaming and erasing fail in
-`pc/src/memory_card.c`, so the save cannot complete; how the game's save
-screen words that has not been checked by hand). **Return** goes back to
+**while warped the game's saves are refused** (Refuse saves, on by
+default: `saving_blocked` in `pc/src/memory_card.c`). **Return** goes back to
 the room the warps started from (through one of its doors) and ends the
 warped state; **Stay (allow saving)** accepts the current room. RPC `rooms`
 lists the rooms (and the warp's state), `room_goto {zone, room}` warps
@@ -2269,7 +2139,7 @@ your disc. `pc/tools/generate_lighting.py --zone N` writes the generated
 layer: one actor per flame (`actor:gen.<type>.<hash>`, stable ids, naming
 `fixture_type`) and a typed entry for each game glow of a catalogued
 fixture. Cobwebs', shafts' and decals' glows are then suppressed by their
-type. Every zone is generated (338 rooms, 1152 actors);
+type. Every zone is generated (302 rooms with actors, 1152 actors in all);
 `pc/tools/lighting_gallery.py --all --out DIR` captures the whole game
 before/after as JPEG pages (local only) for review.
 
@@ -2280,8 +2150,7 @@ the file, and **Regenerate room/zone** reruns the generator. Per-instance
 tweaks are ordinary overrides by id in the authored or user layer.
 `pc/tools/lighting_gallery.py` (or `generate_lighting.py --gallery DIR`)
 captures a zone's rooms before and after, with close-ups and per-type
-contact sheets. These are game images: keep them local. Zone 9 is
-generated and committed so far.
+contact sheets. These are game images: keep them local.
 
 ### Sun and sky (outdoor rooms)
 
@@ -2295,7 +2164,7 @@ radiance a ray brings back when it leaves the room (a zenith -> horizon ->
 ground gradient, optionally tinted around the sun). Roofed rooms have
 neither, so they look exactly as before.
 
-- **Ray tracing** (Vulkan ray queries, OpenGL compute; High/Ultra): the sun's
+- **Ray tracing** (Vulkan ray queries; High/Ultra): the sun's
   shadows are traced with its own rays every pixel (it never competes with
   the room's lights in their sampling), and it lights every bounce of the
   path tracer and every probe; GI rays that escape bring the sky, so sky
@@ -2337,7 +2206,7 @@ density, colour, fill light and wisps) for local mist. Format:
 
 - **Lit by every light and the sun** with a Henyey-Greenstein phase
   (`haze_anisotropy`: forward scattering). High (traced) haze: each cell of
-  the haze's froxel volume (Vulkan) or each march step (OpenGL) traces one
+  the haze's froxel volume traces one
   shadow ray to a picked light, one to the sun's disc and one to the sky, so
   moonlight **streams through arches, branches and gaps** (shafts), the air
   under a canopy or arch loses the sky, characters cast volumetric shadows.
@@ -2379,7 +2248,7 @@ density, colour, fill light and wisps) for local mist. Format:
   `env fog` / `fog <id>` lines. Settings key `fog` (0) switches every room's
   ground fog and volumes off. RPC `environment` {`haze`, `fog`, `volumes`,
   `remove_fog`, `fog_time`, `fog_global`, `floor_grid` (0: the main floor
-  alone, as before; comparisons)}, `graphics` {`haze_debug`,
+  alone; comparisons)}, `graphics` {`haze_debug`,
   `haze_cell`}. Test: `pc/tests/atmosphere_smoke.py`. Costs:
   [pc/docs/Vulkan_Renderer.md](docs/Vulkan_Renderer.md), "Haze, ground fog
   and sun shafts".
@@ -2389,8 +2258,7 @@ density, colour, fill light and wisps) for local mist. Format:
 Hand-placed fog volumes (the first 8 of a room) are not part of the haze's
 coarse froxel volume: their own renderer marches each of them per pixel,
 lights them with the lights that matter to them and gives them their own
-limits (`pc/shaders/vulkan/fog_volume.glsl`, Vulkan `pc/src/vk_fogvol.inc`,
-OpenGL `gl_present.c`; design and numbers:
+limits (`pc/shaders/vulkan/fog_volume.glsl`, `pc/src/vk_fogvol.inc`; design and numbers:
 [pc/docs/plans/2026-10-14-fog-volume-renderer.md](docs/plans/2026-10-14-fog-volume-renderer.md)).
 Dense, billowing smoke lit and coloured by the fire in it is the target.
 
@@ -2409,8 +2277,7 @@ Dense, billowing smoke lit and coloured by the fire in it is the target.
   Vulkan keeps a 32^3 grid per volume of the transmittance toward each of
   its lights, the sun and the ambient term (its own density: dark cores,
   lit rims; with ray queries the scene's too: Ashley's shadow in the fog of
-  a fire behind her), half of it updated a frame; OpenGL estimates each
-  shadow from the volume's mean density over its depth toward the light.
+  a fire behind her), half of it updated a frame.
 - **Sampling**: Vulkan marches at `fog_volume_resolution` (0.5) of the
   internal resolution, `fog_volume_steps` (48) samples over the parts of
   the ray inside volumes (empty space skipped), up to the scene's depth
@@ -2419,22 +2286,19 @@ Dense, billowing smoke lit and coloured by the fire in it is the target.
   where the scene behind changed: disocclusion, a character moving across),
   clamped to the neighbourhood, down to `fog_volume_history` (0.06) a frame;
   a depth-aware 3 x 3 filter; a joint bilateral upsample in the present, in
-  linear light before the haze, the post effects and the UI. OpenGL marches
-  per pixel in the present (`fog_volume_steps_gl` 20), its offsets fixed per
-  pixel.
+  linear light before the haze, the post effects and the UI.
 - **Limits**: exempt from the room's haze limits (`haze_max_opacity`,
   `haze_max_light`: they stay for the generated haze and ground fog); per
   volume `opacity` (the most it hides along a ray, 1) and `brightness`.
 - **Cost** (Vulkan RT, 1440 x 1080, Ultra): about 0.5 ms a frame with one
   large volume (grid 0.07, march 0.38, temporal 0.02), 0.7 ms with two.
-- **Settings**: `fog_volume_render` (1; 0 puts the volumes back in the haze,
-  as before), `fog_volume_resolution`, `fog_volume_steps`,
-  `fog_volume_steps_gl`, `fog_volume_history`, `fog_volume_ambient`,
+- **Settings**: `fog_volume_render` (1; 0 puts the volumes back in the haze), `fog_volume_resolution`, `fog_volume_steps`,
+  `fog_volume_history`, `fog_volume_ambient`,
   `fog_volume_glow`, `fog_volume_scattering`, `fog_volume_halo`,
   `fog_volume_shadows` (the scene's shadows with ray queries). Editor:
   Atmosphere > a volume > "Look (its own renderer)", and "Volume renderer"
   below the list (with a debug view). RPC `environment` {`fog_volumes`:
-  {`render`, `resolution`, `steps`, `steps_gl`, `history`, `ambient`,
+  {`render`, `resolution`, `steps`, `history`, `ambient`,
   `glow`, `scattering`, `halo`, `shadows`, `debug` (1 their light alone, 2
   their transmittance)}}; the reply's `fog_volumes` adds `drawn` (per volume
   its lights and ambient). Test: `pc/tests/fog_volume_smoke.py`.
@@ -2482,8 +2346,7 @@ raise the room's `haze_max_opacity` / `haze_max_light` (room settings).
   0.05 ms, 0.1 ms with swirls, 64-bit; RPC `sims[].ms`). Their fields
   (density, velocity) and the detail noise are one small 3D texture
   (65 x 65 x 69, RGBA8) every pass that
-  samples the medium binds (Vulkan traced haze and Low haze, OpenGL traced
-  and Low haze); the noise is a tileable Perlin-Worley generated by our own
+  samples the medium binds (traced haze and Low haze); the noise is a tileable Perlin-Worley generated by our own
   code at the first frame (about 0.16 s; nothing is shipped).
 - **Save states** carry the fields (a resumed snapshot continues the same
   wake); unsaved volumes and other unsaved lighting edits of a room are
@@ -2529,8 +2392,7 @@ key `dust`, RPC `graphics {dust}` or `particles {level}`) is Off by
 default: Off draws nothing (the picture as before), Low `dust_low` of each
 emitter's particles, High all. The motes are lit by their strongest
 `particles_lights` lights and glows and the sun, each with a shadow ray
-(Vulkan ray queries; OpenGL the path tracer's scene within
-`particles_cpu_rays` rays a frame). Test: `pc/tests/particles_smoke.py`.
+(Vulkan ray queries; else at most `particles_cpu_rays` rays a frame on the CPU). Test: `pc/tests/particles_smoke.py`.
 
 ### Lighting quality presets
 
@@ -2552,16 +2414,14 @@ apply on top.
 
 Each preset value is a list of choices in order of preference, and applying a
 preset takes the first one this backend can run: on Vulkan without ray
-queries (or `ROOD_VK_RT=0`) and on OpenGL without 4.3 compute shaders,
-ray-traced shadows become shadow maps (PCSS), high haze becomes low, path
-tracing becomes off; OpenGL with compute runs the GL path tracer (NRD is
-Vulkan only: the filter there). What runs is decided again every frame, so a
+queries (or `ROOD_VK_RT=0`), ray-traced shadows become shadow maps
+(PCSS), high haze becomes low, path tracing becomes off. What runs is decided again every frame, so a
 Custom "traced" on a machine without a tracer draws shadow maps, and the
 editor greys out what cannot run with the reason for this backend. GI
 resolution is capped at 1.5 on integrated GPUs. Probe GI (`gi_method
-probes`) comes from the probe GI work; until a build has it (a
-`pc_probe_gi_available()` that returns 1), Medium and High fall back to the
-next lower choice (off) and the editor lists "Probes (not available)".
+probes`, [pc/docs/Probe_GI.md](docs/Probe_GI.md)) is used where
+`pc_probe_gi_available()` says it can run; else Medium and High fall back to
+the next lower choice (off) and the editor lists "Probes (not available)".
 Screen-space GI is reserved (not implemented).
 
 What the tiers add: **AO** darkens the baked and indirect light in creases
@@ -2571,21 +2431,19 @@ from the depth buffer in the present pass (12 samples, no extra pass).
 **Shadow map filters**: hard (one tap), PCF (8 taps, `shadow_map_softness`)
 and PCSS (a blocker search over the light's size, then a penumbra as wide as
 the blockers' distance gives: sharp at contact, softer further away; slope
-scaled biases), the same on GL cube maps and Vulkan's atlas
-(`vk_shadows.c`). **Haze** Low is unshadowed in-scattering of every light
+scaled biases), in Vulkan's atlas (`vk_shadows.c`). **Haze** Low is unshadowed in-scattering of every light
 and the sun (through its shadow map) in the present pass (8 jittered steps
 through the room's medium: haze, ground fog, fog volumes; the traced haze's
 phase function and densities); High is the traced haze (Vulkan froxel
-volume, GL per-pixel march) with the lights', the sun's and the sky's
-shadows. Haze off also switches the ground fog and the volumes off. **Original** is the PS1's look exactly: no
+volume) with the lights', the sun's and the sky's
+shadows. Haze off also switches the ground fog and the volumes off. **Original** is the game's own light: no
 dynamic lights, the baked light at its own scale (the room's `baked_lighting`
 only applies with dynamic lights), the game's drop shadows.
 
 First run: with no settings file yet, the preset is detected (a settings file
-from before presets, without `lighting_preset`, loads as Custom so its tuned
-lighting keys are kept): Vulkan ray queries -> Ultra on a discrete GPU,
-High on an integrated one; no ray queries (OpenGL, or Vulkan without them)
--> Medium on a discrete GPU, Low on an integrated (or software) one.
+without `lighting_preset` loads as Custom so its tuned lighting keys are
+kept): Vulkan ray queries -> Ultra on a discrete GPU,
+High on an integrated one; no ray queries -> Medium on a discrete GPU, Low on an integrated (or software) one.
 `ROOD_GPU_CLASS=integrated|discrete` overrides the GPU class,
 `ROOD_LIGHTING_PRESET=name|auto` the preset. Detection is not saved by
 itself (it repeats until the settings are saved); a short benchmark could
@@ -2620,22 +2478,18 @@ Display part (anti-aliasing, frame pacing) is not part of the presets. Measured 
 time per preset (save room, a test light, RTX PRO 6000, RPC `perf`):
 `pc/tests/lighting_presets_smoke.py` prints it for each backend.
 
-A GPU too slow for the path tracer (OpenGL): at most two presented frames
-are queued on the GPU (`gl_present.c`; `ROOD_FRAMES_IN_FLIGHT` 1-8), so the
-CPU waits for the GPU instead of queueing frames without bound (that grew
-to seconds of latency and, ~20 s deep, the NVIDIA driver dropped the work:
-a black frame). When the tracer alone takes longer than its budget (RPC
-`graphics` `gi_budget`, `ROOD_GI_BUDGET`; auto 16 ms, 50 ms in fast mode,
-0 traces every present) it runs on every n-th present and the presents
-between show its last result. `ROOD_GI_SLOW=n` (testing) slows the tracer
-n-fold; `pc/tests/gi_lag_smoke.py` covers both.
-
-## Plugins and Lua (Milestone 0)
+## Plugins and Lua
 
 Plugins are folders with a manifest and Lua 5.4 code: shipped ones in
-`pc/plugins` (the example `rood.example` is off), yours in
-`pc/user/plugins`. Each runs in its own sandbox with time and memory
-budgets; a plugin that keeps failing is disabled, never the game. Elevated
+`pc/plugins`, yours in `pc/user/plugins`. Shipped and on: `rood.options` (the
+Option pages), `rood.hud` and `rood.classic` (the battle's words and the
+classic HUD pieces), `rood.photo` (photo mode, F12), `rood.material_review` and
+`rood.material_graph` (editor windows).
+Optional, off until the player turns them on in Options > Plugins:
+`rood.storage` and `rood.crafting`. Off by default: `rood.example`,
+`rood.dev_example` and `rood.materials`. Each plugin runs in its own sandbox with time
+(4 ms a handler by default) and memory (32 MB) budgets; a plugin that keeps
+failing is disabled, never the game. Elevated
 capabilities (files beyond its folder, later network or memory access)
 need the "Allow plugins to request elevated permissions" switch and a
 grant per plugin. F1 > Window > Lua console evaluates Lua and lists the
@@ -2665,17 +2519,17 @@ redraws at about 60 Hz, and after each request):
 | `weapon_slots` | `enabled`, `name_ticks` | the optional weapon slots (battle builds): the option, overlay/assign/swap state, field mode, each weapon's slot and each shield's slot bits, what Ashley's battle record has equipped, `name_ticks` and the name's ticks left (`msg`), the labels' and hint's places |
 | `ui_menu` | `modern`, `pointer` | the modern menus (`pc/src/ui`, battle builds): sets `ui_menus`; `model_heap_extra` (bytes, tests: the Ashley model's heap check asks for that much more); `pointer {x, y, click, right, wheel, down, middle}` is the next drawn frame's mouse in layout units (1280 or 960 x 720; hit tests as a moved pointer; down / middle: that button held, drags); the shell: visible, holding (closed, a result held during a model load, still drawn), menus, tab, tabs, rows (id, label, enabled, reason when greyed, value), focused row, the Equipment screen; `theme` (the colours shown: `tint` id, `tint_rgb` 0..31, `ground`, `panel`, `stage` as #rrggbbaa, `rule`, `rule2`, `dim`, `ash`); `system.rows[].swatch` (#rrggbb: Menu tint's colour chip); `map` (the Map frame: state, MENU5's published scene / room / camera, areas, rooms, completion, the list's cursor, request counters, the drawn pointer targets `hits`, or null) and `map_heap_free`; `system.manual` (the Quick manual: mode topics / reading, topic, label, desc, row, page_top, line, lines, line_count, page, pages, loaded, square, k, size, overflow, unknown, the page's ten `page_lines`, sprites, rules, hidden, `art` (button-art sprites) and `art_prompts` (drawn as the device's prompts), the `sfx` counters, the drawn `hits`, or null; `system.manual_sfx`: the manual's requested sounds, on or off); `container` (the native Container screen while its MENU7 run is latched, else null: phase, m7_state, session, mode, tab, rows, cursor, menu, card, counts, prompt state, counters, the drawn `hits`; `pc/docs/Modern_Menus.md` "Container"); `data` (the native Data screen while armed or framed, else null; `container` 1 for the Container's save list: run, phase ops / card / files / prompt / wait / busy, state, op, save_ok, at_point, in_battle, warp_blocked, cursor, card, file, page, cancelled, ops_row, msg, msg_text, prompt, progress, fade, files_valid, files[] (state, generation, time, saves, hp, mp, location, clear, map, current, newest, name), cards (per card: -1 not checked, -2 no card, else its saves), card_sel, journey, goal {kind, a, auto}, seq, presses, busy_drops, rejected, expired, menu7_gated, settling, hover, the drawn `hits`); `backdrop_kept` (0 / 1: the presenter holds a picture of the world for the Ashley tab's model) and `backdrop_built` ([keep count, count the wait asked for] when the Ashley model was last built; [-1, 0] none yet) |
 | `container` | `location` | tests (battle builds): the save room's container opened as the field opens it (BATTLE `vs_menu_frameworkOpenChestStorageMenu`, then the field's menu mode; `location` the container's number, default the room's save point), only with Ashley free to act; answers `opened`. `chest` `open=` also opens a container object (flag >= 64) |
-| `card` | `fail_writes`, `unformatted` | tests that save (battle builds): `fail_writes` refuses the card's writes, `unformatted` makes the cards read as unformatted until one is formatted; answers `writes` (data writes so far), `fail_writes`, `unformatted` |
+| `card` | `fail_writes`, `unformatted`, `slot` with `export` or `import` (a card image path) | tests that save (battle builds): `fail_writes` refuses the game's saves, `unformatted` makes the cards read as unformatted until one is formatted; `export` writes the slot's saves as a card image, `import` adds a card image's saves; answers `writes` (data writes so far), `fail_writes`, `unformatted`, `done`, `message` |
 | `release` | | drop injected buttons |
 | `state` | | zone, room, start state, music, HP/MP, risk, Ashley's position |
-| `read` / `write` | `address`, `length` / `hex` | guest RAM and scratchpad (read also host data) |
+| `read` / `write` | `address`, `length` / `hex` | bytes at a host address of the game process (ranges are checked; resolve a name with `symbol`) |
 | `game_state` | `parts` (a list of `inventory`, `weapons`, `shields`, `armour`, `accessories`, `equipment`, `workshop`, `labels`, `craftable`; default all but `craftable`) | the player state as Lua's `rood.game` queries give it, one member per part (null: no player, no workshop), field by field in [docs/Extensions.md](docs/Extensions.md) "Player state": the bag (counts, items, keys, sigils, blades, grips, gems), each weapon with its blade, grip and gems, shields, armour, accessories, the equipment slots, the workshop and its materials, every combination it allows with results; read only (the state hash is unchanged); computed fresh for each request, also while paused |
 | `combine_preview` | `kind` (`blade`, `shield`, `armor`), `a`, `b` (records, from 1), or `a`, `b` as `{kind, record}` | the game's own combine (MENUC's) of the two on copies: `kind`, `first`, `second` (`record`, `name`), `allowed` and `why` (the current workshop), `result` (a part), `raw` (hex: the record the Combine screen would store in the first's place); changes nothing; an error when the game would not combine them |
 | `screenshot` | `path` | displayed frame (native resolution) as a PPM |
 | `present_dump` | `path`, `count` | the next presented window image (as seen, after scaling and post-processing) as a PPM; with `count`, that many consecutive images to `<path>.0000.ppm`, ... (written a few presents later on the game thread). While a burst is armed, a paused game does not redraw, so a burst holds stepped presents only |
 | `gpu_dump` | `path` | the whole scaled hardware VRAM target as a PPM |
-| `gi_probe` | `u`, `v` (display area, 0-1), or `x`, `y`, `z` (a world point: where it is on screen) | the game view's last GI result there (GL and Vulkan): `indirect`, shadow `visibility`, `baked_visibility` (characters' contact and glow shadows on the baked light), `extra` (Vulkan: glow light; GL: haze), and the `u`, `v` it read |
-| `gpu_draw` | `packet` (GP0 words, hex), `texture` (hex texels) with `texture_x/y/w/h`, `area_x/y/w/h`, `offset_x/y` | tests: load texels, set the drawing area, draw the commands on both rasterizers (`flipped_sprite_smoke.py`) |
+| `gi_probe` | `u`, `v` (display area, 0-1), or `x`, `y`, `z` (a world point: where it is on screen) | the game view's last GI result there: `indirect`, shadow `visibility`, `baked_visibility` (characters' contact and glow shadows on the baked light), `extra` (glow light), and the `u`, `v` it read |
+| `gpu_draw` | `packet` (GP0 words, hex), `texture` (hex texels) with `texture_x/y/w/h`, `area_x/y/w/h`, `offset_x/y` | tests: load texels, set the drawing area, draw the commands through the hardware renderer (`flipped_sprite_smoke.py`) |
 | `occlusion` | any `occlusion*` settings key (`occlusion`: `off`/`fade`/`fade_silhouette`/`silhouette`; tints as [r, g, b]) | get/set occlusion in play; the reply has every setting and this game frame's `subjects` (slot, enemy, center, ellipse half axes, fade, hidden, rays blocked of 5) |
 | `graphics` | `scale`, `filter`, `aspect`, `widescreen` (16:9 / 4:3: the old switch), `view_aspect` (`4:3`, `16:9`, `auto`, `21:9`, a ratio), `view_aspect_min`, `view_aspect_max` (the reply's `view`: aspect, n, margin, mode) (with `widescreen_cover`, `widescreen_layout`, `widescreen_scene`, `widescreen_trace` N, `undrawn_debug`), `perspective`, `show_depth`, `native_room`, `gameplay_walls` (`original`/`smart`), `gameplay_walls_ghost`, `ui_upscale`, `ui_subpixel`, `ui_text` (`original`/`font`), `ui_text_layout` (`line`/`glyph`), `ui_text_bubble_align` (`centre`/`left`), `ui_text_overlay` (`auto`/`off`), `ui_lines` (`joined`/`legacy`), `ui_outline_boost`, `ui_bubbles` (`original`/`vector`), `ui_bubble_outline`, `lighting_preset` and the lighting quality keys, ..., `aa` (`off`/`fxaa`/`smaa`/`msaa2`/`msaa4`/`msaa8`/`ssaa`[factor], joined with `+`), `aa_downsample`, `menu_studio` (0/1: the menu model's own studio light), `menu_light` (its rig, `pc/docs/Modern_Menus.md`: `{field: value}` sets fields live (`key_intensity`, `key_color` [r,g,b], `key_direction` [x,y,z], `key_azimuth`/`key_elevation` degrees, likewise `fill_*`, `rim_*` with `rim_power`, `rim_lift`, `ambient_sky`/`ambient_ground`/`ambient_intensity`, `exposure`, `saturation`; clamped), `"reset"` the shipped rig, `"save"` into the theme file ($ROOD_UI_THEME), `true` reads; the reply's `menu_light` has every field and `edited`) | get/set renderer options; the reply adds `lighting_caps` (backend, ray tracing, GPU class), `lighting_autodetect` and `lighting_unavailable` (why a choice cannot run here) |
 | `ui_upscale` | `verify`, `reset`, `redraw` (path), `mask` (path), `poke` (`[x, y, w, h, value]`), `regions` (N) | the 2D magnification cache: backend, factor, hits/misses, CPU ms per frame, display area; `verify` checks the atlas against the CPU MMPX (`mismatches`, `foreign`: texels not in their source); `redraw` draws the newest frame again as recorded with the current options and dumps the scaled target (compare options on the same frame), `mask` writes where magnified 2D was drawn since the last mask (1024 x 512 PGM), `poke` rewrites a VRAM rectangle as LoadImage would, `regions` lists the cached regions drawn lately (tests) |
@@ -2685,7 +2539,7 @@ redraws at about 60 Hz, and after each request):
 | `redraw` | | the newest frame drawn again as recorded with the current options (MSAA, ...) and presented until the game draws another: pause first, then compare options on one frame (`aa_smoke.py`) |
 | `settings` | `action` (`save`, `load`), `apply` (a settings line or a list of them, applied now, not saved), `get` (a key) | the `ROOD_SETTINGS` file (a loaded preset applies at once); `line`: the key's line as a save would write it (null: none) |
 | `sfx` | `reset` | the sounds played through `vs_main_playSfxDefault` since the last reset (a `ROOD_PC` count in `main.c`): bank 0x7E's `change`, `select`, `leave`, `invalid`, every id of it (`menu`), the other banks' total (`other`) |
-| `perf` | `reset` | GPU time per presented frame since the last reset (`ROOD_PERF=1`; Vulkan timestamps, GL timer queries; Vulkan adds `sections`: ms per frame of `draw`, `present`, `aa`, `downsample`, the GI passes); GL adds `presents`, `gpu_wait_ms` (CPU waits for frames in flight), `gi_traced`/`gi_reused`, `gi_gpu_ms`, `gi_budget_ms`, `gi_interval` (path tracer cadence); with `ROOD_PERF=1` also the game thread per vsync (`pc/src/frame_cost.h`): `cpu_vsyncs`, `cpu_sections` (ms: `vsync` = `game` + `host`, `draw`, `raster`, `emissive`, `upload`, `readback`, `gpu_copy`, `fence_wait`, `present`, `debug_ppm`, and the Vulkan present path's calls `acquire`, `submit`, `queue_present`, `gpu_alloc`, `pipeline`, `idle`, `pool_reset`, `swapchain`; see Vulkan_Renderer.md "ROOD_PERF") and `cpu_counts` (`upload_kb`, `uploads`, `readbacks`, `gpu_copies`, `hashed_texels`, `passes`, `barriers`, `raster_px`, `skipped_px`); `pc/tools/frame_cost_bench.py` measures a few game moments with them |
+| `perf` | `reset` | GPU time per presented frame since the last reset (`ROOD_PERF=1`; Vulkan timestamps, with `sections`: ms per frame of `draw`, `present`, `aa`, `downsample`, the GI passes); with `ROOD_PERF=1` also the game thread per vsync (`pc/src/frame_cost.h`): `cpu_vsyncs`, `cpu_sections` (ms: `vsync` = `game` + `host`, `draw`, `raster`, `emissive`, `upload`, `readback`, `gpu_copy`, `fence_wait`, `present`, `debug_ppm`, and the Vulkan present path's calls `acquire`, `submit`, `queue_present`, `gpu_alloc`, `pipeline`, `idle`, `pool_reset`, `swapchain`; see Vulkan_Renderer.md "ROOD_PERF") and `cpu_counts` (`upload_kb`, `uploads`, `readbacks`, `gpu_copies`, `hashed_texels`, `passes`, `barriers`, `raster_px`, `skipped_px`); `pc/tools/frame_cost_bench.py` measures a few game moments with them |
 | `lighting_autodetect` | `ray_query`, `integrated` | the first-run preset for those capabilities |
 | `render_stats` | | native lists/instances/triangles and room triangles drawn from packets in the last frame; running counts: `afterimages_skipped` (triangles of the game's frame-buffer afterimage left out of free-camera views), `rain_drops` / `rain_drops_hidden` (the game's rain drops and splashes asked about, of them left out of the picture behind or beneath room geometry) |
 | `editor_ui` | `visible`, `help`, `tab`, `details`, `lighting_menu`, `rooms` | open or close the editor and its Keyboard shortcuts window (`rooms`: the Room Browser); `tab` `outliner` or `place`; `details` a Details tab (`lighting`, `inspector`, `atmosphere`, `post`, `graphics`, `diagnostics`); `lighting_menu` opens the toolbar's quality dropdown |
@@ -2698,7 +2552,7 @@ redraws at about 60 Hz, and after each request):
 | `editor_place` | `item` / `prefab` / `light`, `phase` (`begin`, `move`, `drop`, `cancel`, `double_click`, `state`), `x`/`y` or `u`/`v` | a drag from Place Actors, as the mouse would do it |
 | `post` | `layer` (`gameplay`, `cutscene`, `room`, `room_cutscene`), `set` {field: value}, `clear` ([fields] or `all`), `preset`, `context` (`auto`, `gameplay`, `cutscene`: preview), `stack`, `blend_time`, `fft_size`, `save_preset`, `snap` | post-processing profiles (docs/Post_Processing.md): `context`, `detected`, `event`, `lens_blur_off` (`title`, `attract`, `menu`, `no_player` or ""), `grade`, `bloom`, `ev`, `focus`, `flags`, `blend`, `target` and `shown` values, every layer, `presets` |
 | `environment` | `sun` {`enabled`, `azimuth`, `elevation`, `color`, `intensity`, `angle`, `shadows`}, `sky` {`enabled`, `zenith`, `horizon`, `ground`, `intensity`, `sun_tint`, `ambient`}, `remove` (`sun`, `sky`, `all`), `global` | the room's sun and sky (`defined`: the room has the item; setting a field of one it lacks adds it), `active`, `global` (settings key `environment`), the renderers' packed record (`gpu`) and its `hash`; an edit marks the room dirty (save with `lighting` `save`) and is one undo transaction; `raining` (the room's weather, scripts included); with `rain_probe` [x, y, z], `rain_hidden`: whether a rain drop there is left out of the picture (room geometry above it or between the frame's camera and it) |
-| `environment` (fog) | `haze` {`density`, `anisotropy`, `glow`, `max_opacity`, `max_light`, `shafts`, `max_forward`} (room settings), `floor_grid`, `fog` {`enabled`, `density`, `height`, `offset`, `noise`, `scale`, `wind`, `color`, `fill`, `sky`}, `remove_fog`, `volumes` [{`id`, `remove`, `enabled`, `shape`, `name`, `pos`, `size`, `yaw`, `density`, `edge`, `color`, `fill`, `noise`, `sim`, `sim_strength`, `sim_recover`, `sim_footprint`, `sim_trail`, `sim_wind`, `detail`, `opacity`, `brightness`, `phase`, `ambient`, `glow`, `glow_core`, `taper`, `detail_size`, `disturb_player`, `disturb_actors`, `disturb_attacks`, `disturb_spells`, `preset`}], `fog_time` (seconds, -1 live), `fog_global`; the interactive fog: `disturb`, `sim_budget`, `stamp`, `ghost`, `sim_reset`, `sim_field`, `presets_reload` ("Interactive fog"); `fog_volumes` {`render`, `resolution`, `steps`, `steps_gl`, `history`, `ambient`, `glow`, `scattering`, `halo`, `shadows`, `debug`} ("Fog volumes' own renderer") | the same reply plus `haze`, `fog` (with the room's main `floor` and its `floor_grid` {`n`, `corner`, `cell`, `heights`}), `bounds`, `volumes`, `fog_volumes` (with `drawn`), `fog_global`, `fog_time`, `sim`, `sims`, `disturb`, `sim_budget`, `events`, `presets` |
+| `environment` (fog) | `haze` {`density`, `anisotropy`, `glow`, `max_opacity`, `max_light`, `shafts`, `max_forward`} (room settings), `floor_grid`, `fog` {`enabled`, `density`, `height`, `offset`, `noise`, `scale`, `wind`, `color`, `fill`, `sky`}, `remove_fog`, `volumes` [{`id`, `remove`, `enabled`, `shape`, `name`, `pos`, `size`, `yaw`, `density`, `edge`, `color`, `fill`, `noise`, `sim`, `sim_strength`, `sim_recover`, `sim_footprint`, `sim_trail`, `sim_wind`, `detail`, `opacity`, `brightness`, `phase`, `ambient`, `glow`, `glow_core`, `taper`, `detail_size`, `disturb_player`, `disturb_actors`, `disturb_attacks`, `disturb_spells`, `preset`}], `fog_time` (seconds, -1 live), `fog_global`; the interactive fog: `disturb`, `sim_budget`, `stamp`, `ghost`, `sim_reset`, `sim_field`, `presets_reload` ("Interactive fog"); `fog_volumes` {`render`, `resolution`, `steps`, `history`, `ambient`, `glow`, `scattering`, `halo`, `shadows`, `debug`} ("Fog volumes' own renderer") | the same reply plus `haze`, `fog` (with the room's main `floor` and its `floor_grid` {`n`, `corner`, `cell`, `heights`}), `bounds`, `volumes`, `fog_volumes` (with `drawn`), `fog_global`, `fog_time`, `sim`, `sims`, `disturb`, `sim_budget`, `events`, `presets` |
 | `particles` | `level` (Dust 0-2), `low`, `time` (seconds, -1 live), `debug`, `untraced`, `show`, `settings` {`glow`, `lights`, `glow_shadows`, `cpu_rays`}, `reload_assets`, `emitters` [{`id`, `remove`, `name`, `asset`, `pos`, `yaw`, `enabled`, `seed`, any asset field}], `add` {`asset`, `pos`} or {`asset`, `here`}, `select`, `motes` {`emitter`, `offset`, `max`}; checked whole before anything changes | the settings, `renderer`, `path` (`traced`, `untraced`, `off`), `scene` (`gi`, `own`, `cpu`, `none`), `motes`, `cpu_ms`, `display`, `view`, `assets`, `emitters` (with their resolved `fields` and `drawn`), `mote_list` (each mote's `pos`, `cell`, `size`, `sz`, `colour`, `light`, `open`, `won`) |
 | `lighting` | `action` (`layers`, `save`, `revert` {`id`}, `promote` {`ids`}, `reload` (as `lights` `reload`), `packs` {`packs`, `active`}, `discard_dangling`, `poll` (the live reload's check, now)) | the room's lighting layers (files, entries, version), the effective items with their layer badges, deleted ids, problems (dangling overrides), the user layer as it would be saved |
 | `fixtures` | `action` (`list`, `set` {`type`, `params`, `offset`, `fixture_radius`, `glow`, `enabled`, `review`}, `save`, `revert`, `regenerate` {`scope`}), `type`, `all` | the fixture catalog's types in the room (or one, or all), the room's typed actors and glows (`muted` 4: suppressed by the type); type edits apply live to every instance (`pc/docs/Fixture_Catalog.md`) |
@@ -2709,7 +2563,7 @@ redraws at about 60 Hz, and after each request):
 | `editor_undo` | `action` (`list`, `undo`, `redo`, `begin`, `end`, `jump`), `steps`, `name`, `done` | the undo history (`done`, names, `undo`/`redo` names, `open`); each editing request (`actors`, `glows`, `lights`, `environment`, `editor_place`, `room_groups`, `uv_effects`, `editor_snap` with `apply`) is one transaction, `begin`/`end` hold one open across requests (a drag) |
 | `editor_input` | `keys` (`delete`, `backspace`, `escape`, `enter`, `tab`, `f2`, a letter or digit), `text`, `ctrl`, `shift`, `focus` (`search`, `none`) | keys and text through SDL's event queue (the keyboard's path); replies `visible`, `want_text_input`, `item_active`, `gizmo` |
 | `editor_view` | `focus` | the cutaway's focus (`[x, y, z]` fixes it, null: automatic), whether it is `hidden` and how far the cut has faded in (`amount`) |
-| `snapshot` | `action` (`save` {`path`}, `autosave`, `hash`, `available`) | save states (`pc/src/snapshot.c`, Linux): `save` writes the whole game state at this vsync to `path` (reply once written); `autosave` to the auto-snapshot (`ROOD_AUTOSNAP`, default `pc/build/resume/last.snap`); `hash` gives FNV-1a hashes of guest RAM, scratchpad, I/O page, native game statics, overlay statics and VRAM, and this build's `code_key` and `layout_key`. `ROOD_SNAPSHOT=path` at launch resumes such a file, paused, or exits with the reason; `ROOD_RESUME=path` resumes it running, or boots when it does not fit ([save states](#back-at-the-same-moment-after-a-rebuild-save-states)) |
+| `snapshot` | `action` (`save` {`path`}, `autosave`, `hash`, `available`) | save states (`pc/src/snapshot.c`; Linux and 64-bit Windows): `save` writes the whole game state at this vsync to `path` (reply once written); `autosave` to the auto-snapshot (`ROOD_AUTOSNAP`, default `pc/build/resume/last.snap`); `hash` gives FNV-1a hashes of the heap, the native game statics, the overlay statics and VRAM, the `vsync` and this build's `code_key` and `layout_key`; `mark` and `rewind` keep and return to an in-process state. `ROOD_SNAPSHOT=path` at launch resumes such a file, paused, or exits with the reason; `ROOD_RESUME=path` resumes it running, or boots when it does not fit ([save states](#back-at-the-same-moment-after-a-rebuild-save-states)) |
 | `restart` | `paused` | autosave, then run the executable again (a rebuilt one) resuming it at this vsync, running unless `paused` (`pc/tools/dev_loop.sh`); replies `saved`, `vsync` before the restart |
 | `quit` | | exit (with `ROOD_AUTOSNAP` set, after saving the auto-snapshot at the next vsync) |
 
@@ -2719,23 +2573,20 @@ start select`.
 `pc/tools/rood_rpc.py` is the client: a Python API (`Game.launch()`, `run`,
 `press`, `state`, `screenshot`, `read_symbol`), a CLI (`launch`, `call`,
 `symbol`) and `--rpc`, a stdin/stdout JSON-RPC bridge that adds `symbol` and
-`read_symbol` (resolved with `nm`, since the build is not position independent).
+`read_symbol` (resolved from the build's layout table).
 `Game.launch()` runs headless unless `window=True` (see "Running the tests"
-for the EGL and Xvfb modes), and uses a scratch memory card unless `card=` is
+for the EGL and Xvfb modes), and uses a scratch card file unless `card=` is
 given; `fast=True` drops the 59.94 Hz pacing, which RPC stepping does not
 need. `run(n)` waits as long as the game keeps advancing (a loaded machine
-path tracing on OpenGL can take seconds per vsync) and fails when no vsync
+path tracing can take seconds per vsync) and fails when no vsync
 passes for `Game.STALL` seconds (a hang). `reload_lights()` is RPC `lights`
 `reload`: tests that write room lighting files call it right after writing. `rood_rpc.py headless` prints the mode and GPU this machine gets.
 `wait_presents(n)` waits for n more presented images (after a graphics change,
 instead of a sleep); `present_dump` images appear under their name only when
 complete. `Game.launch(snapshot=path)` resumes a save state.
 `ROOD_RPC_PROFILE=path` logs every call's time (`run.py --profile`).
-RPC `card {fail_writes, unformatted}` is for tests that save: `fail_writes`
-refuses the card's writes (as a Room Browser warp does), `unformatted` makes
-the cards read as unformatted until one is formatted; it answers the number
-of data writes made so far (`writes`) and both flags. Tests that can save use temp copies of
-a card (`card_fixtures.card_guard`), never `pc/save`.
+Tests that can save use temp copies of a card (`card_fixtures.card_guard`),
+never `pc/save`.
 `pc/tests/rpc_smoke.py` covers it.
 
 Crashes print `[crash]` and a `[stack]` line; `kill -USR1 <pid>` prints the
@@ -2767,27 +2618,27 @@ contributed with them.
 
 ## Validation
 
-Every successful boot build compiles and runs the software GTE probe: original
-register defaults, identity transform, perspective projection, NCLIP, AVSZ3, and
-axis/diagonal vector normalization. The battle build also checks the translated
-zero-fill spans and all 65,536 combinations of the actor flag helper.
-These focused cases do not establish full GTE fidelity.
+The CMake probes (`ctest`) cover small units on their own: the GTE's values,
+save states' diff and rewind, JSON saves, the lighting layers, prefabs and
+fixture catalog, the Lua runtime, the Zig toolchain and battle statics.
+They do not establish full GTE fidelity.
 
 ### Running the tests
 
 `pc/tests/run.py` runs every suite, several at once, and prints one table:
 
 ```sh
-python3 pc/tests/run.py              # all suites, -j CPUs/4 (at most 6)
+python3 pc/tests/run.py              # all suites (-j 3, or ROOD_TEST_JOBS)
 python3 pc/tests/run.py -j 2 input   # suites whose names contain "input"
 python3 pc/tests/run.py --list
 python3 pc/tests/run.py --changed    # only the suites a change since main can affect
-pc/tools/verify.sh                   # QUICK: builds + the change's suites (Vulkan, null, GL sanity)
+python3 pc/tests/run.py --changed --quick   # what verify.sh's quick lane selects
+pc/tools/verify.sh                   # QUICK: builds + the change's suites (Vulkan, null, an OpenGL sanity subset)
 pc/tools/verify.sh --full            # FULL: builds + every suite on null, Vulkan and OpenGL
 python3 pc/tests/run.py --clean      # remove this checkout's test outputs (pc/tools/clean_build.py)
 ```
 
-Policy: the quick lane before each publish (under 10 minutes); the full lane
+Policy: the quick lane before each publish (cut to a time budget, 20 minutes at the most); the full lane
 once a day and before bigger releases; when the daily run finds a break, fix
 it or revert the merge that made it.
 
@@ -2798,7 +2649,7 @@ what limits a full run.
 
 | Suite | Covers |
 | --- | --- |
-| `ctest` | the CMake probes in `pc/build` (configure it once, below); `fixture_catalog` keeps the whole-disc scan and generation result for identical inputs in `pc/build/fixture-check/` (the determinism re-run always runs; `ROOD_FIXTURE_CHECK_CACHE=0` recomputes) |
+| `ctest` | the CMake probes in `pc/build` (`run.py` configures and builds that directory itself); `fixture_catalog` keeps the whole-disc scan and generation result for identical inputs in `pc/build/fixture-check/` (the determinism re-run always runs; `ROOD_FIXTURE_CHECK_CACHE=0` recomputes) |
 | `affected_test`, `verify_args_test` | the `--changed` selector and the quick lane (`affected.py`, `affected.toml`); `verify.sh`'s lanes and steps |
 | `snapshot_equivalence` | save states resume exactly at every test checkpoint (below; first job) |
 | `snapshot_resume_smoke` | 64-bit: the engine relinked elsewhere resumes a snapshot through RPC `restart` at the same moment and state, and 60 vsyncs on matches the original build; a snapshot of other game code is refused |
@@ -2807,16 +2658,16 @@ what limits a full run.
 | `opening_smoke`, `scene_smoke` | checkpoint frames without a window |
 | `window_smoke` | real X11 key and close events (always on Xvfb) |
 | `input:*` | each case in `start_button_smoke.sh` (`input_smoke.py`) |
-| `editor_cutaway_smoke`, `editor_snap_smoke` | the free camera's view into the save room; the viewport overlays and snapping there (both need `pc/save/card1.mcd`) |
+| `editor_cutaway_smoke`, `editor_snap_smoke` | the free camera's view into the save room; the viewport overlays and snapping there (both need the test card) |
 | `golden_frames` | fixed scenes and camera poses against reference frames |
-| `transition_fade_smoke` | room transitions (a door in the card's zone, another zone): the fade darkens the lit picture monotonically to black and back, lit until black, the 3D keeping its depth (needs `pc/save/card1.mcd`) |
-| `title_fade_smoke` | the title's fade after Continue (New Game without a card) against the software rasteriser frame by frame: in 4:3 no black box over the menu and the backdrop fades; in 16:9 the brightness follows the original's |
+| `transition_fade_smoke` | room transitions (a door in the card's zone, another zone): the fade darkens the lit picture monotonically to black and back, lit until black, the 3D keeping its depth (needs the test card) |
+| `title_fade_smoke` | the title's fade after Continue (New Game without a card), frame by frame: in 4:3 no black box over the menu and the backdrop fades; in 16:9 the brightness follows the original's |
 | `dof_subject_smoke` | depth of field on the camera subject (the default): Ashley in the field (identical to On Ashley), in zone 48 room 10 an enemy's caster from its wind-up (the focus eased there, its chest depth during the cast, its pixels sharper than with focus on Ashley), Ashley again after; `dof_subject_keep_ashley` keeps him; the targeted actor while targeting (zone 9 room 18); needs the test card |
 | `dof_handover_smoke` | depth of field handovers keep Ashley sharp: on every image of his attack (zone 9 room 18, from the action's first image to 1.5 s after the camera's return) and of an enemy's action returning to him (zone 48 room 10, single plane on the caster) his chest depth is inside the in-focus zone (blur on him under 0.1 px); `dof_subject_hold_ashley` off brings the soft return back |
-| `post_smoke` | the post stack: each effect changes the 3D as it should and leaves the 2D/UI exact, defaults neutral, presets, profile save/load, a room item, blending, auto exposure, the convolution bloom (Vulkan); depth of field stays off on the title, in the attract demo, the opening (a cutscene) and a field menu (field play needs `pc/save/card1.mcd`) |
-| `camera_stick_smoke` | the right-stick camera in the save room: continuous yaw proportional to the stick, facing masks, L1/R1, zoom limits, no camera behind drawn walls, R3, idle reset, first-person view and targeting sphere, the RT camera (Vulkan); the opening's scripted camera unchanged (needs `pc/save/card1.mcd`) |
-| `fixture_lighting_smoke` | generated fixture lights in zone 9: types, lit, shadow exclusion, glow links, suppressed glows, live type edits, catalog save, regenerate (needs `pc/save/card1.mcd`); the catalog's schema, round trip and generator determinism are the CTest `fixture_catalog` |
-| `soak`, `soak:save` | `soak.py` for `--soak-frames` vsyncs (default 3000) from New Game, and from a copy of `pc/save/card1.mcd` (`--save`) when it exists; a Game Over is an event (Continue, or New Game from the title), not a finding |
+| `post_smoke` | the post stack: each effect changes the 3D as it should and leaves the 2D/UI exact, defaults neutral, presets, profile save/load, a room item, blending, auto exposure, the convolution bloom (Vulkan); depth of field stays off on the title, in the attract demo, the opening (a cutscene) and a field menu (field play needs the test card) |
+| `camera_stick_smoke` | the right-stick camera in the save room: continuous yaw proportional to the stick, facing masks, L1/R1, zoom limits, no camera behind drawn walls, R3, idle reset, first-person view and targeting sphere, the RT camera (Vulkan); the opening's scripted camera unchanged (needs the test card) |
+| `fixture_lighting_smoke` | generated fixture lights in zone 9: types, lit, shadow exclusion, glow links, suppressed glows, live type edits, catalog save, regenerate (needs the test card); the catalog's schema, round trip and generator determinism are the CTest `fixture_catalog` |
+| `soak`, `soak:save` | `soak.py` for `--soak-frames` vsyncs (default 3000) from New Game, and from the test card (`--save`) when it exists; a Game Over is an event (Continue, or New Game from the title), not a finding |
 
 Each suite gets its own process group, output directory
 `pc/build/tests/<suite>/` (`output.log`, the game log, frames, scratch memory
@@ -2825,8 +2676,7 @@ cards: `ROOD_OUT`), RPC socket, X display and an empty lights directory
 display") and your settings, lights and saves never leak in. The table lists
 each suite's result, time and log; the exit status is nonzero when any suite
 failed (`SKIP` does not count). The runner does not build the game: rebuild
-with `pc/tools/build_boot.py --battle` (and without `--battle` for
-`window_smoke`'s `rood_boot`) first; it warns about stale binaries. Suites
+with `python3 pc/tools/build_boot.py --arch 64` first; it warns about stale binaries. Suites
 start longest first by the last run's times (`<out>/durations.json`), so the
 lanes finish together; `--profile` logs each suite's RPC calls and Python
 time (`pc/tests/profile_report.py <out>` shows where the time went).
@@ -2836,18 +2686,18 @@ few game states (`pc/tests/checkpoints.py`): the card's save room after
 Continue (`save_room`), New Game after the opening pan (`opening`), the
 opening's first talk bubble (`first_bubble`), the title menu. They call
 `checkpoints.launch_at(name, ...)`, which resumes a save state of the
-checkpoint (`pc/src/snapshot.c`: guest memory, the native game statics, the
-SPU, the game's stack; the renderer and every other host system start fresh
+checkpoint (`pc/src/snapshot.c`: the native game statics, heap and overlay
+statics, the texture memory, the SPU, the game's stack; the renderer and every other host system start fresh
 and rebuild from the game state) and runs a 16-vsync warm-up into it, or
 boots and plays the checkpoint's input when there is no valid save state.
 The first job, `snapshot_equivalence`, makes them for this build in
 `pc/build/test-snapshots/<arch>-<renderer>-<mode>-<hash of the binary and
 disc>/` and proves each exact: it boots to the checkpoint (deterministic
 scanlines; interpolation off), saves, plays on, then
-resumes the save state in a new process and requires identical guest RAM,
-scratchpad, I/O page, VRAM and overlay statics at the checkpoint and every
+resumes the save state in a new process and requires identical heap,
+native statics, VRAM and overlay statics hashes at the checkpoint and every
 vsync of the next 40, the same presented frames, and byte-identical end
-states (native game statics and SPU too; `pc/tests/snapshot_diff.py`) after
+states (native game statics and SPU; `pc/tests/snapshot_diff.py`) after
 a field menu open and close. A checkpoint that fails stays unused: its suites
 boot. Suites whose subject is the boot path itself keep booting (`input:*`,
 `soak`, `soak:save`, `window_smoke`, `movie_smoke`, `opening_smoke`,
@@ -2893,16 +2743,10 @@ The CMake probes on their own:
 cmake -S pc -B pc/build -G Ninja
 cmake --build pc/build
 ctest --test-dir pc/build --output-on-failure
-cmake -S pc -B pc/build32 -G Ninja -DCMAKE_C_FLAGS=-m32
-cmake --build pc/build32
-ctest --test-dir pc/build32 --output-on-failure
 python3 pc/tests/window_smoke.py
 ```
 
-For convenience, CMake targets `boot`, `check-boot` (build plus window test), and
-`battle-probe` wrap the same commands. They are opt-in and require the disc assets.
-
-The last test requires Xvfb and the X11 development library. It starts an
+`window_smoke` requires Xvfb and the X11 development library. It starts an
 isolated display, reaches the real title menu, injects Up, verifies that Sound
 (item 3) was selected and that Escape does not quit, then closes the window as a
 window manager would and expects a clean exit. It does not touch your desktop.
@@ -2911,286 +2755,50 @@ Tests on Xvfb run SDL's X11 backend on their private display
 SDL reads as ordinary key presses; `pc/tests/send_mouse.c` moves the display's
 pointer with XTest, since SDL reads the mouse through XInput2.
 
-The independent memory probe checks 32/64-bit guest addressing, aliases,
-scratchpad, rejected MMIO/out-of-range spans, unsigned char and packed OT links.
-That small memory API is a portability experiment; the boot diagnostic currently
-uses fixed mappings instead, as described below.
-
 ## Architecture and limits
 
-- Game C uses a 32-bit ABI, original SDK structures, unsigned char, and original
-  packed four-byte GPU tags. This proves a vertical slice, not a final ABI choice.
-- Original main/overlay binary **data** is loaded privately into mapped RAM at
-  `0x80000000`. Scratchpad is mapped at `0x1f800000`. These mappings are writable
-  but non-executable: MIPS instructions are not run by the host.
-- Ordering-table links are 24-bit guest addresses (every packet lives in guest
-  RAM). The 32-bit build also decodes native links below 16 MB; the 64-bit build
-  (`build_boot.py --arch 64`, `pc/build/boot64`) links only guest memory, keeps
-  native code and data below 4 GB (non-PIE) and runs the game on a stack below
-  2 GB, so any address the game stores in a 4-byte field fits. Native definitions override imports; unresolved original
-  data symbols are mapped using reference ELF symbol tables. Full relocation of
-  pointers stored in original data and coherent native/guest globals across
-  overlays remain important unfinished work.
-- The CPU renderer supports VRAM transfers/copies, CLUT and direct-color textures,
-  sprites/tiles, flat/Gouraud textured triangles and quads, blend modes, texture
-  windows, masks, and draw-area/offset packets. It is not a full PS1 GPU:
-  polygon interpolation/dithering are not hardware-exact, and unsupported packet
-  types still stop explicitly.
-- PsyCross's MIT software GTE subset is vendored with attribution under
-  `third_party/psycross/`. Its normal extended GPU structures are deliberately
-  not used because this game's code writes packed packet words directly.
-- File reads are synchronous through the asset catalog (the extracted tree or the user's image); the intro movie
-  and the ending's XA audio run in time from the vsync tick (see above). Debug font output
-  and absent hardware have explicitly documented diagnostic behavior. These
-  shortcuts are isolated behind `ROOD_PC_BOOT_DIAGNOSTIC` or the host SDK layer.
-- Overlay C keeps its statics in host memory, but on the PS1 they live in the
-  overlay image and restart whenever the file is reloaded (MAINMENU.PRG at every
-  menu open). The build puts each overlay's `.data`/`.bss` in its own sections
-  and writes the table of overlay files with each file's first sector (the
-  game's own `VS_<NAME>_LBA`); `pc/src/overlay_modules.c` snapshots the statics
-  at startup and restores them when the game's loader finishes reading the file.
-- Unsupported function imports log `[UNIMPLEMENTED] name` and exit 2. This keeps
-  missing behavior visible. Successful title boot must not be described as
-  complete engine support.
+The full map of what is still shaped like a PlayStation, with sizes, is
+[pc/docs/PS1_Ties.md](docs/PS1_Ties.md). In short:
 
-## Battle probe and next work
+- The game is native 64-bit code; no MIPS code runs and nothing lives at a PS1
+  address: no 2 MB RAM, scratchpad or I/O page, no guest pointers, no CPU
+  rasterizer and no ordering-table links. The game's C units are under
+  `pc/src/game`; the battle engine is Zig under `game/battle` (its C originals
+  are deleted), with `game/core` and `game/common` beside it and its
+  subsystems listed in `game/ownership.toml`. Only 64-bit builds are
+  maintained: the 32-bit build and the OpenGL renderer are retired, kept for
+  contributors to maintain, and not tested.
+- The renderer is Vulkan (`pc/src/vk_*`), on its own thread by default
+  (`render_thread`); the game's draw calls become native lists the renderer
+  draws. Textures and palettes are still addressed in the PS1's 1024 x 512
+  texture space.
+- The game reads the player's own disc (an image, or the tree
+  `pc/tools/extract_disc.py` makes) through the asset catalog
+  (`pc/src/asset_catalog.c`); there is no emulated CD drive, and the movies are
+  decoded on the host (no MDEC). Start-up checks each file read against a
+  committed size and SHA-256 (`pc/src/import_data.c`).
+- Game saves are JSON files with a room picture (`pc/src/memory_card.c`); a memory
+  card image is only imported and exported.
+- The game still calls `VSync`, and the host's per-field work (RPC, plugins,
+  window events, pacing) runs inside that call on the game's thread. The world
+  updates every 2 fields; the host draws the images in between.
+- The game keeps the original's heap capacity and its stack at fixed default
+  addresses (so save states resume in a new process). An overlay's statics
+  restart each time its file loads (`pc/src/overlay_modules.c`).
+- The GTE is `pc/src/gte_value.cpp`, built on PsyCross's MIT software GTE
+  (vendored with attribution under `pc/third_party/psycross/`). The sound
+  driver runs on the audio thread over a software SPU (`pc/src/audio_spu.cpp`).
+- A function import the build leaves unresolved stops the game with
+  `[UNIMPLEMENTED] name` and a stack, exit status 2 (`pc_unimplemented`, `pc/docs/Unimplemented_Paths.md`).
 
-```sh
-python3 pc/tools/build_boot.py --battle
-pc/build/boot/rood_battle_probe --skip-movies --fast
-```
+## Building and diagnostics
 
-This optional executable also links the available BATTLE and INITBTL C sources.
-It follows the title's idle transition, loads BATTLE, INITBTL, and SYSTEM.DAT,
-and loads Ashley, equipment, ZONE020.ZND, and MAP213.MPD. It now reaches the
-battle frame loop after actor setup and collision/navigation initialization.
-Normal boot now passes actor/navigation frame preparation and reaches entry-script
-execution and shared effect setup. It renders the original VKP Headquarters
-opening card and caption. Continuing stops at scene transform `vs_render_buildScaleCompensatedRoomView`.
-No room is playable yet.
-Actor route paths still have unported callees; passing the current inactive-route
-case does not establish complete AI support. VSync query mode now matches the
-original API; elapsed scanlines are estimated from monotonic host time, not PS1
-hardware precision. Animated-texture MoveImage uses the tested VRAM-copy decoder.
-
-Host-only actor preparation/commands, scene submission, and object shadows reuse
-retained near-matching C candidates, with provenance in their source files.
-Their rare branches are not yet validated. Two room-effect callback tables now
-use typed native wrappers; the builder verifies their original targets against
-the private overlay. Other embedded guest callbacks remain to be relocated.
-
-Room submission translates group matrices, packed vertices, culling, depth
-ordering, texture LOD and adaptive polygon subdivision (recursive midpoint
-triangles/quads plus the original's degenerate edge triangles, in submission order).
-Navigation also traps an edge case that depends on an original stack address.
-
-Dear ImGui is planned for a developer overlay after window/backend integration:
-controller state, frame timing, and renderer diagnostics. Keep original game UI
-and suppress game input while the overlay captures it.
-
-Next priorities: follow the opening through its scene transitions and reach
-controllable gameplay; finish remaining actor polygon routes; implement
-missing GPU commands; validate a complete, controllable
-scene. Then continue audio/save support.
-
-The matching PS1 build (`make commit-check`) is no longer part of this repository (T11 P6): nothing compares the sources with the original binaries.
-
-Regenerate `ASSEMBLY_INVENTORY.md` with `python3 pc/tools/inventory.py`. Its count
-is raw source macro occurrences, not a preprocessed count of remaining functions.
-
-### Entry-script and effect dispatch
-
-The native build generates bounded callback tables from the private reference
-BATTLE overlay, validates the targets against existing C handler signatures, and
-uses typed adapters for handlers with fewer arguments. This covers the 256 event
-opcodes, 49 shared effect commands, and the built-in trail renderer. The original
-alternate event skip table is already native and retains its distinct handlers.
-The EFFPURGE setup C now loads entry effect 229's texture and parameter files.
-Effect-specific PLG callbacks remain an explicit trap: their guest addresses are
-shared across different plugins and cannot be resolved by address alone.
-
-The particle packet routine now uses portable GTE calls and an explicit native
-argument, adapting the retained `gte-macros/s5.c` candidate. Its packet layout,
-projection, clipping, UVs, blend flag, sprite commands, and color curves have
-synthetic tests; this is not a matching-source or all-effects correctness claim.
-The four GIM renderer callbacks are native and their original targets are checked.
-Sound-bank loading, music start, and sound-effect volume commands follow the
-existing explicit no-audio diagnostic policy. `RotMatrix_gte` preserves the original GPF stages;
-rotation-order fixtures pass, but exhaustive trig-table equivalence is not claimed.
-Run `python3 pc/tests/event_callbacks_test.py` for callback generation/call tests.
-
-### Original opening-script checkpoint
-
-```sh
-python3 pc/tools/build_boot.py --battle
-pc/build/boot/rood_battle_probe --window --skip-movies --fast --opening-checkpoint
-python3 pc/tests/opening_smoke.py
-```
-
-The title, opening and battle-frame checkpoints dump the picture the renderer draws, so they need `--window` (headless: `ROOD_HEADLESS=egl` or `xvfb`); without it the game says so and exits.
-
-This follows the title's idle/demo route and captures
-`pc/build/boot/opening-checkpoint.ppm` after the original GIM 26 background reaches
-full brightness and 60 normal battle frames allow the caption to appear. It
-changes no script, room visibility, camera, or game timing state to get there.
-The capture is the **VKP Headquarters — Valnain, 0:24 A.M.** opening card, with
-background, caption, and shared effect rendering. It is a scripted 2D opening,
-not a complete or controllable 3D room. Movies and audio remain disabled.
-The smoke test requires the background and bright caption region; visual review
-also confirmed the actual text. `cmake --build pc/build/probes --target check-opening`
-is the equivalent build-and-test target. Without the checkpoint flag, the next
-native loop now continues into the later VKP dialogue scene (see below).
-
-### Actor geometry checkpoint
-
-The native renderer now translates the far-clip-scaled scene transform, grouped
-bone vertex projection, weapon FT3/FT4 packets (including split quads), and the
-terrain-conforming actor shadow. Synthetic fixtures cover matrix/projection
-rounding, packet UVs and blend flags, culling, ordering-table links, both split
-quad diagonals, and shadow slope/fade/ring behavior. The builder runs these tests.
-These are behavioral translations of the original assembly, not matching C.
-
-The PC actor texture-cache scan skips null slots; the original PS1 path is
-unchanged. Stop-sound commands follow the existing no-audio diagnostic policy.
-The normal opening runs beyond these routines, but complete visible character
-rendering remains unvalidated and other actor packet paths remain fail-fast.
-
-### Sustained native scene checkpoint
-
-```sh
-python3 pc/tools/build_boot.py --battle
-python3 pc/tests/scene_smoke.py
-# Or choose another observational frame count:
-pc/build/boot/rood_battle_probe --window --skip-movies --fast --battle-frame-checkpoint 4000
-```
-
-The original title idle/demo route now runs 4,000 battle frames and renders the
-VKP interior, changing camera shots, animated actors and dialogue. The 4,000-frame
-capture shows the woman discussing the manor map. No room visibility, script,
-camera, or timing state is forced by this checkpoint. The image is saved as
-`pc/build/boot/battle-checkpoint.ppm`; `check-scene` is the CMake equivalent.
-The runtime logs each 300 completed battle frames and reports the frame of a trap.
-This is sustained cutscene rendering, **not yet controllable gameplay** or a
-pixel-exact emulator comparison. Movies and all sound remain disabled.
-
-Native additions include GTE animation blending (including its original retained
-IR3 edge case), fixed-width glyph quads, and flat/Gouraud lines and polylines.
-Tests cover blend wrap/rounding and fast paths, font atlas/CLUT/layout/advances,
-and line colors, clipping, draw offsets and command termination. The initial line
-rasterizer does not claim hardware-exact dithering or edge rules. Sound-parameter
-commands consistently use the explicit diagnostic no-audio policy.
-
-### New Game input checkpoint
-
-```sh
-python3 pc/tests/new_game_smoke.py
-python3 pc/tests/new_game_smoke.py --frames 5000
-pc/build/boot/rood_battle_probe --window --skip-movies
-```
-
-The test opens an isolated Xvfb window and presses Enter on the real title menu.
-It requires the original menu to report start mode 0 (New Game), then observes
-300 completed battle frames by default. Exploratory 5,000- and 10,000-frame runs also passed, but wait at the first
-dialogue prompt without further input; these are stability checks, not equivalent
-amounts of story progression.
-This follows ZONE001 rather than the title's ZONE020 idle cutscene. The capture is
-`pc/build/boot/new-game-checkpoint.ppm`; the transcript is `new-game-test.log` in
-the same ignored build directory. `check-new-game` runs the default check.
-The opening remains a cutscene; player control and later transitions are not
-claimed to work yet.
-
-New Game exposed a zero-particle emission that read an uninitialized node pointer.
-The PC guard retains setup side effects while avoiding that unused read. Native
-room-light interpolation now handles triangle colors, signed bounds and fallback
-colors; its wrapper explicitly forwards the output pointer that the PS1 ABI kept
-in a register. Focused interpolation tests and the real input path cover these
-fixes. Music volume commands still use the explicit no-audio diagnostic policy.
-
-The per-vertex-colored character GT3/GT4 packet path is also native. Its focused
-fixtures cover normal and special triangles/quads, vertex colors, UVs, blend and
-depth flags, culling and OT links. Broader live-scene coverage and the blended
-actor/weapon variants remain outstanding.
-
-
-### Dialogue and scene-transition work
-
-```sh
-pc/run-game.sh
-# Automated real-input exercise (later unported paths may still trap):
-python3 pc/tests/new_game_smoke.py --frames 4000 --advance-dialogue
-```
-
-The launcher builds the battle-capable diagnostic (`--no-build` skips that;
-the build does nothing when nothing changed, `pc/tools/build_cache.py`)
-and opens the original title, on the NVIDIA GPU when there is one (PRIME
-offload; `ROOD_GPU=integrated` keeps the default GPU) with path-traced
-lighting on (`ROOD_GI=0` turns it off).
-Enter selects New Game; `z` is Circle/confirm and `x` is Cross. The launcher
-plays the intro movie (pass `--skip-movies` to skip it; the `skip_intro 1`
-setting, System > Gameplay > Skip intro, also skips the publisher and
-developer logos before the first title). The smoke-test option sends ordinary confirm input after each
-300-frame marker, allowing dialogue to advance without rewriting script state.
-
-SCREFF2 now has overlay-specific native function names, its original C tile and
-border effects, and a native translation of the radial polygon distortion.
-Focused tests cover packet layouts, radial scale recurrence and OT restoration;
-visual equivalence to a PS1 remains unverified. Scene unload keeps its sound-data
-cleanup while omitting device commands under the explicit no-audio diagnostic.
-Actor disposition packing has a native translation with exhaustive round-trip
-coverage against the existing option unpacker.
-
-Actor unload also translates reference removal, occupancy clearing, effect stop
-callbacks, actor counters and heap release. A focused fixture checks these state
-changes independently. The dialogue-driven route completes cleanup near frame 2,745 and loads ZONE002
-room and actor assets. Its next music entry follows the same logged no-audio
-policy. Rendering the complete second scene and player control remain unverified.
-The PC actor-removal loop skips empty slots: GDB confirmed the original loop
-dereferenced a null slot while removing actor 2. The PS1 build is unchanged.
-
-
-Input-driven checkpoint: `--frames 6000 --advance-dialogue` **passes**. It
-renders the ZONE002 gateway close-up through adaptive room subdivision (frame
-2,883 onward) and continues to the next courtyard dialogue scene at frame 6,000
-(actors, room and speech bubble). This is still cutscene progress, not verified
-player control. The second-zone room and actor loads, first-room teardown, and
-subsequent music restart are reached through the original scripts and ordinary
-confirm input.
-
-Room subdivision (`pc/src/room_geometry.c`) translates `BATTLE/2EA3C.s`
-`vs_render_subdivideRoomTriangle`/`CF0`/`F70`: 0x14-byte vertex records, byte UV/colour averages,
-arithmetic-shift XYZ midpoints, GTE re-projection, signed 16-bit leaf depths,
-the triangle-code conversion (`& 0xF7000000`) and the exact recursive order,
-including degenerate depth-zero edge triangles. `gte_probe` checks a level-1
-triangle's packets, UV/clut/tpage words and ordering-table links.
-
-The enemy-AI candidate evaluation that starts after the gateway scene is
-hand-written assembly. Native translations with focused fixtures now cover
-`vs_battle_aiSetActorVerticalMovementSteps`, `vs_battle_aiRefreshAiActionUsability`, `vs_battle_aiRefreshAiResourceRestrictions`, `vs_battle_aiCanAiActionAffectActor` (7C4F4/7E05C),
-`vs_battle_aiApplyActionRelationshipChanges`, `vs_battle_aiIsActionHarmfulToActor`/`48C`, `vs_battle_aiCacheFallbackActionCandidate` (73C84), `vs_battle_aiCaptureActorConditionTable`
-(73C24), `vs_battle_aiCopyPlanningActorStats`/`344`/`3CC` (73B0C, including the K&R candidate
-quicksort from 7E05C), `vs_battle_aiCopyActionCandidate` (73AE0), `vs_battle_aiSelectActionMovementMode` (70D4C) and the
-MVMVA weighted sum `vs_battle_aiScoreActorCondition` (7399C, `pc/src/battle_gte.c`). Remaining
-routines in those files (`72B70.s`, `vs_battle_aiApplySimulatedStatDelta`, `vs_battle_aiPromoteRandomizedActionCandidate`,
-`vs_battle_aiMakeTargetHostile`, `vs_battle_aiEndAshleyAlliance`/`210`, the rest of `7E05C.s`)
-still trap explicitly when reached. The per-frame AI driver `vs_battle_aiRunActorAiUpdateStages`
-(fixed table `D_800F16BC`, called directly, scratchpad stack switch omitted),
-`vs_battle_aiSetActorAwarenessIndicator`/`826C`/`8280`, `vs_battle_aiTickActorDecisionTimers`, `vs_core_mathSquaredDistanceWithHeightOffsets`,
-`vs_field_isPositionAboveGround`/`44E8` (floor and line of sight) and `vs_battle_aiTargetFacingCosine` (facing
-cosine) followed. `--frames 7200 --advance-dialogue` passes (Ashley: "Here we
-go..."); `--frames 9000` stops at frame 7,286 on `vs_battle_aiDispatchMovementBehavior` (`72B70.s`).
-Two more no-audio guards skip sound-effect
-playback (`vs_audio_playBankSfx`) and the sound stop command (`vs_audio_stopAllSfxPlayback`).
-
-
-A shorter `--frames 2850 --advance-dialogue` run **passes** and captures the
-ZONE002 exterior: rooftops, lit gateway and rain. The inspected enlarged image
-is retained locally as `pc/build/boot/new-game-zone2-2850.png` (ignored game data).
-This is a visible second-scene checkpoint, not proof of controllable gameplay.
-
-Subdivision investigation notes: `vs_render_interpolateRoomVertexMidpoint` averages signed 16-bit XYZ with
-arithmetic shifts (negative odd sums round down), and averages unsigned byte UV
-and RGB channels independently. `vs_render_subdivideRoomTriangle` makes four recursive triangle
-calls followed by three depth-zero triangle calls; preserve that submission order
-rather than assuming a generic four-triangle tessellator. Leaf packets use signed
-16-bit depth samples. These details need independent fixtures before replacing
-the current trap.
+`python3 pc/tools/build_boot.py --arch 64` builds the game to
+`pc/build/boot64/rood_battle_probe`; `pc/run-game.sh` builds and plays it. The
+executable takes `--window`, `--skip-movies`, `--fast` (no 59.94 Hz pacing),
+`--title-checkpoint`, `--opening-checkpoint` and `--battle-frame-checkpoint N`
+(run to that point, write the picture to the output directory (`ROOD_OUT`) and
+exit). The checkpoints dump the picture the renderer draws, so they need
+`--window` (headless: `ROOD_HEADLESS=egl` or `xvfb`). `pc/tests/opening_smoke.py`,
+`scene_smoke.py` and `new_game_smoke.py` (`--frames N`, `--advance-dialogue`)
+use them.
