@@ -512,14 +512,6 @@ void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int 
         .opening = PC_UI_MOTION_LEADER, .opacity = -1, .style = 1 });
 }
 
-void pc_frame_ui_brightness(int first, int end, int id, int brightness, int previous, int screen)
-{
-    int (*enabled)(void) = screen ? pc_present_fades_on : pc_present_menus_on;
-    frame_ui_motion(first, end, (pc_ui_slide_sample){ .index = (unsigned char)(id + 1),
-        .interpolate = !enabled || enabled(), .opacity = -1, .style = 1,
-        .brightness = (short)brightness, .old_brightness = (short)previous, .has_brightness = 1 });
-}
-
 void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening)
 {
     frame_ui_motion(first, end, (pc_ui_slide_sample){ .index = (unsigned char)(PC_UI_MOTION_TEXT_FADE + box + 1),
@@ -1169,22 +1161,27 @@ void pc_screen_fade_immediate(int first, int level, int white)
     pc_frame_ui_submit();
 }
 
-/* Screen art that fades by its colour (the logos, the credits' backdrop, Game Over's choices: ui_damage.h PC_UI_SCREEN_ART): the sprites of items `first` ..
- * `end` and their grey level this game frame, published for the present pass to draw at each image's level; the sprites are left out of the hardware picture
- * (drawn into the game's own, as ever). With interp_ui_fades 0 nothing is published: the game's sprites are the picture, stepping at its rate. `level` is the
- * sprites' colour (0..255), `from` the level before the art's first frame. `immediate`: the
- * items are drawn at once (vs_now_end, after this call), not with the frame's ordering table. */
+/* Screen art that fades by its colour (the logos, the credits' backdrop, Game Over's choices, the Workshop's OK: ui_damage.h PC_UI_SCREEN_ART): the sprites
+ * of items `first` .. `end` and their grey level this game frame, published for the present pass to draw at each image's level; the sprites are left out of
+ * the hardware picture (drawn into the game's own, as ever). With interp_ui_fades 0 nothing is published: the game's sprites are the picture, stepping at its
+ * rate. `level` is the sprites' colour (0..255), `from` the level before the art's first frame. The edge the sprites hold is their items' placement; a run of
+ * the raw printer's small capitals (one group, 10 high) is a word. `immediate`: the items are drawn at once (vs_now_end, after this call), not with the
+ * frame's ordering table. */
 void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate)
 {
     if (!&pc_hw_active || !pc_hw_active || !pc_present_fades_on || !pc_present_fades_on()
         || (pc_classic_capturing && pc_classic_capturing()) || (pc_classic_parity_on && pc_classic_parity_on())
         || first < 0 || end > pc_item_frame.count || first >= end || end - first > PC_UI_ART_CELLS)
         return;
-    pc_ui_record record = { .kind = PC_UI_SCREEN_ART, .art = { .id = id, .level = level, .from = from } };
+    const pc_view_geometry edge = pc_frame_item_placement(&pc_item_frame.item[first]).geometry;
+    pc_ui_record record = { .kind = PC_UI_SCREEN_ART, .art = { .id = id, .level = level, .from = from,
+        .anchor = edge == PC_VIEW_LEFT ? PC_HUD_ANCHOR_LEFT : edge == PC_VIEW_RIGHT ? PC_HUD_ANCHOR_RIGHT : PC_HUD_ANCHOR_CENTRE,
+        .word = pc_item_frame.item[first].group != 0 } };
     for (int i = first; i < end; ++i) {
         const pc_item* it = &pc_item_frame.item[i];
         if (it->kind != PC_ITEM_SPRITE)
             return;
+        record.art.word &= it->group == pc_item_frame.item[first].group && it->h == 10;
         record.art.cell[record.art.count++] = (pc_ui_cell){ .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h,
             .u = it->u[0], .v = it->v[0], .tex_w = it->w, .tex_h = it->h, .tpage = it->mode & 0x1ffu, .clut = it->clut,
             .semi = (it->flags & PC_ITEM_SEMI) != 0, .raw = it->flags & PC_ITEM_RAW ? 1 : 0 };

@@ -1253,7 +1253,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
     if (kind == PC_HUD_ITEMS_STATUS_BUTTON)
         pc_frame_ui_slide(shown_first, shown_end, PC_UI_MOTION_ITEMS_STATUS, (int)f->x, 0);
     if (kind == PC_HUD_OK_MARK && screen == 13 && f->ok.level >= 0 && f->ok.level <= 255)
-        pc_frame_ui_brightness(shown_first, shown_end, PC_UI_MOTION_WORKSHOP_OK, f->ok.level, 0, 0);
+        pc_frame_screen_art(shown_first, shown_end, PC_UI_ART_WORKSHOP_OK, f->ok.level, 0, 0);
     if (kind == PC_HUD_STORAGE_BUTTONS)
         pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_STORAGE_BUTTONS, 1,
             (int)f->x, 0, -144, 0, PC_UI_MENUS);

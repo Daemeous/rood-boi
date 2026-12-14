@@ -912,7 +912,8 @@ SYSTEM_CONFIRM = ("system_confirm_in", "system_confirm_out")
 MANUAL_EDGES = ("manual_top_edge", "manual_bottom_edge")
 CONTROL.update(dict.fromkeys(MANUAL_EDGES, "interp_ui_modern"))  # (the reader is a modern menu: its between-images are interp_ui_modern's)
 MODERN_PANELS = (*SYSTEM_CONFIRM, *MODERN_MAP, *MANUAL_EDGES, "data_load_out")
-SCREEN_ART = ("data_load_out", *LOGO_STAGES, "game_over_choices_in", "game_over_continue_out", "game_over_quit_out", "credits_background_in", "credits_skip_out")
+SCREEN_ART = ("data_load_out", *LOGO_STAGES, "game_over_choices_in", "game_over_continue_out", "game_over_quit_out", "credits_background_in", "credits_skip_out",
+              "workshop_ok")
 CONTROL.update(dict.fromkeys(SCREEN_ART, "interp_ui_fades"))
 CROPPED = {"info_band": (0.80, 0.60), "info_band_out": (0.80, 0.60)}      # (the part of the picture that holds the ramp alone: rows from, columns from, as fractions)
 OFF_AT_MOST = 0.6  # the control: a fade stepped at the game's frames changes on 0.2 to 0.5 of the image pairs at 144 Hz
@@ -1182,7 +1183,7 @@ def run_scene(scene, out, card, hz, pics):
         if scene == "workshop_ok":
             tx, ty, display_height = layout
             k = h / 240
-            ox = x + w / 2 - 160 * k
+            ox = x + w - 320 * k  # (the word holds the menu's right edge in a wider view)
             cols = slice(round(ox + (tx - 1) * k), round(ox + (tx + 18) * k))
             rows = slice(round(y + ty * h / display_height), round(y + (ty + 10) * h / display_height))
         if scene in MAP_CONTROLS:

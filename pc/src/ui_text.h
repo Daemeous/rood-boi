@@ -206,6 +206,14 @@ int pc_ui_text_status_quad(pc_tex_view view, const void* command, int u, int v, 
  * either ui_text_layout. Found from the sprite's packet in guest RAM (no hook). */
 int pc_ui_text_word_quad(pc_tex_view view, const void* command, int u, int v, int w, int h, unsigned tpage,
     unsigned clut, pc_ui_text_quad* quad);
+/* The same for a small-capital word the present pass draws from its published sprites (gpu_hw.c draw_screen_art: the Workshop's OK), not from
+ * the game's packets: its glyphs in the order the string sets them (draw pixels, texels of page tpage), each one's quad set as the game's own
+ * word is (image -1: a blank). 0 when the word is not set (ui_text font or info_words off, not the info style's capitals): draw the sprites. */
+typedef struct {
+    int x, y, u, v, w;
+    unsigned clut;
+} pc_ui_text_word_glyph;
+int pc_ui_text_word_cells(pc_tex_view view, const pc_ui_text_word_glyph* glyphs, int count, unsigned tpage, pc_ui_text_quad* quads);
 /* JSON (RPC ui_text {lines: true}): the lines laid out in the newest frame
  * that drew text: per glyph its character, the original glyph's position,
  * advance and ink, the laid-out pen and ink (screen PS1 pixels; ink per

@@ -2956,6 +2956,51 @@ int pc_ui_text_word_quad(pc_tex_view view, const void* command, int u, int v, in
     return 1;
 }
 
+int pc_ui_text_word_cells(pc_tex_view view, const pc_ui_text_word_glyph* glyphs, int count, unsigned tpage, pc_ui_text_quad* quads)
+{
+    glyph_info g;
+    if (PC_UI_DRAW_SETTING(text, pc_ui_text) != PC_UI_TEXT_FONT || PC_UI_DRAW_SETTING(info_words, pc_ui_text_info_words) < 0.5f
+        || !pc_tex_view_valid(view) || count <= 0 || count > STATUS_GLYPHS)
+        return 0;
+    static status_string found;
+    memset(&found, 0, sizeof found);
+    found.style = PC_UI_TEXT_INFO;
+    found.tpage = tpage & 0x7ff;
+    found.count = count;
+    for (int i = 0; i < count; i++) {
+        const pc_ui_text_word_glyph* c = &glyphs[i];
+        if (c->clut != glyphs[0].clut || c->y != glyphs[0].y || c->w < 1 || c->w > 15
+            || !identify(tpage, c->clut, c->u, c->v, c->u + c->w - 1, c->v + 9, &g) || g.style != PC_UI_TEXT_INFO || g.symbol)
+            return 0;
+        found.glyph[i].x = c->x, found.glyph[i].y = c->y, found.glyph[i].u = c->u, found.glyph[i].v = c->v;
+        found.glyph[i].w = c->w, found.glyph[i].clut = c->clut; /* (no command: the word is its glyphs and places) */
+    }
+    status_string* s = NULL;
+    for (int k = 0; k < WORDS && !s; k++)
+        if (words[k].count && same_word(&words[k], &found))
+            s = &words[k];
+    if (!s) {
+        s = &words[word_next];
+        word_next = (word_next + 1) % WORDS;
+        *s = found;
+    }
+    s->stamp = call_now();
+    if (s->generation != PC_UI_DRAW_SETTING(text_generation, pc_ui_text_generation)) {
+        s->ok = status_layout(view, s);
+        s->generation = PC_UI_DRAW_SETTING(text_generation, pc_ui_text_generation);
+    }
+    if (!s->ok)
+        return 0;
+    for (int i = 0; i < count; i++) {
+        const text_image* im = &s->image[i];
+        quads[i] = s->glyph[i].space ? (pc_ui_text_quad){ .image = -1 }
+            : (pc_ui_text_quad){ .image = WORD_IMAGE_BASE + (int)(s - words) * STATUS_GLYPHS + i, .x = s->dx[i], .y = s->dy, .k = 1.0f,
+                .w = im->w, .h = im->h, .row0 = 0, .row1 = im->h };
+        word_glyphs_drawn += !s->glyph[i].space;
+    }
+    return 1;
+}
+
 /* The small-capital words drawn lately (RPC ui_text {lines}: tests): each
  * letter's laid-out ink across, the font's own (its advances and kerning
  * alone, as condensed) and glyph by glyph's, from the first sprite's place. */

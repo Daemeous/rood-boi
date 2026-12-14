@@ -23,7 +23,6 @@ enum {
     PC_UI_MOTION_STORAGE_BUTTONS,
     PC_UI_MOTION_STORAGE_COUNTS,
     PC_UI_MOTION_LOOT_CAPACITIES,
-    PC_UI_MOTION_WORKSHOP_OK,
     PC_UI_MOTION_LIMB_LABELS,
     PC_UI_MOTION_LIMB_LEADERS = PC_UI_MOTION_LIMB_LABELS + 6,
     PC_UI_MOTION_TARGET_ROWS = PC_UI_MOTION_LIMB_LEADERS + 12,
@@ -34,8 +33,6 @@ typedef struct {
     int id, style, opening, interpolate;
     float x, y, scale, center_x, center_y;
     float draw_x, draw_y;
-    float brightness, old_brightness;
-    int has_brightness;
     unsigned plate_bgr[2];
     int plate_bank; /* 0 without a plate, otherwise the palette bank plus one */
     float opacity; /* -1 for geometry motion, 0..1 for an opacity track */
@@ -48,8 +45,6 @@ typedef struct {
     unsigned char opening;
     int opacity;
     int style;
-    short brightness, old_brightness;
-    unsigned char has_brightness;
     unsigned plate_bgr[2];
     int plate_bank;
 } pc_ui_slide_sample;

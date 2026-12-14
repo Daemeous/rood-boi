@@ -114,18 +114,21 @@ typedef struct {
     pc_ui_title_label labels[PC_UI_TITLE_LABELS];
 } pc_ui_title_menu;
 
-/* Screen art that fades by its colour (a tint ramp, T2 slice 4): the publisher's and developer's logos, the credits' backdrop and Game Over's choices
- * (MENU7 _drawGameOverChoices: the two words at the screen's level, each word's glow, semi-transparent, at its own, up to 192 while it lights). The game's
- * sprites (draw pixels) and their grey level this game frame (0..255, the sprites' colour: 128 the texture's own); `from` is the level the art had the
- * frame before, for the first frame it is drawn in (0: the logos come in from the black screen before them). The renderer draws them at the level of each
- * image's moment, at their place among the frame's draws (Game Over's as against its closing fade's tile). */
+/* Screen art that fades by its colour (a tint ramp, T2 slice 4): the publisher's and developer's logos, the credits' backdrop, Game Over's choices
+ * (MENU7 _drawGameOverChoices: the two words at the screen's level, each word's glow, semi-transparent, at its own, up to 192 while it lights) and the
+ * Workshop's pulsing OK (MENUC _drawOk, MENUD's top menu: a word of the raw printer, vs_battle_renderTextRawColor). The game's sprites (draw pixels) and
+ * their grey level this game frame (0..255, the sprites' colour: 128 the texture's own); `from` is the level the art had the frame before, for the first
+ * frame it is drawn in (0: the logos come in from the black screen before them). `anchor` (hud.h PC_HUD_ANCHOR_CENTRE, _LEFT, _RIGHT) is the edge the
+ * sprites hold in a view wider than 4:3, as their items were placed (the OK holds the menu's right edge; the rest compress about the middle). `word`: the
+ * sprites are one string of the raw printer's small capitals, last letter first, which the typography sets as a word (ui_text.h pc_ui_text_word_cells).
+ * The renderer draws them at the level of each image's moment, at their place among the frame's draws (Game Over's as against its closing fade's tile). */
 enum {
     PC_UI_ART_PUBLISHER_LOGO = 1, PC_UI_ART_DEVELOPER_LOGO, PC_UI_ART_CREDITS_BACKGROUND,
-    PC_UI_ART_GAME_OVER_CHOICES, PC_UI_ART_GAME_OVER_CONTINUE, PC_UI_ART_GAME_OVER_QUIT
+    PC_UI_ART_GAME_OVER_CHOICES, PC_UI_ART_GAME_OVER_CONTINUE, PC_UI_ART_GAME_OVER_QUIT, PC_UI_ART_WORKSHOP_OK
 };
 enum { PC_UI_ART_CELLS = 2 };
 typedef struct {
-    int id, level, from, count;
+    int id, level, from, count, anchor, word;
     pc_ui_cell cell[PC_UI_ART_CELLS];
 } pc_ui_screen_art;
 

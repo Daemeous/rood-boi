@@ -7217,18 +7217,6 @@ static void ui_motion_transform(const pc_ui_motion* old, const pc_ui_motion* box
         }
         return;
     }
-    if (box->has_brightness) {
-        float from = old->has_brightness ? old->brightness : box->old_brightness;
-        float value = from + (box->brightness - from) * t;
-        uint8_t whole = (uint8_t)value;
-        int8_t fraction = (int8_t)lroundf((value - whole) * 127.0f);
-        for (int i = 0; i < 3; i++) {
-            v[i].r = v[i].g = v[i].b = whole;
-            /* Screen vertices have no normal. Y stores the fractional RGB level. */
-            v[i].ny = fraction;
-        }
-        return;
-    }
     if (box->opacity >= 0.0f) {
         float from = old->style == box->style ? old->opacity : box->opening ? 0.0f : 1.0f;
         int8_t alpha = (int8_t)lroundf((from + (box->opacity - from) * t) * 127.0f);
@@ -8512,6 +8500,15 @@ static void dialogue_text_draw(const pc_ui_dialogue* a, const pc_ui_dialogue* b,
 
 extern float pc_ui_glide_curve, pc_ui_glide_max;
 
+/* Where a published element's 4:3 picture holds in a wider view (hud.h PC_HUD_ANCHOR_*): the edge it keeps its distance to, else the middle it
+ * compresses about (also with the widescreen layout off: the screen compresses about its centre, a screen edge is not held). */
+static float ui_anchor_origin(int anchor)
+{
+    return !layout_enabled() ? shown_rect[2] * 0.5f
+        : anchor == PC_HUD_ANCHOR_LEFT ? 0
+        : anchor == PC_HUD_ANCHOR_RIGHT ? shown_rect[2] : shown_rect[2] * 0.5f;
+}
+
 static void draw_menu_hand(const pc_ui_menu_hand* hand, const recording* prior, float time, int narrowing)
 {
     pc_ui_cell sprite = hand->sprite;
@@ -8534,9 +8531,7 @@ static void draw_menu_hand(const pc_ui_menu_hand* hand, const recording* prior, 
         }
     }
     const float scale = pc_view_k(narrowing);
-    const float origin = !layout_enabled() ? shown_rect[2] * 0.5f /* (the widescreen layout off: the screen compresses about its centre, a screen edge is not held) */
-        : hand->anchor == PC_HUD_ANCHOR_LEFT ? 0
-        : hand->anchor == PC_HUD_ANCHOR_RIGHT ? shown_rect[2] : shown_rect[2] * 0.5f;
+    const float origin = ui_anchor_origin(hand->anchor);
     sprite.x = origin + (sprite.x - origin) * scale;
     sprite.w *= scale;
     ui_cell(&sprite);
@@ -8575,9 +8570,7 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
     if (pc_hw_scale > 0)
         lift_x = roundf(lift_x * pc_hw_scale) / pc_hw_scale, lift_y = roundf(lift_y * pc_hw_scale) / pc_hw_scale;
     const float scale = pc_view_k(narrowing);
-    const float origin = !layout_enabled() ? shown_rect[2] * 0.5f /* (the widescreen layout off: the screen compresses about its centre, a screen edge is not held) */
-        : row->anchor == PC_HUD_ANCHOR_LEFT ? 0
-        : row->anchor == PC_HUD_ANCHOR_RIGHT ? shown_rect[2] : shown_rect[2] * 0.5f;
+    const float origin = ui_anchor_origin(row->anchor);
     static pc_ui_text_piece_info pieces[PC_UI_ROW_CELLS];
     static pc_ui_text_quad quads[PC_UI_ROW_CELLS];
     int glyphs = 0;
@@ -8773,10 +8766,52 @@ static const pc_ui_screen_art* screen_art_of(const recording* rec, int id)
     return NULL;
 }
 
-/* Screen art that fades by its colour (PC_UI_SCREEN_ART: the logos, the credits' backdrop, Game Over's choices): the game's sprites at the grey level of the image's moment, on the
- * line between the two game frames' published levels (screen_fade.h, as the fade layer: 0 at the older frame's, 1 at the newer's); an image at a game frame
- * (a display at the game's rate) the shown frame's own level, the game's picture. The sprites compress about the middle of the view, as
- * the game's own 2D does in a wider one. `time` is a replay's moment. */
+/* A word of the raw printer's small capitals (the Workshop's OK) as the typography sets the game's own (status_rect): each sprite drawn as itself for the
+ * layout off (TEXT_TAG_GLYPH), then its glyph's image where the word is set (both layouts); 0 when the word is not set: the sprites are drawn plain. The
+ * cells are in draw pixels, the string's last letter first; `origin` and `k` place them in the view. */
+static int screen_art_word(const pc_ui_screen_art* art, const pc_ui_cell* cells, float origin, float k, unsigned bgr)
+{
+    pc_ui_text_word_glyph glyphs[PC_UI_ART_CELLS];
+    pc_ui_text_quad quads[PC_UI_ART_CELLS];
+    if (!pc_ui_text_layout_on(pc_hw_scale))
+        return 0;
+    for (int i = 0; i < art->count; ++i) {
+        const pc_ui_cell* c = &art->cell[art->count - 1 - i];
+        glyphs[i] = (pc_ui_text_word_glyph){ .x = (int)c->x, .y = (int)c->y, .u = c->u, .v = c->v, .w = (int)c->w, .clut = c->clut };
+    }
+    if (!pc_ui_text_word_cells(renderer_view(), glyphs, art->count, art->cell[0].tpage, quads))
+        return 0;
+    for (int i = 0; i < art->count; ++i) {
+        triangle_tag = TEXT_TAG_GLYPH;
+        ui_cell(&cells[i]);
+        triangle_tag = 0;
+        const pc_ui_text_quad* q = &quads[art->count - 1 - i];
+        if (q->image < 0)
+            continue;
+        const pc_ui_cell* c = &art->cell[i];
+        const int found = pc_ui_upscale_lookup_image(q->image, pc_hw_scale, text_offset);
+        if (found <= 0)
+            continue; /* (the atlas is full: the present pass does not reset it, as text_emit's) */
+        text_piece p;
+        memset(&p, 0, sizeof p);
+        p.info = (pc_ui_text_piece_info){ shown_rect[0] + c->x, shown_rect[1] + c->y, 1.0f, c->u, c->v, (int)c->h, c->tpage, c->clut,
+            { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] } };
+        p.rgb = bgr, p.code = 0x64 | (unsigned)c->raw | (unsigned)c->semi << 1;
+        text_bounds[0] = text_bounds[1] = 0, text_bounds[2] = q->w, text_bounds[3] = q->h;
+        const float x0 = shown_rect[0] + origin + (c->x + q->x - origin) * k, y0 = shown_rect[1] + c->y + q->y;
+        for (int tag = 0; tag < 2; tag++) {
+            triangle_tag = tag ? TEXT_TAG_LINE : TEXT_TAG_CELL;
+            text_quad(x0, y0, x0 + q->w * q->k * k, y0 + q->h * q->k, 0, 0, q->w, q->h, 1, &p);
+        }
+        triangle_tag = 0;
+    }
+    return 1;
+}
+
+/* Screen art that fades by its colour (PC_UI_SCREEN_ART: the logos, the credits' backdrop, Game Over's choices, the Workshop's OK): the game's sprites at the
+ * grey level of the image's moment, on the line between the two game frames' published levels (screen_fade.h, as the fade layer: 0 at the older frame's, 1
+ * at the newer's); an image at a game frame (a display at the game's rate) the shown frame's own level, the game's picture. In a wider view the sprites
+ * hold the edge their items held, or compress about the middle, as the game's own 2D does (ui_anchor_origin). `time` is a replay's moment. */
 static void draw_screen_art(const recording* shown, int index, float time)
 {
     const pc_ui_screen_art* art = &shown->ui[index].art;
@@ -8792,15 +8827,22 @@ static void draw_screen_art(const recording* shown, int index, float time)
     }
     level = fminf(fmaxf(level, 0.0f), 255.0f);
     const int whole = (int)level;
-    const float k = pc_view_k(narrowing), middle = shown_rect[2] * 0.5f;
-    primitive_rgb_fraction = (int8_t)lroundf((level - (float)whole) * 127.0f); /* (the level between two whole ones: the shader adds it to the colour) */
+    const float k = pc_view_k(narrowing), origin = ui_anchor_origin(art->anchor);
+    pc_ui_cell cells[PC_UI_ART_CELLS];
     for (int i = 0; i < art->count; ++i) {
-        pc_ui_cell cell = art->cell[i];
-        cell.x = middle + (cell.x - middle) * k;
-        cell.w *= k;
-        cell.bgr = (unsigned)whole * 0x010101u;
-        tex_pin_palette(cell.tpage, cell.clut, shown->art_palette[index][i].slot, shown->art_palette[index][i].version);
-        ui_cell(&cell);
+        cells[i] = art->cell[i];
+        cells[i].x = origin + (cells[i].x - origin) * k;
+        cells[i].w *= k;
+        cells[i].bgr = (unsigned)whole * 0x010101u;
+    }
+    primitive_rgb_fraction = (int8_t)lroundf((level - (float)whole) * 127.0f); /* (the level between two whole ones: the shader adds it to the colour) */
+    if (art->word && screen_art_word(art, cells, origin, k, (unsigned)whole * 0x010101u)) {
+        primitive_rgb_fraction = 0;
+        return;
+    }
+    for (int i = 0; i < art->count; ++i) {
+        tex_pin_palette(cells[i].tpage, cells[i].clut, shown->art_palette[index][i].slot, shown->art_palette[index][i].version);
+        ui_cell(&cells[i]);
         flush();
         tex_pin_palette(0, 0, 0, 0);
         tex_restore();

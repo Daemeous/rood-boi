@@ -429,7 +429,6 @@ void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y,
 void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot);
 /* Two screen-space endpoints for a leader segment at this game sample. */
 void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int y1);
-void pc_frame_ui_brightness(int first, int end, int id, int brightness, int previous, int screen);
 void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening);
 void pc_frame_ui_target_plate(int item, int bank);
 /* A horizontal line item drawn as one row of a filled shape (the area map's floor): the shape it has, as gpu_hw.c draws it at upscale. */
