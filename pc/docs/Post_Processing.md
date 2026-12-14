@@ -1,13 +1,12 @@
 # Post-processing
 
-The post stack (`pc/src/post.h`, `pc/src/post_profile.cpp`, the presenters'
-`pc/src/post_gl.inc` and `pc/src/post_vk.inc`, shaders
+The post stack (`pc/src/post.h`, `pc/src/post_profile.cpp`, the presenter's
+`pc/src/post_vk.inc`, shaders
 `pc/shaders/vulkan/post_grade.glsl`, `post_bloom.glsl`, `dof.glsl`, `bloom_fft*.comp`)
 works on the game's 3D picture after lighting, before the 2D/UI is
 composited for the player. **Everything is off or neutral by default**: with
-no profile set, no extra pass runs and the picture is the original one, bit
-for bit (golden frames and the before/after comparison of default frames
-check it). Nothing ships turned on: not in code, not in the presets, not in
+no profile set, no extra pass runs and the picture is the lit one (golden
+frames check it). Nothing ships turned on: not in code, not in the presets, not in
 generated lighting packs.
 
 ## What it does, in order
@@ -74,7 +73,7 @@ present shader's post bit 8 skips its shoulder and clamp) for the tone curve.
 
 ### Bloom
 
-- **Gaussian** (both renderers; OpenGL always): the bright part (exposed
+- **Gaussian**: the bright part (exposed
   linear light above `bloom_threshold` with a soft knee; Karis-weighted so
   one bright texel cannot flicker) filtered down a mip chain with 13 taps,
   then back up adding a 3 x 3 tent of each smaller level; `bloom_size` sets
@@ -101,8 +100,7 @@ picture as 2D/UI, so lighting, haze and post effects would drop out from
 its first frame (the unlit PS1 picture, even a little brighter) and pop back
 after the fade-in. `gpu_hw.c` recognises it (a flat, untextured,
 subtractive 2D triangle covering the whole drawing area: `BLEND_FADE`) and
-subtracts it only from the 2D under it (depth 0; on OpenGL `GL_EQUAL`, on
-Vulkan `VK_COMPARE_OP_EQUAL`); the 3D keeps its depth and surface, and the
+subtracts it only from the 2D under it (depth 0; `VK_COMPARE_OP_EQUAL`); the 3D keeps its depth and surface, and the
 frame's published fade level (the game's record, `PC_UI_SCREEN_FADE`: not read
 from the quad; interpolated with the frame on interpolated presents,
 `pc_hw_present_fade`) is subtracted from the finished 3D picture as the last
@@ -116,8 +114,7 @@ there too (the title's 64 subtractions after Continue, over a picture the
 game no longer redraws, darken its uploaded backdrop as on the PS1; the
 present pass adds the fraction of a step an image has passed since the game
 frame, from the step the title publishes). `pc/tests/transition_fade_smoke.py` follows a door and a cross-zone
-transition frame by frame; `pc/tests/title_fade_smoke.py` the title's fade
-against the software rasteriser.
+transition frame by frame; `pc/tests/title_fade_smoke.py` the title's fade.
 
 ### Film grain
 
@@ -181,8 +178,7 @@ centre** and **Cursor** (the mouse over the picture; RPC `post`
 GTE SZ). Centre and cursor read the depth there on the GPU: the focus probe
 (dof.glsl pass 6) averages the log depth of 25 texels of the depth target
 within `dof_focus_area` of the point into a 1 x 1 image read back a few
-frames later (Vulkan: when the frame is done; OpenGL: a ring of three pixel
-buffers), so the focus takes walls, props and enemies alike. Every mode
+frames later (when the frame is done), so the focus takes walls, props and enemies alike. Every mode
 eases over `dof_focus_speed` seconds of game time; a camera cut, a room
 change or a mode change snaps to the probe's first fresh result.
 
@@ -259,8 +255,7 @@ readout. Tests: `dof_subject_smoke`, `dof_range_smoke`.
 
 ### Bokeh
 
-The blur runs at half size in five passes (`pc/shaders/vulkan/dof.glsl`,
-shared by `dof.frag` and OpenGL):
+The blur runs at half size in five passes (`pc/shaders/vulkan/dof.glsl`, `dof.frag`):
 
 1. **prefilter**: the lit image (alpha the signed radius from the present
    shader) to half size; a 2 x 2 block keeps the colour of its nearest blur
@@ -393,27 +388,12 @@ convolution glare, vignette, slight fringes, fine grain), **film** (AgX,
 warm white balance, lifted blacks, visible grain), **clean modern** (Khronos
 neutral, a subtle bloom, a little sharpening).
 
-### Per-cutscene profiles later (design)
+### Per-cutscene profiles: not built yet
 
-The pieces are in place for authored cutscene looks without new formats:
-
-- **Keyed by scene/event**: `post event.<id>` items in the room's lighting
-  file (source-controlled, layered generated / authored / user, reviewed in
-  pull requests like lights). The id is the event runner's own, stable
-  across runs.
-- **Scriptable over time** (to do): an item may gain keyframes, e.g.
-  `key.<n>=<frame>:<field>=<value>,...` or a separate
-  `pc/assets/post/cutscenes/<zone>_<event>.json` with a track per field,
-  sampled by the event's own frame counter so it is deterministic and
-  stays in sync with interpolation; the blend machinery already
-  interpolates fields between resolved profiles.
-- **Focus targets**: `dof_focus` gains `actor` (an actor slot or name the
-  script uses) and `point` (a world position), so a cutscene can rack focus
-  between speakers (the camera subject's depth and easing, above, are the
-  pieces to reuse).
-- **Extensible by others**: a new effect is one row in the field table (plus
-  its shader code); every layer, file format, the RPC and the editor pick
-  it up.
+Keyed looks exist (`post event.<id>` items in the room's lighting file, layered generated / authored / user; the
+id is the event runner's own, stable across runs). Not built: keyframes over an event's own frame counter, and
+`dof_focus` targets `actor` and `point` for racking focus between speakers. A new effect is one row in the field
+table (plus its shader code); every layer, file format, the RPC and the editor pick it up.
 
 ## Settings, RPC, editor
 
@@ -448,20 +428,10 @@ preview and the live state (the lens in use, the bokeh test card).
 
 ## Cost
 
-Vulkan, RTX-class GPU, ray-traced GI on, save room, GPU sections from RPC
-`perf` (ROOD_PERF=1), ms per frame:
-
-| Profile | 1440 x 1080 view | 2880 x 2160 view |
-| --- | --- | --- |
-| everything off | 0 | 0 |
-| grade only (a tonemapper) | 0.01 | 0.03 |
-| Gaussian bloom | 0.05 + grade 0.01 | 0.09 + 0.04 |
-| convolution bloom (512) | 0.02 + FFT 0.03 + grade 0.01 | 0.04 + 0.03 + 0.02 |
-| cinematic | 0.08 | ~0.5 |
-| film | 0.08 | ~0.45 |
-| clean modern | 0.07 | ~0.5 |
-| depth of field (bokeh layers and foreground, 64 samples) | 0.12 | 0.32 |
-| depth of field, 128 samples | 0.20 | 0.56 |
+Each effect is a pass or two of a fraction of a millisecond at 1440 x 1080 (GPU sections in RPC `perf` with
+`ROOD_PERF=1`): the grade pass alone about 0.01 ms, Gaussian bloom about 0.05 ms, convolution bloom about 0.05 ms
+with its FFT, depth of field (64 samples) about 0.1 ms; the shipped presets about 0.08 ms. Everything off costs
+nothing.
 
 Tests: `pc/tests/post_smoke.py` (each effect, the 2D/UI untouched, defaults
 neutral, contexts, profiles, presets, blending, auto exposure);
@@ -469,7 +439,7 @@ neutral, contexts, profiles, presets, blending, auto exposure);
 default; blur growing with lower f-stops and away from the focus; the
 blade count, squeeze and cat's eye measured on the test card's bokeh; the
 title, attract demo, cutscenes and menus unblurred; the first-person focus
-following the centre of the view; Vulkan's GPU time);
+following the centre of the view);
 `pc/tests/dof_subject_smoke.py` (the camera subject: the default, Ashley in
 the field, an enemy's caster from its wind-up and Ashley again after, eased,
 a rule, the targeted actor);

@@ -1,101 +1,77 @@
 # Vulkan renderer
 
-Phase 3 of [Modernization_Plan.md](Modernization_Plan.md): the whole frame on
-Vulkan, with hardware ray tracing (`VK_KHR_ray_query`) for shadows, indirect
-light and haze. 64-bit only (`build_boot.py --arch 64`), and the 64-bit
-build's default renderer; OpenGL (`ROOD_RENDERER=gl`, `pc/run-game.sh --gl`)
-is frozen: kept working as the fallback, no new features.
+The whole frame on Vulkan, with hardware ray tracing (`VK_KHR_ray_query`) for shadows, indirect light and haze.
+64-bit only (`build_boot.py --arch 64`). Vulkan is the supported renderer; the OpenGL renderer
+(`ROOD_RENDERER=gl`, `gl_present.c`) is retired: contributors maintain it, it is untested and not kept up with
+the features below.
 
     pc/build/boot64/rood_battle_probe --window
-    python3 pc/tests/run.py --arch 64            (--renderer vulkan, the default there)
+    python3 pc/tests/run.py                      (64-bit Vulkan is the default)
 
 | Variable | Effect |
 | --- | --- |
-| `ROOD_RENDERER=vulkan` | Vulkan presentation and rendering, the default (falls back to OpenGL when Vulkan is unavailable); `gl` asks for OpenGL |
+| `ROOD_RENDERER=vulkan` | the default; `null` runs without pixels |
 | `ROOD_VK_DEVICE=N` | GPU by enumeration index (lists them); default: the first discrete 1.3 GPU |
 | `ROOD_VK_RT=0` | no ray tracing (GI/shadow passes unavailable) |
 | `ROOD_VK_VALIDATE=1` | Khronos validation layer (needs `VK_LAYER_PATH`; messages as `[vk] validation:`) |
 | `ROOD_VK_HEADLESS=1` | render offscreen even with a window system (the SDL offscreen driver always does) |
 | `ROOD_PERF=1` | adds `[perf] Vulkan GPU time per presented frame` (timestamps) |
-| `ROOD_VK_PIPELINE_CACHE=path` | the pipeline cache file (default `$XDG_CACHE_HOME` or `~/.cache`, `%LOCALAPPDATA%` on Windows: `rood-boi/vulkan-pipelines-<vendor>-<device>.bin`); `0` for none |
+| `ROOD_VK_PIPELINE_CACHE=path` | the pipeline cache file (default `$XDG_CACHE_HOME` or `~/.cache`: `rood-boi/vulkan-pipelines-<vendor>-<device>.bin`); `0` for none |
 | `ROOD_NRD=off` / `build_boot.py --arch 64 --nrd off` | build without NVIDIA NRD (see "NRD") |
 
 ## Architecture
 
-The Vulkan path reuses everything above the GL calls. Files:
+Files:
 
-- Pipeline cache (`vk_core.c`): every pipeline (ours, NRD's, the overlay's)
-  is created through one `VkPipelineCache` whose data is kept between runs
-  (see `ROOD_VK_PIPELINE_CACHE`). The data's header (vendor, device, the
-  driver's cache UUID) is checked before use; a new driver version or shader
-  set (`VK_SHADERS_DIGEST`, `vk_shaders_digest.h` from `vk_shaders.py`)
-  starts it afresh. It is saved 120 frames after the last new pipeline, and
-  only when it grew. Without it (or the driver's own disk cache), a start
-  compiles about 2.4 s of pipelines before the first frame and 0.8 s more on
-  entering the first room (NRD, GI); with it, none. Pipelines that still
-  compile after the first frame log `[vk] pipeline created after frame N`.
-- `vk_core.c/.h`: Vulkan loaded through SDL (`SDL_Vulkan_GetVkGetInstanceProcAddr`,
-  no link against libvulkan; SDL is built with `SDL_VULKAN` on for 64 bits),
-  instance/device (1.3: dynamic rendering, synchronization2, push descriptors,
-  geometry shaders, independent blend; ray query and acceleration structures
-  when present), two frames in flight, per-frame host-visible upload arenas
-  (vertices, uniforms, palettes, staging; chunks of 16 MB with device
-  addresses for AS builds), deferred destruction, pipelines, readbacks.
-- `vk_hw.c/.h`: the scaled VRAM target and G-buffer (colour, normal, albedo,
-  shade, material (RGBA16, packed: `material_pack.glsl`, [Materials.md](Materials.md)), depth; a replay set for interpolation; room depth, the "before"
-  depth, native VRAM as R16_UINT) and the operations of `gpu_hw.c`: packet
-  batches, fills, uploads, VRAM copies, depth copies, replay copies, dumps,
-  picking, VRAM sync readback.
-- `vk_render.inc` (included at the end of `render.c`): native lists, the
-  translucent and effect sequences, sprite meshes; meshes suballocated from
-  16 MB vertex blocks.
-- `vk_present.c`: window, swapchain (MAILBOX, else IMMEDIATE, else FIFO; the
-  frame loop paces itself as with GL's swap interval 0) or none (headless),
-  the present passes of `gl_present.c` (lighting, GI, haze, depth of field,
-  tilt-shift, fog, FXAA) into a window-sized image, `present_dump` (bursts
-  read back asynchronously when the frame slot comes round), then a blit to
-  the swapchain image.
-- `vk_overlay.cpp`: Dear ImGui's Vulkan backend (`imgui_impl_vulkan`, same
-  upstream commit) on dynamic rendering; `dev_overlay.cpp` builds the UI as
-  before.
-- `vk_rt.inc` (included at the end of `ptgi.c`): ray-traced GI, shadows and
-  haze; `vk_shadows.c`: shadow maps where nothing is traced.
-- `pc/shaders/vulkan/`: GLSL 450/460 sources, translated from the GL
-  shaders' C strings; `pc/tools/vk_shaders.py` builds the vendored glslang
-  (`pc/third_party/glslang`, 16.6.0, BSD/MIT/Apache; see its `UPSTREAM.txt`)
-  once into `pc/build/glslang` and compiles them to SPIR-V in
-  `pc/build/boot64/vk_shaders.h` (only when a source changed).
-
-Hooks into the GL path's files are small `#ifdef ROOD_VULKAN` blocks
-(`vk_hooks.h`): `gpu_hw.c` keeps all of its logic (batching, native and object
-ranges, effects, frame recording and interpolation, statistics, VRAM
-staleness) and hands each GL call to `vk_hw.c` when `pc_vk_active`; its GL
-object names become tokens (`VK_TOKEN_LIVE`, `REPLAY`, `ROOM_DEPTH`, `BEFORE`,
-`OBJECT`, `OBJECT_REPLAY`, `VRAM`), so the code that passes framebuffers
-around is unchanged. `render.c` and `ptgi.c` include the Vulkan drawing at
-their end so the list and scene internals stay private. `boot_window.c`
-picks the presenter, `dev_overlay.cpp` the ImGui renderer backend.
-`boot_runtime.c` maps guest memory before the window starts (the Vulkan
-driver and layers map memory that otherwise landed at `0x80000000`).
+- `vk_core.c/.h`: Vulkan loaded through SDL (`SDL_Vulkan_GetVkGetInstanceProcAddr`, no link against libvulkan),
+  instance/device (1.3: dynamic rendering, synchronization2, push descriptors, geometry shaders, independent
+  blend; ray query and acceleration structures when present), two frames in flight, per-frame host-visible
+  upload arenas (vertices, uniforms, palettes, staging; chunks of 16 MB with device addresses for AS builds),
+  deferred destruction, pipelines, readbacks. Every pipeline (ours, NRD's, the overlay's) is created through
+  one `VkPipelineCache` whose data is kept between runs (see `ROOD_VK_PIPELINE_CACHE`). The data's header
+  (vendor, device, the driver's cache UUID) is checked before use; a new driver version or shader set
+  (`VK_SHADERS_DIGEST`, `vk_shaders_digest.h` from `vk_shaders.py`) starts it afresh. It is saved 120 frames
+  after the last new pipeline, and only when it grew. Pipelines that still compile after the first frame log
+  `[vk] pipeline created after frame N`.
+- `vk_hw.c/.h`: the scaled target and G-buffer (colour, normal, albedo, shade, material (RGBA16, packed:
+  `material_pack.glsl`, [Materials.md](Materials.md)), depth; a replay set for interpolation; room depth, the
+  "before" depth, texture memory as R16_UINT) and the operations of `gpu_hw.c`: draw batches, fills, uploads,
+  texture copies, depth copies, replay copies, dumps, picking.
+- `gpu_hw.c`: the renderer's frame logic (batching, native and object ranges, effects, frame recording and
+  interpolation, statistics). It calls `vk_hw.c` when `pc_vk_active`; its framebuffer and texture names are
+  tokens (`VK_TOKEN_LIVE`, `REPLAY`, `ROOM_DEPTH`, `BEFORE`, `OBJECT`, `OBJECT_REPLAY`, `VRAM`, the MSAA twins and
+  the room order keys; `vk_hooks.h`). `vk_hooks.h` is the interface between `gpu_hw.c`, `render.c`,
+  `boot_window.c`, `dev_overlay.cpp` and the backend.
+- `vk_render.inc` (included at the end of `render.c`): native lists, the translucent and effect sequences,
+  sprite meshes; meshes suballocated from 16 MB vertex blocks. See [Native_Rendering.md](Native_Rendering.md).
+- `vk_present.c`: window, swapchain (FIFO when `vsync` is on, else MAILBOX, else IMMEDIATE, else FIFO; the frame
+  loop paces itself) or none (headless), the present passes (lighting, GI, haze, depth of field, tilt-shift,
+  fog, FXAA/SMAA) into a window-sized image, `present_dump` (bursts read back asynchronously when the frame slot
+  comes round), then a blit to the swapchain image.
+- `vk_overlay.cpp`: Dear ImGui's Vulkan backend (`imgui_impl_vulkan`) on dynamic rendering; `dev_overlay.cpp`
+  builds the UI.
+- `vk_rt.inc` (included at the end of `ptgi.c`): ray-traced GI, shadows and haze; `vk_probes.inc`,
+  `vk_fogvol.inc`, `vk_particles.inc`: probe GI, the fog volumes' renderer and the dust motes; `vk_shadows.c`:
+  shadow maps where nothing is traced; `vk_nrd.cpp`: the NRD denoiser.
+- `pc/shaders/vulkan/`: GLSL 450/460 sources; `pc/tools/vk_shaders.py` builds the vendored glslang
+  (`pc/third_party/glslang`, 16.6.0, BSD/MIT/Apache; see its `UPSTREAM.txt`) once into `pc/build/glslang` and
+  compiles them to SPIR-V in `pc/build/boot64/vk_shaders.h` (only when a source changed).
 
 ### Recording and synchronization
 
 One command buffer is open between presents; everything records into it in
-the order the GL path issues its calls. A dynamic-rendering scope stays open
-across draws to the same attachments (most packet batches, fills and native
+the order `gpu_hw.c` issues its calls. A dynamic-rendering scope stays open
+across draws to the same attachments (most draw batches, fills and native
 lists share the live target's scope); a transfer, an upload or other
 attachments end it, and scopes and transfers are separated by full memory
 barriers. All images live in `GENERAL` layout. Readbacks (`gpu_dump`,
-picking, VRAM sync, single `present_dump`) submit and wait, as GL's
-`glReadPixels` stalls. Per-draw state (the native lists' ~220 bytes of
-uniforms, bone palettes) goes into the arena with push descriptors; packet
+picking, single `present_dump`) submit and wait. Per-draw state (the native lists' ~220 bytes of
+uniforms, bone palettes) goes into the arena with push descriptors; draw
 batches use push constants. Blend modes are pipeline variants; depth
 test/write/compare are dynamic state.
 
-Coordinate conventions match GL's exactly for the VRAM target (image row =
-VRAM row in both, so `gl_FragCoord` and texel fetches agree); the window
-passes use top-down rows, and FXAA and the blur mirror their sample
-patterns in y so the result equals GL's.
+The target's image row is the texture-space row, so fragment coordinates and texel fetches agree; the window
+passes use top-down rows, and FXAA and the blur mirror their sample patterns in y.
 
 ### Hot reload (`shader_reload.cpp`, `shader_compiler.cpp`, `vk_core.c`)
 
@@ -169,14 +145,9 @@ byte (suite `shader_compiler`).
   dev-RPC bridge. Graphics > Shader hot reload shows the same as lines (the
   folder watched, reloads and the last one's time, the edited stages in
   use, the errors).
-- **Cost** (RTX PRO 6000, 2026-10-27): glslang compiles a stage in about
-  20 ms and the pipelines are made again in a few; from the save to the
-  picture is one to two polls, 0.35 s at a 200 ms poll and 0.6-1.0 s at the
-  default 500 ms. A new variant of a large stage costs the driver's
-  pipeline compile on the main thread, which the persistent pipeline cache
-  does not have yet: about 3.6 s for an edit to `scaled.frag`'s lighting
-  (once per variant; a variant seen before is cached). Making the
-  replacement pipelines on the compile thread would hide that (next).
+- **Cost**: glslang compiles a stage in about 20 ms and the pipelines are made again in a few; from the save
+  to the picture is one to two polls. A new variant of a large stage (an edit to `scaled.frag`'s lighting)
+  costs the driver's pipeline compile on the main thread, a few seconds once per variant.
 - **Leaks**: `pipelines.live` and `live_modules` count what the device has
   made minus destroyed while recipes are kept; `shader_reload_smoke`
   checks they stay the same over 5 reloads and that `reset` leaves none
@@ -187,7 +158,7 @@ byte (suite `shader_compiler`).
 `pc/README.md` "Anti-aliasing" describes the methods. On Vulkan: MSAA's
 twins are `vk_hw.ms` and `vk_hw.ms_room` (tokens `VK_TOKEN_MS`,
 `VK_TOKEN_MS_OBJECT`, `VK_TOKEN_MS_ROOM_DEPTH`; `vk_hw_token_samples`), with
-packet pipelines per sample count (2D ones with every sample at the pixel
+draw-batch pipelines per sample count (2D ones with every sample at the pixel
 centre through `VkPipelineSampleLocationsStateCreateInfoEXT`; depth twins
 are created `SAMPLE_LOCATIONS_COMPATIBLE_DEPTH`) and a multisampled set of
 the native list pipelines (`vk_native_set_for`). Loading the twins is a
@@ -225,8 +196,6 @@ now about 60; classic is about 45). A multisampled pipeline of these styles shad
 the shader that read the background per sample always did: the picture is the same to a level or two (with SMAA on, a few single pixels can differ by more where its edge detection flips on that level). A target
 without a float format, or without sample-rate shading when multisampled, draws these styles as classic.
 
-OpenGL has no blend styles (every blend is classic there), so it has no copy path to remove.
-
 ### Ray tracing (`vk_rt.inc`)
 
 The scene is `ptgi.c`'s (the captured room, the frame's characters, weapons
@@ -239,7 +208,7 @@ with acceleration structures instead of the CPU BVH:
   (untextured, or no clear or translucent texel under their UVs, tested
   against the CPU's VRAM) and texel cut-outs (fences, grates, glass). Two
   BLASes; the opaque one is a `FORCE_OPAQUE` instance, so rays never run
-  shader code for it (first room: 1830 opaque, 54 cut-out triangles).
+  shader code for it.
   Decals floating a few units off a surface are still skipped: a committed
   opaque hit within the skip distance restarts the query past it.
   Room texture effects (the save point's scrolling sigil; animated
@@ -331,21 +300,16 @@ single samples (no history). See "NRD" below.
 
 Without ray tracing (`ROOD_VK_RT=0`, or a device without ray queries), or
 with traced shadows off, lights use shadow maps (`vk_shadows.c`):
-`shadows.c`'s cube maps of the room and casters as an atlas of four slots
-of six 512x512 faces in GL cube orientations, looked up as GL's cube sampler
-does (8 taps on a small cone). They match the GL path's cube maps (mean
-difference 0.12, first room).
+`shadows.c`'s cube maps of the room and casters as an atlas of four slots of six 512x512 faces, looked up as a
+cube sampler does (8 taps on a small cone).
 
-Editor: the inspector's GI probe reads the last result back on Vulkan (RPC
-`gi_probe {u, v}` too), the CPU trace behind its source list traces the
-room and casters by brute force. The legacy separate renderer (OpenGL only)
-is disabled on Vulkan; the free camera drives the live view, which has GI,
-haze, picking and gizmos. Seeing into rooms from it (cutaway walls for the
-free camera's yaw, black shells left out, the cutaway to the focus in
-`native.geom`/`native.frag`, per-group visibility): Native_Rendering.md,
-"Seeing into rooms"; the traced scene keeps the whole room.
+Editor: the inspector's GI probe reads the last result back (RPC `gi_probe {u, v}` too), the CPU trace behind
+its source list traces the room and casters by brute force. The free camera drives the live view, which has
+GI, haze, picking and gizmos. Seeing into rooms from it (cutaway walls for the free camera's yaw, black shells
+left out, the cutaway to the focus in `native.geom`/`native.frag`, per-group visibility):
+Native_Rendering.md, "Seeing into rooms"; the traced scene keeps the whole room.
 
-Light actors (2026-10-11; README "Lighting the room's fixtures"): lights
+Light actors (README "Lighting the room's fixtures"): lights
 come from `pc_lights_world` once per frame with their animation (flicker,
 pulse) already evaluated from a per-present clock, so the trace and present
 passes agree. Two per-light values ride in unused lanes: `light_right.w` is a
@@ -421,9 +385,7 @@ in it, never the present count or the wall clock:
 - The light budget's hysteresis counts game frames, the game's sky (read from VRAM and the game's tables)
   is read once per game frame, and NRD's `timeDeltaBetweenFrames` is a game frame (1/60 s per image
   interval).
-- Test: `gi_repeat_smoke` (the GI target is bit-identical after many redraws of one game frame);
-  `build_compare.py --present --control` of the GI platforms route with eight busy processes gave control 0
-  and old against new 0 differing frames, twice (before: 143 to 156 of 178).
+- Test: `gi_repeat_smoke` (the GI target is bit-identical after many redraws of one game frame).
 
 ### Radiance cache (`rt_cache.glsl`, `rt_cache_update.comp`, `rt_cache_resolve.comp`)
 
@@ -486,17 +448,15 @@ device and command buffer as the rest of the frame (no readback):
   the pixel aspect) and NRD inverts view matrices as orthonormal, so NRD gets
   the normalized rows (Gram-Schmidt from the forward row) with the scales
   folded into its projection (`clip.w` = view depth; NRD's uv convention
-  `clip.xy / w * (0.5, -0.5) + 0.5`). Checked: GI positions project back to
-  their own pixels within 0.15-0.3 px.
+  `clip.xy / w * (0.5, -0.5) + 0.5`). GI positions project back to their
+  own pixels.
 - **Output** (`rt_nrd_out.comp`): RELAX's radiance replaces the rgb of the
   filter's result; the shadow visibility (alpha) and the extra term (baked
   visibility, glow light) stay the filter's. With `nrd_glow` the glows'
   light goes through NRD too (and the extra term's glow becomes 0).
 - **History**: reset (`CLEAR_AND_RESTART`) on a resize, a new room capture,
   a change of the lights (which lights, their type, reach and shadows, a
-  position moved by 32 units or more: not their flicker or sway, which
-  change every frame and until 2026-10-12 reset NRD on every update in any
-  room with a candle) or of the
+  position moved by 32 units or more: not their flicker or sway) or of the
   amounts that change the signal (baked bounce, emitter light, bounces), a
   camera cut (eye moved > 256 units or turned > ~37 degrees between
   updates), and after any update without NRD (denoiser switched). NRD's own
@@ -522,17 +482,16 @@ NVIDIA NRD RELAX; with NRD: "Glow light through NRD", "NRD history"), RPC
 `graphics {gi_denoiser: "nrd" | "filter" | "raw"}` (the reply reports
 `gi_denoiser`, `gi_denoiser_active`, `nrd_built`, `nrd_available`; the old
 `gi_denoise` bool maps to nrd/raw), project settings key `gi_denoiser`
-(0 raw, 1 filter, 2 NRD; an old `denoise 0` still means raw). "NRD" is the
-default (`pc_gi_denoise` 2); where NRD cannot run (OpenGL, 32 bits, built
-without it, no ray queries, or NRD failed to initialize) it means the
-filter, so those paths are unchanged.
+(0 raw, 1 filter, 2 NRD). "NRD" is the default (`pc_gi_denoise` 2); where
+NRD cannot run (built without it, no ray queries, or NRD failed to
+initialize) it means the filter.
 
 Other signals: SIGMA (NRD's shadow denoiser) wants one light's penumbra per
 input; our visibility is a weighted mix of every shadow-casting light (and
 the baked visibility a mix of contact occlusion and glow shadows), so they
 keep the filter. The glows' light through RELAX was less steady when still
-(indirect-only view 0.17 vs 0.08 frame-to-frame) and further from the
-reference while walking, so it is off by default. Light sampling: direct
+and further from the reference while walking, so `nrd_glow` is off by
+default. Light sampling: direct
 light sums every dynamic light (no selection noise) and one glow is picked
 per pixel in proportion to its unshadowed contribution (power x falloff x
 cosine), which already acts as a power-weighted emitter CDF.
@@ -558,22 +517,18 @@ on`: fail instead; `--nrd off`: without NRD (`vk_nrd.cpp` compiles to a
 stub, the denoiser setting falls back to the filter). Log:
 `pc/build/nrd/rood-nrd-build.log`.
 
-Test: `pc/tests/nrd_smoke.py` (run.py suite `nrd_smoke`; Vulkan 64-bit with
-NRD, else skipped): New Game, the first room after its opening pan with a
-light in view; NRD is the default and runs, history accumulates, energy is
-kept (displayed vs raw indirect within 15 %), consecutive updates differ
-~1 % as much as the raw samples, switching to the filter and back restarts
-the history, a GI resolution change re-creates NRD and it recovers, no
-validation messages. RPC `gi_dump {path, light: true}` dumps the raw and
+Test: `pc/tests/nrd_smoke.py` (run.py suite `nrd_smoke`; skipped without NRD):
+the first room with a light in view; NRD runs, history accumulates, energy is
+kept, consecutive updates are far steadier than the raw samples, switching
+to the filter and back restarts the history, a GI resolution change
+re-creates NRD and it recovers, no validation messages. RPC `gi_dump {path, light: true}` dumps the raw and
 displayed indirect light and NRD's history length per GI pixel.
 
 ### Many lights (`light_list.h`, `rt_lights.glsl`, `scaled.frag`)
 
 A room's fixtures can be dozens of lights (the octagonal candle hall, zone
-26 room 0, has 67 candles; a town square a dozen lanterns). The renderers
-used to take 16, the nearest the camera, which left whole walls of a hall
-unlit and popped lights on and off as the camera moved. On Vulkan with ray
-queries every light now counts, at a cost that stays nearly flat:
+26 room 0, has 67 candles; a town square a dozen lanterns). On Vulkan
+with ray queries every light counts, at a cost that stays nearly flat:
 
 - **One list**: `pc_lights_list` (lights.cpp) packs every enabled light of
   the frame (plain lights, every light of every actor, the editor's ghosts)
@@ -599,11 +554,11 @@ queries every light now counts, at a cost that stays nearly flat:
   is integrated over the mask and shadow samples are conditioned on its bright
   area, giving projected structure with distance-dependent softness; diffuse
   mode only changes source distribution. See [Emissive.md](Emissive.md#patterned-window-apertures-vulkan)
-  for controls, intensity semantics, the GL fallback and visual/perf harness.
+  for controls, intensity semantics and the visual/perf harness.
 - **Direct light, unshadowed** (`scaled.frag`): every light's falloff,
   cosine and cone per pixel (ALU only; most lights are out of reach of a
   given pixel and cost a compare).
-- **Light shapes** (`light_shape.glsl`; OpenGL's copy in `light_shape.h`):
+- **Light shapes** (`light_shape.glsl`):
   a spot fades from its inner cone to its cone (inner 0: the outer quarter
   of the cone's cosine range, the old edge); a rect lights only in front of
   it, times its barn doors: per axis, the share of its width a point sees
@@ -627,11 +582,9 @@ queries every light now counts, at a cost that stays nearly flat:
   light per bounce hit, picked in proportion to its unshadowed light
   (weighted reservoir sampling in one pass, weight `all / w_pick`).
 - **Haze** (`rt_haze.comp`): every light and glow is a candidate for the
-  froxel's single shadow ray, picked the same way in one pass (it used to
-  take the first 48 sources).
+  froxel's single shadow ray, picked the same way in one pass.
 - **Signature**: one bit per caster that reaches the pixel, the first 12 in
-  list order (with 12 or fewer lights in the room, one bit per caster as
-  before).
+  list order (with 12 or fewer lights in the room, one bit per caster).
 - **Flicker**: the visibility is a ratio of the same lights' weights, so a
   candle's flicker changes the unshadowed sum (exact, every frame) but
   hardly the ratio; nothing is reused across frames that would smear it.
@@ -639,30 +592,10 @@ queries every light now counts, at a cost that stays nearly flat:
   counts; it is the next step if rooms ever hold hundreds of shadowed
   lights.
 
-Measured (RTX, 1600x1200 window, scale 3, GI at 960x672, ROOD_PERF; RPC
-`actors {budget: 16}` gives the old cap for comparison):
-
-| Room | Lights | GPU ms/frame, 16 kept | all lights |
-| --- | --- | --- | --- |
-| zone 9 room 5 (candles, a fire) | 8 | 0.79 | 0.79 |
-| zone 26 room 0 (candle hall) | 67 | 1.32 | 1.55 |
-
-The difference in the hall is the present's unshadowed loop over 67 lights
-(+0.16 ms) and the trace's per-pixel weights (+0.09 ms); the shadow rays are
-the same. Temporal noise (mean absolute difference of two frames 4 vsyncs
-apart with the light animation frozen, 0-255): hall 0.21 with 16 lights,
-0.12 with all 67 (fewer lights switching in and out of view); zone 9 room 5
-0.29 before and after.
-
-Paths without ray queries keep a budget (lights.cpp): Vulkan's present takes
-every light unshadowed and renders shadow maps for the 4 most important
-casters (`pc_lights_shadow_pick`); OpenGL's present takes 64 (16 with its
-path-traced visibility, whose trace has 16 slots), the editor's GL view and
-the probes 16. Past a budget the most important are kept: brightness x
-(reach / distance from the camera)^2 (1 inside its reach), x 0.3 for a light
-whose sphere is outside the view cone, x 1.5 for lights kept last frame
-(hysteresis: no popping as the camera moves). A clustered (tiled) GL
-present taking every light is not done.
+Paths without ray queries keep a budget (`lights.cpp`): the present takes every light unshadowed and renders
+shadow maps for the most important casters (`pc_lights_shadow_pick`). Past a budget the most important are
+kept: brightness x (reach / distance from the camera)^2 (1 inside its reach), x 0.3 for a light whose sphere is
+outside the view cone, x 1.5 for lights kept last frame (hysteresis: no popping as the camera moves).
 
 ### Sun and sky (`environment.cpp`, `environment.glsl`)
 
@@ -676,16 +609,14 @@ angular radius, its colour x intensity and whether it casts shadows, the
 sky's zenith / horizon / ground radiance x intensity, its sun tint and the
 ambient fallback's strength. It is appended to the trace UBO
 (`rt_lights.glsl` `Trace`: the path tracer, the haze, the probes), the
-present UBO and, on OpenGL, uniforms of ptgi.c's trace and the present;
-`pc/shaders/vulkan/environment.glsl` is the shared GLSL (OpenGL through
-`gl_shaders.py` `PC_GLSL_ENVIRONMENT`). A room without them: the record is
-zeros and nothing changes (the passes, branches and history hashes are as
-before).
+present UBO;
+`pc/shaders/vulkan/environment.glsl` is the shared GLSL. A room without them:
+the record is zeros and nothing changes.
 
 - **Not one of the lights.** The sun stays out of the light list and its
   many-light sampling (`light_list.h`, `direct()`, `visibility()`), so it
   always gets its own rays and never competes with a candle for one.
-  `rt_trace.comp` (and ptgi.c's GL trace, the same functions):
+  `rt_trace.comp`:
   - *Direct light*: the present adds `sun colour x max(n.L, 0) x
     visibility`. `visibility_with_sun()` folds the sun into the traced
     visibility as one more term of the same ratio `sum(w V) / sum(w)` (its
@@ -703,47 +634,30 @@ before).
     the sun's disc, which is sampled directly) times its throughput, so a
     floor under an arch or a canopy sees less sky: sky occlusion is the
     trace. NRD's hit distance counts such a miss as 4096 units. The probes'
-    misses store the sky's radiance (before: black), and `probe_state.comp`
+    misses store the sky's radiance, and `probe_state.comp`
     gives the sun and sky a steady share of the probe's flicker scale (they
     never flicker). The NRD and probe history hashes include the record, so
     an edit restarts them once.
-- **Without traced shadows** (Low/Medium; Vulkan without ray queries; GL
-  without compute): the sun's **shadow map**, one 1024 x 1024 orthographic
+- **Without traced shadows** (Low/Medium; no ray queries): the sun's **shadow map**, one 1024 x 1024 orthographic
   map along the sun covering the room's bounding sphere, with the room and
   this frame's casters (`shadows.c` `pc_shadow_sun_matrix` +
-  `pc_shadows_sun_update`; on Vulkan a tile below the cube rows of
+  `pc_shadows_sun_update`; a tile below the cube rows of
   `vk_shadows.c`'s atlas, drawn with the cube pipeline). The cube maps'
   shader is reused: the "light" is a far point along the sun, and distance
   to it grows monotonically along each texel's ray, so it compares as a
   depth. Lookup: 8 rotated taps (`env_sun_map_visibility`), radius from the
   sun's angular size, slope-scaled bias. Redrawn only when the room, the
-  casters or the sun change. Shadows Off: unshadowed. On OpenGL it needs a
-  17th texture unit (unit 16; every GL 4 driver has 32), else unshadowed.
+  casters or the sun change. Shadows Off: unshadowed.
 - **Sky without GI** (no path tracing and no probes): `env_ambient(n)`, a
   hemisphere term (sky mean for upward faces, ground for downward, x
   `ambient`, 0.5-0.6) times the screen-space AO where it is on. Subtle by
   design: there is no occlusion beyond the AO.
 - Energy: a GI pixel's indirect light is the cosine-weighted mean radiance
   arriving, so an open floor under a uniform sky of radiance L gets L x its
-  albedo; `pc/tests/sky_smoke.py` checks no surface exceeds the brightest
-  sky, that NRD's displayed light keeps the raw samples' mean (+9 % in the
-  forest) and that the probes bring the sky too (1.4-1.5 x the path
-  tracer's there: their usual over-estimate plus sky leaking between
-  probes in open air).
+  albedo; `pc/tests/sky_smoke.py` checks that no surface exceeds the brightest
+  sky, that NRD's displayed light keeps the raw samples' mean and that the
+  probes bring the sky too.
 - **Haze**: the sun and the sky light it with their own rays (next section).
-
-Measured (RTX PRO 6000, `ROOD_PERF=1`, headless, scale 3, 300 frames after
-120 to settle; the generated moon and sky vs the settings key `environment`
-off in the same room):
-
-| Room, preset | GPU ms/frame off -> on | where |
-| --- | --- | --- |
-| Snowfly Forest (40/0), Ultra | 0.754 -> 0.816 (+0.06) | trace 0.064 -> 0.119 (sun rays per pixel and per bounce, sky misses) |
-| Rue Lejour (32/15), Ultra | 0.724 -> 0.757 (+0.03) | trace 0.050 -> 0.075 |
-| Snowfly Forest, Medium | 0.351 -> 0.411 (+0.06) | the probes now run (no lights there before: +0.04), the sun's map +0.01 |
-| Rue Lejour, Medium | 0.393 -> 0.409 (+0.02) | probe trace +0.002, the sun's map +0.01 (redrawn as Ashley moves) |
-
-NRD, the filters and the haze are unchanged (same images, same counts).
 
 ### The game's sky (`environment.cpp` `game_sky`)
 
@@ -760,7 +674,7 @@ and a rotation (`unk14`, three angles; zero in every room). On room load
 
 - **the gradient sphere** (the five not all equal): `vs_field_setRoomBackgroundColors` copies
   them to `vs_field_backgroundGradientColors` and writes them into the 34-vertex mesh `vs_field_legacyBackgroundGradientPackets`
-  as five rings (now the renderer's own mesh, `pc/assets/environment/sky_dome.txt`, since T24): the zenith pole (y -409), a ring of 8 at 26.5 degrees up,
+  as five rings (the renderer's own mesh, `pc/assets/environment/sky_dome.txt`): the zenith pole (y -409), a ring of 8 at 26.5 degrees up,
   16 on the horizon, 8 at 26.5 down, the nadir pole. `vs_field_drawRoomBackground` places
   it about the eye each frame: it hands the renderer one `PC_ITEM_SKY` item (`sky_native.inc` in draw_items.c) that builds and draws
   it as 64 Gouraud triangles, untextured, without perspective, behind
@@ -783,15 +697,9 @@ texture rectangle (`uv`) modulated by four corner colours, wrapping every
 4096; scripts set those with `vs_field_setBackgroundParallaxScale` / `vs_field_setRoomBackgroundOffset`), rolled
 with the camera, over a black TILE.
 
-Measured over the disc (all 421 room files; `env sky` = the 82 rooms the
-generator finds open to the sky):
-
-| Game sky | Rooms | Of them with `env sky` | Where |
-| --- | --- | --- | --- |
-| gradient sphere | 48 | 32 | the town (zone 32: light blue above, black from the horizon down; 39/0), 23 and 25 (orange-brown), 29, 97-99 (the ending's blues and greens), the prologue 1-8 (dark); a few roofed rooms (13/12, 21/0, 58/0, 70/0) |
-| flat backdrop | 29 | 29 | Snowfly Forest (zone 40, 41: grey 128) |
-| black | 344 | 21 | roofed rooms; open ones whose set covers the view (13/7, 15/9, 22/1-3, 22/5, 23/0,2,4, 24/2,5, 29/1, 32/14, 32/20-23, 61/0, 63/0, 68/0, 96/0) |
-| panorama files | 6 | 3 | the prologue (1/0-1, 2/0-1, 7/0, 8/0), all also with a sphere; shown while the opening's scripts turn it on (1/0 at the opening checkpoint: the burning town through the window) |
+Over the disc: 48 rooms have a gradient sphere (the town in zone 32: light blue above, black from the horizon
+down; the ending's blues and greens; the prologue's dark ones), 29 a flat backdrop (Snowfly Forest, zones 40 and
+41: grey 128), 344 black, and 6 panorama files (the prologue, shown while the opening's scripts turn them on).
 
 **Derived sky.** `game_sky()` reads the live state each frame (weak
 imports `vs_field_backgroundGradientColors`, `vs_field_isSolidBackground`, `vs_field_roomTintState`, `vs_field_isTiledBackgroundEnabled`,
@@ -808,22 +716,16 @@ zenith = the first ring, horizon = the third; the ground stays the room's
 own `ground` (light from below the horizon is the terrain's: the lower rings
 are only what the game draws past the set, and the forest's flat grey there
 lit shadowed air from below and washed out its sun shafts).
-The 26.5-degree ring is what `env_sky`'s zenith -> horizon blend
-(`sqrt(up)`) gives there within about 10 % in the town; the directional map
-below would keep it exactly. Radiance = colour / 255 x `game_scale` (0.25)
-x `intensity`: 0.25 puts the town's cosine-weighted sky about where the
-generated night sky was (Rue Vermillion's zenith 0.17,0.22,0.22 against the
-generated 0.07,0.09,0.16, its horizon 0.016,0.012,0 against 0.17,0.18,0.23).
-The sun, `sun_tint` and `ambient` are unchanged.
+Radiance = colour / 255 x `game_scale` (0.25)
+x `intensity`. The sun, `sun_tint` and `ambient` are unchanged.
 
 Everything downstream is the existing record: `pc_env_gpu_get` fills
 `zenith/horizon/ground` from the derived colours, so the path tracer, the
-probes, the haze, the non-traced ambient and OpenGL all take it, and
+probes, the haze and the non-traced ambient all take it, and
 `pc_env_hash` (NRD's and the probes' history keys) changes exactly when the
 derived colours do (a script fade restarts history each frame it changes
 them, as an edit does). A room without `env sky` gets zeros whatever the
-game draws; one with `env sky` but no game sky gets its manual colours: the
-record is bit-identical to before.
+game draws; one with `env sky` but no game sky gets its manual colours.
 
 Tunable: `env sky source=game|manual game_scale=0.25` in the lighting
 layers (lighting/README.md "Environment"), the Atmosphere tab (Colours
@@ -832,34 +734,7 @@ from, the game's rings as swatches, Game scale, Copy to manual), RPC
 `sphere | flat | panorama | none`, its rings and the derived three;
 `sky.using`). Test: `pc/tests/game_sky_smoke.py`.
 
-Measured (`game_sky_smoke`, Vulkan Ultra, Rue Vermillion at the warp's
-camera): the indirect light view's mean 8.9 (manual night sky) -> 10.4 (the
-game's sky); the picture 47.5 -> 47.8 (the baked shadow keeps most of the
-town's surfaces under the added light, as before).
-
-**Design, not built: a directional sky map (Vulkan).** The gradient keeps
-three colours; the game's sky has five rings and, in the prologue, a
-textured panorama whose light comes from one side (the burning town).
-Plan: a 64 x 32 lat-long (or 32 x 32 octahedral) RGBA16F map in world
-directions, rebuilt on the CPU when the game sky changes (its inputs hash:
-the five colours, the panorama's scroll/scale and tile data, the VRAM
-rows it samples): for the sphere, its 64 triangles' Gouraud colours by
-direction (rotation `unk14`); for the panorama, each texel's (yaw, pitch)
-mapped through the panorama's scroll (`pc_sky_panorama`; was `vs_field_drawRoomBackgroundTiles`) (x = yaw x `vs_field_backgroundParallaxScaleXFixed12` / 4096 -
-`vs_field_backgroundOffsetX` + column, wrapping at 1024; y from pitch and the 32-pixel
-rows, the camera's projection distance turning screen pixels into angle)
-to tile texels, black below the last row; then a separable blur of about
-15 degrees so a GI ray's single sample stays low-noise, and x
-`game_scale`. One combined image sampler more in the trace descriptor
-sets (`rt_trace.comp`, the probe trace pair, `rt_haze`), `env_sky(d)`
-sampling it when a flag in `horizon.w`'s spare bits (or a sixth vec4) says
-the map is live; its content hash folded into `pc_env_hash`. OpenGL and the
-non-traced ambient keep the three-colour gradient (its mean is the map's
-cosine-weighted average). Left for later: today's capture already takes
-the panorama's rows into the gradient, and only 6 rooms (the prologue)
-have one.
-
-### The baked shadow (`scaled.frag` / `gl_present.c` `baked_shadow`)
+### The baked shadow (`scaled.frag` `baked_shadow`)
 
 It applies only in rooms open to the sky (the environment defines a sun/moon or a sky, `pc_env_open_sky`): there the traced light has nothing above to stop it and the baked darkness stands in for the missing occluders. Indoors the ceiling already shadows the sky, GI and glows, and a glow's light on a dark-baked floor stays (emissive_smoke).
 
@@ -867,9 +742,9 @@ The PS1's vertex light is the artists' answer to how much light reaches a
 room surface. The light we add (the sun and sky, the indirect light and the
 glows, the dynamic lights) does not know it: in a set open to the sky
 (2/0, the opening's courtyard) nothing above the far floor slab occludes
-the moon, the sky or the path tracer's rays, so the slab the original shows
-barely visible, in shadow, was lit into a floating plane. The present pass
-now lets the baked light shade the added light: where a textured **room**
+the moon, the sky or the path tracer's rays, so a slab the original shows
+barely visible, in shadow, would be lit into a floating plane. The present pass
+lets the baked light shade the added light: where a textured **room**
 surface (G-buffer normal alpha 1: never characters, props or effects) is
 baked darker than `baked_shadow_level` (1: the neutral 128; its brightest
 channel, so a coloured lantern-lit wall counts as lit), each added term
@@ -891,26 +766,19 @@ surface is the air's (the courtyard's moonlit haze still greys the far slab
 a little). View mode 11 (editor: View > Baked shadow) shows the three
 factors as rgb.
 
-Measured (`cutscene_freecam_smoke`, the courtyard's take at f1150 under its
-generated moon and sky, haze off): the slab's dark-baked pixels got +4.3
-levels from the moon and sky, now +0.2 (native 0); the moonlit near floor
-(baked about 0.5) keeps +2.0 of its +2.3. Rue Vermillion (32/0, open to
-the sky): the whole picture 0.8 % darker, most of its surfaces baked above
-the level.
-
 ### Haze, ground fog and sun shafts (`atmosphere.cpp`, `medium.glsl`)
 
 The air of a room is one participating medium, packed per frame by
 `pc_medium_gpu_get` (`atmosphere.h`: 165 vec4s, plus one small 3D texture, `pc_medium_texture`: the detail noise and the interactive fog's fields, binding 11 of `rt_haze` and 17 of `scaled.frag`; `medium.glsl` reads them
 through the includer's `MEDIUM(i)`; appended to the haze's and the
-integrate pass's UBOs and the present UBO, uniforms `medium_` on OpenGL):
+integrate pass's UBOs and the present UBO):
 
 - the **haze**: uniform inside the room's bounds (room setting
   `haze_density`; the lighting quality picks the traced or the Low density),
   `haze_outside` of it (default 1) above the floor grid's cells without a
   floor, and fading out within `haze_under_floor` units under the floor
   (below, "The room's interior and the void"; with `haze_interior` 0 the
-  whole bounds, as before);
+  whole bounds);
 - the **ground fog** (`env fog`): `density x exp(-(base y - y) / height)`
   above its base (y down), its base `offset` units above **the floor under
   the point** (`scene_capture.c` `pc_scene_floor_grid`: a 24 x 24 top-down
@@ -932,9 +800,7 @@ integrate pass's UBOs and the present UBO, uniforms `medium_` on OpenGL):
   *game* second (`atmosphere.cpp` `medium_time`: vsyncs / 59.94, so it
   stops with the game, follows fast-forward and never depends on the
   presented frame rate; default wind 4,0,1.5, the moods 1-3 units/s), the
-  finer octaves a little faster, the warp evolving slowly (2026-10-13
-  playtest: the old two octaves of value noise read as blotches with a
-  visible lattice, and drifted at 6-12 units/s of wall-clock time);
+  finer octaves a little faster, the warp evolving slowly;
 - up to 16 **fog volumes** (`fog <id>`): boxes (turned about y) or
   ellipsoids, a smoothstep edge over `edge` of their half size, their own
   wisps; the first 8 are drawn by their own renderer (record 4.w: the
@@ -944,8 +810,7 @@ integrate pass's UBOs and the present UBO, uniforms `medium_` on OpenGL):
   emission (each part's `fill` light, and where nothing traces the sky its
   mean radiance x `sky` x 0.5 for the cover it does not see);
 - **limits** (record vec4 88; room settings, `atmosphere.h`), applied by
-  every integrator (froxel integrate, both `low_haze`, ptgi.c's march, the
-  GL present's transmittance): the ray's transmittance never falls below
+  every integrator (froxel integrate, `low_haze`, ptgi.c's march): the ray's transmittance never falls below
   1 - `haze_max_opacity` (`medium_step` ends the step where it reaches it,
   so the light stays consistent with it), the light scattered toward the
   eye passes a soft knee at `haze_max_light` (`medium_limit_light`, luminance),
@@ -953,37 +818,24 @@ integrate pass's UBOs and the present UBO, uniforms `medium_` on OpenGL):
   sun's in-scattering in shadowed air keeps 1 - `haze_shafts` of it
   (`medium_sun_visibility`: the shafts' contrast).
 
-Why (2026-10-13 playtest: Rue Vermillion, 32/0, whole views uniform
-blue-grey or near-white at some camera angles): the room's main floor was
-its roofs (y -1400; the street is near 0, bounds -2528..0), and the fog had
-its full density everywhere under its base, so a view along the street
-crossed ~1000 units of it (optical depth ~2: 13 % of the scene left), lit by
-the moon through forward scattering (g 0.55: phase 7.7). The floor grid puts
-the fog on the street; the limits make any future mistake survivable.
-`pc/tools/atmosphere_sweep.py` (every room with a haze or a ground fog; the
-game camera, the free camera orbiting Ashley at 8 yaws, alternately looking
-down and level, and toward the moon; detail = Weber contrast of the
-gradients with / without the atmosphere >= 0.5, veil = share of pixels
-where the atmosphere's light is over 40/255 and brighter than the scene <=
-0.3) fails the old medium (`--legacy`: limits off, `floor_grid` 0) in
-Rue Vermillion at 6 of 10 poses (detail 0.08-0.35, veil up to 0.99) and
-passes the new one; the `atmosphere_sweep` suite runs four rooms.
+`pc/tools/atmosphere_sweep.py` checks every room with a haze or a ground fog from the game camera and from a
+free camera orbiting Ashley at 8 yaws, alternately looking down and level, and toward the moon: detail is the
+Weber contrast of the gradients with / without the atmosphere (it must stay >= 0.5), veil the share of pixels
+where the atmosphere's light is over 40/255 and brighter than the scene (<= 0.3). The `atmosphere_sweep` suite
+runs four rooms.
 
-#### The room's interior and the void (2026-10-16)
+#### The room's interior and the void
 
-The report: the Undercity (zone 48 room 0, Ashley at about (972, 0,
-1221)). The game cuts away the camera-side walls (as on the PS1), and the
-void around the room showed glowing mist: the ground fog followed a floor
-grid whose empty cells grew from their neighbours (so it lay over the
-cells outside the walls), the haze filled the room's bounds box, and the
-black shells the void is made of (Native_Rendering.md "Seeing into
-rooms": each wall's thickness, top and outside, every vertex colour 0)
-took the haze like any wall. Three layers, each a room setting (data, the
+The game cuts away the camera-side walls (as on the PS1), so the void around the room (the black shells, each
+wall's thickness, top and outside, every vertex colour 0: Native_Rendering.md "Seeing into rooms") is in view.
+The air must not glow there: the ground fog would follow a floor grid whose empty cells grow from their
+neighbours, the haze would fill the room's bounds box, and the shells would take the haze like any wall. Three
+layers keep the medium to the room, each a room setting (data, the
 Room settings panel's Atmosphere page, RPC `environment {haze: {interior,
 interior_fill, interior_slope, interior_edge, outside, under_floor, void,
 void_level}}`, booleans or numbers, and the reply's `haze` object), on by
-default; with `haze_interior` and `haze_void` 0 the picture is exactly the
-old one (the old grid, the old 12-bit heights, no void test):
+default; with `haze_interior` and `haze_void` 0 the grid has 12-bit heights over every cell and there is no
+void test:
 
 1. **The floor grid knows where the room is** (`scene_capture.c`,
    `floor_grid.c`; `pc_scene_floor_cells`): a cell has a floor where an
@@ -1022,7 +874,7 @@ old one (the old grid, the old 12-bit heights, no void test):
    heights, unchanged.
 3. **Void pixels keep the room's air only up to where their ray leaves the
    interior** (`haze_void`, default 1; `medium_void_pixel`,
-   `medium_void_reach`, `scaled.frag`, `gl_present.c`): a present pixel is
+   `medium_void_reach`, `scaled.frag`): a present pixel is
    void when nothing is drawn there (depth 1), or its G-buffer shade is a
    lit 3D surface (shade alpha 0.5 flat or 1 textured; never 0.25 emissive
    or 0 unlit) whose vertex colour is at most `haze_void_level` (0..32 of
@@ -1031,44 +883,17 @@ old one (the old grid, the old 12-bit heights, no void test):
    back toward the eye; the last one in the room's interior air (inside
    the bounds, over the cells with a floor, at most `haze_under_floor`
    under it) is its reach, and the haze (the traced froxels at that depth,
-   or haze Low's march to that point; OpenGL's traced haze uses haze Low's
-   march there) stops there. The void past a cut-away wall, whose ray
+   or haze Low's march to that point) stops there. The void past a cut-away wall, whose ray
    never crosses the room, keeps none of it: clean darkness. A black
    doorway, pit or prop seen across a fogged floor keeps the fog in front
    of it, so it is never cut out of the fog with a hard edge. Without the
    interior the reach is 0 (void pixels keep none of the room's air). Depth
    1 pixels never had the haze in the present (only its debug view). This
-   works on both renderers and both room paths (`native_room` 0 and 2)
-   without group ids in the G-buffer. The Vulkan present fills its medium
+   works without group ids in the G-buffer. The present fills its medium
    record every frame, so every haze path reads the switch.
 
-What changed in the look, measured (the 3D view's mean luma, of 255,
-against the switches off): at the report's pose, the user's settings
-(haze Low, the room's own fog and haze), Vulkan, 20.1 -> 22.5: almost all
-of it the ground fog the old grid laid over the cells outside the walls,
-where it dimmed the floor seen through it and glowed over the void; the
-haze alone (no ground fog) 30.5 -> 30.8 (`haze_outside` 1; an earlier
-version that confined the haze to the interior made rooms seen from
-outside a third brighter). `atmosphere_sweep.py` records the change per
-pose (`interior`) and fails a game-camera pose that moves by more than 6:
-every room with atmosphere on Vulkan (97 rooms, 347 poses, two free-camera
-yaws), median |change| 0.1, 40 poses over 1, 12 over 2, 2 over 4; the
-largest with the game's camera 48/14 +5.1 (brighter: less of the old fog
-over the cells outside its walls), and with a free camera 40/10 +12 (the
-camera sits outside the walls, over cells without a floor, and looked
-through the old fog grown over them). Outdoors the haze under a terrain's
-edge (below the room's lowest floor) goes too, and with it some shadowed
-air: in the forest (40/6) the moon's shafts measured over the whole view
-lose a little contrast (`atmosphere_smoke` measures them with the interior
-off, 10th percentile of shadowed / unshadowed 0.74; with it 0.81).
-GPU time at 48/0 (the RPC `perf` frame time, Vulkan, haze Low / High, with
-and without the ground fog): within 0.012 ms of the switches off; OpenGL
-within 0.02 ms (run to run noise).
-
 **Fog volumes keep to the room too** ("Confine to room", per volume, on
-by default; 2026-10-16, the user's real complaint: a volume fitted to the
-Undercity's floor showed its mist over the void past the cut-away walls).
-Until then they were exempt (an artist placed them). Now a confined volume's
+by default). A confined volume's
 density (`medium.glsl` `medium_confine`: in `medium_volume` and
 `medium_volume_coarse` for the haze passes, in `fog_volume.glsl`
 `fv_density` for its own renderer and its light grid) is multiplied by the
@@ -1078,28 +903,20 @@ the cells' bilinear floor share through the same soft edge
 column's floor. And on a void pixel (`medium_void_pixel`) the confined
 volumes stop at the ray's reach (`medium_confined_reach`, the haze's
 `medium_void_reach`; a pixel with nothing drawn at once, as the haze never
-lies there: the first version kept a tall volume's fog over the floor in
-front of such pixels, 115 of 255 over the void in the test), in the own
-renderer's march too
+lies there), in the own renderer's march too
 (`fv_march`'s `t_confined`: `fogvol_march.comp` reads the shade target,
-binding 7; OpenGL's `fogvol_at`), so a volume over the floor seen in front
+binding 7), so a volume over the floor seen in front
 of a black doorway keeps its fog there but none shows over the void. The
 record: the volume's fill.w + 16 (`medium_volume_confined`; + 8 a sphere,
 the field's layer + 1). The floor grid is packed whenever a drawn volume is
 confined and the interior is on (with no haze and no ground fog too). With
-`haze_interior` 0 a confined volume is the old one (no grid look-ups, no
-void stop); `haze_void` 0 keeps the clip to the interior but drops the void
+`haze_interior` 0 a confined volume has no grid look-ups and no
+void stop; `haze_void` 0 keeps the clip to the interior but drops the void
 stop, as for the haze. Off (a lighting item's `confine=0`, the Details'
 Basics "Confine to room", RPC `environment {volumes: [{id, confine}]}`, the
 reply's `confine`): the volume draws wherever it is, for one meant to sit
 outside the room (over a pit, beyond a window); the volumes past the first 8
 (the haze passes) still stop at a void pixel's reach either way.
-Measured (`void_fog_smoke`, 48/0 at the yaw showing the most void, a purely
-emissive volume fitted to the floor, its light alone, of 255): over the
-void pixels whose ray never crosses the room 142 before (Vulkan) -> 0.1
-(Vulkan) and 0.01 (OpenGL); over the floor 144.6 vs 144.7 unconfined. Each
-confined sample costs one more look-up of the grid's four cells.
-
 **Fit to floor area** (Details; RPC `environment {fit_volume: id}`) and the
 **Library's fog drop** (`editor_library` `volume_drop`, RPC
 `editor_library {action: floor}`) fit to the floor grid's cells with a floor
@@ -1107,9 +924,7 @@ confined sample costs one more look-up of the grid's four cells.
 without a floor starts from the nearest one with a floor) within 12 units of
 its height, and of those the largest box of cells around the start whose
 cells lie at least 90 % on that area (a ragged or L-shaped floor's bounding
-box would hang over the void): before, the flood fill followed the grid's
-heights alone, and the cells outside the walls carry heights grown from
-their neighbours, so in the Undercity it covered the whole bounds box. The
+box would hang over the void). The
 drop's fallback (no level area there) is the extent of the cells with a
 floor, not the bounds.
 
@@ -1122,44 +937,21 @@ floor): 166 vec4s (`PC_MEDIUM_VEC4S`, every shader's `medium_[]`).
 (the haze's history restarts when the interior changes).
 **`haze_debug 2`** (RPC `graphics {haze_debug: 2}`, Atmosphere tab "Show
 where the room's air is") paints red where a pixel is void, green the
-interior share at the surface, blue a void pixel's reach (both renderers).
+interior share at the surface, blue a void pixel's reach.
 
-Left as they are: dynamic lights may still add a little light to a black
-shell (the test compares with the atmosphere off, so it measures the
-medium alone); the post profile's depth fog (`depth_fog_*`, off by default
-and in no room's profile; a camera-distance tint over every pixel, the far
-plane included) is a separate effect; `ptgi.c` still marches the GL haze
-on void GI pixels (the present no longer uses it there; a few pixels of
-bleed into floor pixels next to the void through `gi_at`'s 4 x 4 haze
-average are accepted). The `gameplay_walls smart` look with ghosts (cut
-walls drawn again, or translucent) works in this room as an alternative;
-what void it leaves stays clean.
+Left as they are: dynamic lights may still add a little light to a black shell; the post profile's depth fog
+(`depth_fog_*`, off by default and in no room's profile; a camera-distance tint over every pixel, the far plane
+included) is a separate effect; `ptgi.c` still marches the haze on void GI pixels. The `gameplay_walls smart`
+look with ghosts works in this room as an alternative.
 
-Tests: `pc/tests/void_fog_smoke.py` (warps to the report's spot; the void
-from the vertex colours, `view_mode 4`). First the user's view: the game's
-own camera, haze Low, the room's own fog and haze: the void is as without
-them, and the room's own fog made visible (its shape, purely emissive) is
-black over the void where the old code shows 13 of 255 on Vulkan and 15
-on OpenGL (the mist of the report; with the room's real colours it is
-faint, since its fill light is); the interior alone lowers it (the shells
-right by the floor lie within a grid cell of it), the void test alone
-takes all of it; the haze alone keeps its mood. Then at the yaw showing
-the most void: the room's fog and haze still dim the floor; a bright
-emissive ground fog's light is black over the void pixels whose ray never
-crosses the room (most of them) and clearly there over the floor; the void
-test alone clears them; `haze {interior: false, void: false}` brings the
-old mist back; `haze_debug 2` marks the void red and the floor green; a
-dark surface inside the room classed as void (`haze_void_level` 32) keeps
-the fog in front of it; the cell under Ashley has a floor; smart walls
-with ghosts; a fog volume at Ashley draws; Fit to floor area and the
-Library's drop stay on the cells with a floor; a volume fitted to the floor
-is black over the void and as before over the floor, and shows over the void
-with `confine` off or the room's switches off; one over the whole room and
-past it is black over the void confined and shows there unconfined. The CTest probe `floor_grid_probe` checks the cells
-(an L-shaped room, holes, fill 0..2, empty strips along the grid's edge,
-heights as before).
+Tests: `pc/tests/void_fog_smoke.py` (warps to the Undercity spot; the void from the vertex colours, `view_mode 4`)
+checks that the room's fog and haze leave the void black while still dimming the floor, that `haze {interior:
+false, void: false}` brings the old mist back, that `haze_debug 2` marks the void red and the floor green, that
+a fitted, confined fog volume is black over the void and a volume with `confine` off shows there, and that Fit
+to floor area and the Library's drop stay on the cells with a floor. The CTest probe `floor_grid_probe` checks
+the floor cells (an L-shaped room, holes, fill 0..2, empty strips along the grid's edge).
 
-Traced (haze High; Vulkan ray queries, or OpenGL compute in `ptgi.c`):
+Traced (haze High; ray queries):
 
 - `rt_haze.comp` stores, per froxel, the light arriving per unit of
   scattering times the phase (Henyey-Greenstein, g = `haze_anisotropy`):
@@ -1177,10 +969,7 @@ Traced (haze High; Vulkan ray queries, or OpenGL compute in `ptgi.c`):
   sun's and the sky's rays) cycles through 16 frames and the history keeps
   96 % a frame while the froxel stays put (`pc_haze_history` 0.04; up to
   30 % new as it moves over 1.5 cells): a still picture converges to the
-  cycle's average and stays still (2026-10-14 playtest: ground fog
-  shimmered with the camera, the wind and the fog's time all still; frame
-  to frame change 0.12 -> 0.03 of 255 on average, 99.9th percentile 2.0 ->
-  0.7, Undercity West, `fog_volume_smoke`).
+  cycle's average and stays still.
 - The froxel stores the medium's own contribution, not just the light:
   rgb = scattering x the light arriving + emission per unit length, a =
   extinction (both x 1000 for half floats; a + 1 marks valid history),
@@ -1193,16 +982,6 @@ Traced (haze High; Vulkan ray queries, or OpenGL compute in `ptgi.c`):
   transmittance `e^(-ext d)`, the limits applied. The present samples it at
   each pixel's depth (bilinear in the cell, linear between slices):
   depth-aware by construction, and the PS1 texels are never filtered.
-  (Until 2026-10-13 it sampled the medium at two fixed points per slice: a
-  fog layer or a volume's edge thinner than a slice, 9 % of the depth with
-  64 log slices, came out as visible slices and steps.)
-- OpenGL (`ptgi.c` `haze()`): the same per march step (`fog_steps`, 4) at GI
-  resolution with the sun's and the sky's rays, the result in the GI extra
-  image's gba (temporal filter as before; the a-trous filter blurs the haze
-  across polygons whatever their normals, only not across big jumps in
-  distance: with the GI's normal weights it showed one shade per polygon);
-  the present applies the transmittance from 16 steps of the same medium,
-  offset per pixel by interleaved gradient noise (fixed steps left slices).
 
 Fog volumes' own renderer (`vk_fogvol.inc`, `fog_volume.glsl`; every
 quality with haze on; design: `pc/docs/plans/2026-10-14-fog-volume-renderer.md`):
@@ -1240,36 +1019,14 @@ quality with haze on; design: `pc/docs/plans/2026-10-14-fog-volume-renderer.md`)
   none matches; `c x T + L` before the haze (bindings 18, 19).
 
 Low (Medium preset; Vulkan without ray queries; nothing traced this frame):
-`low_haze` in `scaled.frag` / `gl_present.c`, 8 IGN-jittered steps of the
+`low_haze` in `scaled.frag`, 8 IGN-jittered steps of the
 medium per pixel, every light unshadowed, the sun through its shadow map
 (`env_sun_map_point`, one tap) or unshadowed, the sky as the emission above.
 
-Debug: RPC `graphics {haze_debug: 1}` (editor: "Show the haze alone") draws
-the haze's light alone over black; `environment {fog_time}` stops the drift
-(tests). `pc/tests/atmosphere_smoke.py`: fog light follows its height (a layer
-3 units tall leaves under 40 % of a 32-unit one), volumes light only their bounds, save
-and reload, the forest's generated fog, the moon's shafts (haze light with
-the moon's shadows vs without: 10th percentile ratio 0.72 Vulkan, 0.74 OpenGL; 90th
-1.04 and 1.00), steady frames (mean change 0.59 (Vulkan, cell 2) and 0.06 of 255 between consecutive
-frames, fog drift stopped). Khronos validation (1.4 layer) is quiet on the
-atmosphere, sky, presets and probe smokes (`vk_descriptors_push` now skips a
-push with no writes, which the newer layer reports).
-
-Measured (RTX PRO 6000, `ROOD_PERF=1`, 1440 x 1080 window, 300 frames
-after 120; the generated atmosphere vs fog off and haze density 0 in the
-same room; totals vary by about 0.05 ms between runs):
-
-| Room, preset | GPU ms/frame off -> on | haze |
-| --- | --- | --- |
-| Snowfly Forest (40/6), Ultra (cell 4) | 0.82 -> 0.90 | `haze` 0.038 ms; cell 3 0.040, cell 2 0.044 |
-| Snowfly Forest, High | 0.45 -> 0.52 | `haze` 0.032 ms |
-| Snowfly Forest, Medium (Low haze) | 0.52 -> 0.59 | in `present`: 0.07 -> 0.19 ms |
-| Snowfly Forest, Low | 0.39 -> 0.40 | off (haze off: no fog) |
-| Undercity West (48/4), Ultra | 0.69-0.85 (noise) | `haze` 0.033 ms; cell 2 0.034 |
-| Undercity West, High | 0.45 -> 0.60 | `haze` 0.019 ms |
-| Undercity West, Medium | 0.45 -> 0.51 | in `present` |
-
-So Ultra takes `haze_cell` 2 (sharper shafts for 0.006 ms), High 3.
+Debug: RPC `graphics {haze_debug: 1}` (editor: "Show the haze alone") draws the haze's light alone over black;
+`environment {fog_time}` stops the drift (tests). `pc/tests/atmosphere_smoke.py` checks that fog light follows its
+height, volumes light only their bounds, save and reload, the forest's generated fog, the moon's shafts and
+steady frames.
 
 **Particles** (`vk_particles.inc`, `particles_main.glsl`; pc/docs/Particles.md):
 the port's dust motes are one compute pass after the fog volumes' passes
@@ -1288,152 +1045,21 @@ image (R32_UINT, a texel per game pixel of the display, cleared to
 `imageAtomicMin`s `depth << 16 | mote` into its game pixels. The present pass
 binds the two images at 21 and 22 and `scaled.frag` composites them
 (`particles.glsl`: whole game pixels, depth-tested, before the fog volumes
-and the haze). Measured: 0.02 ms a frame for 4096 motes (960 x 720, Ultra).
-
-## Status (2026-10-11): NRD
-
-Measured on the NVIDIA RTX PRO 6000 (shared with other jobs: absolute
-times vary by up to 2x between runs, so compare within a run), GI
-resolution 3 (960x672 GI pixels), a test point light.
-
-- GPU time per presented frame (ROOD_PERF, one launch, modes alternating):
-  save room 0.65-0.68 ms with the filter, 0.89 ms with NRD (section
-  `gi nrd` 0.24 ms; `gi filter` 0.12 ms still runs for the visibility
-  signals); first room 0.78 -> 1.06 ms (`gi nrd` 0.22 ms).
-- Still (save room, indirect + glow light alone, `gi_debug 1`, floor crop):
-  frame-to-frame difference 0.196 (filter) -> 0.072-0.081 (NRD), raw 22;
-  residual grain the same (1.05 vs 1.03). In the final image the indirect
-  light is a small part: frame-to-frame 0.84 vs 0.82-0.88 (idle animation).
-- Walking (save room, the same scripted walk in each launch, 40 presents,
-  indirect alone): frame-to-frame 3.31 (filter) vs 2.83 (NRD); error
-  against a 16-ray raw reference 3.92 vs 3.90 at full resolution, 1.36 vs
-  1.43 after a 4 px blur. The filter's indirect light shows mottled
-  low-frequency blotches on walls and floor around Ashley while he moves;
-  NRD's is clean.
-- Opening camera pan (first room, a light added 90 vsyncs before): error
-  against the 16-ray reference 10.08 (filter) vs 9.66 (NRD), blurred 4.81
-  vs 4.34. The filter still showed a dark silhouette from before the light
-  change (history kept where the lighting signature matched, replaced
-  slowly); NRD resets on light changes and shows none.
-- Energy: displayed/raw mean indirect 0.92-0.93 with NRD (0.97 without
-  RELAX's anti-firefly), 0.98 with the filter.
-- Khronos validation layer (the Steam runtime's copy through a manifest in
-  `VK_LAYER_PATH`): no messages with NRD (nrd_smoke, including the resize).
-
-## Status (2026-10-10)
-
-- Shadows fixed in world space while the camera moves (save room, the
-  user's point light by the candle, R1 turn and walking): world-space
-  shadow visibility off by more than 0.3 on 3.8 % of the surface cells
-  during a turn before, 0.56 % after (0.38 % when settled); walking 5.0 %
-  -> 0.97 %. The OpenGL path shares the camera (and had the same slide).
-  Regression test `rt_camera_smoke` (Vulkan; a camera pan in the first
-  room: every GI update's world positions lie on the room geometry), and
-  RPC `gi_dump {path, count}` (GI positions, normals and visibility with the
-  update's camera) for measuring shadows in world space.
-
-Stages 1 (backend), 2 (raster parity) and 3 (ray tracing) are done; the
-renderer stays opt-in until the user playtests it.
-
-- Full suite: `run.py --arch 64 --renderer vulkan` 17/17, `--arch 64` (GL)
-  17/17, 32-bit 17/17. Golden frames (Vulkan against the GPU's GL
-  references): all 8 pass, 0.00-0.05 mean (raster-only frames unchanged;
-  `room-gi` 0.02). No validation messages (first room with GI, haze,
-  bursts, moving characters; also without ray tracing).
-- Lighting vs GL (first room, a test point light with shadows, 1280x960):
-  mean difference 0.8-1.2 without haze, 0.9-1.8 with the default haze
-  (haze brightness within 2% of GL's per-pixel march). The differences
-  are the denoiser (cleaner moving shadows) and the haze model.
-- Moving shadows: GL/old Vulkan visibility keeps faint smeared outlines
-  behind a moving character's shadow (strict history + long accumulation);
-  with motion and the short moving-blocker history they are gone (game
-  camera, idle animation, visibility debug view). Static frames are as
-  stable as before (paused consecutive-frame difference 0.12 vs 0.08 of
-  255).
-- Glow light (save room, the save point's glow with glow shadows on, light
-  debug view): the old build's glow light was grainy noise everywhere
-  (one stochastic glow sample per pixel, no variance guidance); now it is
-  clean with soft shadows of Ashley and the barrels (consecutive-frame
-  difference 1.28 -> 0.76 while she animates).
-- Haze: unlit pixels (the save point's column, effects, glows) now get the
-  haze their neighbours get; before, they stayed un-hazed (bright, crisp
-  islands in dense haze).
-- GPU time (first room with a shadowed light, haze, GI at defaults):
-  NVIDIA RTX PRO 6000: 0.6-0.8 ms per frame in all (gi scene 0.10, surface
-  0.02, trace 0.11, haze 0.03, temporal 0.03, filter 0.13, present
-  0.08 ms); the GL path spends 3.0-3.6 ms of CPU per scene update building
-  its BVH. Intel Arc (Arrow Lake iGPU): 70-75 ms before (GI 3 per display
-  pixel), now 16.5 ms at the integrated default (GI 1.5: scene 2.0, surface
-  0.7, trace 3.2, haze 1.1, temporal 1.4, filter 2.4, present 3.8 ms) and
-  42 ms at GI 3 (57 ms for the old build in the same load). The Intel GPU
-  shares the CPU's power and memory: numbers vary with machine load.
-
-## Next
-
-- Sun and sky: a time-of-day per zone if the story's hours should show;
-  cascades for the sun's shadow map in very large rooms (one 1024 map covers
-  the room's bounding sphere).
-- Fog: an advected 2D density (FluidNinja-style) that flows around Ashley
-  and the actors instead of noise alone; self-shadowing of thick fog (light
-  attenuated toward the sun); the editor's separate GL view applies only the
-  uniform haze's transmittance (it uses the trace's haze light, so fog there
-  is approximate).
-- **Weather** (out of scope so far; design): rain and snow as GPU particles
-  in a camera-following box (streaks for rain, slow drifting flakes for
-  snow), occluded by a top-down depth map of the room so they stop under
-  roofs and arches, lit by the same lights (cheap: per-particle light from
-  the haze volume at its position); wet surfaces as a per-room wetness that
-  darkens the albedo and adds a sharp specular of the sun and lights to
-  level faces (ripples from the same noise as the fog); lightning as a
-  short-lived directional light (the sun's slot: its shadows come free on
-  every tier) with a flash curve, the sky radiance pulsed with it and a
-  delayed thunder cue; per-room `env weather` items like `env fog`.
-
-- NRD: try RELAX with the lighting signature as history confidence
-  (`IN_DIFF_CONFIDENCE`, a deterministic rejection); REBLUR or
-  SIGMA per light if the shadow visibility should move to NRD too; skip the
-  filter's indirect channel when NRD replaces it; measure on the Intel iGPU
-  (GI resolution 1.5 there).
-
-- Playtest, then make Vulkan the default.
-- Glows: tune emitter sizes and glow strength per room in a playtest; ReSTIR-style
-  reuse only if many glows overlap (one pick per pixel is proportional to
-  the unshadowed light). The first room's glow light stays black in the
-  debug view (old and new builds): check which of its glows reach the
-  camera's surfaces.
-- Opaque/cut-out split for mover meshes too (movers still run the texel
-  test on every candidate).
-- Intel: the filter and temporal passes read storage images; sampled
-  reads or packed guides would roughly halve them.
-- Retire the GL path's cube maps and CPU BVH once Vulkan is the default.
+and the haze).
 
 ## Open issue: single sub-pixels change with the binary's layout
 
-A build that differs from another only in code that never runs can draw a handful of pixels differently on the Vulkan
-renderer. Found while proving the classic claims' move to draw items (2026-11-14); not caused by it.
+A build that differs from another only in code that never runs can draw a handful of pixels differently on the
+Vulkan renderer: isolated sub-pixels on the edges of upscaled, sheared text glyphs (the "/" of the DP/PP bars),
+a coverage flip, not a texel. The same pair is identical on the null renderer and the same binary twice is
+identical. `python3 pc/tools/build_compare.py OLD NEW --menus items` finds it.
 
-Recipe (the no-op pair). Take a build, and a second one with an unreachable change in `hud_bridge.c` (`packet()`
-returning `collect_words` where it linked a packet; never reached in the route). Run
-`python3 pc/tools/build_compare.py OLD NEW --menus items`: 22 of 415 frames differ (the first at frame 32), each in one
-pixel, in the separator "/" glyph of the DP/PP bars (a sheared, upscaled text quad). The same pair with `--renderer null`
-(the CPU reference frame) is 0 differ, and the same binary twice is 0 differ. At the hardware scale (4) the differences are
-a few isolated sub-pixels on glyph edges (14 for that pair, on both pages), not a texel: a coverage flip.
+Ruled out: heap garbage and addresses, stack garbage, Vulkan and synchronization validation, uninitialised
+images, padding in the draw structures, CPU/GPU timing at frame granularity (a `vkQueueWaitIdle` after every
+submit). Every batch, upload and atlas buffer the pair issues is byte for byte the same, and several layouts
+give different counts, so it follows the layout, not one object.
 
-What the pair has in common, byte for byte (instrumented in both, logged, diffed): every `pc_vk_hw_draw_batch` call
-(77,890: all `hw_vertex` bytes, clip, blend, occlusion), every VRAM upload payload (19,156), every text atlas texel
-buffer (423), the separator sprite's record, its texels and CLUT, and every triangle covering the pixel.
-`pc_vk_hw_text_overlay` is not called in the route.
-
-Ruled out: heap garbage (`MALLOC_PERTURB_`), heap address (`MALLOC_MMAP_THRESHOLD_`, `MALLOC_TOP_PAD_`), stack garbage
-(`-ftrivial-auto-var-init=pattern` build: 0 differ against the zero build), Vulkan validation (clean), synchronization
-validation (`VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`: no hazards), uninitialised
-images (`vk_image_create` clears TRANSFER_DST images), padding in `draw_push` and `hw_vertex` (40 bytes, none), CPU/GPU
-timing at frame granularity (a local `vkQueueWaitIdle` after every `vkQueueSubmit`: the pair still differs, 22 frames).
-Several layouts give different counts (0, 5 and 22 frames), so it follows the layout, not one object.
-
-Not tested: the dispatches in `prepare_vulkan` (ui_upscale.c): the entries of one level are dispatched with no barrier
-between them (each writes its own rectangle and the next level waits on a barrier, so a hazard is unlikely but not shown
-absent); intra-frame hazards that a per-frame wait cannot remove; the driver's rasterization of the sheared glyph quads
-(coverage at exact pixel edges); the other draw paths (native lists, post effects, emissive and material uploads), which
-were not hashed. Next step: hash those too, and compare a GPU capture
-(RenderDoc) of the pair at frame 32.
+Not tested: the dispatches in `prepare_vulkan` (`ui_upscale.c`; the entries of one level run with no barrier
+between them), the driver's rasterization of the sheared glyph quads, and the other draw paths (native lists,
+post effects, emissive and material uploads), which were not hashed. Next step: compare a GPU capture of the
+pair.
