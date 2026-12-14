@@ -5,6 +5,11 @@ const psx = common.psx;
 const v = @import("views_44F14");
 const c = @import("c_44F14");
 
+/// The vector's x and y as the one word the pan routine takes (`*(int*)&soundPosition`): x low, y high.
+fn soundPositionXy(p: *const v.SVECTOR) c_int {
+    return @bitCast([2]i16{ p.vx, p.vy });
+}
+
 /// orig: vs_audio_playActorModelSound (pc/src/game/BATTLE/BATTLE.PRG/44F14.c)
 /// Plays sound `kind` at the record's position: panned, with the actor's sound overrides applied.
 pub fn vs_audio_playActorModelSound(arg0: ?*v.vs_actors_ModelInstance, arg1: c_int) callconv(.c) void {
@@ -21,12 +26,20 @@ pub fn vs_audio_playActorModelSound(arg0: ?*v.vs_actors_ModelInstance, arg1: c_i
         sp0 = 0x80;
         sp1 = 0;
     } else {
-        // The int at byte 8 of unk0: `(int*)&nQuads + 1`.
-        if ((psx.fieldAt(c_int, &actor.instance, 8).* & 0x3F9F00) != 0x8000) {
+        // The original tested the bits word at byte 8 against 0x3F9F00 == 0x8000: soundEnabled set and the animation, culled and
+        // movement states and the motion lock clear.
+        const inst = &actor.instance;
+        if (psx.getBits(inst, "actionAnimationState") != 0 or
+            psx.getBits(inst, "isCulled") != 0 or
+            psx.getBits(inst, "soundEnabled") == 0 or
+            psx.getBits(inst, "movementMode") != 0 or
+            psx.getBits(inst, "locomotionState") != 0 or
+            psx.getBits(inst, "motionLocked") != 0)
+        {
             _ = c.vs_actors_targetPoint(@as(c_int, rec.slot), 0xFF, @ptrCast(&actor.soundPosition), 0);
         }
 
-        const temp = c.vs_main_computeSfxPan(psx.fieldAt(c_int, &actor.soundPosition, 0).*, @as(c_int, actor.soundPosition.vz));
+        const temp = c.vs_main_computeSfxPan(soundPositionXy(&actor.soundPosition), @as(c_int, actor.soundPosition.vz));
         sp0 = temp >> 16;
         if (actor.actorSoundOverride.sfxOverride.pan != 0) {
             sp0 = @as(c_int, actor.actorSoundOverride.sfxOverride.pan);
@@ -40,8 +53,10 @@ pub fn vs_audio_playActorModelSound(arg0: ?*v.vs_actors_ModelInstance, arg1: c_i
 
     if (sp1 == 0) return;
 
-    const akao_raw: *align(4) anyopaque = @ptrFromInt(@intFromPtr(psx.get(rec.model).?) +% psx.get(rec.model).?.akaoOffset);
-    const akao: [*c]c_uint = @ptrCast(akao_raw);
+    // The model's sound bank: akaoOffset bytes from the model's own address, as the file stores it.
+    const model = psx.get(rec.model).?;
+    const model_bytes: [*]align(4) u8 = @ptrCast(model);
+    const akao: [*c]c_uint = @ptrCast(@alignCast(model_bytes + model.akaoOffset));
 
     if (kind == 8) {
         _ = c.vs_audio_playRandomActorImpactSound(@ptrCast(akao), sp0, sp1);

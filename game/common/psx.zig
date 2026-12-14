@@ -184,14 +184,8 @@ pub fn absent(comptime T: type, comptime site: std.builtin.SourceLocation) *T {
     return @constCast(&Storage.object);
 }
 
-/// `(T*)((char*)field + off)`: a view at an offset from a named field of a pointer-free struct, for words that
-/// span or overlay its members (a bitfield run, a table inside an array). The anchor moves with a layout change.
-pub inline fn fieldAt(comptime T: type, field: anytype, off: isize) *align(1) T {
-    return @ptrFromInt(@intFromPtr(field) +% @as(usize, @bitCast(off)));
-}
-
 /// A word of a bitfield group (`_bits_*`): a T at byte `off` of the group, bounds-checked against the group's bytes at
-/// compile time (a read past the group is an error, which `fieldAt` accepted silently).
+/// compile time (a read past the group is an error, which a raw byte offset accepted silently).
 pub inline fn bitsAt(comptime T: type, group: anytype, comptime off: usize) *align(1) T {
     const A = @typeInfo(@TypeOf(group)).pointer.child;
     comptime {

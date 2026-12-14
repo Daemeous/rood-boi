@@ -81,9 +81,9 @@ next to the PS1 one, or most of it is native), **native**.
 | T10 | Overlays | Nothing directly | mostly native: overlay files are native modules; reload restarts their statics | small | T9 |
 | T11 | The build tied to the original binaries | Nothing directly | native: the build reads no original file (2026-12-06) | done | none |
 | T12 | A fixed game heap (original capacity), arenas and game stack at fixed addresses | Hard memory limit of the original | partly: no PS1 RAM; heap capacity and fixed default addresses remain | large | T17 |
-| T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | native: guest pointers 0; `byte_offset_access` 4 | small | none |
+| T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | native: guest pointers 0; `byte_offset_access` 0 | none | none |
 | T14 | The 1 KB scratchpad as shared memory | Nothing directly | native | done | none |
-| T15 | Globals at PS1 addresses; address-named code; raw memory in Zig | Nothing directly | partly: PS1 addresses 0; `unnamed_symbol` 699, `zig_raw_memory` 7 | medium | none |
+| T15 | Globals at PS1 addresses; address-named code; raw memory in Zig | Nothing directly | partly: PS1 addresses 0; `unnamed_symbol` 699, `zig_raw_memory` 0 | medium | none |
 | T16 | The SDK/BIOS layer | Nothing directly | partly: only the sound driver's library and timer calls are left (`sdk_bios_entry` 50) | medium | T18 |
 | T17 | Save states, rewind and tools depend on the memory layout | Save states valid for one build only | partly: regions by name, most states resume without the saved stack | large | T12 |
 | T18 | Sound: chip registers and a software SPU | The original's instruments and reverb | partly (native sample banks, WAV instrument overrides; deferred to the end) | large | none |
@@ -351,11 +351,9 @@ on a 64-bit build.
 files, checked by `PSX_ASSERT_SIZE` / `PSX_ASSERT_OFFSET` (`pc/src/psx_types.h`, `psx_sdk_layout.c`). Saves no longer
 use the PS1 layout (T22).
 
-**Status.** Native. `guest_pointer_field` 0, `guest_pointer_access` 0, `address_as_integer` 0, `byte_offset_access` 4 (the
-`PSX_OFFSET` macro's definition and three `psx.fieldAt` reads in the Zig sound helpers `vs_audio_playActorModelSound.zig`
-and `vs_audio_playActorSoundPair.zig`).
+**Status.** Native. `guest_pointer_field` 0, `guest_pointer_access` 0, `address_as_integer` 0, `byte_offset_access` 0.
 
-**To replace.** Small: the last offset reads.
+**To replace.** Nothing.
 
 ## T14. The scratchpad as shared game memory
 
@@ -370,17 +368,16 @@ the map menu, the screen warp, the targeting sphere, and the movement, navigatio
 **What it is.** No global is placed at a PS1 address any more: the last build's import list
 (`pc/build/boot64/lp64_imports.json`, 910 data imports) has 0 pinned and `imports.ld` is empty. What is left is naming:
 `unnamed_symbol` 699 (`D_80xxxxxx` / `func_80xxxxxx` names; most in `MENU/MENUD.PRG/234.c` 65, `EFFECT/EFFPURGE.BIN/0.c` 62,
-`game/battle/root.zig` 44, `BATTLE.PRG/146C.c` 30), `unnamed_field` 1 (a message string in `pc/src/lua/lua_api_hud.cpp`),
-and Zig that reaches memory by raw address or offset, `zig_raw_memory` 7. Battle logic is Zig: 1827 `.zig` files under
+`game/battle/root.zig` 44, `BATTLE.PRG/146C.c` 30), `unnamed_field` 0, and Zig that
+reaches memory by raw address or offset, `zig_raw_memory` 0. Battle logic is Zig: 1827 `.zig` files under
 `game/`, 51 subsystems in `game/ownership.toml`, each function keyed by its PS1 address (a naming fact checked against
 the committed symbol table, not a runtime tie).
 
 **Player feels.** Nothing directly.
 
-**Status.** Partly native: addresses gone, names and a few raw accesses left. `ps1_address` 0, `ram_reference` 0.
+**Status.** Partly native: addresses gone, raw accesses gone, names left. `ps1_address` 0, `ram_reference` 0.
 
-**To replace.** Medium, mechanical: name by meaning (`pc/names/symbols.tsv`, `fields.tsv`), replace the raw accesses with
-typed ones.
+**To replace.** Medium, mechanical: name by meaning (`pc/names/symbols.tsv`, `fields.tsv`).
 
 ## T16. The SDK and BIOS layer
 

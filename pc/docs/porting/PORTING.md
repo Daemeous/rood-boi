@@ -73,7 +73,7 @@ whatever module a function lives in. Each file imports:
 
 | Module | What it gives | Source |
 |---|---|---|
-| `common` → `psx` | `get`, `put`, `conv`, `getBits`/`setBits`, `Global`/`GlobalMany`, `at`, `cptr`, `fieldAt`/`bitsAt`, `absent`, `weak` | `game/common/psx.zig` |
+| `common` → `psx` | `get`, `put`, `conv`, `getBits`/`setBits`, `Global`/`GlobalMany`, `at`, `cptr`, `bitsAt`, `absent`, `weak` | `game/common/psx.zig` |
 | `common` → `route` | `exportAll`: each owned function exported under its original name | `game/common/route.zig` |
 | `c` | translate-c of the unit's own declarations: every prototype, typedef and enum constant **that unit** was compiled with, its block-scope `extern`s included; its data definitions become `extern` declarations (translate-c would export a second definition) | `pc/tools/zig_c.py`, one per unit (`c_146C`) |
 | `views` | struct layouts, bitfield tables and global accessors `v.g.<name>()` (readable names, §16) from the unit object's DWARF, per target, for the types and globals listed in the subsystem's `views` manifest in `ownership.toml` | `pc/tools/zig_views.py`, one per unit (`views_146C`) |
@@ -354,7 +354,7 @@ add a guard the C lacks (that hides a crash), and do not drop one. A site that
 |---|---|
 | `p + k`, `p[k]` with `k >= 0` known | `@as([*]T, @ptrCast(p)) + @as(usize, @intCast(k))` (keep `p`'s alignment: `[*]align(1) T` from an `align(1)` pointer) |
 | `p[k]` with a signed `k` (may be negative) | `psx.at(p, k).*` |
-| `(char*)p + off` | `psx.fieldAt(T, field, off)` or `psx.bitsAt(T, group, off)` → `*align(1) T` |
+| `(char*)p + off` | a named field of the struct; a word of a bitfield group: `psx.bitsAt(T, group, off)` → `*align(1) T`; a view at an offset from a header: a typed pointer through `[*]u8` |
 | `p - q` (elements) | `@divExact(@as(isize, @bitCast(@intFromPtr(p) -% @intFromPtr(q))), @sizeOf(T))` (traps on a non-multiple, which is UB in C: intended) |
 | `p++` on a pointer field | `psx.put(&f, psx.at(psx.get(f).?, 1))` |
 
@@ -1002,7 +1002,7 @@ For every ported function, against the `.i` and the object:
    with its one-line reason? `~` and `-` on widened operands? Negative
    constants against unsigned operands written as C converts them?
 5. Pointer fields through `psx.get`/`psx.put`; byte offsets through
-   `psx.fieldAt`/`psx.bitsAt` with `align(1)`; no new or missing null guard?
+   `psx.bitsAt` with `align(1)`; no new or missing null guard?
 6. Globals through `v.g`/`psx.Global`; no statics; statics of the C still in
    C?
 7. Bitfields through `getBits`/`setBits`, widths and signedness right?

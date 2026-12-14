@@ -1889,7 +1889,7 @@ int api_layer(lua_State* L)
     } else if (!lua_isnoneornil(L, 1)) {
         lua_Integer v = luaL_checkinteger(L, 1);
         if (v < -64 || v > 64 || v % 4)
-            return luaL_error(L, "%s: a slot is -64..64 bytes from vs_scratch.unk4, a multiple of 4", fn);
+            return luaL_error(L, "%s: a slot is -64..64 bytes from vs_scratch.depthOt, a multiple of 4", fn);
         layer = (int)v;
     }
     need_classic(L, fn);

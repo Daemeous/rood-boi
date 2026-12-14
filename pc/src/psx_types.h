@@ -74,7 +74,6 @@ typedef unsigned long psx_ulong;
 #define PSX_ASSERT_SIZE(T, n) extern int psx_assert_unused_
 #define PSX_ASSERT_OFFSET(T, field, n) extern int psx_assert_unused_
 #define PSX_SIZE(T, n) (n)
-#define PSX_OFFSET(T, field, n) (n)
 
 #endif
 

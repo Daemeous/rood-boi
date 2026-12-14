@@ -25,7 +25,7 @@ pub fn vs_audio_playActorSoundPair(arg0: ?*v.D_800F4538_t, arg1: c_int, arg2: c_
         }
 
         const temp_v0: c_int = c.vs_main_computeSfxPan(
-            psx.fieldAt(c_int, &temp.soundPosition, 0).*,
+            @as(c_int, @bitCast([2]i16{ temp.soundPosition.vx, temp.soundPosition.vy })),
             @as(c_int, temp.soundPosition.vz),
         );
         sp10[0] = temp_v0 >> 16;
