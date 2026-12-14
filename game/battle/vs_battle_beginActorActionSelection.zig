@@ -33,7 +33,11 @@ pub fn vs_battle_beginActorActionSelection(arg0: c_int, arg1: c_ushort) callconv
 
     if (v.g.vs_battle_actionState().*.?.isPlayerAction != 0) {
         c.vs_battle_initializeSphereState();
-        c.vs_render_transformRoomPalettes(0xD, 4, -4, -4, 0);
+        c.pc_battle_targets_begin(@as(c_int, arg1)); // ROOD_PC: the action a plugin's list reports (rood.battle)
+        // ROOD_PC: the hidden selection (pc/src/battle_targeting.c) does not dim the room for its screen.
+        if (c.pc_battle_targets_hidden() == 0) {
+            c.vs_render_transformRoomPalettes(0xD, 4, -4, -4, 0);
+        }
     }
 
     c.vs_actors_freezeAllActorAnimations();

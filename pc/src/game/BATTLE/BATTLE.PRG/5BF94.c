@@ -1261,6 +1261,12 @@ void (*vs_render_gimLayerDrawRoutines[4])(gim_t*, int, u_long*) = { vs_render_dr
 #endif
 
 /* Declared for the Zig's c module (the C bodies that declared them are gone). */
+/* pc/src/battle_targeting.c: the target list's plugin hooks (rood.battle), vs_battle_updateTargetSelectionMenu's. */
+extern int pc_battle_targets_hidden(void);
+extern int pc_battle_targets_opened(void);
+extern int pc_battle_targets_take_select(void);
+extern int pc_battle_targets_take_attack(void);
+extern void pc_battle_targets_closed(void);
 extern void pc_unimplemented(const char*);
 extern void pc_opening_image_ready(int);
 extern void pc_charge_skip_name(int now);

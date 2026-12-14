@@ -14,7 +14,8 @@ stays vanilla. The shipped plugins in `pc/plugins`:
 - `rood.material_review` (on) is the Material review window in Lua, replacing the C++ one while on; `rood.materials`
   (off) is Window > Materials in Lua, replacing the C++ one while on; `rood.material_graph` (on) is Window > Material
   graph.
-- `rood.crafting` and `rood.storage` (optional, off) change gameplay, so the player turns them on in Options > Plugins.
+- `rood.crafting`, `rood.storage` and `rood.targeting` (optional, off) change gameplay, so the player turns them on in
+  Options > Plugins.
 - `rood.dev_example` and `rood.example` (off) are a developer tool window in Lua ("Developer tool windows") and the
   layout of a plugin.
 
@@ -201,7 +202,7 @@ checks are not a defense against another process racing filesystem changes.
 | `rood.log/warn/error(...)` | to the log and the console |
 | `rood.version`, `rood.api_version` | |
 | `rood.plugin` | `id, name, version, dir, data_dir, shipped, capabilities, granted, missing, elevated` |
-| `rood.on(event, fn) -> handle`, `rood.off(handle)`, `rood.emit(event, payload) -> count` | `fn(payload, sender)`: sender is the emitting plugin's id (nil for the core's events), since a plugin may emit in another's namespace (a request); plugins emit namespaced events (`my.plugin/changed`); core events: `tick {vsync, game_time}`, `frame {dt, real_time}`, `plugin.loaded/unloaded {id}`, `registry.changed {kind, id, action}`, `unload` (to the plugin itself), `input.action {name, device}` (a port action's button pressed, whatever captures the input: `photo`, bind_key_photo F12 / bind_pad_photo back+dpup; device `keyboard` or `pad`), `plugin.recovered {reason, by}` (to a plugin loaded again after a fault disable), `photo.released {what, reason}` (to its owner: below) |
+| `rood.on(event, fn) -> handle`, `rood.off(handle)`, `rood.emit(event, payload) -> count` | `fn(payload, sender)`: sender is the emitting plugin's id (nil for the core's events), since a plugin may emit in another's namespace (a request); plugins emit namespaced events (`my.plugin/changed`); core events: `tick {vsync, game_time}`, `frame {dt, real_time}`, `plugin.loaded/unloaded {id}`, `registry.changed {kind, id, action}`, `unload` (to the plugin itself), `battle.targets {count, action, hidden, direct}` (the battle's target list is ready: "Battle targeting"), `input.action {name, device}` (a port action's button pressed, whatever captures the input: `photo`, bind_key_photo F12 / bind_pad_photo back+dpup; device `keyboard` or `pad`), `plugin.recovered {reason, by}` (to a plugin loaded again after a fault disable), `photo.released {what, reason}` (to its owner: below) |
 | `rood.timer.after/every(seconds, fn[, {clock = "real"}]) -> id`, `rood.timer.cancel(id)` | game time by default (stops while paused) |
 | `rood.clock.game()`, `rood.clock.real()` | seconds |
 | `rood.registry.register(kind, id, data[, {after, before, group}])`, `get`, `list(kind[, {group}])`, `remove`, `kinds()` | ids in the plugin's namespace (`<plugin id>/<name>`); `after`/`before`: ids or `group:<name>` |
@@ -211,6 +212,7 @@ checks are not a defense against another process racing filesystem changes.
 | `rood.menu.page{...}`, `action`, `remove`, `pages`, `rows`, `actions`, `generation` | the Option screens' pages (below) |
 | `rood.game.pause/resume/paused`, `rood.camera`, `rood.post`, `rood.ui`, `rood.capture`, `rood.input` | the photo mode foundation (below), each with its grant |
 | `rood.imgui`, `rood.dev.window/window_open/remove_window/rpc` | developer tool windows (below), the dev.tools grant |
+| `rood.battle.targets/state/select/attack/begin_attack/action_mode` | the battle's target list ("Battle targeting", below) |
 
 ## HUD: claims and drawing
 
@@ -1655,6 +1657,40 @@ question), the three registrations above with the words in a table (`M.words`, h
 player turns it on, in Options > Plugins (below) or `lua enable`, the Lua console's table, `plugin_enabled rood.storage 1` in `settings.cfg`; the large
 container itself (999 per category) is stock. The old setting `qol_storage_anywhere` is gone: a settings file that has it on enables
 the plugin on load (unless it also says `plugin_enabled rood.storage` itself), and the key is dropped when the file is next saved.
+
+### rood.targeting (shipped, off)
+
+`pc/plugins/rood.targeting`: three switches on its Option page (Targeting), each on its own, on `rood.battle` below.
+**Facing target**: the target screen opens on the enemy nearest Ashley's facing (the smallest turn inside the cone,
+the nearer on a tie; nothing in the cone: the nearest of all; hostile actors first). **Best body part**: on that enemy
+(or, facing off, on the enemy the game's cursor is on) the part with the highest hit chance, list order on a tie.
+**Action mode** (off by default): with the weapon drawn a tap of Circle attacks the faced enemy at its best part with no
+target screen; held for the hold time it opens the usual screen (preselected by the other two switches); sheathed,
+Circle draws as before. The attack is the game's normal attack: chains, defence, range and hit chance are the game's.
+The cone (60 degrees either side) and the hold time (0.33 s) are settings on the same page, the rules plain Lua
+(`rules.lua`, tested in `tests/`). Gameplay-changing, so off until the player turns it on (Options > Plugins).
+
+## Battle targeting
+
+`rood.battle` (`pc/src/lua/lua_api_battle.cpp`; the game's side `pc/src/battle_targeting.c`; design
+`pc/docs/plans/2026-12-14-targeting-plugin-design.md`): the battle's target list for any plugin. The game builds the
+list (the collectors, `vs_battle_setSphereTargets`) and judges range, hit chance and the attack; a plugin reads the list
+and highlights or confirms an entry through the menu's own steps (`vs_battle_updateTargetSelectionMenu`), so what it
+can do is what the d-pad and Circle can. Valid while a list is open (the target screen, or the hidden selection).
+
+| | |
+|---|---|
+| `rood.battle.targets()` | nil while no list is open, else the game's entries in list order: `{index, actor, limb, hit, angle, distance, enemy}`; `index` 1-based; `actor` the actor slot (nil: not an actor, a chest); `limb` the body part (nil: the body); `hit` the percentage the screen shows; `angle` the signed turn from Ashley's facing to the entry's actor (a chest: its tile), degrees; `distance` from Ashley to that point on the floor, world units; `enemy` a hostile actor (allegiance 4) |
+| `rood.battle.state()` | nil, or `{count, action, hidden, selected, direct}`: the action's index (1 the weapon's attack), whether the screen is hidden, the highlighted entry, whether this is the action's first (direct) list |
+| `rood.battle.select(i)` | highlights entry `i` as the d-pad would (no sound); asked during the event it is where the cursor starts -> bool |
+| `rood.battle.attack(i)` | confirms with entry `i` as Circle would, through the game's commit -> bool |
+| `rood.battle.begin_attack()` | starts the weapon attack's selection with its screen hidden at the field's next free frame (the attack's own conditions: weapon drawn, Ashley ready; else nothing) -> bool, asked. The event follows with `hidden = true`; given no `attack` during it the selection is cancelled as Cross would |
+| `rood.battle.action_mode{hold = s}` / `(false)` / `()` | action mode on: in the field, weapon drawn, Circle is held back; let go before `hold` seconds (the game's own held count) it starts the hidden selection, held to `hold` it opens the usual screen. One plugin owns it (another's call raises); off when that plugin unloads. No argument: `{on, hold, owner}` |
+| event `battle.targets {count, action, hidden, direct}` | a list is ready: the screen's first step (before its rows are made, so a `select` is the cursor's start), or the hidden selection's. Raised inside the battle's frame |
+
+The hidden selection is the game's own with three things left out: the room's dim, the sphere and the menu's rows and
+box. It closes at its first step with the plugin's entry (the game's commit, the normal attack) or none (the game's
+cancel). RPC `battle_targets` reports the list and the counts (tests: `pc/tests/targeting_smoke.py`).
 
 ## The REPL
 

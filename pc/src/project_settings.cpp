@@ -312,6 +312,10 @@ float pc_qol_skip_charging_hold_mine = 0.0f, pc_qol_skip_charging_hold_enemy = 0
  * Circle interacts and sheathes. Off by default; button_roles.c exchanges the
  * two buttons in the pad word where the game's context calls for it. */
 int pc_qol_confirm_cross, pc_qol_field_cross_attack;
+/* shortcut_menu: the L2 shortcut menu held open (0, the game's own) or tapped open and closed (1: it opens on
+ * L2's press and closes on the next one, on a chosen shortcut or on Cross with nothing on its slot;
+ * battle_exec.zig field modes 1 and 6). An accessibility option. */
+int pc_shortcut_menu;
 /* Fast travel (fast_travel.h, pc/docs/Fast_Travel.md): qol_fast_travel offers
  * the game's Teleportation from the first Circle of Magic once the prologue is
  * over (on by default; the game's own unlock always applies); while it is
@@ -763,6 +767,7 @@ const Entry entries[] = {
     F("info_box_body_dy", pc_info_box_body_dy),         /* the text's first line from the same top */
     I("qol_confirm_cross", pc_qol_confirm_cross),
     I("qol_field_cross_attack", pc_qol_field_cross_attack),
+    I("shortcut_menu", pc_shortcut_menu),
     /* Gameplay. */
     I("qol_weapon_slots", pc_qol_weapon_slots),
     I("container_capacity", pc_container_capacity), /* the storage container: items per category, 1..999 */

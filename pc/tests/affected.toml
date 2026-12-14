@@ -517,6 +517,14 @@ suites = ["tunables_smoke", "skip_charging_smoke", "charge_skip_soak", "soak", "
           "snapshot_equivalence", "facing_cutaway_smoke", "camera_stick_smoke", "ending_smoke", "weapon_slots_smoke",
           "hud_bench_smoke", "classic_parity", "classic_hud_smoke"]
 
+# ---- battle targeting: the hooks (rood.battle), the rood.targeting plugin, the L2 shortcut menu's tap option ----
+[[rule]]
+paths = ["pc/src/battle_targeting.*", "pc/src/lua/lua_api_battle.cpp", "pc/plugins/rood.targeting/**",
+         "game/battle/battle_exec.zig", "game/battle/vs_battle_updateTargetSelectionMenu.zig",
+         "game/battle/vs_battle_beginActorActionSelection.zig", "pc/tests/targeting_smoke.py"]
+suites = ["targeting_smoke", "lua_smoke", "plugins_page_smoke", "button_roles_smoke", "weapon_slots_smoke",
+          "sphere_present_smoke"]
+
 # ---- the lint's baseline ----
 [[rule]]
 paths = ["pc/tools/ps1_address_baseline.json"]

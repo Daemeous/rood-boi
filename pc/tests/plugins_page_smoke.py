@@ -6,7 +6,7 @@ taking effect at once, saved as plugin_enabled in settings.cfg.
     python3 pc/tests/plugins_page_smoke.py [--card CARD] [--out DIR]
 
 From a copy of the card (skipped without one), the save room, the classic menus, ROOD_SETTINGS on a fresh file:
-  - the Option list has the Plugins page; its rows are the optional plugins (rood.storage, Storage extras) and none of the core ones
+  - the Option list has the Plugins page; its rows are the optional plugins (rood.storage, Storage extras; Crafting; Targeting) and none of the core ones
   - rood.storage off: MENU3's misc action menu ends at Sort (Down from it wraps to Use)
   - Circle on its row: On, the plugin loaded without a restart, settings.cfg says plugin_enabled rood.storage 1; the Items action menu
     now has Send to storage after Sort (Down from Sort lands on it)
@@ -31,6 +31,7 @@ OPTION_COMMAND = 7
 VANILLA_ROWS = 9
 ROW = "plugin:rood.options/on_rood_storage"
 CRAFTING_ROW = "plugin:rood.options/on_rood_crafting"
+TARGETING_ROW = "plugin:rood.options/on_rood_targeting"
 
 
 class Timeout(Exception):
@@ -137,6 +138,9 @@ def main():
         crafting = [r for r in o["rows"] if r["id"] == CRAFTING_ROW]
         check(len(crafting) == 1 and crafting[0]["value"].lower() == "off",
               f"crafting_listed: Options > Plugins lists Crafting, off ({crafting})")
+        targeting = [r for r in o["rows"] if r["id"] == TARGETING_ROW]
+        check(len(targeting) == 1 and targeting[0]["value"].lower() == "off",
+              f"targeting_listed: Options > Plugins lists Targeting, off ({targeting})")
         if args.out:
             game.run(20)
             game.present_screenshot(out / "plugins-page-off.png")

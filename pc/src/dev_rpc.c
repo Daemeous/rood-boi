@@ -621,6 +621,7 @@ extern int pc_qol_weapon_slots; /* project_settings.cpp */
 extern int pc_qol_map_invert, pc_qol_fp_invert_y, pc_qol_map_controls; /* project_settings.cpp */
 extern int pc_qol_confirm_cross, pc_qol_field_cross_attack; /* project_settings.cpp */
 extern void pc_button_roles_json(char* out) __attribute__((weak)); /* button_roles.c */
+extern int pc_battle_targets_json(char* out, int size) __attribute__((weak)); /* battle_targeting.c */
 extern void pc_button_roles_symbol_exceptions(int on) __attribute__((weak));
 extern void pc_weapon_slots_json(char* out, unsigned size) __attribute__((weak)); /* weapon_slots.c */
 extern int pc_ui_menus; /* project_settings.cpp */
@@ -1846,6 +1847,17 @@ static void handle_method(int fd, const char* request)
         if (params && bool_value(member(params, "symbol_exceptions"), &flag))
             pc_button_roles_symbol_exceptions(flag);
         pc_button_roles_json(result);
+        reply(fd, id, result);
+    } else if (!strcmp(method, "battle_targets")) {
+        /* The battle's target list and its plugin hooks (battle_targeting.c, rood.battle): the list, action mode, counts. */
+        if (!pc_battle_targets_json) {
+            fail(fd, id, -32000, "battle_targets needs the battle build");
+            return;
+        }
+        if (pc_battle_targets_json(result, sizeof result) < 0) {
+            fail(fd, id, -32000, "battle_targets: the reply is too long");
+            return;
+        }
         reply(fd, id, result);
     } else if (!strcmp(method, "weapon_slots")) {
         /* The QoL weapon slots (weapon_slots.c): the option and the state. */

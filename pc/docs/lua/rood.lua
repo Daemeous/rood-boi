@@ -1151,3 +1151,56 @@ function rood.game.material_catalog() end
 ---Effective workshop recipe matrix cells and result fields by catalog field ID.
 ---@return table<string, integer>|nil
 function rood.game.workshop_catalog() end
+
+-- ---------------------------------------------------------------- rood.battle (Extensions.md "Battle targeting")
+
+---An entry of the game's target list (the game decides what is listed and its hit chance).
+---@class rood.BattleTarget
+---@field index integer 1-based, the list's order
+---@field actor? integer the actor slot (nil: not an actor, a chest)
+---@field limb? integer the body part (nil: the body)
+---@field hit integer the hit chance the screen shows, percent
+---@field angle number the signed turn from Ashley's facing to the entry's actor, degrees
+---@field distance integer from Ashley to that actor on the floor, world units
+---@field enemy boolean a hostile actor
+
+---@class rood.BattleState
+---@field count integer
+---@field action integer the action's index (1: the weapon's attack)
+---@field hidden boolean the selection runs without its screen (action mode)
+---@field selected? integer the highlighted entry
+---@field direct boolean the action's first list (the one the attack has)
+
+---@class rood.BattleActionMode
+---@field on boolean
+---@field hold number seconds Circle is held for the usual screen
+---@field owner? string the plugin that turned it on
+
+rood.battle = {}
+
+---The open target list (nil while none is).
+---@return rood.BattleTarget[]?
+function rood.battle.targets() end
+
+---@return rood.BattleState?
+function rood.battle.state() end
+
+---Highlight entry i, as the d-pad would.
+---@param i integer
+---@return boolean
+function rood.battle.select(i) end
+
+---Confirm with entry i, as Circle would.
+---@param i integer
+---@return boolean
+function rood.battle.attack(i) end
+
+---Start the weapon attack's selection with its screen hidden at the field's next free frame (event battle.targets with
+---hidden = true follows; no attack then: cancelled as Cross would).
+---@return boolean
+function rood.battle.begin_attack() end
+
+---{hold = seconds} turns action mode on (owned by this plugin, off when it unloads), false off; no argument: the state.
+---@param mode? {hold?: number} | false
+---@return boolean | rood.BattleActionMode
+function rood.battle.action_mode(mode) end

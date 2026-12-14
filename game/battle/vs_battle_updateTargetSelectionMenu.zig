@@ -65,6 +65,21 @@ fn putStatus(slot: usize, idx: c_int) void {
 fn finishMenu() c_int {
     _ = c.vs_battle_dismissTextBox(7);
     c.vs_battle_clearPrimarySphereVolume();
+    c.pc_battle_targets_closed();
+    return 1;
+}
+
+/// ROOD_PC: the hidden selection (rood.battle, pc/src/battle_targeting.c) closes at its first step, before any of the
+/// menu's pieces are made: with the plugin's entry (`pick` >= 0), else cancelled as ✕ would (no entry).
+fn closeHidden(target: [*c]u8, pick: c_int) c_int {
+    if (pick >= 0) {
+        battleState().selectedTarget = psx.conv(u8, pick);
+        target[0] = psx.conv(u8, pick);
+    } else {
+        target[0] = 0xFF;
+    }
+    c.vs_battle_clearPrimarySphereVolume();
+    c.pc_battle_targets_closed();
     return 1;
 }
 
@@ -97,6 +112,17 @@ fn caseNineteen(target: [*c]u8) void {
     }
     target[0] = battleState().selectedTarget;
     if ((pressed() & 0x20) != 0) {
+        c.vs_battle_dismissTargetSelectionRows();
+        v.g.vs_battle_targetSelectionStep().* = 20;
+        return;
+    }
+
+    // ROOD_PC: a plugin's confirm (rood.battle.attack: pc/src/battle_targeting.c) is ○'s, with its entry.
+    const asked = c.pc_battle_targets_take_attack();
+    if (asked >= 0) {
+        curSlot().selected = 0;
+        battleState().selectedTarget = psx.conv(u8, asked);
+        target[0] = battleState().selectedTarget;
         c.vs_battle_dismissTargetSelectionRows();
         v.g.vs_battle_targetSelectionStep().* = 20;
         return;
@@ -200,11 +226,18 @@ fn caseNineteen(target: [*c]u8) void {
         pos = tableC70(1, i);
     }
 
+    // ROOD_PC: a plugin's highlight (rood.battle.select) moves the cursor as the d-pad does, without its sound.
+    const picked = c.pc_battle_targets_take_select();
+    if (picked >= 0 and pos == prev) {
+        pos = picked;
+    }
     battleState().selectedTarget = psx.conv(u8, pos);
     curSlot().selected = 1;
     if (prev != @as(c_int, battleState().selectedTarget)) {
         curSlot().pulsePhase = 0;
-        c.vs_battle_playMenuChangeSfx();
+        if (picked < 0) {
+            c.vs_battle_playMenuChangeSfx();
+        }
         c.vs_battle_updateTargetSelectionHighlight(3);
     }
 
@@ -266,6 +299,17 @@ pub fn vs_battle_updateTargetSelectionMenu(target: [*c]u8) callconv(.c) c_int {
         return 0;
     }
     if (v.g.vs_battle_targetSelectionStep().* == 0) {
+        // ROOD_PC: the list is ready: plugins hear of it (rood.battle's event battle.targets); a highlight they ask
+        // here is the cursor's start, an attack is taken at the pad's step (19), and the hidden selection closes now
+        // (pc/src/battle_targeting.c).
+        const asked = c.pc_battle_targets_opened();
+        if (c.pc_battle_targets_hidden() != 0) {
+            return closeHidden(target, asked);
+        }
+        const picked = c.pc_battle_targets_take_select();
+        if (picked >= 0) {
+            battleState().selectedTarget = psx.conv(u8, picked);
+        }
         battleState().highlightTint = 0x808080;
         c.vs_battle_initInformationTextBox(0);
         c.vs_battle_updateTargetSelectionHighlight(2);

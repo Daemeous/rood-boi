@@ -53,6 +53,7 @@ M.pages = {
       "camera_stick_zoom", "camera_stick_invert_y", "camera_stick_zoom_speed", "camera_stick_collision",
       "camera_stick_r3_reset", "camera_stick_idle_reset", "camera_stick_keys", "reset_camera",
       "qol_fp_invert_y", "qol_map_invert", "qol_map_controls", "qol_confirm_cross", "qol_field_cross_attack",
+      "shortcut_menu",
       "analog_move", "analog_dead_zone", "analog_pace", "analog_run", "analog_curve", "analog_min_speed",
       "analog_anim_rate", "anim_blend", "analog_hysteresis", "cursor_autohide", "rumble_strength",
       "vibration",
@@ -124,7 +125,8 @@ function M.plugins_page()
   local list = optional_plugins()
   for _, p in ipairs(list) do
     local help = p.description ~= "" and p.description or "Turns " .. p.name .. " on or off."
-    rows[#rows + 1] = { define = slug(p.id), kind = "toggle", default = p.enabled, label = p.name,
+    -- (default off whatever the plugin is now: a define is fixed once made, and sync below gives the row its value)
+    rows[#rows + 1] = { define = slug(p.id), kind = "toggle", default = false, label = p.name,
       help = help .. " Takes effect at once." }
   end
   if #rows == 0 then rows[1] = { help = "No optional plugins are installed." } end

@@ -26,7 +26,7 @@ extern "C" {
 
 extern "C" {
 extern int pc_hw_active, pc_hw_interpolate, pc_hw_scale_setting, pc_gl_aspect, pc_view_mode, pc_ui_menus,
-    pc_gameplay_walls, pc_button_prompts, pc_qol_map_invert, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_qol_confirm_cross;
+    pc_gameplay_walls, pc_button_prompts, pc_qol_map_invert, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_qol_confirm_cross, pc_shortcut_menu;
 extern float pc_emissive, pc_qol_skip_charging_name, pc_qol_skip_charging_hold_mine, pc_qol_skip_charging_hold_enemy;
 extern int pc_dust, pc_present_pacing;
 int pc_vsync_get(void), pc_vsync_wanted(void);
@@ -119,7 +119,7 @@ static void pages()
     CHECK(find(I, "ui_outline_boost") == find(I, "ui_lines") + 1 && find(I, "ui_wire_width") == find(I, "ui_outline_boost") + 1
         && find(I, "ui_bubbles") == find(I, "ui_wire_width") + 1);
     CHECK(value(I, "ui_wire_width") == "1.5 px");
-    CHECK(pc_ui_settings_rows(C) == (game ? 30 : 29)); // with the six analog pace, curve, speed, stride, smoothing and hold rows, and the mouse cursor
+    CHECK(pc_ui_settings_rows(C) == (game ? 31 : 30)); // with the six analog pace, curve, speed, stride, smoothing and hold rows, the mouse cursor and the shortcut menu
     // the look inversions after the stick camera (qol_fp_invert_y, qol_map_invert)
     CHECK(find(C, "qol_fp_invert_y") == find(C, "reset_camera") + 1 && find(C, "qol_map_invert") == find(C, "reset_camera") + 2);
     CHECK(value(C, "qol_map_invert") == "Off" && change(C, "qol_map_invert", 1) == 1 && pc_qol_map_invert == 1);
@@ -134,6 +134,11 @@ static void pages()
         && find(C, "qol_field_cross_attack") == find(C, "qol_map_controls") + 2);
     CHECK(value(C, "qol_confirm_cross") == "Off" && change(C, "qol_confirm_cross", 1) == 1 && pc_qol_confirm_cross == 1);
     pc_qol_confirm_cross = 0;
+    // the L2 shortcut menu after them: Hold (0, the game's own) or Tap
+    CHECK(find(C, "shortcut_menu") == find(C, "qol_field_cross_attack") + 1);
+    CHECK(value(C, "shortcut_menu") == "Hold" && change(C, "shortcut_menu", 1) == 1 && pc_shortcut_menu == 1
+        && value(C, "shortcut_menu") == "Tap");
+    pc_shortcut_menu = 0;
     CHECK(pc_ui_settings_rows(B) == 24); // the 16 PS1 buttons, Travel, Unbind Travel, the 4 save state actions, Photo mode, Reset
     CHECK(find(B, "bind_travel") == find(B, "bind_reset") - 7 && row(B, "bind_travel").button == PC_BIND_TRAVEL
         && find(B, "bind_travel_clear") == find(B, "bind_travel") + 1);

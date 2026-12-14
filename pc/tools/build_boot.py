@@ -932,6 +932,7 @@ if battle:
         ("pc/src/studio.c", "studio"),
         ("pc/src/room_warp.c", "room_warp"),
         ("pc/src/action_driver.c", "action_driver"),
+        ("pc/src/battle_targeting.c", "battle_targeting"),
         ("pc/src/story_boot.c", "story_boot"),
         ("pc/src/fast_travel.c", "fast_travel"),
         ("pc/src/hud/hud_bridge.c", "hud_bridge"),

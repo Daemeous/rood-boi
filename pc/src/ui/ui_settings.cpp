@@ -55,6 +55,7 @@ extern int pc_analog_move, pc_analog_dead_zone, pc_analog_run, pc_rumble_strengt
     pc_analog_min_speed, pc_analog_anim_rate, pc_analog_hysteresis, pc_enemy_free_angle, pc_anim_blend; /* analog_move.c, boot_gamepad.c */
 extern int pc_qol_map_controls;                   /* project_settings.cpp; map_pad.h */
 extern int pc_qol_confirm_cross, pc_qol_field_cross_attack; /* project_settings.cpp; button_roles.c */
+extern int pc_shortcut_menu; /* project_settings.cpp; battle_exec.zig */
 extern int pc_ui_menus;          /* project_settings.cpp; ui_shell */
 extern int pc_ui_container_split; /* project_settings.cpp; container_bridge.c */
 extern float pc_ui_menu_opacity; /* project_settings.cpp; ui_theme.cpp theme() */
@@ -749,6 +750,11 @@ void build()
     c.push_back(toggle("qol_field_cross_attack", "Cross attacks",
         "In the field Cross draws the weapon and attacks; Circle interacts and sheathes.",
         &pc_qol_field_cross_attack));
+    static const char* const SHORTCUT_MENU[] = { "Hold", "Tap" };
+    c.push_back(choice("shortcut_menu", "Shortcut menu",
+        "Hold: the L2 shortcut menu shows while L2 is held. Tap: L2 opens it and it stays open; L2 again, a "
+        "shortcut, or Cross with nothing on its slot closes it.",
+        &pc_shortcut_menu, SHORTCUT_MENU, 2));
     c.push_back(toggle("analog_move", "Analog movement",
         "Ashley walks and runs at any angle by the left stick instead of the D-pad's eight directions. Off: the "
         "original. The D-pad and the keyboard always work as before.",

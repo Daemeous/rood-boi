@@ -78,6 +78,7 @@ const Phase = enum(c_int) {
 const battlePhase = psx.Global(c_int, "vs_battle_execPhase");
 const fieldsRemaining = psx.Global(c_int, "vs_battle_fieldsRemaining");
 const roomFadeBuffers = psx.Global(c_int, "vs_field_unloadFadeBuffers");
+const shortcutMenuSetting = psx.Global(c_int, "pc_shortcut_menu"); // ROOD_PC: setting shortcut_menu (0 hold, 1 tap)
 const skipCameraUpdate = psx.Global(c_int, "vs_battle_skipCameraUpdate");
 const lastActorPlacement = psx.Global(v.func_8006EBF8_t, "vs_battle_lastActorPlacement");
 extern fn vs_boot_stepAshleyEquipment() c_int;
@@ -88,6 +89,29 @@ extern fn pc_story_room_load_step() c_int;
 
 fn setPhase(phase: Phase) void {
     battlePhase.ptr().* = @intFromEnum(phase);
+}
+
+/// ROOD_PC: what pc_battle_attack_button asks of the frame (pc/src/battle_targeting.h PC_ATTACK_*; 3 holds ○ back).
+const attack_game: c_int = 0;
+const attack_screen: c_int = 1;
+const attack_hidden: c_int = 2;
+
+/// ROOD_PC: the L2 shortcut menu (setting shortcut_menu, project_settings.cpp): held, it opens while L2 is held (the
+/// game's own); tapped, it opens on L2's press.
+fn shortcutMenuOpens() bool {
+    if (shortcutMenuSetting.ptr().* != 0) {
+        return (buttonsPressed() & 1) != 0;
+    }
+    return (v.g.vs_main_buttonsPreviousState().* & 1) != 0;
+}
+
+/// ROOD_PC: the menu stays: held, while L2 is held (the game's own); tapped, until L2 is pressed again (a chosen shortcut
+/// and ✕ with nothing on its slot close it too).
+fn shortcutMenuStays() bool {
+    if (shortcutMenuSetting.ptr().* != 0) {
+        return (buttonsPressed() & 1) == 0;
+    }
+    return (v.g.vs_main_buttonsPreviousState().* & 1) != 0;
 }
 
 fn prepareFrame() bool {
@@ -119,6 +143,10 @@ fn prepareFrame() bool {
     const step = v.g.vs_battle_screenTransitionStep().*;
     if (step != 1 and step != 2 and step != 4) {
         skipCameraUpdate.ptr().* = 0;
+        // ROOD_PC: a ○ held for action mode (pc/src/battle_targeting.c) is the free field's only.
+        if (v.g.vs_battle_execMode().* != 1) {
+            c.pc_battle_attack_idle();
+        }
         mode: switch (v.g.vs_battle_execMode().*) {
             0 => {},
 
@@ -142,7 +170,7 @@ fn prepareFrame() bool {
                     break :mode;
                 }
                 if (characterStats().actionRecoveryTimer == 0 and (status & 0x4000) == 0 and
-                    v.g.vs_field_isMenuRequestQueued().* == 0 and (v.g.vs_main_buttonsPreviousState().* & 1) != 0)
+                    v.g.vs_field_isMenuRequestQueued().* == 0 and shortcutMenuOpens())
                 {
                     c.vs_field_beginShortcutMenu();
                     break :mode;
@@ -203,7 +231,21 @@ fn prepareFrame() bool {
                         c._initBattleCameraTransition();
                         break :mode;
                     }
-                    if ((buttonsPressed() & 0x20) != 0) {
+                    // ROOD_PC: a plugin's attack (rood.battle: pc/src/battle_targeting.c): begin_attack's, and ○'s tap
+                    // (the selection with its screen hidden) or hold (the usual screen) in action mode; a held ○ is
+                    // not the game's until then.
+                    const ready = characterWeaponDrawn() != 0 and characterStats().actionRecoveryTimer == 0 and
+                        (characterStats().statuses & 0x2000) == 0;
+                    const attack = c.pc_battle_attack_button(@intFromBool(ready));
+                    if (attack == attack_screen) {
+                        c.vs_main_playSfxDefault(0x7E, 9);
+                    }
+                    if (attack == attack_screen or attack == attack_hidden) {
+                        c.vs_battle_beginActorActionSelection(0, 1);
+                        skipCameraUpdate.ptr().* = 1;
+                        break :mode;
+                    }
+                    if (attack == attack_game and (buttonsPressed() & 0x20) != 0) {
                         if (characterWeaponDrawn() != 0) {
                             if (characterStats().actionRecoveryTimer == 0 and (characterStats().statuses & 0x2000) == 0) {
                                 c.vs_main_playSfxDefault(0x7E, 9);
@@ -297,7 +339,7 @@ fn prepareFrame() bool {
             },
 
             6 => {
-                if ((v.g.vs_main_buttonsPreviousState().* & 1) != 0) {
+                if (shortcutMenuStays()) {
                     c.vs_battle_showShortcutHud();
                     var shortcut: c_int = undefined;
                     if ((buttonsPressed() & 0x20) != 0) {
@@ -321,6 +363,9 @@ fn prepareFrame() bool {
                     }
                     if (c.vs_battle_validateShortcutSelection(shortcut) != 0) {
                         c.vs_field_beginBattleActionMenu(0, 0);
+                    } else if (shortcutMenuSetting.ptr().* != 0 and shortcut == 4) {
+                        // ROOD_PC: tapped open, ✕ with nothing on its slot closes the menu.
+                        c.vs_field_endShortcutMenu();
                     }
                 } else {
                     c.vs_field_endShortcutMenu();
@@ -490,7 +535,8 @@ fn prepareFrame() bool {
                     else => {},
                 }
                 if (v.g._cameraMode().* < 4) {
-                    if (v.g._cameraMode().* != 0) {
+                    // ROOD_PC: the hidden selection (pc/src/battle_targeting.c) draws no sphere.
+                    if (v.g._cameraMode().* != 0 and c.pc_battle_targets_hidden() == 0) {
                         c.vs_battle_drawSphere();
                     }
                 }

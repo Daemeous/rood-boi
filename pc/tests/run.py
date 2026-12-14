@@ -1117,6 +1117,12 @@ def suites(args, mode="egl"):
                  note="QoL button roles: Cross confirms (settings file, title and loading, menus, the modern "
                       "menus' tabs), Cross attacks in the field; each alone, both, neither; the ability lists")]
           if args.save.exists() else []),
+        *([Suite("targeting_smoke", [PY, str(TESTS / "targeting_smoke.py"), "--card", str(args.save)], 600,
+                 note="battle targeting (rood.battle, rood.targeting): targets() = the screen's list, facing + best "
+                      "part preselect and follow a turn, action mode's tap attacks the faced enemy's best part with no "
+                      "screen and a hold opens it, plugin off unchanged; the L2 shortcut menu held and tapped "
+                      "(Wine Cellar 9/18, two enemies placed by RPC)")]
+          if args.save.exists() else []),
         *([Suite("button_roles_symbols_smoke", [PY, str(TESTS / "button_roles_symbols_smoke.py"), "--card",
                        str(args.save)], 300,
                  note="QoL button roles: the game's own ○ / × sprites and text glyphs follow Cross confirms "

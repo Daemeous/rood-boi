@@ -2128,6 +2128,14 @@ extern void pc_room_warp_room_spawned(void);
 /* Declared for the Zig's c module (the C bodies that declared them are gone). */
 extern int pc_room_warp_poll(void);
 extern int pc_action_poll(void); /* pc/src/action_driver.c: the dev RPC action */
+/* pc/src/battle_targeting.c: a plugin's attack and action mode's ○ (rood.battle), the hidden selection. */
+extern int pc_battle_attack_button(int ready);
+extern void pc_battle_attack_idle(void);
+extern int pc_battle_targets_hidden(void);
+extern void pc_battle_targets_closed(void);
+extern void pc_battle_targets_begin(int action);
+/* project_settings.cpp: the L2 shortcut menu held (0) or tapped open and closed (1). */
+extern int pc_shortcut_menu;
 extern void pc_action_capture(const void* state, int kind, int mode, int menu);
 
 void vs_mpd_decode(vs_mpd_file* out, const void* file)
