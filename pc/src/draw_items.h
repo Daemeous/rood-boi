@@ -203,6 +203,9 @@ typedef struct {
     /* A ring's parameters (vs_effect_patch_ring): the points above are the ring built from them. With them the renderer keeps the ring as state
      * (centre, radii, heights, angles) and builds the points at the display's own instant, so a ring turning fast turns along its arc. */
     const struct pc_ring* ring;
+    /* A grid's parameters (vs_effect_patch_grid): the points above are the grid built from them. With them the renderer evaluates the waves at the
+     * display's own instant, so a wave keeps its height between game frames where blended points flattened it. */
+    const struct pc_grid* grid;
 } pc_patch;
 /* A ring of up to 5 rows of up to 16 columns, in the space `view` takes to the camera: the point of row r, column c is `centre` plus
  * (radius[r] cos(a), height[r], radius[r] sin(a)) for a = angle[c] + twist[r] (angles in 4096ths of a turn, unwrapped; the twist is a row's
@@ -212,6 +215,13 @@ typedef struct pc_ring {
     int radius[5], height[5], twist[5];
     int angle[16];
 } pc_ring;
+/* A grid of 9 x 9 points (grids.h), in the space `view` takes to the camera: the point of row r, column c is
+ * (x[c] + amplitude[0] sin(a), y, z[r] + amplitude[1] cos(b)) for a = phase[0] + r row_step[0] + c column_step[0] and b = phase[1] + r row_step[1] +
+ * c column_step[1] (angles in 4096ths of a turn; the base phases as the game keeps them, wrapping at 16 bits). */
+typedef struct pc_grid {
+    int x[9], z[9], y;
+    int amplitude[2], phase[2], row_step[2], column_step[2];
+} pc_grid;
 /* The native shape of a patch (effect_native.c): the cells as world-space polygons of an effects list, which `pc_effect_patch_native` fills (its entries in the order `order` names the cells in: the order the table draws them). */
 int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list, int* first);
 /* One patch as one item and one marker placed in the table `ot` (a game's: ot + the cell's slot; NULL: a frame of items alone); 0 when the frame is full. */

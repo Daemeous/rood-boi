@@ -47,7 +47,7 @@ int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     vs_effects_ParticleEmitterScratch* scratch = &pc_effect_scratch;
     vs_effects_ParticleDefinition* effect;
     MATRIX* matrix;
-    pc_item* prim;
+    pc_grid grid;
     alive = 1;
     state = arg0->state;
     battle = vs_effects_currentInstance;
@@ -130,6 +130,13 @@ int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             zSpacing += zAcceleration + scratch->forceMax.vy;
             zAcceleration += scratch->accelerationMax.vy;
         }
+        for (sample = 0; sample < 9; ++sample)
+            grid.x[sample] = x[sample], grid.z[sample] = z[sample];
+        grid.y = scratch->position.vy;
+        grid.amplitude[0] = scratch->baseDirection.vx, grid.amplitude[1] = scratch->baseDirection.vy;
+        grid.phase[0] = xPhase, grid.phase[1] = zPhase;
+        grid.row_step[0] = scratch->speedRange[0], grid.row_step[1] = scratch->speedRange[1];
+        grid.column_step[0] = scratch->directionJitter.vx, grid.column_step[1] = scratch->directionJitter.vy;
         for (row = 0; row < 9; ++row) {
             angleX = xPhase;
             angleZ = zPhase;
@@ -201,7 +208,7 @@ int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             }
             patch = (pc_patch) { 9, 9, 9, &screen[0][0], &depths[0][0], 0, 0, 1, &rowColor, ua, ub, va, vb,
                 state->tpage, state->clut, scratch->extent.vz, depthMode, vs_main_nearClip };
-            vs_effect_patch(&patch, &vertices[0][0], &view, state);
+            vs_effect_patch_grid(&patch, &vertices[0][0], &view, state, &grid);
         }
         ++state->age;
         if (state->lifetime) {

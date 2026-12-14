@@ -27,6 +27,11 @@ columns' angles. An in-between image draws it at the fractional tick: its bones'
 radius, the height) lerped, so a ring that turns fast turns along its arc and keeps its radius, where blended points went along the chord and
 shortened it (RPC prims `rings`; anim_trace: the ring instance's palettes as drawn).
 
+A grid's patch (grids.h: spells 58, 106, 114, 126 and 130 among Ashley's) is kept as the grid's state beside its points: its columns, rows, the waves'
+amplitudes and phases. Ashley's grids are flat (amplitude 0), so the check gives the cast's definitions a wave first. An in-between image evaluates the points at the blended phases, so a wave keeps its height between ticks where blended points went
+along the chord (RPC prims `grids`; anim_trace: the grid instances' palettes as drawn, flagged `wave`): the drawn points leave the chord, never by more
+than a wave's arc can (half the chord), and land on the ticks' points at t = 0 and 1.
+
 Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures stay in --out."""
 import argparse
 import pathlib
@@ -255,6 +260,65 @@ def main():
             check(worst_angle < 0.03 * max(widest, 0.1) + 0.01, f"the in-between ring has turned the fraction t of its two ticks' angle ({np.degrees(worst_angle):.2f} degrees off)")
             g.call("graphics", interpolate=False)
 
+        def waves(action_id):
+            """The grid's in-between palettes (anim_trace, instances flagged `wave`) are the waves at the blended phases. The cast's definitions are
+            given a wave (Ashley's grids are flat): an amplitude of 96 units across and along, and a phase step of 700 4096ths a tick and a column, the
+            same for both, so each point goes round a circle of radius 96 by 61.5 degrees a tick (plus the grid's own linear motion). The in-between
+            point is then off the chord between its ticks' points by exactly 96 (cos((t - 1/2) d) - cos(d / 2)) (13.5 units half way; blended points: 0)."""
+            path = out / "grid-trace.bin"
+            amplitude, step = 96, 700
+            g.call("settings", apply="effect_brightness 1")
+            g.call("graphics", interpolate=True, present_rate=0, present_pacing=1)
+            g.rewind()
+            g.run(20)
+            r.refill()
+            before = g.call("action")["started"]
+            grids = g.call("prims")["grids"]
+            g.call("action", id=action_id)
+            for _ in range(60):
+                g.run(2)
+                if g.call("action")["started"] > before:
+                    break
+            for _ in range(FRAMES * 2):
+                g.run(2)
+                if g.call("prims")["grids"] > grids + 2:
+                    break
+            # (vs_effects_ParticleDefinition: 204 bytes, vectorRanges at 52 (0: the waves' amplitude, 1: their phase step); block5Data: a count,
+            # then the definitions)
+            import struct
+            definitions = g.value("vs_effects_package->block5Data->count")
+            for k in range(min(definitions, 64)):
+                g.store_data("vs_effects_package->block5Data->count", struct.pack("<12h", *([amplitude] * 6 + [step] * 6)), offset=4 + 204 * k + 52)
+            g.run(8)
+            g.call("anim_trace", path=str(path), count=240, effects=True)
+            g.run(80)
+            for _ in range(240):
+                if g.call("anim_trace")["remaining"] == 0:
+                    break
+                g.run(1)
+            import anim_trace
+
+            d = step * 2 * np.pi / 4096
+            points, matched, instances, off = 0, 0, 0, 0.0
+            for frame in anim_trace.read(str(path)):
+                t = frame["t"]
+                for ins in frame["instances"]:
+                    if not ins["wave"] or not ins["has_prev"] or not ins["blended"]:
+                        continue
+                    instances += 1
+                    w, n, drawn = ins["prev"][:, 9:], ins["cur"][:, 9:], ins["drawn"][:, 9:]
+                    deviation = np.linalg.norm(drawn - (w + (n - w) * t), axis=1)
+                    expected = amplitude * (np.cos((t - 0.5) * d) - np.cos(d / 2))
+                    points += len(deviation)
+                    matched += int((np.abs(deviation - expected) < 2.0).sum())
+                    off = max(off, float(deviation.max()))
+            share = matched / max(points, 1)
+            print(f"      {instances} blended grid instances, {points} points; {matched} ({100 * share:.0f}%) off their chord by the wave's arc "
+                  f"(13.5 units half way), the farthest {off:.1f}", flush=True)
+            check(instances > 4, f"the grid's blended instances are in the trace ({instances})")
+            check(share > 0.8, f"the in-between grid is the waves at the blended phases, not the chord ({100 * share:.0f}% of the points on the arc)")
+            g.call("graphics", interpolate=False)
+
         # the cast, to the held moment
         g.rewind()
         g.run(20)
@@ -372,6 +436,8 @@ def main():
         check(away.sum() < base.sum() / 4, f"turned away from the cast the effect is gone ({int(away.sum())} pixels against {int(base.sum())})")
         if ringed:
             arc(args.spell)
+        if g.call("prims")["grids"] > 0:
+            waves(args.spell)
     finally:
         r.close()
     if failures:

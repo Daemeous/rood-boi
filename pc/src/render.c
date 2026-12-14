@@ -648,6 +648,7 @@ typedef struct {
     float blend_offset, blend_scale; /* render_instance's (scale 1 when 0) */
     float cut, cut_previous; /* render_instance's dithered share left out */
     int cut_ghost, blend_effect;
+    int wave; /* render_instance.wave: its index in the list's waves, -1 none */
 } list_instance;
 typedef struct {
     unsigned group, flags, traits;
@@ -682,6 +683,8 @@ typedef struct {
     int actor_vertex_count, actor_vertex_capacity;
     render_transform* transforms;
     int transform_count, transform_capacity;
+    render_wave* waves; /* the wave grids' states (render_instance.wave) */
+    int wave_count, wave_capacity;
     uint32_t* order; /* PS1 draw order: instance << 16 | polygon */
     int order_used, order_capacity;
     uint32_t* translucent; /* translucent sequence: instance << 16 | polygon */
@@ -751,6 +754,7 @@ static void begin_list(draw_list* list, uint32_t id, const render_camera* camera
     list->room_candidate_count = 0;
     list->shadow_candidate_count = 0;
     list->transform_count = 0;
+    list->wave_count = 0;
     list->actor_matrix_count = 0;
     list->actor_pose_count = 0;
     list->actor_vertex_count = 0;
@@ -1270,6 +1274,19 @@ static void list_add_instance(draw_list* list, const render_instance* instance, 
     in->blend_effect = instance->blend_effect;
     in->blend_scale = instance->blend_scale > 0 ? instance->blend_scale : 1.0f;
     in->carrier_list = 0;
+    in->wave = -1;
+    if (previous && instance->wave) {
+        if (list->wave_count == list->wave_capacity) {
+            int capacity = list->wave_capacity ? list->wave_capacity * 2 : 16;
+            render_wave* grown = realloc(list->waves, (size_t)capacity * sizeof *grown);
+            if (grown)
+                list->waves = grown, list->wave_capacity = capacity;
+        }
+        if (list->wave_count < list->wave_capacity) {
+            list->waves[list->wave_count] = *instance->wave;
+            in->wave = list->wave_count++;
+        }
+    }
     if (previous && list->rules.objects) {
         find_parents(palette, palette + bones, bones, in->parent);
         if (in->parent[0] == SKELETON_ROOT)
@@ -1419,6 +1436,32 @@ static int instance_jumps(const draw_list* list, const list_instance* in)
             jump = fmaxf(jump, fabsf(now[b].translation[k] - was[b].translation[k]));
     return jump > 512.0f;
 }
+/* A wave grid's points at blend t (render_wave): its parameters blended, the waves evaluated at their blended phases, the grid's transform
+ * blended as a bone is (a slerp of its rotation, a lerp of the rest). */
+static void wave_palette(const render_wave* w, int bones, float t, render_transform* out)
+{
+    static const uint8_t root = SKELETON_ROOT;
+    const render_wave_state *a = &w->was, *b = &w->now;
+    render_transform frame;
+    blend_skeleton(&a->transform, &b->transform, &root, 1, t, NULL, &frame);
+#define WAVE_LERP(f) (a->f + (b->f - a->f) * t)
+    const double turn = 6.283185307179586 / 4096.0;
+    float ax = WAVE_LERP(amplitude[0]), az = WAVE_LERP(amplitude[1]), y = WAVE_LERP(y);
+    float px = WAVE_LERP(phase[0]), pz = WAVE_LERP(phase[1]), rx = WAVE_LERP(row_step[0]), rz = WAVE_LERP(row_step[1]);
+    float cx = WAVE_LERP(column_step[0]), cz = WAVE_LERP(column_step[1]);
+    for (int i = 0; i < bones; i++) {
+        int r = w->row0 + i / w->cols, c = i % w->cols;
+        r = r > 8 ? 8 : r, c = c > 8 ? 8 : c; /* (a grid has 9 x 9 points) */
+        double p[3] = { WAVE_LERP(x[c]) + ax * sin((px + r * (double)rx + c * (double)cx) * turn), y,
+            WAVE_LERP(z[r]) + az * cos((pz + r * (double)rz + c * (double)cz) * turn) };
+        memset(&out[i], 0, sizeof out[i]);
+        for (int k = 0; k < 3; k++) {
+            out[i].rotation[k][k] = 1;
+            out[i].translation[k] = (float)(frame.rotation[k][0] * p[0] + frame.rotation[k][1] * p[1] + frame.rotation[k][2] * p[2]) + frame.translation[k];
+        }
+    }
+#undef WAVE_LERP
+}
 /* The palette to draw `in` with at blend t into `out`; returns 1 when it
  * was blended. A jump (teleport, respawn into the same slot) is not. */
 static int instance_palette(const draw_list* list, const list_instance* in, float t, render_transform* out)
@@ -1431,6 +1474,10 @@ static int instance_palette(const draw_list* list, const list_instance* in, floa
         return 0;
     }
     const render_transform* was = now + in->bones;
+    if (in->wave >= 0 && in->wave < list->wave_count) {
+        wave_palette(&list->waves[in->wave], in->bones, t, out);
+        return 1;
+    }
     if (pc_interp_skeleton) {
         /* the carrier's bone (was, now, blended at t) */
         render_transform carrier[3], palette[RENDER_MAX_BONES];
@@ -1995,10 +2042,10 @@ void render_anim_trace_present(unsigned vsync, int replayed, float t, const uint
             int blended = instance_palette(list, in, t, drawn);
             /* instance: mesh, owner, list id, list serial, index in list,
              * bones | has_previous << 8 | jumped << 9 | blended << 10 |
-             * blend << 12, carrier list id, carrier instance << 8 | bone */
+             * wave << 11 | blend << 12, carrier list id, carrier instance << 8 | bone */
             uint32_t head[8] = { in->mesh, in->owner, list->id, list->serial, (uint32_t)i,
                 (uint32_t)in->bones | (uint32_t)in->has_previous << 8 | (uint32_t)instance_jumps(list, in) << 9
-                    | (uint32_t)blended << 10 | (uint32_t)(in->blend & 7) << 12,
+                    | (uint32_t)blended << 10 | (uint32_t)(in->wave >= 0) << 11 | (uint32_t)(in->blend & 7) << 12,
                 in->carrier_list, (uint32_t)in->carrier_instance << 8 | in->carrier_bone };
             fwrite(head, sizeof head, 1, trace_file);
             const render_transform* now = &list->transforms[in->first];

@@ -230,6 +230,7 @@ static void photo_list_free(draw_list* list)
     free(list->room_candidates);
     free(list->instances);
     free(list->transforms);
+    free(list->waves);
     free(list->actor_matrices);
     free(list->actor_poses);
     free(list->actor_vertices);
@@ -286,6 +287,7 @@ static int render_photo_mark_from(const draw_list* source, uint32_t serial)
         dst->room_candidates = NULL;
         dst->instances = NULL;
         dst->transforms = NULL;
+        dst->waves = NULL;
         dst->actor_matrices = NULL;
         dst->actor_poses = NULL;
         dst->actor_vertices = NULL;
@@ -305,6 +307,7 @@ static int render_photo_mark_from(const draw_list* source, uint32_t serial)
         PHOTO_COPY(actor_poses, actor_pose_count, actor_pose_capacity)
         PHOTO_COPY(actor_vertices, actor_vertex_count, actor_vertex_capacity)
         PHOTO_COPY(transforms, transform_count, transform_capacity)
+        PHOTO_COPY(waves, wave_count, wave_capacity)
         PHOTO_COPY(order, order_used, order_capacity)
         PHOTO_COPY(translucent, translucent_used, translucent_capacity)
         PHOTO_COPY(translucent_flags, translucent_used, translucent_capacity)

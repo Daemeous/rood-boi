@@ -92,7 +92,7 @@ next to the PS1 one, or most of it is native), **native**.
 | T21 | Movies | The original video quality | mostly native: host decoder and presenter; the original clock kept | small | none |
 | T22 | Memory-card saves | Saves are JSON files with a room picture; no card step | native (cards only for import and export) | done | none |
 | T23 | Threading | As T1 | partly: game thread plus renderer and audio threads | part of T1 | T1 |
-| T24 | Effects, weather and the sky built as screen-space draw items | Effects, weather and the sky move with a free camera and between game frames, except the grid effects | partly: only `grids.h` left | medium | T4, T8 |
+| T24 | Effects, weather and the sky built as screen-space draw items | Effects and weather move with a free camera and between game frames; the sky dome turns with the game's view only | mostly native: the sky dome's view and each plugin's own particles and fades left | small | T4, T8 |
 
 ## T1. The game's loop blocks in `VSync`; the host runs inside it
 
@@ -523,26 +523,29 @@ compiles and some tool workers. The GPU runs two frames in flight on Vulkan.
 control points. Now: the sky, the weather's four kinds (sparkles, rain, snow, streaks) and the talk bubbles are native
 (one or two items each, the renderer builds the polygons, 2026-12-05); the weather's box follows a free camera; the
 effect plug-ins' rings, surfaces, trails, meshes and lines are world-space items of an effects list, and the rings and
-rotating surfaces are kept as state so they turn along their arcs between game frames (2026-12-11).
+rotating surfaces are kept as state so they turn along their arcs between game frames (2026-12-11). The grids
+(`grids.h`) are kept as state too: their columns, rows, wave amplitudes and phases, which the renderer evaluates at the
+display's instant (`render_wave`), so a wave keeps its height between game frames (2026-12-14).
 
-**Player feels.** Effects, weather and the sky move with a free camera and at the display's rate, except the grid effects.
+**Player feels.** Effects and weather move with a free camera and at the display's rate; the sky dome is still projected
+through the game's view rotation, so it does not turn with a free camera.
 
-**Status.** Partly native. Left: `pc/src/game/EFFECT/grids.h`, whose wave phases need the renderer to evaluate points
-from parameters at the display's instant. Plan: `plans/2026-12-05-t24-effects.md`.
+**Status.** Mostly native. Left: the sky dome as a world-space dome (with the retained scene) and each effect plugin's own
+particles and fades (plan step 4). Plan: `plans/2026-12-05-t24-effects.md`.
 
 **Depends on.** T4, T8.
 
 ## Dependency picture
 
 ```
- Done or nearly:  T3 T4 T7 T11 T13 T14 T22   (T6, T9, T10, T19, T21 mostly)
+ Done or nearly:  T3 T4 T7 T11 T13 T14 T22   (T6, T9, T10, T19, T21, T24 mostly)
 
  T1 loop and clock ──> T23 threads ──> T2 true frame rate, T20 latency
  T2 display-rate UI <── T8 classic 2D <── T5 texture addressing
  T9 queue timing ──> T10 explicit module init
  T17 save states ──> T12 heap and fixed addresses
  T18 sound ──> T16 the last SDK calls, T19 clock
- T15 names, T24 grids   independent
+ T15 names   independent
 ```
 
 What this says in plain order:

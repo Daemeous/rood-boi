@@ -164,6 +164,18 @@ enum {
 typedef struct {
     float rotation[3][3], translation[3];
 } render_transform;
+/* A grid of points in waves (the effect grids, effect_native.c): bone b of an instance that has one is the point of row `row0 + b / cols`,
+ * column `b % cols`, at `transform` (grid space to world) of (x[c] + amplitude[0] sin(a), y, z[r] + amplitude[1] cos(b)) for
+ * a = phase[0] + r row_step[0] + c column_step[0] and b likewise with [1] (angles in 4096ths of a turn). */
+typedef struct {
+    render_transform transform;
+    float x[9], z[9], y;
+    float amplitude[2], phase[2], row_step[2], column_step[2];
+} render_wave_state;
+typedef struct {
+    render_wave_state was, now; /* the two game frames' states (phases unwrapped: now's are was's plus the step) */
+    int row0, cols;
+} render_wave;
 enum {
     RENDER_OVERRIDE_COLOR = 1, /* every vertex takes `color` (flat-shaded models) */
     /* texture page `tpage` | the polygon's tpage bits, CLUT `clut` + the
@@ -210,6 +222,9 @@ typedef struct {
     float cut, cut_previous;
     int cut_ghost;
     int blend_effect; /* pc_blend_effect for native translucent draws (0: global settings) */
+    /* With `previous`: the bones are a wave grid's points, which an in-between image evaluates from the two frames' states blended at t (the
+     * waves keep their height) in place of blending the palettes. The palettes stay the frames' own points (copied by render_list_add). */
+    const render_wave* wave;
 } render_instance;
 /* Start a list for this frame; returns its id (nonzero), 0 when native
  * drawing is unavailable. The camera and rules are copied. */

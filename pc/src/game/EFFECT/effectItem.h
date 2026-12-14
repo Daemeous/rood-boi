@@ -41,7 +41,7 @@ static inline int vs_effect_patch_source(const pc_patch* patch, const void* vert
     return made;
 }
 
-/* Each grid emission site has a lifetime-stable identity even when
+/* Each patch emission site has a lifetime-stable identity even when
  * its projected control points are on the stack. */
 #define vs_effect_patch(patch, vertices, view, owner) \
     __extension__ ({ static const char source; vs_effect_patch_source(patch, vertices, view, owner, &source); })
@@ -71,6 +71,11 @@ static inline int vs_effect_patch_ring_source(const pc_patch* patch, const void*
 /* ... or the rotating surface's: five rows of the tiled ring's sixteen columns, each row turned by its own `twist` (the row's base angle) and with its own radius and height. */
 #define vs_effect_patch_twisted(patch, vertices, view, owner, centre, radius, height, twist) \
     __extension__ ({ static const char source; int base = 0; vs_effect_patch_ring_source(patch, vertices, view, owner, &source, centre, radius, height, &base, 16, 1, 5, twist); })
+
+/* A patch that is a wave grid (pc_grid, grids.h): the renderer keeps the grid's columns, rows, amplitudes and phases as its state, so the display's
+ * in-between frames move the waves along their phases instead of flattening them between two frames' points. */
+#define vs_effect_patch_grid(patch, vertices, view, owner, waves) \
+    __extension__ ({ static const char source; pc_patch full = *(patch); full.grid = (waves); vs_effect_patch_source(&full, vertices, view, owner, &source); })
 
 /* A polygon or line of a batch (pc_prim_stage): filled as vs_effect_item's is; vs_effect_stage_end makes the staged ones one item. */
 static inline pc_item* vs_effect_stage(int kind, int verts, int flags, int depth)

@@ -76,7 +76,7 @@ def read(path):
                 pos += n * 4
             instances.append(dict(mesh=mesh, owner=owner, list=list_id, serial=list_serial, index=index,
                                   bones=bones, has_prev=has_prev, jumped=bool(flags >> 9 & 1),
-                                  blended=bool(flags >> 10 & 1), blend=flags >> 12 & 7,
+                                  blended=bool(flags >> 10 & 1), wave=bool(flags >> 11 & 1), blend=flags >> 12 & 7,
                                   carrier=(carrier[0], carrier[1] >> 8, carrier[1] & 0xFF) if carrier[0] else None,
                                   drawn=arrays[0], cur=arrays[1], prev=arrays[2] if has_prev else None))
         frame = dict(vsync=vsync, phase=phase, serial=serial, replayed=replayed, t=t, instances=instances)

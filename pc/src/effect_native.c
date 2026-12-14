@@ -699,16 +699,17 @@ typedef struct {
 } patch_ring;
 static struct {
     const void* owner;
-    int ordinal, rows, cols, has_was, ring;
+    int ordinal, rows, cols, has_was, ring, grid;
     uint32_t serial;
     float now[PATCH_POINTS][3], was[PATCH_POINTS][3];
     patch_ring ring_now, ring_was; /* a ring: its state, in place of the points */
+    render_wave_state grid_now; /* a wave grid: its state, beside the points */
 } patch_keys[PATCH_KEYS];
 static uint32_t patch_list, patch_list_serial = ~0u, patch_camera_serial = ~0u;
 static int patch_camera_ok;
 static render_camera patch_cam; /* the frame's camera (patch_frame) */
 int pc_effect_hidden_by_surfaces; /* settings key effect_hidden_by_surfaces: 1 hides the patches behind nearer surfaces of the room (the game's own never were) */
-unsigned long long pc_effect_patches_made, pc_effect_patches_blended, pc_effect_patches_attached, pc_effect_patches_ringed; /* (RPC prims) */
+unsigned long long pc_effect_patches_made, pc_effect_patches_blended, pc_effect_patches_attached, pc_effect_patches_ringed, pc_effect_patches_gridded; /* (RPC prims) */
 
 /* The key of this frame's patch of `owner` (its `ordinal`th of the frame), its shape from the frame before when it has one. */
 static int patch_key(const void* owner, uint32_t serial, int rows, int cols)
@@ -789,6 +790,32 @@ static void patch_ring_state(const pc_ring* ring, const vs_gte_view* view, patch
         out->angle[c] = (float)ring->angle[c];
 }
 
+/* A wave grid's state in the world (pc_grid): its transform takes the grid's space to the world (the view's rotation and the camera's inverse, and where
+ * the view puts the grid's origin), its columns, rows, amplitudes and phases are the game's. */
+static void patch_grid_state(const pc_grid* grid, const vs_gte_view* view, render_wave_state* out)
+{
+    double basis[3][3], in[3];
+    pc_native_world_basis(basis);
+    memset(out, 0, sizeof *out);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) {
+            double sum = 0;
+            for (int k = 0; k < 3; k++)
+                sum += basis[r][k] * view->rot[k][c] / 4096.0;
+            out->transform.rotation[r][c] = (float)sum;
+        }
+    for (int a = 0; a < 3; a++)
+        in[a] = view->t[a];
+    pc_native_world_point(in, out->transform.translation);
+    for (int i = 0; i < 9; i++)
+        out->x[i] = (float)grid->x[i], out->z[i] = (float)grid->z[i];
+    out->y = (float)grid->y;
+    for (int k = 0; k < 2; k++) {
+        out->amplitude[k] = (float)grid->amplitude[k], out->phase[k] = (float)grid->phase[k];
+        out->row_step[k] = (float)grid->row_step[k], out->column_step[k] = (float)grid->column_step[k];
+    }
+}
+
 /* One point of a ring as a bone: the point is `rotation * (sx, sy, 0) + translation` for the signs (sx, sy) the mesh holds, so a bone's rotation is the
  * ring's turn to that column's angle and its column scales the radius and the height: the palette's blend (a slerp of the rotation, a lerp of the scales and
  * the centre) takes the point round its arc and grows the ring as the game's state does. A scale of the other sign than the mesh's is no scale (the ring
@@ -827,9 +854,12 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
     int rows = p->rows, cols = p->cols, ncols = cols - 1 + (p->wrap != 0), cells = (rows - 1) * ncols;
     int key = patch_key(p->owner, serial, rows, cols);
     pc_effect_patches_attached += !pc_native_view_is_camera(view);
-    int ringed = p->ring && rows <= 5 && cols <= 16;
+    int ringed = p->ring && rows <= 5 && cols <= 16, gridded = p->grid && !ringed && rows == 9 && cols == 9;
     float world[PATCH_POINTS][3];
     patch_ring ring;
+    render_wave wave;
+    if (gridded)
+        patch_grid_state(p->grid, view, &wave.now);
     if (ringed)
         patch_ring_state(p->ring, view, &ring);
     else
@@ -841,7 +871,17 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
                     in[a] = (view->rot[a][0] * (double)v[0] + view->rot[a][1] * (double)v[1] + view->rot[a][2] * (double)v[2]) / 4096.0 + view->t[a];
                 pc_native_world_point(in, world[r * cols + c]);
             }
-    int has_was = patch_keys[key].serial + 1 == serial && patch_keys[key].rows == rows && patch_keys[key].cols == cols && patch_keys[key].ring == ringed;
+    int has_was = patch_keys[key].serial + 1 == serial && patch_keys[key].rows == rows && patch_keys[key].cols == cols && patch_keys[key].ring == ringed
+               && patch_keys[key].grid == gridded;
+    if (gridded) { /* the frame before's state, and this frame's phases as its plus the game's step (the phases wrap at 16 bits) */
+        if (has_was)
+            wave.was = patch_keys[key].grid_now;
+        patch_keys[key].grid_now = wave.now;
+        if (has_was)
+            for (int k = 0; k < 2; k++)
+                wave.now.phase[k] = wave.was.phase[k] + (float)(int16_t)((int)wave.now.phase[k] - (int)wave.was.phase[k]);
+        wave.cols = cols;
+    }
     if (has_was) {
         if (ringed)
             patch_keys[key].ring_was = patch_keys[key].ring_now;
@@ -853,7 +893,8 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
     else
         memcpy(patch_keys[key].now, world, (size_t)(rows * cols) * sizeof world[0]);
     patch_keys[key].serial = serial, patch_keys[key].rows = rows, patch_keys[key].cols = cols, patch_keys[key].has_was = has_was, patch_keys[key].ring = ringed;
-    pc_effect_patches_ringed += ringed;
+    patch_keys[key].grid = gridded;
+    pc_effect_patches_ringed += ringed, pc_effect_patches_gridded += gridded;
     /* the polygons, band by band; an entry a cell, in the cell order */
     static const int normal[4][2] = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 } }, flipped[4][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
     static uint32_t cell_entry[PATCH_POINTS * 2], entries[PATCH_POINTS * 2];
@@ -912,6 +953,8 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
         in.palette = now;
         in.previous = has_was ? was : NULL;
         in.bones = (r1 - r0 + 1) * cols;
+        wave.row0 = r0;
+        in.wave = gridded && has_was ? &wave : NULL; /* a grid's points between two frames: its waves at the display's instant */
         render_list_add(patch_list, &in);
         pc_effect_patches_blended += has_was;
     }
