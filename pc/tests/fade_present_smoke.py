@@ -17,6 +17,9 @@ as the game steps it), the same inputs, a burst of the images through the fade; 
 - dialogue_open, dialogue_close and their vector variants: the first dialogue box's paper changes area between the game's opening and closing markers;
 - title_items_in: the title menu's labels coming in (their light, then the chosen one's palette crossfade and outline), measured on the labels'
   own pixels, with interp_ui_fades 1 and 0 (interp_ui_menus held at 0: the labels do not move);
+- row_band: the field's command list, the hand down a row: the band of the row it leaves dims a level a game frame and the next row's lights,
+  measured on the bands' own pixels, with interp_ui_fades 1 and 0 (interp_ui_menus held at 0); row_band_game the same with the shipped plugins off
+  (the game's own rows, not rood.classic's); row_band_score Score's Titles (MENU9's own rows);
 - title, on a 60 Hz simulated display (an image a vsync, nothing between): every image is the same with interp_ui_fades 1 and 0 (the picture at the
   game's frames is today's), but the one between in the two-vsync game frame the fade starts in.
 
@@ -60,6 +63,7 @@ def items(g):
     PS.open_menu(g)
     g.run(40)
     top_command(g, cp.ITEMS_COMMAND)
+    g.run(16)  # (the band of the row the hand left dims for eight game frames, sixteen vsyncs: the burst starts with the bands at rest)
     return lambda: (g.press("circle", vsyncs=2, settle=0), g.run(40)), 1.0
 
 
@@ -844,6 +848,58 @@ def container_ok(g):
     return advance, 3.0
 
 
+def row_band(g):
+    """The field's command list, the hand down a row: the row it leaves dims its band (gradientState) a level a game frame, eight of them,
+    and the row it comes to lights its own."""
+    g.call("input", buttons=["triangle"], vsyncs=3)
+    g.run(100)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(2)
+        first = g.call("present_stats")["presents"] - origin
+        g.call("input", buttons=["down"], vsyncs=3)
+        g.run(30)
+        last = g.call("present_stats")["presents"] - origin
+        rows = sorted((e for e in g.call("hud", action="list")["elements"] if e["kind"] == "menu_row" and e["live"]), key=lambda e: e["y"])
+        g.run(30)
+        return first, last, rows[0]["x"], rows[0]["y"], rows[0]["w"]
+
+    return advance, 1.2
+
+
+def row_band_score(g):
+    """Score's Titles (MENU9 draws its rows itself, each one item 0 set again) with card_fixtures' "maxed" score: the hand down from the first title,
+    won, whose band dims a level a game frame."""
+    import classic_parity as cp
+    from card_fixtures import score_fixture
+    f = score_fixture("maxed")
+    for off, data in f["scoredata"].items():
+        g.store_data("vs_main_scoredata", data, offset=off)
+    for off, data in f["state"].items():
+        g.store_data("vs_main_stateFlags", data, offset=off)
+    g.store("vs_main_settings.cursorMemory", 0)
+    cp.score_open(g)
+    for _ in range(30):
+        g.press("circle", vsyncs=3, settle=6)
+        if cp.score_state(g) != cp.SCORE_TOP:
+            break
+    cp.menu_wait(g, "Score's Titles", lambda: cp.score_state(g) == cp.SCORE_SECTIONS[0])
+    g.run(60)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(2)
+        first = g.call("present_stats")["presents"] - origin
+        g.call("input", buttons=["down"], vsyncs=3)
+        g.run(30)
+        last = g.call("present_stats")["presents"] - origin
+        g.run(30)
+        return first, last, 60, 56, 200  # (the titles from their band's left end, right of the hand and the numbers)
+
+    return advance, 1.2
+
+
 # name: (checkpoint, route, minimum cadence)
 SCENES = {
     "title": ("title", title, 0.9),
@@ -899,6 +955,9 @@ SCENES = {
     "manual_bottom_edge": ("save_room", lambda g: manual_edge(g, False), 0.9),
     "developer_logo_out": ("developer_end", lambda g: boot_logo(g, "developer_logo_out"), 0.9),
     "title_items_in": ("developer_end", title_items, 0.9),
+    "row_band": ("save_room", row_band, 0.9),
+    "row_band_game": ("save_room", row_band, 0.9),  # (the shipped plugins off: the game's own rows)
+    "row_band_score": ("save_room", row_band_score, 0.9),
 }
 IDLE_MODEL = ("status_gauges_in",)  # (scenes that end on a character model playing its idle animation)
 WINDOWS = ("1440x1080", "1920x1080", "2520x1080", "1760x1216")  # (--windows: the four sizes; the first is 4:3, the others are widescreen)
@@ -946,6 +1005,9 @@ PANELS = {"stat_page_in": (0.0, 0.196, 0.52, 0.25), "equip_stats_in": (0.73, 0.5
     "manual_bottom_edge": (0, 0, 0, 0),
     "developer_logo_out": (0.30, 98 / 224, 0.70, 123 / 224),
     "title_items_in": (176 / 512, 264 / 480, 336 / 512, 380 / 480),  # (of the title's 4:3 picture: the menu's patch, the copyright line under it left out)
+    "row_band": (0, 0, 0, 0),  # (the first two rows' bands: placed from the rows)
+    "row_band_game": (0, 0, 0, 0),
+    "row_band_score": (0, 0, 0, 0),
 }
 CONTROL.update(dict.fromkeys(PANELS, "interp_ui_menus"))
 TARGETS = ("target_right_in", "target_right_out", "target_left_in", "target_left_out")
@@ -960,8 +1022,9 @@ SYSTEM_CONFIRM = ("system_confirm_in", "system_confirm_out")
 MANUAL_EDGES = ("manual_top_edge", "manual_bottom_edge")
 CONTROL.update(dict.fromkeys(MANUAL_EDGES, "interp_ui_modern"))  # (the reader is a modern menu: its between-images are interp_ui_modern's)
 MODERN_PANELS = (*SYSTEM_CONFIRM, *MODERN_MAP, *MANUAL_EDGES, "data_load_out")
+ROW_BANDS = ("row_band", "row_band_game", "row_band_score")
 SCREEN_ART = ("data_load_out", *LOGO_STAGES, "game_over_choices_in", "game_over_continue_out", "game_over_quit_out", "credits_background_in", "credits_skip_out",
-              "workshop_ok", "container_ok", "title_items_in")
+              "workshop_ok", "container_ok", "title_items_in", *ROW_BANDS)
 CONTROL.update(dict.fromkeys(SCREEN_ART, "interp_ui_fades"))
 CROPPED = {"info_band": (0.80, 0.60), "info_band_out": (0.80, 0.60)}      # (the part of the picture that holds the ramp alone: rows from, columns from, as fractions)
 OFF_AT_MOST = 0.6  # the control: a fade stepped at the game's frames changes on 0.2 to 0.5 of the image pairs at 144 Hz
@@ -992,6 +1055,10 @@ def play(out, card, hz, scene, fades, interp=True):
     if scene in MANUAL_EDGES and not fades:
         held_background += "interp_ui_menus 0\n"  # (the control steps at the game's rate: neither modern passes nor the menus' interpolation)
     settings = f"{CONTROL.get(scene, 'interp_ui_fades')} {fades}\n{view}{held_rows}{bubble}{held_background}"
+    if scene == "row_band_game":  # (no shipped plugin: rood.classic does not claim the rows, the game draws them)
+        os.environ["ROOD_PLUGINS_SHIPPED"] = str(pathlib.Path(out) / "no_shipped_plugins")
+    else:
+        os.environ.pop("ROOD_PLUGINS_SHIPPED", None)
     r = PS.Run(out, card, hz, interp, checkpoint=checkpoint, settings=settings, ui_menus=int(scene in MODERN_PANELS),
                tag=f"fade_{scene}_{fades}_{int(hz)}_{window or 'default'}")
     try:
@@ -1237,6 +1304,12 @@ def run_scene(scene, out, card, hz, pics):
         if scene == "title_items_in":
             ox = x + (w - h * 4 / 3) / 2  # (the title's picture keeps 4:3 in the middle of a wider view)
             cols = slice(round(ox + u0 * h * 4 / 3), round(ox + u1 * h * 4 / 3))
+        if scene in ROW_BANDS:
+            tx, ty, tw = layout
+            k = h / 240
+            ox = x + w / 2 - 160 * k if scene == "row_band_score" else x + w - 320 * k  # (the command list holds the view's right edge; Score's list is in the middle)
+            cols = slice(round(ox + (tx + 4) * k), round(ox + (tx + tw) * k))  # (the hand's tip, bobbing at the game's rate, left out)
+            rows = slice(round(y + ty * k), round(y + (ty + 28) * k))
         if scene in MAP_CONTROLS:
             scale_y = h / layout[0]
             rows = slice(round(y + 16 * scale_y), round(y + 31 * scale_y))
@@ -1249,7 +1322,7 @@ def run_scene(scene, out, card, hz, pics):
             chrome_ink = change > 20
             if not check(chrome_ink.sum() > 40, f"{scene}: measured {chrome_ink.sum()} pixels in the Map tab strip"):
                 return
-        if scene == "title_items_in":
+        if scene in ("title_items_in", *ROW_BANDS):
             # The labels' own pixels (lit once they are in, against the backdrop before them): the mean of those alone, so a label's
             # light a fraction of a level on is not lost in the backdrop around it.
             change = np.abs(off[-1][rows, cols].astype(np.float32) - off[0][rows, cols]).max(axis=2)
@@ -1260,7 +1333,7 @@ def run_scene(scene, out, card, hz, pics):
         def panel_frames(frames):
             for frame in frames[first:last]:
                 crop = frame[rows, cols]
-                if scene == "title_items_in":
+                if scene in ("title_items_in", *ROW_BANDS):
                     yield crop[chrome_ink]
                     continue
                 if chrome_ink is not None:
@@ -1285,11 +1358,11 @@ def run_scene(scene, out, card, hz, pics):
                 yield crop
 
         spatial = scene in ("stat_page_in", "status_gauges_in", "status_limbs_in", "status_limbs_out", "status_leader_in",
-                            "items_status_in", "rename_highlight", *TARGETS, *LIST_ENDS, *MAP_CONTROLS, *MODERN_MAP, *SYSTEM_CONFIRM, *MANUAL_EDGES, *INVENTORY_PANELS)
+                            "items_status_in", "rename_highlight", *ROW_BANDS, *TARGETS, *LIST_ENDS, *MAP_CONTROLS, *MODERN_MAP, *SYSTEM_CONFIRM, *MANUAL_EDGES, *INVENTORY_PANELS)
         r_on, mean_on = PS.luma_series(list(panel_frames(on)), hz, step, spatial=spatial)
         # A held lane can advance in a single tick. Use the same visible
         # interval in both lanes while scoring the end row or highlight.
-        span = r_on.get("span") if scene in ("rename_highlight", *LIST_ENDS, *MODERN_MAP, *SYSTEM_CONFIRM, "title_items_in") else None
+        span = r_on.get("span") if scene in ("rename_highlight", *LIST_ENDS, *MODERN_MAP, *SYSTEM_CONFIRM, "title_items_in", *ROW_BANDS) else None
         r_off, mean_off = PS.luma_series(list(panel_frames(off)), hz, step, spatial=spatial, span=span)
     else:
         r_on, mean_on = PS.luma_series(on, hz, step)

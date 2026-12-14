@@ -38,6 +38,9 @@
 #include <libetc.h>
 #include <stdio.h>
 #include <strings.h>
+#ifdef ROOD_PC
+void pc_menu_row_band(int key, const void* item, int first, int end); /* hud_bridge.c */
+#endif
 #include <libgpu.h>
 #include <abs.h>
 #include "pc/src/disc_text.h"
@@ -55,6 +58,20 @@ void _toggleMenuAction(int enable)
         vs_mainMenu_hideMenu = 1;
     }
 }
+
+#ifdef ROOD_PC
+/* A list's row, drawn as vs_battle_renderMenuItem draws it, its band published for the display's rate (hud_bridge.c pc_menu_row_band: `key`
+ * the row's place in the list, 40..). */
+static void _renderListRow(vs_battle_menuItem_t* menuItem, int key)
+{
+    const vs_battle_menuItem_t before = *menuItem;
+    const int first = pc_frame_count();
+    vs_battle_renderMenuItem(menuItem);
+    pc_menu_row_band(key, &before, first, pc_frame_count());
+}
+#else
+#define _renderListRow(menuItem, key) vs_battle_renderMenuItem(menuItem)
+#endif
 
 /**
  * Feathers the top or bottom of the item and adds the scroll arrows.
@@ -1781,7 +1798,7 @@ void _renderTitleMenu(int animState)
         if ((menuItem->isScrollable != menuItem_scrollNone) && (animState == 8)) {
             _renderScrollableMenuItem(menuItem);
         } else {
-            vs_battle_renderMenuItem(menuItem);
+            _renderListRow(menuItem, 40 + i);
         }
     }
 
@@ -1996,7 +2013,7 @@ void _renderEnemyMenu(int animState)
         if ((menuItem->isScrollable != 0) && (animState == 8)) {
             _renderScrollableMenuItem(menuItem);
         } else {
-            vs_battle_renderMenuItem(menuItem);
+            _renderListRow(menuItem, 40 + i);
         }
     }
 
@@ -2222,7 +2239,7 @@ void _renderBossRushDetails(int animState)
         if ((menuItem->isScrollable != 0) && (animState == 8)) {
             _renderScrollableMenuItem(menuItem);
         } else {
-            vs_battle_renderMenuItem(menuItem);
+            _renderListRow(menuItem, 40 + i);
         }
 
         v1 = new_var->recordTimePage + i;
@@ -2270,7 +2287,7 @@ void _renderBossRushDetails(int animState)
         if ((menuItem->isScrollable != 0) && (animState == 8)) {
             _renderScrollableMenuItem(menuItem);
         } else {
-            vs_battle_renderMenuItem(menuItem);
+            _renderListRow(menuItem, 48 + i);
         }
     }
 

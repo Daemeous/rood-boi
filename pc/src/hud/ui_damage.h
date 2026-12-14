@@ -88,12 +88,17 @@ typedef struct {
     int linear; /* a sprite the game slides at a steady pace (the command title): its place is a straight line between the ticks', not the hand's ease-out */
 } pc_ui_menu_hand;
 
-/* A menu row's drawing (the cells its items made), slid as a whole: each cell a straight line between the ticks' places of the row with the same key. */
+/* A menu row's drawing (the cells its items made), slid as a whole: each cell a straight line between the ticks' places of the row with the same key
+ * (interp_ui_menus), and its band (the gradient behind its text: vs_battle_renderMenuItem's colour stops of the row's gradientState and colour index,
+ * which the game steps a game frame at a time as the row is chosen and left) on the line between the two frames' stops (interp_ui_fades, a tint ramp).
+ * A row that neither moves nor changes its band is not a record: the game draws it. */
 enum { PC_UI_ROW_CELLS = 48 };
 typedef struct {
     int key, anchor, count;
-    int has_prev, prev_x, prev_y, prev_scroll; /* where the row was at the game frame before (a row that does not move is not a record at all: the game draws it) */
+    int has_prev, prev_x, prev_y, prev_scroll; /* where the row was at the game frame before (the same as now when its place does not glide) */
     int scroll, first, slots, x, y, scrollable; /* a list that scrolls: the game keeps its top row (scroll) and rewrites each row's text a place on at once */
+    int band;                                  /* the band's cell + 1 (0: none), whose stops were `band_before` (left, right) at the game frame before */
+    unsigned band_before[2];
     pc_ui_cell cell[PC_UI_ROW_CELLS];
 } pc_ui_menu_row;
 

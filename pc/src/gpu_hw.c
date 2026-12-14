@@ -8562,8 +8562,20 @@ static void draw_menu_hand(const pc_ui_menu_hand* hand, const recording* prior, 
     ui_cell(&sprite);
 }
 
+/* A colour (0xBBGGRR) on the line from `a` to `b` at `t`. */
+static unsigned menu_band_colour(unsigned a, unsigned b, float t)
+{
+    unsigned out = 0;
+    for (int shift = 0; shift < 24; shift += 8) {
+        const float from = (float)(a >> shift & 255), to = (float)(b >> shift & 255);
+        out |= (unsigned)lroundf(from + (to - from) * t) << shift;
+    }
+    return out;
+}
+
 /* A menu row: its cells, each a straight line between the places they had at the row's key's last tick and this one's (a row that is new, or
- * whose cells are not the same ones, or that jumped farther than the hand's glide may, is at its tick's place). */
+ * whose cells are not the same ones, or that jumped farther than the hand's glide may, is at its tick's place), and its band's stops on the line
+ * between the two ticks' with interp_ui_fades (else this tick's, as the game's own picture has them). */
 static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, float time, int narrowing)
 {
     (void)prior;
@@ -8606,6 +8618,8 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
             continue;
         pc_ui_cell cell = *given;
         cell.x += lift_x, cell.y += lift_y;
+        if (i == row->band - 1 && r_fades && time < 1) /* (the band: each stop on the line from the frame before's, a tint ramp) */
+            cell.bgr = menu_band_colour(row->band_before[0], cell.bgr, time), cell.right_bgr = menu_band_colour(row->band_before[1], cell.right_bgr, time);
         if (cell.glyph) { /* (the text goes through the typography, as the dialogue's does, in the row's own order) */
             const pc_ui_text_piece_info info = {
                 .x = shown_rect[0] + cell.x - lift_x, .y = shown_rect[1] + cell.y - lift_y, .k = 1,

@@ -558,36 +558,60 @@ static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* c
     return pc_frame_ui_add_ordered(&record, shown_first, shown_end);
 }
 
-/* A menu row (the game's own emit of it: a gradient, a shadow, its glyphs) as a record: the cells of the items it made, slid by the presenter
- * between the ticks. A row of anything else than flat or vertically shaded rectangles and sprites keeps the game's drawing. */
+/* A menu row (the game's own emit of it: a gradient, a shadow, its glyphs) as a record: the cells of the items it made, slid by the presenter between
+ * the ticks (interp_ui_menus: the classic claim's rows), and its band's stops on the line between the two frames' (interp_ui_fades: the claim's rows and
+ * the game's own, `cmd` NULL). A row that holds its place and its band, or of anything else than flat or vertically shaded rectangles and sprites, keeps the
+ * game's drawing. The band's stops are vs_battle_renderMenuItem's: its level (8 for a chosen row, else gradientState, which the emit steps down a level a
+ * game frame) and colour index (backgroundWidth, which it steps up to 8), read from the row's record before the emit (f->menu_item). */
+enum { PC_MENU_ROW_KEYS = 56 }; /* the menu frame's rows (0..39), then the rows MENU9 draws itself (pc_menu_row_band) */
 static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cmd, int first, int end)
 {
     if (!pc_frame_ui_add_ordered || !&pc_hw_active || !pc_hw_active
-        || !pc_present_menus_on || !pc_present_menus_on()
         || pc_classic_parity_on() || pc_classic_capturing()
         || (pc_photo_hide_hud && pc_photo_hide_hud()))
         return 0;
     pc_ui_record record = { .kind = PC_UI_MENU_ROW };
     pc_ui_menu_row* row = &record.row;
-    int anchor = pc_hud_classic_anchor ? pc_hud_classic_anchor() : f->anchor;
-    if (cmd->edge == PC_HUD_ANCHOR_LEFT || cmd->edge == PC_HUD_ANCHOR_RIGHT)
-        anchor = cmd->edge;
+    const vs_battle_menuItem_t* item = (const vs_battle_menuItem_t*)f->menu_item;
+    const int level = (item->selected | item->invertGradient) && !item->unselectable ? 8 : item->gradientState, colour = item->backgroundWidth;
+    int moved = 0, banded = 0, before_level = 0, before_colour = 0;
     row->key = f->menu_id;
     row->scroll = f->menu_scroll, row->first = f->menu_first, row->slots = f->menu_slots;
     row->x = f->x, row->y = f->y, row->scrollable = f->menu_item[5];
-    {   /* The row at the game frame before: only a row that moves (its place, or its list's scroll) is slid by the presenter; one that holds is the game's own drawing,
-         * as it was (its gradient and its blink step at the game's rate). */
-        static struct { unsigned serial; int x, y, scroll; } last[40] HUD_HOST;
+    {   /* The row at the game frame before (kept whatever the settings, as host state: the game's memory is the same either way). */
+        static struct { unsigned serial; int x, y, scroll, level, colour; } last[PC_MENU_ROW_KEYS] HUD_HOST;
         const unsigned serial = pc_frame_serial();
-        if (f->menu_id >= 0 && f->menu_id < 40) {
-            if (last[f->menu_id].serial && last[f->menu_id].serial + 1 == serial)
+        if (f->menu_id >= 0 && f->menu_id < PC_MENU_ROW_KEYS) {
+            if (last[f->menu_id].serial && last[f->menu_id].serial + 1 == serial) {
                 row->has_prev = 1, row->prev_x = last[f->menu_id].x, row->prev_y = last[f->menu_id].y, row->prev_scroll = last[f->menu_id].scroll;
+                before_level = last[f->menu_id].level, before_colour = last[f->menu_id].colour;
+                moved = row->prev_x != row->x || row->prev_y != row->y || row->prev_scroll != row->scroll;
+                banded = before_level != level || before_colour != colour;
+            }
             last[f->menu_id].serial = serial, last[f->menu_id].x = row->x, last[f->menu_id].y = row->y, last[f->menu_id].scroll = row->scroll;
+            last[f->menu_id].level = level, last[f->menu_id].colour = colour;
         }
-        if (!row->has_prev || (row->prev_x == row->x && row->prev_y == row->y && row->prev_scroll == row->scroll))
-            return 0;
     }
-    row->anchor = anchor < 0 ? f->anchor : anchor;
+    const int glide = moved && cmd && pc_present_menus_on && pc_present_menus_on();
+    const int band = banded && pc_present_fades_on && pc_present_fades_on() && (glide || !moved); /* (the game's own row moves at its rate, band and all) */
+    if (!glide && !band)
+        return 0;
+    if (!glide)
+        row->prev_x = row->x, row->prev_y = row->y, row->prev_scroll = row->scroll;
+    if (cmd) {
+        int anchor = pc_hud_classic_anchor ? pc_hud_classic_anchor() : f->anchor;
+        if (cmd->edge == PC_HUD_ANCHOR_LEFT || cmd->edge == PC_HUD_ANCHOR_RIGHT)
+            anchor = cmd->edge;
+        row->anchor = anchor < 0 ? f->anchor : anchor;
+    } else { /* (the game's own items: the edge they are placed by) */
+        int at = first;
+        while (at < end && (pc_frame_item(at)->kind == PC_ITEM_NONE || pc_frame_item(at)->kind == PC_ITEM_MODE_SET))
+            ++at;
+        const pc_view_geometry edge = at < end ? pc_frame_item_placement(pc_frame_item(at)).geometry : PC_VIEW_UNPLACED;
+        if (edge != PC_VIEW_LEFT && edge != PC_VIEW_RIGHT && edge != PC_VIEW_CENTER && edge != PC_VIEW_UNPLACED) /* (unplaced: the 2D's, about the middle) */
+            return 0;
+        row->anchor = edge == PC_VIEW_LEFT ? PC_HUD_ANCHOR_LEFT : edge == PC_VIEW_RIGHT ? PC_HUD_ANCHOR_RIGHT : PC_HUD_ANCHOR_CENTRE;
+    }
     unsigned mode = 0;
     for (int i = first; i < end; ++i) {
         const pc_item* it = pc_frame_item(i);
@@ -617,10 +641,12 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
             const unsigned low = it->rgb[2][0] | it->rgb[2][1] << 8 | it->rgb[2][2] << 16;
             const unsigned low_right = it->rgb[3][0] | it->rgb[3][1] << 8 | it->rgb[3][2] << 16;
             const int shaded = (it->flags & PC_ITEM_SHADED) != 0;
-            if (shaded && right != rgb && low == rgb && low_right == right) /* (left to right: a row's gradient) */
+            if (shaded && low == rgb && low_right == right && (right != rgb || band)) { /* (left to right: a row's gradient, its band) */
                 *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->x[1] - it->x[0], .h = it->y[2] - it->y[0], .tpage = page,
                     .bgr = rgb, .right_bgr = right, .untextured = 1, .semi = (it->flags & PC_ITEM_SEMI) != 0 };
-            else if (!shaded || (right == rgb && low_right == low))
+                if (band && !row->band)
+                    row->band = row->count + 1;
+            } else if (!shaded || (right == rgb && low_right == low))
                 *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->x[1] - it->x[0], .h = it->y[2] - it->y[0], .tpage = page,
                     .bgr = rgb, .right_bgr = rgb, .bottom_bgr = shaded ? low : rgb, .vertical = 1,
                     .untextured = 1, .semi = (it->flags & PC_ITEM_SEMI) != 0 };
@@ -647,7 +673,27 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
             ++line;
         c->line = line;
     }
+    if (row->band) { /* (the stops the emit made at the frame before: its colours of the level and index then) */
+        row->band_before[0] = (unsigned)vs_battle_uiGradientStop(8 - before_level, before_colour, 128) & 0xFFFFFF;
+        row->band_before[1] = (unsigned)vs_battle_uiGradientStop(before_level, before_colour, 128) & 0xFFFFFF;
+    } else if (!glide)
+        return 0;
     return row->count && pc_frame_ui_add_ordered(&record, first, end);
+}
+
+/* A row the game draws outside the menu frame's row site (MENU9's lists set item 0 again for each row): items `first` .. `end` of its emit and its record before
+ * it (`item`), keyed 40.. by its place in the list; its band is published as the frame's rows' are, its place stays the game's. */
+void pc_menu_row_band(int key, const void* item, int first, int end)
+{
+    static pc_hud_fields f HUD_HOST;
+    const vs_battle_menuItem_t* row = item;
+    if (key < 40 || key >= PC_MENU_ROW_KEYS)
+        return;
+    f = (pc_hud_fields) { 0 };
+    f.menu_id = key, f.anchor = PC_HUD_ANCHOR_GAME;
+    memcpy(f.menu_item, item, sizeof f.menu_item);
+    f.x = row->x, f.y = row->y;
+    publish_menu_row(&f, NULL, first, end);
 }
 
 static int phase_kind_on(int kind)
@@ -811,8 +857,11 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
                                            : publish_native_ui(f, shown_first, shown_end));
         if (!published && !native_cmd)
             classic_phases(kind, f->anchor, f->box_id);
-    } else
+    } else {
         shown_first = items_first, shown_end = items_end;
+        if (kind == PC_HUD_MENU_ROW && amount == 0) /* (the game's own row: its band at the display's rate too) */
+            publish_menu_row(f, NULL, items_first, items_end);
+    }
     emit_items = emit_placed = 0;
     return amount;
 }
