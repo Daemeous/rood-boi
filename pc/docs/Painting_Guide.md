@@ -200,7 +200,7 @@ PhotoCraft restarts for a layer with `python3 pc/tools/paint_roundtrip.py photoc
 
 ## Painting channel by channel (a model with no stack)
 
-A model with no stack keeps the older way: each texture page opens as a file with one layer per map, and the maps go straight to the game's user maps when you save. The next sections are that workflow. It is the same with Aseprite or PhotoCraft; PhotoCraft's own tools (layer masks, fill layers) are described in "Painting channel by channel in PhotoCraft".
+A model with no stack is painted channel by channel: each texture page opens as a file with one layer per map, and the maps go straight to the game's user maps when you save. The next sections are that workflow. It is the same with Aseprite or PhotoCraft; PhotoCraft's own tools (layer masks, fill layers) are described in "Painting channel by channel in PhotoCraft".
 
 ## What you need
 

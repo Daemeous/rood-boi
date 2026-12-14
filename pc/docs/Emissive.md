@@ -20,7 +20,7 @@ drew it.
 | `pc/src/emissive.cpp` | catalog, texture uses and their content keys, the slot map, CPU evaluation, room and object lights |
 | `pc/src/emissive_editor.cpp` | picking a texture in the view, the editor panel, RPC `emissive` |
 | `pc/src/materials.cpp` | painted channel maps per texture ([Materials.md](Materials.md)) |
-| `pc/shaders/vulkan/emissive.glsl` | the per-texel test, shared by every draw shader (OpenGL splices it in as `PC_GLSL_EMISSIVE`) |
+| `pc/shaders/vulkan/emissive.glsl` | the per-texel test, shared by every draw shader (the retired OpenGL shaders splice it in as `PC_GLSL_EMISSIVE`) |
 | `pc/tests/emissive_smoke.py` | the test (run.py suite `emissive_smoke`) |
 | `pc/tools/glow_scan.py` | the glow sweep: candidate textures from every room, for review (below) |
 
@@ -148,8 +148,7 @@ draws which room geometry block or model (`pc_emissive_room_mesh`,
 gets its polygons' scope bits (`render_mesh_emissive_scope`: the vertices'
 `emissive_scope` field, otherwise padding, re-uploaded only then), and the
 native shaders pass them from the geometry stage to `emissive_texel`, which
-skips a scoped slot unless the polygon has its bit. The packet path (native
-room off) has no bits: scoped entries do not show there. The lights (room
+skips a scoped slot unless the polygon has its bit. The lights (room
 triangles, object triangles) apply the same scope on the CPU.
 
 Editor (Details > Emissive, the selected entry's **Scope**): *Limit to this
@@ -205,7 +204,7 @@ animated-material UV), test the slot's filters and compute the emission E.
 The colour becomes `max(c, min(E, 1))` (nearest texels: the edge is
 texel-crisp), and the G-buffer's shade target carries the emission:
 alpha 0.25 (else 1 textured, 0.5 untextured, 0 unlit), rgb E / 2. The MSAA
-resolve keeps one representative sample's shade, as before.
+resolve keeps one representative sample's shade.
 
 **Present** (`scaled.frag`, `gl_present.c`; post bit 16 when anything is
 marked): for a shade alpha of 0.25 the lit result becomes `max(lit, E)`,
@@ -245,30 +244,13 @@ and unlit.
   of the surface (`glow_emissive_lift`), each a disc facing its side ([Glows.md](Glows.md),
   "Emissive texels as glows"), never shadowing the baked light.
 
-Why the crates lit nothing (fixed 2026-10-15): an object glow was its
-mesh's light triangles' mean position. The magic crates (53/21) glow on
-every side, so their glows' centres were inside the crates; a crate is a
-shadow caster, so every shadow ray to them hit it: no light around them,
-however high the weight, and (magic glows shadow the baked light) a darker
-floor (-6 levels by the crates with light 1). The floating blocks' circle
-(32/3) made no light at all: its polygons are room geometry drawn with the
-room's list, which the object path skipped as scene triangles, but the
-capture had left its group out (hidden at load).
-
-Why filters lost the light (fixed 2026-10-15): the glow of a light
-triangle used to be the mean emission of 15 fixed barycentric points (4 for
-objects): the corners, the edges' quarter points and a few inside. With
-the whole texture glowing every point hits a glowing texel. A filter (CLUT
-indices, colour or luminance range) or a small rect that leaves only a few
-texels glowing (the bright top of a window jamb, the hottest embers) is
-missed by all 15 points on most triangles: their emission came out 0, the
-glow's weight (area x luminance) fell under glows.c's 1e-3 observation
-threshold and the light was gone, while the screen (per pixel) still
-showed the glow. Now every texel counts, so the light follows the glowing
-area exactly (the coals narrowed to their hottest index: 2-7% of a
-triangle's texels, still three light triangles), and the share's floor keeps
-a narrow strip a usable light whose strength the light weight (up to 16)
-scales.
+A light triangle's glow counts every texel: each one whose centre lies in the triangle's UV triangle adds its
+emission, so a filter or a small rect that leaves a few texels glowing (the bright top of a window jamb, the
+hottest embers) still gives a light that follows the glowing area, and the share's floor keeps a narrow strip a
+usable light whose strength the light weight (up to 16) scales. An object glow sits on the side its surface faces,
+not at the mesh's mean position: a crate that glows on every side would otherwise put every glow inside the crate,
+a shadow caster that hides it from its own light. Room geometry drawn with the room's list but left out of the scene
+capture (a group hidden at load) takes the object path.
 
 The glows' existing budget (32 traced, per-piece strength, smoothing,
 categories, shadows) applies unchanged; nothing new is traced per pixel, so
@@ -347,72 +329,22 @@ additive glows are left alone.
   both, like every emissive edit, are undoable (Ctrl+Z). Files edited by
   hand reload live (unless the editor has unsaved changes).
 
-## Curated v1 (2026-10-15)
+## Curated entries
 
-| Id | What | Where | Mask | Light |
-| --- | --- | --- | --- | --- |
-| E001 | the floating blocks' magic circle (five animation frames) | 32/3 and the other rooms with floating blocks | CLUT indices 1-15 (0 is the block's ground) | 0.6 |
-| E002 | lattice window panes of the town houses | 34/0, 35/0 (36/0 shares a texture) | index 0 (the white pane) | 1 |
-| E003 | the town houses' octagonal window (one white texel; only with its palette) | 34/0 | index 0 | 0.5 |
-| E004 | forge coals (four animation frames) | workshops 43-47 | indices 5-15 (embers; 0-4 ash) | 1 |
-| E005 | the movable magic crates' glow lines and glyphs | 53/21 and the other crate puzzles | indices 10-15 | 0.4 |
+`pc/assets/emissive/catalog.json` holds the curated entries (E001 to E017: the floating blocks' magic circle, window
+panes of the town houses, the cathedral and the workshops, forge coals, the magic crates, The Keep's glyph tiles,
+pierced friezes, street lantern panes, lamp shades and more). Each entry names where it applies (`where`) and carries
+its mask and light settings; the file is the list.
 
-Rue Sant D'alsa (32/7, the user's "Rue Vermillion interiors" by its zone
-and room) has no bright window texture: its windows have dark panes and a
-lit sill. The lit lattice windows are in the house interiors of Dinas Walk
-and Zebel's Walk (34/0, 35/0). No lava or glowing rune textures were found
-in room geometry (fires and the T067 magic circles are additive sprites,
-already glows). Candidates not yet in the catalog are listed in the
-session's report for review.
+Light weights: a glow's light is its texels' emission x the weight x their share of the surface (at least 0.25) x the
+room's `glow_light` (0.25), so a weight under 1 leaves only a level or two of colour on the floor. Weights of 8 to 14
+give a clear pool (the crates' cyan, a glyph's red pool) without washing out the floor; `light_reach` keeps a pool
+tight (250 to 320 against the room's 700) and `light_lift` puts a floor glyph's light above its tile. Windows with a
+`rect_light` get no glow light (the rect light is their light), except E002; the glass keeps its on-screen glow and
+bloom. A tall window is several glows (a 640-unit window splits into 160-unit pieces), and a room traces at most 32.
 
-## Glow sweep (2026-10-17)
-
-From `glow_scan.py`'s candidates (score 0.5 and up, each looked at: its
-texels, its palette, its rooms), the catalog gained:
-
-| Id | What | Where | Mask | Light |
-| --- | --- | --- | --- | --- |
-| E001 | + the green blocks' circle box (514db27fa4) | 9/5, 15/8, 22/6-7, 23/1-5, 24/2 | as before | 4, reach 320 |
-| E002 | + its two missing boxes (c49c06c6c9, 8ef3a82f44) | 34/0, 35/0, 36/0 | as before | 1; window lights |
-| E004 | + the bed's rims (the same image's 2-texel strips), the furnace mouth's embers (a8bab016c8) | 43-47 | as before | 1 |
-| E005 | + the green crates (2e24028557) | crate rooms | as before | 12, reach 250 |
-| E006 | glyph floor tiles of The Keep (eight glyphs, each its own colour) | 29/3-6 | indices 10-15 (the stroke ramp) | 14, reach 320, lift 48 |
-| E007 | workshop windows | 43/0, 45/0, 46/0 | index 15 (the pane) | window lights |
-| E008 | town house windows (Khazabas, Gilgitte) | 37/0, 38/0, 69/0 | 14-15 (pane, its lit edge) | window lights |
-| E009 | pierced stone friezes (Sanctum) | 15/0-6, 10-12, 16/0, 17/0, 62/0 | 12-15 (the holes) | 2 |
-| E010 | stained glass (Great Cathedral) | 24/0-14, 25/4, 57/0, 59/0, 63/0 | 2, 4-15 (the glass; 0, 1, 3 lead) | window lights |
-| E011 | stained glass lancets and their tops (zones 5-8) | 5/0-1, 6/0, 7/0, 8/0 | 4-15 | window lights |
-| E012 | Undercity street lantern panes (additive: already the lanterns' glows) | zone 48 | 9-12 | 0 (on screen, bloom) |
-| E013 | glass lamp shades | 68/0 | 9-15 | 6, reach 300 |
-
-Light weights: a glow's light is its texels' emission x the weight x
-their share of the surface (at least 0.25) x the room's `glow_light`
-(0.25), so the shipped 0.4-0.6 left only a level or two of colour on the
-floor. Measured on Vulkan (Ultra, 53/21 and 29/3, weight 0 against 8 and
-16 in the lighting-only view): the crates' cyan shows on the floor and
-the pillar beside them from about 8, the glyph's red pool on the floor
-and walls around its tile from about 8; 12 and 14 give a clear pool
-without washing out the floor. `light_reach` keeps the pool tight (250-
-320 against the room's 700) and `light_lift` 48 puts a floor glyph's
-light above its tile.
-
-Windows with a `rect_light` get no glow light (`light` 0: the rect
-light is their light), except E002, whose glow the user approved; the
-glass keeps its on-screen glow and bloom. The cathedral's tall windows
-were 42 glows in 24/6 alone (a 640-unit window splits into 160-unit
-pieces), more than the 32 traced.
-
-Left out: the sky and silhouette textures of 10/0 and 20/0 (backdrops,
-not windows); the "other" bucket; the additive flame sprites (torches,
-candles: already game glows, and an emissive mask only brightens the
-sprite) and the save points (additive, already the magic glow); textures
-the scan rated high that are not light sources: the Sanctum's pale brick
-walls (G804afc, Ge4bc0f), a fan-vault picture (G068100, 17/0), a shuttered
-window and a door (G159ffe, G8aeff1, 68/0), a brazier's holder
-(G6050a3), the ornamental trim with red gems of 19/0 and 70/0 (G84643d,
-G3b188f), a wall frame (Ga46967). E004's whole-bed box d3bb87d13c is
-drawn only below the floor of 43/0 (not seen) and the bed's own boxes
-already mark its VRAM.
+Not entries: sky and silhouette textures (backdrops, not windows), the additive flame sprites and the save points
+(already game glows, and an emissive mask only brightens the sprite).
 
 ### Window lights
 
@@ -432,8 +364,7 @@ rectangle. Painted `mask.map` entries are not supported by this offline
 generator and fail explicitly rather than generating unmasked lights.
 A room with
 more panes than `max_per_room` (6) gets one light per wall (the panes of
-one plane): OpenGL with ray-traced shadows keeps 16 lights, plain lights
-first. Regenerate after changing an entry (`--zone` its zones); the test
+one plane). Regenerate after changing an entry (`--zone` its zones); the test
 `emissive_catalog` fails while a generated file is out of date.
 
 #### Patterned window apertures (Vulkan)
@@ -513,14 +444,12 @@ the remaining glass. Radiance uses live emissive luminance (including its
 strength/tint and painted amount), while chromatic variation within the
 pane is approximated by the light's existing mean colour. Diffuse mode
 uses the same bright-cell distribution over the whole source, with no
-projection claim. Particles retain mean illumination. OpenGL's fixed-uniform
-interface remains the old **uniform diffuse rect**, not the aperture model;
-Vulkan raster shadow maps retain their centre-source shadow approximation
+projection claim. Particles retain mean illumination. Vulkan raster shadow maps retain their centre-source shadow approximation
 (use traced shadows to evaluate finite-angle scene visibility).
 
 `pc/tests/window_pattern_smoke.py` captures pattern 0/1 in E008's 37/0,
 38/0 and 69/0 and E017's 28/14, with three warmed GPU timing runs (`ROOD_PERF=1`). It also captures the
-legacy diffuse/uniform mode and a windows-off control. Supply a single
+uniform diffuse mode and a windows-off control. Supply a single
 `--rooms` and reviewed `--dark-roi x,y,w,h` / `--bright-roi x,y,w,h` rectangles
 for the floor-band assertion: window light remaining in the opaque-band
 crop must be lower than the adjacent bright-pane crop, relative to uniform
@@ -538,7 +467,7 @@ light, for review before entries are written:
 ```sh
 python3 pc/tools/glow_scan.py                       # every room on the disc (about 2 minutes)
 python3 pc/tools/glow_scan.py --zone 29 --zone 34   # some zones
-python3 pc/tools/glow_scan.py --collect live.json --card pc/build/test-card1.mcd  # objects: drives a game
+python3 pc/tools/glow_scan.py --collect live.json   # objects: drives a game
 python3 pc/tools/glow_scan.py --live live.json      # ... merged into the list
 ```
 
@@ -597,15 +526,15 @@ limited to another model shows nowhere, to hers on her. Filtered light: the
 coals narrowed to CLUT index 15 (7% of a triangle's texels at most) are
 still light triangles with light, and with path tracing (Vulkan) still
 light the hood (light 1 against light 0). Lights on objects (path traced:
-Vulkan, and OpenGL with `--trace`; light 1 against 0 after the glows settle
+Vulkan with `--trace`; light 1 against 0 after the glows settle
 as magic glows): the magic crates (53/21) are traced object glows and the
 floor and Ashley beside them turn cyan (blue rises 0.6 levels or more, more
-than red; before the fix about -6 levels); each is a solid disc facing its
+than red); each is a solid disc facing its
 side, and `glows {emissive_disc, emissive_lift}` halve its radius and move
 it out; a floating block's circle (32/3, Ashley placed on it, light 3) is
 an object glow and its green light reaches her in the lighting-only view
 (green rises a level or more, more than red) and, on Vulkan, the front of
-her legs (RPC `gi_probe`; before: no glow). Painted maps: an entry on the
+her legs (RPC `gi_probe`). Painted maps: an entry on the
 floor's texture with a painted map glows nowhere without its map; the
 reference export writes the texture and an empty map and refuses
 `pc/assets`; a rect painted over RPC glows exactly there (picks across the
@@ -638,9 +567,6 @@ textures listed), and the generated window lights are up to date, at most
 
 ## Limits and next
 
-- Uses come from native lists: with `native_room 0` (legacy packets) nothing
-  is noted, so nothing is marked (the packet shader would show marks made
-  while native drawing was on).
 - A texture animated in VRAM needs each frame's key; one never seen is
   matched only on the frames listed. The editor picks one key at a time.
 - The mask is per VRAM location: another texture sampling the same texels

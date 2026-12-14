@@ -37,7 +37,7 @@ Window entries expose `rect_light` intensity, radius, offset, pattern, aperture
 mode, elevation, spread and grid resolution. User-layer pattern controls update
 Vulkan lights live; intensity, radius and offset require saving and regenerating
 with `generate_lighting.py --emissive-user <saved-emissive-layer.json>`.
-See [Window lights](Emissive.md#window-lights) for the angular model and GL fallback.
+See [Window lights](Emissive.md#window-lights) for the angular model.
 Unknown entry, match, mask, scope and surface-object fields are
 retained through edit, duplicate, undo, save and reload; unknown nested contents
 of `rect_light` are copied verbatim. Known optional fields are serialized from
@@ -66,6 +66,6 @@ The older `action: paint` bulk-map API remains available and is undoable too.
 
 `pc/tests/emissive_tools_smoke.py` exercises all six tools through RPC, ordinary
 undo/redo, PNG contents, and unknown-field/rect-light save/reload. It uses scratch
-lighting/settings and a copy of the canonical test memory card, never real user
+lighting/settings and a copy of the tests' pinned save, never real user
 lighting. `emissive_entries_smoke.py` checks real SDL rectangle and brush gestures
 at different zooms in addition to entry operations.
