@@ -9,7 +9,7 @@ or ROOD_RENDERER=vulkan). Comparisons use the same recorded frame drawn
 twice (RPC ui_upscale redraw), once with ui_text original and once with
 ui_text font, so nothing moves between the two images. Checks:
 
-- default: ui_text original, and while it is off nothing goes through the
+- default: ui_text font; with ui_text original set, nothing goes through the
   2D atlas (no lookups, no font regions): the original drawing path;
 - the opening's first talk bubble (dialogue), and with a card (a copy of
   it) the save room's HUD (digits, RISK ZERO) and the in-game menu (menu
@@ -1126,10 +1126,11 @@ def run_emotes(work, shots):
 
 def run_bubble(work, shots):
     """New Game: the opening's first talk bubble."""
+    (work / "settings.cfg").write_text("ui_text original\n")  # the default is font: the original path is checked from a start with it
     game = launch(work, None, "bubble", checkpoint="first_bubble")  # New Game, Circle, 2200 vsyncs
     try:
         g = game.call("graphics")
-        check(g.get("ui_text") == "original", f"bubble: default ui_text original ({g.get('ui_text')})")
+        check(g.get("ui_text") == "original", f"bubble: ui_text original from the settings file ({g.get('ui_text')})")
         check(g.get("ui_text_layout") == "line", f"bubble: default ui_text_layout line ({g.get('ui_text_layout')})")
         check(g.get("ui_text_bubble_align") == "centre",
               f"bubble: default ui_text_bubble_align centre ({g.get('ui_text_bubble_align')})")
@@ -1160,6 +1161,7 @@ def run_save(work, card, shots):
     """The save room: HUD, then the in-game menu."""
     copy = work / "card.mcd"
     shutil.copyfile(card, copy)
+    (work / "settings.cfg").write_text("ui_text original\n")  # the default is font: the original path is checked from a start with it
     game = launch(work, copy, "save", checkpoint="save_room")
     settings = work / "settings.cfg"
     try:
@@ -1204,13 +1206,13 @@ def run_save(work, card, shots):
         game.call("settings", action="save")
         check(not any(f"ui_text_{k} " in settings.read_text() for k in limits), "save: ... and not saved at their defaults")
         # Settings persist (only the option; the style is back to its default).
-        game.call("graphics", ui_text="font")
+        game.call("graphics", ui_text="original")  # (font is the default: only the other value is written)
         game.call("settings", action="save")
         text = settings.read_text()
-        check("ui_text font" in text and "ui_text_menu_stretch" not in text, "save: ui_text saved")
-        game.call("graphics", ui_text="original")
+        check("ui_text original" in text and "ui_text_menu_stretch" not in text, "save: ui_text saved")
+        game.call("graphics", ui_text="font")
         game.call("settings", action="load")
-        check(game.call("graphics")["ui_text"] == "font", "save: ui_text loads back")
+        check(game.call("graphics")["ui_text"] == "original", "save: ui_text loads back")
         game.call("graphics", ui_text_layout="glyph")
         game.call("settings", action="save")
         check("ui_text_layout glyph" in settings.read_text(), "save: ui_text_layout saved")

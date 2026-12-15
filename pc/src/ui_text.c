@@ -53,7 +53,7 @@
 #define STBTT_STATIC
 #include "imstb_truetype.h"
 
-int pc_ui_text = PC_UI_TEXT_ORIGINAL;
+int pc_ui_text = PC_UI_TEXT_FONT; /* real typography by default; original keeps the PS1 glyphs */
 const char* const pc_ui_text_names[2] = { "original", "font" };
 unsigned pc_ui_text_generation = 1;
 

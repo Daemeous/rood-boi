@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 enum { PC_UI_TEXT_ORIGINAL = 0, PC_UI_TEXT_FONT = 1 };
-extern int pc_ui_text; /* PC_UI_TEXT_*; original keeps the PS1 glyphs */
+extern int pc_ui_text; /* PC_UI_TEXT_*; font (default) sets real typography; original keeps the PS1 glyphs */
 extern const char* const pc_ui_text_names[2];
 
 /* Text styles and their font settings: settings ui_text_<style>_<field>
@@ -76,7 +76,7 @@ int pc_ui_text_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, i
  * box, the memory card screens) are set with the font's own advances and
  * kerning from where the game starts it, never past the game's own glyph
  * positions by more than a pixel (tightened, never overlapping, when the
- * font is wider). glyph (default for now): each glyph in its original cell
+ * font is wider). glyph: each glyph in its original cell
  * at the game's advance; also any glyph no printer reported in line layout.
  * Either way each glyph is drawn whole: descenders below the 12-pixel cell. */
 enum { PC_UI_TEXT_LAYOUT_GLYPH = 0, PC_UI_TEXT_LAYOUT_LINE = 1 };

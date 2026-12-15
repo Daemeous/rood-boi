@@ -8245,6 +8245,7 @@ static void _drawLoadingPicture(void)
         vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
         pc_gim_text_loading_draw(IMG_W(_nowLoading_header), IMG_H(_nowLoading_header));
         vs_main_setDisplayOn(1);
+        pc_load_mark("loading screen drawn");
         return;
     }
 #endif

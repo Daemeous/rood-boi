@@ -278,6 +278,7 @@ def main():
         check(r.get("preview") and o["info"].endswith("Hold SQUARE: preview."),
               f"Glowing surfaces offers a preview; its help says how ({o['info']!r})")
         player = game.state()["player"]
+        game.run(60)  # (the page at rest: its rows' values are in)
         page_image = capture(game, out / "peek-page")[1]
         game.call("input", buttons=["square"], vsyncs=40)
         for _ in range(30):
@@ -311,9 +312,9 @@ def main():
             game.run(2)
         back_image = capture(game, out / "peek-off")[1]
         check(not o["peek"] and row(o, "emissive")["value"] == before
-              and float(np.abs(back_image - page_image).mean()) < 1.0,
+              and float(np.abs(back_image[:570] - page_image[:570]).mean()) < 1.0,  # (above the information box: its text scrolls with time)
               f"released: the menu exactly as before (mean difference "
-              f"{np.abs(back_image - page_image).mean():.2f}, {row(o, 'emissive')['value']})")
+              f"{np.abs(back_image[:570] - page_image[:570]).mean():.2f}, {row(o, 'emissive')['value']})")
         check(game.state()["player"] == player, "the field did not move during the preview (the menu holds it)")
         # ---- the preview shows the field as in play: the room's own menu dim fades out and back ----
         menu_clut = room_palette(game)
