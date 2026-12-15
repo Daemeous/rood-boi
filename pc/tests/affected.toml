@@ -354,7 +354,7 @@ suites = ["display_rate_smoke"]
 [[rule]]  # present_steps.both_rates / scene_rates / check_ticks: the display's rate against the game frames pinned to their ticks
 paths = ["pc/tools/present_steps.py"]
 suites = ["menu_present_smoke", "title_present_smoke", "map_present_smoke", "minimap_present_smoke", "screen_fade_smoke",
-          "modern_present_smoke", "text_fade_smoke", "fade_present_smoke"]
+          "modern_present_smoke", "text_fade_smoke", "fade_present_smoke_1", "fade_present_smoke_2"]
 
 [[rule]]
 paths = ["game/battle/pc/draw_particles.zig", "pc/src/effect_native.c", "pc/src/hw_registry.*"]
