@@ -525,6 +525,14 @@ paths = ["pc/src/battle_targeting.*", "pc/src/lua/lua_api_battle.cpp", "pc/plugi
 suites = ["targeting_smoke", "lua_smoke", "plugins_page_smoke", "button_roles_smoke", "weapon_slots_smoke",
           "sphere_present_smoke"]
 
+# ---- training spawns: the bestiary table, RPC spawn_enemy, the room spawner's shared steps ----
+[[rule]]
+paths = ["pc/src/enemy_spawn.c", "game/battle/vs_actors_spawnRoomEnemy.zig", "game/battle/enemy_defeated.zig",
+         "game/battle/vs_actors_rememberEnemy.zig", "game/battle/vs_field_spawnRoomActors.zig", "game/battle/battle_exec.zig",
+         "pc/src/game/MENU/MENU9.PRG/592C.c", "pc/src/room_warp.c", "game/battle/vs_audio_playActorModelSound.zig",
+         "pc/tests/enemy_spawn_smoke.py"]
+suites = ["enemy_spawn_smoke", "targeting_smoke", "room_browser_smoke"]
+
 # ---- the lint's baseline ----
 [[rule]]
 paths = ["pc/tools/ps1_address_baseline.json"]

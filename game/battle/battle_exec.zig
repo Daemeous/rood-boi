@@ -166,6 +166,8 @@ fn prepareFrame() bool {
                 if (c.pc_action_poll() != 0) {
                     break :mode;
                 }
+                // ROOD_PC: a training spawn steps here, and passive ones are held (pc/src/enemy_spawn.c).
+                _ = c.pc_enemy_spawn_poll();
                 if (c.vs_field_checkAshleyTileTriggers(0, @ptrCast(&lastActorPlacement.ptr().*)) != 0) {
                     break :mode;
                 }

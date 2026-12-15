@@ -979,6 +979,17 @@ void pc_sfx_played(int bank, int id)
     else
         ++sfx_other;
 }
+/* Actor sounds (BATTLE vs_audio_playActorModelSound's ROOD_PC hook: the sound id of the actor's own AKAO block, and
+ * whether it was heard: in range, its sound on), the last 128 in order. */
+static struct { unsigned char slot, id, audible; } sfx_actor[128];
+static unsigned sfx_actors;
+void pc_actor_sfx_played(int slot, int id, int audible)
+{
+    sfx_actor[sfx_actors % 128].slot = (unsigned char)slot;
+    sfx_actor[sfx_actors % 128].id = (unsigned char)id;
+    sfx_actor[sfx_actors % 128].audible = (unsigned char)(audible != 0);
+    ++sfx_actors;
+}
 
 static void reply(int fd, const char* id, const char* result)
 {
@@ -1858,6 +1869,62 @@ static void handle_method(int fd, const char* request)
             fail(fd, id, -32000, "battle_targets: the reply is too long");
             return;
         }
+        reply(fd, id, result);
+    } else if (!strcmp(method, "spawn_enemy")) {
+        /* Training spawns (enemy_spawn.c): {entry, cell: [x, z] | position: [x, z], facing, passive, slot} spawns bestiary
+         * entry `entry` (0-77) into the current room from the free field; {action: "status"} the job, {action: "table"}
+         * the bestiary table (entry -> ZONExxx.ZND record yy, MAP/ZxxxUyy.ZUD, the record's stats). */
+        extern int pc_enemy_spawn_json(int, char*, int) __attribute__((weak));
+        extern int pc_enemy_spawn_request(int, const int[2], const int[2], int, int, int, int, char*, int) __attribute__((weak));
+        static char table[96 * 1024];
+        char action[16] = "", why[200] = "";
+        if (!pc_enemy_spawn_json) {
+            fail(fd, id, -32000, "spawn_enemy needs the battle build");
+            return;
+        }
+        if (params)
+            string_value(member(params, "action"), action, sizeof action);
+        if (!strcmp(action, "table") || !strcmp(action, "status")) {
+            if (pc_enemy_spawn_json(!strcmp(action, "table"), table, sizeof table) < 0) {
+                fail(fd, id, -32000, "spawn_enemy: the reply is too long");
+                return;
+            }
+            reply(fd, id, table);
+            return;
+        }
+        long long entry = -1, number;
+        int cell[2] = { -1, 0 }, place[2] = { 0, 0 }, has_place = 0, passive = 0, facing = -1, slot = 0;
+        if (!params || !number_value(member(params, "entry"), &entry)) {
+            fail(fd, id, -32602, "spawn_enemy needs entry (or action status/table)");
+            return;
+        }
+        const char* pair[2] = { member(params, "cell"), member(params, "position") };
+        for (int k = 0; k < 2; k++) {
+            if (!pair[k] || *pair[k] != '[')
+                continue;
+            const char* at = pair[k] + 1;
+            int v[2];
+            for (int i = 0; i < 2; i++) {
+                while (*at == ' ' || *at == ',')
+                    at++;
+                v[i] = (int)strtol(at, (char**)&at, 10);
+            }
+            if (k == 0)
+                cell[0] = v[0], cell[1] = v[1];
+            else
+                place[0] = v[0], place[1] = v[1], has_place = 1;
+        }
+        if (number_value(member(params, "facing"), &number))
+            facing = (int)number;
+        if (number_value(member(params, "slot"), &number))
+            slot = (int)number;
+        bool_value(member(params, "passive"), &passive);
+        int got = pc_enemy_spawn_request((int)entry, cell, place, has_place, facing, passive, slot, why, sizeof why);
+        if (!got) {
+            fail(fd, id, -32602, why);
+            return;
+        }
+        snprintf(result, sizeof result, "{\"queued\":true,\"slot\":%d}", got);
         reply(fd, id, result);
     } else if (!strcmp(method, "weapon_slots")) {
         /* The QoL weapon slots (weapon_slots.c): the option and the state. */
@@ -3609,7 +3676,7 @@ static void handle_method(int fd, const char* request)
         reply(fd, id, result);
     } else if (!strcmp(method, "sfx")) {
         /* The sounds played since the last {reset: true}: bank 0x7E (the menus') by name, every id of it,
-         * and the other banks' total. */
+         * and the other banks' total; actors: the last 128 actor sounds, [slot, id, heard]. */
         int flag = 0, n;
         if (params)
             bool_value(member(params, "reset"), &flag);
@@ -3618,10 +3685,15 @@ static void handle_method(int fd, const char* request)
             sfx_menu[5], sfx_menu[6], sfx_menu[7], sfx_other);
         for (int k = 0; k < 32 && n > 0 && n < (int)sizeof result - 16; ++k)
             n += snprintf(result + n, sizeof result - (size_t)n, k ? ",%u" : "%u", sfx_menu[k]);
+        n += snprintf(result + n, sizeof result - (size_t)n, "],\"actor_count\":%u,\"actors\":[", sfx_actors);
+        for (unsigned k = sfx_actors > 128 ? sfx_actors - 128 : 0; k < sfx_actors && n > 0 && n < (int)sizeof result - 24; ++k)
+            n += snprintf(result + n, sizeof result - (size_t)n, "%s[%u,%u,%u]", k == (sfx_actors > 128 ? sfx_actors - 128 : 0) ? "" : ",",
+                sfx_actor[k % 128].slot, sfx_actor[k % 128].id, sfx_actor[k % 128].audible);
         snprintf(result + n, sizeof result - (size_t)n, "]}");
         if (flag) {
             memset(sfx_menu, 0, sizeof sfx_menu);
             sfx_other = 0;
+            sfx_actors = 0;
         }
         reply(fd, id, result);
     } else if (!strcmp(method, "texmem")) {

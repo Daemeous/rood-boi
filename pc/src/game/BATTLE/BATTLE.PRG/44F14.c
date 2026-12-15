@@ -207,3 +207,4 @@ extern int sprintf(char*, const char*, ...);
 
 /* Declared for the Zig's c module (the C bodies that declared them are gone). */
 extern void pc_log(const char*);
+extern void pc_actor_sfx_played(int slot, int id, int audible); /* pc/src/dev_rpc.c: RPC sfx's actor sounds */

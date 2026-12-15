@@ -49,8 +49,8 @@ static vs_main_mapStatus_t map_before;
  * actor ops (vs_actors_moveActorToTileAtRate, vs_actors_moveActorToPositionAtRate, ...) dereferenced NULL. Instead
  * they are benched whenever no event script runs, with the two halves of
  * what the scripts' own op 0x23 (vs_event_scriptSetActorGroupFlags) does to take an actor out
- * of a scene: unlinked from the combatants (vs_actors_setActorDetached: nothing targets
- * them and they engage no one) and not drawn (vs_actors_setActorDisplayFlags with their
+ * of a scene: unlinked from the combatants (vs_actors_setActorDetached: they engage no one), untargetable
+ * (allegiance 0x8000, as a defeated actor's) and not drawn (vs_actors_setActorDisplayFlags with their
  * display flags less bit 1). Whether they are active and frozen stays the
  * game's: a script that moves them waits for them to arrive (13/6's door
  * script hung on benched actors that were also made inactive). A script
@@ -84,6 +84,10 @@ static void bench_enemies(void)
             continue;
         pc_room_warp_benched(i, actor->modelId);
         vs_actors_setActorDetached(i, 1);
+        /* the target screens (vs_battle_collectDirectActionTargets and the area ones) list any active actor of a
+         * reachable allegiance: 0x8000, the game's own "untargetable" (vs_actors_setActorLogicEnabled), keeps a
+         * benched one off them */
+        actor->allegiance |= 0x8000;
         vs_actors_setActorDisplayFlags(i, (flags & 0x1805) | (vs_actors_recordAppearance(vs_actors_actorRecords[i])->instance.soundEnabled << 6));
     }
 }

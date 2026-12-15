@@ -51,6 +51,8 @@ pub fn vs_audio_playActorModelSound(arg0: ?*v.vs_actors_ModelInstance, arg1: c_i
         }
     }
 
+    // ROOD_PC: every actor sound asked for, heard or not, counted for the smokes (RPC sfx "actors", pc/src/dev_rpc.c).
+    c.pc_actor_sfx_played(rec.slot, kind, @intFromBool(sp1 != 0));
     if (sp1 == 0) return;
 
     // The model's sound bank: akaoOffset bytes from the model's own address, as the file stores it.

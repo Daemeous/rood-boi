@@ -2128,6 +2128,7 @@ extern void pc_room_warp_room_spawned(void);
 /* Declared for the Zig's c module (the C bodies that declared them are gone). */
 extern int pc_room_warp_poll(void);
 extern int pc_action_poll(void); /* pc/src/action_driver.c: the dev RPC action */
+extern int pc_enemy_spawn_poll(void); /* pc/src/enemy_spawn.c: the training spawns (RPC spawn_enemy) */
 /* pc/src/battle_targeting.c: a plugin's attack and action mode's ○ (rood.battle), the hidden selection. */
 extern int pc_battle_attack_button(int ready);
 extern void pc_battle_attack_idle(void);

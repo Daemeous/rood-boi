@@ -3,6 +3,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
+const spawn = @import("vs_actors_spawnRoomEnemy.zig");
 
 /// orig: vs_actors_rememberEnemy (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Fills the status entry of actor `arg0` from its live stats, with `arg1` as its flag byte.
@@ -10,6 +11,7 @@ pub fn vs_actors_rememberEnemy(arg0: c_int, arg1: c_int) callconv(.c) void {
     var sp10: v.func_8006EBF8_t = undefined;
     const actor = psx.at(v.g.vs_battle_actors(), arg0).* orelse return;
     if (actor.roomSpawnIndex == 0x80) return;
+    if (spawn.isTraining(actor.roomSpawnIndex)) return; // ROOD_PC: a training spawn is not the room's (pc/src/enemy_spawn.c)
 
     const stats = psx.get(actor.stats).?;
     const raw: *align(4) anyopaque = @alignCast(c.vs_actors_acquireRememberedEnemy(actor.roomSpawnIndex).?);

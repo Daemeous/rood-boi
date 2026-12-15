@@ -1123,6 +1123,12 @@ def suites(args, mode="egl"):
                       "screen and a hold opens it, plugin off unchanged; the L2 shortcut menu held and tapped "
                       "(Wine Cellar 9/18, two enemies placed by RPC)")]
           if args.save.exists() else []),
+        *([Suite("enemy_spawn_smoke", [PY, str(TESTS / "enemy_spawn_smoke.py"), "--card", str(args.save)], 900,
+                 note="training spawns (RPC spawn_enemy): the bestiary table resolves 78 of 78; a Goblin, a Bat, a "
+                      "Minotaur, a Ghost and a Wraith from five zones spawned in the Wine Cellar (9/18, enemies benched "
+                      "and untargetable) with their records' stats, aggressive ones attack Ashley with their own sounds "
+                      "heard, passive ones stand, targeted and killed with no kill, kill flag, weapon kill or loot counted")]
+          if args.save.exists() else []),
         *([Suite("button_roles_symbols_smoke", [PY, str(TESTS / "button_roles_symbols_smoke.py"), "--card",
                        str(args.save)], 300,
                  note="QoL button roles: the game's own ○ / × sprites and text glyphs follow Cross confirms "
