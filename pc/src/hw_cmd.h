@@ -122,6 +122,7 @@ void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int s
 void pc_hwc_mark(int x0, int y0, int x1, int y1);
 void pc_hwc_begin_ot(void);
 void pc_hwc_end_ot(void);
+void pc_hwc_vsync_boundary(void); /* the game's vsync boundary: no linear-light blend session spans it (gpu_hw.c pc_hw_vsync_boundary) */
 void pc_hwc_frame_background(pc_view_background background, const int area[4]);
 /* The VRAM hooks (T1 R1b): what the game's VRAM commands tell the renderer. The two read-backs are fences: they apply every
  * record, then run on the renderer and return when the rectangle's pixels are in the game's VRAM array (the game continues with
@@ -133,13 +134,13 @@ void pc_hwc_vram_filled(int x, int y, int w, int h, int r, int g, int b, unsigne
 void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_role role); /* an upload: its rows, w texels apart */
 void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check); /* (no pixels: the renderer applies the copy to its own VRAM) */
 int pc_hwc_frame_read(int x, int y, int w, int h, uint16_t* out); /* the game's read of the drawn frame: the target's pixels as halfwords in `out` (0: no renderer, read the array) */
-void pc_hwc_resync_picture(const uint8_t* picture); /* pc_hwc_resync with a state file's picture of the target over it */
-void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture); /* the same from a given texture memory (a state's) instead of the renderer's own */
+void pc_hwc_resync_picture(const uint16_t* picture); /* pc_hwc_resync with a state file's picture of the target over it */
+void pc_hwc_resync_texmem(const uint16_t* image, const uint16_t* picture); /* the same from a given texture memory (a state's) instead of the renderer's own */
 int pc_hwc_texmem_feed(const uint16_t* image); /* the renderer's texture memory rebuilt from an image, the target left alone (1: done; 0: no renderer) */
 int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out); /* a rectangle of the renderer's texture memory (1: read; 0: no renderer) */
 int pc_hwc_texmem_view(uint16_t* out); /* the renderer's texture memory, from the provider's layers (1: read; 0: no renderer) */
 void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h); /* the display rectangle's pixels, in the reply alone */
-int pc_hwc_capture_picture(uint8_t* rgba); /* the target's own pixels (RGBA8 1024 x 512): no state of the game or the renderer changes */
+int pc_hwc_capture_picture(uint16_t* rgba); /* the target's own pixels (RGBA 16-bit floats, 1024 x 512): no state of the game or the renderer changes */
 /* The fences of the snapshot, rewind, photo and reload paths (renderer_rq.h): pc_hwc_drain returns when every record is applied and the
  * GPU is idle; pc_hwc_resync rebuilds the renderer's state from the game's VRAM after a restore. */
 void pc_hwc_drain(void);

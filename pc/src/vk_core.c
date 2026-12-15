@@ -1491,6 +1491,8 @@ int vk_rendering_open(void) { return rendering; }
 static void (*rendering_hook)(const vk_attachments* next);
 static int in_rendering_hook;
 void vk_set_rendering_hook(void (*hook)(const vk_attachments* next)) { rendering_hook = hook; }
+static void (*begin_hook)(const vk_attachments* attachments);
+void vk_set_begin_hook(void (*hook)(const vk_attachments* attachments)) { begin_hook = hook; }
 static void end_scope(void)
 {
     vkCmdEndRendering(vk_cmd());
@@ -1548,6 +1550,8 @@ void vk_begin_rendering(const vk_attachments* a)
     pc_cost_count(PC_COUNT_PASSES, 1);
     current_attachments = *a;
     rendering = 1;
+    if (begin_hook)
+        begin_hook(a);
 }
 
 static void run_frame_done(int slot)

@@ -108,6 +108,7 @@ static int ticks;
  * the stack (the game's frames below, the host's above). Weak: the GTE probe
  * links this unit with its own pc_tick. */
 extern void pc_vsync_boundary(void) __attribute__((weak));
+extern void pc_hwc_vsync_boundary(void) __attribute__((weak)); /* hw_cmd.c: the renderer's side of the boundary */
 /* Advance the game field clock and enter the host field step. */
 static int pc_load_trace_on(void);
 static void pc_load_slow_check(void);
@@ -117,6 +118,8 @@ __attribute__((noinline, optimize("no-optimize-sibling-calls"))) void pc_vblank_
     if (pc_load_trace_on())
         pc_load_slow_check();
     ++ticks;
+    if (pc_hwc_vsync_boundary)
+        pc_hwc_vsync_boundary();
     if (pc_vsync_boundary)
         pc_vsync_boundary();
     else

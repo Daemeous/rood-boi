@@ -505,8 +505,8 @@ extern void pc_stream_release(void) __attribute__((weak));    /* xa_audio.c: ref
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory, to save */
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c: put a saved one back (the renderer's follows by the resync) */
 extern void pc_hwc_resync(void) __attribute__((weak));
-extern void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture) __attribute__((weak)); /* hw_cmd.c: the same from a state's texture memory */
-extern void pc_hwc_resync_picture(const uint8_t* picture) __attribute__((weak));     /* gpu_hw.c: the target from native VRAM */
+extern void pc_hwc_resync_texmem(const uint16_t* image, const uint16_t* picture) __attribute__((weak)); /* hw_cmd.c: the same from a state's texture memory */
+extern void pc_hwc_resync_picture(const uint16_t* picture) __attribute__((weak));     /* gpu_hw.c: the target from native VRAM */
 extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: what the host held for the frame the game was in */
 extern void pc_scene_forget_camera(void) __attribute__((weak)); /* scene_capture.c */
 extern void pc_gte_clear_projection_log(void) __attribute__((weak));
@@ -1632,7 +1632,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 34 /* Resume the field at the native phase dispatcher. */
+#define VERSION 35 /* The target's picture at its own precision (16-bit floats a channel), not 8 bits. */
 #define STACK_REGION 1u
 
 /* The name and section belong to the game's region, independent of its
@@ -1760,7 +1760,7 @@ static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int
     return ok;
 }
 
-static const uint8_t* save_picture; /* pc_snapshot_point's picture of the target (CHUNK_PICTURE), while it writes */
+static const uint16_t* save_picture; /* pc_snapshot_point's picture of the target (CHUNK_PICTURE), while it writes */
 static int write_file(const char* path, uintptr_t sp, char* error, int esize)
 {
     size_t stack_size;
@@ -1836,7 +1836,7 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
         }
         free(fog);
     }
-    static uint8_t blob[SC_HEAD + 1024 * 512 * 4]; /* (the worst of the two) */
+    static uint8_t blob[SC_HEAD + 1024 * 512 * SC_PICTURE_BPP]; /* (the worst of the two) */
     if (ok && pc_texmem_state_view)
         ok = write_chunk(f, CHUNK_TEXMEM, 0, NULL, blob, state_cells_pack(pc_texmem_state_view(), 2, blob));
     size_t log_size;
@@ -1845,7 +1845,7 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
         ok = write_chunk(f, CHUNK_LOG, 0, NULL, log, log_size);
     free(log);
     if (ok && save_picture)
-        ok = write_chunk(f, CHUNK_PICTURE, 0, NULL, blob, state_cells_pack(save_picture, 4, blob));
+        ok = write_chunk(f, CHUNK_PICTURE, 0, NULL, blob, state_cells_pack(save_picture, SC_PICTURE_BPP, blob));
     ok = ok && write_chunk(f, CHUNK_END, 0, NULL, NULL, 0);
     ok = !fclose(f) && ok;
     if (!ok || pc_replace_file(part, path)) {
@@ -1866,7 +1866,7 @@ int pc_snapshot_available(void)
 
 /* Save the suspended game's stack and registers at the field boundary. */
 extern void pc_hwc_drain(void) __attribute__((weak)); /* hw_cmd.c: the renderer has applied everything posted and its GPU work is done */
-extern int pc_hwc_capture_picture(uint8_t* rgba) __attribute__((weak)); /* hw_cmd.c: the target's own pixels, 1024 x 512 RGBA8 */
+extern int pc_hwc_capture_picture(uint16_t* rgba) __attribute__((weak)); /* hw_cmd.c: the target's own pixels, 1024 x 512 RGBA 16-bit floats */
 __attribute__((noinline)) int pc_snapshot_point(const char* path, char* error, int size)
 {
     if (pc_hwc_drain)
@@ -1875,7 +1875,7 @@ __attribute__((noinline)) int pc_snapshot_point(const char* path, char* error, i
      * and native VRAM, which the file holds, lacks it (a loaded state then showed the loading screen where the opening's picture stood:
      * cutscene_player_smoke's repro). The target's own pixels are read into a picture of their own (the array and every state of the
      * game and the renderer stay as they were) that the file carries as a chunk of its own; a load puts it back over the target. */
-    static uint8_t picture[1024 * 512 * 4];
+    static uint16_t picture[1024 * 512 * 4];
     save_picture = pc_hwc_capture_picture && pc_hwc_capture_picture(picture) ? picture : NULL;
     if (!pc_snapshot_field_owned_safe()) {
         snprintf(error, (size_t)size, "save refused: owned frame live or incomplete unwind");
@@ -2156,7 +2156,7 @@ static const char* prepare(const char* path, prepared* p)
             chunks[i].region_at = r[j].start;
             images[j] = chunks[i].data;
         } else if (c->tag == CHUNK_TEXMEM || c->tag == CHUNK_PICTURE) {
-            int bpp = c->tag == CHUNK_TEXMEM ? 2 : 4;
+            int bpp = c->tag == CHUNK_TEXMEM ? 2 : SC_PICTURE_BPP;
             if (!state_cells_check((const uint8_t*)chunks[i].data, (size_t)c->size, bpp))
                 why = "a damaged texture memory or picture chunk";
             have_texmem |= c->tag == CHUNK_TEXMEM;
@@ -2198,7 +2198,7 @@ static const char* prepare(const char* path, prepared* p)
  * step: it may be running on it), and free its chunks: the stack image is
  * returned (the caller frees it). Guest memory is written before the SPU is
  * checked, so a failure there exits. */
-static uint8_t restored_picture[1024 * 512 * 4]; /* a state file's picture (CHUNK_PICTURE), for the resync that ends the load */
+static uint16_t restored_picture[1024 * 512 * 4]; /* a state file's picture (CHUNK_PICTURE), for the resync that ends the load */
 static int have_picture;
 static uint16_t restored_texmem[1024 * 512]; /* a state file's texture memory (CHUNK_TEXMEM) */
 static int have_texmem;
@@ -2224,7 +2224,7 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
                 exit(1); /* guest memory is already written */
             }
         } else if (c->tag == CHUNK_PICTURE) {
-            have_picture = state_cells_unpack((const uint8_t*)data, (size_t)c->size, 4, restored_picture);
+            have_picture = state_cells_unpack((const uint8_t*)data, (size_t)c->size, SC_PICTURE_BPP, restored_picture);
         } else if (c->tag == CHUNK_TEXMEM) {
             have_texmem = state_cells_unpack((const uint8_t*)data, (size_t)c->size, 2, restored_texmem);
         } else if (c->tag == CHUNK_FOG) {

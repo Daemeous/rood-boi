@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render_gl.h"
+#include "state_cells.h" /* SC_PICTURE_BPP: a state file's picture of the target */
 #include "photo_effects.h"
 #include "photo_view.h"
 #include "photo.h"
@@ -617,6 +618,20 @@ static void text_run_flush(void);
 /* The drawn areas (hw_registry.h): where the target holds what the game's VRAM lacks; a draw that samples one takes own copies of it. */
 static pc_stale_set cstale;
 void pc_hw_end_ot(void) { PC_HW_METER(end_ot); cstale.in_ot = 0; }
+/* The game's vsync boundary (hw_cmd.c pc_hwc_vsync_boundary): the draws so far are drawn and a linear-light blend session ends here
+ * (vk_hw.c), so no session spans two vsyncs: a save state or a mark is taken, and restored, at this boundary, and a replay from it
+ * draws the vsync after it exactly as the run that made it did. */
+void pc_hw_vsync_boundary(void)
+{
+    if (!pc_hw_active)
+        return;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on()) {
+        flush();
+        pc_vk_hw_linear_break();
+    }
+#endif
+}
 static int msaa_samples(void);
 static int ms_samples_in_budget(int samples);
 static void sync_blend_format(void)
@@ -4683,7 +4698,7 @@ int pc_hw_texmem_view(uint16_t* out)
 /* After a restore (save state, rewind, engine reload, photo): the renderer's state rebuilt from the texture memory image `vram` (a state's or a mark's cells, the engine
  * carry's: valid until it returns), or from its own VRAM when there is none. */
 extern int pc_vram_drawn_bit(int column, int band);
-void pc_hw_resync(const uint16_t* vram, const uint8_t* picture)
+void pc_hw_resync(const uint16_t* vram, const uint16_t* picture)
 { PC_HW_METER(resync);
     if (!pc_hw_active) {
         if (pc_hw_store && vram)
@@ -4707,7 +4722,7 @@ void pc_hw_resync(const uint16_t* vram, const uint8_t* picture)
 #ifdef ROOD_VULKAN
         if (pc_vk_on())
             pc_vk_hw_upload_picture(picture); /* (the target's own pixels, exactly) */
-#endif
+#endif /* (OpenGL: the target is made from VRAM alone, as before pictures were kept) */
         for (int c = 0; c < 16; c++)
             for (int b = 0; b < 32; b++)
                 if (pc_vram_drawn_bit(c, b))
@@ -5496,6 +5511,43 @@ static void read_native_pixels_gl(GLuint fbo, int x0, int y0, int x1, int y1, un
     gl_ReadPixels(x0, y0, x1 - x0, y1 - y0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
+/* A 16-bit float of `v` (0 to 1: an 8-bit channel's value), the nearest. */
+static uint16_t half_of_unit(float v)
+{
+    if (v <= 0.0f)
+        return 0;
+    int e;
+    float m = frexpf(v, &e); /* v = m * 2^e, m in [0.5, 1) */
+    if (e - 1 < -14) /* subnormal: steps of 2^-24 */
+        return (uint16_t)lrintf(ldexpf(v, 24));
+    uint32_t bits = (uint32_t)lrintf(ldexpf(m, 11)); /* 1.mantissa in 11 bits */
+    if (bits == 2048)
+        bits = 1024, e++;
+    return (uint16_t)((uint32_t)(e - 1 + 15) << 10 | (bits & 1023));
+}
+/* The native rectangle's own pixels at the target's precision: RGBA, 16-bit floats (state_cells.h SC_PICTURE_BPP), rows tight. Vulkan
+ * reads them as they are; OpenGL's target holds 8 bits a channel, each exactly a 16-bit float. 0: nothing read. */
+static int read_native_picture(GLuint fbo, int x0, int y0, int x1, int y1, uint16_t* out)
+{
+#ifdef ROOD_VULKAN
+    if (pc_vk_on()) {
+        uint64_t cost = pc_cost_begin();
+        pc_cost_count(PC_COUNT_READBACKS, 1);
+        int ok = pc_vk_hw_read_picture(fbo == replay.fbo, x0, y0, x1, y1, out);
+        pc_cost_end(PC_COST_READBACK, cost);
+        return ok;
+    }
+#endif
+    static unsigned char pixels[1024 * 512 * 4];
+    read_native_pixels(fbo, x0, y0, x1, y1, pixels);
+    static uint16_t unit[256];
+    if (!unit[255])
+        for (int i = 0; i < 256; i++)
+            unit[i] = half_of_unit((float)i / 255.0f);
+    for (size_t i = 0, n = (size_t)(x1 - x0) * (size_t)(y1 - y0) * 4; i < n; i++)
+        out[i] = unit[pixels[i]];
+    return 1;
+}
 /* RGBA8 rows (read_native_pixels) into 1024-wide 16-bit VRAM rows: 5 bits per
  * channel as the CPU rasterizer quantizes, the mask bit from alpha. */
 static void pixels_to_vram(const unsigned char* pixels, int x0, int y0, int x1, int y1, uint16_t* vram)
@@ -5638,18 +5690,19 @@ void pc_hw_capture_target(int x, int y, int w, int h, pc_target_capture mode, pc
      * is shown from here on; the capture is the game's own pixels, as the reference's mirror was) */
     if (ms_scope == target_fbo)
         ms_end_over(x0, y0, x1 - x0, y1 - y0);
-    static unsigned char pixels[1024 * 512 * 4];
-    read_native_pixels(target_fbo, x0, y0, x1, y1, pixels);
-    if (mode == PC_CAPTURE_RGBA8) { /* the target's own pixels, 8 bits a channel (a state file's picture: nothing else changes) */
-        uint16_t* raw = reply->count < 8 ? malloc((size_t)w * (size_t)h * 4) : NULL;
-        if (!raw)
+    if (mode == PC_CAPTURE_PICTURE) { /* the target's own pixels at its precision (a state file's or a mark's picture: nothing else changes) */
+        uint16_t* raw = reply->count < 8 ? malloc((size_t)w * (size_t)h * SC_PICTURE_BPP) : NULL;
+        if (!raw || !read_native_picture(target_fbo, x0, y0, x1, y1, raw)) {
+            free(raw);
             return;
-        memcpy(raw, pixels, (size_t)w * (size_t)h * 4);
+        }
         int k = reply->count++;
         reply->rect[k].x = x0, reply->rect[k].y = y0, reply->rect[k].w = w, reply->rect[k].h = h;
         reply->rect[k].pixels = raw;
         return;
     }
+    static unsigned char pixels[1024 * 512 * 4];
+    read_native_pixels(target_fbo, x0, y0, x1, y1, pixels);
     uint16_t* packed = reply->count < 8 ? malloc((size_t)w * (size_t)h * sizeof *packed) : NULL;
     if (!packed)
         return;

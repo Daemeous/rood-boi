@@ -66,7 +66,11 @@ int pc_vk_hw_tex_read_vram(int x, int y, int w, int h, uint16_t* out); /* the sa
 void pc_vk_hw_upload_emissive(const uint8_t* map, int row0, int row1);
 /* The material planes (emissive.h PC_MATERIAL_*) into the slot map image. */
 void pc_vk_hw_upload_material(const uint8_t* planes, int row0, int row1);
-void pc_vk_hw_upload_picture(const uint8_t* rgba); /* a state file's picture of the target over the whole target (vk_hw.c) */
+void pc_vk_hw_upload_picture(const uint16_t* rgba); /* a state file's picture of the target (RGBA 16-bit floats) over the whole target (vk_hw.c) */
+/* The live (replay: the replay) target's own pixels over native rectangle x0..x1, y0..y1 at its precision, RGBA 16-bit floats (vk_hw.c). */
+int pc_vk_hw_read_picture(int replay, int x0, int y0, int x1, int y1, uint16_t* out);
+/* The game's vsync boundary: a linear-light blend session open or held ends (vk_hw.c). */
+void pc_vk_hw_linear_break(void);
 /* A host picture (full colour, RGBA top row first) a draw shows in place of a sprite's texels: array layer `layer`, none with rgba NULL (vk_hw.c). */
 void pc_vk_hw_picture_set(int layer, const uint8_t* rgba, int width, int height);
 void pc_vk_hw_upload_tint(const uint8_t* planes, int row0, int row1); /* the studio's tint planes (emissive.h PC_TINT_*) */

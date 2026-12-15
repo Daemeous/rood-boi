@@ -1,5 +1,5 @@
 #version 450
-// A state file's picture of the target (snapshot.c: 8 bits a channel at the 1x grid) into the scaled target.
+// A state file's or a mark's picture of the target (snapshot.c, state_rewind.c: 16-bit floats a channel at the 1x grid) into the scaled target.
 layout(push_constant) uniform Push {
     ivec4 rect;
     vec2 scale;

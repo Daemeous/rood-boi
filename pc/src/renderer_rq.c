@@ -9,7 +9,7 @@
 
 extern int pc_vk_baked_shadows_active(void) __attribute__((weak));
 extern void pc_hw_drain(void) __attribute__((weak));
-extern void pc_hw_resync(const uint16_t*, const uint8_t*) __attribute__((weak));
+extern void pc_hw_resync(const uint16_t*, const uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_view(uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_feed(const uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_read(int, int, int, int, uint16_t*) __attribute__((weak));

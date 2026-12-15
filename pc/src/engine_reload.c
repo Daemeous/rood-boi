@@ -23,7 +23,7 @@
 extern int pc_engine_carry_put(const char* name, const void* data, size_t size);
 extern void* pc_engine_carry_take(const char* name, size_t* size);
 extern int pc_hwc_texmem_view(uint16_t* out);                                          /* hw_cmd.c: the renderer's texture memory, from the provider's layers */
-extern void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture);     /* hw_cmd.c: the renderer's store rebuilt from an image */
+extern void pc_hwc_resync_texmem(const uint16_t* image, const uint16_t* picture);     /* hw_cmd.c: the renderer's store rebuilt from an image */
 /* the engine's own */
 extern SDL_Window* pc_window_unload(int* enabled, int* run_fast);
 extern void pc_window_adopt(SDL_Window* kept);

@@ -46,6 +46,10 @@ VkFormat vk_hw_color_format(void)
     return hdr_target ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_TARGET_FORMAT;
 }
 static vk_image blend_background, ms_blend_background;
+/* The linear session's copy of the target over the tiles it decoded, as they were (the target is not drawn in while the session is
+ * open): the encode keeps a channel the session's draws left alone exactly as it was (linear_hook). */
+static vk_image linear_before, ms_linear_before;
+static void linear_let_go(void); /* the targets go: a held linear session with them */
 /* Host pictures (pc_vk_hw_picture_set): full-colour images a draw shows in place of a sprite's texels (hw_frag.glsl
  * WINDOW_PICTURE; the save list's pictures), one array layer each, with their mipmaps; kept as they came too, so the array
  * can be made again at another size. */
@@ -56,7 +60,15 @@ static struct {
     uint8_t* rgba;
     int w, h;
 } host_picture_source[PICTURE_LAYERS];
-static vk_image picture_image; /* a state file's picture (pc_vk_hw_upload_picture): RGBA8 1024 x 512, made on first use */
+/* A state file's or a mark's picture of the target at the 1x grid (pc_vk_hw_read_picture, pc_vk_hw_upload_picture): RGBA 16-bit floats,
+ * the 16-bit target's own values (an 8-bit target's are each exactly one), 1024 x 512, made on first use. */
+static vk_image picture_image;
+static int make_picture_image(void)
+{
+    return picture_image.image
+        || vk_image_create(&picture_image, 1024, 512, VK_FORMAT_R16G16B16A16_SFLOAT,
+            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+}
 /* Text from distance texels (gpu_hw.c BLEND_TEXT): its solid pixels' G-buffer
  * and depth (colour untouched), its colour added / subtracted by coverage
  * ("over": packet->cover). */
@@ -383,6 +395,8 @@ static void destroy_targets(void)
     vk_image_destroy_later(&vk_hw.copy);
     vk_image_destroy_later(&vk_hw.scratch);
     vk_image_destroy_later(&blend_background);
+    vk_image_destroy_later(&linear_before);
+    linear_let_go();
     vk_image_destroy_later(&vk_hw.room_depth);
     vk_image_destroy_later(&vk_hw.before);
     vk_image_destroy_later(&vk_hw.room_key);
@@ -649,20 +663,28 @@ static struct {
 } linear_pipelines[5]; /* single-sampled, then 2, 4, 8 samples */
 static struct {
     int live, ms;
+    /* Held: the session's light was written back for a read of the target (a capture, a picture of it, a present) and nothing has
+     * drawn in the target since: the next draw in light goes on with the same session (its light, tiles and target as it was), so a
+     * read in the middle of a frame changes nothing of what the frame draws. Anything else that draws in the target lets it go. */
+    int held;
     unsigned fbo;
     VkImageView colour; /* the target's colour image the light is of: every scope of the session is over it */
     vk_attachments real, scratch; /* the latest target scope, and the same with the light image as colour 0 */
     int tiles_x, tiles_y;
     uint8_t *decoded, *work; /* by tile: the light image holds it; scratch for the rectangles being drawn */
+    uint8_t* kept; /* by tile: linear_before holds the target as it was when the session decoded it */
     size_t capacity;
 } linear;
 
 static int make_blend_background(int ms)
 {
     vk_image* background = ms ? &ms_blend_background : &blend_background;
-    return background->view || vk_image_create_ms(background,
-        ms ? vk_hw.ms_width : vk_hw.width, ms ? vk_hw.ms_height : vk_hw.height, vk_hw_color_format(),
-        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, ms ? vk_hw.ms_samples : 1);
+    vk_image* before = ms ? &ms_linear_before : &linear_before;
+    const int width = ms ? vk_hw.ms_width : vk_hw.width, height = ms ? vk_hw.ms_height : vk_hw.height, samples = ms ? vk_hw.ms_samples : 1;
+    return (background->view || vk_image_create_ms(background, width, height, vk_hw_color_format(),
+               VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, samples))
+        && (before->view || vk_image_create_ms(before, width, height, vk_hw_color_format(),
+               VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, samples));
 }
 static int ms_set_index(int samples);
 static int linear_make_pipelines(int samples)
@@ -671,8 +693,8 @@ static int linear_make_pipelines(int samples)
     if (linear_pipelines[at].decode)
         return 1;
     if (!linear_set) {
-        VkDescriptorType type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        linear_set = vk_push_layout(&type, 1);
+        VkDescriptorType types[2] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
+        linear_set = vk_push_layout(types, 2); /* the source; the encode's target as it was (linear_before) */
         VkPipelineLayoutCreateInfo info = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
             .setLayoutCount = 1,
             .pSetLayouts = &linear_set };
@@ -708,8 +730,10 @@ static int linear_usable(unsigned fbo)
         return 0;
     return make_blend_background(samples > 1) && linear_make_pipelines(samples);
 }
-/* Draw `want` (tiles within tx0..tx1, ty0..ty1; cleared as drawn) as few rectangles as greedily covers it. */
-static void linear_rectangles(VkPipeline pipeline, VkImageView source, uint8_t* want, int tx0, int ty0, int tx1, int ty1)
+/* Draw `want` (tiles within tx0..tx1, ty0..ty1; cleared as drawn) as few rectangles as greedily covers it; `before`: the encode's
+ * second source. With no pipeline the rectangles are copied from image `from` to `to` instead (outside a scope). */
+static void linear_rectangles(VkPipeline pipeline, VkImageView source, VkImageView before, uint8_t* want, int tx0, int ty0, int tx1,
+    int ty1, const vk_image* from, const vk_image* to)
 {
     VkCommandBuffer cmd = vk_cmd();
     int bound = 0;
@@ -727,6 +751,13 @@ static void linear_rectangles(VkPipeline pipeline, VkImageView source, uint8_t* 
             }
             for (int y = 0; y < h; y++)
                 memset(&want[(ty + y) * linear.tiles_x + tx], 0, (size_t)w);
+            if (!pipeline) {
+                int x0 = tx * LINEAR_TILE, y0 = ty * LINEAR_TILE;
+                int x1 = (tx + w) * LINEAR_TILE < linear.real.width ? (tx + w) * LINEAR_TILE : linear.real.width;
+                int y1 = (ty + h) * LINEAR_TILE < linear.real.height ? (ty + h) * LINEAR_TILE : linear.real.height;
+                copy_image(from, to, x0, y0, x0, y0, x1 - x0, y1 - y0);
+                continue;
+            }
             if (!bound) {
                 vkCmdSetViewport(cmd, 0, 1, &(VkViewport){ 0, 0, (float)linear.real.width, (float)linear.real.height, 0, 1 });
                 vkCmdSetDepthTestEnable(cmd, VK_FALSE);
@@ -735,6 +766,8 @@ static void linear_rectangles(VkPipeline pipeline, VkImageView source, uint8_t* 
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
                 vk_descriptors d = { 0 };
                 vk_descriptors_image(&d, 0, source, vk.nearest);
+                if (before)
+                    vk_descriptors_image(&d, 1, before, vk.nearest);
                 vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, linear_layout);
                 bound = 1;
             }
@@ -756,11 +789,43 @@ static void linear_hook(const vk_attachments* next)
     if (next && next->colors[0] == linear.scratch.colors[0])
         return; /* (another scope over the light: the same session goes on) */
     linear.live = 0;
+    linear.held = 0;
     vk_end_rendering(); /* the light image's scope (this hook is not entered again) */
-    vk_begin_rendering(&linear.real);
+    /* The target as it was over the decoded tiles (nothing drew in it meanwhile): the round trip through 16-bit light is not exact
+     * (a dark value's light has fewer steps than the value), so a channel the draws left alone is put back as it was, not encoded
+     * from its light: else every pixel of a covered tile moved a little at each session, and a picture the game keeps from frame
+     * to frame drifted by its history (a replayed frame differed from the same frame played). */
     const vk_image* light = linear.ms ? &ms_blend_background : &blend_background;
-    linear_rectangles(linear_pipelines[linear_pipeline_at()].encode, light->view, linear.decoded, 0, 0, linear.tiles_x,
-        linear.tiles_y);
+    const vk_image* before = linear.ms ? &ms_linear_before : &linear_before;
+    size_t tiles = (size_t)linear.tiles_x * (size_t)linear.tiles_y;
+    for (size_t i = 0; i < tiles; i++) /* (the tiles kept already: the target there is what an earlier write-back made) */
+        linear.work[i] = linear.decoded[i] && !linear.kept[i], linear.kept[i] |= linear.decoded[i];
+    vk_barrier();
+    linear_rectangles(VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, linear.work, 0, 0, linear.tiles_x, linear.tiles_y,
+        blend_color(linear.fbo), before);
+    vk_barrier();
+    vk_begin_rendering(&linear.real);
+    memcpy(linear.work, linear.decoded, tiles);
+    linear_rectangles(linear_pipelines[linear_pipeline_at()].encode, light->view, before->view, linear.work, 0, 0,
+        linear.tiles_x, linear.tiles_y, NULL, NULL);
+    /* Held unless the scope wanted next is the target's own (left open here: drawn in at once). */
+    linear.held = !(next && !memcmp(next, &linear.real, sizeof *next));
+}
+static void linear_let_go(void) { linear.held = 0; }
+void pc_vk_hw_linear_break(void)
+{
+    if (linear.live)
+        vk_end_rendering();
+    linear.held = 0;
+}
+/* A scope begins: one over the held session's target draws in it (the session's write-back is the target's now). */
+static void linear_begin_hook(const vk_attachments* a)
+{
+    if (!linear.held)
+        return;
+    for (int i = 0; i < a->color_count; i++)
+        if (a->colors[i] == linear.colour)
+            linear.held = 0;
 }
 int vk_hw_linear_begin(unsigned fbo)
 {
@@ -773,23 +838,30 @@ int vk_hw_linear_begin(unsigned fbo)
     if (!linear.live) {
         vk_end_rendering(); /* (another scope: ended before the session is, so the hook finds nothing to do) */
         int ms = vk_hw_token_samples(fbo) > 1;
-        linear.ms = ms, linear.fbo = fbo, linear.colour = colour;
-        linear.tiles_x = (a->width + LINEAR_TILE - 1) / LINEAR_TILE;
-        linear.tiles_y = (a->height + LINEAR_TILE - 1) / LINEAR_TILE;
-        size_t tiles = (size_t)linear.tiles_x * (size_t)linear.tiles_y;
-        if (tiles > linear.capacity) {
-            uint8_t *grown = realloc(linear.decoded, tiles), *work = realloc(linear.work, tiles);
-            if (grown)
-                linear.decoded = grown;
-            if (work)
-                linear.work = work;
-            if (!grown || !work)
-                return 0;
-            linear.capacity = tiles;
+        int tiles_x = (a->width + LINEAR_TILE - 1) / LINEAR_TILE, tiles_y = (a->height + LINEAR_TILE - 1) / LINEAR_TILE;
+        if (!(linear.held && linear.colour == colour && linear.ms == ms && linear.tiles_x == tiles_x && linear.tiles_y == tiles_y)) {
+            linear.ms = ms, linear.fbo = fbo, linear.colour = colour;
+            linear.tiles_x = tiles_x, linear.tiles_y = tiles_y;
+            size_t tiles = (size_t)tiles_x * (size_t)tiles_y;
+            if (tiles > linear.capacity) {
+                uint8_t *grown = realloc(linear.decoded, tiles), *work = realloc(linear.work, tiles), *kept = realloc(linear.kept, tiles);
+                if (grown)
+                    linear.decoded = grown;
+                if (work)
+                    linear.work = work;
+                if (kept)
+                    linear.kept = kept;
+                if (!grown || !work || !kept)
+                    return 0;
+                linear.capacity = tiles;
+            }
+            memset(linear.decoded, 0, tiles);
+            memset(linear.kept, 0, tiles);
         }
-        memset(linear.decoded, 0, tiles);
+        linear.held = 0;
         linear.live = 1;
         vk_set_rendering_hook(linear_hook);
+        vk_set_begin_hook(linear_begin_hook);
     }
     linear.real = linear.scratch = *a;
     linear.scratch.colors[0] = (linear.ms ? &ms_blend_background : &blend_background)->view;
@@ -818,7 +890,8 @@ void vk_hw_linear_cover(const int* rect)
         }
     if (any) {
         const vk_image* colour = blend_color(linear.fbo);
-        linear_rectangles(linear_pipelines[linear_pipeline_at()].decode, colour->view, linear.work, tx0, ty0, tx1, ty1);
+        linear_rectangles(linear_pipelines[linear_pipeline_at()].decode, colour->view, VK_NULL_HANDLE, linear.work, tx0, ty0, tx1, ty1,
+            NULL, NULL);
     }
 }
 
@@ -1202,21 +1275,20 @@ void pc_vk_hw_observed_upload(int x, int y, int w, int h, const uint16_t* words)
     upload_rect_to(&replay_attachments, x, y, w, h);
 }
 
-/* A state file's picture of the target (1024 x 512 RGBA8, the target's own values at the 1x grid) over the whole target: the pixels the
- * game's array lacks come back exactly (at a larger scale each texel covers scale x scale). The G-buffer is marked unlit as an upload does. */
-void pc_vk_hw_upload_picture(const uint8_t* rgba)
+/* A state file's picture of the target (1024 x 512 RGBA 16-bit floats, the target's own values at the 1x grid) over the whole target: the
+ * pixels the game's array lacks come back exactly (at a larger scale each texel covers scale x scale). The G-buffer is marked unlit as an
+ * upload does. */
+void pc_vk_hw_upload_picture(const uint16_t* rgba)
 {
     if (!rgba || !packet->upload_picture)
         return;
     vk_end_rendering();
-    if (!picture_image.image
-        && !vk_image_create(&picture_image, 1024, 512, VK_FORMAT_R8G8B8A8_UNORM,
-            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+    if (!make_picture_image())
         return;
-    vk_slice slice = vk_arena((VkDeviceSize)1024 * 512 * 4, 16);
+    vk_slice slice = vk_arena((VkDeviceSize)1024 * 512 * 8, 16);
     if (!slice.data)
         return;
-    memcpy(slice.data, rgba, (size_t)1024 * 512 * 4);
+    memcpy(slice.data, rgba, (size_t)1024 * 512 * 8);
     VkBufferImageCopy region = { .bufferOffset = slice.offset,
         .bufferRowLength = 1024,
         .bufferImageHeight = 512,
@@ -1251,6 +1323,8 @@ static void copy_image(const vk_image* from, const vk_image* to, int sx, int sy,
 {
     if (w <= 0 || h <= 0)
         return;
+    if (to->view == linear.colour)
+        linear.held = 0; /* (the held session's target drawn in) */
     if (from->format != to->format) {
         VkImageBlit blit = {
             .srcSubresource = { from->aspect, 0, 0, 1 },
@@ -1325,6 +1399,9 @@ void pc_vk_hw_update_blend_format(void)
     packet = next;
     vk_image_destroy_later(&blend_background);
     vk_image_destroy_later(&ms_blend_background);
+    vk_image_destroy_later(&linear_before);
+    linear.held = 0;
+    vk_image_destroy_later(&ms_linear_before);
     if (hdr_target) { /* made again now, not under the first translucent draw */
         make_blend_background(0);
         if (vk_hw.ms_samples)
@@ -1546,6 +1623,22 @@ int pc_vk_hw_sync_read(int replay, int x0, int y0, int x1, int y1, unsigned char
         1, &blit, VK_FILTER_NEAREST);
     return vk_read_image(&sync_image, VK_IMAGE_ASPECT_COLOR_BIT, x0, y0, x1 - x0, y1 - y0, pixels, 4);
 }
+/* The target's own pixels over a native rectangle at its precision (a state file's or a mark's picture): each native pixel the one a nearest
+ * blit takes of its scale x scale block, as pc_vk_hw_sync_read reads them, but 16-bit floats a channel. */
+int pc_vk_hw_read_picture(int replay, int x0, int y0, int x1, int y1, uint16_t* out)
+{
+    if (x1 <= x0 || y1 <= y0 || !make_picture_image())
+        return 0;
+    vk_end_rendering();
+    vk_barrier(); /* the target's drawing so far (and a draw of the picture before) */
+    VkImageBlit blit = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+        .srcOffsets = { { x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, 0 }, { x1 * vk_hw.scale_x, y1 * vk_hw.scale_y, 1 } },
+        .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+        .dstOffsets = { { x0, y0, 0 }, { x1, y1, 1 } } };
+    vkCmdBlitImage(vk_cmd(), (replay ? &vk_hw.replay : &vk_hw.live)->color.image, VK_IMAGE_LAYOUT_GENERAL, picture_image.image,
+        VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_NEAREST);
+    return vk_read_image(&picture_image, VK_IMAGE_ASPECT_COLOR_BIT, x0, y0, x1 - x0, y1 - y0, out, 8);
+}
 /* The live target's colour over native rectangle x0..x1, y0..y1 kept aside (restore 0) or put back (restore 1): the held text is drawn into the
  * target for a read of it (a screen copy sampling the picture) and then taken out again, so the picture shown keeps its text live. */
 void pc_vk_hw_scratch(int restore, int x0, int y0, int x1, int y1)
@@ -1656,6 +1749,8 @@ static void ms_destroy(void)
 {
     vk_image_destroy_later(&vk_hw.ms.color);
     vk_image_destroy_later(&ms_blend_background);
+    vk_image_destroy_later(&ms_linear_before);
+    linear.held = 0;
     vk_image_destroy_later(&vk_hw.ms.normal);
     vk_image_destroy_later(&vk_hw.ms.albedo);
     vk_image_destroy_later(&vk_hw.ms.shade);

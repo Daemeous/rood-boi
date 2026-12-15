@@ -187,7 +187,18 @@ the encoded colours, above 1 where light adds up), and `blend_decode` / `blend_e
 (`blend_background`, `ms_blend_background`): the first draw decodes the 32-pixel tiles it covers (`vk_hw_linear_cover`,
 `linear_decode*.frag`), the draws are made into the scratch image (colour 0; the G-buffer and depth are the target's),
 and when anything else begins a scope or ends one (a hook in `vk_end_rendering` / `vk_begin_rendering`) the tiles are
-encoded back (`linear_encode*.frag`). Inside it the arithmetic is the pipelines' blend state (`blend_state` codes 7-10:
+encoded back (`linear_encode*.frag`). The encode keeps a channel the draws left alone as the target had it: the tiles
+are first copied aside (`linear_before`, `ms_linear_before`; the target is not drawn in while the session is open), and
+a channel whose light is still within half a 16-bit step of the light decoded from that copy is written back from it,
+not encoded. The round trip through 16-bit light is not exact (a dark value's light has fewer steps than the value),
+and repeated at every session it moved every pixel of a covered tile a little: a picture the game keeps from frame to
+frame then depended on its history, and a replayed frame (the cutscene player, a repro) differed from the frame
+played. Where the session ends must not depend on the host either. A read of the target (a capture, a mark's or a
+state's picture, a present) writes the light back and *holds* the session: the next draw in light goes on with the same
+light, tiles and copy, as if nothing had read it, unless something drew in the target meanwhile (a scope over it, a copy
+into it: `linear_begin_hook`, `copy_image`). And no session spans the game's vsync boundary
+(`pc_hwc_vsync_boundary`, `C_VSYNC_BOUNDARY`, `pc_vk_hw_linear_break`), where marks and save states are taken and
+restored: a run from a restored picture starts its sessions where the run that saved it did. Inside it the arithmetic is the pipelines' blend state (`blend_state` codes 7-10:
 `VK_BLEND_LINEAR` + half = source alpha, add = one one, subtract = reverse subtract, darken = zero, one minus source
 colour), the shader only scaling its source: the gain, the half-blend weight, the darkening strength and the wall
 occlusion coverage (`blend_source`). Polygons of one draw blend in order, so a run is one draw: no read of the surface

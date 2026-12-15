@@ -80,6 +80,7 @@ extern void pc_stream_apply(int op, unsigned tag, const int* v, int n); /* boot_
 extern void pc_stream_apply_words(const uint32_t* p, unsigned n);
 extern void pc_hw_begin_ot(void);
 extern void pc_hw_end_ot(void);
+extern void pc_hw_vsync_boundary(void);
 extern int pc_hw_active;
 extern int pc_hw_store; /* gpu_hw.c: the null renderer keeps the texture memory */
 extern int pc_gpu_immediate; /* DrawPrim, not an ordering table: ui_text identifies the info signs by it */
@@ -88,7 +89,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END, C_PHOTO_EFFECT, C_PHOTO_EFFECT_END };
-enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS };
+enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -499,6 +500,13 @@ void pc_hwc_end_ot(void)
 {
     record(C_END_OT, 0);
 }
+/* The game's vsync boundary (boot_sdk.c pc_vblank_wait), before a save state or a mark is taken there: gpu_hw.c pc_hw_vsync_boundary. */
+void pc_hwc_vsync_boundary(void)
+{
+    record(C_VSYNC_BOUNDARY, 0);
+    if (inline_now())
+        pc_hwc_flush();
+}
 void pc_hwc_frame_background(pc_view_background background, const int area[4])
 {
     int v[5] = { background, area[0], area[1], area[2], area[3] };
@@ -731,12 +739,12 @@ void pc_hwc_drain(void)
     pc_renderer_rq(&rq);
 }
 void pc_hwc_resync(void) { pc_hwc_resync_picture(NULL); }
-/* The same with a state file's picture of the target (RGBA8, 1024 x 512) put over it, or NULL. */
-void pc_hwc_resync_picture(const uint8_t* picture) { pc_hwc_resync_texmem(NULL, picture); }
+/* The same with a state file's picture of the target (RGBA 16-bit floats, 1024 x 512) put over it, or NULL. */
+void pc_hwc_resync_picture(const uint16_t* picture) { pc_hwc_resync_texmem(NULL, picture); }
 /* The same from a given texture memory (1024 x 512 halfwords, valid until it returns): the image a state file's chunk gave, which the renderer's store is
  * rebuilt from as its cells; NULL: the renderer's own texture memory stays and the target is made from it. */
 extern void pc_frame_restored(void) __attribute__((weak)); /* draw_items.c */
-void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture)
+void pc_hwc_resync_texmem(const uint16_t* image, const uint16_t* picture)
 {
     if (pc_frame_restored)
         pc_frame_restored(); /* (a save state put back: the classic UI's records of the frame before are another time's) */
@@ -782,16 +790,16 @@ void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h)
     pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { x, y, w, h, PC_CAPTURE_DISPLAY }, .out = reply, .out_bytes = sizeof *reply };
     pc_renderer_rq(&rq);
 }
-/* The whole target as a capture reads it, its own pixels (RGBA8, 1024 x 512, the 1x grid) into `rgba` and nothing else: the game's VRAM, its
- * statics and the renderer's state are as they were (a state file's picture). False when there is no renderer to read. */
-int pc_hwc_capture_picture(uint8_t* rgba)
+/* The whole target as a capture reads it, its own pixels (RGBA 16-bit floats, 1024 x 512, the 1x grid) into `rgba` and nothing else: the game's
+ * VRAM, its statics and the renderer's state are as they were (a state file's picture). False when there is no renderer to read. */
+int pc_hwc_capture_picture(uint16_t* rgba)
 {
     pc_rq_readback reply;
-    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { 0, 0, 1024, 512, PC_CAPTURE_RGBA8 }, .out = &reply, .out_bytes = sizeof reply };
+    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { 0, 0, 1024, 512, PC_CAPTURE_PICTURE }, .out = &reply, .out_bytes = sizeof reply };
     pc_renderer_rq(&rq);
     int ok = reply.count == 1 && reply.rect[0].w == 1024 && reply.rect[0].h == 512 && reply.rect[0].pixels;
     if (ok)
-        memcpy(rgba, reply.rect[0].pixels, (size_t)1024 * 512 * 4);
+        memcpy(rgba, reply.rect[0].pixels, (size_t)1024 * 512 * 8);
     for (int i = 0; i < reply.count; i++)
         free(reply.rect[i].pixels);
     return ok;
@@ -1312,6 +1320,10 @@ static void apply_batch(batch* b)
             break;
         case C_END_OT:
             pc_hw_end_ot();
+            at += 1;
+            break;
+        case C_VSYNC_BOUNDARY:
+            pc_hw_vsync_boundary();
             at += 1;
             break;
         case C_FRAME_BACKGROUND: {

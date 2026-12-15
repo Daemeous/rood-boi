@@ -1,6 +1,6 @@
 /* Cell-sparse images for save states and rewind marks (snapshot.c, state_rewind.c).
  *
- * The 1024 x 512 texture memory (16-bit texels) and the renderer's target picture (RGBA8) are each held as 64 x 16 cells, the
+ * The 1024 x 512 texture memory (16-bit texels) and the renderer's target picture (SC_PICTURE_BPP) are each held as 64 x 16 cells, the
  * cell grid the texture provider versions: a blob is a header (bytes per pixel, the number of cells present, a 512-bit map
  * of which cells are present, cell index = band * 16 + column) followed by the present cells, each its 16 rows in order. A cell
  * that is all zero is absent, so an unloaded area costs nothing; unpacking zeroes the image first. */
@@ -11,6 +11,9 @@
 #include <string.h>
 
 enum { SC_COLS = 16, SC_BANDS = 32, SC_CELLS = SC_COLS * SC_BANDS, SC_MAP_AT = 8, SC_HEAD = SC_MAP_AT + SC_CELLS / 8 };
+/* The renderer's target picture: RGBA, a 16-bit float a channel (the target's own precision: a replay from it draws over exactly what
+ * was there; a target of 8 bits a channel holds its values exactly in it too). */
+enum { SC_PICTURE_BPP = 8 };
 
 /* The most a blob of this pixel size can take: every cell present. */
 static inline size_t state_cells_worst(int bpp) { return SC_HEAD + (size_t)1024 * 512 * (size_t)bpp; }

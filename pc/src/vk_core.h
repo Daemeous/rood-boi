@@ -266,10 +266,8 @@ void vk_begin_rendering(const vk_attachments* attachments);
  * time, before it does: it may record scopes of its own, and leave one open (vk_hw.c's linear session writes its light
  * back to the target there). */
 void vk_set_rendering_hook(void (*hook)(const vk_attachments* next));
-/* Called as an open scope is about to end (next NULL) or give way to another scope (next: its attachments), once at a
- * time, before it does: it may record scopes of its own, and leave one open (vk_hw.c's linear session writes its light
- * back to the target there). */
-void vk_set_rendering_hook(void (*hook)(const vk_attachments* next));
+/* Called as each scope begins, with its attachments (vk_hw.c: a held linear session's target drawn in by another scope). */
+void vk_set_begin_hook(void (*hook)(const vk_attachments* attachments));
 int vk_checks_on(void); /* ROOD_VK_VALIDATE=1 / ROOD_VK_CHECKS=1: attachments are checked at every pass */
 int vk_check_failures(void);
 void vk_check_bind(VkPipelineBindPoint point, VkPipeline pipeline, void* caller); /* a pipeline's samples against the open pass's */
