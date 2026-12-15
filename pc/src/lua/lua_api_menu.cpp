@@ -232,7 +232,7 @@ int api_page(lua_State* L)
     }
     std::string group = text_field(L, 1, "group", "the page");
     if (group.empty() && parent.empty()) /* (a sub-page is placed among its siblings) */
-        group = core ? "system" : "plugins";
+        group = core && !plugin_optional(p) ? "system" : "plugins"; /* an optional plugin's page sits with the plugins */
     if (group == "system" && !core)
         return luaL_error(L, "rood.menu.page: '%s': group 'system' is the shipped pages' (plugins' pages are 'plugins')",
             id.c_str());
