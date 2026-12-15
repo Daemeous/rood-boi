@@ -1692,6 +1692,40 @@ The hidden selection is the game's own with three things left out: the room's di
 box. It closes at its first step with the plugin's entry (the game's commit, the normal attack) or none (the game's
 cancel). RPC `battle_targets` reports the list and the counts (tests: `pc/tests/targeting_smoke.py`).
 
+## Data layers
+
+`rood.data` (`pc/src/lua/lua_api_data.cpp`; the engine `pc/src/data_layers.cpp`, the content root
+`pc/src/content_root.cpp`): every JSON document the game reads from data is one base document seen through layers,
+lowest first:
+
+| Layer | Folder | |
+|---|---|---|
+| `base` | the content tree: `$ROOD_CONTENT`, else `$XDG_DATA_HOME/rood-boi/content` (Linux; default `~/.local/share`), `%LOCALAPPDATA%\rood-boi\content` (Windows), `~/Library/Application Support/rood-boi/content` (macOS); then `<disc id>/v1/` | generated from the player's disc, never committed; `manifest.json` records each document's source and sha256 |
+| `shipped` | `pc/assets/data` | defaults that ship with the port |
+| `plugin:<id>` | `<plugin folder>/data` | each plugin with a `data/` folder, in load order; only while it is on |
+| `user` | `$ROOD_USER_DATA`, else `pc/user/data` | what the player's editors save |
+
+A layer patches the document at the same relative path: `rood.myplugin/data/catalogs/items.json` patches
+`catalogs/items.json`. The merge: objects merge by key and `null` removes a key; an array whose elements are all
+objects with an `id` merges as records (a known id merges into its record, `"$remove": true` deletes it,
+`"$before"` / `"$after": "<id>"` place a new one, otherwise it appends); `{"$append": [...]}` and
+`{"$remove": [...]}` change a value array; any other array or value replaces. Keys starting with `$` never reach the
+result. Kinds with their own patch vocabulary (event scripts) register a patcher for their folder instead. A layer
+file that does not parse or apply is skipped and named in the log (`rood: data: <path>: skipped <layer>: <why>`); the
+other layers still apply.
+
+| | |
+|---|---|
+| `rood.data.get(path)` | the effective document as a read-only table, or `nil, reason` (no base) |
+| `rood.data.base(path)` | the base document alone, or `nil, reason` |
+| `rood.data.patch(path, tbl)` | a patch from code, owned by the calling plugin: it applies right after that plugin's `data/` layer, and goes when the plugin unloads (or reloads) -> true |
+| `rood.data.layers(path)` | `{{layer, state, reason}, ...}` lowest first: `state` is `applied` (reason: the file), `skipped` (reason: why) or `absent` (`disabled` for a plugin that is off); a plugin's code patches are `dynamic:<id>` |
+
+RPC `data {action, path, context}` (`context` `play`, the default, or `preview`: an editor's view, where the plugin
+being edited applies even when off): `get` -> `{path, doc, applied, skipped}`; `base` -> `{path, doc}`; `layers` ->
+`{path, layers: [{layer, dir, state, reason}]}`; `list` -> `{prefix, paths}`, the base documents under a prefix.
+Tests: `pc/tests/data_layer_smoke.py`, CTest `content_root` and `data_layers`.
+
 ## The REPL
 
 An nREPL-style bridge over RPC `lua {action "repl"}` (`pc/src/lua/lua_repl.cpp`;

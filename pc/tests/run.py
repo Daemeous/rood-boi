@@ -1028,6 +1028,16 @@ def suites(args, mode="egl"):
                    "load (from the title, then each from the one before) run their event (frames, script places, "
                    "dialogue going on by itself), seeking back and forth exact (per-vsync digests, state, picture), "
                    "Back to the game gives the game's state back"),
+        Suite("status_catalog_smoke", [PY, str(TESTS / "status_catalog_smoke.py")], 300,
+              sources=[ROOT / "pc/src/status_catalog.cpp", ROOT / "pc/src/data_layers.cpp", ROOT / "pc/src/content_root.cpp"],
+              note="the catalogs generated into a temp content tree with manifest entries, read through the data "
+                   "layers (a user file and a plugin's data/catalogs/ patch them), validation naming the layers, "
+                   "refused layer files skipped and named"),
+        Suite("data_layer_smoke", [PY, str(TESTS / "data_layer_smoke.py")], 180,
+              sources=[ROOT / "pc/src/data_layers.cpp", ROOT / "pc/src/content_root.cpp",
+                       ROOT / "pc/src/lua/lua_api_data.cpp"],
+              note="the data layer engine in the game: RPC data get/base/layers/list on a temp content root and user "
+                   "layer, rood.data get/patch/layers from a plugin, its dynamic patch dropped when the plugins reload"),
         Suite("cutscene_player_smoke", [PY, str(TESTS / "cutscene_player_smoke.py")]
               + (["--card", str(args.save)] if args.save.exists() else []), 600,
               note="the cutscene player on the opening: a take from New Game, back to an earlier mark and replayed "
@@ -1905,6 +1915,8 @@ def run_suite(suite, index, args, mode, results, lock):
         ROOD_PREFABS=str(out / "prefabs"),
         ROOD_PLUGINS=str(out / "plugins"),  # none of the user's plugins (pc/user/plugins)
         ROOD_PLUGIN_DATA=str(out / "plugin_data"),
+        ROOD_CONTENT=str(OUT / "content"),  # the suites' shared content tree, never the per-user folder (content_root.h)
+        ROOD_USER_DATA=str(out / "user-data"),  # none of the player's data layer (pc/user/data)
         ROOD_MATERIALS_BAKED=str(out / "baked"),  # not the maps baked on this machine (material_bake.py)
         ROOD_IMGUI_INI=str(out / "imgui.ini"),  # not the player's window layout
         ROOD_HEADLESS=mode,

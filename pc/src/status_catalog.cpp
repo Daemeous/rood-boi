@@ -4,9 +4,11 @@
 #include "workshop_catalog.h"
 #include "ui_text.h"
 #include "../names/string_headers/MENU/ITEMHELP.BIN.h"
+#include "content_root.h"
+#include "data_layers.h"
 #include "light_prefabs.h"
+#include "lua/sha256.h"
 #include "lua.h"
-#include "platform.h"
 
 extern "C" {
 #include "asset_catalog.h"
@@ -19,6 +21,7 @@ extern "C" {
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <vector>
 #include <unordered_map>
@@ -34,7 +37,6 @@ namespace {
 using prefab::Json;
 namespace fs = std::filesystem;
 
-constexpr char filename[] = "status-timings.json";
 constexpr char source[] = "SLUS_010.40";
 constexpr char table[] = "status-timings";
 
@@ -57,9 +59,20 @@ constexpr struct {
 pc_status_timings timings __attribute__((section(".data.rood_host")));
 bool loaded __attribute__((section(".data.rood_host")));
 
+/* A catalog that cannot be used. Thrown by the checks, so a data layer's patch can be tried and refused (it is then
+ * skipped); only the entry points stop the game, for a base or a generation that fails. */
+struct CatalogError {
+    std::string text;
+};
+
 [[noreturn]] void fail(const fs::path& path, const std::string& field, const std::string& why)
 {
-    fprintf(stderr, "rood: %s: %s: %s\n", path.string().c_str(), field.c_str(), why.c_str());
+    throw CatalogError{(path.empty() ? std::string() : content::utf8(path) + ": ") + field + ": " + why};
+}
+
+[[noreturn]] void stop(const CatalogError& error)
+{
+    fprintf(stderr, "rood: %s\n", error.text.c_str());
     exit(1);
 }
 
@@ -109,37 +122,21 @@ void apply(const fs::path& path, const Json& root, bool base, pc_status_timings&
     }
 }
 
-Json read_catalog(const fs::path& path, size_t limit = 8191)
-{
-    std::ifstream file(path, std::ios::binary);
-    std::vector<char> text(limit + 1);
-    file.read(text.data(), static_cast<std::streamsize>(text.size()));
-    const size_t size = static_cast<size_t>(file.gcount());
-    if (!file.eof() || file.bad())
-        fail(path, "$", "cannot read catalog or file exceeds " + std::to_string(limit) + " bytes");
-    if (memchr(text.data(), '\0', size))
-        fail(path, "$", "unexpected NUL");
-    text[size] = '\0';
-    Json root;
-    std::string error;
-    if (!prefab::json_parse(text.data(), root, &error, true))
-        fail(path, "$", error);
-    return root;
-}
-
 void write_catalog(const fs::path& path, const std::string& text)
 {
     std::error_code error;
     fs::create_directories(path.parent_path(), error);
     if (error)
         fail(path, "$", error.message());
-    const auto temporary = path.string() + "." + std::to_string(getpid()) + ".tmp";
+    fs::path temporary = path;
+    temporary += "." + std::to_string(getpid()) + ".tmp";
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
     file << text << '\n';
     file.close();
-    if (!file || pc_replace_file(temporary.c_str(), path.string().c_str())) {
-        remove(temporary.c_str());
-        fail(path, "$", "cannot write generated catalog");
+    std::string why = "cannot write generated catalog";
+    if (!file || !content::replace_file(temporary, path, &why)) {
+        fs::remove(temporary, error);
+        fail(path, "$", why);
     }
 }
 
@@ -166,13 +163,99 @@ void generate(const fs::path& path)
     write_catalog(path, prefab::json_write(root));
 }
 
-bool catalog_exists(const fs::path& path)
+/* Catalogs live in the content tree (content_root.h) under catalogs/, one manifest entry each. A catalog is generated
+ * when its entry is not current (another generator, or its disc files changed: their sha256), its file is missing, or
+ * its file does not parse. The manifest is read once per run, and again under the tree's lock before it is written. */
+constexpr char catalog_codec[] = "rood-catalog 1";
+
+std::string catalog_path(const std::string& name) { return "catalogs/" + name + ".json"; }
+
+content::Manifest& manifest()
 {
-    std::error_code error;
-    const bool found = fs::exists(path, error);
-    if (error)
-        fail(path, "$", error.message());
-    return found;
+    static content::Manifest loaded = content::Manifest::load();
+    return loaded;
+}
+
+/* A disc file's sha256 ("" when it cannot be read), once per run. */
+const std::string& file_sha256(const std::string& source)
+{
+    static std::unordered_map<std::string, std::string> known;
+    auto it = known.find(source);
+    if (it == known.end()) {
+        unsigned size = 0;
+        std::unique_ptr<unsigned char, decltype(&free)> bytes(pc_asset_load(source.c_str(), &size), free);
+        it = known.emplace(source, bytes ? rl::sha256_hex(bytes.get(), size) : std::string()).first;
+    }
+    return it->second;
+}
+
+/* The manifest entry a catalog should have: one source's sha256 is that file's; several sources' is the sha256 of
+ * their sha256s joined by ','. */
+content::ManifestEntry catalog_entry(const std::string& name, const std::vector<std::string>& sources)
+{
+    content::ManifestEntry entry;
+    entry.path = catalog_path(name);
+    std::string digests;
+    for (const std::string& source : sources) {
+        entry.source += (entry.source.empty() ? "" : ",") + source;
+        digests += (digests.empty() ? "" : ",") + file_sha256(source);
+    }
+    entry.source_sha256 = sources.size() == 1 ? digests : rl::sha256_hex(digests.data(), digests.size());
+    entry.codec = catalog_codec;
+    return entry;
+}
+
+/* The base file of a catalog, generated first if needed (under the tree's lock; another game may have just written
+ * it). `generate` writes the file at the path it is given; `sources` are the disc files it reads. */
+fs::path ensure_catalog(const std::string& name, const std::vector<std::string>& sources,
+    const std::function<void(const fs::path&)>& generate)
+{
+    const content::ManifestEntry want = catalog_entry(name, sources);
+    const fs::path path = content::tree() / want.path;
+    auto current = [&] {
+        Json doc;
+        return manifest().current(want) && data::base(want.path, &doc, nullptr);
+    };
+    if (current())
+        return path;
+    content::TreeLock lock(content::tree());
+    if (!lock.held())
+        fail(path, "$", lock.error());
+    manifest() = content::Manifest::load();
+    if (current())
+        return path;
+    generate(path);
+    manifest().put(want);
+    std::string error;
+    if (!manifest().save(&error))
+        fail(path, "$", error);
+    return path;
+}
+
+/* The effective catalog: the base through every data layer (data_layers.h). `check` validates a document and
+ * applies it (throwing CatalogError); a layer after which the catalog fails it is skipped and named in the log. The
+ * base must pass. Then the effective document is applied, labelled with the layers that made it:
+ * "catalogs/items.json (base, user)". */
+using Check = std::function<void(const fs::path& label, const Json& doc)>;
+void load_layered(const std::string& name, const Check& check)
+{
+    const data::Validator validate = [&](const Json& doc, std::string* why) {
+        try {
+            check(fs::path(), doc);
+            return true;
+        } catch (const CatalogError& error) {
+            *why = error.text;
+            return false;
+        }
+    };
+    data::Effective effective;
+    std::string error;
+    if (!data::effective(catalog_path(name), data::Context::Play, &effective, &error, validate))
+        throw CatalogError{error};
+    std::string layers;
+    for (const std::string& line : effective.applied)
+        layers += (layers.empty() ? "" : ", ") + line.substr(0, line.find(": "));
+    check(catalog_path(name) + " (" + layers + ")", effective.doc);
 }
 /* Numeric fields refer to byte positions only during generation. The live
  * values are ordinary host data and do not participate in game snapshots. */
@@ -187,13 +270,11 @@ struct NumericField {
     unsigned multiple = 1;
 };
 
-void load_numeric(const char* name, const char* group, const char* const* sources,
-    const std::vector<NumericField>& fields, const fs::path& directory, const char* overrides,
-    size_t limit = 8191, bool verify_source = false)
+void load_numeric(const char* name, const char* group, const char* const* sources, unsigned source_count,
+    const std::vector<NumericField>& fields, bool verify_source = false)
 {
-    const std::string filename = std::string(name) + ".json";
-    const fs::path base = directory / filename;
-    if (!catalog_exists(base)) {
+    ensure_catalog(name, std::vector<std::string>(sources, sources + source_count),
+        [&](const fs::path& base) {
         std::string text = "{\n  \"schema_version\": 1,\n  \"table\": " + prefab::json_write(Json::str(name)) +
             ",\n  " + prefab::json_write(Json::str(group)) + ": {";
         unsigned source_index = ~0u;
@@ -219,13 +300,12 @@ void load_numeric(const char* name, const char* group, const char* const* source
             text += prefab::json_write(Json::str(field.id)) + ": " + std::to_string(number);
         }
         write_catalog(base, text + "\n  }\n}");
-    }
+    });
 
     std::unordered_map<std::string_view, size_t> indices;
     for (size_t i = 0; i < fields.size(); ++i)
         indices.emplace(fields[i].id, i);
-    auto apply_layer = [&](const fs::path& path, bool complete) {
-        const Json root = read_catalog(path, limit);
+    auto apply_layer = [&](const fs::path& path, const Json& root, bool complete) {
         const Json& rows = catalog_fields(path, root, name, group);
         std::vector<bool> seen(fields.size());
         for (const auto& [id, value] : rows.members) {
@@ -250,12 +330,7 @@ void load_numeric(const char* name, const char* group, const char* const* source
                 if (!seen[i])
                     fail(path, std::string(group) + "." + fields[i].id, "required field");
     };
-    apply_layer(base, true);
-    if (overrides && *overrides) {
-        const fs::path layer = fs::path(overrides) / filename;
-        if (catalog_exists(layer))
-            apply_layer(layer, false);
-    }
+    load_layered(name, [&](const fs::path& label, const Json& root) { apply_layer(label, root, true); });
 }
 
 pc_status_rules rules __attribute__((section(".data.rood_host")));
@@ -419,7 +494,7 @@ std::vector<NumericField> workshop_fields()
     return fields;
 }
 
-void load_workshop(const fs::path& directory, const char* overrides)
+void load_workshop()
 {
     const char* const sources[] = {"MENU/BLADE.SYD", "MENU/SHIELD.SYD", "MENU/ARMOR.SYD"};
     for (unsigned kind = 0; kind < PC_WORKSHOP_KIND_COUNT; ++kind) {
@@ -429,8 +504,7 @@ void load_workshop(const fs::path& directory, const char* overrides)
         rows.materials.resize(layout.material_count);
         rows.results.resize(layout.result_count);
     }
-    load_numeric("workshop-recipes", "fields", sources, workshop_fields(),
-        directory, overrides, 1024 * 1024, true);
+    load_numeric("workshop-recipes", "fields", sources, 3, workshop_fields(), true);
 }
 
 constexpr char item_table[] = "items";
@@ -518,9 +592,8 @@ void read_item_text(const fs::path& path, const std::string& label, const Json& 
     std::fill(dest + size, dest + capacity, 0);
 }
 
-void apply_items(const fs::path& path, bool complete)
+void apply_items(const fs::path& path, const Json& root, bool complete)
 {
-    const Json root = read_catalog(path, 256 * 1024);
     const Json& rows = catalog_fields(path, root, item_table, "fields");
     unsigned applied = 0;
     for (const auto& [key, value] : rows.members) {
@@ -611,29 +684,23 @@ void generate_items(const fs::path& path)
 
 extern "C" void pc_status_catalog_load(void)
 {
-    const char* directory = getenv("ROOD_CATALOGS");
-    const fs::path catalogs = directory && *directory ? directory : "pc/catalogs/local";
-    const fs::path base = catalogs / filename;
-    if (!catalog_exists(base))
-        generate(base);
-    pc_status_timings result{};
-    apply(base, read_catalog(base), true, result);
-    const char* overrides = getenv("ROOD_CATALOG_OVERRIDES");
-    if (overrides && *overrides) {
-        const fs::path layer = fs::path(overrides) / filename;
-        if (catalog_exists(layer))
-            apply(layer, read_catalog(layer), false, result);
+    try {
+        ensure_catalog(table, {source}, generate);
+        pc_status_timings result{};
+        load_layered(table, [&](const fs::path& label, const Json& root) { apply(label, root, true, result); });
+        constexpr const char* sources[] = {source, "BATTLE/BATTLE.PRG"};
+        load_numeric("status-rules", "rules", sources, 2, rule_fields());
+        load_numeric("break-art-learning", "thresholds", sources, 1, break_art_fields());
+        load_numeric("battle-ability-learning", "thresholds", sources, 1, battle_ability_fields());
+        pc_item_catalog_load();
+        const char* const material_sources[] = {source, "MENU/MENUC.PRG"};
+        load_numeric("materials", "fields", material_sources, 2, material_fields());
+        load_workshop();
+        timings = result;
+        loaded = true;
+    } catch (const CatalogError& error) {
+        stop(error);
     }
-    constexpr const char* sources[] = {source, "BATTLE/BATTLE.PRG"};
-    load_numeric("status-rules", "rules", sources, rule_fields(), catalogs, overrides);
-    load_numeric("break-art-learning", "thresholds", sources, break_art_fields(), catalogs, overrides);
-    load_numeric("battle-ability-learning", "thresholds", sources, battle_ability_fields(), catalogs, overrides);
-    pc_item_catalog_load();
-    const char* const material_sources[] = {source, "MENU/MENUC.PRG"};
-    load_numeric("materials", "fields", material_sources, material_fields(), catalogs, overrides);
-    load_workshop(catalogs, overrides);
-    timings = result;
-    loaded = true;
 }
 
 extern "C" const pc_status_timings* pc_status_catalog_timings(void)
@@ -697,20 +764,13 @@ extern "C" void pc_item_catalog_load(void)
 {
     if (items_loaded)
         return;
-    const char* directory = getenv("ROOD_CATALOGS");
-    const char* overrides = getenv("ROOD_CATALOG_OVERRIDES");
-    const fs::path catalogs = directory && *directory ? directory : "pc/catalogs/local";
-    const fs::path base = catalogs / "items.json";
-    if (!catalog_exists(base)) {
-        if (!pc_asset_source_present())
-            return; // Standalone Studio can run without disc content.
-        generate_items(base);
-    }
-    apply_items(base, true);
-    if (overrides && *overrides) {
-        const fs::path layer = fs::path(overrides) / "items.json";
-        if (catalog_exists(layer))
-            apply_items(layer, false);
+    if (!pc_asset_source_present())
+        return; // Standalone Studio can run without disc content.
+    try {
+        ensure_catalog(item_table, {"MENU/ITEMNAME.BIN", "MENU/ITEMHELP.BIN", "BATTLE/BATTLE.PRG"}, generate_items);
+        load_layered(item_table, [](const fs::path& label, const Json& root) { apply_items(label, root, true); });
+    } catch (const CatalogError& error) {
+        stop(error);
     }
     items_loaded = true;
 }

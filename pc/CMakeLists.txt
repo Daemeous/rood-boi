@@ -111,6 +111,18 @@ target_include_directories(material_stack_test PRIVATE src)
 target_compile_features(material_stack_test PRIVATE cxx_std_17)
 target_compile_options(material_stack_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
 add_test(NAME material_stack COMMAND material_stack_test)
+# The per-user content root (location, manifest, atomic documents, tree lock) without the game.
+add_executable(content_root_test tests/content_root_test.cpp src/content_root.cpp src/light_prefabs.cpp src/lua/sha256.cpp)
+target_include_directories(content_root_test PRIVATE src)
+target_compile_features(content_root_test PRIVATE cxx_std_17)
+target_compile_options(content_root_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME content_root COMMAND content_root_test)
+# The data layer engine (merge rules, layers, patchers) without the game.
+add_executable(data_layers_test tests/data_layers_test.cpp src/data_layers.cpp src/content_root.cpp src/light_prefabs.cpp src/lua/sha256.cpp)
+target_include_directories(data_layers_test PRIVATE src)
+target_compile_features(data_layers_test PRIVATE cxx_std_17)
+target_compile_options(data_layers_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME data_layers COMMAND data_layers_test)
 find_package(Threads REQUIRED)
 add_executable(generated_mask_test tests/generated_mask_test.cpp src/generated_mask.cpp
     src/material_stack.cpp src/material_stack_io.cpp src/png_io.cpp src/light_prefabs.cpp)

@@ -532,6 +532,8 @@ class Game:
             env["ROOD_SAVE_DIR"] = str(OUT / "native-saves" / f"{os.getpid()}-{next(_launches)}")
         if window:  # a test's desktop window never takes the focus from the game someone is playing (boot_window.c)
             env.setdefault("ROOD_WINDOW_NOFOCUS", "1")
+        # Content generated from the disc (content_root.h) goes to a test tree, never the per-user folder.
+        env.setdefault("ROOD_CONTENT", str(OUT / "content"))
         env.update(extra_env or {})
         if snapshot:
             env["ROOD_SNAPSHOT"] = str(snapshot)

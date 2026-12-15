@@ -105,12 +105,12 @@ def main():
         first, w1 = message(widths, width)
         second, _ = message(widths, SHORT)
         slot = (first + b"\xe8" + second + b"\xe7").hex()
-        layer = out / "catalog"  # the item help texts as a catalog override layer (ROOD_CATALOG_OVERRIDES): every slot the message
-        layer.mkdir(exist_ok=True)
-        (layer / "items.json").write_text(json.dumps({"schema_version": 1, "table": "items",
+        layer = out / "user-data"  # the item help texts in the user data layer (ROOD_USER_DATA/catalogs/items.json): every slot the message
+        (layer / "catalogs").mkdir(parents=True, exist_ok=True)
+        (layer / "catalogs" / "items.json").write_text(json.dumps({"schema_version": 1, "table": "items",
                                                       "fields": {f"help.{n}": slot for n in range(HELP_SLOTS)}}))
         g = launch_at("save_room", card=card, fast=True, log=out / "game.log",
-                      extra_env=dict(env, ROOD_CATALOG_OVERRIDES=str(layer)))
+                      extra_env=dict(env, ROOD_USER_DATA=str(layer)))
         try:
             g.call("ui_menu", modern=False)
             g.call("settings", apply="ui_text font")

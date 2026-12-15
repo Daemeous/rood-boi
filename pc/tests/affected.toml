@@ -282,6 +282,11 @@ suites = ["rpc_smoke", "tunables_smoke", "editor_selection_smoke", "room_browser
 paths = ["pc/src/dev_overlay.cpp", "pc/src/vk_overlay.cpp", "pc/third_party/imgui/*", "pc/third_party/ImGuizmo/*"]
 suites = ["editor_*", "tunables_smoke", "room_browser_smoke", "photo_mode_smoke", "lua_smoke", "rpc_smoke"]
 
+# ---- the content root and data layers (content_root.*, data_layers.*, rood.data, the catalogs on them) ----
+[[rule]]
+paths = ["pc/src/content_root.*", "pc/src/data_layers.*", "pc/src/lua/lua_api_data.cpp", "pc/src/status_catalog.cpp"]
+suites = ["data_layer_smoke", "status_catalog_smoke", "material_catalog", "ctest"]
+
 # ---- settings (settings.cfg, the Option and System pages' storage) ----
 [[rule]]
 paths = ["pc/src/project_settings.cpp", "pc/src/blend_style.h"]

@@ -918,6 +918,19 @@ extern "C" char* pc_user_plugin_file(const char* relative)
     return nullptr;
 }
 
+/* The data layer engine's plugin layers (data_layers.cpp): every plugin in load order with its data/ folder, enabled
+ * or not (the engine decides which apply). A plugin without the folder still has its place in the order: its code's
+ * rood.data.patch applies there, below the user layer. Nothing before discovery. */
+extern "C" void pc_lua_data_dirs(void (*fn)(const char* id, const char* dir, int enabled, void* ud), void* ud)
+{
+    for (rl::Plugin* p : rl::load_order()) {
+        if (p->dir.empty())
+            continue;
+        const std::string dir = p->dir + "/data";
+        fn(p->id().c_str(), dir.c_str(), rl::plugin_enabled(p) ? 1 : 0, ud);
+    }
+}
+
 extern "C" void pc_lua_init(void)
 {
     if (rl::initialized())

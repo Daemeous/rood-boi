@@ -36,5 +36,5 @@
 # Zig caches (the build's live under pc/build)
 .zig-cache/
 zig-out/
-# Catalogs generated locally from the player's disc.
+# Where catalogs generated from the player's disc used to go (now the per-user content root): never committed.
 /pc/catalogs/local/

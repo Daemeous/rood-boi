@@ -1488,6 +1488,8 @@ for source in [
     root / "pc/src/light_actors.cpp",
     root / "pc/src/light_prefabs.cpp",
     root / "pc/src/status_catalog.cpp",
+    root / "pc/src/content_root.cpp",
+    root / "pc/src/data_layers.cpp",
     root / "pc/src/fixture_catalog.cpp",
     root / "pc/src/fixture_editor.cpp",
     root / "pc/src/emissive.cpp",

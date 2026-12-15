@@ -5054,6 +5054,27 @@ static void handle_method(int fd, const char* request)
             return;
         }
         reply(fd, id, out);
+    } else if (!strcmp(method, "data")) {
+        /* The data layer engine (data_layers.cpp; pc/docs/Extensions.md "Data layers"): {action: get | base |
+         * layers | list, path, context: play | preview}. */
+        extern int pc_data_rpc(const char*, char*, int) __attribute__((weak));
+        static char args[4096], out[LINE_MAX_BYTES / 2];
+        const char* end = params ? value_end(params) : NULL;
+        if (params && end && (size_t)(end - params) < sizeof args) {
+            memcpy(args, params, (size_t)(end - params));
+            args[end - params] = 0;
+        } else {
+            strcpy(args, "{}");
+        }
+        if (!pc_data_rpc) {
+            fail(fd, id, -32000, "no data layer engine in this build");
+            return;
+        }
+        if (pc_data_rpc(args, out, (int)sizeof out)) {
+            fail(fd, id, -32000, out);
+            return;
+        }
+        reply(fd, id, out);
     } else if (!strcmp(method, "save_picture_view")) {
         /* The camera each save location's picture is taken from (save_picture.cpp): {location} reads it, {location,
          * room: [zone, room], position: [x, y, z], target: [x, y, z]} sets it (world units, y down), {preview: true,

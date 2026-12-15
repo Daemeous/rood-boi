@@ -1,13 +1,49 @@
 # Content catalogs
 
+## Where catalogs live
+
+The game generates each catalog from the player's disc on first start, into the
+per-user content root's `catalogs/` folder:
+
+| Platform | Content root |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/rood-boi/content` (default `~/.local/share/rood-boi/content`) |
+| Windows | `%LOCALAPPDATA%\rood-boi\content` |
+| macOS | `~/Library/Application Support/rood-boi/content` |
+
+`ROOD_CONTENT` overrides the root. Under it, `<disc id>/v1/` is one content tree:
+the disc id is the executable's name and the first 12 hex digits of its sha256,
+and `v1` the content format. Every build and worktree of one user shares it,
+and its `manifest.json` records each generated file's disc sources and their
+sha256. The files are never committed because they come from the original disc.
+Generation uses the normal game asset reader and works with a disc image or the
+extracted tree (`ROOD_ASSETS=files`). Remove a catalog file to regenerate it at
+the next startup.
+
+Catalogs are read through the data layers (`pc/docs/Extensions.md`, "Data
+layers"). A partial file at the same relative path patches the generated base:
+
+- `pc/assets/data/catalogs/<name>.json`, shipped defaults;
+- `<plugin>/data/catalogs/<name>.json`, from each enabled plugin, in load order;
+- `$ROOD_USER_DATA/catalogs/<name>.json` (default `pc/user/data/catalogs/`), the
+  player's own.
+
+Fields merge by key. The game checks the catalog against the rules below
+after each layer. A layer after which it fails (a value out of range, an
+unknown field, a `null` that removes a required field), or a file that is not
+valid JSON or repeats a key, is skipped and named in the log, for example
+`rood: data: catalogs/status-timings.json: skipped user: <file>:
+timings.timing.poison-pulse: expected an integer in 1..255`; the game starts
+without it. Only a generated base that fails the rules stops the game at
+startup. A base that does not parse, or whose disc files changed (their
+sha256 in the manifest), is generated again. Restart the game after editing.
+
+Rood Studio started without a disc or extracted tree reads no catalogs: item
+names and help are empty there until the game has the disc.
+
 ## Battle status timings
 
-On first game startup, the game generates `pc/catalogs/local/status-timings.json`
-from the verified original executable. This uses the normal game asset reader and
-works with a disc image or the extracted tree (`ROOD_ASSETS=files`). The generated
-file stays local because the defaults come from the original disc. Set
-`ROOD_CATALOGS` to use a different base directory. Remove the local file to
-regenerate it from the disc at the next startup.
+`status-timings.json` is generated from the verified original executable.
 
 The [JSON Schema](../assets/schemas/catalogs/battle/status-timings.schema.json)
 accepts patch files at its root. Use the schema's `#base` anchor to validate a
@@ -15,9 +51,8 @@ complete catalog. Values count eligible status updates, which occur when the
 living actor's vitals counter reaches a multiple of 60. Durations accept 0–255.
 Poison and regeneration pulse intervals accept 1–255 and also drive AI planning.
 
-Set `ROOD_CATALOG_OVERRIDES` to a directory containing a second
-`status-timings.json` to replace selected fields for a playthrough. Restart the
-game after editing. Each file has a 8,191-byte limit. Here is an example patch with an authored test value.
+Put a partial `catalogs/status-timings.json` in a data layer to replace selected
+fields. Here is an example patch with an authored test value.
 
 ```json
 {
@@ -48,9 +83,8 @@ selects statuses that prevent application. Masks are unsigned 32-bit integers.
 Each `limb.N`, from 0 through 3 in battle limb order, has an `injury-status`
 effect ID and an `expiry-mask` used when the limb recovers.
 
-Place an optional `status-rules.json` in `ROOD_CATALOG_OVERRIDES`. Set
-`schema_version` to 1 and `table` to `status-rules`, and include the fields
-to override in the `rules` object. A mod directory can override any subset of
+Place an optional `catalogs/status-rules.json` in a data layer, with the
+fields to override in the `rules` object. A plugin can patch any subset of
 catalogs. Lua plugins can read the resulting fields with
 `rood.game.status_rules()`.
 
@@ -86,8 +120,8 @@ eight inventory category boundaries in BATTLE. Item IDs and help indices keep
 their existing numbering. Classic menus and equipment name copies use the
 encoded catalog strings directly. Modern menus and Lua decode the same strings.
 
-An optional `items.json` in `ROOD_CATALOG_OVERRIDES` can replace individual
-fields. Keep `schema_version` at 1 and `table` set to `"items"`. The `fields`
+An optional `catalogs/items.json` in a data layer can replace individual
+fields. The `fields`
 object accepts `name.<item id>` (a 24-byte lowercase hexadecimal record),
 `help.<help index>` (a lowercase hexadecimal string ending in byte `e7`), and
 `category-end.<category index>` (an exclusive item-ID boundary). Each hex pair
@@ -108,8 +142,7 @@ agility additions for a combine result, and each workshop's allowed
 materials. The current room's workshop ID selects the mask for classic setup,
 modern workshop, and Lua combine previews.
 
-Use `table: "materials"` and `schema_version: 1` in an override file.
-Set individual `material.<id>.strength`, `.intelligence`, or `.agility`
+In a data layer's `catalogs/materials.json`, set individual `material.<id>.strength`, `.intelligence`, or `.agility`
 fields in `fields`. A `workshop.<id>.material-mask` uses bits 1 through 7
 for material IDs. Workshop 0 is the outside-workshop sentinel and has mask 0.
 Lua plugins can read the effective fields with `rood.game.material_catalog()`.
