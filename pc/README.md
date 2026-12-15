@@ -941,7 +941,12 @@ darker; at a higher internal resolution each line is a band of one colour. With
 takes, default 12) the row is drawn whole and its opacity runs down it, from
 whole at the list's side to `1 - strength` at its outer edge (`PC_ITEM_FADE`,
 `pc_frame_fade`; the renderer gives each vertex its own opacity, `edge_fade_at`
-in `gpu_hw.c`). 0 draws the game's own lines. Dev tools sliders; RPC `settings
+in `gpu_hw.c`). The whole row stays the scene's for the post chain (lit,
+hazed, exposed, graded with the room behind it) but where it is whole: a pixel
+of 2D is either UI or the scene, and an opacity that runs across a primitive
+makes it UI only where it is whole (a uniform opacity, a fade in time, from
+half; the draw shader's pass 3), so the row has no line where one half of it is
+treated apart from the other. 0 draws the game's own lines. Dev tools sliders; RPC `settings
 {apply: "menu_end_fade 0.5"}`; `pc/tests/menu_end_fade_smoke.py`.
 
 Movie frames are pillarboxed.

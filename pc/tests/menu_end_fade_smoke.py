@@ -10,7 +10,11 @@ setting on (menu_end_fade, 0..1, default 1) the row is drawn whole and its opaci
 window, 4:3, internal resolution 4 (exact 4x), with the automatic AA preset and with MSAA on Vulkan: the setting at 0, 0.5 and 1:
   - 0 and 1 differ in the two end rows' bands and nowhere else;
   - at 1 the row is clearer at its inner edge than its outer, and at 1 the outer edge is fainter than at 0.5 (the strength);
-  - at 1 the fade clears steadily toward the list (a ramp along the row's height, not bands)."""
+  - at 1 the fade clears steadily toward the list (a ramp along the row's height, not bands);
+  - at 1 the ramp is the scene's all along it (the draw shader's pass 3 makes a ramp UI only where it is whole): with the
+    exposure raised (post_exposure, which grades the scene and leaves UI as drawn) every line of the row but its whole inner
+    end changes, and its brightness still rises line by line with no step (the half rule made the row's inner half UI and its
+    outer half the scene: at the exposure a hard line across the middle of the row)."""
 import argparse
 import os
 import pathlib
@@ -31,6 +35,7 @@ from menu_nav import top_command  # noqa: E402
 ROWS = (35, 46)  # the game lines of the top end row (OPTIONS scrolled down), of 240
 BOTTOM = (163, 174)  # the bottom end row
 DOWNS = 8
+EXPOSED = 1.5  # EV: the scene's pixels (graded) much brighter, UI's (as drawn) the same
 
 
 def shot(scale, smooth, card, out, aa):
@@ -54,7 +59,12 @@ def shot(scale, smooth, card, out, aa):
         for _ in range(DOWNS):
             g.press("down", vsyncs=3, settle=12)
         g.run(60)
-        return np.asarray(Image.open(g.present_screenshot(str(work / "o.ppm"))).convert("RGB")).astype(float)
+        image = np.asarray(Image.open(g.present_screenshot(str(work / "o.ppm"))).convert("RGB")).astype(float)
+        if smooth != 1:
+            return image
+        g.call("settings", apply=f"post_exposure {EXPOSED}")  # (graded: the scene; UI as drawn)
+        g.run(30)
+        return image, np.asarray(Image.open(g.present_screenshot(str(work / "e.ppm"))).convert("RGB")).astype(float)
     finally:
         g.close()
 
@@ -92,6 +102,7 @@ def main():
         print(f"AA: {aa or 'automatic'}", flush=True)
         lane = out / (aa or "automatic")
         four = {s: shot(4, s, card, lane, aa) for s in (0, 0.5, 1)}
+        four[1], exposed = four[1]
         changed = np.abs(four[0] - four[1]).max(axis=2) > 0
         ys = np.nonzero(changed.any(axis=1))[0]
         height = four[0].shape[0]
@@ -111,6 +122,18 @@ def main():
             ordered = p1 if outer_first else p1[::-1]
             rising = float((np.diff(ordered[::4]) >= -1.0).mean())
             check(rising >= 0.85, f"4x: the {name} row at strength 1 clears steadily toward the list ({rising:.2f} of its steps rise)")
+            pe = profile(exposed, lo, hi, outer_first)
+            graded = np.abs(pe - p1)  # (per line: how much the exposure moved it)
+            graded, ramp = (graded, pe) if outer_first else (graded[::-1], pe[::-1])  # (outer end first)
+            kept = int((graded[:-4] < 0.5).sum())  # (lines left as drawn, but for the inner end's game line)
+            check(kept == 0, f"4x: the {name} row's ramp is graded with the scene all along it ({kept} of {len(graded) - 4} lines "
+                  f"left as drawn; least moved {graded[:-4].min():.1f})")
+            ramp = ramp[6:-6]  # (inside the row: the window's first and last lines and a half are its neighbours' edges)
+            steps = np.diff(ramp)
+            worst = float(np.abs(steps).max()) / max(float(np.abs(ramp[-1] - ramp[0])), 1.0)
+            check(worst < 0.2 and float((steps >= -1.0).mean()) >= 0.9,
+                  f"4x: exposed, the {name} row still clears line by line toward the list, no step (largest step "
+                  f"{worst:.2f} of the ramp, {float((steps >= -1.0).mean()):.2f} of the steps rise)")
     print("FAIL" if failures else "PASS")
     return 1 if failures else 0
 

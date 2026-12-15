@@ -1132,7 +1132,8 @@ static const char* draw_fragment_source =
      * ui_text original: whole). */
     /* FLAG_FADE (2D at an opacity, text batches): v_normal.x the opacity. */
     "    float fade = (flags & 128u) != 0u ? clamp(v_fade, 0.0, 1.0) : 1.0;\n"
-    "    if ((pass == 3 && (semi || fade < 0.5 || (text_alpha >= 0.0 && text_alpha < 0.5))) || (pass == 4 && semi)\n"
+    "    float claim = (flags & 128u) != 0u && v_normal.z > 0.5 ? 1.0 - 0.5 / 127.0 : 0.5;\n" /* (a ramp: UI where whole; see hw_frag.glsl) */
+    "    if ((pass == 3 && (semi || fade < claim || (text_alpha >= 0.0 && text_alpha < 0.5))) || (pass == 4 && semi)\n"
     "        || (pass == 5 && !semi)) discard;\n"
     "    color = vec4(c, float(mask));\n"
     "    if (pass >= 4) color.a = (text_alpha < 0.0 ? 1.0 : text_alpha) * (pass == 5 ? text_factor : 1.0) * fade;\n"
@@ -3384,7 +3385,9 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         v->v = (uint16_t)uv[i * 2 + 1];
         v->tpage = (uint16_t)tpage;
         if (fade && primitive_edge_fade) { /* (an opacity of this vertex's own line) */
-            int8_t own[4] = { edge_fade_at(v->y), normal[1], normal[2], normal[3] };
+            /* (z: an opacity that runs across the primitive (its two lines' differ) marks it a ramp, UI only where it is whole: see the
+             * draw shader's pass 3) */
+            int8_t own[4] = { edge_fade_at(v->y), normal[1], (int8_t)(edge_fade_a[0] != edge_fade_a[1] ? 127 : normal[2]), normal[3] };
             memcpy(&v->nx, own, 4);
         } else
             memcpy(&v->nx, normal, 4);

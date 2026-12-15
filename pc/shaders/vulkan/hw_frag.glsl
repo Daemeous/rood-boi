@@ -168,7 +168,13 @@ void main() {
     // (texels of a recorded frame redrawn with ui_text original: whole)
     // FLAG_FADE (2D at an opacity, gpu_hw.c text batches): the opacity, one value to a vertex.
     float fade = (flags & 128u) != 0u ? clamp(v_fade, 0.0, 1.0) : 1.0;
-    if ((pc.pass == 3 && (semi || fade < 0.5 || (text_alpha >= 0.0 && text_alpha < 0.5))) || (pc.pass == 4 && semi)
+    // Pass 3 makes a pixel UI (its depth and G-buffer: the post chain leaves it as drawn); a pixel it leaves is still the scene's (lit,
+    // hazed, exposed, graded). A pixel is one or the other. An opacity that is the same across the primitive (a fade in time) makes it UI
+    // from half. One that runs across it (v_normal.z: a ramp, gpu_hw.c; a list's end row fades along its height) makes it UI only where
+    // it is whole: with the half rule the ramp's two halves were treated apart, its outer half graded with the scene behind it and its
+    // inner half not, a hard line across the row. The scene shows through all of a ramp but its whole end, which is the shape's edge.
+    float claim = (flags & 128u) != 0u && v_normal.z > 0.5 ? 1.0 - 0.5 / 127.0 : 0.5;
+    if ((pc.pass == 3 && (semi || fade < claim || (text_alpha >= 0.0 && text_alpha < 0.5))) || (pc.pass == 4 && semi)
         || (pc.pass == 5 && !semi)) discard;
     color = vec4(c, float(mask));
     if (pc.composite_mode >= 1 && pc.composite_mode <= 4) {
