@@ -1041,58 +1041,61 @@ def suites(args, mode="egl"):
                       "HUD, pop-up digits, the sphere, talk bubbles), the host's field (modern menu glides) or the display's (3D); "
                       "a landed attack's number, badge and sparks")]
           if args.save.exists() else []),
-        *([Suite("ui_present_smoke", [PY, str(TESTS / "ui_present_smoke.py"), "--card", str(args.save)], 900,
-                 note="T2 slice 1 presenters (simulated 144 Hz display): a battle number and MISS float between the game's frames "
-                      "(interp_ui 1) and at the game's frames are the game's picture; nothing outside the number changes")]
-          if args.save.exists() else []),
         *([Suite("gauge_present_smoke", [PY, str(TESTS / "gauge_present_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 slice 1 gauges (simulated 144 Hz display): the HP, MP and risk bars are drawn from the record at each image's moment "
-                      "(interp_ui 1): drain, appear and empty between the game's frames, the game's picture at its frames; nothing outside "
-                      "the bar changes; the game's memory is the same")]
+                      ": drain, appear and empty between the game's frames, more pictures than the game frames'; the game's memory is the "
+                      "same vsync by vsync at the game's rate")]
           if args.save.exists() else []),
         *([Suite("menu_present_smoke", [PY, str(TESTS / "menu_present_smoke.py"), "--card", str(args.save)], 1500,
                  note="T2 slice 2 classic menus (simulated 144 Hz display): the pointing hand glides between cells (the command list, Battle "
-                      "Abilities, Items, Status, Options, the quick list, Container) at the display's rate (interp_ui_menus 1) and is the game's "
-                      "picture at its frames; rows slide in and out and a list's rows slide a place when it scrolls; only the piece's path changes; "
-                      "the game's memory is the same")]
+                      "Abilities, Items, Status, Options, the quick list, Container) at the display's rate; on a 119.88 Hz display every game-frame "
+                      "picture (pinned to its tick) is among its images and the settled image is the game frame's; rows slide in and out and a list's "
+                      "rows slide a place when it scrolls; only the hand's path changes; the game's memory is the same vsync by vsync with and without "
+                      "drawing at the display's rate")]
           if args.save.exists() else []),
         *([Suite("title_present_smoke", [PY, str(TESTS / "title_present_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 title menu (simulated 144 Hz display), 4:3 and 16:9: the cursor's outlines and strips move at the display's rate "
-                      "(interp_ui_menus 1) and the picture is the game's at its updates and at rest; only the menu's box changes; the game's memory is the same")]
+                      "and on a 119.88 Hz display every game-frame picture (pinned to its tick) is among its images; only the menu's box changes; "
+                      "the game's memory is the same vsync by vsync with and without drawing at the display's rate")]
             if args.save.exists() else []),
         *([Suite("modern_present_smoke", [PY, str(TESTS / "modern_present_smoke.py"), "--card", str(args.save)], 900,
-                 note="Modern menus at the display's rate (issue #33, simulated 144 Hz display): with interp_ui_modern 1 the focus glide "
-                      "changes the picture on most image pairs, with 0 once a field; the game's memory is the same; at 60 Hz and with "
-                      "interpolation off every image is the same with 1 and 0")]
+                 note="Modern menus at the display's rate (issue #33, simulated 144 Hz display): the focus glide changes the picture on most "
+                      "image pairs, the game-frame pictures (pinned to their ticks) at the game's rate; the game's memory is the same vsync by vsync")]
           if args.save.exists() else []),
-        *([Suite("text_present_smoke", [PY, str(TESTS / "text_present_smoke.py"), "--card", str(args.save), "--extras"], 900,
-                 note="T2 slice 3 text boxes (simulated 144 Hz display): a talk bubble zooms at the display's rate (interp_ui_text 1) and is the "
-                      "game's picture at its frames; only the bubble's rectangle changes; the game's memory is the same; interpolation off: "
-                      "the same whole images")]
+        *([Suite("text_present_smoke", [PY, str(TESTS / "text_present_smoke.py"), "--card", str(args.save)], 900,
+                 note="T2 slice 3 text boxes (simulated 144 Hz display): a talk bubble zooms at the display's rate; only the bubble's "
+                      "rectangle changes; the game's memory is the same vsync by vsync at the game's rate (interpolation off)")]
           if args.save.exists() else []),
-        *([Suite("fade_present_smoke", [PY, str(TESTS / "fade_present_smoke.py"), "--card", str(args.save)], 1500,
-                 note="T2 slice 4 fades (simulated 144 Hz display): the title's fade-out, a door's screen fade and the Items screen's background fade change the "
-                      "picture on every image (interp_ui_fades 1) and step at the game's rate with it 0; the first and last pictures and the game's memory are the "
-                      "same; on a 60 Hz display every image is the game's")]
+        *([Suite("fade_present_smoke_1", [PY, str(TESTS / "fade_present_smoke.py"), "--card", str(args.save), "--part", "1/2"], 1500,
+                 note="T2 slice 4 fades, scenes 1-28 (two suites: each scene runs at 144 and 119.88 Hz) (simulated 144 Hz display): the title's fade-out, a door's screen fade and the Items screen's background fade change the "
+                      "picture on every image and the game-frame pictures (pinned to their ticks) step at the game's rate; the first and settled pictures are the "
+                      "game frames' and the game's memory the same; on a 60 Hz display the image between two game frames is between their levels")]
+          if args.save.exists() else []),
+        *([Suite("fade_present_smoke_2", [PY, str(TESTS / "fade_present_smoke.py"), "--card", str(args.save), "--part", "2/2"], 1500,
+                 note="T2 slice 4 fades, scenes 29-56 (two suites: each scene runs at 144 and 119.88 Hz) (simulated 144 Hz display): the title's fade-out, a door's screen fade and the Items screen's background fade change the "
+                      "picture on every image and the game-frame pictures (pinned to their ticks) step at the game's rate; the first and settled pictures are the "
+                      "game frames' and the game's memory the same; on a 60 Hz display the image between two game frames is between their levels")]
           if args.save.exists() else []),
         *([Suite("damage_present_smoke", [PY, str(TESTS / "damage_present_smoke.py"), "--card", str(args.save)], 1200,
-                 note="Native battle damage numbers at 144 Hz compared with the setting off, at 4:3 and 16:9, "
-                      "with render_thread 0 and 2. The endpoint pictures and game memory match.")]
+                 note="Native battle damage numbers at 144 Hz, at 4:3 and 16:9, with render_thread 0 and 2: the number moves on nearly "
+                      "every image; the game's memory is the same vsync by vsync at the game's rate (interpolation off).")]
           if args.save.exists() and args.arch == "64" else []),
         *([Suite("door_black_smoke", [PY, str(TESTS / "door_black_smoke.py"), "--card", str(args.save)], 900,
                  note="A door's black (simulated 144 and 90 Hz displays, every presented image of the warp): once the picture is black the room left behind "
                       "does not come back for single images (the fade of a picture the target keeps is a level of it, not a step), and the new room is lit at the end")]
           if args.save.exists() and args.arch == "64" else []),
         *([Suite("actor_word_present_smoke", [PY, str(TESTS / "actor_word_present_smoke.py"), "--card", str(args.save)], 1200,
-                 note="Native MISS squash and combat-word slide at 144 Hz, with endpoint and memory comparisons.")]
+                 note="Native MISS squash and combat-word slide at 144 Hz: the word moves on nearly every image; the game's memory is "
+                      "the same vsync by vsync at the game's rate.")]
           if args.save.exists() and args.arch == "64" else []),
         *([Suite("gauge_native_present_smoke", [PY, str(TESTS / "gauge_native_present_smoke.py"), "--card", str(args.save)], 1200,
-                 note="Native battle HUD fills and slide at 144 Hz, with endpoint and memory comparisons.")]
+                 note="Native battle HUD fills and slide at 144 Hz: they move on nearly every image; the game's memory is the same "
+                      "vsync by vsync at the game's rate.")]
           if args.save.exists() and args.arch == "64" else []),
         *([Suite("screen_fade_smoke", [PY, str(TESTS / "screen_fade_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 native UI slice 1 ( the screen fade layer, simulated 144 Hz display): a fade the game draws as a full-screen quad over a screen of 2D alone "
-                      "(the credits' skip) changes the picture on every image (interp_ui_fades 1) and steps at the game's rate with it 0; the first and last "
-                      "pictures and the game's memory are the same")]
+                      "(the credits' skip) changes the picture on every image; on a 119.88 Hz display every game-frame picture (pinned to its tick) is "
+                      "among its images and the settled one is the game frame's; the game's memory is the same once the fade is done")]
           if args.save.exists() else []),
         *([Suite("sphere_present_smoke", [PY, str(TESTS / "sphere_present_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 slice 3 targeting sphere (simulated 144 Hz display): the wire is drawn from the shape's records between the game's frames "
@@ -1100,14 +1103,15 @@ def suites(args, mode="egl"):
                       "the game's memory is the same")]
           if args.save.exists() else []),
         *([Suite("map_present_smoke", [PY, str(TESTS / "map_present_smoke.py"), "--card", str(args.save), "--extras"], 1500,
-                 note="T2 slice 3 map screen (simulated 144 Hz display): the rooms are drawn again from the camera at each image's moment (interp_ui_map 1): "
-                      "scrolling, turning and zooming the map change the picture on the display's images and it is the game's at its frames; the "
-                      "game's memory is the same; interpolation off: the same whole images")]
+                 note="T2 slice 3 map screen (simulated 144 Hz display): the rooms are drawn again from the camera at each image's moment: "
+                      "scrolling, turning and zooming the map change the picture on the display's images, the game-frame pictures (pinned to their "
+                      "ticks) at the game's frames; on a 119.88 Hz display every game-frame picture is among the images and the settled one is the "
+                      "game frame's; the game's memory is the same vsync by vsync")]
           if args.save.exists() else []),
         *([Suite("minimap_present_smoke", [PY, str(TESTS / "minimap_present_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 the field's area map (the minimap in the corner; simulated 144 Hz display): its frame (the box) is drawn in every image, its rooms are drawn "
-                      "again from the camera yaw between two game frames' while the camera turns (interp_ui_map 1), the picture is the game's at its frames "
-                      "and above the corner the same, and the game's memory is the same")]
+                      "again from the camera yaw between two game frames' while the camera turns, the game-frame pictures (pinned to their ticks) change "
+                      "at the game's frames and on a 119.88 Hz display are all among the images; the game's memory is the same vsync by vsync")]
           if args.save.exists() else []),
         *([Suite("phase_robust_smoke", [PY, str(TESTS / "phase_robust_smoke.py"), "--card", str(args.save)], 600,
                  note="T2 phase lists while a gauge animates: a Lua error in the claim's `at`, a plugin reload, a rewind and an engine reload each fall back "
@@ -1346,7 +1350,7 @@ def suites(args, mode="egl"):
                       "screens at the defaults the same pixels as with the keys absent; the ui_text scale round trip at 150 %")]
           if args.save.exists() else []),
         *([Suite("ui_hits_display_rate_smoke", [PY, str(TESTS / "ui_hits_display_rate_smoke.py"), "--card", str(args.save)], 300,
-                 note="The Score list's hit rectangles with interp_ui_modern 1 (144 Hz sim) are the full build's (interp_ui_modern 0), "
+                 note="The Score list's hit rectangles at the display's rate (144 Hz sim) are the builds' alone (interpolation off), "
                       "step by step through a focus glide: the display-rate passes publish none")]
           if args.save.exists() else []),
         *([Suite("ui_bestiary_viewer_smoke", [PY, str(TESTS / "ui_bestiary_viewer_smoke.py"), "--card", str(args.save)],
@@ -1641,7 +1645,7 @@ CHECKPOINT_SUITES = {
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
-    "ui_ashley_detail_smoke", "ui_score_smoke", "ui_bestiary_viewer_smoke", "ui_hits_display_rate_smoke", "ui_scale_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "modern_present_smoke", "title_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
+    "ui_ashley_detail_smoke", "ui_score_smoke", "ui_bestiary_viewer_smoke", "ui_hits_display_rate_smoke", "ui_scale_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "gauge_present_smoke", "menu_present_smoke", "modern_present_smoke", "title_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke", "hud_figure_smoke",
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",

@@ -846,7 +846,7 @@ static void _renderBasicStats(void)
     _renderStatBar(i | 2, actor->risk, 100, y | 10);
 #ifdef ROOD_PC
     pc_frame_ui_slide_from(statsFirst, pc_frame_count(), PC_UI_MOTION_STATUS_GAUGES, 1,
-        0, _basicStatsAnimState * 8 - 22, 0, previousStats * 8 - 22, PC_UI_MENUS);
+        0, _basicStatsAnimState * 8 - 22, 0, previousStats * 8 - 22);
 #endif
 }
 
@@ -1337,7 +1337,7 @@ static int _renderLimbUiBody(int init)
                     ((limbAnimSteps[i] << 5) + 224) | ((34 + i * 16) << 16), 0);
 #ifdef ROOD_PC
                 pc_frame_ui_slide_from(labelFirst, pc_frame_count(), PC_UI_MOTION_LIMB_LABELS + i, 1,
-                    labelX, 0, labelX - 32, 0, PC_UI_MENUS);
+                    labelX, 0, labelX - 32, 0);
 #endif
             } else {
                 state = 0;

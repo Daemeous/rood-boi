@@ -527,8 +527,9 @@ int PGXP_GetCacheData(PGXPVData* out, uint lookup, ushort indexhint)
 #endif // USE_PGXP
 
 /* The last RotTransPers's screen position before the registers cut it to whole pixels (narrowed as the registers are in widescreen):
- * for shapes the port draws finer than the PS1 could (the targeting sphere's wire, pc_frame_wire). Not saturated. */
-static float rood_last_sxf, rood_last_syf;
+ * for shapes the port draws finer than the PS1 could (the targeting sphere's wire, pc_frame_wire). Not saturated. Host scratch, read right
+ * after the projection that wrote it, not saved state: the host's own projections (a presenter's at the display's rate) write it too. */
+static float rood_last_sxf __attribute__((section(".data.rood_host"))), rood_last_syf __attribute__((section(".data.rood_host")));
 extern "C" void pc_gte_last_projection(float* x, float* y)
 {
 	*x = rood_last_sxf, *y = rood_last_syf;

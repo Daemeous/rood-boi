@@ -470,11 +470,6 @@ static unsigned frame_serial;
 static int sphere_item[ITEMS]; /* by item index: 1 + shape * 512 + point | intensity << 16 for a line item that is a segment of the targeting sphere, else 0 */
 static pc_ui_slide_sample slide_item[ITEMS];
 const pc_ui_slide_sample* pc_frame_drawing_ui_slide;
-extern int pc_present_menus_on(void) __attribute__((weak));
-extern int pc_present_text_on(void) __attribute__((weak));
-extern int pc_present_map_on(void) __attribute__((weak));
-extern int pc_present_fades_on(void) __attribute__((weak));
-
 static void frame_ui_motion(int first, int end, pc_ui_slide_sample sample)
 {
     if (end > pc_item_frame.count)
@@ -486,21 +481,13 @@ static void frame_ui_motion(int first, int end, pc_ui_slide_sample sample)
 void pc_frame_ui_slide(int first, int end, int id, int x, int y)
 {
     frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x, .y = (short)y,
-        .index = (unsigned char)(id + 1), .interpolate = !pc_present_menus_on || pc_present_menus_on(),
-        .opacity = -1, .style = 1 });
+        .index = (unsigned char)(id + 1), .opacity = -1, .style = 1 });
 }
 
-void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y,
-    enum pc_ui_motion_clock clock)
+void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y)
 {
-    int (*enabled)(void) = pc_present_menus_on;
-    if (clock == PC_UI_TEXT)
-        enabled = pc_present_text_on;
-    else if (clock == PC_UI_MAP)
-        enabled = pc_present_map_on;
     frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x, .y = (short)y,
         .from_x = (short)from_x, .from_y = (short)from_y, .index = (unsigned char)(id + 1),
-        .interpolate = !enabled || enabled(),
         .opening = PC_UI_MOTION_SLIDE, .opacity = -1, .style = style });
 }
 
@@ -508,14 +495,13 @@ void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int 
 {
     frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x1, .y = (short)y1,
         .from_x = (short)x0, .from_y = (short)y0, .index = (unsigned char)(id + 1),
-        .interpolate = !pc_present_menus_on || pc_present_menus_on(),
         .opening = PC_UI_MOTION_LEADER, .opacity = -1, .style = 1 });
 }
 
 void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening)
 {
     frame_ui_motion(first, end, (pc_ui_slide_sample){ .index = (unsigned char)(PC_UI_MOTION_TEXT_FADE + box + 1),
-        .interpolate = !pc_present_text_on || pc_present_text_on(), .opening = opening != 0,
+        .opening = opening != 0,
         .opacity = opacity, .style = 1 });
 }
 /* The target row shares one translation across its name, shadow and plate.
@@ -562,11 +548,16 @@ void pc_frame_restore_placement(void)
 
 /* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
  * time's. The serial skips, so no record is the frame before's of this one. */
+static void variants_forget(void);
 void pc_frame_restored(void)
 {
     pc_frame_restore_placement();
     frame_serial += 2;
     clear_frame_dialogue();
+    /* The items and the book are saved state and come back; the phase lists are host scratch attached to them by index, made in the other
+     * time's frame: the restored frame has none and is drawn as the game draws it (else a rewind drew the lists of the frame before it, the
+     * map's in-betweens at other items, into a picture its darkened background feeds on). */
+    variants_forget();
 }
 const pc_present_path* pc_frame_drawing_present; /* the item being drawn's actor anchor (present_path.h; boot_runtime.c), NULL none */
 int pc_frame_drawing_phase, pc_frame_drawing_phases; /* the item being drawn's phase tag (boot_runtime.c), 0 none */
@@ -596,6 +587,13 @@ static unsigned char variant_tick[ITEMS]; /* the tick's items of an element with
 static unsigned char variant_attach[ITEMS];
 static int variant_head[ITEMS]; /* the tick item's phase items as a chain: the last added first, as they draw (list index + 1, 0 none) */
 static int variant_next[PHASE_ITEMS];
+/* No phase lists: a new frame's start, or a restored frame's. */
+static void variants_forget(void)
+{
+    if (variants.phases)
+        memset(variant_tick, 0, sizeof variant_tick), memset(variant_attach, 0, sizeof variant_attach), memset(variant_head, 0, sizeof variant_head);
+    variants.phases = variants.elements = variants.count = 0;
+}
 /* The nearest tick item by depth, for an element's items [first, end): they are sorted once by (depth, index), and an item of a phase list finds
  * its attachment by a search (the last item of the nearest depth: the first drawn there; what the scan over all of them found, in O(n) each). */
 static struct {
@@ -942,9 +940,7 @@ void pc_frame_begin(void)
     pc_item_frame.full = 0;
     clear_frame_ui();
     ++frame_serial;
-    if (variants.phases)
-        memset(variant_tick, 0, sizeof variant_tick), memset(variant_attach, 0, sizeof variant_attach), memset(variant_head, 0, sizeof variant_head);
-    variants.phases = variants.elements = variants.count = 0;
+    variants_forget();
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
     bubble_begin();
@@ -956,14 +952,12 @@ void pc_frame_begin(void)
 extern int pc_hw_active __attribute__((weak));
 extern int pc_ui_menus __attribute__((weak));
 extern int pc_ui_bubbles __attribute__((weak));
-extern int pc_present_fades_on(void) __attribute__((weak));
 extern int pc_classic_capturing(void) __attribute__((weak));
 extern int pc_classic_parity_on(void) __attribute__((weak));
 
 int pc_dialogue_band_present_on(void)
 {
     return &pc_hw_active && pc_hw_active && (!&pc_ui_menus || !pc_ui_menus)
-        && pc_present_text_on && pc_present_text_on()
         && (!pc_classic_capturing || !pc_classic_capturing())
         && (!pc_classic_parity_on || !pc_classic_parity_on());
 }
@@ -1108,10 +1102,10 @@ void pc_dialogue_band(int box, int top, int edge, int lines, int wh, int uv, int
 }
 
 /* A full-screen fade the game draws (the screen transition, the credits' skip): published as a record of its level, sign and place in the
- * draw order, and not drawn as the quad it is; the present pass draws it at each image's level (interp_ui_fades). `item` is the quad's item. */
+ * draw order, and not drawn as the quad it is; the present pass draws it at each image's level. `item` is the quad's item. */
 int pc_screen_fade_present_on(void)
 {
-    return &pc_hw_active && pc_hw_active && (!&pc_ui_menus || !pc_ui_menus) && pc_present_fades_on && pc_present_fades_on()
+    return &pc_hw_active && pc_hw_active && (!&pc_ui_menus || !pc_ui_menus)
         && (!pc_classic_capturing || !pc_classic_capturing())
         && (!pc_classic_parity_on || !pc_classic_parity_on());
 }
@@ -1128,7 +1122,7 @@ void pc_screen_fade(int item, int level, int white, int flat)
 
 /* A fade the game draws as a step each frame over a picture it keeps (the title's 64 tiles): the game draws its tile as always, so its own picture
  * (and every byte of its memory) is the same; this is the step as a number, for the present pass to show the fraction of it each image has passed
- * since the frame arrived (interp_ui_fades). Call after the tile's draw. `level` 0..255, `white` adds. */
+ * since the frame arrived. Call after the tile's draw. `level` 0..255, `white` adds. */
 void pc_screen_fade_step(int level, int white)
 {
     if (!pc_screen_fade_present_on())
@@ -1163,13 +1157,13 @@ void pc_screen_fade_immediate(int first, int level, int white)
 
 /* Screen art that fades by its colour (the logos, the credits' backdrop, Game Over's choices, the OKs of the Workshop and Storage: ui_damage.h PC_UI_SCREEN_ART): the sprites
  * of items `first` .. `end` and their grey level this game frame, published for the present pass to draw at each image's level; the sprites are left out of
- * the hardware picture (drawn into the game's own, as ever). With interp_ui_fades 0 nothing is published: the game's sprites are the picture, stepping at its
- * rate. `level` is the sprites' colour (0..255), `from` the level before the art's first frame. The edge the sprites hold is their items' placement; a run of
+ * the hardware picture (drawn into the game's own, as ever).
+ * `level` is the sprites' colour (0..255), `from` the level before the art's first frame. The edge the sprites hold is their items' placement; a run of
  * the raw printer's small capitals (one group, 10 high) is a word. `immediate`: the items are drawn at once (vs_now_end, after this call), not with the
  * frame's ordering table. */
 void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate)
 {
-    if (!&pc_hw_active || !pc_hw_active || !pc_present_fades_on || !pc_present_fades_on()
+    if (!&pc_hw_active || !pc_hw_active
         || (pc_classic_capturing && pc_classic_capturing()) || (pc_classic_parity_on && pc_classic_parity_on())
         || first < 0 || end > pc_item_frame.count || first >= end || end - first > PC_UI_ART_CELLS)
         return;

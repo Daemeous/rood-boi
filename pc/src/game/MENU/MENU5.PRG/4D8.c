@@ -2247,13 +2247,13 @@ static void _drawUIControls(void)
 
 #ifdef ROOD_PC
         pc_frame_ui_slide_from(controlsFirst, pc_frame_count(), PC_UI_MOTION_MAP_CONTROLS, 1,
-            displayX, 0, previousX, 0, PC_UI_MAP);
+            displayX, 0, previousX, 0);
 #endif
 #ifdef ROOD_PC
         int compassFirst = pc_frame_count();
         _renderCompass(62 + legendShift, 184, _cameraAngles.vy);
         pc_frame_ui_slide_from(compassFirst, pc_frame_count(), PC_UI_MOTION_MAP_COMPASS, 1,
-            legendShift, 0, previousShift, 0, PC_UI_MAP);
+            legendShift, 0, previousShift, 0);
 #else
         _renderCompass(62, 184, _cameraAngles.vy);
 #endif
@@ -2263,7 +2263,7 @@ static void _drawUIControls(void)
             vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
 #ifdef ROOD_PC
         pc_frame_ui_slide_from(controlsFirst, pc_frame_count(), PC_UI_MOTION_MAP_CONTROLS, 2,
-            displayX, 0, previousX, 0, PC_UI_MAP);
+            displayX, 0, previousX, 0);
 #endif
     }
 }

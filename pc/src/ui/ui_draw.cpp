@@ -22,7 +22,6 @@
 #include <sys/stat.h>
 #include <vector>
 
-extern "C" int pc_present_fades_on();
 extern "C" int pc_gl_view[4];
 extern "C" int pc_ui_scale __attribute__((weak));         // project_settings.cpp: settings ui_scale (percent)
 extern "C" float pc_ui_text_min __attribute__((weak));    // settings ui_text_min (percent of the height)
@@ -300,7 +299,7 @@ float glyph(const Frame& f, int button, float size, float x, float cy, bool meas
 
 void spinner(const Frame& f, float cx, float cy, float r, unsigned col)
 {
-    float a = (float)ImGui::GetTime() * 5.0f;
+    float a = (float)ui_time() * 5.0f;
     f.dl->PathArcTo(f.p(cx, cy), f.s(r), a, a + 4.4f, 20);
     f.dl->PathStroke(col, 0, f.s(1.5f));
 }
@@ -376,12 +375,12 @@ int last_tab = -1;
 bool forced = false; // pc_ui_draw_pointer: the next frame's pointer
 Pointer forced_pointer;
 
-// The images between two overlay builds (interp_ui_modern, pc_ui_draw_phase): the menus are drawn again,
+// The images between two overlay builds (pc_ui_draw_phase): the menus are drawn again,
 // visual only, at the image's time. Such a pass reads no input and sends nothing: it takes the last full
 // build's pointer with its events spent (hover stays, clicks, moves and the wheel are not repeated).
 bool visual = false;
 Pointer phase_pointer;
-// The menus' own draw list when the presenter takes one picture of them per image (interp_ui_modern on
+// The menus' own draw list when the presenter takes one picture of them per image (on
 // Vulkan): pc_ui_draw_attach puts it right after the background list, where they drew before.
 ImDrawList* own_list = nullptr;
 bool own_used = false;
@@ -389,6 +388,8 @@ bool own_used = false;
 // drags, clicks and wheel go to the game from inside its draw, so a visual pass stops before them).
 bool phasable = false;
 double ahead = 0; // uidraw::phase_ahead
+// (not `clock`: the C library's clock() under MinGW makes it ambiguous) The menus' own clock (uidraw::ui_time): the full builds' steps (the simulated display's, not the wall's), for what moves on time alone.
+double menu_clock = 0;
 
 } // namespace
 
@@ -918,6 +919,7 @@ extern "C" void pc_ui_draw_frame_ex(float dt, int own)
     if (own_used)
         begin_own_list();
     phasable = own_used && phasable_now();
+    menu_clock += ahead + dt; // (the phases' steps since the last build, then this one's: the build's step leaves out what they ran)
     ahead = 0;
     uidraw::frame_motion = 0;
     draw_frame(dt);
@@ -929,6 +931,8 @@ extern "C" void pc_ui_draw_frame(float dt) { pc_ui_draw_frame_ex(dt, 0); }
 bool uidraw::visual_pass() { return visual; }
 
 double uidraw::phase_ahead() { return ahead; }
+
+double uidraw::ui_time() { return menu_clock + ahead; }
 
 extern "C" int pc_ui_draw_at_rest(void) { return last_at_rest; }
 
@@ -1060,7 +1064,7 @@ static void draw_frame(float dt)
         draw_data_frame(f, t, dt, m, out);
         draw_footer(f, t, out, false, m);
         // Fade the picture and footer together at the file menu's gain.
-        float duration = pc_present_fades_on() ? t.data_load_fade : 0.0f;
+        float duration = t.data_load_fade;
         bool vk_fade = fade_in_presenter(DataLoadFade, out.fade, duration, 0.0f);
         float step = duration > 0 ? dt / duration : 1.0f;
         data_fade += std::clamp(out.fade - data_fade, -step, step);

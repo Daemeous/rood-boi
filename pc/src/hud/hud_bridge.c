@@ -513,14 +513,8 @@ static int phase_list __attribute__((section(".data.rood_host"))); /* a phase li
  * and the list rewound. Nothing is added to the game's frame, its packets, its markers or its memory; the tick's list is as it was. The
  * renderer draws, for each image, the one list its time is nearest. */
 extern int pc_present_phases(void) __attribute__((weak));
-extern int pc_present_menus_on(void) __attribute__((weak));
-extern int pc_present_hud_on(void) __attribute__((weak));
-extern int pc_present_text_on(void) __attribute__((weak));
-extern int pc_present_map_on(void) __attribute__((weak));
-extern int pc_present_fades_on(void) __attribute__((weak));
 extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the bubbles' frames redrawn from the tick's geometry) */
 extern int pc_bubble_presentable(int) __attribute__((weak));
-/* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, interp_ui_fades, under the master interp_ui that pc_present_phases reads). */
 extern int pc_dialogue_present_on(void) __attribute__((weak));
 extern int pc_dialogue_band_present_on(void) __attribute__((weak));
 extern void pc_dialogue_retarget(int, int, int, int) __attribute__((weak));
@@ -531,7 +525,6 @@ static u_long modulate(unsigned rgb);
 static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* cmd, int count, int linear)
 {
     if (!pc_frame_ui_add_ordered || !&pc_hw_active || !pc_hw_active
-        || !pc_present_menus_on || !pc_present_menus_on()
         || pc_classic_parity_on() || pc_classic_capturing()
         || (pc_photo_hide_hud && pc_photo_hide_hud()))
         return 0;
@@ -559,7 +552,7 @@ static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* c
 }
 
 /* A menu row (the game's own emit of it: a gradient, a shadow, its glyphs) as a record: the cells of the items it made, slid by the presenter between
- * the ticks (interp_ui_menus: the classic claim's rows), and its band's stops on the line between the two frames' (interp_ui_fades: the claim's rows and
+ * the ticks (the classic claim's rows), and its band's stops on the line between the two frames' (the claim's rows and
  * the game's own, `cmd` NULL). A row that holds its place and its band, or of anything else than flat or vertically shaded rectangles and sprites, keeps the
  * game's drawing. The band's stops are vs_battle_renderMenuItem's: its level (8 for a chosen row, else gradientState, which the emit steps down a level a
  * game frame) and colour index (backgroundWidth, which it steps up to 8), read from the row's record before the emit (f->menu_item). */
@@ -592,8 +585,8 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
             last[f->menu_id].level = level, last[f->menu_id].colour = colour;
         }
     }
-    const int glide = moved && cmd && pc_present_menus_on && pc_present_menus_on();
-    const int band = banded && pc_present_fades_on && pc_present_fades_on() && (glide || !moved); /* (the game's own row moves at its rate, band and all) */
+    const int glide = moved && cmd;
+    const int band = banded && (glide || !moved); /* (the game's own row moves at its rate, band and all) */
     if (!glide && !band)
         return 0;
     if (!glide)
@@ -705,18 +698,8 @@ static int phase_kind_on(int kind)
         return 0;
     if (kind == PC_HUD_DAMAGE)
         return 0;
-    if (kind == PC_HUD_MAP_ROOMS || kind == PC_HUD_MINIMAP) /* (the map's own switch: interp_ui_map; the area map in the field's corner is the map too) */
-        return !pc_present_map_on || pc_present_map_on();
-    if (kind == PC_HUD_MENU_BACKGROUND) /* (the menu background's fade: the fades' switch, interp_ui_fades) */
-        return !pc_present_fades_on || pc_present_fades_on();
-    if (kind > PC_HUD_MENU_BACKGROUND)
-        return !pc_present_menus_on || pc_present_menus_on();
-    if (kind == PC_HUD_TEXT_FRAME && &pc_ui_bubbles && pc_ui_bubbles) /* (the vector bubbles redraw the tick's frame: the game's polygons of a phase would show beside it) */
-        return 0;
-    if (kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_TEXT_BAND || kind == PC_HUD_BOX_TEXT || kind == PC_HUD_IMAGE || kind == PC_HUD_TARGET_ROW
-        || kind == PC_HUD_TARGET_LINE || kind == PC_HUD_TARGET_MARKER)
-        return !pc_present_text_on || pc_present_text_on();
-    return !pc_present_hud_on || pc_present_hud_on();
+    /* (the vector bubbles redraw the tick's frame: the game's polygons of a phase would show beside it) */
+    return !(kind == PC_HUD_TEXT_FRAME && &pc_ui_bubbles && pc_ui_bubbles);
 }
 static void classic_phases(int kind, int anchor, int box_id)
 {
@@ -997,7 +980,7 @@ void pc_hud_target_row(void* record, void* first, void* end)
         for (const unsigned char* p = (const unsigned char*)f.text; *p; ++p)
             style = (style ^ *p) * 16777619u;
         pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_TARGET_ROWS + target_motion_index,
-            (int)(style & INT_MAX) | 1, row->x, row->y, target_motion_from_x, row->y, PC_UI_TEXT);
+            (int)(style & INT_MAX) | 1, row->x, row->y, target_motion_from_x, row->y);
         if (target_plate >= shown_first && target_plate < shown_end)
             pc_frame_ui_target_plate(target_plate, row->bank);
     }
@@ -1098,7 +1081,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
     if (!record)
         return;
     int fade_end = kind == PC_HUD_MENU_BACKGROUND && ((const pc_classic_menu_background*)record)->fade == 0
-        && !pc_classic_parity_on() && pc_present_fades_on && pc_present_fades_on()
+        && !pc_classic_parity_on()
         && pc_present_phases && pc_present_phases() > 1;
     if (site_empty(first, end) && !fade_end)
         return;
@@ -1305,13 +1288,13 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         pc_frame_screen_art(shown_first, shown_end, screen == 13 ? PC_UI_ART_WORKSHOP_OK : PC_UI_ART_CONTAINER_OK, f->ok.level, 0, 0);
     if (kind == PC_HUD_STORAGE_BUTTONS)
         pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_STORAGE_BUTTONS, 1,
-            (int)f->x, 0, -144, 0, PC_UI_MENUS);
+            (int)f->x, 0, -144, 0);
     if (kind == PC_HUD_STORAGE_COUNTS && f->storage_counts.layout == 0)
         pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_STORAGE_COUNTS, 1,
-            (int)f->x, 0, -144, 0, PC_UI_MENUS);
+            (int)f->x, 0, -144, 0);
     if (kind == PC_HUD_LOOT_CAPACITIES)
         pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_LOOT_CAPACITIES, 1,
-            (int)f->x, 0, 320, 0, PC_UI_MENUS);
+            (int)f->x, 0, 320, 0);
     if (kind == PC_HUD_RENAME_BOX)
         pc_frame_ui_slide(shown_first, shown_end,
             f->rename_box.w == 10 ? PC_UI_MOTION_RENAME_CHARACTER : PC_UI_MOTION_RENAME_NAME,

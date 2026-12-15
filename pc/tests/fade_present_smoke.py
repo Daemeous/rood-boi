@@ -4,24 +4,34 @@ screen's background fade are continuous ramps, one new level on every presented 
 
     python3 pc/tests/fade_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes NAME,...] [--windows]
 
-Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run) with interp_ui_fades 1 (the default) and 0 (the fade
-as the game steps it), the same inputs, a burst of the images through the fade; the picture's mean luminance of each image is the series
-(present_steps.luma_series: the share of the image pairs of the fade's stretch, the picture not black, that changed it):
+Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run) at the display's rate and, as the control, with
+every image pinned to its game frame's tick (RPC graphics pin_tick: the game frame's own picture, drawn by the same renderer), in games of their
+own, the same inputs, a burst of as many images through the fade; the picture's
+mean luminance of each image is the series (present_steps.luma_series: the share of the image pairs of the fade's stretch, the picture not
+black, that changed it):
 
-- with interp_ui_fades 1 the series changes on (nearly) every image pair: this FAILS on a fade stepped at the game's frames (that is 0.2 to 0.5);
-- with it 0 it does not (the control: the measurement sees the game's steps, 30 or 60 a second at 144 Hz);
-- the title's fade only falls (it never brightens between two images), and the first and last pictures of the burst are the same in both runs;
-- the game's memory (RPC snapshot hash: statics, heap, overlays) is the same in both runs;
+- at the display's rate the series changes on (nearly) every image pair: this FAILS on a fade stepped at the game's frames (that is 0.2 to 0.5);
+- the game-frame pictures do not (the control: the measurement sees the game's steps, 30 or 60 a second, at most 0.6 of the display's images);
+- the title's fade only falls (it never brightens between two images), and the first picture of the burst and the one once it is done are the
+  game frames' own;
+- the game's memory (RPC snapshot hash: statics, heap, overlays) is the same in both runs (the images between the game's frames drawn, or not);
 - info_band, info_band_out: the information box's band opening with the Option list and closing with it (the box grows or shrinks from the screen's bottom, its feather's edge a fraction of a game
-  line at each image: pc_info_box_emit) darkens the picture's bottom right on (nearly) every image pair too, with interp_ui_text 1 and 0 as the control;
+  line at each image: pc_info_box_emit) darkens the picture's bottom right on (nearly) every image pair too;
 - dialogue_open, dialogue_close and their vector variants: the first dialogue box's paper changes area between the game's opening and closing markers;
 - title_items_in: the title menu's labels coming in (their light, then the chosen one's palette crossfade and outline), measured on the labels'
-  own pixels, with interp_ui_fades 1 and 0 (interp_ui_menus held at 0: the labels do not move);
+  own pixels;
 - row_band: the field's command list, the hand down a row: the band of the row it leaves dims a level a game frame and the next row's lights,
-  measured on the bands' own pixels, with interp_ui_fades 1 and 0 (interp_ui_menus held at 0); row_band_game the same with the shipped plugins off
-  (the game's own rows, not rood.classic's); row_band_score Score's Titles (MENU9's own rows);
-- title, on a 60 Hz simulated display (an image a vsync, nothing between): every image is the same with interp_ui_fades 1 and 0 (the picture at the
-  game's frames is today's), but the one between in the two-vsync game frame the fade starts in.
+  measured on the bands' own pixels; row_band_game the same with the shipped plugins off (the game's own rows, not rood.classic's);
+  row_band_score Score's Titles (MENU9's own rows);
+- title, on a 60 Hz simulated display (an image a vsync): each image is the game frame's level or the one between it and the next one's
+  (never brighter, at most a step darker).
+
+The pinned picture (the rule): an image at a game frame's tick is that frame's picture as the display showed it at its tick (phase 0 of
+the vsync it arrived at). An image after the tick, inside the frame's interval (at most 8 vsyncs, where the display blends toward the next
+frame), is the tick's whole picture again (game picture, post passes, classic and modern UI), copied when the tick's image was made. Past the
+interval, where no game frame is due (the manual over a still picture, a load), the game's picture is still and the modern menus' own step is
+the only clock: the image shows the menus at the step and phase the display's image used. The menus step by the game's vsyncs, never by
+presents (an RPC's redraw steps nothing), so both runs reach a burst with the same menus.
 
 --pics DIR keeps each scene's luminance series (text). SKIP (77) without the pinned test card."""
 import argparse
@@ -964,7 +974,6 @@ WINDOWS = ("1440x1080", "1920x1080", "2520x1080", "1760x1216")  # (--windows: th
 WIDE_WINDOWS = WINDOWS[1:]
 VIEWPORTS = dict(zip(WINDOWS, ((0, 0, 1440, 1080), (0, 0, 1920, 1080), (300, 0, 1920, 1080), (0, 113, 1760, 990))))
 DIALOGUE = ("dialogue_open", "dialogue_close", "dialogue_vector_open", "dialogue_vector_close", "narration_close")
-CONTROL = dict.fromkeys(("info_band", "info_band_out", *DIALOGUE), "interp_ui_text")
 PANELS = {"stat_page_in": (0.0, 0.196, 0.52, 0.25), "equip_stats_in": (0.73, 0.52, 1.0, 0.78),
     "status_gauges_in": (0.02, 0.0, 0.43, 0.145),
     "status_limbs_in": (0.71, 35 / 240, 0.995, 43 / 240),
@@ -1009,76 +1018,77 @@ PANELS = {"stat_page_in": (0.0, 0.196, 0.52, 0.25), "equip_stats_in": (0.73, 0.5
     "row_band_game": (0, 0, 0, 0),
     "row_band_score": (0, 0, 0, 0),
 }
-CONTROL.update(dict.fromkeys(PANELS, "interp_ui_menus"))
 TARGETS = ("target_right_in", "target_right_out", "target_left_in", "target_left_out")
-CONTROL.update(dict.fromkeys(TARGETS, "interp_ui_text"))
 LIST_ENDS = ("list_first_page", "list_last_page")
 INVENTORY_PANELS = ("storage_controls_in", "storage_counts_in", "loot_capacities_in")
 MAP_CONTROLS = ("map_controls_in", "map_controls_out", "classic_map_hide", "classic_map_show")
-CONTROL.update(dict.fromkeys(MAP_CONTROLS, "interp_ui_map"))
 MODERN_MAP = ("modern_map_hide", "modern_map_show")
-CONTROL.update(dict.fromkeys(MODERN_MAP, "interp_ui_map"))
 SYSTEM_CONFIRM = ("system_confirm_in", "system_confirm_out")
 MANUAL_EDGES = ("manual_top_edge", "manual_bottom_edge")
-CONTROL.update(dict.fromkeys(MANUAL_EDGES, "interp_ui_modern"))  # (the reader is a modern menu: its between-images are interp_ui_modern's)
 MODERN_PANELS = (*SYSTEM_CONFIRM, *MODERN_MAP, *MANUAL_EDGES, "data_load_out")
 ROW_BANDS = ("row_band", "row_band_game", "row_band_score")
 SCREEN_ART = ("data_load_out", *LOGO_STAGES, "game_over_choices_in", "game_over_continue_out", "game_over_quit_out", "credits_background_in", "credits_skip_out",
               "workshop_ok", "container_ok", "title_items_in", *ROW_BANDS)
-CONTROL.update(dict.fromkeys(SCREEN_ART, "interp_ui_fades"))
 CROPPED = {"info_band": (0.80, 0.60), "info_band_out": (0.80, 0.60)}      # (the part of the picture that holds the ramp alone: rows from, columns from, as fractions)
-OFF_AT_MOST = 0.6  # the control: a fade stepped at the game's frames changes on 0.2 to 0.5 of the image pairs at 144 Hz
+# A rate of the game-frame pictures needs two of their steps inside the active span; the span starts and ends anywhere in a game frame, so
+# it needs three frames' images at the game's 30 a second. A scene whose active span (at the display's rate) is shorter is SHORT: the rate is
+# not measured there (the tick display below shows its pictures the game frames').
+RATE_FRAMES = 3
+OFF_AT_MOST = 0.6  # the control: the game-frame pictures change on at most this share of the display's images (30 or 60 a second is 0.2 to 0.42 at 144 Hz)
 
 
-def play(out, card, hz, scene, fades, interp=True):
+def to_tick(g):
+    """Runs on until the newest game frame arrived at the vsync just run (RPC graphics arrivals): a burst's first image is that vsync's
+    first (the images of the vsync just run are presented as the next one runs), so it is on the frame's tick. A screen the game draws no
+    frames under (the manual over a still picture: no arrival in 16 vsyncs) has no tick to meet: the burst starts where it is.
+
+    Why, and not a "settled" pin: the simulated display's vsyncs run on through the scene's setup, so a burst started anywhere begins on an
+    in-between image (menu_dim's first is a pose between the two newest frames), which is neither the tick's picture nor the frame as drawn;
+    pinning to the frame at the end of its interval differed just as much. Started on a tick, the burst's first image is that frame's tick
+    image and is compared with the pinned one as every other tick is."""
+    start = g.status()["vsync"]
+    while g.status()["vsync"] < start + 16:
+        if g.call("graphics")["arrivals"][1] == g.status()["vsync"]:
+            return
+        g.run(1)
+
+
+def play(out, card, hz, scene, pinned=False):
+    """The scene's burst at the display's rate, or (pinned: the control) with every image pinned to its game frame's tick."""
     checkpoint, route, _ = SCENES[scene]
     window = os.environ.get("ROOD_WINDOW", "")
     view = f"view_aspect {'16:9' if window in WIDE_WINDOWS else '4:3'}\n" if window else ""
-    # The command rows animate during these opening ramps. Hold them in
-    # both lanes, as the row cadence smoke holds the background fade.
-    held_rows = "interp_ui_menus 0\n" if scene in ("items", "menu_dim") else ""
-    # Boot the checkpoint at game rate. Run enables display-rate interpolation
-    # after the checkpoint, before we arm the measurement.
-    bubble = ""
+    held = ""
     if scene in DIALOGUE:
         look, subpixel = ("vector", 1) if scene.startswith("dialogue_vector_") else ("original", 0)
-        bubble = f"ui_bubbles {look}\nui_subpixel {subpixel}\ninterpolate 0\n"
-    held_background = "interp_ui_fades 0\ninterp_ui_text 0\ninterp_ui_map 0\ninterp_ui_hud 0\ninterpolate 0\n" if scene in PANELS else ""
+        held = f"ui_bubbles {look}\nui_subpixel {subpixel}\n"
     if scene in TARGETS:
-        held_background = "interp_ui_fades 0\ninterp_ui_menus 0\ninterp_ui_map 0\ninterp_ui_hud 0\nnative_sphere 0\ninterpolate 0\n"
-    if scene in (*MAP_CONTROLS, *MODERN_MAP):
-        held_background = "interp_ui_fades 0\ninterp_ui_menus 0\ninterp_ui_text 0\ninterp_ui_hud 0\ninterpolate 0\n"
-    if scene in SCREEN_ART:
-        held_background = "interp_ui_menus 0\ninterp_ui_text 0\ninterp_ui_map 0\ninterp_ui_hud 0\ninterpolate 0\n"
+        held += "native_sphere 0\n"
     if scene in LIST_ENDS:
-        held_background += "menu_end_fade 1\nmenu_end_fade_length 12\n"
-    if scene in MANUAL_EDGES and not fades:
-        held_background += "interp_ui_menus 0\n"  # (the control steps at the game's rate: neither modern passes nor the menus' interpolation)
-    settings = f"{CONTROL.get(scene, 'interp_ui_fades')} {fades}\n{view}{held_rows}{bubble}{held_background}"
+        held += "menu_end_fade 1\nmenu_end_fade_length 12\n"
+    settings = f"{view}{held}"
     if scene == "row_band_game":  # (no shipped plugin: rood.classic does not claim the rows, the game draws them)
         os.environ["ROOD_PLUGINS_SHIPPED"] = str(pathlib.Path(out) / "no_shipped_plugins")
     else:
         os.environ.pop("ROOD_PLUGINS_SHIPPED", None)
-    r = PS.Run(out, card, hz, interp, checkpoint=checkpoint, settings=settings, ui_menus=int(scene in MODERN_PANELS),
-               tag=f"fade_{scene}_{fades}_{int(hz)}_{window or 'default'}")
+    r = PS.Run(out, card, hz, True, checkpoint=checkpoint, settings=settings, ui_menus=int(scene in MODERN_PANELS),
+               tag=f"fade_{scene}_{'tick' if pinned else 'display'}_{int(hz)}_{window or 'default'}")
     try:
         g = r.g
+        if pinned:
+            g.call("graphics", pin_tick=True)
         if checkpoint != "first_bubble_saved" and scene not in LOGO_STAGES and scene != "title_items_in":
             g.run(120 if checkpoint != "title" else 30)
         action, length = route(g)
+        if hz == PS.TICK_HZ:
+            to_tick(g)  # (the burst's first image on a game frame's tick: run_scene's initial picture)
         marker = None
 
         def run_action():
             nonlocal marker
             marker = action()
 
-        count = int(PS.COUNT * length)
-        if not interp:
-            # Keep the burst within the route's fields so readback cannot
-            # extend the game's simulation independently in either lane.
-            count = 75 if scene in DIALOGUE else max(60, round(50 * length))
-        elif hz == 60.0 and scene in MODERN_PANELS:
-            count = max(60, round(50 * length))
+        count = int(PS.COUNT * length) if hz != 60.0 else max(60, round(50 * length))
         frames = PS.burst(g, "fade", count, run_action, r.dir)
         if scene in CROPPED:
             top, left = CROPPED[scene]
@@ -1092,11 +1102,15 @@ def play(out, card, hz, scene, fades, interp=True):
             # settle before comparing the endpoint. The active markers
             # still delimit the outgoing transition.
             g.run(40)
+            if hz == PS.TICK_HZ:
+                to_tick(g)  # (the settled image on a game frame's tick: the pinned picture is the display's there)
             frames += PS.burst(g, "settled", 1, lambda: g.run(1), r.dir)
         if scene == "data_load_out":
             # The loading card and the new room have transitions of their
             # own. Compare the held room once those transitions finish.
             g.run(280)
+            if hz == PS.TICK_HZ:
+                to_tick(g)
             frames += PS.burst(g, "settled", 1, lambda: g.run(1), r.dir)
         h = g.call("snapshot", action="hash")
         return frames, (h["state"], h["heap"], h["overlays"]), marker
@@ -1114,18 +1128,25 @@ def cut_at_jump(frames, jump=4.0):
     return frames[:end + 1]
 
 
+def same_span(r_on, on, off):
+    """The game-frame pictures measured over the display's active stretch where the two series are the same images, image for image (their
+    own steps can be further apart than a rest, LUMA_REST, when the game's frames are slow: the title's labels at 12 a second)."""
+    return r_on.get("span") if len(on) == len(off) else None
+
+
 def run_scene(scene, out, card, hz, pics):
     _, _, floor = SCENES[scene]
-    switch = CONTROL.get(scene, "interp_ui_fades")
-    on, on_state, on_marker = play(out, card, hz, scene, 1)
-    off, off_state, off_marker = play(out, card, hz, scene, 0)
+    on, on_state, on_marker = play(out, card, hz, scene)
+    off, off_state, off_marker = play(out, card, hz, scene, pinned=True)  # (the control: the game-frame pictures, image for image)
+    off_hz = hz
+    off_share = 1.0  # (the control's images are the display's: its changes are a share of them as they are)
     check(len(on) >= 60 and len(off) >= 60, f"{scene}: both runs gave their images ({len(on)}, {len(off)})")
     if scene == "info_band_out":
         # The field keeps changing after the box is gone. Stop both cadence
         # measurements at the game's box-close marker.
         whole = on, off
-        if check(on_marker == off_marker and 0 < on_marker <= min(len(on), len(off)),
-                 f"{scene}: both runs finish the band at present {on_marker}"):
+        if check(0 < on_marker <= len(on) and 0 < off_marker <= len(off),
+                 f"{scene}: both runs finish the band (at present {on_marker} and {off_marker})"):
             on, off = on[:on_marker], off[:off_marker]
     if scene == "items_out":
         # Apply the 0.5-level change threshold to the rendered picture.
@@ -1141,7 +1162,7 @@ def run_scene(scene, out, card, hz, pics):
             aspect = 16 / 9 if window in WIDE_WINDOWS else 4 / 3
             check(height > 0 and abs(width / height - aspect) < 0.01,
                   f"{scene}: the viewport has the configured aspect ({width}x{height})")
-        if check(on_marker == off_marker and width > 0 and height > 0
+        if check(tuple(on_marker) == tuple(off_marker) and width > 0 and height > 0
                  and 0 <= x <= window_width - width and 0 <= y <= window_height - height,
                  f"{scene}: both runs share a {width}x{height} viewport at {x},{y}"):
             on, off = (cut_at_jump([f[y:y + height, x:x + width] for f in frames]) for frames in whole)
@@ -1157,17 +1178,18 @@ def run_scene(scene, out, card, hz, pics):
     step = ITEMS_OUT_STEP if scene == "items_out" else PS.LUMA_STEP
     if scene in DIALOGUE:
         first, last, *layout, (x, y, w, h) = on_marker
+        off_first, off_last, *_ = off_marker
         window = os.environ.get("ROOD_WINDOW")
         if window in WINDOWS:
             ww, wh = map(int, window.split("x"))
             check(on[0].shape[:2] == off[0].shape[:2] == (wh, ww)
                   and (x, y, w, h) == VIEWPORTS[window],
                   f"{scene}: {window} contains the configured viewport {w}x{h} at {x},{y}")
-        if not check(on_marker == off_marker and 0 <= first < last <= min(len(on), len(off)),
-                     f"{scene}: both runs share the active presents {first}–{last - 1}"):
+        if not check(tuple(on_marker[2:]) == tuple(off_marker[2:]) and 0 <= first < last <= len(on) and 0 <= off_first < off_last <= len(off),
+                     f"{scene}: both runs have their active presents ({first}–{last - 1}, the control's {off_first}–{off_last - 1}) in one layout"):
             return
 
-        def bubble_series(frames):
+        def bubble_series(frames, first, last):
             # Measure the paper in the first box's part of the view. The
             # cutscene camera and actors keep moving underneath the box.
             mean = []
@@ -1235,38 +1257,39 @@ def run_scene(scene, out, card, hz, pics):
             rows = slice(round(y + ty * k), round(y + (ty + th) * k))
             # The same mask in both lanes samples the original glyph ink,
             # over a cutscene background that also moves during dismissal.
-            mask = (off[first][rows, cols].min(axis=2) > 160) & (off[last - 1][rows, cols].max(axis=2) < 100)
+            mask = (off[off_first][rows, cols].min(axis=2) > 160) & (off[off_last - 1][rows, cols].max(axis=2) < 100)
             if not check(mask.sum() > 40, f"{scene}: the fade covers {mask.sum()} original ink pixels"):
                 return
             r_on, mean_on = PS.luma_series([f[rows, cols][mask] for f in on[first:last]], hz, step)
-            r_off, mean_off = PS.luma_series([f[rows, cols][mask] for f in off[first:last]], hz, step)
+            r_off, mean_off = PS.luma_series([f[rows, cols][mask] for f in off[off_first:off_last]], off_hz, step)
         else:
-            r_on, mean_on, tail_on = bubble_series(on)
-            r_off, mean_off, tail_off = bubble_series(off)
+            r_on, mean_on, tail_on = bubble_series(on, first, last)
+            r_off, mean_off, tail_off = bubble_series(off, off_first, off_last)
         if scene.endswith("_close") and scene != "narration_close":
-            check(r_on["ink"] >= floor and r_off["ink"] <= OFF_AT_MOST,
-                  f"{scene}: closing ink cadence {r_on['ink']} / {r_off['ink']} "
-                  f"(at least {floor} with interpolation, at most {OFF_AT_MOST} without)")
+            check(r_on["ink"] >= floor and r_off["ink"] * off_share <= OFF_AT_MOST,
+                  f"{scene}: closing ink cadence {r_on['ink']} / {r_off['ink'] * off_share:.3f} "
+                  f"(at least {floor} at the display's rate, at most {OFF_AT_MOST} in the game-frame pictures)")
         if scene.endswith("_open"):
             # Binary paper masks still use the same 0.02 luminance step.
             # Trim the tail's active interval independently of the paper
             # because its tip emerges after the body starts moving.
             tail_result_on, _ = PS.luma_series([mask[..., None] * 255 for mask in tail_on], hz, step, spatial=True)
-            tail_result_off, _ = PS.luma_series([mask[..., None] * 255 for mask in tail_off], hz, step, spatial=True,
-                                                 span=tail_result_on.get("span"))
+            tail_result_off, _ = PS.luma_series([mask[..., None] * 255 for mask in tail_off], off_hz, step, spatial=True)
             on_cadence, off_cadence = (result.get("changing") for result in (tail_result_on, tail_result_off))
+            off_cadence = off_cadence * off_share if off_cadence is not None else None
             check(on_cadence is not None and on_cadence >= floor and off_cadence is not None and off_cadence <= OFF_AT_MOST,
                   f"{scene}: speaker tail cadence {on_cadence} / {off_cadence} "
-                  f"(at least {floor} with interpolation, at most {OFF_AT_MOST} without)")
+                  f"(at least {floor} at the display's rate, at most {OFF_AT_MOST} in the game-frame pictures)")
     elif scene in PANELS:
         first, last, *layout, (x, y, w, h) = on_marker
+        off_first, off_last, *_ = off_marker
         window = os.environ.get("ROOD_WINDOW")
         if window in WINDOWS:
             ww, wh = map(int, window.split("x"))
             check(on[0].shape[:2] == off[0].shape[:2] == (wh, ww) and (x, y, w, h) == VIEWPORTS[window],
                   f"{scene}: {window} contains the configured viewport {w}x{h} at {x},{y}")
-        if not check(on_marker == off_marker and 0 <= first < last <= min(len(on), len(off)),
-                     f"{scene}: both runs share the active presents {first}–{last - 1}"):
+        if not check(tuple(on_marker[2:]) == tuple(off_marker[2:]) and 0 <= first < last <= len(on) and 0 <= off_first < off_last <= len(off),
+                     f"{scene}: both runs have their active presents ({first}–{last - 1}, the control's {off_first}–{off_last - 1}) in one layout"):
             return
         u0, v0, u1, v1 = PANELS[scene]
         cols = slice(x + int(u0 * w), x + int(u1 * w))
@@ -1330,7 +1353,7 @@ def run_scene(scene, out, card, hz, pics):
             if not check(chrome_ink.sum() > 400, f"{scene}: measured {chrome_ink.sum()} pixels of the labels"):
                 return
 
-        def panel_frames(frames):
+        def panel_frames(frames, first, last):
             for frame in frames[first:last]:
                 crop = frame[rows, cols]
                 if scene in ("title_items_in", *ROW_BANDS):
@@ -1359,43 +1382,29 @@ def run_scene(scene, out, card, hz, pics):
 
         spatial = scene in ("stat_page_in", "status_gauges_in", "status_limbs_in", "status_limbs_out", "status_leader_in",
                             "items_status_in", "rename_highlight", *ROW_BANDS, *TARGETS, *LIST_ENDS, *MAP_CONTROLS, *MODERN_MAP, *SYSTEM_CONFIRM, *MANUAL_EDGES, *INVENTORY_PANELS)
-        r_on, mean_on = PS.luma_series(list(panel_frames(on)), hz, step, spatial=spatial)
-        # A held lane can advance in a single tick. Use the same visible
-        # interval in both lanes while scoring the end row or highlight.
-        span = r_on.get("span") if scene in ("rename_highlight", *LIST_ENDS, *MODERN_MAP, *SYSTEM_CONFIRM, "title_items_in", *ROW_BANDS) else None
-        r_off, mean_off = PS.luma_series(list(panel_frames(off)), hz, step, spatial=spatial, span=span)
+        on_frames, off_frames = list(panel_frames(on, first, last)), list(panel_frames(off, off_first, off_last))
+        r_on, mean_on = PS.luma_series(on_frames, hz, step, spatial=spatial)
+        r_off, mean_off = PS.luma_series(off_frames, off_hz, step, spatial=spatial, span=same_span(r_on, on_frames, off_frames))
     else:
         r_on, mean_on = PS.luma_series(on, hz, step)
-        r_off, mean_off = PS.luma_series(off, hz, step)
-    print(f"  {scene}: luminance changes on {r_on.get('changing')} of the image pairs ({r_on.get('per_second')} a second) with {switch} 1, "
-          f"{r_off.get('changing')} ({r_off.get('per_second')}) with 0", flush=True)
+        r_off, mean_off = PS.luma_series(off, off_hz, step, span=same_span(r_on, on, off))
+    off_changing = round(r_off["changing"] * off_share, 3) if r_off.get("changing") is not None else None
+    print(f"  {scene}: luminance changes on {r_on.get('changing')} of the image pairs ({r_on.get('per_second')} a second) at the display's rate; "
+          f"the game-frame pictures {r_off.get('per_second')} a second ({off_changing} of the display's images)", flush=True)
     if "plateau_pairs" in r_on and "plateau_pairs" in r_off:
-        print(f"  {scene}: longest unchanged run in the active crop was {r_on['plateau_pairs']} pairs with interpolation, "
-              f"{r_off['plateau_pairs']} in the control", flush=True)
+        print(f"  {scene}: longest unchanged run in the active crop was {r_on['plateau_pairs']} pairs at the display's rate, "
+              f"{r_off['plateau_pairs']} in the game-frame pictures", flush=True)
     memory_diff = [name for name, a, b in zip(("statics", "heap", "overlays"), on_state, off_state) if a != b]
-    check(not memory_diff, f"{scene}: the game's memory (statics, heap, overlays) is the same with and without the ramp"
+    check(not memory_diff, f"{scene}: the game's memory (statics, heap, overlays) is the same with the images between frames and without"
           + (f" (differing ranges: {memory_diff})" if memory_diff else ""))
     check(r_on.get("changing") is not None and r_on["changing"] >= floor,
-          f"{scene}: with {switch} 1 the luminance changes on {r_on.get('changing')} of active image pairs (at least {floor})")
-    if hz == 60.0 and scene in MANUAL_EDGES:
-        # The modern reader lays out its control scroll once per host field.
-        check(r_off.get("changing") is not None and r_off["changing"] >= floor,
-              f"{scene}: the control follows the 60 Hz field cadence ({r_off.get('changing')}, at least {floor})")
+          f"{scene}: the luminance changes on {r_on.get('changing')} of active image pairs (at least {floor})")
+    short = r_on.get("span_pairs", 0) < RATE_FRAMES * hz / 30
+    if short:
+        print(f"  {scene}: SHORT ({r_on.get('span_pairs', 0)} active image pairs, under {RATE_FRAMES * hz / 30:.1f}): the game-frame pictures' rate is not measured", flush=True)
     else:
-        check(r_off.get("changing") is not None and r_off["changing"] <= OFF_AT_MOST,
-              f"{scene}: with it 0 it steps at the game's rate ({r_off.get('changing')}, at most {OFF_AT_MOST})")
-    if scene in ("items_out", "info_band_out", "menu_dim"):
-        on, off = whole
-    n = min(len(on), len(off))
-    end_index = n - 1
-    if scene in IDLE_MODEL:
-        # The character's idle animation never stops, and the leader lines drawn on it glide to each new pose over the next few images
-        # with the menu ramp on but step with the control (the model itself glides in both lanes). The settled picture is the last one
-        # that follows a whole quiet interval: five consecutive images the two runs share.
-        quiet = next((i for i in range(n - 1, 3, -1)
-                      if all(not (on[j] != off[j]).any() for j in range(i - 4, i + 1))), None)
-        if quiet is not None:
-            end_index = quiet
+        check(off_changing is not None and off_changing <= OFF_AT_MOST,
+              f"{scene}: the game-frame pictures step at the game's rate ({off_changing} of the display's images, at most {OFF_AT_MOST})")
     if scene in (*MODERN_MAP, *MANUAL_EDGES):
         # The native map's cursor ring pulses on the overlay's own clock (ImGui time + the pass's phase), not the game's: a ring's
         # few hundred pixels (under 0.1 % of the picture) differ between two runs by design; the rest of the picture is the same. (The manual's
@@ -1405,10 +1414,25 @@ def run_scene(scene, out, card, hz, pics):
     else:
         def same_picture(a, b):
             return not (a != b).any()
-    same_first = same_picture(on[0], off[0])
-    same_last = same_picture(on[end_index], off[end_index])
-    check(same_first and same_last, f"{scene}: the initial and settled pictures are the same in both runs "
-          f"(initial={same_first}, settled at present {end_index}={same_last})")
+    if scene in ("items_out", "info_band_out", "menu_dim"):
+        on, off = whole
+    # The game frames' own pictures on a display with an image at every field's start (present_steps.TICK_HZ): at 144 Hz no image falls on
+    # a game frame's tick, so an image between frames is never the game frame's picture there. Every game-frame picture is one of the
+    # display's images, the first image is the game frame's own, and so is the last game frame's first (the settled picture).
+    tick_on, tick_off = (play(out, card, PS.TICK_HZ, scene, pinned=pin)[0] for pin in (False, True))
+    n = min(len(tick_on), len(tick_off))
+    tick_on, tick_off = tick_on[:n], tick_off[:n]
+    missing = [i for i in PS.tick_pictures_shown(tick_on, tick_off) if not any(same_picture(f, tick_off[i]) for f in tick_on)]
+    check(n >= 60 and not missing, f"{scene}: on a {PS.TICK_HZ:.2f} Hz display every game-frame picture "
+          f"({len({f.tobytes() for f in tick_off})} distinct, {n} images) is one of the images (missing: the ones at {missing[:8]})")
+    settle = n - 1
+    while settle > 0 and np.array_equal(tick_off[settle - 1], tick_off[n - 1]):
+        settle -= 1
+    same_first = n > 0 and same_picture(tick_on[0], tick_off[0])
+    # (a character model's idle never stops: the settled picture is not one at rest there, so only the first is the game frame's)
+    same_last = scene in IDLE_MODEL or (n > 0 and same_picture(tick_on[settle], tick_off[settle]))
+    check(same_first and same_last, f"{scene}: on a {PS.TICK_HZ:.2f} Hz display the initial and settled pictures are the game frames' own "
+          f"(initial={same_first}, settled={same_last} at image {settle})")
     if scene == "title":
         fall = [float(x) for x in mean_on]
         fall = fall[:next((i for i, x in enumerate(fall) if x < 0.05), len(fall)) + 1]  # (to black: what comes after is the next screen)
@@ -1423,41 +1447,32 @@ def run_scene(scene, out, card, hz, pics):
         if os.environ.get("ROOD_WINDOW"):
             directory /= os.environ["ROOD_WINDOW"]
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / f"{scene}.txt").write_text("on  " + " ".join(f"{x:.2f}" for x in mean_on) + "\noff " + " ".join(f"{x:.2f}" for x in mean_off) + "\n")
+        (directory / f"{scene}.txt").write_text("display " + " ".join(f"{x:.2f}" for x in mean_on) + "\ngame    " + " ".join(f"{x:.2f}" for x in mean_off) + "\n")
         if scene in TARGETS:
             from PIL import Image
             Image.fromarray(on[0]).save(directory / f"{scene}-start.png")
             Image.fromarray(on[last - 1]).save(directory / f"{scene}-end.png")
         if (scene in DIALOGUE or scene in PANELS) and not (same_first and same_last):
             from PIL import Image
-            for index, label in ((0, "first"), (end_index, "last")):
-                Image.fromarray(on[index]).save(directory / f"{scene}-{label}-on.png")
-                Image.fromarray(off[index]).save(directory / f"{scene}-{label}-off.png")
+            for label, a, b in (("first", tick_on[0], tick_off[0]), ("last", tick_on[settle], tick_off[settle])):
+                if a is not None and b is not None:
+                    Image.fromarray(a).save(directory / f"{scene}-{label}-on.png")
+                    Image.fromarray(b).save(directory / f"{scene}-{label}-off.png")
 
 
 def run_at_game_rate(out, card):
-    """A 60 Hz display shows an image a game frame: nothing is between, so the fade is the game's own picture on every image."""
-    on, on_state, _ = play(out, card, 60.0, "title", 1)
-    off, off_state, _ = play(out, card, 60.0, "title", 0)
+    """A 60 Hz display shows an image a vsync: in a game frame of two vsyncs the second image is between the game's level and the next one's."""
+    on, on_state, _ = play(out, card, 60.0, "title")
+    off, off_state, _ = play(out, card, 60.0, "title", pinned=True)
     n = min(len(on), len(off))
-    # The control (interp_ui_fades 0) is the renderer's old fade: the game's tile subtracted once in the picture and the grade pass subtracting the
-    # frame's step again, one step darker than the game's own display at every game frame. The layer leaves the game's picture alone at the frame
-    # (the step it adds is the fraction of the way to the next): the game's own level, which title_fade_smoke checks against the CPU display. Here:
-    # the layer is never darker than the control, and above it by the one step (8 of 255) and no more.
-    gaps = [int(np.max(off[i].astype(int) - on[i].astype(int))) for i in range(n)]
+    # The fade's layer leaves the game's picture alone at the frame (the step it adds is the fraction of the way to the next): the game's own
+    # level, which title_fade_smoke checks against the CPU display. Here: never brighter than the game frame's picture, and below it by the
+    # one step (8 of 255) and no more.
     above = [int(np.max(on[i].astype(int) - off[i].astype(int))) for i in range(n)]
-    check(n >= 60 and max(gaps) <= 0 and max(above) <= 9,
-          f"title at 60 Hz: the layer is the game's own level, the control's one step above (never darker than it: {max(gaps)}; at most {max(above)} of 255 above, one step is 8)")
-    check(on_state == off_state, "title at 60 Hz: the game's memory is the same too")
-
-
-def scene_at_game_rate(scene, out, card):
-    on, on_state, _ = play(out, card, 60.0, scene, 1, interp=False)
-    off, off_state, _ = play(out, card, 60.0, scene, 0, interp=False)
-    check(len(on) == len(off) and len(on) >= 60 and all(np.array_equal(a, b) for a, b in zip(on, off)),
-          f"{scene} at game rate: both lanes show the same images")
-    different = [name for name, a, b in zip(("statics", "heap", "overlays"), on_state, off_state) if a != b]
-    check(not different, f"{scene} at game rate: both lanes have the same game memory (differing ranges: {different})")
+    below = [int(np.max(off[i].astype(int) - on[i].astype(int))) for i in range(n)]
+    check(n >= 60 and max(above) <= 0 and max(below) <= 9,
+          f"title at 60 Hz: an image is the game frame's level or the one between (never brighter: {max(above)}; at most {max(below)} of 255 darker, one step is 8)")
+    check(on_state == off_state, "title at 60 Hz: the game's memory is the same with the images between frames and without")
 
 
 def main():
@@ -1467,6 +1482,7 @@ def main():
     parser.add_argument("--pics", help="keep the luminance series here")
     parser.add_argument("--hz", type=float, default=144.0)
     parser.add_argument("--scenes", default=",".join(SCENES))
+    parser.add_argument("--part", help="K/N: only the K-th of N equal runs of the scenes (run.py splits the suite so each stays within its time)")
     parser.add_argument("--windows", action="store_true", help="each scene in the four window sizes")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -1475,15 +1491,16 @@ def main():
     out = (pathlib.Path(args.out) if args.out else pathlib.Path("pc/build/fade_present")).resolve()
     out.mkdir(parents=True, exist_ok=True)
     scenes = args.scenes.split(",")
+    if args.part:
+        k, n = (int(x) for x in args.part.split("/"))
+        size = -(-len(scenes) // n)
+        scenes = scenes[(k - 1) * size:k * size]
     for window in (WINDOWS if args.windows else (None,)):
         if window:
             os.environ["ROOD_WINDOW"] = window
             print(f"-- window {window}", flush=True)
         for scene in scenes:
-            if args.hz == 60.0 and scene in (*DIALOGUE, *PANELS) and scene not in MODERN_PANELS:
-                scene_at_game_rate(scene, out, args.card)
-            else:
-                run_scene(scene, out, args.card, args.hz, args.pics)
+            run_scene(scene, out, args.card, args.hz, args.pics)
     if "title" in scenes:
         run_at_game_rate(out, args.card)
     print("FAIL" if failures else "PASS", flush=True)

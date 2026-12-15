@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Measure battle HUD fills and the panel slide on a simulated 144 Hz display."""
+"""Measure battle HUD fills and the panel slide on a simulated 144 Hz display (actor_word_present_smoke's matrix: the motion on
+nearly every image pair, the game's memory the same at the game's rate)."""
 import sys
 
 import numpy as np
@@ -74,8 +75,7 @@ def main():
     parser.add_argument("--scene", choices=("fill", "slide"), action="append")
     args = parser.parse_args()
     scenes = [("fill", drain, fill_motion), ("slide", slide, slide_motion)]
-    return matrix(args, [scene for scene in scenes if not args.scene or scene[0] in args.scene],
-                  "interp_ui_gauges", MOTION_PAIRS)
+    return matrix(args, [scene for scene in scenes if not args.scene or scene[0] in args.scene], MOTION_PAIRS)
 
 
 if __name__ == "__main__":

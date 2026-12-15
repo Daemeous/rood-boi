@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """The field's area map (the minimap in the bottom corner, Map Right set to Frame) at the display's rate (T2: pc/docs/plans/2026-12-01-t2-display-rate.md):
 its rooms turn with the camera the 3D view uses between two game frames (the minimap claim of rood.classic: the game's own minimap draw again from a
-yaw between the game frames', interp_ui_map), and at the game's own frames the picture is the game's. Its frame (the box around it) is drawn in every image.
+yaw between the game frames'), and at the game's own frames the picture is the game's. Its frame (the box around it) is drawn in every image.
 
     python3 pc/tests/minimap_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--pics DIR]
 
-The save room's camera is turned by the right stick on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), with interp_ui_map 1 (the default)
-and 0 (the minimap held between the game's frames, as it was), the same inputs, the burst of images around the turn compared image by image:
+The save room's camera is turned by the right stick on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run) from one mark, the same
+inputs: at the display's rate, with every image pinned to its game frame's tick (the game frame's own picture) and with interpolation off (the
+game's memory) (present_steps.scene_rates); and again on a display at twice the field rate (present_steps.check_ticks):
 
 - the frame: the same turn with Map Right at Map (no frame) differs from the run with it only along a rectangle's edges, in every image (the box is there);
-- the game's memory (RPC snapshot hash: statics, heap) is the same in both runs;
-- before the turn and from its last game frame on, every image of the two runs is the same, and so is each image at a game frame inside the turn;
-- the images between differ (the minimap's rooms are somewhere else), and in the minimap's corner the picture changes on about twice the images or more
-  while it turns with the presenter, and only at the game's frames (30 a second) without it.
+- the game's memory (statics, heap, overlays) is the same, vsync by vsync, with and without drawing at the display's rate;
+- on the display at twice the field rate every game-frame picture (before the turn, through it and after) is one of the images, and the settled
+  image is the game frame's own;
+- in the minimap's corner the picture changes on about twice the images or more while it turns, the game-frame pictures only at the game's frames (30 a second).
 
 The box is also checked in the owner's setup (OWNER: widescreen 16:9, integer scale, MSAA 8 + SSAA 4 + SMAA at 2560x1440, font text) in the save room and in
 Snowfly Forest: Map Right at Frame against Map differ along all four sides of a rectangle in every image.
@@ -55,19 +56,35 @@ def corner(frame):
     return frame[int(h * CORNER[1]):int(h * CORNER[3]), int(w * CORNER[0]):int(w * CORNER[2])]
 
 
-def play(out, card, hz, on, tag, simple_map=3, visible=1):
-    r = PS.Run(out, card, hz, True, settings=f"interp_ui_map {on}\n", tag=tag)
-    try:
-        g = r.g
+def setup(simple_map=3, visible=1):
+    def ready(g):
         g.run(120)
         g.store("vs_main_settings.simpleMap", simple_map)
         g.store("vs_field_isMinimapVisible", visible)
         g.run(30)
-        frames = PS.burst(g, "minimap", COUNT, lambda: turn(g), r.dir)
-        h = g.call("snapshot", action="hash")
-        return frames, (h["state"], h["heap"])
+    return ready
+
+
+def play(out, card, hz, tag, simple_map=3, visible=1):
+    """The turn at the display's rate, its game-frame pictures and the game's memory (present_steps.scene_rates)."""
+    return PS.scene_rates(out, card, hz, tag, setup(simple_map, visible), turn, COUNT)
+
+
+def display_only(out, card, hz, tag, simple_map=3, visible=1):
+    """The turn at the display's rate alone: its images."""
+    r = PS.Run(out, card, hz, True, tag=tag)
+    try:
+        g = r.g
+        setup(simple_map, visible)(g)
+        g.mark()  # (as present_steps.both_rates' lanes start: from a rewind to the mark, LEAD vsyncs on, so the images line up with theirs)
+        g.rewind()
+        g.run(PS.LEAD)
+        return PS.burst(g, "minimap", COUNT, lambda: turn(g), r.dir)
     finally:
         r.close()
+
+
+TICK_COUNT = 200  # images on the display at twice the field rate (100 vsyncs: the turn's stick and the rest after it)
 
 
 def layer_rate(frames, bare, hz):
@@ -118,7 +135,7 @@ def owner_box(out, card, hz):
     saved = {k: os.environ.get(k) for k in ("ROOD_WINDOW", "PRESENT_STEPS_SETTINGS")}
     os.environ["ROOD_WINDOW"], os.environ["PRESENT_STEPS_SETTINGS"] = "2560x1440", OWNER
     try:
-        r = PS.Run(out, card, hz, True, settings="interp_ui_map 1\n", tag="minimap_owner")
+        r = PS.Run(out, card, hz, True, tag="minimap_owner")
         try:
             g = r.g
             g.run(120)
@@ -190,7 +207,7 @@ def steady_box(out, card, hz, thread, window, settings, name):
     saved = {k: os.environ.get(k) for k in ("ROOD_WINDOW", "PRESENT_STEPS_SETTINGS")}
     os.environ["ROOD_WINDOW"], os.environ["PRESENT_STEPS_SETTINGS"] = window, settings
     try:
-        r = PS.Run(out, card, hz, True, settings=f"interp_ui_map 1\nrender_thread {thread}\n", tag=f"minimap_steady_{thread}")
+        r = PS.Run(out, card, hz, True, settings=f"render_thread {thread}\n", tag=f"minimap_steady_{thread}")
         try:
             g = r.g
             g.run(120)
@@ -239,12 +256,12 @@ def main():
     out = (pathlib.Path(args.out) if args.out else pathlib.Path("pc/build/minimap_present")).resolve() / "minimap_present"
     out.mkdir(parents=True, exist_ok=True)
     hz = args.hz
-    held, held_state = play(out, args.card, hz, 0, "minimap_0")
-    moving, moving_state = play(out, args.card, hz, 1, "minimap_1")
-    plain, _ = play(out, args.card, hz, 1, "minimap_nobox", simple_map=1)
-    bare, _ = play(out, args.card, hz, 1, "minimap_nomap", visible=0)  # (the same turn without the minimap: what is behind it)
-    n = min(len(held), len(moving), len(plain), len(bare))
-    check(n >= 100, f"the runs gave their images ({len(held)}, {len(moving)}, {len(plain)}, {len(bare)})")
+    moving, game, same_memory, state, _ = play(out, args.card, hz, "minimap")
+    plain = display_only(out, args.card, hz, "minimap_nobox", simple_map=1)
+    bare, bare_game, _, _, _ = play(out, args.card, hz, "minimap_nomap", visible=0)  # (the same turn without the minimap: what is behind it)
+    n = min(len(moving), len(plain), len(bare))
+    m = min(len(game), len(bare_game))
+    check(n >= 100 and m >= 100, f"the runs gave their images ({len(moving)}, {len(plain)}, {len(bare)}; their game-frame pictures {len(game)}, {len(bare_game)})")
 
     # the box: every image of the framed run differs from the unframed one along a rectangle's edges, and nowhere else
     bad = []
@@ -254,36 +271,25 @@ def main():
             bad.append((i, total, on_edge, round(sides, 2)))
     check(not bad, f"the frame (the box) is drawn along a rectangle's edges in every image ({len(bad)} of {n} are not: {bad[:3]})")
 
-    check(held_state == moving_state, "the game's memory (statics, heap) is the same with and without the presenter")
-    lo, hi, box, which = T.span([corner(f) for f in moving[:n]], [corner(f) for f in held[:n]])
-    check(len(which) >= 10, f"the minimap's corner differs between the runs between the game's frames ({len(which)} images)")
-    if len(which) >= 10:
-        before = sum(1 for i in range(0, lo) if not np.array_equal(moving[i], held[i]))
-        after = sum(1 for i in range(hi + 1, n) if not np.array_equal(moving[i], held[i]))
-        check(before == 0 and after == 0, f"before the turn and from its last game frame on every image is the game's ({before} and {after} differ)")
-        same = sum(1 for i in range(lo, hi + 1) if np.array_equal(moving[i], held[i]))
-        check(same >= 1, f"an image at a game frame inside the turn is the game's ({same} of the {hi - lo + 1} are the same in both runs)")
-        # (outside the corner nothing differs: the 3D view's in-between is the same in both runs)
-        outside = sum(1 for i in range(n) if not np.array_equal(moving[i][:int(moving[i].shape[0] * CORNER[1])], held[i][:int(held[i].shape[0] * CORNER[1])]))
-        check(outside == 0, f"above the corner every image is the same with and without the presenter ({outside} differ)")
-    on_rate, off_rate = layer_rate(moving[:n], bare[:n], hz), layer_rate(held[:n], bare[:n], hz)
+    check(same_memory, f"the game's memory is the same, vsync by vsync, with and without drawing at the display's rate ({state.get('ticks')} ticks)")
+    PS.check_ticks(check, "the turn", out, args.card, "minimap", setup(), turn, TICK_COUNT)
+    on_rate, off_rate = layer_rate(moving[:n], bare[:n], hz), layer_rate(game[:m], bare_game[:m], hz)
     owner_box(out, args.card, hz)
     for window, settings, name in SHIFT_SETUPS:
         for thread in (0, 2):
             steady_box(out, args.card, hz, thread, window, settings, name)
-    print(f"  the corner changes {on_rate} a second with the presenter, {off_rate} without", flush=True)
+    print(f"  the corner changes {on_rate} a second at the display's rate, {off_rate} in the game-frame pictures", flush=True)
     check(on_rate is not None and off_rate is not None and on_rate >= 40.0 and on_rate >= 2.0 * off_rate,
-          f"with the presenter the minimap changes on about twice the images or more while the camera turns ({on_rate} a second, {off_rate} without)")
-    check(off_rate is not None and off_rate <= 45.0, f"without it only at the game's frames ({off_rate} a second)")
+          f"the minimap changes on about twice the images or more while the camera turns ({on_rate} a second, the game's {off_rate})")
+    check(off_rate is not None and off_rate <= 45.0, f"the game-frame pictures change only at the game's frames ({off_rate} a second)")
     if args.pics:
-        for tag, frames in (("moving", moving), ("held", held), ("plain", plain)):
+        for tag, frames in (("moving", moving), ("game", game), ("plain", plain)):
             d = pathlib.Path(args.pics) / tag
             shutil.rmtree(d, ignore_errors=True)
             d.mkdir(parents=True)
             from PIL import Image
-            for i, f in enumerate(frames[:n]):
-                if lo is None or lo - 2 <= i <= lo + 14:
-                    Image.fromarray(corner(f)).save(d / f"{i:03d}.png")
+            for i, f in enumerate(frames):
+                Image.fromarray(corner(f)).save(d / f"{i:03d}.png")
     print("FAIL" if T.failures else "PASS", flush=True)
     return 1 if T.failures else 0
 

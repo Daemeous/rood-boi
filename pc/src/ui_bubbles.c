@@ -94,7 +94,6 @@ static int debug_level(void)
 static bubble last_drawn[MAX_BUBBLES];
 static int last_drawn_count;
 
-extern int pc_present_text_on(void);
 
 void pc_bubble_rect(int id, int x, int y, int w, int h, int scale, int center_x, int center_y, int state)
 {
@@ -686,7 +685,7 @@ void pc_ui_bubble_packet(int index, const void* packet, int draw_x, int draw_y, 
     bubble* B = &active[index];
     if (B->motion.style) {
         pc_ui_motion motion = B->motion;
-        motion.interpolate = pc_present_text_on();
+        motion.interpolate = 1;
         float k = pc_view_k(pc_view_n());
         float center = (float)(clip[0] - draw_x) + (float)clip[2] * 0.5f;
         motion.x = center + (motion.x - center) * k;

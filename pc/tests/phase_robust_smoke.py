@@ -64,7 +64,7 @@ def main():
         return 77
     out = (pathlib.Path(args.out) if args.out else pathlib.Path("pc/build/phase_robust")).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    r = PS.Run(out, args.card, args.hz, True, settings="interp_ui 1\n", tag="robust")
+    r = PS.Run(out, args.card, args.hz, True, tag="robust")
     g = r.g
     try:
         g.run(60)

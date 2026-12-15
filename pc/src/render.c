@@ -802,7 +802,6 @@ uint32_t render_list_rejected_actors(const render_camera* camera)
     }
     return id;
 }
-int pc_interp_uv = 1;
 void render_list_uv_effects(uint32_t id, const render_uv_effect* effects, int count)
 {
     draw_list* list = find_list(id);
@@ -833,13 +832,11 @@ typedef struct {
     int32_t window[4]; /* base u, base v, size u, size v */
     float shift[4]; /* fractional offset u, v (texels), period u, v */
 } uv_effect_gpu;
-extern int pc_hw_draw_interpolate; /* the renderer's copy of the interpolate setting (gpu_hw.c) */
 static int uv_effect_table(const draw_list* list, float t, int interp_effects, uv_effect_gpu* out)
 {
     memset(out, 0, sizeof *out);
     int n = list->uv_effect_count;
-    float back = pc_interp_uv && t < 1.0f ? 1.0f - (t > 0 ? t : 0) : 0;
-    int smooth = pc_interp_uv == 2 && pc_hw_draw_interpolate;
+    float back = t < 1.0f ? 1.0f - (t > 0 ? t : 0) : 0;
     for (int i = 0; i < n; i++) {
         const render_uv_effect* e = &list->uv_effects[i];
         uv_effect_gpu* g = &out[i + 1];
@@ -848,7 +845,7 @@ static int uv_effect_table(const draw_list* list, float t, int interp_effects, u
             g->offset[a] = e->offset[a];
             g->window[a] = e->base[a];
             g->window[a + 2] = e->size[a];
-            g->shift[a] = smooth ? e->lead[a] - back * e->smooth[a] : -back * e->shift[a];
+            g->shift[a] = -back * e->shift[a];
             g->shift[a + 2] = e->period[a];
         }
     }
@@ -940,8 +937,7 @@ static void blend_transform(const render_transform* a, const render_transform* b
  * each bone's parent is the earlier bone in whose frame its offset stays
  * the same in both palettes. Both palettes are reproduced exactly at t = 0
  * and 1 whatever the parents found, since offsets and relative rotations
- * come from the palettes themselves. pc_interp_skeleton 0: linear. */
-int pc_interp_skeleton = 1;
+ * come from the palettes themselves. */
 #define SKELETON_ROOT 0xff
 static int inverse3(const float m[3][3], float out[3][3])
 {
@@ -1150,8 +1146,6 @@ static void blend_skeleton(const render_transform* was, const render_transform* 
 static void find_carrier(const draw_list* self, list_instance* in, const render_transform* now,
     const render_transform* was)
 {
-    if (!pc_interp_skeleton)
-        return;
     float best = 0;
     for (uint32_t back = 0; back < 64; back++) {
         uint32_t id = (self->id - back) & 0xffffff;
@@ -1201,11 +1195,6 @@ void render_blend_palette(const render_transform* was, const render_transform* n
 {
     if (bones <= 0 || bones > RENDER_MAX_BONES)
         return;
-    if (!pc_interp_skeleton) {
-        for (int b = 0; b < bones; b++)
-            blend_transform(&was[b], &now[b], t, &out[b]);
-        return;
-    }
     uint8_t parent[RENDER_MAX_BONES];
     find_parents(now, was, bones, parent);
     blend_skeleton(was, now, parent, bones, t, NULL, out);
@@ -1478,23 +1467,18 @@ static int instance_palette(const draw_list* list, const list_instance* in, floa
         wave_palette(&list->waves[in->wave], in->bones, t, out);
         return 1;
     }
-    if (pc_interp_skeleton) {
-        /* the carrier's bone (was, now, blended at t) */
-        render_transform carrier[3], palette[RENDER_MAX_BONES];
-        const draw_list* holder = in->carrier_list ? find_list(in->carrier_list) : NULL;
-        const list_instance* c = holder && in->carrier_instance < holder->count ? &holder->instances[in->carrier_instance] : NULL;
-        int carried = c && c->has_previous && in->carrier_bone < c->bones && !instance_jumps(holder, c)
-                   && instance_palette(holder, c, t, palette);
-        if (carried) {
-            carrier[1] = holder->transforms[c->first + in->carrier_bone];
-            carrier[0] = holder->transforms[c->first + c->bones + in->carrier_bone];
-            carrier[2] = palette[in->carrier_bone];
-        }
-        blend_skeleton(was, now, in->parent, in->bones, t, carried ? carrier : NULL, out);
+    /* the carrier's bone (was, now, blended at t) */
+    render_transform carrier[3], palette[RENDER_MAX_BONES];
+    const draw_list* holder = in->carrier_list ? find_list(in->carrier_list) : NULL;
+    const list_instance* c = holder && in->carrier_instance < holder->count ? &holder->instances[in->carrier_instance] : NULL;
+    int carried = c && c->has_previous && in->carrier_bone < c->bones && !instance_jumps(holder, c)
+               && instance_palette(holder, c, t, palette);
+    if (carried) {
+        carrier[1] = holder->transforms[c->first + in->carrier_bone];
+        carrier[0] = holder->transforms[c->first + c->bones + in->carrier_bone];
+        carrier[2] = palette[in->carrier_bone];
     }
-    else
-        for (int b = 0; b < in->bones; b++)
-            blend_transform(&was[b], &now[b], t, &out[b]);
+    blend_skeleton(was, now, in->parent, in->bones, t, carried ? carrier : NULL, out);
     return 1;
 }
 /* A model as it stands in the newest list that draws `mesh`: the scene dump's format (scene_capture.c pc_scene_dump: "v x y z r g b",

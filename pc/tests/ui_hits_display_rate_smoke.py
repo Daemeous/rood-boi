@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The modern menus' hit lists at the display's rate (interp_ui_modern; pc/src/ui/ui_*_draw.cpp visual_pass()).
+"""The modern menus' hit lists at the display's rate (pc/src/ui/ui_*_draw.cpp visual_pass()).
 
     python3 pc/tests/ui_hits_display_rate_smoke.py [--card CARD] [--out DIR]
 
@@ -7,9 +7,9 @@ The images between two builds are visual passes: the menus drawn again at an in-
 no input and publishing nothing. The pointer's hit rectangles are the full build's (what a click is tested against on the next
 build); a pass that published them would hand out glide positions that no build ever had.
 
-On a simulated 144 Hz display (ROOD_PRESENT_SIM_HZ), the Score screen's Bestiary list with a focus move (the list glides), with
-interp_ui_modern 1 and 0 and the same inputs: after each field the RPC's hit rectangles (ui_menu system.score.hits) are the same in
-both runs. SKIP (77) without the card; needs the 64-bit Vulkan build."""
+On a simulated 144 Hz display (ROOD_PRESENT_SIM_HZ), the Score screen's Bestiary list with a focus move (the list glides), played
+with frame interpolation (visual passes between the builds) and without (the builds alone), the same inputs: after each field the RPC's
+hit rectangles (ui_menu system.score.hits) are the same in both runs. SKIP (77) without the card; needs the 64-bit Vulkan build."""
 import argparse
 import os
 import pathlib
@@ -27,14 +27,14 @@ from ui_bestiary_viewer_smoke import ALL_KILLED, to_bestiary  # noqa: E402
 STEPS = 4
 
 
-def play(out, card, modern):
-    settings = out / f"settings-{modern}.cfg"
-    settings.write_text(f"render_thread 2\npresent_pacing 1\naa off\ninterp_ui_modern {modern}\n")
+def play(out, card, interp):
+    settings = out / f"settings-{interp}.cfg"
+    settings.write_text(f"render_thread 2\npresent_pacing 1\naa off\ninterpolate {interp}\n")
     env = {"ROOD_SETTINGS": str(settings), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": "144"}
-    s = score.Session(f"hits{modern}", out, card, env, modern=True)
+    s = score.Session(f"hits{interp}", out, card, env, modern=True)
     try:
         g = s.game
-        g.call("graphics", interpolate=True, present_rate=0, present_pacing=1)
+        g.call("graphics", interpolate=bool(interp), present_rate=0, present_pacing=1)
         s.fixture("fresh", 1, [0] * 8, kill_flags=ALL_KILLED)
         s.open()
         to_bestiary(s)
@@ -72,7 +72,7 @@ def main():
     print(f"{'PASS' if moving else 'FAIL'}: the focus move changes the hit rectangles ({moving} of {len(full) - 1} steps)")
     failures += not moving
     differ = [i for i, (a, b) in enumerate(zip(full, mid)) if a != b]
-    print(f"{'PASS' if not differ else 'FAIL'}: interp_ui_modern 1 publishes the full build's rows ({len(differ)} of "
+    print(f"{'PASS' if not differ else 'FAIL'}: at the display's rate the full build's rows are published, as at the game's ({len(differ)} of "
           f"{len(full)} steps differ{': step %d' % differ[0] if differ else ''})")
     failures += bool(differ)
     return 1 if failures else 0

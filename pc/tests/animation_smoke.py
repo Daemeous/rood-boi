@@ -8,15 +8,14 @@ pc/tools/anim_trace.py classifies it.
 
 1. Held poses (New Game, the opening's second scene, vsync ~4000): the
    characters' idle motion changes only every other game frame (15 Hz).
-   Blended frame to frame, every other game frame stands still: about 30
-   distinct poses per second (the control, interp_holds 0). With the hold
-   spread over both frames (interp_holds 1, default): about 60.
+   The game-frame pictures (the control, interpolate 0: every image a game
+   frame's own pose) show fewer than 40 distinct poses per second; with the
+   hold spread over both frames, at the display's rate: over 50.
 2. Fast rotations (--card: Continue from the save, battle mode and an
-   attack): a swing turns bones by up to ~95 degrees per game frame. Linear
-   blending of the matrices shortens such bones halfway by up to ~30% (the
-   control, interp_skeleton 0); rotations slerped through the skeleton
-   (interp_skeleton 1, default) keep their length, and the weapon stays in
-   the hand.
+   attack): a swing turns bones by up to ~95 degrees per game frame (linear
+   blending of the matrices once shortened such bones halfway by up to
+   ~30%); rotations slerped through the skeleton keep their length, and the
+   weapon stays in the hand.
 
     python3 pc/tests/animation_smoke.py [--card pc/save/card1.mcd]
 """
@@ -56,22 +55,22 @@ def held_poses():
     game = launch_at("opening", fast=True)  # New Game, after the opening pan (checkpoints.py)
     try:
         game.run(4000 - game.status()["vsync"])
-        game.call("graphics", interp_holds=False)
+        game.call("graphics", interpolate=False)
         game.run(4)
-        stepped = trace(game, "holds-off", 100, lambda: game.run(100))
-        game.call("graphics", interp_holds=True)
+        stepped = trace(game, "game-frames", 100, lambda: game.run(100))
+        game.call("graphics", interpolate=True)
         game.run(4)
-        smooth = trace(game, "holds-on", 100, lambda: game.run(100))
+        smooth = trace(game, "display-rate", 100, lambda: game.run(100))
     finally:
         game.close()
     assert "[crash]" not in pathlib.Path(game.log).read_text(errors="replace")
     held = [k for k, r in stepped["instances"].items() if r["held_fraction"] > 0.3 and r["moving_fraction"] > 0.2]
-    check(len(held) >= 2, f"control: characters hold their idle pose every other game frame ({len(held)} instances)")
+    check(len(held) >= 2, f"control (the game-frame pictures): characters hold their idle pose every other game frame ({len(held)} instances)")
     for k in held:
         before = stepped["instances"][k].get("effective_fps", 0)
         after = smooth["instances"].get(k, {}).get("effective_fps", 0)
         check(before < 40 and after > 50,
-              f"{k}: distinct poses per second {before:.0f} stepped -> {after:.0f} with held poses blended")
+              f"{k}: distinct poses per second {before:.0f} in the game-frame pictures -> {after:.0f} with held poses blended")
 
 
 def fast_rotations(card):
@@ -86,16 +85,13 @@ def fast_rotations(card):
         game.press("cross", 3, 40)  # back out of battle mode
 
     try:
-        game.call("graphics", interp_skeleton=False)
-        linear = trace(game, "linear", 180, attack)
-        game.call("graphics", interp_skeleton=True)
         game.run(30)
         skeleton = trace(game, "skeleton", 180, attack)
     finally:
         game.close()
     assert "[crash]" not in pathlib.Path(game.log).read_text(errors="replace")
-    shrink = max((r["max_shrink"] for r in linear["instances"].values()), default=0)
-    check(shrink > 0.05, f"control: linear blending shortens fast-turning bones by up to {shrink * 100:.0f}%")
+    turn = max((r["pose_step_max"] for r in skeleton["instances"].values()), default=0)
+    print(f"  the largest pose step between game frames: {turn}", flush=True)
     shrink = max((r["max_shrink"] for r in skeleton["instances"].values()), default=0)
     check(shrink < 0.01, f"skeleton blending keeps bone lengths (worst {shrink * 100:.1f}%)")
     moving = [r for r in skeleton["instances"].values() if r["moving_fraction"] > 0.2 and r["pose_step_median"] > 1]

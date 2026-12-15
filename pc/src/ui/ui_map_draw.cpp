@@ -18,7 +18,6 @@
 #include <vector>
 
 extern "C" int pc_gl_view[4];
-extern "C" int pc_present_map_on();
 extern "C" int pc_qol_map_controls; // project_settings.cpp: 0 Modern, 1 Original (map_pad.h)
 
 extern "C" unsigned pc_vsync_count(void) __attribute__((weak));
@@ -273,7 +272,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
     bool list = mm.list.open && mm.menu_state == 2;
     bool switching = mm.menu_state == 4 || mm.menu_state == 5;
     bool hidden = mm.hide_ui && !loading && !closing && !list;
-    float duration = pc_present_map_on() && !loading && !closing ? t.map_chrome_fade : 0.0f;
+    float duration = !loading && !closing ? t.map_chrome_fade : 0.0f;
     bool vk_fade = fade_in_presenter(MapChromeFade, !hidden, duration, 1.0f);
     float progress = duration > 0 ? dt / duration : 1.0f;
     chrome = std::clamp(chrome + (hidden ? -progress : progress), 0.0f, 1.0f);
@@ -300,7 +299,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
             // game's framing as the view opens to the whole picture
             float dx = ((cx0 + cx1) * 0.5f - (f.W * 0.5f + 3.0f * (144 - 160))) * (1 - open);
             float dy = ((cy0 + cy1) * 0.5f - 3.0f * 136) * (1 - open);
-            draw_map_native(f, t, x0, y0, x1, y1, 1.0f, !mm.hide_ui && mm.cmd_state != 5, ImGui::GetTime() + phase_ahead(), dx, dy);
+            draw_map_native(f, t, x0, y0, x1, y1, 1.0f, !mm.hide_ui && mm.cmd_state != 5, ui_time(), dx, dy);
         }
     }
     int chrome_first = f.dl->VtxBuffer.Size;

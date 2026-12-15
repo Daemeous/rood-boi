@@ -693,18 +693,21 @@ static GLint u_draw_ui_scale, u_draw_ui_atlas, u_draw_text_factor, u_draw_emissi
 int pc_hw_perspective = 1; /* the settings' variable: the game side's (the renderer reads its own copy, pc_hw_draw_perspective) */
 /* Bilinear texture filtering on 3D surfaces (off: the PS1 samples nearest). */
 int pc_hw_texture_filter; /* (the game side's; the renderer's copy is pc_hw_draw_filter) */
-/* The renderer's copies of the draw settings, set by the stream (hw_cmd.c C_SET_SETTINGS): perspective, texture filter, subpixel, interpolate, menu studio, screen fades. */
+/* The renderer's copies of the draw settings, set by the stream (hw_cmd.c C_SET_SETTINGS): perspective, texture filter, subpixel, interpolate, menu studio. */
 #ifndef ROOD_DRAW_PERSPECTIVE_DEFAULT
 #define ROOD_DRAW_PERSPECTIVE_DEFAULT 1 /* (engine_reload_render_smoke builds the library with 0: a visible engine edit) */
 #endif
 int pc_hw_draw_perspective = ROOD_DRAW_PERSPECTIVE_DEFAULT, pc_hw_draw_filter;
 int pc_hw_draw_interpolate = 1; /* (render.c reads it too) */
-static int r_subpixel = 1, r_menu_studio = 1, r_fades = 1; /* r_fades: interp_ui_fades (T2 slice 4): a screen fade is shown at the image's own moment */
-static int r_effects = 1; /* interp_ui_effects */
+/* RPC graphics {pin_tick}: every image shows the picture the display showed at the newest game frame's tick (the first image of the vsync
+ * it arrived at, phase 0), composed as there (hw_target, the UI, the screen fade), the display's images and everything else as they are: a
+ * test's reference. A test hook, set while the game is paused; boot_window.c presents its images at phase 0 meanwhile. */
+int pc_hw_pin_tick;
+int pc_hw_pin_between; /* pinned, an image after the newest frame's tick: it shows the tick's picture (boot_window.c holds the UI's too) */
+static int r_subpixel = 1, r_menu_studio = 1;
 void pc_hw_set_settings(const int* v)
 {
-    pc_hw_draw_perspective = v[0], pc_hw_draw_filter = v[1], r_subpixel = v[2], pc_hw_draw_interpolate = v[3], r_menu_studio = v[4], r_fades = v[5];
-    r_effects = v[6];
+    pc_hw_draw_perspective = v[0], pc_hw_draw_filter = v[1], r_subpixel = v[2], pc_hw_draw_interpolate = v[3], r_menu_studio = v[4];
 }
 
 pc_ui_draw_settings pc_ui_draw_published;
@@ -4138,7 +4141,7 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
     }
     float sx0 = (float)x0 + 0.5f, sx1 = (float)x1 + 0.5f;
     uint16_t screen_line = 0;
-    if (r_effects && pc_hw_draw_interpolate && !anchored && semi && ((c0 ^ c1) & 0xffffff) == 0
+    if (pc_hw_draw_interpolate && !anchored && semi && ((c0 ^ c1) & 0xffffff) == 0
         && (delta[0] || delta[1] || delta[2] || delta[3]))
         screen_line = record_screen_line(p, delta, boost, hair, edge);
     line_quad(q, qc, semi, tpage, clip, mask_set, anchored ? shift : NULL, sx0, sx1, screen_line);
@@ -5210,7 +5213,7 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     target.room_only_fbo = room_only_fbo, target.room_only = room_only_texture;
     target.camera = camera;
     target.t = t;
-    target.interp_effects = r_effects && camera != NULL;
+    target.interp_effects = camera != NULL;
     /* MSAA: an object list's depth copies cover only where it draws. */
     int area[4];
     memcpy(area, clip, sizeof area);
@@ -5396,7 +5399,7 @@ static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, con
 #endif
     target.camera = camera;
     target.t = t;
-    target.interp_effects = r_effects && camera != NULL;
+    target.interp_effects = camera != NULL;
     target.count_stats = camera == NULL;
     pc_hw_emissive_frame();
     return render_draw_translucent(list, first, count, &target) >= 0;
@@ -5970,6 +5973,8 @@ static recording recordings[3];
 static int recording_index, newest = 1, previous = 2;
 static uint32_t recording_serial;
 static unsigned arrival[3]; /* vsync each finished frame was presented at */
+/* RPC graphics arrivals: the vsyncs the two newest game frames arrived at (tests: where a burst's first image falls in its frame). */
+void pc_hw_arrivals(unsigned* out) { out[0] = arrival[previous], out[1] = arrival[newest]; }
 static int display_rect[4]; /* the display area (pc_hw_set_display) */
 static int shown_rect[4];   /* the area presented: the display area, or B's area for its replay */
 /* Widescreen: a picture the game loads straight into a frame buffer (the
@@ -6382,7 +6387,7 @@ static void record_fade(float amount, const float rect[4])
 }
 static float present_fade, present_fade_rect[4]; /* the shown picture's (hw_target) */
 static uint64_t present_fade_order;
-static float fade_image; /* interp_ui_fades: the fade of the image being presented where it is not present_fade (the RPC and the header read present_fade: the game frame's) */
+static float fade_image; /* the fade of the image being presented where it is not present_fade (the RPC and the header read present_fade: the game frame's) */
 static int fade_image_on;
 static float image_fade_time = -1.0f; /* where the image being presented lies between the game frames (screen_fade.h), for the published fade layer (PC_UI_SCREEN_FADE); -1: at the frame */
 /* The modern menu's Ashley model view (ui/ashley_bridge.c): the frame just
@@ -6472,11 +6477,11 @@ int pc_hw_present_menu_model_now(void) { PC_HW_METER(present_menu_model); return
  * as a rim); 0 the game's, lit by the room (RPC graphics menu_studio). */
 int pc_hw_menu_studio = 1;
 int pc_hw_present_menu_studio(void) { PC_HW_METER(present_menu_studio); return r_menu_studio && pc_hw_present_menu_model(); }
-/* The fade of the image being presented, at its own moment (interp_ui_fades; the renderer's call, after pc_hw_target): the header's `post.fade` was
+/* The fade of the image being presented, at its own moment (the renderer's call, after pc_hw_target): the header's `post.fade` was
  * filled once per game frame, so every image of it would show the same. 1 and the fade and where it lands, or 0 (the header's stands). */
 int pc_hw_present_fade_now(float* fade, float rect[4])
 { PC_HW_METER(present_fade_now);
-    if (!pc_hw_active || !r_fades)
+    if (!pc_hw_active)
         return 0;
     *fade = fade_image_on ? fade_image : present_fade;
     memcpy(rect, present_fade_rect, sizeof present_fade_rect);
@@ -7428,7 +7433,7 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
     memcpy(occlusion_rect_was, occlusion_rect, sizeof occlusion_rect_was);
     occlusion_on = surface_valid = 0;
     ms_end();
-    if (r_fades && b->room_dim) {
+    if (b->room_dim) {
         float gain[3];
         for (int c = 0; c < 3; c++) {
             float ratio = a->palette[c] > 0 && b->palette[c] > 0 ? a->palette[c] / b->palette[c] : 1.0f;
@@ -7505,7 +7510,7 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
             const recorded_triangle* tri = &b->triangles[(op->first + v) / 3];
             not_shown[v / 3] = tri->phases && tri->phase != phase_pick(t, tri->phases);
             listed += not_shown[v / 3];
-            if (r_effects && tri->screen_line && t < 1.0f) {
+            if (tri->screen_line && t < 1.0f) {
                 int index = tri->screen_line - 1;
                 const recorded_screen_line* line = &b->screen_lines[index / 2];
                 float ends[4], tick[4][2], image[4][2];
@@ -7520,7 +7525,7 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
                 }
                 continue;
             }
-            if (r_effects && tri->screen_effect) {
+            if (tri->screen_effect) {
                 const float* shift = b->screen_delta[tri->screen_effect - 1];
                 for (int i = 0; i < 3; i++) {
                     scratch[v + i].x += shift[i * 2] * (1 - t);
@@ -7528,7 +7533,7 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
                 }
                 continue;
             }
-            if (r_effects && tri->particle) {
+            if (tri->particle) {
                 fixed_particle_at(b, &b->fixed_particles[tri->particle - 1], t, &scratch[v]);
                 continue;
             }
@@ -7668,7 +7673,7 @@ void pc_hw_set_display(int x, int y, int w, int h)
  * as recorded (t = 1), into the replay target, so drawing options can be
  * compared on the very same frame. `area`: the drawing area it covers. */
 static int force_replay, replay_ui_composed;
-static void redraw_present_ui(const recording* shown);
+static int redraw_present_ui(const recording* shown);
 static int redraw_text = 1; /* pc_hw_redraw draws the held-back text into the picture */
 int pc_hw_redraw_now(int area[4])
 { PC_HW_METER(redraw);
@@ -7691,14 +7696,23 @@ int pc_hw_redraw_now(int area[4])
     int shown_was[2] = { shown_rect[0], shown_rect[1] };
     shown_rect[0] = area[0], shown_rect[1] = area[1]; /* (the buffer redrawn: the displayed one may be the other) */
     replay_ui_composed = compose_frame(&recordings[previous], b, 1.0f);
+    int ui_drawn = replay_ui_composed;
     if (!replay_ui_composed) { /* (bands that blend over the finished scene: drawn over it as presenting does) */
         replay_frame(&recordings[previous], b, 1.0f, NULL);
-        redraw_present_ui(b);
+        ui_drawn = redraw_present_ui(b);
     }
     shown_rect[0] = shown_was[0], shown_rect[1] = shown_was[1];
-    if (overlay_count && redraw_text) { /* text held back for the window: drawn into the picture (as it would be) */
-        memset(overlay_pick, 1, (size_t)overlay_count);
-        overlay_draw_picked(replay.fbo, 0, NULL);
+    /* Text held back for the window: drawn into the picture (as it would be). With the UI composed from its records that is the composed
+     * image's own overlay (the scene's text and the records' glyphs in their order: a damage number's font digits are there alone). */
+    if (redraw_text) {
+        if (ui_drawn)
+            swap_ui_overlay();
+        if (overlay_count) {
+            memset(overlay_pick, 1, (size_t)overlay_count);
+            overlay_draw_picked(replay.fbo, 0, NULL);
+        }
+        if (ui_drawn)
+            swap_ui_overlay();
     }
     ms_end();
     ui_image.valid = 0;
@@ -8143,6 +8157,10 @@ static GLuint hw_target(void)
         present_blend = 1.0f;
         return replay.color;
     }
+    /* Pinned: every image is the one the display shows at the newest frame's tick (its arrival's first image, at phase 0). */
+    pc_hw_pin_between = pc_hw_pin_tick && vsync != arrival[newest];
+    if (pc_hw_pin_tick)
+        vsync = arrival[newest];
     recording *a = &recordings[previous], *b = &recordings[newest];
     int matching = a->valid && b->valid && a->narrowing == b->narrowing && fabsf(a->h - b->h) < 0.25f * b->h;
     /* A camera cut (a jump in rotation or position) is shown as is. */
@@ -8158,7 +8176,7 @@ static GLuint hw_target(void)
     /* At 60 fps there is nothing between vsyncs to show, unless images are
      * presented between them (pc_present_rate). */
     unsigned shortest = pc_present_phase > 0 ? 1 : 2;
-    const int image_fades = r_fades && !cut && interval >= 1 && interval <= 8
+    const int image_fades = pc_hw_draw_interpolate && !cut && interval >= 1 && interval <= 8
         && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1));
     if (image_fades)
         image_fade_time = pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval);
@@ -8222,6 +8240,15 @@ static GLuint hw_target(void)
     present_blend = t;
     present_fade = pc_screen_fade_level(recordings[previous].fade, recordings[newest].fade, t);
     return replay.color;
+}
+/* Pinned (pc_hw_pin_tick): whether the image's vsync lies inside the newest frame's interval, the display blending toward it (an interval of at
+ * most 8 vsyncs, as hw_target's): an image after the tick there is the tick's whole picture held (vk_present.c). Past it the game's picture is
+ * still (a screen the game draws no frames under: the manual over a still picture, a load), and what moves there (the modern menus) moves on its
+ * own step, as at the display's rate. */
+int pc_hw_pin_live(void)
+{
+    const unsigned interval = arrival[newest] - arrival[previous];
+    return pc_hw_pin_tick && interval >= 1 && interval <= 8 && PH_VSYNC() - arrival[newest] < interval;
 }
 /* Build the UI from the recording that supplied the displayed pixels. The
  * live target can show the preceding recording while the newest is offscreen. */
@@ -8575,7 +8602,7 @@ static unsigned menu_band_colour(unsigned a, unsigned b, float t)
 
 /* A menu row: its cells, each a straight line between the places they had at the row's key's last tick and this one's (a row that is new, or
  * whose cells are not the same ones, or that jumped farther than the hand's glide may, is at its tick's place), and its band's stops on the line
- * between the two ticks' with interp_ui_fades (else this tick's, as the game's own picture has them). */
+ * between the two ticks'. */
 static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, float time, int narrowing)
 {
     (void)prior;
@@ -8618,7 +8645,7 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
             continue;
         pc_ui_cell cell = *given;
         cell.x += lift_x, cell.y += lift_y;
-        if (i == row->band - 1 && r_fades && time < 1) /* (the band: each stop on the line from the frame before's, a tint ramp) */
+        if (i == row->band - 1 && time < 1) /* (the band: each stop on the line from the frame before's, a tint ramp) */
             cell.bgr = menu_band_colour(row->band_before[0], cell.bgr, time), cell.right_bgr = menu_band_colour(row->band_before[1], cell.right_bgr, time);
         if (cell.glyph) { /* (the text goes through the typography, as the dialogue's does, in the row's own order) */
             const pc_ui_text_piece_info info = {
@@ -8922,12 +8949,11 @@ static uint16_t title_menu_colour(uint16_t a, uint16_t b, float t)
     return (uint16_t)out;
 }
 
-/* The menu at an image: the places on the line between the two game frames' poses at `time` when the record says they glide (interp_ui_menus),
- * else the newer frame's; the lights and the text's palette on it with interp_ui_fades (the tint ramps), else the newer frame's, as the game's own
- * picture has them. */
+/* The menu at an image: the places on the line between the two game frames' poses at `time`; the lights and the text's palette on it on the
+ * line between the two frames' too (the tint ramps). */
 static void draw_title_menu(const pc_ui_title_menu* title, float time, int narrowing)
 {
-    const float glide = title->glide ? time : 1.0f, tint = r_fades ? time : 1.0f;
+    const float glide = time, tint = time;
     title_menu_scale = pc_view_k(narrowing);
     for (int i = 0; i < 2; ++i) {
         pc_ui_cell cell = title->background[i];
@@ -9023,15 +9049,15 @@ static void draw_ui_fade_quad(uint64_t order)
     primitive_screen = screen;
 }
 
-/* Whether any label of the title menu is between two poses in what the present pass draws between game frames (its places with the record's glide,
- * its lights and palette with interp_ui_fades): else the game's own picture is the menu, and nothing is drawn over it. */
+/* Whether any label of the title menu is between two poses in what the present pass draws between game frames (its places,
+ * its lights and palette): else the game's own picture is the menu, and nothing is drawn over it. */
 static int title_menu_moving(const pc_ui_title_menu* title)
 {
     for (int i = 0; i < PC_UI_TITLE_LABELS; ++i) {
         const pc_ui_title_pose *a = &title->labels[i].before, *b = &title->labels[i].now;
-        if (title->glide && (a->enabled != b->enabled || a->submenu != b->submenu || a->outline != b->outline || a->text != b->text))
+        if ((a->enabled != b->enabled || a->submenu != b->submenu || a->outline != b->outline || a->text != b->text))
             return 1;
-        if (r_fades && a->enabled && b->enabled && (a->outline_light != b->outline_light || a->text_light != b->text_light
+        if (a->enabled && b->enabled && (a->outline_light != b->outline_light || a->text_light != b->text_light
             || memcmp(a->clut, b->clut, sizeof b->clut)))
             return 1;
     }
@@ -9086,6 +9112,23 @@ static void draw_figure(const pc_ui_figure* figure, int narrowing, float picture
             pc_hw_triangle_apply(xy, uv, rgb, 0x30, 0, 0, 0, shown_rect, 0, 0, &decision);
         }
     exact_cover = saved_cover;
+}
+
+/* A damage number's cells at the UI text scale (ui_text font: as ui_text.c pc_ui_text_popup_place places the game's own popup quads): that much
+ * larger about its middle across, and down the middle of its last digit (the least of the bounce). `digits`: the digit cells, first. */
+static void scale_popup_cells(pc_ui_cell* cells, int count, int digits)
+{
+    const float scale = PC_UI_DRAW_SETTING(text_scale, pc_ui_text_scale());
+    if (count <= 0 || digits <= 0 || scale == 1.0f || PC_UI_DRAW_SETTING(text, pc_ui_text) != PC_UI_TEXT_FONT)
+        return;
+    float x0 = cells[0].x, x1 = cells[0].x + cells[0].w;
+    for (int i = 1; i < count; ++i)
+        x0 = fminf(x0, cells[i].x), x1 = fmaxf(x1, cells[i].x + cells[i].w);
+    const float ax = (x0 + x1) * 0.5f, ay = cells[digits - 1].y + cells[digits - 1].h * 0.5f;
+    for (int i = 0; i < count; ++i) {
+        cells[i].x = ax + (cells[i].x - ax) * scale, cells[i].y = ay + (cells[i].y - ay) * scale;
+        cells[i].w *= scale, cells[i].h *= scale;
+    }
 }
 
 static void draw_present_ui(const recording* shown, float time, const ui_glyph_order* glyphs,
@@ -9201,6 +9244,8 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
         pc_ui_cell cells[PC_UI_DAMAGE_CELLS];
         int count = word ? pc_ui_actor_word_cells(&item->word, age, shown->narrowing, shift, cells)
                          : pc_ui_damage_cells(&item->damage, age, shown->narrowing, shift, cells);
+        if (!word)
+            scale_popup_cells(cells, count, count - (item->damage.pool == 2 ? 2 : 0));
         for (int j = 0; j < count; ++j)
             ui_cell(&cells[j]);
     }
@@ -9282,19 +9327,20 @@ static int compose_frame(const recording* a, const recording* b, float time)
     return 1;
 }
 
-static void redraw_present_ui(const recording* shown)
+static int redraw_present_ui(const recording* shown)
 {
     if (!shown->ui_count)
-        return;
+        return 0;
     static ui_glyph_order glyphs;
     if (!start_ui_overlay(shown, 1.0f, &glyphs))
-        return;
+        return 0;
     unsigned char used[PC_UI_RECORDS] = { 0 };
     ui_pass_fbo = replay.fbo;
     draw_present_ui(shown, 1.0f, &glyphs, 0, shown->ui_count, used);
     append_ui_glyphs(&glyphs, shown->ui_count);
     ui_pass_fbo = 0;
     swap_ui_overlay();
+    return 1;
 }
 
 /* Where the image lies between the title menu's two poses: from its game frame's first field (`elapsed` vsyncs before `shown` was drawn) on to
@@ -9325,7 +9371,7 @@ static GLuint present_ui(GLuint source)
         return source;
     const int last = shown->ui_count - 1;
     const int title = shown->ui[last].kind == PC_UI_TITLE_MENU;
-    if (title && (!pc_hw_draw_interpolate || pc_present_phase <= 0 || !title_menu_moving(&shown->ui[last].title)))
+    if (title && (!pc_hw_draw_interpolate || pc_hw_pin_tick || pc_present_phase <= 0 || !title_menu_moving(&shown->ui[last].title)))
         return source;
     const float time = title ? title_menu_time(shown, &shown->ui[last].title) : presenting_replay ? present_blend : 1;
     GLuint fbo, colour;

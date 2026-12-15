@@ -69,8 +69,7 @@ int pc_hw_set_scale(int scale);
 extern int pc_hw_scale_setting;
 extern int pc_hw_scale_auto; /* gpu_hw.c: internal_resolution auto */
 extern int pc_gl_filter, pc_gl_aspect, pc_hw_perspective, pc_gl_show_depth;
-extern int pc_hw_subpixel, pc_hw_interpolate, pc_hw_texture_filter, pc_interp_skeleton,
-    pc_interp_holds, pc_interp_uv, pc_present_rate, pc_present_pacing;
+extern int pc_hw_subpixel, pc_hw_interpolate, pc_hw_texture_filter, pc_present_rate, pc_present_pacing;
 unsigned pc_vsync_count(void);
 unsigned pc_battle_frame_count(void);
 void pc_rpc_set_paused(int paused);
@@ -822,23 +821,7 @@ static void graphics_panel()
         if (ImGui::Checkbox("Frame interpolation (60 fps motion)", &interpolate))
             pc_hw_interpolate = interpolate;
         if (pc_hw_interpolate) {
-            bool skeleton = pc_interp_skeleton != 0;
             ImGui::Indent();
-            if (ImGui::Checkbox("Rotation-aware character in-betweens", &skeleton))
-                pc_interp_skeleton = skeleton;
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Bones turn on arcs through the skeleton (weapons stay in the hand);\n"
-                                  "off: linear matrix blending (fast swings shrink limbs)");
-            bool holds = pc_interp_holds != 0;
-            if (ImGui::Checkbox("Smooth held poses", &holds))
-                pc_interp_holds = holds;
-            ImGui::SetNextItemWidth(120);
-            ImGui::Combo("Texture scrolls", &pc_interp_uv, "Step\0Between frames\0Smooth\0");
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Room texture scrolls (the save point's sigil):\n"
-                                  "Step: with the game's frames; Between frames: drawn partway between\n"
-                                  "them, every game frame exact; Smooth: a constant speed through the\n"
-                                  "frames an effect holds between its steps");
             ImGui::SetNextItemWidth(120);
             ImGui::SliderInt("Images per vsync", &pc_present_rate, 0, 8, pc_present_rate ? "%d" : "match display");
             if (ImGui::IsItemHovered())
@@ -885,83 +868,18 @@ static void graphics_panel()
             }
         }
         {
-            extern int pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades; /* project_settings.cpp */
             extern float pc_ui_glide_curve, pc_ui_glide_max;
             extern int pc_native_sphere; /* draw_items.c */
-            bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0, menus = pc_interp_ui_menus != 0, text = pc_interp_ui_text != 0, map = pc_interp_ui_map != 0, fades = pc_interp_ui_fades != 0;
             {
-                extern int pc_interp_ui_modern; /* project_settings.cpp */
-                bool modern = pc_interp_ui_modern != 0;
-                if (ImGui::Checkbox("Modern UI at the display's rate", &modern))
-                    pc_interp_ui_modern = modern;
+                extern int pc_ui_modern_phases; /* project_settings.cpp */
+                ImGui::SetNextItemWidth(120);
+                if (ImGui::SliderInt("Modern UI phases", &pc_ui_modern_phases, 0, 8, pc_ui_modern_phases ? "%d" : "auto"))
+                    pc_ui_modern_phases = pc_ui_modern_phases == 1 ? 2 : pc_ui_modern_phases; // (0 auto, else 2 to 8)
                 if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("The modern menus are drawn again for the images between two game fields (visual only; Vulkan,\n"
-                                      "with frame interpolation): off, they move once per field. Settings key interp_ui_modern.");
-                if (modern) {
-                    extern int pc_ui_modern_phases; /* project_settings.cpp */
-                    ImGui::SameLine();
-                    ImGui::SetNextItemWidth(120);
-                    if (ImGui::SliderInt("Modern UI phases", &pc_ui_modern_phases, 0, 8, pc_ui_modern_phases ? "%d" : "auto"))
-                        pc_ui_modern_phases = pc_ui_modern_phases == 1 ? 2 : pc_ui_modern_phases; // (0 auto, else 2 to 8)
-                    if (ImGui::IsItemHovered())
-                        ImGui::SetTooltip("Times a game field the modern menus are drawn again between two builds (auto: two for each image\n"
-                                          "a vsync can show, at most 8). Settings key ui_modern_phases.");
-                }
+                    ImGui::SetTooltip("Times a game field the modern menus are drawn again between two builds (auto: two for each image\n"
+                                      "a vsync can show, at most 8). Settings key ui_modern_phases.");
             }
-            if (ImGui::Checkbox("Classic UI at the display's rate", &master))
-                pc_interp_ui = master;
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("The classic look's pieces move between the game's frames (presenters, T2): off, they\n"
-                                  "step once per game frame as the original's. Settings key interp_ui.");
-            if (master) {
-                ImGui::SameLine();
-                if (ImGui::Checkbox("Battle HUD", &hud))
-                    pc_interp_ui_hud = hud;
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Battle gauges and combat words animate at the display's rate. Settings key interp_ui_hud.");
-                ImGui::SameLine();
-                if (ImGui::Checkbox("Menus", &menus))
-                    pc_interp_ui_menus = menus;
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("The classic menus' pointing hand glides between cells at the display's rate. Settings key interp_ui_menus.");
-                ImGui::SameLine();
-                if (ImGui::Checkbox("Text boxes", &text))
-                    pc_interp_ui_text = text;
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Talk bubbles zoom and text windows grow at the display's rate (the text itself still comes at the game's pace).\nSettings key interp_ui_text.");
-                ImGui::SameLine();
-                if (ImGui::Checkbox("Fades", &fades))
-                    pc_interp_ui_fades = fades;
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Screen fades (the title's, a door's) and the menu background's fade ramp at the display's rate.\nSettings key interp_ui_fades.");
-                extern int pc_interp_ui_effects;
-                bool effects = pc_interp_ui_effects != 0;
-                ImGui::SameLine();
-                if (ImGui::Checkbox("Effects", &effects))
-                    pc_interp_ui_effects = effects;
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Move fixed-layer particles between game ticks. Settings key interp_ui_effects.");
-                extern int pc_interp_ui_damage;
-                bool damage = pc_interp_ui_damage != 0;
-                if (ImGui::Checkbox("Damage numbers", &damage))
-                    pc_interp_ui_damage = damage;
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Draw battle damage numbers at the display's rate. Settings key interp_ui_damage.");
-                ImGui::SameLine();
-                extern int pc_interp_ui_actor_word;
-                bool actor_word = pc_interp_ui_actor_word != 0;
-                if (ImGui::Checkbox("Combat words", &actor_word))
-                    pc_interp_ui_actor_word = actor_word;
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Draw MISS and combat words at the display's rate. Settings key interp_ui_actor_word.");
-                ImGui::SameLine();
-                extern int pc_interp_ui_gauges;
-                bool gauges = pc_interp_ui_gauges != 0;
-                if (ImGui::Checkbox("Battle gauges", &gauges))
-                    pc_interp_ui_gauges = gauges;
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Draw battle gauges at the display's rate. Settings key interp_ui_gauges.");
-                ImGui::SameLine();
+            {
                 bool sphere = pc_native_sphere != 0;
                 if (ImGui::Checkbox("Targeting sphere", &sphere))
                     pc_native_sphere = sphere;
@@ -1127,10 +1045,6 @@ static void graphics_panel()
                     ImGui::SameLine();
                 }
                 ImGui::NewLine();
-                if (ImGui::Checkbox("Map", &map))
-                    pc_interp_ui_map = map;
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("The classic map screen's rooms turn, zoom and pan at the display's rate (MENU5's own draw, again from a camera between two game frames').\nSettings key interp_ui_map.");
                 ImGui::SetNextItemWidth(120);
                 ImGui::SliderFloat("Hand glide curve", &pc_ui_glide_curve, 1.0f, 4.0f, "%.1f");
                 if (ImGui::IsItemHovered())
@@ -2993,9 +2907,9 @@ extern "C" void pc_vk_window_size(int* w, int* h);
 extern "C" void pc_vk_overlay_snapshot(void);
 extern "C" void pc_vk_overlay_phases_begin(const void* menus, int count);
 extern "C" void pc_vk_overlay_snapshot_phase(const void* menus, int k);
-extern "C" int pc_present_modern_phases(void); /* project_settings.cpp: interp_ui_modern, ui_modern_phases */
+extern "C" int pc_present_modern_phases(void); /* project_settings.cpp: ui_modern_phases */
 extern "C" void pc_overlay_frame(int width, int height);
-/* The modern menus at the display's rate (interp_ui_modern): the pictures a field the last build asked for (1: the build alone), and
+/* The modern menus at the display's rate: the pictures a field the last build asked for (1: the build alone), and
  * how far (seconds) the menus' glides have already run past that build's time, which the next build's step leaves out. */
 static int modern_phases = 1;
 static double modern_ahead;
@@ -3146,21 +3060,31 @@ extern "C" void pc_overlay_frame(int width, int height)
         pc_hud_frame(); /* HUD elements plugins claim (pc/src/hud): over the picture, under the menus */
     }
     double ui_dt = pc_window_ui_present_delta ? pc_window_ui_present_delta() : 0;
+    /* The menus' step is the game's vsyncs since the last build (Vulkan): a present that runs no vsync (a paused redraw, an RPC's
+     * picture) steps nothing, so the menus' clock and glides are the same however often the picture was presented. */
+    static unsigned menu_vsync;
+    static bool menu_built;
+    const unsigned vsync_now = pc_vsync_count();
+    const bool menu_redraw = menu_built && vsync_now == menu_vsync;
 #ifdef ROOD_VULKAN
     if (pc_vk_on() && pc_window_ui_field_delta)
-        ui_dt = pc_window_ui_field_delta();
+        ui_dt = menu_redraw ? 0.0 : pc_window_ui_field_delta() * (menu_built ? (double)(vsync_now - menu_vsync) : 1.0);
 #endif
-    float menu_dt = (float)(ui_dt > 0 ? ui_dt : dt);
+    menu_built = true, menu_vsync = vsync_now;
+    float menu_dt = (float)(ui_dt > 0 || menu_redraw ? ui_dt : dt);
     int menu_phases = 1;
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
-        /* interp_ui_modern: the menus in a list of their own (attached below, where the background list drew them), drawn again
-         * between this build and the next (pc_overlay_build); their glides ran on by modern_ahead already. */
+        /* The menus in a list of their own (attached below, where the background list drew them), drawn again
+         * between this build and the next (pc_overlay_build); their glides ran on by modern_ahead already. A redraw draws no
+         * phases (they would step the glides again) and leaves modern_ahead for the next vsync's build. */
         menu_phases = pc_present_modern_phases();
-        if (menu_phases > 1)
-            menu_dt = menu_dt > (float)modern_ahead ? menu_dt - (float)modern_ahead : 0.0f;
-        modern_ahead = 0;
-        modern_phases = menu_phases;
+        if (!menu_redraw) {
+            if (menu_phases > 1)
+                menu_dt = menu_dt > (float)modern_ahead ? menu_dt - (float)modern_ahead : 0.0f;
+            modern_ahead = 0;
+        }
+        modern_phases = menu_redraw ? 1 : menu_phases;
     }
 #endif
     pc_ui_draw_frame_ex(menu_dt, menu_phases > 1); /* modern menus over the game picture */

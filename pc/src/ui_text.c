@@ -298,6 +298,7 @@ void pc_ui_text_capture(pc_ui_draw_settings* out)
     out->info_words = pc_ui_text_info_words;
     out->info_slack = pc_ui_text_info_slack;
     out->info_tracking = pc_ui_text_info_tracking;
+    out->text_scale = pc_ui_text_scale();
 }
 
 /* ---- fonts and glyph distance fields ---- */

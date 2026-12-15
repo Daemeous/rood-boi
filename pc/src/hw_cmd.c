@@ -34,8 +34,6 @@ extern void pc_hw_set_sphere(const pc_hw_sphere_seg*);
 extern int pc_sphere_segment(int, pc_hw_sphere_seg*);
 extern void pc_hw_set_view(int);
 extern void pc_hw_set_settings(const int*);
-extern int pc_present_fades_on(void) __attribute__((weak)); /* project_settings.cpp: interp_ui_fades under the master */
-extern int pc_present_effects_on(void) __attribute__((weak));
 extern void pc_hw_set_exact(const float*, int, uint64_t);
 extern void pc_hw_clear_exact(void);
 extern void pc_hw_ui_motion(const pc_ui_motion*);
@@ -218,7 +216,7 @@ int pc_hwc_scene_camera(float rotation[3][3], float translation[3], float* h, fl
 }
 
 typedef struct {
-    int draw[7];
+    int draw[5];
     pc_native_draw_settings native;
     draw_camera_record camera;
 } draw_settings_record;
@@ -230,9 +228,7 @@ void pc_hwc_sync_settings(void)
     if (pc_present_inside || pc_rt_on_thread())
         return;
     draw_settings_record now = {
-        .draw = { pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interpolate, pc_hw_menu_studio,
-            pc_present_fades_on ? pc_present_fades_on() : 1,
-            pc_present_effects_on ? pc_present_effects_on() : 1 },
+        .draw = { pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interpolate, pc_hw_menu_studio },
         .native = native_live(),
     };
     now.camera.valid = pc_scene_game_camera(now.camera.rotation, now.camera.translation,

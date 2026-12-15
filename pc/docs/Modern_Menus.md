@@ -91,7 +91,7 @@ the game's colours on the modern backdrop, and shows every marker's meanings sid
 (EXIT / SAVE / WORKSHOP / Container pills, the Ashley mark, the way-in ring, padlocks
 "Locked" / "Unlockable", name plates beside the marker) instead of cycling them; the legend
 uses the same pieces. Between two game frames it is drawn from a camera and vertices a straight
-line between the last two sets (`interp_ui_map`; at the overlay's rate, one field today). When the published set is stale (loading, paling, closing) the game's
+line between the last two sets (at the overlay's rate, one field today). When the published set is stale (loading, paling, closing) the game's
 own picture shows through as before. RPC `map` reports it under `native`.
 Plan: `pc/docs/plans/2026-10-14-modern-menus-map.md`.
 Quit to title / Quit to desktop (pc/src/quit_options.c): the last two System

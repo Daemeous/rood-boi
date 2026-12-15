@@ -1076,6 +1076,7 @@ int pc_window_present_rate(void)
     return rate < 1 ? 1 : rate > 8 ? 8 : rate;
 }
 extern float pc_present_phase __attribute__((weak));
+extern int pc_hw_pin_tick __attribute__((weak)); /* gpu_hw.c: the images at their game frame's tick (a test's reference) */
 extern int pc_hw_interpolate __attribute__((weak));
 extern int pc_hw_active __attribute__((weak));
 /* Present statistics (RPC present_stats). An image is noted as (field, phase): it shows the game frame of that field blended to that
@@ -1241,8 +1242,17 @@ static void real_vblank_seen(void)
  * least one), each blended to the real time its vblank puts it on screen over the field's length, so a refresh that is not a whole
  * multiple of the field (90 Hz: 1, 2, 1, 2 images; 144 Hz: 2, 3, 2, 3, 2) moves evenly. The first image is placed the same way
  * (its vblank follows the field's start by up to a refresh). `limit` caps the images (images per vsync). */
+/* The UI's own clock for the image (seconds since the last image; 0: the real clock). Pinned to the game frame's tick (gpu_hw.c
+ * pc_hw_pin_tick), the images after the tick (the first image of the vsync the newest frame arrived at) are held: inside the frame's interval
+ * the presenter shows the tick's whole picture again (vk_present.c), while the UI's state moves on as it does at the display's rate. */
 static _Thread_local double ui_present_delta;
+static _Thread_local int ui_present_held;
+static _Thread_local float ui_pinned_phase = -1.0f;
 double pc_window_ui_present_delta(void) { return ui_present_delta; }
+extern int pc_hw_pin_between __attribute__((weak)); /* gpu_hw.c: pinned, an image after the newest frame's tick */
+int pc_window_ui_held(void) { return ui_pinned_phase >= 0 && (ui_present_held || (&pc_hw_pin_between && pc_hw_pin_between)); }
+/* Pinned: the image's own phase in the field (as at the display's rate: the UI's state moves on by it); -1 not pinned. */
+float pc_window_ui_pinned_phase(void) { return ui_pinned_phase; }
 double pc_window_ui_field_delta(void) { return sim_hz() > 0 ? (double)FIELD_NS / 1e9 : 0; }
 static void present_display_images(const pc_present_request* r, int limit, int blend)
 {
@@ -1255,8 +1265,11 @@ static void present_display_images(const pc_present_request* r, int limit, int b
             break;
         if (!sim && k > 0 && shown >= end)
             break;
-        float phase = blend ? (float)((double)(shown - start) / (double)FIELD_NS) : 0.0f;
-        phase = phase < 0 ? 0 : phase > 0.999f ? 0.999f : phase;
+        const int pinned = &pc_hw_pin_tick && pc_hw_pin_tick;
+        float own = blend ? (float)((double)(shown - start) / (double)FIELD_NS) : 0.0f;
+        own = own < 0 ? 0 : own > 0.999f ? 0.999f : own;
+        const float phase = pinned ? 0.0f : own;
+        ui_pinned_phase = pinned ? own : -1.0f;
         if (pc_jitter)
             pc_jitter(k ? PC_JITTER_FRACTION : PC_JITTER_PRESENT);
         if (&pc_present_phase)
@@ -1266,9 +1279,10 @@ static void present_display_images(const pc_present_request* r, int limit, int b
             ui_present_delta = previous_sim_present > 0 && shown > previous_sim_present
                 ? (double)(shown - previous_sim_present) / 1e9 : 1.0 / sim_hz();
             previous_sim_present = shown;
+            ui_present_held = k > 0 && pinned;
         }
         window_image(r->source.x, r->source.y, r->source.w, r->source.h);
-        ui_present_delta = 0;
+        ui_present_delta = 0, ui_present_held = 0, ui_pinned_phase = -1.0f;
         if (!k)
             pc_cost_end(PC_COST_PRESENT, cost);
         stat_present(field, phase);
@@ -1311,7 +1325,7 @@ static void present_images(void* arg)
             wait_fraction(r, k, rate);
             if (pc_jitter)
                 pc_jitter(PC_JITTER_FRACTION);
-            pc_present_phase = (float)k / (float)rate;
+            pc_present_phase = &pc_hw_pin_tick && pc_hw_pin_tick ? 0.0f : (float)k / (float)rate;
             window_image(r->source.x, r->source.y, r->source.w, r->source.h);
             stat_present(field_counter - 1, pc_present_phase);
             ++stats.extras;

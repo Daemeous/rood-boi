@@ -48,8 +48,10 @@ static void apply_present_fade(pc_post_frame* f)
         return;
     f->fade = fade;
     memcpy(f->fade_rect, rect, sizeof f->fade_rect);
-    if (fade != 0)
-        f->grade = 1;
+    /* (the grade pass by the image's own fade: the header's was the fade before this vsync's present, so the image after a fade's
+     * last frame ran the pass the frame before it needed; the pass's rounding is not the plain picture's) */
+    f->grade = f->grade_own || fade != 0;
+    f->meter = f->meter_own && f->grade;
 }
 extern void pc_hw_present_done(void);
 extern void pc_hw_set_display(int x, int y, int w, int h);
@@ -1127,6 +1129,50 @@ void pc_vk_present(int x, int y, int w, int h)
     window_image = saved_image;
     window_w = saved_w, window_h = saved_h;
 }
+/* RPC graphics pin_tick (a test's reference): an image after the newest frame's tick, inside its interval, is the whole picture the tick's
+ * image presented (the game's picture, the post passes, the classic and modern UI as they were there), copied when it was made; the copy is
+ * of the frame it was made for (pc_hw_frame_serial). pc_window_ui_held: pinned, an image after the tick's first (boot_window.c). */
+extern int pc_hw_pin_tick __attribute__((weak));
+extern int pc_hw_pin_live(void);
+extern int pc_window_ui_held(void);
+extern unsigned pc_hw_frame_serial(void);
+static vk_image pinned_image;
+static unsigned pinned_frame;
+static int pinned_valid;
+static void pinned_copy(const vk_image* from, const vk_image* to)
+{
+    vk_end_rendering();
+    VkImageCopy region = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+        .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+        .extent = { (uint32_t)from->width, (uint32_t)from->height, 1 } };
+    vkCmdCopyImage(vk_cmd(), from->image, VK_IMAGE_LAYOUT_GENERAL, to->image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+    vk_barrier();
+}
+/* After the image is made (all of it, as every image is: what a present does besides its pixels stays the same in both runs), the tick's
+ * image is kept, or an image after it shows the kept one. */
+static void pinned_finish(void)
+{
+    if (!(&pc_hw_pin_tick && pc_hw_pin_tick && pc_hw_active)) {
+        pinned_valid = 0;
+        return;
+    }
+    if (pc_window_ui_held()) {
+        if (pinned_valid && pc_hw_pin_live() && pinned_frame == pc_hw_frame_serial() && pinned_image.width == window_image.width
+            && pinned_image.height == window_image.height)
+            pinned_copy(&pinned_image, &window_image);
+        return;
+    }
+    if (!pinned_image.image || pinned_image.width != window_image.width || pinned_image.height != window_image.height) {
+        vk_image_destroy_later(&pinned_image);
+        if (!vk_image_create(&pinned_image, window_image.width, window_image.height, WINDOW_FORMAT,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+            pinned_valid = 0;
+            return;
+        }
+    }
+    pinned_copy(&window_image, &pinned_image);
+    pinned_frame = pc_hw_frame_serial(), pinned_valid = 1;
+}
 static void present_frame(int x, int y, int w, int h)
 {
     const pc_present_header* header = pc_ph();
@@ -1150,7 +1196,7 @@ static void present_frame(int x, int y, int w, int h)
     unsigned target = pc_hw_active ? pc_hw_target() : 0; /* the in-between image's replay: the game's drawing again */
     pc_cost_mark("hw_target");
     post_frame = pc_ph()->post; /* the post profile for this present */
-    if (pc_hw_active) /* the screen fade at this image's own moment (interp_ui_fades): the header's was filled once per game frame */
+    if (pc_hw_active) /* the screen fade at this image's own moment: the header's was filled once per game frame */
         apply_present_fade(&post_frame);
     /* The intro movie's picture is its own texture: the scaled target does not hold it, so present the native path. */
     if (header->picture != PC_VIEW_GAME)
@@ -1480,6 +1526,7 @@ overlay:
         pc_vk_overlay_render(vk_cmd());
     }
     pc_cost_mark("overlay_record");
+    pinned_finish();
     vk_section("capture");
     if (pc_hw_active)
         pc_hw_present_done();

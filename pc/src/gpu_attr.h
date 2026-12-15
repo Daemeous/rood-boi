@@ -30,7 +30,7 @@ enum {
     PC_UI_MOTION_COUNT = PC_UI_MOTION_TEXT_FADE + PC_DIALOGUE_BOXES
 };
 typedef struct {
-    int id, style, opening, interpolate;
+    int id, style, opening, interpolate; /* interpolate 0: a record that only marks where a box ends (pc_draw_item_dialogue_end), not drawn between frames */
     float x, y, scale, center_x, center_y;
     float draw_x, draw_y;
     unsigned plate_bgr[2];
@@ -41,7 +41,6 @@ typedef struct {
     short x, y;
     short from_x, from_y;
     unsigned char index; /* UI motion record index + 1, or 0 */
-    unsigned char interpolate;
     unsigned char opening;
     int opacity;
     int style;

@@ -67,6 +67,152 @@ def burst(game, tag, count, action, out):
     return frames
 
 
+def memory_at_game_rate(g, replay, masks=None, ticks=2400):
+    """Whether presenting at the display's rate leaves the game's memory alone (pc/docs/Oracle.md): from the mark (g.mark(), taken before
+    the scene), `replay()` is played once with frame interpolation and its state pages recorded every vsync, then again from the mark with
+    interpolation off (every image a game frame's own picture) and compared. Returns (ok, the digest's result). Leaves interpolation on."""
+    g.rewind()
+    g.call("graphics", interpolate=True)
+    g.digest("record", ticks=ticks, **({"masks": masks} if masks is not None else {}))
+    replay()
+    end = g.status()["vsync"]
+    g.digest("stop")
+    g.rewind()
+    g.call("graphics", interpolate=False)
+    g.digest("compare")
+    replay()
+    if g.status()["vsync"] < end:
+        g.run(end - g.status()["vsync"])
+    state = g.digest("stop")
+    g.call("graphics", interpolate=True)
+    ok = state.get("error") == 0 and state.get("first_tick") == -1 and state.get("ticks") == state.get("recorded", 0) > 0
+    return ok, state
+
+
+LEAD = 4  # vsyncs each lane runs from the mark before `act()`: a rewind leaves the renderer no game frame before (gpu_hw.c rewind_presented), so the
+# first frame after it is shown as drawn; two game frames on, the images between frames are drawn again
+
+
+def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True, rest=False, memory=True):
+    """A scene at the display's rate against the game's own frames, from one mark (g.mark() here: the game idle and paused). `act()` is
+    played three times from the mark, the same inputs:
+      - under a burst of `count` images at the display's rate, its state pages recorded every vsync (pc/docs/Oracle.md);
+      - under a burst of as many images with every image pinned to its game frame's tick (RPC graphics pin_tick: the game frame's own
+        picture, drawn by the same renderer as at the tick), image for image beside the first: the game-frame pictures;
+      - with interpolation off (nothing drawn between the game's frames: no phase lists, no in-between images), compared: whether drawing
+        at the display's rate leaves the game's memory alone.
+    per_vsync False: the game's memory (RPC snapshot hash) compared once each is done instead (a scene whose overlays load or go, which
+    ends a digest's ranges); memory False: no memory lane (and no digest). rest: a fourth burst at the display's rate over as many vsyncs
+    with no input (what moves without `act()`).
+    Returns (the display-rate images, the game-frame images, whether the game's memory was the same, the digest's result or the hashes,
+    the picture each of the first two shows once its burst is done: a pair[, the images at rest]). Leaves interpolation on, nothing pinned."""
+    def hashes():
+        h = g.call("snapshot", action="hash")
+        return h["state"], h["heap"], h["overlays"]
+
+    def lane(name, interp, pin, digest, images=True):
+        g.rewind()
+        g.call("graphics", interpolate=interp, pin_tick=pin)
+        g.run(LEAD)
+        if per_vsync and digest:
+            g.digest(digest, **({"ticks": ticks, **({"masks": masks} if masks is not None else {})} if digest == "record" else {}))
+        frames = burst(g, f"{label}-{name}", count, act, out) if images else (act(), [])[1]
+        if lane.end is None:
+            lane.end = g.status()["vsync"]
+        elif g.status()["vsync"] < lane.end:
+            g.run(lane.end - g.status()["vsync"])
+        result = g.digest("stop") if per_vsync and digest else None
+        memory = None if per_vsync or not digest else hashes()  # (at lane.end in every lane: before the image below, whose burst runs on)
+        last = burst(g, f"{label}-{name}-end", 1, lambda: None, out) if images else []
+        return frames, (last[0] if last else None), result, memory
+
+    lane.end = None
+    g.mark()
+    start = g.status()["vsync"]
+    smooth, smooth_end, _, smooth_memory = lane("display", True, False, "record" if memory else None)
+    tick, tick_end, _, _ = lane("tick", True, True, None)
+    if memory:
+        _, _, state, game_memory = lane("memory", False, False, "compare", images=False)
+    g.call("graphics", interpolate=True, pin_tick=False)
+    if not memory:
+        same, state = True, {}
+    elif per_vsync:
+        same = state.get("error") == 0 and state.get("first_tick") == -1 and state.get("ticks") == state.get("recorded", 0) > 0
+    else:
+        same = smooth_memory == game_memory
+        state = {"ticks": f"hashes at vsync {lane.end}", "display": smooth_memory, "game": game_memory}
+    if not same:
+        print(f"  {label}: the game's memory differs: {state}", flush=True)
+    result = (smooth, tick, same, state, (smooth_end, tick_end))
+    if not rest:
+        return result
+    g.rewind()
+    g.run(LEAD)
+    still = burst(g, f"{label}-rest", count, lambda: g.run(lane.end - start - LEAD), out)
+    return result + (still,)
+
+
+def scene_rates(out, card, hz, tag, setup, act, count, rest=False, per_vsync=True, masks=None, **run_args):
+    """A scene in a game of its own from the checkpoint: `setup(g)`, then present_steps.both_rates over `act(g)` (the display's rate, the
+    game-frame pictures image for image, the memory lane). per_vsync True: the digest's masks default to classic_parity.state_masks."""
+    r = Run(out, card, hz, True, tag=tag, **run_args)
+    try:
+        g = r.g
+        setup(g)
+        if per_vsync and masks is None:
+            from classic_parity import state_masks
+            masks = state_masks(g)
+        return both_rates(g, tag, count, lambda: act(g), r.dir, masks=masks, per_vsync=per_vsync, rest=rest)
+    finally:
+        r.close()
+
+
+TICK_HZ = 2 * FIELD_HZ  # a display at a multiple of the field rate: an image at the start of each field, so one on each game frame's tick
+
+
+def tick_check(out, card, tag, setup, act, count, **run_args):
+    """The scene on a TICK_HZ display (present_steps.both_rates without the memory lane): its images and the game-frame pictures image for
+    image. Returns (the game-frame pictures no image shows (the index each starts at; the burst's first, whose frame began before it, left out),
+    whether the last game frame's first image is its own picture (settled), the number of distinct game-frame pictures)."""
+    r = Run(out, card, TICK_HZ, True, tag=tag + "_tick", **run_args)
+    try:
+        g = r.g
+        setup(g)
+        smooth, tick, _, _, _ = both_rates(g, tag, count, lambda: act(g), r.dir, memory=False)
+    finally:
+        r.close()
+    n = min(len(smooth), len(tick))
+    last = n - 1
+    while last > 0 and np.array_equal(tick[last - 1], tick[n - 1]):
+        last -= 1
+    settled = last > 0 and np.array_equal(smooth[last], tick[last])
+    return tick_pictures_shown(smooth[:n], tick[:n]), settled, len({f.tobytes() for f in tick[:n]})
+
+
+def check_ticks(check, label, out, card, tag, setup, act, count, **run_args):
+    """present_steps.tick_check's verdicts through `check(ok, what)`: every game-frame picture is among the images of a TICK_HZ display, and
+    the settled image is the game frame's own picture."""
+    missing, settled, distinct = tick_check(out, card, tag, setup, act, count, **run_args)
+    check(not missing, f"{label}: on a {TICK_HZ:.2f} Hz display every game-frame picture ({distinct} distinct) is one of the images "
+                       f"(missing: the ones at {missing[:8]})")
+    check(settled, f"{label}: on a {TICK_HZ:.2f} Hz display the settled image (the last game frame's first) is the game frame's own picture")
+
+
+def tick_pictures_shown(smooth, tick):
+    """The game-frame pictures (`tick`, image for image beside `smooth`) that no display-rate image shows: at a game frame the picture is
+    the game's. A list of their indices (the first image of each; the burst's first picture, its frame begun before the burst, left out)."""
+    shown = {f.tobytes() for f in smooth}
+    missing, seen = [], {tick[0].tobytes()} if tick else set()
+    for i, f in enumerate(tick):
+        key = f.tobytes()
+        if key in seen:
+            continue
+        seen.add(key)
+        if key not in shown:
+            missing.append(i)
+    return missing
+
+
 def analyse(frames, hz, regions=None, skip=2):
     """Per pixel, how often it changes: a pixel's changes are the image pairs whose difference passes THRESHOLD, and the mean gap
     between its changes (>= 3 of them) says how it moves. Under 10 ms: every image (the display's rate); 10 to 25 ms: every
@@ -488,7 +634,7 @@ MAP_LOOKS = (0, 1)  # (the classic look and the modern Map frame; display_rate_s
 @scene
 def map_screen(out, card, hz, interp):
     """The Map command of the field menu: the game's own (classic) and the modern Map frame; scrolling the map, rotating it, zooming it and the next room
-    (the classic rooms are drawn from a camera by the map_rooms claim, interp_ui_map; PRESENT_STEPS_SETTINGS="interp_ui_map 0" is today's)."""
+    (the classic rooms are drawn from a camera by the map_rooms claim)."""
     from menu_nav import top_command, MAP_COMMAND
     results = {}
     for look in MAP_LOOKS:
@@ -572,10 +718,11 @@ def field_palette_restore(out, card, hz, interp):
     """The room brightens when the field command menu closes after Items."""
     from fade_present_smoke import items_out
 
-    results, frames, states = {}, [], []
-    for enabled in (0, 1):
-        r = Run(out, card, hz, interp, window="640x480", tag=f"field_palette_restore_{enabled}_{int(interp)}",
-                settings=f"interp_ui_fades {enabled}\n")
+    results, states = {}, []
+    for lane in (True, False):  # (at the display's rate, then the game-frame pictures: the same inputs, the game's memory compared)
+        if lane and not interp:
+            continue
+        r = Run(out, card, hz, lane, window="640x480", tag=f"field_palette_restore_{int(lane)}")
         try:
             g = r.g
             close_items, _ = items_out(g)
@@ -597,22 +744,18 @@ def field_palette_restore(out, card, hz, interp):
                     if not g.value("_clutState.slots[0].animState.active"):
                         end = shown
 
-            pictures = burst(g, "room_restore", min(160, round(1.05 * hz)) if interp else 60, close_command, r.dir)
+            pictures = burst(g, "room_restore", min(160, round(1.05 * hz)) if lane else 60, close_command, r.dir)
             if start is None or end is None or end + 1 >= len(pictures):
                 raise RuntimeError("the room palette restore is outside the capture")
             # A room wall clear of the command rows, gauges, and Ashley.
             crop = [f[f.shape[0]//4:3*f.shape[0]//4, f.shape[1]//8:f.shape[1]//2] for f in pictures]
-            rate = hz if interp else FIELD_HZ
-            results["on" if enabled else "off"] = luma_series(crop, rate, span=(max(0, start - 3), end + 1))[0]
+            rate = hz if lane else FIELD_HZ
+            results["on" if lane else "off"] = luma_series(crop, rate, span=(max(0, start - 3), end + 1))[0]
             state = g.call("snapshot", action="hash")
             states.append(tuple(state[k] for k in ("state", "heap", "overlays", "vram")))
-            if not interp:
-                frames.append(pictures)
         finally:
             r.close()
-    results["state_equal"] = states[0] == states[1]
-    if not interp:
-        results["tick_images_equal"] = all(np.array_equal(a, b) for a, b in zip(*frames, strict=True))
+    results["state_equal"] = len(states) == 2 and states[0] == states[1]
     return {"room palette restore": results}
 
 
@@ -816,11 +959,11 @@ def vertex_morph(out, card, hz, interp):
     return r.results
 
 
-def effect_difference_rate(enabled, disabled, crop, intervals, hz, threshold):
-    """Cadence of an effect's contribution inside each measured tick interval."""
-    levels = np.abs(np.asarray(enabled, dtype=np.int16)[:, crop[0], crop[1]]
-                    - np.asarray(disabled, dtype=np.int16)[:, crop[0], crop[1]]).mean(axis=(1, 2, 3))
-    changes = [np.abs(np.diff(levels[first:last])) for first, last in intervals]
+def effect_change_rate(frames, crop, intervals, hz, threshold):
+    """Cadence of the picture's change inside `crop` over each measured interval of images: the pairs whose mean difference passes `threshold`."""
+    stack = np.asarray(frames, dtype=np.int16)[:, crop[0], crop[1]]
+    steps = np.abs(np.diff(stack, axis=0)).mean(axis=(1, 2, 3))
+    changes = [steps[first:last - 1] for first, last in intervals]
     pairs = sum(len(interval) for interval in changes)
     moved = sum(np.count_nonzero(interval >= threshold) for interval in changes)
     return {"pairs_changed": int(moved), "pairs": pairs, "per_second": round(hz * moved / pairs, 1)}
@@ -828,41 +971,38 @@ def effect_difference_rate(enabled, disabled, crop, intervals, hz, threshold):
 
 @scene
 def actor_texture(out, card, hz, interp):
-    """Zone 48 room 18, the orb's three moving atlas windows."""
-    frames = []
-    for option in (0, 1):
-        r = Run(out, card, hz, interp, window="640x480", tag=f"actor_texture_{option}_{int(interp)}",
-                settings=f"interp_ui_effects {option}\n")
-        try:
-            g = r.g
-            g.call("room_goto", zone=48, room=18, enemies=True, scripts=False, cell=[7, 0, 5, 1])
-            for _ in range(80):
-                g.run(10)
-                if g.call("room_goto", action="status")["phase"] in (0, 4):
-                    break
-            g.run(50)
-            frames.append(burst(g, "atlas", 120 if interp else 52, lambda: g.run(52), r.dir))
-        finally:
-            r.close()
-    if not interp:
-        return {"atlas": {"tick_images_equal": all(np.array_equal(a, b) for a, b in zip(*frames, strict=True))}}
-    if min(map(len, frames)) < 74:
+    """Zone 48 room 18, the orb's three moving atlas windows: at the display's rate and its game-frame pictures, image for image (both_rates)."""
+    r = Run(out, card, hz, interp, window="640x480", tag=f"actor_texture_{int(interp)}")
+    try:
+        g = r.g
+        g.call("room_goto", zone=48, room=18, enemies=True, scripts=False, cell=[7, 0, 5, 1])
+        for _ in range(80):
+            g.run(10)
+            if g.call("room_goto", action="status")["phase"] in (0, 4):
+                break
+        g.run(50 - LEAD)  # (both_rates' lanes start LEAD vsyncs after the mark: the burst at vsync 50 on, as the copies below were found)
+        if not interp:
+            return {}
+        frames, ticks, _, _, _ = both_rates(g, "atlas", 120, lambda: g.run(52), r.dir, memory=False)
+    finally:
+        r.close()
+    if len(frames) < 74 or len(ticks) < 74:
         return {}
     # The screen area around the orb, during the first eight atlas copies.
-    # Both captures have the same motion of the model and the camera.
     crop = (slice(170, 328), slice(132, 325))
     copies = ((2, 7), (12, 16), (21, 26), (31, 36), (40, 45), (50, 55), (60, 64), (69, 74))
-    return {"atlas": {"orb": effect_difference_rate(frames[1], frames[0], crop, copies, hz, 0.05)}}
+    return {"atlas": {"orb": effect_change_rate(frames, crop, copies, hz, 0.05),
+                      "orb_tick": effect_change_rate(ticks, crop, copies, hz, 0.05)}}
 
 
 @scene
 def room_texture(out, card, hz, interp):
     """Rue Vermillion's circular VRAM copy, viewed from a fixed camera above the water."""
     results = {}
-    images = []
-    for option in (0, 1):
-        r = Run(out, card, hz, interp, window="640x480", tag=f"room_texture_{option}_{int(interp)}",
-                settings=f"interp_ui_effects {option}\n")
+    for lane in (True, False):  # (at the display's rate, then the game-frame pictures: one a field)
+        if lane and not interp:
+            continue
+        r = Run(out, card, hz, lane, window="640x480", tag=f"room_texture_{int(lane)}")
         try:
             g = r.g
             g.call("room_goto", zone=32, room=3, enemies=False, scripts=False)
@@ -875,25 +1015,22 @@ def room_texture(out, card, hz, interp):
                 raise RuntimeError("Rue Vermillion did not load")
             g.call("editor_camera", x=1400, y=-1150, z=400, yaw=0, pitch=-45)
             g.run(70)
-            frames = burst(g, "water", 140 if interp else 60, lambda: g.run(60), r.dir)
-            images.append(frames)
-            if interp:
-                # Open water to the left of the minimap. The locked camera
-                # and still room geometry isolate texture motion here.
-                water = np.asarray(frames, dtype=np.int16)[:, 320:435, 240:415]
-                steps = np.abs(np.diff(water, axis=0)).mean(axis=(1, 2, 3))
-                results["on" if option else "off"] = {
-                    "per_second": round(hz * np.count_nonzero(steps >= 0.05) / len(steps), 1)}
+            frames = burst(g, "water", 140 if lane else 60, lambda: g.run(60), r.dir)
+            # Open water to the left of the minimap. The locked camera
+            # and still room geometry isolate texture motion here.
+            water = np.asarray(frames, dtype=np.int16)[:, 320:435, 240:415]
+            steps = np.abs(np.diff(water, axis=0)).mean(axis=(1, 2, 3))
+            results["on" if lane else "off"] = {
+                "per_second": round((hz if lane else FIELD_HZ) * np.count_nonzero(steps >= 0.05) / len(steps), 1)}
         finally:
             r.close()
-    if not interp:
-        return {"water": {"tick_images_equal": all(np.array_equal(a, b) for a, b in zip(*images, strict=True))}}
     return {"water": results}
 
 
 @scene
 def projected_ribbons(out, card, hz, interp):
-    """Thunderburst's projected ribbons after the action connects."""
+    """Thunderburst's projected ribbons after the action connects: at the display's rate and its game-frame pictures, image for image (both_rates,
+    from a mark in the action's wait; the game goes on from the display-rate lane's end)."""
     import skip_charging_smoke as battle
     from charge_skip_soak import Soak, SCHOOLS
 
@@ -902,18 +1039,20 @@ def projected_ribbons(out, card, hz, interp):
             self.g = capture.g
             self.capture = capture
             self.mode = "projected ribbons"
-            self.frames = []
+            self.frames = self.ticks = []
 
         def wait(self, pred, limit, what, step=2):
             if limit == 2000:
-                self.g.run(174)
-                self.frames = burst(self.g, "thunderburst", 188 if interp else 120, lambda: self.g.run(120), self.capture.dir)
+                self.g.run(174 - LEAD)
+                self.frames, self.ticks, _, _, _ = both_rates(self.g, "thunderburst", 188, lambda: self.g.run(120), self.capture.dir,
+                                                              memory=False)
             return super().wait(pred, limit, what, step)
 
+    if not interp:
+        return {}
     images = []
-    for option in (0, 1):
-        r = Run(out, card, hz, interp, ui_menus=1, window="960x720", tag=f"projected_ribbons_{option}_{int(interp)}",
-                settings=f"interp_ui_effects {option}\n")
+    for _ in (1,):
+        r = Run(out, card, hz, interp, ui_menus=1, window="960x720", tag=f"projected_ribbons_{int(interp)}")
         try:
             g = r.g
             g.call("room_goto", zone=9, room=18, enemies=True, scripts=False)
@@ -951,16 +1090,16 @@ def projected_ribbons(out, card, hz, interp):
             result = cast.run_action(f"spell {action}")
             if not result or result.get("refused") or not cast.frames:
                 raise RuntimeError("Thunderburst did not cast")
-            images.append(cast.frames)
+            images.append((cast.frames, cast.ticks))
         finally:
             r.close()
-    if not interp:
-        return {"thunderburst": {"tick_images_equal": all(np.array_equal(a, b) for a, b in zip(*images, strict=True))}}
-    if min(map(len, images)) < 188:
+    frames, ticks = images[0]
+    if len(frames) < 188 or len(ticks) < 188:
         return {}
     # A projected ribbon at the right edge, across one four-field game tick.
     crop = (slice(300, 422), slice(800, 960))
-    return {"thunderburst": {"ribbon": effect_difference_rate(images[1], images[0], crop, [(178, 188)], hz, 0.05)}}
+    return {"thunderburst": {"ribbon": effect_change_rate(frames, crop, [(178, 188)], hz, 0.05),
+                             "ribbon_tick": effect_change_rate(ticks, crop, [(178, 188)], hz, 0.05)}}
 
 
 def main():

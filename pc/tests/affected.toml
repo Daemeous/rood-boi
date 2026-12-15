@@ -346,6 +346,11 @@ suites = ["frame_cost_smoke", "rpc_smoke", "ctest"]
 paths = ["pc/tools/present_steps.py", "pc/tests/display_rate_smoke.py", "pc/src/dev_overlay.cpp", "pc/src/vk_overlay.cpp", "pc/src/present_header.*"]
 suites = ["display_rate_smoke"]
 
+[[rule]]  # present_steps.both_rates / scene_rates / check_ticks: the display's rate against the game frames pinned to their ticks
+paths = ["pc/tools/present_steps.py"]
+suites = ["menu_present_smoke", "title_present_smoke", "map_present_smoke", "minimap_present_smoke", "screen_fade_smoke",
+          "modern_present_smoke", "text_fade_smoke", "fade_present_smoke"]
+
 [[rule]]
 paths = ["game/battle/pc/draw_particles.zig", "pc/src/effect_native.c", "pc/src/hw_registry.*"]
 suites = ["display_rate_smoke", "particles_smoke", "render_jitter_smoke"]
@@ -372,8 +377,8 @@ paths = ["pc/src/vk_overlay.cpp", "pc/src/dev_overlay.cpp", "pc/src/project_sett
 suites = ["modern_present_smoke"]
 
 [[rule]]
-paths = ["pc/src/hud/hud_bridge.c", "pc/src/draw_items.*", "pc/src/gpu_attr.h", "pc/src/present_path.h", "pc/tests/ui_present_smoke.py", "pc/tests/gauge_present_smoke.py", "pc/tests/menu_present_smoke.py", "pc/tests/text_present_smoke.py", "pc/tests/sphere_present_smoke.py", "pc/tests/map_present_smoke.py", "pc/tests/minimap_present_smoke.py", "game/battle/scene_submit.zig", "game/battle/pc/draw_area_map.zig", "pc/src/game/MENU/MENU5.PRG/4D8.c", "pc/src/classic/classic_hook.h", "pc/tests/phase_robust_smoke.py", "pc/src/project_settings.cpp", "pc/src/lua/lua_api_hud.cpp", "pc/plugins/rood.classic/main.lua"]
-suites = ["ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "classic_hud_smoke"]
+paths = ["pc/src/hud/hud_bridge.c", "pc/src/draw_items.*", "pc/src/gpu_attr.h", "pc/src/present_path.h", "pc/tests/gauge_present_smoke.py", "pc/tests/menu_present_smoke.py", "pc/tests/text_present_smoke.py", "pc/tests/sphere_present_smoke.py", "pc/tests/map_present_smoke.py", "pc/tests/minimap_present_smoke.py", "game/battle/scene_submit.zig", "game/battle/pc/draw_area_map.zig", "pc/src/game/MENU/MENU5.PRG/4D8.c", "pc/src/classic/classic_hook.h", "pc/tests/phase_robust_smoke.py", "pc/src/project_settings.cpp", "pc/src/lua/lua_api_hud.cpp", "pc/plugins/rood.classic/main.lua"]
+suites = ["gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "classic_hud_smoke"]
 
 [[rule]]
 paths = ["pc/src/hud/ui_damage.*", "pc/assets/ui/classic_damage.json", "pc/src/hud/hud_bridge.c", "pc/src/gpu_hw.c",

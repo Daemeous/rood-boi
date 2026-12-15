@@ -23,7 +23,7 @@
 
 extern "C" {
 extern int pc_gl_filter, pc_gl_aspect, pc_hw_perspective, pc_hw_subpixel,
-    pc_hw_interpolate, pc_hw_texture_filter, pc_hw_scale, pc_hw_scale_setting, pc_hw_scale_hold, pc_interp_skeleton, pc_interp_holds, pc_interp_uv,
+    pc_hw_interpolate, pc_hw_texture_filter, pc_hw_scale, pc_hw_scale_setting, pc_hw_scale_hold,
     pc_present_rate, pc_present_pacing;
 int pc_hw_set_scale(int scale);
 extern int pc_gi_enabled, pc_rt_shadows, pc_baked_shadows, pc_shadow_samples, pc_gi_bounces, pc_gi_rays,
@@ -177,10 +177,6 @@ float pc_info_box_pixel_ratio(void)
 extern "C" int pc_quick_sort_hint;
 int pc_quick_sort_hint = 1;
 extern "C" int pc_hw_opacity_on(void) __attribute__((weak)); /* hw_registry.c */
-/* interp_ui, interp_ui_hud (T2 slice 1, pc/docs/plans/2026-12-01-t2-display-rate.md): the classic UI at the display's rate by presenters.
- * interp_ui is the master (0 | 1, default 1), interp_ui_hud controls the gauge and MISS phase lists (0 | 1, default 1). Off, the
- * game's own per-frame drawing alone (the picture of every image is the game's frame, held). Read on the game thread when the frame is
- * built: a presenter's items carry their offset to the renderer (draw_items.h pc_frame_present). */
 extern "C" int pc_native_sphere; /* draw_items.c */
 extern "C" float pc_weather_density, pc_weather_size, pc_weather_brightness; /* draw_items.c (weather_native.inc) */
 extern "C" float pc_effect_brightness; /* draw_items.c (prim_native.inc) */
@@ -188,41 +184,29 @@ extern "C" int pc_effect_hidden_by_surfaces; /* effect_native.c */
 extern "C" float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade;
 extern "C" int pc_bubble_shadow_dx, pc_bubble_shadow_dy, pc_bubble_shadow_color, pc_bubble_outline_color, pc_bubble_outline_width; /* draw_items.c (bubble_native.inc) */
 extern "C" float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c (sky_native.inc) */
-int pc_interp_ui_damage = 1, pc_interp_ui_actor_word = 1, pc_interp_ui_gauges = 1;
-int pc_interp_ui = 1, pc_interp_ui_hud = 1, pc_interp_ui_menus = 1, pc_interp_ui_text = 1, pc_interp_ui_map = 1, pc_interp_ui_fades = 1;
-int pc_interp_ui_effects = 1;
-extern "C" int pc_present_effects_on(void) { return pc_interp_ui && pc_interp_ui_effects; }
 extern int pc_hw_active __attribute__((weak));
 extern int pc_ui_menus;
+extern "C" int pc_classic_parity_on(void) __attribute__((weak)); /* classic_parity.c: ROOD_CLASSIC_PARITY (the gate compares the game's own draws) */
 extern "C" int pc_present_ui_record_on(int kind)
 {
     if (kind == PC_HUD_FIGURE) // (Ashley's model in place of the limb sprites: its own setting, and on whatever the menus are)
         return pc_hud_figure_native();
-    if (!pc_interp_ui || pc_ui_menus || !&pc_hw_active || !pc_hw_active)
+    if (pc_ui_menus || !&pc_hw_active || !pc_hw_active)
         return 0;
     switch (kind) {
-    case PC_HUD_DAMAGE:
-        return pc_interp_ui_damage && pc_ui_damage_ready();
+    case PC_HUD_DAMAGE: /* (the parity gate checks the game's own numbers: the presenter would take them out of its frame) */
+        return pc_ui_damage_ready() && !(pc_classic_parity_on && pc_classic_parity_on());
     case PC_HUD_ACTOR_WORD:
-        return pc_interp_ui_hud && pc_interp_ui_actor_word && pc_ui_actor_word_ready();
+        return pc_ui_actor_word_ready();
     case PC_HUD_GAUGES:
-        return pc_interp_ui_hud && pc_interp_ui_gauges && pc_ui_gauges_ready();
+        return pc_ui_gauges_ready();
     default:
         return 0;
     }
 }
-extern "C" int pc_present_hud_on(void) { return pc_interp_ui && pc_interp_ui_hud; }
-/* interp_ui_menus (slice 2): the classic menus' pieces (the pointing hand, windows, rows) at the display's rate, under the master. The hand's glide is
+/* The classic menus' pointing hand glides between cells at the display's rate (pc/docs/plans/2026-12-01-t2-display-rate.md). The glide is
  * data: ui_glide_curve (the exponent of the ease-out: 1 linear) and ui_glide_max (the farthest a hand glides, in game pixels: a longer move jumps). */
-extern "C" int pc_present_menus_on(void) { return pc_interp_ui && pc_interp_ui_menus; }
 float pc_ui_glide_curve = 2.0f, pc_ui_glide_max = 48.0f;
-/* interp_ui_text (slice 3): the text boxes' frames and bands (a talk bubble's zoom, a window's growth), the targeting sphere and the map, under the master. */
-extern "C" int pc_present_text_on(void) { return pc_interp_ui && pc_interp_ui_text; }
-/* interp_ui_map (slice 3): the classic map screen's rooms (MENU5) redrawn from a camera between two game frames' (rotation, zoom, pan), under the master. */
-extern "C" int pc_present_map_on(void) { return pc_interp_ui && pc_interp_ui_map; }
-/* interp_ui_fades (slice 4): the screen fades (the title's, a door's, a flash) and the menu background's fade at the display's rate, under the master:
- * each image shows the fade at its own moment between two game frames (gpu_hw.c hw_target, the classic menu background's `at`). */
-extern "C" int pc_present_fades_on(void) { return pc_interp_ui && pc_interp_ui_fades; }
 /* ui_phases (0 or 2 to 16, default 0: four for each image a vsync can show: 4 at 60 Hz, 8 at 90 Hz, 12 at 120 to 175 Hz, 16 from 180 Hz): the lists an animated classic element is drawn in per game frame (draw_items.h pc_frame_variants_begin): the
  * images of a game frame are at the nearest of k / ui_phases of the way from the previous frame to this one. The more, the finer a fill or a
  * slide moves between them (the draws cost one more Lua call each, per game frame, while the element changes). */
@@ -230,22 +214,21 @@ int pc_ui_phases = 0; /* 0: from the images a game frame gets */
 extern "C" int pc_window_display_images(void) __attribute__((weak)); /* boot_window.c: images a vsync can show at the display's refresh */
 extern "C" int pc_present_phases(void)
 {
-    if (!(pc_interp_ui && pc_hw_interpolate && &pc_hw_active && pc_hw_active))
+    if (!(pc_hw_interpolate && &pc_hw_active && pc_hw_active))
         return 0;
     if (pc_ui_phases > 0)
         return pc_ui_phases;
     int rate = pc_window_display_images ? pc_window_display_images() : 1; /* a game frame is two vsyncs: four phases per image per vsync, the images falling between */
     return rate * 4 < 2 ? 2 : rate * 4 > 16 ? 16 : rate * 4;
 }
-/* interp_ui_modern 0 | 1 (default 1; issue #33, pc/docs/plans/2026-12-01-t2-display-rate.md "Why the modern UI is at 60, not 144"): the
- * modern menus (ui_menus 1) at the display's rate on Vulkan. The overlay is built once per game field; with this on, the menus are drawn
- * again, visual only (no input, no requests, no plugin frame), ui_modern_phases times a field at even steps of it, and each image shows
- * the picture nearest its time. Off (or with frame interpolation off, or on a 60 Hz display) the overlay is the one build as before.
- * ui_modern_phases 0 (auto: two for each image a vsync can show, at most 8) | 2 .. 8. */
-int pc_interp_ui_modern = 1, pc_ui_modern_phases = 0;
+/* The modern menus (ui_menus 1) at the display's rate on Vulkan (issue #33, pc/docs/plans/2026-12-01-t2-display-rate.md "Why the modern UI
+ * is at 60, not 144"). The overlay is built once per game field; the menus are drawn again, visual only (no input, no requests, no plugin
+ * frame), ui_modern_phases times a field at even steps of it, and each image shows the picture nearest its time (with frame interpolation
+ * off, or on a 60 Hz display, the overlay is the one build). ui_modern_phases 0 (auto: two for each image a vsync can show, at most 8) | 2 .. 8. */
+int pc_ui_modern_phases = 0;
 extern "C" int pc_present_modern_phases(void)
 {
-    if (!(pc_interp_ui_modern && pc_hw_interpolate && &pc_hw_active && pc_hw_active))
+    if (!(pc_hw_interpolate && &pc_hw_active && pc_hw_active))
         return 1;
     int images = pc_window_display_images ? pc_window_display_images() : 1;
     if (images < 2)
@@ -552,9 +535,6 @@ const Entry entries[] = {
     I("perspective_textures", pc_hw_perspective),
     I("subpixel", pc_hw_subpixel),
     I("interpolate", pc_hw_interpolate),
-    I("interp_skeleton", pc_interp_skeleton),
-    I("interp_holds", pc_interp_holds),
-    I("interp_uv", pc_interp_uv),
     I("present_rate", pc_present_rate),
     I("render_thread", pc_render_thread), // 2 (default) the renderer on its own thread, async; 1 lockstep (the game thread waits for each call); 0 the renderer on the game's thread (render_thread.h)
     I("present_pacing", pc_present_pacing), // 0 classic (59.94 Hz deadlines), 1 display (default) (the display's vblank, real-time phase)
@@ -1088,23 +1068,6 @@ int apply_line(const char* line, int* scale, bool now)
             pc_load_screen_delay = seconds < 0 ? 0 : seconds > 30 ? 30 : seconds;
         return 1;
     }
-    const struct { const char* key; int* value; } interp_ui_settings[] = {
-        { "interp_ui", &pc_interp_ui }, { "interp_ui_hud", &pc_interp_ui_hud },
-        { "interp_ui_menus", &pc_interp_ui_menus }, { "interp_ui_text", &pc_interp_ui_text },
-        { "interp_ui_map", &pc_interp_ui_map }, { "interp_ui_fades", &pc_interp_ui_fades },
-        { "interp_ui_damage", &pc_interp_ui_damage }, { "interp_ui_actor_word", &pc_interp_ui_actor_word },
-        { "interp_ui_gauges", &pc_interp_ui_gauges },
-        { "interp_ui_effects", &pc_interp_ui_effects },
-        { "interp_ui_modern", &pc_interp_ui_modern },
-    };
-    for (const auto& setting : interp_ui_settings) {
-        if (strcmp(key, setting.key))
-            continue;
-        char name[32] = "";
-        sscanf(rest, "%31s", name);
-        *setting.value = strcmp(name, "off") && strcmp(name, "0") && strcmp(name, "false");
-        return 1;
-    }
     if (!strcmp(key, "ui_modern_phases")) { /* 0 (auto) | 2 .. 8 */
         int n = 0;
         if (sscanf(rest, "%d", &n) == 1)
@@ -1510,12 +1473,7 @@ extern "C" void pc_settings_write(FILE* f)
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "load_screen %s\nload_screen_delay %g\nload_frames %d\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay, pc_load_frames);
-    fprintf(f, "interp_ui_damage %d\n", pc_interp_ui_damage);
-    fprintf(f, "interp_ui_effects %d\n", pc_interp_ui_effects);
-    fprintf(f, "interp_ui_actor_word %d\n", pc_interp_ui_actor_word);
-    fprintf(f, "interp_ui_gauges %d\n", pc_interp_ui_gauges);
-    fprintf(f, "interp_ui_modern %d\nui_modern_phases %d\n", pc_interp_ui_modern, pc_ui_modern_phases);
-    fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\ninterp_ui_text %d\ninterp_ui_map %d\ninterp_ui_fades %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades, pc_ui_phases);
+    fprintf(f, "ui_modern_phases %d\nui_phases %d\n", pc_ui_modern_phases, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     {
         char view[40];

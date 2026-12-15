@@ -141,7 +141,7 @@ menus' windows (equipment, status, items, file lists); the title items; the targ
 
 **Evidence.** `pc/src/boot_window.c` (`pc_present_pacing`, `display_rate`, `present_display_images`,
 `pc_window_present_rate`); `pc/src/gpu_hw.c` (`pc_hw_interpolate`, `pc_present_rate`, `replay_frame`, `compose_frame`);
-`pc/src/project_settings.cpp` (`interp_ui` and its per-kind switches); `pc/tests/present_pacing_smoke.py`,
+`pc/src/project_settings.cpp` (`pc_present_phases`, `pc_present_ui_record_on`); `pc/tests/present_pacing_smoke.py`,
 `screen_fade_smoke.py`, `title_fade_smoke.py`.
 
 **Status.** Partly native. Slices 1 (screen fades), 2 (battle HUD) done; slice 3 (windows and glides) partly; slice 4

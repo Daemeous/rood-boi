@@ -6,16 +6,16 @@ two game frames (phase lists), and at the game's own frames the picture is the g
     python3 pc/tests/menu_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes hand_command,...] [--pics DIR]
 
 Scenes: the hand (command list, Abilities, Items, Status, Options, quick list, Container), rows sliding in and out, and the Items list scrolling a row
-(setup_items_list: the misc bag filled to fourteen kinds). Each scene is played twice on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), with interp_ui_menus 1 (the default) and 0
-(the game's picture held between its frames), the same inputs, the burst of images around the move compared image by image:
+(setup_items_list: the misc bag filled to fourteen kinds). Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every
+run) from one mark, the same inputs: at the display's rate, with every image pinned to its game frame's tick (the game frame's own picture), with
+interpolation off (the game's memory), and at the display's rate with no input (the reference: the hand's bob, a band's light and the 3D move at
+rest too) (present_steps.scene_rates); and again on a display at twice the field rate (present_steps.check_ticks):
 
-- the game's memory (RPC snapshot hash: statics, heap, overlays) is the same in both runs;
-- every picture the game's own run shows (each distinct image of the menus-0 burst: the game's frames) is in the menus-1 burst too: the image
-  at a game frame is today's;
-- the images between differ only inside the piece's box (the hand's path: a game-pixel box a little larger than its move);
-- the piece changes on most image pairs while it moves (the display's rate), and in the game's own run only at its frames;
-- the shipped plugins off (ROOD_PLUGINS_SHIPPED nothing: the game draws the menu itself) shows no in-between picture;
-- interpolation off (one image a field): every whole image is the same with interp_ui_menus 1 and 0;
+- the game's memory (statics, heap, overlays) is the same, vsync by vsync, with and without drawing at the display's rate;
+- on the display at twice the field rate every game-frame picture is one of the images, and the first and the settled image are the game frame's own;
+- the piece (what the input changed: the images against the same ones at rest) changes only inside its box (the hand's path: a game-pixel
+  box a little larger than its move);
+- the piece changes on most image pairs while it moves (the display's rate), the game-frame pictures in its box only at the game's frames;
 - (--glyph-gaps; with every scene) rows sliding in and out, render thread 0 and 2, at 1760x1216 and 1280x960: the gaps between the glyphs of a string
   (RPC text_glyphs: where each glyph's quad is drawn into the target, per layout call and phase list) are the same on every image while it moves.
 
@@ -32,13 +32,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import numpy as np  # noqa: E402
+from scipy import ndimage  # noqa: E402
 import present_steps as PS  # noqa: E402
 import damage_numbers_smoke as D  # noqa: E402
 from menu_nav import top_command  # noqa: E402
 
 failures = []
 COUNT = 70
-OVERLAY_NOISE = {"hand_status"}  # MENU4's overlay hash differs between two runs of the same inputs with no change of ours (main's behaviour)
 
 
 def check(ok, what):
@@ -178,46 +178,43 @@ SCENES = {
 }
 
 
-def play(out, card, hz, menus, scene, interp=True, wide=False, plugins=True, tag=None):
+def play(out, card, hz, scene, wide=False, tag=None):
+    """The scene's burst at the display's rate, its game-frame pictures and at rest (present_steps.scene_rates): (images, game-frame images,
+    memory the same, the digest, end pictures, images at rest)."""
     setup, act = SCENES[scene][:2]
     count = (SCENES[scene][3] if len(SCENES[scene]) > 3 else {}).get("count", COUNT)
-    if not plugins:
-        os.environ["ROOD_PLUGINS_SHIPPED"] = str(pathlib.Path(out) / "no_shipped_plugins")
-    else:
-        os.environ.pop("ROOD_PLUGINS_SHIPPED", None)
     if wide:
         os.environ["ROOD_WINDOW"] = "1600x900"
     else:
         os.environ.pop("ROOD_WINDOW", None)
-    # Fades are their own switch (interp_ui_fades, T2 slice 4, default on; fade_present_smoke.py checks that the Items background's fade ramps). Here
-    # both runs hold them at the game's steps: pinned in the menus-0 run alone, the two runs would differ over the whole screen by the fade, and
-    # the box and the counts below would no longer be about the menus' switch.
-    r = PS.Run(out, card, hz, interp, settings=f"interp_ui_menus {menus}\ninterp_ui_fades 0\n",
-               tag=tag or f"menu_{scene}_{menus}{'w' if wide else ''}{'' if plugins else 'p'}{'' if interp else 'c'}")
-    try:
-        g = r.g
+    return PS.scene_rates(out, card, hz, tag or f"menu_{scene}{'w' if wide else ''}", prepare(scene, wide), act, count, rest=True)
+
+
+def prepare(scene, wide):
+    setup = SCENES[scene][0]
+
+    def ready(g):
         if wide:
             g.call("settings", apply="aspect 16:9")
             g.call("graphics", widescreen=True)
         setup(g)
-        frames = PS.burst(g, "menu", count if interp else count // 2, lambda: act(g), r.dir)
-        h = g.call("snapshot", action="hash")
-        return frames, (h["state"], h["heap"], h["overlays"])
-    finally:
-        r.close()
+    return ready
+
+
+TICK_COUNT = 200  # images of the scene on the display at twice the field rate (100 vsyncs: its whole move and the rest after it)
 
 
 def digest(frame):
     return frame.tobytes()
 
 
-def span(on, off):
-    """The images where the two runs differ: (first, last), the bounding box (x0, y0, x1, y1) of every differing pixel, the list of them."""
+def span(frames):
+    """The images that differ from the one before: (first, last), the bounding box (x0, y0, x1, y1) of every changed pixel, the list of them."""
     first = last = None
     box = [10 ** 9, 10 ** 9, -1, -1]
     which = []
-    for i, (a, b) in enumerate(zip(on, off)):
-        d = (a != b).any(axis=2)
+    for i in range(1, len(frames)):
+        d = (frames[i] != frames[i - 1]).any(axis=2)
         if not d.any():
             continue
         ys, xs = np.nonzero(d)
@@ -226,14 +223,6 @@ def span(on, off):
         last = i
         which.append(i)
     return first, last, box, which
-
-
-def changes(frames, box, which, piece=None):
-    """On how many of the images `which` the pixels of `piece` (the box, when none is given) differ from the image before."""
-    x0, y0, x1, y1 = box
-    if piece is None:
-        piece = np.ones((y1 - y0 + 1, x1 - x0 + 1), bool)
-    return sum(1 for i in which if i > 0 and ((frames[i][y0:y1 + 1, x0:x1 + 1] != frames[i - 1][y0:y1 + 1, x0:x1 + 1]).any(axis=2) & piece).any())
 
 
 def save_pics(pics, scene, tag, frames, box=None, lo=None, hi=None):
@@ -261,59 +250,99 @@ def save_pics(pics, scene, tag, frames, box=None, lo=None, hi=None):
             sheet.save(d / "strip.png")
 
 
-def run_scene(scene, out, card, hz, pics, wide=False, extras=False):
+MOVE_GAP = 2  # images without a change inside a move (a slow tail's); a game frame is hz / 29.97 images (4.8 at 144 Hz)
+WARM = 16  # red over blue (0..255): the hand is gold; the menus' bands, their light and their text are blue and white
+
+
+def piece(moving, still, hand=False):
+    """The piece's own change: the images where what `act` changed (the display-rate images against the same ones at rest) is not what it was
+    on the image before by more than present_steps.THRESHOLD in a channel, in a patch larger than a game pixel. With `hand` (a scene whose
+    piece is the pointing hand) only where nothing moves at rest (the images at rest: the 3D, whose lighting's smoothing over the images
+    before is host history the lanes do not share, a blinking arrow, the hand's bob where it was; a list's rows move where its band pulses at
+    rest, so rows and scrolls keep them), and a changed pixel the hand is not on
+    (blue or white in the four images it is compared over: none warmer than WARM) is the rows' band (the light moving from the row the hand left
+    to the one it reached; it also pulses a level or two an image, under the threshold) or the screen's text the move changes, kept apart. (first, last), the bounding box of the
+    piece's pixels, the list of its images (as span's), the bounding box of the band's or None."""
+    first = last = None
+    box = [10 ** 9, 10 ** 9, -1, -1]
+    band = [10 ** 9, 10 ** 9, -1, -1]
+    which = []
+    n = min(len(moving), len(still))
+    speck = (moving[0].shape[0] / 240) ** 2  # a game pixel's area in image pixels
+    resting = np.zeros(moving[0].shape[:2], bool)  # what moves at rest (the 3D, a blinking arrow, the hand's bob where it was)
+    for i in range(1, n if hand else 1):
+        resting |= (np.abs(still[i].astype(np.int16) - still[i - 1]) > PS.THRESHOLD).any(axis=2)
+    prev = None
+    for i in range(n):
+        now = moving[i].astype(np.int16) - still[i]
+        if prev is not None:
+            d = (np.abs(now - prev) > PS.THRESHOLD).any(axis=2) & ~resting
+            patches, count = ndimage.label(d, structure=np.ones((3, 3)))
+            if count:
+                sizes = ndimage.sum(d, patches, range(1, count + 1))
+                d = np.isin(patches, 1 + np.nonzero(sizes > speck)[0])
+            warm = np.zeros_like(d)
+            for f in (moving[i], moving[i - 1], still[i], still[i - 1]):
+                warm |= f[..., 0].astype(np.int16) - f[..., 2] > WARM
+            cool = d & ~warm if hand else np.zeros_like(d)
+            if cool.any():
+                ys, xs = np.nonzero(cool)
+                band = [min(band[0], xs.min()), min(band[1], ys.min()), max(band[2], xs.max()), max(band[3], ys.max())]
+            d &= ~cool
+            if d.any():
+                ys, xs = np.nonzero(d)
+                box = [min(box[0], xs.min()), min(box[1], ys.min()), max(box[2], xs.max()), max(box[3], ys.max())]
+                first = i if first is None else first
+                last = i
+                which.append(i)
+        prev = now
+    return first, last, box, which, (band if band[2] >= 0 else None)
+
+
+def run_scene(scene, out, card, hz, pics, wide=False):
     label = scene + (" (16:9)" if wide else " (4:3)")
-    held, held_state = play(out, card, hz, 0, scene, wide=wide)
-    moving, moving_state = play(out, card, hz, 1, scene, wide=wide)
-    n = min(len(held), len(moving))
-    check(n >= 40, f"{label}: both runs gave their images ({len(held)}, {len(moving)})")
-    keep = 2 if scene in OVERLAY_NOISE else 3  # (the statics and the heap always; the overlays too, except where two plain runs already differ)
-    check(held_state[:keep] == moving_state[:keep], f"{label}: the game's memory ({'statics, heap' if keep == 2 else 'statics, heap, overlays'}) is the same with and without the glide")
-    lo, hi, box, which = span(moving[:n], held[:n])
-    differing = len(which)
-    check(differing >= 2, f"{label}: the runs differ between the game's frames ({differing} images)")
-    if differing < 2:
+    moving, game, same_memory, state, _, still = play(out, card, hz, scene, wide=wide)
+    n = min(len(moving), len(still))
+    check(n >= 40 and len(game) >= 20, f"{label}: the bursts gave their images ({len(moving)}, at rest {len(still)}, the game's {len(game)})")
+    check(same_memory, f"{label}: the game's memory is the same, vsync by vsync, with and without drawing at the display's rate ({state.get('ticks')} ticks)")
+    PS.check_ticks(check, label, out, card, f"menu_{scene}{'w' if wide else ''}", prepare(scene, wide), SCENES[scene][1], TICK_COUNT)
+    # (the hand's bob, a band's light and the 3D move at rest too: the piece is what the input changed, the images against the same ones at rest)
+    limit = (SCENES[scene][3] if len(SCENES[scene]) > 3 else {}).get("box", 64)
+    lo, hi, box, which, band = piece(moving, still, hand=bool(limit))
+    check(len(which) >= 2, f"{label}: the piece moves ({len(which)} images change)")
+    if len(which) < 2:
         return
-    # (the game's frame is drawn held over the whole interval its 3D moves through, and the glide reaches it with the 3D at the interval's last
-    # image: so before the glide and from the game's frame on, every image of the two runs is the same)
-    before = sum(1 for i in range(0, lo) if (moving[i] != held[i]).any())
-    after = sum(1 for i in range(hi + 1, n) if (moving[i] != held[i]).any())
-    check(before == 0 and after == 0, f"{label}: before the glide and from the game's frame on every image is the game's ({before} and {after} differ)")
-    h, w, _ = held[0].shape
+    h, w, _ = moving[0].shape
     gp = 240.0 / h  # game pixels per view pixel
     bw, bh = (box[2] - box[0] + 1) * gp, (box[3] - box[1] + 1) * gp
-    print(f"  the images that differ ({differing}, {lo}..{hi}) lie in a box of {bw:.0f} x {bh:.0f} game pixels", flush=True)
-    limit = (SCENES[scene][3] if len(SCENES[scene]) > 3 else {}).get("box", 64)
+    print(f"  the piece changes on {len(which)} images ({lo}..{hi}) inside a box of {bw:.0f} x {bh:.0f} game pixels; the rest (the rows' band, "
+          f"a screen's text the move changes) in {'none' if not band else f'{(band[2] - band[0] + 1) * gp:.0f} x {(band[3] - band[1] + 1) * gp:.0f}'}",
+          flush=True)
     if limit:
-        check(bw <= limit and bh <= limit, f"{label}: they differ only inside the piece's path ({bw:.0f} x {bh:.0f} game pixels, at most {limit} x {limit})")
-    # on the images where the runs differ (the piece is between two game frames) the glide changes the piece on each image, the game's run only at its frames
-    # (the pixels the two runs ever differ at: two pieces far apart, a strip and the rows, make a box that holds the character between them,
-    # whose own motion belongs to neither run's switch)
+        check(bw <= limit and bh <= limit, f"{label}: only the piece's path changes ({bw:.0f} x {bh:.0f} game pixels, at most {limit} x {limit})")
+    # (a hand's move: from the first change on while no more than MOVE_GAP images go by unchanged; after it the hand's bob, a game pixel a
+    # game frame on the whole-pixel grid, changes once a game frame and is no part of the move. Rows and lists: the first change to the last)
+    move = [lo]
+    for i in which[1:]:
+        if limit and i - move[-1] > MOVE_GAP + 1:
+            break
+        move.append(i)
+    pairs = move[-1] - lo + 1
+    moving_changes = len(move)
+    frame_images = hz / (PS.FIELD_HZ / 2)
     x0, y0, x1, y1 = box
-    piece = np.zeros((y1 - y0 + 1, x1 - x0 + 1), bool)
-    for i in which:
-        piece |= (moving[i][y0:y1 + 1, x0:x1 + 1] != held[i][y0:y1 + 1, x0:x1 + 1]).any(axis=2)
-    moving_changes, held_changes = changes(moving, box, which, piece), changes(held, box, which, piece)
-    pairs = len(which)
-    print(f"  on the {pairs} images between game frames the piece's box changes on {moving_changes} with the glide, {held_changes} without", flush=True)
+    _, _, _, game_which = span([f[y0:y1 + 1, x0:x1 + 1] for f in game])
+    print(f"  the move ({lo}..{move[-1]}: {pairs} image pairs) changes on {moving_changes}; in the piece's box the game-frame pictures "
+          f"change {len(game_which)} times", flush=True)
+    check(pairs >= frame_images - 1, f"{label}: the move goes on over the images of a game frame ({pairs} images, a game frame is "
+                                     f"{frame_images:.1f})")
     # (a row's slow tail, a pixel or less a game frame, shows the same picture on some images: 0.75; the hand's glide and a long slide change on all)
-    check(moving_changes >= 0.75 * pairs, f"{label}: with the glide the piece changes on most images while it moves (the display's rate)")
-    check(held_changes <= 0.4 * pairs + 1, f"{label}: without it only at the game's frames")
+    check(moving_changes >= 0.75 * pairs, f"{label}: the piece changes on most images while it moves (the display's rate)")
+    check(len(game_which) <= 0.6 * (game_which[-1] - game_which[0] + 1) + 1 if game_which else True,
+          f"{label}: the game-frame pictures change only at the game's frames (on {len(game_which)} fields)")
     if pics:
-        save_pics(pics, scene + ("_wide" if wide else ""), "glide", moving[:n], box, lo, hi)
-        save_pics(pics, scene + ("_wide" if wide else ""), "game", held[:n], box, lo, hi)
-    if extras:
-        plain, _ = play(out, card, hz, 1, scene, wide=wide, plugins=False)
-        m = min(len(plain), n)
-        same = sum(1 for a, b in zip(plain[:m], held[:m]) if not (a != b).any())
-        steps = len({digest(f) for f in plain[:m]})
-        check(steps <= len({digest(f) for f in held[:m]}), f"{label}: the shipped plugins off: no in-between picture ({steps} distinct images, the game's own run {len({digest(f) for f in held[:m]})})")
-        off, off_state = play(out, card, hz, 0, scene, interp=False, wide=wide)
-        on, on_state = play(out, card, hz, 1, scene, interp=False, wide=wide)
-        m = min(len(off), len(on))
-        whole = sum(1 for a, b in zip(off[:m], on[:m]) if (a != b).any())
-        check(m >= 20 and whole == 0, f"{label}: interpolation off: every whole image is the same with interp_ui_menus 1 and 0 ({whole} of {m} differ)")
-        check(off_state == on_state, f"{label}: interpolation off: the game's memory is the same too")
+        save_pics(pics, scene + ("_wide" if wide else ""), "display", moving, box, lo, hi)
+        save_pics(pics, scene + ("_wide" if wide else ""), "game", game)
 
 
 # ---- the gaps inside a string stay while it moves (ui_text: a string is laid out as one run; each image's glyph places come from the RPC text_glyphs) ----
@@ -333,8 +362,7 @@ def glyph_log(card, hz, scene, thread, window, settings):
     os.environ["ROOD_SCALE"] = "4"
     try:
         setup, act = SCENES[scene][:2]
-        r = PS.Run(pathlib.Path("pc/build/menu_present").resolve(), card, hz, True, settings="interp_ui_menus 1\ninterp_ui_fades 0\n",
-                   tag=f"glyphs_{scene}_{thread}_{window}")
+        r = PS.Run(pathlib.Path("pc/build/menu_present").resolve(), card, hz, True, tag=f"glyphs_{scene}_{thread}_{window}")
         try:
             g = r.g
             setup(g)
@@ -422,7 +450,6 @@ def main():
     parser.add_argument("--scenes", default=",".join(SCENES))
     parser.add_argument("--wide", action="store_true", help="also 16:9")
     parser.add_argument("--glyph-gaps", action="store_true", help="only the check of the gaps between glyphs while rows slide")
-    parser.add_argument("--extras", action="store_true", help="the plugins-off and interpolation-off runs of each scene")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
@@ -434,7 +461,7 @@ def main():
         print("FAIL" if failures else "PASS", flush=True)
         return 1 if failures else 0
     for scene in args.scenes.split(","):
-        run_scene(scene, out, args.card, args.hz, args.pics, extras=args.extras)
+        run_scene(scene, out, args.card, args.hz, args.pics)
         if args.wide:
             run_scene(scene, out, args.card, args.hz, args.pics, wide=True)
     if args.scenes == ",".join(SCENES):

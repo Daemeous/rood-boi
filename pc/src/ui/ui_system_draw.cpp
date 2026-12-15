@@ -210,7 +210,7 @@ void draw_value(const Frame& f, const ui::Theme& t, const pc_ui_setting_row& r, 
         break;
     case PC_UI_SET_BINDING: {
         if (capture) {
-            float a = 0.55f + 0.45f * std::sin((float)ImGui::GetTime() * 6.0f);
+            float a = 0.55f + 0.45f * std::sin((float)uidraw::ui_time() * 6.0f);
             text_right(f, fonts.label, 12, x1, cy - 7, fade(t.gold, a), "LISTENING\xe2\x80\xa6", 0.22f);
             break;
         }
@@ -310,7 +310,6 @@ void display_message()
 }
 } // namespace
 
-extern "C" int pc_present_menus_on();
 
 void clear_system_confirm()
 {
@@ -334,7 +333,7 @@ void draw_system_confirm(const Frame& f, const ui::Theme& t, float dt, Pointer& 
         }
     }
 
-    float duration = pc_present_menus_on() ? t.confirm_fade : 0.0f;
+    float duration = t.confirm_fade;
     bool vk_fade = fade_in_presenter(ConfirmFade, live, duration, 0.0f);
     float progress = duration > 0 ? dt / duration : 1.0f;
     confirm.opacity = std::clamp(confirm.opacity + (live ? progress : -progress), 0.0f, 1.0f);

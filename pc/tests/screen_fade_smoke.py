@@ -4,13 +4,14 @@ over a screen with no camera is evaluated at every image of the display, from th
 
     python3 pc/tests/screen_fade_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes credits_skip]
 
-Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ) with interp_ui_fades 1 (the default) and 0 (the control: the game's steps), the same
-inputs, a burst of the images through the fade:
+Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ) from a mark, the same inputs: at the display's rate, with every image pinned to
+its game frame's tick, and with interpolation off (the game's memory) (present_steps.scene_rates), a burst of the images through the fade; and
+again on a display at twice the field rate (present_steps.check_ticks):
 
-- with interp_ui_fades 1 the picture's mean luminance changes on (nearly) every image pair of the fade's stretch; with 0 it steps at the game's rate
-  (at most 0.6 of the pairs at 144 Hz: 0.42 is the field's 60 a second);
-- the first and the last picture of the burst are the same in both runs, and so is the game's memory (statics, heap, overlays);
-- at 60 Hz (an image a vsync) every image the game has two vsyncs for has its image between: the fade still ends on the game's last picture.
+- the picture's mean luminance changes on (nearly) every image pair of the fade's stretch at the display's rate;
+- the game's memory (statics, heap, overlays) is the same once the fade is done, with and without drawing at the display's rate (hashes: the
+  ending's overlays come and go, which ends a digest's ranges);
+- on the display at twice the field rate every game-frame picture is one of the images, and the settled image is the game frame's own.
 
 credits_skip: the credits (a screen of 2D with no camera) skipped with Start: their picture fades to black by one full-screen subtract quad, a level a
 game field (ENDING D4.c vs_ending_creditsFadeOutForSkip). SKIP (77) without the pinned test card."""
@@ -26,7 +27,6 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import present_steps as PS  # noqa: E402
 
 failures = []
-OFF_AT_MOST = 0.6
 
 
 def check(ok, what):
@@ -51,38 +51,41 @@ def credits_skip(g):
 
 # name: (checkpoint, route: g -> (action, burst length in COUNTs), the share of changing image pairs the layer must reach at 144 Hz)
 SCENES = {"credits_skip": ("save_room", credits_skip, 0.9)}
+SCENES_LENGTH = {"credits_skip": 2.9}  # (the burst, in COUNTs: the route's own)
 
 
-def play(out, card, hz, scene, fades):
-    checkpoint, route, _ = SCENES[scene]
-    r = PS.Run(out, card, hz, True, checkpoint=checkpoint, settings=f"interp_ui_fades {fades}\n", tag=f"screen_fade_{scene}_{fades}_{int(hz)}")
-    try:
-        g = r.g
+def scene_steps(scene):
+    """(setup(g), act(g)) of a scene."""
+    route = SCENES[scene][1]
+    length = {}
+
+    def setup(g):
         g.run(120)
-        action, length = route(g)
-        frames = PS.burst(g, "fade", int(PS.COUNT * length), action, r.dir)
-        h = g.call("snapshot", action="hash")
-        return frames, (h["state"], h["heap"], h["overlays"])
-    finally:
-        r.close()
+        length["action"], length["n"] = route(g)
+    return setup, lambda g: length["action"]()
+
+
+def play(out, card, hz, scene):
+    """The scene at the display's rate and its game-frame pictures (present_steps.scene_rates)."""
+    setup, act = scene_steps(scene)
+    return PS.scene_rates(out, card, hz, f"screen_fade_{scene}_{int(hz)}", setup, act, int(PS.COUNT * SCENES_LENGTH[scene]),
+                          per_vsync=False, checkpoint=SCENES[scene][0])
+
+
+TICK_COUNT = 360  # images on the display at twice the field rate (180 vsyncs: the whole fade and the black after it)
 
 
 def run_scene(scene, out, card, hz):
     floor = SCENES[scene][2]
-    on, on_state = play(out, card, hz, scene, 1)
-    off, off_state = play(out, card, hz, scene, 0)
-    check(len(on) >= 60 and len(off) >= 60, f"{scene}: both runs gave their images ({len(on)}, {len(off)})")
+    on, game, same_memory, state, _ = play(out, card, hz, scene)
+    check(len(on) >= 60 and len(game) >= 60, f"{scene}: both bursts gave their images ({len(on)}, {len(game)})")
     r_on, _ = PS.luma_series(on, hz)
-    r_off, _ = PS.luma_series(off, hz)
-    print(f"  {scene}: luminance changes on {r_on.get('changing')} of the image pairs ({r_on.get('per_second')} a second) with interp_ui_fades 1, "
-          f"{r_off.get('changing')} ({r_off.get('per_second')}) with 0", flush=True)
-    check(on_state == off_state, f"{scene}: the game's memory (statics, heap, overlays) is the same with and without the layer")
+    print(f"  {scene}: luminance changes on {r_on.get('changing')} of the image pairs ({r_on.get('per_second')} a second)", flush=True)
+    check(same_memory, f"{scene}: the game's memory is the same with and without drawing at the display's rate ({state.get('ticks')})")
     check(r_on.get("changing") is not None and r_on["changing"] >= floor,
-          f"{scene}: with interp_ui_fades 1 the luminance changes on every image ({r_on.get('changing')}, at least {floor})")
-    check(r_off.get("changing") is not None and r_off["changing"] <= OFF_AT_MOST,
-          f"{scene}: with it 0 it steps at the game's rate ({r_off.get('changing')}, at most {OFF_AT_MOST})")
-    n = min(len(on), len(off))
-    check(not (on[0] != off[0]).any() and not (on[n - 1] != off[n - 1]).any(), f"{scene}: the first and the last picture are the same in both runs")
+          f"{scene}: the luminance changes on every image ({r_on.get('changing')}, at least {floor})")
+    setup, act = scene_steps(scene)
+    PS.check_ticks(check, scene, out, card, f"screen_fade_{scene}", setup, act, TICK_COUNT, checkpoint=SCENES[scene][0])
 
 
 def main():

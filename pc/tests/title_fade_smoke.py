@@ -14,7 +14,7 @@ in 4:3 the fade skipped it: the backdrop kept its full brightness while the
 menu panel, redrawn as 2D sprites every menu frame, went black (a black
 rectangle under the fading CONTINUE).
 
-The soft reset (the chord, in a room) is checked the same way at its own steps, and for the game's saved state (RPC snapshot hash) with and without the layer.
+The soft reset (the chord, in a room) is checked the same way at its own steps, and for the game's saved state (RPC snapshot hash) at the display's rate and at the game's.
 
 Frame-exact check, from the title checkpoint (Start on the default item:
 Continue with a card, New Game without), every few vsyncs through the fade:
@@ -164,21 +164,21 @@ def main():
           f"{max(gaps)[0]:.3f} apart)")
 
     # The soft reset fades the last picture out the same way (a step of 24 a game frame over the picture it keeps): its level is the game's
-    # own too, and the game's memory is the same with the layer as with the game's own tile only.
-    def run_reset(fades):
-        work = out / f"reset{fades}"
+    # own too, and the game's memory is the same at the display's rate as at the game's (interpolation off: the game frames' own levels).
+    def run_reset(interp):
+        work = out / f"reset{interp}"
         work.mkdir()
-        (work / "settings.cfg").write_text(f"interp_ui_fades {fades}\nwidescreen 0\ninternal_resolution 2\n")
+        (work / "settings.cfg").write_text(f"interpolate {interp}\nwidescreen 0\ninternal_resolution 2\n")
         cards = []
         if card.exists():
             cards = [work / "card.mcd"]
             shutil.copyfile(card, cards[0])
         env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("save_room", card=cards[0] if cards else None, log=work / "game.log", extra_env=env,
-                         fast=True, socket_path=f"/tmp/rood-resetfade-{os.getpid()}-{fades}.sock")
+                         fast=True, socket_path=f"/tmp/rood-resetfade-{os.getpid()}-{interp}.sock")
         frames = []
         try:
-            game.call("graphics", widescreen=False, interpolate=False)
+            game.call("graphics", widescreen=False, interpolate=bool(interp))
             game.run(30)
 
             def capture(label):
@@ -207,8 +207,8 @@ def main():
         finally:
             game.close()
 
-    on, on_state = run_reset(1)
-    off, off_state = run_reset(0)
+    on, on_state = run_reset(0)  # (the game frames' own pictures: their levels against the CPU display's)
+    off, off_state = run_reset(1)  # (at the display's rate: the game's memory compared)
     hw0, ref0 = on[0][1].mean(), on[0][2].mean()
     gaps = []
     for label, hw, ref in on[1:]:
@@ -216,26 +216,26 @@ def main():
         print(f"  reset {label}: brightness {hw.mean() / hw0:.3f} of the room (original {ref.mean() / ref0:.3f})")
     check(ref0 > 0 and on[-1][2].mean() < ref0 * 0.95, "reset: the game's own display fades")
     check(max(gaps)[0] <= 0.02, f"reset: the fade's level is the game's own display's (worst {max(gaps)[1]}: {max(gaps)[0]:.3f} apart)")
-    check(on_state == off_state, "reset: the game's memory is the same with and without the layer")
+    check(on_state == off_state, "reset: the game's memory is the same at the display's rate and at the game's (interpolation off)")
 
     # Game Over's exit (a level over a picture it redraws each frame, its choices drawn above the tile): a layer at its place among the draws.
-    # At 60 Hz with two vsyncs a game frame, the first image of each is the game's own level (the control's, the game's tile drawn), the second is
-    # between it and the next one's, and the choices are not darkened by it.
-    def run_game_over(fades):
-        work = out / f"over{fades}"
+    # At 60 Hz with two vsyncs a game frame, the first image of each is the game's own level (the control's: interpolation off, every image a
+    # game frame's own picture), the second is between it and the next one's, and the choices are not darkened by it.
+    def run_game_over(interp):
+        work = out / f"over{interp}"
         work.mkdir()
-        (work / "settings.cfg").write_text(f"interp_ui_fades {fades}\nwidescreen 0\ninternal_resolution 2\n")
+        (work / "settings.cfg").write_text(f"interpolate {interp}\nwidescreen 0\ninternal_resolution 2\n")
         cards = []
         if card.exists():
             cards = [work / "card.mcd"]
             shutil.copyfile(card, cards[0])
         env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("save_room", card=cards[0] if cards else None, log=work / "game.log", extra_env=env,
-                         fast=True, socket_path=f"/tmp/rood-gameover-{os.getpid()}-{fades}.sock")
+                         fast=True, socket_path=f"/tmp/rood-gameover-{os.getpid()}-{interp}.sock")
         means = []
         try:
             import classic_parity as cp
-            game.call("graphics", widescreen=False, interpolate=False)
+            game.call("graphics", widescreen=False, interpolate=bool(interp))
             game.run(30)
             game.store("vs_battle_actors[0]->stats->currentHP", 0)
             game.until(lambda: cp.data_state(game) == 2 and cp.ovl(game, "menu7", "color1") == 128, step=1, what="Game Over choices")
@@ -260,25 +260,25 @@ def main():
         between = sum(1 for i in range(len(lay) - 2) if abs(lay[i] - ctl[i]) > 0.03 * ctl[i] + 0.02)
         check(not bad, f"{name}: every image is between the game's own level and the next one's (out of range at {bad[:6]}; layer {[round(x, 2) for x in lay[:24]]}, control {[round(x, 2) for x in ctl[:24]]})")
         check(between >= 8, f"{name}: the images between game frames are between levels, not the game's own (differ from it in {between} of {len(lay)})")
-        check(lay_state == ctl_state, f"{name}: the game's memory is the same with and without the layer")
+        check(lay_state == ctl_state, f"{name}: the game's memory is the same at the display's rate and at the game's")
 
     lay, lay_state = run_game_over(1)
     ctl, ctl_state = run_game_over(0)
     levels_between("game over", lay, ctl, lay_state, ctl_state)
 
     # The file menu's fade-out after a slot is chosen (a level over a picture it redraws, drawn last at once: rood.classic publishes its tile).
-    def run_file_menu(fades):
-        work = out / f"file{fades}"
+    def run_file_menu(interp):
+        work = out / f"file{interp}"
         work.mkdir()
-        (work / "settings.cfg").write_text(f"interp_ui_fades {fades}\nwidescreen 0\ninternal_resolution 2\n")
+        (work / "settings.cfg").write_text(f"interpolate {interp}\nwidescreen 0\ninternal_resolution 2\n")
         cards = [work / "card.mcd"]
         shutil.copyfile(card, cards[0])
         env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("title", card=cards[0], log=work / "game.log", extra_env=env, fast=True,
-                         socket_path=f"/tmp/rood-filefade-{os.getpid()}-{fades}.sock")
+                         socket_path=f"/tmp/rood-filefade-{os.getpid()}-{interp}.sock")
         means = []
         try:
-            game.call("graphics", widescreen=False, interpolate=False)
+            game.call("graphics", widescreen=False, interpolate=bool(interp))
             game.run(8)
             game.call("input", buttons=["start"], vsyncs=4)
             game.run(160)  # (the title's fade, then LOAD's list)

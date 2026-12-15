@@ -316,30 +316,18 @@ static void update(const unsigned char* data)
                 "otherwise\n", i + 1, x->slot);
             continue;
         }
-        float d[2] = { 0, 0 }, lead[2] = { 0, 0 };
+        float d[2] = { 0, 0 };
         if (x->type == 2 && mode[i])
             for (int a = 0; a < 2; a++)
                 d[a] = motion(x, a, x->game_offset[a], now[a]);
-        /* The tick counter's way to the next step (a scroll stepping every
-         * delay + 1 ticks moves step / (delay + 1) per tick). */
-        if (x->type == 2 && e && x->tick <= x->delay)
-            for (int a = 0; a < 2; a++)
-                lead[a] = (float)x->step[a] * (float)x->tick / (float)(x->delay + 1);
         if (!mode[i])
             x->offset[0] = now[0], x->offset[1] = now[1]; /* the first frame: nothing drawn before */
         x->game_offset[0] = now[0], x->game_offset[1] = now[1];
         x->speed = overrides[i].set ? overrides[i].speed : 1;
         x->freeze = overrides[i].set && overrides[i].freeze;
-        for (int a = 0; a < 2; a++) {
-            /* (a jump the scroll's motion does not explain: no motion) */
-            int moved = mode[i] == 1 && (d[a] != 0 || now[a] == x->offset[a]);
-            x->smooth[a] = moved ? d[a] + lead[a] - x->lead[a] : 0;
-            x->lead[a] = lead[a];
-        }
         if (x->freeze) {
             /* The offset drawn stays. */
             x->shift[0] = x->shift[1] = 0;
-            x->lead[0] = x->lead[1] = x->smooth[0] = x->smooth[1] = 0;
             mode[i] = 3;
         } else if (x->speed != 1 && x->type == 2) {
             /* Its own phase (texels from the window base), advanced by the
@@ -358,7 +346,6 @@ static void update(const unsigned char* data)
                     phase[i][a] += (float)x->period[a];
                 x->offset[a] = (x->base[a] + (int)floorf(phase[i][a])) & 255;
                 x->shift[a] = m;
-                x->lead[a] = 0, x->smooth[a] = m;
             }
             mode[i] = 2;
         } else {
@@ -376,8 +363,6 @@ static void update(const unsigned char* data)
         for (int a = 0; a < 2; a++) {
             t->offset[a] = (int16_t)x->offset[a];
             t->shift[a] = x->shift[a];
-            t->lead[a] = x->lead[a];
-            t->smooth[a] = x->smooth[a];
             t->base[a] = (uint8_t)x->base[a];
             if (x->type == 2 && x->step[a] && x->period[a]) {
                 t->size[a] = (uint16_t)x->size[a];

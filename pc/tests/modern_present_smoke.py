@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""The modern menus at the display's rate (interp_ui_modern, issue #33; pc/docs/plans/2026-12-01-t2-display-rate.md "Why the modern UI is
-at 60, not 144"): the overlay is built once per game field, and with interp_ui_modern 1 the menus are drawn again, visual only, between
-two builds, so their glides (the focus bar, a list's scroll, the tab ink) move on every image of a faster display.
+"""The modern menus at the display's rate (issue #33; pc/docs/plans/2026-12-01-t2-display-rate.md "Why the modern UI is at 60, not 144"):
+the overlay is built once per game field, and the menus are drawn again, visual only, between two builds, so their glides (the focus bar,
+a list's scroll, the tab ink) move on every image of a faster display.
 
     python3 pc/tests/modern_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
 
 The modern menu (ui_menus 1) opens in the card's save room and the focus moves down a row, on a simulated display (ROOD_PRESENT_SIM_HZ: the
-same images every run), with interp_ui_modern 1 and 0 and the same inputs:
+same images every run), from a mark in one game, the same inputs: at the display's rate, with every image pinned to its game frame's tick
+(the game-frame pictures, image for image) and with interpolation off (the builds alone: the game's memory) (present_steps.both_rates):
 
-- the game's memory (RPC snapshot hash: statics, heap) is the same in both runs: the extra pictures read no input and send nothing;
-- with 0 the menus' list changes on at most about one image pair a game field (the build's rate: 0.42 of the pairs at 144 Hz); with 1 on
-  half again as many or more while the focus glides (the ease-out's last, sub-pixel steps count as still);
-- on a 60 Hz display (one image a field) and with frame interpolation off, every image is the same with 1 and 0: the switch changes
-  nothing there.
+- the game's memory is the same vsync by vsync with and without the extra pictures: they read no input and send nothing (pc/docs/Oracle.md digests);
+- at the display's rate the menus' list changes on half again as many image pairs or more than the game-frame pictures while the focus glides
+  (the ease-out's last, sub-pixel steps count as still).
 
 SKIP (77) without the pinned test card. Needs the 64-bit Vulkan build."""
 import argparse
@@ -39,18 +38,15 @@ def check(ok, what):
     return ok
 
 
-def play(out, card, hz, interp, modern):
-    r = PS.Run(out, card, hz, interp, ui_menus=1, settings=f"interp_ui_modern {modern}\n",
-               tag=f"modern_{int(hz)}_{modern}{'' if interp else 'c'}")
+def play(out, card, hz):
+    """The focus a row down at the display's rate and its game-frame pictures (present_steps.both_rates)."""
+    r = PS.Run(out, card, hz, True, ui_menus=1, tag=f"modern_{int(hz)}")
     try:
         g = r.g
         g.run(120)
         g.call("input", buttons=["triangle"], vsyncs=3)
         g.run(100)  # (the menu open and at rest)
-        frames = PS.burst(g, "down", COUNT if interp else COUNT // 2,
-                          lambda: (g.call("input", buttons=["down"], vsyncs=3), g.run(40)), r.dir)
-        h = g.call("snapshot", action="hash")
-        return frames, (h["state"], h["heap"])
+        return PS.both_rates(g, "down", COUNT, lambda: (g.call("input", buttons=["down"], vsyncs=3), g.run(40)), r.dir)
     finally:
         r.close()
 
@@ -72,9 +68,6 @@ def duty(frames, box):
     return sum(stretch) / len(stretch), len(hits)
 
 
-def same(a, b):
-    return len(a) == len(b) and all(np.array_equal(x, y) for x, y in zip(a, b))
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -87,27 +80,18 @@ def main():
         return 77
     out = pathlib.Path(args.out)
 
-    on, hash_on = play(out, args.card, args.hz, True, 1)
-    off, hash_off = play(out, args.card, args.hz, True, 0)
-    check(hash_on == hash_off, f"the game's memory is the same with interp_ui_modern 1 and 0 ({hash_on} / {hash_off})")
+    on, game, same_memory, state, _ = play(out, args.card, args.hz)
+    check(same_memory, f"the game's memory is the same vsync by vsync with and without drawing at the display's rate ({state.get('ticks')} vsyncs)")
     d_on, n_on = duty(on, LIST)
-    d_off, n_off = duty(off, LIST)
+    d_off, n_game = duty(game, LIST)  # (the game-frame pictures, image for image beside the display's: their share of its images)
     field_share = 59.94 / args.hz
-    print(f"  list region at {args.hz:g} Hz: changes on {d_on:.2f} of the image pairs while it moves with 1 ({n_on} pairs), "
-          f"{d_off:.2f} with 0 ({n_off}); one a field is {field_share:.2f}", flush=True)
-    check(n_off > 0 and n_on > 0, "the focus moved in both runs")
-    check(d_off <= field_share + 0.12, f"with interp_ui_modern 0 the list changes at most once a field ({d_off:.2f})")
+    print(f"  list region at {args.hz:g} Hz: changes on {d_on:.2f} of the image pairs while it moves ({n_on} pairs); the game-frame pictures "
+          f"on {d_off:.2f} of the display's images ({n_game}); one a field is {field_share:.2f}", flush=True)
+    check(n_game > 0 and n_on > 0, "the focus moved in both runs")
     # (not every pair: the glide is an ease-out, and its tail moves less than a pixel an image, which the measure counts as still;
-    # measured 0.64 for one row down, 0.78 held, 0.82 in a submenu, against 0.35 to 0.42 with 0)
+    # measured 0.64 for one row down, 0.78 held, 0.82 in a submenu, against 0.35 to 0.42 for the builds alone)
     check(d_on >= 0.55 and d_on >= 1.5 * d_off,
-          f"with interp_ui_modern 1 the list changes on more image pairs than once a field ({d_on:.2f}, at least 0.55 and 1.5 x {d_off:.2f})")
-
-    a, _ = play(out, args.card, 60.0, True, 1)
-    b, _ = play(out, args.card, 60.0, True, 0)
-    check(same(a, b), "on a 60 Hz display every image is the same with interp_ui_modern 1 and 0")
-    a, _ = play(out, args.card, args.hz, False, 1)
-    b, _ = play(out, args.card, args.hz, False, 0)
-    check(same(a, b), "with frame interpolation off every image is the same with interp_ui_modern 1 and 0")
+          f"the list changes on more image pairs than once a field ({d_on:.2f}, at least 0.55 and 1.5 x {d_off:.2f})")
 
     print(("FAIL: " + "; ".join(failures)) if failures else "PASS: modern menus at the display's rate", flush=True)
     return 1 if failures else 0

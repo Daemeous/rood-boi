@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
 """The classic map screen at the display's rate (T2 slice 3: pc/docs/plans/2026-12-01-t2-display-rate.md): the rooms of MENU5's map are drawn again by the
 claim's own draw function (rood.classic's M.at.map_rooms, d.map_rooms: the game's own room draw from a camera) at the image's moment between two game
-frames, the camera's rotation, zoom and pan a straight line between the two game frames' (interp_ui_map), and at the game's own frames the picture is the
-game's.
+frames, the camera's rotation, zoom and pan a straight line between the two game frames', and at the game's own frames the picture is the game's.
 
     python3 pc/tests/map_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes pan,rotate,zoom] [--pics DIR] [--extras]
 
-Each scene is played twice on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), with interp_ui_map 1 (the default) and 0 (the
-game's picture held between its frames), the same inputs, the burst of images around the move compared image by image:
+Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run) from one mark, the same inputs: at the display's
+rate, with every image pinned to its game frame's tick (the game frame's own picture) and with interpolation off (the game's memory)
+(present_steps.scene_rates); and again on a display at twice the field rate (present_steps.check_ticks):
 
-- the game's memory (RPC snapshot hash: statics, heap) is the same in both runs;
-- before the move and from its last game frame on every image of the two runs is the same, and so is
-  each image at a game frame inside the move (the picture at the tick is today's);
-- the images between differ (the rooms are somewhere else), and with the presenter the picture changes on about twice the images or more while it moves, and
-  without it only at the game's frames (30 a second);
+- the game's memory (statics, heap, overlays) is the same, vsync by vsync, with and without drawing at the display's rate;
+- on the display at twice the field rate every game-frame picture is one of the images, and the settled image is the game frame's own;
+- the picture changes on about twice the images or more while it moves, the game-frame pictures only at the game's frames (30 a second);
 - a well-travelled save (every room and area visited) at the Map after the field menu was opened, closed and opened again, panned, in render thread 0 and 2: the game lives
   (its phase list holds 1230 markers: more than the arena it was built in);
-- --extras: interpolation off (one image a field): every whole image is the same with interp_ui_map 1 and 0.
+- --extras: the scenes again with the PS1-resolution screen copy.
 
 --pics DIR keeps the images of each scene: game imagery, keep it out of git. SKIP (77) without the pinned test card."""
 import argparse
@@ -64,67 +62,49 @@ SCENES = {
 }
 
 
-def same_image(a, b):
-    """The same picture, pixel for pixel."""
-    return np.array_equal(a, b)
+def play(out, card, hz, scene):
+    return PS.scene_rates(out, card, hz, f"map_{scene}", open_map, SCENES[scene]["act"], COUNT)
 
 
-def play(out, card, hz, on, scene, interp=True):
-    r = PS.Run(out, card, hz, interp, settings=f"interp_ui_map {on}\n", tag=f"map_{scene}_{on}{'' if interp else 'c'}")
-    try:
-        g = r.g
-        open_map(g)
-        frames = PS.burst(g, "map", COUNT if interp else COUNT // 2, lambda: SCENES[scene]["act"](g), r.dir)
-        h = g.call("snapshot", action="hash")
-        return frames, (h["state"], h["heap"])  # (the overlays' hash differs between runs of one setup on this screen: not a thing the presenter changes)
-    finally:
-        r.close()
+TICK_COUNT = 160  # images on the display at twice the field rate (80 vsyncs: the move and the rest after it)
 
 
 def rate(frames, hz):
     return PS.analyse(frames, hz, {"map": (0.0, 0.0, 1.0, 1.0)})[0]["map"].get("per_second")
 
 
-def run_scene(scene, out, card, hz, pics, extras=False):
-    held, held_state = play(out, card, hz, 0, scene)
-    moving, moving_state = play(out, card, hz, 1, scene)
-    n = min(len(held), len(moving))
-    check(n >= 40, f"{scene}: both runs gave their images ({len(held)}, {len(moving)})")
-    check(held_state == moving_state, f"{scene}: the game's memory (statics, heap) is the same with and without the presenter")
-    lo, hi, box, which = T.span(moving[:n], held[:n])
-    check(len(which) >= 10, f"{scene}: the runs differ between the game's frames ({len(which)} images)")
-    if len(which) < 10:
-        return
-    before = sum(1 for i in range(0, lo) if not same_image(moving[i], held[i]))
-    after = sum(1 for i in range(hi + 1, n) if not same_image(moving[i], held[i]))
-    check(before == 0 and after == 0, f"{scene}: before the move and from its last game frame on every image is the game's ({before} and {after} differ)")
-    same = sum(1 for i in range(lo, hi + 1) if same_image(moving[i], held[i]))
-    check(same >= 1, f"{scene}: an image at a game frame inside the move is the game's ({same} of the {hi - lo + 1} are the same in both runs)")
-    moves_on, moves_off = rate(moving[:n], hz), rate(held[:n], hz)
-    print(f"  the picture changes {moves_on} a second with the presenter, {moves_off} without", flush=True)
+def save_pics(pics, scene, tag, frames):
+    from PIL import Image
+    d = pathlib.Path(pics) / scene / tag
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    for i, f in enumerate(frames):
+        Image.fromarray(f).save(d / f"{i:03d}.png")
+
+
+def run_scene(scene, out, card, hz, pics):
+    moving, game, same_memory, state, _ = play(out, card, hz, scene)
+    check(len(moving) >= 40 and len(game) >= 40, f"{scene}: both bursts gave their images ({len(moving)}, {len(game)})")
+    check(same_memory, f"{scene}: the game's memory is the same, vsync by vsync, with and without drawing at the display's rate ({state.get('ticks')} ticks)")
+    PS.check_ticks(check, scene, out, card, f"map_{scene}", open_map, SCENES[scene]["act"], TICK_COUNT)
+    moves_on, moves_game = rate(moving, hz), rate(game, hz)
+    print(f"  the picture changes {moves_on} a second at the display's rate, {moves_game} in the game-frame pictures", flush=True)
     # (the game steps the zoom every other frame, and the pad's pan in bursts: between two frames with a change the picture has nothing to move to)
     # 2.5 under the native capture; the PS1-resolution copy's held picture changes on every frame, about 1.95 (so 1.9 there)
     ratio = 2.5 if os.environ.get("ROOD_SCREEN_COPY", "1") == "1" else 1.9
-    check(moves_on is not None and moves_off is not None and moves_on >= 40.0 and moves_on >= ratio * moves_off,
-        f"{scene}: with the presenter the picture changes on about twice the images or more while it moves ({moves_on} a second, {moves_off} without)")
-    check(moves_off is not None and moves_off <= 45.0, f"{scene}: without it only at the game's frames ({moves_off} a second)")
+    check(moves_on is not None and moves_game is not None and moves_on >= 40.0 and moves_on >= ratio * moves_game,
+          f"{scene}: the picture changes on about twice the images or more while it moves ({moves_on} a second, the game's {moves_game})")
+    check(moves_game is not None and moves_game <= 45.0, f"{scene}: the game-frame pictures change only at the game's frames ({moves_game} a second)")
     if pics:
-        T.save_pics(pics, scene, "moving", moving[:n], lo, hi)
-        T.save_pics(pics, scene, "held", held[:n], lo, hi)
-    if extras:
-        off, off_state = play(out, card, hz, 0, scene, interp=False)
-        on, on_state = play(out, card, hz, 1, scene, interp=False)
-        m = min(len(off), len(on))
-        whole = sum(1 for a, b in zip(off[:m], on[:m]) if (a != b).any())
-        check(m >= 20 and whole == 0, f"{scene}: interpolation off: every whole image is the same with interp_ui_map 1 and 0 ({whole} of {m} differ)")
-        check(off_state == on_state, f"{scene}: interpolation off: the game's memory is the same too")
+        save_pics(pics, scene, "display", moving)
+        save_pics(pics, scene, "game", game)
 
 
 def crowded_map(out, card, hz, thread):
     """The owner's route with a well-travelled save (every room and area visited: the map draws about 1230 markers, a phase list's arena held 1024): the field
     menu opened, closed, opened again, the Map, the map panned. The game must live through it (the list had written past its arena over the statics
     after it, and the next menu element's draw read a garbage command pointer: SIGSEGV at the Map, in render thread 0 and 2 alike)."""
-    r = PS.Run(out, card, hz, True, settings=f"interp_ui_map 1\nrender_thread {thread}\n", tag=f"map_crowded_{thread}")
+    r = PS.Run(out, card, hz, True, settings=f"render_thread {thread}\n", tag=f"map_crowded_{thread}")
     try:
         g = r.g
         g.run(120)
@@ -163,7 +143,7 @@ def main():
     parser.add_argument("--pics", help="keep the images here")
     parser.add_argument("--hz", type=float, default=144.0)
     parser.add_argument("--scenes", default=",".join(SCENES))
-    parser.add_argument("--extras", action="store_true", help="the interpolation-off runs of each scene")
+    parser.add_argument("--extras", action="store_true", help="also with the PS1-resolution screen copy")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
@@ -177,7 +157,7 @@ def main():
         os.environ["ROOD_SCREEN_COPY"] = copy
         for scene in args.scenes.split(","):
             print(f"screen_copy {copy}: {scene}", flush=True)
-            run_scene(scene, out, args.card, args.hz, args.pics, extras=args.extras and copy == "1")
+            run_scene(scene, out, args.card, args.hz, args.pics)
     print("FAIL" if T.failures else "PASS", flush=True)
     return 1 if T.failures else 0
 

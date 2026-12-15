@@ -3081,9 +3081,6 @@ static void _drawTitleMenuItems(void)
     }
 }
 
-extern int pc_present_menus_on(void);
-extern int pc_present_fades_on(void);
-
 static pc_ui_title_pose title_pose(int i)
 {
     const menuItemState_t* state = &_menuItemStates[i];
@@ -3106,12 +3103,10 @@ static void publish_title_menu(int field)
         for (int i = 0; i < PC_UI_TITLE_LABELS; ++i)
             _titleMenuShown[i] = title_pose(i);
     }
-    if (!pc_present_menus_on() && !pc_present_fades_on())
-        return;
     pc_ui_record record = {
         .kind = PC_UI_TITLE_MENU,
         .title = {
-            .elapsed = vsync - _titleMenuFrameVsync, .period = _titleMenuPeriod, .glide = pc_present_menus_on(),
+            .elapsed = vsync - _titleMenuFrameVsync, .period = _titleMenuPeriod,
             .draw_x = titleMenuDrawX, .draw_y = titleMenuDrawY,
             .background = {
                 { .x = 176, .y = 256, .w = 160, .h = 64,

@@ -133,6 +133,12 @@ static struct {
     float fp_fraction[2];
 } s = { .zoom = 1, .zoom_applied = 1, .room_zoom_max = 1.5f, .hit = -1 };
 
+/* An in-process rewind (state_rewind.c) puts the stick's state back with the game's: its easing (the yaw's rate and carry, the zoom, the
+ * spring arm) places the camera each tick, so a lane replayed from a mark eased on from where the last lane left it otherwise. */
+int pc_camera_stick_state_size(void) { return (int)sizeof s; }
+void pc_camera_stick_state_save(void* out) { memcpy(out, &s, sizeof s); }
+void pc_camera_stick_state_load(const void* in) { memcpy(&s, in, sizeof s); }
+
 static unsigned now(void) { return pc_vsync_count ? pc_vsync_count() : 0; }
 
 float pc_camera_stick_shape(float value, float deadzone, float curve)

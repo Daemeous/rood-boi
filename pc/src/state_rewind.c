@@ -42,6 +42,9 @@ extern void pc_fog_state_save(void*) __attribute__((weak));
 extern int pc_fog_state_load(const void*, int) __attribute__((weak));
 extern void pc_scene_camera_state_save(void*) __attribute__((weak)); /* scene_capture.c: the camera of the moment */
 extern void pc_scene_camera_state_load(const void*) __attribute__((weak));
+extern int pc_camera_stick_state_size(void) __attribute__((weak)); /* camera_stick.c: the stick's easing, which places the camera each tick */
+extern void pc_camera_stick_state_save(void*) __attribute__((weak));
+extern void pc_camera_stick_state_load(const void*) __attribute__((weak));
 extern void pc_stream_release(void) __attribute__((weak));
 extern void pc_movie_restore(void) __attribute__((weak)); /* movie.c: the movie's ring and pictures from its stream position */
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory (not one of the ranges) */
@@ -65,6 +68,7 @@ static struct rewind_mark {
     int valid, count, spu_size, fog_size;
     unsigned gen; /* a new number each time the slot is marked (the write tracking's pair cache is keyed by it) */
     char camera[256];
+    char stick[1024]; /* camera_stick.c's state (pc_camera_stick_state_size bytes) */
     snap_context context;
     pc_state_range ranges[MAX_RANGES];
     char *memory, *stack, *spu, *fog;
@@ -407,6 +411,7 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
         pc_sound_unlock();
     if (mark.fog_size) pc_fog_state_save(mark.fog);
     if (pc_scene_camera_state_save) pc_scene_camera_state_save(mark.camera);
+    if (pc_camera_stick_state_save && pc_camera_stick_state_size() <= (int)sizeof mark.stick) pc_camera_stick_state_save(mark.stick);
     mark.texmem_size = 0;
     if (pc_texmem_state_view) {
         if (!reserve((char**)&mark.texmem, &mark.texmem_cap, state_cells_worst(2)))
@@ -590,6 +595,7 @@ static __attribute__((noreturn)) void restore(void)
         pc_movie_restore();
     if (mark.fog_size) pc_fog_state_load(mark.fog, mark.fog_size);
     if (pc_scene_camera_state_load) pc_scene_camera_state_load(mark.camera);
+    if (pc_camera_stick_state_load && pc_camera_stick_state_size() <= (int)sizeof mark.stick) pc_camera_stick_state_load(mark.stick);
     if (pc_input_rewound) pc_input_rewound();
     if (pc_photo_state_replaced) pc_photo_state_replaced();
     if (pc_hw_forget_timeline) pc_hw_forget_timeline();

@@ -20,7 +20,7 @@
 //     game stacks them in a column; hidden with the game's: Select, or the
 //     commands state 5).
 //   - Motion: between two game frames the camera and the vertices are a
-//     straight line between the last two sets (interp_ui_map; between_t).
+//     straight line between the last two sets (between_t).
 //   - Look: the grid, line widths and glow, marker, ring and label sizes and
 //     the plates' alphas are theme.json's "map" block (ui_theme.h MapLook).
 //
@@ -30,7 +30,6 @@
 #include "ui/ui_draw_internal.h"
 #include "ui/map_frame.h"
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -39,7 +38,6 @@
 
 extern "C" const pc_ui_map_geometry* pc_ui_map_geometry_state(void) __attribute__((weak)); // map_bridge.c (battle builds)
 extern "C" const pc_ui_map_geometry* pc_ui_map_geometry_previous(void) __attribute__((weak));
-extern "C" int pc_present_map_on(void) __attribute__((weak)); // project_settings.cpp: interp_ui && interp_ui_map
 extern "C" unsigned pc_vsync_count(void) __attribute__((weak));
 
 namespace uidraw {
@@ -246,35 +244,29 @@ void padlock_icon(const Frame& f, float cx, float cy, bool key, unsigned body, u
     }
 }
 
-// Between two game frames (interp_ui_map, as the classic map's presenter,
+// Between two game frames (as the classic map's presenter,
 // rood.classic M.at.map_rooms): the native picture is drawn from the camera
 // and the room vertices a straight line between the last two published sets,
 // at the moment of this image between their arrivals (one game frame behind,
 // as the presenter's). Nothing in between for sets that are not the same
 // rooms, a jump (epoch: a snap to a room, the scale) or a step past what the
-// pad makes in a frame. With interp_ui_modern the menus are drawn again for
+// pad makes in a frame. The menus are drawn again for
 // the images between two builds (phase_ahead), so this runs at the display's rate.
 struct Between {
     int serial = -1;
     double seen = 0, interval = 1.0 / 30;
 } between;
 
-double clock_now()
-{
-    using namespace std::chrono;
-    return duration<double>(steady_clock::now().time_since_epoch()).count();
-}
-
 // t in [0, 1] from prev to g, or -1: g alone.
 double between_t(const pc_ui_map_geometry& g, const pc_ui_map_geometry* prev)
 {
-    double now = clock_now() + phase_ahead(); // (a visual pass: the image's time, ui_draw.cpp)
+    double now = ui_time(); // (the menus' own clock; a visual pass: the image's time, ui_draw.cpp)
     if (g.serial != between.serial && !visual_pass()) {
         double gap = now - between.seen;
         between.interval = between.serial == g.serial - 1 && gap > 1.0 / 240 && gap < 0.25 ? gap : 1.0 / 30;
         between.serial = g.serial, between.seen = now;
     }
-    if (!prev || !(pc_present_map_on && pc_present_map_on()))
+    if (!prev)
         return -1;
     if (prev->epoch != g.epoch || prev->room != g.room || prev->is_current_scene != g.is_current_scene
         || prev->room_count != g.room_count || prev->vertex_count != g.vertex_count)
@@ -413,7 +405,7 @@ int draw_map_native(const Frame& f, const ui::Theme& t, float x0, float y0, floa
 
     // The projection and the drawing order: kept while the map is still (the
     // same set, nothing in between, the same framing), so the images between
-    // two game frames (interp_ui_modern) draw them again without redoing them.
+    // two game frames draw them again without redoing them.
     bool reuse = bt < 0 && proj.valid && proj.serial == g.serial && proj.W == f.W && proj.dx == dx && proj.dy == dy;
     std::vector<Projected>& pv = proj.pv;
     std::vector<char>& room_on = proj.room_on;

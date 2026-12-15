@@ -182,7 +182,7 @@ void pc_ui_map_frame_view_end(void);
 /* The last published set; valid 0 until one is (and after the frame ends). */
 const pc_ui_map_geometry* pc_ui_map_geometry_state(void);
 /* The set published just before it (serial one less), or null: the native
- * render draws between the two at the display's moments (interp_ui_map). */
+ * render draws between the two at the display's moments. */
 const pc_ui_map_geometry* pc_ui_map_geometry_previous(void);
 
 /* ui_map.cpp */

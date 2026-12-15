@@ -37,10 +37,6 @@ typedef struct {
     int game_offset[2]; /* the offset in the polygon's bytes (the game's frame) */
     int offset[2]; /* the offset drawn (overrides applied) */
     float shift[2]; /* motion since the previous game frame (frame interpolation) */
-    /* Smooth scrolls (pc_interp_uv 2): how far the tick counter is towards
-     * the next step (texels), and the motion of offset + lead since the
-     * previous game frame. */
-    float lead[2], smooth[2];
     float speed; /* override: speed multiplier (1: the game's) */
     int freeze; /* override: hold the current offset */
 } pc_uv_effect;

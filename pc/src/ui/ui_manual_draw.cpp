@@ -21,7 +21,6 @@
 #include <string>
 #include <vector>
 
-extern "C" int pc_present_menus_on();
 
 namespace uidraw {
 namespace {
@@ -353,7 +352,6 @@ void draw_manual(const Frame& f, const ui::Theme& t, float top, float dt, bool f
     anim.topic = v.topic, anim.mode = v.mode;
     float al = anim.line;
     bool vk_scroll = model && scroll_in_presenter();
-    bool move_between_fields = pc_present_menus_on();
     float line_height = PC_UI_MANUAL_LINE_PX * k;
     int overscan = vk_scroll ? 2 : 0;
     float margin = overscan * line_height;
@@ -441,8 +439,8 @@ void draw_manual(const Frame& f, const ui::Theme& t, float top, float dt, bool f
         }
         if (vk_scroll) {
             scroll_vertices({ f.dl, content_first, f.dl->VtxBuffer.Size, al,
-                move_between_fields ? target : al, f.s(line_height), t.focus_grow,
-                snap_scroll || !move_between_fields });
+                target, f.s(line_height), t.focus_grow,
+                snap_scroll });
             int end_cmd = f.dl->CmdBuffer.Size;
             f.dl->PopClipRect();
             f.dl->PushClipRect(f.p(X, Y), f.p(X + cwc, Y + chc), true);
@@ -457,7 +455,7 @@ void draw_manual(const Frame& f, const ui::Theme& t, float top, float dt, bool f
         }
         // Keep the edge gradients in the same clip as the page.
         static float edge_alpha[2] = {0, 0};
-        float duration = pc_present_menus_on() ? t.manual_edge_fade : 0.0f;
+        float duration = t.manual_edge_fade;
         float step = duration > 0 ? dt / duration : 1.0f;
         const float edge_target[2] = { v.line > 0 ? 1.0f : 0.0f, v.line < lc ? 1.0f : 0.0f };
         for (int edge = 0; edge < 2; ++edge) {

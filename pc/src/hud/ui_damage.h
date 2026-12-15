@@ -88,9 +88,9 @@ typedef struct {
     int linear; /* a sprite the game slides at a steady pace (the command title): its place is a straight line between the ticks', not the hand's ease-out */
 } pc_ui_menu_hand;
 
-/* A menu row's drawing (the cells its items made), slid as a whole: each cell a straight line between the ticks' places of the row with the same key
- * (interp_ui_menus), and its band (the gradient behind its text: vs_battle_renderMenuItem's colour stops of the row's gradientState and colour index,
- * which the game steps a game frame at a time as the row is chosen and left) on the line between the two frames' stops (interp_ui_fades, a tint ramp).
+/* A menu row's drawing (the cells its items made), slid as a whole: each cell a straight line between the ticks' places of the row with the same key,
+ * and its band (the gradient behind its text: vs_battle_renderMenuItem's colour stops of the row's gradientState and colour index,
+ * which the game steps a game frame at a time as the row is chosen and left) on the line between the two frames' stops (a tint ramp).
  * A row that neither moves nor changes its band is not a record: the game draws it. */
 enum { PC_UI_ROW_CELLS = 48 };
 typedef struct {
@@ -102,11 +102,10 @@ typedef struct {
     pc_ui_cell cell[PC_UI_ROW_CELLS];
 } pc_ui_menu_row;
 
-/* The title menu's labels (TITLE 22C.c): each label's pose at the game frame before and at this one. The places (outline, text) are the glides
- * (interp_ui_menus); the lights and the text's palette (its CLUT, which the game crossfades between two of its tables, _setMenuItemClut) are the
- * tint ramps (interp_ui_fades). `elapsed`: vsyncs since this game frame's first field was drawn (each frame draws the menu twice, one a field);
- * `period`: vsyncs from the frame before's first field to this one's (2 in the menu, about 5 while the labels first come in); `glide`: the places
- * go between the two poses (interp_ui_menus; the lights and palettes go by the renderer's interp_ui_fades). */
+/* The title menu's labels (TITLE 22C.c): each label's pose at the game frame before and at this one. The places (outline, text) are the glides;
+ * the lights and the text's palette (its CLUT, which the game crossfades between two of its tables, _setMenuItemClut) are the
+ * tint ramps. `elapsed`: vsyncs since this game frame's first field was drawn (each frame draws the menu twice, one a field);
+ * `period`: vsyncs from the frame before's first field to this one's (2 in the menu, about 5 while the labels first come in). */
 enum { PC_UI_TITLE_LABELS = 10 };
 typedef struct {
     int enabled, submenu, outline, outline_light, text, text_light;
@@ -120,7 +119,7 @@ typedef struct {
 } pc_ui_title_label;
 
 typedef struct {
-    int elapsed, period, glide, draw_x, draw_y;
+    int elapsed, period, draw_x, draw_y;
     pc_ui_cell background[2];
     pc_ui_title_label labels[PC_UI_TITLE_LABELS];
 } pc_ui_title_menu;

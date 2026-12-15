@@ -1548,11 +1548,13 @@ void pc_draw_area_background(pc_view_background background)
     pc_hwc_frame_background(background, area);
 }
 /* The command word of the sprite or polygon the hardware path is being
- * handed (gpu_hw.c: which game string a glyph belongs to, ui_text.c). */
-const void* pc_gpu_command;
+ * handed (gpu_hw.c: which game string a glyph belongs to, ui_text.c). Host
+ * scratch, not saved state (as pc_gpu_immediate): read while a packet is
+ * drawn, and the presenters at the display's rate set them too. */
+const void* pc_gpu_command __attribute__((section(".data.rood_host")));
 /* Set while a packet DrawPrim hands over is drawn (not an ordering table):
  * ui_text.c tells the memory card screens' signs from the info style's. */
-int pc_gpu_immediate;
+int pc_gpu_immediate __attribute__((section(".data.rood_host")));
 /* The ordering table's packet being drawn (its tag word; NULL for DrawPrim's
  * single packets) and the one linked after a packet (NULL at the end or
  * outside guest memory): ui_text.c reads a popup number's following digits. */
@@ -2206,7 +2208,7 @@ static void draw_packet(void* data, int chain)
             const pc_ui_slide_sample* sample = pc_frame_drawing_ui_slide;
             float k = pc_view_k(pc_view_n());
             pc_ui_motion motion = { .id = sample->index - 1, .style = sample->style,
-                .interpolate = sample->interpolate, .x = sample->x * k,
+                .interpolate = 1, .x = sample->x * k,
                 .y = (float)sample->y, .scale = 1.0f, .opening = sample->opening,
                 .center_x = sample->from_x * k, .center_y = (float)sample->from_y,
                 .draw_x = draw_x, .draw_y = draw_y,

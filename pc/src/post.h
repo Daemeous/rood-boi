@@ -61,10 +61,12 @@ typedef struct {
     float fog[4], fog_range[2];
     /* The grade pass (post_grade.glsl): run at all; the lit image may exceed 1 (tone mapped there). */
     int grade, hdr;
+    int grade_own; /* the grade pass the profile itself wants (grade also runs for a screen fade: vk_present.c decides that from the image's own fade) */
     int bloom; /* 0 none, PC_BLOOM_GAUSSIAN, PC_BLOOM_CONVOLUTION */
     float bloom_threshold, bloom_knee, bloom_size, exposure_scale;
     float bloom_kernel[5]; /* convolution kernel: streaks, streak intensity, angle (deg), falloff, core */
     int meter; /* auto exposure: meter this frame's picture (pc_post_meter_result) */
+    int meter_own; /* the meter the profile wants (it runs only with the grade pass) */
     int lut; /* a LUT is loaded and used (pc_post_lut) */
     float fade; /* the game's screen fade (gpu_hw.c pc_hw_present_fade): subtracted from the 3D last (negative: added) */
     float fade_rect[4]; /* where it lands: u0, v0, u1, v1 of the view */

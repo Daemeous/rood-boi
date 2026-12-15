@@ -34,7 +34,10 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
 
 HZ = 144.0
-CLASSES = {"GAME": (20.0, 45.0), "FIELD": (48.0, 75.0), "DISPLAY": (120.0, 1e9), "ABOVE": (60.0, 1e9), "SMOOTH": (90.0, 1e9)}
+CLASSES = {"GAME": (20.0, 45.0), "FIELD": (48.0, 75.0), "DISPLAY": (120.0, 1e9), "ABOVE": (60.0, 1e9), "SMOOTH": (90.0, 1e9),
+           # a spell's cast: the game frame is 4 vsyncs (game/battle/vs_battle_startActionAnimation.zig:45 sets vs_gametime_tickspeed to 4 as
+           # the cast starts; battle_exec.zig:671 waits that many fields a frame): 59.94 / 4 = 15 game frames a second
+           "CAST": (10.0, 20.0)}
 
 # (scene, burst label, region, class[, key]): the region's per_second (key "per_second" by default) must lie in the class's range.
 # Slice flips (plan section 4, the classic UI as native presenters): 1 = battle HUD (gauges, the pop-up digits and MISS, the badge, the limb
@@ -51,7 +54,7 @@ EXPECT = [
     ("battle_mode", "battle idle", "centre", "DISPLAY"),  # the 3D picture (R5)
     ("battle_mode", "attack", "gauges", "GAME"),
     ("battle_mode", "attack", "battle_mode", "GAME"),
-    ("battle_mode", "attack", "figure", "SMOOTH"),  # the lower-left corner shows a text presenter element while the attack aims (interp_ui_text; slice 3): it fades in and out smoothly and rests between. Proof: with interp_ui_text 0 the region measures 33 a second, every moving pixel at the game's rate; with it on 114, 92 % of its moving pixels at the display's rate (interp_ui_hud, _menus, _map, _fades and ui_phases off change nothing there)
+    ("battle_mode", "attack", "figure", "SMOOTH"),  # the lower-left corner shows a text presenter element while the attack aims (slice 3): it fades in and out smoothly and rests between (measured 114 a second, 92 % of its moving pixels at the display's rate; stepped at the game's frames it was 33)
     ("battle_mode", "attack", "sphere_left", "GAME"),  # the targeting sphere's own lines (native_sphere 0, the game's packets: this scene runs with it off, so the smooth wire does not cross the gauges and the badge; the sphere drawn from its records is the next scene)
     ("battle_mode", "attack", "centre", "DISPLAY"),
     ("battle_mode+sphere", "attack", "sphere_left", "ABOVE"),  # the targeting sphere drawn from its records (native_sphere 1, slice 3): the wire changes on most images while the sphere opens (30 a second above)
@@ -60,7 +63,7 @@ EXPECT = [
     ("popups", "classic heal digit", "", "SMOOTH", "moves_per_second"),
     # Title and a talk bubble (slice 3; the title's fade is slice 4)
     ("title", "title cursor", "all", "ABOVE"),  # The published outlines and strips move between the game’s two-field updates.
-    # The map screen's rooms (slice 3: the map_rooms claim, interp_ui_map): scrolling and turning the map change the picture on most images; the game steps
+    # The map screen's rooms (slice 3: the map_rooms claim): scrolling and turning the map change the picture on most images; the game steps
     # its zoom every other frame, so between two frames with a change the picture has nothing to move to
     ("map_screen", "classic map scroll", "all", "SMOOTH"),
     ("map_screen", "classic map rotate", "all", "SMOOTH"),
@@ -75,15 +78,15 @@ EXPECT = [
     ("hit", "hit strike", "centre", "DISPLAY"),
     ("hit", "hit strike", "red_sparks", "DISPLAY"),
     ("fixed_particles", "howl", "fixed_ring", "DISPLAY"),
-    ("fixed_particles+off", "howl", "fixed_ring", "GAME"),
     ("vertex_morph", "eyes open", "eye_light", "DISPLAY"),
-    ("vertex_morph+off", "eyes open", "eye_light", "GAME"),
     ("actor_texture", "atlas", "orb", "DISPLAY"),
+    ("actor_texture", "atlas", "orb_tick", "GAME"),  # (the same images pinned to their game frames' ticks: the reference)
     ("room_texture", "water", "on", "DISPLAY"),
     ("room_texture", "water", "off", "GAME"),
     ("field_palette_restore", "room palette restore", "on", "SMOOTH"),
     ("field_palette_restore", "room palette restore", "off", "GAME"),
     ("projected_ribbons", "thunderburst", "ribbon", "DISPLAY"),
+    ("projected_ribbons", "thunderburst", "ribbon_tick", "CAST"),  # (the game frames of a cast: once each)
 ]
 SCENES = ["menu_classic", "battle_mode", "popups", "title", "map_screen", "dialogue", "hit", "fixed_particles",
           "vertex_morph", "actor_texture", "room_texture", "projected_ribbons", "field_palette_restore"]
@@ -131,10 +134,6 @@ def main():
     runs = [(name, "native_sphere 0" if name == "battle_mode" else "") for name in wanted]
     if "battle_mode" in wanted:
         runs.append(("battle_mode+sphere", "native_sphere 1"))
-    if "fixed_particles" in wanted:
-        runs.append(("fixed_particles+off", "interp_ui_effects 0"))
-    if "vertex_morph" in wanted:
-        runs.append(("vertex_morph+off", "interp_ui_effects 0"))
     for name, settings in runs:
         scene = name.split("+")[0]
         if scene not in P.SCENES:
@@ -146,9 +145,7 @@ def main():
             hp = results.get("hit strike", {}).get("enemy_hp") or [None, None]
             check(hp[0] is not None and hp[1] is not None and hp[1] < hp[0], f"hit: the attack landed (the Zombie's HP {hp[0]} -> {hp[1]})")
         if name == "field_palette_restore":
-            check(results["room palette restore"]["state_equal"], "room palette restore: game state and VRAM equal")
-            tick = P.SCENES[scene](out, args.card, HZ, False)["room palette restore"]
-            check(tick["state_equal"] and tick["tick_images_equal"], "room palette restore: game-rate pictures and state equal")
+            check(results["room palette restore"]["state_equal"], "room palette restore: game state and VRAM equal at the display's rate and at the game's")
         if args.table:
             for label, res in results.items():
                 row = {r: v.get("per_second", v.get("moves_per_second")) for r, v in res.items() if isinstance(v, dict)}

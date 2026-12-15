@@ -350,7 +350,7 @@ void name_panel(const Frame& f, const ui::Theme& t, float x0, float x1, float y,
         f.dl->AddLine(f.p(px + 3, fy + 34), f.p(px + place - 3, fy + 34), fade(t.rule2, 0.8f), f.s(1));
         if (i == v.name_cursor) // the caret: blinking
             f.dl->AddRectFilled(f.p(px + 1, fy + 7), f.p(px + 3, fy + 33),
-                fade(t.accent, 0.55f + 0.45f * (float)((int)(ImGui::GetTime() * 2.5) & 1)));
+                fade(t.accent, 0.55f + 0.45f * (float)((int)(uidraw::ui_time() * 2.5) & 1)));
     }
     if (blank && v.assembling)
         text(f, fonts.data, 11, fx, fy + 46, t.dim, "Left blank: the weapon takes its blade's name.");

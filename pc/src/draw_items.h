@@ -285,7 +285,7 @@ void pc_frame_begin(void);
 pc_item* pc_frame_add(int kind, int depth);
 /* Helpers for the common ones (rgb, mode and clut are cut to their fields). */
 void pc_frame_tile(int depth, int x, int y, int w, int h, int rgb, int mode, int flags);
-/* A full-screen fade quad of the game (item `item`, a screen quad or tile): published as its level 0..255 (white: it adds, else it subtracts; flat: the screen has no 3D under it, so the layer is the whole fade) for the present pass to draw at each image's own level (interp_ui_fades), the quad itself not drawn. */
+/* A full-screen fade quad of the game (item `item`, a screen quad or tile): published as its level 0..255 (white: it adds, else it subtracts; flat: the screen has no 3D under it, so the layer is the whole fade) for the present pass to draw at each image's own level, the quad itself not drawn. */
 void pc_screen_fade(int item, int level, int white, int flat);
 void pc_frame_sprite(int depth, int x, int y, int w, int h, int u, int v, int rgb, int clut, int mode, int flags);
 /* The next polygon item of a run of one, placed in the ordering table at slot
@@ -433,9 +433,7 @@ void pc_frame_opacity(int first, int end, int opacity);
 /* One screen-space transform shared by the selected items. The tick's
  * packets still carry the tick's position. */
 void pc_frame_ui_slide(int first, int end, int id, int x, int y);
-enum pc_ui_motion_clock { PC_UI_MENUS, PC_UI_TEXT, PC_UI_MAP };
-void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y,
-    enum pc_ui_motion_clock clock);
+void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y);
 void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot);
 /* Two screen-space endpoints for a leader segment at this game sample. */
 void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int y1);

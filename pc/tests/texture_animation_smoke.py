@@ -32,9 +32,9 @@ Checks:
 - overrides: freeze holds the drawn offset while the game's moves; speed 2
   moves it twice as far;
 - frame interpolation (present_rate 2; RPC uv_effects "drawn": the first
-  effect's offset per draw): interp_uv 0 draws whole texels only; 1 draws
-  between them on in-between images and whole texels on game frames; 2
-  (smooth) moves on nearly every draw; never backwards across the scroll's
+  effect's offset per draw): with interpolation off (the game-frame
+  pictures) whole texels only; with it, between them on in-between images
+  and whole texels on game frames; never backwards across the scroll's
   wrap;
 - the ray-traced scene follows (uv_effects scene_uv_serial grows; with gi
   on, rt_uv_updates: triangle records rewritten for the path tracer).
@@ -144,20 +144,18 @@ def compare(name, frames_a, frames_x, check):
 
 
 def interpolation(game, check):
-    """RPC uv_effects "drawn" (the first effect's offset per draw) under
-    frame interpolation for each interp_uv mode."""
-    game.call("graphics", interpolate=True, present_rate=2)
+    """RPC uv_effects "drawn" (the first effect's offset per draw) with frame interpolation off (the game frames' own offsets) and on."""
     period = game.call("uv_effects")["effects"][0]["period"][1]
     drawn = {}
-    for mode in (0, 1, 2):
-        game.call("graphics", interp_uv=mode)
+    for interp in (False, True):
+        game.call("graphics", interpolate=interp, present_rate=2)
         game.run(4)
         game.call("uv_effects")  # (clears the trace)
         game.run(80)  # past a wrap of the first effect (every 18 steps of 4 vsyncs)
-        drawn[mode] = game.call("uv_effects")["drawn"]
+        rows = game.call("uv_effects")["drawn"]
         # The in-between images in order (a game frame is drawn live, t 1,
         # before the in-betweens leading to it are presented).
-        between = [row for row in drawn[mode] if row[0] < 1]
+        between = [row for row in rows if row[0] < 1]
         steps, wraps = [], 0
         for (_, _, a), (_, _, b) in zip(between, between[1:]):
             d = b - a
@@ -165,25 +163,22 @@ def interpolation(game, check):
                 d += period  # the scroll wrapped
                 wraps += 1
             steps.append(round(d, 3))
-        drawn[mode] = (drawn[mode], steps, wraps)
-        print(f"interp_uv {mode}: v drawn {[round(v, 2) for _, _, v in drawn[mode][0][:40]]}... ({wraps} wraps)")
-    game.call("graphics", interpolate=False, present_rate=1, interp_uv=1)
+        drawn[interp] = (rows, steps, wraps)
+        print(f"interpolate {int(interp)}: v drawn {[round(v, 2) for _, _, v in rows[:40]]}... ({wraps} wraps)")
+    game.call("graphics", interpolate=False, present_rate=1)
 
     def fractional(rows):
         return [abs(v - round(v)) > 1e-3 for _, _, v in rows]
 
-    rows0, _, _ = drawn[0]
-    rows1, steps1, wraps1 = drawn[1]
-    rows2, steps2, wraps2 = drawn[2]
-    check(len(rows0) >= 8 and not any(fractional(rows0)), "interp_uv 0: whole texels only (steps with the game)")
+    rows0, _, _ = drawn[False]
+    rows1, steps1, wraps1 = drawn[True]
+    check(len(rows0) >= 8 and not any(fractional(rows0)), "interpolation off: whole texels only (the game frames' own offsets)")
     live = [f for (t, _, _), f in zip(rows1, fractional(rows1)) if t >= 1]
     check(any(fractional(rows1)) and live and not any(live),
-          "interp_uv 1: in-between draws between texels, game frames on whole texels")
-    moving = sum(abs(d) > 1e-3 for d in steps2) / max(len(steps2), 1)
-    check(moving >= 0.75, f"interp_uv 2 (smooth): the offset moves on nearly every in-between image ({moving:.0%})")
-    backwards = [d for d in steps1 + steps2 if d < -1e-3 or d > 1.01]
-    check(not backwards and steps2 and wraps1 and wraps2,
-          f"in-between offsets never run backwards or jump across the wrap ({wraps1 + wraps2} wraps; {backwards})")
+          "interpolation on: in-between draws between texels, game frames on whole texels")
+    backwards = [d for d in steps1 if d < -1e-3 or d > 1.01]
+    check(not backwards and steps1 and wraps1,
+          f"in-between offsets never run backwards or jump across the wrap ({wraps1} wraps; {backwards})")
 
 
 def main():

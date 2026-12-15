@@ -4,16 +4,13 @@ between two game frames. The images at game frames match the classic tick draw.
 
     python3 pc/tests/gauge_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
 
-Played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), each scene with interp_ui 1 (the default) and interp_ui 0
-(the game's picture held between its frames), the burst of images over the bars compared image by image:
+Played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), a burst of images over the bars:
 
-- drain: Ashley's HP falls by 24 on every game frame (RPC stores). Outside the HP bar's box every image is the same in both runs (the
-  presenter touches only the bar: the numerals and the label are the game frame's); the game's memory (RPC snapshot hash) is the same in
-  both; with the presenter the bar changes on most images while it moves (the display's rate), without it only at the game's frames;
-- appear / empty: MP's maximum goes 0 -> 50 (the bar appears) and 50 -> 0 (it empties): the presenter draws the bar growing and shrinking
-  in between (several widths between nothing and full), the game's picture is one jump;
-- interpolation off (one image a field: every image is a game frame as drawn): the whole picture of every image is the same with
-  interp_ui 1 and 0.
+- drain: Ashley's HP falls by 24 on every game frame (RPC stores): the bar changes on most images while it moves (the display's rate);
+- appear / empty: MP's maximum goes 0 -> 50 (the bar appears) and 50 -> 0 (it empties): the bar is drawn growing and shrinking
+  in between (several widths between nothing and full; the game's own picture is one jump);
+- each scene played again from a mark at the game's rate (interpolation off): the game's memory is the same vsync by vsync (pc/docs/Oracle.md
+  digests): the presenter reads the game's state and writes none.
 
 SKIP (77) without the pinned test card."""
 import argparse
@@ -25,9 +22,9 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-import numpy as np  # noqa: E402
 import present_steps as PS  # noqa: E402
 import damage_numbers_smoke as D  # noqa: E402
+from classic_parity import state_masks  # noqa: E402
 
 HP_BOX = (0.03, 0.075, 0.25, 0.115)  # picture fractions: the HP bar (the digits above it are the game frame's, the same in both runs)
 MP_BOX = (0.25, 0.08, 0.47, 0.1)  # (the bar alone: the digits above it are text that holds, a picture of their own in the replay)
@@ -82,21 +79,22 @@ def scene_mp(g, appear):
     return act
 
 
-def play(out, card, hz, interp_ui, scene, interp=True):
-    r = PS.Run(out, card, hz, interp, settings=f"interp_ui {interp_ui}\n", tag=f"gauge_{scene}_{interp_ui}{'' if interp else 'c'}")
+def play(out, card, hz, scene):
+    r = PS.Run(out, card, hz, True, tag=f"gauge_{scene}")
     try:
         g = r.g
         g.run(60)
         act = scene_drain(g) if scene == "drain" else scene_mp(g, scene == "appear")
-        frames = PS.burst(g, "gauge", 100 if interp else 50, act, r.dir)
-        h = g.call("snapshot", action="hash")
-        return frames, (h["state"], h["heap"], h["overlays"])
+        g.mark()
+        frames = PS.burst(g, "gauge", 100, act, r.dir)
+        same_memory, state = PS.memory_at_game_rate(g, act, masks=state_masks(g), ticks=400)
+        return frames, same_memory, state
     finally:
         r.close()
 
 
 def moving_window(frames, box):
-    """The images while the bar drains: from the game's own run's first change after its longest rest to its last."""
+    """The images while the bar drains: from the first change after its longest rest to its last."""
     ch = [i for i in range(1, len(frames)) if (crop(frames[i], box) != crop(frames[i - 1], box)).any()]
     if len(ch) < 3:
         return (0, 0), len(ch)
@@ -119,41 +117,25 @@ def main():
     out = (out / "gauge_present").resolve()
     out.mkdir(parents=True, exist_ok=True)
 
-    held, held_state = play(out, args.card, args.hz, 0, "drain")
-    moving, moving_state = play(out, args.card, args.hz, 1, "drain")
-    HP_BOX, MP_BOX = fit(HP_BOX, held[0], "left"), fit(MP_BOX, held[0], "left")
-    check(held_state == moving_state, "the game's memory (statics, heap, overlays) is the same with and without the presenter")
-    n = min(len(held), len(moving))
-    check(n >= 40, f"both runs gave their images ({len(held)}, {len(moving)})")
-    h, w, _ = held[0].shape
-    mask = np.ones((h, w), bool)
-    mask[int(HP_BOX[1] * h):int(HP_BOX[3] * h), int(HP_BOX[0] * w):int(HP_BOX[2] * w)] = False
-    outside = sum(1 for a, b in zip(held[:n], moving[:n]) if (a[mask] != b[mask]).any())
-    check(outside == 0, f"outside the bar's box every image is the same in both runs ({outside} of {n} differ)")
-    (lo, hi), _ = moving_window(held[:n], HP_BOX)
+    moving, same_memory, state = play(out, args.card, args.hz, "drain")
+    HP_BOX, MP_BOX = fit(HP_BOX, moving[0], "left"), fit(MP_BOX, moving[0], "left")
+    check(same_memory, f"the game's memory is the same vsync by vsync at the game's rate (interpolation off) ({state.get('ticks')} vsyncs)")
+    n = len(moving)
+    check(n >= 40, f"the run gave its images ({n})")
+    (lo, hi), _ = moving_window(moving, HP_BOX)
     pairs = hi - lo + 1
     changes = sum(1 for i in range(lo, hi + 1) if (crop(moving[i], HP_BOX) != crop(moving[i - 1], HP_BOX)).any())
-    game = sum(1 for i in range(lo, hi + 1) if (crop(held[i], HP_BOX) != crop(held[i - 1], HP_BOX)).any())
-    print(f"  while the bar moves (images {lo}..{hi}): it changes on {changes} of {pairs} image pairs with the presenter, {game} without", flush=True)
-    check(changes >= 0.85 * pairs, "with the presenter the fill changes on most images while it moves (the display's rate)")
-    check(game <= 0.4 * pairs, "without it the fill changes only at the game's frames")
+    print(f"  while the bar moves (images {lo}..{hi}): it changes on {changes} of {pairs} image pairs", flush=True)
+    check(pairs >= 20 and changes >= 0.85 * pairs, "the fill changes on most images while it moves (the display's rate)")
 
     for scene in ("appear", "empty"):
-        held, _ = play(out, args.card, args.hz, 0, scene)
-        moving, _ = play(out, args.card, args.hz, 1, scene)
-        n = min(len(held), len(moving))
-        a = {crop(x, MP_BOX).tobytes() for x in held[:n]}
-        b = {crop(x, MP_BOX).tobytes() for x in moving[:n]}
-        print(f"  MP bar {scene}s: {len(a)} distinct pictures of it without the presenter, {len(b)} with", flush=True)
-        check(len(a) <= 3, f"MP bar {scene}s: the game's picture is a jump (at most nothing, full and the frame between)")
-        check(len(b) >= len(a) + 2, f"MP bar {scene}s: the presenter draws it at widths in between")
+        moving, same_memory, _ = play(out, args.card, args.hz, scene)
+        b = {crop(x, MP_BOX).tobytes() for x in moving}
+        print(f"  MP bar {scene}s: {len(b)} distinct pictures of it", flush=True)
+        # (the game's own picture is a jump: nothing, full and the frame between, at most three)
+        check(len(b) >= 5, f"MP bar {scene}s: drawn at widths in between nothing and full (at least two besides the game's three)")
+        check(same_memory, f"MP bar {scene}s: the game's memory is the same at the game's rate")
 
-    off, off_state = play(out, args.card, args.hz, 0, "drain", interp=False)
-    on, on_state = play(out, args.card, args.hz, 1, "drain", interp=False)
-    m = min(len(off), len(on))
-    whole = sum(1 for a, b in zip(off[:m], on[:m]) if (a != b).any())
-    check(m >= 40 and whole == 0, f"interpolation off: every whole image is the same with interp_ui 1 and 0 ({whole} of {m} differ)")
-    check(off_state == on_state, "interpolation off: the game's memory is the same too")
     print("FAIL" if failures else "PASS", flush=True)
     return 1 if failures else 0
 

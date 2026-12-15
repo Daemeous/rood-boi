@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Measure MISS squash and combat-word entry on a simulated 144 Hz display."""
+"""Measure MISS squash and combat-word entry on a simulated 144 Hz display: the word moves on (nearly) every image pair, and the
+game's memory is the same vsync by vsync when the scene is played again at the game's rate (interpolation off)."""
 import argparse
 import os
 import pathlib
@@ -12,28 +13,20 @@ from damage_present_smoke import CASES, HZ, PS, ROOT, state_masks
 from classic_parity import spawn_word
 
 
-def set_layer(g, key, enabled):
-    setting = f"{key} {enabled}"
-    if g.call("settings", apply=setting, get=key)["line"] != setting:
-        raise RuntimeError(f"could not set {setting}")
-
-
 BURST_IMAGES = 184
 BATTLE_HZ = 30
 MOTION_PAIRS = round(3 * HZ / BATTLE_HZ)
 
 
-def play(out, card, aspect, thread, enabled, scene, key, prepare, measure):
+def play(out, card, aspect, thread, scene, prepare, measure):
     os.environ["ROOD_WINDOW"] = CASES[aspect]
     os.environ["ROOD_RENDER_THREAD"] = str(thread)
-    tag = f"{scene}-{aspect.replace(':', 'x')}-thread{thread}-{enabled}"
-    settings = f"view_aspect {aspect}\nrender_thread {thread}\n{key} {enabled}\n"
+    tag = f"{scene}-{aspect.replace(':', 'x')}-thread{thread}"
+    settings = f"view_aspect {aspect}\nrender_thread {thread}\n"
     run = PS.Run(out, card, HZ, True, settings=settings, tag=tag)
     try:
         g = run.g
         g.run(120)
-        if g.call("settings", get=key)["line"] != f"{key} {enabled}":
-            raise RuntimeError(f"wrong startup value for {key}")
         worker = g.call("render_thread")
         if worker["mode"] != thread or worker["active"] != (thread != 0):
             raise RuntimeError(f"expected render_thread {thread}, got {worker}")
@@ -46,18 +39,9 @@ def play(out, card, aspect, thread, enabled, scene, key, prepare, measure):
         if len(frames) != BURST_IMAGES:
             raise RuntimeError(f"incomplete {scene} burst ({len(frames)} images)")
         motion = measure(frames, run.dir)
-        state = None
-        if enabled:
-            g.rewind()
-            g.digest("record", ticks=400, masks=state_masks(g))
-            prepare(g)
-            g.digest("stop")
-            g.rewind()
-            set_layer(g, key, 0)
-            g.digest("compare")
-            prepare(g)
-            state = g.digest("stop")
-        return motion, (frames[0], frames[-1]), state
+        # The game's memory, vsync by vsync, is the same when the scene is played again at the game's rate (interpolation off).
+        same_memory, state = PS.memory_at_game_rate(g, lambda: prepare(g), masks=state_masks(g), ticks=400)
+        return motion, same_memory, state
     finally:
         run.close()
 
@@ -102,7 +86,7 @@ def motion(frames, directory, miss):
     return {"entry": (sum(np.count_nonzero(a != b) >= minimum for a, b in zip(active, active[1:])), len(active) - 1)}
 
 
-def matrix(args, scenes, key, pairs):
+def matrix(args, scenes, pairs):
     if not args.card.is_file():
         print("SKIP: no test card")
         return 77
@@ -111,25 +95,18 @@ def matrix(args, scenes, key, pairs):
     for scene, prepare_scene, measure in scenes:
         for aspect in args.aspect or CASES:
             for thread in threads:
-                params = args.out.resolve(), args.card, aspect, thread
-                on, pictures_on, state = play(*params, 1, scene, key, prepare_scene, measure)
-                off, pictures_off, _ = play(*params, 0, scene, key, prepare_scene, measure)
-                same_pictures = all(np.array_equal(a, b) for a, b in zip(pictures_on, pictures_off))
-                same_memory = state["error"] == 0 and state["first_tick"] == -1 and state["ticks"] == state["recorded"] > 0
+                on, same_memory, state = play(args.out.resolve(), args.card, aspect, thread, scene, prepare_scene, measure)
                 if not same_memory:
                     print(f"  state digest {state}", flush=True)
-                if on.keys() != off.keys() or not on:
-                    raise RuntimeError(f"incomplete measurements for {scene}: {on.keys()} vs {off.keys()}")
-                for element in on:
-                    a, b = on[element], off[element]
-                    duty_on, duty_off = (n / max(total, 1) for n, total in (a, b))
-                    passed = (a[1] == b[1] == pairs and duty_on >= 0.9 and 0 < duty_off <= 0.6
-                              and same_pictures and same_memory)
+                if not on:
+                    raise RuntimeError(f"no measurements for {scene}")
+                for element, (moved, total) in on.items():
+                    duty = moved / max(total, 1)
+                    passed = total == pairs and duty >= 0.9 and same_memory
                     ok &= passed
                     print(f"{'PASS' if passed else 'FAIL'}: {scene} {element}, {aspect}, render_thread {thread}, "
-                          f"on {a[0]}/{a[1]} ({duty_on:.3f}, {duty_on * HZ:.1f}/s), "
-                          f"off {b[0]}/{b[1]} ({duty_off:.3f}, {duty_off * HZ:.1f}/s), "
-                          f"endpoint pictures equal {same_pictures}, game memory equal {same_memory} ({state['ticks']} vsyncs)", flush=True)
+                          f"moves on {moved}/{total} image pairs ({duty:.3f}, {duty * HZ:.1f}/s, at least 0.9), "
+                          f"game memory the same at the game's rate {same_memory} ({state.get('ticks')} vsyncs)", flush=True)
     return 0 if ok else 1
 
 
@@ -149,7 +126,7 @@ def main():
     scenes = [(name, lambda g, miss=miss: prepare(g, miss),
                lambda frames, directory, miss=miss: motion(frames, directory, miss))
               for name, miss in (("miss", True), ("combat-word", False)) if not args.scene or name in args.scene]
-    return matrix(args, scenes, "interp_ui_actor_word", MOTION_PAIRS)
+    return matrix(args, scenes, MOTION_PAIRS)
 
 
 if __name__ == "__main__":

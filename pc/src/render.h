@@ -277,16 +277,11 @@ void render_list_order(uint32_t list, const uint32_t* order, int count);
  * (`shift`: the unwrapped motion since the previous game frame; 0 snaps),
  * texels past the effect's window (`base` + `size` texels on each axis,
  * size 0: none) wrapping back by `period` texels, as the game's scroll
- * wraps. Smooth scrolls (pc_interp_uv 2) draw offset + lead - (1 - t) *
- * smooth instead: `lead` is how far the effect's tick counter is towards
- * its next step (in texels), `smooth` the motion of offset + lead since the
- * previous game frame, so an effect stepping every few game frames moves
- * at a constant speed. Copied; replaces an earlier table. */
+ * wraps; every game frame is exact. Copied; replaces an earlier table. */
 #define RENDER_MAX_UV_EFFECTS 64
 typedef struct {
     int16_t offset[2];
     float shift[2];
-    float lead[2], smooth[2];
     uint8_t base[2];
     uint16_t size[2], period[2];
 } render_uv_effect;
@@ -299,12 +294,6 @@ typedef struct {
     int16_t period_y; /* circular strips wrap at this height; 0 for a moving window */
 } render_texture_motion;
 void render_list_texture_motion(uint32_t list, const render_texture_motion* parts, int count);
-/* Animated materials under frame interpolation: 0 the UV offsets step with
- * the game's frames; 1 (default) drawn partway between game frames, every
- * game frame exact; 2 smooth: a constant speed through the frames an
- * effect holds between steps (game frames are then exact only where the
- * effect steps; off without frame interpolation). */
-extern int pc_interp_uv;
 /* Whether list `id` uses the object rules (1), the room's (0), is a layered
  * room block (2), an effects list (3), or is gone (-1). */
 int render_list_objects(uint32_t list);
@@ -379,15 +368,9 @@ const render_polygon* render_emit_polygon(void);
 int render_emit_polygon_index(void);
 
 /* Blend two palettes of one model (bones each) at t as frame interpolation
- * does (pc_interp_skeleton: rotations through the skeleton found in them;
- * else linear). */
+ * does (rotations through the skeleton found in them). */
 void render_blend_palette(const render_transform* was, const render_transform* now, int bones, float t,
     render_transform* out);
-/* Frame interpolation switches: rotations through the skeleton (1, default)
- * or linear matrix blending (0); poses held for 1-3 game frames between
- * changes (an animation keyed below the game's frame rate) spread over the
- * whole hold (1, default; actor_native.c) or stepped (0). */
-extern int pc_interp_skeleton, pc_interp_holds;
 
 /* ---- animation trace (RPC anim_trace) ----
  * For the next `count` presented images, every object instance of the lists

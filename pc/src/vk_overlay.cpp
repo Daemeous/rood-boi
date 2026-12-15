@@ -253,7 +253,7 @@ float ui_scroll_position;
 bool ui_scroll_active;
 Motion full_motion; /* the full build's */
 
-/* The modern menus at the display's rate (interp_ui_modern, dev_overlay.cpp pc_overlay_build): after the full build the game thread
+/* The modern menus at the display's rate (dev_overlay.cpp pc_overlay_build): after the full build the game thread
  * draws the menus again (pc_ui_draw_phase) k / phase_count of a game field on, k = 1 .. phase_count - 1, visual only; each of those
  * pictures takes the place of the menus' list (snapshot list phase_slot) for the images nearest its time. */
 struct Phase {
@@ -314,6 +314,7 @@ void uidraw::vk_scroll_vertices(const ScrollSnapshot& scroll)
 
 extern "C" double pc_window_ui_present_delta(void) __attribute__((weak));
 
+/* The fades' levels move on by the image's time toward `motion`'s targets; then its ranges are painted. */
 static void ui_apply_motion(const Motion& motion)
 {
     using Clock = std::chrono::steady_clock;
@@ -426,7 +427,7 @@ extern "C" void pc_vk_overlay_snapshot(void)
     snapshot_ready = true;
 }
 
-/* After the full snapshot (interp_ui_modern): `count` pictures a field, the menus' list `menus` among the snapshot's (none: only the
+/* After the full snapshot: `count` pictures a field, the menus' list `menus` among the snapshot's (none: only the
  * full build's picture). */
 extern "C" void pc_vk_overlay_phases_begin(const void* menus, int count)
 {
@@ -469,6 +470,7 @@ extern "C" void pc_vk_overlay_snapshot_phase(const void* menus, int k)
 }
 
 extern "C" float pc_frame_phase(void) __attribute__((weak)); /* present_header.c: the phase of the image being drawn */
+extern "C" float pc_window_ui_pinned_phase(void) __attribute__((weak)); /* boot_window.c: pinned, the image's own phase (-1 not) */
 
 /* The UI built for this present (pc_vk_overlay_snapshot), inside a rendering scope on the window image. */
 extern "C" void pc_vk_overlay_render(VkCommandBuffer cmd)
@@ -477,13 +479,17 @@ extern "C" void pc_vk_overlay_render(VkCommandBuffer cmd)
         return;
     ImDrawData* data = &snapshot;
     /* The menus' picture nearest this image's time (k / phase_count of the field: the full build's is 0). */
-    Phase* phase = nullptr;
-    if (phase_used > 0 && phase_slot >= 0 && phase_slot < data->CmdLists.Size) {
-        float at = pc_frame_phase ? pc_frame_phase() : 0.0f;
+    auto nearest = [](float at) -> Phase* {
         int k = (int)std::lround(at * (float)phase_count);
         k = k < 0 ? 0 : k > phase_used ? phase_used : k;
-        if (k > 0 && phases[k - 1].list)
-            phase = &phases[k - 1];
+        return k > 0 && phases[k - 1].list ? &phases[k - 1] : nullptr;
+    };
+    Phase* phase = nullptr;
+    if (phase_used > 0 && phase_slot >= 0 && phase_slot < data->CmdLists.Size) {
+        /* (pinned to a game frame's tick, the game's picture is at phase 0; the menus keep the image's own phase, their step the only clock
+         * where no game frame is due: inside a frame's interval the presenter holds the tick's whole picture, vk_present.c) */
+        const float pinned = pc_window_ui_pinned_phase ? pc_window_ui_pinned_phase() : -1.0f;
+        phase = nearest(pinned >= 0 ? pinned : pc_frame_phase ? pc_frame_phase() : 0.0f);
     }
     if (phase) {
         ImDrawList* full = data->CmdLists[phase_slot];

@@ -52,7 +52,6 @@ extern char** environ;
 
 extern "C" {
 extern int pc_hw_interpolate __attribute__((weak));
-extern int pc_interp_holds __attribute__((weak)); /* actor_native.c: a held pose's next change is spread over the hold */
 int pc_studio_hide_bodies;
 void pc_hw_detail_view(int on) __attribute__((weak));
 void pc_settings_env_override(const char* key) __attribute__((weak));
@@ -630,7 +629,7 @@ std::string scene_message;
 int scene_slot = -1, scene_animation = -1, scene_animation_frames;
 unsigned scenes;      // renders that built a scene
 // What entering changed that is not in the guest's memory (given back on leaving).
-int saved_fog_global, saved_occlusion, saved_interpolate, saved_holds;
+int saved_fog_global, saved_occlusion, saved_interpolate;
 bool looks_applied;
 
 // The model a SHP's textures belong to (its texture block holds just that model's number), or -1: the file's own
@@ -1134,10 +1133,8 @@ void apply_look()
     // the floor about the model's feet
     const Json* occlusion = look->get("occlusion");
     pc_occlusion = occlusion && occlusion->type == Json::Bool && occlusion->boolean ? saved_occlusion : PC_OCCLUSION_OFF;
-    if (&pc_interp_holds)
-        pc_interp_holds = 0; // (nor a pose eased in over the renders that held the one before)
     if (&pc_hw_interpolate)
-        pc_hw_interpolate = 0; // a render is a picture of its own: not a blend with the one before (a turned model would smear)
+        pc_hw_interpolate = 0; // a render is a picture of its own: not a blend with the one before (a turned model would smear), nor a pose eased in over the renders that held the one before
     looks_applied = true;
 }
 void remove_look()
@@ -1151,8 +1148,6 @@ void remove_look()
     pc_room_look_clear();
     pc_fog_global = saved_fog_global;
     pc_occlusion = saved_occlusion;
-    if (&pc_interp_holds)
-        pc_interp_holds = saved_holds;
     if (&pc_hw_interpolate)
         pc_hw_interpolate = saved_interpolate;
     looks_applied = false;
@@ -1710,7 +1705,6 @@ std::string enter()
     saved_fog_global = pc_fog_global;
     saved_occlusion = pc_occlusion;
     saved_interpolate = &pc_hw_interpolate ? pc_hw_interpolate : 0;
-    saved_holds = &pc_interp_holds ? pc_interp_holds : 1;
     if (pc_photo_pause(OWNER, why, sizeof why))
         return why;
     if (pc_photo_camera_begin(OWNER, why, sizeof why)) {

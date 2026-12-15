@@ -238,15 +238,9 @@
  *                                1 bilinear, 2 supersample), aspect (0 native,
  *                                1 stretch, 2 integer) and the flags
  *                                widescreen, perspective, show_depth,
- *                                subpixel, interpolate, interp_skeleton
- *                                (characters' in-betweens: rotations slerped
- *                                through the skeleton, else linear),
- *                                interp_uv (room texture scrolls: 0 step,
- *                                1 drawn partway between game frames, 2
- *                                smooth through the frames they hold),
- *                                interp_holds (poses the game holds for 1-3
- *                                frames between changes blended across the
- *                                hold), present_rate (images per vsync, 0-8, 0 the display's refresh:
+ *                                subpixel, interpolate, pin_tick (every image the game frame's own picture, drawn as at its
+ *                                tick: a test's reference; the reply's arrivals: the vsyncs the two newest game frames
+ *                                arrived at), present_rate (images per vsync, 0-8, 0 the display's refresh:
  *                                in-betweens at fractions of a vsync), aa (FXAA),
  *                                texture_filter, ui_upscale ("nearest" | "mmpx"),
  *                                ui_subpixel, ui_text ("original" | "font"),
@@ -583,9 +577,7 @@ extern int pc_post_rpc(const char*, char*, int) __attribute__((weak));
 extern float pc_normal_smoothing __attribute__((weak));
 extern int pc_hw_subpixel __attribute__((weak));
 extern int pc_hw_interpolate __attribute__((weak));
-extern int pc_interp_skeleton __attribute__((weak));
-extern int pc_interp_holds __attribute__((weak));
-extern int pc_interp_uv __attribute__((weak));
+extern int pc_hw_pin_tick __attribute__((weak)); /* gpu_hw.c: every image the game frame's own picture (a test's reference) */
 extern int pc_drop_shadow_mode __attribute__((weak));
 extern int pc_editor_hide_masks __attribute__((weak)), pc_editor_game_cutaway __attribute__((weak));
 extern int pc_editor_cutaway __attribute__((weak));
@@ -2468,18 +2460,10 @@ static void handle_method(int fd, const char* request)
             pc_hw_subpixel = flag;
         if (params && bool_value(member(params, "interpolate"), &flag) && &pc_hw_interpolate)
             pc_hw_interpolate = flag;
-        if (params && bool_value(member(params, "interp_skeleton"), &flag) && &pc_interp_skeleton)
-            pc_interp_skeleton = flag;
-        if (params && bool_value(member(params, "interp_holds"), &flag) && &pc_interp_holds)
-            pc_interp_holds = flag;
+        if (params && bool_value(member(params, "pin_tick"), &flag) && &pc_hw_pin_tick)
+            pc_hw_pin_tick = flag;
         if (params && bool_value(member(params, "uv_effects"), &flag))
             pc_uv_effects_enabled = flag;
-        if (params && &pc_interp_uv) {
-            if (bool_value(member(params, "interp_uv"), &flag))
-                pc_interp_uv = flag;
-            else if (number_value(member(params, "interp_uv"), &n) && n >= 0 && n <= 2)
-                pc_interp_uv = (int)n;
-        }
         /* aa: true/false (FXAA/off, as before) or "msaa4+smaa" ... (antialias.h). */
         if (params && bool_value(member(params, "aa"), &flag) && &pc_gl_aa) {
             pc_gl_aa = flag ? 1 : 0;
@@ -2956,6 +2940,12 @@ static void handle_method(int fd, const char* request)
                         pc_aa_msaa_active ? pc_aa_msaa_active() : 0, pc_aa_msaa_max ? pc_aa_msaa_max() : 0, &pc_hw_scale_setting ? pc_hw_scale_setting : 0,
                         &pc_hw_scale_x ? pc_hw_scale_x : 0)
                 - 1;
+        extern void pc_hw_arrivals(unsigned*) __attribute__((weak));
+        if (pc_hw_arrivals && used < (int)sizeof result - 64) {
+            unsigned at[2];
+            pc_hw_arrivals(at);
+            used += snprintf(result + used - 1, sizeof result - used + 1, ",\"arrivals\":[%u,%u]}", at[0], at[1]) - 1;
+        }
         for (int k = 0; k < editor_count && used < (int)sizeof result - 64; k++)
             used += editor_keys[k].flag
                 ? snprintf(result + used - 1, sizeof result - used + 1, ",\"%s\":%d}", editor_keys[k].name,
@@ -3973,8 +3963,8 @@ static void handle_method(int fd, const char* request)
         extern int pc_rt_uv_updates __attribute__((weak));
         extern int pc_scene_uv_serial(void) __attribute__((weak));
         int used = snprintf(result, sizeof result,
-            "{\"enabled\":%d,\"interp_uv\":%d,\"scene_uv_serial\":%d,\"rt_uv_updates\":%d,\"drawn\":[",
-            pc_uv_effects_enabled, &pc_interp_uv ? pc_interp_uv : 0, pc_scene_uv_serial ? pc_scene_uv_serial() : 0,
+            "{\"enabled\":%d,\"scene_uv_serial\":%d,\"rt_uv_updates\":%d,\"drawn\":[",
+            pc_uv_effects_enabled, pc_scene_uv_serial ? pc_scene_uv_serial() : 0,
             &pc_rt_uv_updates ? pc_rt_uv_updates : 0);
         /* the first effect's offsets as drawn (frame interpolation) since the last call */
         extern int render_uv_trace(float (*)[4], int) __attribute__((weak));

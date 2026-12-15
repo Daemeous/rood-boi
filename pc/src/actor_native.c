@@ -530,7 +530,7 @@ typedef struct {
     render_mesh mesh;
     unsigned topology;
     render_transform palette[RENDER_MAX_BONES];
-    /* Held poses (pc_interp_holds): the segment being blended (from `from`
+    /* Held poses: the segment being blended (from `from`
      * to `palette` over `frames` game frames, `k` of them shown so far),
      * the frames the pose has been held since it last changed, the hold
      * before that change (1-3, else 0) and how many changes in a row came
@@ -551,8 +551,9 @@ static int record_count;
  * hold + 1 game frames (the shorter of the last two holds; one frame of
  * extra lag for those slow motions, none for anything that changes every
  * frame). A change that comes sooner starts from the pose shown at that
- * moment (no snap). */
-int pc_interp_holds = 1;
+ * moment (no snap). Part of frame interpolation: without it (a studio
+ * render, a still) each game frame shows its own pose. */
+extern int pc_hw_interpolate __attribute__((weak));
 /* Unchanged: the same matrices from the game (only float noise; a moving
  * camera's fixed-point rounding already counts as a change). */
 static int palettes_equal(const render_transform* a, const render_transform* b, int bones)
@@ -599,7 +600,7 @@ static void hold_segment(palette_record* rec, const render_transform* palette, i
     int shorter = hold && rec->last_hold && rec->last_hold < hold ? rec->last_hold : hold;
     rec->last_hold = hold;
     rec->held = 0;
-    rec->frames = pc_interp_holds && rec->streak >= 2 ? shorter + 1 : 1;
+    rec->frames = &pc_hw_interpolate && pc_hw_interpolate && rec->streak >= 2 ? shorter + 1 : 1;
     rec->k = 0;
     memcpy(rec->from, from, (size_t)bones * sizeof *from);
     if (rec->frames > 1) {

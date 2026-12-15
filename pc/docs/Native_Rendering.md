@@ -256,9 +256,7 @@ animated materials (`room_effects.c`):
   (`render_list_uv_effects`: offset, motion since the previous frame, the scroll's window and wrap period). The
   shaders add the offset per vertex with the bytes' wrap, so game frames are exact and the game's own state
   drives everything (timing, pauses, save/load). Nothing is re-uploaded.
-- Frame interpolation (`interp_uv`, settings key and RPC `graphics`; the overlay's "Texture scrolls"): 0 steps
-  with the game; 1 (default) draws in between game frames at `offset - (1 - t) * motion`; 2 smooth adds how far
-  the effect's tick counter is towards its next step (`lead`), a constant speed.
+- Frame interpolation draws in between game frames at `offset - (1 - t) * motion`; every game frame is exact.
 - Ray tracing: `scene_capture.c` keeps the animated triangles' UVs as drawn (`pc_scene_uv_refresh`,
   `pc_scene_uv_serial`); the path tracer rewrites those triangles' UV words in its triangle records
   (`vk_rt.inc` `vrt_room_uvs`), so hits, glows and cut-out tests read the current texels.
@@ -554,8 +552,7 @@ false positives and negatives, bone shrink mid-blend, unmatched instances and at
 
 **Blending:**
 
-- *Skeleton blending* (`pc_interp_skeleton`, RPC/settings `interp_skeleton`, overlay "Rotation-aware character
-  in-betweens", default on): each bone's rotation (its matrix with column scales divided out) is slerped
+- *Skeleton blending*: each bone's rotation (its matrix with column scales divided out) is slerped
   relative to its parent's, the rest of the matrix lerped, and each joint carried by its blended parent, so
   limbs swing on arcs at full length (linear matrix blending shrinks fast rotations by up to a third). The
   hierarchy is found in the data (the earlier bone in whose frame a bone's offset stays the same in both
@@ -563,8 +560,8 @@ false positives and negatives, bone shrink mid-blend, unmatched instances and at
   stays exactly as it was. A model's root carried by another model's bone (a weapon or shield in a hand) is
   blended through that bone's blended transform. Lists other than object lists (particles) blend each entry
   on its own.
-- *Held poses* (`actor_native.c` `hold_segment`, `pc_interp_holds`, `interp_holds`, "Smooth held poses",
-  default on): a pose identical to the frame before is a hold. After two changes in a row that came after
+- *Held poses* (`actor_native.c` `hold_segment`; part of frame interpolation, so a still or a studio render
+  shows each game frame's own pose): a pose identical to the frame before is a hold. After two changes in a row that came after
   holds of 1-3 frames, a change is blended from the pose shown at its arrival to the new one over (the shorter
   of the last two holds + 1) game frames (`render_instance.blend_offset/scale`). A change that comes sooner
   starts from the pose shown at that moment, so nothing snaps; anything that changes every frame is
@@ -573,7 +570,7 @@ false positives and negatives, bone shrink mid-blend, unmatched instances and at
   "Images per vsync", default 1): the game presents again at k/n of the vsync with `pc_present_phase` added to
   the replay's t.
 
-What still steps: the room's discrete changes (cutaway walls), texture animation without `interp_uv`, vertex
+What still steps: the room's discrete changes (cutaway walls), vertex
 morphs (SEQ opcodes 36-39 swap vertex data, not palettes) and particles on fixed layers.
 
 An exact in-between pose instead of the slerp would evaluate the animation at fractional ticks natively: keep
