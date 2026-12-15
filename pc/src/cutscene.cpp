@@ -1075,10 +1075,19 @@ const std::string& opcode_name(int op)
     if (!opcodes_loaded) {
         opcodes_loaded = true;
         prefab::Json j;
-        if (prefab::json_parse(read_file("pc/assets/cutscenes/opcodes.json").c_str(), j))
+        if (prefab::json_parse(read_file("pc/assets/cutscenes/opcodes.json").c_str(), j)) {
             if (const prefab::Json* ops = j.get("opcodes"))
                 for (const auto& kv : ops->members)
                     opcode_names[(int)strtol(kv.first.c_str(), nullptr, 16)] = kv.second.string;
+            /* Where the decompilation's handler is still an address, show VS-NativePort's name for the opcode. */
+            if (const prefab::Json* native = j.get("native"))
+                for (const auto& kv : native->members) {
+                    std::string& ours = opcode_names[(int)strtol(kv.first.c_str(), nullptr, 16)];
+                    const prefab::Json* name = kv.second.get("name");
+                    if (name && (ours.empty() || ours.rfind("func_", 0) == 0))
+                        ours = name->string;
+                }
+        }
     }
     auto it = opcode_names.find(op);
     return it == opcode_names.end() ? none : it->second;

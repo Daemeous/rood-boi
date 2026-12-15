@@ -20,7 +20,7 @@ repros, RPC), `pc/src/cutscene_panel.cpp` (the window),
 the game's frame loop (`game/battle/battle_exec.zig`) and `vs_main_playSfx`. Data:
 `pc/assets/cutscenes/story.json` (the story's scenes),
 `pc/assets/cutscenes/catalog.json` (the player's recipes),
-`pc/assets/cutscenes/opcodes.json` (opcode names). Tools:
+`pc/assets/cutscenes/opcodes.json` (opcode names; `native` holds VS-NativePort's, shown where ours is still a `func_` address). Tools:
 `pc/tools/story_scan.py`, `pc/tools/story_verify.py`,
 `pc/tools/cutscene_scan.py`, `pc/tools/cutscene_opcodes.py`. Tests:
 `pc/tests/cutscene_viewer_smoke.py`, `pc/tests/cutscene_player_smoke.py`,
