@@ -646,6 +646,9 @@ def suites(args, mode="egl"):
             Suite("material_relief_smoke", [PY, str(TESTS / "material_relief_smoke.py"), "--card", str(args.save)], 300,
                   note="the relief fades to flat where the texture is stretched: the Keep's arch side smooth, the broad "
                        "faces unchanged and still bumped; the limits are tunables"),
+            Suite("relief_shade_steps_smoke", [PY, str(TESTS / "relief_shade_steps_smoke.py"), "--card", str(args.save)], 300,
+                  note="the baked light's tilt under the relief (9/4's wall as rough stone) is smooth: no steps along the light's contours "
+                       "from a shade target of too few bits"),
             Suite("material_height_paint_smoke", [PY, str(TESTS / "material_height_paint_smoke.py"), "--card", str(args.save)], 300,
                   note="a painted height map (RPC material map_set, what the Aseprite Height layer sends) shades as the baked one does: "
                        "a flat one is the estimate's picture, painted_texture_relief 0 makes it the whole relief, a ramp painted equals the "
@@ -1083,6 +1086,10 @@ def suites(args, mode="egl"):
         *([Suite("door_black_smoke", [PY, str(TESTS / "door_black_smoke.py"), "--card", str(args.save)], 900,
                  note="A door's black (simulated 144 and 90 Hz displays, every presented image of the warp): once the picture is black the room left behind "
                       "does not come back for single images (the fade of a picture the target keeps is a level of it, not a step), and the new room is lit at the end")]
+          if args.save.exists() and args.arch == "64" else []),
+        *([Suite("cutscene_entry_black_smoke", [PY, str(TESTS / "cutscene_entry_black_smoke.py"), "--card", str(args.save)], 900,
+                 note="A room whose cutscene starts on entry (the Wine Cellar's 9/4, simulated 144 and 60 Hz displays, every presented image): "
+                      "the load's black holds until the wipe reveals the room; the picture before the camera cut is never shown under a lower fade")]
           if args.save.exists() and args.arch == "64" else []),
         *([Suite("actor_word_present_smoke", [PY, str(TESTS / "actor_word_present_smoke.py"), "--card", str(args.save)], 1200,
                  note="Native MISS squash and combat-word slide at 144 Hz: the word moves on nearly every image; the game's memory is "

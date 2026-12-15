@@ -79,6 +79,11 @@ void vk_hw_linear_cover(const int* rect);
 #define VK_TARGET_FORMAT VK_FORMAT_R8G8B8A8_UNORM
 /* The material target (material_pack.glsl: packed 16-bit words). */
 #define VK_MATERIAL_FORMAT VK_FORMAT_R16G16B16A16_UNORM
+/* The shade target (the vertex light the native draw interpolates): 16 bits a channel, as the material's. Its
+ * changes between neighbours are the baked light's direction under the relief (scaled.frag relief_gradients):
+ * in 8 bits a slow change came in steps of 1/255, and the gradient taken over a footprint jumped at each step's
+ * line, streaks along the light's contours across a lit wall. */
+#define VK_SHADE_FORMAT VK_FORMAT_R16G16B16A16_UNORM
 
 /* The attachments a token names (live, replay, object, object replay). */
 const vk_attachments* vk_hw_attachments(unsigned token);

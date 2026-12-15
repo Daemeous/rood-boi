@@ -120,7 +120,7 @@ static int make_target_attachments(vk_target* t)
                             | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     return vk_image_create(&t->normal, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
         && vk_image_create(&t->albedo, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
-        && vk_image_create(&t->shade, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
+        && vk_image_create(&t->shade, vk_hw.width, vk_hw.height, VK_SHADE_FORMAT, color)
         && vk_image_create(&t->material, vk_hw.width, vk_hw.height, VK_MATERIAL_FORMAT, color)
         && vk_image_create(&t->depth, vk_hw.width, vk_hw.height, vk.depth_format, depth);
 }
@@ -244,7 +244,7 @@ static VkPipeline target_pipeline_ms(VkShaderModule vs, VkShaderModule fs, VkPip
     const VkVertexInputBindingDescription* binding, const VkVertexInputAttributeDescription* attributes, int count,
     VkPrimitiveTopology topology, int blend, unsigned masks, int samples, int centre, int sample_shading)
 {
-    const VkFormat formats[5] = { vk_hw_color_format(), VK_TARGET_FORMAT, VK_TARGET_FORMAT, VK_TARGET_FORMAT,
+    const VkFormat formats[5] = { vk_hw_color_format(), VK_TARGET_FORMAT, VK_TARGET_FORMAT, VK_SHADE_FORMAT,
         VK_MATERIAL_FORMAT };
     vk_pipeline_desc d = { .vertex = vs,
         .fragment = fs,
@@ -1838,7 +1838,7 @@ int pc_vk_hw_ms_make(int samples, int width, int height)
     if (!vk_image_create_ms(&t->color, width, height, vk_hw_color_format(), color | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, samples)
         || !vk_image_create_ms(&t->normal, width, height, VK_TARGET_FORMAT, color, samples)
         || !vk_image_create_ms(&t->albedo, width, height, VK_TARGET_FORMAT, color, samples)
-        || !vk_image_create_ms(&t->shade, width, height, VK_TARGET_FORMAT, color, samples)
+        || !vk_image_create_ms(&t->shade, width, height, VK_SHADE_FORMAT, color, samples)
         || !vk_image_create_ms(&t->material, width, height, VK_MATERIAL_FORMAT, color, samples)
         || !vk_image_create_ms(&t->depth, width, height, vk.depth_format, depth, samples)
         || !vk_image_create_ms(&vk_hw.ms_room, width, height, vk.depth_format, depth, samples)

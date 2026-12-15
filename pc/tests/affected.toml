@@ -892,3 +892,12 @@ suites = ["gauge_native_present_smoke"]
 [[rule]]
 paths = ["pc/src/boot_runtime.c"]
 suites = ["out_unwritable_smoke"]
+
+# A camera cut under a fade (gpu_hw.c hw_target: the picture shown between two recordings) and the shade target's precision (vk_hw.h).
+[[rule]]
+paths = ["pc/src/gpu_hw.c", "pc/tests/cutscene_entry_black_smoke.py"]
+suites = ["cutscene_entry_black_smoke", "door_black_smoke"]
+
+[[rule]]
+paths = ["pc/src/vk_hw.*", "pc/src/vk_render.inc", "pc/shaders/vulkan/scaled.frag", "pc/tests/relief_shade_steps_smoke.py"]
+suites = ["relief_shade_steps_smoke", "material_relief_smoke"]

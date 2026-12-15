@@ -267,7 +267,7 @@ static int vk_native_pipelines(int set, int samples)
         { 7, 0, VK_FORMAT_R16_UINT, offsetof(mesh_vertex, emissive_scope) },
         { 8, 0, VK_FORMAT_R16_UINT, offsetof(mesh_vertex, variant) },
     };
-    const VkFormat formats[5] = { vk_hw_color_format(), VK_TARGET_FORMAT, VK_TARGET_FORMAT, VK_TARGET_FORMAT,
+    const VkFormat formats[5] = { vk_hw_color_format(), VK_TARGET_FORMAT, VK_TARGET_FORMAT, VK_SHADE_FORMAT,
         VK_MATERIAL_FORMAT };
     vk_pipeline_desc d = { .vertex = vs,
         .geometry = gs,

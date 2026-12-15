@@ -8125,6 +8125,31 @@ void pc_hw_skip_present_now(unsigned vsync)
     ms_end(); /* MSAA: the frame complete in the target */
     close_frame(vsync);
 }
+/* Where frame B is in the target against the displayed area (A's, while the game shows it): 0 drawn into the displayed area itself, 1 into the
+ * other buffer, `shift` from the displayed area to it (the room list's drawing area in each, else their largest draws), -1 not known. */
+static int recording_area_shift(const recording* a, const recording* b, int shift[2])
+{
+    static const int everywhere[4] = { -4096, -4096, 8192, 8192 };
+    int overlap;
+    shift[0] = shift[1] = 0;
+    recording_op(b, display_rect, 0, &overlap);
+    if (overlap)
+        return 0;
+    const recorded_op* a_area = recording_op(a, display_rect, 1, &overlap);
+    const recorded_op* b_area = recording_op(b, everywhere, 1, &overlap);
+    if (!a_area || !b_area) {
+        a_area = recording_op(a, display_rect, 0, &overlap);
+        b_area = recording_op(b, everywhere, 0, &overlap);
+    }
+    if (!a_area || !b_area)
+        return -1;
+    const int dx = b_area->clip[0] - a_area->clip[0], dy = b_area->clip[1] - a_area->clip[1];
+    if (display_rect[0] + dx < 0 || display_rect[1] + dy < 0
+        || display_rect[0] + dx + display_rect[2] > 1024 || display_rect[1] + dy + display_rect[3] > 512)
+        return -1;
+    shift[0] = dx, shift[1] = dy;
+    return 1;
+}
 static GLuint hw_target(void)
 {
     fade_image_on = 0;
@@ -8181,9 +8206,20 @@ static GLuint hw_target(void)
     if (image_fades)
         image_fade_time = pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval);
     /* A published fade that goes on across two frames the picture cannot be replayed between (a camera cut: the menu's close, a new room): the
-     * fade's level alone is the line between the two frames' published levels (a fade that starts there, A without one, shows the new picture as drawn). */
+     * fade's level alone is the line between the two frames' published levels (a fade that starts there, A without one, shows the new picture as drawn).
+     * The line runs toward B's level, so the picture under it is B's: drawn into the buffer that is not on screen, the displayed one still holds A's,
+     * which the game kept under A's level (its fade is a layer here, not drawn into it: a room left behind, an actor drawn over a freed room while it
+     * loaded) and which a lower level would show. Where B's area is not known, A's picture keeps A's level. */
     if (image_fades && !matching && a->fade != 0) {
-        fade_image = pc_screen_fade_level(a->fade, b->fade, image_fade_time), fade_image_on = 1;
+        int shift[2];
+        const int where = recording_area_shift(a, b, shift);
+        if (where < 0)
+            fade_image = a->fade;
+        else {
+            shown_rect[0] += shift[0], shown_rect[1] += shift[1];
+            fade_image = pc_screen_fade_level(a->fade, b->fade, image_fade_time);
+        }
+        fade_image_on = 1;
         return target_texture;
     }
     if (!pc_hw_draw_interpolate || !matching || interval < shortest || interval > 8 || cut
@@ -8195,26 +8231,10 @@ static GLuint hw_target(void)
      * vsyncs after that show B's area of the replay target blended from A
      * toward B (the game shows B next: no latency added). Drawn into the
      * displayed buffer itself, B is shown from its arrival, blended. */
-    static const int everywhere[4] = { -4096, -4096, 8192, 8192 };
-    int overlap, behind = 0, shift[2] = { 0, 0 };
-    recording_op(b, display_rect, 0, &overlap);
-    if (!overlap) {
-        /* The buffers' offset: from the room list's drawing area in each
-         * (else their largest draws). */
-        const recorded_op* a_area = recording_op(a, display_rect, 1, &overlap);
-        const recorded_op* b_area = recording_op(b, everywhere, 1, &overlap);
-        if (!a_area || !b_area) {
-            a_area = recording_op(a, display_rect, 0, &overlap);
-            b_area = recording_op(b, everywhere, 0, &overlap);
-        }
-        if (!a_area || !b_area)
-            return target_texture;
-        shift[0] = b_area->clip[0] - a_area->clip[0], shift[1] = b_area->clip[1] - a_area->clip[1];
-        if (display_rect[0] + shift[0] < 0 || display_rect[1] + shift[1] < 0
-            || display_rect[0] + shift[0] + display_rect[2] > 1024 || display_rect[1] + shift[1] + display_rect[3] > 512)
-            return target_texture;
-        behind = 1;
-    }
+    int shift[2];
+    const int behind = recording_area_shift(a, b, shift);
+    if (behind < 0)
+        return target_texture;
     float t = ((float)(vsync - arrival[newest] + !behind) + pc_present_phase) / (float)interval;
     if (t <= 0.0f || t >= 1.0f)
         return target_texture;
