@@ -1075,17 +1075,17 @@ const std::string& opcode_name(int op)
     if (!opcodes_loaded) {
         opcodes_loaded = true;
         prefab::Json j;
-        if (prefab::json_parse(read_file("pc/assets/cutscenes/opcodes.json").c_str(), j)) {
+        if (prefab::json_parse(read_file("pc/assets/events/opcodes.json").c_str(), j)) {
+            /* The decompilation's handler; where it is still an address, the catalog's name for the opcode. */
             if (const prefab::Json* ops = j.get("opcodes"))
-                for (const auto& kv : ops->members)
-                    opcode_names[(int)strtol(kv.first.c_str(), nullptr, 16)] = kv.second.string;
-            /* Where the decompilation's handler is still an address, show VS-NativePort's name for the opcode. */
-            if (const prefab::Json* native = j.get("native"))
-                for (const auto& kv : native->members) {
-                    std::string& ours = opcode_names[(int)strtol(kv.first.c_str(), nullptr, 16)];
-                    const prefab::Json* name = kv.second.get("name");
-                    if (name && (ours.empty() || ours.rfind("func_", 0) == 0))
-                        ours = name->string;
+                for (const prefab::Json& o : ops->items) {
+                    const prefab::Json* code = o.get("code");
+                    const prefab::Json* handler = o.get("handler");
+                    const prefab::Json* name = o.get("name");
+                    if (!code || !handler || !name)
+                        continue;
+                    opcode_names[(int)strtol(code->string.c_str(), nullptr, 16)] =
+                        handler->string.rfind("func_", 0) == 0 ? name->string : handler->string;
                 }
         }
     }

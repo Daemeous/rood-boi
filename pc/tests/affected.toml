@@ -287,6 +287,12 @@ suites = ["editor_*", "tunables_smoke", "room_browser_smoke", "photo_mode_smoke"
 paths = ["pc/src/content_root.*", "pc/src/data_layers.*", "pc/src/lua/lua_api_data.cpp", "pc/src/status_catalog.cpp"]
 suites = ["data_layer_smoke", "status_catalog_smoke", "material_catalog", "ctest"]
 
+# ---- event scripts as data: the codec (instructions, blocks, dialogue markup), the name resolver, the import ----
+[[rule]]
+paths = ["pc/src/event_codec.*", "pc/src/event_text.*", "pc/src/data_names.*", "pc/assets/names/*",
+         "pc/src/event_import.*", "pc/assets/schemas/events/*"]
+suites = ["ctest", "event_roundtrip"]
+
 # ---- settings (settings.cfg, the Option and System pages' storage) ----
 [[rule]]
 paths = ["pc/src/project_settings.cpp", "pc/src/blend_style.h"]
@@ -446,9 +452,14 @@ suites = ["cutscene_player_smoke", "widescreen_smoke", "text_fade_smoke"]
 
 # ---- the cutscene player's offline tools (catalog scan, opcode names) ----
 [[rule]]
-paths = ["pc/tools/cutscene_scan.py", "pc/tools/cutscene_opcodes.py", "pc/tools/story_scan.py",
-         "pc/tools/story_verify.py"]
+paths = ["pc/tools/cutscene_scan.py", "pc/tools/story_verify.py"]
 suites = []
+
+# ---- the event opcode catalog (E0) and its converter; story_scan reads the disc's scripts it is checked against ----
+[[rule]]
+paths = ["pc/assets/events/opcodes.json", "pc/tools/event_catalog_import.py", "pc/tests/event_catalog_test.py",
+         "pc/tools/story_scan.py"]
+suites = ["event_catalog", "event_roundtrip", "cutscene_sequencer_smoke"]
 
 # ---- the shipped photo mode (pc/plugins/rood.photo) and its button (bind_*_photo), plugins' panels ----
 [[rule]]

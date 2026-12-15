@@ -405,6 +405,11 @@ Not needed by the event work; it completes D0 as the survey defines it. It can l
       `{glyph:XX}`, `{code:XX}` / `{code:XX,YY}`, and their named controls (`{confirm}`, `{spacing:N}`, newline as
       `\n`).
     - It must be lossless for every byte sequence ending in the terminator `0xE7`.
+    - `{glyph:XX}` is for values below 0xE5 only; `{code:XX}` for 0xE5..0xEB except 0xE7; `{code:XX,YY}` exactly
+      from 0xEC. Hex is exactly two digits.
+    - The exception to "the text ends at 0xE7", as the game's printers do it: a control from 0xEC takes the next
+      byte as its parameter whatever it is, so an 0xE7 right after one is a parameter and the text runs to the next
+      0xE7. A line with no terminator before the next line or table (a parameter past the end included) is refused.
   - `enum class DocKind { Evt, RoomEntry, Door, Subroutine };`
   - `bool evt::import_block(const Catalog&, const NameFns&, DocKind, const std::string& id, const std::string& source, const uint8_t* bytes, size_t size, prefab::Json* doc, std::string* error);`
   - `bool evt::compile_block(const Catalog&, const NameFns&, const prefab::Json& doc, size_t capacity, std::vector<uint8_t>* out, std::string* error);`
@@ -414,7 +419,7 @@ Not needed by the event work; it completes D0 as the survey defines it. It can l
 ```json
 {"schema": "rood.event-script", "schema_version": 1, "id": "evt-0041", "kind": "evt",
  "source": "EVENT/0041.EVT", "source_sha256": "…",
- "header": {"format": 0, "reserved": "0000000000000000"},
+ "header": {"reserved": "0000000000000000"},
  "script": {"instructions": [], "text": [{"id": "line-0", "markup": "…"}],
             "frame_styles": {"9": {"base_vertices": 0, "vertices": [], "faces": [], "parts": []}},
             "vibrations": {"0": {"small_motor": {"steps": [], "end_level": 0}, "large_motor": {"steps": [], "end_level": 0}}}},
@@ -422,15 +427,20 @@ Not needed by the event work; it completes D0 as the survey defines it. It can l
 ```
 
   - Notes on the shape:
+    - The header keeps only its 8 reserved bytes; the used size and the three table offsets are recomputed.
     - `kind: "subroutine"` has no `header`, `text`, `frame_styles` or `vibrations`.
+    - An argument of kind `text` (`show_dialog_text.text`) holds a line id from `script.text` (`"line-3"`), never an
+      index: reordering the lines keeps every instruction showing the same line. The compiler writes the id's
+      index; an unknown or repeated id is refused.
     - `gaps` holds hex of non-zero bytes only. A gap of zeros is recorded as its length:
       `{"zeros": n}`.
     - The dialogue table, frame-style and vibration binary layouts follow VS-NativePort's `EventScript.cpp` decoder at
       4b7495a7e (CC0; port it).
 
 - [ ] **Step 1: Write the failing tests.**
-  - `markup_lossless`: for each byte value b in 0..0xE6, `[b, 0xE7]` → markup → bytes is identical. Also every pair
-    `[0xF0..0xFF, x, 0xE7]` for x in 0..255.
+  - `markup_lossless`: for each byte value b in 0..0xEB except 0xE7, `[b, 0xE7]` → markup → bytes is identical. Also
+    every pair `[0xEC..0xFF, x, 0xE7]` for x in 0..255, a control whose parameter is the last byte (refused as
+    unterminated), and the encoder's refusals of misplaced `glyph:` / `code:` values and loose hex.
   - `block_roundtrip_synthetic`: a hand-built 6,144-byte EVT (header, three instructions, two lines, one frame style,
     one vibration pattern, zero padding) imports and compiles to identical bytes.
   - `block_nonzero_gap_kept`: a non-zero byte between text and frame styles survives.
@@ -502,7 +512,9 @@ Not needed by the event work; it completes D0 as the survey defines it. It can l
 - Produces:
   - `struct evt::ImportReport { int published = 0, unchanged = 0, failed = 0; std::vector<std::string> failures; };`
   - `evt::ImportReport evt::import_all(bool force);` holds `content::TreeLock` and writes `content::tree()/events/<id>.json` and the manifest entries
-    `events/<id>.json`, with codec string `"rood-event-codec 1"`. A document is published only when
+    `events/<id>.json`, with codec string `"rood-event-codec <N>; catalog <hash>; names <hash>"` (N is
+    `kCodecVersion`, bumped on any change to event_codec or event_text output; 2 since lines are addressed by id).
+    A document is published only when
     `compile_block(import_block(bytes)) == bytes`. A failure line reads
     `"<id>: compiled bytes differ at 0x%04x (%02x, disc %02x)"`. It does not stop the other documents.
   - `extern "C" void pc_events_import_startup(void);` imports when any expected entry is not `current()`, and prints one

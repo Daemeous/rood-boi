@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rood-boi/schemas/events/event-script.schema.json",
+  "title": "Event script",
+  "description": "An event script as the game's content tree holds it (events/<id>.json): the instructions by catalog name (pc/assets/events/opcodes.json) with their argument values, each with a stable id (its byte offset in the original block, i%04x; new ones n<k>) that branches and patches address; the dialogue lines as markup; the text box frame styles and vibration patterns; and the layout the block compiles back into. Adapted from VS-NativePort's event-script.schema.json (CC0, at 4b7495a7e): our envelope, instruction ids instead of labels.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "schema_version", "id", "kind", "source", "source_sha256", "script", "layout"],
+  "properties": {
+    "schema": { "enum": ["rood.event-script"] },
+    "schema_version": { "enum": [1] },
+    "id": {
+      "type": "string",
+      "pattern": "^(evt-[0-9]{4}|room-[0-9]{3}-[0-9]{2,3}|door-[0-9]{3}-[0-9]{2,3}-[0-9]{1,2}|subroutine)$"
+    },
+    "kind": { "enum": ["evt", "room", "door", "subroutine"] },
+    "source": { "type": "string", "pattern": "^[A-Z0-9_./]+$" },
+    "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reserved"],
+      "properties": {
+        "reserved": { "type": "string", "pattern": "^[0-9a-f]{16}$" }
+      }
+    },
+    "script": { "$ref": "#/$defs/script" },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size", "gaps"],
+      "properties": {
+        "size": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "gaps": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "after_instructions": { "$ref": "#/$defs/gap" },
+            "after_text": { "$ref": "#/$defs/gap" },
+            "after_frame_styles": { "$ref": "#/$defs/gap" },
+            "after_vibrations": { "$ref": "#/$defs/gap" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "byte": { "type": "integer", "minimum": 0, "maximum": 255 },
+    "hex": { "type": "string", "pattern": "^([0-9a-f]{2})*$" },
+    "gap": {
+      "description": "Bytes between two sections beyond the 4-byte alignment: \"\" none, {\"zeros\": n}, else hex.",
+      "type": ["string", "object"],
+      "pattern": "^([0-9a-f]{2})*$",
+      "additionalProperties": false,
+      "required": [],
+      "properties": { "zeros": { "type": "integer", "minimum": 1 } }
+    },
+    "instruction": {
+      "type": "object",
+      "required": ["id", "op"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^(i[0-9a-f]{4}|n[0-9]+)$" },
+        "op": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "reserved": {
+          "type": "object",
+          "patternProperties": { "^[0-9]+\\.[0-9]+$": { "type": "integer", "minimum": 1 } },
+          "additionalProperties": false
+        },
+        "bytes": { "type": "array", "items": { "$ref": "#/$defs/byte" } }
+      }
+    },
+    "line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "markup"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^line-[0-9]+$" },
+        "markup": { "type": "string" }
+      }
+    },
+    "faces": {
+      "type": "array",
+      "items": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "$ref": "#/$defs/byte" } }
+    },
+    "frame_shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base_vertices", "vertices", "faces", "parts"],
+      "properties": {
+        "base_vertices": { "$ref": "#/$defs/byte" },
+        "vertices": {
+          "type": "array",
+          "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/byte" } }
+        },
+        "faces": { "$ref": "#/$defs/faces" },
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["start_edge", "resume_edge", "vertex_count", "faces"],
+            "properties": {
+              "start_edge": { "$ref": "#/$defs/byte" },
+              "resume_edge": { "$ref": "#/$defs/byte" },
+              "vertex_count": { "$ref": "#/$defs/byte" },
+              "faces": { "$ref": "#/$defs/faces" }
+            }
+          }
+        }
+      }
+    },
+    "envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steps", "end_level"],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["frames", "level"],
+            "properties": {
+              "frames": { "type": "integer", "minimum": 1, "maximum": 255 },
+              "level": { "$ref": "#/$defs/byte" }
+            }
+          }
+        },
+        "end_level": { "$ref": "#/$defs/byte" }
+      }
+    },
+    "vibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["header", "small_motor", "large_motor"],
+      "properties": {
+        "header": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "small_motor": { "$ref": "#/$defs/envelope" },
+        "large_motor": { "$ref": "#/$defs/envelope" },
+        "pad": { "$ref": "#/$defs/hex" }
+      }
+    },
+    "script": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instructions"],
+      "properties": {
+        "instructions": { "type": "array", "items": { "$ref": "#/$defs/instruction" } },
+        "text": { "type": "array", "items": { "$ref": "#/$defs/line" } },
+        "frame_styles": {
+          "type": "object",
+          "patternProperties": { "^(9|1[0-5])$": { "$ref": "#/$defs/frame_shape" } },
+          "additionalProperties": false
+        },
+        "vibrations": {
+          "type": "object",
+          "patternProperties": { "^[0-7]$": { "$ref": "#/$defs/vibration" } },
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

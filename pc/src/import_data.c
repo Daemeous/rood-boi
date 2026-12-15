@@ -1,6 +1,7 @@
 /* The data imports' starting values, read from the disc at start-up (import_data.h). */
 #include "import_data.h"
 #include "status_catalog.h"
+#include "event_import.h"
 #include "asset_catalog.h"
 #include "disc_text.h"
 #include <stdint.h>
@@ -70,6 +71,7 @@ void pc_import_data_load(void)
 {
     check_import_files();
     pc_status_catalog_load();
+    pc_events_import_startup(); /* every event script as a document in the content tree (E1) */
     const char* loaded = NULL;
     unsigned char* file = NULL;
     unsigned size = 0;

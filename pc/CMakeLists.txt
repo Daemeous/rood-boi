@@ -123,6 +123,20 @@ target_include_directories(data_layers_test PRIVATE src)
 target_compile_features(data_layers_test PRIVATE cxx_std_17)
 target_compile_options(data_layers_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
 add_test(NAME data_layers COMMAND data_layers_test)
+# The event script codec (catalog-driven instructions, blocks) on synthetic bytes.
+add_executable(event_codec_test tests/event_codec_test.cpp src/event_codec.cpp src/event_text.cpp src/light_prefabs.cpp
+    src/lua/sha256.cpp)
+target_include_directories(event_codec_test PRIVATE src)
+target_compile_features(event_codec_test PRIVATE cxx_std_17)
+target_compile_options(event_codec_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME event_codec COMMAND event_codec_test ${CMAKE_CURRENT_SOURCE_DIR}/assets/events/opcodes.json)
+# The name resolver (vs/<kind>.<name>, plugin namespaces, numeric fallbacks) without the game.
+add_executable(data_names_test tests/data_names_test.cpp src/data_names.cpp src/data_layers.cpp src/content_root.cpp
+    src/event_codec.cpp src/event_text.cpp src/light_prefabs.cpp src/lua/sha256.cpp)
+target_include_directories(data_names_test PRIVATE src)
+target_compile_features(data_names_test PRIVATE cxx_std_17)
+target_compile_options(data_names_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME data_names COMMAND data_names_test ${CMAKE_CURRENT_SOURCE_DIR}/assets/names/vs)
 find_package(Threads REQUIRED)
 add_executable(generated_mask_test tests/generated_mask_test.cpp src/generated_mask.cpp
     src/material_stack.cpp src/material_stack_io.cpp src/png_io.cpp src/light_prefabs.cpp)

@@ -5,6 +5,7 @@
 int pc_asset_at(int lba, int* offset);                       /* the asset a sector belongs to (-1: none) and the sector's index in it */
 int pc_asset_find(const char* path);                         /* "MENU/MENU5.PRG" -> id (-1: not on the disc) */
 const char* pc_asset_path(int id);
+const char* pc_asset_path_by_lba(unsigned lba);              /* the file starting at sector `lba` (NULL: none starts there) */
 int pc_asset_first_sector(int id);
 int pc_asset_sectors(int id);                                /* the file's size in sectors (0: no such asset) */
 unsigned pc_asset_bytes(int id);                             /* the file's size in bytes (0: no such asset) */

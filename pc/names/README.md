@@ -35,4 +35,4 @@ for the texture and animation-pose helpers; data G00279, G00280, G00579, G00581 
 T00239.057 to .060, T00239.133, T00239.146, T00253.006 and T00269.001 to .003; type T00202). The new
 spellings are not identifiers here (`assets[].file`), repeat one name across members
 (`reserved_sequence_banks`) or name a native class rather than the legacy object, so ours stand.
-`event_opcodes.tsv` holds their names for the event opcodes (see `pc/tools/cutscene_opcodes.py`).
+Their names for the event opcodes are in `pc/assets/events/opcodes.json` (see `pc/tools/event_catalog_import.py`).

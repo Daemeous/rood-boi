@@ -36,7 +36,7 @@ bool return_to_game(std::string* why);
 
 struct Thread {
     int offset = -1, opcode = -1;
-    std::string name; // the opcode's handler (pc/assets/cutscenes/opcodes.json)
+    std::string name; // the opcode's handler (pc/assets/events/opcodes.json)
 };
 struct EventInfo {
     bool running = false;

@@ -183,6 +183,9 @@ def suites(args, mode="egl"):
         Suite("asset_catalog", [PY, str(TESTS / "asset_catalog_test.py")], 60, binary=None,
               note="the disc's file catalog the build generates: sorted, disjoint, every VS_*_LBA file in it",
               sources=[ROOT / "pc/src/asset_catalog.c"]),
+        Suite("event_catalog", [PY, str(TESTS / "event_catalog_test.py")], 120, binary=None, gpu=False,
+              note="the event opcode catalog: counts, lengths and handlers against BATTLE.PRG, the disc's scripts covered",
+              sources=[ROOT / "pc/assets/events/opcodes.json", ROOT / "pc/tools/story_scan.py"]),
         Suite("lighting_lint", [PY, str(ROOT / "pc/tools/lighting_lint.py")], 60, binary=None,
               note="lighting packs in lighting/: syntax, keys, ids, dangling overrides, rooms"),
         Suite("window_lights", [PY, str(TESTS / "window_lights_test.py")], 60, binary=None,
@@ -1028,6 +1031,13 @@ def suites(args, mode="egl"):
                    "load (from the title, then each from the one before) run their event (frames, script places, "
                    "dialogue going on by itself), seeking back and forth exact (per-vsync digests, state, picture), "
                    "Back to the game gives the game's state back"),
+        Suite("event_roundtrip", [PY, str(TESTS / "event_roundtrip_test.py")], 600, gpu=False,
+              sources=[ROOT / "pc/src/event_import.cpp", ROOT / "pc/src/event_codec.cpp", ROOT / "pc/src/event_text.cpp",
+                       ROOT / "pc/src/data_names.cpp", ROOT / "pc/assets/events/opcodes.json",
+                       ROOT / "pc/assets/schemas/events/event-script.schema.json"],
+              note="every event script of the disc imported into a temp content tree (--events-import): each compiles "
+                   "back to the disc's bytes, the documents are the disc's (EVTs, room entry and door scripts, the "
+                   "subroutine), each validates against the schema; a stale manifest entry is imported again at startup"),
         Suite("status_catalog_smoke", [PY, str(TESTS / "status_catalog_smoke.py")], 300,
               sources=[ROOT / "pc/src/status_catalog.cpp", ROOT / "pc/src/data_layers.cpp", ROOT / "pc/src/content_root.cpp"],
               note="the catalogs generated into a temp content tree with manifest entries, read through the data "

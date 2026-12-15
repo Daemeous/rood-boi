@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "asset_catalog.h"
+#include "event_import.h"
 #include "audio.h"
 #include "view_state.h"
 #include "present_service.h"
@@ -1155,7 +1156,7 @@ int main(int argc, char** argv)
     signal(SIGFPE, pc_crash);
     signal(SIGILL, pc_crash);
     signal(SIGABRT, pc_crash); /* e.g. stack protector failures */
-    int window = 0, fast = 0, studio_app = 0;
+    int window = 0, fast = 0, studio_app = 0, events_import = 0;
     {   /* rood-studio (rood_studio.c): this executable started as `rood-studio`, or with --rood-studio and the studio's own options */
         const char* name = strrchr(argv[0], '/');
         name = name ? name + 1 : argv[0];
@@ -1193,6 +1194,8 @@ int main(int argc, char** argv)
             window = 1;
         else if (!strcmp(argv[i], "--fast"))
             fast = 1;
+        else if (!strcmp(argv[i], "--events-import"))
+            events_import = 1; /* import every event script into the content tree and exit (event_import.h) */
         else {
             fprintf(stderr, "unknown option: %s\n", argv[i]);
             return 1;
@@ -1261,6 +1264,8 @@ int main(int argc, char** argv)
         fprintf(stderr, "rood: SLUS_010.40 has an invalid executable header\n");
         return 1;
     }
+    if (events_import)
+        return pc_events_import_command();
     pc_log(sizeof(void*) == 8
             ? "64-bit native game startup; MIPS code is non-executable"
             : "32-bit native game startup; MIPS code is non-executable");

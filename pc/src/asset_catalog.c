@@ -49,6 +49,11 @@ int pc_asset_find(const char* path)
 }
 
 const char* pc_asset_path(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].path : NULL; }
+const char* pc_asset_path_by_lba(unsigned lba)
+{
+    int offset, id = lba <= 0x7FFFFFFFu ? pc_asset_at((int)lba, &offset) : -1;
+    return id >= 0 && offset == 0 ? pc_assets[id].path : NULL;
+}
 int pc_asset_first_sector(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].lba : -1; }
 int pc_asset_after(int base, int sectors)
 {

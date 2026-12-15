@@ -38,6 +38,22 @@ without it. Only a generated base that fails the rules stops the game at
 startup. A base that does not parse, or whose disc files changed (their
 sha256 in the manifest), is generated again. Restart the game after editing.
 
+## Event scripts
+
+The same tree's `events/` folder holds every event script of the disc as a document
+(`rood.event-script`, [schema](../assets/schemas/events/event-script.schema.json)):
+`evt-NNNN` for each `EVENT/NNNN.EVT` with a script, `room-ZZZ-RR` for a room's entry
+script, `door-ZZZ-RR-N` for its door scripts and `subroutine` for BATTLE.PRG's
+built-in one. Instructions use the opcode catalog's names
+(`pc/assets/events/opcodes.json`), each with a stable id (its byte offset in the
+original, `i01a4`) that branches use. Dialogue is lossless markup, and content
+numbers are names (`vs/flag.story-step`, or a numeric fallback such as
+`vs/flag.0x82`; `pc/assets/names/vs/`). The game imports them at startup when a
+manifest entry is missing or stale. It publishes a document only when it compiles
+back to the disc's exact bytes. A script that fails is named in the log
+(`rood: events: ...`). The game started with `--events-import` imports them all again
+and exits nonzero when any fails.
+
 Rood Studio started without a disc or extracted tree reads no catalogs: item
 names and help are empty there until the game has the disc.
 
