@@ -15,5 +15,7 @@ pub fn decideMovement(state: *ai.vs_battle_aiState) callconv(.c) void {
         c.pc_require_native_callback(@truncate(@intFromPtr(call)), "actor movement callback", 0);
         if (call(state) != 0) return;
     }
+    // Merlose goes to Ashley instead of wandering off (mod/hooks.h)
+    if (comptime @hasDecl(c, "vs_mod_aiFollow")) if (c.vs_mod_aiFollow(state.id, state) != 0) return;
     c.vs_battle_aiWanderAroundSavedCenter(state);
 }
