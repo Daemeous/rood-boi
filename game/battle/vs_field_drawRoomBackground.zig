@@ -6,6 +6,8 @@ const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 const sky_item = common.sky_item;
+/// ROOD_PC: the right stick's free view's yaw from the game's (pc/src/camera_stick.c), 0 when none.
+const ViewYaw = *const fn () callconv(.c) c_int;
 
 /// orig: vs_field_drawRoomBackground (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Draws the scene: the background layout when one is loaded, else the flash quad when set, else the camera's view matrices.
@@ -13,7 +15,9 @@ pub fn vs_field_drawRoomBackground(arg0: ?*v.VECTOR) callconv(.c) void {
     if (v.g.vs_field_isTiledBackgroundEnabled().* != 0 and v.g.vs_field_loadedBackgroundLayout().* != null) {
         const layout = v.g.vs_field_loadedBackgroundLayout().*.?;
         if (psx.conv(c_uint, layout.width -% 1) < 31 and psx.conv(c_uint, layout.height -% 1) < 31) {
-            const x: c_int = @divTrunc(v.g.vs_view().camera.angles.vy *% @as(c_int, v.g.vs_field_backgroundParallaxScaleXFixed12().*), 4096) -% @as(c_int, v.g.vs_field_backgroundOffsetX().*);
+            // ROOD_PC: the sky scrolls with the view drawn (the right stick's free view during an action).
+            const yaw: c_int = v.g.vs_view().camera.angles.vy +% if (psx.weak(ViewYaw, "pc_camera_stick_view_yaw")) |free| free() else 0;
+            const x: c_int = @divTrunc(yaw *% @as(c_int, v.g.vs_field_backgroundParallaxScaleXFixed12().*), 4096) -% @as(c_int, v.g.vs_field_backgroundOffsetX().*);
             const y: c_int = @as(c_int, v.g.vs_field_backgroundOffsetY().*) -% @divTrunc(v.g.vs_view().camera.angles.vx *% @as(c_int, v.g.vs_field_backgroundParallaxScaleYFixed12().*), 4096);
 
             // The sky is the renderer's: the layout, its page and CLUT, the scroll and the camera's roll (the tiles' places are made there).

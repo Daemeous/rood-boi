@@ -769,6 +769,13 @@ suites = ["actor_subunit_smoke", "analog_corner_smoke", "analog_turn_smoke", "po
 paths = ["pc/src/camera_stick.*"]
 suites = ["camera_stick_smoke", "field_heal_smoke", "camera_options_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "facing_cutaway_smoke", "ctest"]
 
+# ---- the right stick's free view during actions ----
+[[rule]]
+paths = ["pc/src/camera_stick.*", "pc/tests/camera_stick_action_smoke.py", "game/battle/vs_render_buildCameraViewMatrix.zig",
+         "game/battle/compute_step_and_displacement.zig", "game/battle/vs_field_drawRoomBackground.zig",
+         "game/battle/vs_field_applyCameraGeometryOcclusion.zig", "game/battle/scene_submit.zig"]
+suites = ["camera_stick_action_smoke", "facing_cutaway_smoke"]
+
 # ---- rooms, warps, fast travel ----
 [[rule]]
 paths = ["pc/src/room_browser.cpp", "pc/src/room_warp.*", "pc/src/room_catalog.c", "pc/src/screff2_warp.c",

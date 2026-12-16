@@ -15,6 +15,8 @@ const PrimFlush = *const fn (?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque;
 const MarkerCount = *const fn () callconv(.c) c_int;
 const PlaceMarkers = *const fn (c_int, c_int) callconv(.c) void;
 const StickMenu = *const fn (?*anyopaque, c_int, c_int, c_int) callconv(.c) c_int;
+/// pc/src/camera_stick.c: the game's own view matrix while the right stick's free view is drawn, null otherwise.
+const GameView = *const fn () callconv(.c) ?*const anyopaque;
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() ?*anyopaque {
@@ -553,7 +555,14 @@ fn prepareFrame() bool {
         c.vs_field_advanceRoomAnimationClock();
         common.gte.setProjectionOrigin(160, 112);
         if (v.g.vs_field_isFieldRenderingEnabled().* != 0) {
+            // ROOD_PC: while the right stick's free view is drawn (pc/src/camera_stick.c), the actors are posed on the game's own
+            // view: their bones (which the game reads back for targets, distances and its camera) are the ones it would have without
+            // the stick. The native renderers take the poses out of that view and draw them from the free one (actor_native.c).
+            const game_view: ?*const v.MATRIX = if (psx.weak(GameView, "pc_camera_stick_game_view")) |own| @ptrCast(@alignCast(own())) else null;
+            const drawn = v.g.vs_view().viewMatrix;
+            if (game_view) |own| v.g.vs_view().viewMatrix = own.*;
             c.vs_actors_updateAndDrawRoomModels(psx.cptr(c.MATRIX, &v.g.vs_view().viewMatrix));
+            if (game_view != null) v.g.vs_view().viewMatrix = drawn;
             _ = c.vs_battle_processObjectDataQueue();
             common.gte.setFrame(&v.g.vs_view().viewMatrix);
             c.vs_battle_updateAndDrawFloatingLabels();

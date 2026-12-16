@@ -710,16 +710,25 @@ void pc_native_camera_lens(render_camera* camera, int focal, int centre_y)
     camera->view_n = pc_view_n();
 }
 
+/* The right stick's free view during an action (camera_stick.c): the game composes with its own view (the matrices the world
+ * transforms come out of), the view drawn is the free one; NULL when they are one. */
+extern const void* pc_camera_stick_drawn_view(void) __attribute__((weak));
 static int read_camera(uint32_t serial)
 {
     const gte_matrix* view = (const gte_matrix*)PC_VIEW_MATRIX;
+    const gte_matrix* drawn = pc_camera_stick_drawn_view ? pc_camera_stick_drawn_view() : NULL;
+    if (!drawn)
+        drawn = view;
     double r[3][3], exact[3][3], exact_t[3];
     for (int a = 0; a < 3; a++) {
-        for (int b = 0; b < 3; b++)
-            camera.rotation[a][b] = (float)(r[a][b] = view->m[a][b] / 4096.0);
-        camera.translation[a] = (float)(camera_translation[a] = view->t[a]);
+        for (int b = 0; b < 3; b++) {
+            r[a][b] = view->m[a][b] / 4096.0;
+            camera.rotation[a][b] = (float)(drawn->m[a][b] / 4096.0);
+        }
+        camera_translation[a] = view->t[a];
+        camera.translation[a] = (float)drawn->t[a];
     }
-    if (pc_camera_float(view, exact, exact_t)) /* (r and camera_translation stay the game's: the world transforms come out of its matrices) */
+    if (pc_camera_float(drawn, exact, exact_t)) /* (r and camera_translation stay the game's: the world transforms come out of its matrices) */
         for (int a = 0; a < 3; a++) {
             for (int b = 0; b < 3; b++)
                 camera.rotation[a][b] = (float)exact[a][b];
@@ -815,16 +824,33 @@ static void weapon_fraction(const void* object, int bones, render_transform* pal
 /* For the other native submitters (effect_native.c): the game's camera this
  * frame as a render_camera, and a GTE matrix (camera-composed, as the GTE
  * uses it) as a model -> world transform. */
+/* The camera inverse of the last pc_native_camera, apart from the actors' (an actor drawn between an effect's camera and its
+ * points may be posed on another view: the right stick's free view, camera_stick.c). */
+static double effect_inverse[3][3], effect_translation[3];
 int pc_native_camera(render_camera* out)
 {
     if (!read_camera(render_frame_serial()))
         return 0;
+    memcpy(effect_inverse, camera_inverse, sizeof effect_inverse);
+    memcpy(effect_translation, camera_translation, sizeof effect_translation);
     *out = camera;
     return 1;
 }
 void pc_native_world_transform(const void* matrix, render_transform* out)
 {
-    world_transform((const gte_matrix*)matrix, out);
+    const gte_matrix* mv = matrix;
+    for (int a = 0; a < 3; a++) {
+        for (int b = 0; b < 3; b++) {
+            double sum = 0;
+            for (int k = 0; k < 3; k++)
+                sum += effect_inverse[a][k] * (mv->m[k][b] / 4096.0);
+            out->rotation[a][b] = (float)sum;
+        }
+        double sum = 0;
+        for (int k = 0; k < 3; k++)
+            sum += effect_inverse[a][k] * ((double)mv->t[k] - effect_translation[k]);
+        out->translation[a] = (float)sum;
+    }
 }
 /* Whether a view is the game's camera itself (the effects drawn in the world); else it is an actor's matrix (the effects attached to one). */
 int pc_native_view_is_camera(const vs_gte_view* view)
@@ -846,7 +872,7 @@ void pc_native_world_point(const double view[3], float out[3])
     for (int a = 0; a < 3; a++) {
         double sum = 0;
         for (int k = 0; k < 3; k++)
-            sum += camera_inverse[a][k] * (view[k] - camera_translation[k]);
+            sum += effect_inverse[a][k] * (view[k] - effect_translation[k]);
         out[a] = (float)sum;
     }
 }
@@ -855,7 +881,7 @@ void pc_native_world_basis(double out[3][3])
 {
     for (int a = 0; a < 3; a++)
         for (int k = 0; k < 3; k++)
-            out[a][k] = camera_inverse[a][k];
+            out[a][k] = effect_inverse[a][k];
 }
 /* The list being filled: a model drawn again right after itself in the same
  * frame (BATTLE/44F14.c draws some actors twice through vs_actors_drawActorModel: a

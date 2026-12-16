@@ -262,6 +262,22 @@ change, placed again by a `ROOD_PC` hook in `game/battle/battle_exec.zig` (befor
 frame's camera is derived), and closing the menu leaves them where the
 stick put them. An R3 reset in a menu waits for the field.
 
+During an action (Ashley's attacks, chains and defences, Break Arts,
+spells and items, the enemies' attacks and spells) the game holds its
+camera; the stick then orbits and zooms the view drawn around the action
+camera's own look-at (`camera_stick_action_*`). Only the picture changes:
+the game's camera and the view matrix the game reads stay its own. The
+cutaway walls, the rooms' view triggers and the sky take that view's yaw,
+and the view stops before the room surfaces drawn. It does not turn or
+zoom to where it would see past the room's built geometry (the black
+beyond it) more than the game's own view does, and eases back when the
+game's camera carries it there; a room with a sky behind it has no such
+limit. When the action ends
+the follow camera takes the turn over (the view goes on from where the
+stick left it); where the field does not come back (a cutscene, a menu,
+the loot) it eases back over `camera_stick_action_release`. R3 during an
+action eases it back too.
+
 | Setting | Default | |
 | --- | --- | --- |
 | `camera_stick` | 1 | the stick turns and zooms |
@@ -275,6 +291,10 @@ stick put them. An R3 reset in a menu waits for the field.
 | `camera_stick_r3_reset` | 1 | R3 resets the camera (off: R3 is the game's) |
 | `camera_stick_idle_reset` | 0 | seconds without stick input before the camera resets itself (0 off) |
 | `camera_stick_keys` | 1 | the keyboard keys above |
+| `camera_stick_action_speed` | 120 | during an action: the orbit's degrees per second at full deflection |
+| `camera_stick_action_zoom_min`, `camera_stick_action_zoom_max` | 0.6, 1.5 | during an action: the zoom range, times the action camera's distance |
+| `camera_stick_action_release` | 0.35 | seconds the action's view eases back to the game's where the follow camera does not take it over |
+| `camera_stick_action_edge_inset`, `camera_stick_action_edge_slack` | 0.95, 0 | during an action: where the 12 samples of the view's border sit (1 the screen's edge), and how many more of them than the game's own view's may see past the room's geometry |
 | `cursor_autohide` | 1 | the mouse cursor: 0 always shown, 1 hidden while the gamepad was the last device used (a button, or a stick or trigger past `cursor_pad_axis` of 32767, default 16000); it returns when the mouse moves `cursor_motion_px` pixels (default 4), clicks or scrolls, or a key is pressed, and always while the F1 overlay is open (Options > Controls > Mouse cursor; RPC `system` reply `cursor`) |
 | `camera_stick_menus` | `command magic arts abilities loot chest shortcut message` | the menus where the stick turns the camera, space separated (`none`: none); also `items`, `status`, `equip`, `map`, `data`, `options`, `score`, `manual`, `setup`, `storage`, `menu11`, `menu15`; saved only when changed |
 | `qol_map_invert` | 0 | the map screen pans the other way on both axes (D-pad, the left stick the game reads as the D-pad, arrow keys) |

@@ -1786,6 +1786,12 @@ static void handle_method(int fd, const char* request)
             { "zoom_pitch", NULL, &pc_camera_stick_zoom_pitch },
             { "collision", &pc_camera_stick_collision, NULL }, { "r3_reset", &pc_camera_stick_r3, NULL },
             { "idle_reset", NULL, &pc_camera_stick_idle_reset }, { "keys", &pc_camera_stick_keys, NULL },
+            { "action_speed", NULL, &pc_camera_stick_action_speed },
+            { "action_zoom_min", NULL, &pc_camera_stick_action_zoom_min },
+            { "action_zoom_max", NULL, &pc_camera_stick_action_zoom_max },
+            { "action_release", NULL, &pc_camera_stick_action_release },
+            { "action_edge_inset", NULL, &pc_camera_stick_action_edge_inset },
+            { "action_edge_slack", &pc_camera_stick_action_edge_slack, NULL },
         };
         for (size_t i = 0; params && i < sizeof keys / sizeof *keys; i++) {
             const char* v = member(params, keys[i].key);

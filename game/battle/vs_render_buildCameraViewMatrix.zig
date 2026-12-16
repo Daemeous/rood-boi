@@ -20,10 +20,14 @@ fn low(x: i32) c_int {
     return @as(u16, @truncate(@as(u32, @bitCast(x))));
 }
 
-/// orig: vs_render_buildCameraViewMatrix (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Builds the view matrix (and its copy vs_render_cameraBasisMatrix) from the camera's position and look-at (the editor's live
-/// camera, pc_live_camera, may replace both): the side, up and forward axes (x negated as the C stores them), rolled by angles.vz and stretched 4608/4096 across, translated to the camera, all scaled by the far clip.
-pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
+/// ROOD_PC: the right stick's free view during an action (pc/src/camera_stick.c pc_camera_stick_view): 1 when it moved the
+/// position and look-at it is given (the view drawn); the game's own matrix and the one drawn are then handed to
+/// pc_camera_stick_keep_game_view (null, null when the game's view is drawn).
+const StickView = *const fn (c_int, *anyopaque, *anyopaque) callconv(.c) c_int;
+const KeepGameView = *const fn (?*const anyopaque, ?*const anyopaque) callconv(.c) void;
+
+/// The view matrix (and its copy, the basis) from a position and look-at with the camera's roll and far clip.
+fn compose(position: v.VECTOR, lookAt: v.VECTOR, viewMatrix: *v.MATRIX, copy: *v.MATRIX) void {
     var delta: v.VECTOR = undefined;
     var right: v.VECTOR = undefined;
     var forward: v.VECTOR = undefined;
@@ -31,15 +35,6 @@ pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
     var negative: v.SVECTOR = undefined;
     var roll: v.MATRIX = undefined;
     const view = v.g.vs_view();
-    // ROOD_PC: the editor's live camera (pc_live_camera) builds the view instead; the game's camera is kept.
-    var position = view.camera.position;
-    var lookAt = view.camera.lookAt;
-    if (psx.weak(LiveCamera, "pc_live_camera")) |live| {
-        _ = live(@ptrCast(&position), @ptrCast(&lookAt));
-    }
-    if (psx.weak(PictureCamera, "pc_save_picture_camera")) |picture| {
-        _ = picture(@ptrCast(&position), @ptrCast(&lookAt));
-    }
     delta.vx = @divTrunc(position.vx -% lookAt.vx, 4096);
     delta.vy = @divTrunc(lookAt.vy -% position.vy, 4096);
     delta.vz = @divTrunc(lookAt.vz -% position.vz, 4096);
@@ -51,8 +46,6 @@ pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
     _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&right), @ptrCast(&right));
     native_math.vs_core_mathCrossProductQ12(@ptrCast(&right), @ptrCast(&forward), @ptrCast(&up));
     _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&up), @ptrCast(&up));
-    const copy = psx.Global(v.MATRIX, "vs_render_cameraBasisMatrix").ptr();
-    const viewMatrix = &view.viewMatrix;
     const axes = [3]*v.VECTOR{ &right, &up, &forward };
     for (axes, 0..) |axis, row| {
         viewMatrix.m[row][0] = psx.conv(i16, -low(axis.vx));
@@ -87,6 +80,53 @@ pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
     viewMatrix.t[0] = @divTrunc(viewMatrix.t[0] *% view.camera.farClip, 4096);
     viewMatrix.t[1] = @divTrunc(viewMatrix.t[1] *% view.camera.farClip, 4096);
     viewMatrix.t[2] = @divTrunc(viewMatrix.t[2] *% view.camera.farClip, 4096);
+}
+
+/// orig: vs_render_buildCameraViewMatrix (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
+/// Builds the view matrix (and its copy vs_render_cameraBasisMatrix) from the camera's position and look-at (the right stick's
+/// free view during an action, the editor's live camera, pc_live_camera, may replace both): the side, up and forward axes (x
+/// negated as the C stores them), rolled by angles.vz and stretched 4608/4096 across, translated to the camera, all scaled by
+/// the far clip.
+pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
+    const view = v.g.vs_view();
+    // ROOD_PC: the editor's live camera (pc_live_camera) builds the view instead; the game's camera is kept.
+    var position = view.camera.position;
+    var lookAt = view.camera.lookAt;
+    // ROOD_PC: the right stick orbits and zooms the view drawn during an action (field mode 2 with camera modes 4-11: Ashley's and
+    // the enemies' attacks, arts, spells and items; mode 4, a standalone effect). Only the drawing takes it: the game's own matrix
+    // is kept on the host (pc_camera_stick_game_view), which the game's own reads of the view take (compute_step_and_displacement).
+    // The basis copy stays the game's own: the actors are posed on it (vs_render_prepareActorCameraMatrices; battle_exec poses them
+    // on the game's matrix too), so every bone the game reads back is the one it would have without the stick.
+    var free = false;
+    var own: v.MATRIX = undefined;
+    var own_basis: v.MATRIX = undefined;
+    const keep = psx.weak(KeepGameView, "pc_camera_stick_keep_game_view");
+    if (psx.weak(StickView, "pc_camera_stick_view")) |stick| {
+        const phase = v.g.vs_battle_execMode().*;
+        const mode = v.g._cameraMode().*;
+        const action = (phase == 2 and mode >= 4 and mode <= 11) or phase == 4;
+        var free_position = position;
+        var free_look = lookAt;
+        if (stick(@intFromBool(action), @ptrCast(&free_position), @ptrCast(&free_look)) != 0) {
+            compose(position, lookAt, &own, &own_basis);
+            free = true;
+            position = free_position;
+            lookAt = free_look;
+        }
+    }
+    if (psx.weak(LiveCamera, "pc_live_camera")) |live| {
+        _ = live(@ptrCast(&position), @ptrCast(&lookAt));
+    }
+    if (psx.weak(PictureCamera, "pc_save_picture_camera")) |picture| {
+        _ = picture(@ptrCast(&position), @ptrCast(&lookAt));
+    }
+    const viewMatrix = &view.viewMatrix;
+    const basis = psx.Global(v.MATRIX, "vs_render_cameraBasisMatrix").ptr();
+    compose(position, lookAt, viewMatrix, basis);
+    if (free) basis.* = own_basis;
+    if (keep) |k| {
+        if (free) k(&own, viewMatrix) else k(null, null);
+    }
     if (psx.weak(ViewBuilt, "pc_camera_view_built")) |built| {
         built(&position, &lookAt, view.camera.angles.vz, view.camera.farClip, viewMatrix);
     }

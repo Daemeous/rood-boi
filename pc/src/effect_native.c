@@ -438,11 +438,11 @@ void pc_particles_native_begin(void)
 }
 static int particle_camera(void)
 {
-    if (camera_serial != render_frame_serial()) {
-        render_camera camera; /* also sets the camera inverse for pc_native_world_point */
-        camera_ok = pc_native_camera(&camera);
-        camera_serial = render_frame_serial();
-    }
+    /* Read at every use: it also sets the camera inverse pc_native_world_point reads, which the actors' shadows set for the
+     * view they are posed on (the right stick's free view, camera_stick.c). */
+    render_camera camera;
+    camera_ok = pc_native_camera(&camera);
+    camera_serial = render_frame_serial();
     return camera_ok;
 }
 
@@ -744,11 +744,10 @@ static int patch_frame(uint32_t* serial_out)
 {
     uint32_t serial = render_frame_serial();
     render_camera camera;
-    if (patch_camera_serial != serial) {
-        patch_camera_ok = pc_native_camera(&camera); /* (also sets the camera inverse pc_native_world_point reads) */
-        patch_cam = camera;
-        patch_camera_serial = serial;
-    }
+    /* At every use: it also sets the camera inverse pc_native_world_point reads (particle_camera). */
+    patch_camera_ok = pc_native_camera(&camera);
+    patch_cam = camera;
+    patch_camera_serial = serial;
     if (!patch_camera_ok)
         return 0;
     if (patch_list_serial != serial) {
