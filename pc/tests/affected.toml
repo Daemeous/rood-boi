@@ -298,6 +298,13 @@ paths = ["pc/src/event_codec.*", "pc/src/event_text.*", "pc/src/data_names.*", "
          "pc/src/event_import.*", "pc/assets/schemas/events/*"]
 suites = ["ctest", "event_roundtrip"]
 
+# ---- the event load seam: every script compiled from its document where the game hands it to the interpreter ----
+[[rule]]
+paths = ["pc/src/event_scripts.*", "pc/src/event_import.*", "pc/src/event_codec.*", "pc/src/event_text.*",
+         "game/battle/vs_event_updateEventPlayback.zig", "game/battle/load_mpd_cleared_script_door_sections.zig",
+         "pc/tests/event_seam_smoke.py"]
+suites = ["event_seam_smoke", "cutscene_viewer_smoke", "cutscene_player_smoke"]
+
 # ---- settings (settings.cfg, the Option and System pages' storage) ----
 [[rule]]
 paths = ["pc/src/project_settings.cpp", "pc/src/blend_style.h"]

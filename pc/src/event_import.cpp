@@ -26,8 +26,6 @@ using prefab::Json;
 namespace evt {
 namespace {
 
-constexpr char kCatalog[] = "pc/assets/events/opcodes.json";
-constexpr char kNames[] = "pc/assets/names/vs";
 constexpr size_t kEvtBytes = 0x1800;
 constexpr unsigned kSubroutineOffset = 0x8135C, kSubroutineBytes = 132;
 constexpr int kDoorScripts = 16;
@@ -150,12 +148,12 @@ const std::string& codec()
         std::string names;
         std::error_code ec;
         std::vector<fs::path> tables;
-        for (const auto& entry : fs::directory_iterator(kNames, ec))
+        for (const auto& entry : fs::directory_iterator(kNamesPath, ec))
             tables.push_back(entry.path());
         std::sort(tables.begin(), tables.end());
         for (const fs::path& table : tables)
             names += content::utf8(table.filename()) + "\n" + file_text(table) + "\n";
-        const std::string catalog = file_text(kCatalog);
+        const std::string catalog = file_text(kCatalogPath);
         value = "rood-event-codec " + std::to_string(kCodecVersion) + "; catalog " + rl::sha256_hex(catalog.data(), catalog.size()).substr(0, 12) +
             "; names " + rl::sha256_hex(names.data(), names.size()).substr(0, 12);
     }
@@ -216,9 +214,9 @@ ImportReport import(const std::vector<Block>& all, bool force)
     Catalog catalog;
     names::Resolver resolver;
     std::string error;
-    if (!Catalog::load(kCatalog, &catalog, &error))
+    if (!Catalog::load(kCatalogPath, &catalog, &error))
         return refuse_all(error);
-    resolver.set_vs_dir(kNames);
+    resolver.set_vs_dir(kNamesPath);
     if (!resolver.load(&error))
         return refuse_all(error);
     const NameFns names = names::make_name_fns(resolver);

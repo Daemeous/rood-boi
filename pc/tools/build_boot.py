@@ -1494,6 +1494,7 @@ for source in [
     root / "pc/src/event_text.cpp",
     root / "pc/src/data_names.cpp",
     root / "pc/src/event_import.cpp",
+    root / "pc/src/event_scripts.cpp",
     root / "pc/src/fixture_catalog.cpp",
     root / "pc/src/fixture_editor.cpp",
     root / "pc/src/emissive.cpp",

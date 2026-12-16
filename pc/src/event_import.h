@@ -16,6 +16,10 @@
 
 namespace evt {
 
+/* The opcode catalog and the vs name tables, from the working folder. */
+constexpr char kCatalogPath[] = "pc/assets/events/opcodes.json";
+constexpr char kNamesPath[] = "pc/assets/names/vs";
+
 struct ImportReport {
     int published = 0, unchanged = 0, failed = 0;
     std::vector<std::string> failures;

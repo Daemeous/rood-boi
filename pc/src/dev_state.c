@@ -395,3 +395,10 @@ const unsigned* pc_room_light_table(int* enabled)
     *enabled = (signed char)vs_battle_roomData.isLoaded;
     return (const unsigned*)vs_battle_roomData.lightingSection;
 }
+
+/* The zone and room the game loaded (event_scripts.cpp names a room's scripts by them). */
+void pc_event_loaded_room(int* zone, int* room)
+{
+    *zone = _zoneContext.zndId;
+    *room = _zoneContext.mapId;
+}

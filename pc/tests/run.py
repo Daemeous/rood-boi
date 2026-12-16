@@ -1046,6 +1046,14 @@ def suites(args, mode="egl"):
               note="every event script of the disc imported into a temp content tree (--events-import): each compiles "
                    "back to the disc's bytes, the documents are the disc's (EVTs, room entry and door scripts, the "
                    "subroutine), each validates against the schema; a stale manifest entry is imported again at startup"),
+        Suite("event_seam_smoke", [PY, str(TESTS / "event_seam_smoke.py")], 1200,
+              sources=[ROOT / "pc/src/event_scripts.cpp", ROOT / "game/battle/vs_event_updateEventPlayback.zig",
+                       ROOT / "game/battle/load_mpd_cleared_script_door_sections.zig"],
+              note="every event script runs from its compiled document: two room entry scenes with every frame's "
+                   "state hashes those main's binary recorded (pc/build/event_seam, --record --binary), a door scene's "
+                   "script places as main's, a chained EVT run, a user layer's edit is what runs; a broken base, a "
+                   "door's place past its section and an oversized script refused (the event ends, the camera back, "
+                   "the player moves), never the disc's bytes"),
         Suite("status_catalog_smoke", [PY, str(TESTS / "status_catalog_smoke.py")], 300,
               sources=[ROOT / "pc/src/status_catalog.cpp", ROOT / "pc/src/data_layers.cpp", ROOT / "pc/src/content_root.cpp"],
               note="the catalogs generated into a temp content tree with manifest entries, read through the data "

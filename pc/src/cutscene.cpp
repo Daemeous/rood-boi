@@ -76,6 +76,7 @@ int pc_instant_replay_interval = 60;
 int pc_cutscene_auto_advance = 1;
 int pc_cutscene_dialogue_hold = 150;
 int pc_battle_event_waiting(void) __attribute__((weak));
+unsigned long long pc_event_last_digest(int source) __attribute__((weak)); /* event_scripts.h */
 }
 
 namespace cutscene {
@@ -1637,6 +1638,12 @@ std::string status_json()
             + std::to_string(e.threads[i].offset) + ",\"opcode\":" + std::to_string(e.threads[i].opcode)
             + ",\"name\":" + quote(e.threads[i].name) + "}";
     }
+    std::string digests; /* the last compiled install per source (EVT, entry, door): hex, "0" before one or refused */
+    for (int i = 0; i < 3; i++) {
+        char hex[24];
+        snprintf(hex, sizeof hex, "\"%llx\"", pc_event_last_digest ? pc_event_last_digest(i) : 0ull);
+        digests += std::string(i ? "," : "") + hex;
+    }
     char head[1024];
     snprintf(head, sizeof head,
         "{\"on\":%s,\"rolling\":%s,\"scene\":%s,\"name\":%s,\"frame\":%d,\"first\":%d,\"head\":%d,"
@@ -1659,7 +1666,8 @@ std::string status_json()
         + std::to_string(pc_instant_replay_seconds) + ",\"replay_interval\":"
         + std::to_string(pc_instant_replay_interval) + "},\"event\":{\"running\":" + (e.running ? "true" : "false")
         + ",\"id\":" + std::to_string(e.id) + ",\"state\":" + std::to_string(e.state) + ",\"skip\":"
-        + std::to_string(e.skip) + ",\"threads\":[" + threads + "]},\"take_event\":{\"frames\":"
+        + std::to_string(e.skip) + ",\"threads\":[" + threads + "],\"digests\":[" + digests
+        + "]},\"take_event\":{\"frames\":"
         + std::to_string(take.event_frames) + ",\"dialogue\":" + std::to_string(take.dialogue_frames) + ",\"places\":" + std::to_string(take.event_places.size())
         + ",\"ids\":[" + ids + "]}}";
     return out;

@@ -74,3 +74,6 @@ void* const vs_overlay_slots[5] = {overlay_zero};
 void* vs_scratch[4];
 unsigned char vs_view[0x58];
 unsigned char vs_xform[0xA4];
+
+/* ---- event scripts (event_scripts.cpp): no room is loaded ---- */
+void pc_event_loaded_room(int* zone, int* room) { *zone = *room = -1; }

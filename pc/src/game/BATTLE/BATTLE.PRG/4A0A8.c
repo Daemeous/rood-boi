@@ -292,6 +292,13 @@ extern u_char* pc_event_scriptBase;
  * offset of the opcode) and the caller refuses the access: no silent clamp to a wrong entry. */
 int pc_event_index_ok(const char* table, int length, int index, const u_char* at);
 void pc_event_setBase(u_char* data);
+/* The script about to run, compiled from its document (pc/src/event_scripts.h): source 0 an EVT file and 1 the room's entry
+ * script into `buffer`, 2 door script `file` in place in the door section `buffer`. pc_event_install: 0 when refused;
+ * pc_event_script: the place to run, or NULL when refused. */
+int pc_event_install(int source, int file, u_char* buffer, unsigned capacity);
+u_char* pc_event_script(int source, int file, u_char* buffer, unsigned capacity);
+void pc_event_door_section(unsigned len);
+int pc_events_install_subroutine(int at_start);
 extern void vs_event_specialSubroutineScript;
 extern short vs_event_cameraPitchPresetArguments[];
 extern u_char vs_event_fieldCameraReturnCommands[];

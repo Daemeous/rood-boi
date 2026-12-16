@@ -54,6 +54,21 @@ back to the disc's exact bytes. A script that fails is named in the log
 (`rood: events: ...`). The game started with `--events-import` imports them all again
 and exits nonzero when any fails.
 
+The game runs every script from its document, never from the disc's bytes. When it
+reaches an event file, a room's entry script or a door script, it reads the
+document through the data layers and compiles it into the place the script runs:
+the 6,144-byte script buffer for event files and entry scripts (an entry script when
+the room loads), and the script's own place in the room's door section for a door
+script (as long as the disc made it, and never past the section). BATTLE.PRG's
+subroutine is compiled at startup and again as each event starts, so plugin and user
+layers apply; a layer that breaks it is dropped and named, and the game does not start
+without a base that compiles. A script whose document is missing, does not parse, does
+not compile or does not fit is refused: the log says `rood: event <id> refused:
+<reason>`, none of the script runs, and the event ends the way every event ends (the
+field camera back, the actors released). Nothing is cut to fit. A layer file that
+changes which document it is (its `schema`, `id` or `kind`) is skipped and named in
+the log.
+
 Rood Studio started without a disc or extracted tree reads no catalogs: item
 names and help are empty there until the game has the disc.
 

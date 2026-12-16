@@ -2,6 +2,7 @@
 #include "import_data.h"
 #include "status_catalog.h"
 #include "event_import.h"
+#include "event_scripts.h"
 #include "asset_catalog.h"
 #include "disc_text.h"
 #include <stdint.h>
@@ -106,6 +107,7 @@ void pc_import_data_load(void)
         }
         total += r->bytes;
     }
+    pc_events_install_subroutine(1); /* over the region's disc bytes: BATTLE.PRG's subroutine runs from its document (E2) */
     for (int t = 0; t < text_count; t++) {
         const struct pc_text_source* src = NULL;
         for (int i = 0; i < pc_text_source_count && !src; i++)

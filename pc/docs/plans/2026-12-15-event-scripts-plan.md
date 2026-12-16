@@ -552,12 +552,20 @@ Not needed by the event work; it completes D0 as the survey defines it. It can l
 **Files:**
 - Create: `pc/src/event_scripts.cpp`, `pc/src/event_scripts.h`
 - Modify: `pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c` (declare `int pc_event_install(int source, int file, u_char* buffer, unsigned capacity);`
-  next to `pc_event_setBase`)
+  next to `pc_event_setBase`; as built also `pc_event_script`, `pc_event_door_section`, `pc_events_install_subroutine`)
 - Modify: `game/battle/vs_event_updateEventPlayback.zig`:
   - source 1 before line 31's `vs_event_initializeEventScriptData`;
   - source 2 before line 37;
   - state 3 before line 56, after the chained `memcpy`.
+  As built: source 1 is not compiled again here (the room load installed it); sources 0 and 2 hand the interpreter
+  `pc_event_script`'s answer; phase 2 reinstalls the subroutine.
+- Modify: `game/battle/load_mpd_cleared_script_door_sections.zig` (the room load's copy of the entry script becomes an
+  install, so the buffer holds the same bytes at the same frames as before; refused: `_mpdScriptSection` 0, no entry
+  script; the door section's length goes to `pc_event_door_section`; with `vs_event_roomChangeState` 1, which installs
+  no entry script, `_mpdScriptSection` is cleared so no earlier room's script can start)
 - Modify: `pc/src/import_data.c` (after the regions are filled: install the subroutine)
+- Modify: `pc/src/dev_state.c` (`pc_event_loaded_room`: `_zoneContext`'s zone and room, which the room load sets before
+  it copies the scripts), `pc/src/rood_studio_host.c` (its no-room answer)
 - Create: `pc/tests/event_seam_smoke.py`; register `Suite("event_seam_smoke", …)` in `pc/tests/run.py`
 
 **Interfaces:**
@@ -567,16 +575,28 @@ Not needed by the event work; it completes D0 as the survey defines it. It can l
     - `source`: 0 EVT, 1 room entry, 2 door;
     - `file`: the EVT number for 0 (`_evtFile`, which `vs_event_commandLoadNextEvent` sets for chains too), the door
       index for 2, unused for 1 (the host reads the current zone and room as `dev_state.c`'s `current_room` does);
-    - `capacity`: 0x1800 for sources 0 and 1, the door script's span for 2.
+    - `capacity`: 0x1800 for sources 0 and 1; unused for 2. As built: `buffer` for a door is the room's door section;
+      the door's offset comes from its table and must lie inside the section, whose length the room load records
+      (`pc_event_door_section`). The door's place is its base document's `layout.size`, the span the import measured,
+      refused when it runs past the section after the offset. A layer cannot widen it.
 
     It builds the document's effective form through `data::effective("events/<id>.json", ctx, …)` (ctx `Play` until
     Task 11 adds the window's context), then `compile_block`, and copies the bytes into `buffer`.
   - On a refusal it writes nothing and returns 0. Refusals: base missing, compile error, oversize. It logs
-    `rood: event <id> refused: <reason>`, and stops the event (Zig: playback phase 0; no script runs). There is no raw
-    disc fallback.
-  - `void pc_events_install_subroutine(void);` compiles `subroutine` and writes its 132 bytes to
-    `&vs_event_specialSubroutineScript`. It fails startup with a message if the size differs or the symbol is
-    read-only **(uncertain: check its section first)**.
+    `rood: event <id> refused: <reason>`. There is no raw disc fallback. As built, the event then ends through the
+    normal path: `pc_event_script` hands the interpreter a script that is only `finish_event`, so the field camera
+    is restored (a refused chain too), the completion mask is awaited and the actors are released. A refused chain
+    also lets go of what its parent held for it, as the chain's own ending would: the player's group flags back to
+    0x47 (equipment bits kept, attached) and the HUD shown.
+  - `int pc_events_install_subroutine(int at_start);` (as built) compiles `subroutine` and writes its 132 bytes to
+    `&vs_event_specialSubroutineScript`, at startup and at each event's start (plugin and user layers apply). A layer
+    that breaks it is dropped with a log line and the base alone compiles; only a base that does not compile to 132
+    bytes fails startup (later, the installed bytes stay).
+    Checked: the symbol lies in BATTLE.PRG's overlay data section (`rood_ovl_battle_battle_prg_data`, writable), which
+    an import region fills from the disc; the install runs after that and before `pc_overlay_modules_init` takes the
+    overlay's initial statics, so every reload of BATTLE.PRG restores the compiled bytes.
+  - The EVT file's disc read stays (its timing is the game's, and the digests must not move), and the compiled bytes
+    replace what it read; the chained buffer's copy into the script buffer is gone.
   - `extern "C" unsigned long long pc_event_last_digest(int source);` returns the sha256's first 8 bytes of the last
     install, for tests and E4's take digests.
 
@@ -585,8 +605,20 @@ Not needed by the event work; it completes D0 as the survey defines it. It can l
     (entry, EVT, entry, door) through RPC `cutscene start`. Assert per-vsync state digests over 600 frames equal those
     recorded by the same script on main's binary (the test records them with `--record` into `pc/build/event_seam/`
     and compares on later runs).
+    As built: each scene from a fresh game at the title, stepped one vsync at a time. The digests are every
+    save-state range plus VRAM, a word that is exactly a function's or a static's address hashed as the symbol's name
+    (the seam moves the game's code), the host statics that point into host data left out (as finally built: only game functions are named). Only the two entry
+    scenes are compared by state: the viewer reaches a trigger (door) scene and a chain scene by playing the room's
+    script before it unpaced, which stops on a different frame each run even on main's binary. The door scene is
+    compared by its events and the script places its take visits; `evt-0041` is not an identity scene (a parent's
+    take stops before its chain), and the refusal lane loads it.
   - `refused_on_corrupt_base`: write a broken `events/evt-0041.json` into a temp `ROOD_CONTENT`. Starting `evt-0041`
     logs `event evt-0041 refused` and no thread runs (RPC `cutscene` status, `event.running` false).
+    As built, also: the event ends, the event camera is back at the field camera's place, and the player moves;
+    `door_refused` does the same for a base door document whose `layout.size` runs past the door section;
+    `layer_shows` edits one line of room-009-05 through a user layer and checks that the entry script's compiled
+    digest (RPC `cutscene` `event.digests`, from `pc_event_last_digest`) changes; `chain_runs` checks that EVT 41,
+    reached through its parent's chain, runs from its document.
   - `oversize_refused`: a user-layer merge that appends 7,000 bytes of text to `room-009-05` logs
     `bytes, the buffer holds 6144`.
 - [ ] **Step 2: Record and fail.**
