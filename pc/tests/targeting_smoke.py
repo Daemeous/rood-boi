@@ -283,7 +283,7 @@ def main():
         # game's default, not on the faced enemy; a spell at the other side still opens on the faced enemy
         plugin_set("action_mode", False)
         game.call("ui_menu", modern=False)  # (the original Magic list, MENU0, opened by the L2 shortcut)
-        game.call("settings", apply="shortcut_menu 1")
+        game.call("settings", apply="shortcut_menu tap")
         for action, what, side in ((HEAL, "a heal", "self"), (BUFF, "a buff", "self"), (DRAIN, "a spell at the enemy", "enemy")):
             game.rewind()
             r = cast_spell(action)
@@ -305,7 +305,7 @@ def main():
                 game.screenshot(str(out / f"spell-{action}.png"))
             cancel()
             game.run(30)
-        game.call("settings", apply="shortcut_menu 0")
+        game.call("settings", apply="shortcut_menu hold")
 
         enable(False)
         check(bt()["action_mode"] == 0, "the plugin off ends action mode")
@@ -326,7 +326,7 @@ def main():
         held = mode()
         game.run(20)
         check(held == SHORTCUTS and mode() == FIELD, f"hold (default): open while held ({held}), closed on release ({mode()})")
-        game.call("settings", apply="shortcut_menu 1")
+        game.call("settings", apply="shortcut_menu tap")
         game.rewind()
         game.press("l2", vsyncs=3, settle=30)
         opened = mode()
@@ -339,7 +339,7 @@ def main():
         again = mode()
         game.press("cross", vsyncs=3, settle=20)
         check(again == SHORTCUTS and mode() != SHORTCUTS, f"tap: Cross closes it ({again} -> {mode()})")
-        game.call("settings", apply="shortcut_menu 0")
+        game.call("settings", apply="shortcut_menu hold")
     finally:
         game.close()
     return check.finish("targeting_smoke")

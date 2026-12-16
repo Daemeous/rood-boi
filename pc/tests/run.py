@@ -1169,6 +1169,11 @@ def suites(args, mode="egl"):
                       "screen and a hold opens it, plugin off unchanged; the L2 shortcut menu held and tapped "
                       "(Wine Cellar 9/18, two enemies placed by RPC)")]
           if args.save.exists() else []),
+        *([Suite("shortcut_menu_smoke", [PY, str(TESTS / "shortcut_menu_smoke.py"), "--card", str(args.save)], 600,
+                 note="the shortcut menu's opening (shortcut_menu hold | tap) by RPC input, classic and modern UI: hold's "
+                      "vsync trace unchanged (as 0 and in the modern UI too), tap opens, stays and closes on L2, Cross "
+                      "on an empty slot or a chosen shortcut; R2 with the menu tapped open shows the weapon slots")]
+          if args.save.exists() else []),
         *([Suite("enemy_spawn_smoke", [PY, str(TESTS / "enemy_spawn_smoke.py"), "--card", str(args.save)], 900,
                  note="training spawns (RPC spawn_enemy): the bestiary table resolves 78 of 78; a Goblin, a Bat, a "
                       "Minotaur, a Ghost and a Wraith from five zones spawned in the Wine Cellar (9/18, enemies benched "

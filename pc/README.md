@@ -564,13 +564,16 @@ are the only ○ / × in the English text; the manual's ○ MENU key follows.
 RPC `button_roles` reports the ○ / × drawn (`drawn`). Tests:
 `pc/tests/button_roles_smoke.py`, `pc/tests/button_roles_symbols_smoke.py`.
 
-**The L2 shortcut menu, held or tapped** (setting `shortcut_menu`, Options >
-Controls "Shortcut menu": 0 Hold, 1 Tap; an accessibility option). Hold is
-the game's own: the menu shows while L2 is held. Tap opens it on L2's press
+**The L2 shortcut menu, held or tapped** (setting `shortcut_menu hold | tap`,
+0 / 1 accepted too; Options > Controls "Shortcut menu", the editor's Graphics >
+Controls; an accessibility option, one setting for every shortcut menu). Hold
+is the game's own: the menu shows while L2 is held. Tap opens it on L2's press
 and keeps it open with L2 up; L2 again closes it, as does a chosen shortcut
 and Cross with nothing on its slot (Cross is slot 4's button: with a
-shortcut there it picks it, which closes the menu too). The field modes 1
-and 6 of `game/battle/battle_exec.zig` read it. Test:
+shortcut there it picks it, which closes the menu too). With the weapon
+slots on, R2 held while it is tapped open counts as L2 + R2. The field modes
+1 and 6 of `game/battle/battle_exec.zig` read it, for the classic and the
+modern UI alike. Tests: `pc/tests/shortcut_menu_smoke.py`,
 `pc/tests/targeting_smoke.py`.
 
 ### PC options in the game's Option screen

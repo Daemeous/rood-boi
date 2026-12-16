@@ -19,6 +19,7 @@
  *
  * Controls (field, menu closed):
  *   L2 + R2 (held)        the L2 overlay shows the weapon of each of the 8 slots
+ *                         (shortcut_menu tap: R2 held while the menu is open)
  *   ... + slot button     equips that slot's weapon and shield (Circle,
  *                         Triangle, Square, Cross, D-pad Up, Down, Right, Left =
  *                         slots 1..8; the D-pad slots react only to the real
@@ -92,6 +93,7 @@ void pc_weapon_slots_set(int slot, int weapon_index, int shield_index);
 void pc_weapon_slots_clear(int slot);
 
 extern int pc_qol_weapon_slots; /* project_settings.cpp */
+extern int pc_shortcut_menu;    /* project_settings.cpp: 1 tap, the shortcut menu stays open with L2 up */
 /* project_settings.cpp: qol_weapon_slots_name_ticks (how long the weapon name
  * stays up, game ticks), qol_weapon_slots_label<N> (text x, y, bullet x, y),
  * qol_weapon_slots_hint (x, y). */
@@ -601,7 +603,7 @@ static void menu_step(void);
 int pc_weapon_slots_process_pad(void)
 {
     int ret = vs_main_processPadState(); /* a soft reset leaves from here (a jump to the title phase, main.c _enterPhase) */
-    int dpad, new_dpad, mode, both;
+    int dpad, new_dpad, mode, l2, both;
     vs_battle_textBox* box;
 
     s.in_battle = 1;
@@ -645,15 +647,18 @@ int pc_weapon_slots_process_pad(void)
         return ret;
 
     /* L2 + R2: the overlay shows weapons. The mode stays on until the overlay
-     * is hidden, so the game's labels do not flash while it slides out. */
+     * is hidden, so the game's labels do not flash while it slides out. With
+     * the shortcut menu tapped open (shortcut_menu tap) L2 is up: the open
+     * menu stands for it, and R2 held alone shows the weapons. */
     mode = vs_battle_execMode;
-    both = (vs_main_buttonsState & (PADL2 | PADR2)) == (PADL2 | PADR2);
+    l2 = (vs_main_buttonsState & PADL2) || (pc_shortcut_menu && mode == 6);
+    both = l2 && (vs_main_buttonsState & PADR2);
     if (both) {
         if (FIELD_MENU_CLOSED(vs_battle_menuState.currentMenu) && (mode == 1 || mode == 6))
             s.wmode = 1;
     } else {
         s.assign = 0;
-        if ((vs_main_buttonsState & PADL2) || vs_battle_shortcutHudAnimationStep == 10)
+        if (l2 || vs_battle_shortcutHudAnimationStep == 10)
             s.wmode = 0;
     }
 

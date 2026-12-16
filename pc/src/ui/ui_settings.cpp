@@ -840,7 +840,7 @@ void build()
     static const char* const SHORTCUT_MENU[] = { "Hold", "Tap" };
     c.push_back(choice("shortcut_menu", "Shortcut menu",
         "Hold: the L2 shortcut menu shows while L2 is held. Tap: L2 opens it and it stays open; L2 again, a "
-        "shortcut, or Cross with nothing on its slot closes it.",
+        "shortcut, or Cross with nothing on its slot closes it. While it is open, R2 held counts as L2 + R2.",
         &pc_shortcut_menu, SHORTCUT_MENU, 2));
     c.push_back(toggle("analog_move", "Analog movement",
         "Ashley walks and runs at any angle by the left stick instead of the D-pad's eight directions. Off: the "

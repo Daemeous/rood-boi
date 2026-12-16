@@ -1607,9 +1607,9 @@ static void analog_panel()
                           "original. Off: a flat wave, no pan movement. Takes effect when a note next starts its auto-pan.");
 }
 
-extern "C" int pc_qol_confirm_cross, pc_qol_field_cross_attack; /* project_settings.cpp */
+extern "C" int pc_qol_confirm_cross, pc_qol_field_cross_attack, pc_shortcut_menu; /* project_settings.cpp */
 /* Graphics > Controls: Circle and Cross exchanged where the game confirms or
- * attacks (button_roles.c; off by default). */
+ * attacks (button_roles.c; off by default), and how the shortcut menu opens. */
 static void button_roles_panel()
 {
     ImGui::Separator();
@@ -1627,6 +1627,12 @@ static void button_roles_panel()
         ImGui::SetTooltip("From eremtsov's QoL mod. In the field Cross draws the weapon and attacks (and confirms\n"
                           "the target); Circle talks, opens and sheathes. Chain and defense abilities keep\n"
                           "Circle, Triangle and Square.");
+    static const char* const shortcut_menu[] = { "Hold", "Tap" };
+    ImGui::Combo("Shortcut menu (L2)", &pc_shortcut_menu, shortcut_menu, 2);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Settings shortcut_menu. Hold (the game's own): the L2 shortcut menu shows while L2 is held.\n"
+                          "Tap: L2 opens it and it stays open; L2 again, a chosen shortcut, or Cross with nothing on\n"
+                          "its slot closes it. While it is open, R2 held counts as L2 + R2 (weapon slots).");
 }
 
 extern "C" int pc_qol_weapon_slots; /* project_settings.cpp; weapon_slots.c */

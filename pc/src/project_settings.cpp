@@ -301,10 +301,12 @@ float pc_qol_skip_charging_hold_mine = 0.0f, pc_qol_skip_charging_hold_enemy = 0
  * Circle interacts and sheathes. Off by default; button_roles.c exchanges the
  * two buttons in the pad word where the game's context calls for it. */
 int pc_qol_confirm_cross, pc_qol_field_cross_attack;
-/* shortcut_menu: the L2 shortcut menu held open (0, the game's own) or tapped open and closed (1: it opens on
- * L2's press and closes on the next one, on a chosen shortcut or on Cross with nothing on its slot;
- * battle_exec.zig field modes 1 and 6). An accessibility option. */
+/* shortcut_menu hold | tap (or 0 / 1): how the shortcut menu opens. hold (the game's own): open while L2 is held.
+ * tap: L2's press opens it and it stays open until L2 is pressed again, a shortcut is chosen or Cross with nothing
+ * on its slot closes it (battle_exec.zig field modes 1 and 6); R2 held then counts as L2 + R2 (weapon_slots.c).
+ * An accessibility option; one setting for every shortcut menu. */
 int pc_shortcut_menu;
+static const char* const shortcut_menu_names[2] = { "hold", "tap" };
 /* Fast travel (fast_travel.h, pc/docs/Fast_Travel.md): qol_fast_travel offers
  * the game's Teleportation from the first Circle of Magic once the prologue is
  * over (on by default; the game's own unlock always applies); while it is
@@ -771,7 +773,6 @@ const Entry entries[] = {
     F("info_box_body_dy", pc_info_box_body_dy),         /* the text's first line from the same top */
     I("qol_confirm_cross", pc_qol_confirm_cross),
     I("qol_field_cross_attack", pc_qol_field_cross_attack),
-    I("shortcut_menu", pc_shortcut_menu),
     /* Gameplay. */
     I("qol_weapon_slots", pc_qol_weapon_slots),
     I("container_capacity", pc_container_capacity), /* the storage container: items per category, 1..999 */
@@ -1124,6 +1125,14 @@ int apply_line(const char* line, int* scale, bool now)
             pc_view_set_env(name);
         else if (!pc_view_parse(name))
             fprintf(stderr, "[settings] %s: expected 4:3, 16:9, auto or a ratio such as 21:9\n", key);
+        return 1;
+    }
+    if (!strcmp(key, "shortcut_menu")) { /* hold | tap (or 0 / 1) */
+        char name[16] = "";
+        sscanf(rest, "%15s", name);
+        for (int k = 0; k < 2; k++)
+            if (!strcmp(name, shortcut_menu_names[k]) || (name[0] == '0' + k && !name[1]))
+                pc_shortcut_menu = k;
         return 1;
     }
     if (!strcmp(key, "gameplay_walls_see_style")) { /* soft | dither (or 0 / 1) */
@@ -1529,6 +1538,7 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "movie_scale %s\n", pc_movie_scale ? "fill" : "fit");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
     fprintf(f, "gameplay_walls_see_style %s\n", pc_gameplay_walls_see_style_names[pc_gameplay_walls_see_style ? 1 : 0]);
+    fprintf(f, "shortcut_menu %s\n", shortcut_menu_names[pc_shortcut_menu ? 1 : 0]);
     fprintf(f, "range_disk %s\n", pc_range_disk ? "decal" : "classic");
     fprintf(f, "hud_figure %s\n", pc_hud_figure_mode == PC_FIGURE_MODEL ? "model" : pc_hud_figure_mode == PC_FIGURE_SPRITE ? "sprite" : "auto");
     pc_occlusion_settings_write(f);
