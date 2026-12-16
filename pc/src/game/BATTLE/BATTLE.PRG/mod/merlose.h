@@ -837,7 +837,9 @@ int vs_mod_aiObjectFallback(int actor, int object)
  * the entrance ledge and a border all around the arena. Merlose arrives on that ledge with Ashley, and
  * with every tile around her marked she could not take a step: she stood there until the leash pulled.
  * While she or Ashley is on such a tile, her movement reads a copy of the cells without the marks; tiles
- * that are solid as well (bit 6) keep theirs. */
+ * that are solid as well (bit 6) keep theirs.
+ * With nothing to do she also leaves Ashley room, so that she isn't in his way: the tiles around his are
+ * marked in her copy, and her idle wandering goes around them. */
 #define CELL_KEEP_OFF 0x10
 #define CELL_SOLID 0x40
 #define CELL_COUNT (32 * 32)
@@ -857,31 +859,175 @@ static int _onKeepOffTile(u_short* cells, D_800F4538_t* record)
     return (x < 32) && (z < 32) && ((cells[z * 32 + x] & CELL_KEEP_OFF) != 0);
 }
 
+static u_char _following; /* vs_mod_aiFollow */
+static u_char _passing; /* she and Ashley pass through each other (_stepAside) */
+static u_char _idleTurn; /* her last turn had nothing to do: no action, no follow, no stepping aside */
+
+/* Whether tile (x, z) is Ashley's or touches it. */
+static int _besideAshley(int x, int z)
+{
+    D_800F4538_t* ashley = vs_actors_actorRecords[0];
+    int dx = x - ashley->instance.currentTileX;
+    int dz = z - ashley->instance.currentTileZ;
+
+    return (dx >= -1) && (dx <= 1) && (dz >= -1) && (dz <= 1);
+}
+
+void vs_field_setActorCollisionBypass(int, int);
+
+static void _setPassing(int passing)
+{
+    if (_passing != passing) {
+        _passing = passing;
+        vs_field_setActorCollisionBypass(_calloSlot, passing ? 3 : 0); /* the game's own switch, both ways */
+    }
+}
+
+/* Whether actor `other` doesn't stand in the way of `actor` (vs_battle_aiDirectionalBlockingActor). */
+int vs_mod_aiPassesActor(int actor, int other)
+{
+    return _passing && (other == 0) && (actor == _calloSlot) && (_calloActor() != NULL);
+}
+
 void* vs_mod_aiCells(int actor, void* cells)
 {
     u_short* from = cells;
+    D_800F4538_t* callo;
+    int open;
+    int space;
     int i;
 
-    if ((actor != _calloSlot) || (from == NULL) || (_calloActor() == NULL)
-        || (!_onKeepOffTile(from, vs_actors_actorRecords[_calloSlot])
-            && !_onKeepOffTile(from, vs_actors_actorRecords[0]))) {
+    if ((actor != _calloSlot) || (from == NULL) || (_calloActor() == NULL)) {
+        return cells;
+    }
+    callo = vs_actors_actorRecords[_calloSlot];
+    open = _onKeepOffTile(from, callo) || _onKeepOffTile(from, vs_actors_actorRecords[0]);
+    space = _idleTurn && (callo != NULL) && (vs_actors_actorRecords[0] != NULL)
+         && !_besideAshley(callo->instance.currentTileX, callo->instance.currentTileZ);
+    _idleTurn = 0;
+    if ((callo != NULL) && (vs_actors_actorRecords[0] != NULL)
+        && !_besideAshley(callo->instance.currentTileX, callo->instance.currentTileZ)) {
+        _setPassing(0);
+    }
+    if (!open && !space) {
         return cells;
     }
     for (i = 0; i < CELL_COUNT; ++i) {
-        _openCells[i] = (from[i] & CELL_SOLID) ? from[i] : (from[i] & ~CELL_KEEP_OFF);
+        _openCells[i] = (!open || (from[i] & CELL_SOLID)) ? from[i] : (from[i] & ~CELL_KEEP_OFF);
+        if (space && _besideAshley(i & 31, i >> 5)) {
+            _openCells[i] |= CELL_KEEP_OFF;
+        }
     }
     return _openCells;
 }
 
+/* The tile she steps aside to when Ashley is right beside her: a free one that leaves a tile between
+ * them, on about her level (no jumping off a ledge to make room), near her and rather not on his side of
+ * her. -1: there is none. */
+#define ASIDE_REACH 3
+#define ASIDE_HEIGHT 64
+#define ASIDE_PAST_ASHLEY 12 /* cost, in squared tiles */
+
+int vs_battle_aiDestinationOccupancy(void*, unsigned int);
+int vs_field_groundHeightAtTile(int, int);
+
+static int _asideTile = -1;
+static int _asideFailed = -1; /* she didn't get there last time: not that one again */
+
+static int _pickAside(void* state, D_800F4538_t* callo, D_800F4538_t* ashley)
+{
+    int x = callo->instance.currentTileX;
+    int z = callo->instance.currentTileZ;
+    int toAshleyX = ashley->instance.position.vx - callo->instance.position.vx;
+    int toAshleyZ = ashley->instance.position.vz - callo->instance.position.vz;
+    int height = vs_field_groundHeightAtTile(x, z);
+    int best = 0x7FFF;
+    int tile = -1;
+    int cost;
+    int rise;
+    int at;
+    int dx;
+    int dz;
+
+    for (dz = -ASIDE_REACH; dz <= ASIDE_REACH; ++dz) {
+        for (dx = -ASIDE_REACH; dx <= ASIDE_REACH; ++dx) {
+            if ((x + dx < 0) || (x + dx > 31) || (z + dz < 0) || (z + dz > 31) || _besideAshley(x + dx, z + dz)) {
+                continue;
+            }
+            at = (x + dx) | ((z + dz) << 16);
+            cost = dx * dx + dz * dz;
+            if ((dx * toAshleyX + dz * toAshleyZ) > 0) {
+                cost += ASIDE_PAST_ASHLEY;
+            }
+            if ((cost >= best) || (at == _asideFailed) || (vs_battle_aiDestinationOccupancy(state, at) != 1)) {
+                continue;
+            }
+            rise = vs_field_groundHeightAtTile(x + dx, z + dz) - height;
+            if ((rise < -ASIDE_HEIGHT) || (rise > ASIDE_HEIGHT)) {
+                continue;
+            }
+            best = cost;
+            tile = at;
+        }
+    }
+    return tile;
+}
+
 /* With nothing to fight her AI wanders about the room at random. Once Ashley is FOLLOW_START away she
  * runs to him instead (the game's own walk to a tile: around obstacles, up and down ledges) until she is
- * within FOLLOW_STOP; near him she idles as before. */
+ * within FOLLOW_STOP; near him she idles as before, and steps aside when he comes right up to her. */
 #define FOLLOW_START 512 /* model units; a tile is 128 */
-#define FOLLOW_STOP 288
+#define FOLLOW_STOP 384
+#define ASIDE_PINNED 20 /* still beside him after this long (in a corner): they pass through each other */
+#define ASIDE_TURNS 60 /* time to get to the tile she steps aside to; then she tries another */
 
 void vs_battle_aiMoveToTile(void*, unsigned int, int);
 
-static u_char _following;
+static u_char _asideTurns;
+static u_char _besideTurns;
+
+/* 1: she is stepping aside. */
+static int _stepAside(vs_battle_aiState* ai, D_800F4538_t* callo, D_800F4538_t* ashley)
+{
+    int x = callo->instance.currentTileX;
+    int z = callo->instance.currentTileZ;
+    int beside = _besideAshley(x, z);
+    int dx = (_asideTile & 31) - x;
+    int dz = (_asideTile >> 16) - z;
+
+    if (!beside) {
+        _besideTurns = 0;
+    } else if (_besideTurns < ASIDE_PINNED) {
+        ++_besideTurns;
+    } else {
+        _setPassing(1);
+    }
+    if (_asideTile != -1) {
+        if ((dx == 0) && (dz == 0)) {
+            _asideTile = -1; /* there */
+            _asideFailed = -1;
+        } else if (_besideAshley(_asideTile & 31, _asideTile >> 16) || (dx * dx + dz * dz > 32)) {
+            _asideTile = -1; /* he has come after her, or they have changed rooms */
+        } else if (++_asideTurns > ASIDE_TURNS) {
+            _asideFailed = _asideTile;
+            _asideTile = -1;
+        }
+    }
+    if (_asideTile == -1) {
+        if (!beside) {
+            return 0;
+        }
+        _asideTile = _pickAside(ai, callo, ashley);
+        _asideTurns = 0;
+        if (_asideTile == -1) {
+            _asideFailed = -1;
+            return 0;
+        }
+    }
+    ai->flags0.b[1] = 1; /* run */
+    vs_battle_aiMoveToTile(ai, _asideTile, 32);
+    return 1;
+}
 
 int vs_mod_aiFollow(int actor, void* state)
 {
@@ -900,8 +1046,13 @@ int vs_mod_aiFollow(int actor, void* state)
     limit = _following ? FOLLOW_STOP : FOLLOW_START;
     _following = (dx * dx + dz * dz) > (limit * limit);
     if (!_following) {
+        if (_stepAside(ai, callo, ashley)) {
+            return 1;
+        }
+        _idleTurn = 1;
         return 0;
     }
+    _asideTile = -1;
     ai->flags0.b[1] = 1; /* run */
     vs_battle_aiMoveToTile(
         state, ashley->instance.currentTileX | (ashley->instance.currentTileZ << 16), FOLLOW_STOP);
