@@ -31,7 +31,17 @@ local S -- the open screen's state (nil: none open)
 
 local targets = {} -- kind -> {{kind, id, type}...}, read once from the game's catalogs (a job: a few thousand lookups)
 
-local function opts_of() return { max_steps = M.look.max_steps, slice = M.look.slice } end
+local function opts_of() return { max_steps = M.look.max_steps, slice = M.look.slice, stream_s = M.look.stream_s,
+  stream_growth = M.look.stream_growth } end
+
+-- What the last searches took (RPC lua eval `require("plan").stats`; the dev window): per query its start, the first rows
+-- and the end (real seconds), the ticks it took, the job's work and its longest tick (real seconds), whether the cache
+-- answered.
+plan.stats = plan.stats or {}
+
+local function stat_start(query)
+  plan.stats[query] = { query = query, t0 = rood.clock.real(), ticks = 0, work = 0 }
+end
 
 -- A job a slice at a time until the tick's time is spent (a plugin handler has 4 ms: M.look.step_s of real time), and
 -- the job when it is done.
@@ -39,9 +49,41 @@ local function step_job(slot, share)
   local job = S[slot]
   if not job then return end
   local t0 = rood.clock.real()
+  local st = job.stat
+  if st then st.ticks = st.ticks + 1 end
+  local function spent()
+    if not st then return end
+    local d = rood.clock.real() - t0
+    st.work = st.work + d
+    if d > (st.longest or 0) then st.longest = d end
+  end
   repeat
-    if job:step() then return job end -- (the caller keeps it in S until it has taken the result: a tick the budget cuts short loses nothing)
+    if job:step() then -- (the caller keeps it in S until it has taken the result: a tick the budget cuts short loses nothing)
+      spent()
+      return job
+    end
   until rood.clock.real() - t0 >= M.look.step_s * (share or 1)
+  spent()
+end
+
+-- A planner job for the screen, its timings kept in plan.stats[query].
+local function start_job(query, ...)
+  local job = plan.start(query, plan.live_env(), ...)
+  stat_start(query)
+  job.stat = plan.stats[query]
+  return job
+end
+
+-- What a job's snapshots and end leave in the stats: the first rows, the end, the cache.
+local function stat_seen(job, n, done)
+  local st = job.stat
+  if not st then return end
+  local now = rood.clock.real()
+  if n > 0 and not st.first then st.first, st.first_ticks = now - st.t0, st.ticks end
+  if done then
+    st.total, st.total_ticks, st.cached, st.rows = now - st.t0, st.ticks, job.cached or false, n
+    st.calls, st.truncated = job.info and job.info.calls, job.info and job.info.truncated
+  end
 end
 
 -- The catalogs' result ids per kind, in a job (`step` yields every 1500 pairs).
@@ -172,7 +214,8 @@ local function start_make()
   S.flat, S.shown, S.cur, S.top = {}, {}, 1, 1
   S.status, S.runner, S.lines = nil, nil, nil
   S.sorting, S.details = nil, nil
-  S.make_job = plan.start("reachable", plan.live_env(), opts_of())
+  S.make_job = start_job("reachable", opts_of())
+  S.make_seen = 0
   S.index = nil
 end
 
@@ -324,7 +367,8 @@ local function start_routes()
   S.materials = mats
   S.target = { kind = t.kind, type = t.type, material = S.material and mats[S.material] or nil }
   S.sub, S.routes, S.info, S.cur, S.top = "routes", nil, nil, 1, 1
-  S.route_job = plan.start("routes_to", plan.live_env(), S.target, opts_of())
+  S.route_job = start_job("routes_to", S.target, opts_of())
+  S.route_seen = 0
 end
 
 -- The steps of a route that are ready (every item they stand on is owned): a route that can be crafted so far.
@@ -371,12 +415,32 @@ local function collapse()
   clamp_top(shown_rows())
 end
 
--- The rows sorted anew, the focus on the row it was on.
+-- The rows sorted anew, the focus on the row it was on (by its key: a new snapshot of the planner's has new rows; an
+-- other route keeps its place under its row while that row has as many).
 local function keep_focus_resort()
-  local row = S.flat[S.cur] and S.flat[S.cur].row
+  local e = S.flat[S.cur]
+  local key, sub = e and e.row.key, nil
+  if e and e.sub then
+    for i, r in ipairs(e.row.others) do
+      if r == e.route then sub = i end
+    end
+  end
+  if S.expanded then
+    local open = S.expanded.key
+    S.expanded = nil
+    for _, row in ipairs(S.rows or {}) do
+      if row.key == open then S.expanded = row end
+    end
+  end
   resort()
-  for i, e in ipairs(S.flat) do
-    if e.row == row and not e.sub then S.cur = i break end
+  if key then
+    for i, f in ipairs(S.flat) do
+      if f.row.key == key and not f.sub then
+        S.cur = i
+        if sub and S.flat[i + sub] and S.flat[i + sub].sub then S.cur = i + sub end
+        break
+      end
+    end
   end
   clamp_top(shown_rows())
 end
@@ -426,7 +490,7 @@ local function press_make(name)
     set_section(name == K.section_next and 1 or -1) -- (while the planner works too)
     return
   end
-  if S.make_job then
+  if S.make_job and #S.flat == 0 then -- (nothing found yet: only leaving)
     if name == K.back then S.leave = "back" elseif name == K.classic then S.leave = "classic" end
     return
   end
@@ -510,7 +574,7 @@ local function press_any(name)
     return
   end
   -- the routes
-  if S.route_job then
+  if S.route_job and not (S.routes and #S.routes > 0) then -- (nothing found yet: only going back)
     if name == K.back then S.route_job, S.sub = nil, "pick" S.cur, S.top = 1, 1 S.targets = targets[KINDS[S.kind]] or {} end
     return
   end
@@ -524,7 +588,7 @@ local function press_any(name)
   elseif name == K.down then
     move(1, #(S.routes or {}))
   elseif name == K.back then
-    S.sub = "pick"
+    S.sub, S.route_job = "pick", nil
     S.cur, S.top = 1, 1
     for i, t in ipairs(targets[KINDS[S.kind]] or {}) do
       if t.type == S.target.type then S.cur = i break end
@@ -556,6 +620,7 @@ local function press_confirm(name)
       return
     end
     S.runner = run.start(S.route, after)
+    S.make_job, S.route_job = nil, nil -- (the bag is about to change: what they would find is stale)
     S.page, S.status, S.status_bad = "run", S.L.working, false
   end
 end
@@ -652,6 +717,23 @@ end
 
 -- ---- the tick ---------------------------------------------------------------------------------------------------------
 
+-- A snapshot of the routes to the target: the focus stays on the route it was on (a route is the same table in every
+-- snapshot of one search), the first snapshot starts at the top.
+local function take_routes(list, info)
+  local was = S.routes and S.routes[S.cur] and S.routes[S.cur].route
+  local first = S.routes == nil
+  S.routes, S.info = list, info
+  if first then
+    S.cur, S.top = 1, 1
+    return
+  end
+  for i, r in ipairs(list) do
+    if r.route == was then S.cur = i end
+  end
+  if S.cur > #list then S.cur = math.max(#list, 1) end
+  clamp_top(shown_rows())
+end
+
 local function tick()
   if not S then return "running" end
   if S.leave then
@@ -668,18 +750,33 @@ local function tick()
   end
   local share = ((S.make_job or S.route_job) and S.targets_job) and 0.5 or 1 -- (the jobs share the handler's few milliseconds)
   if S.make_job then
-    local job = step_job("make_job", share)
-    if job then
-      S.rows, S.info = job.result, job.info
+    local job = S.make_job
+    local done = step_job("make_job", share)
+    -- (the rows found so far, a snapshot at a time; the last is the answer: the focus stays on its row)
+    if job.version ~= S.make_seen and job.partial then
+      S.make_seen = job.version
+      S.rows, S.info, S.index = job.partial, job.partial_info, nil
+      if S.page == "make" then keep_focus_resort() end -- (on Any weapon the picker's cursor and material are the player's: Make resorts when it is entered)
+      stat_seen(job, #job.partial, false)
+    end
+    if done then
+      S.rows, S.info, S.index = job.result, job.info, nil
       S.make_job = nil
-      if S.page == "make" then resort() end -- (on Any weapon the picker's cursor and material are the player's: Make resorts when it is entered)
+      if S.page == "make" then keep_focus_resort() end
+      stat_seen(job, #job.result, true)
     end
   elseif S.route_job then
-    local job = step_job("route_job", share)
-    if job then
-      S.routes, S.info = job.result, job.info
+    local job = S.route_job
+    local done = step_job("route_job", share)
+    if job.version ~= S.route_seen and job.partial then
+      S.route_seen = job.version
+      take_routes(job.partial, job.partial_info)
+      stat_seen(job, #job.partial, false)
+    end
+    if done then
+      take_routes(job.result, job.info)
       S.route_job = nil
-      S.cur, S.top = 1, 1
+      stat_seen(job, #job.result, true)
     end
   end
   if S.targets_job then
@@ -691,7 +788,8 @@ local function tick()
   if S.runner then
     local state, reason = S.runner:tick()
     if state == "done" then
-      S.status, S.status_bad = S.L.done, false
+      local stored = S.runner.stored
+      S.status, S.status_bad = stored and string.format(S.L.done_stored, stored) or S.L.done, false
       S.runner, S.lines = nil, {} -- (what the route required is gone)
       S.rows, S.info, S.index = nil, nil, nil -- (the bag has changed: the plan, and the strip's counts, are the next one's)
     elseif state == "stopped" then
@@ -723,7 +821,10 @@ local function draw(d, view)
   S.raw_of = raw_of
   S.kind_key = KINDS[S.kind]
   S.makeable = makeable
-  S.job = (S.page == "make" and S.make_job) or (S.page == "any" and S.sub == "routes" and S.route_job) or nil
+  S.searching = (S.page == "make" and S.make_job) or (S.page == "any" and S.sub == "routes" and S.route_job) or nil
+  -- (Looking... in the list's place while nothing is found yet; once rows are there, the cue says more are coming)
+  S.job = S.searching and ((S.page == "make" and #S.flat == 0) or (S.page == "any" and not (S.routes and #S.routes > 0))) or nil
+  S.cue = S.searching and screens.cue(S.L, rood.clock.real()) or nil
   local page = S.page
   if page == "make" then
     screens.draw_make(d, A, view, S)
@@ -762,5 +863,47 @@ end
 rood.registry.register("menu.workshop_screen", "rood.crafting/screen", {
   open = open, button = button, tick = tick, close = close,
 })
+
+-- ---- the developer window -------------------------------------------------------------------------------------------------
+
+-- Window > Crafting search (the dev.tools capability): the last searches' timings and the search's tunables, live. The same
+-- values are RPC lua eval's (`require("plan").look`, `.stats`; the screen's own in look.lua): a change applies to the next search.
+if rood.dev and rood.dev.window and rood.imgui then
+  local imgui = rood.imgui
+  local function ms(v) return v and string.format("%.0f ms", v * 1000) or "-" end
+  local function slider(label, get, set, lo, hi, int)
+    local changed, v
+    if int then changed, v = imgui.SliderInt(label, get(), lo, hi) else changed, v = imgui.SliderFloat(label, get(), lo, hi) end
+    if changed then set(v) end
+  end
+  rood.dev.window {
+    id = "search", title = "Crafting search", size = { 380, 320 },
+    draw = function()
+      for _, q in ipairs({ "reachable", "routes_to" }) do
+        local st = plan.stats[q]
+        if st then
+          imgui.Text(string.format("%s: first %s (%s ticks), done %s (%s ticks), work %s", q, ms(st.first),
+            tostring(st.first_ticks or "-"), ms(st.total), tostring(st.total_ticks or "-"), ms(st.work)))
+          imgui.Text(string.format("  %s rows, %s calls, longest tick %s%s%s", tostring(st.rows or "-"),
+            tostring(st.calls or "-"), string.format("%.1f ms", (st.longest or 0) * 1000), st.cached and ", cached" or "",
+            st.truncated and ", truncated" or ""))
+        end
+      end
+      imgui.Text(string.format("cache hits %d", plan.hits or 0))
+      slider("tick budget (ms)", function() return M.look.step_s * 1000 end, function(v) M.look.step_s = v / 1000 end, 0.1, 3.5)
+      slider("first snapshot after (s)", function() return M.look.stream_s end, function(v) M.look.stream_s = v end, 0.02, 1)
+      slider("snapshot wait growth", function() return M.look.stream_growth end, function(v) M.look.stream_growth = v end, 1, 4)
+      slider("pumps a step", function() return M.look.slice end, function(v) M.look.slice = v end, 1, 64, true)
+      slider("longest route", function() return M.look.max_steps end, function(v) M.look.max_steps = v end, 1, 4, true)
+      slider("combine budget", function() return plan.look.budget end, function(v) plan.look.budget = v end, 1000, 200000, true)
+      slider("kept a result", function() return plan.look.keep end, function(v) plan.look.keep = v end, 1, 8, true)
+      slider("cue frame (s)", function() return M.look.cue_s end, function(v) M.look.cue_s = v end, 0.05, 1)
+      if imgui.Button("Forget what was learned") then
+        plan.forget()
+        plan.clear_cache()
+      end
+    end,
+  }
+end
 
 return M

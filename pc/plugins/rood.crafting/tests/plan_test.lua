@@ -98,6 +98,20 @@ t.case("storage_ranked_after_bag", function()
   t.ok(r.best.steps[1].b.storage)
 end)
 
+t.case("a stored part is fetched after the combines that free a slot", function()
+  -- (A+B)+B* and (A+B*)+B use the same leaves: the one that fetches last is kept, either way the pairs come
+  for _, order in ipairs({ { 1, 2 }, { 2, 1 } }) do
+    local bag = { blade(1, "A"), blade(2, "B") }
+    bag[1], bag[2] = bag[order[1]], bag[order[2]]
+    local e = env({ ["A+B"] = "C", ["C+B"] = "D" }, bag, { blade(7, "B", { storage = true }) })
+    local r = row(plan.reachable(e), "D")
+    t.ok(r ~= nil)
+    t.eq(#r.best.steps, 2)
+    t.ok(not r.best.steps[1].a.storage and not r.best.steps[1].b.storage, "the first combine takes no stored part")
+    t.ok(r.best.steps[2].b.storage, "the second fetches it")
+  end
+end)
+
 t.case("cap", function()
   local recipes = { ["A+B"] = "C", ["C+D"] = "E", ["E+F"] = "G" }
   local bag = { blade(1, "A"), blade(2, "B"), blade(3, "D"), blade(4, "F") }
@@ -145,7 +159,7 @@ t.case("a job gives the sync answer in slices", function()
   local recipes = { ["A+B"] = "C", ["C+D"] = "E", ["E+F"] = "G" }
   local function bag() return { blade(1, "A"), blade(2, "B"), blade(3, "D"), blade(4, "F") } end
   local sync = plan.reachable((env(recipes, bag())))
-  local job = plan.start("reachable", (env(recipes, bag())), { slice = 5 })
+  local job = plan.start("reachable", (env(recipes, bag())), { slice = 5, pump_every = 1 })
   local steps = 0
   while not job:step() do steps = steps + 1 end
   t.ok(steps > 1, "the work is cut into slices")

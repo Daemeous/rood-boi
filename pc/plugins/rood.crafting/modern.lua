@@ -143,6 +143,23 @@ function M.sections(d, L, T, lay, cur, counts)
     if on then rect(d, T, x, s.y + s.h - ul, nw + cw, ul, "accent") end
     x = x + nw + cw + L.chip_gap * u
   end
+  return x
+end
+
+-- The cue that more results are still looked for, at the strip's right end in its label style ("LOOKING" and the cue's dots, the
+-- dots in a place of their own so the word stands still); nothing when the chips leave no room (`from`: where they end).
+function M.searching(d, L, T, lay, cue, from)
+  if not cue then return end
+  local st = M.styles(L, T, lay.unit)
+  local u, s = lay.unit, lay.strip
+  local lh = s.h - L.underline * u - L.slack * u
+  local dots = width(d, st.label, L.cue_frames[#L.cue_frames]) + L.slack * u
+  local word = upper(L.words.searching)
+  local ww = width(d, st.label, word) + L.slack * u
+  local x = s.x + s.w - dots - ww - L.count_gap * u
+  if x < from then return end
+  fit(d, T, st.label, word, x, s.y, ww, lh, "dim")
+  fit(d, T, st.label, cue, x + ww + L.count_gap * u, s.y, dots, lh, "dim")
 end
 
 -- ---- rows -------------------------------------------------------------------------------------------------------------------
@@ -560,22 +577,31 @@ local function sub_of(L, S, res, route, others)
   return table.concat(parts, L.words.dot)
 end
 
--- The Make rows from the state's flat list (rebuilt when the list or the opened row changes).
+-- The Make rows from the state's flat list (anew when the list or the opened row changes), each made when it is first
+-- shown: a big inventory lists hundreds, and the list changes as the search goes.
 local function make_rows(L, S, st)
   if st.mrows and st.mrows_flat == st.flat and st.mrows_open == st.expanded then return st.mrows end
-  local out = {}
-  for i, f in ipairs(st.flat) do
-    local res = f.route.result
-    if f.sub then
-      local lines = S.route_text(L, f.route)
-      out[i] = { name = lines, sub = sub_of(L, S, res, f.route), kind = res.kind, icon_sub = res.category, storage = (f.route.storage or 0) > 0, dim = true }
-    else
-      local others = st.expanded ~= f.row and #f.row.others or 0
-      out[i] = { name = S.item_name(L, res), sub = sub_of(L, S, res, f.route, others), kind = res.kind, icon_sub = res.category,
-        storage = (f.route.storage or 0) > 0 }
-    end
-  end
-  st.mrows, st.mrows_flat, st.mrows_open = out, st.flat, st.expanded
+  local flat, expanded = st.flat, st.expanded
+  local out = setmetatable({}, {
+    __len = function() return #flat end,
+    __index = function(t, i)
+      local f = flat[i]
+      if not f then return nil end
+      local res = f.route.result
+      local r
+      if f.sub then
+        r = { name = S.route_text(L, f.route), sub = sub_of(L, S, res, f.route), kind = res.kind, icon_sub = res.category,
+          storage = (f.route.storage or 0) > 0, dim = true }
+      else
+        local others = expanded ~= f.row and #f.row.others or 0
+        r = { name = S.item_name(L, res), sub = sub_of(L, S, res, f.route, others), kind = res.kind, icon_sub = res.category,
+          storage = (f.route.storage or 0) > 0 }
+      end
+      rawset(t, i, r)
+      return r
+    end,
+  })
+  st.mrows, st.mrows_flat, st.mrows_open = out, flat, expanded
   return out
 end
 
@@ -616,8 +642,9 @@ function M.make(d, A, view, st, S)
   if not (T and F) then return end
   local L = A.L
   local lay = M.layout(L, T, F, st.details and not st.sorting)
-  M.sections(d, L, T, lay, st.section, st.counts)
+  local chips = M.sections(d, L, T, lay, st.section, st.counts)
   if st.job then return say(d, L, T, lay, L.words.planning) end
+  M.searching(d, L, T, lay, st.cue, chips)
   if #st.flat == 0 then
     return say(d, L, T, lay, st.info and st.info.truncated and L.incomplete or L.words.nothing)
   end
@@ -659,8 +686,9 @@ function M.routes(d, A, view, st, S)
   if not (T and F) then return end
   local L = A.L
   local lay = M.layout(L, T, F, st.details)
-  M.sections(d, L, T, lay, st.section, st.counts)
+  local chips = M.sections(d, L, T, lay, st.section, st.counts)
   if st.job then return say(d, L, T, lay, L.words.planning) end
+  M.searching(d, L, T, lay, st.cue, chips)
   if not st.routes or #st.routes == 0 then return say(d, L, T, lay, st.note or L.no_routes) end
   st.top, st.vis = M.rows(d, L, T, lay, route_rows(L, S, st), st.cur, st.top)
   local r = st.routes[st.cur]

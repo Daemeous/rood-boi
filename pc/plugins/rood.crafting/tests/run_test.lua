@@ -68,6 +68,16 @@ local function new_game(spec)
       return not (g.spec.nofit and grip.record and g.spec.nofit[grip.record])
     end,
   }
+  if g.spec.store_cap then -- (a container with room for store_cap blades)
+    g.env.storage_counts = function()
+      local c = {}
+      for _, n in ipairs({ "weapons", "blades", "grips", "shields", "armor", "gems", "misc" }) do
+        c[n] = { count = 0, capacity = 999 }
+      end
+      c.blades = { count = #g.view.store, capacity = g.spec.store_cap }
+      return c
+    end
+  end
   local function first_free(map, cap)
     for i = 1, cap do if not map[i] then return i end end
   end
@@ -89,6 +99,12 @@ local function new_game(spec)
       if not g.blades[args.blade + 1] or not g.grips[args.grip + 1] then return "no_item" end
     elseif name == "equip.weapon" then
       if not g.weapons[args.record + 1] then return "no_item" end
+    elseif name == "container.store_bag_item" then
+      local p = args.category == 1 and g.blades[args.slot + 1]
+      if not p then return "no_item" end
+      if p.weapon then return "assembled" end
+      if not g.spec.store_cap then return "no_store" end
+      if #g.store >= g.spec.store_cap then return "full" end
     end
   end
   g.effect = {
@@ -99,7 +115,7 @@ local function new_game(spec)
     run = function(name, args)
       local code = refusal(name, args)
       if code then return false, code end
-      g.log[#g.log + 1] = name .. ":" .. (args.a or args.index or args.blade or args.record) .. (args.b and ("," .. args.b) or "")
+      g.log[#g.log + 1] = name .. ":" .. (args.a or args.index or args.blade or args.record or args.slot) .. (args.b and ("," .. args.b) or "")
         .. (args.category and ("@" .. args.category) or "")
       if name == "workshop.combine" then
         local a, b = g.blades[args.a + 1], g.blades[args.b + 1]
@@ -142,6 +158,10 @@ local function new_game(spec)
       elseif name == "equip.weapon" then
         g.weapons[args.record + 1].equipped = true
         g.busy = g.spec.busy or 0
+      elseif name == "container.store_bag_item" then
+        local p = g.blades[args.slot + 1]
+        g.blades[args.slot + 1] = nil
+        g.add_store(#g.store + 1, p.name)
       end
       return true, "ok"
     end,
@@ -628,4 +648,63 @@ t.case("reassemble_stops_when_the_grip_or_a_gem_is_gone", function()
   state, why = runner:tick(g.effect)
   t.eq(why, "changed")
   t.eq(#g.log, 1)
+end)
+
+t.case("full_bag_sends_to_storage", function()
+  -- the bag's blades are full: the fetch the route needs first sends a blade the route does not use (the highest record)
+  -- to storage, then fetches, then combines
+  local g = new_game({ counts = { blades = 3 }, store_cap = 10 })
+  g.add_blade(1, "A")
+  g.add_blade(2, "X")
+  g.add_blade(3, "Y")
+  g.add_store(1, "S")
+  g.vsync()
+  local s = leaf(1, "S", { storage = true, raw = "rawS" })
+  local rt = route({ { kind = "blade", a = leaf(1, "A"), b = s, result = result("AS") } })
+  t.ok(run.preflight(g.env, rt, "loose") == true)
+  local runner = run.start(rt, "loose", g.env)
+  local _, state = drive(g, runner)
+  t.eq(state, "done")
+  t.eq(g.log[1], "container.store_bag_item:2@1") -- Y (record 3) to storage
+  t.eq(g.log[2], "container.fetch:0@1")
+  t.eq(g.log[3], "workshop.combine:0,2@1")
+  t.eq(g.blades[1].name, "AS")
+  t.eq(g.blades[2].name, "X")
+  t.eq(runner.stored, 1)
+end)
+
+t.case("full_bag_and_storage_stop", function()
+  local g = new_game({ counts = { blades = 2 }, store_cap = 1 })
+  g.add_blade(1, "A")
+  g.add_blade(2, "X")
+  g.add_store(1, "S")
+  g.vsync()
+  local s = leaf(1, "S", { storage = true, raw = "rawS" })
+  local rt = route({ { kind = "blade", a = leaf(1, "A"), b = s, result = result("AS") } })
+  local ok, why, kind = run.preflight(g.env, rt, "loose")
+  t.ok(ok == nil)
+  t.eq(why, "blades")
+  t.eq(kind, "storage_full")
+  local runner = run.start(rt, "loose", g.env)
+  local _, state, reason = drive(g, runner)
+  t.eq(state, "stopped")
+  t.eq(reason, "storage_full")
+  t.eq(#g.log, 0) -- nothing ran
+end)
+
+t.case("full_bag_keeps_what_the_route_uses", function()
+  -- the only other blade is the route's own second operand: nothing can go, the route stops for room
+  local g = new_game({ counts = { blades = 2 }, store_cap = 10 })
+  g.add_blade(1, "A")
+  g.add_blade(2, "B")
+  g.add_store(1, "S")
+  g.vsync()
+  local s = leaf(1, "S", { storage = true, raw = "rawS" })
+  local r1 = result("AB")
+  local rt = route({ { kind = "blade", a = leaf(1, "A"), b = s, result = r1 }, { kind = "blade", a = r1, b = leaf(2, "B"),
+    result = result("ABS") } })
+  local runner = run.start(rt, "loose", g.env)
+  local _, state, reason = drive(g, runner)
+  t.eq(state, "stopped")
+  t.eq(reason, "room")
 end)

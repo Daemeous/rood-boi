@@ -35,6 +35,7 @@
 #include "build/assets/MENU/ITEMHELP.BIN.h"
 #include "build/assets/MENU/ITEMNAME.BIN.h"
 #include "build/assets/MENU/MENU12.BIN.h"
+#include "../ui/container_caps.h"
 #include "../ui/container_resident.h"
 #include "../ui/item_names.h"
 #include "../ui/ui_model.h"
@@ -819,6 +820,19 @@ int pc_player_storage(pc_pq_part* out, int max)
         }
     }
     return n;
+}
+
+int pc_player_storage_counts(int count[PC_PQ_BAG_CATEGORIES], int capacity[PC_PQ_BAG_CATEGORIES])
+{
+    const pc_store* s = pc_resident_get();
+    int c;
+    if (!s)
+        return -1;
+    for (c = 0; c < PC_PQ_BAG_CATEGORIES; ++c) { /* (the store's categories are the bag's: container_store.h) */
+        count[c] = pc_store_count(s, c);
+        capacity[c] = pc_ctr_cap(c);
+    }
+    return 0;
 }
 
 int pc_workshop_valid_grip(const vs_main_inventoryBlade* blade, const vs_main_inventoryGrip* grip); /* workshop_bridge.c */

@@ -121,7 +121,7 @@ NULL_SAFE = {"null_backend_smoke", "ownership_smoke", "zig_hotswap_smoke", "engi
              "menu_model_smoke"}
 
 
-CRAFTING_SMOKE_S = 300     # seconds (measured 91 s)
+CRAFTING_SMOKE_S = 900     # seconds (measured 91 s before the large inventory's search and the overflow lanes)
 CRAFTING_SCREENS_S = 180
 
 

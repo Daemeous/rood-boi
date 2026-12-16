@@ -38,12 +38,18 @@ return {
   picked = "[%s]",
   minus = "-",
   working = "Crafting...",
+  -- the cue while the list fills and more results are still being looked for (the classic title bar's end, the modern strip's
+  -- right): a frame every cue_s seconds
+  cue_frames = { ".", "..", "..." },
+  cue_s = 0.3,
   done = "Done",
+  done_stored = "Done: %d sent to storage", -- (what the route had no room for in the bag)
   stopped = "Stopped: %s",
   kind_names = { blade = "Blades", shield = "Shields", armor = "Armor" },
   stops = {
     changed = "The items changed",
     room = "No room in the %s",
+    storage_full = "No room for the %s in the bag or the storage",
     material = "The workshop will not work %s",
     missing = "%s is gone",
     workshop = "Not at a workshop",
@@ -69,8 +75,10 @@ return {
   -- the screen
   max_steps = 3,              -- the longest route, in combines (the planner's own tunable, set at open)
   stats = { { "dp", "DP" }, { "pp", "PP" }, { "str", "STR" }, { "int", "INT" }, { "agl", "AGL" } },
-  slice = 2,                  -- planner pairs a slice (the planner's own `slice` is for a caller with a bigger budget)
-  step_s = 0.0008,            -- real seconds of planner work a tick (a plugin handler has 4 ms)
+  slice = 8,                  -- planner units a slice (the planner's own `slice` is for a caller with a bigger budget)
+  step_s = 0.002,             -- real seconds of planner work a tick (a plugin handler has 4 ms; the draw is a call of its own)
+  stream_s = 0.12,            -- real seconds of searching between two snapshots of the list (the planner's stream_s)
+  stream_growth = 2,          -- each wait between two snapshots is this times the one before (the planner's stream_growth)
   classic = {
     route_fmt = "%s -> %s",     -- A + B -> C (the menu font has no arrow)
     controls = "Select: Sort / R2: Any weapon / Start: Combine", -- under INFORMATION when a line is free
@@ -157,6 +165,7 @@ return {
       original = "Original Combine",
       planning = planning,
       nothing = nothing,
+      searching = "Looking",  -- the strip's cue while more are looked for (the cue's dots after it)
       route_head = "ROUTE",
       range = "RANGE", risk = "RISK", damage = "DAMAGE",
       none = "\u{2014}",

@@ -38,15 +38,17 @@ end
 -- The list's rows, the focused one lit with the hand on it. `rows` {text, icon?, material?, dim?, count?}, `top` the first shown, `cur`.
 -- `count` is the number at the row's right end (the game's item count place); the first and last row shown carry the game's scroll
 -- arrows when there are rows above or below.
-local function list(d, A, rows, top, cur)
+-- (`total`: the rows the list holds, when `rows` has only the shown ones)
+local function list(d, A, rows, top, cur, total)
   local L = A.L
   local g = L.list
+  total = total or #rows
   d.edge(g.side)
-  local n = math.min(#rows, top + L.rows - 1)
+  local n = math.min(total, top + L.rows - 1)
   for i = top, n do
     local r = rows[i]
     local y = g.y + (i - top) * g.step
-    local scroll = (i == top and top > 1) and 1 or (i == n and n < #rows) and 2 or 0 -- (up / down: vs_battle_menuItemScrollable)
+    local scroll = (i == top and top > 1) and 1 or (i == n and n < total) and 2 or 0 -- (up / down: vs_battle_menuItemScrollable)
     item(d, g, y, clip(L, r.text), { selected = i == cur and 1 or 0, gradient = i == cur and g.gradient or 0,
       icon = r.icon or g.icon, material = r.material or 0, unselectable = r.dim and 1 or 0, count = r.count or 0, scroll = scroll })
     if i == cur then d.cursor(g.x + L.hand.dx, y + L.hand.dy) end
@@ -152,9 +154,16 @@ local function row_of(S, A, kind, name, raw, material)
   return { text = name, icon = icon_of(L, kind, raw), material = material_of(L, material) }
 end
 
+-- A heading's words and, while more results are still looked for, the cue after them (look.lua cue_frames: the title bar's
+-- own font, so the cue is the menu's).
+local function with_cue(st, text)
+  if st.cue and not st.job then return text .. " " .. st.cue end
+  return text
+end
+
 -- The section's heading: its title bar's words, as the game names a screen and its category.
 local function section_heading(d, A, st)
-  heading(d, A, string.format(A.L.title_fmt, A.L.kind_names[st.kind_key]))
+  heading(d, A, with_cue(st, string.format(A.L.title_fmt, A.L.kind_names[st.kind_key])))
 end
 
 function C.make(d, A, view, st, S)
@@ -168,8 +177,9 @@ function C.make(d, A, view, st, S)
     info(d, A, { L.nothing }, nil, { L.controls })
     return
   end
-  local rows = {}
-  for i, f in ipairs(st.flat) do
+  local rows = {} -- (the shown ones only: a big inventory lists hundreds, and this runs every frame)
+  for i = st.top, math.min(#st.flat, st.top + L.rows - 1) do
+    local f = st.flat[i]
     if f.sub then
       rows[i] = { text = string.rep(" ", 2) .. S.route_text(L, f.route), icon = L.icons.route, dim = true, count = #f.route.steps }
     else
@@ -179,7 +189,7 @@ function C.make(d, A, view, st, S)
       rows[i].count = #f.row.best.steps
     end
   end
-  list(d, A, rows, st.top, st.cur)
+  list(d, A, rows, st.top, st.cur, #st.flat)
   local e = st.flat[st.cur]
   if e then
     local others = #e.row.others
@@ -213,7 +223,7 @@ end
 function C.routes(d, A, view, st, S)
   local L = A.L
   local target = st.target
-  heading(d, A, target.type .. (target.material and (" " .. target.material) or ""))
+  heading(d, A, with_cue(st, target.type .. (target.material and (" " .. target.material) or "")))
   if st.job then
     info(d, A, { L.planning })
     return

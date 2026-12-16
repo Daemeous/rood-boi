@@ -133,6 +133,9 @@ int pc_player_record(int kind, int record, unsigned char* out) __attribute__((we
  * weapon has `weapon` = that weapon's store position (1-based); loose ones 0. Returns the count
  * (at most max), or -1 when the game holds no container for the journey. */
 enum { PC_PQ_STORAGE_MAX = 3 * 999 };
+/* The resident container's records per category (weapons, blades, grips, shields, armor, gems, misc: the bag's order) and
+ * the room the setting gives each (pc_ctr_cap). 0, or -1 when the game holds no container for the journey. */
+int pc_player_storage_counts(int count[PC_PQ_BAG_CATEGORIES], int capacity[PC_PQ_BAG_CATEGORIES]) __attribute__((weak));
 int pc_player_storage(pc_pq_part* out, int max) __attribute__((weak));
 /* Whether the bag's grip (1-based) fits the blade record `raw` (hex of a blade as the game stores it: a combine's result):
  * the assemble check's rule. 1 or 0; -1 when the grip or the record is not one. */

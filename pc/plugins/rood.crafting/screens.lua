@@ -166,7 +166,8 @@ function S.sort_label(L, name, stat)
   end))
 end
 
--- The reason line for a pre-flight or a runner stop (kind: "workshop", "material", "missing", "room" or a refusal code).
+-- The reason line for a pre-flight or a runner stop (kind: "workshop", "material", "missing", "room", "storage_full" or a
+-- refusal code).
 function S.reason_text(L, reason, detail)
   local fmt = L.stops[reason]
   if fmt then
@@ -174,6 +175,14 @@ function S.reason_text(L, reason, detail)
     return fmt
   end
   return string.format(L.stopped, tostring(reason))
+end
+
+-- The cue that more results are still being looked for: one of L.cue_frames, a frame every L.cue_s seconds of `now`.
+function S.cue(L, now)
+  local frames = L.cue_frames
+  if not frames or #frames == 0 then return nil end
+  local i = math.floor(now / math.max(L.cue_s or 1, 0.01)) % #frames + 1
+  return frames[i]
 end
 
 -- ---- drawing ----------------------------------------------------------------------------------------------------------

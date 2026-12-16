@@ -44,7 +44,7 @@ Triangle closes the menu everywhere.
 | `classic.lua`, `modern.lua` | the draw of each page in the classic look (the game's own menu pieces) and in the modern one (Items' rows and card) |
 | `look.lua` | `M.look`: every string and both looks' geometry and styles, plain data |
 | `plan.lua`, `run.lua` | the route planner and the route runner |
-| `tests/` | Lua tests (`rood.test`): `python3 pc/tests/crafting_smoke.py --only plan_unit`; the live screens: `--only craft_screens` |
+| `tests/` | Lua tests (`rood.test`): `python3 pc/tests/crafting_smoke.py --only plan_unit`; the live screens: `--only craft_screens`; a large inventory's search: `--only search`; a full bag's route: `--only overflow` |
 
 ## The two looks
 
@@ -63,3 +63,24 @@ far along each is ("2 of 3 ready"). Confirm lists Requires, Result and the After
 works ("Looking...") or when a section has nothing to make. The footer's prompts and the breadcrumb change with the page. Item and material names, the
 class / affinity / type words and the step results all come from the game at run time; nothing of the game's text is in
 this folder.
+
+## Searching and running
+
+The list fills while the planner searches: the rows found so far are shown (the focus stays on its row as more come), and
+a cue says more are being looked for: dots after the section's heading (classic: the game's title bar), a dimmed
+LOOKING and dots at the right of the section strip (modern). "Looking..." stands in the list's place only until the first
+rows are found. The search runs a few milliseconds a tick (`look.step_s`), so the menu never stops drawing or answering;
+leaving the screen or crafting cancels it. A finished answer is kept by what it was asked of (the bag, the container, the
+workshop and the query): opening the screen again with nothing changed lists it at once. What the game's recipes taught
+(what two types make, what two materials make of a type) is kept per workshop for the next search.
+
+A route does not stop because the bag is full. Before a fetch (or Reassemble) the bag has no room for, the runner sends
+something of that category the route does not use to storage, as Send to storage does: a loose part first, then a whole
+weapon or shield that is not worn. The route stops only when the storage is full too ("No room for the blades in the bag
+or the storage"), or when nothing but what the route uses is left. Done says how many items went to storage.
+
+Tunables (plain data, read when a search starts): `look.lua`'s `step_s` (the search's time a tick), `slice`, `stream_s` and
+`stream_growth` (the first snapshot of the list, and how the wait between snapshots grows), `cue_frames` and `cue_s`;
+`plan.lua`'s `M.look` (`max_steps`, `keep`, `budget`, `pump_every`, `cache_entries`, `cache_rows`, `memo_workshops`, ...).
+With developer tools on, the Crafting search window shows them as sliders, the last searches' timings, and forgets what was
+learned; RPC `lua eval` reads and sets the same tables (`require("plan").look`, `.stats`).

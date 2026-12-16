@@ -207,6 +207,13 @@ void collect_garbage()
         if (done) {
             p->gc_cycle = false;
             p->gc_next = (size_t)((double)p->mem.used * std::max(config.gc_pause, 1.1));
+            /* (a big heap's next cycle starts while the frame's steps can still finish it: its pause past the full
+             * collection's threshold would make every collection a full one, a frame's hitch) */
+            if (p->mem.cap) {
+                size_t early = (size_t)(config.gc_full_fraction * 0.8 * (double)p->mem.cap);
+                if (p->gc_next > early)
+                    p->gc_next = std::max(early, p->mem.used + 1);
+            }
             ++p->stats.gc_cycles;
         }
         double ms = (budget_now() - start) * 1000.0;

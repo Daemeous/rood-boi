@@ -7,13 +7,21 @@
 -- The game's queries answer once a vsync, so what an effect did is read at the start of the next tick, not after it.
 --
 --   run.preflight(env, route, after) -> true | nil, reason, kind   kind: "workshop" | "material" | "missing" | "room"
+--                                                                       | "storage_full"
 --   run.start(route, after, env?)    -> runner
 --   runner:tick(effect?)             -> "running" | "done" | "stopped", reason?   (one effect a call; waits on "busy")
 --   run.after_options(env, route)    -> nil | {reassemble = bool, reason = string?}
 --
+-- A full bag does not stop a route: before a fetch (or Reassemble) the bag lacks room for, the runner sends something of
+-- the route's own category it does not use to storage (container.store_bag_item, as rood.storage's Send to storage does):
+-- a loose part first, the highest record first, then a whole weapon or shield not worn. The route stops only when the
+-- storage is full too ("storage_full"), or nothing the route leaves alone can go ("room"). A combine never needs room (its
+-- result takes the first operand's record, the second's is cleared).
+--
 -- env (injected, so the tests can stub it; run.live_env() is the game's):
 --   env.inventory() -> rood.game.inventory()   env.weapons(), env.shields(), env.armour(), env.storage(), env.workshop()
 --   env.grip_fits(grip, blade) -> rood.game.grip_fits
+--   env.storage_counts() -> rood.game.storage_counts() (nil: no container; the env may lack it: no overflow)
 -- effect: rood.game.effect (check and run).
 local M = {}
 
@@ -62,6 +70,7 @@ function M.live_env()
     storage = function() return rood.game.storage() end,
     workshop = function() return rood.game.workshop() end,
     grip_fits = function(grip, blade) return rood.game.grip_fits(grip, blade) end,
+    storage_counts = function() return rood.game.storage_counts() end,
   }
 end
 
@@ -166,14 +175,33 @@ local function stored_matches(env, leaf)
   return n
 end
 
--- The bag's room per category, step by step, as the route's effects will use it: a fetch adds what it brings (a stored
--- weapon: itself, its blade, its grip, its gems), a combine clears the second record and takes the first's weapon apart,
--- Reassemble takes a free weapon slot. Returns the category that runs out, or nil.
+-- What a fetch of a stored leaf brings into the bag, per bag category (a stored weapon: itself, its blade, its grip, its
+-- gems; a shield: itself and its gems).
+local function brings(leaf)
+  if leaf.weapon ~= nil and leaf.weapon ~= 0 then
+    return { weapons = 1, blades = 1, grips = 1, gems = leaf.stored_gems or 0 }
+  end
+  if leaf.kind == "shield" then return { shields = 1, gems = leaf.stored_gems or 0 } end
+  return { [COUNT[CATEGORY[leaf.kind]]] = 1 }
+end
+
+-- The bag's room per category, step by step, as the route's effects will use it: a fetch adds what it brings, a combine
+-- clears the second record and takes the first's weapon apart, Reassemble takes a free weapon slot. What does not fit
+-- goes to storage while the container has room in that category (env.storage_counts; the runner picks what goes). Returns
+-- the category that runs out and whether the storage is full too, or nil.
 local function room(env, route, assembles)
   local c = counts_of(env)
+  local store = env.storage_counts and env.storage_counts()
   local function add(name, n)
     c[name].count = c[name].count + n
-    return c[name].count > c[name].capacity and name or nil
+    if c[name].count <= c[name].capacity then return nil end
+    local sc = store and store[name]
+    if sc and sc.count + (c[name].count - c[name].capacity) <= sc.capacity then -- (the overflow sent to storage)
+      sc.count = sc.count + c[name].count - c[name].capacity
+      c[name].count = c[name].capacity
+      return nil
+    end
+    return name, store ~= nil and sc ~= nil
   end
   local fetched = {}
   local function fetch(leaf)
@@ -181,10 +209,17 @@ local function room(env, route, assembles)
       if leaf.weapon ~= nil and leaf.weapon ~= 0 then
         if fetched[leaf.weapon] then return nil end
         fetched[leaf.weapon] = true
-        return add("weapons", 1) or add("blades", 1) or add("grips", 1) or add("gems", leaf.stored_gems or 0)
       end
-      if leaf.kind == "shield" then return add("shields", 1) or add("gems", leaf.stored_gems or 0) end
-      return add(COUNT[CATEGORY[leaf.kind]], 1)
+      for _, name in ipairs({ "weapons", "blades", "grips", "shields", "armor", "gems" }) do
+        local n = brings(leaf)[name]
+        if n and n > 0 then
+          local full, both = add(name, n)
+          if full then return full, both end
+        end
+      end
+      -- (the container's record leaves it only after: what makes room goes first)
+      local sc = store and store[COUNT[leaf.weapon ~= nil and leaf.weapon ~= 0 and 0 or CATEGORY[leaf.kind]]]
+      if sc then sc.count = sc.count - 1 end
     end
   end
   local dismantled = {}
@@ -192,8 +227,8 @@ local function room(env, route, assembles)
     for _, side in ipairs({ "a", "b" }) do
       local op = st[side]
       if not op.predicted then
-        local full = fetch(op)
-        if full then return full end
+        local full, both = fetch(op)
+        if full then return full, both end
         if op.kind == "blade" and ((op.weapon ~= nil and op.weapon ~= 0) or op.equipped) then
           local key = op.storage and ("s" .. tostring(op.weapon)) or ("b" .. tostring(op.weapon))
           if not dismantled[key] then
@@ -206,8 +241,8 @@ local function room(env, route, assembles)
     add(COUNT[CATEGORY[st.kind]], -1)
   end
   if assembles then
-    local full = add("weapons", 1)
-    if full then return full end
+    local full, both = add("weapons", 1)
+    if full then return full, both end
   end
   return nil
 end
@@ -238,8 +273,8 @@ function M.preflight(env, route, after)
     if stored_matches(env, e.leaf) < e.n then return nil, e.leaf.name, "missing" end
   end
   local opts = after == "reassemble" and M.after_options(env, route)
-  local full = room(env, route, opts and opts.reassemble)
-  if full then return nil, full, "room" end
+  local full, both = room(env, route, opts and opts.reassemble)
+  if full then return nil, full, both and "storage_full" or "room" end
   return true
 end
 
@@ -355,6 +390,109 @@ function Runner:find_stored(leaf)
   return found
 end
 
+-- ---- room in the bag ---------------------------------------------------------------------------------------------------
+
+-- The bag records the route stands on now: its operands and results (self.rec), the weapons and shields holding them, and
+-- the grips and gems Reassemble puts back.
+function Runner:protected()
+  local env = self.env
+  local keep = { blades = {}, shields = {}, armor = {}, grips = {}, gems = {}, weapons = {} }
+  local name = { blade = "blades", shield = "shields", armor = "armor" }
+  for op, r in pairs(self.rec) do
+    if name[op.kind] then keep[name[op.kind]][r] = true end
+  end
+  for _, w in ipairs(self.dismantled) do
+    if w.grip and w.grip.record then keep.grips[w.grip.record] = true end
+    for _, g in ipairs(type(w.gems) == "table" and w.gems or {}) do keep.gems[g.record] = true end
+  end
+  if self.asm and self.asm.weapon then keep.weapons[self.asm.weapon] = true end
+  for _, w in ipairs(env.weapons() or {}) do
+    if w.blade and keep.blades[w.blade.record] then keep.weapons[w.record] = true end
+  end
+  for _, sh in ipairs(env.shields() or {}) do
+    if keep.shields[sh.record] then
+      for _, g in ipairs(sh.gems or {}) do keep.gems[g.record] = true end
+    end
+  end
+  return keep
+end
+
+local function loose(p) return (p.weapon == nil or p.weapon == 0) and (p.shield == nil or p.shield == 0) end
+
+-- What could go to storage to free a record of a bag category: {category, slot} for container.store_bag_item, the loose
+-- parts first (the highest record first), then whole weapons or shields not worn (each takes its parts along).
+function Runner:candidates(cat, keep)
+  local env, out = self.env, {}
+  local inv = env.inventory() or {}
+  local function add(category, list, free)
+    local sorted = {}
+    for _, p in ipairs(list or {}) do
+      if free(p) then sorted[#sorted + 1] = p end
+    end
+    table.sort(sorted, function(x, y) return x.record > y.record end)
+    for _, p in ipairs(sorted) do out[#out + 1] = { category = category, slot = p.record - 1, name = p.name } end
+  end
+  local function weapon_free(w)
+    if w.equipped or keep.weapons[w.record] then return false end
+    if w.blade and keep.blades[w.blade.record] then return false end
+    if w.grip and keep.grips[w.grip.record] then return false end
+    for _, g in ipairs(w.gems or {}) do
+      if keep.gems[g.record] then return false end
+    end
+    return true
+  end
+  local function shield_free(sh)
+    if sh.equipped or keep.shields[sh.record] then return false end
+    for _, g in ipairs(sh.gems or {}) do
+      if keep.gems[g.record] then return false end
+    end
+    return true
+  end
+  local function part_free(set) return function(p) return loose(p) and not p.equipped and not set[p.record] end end
+  if cat == "blades" then
+    add(1, inv.blades, part_free(keep.blades))
+    add(0, env.weapons(), weapon_free)
+  elseif cat == "grips" then
+    add(2, inv.grips, part_free(keep.grips))
+    add(0, env.weapons(), weapon_free)
+  elseif cat == "gems" then
+    add(5, inv.gems, part_free(keep.gems))
+    add(0, env.weapons(), function(w) return #(w.gems or {}) > 0 and weapon_free(w) end)
+    add(3, env.shields(), function(sh) return #(sh.gems or {}) > 0 and shield_free(sh) end)
+  elseif cat == "weapons" then
+    add(0, env.weapons(), weapon_free)
+  elseif cat == "shields" then
+    add(3, env.shields(), shield_free)
+  elseif cat == "armor" then
+    add(4, env.armour(), function(p) return not p.equipped and not keep.armor[p.record] end)
+  end
+  return out
+end
+
+-- Before an effect that brings `need` ({category name = records}) into the bag: nil when it fits; else the effect that
+-- sends one thing the route leaves alone to storage, or nil and why ("storage_full": the container has no room for it
+-- either; "room": nothing can go).
+function Runner:make_room(need, effect)
+  local counts = counts_of(self.env)
+  for _, cat in ipairs({ "weapons", "blades", "grips", "shields", "armor", "gems" }) do
+    local n = need[cat]
+    if n and n > 0 and counts[cat].count + n > counts[cat].capacity then
+      local full = false
+      for _, c in ipairs(self:candidates(cat, self:protected())) do
+        local args = { category = c.category, slot = c.slot }
+        local ok, code = effect.check("container.store_bag_item", args)
+        if ok then
+          return { name = "container.store_bag_item", args = args, stored = c.name, settle = function() end }
+        end
+        if code == "full" or code == "no_store" then full = full or code end
+      end
+      if full == "full" then return nil, "storage_full", cat end
+      return nil, "room", cat
+    end
+  end
+  return nil
+end
+
 local function pack_gems(gems)
   local n = 0
   for k, g in ipairs(gems) do n = n | (g.record << ((k - 1) * 8)) end
@@ -363,7 +501,7 @@ end
 
 -- The next effect the route needs, or nil when it is whole; or nil, a reason. State moves only when an effect has run
 -- (its `settle`), so asking again after a refusal or a busy gives the same answer.
-function Runner:next_action()
+function Runner:next_action(effect)
   local env, steps = self.env, self.route.steps
   while self.i <= #steps do
     local st = steps[self.i]
@@ -374,6 +512,9 @@ function Runner:next_action()
         -- a stored operand: fetched now, into the bag, as the game's own Container does
         local part = self:find_stored(op)
         if not part then return nil, "changed", op.name end
+        local made, why, cat = self:make_room(brings(part), effect)
+        if made then return made end
+        if why then return nil, why, cat end
         local locked = part.weapon ~= nil and part.weapon ~= 0
         local cat = locked and 0 or CATEGORY[op.kind]
         local index = (locked and part.weapon or part.record) - 1
@@ -459,6 +600,9 @@ function Runner:next_action()
     end
   end
   if not asm.done then
+    local made, why, cat = self:make_room({ weapons = 1 }, effect)
+    if made then return made end
+    if why then return nil, why, cat end
     return {
       name = "workshop.assemble", args = { blade = blade - 1, grip = asm.grip.record - 1, gems = pack_gems(asm.gems) },
       snap = function(r) return { weapons = records_of(r.env.weapons()) } end,
@@ -499,7 +643,7 @@ function Runner:tick(effect)
     local err, detail = p.settle(self, p.snap)
     if err then return self:stop(err, detail) end
   end
-  local act, err, detail = self:next_action()
+  local act, err, detail = self:next_action(effect)
   if err then return self:stop(err, detail) end
   if not act then
     self.state = "done"
@@ -517,6 +661,7 @@ function Runner:tick(effect)
     return self:stop(code, act.name)
   end
   self.waited = 0
+  if act.stored then self.stored = (self.stored or 0) + 1 end
   self.pending = { settle = act.settle, snap = snap }
   return "running"
 end

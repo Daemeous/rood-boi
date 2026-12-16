@@ -7,4 +7,5 @@ return {
   optional = true, -- listed on Options > Plugins, where the player turns it on and off
   author = "rood-boi",
   default_enabled = false,
+  capabilities = { "dev.tools" }, -- (Window > Crafting search: the search's timings and tunables)
 }

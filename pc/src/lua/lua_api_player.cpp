@@ -902,6 +902,67 @@ int api_combine(lua_State* L)
     return 1;
 }
 
+// combine_key(a, b): what combine(a, b) makes, in a word: the result's name, its material (nil: none), whether the
+// current workshop would do it, the record as the game would store it (hex: combine's `raw`), the first's and the
+// second's records (combine's `first.record`, `second.record`) and the result's class word (its `category`); nil and why
+// as combine. No result table is built: for a search over many pairs.
+int api_combine_key(lua_State* L)
+{
+    luaL_checktype(L, 1, LUA_TTABLE);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    Value a = fields(L, 1), b = fields(L, 2);
+    pc_pq_combine c;
+    std::string why;
+    if (!combine(a, b, &c, &why)) {
+        lua_pushnil(L);
+        lua_pushstring(L, why.c_str());
+        return 2;
+    }
+    lua_pushstring(L, c.result.name);
+    if (c.result.material[0])
+        lua_pushstring(L, c.result.material);
+    else
+        lua_pushnil(L);
+    lua_pushboolean(L, c.allowed != 0);
+    char hex[2 * sizeof c.raw + 1];
+    int n = c.raw_size < (int)sizeof c.raw ? c.raw_size : (int)sizeof c.raw;
+    for (int i = 0; i < n; ++i)
+        std::snprintf(hex + 2 * i, 3, "%02x", c.raw[i]);
+    hex[2 * (n > 0 ? n : 0)] = 0;
+    lua_pushstring(L, hex);
+    lua_pushinteger(L, c.a);
+    lua_pushinteger(L, c.b);
+    if (c.result.category[0])
+        lua_pushstring(L, c.result.category);
+    else
+        lua_pushnil(L);
+    return 7;
+}
+
+// storage_counts(): the container's records and room per category ({count, capacity}, the bag's names), or nil and
+// "no_store"
+int api_storage_counts(lua_State* L)
+{
+    static const char* const names[PC_PQ_BAG_CATEGORIES] = { "weapons", "blades", "grips", "shields", "armor", "gems",
+        "misc" };
+    int count[PC_PQ_BAG_CATEGORIES], capacity[PC_PQ_BAG_CATEGORIES];
+    if (!pc_player_storage_counts || pc_player_storage_counts(count, capacity) != 0) {
+        lua_pushnil(L);
+        lua_pushstring(L, "no_store");
+        return 2;
+    }
+    lua_createtable(L, 0, PC_PQ_BAG_CATEGORIES);
+    for (int c = 0; c < PC_PQ_BAG_CATEGORIES; ++c) {
+        lua_createtable(L, 0, 2);
+        lua_pushinteger(L, count[c]);
+        lua_setfield(L, -2, "count");
+        lua_pushinteger(L, capacity[c]);
+        lua_setfield(L, -2, "capacity");
+        lua_setfield(L, -2, names[c]);
+    }
+    return 1;
+}
+
 void next_tick() { ++ticks; }
 
 struct Register {
@@ -939,6 +1000,8 @@ void open_game_player(lua_State* L)
     set_cfunction(L, -1, "workshop", api_workshop);
     set_cfunction(L, -1, "labels", api_labels);
     set_cfunction(L, -1, "combine", api_combine);
+    set_cfunction(L, -1, "combine_key", api_combine_key);
+    set_cfunction(L, -1, "storage_counts", api_storage_counts);
     set_cfunction(L, -1, "craftable", api_craftable);
     set_cfunction(L, -1, "storage", api_storage);
     set_cfunction(L, -1, "template", api_template);

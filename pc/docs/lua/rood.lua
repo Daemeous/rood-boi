@@ -975,6 +975,20 @@ function rood.game.labels() end
 ---@return string? why
 function rood.game.combine(a, b) end
 
+---What `combine(a, b)` makes, without the table (for a search that asks thousands of pairs): the result's name, its
+---material (nil: none), whether the current workshop would do it, the record as the game would store it (hex), the
+---first's and the second's records, the result's class word (nil: unknown); or nil and why, as `combine`.
+---@param a rood.Part | rood.CombineInput
+---@param b rood.Part | rood.CombineInput
+---@return string? name
+---@return string? material_or_why
+---@return boolean? allowed
+---@return string? raw
+---@return integer? first
+---@return integer? second
+---@return string? category
+function rood.game.combine_key(a, b) end
+
 ---Whether a grip (a bag part or its record, or the `grip` of a stored weapon's blade) fits a blade given by its `raw` (a combine's `raw`, or a part of the storage): the
 ---assemble check's rule, so a plan can tell before the blade exists. Nil when it cannot say.
 ---@param grip rood.Part | integer
@@ -1003,6 +1017,12 @@ function rood.game.craftable() end
 ---@return rood.Part[]?
 ---@return string? why
 function rood.game.storage() end
+
+---The resident container's records and room per category, by the bag's names (`weapons`, `blades`, `grips`, `shields`,
+---`armor`, `gems`, `misc`), each `{count, capacity}`; nil and `"no_store"` when the game holds no container.
+---@return table<string, { count: integer, capacity: integer }>?
+---@return string? why
+function rood.game.storage_counts() end
 
 ---@class rood.GameWorkshopScreen
 ---The game's own pieces a `menu.workshop_screen` drives: its stat panels, category strip and sort list. All but `open` and `sorting` work

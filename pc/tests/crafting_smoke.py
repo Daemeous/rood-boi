@@ -934,10 +934,9 @@ for _, row in ipairs(rows) do
   for _, r in ipairs(list) do
     if r.storage == 1 and #r.steps == 1 then
       local s = r.steps[1]
-      local c = s.result.combine
-      local x = c.result
+      local x = s.result -- (its numbers are asked of the game when read: plan.lua's lean items)
       return table.concat({ tostring(s.a.storage or false), s.a.record, tostring(s.b.storage or false), s.b.record,
-        x.name, x.material or "", x.dp or 0, x.pp or 0, x.str or 0, x.int or 0, x.agl or 0, c.raw, #rows }, ",")
+        x.name, x.material or "", x.dp or 0, x.pp or 0, x.str or 0, x.int or 0, x.agl or 0, x.raw, #rows }, ",")
     end
   end
 end
@@ -2001,15 +2000,377 @@ def craft_screens(cards, card, out, env, shots, check):
 
 
 
+
+# ---- a large inventory: the search's speed, cache and stream, the screen kept live; a full bag's overflow ----------------
+
+BIG = {"blade": 48, "shield": 16, "armor": 40}  # stored records per kind (the bag's free slots are filled too)
+BIG_KINDS = {  # kind: (bag array, record size, its index byte, store category, (offset, n) of its list in the indices)
+    "blade": ("blades", 44, 43, 1, (8, 16)),
+    "shield": ("shields", 48, 0, 3, (40, 8)),
+    "armor": ("armor", 40, 39, 4, (48, 16)),
+}
+TEMPLATES_LUA = r"""
+local plan = require("plan")
+local cat, names = plan.catalogs()
+local out = {}
+for _, kind in ipairs({ "blade", "shield", "armor" }) do
+  local lay = plan.layout[kind]
+  for id = (lay.first == 0 and 1 or lay.first), lay.first + lay.width - 1 do
+    local nm = names[id + lay.names]
+    if nm and nm ~= "" then
+      for m = 1, 7 do
+        local p = rood.game.template(kind, id, m)
+        if p and p.raw and p.kind == kind then out[#out + 1] = kind .. ":" .. p.raw end
+      end
+    end
+  end
+end
+return table.concat(out, ";")
+"""
+
+
+def big_record(kind, raw, n):
+    """A workshop template (every stat zero) worn in: DP, PP (blades) and their maxima varied by n."""
+    r = bytearray(raw)
+    if kind == "blade":
+        dp = 900 + (n * 37) % 1400
+        r[4:6], r[8:10] = (dp + 300).to_bytes(2, "little"), dp.to_bytes(2, "little")
+        r[6:8], r[10:12] = (40 + n % 60).to_bytes(2, "little"), (20 + n % 40).to_bytes(2, "little")
+        r[42] = 0
+    elif kind == "armor":
+        dp = 600 + (n * 29) % 900
+        r[4:6], r[8:10] = (dp + 200).to_bytes(2, "little"), dp.to_bytes(2, "little")
+        r[38] = 0
+    else:
+        dp = 700 + (n * 31) % 900
+        r[8:10], r[12:14] = (dp + 200).to_bytes(2, "little"), dp.to_bytes(2, "little")
+        r[1] = 0
+    return r
+
+
+def big_free(g, kind):
+    arr, size, index, cat, (io, ic) = BIG_KINDS[kind]
+    if kind == "shield":
+        return [i for i in range(ic) if not any(g.data(f"vs_main_inventory.{arr}[{i}]", 8)[4:6])]
+    return [i for i in range(ic) if not any(g.data(f"vs_main_inventory.{arr}[{i}]", 4)[:1 if kind == "blade" else 2])]
+
+
+def big_put(s, kind, slot, raw, n):
+    arr, size, index, cat, (io, ic) = BIG_KINDS[kind]
+    r = big_record(kind, raw, n)
+    r[index] = slot + 1
+    s.g.store_data(f"vs_main_inventory.{arr}[{slot}]", bytes(r[:size]))
+    idx = bytearray(s.idx())
+    lst = idx[io:io + ic]
+    if slot + 1 not in lst:
+        lst[lst.index(0)] = slot + 1
+        idx[io:io + ic] = lst
+        s.g.store_data("vs_main_inventoryIndices", bytes(idx))
+
+
+def big_fill(s, stored, bag_full=True):
+    """`stored` {kind: n} records of the game's templates sent to the storage, then (bag_full) the bag's free slots of
+    each kind filled: a large inventory made of real records."""
+    g = s.g
+    by = {"blade": [], "shield": [], "armor": []}
+    for t in lua(g, TEMPLATES_LUA).split(";"):
+        k, raw = t.split(":")
+        by[k].append(bytes.fromhex(raw))
+    n = 0
+    for kind, want in stored.items():
+        sent = 0
+        while sent < want:
+            slots = big_free(g, kind)[:want - sent]
+            if not slots:
+                raise RuntimeError(f"no free {kind} slot")
+            for slot in slots:
+                big_put(s, kind, slot, by[kind][(n * 7) % len(by[kind])], n)
+                n += 1
+            g.run(2)
+            for slot in slots:
+                r = g.call("resident", send_category=BIG_KINDS[kind][3], send_slot=slot)["sent"]
+                if r != 0:
+                    raise RuntimeError(f"store {kind} {slot}: {r}")
+                sent += 1
+            g.run(2)
+    if bag_full:
+        for kind in ("blade", "shield", "armor"):
+            for slot in big_free(g, kind):
+                big_put(s, kind, slot, by[kind][(n * 11) % len(by[kind])], n)
+                n += 1
+        g.run(2)
+
+
+STATS_LUA = """
+local s = require("plan").stats.reachable
+if not s then return "none" end
+return string.format("%s,%s,%d,%s,%.4f,%.4f,%s,%s", tostring(s.first), tostring(s.total), s.ticks, tostring(s.total_ticks),
+  s.work, s.longest or 0, tostring(s.rows), tostring(s.cached))
+"""
+
+
+def plugin_stats(g):
+    for p in g.call("lua", action="plugins")["plugins"]:
+        if p["id"] == "rood.crafting":
+            return p
+    return {}
+
+
+def search_open(s, look, limit=12000):
+    """Make opened on Blades (classic: Setup > the plugin's row; modern: the Workshop tab's), until the planner's search is
+    done: its stats {first, total, ticks, total_ticks, work, longest, rows, cached}, the frames drawn meanwhile, the vsyncs."""
+    g = s.g
+    lua(g, 'require("plan").stats = {}; return true')
+    if look == "classic":
+        s.o_setup()
+        s.o_command(5)
+    else:
+        s.s_open()
+        s.s_command(5)
+    f0 = g.status()["presents"]
+    n = 0
+    while n < limit:
+        g.run(30)
+        n += 30
+        got = lua(g, STATS_LUA)
+        if got != "none" and got.split(",")[1] != "nil":
+            break
+    f1 = g.status()["presents"]
+    first, total, ticks, total_ticks, work, longest, rows, cached = got.split(",")
+    return {"first": None if first == "nil" else float(first), "total": None if total == "nil" else float(total),
+            "ticks": int(ticks), "work": float(work), "longest": float(longest),
+            "rows": None if rows == "nil" else int(rows), "cached": cached == "true", "frames": f1 - f0, "vsyncs": n}
+
+
+def search_close(s, look):
+    if look == "classic":
+        s.o_close()
+    else:
+        s.s_close()
+
+
+# A job's whole answer in words (each row's key, its best route's steps and its other routes' count), to compare two runs.
+ANSWER_LUA = """
+local out = {}
+for _, row in ipairs(smoke_job.result) do
+  local steps = {}
+  for _, st in ipairs(row.best.steps) do
+    steps[#steps + 1] = tostring(st.a.record) .. (st.a.storage and "s" or "") .. "+" .. tostring(st.b.record)
+      .. (st.b.storage and "s" or "")
+  end
+  out[#out + 1] = row.key .. "=" .. table.concat(steps, ";") .. "#" .. #row.others
+end
+return table.concat(out, "|")
+"""
+
+
+def search_job(g, opts):
+    """The reachable query run as a job a few small steps a call, the host's frames between (its collector runs there)."""
+    lua(g, f'local plan = require("plan"); smoke_job = plan.start("reachable", plan.live_env(), {opts}); return true')
+    for _ in range(40000):
+        if lua(g, "for _ = 1, 2 do if smoke_job:step() then return true end end return false"):
+            return lua(g, ANSWER_LUA), lua(g, "return smoke_job.version")
+        g.run(1)
+    raise RuntimeError("the search job did not finish")
+
+
+def plan_search(card, out, env, check, shots=None):
+    """The planner on a large inventory (the storage holding 104 blades, shields and armour, the bag's free slots filled):
+      search_first_and_done   classic Make: the first rows are listed within a second of real time and the search ends
+                              (search_done); every tick of it stays inside the plugin's budget (the longest under 4 ms), the
+                              frames kept being drawn (one a vsync), no fault, and the host's collections of the plugin's
+                              heap stay short (gc_max_ms)
+      search_cached           Make again, nothing changed: the answer is the cache's, at once, the same rows
+      search_modern           the modern Workshop tab's Make, after the cache and what was learned are forgotten: the same
+      search_streamed_whole   a job publishing snapshots often ends with the answer of one that publishes none, and
+                              both with the screen's (a search's answer depends only on what it is asked of)
+    The timings are printed (run.py's log keeps them)."""
+    s = Session("plan_search", out, card, plan_env(env, out), False)
+    try:
+        g = s.g
+        g.call("ui_menu", modern=False)
+        s.warp(*WORKSHOP)
+        g.call("lua", action="enable", plugin="rood.crafting", enabled=True)
+        g.run(2)
+        big_fill(s, BIG)
+        lua(g, 'local plan = require("plan"); plan.forget(); plan.clear_cache(); return true')
+        p0 = plugin_stats(g)
+        cold = search_open(s, "classic")
+        p1 = plugin_stats(g)
+        print(f"search (classic, cold): {cold}", flush=True)
+        check(cold["first"] is not None and cold["first"] < 1.0,
+              f"search_first_and_done: the first rows within a second ({cold['first']} s)")
+        check(cold["total"] is not None and (cold["rows"] or 0) > 500,
+              f"search_done: the search ends with the list ({cold['total']} s, {cold['rows']} rows)")
+        # (the budget is the game thread's CPU time; the stats' longest tick is real time, a loaded machine's included)
+        check(cold["longest"] < 0.008 and p1.get("faults") == p0.get("faults") and p1.get("kills") == p0.get("kills"),
+              f"search_first_and_done: every tick inside the budget (longest {cold['longest'] * 1000:.1f} ms, faults "
+              f"{p0.get('faults')} -> {p1.get('faults')}, kills {p0.get('kills')} -> {p1.get('kills')})")
+        check(cold["frames"] >= cold["vsyncs"] * 0.9,
+              f"search_first_and_done: the frames kept coming ({cold['frames']} in {cold['vsyncs']} vsyncs)")
+        check(p1.get("gc_max_ms", 99) < 8,
+              f"search_first_and_done: the host's collections of the heap stay short (longest {p1.get('gc_max_ms')} ms)")
+        search_close(s, "classic")
+        again = search_open(s, "classic")
+        print(f"search (classic, cached): {again}", flush=True)
+        check(again["cached"] and again["rows"] == cold["rows"] and again["total"] < 0.5,
+              f"search_cached: the cache answers ({again['cached']}, {again['rows']} rows, {again['total']} s)")
+        search_close(s, "classic")
+        lua(g, 'local plan = require("plan"); plan.forget(); plan.clear_cache(); return true')
+        g.call("ui_menu", modern=True)
+        g.run(4)
+        p2 = plugin_stats(g)
+        modern = search_open(s, "modern")
+        p3 = plugin_stats(g)
+        print(f"search (modern, cold): {modern}", flush=True)
+        check(modern["first"] is not None and modern["first"] < 1.0 and modern["rows"] == cold["rows"]
+              and modern["longest"] < 0.008 and p3.get("kills") == p2.get("kills") and p3.get("faults") == p2.get("faults")
+              and modern["frames"] >= modern["vsyncs"] * 0.9,
+              f"search_modern: the same search in the modern look ({modern})")
+        search_close(s, "modern")
+        g.call("ui_menu", modern=False)
+        g.run(4)
+        lua(g, 'require("plan").clear_cache(); return true')
+        streamed, versions = search_job(g, "{ slice = 200, stream_s = 0.01, stream_growth = 1.2 }")
+        lua(g, 'require("plan").clear_cache(); return true')
+        whole, whole_versions = search_job(g, "{ slice = 200, stream_s = 1e9 }")
+        check(streamed == whole and versions > whole_versions and len(whole.split("|")) == cold["rows"],
+              f"search_streamed_whole: {versions} snapshots end in the answer of {whole_versions} "
+              f"({len(streamed.split('|'))} and {len(whole.split('|'))} rows)")
+    finally:
+        s.close()
+    if shots:
+        search_shots(card, out, env, shots, check)
+
+
+def search_shots(card, out, env, shots, check):
+    """The cue while the list fills, at 4K, both looks (pictures: crafting-search-classic.png, crafting-search-modern.png):
+    the first rows are listed and the search still runs."""
+    for look in ("classic", "modern"):
+        s = Session(f"search_shot_{look}", out, card, plan_env(dict(env, ROOD_WINDOW="3840x2160"), out), False)
+        try:
+            g = s.g
+            g.call("ui_menu", modern=False)
+            g.call("settings", apply="ui_text font")
+            g.call("settings", apply="ui_text_field sdf")
+            s.warp(*WORKSHOP)
+            g.call("lua", action="enable", plugin="rood.crafting", enabled=True)
+            g.run(2)
+            big_fill(s, BIG)
+            g.call("ui_menu", modern=look == "modern")
+            g.run(4)
+            lua(g, 'local plan = require("plan"); plan.forget(); plan.clear_cache(); plan.stats = {}; return true')
+            if look == "classic":
+                s.o_setup()
+                s.o_command(5)
+            else:
+                s.s_open()
+                s.s_command(5)
+            for _ in range(200):
+                g.run(4)
+                got = lua(g, STATS_LUA)
+                if got != "none" and got.split(",")[0] != "nil":
+                    break
+            g.run(30)
+            busy = lua(g, STATS_LUA).split(",")[1] == "nil"
+            path = shots / f"crafting-search-{look}.png"
+            g.present_screenshot(path)
+            check(busy and path.exists(), f"search_cue_{look}: a picture while the list fills ({path.name}, searching {busy})")
+        finally:
+            s.close()
+
+
+ROOM_LUA = """
+local plan, run = require("plan"), require("run")
+local best
+for _, row in ipairs(smoke_job.result) do
+  local list = { row.best }
+  for _, o in ipairs(row.others) do list[#list + 1] = o end
+  for _, r in ipairs(list) do
+    if r.result.kind == "blade" and r.storage == 1 and #r.steps == 1 and r.special == 0 and r.missing == 0
+      and #r.fetch_weapons == 0 then best = best or r end
+  end
+end
+if not best then return "none" end
+ROUTE = best
+local ok, why, kind = run.preflight(run.live_env(), best, "loose")
+return tostring(ok) .. "," .. tostring(why) .. "," .. tostring(kind)
+"""
+
+COUNTS_LUA = """
+local c = rood.game.inventory().counts.blades
+local s = rood.game.storage_counts()
+return c.count .. "," .. c.capacity .. "," .. (s and (s.blades.count .. "," .. s.blades.capacity) or "nil,nil")
+"""
+
+
+def route_overflow(card, out, env, check):
+    """A route that fetches a stored blade, with the bag's blades full (pc/plugins/rood.crafting/run.lua's overflow):
+      overflow_to_storage     the pre-flight passes; the runner sends a blade the route does not use to storage, fetches,
+                              combines: done, one blade record free (the combine's second), the storage's count the same
+      storage_full_refused    the same with the container's blades at its capacity (setting container_capacity): the
+                              pre-flight says the bag and the storage are full (storage_full), and so does the runner, having
+                              changed nothing"""
+    for case in ("overflow", "full"):
+        s = Session(f"route_{case}", out, card, plan_env(env, out), False)
+        try:
+            g = s.g
+            g.call("ui_menu", modern=False)
+            s.warp(*WORKSHOP)
+            g.call("lua", action="enable", plugin="rood.crafting", enabled=True)
+            g.run(2)
+            big_fill(s, {"blade": 4})
+            before = lua(g, COUNTS_LUA).split(",")
+            if case == "full":
+                g.call("settings", apply=f"container_capacity {before[2]}")
+                g.run(2)
+                before = lua(g, COUNTS_LUA).split(",")
+            if not check(before[0] == before[1], f"route_{case}: the bag's blades are full ({before})"):
+                continue
+            plan_job(g, REACHABLE, "return true")
+            got = lua(g, ROOM_LUA).split(",")
+            if not check(got[0] != "none", f"route_{case}: a one-step route with a stored blade is listed ({got})"):
+                continue
+            lua(g, START_LUA.replace("AFTER", "loose"))
+            states = []
+            for _ in range(200):
+                g.run(2)
+                st = g.call("lua", action="eval", plugin="rood.crafting", acting=True, code=TICK_LUA)["results"]
+                states.append(st)
+                if st[0] != "running":
+                    break
+            after = lua(g, COUNTS_LUA).split(",")
+            log = states[-1][2] if states else ""
+            stored = lua(g, "return R.stored or 0")
+            if case == "overflow":
+                check(got[0] == "true", f"overflow_to_storage: the pre-flight passes on a full bag ({got})")
+                check(states and states[-1][0] == "done" and log.startswith("container.store_bag_item;container.fetch;workshop.combine")
+                      and stored == 1,
+                      f"overflow_to_storage: stored, fetched, combined ({states[-1] if states else None}, {stored} stored)")
+                # (one sent, one fetched, the combine clears its second: a record free; the storage gave one, took one)
+                check(int(after[0]) == int(before[1]) - 1 and int(after[2]) == int(before[2]),
+                      f"overflow_to_storage: one blade record free, the storage's count the same ({before} -> {after})")
+            else:
+                check(got[0] == "nil" and got[2] == "storage_full",
+                      f"storage_full_refused: the pre-flight says both are full ({got})")
+                check(states and states[-1][0] == "stopped" and states[-1][1] == "storage_full" and log == "",
+                      f"storage_full_refused: the runner stops, nothing run ({states[-1] if states else None})")
+                check(after == before, f"storage_full_refused: the bag and storage unchanged ({before} -> {after})")
+        finally:
+            s.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
     parser.add_argument("--out", help="keep logs here")
     parser.add_argument("--shots", help="keep the craft_screens pictures here (not committed: the captures are scratch)")
-    parser.add_argument("--only", choices=("screens", "plan_unit", "plan_live", "routes", "craft_screens"),
+    parser.add_argument("--only", choices=("screens", "plan_unit", "plan_live", "routes", "craft_screens", "search",
+                                            "overflow"),
                         help="screens: only the menu.workshop_screen hook's checks; plan_unit: only the planner's and "
                              "runner's Lua tests; routes: only the route runner's live checks; craft_screens: only the "
-                             "crafting screens'")
+                             "crafting screens'; search: the planner on a large inventory (--shots: its 4K pictures); "
+                             "overflow: a full bag's route through the storage")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
@@ -2053,6 +2414,16 @@ def main():
             craft_screens(cards, card, out, env, shots, check)
             print(f"FAIL: {len(failures)} check(s)" if failures else "PASS")
             return 1 if failures else 0
+        if args.only in ("search", "overflow"):
+            if args.only == "search":
+                shots = pathlib.Path(args.shots).resolve() if args.shots else None
+                if shots:
+                    shots.mkdir(parents=True, exist_ok=True)
+                plan_search(card, out, env, check, shots)
+            else:
+                route_overflow(card, out, env, check)
+            print(f"FAIL: {len(failures)} check(s)" if failures else "PASS")
+            return 1 if failures else 0
         if args.only in ("plan_unit", "plan_live"):
             (plan_unit if args.only == "plan_unit" else plan_live)(card, out, env, check)
             print(f"FAIL: {len(failures)} check(s)" if failures else "PASS")
@@ -2074,6 +2445,10 @@ def main():
             return 1 if failures else 0
         plan_unit(card, out, env, check)
         plan_live(card, out, env, check)
+        shutil.copyfile(cards.card1, card)
+        plan_search(card, out, env, check)
+        shutil.copyfile(cards.card1, card)
+        route_overflow(card, out, env, check)
         shutil.copyfile(cards.card1, card)
         routes(cards, card, out, env, check)
         shutil.copyfile(cards.card1, card)
