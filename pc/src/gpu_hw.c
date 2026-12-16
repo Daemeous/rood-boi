@@ -8239,7 +8239,7 @@ static GLuint hw_target(void)
     overlay_update(); /* (for this view: whether the next frame's text is held back) */
     flush();
     ms_end(); /* MSAA: the frame complete in the target */
-    pc_ui_upscale_frame(); /* a presented image: the 2D cache's clock */
+    pc_ui_upscale_frame(pc_hw_scale); /* a presented image: the 2D cache's clock (and its atlas) */
     presenting_replay = 0;
     memcpy(shown_rect, display_rect, sizeof shown_rect);
     unsigned vsync = PH_VSYNC();

@@ -255,11 +255,20 @@ void pc_ui_upscale_draw_area(const int* clip)
     if (debug > 1)
         fprintf(stderr, "[ui] drawing area %d,%d %dx%d\n", clip[0], clip[1], clip[2], clip[3]);
 }
-void pc_ui_upscale_frame(void)
+static int factor_for(int scale);
+static int make_atlas(int factor);
+void pc_ui_upscale_frame(int scale)
 {
     if (debug < 0)
         debug = getenv("ROOD_UI_DEBUG") ? atoi(getenv("ROOD_UI_DEBUG")) : 0;
     ++frame;
+    /* The atlas the image's draws sample, made before any of them asks (pc_ui_upscale_draw_factor): made by the first lookup instead,
+     * a present that tested the factor before then drew its text in the glyphs' own cells, and the next one laid out, so the
+     * picture depended on whether anything had drawn text before (a game resumed at a talk bubble had not; one booted had). */
+    int want = PC_UI_DRAW_SETTING(text, pc_ui_text) || pc_button_prompts_active() || PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles)
+            || PC_UI_DRAW_SETTING(upscale, pc_ui_upscale) == PC_UI_MMPX ? factor_for(scale) : 0;
+    if (want && atlas_factor != want)
+        make_atlas(want);
     if (PC_UI_DRAW_SETTING(text, pc_ui_text))
         pc_ui_text_warm(2.0); /* glyph fields ahead of use, a little each frame */
     pc_ui_text_frame();

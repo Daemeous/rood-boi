@@ -44,8 +44,8 @@ void pc_ui_upscale_reset(void);
 /* VRAM tiles (gpu_hw.c's 64 x 256 tile bits) changed. */
 /* A drawing area used this frame (render-to-texture sources are not UI). */
 void pc_ui_upscale_draw_area(const int* clip);
-/* A new ordering table (game frame). */
-void pc_ui_upscale_frame(void);
+/* A presented image (internal resolution `scale`): the cache's clock, and its atlas made for the image's draws. */
+void pc_ui_upscale_frame(int scale);
 /* What the draw shaders multiply FLAG_UI offsets by: the atlas's factor
  * while MMPX is on, else 0 (nearest, whatever the primitives recorded). */
 int pc_ui_upscale_draw_factor(void);

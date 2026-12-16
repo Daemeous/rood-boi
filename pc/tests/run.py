@@ -1105,15 +1105,13 @@ def suites(args, mode="egl"):
                  note="T2 slice 3 text boxes (simulated 144 Hz display): a talk bubble zooms at the display's rate; only the bubble's "
                       "rectangle changes; the game's memory is the same vsync by vsync at the game's rate (interpolation off)")]
           if args.save.exists() else []),
-        *([Suite("fade_present_smoke_1", [PY, str(TESTS / "fade_present_smoke.py"), "--card", str(args.save), "--part", "1/2"], 1500,
-                 note="T2 slice 4 fades, scenes 1-28 (two suites: each scene runs at 144 and 119.88 Hz) (simulated 144 Hz display): the title's fade-out, a door's screen fade and the Items screen's background fade change the "
+        # Four suites of 14 scenes each (each scene runs at 144 and 119.88 Hz), each well within its time: the first quarter (the title
+        # and its run at the game's rate, the door, the Items screens, the dialogue boxes) is the heaviest, about 1000 s.
+        *([Suite(f"fade_present_smoke_{k}", [PY, str(TESTS / "fade_present_smoke.py"), "--card", str(args.save), "--part", f"{k}/4"], 1500,
+                 note=f"T2 slice 4 fades, scenes {14 * k - 13}-{14 * k} (four suites) (simulated 144 Hz display): the title's fade-out, a door's screen fade and the Items screen's background fade change the "
                       "picture on every image and the game-frame pictures (pinned to their ticks) step at the game's rate; the first and settled pictures are the "
-                      "game frames' and the game's memory the same; on a 60 Hz display the image between two game frames is between their levels")]
-          if args.save.exists() else []),
-        *([Suite("fade_present_smoke_2", [PY, str(TESTS / "fade_present_smoke.py"), "--card", str(args.save), "--part", "2/2"], 1500,
-                 note="T2 slice 4 fades, scenes 29-56 (two suites: each scene runs at 144 and 119.88 Hz) (simulated 144 Hz display): the title's fade-out, a door's screen fade and the Items screen's background fade change the "
-                      "picture on every image and the game-frame pictures (pinned to their ticks) step at the game's rate; the first and settled pictures are the "
-                      "game frames' and the game's memory the same; on a 60 Hz display the image between two game frames is between their levels")]
+                      "game frames' and the game's memory the same; on a 60 Hz display the image between two game frames is between their levels")
+           for k in range(1, 5)]
           if args.save.exists() else []),
         *([Suite("damage_present_smoke", [PY, str(TESTS / "damage_present_smoke.py"), "--card", str(args.save)], 1200,
                  note="Native battle damage numbers at 144 Hz, at 4:3 and 16:9, with render_thread 0 and 2: the number moves on nearly "
