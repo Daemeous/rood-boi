@@ -6,6 +6,7 @@
 #include "psx_types.h"
 #include "game/BATTLE/BATTLE.PRG/ai_state.h"
 #include "game_heap.h" /* (the heap blocks the units on this module take: their kinds) */
+#include "pc/src/game/BATTLE/BATTLE.PRG/mod/hooks.h" /* Merlose: vs_mod_aiFollow */
 extern unsigned char* vs_battle_aiActorAiStates[];
 extern unsigned short (*vs_battle_roomNavigationPatrolRoutes)[8];
 extern void pc_unimplemented(const char*);
