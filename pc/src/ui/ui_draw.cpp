@@ -24,6 +24,7 @@
 
 extern "C" int pc_gl_view[4];
 extern "C" int pc_ui_scale __attribute__((weak));         // project_settings.cpp: settings ui_scale (percent)
+extern "C" float pc_ui_layout_scale(void);
 extern "C" float pc_ui_text_min __attribute__((weak));    // settings ui_text_min (percent of the height)
 extern "C" unsigned pc_vsync_count(void) __attribute__((weak));
 // gpu_hw.c: the presented picture is the Ashley tab's model view (the presenter shows the world behind it)
@@ -65,6 +66,7 @@ struct PageState {
     float top = 0, bottom = 0; // the window in the frame's units
     float scroll = 0, target = 0;
     float fy0 = -1, fy1 = -1; // the focus this build (page units)
+    float extent = 0;        // the content's bottom when past 720 (page_extend)
 } page;
 bool page_window_is(const ImVec4& c)
 {
@@ -123,9 +125,11 @@ void page_begin(const Frame& f, Pointer& m, float top, float bottom, int key)
     }
     frame_h_set(720.0f); // (the screens lay out on the page they are designed for)
     page.top = top, page.bottom = bottom;
+    page.extent = 0;
     // the whole page (past the window's bottom, not cut to the picture), so the clip rectangles the screen opens
     // inside it keep their full extent until page_end moves them with the scroll and cuts them to the window
-    ImVec2 a = f.p(0, top), b = f.p(f.W, 720.0f);
+    // (page_max_h deep: a page_extend'ed one, the Ashley card under its row, goes past 720)
+    ImVec2 a = f.p(0, top), b = f.p(f.W, ui::theme().page_max_h);
     f.dl->PushClipRect(a, b, false);
     page.window = f.dl->_ClipRectStack.back();
     ImVec2 c = f.p(0, bottom);
@@ -138,6 +142,12 @@ void page_begin(const Frame& f, Pointer& m, float top, float bottom, int key)
         m.y += page.scroll;
 }
 
+void page_extend(float bottom)
+{
+    if (page.on)
+        page.extent = std::fmax(page.extent, std::fmin(bottom, ui::theme().page_max_h - 56.0f));
+}
+
 void page_end(const Frame& f, Pointer& m, float dt)
 {
     if (!page.on)
@@ -146,13 +156,14 @@ void page_end(const Frame& f, Pointer& m, float dt)
     if (m.ok)
         m.y -= page.scroll;
     // the focus in view (a margin around it), within the page's body (720 - 56: the screens' lowest bottom)
-    float view = page.bottom - page.top, most = std::fmax(720.0f - 56.0f - page.bottom, 0.0f);
+    float view = page.bottom - page.top;
+    float most = std::fmax(std::fmax(720.0f - 56.0f, page.extent) - page.bottom, 0.0f);
     if (page.fy1 > page.fy0) {
         if (page.fy1 + 12 - page.target > page.bottom)
             page.target = page.fy1 + 12 - page.bottom;
         if (page.fy0 - 12 - page.target < page.top)
             page.target = page.fy0 - 12 - page.top;
-        if (page.fy1 - page.fy0 > view) // (taller than the window: its top)
+        if (page.fy1 - page.fy0 + 24 > view) // (taller than the window with its margins: its top, flush)
             page.target = page.fy0 - page.top;
     }
     page.target = std::clamp(page.target, 0.0f, most);
@@ -317,10 +328,15 @@ unsigned fade(unsigned col, float a)
 // at her side, about half that wide on each side of her axis, which keeps the
 // weapon off the rail's text. 4:3: everything right of the rail, its upper 60%
 // (the card goes below it).
+// With the card under its row (ashley_card_under, a page): everything right of the rail, down to the
+// window's bottom (as it shows unscrolled).
 void model_column(const ui::Theme& t, float W, float out[4])
 {
     float x0 = t.margin_x + t.rail_width, y0 = t.top + t.tab_height + 22, x1, y1;
-    if (W >= 1100) {
+    if (ashley_card_under()) {
+        x1 = W - t.margin_x;
+        y1 = 720.0f / pc_ui_layout_scale() - 52 - 16;
+    } else if (W >= 1100) {
         x1 = W - t.margin_x - card_width(W);
         y1 = layout_h() - 40 - 16;
         float h = (y1 - y0) * 0.75f;
@@ -332,6 +348,9 @@ void model_column(const ui::Theme& t, float W, float out[4])
     }
     out[0] = x0, out[1] = y0, out[2] = x1 - x0, out[3] = y1 - y0;
 }
+
+// (a page, the body shorter than its designed 720, has no room for the card beside the model)
+bool ashley_card_under() { return 720.0f / pc_ui_layout_scale() < 719.5f; }
 
 } // namespace uidraw
 
@@ -819,7 +838,8 @@ extern "C" void pc_ui_draw_model_column(float out[4])
     if (s > 1.0f && 720.0f / s < 719.5f)
         frame_h = 720.0f; // (the Ashley screen's body is a page then: laid out on 720, moved by its scroll)
     model_column(ui::theme(), pc_view_logical_w(pc_view_n()) / s, out);
-    out[1] -= last_page_scroll;
+    if (!uidraw::ashley_card_under()) // (else the column stands apart from the page: fixed)
+        out[1] -= last_page_scroll;
     frame_h = keep;
     for (int i = 0; i < 4; ++i)
         out[i] *= s;
@@ -1147,6 +1167,8 @@ static void draw_frame(float dt)
     if (!visual)
         last_page_scroll = page_scroll();
     page_end(f, m, dt);
+    if (pc_ui_shell_screen() == PC_UI_SCREEN_ASHLEY)
+        draw_ashley_model_notes(f, t, model);
     draw_system_confirm(f, t, dt, m, out);
     draw_footer(f, t, out, held, m);
     send_pointer(m);

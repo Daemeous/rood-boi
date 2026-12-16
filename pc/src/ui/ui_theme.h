@@ -123,6 +123,8 @@ struct Theme {
     // the smallest layout the screens are laid out for (settings ui_scale grows the menus as far as the picture
     // still holds it: ui_draw.cpp pc_ui_layout_scale)
     float layout_min_w = 720, layout_min_h = 405;
+    // how far a page taller than the designed 720 may grow (the Ashley tab with its card under a row)
+    float page_max_h = 2160;
     // seconds
     float tab_slide = 0.24f, focus_grow = 0.16f, confirm_fade = 0.16f, map_chrome_fade = 0.12f, data_load_fade = 1.0f, manual_edge_fade = 0.18f;
     // font files (relative to the repository root)
