@@ -455,6 +455,50 @@ static int _stuck(vs_battle_actor* callo)
     return 1;
 }
 
+/* Left on another level: enemies and allies never jump down a ledge or climb one (the Minotaur's
+ * room: she stayed on the entrance ledge, standing or running at its edge, until Ashley was far
+ * enough away for the leash). Counted are the frames Ashley stands on floor well above or below her
+ * while her own height stays the same; an attack or action of hers starts over (a bow reaches down),
+ * and so does a stair or slope that she is on her way along. */
+#define LEVEL_HEIGHT 256 /* model units (y); that ledge is 384 */
+#define LEVEL_SAME 32
+#define LEVEL_FRAMES 90
+#define COMMAND_ATTACK 24
+
+static u_char _levelFrames;
+static int _levelY = 0;
+
+static int _leftOnLevel(vs_battle_actor* callo)
+{
+    D_800F4538_t* ashley = vs_actors_actorRecords[0];
+    D_800F4538_t* record = vs_actors_actorRecords[_calloSlot];
+    int y;
+    int dy;
+
+    if ((ashley == NULL) || (record == NULL) || record->instance.skip) {
+        _levelFrames = 0;
+        return 0;
+    }
+    y = record->instance.position.vy;
+    dy = ashley->instance.position.vy - y;
+    if (((dy <= LEVEL_HEIGHT) && (dy >= -LEVEL_HEIGHT)) || (y - _levelY > LEVEL_SAME)
+        || (_levelY - y > LEVEL_SAME) || (callo->commandOpcode == COMMAND_ACTION)
+        || (callo->commandOpcode == COMMAND_ATTACK)) {
+        _levelY = y;
+        _levelFrames = 0;
+        return 0;
+    }
+    if (_levelFrames < LEVEL_FRAMES) {
+        ++_levelFrames;
+        return 0;
+    }
+    if (!_roomBesideAshley()) {
+        return 0; /* he is in the air, on a crate or in a tight spot: as soon as he isn't */
+    }
+    _levelFrames = 0;
+    return 1;
+}
+
 /* Her gear's growth is copied to the inventory every so often: a room change removes her
  * without notice. */
 #define GEAR_SAVE_INTERVAL 60 /* frames */
@@ -677,7 +721,7 @@ int vs_mod_frame(void)
         _leashFrames = 0;
     }
     callo = _calloActor();
-    if ((callo != NULL) && !vs_battle_hudHidden && !_respawnPending && _stuck(callo)) {
+    if ((callo != NULL) && !vs_battle_hudHidden && !_respawnPending && (_stuck(callo) || _leftOnLevel(callo))) {
         _respawnPending = 1;
     }
 
@@ -973,6 +1017,7 @@ void vs_mod_reset_timers(void)
     _weaponTimer = 0;
     _leashFrames = 0;
     _stuckFrames = 0;
+    _levelFrames = 0;
 }
 #endif
 
