@@ -406,6 +406,55 @@ static int _farFromAshley(void)
     return (dx > LEASH_TILES) || (dz > LEASH_TILES) || (dy > LEASH_HEIGHT);
 }
 
+/* Stuck: a tile can count as floor and still be mostly wall (zone 48 room 3, beside the north door:
+ * she was placed against the wall and ran on the spot, two tiles from Ashley, so the leash never
+ * pulled). Counted are the frames she is told to walk or run without leaving a small box; an action
+ * or leaving the box starts over, and so does Ashley next to her (then she has nowhere to go). */
+#define STUCK_BOX 48 /* model units either way; a tile is 128 */
+#define STUCK_FRAMES 60
+#define MOVE_COMMANDS 0x12600 /* as vs_battle_aiUpdatePerceivingActor's movement history */
+#define COMMAND_ACTION 15
+
+static u_char _stuckFrames;
+static int _stuckX = 0;
+static int _stuckZ = 0;
+
+static int _stuck(vs_battle_actor* callo)
+{
+    D_800F4538_t* ashley = vs_actors_actorRecords[0];
+    D_800F4538_t* record = vs_actors_actorRecords[_calloSlot];
+    int x;
+    int z;
+    int dx;
+    int dz;
+
+    if ((ashley == NULL) || (record == NULL) || record->instance.skip) {
+        _stuckFrames = 0;
+        return 0;
+    }
+    x = record->instance.position.vx;
+    z = record->instance.position.vz;
+    dx = ashley->instance.currentTileX - record->instance.currentTileX;
+    dz = ashley->instance.currentTileZ - record->instance.currentTileZ;
+    if ((x - _stuckX > STUCK_BOX) || (_stuckX - x > STUCK_BOX) || (z - _stuckZ > STUCK_BOX)
+        || (_stuckZ - z > STUCK_BOX) || (callo->commandOpcode == COMMAND_ACTION)
+        || ((dx >= -1) && (dx <= 1) && (dz >= -1) && (dz <= 1))) {
+        _stuckX = x;
+        _stuckZ = z;
+        _stuckFrames = 0;
+        return 0;
+    }
+    if ((callo->commandOpcode < 32) && ((MOVE_COMMANDS >> callo->commandOpcode) & 1)) {
+        ++_stuckFrames;
+    }
+    if (_stuckFrames < STUCK_FRAMES) {
+        return 0;
+    }
+    _stuckFrames = 0;
+    _stuckTile = record->instance.currentTileX | (record->instance.currentTileZ << 8);
+    return 1;
+}
+
 /* Her gear's growth is copied to the inventory every so often: a room change removes her
  * without notice. */
 #define GEAR_SAVE_INTERVAL 60 /* frames */
@@ -627,6 +676,10 @@ int vs_mod_frame(void)
     } else {
         _leashFrames = 0;
     }
+    callo = _calloActor();
+    if ((callo != NULL) && !vs_battle_hudHidden && !_respawnPending && _stuck(callo)) {
+        _respawnPending = 1;
+    }
 
     if (_unskipPending && (vs_actors_actorRecords[_calloSlot] != NULL)) {
         _unskipPending = 0;
@@ -639,6 +692,7 @@ int vs_mod_frame(void)
     if (_respawnPending && !vs_battle_hudHidden) {
         _respawnPending = 0;
         _respawnCallo();
+        _stuckTile = -1;
     }
     callo = _calloActor();
     if (vs_battle_hudHidden) {
@@ -918,6 +972,7 @@ void vs_mod_reset_timers(void)
     _hostilityTimer = 0;
     _weaponTimer = 0;
     _leashFrames = 0;
+    _stuckFrames = 0;
 }
 #endif
 
