@@ -450,6 +450,26 @@ __UINTPTR_TYPE__ vs_audio_playbackSoundEffectIdForTag(int arg0)
     return 0;
 }
 
+#ifdef ROOD_PC
+/* 1 while a sound effect played by id (vs_main_playSfx's built-in ids: the menus' sounds) still runs on one of the
+ * driver's twelve effect channels: its program has not ended. The file screens wait on the select sound with it
+ * (main.c pc_file_cue_hold). Under the sound lock: the audio thread runs the driver. */
+int pc_sfx_id_running(u_int id)
+{
+    int running = 0;
+    pc_sound_lock();
+    int mask = g_Sound_VoiceSchedulerState.ActiveChannelMask;
+    for (int i = 0; i < 12; ++i) {
+        if ((mask & (0x1000 << i)) && vs_audio_soundEffectsChannels[i].SfxKey == (id & 0x3FF)) {
+            running = 1;
+            break;
+        }
+    }
+    pc_sound_unlock();
+    return running;
+}
+#endif
+
 int func_800123C8(vs_main_sfxContext* arg0)
 {
     int ret = 0;

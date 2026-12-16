@@ -10084,6 +10084,47 @@ void vs_main_playSfxDefault(int arg0, int id)
     vs_main_playSfx(arg0, id, 0x80, 0x7F);
 }
 
+#ifdef ROOD_PC
+/* The file screens' beat between the select sound and the file's own sound (MENU7 260.c, TITLE 22C.c: load, save).
+ * On the PS1 the card's access time stood between the select sound (a file chosen) and the done sound (loaded, saved);
+ * the JSON saves finish in a frame, so the two ran together. The file step (_loadSaveData, _saveFile) now waits, once
+ * it starts, while the select sound still runs on its effect channel (25AC.c pc_sfx_id_running) and then
+ * file_cue_extra_ms more, file_cue_max_ms at most in all. Settings (project_settings.cpp: the settings RPC, the
+ * developer overlay's Saves panel; defined there, 100 and 2000). Times count vsyncs at 60 Hz. */
+extern int pc_file_cue_extra_ms, pc_file_cue_max_ms;
+/* The last wait (RPC sfx file_cue): the vsync it began, the vsync the select sound was last seen running (the begin
+ * when it had already ended), the vsync the file step went on, and the waits so far. */
+unsigned pc_file_cue_report[4];
+extern unsigned pc_vsync_count(void);
+extern int pc_sfx_id_running(u_int id);
+
+void pc_file_cue_begin(unsigned state[3])
+{
+    state[0] = state[1] = pc_vsync_count();
+    state[2] = 1;
+    pc_file_cue_report[0] = pc_file_cue_report[1] = state[0];
+    pc_file_cue_report[2] = 0;
+}
+
+int pc_file_cue_hold(unsigned state[3])
+{
+    unsigned now = pc_vsync_count();
+    if (!state[2])
+        return 0;
+    if (pc_sfx_id_running(5)) /* VS_SFX_MENUSELECT */
+        state[1] = now;
+    pc_file_cue_report[1] = state[1];
+    int extra = pc_file_cue_extra_ms < 0 ? 0 : pc_file_cue_extra_ms;
+    int most = pc_file_cue_max_ms < 0 ? 0 : pc_file_cue_max_ms;
+    if ((now - state[1]) * 1000u < (unsigned)extra * 60u && (now - state[0]) * 1000u < (unsigned)most * 60u)
+        return 1;
+    state[2] = 0;
+    pc_file_cue_report[2] = now;
+    ++pc_file_cue_report[3];
+    return 0;
+}
+#endif
+
 int vs_main_computeSfxPan(int coords, int z)
 {
     int v0;

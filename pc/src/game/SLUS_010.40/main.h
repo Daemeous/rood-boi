@@ -538,6 +538,11 @@ int vs_main_loadMusicSlot(int id, int targetSlot);
 int vs_main_clearMusicLoadQueue(void);
 void vs_main_playSfx(int arg0, long id, int arg2, int arg3);
 void vs_main_playSfxDefault(int, int);
+#ifdef ROOD_PC
+/* The file screens' beat after the select sound (main.c): begin when the file step starts, hold (1: wait) each frame. */
+void pc_file_cue_begin(unsigned state[3]);
+int pc_file_cue_hold(unsigned state[3]);
+#endif
 void vs_main_stopMusic(void);
 int vs_main_freeMusic(int arg0);
 void vs_main_resetSound(void);

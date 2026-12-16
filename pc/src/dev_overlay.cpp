@@ -1762,6 +1762,7 @@ extern "C" void pc_memory_card_describe(int slot, char* out, unsigned size);
 extern "C" int pc_save_export_card(int slot, const char* path, char* msg, unsigned size);
 extern "C" int pc_save_import_card(int slot, const char* path, char* msg, unsigned size);
 #include "save_picture.h"
+extern "C" int pc_file_cue_extra_ms, pc_file_cue_max_ms; /* main.c: the file screens' beat after the select sound */
 /* File > Memory cards...: import or export emulator saves. */
 static bool show_memory_cards;
 static void memory_cards_panel()
@@ -1812,6 +1813,14 @@ static void memory_cards_panel()
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped("The import source applies when the game next opens a file menu.");
     ImGui::PopStyleColor();
+    ImGui::SeparatorText("Load and save sounds");
+    {
+        ImGui::SliderInt("Beat after the select sound (ms)", &pc_file_cue_extra_ms, 0, 1000);
+        ImGui::SliderInt("Longest wait (ms)", &pc_file_cue_max_ms, 0, 5000);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Settings file_cue_extra_ms, file_cue_max_ms. A chosen file is loaded or saved once the select\n"
+                              "sound has ended and the beat has passed, so the done sound is heard on its own.");
+    }
     ImGui::SeparatorText("Save pictures");
     {
         bool on = pc_save_picture != 0, ashley = pc_save_picture_ashley != 0;

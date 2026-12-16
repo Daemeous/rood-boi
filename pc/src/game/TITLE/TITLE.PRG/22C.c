@@ -298,6 +298,11 @@ static u_short _fileProgressTarget;
 static u_short _filePreviousProgressCounter;
 static u_short _fileProgressPosition;
 static int _fileProgressCounter;
+#ifdef ROOD_PC
+/* The beat after the select sound before a chosen file is read or written (main.c pc_file_cue_hold): the card's
+ * access time stood there on the PS1. */
+static unsigned _pcFileCue[3];
+#endif
 
 static int _loadSaveData(int portFile)
 {
@@ -1620,10 +1625,19 @@ static int _showLoadFilesMenu(int initFlag)
         break;
     case startLoad:
         _loadSaveData((selectedSlot + page) + 1);
+#ifdef ROOD_PC
+        pc_file_cue_begin(_pcFileCue);
+#endif
         state = applyLoad;
         _memoryCardMessage = _pcFirstLine(2, VS_MCMAN_BIN_OFFSET_loading);
         break;
     case applyLoad:
+#ifdef ROOD_PC
+        if (pc_file_cue_hold(_pcFileCue)) {
+            ++_fileProgressCounter;
+            break;
+        }
+#endif
         currentSlot = _loadSaveData(0);
         ++_fileProgressCounter;
         if (currentSlot != 0) {
@@ -1973,9 +1987,18 @@ static int _showSaveFilesMenu(int initFlag)
         }
         _packageGameSaveData(_pcFileNo[val] - 1);
         _saveFile(val + 1);
+#ifdef ROOD_PC
+        pc_file_cue_begin(_pcFileCue);
+#endif
         state = validate;
         break;
     case validate:
+#ifdef ROOD_PC
+        if (pc_file_cue_hold(_pcFileCue)) {
+            ++_fileProgressCounter;
+            break;
+        }
+#endif
         val = _saveFile(0);
         ++_fileProgressCounter;
         if (val != 0) {

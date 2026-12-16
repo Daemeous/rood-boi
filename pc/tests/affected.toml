@@ -797,9 +797,15 @@ suites = ["fast_travel_*", "ctest"]
 [[rule]]
 paths = ["pc/src/memory_card.*", "pc/src/save_store.*", "pc/src/game_save*", "pc/tests/save_store_test.c",
          "pc/tests/save_native_smoke.py", "pc/src/save_picture.*", "pc/tests/save_picture_smoke.py", "pc/assets/save_pictures/*"]
-suites = ["save_native_smoke", "save_picture_smoke", "save_menu_smoke", "ui_data_smoke", "ui_container_smoke", "container_journey_check",
+suites = ["save_native_smoke", "save_picture_smoke", "file_cue_smoke", "save_menu_smoke", "ui_data_smoke", "ui_container_smoke", "container_journey_check",
           "opening_smoke", "replace_file_test", "fast_travel_smoke",
           "weapon_slots_smoke", "snapshot_equivalence", "input:data-menu*", "ctest"]
+
+# the file screens' beat after the select sound (main.c pc_file_cue_hold, 25AC.c pc_sfx_id_running)
+[[rule]]
+paths = ["pc/src/game/MENU/MENU7.PRG/260.c", "pc/src/game/TITLE/TITLE.PRG/22C.c", "pc/src/game/SLUS_010.40/main.c",
+         "pc/src/game/SLUS_010.40/25AC.c", "pc/tests/file_cue_smoke.py"]
+suites = ["file_cue_smoke", "save_menu_smoke", "save_picture_smoke"]
 
 [[rule]]
 paths = ["pc/src/weapon_slots.c", "pc/src/weapon_packets.c"]

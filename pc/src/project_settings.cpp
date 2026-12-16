@@ -62,6 +62,12 @@ extern float pc_lights_snap_move, pc_lights_snap_angle;
  * slots quick swap on L2 + R2 (weapon_slots.c, battle builds), off by default. */
 int pc_qol_weapon_slots;
 extern "C" int pc_container_capacity; /* ui/container_caps.c */
+/* file_cue_extra_ms, file_cue_max_ms (main.c pc_file_cue_hold): a chosen file is read or written once the select sound has
+ * ended and file_cue_extra_ms more have passed (file_cue_max_ms at most), so the select and done sounds stay two cues. */
+extern "C" {
+int pc_file_cue_extra_ms = 100;
+int pc_file_cue_max_ms = 2000;
+}
 /* qol_file_flash_fix 1 (default) | 0: the file menus' completion flash (MENU7 260.c _fileProcessingCompleteAnim) ends at colour 0 on its last
  * step, as its table's pattern goes; 0: it reads the byte after the table there, as the game does, and draws a bright band above
  * the file for two frames (its colour follows the picture behind it). */
@@ -764,6 +770,8 @@ const Entry entries[] = {
     I("qol_weapon_slots", pc_qol_weapon_slots),
     I("container_capacity", pc_container_capacity), /* the storage container: items per category, 1..999 */
     I("qol_file_flash_fix", pc_qol_file_flash_fix),
+    I("file_cue_extra_ms", pc_file_cue_extra_ms), /* after the file screens' select sound: ms before the file is read or written */
+    I("file_cue_max_ms", pc_file_cue_max_ms),     /* the longest that wait may be */
     I("title_menu_panel", pc_title_menu_panel),
     I("title_menu_feather", pc_title_menu_feather),
     /* The picture a save keeps of its room (save_picture.h). */

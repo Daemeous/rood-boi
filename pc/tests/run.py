@@ -724,6 +724,10 @@ def suites(args, mode="egl"):
                  note="the save list: Continue shows it without a card step; DATA > SAVE stores a picture of the room (HUD and "
                       "save point hidden) next to the JSON; a save without one still loads")]
           if args.save.exists() else []),
+        *([Suite("file_cue_smoke", [PY, str(TESTS / "file_cue_smoke.py"), "--card", str(args.save)], 420,
+                 note="the file screens' select and done sounds stay two cues: the done sound starts after the select sound "
+                      "has ended and file_cue_extra_ms more (title Continue, DATA > SAVE, DATA > LOAD with the setting raised)")]
+          if args.save.exists() else []),
         *([Suite("screen_owner_smoke", [PY, str(TESTS / "screen_owner_smoke.py"), "--card", str(args.save)], 300,
                  note="16:9: Game Over (opaque 2D over the whole 4:3 screen) clears the room from the view's sides; "
                       "a field frame with the command menu never completes a screen")]

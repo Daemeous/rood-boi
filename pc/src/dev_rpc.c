@@ -975,12 +975,13 @@ static void send_line(int fd, const char* text)
 }
 /* Sounds played through vs_main_playSfxDefault (main.c's ROOD_PC hook: every menu sound, the original
  * screens' and the native menus' alike), counted for the smokes' sound parity (RPC sfx). */
-static unsigned sfx_menu[32], sfx_other;
+static unsigned sfx_menu[32], sfx_menu_vsync[32], sfx_other;
 void pc_sfx_played(int bank, int id)
 {
-    if (bank == 0x7E && id >= 0 && id < 32)
+    if (bank == 0x7E && id >= 0 && id < 32) {
         ++sfx_menu[id];
-    else
+        sfx_menu_vsync[id] = pc_vsync_count(); /* the last time each was played */
+    } else
         ++sfx_other;
 }
 /* Actor sounds (BATTLE vs_audio_playActorModelSound's ROOD_PC hook: the sound id of the actor's own AKAO block, and
@@ -3710,9 +3711,28 @@ static void handle_method(int fd, const char* request)
         for (unsigned k = sfx_actors > 128 ? sfx_actors - 128 : 0; k < sfx_actors && n > 0 && n < (int)sizeof result - 24; ++k)
             n += snprintf(result + n, sizeof result - (size_t)n, "%s[%u,%u,%u]", k == (sfx_actors > 128 ? sfx_actors - 128 : 0) ? "" : ",",
                 sfx_actor[k % 128].slot, sfx_actor[k % 128].id, sfx_actor[k % 128].audible);
-        snprintf(result + n, sizeof result - (size_t)n, "]}");
+        /* menu_vsync: the vsync each menu sound was last played; running: the menu sounds still running on an effect
+         * channel now; file_cue: the file screens' last wait after the select sound (main.c pc_file_cue_hold): the
+         * vsync it began, the select sound last seen running, the file step went on, and the waits so far. */
+        extern unsigned pc_file_cue_report[4] __attribute__((weak));  /* main.c */
+        extern int pc_sfx_id_running(unsigned id) __attribute__((weak)); /* 25AC.c */
+        static const unsigned no_report[4];
+        const unsigned* cue = pc_file_cue_report ? pc_file_cue_report : no_report;
+        n += snprintf(result + n, sizeof result - (size_t)n, "],\"menu_vsync\":[");
+        for (int k = 0; k < 32 && n > 0 && n < (int)sizeof result - 16; ++k)
+            n += snprintf(result + n, sizeof result - (size_t)n, k ? ",%u" : "%u", sfx_menu_vsync[k]);
+        n += snprintf(result + n, sizeof result - (size_t)n, "],\"running\":[");
+        for (int k = 0, first = 1; k < 32 && n > 0 && n < (int)sizeof result - 16; ++k)
+            if (pc_sfx_id_running && pc_sfx_id_running((unsigned)k)) {
+                n += snprintf(result + n, sizeof result - (size_t)n, first ? "%d" : ",%d", k);
+                first = 0;
+            }
+        snprintf(result + n, sizeof result - (size_t)n,
+            "],\"file_cue\":{\"begin\":%u,\"select_end\":%u,\"release\":%u,\"waits\":%u}}", cue[0], cue[1],
+            cue[2], cue[3]);
         if (flag) {
             memset(sfx_menu, 0, sizeof sfx_menu);
+            memset(sfx_menu_vsync, 0, sizeof sfx_menu_vsync);
             sfx_other = 0;
             sfx_actors = 0;
         }
