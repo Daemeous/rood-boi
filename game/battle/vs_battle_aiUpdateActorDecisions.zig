@@ -53,6 +53,10 @@ pub fn vs_battle_aiUpdateActorDecisions() callconv(.c) void {
                     state.area = psx.conv(u8, terrain);
                     state.terrain132 = psx.conv(i8, terrain);
                     @as(*c_int, @ptrCast(&pad.move.cache.word)).* = 0;
+                    // Merlose's own view of the navigation cells for her turn (mod/hooks.h)
+                    const roomCells = pad.nav.cells;
+                    if (comptime @hasDecl(c, "vs_mod_aiCells")) pad.nav.cells = @ptrCast(@alignCast(c.vs_mod_aiCells(a.id, @ptrCast(roomCells))));
+                    defer pad.nav.cells = roomCells;
                     c.vs_battle_aiDispatchMovementBehavior(@ptrCast(state));
                     c.vs_battle_aiUpdateActorLocomotionMode(@ptrCast(state));
                 }
