@@ -151,13 +151,13 @@ static void pages()
         && row(B, "bind_photo").button == PC_BIND_PHOTO && find(B, "bind_photo") == find(B, "bind_reset") - 1);
     // Save states: off by default
     CHECK(find(P, "save_states") >= 0 && value(P, "save_states") == "Off");
-    CHECK(pc_ui_settings_rows(P) == (game ? 20 : 13)); // fast travel: on, its cost, its prompt; save states
+    CHECK(pc_ui_settings_rows(P) == (game ? 21 : 14)); // fast travel: on, its cost, its prompt; the cutaway angle; save states
     // fast travel after battle charging (whose, the name's time, the holds): On, Free; Flat shows its MP, Scaled its factor
     CHECK(find(P, "qol_fast_travel") == find(P, "qol_skip_charging_hold_enemy") + 1
         && find(P, "qol_fast_travel_cost") == find(P, "qol_fast_travel") + 1);
     CHECK(value(P, "qol_fast_travel") == "On" && value(P, "qol_fast_travel_cost") == "Free");
     CHECK(change(P, "qol_fast_travel_cost", 1) == 1 && pc_qol_fast_travel_cost == 1
-        && pc_ui_settings_rows(P) == (game ? 21 : 14) && find(P, "qol_fast_travel_flat") == find(P, "qol_fast_travel_cost") + 1);
+        && pc_ui_settings_rows(P) == (game ? 22 : 15) && find(P, "qol_fast_travel_flat") == find(P, "qol_fast_travel_cost") + 1);
     CHECK(change(P, "qol_fast_travel_cost", 1) == 1 && pc_qol_fast_travel_cost == 2
         && find(P, "qol_fast_travel_scale") == find(P, "qol_fast_travel_cost") + 1 && find(P, "qol_fast_travel_flat") < 0);
     pc_qol_fast_travel_cost = 0;
@@ -347,8 +347,10 @@ static void greyed()
     CHECK(!row(I, "button_prompts_style").enabled);
     pc_button_prompts = 0;
     CHECK(!row(P, "gameplay_walls_ghost").enabled);
+    CHECK(row(P, "gameplay_walls_angle").enabled); // the cutaway angle narrows the original mask
     pc_gameplay_walls = 1;
     CHECK(row(P, "gameplay_walls_ghost").enabled);
+    CHECK(!std::strcmp(row(P, "gameplay_walls_angle").reason, "Needs Original cutaway walls"));
     pc_gameplay_walls = 0;
     // the hooks of later features
     pc_ui_setting_row wm = row(D, "window_mode"), br = row(D, "brightness"), mv = row(A, "master_volume");

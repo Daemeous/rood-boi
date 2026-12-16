@@ -24,6 +24,11 @@ void pc_option_peek(int on, const char* label, const char* value);
 int pc_option_peek_active(void);
 /* The readout's text (label, value) while on; 0 when off. */
 int pc_option_peek_text(const char** label, const char** value);
+/* The readout (hud_draw.cpp pc_option_peek_draw, over the presented picture) records the font file it was set in
+ * and its size in window pixels; RPC options / ui_menu report them as peek_font, peek_size ("" / 0 before it drew). */
+void pc_option_peek_drawn(const char* font, float size);
+const char* pc_option_peek_font(void);
+float pc_option_peek_size(void);
 /* How far the room's own dim (the game dims the field's palettes while a menu is open) is faded out for the preview:
  * 0 the menu's, 1 the field as in play; eased, moving over `pc_ui_preview_fade` seconds toward the preview's state.
  * Asked once a frame by the game thread (main.c vs_main_commitClut). */
@@ -32,6 +37,11 @@ float pc_option_peek_level(void);
 float pc_option_peek_shown(void);
 /* Setting ui_preview_fade: that time in seconds (default 0.2; 0 at once). */
 extern float pc_ui_preview_fade;
+/* The classic look's readout (settings ui_preview_label_cap, _margin, _color; dev tools Display panel): the
+ * capitals' height in PS1 pixels until ui_text has measured the game's menu capitals (and with ui_text original),
+ * its baseline's distance above the picture's bottom in the game's pixels, and its colour (the game's menu text). */
+extern float pc_option_peek_classic_cap, pc_option_peek_classic_margin;
+extern int pc_option_peek_classic_rgb[3];
 /* The help line's hint for a row that offers a preview. */
 extern const char* const pc_option_peek_hint;
 

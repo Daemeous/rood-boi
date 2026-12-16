@@ -15,6 +15,22 @@ extern float pc_gameplay_walls_radius; /* world units around Ashley's body that 
  * after `clear` frames clear of the wide region (hysteresis). */
 extern int pc_gameplay_walls_fade_out, pc_gameplay_walls_fade_in, pc_gameplay_walls_clear;
 
+/* The cutaway angle, degrees (0..45): the original mask cuts a wall only while the camera looks within this
+ * share of the game's cut arc about head-on (gameplay_walls.c); 45 is the game's mask exactly, 0 never cuts.
+ * Original mode only (smart walls decide on their own). */
+extern float pc_gameplay_walls_angle;
+/* vs_field_drawRoomScene (scene_submit.zig): the yaw the frame's facing bits were made from (4096 to the
+ * turn), after any change to the view's yaw (a save picture's camera, a free view). */
+void pc_gameplay_walls_view_yaw(int yaw);
+/* That yaw while `facing` holds its bits (else -1: someone else's mask, first-person view, an event script). */
+int pc_gameplay_walls_yaw(unsigned facing);
+/* 1 when a camera at `yaw` cuts a group with these flags at `degrees` (only for a group the game's mask
+ * cuts; at 45 every one of those). */
+int pc_gameplay_walls_angle_cuts(unsigned flags, int yaw, float degrees);
+/* vs_render_drawRoomGeometry: 1 to draw a group the game's mask cuts, at the setting (yaw from
+ * pc_gameplay_walls_yaw; -1: no). */
+int pc_gameplay_walls_angle_keeps(unsigned flags, int yaw);
+
 /* vs_render_drawRoomGeometry (room_geometry.c), the current room: once per frame before
  * its group walk (data NULL while the editor's free camera flies; facing:
  * the mask it tests; mode: its mode argument, which picks the alternate

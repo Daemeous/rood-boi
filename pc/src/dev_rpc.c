@@ -307,6 +307,9 @@
  *                                gameplay_walls ("original" / "smart", or
  *                                0 / 1: the game's facing-mask cutaway, or
  *                                walls drawn unless they get in the way),
+ *                                gameplay_walls_angle (degrees, 0..45:
+ *                                original walls cut only while the camera
+ *                                looks this near head-on; 45 the game's),
  *                                gameplay_walls_ghost (smart: occluding
  *                                walls as ghosts), gameplay_walls_opacity,
  *                                gameplay_walls_radius, gameplay_walls_fade_out,
@@ -590,7 +593,9 @@ extern float pc_editor_cutaway_opacity __attribute__((weak));
 extern int pc_editor_cutaway_auto __attribute__((weak));
 extern int pc_editor_cutaway_state(int*, float*) __attribute__((weak));
 extern int pc_gameplay_walls __attribute__((weak)), pc_gameplay_walls_ghost __attribute__((weak));
-extern float pc_gameplay_walls_opacity __attribute__((weak)), pc_gameplay_walls_radius __attribute__((weak));
+extern float pc_gameplay_walls_opacity __attribute__((weak)), pc_gameplay_walls_radius __attribute__((weak)),
+    pc_gameplay_walls_angle __attribute__((weak));
+extern int pc_gameplay_walls_yaw(unsigned) __attribute__((weak));
 extern int pc_gameplay_walls_fade_out __attribute__((weak)), pc_gameplay_walls_fade_in __attribute__((weak)),
     pc_gameplay_walls_clear __attribute__((weak));
 extern int pc_gameplay_walls_info(unsigned, float*, int*, int*) __attribute__((weak));
@@ -2722,6 +2727,8 @@ static void handle_method(int fd, const char* request)
                 pc_gameplay_walls_opacity = (float)real;
             if (real_value(member(params, "gameplay_walls_radius"), &real))
                 pc_gameplay_walls_radius = (float)real;
+            if (real_value(member(params, "gameplay_walls_angle"), &real))
+                pc_gameplay_walls_angle = real < 0 ? 0 : real > 45 ? 45 : (float)real;
             /* Smart walls' timing (game frames): fade out, fade in, frames clear before a wall is back. */
             int* timings[] = { &pc_gameplay_walls_fade_out, &pc_gameplay_walls_fade_in, &pc_gameplay_walls_clear };
             const char* timing_keys[] = { "gameplay_walls_fade_out", "gameplay_walls_fade_in", "gameplay_walls_clear" };
@@ -2903,10 +2910,10 @@ static void handle_method(int fd, const char* request)
             used += snprintf(result + used - 1, sizeof result - used + 1,
                         ",\"gameplay_walls\":\"%s\",\"gameplay_walls_ghost\":%d,\"gameplay_walls_opacity\":%g,"
                         "\"gameplay_walls_radius\":%g,\"gameplay_walls_fade_out\":%d,\"gameplay_walls_fade_in\":%d,"
-                        "\"gameplay_walls_clear\":%d}",
+                        "\"gameplay_walls_clear\":%d,\"gameplay_walls_angle\":%g}",
                         pc_gameplay_walls ? "smart" : "original", pc_gameplay_walls_ghost, pc_gameplay_walls_opacity,
                         pc_gameplay_walls_radius, pc_gameplay_walls_fade_out, pc_gameplay_walls_fade_in,
-                        pc_gameplay_walls_clear)
+                        pc_gameplay_walls_clear, pc_gameplay_walls_angle)
                 - 1;
         if (&pc_probe_spacing && used < (int)sizeof result - 200)
             used += snprintf(result + used - 1, sizeof result - used + 1,
@@ -4024,8 +4031,10 @@ static void handle_method(int fd, const char* request)
          * while a room loads (or none is loaded): no groups then. */
         extern int pc_room_editor_ready(void) __attribute__((weak));
         int ready = pc_room_editor_ready && pc_room_editor_ready();
-        int used = snprintf(result, sizeof result, "{\"facing\":%u,\"room\":\"%s\",\"groups\":[", facing,
-            ready ? "ready" : "loading");
+        /* yaw: the view yaw the facing bits came from, which the cutaway angle narrows about (-1: none). */
+        int yaw = pc_gameplay_walls_yaw ? pc_gameplay_walls_yaw(facing) : -1;
+        int used = snprintf(result, sizeof result, "{\"facing\":%u,\"yaw\":%d,\"room\":\"%s\",\"groups\":[", facing,
+            yaw, ready ? "ready" : "loading");
         for (int i = 0; i < count && used < (int)sizeof result - 300; i++) {
             used += snprintf(result + used, sizeof result - used,
                 "%s{\"flags\":%u,\"polygons\":%d,\"black\":%d,\"hidden\":%d,\"room_hides\":%d,\"cutaway\":%d,"

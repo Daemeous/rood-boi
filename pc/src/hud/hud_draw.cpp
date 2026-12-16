@@ -18,6 +18,8 @@
 #include "imgui_internal.h"
 #include "ui_text.h"
 #include "ui/ui_draw_internal.h" // the modern menus' fonts and the Items list's icons (read only)
+#include "ui/option_peek.h"
+#include "ui/option_style.h"
 extern "C" float pc_ui_layout_scale(void) __attribute__((weak)); // ui_draw.cpp: the Interface size
 
 #include <cmath>
@@ -447,4 +449,66 @@ extern "C" int pc_weapon_slots_text_json(char* out, int size)
         n += std::snprintf(out + n, (size_t)(size - n), "%s\"%s\"", i ? "," : "", lines[i].text);
     n += std::snprintf(out + n, (size_t)(size - n), "]}");
     return n;
+}
+
+// ---- the Option pages' preview readout (option_peek.h) ----
+// While Square holds a row's preview the menu's layers are hidden (the game's 2D layer with the classic page's rows,
+// the modern shell), so the row's name and value are drawn here, over the presented picture, in the typography that
+// page sets its row labels in: the classic look's in the ui_text menu style (its font file and stretch, at the cap
+// height of the game's own menu capitals, in capitals when classic_uppercase says so, in the game's 2D proportions);
+// the modern look's in the theme's name font at the System page's row-label size and colour. A dim band behind it
+// keeps it legible over any room.
+extern "C" int pc_ui_menus; // project_settings.cpp
+extern "C" void pc_option_peek_draw(void)
+{
+    const char *label, *value;
+    if (!pc_option_peek_text(&label, &value) || pc_gl_view[2] <= 0 || pc_gl_view[3] <= 0)
+        return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const unsigned band = IM_COL32(10, 10, 12, 150);
+    if (pc_ui_menus) { // the modern System page's row label (ui_system_draw.cpp: fonts.name, 17, bone)
+        const ui::Theme& t = ui::theme();
+        uidraw::ensure_fonts(t);
+        ImFont* font = uidraw::fonts.name ? uidraw::fonts.name : ImGui::GetFont();
+        float scale = pc_ui_layout_scale ? pc_ui_layout_scale() : 1.0f;
+        uidraw::Frame f{ dl, (float)pc_gl_view[0], (float)pc_gl_view[1], pc_gl_view[3] / 720.0f * scale };
+        f.W = pc_gl_view[2] / f.k, f.H = 720.0f / scale;
+        const float size = 17, gap = 14;
+        float lw = uidraw::measure(f, font, size, label), vw = uidraw::measure(f, font, size, value);
+        float w = lw + (value[0] ? gap + vw : 0), x = (f.W - w) * 0.5f, y = f.H - 24 - size - 4;
+        dl->AddRectFilled(f.p(x - 12, y - 6), f.p(x + w + 12, y + size + 10), band, f.s(4));
+        uidraw::text(f, font, size, x, y, t.bone, label);
+        if (value[0])
+            uidraw::text(f, font, size, x + lw + gap, y, t.ash, value);
+        pc_option_peek_drawn(uidraw::fonts.name ? t.font_name.c_str() : "", f.s(size));
+        return;
+    }
+    // the classic page's row label (classic_options.c: the game's menu font, which ui_text sets in its menu style)
+    const pc_ui_text_style& menu = pc_ui_text_styles[PC_UI_TEXT_MENU];
+    hud::Style st;
+    st.font = PC_UI_TEXT_MENU;
+    float measured = pc_ui_text_original_cap(PC_UI_TEXT_MENU);
+    st.cap = measured > 0 ? measured : pc_option_peek_classic_cap;
+    st.stretch = menu.stretch > 0.25f ? menu.stretch : 1.0f;
+    st.align = hud::ALIGN_CENTRE;
+    st.anchor = hud::V_BOTTOM;
+    std::string text = std::string(label) + (value[0] ? "   " : "") + value;
+    if (pc_option_style_int(PC_STYLE_UPPERCASE))
+        text = uidraw::upper(text.c_str());
+    Map m;
+    hud::Command c = {};
+    c.type = hud::CMD_TEXT;
+    c.anchor = 0; // centred, in the game's 2D proportions (widescreen's 3/4 across)
+    c.x = m.gw * 0.5f, c.y = m.gh - pc_option_peek_classic_margin;
+    c.alpha = 1.0f;
+    c.length = (unsigned)text.size();
+    c.color = (unsigned)(pc_option_peek_classic_rgb[0] & 255) << 16 | (unsigned)(pc_option_peek_classic_rgb[1] & 255) << 8
+        | (unsigned)(pc_option_peek_classic_rgb[2] & 255);
+    float w, h;
+    measure(st, text.c_str(), text.size(), &w, &h);
+    float pad = 4; // (the game's pixels; the band's width as the text's: measure's across, in the game's 2D proportions)
+    dl->AddRectFilled(ImVec2(m.x(c.x - w * 0.5f - pad, 0), m.y(c.y - h - pad * 0.5f, 0)),
+        ImVec2(m.x(c.x + w * 0.5f + pad, 0), m.y(c.y + pad * 0.5f, 0)), band, 2 * m.down(0));
+    draw_text(dl, m, c, st, text.c_str(), Xf{});
+    pc_option_peek_drawn(font_of(st) != ImGui::GetFont() ? menu.font : "", st.cap * m.down(0));
 }

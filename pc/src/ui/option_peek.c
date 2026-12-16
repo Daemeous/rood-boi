@@ -14,12 +14,16 @@ const char* const pc_option_peek_hint = "Hold SQUARE: preview.";
 /* Seconds the room's command-menu dim takes to fade out when the preview starts, and back in when it ends
  * (setting ui_preview_fade, dev tools Display panel, RPC settings; 0 is at once). */
 float pc_ui_preview_fade = 0.2f;
+float pc_option_peek_classic_cap = 8.0f, pc_option_peek_classic_margin = 12.0f;
+int pc_option_peek_classic_rgb[3] = { 255, 255, 255 };
 
 static int on;
 static unsigned last; /* the vsync of the latest call */
 static float level, shown; /* how far the dim is faded out: 0 the menu's, 1 the field as in play */
 static unsigned level_vsync; /* the vsync the level was last advanced at */
 static char label[96], value[96];
+static char drawn_font[256];
+static float drawn_size;
 
 static void hide(int yes)
 {
@@ -79,3 +83,11 @@ float pc_option_peek_level(void)
 }
 
 float pc_option_peek_shown(void) { return shown; }
+
+void pc_option_peek_drawn(const char* font, float size)
+{
+    snprintf(drawn_font, sizeof drawn_font, "%s", font ? font : "");
+    drawn_size = size;
+}
+const char* pc_option_peek_font(void) { return drawn_font; }
+float pc_option_peek_size(void) { return drawn_size; }

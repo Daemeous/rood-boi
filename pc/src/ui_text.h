@@ -58,6 +58,10 @@ typedef struct {
     float tracking;    /* status, labels: added letter spacing in em */
 } pc_ui_text_style;
 extern pc_ui_text_style pc_ui_text_styles[PC_UI_TEXT_STYLES];
+/* A style's original cap height in PS1 pixels (the ink of its reference capital in VRAM) as ui_text last measured
+ * it setting that style's glyphs; 0 before the first (ui_text original never measures). Port-added text drawn in a
+ * style (the Option preview's readout, hud_draw.cpp) is sized by it. */
+float pc_ui_text_original_cap(int style);
 /* Bumped when a style changes (the atlas keeps glyphs per generation). */
 extern unsigned pc_ui_text_generation;
 

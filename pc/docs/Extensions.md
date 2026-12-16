@@ -1533,7 +1533,12 @@ after its help (both screens). While it is focused and Square is held the
 menu steps aside (`pc/src/ui/option_peek.c`): the classic screen's 2D layer
 (its windows, text, information box) and the HUD, or the modern shell, are
 hidden, so the live 3D view shows the value; Left / Right still change it
-and a small readout at the bottom names the row and its value; releasing
+and a small readout at the bottom names the row and its value (drawn over the
+picture, `hud_draw.cpp pc_option_peek_draw`, in the typography the page sets
+its row labels in: the classic look's in the ui_text menu style, at the game's
+menu capitals' height, `ui_preview_label_cap`/`_margin`/`_color`; the modern
+look's in the theme's name font at the row-label size; RPC `options` and
+`ui_menu` report `peek_font`); releasing
 Square brings the menu back as it was. The game stays paused under the menu
 (the field does not move) while the 3D view is redrawn every frame (lighting,
 occlusion, post; lens blur is allowed during the preview). What darkens the

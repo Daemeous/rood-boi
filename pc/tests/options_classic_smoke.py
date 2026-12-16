@@ -285,8 +285,13 @@ def main():
             if opt()["peek"]:
                 break
             game.run(1)
+        game.run(2)  # (a present draws the readout)
         o = opt()
         peek_image = capture(game, out / "peek-on")[1]
+        menu_font = next(st["font"] for st in game.call("ui_text")["styles"] if st["name"] == "menu")
+        check(o.get("peek_font") == menu_font and menu_font.endswith(".ttf") and o.get("peek_size", 0) > 8,
+              f"the readout is set in the page's row-label typography: the menu style's font {o.get('peek_font')!r} "
+              f"(ui_text_menu_font {menu_font!r}), capitals {o.get('peek_size', 0):.1f} px")
         rows_area = np.abs(peek_image[60:560, 330:] - page_image[60:560, 330:]).max(axis=2)
         check(o["peek"] and o["screen"] == "page" and o["focus_id"] == "emissive"
               and float((rows_area > 40).mean()) > 0.2,

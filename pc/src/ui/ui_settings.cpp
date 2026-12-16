@@ -929,6 +929,11 @@ void build()
         "Smart: walls facing the camera stay unless they hide Ashley. Original: the PS1's (best with See-through walls).", &pc_gameplay_walls, walls,
         2)
                     .grey(need_hw));
+    p.push_back(fslider("gameplay_walls_angle", "Cutaway angle",
+        "How near head-on the camera must look at a wall before it is cut away. 45 is the original; smaller keeps "
+        "walls until you look nearer straight at them; 0 never cuts.",
+        &pc_gameplay_walls_angle, 0, 45, 1, "%.0f deg")
+                    .grey([](const Row&) -> const char* { return pc_gameplay_walls ? "Needs Original cutaway walls" : nullptr; }));
     p.push_back(toggle("gameplay_walls_ghost", "Ghost walls", "Walls in the way stay as a see-through ghost.",
         &pc_gameplay_walls_ghost)
                     .grey([](const Row& r) {

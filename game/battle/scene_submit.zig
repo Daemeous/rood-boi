@@ -41,6 +41,7 @@ fn minimapOrderingEntry() *u32 {
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
 /// pc/src/save_picture.cpp: the camera yaw (game angles) the capture's camera has, 1 while it is in force.
 const PictureYaw = *const fn (*c_int) callconv(.c) c_int;
+const CutawayYaw = *const fn (c_int) callconv(.c) void;
 /// classic_hook.h pc_classic_minimap: the camera the area map is drawn from (its yaw) and how far it has slid in.
 const MinimapRecord = extern struct { yaw: c_int, slide: c_int };
 const site_minimap: c_int = 47; // PC_CLASSIC_SITE_MINIMAP
@@ -107,6 +108,8 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
         const front: c_int = @as(c_int, 1) << @intCast((((0x900 -% vy) & 0xFFF) >> 9));
         view().firstPersonViewFacing = (view().firstPersonViewFacing & 0xFFFF_FF00) |
             psx.conv(c_uint, left) | psx.conv(c_uint, right) | psx.conv(c_uint, front);
+        // ROOD_PC: the cutaway angle (pc/src/gameplay_walls.c) narrows the mask's cut about the yaw these bits came from.
+        if (psx.weak(CutawayYaw, "pc_gameplay_walls_view_yaw")) |cutaway| cutaway(vy);
         c.vs_field_drawRoomGeometry(psx.get(v.g.vs_battle_roomData().geometrySection));
     }
     if (roomState() != state or (v.g.vs_main_settings().simpleMap & 1) == 0 or

@@ -19,6 +19,8 @@ const EditorFacing = *const fn () callconv(.c) c_uint;
 const EditorHidden = *const fn (?*const anyopaque, c_uint) callconv(.c) c_int;
 const WallsFrame = *const fn (?*const anyopaque, c_uint, c_uint) callconv(.c) c_int;
 const WallsGroup = *const fn (c_uint, c_int, [*c]f32, [*c]f32, [*c]c_int) callconv(.c) c_int;
+const WallsYaw = *const fn (c_uint) callconv(.c) c_int;
+const WallsAngleKeeps = *const fn (c_uint, c_int) callconv(.c) c_int;
 const OcclusionFrame = *const fn (c_int) callconv(.c) void;
 const SavePointHidden = *const fn (?*const anyopaque, c_uint) callconv(.c) c_int;
 const PhotoWhole = *const fn () callconv(.c) c_int;
@@ -59,6 +61,10 @@ pub fn drawRoomGroups(data: [*]u8, mode: c_uint) callconv(.c) void {
         frame(if (free_camera != 0) null else data, facingWord().*, mode) != 0
     else
         false;
+    // PC: the cutaway angle (gameplay_walls_angle) narrows the game's cut about the yaw the frame's facing bits came from
+    // (gameplay only: not smart walls, the free camera or an event script; -1 leaves the mask alone).
+    const angle_yaw: c_int = if (smart or free_camera != 0) -1 else if (psx.weak(WallsYaw, "pc_gameplay_walls_yaw")) |yaw| yaw(facingWord().*) else -1;
+    const angle_keeps = psx.weak(WallsAngleKeeps, "pc_gameplay_walls_angle_keeps");
     var i: c_uint = 0;
     while (i < count) : ({
         i +%= 1;
@@ -77,7 +83,8 @@ pub fn drawRoomGroups(data: [*]u8, mode: c_uint) callconv(.c) void {
                 if (hidden(data, i) != 0) continue;
             }
         }
-        const kept: c_int = @intFromBool((facing >> 16) != 0 or ((flags ^ 255) & facing & 255) == 0);
+        var kept: c_int = @intFromBool((facing >> 16) != 0 or ((flags ^ 255) & facing & 255) == 0);
+        if (kept == 0 and angle_yaw >= 0 and angle_keeps != null) kept = angle_keeps.?(flags, angle_yaw);
         var cut: f32 = 0;
         var cut_previous: f32 = 0;
         var ghost: c_int = 0;

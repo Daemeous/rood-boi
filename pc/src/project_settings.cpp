@@ -656,6 +656,7 @@ const Entry entries[] = {
     I("particles_glow_shadows", pc_particles_glow_shadows),
     I("particles_cpu_rays", pc_particles_cpu_rays),
     F("normal_smoothing", pc_normal_smoothing),
+    F("gameplay_walls_angle", pc_gameplay_walls_angle), /* degrees, 0..45: 45 the game's cutaway */
     I("gameplay_walls_ghost", pc_gameplay_walls_ghost),
     F("gameplay_walls_opacity", pc_gameplay_walls_opacity),
     F("gameplay_walls_radius", pc_gameplay_walls_radius),
@@ -727,6 +728,11 @@ const Entry entries[] = {
     I("enemy_free_angle", pc_enemy_free_angle), /* the enemies' free-angle steps carry their lost fraction */
     I("hud_label_opaque", pc_hud_label_opaque), /* the stat bars' label opaque (1) or the original's 0x180 (0) */
     F("ui_preview_fade", pc_ui_preview_fade), /* the Option pages' preview: seconds the room's menu dim takes to fade out and back (0 at once) */
+    /* ... its readout in the classic look: capitals' height (PS1 pixels) until ui_text measures the game's, the baseline
+     * above the picture's bottom (the game's pixels), red, green, blue */
+    F("ui_preview_label_cap", pc_option_peek_classic_cap),
+    F("ui_preview_label_margin", pc_option_peek_classic_margin),
+    IN("ui_preview_label_color", pc_option_peek_classic_rgb, 3),
     F("menu_fade_dip", pc_menu_fade_dip), /* menu_fade plain: where the field is black, 0.05..0.95 of the fade */
     I("opacity_2d", pc_opacity_2d), /* 2D at an opacity as primitives (1) or the game's read-back (0; ROOD_OPACITY_2D wins) */
     I("screen_owner", pc_screen_owner), /* enable the matte declared by fullscreen artwork */

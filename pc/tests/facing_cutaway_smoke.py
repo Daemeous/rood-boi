@@ -28,6 +28,20 @@ door redirected (a RAM write to the room's door table) to zone 9 room 13,
 the user's report: at yaw 0xE00 a wall right of Ashley is cut away by the
 game's own mask (a wall the original hides too).
 
+The cutaway angle (gameplay_walls_angle, Native_Rendering.md "Cutaway
+angle"; default 45) narrows the mask's cut about head-on. Checked:
+
+- offline, the model below (angle_cuts) at 45 is the game's mask for every
+  flag byte and yaw, and cuts less as the angle falls (0: never);
+- at each of the save room's eight yaws, at 45 the drawn groups are exactly
+  the mask's (as above: the game's, byte for byte); at 30, 15 and 0 they
+  are exactly the model's for the yaw the frame's bits came from (RPC
+  room_groups "yaw", the view's), a superset of the mask's, and over the
+  eight yaws 15 keeps strictly more groups than 45; the facing word itself
+  never changes;
+- turning with the angle at 15, every frame's drawn groups follow the
+  model at that frame's yaw.
+
 All of the above runs with gameplay_walls original (the default). Smart
 walls (gameplay_walls smart, Native_Rendering.md "Smart walls") are
 checked too:
@@ -93,6 +107,59 @@ def kept(flags, facing):
     return bool(facing >> 16) or not ((flags ^ 255) & facing & 255)
 
 
+def angle_cuts(flags, yaw, degrees):
+    """gameplay_walls.c pc_gameplay_walls_angle_cuts: each run of k cut sectors starting at sector a is cut by the
+    game for u = (0x900 - yaw) & 0xFFF in [512a - 192, 512(a + k) + 192): an arc about c = 256(2a + k) of half-width
+    h = 256k + 192, narrowed to h * degrees / 45 (the same half-open ends)."""
+    cut = ~flags & 255
+    if cut == 255:
+        return True
+    n = min(max(degrees, 0.0), 45.0)
+    u = (0x900 - yaw) & 0xFFF
+    start = next(s for s in range(8) if not cut >> s & 1)
+    s = 1
+    while s <= 8:
+        a = (start + s) & 7
+        if not cut >> a & 1:
+            s += 1
+            continue
+        k = 0
+        while k < 8 and cut >> ((a + k) & 7) & 1:
+            k += 1
+        s += k
+        c, h = 256 * (2 * a + k), 256 * k + 192
+        d = (u - c) & 0xFFF
+        d = d - 4096 if d >= 2048 else d
+        if -h * n <= 45.0 * d < h * n:
+            return True
+    return False
+
+
+def kept_at(flags, facing, yaw, degrees):
+    """The group test with the cutaway angle (None: the alternate set, as kept())."""
+    k = kept(flags, facing)
+    if k is False and not flags & 0x1100 and yaw >= 0:
+        return not angle_cuts(flags, yaw, degrees)
+    return k
+
+
+def model_checks():
+    """The model at 45 is the game's mask (every flag byte, every 16th yaw), and cuts less as the angle falls."""
+    bad = []
+    for flags in range(256):
+        for yaw in range(0, 4096, 16):
+            game = bool((flags ^ 255) & mask_for(yaw))
+            if flags != 255 and angle_cuts(flags, yaw, 45) != game:
+                bad.append(("45", flags, yaw))
+            prev = game
+            for n in (40, 30, 15, 5, 0):
+                now = game and angle_cuts(flags, yaw, n)
+                if now > prev or (n == 0 and now and flags):
+                    bad.append((n, flags, yaw))
+                prev = now
+    return bad
+
+
 def mask_hides(flags, facing):
     """The facing mask leaves the group out (whatever its set)."""
     return not facing >> 16 and bool((flags ^ 255) & facing & 255)
@@ -109,6 +176,11 @@ def main():
     parser.add_argument("--out", help="keep the frames here")
     parser.add_argument("--no-room13", action="store_true", help="the save room only")
     args = parser.parse_args()
+    bad = model_checks()
+    if bad:
+        print(f"FAIL: the cutaway angle's model: {bad[:8]}")
+        return 1
+    print("ok:   the cutaway angle's model: 45 is the game's mask (every flag byte and yaw), smaller cuts less, 0 never")
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
@@ -153,6 +225,33 @@ def main():
             Image.fromarray(image).save(out / f"{name}.png")
         return image, groups(), game.call("render_stats")
 
+    angle_kept = {}  # angle -> groups drawn over the save room's yaws
+
+    def angle_yaw(name, fb, gb, y):
+        """gameplay_walls_angle 30, 15, 0 at this yaw: exactly the model's groups, the mask's among them."""
+        r = game.call("room_groups")
+        check(r["yaw"] == y, f"{name}: the cutaway's yaw is the view's ({r['yaw']} vs {y:#05x})")
+        angle_kept.setdefault(45, []).append(sum(g["drawn"] == 1 for g in gb))
+        for n in (30, 15, 0):
+            game.call("graphics", gameplay_walls_angle=n)
+            game.run(gf.SETTLE)
+            if n == 15 and args.out:
+                Image.fromarray(gf.capture(game, out / f"{name}-angle15.png")).save(out / f"{name}-angle15.png")
+            facing, gs = groups()
+            off = [i for i, g in enumerate(gs) if kept_at(g["flags"], facing, y, n) is not None
+                   and g["drawn"] != int(kept_at(g["flags"], facing, y, n))]
+            lost = [i for i, g in enumerate(gs) if kept(g["flags"], facing) and g["drawn"] != 1]
+            gained = [i for i, g in enumerate(gs) if kept(g["flags"], facing) is False and g["drawn"] == 1]
+            check(facing == fb and not off and not lost,
+                  f"{name} angle {n}: the model's groups (off {off}, mask's lost {lost}; {len(gained)} more drawn "
+                  f"{gained}), facing {facing:#x}")
+            angle_kept.setdefault(n, []).append(sum(g["drawn"] == 1 for g in gs))
+        game.call("graphics", gameplay_walls_angle=45)
+        game.run(gf.SETTLE)
+        facing, gs = groups()
+        check(facing == fb and [g["drawn"] for g in gs] == [g["drawn"] for g in gb],
+              f"{name}: back to 45, the same groups as before")
+
     def check_yaw(name):
         """The facing mask the frame tested, the groups drawn, one instance per drawn group."""
         y = yaw()
@@ -163,6 +262,8 @@ def main():
         check(not mismatched(fb, gb), f"{name}: drawn groups follow the mask ({sum(db)} drawn; off: {mismatched(fb, gb)})")
         check(sb["instances"] == sum(1 for g in gb if g["drawn"] == 1 and g["polygons"] > 0),
               f"{name}: one native instance per drawn group ({sb['instances']})")
+        if name.startswith("save-"):
+            angle_yaw(name, fb, gb, y)
         smart_basics(name)
         return fb, gb, y
 
@@ -179,8 +280,8 @@ def main():
         game.call("graphics", gameplay_walls="original")
         game.run(gf.SETTLE)
 
-    def turn(name, button="r1"):
-        """Turn 45 degrees, checking every frame's mask on the way."""
+    def turn(name, button="r1", angle=45):
+        """Turn 45 degrees, checking every frame's mask on the way (and its drawn groups at the cutaway angle)."""
         start = yaw()
         game.call("input", buttons=[button], vsyncs=4)
         previous, steady, bad, recent = start, 0, [], [start, start]
@@ -191,8 +292,14 @@ def main():
             facing, gs = groups()
             if facing & 0xFF not in [mask_for(v) for v in recent] or facing >> 16:
                 bad.append((step, y, facing))
-            elif mismatched(facing, gs):
+            elif angle == 45 and mismatched(facing, gs):
                 bad.append((step, y, facing, "drawn"))
+            elif angle != 45:
+                r = game.call("room_groups")
+                if r["yaw"] < 0 or mask_for(r["yaw"]) != facing & 0xFF or any(
+                        kept_at(g["flags"], facing, r["yaw"], angle) is not None
+                        and g["drawn"] != int(kept_at(g["flags"], facing, r["yaw"], angle)) for g in r["groups"]):
+                    bad.append((step, y, facing, r["yaw"], "angle"))
             steady = steady + 1 if y == previous else 0
             previous = y
             if y != start and steady >= 10:
@@ -276,6 +383,14 @@ def main():
             if k < 7 and not turn(f"save-turn-{k}"):
                 turn(f"save-turn-{k}-again")
         check(len(yaws) == 8, f"the camera visited eight yaws ({sorted(yaws)})")
+        totals = {n: sum(v) for n, v in angle_kept.items()}
+        check(len(angle_kept.get(15, [])) == 8 and totals[15] > totals[45] and totals[0] >= totals[15]
+              and all(a >= b for a, b in zip(angle_kept[15], angle_kept[45])),
+              f"the cutaway angle: groups drawn over the eight yaws {totals} (15 keeps strictly more than 45)")
+        game.call("graphics", gameplay_walls_angle=15)
+        turn("save-turn-angle15", angle=15)
+        game.call("graphics", gameplay_walls_angle=45)
+        game.run(gf.SETTLE)
 
         # The editor's free camera off again: gameplay takes the game's mask.
         p = player

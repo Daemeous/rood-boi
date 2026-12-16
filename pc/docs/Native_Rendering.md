@@ -389,7 +389,8 @@ between. Dumping the room's groups (RPC `room_groups`, `scene_dump`) shows what 
   that are not a simple box a wall can be cut while it stands beside Ashley, and he then walks into a wall that
   is not drawn. The original does the same. RPC `room_groups` reports the mask the latest frame tested
   (`facing`) and which groups it drew (`drawn`); `pc/tests/facing_cutaway_smoke.py` checks it at all eight yaws.
-  As an option, `gameplay_walls smart` draws such walls while they stand clear of the view ("Smart walls").
+  As an option, `gameplay_walls smart` draws such walls while they stand clear of the view ("Smart walls");
+  `gameplay_walls_angle` narrows the original's cut ("Cutaway angle").
 
 While the free camera flies (gameplay never), these switches (in the editor toolbar "See into rooms", the
 settings file and RPC `graphics`), each on by default:
@@ -459,6 +460,27 @@ still cast shadows and block light. The haze and ground fog leave the void alone
 room's interior and the void").
 
 Test: `pc/tests/editor_cutaway_smoke.py`.
+
+### Cutaway angle (`gameplay_walls_angle`)
+
+The mask cuts a wall as soon as one of the camera's three bits falls in a sector it is cut for. In yaw units (4096
+to the turn), with `u = (0x900 - yaw) & 0xFFF`, the bits are the sectors (512 units, 45 degrees) holding `u - 0xC0`,
+`u` and `u + 0xC0`, so a run of k cut sectors starting at sector a is cut for u in `[512a - 192, 512(a + k) + 192)`:
+an arc about its middle `c = 256(2a + k)` (the camera looking at the wall head-on) of half-width `h = 256k + 192`
+(a one-sector wall: 39.4 degrees each side). `gameplay_walls_angle` N (degrees, 0 to 45; settings key, RPC
+`graphics`, Option page Gameplay "Cutaway angle" beside Cutaway walls, dev tools beside Cutaway walls; default 45)
+narrows each arc about its middle to `[c - hN/45, c + hN/45)`: at 45 that is the game's arc with the same half-open
+ends, so the groups drawn are the mask's exactly; smaller N keeps a wall until the camera looks nearer straight at
+it (a one-sector wall at 15: cut within 13 degrees of head-on); 0 never cuts. Groups the mask cuts from every
+direction (low byte 0) stay cut. The facing is taken from the mask bits, not the geometry.
+
+`vs_field_drawRoomScene` (`scene_submit.zig`) hands the yaw it made the frame's bits from
+(`pc_gameplay_walls_view_yaw`, after the save picture's camera and any other change to the view's yaw), and
+`vs_render_drawRoomGeometry` narrows only while the facing word still holds that yaw's bits
+(`pc_gameplay_walls_yaw`): never the editor's free camera, a first-person view, an event script (cutscenes keep the
+game's mask, their shots are framed for it) or smart walls (which decide on their own). A wall's cut still changes at once, as the game's does, only at another yaw. RPC `room_groups` reports the
+`yaw`. Test: `pc/tests/facing_cutaway_smoke.py` (at 45 the mask's groups at all eight yaws; at 30, 15 and 0 exactly
+the model's, also while turning).
 
 ### Smart walls (`gameplay_walls`)
 

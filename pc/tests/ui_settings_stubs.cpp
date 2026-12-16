@@ -45,6 +45,7 @@ int pc_ui_text, pc_ui_upscale, pc_ui_subpixel, pc_ui_lines = 1, pc_ui_outline_bo
 int pc_button_prompts, pc_button_prompts_style;
 float pc_button_prompts_scale = 0.7f;
 int pc_gameplay_walls, pc_gameplay_walls_ghost = 1;
+float pc_gameplay_walls_angle = 45;
 int pc_occlusion = 1;
 float pc_occlusion_visibility = 0.35f, pc_occlusion_radius = 96, pc_occlusion_softness = 0.45f;
 

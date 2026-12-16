@@ -345,6 +345,9 @@ def main():
         H, W = play_image.shape[:2]
         band = (slice(int(H * 0.22), int(H * 0.62)), slice(int(W * 0.05), int(W * 0.95)))  # (the HUD and the readout lie outside)
         bright = float(peek_image[band].mean() / play_image[band].mean())
+        peek_font = sysv().get("peek_font", "")
+        check(peek_font.endswith(".ttf"),  # ("": ImGui's own monospace font, the dev tools')
+              f"the readout is set in the theme's name font, as the page's row labels ({peek_font!r})")
         check(abs(bright - 1.0) < 0.08,
               f"the preview shows the field as bright as in play (the middle band {bright:.3f} of it; the room's menu dim faded out)")
         before = r["value"]

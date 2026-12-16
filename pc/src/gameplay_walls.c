@@ -67,6 +67,7 @@ float pc_gameplay_walls_radius = 64; /* world units around Ashley's body */
 int pc_gameplay_walls_fade_out = 4; /* game frames to fade out */
 int pc_gameplay_walls_fade_in = 7; /* game frames to fade in */
 int pc_gameplay_walls_clear = 10; /* game frames clear before a group stops occluding */
+float pc_gameplay_walls_angle = 45; /* the original mask's cut, narrowed: 45 the game's, 0 never */
 
 typedef struct {
     short m[3][3];
@@ -493,4 +494,73 @@ int pc_gameplay_walls_info(unsigned index, float* shown, int* occluding, int cou
     *occluding = g->occluding;
     counts[0] = g->focus_cells, counts[1] = g->cover_cells, counts[2] = g->void_cells, counts[3] = g->cells;
     return active_frame ? 1 : 2;
+}
+
+/* ---- the cutaway angle (gameplay_walls_angle; Native_Rendering.md "Cutaway angle") ----
+ *
+ * The game's mask in yaw units (4096 to the turn): with u = (0x900 - yaw) & 0xFFF the frame sets the bits
+ * of the sectors (512 units, 45 degrees) holding u - 0xC0, u and u + 0xC0 (right, front, left), and a group
+ * is cut when one of them is missing from its flags. A run of k cut sectors starting at sector a is so cut
+ * for u in [512a - 192, 512(a + k) + 192): an arc about the run's middle c = 256(2a + k), the camera head-on
+ * to the wall, of half-width H = 256k + 192. The angle setting N narrows each arc about its middle to
+ * [c - H N / 45, c + H N / 45): N = 45 is the game's arc exactly (the same half-open ends), smaller N cuts
+ * the wall only while the camera looks nearer head-on, 0 never. Groups the mask cuts from every direction
+ * (low byte 0) stay cut, as in the game. */
+static int view_yaw = -1;
+static unsigned view_bits;
+
+static unsigned yaw_bits(int yaw)
+{
+    unsigned u = (unsigned)(0x900 - yaw) & 0xFFF;
+    return (1u << (((u + 0xC0) & 0xFFF) >> 9)) | (1u << (u >> 9)) | (1u << (((u - 0xC0) & 0xFFF) >> 9));
+}
+
+void pc_gameplay_walls_view_yaw(int yaw)
+{
+    view_yaw = yaw & 0xFFF;
+    view_bits = yaw_bits(view_yaw);
+}
+
+int pc_gameplay_walls_yaw(unsigned facing)
+{
+    if (view_yaw < 0 || facing >> 16 || (facing & 255) != view_bits)
+        return -1;
+    if (pc_battle_event_running && pc_battle_event_running())
+        return -1; /* cutscenes keep the game's mask (their shots are framed for it), as with smart walls */
+    return view_yaw;
+}
+
+int pc_gameplay_walls_angle_cuts(unsigned flags, int yaw, float degrees)
+{
+    unsigned cut = ~flags & 255;
+    if (cut == 255)
+        return 1; /* cut from every direction */
+    double n = degrees < 0 ? 0 : degrees > 45 ? 45 : degrees;
+    int u = (0x900 - yaw) & 0xFFF;
+    int start = 0;
+    while (cut >> start & 1)
+        start++; /* a sector the mask keeps: runs begin after it */
+    for (int s = 1; s <= 8;) {
+        int a = (start + s) & 7;
+        if (!(cut >> a & 1)) {
+            s++;
+            continue;
+        }
+        int k = 0;
+        while (k < 8 && cut >> ((a + k) & 7) & 1)
+            k++;
+        s += k;
+        int c = 256 * (2 * a + k), h = 256 * k + 192;
+        int d = ((u - c) & 0xFFF);
+        d = d >= 2048 ? d - 4096 : d; /* [-2048, 2048): h is at most 1984 */
+        double reach = h * n, at = 45.0 * d;
+        if (-reach <= at && at < reach)
+            return 1;
+    }
+    return 0;
+}
+
+int pc_gameplay_walls_angle_keeps(unsigned flags, int yaw)
+{
+    return yaw >= 0 && !pc_gameplay_walls_angle_cuts(flags, yaw, pc_gameplay_walls_angle);
 }

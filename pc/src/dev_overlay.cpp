@@ -643,25 +643,9 @@ static void update_relative_mouse()
 }
 
 extern "C" void pc_ui_upscale_panel(void);
-/* The Option pages' preview (option_peek.h): while the menu steps aside, a small readout of the
- * focused row and its value at the picture's bottom edge, unobtrusive (no menu chrome). */
-extern "C" int pc_gl_view[4]; /* gl_present.c: the picture's rectangle in the window */
-static void option_peek_readout()
-{
-    const char *label, *value;
-    if (!pc_option_peek_text(&label, &value) || pc_gl_view[2] <= 0)
-        return;
-    char text[224];
-    snprintf(text, sizeof text, "%s  %s", label, value);
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
-    float scale = pc_gl_view[3] / 720.0f, size = ImGui::GetFontSize() * (scale * 1.4f > 1.2f ? scale * 1.4f : 1.2f);
-    ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(size, 1e9f, 0, text);
-    float x = pc_gl_view[0] + (pc_gl_view[2] - extent.x) * 0.5f, y = pc_gl_view[1] + pc_gl_view[3] - extent.y - 24 * scale;
-    dl->AddRectFilled(ImVec2(x - 10 * scale, y - 5 * scale), ImVec2(x + extent.x + 10 * scale, y + extent.y + 5 * scale),
-        IM_COL32(10, 10, 12, 150), 4 * scale);
-    dl->AddText(ImGui::GetFont(), size, ImVec2(x, y), IM_COL32(230, 226, 214, 235), text);
-}
-
+/* The Option pages' preview readout (option_peek.h), set in the Option page's own row-label typography
+ * (hud_draw.cpp). */
+extern "C" void pc_option_peek_draw(void);
 /* Occlusion in play (occlusion.c): its own header in the Graphics tab. */
 static void occlusion_panel()
 {
@@ -1162,6 +1146,24 @@ static void graphics_panel()
             ImGui::SetTooltip("Holding Square on an Option row that offers a preview fades the room's own menu dim (the game scales\n"
                               "its palettes down while a menu is open) out over this long, and back in on release. 0: at once.\n"
                               "Settings key ui_preview_fade; RPC settings {apply: \"ui_preview_fade 0.5\"}.");
+        ImGui::SliderFloat("Option preview: label height", &pc_option_peek_classic_cap, 4.0f, 16.0f, "%.1f px");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("The classic look's preview readout (the row's name and value in the menu font): its capitals'\n"
+                              "height in PS1 pixels until ui_text has measured the game's own menu capitals (and with\n"
+                              "ui_text original). Settings key ui_preview_label_cap.");
+        ImGui::SliderFloat("Option preview: label margin", &pc_option_peek_classic_margin, 0.0f, 60.0f, "%.0f px");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("The readout's baseline above the picture's bottom, in the game's pixels.\n"
+                              "Settings key ui_preview_label_margin.");
+        {
+            float rgb[3] = { pc_option_peek_classic_rgb[0] / 255.0f, pc_option_peek_classic_rgb[1] / 255.0f,
+                pc_option_peek_classic_rgb[2] / 255.0f };
+            if (ImGui::ColorEdit3("Option preview: label colour", rgb, ImGuiColorEditFlags_NoInputs))
+                for (int c = 0; c < 3; c++)
+                    pc_option_peek_classic_rgb[c] = (int)(rgb[c] * 255.0f + 0.5f);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("The readout's colour (the game's menu text). Settings key ui_preview_label_color.");
+        }
         ImGui::SliderFloat("Menu list end rows: fade", &pc_menu_end_fade, 0.0f, 1.0f, "%.2f");
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("The top and bottom row of a menu list that goes on fade out toward the list's edge: the row is drawn\n"
@@ -1209,6 +1211,14 @@ static void graphics_panel()
                                   "Smart: such walls are drawn unless they stand between the camera and Ashley\n"
                                   "(or the battle target) or cover the room in front of her; they fade in and out.\n"
                                   "Cutscenes keep the original. Settings key gameplay_walls.");
+            if (!pc_gameplay_walls) {
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Cutaway angle##walls", &pc_gameplay_walls_angle, 0, 45, "%.1f deg");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Settings gameplay_walls_angle: how near head-on the camera must look at a wall\n"
+                                      "the game cuts away before it is cut. 45: the game's own mask, exactly; smaller\n"
+                                      "keeps a wall until the camera looks nearer straight at it; 0 never cuts.");
+            }
             if (pc_gameplay_walls) {
                 ImGui::SameLine();
                 bool ghost = pc_gameplay_walls_ghost != 0;
@@ -3088,7 +3098,7 @@ extern "C" void pc_overlay_frame(int width, int height)
     }
 #endif
     pc_ui_draw_frame_ex(menu_dt, menu_phases > 1); /* modern menus over the game picture */
-    option_peek_readout(); /* the Option pages' preview: the row and its value, small, over the live view */
+    pc_option_peek_draw(); /* the Option pages' preview: the row and its value, small, over the live view */
     if (!hide_hud)
         pc_savestate_notice_draw(); /* the save state slots' notice, unless a plugin drew it (the HUD pass) */
     if (!visible && !hide_hud)

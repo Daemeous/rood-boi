@@ -326,6 +326,12 @@ typedef struct {
 } font_file;
 #define MAX_FONTS 64 /* the defaults and any tried through the settings (kept until exit) */
 static font_file fonts[MAX_FONTS];
+/* Each style's original cap height (its reference glyph's ink, PS1 pixels) as last measured from VRAM (0: not yet). */
+static float original_cap[PC_UI_TEXT_STYLES];
+float pc_ui_text_original_cap(int style)
+{
+    return style >= 0 && style < PC_UI_TEXT_STYLES ? original_cap[style] : 0.0f;
+}
 static int font_count;
 
 typedef struct {
@@ -1324,6 +1330,7 @@ int pc_ui_text_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, i
     /* Vertical metrics: the original's cap height and baseline (small
      * capitals: its x's). */
     float base = (float)ref[3], height = (float)(ref[3] - ref[1]);
+    original_cap[g.style] = height;
     float cap = g.style == PC_UI_TEXT_DIGITS ? (field(g.style, '0') ? field(g.style, '0')->top : h->top) : h->top;
     if (small && ink(view, page_x, g.small_u, g.small_v, 12, 12, g.threshold, xbox))
         base = (float)xbox[3], height = (float)(xbox[3] - xbox[1]);
@@ -1743,6 +1750,7 @@ static int metrics(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v
         || !ink(view, page_x, g->ref_u, g->ref_v, g->ref_w, g->ref_h, g->threshold, ref))
         return 0;
     float base = (float)ref[3], height = (float)(ref[3] - ref[1]);
+    original_cap[g->style] = height;
     if (small && ink(view, page_x, g->small_u, g->small_v, 12, 12, g->threshold, xbox))
         base = (float)xbox[3], height = (float)(xbox[3] - xbox[1]);
     if (height < 1)

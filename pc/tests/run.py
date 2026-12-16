@@ -446,7 +446,8 @@ def suites(args, mode="egl"):
                        "and a wall per kind (one undo step, selected), a real drag from a tile, the panel's views, "
                        "Save as prefab round trips (lights, an actor, a fog volume)"),
             Suite("facing_cutaway_smoke", [PY, str(TESTS / "facing_cutaway_smoke.py"), "--card", str(args.save)], 300,
-                  note="game camera cutaway walls: native = packet path at 8 yaws, during turns (save room, room 13)"),
+                  note="game camera cutaway walls: native = packet path at 8 yaws, during turns (save room, room 13); the "
+                       "cutaway angle (45 the game's mask, 30/15/0 the model's narrower cut, also while turning)"),
             Suite("camera_stick_smoke", [PY, str(TESTS / "camera_stick_smoke.py"), "--card", str(args.save)], 300,
                   note="right-stick camera: continuous yaw, facing masks, L1/R1, zoom limits, walls, R3, "
                        "first-person/targeting, RT camera (Vulkan), opening's scripted camera unchanged"),

@@ -672,6 +672,7 @@ int sys_clamp()
 extern "C" void pc_option_peek(int on, const char* label, const char* value) __attribute__((weak));
 extern "C" int pc_option_peek_active(void) __attribute__((weak));
 extern "C" float pc_option_peek_shown(void) __attribute__((weak));
+extern "C" const char* pc_option_peek_font(void) __attribute__((weak));
 extern "C" unsigned pc_ui_menu_held(void) __attribute__((weak)); // menu_bridge.c
 void peek(bool on, const pc_ui_setting_row* r = nullptr)
 {
@@ -962,6 +963,9 @@ void system_json(std::string& j)
         capture_row_id(),
         pc_ui_settings_dirty() ? "true" : "false", pc_ui_settings_saves());
     j += buf;
+    j += "\"peek_font\":\"";
+    j += escape(pc_option_peek_font ? pc_option_peek_font() : ""); // the readout's font file
+    j += "\",";
     double quiet, quiet_before;
     pc_ui_settings_debounce(&quiet, &quiet_before);
     std::snprintf(buf, sizeof buf, "\"debounce\":{\"quiet\":%.4f,\"quiet_before\":%.4f},", quiet, quiet_before);
