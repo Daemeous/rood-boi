@@ -455,14 +455,12 @@ static int _stuck(vs_battle_actor* callo)
     return 1;
 }
 
-/* Left on another level: enemies and allies never jump down a ledge or climb one (the Minotaur's
- * room: she stayed on the entrance ledge, standing or running at its edge, until Ashley was far
- * enough away for the leash). Counted are the frames Ashley stands on floor well above or below her
+/* Left on another level, where she finds no way to Ashley (a last resort). Counted are the frames Ashley stands on floor well above or below her
  * while her own height stays the same; an attack or action of hers starts over (a bow reaches down),
  * and so does a stair or slope that she is on her way along. */
 #define LEVEL_HEIGHT 256 /* model units (y); that ledge is 384 */
 #define LEVEL_SAME 32
-#define LEVEL_FRAMES 90
+#define LEVEL_FRAMES 240 /* 8 seconds: she normally jumps down or up by herself (vs_mod_aiCells) */
 #define COMMAND_ATTACK 24
 
 static u_char _levelFrames;
@@ -835,6 +833,81 @@ int vs_mod_aiObjectFallback(int actor, int object)
     return 0;
 }
 
+/* Rooms mark tiles that AI characters keep off (bit 4 of the navigation cell): in the Minotaur's room
+ * the entrance ledge and a border all around the arena. Merlose arrives on that ledge with Ashley, and
+ * with every tile around her marked she could not take a step: she stood there until the leash pulled.
+ * While she or Ashley is on such a tile, her movement reads a copy of the cells without the marks; tiles
+ * that are solid as well (bit 6) keep theirs. */
+#define CELL_KEEP_OFF 0x10
+#define CELL_SOLID 0x40
+#define CELL_COUNT (32 * 32)
+
+static u_short _openCells[CELL_COUNT] = { 0 };
+
+static int _onKeepOffTile(u_short* cells, D_800F4538_t* record)
+{
+    int x;
+    int z;
+
+    if (record == NULL) {
+        return 0;
+    }
+    x = record->instance.currentTileX;
+    z = record->instance.currentTileZ;
+    return (x < 32) && (z < 32) && ((cells[z * 32 + x] & CELL_KEEP_OFF) != 0);
+}
+
+void* vs_mod_aiCells(int actor, void* cells)
+{
+    u_short* from = cells;
+    int i;
+
+    if ((actor != _calloSlot) || (from == NULL) || (_calloActor() == NULL)
+        || (!_onKeepOffTile(from, vs_actors_actorRecords[_calloSlot])
+            && !_onKeepOffTile(from, vs_actors_actorRecords[0]))) {
+        return cells;
+    }
+    for (i = 0; i < CELL_COUNT; ++i) {
+        _openCells[i] = (from[i] & CELL_SOLID) ? from[i] : (from[i] & ~CELL_KEEP_OFF);
+    }
+    return _openCells;
+}
+
+/* With nothing to fight her AI wanders about the room at random. Once Ashley is FOLLOW_START away she
+ * runs to him instead (the game's own walk to a tile: around obstacles, up and down ledges) until she is
+ * within FOLLOW_STOP; near him she idles as before. */
+#define FOLLOW_START 512 /* model units; a tile is 128 */
+#define FOLLOW_STOP 288
+
+void vs_battle_aiMoveToTile(void*, unsigned int, int);
+
+static u_char _following;
+
+int vs_mod_aiFollow(int actor, void* state)
+{
+    D_800F4538_t* ashley = vs_actors_actorRecords[0];
+    D_800F4538_t* callo = vs_actors_actorRecords[_calloSlot];
+    vs_battle_aiState* ai = state;
+    int dx;
+    int dz;
+    int limit;
+
+    if ((actor != _calloSlot) || (_calloActor() == NULL) || (ashley == NULL) || (callo == NULL)) {
+        return 0;
+    }
+    dx = ashley->instance.position.vx - callo->instance.position.vx;
+    dz = ashley->instance.position.vz - callo->instance.position.vz;
+    limit = _following ? FOLLOW_STOP : FOLLOW_START;
+    _following = (dx * dx + dz * dz) > (limit * limit);
+    if (!_following) {
+        return 0;
+    }
+    ai->flags0.b[1] = 1; /* run */
+    vs_battle_aiMoveToTile(
+        state, ashley->instance.currentTileX | (ashley->instance.currentTileZ << 16), FOLLOW_STOP);
+    return 1;
+}
+
 u_int vs_mod_targetStatus(int actor)
 {
     u_int status = vs_actors_actorStateFlags(actor);
@@ -1018,6 +1091,7 @@ void vs_mod_reset_timers(void)
     _leashFrames = 0;
     _stuckFrames = 0;
     _levelFrames = 0;
+    _following = 0;
 }
 #endif
 
