@@ -343,7 +343,7 @@ vs_main_inventoryWeapon* _loadoutWeapon(void)
     vs_main_inventoryBlade* blade;
     int slot = loadout[loadoutWeapon];
 
-    if ((loadout[loadoutVersion] != LOADOUT_VERSION) || (slot == 0) || (slot > 8)) {
+    if ((loadout[loadoutVersion] != LOADOUT_VERSION) || (slot == 0) || (slot > VS_INVENTORY_WEAPONS)) {
         return NULL;
     }
     weapon = &vs_main_inventory.weapons[slot - 1];
@@ -364,7 +364,7 @@ vs_main_inventoryShield* _loadoutShield(void)
     u_char* loadout = LOADOUT;
     int slot = loadout[loadoutShield];
 
-    if ((loadout[loadoutVersion] != LOADOUT_VERSION) || (slot == 0) || (slot > 8)
+    if ((loadout[loadoutVersion] != LOADOUT_VERSION) || (slot == 0) || (slot > VS_INVENTORY_SHIELDS)
         || (vs_main_inventory.shields[slot - 1].base.id != loadout[loadoutShield + 1])) {
         return NULL;
     }
