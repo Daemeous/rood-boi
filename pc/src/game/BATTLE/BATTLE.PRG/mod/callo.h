@@ -69,6 +69,7 @@ _Static_assert(sizeof(vs_action_t) == 52, "vs_action_t: 52 bytes per action");
 
 extern int _calloSlot;
 extern u_char _menuMode; /* 0 closed, 1 Ashley's EQUIP, 2 MERLOSE */
+int _roomBesideAshley(void);
 extern u_char _respawnPending;
 extern u_char* const _schoolSpells[4];
 extern const u_char _schoolSizes[4];
