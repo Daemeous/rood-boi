@@ -3,7 +3,7 @@
 -- is theirs, the item category strip, the DP / PP gauges, the class / affinity / type page and the ORG / EQP numbers are the
 -- Items and Equip screens' own (the screen hands the focused result's record to them: main.lua `sync`), and the words are the
 -- information box's. No text box window (that is the dialogue's box, not a menu piece). Every place is look.lua's.
-local C = {}
+local C = {} -- (C.S: screens.lua, set when it loads)
 
 -- ---- pieces -----------------------------------------------------------------------------------------------------------
 
@@ -117,6 +117,7 @@ local function info(d, A, paragraphs, keep, extras)
   if #out > room then
     while #out > room do out[#out] = nil end
     if #out > 0 then out[#out] = shorten(d, L, out[#out] .. L.ellipsis, g.width) end
+    C.S.close_cut(out, L.ellipsis) -- (a parenthesis whose close was cut off)
   else
     for _, text in ipairs(extras or {}) do
       local lines = wrap(d, text, g)
@@ -127,7 +128,13 @@ local function info(d, A, paragraphs, keep, extras)
     end
   end
   for _, line in ipairs(tail) do out[#out + 1] = line end
-  if #out > 0 and not keep then out[#out] = shorten(d, L, out[#out], g.width) end
+  if #out > 0 and not keep then
+    local last = shorten(d, L, out[#out], g.width)
+    if last ~= out[#out] then
+      out[#out] = last
+      C.S.close_cut(out, L.ellipsis)
+    end
+  end
   d.information(table.concat(out, "\n"))
 end
 

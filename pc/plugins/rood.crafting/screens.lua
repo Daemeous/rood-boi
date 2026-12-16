@@ -3,6 +3,7 @@
 local classic = require("classic")
 local modern = require("modern")
 local S = {}
+classic.S = S -- (the classic look's words are cut by these rules too)
 
 local CLASSES = { "human", "beast", "undead", "phantom", "dragon", "evil" }
 local AFFINITIES = { "physical", "air", "fire", "earth", "water", "light", "dark" }
@@ -19,18 +20,67 @@ function S.item_name(L, item)
 end
 
 -- A route as one line of words: its pieces joined by `+`, a piece that was itself made in the route in parentheses, then the result:
--- `A + B + (C + D) -> R` (names only, the materials are in the rows). A chain of combines reads `A + B + C -> R`.
+-- `A + B + (C + D) -> R` (names only, the materials are in the rows). A chain of combines reads `A + B + C -> R`. Parentheses are
+-- never nested: a route whose made piece holds another one made on its right (`A + (B + (C + D))`) is its steps instead, each
+-- `a + b -> made`, joined by L.route_sep.
 function S.route_text(L, route)
   local made = {}
   for _, st in ipairs(route.steps) do made[st.result] = st end
-  local function expr(item, nested)
+  local deep = false
+  -- (`depth`: the parentheses around this piece; a piece made on the right opens one, one made on the left reads on)
+  local function expr(item, depth, opens)
     local st = made[item]
     if not st then return item.name end
-    local text = expr(st.a, false) .. " + " .. expr(st.b, true)
-    return nested and ("(" .. text .. ")") or text
+    if opens then depth = depth + 1 end
+    if depth > 1 then deep = true end
+    local text = expr(st.a, depth, false) .. " + " .. expr(st.b, depth, true)
+    return opens and ("(" .. text .. ")") or text
   end
   local last = route.steps[#route.steps]
-  return string.format(L.route_fmt, expr(last.result, false), last.result.name)
+  local text = expr(last.result, 0, false)
+  if not deep then return string.format(L.route_fmt, text, last.result.name) end
+  local out = {}
+  for _, st in ipairs(route.steps) do
+    out[#out + 1] = string.format(L.route_fmt, st.a.name .. " + " .. st.b.name, st.result.name)
+  end
+  return table.concat(out, L.route_sep or "; ")
+end
+
+-- `lines` (one paragraph's, in order) cut before a parenthesis they open and do not close (what was cut off held its close): the
+-- line it is in ends there in `ellipsis`, the lines after it are left out. In place; true when it cut.
+function S.close_cut(lines, ellipsis)
+  local open -- (the first parenthesis still open: line, byte)
+  local depth = 0
+  for i, line in ipairs(lines) do
+    local j = line:find("[()]")
+    while j do
+      if line:byte(j) == 40 then -- "("
+        if depth == 0 then open = { i, j } end
+        depth = depth + 1
+      elseif depth > 0 then
+        depth = depth - 1
+      end
+      j = line:find("[()]", j + 1)
+    end
+  end
+  if depth == 0 then return false end
+  local i, j = open[1], open[2]
+  for k = #lines, i + 1, -1 do lines[k] = nil end
+  local head = lines[i]:sub(1, j - 1):gsub("[%s,;:/%+%-]+$", "")
+  if head:sub(-#ellipsis) ~= ellipsis then head = head .. ellipsis end
+  lines[i] = head
+  if head == ellipsis then lines[i] = nil end
+  return true
+end
+
+-- Whether `text`'s parentheses are balanced and never nested (the screens' words: the tests check every one they reach).
+function S.parens_ok(text)
+  local depth = 0
+  for ch in tostring(text):gmatch("[()]") do
+    depth = depth + (ch == "(" and 1 or -1)
+    if depth < 0 or depth > 1 then return false end
+  end
+  return depth == 0
 end
 
 -- The items a route uses up, in the order its steps use them.
@@ -123,13 +173,9 @@ end
 function S.sort_rows(rows, key, value_of, name_of)
   local out = {}
   for i, r in ipairs(rows) do out[i] = r end
-  local function steps(r) return #r.best.steps end
-  local function storage(r) return r.best.storage or 0 end
-  local function by_steps(a, b)
-    if steps(a) ~= steps(b) then return steps(a) < steps(b) end
-    if storage(a) ~= storage(b) then return storage(a) < storage(b) end
-    return a.key < b.key
-  end
+  -- (each row's numbers read once: a big inventory sorts hundreds of rows, in a plugin handler's few milliseconds)
+  local order = {}
+  for _, r in ipairs(out) do order[r] = (#r.best.steps << 20) | (r.best.storage or 0) end
   local want = {}
   if key == "name" and name_of then
     for _, r in ipairs(out) do want[r] = tostring(name_of(r) or ""):lower() end
@@ -141,14 +187,18 @@ function S.sort_rows(rows, key, value_of, name_of)
     end
     if not any then want = {} end
   end
+  local by_name = key == "name"
   table.sort(out, function(a, b)
     local va, vb = want[a], want[b]
-    if va ~= nil and vb ~= nil and va ~= vb then
-      if key == "name" then return va < vb end
+    if va ~= vb then
+      if va == nil then return false end
+      if vb == nil then return true end
+      if by_name then return va < vb end
       return va > vb
     end
-    if (va == nil) ~= (vb == nil) then return va ~= nil end
-    return by_steps(a, b)
+    local oa, ob = order[a], order[b]
+    if oa ~= ob then return oa < ob end
+    return a.key < b.key
   end)
   return out
 end

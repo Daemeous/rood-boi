@@ -7,6 +7,7 @@
 #include "ui/ui_draw_internal.h"
 #include "ui/ui_present_fade.h"
 #include "ui/ui_score.h"
+#include "ui/ui_workshop.h"
 #include <algorithm>
 #include "display_confirm.h"
 #include "quit_options.h"
@@ -48,6 +49,12 @@ struct AuditBox {
     float h() const { return line_h > 0 ? line_h : y1 - y0; }
 };
 std::vector<AuditBox> audit_boxes;
+// The footer's hints as drawn, right to left: the buttons, the left edge, between the two icons, the right edge, the middle's y.
+struct AuditHint {
+    int b0, b1;
+    float x0, split, x1, y;
+};
+std::vector<AuditHint> audit_hints;
 float audit_w = 0, audit_h = 0, audit_scale = 1;
 // Text a clip rectangle cuts at the side (a label wider than the box it is drawn in, or past its edge): a defect,
 // counted and reported ("clipped"). Cut above or below is a list's rows scrolling under its edge. The tab strip scrolls
@@ -753,8 +760,13 @@ void draw_footer(const Frame& f, const ui::Theme& t, const ScreenOut& out, bool 
             break;
         bool over = m.over(left - 4, hy - 8, right + 4, hy + t.hint_size + 8);
         unsigned c = over ? t.bone : col;
-        if (over)
+        float split = left + gw0 + 1.5f; // between the two icons
+        if (over && h.pad)
+            m.hit(PC_UI_MOUSE_WS_PAD, h.b1 >= 0 && m.x >= split ? h.b1 : h.b0, left - 4, hy - 8, right + 4, hy + t.hint_size + 8);
+        else if (over)
             m.hit(PC_UI_MOUSE_BUTTON, (int)h.bits, left - 4, hy - 8, right + 4, hy + t.hint_size + 8);
+        if (!visual)
+            audit_hints.push_back({h.b0, h.b1, left, split, right, cy});
         hx -= vw;
         if (!verb.empty())
             text(f, fonts.label, t.hint_size, hx, hy, c, verb.c_str(), prompt_tracking());
@@ -869,6 +881,12 @@ extern "C" void pc_ui_draw_layout_json(char* out, unsigned size)
             }
         }
     }
+    std::string hints;
+    for (const AuditHint& h : audit_hints) {
+        char one[96];
+        std::snprintf(one, sizeof one, "%s[%d,%d,%.1f,%.1f,%.1f,%.1f]", hints.empty() ? "" : ",", h.b0, h.b1, h.x0, h.split, h.x1, h.y);
+        hints += one;
+    }
     float pg[6];
     uidraw::page_state(pg);
     auto esc = [](const std::string& s) {
@@ -882,10 +900,10 @@ extern "C" void pc_ui_draw_layout_json(char* out, unsigned size)
     };
     std::snprintf(out, size,
         "{\"scale\":%g,\"w\":%g,\"h\":%g,\"text_min_px\":%g,\"texts\":%d,\"offscreen\":%d,\"overlaps\":%d,\"clipped\":%d,\"first_clipped\":\"%s\","
-        "\"first_offscreen\":\"%s\",\"first_overlap\":\"%s\",\"page\":[%g,%g,%g,%g,%g,%g]}",
+        "\"first_offscreen\":\"%s\",\"first_overlap\":\"%s\",\"page\":[%g,%g,%g,%g,%g,%g],\"hints\":[%s]}",
         audit_scale, audit_w, audit_h, uidraw::text_min_px(), (int)audit_boxes.size(), offscreen, overlaps, audit_clipped,
         esc(audit_first_clipped).substr(0, 80).c_str(), esc(first_off).substr(0, 80).c_str(), esc(first_overlap).substr(0, 120).c_str(), pg[0], pg[1], pg[2], pg[3],
-        pg[4], pg[5]);
+        pg[4], pg[5], hints.c_str());
 }
 
 extern "C" int pc_ui_shell_wants_mouse(void)
@@ -1037,6 +1055,7 @@ static void draw_frame(float dt)
     frame_h = f.H;
     if (!visual) {
         audit_boxes.clear();
+        audit_hints.clear();
         audit_clipped = 0, audit_first_clipped.clear();
         audit_w = f.W, audit_h = f.H, audit_scale = scale;
     }

@@ -1077,7 +1077,8 @@ function rood.game.workshop_screen.frame() end
 
 ---The modern footer's prompts, drawn before Triangle's "Exit menu", and the breadcrumb's parts after "Combine". Each prompt is `{button, text}` or
 ---`{button, button2, text}` (button names as `d.glyph`'s); at most 5, more raise. `crumb` holds at most 3 strings. Strings are cut at 31 bytes.
----nil clears both. Cleared when the screen closes.
+---nil clears both. Cleared when the screen closes. A click on a prompt calls the screen's `button` as the pad does (of two buttons: the icon
+---clicked, the text the second).
 ---@param list { [integer]: string[] }|nil
 ---@param crumb? string[]
 function rood.game.workshop_screen.prompts(list, crumb) end

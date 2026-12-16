@@ -16,6 +16,7 @@ return {
   loose = "Leave loose",
   equipped = "%s, equipped",
   item = "%s %s",             -- material, name
+  route_sep = "; ",           -- between the steps of a route written step by step (one whose parentheses would nest)
   step = "%d step",
   steps = "%d steps",
   any_head = "Any weapon",

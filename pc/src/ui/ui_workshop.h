@@ -74,7 +74,8 @@ enum { PC_UI_MOUSE_WS_ROW = 200, /* a command row */
        PC_UI_MOUSE_WS_SLOT,      /* a row of ASSEMBLE / SLOTS / COMBINE */
        PC_UI_MOUSE_WS_GRID,      /* NAME: a cell, row * PC_UI_WS_GRID_COLS + col (the action row's: past the grid) */
        PC_UI_MOUSE_WS_PLACE,     /* NAME: a place of the field 0..19 (moves the cursor there) */
-       PC_UI_MOUSE_WS_CONFIRM }; /* CONFIRM: 0 Yes, 1 No */
+       PC_UI_MOUSE_WS_CONFIRM,   /* CONFIRM: 0 Yes, 1 No */
+       PC_UI_MOUSE_WS_PAD };     /* PLUGIN: a footer prompt of the plugin's, index its button (PC_PROMPT_*) */
 
 /* An entry of the open list (TARGET, PICK). */
 typedef struct {

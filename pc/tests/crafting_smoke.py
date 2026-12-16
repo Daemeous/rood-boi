@@ -695,6 +695,32 @@ def screen_session(look, card, out, env, rec, original, check):
             g.wait_presents(2)
             got = fixture(g, "rood.game.workshop_screen.frame().prompts")
             check(got == 2, f"screen_prompts (modern): the two plugin prompts reach the footer ({got})")
+            # a click on a prompt is its button's press, once; of two buttons the icon clicked, the text the second
+            edges = ("(function() local n = 0 for _, v in pairs(presses) do n = n + v end "
+                     "return (presses.l2 or 0) .. ',' .. (presses.r2 or 0) .. ',' .. n end)()")
+            hints = {(h[0], h[1]): h[2:] for h in s.ui()["layout"]["hints"]}
+            check((0, 1) in hints and (5, -1) in hints, f"prompt_clicks (modern): the footer has both prompts ({hints})")
+            x0, split, x1, hy = hints[(0, 1)]
+            for where, x, want in (("the L2 icon", x0 + 2, "1,0,1"), ("the R2 icon", split + 4, "1,1,2"), ("the text", x1 - 4, "1,2,3")):
+                g.call("ui_menu", pointer={"x": x, "y": hy, "click": True})
+                g.run(4)
+                g.wait_presents(2)
+                g.run(4)
+                got = fixture(g, edges)
+                check(got == want and mode() == "plugin", f"prompt_clicks (modern): {where}: l2, r2, all edges {got}, want {want}")
+            # the Items strip's L2 / R2 icons are gone while the pair is the plugin's: a click there presses nothing
+            f = s.ui()["layout"]
+            edge = f["w"] - float(fixture(g, "theme.sizes.margin_x"))
+            for x in (edge - 8, edge - 34):
+                g.call("ui_menu", pointer={"x": x, "y": top - 31, "click": True})
+                g.run(4)
+                g.wait_presents(2)
+                g.run(4)
+            got = fixture(g, edges)
+            check(got == "1,2,3" and mode() == "plugin" and s.ui().get("items", {}).get("category") == "workshop",
+                  f"strip_icons_off (modern): no press, no category change ({got}, {mode()})")
+            g.call("ui_menu", pointer={"x": -1, "y": -1})
+            fixture(g, "presses = {}")
             fixture(g, "many_now = true")  # five three-element prompts and three crumb parts: the Lua stack stays bounded
             g.run(4)
             g.wait_presents(2)
@@ -2181,6 +2207,9 @@ def plan_search(card, out, env, check, shots=None):
                               frames kept being drawn (one a vsync), no fault, and the host's collections of the plugin's
                               heap stay short (gc_max_ms)
       search_cached           Make again, nothing changed: the answer is the cache's, at once, the same rows
+      cursor_off_faded_rows   on that list, down past the rows shown and back: the focused row never carries a scroll mark
+      info_parens             the words under INFORMATION seen on the way, and every row's route words, tags and their cuts: balanced,
+                              unnested parentheses
       search_modern           the modern Workshop tab's Make, after the cache and what was learned are forgotten: the same
       search_streamed_whole   a job publishing snapshots often ends with the answer of one that publishes none, and
                               both with the screen's (a search's answer depends only on what it is asked of)
@@ -2215,6 +2244,8 @@ def plan_search(card, out, env, check, shots=None):
         print(f"search (classic, cached): {again}", flush=True)
         check(again["cached"] and again["rows"] == cold["rows"] and again["total"] < 0.5,
               f"search_cached: the cache answers ({again['cached']}, {again['rows']} rows, {again['total']} s)")
+        list_edges(s, check)
+        info_parens(g, check)
         search_close(s, "classic")
         lua(g, 'local plan = require("plan"); plan.forget(); plan.clear_cache(); return true')
         g.call("ui_menu", modern=True)
@@ -2241,6 +2272,92 @@ def plan_search(card, out, env, check, shots=None):
         s.close()
     if shots:
         search_shots(card, out, env, shots, check)
+
+
+def classic_list(g):
+    """The classic Make list's rows in the panel's last frame: (y, selected, scroll mark (1 more above, 2 more below)), and the
+    information box's words."""
+    cmds = g.call("hud", action="stats")["panel_last"]
+    rows = sorted((c["y"], (c.get("word", 0) >> 16) & 255, (c.get("fields", 0) >> 16) & 255)
+                  for c in cmds if c["type"] == "menu_item" and c["y"] >= 34)
+    info = [c.get("text") or "" for c in cmds if c["type"] == "information"]
+    return rows, info
+
+
+def parens_ok(text):
+    """Balanced and never nested."""
+    depth = 0
+    for ch in text:
+        if ch in "()":
+            depth += 1 if ch == "(" else -1
+            if depth < 0 or depth > 1:
+                return False
+    return depth == 0
+
+
+def list_edges(s, check, moves=12):
+    """cursor_off_faded_rows (classic Make, a list longer than its rows): down past the rows shown and back up, the focused row is never
+    the faded first row (more above) or the faded last one (more below): the list scrolls first. The words under INFORMATION seen
+    on the way are checked too (info_parens)."""
+    g = s.g
+    bad, seen, texts = [], 0, set()
+    for button in ("down",) * moves + ("up",) * moves:
+        s.press(button, settle=6)
+        g.run(4)
+        rows, info = classic_list(g)
+        texts.update(info)
+        cur = [r for r in rows if r[1] == 1]
+        seen += 1 if any(r[2] for r in rows) else 0
+        if len(cur) != 1 or cur[0][2] != 0:
+            bad.append((button, rows))
+    check(not bad and seen > moves, f"cursor_off_faded_rows (classic): the cursor never on a row with a scroll mark "
+          f"({seen} frames with marks; bad {bad[:2]})")
+    wrong = [t for t in texts if not parens_ok(t)]
+    check(texts and not wrong, f"info_parens (classic): the words under INFORMATION on the way ({len(texts)}) have balanced, "
+          f"unnested parentheses (wrong {wrong[:3]})")
+
+
+# Every Make row's words the screens can write (the route, its tags, the cut line of the INFORMATION box): balanced, unnested.
+PARENS_LUA = """
+local plan, S, L = require("plan"), require("screens"), require("look")
+local CL = setmetatable({}, { __index = function(_, k) local v = L.classic[k]; if v == nil then v = L[k] end; return v end })
+local ML = setmetatable({}, { __index = function(_, k) local v = L.modern[k]; if v == nil then v = L[k] end; return v end })
+local hit = plan.cached(plan.digest(plan.live_env(), "reachable"))
+if not hit then return "no answer" end
+local bad, n = {}, 0
+local function test(text)
+  n = n + 1
+  if not S.parens_ok(text) and #bad < 3 then bad[#bad + 1] = text end
+end
+for _, row in ipairs(hit.result) do
+  local list = { row.best }
+  for _, o in ipairs(row.others) do list[#list + 1] = o end
+  for _, r in ipairs(list) do
+    test(S.route_text(CL, r))
+    test(S.route_text(ML, r))
+    local tag = S.tag_of(CL, r) .. ", " .. string.format(CL.others_info, #row.others)
+    test(tag)
+    -- the box's cut inside each parenthesis (a cut elsewhere leaves none open), then what close_cut leaves of it
+    local words = S.route_text(CL, r) .. " " .. tag
+    local k = words:find("(", 1, true)
+    while k do
+      local lines = { words:sub(1, k + 2) .. CL.ellipsis }
+      S.close_cut(lines, CL.ellipsis)
+      test(table.concat(lines, " "))
+      k = words:find("(", k + 1, true)
+    end
+  end
+end
+return n .. "|" .. table.concat(bad, "|")
+"""
+
+
+def info_parens(g, check):
+    """info_parens: every Make row's route words (classic and modern), its tags and any cut of them close_cut leaves."""
+    got = lua(g, PARENS_LUA)
+    n, _, bad = got.partition("|")
+    check(n.isdigit() and int(n) > 1000 and not bad, f"info_parens: every row's words ({n}) have balanced, unnested parentheses "
+          f"(wrong: {bad[:300]})")
 
 
 def search_shots(card, out, env, shots, check):

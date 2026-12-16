@@ -9,6 +9,7 @@
 static const pc_ws_provider* host;
 static int opened;
 static int buttons_off; /* the game's own list (the sort list) has the pad: the plugin sees no edges meanwhile */
+static unsigned clicked; /* PAD bits of the footer prompts clicked since the last tick */
 static unsigned last_frame = ~0u; /* the vsync of the last tick: one tick a frame, whichever path asked */
 extern unsigned pc_vsync_count(void); /* boot_runtime.c */
 
@@ -86,6 +87,7 @@ void pc_ws_screen_close(void)
         return;
     opened = 0;
     buttons_off = 0;
+    clicked = 0;
     frame_at = 0;
     prompt_n = crumb_n = 0;
     if (host && host->close)
@@ -102,6 +104,16 @@ static const struct {
     { PADL1, "l1" }, { PADR1, "r1" }, { PADL2, "l2" }, { PADR2, "r2" },
     { PADstart, "start" }, { PADselect, "select" },
 };
+
+void pc_ws_screen_press(const char* name)
+{
+    size_t i;
+    if (!opened || buttons_off)
+        return;
+    for (i = 0; i < sizeof PAD / sizeof PAD[0]; ++i)
+        if (!strcmp(PAD[i].name, name))
+            clicked |= PAD[i].bit;
+}
 
 int pc_ws_screen_tick(int look)
 {
@@ -121,6 +133,8 @@ int pc_ws_screen_tick(int look)
         if (host->open)
             host->open(look);
     }
+    pressed |= clicked;
+    clicked = 0;
     if (host->button && !buttons_off)
         for (i = 0; i < sizeof PAD / sizeof PAD[0]; ++i)
             if (pressed & PAD[i].bit)

@@ -344,6 +344,9 @@ float chips(const Frame& f, const ui::Theme& t, float x0, float x1, float y, con
         audit_side_scroll = false;
     }
     f.dl->AddLine(f.p(x0, y + 22), f.p(x1, y + 22), t.rule, f.s(1));
+    // inside a Workshop flow or a plugin's screen L2 / R2 change no category (items_tick): no icons, their room kept
+    if (v.category == PC_UI_ITEM_CATEGORIES && !pc_ui_ws_base())
+        return y + 23;
     float cy = y + 6, gx = x1;
     gx -= rw;
     m.hit(PC_UI_MOUSE_BUTTON, PC_UI_SUB_NEXT, gx - 3, y - 8, gx + rw + 3, y + 20);

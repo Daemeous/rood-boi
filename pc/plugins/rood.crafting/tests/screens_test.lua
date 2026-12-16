@@ -57,6 +57,48 @@ t.case("route_text: A + B -> C, a made piece in parentheses", function()
   t.eq(screens.route_text(CL2, rt3), "Axe + Mace + (Bow + Rod) -> Hammer")
 end)
 
+t.case("route_text: parentheses never nest (a piece made of a made piece on its right: the steps)", function()
+  local a, b, c, e = leaf("Axe", "Iron"), leaf("Mace", "Bronze"), leaf("Bow", "Wood"), leaf("Rod", "Wood")
+  local m, n, r = result("Staff", "Wood"), result("Pick", "Iron"), result("Hammer", "Hagane")
+  local rt = route(c, e, m) -- Bow + Rod -> Staff; Mace + Staff -> Pick; Axe + Pick -> Hammer
+  rt.steps[2] = { kind = "blade", a = b, b = m, result = n }
+  rt.steps[3] = { kind = "blade", a = a, b = n, result = r }
+  rt.result = r
+  local CL2 = { route_fmt = "%s -> %s", route_sep = "; " }
+  local text = screens.route_text(CL2, rt)
+  t.eq(text, "Bow + Rod -> Staff; Mace + Staff -> Pick; Axe + Pick -> Hammer")
+  t.ok(screens.parens_ok(text), text)
+  local rt2 = route(c, e, m) -- Axe + (Bow + Rod) + Mace: one level
+  rt2.steps[2] = { kind = "blade", a = a, b = m, result = n }
+  rt2.steps[3] = { kind = "blade", a = n, b = b, result = r }
+  rt2.result = r
+  t.eq(screens.route_text(CL2, rt2), "Axe + (Bow + Rod) + Mace -> Hammer")
+  t.ok(screens.parens_ok(screens.route_text(CL2, rt2)))
+  local rt4 = route(c, e, m) -- Axe + ((Bow + Rod) + Mace): the made piece on the right reads on, unnested
+  rt4.steps[2] = { kind = "blade", a = m, b = b, result = n }
+  rt4.steps[3] = { kind = "blade", a = a, b = n, result = r }
+  rt4.result = r
+  t.eq(screens.route_text(CL2, rt4), "Axe + (Bow + Rod + Mace) -> Hammer")
+end)
+
+t.case("close_cut: a parenthesis cut before its close goes with what follows it", function()
+  local lines = { "Axe + Mace + (Bow + Rod) -> Hammer, 2 steps (Storage,", "1x).." }
+  t.eq(screens.close_cut(lines, ".."), false) -- (both lines kept: balanced)
+  local cut = { "Axe + Mace + (Bow + Rod) -> Hammer, 2 steps (Storage.." }
+  t.eq(screens.close_cut(cut, ".."), true)
+  t.eq(#cut, 1)
+  t.eq(cut[1], "Axe + Mace + (Bow + Rod) -> Hammer, 2 steps..")
+  t.ok(screens.parens_ok(cut[1]))
+  local two = { "Long Sword + (Short Sword + Bastard", "Sword.." }
+  t.eq(screens.close_cut(two, ".."), true)
+  t.eq(#two, 1)
+  t.eq(two[1], "Long Sword..")
+  t.eq(screens.parens_ok("a (b) c"), true)
+  t.eq(screens.parens_ok("a ((b)) c"), false)
+  t.eq(screens.parens_ok("a (b c"), false)
+  t.eq(screens.parens_ok("a b) c"), false)
+end)
+
 t.case("confirm_lines: Requires, tags, Result; no After line when nothing is assembled", function()
   local a = leaf("Axe", "Iron", { equipped = true })
   local b = leaf("Mace", "Bronze", { storage = true })

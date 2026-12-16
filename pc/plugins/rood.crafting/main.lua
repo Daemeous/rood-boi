@@ -199,10 +199,13 @@ end
 -- The rows the list shows: the modern look's draw says how many fit (its first draw: the look's own guess), the classic list's are fixed.
 local function shown_rows() return S.vis or S.L.rows or S.L.rows_default end
 
+-- The first row shown, the cursor's row in view. A list longer than its rows fades its first row while more are above and its
+-- last while more are below (the classic look's scroll marks): the cursor stays a row inside them.
 local function clamp_top(rows)
   local n = S.page == "any" and (S.sub == "pick" and #(S.targets or {}) or #(S.routes or {})) or #S.flat
-  if S.cur < S.top then S.top = S.cur end
-  if S.cur > S.top + rows - 1 then S.top = S.cur - rows + 1 end
+  local edge = (S.look == "classic" and n > rows and rows > 2) and 1 or 0
+  if S.cur < S.top + edge then S.top = S.cur - edge end
+  if S.cur > S.top + rows - 1 - edge then S.top = S.cur - rows + 1 + edge end
   if S.top > math.max(n - rows + 1, 1) then S.top = math.max(n - rows + 1, 1) end
   if S.top < 1 then S.top = 1 end
 end
@@ -752,8 +755,9 @@ local function tick()
   if S.make_job then
     local job = S.make_job
     local done = step_job("make_job", share)
-    -- (the rows found so far, a snapshot at a time; the last is the answer: the focus stays on its row)
-    if job.version ~= S.make_seen and job.partial then
+    -- (the rows found so far, a snapshot at a time; the last is the answer: the focus stays on its row. A tick that ends
+    -- the job takes the answer alone: one sort of the rows a tick)
+    if not done and job.version ~= S.make_seen and job.partial then
       S.make_seen = job.version
       S.rows, S.info, S.index = job.partial, job.partial_info, nil
       if S.page == "make" then keep_focus_resort() end -- (on Any weapon the picker's cursor and material are the player's: Make resorts when it is entered)
@@ -763,12 +767,12 @@ local function tick()
       S.rows, S.info, S.index = job.result, job.info, nil
       S.make_job = nil
       if S.page == "make" then keep_focus_resort() end
-      stat_seen(job, #job.result, true)
+      stat_seen(job, #job.result, true) -- (the first rows too, when the answer came in one tick: the cache's)
     end
   elseif S.route_job then
     local job = S.route_job
     local done = step_job("route_job", share)
-    if job.version ~= S.route_seen and job.partial then
+    if not done and job.version ~= S.route_seen and job.partial then
       S.route_seen = job.version
       take_routes(job.partial, job.partial_info)
       stat_seen(job, #job.partial, false)
