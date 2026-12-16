@@ -2195,7 +2195,9 @@ static VkPipelineColorBlendAttachmentState blend_state(int blend, unsigned mask)
     if (blend < 0 || !mask)
         return s;
     s.blendEnable = VK_TRUE;
-    s.colorBlendOp = s.alphaBlendOp = blend == 2 || blend == 6 ? VK_BLEND_OP_REVERSE_SUBTRACT : VK_BLEND_OP_ADD;
+    s.colorBlendOp = s.alphaBlendOp = blend == 2 || blend == 6 ? VK_BLEND_OP_REVERSE_SUBTRACT
+                                    : blend == 11                ? VK_BLEND_OP_MAX
+                                                                 : VK_BLEND_OP_ADD;
     switch (blend) {
     case 0: /* B/2 + F/2 */
         s.srcColorBlendFactor = s.srcAlphaBlendFactor = VK_BLEND_FACTOR_CONSTANT_ALPHA;
@@ -2214,6 +2216,10 @@ static VkPipelineColorBlendAttachmentState blend_state(int blend, unsigned mask)
     case 5: /* B + F * alpha */
     case 6: /* B - F * alpha */
         s.srcColorBlendFactor = s.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        s.dstColorBlendFactor = s.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        break;
+    case 11: /* max(B, F) (the factors are not used): with F 0, a floor at black (vk_hw.c, a subtracting screen fade in a float target) */
+        s.srcColorBlendFactor = s.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         s.dstColorBlendFactor = s.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         break;
     case 7: /* a linear-light target (vk_hw.c's session): B (1 - a) + F a, the target's alpha kept */

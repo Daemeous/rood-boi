@@ -37,6 +37,7 @@ static int vram_storage; /* the VRAM image is a storage image (pc_vk_hw_vram_fro
 static VkPipelineLayout draw_layout, upload_layout;
 typedef struct {
     VkPipeline opaque, blend[VK_BLEND_PIPELINES], cover, text_solid, text_add, text_sub, upload, upload_picture;
+    VkPipeline floor; /* max(B, 0): the floor a subtracting fade leaves in a float target */
 } packet_pipelines;
 static packet_pipelines packet_sets[2];
 static packet_pipelines* packet = &packet_sets[0];
@@ -81,6 +82,7 @@ static vk_attachments live_attachments, replay_attachments, object_attachments, 
 static vk_attachments ms_attachments, ms_object_attachments;
 static VkPipeline ms_opaque[2], ms_blend[2][VK_BLEND_PIPELINES], ms_cover; /* ms_cover: BLEND_COVER, at the pixel centre */
 static VkPipeline ms_text_solid, ms_text_add, ms_text_sub; /* BLEND_TEXT, at the pixel centre */
+static VkPipeline ms_floor; /* packet_pipelines' floor, at the pixel centre */
 /* The text overlay (pc_vk_hw_text_overlay): into the window image ([0]) or
  * the brightness input ([1]), over / added / subtracted by coverage. */
 static VkDescriptorSetLayout overlay_set;
@@ -325,6 +327,7 @@ static int make_packet_pipelines(packet_pipelines* set)
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 5, 0x0007);
     set->text_sub = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 6, 0x0007);
+    set->floor = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 11, 0x0007);
     VkShaderModule uvs = VK_SHADER(upload_vert),
                    ufs = VK_SHADER(upload_frag);
     set->upload = target_pipeline(uvs, ufs, upload_layout, NULL, NULL, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
@@ -337,7 +340,7 @@ static int make_packet_pipelines(packet_pipelines* set)
     vkDestroyShaderModule(vk.device, uvs, NULL);
     vkDestroyShaderModule(vk.device, ufs, NULL);
     if (!set->opaque || !set->upload || !set->upload_picture || !set->cover || !set->text_solid || !set->text_add
-        || !set->text_sub)
+        || !set->text_sub || !set->floor)
         return 0;
     for (int m = 0; m < VK_BLEND_PIPELINES; m++)
         if (!set->blend[m])
@@ -1016,6 +1019,23 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
         vkCmdPushConstants(cmd, draw_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
             &push);
         vkCmdDraw(cmd, (uint32_t)count, 1, 0, 0);
+        if (blend == 13 && hdr_target) {
+            /* A float target does not stop at black as the PS1's (and an 8-bit target) does: what the fade took below 0 is put
+             * back to 0 (the same quad, black, blended as max(B, F)). Else the black under it went on darkening below black, and
+             * what was drawn over it later came out darker by what the fade had taken (the logo after the title's fade). */
+            vk_slice black = vk_arena((VkDeviceSize)count * sizeof(hw_vertex), 16);
+            if (!black.data)
+                return;
+            memcpy(black.data, vertices, (size_t)count * sizeof(hw_vertex));
+            for (int i = 0; i < count; i++) {
+                hw_vertex* v = &((hw_vertex*)black.data)[i];
+                v->r = v->g = v->b = 0;
+            }
+            vkCmdBindVertexBuffers(cmd, 0, 1, &black.buffer, &black.offset);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_floor : packet->floor);
+            vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout);
+            vkCmdDraw(cmd, (uint32_t)count, 1, 0, 0);
+        }
         return;
     }
     if (blend == 12) { /* BLEND_COVER (2D shapes): one blended pass, depth "UI" */
@@ -1782,7 +1802,7 @@ static void ms_destroy(void)
  * falls back to fewer samples under the memory cap) used to destroy those under the recording: a command
  * buffer that binds a destroyed pipeline is invalid when it is submitted. */
 typedef struct {
-    VkPipeline opaque[2], blend[2][VK_BLEND_PIPELINES], cover, text_solid, text_add, text_sub, load, depth, resolve, sync;
+    VkPipeline opaque[2], blend[2][VK_BLEND_PIPELINES], cover, text_solid, text_add, text_sub, floor, load, depth, resolve, sync;
     int made;
 } ms_pipeline_set;
 static ms_pipeline_set ms_pipeline_cache[2][4]; /* by log2(samples) - 1: 2, 4, 8 */
@@ -1796,14 +1816,14 @@ static int ms_make_pipelines(int samples)
         memcpy(ms_opaque, cached->opaque, sizeof ms_opaque);
         memcpy(ms_blend, cached->blend, sizeof ms_blend);
         ms_cover = cached->cover, ms_text_solid = cached->text_solid, ms_text_add = cached->text_add;
-        ms_text_sub = cached->text_sub, ms_load_pipeline = cached->load, ms_depth_pipeline = cached->depth;
+        ms_text_sub = cached->text_sub, ms_floor = cached->floor, ms_load_pipeline = cached->load, ms_depth_pipeline = cached->depth;
         ms_resolve_pipeline = cached->resolve, ms_sync_pipeline = cached->sync;
         ms_pipeline_samples = samples;
         ms_pipeline_hdr = hdr_target;
         return 1;
     }
     ms_cover = VK_NULL_HANDLE;
-    ms_text_solid = ms_text_add = ms_text_sub = VK_NULL_HANDLE;
+    ms_text_solid = ms_text_add = ms_text_sub = ms_floor = VK_NULL_HANDLE;
     memset(ms_opaque, 0, sizeof ms_opaque);
     memset(ms_blend, 0, sizeof ms_blend);
     ms_load_pipeline = ms_depth_pipeline = ms_resolve_pipeline = ms_sync_pipeline = VK_NULL_HANDLE;
@@ -1849,7 +1869,9 @@ static int ms_make_pipelines(int samples)
         5, 0x0007, samples, 1, 0);
     ms_text_sub = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
         6, 0x0007, samples, 1, 0);
-    ok = ok && ms_cover && ms_text_solid && ms_text_add && ms_text_sub;
+    ms_floor = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 11, 0x0007,
+        samples, 1, 0);
+    ok = ok && ms_cover && ms_text_solid && ms_text_add && ms_text_sub && ms_floor;
     /* Load: every sample of the twins (the shader runs once per pixel). */
     ms_load_pipeline = target_pipeline_ms(fullscreen, load, ms_layout, NULL, NULL, 0,
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xfffff, samples, 0, 0);
@@ -1878,13 +1900,13 @@ static int ms_make_pipelines(int samples)
         memcpy(cached->opaque, ms_opaque, sizeof ms_opaque);
         memcpy(cached->blend, ms_blend, sizeof ms_blend);
         cached->cover = ms_cover, cached->text_solid = ms_text_solid, cached->text_add = ms_text_add;
-        cached->text_sub = ms_text_sub, cached->load = ms_load_pipeline, cached->depth = ms_depth_pipeline;
+        cached->text_sub = ms_text_sub, cached->floor = ms_floor, cached->load = ms_load_pipeline, cached->depth = ms_depth_pipeline;
         cached->resolve = ms_resolve_pipeline, cached->sync = ms_sync_pipeline;
         cached->made = 1;
         ms_pipeline_samples = samples;
         ms_pipeline_hdr = hdr_target;
     } else { /* never bound: safe to destroy */
-        VkPipeline all[] = { ms_cover, ms_text_solid, ms_text_add, ms_text_sub, ms_load_pipeline, ms_depth_pipeline,
+        VkPipeline all[] = { ms_cover, ms_text_solid, ms_text_add, ms_text_sub, ms_floor, ms_load_pipeline, ms_depth_pipeline,
             ms_resolve_pipeline, ms_sync_pipeline };
         for (size_t i = 0; i < sizeof all / sizeof *all; i++)
             if (all[i])
@@ -1898,7 +1920,7 @@ static int ms_make_pipelines(int samples)
         }
         memset(ms_opaque, 0, sizeof ms_opaque);
         memset(ms_blend, 0, sizeof ms_blend);
-        ms_cover = ms_text_solid = ms_text_add = ms_text_sub = VK_NULL_HANDLE;
+        ms_cover = ms_text_solid = ms_text_add = ms_text_sub = ms_floor = VK_NULL_HANDLE;
         ms_load_pipeline = ms_depth_pipeline = ms_resolve_pipeline = ms_sync_pipeline = VK_NULL_HANDLE;
     }
     return ok;
