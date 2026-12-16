@@ -338,6 +338,33 @@ static void _placeBesideAshley(vs_battle_objectData_flags* position)
     position->position.tileX = x + ((x != 0) ? -1 : 1);
 }
 
+/* Whether Ashley is on the room's floor (not in the air, nor on a crate) with open floor beside him:
+ * where she can be brought to him */
+int _roomBesideAshley(void)
+{
+    D_800F4538_t* ashley = vs_actors_actorRecords[0];
+    int x = ashley->instance.currentTileX;
+    int z = ashley->instance.currentTileZ;
+    int floor = _floorAt(x, z);
+    int dy;
+    int i;
+
+    if (floor == FLOOR_BLOCKED) {
+        return 0;
+    }
+    dy = ashley->instance.position.vy - floor;
+    if ((dy > SPAWN_STEP) || (dy < -SPAWN_STEP)) {
+        return 0;
+    }
+    for (i = 0; i < sizeof _spawnOffsets / sizeof _spawnOffsets[0]; ++i) {
+        if (_standable(x + _spawnOffsets[i][0], z + _spawnOffsets[i][1], floor)
+            && (_openAround(x + _spawnOffsets[i][0], z + _spawnOffsets[i][1], x, z, floor) >= OPEN_TILE)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* The loadout's weapon, if it is still in its slot and is a type she can animate */
 vs_main_inventoryWeapon* _loadoutWeapon(void)
 {
