@@ -390,7 +390,8 @@ between. Dumping the room's groups (RPC `room_groups`, `scene_dump`) shows what 
   is not drawn. The original does the same. RPC `room_groups` reports the mask the latest frame tested
   (`facing`) and which groups it drew (`drawn`); `pc/tests/facing_cutaway_smoke.py` checks it at all eight yaws.
   As an option, `gameplay_walls smart` draws such walls while they stand clear of the view ("Smart walls");
-  `gameplay_walls_angle` narrows the original's cut ("Cutaway angle").
+  `gameplay_walls_angle` narrows the original's cut ("Cutaway angle"); `gameplay_walls_see_through` draws the
+  cut walls see-through around Ashley instead of leaving them out ("See-through cut walls").
 
 While the free camera flies (gameplay never), these switches (in the editor toolbar "See into rooms", the
 settings file and RPC `graphics`), each on by default:
@@ -482,6 +483,60 @@ game's mask, their shots are framed for it) or smart walls (which decide on thei
 `yaw`. Test: `pc/tests/facing_cutaway_smoke.py` (at 45 the mask's groups at all eight yaws; at 30, 15 and 0 exactly
 the model's, also while turning).
 
+### See-through cut walls (`gameplay_walls_see_through`)
+
+The rooms are built to be seen from inside: a wall's outside is its black shell group (above, "Black shells")
+and past it is void. Leaving a cut wall out shows the room; keeping it up with a narrow cutaway angle shows its
+black outside as a slab with Ashley behind it. `gameplay_walls_see_through` (settings key, RPC `graphics`, Option
+page Gameplay "See-through cut walls" below Cutaway angle, dev tools beside Cutaway walls; default 0, the game's
+cut look exactly) keeps the game's cut set, with the cutaway angle deciding what is cut, and draws the cut walls
+instead of leaving them out:
+
+- **Which groups** (`draw_room_groups.zig`, the current room under the game camera; not while an event script
+  runs, the editor's or a plugin's free camera flies, or on OpenGL): a group the game's mask cuts and the angle
+  cuts too goes into the frame's see-through list instead of the room list (`pc_room_native_see_through`, both
+  faces: from out here its inside is a back face). A group the mask cuts but the angle keeps is drawn in the room
+  as before and goes into the see-through list for its back faces only (`RENDER_SEE_BACK`): where its black side
+  faced the camera its inside shows instead. The black shells of every group the mask cuts are left out, and in
+  the see-through list a polygon untextured or unlit with every vertex colour 0 is never drawn. With smart walls
+  the groups in the way are see-through instead of left out, the region's strength following their fade
+  (`render_instance.cut`). RPC `room_groups` reports `see` (1 both faces, 2 back faces) per group; `drawn` stays
+  the room list's.
+- **The list** (`render_rules.see_through`: a layered list made with the room list's camera and rules, its own
+  animated materials and the room's tint) is linked at bucket 0 of the room's ordering table, so it is drawn after
+  everything else there: the room, the characters, effects and the room's semi-transparent polygons. Its
+  polygons are the room's own (`render_list_triangles` gives none: the scene capture already holds them; the
+  ray-traced scene, probes and shadows are unchanged).
+- **The region** (`render.c walls_params`, per draw at its interpolation t): per subject (Ashley; with
+  `gameplay_walls_see_enemies`, in battle, the actors within `occlusion_enemy_range` of him, nearest first; at most
+  four, `occlusion.c pc_occlusion_bodies` whatever `occlusion` is set to) a cone from the eye around the capsule
+  from its feet to its head, of radius `gameplay_walls_see_radius` (150) world units at the subject (scaled with
+  its size): constant on the screen. Only wall fragments in front of the subject's body count (eased over 48
+  units). The wall keeps `gameplay_walls_see_opacity` (0.2) of its opacity in the middle and all of it beyond
+  the edge, which fades over `gameplay_walls_see_softness` (0.5) of the radius.
+- **Drawing** (`vk_render.inc`): the list's own passes (as any layered list: into the surfaces, then the visible
+  depth into the frame) draw its solid part, every fragment outside the regions, with its exact G-buffer and
+  depth. `vk_draw_walls_region` then draws the regions' fragments as one layer, the soft silhouette's two-pass
+  method (`vk_draw_soft`): A, their depth alone into `vk_hw.soft_depth` where they stand in front of the
+  surfaces (the room, the characters, the walls' solid part); B, the same fragments where that depth is theirs.
+  So a pixel shows only the nearest wall surface however many of the cut walls' polygons, faces or edges lie
+  behind it. In the **soft** look (`gameplay_walls_see_style`) B blends colour, normal and albedo over what is
+  there by the wall's opacity (`vk_native_see`; shade, material and depth kept), lit afterwards as the surface
+  beneath: what the wall hides needs no second lit layer, since it is already drawn and lit as the surface, and
+  the wall's own light is the room's baked vertex colour. In the **dither** look B writes a share of the
+  fragments whole (8 x 8 Bayer, or interleaved gradient noise with `gameplay_walls_see_dither_noise`, in cells of
+  `gameplay_walls_see_dither_scale` internal pixels; fixed to the screen): an exact G-buffer, still one layer.
+  Occlusion's fades leave the list alone.
+- **OpenGL** does not draw the list and the switch has no effect there: the walls are cut as the game cuts them
+  (and the cutaway angle's kept walls keep their black outside). The Option row is greyed.
+
+This replaced the smart walls' ghosts (`gameplay_walls_ghost`: a dithered ghost of every polygon with its edges,
+whose overlaps and edges stacked into a hatched wireframe): a settings file's `gameplay_walls_ghost 1` reads as
+the switch on and `gameplay_walls_opacity` as `gameplay_walls_see_opacity`.
+
+Test: `pc/tests/see_through_walls_smoke.py` (the default byte-identical to main's picture with `--baseline`; no
+black where a cut wall was; the window around Ashley before and after he walks; the angle's black slab gone).
+
 ### Smart walls (`gameplay_walls`)
 
 The original's cut is per orientation, so in L- and cross-shaped rooms it removes walls that block nothing.
@@ -501,8 +556,7 @@ game's mask for the groups it keeps and decides again for the groups it cuts (`g
   region 1.3 times as wide. The drawn share fades out over 4 game frames (`gameplay_walls_fade_out`) and in
   over 7 (`gameplay_walls_fade_in`) as an ordered dither (`render_instance.cut`, with `cut_previous` blended by
   frame interpolation).
-- In the way: left out, or with `gameplay_walls_ghost` drawn as ghosts (`gameplay_walls_opacity` of their
-  pixels and their polygon edges, the editor's ghost).
+- In the way: left out, or with `gameplay_walls_see_through` drawn see-through ("See-through cut walls").
 - Black shells always stay hidden. While an event script runs and while the editor's free camera flies the mask
   decides alone.
 - The ray-traced scene, probes and shadows are unchanged (they always held every group).
@@ -569,9 +623,11 @@ in a soft ellipse around each of them while it hides them, the rest of the wall 
   lists a subject's own fragments hidden by a surface drawn before them (by more than 8 units) are drawn,
   unlit, in a dither of `occlusion_silhouette_*` in the subject's tint at the surface's depth (soft: blended as
   above). `occlusion_silhouette_brightness` scales both tints. Default mode `fade`.
-- **Other dithered cuts stay dithered**: the smart walls' fade and ghosts (`render_instance.cut`, 4 x 4 Bayer)
-  and the editor's cutaway are a room drawn over the room behind it in the same list, the case the soft look
-  cannot blend without a second lit layer; the smart walls' fade lasts 4 to 7 game frames.
+- **Other dithered cuts stay dithered**: the smart walls' fade (`render_instance.cut`, 4 x 4 Bayer) and the
+  editor's cutaway are a room drawn over the room behind it in the same list, the case the soft look cannot blend
+  without a second lit layer; the smart walls' fade lasts 4 to 7 game frames. The cut walls themselves are no
+  longer that case: see-through cut walls are their own list drawn after the room and the characters, so what
+  they hide is already lit as the surface beneath ("See-through cut walls").
 - **Off**: during event scripts (`occlusion_cutscenes` 0) and with the editor's free camera. `gameplay_walls`
   stays its own option (default `original`).
 

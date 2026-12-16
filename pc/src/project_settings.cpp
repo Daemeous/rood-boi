@@ -362,7 +362,7 @@ int pc_ui_menu_tint_custom[3] = { 8, 7, 7 }; /* Custom's colour, 0..31 per chann
 #include "camera_stick.h" /* the right-stick camera (camera_stick_*) */
 #include "cursor_autohide.h" /* the mouse cursor hides after the gamepad (cursor_autohide) */
 #include "editor_overlays.h"
-#include "gameplay_walls.h" /* gameplay_walls original | smart, gameplay_walls_ghost, _opacity, _radius */
+#include "gameplay_walls.h" /* gameplay_walls original | smart, _angle, _radius, _see_* */
 #include <cstdio>
 #include "occlusion.h" /* occlusion off | fade | fade_silhouette | silhouette, occlusion_* */
 #include "lighting_quality.h" /* the lighting quality keys (lighting_preset, gi_method, shadows, ...) */
@@ -663,8 +663,14 @@ const Entry entries[] = {
     I("particles_cpu_rays", pc_particles_cpu_rays),
     F("normal_smoothing", pc_normal_smoothing),
     F("gameplay_walls_angle", pc_gameplay_walls_angle), /* degrees, 0..45: 45 the game's cutaway */
-    I("gameplay_walls_ghost", pc_gameplay_walls_ghost),
-    F("gameplay_walls_opacity", pc_gameplay_walls_opacity),
+    /* See-through cut walls (gameplay_walls.h; gameplay_walls_see_style below). */
+    I("gameplay_walls_see_through", pc_gameplay_walls_see_through),
+    F("gameplay_walls_see_radius", pc_gameplay_walls_see_radius), /* world units at Ashley */
+    F("gameplay_walls_see_softness", pc_gameplay_walls_see_softness), /* the edge's share of the radius */
+    F("gameplay_walls_see_opacity", pc_gameplay_walls_see_opacity), /* the wall in the region's middle */
+    F("gameplay_walls_see_dither_scale", pc_gameplay_walls_see_dither_scale), /* internal pixels */
+    I("gameplay_walls_see_dither_noise", pc_gameplay_walls_see_dither_noise), /* 0 Bayer, 1 noise */
+    I("gameplay_walls_see_enemies", pc_gameplay_walls_see_enemies),
     F("gameplay_walls_radius", pc_gameplay_walls_radius),
     I("gameplay_walls_fade_out", pc_gameplay_walls_fade_out), /* game frames */
     I("gameplay_walls_fade_in", pc_gameplay_walls_fade_in),
@@ -1120,6 +1126,26 @@ int apply_line(const char* line, int* scale, bool now)
             fprintf(stderr, "[settings] %s: expected 4:3, 16:9, auto or a ratio such as 21:9\n", key);
         return 1;
     }
+    if (!strcmp(key, "gameplay_walls_see_style")) { /* soft | dither (or 0 / 1) */
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        for (int k = 0; k < 2; k++)
+            if (!strcmp(name, pc_gameplay_walls_see_style_names[k]) || (name[0] == '0' + k && !name[1]))
+                pc_gameplay_walls_see_style = k;
+        return 1;
+    }
+    /* The ghost walls these replaced (smart walls' dithered ghosts with their edges): ghosts on become see-through
+     * cut walls, their opacity the wall's in the region. */
+    if (!strcmp(key, "gameplay_walls_ghost")) {
+        if (atoi(rest))
+            pc_gameplay_walls_see_through = 1;
+        return 1;
+    }
+    if (!strcmp(key, "gameplay_walls_opacity")) {
+        float opacity = (float)atof(rest);
+        pc_gameplay_walls_see_opacity = opacity < 0 ? 0 : opacity > 1 ? 1 : opacity;
+        return 1;
+    }
     if (!strcmp(key, "gameplay_walls")) { /* original | smart (or 0 / 1) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
@@ -1502,6 +1528,7 @@ extern "C" void pc_settings_write(FILE* f)
     }
     fprintf(f, "movie_scale %s\n", pc_movie_scale ? "fill" : "fit");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
+    fprintf(f, "gameplay_walls_see_style %s\n", pc_gameplay_walls_see_style_names[pc_gameplay_walls_see_style ? 1 : 0]);
     fprintf(f, "range_disk %s\n", pc_range_disk ? "decal" : "classic");
     fprintf(f, "hud_figure %s\n", pc_hud_figure_mode == PC_FIGURE_MODEL ? "model" : pc_hud_figure_mode == PC_FIGURE_SPRITE ? "sprite" : "auto");
     pc_occlusion_settings_write(f);

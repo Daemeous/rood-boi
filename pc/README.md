@@ -1328,8 +1328,13 @@ keys below, RPC `graphics`) chooses:
 | --- | --- | --- |
 | `gameplay_walls` | `original` | `original`: the game's mask, exactly as on the PS1. `smart`: a wall group the mask hides is drawn unless it stands between the camera and Ashley (or the battle target) or would be seen in front of the play area; walls fade in and out over a few frames. Black wall shells stay hidden; cutscenes and the editor's free camera keep the original |
 | `gameplay_walls_angle` | 45 | original (Option page Gameplay, "Cutaway angle"; dev tools beside Cutaway walls): degrees, 0 to 45. A wall the mask cuts is cut only while the camera looks within this share of the mask's cut arc about head-on (`pc/docs/Native_Rendering.md` "Cutaway angle"). 45: the game's mask exactly; smaller keeps a wall until the camera looks nearer straight at it; 0 never cuts |
-| `gameplay_walls_ghost` | 0 | smart: walls in the way are drawn as dithered ghosts with their edges instead of left out |
-| `gameplay_walls_opacity` | 0.3 | a ghost's share of pixels |
+| `gameplay_walls_see_through` | 0 | see-through cut walls (Option page Gameplay, "See-through cut walls", below Cutaway angle; dev tools beside Cutaway walls; Vulkan; `pc/docs/Native_Rendering.md` "See-through cut walls"): a wall the game cuts (or smart walls leave out) is drawn solid except for a soft window around the line from the camera to Ashley (and in battle the enemies near him), where only its nearest surface shows; a wall the cutaway angle keeps shows its back there instead of its black outside, which is never drawn. 0: the game's cut look. Replaces the old `gameplay_walls_ghost` (1 reads as this switch on) |
+| `gameplay_walls_see_radius` | 150 | the window's radius at Ashley, world units (an enemy's scaled by its size); constant on the screen |
+| `gameplay_walls_see_softness` | 0.5 | the share of the radius the window's edge fades over |
+| `gameplay_walls_see_opacity` | 0.2 | the wall's opacity in the window's middle (0 a hole); the old `gameplay_walls_opacity` reads into it |
+| `gameplay_walls_see_style` | `soft` | `soft`: the wall blended over what it hides, lit as that surface; `dither`: a share of the wall's pixels kept whole |
+| `gameplay_walls_see_dither_scale`, `gameplay_walls_see_dither_noise` | 1, 0 | the dither look's cell (internal pixels, 1 to 16) and pattern (0 ordered 8 x 8, 1 interleaved gradient noise) |
+| `gameplay_walls_see_enemies` | 1 | a window around each enemy near Ashley in battle too (`occlusion_enemy_range`) |
 | `gameplay_walls_radius` | 64 | world units around Ashley's body a wall must keep clear of |
 | `gameplay_walls_fade_out`, `gameplay_walls_fade_in` | 4, 7 | game frames a wall takes to fade out when it gets in the way, and to come back |
 | `gameplay_walls_clear` | 10 | game frames a wall must stay clear of a slightly wider region before it stops counting as in the way (no flicker) |

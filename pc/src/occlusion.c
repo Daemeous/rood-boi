@@ -87,6 +87,7 @@ static int updated;
 static unsigned last_vsync;
 static int have_vsync, scene_serial = -1;
 static float ashley_radius = 0;
+static int battle_now; /* this frame: Ashley's weapon drawn or BATTLE's action state */
 
 /* ---- rays against the drawn room ---- */
 typedef struct {
@@ -259,16 +260,24 @@ void pc_occlusion_frame(int free_camera)
         }
     }
     int mode = pc_occlusion;
+    struct pc_dev_camera cam;
+    memset(&cam, 0, sizeof cam);
+    /* Battle: Ashley's weapon drawn, or BATTLE's action state (targeting, an action). */
+    int action_state = pc_dev_battle_camera && pc_dev_battle_camera(&cam) && cam.state == 2;
+    int battle = action_state || ashley_weapon;
+    battle_now = battle;
+    for (int k = 1; k < SLOTS; k++) {
+        slot_state* s = &slots[k];
+        if (s->seen && slots[0].seen) {
+            float dx = s->feet[0] - slots[0].feet[0], dz = s->feet[2] - slots[0].feet[2];
+            s->distance = sqrtf(dx * dx + dz * dz);
+        }
+    }
     if (mode != PC_OCCLUSION_OFF) {
         if (pc_occlusion_subjects & 1)
             want(0);
-        struct pc_dev_camera cam;
         struct pc_dev_action act;
-        memset(&cam, 0, sizeof cam);
         memset(&act, 0, sizeof act);
-        /* Battle: Ashley's weapon drawn, or BATTLE's action state (targeting, an action). */
-        int action_state = pc_dev_battle_camera && pc_dev_battle_camera(&cam) && cam.state == 2;
-        int battle = action_state || ashley_weapon;
         if (action_state) {
             if ((pc_occlusion_subjects & 2) && cam.candidate)
                 want(cam.candidate_actor);
@@ -279,11 +288,7 @@ void pc_occlusion_frame(int free_camera)
         }
         for (int k = 1; k < SLOTS; k++) {
             slot_state* s = &slots[k];
-            if (!s->seen || !slots[0].seen)
-                continue;
-            float dx = s->feet[0] - slots[0].feet[0], dz = s->feet[2] - slots[0].feet[2];
-            s->distance = sqrtf(dx * dx + dz * dz);
-            if (battle && (pc_occlusion_subjects & 8) && s->distance <= pc_occlusion_enemy_range)
+            if (s->seen && slots[0].seen && battle && (pc_occlusion_subjects & 8) && s->distance <= pc_occlusion_enemy_range)
                 s->wanted = 1;
         }
     }
@@ -421,6 +426,37 @@ int pc_occlusion_subjects_get(const pc_occlusion_subject** out)
     if (!updated || (uint32_t)(render_frame_serial() - updated_serial) > 2)
         return 0;
     return subject_count;
+}
+
+int pc_occlusion_bodies(pc_occlusion_body* out, int max, int enemies)
+{
+    if (!updated || (uint32_t)(render_frame_serial() - updated_serial) > 2 || photo_camera() || !slots[0].seen)
+        return 0;
+    int n = 0, taken[SLOTS] = { 0 };
+    while (n < max) {
+        int best = -1;
+        for (int k = 0; k < SLOTS; k++) {
+            const slot_state* s = &slots[k];
+            if (taken[k] || !s->seen || !s->has_previous)
+                continue;
+            if (k && (!enemies || !battle_now || s->distance > pc_occlusion_enemy_range))
+                continue;
+            if (best < 0 || k == 0 || (best != 0 && s->distance < slots[best].distance))
+                best = k;
+        }
+        if (best < 0)
+            break;
+        taken[best] = 1;
+        const slot_state* s = &slots[best];
+        float scale = scale_of(s, best);
+        pc_occlusion_body* b = &out[n++];
+        b->slot = best;
+        b->scale = scale;
+        b->height = HEIGHT * scale;
+        memcpy(b->center, s->center, sizeof b->center);
+        memcpy(b->previous, s->previous, sizeof b->previous);
+    }
+    return n;
 }
 
 int pc_occlusion_character(const float p[3], int* subject)

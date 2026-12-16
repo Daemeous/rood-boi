@@ -574,6 +574,13 @@ suites = ["rpc_smoke"]
 paths = ["pc/tools/pointer_sites.py", "pc/tools/build_compare.py"]
 suites = ["ps1_address_lint"]
 
+# ---- see-through cut walls ----
+[[rule]]
+paths = ["pc/src/gameplay_walls.*", "pc/src/room_native.c", "pc/src/room_geometry.c", "game/battle/pc/draw_room_groups.zig",
+         "pc/src/render.c", "pc/src/render.h", "pc/src/vk_render.inc", "pc/shaders/vulkan/native*",
+         "pc/src/occlusion.*", "pc/tests/see_through_walls_smoke.py"]
+suites = ["see_through_walls_smoke", "facing_cutaway_smoke"]
+
 # ---- occlusion in play ----
 [[rule]]
 paths = ["pc/src/occlusion.*", "pc/tests/occlusion_smoke.py", "pc/tests/occlusion_soft_smoke.py",

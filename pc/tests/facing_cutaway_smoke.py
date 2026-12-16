@@ -51,7 +51,7 @@ checked too:
 - in room 13 (entered again with the Room Browser's warp, room_goto) at
   yaw 0xE00: groups the mask cuts that stand clear of the view are drawn
   (some with faces on screen), a group between the camera and Ashley is
-  left out (and with gameplay_walls_ghost drawn as a ghost), no black
+  left out (and with gameplay_walls_see_through drawn see-through, on Vulkan), no black
   shell is drawn, and the drawn set and fades stay put over 30 frames
   while nothing moves;
 - back to original, the mask decides alone again.
@@ -328,7 +328,7 @@ def main():
             if abs(yaw() - 0xE00) < 4:
                 break
             turn("room13-smart-turn")
-        game.call("graphics", gameplay_walls="smart", gameplay_walls_ghost=False)
+        game.call("graphics", gameplay_walls="smart", gameplay_walls_see_through=False)
         game.run(gf.SETTLE * 3)
         image = gf.capture(game, out / "room13-smart.png")
         if args.out:
@@ -352,15 +352,16 @@ def main():
             states.append([(g["drawn"], g.get("shown"), g.get("occluding")) for g in groups()[1]])
         changed = sorted({i for st in states[1:] for i in range(len(st)) if st[i] != states[0][i]})
         check(not changed, f"room 13 smart: still for 30 frames, nothing pops or fades {changed}")
-        game.call("graphics", gameplay_walls_ghost=True)
-        game.run(gf.SETTLE * 2)
-        _, gs = groups()
-        check(in_way and all(gs[i]["drawn"] == 1 for i in in_way),
-              f"room 13 smart, ghosts: the groups in the way are drawn as ghosts {in_way}")
-        image = gf.capture(game, out / "room13-ghost.png")
-        if args.out:
-            Image.fromarray(image).save(out / "room13-ghost.png")
-        game.call("graphics", gameplay_walls="original", gameplay_walls_ghost=False)
+        if os.environ.get("ROOD_RENDERER", "vulkan") == "vulkan":  # see-through cut walls are Vulkan only
+            game.call("graphics", gameplay_walls_see_through=True)
+            game.run(gf.SETTLE * 2)
+            _, gs = groups()
+            check(in_way and all(gs[i]["see"] == 1 and gs[i]["drawn"] != 1 for i in in_way),
+                  f"room 13 smart, see-through: the groups in the way are drawn see-through {in_way}")
+            image = gf.capture(game, out / "room13-see.png")
+            if args.out:
+                Image.fromarray(image).save(out / "room13-see.png")
+        game.call("graphics", gameplay_walls="original", gameplay_walls_see_through=False)
         game.run(gf.SETTLE * 2)
         facing, gs = groups()
         check(not mismatched(facing, gs), "room 13: back to original, the mask decides alone")

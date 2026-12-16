@@ -21,6 +21,7 @@ extern "C" {
 #include "cursor_autohide.h"
 #include "fast_travel.h"
 #include "gameplay_walls.h"
+extern "C" int pc_vk_active __attribute__((weak)); /* vk_core.h: see-through cut walls are Vulkan only */
 #include "lighting_quality.h"
 #include "occlusion.h"
 #include "ui_bubbles.h"
@@ -1020,13 +1021,55 @@ void build()
         "walls until you look nearer straight at them; 0 never cuts.",
         &pc_gameplay_walls_angle, 0, 45, 1, "%.0f deg")
                     .grey([](const Row&) -> const char* { return pc_gameplay_walls ? "Needs Original cutaway walls" : nullptr; }));
-    p.push_back(toggle("gameplay_walls_ghost", "Ghost walls", "Walls in the way stay as a see-through ghost.",
-        &pc_gameplay_walls_ghost)
-                    .grey([](const Row& r) {
+    // See-through cut walls (gameplay_walls.h): Vulkan only; their numbers grey out while the switch is off.
+    static const auto need_see = [](const Row& r) -> const char* {
+        if (const char* why = need_hw(r))
+            return why;
+        if (!(&pc_vk_active && pc_vk_active))
+            return "Needs the Vulkan renderer";
+        return pc_gameplay_walls_see_through ? nullptr : "Needs See-through cut walls";
+    };
+    p.push_back(toggle("gameplay_walls_see_through", "See-through cut walls",
+        "Walls the game cuts away stay, solid except for a soft window around Ashley (and the enemies near him in "
+        "battle) where you see through them. Never their black outside. Off: the original cut.",
+        &pc_gameplay_walls_see_through)
+                    .grey([](const Row& r) -> const char* {
                         if (const char* why = need_hw(r))
                             return why;
-                        return pc_gameplay_walls ? nullptr : "Needs Smart cutaway walls";
+                        return &pc_vk_active && pc_vk_active ? nullptr : "Needs the Vulkan renderer";
                     }));
+    p.push_back(fslider("gameplay_walls_see_radius", "Window size", "How wide the window through the walls is around Ashley.",
+        &pc_gameplay_walls_see_radius, 40, 400, 10, "%.0f")
+                    .grey(need_see));
+    p.push_back(fslider("gameplay_walls_see_softness", "Window edge", "How far the window's edge fades to the solid wall.",
+        &pc_gameplay_walls_see_softness, 0.05f, 1, 0.05f, "%.2f")
+                    .grey(need_see));
+    p.push_back(fslider("gameplay_walls_see_opacity", "Wall opacity",
+        "How much of the wall stays in the middle of the window. 0 is a clear hole.", &pc_gameplay_walls_see_opacity, 0, 0.9f,
+        0.05f, "%.2f")
+                    .grey(need_see));
+    static const char* const see_looks[] = {"Soft", "Dither"};
+    p.push_back(choice("gameplay_walls_see_style", "Window look",
+        "Soft: the wall blends smoothly over what it hides. Dither: a fine screen-door pattern of the wall.",
+        &pc_gameplay_walls_see_style, see_looks, 2)
+                    .grey(need_see));
+    static const auto need_see_dither = [](const Row& r) -> const char* {
+        if (const char* why = need_see(r))
+            return why;
+        return pc_gameplay_walls_see_style == PC_WALLS_SEE_DITHER ? nullptr : "Needs the Dither look";
+    };
+    p.push_back(fslider("gameplay_walls_see_dither_scale", "Window dither size",
+        "How large the dither's dots are (internal pixels). 1 is the finest.", &pc_gameplay_walls_see_dither_scale, 1, 8, 1,
+        "%.0f px")
+                    .grey(need_see_dither));
+    static const char* const see_patterns[] = {"Ordered", "Noise"};
+    p.push_back(choice("gameplay_walls_see_dither_noise", "Window dither pattern",
+        "Ordered: a regular grid of dots. Noise: an even scatter with no grid.", &pc_gameplay_walls_see_dither_noise,
+        see_patterns, 2)
+                    .grey(need_see_dither));
+    p.push_back(toggle("gameplay_walls_see_enemies", "Enemy windows",
+        "In battle, a window around each enemy near Ashley too.", &pc_gameplay_walls_see_enemies)
+                    .grey(need_see));
     p.push_back(toggle("skip_intro", "Skip intro",
         "Start at the title, without the logos and the opening movie. From the next start.", &pc_skip_intro));
     p.push_back(toggle("save_states", "Save states",

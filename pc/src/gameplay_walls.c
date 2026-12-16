@@ -30,9 +30,9 @@
  *   render_instance.cut) out over gameplay_walls_fade_out (4) game frames
  *   and in over gameplay_walls_fade_in (7), interpolated between game frames
  *   by the renderer (cut_previous);
- * - occluding groups are left out, or with gameplay_walls_ghost drawn as
- *   ghosts (gameplay_walls_opacity of their pixels and their edges, as the
- *   editor's cut to focus draws them).
+ * - occluding groups are left out, or with gameplay_walls_see_through drawn
+ *   as see-through walls (render_rules.see_through), the region's strength
+ *   following the fade.
  *
  * Black shells stay hidden (the void outside the room stays black); a wall
  * group's back faces are culled as the PS1 culls them, so the outside of a
@@ -61,9 +61,16 @@ extern int pc_battle_event_running(void) __attribute__((weak));
 extern int pc_battle_camera_target(int position[3]) __attribute__((weak));
 
 int pc_gameplay_walls = 0; /* 0 original, 1 smart */
-int pc_gameplay_walls_ghost = 0; /* occluding groups: 0 left out, 1 ghosts */
-float pc_gameplay_walls_opacity = 0.3f; /* a ghost's share of pixels kept */
 float pc_gameplay_walls_radius = 64; /* world units around Ashley's body */
+int pc_gameplay_walls_see_through = 0;
+float pc_gameplay_walls_see_radius = 150;
+float pc_gameplay_walls_see_softness = 0.5f;
+float pc_gameplay_walls_see_opacity = 0.2f;
+int pc_gameplay_walls_see_style = PC_WALLS_SEE_SOFT;
+const char* const pc_gameplay_walls_see_style_names[2] = { "soft", "dither" };
+float pc_gameplay_walls_see_dither_scale = 1;
+int pc_gameplay_walls_see_dither_noise = 0;
+int pc_gameplay_walls_see_enemies = 1;
 int pc_gameplay_walls_fade_out = 4; /* game frames to fade out */
 int pc_gameplay_walls_fade_in = 7; /* game frames to fade in */
 int pc_gameplay_walls_clear = 10; /* game frames clear before a group stops occluding */
@@ -96,6 +103,8 @@ static unsigned state_count, state_signature;
 static int state_fresh; /* the first frame in this room: no fades */
 static group_state states[MAX_GROUPS];
 static int active_frame; /* the latest frame used smart decisions */
+static int see_frame; /* see-through cut walls apply to the latest frame */
+extern int pc_vk_active __attribute__((weak));
 
 static float base_depth[GRID_W * GRID_H];
 static unsigned short stamp[GRID_W * GRID_H];
@@ -452,14 +461,22 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, unsigned mode)
     return 1;
 }
 
+int pc_gameplay_walls_see_frame(int free_camera, int native)
+{
+    see_frame = pc_gameplay_walls_see_through && native && !free_camera && &pc_vk_active && pc_vk_active
+        && !(pc_battle_event_running && pc_battle_event_running());
+    return see_frame;
+}
+
 /* Group `index` the current frame tests: whether to draw it (1) and how
- * (cut: share of its pixels left out now and in the frame before; ghost:
- * keep edges, mark as a ghost). Groups the game's own test keeps always
- * draw, fading in after a smart hide. */
-int pc_gameplay_walls_group(unsigned index, int kept, float* cut, float* cut_previous, int* ghost)
+ * (cut: share of its pixels left out now and in the frame before; see:
+ * drawn only as a see-through wall, cut then the region's strength).
+ * Groups the game's own test keeps always draw, fading in after a smart
+ * hide. */
+int pc_gameplay_walls_group(unsigned index, int kept, float* cut, float* cut_previous, int* see)
 {
     *cut = *cut_previous = 0;
-    *ghost = 0;
+    *see = 0;
     if (!active_frame || index >= state_count)
         return kept;
     const group_state* g = &states[index];
@@ -471,11 +488,10 @@ int pc_gameplay_walls_group(unsigned index, int kept, float* cut, float* cut_pre
     }
     if (!g->candidate)
         return 0;
-    float keep = pc_gameplay_walls_opacity < 0 ? 0 : pc_gameplay_walls_opacity > 1 ? 1 : pc_gameplay_walls_opacity;
-    if (pc_gameplay_walls_ghost) {
-        *cut = (1 - g->shown) * (1 - keep);
-        *cut_previous = (1 - g->previous) * (1 - keep);
-        *ghost = g->shown < 1 || g->previous < 1;
+    if (see_frame && (g->shown < 1 || g->previous < 1)) {
+        *see = 1; /* RENDER_SEE_BOTH */
+        *cut = 1 - g->shown;
+        *cut_previous = 1 - g->previous;
         return 1;
     }
     if (g->shown <= 0 && g->previous <= 0)

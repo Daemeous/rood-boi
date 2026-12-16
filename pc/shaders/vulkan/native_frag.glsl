@@ -127,6 +127,32 @@ float occl_falloff(int i) {
     vec2 d = (v_view.xy / v_view.z - s.xy / s.z) * s.z / max(u.occl_shape[i].xy, vec2(1.0));
     return 1.0 - smoothstep(1.0 - u.occl_params.y, 1.0, length(d));
 }
+// See-through cut walls (render.c walls_params): each subject's region is a cone from the eye around the capsule from
+// its feet to its head (radius see_a.w at the subject: constant on the screen), for wall fragments in front of the
+// subject's body; the wall keeps see_params.x of its opacity in the middle, all of it beyond the edge
+// (see_params.y of the radius), times the instance's strength (instance_cut.x).
+float walls_alpha() {
+    float f = 0.0;
+    for (int i = 0; i < 4; i++) {
+        if (i >= u.see.z || v_view.z <= 1.0) continue;
+        vec3 a = u.see_a[i].xyz, b = u.see_b[i].xyz;
+        float zs = 0.5 * (a.z + b.z);
+        float front = 1.0 - smoothstep(zs - u.see_b[i].w - 48.0, zs - u.see_b[i].w, v_view.z);
+        if (front <= 0.0) continue;
+        vec2 q = v_view.xy / v_view.z * zs, pa = a.xy / a.z * zs, pb = b.xy / b.z * zs;
+        vec2 d = pb - pa;
+        float t = clamp(dot(q - pa, d) / max(dot(d, d), 1e-6), 0.0, 1.0);
+        float r = length(q - pa - d * t) / max(u.see_a[i].w, 1.0);
+        f = max(f, (1.0 - smoothstep(1.0 - u.see_params.y, 1.0, r)) * front);
+    }
+    return 1.0 - clamp(f * u.instance_cut.x, 0.0, 1.0) * (1.0 - u.see_params.x);
+}
+// The see-through walls' dither (fixed to the screen): 8 x 8 Bayer or interleaved gradient noise in cells of
+// see_params.z pixels.
+float walls_threshold(ivec2 q) {
+    if (u.see_params.z > 1.0) q = ivec2(floor(vec2(q) / u.see_params.z));
+    return u.see_params.w > 0.5 ? fract(52.9829189 * fract(dot(vec2(q) + 0.5, vec2(0.06711056, 0.00583715)))) : bayer8(q);
+}
 // Materials by object (pc/src/emissive.cpp variants, pc/docs/Materials.md): a polygon of an object that has its own
 // entry carries a variant (v_state.x >> 8). Rows 0-127 of the variant map hold 8-byte records (variant * 8: the box's
 // u0, v0, width - 1, height - 1, and the cells' x and y as 16 bits each); a variant's cells are the nine planes of
@@ -194,18 +220,13 @@ void render() {
         ghost = keep < 0.5;
     }
     // A dithered share of the whole instance left out (gameplay smart walls
-    // fading, or ghosts with their edges kept; render.c instance_cut).
-    if (u.instance_cut.x > 0.0) {
-        float cover = 1.0 - u.instance_cut.x;
-        if (u.instance_cut.y > 0.0) {
-            vec3 d = v_bary / max(bary_step, vec3(1e-6));
-            int e = v_cut >> 1;
-            float near_edge = min(min((e & 1) != 0 ? d.x : 1e9, (e & 2) != 0 ? d.y : 1e9), (e & 4) != 0 ? d.z : 1e9);
-            if (near_edge < 1.0) cover = 1.0;
-            ghost = true;
-        }
-        if (cover < bayer4(ivec2(gl_FragCoord.xy))) discard;
-    }
+    // fading; render.c instance_cut). See-through walls read it as the region's strength.
+    if (u.see.x == 0 && u.instance_cut.x > 0.0 && 1.0 - u.instance_cut.x < bayer4(ivec2(gl_FragCoord.xy))) discard;
+    // See-through cut walls: the wall's opacity here (1 solid, outside every region). Pass 1 draws the solid part, the
+    // region passes (vk_draw_walls_region) the rest.
+    float see_alpha = u.see.x != 0 ? walls_alpha() : 1.0;
+    if (u.see.x == 1 && see_alpha < 0.999) discard;
+    if (u.see.x >= 2 && see_alpha >= 0.999) discard;
     // Occlusion in play: a polygon between the eye and a subject, nearer than
     // it, inside its ellipse on the screen, keeps occl_params.x of its pixels
     // at the centre, more toward the rim, all beyond it.
@@ -387,6 +408,16 @@ void render() {
         }
     }
     if ((u.semi_pass == 1 && semi) || (u.semi_pass == 2 && !semi)) discard;
+    if (u.see.x != 0) {
+        // see-through walls: never the black outside (an untextured or unlit polygon with every colour 0)
+        if (((code & 4u) == 0u || (code & 1u) == 0u) && all(lessThan(v_color, vec3(0.5 / 255.0)))) discard;
+        if (u.see.x == 2) { // the region's nearest fragment in front of the surfaces
+            if (depth >= texelFetch(surface_depth, ivec2(gl_FragCoord.xy), 0).r) discard;
+            gl_FragDepth = depth;
+            return;
+        }
+        if (u.see.x == 3 && u.see.y == 1 && see_alpha < walls_threshold(ivec2(gl_FragCoord.xy))) discard;
+    }
     // Additive light (B + F, B + F/4: a save point's glow) hides nothing:
     // never faded; other semi-transparent texels hide what is behind them.
     uint occl_blend = (tpage >> 5) & 3u;
@@ -422,6 +453,15 @@ void render() {
     normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : u.surface);
     albedo_out = vec4(albedo, 1.0);
     shade_out = shade;
+    if (u.see.x == 3 && u.see.y == 0) {
+        // the see-through walls' blend (vk_native_see: colour, normal and albedo over what is there by the wall's
+        // opacity; shade, material and depth kept): lit as the surface beneath
+        color.a = see_alpha;
+        normal_out.a = see_alpha;
+        albedo_out.a = see_alpha;
+        gl_FragDepth = depth;
+        return;
+    }
     if (u.occl_soft.x == 2) {
         // the soft blend (vk_native_soft: colour and albedo over what is there by the alpha, the rest kept): lit as the
         // surface under it, as the PS1's own semi-transparent polygons are

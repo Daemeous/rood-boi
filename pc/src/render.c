@@ -26,6 +26,7 @@
 #include "photo_room.h"
 #include "room_editor.h"
 #include "occlusion.h" /* fading what hides the characters in play */
+#include "gameplay_walls.h" /* see-through cut walls (render_rules.see_through) */
 #include "emissive.h"
 #include "hw_cmd.h" /* the emissive matcher's inputs travel as records (T1 R4d) */
 #include "gl_shaders.h" /* PC_GLSL_EMISSIVE (pc/shaders/vulkan/emissive.glsl) */
@@ -646,8 +647,8 @@ typedef struct {
     uint16_t carrier_instance;
     uint8_t carrier_bone;
     float blend_offset, blend_scale; /* render_instance's (scale 1 when 0) */
-    float cut, cut_previous; /* render_instance's dithered share left out */
-    int cut_ghost, blend_effect;
+    float cut, cut_previous; /* render_instance's dithered share left out (see-through walls: the region's share) */
+    int see_faces, blend_effect;
     int wave; /* render_instance.wave: its index in the list's waves, -1 none */
 } list_instance;
 typedef struct {
@@ -1259,7 +1260,7 @@ static void list_add_instance(draw_list* list, const render_instance* instance, 
     in->blend_offset = instance->blend_offset;
     in->cut = instance->cut;
     in->cut_previous = instance->cut_previous;
-    in->cut_ghost = instance->cut_ghost;
+    in->see_faces = instance->see_faces;
     in->blend_effect = instance->blend_effect;
     in->blend_scale = instance->blend_scale > 0 ? instance->blend_scale : 1.0f;
     in->carrier_list = 0;
@@ -1860,8 +1861,8 @@ static int emit_triangles(uint32_t id, int translucent, int (*keep)(void*, uint3
     void* context)
 {
     draw_list* list = find_list(id);
-    if (!list)
-        return 0;
+    if (!list || list->rules.see_through)
+        return 0; /* (see-through walls: the room's own polygons, already the scene's) */
     int emitted = 0;
     render_transform palette[RENDER_MAX_BONES];
     for (int i = 0; i < list->count; i++) {
@@ -2307,6 +2308,60 @@ static void occlusion_params(const draw_list* list, const render_camera* cam, fl
     for (int a = 0; a < 3; a++)
         o->up[a] = length > 1e-9f ? up[a] / length : 0;
 }
+/* See-through cut walls (render_rules.see_through; Native_Rendering.md "See-through cut walls"): per subject (Ashley,
+ * and in battle the enemies near him) a capsule from its feet (a) to its head (b) in the list camera's view space with
+ * the rows' scales divided out (as the shaders' v_view), a.w the region's radius at the subject (world units), b.w how
+ * far in front of its middle a wall must stand to be seen through (its body); params: the wall's opacity in the
+ * middle of the region, the edge's share of the radius, the dither's cell (pixels) and pattern (0 Bayer, 1 noise).
+ * count 0: nothing to see through (the wall solid everywhere). */
+typedef struct {
+    int count, style; /* style: PC_WALLS_SEE_SOFT or _DITHER */
+    float a[4][4], b[4][4], params[4];
+} walls_draw;
+static void walls_params(const render_camera* cam, float t, walls_draw* w)
+{
+    memset(w, 0, sizeof *w);
+    w->style = pc_gameplay_walls_see_style == PC_WALLS_SEE_DITHER ? PC_WALLS_SEE_DITHER : PC_WALLS_SEE_SOFT;
+    float opacity = pc_gameplay_walls_see_opacity, soft = pc_gameplay_walls_see_softness, cell = pc_gameplay_walls_see_dither_scale;
+    w->params[0] = opacity < 0 ? 0 : opacity > 1 ? 1 : opacity;
+    w->params[1] = soft < 0.01f ? 0.01f : soft > 1 ? 1 : soft;
+    w->params[2] = cell < 1 ? 1.0f : cell > 16 ? 16.0f : floorf(cell + 0.5f);
+    w->params[3] = pc_gameplay_walls_see_dither_noise ? 1.0f : 0.0f;
+    float radius = pc_gameplay_walls_see_radius;
+    if (!(radius > 0) || w->params[0] >= 1)
+        return;
+    pc_occlusion_body bodies[4];
+    int n = pc_occlusion_bodies(bodies, 4, pc_gameplay_walls_see_enemies);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    float scale[3];
+    for (int a = 0; a < 3; a++) {
+        float length = sqrtf(cam->rotation[a][0] * cam->rotation[a][0] + cam->rotation[a][1] * cam->rotation[a][1]
+            + cam->rotation[a][2] * cam->rotation[a][2]);
+        scale[a] = length > 1e-9f ? 1.0f / length : 1.0f;
+    }
+    for (int i = 0; i < n; i++) {
+        float c[3], ends[2][3];
+        for (int a = 0; a < 3; a++)
+            c[a] = bodies[i].previous[a] + (bodies[i].center[a] - bodies[i].previous[a]) * t;
+        memcpy(ends[0], c, sizeof c), memcpy(ends[1], c, sizeof c);
+        ends[0][1] += bodies[i].height * 0.5f; /* the feet (y is down) */
+        ends[1][1] -= bodies[i].height * 0.45f; /* the head */
+        float* out[2] = { w->a[w->count], w->b[w->count] };
+        int behind = 0;
+        for (int e = 0; e < 2; e++) {
+            for (int a = 0; a < 3; a++)
+                out[e][a] = (cam->rotation[a][0] * ends[e][0] + cam->rotation[a][1] * ends[e][1]
+                                + cam->rotation[a][2] * ends[e][2] + cam->translation[a])
+                    * scale[a];
+            behind |= out[e][2] < 16;
+        }
+        if (behind)
+            continue; /* (at or behind the eye) */
+        w->a[w->count][3] = radius * bodies[i].scale;
+        w->b[w->count][3] = 28.0f * bodies[i].scale; /* its body's half width (occlusion.c BODY) */
+        w->count++;
+    }
+}
 /* The instance's occl_instance and occl_tint (see above). */
 static void occlusion_instance(const draw_list* list, const list_instance* in, int ordered, float out[4], float tint[4])
 {
@@ -2673,7 +2728,7 @@ static const char* fragment_source =
     "noperspective in vec3 v_bary;\n"
     "uniform vec4 cut_focus;\n"
     "uniform vec4 cut_scale;\n"
-    "uniform vec4 instance_cut;\n" /* render_instance.cut: share left out (x), ghost edges (y) */
+    "uniform vec4 instance_cut;\n" /* render_instance.cut: share left out (x) */
     "uniform vec4 occl_subject[4];\n" /* occlusion (occlusion_params): subject (view space), fade */
     "uniform vec4 occl_shape[4];\n" /* ellipse half axes, depth margin (world units), silhouette strength */
     "uniform vec4 occl_params;\n" /* visibility, softness, subject count, dither */
@@ -2829,18 +2884,8 @@ static const char* fragment_source =
     "        ghost = keep < 0.5;\n"
     "    }\n"
     /* A dithered share of the whole instance left out (gameplay smart
-     * walls fading, or ghosts with their edges kept). */
-    "    if (instance_cut.x > 0.0) {\n"
-    "        float cover = 1.0 - instance_cut.x;\n"
-    "        if (instance_cut.y > 0.0) {\n"
-    "            vec3 d = v_bary / max(bary_step, vec3(1e-6));\n"
-    "            int e = v_cut >> 1;\n"
-    "            float near_edge = min(min((e & 1) != 0 ? d.x : 1e9, (e & 2) != 0 ? d.y : 1e9), (e & 4) != 0 ? d.z : 1e9);\n"
-    "            if (near_edge < 1.0) cover = 1.0;\n"
-    "            ghost = true;\n"
-    "        }\n"
-    "        if (cover < bayer4(ivec2(gl_FragCoord.xy))) discard;\n"
-    "    }\n"
+     * walls fading). */
+    "    if (instance_cut.x > 0.0 && 1.0 - instance_cut.x < bayer4(ivec2(gl_FragCoord.xy))) discard;\n"
     /* Occlusion in play: a polygon between the eye and a subject, nearer
      * than it, inside its ellipse on the screen, keeps occl_params.x of
      * its pixels at the centre, more toward the rim, all beyond it.
@@ -3206,7 +3251,7 @@ static mesh_slot* use_instance(const draw_list* list, const list_instance* in, c
     gl_Uniform4i(u_override_color, in->color[0], in->color[1], in->color[2], in->override & RENDER_OVERRIDE_COLOR ? 1 : 0);
     gl_Uniform4i(u_override_texture, in->tpage, in->clut, in->override & RENDER_OVERRIDE_TEXTURE ? 1 : 0, 0);
     gl_Uniform2i(u_instance_blend, in->blend != 0, in->blend ? ((in->blend - 1) & 3) << 5 : 0);
-    gl_Uniform4f(u_instance_cut, instance_cut(in, target->t), in->cut_ghost ? 1.0f : 0.0f, 0, 0);
+    gl_Uniform4f(u_instance_cut, instance_cut(in, target->t), 0, 0, 0);
     float occl[4], tint[4];
     occlusion_instance(list, in, list->order_used > 0 && list->rules.objects && target->surface_before, occl, tint);
     gl_Uniform4fv(u_occl_instance, 1, occl);
@@ -3487,6 +3532,8 @@ int render_draw_list(uint32_t id, const render_target* target)
     draw_list* list = find_list(id);
     if (!list || !program)
         return -1;
+    if (list->rules.see_through)
+        return 0; /* see-through cut walls: Vulkan only (OpenGL keeps the game's cut look) */
     int layered = list->rules.objects || list->rules.layered;
     if (layered && (!target->object_fbo || !target->surface_depth))
         return -1;

@@ -115,10 +115,12 @@ extern int pc_room_editor_hidden(const void* data, unsigned index) __attribute__
 extern int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first) __attribute__((weak));
 extern void pc_room_native_group(const void* group, unsigned gp) __attribute__((weak));
 extern unsigned* pc_room_native_end(unsigned* packet, unsigned* ot) __attribute__((weak));
-extern void pc_room_native_group_cut(float cut, float cut_previous, int ghost) __attribute__((weak));
+extern void pc_room_native_group_cut(float cut, float cut_previous) __attribute__((weak));
+extern void pc_room_native_see_through(const void* group, unsigned gp, int faces, float strength, float strength_previous)
+    __attribute__((weak));
 /* Smart cutaway walls (gameplay_walls.c, gameplay_walls 1). */
 extern int pc_gameplay_walls_frame(const void* data, unsigned facing, unsigned mode) __attribute__((weak));
-extern int pc_gameplay_walls_group(unsigned index, int kept, float* cut, float* cut_previous, int* ghost)
+extern int pc_gameplay_walls_group(unsigned index, int kept, float* cut, float* cut_previous, int* see)
     __attribute__((weak));
 extern void pc_occlusion_frame(int free_camera) __attribute__((weak));
 /* room_native.c (room_editor.h): a plugin's free camera sees the whole room. */
@@ -127,7 +129,8 @@ extern void pc_room_native_tint(const unsigned* start, int dr, int dg, int db, i
 extern const void* pc_scene_room_data(void) __attribute__((weak));
 /* The current room's groups drawn by the latest call (RPC room_groups
  * "drawn", facing_cutaway_smoke.py): the same whether the native room draws or not,
- * since this function decides for both paths. */
+ * since this function decides for both paths. Each entry: bit 0 drawn into the
+ * room, bits 1-2 drawn see-through (RENDER_SEE_*: pc_room_see_groups). */
 #define DRAWN_MAX 4096
 static const void* drawn_data __attribute__((used));
 static unsigned drawn_count __attribute__((used)), drawn_facing __attribute__((used));
@@ -139,8 +142,19 @@ int pc_room_drawn_groups(unsigned char* out, int max, unsigned* facing)
         return 0;
     int n = (int)drawn_count < max ? (int)drawn_count : max;
     for (int i = 0; i < n; i++)
-        out[i] = drawn_groups[i];
+        out[i] = drawn_groups[i] & 1;
     *facing = drawn_facing;
+    return n;
+}
+/* ... and which of them were drawn see-through (gameplay_walls_see_through: RENDER_SEE_BOTH or _BACK, 0 not). */
+int pc_room_see_groups(unsigned char* out, int max)
+{
+    const void* room = pc_scene_room_data ? pc_scene_room_data() : 0;
+    if (!room || room != drawn_data)
+        return 0;
+    int n = (int)drawn_count < max ? (int)drawn_count : max;
+    for (int i = 0; i < n; i++)
+        out[i] = drawn_groups[i] >> 1;
     return n;
 }
 void vs_render_drawRoomGeometry(void* data, unsigned mode);

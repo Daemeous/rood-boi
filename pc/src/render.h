@@ -138,6 +138,12 @@ typedef struct {
      * vs_field_drawRoomTriggerMarker's): no depth reset; depth-tested against the room and the
      * objects before it and added to them, as object lists are. */
     int layered;
+    /* A layered list of cut walls drawn see-through (gameplay_walls_see_through, Native_Rendering.md "See-through
+     * cut walls"; room_native.c pc_room_native_see_through): linked after everything else of the room's ordering
+     * table, solid outside a soft region around the camera's line to Ashley (and enemies) and, inside it, one
+     * layer (the nearest surface) blended over or dithered into what is there (vk_render.inc vk_draw_walls_region).
+     * Its polygons are the room's own (render_list_triangles gives none). OpenGL does not draw it. */
+    int see_through;
     /* An effects list (RENDER_EFFECTS_*): translucent entries only (every
      * polygon of it, semi-transparent or not, is drawn at translucent
      * markers; the list itself has no marker). Its markers draw once the
@@ -215,17 +221,20 @@ typedef struct {
      * frame (t = 1) is then drawn partway too. */
     float blend_offset, blend_scale;
     /* A share of the instance's pixels left out by an ordered dither (room
-     * groups under gameplay_walls smart: fades and ghosts,
-     * gameplay_walls.c): 0 solid. `cut_previous` is the share in the frame
-     * before (frame interpolation blends the two); `cut_ghost` keeps the
-     * polygons' edges and marks the pixels drawn as a ghost (G-buffer). */
+     * groups under gameplay_walls smart fading, gameplay_walls.c): 0 solid.
+     * `cut_previous` is the share in the frame before (frame interpolation
+     * blends the two). In a see-through walls list (render_rules.see_through)
+     * the pair is instead how far the see-through region applies (1 fully). */
     float cut, cut_previous;
-    int cut_ghost;
+    /* See-through walls lists: which faces draw (RENDER_SEE_BOTH: a wall the game cuts, both sides; RENDER_SEE_BACK:
+     * a wall the cutaway angle keeps, only its back faces, the outside the game never shows). */
+    int see_faces;
     int blend_effect; /* pc_blend_effect for native translucent draws (0: global settings) */
     /* With `previous`: the bones are a wave grid's points, which an in-between image evaluates from the two frames' states blended at t (the
      * waves keep their height) in place of blending the palettes. The palettes stay the frames' own points (copied by render_list_add). */
     const render_wave* wave;
 } render_instance;
+enum { RENDER_SEE_BOTH = 1, RENDER_SEE_BACK = 2 };
 /* Start a list for this frame; returns its id (nonzero), 0 when native
  * drawing is unavailable. The camera and rules are copied. */
 uint32_t render_list_begin(const render_camera* camera, const render_rules* rules);

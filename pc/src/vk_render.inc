@@ -201,7 +201,7 @@ typedef struct {
     int uv_count; /* animated materials' table entries (binding 5) */
     int order; /* room lists: the instance's first polygon | sequence shift << 24 */
     float cut_focus[4], cut_scale[4]; /* the editor's cutaway (cutaway_params) */
-    float instance_cut[4]; /* render_instance.cut at this draw's t, ghost edges */
+    float instance_cut[4]; /* render_instance.cut at this draw's t (see-through walls: the region's strength) */
     float room_slack[2]; /* surface_test 4 (pc_native_room_slack) */
     int room_order, layer_slack;
     int emissive; /* emissive texels: the slot map (binding 6) is read */
@@ -225,6 +225,10 @@ typedef struct {
     float half_alpha, sub_strength;
     float occl_style[4]; /* occlusion_draw.style */
     int occl_soft[4]; /* the soft look's pass, the subjects drawn so far (bits), the room's own depth bound */
+    /* See-through cut walls (walls_params, vk_draw_walls_region): the pass (0 not such a list; 1 its solid part, 2 the
+     * region's nearest depth, 3 the region's blend or dither), the look, the subject count, the instance's faces */
+    int see[4];
+    float see_params[4], see_a[4][4], see_b[4][4]; /* walls_draw's params, a, b */
 } native_ubo;
 _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, rules) == 96
         && offsetof(native_ubo, split) == 144 && offsetof(native_ubo, objects) == 168
@@ -238,7 +242,9 @@ _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, ru
         && offsetof(native_ubo, occl_up) == 480 && offsetof(native_ubo, occl_feet) == 496
         && offsetof(native_ubo, actor_window) == 512 && offsetof(native_ubo, cam_rows) == 528 && offsetof(native_ubo, vertex_snap) == 576
         && offsetof(native_ubo, detail) == 592 && offsetof(native_ubo, detail_distance) == 608 && offsetof(native_ubo, gain) == 624 && offsetof(native_ubo, composite_mode) == 640
-        && offsetof(native_ubo, occl_style) == 656 && offsetof(native_ubo, occl_soft) == 672 && sizeof(native_ubo) == 688,
+        && offsetof(native_ubo, occl_style) == 656 && offsetof(native_ubo, occl_soft) == 672 && offsetof(native_ubo, see) == 688
+        && offsetof(native_ubo, see_params) == 704 && offsetof(native_ubo, see_a) == 720 && offsetof(native_ubo, see_b) == 784
+        && sizeof(native_ubo) == 848,
     "native_ubo must match native_common.glsl's std140 layout");
 /* material_graph.cpp: the node material graphs' values table (absent: none). */
 extern const float* pc_material_graph_values(int* count) __attribute__((weak));
@@ -254,6 +260,9 @@ static VkPipeline vk_native_opaque[10], vk_native_depth_only[10], vk_native_blen
 /* Occlusion's soft look (vk_draw_soft): colour and albedo over what is there by the source alpha, the target's alpha (the
  * mask bit), normal, shade and material kept. */
 static VkPipeline vk_native_soft[10];
+/* See-through cut walls' blend (vk_draw_walls_region): colour, normal and albedo over what is there by the source
+ * alpha (each target's own alpha kept), shade, material and depth kept. */
+static VkPipeline vk_native_see[10];
 static int vk_native_ready = -1;
 static int vk_native_pipelines(int set, int samples)
 {
@@ -296,6 +305,9 @@ static int vk_native_pipelines(int set, int samples)
     d.write_masks[2] = 7;
     d.blend = 7;
     vk_native_soft[set] = vk_pipeline(&d);
+    d.write_masks[1] = 7;
+    vk_native_see[set] = vk_pipeline(&d);
+    d.write_masks[1] = 0;
     d.write_masks[2] = 0;
     for (int m = 0; m < VK_BLEND_PIPELINES; m++) {
         d.blend = vk_blend_code(m);
@@ -308,7 +320,7 @@ static int vk_native_pipelines(int set, int samples)
     for (int m = 0; m < VK_BLEND_PIPELINES; m++)
         if (!vk_native_blend[set][m])
             return 0;
-    return vk_native_opaque[set] && vk_native_depth_only[set] && vk_native_soft[set];
+    return vk_native_opaque[set] && vk_native_depth_only[set] && vk_native_soft[set] && vk_native_see[set];
 }
 static int vk_native_init(void)
 {
@@ -464,7 +476,7 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     u->instance_blend[0] = in->blend != 0;
     u->instance_blend[1] = in->blend ? ((in->blend - 1) & 3) << 5 : 0;
     u->instance_cut[0] = instance_cut(in, target->t);
-    u->instance_cut[1] = in->cut_ghost ? 1.0f : 0.0f;
+    u->see[3] = in->see_faces;
     occlusion_instance(list, in, u->painter || u->occl_soft[0], u->occl_instance, u->occl_tint);
     mesh_vertex* morphed = morph_vertices(in, mesh, target);
     vk_slice morph = { 0 };
@@ -858,6 +870,49 @@ static void vk_draw_soft(vk_draw_state* s, const draw_list* list, const render_t
     }
     s->ubo = saved;
 }
+/* See-through cut walls (render_rules.see_through), after the list's own passes (its solid part, outside the regions,
+ * drawn as any layered list): the region's fragments, the nearest per pixel once, as vk_draw_soft. A: their depth
+ * alone into vk_hw.soft_depth where they stand in front of the surfaces (the room, the characters, the walls' solid
+ * part); B: the same fragments where that depth is theirs, blended by the wall's opacity there (vk_native_see:
+ * colour, normal and albedo; lit as the surface beneath) or, in the dither look, a share of them written whole. */
+static void vk_draw_walls_region(vk_draw_state* s, const draw_list* list, const render_target* target, const render_camera* cam,
+    int set, int* interpolated)
+{
+    const vk_attachments* a = vk_hw_soft_attachments(target->object_fbo);
+    const vk_image* after = vk_hw_depth(target->surface_depth);
+    if (!a || !after)
+        return;
+    vk_begin_rendering(a);
+    if (!vk_hw_viewport_scissor(target->clip))
+        return;
+    VkCommandBuffer cmd = vk_cmd();
+    int sx = target->scale_x, sy = target->scale_y;
+    int x0 = target->clip[0] * sx, y0 = target->clip[1] * sy;
+    int x1 = (target->clip[0] + target->clip[2]) * sx, y1 = (target->clip[1] + target->clip[3]) * sy;
+    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0;
+    x1 = x1 > a->width ? a->width : x1, y1 = y1 > a->height ? a->height : y1;
+    if (x1 <= x0 || y1 <= y0)
+        return;
+    VkClearAttachment clear = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, { .depthStencil = { 1.0f, 0 } } };
+    VkClearRect rect = { { { x0, y0 }, { (uint32_t)(x1 - x0), (uint32_t)(y1 - y0) } }, 0, 1 };
+    vkCmdClearAttachments(cmd, 1, &clear, 1, &rect);
+    native_ubo saved = s->ubo;
+    s->surface_depth = after->view;
+    s->ubo.painter = s->ubo.depth_pass = s->ubo.surface_test = s->ubo.layer_slack = 0;
+    int dither = s->ubo.see[1] == PC_WALLS_SEE_DITHER;
+    for (int pass = 2; pass <= 3; pass++) {
+        s->ubo.see[0] = pass;
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+            pass == 2 ? vk_native_depth_only[set] : dither ? vk_native_opaque[set] : vk_native_see[set]);
+        vk_depth_state(1, pass == 2 ? VK_COMPARE_OP_LESS : VK_COMPARE_OP_EQUAL, pass == 2);
+        for (int i = 0; i < list->count; i++) {
+            mesh_slot* mesh = vk_use_instance(s, list, &list->instances[i], target, cam, 1, interpolated);
+            if (mesh)
+                vkCmdDraw(cmd, (uint32_t)mesh->polygons * 4, 1, 0, 0);
+        }
+    }
+    s->ubo = saved;
+}
 static int vk_draw_list(uint32_t id, const render_target* target)
 {
     draw_list* list = find_list(id);
@@ -919,6 +974,15 @@ static int vk_draw_list(uint32_t id, const render_target* target)
             s.ubo.occl_soft[2] = 1; /* the soft look shows a subject through the room's own surfaces only */
         }
     }
+    walls_draw walls = { 0 };
+    if (list->rules.see_through) {
+        /* see-through cut walls: the regions; occlusion's fades leave them alone */
+        walls_params(cam, target->t, &walls);
+        s.ubo.see[0] = 1, s.ubo.see[1] = walls.style, s.ubo.see[2] = walls.count;
+        memcpy(s.ubo.see_params, walls.params, sizeof s.ubo.see_params);
+        memcpy(s.ubo.see_a, walls.a, sizeof s.ubo.see_a), memcpy(s.ubo.see_b, walls.b, sizeof s.ubo.see_b);
+        s.ubo.occl_params[2] = 0;
+    }
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_native_opaque[set]);
     vk_depth_state(1, VK_COMPARE_OP_LESS, 1);
     int interpolated = 0;
@@ -945,6 +1009,8 @@ static int vk_draw_list(uint32_t id, const render_target* target)
         }
         if (list->rules.objects && target->surface_before && s.ubo.occl_style[0] > 0.5f && s.ubo.occl_params[2] > 0)
             vk_draw_soft(&s, list, target, cam, set, &interpolated);
+        if (list->rules.see_through && walls.count)
+            vk_draw_walls_region(&s, list, target, cam, set, &interpolated);
     }
     if (target->count_stats) {
         if (list->rules.objects)

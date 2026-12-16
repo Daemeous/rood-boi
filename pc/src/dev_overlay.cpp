@@ -1243,18 +1243,50 @@ static void graphics_panel()
                                       "the game cuts away before it is cut. 45: the game's own mask, exactly; smaller\n"
                                       "keeps a wall until the camera looks nearer straight at it; 0 never cuts.");
             }
-            if (pc_gameplay_walls) {
-                ImGui::SameLine();
-                bool ghost = pc_gameplay_walls_ghost != 0;
-                if (ImGui::Checkbox("Ghost walls in the way", &ghost))
-                    pc_gameplay_walls_ghost = ghost;
+            /* See-through cut walls (gameplay_walls_see_*; Vulkan). */
+            bool see = pc_gameplay_walls_see_through != 0;
+            if (ImGui::Checkbox("See-through cut walls", &see))
+                pc_gameplay_walls_see_through = see;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings gameplay_walls_see_through: a wall the game cuts (or smart walls leave out)\n"
+                                  "is drawn solid except for a soft window around the line from the camera to Ashley\n"
+                                  "(and in battle the enemies near him), where only its nearest surface shows, at the\n"
+                                  "opacity below. A wall the cutaway angle keeps shows its back there instead of the\n"
+                                  "black outside, which is never drawn. Vulkan; cutscenes keep the original.");
+            if (pc_gameplay_walls_see_through) {
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Window radius##walls", &pc_gameplay_walls_see_radius, 0, 512, "%.0f");
                 if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Walls in the way stay as a dithered ghost with their edges (opacity below)\n"
-                                      "instead of being left out.");
-                if (pc_gameplay_walls_ghost) {
+                    ImGui::SetTooltip("Settings gameplay_walls_see_radius: world units around Ashley's body (feet to\n"
+                                      "head) at his distance; the window keeps that size on the screen.");
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Window edge##walls", &pc_gameplay_walls_see_softness, 0.01f, 1, "%.2f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Settings gameplay_walls_see_softness: the share of the radius the edge fades over.");
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Wall opacity##walls", &pc_gameplay_walls_see_opacity, 0, 1, "%.2f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Settings gameplay_walls_see_opacity: the wall in the window's middle (0 a hole).");
+                static const char* looks[] = { "Soft", "Dither" };
+                int look = pc_gameplay_walls_see_style ? 1 : 0;
+                ImGui::SetNextItemWidth(120);
+                if (ImGui::Combo("Window look##walls", &look, looks, 2))
+                    pc_gameplay_walls_see_style = look;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Settings gameplay_walls_see_style: soft (blended, lit as what is beneath) or\n"
+                                      "dither (a share of the wall's pixels kept, exact G-buffer).");
+                if (pc_gameplay_walls_see_style) {
                     ImGui::SetNextItemWidth(120);
-                    ImGui::SliderFloat("Ghost opacity##walls", &pc_gameplay_walls_opacity, 0, 0.9f, "%.2f");
+                    ImGui::SliderFloat("Dither cell##walls", &pc_gameplay_walls_see_dither_scale, 1, 16, "%.0f px");
+                    bool noise = pc_gameplay_walls_see_dither_noise != 0;
+                    if (ImGui::Checkbox("Noise dither##walls", &noise))
+                        pc_gameplay_walls_see_dither_noise = noise;
                 }
+                bool enemies = pc_gameplay_walls_see_enemies != 0;
+                if (ImGui::Checkbox("Enemy windows##walls", &enemies))
+                    pc_gameplay_walls_see_enemies = enemies;
+            }
+            if (pc_gameplay_walls) {
                 ImGui::SetNextItemWidth(120);
                 ImGui::SliderFloat("Clearance around Ashley", &pc_gameplay_walls_radius, 0, 256, "%.0f");
                 if (ImGui::IsItemHovered())

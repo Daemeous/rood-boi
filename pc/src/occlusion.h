@@ -65,6 +65,16 @@ void pc_occlusion_frame(int free_camera);
 /* The subjects of the current game frame (render.c, RPC); returns how many
  * (0: occlusion off or inactive now). */
 int pc_occlusion_subjects_get(const pc_occlusion_subject** out);
+/* The bodies the see-through cut walls keep clear (gameplay_walls.c, whatever occlusion is set to): Ashley
+ * first, then with `enemies` (in battle only) the actors within occlusion_enemy_range of him, nearest first.
+ * Returns how many (0: no room drawn lately, the editor's or a plugin's free camera, an event script). */
+typedef struct {
+    int slot; /* actor slot (0 Ashley) */
+    float center[3], previous[3]; /* world, its body's middle; the game frame before */
+    float height; /* world units, feet to head */
+    float scale; /* its size against Ashley's */
+} pc_occlusion_body;
+int pc_occlusion_bodies(pc_occlusion_body* out, int max, int enemies);
 /* A character mesh near world point p (its root): 1 when it is one (never
  * faded); *subject: the index of the subject it belongs to, -1 none. */
 int pc_occlusion_character(const float p[3], int* subject);

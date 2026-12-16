@@ -13,7 +13,10 @@ fn facingWord() *c_uint {
 const NativeBegin = *const fn (?*const anyopaque, c_uint, [*c]const c_uint) callconv(.c) c_int;
 const NativeGroup = *const fn (?*const anyopaque, c_uint) callconv(.c) void;
 const NativeEnd = *const fn ([*c]c_uint, [*c]c_uint) callconv(.c) [*c]c_uint;
-const NativeGroupCut = *const fn (f32, f32, c_int) callconv(.c) void;
+const NativeGroupCut = *const fn (f32, f32) callconv(.c) void;
+const NativeSeeThrough = *const fn (?*const anyopaque, c_uint, c_int, f32, f32) callconv(.c) void;
+const SeeFrame = *const fn (c_int, c_int) callconv(.c) c_int;
+const GroupBlack = *const fn (?*const anyopaque, c_uint) callconv(.c) c_int;
 const LiveCameraActive = *const fn () callconv(.c) c_int;
 const EditorFacing = *const fn () callconv(.c) c_uint;
 const EditorHidden = *const fn (?*const anyopaque, c_uint) callconv(.c) c_int;
@@ -65,6 +68,14 @@ pub fn drawRoomGroups(data: [*]u8, mode: c_uint) callconv(.c) void {
     // (gameplay only: not smart walls, the free camera or an event script; -1 leaves the mask alone).
     const angle_yaw: c_int = if (smart or free_camera != 0) -1 else if (psx.weak(WallsYaw, "pc_gameplay_walls_yaw")) |yaw| yaw(facingWord().*) else -1;
     const angle_keeps = psx.weak(WallsAngleKeeps, "pc_gameplay_walls_angle_keeps");
+    // PC: see-through cut walls (gameplay_walls_see_through, the native room only): a group the game cuts is drawn
+    // see-through instead of left out, one the angle keeps shows its back see-through, the cut ones' black shells never.
+    const see_through = psx.weak(NativeSeeThrough, "pc_room_native_see_through");
+    const see_on = record and if (psx.weak(SeeFrame, "pc_gameplay_walls_see_frame")) |frame|
+        frame(free_camera, @intFromBool(native.* != 0 and see_through != null)) != 0
+    else
+        false;
+    const group_black = psx.weak(GroupBlack, "pc_room_group_black");
     var i: c_uint = 0;
     while (i < count) : ({
         i +%= 1;
@@ -83,23 +94,36 @@ pub fn drawRoomGroups(data: [*]u8, mode: c_uint) callconv(.c) void {
                 if (hidden(data, i) != 0) continue;
             }
         }
-        var kept: c_int = @intFromBool((facing >> 16) != 0 or ((flags ^ 255) & facing & 255) == 0);
+        const game_kept: c_int = @intFromBool((facing >> 16) != 0 or ((flags ^ 255) & facing & 255) == 0);
+        var kept: c_int = game_kept;
         if (kept == 0 and angle_yaw >= 0 and angle_keeps != null) kept = angle_keeps.?(flags, angle_yaw);
         var cut: f32 = 0;
         var cut_previous: f32 = 0;
-        var ghost: c_int = 0;
+        var see: c_int = 0; // RENDER_SEE_BOTH (1): drawn see-through only; RENDER_SEE_BACK (2): drawn, its back see-through
         if (smart) {
-            if (psx.weak(WallsGroup, "pc_gameplay_walls_group").?(i, kept, &cut, &cut_previous, &ghost) == 0) continue;
+            if (psx.weak(WallsGroup, "pc_gameplay_walls_group").?(i, kept, &cut, &cut_previous, &see) == 0) continue;
+        } else if (see_on and game_kept == 0) {
+            if (group_black != null and group_black.?(data, i) != 0) continue; // the cut wall's black outside: never
+            see = if (kept != 0) 2 else 1;
+            cut = 1;
+            cut_previous = 1;
         } else if (kept == 0) continue;
         const gp: c_uint = (flags & 0xffff6000) | (if (flags & 0x800 != 0) @as(c_uint, 0) else 3);
+        if (see != 0) {
+            if (record) v.g.drawn_groups()[i] = @intCast(@as(c_uint, @intCast(see)) << 1); // record: count <= 4096
+            see_through.?(group, gp, see, cut, cut_previous);
+            if (see == 1) continue; // (not in the room list, no packets)
+            cut = 0;
+            cut_previous = 0;
+        }
         const matrix: [*c]c.MATRIX = @ptrCast(@alignCast(group + 0x20));
         const view = gte.viewOf(matrix, gte.screenCurrent());
         const geometry_offset: c_uint = @as(*align(1) const c_uint, @ptrCast(group + 0x1c)).*;
         const geometry: [*c]c_uint = @ptrCast(@alignCast(data + geometry_offset));
-        if (record) v.g.drawn_groups()[i] = 1; // record: count <= 4096
+        if (record) v.g.drawn_groups()[i] |= 1; // record: count <= 4096
         if (native.* != 0) {
             if (psx.weak(NativeGroupCut, "pc_room_native_group_cut")) |group_cut| {
-                if (cut > 0 or cut_previous > 0) group_cut(cut, cut_previous, ghost);
+                if (cut > 0 or cut_previous > 0) group_cut(cut, cut_previous);
             }
             psx.weak(NativeGroup, "pc_room_native_group").?(group, gp);
         }

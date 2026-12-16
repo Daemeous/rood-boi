@@ -459,11 +459,16 @@ static const unsigned* list_first; /* the first packet of the call (tint range) 
 static double camera_inverse[3][3], camera_translation[3];
 static int near_bucket, far_bucket;
 static uint32_t last_list, room_candidate_list;
+static uint32_t see_list_last; /* the last call's see-through list (its tint follows the room's) */
 static int instance_index; /* of the group being walked (-1: none) */
 static const group_mesh* instance_mesh;
 static int translucent_failed;
 static float next_cut, next_cut_previous; /* pc_room_native_group_cut */
-static int next_cut_ghost;
+/* See-through cut walls (pc_room_native_see_through): this call's list (0: none yet), made with the room list's
+ * camera and rules. */
+static uint32_t see_list;
+static render_camera list_camera;
+static render_rules list_rules;
 
 extern int pc_live_camera_active(void) __attribute__((weak));
 extern int pc_camera_float(const void* view_matrix, double rotation[3][3], double translation[3]); /* actor_native.c */
@@ -481,7 +486,8 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
     list = 0;
     instance_index = -1;
     instance_mesh = NULL;
-    next_cut = next_cut_previous = 0, next_cut_ghost = 0;
+    next_cut = next_cut_previous = 0;
+    see_list = 0;
     /* The room's texture effects this frame (animated materials, and the
      * ray-traced scene's UVs). */
     pc_uv_effects_frame(data);
@@ -554,6 +560,7 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
     list = render_list_begin(&camera, &rules);
     if (!list)
         return 0;
+    list_camera = camera, list_rules = rules;
     if (room) {
         int effects = 0;
         pc_room_texture_motion(list);
@@ -572,11 +579,11 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
         room_candidates(data, count);
     return list_mode;
 }
-/* The next group's dithered share left out (gameplay_walls.c's fades and
- * ghosts; room_geometry.c sets it before each pc_room_native_group). */
-void pc_room_native_group_cut(float cut, float cut_previous, int ghost)
+/* The next group's dithered share left out (gameplay_walls.c's fades;
+ * draw_room_groups.zig sets it before each pc_room_native_group). */
+void pc_room_native_group_cut(float cut, float cut_previous)
 {
-    next_cut = cut, next_cut_previous = cut_previous, next_cut_ghost = ghost;
+    next_cut = cut, next_cut_previous = cut_previous;
 }
 static group_mesh* room_instance(const unsigned char* group, unsigned gp, render_instance* out)
 {
@@ -662,11 +669,38 @@ void pc_room_native_group(const void* group_record, unsigned gp)
         if (list_save_points[index])
             instance.blend_effect = PC_BLEND_EFFECT_SAVE_POINT;
     }
-    instance.cut = next_cut, instance.cut_previous = next_cut_previous, instance.cut_ghost = next_cut_ghost;
-    next_cut = next_cut_previous = 0, next_cut_ghost = 0;
+    instance.cut = next_cut, instance.cut_previous = next_cut_previous;
+    next_cut = next_cut_previous = 0;
     render_list_add(list, &instance);
     ++instance_index;
     instance_mesh = m;
+}
+/* A cut wall of the current room drawn see-through (gameplay_walls_see_through, draw_room_groups.zig): into this
+ * call's see-through list (render_rules.see_through: layered over everything else of the frame, its marker the
+ * room's last), `faces` RENDER_SEE_BOTH or RENDER_SEE_BACK, the region applying `strength` (1 fully) now and in
+ * the game frame before. Its semi-transparent polygons are not drawn. */
+void pc_room_native_see_through(const void* group_record, unsigned gp, int faces, float strength, float strength_previous)
+{
+    if (!list || !list_block || !list_block->room)
+        return;
+    if (!see_list) {
+        render_rules rules = list_rules;
+        rules.layered = 1, rules.see_through = 1;
+        see_list = render_list_begin(&list_camera, &rules);
+        if (!see_list)
+            return;
+        pc_room_texture_motion(see_list);
+        int effects = 0;
+        const render_uv_effect* table = pc_uv_effects_table(&effects);
+        if (effects)
+            render_list_uv_effects(see_list, table, effects);
+    }
+    render_instance instance;
+    if (!room_instance(group_record, gp, &instance))
+        return;
+    instance.see_faces = faces;
+    instance.cut = strength, instance.cut_previous = strength_previous;
+    render_list_add(see_list, &instance);
 }
 /* room_geometry.c kept semi-transparent polygon `index` of the current
  * group: its packet was just linked at `ot_entry` (the bucket `bucket`, or
@@ -721,6 +755,12 @@ unsigned* pc_room_native_end(unsigned* packet, unsigned* ot)
         render_list_translucent_clear(list);
     }
     packet = render_list_link(list, ot + bucket, packet);
+    /* The see-through walls after everything else in the table (the characters, effects and the room's
+     * semi-transparent polygons): its marker in the nearest bucket, linked first so drawn last there. */
+    if (see_list)
+        packet = render_list_link(see_list, ot, packet);
+    see_list_last = see_list;
+    see_list = 0;
     last_list = list_block && list_block->room ? list : 0;
     if (last_list)
         room_candidate_list = last_list;
@@ -740,6 +780,8 @@ void pc_room_native_tint(const unsigned* start, int dr, int dg, int db, int fade
 {
     if (last_list && start == list_first) {
         render_list_tint(last_list, dr, dg, db, fade);
+        if (see_list_last)
+            render_list_tint(see_list_last, dr, dg, db, fade);
         static int logged[4];
         if (memcmp(logged, (int[4]) { dr, dg, db, fade }, sizeof logged)) {
             memcpy(logged, (int[4]) { dr, dg, db, fade }, sizeof logged);

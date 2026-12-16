@@ -310,8 +310,11 @@
  *                                gameplay_walls_angle (degrees, 0..45:
  *                                original walls cut only while the camera
  *                                looks this near head-on; 45 the game's),
- *                                gameplay_walls_ghost (smart: occluding
- *                                walls as ghosts), gameplay_walls_opacity,
+ *                                gameplay_walls_see_through (0 / 1: cut walls
+ *                                drawn see-through around Ashley instead of left
+ *                                out), gameplay_walls_see_radius, _softness,
+ *                                _opacity, _style ("soft" / "dither"),
+ *                                _dither_scale, _dither_noise, _enemies;
  *                                gameplay_walls_radius, gameplay_walls_fade_out,
  *                                gameplay_walls_fade_in, gameplay_walls_clear
  *                                (smart walls' timing, game frames);
@@ -598,9 +601,12 @@ extern float pc_editor_cutaway_radius __attribute__((weak));
 extern float pc_editor_cutaway_opacity __attribute__((weak));
 extern int pc_editor_cutaway_auto __attribute__((weak));
 extern int pc_editor_cutaway_state(int*, float*) __attribute__((weak));
-extern int pc_gameplay_walls __attribute__((weak)), pc_gameplay_walls_ghost __attribute__((weak));
-extern float pc_gameplay_walls_opacity __attribute__((weak)), pc_gameplay_walls_radius __attribute__((weak)),
-    pc_gameplay_walls_angle __attribute__((weak));
+extern int pc_gameplay_walls __attribute__((weak));
+extern float pc_gameplay_walls_radius __attribute__((weak)), pc_gameplay_walls_angle __attribute__((weak));
+extern int pc_gameplay_walls_see_through __attribute__((weak)), pc_gameplay_walls_see_style __attribute__((weak)),
+    pc_gameplay_walls_see_dither_noise __attribute__((weak)), pc_gameplay_walls_see_enemies __attribute__((weak));
+extern float pc_gameplay_walls_see_radius __attribute__((weak)), pc_gameplay_walls_see_softness __attribute__((weak)),
+    pc_gameplay_walls_see_opacity __attribute__((weak)), pc_gameplay_walls_see_dither_scale __attribute__((weak));
 extern int pc_gameplay_walls_yaw(unsigned) __attribute__((weak));
 extern int pc_gameplay_walls_fade_out __attribute__((weak)), pc_gameplay_walls_fade_in __attribute__((weak)),
     pc_gameplay_walls_clear __attribute__((weak));
@@ -2738,13 +2744,29 @@ static void handle_method(int fd, const char* request)
                 pc_gameplay_walls = flag;
             else if (number_value(member(params, "gameplay_walls"), &n))
                 pc_gameplay_walls = n != 0;
-            if (bool_value(member(params, "gameplay_walls_ghost"), &flag))
-                pc_gameplay_walls_ghost = flag;
-            else if (number_value(member(params, "gameplay_walls_ghost"), &n))
-                pc_gameplay_walls_ghost = n != 0;
+            /* See-through cut walls: the switch, its look's numbers, soft or dither, the dither's pattern, enemies. */
+            int* see_flags[] = { &pc_gameplay_walls_see_through, &pc_gameplay_walls_see_dither_noise, &pc_gameplay_walls_see_enemies };
+            const char* see_flag_keys[] = { "gameplay_walls_see_through", "gameplay_walls_see_dither_noise", "gameplay_walls_see_enemies" };
+            for (int k = 0; k < 3; k++) {
+                if (bool_value(member(params, see_flag_keys[k]), &flag))
+                    *see_flags[k] = flag;
+                else if (number_value(member(params, see_flag_keys[k]), &n))
+                    *see_flags[k] = n != 0;
+            }
+            if (string_value(member(params, "gameplay_walls_see_style"), word, sizeof word)) {
+                if (!strcmp(word, "soft") || !strcmp(word, "dither"))
+                    pc_gameplay_walls_see_style = !strcmp(word, "dither");
+            } else if (number_value(member(params, "gameplay_walls_see_style"), &n))
+                pc_gameplay_walls_see_style = n != 0;
             double real;
-            if (real_value(member(params, "gameplay_walls_opacity"), &real))
-                pc_gameplay_walls_opacity = (float)real;
+            float* see_numbers[] = { &pc_gameplay_walls_see_radius, &pc_gameplay_walls_see_softness, &pc_gameplay_walls_see_opacity,
+                &pc_gameplay_walls_see_dither_scale };
+            const char* see_number_keys[] = { "gameplay_walls_see_radius", "gameplay_walls_see_softness", "gameplay_walls_see_opacity",
+                "gameplay_walls_see_dither_scale" };
+            const float see_low[] = { 0, 0.01f, 0, 1 }, see_high[] = { 1024, 1, 1, 16 };
+            for (int k = 0; k < 4; k++)
+                if (real_value(member(params, see_number_keys[k]), &real))
+                    *see_numbers[k] = real < see_low[k] ? see_low[k] : real > see_high[k] ? see_high[k] : (float)real;
             if (real_value(member(params, "gameplay_walls_radius"), &real))
                 pc_gameplay_walls_radius = (float)real;
             if (real_value(member(params, "gameplay_walls_angle"), &real))
@@ -2926,14 +2948,18 @@ static void handle_method(int fd, const char* request)
             if (used < (int)sizeof result - (int)strlen(rig) - 32)
                 used += snprintf(result + used - 1, sizeof result - used + 1, ",\"menu_light\":%s}", rig) - 1;
         }
-        if (&pc_gameplay_walls && used < (int)sizeof result - 200)
+        if (&pc_gameplay_walls && used < (int)sizeof result - 600)
             used += snprintf(result + used - 1, sizeof result - used + 1,
-                        ",\"gameplay_walls\":\"%s\",\"gameplay_walls_ghost\":%d,\"gameplay_walls_opacity\":%g,"
-                        "\"gameplay_walls_radius\":%g,\"gameplay_walls_fade_out\":%d,\"gameplay_walls_fade_in\":%d,"
-                        "\"gameplay_walls_clear\":%d,\"gameplay_walls_angle\":%g}",
-                        pc_gameplay_walls ? "smart" : "original", pc_gameplay_walls_ghost, pc_gameplay_walls_opacity,
-                        pc_gameplay_walls_radius, pc_gameplay_walls_fade_out, pc_gameplay_walls_fade_in,
-                        pc_gameplay_walls_clear, pc_gameplay_walls_angle)
+                        ",\"gameplay_walls\":\"%s\",\"gameplay_walls_radius\":%g,\"gameplay_walls_fade_out\":%d,"
+                        "\"gameplay_walls_fade_in\":%d,\"gameplay_walls_clear\":%d,\"gameplay_walls_angle\":%g,"
+                        "\"gameplay_walls_see_through\":%d,\"gameplay_walls_see_radius\":%g,\"gameplay_walls_see_softness\":%g,"
+                        "\"gameplay_walls_see_opacity\":%g,\"gameplay_walls_see_style\":\"%s\",\"gameplay_walls_see_dither_scale\":%g,"
+                        "\"gameplay_walls_see_dither_noise\":%d,\"gameplay_walls_see_enemies\":%d}",
+                        pc_gameplay_walls ? "smart" : "original", pc_gameplay_walls_radius, pc_gameplay_walls_fade_out,
+                        pc_gameplay_walls_fade_in, pc_gameplay_walls_clear, pc_gameplay_walls_angle, pc_gameplay_walls_see_through,
+                        pc_gameplay_walls_see_radius, pc_gameplay_walls_see_softness, pc_gameplay_walls_see_opacity,
+                        pc_gameplay_walls_see_style ? "dither" : "soft", pc_gameplay_walls_see_dither_scale,
+                        pc_gameplay_walls_see_dither_noise, pc_gameplay_walls_see_enemies)
                 - 1;
         if (pc_occlusion_json_fields && used < (int)sizeof result - 1400) {
             char fields[1400];
@@ -4068,6 +4094,11 @@ static void handle_method(int fd, const char* request)
         int count = pc_room_editor_groups(groups, 4096);
         unsigned facing = 0;
         int drawn_count = pc_room_drawn_groups ? pc_room_drawn_groups(drawn, 4096, &facing) : 0;
+        /* see: drawn as a see-through cut wall (gameplay_walls_see_through): 1 both faces (instead of the room), 2
+         * its back faces (a wall the cutaway angle keeps), 0 not. */
+        static unsigned char see[4096];
+        extern int pc_room_see_groups(unsigned char*, int) __attribute__((weak));
+        int see_count = pc_room_see_groups ? pc_room_see_groups(see, 4096) : 0;
         /* drawn: vs_render_drawRoomGeometry drew the group in the latest frame (either
          * path); facing: the mask it tested (the game's, or the free
          * camera's while it flies; 0x10000: every group). */
@@ -4082,9 +4113,10 @@ static void handle_method(int fd, const char* request)
         for (int i = 0; i < count && used < (int)sizeof result - 300; i++) {
             used += snprintf(result + used, sizeof result - used,
                 "%s{\"flags\":%u,\"polygons\":%d,\"black\":%d,\"hidden\":%d,\"room_hides\":%d,\"cutaway\":%d,"
-                "\"drawn\":%d,\"position\":[%d,%d,%d]",
+                "\"drawn\":%d,\"see\":%d,\"position\":[%d,%d,%d]",
                 i ? "," : "", groups[i].flags, groups[i].polygons, groups[i].black, groups[i].hidden,
-                groups[i].game_hidden, groups[i].cutaway, i < drawn_count ? drawn[i] : -1, groups[i].position[0],
+                groups[i].game_hidden, groups[i].cutaway, i < drawn_count ? drawn[i] : -1, i < see_count ? see[i] : 0,
+                groups[i].position[0],
                 groups[i].position[1], groups[i].position[2]);
             /* gameplay_walls smart: shown (drawn share, 1 solid), occluding
              * (after hysteresis), and this frame's grid cells: in the focus

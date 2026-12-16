@@ -1595,6 +1595,10 @@ def suites(args, mode="egl"):
         Suite("occlusion_smoke", [PY, str(TESTS / "occlusion_smoke.py"), "--card", str(args.save)], 300,
               note="occlusion in play: a beam hiding Ashley fades around her (eased, a stable dither, the rest "
                    "solid), silhouettes tint her hidden pixels; in battle a wall hiding an enemy near her fades"),
+        Suite("see_through_walls_smoke", [PY, str(TESTS / "see_through_walls_smoke.py"), "--card", str(args.save)], 300,
+              note="see-through cut walls (Vulkan): off is the game's cut look (byte-identical with --baseline); on, "
+                   "the cut walls solid but for a soft window around Ashley, one layer, no black outside; the "
+                   "window follows him; the cutaway angle's black slab shows the wall's back"),
         Suite("occlusion_soft_smoke", [PY, str(TESTS / "occlusion_soft_smoke.py"), "--card", str(args.save)], 300,
               note="occlusion's looks: the dither a screen door its cell, density and animation change; the soft look "
                    "a smooth wash that dims to the ellipse's rim, her colours through the beam (Vulkan)"),
@@ -1683,7 +1687,7 @@ CHECKPOINT_SUITES = {
     "void_fog_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
-    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke",
+    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke",
     "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "crafting_smoke", "crafting_screens_smoke", "window_mode_smoke",
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",

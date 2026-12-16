@@ -31,7 +31,7 @@ layout(std140, binding = 0) uniform Draw {
     // space with the rows' scales divided out (xyz), radius (w; 0: off)
     vec4 cut_focus;
     vec4 cut_scale; // 240: 1 / the view rows' scales (xyz); share of a cut surface's pixels kept (w; 1 none cut)
-    vec4 instance_cut; // 256: render_instance.cut: share of the instance's pixels left out (x), ghost edges (y)
+    vec4 instance_cut; // 256: render_instance.cut: share of the instance's pixels left out (x; see-through walls: the region's strength)
     vec2 room_slack; // 272: surface_test 4: relative, absolute (GTE units)
     int room_order; // 280: a room list's ordered pass: depth is the PS1 draw order key
     int layer_slack; // 284: objects, other room blocks: tested room_slack nearer (1), and written so into the surfaces (2)
@@ -65,6 +65,13 @@ layout(std140, binding = 0) uniform Draw {
     // 672: the soft look's passes (vk_render.inc vk_draw_soft): x 0 none, 1 the depth of the list's blended fragments, 2 their
     // blend; y the subjects drawn so far in this picture (bits); z the room's own depth (room_only) is bound
     ivec4 occl_soft;
+    // 688: see-through cut walls (render.c walls_params, vk_render.inc vk_draw_walls_region): x the pass (0 not such a list,
+    // 1 its solid part, 2 the region's nearest depth, 3 the region's blend or dither), y the look (0 soft, 1 dither),
+    // z the subjects, w the instance's faces (1 both, 2 back faces only)
+    ivec4 see;
+    vec4 see_params; // 704: the wall's opacity in the region's middle, the edge's share of the radius, the dither's cell, its pattern
+    vec4 see_a[4]; // 720: each subject's feet in view space (rows' scales divided out, as v_view), w the region's radius at it
+    vec4 see_b[4]; // 784: its head, w its body's depth margin
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset
 // the game's effect writes this frame (offset.xy), its window (base u, v,
