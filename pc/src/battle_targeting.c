@@ -30,6 +30,7 @@ extern D_800EB9B8_t* vs_battle_targetSphere;
 extern u_int vs_battle_execMode;
 extern u_int _cameraMode;
 extern u_int _buttonHeldFrameCount[];
+extern u_char vs_battle_actionCategoryIncludesSource[], vs_battle_actionCategoryTargetActorMasks[]; /* BATTLE's data */
 int vs_actors_actorFacingDeltaToPoint(D_800F4538_t* actor, SVECTOR* point);
 
 #define CIRCLE 0x20
@@ -129,6 +130,21 @@ int pc_battle_target_info(int* action, int* hidden, int* selected, int* direct)
     if (direct)
         *direct = _cameraMode == 1;
     return 1;
+}
+
+int pc_battle_target_sides(void)
+{
+    int category, mask, sides;
+    if (!list_ok() || now.action < 0 || now.action > 255)
+        return 0;
+    /* (the collectors' test: an actor is listed when its allegiance (1 Ashley, 2 an ally, 4 hostile, 8 neutral) meets
+     * the category's mask; Ashley, the source, only when the category includes him) */
+    category = vs_main_actions[now.action].category;
+    mask = vs_battle_actionCategoryTargetActorMasks[category];
+    sides = mask & (PC_BATTLE_SIDE_ALLY | PC_BATTLE_SIDE_ENEMY | PC_BATTLE_SIDE_NEUTRAL);
+    if ((mask & 1) && vs_battle_actionCategoryIncludesSource[category])
+        sides |= PC_BATTLE_SIDE_SELF;
+    return sides;
 }
 
 int pc_battle_target_select(int index)
@@ -280,16 +296,17 @@ void pc_battle_targets_closed(void)
 int pc_battle_targets_json(char* out, int size)
 {
     pc_battle_target list[24];
-    int n = pc_battle_targets(list, 24), len, action = -1, hidden = 0, selected = -1, direct = 0;
+    int n = pc_battle_targets(list, 24), len, action = -1, hidden = 0, selected = -1, direct = 0,
+        sides = pc_battle_target_sides();
     double hold = 0;
     int on = pc_battle_action_mode_state(&hold);
     pc_battle_target_info(&action, &hidden, &selected, &direct);
     len = snprintf(out, size,
-        "{\"open\":%d,\"action\":%d,\"hidden\":%d,\"selected\":%d,\"direct\":%d,\"action_mode\":%d,\"hold\":%.3f,"
+        "{\"open\":%d,\"action\":%d,\"sides\":%d,\"hidden\":%d,\"selected\":%d,\"direct\":%d,\"action_mode\":%d,\"hold\":%.3f,"
         "\"waiting\":%d,\"events\":%u,\"shown\":%u,\"hidden_lists\":%u,\"attacks\":%u,\"cancels\":%u,\"selects\":%u,"
         "\"taps\":%u,\"holds\":%u,\"last_count\":%d,\"last_attack\":%d,\"last_actor\":%d,\"last_limb\":%d,"
         "\"last_hidden\":%d,\"targets\":[",
-        n >= 0, action, hidden, selected, direct, on, hold, now.waiting, seen.events, seen.shown, seen.hidden_lists,
+        n >= 0, action, sides, hidden, selected, direct, on, hold, now.waiting, seen.events, seen.shown, seen.hidden_lists,
         seen.attacks, seen.cancels, seen.selects, seen.taps, seen.holds, seen.last_count, seen.last_attack,
         seen.last_actor, seen.last_limb, seen.last_hidden);
     for (int i = 0; i < n && len < size; ++i)

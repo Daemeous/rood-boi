@@ -1,6 +1,7 @@
 -- Targeting (optional, off by default: Options > Plugins). The game still decides what is in range, the hit chances and
 -- the attack (rood.battle, pc/docs/Extensions.md "Battle targeting"); this plugin only chooses, faster:
---   Facing target   the target screen opens on the enemy nearest Ashley's facing
+--   Facing target   the target screen opens on the enemy nearest Ashley's facing (actions aimed at enemies: a heal, a
+--                   buff or a spell for either side starts on the game's own default target)
 --   Best body part  on that enemy, the body part with the highest hit chance
 --   Action mode     a tap of Circle (weapon drawn) picks both and attacks with no target screen; holding it opens the
 --                   usual screen. Chains and defence are the game's: the attack is its normal attack.
@@ -43,7 +44,7 @@ rood.on("battle.targets", function(e)
   local list = rood.battle.targets()
   if not list then return end
   if e.hidden then -- action mode's tap: both picks, the attack (else the game cancels it, as Cross would)
-    local i = M.choose(list, nil, { facing = true, best_part = true, cone = get("cone") })
+    local i = M.choose(list, rood.battle.state(), { facing = true, best_part = true, cone = get("cone") })
     M.last = { index = i, hidden = true }
     if i then rood.battle.attack(i) end
     return

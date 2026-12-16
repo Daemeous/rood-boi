@@ -845,6 +845,10 @@ static int batch_ui_motion;
 /* Phase lists (draw_items.h): per triangle of the batch, its list's phase | phases << 8 (0 none); the triangles of a list that is not the tick's are
  * recorded with the frame (the replay draws the one its image is at) and left out of what the target is drawn with. */
 static uint16_t batch_tag[MAX_VERTICES / 3];
+/* The photo layer (draw_items.h PC_ITEM_PHOTO_*) of each triangle of the batch: the open photo marker's
+ * (gpu_hw_photo.inc pc_hw_photo_effect_now), kept by text held for the window so a held photo can hide it. */
+static unsigned char batch_photo_layer[MAX_VERTICES / 3];
+static int photo_open_layer;
 static uint64_t batch_order[MAX_VERTICES / 3];
 static uint32_t batch_run[MAX_VERTICES / 3]; /* per triangle of the batch: triangle_run */
 typedef struct {
@@ -1964,6 +1968,7 @@ typedef struct {
     int blend;        /* BLEND_TEXT + mode */
     int box[4];       /* x0, y0, x1, y1 (exclusive): where it can draw, VRAM pixels, a pixel around */
     uint16_t tag;     /* a phase list's item: batch_tag */
+    unsigned char photo_layer; /* batch_photo_layer: hidden with its layer in a held photo */
     uint32_t run;     /* batch_run */
     glyph_id glyph;   /* batch_glyph */
     uint64_t order;
@@ -2251,6 +2256,7 @@ static void overlay_hold(void)
             o->v[k].window &= ~WINDOW_RESOURCE; /* (drawn later, once the resources may have moved on: the VRAM image it samples then, as before) */
         memcpy(o->clip, batch_clip, sizeof o->clip);
         o->tag = batch_tag[t];
+        o->photo_layer = batch_photo_layer[t];
         o->order = batch_order[t];
         o->run = batch_run[t];
         o->glyph = batch_glyph[t];
@@ -3422,6 +3428,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         v->ui[0] = ui_offset[0], v->ui[1] = ui_offset[1];
     }
     batch_tag[(batch_count - 3) / 3] = cur_attr.phases ? (uint16_t)(cur_attr.phase | cur_attr.phases << 8) : 0;
+    batch_photo_layer[(batch_count - 3) / 3] = (unsigned char)photo_open_layer;
     batch_run[(batch_count - 3) / 3] = triangle_run;
     batch_order[(batch_count - 3) / 3] = primitive_order;
     batch_glyph[(batch_count - 3) / 3] = (glyph_id){ glyph_calls, glyph_piece, glyph_image };
@@ -3451,6 +3458,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             for (int i = 0; i < 3; i++)
                 batch[batch_count + i].z = 65536.0f;
             batch_tag[batch_count / 3] = 0;
+            batch_photo_layer[batch_count / 3] = 0;
             batch_order[batch_count / 3] = primitive_order;
             batch_run[batch_count / 3] = 0;
             batch_glyph[batch_count / 3].piece = -1;

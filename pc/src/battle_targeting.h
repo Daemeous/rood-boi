@@ -24,8 +24,15 @@ typedef struct {
 /* The list as it is now: how many entries (at most max are copied), or -1 while no list is open. */
 int pc_battle_targets(pc_battle_target* out, int max);
 /* While a list is open (1): the action (its index), whether the screen is hidden (action mode), the highlighted entry
- * (-1 none) and whether it is the direct (first) list of an action, the one the ○ attack has. */
+ * (-1 none; when the list opens, the game's own start: its default target) and whether it is the direct (first) list of
+ * an action, the one the ○ attack has. */
 int pc_battle_target_info(int* action, int* hidden, int* selected, int* direct);
+/* The sides the open list's action may aim at, as the game's collectors decide who is listed (the action's category:
+ * vs_battle_actionCategoryTargetActorMasks, an actor's allegiance against it, and vs_battle_actionCategoryIncludesSource
+ * for Ashley himself): PC_BATTLE_SIDE_* bits, 0 while no list is open. The heals and buffs list Ashley (SELF, with ALLY
+ * and ENEMY: a heal reaches the undead too) and the game's default is him; the attacks and the other spells do not. */
+enum { PC_BATTLE_SIDE_SELF = 1, PC_BATTLE_SIDE_ALLY = 2, PC_BATTLE_SIDE_ENEMY = 4, PC_BATTLE_SIDE_NEUTRAL = 8 };
+int pc_battle_target_sides(void);
 /* Highlight entry `index` (as the d-pad would) / confirm with it (as ○ would): 1 when taken. */
 int pc_battle_target_select(int index);
 int pc_battle_target_attack(int index);

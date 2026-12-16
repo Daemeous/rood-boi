@@ -50,6 +50,25 @@ t.case("the switches", function()
   t.eq(R.choose(l, { selected = 2 }, { facing = false, best_part = false, cone = 60 }), nil, "both off: the game's")
 end)
 
+t.case("the action's sides: facing for the other side, the game's default when Ashley is listed", function()
+  -- Ashley (actor 0) listed first, as the game lists a heal's targets; the game's cursor on him.
+  local l = list()
+  table.insert(l, 1, { index = 0, actor = 0, limb = 0, hit = 100, angle = 0, distance = 0, enemy = false })
+  for i, e in ipairs(l) do e.index = i end
+  local opts = { facing = true, best_part = true, cone = 60 }
+  local heal = { selected = 1, sides = { self = true, ally = true, enemy = false, neutral = false } }
+  local list_self = { selected = 1, sides = { self = true, ally = false, enemy = false, neutral = false } }
+  t.eq(R.choose(l, list_self, opts), 1, "a buff on Ashley alone: him")
+  t.eq(R.choose(l, heal, opts), 1, "a heal: Ashley, not the faced enemy")
+  local either = { selected = 1, sides = { self = true, ally = true, enemy = true, neutral = false } }
+  t.eq(R.choose(l, either, opts), 1, "either side: the game's default")
+  t.eq(R.choose(l, either, { facing = true, best_part = false, cone = 60 }), nil, "either side, best part off: left to the game")
+  local attack = { selected = 1, sides = { self = false, ally = true, enemy = true, neutral = false } }
+  t.eq(R.choose(l, attack, opts), 6, "an attack: the faced enemy's best part")
+  t.ok(R.aims_at_enemies(nil), "no sides known: the attack's rule")
+  t.ok(not R.aims_at_enemies(heal.sides) and not R.aims_at_enemies(either.sides) and R.aims_at_enemies(attack.sides))
+end)
+
 t.case("the settings and the page", function()
   for _, name in ipairs { "facing", "best_part", "action_mode", "cone", "hold" } do
     t.ok(rood.settings.get("plugin:rood.targeting/" .. name) ~= nil, name)

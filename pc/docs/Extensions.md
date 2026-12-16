@@ -1667,7 +1667,9 @@ the plugin on load (unless it also says `plugin_enabled rood.storage` itself), a
 
 `pc/plugins/rood.targeting`: three switches on its Option page (Targeting), each on its own, on `rood.battle` below.
 **Facing target**: the target screen opens on the enemy nearest Ashley's facing (the smallest turn inside the cone,
-the nearer on a tie; nothing in the cone: the nearest of all; hostile actors first). **Best body part**: on that enemy
+the nearer on a tie; nothing in the cone: the nearest of all; hostile actors first), for actions aimed at the other
+side; an action whose list has Ashley himself (`rood.battle.state().sides.self`: the heals and buffs, which may also
+reach an enemy) opens where the game opens it, on its default target. **Best body part**: on that enemy
 (or, facing off, on the enemy the game's cursor is on) the part with the highest hit chance, list order on a tie.
 **Action mode** (off by default): with the weapon drawn a tap of Circle attacks the faced enemy at its best part with no
 target screen; held for the hold time it opens the usual screen (preselected by the other two switches); sheathed,
@@ -1686,7 +1688,7 @@ can do is what the d-pad and Circle can. Valid while a list is open (the target 
 | | |
 |---|---|
 | `rood.battle.targets()` | nil while no list is open, else the game's entries in list order: `{index, actor, limb, hit, angle, distance, enemy}`; `index` 1-based; `actor` the actor slot (nil: not an actor, a chest); `limb` the body part (nil: the body); `hit` the percentage the screen shows; `angle` the signed turn from Ashley's facing to the entry's actor (a chest: its tile), degrees; `distance` from Ashley to that point on the floor, world units; `enemy` a hostile actor (allegiance 4) |
-| `rood.battle.state()` | nil, or `{count, action, hidden, selected, direct}`: the action's index (1 the weapon's attack), whether the screen is hidden, the highlighted entry, whether this is the action's first (direct) list |
+| `rood.battle.state()` | nil, or `{count, action, hidden, selected, direct, sides}`: the action's index (1 the weapon's attack), whether the screen is hidden, the highlighted entry (as the list opens: the game's default target), whether this is the action's first (direct) list; `sides` `{self, ally, enemy, neutral}`: who the action may aim at, the game's own rule for who is listed (its category's actor mask against each actor's allegiance; `self`, Ashley, only when the category includes the caster: the heals and buffs, whose default is him) |
 | `rood.battle.select(i)` | highlights entry `i` as the d-pad would (no sound); asked during the event it is where the cursor starts -> bool |
 | `rood.battle.attack(i)` | confirms with entry `i` as Circle would, through the game's commit -> bool |
 | `rood.battle.begin_attack()` | starts the weapon attack's selection with its screen hidden at the field's next free frame (the attack's own conditions: weapon drawn, Ashley ready; else nothing) -> bool, asked. The event follows with `hidden = true`; given no `attack` during it the selection is cancelled as Cross would |

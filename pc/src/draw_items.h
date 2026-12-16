@@ -23,6 +23,7 @@
 
 #include "present_path.h"
 #include "view.h"
+#include "classic/classic_parity.h" /* the kinds pc_photo_layer_of sorts */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -88,6 +89,29 @@ int pc_frame_wipe_span(int edges[2]);
 #define PC_NATIVE_TRANSLUCENT_MARKER 0x00544e44u
 
 enum { PC_ITEM_PHOTO_HUD = 1, PC_ITEM_PHOTO_TIMER, PC_ITEM_PHOTO_WORD, PC_ITEM_PHOTO_GAME2D };
+/* The photo layer a kind's drawing belongs to (0: none, always drawn): one sorting for the classic sites' items
+ * (classic_bridge.c pc_classic_site) and the presenter's records (gpu_hw_photo.inc: the figure as the model, the
+ * gauges, the target rows), so nothing drawn for the HUD escapes a hidden HUD. `kind` is a classic kind (hud.h's
+ * PC_HUD_* have the same numbers) or a record's own (ui_damage.h PC_UI_*, from 1024: the dialogue, the fades, the
+ * title's and menus' text: the game's 2D). The menus, the map and the port's own notices are no layer's. */
+static inline int pc_photo_layer_of(int kind)
+{
+    if (kind >= 1024)
+        return PC_ITEM_PHOTO_GAME2D;
+    if (kind == PC_CLASSIC_TIMER)
+        return PC_ITEM_PHOTO_TIMER;
+    if (kind == PC_CLASSIC_ACTOR_WORD)
+        return PC_ITEM_PHOTO_WORD;
+    if (kind == PC_CLASSIC_MINIMAP || kind == PC_CLASSIC_EMOTE || kind == PC_CLASSIC_TEXT_FRAME
+        || kind == PC_CLASSIC_TEXT_BAND || kind == PC_CLASSIC_BOX_TEXT || kind == PC_CLASSIC_IMAGE)
+        return PC_ITEM_PHOTO_GAME2D;
+    if ((kind >= PC_CLASSIC_STATUS && kind <= PC_CLASSIC_DAMAGE)
+        || (kind >= PC_CLASSIC_GAUGES && kind <= PC_CLASSIC_ABILITY_ICONS)
+        || kind == PC_CLASSIC_STATUS_PANEL || kind == PC_CLASSIC_TARGET_ROW
+        || kind == PC_CLASSIC_TARGET_LINE || kind == PC_CLASSIC_TARGET_MARKER)
+        return PC_ITEM_PHOTO_HUD;
+    return 0;
+}
 
 typedef struct {
     unsigned char kind;  /* PC_ITEM_* */

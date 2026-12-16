@@ -16,9 +16,22 @@ typedef struct {
     int op, vertex, end_op, end_vertex;
 } photo_effect_record;
 
+/* The pending batch's vertices the recording will hold once it is flushed: none when the flush holds it back as overlay
+ * text (overlay_hold: recorded later, where it is baked) or draws it into the UI pass (never recorded). A marker counts only
+ * these, so its span lies inside the recorded vertices. */
+static int photo_batch_recorded(void)
+{
+    if (!batch_count || ui_pass_fbo)
+        return 0;
+    if (overlay_on && !batch_ui_motion && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
+        return 0;
+    return batch_count;
+}
+
 void pc_hw_photo_effect_now(const photo_effect_submission* submission, const void* data)
 {
     weather_primitive = submission->item.kind == PC_ITEM_WEATHER;
+    photo_open_layer = submission->item.photo_layer;
     recording* rec = recording_now();
     if (rec->photo_effect_incomplete)
         return;
@@ -37,7 +50,7 @@ void pc_hw_photo_effect_now(const photo_effect_submission* submission, const voi
         rec->photo_effect_capacity = capacity;
     }
     photo_effect_record marker = { .submission = *submission, .op = rec->op_count,
-        .vertex = rec->vertex_count + batch_count };
+        .vertex = rec->vertex_count + photo_batch_recorded() };
     rec->photo_effect_open = rec->photo_effect_bytes + 1;
     unsigned char* dst = rec->photo_effects + rec->photo_effect_bytes;
     memcpy(dst, &marker, sizeof marker);
@@ -48,6 +61,7 @@ void pc_hw_photo_effect_now(const photo_effect_submission* submission, const voi
 void pc_hw_photo_effect_end_now(void)
 {
     weather_primitive = 0;
+    photo_open_layer = 0;
     recording* rec = recording_now();
     if (!rec->photo_effect_open)
         return;
@@ -55,7 +69,7 @@ void pc_hw_photo_effect_end_now(void)
     photo_effect_record marker;
     memcpy(&marker, src, sizeof marker);
     marker.end_op = rec->op_count;
-    marker.end_vertex = rec->vertex_count + batch_count;
+    marker.end_vertex = rec->vertex_count + photo_batch_recorded();
     memcpy(src, &marker, sizeof marker);
     rec->photo_effect_open = 0;
 }
@@ -949,6 +963,18 @@ static void photo_draw_rain_pool(const recording* frame, const photo_view* view)
     }
 }
 
+/* A photo layer (draw_items.h PC_ITEM_PHOTO_*, pc_photo_layer_of) hidden by the PC_PHOTO_HIDE_* flags: the items' and the records' one test. */
+static int photo_layer_hidden(int layer, int hidden)
+{
+    switch (layer) {
+    case PC_ITEM_PHOTO_HUD: return (hidden & PC_PHOTO_HIDE_HUD) != 0;
+    case PC_ITEM_PHOTO_TIMER: return (hidden & PC_PHOTO_HIDE_HUD) && pc_photo_hud_timer;
+    case PC_ITEM_PHOTO_WORD: return (hidden & PC_PHOTO_HIDE_HUD) && pc_photo_hud_words;
+    case PC_ITEM_PHOTO_GAME2D: return (hidden & PC_PHOTO_HIDE_GAME2D) != 0;
+    }
+    return 0;
+}
+
 static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw* span, const photo_view* view, int hidden)
 {
     if ((hidden || view->moved) && span->effect_offset != SIZE_MAX) {
@@ -957,24 +983,8 @@ static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw
         if (view->moved && record.submission.item.kind == PC_ITEM_WEATHER
             && (record.submission.item.verts == WEATHER_DROP || record.submission.item.verts == WEATHER_SPLASH))
             return;
-        switch (record.submission.item.photo_layer) {
-        case PC_ITEM_PHOTO_HUD:
-            if (hidden & PC_PHOTO_HIDE_HUD)
-                return;
-            break;
-        case PC_ITEM_PHOTO_TIMER:
-            if ((hidden & PC_PHOTO_HIDE_HUD) && pc_photo_hud_timer)
-                return;
-            break;
-        case PC_ITEM_PHOTO_WORD:
-            if ((hidden & PC_PHOTO_HIDE_HUD) && pc_photo_hud_words)
-                return;
-            break;
-        case PC_ITEM_PHOTO_GAME2D:
-            if (hidden & PC_PHOTO_HIDE_GAME2D)
-                return;
-            break;
-        }
+        if (photo_layer_hidden(record.submission.item.photo_layer, hidden))
+            return;
     }
     if (photo_draw_sky_sphere(frame, span, view))
         return;
@@ -1069,18 +1079,16 @@ static void photo_present_ui_records(int hidden)
         presented->ui_count = 0;
         for (int j = 0; j < held->ui_count; ++j) {
             const pc_ui_record* item = &held->ui[j];
-            if (hidden & PC_PHOTO_HIDE_HUD) {
-                if (item->kind == PC_HUD_GAUGES || item->kind == PC_HUD_DAMAGE
-                    || (item->kind == PC_HUD_ACTOR_WORD && pc_photo_hud_words)
-                    || (item->kind == PC_HUD_TIMER && pc_photo_hud_timer))
-                    continue;
-            }
-            if ((hidden & PC_PHOTO_HIDE_GAME2D)
-                && (item->kind >= PC_UI_DIALOGUE_TEXT || item->kind == PC_HUD_EMOTE))
+            if (photo_layer_hidden(pc_photo_layer_of(item->kind), hidden))
                 continue;
             presented->ui[presented->ui_count++] = *item;
         }
     }
+    /* The text held for the window (the overlay, restored from the checkpoint on exit) without its hidden layers. */
+    overlay_count = 0;
+    for (int i = 0; i < photo_picture->overlay_count; ++i)
+        if (!photo_layer_hidden(photo_picture->overlay[i].photo_layer, hidden) && overlay_reserve(overlay_count + 1))
+            overlay[overlay_count++] = photo_picture->overlay[i];
     /* The replay target's texture handle and game serial are unchanged.
      * The compositor must copy this camera's new image into its UI target. */
     ui_image.valid = 0;

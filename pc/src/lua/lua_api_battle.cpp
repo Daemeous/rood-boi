@@ -5,7 +5,9 @@
 //                                in list order (index 1-based; actor nil for an entry that is not an actor; limb nil for
 //                                the body; hit the screen's percentage; angle the signed turn from Ashley's facing to
 //                                the entry's actor in degrees; distance on the floor in world units)
-//   rood.battle.state()          nil, or {count, action, hidden, selected, direct} of the open list
+//   rood.battle.state()          nil, or {count, action, hidden, selected, direct, sides} of the open list (selected
+//                                as the list opens: the game's default target; sides {self, ally, enemy, neutral}:
+//                                who the action may aim at, the game's own rule for who is listed)
 //   rood.battle.select(i)        highlight entry i (as the d-pad would) -> bool
 //   rood.battle.attack(i)        confirm with entry i (as ○ would) -> bool
 //   rood.battle.begin_attack()   start the ○ attack's selection with its screen hidden -> bool (asked)
@@ -21,6 +23,7 @@
 extern "C" {
 int pc_battle_targets(pc_battle_target* out, int max) __attribute__((weak));
 int pc_battle_target_info(int* action, int* hidden, int* selected, int* direct) __attribute__((weak));
+int pc_battle_target_sides(void) __attribute__((weak));
 int pc_battle_target_select(int index) __attribute__((weak));
 int pc_battle_target_attack(int index) __attribute__((weak));
 int pc_battle_begin_attack(void) __attribute__((weak));
@@ -78,7 +81,7 @@ int api_state(lua_State* L)
         lua_pushnil(L);
         return 1;
     }
-    lua_createtable(L, 0, 5);
+    lua_createtable(L, 0, 6);
     set_int(L, "count", n);
     set_int(L, "action", action);
     lua_pushboolean(L, hidden);
@@ -87,6 +90,19 @@ int api_state(lua_State* L)
         set_int(L, "selected", selected + 1);
     lua_pushboolean(L, direct);
     lua_setfield(L, -2, "direct");
+    const int sides = pc_battle_target_sides ? pc_battle_target_sides() : 0;
+    lua_createtable(L, 0, 4);
+    static const struct {
+        const char* name;
+        int bit;
+    } SIDES[] = { { "self", PC_BATTLE_SIDE_SELF }, { "ally", PC_BATTLE_SIDE_ALLY }, { "enemy", PC_BATTLE_SIDE_ENEMY },
+        { "neutral", PC_BATTLE_SIDE_NEUTRAL } };
+    for (const auto& side : SIDES) {
+        lua_pushboolean(L, (sides & side.bit) != 0);
+        lua_setfield(L, -2, side.name);
+    }
+    lock_table(L);
+    lua_setfield(L, -2, "sides");
     lock_table(L);
     return 1;
 }

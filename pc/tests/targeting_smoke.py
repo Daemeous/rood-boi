@@ -17,6 +17,9 @@ stored over RPC), the moment marked; each case starts from it.
   attack on the expected actor and limb: the action runs (field mode 2, camera past the target modes) and that enemy
   loses HP, the other does not; a hold (30 vsyncs, past 0.33 s) opens the usual screen, preselected; the plugin turned
   off ends action mode and a tap opens the game's screen as before
+- spells (each learned alone, cast from its school's L2 shortcut in the original Magic list): a heal and a buff open on
+  Ashley, the game's default (their list has him and the enemies: rood.battle.state().sides has self), not the faced
+  enemy; a single-target spell at the enemy (no self) still opens on the faced enemy, actor 3
 - the L2 shortcut menu: hold (default) shows it while L2 is held and closes on release; tap opens it on a tap, keeps it
   with L2 up, and closes it on L2 again and on Cross
 """
@@ -25,6 +28,7 @@ import json
 import math
 import os
 import pathlib
+import struct
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -35,6 +39,14 @@ from analog_common import Checks, default_card, field_game, prepare  # noqa: E40
 ROOM = (9, 18)
 FIELD, ACTION, SHORTCUTS = 1, 2, 6  # vs_battle_execMode
 PLACE = {2: (40, 130), 3: (-20, 130)}  # actor: (degrees from Ashley's facing, distance)
+# Spells (vs_main_actions): a heal and a buff (category 1: Ashley listed, the game's default), a single-target spell at the
+# enemy (category 3: Ashley not listed). Each is learned alone for its case and cast from its school's L2 shortcut.
+HEAL, BUFF, DRAIN = 96, 60, 55
+SPELLS = range(54, 141)  # the spells' indices (type 1)
+SCHOOL_BUTTONS = ["circle", "triangle", "square", "cross"]  # the L2 shortcuts 1..4: the four schools (✕ last: on an
+# empty school it closes the tapped menu)
+SPELL_ITEM = 20  # MENU0's first spell row
+MP = "vs_battle_characterState->stats"  # Ashley's HUD record (currentMP, maxMP)
 
 
 def main():
@@ -101,6 +113,50 @@ def main():
                 game.store(f"vs_actors_actorRecords[{actor}]->instance.position.vz", int(az + dist * math.sin(a)))
             if facing_turn:
                 game.store("vs_actors_actorRecords[0]->instance.facing", (f + facing_turn) & 0xFFF)
+
+        def menu_items():
+            if not val("vs_battle_menuItems"):
+                return {}
+            rows = game.table("vs_battle_menuItems[0]", 40, "state", "selected")
+            return {i: (row["state"], row["selected"]) for i, row in enumerate(rows) if row["state"]}
+
+        def cast_spell(action):
+            """The spell `action` alone learned, MP full; L2 (tapped open) and its school's button opens the school's
+            list (MENU0) on it; Circle: its target screen. The list (bt()) once the screen is up."""
+            learned = {i: val(f"vs_main_actions[{i}].unlocked") for i in SPELLS}
+            for i in SPELLS:
+                if learned[i]:
+                    game.store(f"vs_main_actions[{i}].unlocked", 0)
+            game.store(f"vs_main_actions[{action}].unlocked", 1)
+            top = max(val(MP + ".maxMP"), 200)
+            game.store_data(MP + ".currentMP", struct.pack("<hh", top, top))
+            for _ in range(4):  # (the field may not read L2 for a frame or two after the rewind)
+                game.press("l2", vsyncs=3, settle=30)
+                if mode() == SHORTCUTS:
+                    break
+            for button in SCHOOL_BUTTONS:  # (a school with nothing learned: the invalid sound, the shortcuts stay up)
+                game.press(button, vsyncs=3, settle=20)
+                for _ in range(25):
+                    if SPELL_ITEM in menu_items():
+                        break
+                    game.run(4)
+                if SPELL_ITEM in menu_items():
+                    break
+            for _ in range(100):  # the list's rows slide in
+                items = menu_items()
+                if SPELL_ITEM in items and all(st <= 1 for st, _ in items.values()):
+                    break
+                game.run(4)
+            game.run(10)
+            if SPELL_ITEM not in menu_items():
+                return {"open": 0, "targets": [], "action": -1}  # (the school's list never opened)
+            for _ in range(6):
+                game.press("circle", vsyncs=3, settle=20)
+                r = bt()
+                if r["open"]:
+                    game.run(20)
+                    return bt()
+            return bt()
 
         def best(targets, actor):
             mine = [t for t in targets if t["actor"] == actor]
@@ -222,6 +278,34 @@ def main():
         if args.out:
             game.screenshot(str(out / "hold-screen.png"))
         cancel()
+
+        # ---- spells: the action's own sides (rood.battle.state().sides): a heal and a buff start on Ashley, the
+        # game's default, not on the faced enemy; a spell at the other side still opens on the faced enemy
+        plugin_set("action_mode", False)
+        game.call("ui_menu", modern=False)  # (the original Magic list, MENU0, opened by the L2 shortcut)
+        game.call("settings", apply="shortcut_menu 1")
+        for action, what, side in ((HEAL, "a heal", "self"), (BUFF, "a buff", "self"), (DRAIN, "a spell at the enemy", "enemy")):
+            game.rewind()
+            r = cast_spell(action)
+            got = val("vs_battle_targetSphere->selectedTarget") if r["open"] else None
+            entry = next((t for t in r["targets"] if t["index"] == got), None)
+            sides = r.get("sides", 0)
+            if side == "self":
+                listed = sorted({t["actor"] for t in r["targets"]})
+                check(r["open"] and r["action"] == action and sides & 1 and 0 in listed and 3 in listed,
+                      f"{what} (action {action}): its list has Ashley and the enemies ({listed}), sides {sides:#x}")
+                check(entry is not None and entry["actor"] == 0 and got == r["selected"],
+                      f"{what}: the screen opens on Ashley, the game's default (entry {got}: {entry})")
+            else:
+                check(r["open"] and r["action"] == action and not sides & 1 and sides & 4,
+                      f"{what} (action {action}): Ashley not listed, the enemy side (sides {sides:#x})")
+                check(entry is not None and entry["actor"] == 3,
+                      f"{what}: the screen opens on the faced enemy, actor 3 (entry {got}: {entry})")
+            if args.out:
+                game.screenshot(str(out / f"spell-{action}.png"))
+            cancel()
+            game.run(30)
+        game.call("settings", apply="shortcut_menu 0")
 
         enable(False)
         check(bt()["action_mode"] == 0, "the plugin off ends action mode")

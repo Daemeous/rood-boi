@@ -37,7 +37,7 @@ input path):
     cool-down brings it back by itself;
   - settings.cfg unchanged; no plugin errors in the log (before the faults);
   - (a game of its own, run_hide_more; PHOTO_SMOKE_ONLY=hide runs only it) the
-    HUD hidden takes the words over the actors and the timer with it, Ashley
+    HUD hidden takes the words over the actors, the timer and the figure (the model too) with it, Ashley
     hidden the weapon in her hands (RPC photo actors_held: kept when 0).
 Deterministic: every wait is on a condition (the paused loop redraws in real
 time); nothing depends on how long a wait took."""
@@ -89,6 +89,20 @@ def main():
     return status if only_hide else (run_bubbles(out) or status)
 
 
+def figure_pixels(picture, box):
+    """The HUD figure's pixels (saturated and lit: the save room's dark corner has none) in box (x0, y0, x1, y1 in 0..1)."""
+    w, h, data = picture
+    x0, y0, x1, y1 = box
+    count = 0
+    for y in range(int(y0 * h), int(y1 * h)):
+        row = y * w * 3
+        for x in range(int(x0 * w), int(x1 * w)):
+            r, g, b = data[row + x * 3:row + x * 3 + 3]
+            hi, lo = max(r, g, b), min(r, g, b)
+            count += hi > 56 and (hi - lo) > 0.45 * hi
+    return count
+
+
 def run_hide_more(out, card):
     """rood.ui.hide{hud} takes the words over the actors and the time attack's timer with it, rood.ui.hide{actors
     = "ashley"} the weapon (and shield) in Ashley's hands: the save room, Circle (the weapon drawn), a combat label
@@ -104,7 +118,8 @@ def run_hide_more(out, card):
         return ok
 
     settings = out / "settings-hide.cfg"
-    settings.write_text("aspect 4:3\nui_menus 0\n")
+    # (hud_figure model: the figure drawn as Ashley's model on Vulkan, a record of the presenter's; the sprites elsewhere)
+    settings.write_text("aspect 4:3\nui_menus 0\nhud_figure model\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(out / "plugins"),
            "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_PHOTOS": str(out / "photos"), "ROOD_GI": "0",
            "ROOD_PAUSED_REDRAW_HZ": "60",}
@@ -160,6 +175,11 @@ def run_hide_more(out, card):
         d_panel, d_only_scene = difference(shown, hud_only, panel_box), difference(shown, hud_only, scene_box)
         check(d_panel > 4 and d_panel > 4 * d_only_scene, f"HUD alone hidden: the status panel gone ({d_panel:.2f}, "
                                                           f"the scene {d_only_scene:.2f})")
+        # the figure in the lower left (the model on Vulkan: drawn by the presenter, not the game's packets) goes too
+        figure_box = (0.0, 0.74, 0.2, 1.0)
+        f_shown, f_gone = figure_pixels(shown, figure_box), figure_pixels(hud_only, figure_box)
+        check(f_shown > 400 and f_gone * 10 < f_shown, f"HUD alone hidden: the figure gone ({f_shown} figure pixels "
+                                                       f"shown, {f_gone} hidden)")
         d_only_word = difference(shown, hud_only, word_box)
         check(d_only_word > 4 and d_only_word > 4 * d_only_scene,
               f"HUD alone hidden: the word over Ashley gone ({d_only_word:.2f})")
@@ -203,7 +223,8 @@ def run_bubbles(out):
             failures.append(message)
 
     settings = out / "settings-bubbles.cfg"
-    settings.write_text("aspect 4:3\nui_menus 0\n")
+    # (hud_figure model: the figure drawn as Ashley's model on Vulkan, a record of the presenter's; the sprites elsewhere)
+    settings.write_text("aspect 4:3\nui_menus 0\nhud_figure model\n")
     env = {"ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(out / "plugins"),
            "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_GI": "0"}
     g = launch_at("first_bubble", fast=True, log=out / "game-bubbles.log", extra_env=env)
