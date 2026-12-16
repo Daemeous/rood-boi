@@ -172,6 +172,7 @@ typedef struct {
     float timestamp_period;
     VkDeviceSize scratch_alignment; /* acceleration structure build scratch */
     int sample_rate_shading;
+    int fragment_stores, storage_ms; /* fragmentStoresAndAtomics, shaderStorageImageMultisample (vk_hw.c's linear session) */
     VkSampleCountFlags msaa_counts; /* multisampled colour + depth, drawn and sampled */
     int sample_locations; /* VK_EXT_sample_locations enabled */
     VkSampleCountFlags sample_location_counts; /* counts that take custom (pixel-centre) locations */

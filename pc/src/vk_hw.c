@@ -687,8 +687,7 @@ static struct {
     VkImageView colour; /* the target's colour image the light is of: every scope of the session is over it */
     vk_attachments real, scratch; /* the latest target scope, and the same with the light image as colour 0 */
     int tiles_x, tiles_y;
-    uint8_t *decoded, *work; /* by tile: the light image holds it; scratch for the rectangles being drawn */
-    uint8_t* kept; /* by tile: linear_before holds the target as it was when the session decoded it */
+    uint8_t *decoded, *work; /* by tile: the light image holds it (and linear_before the target as it was); scratch for the rectangles */
     size_t capacity;
 } linear;
 
@@ -700,7 +699,7 @@ static int make_blend_background(int ms)
     return (background->view || vk_image_create_ms(background, width, height, vk_hw_color_format(),
                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, samples))
         && (before->view || vk_image_create_ms(before, width, height, vk_hw_color_format(),
-               VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, samples));
+               VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, samples));
 }
 static int ms_set_index(int samples);
 static int linear_make_pipelines(int samples)
@@ -709,8 +708,10 @@ static int linear_make_pipelines(int samples)
     if (linear_pipelines[at].decode)
         return 1;
     if (!linear_set) {
-        VkDescriptorType types[2] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
-        linear_set = vk_push_layout(types, 2); /* the source; the encode's target as it was (linear_before) */
+        VkDescriptorType types[3] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            VK_DESCRIPTOR_TYPE_STORAGE_IMAGE };
+        /* the source; the encode's target as it was (linear_before); the decode's copy of the target into it */
+        linear_set = vk_push_layout(types, 3);
         VkPipelineLayoutCreateInfo info = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
             .setLayoutCount = 1,
             .pSetLayouts = &linear_set };
@@ -742,14 +743,14 @@ static int linear_make_pipelines(int samples)
 static int linear_usable(unsigned fbo)
 {
     int samples = vk_hw_token_samples(fbo);
-    if (!hdr_target || !vk_hw_attachments(fbo) || (samples > 1 && !vk.sample_rate_shading))
+    if (!hdr_target || !vk_hw_attachments(fbo) || !vk.fragment_stores || (samples > 1 && (!vk.sample_rate_shading || !vk.storage_ms)))
         return 0;
     return make_blend_background(samples > 1) && linear_make_pipelines(samples);
 }
 /* Draw `want` (tiles within tx0..tx1, ty0..ty1; cleared as drawn) as few rectangles as greedily covers it; `before`: the encode's
- * second source. With no pipeline the rectangles are copied from image `from` to `to` instead (outside a scope). */
-static void linear_rectangles(VkPipeline pipeline, VkImageView source, VkImageView before, uint8_t* want, int tx0, int ty0, int tx1,
-    int ty1, const vk_image* from, const vk_image* to)
+ * second source (sampled), or the decode's copy of its source (stored). */
+static void linear_rectangles(VkPipeline pipeline, VkImageView source, VkImageView before, int store, uint8_t* want, int tx0, int ty0,
+    int tx1, int ty1)
 {
     VkCommandBuffer cmd = vk_cmd();
     int bound = 0;
@@ -767,13 +768,6 @@ static void linear_rectangles(VkPipeline pipeline, VkImageView source, VkImageVi
             }
             for (int y = 0; y < h; y++)
                 memset(&want[(ty + y) * linear.tiles_x + tx], 0, (size_t)w);
-            if (!pipeline) {
-                int x0 = tx * LINEAR_TILE, y0 = ty * LINEAR_TILE;
-                int x1 = (tx + w) * LINEAR_TILE < linear.real.width ? (tx + w) * LINEAR_TILE : linear.real.width;
-                int y1 = (ty + h) * LINEAR_TILE < linear.real.height ? (ty + h) * LINEAR_TILE : linear.real.height;
-                copy_image(from, to, x0, y0, x0, y0, x1 - x0, y1 - y0);
-                continue;
-            }
             if (!bound) {
                 vkCmdSetViewport(cmd, 0, 1, &(VkViewport){ 0, 0, (float)linear.real.width, (float)linear.real.height, 0, 1 });
                 vkCmdSetDepthTestEnable(cmd, VK_FALSE);
@@ -782,7 +776,9 @@ static void linear_rectangles(VkPipeline pipeline, VkImageView source, VkImageVi
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
                 vk_descriptors d = { 0 };
                 vk_descriptors_image(&d, 0, source, vk.nearest);
-                if (before)
+                if (store)
+                    vk_descriptors_storage_image(&d, 2, before);
+                else
                     vk_descriptors_image(&d, 1, before, vk.nearest);
                 vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, linear_layout);
                 bound = 1;
@@ -807,23 +803,16 @@ static void linear_hook(const vk_attachments* next)
     linear.live = 0;
     linear.held = 0;
     vk_end_rendering(); /* the light image's scope (this hook is not entered again) */
-    /* The target as it was over the decoded tiles (nothing drew in it meanwhile): the round trip through 16-bit light is not exact
-     * (a dark value's light has fewer steps than the value), so a channel the draws left alone is put back as it was, not encoded
-     * from its light: else every pixel of a covered tile moved a little at each session, and a picture the game keeps from frame
-     * to frame drifted by its history (a replayed frame differed from the same frame played). */
+    /* The target as it was over the decoded tiles (linear_before: the decode stored it): the round trip through 16-bit light is not
+     * exact (a dark value's light has fewer steps than the value), so a channel the draws left alone is put back as it was, not
+     * encoded from its light: else every pixel of a covered tile moved a little at each session, and a picture the game keeps from
+     * frame to frame drifted by its history (a replayed frame differed from the same frame played). */
     const vk_image* light = linear.ms ? &ms_blend_background : &blend_background;
     const vk_image* before = linear.ms ? &ms_linear_before : &linear_before;
-    size_t tiles = (size_t)linear.tiles_x * (size_t)linear.tiles_y;
-    for (size_t i = 0; i < tiles; i++) /* (the tiles kept already: the target there is what an earlier write-back made) */
-        linear.work[i] = linear.decoded[i] && !linear.kept[i], linear.kept[i] |= linear.decoded[i];
-    vk_barrier();
-    linear_rectangles(VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, linear.work, 0, 0, linear.tiles_x, linear.tiles_y,
-        blend_color(linear.fbo), before);
-    vk_barrier();
-    vk_begin_rendering(&linear.real);
-    memcpy(linear.work, linear.decoded, tiles);
-    linear_rectangles(linear_pipelines[linear_pipeline_at()].encode, light->view, before->view, linear.work, 0, 0,
-        linear.tiles_x, linear.tiles_y, NULL, NULL);
+    vk_begin_rendering(&linear.real); /* (the light scope's end is a barrier: the decode's stores and the light are seen) */
+    memcpy(linear.work, linear.decoded, (size_t)linear.tiles_x * (size_t)linear.tiles_y);
+    linear_rectangles(linear_pipelines[linear_pipeline_at()].encode, light->view, before->view, 0, linear.work, 0, 0,
+        linear.tiles_x, linear.tiles_y);
     /* Held unless the scope wanted next is the target's own (left open here: drawn in at once). */
     linear.held = !(next && !memcmp(next, &linear.real, sizeof *next));
 }
@@ -860,19 +849,16 @@ int vk_hw_linear_begin(unsigned fbo)
             linear.tiles_x = tiles_x, linear.tiles_y = tiles_y;
             size_t tiles = (size_t)tiles_x * (size_t)tiles_y;
             if (tiles > linear.capacity) {
-                uint8_t *grown = realloc(linear.decoded, tiles), *work = realloc(linear.work, tiles), *kept = realloc(linear.kept, tiles);
+                uint8_t *grown = realloc(linear.decoded, tiles), *work = realloc(linear.work, tiles);
                 if (grown)
                     linear.decoded = grown;
                 if (work)
                     linear.work = work;
-                if (kept)
-                    linear.kept = kept;
-                if (!grown || !work || !kept)
+                if (!grown || !work)
                     return 0;
                 linear.capacity = tiles;
             }
             memset(linear.decoded, 0, tiles);
-            memset(linear.kept, 0, tiles);
         }
         linear.held = 0;
         linear.live = 1;
@@ -906,8 +892,8 @@ void vk_hw_linear_cover(const int* rect)
         }
     if (any) {
         const vk_image* colour = blend_color(linear.fbo);
-        linear_rectangles(linear_pipelines[linear_pipeline_at()].decode, colour->view, VK_NULL_HANDLE, linear.work, tx0, ty0, tx1, ty1,
-            NULL, NULL);
+        linear_rectangles(linear_pipelines[linear_pipeline_at()].decode, colour->view,
+            (linear.ms ? &ms_linear_before : &linear_before)->view, 1, linear.work, tx0, ty0, tx1, ty1);
     }
 }
 

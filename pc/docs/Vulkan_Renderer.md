@@ -187,10 +187,11 @@ the encoded colours, above 1 where light adds up), and `blend_decode` / `blend_e
 (`blend_background`, `ms_blend_background`): the first draw decodes the 32-pixel tiles it covers (`vk_hw_linear_cover`,
 `linear_decode*.frag`), the draws are made into the scratch image (colour 0; the G-buffer and depth are the target's),
 and when anything else begins a scope or ends one (a hook in `vk_end_rendering` / `vk_begin_rendering`) the tiles are
-encoded back (`linear_encode*.frag`). The encode keeps a channel the draws left alone as the target had it: the tiles
-are first copied aside (`linear_before`, `ms_linear_before`; the target is not drawn in while the session is open), and
-a channel whose light is still within half a 16-bit step of the light decoded from that copy is written back from it,
-not encoded. The round trip through 16-bit light is not exact (a dark value's light has fewer steps than the value),
+encoded back (`linear_encode*.frag`). The encode keeps a channel the draws left alone as the target had it: the decode
+also stores the tiles as they were (`linear_before`, `ms_linear_before`, a storage image: no copy pass), and a channel
+whose light is still within half a 16-bit step of the light decoded from that store is written back from it, not
+encoded. (A session needs fragment stores, and multisampled storage images for a multisampled target; without them
+the draws blend classic.) The round trip through 16-bit light is not exact (a dark value's light has fewer steps than the value),
 and repeated at every session it moved every pixel of a covered tile a little: a picture the game keeps from frame to
 frame then depended on its history, and a replayed frame (the cutscene player, a repro) differed from the frame
 played. Where the session ends must not depend on the host either. A read of the target (a capture, a mark's or a

@@ -852,7 +852,8 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
     on.features.geometryShader = VK_TRUE;
     on.features.independentBlend = VK_TRUE;
     vk.sample_rate_shading = on.features.sampleRateShading = features.features.sampleRateShading;
-    on.features.fragmentStoresAndAtomics = features.features.fragmentStoresAndAtomics;
+    vk.fragment_stores = on.features.fragmentStoresAndAtomics = features.features.fragmentStoresAndAtomics;
+    vk.storage_ms = on.features.shaderStorageImageMultisample = features.features.shaderStorageImageMultisample;
     on.features.shaderInt64 = features.features.shaderInt64;
     /* NRD's shaders (HLSL through DXC) declare storage images without formats. */
     on.features.shaderStorageImageReadWithoutFormat = features.features.shaderStorageImageReadWithoutFormat;

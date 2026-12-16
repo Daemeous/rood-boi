@@ -1,6 +1,7 @@
 // The linear session (vk_hw.c): a region of the colour target held as light while semi-transparent draws are blended
 // into it by the pipelines' blend state. In: the target's encoded colours (decoded into the scratch image over the
-// region). Out: the scratch image's light, encoded back over the region. The alpha is carried as it is.
+// region; the decode also stores them as they are, for the encode's put-back). Out: the scratch image's light, encoded back over
+// the region. The alpha is carried as it is.
 #extension GL_GOOGLE_include_directive : require
 #include "blend_style.glsl"
 layout(location = 0) out vec4 color;
@@ -8,11 +9,15 @@ layout(location = 0) out vec4 color;
 layout(binding = 0) uniform sampler2DMS source;
 #ifdef ENCODE
 layout(binding = 1) uniform sampler2DMS before; // the target as it was over the region (vk_hw.c linear_before)
+#else
+layout(binding = 2, rgba16f) uniform writeonly image2DMS before; // the decode stores it there
 #endif
 #else
 layout(binding = 0) uniform sampler2D source;
 #ifdef ENCODE
 layout(binding = 1) uniform sampler2D before;
+#else
+layout(binding = 2, rgba16f) uniform writeonly image2D before;
 #endif
 #endif
 void main() {
@@ -36,6 +41,11 @@ void main() {
     bvec3 kept = lessThanEqual(abs(decoded - c.rgb), half_step * 1.01);
     color = vec4(mix(blend_encode(c.rgb), was.rgb, kept), c.a);
 #else
+#ifdef SOURCE_MS
+    imageStore(before, ivec2(gl_FragCoord.xy), gl_SampleID, c);
+#else
+    imageStore(before, ivec2(gl_FragCoord.xy), c);
+#endif
     color = vec4(blend_decode(c.rgb), c.a);
 #endif
 }
