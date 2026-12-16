@@ -576,6 +576,18 @@ slots on, R2 held while it is tapped open counts as L2 + R2. The field modes
 modern UI alike. Tests: `pc/tests/shortcut_menu_smoke.py`,
 `pc/tests/targeting_smoke.py`.
 
+**L1 / R1 page through lists** (setting `list_page_step`, a whole number of
+rows, 0 = off, the default; Options > Interface "List paging", the editor's
+Gameplay panel). On a list whose menu gives L1 / R1 no other use, a press
+moves the cursor that many rows by the list's own one-row steps (the rows
+scroll, the sound and the description follow as with the D-pad) and stops on
+the first and last rows. The lists: the game's shared list (the quick item
+list, Magick, Break Arts, Abilities, Score, the map's areas, the rearrange
+lists, ...), the loot list and the workshop's item pickers, and the modern
+Loot screen. Menus where L1 / R1 already switch something keep them: the
+Items and Storage categories, Status' character, the modern menus' tabs.
+Test: `pc/tests/list_paging_smoke.py`.
+
 ### PC options in the game's Option screen
 
 The game's own Option screen (Triangle > Option) lists the PC settings' pages

@@ -154,6 +154,12 @@ int pc_opacity_2d = 1;
  * the previous screen. Plain needs 2D at an opacity (opacity_2d, the hardware renderer): without it the original
  * runs. menu_fade_dip (0..1) is where in the fade the field is black. */
 int pc_menu_fade = 1;
+/* list_page_step: L1 / R1 move a list's cursor this many rows (list_paging.h; 0 off), on the lists whose menus give
+ * them no other use (loot, the workshop's item lists, the quick item list, Score, the map's areas, Magick, ...),
+ * stopping at the list's ends. Off by default (the original: L1 / R1 do nothing there); 8 is a page of the loot and bag lists. */
+extern "C" {
+int pc_list_page_step = 0;
+}
 /* screen_copy native | ps1: a sprite that samples a frame buffer as a texture (the menus' blend with the previous screen, the
  * feathers and rows they darken, the afterimage) reads it from the render-target capture at the target's own resolution
  * (native, default; Vulkan: pc_vk_hw_capture, OpenGL: the block of the target averaged) or from the PS1-resolution copy of
@@ -759,6 +765,7 @@ const Entry entries[] = {
     IN("screen_owner_fill", pc_screen_owner_fill, 3), /* ... to this colour: red green blue, 0..255 */
     F("menu_end_fade", pc_menu_end_fade), /* 0..1: how far a menu list's end rows fade out toward the list's edge; 0 is the game's own twelve stepped lines */
     F("menu_end_fade_length", pc_menu_end_fade_length), /* the lines (of 240) that take to fade out (the row is 12 high) */
+    I("list_page_step", pc_list_page_step), /* L1 / R1 page a list this many rows (0 off); list_paging.h */
     I("menu_slide", pc_menu_slide), /* 16:9: the menus' rows slide in from the view's edges (1) or from the 4:3 screen's (0, the original's clip) */
     F("ui_glide_curve", pc_ui_glide_curve), /* the pointing hand's glide between two cells: the ease-out's exponent (1 linear, 2 default, 3 sharper) */
     F("ui_glide_max", pc_ui_glide_max),     /* and the farthest it glides in game pixels (a longer move, a new screen, jumps) */

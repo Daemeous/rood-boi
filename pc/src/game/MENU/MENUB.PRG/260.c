@@ -1772,6 +1772,60 @@ static int _overflowPrompt(int init)
 }
 #endif
 
+/* The loot list's cursor a row up (Up): `wrap` (a fresh press, not a repeat) takes it from the first row to the last. */
+static void _lootRowUp(int wrap)
+{
+    if (_lootListCount < 9) {
+        if (_selectedLoot == 0) {
+            _selectedLoot = _lootListCount - 1;
+        } else {
+            --_selectedLoot;
+        }
+    } else {
+        if (_lootListOffset == 0) {
+            if (_selectedLoot == 0) {
+                if (wrap) {
+                    _selectedLoot = 7;
+                    _lootListOffset = _lootListCount - 8;
+                }
+            } else {
+                --_selectedLoot;
+            }
+        } else {
+            if (_selectedLoot == 1) {
+                --_lootListOffset;
+            } else {
+                --_selectedLoot;
+            }
+        }
+    }
+}
+
+/* The loot list's cursor a row down (Down): `wrap` takes it from the last row to the first. */
+static void _lootRowDown(int wrap)
+{
+    if (_lootListCount < 9) {
+        if (_selectedLoot == (_lootListCount - 1)) {
+            _selectedLoot = 0;
+        } else {
+            ++_selectedLoot;
+        }
+    } else if (_lootListOffset == (_lootListCount - 8)) {
+        if (_selectedLoot == 7) {
+            if (wrap) {
+                _selectedLoot = 0;
+                _lootListOffset = 0;
+            }
+        } else {
+            ++_selectedLoot;
+        }
+    } else if (_selectedLoot == 6) {
+        ++_lootListOffset;
+    } else {
+        ++_selectedLoot;
+    }
+}
+
 int _processLootMenu(int initialize)
 {
     enum state {
@@ -1918,54 +1972,24 @@ int _processLootMenu(int initialize)
             i = lootIndex;
 
             if (vs_main_buttonRepeat & PADLup) {
-                if (_lootListCount < 9) {
-                    if (_selectedLoot == 0) {
-                        _selectedLoot = _lootListCount - 1;
-                    } else {
-                        --_selectedLoot;
-                    }
-                } else {
-                    if (_lootListOffset == 0) {
-                        if (_selectedLoot == 0) {
-                            if (vs_main_buttonsPressed.all & PADLup) {
-                                _selectedLoot = 7;
-                                _lootListOffset = _lootListCount - 8;
-                            }
-                        } else {
-                            --_selectedLoot;
-                        }
-                    } else {
-                        if (_selectedLoot == 1) {
-                            --_lootListOffset;
-                        } else {
-                            --_selectedLoot;
-                        }
-                    }
-                }
+                _lootRowUp(vs_main_buttonsPressed.all & PADLup);
             }
 
             if (vs_main_buttonRepeat & PADLdown) {
-                if (_lootListCount < 9) {
-                    if (_selectedLoot == (_lootListCount - 1)) {
-                        _selectedLoot = 0;
-                    } else {
-                        ++_selectedLoot;
-                    }
-                } else if (_lootListOffset == (_lootListCount - 8)) {
-                    if (_selectedLoot == 7) {
-                        if (vs_main_buttonsPressed.all & PADLdown) {
-                            _selectedLoot = 0;
-                            _lootListOffset = 0;
-                        }
-                    } else {
-                        ++_selectedLoot;
-                    }
-                } else if (_selectedLoot == 6) {
-                    ++_lootListOffset;
-                } else {
-                    ++_selectedLoot;
+                _lootRowDown(vs_main_buttonsPressed.all & PADLdown);
+            }
+#ifdef ROOD_PC
+            {
+                int to = pc_mainMenu_pageTarget(_selectedLoot + _lootListOffset, _lootListCount);
+
+                while ((_selectedLoot + _lootListOffset) < to) {
+                    _lootRowDown(0);
+                }
+                while ((_selectedLoot + _lootListOffset) > to) {
+                    _lootRowUp(0);
                 }
             }
+#endif
 
             if (i != (_selectedLoot + _lootListOffset)) {
                 vs_battle_playMenuChangeSfx();

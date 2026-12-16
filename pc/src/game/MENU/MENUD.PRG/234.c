@@ -1740,6 +1740,9 @@ loop_1:
                 vs_main_settings.cursorMemory = 1;
             }
             vs_menu_containerItemListFirstEntry = 0;
+#ifdef ROOD_PC
+            vs_mainMenu_itemsListShoulders = 1; /* L1 / R1 change the category (case 3) */
+#endif
             vs_mainmenu_setMenuRows(temp_s2, (var_s4 + 0x51) | 0x19200, temp_s5, temp_s6);
             if (vs_menu_containerItemListStep == 0) {
                 vs_menu_containerRestoreItemRows(var_s4);

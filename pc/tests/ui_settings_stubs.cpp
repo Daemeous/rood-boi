@@ -33,6 +33,7 @@ float pc_qol_fast_travel_scale = 0.5f, pc_qol_fast_travel_prompt_offset_x = -0.0
 float pc_ui_menu_opacity = 0.94f;
 float pc_ui_wire_width = 1.5f;
 int pc_ui_container_split = 1; // project_settings.cpp: the Container's split view
+int pc_list_page_step = 0;      // project_settings.cpp: L1 / R1 list paging (list_paging.h)
 int pc_ui_scale = 100;          // project_settings.cpp: Interface size (percent)
 float pc_ui_text_min = 0.0f;    // project_settings.cpp: smallest text (percent of the height)
 int pc_hud_figure_mode;         // hud_figure.c: Ashley's status figure (PC_FIGURE_AUTO)

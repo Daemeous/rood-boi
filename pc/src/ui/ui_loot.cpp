@@ -2,6 +2,7 @@
 // Pure state like ui_shell.cpp: the bridge (loot_bridge.c) sets the snapshot
 // and carries out the requests; drawing is ui_loot_draw.cpp.
 #include "ui/ui_shell.h"
+#include "list_paging.h"
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -202,6 +203,8 @@ void list_tick(const pc_ui_input* in)
             s.cursor = (s.cursor + 1) % n;
         if (in->repeat & PC_UI_UP)
             s.cursor = (s.cursor + n - 1) % n;
+        // L1 / R1 page (list_page_step): nothing else on this list reads them
+        s.cursor = pc_list_page_target(s.cursor, n, !!(in->repeat & PC_UI_TAB_NEXT) - !!(in->repeat & PC_UI_TAB_PREV));
     }
     if (in->pressed & PC_UI_BACK) {
         leave();

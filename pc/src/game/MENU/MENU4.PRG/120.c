@@ -2014,6 +2014,9 @@ static int _equipmentScreen(int element)
         temp_s1_2 = vs_main_settings.cursorMemory;
         vs_main_settings.cursorMemory = 1;
 
+#ifdef ROOD_PC
+        vs_mainMenu_itemsListShoulders = 1; /* L1 / R1 change the character (handleInput) */
+#endif
         vs_mainmenu_setMenuRows(rowCount, 0x19142, (char**)rowStrings, rowTypes);
 
         vs_main_settings.cursorMemory = temp_s1_2;

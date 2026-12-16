@@ -32,6 +32,8 @@ void pc_present_guard_check(const char*) {}
 
 
 int pc_ui_menus = 1;
+extern "C" int pc_list_page_step;
+int pc_list_page_step = 0; // project_settings.cpp: L1 / R1 list paging (list_paging.h; ui_loot.cpp)
 extern "C" float pc_ui_menu_opacity;
 float pc_ui_menu_opacity = 0.94f; // project_settings.cpp (ui_theme.cpp theme())
 extern "C" int pc_ui_menu_tint, pc_ui_menu_tint_custom[3];

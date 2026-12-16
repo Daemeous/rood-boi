@@ -1376,6 +1376,11 @@ def suites(args, mode="egl"):
                       "real chest, chests, disassemble (weapon, shield), consolidate, organize (discard, quantity, "
                       "merge, sort), difficulty filter, two lists, No paths; mouse; soft reset")]
           if args.save.exists() else []),
+        *([Suite("list_paging_smoke", [PY, str(TESTS / "list_paging_smoke.py"), "--card", str(args.save)], 300,
+                 note="L1 / R1 paging (list_page_step): the classic quick misc list and loot list and the modern Loot "
+                      "screen and the workshop gem picker move the step a press, stop at both ends (no wrap), step 0 (the default) moves nothing; the Items "
+                      "menu keeps R1 for its category")]
+          if args.save.exists() else []),
         *([Suite("ui_map_smoke", [PY, str(TESTS / "ui_map_smoke.py"), "--card", str(args.save)], 300,
                  note="Map frame (MENU5 with the shell's chrome): same map status, mapPaling, cursor memories, "
                       "settings, menu / HUD state, scene buffer, camera and VRAM as the original map screen by pad "
@@ -1699,7 +1704,7 @@ CHECKPOINT_SUITES = {
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke",
-    "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "crafting_smoke", "crafting_screens_smoke", "window_mode_smoke",
+    "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "list_paging_smoke", "ui_workshop_smoke", "player_state_smoke", "crafting_smoke", "crafting_screens_smoke", "window_mode_smoke",
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",

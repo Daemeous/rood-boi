@@ -471,6 +471,42 @@ static void _populateItemsList(int count, char** text, int* rowTypes)
 
 static int _getSelectedRow(void) { return _itemsList == NULL ? _itemsListSelection : -1; }
 
+/* The items list's cursor a row up (Up; it stops at the first row). */
+static void _itemsListRowUp(void)
+{
+    if (_itemCount < 7 || _itemsListWindow == 0) {
+        if (_itemsListSelection != 0) {
+            --_itemsListSelection;
+        }
+    } else {
+        if (_itemsListSelection == 2) {
+            --_itemsListWindow;
+        } else {
+            --_itemsListSelection;
+        }
+    }
+}
+
+/* The items list's cursor a row down (Down; it stops at the last row). */
+static void _itemsListRowDown(void)
+{
+    if (_itemCount < 7) {
+        if (_itemsListSelection < (_itemCount - 1)) {
+            ++_itemsListSelection;
+        }
+    } else {
+        if (_itemsListWindow == (_itemCount - 6)) {
+            if (_itemsListSelection < 5) {
+                ++_itemsListSelection;
+            }
+        } else if (_itemsListSelection == 4) {
+            ++_itemsListWindow;
+        } else {
+            ++_itemsListSelection;
+        }
+    }
+}
+
 static void _navigateItemsList(int arg0)
 {
     static char cursorAnimState = 0;
@@ -570,36 +606,24 @@ static void _navigateItemsList(int arg0)
             }
 
             if (vs_main_buttonRepeat & PADLup) {
-                if (_itemCount < 7 || _itemsListWindow == 0) {
-                    if (_itemsListSelection != 0) {
-                        --_itemsListSelection;
-                    }
-                } else {
-                    if (_itemsListSelection == 2) {
-                        --_itemsListWindow;
-                    } else {
-                        --_itemsListSelection;
-                    }
-                }
+                _itemsListRowUp();
             }
 
             if (vs_main_buttonRepeat & PADLdown) {
-                if (_itemCount < 7) {
-                    if (_itemsListSelection < (_itemCount - 1)) {
-                        ++_itemsListSelection;
-                    }
-                } else {
-                    if (_itemsListWindow == (_itemCount - 6)) {
-                        if (_itemsListSelection < 5) {
-                            ++_itemsListSelection;
-                        }
-                    } else if (_itemsListSelection == 4) {
-                        ++_itemsListWindow;
-                    } else {
-                        ++_itemsListSelection;
-                    }
+                _itemsListRowDown();
+            }
+#ifdef ROOD_PC
+            {
+                int to = pc_mainMenu_pageTarget(_itemsListSelection + _itemsListWindow, _itemCount);
+
+                while ((_itemsListSelection + _itemsListWindow) < to) {
+                    _itemsListRowDown();
+                }
+                while ((_itemsListSelection + _itemsListWindow) > to) {
+                    _itemsListRowUp();
                 }
             }
+#endif
 
             if (previousSelection != (_itemsListSelection + _itemsListWindow)) {
 

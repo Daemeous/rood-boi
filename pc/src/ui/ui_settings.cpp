@@ -59,6 +59,7 @@ extern int pc_qol_confirm_cross, pc_qol_field_cross_attack; /* project_settings.
 extern int pc_shortcut_menu; /* project_settings.cpp; battle_exec.zig */
 extern int pc_ui_menus;          /* project_settings.cpp; ui_shell */
 extern int pc_ui_container_split; /* project_settings.cpp; container_bridge.c */
+extern int pc_list_page_step;    /* project_settings.cpp; list_paging.h */
 extern float pc_ui_menu_opacity; /* project_settings.cpp; ui_theme.cpp theme() */
 extern int pc_ui_scale;          /* project_settings.cpp; ui_draw.cpp pc_ui_layout_scale */
 extern float pc_ui_text_min;
@@ -684,6 +685,10 @@ void build()
         "The modern menus' save-room container: the bag and the container side by side, one button moving an item across, "
         "or the original's steps (choose a direction, mark items, confirm). From the next time it opens.",
         &pc_ui_container_split, containers, 2));
+    u.push_back(islider("list_page_step", "List paging",
+        "L1 and R1 move the cursor this many rows in lists where they do nothing else: the loot list, and in the game's "
+        "own menus also the workshop's items, the quick item list, Score, the map's areas and Magick. 0: off.",
+        &pc_list_page_step, 0, 30, "%d"));
     u.push_back(fslider("ui_menu_opacity", "Menu opacity",
         "How much the modern menus' backdrop and panels hide the game behind them. 1 is solid.",
         &pc_ui_menu_opacity, 0, 1, 0.02f, "%.2f"));

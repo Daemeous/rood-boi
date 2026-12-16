@@ -403,4 +403,8 @@ int pc_mainMenu_rememberedPage(int subMenu, int bytePage);
 #ifdef ROOD_PC
 extern char vs_mainMenu_itemsListSquare;
 extern char vs_mainMenu_itemsListSquared;
+extern char vs_mainMenu_itemsListShoulders;
+/* L1 / R1 paging (pc/src/list_paging.h) on a list of the game's: the row the cursor goes to from `row` of `count`
+ * this frame (`row` when neither or both are down); a press that meets the list's end gets the invalid sound */
+int pc_mainMenu_pageTarget(int row, int count);
 #endif

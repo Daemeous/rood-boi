@@ -357,6 +357,9 @@ loop_1:
                 var_a1_2 |= 0x19200;
             }
 
+#ifdef ROOD_PC
+            vs_mainMenu_itemsListShoulders = 1; /* L1 / R1 change the category (case 3) */
+#endif
             vs_mainmenu_setMenuRows(rowCount, var_a1_2, menuText, rowTypes);
 
             if (state == none) {

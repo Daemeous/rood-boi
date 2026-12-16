@@ -14,6 +14,7 @@
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
 #include "pc/src/menu_edges.h"
+#include "pc/src/list_paging.h"
 #endif
 
 typedef struct {
@@ -802,6 +803,10 @@ char vs_mainMenu_itemsListRow = 0;
 char vs_mainMenu_itemsListSquare = 0;
 char vs_mainMenu_itemsListSquared = 0;
 static char _squareList; /* the list on screen takes Square: vs_mainMenu_itemsListSquare as vs_mainmenu_setMenuRows found it */
+/* A list whose menu reads L1 / R1 itself (the Items and Storage categories, Status' character): it sets this before
+ * vs_mainmenu_setMenuRows, and that list does not page with them (list_paging.h). Zero for every other list. */
+char vs_mainMenu_itemsListShoulders = 0;
+static char _shoulderList; /* vs_mainMenu_itemsListShoulders as vs_mainmenu_setMenuRows found it */
 #endif
 static u_short* _itemsText = NULL;
 static int _selectedRow = 0;
@@ -878,6 +883,8 @@ void vs_mainmenu_setMenuRows(int rowCount, int rowInfo, char* strings[], int row
 #ifdef ROOD_PC
     _squareList = vs_mainMenu_itemsListSquare;
     vs_mainMenu_itemsListSquare = 0;
+    _shoulderList = vs_mainMenu_itemsListShoulders;
+    vs_mainMenu_itemsListShoulders = 0;
 #endif
     _menuRowYOffset = (rowInfo >> 0xC);
     _subMenuId = subMenuId;
@@ -1049,6 +1056,89 @@ static vs_battle_menuItem_t* _initItemRow(int row, int x)
     return menuItem;
 }
 
+/* The list's cursor a row up (Up): `wrap` (a fresh press, not a repeat) takes it from the first row to the last. */
+static void _listRowUp(int wrap)
+{
+    if (_subMenuRowCount <= (10 - _subMenuRowInfo)) {
+
+        if (_selectedRow == 0) {
+            _selectedRow = _subMenuRowCount - 1;
+        } else {
+            --_selectedRow;
+        }
+
+    } else if (_subMenuPage == 0) {
+
+        if (_selectedRow == 0) {
+            if (wrap) {
+                _selectedRow = 9 - _subMenuRowInfo;
+                _subMenuPage = _subMenuRowInfo + (_subMenuRowCount - 10);
+            }
+        } else {
+            --_selectedRow;
+        }
+
+    } else if (_selectedRow == 1) {
+        --_subMenuPage;
+    } else {
+        --_selectedRow;
+    }
+}
+
+/* The list's cursor a row down (Down): `wrap` takes it from the last row to the first. */
+static void _listRowDown(int wrap)
+{
+    if (_subMenuRowCount <= (10 - _subMenuRowInfo)) {
+
+        if (_selectedRow == (_subMenuRowCount - 1)) {
+            _selectedRow = 0;
+        } else {
+            ++_selectedRow;
+        }
+
+    } else if (_subMenuPage == (_subMenuRowCount + (_subMenuRowInfo - 10))) {
+
+        if (_selectedRow == (9 - _subMenuRowInfo)) {
+
+            if (wrap) {
+                _selectedRow = 0;
+                _subMenuPage = 0;
+            }
+
+        } else {
+            ++_selectedRow;
+        }
+
+    } else if (_selectedRow == (8 - _subMenuRowInfo)) {
+        ++_subMenuPage;
+    } else {
+        ++_selectedRow;
+    }
+}
+
+#ifdef ROOD_PC
+int pc_mainMenu_pageTarget(int row, int count)
+{
+    int dir = 0;
+    int to;
+
+    if ((vs_main_buttonsState & (PADL1 | PADR1)) == (PADL1 | PADR1)) {
+        return row;
+    }
+    if (vs_main_buttonRepeat & PADR1) {
+        ++dir;
+    }
+    if (vs_main_buttonRepeat & PADL1) {
+        --dir;
+    }
+    to = pc_list_page_target(row, count, dir);
+    if ((to == row) && (dir != 0) && (pc_list_page_step > 0) && (vs_main_buttonsPressed.all & (PADL1 | PADR1))) {
+        vs_battle_playInvalidSfx(); /* at the list's end: as the game's own L1 / R1 paging that changes nothing */
+    }
+    return to;
+}
+#endif
+
 void vs_mainMenu_renderItemsList(void)
 {
     static char cursorAnimStep = 0;
@@ -1170,62 +1260,24 @@ void vs_mainMenu_renderItemsList(void)
             }
 
             if (vs_main_buttonRepeat & PADLup) {
-
-                if (_subMenuRowCount <= (10 - _subMenuRowInfo)) {
-
-                    if (_selectedRow == 0) {
-                        _selectedRow = _subMenuRowCount - 1;
-                    } else {
-                        --_selectedRow;
-                    }
-
-                } else if (_subMenuPage == 0) {
-
-                    if (_selectedRow == 0) {
-                        if (vs_main_buttonsPressed.all & PADLup) {
-                            _selectedRow = 9 - _subMenuRowInfo;
-                            _subMenuPage = _subMenuRowInfo + (_subMenuRowCount - 10);
-                        }
-                    } else {
-                        --_selectedRow;
-                    }
-
-                } else if (_selectedRow == 1) {
-                    --_subMenuPage;
-                } else {
-                    --_selectedRow;
-                }
+                _listRowUp(vs_main_buttonsPressed.all & PADLup);
             }
 
             if (vs_main_buttonRepeat & PADLdown) {
+                _listRowDown(vs_main_buttonsPressed.all & PADLdown);
+            }
+#ifdef ROOD_PC
+            if (!_shoulderList) {
+                int to = pc_mainMenu_pageTarget(_selectedRow + _subMenuPage, _subMenuRowCount);
 
-                if (_subMenuRowCount <= (10 - _subMenuRowInfo)) {
-
-                    if (_selectedRow == (_subMenuRowCount - 1)) {
-                        _selectedRow = 0;
-                    } else {
-                        ++_selectedRow;
-                    }
-
-                } else if (_subMenuPage == (_subMenuRowCount + (_subMenuRowInfo - 10))) {
-
-                    if (_selectedRow == (9 - _subMenuRowInfo)) {
-
-                        if (vs_main_buttonsPressed.all & PADLdown) {
-                            _selectedRow = 0;
-                            _subMenuPage = 0;
-                        }
-
-                    } else {
-                        ++_selectedRow;
-                    }
-
-                } else if (_selectedRow == (8 - _subMenuRowInfo)) {
-                    ++_subMenuPage;
-                } else {
-                    ++_selectedRow;
+                while ((_selectedRow + _subMenuPage) < to) {
+                    _listRowDown(0);
+                }
+                while ((_selectedRow + _subMenuPage) > to) {
+                    _listRowUp(0);
                 }
             }
+#endif
 
             if (absRow != (_selectedRow + _subMenuPage)) {
 
