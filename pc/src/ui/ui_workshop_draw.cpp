@@ -613,7 +613,10 @@ void draw_workshop(const Frame& f, const ui::Theme& t, float top, float dt, bool
         int b0, b1;
         const char* verb;
         for (int i = 0; pc_ws_prompts_get && pc_ws_prompts_get(i, &b0, &b1, &verb); ++i)
-            out.hint(b0, b1, verb, 0); // the plugin reads its own pad: a click on a prompt presses nothing
+            if (b0 == PC_PROMPT_TRIANGLE) // the menu's, never the plugin's
+                out.hint(b0, b1, verb, PC_UI_EXIT);
+            else
+                out.pad_hint(b0, b1, verb); // a click presses that button for the plugin
         out.hint(PC_PROMPT_TRIANGLE, -1, "Exit menu", PC_UI_EXIT);
         out.crumb = crumb + NEXT + LABELS[PC_UI_WSA_COMBINE];
         for (int i = 0; pc_ws_crumb_get && pc_ws_crumb_get(i); ++i)

@@ -695,6 +695,32 @@ def screen_session(look, card, out, env, rec, original, check):
             g.wait_presents(2)
             got = fixture(g, "rood.game.workshop_screen.frame().prompts")
             check(got == 2, f"screen_prompts (modern): the two plugin prompts reach the footer ({got})")
+            # a click on a prompt is its button's press, once; of two buttons the icon clicked, the text the second
+            edges = ("(function() local n = 0 for _, v in pairs(presses) do n = n + v end "
+                     "return (presses.l2 or 0) .. ',' .. (presses.r2 or 0) .. ',' .. n end)()")
+            hints = {(h[0], h[1]): h[2:] for h in s.ui()["layout"]["hints"]}
+            check((0, 1) in hints and (5, -1) in hints, f"prompt_clicks (modern): the footer has both prompts ({hints})")
+            x0, split, x1, hy = hints[(0, 1)]
+            for where, x, want in (("the L2 icon", x0 + 2, "1,0,1"), ("the R2 icon", split + 4, "1,1,2"), ("the text", x1 - 4, "1,2,3")):
+                g.call("ui_menu", pointer={"x": x, "y": hy, "click": True})
+                g.run(4)
+                g.wait_presents(2)
+                g.run(4)
+                got = fixture(g, edges)
+                check(got == want and mode() == "plugin", f"prompt_clicks (modern): {where}: l2, r2, all edges {got}, want {want}")
+            # the Items strip's L2 / R2 icons are gone while the pair is the plugin's: a click there presses nothing
+            f = s.ui()["layout"]
+            edge = f["w"] - float(fixture(g, "theme.sizes.margin_x"))
+            for x in (edge - 8, edge - 34):
+                g.call("ui_menu", pointer={"x": x, "y": top - 31, "click": True})
+                g.run(4)
+                g.wait_presents(2)
+                g.run(4)
+            got = fixture(g, edges)
+            check(got == "1,2,3" and mode() == "plugin" and s.ui().get("items", {}).get("category") == "workshop",
+                  f"strip_icons_off (modern): no press, no category change ({got}, {mode()})")
+            g.call("ui_menu", pointer={"x": -1, "y": -1})
+            fixture(g, "presses = {}")
             fixture(g, "many_now = true")  # five three-element prompts and three crumb parts: the Lua stack stays bounded
             g.run(4)
             g.wait_presents(2)

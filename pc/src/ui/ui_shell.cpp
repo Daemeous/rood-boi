@@ -2114,7 +2114,7 @@ bool ab_click_zone(int kind, int index)
 // it did.
 bool it_click_zone(int kind, int index)
 {
-    if (kind >= PC_UI_MOUSE_WS_ROW && kind <= PC_UI_MOUSE_WS_CONFIRM) // the Workshop's: a click that does it all
+    if (kind >= PC_UI_MOUSE_WS_ROW && kind <= PC_UI_MOUSE_WS_PAD) // the Workshop's: a click that does it all
         return on_items() && s.it.ws && pc_ui_ws_mouse_click(kind, index);
     if (kind != PC_UI_MOUSE_ITEM || !on_items() || s.it.ws || s.it.mode == PC_UI_IT_LIST || s.it.mode == PC_UI_IT_DETAILS
         || s.it.mode == PC_UI_IT_MOVE || index < 0 || index >= it_rows(it_category()))
@@ -2591,7 +2591,7 @@ extern "C" void pc_ui_shell_json(char* out, unsigned size)
     j += container;
     ui::theme_json(j); // the colours shown (menu tint), every screen
     {
-        char layout[512] = "null"; // (no drawing linked: ui_shell_probe)
+        char layout[1024] = "null"; // (no drawing linked: ui_shell_probe)
         if (pc_ui_draw_layout_json)
             pc_ui_draw_layout_json(layout, sizeof layout);
         j += ",\"layout\":";

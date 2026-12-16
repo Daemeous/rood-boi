@@ -111,6 +111,7 @@ struct Hint {
     int b0, b1; // PC_PROMPT_*, b1 -1 for none
     const char* verb; // "": an icon only, grouped with the hint after it
     unsigned bits;
+    bool pad = false; // a plugin's prompt: the click is its button (PC_UI_MOUSE_WS_PAD), of two the icon clicked (the verb: b1)
 };
 struct ScreenOut {
     Hint hints[6];
@@ -123,6 +124,11 @@ struct ScreenOut {
     {
         if (hint_count < 6)
             hints[hint_count++] = {b0, b1, verb, bits};
+    }
+    void pad_hint(int b0, int b1, const char* verb)
+    {
+        if (hint_count < 6)
+            hints[hint_count++] = {b0, b1, verb, 0, true};
     }
 };
 
