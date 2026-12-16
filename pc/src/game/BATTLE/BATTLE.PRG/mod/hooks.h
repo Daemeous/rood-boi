@@ -40,6 +40,7 @@ unsigned int vs_mod_targetStatus(int actor);
 int vs_mod_aiObjectFallback(int actor, int object);
 void* vs_mod_aiCells(int actor, void* cells);
 int vs_mod_aiFollow(int actor, void* state);
+int vs_mod_aiPassesActor(int actor, int other);
 int vs_mod_animSlot(void* actor, int id);
 int vs_mod_animSet(int slot, int category);
 

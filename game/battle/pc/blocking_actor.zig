@@ -55,6 +55,8 @@ pub fn blockingActor(state: *ai.vs_battle_aiState, dir: c_int) callconv(.c) c_in
     while (node) |n| : (node = @ptrCast(n.next)) {
         const id = n.id;
         if (id == state.id) continue;
+        // Merlose slips past Ashley when he has her pinned (mod/hooks.h)
+        if (comptime @hasDecl(c, "vs_mod_aiPassesActor")) if (c.vs_mod_aiPassesActor(state.id, id) != 0) continue;
         const model = words.body(psx.at(v.g.vs_actors_actorRecords(), id).*.?);
         const other: ?*align(4) ai.vs_battle_aiState = @ptrCast(@alignCast(pad.aiState(id)));
         var position: c_uint = undefined;
