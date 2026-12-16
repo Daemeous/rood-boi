@@ -535,21 +535,50 @@ in a soft ellipse around each of them while it hides them, the rest of the wall 
   a smooth radial falloff (`occlusion_softness`), the rest discarded. Room lists and props fade,
   semi-transparent texels too except additive light (blend B + F, B + F/4); characters
   (`pc_occlusion_character`) and effects never do.
-- **Why a dither, not alpha**: the native passes write a G-buffer that is lit afterwards, and room surfaces
-  resolve in the PS1's ordering-table order. A discarded pixel shows what is behind it with its own exact
-  depth, normal and lighting. True alpha would need a second, forward-lit translucent pass and would break the
-  depth that lighting, haze and the DoF read. The dither is fixed to the screen's pixels at the internal
-  resolution (8 x 8 Bayer, or interleaved gradient noise with `occlusion_dither 1`) and the same every frame.
-  The ray-traced scene and shadow maps keep every surface.
+- **Two looks** (`occlusion_style`, Graphics "See-through look"; default `dither`):
+  - **Dither**: the native passes write a G-buffer that is lit afterwards, and room surfaces resolve in the
+    PS1's ordering-table order. A discarded pixel shows what is behind it with its own exact depth, normal and
+    lighting. The dither is fixed to the screen's pixels at the internal resolution (8 x 8 Bayer, or
+    interleaved gradient noise with `occlusion_dither 1`) and the same every frame. Its controls: the cell one
+    threshold covers (`occlusion_dither_scale`, internal pixels), the share it leaves out times
+    `occlusion_dither_density`, and `occlusion_dither_animate` (every threshold steps on by the golden ratio
+    each game frame, so over frames a pixel's share is the cover).
+  - **Soft** (Vulkan; OpenGL draws the dither): real alpha, blended the way the renderer already blends the
+    PS1's own semi-transparent polygons: into the colour target (and the albedo, so the dynamic light splits
+    the same way), lit afterwards as the surface beneath, at the draw's own place in the ordering table. Two
+    G-buffer layers lit separately would need a second lighting of everything; this needs none, and its order
+    is the PS1's by construction: whichever of the two is drawn second blends over the first. The room is
+    always drawn before any character, so it stays solid and **the subject's hidden pixels blend over it**:
+    its real colour at the fade's share (`1 - occlusion_visibility`, behind the room's own surfaces only: the
+    room list's `room_only` depth, so a character in front never turns see-through) and its tint at the
+    silhouette's strength over that, both times the ellipse's falloff (`occlusion_softness`). **A prop drawn
+    after a subject** (render.c `occlusion_drawn`: the subjects whose meshes a list of this picture holds)
+    blends over it with the kept share as alpha; one drawn before stays solid. Each object list with subjects
+    adds two passes (`vk_draw_soft`) after its own: the blending fragments' depth alone into
+    `vk_hw.soft_depth` (the nearest per pixel), then the same fragments where that depth is theirs, blended
+    (`vk_native_soft`: colour and albedo by the source alpha; the mask bit, normal, shade, material and depth
+    kept), so a pixel blends once however many of the subject's polygons lie behind the wall there. Hidden is
+    tested against the surfaces before the list and after its own pass, so what the list itself drew (his
+    chest in front of his back) is never seen through. What is drawn later (the room's translucent polygons,
+    effects, nearer lists) blends over or covers the blend as it would the surface beneath; the depth that
+    lighting, haze and the depth of field read is the room's. What lies behind the room's surface other than
+    the subjects (the floor behind a pillar) is not shown: drawn in the same list before the occluder, it
+    would need that second lit layer.
+  - The ray-traced scene and shadow maps keep every surface in both.
 - **Silhouettes** (the mode `fade_silhouette` or `silhouette`; `pc_occlusion_names`): in the PS1-ordered object
   lists a subject's own fragments hidden by a surface drawn before them (by more than 8 units) are drawn,
-  unlit, in a dither of `occlusion_silhouette_*` in the subject's tint at the surface's depth. Default mode
-  `fade`.
+  unlit, in a dither of `occlusion_silhouette_*` in the subject's tint at the surface's depth (soft: blended as
+  above). `occlusion_silhouette_brightness` scales both tints. Default mode `fade`.
+- **Other dithered cuts stay dithered**: the smart walls' fade and ghosts (`render_instance.cut`, 4 x 4 Bayer)
+  and the editor's cutaway are a room drawn over the room behind it in the same list, the case the soft look
+  cannot blend without a second lit layer; the smart walls' fade lasts 4 to 7 game frames.
 - **Off**: during event scripts (`occlusion_cutscenes` 0) and with the editor's free camera. `gameplay_walls`
   stays its own option (default `original`).
 
-`occlusion_smoke.py` checks it. Tuning: the developer overlay's Graphics tab has an "Occlusion (see-through
-walls)" header with every key; the player's Graphics page has See-through walls, amount, size and softness.
+`occlusion_smoke.py` and `occlusion_soft_smoke.py` check it. Tuning: the developer overlay's Graphics tab has an
+"Occlusion (see-through walls)" header with every key; RPC `occlusion` and `graphics` take every key; the
+player's Graphics page has See-through walls, amount, size, softness, the look, the silhouettes' strength,
+brightness and colours, and the dither's size, density and animation.
 
 ## Animation in-betweens
 

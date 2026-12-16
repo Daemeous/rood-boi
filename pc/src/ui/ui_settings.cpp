@@ -191,6 +191,33 @@ Row choice(const char* id, const char* label, const char* help, int* var, const 
     r.ivar = var, r.names = names, r.count = count;
     return r;
 }
+// A silhouette's colour (occlusion.h tints, 0..1 each): a few presets, Custom when the settings file or the developer
+// panel set another (shown; choosing it changes nothing).
+const char* const SILHOUETTE_COLOURS[] = {"Cool", "Rust", "Pale", "Gold", "Green", "Violet", "Custom"};
+const float SILHOUETTE_RGB[6][3] = {{0.42f, 0.50f, 0.60f}, {0.58f, 0.26f, 0.22f}, {0.80f, 0.84f, 0.90f},
+    {0.85f, 0.68f, 0.32f}, {0.36f, 0.72f, 0.44f}, {0.62f, 0.42f, 0.86f}};
+Row silhouette_colour(const char* id, const char* label, const char* help, float* tint)
+{
+    Row r = base(id, label, help, PC_UI_SET_CHOICE);
+    r.fvar = tint, r.names = SILHOUETTE_COLOURS, r.count = 7;
+    r.get = [](const Row& row) {
+        for (int i = 0; i < 6; i++)
+            if (std::fabs(row.fvar[0] - SILHOUETTE_RGB[i][0]) < 1e-3f && std::fabs(row.fvar[1] - SILHOUETTE_RGB[i][1]) < 1e-3f
+                && std::fabs(row.fvar[2] - SILHOUETTE_RGB[i][2]) < 1e-3f)
+                return i;
+        return 6;
+    };
+    r.set = [](const Row& row, int i) {
+        if (i >= 0 && i < 6)
+            for (int k = 0; k < 3; k++)
+                row.fvar[k] = SILHOUETTE_RGB[i][k];
+    };
+    r.swatch = [](const Row& row, unsigned char* rgb) {
+        for (int k = 0; k < 3; k++)
+            rgb[k] = (unsigned char)std::lround(std::fmin(std::fmax(row.fvar[k], 0.0f), 1.0f) * 255.0f);
+    };
+    return r;
+}
 // A lighting quality key: read from its variable, written with pc_lighting_set.
 Row lighting(const char* id, const char* label, const char* help, int* var, const char* const* names,
     const char* const* values, int count)
@@ -413,7 +440,7 @@ void build()
         static const char* const occlusion[] = {"Off", "Fade", "Fade + silhouettes", "Silhouettes"};
         g.push_back(choice("occlusion", "See-through walls",
             "Walls and props between the camera and Ashley (in battle also his target and the enemies near him) fade "
-            "in a soft circle around her while they hide her. Silhouettes: what still hides a character shows its "
+            "in a soft circle around him while they hide him. Silhouettes: what still hides a character shows its "
             "shape faintly. Off: as the PS1 drew them. To preview it here, stand behind something first.",
             &pc_occlusion, occlusion, 4)
                         .grey(need_hw));
@@ -423,6 +450,33 @@ void build()
             return pc_occlusion == PC_OCCLUSION_FADE || pc_occlusion == PC_OCCLUSION_FADE_SILHOUETTE ? nullptr
                                                                                                       : "Needs See-through walls to fade";
         };
+        // the circle shapes the fade, and in the Soft look the silhouettes too
+        auto shaped = [](const Row& r) -> const char* {
+            if (const char* why = need_hw(r))
+                return why;
+            bool fade = pc_occlusion == PC_OCCLUSION_FADE || pc_occlusion == PC_OCCLUSION_FADE_SILHOUETTE;
+            bool soft_silhouette = pc_occlusion_style == PC_OCCLUSION_SOFT && pc_occlusion == PC_OCCLUSION_SILHOUETTE;
+            return fade || soft_silhouette ? nullptr : "Needs See-through walls to fade";
+        };
+        auto occluding = [](const Row& r) -> const char* {
+            if (const char* why = need_hw(r))
+                return why;
+            return pc_occlusion != PC_OCCLUSION_OFF ? nullptr : "Needs See-through walls";
+        };
+        auto silhouettes = [](const Row& r) -> const char* {
+            if (const char* why = need_hw(r))
+                return why;
+            return pc_occlusion == PC_OCCLUSION_SILHOUETTE || pc_occlusion == PC_OCCLUSION_FADE_SILHOUETTE
+                ? nullptr
+                : "Needs See-through walls with silhouettes";
+        };
+        auto dithers = [](const Row& r) -> const char* {
+            if (const char* why = need_hw(r))
+                return why;
+            if (pc_occlusion == PC_OCCLUSION_OFF)
+                return "Needs See-through walls";
+            return pc_occlusion_style == PC_OCCLUSION_DITHER ? nullptr : "Needs the Dither look";
+        };
         g.push_back(fslider("occlusion_visibility", "See-through amount",
             "How much of a faded wall stays at the circle's middle. Lower: you see more of what it hides.",
             &pc_occlusion_visibility, 0, 0.9f, 0.05f, "%.2f")
@@ -430,11 +484,43 @@ void build()
         g.push_back(fslider("occlusion_radius", "See-through size",
             "How wide the see-through circle is around Ashley (world units at him; larger enemies get larger ones).",
             &pc_occlusion_radius, 32, 320, 8, "%.0f")
-                        .grey(fades));
+                        .grey(shaped));
         g.push_back(fslider("occlusion_softness", "See-through softness",
-            "How gradually the circle's edge turns back to solid wall. Low: a crisp edge; high: a long soft one.",
+            "How gradually the circle's edge turns back to solid wall (in the Soft look, also how a silhouette fades "
+            "toward it). Low: a crisp edge; high: a long soft one.",
             &pc_occlusion_softness, 0.05f, 1, 0.05f, "%.2f")
-                        .grey(fades));
+                        .grey(shaped));
+        static const char* const looks[] = {"Dither", "Soft"};
+        g.push_back(choice("occlusion_style", "See-through look",
+            "Dither: a fine screen-door pattern leaves part of the wall out. Soft: real see-through, smooth to the "
+            "circle's edge: what the wall hides blends over it, in the game's own order.",
+            &pc_occlusion_style, looks, 2)
+                        .grey(occluding));
+        g.push_back(fslider("occlusion_silhouette_ashley", "Silhouette strength",
+            "How strongly Ashley's silhouette shows through what hides him.", &pc_occlusion_silhouette_ashley, 0, 1,
+            0.05f, "%.2f")
+                        .grey(silhouettes));
+        g.push_back(fslider("occlusion_silhouette_brightness", "Silhouette brightness",
+            "The silhouettes' colours brighter or darker.", &pc_occlusion_silhouette_brightness, 0.25f, 3, 0.05f,
+            "%.2f")
+                        .grey(silhouettes));
+        g.push_back(silhouette_colour("occlusion_tint_ashley", "Silhouette colour", "Ashley's silhouette's colour.",
+            pc_occlusion_tint_ashley)
+                        .grey(silhouettes));
+        g.push_back(silhouette_colour("occlusion_tint_enemy", "Enemy silhouette",
+            "The colour of the silhouettes of enemies hidden in battle.", pc_occlusion_tint_enemy)
+                        .grey(silhouettes));
+        g.push_back(fslider("occlusion_dither_scale", "Dither size",
+            "How large the dither's dots are (internal pixels). 1 is the finest.", &pc_occlusion_dither_scale, 1, 8, 1,
+            "%.0f px")
+                        .grey(dithers));
+        g.push_back(fslider("occlusion_dither_density", "Dither density",
+            "How much of the wall the dither leaves out (and of a silhouette it fills), times this.",
+            &pc_occlusion_dither_density, 0, 2, 0.05f, "%.2f")
+                        .grey(dithers));
+        g.push_back(toggle("occlusion_dither_animate", "Animated dither",
+            "The dither moves every frame instead of staying fixed on the screen.", &pc_occlusion_dither_animate)
+                        .grey(dithers));
     }
     // Every Graphics row changes the 3D picture: the Option screens offer a preview of it.
     for (Row& r : g)

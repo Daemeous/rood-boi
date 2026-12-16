@@ -61,6 +61,10 @@ layout(std140, binding = 0) uniform Draw {
     int composite_mode;
     float add_gain;
     float half_alpha, sub_strength;
+    vec4 occl_style; // 656: occlusion's look (x: 0 dither, 1 soft), the dither's cell in pixels (y), density (z), animated offset (w)
+    // 672: the soft look's passes (vk_render.inc vk_draw_soft): x 0 none, 1 the depth of the list's blended fragments, 2 their
+    // blend; y the subjects drawn so far in this picture (bits); z the room's own depth (room_only) is bound
+    ivec4 occl_soft;
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset
 // the game's effect writes this frame (offset.xy), its window (base u, v,

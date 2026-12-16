@@ -167,7 +167,8 @@ static int make_targets(int scale_x, int scale_y)
         || !vk_image_create(&vk_hw.room_depth, vk_hw.width, vk_hw.height, vk.depth_format, depth)
         || !vk_image_create(&vk_hw.before, vk_hw.width, vk_hw.height, vk.depth_format, depth)
         || !vk_image_create(&vk_hw.room_key, vk_hw.width, vk_hw.height, vk.depth_format, depth)
-        || !vk_image_create(&vk_hw.room_only, vk_hw.width, vk_hw.height, vk.depth_format, depth))
+        || !vk_image_create(&vk_hw.room_only, vk_hw.width, vk_hw.height, vk.depth_format, depth)
+        || !vk_image_create(&vk_hw.soft_depth, vk_hw.width, vk_hw.height, vk.depth_format, depth))
         return 0;
     make_attachments(&live_attachments, &vk_hw.live, &vk_hw.live.depth);
     make_attachments(&replay_attachments, &vk_hw.replay, &vk_hw.replay.depth);
@@ -230,6 +231,17 @@ const vk_image* vk_hw_depth(unsigned token)
         return vk_hw.ms_samples ? &vk_hw.ms_room_only : NULL;
     }
     return NULL;
+}
+const vk_attachments* vk_hw_soft_attachments(unsigned object_token)
+{
+    static vk_attachments a;
+    const vk_attachments* o = vk_hw_attachments(object_token);
+    const vk_image* d = vk_hw_token_samples(object_token) > 1 ? &vk_hw.ms_soft : &vk_hw.soft_depth;
+    if (!o || !d->view)
+        return NULL;
+    a = *o;
+    a.depth = d->view;
+    return &a;
 }
 static const vk_target* target_of(unsigned token)
 {
@@ -401,6 +413,7 @@ static void destroy_targets(void)
     vk_image_destroy_later(&vk_hw.before);
     vk_image_destroy_later(&vk_hw.room_key);
     vk_image_destroy_later(&vk_hw.room_only);
+    vk_image_destroy_later(&vk_hw.soft_depth);
 }
 /* If allocation fails, cap both axes one step lower and retry. Only a
  * complete set of attachments is published. */
@@ -1760,6 +1773,7 @@ static void ms_destroy(void)
     vk_image_destroy_later(&vk_hw.ms_before);
     vk_image_destroy_later(&vk_hw.ms_room_key);
     vk_image_destroy_later(&vk_hw.ms_room_only);
+    vk_image_destroy_later(&vk_hw.ms_soft);
     vk_hw.ms_samples = vk_hw.ms_width = vk_hw.ms_height = 0;
 }
 /* The packet pipelines at `samples`, and load/resolve: made once per count and kept. A pipeline is never
@@ -1939,7 +1953,8 @@ int pc_vk_hw_ms_make(int samples, int width, int height)
         || !vk_image_create_ms(&vk_hw.ms_room, width, height, vk.depth_format, depth, samples)
         || !vk_image_create_ms(&vk_hw.ms_before, width, height, vk.depth_format, depth, samples)
         || !vk_image_create_ms(&vk_hw.ms_room_key, width, height, vk.depth_format, depth, samples)
-        || !vk_image_create_ms(&vk_hw.ms_room_only, width, height, vk.depth_format, depth, samples)) {
+        || !vk_image_create_ms(&vk_hw.ms_room_only, width, height, vk.depth_format, depth, samples)
+        || !vk_image_create_ms(&vk_hw.ms_soft, width, height, vk.depth_format, depth, samples)) {
         fprintf(stderr, "[vk] no %dx MSAA images (%d x %d)\n", samples, width, height);
         ms_destroy();
         return 0;

@@ -25,6 +25,9 @@ typedef struct {
     /* The room list's order key (bucket << 10 | sequence) and its own depth
      * (VK_TOKEN_ROOM_KEY, VK_TOKEN_ROOM_ONLY: pc_native_actor_window). */
     vk_image room_key, room_only;
+    /* Occlusion's soft look (vk_render.inc vk_draw_soft): the nearest of an object list's blended fragments, so each
+     * pixel blends once. */
+    vk_image soft_depth;
     vk_image vram; /* native VRAM, R16_UINT, 1024 x 512 at the top left. The texture resources (T5-7b, tex_provider.h; pc/docs/plans/2026-11-17-vram.md) lie below it in the same
                       image, so every shader that samples VRAM (the packet and native paths, the path tracer, the probes, the fog and particle lights) reads them through the
                       binding it already has: the decoded pages (VK_TEX_PAGES_Y: an atlas of 256 x 256 physical layers, 12 across; layer l at (l % 12 * 256, l / 12 * 256); the table's first row names a logical page's layer), the
@@ -42,7 +45,7 @@ typedef struct {
      * target's colours, G-buffer and depth and of the native surfaces' depth,
      * covering the target from (0, 0) over ms_width x ms_height. */
     vk_target ms;
-    vk_image ms_room, ms_before, ms_room_key, ms_room_only;
+    vk_image ms_room, ms_before, ms_room_key, ms_room_only, ms_soft;
     int ms_samples, ms_width, ms_height;
 } vk_hw_state;
 extern vk_hw_state vk_hw;
@@ -87,6 +90,9 @@ void vk_hw_linear_cover(const int* rect);
 
 /* The attachments a token names (live, replay, object, object replay). */
 const vk_attachments* vk_hw_attachments(unsigned token);
+/* An object token's colours and G-buffer with the soft look's own depth (vk_hw.soft_depth or its multisampled twin);
+ * NULL when there are none. */
+const vk_attachments* vk_hw_soft_attachments(unsigned object_token);
 /* The depth image a token names (live, replay, room depth, before); NULL
  * for 0. */
 const vk_image* vk_hw_depth(unsigned token);

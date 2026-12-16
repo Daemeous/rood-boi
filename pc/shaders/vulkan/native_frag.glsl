@@ -107,14 +107,25 @@ float bayer4(ivec2 q) {
     int a = (q.x ^ q.y) & 3, b = q.y & 3;
     return float(((a & 1) << 3) | ((b & 1) << 2) | ((a >> 1) << 1) | (b >> 1)) / 16.0 + 1.0 / 32.0;
 }
-// Occlusion's dither (fixed to the screen's pixels, the same every frame):
-// 8 x 8 Bayer, or interleaved gradient noise (render.c the same).
+// Occlusion's dither (fixed to the screen's pixels, the same every frame
+// unless animated): 8 x 8 Bayer, or interleaved gradient noise, in cells of
+// occl_style.y pixels (render.c the same).
 float bayer8(ivec2 q) {
     int a = (q.x ^ q.y) & 7, b = q.y & 7;
     return float(((a & 1) << 5) | ((b & 1) << 4) | ((a & 2) << 2) | ((b & 2) << 1) | ((a & 4) >> 1) | ((b & 4) >> 2)) / 64.0 + 1.0 / 128.0;
 }
 float occl_threshold(ivec2 q) {
-    return u.occl_params.w > 0.5 ? fract(52.9829189 * fract(dot(vec2(q) + 0.5, vec2(0.06711056, 0.00583715)))) : bayer8(q);
+    if (u.occl_style.y > 1.0) q = ivec2(floor(vec2(q) / u.occl_style.y));
+    float t = u.occl_params.w > 0.5 ? fract(52.9829189 * fract(dot(vec2(q) + 0.5, vec2(0.06711056, 0.00583715)))) : bayer8(q);
+    return u.occl_style.w > 0.0 ? fract(t + u.occl_style.w) : t;
+}
+// The dither's density: the share a fade leaves out (1 - cover) times occl_style.z.
+float occl_dense(float cover) { return u.occl_style.z == 1.0 ? cover : clamp(1.0 - (1.0 - cover) * u.occl_style.z, 0.0, 1.0); }
+// A subject's ellipse at this pixel: 1 inside, falling to 0 at its rim over occl_params.y of the radius.
+float occl_falloff(int i) {
+    vec4 s = u.occl_subject[i];
+    vec2 d = (v_view.xy / v_view.z - s.xy / s.z) * s.z / max(u.occl_shape[i].xy, vec2(1.0));
+    return 1.0 - smoothstep(1.0 - u.occl_params.y, 1.0, length(d));
 }
 // Materials by object (pc/src/emissive.cpp variants, pc/docs/Materials.md): a polygon of an object that has its own
 // entry carries a variant (v_state.x >> 8). Rows 0-127 of the variant map hold 8-byte records (variant * 8: the box's
@@ -200,13 +211,18 @@ void render() {
     // at the centre, more toward the rim, all beyond it.
     // Semi-transparent texels (a save point's light, glass) hide nothing:
     // never faded (decided below, once the texel is known).
+    // The soft look (occl_style.x): real alpha, in the PS1's order. The room is drawn before any subject: it stays
+    // solid, and the subject's hidden pixels blend over it (below). A prop drawn after a subject (occl_soft.y) blends
+    // over it with alpha occl_cover, in vk_draw_soft's passes (left out of the list's own).
+    bool occl_soft_look = u.occl_style.x > 0.5;
     float occl_cover = 1.0;
-    if (u.occl_params.z > 0.0 && u.occl_instance.x == 0.0 && v_view.z > 1.0) {
+    if (u.occl_params.z > 0.0 && u.occl_instance.x == 0.0 && v_view.z > 1.0 && (!occl_soft_look || u.objects != 0)) {
         vec2 sp = v_view.xy / v_view.z;
         float fade = 0.0;
         for (int i = 0; i < 4; i++) {
             vec4 s = u.occl_subject[i];
             if (s.w <= 0.0 || v_view.z > s.z - u.occl_shape[i].z * 0.5) continue;
+            if (occl_soft_look && ((u.occl_soft.y >> i) & 1) == 0) continue;
             // In front: its plane separates the eye from the subject, or it
             // stands above the subject's feet (not the floor under it): a
             // pillar's narrow side seen edge on, a blade, the cap on a post.
@@ -215,11 +231,35 @@ void render() {
             fade = max(fade, (1.0 - smoothstep(1.0 - u.occl_params.y, 1.0, length(d))) * s.w);
         }
         occl_cover = 1.0 - fade * (1.0 - u.occl_params.x);
+        if (!occl_soft_look) occl_cover = occl_dense(occl_cover);
     }
     float depth = clamp(v_z / 65536.0, 0.0, 1.0);
     // Objects and other room blocks are painted after the room surfaces they
     // lie on (nearer buckets): tested as if room_slack nearer.
     float tested = u.layer_slack != 0 ? max(depth * (1.0 - u.room_slack.x) - u.room_slack.y / 65536.0, 0.0) : depth;
+    // vk_draw_soft's passes: which fragments blend, and how much. A subject's (occl_instance.w: its index + 1): hidden
+    // by a surface drawn before its list (by more than 8 units) where the list drew nothing of its own (the surfaces
+    // after its pass, surface_depth, are still those before, surface_before); a prop's: faded (occl_cover < 1) and in
+    // front of what is there now. Alpha: a subject's real colour at the fade's share (behind the room's own surfaces,
+    // as the dither would show it), its tint at the silhouette's strength over that; a prop's colour at occl_cover.
+    float soft_fade = 0.0, soft_tint = 0.0;
+    if (u.occl_soft.x != 0) {
+        ivec2 q = ivec2(gl_FragCoord.xy);
+        float before = texelFetch(surface_before, q, 0).r, after = texelFetch(surface_depth, q, 0).r;
+        int i = int(u.occl_instance.w) - 1;
+        if (i >= 0) {
+            if (!(depth > before && v_z >= before * 65536.0 + 8.0 && after == before)) discard;
+            float rim = smoothstep(0.25, 0.9, 1.0 - abs(dot(normalize(v_normal), normalize(-v_view))));
+            float ellipse = v_view.z > 1.0 ? occl_falloff(i) : 0.0;
+            soft_tint = clamp(u.occl_instance.y * mix(1.0, rim, u.occl_instance.z) * ellipse, 0.0, 1.0);
+            bool room_own = u.occl_soft.z == 0 || before == texelFetch(room_only, q, 0).r;
+            if (room_own)
+                soft_fade = clamp(u.occl_subject[i].w * ellipse * (1.0 - u.occl_params.x), 0.0, 1.0);
+            if (soft_tint <= 0.002 && soft_fade <= 0.002) discard;
+        } else if (u.occl_instance.x != 0.0 || occl_cover >= 1.0 || depth >= after) {
+            discard;
+        }
+    }
     // PS1 order within a model: hidden only by what was drawn before the
     // model (the room, other models); its own polygons paint over each other.
     // Occlusion's silhouettes: a subject's own pixels hidden by a surface drawn
@@ -241,9 +281,10 @@ void render() {
             && v_z <= before * 65536.0 + u.actor_window.x && before == texelFetch(room_only, q, 0).r
             && v_order < (uint(texelFetch(room_key, q, 0).r * 16777215.0 + 0.5) >> 10);
         if (tested > before && !ordered) {
-            if (u.occl_instance.y <= 0.0 || u.depth_pass != 0 || v_z < before * 65536.0 + 8.0) discard;
+            if (u.occl_instance.y <= 0.0 || u.depth_pass != 0 || v_z < before * 65536.0 + 8.0 || occl_soft_look) discard;
             float rim = smoothstep(0.25, 0.9, 1.0 - abs(dot(normalize(v_normal), normalize(-v_view))));
             float cover = u.occl_instance.y * mix(1.0, rim, u.occl_instance.z);
+            if (u.occl_style.z != 1.0) cover = clamp(cover * u.occl_style.z, 0.0, 1.0);
             if (cover < occl_threshold(ivec2(gl_FragCoord.xy) + ivec2(3, 5))) discard;
             silhouette = true;
             silhouette_depth = before;
@@ -349,8 +390,16 @@ void render() {
     // Additive light (B + F, B + F/4: a save point's glow) hides nothing:
     // never faded; other semi-transparent texels hide what is behind them.
     uint occl_blend = (tpage >> 5) & 3u;
-    if (occl_cover < 1.0 && !(semi && (occl_blend == 1u || occl_blend == 3u))
-        && occl_cover < occl_threshold(ivec2(gl_FragCoord.xy))) discard;
+    bool occl_light = semi && (occl_blend == 1u || occl_blend == 3u);
+    if (occl_soft_look) {
+        // the faded share of a prop is the soft passes' (and additive light stays solid there too)
+        if (occl_cover < 1.0 && !occl_light && u.occl_soft.x == 0) discard;
+        if (u.occl_soft.x != 0 && u.occl_instance.w <= 0.0 && occl_light) discard;
+        if (u.occl_soft.x == 1) { // the soft passes' depth: the nearest fragment that blends
+            gl_FragDepth = depth;
+            return;
+        }
+    } else if (occl_cover < 1.0 && !occl_light && occl_cover < occl_threshold(ivec2(gl_FragCoord.xy))) discard;
     if (silhouette) {
         color = vec4(u.occl_tint.rgb, float(mask));
         normal_out = vec4(0.5, 0.5, 0.0, 0.0); // unlit
@@ -373,6 +422,20 @@ void render() {
     normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : u.surface);
     albedo_out = vec4(albedo, 1.0);
     shade_out = shade;
+    if (u.occl_soft.x == 2) {
+        // the soft blend (vk_native_soft: colour and albedo over what is there by the alpha, the rest kept): lit as the
+        // surface under it, as the PS1's own semi-transparent polygons are
+        float a = u.occl_instance.w > 0.0 ? 1.0 - (1.0 - soft_fade) * (1.0 - soft_tint) : occl_cover;
+        vec3 rgb = color.rgb, base = albedo;
+        if (u.occl_instance.w > 0.0) {
+            rgb = (c * soft_fade * (1.0 - soft_tint) + u.occl_tint.rgb * soft_tint) / max(a, 1e-4);
+            base = (albedo * soft_fade * (1.0 - soft_tint) + u.occl_tint.rgb * soft_tint) / max(a, 1e-4);
+        }
+        color = vec4(rgb, a);
+        albedo_out = vec4(base, a); // (each attachment blends by its own alpha)
+        gl_FragDepth = depth;
+        return;
+    }
     if (tint_flat) { // (as the occlusion silhouette: unlit, nothing glowing)
         normal_out = vec4(0.5, 0.5, 0.0, 0.0);
         albedo_out = vec4(c, 1.0);

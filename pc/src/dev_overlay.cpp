@@ -658,6 +658,15 @@ static void occlusion_panel()
                           "Fade: what stands between the camera and a subject (Ashley; in battle the target,\n"
                           "the action's actors, enemies near her) is dithered away in a soft ellipse around\n"
                           "the subject while it hides it. Silhouettes: a subject's hidden pixels in a faint tint.");
+    static const char* styles[] = { "Dither", "Soft" };
+    ImGui::SetNextItemWidth(160);
+    ImGui::Combo("Look##occl", &pc_occlusion_style, styles, 2);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Settings occlusion_style: dither | soft.\n"
+                          "Dither: a share of the pixels left out (a screen door). Soft: real alpha, blended in\n"
+                          "the PS1's order: a subject's hidden pixels over the wall (its colour at the fade's\n"
+                          "share, its tint at the silhouette's strength, both falling off to the ellipse's rim\n"
+                          "over Softness), a prop drawn after a subject over it. Vulkan (OpenGL keeps the dither).");
     ImGui::SetNextItemWidth(160);
     ImGui::SliderFloat("Visibility kept##occl", &pc_occlusion_visibility, 0, 1, "%.2f");
     ImGui::SetNextItemWidth(160);
@@ -673,6 +682,19 @@ static void occlusion_panel()
     static const char* dithers[] = { "Bayer 8x8", "Noise" };
     ImGui::SetNextItemWidth(160);
     ImGui::Combo("Dither##occl", &pc_occlusion_dither, dithers, 2);
+    ImGui::SetNextItemWidth(160);
+    ImGui::SliderFloat("Dither cell (px)##occl", &pc_occlusion_dither_scale, 1, 16, "%.0f");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("occlusion_dither_scale: internal pixels one threshold of the pattern covers.");
+    ImGui::SetNextItemWidth(160);
+    ImGui::SliderFloat("Dither density##occl", &pc_occlusion_dither_density, 0, 2, "%.2f");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("occlusion_dither_density: the share of pixels a fade leaves out (and a silhouette tints) times this.");
+    bool animate = pc_occlusion_dither_animate != 0;
+    if (ImGui::Checkbox("Animated dither##occl", &animate))
+        pc_occlusion_dither_animate = animate;
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("occlusion_dither_animate: the pattern moves every game frame (off: fixed to the screen).");
     ImGui::TextUnformatted("Subjects:");
     static const char* kinds[] = { "Ashley", "Target", "Action", "Enemies near" };
     for (int k = 0; k < 4; k++) {
@@ -695,6 +717,8 @@ static void occlusion_panel()
     ImGui::SliderFloat("Silhouette enemies##occl", &pc_occlusion_silhouette_enemy, 0, 1, "%.2f");
     ImGui::SetNextItemWidth(160);
     ImGui::SliderFloat("Silhouette rim##occl", &pc_occlusion_silhouette_rim, 0, 1, "%.2f");
+    ImGui::SetNextItemWidth(160);
+    ImGui::SliderFloat("Silhouette brightness##occl", &pc_occlusion_silhouette_brightness, 0, 4, "%.2f");
     ImGui::ColorEdit3("Tint Ashley##occl", pc_occlusion_tint_ashley, ImGuiColorEditFlags_NoInputs);
     ImGui::SameLine();
     ImGui::ColorEdit3("Tint enemies##occl", pc_occlusion_tint_enemy, ImGuiColorEditFlags_NoInputs);

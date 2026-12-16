@@ -2,10 +2,13 @@
  * stands between the camera and the characters that matter (Ashley, and in
  * battle the target, the action's actors and enemies near her) fades in a
  * soft screen-space ellipse around each of them, and what still hides them
- * can show as a faint tinted silhouette. Presentation only: the native
- * passes leave a dithered share of the occluder's pixels out (render.c,
- * native_frag.glsl), so depth, the G-buffer, lighting, GI and shadows stay
- * exact for every pixel drawn and the ray-traced scene keeps every surface. */
+ * can show as a faint tinted silhouette. Presentation only: in the dither
+ * look the native passes leave a share of the occluder's pixels out
+ * (render.c, native_frag.glsl), so depth, the G-buffer, lighting, GI and
+ * shadows stay exact for every pixel drawn; in the soft look what is drawn
+ * second blends over what is there, as the PS1's own semi-transparent
+ * polygons do (vk_render.inc vk_draw_soft). The ray-traced scene keeps
+ * every surface. */
 #ifndef ROOD_OCCLUSION_H
 #define ROOD_OCCLUSION_H
 #ifdef __cplusplus
@@ -23,6 +26,15 @@ extern float pc_occlusion_softness; /* share of the radius the falloff to solid 
 extern float pc_occlusion_ease; /* seconds a fade takes in or out */
 extern float pc_occlusion_hold; /* seconds a subject counts as hidden after it was last seen hidden */
 extern int pc_occlusion_dither; /* 0 Bayer 8 x 8, 1 interleaved gradient noise (both fixed to the screen) */
+/* The look (occlusion_style): the dither (a share of the pixels left out, PC_OCCLUSION_DITHER) or real alpha
+ * (PC_OCCLUSION_SOFT: blended as the PS1's own semi-transparent polygons are, Native_Rendering.md "Soft"). */
+enum { PC_OCCLUSION_DITHER, PC_OCCLUSION_SOFT };
+extern int pc_occlusion_style;
+extern const char* const pc_occlusion_style_names[2]; /* "dither", "soft" */
+extern float pc_occlusion_dither_scale; /* the dither's cell: internal pixels a threshold covers (1: every pixel its own) */
+extern float pc_occlusion_dither_density; /* the share of the pixels a fade or silhouette changes, times this (1: as set) */
+extern int pc_occlusion_dither_animate; /* the pattern moves every game frame (0: fixed to the screen) */
+extern float pc_occlusion_silhouette_brightness; /* the silhouettes' tints times this (both looks) */
 extern int pc_occlusion_subjects; /* bits: 1 Ashley, 2 the battle target, 4 the action's actors, 8 enemies near Ashley */
 extern float pc_occlusion_enemy_range; /* world units from Ashley (subjects bit 8) */
 extern int pc_occlusion_props; /* fade props (object meshes that are no character) too */
@@ -56,7 +68,7 @@ int pc_occlusion_subjects_get(const pc_occlusion_subject** out);
 /* A character mesh near world point p (its root): 1 when it is one (never
  * faded); *subject: the index of the subject it belongs to, -1 none. */
 int pc_occlusion_character(const float p[3], int* subject);
-/* Settings: a key of the settings file (occlusion, occlusion_*) with its
+/* Settings: a key of the settings file (occlusion, occlusion_style, occlusion_*) with its
  * value text (also a JSON value: "fade", 0.35, [0.6, 0.7, 0.8]); returns 1
  * when the key is occlusion's. pc_occlusion_key(i): the keys, NULL past the
  * last. pc_occlusion_json: the settings and this frame's subjects (RPC
@@ -64,6 +76,8 @@ int pc_occlusion_character(const float p[3], int* subject);
 int pc_occlusion_setting(const char* key, const char* value);
 const char* pc_occlusion_key(int index);
 int pc_occlusion_json(char* out, int size);
+/* The settings alone as JSON members ("occlusion":"fade",...; no braces): RPC graphics. */
+int pc_occlusion_json_fields(char* out, int size);
 #ifdef EOF
 void pc_occlusion_settings_write(FILE* f);
 #endif

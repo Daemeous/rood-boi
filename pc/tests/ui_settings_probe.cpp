@@ -83,7 +83,7 @@ static void pages()
     CHECK(!std::strcmp(pc_ui_settings_page_help(C), "The right stick camera and vibration."));
     CHECK(pc_ui_settings_page_depth(B) == 1 && pc_ui_settings_page_depth(C) == 0);
     CHECK(pc_ui_settings_page_title(7) == nullptr);
-    CHECK(pc_ui_settings_rows(G) == 21);
+    CHECK(pc_ui_settings_rows(G) == 29); // with See-through look, the silhouettes (strength, brightness, two colours) and the dither (size, density, animated)
     // Glowing surfaces (emissive): after Sun and sky, a slider 0..2, Off at 0
     CHECK(find(G, "emissive") == find(G, "environment") + 1);
     CHECK(value(G, "emissive") == "1.0");
@@ -106,6 +106,14 @@ static void pages()
     CHECK(value(G, "occlusion_radius") == "96");
     CHECK(find(G, "occlusion_softness") == find(G, "occlusion_radius") + 1);
     CHECK(value(G, "occlusion_softness") == "0.45");
+    // the look (Dither by default) and its controls after them: the silhouettes' strength, brightness and colours,
+    // then the dither's size, density and animation
+    CHECK(find(G, "occlusion_style") == find(G, "occlusion_softness") + 1);
+    CHECK(value(G, "occlusion_style") == "Dither");
+    CHECK(value(G, "occlusion_tint_ashley") == "Cool");
+    CHECK(value(G, "occlusion_tint_enemy") == "Rust");
+    CHECK(find(G, "occlusion_dither_animate") == find(G, "occlusion_style") + 7);
+    CHECK(value(G, "occlusion_dither_scale") == "1 px");
     // Graphics rows offer the Option pages' preview (option_peek.h); Display's only on Brightness
     pc_ui_setting_row pr;
     CHECK(pc_ui_settings_row(G, find(G, "occlusion_radius"), &pr) && pr.preview);

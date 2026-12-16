@@ -571,8 +571,9 @@ suites = ["ps1_address_lint"]
 
 # ---- occlusion in play ----
 [[rule]]
-paths = ["pc/src/occlusion.*", "pc/tests/occlusion_smoke.py"]
-suites = ["occlusion_smoke", "ctest", "tunables_smoke"]
+paths = ["pc/src/occlusion.*", "pc/tests/occlusion_smoke.py", "pc/tests/occlusion_soft_smoke.py",
+         "pc/shaders/vulkan/native_frag.glsl"]
+suites = ["occlusion_smoke", "occlusion_soft_smoke", "ctest", "tunables_smoke"]
 
 [[rule]]
 paths = ["pc/src/game/EFFECT/*", "pc/src/effect_*", "pc/src/gte_value*"]

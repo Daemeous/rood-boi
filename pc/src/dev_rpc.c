@@ -315,6 +315,12 @@
  *                                gameplay_walls_radius, gameplay_walls_fade_out,
  *                                gameplay_walls_fade_in, gameplay_walls_clear
  *                                (smart walls' timing, game frames);
+ *                                every occlusion settings key (occlusion,
+ *                                occlusion_style "dither" / "soft",
+ *                                occlusion_dither_scale, _density,
+ *                                _animate, occlusion_silhouette_brightness,
+ *                                ...; as RPC occlusion, which also has
+ *                                the subjects);
  *                                editor_hide_masks, editor_game_cutaway,
  *                                editor_cutaway, editor_cutaway_radius (the
  *                                free camera's view into rooms); the editor
@@ -603,6 +609,7 @@ extern int pc_gameplay_walls_info(unsigned, float*, int*, int*) __attribute__((w
 extern int pc_occlusion_setting(const char* key, const char* value) __attribute__((weak));
 extern const char* pc_occlusion_key(int index) __attribute__((weak));
 extern int pc_occlusion_json(char* out, int size) __attribute__((weak));
+extern int pc_occlusion_json_fields(char* out, int size) __attribute__((weak));
 extern int pc_scene_triangles(void) __attribute__((weak));
 extern int pc_lights_describe(char*, int) __attribute__((weak));
 extern void pc_lights_suggest(void) __attribute__((weak));
@@ -2706,6 +2713,12 @@ static void handle_method(int fd, const char* request)
                 && window <= 1024)
                 pc_native_actor_window = (float)window;
         }
+        /* Occlusion in play (occlusion.h): its settings keys, as RPC occlusion takes them. */
+        for (int k = 0; params && pc_occlusion_key && pc_occlusion_key(k); k++) {
+            const char* v = member(params, pc_occlusion_key(k));
+            if (v)
+                pc_occlusion_setting(pc_occlusion_key(k), v);
+        }
         /* Smart cutaway walls in gameplay (gameplay_walls.h). */
         if (params && &pc_gameplay_walls) {
             char word[32] = "";
@@ -2915,6 +2928,11 @@ static void handle_method(int fd, const char* request)
                         pc_gameplay_walls_radius, pc_gameplay_walls_fade_out, pc_gameplay_walls_fade_in,
                         pc_gameplay_walls_clear, pc_gameplay_walls_angle)
                 - 1;
+        if (pc_occlusion_json_fields && used < (int)sizeof result - 1400) {
+            char fields[1400];
+            pc_occlusion_json_fields(fields, (int)sizeof fields);
+            used += snprintf(result + used - 1, sizeof result - used + 1, ",%s}", fields) - 1;
+        }
         if (&pc_probe_spacing && used < (int)sizeof result - 200)
             used += snprintf(result + used - 1, sizeof result - used + 1,
                         ",\"probe_hysteresis\":%g,\"probe_budget\":%d,\"probe_show\":%d}",

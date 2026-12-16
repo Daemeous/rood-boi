@@ -48,6 +48,10 @@ int pc_gameplay_walls, pc_gameplay_walls_ghost = 1;
 float pc_gameplay_walls_angle = 45;
 int pc_occlusion = 1;
 float pc_occlusion_visibility = 0.35f, pc_occlusion_radius = 96, pc_occlusion_softness = 0.45f;
+int pc_occlusion_style = 0, pc_occlusion_dither_animate = 0;
+float pc_occlusion_dither_scale = 1, pc_occlusion_dither_density = 1, pc_occlusion_silhouette_ashley = 0.3f,
+    pc_occlusion_silhouette_brightness = 1;
+float pc_occlusion_tint_ashley[3] = { 0.42f, 0.50f, 0.60f }, pc_occlusion_tint_enemy[3] = { 0.58f, 0.26f, 0.22f };
 
 int pc_hw_scale_auto; // internal_resolution auto (gpu_hw.c): pc_hw_set_scale(0)
 int pc_hw_set_scale(int scale)

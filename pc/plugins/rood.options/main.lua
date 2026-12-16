@@ -38,6 +38,10 @@ M.pages = {
       -- a preview while focused (hold Square: the live 3D view); every Graphics setting has one anyway
       { setting = "occlusion", preview = true }, { setting = "occlusion_visibility", preview = true },
       { setting = "occlusion_radius", preview = true }, { setting = "occlusion_softness", preview = true },
+      { setting = "occlusion_style", preview = true }, { setting = "occlusion_silhouette_ashley", preview = true },
+      { setting = "occlusion_silhouette_brightness", preview = true }, { setting = "occlusion_tint_ashley", preview = true },
+      { setting = "occlusion_tint_enemy", preview = true }, { setting = "occlusion_dither_scale", preview = true },
+      { setting = "occlusion_dither_density", preview = true }, { setting = "occlusion_dither_animate", preview = true },
     } },
   { id = "audio", title = "Audio", help = "Volume and the game's sound output.",
     rows = { "master_volume", "sound" } },

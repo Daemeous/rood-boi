@@ -41,6 +41,12 @@ float pc_occlusion_softness = 0.45f;
 float pc_occlusion_ease = 0.2f;
 float pc_occlusion_hold = 0.25f;
 int pc_occlusion_dither = 0;
+int pc_occlusion_style = PC_OCCLUSION_DITHER;
+const char* const pc_occlusion_style_names[2] = { "dither", "soft" };
+float pc_occlusion_dither_scale = 1;
+float pc_occlusion_dither_density = 1;
+int pc_occlusion_dither_animate = 0;
+float pc_occlusion_silhouette_brightness = 1;
 int pc_occlusion_subjects = 1 | 2 | 4 | 8;
 float pc_occlusion_enemy_range = 640;
 int pc_occlusion_props = 1;
@@ -457,6 +463,9 @@ static const tunable tunables[] = {
     { "occlusion_ease", NULL, &pc_occlusion_ease, 1, 0, 5 },
     { "occlusion_hold", NULL, &pc_occlusion_hold, 1, 0, 5 },
     { "occlusion_dither", &pc_occlusion_dither, NULL, 0, 0, 1 },
+    { "occlusion_dither_scale", NULL, &pc_occlusion_dither_scale, 1, 1, 16 },
+    { "occlusion_dither_density", NULL, &pc_occlusion_dither_density, 1, 0, 2 },
+    { "occlusion_dither_animate", &pc_occlusion_dither_animate, NULL, 0, 0, 1 },
     { "occlusion_subjects", &pc_occlusion_subjects, NULL, 0, 0, 15 },
     { "occlusion_enemy_range", NULL, &pc_occlusion_enemy_range, 1, 0, 8192 },
     { "occlusion_props", &pc_occlusion_props, NULL, 0, 0, 1 },
@@ -466,12 +475,13 @@ static const tunable tunables[] = {
     { "occlusion_silhouette_rim", NULL, &pc_occlusion_silhouette_rim, 1, 0, 1 },
     { "occlusion_tint_ashley", NULL, pc_occlusion_tint_ashley, 3, 0, 1 },
     { "occlusion_tint_enemy", NULL, pc_occlusion_tint_enemy, 3, 0, 1 },
+    { "occlusion_silhouette_brightness", NULL, &pc_occlusion_silhouette_brightness, 1, 0, 4 },
 };
 #define TUNABLES ((int)(sizeof tunables / sizeof tunables[0]))
 
-static int mode_from(const char* text)
+/* The first word of a value (quotes and blanks around it left out). */
+static void word_of(const char* text, char word[32])
 {
-    char word[32] = "";
     int n = 0;
     while (*text == ' ' || *text == '\t' || *text == '"')
         text++;
@@ -479,10 +489,16 @@ static int mode_from(const char* text)
         && *text != '}' && n < 31)
         word[n++] = *text++;
     word[n] = 0;
+}
+
+static int mode_from(const char* text)
+{
+    char word[32];
+    word_of(text, word);
     for (int k = 0; k < 4; k++)
         if (!strcmp(word, pc_occlusion_names[k]))
             return k;
-    if (n == 1 && word[0] >= '0' && word[0] <= '3')
+    if (word[0] >= '0' && word[0] <= '3' && !word[1])
         return word[0] - '0';
     if (!strcmp(word, "true"))
         return PC_OCCLUSION_FADE;
@@ -521,6 +537,14 @@ int pc_occlusion_setting(const char* key, const char* value)
             pc_occlusion = m;
         return 1;
     }
+    if (!strcmp(key, "occlusion_style")) {
+        char word[32];
+        word_of(value, word);
+        for (int k = 0; k < 2; k++)
+            if (!strcmp(word, pc_occlusion_style_names[k]) || (word[0] == '0' + k && !word[1]))
+                pc_occlusion_style = k;
+        return 1;
+    }
     for (int i = 0; i < TUNABLES; i++) {
         const tunable* t = &tunables[i];
         if (strcmp(key, t->key))
@@ -543,6 +567,7 @@ int pc_occlusion_setting(const char* key, const char* value)
 void pc_occlusion_settings_write(FILE* f)
 {
     fprintf(f, "occlusion %s\n", pc_occlusion_names[pc_occlusion & 3]);
+    fprintf(f, "occlusion_style %s\n", pc_occlusion_style_names[pc_occlusion_style & 1]);
     for (int i = 0; i < TUNABLES; i++) {
         const tunable* t = &tunables[i];
         if (t->i)
@@ -556,12 +581,13 @@ void pc_occlusion_settings_write(FILE* f)
 
 const char* pc_occlusion_key(int index)
 {
-    return index == 0 ? "occlusion" : index - 1 < TUNABLES ? tunables[index - 1].key : NULL;
+    return index == 0 ? "occlusion" : index == 1 ? "occlusion_style" : index - 2 < TUNABLES ? tunables[index - 2].key : NULL;
 }
 
-int pc_occlusion_json(char* out, int size)
+int pc_occlusion_json_fields(char* out, int size)
 {
-    int used = snprintf(out, (size_t)size, "{\"occlusion\":\"%s\"", pc_occlusion_names[pc_occlusion & 3]);
+    int used = snprintf(out, (size_t)size, "\"occlusion\":\"%s\",\"occlusion_style\":\"%s\"",
+        pc_occlusion_names[pc_occlusion & 3], pc_occlusion_style_names[pc_occlusion_style & 1]);
     for (int i = 0; i < TUNABLES && used < size - 96; i++) {
         const tunable* t = &tunables[i];
         if (t->i)
@@ -571,6 +597,15 @@ int pc_occlusion_json(char* out, int size)
         else
             used += snprintf(out + used, (size_t)(size - used), ",\"%s\":[%g,%g,%g]", t->key, t->f[0], t->f[1], t->f[2]);
     }
+    return used;
+}
+
+int pc_occlusion_json(char* out, int size)
+{
+    if (size < 2)
+        return 0;
+    out[0] = '{';
+    int used = 1 + pc_occlusion_json_fields(out + 1, size - 1);
     const pc_occlusion_subject* s;
     int n = pc_occlusion_subjects_get(&s);
     if (used < size - 32)

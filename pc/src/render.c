@@ -2224,6 +2224,9 @@ static void cutaway_params(const draw_list* list, const render_camera* cam, floa
  * lists: its hidden pixels drawn in a dither of `tint`), z rim weight. */
 typedef struct {
     float subject[PC_OCCLUSION_SUBJECTS][4], shape[PC_OCCLUSION_SUBJECTS][4], params[4];
+    /* style: x the look (0 dither, 1 soft), y the dither's cell (internal pixels), z its density, w the animated
+     * pattern's offset this game frame (0: fixed). Set for every draw (a silhouette reads it with no fade). */
+    float style[4];
     /* up: the world's up in the same view space (xyz); feet: each subject's
      * middle above its feet (world units). A fragment more than a little
      * above a subject's feet, nearer than it and inside its ellipse is in
@@ -2231,9 +2234,35 @@ typedef struct {
      * a blade, the cap on a post); the floor it stands on never is. */
     float up[4], feet[4];
 } occlusion_draw;
+/* Subjects whose meshes have been drawn in this 3D picture (bits; the room list begins one): in the soft look a
+ * prop in front of such a subject blends over it, and one drawn before a subject is solid (the subject's hidden
+ * pixels blend through it instead: whichever is drawn second blends). */
+static unsigned occlusion_drawn;
+static void occlusion_list_drawn(const draw_list* list)
+{
+    if (!list->rules.objects) {
+        if (!list->rules.layered && !list->rules.effects)
+            occlusion_drawn = 0;
+        return;
+    }
+    const pc_occlusion_subject* s;
+    if (!pc_occlusion_subjects_get(&s))
+        return;
+    for (int i = 0; i < list->count; i++) {
+        int subject;
+        if (!list->instances[i].blend && pc_occlusion_character(list->transforms[list->instances[i].first].translation, &subject)
+            && subject >= 0)
+            occlusion_drawn |= 1u << subject;
+    }
+}
 static void occlusion_params(const draw_list* list, const render_camera* cam, float t, occlusion_draw* o)
 {
     memset(o, 0, sizeof *o);
+    o->style[0] = pc_occlusion_style == PC_OCCLUSION_SOFT ? 1.0f : 0.0f;
+    o->style[1] = pc_occlusion_dither_scale < 1 ? 1.0f : pc_occlusion_dither_scale > 16 ? 16.0f : floorf(pc_occlusion_dither_scale + 0.5f);
+    o->style[2] = pc_occlusion_dither_density < 0 ? 0.0f : pc_occlusion_dither_density > 2 ? 2.0f : pc_occlusion_dither_density;
+    /* Animated: every threshold steps on by the golden ratio each game frame, so a pixel's share over frames is the cover. */
+    o->style[3] = pc_occlusion_dither_animate ? (float)fmod((double)render_frame_serial() * 0.6180339887, 1.0) : 0.0f;
     const pc_occlusion_subject* s;
     int n = pc_occlusion_subjects_get(&s);
     if (!n || list->rules.effects || cutaway_on)
@@ -2279,7 +2308,7 @@ static void occlusion_params(const draw_list* list, const render_camera* cam, fl
         o->up[a] = length > 1e-9f ? up[a] / length : 0;
 }
 /* The instance's occl_instance and occl_tint (see above). */
-static void occlusion_instance(const draw_list* list, const list_instance* in, int painter, float out[4], float tint[4])
+static void occlusion_instance(const draw_list* list, const list_instance* in, int ordered, float out[4], float tint[4])
 {
     memset(out, 0, 4 * sizeof *out);
     memset(tint, 0, 4 * sizeof *tint);
@@ -2290,14 +2319,16 @@ static void occlusion_instance(const draw_list* list, const list_instance* in, i
     int subject = -1;
     int character = n && pc_occlusion_character(list->transforms[in->first].translation, &subject);
     out[0] = character || !pc_occlusion_props ? 1.0f : 0.0f;
-    if (!character || subject < 0 || subject >= n || !painter || in->blend)
+    if (!character || subject < 0 || subject >= n || !ordered || in->blend)
         return;
+    out[3] = (float)(subject + 1); /* its subject (the soft look's fade share) */
     float strength = s[subject].enemy ? pc_occlusion_silhouette_enemy : pc_occlusion_silhouette_ashley;
     out[1] = s[subject].hidden * (strength < 0 ? 0 : strength > 1 ? 1 : strength);
     out[2] = pc_occlusion_silhouette_rim < 0 ? 0 : pc_occlusion_silhouette_rim > 1 ? 1 : pc_occlusion_silhouette_rim;
     const float* c = s[subject].enemy ? pc_occlusion_tint_enemy : pc_occlusion_tint_ashley;
+    float bright = pc_occlusion_silhouette_brightness < 0 ? 0 : pc_occlusion_silhouette_brightness > 4 ? 4 : pc_occlusion_silhouette_brightness;
     for (int a = 0; a < 3; a++)
-        tint[a] = c[a] < 0 ? 0 : c[a] > 1 ? 1 : c[a];
+        tint[a] = (c[a] < 0 ? 0 : c[a] > 1 ? 1 : c[a]) * bright;
     tint[3] = 1;
 }
 
@@ -2650,6 +2681,7 @@ static const char* fragment_source =
     "uniform vec4 occl_tint;\n" /* its silhouette's colour */
     "uniform vec4 occl_up;\n" /* the world's up in view space (occlusion_draw) */
     "uniform vec4 occl_feet;\n" /* each subject's middle above its feet */
+    "uniform vec4 occl_style;\n" /* the dither's cell, density, animated offset (y, z, w; occlusion_draw.style; the soft look is Vulkan's) */
     "uniform int perspective;\n"
     "uniform int filtering;\n"
     "uniform uint window;\n"
@@ -2763,14 +2795,18 @@ static const char* fragment_source =
     "    return float(((a & 1) << 3) | ((b & 1) << 2) | ((a >> 1) << 1) | (b >> 1)) / 16.0 + 1.0 / 32.0;\n"
     "}\n"
     /* Occlusion's dither (fixed to the screen's pixels, the same every
-     * frame): 8 x 8 Bayer, or interleaved gradient noise. */
+     * frame unless animated): 8 x 8 Bayer, or interleaved gradient noise,
+     * in cells of occl_style.y pixels. */
     "float bayer8(ivec2 q) {\n"
     "    int a = (q.x ^ q.y) & 7, b = q.y & 7;\n"
     "    return float(((a & 1) << 5) | ((b & 1) << 4) | ((a & 2) << 2) | ((b & 2) << 1) | ((a & 4) >> 1) | ((b & 4) >> 2)) / 64.0 + 1.0 / 128.0;\n"
     "}\n"
     "float occl_threshold(ivec2 q) {\n"
-    "    return occl_params.w > 0.5 ? fract(52.9829189 * fract(dot(vec2(q) + 0.5, vec2(0.06711056, 0.00583715)))) : bayer8(q);\n"
+    "    if (occl_style.y > 1.0) q = ivec2(floor(vec2(q) / occl_style.y));\n"
+    "    float t = occl_params.w > 0.5 ? fract(52.9829189 * fract(dot(vec2(q) + 0.5, vec2(0.06711056, 0.00583715)))) : bayer8(q);\n"
+    "    return occl_style.w > 0.0 ? fract(t + occl_style.w) : t;\n"
     "}\n"
+    "float occl_dense(float cover) { return occl_style.z == 1.0 ? cover : clamp(1.0 - (1.0 - cover) * occl_style.z, 0.0, 1.0); }\n"
     "void main() {\n"
     /* The editor's cutaway: inside the cone from the eye to the focus (its
      * radius at the focus cut_focus.w: a circle of constant size on
@@ -2823,7 +2859,7 @@ static const char* fragment_source =
     "            vec2 d = (sp - s.xy / s.z) * s.z / max(occl_shape[i].xy, vec2(1.0));\n"
     "            fade = max(fade, (1.0 - smoothstep(1.0 - occl_params.y, 1.0, length(d))) * s.w);\n"
     "        }\n"
-    "        occl_cover = 1.0 - fade * (1.0 - occl_params.x);\n"
+    "        occl_cover = occl_dense(1.0 - fade * (1.0 - occl_params.x));\n"
     "    }\n"
     "    float depth = clamp(v_z / 65536.0, 0.0, 1.0);\n"
     /* Objects and other room blocks are painted after the room surfaces
@@ -2850,6 +2886,7 @@ static const char* fragment_source =
     "            if (occl_instance.y <= 0.0 || depth_pass != 0 || v_z < before * 65536.0 + 8.0) discard;\n"
     "            float rim = smoothstep(0.25, 0.9, 1.0 - abs(dot(normalize(v_normal), normalize(-v_view))));\n"
     "            float cover = occl_instance.y * mix(1.0, rim, occl_instance.z);\n"
+    "            if (occl_style.z != 1.0) cover = clamp(cover * occl_style.z, 0.0, 1.0);\n"
     "            if (cover < occl_threshold(ivec2(gl_FragCoord.xy) + ivec2(3, 5))) discard;\n"
     "            silhouette = true;\n"
     "            silhouette_depth = before;\n"
@@ -2939,7 +2976,7 @@ static GLint u_bone_rotation, u_bone_translation, u_normal_matrix, u_projection,
     u_clip_z, u_perspective, u_filtering, u_window, u_mask_set, u_vram, u_objects, u_zsf3, u_override_color,
     u_override_texture, u_surface, u_depth_pass, u_surface_depth, u_painter, u_surface_before, u_instance_blend,
     u_translucent, u_forced, u_semi_pass, u_surface_test, u_order, u_room_slack, u_room_order, u_layer_slack,
-    u_room_key, u_room_only, u_actor_window, u_cut_focus, u_cut_scale, u_instance_cut, u_occl_subject, u_occl_shape, u_occl_params, u_occl_instance, u_occl_tint, u_occl_up, u_occl_feet, u_uv_offset, u_uv_count, u_uv_window,
+    u_room_key, u_room_only, u_actor_window, u_cut_focus, u_cut_scale, u_instance_cut, u_occl_subject, u_occl_shape, u_occl_params, u_occl_instance, u_occl_tint, u_occl_up, u_occl_feet, u_occl_style, u_uv_offset, u_uv_count, u_uv_window,
     u_uv_shift, u_emissive_map, u_emissive_on, u_cam_rotation, u_cam_translation, u_vertex_snap;
 static GLuint element_buffer; /* PS1 draw order, streamed per list */
 
@@ -3011,6 +3048,7 @@ static int ensure_program(void)
     U(occl_tint);
     U(occl_up);
     U(occl_feet);
+    U(occl_style);
 #undef U
     gl_GenBuffers(1, &element_buffer);
     u_bone_rotation = gl_GetUniformLocation(program, "bone_rotation[0]");
@@ -3342,6 +3380,7 @@ static const render_camera* begin_draw(const draw_list* list, const render_targe
     gl_Uniform4fv(u_occl_params, 1, occl.params);
     gl_Uniform4fv(u_occl_up, 1, occl.up);
     gl_Uniform4fv(u_occl_feet, 1, occl.feet);
+    gl_Uniform4fv(u_occl_style, 1, occl.style);
     /* Animated materials (render_list_uv_effects). */
     static uv_effect_gpu table[RENDER_MAX_UV_EFFECTS + 1];
     static GLint offsets[(RENDER_MAX_UV_EFFECTS + 1) * 4], windows[(RENDER_MAX_UV_EFFECTS + 1) * 4];
