@@ -14,6 +14,9 @@ anim_blend 0 and 100:
 - the bones keep their lengths (the pose is built from blended angles, not matrices): the drawn pose's bone offsets
   are as long as the control's, within 1%
 - game state is bit-identical on and off (snapshot hash after the hold, and her position and animation frame)
+- the stick tapped (a push let go while the walk is still blending in, then the next one): no image swings a joint round
+  (a blend's first tick may turn the pose it starts from into its other Euler form, half a turn apart): the largest
+  change between two images is no more than the control's largest, a whole tick's
 - a 50% blend is between the two (its images' pose step is smaller than the full blend's)
 - the full push (no slowed stride) draws exactly as the control: the blend is off at the tick rate
 - shots (--out): eight consecutive images at 30% stick, off and on, as two strips (strip_off.png, strip_on.png)"""
@@ -33,6 +36,8 @@ ROOM = (48, 21)
 HEADING = 160
 HOLD = 60
 STRIP = 8
+TAPS = [(travel, tap) for travel in (0.25, 0.5) for tap in (6, 12, 24)]  # the stick's travel, the vsyncs it is held
+TAP_GAP = 16
 
 
 def ashley_poses(frames):
@@ -150,6 +155,27 @@ def main():
         (full_on, _), _, _, _ = walk(100, 1.0)
         same = len(full_off) == len(full_on) and all(np.allclose(a, b, atol=1e-6) for a, b in zip(full_off, full_on))
         check(same, "a full push (the stride at the tick rate) draws the same with the blend on and off")
+
+        def tapped(blend, travel, tap):
+            """The pose changes from image to image over three taps of the stick."""
+            game.rewind()
+            game.call("settings", apply=[f"anim_blend {blend}"])
+            game.run(2)
+            path = out / f"taps_{blend}_{round(travel * 100)}_{tap}.bin"
+            game.call("anim_trace", path=str(path), count=3 * (tap + TAP_GAP))
+            for _ in range(3):
+                game.call("input", vsyncs=tap, left_stick=stick_at(HEADING, travel))
+                game.run(tap + TAP_GAP)
+            left = game.call("anim_trace")["remaining"]
+            if left:
+                game.run(left + 2)
+            return steps(ashley_poses(read(path))[0])
+
+        control = [max(tapped(0, *t), default=0) for t in TAPS]
+        for (travel, tap), own in zip(TAPS, control):
+            most = max(tapped(100, travel, tap), default=0)
+            check(0 < most <= max(control) * 1.1, f"tapped at {travel * 100:.0f}% for {tap} vsyncs: no image swings a joint round "
+                  f"(largest change {most:.1f}; the control's {own:.1f}, {max(control):.1f} over all taps)")
 
         for name in ("off", "on"):
             files = [out / f"{name}_{i}.png" for i in range(STRIP)]
