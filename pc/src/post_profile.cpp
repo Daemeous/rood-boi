@@ -48,6 +48,7 @@ extern int pc_ui_menu_active(void) __attribute__((weak)); /* ui/menu_bridge.c: t
 extern int pc_option_peek_active(void) __attribute__((weak)); /* ui/option_peek.h: the Option pages' preview */
 extern float pc_hw_present_fade(float rect[4]) __attribute__((weak)); /* gpu_hw.c: the shown picture's screen fade */
 extern "C" int pc_hw_present_fade_now(float* fade, float rect[4]) __attribute__((weak)); /* gpu_hw.c: the same, at the image being presented */
+extern "C" float pc_hw_present_fade_2d(void) __attribute__((weak)); /* gpu_hw.c: the level the 2D pixels take (a level held across a change of sign) */
 extern int pc_hw_present_menu_model(void) __attribute__((weak)); /* gpu_hw.c: the shown picture is the menu's model view */
 extern int pc_hw_present_world(void) __attribute__((weak)); /* gpu_hw.c: the shown frame drew 3D */
 extern int pc_hw_active;
@@ -1808,6 +1809,7 @@ extern "C" void pc_post_gpu_pack(pc_post_gpu* out, int lit_w, int lit_h, int vie
             g[28][0] = live, memcpy(g[29], rect, sizeof g[29]);
     }
     g[28][2] = g[28][0]; /* the 3D pixels' level */
+    g[28][1] = pc_hw_present_fade_2d ? pc_hw_present_fade_2d() : 0.0f; /* the 2D pixels' (0: as drawn) */
     g[30][0] = get(v, "sharpen_gain"), g[30][1] = get(v, "vignette_gain");
     g[30][2] = frame.shoulder[0], g[30][3] = frame.shoulder[1];
     g[31][0] = get(v, "vignette_roundness"), g[31][1] = get(v, "lens_distortion");

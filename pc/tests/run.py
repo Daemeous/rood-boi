@@ -1108,9 +1108,10 @@ def suites(args, mode="egl"):
                  note="A door's black (simulated 144 and 90 Hz displays, every presented image of the warp): once the picture is black the room left behind "
                       "does not come back for single images (the fade of a picture the target keeps is a level of it, not a step), and the new room is lit at the end")]
           if args.save.exists() and args.arch == "64" else []),
-        *([Suite("cutscene_entry_black_smoke", [PY, str(TESTS / "cutscene_entry_black_smoke.py"), "--card", str(args.save)], 900,
-                 note="A room whose cutscene starts on entry (the Wine Cellar's 9/4, simulated 144 and 60 Hz displays, every presented image): "
-                      "the load's black holds until the wipe reveals the room; the picture before the camera cut is never shown under a lower fade")]
+        *([Suite("cutscene_entry_black_smoke", [PY, str(TESTS / "cutscene_entry_black_smoke.py"), "--card", str(args.save)], 990,
+                 note="Rooms whose cutscene starts on entry (the Wine Cellar's 9/4, the Sanctum's 15/0 and 17/0, the Town Center's 32/3, 32/17 and "
+                      "34/0; simulated 144 and 60 Hz displays, every presented image): the load's black holds until the cutscene reveals its picture; "
+                      "the picture before the camera cut is never shown under a lower fade, nor any picture where the black turns to white")]
           if args.save.exists() and args.arch == "64" else []),
         *([Suite("actor_word_present_smoke", [PY, str(TESTS / "actor_word_present_smoke.py"), "--card", str(args.save)], 1200,
                  note="Native MISS squash and combat-word slide at 144 Hz: the word moves on nearly every image; the game's memory is "

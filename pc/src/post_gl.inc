@@ -29,8 +29,8 @@ static const char* grade_fragment_source =
     "    vec4 c0 = texelFetch(image, p, 0);\n"
     "    vec2 st = (vec2(p) + 0.5) / PG_LIT;\n" /* GL images count rows from the bottom */
     "    vec2 at = vec2(st.x, 1.0 - st.y);\n"
-    "    if (c0.a > 9000.0) {\n"
-    "        color = vec4(c0.rgb, last_ != 0 ? 1.0 : c0.a);\n"
+    "    if (c0.a > 9000.0) {\n" /* (2D: as drawn, or under a level held across a change of sign, PG(28).y) */
+    "        color = vec4(PG(28).y != 0.0 ? pg_screen_fade(c0.rgb, at, PG(28).y) : c0.rgb, last_ != 0 ? 1.0 : c0.a);\n"
     "        return;\n"
     "    }\n"
     "    color = vec4(pg_pixel(c0, at, st, vec2(1.0, -1.0)), last_ != 0 ? 1.0 : 0.0);\n"

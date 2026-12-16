@@ -6445,6 +6445,9 @@ static float present_fade, present_fade_rect[4]; /* the shown picture's (hw_targ
 static uint64_t present_fade_order;
 static float fade_image; /* the fade of the image being presented where it is not present_fade (the RPC and the header read present_fade: the game frame's) */
 static int fade_image_on;
+/* The level presented is the older frame's held across a change of sign (a black that turns to white: screen_fade.h): it covers the whole
+ * frame, its UI and held text too, as the older frame's black did; the newer frame's place for its fade does not apply to that level. */
+static int fade_held;
 static float image_fade_time = -1.0f; /* where the image being presented lies between the game frames (screen_fade.h), for the published fade layer (PC_UI_SCREEN_FADE); -1: at the frame */
 /* The modern menu's Ashley model view (ui/ashley_bridge.c): the frame just
  * drawn (its ordering table) is the menu's model alone over a flat 2D tile,
@@ -6542,6 +6545,14 @@ int pc_hw_present_fade_now(float* fade, float rect[4])
     *fade = fade_image_on ? fade_image : present_fade;
     memcpy(rect, present_fade_rect, sizeof present_fade_rect);
     return 1;
+}
+/* The level the 2D pixels of the image take in the grade pass: the older frame's held across a change of sign (fade_held) covers what the
+ * newer frame drew after its own fade (its HUD over the white), as the older frame's black covered it; else 0 (the game's own order stands). */
+float pc_hw_present_fade_2d(void)
+{
+    if (!pc_hw_active || !fade_held)
+        return 0.0f;
+    return fade_image_on ? fade_image : present_fade;
 }
 /* The shown picture's screen fade (0: none) and where it lands (u0, v0, u1, v1 of the display area). */
 float pc_hw_present_fade(float rect[4])
@@ -8010,7 +8021,7 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
         blend = o->blend;
         memcpy(clip, o->clip, sizeof clip);
         memcpy(v + n, o->v, sizeof o->v);
-        if (text_fade > 0.0f && o->order && o->order < present_fade_order)
+        if (text_fade > 0.0f && o->order && (fade_held || o->order < present_fade_order))
             for (int k = 0; k < 3; k++)
                 v[n + k].r = (uint8_t)(v[n + k].r * (1.0f - text_fade)), v[n + k].g = (uint8_t)(v[n + k].g * (1.0f - text_fade)),
                 v[n + k].b = (uint8_t)(v[n + k].b * (1.0f - text_fade));
@@ -8209,6 +8220,7 @@ static int recording_area_shift(const recording* a, const recording* b, int shif
 static GLuint hw_target(void)
 {
     fade_image_on = 0;
+    fade_held = 0;
     image_fade_time = -1.0f;
     if (photo_restored || photo_preparing)
         return presenting_replay ? replay.color : target_texture;
@@ -8265,10 +8277,12 @@ static GLuint hw_target(void)
      * fade's level alone is the line between the two frames' published levels (a fade that starts there, A without one, shows the new picture as drawn).
      * The line runs toward B's level, so the picture under it is B's: drawn into the buffer that is not on screen, the displayed one still holds A's,
      * which the game kept under A's level (its fade is a layer here, not drawn into it: a room left behind, an actor drawn over a freed room while it
-     * loaded) and which a lower level would show. Where B's area is not known, A's picture keeps A's level. */
+     * loaded) and which a lower level would show. Where B's area is not known, A's picture keeps A's level. A black that turns to white (or
+     * white to black: levels of opposite signs) shows no picture between them: A's picture keeps A's level until B (screen_fade.h). */
     if (image_fades && !matching && a->fade != 0) {
         int shift[2];
-        const int where = recording_area_shift(a, b, shift);
+        fade_held = a->fade * b->fade < 0;
+        const int where = fade_held ? -1 : recording_area_shift(a, b, shift);
         if (where < 0)
             fade_image = a->fade;
         else {
@@ -8315,6 +8329,7 @@ static GLuint hw_target(void)
     presenting_replay = 1;
     present_blend = t;
     present_fade = pc_screen_fade_level(recordings[previous].fade, recordings[newest].fade, t);
+    fade_held = recordings[previous].fade * recordings[newest].fade < 0 && t < 1.0f;
     return replay.color;
 }
 /* Pinned (pc_hw_pin_tick): whether the image's vsync lies inside the newest frame's interval, the display blending toward it (an interval of at
@@ -9515,7 +9530,7 @@ static GLuint present_ui(GLuint source)
         } else { /* (the grade pass fades the picture under the UI, not the UI: what the game drew before its fade quad takes the level, as the held text does) */
             ui_over_fade = fade_image_on ? fade_image : present_fade;
             ui_over_fade = ui_over_fade > 0.0f ? fminf(ui_over_fade, 1.0f) : 0.0f;
-            ui_over_fade_order = present_fade_order;
+            ui_over_fade_order = fade_held ? 0 : present_fade_order; /* (0: over all of it) */
         }
         draw_present_ui(shown, time, &glyphs, title ? last : 0, shown->ui_count, used);
         ui_over_fade = 0.0f;

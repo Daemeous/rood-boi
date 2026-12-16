@@ -19,9 +19,13 @@ static inline float pc_screen_fade_time(int since, float phase, unsigned interva
     return t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
 }
 
-/* The level at `t` between the two frames' (a frame without a fade has 0). */
+/* The level at `t` between the two frames' (a frame without a fade has 0). Levels of opposite signs (a black that turns to white, or white to
+ * black) have no line between them: it would pass 0, the picture shown as drawn, which the game never shows there. The older frame's level
+ * holds until the newer's. */
 static inline float pc_screen_fade_level(float from, float to, float t)
 {
+    if (from * to < 0.0f)
+        return t < 1.0f ? from : to;
     return from + (to - from) * t;
 }
 
