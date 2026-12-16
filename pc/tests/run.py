@@ -1264,6 +1264,10 @@ def suites(args, mode="egl"):
                       "Ashley's Solid Shock and the casters' room (Information on and off) never hang (a 2400-vsync "
                       "watchdog on BATTLE's action state), the wind-ups run, no crash")]
           if args.save.exists() else []),
+        *([Suite("eureka_smoke", [PY, str(TESTS / "eureka_smoke.py"), "--card", str(args.save)], 600,
+                 note="Eureka cast in Dream of the Holy Land (53/1, no section 9: a null trap list, count 0; issue 73): "
+                      "the action runs and ends, no panic")]
+          if args.save.exists() else []),
         *([Suite("item357_smoke", [PY, str(TESTS / "charge_skip_soak.py"), "--card", str(args.save),
                                    "--first", "357", "--items", "1", "--only", "items", "--mode", "off"], 600,
                  note="misc item 357 (unnamed, action 0) used in battle, charging skip off: BATTLE frames the empty "

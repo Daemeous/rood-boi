@@ -150,6 +150,11 @@ suites = ["ps1_inputs"]
 paths = ["pc/tools/build_boot.py", "pc/tools/ps1_tables.py", "pc/tools/export_ps1_symbols.py", "pc/names/**"]
 
 [[rule]]
+# Eureka and the other environment-targeted actions (traps, moving platforms)
+paths = ["game/battle/vs_battle_collectEnvironmentActionTargets.zig", "game/battle/vs_field_activeRoomTriggers.zig"]
+suites = ["eureka_smoke"]
+
+[[rule]]
 paths = ["pc/tools/build_boot.py", "pc/tools/ps1_tables.py", "pc/tools/export_ps1_symbols.py", "pc/names/**"]
 suites = ["ps1_inputs"]
 
