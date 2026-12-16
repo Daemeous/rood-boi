@@ -294,6 +294,9 @@ static void _aheadOfAshley(int* aheadX, int* aheadZ)
     *aheadZ = (quarter == 0) ? -1 : (quarter == 2) ? 1 : 0;
 }
 
+/* The tile she just got stuck on (x | z << 8), not to be put back on it; -1 none (merlose.h, _stuck) */
+static int _stuckTile = -1;
+
 static void _placeBesideAshley(vs_battle_objectData_flags* position)
 {
     int x = position->position.tileX;
@@ -313,7 +316,7 @@ static void _placeBesideAshley(vs_battle_objectData_flags* position)
         /* side is ahead turned a quarter: (-aheadZ, aheadX) */
         tileX = x - _spawnOffsets[i][0] * aheadZ + _spawnOffsets[i][1] * aheadX;
         tileZ = z + _spawnOffsets[i][0] * aheadX + _spawnOffsets[i][1] * aheadZ;
-        if (!_standable(tileX, tileZ, floor)) {
+        if (!_standable(tileX, tileZ, floor) || ((tileX | (tileZ << 8)) == _stuckTile)) {
             continue;
         }
         if (_openAround(tileX, tileZ, x, z, floor) >= OPEN_TILE) {
