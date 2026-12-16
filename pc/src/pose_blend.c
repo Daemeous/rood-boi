@@ -107,6 +107,9 @@ void pc_pose_blend_actor(D_800F4538_t* actor, MATRIX* camera)
     if (ahead.pose.holdingLastFrame || ahead.pose.reachedEnd || ahead.pose.frame != (u_short)(actor->pose.frame + 1))
         return;
     memcpy(&blended, actor, sizeof blended);
+    /* A blend's first tick may turn the pose it starts from into its other Euler form (the same rotations: x and z half a turn on, y
+     * mirrored), in the copy's step here and not yet in her own pose: both in the same form, or the angles between them swing a joint round. */
+    vs_actors_alignPoseRotationBranches(blended.blendPose.turns, ahead.blendPose.turns, (int)boneCount);
     for (unsigned i = 0; i < boneCount; i++) {
         SVECTOR* r = &blended.blendPose.turns[i];
         const SVECTOR* to = &ahead.blendPose.turns[i];
