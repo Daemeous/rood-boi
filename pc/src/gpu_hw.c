@@ -618,9 +618,12 @@ static void text_run_flush(void);
 /* The drawn areas (hw_registry.h): where the target holds what the game's VRAM lacks; a draw that samples one takes own copies of it. */
 static pc_stale_set cstale;
 void pc_hw_end_ot(void) { PC_HW_METER(end_ot); cstale.in_ot = 0; }
+static void sync_blend_format(void);
 /* The game's vsync boundary (hw_cmd.c pc_hwc_vsync_boundary): the draws so far are drawn and a linear-light blend session ends here
  * (vk_hw.c), so no session spans two vsyncs: a save state or a mark is taken, and restored, at this boundary, and a replay from it
- * draws the vsync after it exactly as the run that made it did. */
+ * draws the vsync after it exactly as the run that made it did. The target's colour format follows the blend settings here too, from
+ * the first vsync: it was changed at the first ordering table, so the opening's logo (no table) was drawn in an 8-bit target when
+ * played from the start and in a 16-bit float one when replayed after a table had begun (the logo's fades then differed). */
 void pc_hw_vsync_boundary(void)
 {
     if (!pc_hw_active)
@@ -631,6 +634,7 @@ void pc_hw_vsync_boundary(void)
         pc_vk_hw_linear_break();
     }
 #endif
+    sync_blend_format();
 }
 static int msaa_samples(void);
 static int ms_samples_in_budget(int samples);
@@ -664,7 +668,6 @@ void pc_hw_begin_ot(void)
         fprintf(stderr, "[widescreen trace] end\n");
     if (has_pending_translucent)
         flush(); /* the previous table's last translucent range */
-    sync_blend_format();
     occlusion_on = surface_valid = 0;
     drawn_list_count = 0;
     cur_attr.span = -1;
@@ -4715,6 +4718,7 @@ void pc_hw_resync(const uint16_t* vram, const uint16_t* picture)
     }
     flush();
     ms_end();
+    sync_blend_format(); /* (the picture put back goes into the target the settings want, as the run that saved it drew in) */
     forget_recordings();
     /* The target is now the texture memory exactly: nothing is stale (a stale cell is where the target holds more than the texture memory), whatever it was
      * before the restore, restart or rewind, so the set starts empty and no read-back or own copy is hidden by it. */
