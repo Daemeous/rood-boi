@@ -1214,14 +1214,18 @@ def run_scene(scene, out, card, hz, pics):
                         tail[edge + 2:, left:left + width // 4] = paper[edge + 2:, left:left + width // 4]
                     tails.append(tail[h * 17 // 100:h * 39 // 100, w * 7 // 100:w * 39 // 100])
                 if scene.endswith("_close"):
-                    # Only count dark ink enclosed by light paper on the
-                    # same scanline. The wall and the outline lie outside.
+                    # Only count ink enclosed by light paper on the same
+                    # scanline. The wall and the outline lie outside. A
+                    # pixel's ink is how far it lies below the paper (whose
+                    # every channel is over 150), full at 100: font text
+                    # drawn anti-aliased lightens as the box shrinks it, where
+                    # the original's nearest-sampled glyphs stay dark.
                     width = paper.shape[1]
                     left = paper.argmax(axis=1)
                     right = width - 1 - paper[:, ::-1].argmax(axis=1)
                     col = np.arange(width)
                     inside = (col > left[:, None] + 2) & (col < right[:, None] - 2) & paper.any(axis=1)[:, None]
-                    ink.append(inside & (crop.max(axis=2) < 100))
+                    ink.append(np.where(inside, np.clip((150.0 - crop.max(axis=2)) / 50.0, 0.0, 1.0), 0.0))
             if scene.endswith("_open"):
                 # The first authored state holds a collapsed box. Include
                 # the last empty image and the first at full size.
@@ -1240,13 +1244,14 @@ def run_scene(scene, out, card, hz, pics):
 
             duty = cadence(mean)
             result = {"changing": round(duty, 3), "per_second": round(duty * hz, 1)}
-            def silhouette_cadence(masks):
-                changed = sum(float(np.count_nonzero(a != b)) * 255 / a.size > step
-                              for a, b in zip(masks, masks[1:]))
-                return round(changed / max(1, len(masks) - 1), 3)
+            def ink_cadence(inks):
+                # A pair changes when at least 3 pixels' worth of ink moved (present_steps.track_ink's least change): a still
+                # box's pairs measure 0 (the paper hides the room moving underneath), and a closing box's last images hold a few.
+                changed = sum(float(np.abs(b - a).sum()) >= 3.0 for a, b in zip(inks, inks[1:]))
+                return round(changed / max(1, len(inks) - 1), 3)
 
             if ink:
-                result["ink"] = silhouette_cadence(ink[span])
+                result["ink"] = ink_cadence(ink[span])
             return result, mean, tails
 
         if scene == "narration_close":
