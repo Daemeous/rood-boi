@@ -15,8 +15,9 @@
 #include <string>
 #include <vector>
 
-/* BATTLE.PRG's built-in subroutine (4A0A8.c): a symbol of the overlay's data section, writable. */
-extern "C" unsigned char vs_event_specialSubroutineScript;
+/* BATTLE.PRG's built-in subroutine (4A0A8.c): a symbol of the overlay's data section, writable. An array: as a single
+ * byte, a compiler with _FORTIFY_SOURCE on (Ubuntu's default) stops the copy into it ("buffer overflow detected"). */
+extern "C" unsigned char vs_event_specialSubroutineScript[];
 /* The zone and room the game loaded (dev_state.c). */
 extern "C" void pc_event_loaded_room(int* zone, int* room);
 
@@ -211,7 +212,7 @@ extern "C" int pc_events_install_subroutine(int at_start)
         fprintf(stderr, "rood: event subroutine refused: %s; the one installed stays\n", why.c_str());
         return 0;
     }
-    memcpy(&vs_event_specialSubroutineScript, bytes.data(), bytes.size());
+    memcpy(vs_event_specialSubroutineScript, bytes.data(), bytes.size());
     return 1;
 }
 

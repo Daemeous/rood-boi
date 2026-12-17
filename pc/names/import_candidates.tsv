@@ -611,7 +611,7 @@ vs_event_skipNextFieldCameraRestore	-	2148486048	1
 vs_event_skipPaletteResetCommand	-	2148441056	8
 vs_event_skipSoundRestoreMarker	-	2148441064	4
 vs_event_skipState	-	2148486188	1
-vs_event_specialSubroutineScript	-	2148440924	1
+vs_event_specialSubroutineScript	-	2148440924	132
 vs_event_splashTweens	-	2148485936	64
 vs_event_stopsMusicOnSkip	-	2148486176	1
 vs_event_suspendedAmbientSoundId	-	2148486220	2
