@@ -1296,7 +1296,7 @@ int pc_dev_actor_body(int slot, struct pc_dev_body* out)
 
 /* The setting santa_hats: the model's hat as instances of its own list, behind the head bone's matrix (santa_hat.c). `body`: the model's
  * instance as it was added (its palettes, blend and interpolation). The polygons sort with the model's by their depth, most of a head nearer,
- * so hair that reaches through the hat stays under it; the white trim a little nearer still than the cone it goes around. */
+ * so hair that reaches through the hat stays under it (twice that on the side towards the camera, where a tuft may stand before it); the white trim a little nearer still than the cone it goes around. */
 static void add_hat(uint32_t list, const render_instance* body, const void* object, const void* model, unsigned color, int shift, int painter)
 {
     pc_santa_hat hat;
@@ -1308,6 +1308,7 @@ static void add_hat(uint32_t list, const render_instance* body, const void* obje
     const gte_matrix* view = &draw_matrices[hat.bone];
     double reach = sqrt((double)view->m[0][0] * view->m[0][0] + (double)view->m[1][0] * view->m[1][0] + (double)view->m[2][0] * view->m[2][0]) / 4096;
     int nearer = (int)(hat.scale[0] * reach * 0.9 / 4), trim = 2 + nearer / 4;
+    float middle = view->t[2] + (view->m[2][0] * hat.origin[0] + view->m[2][1] * hat.origin[1] + view->m[2][2] * hat.origin[2]) / 4096.0f;
     render_transform now, was;
     pc_santa_hat_place(&hat, &body->palette[hat.bone], &now);
     if (body->previous)
@@ -1341,6 +1342,8 @@ static void add_hat(uint32_t list, const render_instance* body, const void* obje
                 depth += view->t[2] + (view->m[2][0] * at[0] + view->m[2][1] * at[1] + view->m[2][2] * at[2]) / 4096.0f;
             }
             int bucket = (int)(depth / 16) - nearer - (i >= PC_SANTA_HAT_PARTS / 2 ? trim : 0);
+            if (depth / 4 < middle) /* the side towards the camera: over a tuft that stands up in front of it too */
+                bucket -= nearer;
             if (bucket < 0 || bucket >= 0x7c0)
                 continue;
             draw_bucket = bucket > draw_bucket ? bucket : draw_bucket;
