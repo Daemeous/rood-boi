@@ -161,6 +161,11 @@ uint32_t pc_ui_dist_texel(float d, int mode, int lo, int hi, int outlined)
     return 0x80000000u | (uint32_t)(mode & 3) << 28 | (outlined ? 1u << 27 : 0) | (uint32_t)(hi & 15) << 23
          | (uint32_t)(lo & 15) << 19 | dist_bits(d);
 }
+uint32_t pc_ui_dist_text(float d, int mode, int lo, int hi, int outlined, float em)
+{
+    long e = lrintf(fminf(fmaxf(em, 1.0f), 31.0f));
+    return pc_ui_dist_texel(d, mode, lo, hi, outlined) | (uint32_t)e << 14;
+}
 uint32_t pc_ui_dist_direct(float d, uint16_t colour)
 {
     return 0xc0000000u | (uint32_t)(colour >> 15) << 29 | (uint32_t)(colour & 0x7fff) << 14 | dist_bits(d);
@@ -177,6 +182,28 @@ uint32_t pc_ui_dist_soft(float alpha, uint16_t colour)
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 /* As the shaders: colours mixed in 5-bit steps (blend555, below). */
 static uint16_t blend555(uint16_t a, uint16_t b, float t);
+/* Stem darkening (ui_text.h): 0.5 output pixels at 24 pixels per em and below, none from 72 up (the defaults keep text the
+ * size of a 4K window's untouched). */
+#define STEM_DARKENING_DEFAULT 0.5f
+#define DARKEN_FULL_DEFAULT 24.0f
+#define DARKEN_NONE_DEFAULT 72.0f
+float pc_ui_text_stem_darkening = STEM_DARKENING_DEFAULT, pc_ui_text_darken_full = DARKEN_FULL_DEFAULT;
+float pc_ui_text_darken_none = DARKEN_NONE_DEFAULT;
+void pc_ui_text_darkening(float out[3])
+{
+    out[0] = PC_UI_DRAW_SETTING(stem_darkening, pc_ui_text_stem_darkening);
+    out[1] = PC_UI_DRAW_SETTING(darken_full, pc_ui_text_darken_full);
+    out[2] = PC_UI_DRAW_SETTING(darken_none, pc_ui_text_darken_none);
+}
+float pc_ui_text_darken_shift(uint32_t t, float width, const float darkening[3])
+{
+    unsigned em = t >> 14 & 31;
+    if (!(t >> 31) || (t >> 30 & 1) || (t >> 28 & 3) == PC_UI_DIST_SOFT || !em || darkening[0] <= 0 || width <= 0)
+        return 0.0f;
+    float k = clamp01((darkening[2] - (float)em / width) / fmaxf(darkening[2] - darkening[1], 1e-3f));
+    return 0.5f * darkening[0] * k * width;
+}
+
 uint16_t pc_ui_dist_colour(uint32_t t, float d, const uint16_t* lut, float width, float* coverage)
 {
     float body = clamp01(0.5f + d / width), outer = clamp01(0.5f + (d + 1.0f) / width);
@@ -207,13 +234,15 @@ uint16_t pc_ui_dist_colour(uint32_t t, float d, const uint16_t* lut, float width
 void pc_ui_text_resolve(pc_tex_view view, unsigned clut, uint32_t* texels, int count, int factor, float least)
 {
     uint16_t lut[16];
+    float darkening[3];
     pc_tex_clut(view, clut, 0, lut);
+    pc_ui_text_darkening(darkening);
     for (int i = 0; i < count; i++) {
-        float c;
+        float c, width = 1.0f / (float)factor;
         uint32_t t = texels[i];
         if (!(t >> 31))
             continue;
-        uint16_t colour = pc_ui_dist_colour(t, pc_ui_dist_of(t), lut, 1.0f / (float)factor, &c);
+        uint16_t colour = pc_ui_dist_colour(t, pc_ui_dist_of(t) + pc_ui_text_darken_shift(t, width, darkening), lut, width, &c);
         if (!(t >> 30 & 1) && (t >> 28 & 3) == PC_UI_DIST_SOFT) { /* (a halo has no colour-keyed form: this atlas draws none) */
             texels[i] = 0;
             continue;
@@ -298,6 +327,9 @@ void pc_ui_text_capture(pc_ui_draw_settings* out)
     out->info_words = pc_ui_text_info_words;
     out->info_slack = pc_ui_text_info_slack;
     out->info_tracking = pc_ui_text_info_tracking;
+    out->stem_darkening = pc_ui_text_stem_darkening;
+    out->darken_full = pc_ui_text_darken_full;
+    out->darken_none = pc_ui_text_darken_none;
     out->text_scale = pc_ui_text_scale();
 }
 
@@ -1070,8 +1102,8 @@ static int render_labels(pc_tex_view view, unsigned tpage, unsigned clut, int u0
                 if (d <= best)
                     continue;
                 best = d;
-                texel = pc_ui_dist_texel(stroke_distance(d, stroke), PC_UI_DIST_LABEL, o->outline_index,
-                    o->body_index, o->outline != 0 && stroke > 0);
+                texel = pc_ui_dist_text(stroke_distance(d, stroke), PC_UI_DIST_LABEL, o->outline_index,
+                    o->body_index, o->outline != 0 && stroke > 0, SDF_EM * fminf(o->s, o->sx));
             }
             out[y * w + x] = texel;
         }
@@ -1478,8 +1510,8 @@ int pc_ui_text_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, i
             float fx = cx_s + (xo - cx_t - shift) / sx;
             float d = bullet ? disc_r - hypotf(xo - disc_x, yo - disc_y) /* original pixels */
                              : (distance_at(f, fx, fy) + bold) * s;
-            out[y * w + x] = pc_ui_dist_texel(stroke_distance(d, stroke), mode, lo, hi,
-                mode == PC_UI_DIST_LABEL && stroke > 0);
+            out[y * w + x] = pc_ui_dist_text(stroke_distance(d, stroke), mode, lo, hi,
+                mode == PC_UI_DIST_LABEL && stroke > 0, SDF_EM * s);
         }
     }
     ++stats.regions;
@@ -2501,8 +2533,8 @@ static int draw_image(const text_image* im, int factor, uint32_t* out)
     for (int y = 0; y < rows; y++) {
         float yo = (y + 0.5f) * inv;
         for (int x = 0; x < w; x++)
-            out[y * w + x] = pc_ui_dist_texel(stroke_distance(image_distance(im, f, (x + 0.5f) * inv, yo), im->stroke),
-                mode, im->lo, im->hi, 0);
+            out[y * w + x] = pc_ui_dist_text(stroke_distance(image_distance(im, f, (x + 0.5f) * inv, yo), im->stroke),
+                mode, im->lo, im->hi, 0, SDF_EM * im->s);
     }
     return 1;
 }
@@ -3179,7 +3211,7 @@ static const struct {
     { "stroke", offsetof(pc_ui_text_style, stroke), 0, 0.0f, 4.0f },
     { "tracking", offsetof(pc_ui_text_style, tracking), 0, -0.5f, 1.0f },
 };
-#define TUNABLES 14
+#define TUNABLES 17
 static const struct {
     const char* name;
     float* value;
@@ -3199,6 +3231,9 @@ static const struct {
     { "unboxed_room", &pc_ui_text_unboxed_room, UNBOXED_ROOM_DEFAULT, 0.0f, 16.0f },
     { "align_tolerance", &pc_ui_text_align_tolerance, ALIGN_TOLERANCE_DEFAULT, 0.0f, 6.0f },
     { "align_edge", &pc_ui_text_align_edge, ALIGN_EDGE_DEFAULT, 0.0f, 24.0f },
+    { "stem_darkening", &pc_ui_text_stem_darkening, STEM_DARKENING_DEFAULT, 0.0f, 1.5f },
+    { "darken_full", &pc_ui_text_darken_full, DARKEN_FULL_DEFAULT, 1.0f, 256.0f },
+    { "darken_none", &pc_ui_text_darken_none, DARKEN_NONE_DEFAULT, 1.0f, 256.0f },
 };
 
 /* "ui_text_<style>_<field>": its style and field. */

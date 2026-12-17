@@ -733,8 +733,8 @@ suites = ["aa_smoke", "aa_flip_smoke", "resolution_switch_smoke", "ui_lines_smok
 [[rule]]
 paths = ["pc/src/ui_text.*", "pc/src/ui_draw_settings.h", "pc/src/fixed_font.c", "pc/src/text_lines.c", "pc/src/ui_labels.h", "pc/tests/miss_stroke_smoke.py",
          "pc/tests/ui_text_info_align_smoke.py", "game/battle/print_variable_width_font.zig",
-         "pc/shaders/vulkan/text_*"]
-suites = ["text_fade_smoke", "ui_text_smoke", "ui_text_info_align_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "button_prompts_smoke",
+         "pc/shaders/vulkan/text_*", "pc/tests/ui_text_darken_smoke.py"]
+suites = ["text_fade_smoke", "ui_text_smoke", "ui_text_darken_smoke", "ui_text_info_align_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "button_prompts_smoke",
           "button_roles_symbols_smoke", "ui_manual_smoke", "ui_score_smoke", "ctest", "classic_hud_smoke"]
 
 [[rule]]

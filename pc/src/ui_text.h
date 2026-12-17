@@ -262,6 +262,15 @@ unsigned pc_ui_text_overridden(int style);
  * the room the HUD digits' descenders lack they take by rising into the room
  * above them before being squeezed (ui_text_descender_lift, 0..1, 1). */
 extern float pc_ui_text_word_space, pc_ui_text_edge_margin, pc_ui_text_descender_lift;
+/* Stem darkening (the shaders' text_darken, pc/shaders/vulkan/text_dist.glsl): small lettering's strokes grow by
+ * ui_text_stem_darkening output pixels (half on each side; 0: off) at ui_text_darken_full pixels per em and below, by none
+ * from ui_text_darken_none up, linearly between: thin strokes on few pixels read as ink, large text is unchanged. The
+ * edge moves where it is drawn (the glyph fields and the atlas do not change). */
+extern float pc_ui_text_stem_darkening, pc_ui_text_darken_full, pc_ui_text_darken_none;
+/* The three as drawn now (the published copy on the render thread and in the presenter): amount, full, none. */
+void pc_ui_text_darkening(float out[3]);
+/* The PS1 pixels distance texel `t` (bits 18-14 its em) gains drawn with edges `width` PS1 pixels wide (as text_darken). */
+float pc_ui_text_darken_shift(uint32_t t, float width, const float darkening[3]);
 /* The PS1 pixels of blank ink a space the game left keeps at least in line layout, whatever the words before it did (ui_text_word_gap, 3). */
 extern float pc_ui_text_word_gap;
 /* Line layout's limits (ui_text_line_slack ... ui_text_align_edge; PS1 pixels):
@@ -370,7 +379,8 @@ int pc_ui_text_picture_quad(const void* command, int u, int v, int w, int h, uns
  *   bit 30     direct colour: bits 28-14 a 5:5:5 colour, bit 29 its STP bit
  *   else       bits 29-28 PC_UI_DIST_*, bit 27 a label's outline, bits 26-23
  *              the CLUT index at full coverage (hi), bits 22-19 at the edge
- *              (lo; a label's outline index)
+ *              (lo; a label's outline index), bits 18-14 lettering's em in
+ *              PS1 pixels (0: not lettering; stem darkening)
  * RAMP: coverage 0..1 picks CLUT index lo..hi (the original glyph's ramp),
  * the coverage its alpha. OUTLINED: that ramp inside a one-pixel outline of
  * CLUT index 1 (the outline's outer edge the alpha). LABEL: outline colour
@@ -380,6 +390,9 @@ int pc_ui_text_picture_quad(const void* command, int u, int v, int w, int h, uns
 enum { PC_UI_DIST_RAMP = 0, PC_UI_DIST_OUTLINED = 1, PC_UI_DIST_LABEL = 2, PC_UI_DIST_SOFT = 3 };
 #define PC_UI_DIST_FAR (-32.0f) /* PS1 pixels: the farthest distance kept */
 uint32_t pc_ui_dist_texel(float d, int mode, int lo, int hi, int outlined);
+/* A lettering texel: as pc_ui_dist_texel with the glyph's em (PS1 pixels, rounded, 1..31) in bits 18-14, which sizes its stem
+ * darkening (the other texels, icons and emotes, carry 0: none). */
+uint32_t pc_ui_dist_text(float d, int mode, int lo, int hi, int outlined, float em);
 uint32_t pc_ui_dist_direct(float d, uint16_t colour);
 /* A soft texel (mode 3: a glow's halo): a colour (5:5:4 bits) and its own alpha 0..1, not an edge; the shaders and pc_ui_dist_colour read the alpha from
  * the distance bits as 0.5 + d / 64. */

@@ -112,6 +112,21 @@ void hud_typography()
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("ui_text_word_gap: PS1 pixels of blank ink a space the game left keeps at least (line layout):\n"
                           "the font's capitals run wider than the game's, and a long word used to eat the space after it");
+    float darken = pc_ui_text_stem_darkening, full = pc_ui_text_darken_full, none = pc_ui_text_darken_none;
+    if (ImGui::SliderFloat("Stem darkening", &darken, 0.0f, 1.5f, darken <= 0.0f ? "off" : "%.2f px"))
+        set("ui_text_stem_darkening", darken);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_stem_darkening: output pixels small lettering's strokes grow by (half each side), so thin\n"
+                          "strokes on few pixels read as ink and not as grey; 0: off");
+    if (ImGui::SliderFloat("Darken fully at", &full, 1.0f, 256.0f, "%.0f px/em"))
+        set("ui_text_darken_full", full);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_darken_full: at this many output pixels per em and below, the whole stem darkening");
+    if (ImGui::SliderFloat("No darkening from", &none, 1.0f, 256.0f, "%.0f px/em"))
+        set("ui_text_darken_none", none);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_darken_none: from this many output pixels per em up, none (linear between):\n"
+                          "large text keeps the font's own weight");
     float line_slack = pc_ui_text_line_slack;
     if (ImGui::SliderFloat("Line slack", &line_slack, -1.0f, 8.0f, line_slack < 0.0f ? "off (box)" : "%.2f px"))
         set("ui_text_line_slack", line_slack);

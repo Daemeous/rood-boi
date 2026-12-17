@@ -1526,6 +1526,9 @@ def suites(args, mode="egl"):
         Suite("ui_text_msdf_smoke", [PY, str(TESTS / "ui_text_msdf_smoke.py")], 300,
               note="ui_text_field msdf | sdf: the setting, the label drawn from the three-channel field, its glyphs where "
                    "the one-channel field puts them"),
+        Suite("ui_text_darken_smoke", [PY, str(TESTS / "ui_text_darken_smoke.py"), "--card", str(args.save)], 400,
+              note="ui_text_stem_darkening: small lettering's ink rises with the amount (the Items status view in a 640 x 480 "
+                   "window), large lettering (2880 x 2160) is unchanged by the default"),
         Suite("menu_fade_smoke", [PY, str(TESTS / "menu_fade_smoke.py")], 400,
               note="menu_fade plain: Items opening dims the frame to black in its own colour and the picture comes in "
                    "from black; the original's fade does not; the HUD's text is smooth in every closing frame"),
@@ -1713,7 +1716,7 @@ CHECKPOINT_SUITES = {
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke", "hud_figure_smoke",
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",
-    "text_fade_smoke", "menu_fade_smoke", "ui_text_msdf_smoke",
+    "text_fade_smoke", "menu_fade_smoke", "ui_text_msdf_smoke", "ui_text_darken_smoke",
 }
 
 

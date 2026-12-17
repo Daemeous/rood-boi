@@ -13,6 +13,7 @@ layout(push_constant) uniform Push {
     vec4 rect;
     int pass, ui_scale;
     float text_factor;
+    float darken_amount, darken_full, darken_none; // stem darkening (text_darken)
 } pc;
 layout(binding = 0) uniform usampler2D vram;
 layout(binding = 1) uniform usampler2D ui_atlas;
@@ -32,7 +33,9 @@ void main() {
     if ((t & 0x80000000u) == 0u) discard;
     float d = text_distance(ui_atlas, v_uv * float(s) + vec2(o), lo * s + o, (hi + 1) * s - 1 + o);
     vec3 texel;
-    float alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 256.0), clut, (v_state.w & 0x08000000u) != 0u, texel, t); // WINDOW_RESOURCE: gpu_hw.c sets it when the CLUT's palette is a current resource
+    float w = max(max(footprint.x, footprint.y), 1.0 / 256.0);
+    d += text_darken(t, w, vec3(pc.darken_amount, pc.darken_full, pc.darken_none));
+    float alpha = text_colour(t, d, w, clut, (v_state.w & 0x08000000u) != 0u, texel, t); // WINDOW_RESOURCE: gpu_hw.c sets it when the CLUT's palette is a current resource
     if (alpha < 0.002 || t == 0u) discard;
     bool semi = (flags & 4u) != 0u && (t & 0x8000u) != 0u;
     if ((pc.pass == 4 && semi) || (pc.pass == 5 && !semi)) discard;

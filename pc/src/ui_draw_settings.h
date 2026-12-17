@@ -29,6 +29,7 @@ typedef struct {
     float word_space, edge_margin, word_gap, descender_lift;
     float line_slack, min_gap, box_margin, unboxed_room, align_tolerance, align_edge;
     float info_words, info_slack, info_tracking;
+    float stem_darkening, darken_full, darken_none; /* pc_ui_text_darkening */
     float text_scale; /* pc_ui_text_scale: the battle popups' size with ui_text font (the presenter's damage numbers too) */
     pc_prompt_draw_settings prompts;
 } pc_ui_draw_settings;

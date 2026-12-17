@@ -705,7 +705,8 @@ extern int pc_scene_projection(float* h, float* ofx, float* ofy);
 static GLuint draw_program, upload_program, vertex_buffer, vertex_array, empty_array;
 static GLint u_draw_occlusion, u_draw_occlusion_rect, u_draw_room_depth;
 static GLint u_draw_filtering, u_draw_pass, u_draw_vram, u_draw_perspective, u_upload_vram, u_upload_rect, u_upload_scale;
-static GLint u_draw_ui_scale, u_draw_ui_atlas, u_draw_text_factor, u_draw_emissive_map, u_draw_emissive_on;
+float pc_hw_native_per_output_now(void);
+static GLint u_draw_ui_scale, u_draw_ui_atlas, u_draw_text_factor, u_draw_darkening, u_draw_emissive_map, u_draw_emissive_on;
 /* Perspective-correct texturing: on by default (settings perspective_textures;
  * ROOD_PERSPECTIVE=0 or 0 there restores the PS1's affine mapping). */
 int pc_hw_perspective = 1; /* the settings' variable: the game side's (the renderer reads its own copy, pc_hw_draw_perspective) */
@@ -1045,6 +1046,7 @@ static const char* draw_fragment_source =
     /* Text from distance texels (BLEND_TEXT, passes 3-5): the colour pass's
      * alpha factor for the PS1 mode (B/2 + F/2: 0.5, B + F/4: 0.25). */
     "uniform float text_factor;\n"
+    "uniform vec4 darkening;\n" /* text's stem darkening (pc_ui_text_darkening), the target's pixels per output pixel */
     /* Emissive texels (emissive.h; lit 3D only): the slot map, on. */
     "uniform usampler2D emissive_map;\n"
     "uniform int emissive_on;\n"
@@ -1104,7 +1106,8 @@ static const char* draw_fragment_source =
     "                ivec2 o = v_ui * ui_scale;\n"
     "                float d = text_distance(ui_atlas, v_uv * float(ui_scale) + vec2(o), lo * ui_scale + o,\n"
     "                    (hi + 1) * ui_scale - 1 + o);\n"
-    "                text_alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 64.0), clut, false, texel, t);\n"
+    "                float w = max(max(footprint.x, footprint.y), 1.0 / 64.0);\n"
+    "                text_alpha = text_colour(t, d + text_darken(t, w * darkening.w, darkening.xyz), w, clut, false, texel, t);\n"
     "                if (text_alpha < 0.002) discard;\n"
     "            }\n"
     "        } else {\n"
@@ -1369,6 +1372,7 @@ void pc_hw_init_now(void)
     u_draw_ui_scale = gl_GetUniformLocation(draw_program, "ui_scale");
     u_draw_ui_atlas = gl_GetUniformLocation(draw_program, "ui_atlas");
     u_draw_text_factor = gl_GetUniformLocation(draw_program, "text_factor");
+    u_draw_darkening = gl_GetUniformLocation(draw_program, "darkening");
     u_draw_emissive_map = gl_GetUniformLocation(draw_program, "emissive_map");
     u_draw_emissive_on = gl_GetUniformLocation(draw_program, "emissive_on");
     gl_UseProgram(draw_program);
@@ -1792,6 +1796,10 @@ static void draw_batch(GLuint fbo, const hw_vertex* vertices, int count, int ble
     {
         GLuint atlas = pc_ui_upscale_gl_texture();
         gl_Uniform1i(u_draw_ui_scale, atlas ? pc_ui_upscale_draw_factor() : 0);
+        float darkening[3];
+        pc_ui_text_darkening(darkening);
+        gl_Uniform4f(u_draw_darkening, darkening[0], darkening[1], darkening[2],
+            (float)pc_hw_scale * pc_hw_native_per_output_now());
         gl_ActiveTexture(GL_TEXTURE2);
         gl_BindTexture(GL_TEXTURE_2D, atlas ? atlas : native_texture);
         gl_ActiveTexture(GL_TEXTURE7);
@@ -7856,6 +7864,7 @@ static const char* overlay_fragment_source =
     "uniform int ui_scale;\n"
     "uniform int pass;\n" /* 4: opaque texels "over", 5: translucent texels by the PS1 mode */
     "uniform float text_factor;\n"
+    "uniform vec3 darkening;\n" /* stem darkening (pc_ui_text_darkening) */
     "out vec4 color;\n"
     "uint fetch(int x, int y) { return texelFetch(vram, ivec2(x & 1023, y & 511), 0).r; }\n"
     "vec3 rgb(uint t) { return vec3(float(t & 31u), float((t >> 5) & 31u), float((t >> 10) & 31u)); }\n"
@@ -7871,7 +7880,8 @@ static const char* overlay_fragment_source =
     "    if ((t & 0x80000000u) == 0u) discard;\n"
     "    float d = text_distance(ui_atlas, v_uv * float(s) + vec2(o), lo * s + o, (hi + 1) * s - 1 + o);\n"
     "    vec3 texel;\n"
-    "    float alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 256.0), clut, false, texel, t);\n"
+    "    float w = max(max(footprint.x, footprint.y), 1.0 / 256.0);\n"
+    "    float alpha = text_colour(t, d + text_darken(t, w, darkening), w, clut, false, texel, t);\n"
     "    if (alpha < 0.002 || t == 0u) discard;\n"
     "    bool semi = (flags & 4u) != 0u && (t & 0x8000u) != 0u;\n"
     "    if ((pass == 4 && semi) || (pass == 5 && !semi)) discard;\n"
@@ -7879,7 +7889,7 @@ static const char* overlay_fragment_source =
     "    color = vec4(c, alpha * (pass == 5 ? text_factor : 1.0) * v_fade);\n"
     "}\n";
 static GLuint overlay_program;
-static GLint u_overlay_rect, u_overlay_scale, u_overlay_pass, u_overlay_factor;
+static GLint u_overlay_rect, u_overlay_scale, u_overlay_pass, u_overlay_factor, u_overlay_darkening;
 /* One run of held-back triangles of one blend, over the presented picture
  * (GL: the bound framebuffer and viewport; clip: the drawing area, window
  * pixels from the view's top-left). */
@@ -7899,6 +7909,7 @@ static void overlay_present_gl(const hw_vertex* v, int count, int blend, const f
         u_overlay_scale = gl_GetUniformLocation(overlay_program, "ui_scale");
         u_overlay_pass = gl_GetUniformLocation(overlay_program, "pass");
         u_overlay_factor = gl_GetUniformLocation(overlay_program, "text_factor");
+        u_overlay_darkening = gl_GetUniformLocation(overlay_program, "darkening");
         gl_UseProgram(overlay_program);
         gl_Uniform1i(gl_GetUniformLocation(overlay_program, "vram"), 0);
         gl_Uniform1i(gl_GetUniformLocation(overlay_program, "ui_atlas"), 2);
@@ -7913,6 +7924,9 @@ static void overlay_present_gl(const hw_vertex* v, int count, int blend, const f
     gl_ActiveTexture(GL_TEXTURE0);
     gl_Uniform4f(u_overlay_rect, rect[0], rect[1], rect[2], rect[3]);
     gl_Uniform1i(u_overlay_scale, pc_ui_upscale_draw_factor());
+    float darkening[3];
+    pc_ui_text_darkening(darkening);
+    gl_Uniform3f(u_overlay_darkening, darkening[0], darkening[1], darkening[2]);
     gl_BindVertexArray(vertex_array);
     gl_BindBuffer(GL_ARRAY_BUFFER, vertex_buffer);
     gl_BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(count * sizeof(hw_vertex)), v, GL_STREAM_DRAW);

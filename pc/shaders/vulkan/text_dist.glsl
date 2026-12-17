@@ -25,6 +25,16 @@ float text_distance(usampler2D atlas, vec2 p, ivec2 lo, ivec2 hi) {
     return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
 }
 
+// Stem darkening (ui_text_stem_darkening; pc_ui_text_darken_shift is the CPU twin): the distance (PS1 pixels) added to text texel t drawn with edges w PS1
+// pixels wide, so its strokes grow by `p.x` output pixels (half on each side) at `p.y` pixels per em and below, by none from `p.z` up, linearly between.
+// The texel's em (PS1 pixels, bits 18-14 of a ramp, outlined or label texel; 0: not lettering) over w is its size on screen in pixels per em.
+float text_darken(uint t, float w, vec3 p) {
+    uint em = (t >> 14) & 31u;
+    if ((t & 0x40000000u) != 0u || ((t >> 28) & 3u) == 3u || em == 0u || p.x <= 0.0) return 0.0;
+    float k = clamp((p.z - float(em) / w) / max(p.z - p.y, 1.0e-3), 0.0, 1.0);
+    return 0.5 * p.x * k * w;
+}
+
 // CLUT entry i of the glyph's palette: from the palette resource when `res` (and the including shader defined TEXT_DIST_RESOURCE, having included
 // tex_pages.glsl: gpu_hw.c sets WINDOW_RESOURCE on a glyph only when the CLUT's palette is a current resource), else from the VRAM image.
 uint text_palette(bool res, uint clut, int cx, int cy, uint i) {

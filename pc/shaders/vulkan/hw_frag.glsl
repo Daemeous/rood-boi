@@ -23,6 +23,8 @@ layout(push_constant) uniform Push {
     int materials; // material response: the slot map's material planes (material.glsl)
     int composite_mode;
     float half_alpha, sub_strength, add_gain;
+    float darken_amount, darken_full, darken_none; // text's stem darkening (text_darken)
+    float darken_target; // the target's pixels per output pixel (the darkening is sized in output pixels)
 } pc;
 layout(binding = 0) uniform usampler2D vram;
 #ifdef SURFACE_MS // MSAA (hw_ms.frag): the native surfaces' depth multisampled, sample 0
@@ -119,7 +121,9 @@ void main() {
                 ivec2 o = v_ui * pc.ui_scale;
                 float d = text_distance(ui_atlas, v_uv * float(pc.ui_scale) + vec2(o), lo * pc.ui_scale + o,
                     (hi + 1) * pc.ui_scale - 1 + o);
-                text_alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 64.0), clut, (win & WINDOW_RESOURCE) != 0u, texel, t);
+                float w = max(max(footprint.x, footprint.y), 1.0 / 64.0);
+                d += text_darken(t, w * pc.darken_target, vec3(pc.darken_amount, pc.darken_full, pc.darken_none));
+                text_alpha = text_colour(t, d, w, clut, (win & WINDOW_RESOURCE) != 0u, texel, t);
                 if (text_alpha < 0.002) discard;
             }
         } else {

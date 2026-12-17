@@ -742,6 +742,14 @@ void build()
     u.push_back(choice("ui_text", "Text", "The game's text drawn from modern fonts at full resolution.", &pc_ui_text,
         text, 2)
                     .grey(need_hw));
+    {
+        Row r = fslider("ui_text_stem_darkening", "Small text weight",
+            "Small lettering's strokes thickened by this many screen pixels, so thin strokes read as ink, not grey. "
+            "The most at small sizes, fading to none for large text (a small window or the smallest text).",
+            &pc_ui_text_stem_darkening, 0, 1.5f, 0.05f, "%.2f px");
+        r.zero = "Off";
+        u.push_back(r.grey(need_hw));
+    }
     u.push_back(choice("ui_upscale", "2D textures",
         "How the HUD, menus and icons are enlarged. MMPX rebuilds smooth curves from the pixels.", &pc_ui_upscale,
         upscale, 2)

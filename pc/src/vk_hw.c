@@ -10,6 +10,9 @@
 #include "vk_hooks.h"
 #include "vk_shaders.h"
 #include "ui_upscale.h"
+#include "ui_text.h"
+
+extern float pc_hw_native_per_output_now(void); /* gpu_hw.c: PS1 pixels per output pixel */
 #include <SDL3/SDL_timer.h>
 #include <math.h>
 #include <stddef.h>
@@ -92,6 +95,7 @@ typedef struct {
     float rect[4];
     int pass, ui_scale;
     float text_factor;
+    float darkening[3]; /* stem darkening (pc_ui_text_darkening) */
 } overlay_push;
 static VkDescriptorSetLayout ms_set;
 static VkPipelineLayout ms_layout;
@@ -107,6 +111,7 @@ typedef struct {
     int materials; /* material response (material.glsl) */
     int composite_mode; /* 0: none; 1..4: a semi-transparent texel for the linear target (blend_source); 5: an opaque one there */
     float half_alpha, sub_strength, add_gain;
+    float darkening[4]; /* text's stem darkening (pc_ui_text_darkening), the target's pixels per output pixel */
 } draw_push;
 typedef struct {
     int rect[4];
@@ -948,6 +953,8 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
     draw_push push = { .perspective = pc_hw_draw_perspective, .filtering = pc_hw_draw_filter, .occlusion = occlusion,
         .ui_scale = atlas ? pc_ui_upscale_draw_factor() : 0, .emissive = pc_hw_emissive(NULL),
         .materials = pc_material_active() };
+    pc_ui_text_darkening(push.darkening);
+    push.darkening[3] = (float)vk_hw.scale_y * pc_hw_native_per_output_now();
     vk_descriptors_image(&d, 6, host_pictures.image ? host_pictures.view : dummy_pictures.view, vk.mipmapped);
     if (occlusion) {
         push.occlusion_rect[0] = (float)(occlusion_rect[0] * vk_hw.scale_x);
@@ -1211,7 +1218,8 @@ void pc_vk_hw_text_overlay(const void* vertices, int count, int mode, const floa
     vk_descriptors d = { 0 };
     vk_descriptors_image(&d, 0, vk_hw.vram.view, vk.nearest);
     vk_descriptors_image(&d, 1, atlas, vk.nearest);
-    overlay_push push = { { rect[0], rect[1], rect[2], rect[3] }, 4, pc_ui_upscale_draw_factor(), 1.0f };
+    overlay_push push = { { rect[0], rect[1], rect[2], rect[3] }, 4, pc_ui_upscale_draw_factor(), 1.0f, { 0 } };
+    pc_ui_text_darkening(push.darkening);
     int f = to_view ? 1 : 0;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, overlay_pipelines[f][0]);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, overlay_layout);
