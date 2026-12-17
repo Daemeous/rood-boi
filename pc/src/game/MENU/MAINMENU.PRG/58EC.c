@@ -803,8 +803,9 @@ char vs_mainMenu_itemsListRow = 0;
 char vs_mainMenu_itemsListSquare = 0;
 char vs_mainMenu_itemsListSquared = 0;
 static char _squareList; /* the list on screen takes Square: vs_mainMenu_itemsListSquare as vs_mainmenu_setMenuRows found it */
-/* A list whose menu reads L1 / R1 itself (the Items and Storage categories, Status' character): it sets this before
- * vs_mainmenu_setMenuRows, and that list does not page with them (list_paging.h). Zero for every other list. */
+/* A list whose menu reads L1 / R1 itself sets this before vs_mainmenu_setMenuRows (58EC.h PC_LIST_SHOULDERS_*): OWN
+ * (Status' character) never pages; CATEGORY (the Items and Storage categories) pages while list paging is on, its
+ * menu switching the category with L2 / R2 then (list_paging.h). Zero for every other list: it pages. */
 char vs_mainMenu_itemsListShoulders = 0;
 static char _shoulderList; /* vs_mainMenu_itemsListShoulders as vs_mainmenu_setMenuRows found it */
 #endif
@@ -1267,7 +1268,7 @@ void vs_mainMenu_renderItemsList(void)
                 _listRowDown(vs_main_buttonsPressed.all & PADLdown);
             }
 #ifdef ROOD_PC
-            if (!_shoulderList) {
+            if (!_shoulderList || ((_shoulderList == PC_LIST_SHOULDERS_CATEGORY) && (pc_list_page_step > 0))) {
                 int to = pc_mainMenu_pageTarget(_selectedRow + _subMenuPage, _subMenuRowCount);
 
                 while ((_selectedRow + _subMenuPage) < to) {

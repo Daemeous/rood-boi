@@ -2015,7 +2015,7 @@ static int _equipmentScreen(int element)
         vs_main_settings.cursorMemory = 1;
 
 #ifdef ROOD_PC
-        vs_mainMenu_itemsListShoulders = 1; /* L1 / R1 change the character (handleInput) */
+        vs_mainMenu_itemsListShoulders = PC_LIST_SHOULDERS_OWN; /* L1 / R1 change the character (handleInput) */
 #endif
         vs_mainmenu_setMenuRows(rowCount, 0x19142, (char**)rowStrings, rowTypes);
 

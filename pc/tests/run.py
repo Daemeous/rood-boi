@@ -1378,8 +1378,9 @@ def suites(args, mode="egl"):
           if args.save.exists() else []),
         *([Suite("list_paging_smoke", [PY, str(TESTS / "list_paging_smoke.py"), "--card", str(args.save)], 300,
                  note="L1 / R1 paging (list_page_step): the classic quick misc list and loot list and the modern Loot "
-                      "screen and the workshop gem picker move the step a press, stop at both ends (no wrap), step 0 (the default) moves nothing; the Items "
-                      "menu keeps R1 for its category")]
+                      "screen and the workshop gem picker move the step a press, stop at both ends (no wrap), step 0 (the default) moves nothing; "
+                      "classic Items and Storage and the modern Container: L1 / R1 their category with paging off (L2 / R2 nothing), "
+                      "with it on L1 / R1 page and L2 / R2 change the category (the Container's prompt L2 / R2)")]
           if args.save.exists() else []),
         *([Suite("ui_map_smoke", [PY, str(TESTS / "ui_map_smoke.py"), "--card", str(args.save)], 300,
                  note="Map frame (MENU5 with the shell's chrome): same map status, mapPaling, cursor memories, "

@@ -686,8 +686,9 @@ void build()
         "or the original's steps (choose a direction, mark items, confirm). From the next time it opens.",
         &pc_ui_container_split, containers, 2));
     u.push_back(islider("list_page_step", "List paging",
-        "L1 and R1 move the cursor this many rows in lists where they do nothing else: the loot list, and in the game's "
-        "own menus also the workshop's items, the quick item list, Score, the map's areas and Magick. 0: off.",
+        "L1 and R1 move the cursor this many rows in lists: the loot list, the Container, and in the game's own menus "
+        "also Items, Storage, the workshop's items, the quick item list, Score, the map's areas and Magick. Items, "
+        "Storage and the Container then change their category with L2 and R2. 0: off.",
         &pc_list_page_step, 0, 30, "%d"));
     u.push_back(fslider("ui_menu_opacity", "Menu opacity",
         "How much the modern menus' backdrop and panels hide the game behind them. 1 is solid.",

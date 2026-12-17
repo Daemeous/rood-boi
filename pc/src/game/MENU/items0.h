@@ -10,6 +10,7 @@
 #include "pc/src/classic/classic_hook.h"
 #include "pc/src/game/spriteItem.h"
 #include "pc/src/disc_text.h"
+#include "pc/src/list_paging.h"
 #endif
 
 /**

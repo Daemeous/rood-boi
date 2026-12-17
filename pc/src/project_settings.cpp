@@ -154,9 +154,11 @@ int pc_opacity_2d = 1;
  * the previous screen. Plain needs 2D at an opacity (opacity_2d, the hardware renderer): without it the original
  * runs. menu_fade_dip (0..1) is where in the fade the field is black. */
 int pc_menu_fade = 1;
-/* list_page_step: L1 / R1 move a list's cursor this many rows (list_paging.h; 0 off), on the lists whose menus give
- * them no other use (loot, the workshop's item lists, the quick item list, Score, the map's areas, Magick, ...),
- * stopping at the list's ends. Off by default (the original: L1 / R1 do nothing there); 8 is a page of the loot and bag lists. */
+/* list_page_step: L1 / R1 move a list's cursor this many rows (list_paging.h; 0 off), stopping at the list's ends: loot,
+ * the workshop's item lists, the quick item list, Score, the map's areas, Magick, ..., and the item lists whose L1 / R1
+ * change the category (classic Items and Storage, the modern Container), which change it with L2 / R2 instead while
+ * this is on. Off by default (the original's L1 / R1); 8 is a page of the loot and bag lists. Status' character and
+ * the modern menus' tabs keep L1 / R1 and do not page. */
 extern "C" {
 int pc_list_page_step = 0;
 }

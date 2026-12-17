@@ -1657,8 +1657,8 @@ static void gameplay_panel()
             pc_ctr_cap(0), pc_ctr_cap(5), pc_ctr_cap(6));
     ImGui::SliderInt("List paging (L1 / R1 rows)", &pc_list_page_step, 0, 30);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Settings list_page_step: L1 / R1 move a list's cursor this many rows, stopping at its ends,\n"
-                          "on the lists whose menus give them no other use (0 off).");
+        ImGui::SetTooltip("Settings list_page_step: L1 / R1 move a list's cursor this many rows, stopping at its ends\n"
+                          "(0 off). Items and Storage then change their category with L2 / R2.");
     bool slots = pc_qol_weapon_slots != 0;
     if (ImGui::Checkbox("Weapon slots (L2 + R2 quick swap)", &slots))
         pc_qol_weapon_slots = slots;

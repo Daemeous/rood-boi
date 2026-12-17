@@ -358,7 +358,7 @@ loop_1:
             }
 
 #ifdef ROOD_PC
-            vs_mainMenu_itemsListShoulders = 1; /* L1 / R1 change the category (case 3) */
+            vs_mainMenu_itemsListShoulders = PC_LIST_SHOULDERS_CATEGORY; /* L1 / R1 (L2 / R2 while paging) change the category (case 3) */
 #endif
             vs_mainmenu_setMenuRows(rowCount, var_a1_2, menuText, rowTypes);
 
@@ -483,9 +483,15 @@ loop_1:
 
     case 3: {
         int moveBack;
+#ifdef ROOD_PC
+        /* L2 / R2 while list paging is on (list_paging.h): L1 / R1 page the list then */
+        const int switchPrev = PC_LIST_SWITCH_PREV, switchNext = PC_LIST_SWITCH_NEXT;
+#else
+        const int switchPrev = PADL1, switchNext = PADR1;
+#endif
 
-        i = vs_main_buttonsState & (PADL1 | PADLleft);
-        rowCount = vs_main_buttonsState & (PADR1 | PADLright);
+        i = vs_main_buttonsState & (switchPrev | PADLleft);
+        rowCount = vs_main_buttonsState & (switchNext | PADLright);
         moveBack = i != 0;
 
         if (rowCount != 0) {
@@ -496,9 +502,9 @@ loop_1:
 
         if (row != 0) {
 
-            var_a1_2 = PADL1 | PADLleft;
+            var_a1_2 = switchPrev | PADLleft;
 
-            if (i == (PADL1 | PADLleft)) {
+            if (i == (switchPrev | PADLleft)) {
                 var_a1_2 = PADLleft;
             }
 
@@ -506,9 +512,9 @@ loop_1:
                 itemCategory = (itemCategory - 1) & 7;
             }
 
-            var_a1_2 = (PADR1 | PADLright);
+            var_a1_2 = (switchNext | PADLright);
 
-            if (rowCount == (PADR1 | PADLright)) {
+            if (rowCount == (switchNext | PADLright)) {
                 var_a1_2 = PADLright;
             }
 
@@ -533,7 +539,7 @@ loop_1:
         }
 
         if ((state == 3) && vs_mainmenu_ready()) {
-            if ((vs_main_buttonsState & (PADL1 | PADR1 | PADLleft | PADLright)) && row) {
+            if ((vs_main_buttonsState & (switchPrev | switchNext | PADLleft | PADLright)) && row) {
                 break;
             }
 

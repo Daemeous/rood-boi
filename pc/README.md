@@ -578,14 +578,18 @@ modern UI alike. Tests: `pc/tests/shortcut_menu_smoke.py`,
 
 **L1 / R1 page through lists** (setting `list_page_step`, a whole number of
 rows, 0 = off, the default; Options > Interface "List paging", the editor's
-Gameplay panel). On a list whose menu gives L1 / R1 no other use, a press
-moves the cursor that many rows by the list's own one-row steps (the rows
-scroll, the sound and the description follow as with the D-pad) and stops on
-the first and last rows. The lists: the game's shared list (the quick item
-list, Magick, Break Arts, Abilities, Score, the map's areas, the rearrange
-lists, ...), the loot list and the workshop's item pickers, and the modern
-Loot screen. Menus where L1 / R1 already switch something keep them: the
-Items and Storage categories, Status' character, the modern menus' tabs.
+Gameplay panel). A press moves the cursor that many rows by the list's own
+one-row steps (the rows scroll, the sound and the description follow as with
+the D-pad) and stops on the first and last rows. The lists: the game's shared
+list (the quick item list, Magick, Break Arts, Abilities, Score, the map's
+areas, the rearrange lists, ...), the loot list and the workshop's item
+pickers, the Items and Storage lists, and the modern Loot and Container
+screens. The item lists whose L1 / R1 change the category (Items, Storage,
+the bag in the loot's Organize, the modern Container) change it with L2 / R2
+while paging is on (Left / Right still do), and the Container's prompt says
+so; with paging off they are the original's. Status' character, an item's
+details and the modern menus' tabs keep L1 / R1 and do not page; the modern
+Items screen's categories are on L2 / R2 already, so its list does not page.
 Test: `pc/tests/list_paging_smoke.py`.
 
 ### PC options in the game's Option screen

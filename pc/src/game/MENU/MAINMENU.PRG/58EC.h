@@ -404,6 +404,9 @@ int pc_mainMenu_rememberedPage(int subMenu, int bytePage);
 extern char vs_mainMenu_itemsListSquare;
 extern char vs_mainMenu_itemsListSquared;
 extern char vs_mainMenu_itemsListShoulders;
+/* vs_mainMenu_itemsListShoulders: the list's menu reads L1 / R1 for something of its own (never pages), or for an item
+ * list's category (pages while list paging is on: the menu switches the category with PC_LIST_SWITCH_*) */
+enum { PC_LIST_SHOULDERS_OWN = 1, PC_LIST_SHOULDERS_CATEGORY = 2 };
 /* L1 / R1 paging (pc/src/list_paging.h) on a list of the game's: the row the cursor goes to from `row` of `count`
  * this frame (`row` when neither or both are down); a press that meets the list's end gets the invalid sound */
 int pc_mainMenu_pageTarget(int row, int count);

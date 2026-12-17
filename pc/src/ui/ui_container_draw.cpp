@@ -17,6 +17,7 @@
 #include "ui/ui_draw_internal.h"
 #include "ui/container_frame.h"
 #include "button_prompts.h"
+#include "list_paging.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -738,6 +739,15 @@ const char* subtitle(const pc_ui_ctr_model& c, std::string& buf)
     return buf.c_str();
 }
 
+// The category's buttons (container_bridge.c tabs, split_tab): L1 / R1, or L2 / R2 while L1 / R1 page the list (list_paging.h)
+void category_hint(ScreenOut& out, const char* verb)
+{
+    if (pc_list_page_step > 0)
+        out.hint(PC_PROMPT_L2, PC_PROMPT_R2, verb, PC_UI_SUB_NEXT);
+    else
+        out.hint(PC_PROMPT_L1, PC_PROMPT_R1, verb, PC_UI_TAB_NEXT);
+}
+
 void hints(const pc_ui_ctr_model& c, ScreenOut& out)
 {
     switch (c.phase) {
@@ -763,7 +773,7 @@ void hints(const pc_ui_ctr_model& c, ScreenOut& out)
             out.hint(PC_PROMPT_SQUARE, -1, "Item menu", PC_UI_ALT);
         }
         out.hint(PC_PROMPT_LEFT, PC_PROMPT_RIGHT, "Bag / container", 0);
-        out.hint(PC_PROMPT_L1, PC_PROMPT_R1, "Category", PC_UI_TAB_NEXT);
+        category_hint(out, "Category");
         out.hint(PC_PROMPT_CROSS, -1, "Done", PC_UI_BACK);
         out.hint(PC_PROMPT_TRIANGLE, -1, "Cancel all", PC_UI_EXIT);
         return;
@@ -781,7 +791,7 @@ void hints(const pc_ui_ctr_model& c, ScreenOut& out)
             out.hint(PC_PROMPT_SQUARE, -1, "Details", PC_UI_ALT);
         out.hint(PC_PROMPT_CROSS, -1, c.staged ? "End" : "Back", PC_UI_BACK);
         out.hint(PC_PROMPT_TRIANGLE, -1, "Cancel all", PC_UI_EXIT);
-        out.hint(PC_PROMPT_L1, PC_PROMPT_R1, "Tabs", PC_UI_TAB_NEXT);
+        category_hint(out, "Tabs");
         break;
     case PC_UI_CTR_PICK2:
         out.hint(PC_PROMPT_CIRCLE, -1, "Actions / move here", PC_UI_CONFIRM);

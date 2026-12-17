@@ -24,6 +24,7 @@
 #include "pc/src/ui/container_caps.h"
 #include "pc/src/ui/container_ops.h"
 #include "pc/src/disc_text.h"
+#include "pc/src/list_paging.h"
 /* The container's data operations are ui/container_ops.c's (the native Container screen's, ported from here; kept as one
  * implementation now that the container is 999 slots with wide references). */
 #define _getContainerIndicesOffset pc_ctr_indices
@@ -1741,7 +1742,7 @@ loop_1:
             }
             vs_menu_containerItemListFirstEntry = 0;
 #ifdef ROOD_PC
-            vs_mainMenu_itemsListShoulders = 1; /* L1 / R1 change the category (case 3) */
+            vs_mainMenu_itemsListShoulders = PC_LIST_SHOULDERS_CATEGORY; /* L1 / R1 (L2 / R2 while paging) change the category (case 3) */
 #endif
             vs_mainmenu_setMenuRows(temp_s2, (var_s4 + 0x51) | 0x19200, temp_s5, temp_s6);
             if (vs_menu_containerItemListStep == 0) {
@@ -1840,8 +1841,16 @@ loop_1:
         }
         // fallthrough
     case 3:
-        temp_s3 = vs_main_buttonsState & 0x8004;
-        temp_s2 = vs_main_buttonsState & 0x2008;
+#ifdef ROOD_PC
+    {
+        /* Left / L1 and Right / R1; L2 / R2 for L1 / R1 while list paging is on (list_paging.h): L1 / R1 page the list */
+        const int prevButtons = PADLleft | PC_LIST_SWITCH_PREV, nextButtons = PADLright | PC_LIST_SWITCH_NEXT;
+#else
+    {
+        const int prevButtons = 0x8004, nextButtons = 0x2008;
+#endif
+        temp_s3 = vs_main_buttonsState & prevButtons;
+        temp_s2 = vs_main_buttonsState & nextButtons;
         temp_v0_8 = (temp_s3 != 0);
         if (temp_s2 != 0) {
             temp_s0 = temp_v0_8 ^ 1;
@@ -1849,16 +1858,16 @@ loop_1:
             temp_s0 = temp_v0_8 & 1;
         }
         if (temp_s0 != 0) {
-            var_a2 = 0x8004;
-            if (temp_s3 == 0x8004) {
-                var_a2 = 0x8000;
+            var_a2 = prevButtons;
+            if (temp_s3 == prevButtons) {
+                var_a2 = PADLleft;
             }
             if (vs_main_buttonRepeat & var_a2) {
                 var_s4 = (var_s4 - 1) & 7;
             }
-            var_a2 = 0x2008;
-            if (temp_s2 == 0x2008) {
-                var_a2 = 0x2000;
+            var_a2 = nextButtons;
+            if (temp_s2 == nextButtons) {
+                var_a2 = PADLright;
             }
             var_v0_3 = vs_main_buttonRepeat & var_a2;
             if (var_v0_3 != 0) {
@@ -1878,7 +1887,7 @@ loop_1:
         }
         if (vs_menu_containerItemListStep == 3) {
             if (vs_mainmenu_ready() != 0) {
-                if (vs_main_buttonsState & 0xA00C) {
+                if (vs_main_buttonsState & (prevButtons | nextButtons)) {
                     if (temp_s0 != 0) {
                         break;
                     }
@@ -1889,6 +1898,7 @@ loop_1:
             }
         }
         break;
+    }
     case 4:
         if (vs_mainmenu_ready() != 0) {
             vs_menu_containerItemListStep = 1;
