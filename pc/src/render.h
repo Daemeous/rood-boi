@@ -198,6 +198,9 @@ enum {
     /* texture page `tpage` | the polygon's tpage bits, CLUT `clut` + the
      * polygon's clut (16-bit: a material group's alternate CLUT offset) */
     RENDER_OVERRIDE_TEXTURE = 2,
+    /* every vertex keeps its own colour, times `color` / 128; its untextured polygons are cloth: a grain in the texels of their own UVs
+     * (v below 128 felt, above it fur; santa_hat.c) */
+    RENDER_OVERRIDE_TINT = 4,
 };
 /* render_instance.blend: the whole instance semi-transparent (the blended
  * model builders): every polygon becomes textured, modulated and

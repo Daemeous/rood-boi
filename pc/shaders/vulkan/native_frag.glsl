@@ -229,6 +229,17 @@ bool variant_texel(uint variant, uint u, uint v, uint win, out vec4 material, ou
     return true;
 }
 #include "blend_style.glsl"
+// Cloth (RENDER_OVERRIDE_TINT, untextured): a grain in the polygon's own texels, so it sits beside the painted
+// textures: felt (v below 128) a fine weave with darker specks, fur (above) soft tufts.
+float cloth_hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float cloth_grain(vec2 at) {
+    vec2 t = floor(at + 0.0001);
+    float fine = cloth_hash(t), wide = cloth_hash(floor(t * 0.5) + 37.0);
+    if (t.y < 128.0)
+        return 0.76 + 0.28 * fine + 0.16 * wide - (mod(t.x + t.y, 3.0) < 0.5 ? 0.09 : 0.0);
+    float tuft = cloth_hash(floor((t + vec2(floor(t.y * 0.5), 0.0)) * vec2(0.5, 0.34)) + 91.0);
+    return 0.74 + 0.16 * fine + 0.26 * tuft;
+}
 void render() {
     // The editor's cutaway: inside the cone from the eye to the focus (its
     // radius at the focus cut_focus.w: a circle of constant size on screen),
@@ -383,6 +394,7 @@ void render() {
     uint code = v_state.x, tpage = v_state.y, clut = v_state.z;
     vec3 v_color = u.perspective != 0 ? v_color_persp : v_color_affine;
     vec2 v_uv = u.perspective != 0 ? v_uv_persp : v_uv_affine;
+    if (u.override_color.w == 2 && (code & 4u) == 0u) v_color = min(v_color * cloth_grain(v_uv), vec3(1.0));
     vec3 c = v_color, albedo = v_color;
     vec4 shade = vec4(v_color, 0.5);
     bool tint_flat = false; // the studio's flat tint (tint_apply): written unlit
