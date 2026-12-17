@@ -10,7 +10,7 @@ resolution 2x, path tracing off, a light added over Ashley (so the lit path,
 and its soft shoulder, runs), the game paused (frames redrawn):
 
 - RPC settings {apply, get}: every key reads back its default, takes another
-  value and goes back (weapon slots' name time, labels and hint; wall pieces'
+  value and goes back (weapon slots' name time, labels and hint; smart walls'
   timing; the fog's detail motion; the post fields as post_<field>; button
   prompt colours, written only when changed);
 - post shoulder_start / shoulder_width bend the lit highlights (the 3D
@@ -21,7 +21,7 @@ and its soft shoulder, runs), the game paused (frames redrawn):
 - button_prompts_color_playstation_circle recolours the circle icon (RPC
   button_prompts icon_color: the native menus' image) and bumps the prompts'
   generation; back at the default the same colour as before;
-- wall pieces (gameplay_walls_fade_out, _fade_in, _clear): sampled every
+- smart walls (gameplay_walls_fade_out, _fade_in, _clear): sampled every
   vsync while the camera turns (R1, then L1 back), walls are seen part-way
   faded by default and never with both fades 1 frame;
 - the fog's detail motion: RPC environment reports fog_detail_wind, _rise,
@@ -230,7 +230,7 @@ def run(game, out, shots, presets):
     apply("button_prompts_dim_mix 0.62")
     check(setting("button_prompts_dim_mix") is None, "dim_mix at its default: no line")
 
-    # ---- wall pieces' timing ----
+    # ---- smart walls' timing ----
     walls(game, apply)
 
     # ---- fog presets: a volume follows an edit of the presets file, no RPC ----
@@ -256,7 +256,7 @@ def run(game, out, shots, presets):
 
 
 def walls(game, apply):
-    """Wall pieces fade over gameplay_walls_fade_out / _fade_in game frames: while the camera turns (R1, then
+    """Smart walls fade over gameplay_walls_fade_out / _fade_in game frames: while the camera turns (R1, then
     L1 back) walls come into the way and go; sampled every vsync, by default some are seen part-way faded,
     with both fades 1 frame (and gameplay_walls_clear 1) none is: only solid or gone."""
     game.pause(False)
@@ -267,6 +267,7 @@ def walls(game, apply):
     def experiment(fast):
         apply(*(["gameplay_walls_fade_out 1", "gameplay_walls_fade_in 1", "gameplay_walls_clear 1"] if fast else
                 ["gameplay_walls_fade_out 4", "gameplay_walls_fade_in 7", "gameplay_walls_clear 10"]))
+        game.call("graphics", gameplay_walls="smart")
         game.run(30)
         values, changed = set(), 0
         for button in ("r1", "l1"):
@@ -280,12 +281,13 @@ def walls(game, apply):
 
     partial0, changed0 = experiment(False)
     partial1, changed1 = experiment(True)
-    check(changed0 > 0 or partial0, f"wall pieces: walls come into the way and go as the camera turns "
+    check(changed0 > 0 or partial0, f"smart walls: walls come into the way and go as the camera turns "
                                     f"({changed0} changed; {len(partial0)} part-way values seen)")
     check(partial0 and not partial1,
           f"gameplay_walls_fade_out / _fade_in 1: no wall seen part-way faded (by default {partial0[:6]}; "
           f"with 1: {partial1[:6]})")
     apply("gameplay_walls_fade_out 4", "gameplay_walls_fade_in 7", "gameplay_walls_clear 10")
+    game.call("graphics", gameplay_walls="original")
     game.run(30)
     game.pause()
 

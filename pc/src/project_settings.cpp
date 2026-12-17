@@ -372,7 +372,7 @@ int pc_ui_menu_tint_custom[3] = { 8, 7, 7 }; /* Custom's colour, 0..31 per chann
 #include "camera_stick.h" /* the right-stick camera (camera_stick_*) */
 #include "cursor_autohide.h" /* the mouse cursor hides after the gamepad (cursor_autohide) */
 #include "editor_overlays.h"
-#include "gameplay_walls.h" /* gameplay_walls_angle, _radius, _near, _see_* */
+#include "gameplay_walls.h" /* gameplay_walls original | smart, _angle, _radius, _see_* */
 #include <cstdio>
 #include "occlusion.h" /* occlusion off | fade | fade_silhouette | silhouette, occlusion_* */
 #include "lighting_quality.h" /* the lighting quality keys (lighting_preset, gi_method, shadows, ...) */
@@ -681,9 +681,7 @@ const Entry entries[] = {
     F("gameplay_walls_see_dither_scale", pc_gameplay_walls_see_dither_scale), /* internal pixels */
     I("gameplay_walls_see_dither_noise", pc_gameplay_walls_see_dither_noise), /* 0 Bayer, 1 noise */
     I("gameplay_walls_see_enemies", pc_gameplay_walls_see_enemies),
-    F("gameplay_walls_radius", pc_gameplay_walls_radius), /* world units around Ashley: in the way */
-    F("gameplay_walls_near", pc_gameplay_walls_near), /* world units from the eye: near pieces over the view */
-    I("gameplay_walls_outside_shade", pc_gameplay_walls_outside_shade), /* 0..255: a wall's dark outside */
+    F("gameplay_walls_radius", pc_gameplay_walls_radius),
     I("gameplay_walls_fade_out", pc_gameplay_walls_fade_out), /* game frames */
     I("gameplay_walls_fade_in", pc_gameplay_walls_fade_in),
     I("gameplay_walls_clear", pc_gameplay_walls_clear),
@@ -1166,10 +1164,15 @@ int apply_line(const char* line, int* scale, bool now)
         pc_gameplay_walls_see_opacity = opacity < 0 ? 0 : opacity > 1 ? 1 : opacity;
         return 1;
     }
-    /* The retired switch between the game's mask and smart walls (wall pieces replaced both; pc_settings_load
-     * migrates smart). */
-    if (!strcmp(key, "gameplay_walls"))
+    if (!strcmp(key, "gameplay_walls")) { /* original | smart (or 0 / 1) */
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        if (!strcmp(name, "original") || !strcmp(name, "0"))
+            pc_gameplay_walls = 0;
+        else if (!strcmp(name, "smart") || !strcmp(name, "1"))
+            pc_gameplay_walls = 1;
         return 1;
+    }
     if (!strcmp(key, "range_disk")) { /* classic | decal (or 0 / 1): the battle range disk's fill (range_disk.c) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
@@ -1486,7 +1489,7 @@ extern "C" void pc_settings_load(void)
     char line[512];
     rood_selection::clear_hidden(); /* the file's sets replace them */
     pc_lua_settings_begin(); /* the file's plugin lines replace them */
-    int applied = 0, scale = 0, aa_seen = 0, walls_smart = 0, walls_angle = 0;
+    int applied = 0, scale = 0, aa_seen = 0;
     file_lines.clear();
     while (fgets(line, sizeof line, f)) {
         std::string text = line;
@@ -1496,14 +1499,7 @@ extern "C" void pc_settings_load(void)
             file_lines[line_key(text)] = text; /* the environment overrides' saved values (above) */
         applied += apply_line(line, &scale, false);
         aa_seen |= !strncmp(line, "aa ", 3) || !strncmp(line, "antialiasing ", 13);
-        char walls[32] = "";
-        walls_smart |= sscanf(line, "gameplay_walls %31s", walls) == 1 && (!strcmp(walls, "smart") || !strcmp(walls, "1"));
-        walls_angle |= !strncmp(line, "gameplay_walls_angle ", 21);
     }
-    /* Smart walls' players move to wall pieces at the angle that suits them (20 degrees: the owner's pick with
-     * smart walls retired), unless the file sets the angle itself. */
-    if (walls_smart && !walls_angle)
-        pc_gameplay_walls_angle = 20;
     if (!aa_seen && !loaded_once)
         pc_aa_autodetect_pending = 1;
     loaded_once = true;
@@ -1549,6 +1545,7 @@ extern "C" void pc_settings_write(FILE* f)
         fprintf(f, "view_aspect %s\n", view);
     }
     fprintf(f, "movie_scale %s\n", pc_movie_scale ? "fill" : "fit");
+    fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
     fprintf(f, "gameplay_walls_see_style %s\n", pc_gameplay_walls_see_style_names[pc_gameplay_walls_see_style ? 1 : 0]);
     fprintf(f, "shortcut_menu %s\n", shortcut_menu_names[pc_shortcut_menu ? 1 : 0]);
     fprintf(f, "range_disk %s\n", pc_range_disk ? "decal" : "classic");

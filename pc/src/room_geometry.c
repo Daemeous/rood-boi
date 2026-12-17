@@ -118,6 +118,10 @@ extern unsigned* pc_room_native_end(unsigned* packet, unsigned* ot) __attribute_
 extern void pc_room_native_group_cut(float cut, float cut_previous) __attribute__((weak));
 extern void pc_room_native_see_through(const void* group, unsigned gp, int faces, float strength, float strength_previous)
     __attribute__((weak));
+/* Smart cutaway walls (gameplay_walls.c, gameplay_walls 1). */
+extern int pc_gameplay_walls_frame(const void* data, unsigned facing, unsigned mode) __attribute__((weak));
+extern int pc_gameplay_walls_group(unsigned index, int kept, float* cut, float* cut_previous, int* see)
+    __attribute__((weak));
 extern void pc_occlusion_frame(int free_camera) __attribute__((weak));
 /* room_native.c (room_editor.h): a plugin's free camera sees the whole room. */
 extern int pc_room_photo_whole(void) __attribute__((weak));

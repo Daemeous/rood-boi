@@ -1,4 +1,5 @@
-/* Cutaway walls in gameplay: wall pieces (gameplay_walls.c; Native_Rendering.md "Wall pieces"). */
+/* Smart cutaway walls for gameplay (gameplay_walls.c; Native_Rendering.md
+ * "Smart walls"). */
 #ifndef ROOD_GAMEPLAY_WALLS_H
 #define ROOD_GAMEPLAY_WALLS_H
 #ifdef __cplusplus
@@ -6,24 +7,14 @@ extern "C" {
 #endif
 
 /* Settings keys and RPC graphics, same names. */
-extern float pc_gameplay_walls_radius; /* world units around Ashley's body that count as in the way */
-/* World units from the eye: a piece the mask cuts but the angle keeps is in the way too while a face of it this
- * near covers the subject's region or the screen's middle (zoomed in: a wall top or beam over the view). */
-extern float pc_gameplay_walls_near;
-/* Timing, game frames: a piece fades out over fade_out, in over fade_in, and stops being in the way after
- * `clear` frames clear of the wide region (hysteresis). */
+extern int pc_gameplay_walls; /* 0 original (the game's facing mask), 1 smart */
+extern float pc_gameplay_walls_radius; /* smart: world units around Ashley's body that count as in the way */
+/* Smart walls' timing, game frames: a group fades out over fade_out, in over fade_in, and stops occluding
+ * after `clear` frames clear of the wide region (hysteresis). */
 extern int pc_gameplay_walls_fade_out, pc_gameplay_walls_fade_in, pc_gameplay_walls_clear;
-/* A wall's outside, which the rooms bake near black: polygons of a wall the mask cuts (drawn because it is out of
- * the way, or see-through) whose every vertex colour channel is at most this are never drawn (0..255, default 15:
- * the rooms' exterior shade, 12..15). pc_gameplay_walls_outside: it clamped, for render_instance.see_faces. */
-extern int pc_gameplay_walls_outside_shade;
-int pc_gameplay_walls_outside(void);
-/* RPC graphics only (never saved): 1 draws the game's mask, narrowed by the angle, without pieces: what the game
- * itself cuts, for tests to compare with. */
-extern int pc_gameplay_walls_reference;
 
-/* See-through cut walls (Native_Rendering.md "See-through cut walls"; Vulkan): a wall piece in the way is drawn
- * instead of left out, solid but for a soft region around the line from the camera to Ashley (and
+/* See-through cut walls (Native_Rendering.md "See-through cut walls"; Vulkan): a wall the game cuts (or smart
+ * walls leave out) is drawn instead, solid but for a soft region around the line from the camera to Ashley (and
  * in battle the enemies near him) where only its nearest surface shows, at gameplay_walls_see_opacity; a wall
  * the cutaway angle keeps shows its back there too instead of the black outside. Off: the game's cut look. */
 extern int pc_gameplay_walls_see_through; /* the switch (default 0) */
@@ -42,9 +33,8 @@ extern int pc_gameplay_walls_see_enemies; /* regions around the enemies near Ash
 int pc_gameplay_walls_see_frame(int free_camera, int native);
 
 /* The cutaway angle, degrees (0..45): the original mask cuts a wall only while the camera looks within this
- * share of the game's cut arc about head-on (gameplay_walls.c); 45 the game's arcs. Pieces the angle cuts are
- * cut while they are in the way (with gameplay_walls_radius's clearance); the others the mask cuts only while
- * they hide Ashley's body itself or cover the view near the camera (0: only those). */
+ * share of the game's cut arc about head-on (gameplay_walls.c); 45 is the game's mask exactly, 0 never cuts.
+ * Original mode only (smart walls decide on their own). */
 extern float pc_gameplay_walls_angle;
 /* vs_field_drawRoomScene (scene_submit.zig): the yaw the frame's facing bits were made from (4096 to the
  * turn), after any change to the view's yaw (a save picture's camera, a free view). */
@@ -58,20 +48,21 @@ int pc_gameplay_walls_angle_cuts(unsigned flags, int yaw, float degrees);
  * pc_gameplay_walls_yaw; -1: no). */
 int pc_gameplay_walls_angle_keeps(unsigned flags, int yaw);
 
-/* vs_render_drawRoomGeometry (draw_room_groups.zig), the current room: once per frame before its group walk
- * (facing: the mask it tests; yaw: pc_gameplay_walls_yaw's, -1 none). Returns 1 when the wall pieces decide this
- * frame's groups the mask can cut (0: the game's mask alone: the free camera, an event script, a first-person
- * view). */
-int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw);
-/* For group `index` of a deciding frame (game_kept: the game's own test keeps it): -1 when no piece holds it (the
- * caller's own test decides), else 1 to draw it, with the share of its pixels left out now and in the frame
- * before (an ordered dither); see: RENDER_SEE_BOTH when it is drawn only as a see-through wall instead (cut,
- * cut_previous then the region's strength), RENDER_SEE_BACK when drawn solid with its back see-through. */
-int pc_gameplay_walls_group(unsigned index, int game_kept, float* cut, float* cut_previous, int* see);
-/* RPC room_groups: 0 none, 1 decided this frame, 2 stale. piece: the group's piece (-1 none); for a piece: its
- * drawn share, state (1 the angle cuts it, 2 the mask cuts it, 4 in the way after hysteresis) and this frame's
- * grid cells in the way and near the eye. */
-int pc_gameplay_walls_info(unsigned index, int* piece, float* shown, int* state, int cells[2]);
+/* vs_render_drawRoomGeometry (room_geometry.c), the current room: once per frame before
+ * its group walk (data NULL while the editor's free camera flies; facing:
+ * the mask it tests; mode: its mode argument, which picks the alternate
+ * set). Returns 1 when smart walls decide this frame's groups (0: the
+ * game's mask alone, as with gameplay_walls original). */
+int pc_gameplay_walls_frame(const void* data, unsigned facing, unsigned mode);
+/* For group `index` (kept: the game's own test keeps it): 1 to draw it,
+ * with the share of its pixels left out now and in the frame before (an
+ * ordered dither); see: RENDER_SEE_BOTH when it is drawn only as a
+ * see-through wall instead (cut, cut_previous: how far the region applies). */
+int pc_gameplay_walls_group(unsigned index, int kept, float* cut, float* cut_previous, int* see);
+/* RPC room_groups: 0 off / unknown, 1 decided this frame, 2 stale. counts
+ * (grid cells this frame): in the focus region nearer than the focus, seen
+ * in front of the play area, over void, all its front-facing cells. */
+int pc_gameplay_walls_info(unsigned index, float* shown, int* occluding, int counts[4]);
 
 #ifdef __cplusplus
 }

@@ -19,7 +19,7 @@ M.pages = {
       "qol_skip_charging_hold_mine", "qol_skip_charging_hold_enemy",
       "qol_fast_travel", "qol_fast_travel_cost", "qol_fast_travel_flat", "qol_fast_travel_scale",
       "qol_fast_travel_prompt",
-      "gameplay_walls_angle", "gameplay_walls_near",
+      "gameplay_walls", "gameplay_walls_angle",
       "gameplay_walls_see_through", "gameplay_walls_see_radius", "gameplay_walls_see_softness", "gameplay_walls_see_opacity",
       "gameplay_walls_see_style", "gameplay_walls_see_dither_scale", "gameplay_walls_see_dither_noise",
       "gameplay_walls_see_enemies",

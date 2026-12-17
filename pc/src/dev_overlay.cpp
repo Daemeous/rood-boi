@@ -1223,53 +1223,33 @@ static void graphics_panel()
         if (ImGui::Checkbox("Perspective-correct textures", &perspective))
             pc_hw_perspective = perspective;
         {
-            /* Cutaway walls in gameplay: wall pieces (gameplay_walls.c). */
+            /* Cutaway walls in gameplay (gameplay_walls.c). */
+            static const char* walls[] = { "Original", "Smart" };
+            int mode = pc_gameplay_walls ? 1 : 0;
             ImGui::SetNextItemWidth(120);
-            ImGui::SliderFloat("Cutaway angle##walls", &pc_gameplay_walls_angle, 0, 45, "%.1f deg");
+            if (ImGui::Combo("Cutaway walls", &mode, walls, 2))
+                pc_gameplay_walls = mode;
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings gameplay_walls_angle: how near head-on the camera must look at a wall\n"
-                                  "the game cuts away before it is cut when near the line to Ashley. 45: the game's\n"
-                                  "own arcs; smaller keeps such a wall until the camera looks nearer straight at it;\n"
-                                  "0: only walls hiding Ashley go. A wall is cut only while it is in the way, and\n"
-                                  "whole (its ledges, frames and top with it).");
-            ImGui::SetNextItemWidth(120);
-            ImGui::SliderFloat("Clearance around Ashley##walls", &pc_gameplay_walls_radius, 0, 256, "%.0f");
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings gameplay_walls_radius: world units around Ashley's body (and the battle\n"
-                                  "target, the enemies near him) a wall in front of him must keep clear of to stay.");
-            ImGui::SetNextItemWidth(120);
-            ImGui::SliderFloat("Near the camera##walls", &pc_gameplay_walls_near, 0, 1024, "%.0f");
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings gameplay_walls_near: world units from the camera. A wall the angle keeps\n"
-                                  "is cut too while a part of it this near covers Ashley or the screen's middle\n"
-                                  "(zoomed in: a wall top or beam over the view). 0: off.");
-            ImGui::SetNextItemWidth(120);
-            ImGui::SliderInt("Outside shade##walls", &pc_gameplay_walls_outside_shade, 0, 64);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings gameplay_walls_outside_shade: a wall the game cuts but which stays (out of\n"
-                                  "the way) never draws its outside: polygons whose vertex colours are all this dark\n"
-                                  "or darker (the rooms bake the outside at 12..15). It shows its inside instead.");
-            ImGui::SetNextItemWidth(120);
-            ImGui::SliderInt("Fade out (frames)##walls", &pc_gameplay_walls_fade_out, 1, 30);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings gameplay_walls_fade_out: game frames a wall takes to fade out\n"
-                                  "when it gets in the way.");
-            ImGui::SetNextItemWidth(120);
-            ImGui::SliderInt("Fade in (frames)##walls", &pc_gameplay_walls_fade_in, 1, 30);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings gameplay_walls_fade_in: game frames a wall takes to come back.");
-            ImGui::SetNextItemWidth(120);
-            ImGui::SliderInt("Clear before back (frames)##walls", &pc_gameplay_walls_clear, 1, 60);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings gameplay_walls_clear: game frames a wall must stay clear of a\n"
-                                  "slightly wider region before it stops counting as in the way (no flicker).");
+                ImGui::SetTooltip("Original: the game hides every wall facing the camera's side, as on the PS1\n"
+                                  "(in rooms that are not a box this leaves black void and invisible walls).\n"
+                                  "Smart: such walls are drawn unless they stand between the camera and Ashley\n"
+                                  "(or the battle target) or cover the room in front of her; they fade in and out.\n"
+                                  "Cutscenes keep the original. Settings key gameplay_walls.");
+            if (!pc_gameplay_walls) {
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Cutaway angle##walls", &pc_gameplay_walls_angle, 0, 45, "%.1f deg");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Settings gameplay_walls_angle: how near head-on the camera must look at a wall\n"
+                                      "the game cuts away before it is cut. 45: the game's own mask, exactly; smaller\n"
+                                      "keeps a wall until the camera looks nearer straight at it; 0 never cuts.");
+            }
             /* See-through cut walls (gameplay_walls_see_*; Vulkan). */
             bool see = pc_gameplay_walls_see_through != 0;
             if (ImGui::Checkbox("See-through cut walls", &see))
                 pc_gameplay_walls_see_through = see;
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings gameplay_walls_see_through: a wall in the way is drawn instead of cut,\n"
-                                  "solid except for a soft window around the line from the camera to Ashley\n"
+                ImGui::SetTooltip("Settings gameplay_walls_see_through: a wall the game cuts (or smart walls leave out)\n"
+                                  "is drawn solid except for a soft window around the line from the camera to Ashley\n"
                                   "(and in battle the enemies near him), where only its nearest surface shows, at the\n"
                                   "opacity below. A wall the cutaway angle keeps shows its back there instead of the\n"
                                   "black outside, which is never drawn. Vulkan; cutscenes keep the original.");
@@ -1305,6 +1285,27 @@ static void graphics_panel()
                 bool enemies = pc_gameplay_walls_see_enemies != 0;
                 if (ImGui::Checkbox("Enemy windows##walls", &enemies))
                     pc_gameplay_walls_see_enemies = enemies;
+            }
+            if (pc_gameplay_walls) {
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Clearance around Ashley", &pc_gameplay_walls_radius, 0, 256, "%.0f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("World units around Ashley's body (and the battle target) that a wall must\n"
+                                      "keep clear of to be drawn.");
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderInt("Fade out (frames)##walls", &pc_gameplay_walls_fade_out, 1, 30);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Settings gameplay_walls_fade_out: game frames a wall takes to fade out\n"
+                                      "when it gets in the way.");
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderInt("Fade in (frames)##walls", &pc_gameplay_walls_fade_in, 1, 30);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Settings gameplay_walls_fade_in: game frames a wall takes to come back.");
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderInt("Clear before back (frames)##walls", &pc_gameplay_walls_clear, 1, 60);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Settings gameplay_walls_clear: game frames a wall must stay clear of a\n"
+                                      "slightly wider region before it stops counting as in the way (no flicker).");
             }
         }
         bool order = pc_native_actor_order != 0;

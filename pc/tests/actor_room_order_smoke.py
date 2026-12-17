@@ -75,7 +75,7 @@ def check(ok, message):
 def settings_file(out):
     path = out / "settings.txt"
     path.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n"
-                    "aa off\n")
+                    "gameplay_walls original\naa off\n")
     return path
 
 

@@ -221,23 +221,20 @@ typedef struct {
      * frame (t = 1) is then drawn partway too. */
     float blend_offset, blend_scale;
     /* A share of the instance's pixels left out by an ordered dither (room
-     * groups of a wall piece fading, gameplay_walls.c): 0 solid.
+     * groups under gameplay_walls smart fading, gameplay_walls.c): 0 solid.
      * `cut_previous` is the share in the frame before (frame interpolation
      * blends the two). In a see-through walls list (render_rules.see_through)
      * the pair is instead how far the see-through region applies (1 fully). */
     float cut, cut_previous;
     /* See-through walls lists: which faces draw (RENDER_SEE_BOTH: a wall the game cuts, both sides; RENDER_SEE_BACK:
-     * a wall the cutaway angle keeps, only its back faces, the outside the game never shows). In the room list
-     * RENDER_SEE_SOLID: a wall the game's mask cuts drawn because it is out of the way (gameplay_walls.c), both
-     * faces. In all three bits 8-15 are the outside's shade: polygons not raw-textured whose every vertex colour is
-     * at most it are the wall's outside and are never drawn (gameplay_walls_outside_shade). */
+     * a wall the cutaway angle keeps, only its back faces, the outside the game never shows). */
     int see_faces;
     int blend_effect; /* pc_blend_effect for native translucent draws (0: global settings) */
     /* With `previous`: the bones are a wave grid's points, which an in-between image evaluates from the two frames' states blended at t (the
      * waves keep their height) in place of blending the palettes. The palettes stay the frames' own points (copied by render_list_add). */
     const render_wave* wave;
 } render_instance;
-enum { RENDER_SEE_BOTH = 1, RENDER_SEE_BACK = 2, RENDER_SEE_SOLID = 3 };
+enum { RENDER_SEE_BOTH = 1, RENDER_SEE_BACK = 2 };
 /* Start a list for this frame; returns its id (nonzero), 0 when native
  * drawing is unavailable. The camera and rules are copied. */
 uint32_t render_list_begin(const render_camera* camera, const render_rules* rules);

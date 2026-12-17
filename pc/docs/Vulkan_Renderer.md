@@ -953,7 +953,8 @@ interior share at the surface, blue a void pixel's reach.
 
 Left as they are: dynamic lights may still add a little light to a black shell; the post profile's depth fog
 (`depth_fog_*`, off by default and in no room's profile; a camera-distance tint over every pixel, the far plane
-included) is a separate effect; `ptgi.c` still marches the haze on void GI pixels.
+included) is a separate effect; `ptgi.c` still marches the haze on void GI pixels. The `gameplay_walls smart`
+look with ghosts works in this room as an alternative.
 
 Tests: `pc/tests/void_fog_smoke.py` (warps to the Undercity spot; the void from the vertex colours, `view_mode 4`)
 checks that the room's fog and haze leave the void black while still dimming the floor, that `haze {interior:

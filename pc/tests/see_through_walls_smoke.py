@@ -1,27 +1,26 @@
 #!/usr/bin/env python3
 """See-through cut walls (gameplay_walls_see_through, Native_Rendering.md "See-through cut walls"; Vulkan).
 
-    python3 pc/tests/see_through_walls_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/see_through_walls_smoke.py [--card pc/save/card1.mcd] [--out DIR] [--baseline BINARY]
 
 Continues from a copy of the card (never the card itself; skipped without one) and warps to a Town Center street
 (zone 32 room 5: a wall the game cuts stands between the camera and Ashley). Checked, at 4:3 with no
 anti-aliasing:
 
-- the default (the switch off): no group is drawn see-through, before the switch is turned on and after it is
-  turned off again;
+- the default (the switch off) is the game's cut look: no group is drawn see-through, before the switch is turned
+  on and after it is turned off again; with --baseline (a build of main, or ROOD_WALLS_BASELINE)
+  the default picture is byte-identical to main's in the same state;
 - the old ghost walls' settings (gameplay_walls_ghost, gameplay_walls_opacity) read as the new switch and its
   opacity;
-- switched on: the groups the game cuts are drawn see-through (RPC room_groups "see": both faces while in the way,
-  the back faces of a wall piece out of the way), the groups it keeps are
+- switched on: the groups the game cuts are drawn see-through (RPC room_groups "see"), the groups it keeps are
   drawn as before, no black shell is drawn, and no solid black block appears where the picture changed (the
   wall's black outside is never drawn; dark texels are not blocks), in the soft look and in the dither look;
-- the see-through region follows Ashley (with the game's own cut set, RPC gameplay_walls_reference): with the
-  wall's opacity 0 (a hole) the pixels where the solid wall
+- the see-through region follows Ashley: with the wall's opacity 0 (a hole) the pixels where the solid wall
   (opacity 1) would hide the room but the hole shows it again lie within the window's radius of his projected
   feet-to-head line, before and after he walks;
-- the cutaway angle at 15 keeps walls the game cuts, and at none of the eight yaws does one show its black outside
-  as a slab (pixels black at angle 15 in solid blocks that the game's own cut at 45 leaves lit): the black shells
-  stay cut and a kept wall's dark outside is left out (Native_Rendering.md "Wall pieces").
+- the cutaway angle at 15 keeps walls the game cuts; turning until one of them shows its black outside as a slab
+  (pixels black only at angle 15), the switch on shows its back face there instead (that wall drawn
+  see-through, RENDER_SEE_BACK) and the slab's pixels are no longer black.
 
 --out keeps the frames (game imagery: keep it out of git)."""
 import argparse
@@ -38,12 +37,13 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+import rood_rpc  # noqa: E402
 from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 YAW = "vs_view.camera.angles.vy"
 ZONE, ROOM = 32, 5
-SETTINGS = ("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n"
+SETTINGS = ("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\ngameplay_walls original\n"
             "aa off\nocclusion off\npost_dof 0\n")
 SEE = {"gameplay_walls_see_radius": 150, "gameplay_walls_see_softness": 0.5, "gameplay_walls_see_opacity": 0.2,
        "gameplay_walls_see_style": "soft", "gameplay_walls_see_enemies": True}
@@ -81,7 +81,7 @@ def segment_distance(xs, ys, a, b):
 
 
 class Session:
-    def __init__(self, out, card, name):
+    def __init__(self, out, card, name, binary=None):
         self.out = out
         settings = out / f"settings-{name}.cfg"
         settings.write_text(SETTINGS)
@@ -89,7 +89,18 @@ class Session:
                "ROOD_SETTINGS": str(settings)}
         shutil.copyfile(card, out / f"card-{name}.mcd")
         launch = {"fast": True, "log": out / f"game-{name}.log", "extra_env": env}
-        self.game = launch_at("save_room", card=str(out / f"card-{name}.mcd"), **launch)
+        saved = rood_rpc.BINARY, os.environ.get("ROOD_TEST_SNAPSHOTS")
+        if binary:  # main's build: booted (the snapshots are this build's)
+            rood_rpc.BINARY = pathlib.Path(binary)
+            os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
+        try:
+            self.game = launch_at("save_room", card=str(out / f"card-{name}.mcd"), **launch)
+        finally:
+            rood_rpc.BINARY = saved[0]
+            if saved[1] is None:
+                os.environ.pop("ROOD_TEST_SNAPSHOTS", None)
+            else:
+                os.environ["ROOD_TEST_SNAPSHOTS"] = saved[1]
 
     def warp(self, zone, room):
         g = self.game
@@ -136,6 +147,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(default_card()))
     parser.add_argument("--out", help="keep the frames here")
+    parser.add_argument("--baseline", default=os.environ.get("ROOD_WALLS_BASELINE"),
+                        help="a rood_battle_probe built from main: the default picture must be byte-identical")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
@@ -159,6 +172,7 @@ def main():
         if not s.warp(ZONE, ROOM):
             print(f"FAIL: not in zone {ZONE} room {ROOM} after the warp")
             return 1
+        start_yaw = s.yaw()
         g = game.call("graphics")
         check(g.get("gameplay_walls_see_through") == 0 and g.get("gameplay_walls_angle") == 45,
               f"defaults: see-through off, angle 45 ({g.get('gameplay_walls_see_through')}, {g.get('gameplay_walls_angle')})")
@@ -206,11 +220,7 @@ def main():
               f"dither look: drawn ({int(md.sum())} changed, {blackd} pixels in black blocks), unlike soft")
         game.call("graphics", gameplay_walls_see_style="soft")
 
-        # The region follows Ashley: the hole's pixels lie around him (the cone about his feet-to-head line). With the
-        # game's own cut (RPC gameplay_walls_reference: no wall pieces), whose cut wall here stands in front of the
-        # alley he walks in; wall pieces keep it, out of his way (wall_pieces_smoke.py).
-        game.call("graphics", gameplay_walls_reference=True)
-
+        # The region follows Ashley: the hole's pixels lie around him (the cone about his feet-to-head line).
         def region(tag):
             game.call("graphics", gameplay_walls_see_through=False)
             base = s.frame(f"{tag}-off")
@@ -238,22 +248,50 @@ def main():
         check(count2 > 100 and share2 >= 0.97 and np.hypot(feet2[0] - feet[0], feet2[1] - feet[1]) > 20,
               "after he walks the window is around him again")
 
-        game.call("graphics", gameplay_walls_reference=False)
-
-        # The cutaway angle at 15: no kept wall shows its black outside as a slab.
-        slabs = []
+        # The cutaway angle at 15: a kept wall's black slab becomes its back face.
+        found = False
         for step in range(8):
             game.call("graphics", gameplay_walls_see_through=False, gameplay_walls_angle=45)
             orig = s.frame(f"angle-{step}-45")
             game.call("graphics", gameplay_walls_angle=15)
             a15 = s.frame(f"angle-{step}-15")
-            slabs.append((s.yaw(), solid_black(dark(a15) & ~dark(orig))))
+            slab = dark(a15) & ~dark(orig)
+            if solid_black(slab) > 3000:
+                game.call("graphics", gameplay_walls_see_through=True)
+                see15 = s.frame(f"angle-{step}-15-see")
+                backs = [i for i, x in enumerate(game.call("room_groups")["groups"]) if x["see"] == 2]
+                left = solid_black(slab & dark(see15))
+                slab = solid_black(slab)
+                print(f"yaw {s.yaw():#05x}: slab {slab} pixels, black with the switch on {left}; "
+                      f"backs {backs}")
+                check(backs and left <= slab * 0.02,
+                      f"angle 15 at yaw {s.yaw():#05x}: the kept wall's back drawn see-through, its black slab gone "
+                      f"({left} of {slab} pixels still black)")
+                found = True
+                break
             s.turn()
-        print(f"black slabs at angle 15 (yaw, pixels): {slabs}")
-        check(all(n <= 3000 for _, n in slabs), f"the cutaway angle at 15 shows no black slab at any yaw {slabs}")
+        check(found, "a yaw where the cutaway angle at 15 shows a black slab")
         game.call("graphics", gameplay_walls_see_through=False, gameplay_walls_angle=45)
+        for _ in range(8):  # back to the warp's yaw for the baseline
+            if s.yaw() == start_yaw:
+                break
+            s.turn()
     finally:
         s.close()
+
+    if args.baseline:
+        b = Session(out, args.card, "baseline", binary=args.baseline)
+        try:
+            if b.warp(ZONE, ROOM):
+                main_off = b.frame("main-off")
+                check(np.array_equal(off, main_off),
+                      f"the default picture is byte-identical to main's ({int(changed(off, main_off, 0).sum())} pixels differ)")
+            else:
+                check(False, "main's build reaches the street")
+        finally:
+            b.close()
+    else:
+        print("note: no --baseline binary: the comparison with main's own picture was not run")
 
     if failures:
         print(f"FAIL: {len(failures)} check(s)")

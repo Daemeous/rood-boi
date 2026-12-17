@@ -26,7 +26,7 @@ extern "C" {
 
 extern "C" {
 extern int pc_hw_active, pc_hw_interpolate, pc_hw_scale_setting, pc_gl_aspect, pc_view_mode, pc_ui_menus,
-    pc_button_prompts, pc_qol_map_invert, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_qol_confirm_cross, pc_shortcut_menu;
+    pc_gameplay_walls, pc_button_prompts, pc_qol_map_invert, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_qol_confirm_cross, pc_shortcut_menu;
 extern float pc_emissive, pc_qol_skip_charging_name, pc_qol_skip_charging_hold_mine, pc_qol_skip_charging_hold_enemy;
 extern int pc_dust, pc_present_pacing;
 int pc_vsync_get(void), pc_vsync_wanted(void);
@@ -161,7 +161,7 @@ static void pages()
         && row(B, "bind_photo").button == PC_BIND_PHOTO && find(B, "bind_photo") == find(B, "bind_reset") - 1);
     // Save states: off by default
     CHECK(find(P, "save_states") >= 0 && value(P, "save_states") == "Off");
-    CHECK(pc_ui_settings_rows(P) == (game ? 28 : 21)); // fast travel: on, its cost, its prompt; the cutaway angle, cut near the camera; see-through cut walls (8); save states
+    CHECK(pc_ui_settings_rows(P) == (game ? 28 : 21)); // fast travel: on, its cost, its prompt; the cutaway angle; see-through cut walls (8); save states
     // fast travel after battle charging (whose, the name's time, the holds): On, Free; Flat shows its MP, Scaled its factor
     CHECK(find(P, "qol_fast_travel") == find(P, "qol_skip_charging_hold_enemy") + 1
         && find(P, "qol_fast_travel_cost") == find(P, "qol_fast_travel") + 1);
@@ -358,8 +358,10 @@ static void greyed()
     pc_button_prompts = 0;
     CHECK(!row(P, "gameplay_walls_see_radius").enabled); // see-through cut walls' numbers: off (and Vulkan only)
     CHECK(!row(P, "gameplay_walls_see_dither_scale").enabled);
-    CHECK(row(P, "gameplay_walls_angle").enabled); // wall pieces: the cutaway angle and the cut near the camera
-    CHECK(row(P, "gameplay_walls_near").enabled && find(P, "gameplay_walls_near") == find(P, "gameplay_walls_angle") + 1);
+    CHECK(row(P, "gameplay_walls_angle").enabled); // the cutaway angle narrows the original mask
+    pc_gameplay_walls = 1;
+    CHECK(!std::strcmp(row(P, "gameplay_walls_angle").reason, "Needs Original cutaway walls"));
+    pc_gameplay_walls = 0;
     // the hooks of later features
     pc_ui_setting_row wm = row(D, "window_mode"), br = row(D, "brightness"), mv = row(A, "master_volume");
     pc_ui_setting_row bind = row(B, "bind_circle");
