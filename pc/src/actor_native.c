@@ -1344,8 +1344,9 @@ static void add_hat(uint32_t list, const render_instance* body, const void* obje
             int bucket = (int)(depth / 16) - nearer - (i >= PC_SANTA_HAT_PARTS / 2 ? trim : 0);
             if (depth / 4 < middle) /* the side towards the camera: over a tuft that stands up in front of it too */
                 bucket -= nearer;
-            if (bucket < 0 || bucket >= 0x7c0)
+            if (bucket >= 0x7c0)
                 continue;
+            bucket = bucket < 0 ? 0 : bucket; /* right before the camera, as the body's own polygons */
             draw_bucket = bucket > draw_bucket ? bucket : draw_bucket;
             uint64_t entry = ((uint64_t)(uint32_t)index << 16) | (uint32_t)p;
             if (body->blend)
