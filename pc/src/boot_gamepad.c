@@ -21,6 +21,7 @@ static int fast_forward; /* L3 + R3 held (boot_window.c) */
 static unsigned state_actions; /* the save state actions' pad elements held (bit n: PC_BIND_STATE_FIRST + n) */
 extern void pc_savestate_actions(unsigned bits) __attribute__((weak)); /* savestate_slots.c */
 static int photo_action; /* the photo mode's pad element held (PC_BIND_PHOTO) */
+static int fps_action; /* the first-person camera's toggle held (PC_BIND_FPS) */
 extern void pc_photo_action(const char* name, const char* device) __attribute__((weak)); /* photo_input.cpp */
 extern unsigned pc_vsync_count(void) __attribute__((weak)); /* boot_runtime.c */
 static float right_stick[2]; /* -1..1, SDL's direction (down is +y) */
@@ -289,10 +290,14 @@ void pc_controller_poll(void)
     if (pc_bind_pad_mod[PC_BIND_PHOTO] == pc_bind_pad[PC_BIND_TRAVEL] && chords[PC_BIND_PHOTO].held
         && chords[PC_BIND_PHOTO].fired)
         travel = 0;
-    mask = game;
     if (photo && !photo_action && pc_photo_action)
         pc_photo_action("photo", "pad");
     photo_action = photo;
+    int fps = action_held(&state, PC_BIND_FPS, &game); /* the first-person camera's toggle (rood.fps_camera) */
+    if (fps && !fps_action && pc_photo_action)
+        pc_photo_action("fps_camera", "pad");
+    fps_action = fps;
+    mask = game;
     /* Both stick clicks together: fast-forward while held, instead of
      * whatever PS1 buttons they are bound to (L3 and R3 by default; R3
      * resets the camera). */

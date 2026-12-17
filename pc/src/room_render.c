@@ -8,20 +8,24 @@ void vs_render_setRoomPolygonNearClip(int value);
 
 void vs_render_setRoomTextureLodDepth(int value);
 
+/* The host's eye view (camera_stick.c) draws from inside the room: its own, shorter near plane (as a bucket). */
+extern int pc_camera_stick_near_bucket(int game_bucket) __attribute__((weak));
+static int near_now(void) { return pc_camera_stick_near_bucket ? pc_camera_stick_near_bucket(near_depth) : near_depth; }
+
 /* The same rules for the native room (room_native.c, render.h). */
 void pc_room_render_rules(int* near_bucket, int* far_bucket, int* lod_bucket)
 {
-    *near_bucket = near_depth;
+    *near_bucket = near_now();
     *far_bucket = far_depth;
     *lod_bucket = distance_threshold;
 }
 int pc_room_depth_bucket(unsigned depth, int bias)
 {
-    int bucket = (int)(depth >> 2);
-    if (bucket < near_depth)
+    int bucket = (int)(depth >> 2), near = near_now();
+    if (bucket < near)
         return -1;
     bucket += bias;
-    if (bucket < near_depth || bucket >= far_depth)
+    if (bucket < near || bucket >= far_depth)
         return -1;
     return bucket;
 }

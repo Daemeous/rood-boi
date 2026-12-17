@@ -962,6 +962,13 @@ void build()
     photo.arg = PC_BIND_PHOTO;
     photo.why = [](const Row&) { return pc_ui_capture_begin ? nullptr : COMING; };
     b.push_back(photo);
+    // The first-person camera's toggle (a Lua event: the optional plugin rood.fps_camera).
+    Row fps = base("bind_fps_camera", "First-person camera",
+        "Turns the first-person view on and off (the First-person camera plugin, when it is on). Circle to change.",
+        PC_UI_SET_BINDING);
+    fps.arg = PC_BIND_FPS;
+    fps.why = [](const Row&) { return pc_ui_capture_begin ? nullptr : COMING; };
+    b.push_back(fps);
     b.push_back(action("bind_reset", "Reset to defaults", "Every key and gamepad button back to its default.",
         [](const Row&) { pc_bindings_reset(); }));
 

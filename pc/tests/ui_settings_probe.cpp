@@ -149,8 +149,9 @@ static void pages()
     CHECK(value(C, "shortcut_menu") == "Hold" && change(C, "shortcut_menu", 1) == 1 && pc_shortcut_menu == 1
         && value(C, "shortcut_menu") == "Tap");
     pc_shortcut_menu = 0;
-    CHECK(pc_ui_settings_rows(B) == 24); // the 16 PS1 buttons, Travel, Unbind Travel, the 4 save state actions, Photo mode, Reset
-    CHECK(find(B, "bind_travel") == find(B, "bind_reset") - 7 && row(B, "bind_travel").button == PC_BIND_TRAVEL
+    CHECK(pc_ui_settings_rows(B) == 25); // the 16 PS1 buttons, Travel, Unbind Travel, the 4 save state actions, Photo mode,
+                                         // First-person camera, Reset
+    CHECK(find(B, "bind_travel") == find(B, "bind_reset") - 8 && row(B, "bind_travel").button == PC_BIND_TRAVEL
         && find(B, "bind_travel_clear") == find(B, "bind_travel") + 1);
     // the save state slots' actions (savestate_slots.c), after Unbind Travel
     CHECK(find(B, "bind_state_save") == find(B, "bind_travel_clear") + 1
@@ -158,7 +159,8 @@ static void pages()
         && row(B, "bind_state_slot_prev").button == PC_BIND_STATE_SLOT_PREV
         && row(B, "bind_state_slot_next").button == PC_BIND_STATE_SLOT_NEXT
         && find(B, "bind_state_slot_next") == find(B, "bind_photo") - 1
-        && row(B, "bind_photo").button == PC_BIND_PHOTO && find(B, "bind_photo") == find(B, "bind_reset") - 1);
+        && row(B, "bind_photo").button == PC_BIND_PHOTO && find(B, "bind_photo") == find(B, "bind_reset") - 2
+        && row(B, "bind_fps_camera").button == PC_BIND_FPS && find(B, "bind_fps_camera") == find(B, "bind_reset") - 1);
     // Save states: off by default
     CHECK(find(P, "save_states") >= 0 && value(P, "save_states") == "Off");
     CHECK(pc_ui_settings_rows(P) == (game ? 28 : 21)); // fast travel: on, its cost, its prompt; the cutaway angle, cut near the camera; see-through cut walls (8); save states

@@ -4,8 +4,10 @@
 local M = {}
 
 -- The enemy to aim at: by its turn from Ashley's facing inside the cone (the smallest first, the nearer on a tie), else the
--- nearest of all. Hostile actors first; none listed: any actor. Returns the actor or nil.
-function M.pick_actor(list, cone)
+-- nearest of all. Hostile actors first; none listed: any actor. `reference` (degrees, default 0): the turn from his facing
+-- the turns are measured from instead (a first-person view's centre: rood.follow_camera.eye_state().view_from_facing).
+-- Returns the actor or nil.
+function M.pick_actor(list, cone, reference)
   local best, best_any
   local function better(a, b)
     if not b then return true end
@@ -19,7 +21,8 @@ function M.pick_actor(list, cone)
   end
   for _, t in ipairs(list) do
     if t.actor then
-      local c = { actor = t.actor, angle = t.angle, distance = t.distance, inside = math.abs(t.angle) <= cone }
+      local angle = (t.angle - (reference or 0) + 180) % 360 - 180
+      local c = { actor = t.actor, angle = angle, distance = t.distance, inside = math.abs(angle) <= cone }
       if t.enemy and better(c, best) then best = c end
       if better(c, best_any) then best_any = c end
     end
@@ -51,7 +54,7 @@ function M.choose(list, state, opts)
   local facing = opts.facing and M.aims_at_enemies(state and state.sides)
   local actor
   if facing then
-    actor = M.pick_actor(list, opts.cone)
+    actor = M.pick_actor(list, opts.cone, opts.reference)
   elseif state and state.selected then
     actor = list[state.selected] and list[state.selected].actor
   end

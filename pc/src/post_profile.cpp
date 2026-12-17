@@ -42,6 +42,7 @@ extern int pc_scene_camera_get(float (*)[3], float*, float*, float*, float*);
 extern int pc_game_phase __attribute__((weak)); /* boot_runtime.c: 1 title, 2 attract demo, 0 a game */
 extern int pc_battle_field_menu_open(void) __attribute__((weak)); /* weapon_slots.c (battle builds) */
 extern int pc_battle_first_person(void) __attribute__((weak)); /* weapon_slots.c: the first-person view is up */
+extern int pc_camera_eye_drawn(void) __attribute__((weak)); /* camera_stick.c: a plugin's first-person view is drawn */
 extern int pc_gl_view[4] __attribute__((weak)); /* the presented view in the window (gl_present.c / vk_present.c) */
 extern int pc_gl_display[4] __attribute__((weak)); /* the display area in VRAM */
 extern int pc_ui_menu_active(void) __attribute__((weak)); /* ui/menu_bridge.c: the modern menus */
@@ -209,7 +210,8 @@ std::vector<Field>& fields()
         "Kernel samples per pixel (half resolution): more is smoother and costs more.", nullptr, nullptr, INT });
     /* The first-person view's own depth of field (focus on what the player looks at). */
     add({ "dof_fp", BOOL, V1(0), 0, 1, "Lens|First-person Depth of Field", "First-person depth of field",
-        "In the first-person view: focus on what is at the centre of the view, refocusing smoothly (this view's own\n"
+        "In the first-person views (the game's look, the First-person camera plugin): focus on what is at the centre of\n"
+        "the view, refocusing smoothly (this view's own\n"
         "settings below; the lens and bokeh above). The third-person depth of field does not apply there.", nullptr,
         nullptr, 0 });
     add({ "dof_fp_fstop", FLOAT, V1(2), 1.2f, 22, "Lens|First-person Depth of Field", "f-stop", "", nullptr, nullptr,
@@ -1442,9 +1444,10 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
     pc_post_frame f;
     memset(&f, 0, sizeof f);
     f.context = context;
-    /* Depth of field, tilt-shift, fog: blended on/off as amounts. The first-person view has its own depth
-     * of field (dof_fp_*: focus on what the view looks at); the third-person one does not apply there. */
-    bool fp = pc_battle_first_person && pc_battle_first_person();
+    /* Depth of field, tilt-shift, fog: blended on/off as amounts. The first-person views (the game's look, a
+     * plugin's eye view: camera_stick.c) have their own depth of field (dof_fp_*: focus on what the view looks at);
+     * the third-person one does not apply there (its subject, Ashley, is behind or at the eye). */
+    bool fp = (pc_battle_first_person && pc_battle_first_person()) || (pc_camera_eye_drawn && pc_camera_eye_drawn());
     float dof = get(v, fp ? "dof_fp" : "dof"), tilt = get(v, "tilt_shift"), fog = get(v, "depth_fog");
     f.flags = (dof > 0.001f ? 1 : 0) | (tilt > 0.001f ? 2 : 0) | (fog > 0.001f ? 4 : 0);
     float cap = get(v, fp ? "dof_fp_max_blur" : "dof_max_blur");

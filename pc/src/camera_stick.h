@@ -130,6 +130,40 @@ typedef struct {
 void pc_camera_shoulder_set(const pc_camera_shoulder* settings);
 void pc_camera_shoulder_get(pc_camera_shoulder* out);
 extern const pc_camera_shoulder pc_camera_shoulder_defaults;
+/* The eye view (camera_stick.c "the eye view"): a plugin's (rood.follow_camera.eye, the optional rood.fps_camera)
+ * first-person view from Ashley's head, his body drawn and his head hidden; eased in and out over the game's camera, which
+ * it replaces whatever moves it (an action's camera too). While engaged it takes precedence over the shoulder view.
+ * engaged 0 (the default): nothing changes. Lengths in world units, angles in degrees, times in seconds. */
+typedef struct {
+    int engaged; /* the plugin wants it; menus, the targeting sphere, events, photo mode suspend it here */
+    float up, forward; /* the eye: from the middle of his head, up and ahead along the view */
+    float fov; /* the lens drawn (fixed: an action's zoom is not applied); 0: the game's own */
+    float bob; /* 0..1: how much of the head bone's motion the eye keeps (1 all, 0 none: its long average only) */
+    float smoothing; /* the head's motion is followed with this time constant */
+    float body_lag; /* standing, Ashley's body turns to the view's yaw with this time constant (0: at once) */
+    float pitch_up, pitch_down; /* the view's pitch limits */
+    float turn_speed; /* degrees per second at full right stick */
+    float radius; /* collision: the sphere kept clear of room geometry from his body's middle to the eye */
+    float near; /* the near plane drawn in this view (world units; 0: the game's own) */
+    float ease_in, ease_out;
+    int hide_head; /* his head's polygons hidden from this view (1, default) */
+    float head_depth; /* his head: the bones whose vertices' middles stand within this of the highest (hair, head, neck) */
+} pc_camera_eye;
+void pc_camera_eye_set(const pc_camera_eye* settings); /* copied; NULL: the defaults, released */
+void pc_camera_eye_get(pc_camera_eye* out);
+extern const pc_camera_eye pc_camera_eye_defaults;
+int pc_camera_eye_json(char* out, int size);
+/* actor_native.c, Ashley's body draw: the world middle of each bone's vertices (x, y, z each; NAN: a bone with none)
+ * this game frame; returns the bones to hide from the view drawn (bit b: bone b; his head's, while the eye view is
+ * drawn), else 0. */
+unsigned long long pc_camera_eye_pose(const float* bones, int count);
+/* scene_submit.zig: 0 while the eye view is drawn (the view is from inside the room: no cutaway), else 1. */
+int pc_camera_stick_cutaway(void);
+/* 1 while the eye view is drawn (its weight at least half): the first-person views' rules apply (no cutaway, its near
+ * plane, post_profile.cpp's first-person depth of field). */
+int pc_camera_eye_drawn(void);
+/* room_render.c: the room's nearest bucket, the eye view's near plane while it is drawn (else game_bucket). */
+int pc_camera_stick_near_bucket(int game_bucket);
 /* The lens drawn (camera_stick.c "the lens"): the projection distance the view is drawn with (vs_gte_screen_current)
  * for the game's own `game_h` (vs_gte_screen_game); `game_h` unless a view here sets a field of view. */
 int pc_camera_lens_h(int game_h);

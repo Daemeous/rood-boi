@@ -522,6 +522,9 @@ void pc_window_poll_events(void)
         /* The photo mode's key (bind_key_photo): a Lua event, captured or not (photo_input.cpp). */
         if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && pc_photo_action && pc_keyboard_photo(event.key.key))
             pc_photo_action("photo", "keyboard");
+        /* The first-person camera's toggle (bind_key_fps_camera): a Lua event (the optional plugin rood.fps_camera). */
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && pc_photo_action && pc_keyboard_fps(event.key.key))
+            pc_photo_action("fps_camera", "keyboard");
         /* A plugin's input capture takes the keys (photo.cpp; Escape gives them back). */
         if (pc_photo_input_event && pc_photo_input_event(&event))
             continue;

@@ -60,6 +60,12 @@
  *                                suspended, held, yaw, orbit, arm, eye,
  *                                lens {game, drawn}: the projection distance
  *                                the game set and the one drawn (fov), ...)
+ *   camera_eye {...}             the eye view (camera_stick.c; a plugin's:
+ *                                rood.fps_camera): set any field of
+ *                                pc_camera_eye (engaged, up, forward, fov,
+ *                                ...); replies them and its state (weight,
+ *                                suspended, yaw, pitch, head_bone, eye,
+ *                                reach, blocked, cutaway, ...)
  *   camera_options {map_invert, map_controls, fp_invert_y}  settings
  *                                qol_map_invert (the map screen's panning),
  *                                qol_map_controls (its right stick and
@@ -1885,6 +1891,34 @@ static void handle_method(int fd, const char* request)
         if (changed)
             pc_camera_shoulder_set(&c);
         pc_camera_shoulder_json(result, sizeof result);
+        reply(fd, id, result);
+    } else if (!strcmp(method, "camera_eye")) {
+        /* The eye view (camera_stick.c "the eye view"; a plugin's, rood.follow_camera.eye): its settings (any field of
+         * pc_camera_eye; a plugin that owns it sets them again on its next tick) and its state. */
+        pc_camera_eye c;
+        pc_camera_eye_get(&c);
+        static const struct {
+            const char* key;
+            size_t offset;
+        } fields[] = { { "up", offsetof(pc_camera_eye, up) }, { "forward", offsetof(pc_camera_eye, forward) },
+            { "fov", offsetof(pc_camera_eye, fov) }, { "bob", offsetof(pc_camera_eye, bob) },
+            { "smoothing", offsetof(pc_camera_eye, smoothing) }, { "body_lag", offsetof(pc_camera_eye, body_lag) },
+            { "pitch_up", offsetof(pc_camera_eye, pitch_up) }, { "pitch_down", offsetof(pc_camera_eye, pitch_down) },
+            { "turn_speed", offsetof(pc_camera_eye, turn_speed) }, { "radius", offsetof(pc_camera_eye, radius) },
+            { "near", offsetof(pc_camera_eye, near) }, { "ease_in", offsetof(pc_camera_eye, ease_in) },
+            { "ease_out", offsetof(pc_camera_eye, ease_out) }, { "head_depth", offsetof(pc_camera_eye, head_depth) } };
+        int changed = 0, flag;
+        double real;
+        for (size_t i = 0; params && i < sizeof fields / sizeof *fields; i++)
+            if (real_value(member(params, fields[i].key), &real))
+                *(float*)((char*)&c + fields[i].offset) = (float)real, changed = 1;
+        if (params && bool_value(member(params, "engaged"), &flag))
+            c.engaged = flag, changed = 1;
+        if (params && bool_value(member(params, "hide_head"), &flag))
+            c.hide_head = flag, changed = 1;
+        if (changed)
+            pc_camera_eye_set(&c);
+        pc_camera_eye_json(result, sizeof result);
         reply(fd, id, result);
     } else if (!strcmp(method, "camera_options")) {
         /* Map panning, the map's stick and triggers (0 Modern, 1 Original; ui/map_pad.h) and

@@ -39,17 +39,26 @@ local function get(key) return rood.settings.get(SET[key]) end
 
 M.last = nil -- the last choice {index, hidden} (REPL, tests)
 
+-- A first-person view drawn (rood.fps_camera; the host's eye view): faced means nearest the view's centre, not his facing.
+local function reference()
+  local eye = rood.follow_camera and rood.follow_camera.eye_state and rood.follow_camera.eye_state()
+  if eye and eye.weight and eye.weight >= 0.5 then return eye.view_from_facing end
+  return 0
+end
+
 rood.on("battle.targets", function(e)
   if not e.direct or e.count == 0 then return end
   local list = rood.battle.targets()
   if not list then return end
   if e.hidden then -- action mode's tap: both picks, the attack (else the game cancels it, as Cross would)
-    local i = M.choose(list, rood.battle.state(), { facing = true, best_part = true, cone = get("cone") })
+    local i = M.choose(list, rood.battle.state(), { facing = true, best_part = true, cone = get("cone"),
+      reference = reference() })
     M.last = { index = i, hidden = true }
     if i then rood.battle.attack(i) end
     return
   end
-  local i = M.choose(list, rood.battle.state(), { facing = get("facing"), best_part = get("best_part"), cone = get("cone") })
+  local i = M.choose(list, rood.battle.state(), { facing = get("facing"), best_part = get("best_part"), cone = get("cone"),
+    reference = reference() })
   M.last = { index = i, hidden = false }
   if i then rood.battle.select(i) end
 end)

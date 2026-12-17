@@ -23,6 +23,13 @@ t.case("facing: the smallest turn inside the cone, the nearer on a tie", functio
   t.eq(R.pick_actor(l, 60), 2, "tie on the turn: the nearer")
 end)
 
+t.case("facing: measured from a reference (a first-person view's centre)", function()
+  t.eq(R.pick_actor(list(), 60, 40), 2, "the view turned 40 toward actor 2")
+  t.eq(R.pick_actor(list(), 60, -35), 3, "the view turned 35 toward actor 3")
+  t.eq(R.pick_actor(list(), 20, 170), 4, "behind his facing, centred in the view")
+  t.eq(R.choose(list(), nil, { facing = true, best_part = true, cone = 60, reference = 40 }), 3)
+end)
+
 t.case("facing: nothing in the cone is the nearest of all", function()
   t.eq(R.pick_actor(list(), 20), 4)
 end)

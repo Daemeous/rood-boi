@@ -43,6 +43,8 @@ const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaq
 const PictureYaw = *const fn (*c_int) callconv(.c) c_int;
 const CutawayYaw = *const fn (c_int) callconv(.c) void;
 /// ROOD_PC: the right stick's free view during an action turns the view drawn from the game's (pc/src/camera_stick.c), 4096 to the turn.
+/// ROOD_PC: 0 while a host eye view is drawn (no cutaway: pc/src/camera_stick.c pc_camera_stick_cutaway).
+const StickCutaway = *const fn () callconv(.c) c_int;
 const StickViewYaw = *const fn () callconv(.c) c_int;
 /// classic_hook.h pc_classic_minimap: the camera the area map is drawn from (its yaw) and how far it has slid in.
 const MinimapRecord = extern struct { yaw: c_int, slide: c_int };
@@ -112,8 +114,11 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
         const left: c_int = @as(c_int, 1) << @intCast((((0x9C0 -% vy) & 0xFFF) >> 9));
         const right: c_int = @as(c_int, 1) << @intCast((((0x840 -% vy) & 0xFFF) >> 9));
         const front: c_int = @as(c_int, 1) << @intCast((((0x900 -% vy) & 0xFFF) >> 9));
+        // ROOD_PC: a host eye view (pc/src/camera_stick.c "the eye view") is drawn from inside the room: nothing cut away,
+        // as in the game's own first-person view.
+        const cut = if (psx.weak(StickCutaway, "pc_camera_stick_cutaway")) |cutaway| cutaway() != 0 else true;
         view().firstPersonViewFacing = (view().firstPersonViewFacing & 0xFFFF_FF00) |
-            psx.conv(c_uint, left) | psx.conv(c_uint, right) | psx.conv(c_uint, front);
+            (if (cut) psx.conv(c_uint, left) | psx.conv(c_uint, right) | psx.conv(c_uint, front) else 0);
         // ROOD_PC: the cutaway angle (pc/src/gameplay_walls.c) narrows the mask's cut about the yaw these bits came from.
         if (psx.weak(CutawayYaw, "pc_gameplay_walls_view_yaw")) |cutaway| cutaway(vy);
         c.vs_field_drawRoomGeometry(psx.get(v.g.vs_battle_roomData().geometrySection));

@@ -315,13 +315,14 @@ above, these turn depth of field on: they are the player's pick.
 
 ### First-person view
 
-The first-person view (Start; BATTLE's `_firstPersonViewEnabled`) has its
-own depth of field: `dof_fp` and its `dof_fp_fstop`, `dof_fp_max_blur`,
+The first-person views (Start's look, BATTLE's `_firstPersonViewEnabled`;
+and the First-person camera plugin's view from Ashley's eyes while it is
+drawn, `pc_camera_eye_drawn`) have their own depth of field: `dof_fp` and its `dof_fp_fstop`, `dof_fp_max_blur`,
 `dof_fp_near_blur`, `dof_fp_focus_speed` (the refocus time) and
 `dof_fp_focus_area`; the lens (focal length, sensor, scale) and the bokeh
 are shared. It always focuses on the centre of the view through the probe,
 easing as the player looks around. The third-person depth of field never
-applies in that view. Like the other, it is off by default, and off on the
+applies in those views (its subject, Ashley, is at the eye). Like the other, it is off by default, and off on the
 title, in attract demos, menus and cutscenes.
 
 ## Contexts: gameplay and cutscenes

@@ -202,7 +202,7 @@ checks are not a defense against another process racing filesystem changes.
 | `rood.log/warn/error(...)` | to the log and the console |
 | `rood.version`, `rood.api_version` | |
 | `rood.plugin` | `id, name, version, dir, data_dir, shipped, capabilities, granted, missing, elevated` |
-| `rood.on(event, fn) -> handle`, `rood.off(handle)`, `rood.emit(event, payload) -> count` | `fn(payload, sender)`: sender is the emitting plugin's id (nil for the core's events), since a plugin may emit in another's namespace (a request); plugins emit namespaced events (`my.plugin/changed`); core events: `tick {vsync, game_time}`, `frame {dt, real_time}`, `plugin.loaded/unloaded {id}`, `registry.changed {kind, id, action}`, `unload` (to the plugin itself), `battle.targets {count, action, hidden, direct}` (the battle's target list is ready: "Battle targeting"), `input.action {name, device}` (a port action's button pressed, whatever captures the input: `photo`, bind_key_photo F12 / bind_pad_photo back+dpup; device `keyboard` or `pad`), `plugin.recovered {reason, by}` (to a plugin loaded again after a fault disable), `photo.released {what, reason}` (to its owner: below) |
+| `rood.on(event, fn) -> handle`, `rood.off(handle)`, `rood.emit(event, payload) -> count` | `fn(payload, sender)`: sender is the emitting plugin's id (nil for the core's events), since a plugin may emit in another's namespace (a request); plugins emit namespaced events (`my.plugin/changed`); core events: `tick {vsync, game_time}`, `frame {dt, real_time}`, `plugin.loaded/unloaded {id}`, `registry.changed {kind, id, action}`, `unload` (to the plugin itself), `battle.targets {count, action, hidden, direct}` (the battle's target list is ready: "Battle targeting"), `input.action {name, device}` (a port action's button pressed, whatever captures the input: `photo`, bind_key_photo F12 / bind_pad_photo back+dpup; `fps_camera`, bind_key_fps_camera / bind_pad_fps_camera, none by default; device `keyboard` or `pad`), `plugin.recovered {reason, by}` (to a plugin loaded again after a fault disable), `photo.released {what, reason}` (to its owner: below) |
 | `rood.timer.after/every(seconds, fn[, {clock = "real"}]) -> id`, `rood.timer.cancel(id)` | game time by default (stops while paused) |
 | `rood.clock.game()`, `rood.clock.real()` | seconds |
 | `rood.registry.register(kind, id, data[, {after, before, group}])`, `get`, `list(kind[, {group}])`, `remove`, `kinds()` | ids in the plugin's namespace (`<plugin id>/<name>`); `after`/`before`: ids or `group:<name>` |
@@ -1697,6 +1697,32 @@ frame the target and its range, the orbit's limits, recentre delay, collision ra
 Details show them (`plugin:rood.ots_camera`) and RPC `lua` sets them (`rood.settings.set`). The rules are plain Lua
 (`rules.lua`, tested in `tests/`); test `ots_camera_smoke`.
 
+### rood.fps_camera (shipped, off)
+
+`pc/plugins/rood.fps_camera` (design `pc/docs/plans/2026-12-17-fps-camera-design.md`): a first-person view from
+Ashley's eyes, his body visible. Off by default (Options > Plugins). On, its button (System > Bindings > First-person
+camera, `bind_key_fps_camera` / `bind_pad_fps_camera`, the port's action `fps_camera`: no key by default) or its
+Always setting puts the view at his eyes, in the field and in battle mode; the button again eases back to the player's
+own camera exactly. The eye sits at the middle of his head's bones (hair, head, neck: the bones whose vertices stand
+within Head depth of his highest; `actor_native.c` hands their place each game frame) plus Eye height and Eye forward
+along the view, followed through a stabiliser (Smoothing; Head bob the share of the head's motion kept about its long
+average; the view has no roll). His head's bones are collapsed out of his body's draw while the view is at his eyes
+(Hide his head); everything else of him draws. The ray-traced scene skins the same palette, so there his head's
+shadow and reflection are left out too while the view is at his eyes (his drop shadow is whole). The right stick turns the view (Turn speed, Look up / Look down limits;
+R3 levels it), the left stick walks where it looks (the follow camera's yaw is the view's, so the game's own movement
+follows it), and standing in the field his body turns to the view over Body turn lag (the game's own turn). Battle mode
+is the game's: the target screen and action mode (`rood.targeting`, when on) start on the enemy nearest the view's centre
+(`rood.follow_camera.eye_state().view_from_facing`); during an attack, spell or item the eye stays at his head and the
+game's action camera and zoom are not applied. The lens is fixed (Field of view); the room's near plane is the plugin's
+(Near plane, as an ordering-table bucket: `room_render.c`); the cutaway is off (the view is from inside the room).
+Depth of field is the first-person one (`dof_fp`, Post_Processing.md "First-person view": focus on the depth at the
+view's centre), not the third-person one, whose subject is Ashley himself.
+Camera collision is the shoulder view's sphere cast, from his body's middle to the eye (Collision radius). Menus, the
+shown targeting sphere, the loot, events, the game's own first-person look and photo mode suspend it (eased out over
+Ease) and hand back; drawing or sheathing the weapon does not. Its Option page holds every number; the dev tools'
+Details show them (`plugin:rood.fps_camera`), RPC `lua` sets them (`rood.settings.set`) and RPC `camera_eye` sets and
+reports the host's. The rules are plain Lua (`rules.lua`, tested in `tests/`); test `fps_camera_smoke`.
+
 ### rood.follow_camera
 
 The host's follow camera (`pc/src/camera_stick.c`, "the shoulder view"; `pc/src/lua/lua_api_follow_camera.cpp`), for a
@@ -1707,6 +1733,9 @@ plugin that shapes it. No grant.
 | `shoulder(t)` | the shoulder view: `t` = `{engaged, aim, side, distance, height, pitch, look_ahead, ease_in, ease_out, lag, orbit_yaw, orbit_pitch, recentre, radius, let_out, lift, keep_body, fov, fov_fixed}` (world units, degrees, seconds; `aim` the yaw to follow in the follow camera's sense, Ashley's facing in degrees; `fov` the lens drawn, vertical degrees at the game's field lens (26.4), 0 the game's own, eased in with the view and drawing only: the game's projection distance stays its own; `fov_fixed` true: an action's zoom is not applied to it; `keep_body` (default true): the collision lift also raises the eye where room geometry stands between it and Ashley's body (occlusion's rays: middle, head, knees, sides), so a step or block before him never shows him through it; fields left out keep their value). One plugin owns it; it is released (eased back) when that plugin unloads. `engaged` false eases back to the player's camera |
 | `shoulder(false)` | released (its owner only) |
 | `state()` | `{owner, engaged, weight, suspended, held, returning, yaw, saved_yaw, orbit, drawn, arm, wanted, placed, hit, pulls, checks, blocked, lens = {game, drawn}, ...}` (`lens`: the projection distance the game set and the one drawn) (RPC `camera_shoulder` the same, and sets its fields) |
+| `eye(t)` | the eye view, first person from Ashley's head (it takes precedence over the shoulder view while engaged): `t` = `{engaged, up, forward, fov, bob, smoothing, body_lag, pitch_up, pitch_down, turn_speed, radius, near, ease_in, ease_out, hide_head, head_depth}` (world units, degrees, seconds; `fov` fixed: an action's zoom is not applied; `near` the room's near plane in this view, world units; `bob` 0..1). Owned and released like `shoulder` |
+| `eye(false)` | released (its owner only): eases back to the player's camera |
+| `eye_state()` | `{owner, engaged, weight, suspended, held, yaw, pitch, head_bone, head_bones, head, feet, eye, target, reach, wanted, checks, blocked, inside, hidden_draws, cutaway, near_bucket, facing, view_from_facing, ...}` (`view_from_facing`: the turn from Ashley's facing to the view's yaw, degrees, in `rood.battle`'s `angle` sense) (RPC `camera_eye` the same, and sets its fields) |
 
 `rood.battle.last_target()`: nil, or `{actor, limb, angle, distance, enemy}`, the actor the last confirmed selection
 struck while it stands, its turn from Ashley's facing (degrees) and its distance now.

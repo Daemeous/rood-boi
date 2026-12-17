@@ -58,6 +58,7 @@ extern int pc_live_camera_active(void) __attribute__((weak));
 /* photo.h (rood.ui.hide{actors}): bit 1 Ashley, bit 2 the other characters not drawn; dev_state.c. */
 extern int pc_photo_hide_actors __attribute__((weak));
 extern int pc_dev_actor_of(const void* p) __attribute__((weak));
+extern unsigned long long pc_camera_eye_pose(const float* bones, int count) __attribute__((weak)); /* camera_stick.c */
 /* studio.cpp (the model studio, studio.h): the actor slots whose body is not drawn (a weapon shown alone: its holder). */
 extern int pc_studio_hide_bodies __attribute__((weak));
 extern int pc_dev_actor_body_of(const void* p) __attribute__((weak));
@@ -243,6 +244,8 @@ typedef struct {
     uint32_t used; /* frame serial */
     pc_nm_sort* sort; /* one per mesh polygon */
     int polygons, semi;
+    float centre[RENDER_MAX_BONES][3]; /* each bone's vertices' middle, in its own space (the eye view: his head's) */
+    unsigned char has[RENDER_MAX_BONES]; /* the bone has vertices */
 } model_mesh;
 #define MESH_CACHE 256
 static model_mesh cache[MESH_CACHE];
@@ -482,6 +485,19 @@ static model_mesh* mesh_for(const void* object, const void* model, int kind, uin
             return c;
         for (; cursor < end; cursor++)
             bone_of[cursor] = (unsigned char)bone;
+    }
+    { /* each bone's vertices' middle */
+        int n[RENDER_MAX_BONES] = { 0 };
+        for (unsigned v = 0; v < cursor; v++)
+            for (int k = 0; k < 3; k++)
+                c->centre[bone_of[v]][k] += m.vertices[v * 4 + k];
+        for (unsigned v = 0; v < cursor; v++)
+            n[bone_of[v]]++;
+        for (int b = 0; b < RENDER_MAX_BONES; b++) {
+            c->has[b] = n[b] > 0;
+            for (int k = 0; k < 3 && n[b]; k++)
+                c->centre[b][k] /= (float)n[b];
+        }
     }
     c->mesh = build_mesh(&m, kind, bone_of, &c->bones, &c->sort, &c->polygons, &c->semi);
     if (c->mesh && !GROUPS(kind) && obj[0] > 1 && obj[0] <= RENDER_MAX_BONES) { /* the bind pose: where each bone's origin is at rest (material detail's one frame across the bone seams) */
@@ -1245,6 +1261,22 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
         world_transform(&draw_matrices[b], &palette[b]);
     float_bone_chain(object, model, c->bones, palette);
     weapon_fraction(object, c->bones, palette);
+    /* The eye view (camera_stick.c): the middle of each of Ashley's body's bones' vertices each game frame (his head's
+     * place; a bone with none: NAN), and his head hidden from the view drawn while it is (collapsed to its joint). */
+    if (pc_camera_eye_pose && pc_dev_actor_of && c->bones >= 8 && pc_dev_actor_of(object) == 0) {
+        float middles[RENDER_MAX_BONES * 3];
+        for (int b = 0; b < c->bones; b++)
+            for (int k = 0; k < 3; k++) {
+                const render_transform* x = &palette[b];
+                middles[b * 3 + k] = !c->has[b] ? NAN
+                    : x->rotation[k][0] * c->centre[b][0] + x->rotation[k][1] * c->centre[b][1]
+                        + x->rotation[k][2] * c->centre[b][2] + x->translation[k];
+            }
+        unsigned long long hide = pc_camera_eye_pose(middles, c->bones);
+        for (int b = 0; b < c->bones && hide; b++)
+            if (hide >> b & 1)
+                memset(palette[b].rotation, 0, sizeof palette[b].rotation);
+    }
     if (studio_bounds.on)
     {
         studio_bounds_add(object, model, palette, c->bones);

@@ -117,7 +117,10 @@ with design notes in [`pc/docs/`](pc/docs).
   or toward the enemy he last struck; the right stick orbits it a little;
   camera collision keeps it out of walls; sheathing gives your own camera
   back, its turn and zoom as you left them; menus, the target sphere and
-  photo mode get their usual camera). `rood.photo` is
+  photo mode get their usual camera) and `rood.fps_camera` (a first-person
+  view from Ashley's eyes, his body visible: its button, System > Bindings >
+  First-person camera, switches it; walking goes where you look; attacks
+  stay at his eyes; menus and photo mode get their usual camera). `rood.photo` is
   a photo mode (F12): pause, free camera, effects and PNG photos.
 - **Save state slots** (optional, off by default): System > Gameplay > Save
   states, then F5 saves, F9 loads, F6/F7 pick the slot (bindable).
