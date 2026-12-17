@@ -129,7 +129,8 @@ void object_triangle(int a, int b, int c, float zmin, int bias) {
     triangle(a, b, c);
 }
 void objects_main(uint flags, bool quad, bool twosided) {
-    if (u.override_color.w != 0) for (int i = 0; i < 4; i++) col[i] = vec3(u.override_color.rgb);
+    if (u.override_color.w == 1) for (int i = 0; i < 4; i++) col[i] = vec3(u.override_color.rgb);
+    if (u.override_color.w == 2) for (int i = 0; i < 4; i++) col[i] = min(col[i] * vec3(u.override_color.rgb) / 128.0, vec3(255.0));
     float zmin = min(min(p[0].z, p[1].z), min(p[2].z, quad ? p[3].z : p[2].z));
     for (int i = 0; i < 4; i++) s[i] = zmin > 0.0 ? floor(screen(p[i])) : vec2(0.0);
     // Normal: Newell's over the unrounded view positions (0, 1, 3, 2).
