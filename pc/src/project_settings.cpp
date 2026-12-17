@@ -293,6 +293,7 @@ int pc_qol_map_controls;
  * actions (default 0) and for the enemies' (default 0.35: a beat to see the
  * spell or art coming, and not press into its release, charge_skip.inc). */
 int pc_qol_skip_charging, pc_qol_skip_charging_who;
+int pc_santa_hats; /* santa_hat.c: 1 a hat on every character whose head the model names */
 float pc_qol_skip_charging_name = 1.0f;
 float pc_qol_skip_charging_hold_mine = 0.0f, pc_qol_skip_charging_hold_enemy = 0.35f;
 /* qol_confirm_cross: Cross confirms and Circle cancels in menus and dialogs;
@@ -824,6 +825,7 @@ const Entry entries[] = {
     I("difficulty_base_percent", pc_difficulty_base_percent),
     I("difficulty_clear_percent", pc_difficulty_clear_percent),
     I("qol_skip_charging", pc_qol_skip_charging), /* 0 off, 1 skip (apply_line: older 2 is 1) */
+    I("santa_hats", pc_santa_hats), /* 0 (default) none, 1 santa hats on the characters (santa_hat.c) */
     I("qol_skip_charging_who", pc_qol_skip_charging_who), /* 0 mine, 1 all */
     F("qol_skip_charging_name", pc_qol_skip_charging_name), /* seconds, 0..2 */
     F("qol_skip_charging_hold_mine", pc_qol_skip_charging_hold_mine), /* seconds, 0..1.5 */

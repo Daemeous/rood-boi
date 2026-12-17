@@ -19,7 +19,7 @@ int pc_env_global = 1, pc_lights_enabled = 1, pc_qol_weapon_slots, pc_skip_intro
 int pc_save_states; // savestate_slots.c: the save state slots' keys act (Gameplay > Save states)
 float pc_emissive = 1.0f; // emissive.cpp: glowing surfaces' strength
 int pc_dust; // particles.cpp: dust motes (0 off)
-int pc_qol_map_invert, pc_qol_fp_invert_y, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who;
+int pc_qol_map_invert, pc_qol_fp_invert_y, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_santa_hats;
 int pc_qol_confirm_cross, pc_qol_field_cross_attack, pc_shortcut_menu;
 int pc_analog_move = 1, pc_analog_dead_zone = 20, pc_analog_run = 70, pc_rumble_strength = 100;
 int pc_analog_pace = 1, pc_analog_curve = 100, pc_analog_min_speed = 10, pc_analog_anim_rate = 100, pc_analog_hysteresis = 15;

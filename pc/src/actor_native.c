@@ -51,6 +51,13 @@
 #include "photo_view.h"
 #include "photo_actor_pose.h"
 #include "dev_state.h"
+#include "santa_hat.h"
+/* (weak here only, not where they are defined: rood-studio links this file without them) */
+extern __typeof__(pc_santa_hat_fit) pc_santa_hat_fit __attribute__((weak));
+extern __typeof__(pc_santa_hat_parts) pc_santa_hat_parts __attribute__((weak));
+extern __typeof__(pc_santa_hat_point) pc_santa_hat_point __attribute__((weak));
+extern __typeof__(pc_santa_hat_place) pc_santa_hat_place __attribute__((weak));
+extern __typeof__(pc_santa_hats) pc_santa_hats __attribute__((weak));
 extern float pc_gte_view_ofx(void);
 extern int pc_hw_active;
 extern void render_count_object_mesh_built(void);
@@ -915,11 +922,10 @@ static struct {
     uint64_t keys[GROUP_POLYGONS];
 } group;
 static uint32_t entries[GROUP_POLYGONS];
-/* This draw's semi-transparent polygons: bucket << 32 | record order. */
+/* This draw's semi-transparent polygons: bucket << 32 | instance << 16 | record order. */
 static uint64_t translucent_keys[GROUP_POLYGONS];
 static int translucent_count;
 static int draw_bucket; /* the farthest bucket any polygon of this draw sorts into */
-static int submitted_index; /* this draw's instance in its list */
 
 static int compare_keys(const void* a, const void* b)
 {
@@ -1101,7 +1107,6 @@ static int photo_model_vertices(const void* object, const void* model, int bones
     }
     return (int)cursor;
 }
-/* Returns the list the model went into (0: it stays packets). */
 static int model_blend(int kind, const void* object)
 {
     int blend = 0;
@@ -1289,6 +1294,68 @@ int pc_dev_actor_body(int slot, struct pc_dev_body* out)
     return 0;
 }
 
+/* The setting santa_hats: the model's hat as instances of its own list, behind the head bone's matrix (santa_hat.c). `body`: the model's
+ * instance as it was added (its palettes, blend and interpolation). The polygons sort with the model's by their depth, most of a head nearer,
+ * so hair that reaches through the hat stays under it; the white trim a little nearer still than the cone it goes around. */
+static void add_hat(uint32_t list, const render_instance* body, const void* object, const void* model, unsigned color, int shift, int painter)
+{
+    pc_santa_hat hat;
+    if (!&pc_santa_hats || !pc_santa_hats || !pc_santa_hat_fit || !pc_dev_actor_body_of || pc_dev_actor_body_of(object) < 0)
+        return;
+    if (!pc_santa_hat_fit(model, object, &hat) || hat.bone >= body->bones)
+        return;
+    const pc_santa_hat_part* parts = pc_santa_hat_parts(body->blend != 0);
+    const gte_matrix* view = &draw_matrices[hat.bone];
+    double reach = sqrt((double)view->m[0][0] * view->m[0][0] + (double)view->m[1][0] * view->m[1][0] + (double)view->m[2][0] * view->m[2][0]) / 4096;
+    int nearer = (int)(hat.scale[0] * reach * 0.9 / 4), trim = 2 + nearer / 4;
+    render_transform now, was;
+    pc_santa_hat_place(&hat, &body->palette[hat.bone], &now);
+    if (body->previous)
+        pc_santa_hat_place(&hat, &body->previous[hat.bone], &was);
+    for (int i = 0; i < PC_SANTA_HAT_PARTS; i++) {
+        const pc_santa_hat_part* part = &parts[i];
+        if (!part->polygons || group.count + part->polygons > GROUP_POLYGONS || translucent_count + part->polygons > GROUP_POLYGONS)
+            continue;
+        render_instance instance;
+        memset(&instance, 0, sizeof instance);
+        instance.mesh = part->mesh;
+        instance.palette = &now;
+        instance.previous = body->previous ? &was : NULL;
+        instance.bones = 1;
+        instance.blend_offset = body->blend_offset, instance.blend_scale = body->blend_scale;
+        instance.owner = body->owner;
+        instance.override = RENDER_OVERRIDE_COLOR;
+        for (int k = 0; k < 3; k++) {
+            unsigned c = part->colour[k] * ((color >> (8 * k)) & 0xff) >> 7;
+            instance.color[k] = (uint8_t)(c > 255 ? 255 : c);
+        }
+        if (body->blend) { /* the polygons are semi-transparent themselves: the page names the mode */
+            instance.override |= RENDER_OVERRIDE_TEXTURE;
+            instance.tpage = (uint16_t)((body->blend - 1) << 5);
+        }
+        render_list_add(list, &instance);
+        int index = group.instances++;
+        for (int p = 0; p < part->polygons; p++) {
+            float depth = 0;
+            for (int c = 0; c < 4; c++) {
+                float at[3];
+                pc_santa_hat_point(&hat, part->corner[p][c], at);
+                depth += view->t[2] + (view->m[2][0] * at[0] + view->m[2][1] * at[1] + view->m[2][2] * at[2]) / 4096.0f;
+            }
+            int bucket = (int)(depth / 16) - nearer - (i >= PC_SANTA_HAT_PARTS / 2 ? trim : 0);
+            if (bucket < 0 || bucket >= 0x7c0)
+                continue;
+            draw_bucket = bucket > draw_bucket ? bucket : draw_bucket;
+            uint64_t entry = ((uint64_t)(uint32_t)index << 16) | (uint32_t)p;
+            if (body->blend)
+                translucent_keys[translucent_count++] = ((uint64_t)(uint32_t)bucket << 32) | entry;
+            else if (painter)
+                group.keys[group.count++] = ((uint64_t)(uint32_t)(bucket + shift + 0x10000) << 32) | entry;
+        }
+    }
+}
+
+/* Returns the list the model went into (0: it stays packets). */
 static uint32_t submit(int kind, const void* object, const void* model, unsigned color, unsigned texture,
     const unsigned* xy, const unsigned* depths, const unsigned* ot)
 {
@@ -1448,7 +1515,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
             bucket = bucket < 0 ? 0 : bucket > 0x7bf ? 0x7bf : bucket;
             draw_bucket = bucket > draw_bucket ? bucket : draw_bucket;
             if (translucent_count < GROUP_POLYGONS)
-                translucent_keys[translucent_count++] = ((uint64_t)(uint32_t)bucket << 32) | (uint32_t)p;
+                translucent_keys[translucent_count++] = ((uint64_t)(uint32_t)bucket << 32) | ((uint64_t)(uint32_t)index << 16) | (uint32_t)p;
             continue;
         }
         if (semi)
@@ -1464,6 +1531,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
                                       | (uint32_t)p;
         }
     }
+    add_hat(list, &instance, object, model, color, shift, painter);
     if (painter) {
         /* The PS1's draw order this frame, far first; within a bucket the
          * later packet first (each is linked at the bucket's head). */
@@ -1474,7 +1542,6 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
             entries[k] = (uint32_t)(sorted[k] & 0xffffffffu);
         render_list_order(list, entries, group.count);
     }
-    submitted_index = index;
     return list;
 }
 /* The model builders (vs_render_drawModelFlatPolygons, vs_render_drawModelGouraudPolygons, vs_render_drawModelFlatPolygonsWithOverrides, vs_render_drawModelGouraudPolygonsWithOverrides) draw one model through here: no packets are
@@ -1516,7 +1583,7 @@ int pc_object_native_take(int kind, const void* projected, const void* object, c
                 for (int k = 0; k < translucent_count;) {
                     int bucket = (int)(translucent_keys[k] >> 32), run = k;
                     while (run < translucent_count && (int)(translucent_keys[run] >> 32) == bucket) {
-                        entries[run - k] = ((uint32_t)submitted_index << 16) | (uint32_t)(translucent_keys[run] & 0xffff);
+                        entries[run - k] = (uint32_t)(translucent_keys[run] & 0xffffffffu);
                         ++run;
                     }
                     int first = render_list_translucent(list, entries, NULL, run - k);
