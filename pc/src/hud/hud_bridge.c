@@ -689,6 +689,197 @@ void pc_menu_row_band(int key, const void* item, int first, int end)
     publish_menu_row(&f, NULL, first, end);
 }
 
+/* ---- T2: battle HUD elements and targeting markers as records (ui_damage.h pc_ui_hud, pc_ui_leader) ----
+ * The tick's draw (the classic claim's items, or the game's) stays what is drawn at a game frame; the record carries those cells and the
+ * state that moves between two game frames, and the present pass draws the element at each image from them (gpu_hw.c draw_hud_cells). */
+extern float pc_ui_glide_max; /* (project_settings.cpp ui_glide_max: the farthest a published place moves in a game frame and is followed) */
+_Static_assert(PC_HUD_STATUS_ICONS == 10 && PC_HUD_ABILITY_ICONS == 12 && PC_HUD_EMOTE == 15 && PC_HUD_TARGET_ROW == 20
+        && PC_HUD_TARGET_LINE == PC_UI_LEADER_KIND && PC_HUD_TARGET_MARKER == 22,
+    "ui_damage.h pc_ui_record_hud names hud.h's kinds by number");
+static struct { int count, x, y, row_x, row_y, left, sweep[2]; } leader_drawn HUD_HOST; /* (the claim's sweeps of the element being drawn: pc_hud_target_line) */
+static int hud_publishing(void)
+{
+    return pc_frame_ui_add_ordered && &pc_hw_active && pc_hw_active && !pc_classic_parity_on() && !pc_classic_capturing()
+        && !(pc_photo_hide_hud && pc_photo_hide_hud());
+}
+
+/* The edge items first .. end are placed by (the 2D's, about the middle, when unplaced); 0 for another placement. */
+static int hud_anchor(int first, int end, pc_ui_hud* h)
+{
+    int at = first;
+    while (at < end && (pc_frame_item(at)->kind == PC_ITEM_NONE || pc_frame_item(at)->kind == PC_ITEM_MODE_SET))
+        ++at;
+    const pc_view_geometry edge = at < end ? pc_frame_item_placement(pc_frame_item(at)).geometry : PC_VIEW_UNPLACED;
+    if (edge != PC_VIEW_LEFT && edge != PC_VIEW_RIGHT && edge != PC_VIEW_CENTER && edge != PC_VIEW_UNPLACED)
+        return 0;
+    h->anchor = edge == PC_VIEW_LEFT ? PC_HUD_ANCHOR_LEFT : edge == PC_VIEW_RIGHT ? PC_HUD_ANCHOR_RIGHT : PC_HUD_ANCHOR_CENTRE;
+    return 1;
+}
+
+/* The items first .. end as cells: sprites, tiles, flat or shaded rectangles and textured rectangles (a quad whose corners and texels make
+ * one); 0 for anything else (the element keeps the game's drawing). `stop`: the items from the first sprite of that CLUT on (the raw
+ * printer's text, which the typography sets from the game's packets) are left out of the cells and of the range (*end is cut there). */
+static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
+{
+    unsigned mode = 0;
+    h->count = 0;
+    for (int i = first; i < *end; ++i) {
+        const pc_item* it = pc_frame_item(i);
+        if (it->kind == PC_ITEM_NONE)
+            continue;
+        if (it->kind == PC_ITEM_MODE_SET) {
+            mode = it->mode;
+            continue;
+        }
+        if (stop && it->kind == PC_ITEM_SPRITE && it->clut == stop) {
+            *end = i;
+            break;
+        }
+        if (h->count >= PC_UI_HUD_CELLS || it->has_sub || (it->flags & (PC_ITEM_WINDOW | PC_ITEM_WIRE | PC_ITEM_FADE)))
+            return 0;
+        const unsigned page = (it->mode == PC_ITEM_INHERIT ? mode : it->mode) & 0x9ff;
+        const unsigned rgb = it->rgb[0][0] | it->rgb[0][1] << 8 | it->rgb[0][2] << 16;
+        const int semi = (it->flags & PC_ITEM_SEMI) != 0, raw = (it->flags & PC_ITEM_RAW) != 0;
+        pc_ui_cell* c = &h->cell[h->count];
+        if (it->kind == PC_ITEM_TILE) {
+            *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .tpage = page, .bgr = rgb, .untextured = 1,
+                .right_bgr = rgb, .bottom_bgr = rgb, .semi = semi };
+        } else if (it->kind == PC_ITEM_SPRITE) {
+            *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .u = it->u[0], .v = it->v[0], .tex_w = it->w,
+                .tex_h = it->h, .tpage = page, .clut = it->clut, .bgr = rgb, .raw = raw, .semi = semi };
+        } else if (it->kind == PC_ITEM_POLY && it->verts == 4 && it->x[0] == it->x[2] && it->x[1] == it->x[3] && it->y[0] == it->y[1]
+            && it->y[2] == it->y[3]) {
+            const unsigned right = it->rgb[1][0] | it->rgb[1][1] << 8 | it->rgb[1][2] << 16;
+            const unsigned low = it->rgb[2][0] | it->rgb[2][1] << 8 | it->rgb[2][2] << 16;
+            const unsigned low_right = it->rgb[3][0] | it->rgb[3][1] << 8 | it->rgb[3][2] << 16;
+            const int shaded = (it->flags & PC_ITEM_SHADED) != 0;
+            int x = it->x[0], y = it->y[0], w = it->x[1] - it->x[0], hh = it->y[2] - it->y[0];
+            if (it->flags & PC_ITEM_TEXTURED) {
+                if (shaded || it->u[0] != it->u[2] || it->u[1] != it->u[3] || it->v[0] != it->v[1] || it->v[2] != it->v[3])
+                    return 0;
+                int u = it->u[0], v = it->v[0], tw = it->u[1] - it->u[0], th = it->v[2] - it->v[0];
+                if (w < 0)
+                    x += w, w = -w, u += tw, tw = -tw;
+                if (hh < 0)
+                    y += hh, hh = -hh, v += th, th = -th;
+                *c = (pc_ui_cell) { .x = x, .y = y, .w = w, .h = hh, .u = u, .v = v, .tex_w = tw, .tex_h = th, .tpage = page,
+                    .clut = it->clut, .bgr = rgb, .raw = raw, .semi = semi };
+            } else if (w > 0 && hh > 0 && shaded && low == rgb && low_right == right) /* (left to right: a plate's gradient) */
+                *c = (pc_ui_cell) { .x = x, .y = y, .w = w, .h = hh, .tpage = page, .bgr = rgb, .right_bgr = right, .untextured = 1, .semi = semi };
+            else if (w > 0 && hh > 0 && (!shaded || (right == rgb && low_right == low)))
+                *c = (pc_ui_cell) { .x = x, .y = y, .w = w, .h = hh, .tpage = page, .bgr = rgb, .right_bgr = rgb,
+                    .bottom_bgr = shaded ? low : rgb, .vertical = 1, .untextured = 1, .semi = semi };
+            else
+                return 0;
+        } else
+            return 0;
+        c->opacity = (it->flags & PC_ITEM_OPACITY) ? it->opacity : 0;
+        h->item[h->count++] = (unsigned char)(i - first);
+    }
+    return h->count && hud_anchor(first, *end, h);
+}
+
+/* The cells of an element at the game frame before (host state: the game's memory is the same either way), for its colours then. */
+enum { HUD_KEEP = 48 };
+static struct {
+    unsigned serial;
+    int kind;
+    const void* key;
+    int count;
+    pc_ui_cell cell[PC_UI_HUD_CELLS];
+} hud_keep[HUD_KEEP] HUD_HOST;
+
+static int hud_keep_slot(int kind, const void* key, unsigned serial)
+{
+    int free = -1;
+    for (int i = 0; i < HUD_KEEP; ++i) {
+        if (hud_keep[i].serial && hud_keep[i].kind == kind && hud_keep[i].key == key)
+            return i;
+        if (free < 0 && (!hud_keep[i].serial || hud_keep[i].serial + 1 < serial))
+            free = i;
+    }
+    return free;
+}
+
+/* The record of `ui` (its cells and lifts set by the caller) published over items first .. end, when anything of it moves between the
+ * game frames: a lift (within ui_glide_max: a longer move is a jump) or, with `ramp`, a colour the cells had at the frame before. The
+ * game's drawing stays the element's otherwise. */
+static int hud_publish(pc_ui_record* ui, const void* key, int first, int end, int ramp)
+{
+    pc_ui_hud* h = &ui->hud;
+    const unsigned serial = pc_frame_serial();
+    const int slot = hud_keep_slot(ui->kind, key, serial);
+    int moving = 0;
+    const float max = pc_ui_glide_max;
+    for (int i = 0; i < h->count; ++i) {
+        const float dx = h->lift[i][0], dy = h->lift[i][1];
+        if (dx * dx + dy * dy > max * max)
+            h->lift[i][0] = h->lift[i][1] = 0;
+        else
+            moving |= dx != 0 || dy != 0;
+    }
+    h->ramp = 0;
+    if (ramp && slot >= 0 && hud_keep[slot].serial + 1 == serial && hud_keep[slot].count == h->count) {
+        int same = 1, changed = 0;
+        for (int i = 0; i < h->count && same; ++i) {
+            const pc_ui_cell *a = &hud_keep[slot].cell[i], *b = &h->cell[i];
+            same = a->untextured == b->untextured && a->u == b->u && a->v == b->v && a->tex_w == b->tex_w && a->tex_h == b->tex_h
+                && a->w == b->w && a->h == b->h;
+            h->before[i][0] = a->bgr, h->before[i][1] = a->untextured ? a->right_bgr : a->bgr;
+            changed |= h->before[i][0] != b->bgr || (b->untextured && h->before[i][1] != b->right_bgr);
+        }
+        h->ramp = same && changed;
+    }
+    if (slot >= 0) {
+        hud_keep[slot].serial = serial, hud_keep[slot].kind = ui->kind, hud_keep[slot].key = key, hud_keep[slot].count = h->count;
+        memcpy(hud_keep[slot].cell, h->cell, (size_t)h->count * sizeof h->cell[0]);
+    }
+    if (!moving && !h->ramp)
+        return 0;
+    return pc_frame_ui_add_ordered(ui, first, end);
+}
+
+/* An element's state at the game frame before: `now` (n ints) kept by (kind, key), `before` the frame before's when it was drawn then. */
+enum { HUD_STATE = 48, HUD_STATE_INTS = 4 };
+static int hud_state(int kind, const void* key, const int* now, int n, int* before)
+{
+    static struct { unsigned serial; int kind; const void* key; int v[HUD_STATE_INTS]; } keep[HUD_STATE] HUD_HOST;
+    const unsigned serial = pc_frame_serial();
+    int at = -1, free = -1, had = 0;
+    for (int i = 0; i < HUD_STATE && at < 0; ++i) {
+        if (keep[i].serial && keep[i].kind == kind && keep[i].key == key)
+            at = i;
+        else if (free < 0 && (!keep[i].serial || keep[i].serial + 1 < serial))
+            free = i;
+    }
+    if (at >= 0 && keep[at].serial + 1 == serial) {
+        memcpy(before, keep[at].v, (size_t)n * sizeof *before);
+        had = 1;
+    }
+    if (at < 0)
+        at = free;
+    if (at >= 0 && keep[at].serial != serial) {
+        keep[at].serial = serial, keep[at].kind = kind, keep[at].key = key;
+        memcpy(keep[at].v, now, (size_t)n * sizeof *now);
+    }
+    return had;
+}
+
+/* An element of cells that moves as one: lifted by (dx, dy) between the frames. */
+static int publish_hud_moved(int kind, const void* key, int first, int end, float dx, float dy, int ramp, unsigned stop)
+{
+    static pc_ui_record ui HUD_HOST;
+    if (!hud_publishing() || first >= end)
+        return 0;
+    memset(&ui, 0, sizeof ui);
+    ui.kind = kind;
+    if (!hud_cells(first, &end, stop, &ui.hud))
+        return 0;
+    for (int i = 0; i < ui.hud.count; ++i)
+        ui.hud.lift[i][0] = dx, ui.hud.lift[i][1] = dy;
+    return hud_publish(&ui, key, first, end, ramp);
+}
+
 static int phase_kind_on(int kind)
 {
     if (kind == PC_HUD_TEXT_BAND && pc_dialogue_band_present_on && pc_dialogue_band_present_on())
@@ -890,6 +1081,10 @@ void pc_hud_ability_icons(void* record, void* first, void* end)
     f->ability_availability = icons->availability;
     f->anchor = PC_HUD_ANCHOR_CENTRE;
     classic_finish(PC_HUD_ABILITY_ICONS, f, first, end, NULL, 0, 0);
+    /* (the slide: the left groups (4..7, the cross) sit at the offset, the right ones (0..3) at 160 less it: vs_battle_rowAnimationSteps a game frame) */
+    int before;
+    if (hud_state(PC_HUD_ABILITY_ICONS, f, &icons->offset, 1, &before))
+        publish_hud_moved(PC_HUD_ABILITY_ICONS, f, shown_first, shown_end, (float)((icons->group < 4 ? -1 : 1) * (before - icons->offset)), 0, 0, 0);
 }
 
 /* A word over an actor (2842C.c's label loop): which draw the game chose and its inputs, copied at the call;
@@ -942,7 +1137,6 @@ void pc_hud_image(void* record, void* first, void* end)
 }
 
 static int target_motion_index HUD_HOST = -1, target_motion_from_x HUD_HOST;
-static int target_plate HUD_HOST;
 void pc_hud_target_row_motion(int index, int from_x)
 {
     target_motion_index = index;
@@ -957,6 +1151,7 @@ void pc_hud_target_row_end(int index, int x, int selected)
 
 /* A target row (58578.c vs_battle_drawSphereTargetLabel): its name (copied), place, selected, the plate's fade (before the game steps
  * it) and colour bank, and the slot it linked into. One element per row. */
+enum { TARGET_NAME_CLUT = 0x37F6 }; /* (the raw printer's info style: render_text_raw_color.zig) */
 void pc_hud_target_row(void* record, void* first, void* end)
 {
     static pc_hud_fields f HUD_HOST;
@@ -973,7 +1168,6 @@ void pc_hud_target_row(void* record, void* first, void* end)
     f.x = (float)row->x + 36, f.y = (float)row->y + 4, f.w = 72, f.h = 8; /* (the plate's box) */
     f.anchor = PC_HUD_ANCHOR_CENTRE;
     element_slot = row->slot;
-    target_plate = -1;
     classic_finish(PC_HUD_TARGET_ROW, &f, first, end, &row->slot, 1, 0);
     if (target_motion_index >= 0 && target_motion_index < 24) {
         unsigned style = row->x < 160 ? 1u : 2u;
@@ -981,9 +1175,42 @@ void pc_hud_target_row(void* record, void* first, void* end)
             style = (style ^ *p) * 16777619u;
         pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_TARGET_ROWS + target_motion_index,
             (int)(style & INT_MAX) | 1, row->x, row->y, target_motion_from_x, row->y);
-        if (target_plate >= shown_first && target_plate < shown_end)
-            pc_frame_ui_target_plate(target_plate, row->bank);
+        /* (the plate and its shadow, drawn before the name: a record, slid with the row and its gradient on the line from the frame before's
+         * as the game fades it, a step a game frame; the name stays the raw printer's, which the typography sets) */
+        publish_hud_moved(PC_HUD_TARGET_ROW, row->row, shown_first, shown_end, (float)(target_motion_from_x - row->x), 0, 1, TARGET_NAME_CLUT);
     }
+}
+
+/* The claim's leader as a record (ui_damage.h pc_ui_leader), with the game frame before's: the present pass draws it at each image. The claim
+ * draws the second sweep (from age 18) first, then the first. Not when the game drew it (no claim) or it drew something else. */
+static void publish_leader(const void* key)
+{
+    static pc_ui_record ui HUD_HOST;
+    if (leader_drawn.count < 1 || leader_drawn.count > 2 || !hud_publishing() || shown_first >= shown_end)
+        return;
+    memset(&ui, 0, sizeof ui);
+    ui.kind = PC_UI_LEADER_KIND;
+    pc_ui_leader* l = &ui.leader;
+    l->x = leader_drawn.x, l->y = leader_drawn.y, l->row_x = leader_drawn.row_x, l->row_y = leader_drawn.row_y, l->left = leader_drawn.left;
+    l->count[0] = leader_drawn.sweep[leader_drawn.count - 1];
+    l->count[1] = leader_drawn.count == 2 ? leader_drawn.sweep[0] : PC_UI_LEADER_NONE;
+    const int now[4] = { l->x | l->y << 16, l->row_x | l->row_y << 16, l->count[0], l->count[1] };
+    int before[4];
+    if (hud_state(PC_UI_LEADER_KIND, key, now, 4, before)) {
+        l->has_before = 1;
+        l->x_before = (short)before[0], l->y_before = before[0] >> 16, l->row_x_before = (short)before[1], l->row_y_before = before[1] >> 16;
+        l->count_before[0] = before[2], l->count_before[1] = before[3];
+        const float dx = (float)(l->x - l->x_before), dy = (float)(l->y - l->y_before);
+        if (dx * dx + dy * dy > pc_ui_glide_max * pc_ui_glide_max)
+            l->has_before = 0;
+    }
+    if (!l->has_before)
+        l->x_before = l->x, l->y_before = l->y, l->row_x_before = l->row_x, l->row_y_before = l->row_y,
+        l->count_before[0] = l->count[0], l->count_before[1] = l->count[1];
+    int end = shown_end;
+    pc_ui_hud anchor; /* (the edge the line items are placed by) */
+    l->anchor = hud_anchor(shown_first, end, &anchor) ? anchor.anchor : PC_HUD_ANCHOR_CENTRE;
+    pc_frame_ui_add_ordered(&ui, shown_first, end);
 }
 
 /* A selected row's leader lines (vs_battle_drawSphereTargetLabel): their start, the row's place and their age. One element per row. */
@@ -1004,7 +1231,9 @@ void pc_hud_target_line(void* record, void* first, void* end)
     f.anchor = PC_HUD_ANCHOR_CENTRE;
     append(f.text, f.text + sizeof f.text, "line");
     slot = (int)((char*)vs_scratch.frontOt - (char*)vs_scratch.depthOt);
+    leader_drawn.count = 0;
     classic_finish(PC_HUD_TARGET_LINE, &f, first, end, &slot, 1, 0);
+    publish_leader(line->row);
 }
 
 /* The area target's marker (vs_battle_drawSpherePositionCursor): its place, lock and brightness step. */
@@ -1024,6 +1253,13 @@ void pc_hud_target_marker(void* record, void* first, void* end)
     f.anchor = PC_HUD_ANCHOR_CENTRE;
     append(f.text, f.text + sizeof f.text, "marker");
     classic_finish(PC_HUD_TARGET_MARKER, &f, first, end, slots, 1, 0);
+    /* (the marker hangs from the target point projected, and one of its sprites pulses a step a game frame) */
+    static const char key;
+    const int now[3] = { marker->x, marker->y, marker->lock }, *was = now;
+    int before[3];
+    if (hud_state(PC_HUD_TARGET_MARKER, &key, now, 3, before) && before[2] == marker->lock)
+        was = before;
+    publish_hud_moved(PC_HUD_TARGET_MARKER, &key, shown_first, shown_end, (float)(was[0] - marker->x), (float)(was[1] - marker->y), 1, 0);
 }
 
 /* MAINMENU's shared frame (58EC.c's PC_CLASSIC sites, classic_hook.h): each piece as the game drew it, with what
@@ -1627,6 +1863,13 @@ void pc_hud_emote(void* record, int actor, void* first, void* end)
     f.anchor = PC_HUD_ANCHOR_CENTRE;
     element_slot = slot;
     classic_finish(PC_HUD_EMOTE, &f, first, end, &slot, 1, 0);
+    /* (the balloon hangs from the actor's projected point: from where it was at the game frame before; the arrow at the screen's edge holds) */
+    const int now[3] = { emote->x, emote->y, emote->draw }, *was = now;
+    int before[3];
+    if (hud_state(PC_HUD_EMOTE, f.key, now, 3, before) && before[2] == 1 && emote->draw == 1)
+        was = before;
+    if (emote->draw == 1)
+        publish_hud_moved(PC_HUD_EMOTE, f.key, shown_first, shown_end, (float)(was[0] - emote->x), (float)(was[1] - emote->y), 0, 0);
 }
 
 /* The time attack's timer: the string _renderTimer composed (its digits the game's: 59:59:99 at most) and
@@ -1670,6 +1913,45 @@ void pc_hud_battle_mode(void* record, void* first, void* end)
     classic_finish(PC_HUD_BATTLE_MODE, &f, first, end, slots, 1, 2);
 }
 
+/* The status carousel (5BF94.c vs_battle_drawSlidingStatusIcon, func_800C9CB4): two windows of a cell each (x 160 and 176, 16 wide) that
+ * the icons slide through leftwards, two pixels a game frame (`offset`: -8 at rest, down to -14, then 0 with the icons a place on, back
+ * to -8); its count (the dots or strip) slides with the HUD (`slide`, packed y). Each icon's cell (and a buff's stat glyph) is published
+ * whole under its window's cut, moved from where the offset had it at the game frame before; the count's cells by the HUD's slide. */
+enum { STATUS_WINDOW_X = 160, STATUS_WINDOW_W = 16 };
+static void publish_status_icons(const pc_classic_status_icons* icons)
+{
+    static pc_ui_record ui HUD_HOST;
+    static const char key;
+    const int now[4] = { icons->offset, icons->slide, icons->current, icons->count };
+    int before[4], end = shown_end;
+    if (!hud_state(PC_HUD_STATUS_ICONS, &key, now, 4, before) || !hud_publishing() || shown_first >= shown_end)
+        return;
+    memset(&ui, 0, sizeof ui);
+    ui.kind = PC_HUD_STATUS_ICONS;
+    if (!hud_cells(shown_first, &end, 0, &ui.hud))
+        return;
+    /* (the icons a place on: the offset wrapped from -14 to 0; in this frame's places the icons were then a cell to the right) */
+    int from = before[0];
+    if (icons->offset > from && before[2] != icons->current)
+        from += STATUS_WINDOW_W;
+    const float dx = icons->offset == before[0] && before[2] == icons->current ? 0.0f : (float)(from - icons->offset);
+    const float dy = -(float)((before[1] >> 16) - (icons->slide >> 16));
+    for (int i = 0; i < ui.hud.count; ++i) {
+        pc_ui_cell* c = &ui.hud.cell[i];
+        if (c->untextured || c->h < 8) { /* (the count) */
+            ui.hud.lift[i][1] = dy;
+            continue;
+        }
+        const int x = (int)c->x, window = x < STATUS_WINDOW_X + STATUS_WINDOW_W ? STATUS_WINDOW_X : STATUS_WINDOW_X + STATUS_WINDOW_W;
+        const int full = c->h >= STATUS_WINDOW_W ? STATUS_WINDOW_W : (int)c->h, w = (int)c->w;
+        const int cut = x == window && w < full ? full - w : 0; /* (cut on the left: the window's edge holds its right part) */
+        ui.hud.whole[i][0] = (short)(x - cut), ui.hud.whole[i][1] = (short)full, ui.hud.whole[i][2] = (short)(c->u - cut);
+        ui.hud.clip[i][0] = (short)window, ui.hud.clip[i][1] = (short)(window + STATUS_WINDOW_W);
+        ui.hud.lift[i][0] = dx;
+    }
+    hud_publish(&ui, &key, shown_first, end, 0);
+}
+
 /* A copy of the carousel's already-stepped inputs: no writes or decisions here. */
 void pc_hud_status_icons(void* record, void* first, void* end)
 {
@@ -1688,6 +1970,7 @@ void pc_hud_status_icons(void* record, void* first, void* end)
     f.slide = icons->slide;
     f.anchor = PC_HUD_ANCHOR_LEFT;
     classic_finish(PC_HUD_STATUS_ICONS, &f, first, end, slots, 2, 1);
+    publish_status_icons(icons);
 }
 
 /* The figure as Ashley's model (hud_figure.c; hud_figure model, Vulkan): the five limb sprites' items (what the game, or the classic claim, drew) are taken by
@@ -2376,6 +2659,13 @@ void vs_battle_drawRightTargetLabelLink(int x0, int x1, int count); /* 58578.c *
 void vs_battle_drawLeftTargetLabelLink(int x0, int x1, int count);
 static void leader_packets(u_long* ot, const pc_hud_classic_cmd* c)
 {
+    if (!phase_list && leader_drawn.count < 2) {
+        if (leader_drawn.count && (leader_drawn.x != c->x || leader_drawn.y != c->y || leader_drawn.row_x != c->c || leader_drawn.row_y != c->d))
+            leader_drawn.count = 3; /* (sweeps between other ends: not one leader) */
+        else
+            leader_drawn.x = c->x, leader_drawn.y = c->y, leader_drawn.row_x = c->c, leader_drawn.row_y = c->d, leader_drawn.left = c->b,
+            leader_drawn.sweep[leader_drawn.count++] = c->a;
+    }
     u_long* slot = vs_scratch.frontOt;
     vs_scratch.frontOt = ot;
     (c->b ? vs_battle_drawLeftTargetLabelLink : vs_battle_drawRightTargetLabelLink)((int)xy(c->x, c->y), (int)xy(c->c, c->d), c->a);
@@ -2787,13 +3077,6 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
         emit_depth = slot_offset(kind, c->layer) / 4;
         before = pc_frame_count();
         emit_command(c, slot_for(kind, c->layer), kind, shadowed);
-        if (!shadowed && !phase_list && kind == PC_HUD_TARGET_ROW && c->type == PC_HUD_CMD_PLATE) {
-            for (int part = before; part < pc_frame_count(); ++part) {
-                const pc_item* item = pc_frame_item(part);
-                if (item->kind == PC_ITEM_POLY && item->verts == 4 && (item->flags & (PC_ITEM_SHADED | PC_ITEM_TEXTURED)) == PC_ITEM_SHADED)
-                    target_plate = part;
-            }
-        }
         if (!shadowed && kind == PC_HUD_RENAME_GRID) {
             int commands = c->edge == PC_HUD_ANCHOR_LEFT;
             pc_frame_ui_slide(before, pc_frame_count(),

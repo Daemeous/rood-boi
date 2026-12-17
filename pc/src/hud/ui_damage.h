@@ -143,6 +143,45 @@ typedef struct {
     pc_ui_cell cell[PC_UI_ART_CELLS];
 } pc_ui_screen_art;
 
+/* A battle HUD element or targeting marker as the cells its tick's draw made (T2 slices 2 and 5: the ability icons, the status carousel and
+ * its count, an actor's emote, the area target's marker, a target row's plate), with what moves between two game frames as published state:
+ * each cell's place at the game frame before, less its place now (`lift`, game pixels: the ability icons' slide, the carousel's offset, the
+ * HUD's slide, the projected point an emote or marker hangs from), and the colours it had then (`before`: the marker's pulse, the plate's
+ * gradient as it fades). A cell with a `clip` (x0 < x1) is cut to those columns (the carousel's two windows), its whole sprite `whole` (x, w,
+ * u) moving under the cut; whole texel columns are shown, as the game's own clip shows them. `item`: the cell's item in the tick's range,
+ * which the draw walk puts in the order the game draws them (draw_items.c). Drawn at each image at its submission position; at a game frame
+ * it is the tick's own cells. Records keyed by kind and `key` (the element: an ability group, an actor, a row). */
+enum { PC_UI_HUD_CELLS = 40 };
+typedef struct {
+    int key, anchor, count, ramp;
+    float lift[PC_UI_HUD_CELLS][2];
+    short clip[PC_UI_HUD_CELLS][2];
+    short whole[PC_UI_HUD_CELLS][3];
+    unsigned before[PC_UI_HUD_CELLS][2];
+    unsigned char item[PC_UI_HUD_CELLS];
+    pc_ui_cell cell[PC_UI_HUD_CELLS];
+} pc_ui_hud;
+
+/* A selected target row's leader lines (58578.c vs_battle_drawSphereTargetLabel's vs_battle_drawRightTargetLabelLink / ..Left..): from
+ * the part's projected point (x, y) to the row's end (row_x, row_y), sixteen segments lit behind the head of a sweep that runs from the
+ * row to the model, a step a game frame (`count`: the routine's argument for the first sweep, and for the second, from age 18;
+ * PC_UI_LEADER_NONE: not drawn). Published as the claim drew them, with the game frame before's; the renderer runs the routine at the
+ * image's moment (gpu_hw.c draw_leader), the ends and steps on the line between the two frames'. */
+enum { PC_UI_LEADER_NONE = -1000 };
+typedef struct {
+    int x, y, row_x, row_y, count[2], left;
+    int has_before, x_before, y_before, row_x_before, row_y_before, count_before[2];
+    int anchor;
+} pc_ui_leader;
+
+/* The HUD's kinds published as pc_ui_hud records (hud.h PC_HUD_*: the status carousel, the ability icons, an emote, the area marker, a target row's plate). */
+static inline int pc_ui_record_hud(int kind)
+{
+    return kind == 10 /* PC_HUD_STATUS_ICONS */ || kind == 12 /* PC_HUD_ABILITY_ICONS */ || kind == 15 /* PC_HUD_EMOTE */
+        || kind == 20 /* PC_HUD_TARGET_ROW */ || kind == 22 /* PC_HUD_TARGET_MARKER */;
+}
+enum { PC_UI_LEADER_KIND = 21 /* hud.h PC_HUD_TARGET_LINE */ };
+
 typedef struct {
     int kind;
     unsigned long long order; /* sequence of the game draw this record replaces */
@@ -156,6 +195,8 @@ typedef struct {
         pc_ui_menu_row row;
         pc_ui_title_menu title;
         pc_ui_screen_art art;
+        pc_ui_hud hud;
+        pc_ui_leader leader;
     };
     int actor;
     short world[3], spread[3];

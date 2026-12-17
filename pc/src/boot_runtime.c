@@ -2217,8 +2217,6 @@ static void draw_packet(void* data, int chain)
                 .y = (float)sample->y, .scale = 1.0f, .opening = sample->opening,
                 .center_x = sample->from_x * k, .center_y = (float)sample->from_y,
                 .draw_x = draw_x, .draw_y = draw_y,
-                .plate_bgr = { sample->plate_bgr[0], sample->plate_bgr[1] },
-                .plate_bank = sample->plate_bank,
                 .opacity = sample->opacity < 0 ? -1.0f : (float)sample->opacity / 65536.0f };
             if (motion.opening == PC_UI_MOTION_LEADER)
                 motion.draw_x += (float)display_source.w * 0.5f * (1.0f - k);

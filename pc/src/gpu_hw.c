@@ -5931,7 +5931,7 @@ typedef struct {
     uint64_t order;
     uint32_t surface;  /* hash of code, tpage, clut and UVs */
     uint8_t has_world, keyed;
-    uint8_t ui_motion, ui_plate;
+    uint8_t ui_motion;
     uint8_t present; /* an element's item drawn over an actor (draw_items.h pc_frame_variants_world): its anchor's place in the recording's table + 1, 0 none */
     uint8_t phase, phases; /* a phase list's item (draw_items.h pc_frame_variants_begin): its list's phase of phases (the tick's own: phases), 0 none */
     uint16_t wire; /* a corner of a segment of the targeting sphere (draw_items.h): its entry in the recording's wire table + 1, 0 none */
@@ -6386,17 +6386,8 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
 
 void pc_hw_ui_motion(const pc_ui_motion* motion)
 {
-    pc_ui_motion* sample = &recording_now()->ui_motion[motion->id];
-    const unsigned bgr[2] = { sample->plate_bgr[0], sample->plate_bgr[1] };
-    const int bank = sample->plate_bank;
-    *sample = *motion;
-    if (!motion->plate_bank) {
-        sample->plate_bgr[0] = bgr[0];
-        sample->plate_bgr[1] = bgr[1];
-        sample->plate_bank = bank;
-    }
+    recording_now()->ui_motion[motion->id] = *motion;
     cur_attr.ui_motion = (uint8_t)(motion->id + 1);
-    cur_attr.ui_plate = motion->plate_bank != 0;
 }
 
 void pc_hw_dialogue_end(int id, int draw_x, int draw_y)
@@ -6487,7 +6478,7 @@ static int ui_record_has_submission_position(const pc_ui_record* ui)
     return ui->kind == PC_HUD_GAUGES || ui->kind == PC_HUD_FIGURE || ui->kind == PC_HUD_DAMAGE || ui->kind == PC_HUD_ACTOR_WORD
         || ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
         || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step && !ui->dialogue.fade.last) /* (a fade over a drawn picture has its place in it: what the game draws after it is not under it) */
-        || ui->kind == PC_UI_SCREEN_ART
+        || ui->kind == PC_UI_SCREEN_ART || pc_ui_record_hud(ui->kind) || ui->kind == PC_UI_LEADER_KIND
         || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW);
 }
 
@@ -6604,7 +6595,6 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
     recorded_triangle* t = &rec->triangles[rec->triangle_count++];
     t->has_world = world != NULL;
     t->order = primitive_order;
-    t->ui_plate = cur_attr.ui_plate;
     if (world)
         memcpy(t->world, world, sizeof t->world);
     t->particle = 0;
@@ -7289,27 +7279,6 @@ static int dialogue_tick_pose(float time)
 
 /* Evaluate a group's common translation and scale from the two finished
  * samples. A new dialogue box grows from its authored centre. */
-static uint8_t target_tint_channel(unsigned a, unsigned b, int shift, float t)
-{
-    int from = (a >> shift) & 255, to = (b >> shift) & 255;
-    return (uint8_t)(from + (to - from) * t);
-}
-
-static void target_plate_tint(const pc_ui_motion* old, const pc_ui_motion* now, float t, hw_vertex* v)
-{
-    if (old->plate_bank != now->plate_bank || old->style != now->style
-        || old->x != now->x || old->y != now->y)
-        return;
-    float midpoint = (fminf(v[0].x, fminf(v[1].x, v[2].x)) + fmaxf(v[0].x, fmaxf(v[1].x, v[2].x))) * 0.5f;
-    for (int i = 0; i < 3; ++i) {
-        int side = v[i].x > midpoint;
-        unsigned a = old->plate_bgr[side], b = now->plate_bgr[side];
-        v[i].r = target_tint_channel(a, b, 0, t);
-        v[i].g = target_tint_channel(a, b, 8, t);
-        v[i].b = target_tint_channel(a, b, 16, t);
-    }
-}
-
 static void ui_motion_transform(const pc_ui_motion* old, const pc_ui_motion* box, float t, hw_vertex* v)
 {
     if (!box->interpolate || box->scale <= 0.0f || t >= 1.0f)
@@ -7628,8 +7597,6 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
                 continue;
             if (tri->ui_motion) {
                 int id = tri->ui_motion - 1;
-                if (tri->ui_plate && b->ui_motion[id].interpolate)
-                    target_plate_tint(&a->ui_motion[id], &b->ui_motion[id], t, &scratch[v]);
                 ui_motion_transform(&a->ui_motion[id], &b->ui_motion[id], t, &scratch[v]);
             }
             if (tri->wire) {
@@ -8806,6 +8773,109 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
         emit_text_run(pieces, quads, glyphs, lift_x, lift_y);
 }
 
+/* A HUD element or marker (pc_ui_hud) at the image's moment `time` (1: the game frame, its own cells): each cell from where it was at the game
+ * frame before on the straight line to its place (`lift`), its colours on the line from the frame before's (`before`, a tint ramp); a cut
+ * cell's whole sprite moves under its window's columns, whole texel columns shown. */
+static void draw_hud_cells(const pc_ui_hud* h, float time, int narrowing)
+{
+    const float scale = pc_view_k(narrowing), origin = ui_anchor_origin(h->anchor), rest = time < 1 ? 1 - time : 0;
+    for (int i = 0; i < h->count; ++i) {
+        pc_ui_cell cell = h->cell[i];
+        if (rest > 0) {
+            const float dx = h->lift[i][0] * rest, dy = h->lift[i][1] * rest;
+            if (h->clip[i][1] > h->clip[i][0]) {
+                const float x = h->whole[i][0] + dx; /* (the whole sprite's left edge) */
+                const int in = (int)ceilf(fmaxf((float)h->clip[i][0] - x, 0.0f)), out = (int)floorf(fminf((float)h->clip[i][1] - x, (float)h->whole[i][1]));
+                if (out <= in)
+                    continue;
+                cell.x = x + (float)in, cell.w = (float)(out - in), cell.u = h->whole[i][2] + in, cell.tex_w = out - in;
+            } else
+                cell.x += dx;
+            cell.y += dy;
+            if (h->ramp) {
+                cell.bgr = menu_band_colour(h->before[i][0], cell.bgr, time);
+                if (cell.untextured)
+                    cell.right_bgr = menu_band_colour(h->before[i][1], cell.right_bgr, time);
+            }
+        }
+        cell.x = origin + (cell.x - origin) * scale;
+        cell.w *= scale;
+        primitive_opacity = cell.opacity ? cell.opacity : 256;
+        ui_cell(&cell);
+    }
+    primitive_opacity = 256;
+}
+
+/* A selected target row's leader (pc_ui_leader) at the image's moment: the game's routine (58578.c vs_battle_drawRightTargetLabelLink, the
+ * left's mirror) from the claim's ends on the line from the game frame before's to this one's (whole game pixels, as the routine's
+ * arithmetic is) and each sweep's step there, between two whole steps: sixteen segments from the row's end (0) to the part's point
+ * (15), those within 16 steps behind the head lit, brighter toward it. Each segment is the routine's line (semi-transparent, adding)
+ * drawn as the line items are (pc_hw_line's band), the view's compression applied to its corners. */
+static void leader_line(int x0, int y0, int x1, int y1, float level, float scale, float origin)
+{
+    const float lit = fminf(fmaxf(level, 0.0f), 16.0f);
+    const int gray = (int)(lit * 12.0f), blue = (int)((lit * 255.0f + (16.0f - lit) * 32.0f) / 16.0f);
+    const int colour[3] = { gray, gray, blue };
+    const float p[4] = { shown_rect[0] + (float)x0, shown_rect[1] + (float)y0, shown_rect[0] + (float)x1, shown_rect[1] + (float)y1 };
+    float q[4][2];
+    int qc[4][3];
+    joined_line_band(p, 0.0f, pc_hw_scale > 1 ? 1.0f / 256.0f : 0.0f, 0, q);
+    for (int i = 0; i < 4; ++i) {
+        q[i][0] = shown_rect[0] + origin + (q[i][0] - shown_rect[0] - origin) * scale;
+        memcpy(qc[i], colour, sizeof colour);
+    }
+    line_quad(q, qc, 1, 0x20, shown_rect, 0, NULL, 0, 0, 0);
+}
+static void leader_sweep(int x0, int y0, int x1, int y1, float count, int left, float scale, float origin)
+{
+    const int out = left ? -1 : 1; /* (the routine's knee leans away from the row: right of the point for a row on the right) */
+    int sign_y = 1, length = y0 - y1;
+    if (length < 0)
+        sign_y = -1, length = -length;
+    if (length & 1)
+        y0 -= sign_y;
+    length >>= 1;
+    const int mid = x0 + out * length;
+    int sign_x = 1, dx = out * (x1 - mid);
+    if (dx < 0)
+        sign_x = -1, dx = -dx;
+    length = length * 2 + dx;
+    for (int i = 0; i < 16; ++i) {
+        const float level = (float)i - count + 16.0f;
+        if (count < (float)i || level < 0)
+            continue;
+        const int start = length * i >> 4, end = length * (i + 1) >> 4;
+        if (start < dx) {
+            if (end < dx)
+                leader_line(x1 - out * start * sign_x, y1, x1 - out * (end - 1) * sign_x, y1, level, scale, origin);
+            else {
+                leader_line(x1 - out * start * sign_x, y1, mid + out * sign_x, y1, level, scale, origin);
+                const int tail = length * (15 - i);
+                if (y1 != y0 - (tail >> 4) * sign_y)
+                    leader_line(mid, y1, x0 + out * (tail >> 5), y0 - ((tail + 16) >> 4) * sign_y, level, scale, origin);
+            }
+        } else {
+            const int far = length * (16 - i), near = length * (15 - i);
+            leader_line(x0 + out * (far >> 5), y0 - (far >> 4) * sign_y, x0 + out * (near >> 5), y0 - ((near + 16) >> 4) * sign_y,
+                level, scale, origin);
+        }
+    }
+}
+static void draw_leader(const pc_ui_leader* l, float time, int narrowing)
+{
+    const float t = l->has_before && time < 1 ? time : 1;
+    const int x0 = (int)lroundf(l->x_before + (l->x - l->x_before) * t), y0 = (int)lroundf(l->y_before + (l->y - l->y_before) * t);
+    const int x1 = (int)lroundf(l->row_x_before + (l->row_x - l->row_x_before) * t), y1 = (int)lroundf(l->row_y_before + (l->row_y - l->row_y_before) * t);
+    const float scale = pc_view_k(narrowing), origin = ui_anchor_origin(l->anchor);
+    for (int k = 0; k < 2; ++k) { /* (the second sweep first, as the game links it at the head of the table after the first) */
+        const int now = l->count[1 - k], was = l->count_before[1 - k];
+        if (now == PC_UI_LEADER_NONE)
+            continue;
+        const float count = was != PC_UI_LEADER_NONE && was <= now ? was + (now - was) * t : (float)now;
+        leader_sweep(x0, y0, x1, y1, count, l->left, scale, origin);
+    }
+}
+
 static int continues_dialogue(const pc_ui_record* a, const pc_ui_record* b)
 {
     return a->kind == b->kind && a->dialogue.box == b->dialogue.box
@@ -9306,6 +9376,14 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
         }
         if (item->kind == PC_UI_MENU_ROW) {
             draw_menu_row(&item->row, prior, ordered_time, shown->narrowing);
+            continue;
+        }
+        if (pc_ui_record_hud(item->kind)) {
+            draw_hud_cells(&item->hud, ordered_time, shown->narrowing);
+            continue;
+        }
+        if (item->kind == PC_UI_LEADER_KIND) {
+            draw_leader(&item->leader, ordered_time, shown->narrowing);
             continue;
         }
         if (item->kind >= PC_UI_DIALOGUE_TEXT) {

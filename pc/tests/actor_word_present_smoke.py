@@ -23,10 +23,14 @@ def play(out, card, aspect, thread, scene, prepare, measure):
     os.environ["ROOD_RENDER_THREAD"] = str(thread)
     tag = f"{scene}-{aspect.replace(':', 'x')}-thread{thread}"
     settings = f"view_aspect {aspect}\nrender_thread {thread}\n"
-    run = PS.Run(out, card, HZ, True, settings=settings, tag=tag)
+    # (a scene may name its checkpoint, with no card for the opening's, and a setup played before the burst and its rewind mark)
+    checkpoint = getattr(prepare, "checkpoint", "save_room")
+    run = PS.Run(out, None if checkpoint == "first_bubble" else card, HZ, True, checkpoint=checkpoint, settings=settings, tag=tag)
     try:
         g = run.g
         g.run(120)
+        if hasattr(prepare, "setup"):
+            prepare.setup(g)
         worker = g.call("render_thread")
         if worker["mode"] != thread or worker["active"] != (thread != 0):
             raise RuntimeError(f"expected render_thread {thread}, got {worker}")

@@ -126,6 +126,10 @@ void pc_frame_ui_add_immediate(const pc_ui_record* ui)
     ordered_ui[i].first = ordered_ui[i].end = 0;
 }
 
+/* The order the walk drew an ordered record's items in (by item: its rank; 0 not drawn): a HUD element's cells are drawn in it. */
+static unsigned short walk_rank[ITEMS];
+static unsigned short walk_count;
+
 static int ui_walk_item(int index)
 {
     if (index < 0 || (!book.ui_count && !ordered_ui_count))
@@ -133,12 +137,14 @@ static int ui_walk_item(int index)
     for (int i = ordered_ui_count - 1; i >= 0; --i) {
         if (index < ordered_ui[i].first || index >= ordered_ui[i].end)
             continue;
+        if (index < ITEMS)
+            walk_rank[index] = ++walk_count;
         if (!ordered_ui[i].ui.order) {
             pc_ui_record* ui = &ordered_ui[i].ui;
             ui->order = pc_hwc_next_2d_order();
             if (ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
                 || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step) || ui->kind == PC_UI_SCREEN_ART
-                || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW))
+                || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW) || pc_ui_record_hud(ui->kind))
                 pc_hwc_ui_position(ui->order);
         }
         return 1;
@@ -158,8 +164,28 @@ static int ui_walk_item(int index)
     return 0;
 }
 
+/* A HUD element's cells in the order the walk drew their items. */
+static void order_hud_cells(pc_ui_record* ui, int first)
+{
+    pc_ui_hud* h = &ui->hud;
+    for (int i = 1; i < h->count; ++i) /* (insertion sort: a few dozen cells) */
+        for (int j = i; j > 0; --j) {
+            const int a = first + h->item[j - 1], b = first + h->item[j];
+            const unsigned ra = a < ITEMS ? walk_rank[a] : 0, rb = b < ITEMS ? walk_rank[b] : 0;
+            if (ra <= rb)
+                break;
+#define SWAP(field) do { char t_[sizeof h->field[0]]; memcpy(t_, &h->field[j], sizeof t_); memcpy(&h->field[j], &h->field[j - 1], sizeof t_); memcpy(&h->field[j - 1], t_, sizeof t_); } while (0)
+            SWAP(cell); SWAP(item); SWAP(before); SWAP(whole); SWAP(clip); SWAP(lift);
+#undef SWAP
+        }
+}
+
 static void clear_frame_dialogue(void)
 {
+    for (int i = 0; i < ordered_ui_count; ++i)
+        for (int k = ordered_ui[i].first; k < ordered_ui[i].end && k < ITEMS; ++k)
+            walk_rank[k] = 0;
+    walk_count = 0;
     ordered_ui_count = 0;
     dialogue_first = -1;
     memset(ui_order, 0, sizeof ui_order);
@@ -197,8 +223,12 @@ void pc_frame_ui_submit(void)
         memcpy(ui->spread, book.ui[i].spread, sizeof ui->spread);
     }
     for (int i = 0; i < ordered_ui_count && count < PC_UI_RECORDS; ++i) {
-        if (ordered_ui[i].ui.order)
-            active[count++] = ordered_ui[i].ui;
+        if (!ordered_ui[i].ui.order)
+            continue;
+        active[count] = ordered_ui[i].ui;
+        if (pc_ui_record_hud(active[count].kind))
+            order_hud_cells(&active[count], ordered_ui[i].first);
+        ++count;
     }
     if (count) {
         qsort(active, (size_t)count, sizeof *active, compare_ui_order);
@@ -503,20 +533,6 @@ void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening
     frame_ui_motion(first, end, (pc_ui_slide_sample){ .index = (unsigned char)(PC_UI_MOTION_TEXT_FADE + box + 1),
         .opening = opening != 0,
         .opacity = opacity, .style = 1 });
-}
-/* The target row shares one translation across its name, shadow and plate.
- * Only the plate's gradient interpolates its colours. */
-void pc_frame_ui_target_plate(int item, int bank)
-{
-    if (item < 0 || item >= pc_item_frame.count || !slide_item[item].index)
-        return;
-    const pc_item* plate = &pc_item_frame.item[item];
-    pc_ui_slide_sample* sample = &slide_item[item];
-    for (int side = 0; side < 2; ++side) {
-        const unsigned char* rgb = plate->rgb[side];
-        sample->plate_bgr[side] = rgb[0] | (unsigned)rgb[1] << 8 | (unsigned)rgb[2] << 16;
-    }
-    sample->plate_bank = bank + 1;
 }
 
 static pc_sphere_state sphere_now; /* the targeting sphere's shapes of this game frame (pc_sphere_begin) */
