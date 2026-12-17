@@ -122,11 +122,17 @@ typedef struct {
     float radius; /* collision: the sphere kept clear of room geometry along the line from the look-at to the eye */
     float let_out; /* collision: world units per second the arm lets out again after a pull-in */
     float lift; /* collision: degrees the arm may steepen where that reaches clearly further (0: never) */
+    float fov; /* the lens drawn (pc_camera_lens_h): vertical degrees at the game's field lens; 0: the game's own */
+    int fov_fixed; /* 1: the game's own lens changes (an action's zoom) are not applied to it; 0: they scale it */
+    int keep_body; /* collision lift: also where room geometry stands between the eye and Ashley's body (1, default) */
 } pc_camera_shoulder;
 /* Set it (copied); NULL: the defaults, released. */
 void pc_camera_shoulder_set(const pc_camera_shoulder* settings);
 void pc_camera_shoulder_get(pc_camera_shoulder* out);
 extern const pc_camera_shoulder pc_camera_shoulder_defaults;
+/* The lens drawn (camera_stick.c "the lens"): the projection distance the view is drawn with (vs_gte_screen_current)
+ * for the game's own `game_h` (vs_gte_screen_game); `game_h` unless a view here sets a field of view. */
+int pc_camera_lens_h(int game_h);
 /* RPC camera_stick "shoulder": its state as a JSON object. */
 int pc_camera_shoulder_json(char* out, int size);
 /* Reset now (R3, the editor's button, RPC). */

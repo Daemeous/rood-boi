@@ -2,12 +2,13 @@
 // pc/docs/plans/2026-12-17-ots-camera-design.md): the host's follow camera (pc/src/camera_stick.c) as a plugin may shape it.
 //   rood.follow_camera.shoulder(t)       the shoulder view: t = {engaged, aim, side, distance, height, pitch, look_ahead,
 //                                        ease_in, ease_out, lag, orbit_yaw, orbit_pitch, recentre, radius, let_out,
-//                                        lift}
+//                                        lift, keep_body, fov, fov_fixed}: fov the lens drawn (vertical degrees at the game's
+//                                        field lens; 0 the game's own; fov_fixed: an action's zoom not applied)
 //                                        (camera_stick.h pc_camera_shoulder; fields left out keep their value); one plugin
 //                                        owns it (released, eased back, when it unloads) -> true
 //   rood.follow_camera.shoulder(false)   released: eases back to the player's camera (its owner only) -> true
 //   rood.follow_camera.state()           {owner, weight, suspended, held, returning, yaw, orbit = {yaw, pitch}, drawn,
-//                                        arm, wanted, hit, pulls, engages, returns, settings = {...}}
+//                                        arm, wanted, hit, pulls, engages, returns, lens = {game, drawn}, ...}
 // The camera's mechanics (easing, the stick's orbit, collision, what suspends it) are the host's; the plugin says when and
 // where to look.
 #include "rl_internal.h"
@@ -49,6 +50,7 @@ const Field FIELDS[] = {
     { "radius", &pc_camera_shoulder::radius, 0, 300 },
     { "let_out", &pc_camera_shoulder::let_out, 1, 20000 },
     { "lift", &pc_camera_shoulder::lift, 0, 80 },
+    { "fov", &pc_camera_shoulder::fov, 0, 150 },
 };
 
 void release()
@@ -105,6 +107,14 @@ int api_shoulder(lua_State* L)
     lua_getfield(L, 1, "engaged");
     if (!lua_isnil(L, -1))
         c.engaged = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    lua_getfield(L, 1, "fov_fixed");
+    if (!lua_isnil(L, -1))
+        c.fov_fixed = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    lua_getfield(L, 1, "keep_body");
+    if (!lua_isnil(L, -1))
+        c.keep_body = lua_toboolean(L, -1);
     lua_pop(L, 1);
     owner = p->id();
     pc_camera_shoulder_set(&c);

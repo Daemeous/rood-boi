@@ -12,6 +12,8 @@ Zone 9 room 18 (camera_stick_action_smoke's room) with its enemies, from in-proc
     (weight rising to 1 within ease_in plus slack, never falling), the follow camera's yaw turns behind Ashley (his facing),
     the eye moves in closer than the game's; Cross sheathes: the weight eases to 0, the yaw is the player's exactly, the
     stick's zoom is the player's, the view drawn is the game's camera again;
+  - keep the body in view (Ashley moved out from the wall behind him, below a raised step): the collision lift raises
+    the eye until occlusion's rays see all of him (not hidden: no see-through);
   - attack and kill (Ashley moved out from the wall behind him, the Zombie put in front of him): the targeting sphere
     suspends the view; from the action's close (camera mode 11) to RETURN vsyncs into the field the arm the view asks for
     (before camera collision, which only shortens it) stays between the action's own and the shoulder view's (within
@@ -42,6 +44,7 @@ PLUGIN = "rood.ots_camera"
 RETURN = 120  # vsyncs sampled back in the field
 TOLERANCE = 24.0  # world units
 EASE_SLACK = 12  # vsyncs past ease_in the weight may take to reach 1
+FOV = 50  # degrees: the lens check's field of view
 
 failures = []
 
@@ -160,12 +163,36 @@ def main():
         check(all(not r["sh"]["held"] and not r["sh"]["drawn"] and r["sh"]["weight"] == 0 for r in rows),
               f"off: the shoulder view never held the yaw nor drew ({len(rows)} vsyncs)")
         check(all(drawn_is_game(r) for r in rows), "off: the view drawn is the game's own camera every vsync")
+        check(all(r["sh"]["lens"]["drawn"] == r["sh"]["lens"]["game"] for r in rows),
+              "off: the lens drawn is the game's projection distance every vsync")
         if args.main:
             other = off_rows(args.main, args.card, out / "main")
             mine = [(r["spherical"], r["view"]) for r in rows]
             same = sum(1 for a, b in zip(mine, other) if a == b)
             check(len(other) == len(mine) and same == len(mine),
                   f"off: the spherical camera and view matrix equal main's every vsync ({same}/{len(mine)})")
+        g.rewind()
+
+        # ---- keep the body in view: here (Ashley moved out from the wall, the Zombie near) a raised step stands between
+        # a low shoulder eye and Ashley's legs (the game's own camera sees them behind it too): the collision lift
+        # raises the eye until occlusion's rays see all of his body (nothing of him seen through the step)
+        g.store("vs_actors_actorRecords[0]->instance.position.vz", g.value("vs_actors_actorRecords[0]->instance.position.vz") + 400)
+        g.run(60)
+        PS.enemy_near(g)
+        g.run(30)
+        before = g.call("occlusion")["subjects"][0]
+        enable(True)
+        g.press("circle", 1, 0)
+        g.run(150)
+        ashley = g.call("occlusion")["subjects"][0]
+        sh = g.call("camera_shoulder")
+        check(before["rays_blocked"] > 0 and sh["weight"] == 1 and sh["lifted"] > 1 and ashley["rays_blocked"] == 0
+              and ashley["fade"] == 0,
+              f"a step before Ashley (rays blocked {before['rays_blocked']} from the game's camera): the eye rises "
+              f"({sh['lifted']:.1f} degrees) until his body is seen (rays blocked {ashley['rays_blocked']}, "
+              f"fade {ashley['fade']})")
+        shot("0-step-body-seen")
+        enable(False)
         g.rewind()
 
         # ---- on: in on entering battle mode, back to the player's camera on leaving it
@@ -200,7 +227,20 @@ def main():
         check(end["distance"] < end["game_distance"] - 200 and end["sh"]["drawn"],
               f"the eye is in close ({end['distance']:.0f} against the game's {end['game_distance']:.0f})")
         shot("3-battle")
+        check(end["sh"]["lens"]["drawn"] == end["sh"]["lens"]["game"],
+              f"the default field of view ({setting('fov')}) is the game's lens ({end['sh']['lens']})")
         g.mark()  # battle mode, the shoulder view on
+
+        # ---- the lens: the field of view drawn; the game's projection distance stays its own
+        g.lua(f"rood.settings.set('plugin:{PLUGIN}/fov', {FOV})", plugin=PLUGIN)
+        g.run(8)
+        lens = g.call("camera_shoulder")["lens"]
+        want = round(120 / math.tan(math.radians(FOV) / 2) * lens["game"] / 512)
+        check(abs(lens["drawn"] - want) <= 1 and lens["game"] == g.value("vs_main_projectionDistance") == 512,
+              f"fov {FOV}: drawn with {lens['drawn']} (want {want}); the game's own stays {lens['game']}")
+        shot("3-battle-fov")
+        g.lua(f"rood.settings.set('plugin:{PLUGIN}/fov', 26.4)", plugin=PLUGIN)
+        g.rewind()
 
         g.press("cross", 3, 0)  # sheathe
         back = []
@@ -214,6 +254,7 @@ def main():
         check(abs(last["zoom"] - player["zoom"]) < 1e-6 and last["offset"] == player["offset"],
               f"the player's zoom and stick state back ({last['zoom']:.3f}, offset {last['offset']})")
         check(drawn_is_game(last), "the view drawn is the game's camera again")
+        check(last["sh"]["lens"]["drawn"] == last["sh"]["lens"]["game"], "the lens drawn is the game's again")
         shot("9-left-battle-mode")
         g.rewind()
 

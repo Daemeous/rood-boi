@@ -279,7 +279,19 @@ extern "C" int rood_screen_ofx(void)
     return frame_screen.ofx;
 }
 
+/* The projection the view is drawn with: the game's, its distance through the lens a host view may set (camera_stick.c
+ * "the lens"; the game's own unless one does). Everything drawn and the projections the game makes to draw take it. */
+extern "C" int pc_camera_lens_h(int game_h) __attribute__((weak));
 extern "C" vs_gte_screen vs_gte_screen_current(void)
+{
+    vs_gte_screen screen = frame_screen;
+    if (pc_camera_lens_h)
+        screen.h = pc_camera_lens_h(screen.h);
+    return screen;
+}
+
+/* The projection the game has set, as it set it: its own questions of its camera (whether it has centred its target). */
+extern "C" vs_gte_screen vs_gte_screen_game(void)
 {
     return frame_screen;
 }

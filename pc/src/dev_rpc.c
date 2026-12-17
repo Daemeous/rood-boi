@@ -57,7 +57,9 @@
  *                                rood.ots_camera): set any field of
  *                                pc_camera_shoulder (engaged, aim, side, ...);
  *                                replies them and its state (weight,
- *                                suspended, held, yaw, orbit, arm, eye, ...)
+ *                                suspended, held, yaw, orbit, arm, eye,
+ *                                lens {game, drawn}: the projection distance
+ *                                the game set and the one drawn (fov), ...)
  *   camera_options {map_invert, map_controls, fp_invert_y}  settings
  *                                qol_map_invert (the map screen's panning),
  *                                qol_map_controls (its right stick and
@@ -1867,7 +1869,8 @@ static void handle_method(int fd, const char* request)
             { "lag", offsetof(pc_camera_shoulder, lag) }, { "orbit_yaw", offsetof(pc_camera_shoulder, orbit_yaw) },
             { "orbit_pitch", offsetof(pc_camera_shoulder, orbit_pitch) },
             { "recentre", offsetof(pc_camera_shoulder, recentre) }, { "radius", offsetof(pc_camera_shoulder, radius) },
-            { "let_out", offsetof(pc_camera_shoulder, let_out) }, { "lift", offsetof(pc_camera_shoulder, lift) } };
+            { "let_out", offsetof(pc_camera_shoulder, let_out) }, { "lift", offsetof(pc_camera_shoulder, lift) },
+            { "fov", offsetof(pc_camera_shoulder, fov) } };
         int changed = 0, flag;
         double real;
         for (size_t i = 0; params && i < sizeof fields / sizeof *fields; i++)
@@ -1875,6 +1878,10 @@ static void handle_method(int fd, const char* request)
                 *(float*)((char*)&c + fields[i].offset) = (float)real, changed = 1;
         if (params && bool_value(member(params, "engaged"), &flag))
             c.engaged = flag, changed = 1;
+        if (params && bool_value(member(params, "fov_fixed"), &flag))
+            c.fov_fixed = flag, changed = 1;
+        if (params && bool_value(member(params, "keep_body"), &flag))
+            c.keep_body = flag, changed = 1;
         if (changed)
             pc_camera_shoulder_set(&c);
         pc_camera_shoulder_json(result, sizeof result);

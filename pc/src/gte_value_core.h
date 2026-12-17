@@ -88,8 +88,11 @@ unsigned vs_gte_cfc2(vs_gte_ctx* ctx, int reg);
 void vs_gte_cop2(vs_gte_ctx* ctx, int op);
 
 /* The projection the game has set so far (SetGeomOffset, SetGeomScreen): the
- * one piece of GTE state left global, until the camera holds it. */
+ * one piece of GTE state left global, until the camera holds it. _current is
+ * the one the view is drawn with (its distance through a host view's lens,
+ * camera_stick.h pc_camera_lens_h); _game the game's own, as it set it. */
 vs_gte_screen vs_gte_screen_current(void);
+vs_gte_screen vs_gte_screen_game(void);
 void vs_gte_reset_projection(void);
 /* Set the camera's projection origin in whole pixels. */
 void vs_gte_set_projection_origin(int x, int y);

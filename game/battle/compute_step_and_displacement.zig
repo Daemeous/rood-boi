@@ -32,12 +32,12 @@ pub fn computeStepAndDisplacement(targetPos: ?*v.SVECTOR, outStep: ?*v.VECTOR, o
     scaled.vz = psx.conv(i16, @divTrunc(fixed.vz, 4096));
     scaled.vy = psx.conv(i16, @divTrunc(fixed.vy, 4096));
     const view = v.g.vs_view();
-    // ROOD_PC: whether the target is centred is the game's camera's question: its own matrix, not the free view drawn.
+    // ROOD_PC: whether the target is centred is the game's camera's question: its own matrix and lens, not the view drawn.
     var matrix: *const v.MATRIX = &view.viewMatrix;
     if (psx.weak(GameView, "pc_camera_stick_game_view")) |game| {
         if (game()) |own| matrix = @ptrCast(@alignCast(own));
     }
-    const gteView = gte.viewOf(matrix, gte.screenCurrent());
+    const gteView = gte.viewOf(matrix, gte.screenGame());
     const projected = gte.project(&gteView, &scaled);
     sxy = projected.sxy;
     p = projected.ir0;

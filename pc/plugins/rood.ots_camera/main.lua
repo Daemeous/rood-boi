@@ -52,11 +52,17 @@ local SET = {
   lift = num("lift", { min = 0, max = 60, step = 5, default = 30, label = "Collision lift",
     help = "Degrees the camera may rise to look down over Ashley's shoulder when a wall behind him pulls it in "
       .. "(0: never)." }),
+  keep_body = rood.settings.define("keep_body", { type = "boolean", default = true, label = "Keep Ashley in view",
+    help = "The camera also rises (within Collision lift) where a step or a block would stand between it and Ashley's "
+      .. "body." }),
+  fov = num("fov", { min = 15, max = 90, step = 0.2, default = 26.4, label = "Field of view",
+    help = "Degrees from the bottom of the view to the top (the game's own camera: 26.4); an action's zoom still "
+      .. "zooms." }),
 }
 M.settings = SET
 
-local ORDER = { "side", "distance", "height", "offset", "pitch", "look_ahead", "ease_in", "ease_out", "lag",
-  "frame_target", "target_range", "orbit_yaw", "orbit_pitch", "recentre", "radius", "let_out", "lift" }
+local ORDER = { "side", "distance", "height", "offset", "pitch", "fov", "look_ahead", "ease_in", "ease_out", "lag",
+  "frame_target", "target_range", "orbit_yaw", "orbit_pitch", "recentre", "radius", "let_out", "lift", "keep_body" }
 local rows = {}
 for _, k in ipairs(ORDER) do rows[#rows + 1] = SET[k] end
 M.page = rood.menu.page {
@@ -82,7 +88,8 @@ local function update()
     engaged = engaged, aim = aim, side = side * get("offset"), distance = get("distance"), height = get("height"),
     pitch = get("pitch"), look_ahead = get("look_ahead"), ease_in = get("ease_in"), ease_out = get("ease_out"),
     lag = get("lag"), orbit_yaw = get("orbit_yaw"), orbit_pitch = get("orbit_pitch"), recentre = get("recentre"),
-    radius = get("radius"), let_out = get("let_out"), lift = get("lift"),
+    radius = get("radius"), let_out = get("let_out"), lift = get("lift"), keep_body = get("keep_body"),
+    fov = get("fov"), fov_fixed = false,
   }
 end
 

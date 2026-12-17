@@ -62,6 +62,10 @@
 #include <string.h>
 
 #include "scene_capture.h"
+#include "gte_value_core.h" /* vs_gte_screen: the lens's report */
+/* (weak: the probes link this file alone) */
+extern vs_gte_screen vs_gte_screen_game(void) __attribute__((weak));
+extern vs_gte_screen vs_gte_screen_current(void) __attribute__((weak));
 
 int pc_camera_stick = 1;
 float pc_camera_stick_speed = 120.0f;
@@ -150,7 +154,8 @@ static struct {
     int sh_seen, sh_held, sh_written, sh_saved_yaw, sh_saved_offset, sh_saved_stick_yaw, sh_saved_stick_valid;
     int sh_returning, sh_returns, sh_engages, sh_pulls, sh_drawn, sh_blocked, sh_checks, sh_inside;
     float sh_lift, sh_yaw, sh_return_from, sh_return_progress, sh_orbit[2], sh_arm, sh_hit, sh_wanted, sh_placed;
-    float sh_eye[3], sh_target[3], sh_pivot[3];
+    float sh_eye[3], sh_target[3], sh_pivot[3], sh_body[5][3];
+    int sh_body_blocked;
     const char* sh_why;
 } s = { .zoom = 1, .zoom_applied = 1, .room_zoom_max = 1.5f, .hit = -1, .act_zoom = 1, .act_hit = -1 };
 
@@ -346,10 +351,10 @@ static void hand_over(pc_spherical_camera* camera)
  * (the weight eases out; the yaw holds) and hand the camera back to them. Not engaged: nothing here runs. */
 const pc_camera_shoulder pc_camera_shoulder_defaults = { .engaged = 0, .aim = 0, .side = 110, .distance = 620,
     .height = 40, .pitch = 12, .look_ahead = 900, .ease_in = 0.45f, .ease_out = 0.45f, .lag = 0.35f, .orbit_yaw = 60,
-    .orbit_pitch = 25, .recentre = 1.5f, .radius = 40, .let_out = 900, .lift = 30 };
+    .orbit_pitch = 25, .recentre = 1.5f, .radius = 40, .let_out = 900, .lift = 30, .fov = 0, .fov_fixed = 0, .keep_body = 1 };
 static pc_camera_shoulder shoulder = { .engaged = 0, .aim = 0, .side = 110, .distance = 620, .height = 40, .pitch = 12,
     .look_ahead = 900, .ease_in = 0.45f, .ease_out = 0.45f, .lag = 0.35f, .orbit_yaw = 60, .orbit_pitch = 25,
-    .recentre = 1.5f, .radius = 40, .let_out = 900, .lift = 30 };
+    .recentre = 1.5f, .radius = 40, .let_out = 900, .lift = 30, .fov = 0, .fov_fixed = 0, .keep_body = 1 };
 
 void pc_camera_shoulder_set(const pc_camera_shoulder* settings)
 {
@@ -363,6 +368,7 @@ extern int pc_battle_event_running(void) __attribute__((weak));
 extern int pc_photo_holding(void) __attribute__((weak));
 extern int pc_battle_target_info(int* action, int* hidden, int* selected, int* direct) __attribute__((weak));
 extern int pc_live_camera_active(void) __attribute__((weak));
+#include "dev_state.h" /* pc_dev_actors (weak): Ashley's feet for the shoulder view's body check */
 
 /* Why the view is suspended now (NULL: it applies): the game's state, whoever has the camera. */
 static const char* shoulder_suspended(void)
@@ -988,8 +994,8 @@ static int past_room(const double eye[3], const int* look_at)
         return 0;
     r[0] /= rn, r[2] /= rn;
     double u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] };
-    /* The lens: the projection distance, the screen 320 x 224 (wider by the narrowing) and the x stretch 4608/4096. */
-    double h = &vs_main_projectionDistance && vs_main_projectionDistance > 0 ? vs_main_projectionDistance : 512;
+    /* The lens drawn (the lens below): the projection distance, the screen 320 x 224 (wider by the narrowing) and the x stretch 4608/4096. */
+    double h = &vs_main_projectionDistance && vs_main_projectionDistance > 0 ? pc_camera_lens_h(vs_main_projectionDistance) : 512;
     double k = pc_view_n ? (4096.0 - pc_view_n()) / 4096.0 : 1;
     double inset = pc_camera_stick_action_edge_inset < 0.5f ? 0.5f : pc_camera_stick_action_edge_inset > 1 ? 1 : pc_camera_stick_action_edge_inset;
     double tx = 160 / (k > 0.1 ? k : 1) / (h * 1.125) * inset, ty = 112 / h * inset;
@@ -1089,6 +1095,46 @@ static float sphere_reach(const float pivot[3], const float eye[3], float radius
     return reach < 0 ? 0 : reach;
 }
 
+/* Ashley's body as occlusion.c looks at it (its rays: his middle, head, knees and sides; HEIGHT 150, BODY 28): 0 when
+ * there is no Ashley. `side` is the view's level right. */
+#define BODY_HEIGHT 150.0f
+#define BODY_HALF 28.0f
+#define LIFT_STEPS 7
+static int body_points(float out[5][3], const float side[3])
+{
+    struct pc_dev_actor a[1];
+    if (!pc_dev_actors || pc_dev_actors(a, 1) < 1 || a[0].slot != 0)
+        return 0;
+    for (int r = 0; r < 5; r++)
+        for (int k = 0; k < 3; k++)
+            out[r][k] = a[0].pos[k];
+    out[0][1] -= BODY_HEIGHT * 0.5f; /* the middle (y is down) */
+    out[1][1] -= BODY_HEIGHT * 0.9f; /* the head */
+    out[2][1] -= BODY_HEIGHT * 0.25f; /* the knees */
+    for (int k = 0; k < 3; k++) {
+        out[3][k] = out[0][k] + side[k] * BODY_HALF;
+        out[4][k] = out[0][k] - side[k] * BODY_HALF;
+    }
+    out[3][1] = out[4][1] = out[0][1];
+    return 1;
+}
+/* Whether every one of the body's points is seen from `eye` (no room surface before its last stretch, as occlusion.c's
+ * rays skip). */
+static int body_seen(const float eye[3], float body[5][3])
+{
+    for (int r = 0; r < 5; r++) {
+        float d[3] = { body[r][0] - eye[0], body[r][1] - eye[1], body[r][2] - eye[2] };
+        float n = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), skip = BODY_HALF * 1.5f;
+        if (n <= skip + 16)
+            continue;
+        for (int k = 0; k < 3; k++)
+            d[k] /= n;
+        if (room_hit(eye, d, 16, n - skip) > 0)
+            return 0;
+    }
+    return 1;
+}
+
 /* Once per vsync: the weight eases toward 1 while the view applies, toward 0 when suspended or released. */
 static void shoulder_step(unsigned t)
 {
@@ -1140,20 +1186,37 @@ static int shoulder_view(int* position, int* look_at, unsigned t)
     for (int k = 0; k < 3; k++)
         pivot[k] = L[k] + right[k] * shoulder.side * w;
     pivot[1] -= shoulder.height * w;
-    /* Collision lift: where a surface cuts the arm short, a steeper arm (up to `lift` degrees more) that reaches further is
-     * eased to (over ease_in), so a wall behind Ashley looks down over his shoulder rather than into his back. */
+    /* Collision lift: where a surface cuts the arm short, or (keep_body) stands between the eye and Ashley's body (a
+     * raised floor or a block between a low eye and him: occlusion would show him through it), a steeper arm (up to
+     * `lift` degrees more) is eased to (over ease_in), so the view looks down over his shoulder rather than into his back
+     * or at the step in front of him. A lift whose eye sees all of the body is taken first (the smallest such), then the
+     * smallest unless a larger one reaches clearly further. */
     if (s.sh_lift_vsync != t) {
         unsigned gap = s.sh_lift_vsync ? t - s.sh_lift_vsync : 1;
         s.sh_lift_vsync = t;
         float best = 0, best_reach = -1, most = fmaxf(0, shoulder.lift) * (PI / 180) * w;
-        for (int i = 0; i < 4; i++) {
-            float l = most * (float)i / 3, el = fminf(1.45f, e + l), probe[3];
+        int best_clear = 0, body = shoulder.keep_body && body_points(s.sh_body, right);
+        s.sh_body_blocked = 0;
+        for (int i = 0; i < LIFT_STEPS; i++) {
+            float l = most * (float)i / (LIFT_STEPS - 1), el = fminf(1.45f, e + l), probe[3];
             probe[0] = pivot[0] + hx * cosf(el) * arm;
             probe[1] = pivot[1] - sinf(el) * arm;
             probe[2] = pivot[2] + hz * cosf(el) * arm;
             float r = sphere_reach(L, probe, fmaxf(0, shoulder.radius));
-            if (r > best_reach * 1.1f + 1) /* (a smaller lift unless a larger one reaches clearly further) */
-                best = l, best_reach = r;
+            int clear = 1;
+            if (body) {
+                float span = 0, at[3];
+                for (int k = 0; k < 3; k++)
+                    span += (probe[k] - L[k]) * (probe[k] - L[k]);
+                span = sqrtf(span);
+                for (int k = 0; k < 3; k++)
+                    at[k] = L[k] + (probe[k] - L[k]) * (span > 1e-3f ? fminf(1, r / span) : 1);
+                clear = body_seen(at, s.sh_body);
+                if (i == 0)
+                    s.sh_body_blocked = !clear;
+            }
+            if ((clear && !best_clear) || (clear == best_clear && r > best_reach * 1.1f + 1))
+                best = l, best_reach = r, best_clear = clear;
             if (most <= 0)
                 break;
         }
@@ -1207,6 +1270,26 @@ static int shoulder_view(int* position, int* look_at, unsigned t)
     }
     s.sh_drawn = 1;
     return 1;
+}
+
+/* ---- the lens ----
+ * A view here may draw with its own field of view (pc_camera_shoulder fov): the projection distance the view is drawn
+ * with, H, becomes 120 / tan(fov / 2) (fov the vertical angle of the game's 240 lines), weighted by the view's eased
+ * weight. The game's own projection distance (vs_main_projectionDistance, SetGeomScreen's record) is game state: an
+ * action's zoom changes it, and its own questions (whether the camera has centred its target) keep it
+ * (vs_gte_screen_game). fov_fixed 0: the game's lens changes scale the view's (an action's zoom still zooms, relative to
+ * the field's own lens, 512); 1: they are not applied. No view, or fov 0: the game's own, exactly. */
+#define FIELD_LENS 512.0f /* the field's projection distance (vs_field_finishRoomLoad: 4096 / 8) */
+int pc_camera_lens_h(int game_h)
+{
+    float w = s.sh_weight;
+    if (w <= 0 || shoulder.fov <= 0)
+        return game_h;
+    float fov = fminf(170, shoulder.fov) * (PI / 180);
+    float h = 120.0f / tanf(fov / 2);
+    if (!shoulder.fov_fixed)
+        h *= (float)game_h / FIELD_LENS;
+    return (int)lrintf((float)game_h + w * (h - (float)game_h));
 }
 
 int pc_camera_stick_view(int action, int* position, int* look_at)
@@ -1365,17 +1448,21 @@ int pc_camera_shoulder_json(char* out, int size)
 {
     const pc_camera_shoulder* c = &shoulder;
     unsigned t = now();
+    vs_gte_screen game = { 0 }, drawn = { 0 };
+    if (vs_gte_screen_game && vs_gte_screen_current)
+        game = vs_gte_screen_game(), drawn = vs_gte_screen_current();
     return snprintf(out, (size_t)size,
         "{\"engaged\":%d,\"aim\":%g,\"side\":%g,\"distance\":%g,\"height\":%g,\"pitch\":%g,\"look_ahead\":%g,"
         "\"ease_in\":%g,\"ease_out\":%g,\"lag\":%g,\"orbit_yaw\":%g,\"orbit_pitch\":%g,\"recentre\":%g,\"radius\":%g,"
         "\"let_out\":%g,\"lift\":%g,\"lifted\":%g,\"weight\":%g,\"linear\":%g,\"suspended\":%s%s%s,\"held\":%d,\"returning\":%d,\"yaw\":%g,"
         "\"saved_yaw\":%d,\"orbit\":[%g,%g],\"drawn\":%d,\"arm\":%g,\"wanted\":%g,\"placed\":%g,\"hit\":%g,"
         "\"pulls\":%d,\"checks\":%d,\"blocked\":%d,\"inside\":%d,\"engages\":%d,\"returns\":%d,\"eye\":[%g,%g,%g],\"target\":[%g,%g,%g],\"pivot\":[%g,%g,%g],"
-        "\"vsyncs_since_step\":%u}",
+        "\"keep_body\":%d,\"body_blocked\":%d,\"fov\":%g,\"fov_fixed\":%d,\"lens\":{\"game\":%d,\"drawn\":%d},\"vsyncs_since_step\":%u}",
         c->engaged, c->aim, c->side, c->distance, c->height, c->pitch, c->look_ahead, c->ease_in, c->ease_out, c->lag,
         c->orbit_yaw, c->orbit_pitch, c->recentre, c->radius, c->let_out, c->lift, s.sh_lift * (180 / PI), s.sh_weight, s.sh_w, s.sh_why ? "\"" : "",
         s.sh_why ? s.sh_why : "null", s.sh_why ? "\"" : "", s.sh_held, s.sh_returning, wrap_units(s.sh_yaw),
         s.sh_saved_yaw, s.sh_orbit[0], s.sh_orbit[1], s.sh_drawn, s.sh_arm, s.sh_wanted, s.sh_placed, s.sh_hit,
         s.sh_pulls, s.sh_checks, s.sh_blocked, s.sh_inside, s.sh_engages, s.sh_returns, s.sh_eye[0], s.sh_eye[1], s.sh_eye[2], s.sh_target[0], s.sh_target[1],
-        s.sh_target[2], s.sh_pivot[0], s.sh_pivot[1], s.sh_pivot[2], s.sh_seen ? t - s.sh_vsync : 0);
+        s.sh_target[2], s.sh_pivot[0], s.sh_pivot[1], s.sh_pivot[2], c->keep_body, s.sh_body_blocked, c->fov, c->fov_fixed, game.h, drawn.h,
+        s.sh_seen ? t - s.sh_vsync : 0);
 }

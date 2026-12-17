@@ -46,6 +46,7 @@ extern fn vs_gte_apply_matrix_lv(m: *anyopaque, v0: *anyopaque, v1: *anyopaque) 
 extern fn vs_core_mathRotationXYZ(*const anyopaque, *anyopaque) callconv(.c) *anyopaque;
 extern fn vs_gte_set_projection_distance(distance: c_int) callconv(.c) void;
 extern fn vs_gte_screen_current() callconv(.c) Screen;
+extern fn vs_gte_screen_game() callconv(.c) Screen;
 extern fn pc_gte_last_projection(x: *f32, y: *f32) callconv(.c) void;
 
 /// For a transform or a rotation, which do not project.
@@ -69,9 +70,15 @@ pub fn rotationXYZ(angles: anytype, matrix: anytype) void {
     _ = vs_core_mathRotationXYZ(@ptrCast(angles), @ptrCast(matrix));
 }
 
-/// The projection the game has set so far (SetGeomOffset, SetGeomScreen).
+/// The projection the game has set so far (SetGeomOffset, SetGeomScreen), as the view is drawn: its distance through the
+/// lens a host view may set (pc/src/camera_stick.c "the lens"; the game's own unless one does).
 pub fn screenCurrent() Screen {
     return vs_gte_screen_current();
+}
+
+/// The projection the game has set, as it set it: the game's own questions of its camera (not the view drawn).
+pub fn screenGame() Screen {
+    return vs_gte_screen_game();
 }
 
 /// The PS1 MATRIX layout: the rotation, a pad halfword, the translation at +20.

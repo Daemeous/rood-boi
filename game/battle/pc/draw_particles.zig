@@ -14,6 +14,8 @@ const NativeItems = *const fn ([*c]c_uint, [*c]c_uint, [*c]const c_int, c_int, ?
 /// The most tiles of a node the native list takes (effect_native.c: the same limit).
 const max_node_tiles = 32;
 const NativeEnd = *const fn ([*c]c_uint, [*c]c_uint) callconv(.c) [*c]c_uint;
+/// ROOD_PC: the lens the view is drawn with (pc/src/camera_stick.c pc_camera_lens_h): the sprites' size takes it with their places.
+const LensH = *const fn (c_int) callconv(.c) c_int;
 
 const SpriteTile = extern struct {
     clut: u16,
@@ -60,7 +62,8 @@ fn short(value: anytype) c_int {
 pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
     var node_ptr = head;
     const curve_block = psx.get(v.g.vs_effects_package().*.?.curveBlock);
-    const projection: c_int = v.g.vs_main_projectionDistance().* << 10;
+    const game_h = v.g.vs_main_projectionDistance().*;
+    const projection: c_int = (if (psx.weak(LensH, "pc_camera_lens_h")) |lens| lens(game_h) else game_h) << 10;
     const parent = v.g.vs_effects_currentInstance().*;
     var a: c_int = undefined;
     var b: c_int = undefined;
