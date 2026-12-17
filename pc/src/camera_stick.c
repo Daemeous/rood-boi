@@ -932,7 +932,9 @@ static void action_step(int action, unsigned t)
     }
 }
 
-/* Room triangles the free view's arm may not pass: the groups drawn in the last frame (under its own cutaway). */
+/* Room triangles the free view's arm may not pass: the groups drawn in the last frame (under its own cutaway) that the
+ * game's mask keeps. A group the mask cuts that is drawn is a wall piece out of the way (gameplay_walls.c): once the eye
+ * passes behind it, it is in the way and cut, as the game camera's walls are. */
 extern int pc_room_drawn_groups(unsigned char* out, int max, unsigned* facing) __attribute__((weak));
 static float free_arm_hit(const float origin[3], const float direction[3], float from, float to)
 {
@@ -945,6 +947,8 @@ static float free_arm_hit(const float origin[3], const float direction[3], float
     for (int i = 0; t && i < count; i++) {
         unsigned g = t[i].group;
         if ((t[i].flags & 0x9100) || (int)g >= groups || !drawn[g])
+            continue;
+        if (!(facing >> 16) && ((t[i].flags ^ 255) & facing & 255)) /* the mask cuts it */
             continue;
         float hit = pc_camera_stick_ray_triangle(origin, direction, t[i].vertex[0].position, t[i].vertex[1].position,
             t[i].vertex[2].position, from, best > 0 ? best : to);
