@@ -12,6 +12,8 @@
  *   join one piece when their masks are equal. A ledge, frame, trim or wall top is built with its wall's mask
  *   and so goes with it; two walls meeting at a corner face different directions, so the game gave them
  *   different masks and they stay apart;
+ * - mounts (build_mounts): a small piece hung on a wall (a lantern on its bracket, saws on a rack) shares no edge with
+ *   it; it joins its wall's piece, or on a wall the mask never cuts goes while the eye is behind that wall's face;
  * - each frame the pieces the mask and the angle cut are the candidates. A candidate is in the way when a face
  *   of it lies, nearer than the subject, in the subject's screen
  *   region: Ashley's body, a capsule from his feet to his head widened by gameplay_walls_radius, and the battle
@@ -79,6 +81,9 @@ int pc_gameplay_walls_fade_out = 4; /* game frames to fade out */
 int pc_gameplay_walls_fade_in = 7; /* game frames to fade in */
 int pc_gameplay_walls_clear = 10; /* game frames clear before a piece stops being in the way */
 float pc_gameplay_walls_angle = 45; /* the original mask's cut, narrowed: 45 the game's, 0 never */
+float pc_gameplay_walls_mount_distance = 32; /* world units: a small piece this near a wall is mounted on it */
+float pc_gameplay_walls_mount_size = 384; /* world units: a mount's largest extent at most */
+float pc_gameplay_walls_mount_gap = 16; /* world units: a piece this near a surface below it stands on it */
 
 typedef struct {
     short m[3][3];
@@ -97,6 +102,7 @@ typedef struct {
 typedef struct {
     float shown, previous; /* drawn share (1 solid, 0 cut), last frame's */
     unsigned char occluding, candidate, masked, seen;
+    unsigned char gone; /* a mount on a never-cut wall whose face looks away from the eye (the wall is not drawn) */
     unsigned short clear; /* frames in a row clear of the wide region */
     unsigned short focus_cells, near_cells, play_cells; /* this frame's cells (RPC room_groups) */
 } piece_state;
@@ -107,6 +113,14 @@ static unsigned piece_count_groups, piece_signature;
 static int piece_serial = -1;
 static short piece_of[MAX_GROUPS]; /* the group's piece, -1 none */
 static unsigned piece_total;
+/* Mounts (build_mounts): the group's anchor wall group (-1 none) and whether it is a mount joined into its anchor's
+ * piece (it follows the piece; its own mask and faces decide nothing); per piece mounted on a never-cut wall that
+ * wall's face (front: x . n + d > 0), has_face 0 none. */
+static short mount_anchor[MAX_GROUPS];
+static unsigned char mount_joined[MAX_GROUPS];
+static float piece_face[MAX_GROUPS][4];
+static unsigned char piece_has_face[MAX_GROUPS];
+static float built_mount[3]; /* the mount settings the pieces were built with */
 static piece_state pieces[MAX_GROUPS];
 static int state_fresh; /* the first frame in this room: no fades */
 static int active_frame; /* pieces decided the latest frame */
@@ -171,6 +185,290 @@ static void weld(const float p[3], int out[3])
         out[k] = (int)lrintf(p[k]);
 }
 
+/* ---- mounts ----
+ *
+ * Things hung on a wall (a lantern on its bracket, saws on a rack) are groups of their own that touch the wall
+ * without sharing an edge with it, so the edge weld leaves them apart and they would stand in the air where their
+ * wall is cut. A mount is a small piece (gameplay_walls_mount_size) that stands on nothing (no surface within
+ * gameplay_walls_mount_gap below its lowest points) and lies within gameplay_walls_mount_distance of a larger wall:
+ * - of another piece: it joins that piece and is cut or faded with it (its own mask and faces then decide nothing);
+ * - else of a wall the mask never cuts (low byte 0xFF), which is drawn only from its front: the piece keeps that
+ *   wall's face, and while the eye is behind it (the wall not drawn) the mount goes too.
+ * Only pieces mount: groups the game gave a cut mask. The rooms' furniture (benches, barrels, crates, a lantern
+ * on a barrel) is built never cut and keeps its place. */
+
+static float tri_area(const scene_triangle* t, float n[3])
+{
+    const float *a = t->vertex[0].position, *b = t->vertex[1].position, *c = t->vertex[2].position;
+    float u[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, v[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+    float x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0];
+    float l = sqrtf(x * x + y * y + z * z);
+    /* The rooms' winding: the drawn (front) side is against the cross product. */
+    n[0] = l > 0 ? -x / l : 0, n[1] = l > 0 ? -y / l : 0, n[2] = l > 0 ? -z / l : 0;
+    return l * 0.5f;
+}
+
+static float dot3(const float* a, const float* b)
+{
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/* The distance from p to the triangle (Ericson, Real-Time Collision Detection 5.1.5). */
+static float point_triangle(const float p[3], const scene_triangle* t)
+{
+    const float *a = t->vertex[0].position, *b = t->vertex[1].position, *c = t->vertex[2].position;
+    float ab[3], ac[3], ap[3], bp[3], cp[3], q[3];
+    for (int k = 0; k < 3; k++)
+        ab[k] = b[k] - a[k], ac[k] = c[k] - a[k], ap[k] = p[k] - a[k], bp[k] = p[k] - b[k], cp[k] = p[k] - c[k];
+    float d1 = dot3(ab, ap), d2 = dot3(ac, ap), d3 = dot3(ab, bp), d4 = dot3(ac, bp), d5 = dot3(ab, cp), d6 = dot3(ac, cp);
+    float va = d3 * d6 - d5 * d4, vb = d5 * d2 - d1 * d6, vc = d1 * d4 - d3 * d2;
+    if (d1 <= 0 && d2 <= 0)
+        memcpy(q, a, sizeof q);
+    else if (d3 >= 0 && d4 <= d3)
+        memcpy(q, b, sizeof q);
+    else if (d6 >= 0 && d5 <= d6)
+        memcpy(q, c, sizeof q);
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+        float w = d1 / (d1 - d3);
+        for (int k = 0; k < 3; k++)
+            q[k] = a[k] + w * ab[k];
+    } else if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+        float w = d2 / (d2 - d6);
+        for (int k = 0; k < 3; k++)
+            q[k] = a[k] + w * ac[k];
+    } else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+        float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        for (int k = 0; k < 3; k++)
+            q[k] = b[k] + w * (c[k] - b[k]);
+    } else {
+        float den = 1 / (va + vb + vc), v = vb * den, w = vc * den;
+        for (int k = 0; k < 3; k++)
+            q[k] = a[k] + ab[k] * v + ac[k] * w;
+    }
+    float dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+    return sqrtf(dx * dx + dy * dy + dz * dz);
+}
+
+/* The height (y, down) of a non-vertical triangle's plane over (x, z), 1 when (x, z) lies inside it seen from above. */
+static int height_over(const scene_triangle* t, float x, float z, float* y)
+{
+    const float *a = t->vertex[0].position, *b = t->vertex[1].position, *c = t->vertex[2].position;
+    float e1 = (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]);
+    float e2 = (c[0] - b[0]) * (z - b[2]) - (c[2] - b[2]) * (x - b[0]);
+    float e3 = (a[0] - c[0]) * (z - c[2]) - (a[2] - c[2]) * (x - c[0]);
+    if (!((e1 >= 0 && e2 >= 0 && e3 >= 0) || (e1 <= 0 && e2 <= 0 && e3 <= 0)))
+        return 0;
+    float u[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, v[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+    float nx = u[1] * v[2] - u[2] * v[1], ny = u[2] * v[0] - u[0] * v[2], nz = u[0] * v[1] - u[1] * v[0];
+    if (fabsf(ny) < 1e-6f)
+        return 0;
+    *y = a[1] - (nx * (x - a[0]) + nz * (z - a[2])) / ny;
+    return 1;
+}
+
+typedef struct {
+    float lo[3], hi[3], area; /* a piece so far: its bounds and area */
+} unit_t;
+
+static float root_face[MAX_GROUPS][4];
+static unsigned char root_has_face[MAX_GROUPS];
+
+static void build_mounts(const void* data, unsigned count, const scene_triangle* tris, int tri_count, const unsigned char* eligible)
+{
+    for (unsigned g = 0; g < count; g++)
+        mount_anchor[g] = -1, mount_joined[g] = 0;
+    memset(root_has_face, 0, sizeof root_has_face);
+    float reach = pc_gameplay_walls_mount_distance, size = pc_gameplay_walls_mount_size, gap = pc_gameplay_walls_mount_gap;
+    if (reach < 0 || size <= 0 || tri_count <= 0)
+        return;
+    /* The groups' triangles, group by group; each group's area, bounds and floor share. */
+    int* order = (int*)malloc(sizeof(int) * (size_t)tri_count);
+    static int gstart[MAX_GROUPS + 1];
+    static float garea[MAX_GROUPS], gup[MAX_GROUPS];
+    if (!order)
+        return;
+    memset(gstart, 0, sizeof(int) * (count + 1));
+    memset(garea, 0, sizeof(float) * count);
+    memset(gup, 0, sizeof(float) * count);
+    for (int t = 0; t < tri_count; t++)
+        if (tris[t].group < count)
+            gstart[tris[t].group + 1]++;
+    for (unsigned g = 0; g < count; g++)
+        gstart[g + 1] += gstart[g];
+    {
+        static int fill[MAX_GROUPS];
+        memcpy(fill, gstart, sizeof(int) * count);
+        for (int t = 0; t < tri_count; t++)
+            if (tris[t].group < count) {
+                float n[3], a = tri_area(&tris[t], n);
+                order[fill[tris[t].group]++] = t;
+                garea[tris[t].group] += a;
+                if (n[1] < -0.7f)
+                    gup[tris[t].group] += a; /* facing up (y is down) */
+            }
+    }
+    /* The units: the pieces so far (their roots). */
+    static unit_t units[MAX_GROUPS];
+    static short unit_of[MAX_GROUPS], anchor_root[MAX_GROUPS], anchor_group[MAX_GROUPS];
+    for (unsigned g = 0; g < count; g++) {
+        unit_of[g] = -1;
+        anchor_root[g] = anchor_group[g] = -1;
+    }
+    for (unsigned g = 0; g < count; g++) {
+        if (!eligible[g])
+            continue;
+        short r = find((short)g);
+        unit_t* u = &units[r];
+        if (unit_of[r] < 0) {
+            unit_of[r] = r;
+            u->area = 0;
+            for (int k = 0; k < 3; k++)
+                u->lo[k] = 1e30f, u->hi[k] = -1e30f;
+        }
+        u->area += garea[g];
+        for (int i = gstart[g]; i < gstart[g + 1]; i++)
+            for (int v = 0; v < 3; v++)
+                for (int k = 0; k < 3; k++) {
+                    float x = tris[order[i]].vertex[v].position[k];
+                    u->lo[k] = fminf(u->lo[k], x), u->hi[k] = fmaxf(u->hi[k], x);
+                }
+    }
+    for (unsigned r = 0; r < count; r++) {
+        if (unit_of[r] != (short)r)
+            continue;
+        unit_t* u = &units[r];
+        float extent = fmaxf(u->hi[0] - u->lo[0], fmaxf(u->hi[1] - u->lo[1], u->hi[2] - u->lo[2]));
+        if (extent > size)
+            continue;
+        float centre[3] = { (u->lo[0] + u->hi[0]) / 2, (u->lo[1] + u->hi[1]) / 2, (u->lo[2] + u->hi[2]) / 2 };
+        /* Standing: a surface of another group within the gap below one of its lowest points. */
+        int standing = 0;
+        for (unsigned g = 0; g < count && !standing; g++) {
+            if (!eligible[g] || find((short)g) != (short)r)
+                continue;
+            for (int i = gstart[g]; i < gstart[g + 1] && !standing; i++)
+                for (int v = 0; v < 3 && !standing; v++) {
+                    const float* p = tris[order[i]].vertex[v].position;
+                    if (p[1] < u->hi[1] - 4)
+                        continue; /* not one of its lowest points (y down) */
+                    for (int t = 0; t < tri_count && !standing; t++) {
+                        const scene_triangle* s = &tris[t];
+                        if (s->group < count && eligible[s->group] && find((short)s->group) == (short)r)
+                            continue;
+                        float y;
+                        if (height_over(s, p[0], p[2], &y) && y >= p[1] - 1 && y <= p[1] + gap)
+                            standing = 1;
+                    }
+                }
+        }
+        if (standing)
+            continue;
+        /* The walls within reach: another piece (any face), or a never-cut wall's upright faces with the mount in
+         * front; larger than the mount. */
+        static float piece_reach[MAX_GROUPS], group_reach[MAX_GROUPS];
+        memset(piece_reach, 0, sizeof(float) * count);
+        memset(group_reach, 0, sizeof(float) * count);
+        float face[3] = { 0, 0, 0 }, at[3] = { 0, 0, 0 }, face_area = 0;
+        for (unsigned g = 0; g < count; g++) {
+            if (gstart[g + 1] == gstart[g] || (eligible[g] && find((short)g) == (short)r))
+                continue;
+            unsigned flags = group_flags(data, g);
+            int piece = eligible[g];
+            if (!piece) {
+                if ((flags & 255) != 255 || flags & (0x1100 | 0x8000 | 0x400) || garea[g] <= u->area || gup[g] > 0.5f * garea[g])
+                    continue;
+                if (pc_room_group_black && pc_room_group_black(data, g))
+                    continue;
+            } else if (units[find((short)g)].area <= u->area)
+                continue;
+            for (int i = gstart[g]; i < gstart[g + 1]; i++) {
+                const scene_triangle* t = &tris[order[i]];
+                int out = 0;
+                for (int k = 0; k < 3 && !out; k++) {
+                    float lo = fminf(t->vertex[0].position[k], fminf(t->vertex[1].position[k], t->vertex[2].position[k]));
+                    float hi = fmaxf(t->vertex[0].position[k], fmaxf(t->vertex[1].position[k], t->vertex[2].position[k]));
+                    out = lo > u->hi[k] + reach || hi < u->lo[k] - reach;
+                }
+                if (out)
+                    continue;
+                float n[3], area = tri_area(t, n);
+                if (!piece) {
+                    float tc[3];
+                    for (int k = 0; k < 3; k++)
+                        tc[k] = (t->vertex[0].position[k] + t->vertex[1].position[k] + t->vertex[2].position[k]) / 3 - centre[k];
+                    if (fabsf(n[1]) > 0.35f || -dot3(tc, n) <= 0.5f)
+                        continue; /* not upright, or the mount behind it */
+                }
+                /* The nearest approach: the mount's points to the face, the face's corners to the mount. */
+                float d = 1e30f;
+                for (unsigned m = 0; m < count && d > reach; m++) {
+                    if (!eligible[m] || find((short)m) != (short)r)
+                        continue;
+                    for (int j = gstart[m]; j < gstart[m + 1] && d > reach; j++) {
+                        const scene_triangle* q = &tris[order[j]];
+                        for (int v = 0; v < 3; v++) {
+                            d = fminf(d, point_triangle(q->vertex[v].position, t));
+                            d = fminf(d, point_triangle(t->vertex[v].position, q));
+                        }
+                    }
+                }
+                if (d > reach)
+                    continue;
+                if (piece)
+                    piece_reach[find((short)g)] += area;
+                else {
+                    group_reach[g] += area;
+                    for (int k = 0; k < 3; k++) {
+                        face[k] += n[k] * area;
+                        at[k] += area * (t->vertex[0].position[k] + t->vertex[1].position[k] + t->vertex[2].position[k]) / 3;
+                    }
+                    face_area += area;
+                }
+            }
+        }
+        short best = -1;
+        for (unsigned g = 0; g < count; g++)
+            if (piece_reach[g] > 0 && (best < 0 || piece_reach[g] > piece_reach[best]))
+                best = (short)g;
+        if (best >= 0) {
+            anchor_root[r] = best; /* joins that piece */
+            float most = 0;
+            for (unsigned g = 0; g < count; g++)
+                if (eligible[g] && find((short)g) == best && gstart[g + 1] > gstart[g] && garea[g] > most)
+                    most = garea[g], anchor_group[r] = (short)g;
+            continue;
+        }
+        float l = sqrtf(dot3(face, face));
+        if (face_area <= 0 || l <= 0)
+            continue;
+        for (unsigned g = 0; g < count; g++)
+            if (group_reach[g] > 0 && (anchor_group[r] < 0 || group_reach[g] > group_reach[anchor_group[r]]))
+                anchor_group[r] = (short)g;
+        for (int k = 0; k < 3; k++)
+            face[k] /= l, at[k] /= face_area;
+        memcpy(root_face[r], face, sizeof face); /* (to its piece once numbered) */
+        root_face[r][3] = -dot3(face, at);
+        root_has_face[r] = 1;
+    }
+    /* Join the mounts to their walls' pieces (after every decision: a mount never moves another's anchor). */
+    for (unsigned g = 0; g < count; g++) {
+        if (!eligible[g])
+            continue;
+        short r = unit_of[find((short)g)] >= 0 ? find((short)g) : -1;
+        if (r >= 0 && anchor_group[r] >= 0) {
+            mount_anchor[g] = anchor_group[r];
+            mount_joined[g] = anchor_root[r] >= 0;
+        }
+    }
+    for (unsigned r = 0; r < count; r++)
+        if (unit_of[r] == (short)r && anchor_root[r] >= 0) {
+            short a = find((short)r), b = find(anchor_root[r]);
+            if (a != b)
+                parent[a > b ? a : b] = a < b ? a : b;
+        }
+    free(order);
+}
+
 static void build_pieces(const void* data, unsigned count, const scene_triangle* tris, int tri_count)
 {
     static unsigned char eligible[MAX_GROUPS];
@@ -215,6 +513,10 @@ static void build_pieces(const void* data, unsigned count, const scene_triangle*
         i = j;
     }
     free(edges);
+    build_mounts(data, count, tris, tri_count, eligible);
+    built_mount[0] = pc_gameplay_walls_mount_distance;
+    built_mount[1] = pc_gameplay_walls_mount_size;
+    built_mount[2] = pc_gameplay_walls_mount_gap;
     /* Number the pieces in order of their first group. */
     static short number[MAX_GROUPS];
     for (unsigned g = 0; g < count; g++)
@@ -231,7 +533,13 @@ static void build_pieces(const void* data, unsigned count, const scene_triangle*
         piece_of[g] = number[r];
     }
     for (unsigned g = count; g < MAX_GROUPS; g++)
-        piece_of[g] = -1;
+        piece_of[g] = -1, mount_anchor[g] = -1, mount_joined[g] = 0;
+    memset(piece_has_face, 0, sizeof piece_has_face);
+    for (unsigned r = 0; r < count; r++)
+        if (root_has_face[r] && eligible[r] && piece_of[r] >= 0) {
+            memcpy(piece_face[piece_of[r]], root_face[r], sizeof root_face[r]);
+            piece_has_face[piece_of[r]] = 1;
+        }
     memset(pieces, 0, sizeof pieces);
     for (unsigned p = 0; p < piece_total; p++)
         pieces[p].shown = pieces[p].previous = 1;
@@ -246,7 +554,9 @@ static int room_pieces(const void* data, const scene_triangle* tris, int tri_cou
         return 0;
     unsigned sig = block_signature(data, count);
     int serial = pc_scene_serial();
-    if (data != piece_data || count != piece_count_groups || sig != piece_signature || serial != piece_serial) {
+    int mounts_changed = built_mount[0] != pc_gameplay_walls_mount_distance || built_mount[1] != pc_gameplay_walls_mount_size
+        || built_mount[2] != pc_gameplay_walls_mount_gap;
+    if (data != piece_data || count != piece_count_groups || sig != piece_signature || serial != piece_serial || mounts_changed) {
         piece_data = data;
         piece_count_groups = count;
         piece_signature = sig;
@@ -557,8 +867,8 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw)
         pieces[p].focus_cells = pieces[p].near_cells = pieces[p].play_cells = 0;
     }
     for (unsigned g = 0; g < count; g++) {
-        if (piece_of[g] < 0)
-            continue;
+        if (piece_of[g] < 0 || mount_joined[g])
+            continue; /* (a mount follows its wall) */
         unsigned flags = group_flags(data, g);
         piece_state* p = &pieces[piece_of[g]];
         if ((flags ^ 255) & facing & 255) {
@@ -647,6 +957,8 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw)
             continue;
         if (k == start[p - pieces])
             play_token++; /* a new piece */
+        if (mount_joined[tri->group])
+            continue; /* a mount follows its wall: its faces decide nothing */
         vec3f q[3];
         for (int k = 0; k < 3; k++)
             q[k] = to_view(&v, tri->vertex[k].position);
@@ -673,6 +985,23 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw)
                 hit[i] |= 2;
         }
 
+    /* Mounts on a never-cut wall: gone while the eye is behind the wall's face (the wall is not drawn then). */
+    float eye[3];
+    {
+        const float(*r)[3] = v.r;
+        float c00 = r[1][1] * r[2][2] - r[1][2] * r[2][1], c01 = r[1][2] * r[2][0] - r[1][0] * r[2][2],
+              c02 = r[1][0] * r[2][1] - r[1][1] * r[2][0], det = r[0][0] * c00 + r[0][1] * c01 + r[0][2] * c02;
+        float inv[3][3] = {
+            { c00, r[0][2] * r[2][1] - r[0][1] * r[2][2], r[0][1] * r[1][2] - r[0][2] * r[1][1] },
+            { c01, r[0][0] * r[2][2] - r[0][2] * r[2][0], r[0][2] * r[1][0] - r[0][0] * r[1][2] },
+            { c02, r[0][1] * r[2][0] - r[0][0] * r[2][1], r[0][0] * r[1][1] - r[0][1] * r[1][0] },
+        };
+        for (int a = 0; a < 3; a++)
+            eye[a] = fabsf(det) > 1e-9f ? -(inv[a][0] * v.t[0] + inv[a][1] * v.t[1] + inv[a][2] * v.t[2]) / det : 0;
+    }
+    for (unsigned i = 0; i < piece_total; i++)
+        pieces[i].gone = piece_has_face[i] && dot3(piece_face[i], eye) + piece_face[i][3] < 0;
+
     /* Decisions, hysteresis and fades (gameplay_walls_clear, _fade_in, _fade_out: at least a frame). */
     unsigned short clear_frames = (unsigned short)(pc_gameplay_walls_clear < 1 ? 1
             : pc_gameplay_walls_clear > 600                                 ? 600
@@ -696,7 +1025,7 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw)
         } else if (state_fresh) {
             p->occluding = 0;
         }
-        float goal = p->occluding ? 0.0f : 1.0f;
+        float goal = p->occluding || p->gone ? 0.0f : 1.0f;
         p->previous = p->shown;
         if (state_fresh)
             p->shown = p->previous = goal;
@@ -742,23 +1071,26 @@ int pc_gameplay_walls_group(unsigned index, int game_kept, float* cut, float* cu
     }
     *cut = 1 - p->shown;
     *cut_previous = 1 - p->previous;
-    if (see_frame) {
+    if (see_frame && !p->gone) {
         *see = 1; /* RENDER_SEE_BOTH: the region's strength following the fade */
         return 1;
     }
+    /* (A mount whose wall is not drawn goes, see-through or not: nothing is left to see it against.) */
     return !(p->shown <= 0 && p->previous <= 0);
 }
 
-int pc_gameplay_walls_info(unsigned index, int* piece, float* shown, int* state, int cells[3])
+int pc_gameplay_walls_info(unsigned index, int* piece, float* shown, int* state, int cells[3], int* anchor)
 {
     if (index >= piece_count_groups || !piece_data || piece_data != (pc_scene_room_data ? pc_scene_room_data() : NULL))
         return 0;
     *piece = piece_of[index];
+    *anchor = mount_anchor[index];
     if (*piece < 0)
         return active_frame ? 1 : 2;
     const piece_state* p = &pieces[*piece];
     *shown = p->shown;
-    *state = (p->candidate ? 1 : 0) | (p->masked ? 2 : 0) | (p->occluding ? 4 : 0);
+    *state = (p->candidate ? 1 : 0) | (p->masked ? 2 : 0) | (p->occluding ? 4 : 0) | (mount_joined[index] ? 8 : 0)
+        | (p->gone ? 16 : 0);
     cells[0] = p->focus_cells, cells[1] = p->near_cells, cells[2] = p->play_cells;
     return active_frame ? 1 : 2;
 }

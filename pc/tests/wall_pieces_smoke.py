@@ -29,6 +29,16 @@ Continues from a copy of the card (never the card itself; skipped without one) w
   picture holds no more black than cut;
 - zoomed in (the camera stick's zoom) at Ashley's spot (1316, 0, 1780) at yaw 1536: the wall right in front of
   the camera, which the angle keeps, covers the screen's middle (and Ashley); it is cut.
+- mounts: the save room's hanging lamp (groups 34 / 71: a piece of its own, mask 7, on a bracket of group 17 it
+  touches without an edge) joins group 17's piece (RPC room_groups mount 17, joined) and, at the owner's yaw 2749
+  where that piece is cut, is cut with it, and faded with it (see-through); the stone bench by the wall (group 30,
+  never cut) hangs on nothing;
+- the workshop (zone 42 room 0, Ashley at (448, 0, 800), the far camera): the saws and saw rack on the right-hand
+  wall (groups 30 and 31, pieces of their own, mask 241) hang on the never-cut wall 15 / 42 (mount); at yaws 512 and
+  1100, the camera behind that wall (it is not drawn), they are gone (anchor_gone), see-through or not, and the
+  picture holds no more black than the game's own mask; at yaw 2048, the wall in view, they are drawn; the lantern
+  standing on a barrel by them (groups 32 / 33) and the panel standing on the floor (group 57, a piece) hang on
+  nothing and stay drawn.
 
 --binary runs another build (e.g. main's: it fails). --out keeps the frames (game imagery: keep it out of git)."""
 import argparse
@@ -56,6 +66,9 @@ YAWS = (512, 3583, 2560, 1024)
 SAVE_POINT = (1088, 1216)
 # The owner's views: (yaw, stick zoom out, pieces cut by group, pieces kept by group).
 OWNER_VIEWS = ((2470, False, (21,), (22,)), (2749, True, (17, 19), (21, 22)))
+LAMP, LAMP_WALL, BENCH = (34, 71), 17, 30  # zone 48 room 4
+WORKSHOP, WORKSHOP_SPOT = (42, 0), (448, 800)
+SAWS, SAW_WALL, STANDING = (30, 31), (15, 42), (32, 33, 57)  # zone 42 room 0
 SETTINGS = ("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 1\ncamera_stick_invert_x 0\n"
             "aa off\nocclusion off\npost_dof 0\ngameplay_walls smart\n")
 
@@ -332,6 +345,18 @@ def main():
             game.call("graphics", gameplay_walls_see_through=False)
             game.run(60)
             check(all(faded[g].get("see") == 1 for g in gone), f"{tag}: faded, the near pieces are drawn see-through")
+            if LAMP_WALL in gone:
+                check(all(now[g].get("mount") == LAMP_WALL and now[g].get("joined") == 1 for g in LAMP)
+                      and all(now[g].get("piece") == now[LAMP_WALL].get("piece") for g in LAMP),
+                      f"{tag}: the lamp {LAMP} hangs on group {LAMP_WALL} and joins its piece "
+                      f"({[(now[g].get('piece'), now[g].get('mount'), now[g].get('joined')) for g in LAMP]}, "
+                      f"wall's piece {now[LAMP_WALL].get('piece')})")
+                check(all(not present(now[g]) for g in LAMP), f"{tag}: the lamp is cut with its wall "
+                      f"({[g for g in LAMP if present(now[g])]} drawn)")
+                check(all(faded[g].get("see") == 1 for g in LAMP), f"{tag}: faded, the lamp fades with its wall "
+                      f"({[faded[g].get('see') for g in LAMP]})")
+                check(now[BENCH].get("piece", -1) < 0 and present(now[BENCH]),
+                      f"{tag}: the stone bench by the wall (group {BENCH}) hangs on nothing and stays")
             ours, before, theirs, fade = black_share(shot), black_share(landed), black_share(ref), black_share(fade_shot)
             check(fade <= ours + 0.001, f"{tag}: fading shows no more black ({fade:.4f}) than cutting ({ours:.4f})")
             print(f"{tag}: black with the play space off (the landed rule) {before:.4f}")
@@ -363,6 +388,58 @@ def main():
               f"with gameplay_walls_near 0 drawn {[gs for gs in near if present(kept[gs[0]])]} (one hiding him goes anyway)")
         check(zoom.get("zoom_applied", 1) < 0.8, f"zoomed in ({zoom.get('zoom_applied')})")
         check(near and gone == near, f"zoomed in: the wall the angle keeps near the camera over the middle is cut ({near})")
+
+        # The workshop: saws on a never-cut wall go while the camera is behind it.
+        game.call("input", right_stick=[0, 1], vsyncs=60)  # back out to the stick's zoom 1
+        game.call("room_goto", zone=WORKSHOP[0], room=WORKSHOP[1], enemies=False, scripts=False)
+        for _ in range(80):
+            game.run(20)
+            if game.call("room_goto", action="status")["phase"] in (0, 4):
+                break
+        game.run(60)
+        s = game.state()
+        check((s["zone"], s["room"]) == WORKSHOP, f"warped to the workshop {WORKSHOP}")
+        place(WORKSHOP_SPOT)
+        game.store_data(spherical + ".delta.mode", struct.pack("<i", 2))  # the game's far camera
+        game.store_data(spherical + ".initialDistance", struct.pack("<i", 0x900))
+        game.run(90)
+        for target, behind in ((512, True), (1100, True), (2048, False)):
+            ok = stick_to(target)
+            game.run(60)
+            now = groups()
+            tag = f"workshop yaw {camera_yaw()}"
+            check(ok, f"{tag}: turned to {target}")
+            check(all(now[g].get("mount") in SAW_WALL and not now[g].get("joined") for g in SAWS),
+                  f"{tag}: the saws {SAWS} hang on the never-cut wall {SAW_WALL} "
+                  f"({[(now[g].get('mount'), now[g].get('joined')) for g in SAWS]})")
+            check(all(now[g].get("mount", -1) < 0 for g in STANDING) and all(present(now[g]) for g in STANDING),
+                  f"{tag}: the lantern on its barrel and the panel standing on the floor {STANDING} hang on nothing "
+                  f"and stay ({[(now[g].get('mount'), now[g]['drawn']) for g in STANDING]})")
+            if behind:
+                check(all(now[g].get("anchor_gone") == 1 and not present(now[g]) for g in SAWS),
+                      f"{tag}: the camera behind their wall, the saws are gone "
+                      f"({[(now[g].get('anchor_gone'), now[g]['drawn'], now[g].get('see')) for g in SAWS]})")
+                shot = out / f"workshop{target}.png"
+                game.present_screenshot(shot)
+                game.call("graphics", gameplay_walls_see_through=True)
+                game.run(60)
+                faded = groups()
+                game.present_screenshot(out / f"workshop{target}-fade.png")
+                game.call("graphics", gameplay_walls_see_through=False)
+                check(all(not present(faded[g]) for g in SAWS), f"{tag}: see-through too, the saws are gone "
+                      f"({[(faded[g]['drawn'], faded[g].get('see')) for g in SAWS]})")
+                game.call("graphics", gameplay_walls_reference=True, gameplay_walls_angle=45)  # the game's own mask
+                game.run(30)
+                ref = out / f"workshop{target}-reference.png"
+                game.present_screenshot(ref)
+                game.call("graphics", gameplay_walls_reference=False, gameplay_walls_angle=20)
+                game.run(60)
+                ours, theirs = black_share(shot), black_share(ref)
+                check(ours <= theirs + 0.001, f"{tag}: black {ours:.4f} of the picture, the game's mask {theirs:.4f}")
+            else:
+                check(all(not now[g].get("anchor_gone") and present(now[g]) for g in SAWS),
+                      f"{tag}: their wall in view, the saws are drawn "
+                      f"({[(now[g].get('anchor_gone'), now[g]['drawn']) for g in SAWS]})")
     finally:
         game.close()
 

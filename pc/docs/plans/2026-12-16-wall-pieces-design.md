@@ -33,6 +33,14 @@ The two cut styles remain options, each tunable: a hard cut, or the soft see-thr
 
 **Fading (owner, 2026-12-17).** The owner wants something between the game's angle culling and a noisy hole around the character: walls that fade. With `gameplay_walls_see_through` (what `gameplay_walls smart` now migrates to) a piece in the way is not cut: the whole piece fades over time to `gameplay_walls_see_whole` (0.35) and a soft-edged window around Ashley takes it further, to `gameplay_walls_see_opacity`. No dither by default. The room shows through a faded wall, so a near block no longer opens onto the black outside. The vanilla default stays the game's cut.
 
+**Mounts (owner, 2026-12-17).** In the owner's play, things on walls were left standing in the air when their wall went: the hanging lamp of zone 48 room 4's save room, and the saws and saw rack on the wall of the workshop in zone 42 room 0. Both are room groups, not model objects:
+- The lamp (groups 34 and 71, mask 7) hangs from a bracket of its wall (group 17, the same mask) and touches it without sharing an edge, so the edge weld left it a piece of its own. When the wall's piece was cut, the lamp was not in the way and stayed.
+- The saws (group 30) and the saw rack (group 31) have a cut mask of their own (241), but the wall they hang on (groups 15 and 42) is one the mask never cuts. That wall vanishes because it is drawn only from its front, and the camera is behind it. With the angle below 45 the saws were kept, so they stood in front of the black outside.
+
+The rule: a mount is a piece no larger than `gameplay_walls_mount_size` (384) across, with no surface within `gameplay_walls_mount_gap` (16) below its lowest points, and within `gameplay_walls_mount_distance` (32) of a larger wall. On another piece's wall, the mount joins that piece and is cut or faded with it; its own mask and faces then decide nothing. On a never-cut wall, the mount keeps that wall's face and goes while the eye is behind it. That holds see-through or not, since nothing is left to see it against.
+- Only pieces mount: groups the game gave a cut mask. Furniture is built never cut and keeps its place: benches, barrels, crates, and the lantern standing on a barrel by the workshop's saws.
+- The lantern on the barrel is a never-cut group standing on a never-cut barrel. The game drew both in front of the black too. It is free-standing furniture by this rule, so it is left alone.
+
 ## Replacing smart walls
 Smart walls goes, and the setting migrates to the new behaviour. Its code is culled, not kept beside the new path.
 

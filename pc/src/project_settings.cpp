@@ -686,6 +686,9 @@ const Entry entries[] = {
     F("gameplay_walls_near", pc_gameplay_walls_near), /* world units from the eye: near pieces over the view */
     F("gameplay_walls_play_radius", pc_gameplay_walls_play_radius), /* world units: the play floor around Ashley */
     F("gameplay_walls_play_share", pc_gameplay_walls_play_share), /* of it a piece may hide and stay */
+    F("gameplay_walls_mount_distance", pc_gameplay_walls_mount_distance), /* world units: a mount this near its wall */
+    F("gameplay_walls_mount_size", pc_gameplay_walls_mount_size), /* world units: a mount's extent at most (0 none) */
+    F("gameplay_walls_mount_gap", pc_gameplay_walls_mount_gap), /* world units: standing on a surface this near below */
     I("gameplay_walls_outside_shade", pc_gameplay_walls_outside_shade), /* 0..255: a wall's dark outside */
     I("gameplay_walls_fade_out", pc_gameplay_walls_fade_out), /* game frames */
     I("gameplay_walls_fade_in", pc_gameplay_walls_fade_in),

@@ -324,6 +324,8 @@
  *                                (0..1: of that floor a piece may hide), gameplay_walls_fade_out,
  *                                gameplay_walls_fade_in, gameplay_walls_clear
  *                                (wall pieces' timing, game frames),
+ *                                gameplay_walls_mount_distance, _size, _gap
+ *                                (world units: what hangs on a wall goes with it),
  *                                gameplay_walls_outside_shade (0..255: a
  *                                cut wall's polygons this dark or darker are
  *                                its outside, never drawn),
@@ -617,7 +619,8 @@ extern int pc_editor_cutaway_state(int*, float*) __attribute__((weak));
 extern int pc_gameplay_walls_reference __attribute__((weak)), pc_gameplay_walls_outside_shade __attribute__((weak));
 extern float pc_gameplay_walls_radius __attribute__((weak)), pc_gameplay_walls_angle __attribute__((weak)),
     pc_gameplay_walls_near __attribute__((weak)), pc_gameplay_walls_play_radius __attribute__((weak)),
-    pc_gameplay_walls_play_share __attribute__((weak));
+    pc_gameplay_walls_play_share __attribute__((weak)), pc_gameplay_walls_mount_distance __attribute__((weak)),
+    pc_gameplay_walls_mount_size __attribute__((weak)), pc_gameplay_walls_mount_gap __attribute__((weak));
 extern int pc_gameplay_walls_play_cells(void) __attribute__((weak));
 extern int pc_gameplay_walls_see_through __attribute__((weak)), pc_gameplay_walls_see_style __attribute__((weak)),
     pc_gameplay_walls_see_dither_noise __attribute__((weak)), pc_gameplay_walls_see_enemies __attribute__((weak));
@@ -627,7 +630,7 @@ extern float pc_gameplay_walls_see_radius __attribute__((weak)), pc_gameplay_wal
 extern int pc_gameplay_walls_yaw(unsigned) __attribute__((weak));
 extern int pc_gameplay_walls_fade_out __attribute__((weak)), pc_gameplay_walls_fade_in __attribute__((weak)),
     pc_gameplay_walls_clear __attribute__((weak));
-extern int pc_gameplay_walls_info(unsigned, int*, float*, int*, int*) __attribute__((weak));
+extern int pc_gameplay_walls_info(unsigned, int*, float*, int*, int*, int*) __attribute__((weak));
 /* occlusion.h (RPC occlusion). */
 extern int pc_occlusion_setting(const char* key, const char* value) __attribute__((weak));
 extern const char* pc_occlusion_key(int index) __attribute__((weak));
@@ -2819,6 +2822,11 @@ static void handle_method(int fd, const char* request)
                 pc_gameplay_walls_play_share = real < 0 ? 0 : real > 1 ? 1 : (float)real;
             if (real_value(member(params, "gameplay_walls_angle"), &real))
                 pc_gameplay_walls_angle = real < 0 ? 0 : real > 45 ? 45 : (float)real;
+            float* mounts[] = { &pc_gameplay_walls_mount_distance, &pc_gameplay_walls_mount_size, &pc_gameplay_walls_mount_gap };
+            const char* mount_keys[] = { "gameplay_walls_mount_distance", "gameplay_walls_mount_size", "gameplay_walls_mount_gap" };
+            for (int k = 0; k < 3; k++)
+                if (real_value(member(params, mount_keys[k]), &real))
+                    *mounts[k] = real < 0 ? 0 : real > 4096 ? 4096 : (float)real;
             /* Wall pieces' timing (game frames): fade out, fade in, frames clear before a piece is back. */
             int* timings[] = { &pc_gameplay_walls_fade_out, &pc_gameplay_walls_fade_in, &pc_gameplay_walls_clear };
             const char* timing_keys[] = { "gameplay_walls_fade_out", "gameplay_walls_fade_in", "gameplay_walls_clear" };
@@ -3004,13 +3012,15 @@ static void handle_method(int fd, const char* request)
                         "\"gameplay_walls_fade_in\":%d,\"gameplay_walls_clear\":%d,\"gameplay_walls_angle\":%g,"
                         "\"gameplay_walls_see_through\":%d,\"gameplay_walls_see_radius\":%g,\"gameplay_walls_see_softness\":%g,"
                         "\"gameplay_walls_see_opacity\":%g,\"gameplay_walls_see_whole\":%g,\"gameplay_walls_see_style\":\"%s\",\"gameplay_walls_see_dither_scale\":%g,"
-                        "\"gameplay_walls_see_dither_noise\":%d,\"gameplay_walls_see_enemies\":%d}",
+                        "\"gameplay_walls_see_dither_noise\":%d,\"gameplay_walls_see_enemies\":%d,"
+                        "\"gameplay_walls_mount_distance\":%g,\"gameplay_walls_mount_size\":%g,\"gameplay_walls_mount_gap\":%g}",
                         pc_gameplay_walls_reference, pc_gameplay_walls_outside_shade, pc_gameplay_walls_radius, pc_gameplay_walls_near,
                         pc_gameplay_walls_play_radius, pc_gameplay_walls_play_share, pc_gameplay_walls_fade_out,
                         pc_gameplay_walls_fade_in, pc_gameplay_walls_clear, pc_gameplay_walls_angle, pc_gameplay_walls_see_through,
                         pc_gameplay_walls_see_radius, pc_gameplay_walls_see_softness, pc_gameplay_walls_see_opacity,
                         pc_gameplay_walls_see_whole, pc_gameplay_walls_see_style ? "dither" : "soft", pc_gameplay_walls_see_dither_scale,
-                        pc_gameplay_walls_see_dither_noise, pc_gameplay_walls_see_enemies)
+                        pc_gameplay_walls_see_dither_noise, pc_gameplay_walls_see_enemies, pc_gameplay_walls_mount_distance,
+                        pc_gameplay_walls_mount_size, pc_gameplay_walls_mount_gap)
                 - 1;
         if (pc_occlusion_json_fields && used < (int)sizeof result - 1400) {
             char fields[1400];
@@ -4176,13 +4186,17 @@ static void handle_method(int fd, const char* request)
              * in_way (after hysteresis) and this frame's grid cells in the way, near the eye and of the play
              * floor it hides. */
             float shown = 1;
-            int piece = -1, state = 0, cells[3] = { 0, 0, 0 };
-            if (pc_gameplay_walls_info && pc_gameplay_walls_info((unsigned)i, &piece, &shown, &state, cells) == 1) {
+            int piece = -1, state = 0, cells[3] = { 0, 0, 0 }, anchor = -1;
+            if (pc_gameplay_walls_info && pc_gameplay_walls_info((unsigned)i, &piece, &shown, &state, cells, &anchor) == 1) {
                 used += snprintf(result + used, sizeof result - used, ",\"piece\":%d", piece);
+                /* mount: the wall group it hangs on; joined: it follows that wall's piece; anchor_gone: the never-cut
+                 * wall it hangs on looks away from the eye, so it goes. */
                 if (piece >= 0)
                     used += snprintf(result + used, sizeof result - used,
-                        ",\"shown\":%.3f,\"candidate\":%d,\"masked\":%d,\"in_way\":%d,\"cells\":[%d,%d,%d]", shown,
-                        state & 1, state >> 1 & 1, state >> 2 & 1, cells[0], cells[1], cells[2]);
+                        ",\"shown\":%.3f,\"candidate\":%d,\"masked\":%d,\"in_way\":%d,\"cells\":[%d,%d,%d],\"mount\":%d,"
+                        "\"joined\":%d,\"anchor_gone\":%d",
+                        shown, state & 1, state >> 1 & 1, state >> 2 & 1, cells[0], cells[1], cells[2], anchor, state >> 3 & 1,
+                        state >> 4 & 1);
             }
             used += snprintf(result + used, sizeof result - used, "}");
         }

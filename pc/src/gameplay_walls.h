@@ -23,6 +23,11 @@ extern int pc_gameplay_walls_fade_out, pc_gameplay_walls_fade_in, pc_gameplay_wa
  * the rooms' exterior shade, 12..15). pc_gameplay_walls_outside: it clamped, for render_instance.see_faces. */
 extern int pc_gameplay_walls_outside_shade;
 int pc_gameplay_walls_outside(void);
+/* Mounts (Native_Rendering.md "Wall pieces"): a piece no larger than mount_size world units across, standing on no
+ * surface within mount_gap below it, within mount_distance of a larger wall is mounted on it: it joins that wall's
+ * piece, or (a wall the mask never cuts) goes while the eye is behind that wall's face. Changing them rebuilds the
+ * pieces. mount_size 0: no mounts. */
+extern float pc_gameplay_walls_mount_distance, pc_gameplay_walls_mount_size, pc_gameplay_walls_mount_gap;
 /* RPC graphics only (never saved): 1 draws the game's mask, narrowed by the angle, without pieces: what the game
  * itself cuts, for tests to compare with. */
 extern int pc_gameplay_walls_reference;
@@ -76,10 +81,12 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw);
  * before (an ordered dither); see: RENDER_SEE_BOTH when it is drawn only as a see-through wall instead (cut,
  * cut_previous then the region's strength), RENDER_SEE_BACK when drawn solid with its back see-through. */
 int pc_gameplay_walls_group(unsigned index, int game_kept, float* cut, float* cut_previous, int* see);
-/* RPC room_groups: 0 none, 1 decided this frame, 2 stale. piece: the group's piece (-1 none); for a piece: its
- * drawn share, state (1 the angle cuts it, 2 the mask cuts it, 4 in the way after hysteresis) and this frame's
- * grid cells in the way, near the eye and of the play floor it hides. */
-int pc_gameplay_walls_info(unsigned index, int* piece, float* shown, int* state, int cells[3]);
+/* RPC room_groups: 0 none, 1 decided this frame, 2 stale. piece: the group's piece (-1 none); anchor: the wall group
+ * it is mounted on (-1 none); for a piece: its drawn share, state (1 the angle cuts it, 2 the mask cuts it, 4 in the
+ * way after hysteresis, 8 the group is a mount joined into its wall's piece, 16 the piece is mounted on a never-cut
+ * wall whose face looks away from the eye: gone) and this frame's grid cells in the way, near the eye and of the play
+ * floor it hides. */
+int pc_gameplay_walls_info(unsigned index, int* piece, float* shown, int* state, int cells[3], int* anchor);
 
 #ifdef __cplusplus
 }

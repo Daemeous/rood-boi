@@ -563,6 +563,15 @@ current room under the game camera) a wall is cut only while it is in the way, a
   it; two walls that meet at a corner face different ways, so the game gave them different masks and they stay
   apart. In zone 48 room 4 that gives 9 pieces of 2 to 13 groups (17 / 18 and 22 / 23 / 24, the window ledges
   and their walls, together).
+- **Mounts**: things hung on a wall touch it without sharing an edge, so the weld leaves them pieces of their own (zone 48
+  room 4: the lamp, groups 34 / 71, on a bracket of group 17; zone 42 room 0, the workshop: the saws and saw rack,
+  groups 30 and 31, on the never-cut wall 15 / 42). A piece no larger than `gameplay_walls_mount_size` (384) across,
+  standing on no surface within `gameplay_walls_mount_gap` (16) below its lowest points, within
+  `gameplay_walls_mount_distance` (32) of a larger wall hangs on it. On another piece, it joins that piece (its own mask
+  and faces then decide nothing) and is cut or faded with it. On a wall the mask never cuts (drawn only from its
+  front), it keeps that wall's face (its upright faces within reach with the mount in front, area-weighted) and goes
+  while the eye is behind it, see-through or not. Only pieces mount: the rooms' furniture is built never cut and
+  stays (a lantern standing on a barrel too). RPC `room_groups`: `mount` (the wall group), `joined`, `anchor_gone`.
 - **Candidates**: the pieces the mask cuts this frame and the cutaway angle cuts too ("Cutaway angle").
 - **In the way**: the faces a piece draws (both, but its dark outside; below) are rasterised on the CPU into an
   80 x 60 grid over the 320 x 240 screen as the game camera sees them. A candidate is in the way when one lies,

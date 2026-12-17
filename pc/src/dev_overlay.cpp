@@ -1255,6 +1255,22 @@ static void graphics_panel()
                 ImGui::SetTooltip("Settings gameplay_walls_play_share: the share of the play space in view a wall\n"
                                   "the game cuts may hide and stay. Smaller cuts more eagerly.");
             ImGui::SetNextItemWidth(120);
+            ImGui::SliderFloat("Mount distance##walls", &pc_gameplay_walls_mount_distance, 0, 128, "%.0f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings gameplay_walls_mount_distance: world units. A small piece (a lantern, saws\n"
+                                  "on a rack) this near a larger wall, standing on nothing, hangs on it and goes with it:\n"
+                                  "cut or faded with its piece, or gone while a never-cut wall looks away.");
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderFloat("Mount size##walls", &pc_gameplay_walls_mount_size, 0, 1024, "%.0f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings gameplay_walls_mount_size: world units, the largest a mount may be across.\n"
+                                  "0: nothing hangs on walls.");
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderFloat("Mount gap##walls", &pc_gameplay_walls_mount_gap, 0, 64, "%.0f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings gameplay_walls_mount_gap: world units. A piece with a surface this near\n"
+                                  "below its lowest points stands on it (furniture) and is never a mount.");
+            ImGui::SetNextItemWidth(120);
             ImGui::SliderInt("Outside shade##walls", &pc_gameplay_walls_outside_shade, 0, 64);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Settings gameplay_walls_outside_shade: a wall the game cuts but which stays (out of\n"
