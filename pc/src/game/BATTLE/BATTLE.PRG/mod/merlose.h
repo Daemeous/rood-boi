@@ -648,8 +648,29 @@ static void _updateWeaponDrawn(vs_battle_actor* callo)
  * gets as a one-frame pose (multi-frame ones fling her limbs about). Her own one-frame poses,
  * matched by eye in the viewer: take-off 23 (anim 8), mid-air 21 (6), apex 26 (10), falling 22
  * (7), landing 24 (9). 49 and 51 only right after the jump's own slots, as other code may use
- * her animations there. */
+ * her animations there. 52 to 56 are the same five poses for dropping off an edge (in Ashley's set and
+ * in her weapon-drawn ones); in hers they are the hit reaction and a longer one, so she stumbled at
+ * every step down.
+ *
+ * With her weapon put away she also has no turn (17, 18) and no run (19, 20): a missing animation
+ * becomes 0, the model's own still pose, and she slid over the ground in it. Her weapon-drawn sets have
+ * them: the turn is simply her idle there, the run (and the walk backwards, 15 and 16) is taken from
+ * the set of the weapon she carries, or her walk while that isn't loaded. Her 25 and 26 are jump poses,
+ * not the stop after a run: a still frame that never goes back to idle, so she would freeze in it. As
+ * absent ones the game has her stop in 6 instead (as her weapon-drawn sets, which have none). */
+#define ANIM_IDLE 1
+#define ANIM_WALK 13 /* and 14 */
+#define ANIM_DRAWN 100 /* the weapon-drawn set's numbers start here */
+#define ANIM_NONE 99 /* past the end of her set */
 static u_char _lastAnimSlot;
+
+static int _drawnSetSlot(D_800F4538_t* callo, int id)
+{
+    if (psx_get(callo->battleSequence) != NULL) {
+        return id + ANIM_DRAWN;
+    }
+    return ANIM_WALK + ((id - 15) & 1);
+}
 
 int vs_mod_animSlot(void* actor, int id)
 {
@@ -661,19 +682,37 @@ int vs_mod_animSlot(void* actor, int id)
     last = _lastAnimSlot;
     _lastAnimSlot = id;
     switch (id) {
+    case 15:
+    case 16:
+    case 19:
+    case 20:
+        return _drawnSetSlot(actor, id);
+    case 17:
+    case 18:
+        return ANIM_IDLE;
+    case 25:
+    case 26:
+        return ANIM_NONE;
     case 47:
+    case 52:
         return 23; /* take-off */
     case 48:
+    case 53:
         return 21; /* mid-air */
+    case 54:
+        return 26; /* apex */
     case 49:
         if ((last == 47) || (last == 48)) {
             return 26; /* apex */
         }
         break;
     case 50:
+    case 55:
         return 22; /* fall */
+    case 56:
+        return 24; /* landing */
     case 51:
-        if ((last >= 47) && (last <= 50)) {
+        if ((last >= 47) && (last <= 55)) {
             return 24; /* landing */
         }
         break;
