@@ -802,6 +802,10 @@ suites = ["actor_subunit_smoke", "analog_corner_smoke", "analog_turn_smoke", "po
 paths = ["pc/src/camera_stick.*", "pc/tests/camera_return_smoke.py"]
 suites = ["camera_stick_smoke", "field_heal_smoke", "camera_options_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_return_smoke", "facing_cutaway_smoke", "ctest"]
 
+[[rule]]
+paths = ["pc/plugins/rood.ots_camera/**", "pc/src/lua/lua_api_follow_camera.cpp", "pc/tests/ots_camera_smoke.py", "pc/src/camera_stick.*"]
+suites = ["ots_camera_smoke", "lua_smoke"]
+
 # ---- the right stick's free view during actions ----
 [[rule]]
 paths = ["pc/src/camera_stick.*", "pc/tests/camera_stick_action_smoke.py", "game/battle/vs_render_buildCameraViewMatrix.zig",

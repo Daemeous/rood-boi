@@ -1679,6 +1679,37 @@ Circle draws as before. The attack is the game's normal attack: chains, defence,
 The cone (60 degrees either side) and the hold time (0.33 s) are settings on the same page, the rules plain Lua
 (`rules.lua`, tested in `tests/`). Gameplay-changing, so off until the player turns it on (Options > Plugins).
 
+### rood.ots_camera (shipped, off)
+
+`pc/plugins/rood.ots_camera` (design `pc/docs/plans/2026-12-17-ots-camera-design.md`): an over-the-shoulder camera in
+battle mode. Off by default (Options > Plugins). On, drawing the weapon eases the camera in behind and beside Ashley,
+looking along his facing, or toward the enemy he last struck while it stands within range (`rood.battle.last_target()`);
+sheathing it eases back to the player's own camera: the yaw, the right stick's zoom and its state as they were. The
+right stick orbits the view inside limits and it recentres after a delay; L1/R1 turn nothing while it holds the yaw, R3
+recentres. Attacks, spells and items keep the game's action camera (and the right stick's free view during actions),
+seen from the shoulder; their close returns to the shoulder view without overshoot. Menus, the shown targeting sphere,
+the loot, events, the first-person view and photo mode suspend it (the view eases out, the yaw holds) and hand back.
+Walls: camera collision only (a sphere cast from the look-at to the eye against every enabled room triangle, cut or
+not; pulled in at once, let out at a speed), never the cutaway or see-through modes. Its Option page holds every number:
+shoulder (right, left, follow target), distance, height, side offset, pitch, look-ahead, ease in and out, follow lag,
+frame the target and its range, the orbit's limits, recentre delay, collision radius and let-out; the dev tools'
+Details show them (`plugin:rood.ots_camera`) and RPC `lua` sets them (`rood.settings.set`). The rules are plain Lua
+(`rules.lua`, tested in `tests/`); test `ots_camera_smoke`.
+
+### rood.follow_camera
+
+The host's follow camera (`pc/src/camera_stick.c`, "the shoulder view"; `pc/src/lua/lua_api_follow_camera.cpp`), for a
+plugin that shapes it. No grant.
+
+| | |
+|---|---|
+| `shoulder(t)` | the shoulder view: `t` = `{engaged, aim, side, distance, height, pitch, look_ahead, ease_in, ease_out, lag, orbit_yaw, orbit_pitch, recentre, radius, let_out}` (world units, degrees, seconds; `aim` the yaw to follow in the follow camera's sense, Ashley's facing in degrees; fields left out keep their value). One plugin owns it; it is released (eased back) when that plugin unloads. `engaged` false eases back to the player's camera |
+| `shoulder(false)` | released (its owner only) |
+| `state()` | `{owner, engaged, weight, suspended, held, returning, yaw, saved_yaw, orbit, drawn, arm, wanted, placed, hit, pulls, checks, blocked, ...}` (RPC `camera_shoulder` the same, and sets its fields) |
+
+`rood.battle.last_target()`: nil, or `{actor, limb, angle, distance, enemy}`, the actor the last confirmed selection
+struck while it stands, its turn from Ashley's facing (degrees) and its distance now.
+
 ## Battle targeting
 
 `rood.battle` (`pc/src/lua/lua_api_battle.cpp`; the game's side `pc/src/battle_targeting.c`; design
@@ -1695,6 +1726,7 @@ can do is what the d-pad and Circle can. Valid while a list is open (the target 
 | `rood.battle.attack(i)` | confirms with entry `i` as Circle would, through the game's commit -> bool |
 | `rood.battle.begin_attack()` | starts the weapon attack's selection with its screen hidden at the field's next free frame (the attack's own conditions: weapon drawn, Ashley ready; else nothing) -> bool, asked. The event follows with `hidden = true`; given no `attack` during it the selection is cancelled as Cross would |
 | `rood.battle.action_mode{hold = s}` / `(false)` / `()` | action mode on: in the field, weapon drawn, Circle is held back; let go before `hold` seconds (the game's own held count) it starts the hidden selection, held to `hold` it opens the usual screen. One plugin owns it (another's call raises); off when that plugin unloads. No argument: `{on, hold, owner}` |
+| `rood.battle.last_target()` | nil, or `{actor, limb, angle, distance, enemy}`: the actor the last confirmed selection struck while it stands (HP above 0), its turn from Ashley's facing (degrees) and distance now |
 | event `battle.targets {count, action, hidden, direct}` | a list is ready: the screen's first step (before its rows are made, so a `select` is the cursor's start), or the hidden selection's. Raised inside the battle's frame |
 
 The hidden selection is the game's own with three things left out: the room's dim, the sphere and the menu's rows and

@@ -26,6 +26,9 @@ int pc_battle_targets(pc_battle_target* out, int max);
 /* While a list is open (1): the action (its index), whether the screen is hidden (action mode), the highlighted entry
  * (-1 none; when the list opens, the game's own start: its default target) and whether it is the direct (first) list of
  * an action, the one the ○ attack has. */
+/* The actor the last confirmed selection struck, while it stands: its turn from Ashley's facing and distance now
+ * (pc_battle_targets' fields; index -1). 0 when none. */
+int pc_battle_last_target(pc_battle_target* out);
 int pc_battle_target_info(int* action, int* hidden, int* selected, int* direct);
 /* The sides the open list's action may aim at, as the game's collectors decide who is listed (the action's category:
  * vs_battle_actionCategoryTargetActorMasks, an actor's allegiance against it, and vs_battle_actionCategoryIncludesSource

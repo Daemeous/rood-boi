@@ -53,6 +53,11 @@
  *                                first_person, fp_looks, fp_step; the menus:
  *                                menu (the context now), menu_allowed,
  *                                menu_ticks, menu_places)
+ *   camera_shoulder {...}        the shoulder view (camera_stick.c; a plugin's:
+ *                                rood.ots_camera): set any field of
+ *                                pc_camera_shoulder (engaged, aim, side, ...);
+ *                                replies them and its state (weight,
+ *                                suspended, held, yaw, orbit, arm, eye, ...)
  *   camera_options {map_invert, map_controls, fp_invert_y}  settings
  *                                qol_map_invert (the map screen's panning),
  *                                qol_map_controls (its right stick and
@@ -513,6 +518,7 @@
 #include "button_prompts.h"
 #include "boot_controller.h" /* pc_pad_button_index */
 #include "camera_stick.h"
+#include <stddef.h>
 #include "fast_travel.h"
 #include "ui/ui_settings.h" /* system: the Bindings page */
 /* The editor (editor_overlays.cpp, lights.cpp). */
@@ -1841,6 +1847,34 @@ static void handle_method(int fd, const char* request)
         if (!strcmp(action, "reset"))
             pc_camera_stick_reset();
         pc_camera_stick_json(result, sizeof result);
+        reply(fd, id, result);
+    } else if (!strcmp(method, "camera_shoulder")) {
+        /* The shoulder view (camera_stick.c "the shoulder view"; a plugin's, rood.follow_camera.shoulder): its
+         * settings (any field of pc_camera_shoulder; a plugin that owns it sets them again on its next tick: its
+         * own settings are the tunables) and its state. */
+        pc_camera_shoulder c;
+        pc_camera_shoulder_get(&c);
+        static const struct {
+            const char* key;
+            size_t offset;
+        } fields[] = { { "aim", offsetof(pc_camera_shoulder, aim) }, { "side", offsetof(pc_camera_shoulder, side) },
+            { "distance", offsetof(pc_camera_shoulder, distance) }, { "height", offsetof(pc_camera_shoulder, height) },
+            { "pitch", offsetof(pc_camera_shoulder, pitch) }, { "look_ahead", offsetof(pc_camera_shoulder, look_ahead) },
+            { "ease_in", offsetof(pc_camera_shoulder, ease_in) }, { "ease_out", offsetof(pc_camera_shoulder, ease_out) },
+            { "lag", offsetof(pc_camera_shoulder, lag) }, { "orbit_yaw", offsetof(pc_camera_shoulder, orbit_yaw) },
+            { "orbit_pitch", offsetof(pc_camera_shoulder, orbit_pitch) },
+            { "recentre", offsetof(pc_camera_shoulder, recentre) }, { "radius", offsetof(pc_camera_shoulder, radius) },
+            { "let_out", offsetof(pc_camera_shoulder, let_out) }, { "lift", offsetof(pc_camera_shoulder, lift) } };
+        int changed = 0, flag;
+        double real;
+        for (size_t i = 0; params && i < sizeof fields / sizeof *fields; i++)
+            if (real_value(member(params, fields[i].key), &real))
+                *(float*)((char*)&c + fields[i].offset) = (float)real, changed = 1;
+        if (params && bool_value(member(params, "engaged"), &flag))
+            c.engaged = flag, changed = 1;
+        if (changed)
+            pc_camera_shoulder_set(&c);
+        pc_camera_shoulder_json(result, sizeof result);
         reply(fd, id, result);
     } else if (!strcmp(method, "camera_options")) {
         /* Map panning, the map's stick and triggers (0 Modern, 1 Original; ui/map_pad.h) and

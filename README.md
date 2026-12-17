@@ -110,8 +110,14 @@ with design notes in [`pc/docs/`](pc/docs).
   and `rood.classic` (the classic HUD: timing words, chain count, HP/MP/RISK
   gauges, drawn from the game's own pieces; the game's own drawing stays the
   fallback). Optional ones, switched on under Options > Plugins:
-  `rood.storage` (send to storage from Items and loot) and `rood.crafting`
-  (plan and craft a route of several combines at a workshop). `rood.photo` is
+  `rood.storage` (send to storage from Items and loot), `rood.crafting`
+  (plan and craft a route of several combines at a workshop) and
+  `rood.ots_camera` (an over-the-shoulder camera in battle mode: drawing the
+  weapon eases the camera in behind Ashley's shoulder, looking where he faces
+  or toward the enemy he last struck; the right stick orbits it a little;
+  camera collision keeps it out of walls; sheathing gives your own camera
+  back, its turn and zoom as you left them; menus, the target sphere and
+  photo mode get their usual camera). `rood.photo` is
   a photo mode (F12): pause, free camera, effects and PNG photos.
 - **Save state slots** (optional, off by default): System > Gameplay > Save
   states, then F5 saves, F9 loads, F6/F7 pick the slot (bindable).

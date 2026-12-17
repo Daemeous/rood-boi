@@ -104,6 +104,31 @@ int pc_camera_stick_to_drawn(const void* in, void* out, const void* current);
  * (scene_submit.zig), the MPD view triggers and the sky's scroll take it. */
 int pc_camera_stick_free_view(void);
 int pc_camera_stick_view_yaw(void);
+/* The shoulder view (camera_stick.c "the shoulder view"): a plugin's (rood.follow_camera.shoulder, the optional
+ * rood.ots_camera) closer view behind and beside Ashley, eased in and out over the follow camera and the action views.
+ * engaged 0 (the default): nothing changes. Lengths in world units, angles in degrees, times in seconds. */
+typedef struct {
+    int engaged; /* the plugin wants it (its battle mode); menus, the sphere, events, photo mode suspend it here */
+    float aim; /* the yaw to follow, the follow camera's sense (degrees: Ashley's facing, or toward his target) */
+    float side; /* + right of the look-at, - left */
+    float distance; /* the arm from the shoulder point, at the follow camera's own distance */
+    float height; /* the shoulder point above the game's look-at */
+    float pitch; /* the arm's elevation in the field (the game's is 33.75) */
+    float look_ahead; /* the view aims at a point this far beyond the shoulder point, along the arm */
+    float ease_in, ease_out;
+    float lag; /* the yaw follows its aim with this time constant */
+    float orbit_yaw, orbit_pitch; /* the right stick's orbit, either way */
+    float recentre; /* the orbit eases back after this long without stick input (0: never) */
+    float radius; /* collision: the sphere kept clear of room geometry along the line from the look-at to the eye */
+    float let_out; /* collision: world units per second the arm lets out again after a pull-in */
+    float lift; /* collision: degrees the arm may steepen where that reaches clearly further (0: never) */
+} pc_camera_shoulder;
+/* Set it (copied); NULL: the defaults, released. */
+void pc_camera_shoulder_set(const pc_camera_shoulder* settings);
+void pc_camera_shoulder_get(pc_camera_shoulder* out);
+extern const pc_camera_shoulder pc_camera_shoulder_defaults;
+/* RPC camera_stick "shoulder": its state as a JSON object. */
+int pc_camera_shoulder_json(char* out, int size);
 /* Reset now (R3, the editor's button, RPC). */
 void pc_camera_stick_reset(void);
 /* RPC camera_stick: the state as a JSON object. */
