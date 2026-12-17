@@ -1,49 +1,47 @@
-/* Smart cutaway walls for gameplay (`gameplay_walls`, Native_Rendering.md
- * "Smart walls").
+/* Cutaway walls in gameplay: wall pieces (Native_Rendering.md "Wall pieces").
  *
- * The game hides every wall group whose facing mask lacks one of the game
- * camera's three bits (vs_render_drawRoomGeometry), whether or not the group stands
- * between the camera and Ashley. Rooms that are not a simple box then lose
- * walls that block nothing: a wall behind crates leaves black void, a wall
- * beside Ashley is not drawn while he walks into it. With gameplay_walls 1
- * ("smart") vs_render_drawRoomGeometry asks here about each group the mask leaves out
- * and draws it unless it gets in the way:
+ * The game hides every wall group whose facing mask lacks one of the game camera's three bits
+ * (vs_render_drawRoomGeometry), whether or not the wall stands between the camera and Ashley: in rooms that
+ * are not a simple box that cuts walls off to the side and opens the room onto the black outside. Here the
+ * mask (narrowed by gameplay_walls_angle) only names the candidates; a wall is cut only while it is in the
+ * way, and always whole:
  *
- * - once per frame, the room's triangles (scene_capture.c, world space; the
- *   ray-traced scene's) are rasterised on the CPU into a coarse depth grid
- *   (80 x 60 cells over the 320 x 240 screen) as the game camera sees them:
- *   front faces as the PS1 tests them (and two-sided polygons), opaque, the
- *   groups the game's own test keeps forming the "base" picture;
- * - a masked group (not a black shell, not hidden by the room's flags)
- *   *occludes* when a front face of it lies in the focus region nearer
- *   than the focus: Ashley's body, a capsule from his feet to his head
- *   widened by gameplay_walls_radius (and in battle the camera's target, a
- *   sphere), projected on the screen; or when more than a few of its
- *   cells would be seen (over the base picture or over void) more than 96
- *   units nearer than the focus: in front of the play area (a near wall,
- *   its trims and columns). Seen over void at or beyond the play area (the
- *   black outside the room where a far wall belongs) is what it is drawn
- *   for; behind the base picture it hides nothing;
- * - hysteresis: a group counts as occluding from the first frame it
- *   occludes and stops after gameplay_walls_clear (10) frames clear of a
- *   region 1.3 times as wide; its drawn share fades (an ordered dither,
- *   render_instance.cut) out over gameplay_walls_fade_out (4) game frames
- *   and in over gameplay_walls_fade_in (7), interpolated between game frames
- *   by the renderer (cut_previous);
- * - occluding groups are left out, or with gameplay_walls_see_through drawn
- *   as see-through walls (render_rules.see_through), the region's strength
- *   following the fade.
+ * - pieces, once per room (the captured scene, scene_capture.c: world-space triangles on the room's integer
+ *   vertices): groups the mask can cut (not floors, low byte 0xFF; not cut from every direction, low byte 0;
+ *   not black shells, the alternate set, camera-facing planes or hidden by the room's flags) that share an edge
+ *   join one piece when their masks are equal. A ledge, frame, trim or wall top is built with its wall's mask
+ *   and so goes with it; two walls meeting at a corner face different directions, so the game gave them
+ *   different masks and they stay apart;
+ * - each frame the pieces the mask and the angle cut are the candidates. A candidate is in the way when a face
+ *   of it lies, nearer than the subject, in the subject's screen
+ *   region: Ashley's body, a capsule from his feet to his head widened by gameplay_walls_radius, and the battle
+ *   camera's target and (gameplay_walls_see_enemies) the enemies the see-through window keeps clear. The faces
+ *   are rasterised on the CPU into a coarse grid (80 x 60 cells over the 320 x 240 screen) as the game camera
+ *   sees them;
+ * - the play space: the floor within gameplay_walls_play_radius of Ashley's feet (low byte 0xFF, facing up, a
+ *   storey up or down at most) is rasterised with its depth; a piece the mask cuts (whatever the angle) whose faces,
+ *   nearer than that floor, cover more than gameplay_walls_play_share of it in view is in the way too (near blocks
+ *   framing the view while Ashley stands free; walls beside the room hide little or none of it);
+ * - a piece the mask cuts but the angle keeps is in the way too while it hides a subject's body itself (no
+ *   clearance), or (zoomed in) while a face of it nearer than gameplay_walls_near covers the subject's region or the
+ *   screen's middle. The faces tested are those drawn: a wall the mask cuts shows both (its inside where its outside
+ *   would face the camera), never its dark outside (gameplay_walls_outside_shade);
+ * - hysteresis per piece: in the way from the first frame, clear again after gameplay_walls_clear frames outside
+ *   a region 1.3 times as wide; its drawn share fades out over gameplay_walls_fade_out game frames and in over
+ *   gameplay_walls_fade_in (an ordered dither, render_instance.cut, or with gameplay_walls_see_through the
+ *   see-through region's strength);
+ * - a piece out of the way is drawn whole, solid, both faces but its dark outside (RENDER_SEE_SOLID; with
+ *   gameplay_walls_see_through its back faces see-through in the window too); a piece in the way is left out whole
+ *   or drawn see-through.
  *
- * Black shells stay hidden (the void outside the room stays black); a wall
- * group's back faces are culled as the PS1 culls them, so the outside of a
- * revealed wall never shows. During event scripts (cutscenes) and with the
- * editor's free camera the game's own test decides, as with
- * gameplay_walls 0. The ray-traced scene already holds every group. */
+ * Black shells are never drawn where the mask cuts them, at any angle. During event scripts (cutscenes), the
+ * editor's free camera and first-person views the game's mask decides alone. The ray-traced scene already holds
+ * every group. */
 #define _POSIX_C_SOURCE 200809L
 #include "view.h"
 #include "gameplay_walls.h"
 #include "dev_state.h"
-#include "room_editor.h"
+#include "occlusion.h"
 #include "scene_capture.h"
 #include <math.h>
 #include "view_state.h"
@@ -59,13 +57,19 @@ extern const void* pc_scene_room_data(void) __attribute__((weak));
  * camera's target (weapon drawn, a target chosen). */
 extern int pc_battle_event_running(void) __attribute__((weak));
 extern int pc_battle_camera_target(int position[3]) __attribute__((weak));
+extern int pc_occlusion_bodies(pc_occlusion_body* out, int max, int enemies) __attribute__((weak));
 
-int pc_gameplay_walls = 0; /* 0 original, 1 smart */
 float pc_gameplay_walls_radius = 64; /* world units around Ashley's body */
+float pc_gameplay_walls_near = 600; /* world units from the eye: near pieces over the subject or the middle */
+float pc_gameplay_walls_play_radius = 768; /* world units around Ashley's feet: the floor that is the play space */
+float pc_gameplay_walls_play_share = 0.04f; /* share of that floor in view a piece may hide and stay */
+int pc_gameplay_walls_reference = 0; /* RPC only: the game's mask (and the angle) alone, no pieces */
+int pc_gameplay_walls_outside_shade = 15; /* a wall's outside: every vertex colour channel at most this */
 int pc_gameplay_walls_see_through = 0;
 float pc_gameplay_walls_see_radius = 150;
 float pc_gameplay_walls_see_softness = 0.5f;
 float pc_gameplay_walls_see_opacity = 0.2f;
+float pc_gameplay_walls_see_whole = 0.35f; /* a piece in the way, whole, faded to this (1: only the window) */
 int pc_gameplay_walls_see_style = PC_WALLS_SEE_SOFT;
 const char* const pc_gameplay_walls_see_style_names[2] = { "soft", "dither" };
 float pc_gameplay_walls_see_dither_scale = 1;
@@ -73,7 +77,7 @@ int pc_gameplay_walls_see_dither_noise = 0;
 int pc_gameplay_walls_see_enemies = 1;
 int pc_gameplay_walls_fade_out = 4; /* game frames to fade out */
 int pc_gameplay_walls_fade_in = 7; /* game frames to fade in */
-int pc_gameplay_walls_clear = 10; /* game frames clear before a group stops occluding */
+int pc_gameplay_walls_clear = 10; /* game frames clear before a piece stops being in the way */
 float pc_gameplay_walls_angle = 45; /* the original mask's cut, narrowed: 45 the game's, 0 never */
 
 typedef struct {
@@ -83,31 +87,36 @@ typedef struct {
 } gte_matrix;
 
 #define MAX_GROUPS 4096
+#define MAX_SUBJECTS 6
 #define GRID_W 80
 #define GRID_H 60
 #define CELL 4.0f
 #define NEAR_Z 16.0f
-#define COVER_CELLS 6 /* cells seen in front of the play area that make a group occlude */
-#define FRONT_MARGIN 96 /* world units nearer than the focus: in front of the play area */
+#define PLAY_MIN_CELLS 24 /* less play floor in view than this: the rule rests */
 
 typedef struct {
-    float shown, previous; /* drawn share (1 solid, 0 left out), last frame's */
-    unsigned char occluding, candidate, seen;
+    float shown, previous; /* drawn share (1 solid, 0 cut), last frame's */
+    unsigned char occluding, candidate, masked, seen;
     unsigned short clear; /* frames in a row clear of the wide region */
-    /* Diagnostics (RPC room_groups): this frame's counts. */
-    unsigned short focus_cells, cover_cells, void_cells, cells;
-} group_state;
+    unsigned short focus_cells, near_cells, play_cells; /* this frame's cells (RPC room_groups) */
+} piece_state;
 
-static const void* state_data;
-static unsigned state_count, state_signature;
+/* The room's pieces (rebuilt when the room block or its capture changes). */
+static const void* piece_data;
+static unsigned piece_count_groups, piece_signature;
+static int piece_serial = -1;
+static short piece_of[MAX_GROUPS]; /* the group's piece, -1 none */
+static unsigned piece_total;
+static piece_state pieces[MAX_GROUPS];
 static int state_fresh; /* the first frame in this room: no fades */
-static group_state states[MAX_GROUPS];
-static int active_frame; /* the latest frame used smart decisions */
+static int active_frame; /* pieces decided the latest frame */
 static int see_frame; /* see-through cut walls apply to the latest frame */
+/* The play space this frame: per grid cell the view depth of the nearest floor within gameplay_walls_play_radius
+ * of Ashley (0 none), and how many cells hold it; per cell the last piece that counted it. */
+static float play_z[GRID_W * GRID_H];
+static int play_total;
+static unsigned play_stamp[GRID_W * GRID_H], play_token;
 extern int pc_vk_active __attribute__((weak));
-
-static float base_depth[GRID_W * GRID_H];
-static unsigned short stamp[GRID_W * GRID_H];
 
 static unsigned block_signature(const void* data, unsigned count)
 {
@@ -118,11 +127,133 @@ static unsigned block_signature(const void* data, unsigned count)
     return h ^ count;
 }
 
-static int is_kept(unsigned flags, unsigned facing, unsigned mode)
+static unsigned group_flags(const void* data, unsigned index)
 {
-    if (flags & 0x1100 || ((flags >> 15) & mode & 1))
-        return -1; /* never drawn (room flags, the other set) */
-    return (facing >> 16) || !((flags ^ 255) & facing & 255);
+    return *(const unsigned*)((const unsigned char*)data + 4 + index * 0x40);
+}
+
+/* A group the mask can cut and a piece may hold. */
+static int piece_group(const void* data, unsigned index)
+{
+    unsigned flags = group_flags(data, index), mask = flags & 255;
+    if (flags & (0x1100 | 0x8000 | 0x400) || mask == 0 || mask == 255)
+        return 0;
+    return !(pc_room_group_black && pc_room_group_black(data, index));
+}
+
+/* ---- the pieces ---- */
+
+typedef struct {
+    int a[3], b[3]; /* the edge's ends, welded (sorted) */
+    unsigned short group;
+} edge_t;
+
+static int edge_order(const void* x, const void* y)
+{
+    const edge_t *p = (const edge_t*)x, *q = (const edge_t*)y;
+    int c = memcmp(p->a, q->a, sizeof p->a);
+    if (!c)
+        c = memcmp(p->b, q->b, sizeof p->b);
+    return c ? c : (int)p->group - (int)q->group;
+}
+
+static short parent[MAX_GROUPS];
+static short find(short g)
+{
+    while (parent[g] != g)
+        g = parent[g] = parent[parent[g]];
+    return g;
+}
+
+static void weld(const float p[3], int out[3])
+{
+    for (int k = 0; k < 3; k++)
+        out[k] = (int)lrintf(p[k]);
+}
+
+static void build_pieces(const void* data, unsigned count, const scene_triangle* tris, int tri_count)
+{
+    static unsigned char eligible[MAX_GROUPS];
+    for (unsigned g = 0; g < count; g++) {
+        eligible[g] = (unsigned char)piece_group(data, g);
+        parent[g] = (short)g;
+    }
+    edge_t* edges = (edge_t*)malloc(sizeof(edge_t) * 3 * (size_t)(tri_count > 0 ? tri_count : 1));
+    int n = 0;
+    for (int t = 0; edges && t < tri_count; t++) {
+        const scene_triangle* tri = &tris[t];
+        if (tri->group >= count || !eligible[tri->group])
+            continue;
+        int v[3][3];
+        for (int k = 0; k < 3; k++)
+            weld(tri->vertex[k].position, v[k]);
+        for (int k = 0; k < 3; k++) {
+            const int *p = v[k], *q = v[(k + 1) % 3];
+            int swap = memcmp(p, q, sizeof v[0]) > 0;
+            edge_t* e = &edges[n++];
+            memcpy(e->a, swap ? q : p, sizeof e->a);
+            memcpy(e->b, swap ? p : q, sizeof e->b);
+            e->group = tri->group;
+        }
+    }
+    if (edges)
+        qsort(edges, (size_t)n, sizeof *edges, edge_order);
+    /* Groups sharing an edge with equal masks: one piece. */
+    for (int i = 0; i < n;) {
+        int j = i + 1;
+        while (j < n && !memcmp(edges[j].a, edges[i].a, sizeof edges[i].a) && !memcmp(edges[j].b, edges[i].b, sizeof edges[i].b))
+            j++;
+        for (int x = i; x < j; x++)
+            for (int y = x + 1; y < j; y++) {
+                unsigned gx = edges[x].group, gy = edges[y].group;
+                if (gx != gy && (group_flags(data, gx) & 255) == (group_flags(data, gy) & 255)) {
+                    short rx = find((short)gx), ry = find((short)gy);
+                    if (rx != ry)
+                        parent[rx > ry ? rx : ry] = rx < ry ? rx : ry;
+                }
+            }
+        i = j;
+    }
+    free(edges);
+    /* Number the pieces in order of their first group. */
+    static short number[MAX_GROUPS];
+    for (unsigned g = 0; g < count; g++)
+        number[g] = -1;
+    piece_total = 0;
+    for (unsigned g = 0; g < count; g++) {
+        if (!eligible[g]) {
+            piece_of[g] = -1;
+            continue;
+        }
+        short r = find((short)g);
+        if (number[r] < 0)
+            number[r] = (short)piece_total++;
+        piece_of[g] = number[r];
+    }
+    for (unsigned g = count; g < MAX_GROUPS; g++)
+        piece_of[g] = -1;
+    memset(pieces, 0, sizeof pieces);
+    for (unsigned p = 0; p < piece_total; p++)
+        pieces[p].shown = pieces[p].previous = 1;
+    state_fresh = 1;
+}
+
+/* The pieces of the room block `data` (the captured scene's); 0 when there are none to decide with. */
+static int room_pieces(const void* data, const scene_triangle* tris, int tri_count)
+{
+    unsigned count = *(const unsigned*)data;
+    if (!count || count > MAX_GROUPS)
+        return 0;
+    unsigned sig = block_signature(data, count);
+    int serial = pc_scene_serial();
+    if (data != piece_data || count != piece_count_groups || sig != piece_signature || serial != piece_serial) {
+        piece_data = data;
+        piece_count_groups = count;
+        piece_signature = sig;
+        piece_serial = serial;
+        build_pieces(data, count, tris, tri_count);
+    }
+    return 1;
 }
 
 /* ---- the coarse rasteriser ---- */
@@ -157,16 +288,20 @@ static gvert project(const view_t* v, vec3f p)
     return g;
 }
 
+/* A subject's screen region: a capsule a-b (cells) of radius r, its clearance (r_wide for hysteresis), and of
+ * radius body, its body alone (body_wide), counted for faces nearer than z. */
+typedef struct {
+    float ax, ay, bx, by, r, r_wide, body, body_wide, z;
+} subject_t;
+
 /* What one rasterised triangle does with each covered cell. */
 typedef struct {
-    int pass; /* 0: base depth, 1: a candidate group */
-    int group;
-    /* the focus region (cells): capsule a-b with radius r, focus depth */
-    float ax, ay, bx, by, r, r_wide, focus_z, front_z;
-    int has_target;
-    float tx, ty, tr, tr_wide, target_z;
-    group_state* g;
-    int focus_hit, focus_wide_hit;
+    subject_t subjects[MAX_SUBJECTS];
+    int count;
+    int candidate, masked, play; /* the piece's tests; play: count the play floor it hides */
+    float near_z, mid_x, mid_y; /* gameplay_walls_near; the screen's middle (cells) */
+    piece_state* p;
+    int focus_hit, wide_hit;
 } raster_job;
 
 static float segment_distance(float px, float py, float ax, float ay, float bx, float by)
@@ -180,43 +315,38 @@ static float segment_distance(float px, float py, float ax, float ay, float bx, 
 
 static void cell(raster_job* j, int x, int y, float z)
 {
-    int i = y * GRID_W + x;
-    if (j->pass == 0) {
-        if (z < base_depth[i])
-            base_depth[i] = z;
-        return;
-    }
     float cx = x + 0.5f, cy = y + 0.5f;
-    group_state* g = j->g;
-    /* The focus region, nearer than the focus. */
-    float d = segment_distance(cx, cy, j->ax, j->ay, j->bx, j->by);
-    if (z < j->focus_z) {
-        if (d <= j->r) {
+    /* The play space: floor near Ashley behind this face (each cell once per piece). */
+    int at = y * GRID_W + x;
+    if (j->play && play_z[at] > 0 && z < play_z[at] - 8 && play_stamp[at] != play_token) {
+        play_stamp[at] = play_token;
+        if (j->p->play_cells < 65535)
+            j->p->play_cells++;
+    }
+    for (int s = 0; s < j->count; s++) {
+        const subject_t* f = &j->subjects[s];
+        float d = segment_distance(cx, cy, f->ax, f->ay, f->bx, f->by);
+        /* In the way: a candidate's face nearer than the subject in its region; any wall the mask cuts (one the
+         * angle keeps too) that hides the subject's body. */
+        if (z < f->z && (j->candidate ? d <= f->r : d <= f->body)) {
             j->focus_hit = 1;
-            if (g->focus_cells < 65535)
-                g->focus_cells++;
+            if (j->p->focus_cells < 65535)
+                j->p->focus_cells++;
         }
-        if (d <= j->r_wide)
-            j->focus_wide_hit = 1;
+        if (z < f->z && d <= (j->candidate ? f->r_wide : f->body_wide))
+            j->wide_hit = 1;
+        /* Near the eye, over the subject or the screen's middle (the region's size about it). */
+        if (j->masked && z < j->near_z) {
+            float m = hypotf(cx - j->mid_x, cy - j->mid_y);
+            if (d <= f->r || m <= f->r) {
+                j->focus_hit = 1;
+                if (j->p->near_cells < 65535)
+                    j->p->near_cells++;
+            }
+            if (d <= f->r_wide || m <= f->r_wide)
+                j->wide_hit = 1;
+        }
     }
-    if (j->has_target && z < j->target_z) {
-        float td = hypotf(cx - j->tx, cy - j->ty);
-        if (td <= j->tr)
-            j->focus_hit = 1;
-        if (td <= j->tr_wide)
-            j->focus_wide_hit = 1;
-    }
-    if (stamp[i] == (unsigned short)(j->group + 1))
-        return; /* counted for this group already */
-    stamp[i] = (unsigned short)(j->group + 1);
-    if (g->cells < 65535)
-        g->cells++;
-    if (base_depth[i] >= 1e30f && g->void_cells < 65535)
-        g->void_cells++;
-    /* Seen (in front of the original picture, or over void) well in front
-     * of the focus: between the camera and the play area. */
-    if (z < base_depth[i] - 4 && z < j->front_z && g->cover_cells < 65535)
-        g->cover_cells++;
 }
 
 static void raster_triangle(raster_job* j, gvert a, gvert b, gvert c)
@@ -245,8 +375,7 @@ static void raster_triangle(raster_job* j, gvert a, gvert b, gvert c)
             cell(j, x, y, 1.0f / (w0 * a.iz + w1 * b.iz + w2 * c.iz));
         }
     if (!any) {
-        /* Thinner than a cell (a far beam, a wall seen edge on): its
-         * centre's cell, so it still counts. */
+        /* Thinner than a cell (a far beam, a wall seen edge on): its centre's cell, so it still counts. */
         float cx = (a.gx + b.gx + c.gx) / 3, cy = (a.gy + b.gy + c.gy) / 3;
         int x = (int)floorf(cx), y = (int)floorf(cy);
         if (x >= 0 && y >= 0 && x < GRID_W && y < GRID_H)
@@ -280,23 +409,82 @@ static void raster(raster_job* j, const view_t* v, vec3f p0, vec3f p1, vec3f p2)
         raster_triangle(j, g[0], g[2], g[3]);
 }
 
-/* ---- the frame ---- */
-
-static int state_block(const void* data)
+/* The play space: a floor triangle (view space) rasterised into play_z where its point lies within `radius` of
+ * (fx, fz) across the ground (world). w: the vertices' world positions. */
+static void raster_floor(const view_t* v, const vec3f q[3], const float* w[3], float fx, float fz, float radius)
 {
-    unsigned count = *(const unsigned*)data;
-    if (!count || count > MAX_GROUPS)
+    for (int k = 0; k < 3; k++)
+        if (q[k].z < NEAR_Z)
+            return; /* under the eye: never in view from above */
+    gvert a = project(v, q[0]), b = project(v, q[1]), c = project(v, q[2]);
+    float minx = fminf(a.gx, fminf(b.gx, c.gx)), maxx = fmaxf(a.gx, fmaxf(b.gx, c.gx));
+    float miny = fminf(a.gy, fminf(b.gy, c.gy)), maxy = fmaxf(a.gy, fmaxf(b.gy, c.gy));
+    int x0 = (int)floorf(minx), x1 = (int)ceilf(maxx), y0 = (int)floorf(miny), y1 = (int)ceilf(maxy);
+    if (x1 < 0 || y1 < 0 || x0 >= GRID_W || y0 >= GRID_H)
+        return;
+    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0;
+    x1 = x1 > GRID_W - 1 ? GRID_W - 1 : x1, y1 = y1 > GRID_H - 1 ? GRID_H - 1 : y1;
+    float area = (b.gx - a.gx) * (c.gy - a.gy) - (c.gx - a.gx) * (b.gy - a.gy);
+    if (fabsf(area) < 1e-6f)
+        return;
+    float inv = 1.0f / area, r2 = radius * radius;
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            float px = x + 0.5f, py = y + 0.5f;
+            float w0 = ((b.gx - px) * (c.gy - py) - (c.gx - px) * (b.gy - py)) * inv;
+            float w1 = ((c.gx - px) * (a.gy - py) - (a.gx - px) * (c.gy - py)) * inv;
+            float w2 = 1 - w0 - w1;
+            if (w0 < 0 || w1 < 0 || w2 < 0)
+                continue;
+            /* Perspective-correct: the screen weights over depth. */
+            float p0 = w0 * a.iz, p1 = w1 * b.iz, p2 = w2 * c.iz, sum = p0 + p1 + p2;
+            float wx = (p0 * w[0][0] + p1 * w[1][0] + p2 * w[2][0]) / sum - fx;
+            float wz = (p0 * w[0][2] + p1 * w[1][2] + p2 * w[2][2]) / sum - fz;
+            if (wx * wx + wz * wz > r2)
+                continue;
+            float z = 1.0f / sum;
+            float* d = &play_z[y * GRID_W + x];
+            if (*d <= 0) {
+                play_total++;
+                *d = z;
+            } else if (z < *d)
+                *d = z;
+        }
+}
+
+/* A floor triangle of the play space: a group the mask never cuts (low byte 0xFF), not hidden or black, facing up
+ * (within about 45 degrees). */
+static int floor_triangle(const void* data, unsigned count, const scene_triangle* t)
+{
+    if (t->group >= count || piece_of[t->group] >= 0 || (t->code & 2))
         return 0;
-    unsigned sig = block_signature(data, count);
-    if (data != state_data || count != state_count || sig != state_signature) {
-        state_data = data;
-        state_count = count;
-        state_signature = sig;
-        memset(states, 0, sizeof states);
-        state_fresh = 1;
-    }
+    unsigned flags = group_flags(data, t->group);
+    if ((flags & 255) != 255 || flags & (0x1100 | 0x8000))
+        return 0;
+    if (pc_room_group_black && pc_room_group_black(data, t->group))
+        return 0;
+    const float *a = t->vertex[0].position, *b = t->vertex[1].position, *c = t->vertex[2].position;
+    float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    float l = sqrtf(nx * nx + ny * ny + nz * nz);
+    return l > 0 && fabsf(ny) > 0.7f * l;
+}
+
+/* A polygon of a wall's outside: not a raw texture, every vertex colour channel at most
+ * gameplay_walls_outside_shade (native.geom leaves it out of a wall the mask cuts). */
+static int outside_polygon(const scene_triangle* t)
+{
+    if (t->code & 1)
+        return 0;
+    int shade = pc_gameplay_walls_outside();
+    for (int k = 0; k < 3; k++)
+        for (int c = 0; c < 3; c++)
+            if (t->vertex[k].rgb[c] > shade)
+                return 0;
     return 1;
 }
+
+/* ---- the frame ---- */
 
 static int game_camera(view_t* v)
 {
@@ -308,23 +496,41 @@ static int game_camera(view_t* v)
     }
     v->h = (float)((unsigned)vs_gte_screen_current().h & 0xffff);
     v->hx = v->h * pc_view_k(pc_view_n());
-    /* The grid's origin relative to the projection centre: the game's
-     * frames are 320 x 240 around it (widescreen narrows hx instead). */
+    /* The grid's origin relative to the projection centre: the game's frames are 320 x 240 around it
+     * (widescreen narrows hx instead). */
     v->ox = -160, v->oy = -120;
     return v->h > 0;
 }
 
-int pc_gameplay_walls_frame(const void* data, unsigned facing, unsigned mode)
+/* A subject from its feet and head (world): its capsule on the grid, widened by `radius` world units plus a
+ * body's half width at its depth. 0 when it is at or behind the eye. */
+static int subject_of(const view_t* v, const float feet[3], const float head[3], float radius, subject_t* out)
+{
+    vec3f vf = to_view(v, feet), vh = to_view(v, head);
+    if (vf.z < NEAR_Z || vh.z < NEAR_Z)
+        return 0;
+    gvert gf = project(v, vf), gh = project(v, vh);
+    float z = (vf.z + vh.z) * 0.5f;
+    out->ax = gf.gx, out->ay = gf.gy, out->bx = gh.gx, out->by = gh.gy;
+    out->r = (v->h * (radius + 32) / z) / CELL; /* body half width 32 */
+    out->r_wide = out->r * 1.3f;
+    out->body = (v->h * 32 / z) / CELL;
+    out->body_wide = out->body * 1.3f;
+    out->z = z - 24;
+    return 1;
+}
+
+int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw)
 {
     active_frame = 0;
-    if (!pc_gameplay_walls || !data) {
-        state_fresh = 1; /* off, or the free camera: no fades when smart walls decide again */
+    /* Pieces decide under the game camera in play: the yaw the frame's bits came from (none for the free
+     * camera, a first-person view or an event script). */
+    if (!data || yaw < 0 || pc_gameplay_walls_reference) {
+        state_fresh = 1; /* no fades when pieces decide again */
         return 0;
     }
-    if (!state_block(data))
-        return 0;
     if (pc_battle_event_running && pc_battle_event_running()) {
-        state_fresh = 1; /* the game's own test; no fade when play resumes */
+        state_fresh = 1;
         return 0;
     }
     struct pc_dev_state s;
@@ -338,89 +544,134 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, unsigned mode)
     const scene_triangle* tris = pc_scene_triangle_data(&tri_count);
     if (!tris || !tri_count || !pc_scene_room_data || pc_scene_room_data() != data)
         return 0;
+    if (!room_pieces(data, tris, tri_count))
+        return 0;
     view_t v;
     if (!game_camera(&v))
         return 0;
-    unsigned count = state_count;
+    unsigned count = piece_count_groups;
 
-    /* Which groups the game keeps, which are candidates. */
-    for (unsigned i = 0; i < count; i++) {
-        unsigned flags = *(const unsigned*)((const unsigned char*)data + 4 + i * 0x40);
-        int kept = is_kept(flags, facing, mode);
-        group_state* g = &states[i];
-        /* Not the black shells, and not camera-facing planes (flag 0x400:
-         * not in the captured scene, so never tested). */
-        g->candidate = kept == 0 && !(flags & 0x400) && !(pc_room_group_black && pc_room_group_black(data, i));
-        g->focus_cells = g->cover_cells = g->void_cells = g->cells = 0;
+    /* Which pieces the mask cuts now, and of those which the angle cuts too. */
+    for (unsigned p = 0; p < piece_total; p++) {
+        pieces[p].candidate = pieces[p].masked = 0;
+        pieces[p].focus_cells = pieces[p].near_cells = pieces[p].play_cells = 0;
+    }
+    for (unsigned g = 0; g < count; g++) {
+        if (piece_of[g] < 0)
+            continue;
+        unsigned flags = group_flags(data, g);
+        piece_state* p = &pieces[piece_of[g]];
+        if ((flags ^ 255) & facing & 255) {
+            p->masked = 1;
+            if (pc_gameplay_walls_angle_cuts(flags, yaw, pc_gameplay_walls_angle))
+                p->candidate = 1;
+        }
     }
 
-    /* The focus: Ashley's body (feet to head), in grid cells. */
-    float feet[3] = { (float)s.x, (float)s.y - 8, (float)s.z }, head[3] = { (float)s.x, (float)s.y - 150, (float)s.z };
-    vec3f vf = to_view(&v, feet), vh = to_view(&v, head);
-    if (vf.z < NEAR_Z || vh.z < NEAR_Z)
-        return 0;
+    /* The subjects: Ashley's body (feet to head), the battle camera's target, the enemies near him. */
     raster_job job;
     memset(&job, 0, sizeof job);
-    gvert gf = project(&v, vf), gh = project(&v, vh);
-    float focus_z = (vf.z + vh.z) * 0.5f;
     float radius = pc_gameplay_walls_radius > 0 ? pc_gameplay_walls_radius : 0;
-    job.ax = gf.gx, job.ay = gf.gy, job.bx = gh.gx, job.by = gh.gy;
-    job.r = (v.h * (radius + 32) / focus_z) / CELL; /* body half width 32 */
-    job.r_wide = job.r * 1.3f;
-    job.focus_z = focus_z - 24;
-    job.front_z = focus_z - FRONT_MARGIN;
+    float feet[3] = { (float)s.x, (float)s.y - 8, (float)s.z }, head[3] = { (float)s.x, (float)s.y - 150, (float)s.z };
+    if (!subject_of(&v, feet, head, radius, &job.subjects[0]))
+        return 0;
+    job.count = 1;
     int target[3];
     if (pc_battle_camera_target && pc_battle_camera_target(target)) {
-        float tw[3] = { (float)target[0], (float)target[1], (float)target[2] };
-        vec3f vt = to_view(&v, tw);
-        if (vt.z > NEAR_Z) {
-            gvert gt = project(&v, vt);
-            job.has_target = 1;
-            job.tx = gt.gx, job.ty = gt.gy;
-            job.tr = (v.h * (radius + 32) / vt.z) / CELL;
-            job.tr_wide = job.tr * 1.3f;
-            job.target_z = vt.z - 24;
+        float t[3] = { (float)target[0], (float)target[1], (float)target[2] };
+        if (subject_of(&v, t, t, radius, &job.subjects[job.count]))
+            job.count++;
+    }
+    if (pc_gameplay_walls_see_enemies && pc_occlusion_bodies) {
+        pc_occlusion_body bodies[MAX_SUBJECTS];
+        int n = pc_occlusion_bodies(bodies, MAX_SUBJECTS, 1);
+        for (int i = 0; i < n && job.count < MAX_SUBJECTS; i++) {
+            if (bodies[i].slot == 0)
+                continue; /* Ashley: his own position, this frame's */
+            float f[3] = { bodies[i].center[0], bodies[i].center[1] + bodies[i].height * 0.5f, bodies[i].center[2] };
+            float h[3] = { bodies[i].center[0], bodies[i].center[1] - bodies[i].height * 0.45f, bodies[i].center[2] };
+            if (subject_of(&v, f, h, radius * bodies[i].scale, &job.subjects[job.count]))
+                job.count++;
         }
     }
+    job.near_z = pc_gameplay_walls_near > 0 ? pc_gameplay_walls_near : 0;
+    job.mid_x = 160.0f / CELL, job.mid_y = 120.0f / CELL; /* the projection centre on the grid */
 
-    for (int i = 0; i < GRID_W * GRID_H; i++)
-        base_depth[i] = 1e30f, stamp[i] = 0;
-    for (int pass = 0; pass < 2; pass++) {
-        job.pass = pass;
+    /* The play space: the floor within gameplay_walls_play_radius of Ashley's feet (across the ground, a storey
+     * up or down at most) as the camera sees it, every layer's nearest. */
+    memset(play_z, 0, sizeof play_z);
+    play_total = 0;
+    float play_radius = pc_gameplay_walls_play_radius > 0 ? pc_gameplay_walls_play_radius : 0;
+    if (play_radius > 0)
         for (int t = 0; t < tri_count; t++) {
             const scene_triangle* tri = &tris[t];
-            if (tri->group >= count || (tri->code & 2))
+            if (!floor_triangle(data, count, tri))
                 continue;
-            group_state* g = &states[tri->group];
-            unsigned flags = *(const unsigned*)((const unsigned char*)data + 4 + tri->group * 0x40);
-            if (pass == 0 ? is_kept(flags, facing, mode) != 1 : !g->candidate)
+            float y = (tri->vertex[0].position[1] + tri->vertex[1].position[1] + tri->vertex[2].position[1]) / 3;
+            if (fabsf(y - (float)s.y) > 384)
                 continue;
-            vec3f p[3];
-            for (int k = 0; k < 3; k++)
-                p[k] = to_view(&v, tri->vertex[k].position);
-            const unsigned* poly = (const unsigned*)((const unsigned char*)data + tri->polygon);
-            int twosided = (poly[3] & 0x01000000) != 0;
-            if (!twosided) {
-                /* A front face as the PS1 culls (NCLIP on the projected
-                 * corners): ((b - a) x (c - a)) . a > 0 in view space. */
-                float e1x = p[1].x - p[0].x, e1y = p[1].y - p[0].y, e1z = p[1].z - p[0].z;
-                float e2x = p[2].x - p[0].x, e2y = p[2].y - p[0].y, e2z = p[2].z - p[0].z;
-                float nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
-                if (nx * p[0].x + ny * p[0].y + nz * p[0].z <= 0)
-                    continue;
+            vec3f q[3];
+            const float* w[3];
+            for (int k = 0; k < 3; k++) {
+                w[k] = tri->vertex[k].position;
+                q[k] = to_view(&v, w[k]);
             }
-            job.group = tri->group;
-            job.g = g;
-            job.focus_hit = job.focus_wide_hit = 0;
-            raster(&job, &v, p[0], p[1], p[2]);
-            if (pass == 1) {
-                if (job.focus_hit)
-                    g->seen |= 2; /* occludes now */
-                if (job.focus_wide_hit)
-                    g->seen |= 4; /* near the wide region */
-            }
+            raster_floor(&v, q, w, (float)s.x, (float)s.z, play_radius);
         }
+    int play_on = play_total >= PLAY_MIN_CELLS && pc_gameplay_walls_play_share > 0;
+
+    /* The pieces' faces, piece by piece (a cell of the play space counts once per piece). */
+    static int order[65536], start[MAX_GROUPS + 1];
+    int ordered = tri_count < 65536 ? tri_count : 65536;
+    memset(start, 0, sizeof(int) * (piece_total + 1));
+    for (int t = 0; t < ordered; t++)
+        if (tris[t].group < count && piece_of[tris[t].group] >= 0)
+            start[piece_of[tris[t].group] + 1]++;
+    for (unsigned p = 0; p < piece_total; p++)
+        start[p + 1] += start[p];
+    {
+        static int fill[MAX_GROUPS];
+        memcpy(fill, start, sizeof(int) * piece_total);
+        for (int t = 0; t < ordered; t++)
+            if (tris[t].group < count && piece_of[tris[t].group] >= 0)
+                order[fill[piece_of[tris[t].group]]++] = t;
     }
+    unsigned char hit[MAX_GROUPS];
+    memset(hit, 0, piece_total);
+    for (int k = 0; k < start[piece_total]; k++) {
+        const scene_triangle* tri = &tris[order[k]];
+        if (tri->code & 2)
+            continue;
+        piece_state* p = &pieces[piece_of[tri->group]];
+        if (!p->masked)
+            continue;
+        if (k == start[p - pieces])
+            play_token++; /* a new piece */
+        vec3f q[3];
+        for (int k = 0; k < 3; k++)
+            q[k] = to_view(&v, tri->vertex[k].position);
+        /* Both faces: a wall the mask cuts is drawn with its back faces (RENDER_SEE_SOLID), but never its dark
+         * outside (pc_gameplay_walls_outside). */
+        if (outside_polygon(tri))
+            continue;
+        job.p = p;
+        job.candidate = p->candidate;
+        job.masked = p->masked;
+        job.play = play_on;
+        job.focus_hit = job.wide_hit = 0;
+        raster(&job, &v, q[0], q[1], q[2]);
+        hit[p - pieces] |= (unsigned char)(job.focus_hit | job.wide_hit << 1);
+    }
+    /* Hiding the play space: a piece the mask cuts whose faces, nearer than the floor, cover more than
+     * gameplay_walls_play_share of the play floor in view (clear again below 0.7 of it). */
+    if (play_on)
+        for (unsigned i = 0; i < piece_total; i++) {
+            float share = (float)pieces[i].play_cells / (float)play_total;
+            if (share > pc_gameplay_walls_play_share)
+                hit[i] |= 1;
+            if (share > pc_gameplay_walls_play_share * 0.7f)
+                hit[i] |= 2;
+        }
 
     /* Decisions, hysteresis and fades (gameplay_walls_clear, _fade_in, _fade_out: at least a frame). */
     unsigned short clear_frames = (unsigned short)(pc_gameplay_walls_clear < 1 ? 1
@@ -428,37 +679,46 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, unsigned mode)
                                                                             : pc_gameplay_walls_clear);
     int in_frames = pc_gameplay_walls_fade_in < 1 ? 1 : pc_gameplay_walls_fade_in;
     int out_frames = pc_gameplay_walls_fade_out < 1 ? 1 : pc_gameplay_walls_fade_out;
-    for (unsigned i = 0; i < count; i++) {
-        group_state* g = &states[i];
-        int now = (g->seen & 2) || g->cover_cells >= COVER_CELLS;
-        int near_ = (g->seen & 4) || g->cover_cells >= COVER_CELLS / 2;
-        g->seen = 0;
-        if (!g->candidate) {
-            /* Kept by the game (or never drawn): solid once faded in. */
-            g->occluding = 0;
-            g->clear = clear_frames;
+    for (unsigned i = 0; i < piece_total; i++) {
+        piece_state* p = &pieces[i];
+        int now = p->masked && (hit[i] & 1), near_ = p->masked && (hit[i] & 2);
+        if (!p->masked) {
+            /* The mask keeps it: solid (fading in after a cut). */
+            p->occluding = 0;
+            p->clear = clear_frames;
         } else if (now) {
-            g->occluding = 1;
-            g->clear = 0;
+            p->occluding = 1;
+            p->clear = 0;
         } else if (near_) {
-            g->clear = 0;
-        } else if (g->clear < clear_frames ? ++g->clear >= clear_frames : g->occluding) {
-            g->occluding = 0; /* (or the setting went below its count) */
+            p->clear = 0;
+        } else if (p->clear < clear_frames ? ++p->clear >= clear_frames : p->occluding) {
+            p->occluding = 0; /* (or the setting went below its count) */
         } else if (state_fresh) {
-            g->occluding = 0;
+            p->occluding = 0;
         }
-        float target = g->occluding ? 0.0f : 1.0f;
-        g->previous = g->shown;
+        float goal = p->occluding ? 0.0f : 1.0f;
+        p->previous = p->shown;
         if (state_fresh)
-            g->shown = g->previous = target;
-        else if (g->shown < target)
-            g->shown = fminf(target, g->shown + 1.0f / in_frames);
+            p->shown = p->previous = goal;
+        else if (p->shown < goal)
+            p->shown = fminf(goal, p->shown + 1.0f / in_frames);
         else
-            g->shown = fmaxf(target, g->shown - 1.0f / out_frames);
+            p->shown = fmaxf(goal, p->shown - 1.0f / out_frames);
     }
     state_fresh = 0;
     active_frame = 1;
     return 1;
+}
+
+int pc_gameplay_walls_play_cells(void)
+{
+    return active_frame ? play_total : 0;
+}
+
+int pc_gameplay_walls_outside(void)
+{
+    int v = pc_gameplay_walls_outside_shade;
+    return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
 int pc_gameplay_walls_see_frame(int free_camera, int native)
@@ -468,47 +728,38 @@ int pc_gameplay_walls_see_frame(int free_camera, int native)
     return see_frame;
 }
 
-/* Group `index` the current frame tests: whether to draw it (1) and how
- * (cut: share of its pixels left out now and in the frame before; see:
- * drawn only as a see-through wall, cut then the region's strength).
- * Groups the game's own test keeps always draw, fading in after a smart
- * hide. */
-int pc_gameplay_walls_group(unsigned index, int kept, float* cut, float* cut_previous, int* see)
+int pc_gameplay_walls_group(unsigned index, int game_kept, float* cut, float* cut_previous, int* see)
 {
     *cut = *cut_previous = 0;
     *see = 0;
-    if (!active_frame || index >= state_count)
-        return kept;
-    const group_state* g = &states[index];
-    if (kept) {
-        /* Kept by the game: solid, or fading in after a smart hide. */
-        *cut = 1 - g->shown;
-        *cut_previous = 1 - g->previous;
+    if (!active_frame || index >= piece_count_groups || piece_of[index] < 0)
+        return -1;
+    const piece_state* p = &pieces[piece_of[index]];
+    if (p->shown >= 1 && p->previous >= 1) {
+        /* Out of the way: whole and solid; where the mask cuts it, its back see-through (its outside never). */
+        *see = !game_kept && see_frame ? 2 : 0;
         return 1;
     }
-    if (!g->candidate)
-        return 0;
-    if (see_frame && (g->shown < 1 || g->previous < 1)) {
-        *see = 1; /* RENDER_SEE_BOTH */
-        *cut = 1 - g->shown;
-        *cut_previous = 1 - g->previous;
+    *cut = 1 - p->shown;
+    *cut_previous = 1 - p->previous;
+    if (see_frame) {
+        *see = 1; /* RENDER_SEE_BOTH: the region's strength following the fade */
         return 1;
     }
-    if (g->shown <= 0 && g->previous <= 0)
-        return 0;
-    *cut = 1 - g->shown;
-    *cut_previous = 1 - g->previous;
-    return 1;
+    return !(p->shown <= 0 && p->previous <= 0);
 }
 
-int pc_gameplay_walls_info(unsigned index, float* shown, int* occluding, int counts[4])
+int pc_gameplay_walls_info(unsigned index, int* piece, float* shown, int* state, int cells[3])
 {
-    if (!pc_gameplay_walls || index >= state_count || !state_data)
+    if (index >= piece_count_groups || !piece_data || piece_data != (pc_scene_room_data ? pc_scene_room_data() : NULL))
         return 0;
-    const group_state* g = &states[index];
-    *shown = g->shown;
-    *occluding = g->occluding;
-    counts[0] = g->focus_cells, counts[1] = g->cover_cells, counts[2] = g->void_cells, counts[3] = g->cells;
+    *piece = piece_of[index];
+    if (*piece < 0)
+        return active_frame ? 1 : 2;
+    const piece_state* p = &pieces[*piece];
+    *shown = p->shown;
+    *state = (p->candidate ? 1 : 0) | (p->masked ? 2 : 0) | (p->occluding ? 4 : 0);
+    cells[0] = p->focus_cells, cells[1] = p->near_cells, cells[2] = p->play_cells;
     return active_frame ? 1 : 2;
 }
 
@@ -542,7 +793,7 @@ int pc_gameplay_walls_yaw(unsigned facing)
     if (view_yaw < 0 || facing >> 16 || (facing & 255) != view_bits)
         return -1;
     if (pc_battle_event_running && pc_battle_event_running())
-        return -1; /* cutscenes keep the game's mask (their shots are framed for it), as with smart walls */
+        return -1; /* cutscenes keep the game's mask (their shots are framed for it) */
     return view_yaw;
 }
 

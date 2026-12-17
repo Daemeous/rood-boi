@@ -31,7 +31,7 @@ layout(std140, binding = 0) uniform Draw {
     // space with the rows' scales divided out (xyz), radius (w; 0: off)
     vec4 cut_focus;
     vec4 cut_scale; // 240: 1 / the view rows' scales (xyz); share of a cut surface's pixels kept (w; 1 none cut)
-    vec4 instance_cut; // 256: render_instance.cut: share of the instance's pixels left out (x; see-through walls: the region's strength)
+    vec4 instance_cut; // 256: render_instance.cut: share of the instance's pixels left out (x; see-through walls: the region's strength, y the whole piece's opacity at full strength)
     vec2 room_slack; // 272: surface_test 4: relative, absolute (GTE units)
     int room_order; // 280: a room list's ordered pass: depth is the PS1 draw order key
     int layer_slack; // 284: objects, other room blocks: tested room_slack nearer (1), and written so into the surfaces (2)

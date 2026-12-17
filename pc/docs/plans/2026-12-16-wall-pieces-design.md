@@ -8,7 +8,8 @@ Two things are wrong today, and both show in the save room of zone 48, room 4:
 The owner wants walls to behave by four rules.
 
 ## Rules (owner-approved 2026-12-16)
-1. **Only cut what's in the way.** A wall is a candidate only if it blocks the line from the camera to Ashley (or to enemies, as see-through already handles), or sits close to that line. A wall off to the side stays, whatever the camera angle.
+1. **Only cut what's in the way.** A wall is in the way if it blocks the line from the camera to Ashley (or to enemies, as see-through already handles), or sits close to that line, or hides the play space around him: the floor within a tunable radius of Ashley, by more than a tunable share of it in view. A wall off to the side that hides none of that stays, whatever the camera angle.
+   - Revised 2026-12-17 after the owner's play in zone 48 room 4: near blocks framing the view hid half the room around Ashley without covering his body, so the first wording kept them.
 2. **Cut whole pieces, never parts of them.** Everything attached to a cut wall goes with it: ledges, frames, trims, the wall's top. Nothing floats. Pieces come from connectivity: triangles that share edges belong to one piece.
 3. **Never show the black void.** A cut that would open the room onto its exterior is not made. Fade the piece instead (the soft see-through window), or draw its back faces. Never draw the black shell.
 4. **The angle is a strength setting, not the trigger.** `gameplay_walls_angle` sets how eagerly a piece that is in the way gets cut.
@@ -21,6 +22,7 @@ The owner wants walls to behave by four rules.
 - **Cut only what's in the way.** A candidate is cut or see-through only if a triangle of it lies in the region between the camera and Ashley (or an enemy) and is nearer than him. Otherwise it stays solid.
   - Keep hysteresis and fades per piece.
   - Drop the cover-cell rule.
+- **The play space.** The floor within `gameplay_walls_play_radius` (768) of Ashley's feet is rasterised with its depth. Any piece the mask cuts whose faces lie nearer than that floor over more than `gameplay_walls_play_share` (0.04) of it is in the way too, clear again below 0.7 of that share.
 - **Never show the exterior.** Black shells and colour-0 polygons are never drawn. When the eye is outside a kept piece's outward plane, show the piece see-through or by its back faces (`RENDER_SEE_BACK`), never as a black slab.
 
 - **Zoom.** The test uses the camera's actual position and zoom, so moving in brings near pieces into the camera-to-Ashley region. The owner found angle 20 good except for this case: zoomed in, a wall top or beam close to the camera fills the foreground as a dark blurred bar.
@@ -28,6 +30,8 @@ The owner wants walls to behave by four rules.
   - This applies even when the angle setting alone would keep them.
 
 The two cut styles remain options, each tunable: a hard cut, or the soft see-through window (radius, softness, opacity, dither).
+
+**Fading (owner, 2026-12-17).** The owner wants something between the game's angle culling and a noisy hole around the character: walls that fade. With `gameplay_walls_see_through` (what `gameplay_walls smart` now migrates to) a piece in the way is not cut: the whole piece fades over time to `gameplay_walls_see_whole` (0.35) and a soft-edged window around Ashley takes it further, to `gameplay_walls_see_opacity`. No dither by default. The room shows through a faded wall, so a near block no longer opens onto the black outside. The vanilla default stays the game's cut.
 
 ## Replacing smart walls
 Smart walls goes, and the setting migrates to the new behaviour. Its code is culled, not kept beside the new path.

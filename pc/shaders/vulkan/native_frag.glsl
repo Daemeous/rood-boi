@@ -130,7 +130,8 @@ float occl_falloff(int i) {
 // See-through cut walls (render.c walls_params): each subject's region is a cone from the eye around the capsule from
 // its feet to its head (radius see_a.w at the subject: constant on the screen), for wall fragments in front of the
 // subject's body; the wall keeps see_params.x of its opacity in the middle, all of it beyond the edge
-// (see_params.y of the radius), times the instance's strength (instance_cut.x).
+// (see_params.y of the radius), times the instance's strength (instance_cut.x). The whole piece fades too, to
+// instance_cut.y at full strength (gameplay_walls_see_whole; 1 the window alone).
 float walls_alpha() {
     float f = 0.0;
     for (int i = 0; i < 4; i++) {
@@ -145,7 +146,9 @@ float walls_alpha() {
         float r = length(q - pa - d * t) / max(u.see_a[i].w, 1.0);
         f = max(f, (1.0 - smoothstep(1.0 - u.see_params.y, 1.0, r)) * front);
     }
-    return 1.0 - clamp(f * u.instance_cut.x, 0.0, 1.0) * (1.0 - u.see_params.x);
+    float s = clamp(u.instance_cut.x, 0.0, 1.0);
+    float window = 1.0 - clamp(f * s, 0.0, 1.0) * (1.0 - u.see_params.x);
+    return min(window, 1.0 - s * (1.0 - clamp(u.instance_cut.y, 0.0, 1.0)));
 }
 // The see-through walls' dither (fixed to the screen): 8 x 8 Bayer or interleaved gradient noise in cells of
 // see_params.z pixels.

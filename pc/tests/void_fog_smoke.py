@@ -43,8 +43,6 @@ shows the most void. At that pose:
 - a dark surface inside the room classed as void (haze_void_level 32) keeps
   the fog in front of it (its ray's reach crosses the room): no cut-out;
 - the floor grid: the cell under Ashley has a floor (floor_grid.occupied 1);
-- gameplay_walls smart: walls the mask cuts that stand clear are drawn
-  again and what void is left is still clean;
 - fog volumes keep to the room's interior ("Confine to room", on by
   default): one at Ashley draws; Fit to floor area (environment
   {fit_volume}) and the Library's fog drop (editor_library {action: floor})
@@ -193,7 +191,8 @@ def main():
         return r["facing"], r["groups"]
 
     try:
-        game.call("graphics", gameplay_walls="original")
+        # the game's own cutaway throughout (no wall pieces): the void it leaves, which the masks below are made from
+        game.call("graphics", gameplay_walls_reference=True)
         reply = game.call("room_goto", zone=ROOM[0], room=ROOM[1], cell=CELL, enemies=False, scripts=False)
         if not reply.get("ok"):
             print(f"(cell {CELL} refused: {reply.get('message')}; the room's own door)", flush=True)
@@ -340,23 +339,6 @@ def main():
                                f"{newly.mean() * 100:.1f} % of the view)")
         else:
             print(f"(no dark surface inside the room at this pose: {int(newly.sum())} pixels)")
-
-        # ---- gameplay_walls smart: an alternative look ----
-        game.call("graphics", gameplay_walls="smart")
-        game.run(120)
-        facing, gs = groups()
-        cut = [i for i, g in enumerate(gs) if kept(g["flags"], facing) is False]
-        back = [i for i in cut if gs[i]["drawn"] == 1]
-        smart_void = void_mask("smart")
-        check(back and smart_void.mean() <= void.mean() + 0.005,
-              f"smart walls draw cut walls again {back} (void {smart_void.mean() * 100:.1f} % vs "
-              f"{void.mean() * 100:.1f} %)")
-        _, glow_smart, b_smart = atmosphere("smart", density)
-        vg = smart_void & (b_smart <= 12)
-        check(vg.sum() == 0 or float(glow_smart[vg].mean()) < 1.0,
-              f"what void is left stays clean ({glow_smart[vg].mean() if vg.sum() else 0:.2f})")
-        game.call("graphics", gameplay_walls="original")
-        game.run(60)
 
         # ---- fog volumes: kept to the room's interior ("Confine to room", on by default) ----
         game.call("environment", remove_fog=True, haze={"density": 0})

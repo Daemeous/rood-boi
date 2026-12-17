@@ -966,7 +966,6 @@ void build()
         [](const Row&) { pc_bindings_reset(); }));
 
     // Gameplay
-    static const char* const walls[] = {"Original", "Smart"};
     static const char* const map[] = {"Frame", "Simple", "Off"};
     std::vector<Row>& p = homes[HOME_GAMEPLAY];
     p.push_back(toggle("qol_weapon_slots", "Weapon quick slots",
@@ -1026,15 +1025,16 @@ void build()
     // the Travel button and its prompt work whatever that setting says)
     p.push_back(toggle("qol_fast_travel_prompt", "Travel prompt",
         "Show the Travel button on a Circle of Magic when you can travel.", &pc_qol_fast_travel_prompt));
-    p.push_back(choice("gameplay_walls", "Cutaway walls",
-        "Smart: walls facing the camera stay unless they hide Ashley. Original: the PS1's (best with See-through walls).", &pc_gameplay_walls, walls,
-        2)
-                    .grey(need_hw));
     p.push_back(fslider("gameplay_walls_angle", "Cutaway angle",
-        "How near head-on the camera must look at a wall before it is cut away. 45 is the original; smaller keeps "
-        "walls until you look nearer straight at them; 0 never cuts.",
+        "How eagerly walls in the way between the camera and Ashley are cut, always whole. 45 is the original's "
+        "angle; smaller keeps a wall near him until you look nearer straight at it; at 0 only walls hiding him go.",
         &pc_gameplay_walls_angle, 0, 45, 1, "%.0f deg")
-                    .grey([](const Row&) -> const char* { return pc_gameplay_walls ? "Needs Original cutaway walls" : nullptr; }));
+                    .grey(need_hw));
+    p.push_back(fslider("gameplay_walls_near", "Cut near the camera",
+        "Zoomed in, a wall top or beam this near the camera is cut while it covers Ashley or the middle of the "
+        "screen, whatever the angle. 0 is off.",
+        &pc_gameplay_walls_near, 0, 1000, 20, "%.0f")
+                    .grey(need_hw));
     // See-through cut walls (gameplay_walls.h): Vulkan only; their numbers grey out while the switch is off.
     static const auto need_see = [](const Row& r) -> const char* {
         if (const char* why = need_hw(r))
@@ -1044,8 +1044,8 @@ void build()
         return pc_gameplay_walls_see_through ? nullptr : "Needs See-through cut walls";
     };
     p.push_back(toggle("gameplay_walls_see_through", "See-through cut walls",
-        "Walls the game cuts away stay, solid except for a soft window around Ashley (and the enemies near him in "
-        "battle) where you see through them. Never their black outside. Off: the original cut.",
+        "Walls in the way stay, solid except for a soft window around Ashley (and the enemies near him in "
+        "battle) where you see through them. Never their black outside. Off: they are cut away.",
         &pc_gameplay_walls_see_through)
                     .grey([](const Row& r) -> const char* {
                         if (const char* why = need_hw(r))

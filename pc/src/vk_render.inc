@@ -476,6 +476,11 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     u->instance_blend[0] = in->blend != 0;
     u->instance_blend[1] = in->blend ? ((in->blend - 1) & 3) << 5 : 0;
     u->instance_cut[0] = instance_cut(in, target->t);
+    /* See-through walls: the opacity the whole piece fades to (gameplay_walls_see_whole; 1 the window alone). */
+    u->instance_cut[1] = !list->rules.see_through ? 1.0f
+        : pc_gameplay_walls_see_whole < 0                     ? 0.0f
+        : pc_gameplay_walls_see_whole > 1                     ? 1.0f
+                                                              : pc_gameplay_walls_see_whole;
     u->see[3] = in->see_faces;
     occlusion_instance(list, in, u->painter || u->occl_soft[0], u->occl_instance, u->occl_tint);
     mesh_vertex* morphed = morph_vertices(in, mesh, target);
@@ -1009,7 +1014,7 @@ static int vk_draw_list(uint32_t id, const render_target* target)
         }
         if (list->rules.objects && target->surface_before && s.ubo.occl_style[0] > 0.5f && s.ubo.occl_params[2] > 0)
             vk_draw_soft(&s, list, target, cam, set, &interpolated);
-        if (list->rules.see_through && walls.count)
+        if (list->rules.see_through && (walls.count || pc_gameplay_walls_see_whole < 1))
             vk_draw_walls_region(&s, list, target, cam, set, &interpolated);
     }
     if (target->count_stats) {

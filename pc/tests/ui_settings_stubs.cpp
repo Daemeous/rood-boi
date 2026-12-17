@@ -46,11 +46,11 @@ int pc_lighting_preset = PC_PRESET_HIGH, pc_gi_method = PC_GI_PROBES, pc_shadow_
 int pc_ui_text, pc_ui_upscale, pc_ui_subpixel, pc_ui_lines = 1, pc_ui_outline_boost, pc_ui_bubbles;
 int pc_button_prompts, pc_button_prompts_style;
 float pc_button_prompts_scale = 0.7f;
-int pc_gameplay_walls, pc_gameplay_walls_see_through, pc_gameplay_walls_see_style, pc_gameplay_walls_see_dither_noise,
+int pc_gameplay_walls_see_through, pc_gameplay_walls_see_style, pc_gameplay_walls_see_dither_noise,
     pc_gameplay_walls_see_enemies = 1;
 float pc_gameplay_walls_see_radius = 150, pc_gameplay_walls_see_softness = 0.5f, pc_gameplay_walls_see_opacity = 0.2f,
       pc_gameplay_walls_see_dither_scale = 1;
-float pc_gameplay_walls_angle = 45;
+float pc_gameplay_walls_angle = 45, pc_gameplay_walls_near = 600;
 int pc_occlusion = 1;
 float pc_occlusion_visibility = 0.35f, pc_occlusion_radius = 96, pc_occlusion_softness = 0.45f;
 int pc_occlusion_style = 0, pc_occlusion_dither_animate = 0;

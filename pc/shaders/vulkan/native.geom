@@ -246,13 +246,21 @@ void main() {
             halved = 1u;
         }
     } else {
+        // A wall the game's mask cuts, drawn all the same (RENDER_SEE_SOLID) or see-through: its black outside (not a raw
+        // texture, every vertex colour at most the shade in see.w's bits 8-15, gameplay_walls_outside_shade) is never
+        // drawn; drawn solid, its back faces are (its inside, where the outside faced the camera).
+        if (u.see.w != 0 && (code & 1u) == 0u) {
+            vec3 m = max(max(col[0], col[1]), max(col[2], quad ? col[3] : col[2]));
+            if (max(max(m.r, m.g), m.b) <= float(uint(u.see.w) >> 8)) return;
+        }
+        if ((u.see.w & 255) == 3) twosided = true;
         float a0 = facing(0, 1, 2, zmin);
         float a1 = !quad ? a0 : facing(3, 2, 1, zmin);
         // See-through cut walls: a wall the game cuts shows both faces (its inside is a back face from out here); of one
         // the cutaway angle keeps only the back faces (the room list drew the rest).
         if (u.see.x != 0) {
             bool front = a0 > 0.0 || (quad && a1 > 0.0);
-            if (u.see.w == 2 && (front || twosided)) return;
+            if ((u.see.w & 255) == 2 && (front || twosided)) return;
             twosided = true;
         }
         // (Smooth: a polygon that faces the camera at the positions it is drawn at stays, so the sliver the PS1's whole-pixel NCLIP of 0 keeps
