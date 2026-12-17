@@ -7,12 +7,11 @@ typedef struct {
     int bone; /* the head */
     float origin[3], scale[3], turn[2]; /* the unit hat in the head bone's space: its middle, its size (up, back, side) and the cosine and sine of the turn from the bone's x to the head's up */
 } pc_santa_hat;
-enum { PC_SANTA_HAT_PARTS = 4, PC_SANTA_HAT_POLYGONS = 96 };
+enum { PC_SANTA_HAT_PARTS = 2, PC_SANTA_HAT_POLYGONS = 256 };
 /* A part of one colour. */
 typedef struct {
     render_mesh mesh;
     int polygons;
-    unsigned char colour[3]; /* under a tint of 128 */
     float corner[PC_SANTA_HAT_POLYGONS][4][3]; /* in the hat's space: what the draw order is made from */
 } pc_santa_hat_part;
 

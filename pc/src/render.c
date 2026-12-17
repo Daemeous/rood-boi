@@ -2175,7 +2175,12 @@ static int emit_triangles(uint32_t id, int translucent, int (*keep)(void*, uint3
                     int v = corners[t][c];
                     memcpy(tri + c * 3, world[v], sizeof world[v]);
                     for (int k = 0; k < 3; k++)
-                        rgb[c * 3 + k] = in->override & RENDER_OVERRIDE_COLOR ? in->color[k] : poly->rgb[v][k];
+                        {
+                            int own = poly->rgb[v][k] * in->color[k] >> 7;
+                            rgb[c * 3 + k] = in->override & RENDER_OVERRIDE_COLOR ? in->color[k]
+                                : in->override & RENDER_OVERRIDE_TINT             ? (uint8_t)(own > 255 ? 255 : own)
+                                                                                  : poly->rgb[v][k];
+                        }
                     uv[c * 2] = poly->uv[v][0], uv[c * 2 + 1] = poly->uv[v][1];
                 }
                 emit(context, tri, rgb, uv, code, tpage, clut);
@@ -2910,7 +2915,8 @@ static const char* geometry_source =
     "    triangle(a, b, c);\n"
     "}\n"
     "void objects_main(uint flags, bool quad, bool twosided) {\n"
-    "    if (override_color.w != 0) for (int i = 0; i < 4; i++) col[i] = vec3(override_color.rgb);\n"
+    "    if (override_color.w == 1) for (int i = 0; i < 4; i++) col[i] = vec3(override_color.rgb);\n"
+    "    if (override_color.w == 2) for (int i = 0; i < 4; i++) col[i] = min(col[i] * vec3(override_color.rgb) / 128.0, vec3(255.0));\n"
     "    float zmin = min(min(p[0].z, p[1].z), min(p[2].z, quad ? p[3].z : p[2].z));\n"
     "    for (int i = 0; i < 4; i++) s[i] = zmin > 0.0 ? floor(screen(p[i])) : vec2(0.0);\n"
     /* Normal: Newell's over the unrounded view positions (0, 1, 3, 2). */
@@ -3607,7 +3613,7 @@ static mesh_slot* use_instance(const draw_list* list, const list_instance* in, c
     upload_palette(cam, palette, in->bones, !list->rules.objects);
     gl_Uniform4i(u_rules, list->rules.near_bucket, list->rules.far_bucket, list->rules.lod_bucket, in->bias);
     gl_Uniform2i(u_split, list->rules.subdivision, in->subdivision_level);
-    gl_Uniform4i(u_override_color, in->color[0], in->color[1], in->color[2], in->override & RENDER_OVERRIDE_COLOR ? 1 : 0);
+    gl_Uniform4i(u_override_color, in->color[0], in->color[1], in->color[2], in->override & RENDER_OVERRIDE_COLOR ? 1 : in->override & RENDER_OVERRIDE_TINT ? 2 : 0);
     gl_Uniform4i(u_override_texture, in->tpage, in->clut, in->override & RENDER_OVERRIDE_TEXTURE ? 1 : 0, 0);
     gl_Uniform2i(u_instance_blend, in->blend != 0, in->blend ? ((in->blend - 1) & 3) << 5 : 0);
     gl_Uniform4f(u_instance_cut, instance_cut(in, target->t), 0, 0, 0);
