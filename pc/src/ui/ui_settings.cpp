@@ -47,6 +47,7 @@ extern float pc_emissive;        /* emissive.cpp: glowing surfaces' strength, 0 
 extern int pc_dust;              /* particles.cpp: dust motes, 0 off, 1 low, 2 high */
 extern int pc_lights_enabled;    /* lights.cpp: dynamic lights (lighting key dynamic_lights) */
 extern int pc_qol_weapon_slots;  /* project_settings.cpp; weapon_slots.c */
+extern int pc_santa_hats; /* project_settings.cpp; santa_hat.c */
 extern int pc_qol_skip_charging, pc_qol_skip_charging_who; /* project_settings.cpp; charge_skip.c */
 extern float pc_qol_skip_charging_name;                     /* project_settings.cpp; charge_skip.inc */
 extern float pc_qol_skip_charging_hold_mine, pc_qol_skip_charging_hold_enemy; /* project_settings.cpp; charge_skip.inc */
@@ -927,6 +928,8 @@ void build()
     p.push_back(toggle("qol_weapon_slots", "Weapon quick slots",
         "Hold L2 + R2 to swap among 8 weapon slots. Stored like the QoL mod, so saves stay compatible.",
         &pc_qol_weapon_slots));
+    p.push_back(toggle("santa_hats", "Santa hats",
+        "A santa hat on Ashley, his company and every enemy with a head to put one on. Looks only.", &pc_santa_hats));
     static const char* const charging[] = {"Off", "Skip"};
     p.push_back(choice("qol_skip_charging", "Battle charging",
         "Skip the hold of spells, items and Break Arts: the camera still moves to the caster and the name shows, then "
