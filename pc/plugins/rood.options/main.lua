@@ -15,7 +15,7 @@ M.pages = {
   { id = "gameplay", title = "Gameplay", help = "Quality-of-life options and the game's own options.",
     rows = {
       "qol_weapon_slots",
-      "qol_skip_charging", "qol_skip_charging_who", "qol_skip_charging_name",
+      "santa_hats", "qol_skip_charging", "qol_skip_charging_who", "qol_skip_charging_name",
       "qol_skip_charging_hold_mine", "qol_skip_charging_hold_enemy",
       "qol_fast_travel", "qol_fast_travel_cost", "qol_fast_travel_flat", "qol_fast_travel_scale",
       "qol_fast_travel_prompt",
