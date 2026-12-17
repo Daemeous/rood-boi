@@ -389,9 +389,9 @@ between. Dumping the room's groups (RPC `room_groups`, `scene_dump`) shows what 
   that are not a simple box a wall can be cut while it stands beside Ashley, and he then walks into a wall that
   is not drawn. The original does the same. RPC `room_groups` reports the mask the latest frame tested
   (`facing`) and which groups it drew (`drawn`); `pc/tests/facing_cutaway_smoke.py` checks it at all eight yaws.
-  As an option, `gameplay_walls smart` draws such walls while they stand clear of the view ("Smart walls");
-  `gameplay_walls_angle` narrows the original's cut ("Cutaway angle"); `gameplay_walls_see_through` draws the
-  cut walls see-through around Ashley instead of leaving them out ("See-through cut walls").
+  In play the port cuts only what is in the way, as whole pieces ("Wall pieces"); `gameplay_walls_angle` narrows
+  which walls may be cut ("Cutaway angle"); `gameplay_walls_see_through` draws the walls in the way see-through
+  around Ashley instead of leaving them out ("See-through cut walls").
 
 While the free camera flies (gameplay never), these switches (in the editor toolbar "See into rooms", the
 settings file and RPC `graphics`), each on by default:
@@ -469,19 +469,22 @@ to the turn), with `u = (0x900 - yaw) & 0xFFF`, the bits are the sectors (512 un
 `u` and `u + 0xC0`, so a run of k cut sectors starting at sector a is cut for u in `[512a - 192, 512(a + k) + 192)`:
 an arc about its middle `c = 256(2a + k)` (the camera looking at the wall head-on) of half-width `h = 256k + 192`
 (a one-sector wall: 39.4 degrees each side). `gameplay_walls_angle` N (degrees, 0 to 45; settings key, RPC
-`graphics`, Option page Gameplay "Cutaway angle" beside Cutaway walls, dev tools beside Cutaway walls; default 45)
+`graphics`, Option page Gameplay "Cutaway angle", dev tools Graphics; default 45)
 narrows each arc about its middle to `[c - hN/45, c + hN/45)`: at 45 that is the game's arc with the same half-open
-ends, so the groups drawn are the mask's exactly; smaller N keeps a wall until the camera looks nearer straight at
-it (a one-sector wall at 15: cut within 13 degrees of head-on); 0 never cuts. Groups the mask cuts from every
+ends; smaller N keeps a wall until the camera looks nearer straight at it (a one-sector wall at 15: cut within 13
+degrees of head-on); 0 cuts none this way. The groups so cut are the candidates wall pieces cut while they are in
+the way ("Wall pieces"); the others the mask cuts go only while they hide Ashley. Groups the mask cuts from every
 direction (low byte 0) stay cut. The facing is taken from the mask bits, not the geometry.
 
 `vs_field_drawRoomScene` (`scene_submit.zig`) hands the yaw it made the frame's bits from
 (`pc_gameplay_walls_view_yaw`, after the save picture's camera and any other change to the view's yaw), and
 `vs_render_drawRoomGeometry` narrows only while the facing word still holds that yaw's bits
-(`pc_gameplay_walls_yaw`): never the editor's free camera, a first-person view, an event script (cutscenes keep the
-game's mask, their shots are framed for it) or smart walls (which decide on their own). A wall's cut still changes at once, as the game's does, only at another yaw. RPC `room_groups` reports the
-`yaw`. Test: `pc/tests/facing_cutaway_smoke.py` (at 45 the mask's groups at all eight yaws; at 30, 15 and 0 exactly
-the model's, also while turning).
+(`pc_gameplay_walls_yaw`): never the editor's free camera, a first-person view or an event script (cutscenes keep the
+game's mask, their shots are framed for it). The angle names the candidates wall pieces may cut; a black shell is
+never kept by it. RPC `room_groups` reports the
+`yaw`. Test: `pc/tests/facing_cutaway_smoke.py` (with RPC `graphics` `gameplay_walls_reference`, the mask and the
+angle without pieces: at 45 the mask's groups at all eight yaws; at 30, 15 and 0 exactly the model's, also while
+turning).
 
 ### See-through cut walls (`gameplay_walls_see_through`)
 
@@ -498,9 +501,10 @@ instead of leaving them out:
   faces: from out here its inside is a back face). A group the mask cuts but the angle keeps is drawn in the room
   as before and goes into the see-through list for its back faces only (`RENDER_SEE_BACK`): where its black side
   faced the camera its inside shows instead. The black shells of every group the mask cuts are left out, and in
-  the see-through list a polygon untextured or unlit with every vertex colour 0 is never drawn. With smart walls
-  the groups in the way are see-through instead of left out, the region's strength following their fade
-  (`render_instance.cut`). RPC `room_groups` reports `see` (1 both faces, 2 back faces) per group; `drawn` stays
+  the see-through list a wall's dark outside (vertex colours at most `gameplay_walls_outside_shade`, "Wall
+  pieces") is never drawn. Under wall pieces the pieces in the way are see-through instead of left out, the
+  region's strength following their fade (`render_instance.cut`), and a piece out of the way that the mask cuts
+  goes in for its back faces. RPC `room_groups` reports `see` (1 both faces, 2 back faces) per group; `drawn` stays
   the room list's.
 - **The list** (`render_rules.see_through`: a layered list made with the room list's camera and rules, its own
   animated materials and the room's tint) is linked at bucket 0 of the room's ordering table, so it is drawn after
@@ -534,35 +538,62 @@ This replaced the smart walls' ghosts (`gameplay_walls_ghost`: a dithered ghost 
 whose overlaps and edges stacked into a hatched wireframe): a settings file's `gameplay_walls_ghost 1` reads as
 the switch on and `gameplay_walls_opacity` as `gameplay_walls_see_opacity`.
 
-Test: `pc/tests/see_through_walls_smoke.py` (the default byte-identical to main's picture with `--baseline`; no
-black where a cut wall was; the window around Ashley before and after he walks; the angle's black slab gone).
+Test: `pc/tests/see_through_walls_smoke.py` (no black where a cut wall was; the window around Ashley before and
+after he walks; no black slab at angle 15 at any yaw).
 
-### Smart walls (`gameplay_walls`)
+### Wall pieces
 
-The original's cut is per orientation, so in L- and cross-shaped rooms it removes walls that block nothing.
-`gameplay_walls smart` (settings key, RPC `graphics`, Graphics > Cutaway walls; default `original`) keeps the
-game's mask for the groups it keeps and decides again for the groups it cuts (`gameplay_walls.c`, called from
-`vs_render_drawRoomGeometry` for the current room under the game camera):
+The original's cut is per orientation, so in L- and cross-shaped rooms it removes walls that block nothing and opens
+the room onto the black outside. In play (`gameplay_walls.c`, called from `vs_render_drawRoomGeometry` for the
+current room under the game camera) a wall is cut only while it is in the way, and always whole:
 
-- Each frame the room's triangles (the captured scene, world space) are rasterised on the CPU into an 80 x 60
-  depth grid over the 320 x 240 screen, as the game camera sees them: opaque, front faces as the PS1 culls
-  them (and two-sided polygons). The groups the mask keeps make the base picture; each cut group (not a black
-  shell, not a camera-facing plane, not hidden by the room's flags) is then tested against it.
-- A cut group is in the way when a front face of it lies, nearer than Ashley, in his screen region: a capsule
-  from his feet to his head widened by `gameplay_walls_radius` (64) plus his half width; in battle with a
-  target chosen a disc around it too. It is also in the way when 6 or more of its cells are seen more than 96
-  units nearer than Ashley: in front of the play area.
-- Hysteresis: in the way from the first frame, clear again after 10 frames (`gameplay_walls_clear`) outside a
-  region 1.3 times as wide. The drawn share fades out over 4 game frames (`gameplay_walls_fade_out`) and in
-  over 7 (`gameplay_walls_fade_in`) as an ordered dither (`render_instance.cut`, with `cut_previous` blended by
-  frame interpolation).
-- In the way: left out, or with `gameplay_walls_see_through` drawn see-through ("See-through cut walls").
-- Black shells always stay hidden. While an event script runs and while the editor's free camera flies the mask
-  decides alone.
-- The ray-traced scene, probes and shadows are unchanged (they always held every group).
+- **Pieces**, once per room (rebuilt when the room block or its capture changes): the captured scene's triangles
+  (world space, on the room's integer vertices: welded exactly) give each group's edges. Groups the mask can cut
+  (low byte not 0xFF, the floors, nor 0, cut from every direction; not black shells, the alternate set 0x8000,
+  camera-facing planes 0x400 or hidden by the room's flags 0x1100) that share an edge join one piece (union-find)
+  when their masks are equal. A ledge, window frame, trim or wall top is built with its wall's mask and goes with
+  it; two walls that meet at a corner face different ways, so the game gave them different masks and they stay
+  apart. In zone 48 room 4 that gives 9 pieces of 2 to 13 groups (17 / 18 and 22 / 23 / 24, the window ledges
+  and their walls, together).
+- **Candidates**: the pieces the mask cuts this frame and the cutaway angle cuts too ("Cutaway angle").
+- **In the way**: the faces a piece draws (both, but its dark outside; below) are rasterised on the CPU into an
+  80 x 60 grid over the 320 x 240 screen as the game camera sees them. A candidate is in the way when one lies,
+  nearer than the subject, in the subject's screen region: Ashley's body, a capsule from his feet to his head
+  widened by `gameplay_walls_radius` (64) plus his half width; in battle the camera's target, and with
+  `gameplay_walls_see_enemies` the enemies the see-through window keeps clear (`pc_occlusion_bodies`).
+- **The angle's strength**: a piece the mask cuts but the angle keeps is in the way only while it hides a
+  subject's body itself (his half width, no clearance), so the angle decides how eagerly walls near the line to
+  Ashley go, never whether he is walled in; at 0 only those.
+- **Near the camera**: zoomed in, a wall top or beam close to the camera fills the foreground. A piece the mask
+  cuts, even one the angle keeps, is in the way too while a face of it nearer than `gameplay_walls_near` (600)
+  world units covers a subject's region or the screen's middle (a disc of that region's size).
+- **Hysteresis and fades**, per piece: in the way from the first frame, clear again after `gameplay_walls_clear`
+  (10) frames outside a region 1.3 times as wide; the drawn share fades out over `gameplay_walls_fade_out` (4)
+  game frames and in over `gameplay_walls_fade_in` (7), an ordered dither (`render_instance.cut`, `cut_previous`
+  blended by frame interpolation) or the see-through region's strength.
+- **Drawing**: every group of a piece follows it. In the way: left out, or with `gameplay_walls_see_through`
+  drawn see-through ("See-through cut walls"). Out of the way: drawn solid. A group the mask cuts that is drawn
+  anyway (a piece out of the way; a group the angle keeps) is a wall whose outside faces the camera: it goes into
+  the room list as `RENDER_SEE_SOLID` (`pc_room_native_group_masked`), which draws its back faces too (its inside,
+  textured) and leaves out its outside: polygons not raw-textured whose vertex colours are all at most
+  `gameplay_walls_outside_shade` (15; the rooms bake a wall's thickness and outside at 12 to 15, `native.geom`).
+  The see-through list leaves the same polygons out. So no black slab is drawn and the black shells (where the
+  mask cuts them, at any angle) never are: the share of black in the picture is never above the game's own.
+- While an event script runs, the editor's free camera flies or in a first-person view the game's mask decides
+  alone. The ray-traced scene, probes and shadows are unchanged (they always held every group).
 
-RPC `room_groups` adds per group `shown` (drawn share), `occluding` and `cells`. `facing_cutaway_smoke.py`
-checks it.
+This replaced smart walls (`gameplay_walls smart`), which decided group by group from a coarse "in front of the
+play area" cell count: it hid walls nowhere near Ashley, split same-mask groups (floating ledges) and flipped with
+tiny camera moves. A settings file's `gameplay_walls smart` reads as `gameplay_walls_angle 20` (unless the file
+sets the angle); `gameplay_walls` is otherwise ignored.
+
+RPC `room_groups` adds per group `piece` (-1 none) and for a piece's group `shown` (drawn share), `candidate`,
+`masked` (the mask cuts it), `in_way` (after hysteresis) and `cells` (this frame's grid cells in the way, near the
+eye). RPC `graphics` `gameplay_walls_reference` (never saved) turns the pieces off for tests: the mask and the angle
+alone. Dev tools: Graphics beside the cutaway angle (clearance, near the camera, outside shade, fades); the Option
+page Gameplay has the angle and "Cut near the camera". Test: `pc/tests/wall_pieces_smoke.py` (zone 48 room 4 at
+four yaws and a fine camera-stick sweep: pieces whole, cut only in the way, still, no more black than the game's
+mask; zoomed in, the wall over the middle cut).
 
 ## Occlusion in play (`occlusion`)
 
@@ -623,13 +654,13 @@ in a soft ellipse around each of them while it hides them, the rest of the wall 
   lists a subject's own fragments hidden by a surface drawn before them (by more than 8 units) are drawn,
   unlit, in a dither of `occlusion_silhouette_*` in the subject's tint at the surface's depth (soft: blended as
   above). `occlusion_silhouette_brightness` scales both tints. Default mode `fade`.
-- **Other dithered cuts stay dithered**: the smart walls' fade (`render_instance.cut`, 4 x 4 Bayer) and the
+- **Other dithered cuts stay dithered**: the wall pieces' fade (`render_instance.cut`, 4 x 4 Bayer) and the
   editor's cutaway are a room drawn over the room behind it in the same list, the case the soft look cannot blend
-  without a second lit layer; the smart walls' fade lasts 4 to 7 game frames. The cut walls themselves are no
+  without a second lit layer; the wall pieces' fade lasts 4 to 7 game frames. The cut walls themselves are no
   longer that case: see-through cut walls are their own list drawn after the room and the characters, so what
   they hide is already lit as the surface beneath ("See-through cut walls").
-- **Off**: during event scripts (`occlusion_cutscenes` 0) and with the editor's free camera. `gameplay_walls`
-  stays its own option (default `original`).
+- **Off**: during event scripts (`occlusion_cutscenes` 0) and with the editor's free camera. Wall pieces
+  ("Wall pieces") are their own.
 
 `occlusion_smoke.py` and `occlusion_soft_smoke.py` check it. Tuning: the developer overlay's Graphics tab has an
 "Occlusion (see-through walls)" header with every key; RPC `occlusion` and `graphics` take every key; the

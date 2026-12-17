@@ -26,6 +26,7 @@
 #include "room_effects.h"
 #include "scene_capture.h"
 #include "blend_style.h"
+#include "gameplay_walls.h" /* pc_gameplay_walls_outside: a wall's dark outside */
 #include <math.h>
 #include "view_state.h"
 #include <stdint.h>
@@ -585,6 +586,14 @@ void pc_room_native_group_cut(float cut, float cut_previous)
 {
     next_cut = cut, next_cut_previous = cut_previous;
 }
+/* The next group is one the game's mask cuts, drawn all the same (a wall piece out of the way, the cutaway
+ * angle): its dark outside is left out and its back faces drawn (RENDER_SEE_SOLID; draw_room_groups.zig, before
+ * pc_room_native_group). */
+static int next_masked;
+void pc_room_native_group_masked(void)
+{
+    next_masked = 1;
+}
 static group_mesh* room_instance(const unsigned char* group, unsigned gp, render_instance* out)
 {
     unsigned flags = *(const unsigned*)group;
@@ -670,7 +679,9 @@ void pc_room_native_group(const void* group_record, unsigned gp)
             instance.blend_effect = PC_BLEND_EFFECT_SAVE_POINT;
     }
     instance.cut = next_cut, instance.cut_previous = next_cut_previous;
+    instance.see_faces = next_masked ? RENDER_SEE_SOLID | pc_gameplay_walls_outside() << 8 : 0;
     next_cut = next_cut_previous = 0;
+    next_masked = 0;
     render_list_add(list, &instance);
     ++instance_index;
     instance_mesh = m;
@@ -698,7 +709,7 @@ void pc_room_native_see_through(const void* group_record, unsigned gp, int faces
     render_instance instance;
     if (!room_instance(group_record, gp, &instance))
         return;
-    instance.see_faces = faces;
+    instance.see_faces = faces | pc_gameplay_walls_outside() << 8;
     instance.cut = strength, instance.cut_previous = strength_previous;
     render_list_add(see_list, &instance);
 }
