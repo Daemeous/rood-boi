@@ -41,6 +41,19 @@ extern void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b);
 extern void pc_draw_env(int x, int y, int w, int h, int ofs_x, int ofs_y, int tpage);
 extern void pc_display_env(int x, int y, int w, int h);
 
+/* santa_hat.c, the setting santa_hats (ROOD_STUDIO_HATS 1 shows them whatever it says: the hats' fit on every model) */
+extern void pc_santa_hat_add(uint32_t list, const pc_nm_model* model, const render_transform* palette, unsigned colour);
+extern int pc_santa_hats;
+static int hats_shown(void)
+{
+    static int asked = -1;
+    if (asked < 0) {
+        const char* value = getenv("ROOD_STUDIO_HATS");
+        asked = value && *value == '1';
+    }
+    return asked || pc_santa_hats;
+}
+
 typedef struct {
     pc_nm_model model;
     int texture_slot, actor_slot; /* the texture slot (page, rows) and the actor slot (CLUT rows) the model stands in */
@@ -1421,6 +1434,8 @@ static int run_fixed(int argc, char** argv)
             in.color[0] = colour & 0xff, in.color[1] = colour >> 8 & 0xff, in.color[2] = colour >> 16 & 0xff;
             in.tpage = (uint16_t)lm.tpage, in.clut = (uint16_t)lm.clut;
             render_list_add(list, &in);
+            if (hats_shown())
+                pc_santa_hat_add(list, &lm.model, palette, colour);
             if (held.have) { /* the held weapon, on the game's own bones for it and with the page words it drew with */
                 render_instance wi;
                 memset(&wi, 0, sizeof wi);
@@ -1832,6 +1847,8 @@ static uint32_t part_list(const loaded_model* lm, const render_transform* palett
     in.color[0] = colour & 0xff, in.color[1] = colour >> 8 & 0xff, in.color[2] = colour >> 16 & 0xff;
     in.tpage = (uint16_t)lm->tpage, in.clut = (uint16_t)lm->clut;
     render_list_add(list, &in);
+    if (hats_shown())
+        pc_santa_hat_add(list, &lm->model, palette, colour);
     return list;
 }
 

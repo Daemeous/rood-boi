@@ -161,13 +161,13 @@ static void pages()
         && row(B, "bind_photo").button == PC_BIND_PHOTO && find(B, "bind_photo") == find(B, "bind_reset") - 1);
     // Save states: off by default
     CHECK(find(P, "save_states") >= 0 && value(P, "save_states") == "Off");
-    CHECK(pc_ui_settings_rows(P) == (game ? 28 : 21)); // fast travel: on, its cost, its prompt; the cutaway angle, cut near the camera; see-through cut walls (8); save states
+    CHECK(pc_ui_settings_rows(P) == (game ? 29 : 22)); // fast travel: on, its cost, its prompt; the cutaway angle, cut near the camera; see-through cut walls (8); save states
     // fast travel after battle charging (whose, the name's time, the holds): On, Free; Flat shows its MP, Scaled its factor
     CHECK(find(P, "qol_fast_travel") == find(P, "qol_skip_charging_hold_enemy") + 1
         && find(P, "qol_fast_travel_cost") == find(P, "qol_fast_travel") + 1);
     CHECK(value(P, "qol_fast_travel") == "On" && value(P, "qol_fast_travel_cost") == "Free");
     CHECK(change(P, "qol_fast_travel_cost", 1) == 1 && pc_qol_fast_travel_cost == 1
-        && pc_ui_settings_rows(P) == (game ? 29 : 22) && find(P, "qol_fast_travel_flat") == find(P, "qol_fast_travel_cost") + 1);
+        && pc_ui_settings_rows(P) == (game ? 30 : 23) && find(P, "qol_fast_travel_flat") == find(P, "qol_fast_travel_cost") + 1);
     CHECK(change(P, "qol_fast_travel_cost", 1) == 1 && pc_qol_fast_travel_cost == 2
         && find(P, "qol_fast_travel_scale") == find(P, "qol_fast_travel_cost") + 1 && find(P, "qol_fast_travel_flat") < 0);
     pc_qol_fast_travel_cost = 0;
@@ -179,7 +179,7 @@ static void pages()
     // battle charging after the weapon quick slots: Off, Skip; then whose: Mine, All, and the name's time
     // (1 s), the wind-up shown first, mine (0 s) and the enemies' (0.35 s; theirs greyed while whose is Mine);
     // all greyed while off
-    CHECK(find(P, "qol_skip_charging") == find(P, "qol_weapon_slots") + 1
+    CHECK(find(P, "qol_skip_charging") == find(P, "qol_weapon_slots") + 2
         && find(P, "qol_skip_charging_who") == find(P, "qol_skip_charging") + 1
         && find(P, "qol_skip_charging_name") == find(P, "qol_skip_charging_who") + 1
         && find(P, "qol_skip_charging_hold_mine") == find(P, "qol_skip_charging_name") + 1
