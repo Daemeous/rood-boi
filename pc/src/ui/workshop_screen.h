@@ -29,9 +29,9 @@ void pc_ws_set_provider(const pc_ws_provider* p);
 /* The pad's edges go to the plugin (1, the default) or are kept from it (0: a list of the game's own has the pad). Reset when the
  * screen closes. */
 void pc_ws_buttons(int on);
-/* A footer prompt was clicked: its button (a name as `button` gets it) is pressed for the next tick, as the pad's edge is.
- * Dropped while the plugin gets no edges; a name the plugin never gets does nothing. */
-void pc_ws_screen_press(const char* name);
+/* A footer prompt was clicked: its button (PC_PROMPT_*, the PAD bit's index) is pressed for the next tick, as the pad's edge is.
+ * Dropped while the plugin gets no edges; a button the plugin never gets (Triangle) does nothing. */
+void pc_ws_screen_press(int prompt);
 
 /* A plugin's screen replaces Combine now. */
 int pc_ws_screen_held(void);

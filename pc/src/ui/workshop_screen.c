@@ -105,14 +105,10 @@ static const struct {
     { PADstart, "start" }, { PADselect, "select" },
 };
 
-void pc_ws_screen_press(const char* name)
+void pc_ws_screen_press(int prompt)
 {
-    size_t i;
-    if (!opened || buttons_off)
-        return;
-    for (i = 0; i < sizeof PAD / sizeof PAD[0]; ++i)
-        if (!strcmp(PAD[i].name, name))
-            clicked |= PAD[i].bit;
+    if (opened && !buttons_off && prompt >= 0 && prompt < 16)
+        clicked |= 1u << prompt; /* (the tick passes on PAD's buttons only) */
 }
 
 int pc_ws_screen_tick(int look)

@@ -13,7 +13,7 @@ extern "C" {
 int pc_ws_screen_held(void) __attribute__((weak));
 int pc_ws_screen_tick(int look) __attribute__((weak));
 void pc_ws_screen_close(void) __attribute__((weak));
-void pc_ws_screen_press(const char* name) __attribute__((weak));
+void pc_ws_screen_press(int prompt) __attribute__((weak));
 }
 
 namespace {
@@ -981,16 +981,11 @@ extern "C" int pc_ui_ws_mouse_click(int kind, int index)
             w.name_cursor = index;
         return 1;
     }
-    // a plugin's footer prompt: its button reaches the plugin in this tick's plugin_step
+    // a plugin's footer prompt: its button reaches the plugin in its next plugin_step
     if (kind == PC_UI_MOUSE_WS_PAD) {
-        const char* name = index == PC_PROMPT_L2 ? "l2" : index == PC_PROMPT_R2 ? "r2" : index == PC_PROMPT_L1 ? "l1"
-            : index == PC_PROMPT_R1 ? "r1" : index == PC_PROMPT_CIRCLE ? "circle" : index == PC_PROMPT_CROSS ? "cross"
-            : index == PC_PROMPT_SQUARE ? "square" : index == PC_PROMPT_SELECT ? "select" : index == PC_PROMPT_START ? "start"
-            : index == PC_PROMPT_UP ? "up" : index == PC_PROMPT_DOWN ? "down" : index == PC_PROMPT_LEFT ? "left"
-            : index == PC_PROMPT_RIGHT ? "right" : nullptr;
-        if (name && w.mode == PC_UI_WS_PLUGIN && pc_ws_screen_press)
-            pc_ws_screen_press(name);
-        return 0;
+        if (w.mode == PC_UI_WS_PLUGIN && pc_ws_screen_press)
+            pc_ws_screen_press(index);
+        return 1;
     }
     // a command clicked while a flow is open: back to the commands on it (no confirm)
     if (kind == PC_UI_MOUSE_WS_ROW && w.mode != PC_UI_WS_ROWS) {
