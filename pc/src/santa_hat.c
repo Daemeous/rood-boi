@@ -18,7 +18,7 @@
 #include "native_model/native_model.h"
 
 #define HEAD_VERTICES 10 /* fewer than this on a bone is a neck or a joint, not a head */
-#define SEGMENTS 10
+#define SEGMENTS 16
 
 static unsigned word_at(const unsigned char* p)
 {
@@ -198,14 +198,23 @@ void pc_santa_hat_point(const pc_santa_hat* hat, const float p[3], float out[3])
     out[2] = hat->origin[2] + p[2] * hat->scale[2];
 }
 
-/* ---- the mesh: the unit hat (the brim's radius 1, its middle at the origin), in the head bone's axes ---- */
+/* ---- the mesh: the unit hat (the brim's radius 1, its middle at the origin), in the head bone's axes ----
+ *
+ * The vertices carry a painted shading (a light from above and in front, creases, the dark under the folds); the instance tints it with the
+ * model's light, and the renderer adds the cloth's grain in the texels of the UVs (RENDER_OVERRIDE_TINT). */
 
 typedef struct {
     render_polygon polygon[PC_SANTA_HAT_PARTS][PC_SANTA_HAT_POLYGONS];
     int count[PC_SANTA_HAT_PARTS];
 } builder;
+typedef struct {
+    float at[3], out[3]; /* the place and the way out of the cloth there */
+    float u, v, shade;   /* texels; the painted dark (1: none) */
+} corner;
 static pc_santa_hat_part parts[2][PC_SANTA_HAT_PARTS];
 static int built;
+enum { FELT, FUR };
+#define TEXELS 15.0f /* a hat size, in texels: about the size of those on the faces */
 
 /* The finished hat's corners: built leaning along -y, then turned about the head's axis so the tip hangs to the side and a little
  * back, and the brim tipped up over the face. */
@@ -217,23 +226,29 @@ static void lean(float p[3])
     p[1] = y, p[2] = z;
 }
 
-/* A quad of corners a, b (one ring) and c, d (the next), `inside` a point behind it. One colour a part (the instance's, tinted with
- * the model's light), so the shading is which part it goes to: the lit or the shaded one. */
-static void quad(builder* out, int part, const float a[3], const float b[3], const float c[3], const float d[3], const float inside[3])
+static void paint(int part, const corner* c, unsigned char rgb[3])
 {
-    static const float light[3] = { 0.62f, 0.55f, 0.56f };
-    float u[3], v[3], n[3], toward = 0, length, lit = 0;
+    static const float light[3] = { 0.72f, -0.46f, 0.52f };
+    static const float ramp[PC_SANTA_HAT_PARTS][3][3] = {
+        { { 34, 3, 12 }, { 120, 9, 18 }, { 186, 32, 28 } },
+        { { 70, 68, 90 }, { 158, 153, 156 }, { 222, 217, 208 } },
+    };
+    float out[3] = { c->out[0], c->out[1], c->out[2] }, length, lit = 0;
+    lean(out);
+    length = sqrtf(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
+    for (int i = 0; i < 3 && length > 1e-6f; i++)
+        lit += out[i] / length * light[i];
+    lit = (0.5f + 0.5f * lit) * c->shade;
+    lit = lit < 0 ? 0 : lit > 1 ? 1 : lit;
+    int half = lit >= 0.5f;
+    float t = (lit - 0.5f * (float)half) * 2;
     for (int i = 0; i < 3; i++)
-        u[i] = d[i] - a[i], v[i] = c[i] - b[i];
-    n[0] = u[1] * v[2] - u[2] * v[1], n[1] = u[2] * v[0] - u[0] * v[2], n[2] = u[0] * v[1] - u[1] * v[0];
-    length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-    if (length < 1e-6f)
-        return;
-    for (int i = 0; i < 3; i++)
-        n[i] /= length, toward += n[i] * ((a[i] + b[i] + c[i] + d[i]) * 0.25f - inside[i]);
-    for (int i = 0; i < 3; i++)
-        lit += (toward < 0 ? -n[i] : n[i]) * light[i];
-    part += lit < 0.12f;
+        rgb[i] = (unsigned char)(ramp[part][half][i] + (ramp[part][half + 1][i] - ramp[part][half][i]) * t);
+}
+
+/* A quad of corners a, b (one ring) and c, d (the next). */
+static void quad(builder* out, int part, const corner* a, const corner* b, const corner* c, const corner* d)
+{
     if (out->count[part] >= PC_SANTA_HAT_POLYGONS)
         return;
     render_polygon* p = &out->polygon[part][out->count[part]++];
@@ -242,98 +257,116 @@ static void quad(builder* out, int part, const float a[3], const float b[3], con
      * draw as 0 1 2 and 1 3 2. */
     float e[3], f[3], x[3], dot = 0;
     for (int i = 0; i < 3; i++)
-        e[i] = b[i] - a[i], f[i] = c[i] - a[i];
+        e[i] = b->at[i] - a->at[i], f[i] = c->at[i] - a->at[i];
     x[0] = e[1] * f[2] - e[2] * f[1], x[1] = e[2] * f[0] - e[0] * f[2], x[2] = e[0] * f[1] - e[1] * f[0];
     if (x[0] * x[0] + x[1] * x[1] + x[2] * x[2] < 1e-10f) { /* a pole: the other half's */
         for (int i = 0; i < 3; i++)
-            e[i] = d[i] - b[i], f[i] = c[i] - b[i];
+            e[i] = d->at[i] - b->at[i], f[i] = c->at[i] - b->at[i];
         x[0] = e[1] * f[2] - e[2] * f[1], x[1] = e[2] * f[0] - e[0] * f[2], x[2] = e[0] * f[1] - e[1] * f[0];
     }
     for (int i = 0; i < 3; i++)
-        dot += x[i] * ((a[i] + b[i] + c[i] + d[i]) * 0.25f - inside[i]);
-    const float* corner[4] = { a, b, c, d };
+        dot += x[i] * (a->out[i] + b->out[i] + c->out[i] + d->out[i]);
+    const corner* at[4] = { a, b, c, d };
     if (dot > 0)
-        corner[0] = b, corner[1] = a, corner[2] = d, corner[3] = c;
+        at[0] = b, at[1] = a, at[2] = d, at[3] = c;
     for (int k = 0; k < 4; k++) {
-        memcpy(p->position[k], corner[k], sizeof p->position[k]);
+        memcpy(p->position[k], at[k]->at, sizeof p->position[k]);
         lean(p->position[k]);
-        memset(p->rgb[k], 255, 3);
+        paint(part, at[k], p->rgb[k]);
+        p->uv[k][0] = (uint8_t)(at[k]->u + 0.5f), p->uv[k][1] = (uint8_t)(at[k]->v + 0.5f);
     }
     p->flags = RENDER_POLY_QUAD;
-    p->code = 0x28;
+    p->code = 0x38;
 }
 
-/* Rings around a path in the plane z = 0: their middles, radii and the path's direction. */
-static void ring(const float middle[2], const float along[2], float radius, float out[SEGMENTS + 1][3])
+static void strip(builder* out, int part, corner (*rings)[SEGMENTS + 1], int count)
 {
-    float l = sqrtf(along[0] * along[0] + along[1] * along[1]);
-    for (int s = 0; s <= SEGMENTS; s++) {
-        float angle = (float)(s % SEGMENTS) * 6.2831853f / SEGMENTS;
-        float across = cosf(angle) * radius;
-        out[s][0] = middle[0] - across * along[1] / l;
-        out[s][1] = middle[1] + across * along[0] / l;
-        out[s][2] = sinf(angle) * radius;
-    }
+    for (int r = 0; r + 1 < count; r++)
+        for (int s = 0; s < SEGMENTS; s++)
+            quad(out, part, &rings[r][s], &rings[r][s + 1], &rings[r + 1][s], &rings[r + 1][s + 1]);
 }
 
 static void build(void)
 {
     static builder work;
-    enum { RED, RED_SHADED, WHITE, WHITE_SHADED, RINGS = 6, TUBE = 6, BALL = 5 };
+    enum { POINTS = 6, RINGS = 11, TUBE = 8, BALL = 7 };
     /* up, to the side, radius: the cone leans over and its tip hangs (then turned: lean) */
-    static const float path[RINGS][3] = { { 0.02f, 0, 0.98f }, { 0.55f, -0.04f, 0.80f }, { 1.02f, -0.17f, 0.57f },
+    static const float path[POINTS][3] = { { 0.02f, 0, 0.98f }, { 0.55f, -0.04f, 0.80f }, { 1.02f, -0.17f, 0.57f },
         { 1.34f, -0.43f, 0.37f }, { 1.38f, -0.78f, 0.23f }, { 1.16f, -1.07f, 0.12f } };
-    float rings[RINGS > BALL + 1 ? RINGS : BALL + 1][SEGMENTS + 1][3], inside[3];
+    static corner rings[RINGS > TUBE + 1 ? RINGS : TUBE + 1][SEGMENTS + 1];
+    float place[RINGS][3], run = 0;
     memset(&work, 0, sizeof work);
+    for (int r = 0; r < RINGS; r++) { /* a smooth curve through the points */
+        float at = (float)r * (POINTS - 1) / (RINGS - 1);
+        int i = (int)at < POINTS - 1 ? (int)at : POINTS - 2;
+        float t = at - (float)i;
+        for (int k = 0; k < 3; k++) {
+            float b = path[i][k], c = path[i + 1][k], a = i ? path[i - 1][k] : 2 * b - c, d = i + 2 < POINTS ? path[i + 2][k] : 2 * c - b;
+            place[r][k] = b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+        }
+    }
     for (int r = 0; r < RINGS; r++) {
-        const float *was = path[r ? r - 1 : 0], *next = path[r < RINGS - 1 ? r + 1 : r];
+        const float *was = place[r ? r - 1 : 0], *next = place[r < RINGS - 1 ? r + 1 : r];
         float along[2] = { next[0] - was[0], next[1] - was[1] };
         if (!r)
             along[0] = 1, along[1] = 0;
-        ring(path[r], along, path[r][2], rings[r]);
-    }
-    for (int r = 0; r + 1 < RINGS; r++) {
-        inside[0] = (path[r][0] + path[r + 1][0]) * 0.5f, inside[1] = (path[r][1] + path[r + 1][1]) * 0.5f, inside[2] = 0;
-        for (int s = 0; s < SEGMENTS; s++)
-            quad(&work, RED, rings[r][s], rings[r][s + 1], rings[r + 1][s], rings[r + 1][s + 1], inside);
-    }
-    /* the brim: a tube around the cone's foot */
-    for (int s = 0; s < SEGMENTS; s++)
-        for (int t = 0; t < TUBE; t++) {
-            float corner[4][3];
-            for (int k = 0; k < 4; k++) {
-                float turn = (float)((s + (k & 1)) % SEGMENTS) * 6.2831853f / SEGMENTS;
-                float bend = (float)((t + (k >> 1)) % TUBE) * 6.2831853f / TUBE;
-                float radius = 1.0f + 0.17f * cosf(bend);
-                corner[k][0] = 0.22f * sinf(bend), corner[k][1] = cosf(turn) * radius, corner[k][2] = sinf(turn) * radius;
-            }
-            float middle = ((float)s + 0.5f) * 6.2831853f / SEGMENTS;
-            inside[0] = 0, inside[1] = cosf(middle), inside[2] = sinf(middle);
-            quad(&work, WHITE, corner[0], corner[1], corner[2], corner[3], inside);
+        float l = sqrtf(along[0] * along[0] + along[1] * along[1]), taper = (was[2] - next[2]) / l, down = (float)r / (RINGS - 1);
+        along[0] /= l, along[1] /= l;
+        if (r)
+            run += sqrtf((place[r][0] - place[r - 1][0]) * (place[r][0] - place[r - 1][0]) + (place[r][1] - place[r - 1][1]) * (place[r][1] - place[r - 1][1]));
+        for (int s = 0; s <= SEGMENTS; s++) {
+            float angle = (float)(s % SEGMENTS) * 6.2831853f / SEGMENTS, c = cosf(angle), z = sinf(angle);
+            /* creases: long soft folds that turn with the bend, and the pinch on the inside of it */
+            float fold = sinf(3 * angle + 5.5f * down) * 0.6f + sinf(5 * angle - 9 * down + 1.3f) * 0.4f;
+            float depth = r ? 0.045f + 0.05f * down : 0, pinch = c > 0 ? 0 : -c * sinf(3.1415927f * down);
+            float radius = place[r][2] * (1 + fold * depth);
+            corner* k = &rings[r][s];
+            k->at[0] = place[r][0] - c * radius * along[1];
+            k->at[1] = place[r][1] + c * radius * along[0];
+            k->at[2] = z * radius;
+            k->out[0] = -c * along[1] + taper * along[0], k->out[1] = c * along[0] + taper * along[1], k->out[2] = z;
+            k->shade = 1 + fold * (r ? 0.36f : 0.1f) - pinch * 0.4f;
+            k->shade *= r ? r == 1 ? 0.92f : 1 : 0.5f; /* the dark where the fur lies on it */
+            k->u = (float)s * 6.2831853f * TEXELS / SEGMENTS, k->v = run * TEXELS;
         }
-    /* the bobble */
-    float ball[2] = { path[RINGS - 1][0] - 0.12f, path[RINGS - 1][1] - 0.10f }, up[2] = { 1, 0 };
-    for (int r = 0; r <= BALL; r++) {
-        float a = (float)r * 3.1415927f / BALL, middle[2] = { ball[0] - cosf(a) * 0.27f, ball[1] };
-        ring(middle, up, sinf(a) * 0.27f, rings[r]);
     }
-    inside[0] = ball[0], inside[1] = ball[1], inside[2] = 0;
-    for (int r = 0; r < BALL; r++)
-        for (int s = 0; s < SEGMENTS; s++)
-            quad(&work, WHITE, rings[r][s], rings[r][s + 1], rings[r + 1][s], rings[r + 1][s + 1], inside);
+    strip(&work, FELT, rings, RINGS);
+    /* the brim: a thick fur tube around the cone's foot, not quite even */
+    for (int t = 0; t <= TUBE; t++)
+        for (int s = 0; s <= SEGMENTS; s++) {
+            float turn = (float)(s % SEGMENTS) * 6.2831853f / SEGMENTS, bend = (float)(t % TUBE) * 6.2831853f / TUBE;
+            float lump = 1 + 0.07f * sinf(5 * turn + 0.7f) + 0.05f * sinf(3 * bend + 4 * turn), radius = 1 + 0.18f * lump * cosf(bend);
+            corner* k = &rings[t][s];
+            k->at[0] = 0.23f * lump * sinf(bend), k->at[1] = cosf(turn) * radius, k->at[2] = sinf(turn) * radius;
+            k->out[0] = sinf(bend), k->out[1] = cosf(turn) * cosf(bend), k->out[2] = sinf(turn) * cosf(bend);
+            k->shade = (sinf(bend) < -0.3f ? 0.8f : 1.06f) * (0.86f + lump * 0.14f);
+            k->u = (float)s * 6.2831853f * TEXELS / SEGMENTS, k->v = 130 + (float)t * 20 / TUBE;
+        }
+    strip(&work, FUR, rings, TUBE + 1);
+    /* the bobble */
+    for (int r = 0; r <= BALL; r++)
+        for (int s = 0; s <= SEGMENTS; s++) {
+            float a = (float)r * 3.1415927f / BALL, angle = (float)(s % SEGMENTS) * 6.2831853f / SEGMENTS;
+            float lump = 0.28f * (1 + 0.06f * sinf(4 * angle + 3 * a) * sinf(a));
+            corner* k = &rings[r][s];
+            k->out[0] = -cosf(a), k->out[1] = cosf(angle) * sinf(a), k->out[2] = sinf(angle) * sinf(a);
+            for (int i = 0; i < 3; i++)
+                k->at[i] = k->out[i] * lump + (i < 2 ? path[POINTS - 1][i] - (i ? 0.10f : 0.12f) : 0);
+            k->shade = 1.04f;
+            k->u = (float)s * 6.2831853f * 0.28f * TEXELS / SEGMENTS, k->v = 160 + (float)r * 14 / BALL;
+        }
+    strip(&work, FUR, rings, BALL + 1);
 
-    static const unsigned char colour[PC_SANTA_HAT_PARTS][3] = { { 178, 22, 26 }, { 122, 12, 18 }, { 232, 228, 220 }, { 172, 170, 172 } };
     for (int semi = 0; semi < 2; semi++)
         for (int i = 0; i < PC_SANTA_HAT_PARTS; i++) {
             pc_santa_hat_part* part = &parts[semi][i];
             for (int p = 0; p < work.count[i]; p++) {
-                work.polygon[i][p].code = semi ? 0x2a : 0x28;
+                work.polygon[i][p].code = semi ? 0x3a : 0x38;
                 for (int k = 0; k < 4; k++)
                     memcpy(part->corner[p][k], work.polygon[i][p].position[k], sizeof part->corner[p][k]);
             }
             part->mesh = render_mesh_create(work.polygon[i], work.count[i]);
             part->polygons = part->mesh ? work.count[i] : 0;
-            memcpy(part->colour, colour[i], 3);
         }
 }
 
@@ -404,11 +437,9 @@ void pc_santa_hat_add(uint32_t list, const pc_nm_model* model, const render_tran
         instance.mesh = part->mesh;
         instance.palette = &at;
         instance.bones = 1;
-        instance.override = RENDER_OVERRIDE_COLOR;
-        for (int k = 0; k < 3; k++) {
-            unsigned c = part->colour[k] * (colour >> (8 * k) & 0xff) >> 7;
-            instance.color[k] = (unsigned char)(c > 255 ? 255 : c);
-        }
+        instance.override = RENDER_OVERRIDE_TINT;
+        for (int k = 0; k < 3; k++)
+            instance.color[k] = (unsigned char)(colour >> (8 * k));
         render_list_add(list, &instance);
     }
 }

@@ -1220,11 +1220,9 @@ static void add_hat(uint32_t list, const render_instance* body, const void* obje
         instance.bones = 1;
         instance.blend_offset = body->blend_offset, instance.blend_scale = body->blend_scale;
         instance.owner = body->owner;
-        instance.override = RENDER_OVERRIDE_COLOR;
-        for (int k = 0; k < 3; k++) {
-            unsigned c = part->colour[k] * ((color >> (8 * k)) & 0xff) >> 7;
-            instance.color[k] = (uint8_t)(c > 255 ? 255 : c);
-        }
+        instance.override = RENDER_OVERRIDE_TINT;
+        for (int k = 0; k < 3; k++)
+            instance.color[k] = (uint8_t)(color >> (8 * k));
         if (body->blend) { /* the polygons are semi-transparent themselves: the page names the mode */
             instance.override |= RENDER_OVERRIDE_TEXTURE;
             instance.tpage = (uint16_t)((body->blend - 1) << 5);

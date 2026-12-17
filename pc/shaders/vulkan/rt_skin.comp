@@ -23,7 +23,11 @@ vec3 skin(uint v, out uint rgb, out uint uv) {
     uint w = v * 11u;
     vec3 p = vec3(uintBitsToFloat(mesh.words[w]), uintBitsToFloat(mesh.words[w + 1u]), uintBitsToFloat(mesh.words[w + 2u]));
     uint b = min(mesh.words[w + 7u] >> 24, pc.bones - 1u);
-    rgb = pc.override_color != 0u ? pc.color : mesh.words[w + 6u] & 0xffffffu;
+    rgb = pc.override_color == 1u ? pc.color : mesh.words[w + 6u] & 0xffffffu;
+    if (pc.override_color == 2u) { // the polygon's own colours, tinted
+        uvec3 c = min((uvec3(rgb, rgb >> 8, rgb >> 16) & 255u) * (uvec3(pc.color, pc.color >> 8, pc.color >> 16) & 255u) >> 7, uvec3(255u));
+        rgb = c.r | c.g << 8 | c.b << 16;
+    }
     uv = mesh.words[w + 7u] & 0xffffu;
     vec4 r0 = palette.rows[b * 3u], r1 = palette.rows[b * 3u + 1u], r2 = palette.rows[b * 3u + 2u];
     return vec3(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w);

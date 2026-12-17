@@ -470,7 +470,7 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     u->rules[2] = list->rules.lod_bucket, u->rules[3] = in->bias;
     u->split[0] = list->rules.subdivision, u->split[1] = in->subdivision_level;
     u->override_color[0] = in->color[0], u->override_color[1] = in->color[1], u->override_color[2] = in->color[2];
-    u->override_color[3] = in->override & RENDER_OVERRIDE_COLOR ? 1 : 0;
+    u->override_color[3] = in->override & RENDER_OVERRIDE_COLOR ? 1 : in->override & RENDER_OVERRIDE_TINT ? 2 : 0;
     u->override_texture[0] = in->tpage, u->override_texture[1] = in->clut;
     u->override_texture[2] = in->override & RENDER_OVERRIDE_TEXTURE ? 1 : 0, u->override_texture[3] = 0;
     u->instance_blend[0] = in->blend != 0;
@@ -1200,7 +1200,7 @@ int pc_vk_movers(uint32_t id, float t, vk_mover* out, int max)
                     m->palette[b][r * 4 + c] = palette[b].rotation[r][c];
                 m->palette[b][r * 4 + 3] = palette[b].translation[r];
             }
-        m->override_color = (in->override & RENDER_OVERRIDE_COLOR) != 0;
+        m->override_color = in->override & RENDER_OVERRIDE_COLOR ? 1 : in->override & RENDER_OVERRIDE_TINT ? 2 : 0;
         m->override_texture = (in->override & RENDER_OVERRIDE_TEXTURE) != 0;
         m->color = in->color[0] | (uint32_t)in->color[1] << 8 | (uint32_t)in->color[2] << 16;
         m->tpage = in->tpage;

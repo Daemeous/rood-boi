@@ -7,7 +7,7 @@ layout(std140, binding = 0) uniform Draw {
     vec2 offset; // 80: OFX, OFY (screen space, for the PS1 area test)
     vec2 clip_z; // 88: near, far planes (view z)
     ivec4 rules; // 96: near bucket, far bucket, LOD bucket, instance bias
-    ivec4 override_color; // 112: rgb, on
+    ivec4 override_color; // 112: rgb, 1 replaces the vertices' colours, 2 tints them (128: as they are; cloth, native_frag.glsl)
     ivec4 override_texture; // 128: tpage, clut, on
     ivec2 split; // 144: subdivision switch, instance subdivision level
     ivec2 instance_blend; // 152: on, tpage blend bits
