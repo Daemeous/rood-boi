@@ -27,8 +27,9 @@
  * room geometry beyond the game's own distance, so the Select toggle, room
  * entries and scripted cameras keep their own distances, and while the game
  * holds the camera (no unlocked turn input for a few frames) the zoom eases
- * back to 1. With the stick untouched and the zoom at 1 nothing changes:
- * the game runs exactly as the original.
+ * back to 1. A fight's action (field modes 2 and 12) is not such a hold: the
+ * stick's zoom stays through it (zoom_holds). With the stick untouched and
+ * the zoom at 1 nothing changes: the game runs exactly as the original.
  *
  * The first-person view (BATTLE vs_field_updateFirstPersonCamera, field mode 7) has no follow
  * camera (vs_field_updateCameraOrbitInput does not run there) and ignores the right stick of
@@ -106,16 +107,12 @@ extern int pc_scene_serial(void) __attribute__((weak));
 
 #define GAME_FAR 0x900 /* the game's own farthest follow distance (Select) */
 #define ACTIVE_VSYNCS 8 /* turn input this recent: the stick has the camera */
-#define LOCK_GRACE 8 /* vsyncs a lock may last before the stick lets go: the game locks the camera's input for a few frames at the end of an
-                      * action (the targeting sphere's close: field mode 2, camera mode 11, then field mode 12 with no tick) and gives it back
-                      * at once; a scripted camera locks for longer */
 #define R3_BIT (1u << 10)
 #define PI 3.14159265358979f
 
 static struct {
     unsigned last_tick, last_place, last_input, r3_vsync;
     int ticked, placed, r3_down, r3_latched, reset, offset, locked;
-    unsigned locked_since; /* the vsync the current lock began */
     float rate, fraction; /* yaw: smoothed units per second, sub-unit carry */
     float zoom, zoom_applied, arm; /* the stick's zoom; the zoom placed; spring arm distance */
     float stick[2], shaped[2];
@@ -132,6 +129,7 @@ static struct {
     int menu_allowed, menu_ticks, menu_places;
     unsigned menu_vsync;
     unsigned menu_seen; /* the vsync the game last ran a menu's field mode (pc_camera_stick_menu), the stick's menus listed or not */
+    unsigned fight_seen; /* the vsync a fight's action last held the zoom (zoom_holds) */
     /* First-person look (pc_camera_stick_first_person). */
     unsigned fp_vsync;
     int fp_ticked, fp_looks, fp_yaw, fp_pitch;
@@ -326,8 +324,6 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
     unsigned gap = s.ticked ? t - s.last_tick : 2;
     s.ticked = 1;
     s.last_tick = t;
-    if (locked && !s.locked)
-        s.locked_since = t;
     s.locked = locked;
     s.ticks++;
     float dt = (gap < 1 ? 1 : gap > 8 ? 2 : gap) / 59.94f;
@@ -581,6 +577,30 @@ static float arm_hit(const float origin[3], const float direction[3], float from
     return best;
 }
 
+/* Whether the stick's zoom holds the follow camera (else it eases back to the game's distance: a scripted camera's hold).
+ * The stick holds it while it ticks unlocked (or a menu runs), and through a fight's action: field mode 2 (the sphere,
+ * the strike, its effects, a kill's fall, the loot) and mode 12 (the wait before the field) are the player's own fight,
+ * though the game locks the turn input (camera modes 4 and 11) or runs no tick at all there (modes 5-10, 12). Before,
+ * they counted as a hold: the zoom eased to 1 at the action's close (camera mode 11) and back in the field, the view
+ * passing well beyond the player's own distance and bouncing back (camera_return_smoke: 922 -> 1509 -> 922 units at
+ * zoom 0.6, a kill's 1539 held through the fall). */
+extern unsigned vs_battle_execMode __attribute__((weak));
+static int zoom_holds(unsigned t)
+{
+    if (!pc_camera_stick || !s.ticked)
+        return 0;
+    if (&vs_battle_execMode && (vs_battle_execMode == 2 || vs_battle_execMode == 12)) {
+        s.fight_seen = t;
+        return 1;
+    }
+    /* The stick's last tick, the last frame of a menu or of a fight (the field's first frames place before they tick); a
+     * lock the fight left (its last tick's, camera mode 11) is not one. */
+    unsigned held = s.menu_seen > s.last_tick ? s.menu_seen : s.last_tick;
+    held = s.fight_seen > held ? s.fight_seen : held;
+    int locked = s.locked && s.last_tick > s.fight_seen;
+    return !locked && t - held <= ACTIVE_VSYNCS;
+}
+
 void pc_camera_stick_place(void* spherical_values, const int* look_at)
 {
     pc_spherical_values* values = spherical_values;
@@ -589,9 +609,7 @@ void pc_camera_stick_place(void* spherical_values, const int* look_at)
     s.placed = 1;
     s.last_place = t;
     float dt = (gap > 4 ? 4 : gap) / 59.94f;
-    unsigned held = s.menu_seen > s.last_tick ? s.menu_seen : s.last_tick; /* the stick's last tick, or the last frame of a menu */
-    int active = pc_camera_stick && s.ticked && (!s.locked || t - s.locked_since <= LOCK_GRACE) && t - held <= ACTIVE_VSYNCS;
-    float target = active ? s.zoom : 1;
+    float target = zoom_holds(t) ? s.zoom : 1;
     float k = dt / 0.1f;
     s.zoom_applied += (target - s.zoom_applied) * (k > 1 ? 1 : k);
     if (fabsf(s.zoom_applied - target) < 0.002f)
@@ -961,8 +979,7 @@ int pc_camera_stick_view_yaw(void) { return game_view_valid ? (int)lrintf(s.act_
 int pc_camera_stick_json(char* out, int size)
 {
     unsigned t = now();
-    unsigned held = s.menu_seen > s.last_tick ? s.menu_seen : s.last_tick;
-    int active = pc_camera_stick && s.ticked && (!s.locked || t - s.locked_since <= LOCK_GRACE) && t - held <= ACTIVE_VSYNCS;
+    int active = zoom_holds(t);
     return snprintf(out, (size_t)size,
         "{\"enabled\":%d,\"speed\":%g,\"deadzone\":%g,\"curve\":%g,\"invert_x\":%d,\"invert_y\":%d,"
         "\"zoom\":%d,\"zoom_speed\":%g,\"zoom_min\":%g,\"zoom_max\":%g,\"zoom_pitch\":%g,\"collision\":%d,"

@@ -36,6 +36,7 @@ int pc_ui_container_split = 1; // project_settings.cpp: the Container's split vi
 int pc_list_page_step = 0;      // project_settings.cpp: L1 / R1 list paging (list_paging.h)
 int pc_ui_scale = 100;          // project_settings.cpp: Interface size (percent)
 float pc_ui_text_min = 0.0f;    // project_settings.cpp: smallest text (percent of the height)
+float pc_ui_text_stem_darkening = 0.5f; // ui_text.c: stem darkening (output pixels)
 int pc_hud_figure_mode;         // hud_figure.c: Ashley's status figure (PC_FIGURE_AUTO)
 int pc_ui_menu_tint, pc_ui_menu_tint_custom[3] = {8, 7, 7};
 // ui_theme.cpp: the theme file's ground (#110f0e), Lea Monde's colour (ui_tint.cpp)
