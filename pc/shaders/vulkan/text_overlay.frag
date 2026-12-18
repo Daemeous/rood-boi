@@ -2,7 +2,10 @@
 #extension GL_GOOGLE_include_directive : require
 // The text overlay (text_overlay.vert): each pixel's coverage of the glyph's
 // edge at the window's resolution, coloured as the packet shader colours it
-// (hw_frag.glsl), blended over the presented picture.
+// (hw_frag.glsl), blended over the presented picture. Pass 4: opaque texels
+// "over", 5: translucent texels by the PS1 mode, 6: the depth view (the
+// pixels the text covers whole, opaque, in its 2D colour: the text is 2D, as
+// the game's own; a pixel it covers in part keeps the depth under it).
 layout(location = 0) in vec3 v_color;
 layout(location = 1) in vec2 v_uv;
 layout(location = 2) flat in uvec4 v_state; // flags, tpage, clut, window
@@ -38,7 +41,8 @@ void main() {
     float alpha = text_colour(t, d, w, clut, (v_state.w & 0x08000000u) != 0u, texel, t); // WINDOW_RESOURCE: gpu_hw.c sets it when the CLUT's palette is a current resource
     if (alpha < 0.002 || t == 0u) discard;
     bool semi = (flags & 4u) != 0u && (t & 0x8000u) != 0u;
-    if ((pc.pass == 4 && semi) || (pc.pass == 5 && !semi)) discard;
-    vec3 c = (flags & 2u) != 0u ? texel / 31.0 : min(texel * v_color * (255.0 / 128.0), 31.0) / 31.0;
+    if ((pc.pass == 4 && semi) || (pc.pass == 5 && !semi) || (pc.pass == 6 && (semi || alpha * v_fade < 1.0))) discard;
+    vec3 c = pc.pass == 6 ? vec3(0.6, 0.0, 0.6) // (scaled.frag show_depth's UI magenta)
+           : (flags & 2u) != 0u ? texel / 31.0 : min(texel * v_color * (255.0 / 128.0), 31.0) / 31.0;
     color = vec4(c, alpha * (pc.pass == 5 ? pc.text_factor : 1.0) * v_fade);
 }

@@ -7829,7 +7829,7 @@ static const char* overlay_fragment_source =
     "uniform usampler2D vram;\n"
     "uniform usampler2D ui_atlas;\n"
     "uniform int ui_scale;\n"
-    "uniform int pass;\n" /* 4: opaque texels "over", 5: translucent texels by the PS1 mode */
+    "uniform int pass;\n" /* 4: opaque texels "over", 5: translucent texels by the PS1 mode, 6: the depth view (pixels covered whole, opaque: its 2D colour) */
     "uniform float text_factor;\n"
     "uniform vec3 darkening;\n" /* stem darkening (pc_ui_text_darkening) */
     "out vec4 color;\n"
@@ -7851,8 +7851,9 @@ static const char* overlay_fragment_source =
     "    float alpha = text_colour(t, d + text_darken(t, w, darkening), w, clut, false, texel, t);\n"
     "    if (alpha < 0.002 || t == 0u) discard;\n"
     "    bool semi = (flags & 4u) != 0u && (t & 0x8000u) != 0u;\n"
-    "    if ((pass == 4 && semi) || (pass == 5 && !semi)) discard;\n"
-    "    vec3 c = (flags & 2u) != 0u ? texel / 31.0 : min(texel * v_color * (255.0 / 128.0), 31.0) / 31.0;\n"
+    "    if ((pass == 4 && semi) || (pass == 5 && !semi) || (pass == 6 && (semi || alpha * v_fade < 1.0))) discard;\n"
+    "    vec3 c = pass == 6 ? vec3(0.6, 0.0, 0.6)\n" /* (show_depth's UI magenta) */
+    "           : (flags & 2u) != 0u ? texel / 31.0 : min(texel * v_color * (255.0 / 128.0), 31.0) / 31.0;\n"
     "    color = vec4(c, alpha * (pass == 5 ? text_factor : 1.0) * v_fade);\n"
     "}\n";
 static GLuint overlay_program;
@@ -7860,7 +7861,7 @@ static GLint u_overlay_rect, u_overlay_scale, u_overlay_pass, u_overlay_factor, 
 /* One run of held-back triangles of one blend, over the presented picture
  * (GL: the bound framebuffer and viewport; clip: the drawing area, window
  * pixels from the view's top-left). */
-static void overlay_present_gl(const hw_vertex* v, int count, int blend, const float* rect, const float* clip)
+static void overlay_present_gl(const hw_vertex* v, int count, int blend, const float* rect, const float* clip, int depth_view)
 {
     if (!overlay_program) {
         static int failed;
@@ -7904,10 +7905,10 @@ static void overlay_present_gl(const hw_vertex* v, int count, int blend, const f
     gl_Enable(GL_BLEND);
     gl_BlendEquation(GL_FUNC_ADD);
     gl_BlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-    gl_Uniform1i(u_overlay_pass, 4);
+    gl_Uniform1i(u_overlay_pass, depth_view ? 6 : 4);
     gl_DrawArrays(GL_TRIANGLES, 0, count);
     int mode = blend - BLEND_TEXT;
-    if (mode < 4) {
+    if (mode < 4 && !depth_view) {
         gl_BlendEquation(mode == 2 ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD);
         gl_BlendFuncSeparate(GL_SRC_ALPHA, mode == 0 ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE, GL_ZERO, GL_ONE);
         gl_Uniform1f(u_overlay_factor, mode == 0 ? 0.5f : mode == 3 ? 0.25f : 1.0f);
@@ -7965,7 +7966,7 @@ static void run_refs_make(const float rect[4], int view_w, uint32_t drop, float 
         }
     }
 }
-static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view)
+static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view, int depth_view)
 { PC_HW_METER(text_overlay);
     if (!pc_hw_active || !overlay_count || view_w <= 0 || view_h <= 0 || shown_rect[2] <= 0 || shown_rect[3] <= 0)
         return;
@@ -8001,10 +8002,10 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
             if (area[2] > area[0] && area[3] > area[1]) {
 #ifdef ROOD_VULKAN
                 if (pc_vk_on())
-                    pc_vk_hw_text_overlay(v, n, blend - BLEND_TEXT, rect, area, view_x, view_y, to_view);
+                    pc_vk_hw_text_overlay(v, n, depth_view ? -1 : blend - BLEND_TEXT, rect, area, view_x, view_y, to_view);
                 else
 #endif
-                    overlay_present_gl(v, n, blend, rect, area);
+                    overlay_present_gl(v, n, blend, rect, area, depth_view);
                 overlay_presented += n / 3;
             }
             n = 0;
@@ -8073,11 +8074,11 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
 }
 static int ui_overlay_selected;
 
-void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view)
+void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view, int depth_view)
 {
     if (ui_overlay_selected)
         swap_ui_overlay();
-    draw_text_overlay(view_x, view_y, view_w, view_h, to_view);
+    draw_text_overlay(view_x, view_y, view_w, view_h, to_view, depth_view);
     if (ui_overlay_selected)
         swap_ui_overlay();
 }

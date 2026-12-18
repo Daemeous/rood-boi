@@ -979,7 +979,7 @@ int pc_studio_edges; /* the model studio is up: the supersampled picture keeps a
  * box-filters the scaled target down to the window, i.e. SSAA); aspect 0
  * native, 1 stretch, 2 integer scale. */
 int pc_gl_filter = 2, pc_gl_aspect;
-extern void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view);
+extern void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view, int depth_view);
 /* Where the game image was last drawn (window pixels, top-left origin) and
  * the native display area it shows, for the lights editor's projection. */
 int pc_gl_view[4], pc_gl_display[4], pc_present_view_n;
@@ -2223,7 +2223,7 @@ void pc_gl_present(int x, int y, int w, int h)
                 gl_Viewport(0, 0, view_w, view_h);
             else
                 gl_Viewport(view_x, view_y, view_w, view_h);
-            pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage);
+            pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage, pc_gl_show_depth);
         }
         if (brightness_stage) { /* settings brightness (above) */
             stage_begin(++stage, stages, lit_w, lit_h, view_x, view_y, view_w, view_h);

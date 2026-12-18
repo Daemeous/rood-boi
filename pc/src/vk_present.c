@@ -61,7 +61,7 @@ extern void pc_settings_env_override(const char* key) __attribute__((weak)); /* 
 extern void pc_overlay_frame(int, int);
 extern int pc_overlay_active(void) __attribute__((weak));
 extern void pc_vk_overlay_render(VkCommandBuffer cmd);
-extern void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view);
+extern void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view, int depth_view);
 extern int pc_lights_view(float (*)[4], float (*)[4], float (*)[4], float (*)[4], int*, float (*)[4], float (*)[4],
     int);
 extern int pc_scene_camera_get(float (*)[3], float*, float*, float*, float*);
@@ -118,12 +118,19 @@ typedef struct {
 } view_target;
 /* The post chain's lit-sized images, used in turn (pass n writes chain[n & 1]). */
 static view_target chain[2];
+/* The lit image when depth of field is the only pass after it (else the lit pass writes to the window): 32-bit
+ * float, so the 2D the composite passes through reaches the window as exactly what the lit pass drew (a 16-bit
+ * one rounds it twice, to half and then to 8 bits: a level off here and there). */
+#define LIT32_FORMAT VK_FORMAT_R32G32B32A32_SFLOAT
+static vk_image lit32;
+static int lit32_stage; /* this frame's stage 0 writes lit32 */
 /* SMAA (antialias.h): its edges and blending weights at the lit image's
  * size, and the reference lookup textures. */
 static vk_image smaa_edges, smaa_weights, smaa_area, smaa_search;
 
 static VkDescriptorSetLayout scaled_set, single_set, double_set, triple_set;
 static VkPipelineLayout scaled_layout, fxaa_layout, vram_layout, smaa_layout, downsample_layout;
+static VkPipeline scaled_to_lit32;
 static VkPipeline scaled_to_window, scaled_to_view, fxaa_pipeline, fxaa_to_view,
     vram_pipeline, smaa_edges_pipeline, smaa_weights_pipeline, smaa_blend_to_window, smaa_blend_to_view,
     downsample_pipeline;
@@ -382,6 +389,7 @@ static int make_pipelines(void)
                    down = VK_SHADER(downsample_frag);
     scaled_to_window = fullscreen(vs, scaled, scaled_layout, WINDOW_FORMAT);
     scaled_to_view = fullscreen(vs, scaled, scaled_layout, VIEW_FORMAT);
+    scaled_to_lit32 = fullscreen(vs, scaled, scaled_layout, LIT32_FORMAT); /* (optional: without it, 16-bit) */
     fxaa_pipeline = fullscreen(vs, fxaa, fxaa_layout, WINDOW_FORMAT);
     fxaa_to_view = fullscreen(vs, fxaa, fxaa_layout, VIEW_FORMAT);
     vram_pipeline = fullscreen(vs, vram, vram_layout, WINDOW_FORMAT);
@@ -659,6 +667,10 @@ static const vk_image* stage_begin(int stage, int stages, int lit_w, int lit_h, 
     if (stage + 1 >= stages) {
         begin_single(&window_image, view_x, view_y, view_w, view_h);
         return &window_image;
+    }
+    if (stage == 0 && lit32_stage) {
+        begin_single(&lit32, 0, 0, lit_w, lit_h);
+        return &lit32;
     }
     if (brightness_stage && stage + 2 >= stages) { /* settings brightness: its 16-bit input, view-sized */
         begin_single(&brightness_input.image, 0, 0, view_w, view_h);
@@ -1265,6 +1277,8 @@ static void present_frame(int x, int y, int w, int h)
                 stages = 1 + blur + grade + ssaa;
             }
             stages += brightness_stage;
+            lit32_stage = blur && stages - brightness_stage == 2 && scaled_to_lit32
+                && ensure_image(&lit32, lit_w, lit_h, LIT32_FORMAT);
             vk_slice ubo = vk_arena(sizeof(present_ubo), vk.properties.limits.minUniformBufferOffsetAlignment);
             if (!ubo.data)
                 goto overlay;
@@ -1306,7 +1320,7 @@ static void present_frame(int x, int y, int w, int h)
             int stage = 0;
             const vk_image* input = stage_begin(stage, stages, lit_w, lit_h, view_x, view_y, view_w, view_h);
             cmd = vk_cmd();
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, stages > 1 ? scaled_to_view : scaled_to_window);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, stages > 1 ? lit32_stage ? scaled_to_lit32 : scaled_to_view : scaled_to_window);
             vk_descriptors d = { 0 };
             vk_descriptors_buffer(&d, 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, ubo.buffer, ubo.offset, sizeof(present_ubo));
             vk_descriptors_image(&d, 1, t->color.view, vk.linear);
@@ -1459,7 +1473,7 @@ static void present_frame(int x, int y, int w, int h)
             else
                 begin_single(&window_image, view_x, view_y, view_w, view_h);
             pc_cost_mark("post_chain_record");
-            pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage);
+            pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage, pc_ph()->gl_show_depth);
             pc_cost_mark("text_overlay");
         } else {
             const unsigned char* movie_picture = header->picture != PC_VIEW_GAME && header->movie_picture_ok ? header->movie_picture : NULL;

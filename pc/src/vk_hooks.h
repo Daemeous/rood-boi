@@ -107,7 +107,7 @@ int pc_vk_hw_photo_mark(void);
 int pc_vk_hw_photo_restore(void);
 void pc_vk_hw_photo_drop(void);
 /* The text overlay (gpu_hw.c pc_hw_text_overlay): `count` vertices of
- * distance-texel text, PS1 mode `mode` (4: opaque), over the presented
+ * distance-texel text, PS1 mode `mode` (4: opaque; -1: the depth view, its 2D colour where the text covers a pixel whole), over the presented
  * picture in the rendering open now: the view at (view_x, view_y) of the
  * window image, or of the brightness input (to_view, 16-bit float, from 0,
  * 0); rect: the presented VRAM area; clip: the drawing area in pixels from

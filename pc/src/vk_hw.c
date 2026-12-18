@@ -1218,7 +1218,8 @@ void pc_vk_hw_text_overlay(const void* vertices, int count, int mode, const floa
     vk_descriptors d = { 0 };
     vk_descriptors_image(&d, 0, vk_hw.vram.view, vk.nearest);
     vk_descriptors_image(&d, 1, atlas, vk.nearest);
-    overlay_push push = { { rect[0], rect[1], rect[2], rect[3] }, 4, pc_ui_upscale_draw_factor(), 1.0f, { 0 } };
+    /* mode -1: the depth view (pass 6: pixels the text covers whole and opaque, in its 2D colour). */
+    overlay_push push = { { rect[0], rect[1], rect[2], rect[3] }, mode < 0 ? 6 : 4, pc_ui_upscale_draw_factor(), 1.0f, { 0 } };
     pc_ui_text_darkening(push.darkening);
     int f = to_view ? 1 : 0;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, overlay_pipelines[f][0]);
@@ -1226,7 +1227,7 @@ void pc_vk_hw_text_overlay(const void* vertices, int count, int mode, const floa
     vkCmdPushConstants(cmd, overlay_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
         &push);
     vkCmdDraw(cmd, (uint32_t)count, 1, 0, 0);
-    if (mode < 4) {
+    if (mode >= 0 && mode < 4) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
             overlay_pipelines[f][mode == 0 ? 0 : mode == 2 ? 2 : 1]);
         push.pass = 5;
