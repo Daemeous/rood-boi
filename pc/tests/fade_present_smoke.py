@@ -924,7 +924,6 @@ SCENES = {
     "dialogue_vector_open": ("first_bubble_saved", lambda g: dialogue(g, False), 0.9),
     "dialogue_vector_close": ("first_bubble_saved", lambda g: dialogue(g, True), 0.9),
     "narration_close": ("first_bubble_saved", lambda g: dialogue(g, True, narration=True), 0.9),
-    "stat_page_in": ("save_room", lambda g: items_panel(g, "stat_page", 16), 0.9),
     "equip_stats_in": ("save_room", lambda g: items_panel(g, "equip_stats", 248), 0.9),
     "status_gauges_in": ("save_room", status_gauges, 0.9),
     "status_limbs_in": ("save_room", lambda g: status_limb_labels(g, False), 0.9),
@@ -974,7 +973,7 @@ WINDOWS = ("1440x1080", "1920x1080", "2520x1080", "1760x1216")  # (--windows: th
 WIDE_WINDOWS = WINDOWS[1:]
 VIEWPORTS = dict(zip(WINDOWS, ((0, 0, 1440, 1080), (0, 0, 1920, 1080), (300, 0, 1920, 1080), (0, 113, 1760, 990))))
 DIALOGUE = ("dialogue_open", "dialogue_close", "dialogue_vector_open", "dialogue_vector_close", "narration_close")
-PANELS = {"stat_page_in": (0.0, 0.196, 0.52, 0.25), "equip_stats_in": (0.73, 0.52, 1.0, 0.78),
+PANELS = {"equip_stats_in": (0.73, 0.52, 1.0, 0.78),
     "status_gauges_in": (0.02, 0.0, 0.43, 0.145),
     "status_limbs_in": (0.71, 35 / 240, 0.995, 43 / 240),
     "status_limbs_out": (0.71, 35 / 240, 0.995, 43 / 240),
@@ -1366,7 +1365,7 @@ def run_scene(scene, out, card, hz, pics):
                     continue
                 if chrome_ink is not None:
                     crop = np.where(chrome_ink[..., None], crop, 0)
-                if scene in ("stat_page_in", "status_limbs_in", "status_limbs_out", "loot_capacities_in"):
+                if scene in ("status_limbs_in", "status_limbs_out", "loot_capacities_in"):
                     # Measure neutral text ink independently of the model underneath.
                     crop = np.where(PS.paper(crop)[..., None], crop, 0)
                 if scene in MAP_CONTROLS:
@@ -1385,7 +1384,7 @@ def run_scene(scene, out, card, hz, pics):
                     crop = np.where(plate[..., None], crop, 0)
                 yield crop
 
-        spatial = scene in ("stat_page_in", "status_gauges_in", "status_limbs_in", "status_limbs_out", "status_leader_in",
+        spatial = scene in ("status_gauges_in", "status_limbs_in", "status_limbs_out", "status_leader_in",
                             "items_status_in", "rename_highlight", *ROW_BANDS, *TARGETS, *LIST_ENDS, *MAP_CONTROLS, *MODERN_MAP, *SYSTEM_CONFIRM, *MANUAL_EDGES, *INVENTORY_PANELS)
         on_frames, off_frames = list(panel_frames(on, first, last)), list(panel_frames(off, off_first, off_last))
         r_on, mean_on = PS.luma_series(on_frames, hz, step, spatial=spatial)

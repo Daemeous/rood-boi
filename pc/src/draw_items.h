@@ -458,6 +458,10 @@ void pc_frame_opacity(int first, int end, int opacity);
  * packets still carry the tick's position. */
 void pc_frame_ui_slide(int first, int end, int id, int x, int y);
 void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y);
+/* A window of a game screen that slides (T2 slice 3): items first .. end, which the game drew this game frame (dx, dy) game pixels from where it
+ * had them at the game frame before, published as records the present pass draws at each image on the straight line from there (hud_bridge.c);
+ * `key` names the window. */
+void pc_ui_window_moved(const void* key, int first, int end, int dx, int dy);
 void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot);
 /* Two screen-space endpoints for a leader segment at this game sample. */
 void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int y1);

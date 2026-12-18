@@ -8781,37 +8781,144 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
         emit_text_run(pieces, quads, glyphs, lift_x, lift_y);
 }
 
-/* A HUD element or marker (pc_ui_hud) at the image's moment `time` (1: the game frame, its own cells): each cell from where it was at the game
- * frame before on the straight line to its place (`lift`), its colours on the line from the frame before's (`before`, a tint ramp); a cut
- * cell's whole sprite moves under its window's columns, whole texel columns shown. */
+/* A word of the raw printer's small capitals as the typography sets the game's own (status_rect): `tick` its glyphs where the game frame put them
+ * (draw pixels, left to right: the word is found by them), `drawn` the same cells where the image draws them (moved and compressed), each drawn as
+ * itself for the layout off (TEXT_TAG_GLYPH), then its glyph's image moved as the cells are; 0 when the word is not set (the cells are drawn plain). */
+static int ui_word(const pc_ui_cell* tick, const pc_ui_cell* drawn, int count, float lift_x, float lift_y, float origin, float k)
+{
+    pc_ui_text_word_glyph glyphs[PC_UI_HUD_CELLS];
+    pc_ui_text_quad quads[PC_UI_HUD_CELLS];
+    if (count <= 0 || count > PC_UI_HUD_CELLS || !pc_ui_text_layout_on(pc_hw_scale))
+        return 0;
+    for (int i = 0; i < count; ++i)
+        glyphs[i] = (pc_ui_text_word_glyph){ .x = (int)tick[i].x, .y = (int)tick[i].y, .u = tick[i].u, .v = tick[i].v, .w = (int)tick[i].w,
+            .clut = tick[i].clut };
+    if (!pc_ui_text_word_cells(renderer_view(), glyphs, count, tick[0].tpage, quads))
+        return 0;
+    for (int i = 0; i < count; ++i) {
+        const pc_ui_cell* c = &tick[i];
+        primitive_opacity = c->opacity ? c->opacity : 256;
+        triangle_tag = TEXT_TAG_GLYPH;
+        ui_cell(&drawn[i]);
+        triangle_tag = 0;
+        const pc_ui_text_quad* q = &quads[i];
+        if (q->image < 0)
+            continue;
+        const int found = pc_ui_upscale_lookup_image(q->image, pc_hw_scale, text_offset);
+        if (found <= 0)
+            continue; /* (the atlas is full: the present pass does not reset it, as text_emit's) */
+        text_piece p;
+        memset(&p, 0, sizeof p);
+        p.info = (pc_ui_text_piece_info){ shown_rect[0] + c->x, shown_rect[1] + c->y, 1.0f, c->u, c->v, (int)c->h, c->tpage, c->clut,
+            { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] } };
+        p.rgb = c->bgr, p.code = 0x64 | (unsigned)c->raw | (unsigned)c->semi << 1;
+        text_bounds[0] = text_bounds[1] = 0, text_bounds[2] = q->w, text_bounds[3] = q->h;
+        const float x0 = shown_rect[0] + origin + (c->x + lift_x + q->x - origin) * k, y0 = shown_rect[1] + c->y + lift_y + q->y;
+        for (int tag = 0; tag < 2; tag++) {
+            triangle_tag = tag ? TEXT_TAG_LINE : TEXT_TAG_CELL;
+            text_quad(x0, y0, x0 + q->w * q->k * k, y0 + q->h * q->k, 0, 0, q->w, q->h, 1, &p);
+        }
+        triangle_tag = 0;
+    }
+    primitive_opacity = 256;
+    return 1;
+}
+
+/* Cell i of a pc_ui_hud at the image's moment (`rest`: the part of the game frame still to come), moved and compressed into the view; 0 when its
+ * window's cut leaves nothing of it. */
+static int hud_cell_at(const pc_ui_hud* h, int i, float time, float rest, float scale, float origin, pc_ui_cell* out)
+{
+    pc_ui_cell cell = h->cell[i];
+    if (rest > 0) {
+        const float dx = h->lift[i][0] * rest, dy = h->lift[i][1] * rest;
+        if (h->clip[i][1] > h->clip[i][0]) {
+            const float x = h->whole[i][0] + dx; /* (the whole sprite's left edge) */
+            const int in = (int)ceilf(fmaxf((float)h->clip[i][0] - x, 0.0f)), out_ = (int)floorf(fminf((float)h->clip[i][1] - x, (float)h->whole[i][1]));
+            if (out_ <= in)
+                return 0;
+            cell.x = x + (float)in, cell.w = (float)(out_ - in), cell.u = h->whole[i][2] + in, cell.tex_w = out_ - in;
+        } else
+            cell.x += dx;
+        cell.y += dy;
+        if (h->ramp) {
+            cell.bgr = menu_band_colour(h->before[i][0], cell.bgr, time);
+            if (cell.untextured)
+                cell.right_bgr = menu_band_colour(h->before[i][1], cell.right_bgr, time);
+        }
+    }
+    cell.x = origin + (cell.x - origin) * scale;
+    cell.w *= scale;
+    *out = cell;
+    return 1;
+}
+
+/* A HUD element, marker or menu window (pc_ui_hud) at the image's moment `time` (1: the game frame, its own cells): each cell from where it was at
+ * the game frame before on the straight line to its place (`lift`), its colours on the line from the frame before's (`before`, a tint ramp); a cut
+ * cell's whole sprite moves under its window's columns, whole texel columns shown. A word of the raw printer is set by the typography where its
+ * first glyph comes in the drawing (ui_word), moved with its cells. */
 static void draw_hud_cells(const pc_ui_hud* h, float time, int narrowing)
 {
     const float scale = pc_view_k(narrowing), origin = ui_anchor_origin(h->anchor), rest = time < 1 ? 1 - time : 0;
+    unsigned char done[PC_UI_HUD_CELLS] = { 0 };
+    static pc_ui_text_piece_info pieces[PC_UI_HUD_CELLS];
+    static pc_ui_text_quad quads[PC_UI_HUD_CELLS];
+    int glyphs = 0;
+    float text_x = 0, text_y = 0;
     for (int i = 0; i < h->count; ++i) {
-        pc_ui_cell cell = h->cell[i];
-        if (rest > 0) {
-            const float dx = h->lift[i][0] * rest, dy = h->lift[i][1] * rest;
-            if (h->clip[i][1] > h->clip[i][0]) {
-                const float x = h->whole[i][0] + dx; /* (the whole sprite's left edge) */
-                const int in = (int)ceilf(fmaxf((float)h->clip[i][0] - x, 0.0f)), out = (int)floorf(fminf((float)h->clip[i][1] - x, (float)h->whole[i][1]));
-                if (out <= in)
-                    continue;
-                cell.x = x + (float)in, cell.w = (float)(out - in), cell.u = h->whole[i][2] + in, cell.tex_w = out - in;
-            } else
-                cell.x += dx;
-            cell.y += dy;
-            if (h->ramp) {
-                cell.bgr = menu_band_colour(h->before[i][0], cell.bgr, time);
-                if (cell.untextured)
-                    cell.right_bgr = menu_band_colour(h->before[i][1], cell.right_bgr, time);
+        pc_ui_cell cell;
+        if (done[i])
+            continue;
+        if (h->cell[i].glyph) { /* (the font's text goes through the typography, as a menu row's does: laid out where it rests, then moved whole) */
+            const pc_ui_cell* c = &h->cell[i];
+            if (!glyphs) {
+                text_x = h->lift[i][0] * rest, text_y = h->lift[i][1] * rest;
+                if (pc_hw_scale > 0) /* (whole pixels of the target: the gaps inside a string stay the layout's) */
+                    text_x = roundf(text_x * pc_hw_scale) / pc_hw_scale, text_y = roundf(text_y * pc_hw_scale) / pc_hw_scale;
             }
+            const pc_ui_text_piece_info info = {
+                .x = shown_rect[0] + c->x, .y = shown_rect[1] + c->y, .k = 1, .u = c->u, .v = c->v, .h = 12, .tpage = 0x2d, .clut = c->clut,
+                .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] }, .string = (unsigned)c->line + 1, .advance = c->advance
+            };
+            pieces[glyphs] = info;
+            text_pieces[glyphs++] = (text_piece){ .info = info, .order = primitive_order, .rgb = c->bgr, .code = 0x64 | (c->semi ? 2 : 0),
+                .is_2d = 1, .anchor = h->anchor, .opacity = c->opacity ? c->opacity : 256, .sprite = 1 };
+            continue;
         }
-        cell.x = origin + (cell.x - origin) * scale;
-        cell.w *= scale;
+        if (h->word[i]) { /* (the word's glyphs, left to right) */
+            pc_ui_cell tick[PC_UI_HUD_CELLS], drawn[PC_UI_HUD_CELLS];
+            int n = 0;
+            for (int j = i; j < h->count; ++j) {
+                if (h->word[j] != h->word[i])
+                    continue;
+                done[j] = 1;
+                if (!hud_cell_at(h, j, time, rest, scale, origin, &cell))
+                    continue;
+                int at = n++;
+                while (at > 0 && tick[at - 1].x > h->cell[j].x)
+                    tick[at] = tick[at - 1], drawn[at] = drawn[at - 1], --at;
+                tick[at] = h->cell[j], drawn[at] = cell;
+            }
+            if (!ui_word(tick, drawn, n, h->lift[i][0] * rest, h->lift[i][1] * rest, origin, scale))
+                for (int k = 0; k < n; ++k) {
+                    primitive_opacity = drawn[k].opacity ? drawn[k].opacity : 256;
+                    ui_cell(&drawn[k]);
+                }
+            continue;
+        }
+        if (!hud_cell_at(h, i, time, rest, scale, origin, &cell))
+            continue;
         primitive_opacity = cell.opacity ? cell.opacity : 256;
         ui_cell(&cell);
     }
     primitive_opacity = 256;
+    for (int a = 0, b = glyphs - 1; a < b; ++a, --b) { /* (in the game's own piece order, the last glyph made first, as its packets run) */
+        const pc_ui_text_piece_info pi = pieces[a];
+        const text_piece tp = text_pieces[a];
+        pieces[a] = pieces[b], text_pieces[a] = text_pieces[b];
+        pieces[b] = pi, text_pieces[b] = tp;
+    }
+    if (glyphs)
+        emit_text_run(pieces, quads, glyphs, text_x, text_y);
 }
 
 /* A selected target row's leader (pc_ui_leader) at the image's moment: the game's routine (58578.c vs_battle_drawRightTargetLabelLink, the
@@ -9486,10 +9593,11 @@ static void draw_ordered_ui(ui_composition* composition, uint64_t order)
     const int index = composition->next;
     if (index >= composition->shown->ui_count || composition->shown->ui[index].order != order)
         return;
-    ++composition->next;
+    while (composition->next < composition->shown->ui_count && composition->shown->ui[composition->next].order == order)
+        ++composition->next; /* (a window's records share its place: draw_items.c join_window) */
     ui_pass_fbo = replay.fbo;
     draw_present_ui(composition->shown, composition->time, composition->glyphs,
-        index, index + 1, composition->used);
+        index, composition->next, composition->used);
     ui_pass_fbo = 0;
 }
 

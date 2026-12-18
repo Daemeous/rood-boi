@@ -959,6 +959,11 @@ paths = ["pc/src/hud/ui_damage.*", "pc/src/hud/hud_bridge.c", "pc/src/draw_items
          "pc/tests/hud_marker_present_smoke.py", "pc/tests/actor_word_present_smoke.py"]
 suites = ["hud_marker_present_smoke"]
 
+[[rule]]
+paths = ["pc/src/hud/ui_damage.*", "pc/src/hud/hud_bridge.c", "pc/src/draw_items.c", "pc/src/gpu_hw.c", "pc/src/gpu_attr.h",
+         "pc/plugins/rood.classic/main.lua", "pc/tests/window_present_smoke.py", "pc/tests/hud_marker_present_smoke.py"]
+suites = ["window_present_smoke"]
+
 
 [[rule]]
 paths = ["pc/assets/ui/classic_gauges.json", "pc/src/hud/ui_damage.*", "pc/src/hud/hud_bridge.c",

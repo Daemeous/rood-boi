@@ -845,8 +845,10 @@ static void _renderBasicStats(void)
 
     _renderStatBar(i | 2, actor->risk, 100, y | 10);
 #ifdef ROOD_PC
-    pc_frame_ui_slide_from(statsFirst, pc_frame_count(), PC_UI_MOTION_STATUS_GAUGES, 1,
-        0, _basicStatsAnimState * 8 - 22, 0, previousStats * 8 - 22);
+    { /* (the gauges come down from above the screen 8 pixels a game frame, and go back up: a window the present pass slides between the frames) */
+        static const char gauges;
+        pc_ui_window_moved(&gauges, statsFirst, pc_frame_count(), 0, (_basicStatsAnimState - previousStats) * 8);
+    }
 #endif
 }
 

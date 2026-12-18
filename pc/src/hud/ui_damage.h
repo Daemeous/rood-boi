@@ -43,7 +43,8 @@ enum { PC_UI_GAUGE_CELLS = 64, PC_UI_WORD_CELLS = 4, PC_UI_DAMAGE_CELLS = 12, PC
 
 enum {
     PC_UI_DIALOGUE_TEXT = 1024, PC_UI_DIALOGUE_FACE, PC_UI_DIALOGUE_SHADOW,
-    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_SCREEN_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU, PC_UI_MENU_ROW, PC_UI_SCREEN_ART
+    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_SCREEN_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU, PC_UI_MENU_ROW, PC_UI_SCREEN_ART,
+    PC_UI_WINDOW /* a window of a game screen that slides (pc_ui_hud: draw_items.h pc_ui_window_moved) */
 };
 enum { PC_UI_DIALOGUE_GLYPHS = 256, PC_UI_DIALOGUE_ART = 512 };
 
@@ -154,11 +155,14 @@ typedef struct {
 enum { PC_UI_HUD_CELLS = 40 };
 typedef struct {
     int key, anchor, count, ramp;
+    int window, part; /* a menu window too big for one record (publish_window): its id (0: none) and this record's place in it; the draw walk
+                       * deals the window's cells out again across its records in the order it drew them, all at the window's first place */
     float lift[PC_UI_HUD_CELLS][2];
     short clip[PC_UI_HUD_CELLS][2];
     short whole[PC_UI_HUD_CELLS][3];
     unsigned before[PC_UI_HUD_CELLS][2];
     unsigned char item[PC_UI_HUD_CELLS];
+    unsigned char word[PC_UI_HUD_CELLS]; /* a glyph of a word of the raw printer's small capitals (its run: 1..), which the typography sets as one (gpu_hw.c ui_word) */
     pc_ui_cell cell[PC_UI_HUD_CELLS];
 } pc_ui_hud;
 
@@ -174,11 +178,15 @@ typedef struct {
     int anchor;
 } pc_ui_leader;
 
-/* The HUD's kinds published as pc_ui_hud records (hud.h PC_HUD_*: the status carousel, the ability icons, an emote, the area marker, a target row's plate). */
+/* The HUD's kinds published as pc_ui_hud records (hud.h PC_HUD_*: the status carousel, the ability icons, an emote, the area marker, a target row's plate; the Items
+ * screen's category icons and its STATUS button, the classic menus' windows). */
 static inline int pc_ui_record_hud(int kind)
 {
     return kind == 10 /* PC_HUD_STATUS_ICONS */ || kind == 12 /* PC_HUD_ABILITY_ICONS */ || kind == 15 /* PC_HUD_EMOTE */
-        || kind == 20 /* PC_HUD_TARGET_ROW */ || kind == 22 /* PC_HUD_TARGET_MARKER */;
+        || kind == 20 /* PC_HUD_TARGET_ROW */ || kind == 22 /* PC_HUD_TARGET_MARKER */
+        || kind == 29 /* PC_HUD_ITEMS_CATEGORY */ || kind == 30 /* PC_HUD_ITEMS_STATUS_BUTTON */
+        || kind == 31 /* PC_HUD_EQUIP_STATS */ || kind == 32 /* PC_HUD_DP_PP_BARS */ || kind == 34 /* PC_HUD_STAT_PAGE */
+        || kind == PC_UI_WINDOW;
 }
 enum { PC_UI_LEADER_KIND = 21 /* hud.h PC_HUD_TARGET_LINE */ };
 

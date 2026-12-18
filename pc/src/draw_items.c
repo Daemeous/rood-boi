@@ -175,7 +175,7 @@ static void order_hud_cells(pc_ui_record* ui, int first)
             if (ra <= rb)
                 break;
 #define SWAP(field) do { char t_[sizeof h->field[0]]; memcpy(t_, &h->field[j], sizeof t_); memcpy(&h->field[j], &h->field[j - 1], sizeof t_); memcpy(&h->field[j - 1], t_, sizeof t_); } while (0)
-            SWAP(cell); SWAP(item); SWAP(before); SWAP(whole); SWAP(clip); SWAP(lift);
+            SWAP(cell); SWAP(item); SWAP(before); SWAP(whole); SWAP(clip); SWAP(lift); SWAP(word);
 #undef SWAP
         }
 }
@@ -205,7 +205,76 @@ static int compare_ui_order(const void* a, const void* b)
 {
     const pc_ui_record* x = a;
     const pc_ui_record* y = b;
-    return (x->order > y->order) - (x->order < y->order);
+    if (x->order != y->order)
+        return (x->order > y->order) - (x->order < y->order);
+    /* (a window's records share its first place: in its order) */
+    const int px = pc_ui_record_hud(x->kind) ? x->hud.part : 0, py = pc_ui_record_hud(y->kind) ? y->hud.part : 0;
+    return (px > py) - (px < py);
+}
+
+/* A window published in several records (publish_window: cut by the items' order, which is not the order the game draws them in — its
+ * backdrops come before all of its text): its cells taken together in the order the walk drew them and dealt out again, a printer's word
+ * or a string kept in one record, all drawn at the window's first place. Its text runs keep apart (`line` by the record they came from). */
+static struct window_cell { unsigned rank; short record, cell; } window_cells[PC_UI_RECORDS * PC_UI_HUD_CELLS];
+static int compare_window_cell(const void* a, const void* b)
+{
+    const struct window_cell *x = a, *y = b;
+    if (x->rank != y->rank)
+        return (x->rank > y->rank) - (x->rank < y->rank);
+    return x->record != y->record ? x->record - y->record : x->cell - y->cell;
+}
+static int window_run(const pc_ui_hud* h, int i, int record)
+{
+    return h->word[i] ? h->word[i] : h->cell[i].glyph ? 256 + record * 256 + h->cell[i].line : 0;
+}
+static void join_window(pc_ui_record* ui, const int* firsts, int n)
+{
+    static pc_ui_hud parts[PC_UI_RECORDS];
+    static unsigned char to[PC_UI_RECORDS * PC_UI_HUD_CELLS];
+    int count = 0;
+    for (int r = 0; r < n; ++r) {
+        parts[r] = ui[r].hud;
+        for (int i = 0; i < parts[r].count; ++i) {
+            const int item = firsts[r] + parts[r].item[i];
+            window_cells[count++] = (struct window_cell){ item < ITEMS ? walk_rank[item] : 0, (short)r, (short)i };
+        }
+    }
+    qsort(window_cells, (size_t)count, sizeof *window_cells, compare_window_cell);
+    int record = 0, filled = 0;
+    for (int k = 0; k < count; ++k) { /* (where each goes: a new record when a run would not fit whole) */
+        const struct window_cell* c = &window_cells[k];
+        const int run = window_run(&parts[c->record], c->cell, c->record);
+        int length = 1;
+        if (!run || k == 0 || run != window_run(&parts[window_cells[k - 1].record], window_cells[k - 1].cell, window_cells[k - 1].record))
+            while (run && k + length < count
+                   && window_run(&parts[window_cells[k + length].record], window_cells[k + length].cell, window_cells[k + length].record) == run)
+                ++length;
+        else
+            length = 0;
+        if (filled == PC_UI_HUD_CELLS || (length && filled + length > PC_UI_HUD_CELLS && filled && record + 1 < n))
+            ++record, filled = 0;
+        if (record >= n)
+            return; /* (no room: left as published) */
+        to[k] = (unsigned char)record, ++filled;
+    }
+    unsigned long long order = ui[0].order;
+    for (int r = 1; r < n; ++r)
+        order = ui[r].order < order ? ui[r].order : order;
+    for (int r = 0; r < n; ++r)
+        ui[r].order = order, ui[r].hud.count = 0, ui[r].hud.part = r;
+    for (int k = 0; k < count; ++k) {
+        const pc_ui_hud* from = &parts[window_cells[k].record];
+        const int i = window_cells[k].cell;
+        pc_ui_hud* h = &ui[to[k]].hud;
+        const int j = h->count++;
+        memcpy(h->lift[j], from->lift[i], sizeof h->lift[j]);
+        memcpy(h->clip[j], from->clip[i], sizeof h->clip[j]);
+        memcpy(h->whole[j], from->whole[i], sizeof h->whole[j]);
+        memcpy(h->before[j], from->before[i], sizeof h->before[j]);
+        h->item[j] = from->item[i], h->word[j] = from->word[i], h->cell[j] = from->cell[i];
+        if (h->cell[j].glyph)
+            h->cell[j].line += window_cells[k].record * 256;
+    }
 }
 
 void pc_frame_ui_submit(void)
@@ -222,13 +291,22 @@ void pc_frame_ui_submit(void)
         memcpy(ui->world, book.ui[i].world, sizeof ui->world);
         memcpy(ui->spread, book.ui[i].spread, sizeof ui->spread);
     }
+    static int firsts[PC_UI_RECORDS];
     for (int i = 0; i < ordered_ui_count && count < PC_UI_RECORDS; ++i) {
         if (!ordered_ui[i].ui.order)
             continue;
         active[count] = ordered_ui[i].ui;
+        firsts[count] = ordered_ui[i].first;
         if (pc_ui_record_hud(active[count].kind))
             order_hud_cells(&active[count], ordered_ui[i].first);
         ++count;
+    }
+    for (int a = 0, b; a < count; a = b) {
+        const int window = pc_ui_record_hud(active[a].kind) ? active[a].hud.window : 0;
+        for (b = a + 1; window && b < count && active[b].kind == active[a].kind && active[b].hud.window == window; ++b)
+            ;
+        if (b - a > 1)
+            join_window(active + a, firsts + a, b - a);
     }
     if (count) {
         qsort(active, (size_t)count, sizeof *active, compare_ui_order);

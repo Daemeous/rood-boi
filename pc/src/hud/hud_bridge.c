@@ -694,7 +694,8 @@ void pc_menu_row_band(int key, const void* item, int first, int end)
  * state that moves between two game frames, and the present pass draws the element at each image from them (gpu_hw.c draw_hud_cells). */
 extern float pc_ui_glide_max; /* (project_settings.cpp ui_glide_max: the farthest a published place moves in a game frame and is followed) */
 _Static_assert(PC_HUD_STATUS_ICONS == 10 && PC_HUD_ABILITY_ICONS == 12 && PC_HUD_EMOTE == 15 && PC_HUD_TARGET_ROW == 20
-        && PC_HUD_TARGET_LINE == PC_UI_LEADER_KIND && PC_HUD_TARGET_MARKER == 22,
+        && PC_HUD_TARGET_LINE == PC_UI_LEADER_KIND && PC_HUD_TARGET_MARKER == 22 && PC_HUD_ITEMS_CATEGORY == 29
+        && PC_HUD_ITEMS_STATUS_BUTTON == 30 && PC_HUD_EQUIP_STATS == 31 && PC_HUD_DP_PP_BARS == 32 && PC_HUD_STAT_PAGE == 34,
     "ui_damage.h pc_ui_record_hud names hud.h's kinds by number");
 static struct { int count, x, y, row_x, row_y, left, sweep[2]; } leader_drawn HUD_HOST; /* (the claim's sweeps of the element being drawn: pc_hud_target_line) */
 static int hud_publishing(void)
@@ -716,12 +717,15 @@ static int hud_anchor(int first, int end, pc_ui_hud* h)
     return 1;
 }
 
-/* The items first .. end as cells: sprites, tiles, flat or shaded rectangles and textured rectangles (a quad whose corners and texels make
- * one); 0 for anything else (the element keeps the game's drawing). `stop`: the items from the first sprite of that CLUT on (the raw
+/* The items first .. end as cells: sprites, tiles, flat or shaded rectangles, textured rectangles (a quad whose corners and texels make
+ * one) and level or upright lines (a row or column of pixels, shaded end to end: a button's window, a stat page's gauge); 0 for anything else
+ * (the element keeps the game's drawing).
+ * A sprite of the raw printer's small capitals (a run of the printer, 10 high) is marked as a glyph of its word (h->word). `stop`: the items from the first sprite of that CLUT on (the raw
  * printer's text, which the typography sets from the game's packets) are left out of the cells and of the range (*end is cut there). */
+static unsigned hud_cells_mode; /* (the draw mode in effect at `first`: publish_window's records after its first) */
 static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
 {
-    unsigned mode = 0;
+    unsigned mode = hud_cells_mode;
     h->count = 0;
     for (int i = first; i < *end; ++i) {
         const pc_item* it = pc_frame_item(i);
@@ -741,12 +745,27 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
         const unsigned rgb = it->rgb[0][0] | it->rgb[0][1] << 8 | it->rgb[0][2] << 16;
         const int semi = (it->flags & PC_ITEM_SEMI) != 0, raw = (it->flags & PC_ITEM_RAW) != 0;
         pc_ui_cell* c = &h->cell[h->count];
+        h->word[h->count] = 0;
         if (it->kind == PC_ITEM_TILE) {
             *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .tpage = page, .bgr = rgb, .untextured = 1,
                 .right_bgr = rgb, .bottom_bgr = rgb, .semi = semi };
         } else if (it->kind == PC_ITEM_SPRITE) {
             *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .u = it->u[0], .v = it->v[0], .tex_w = it->w,
                 .tex_h = it->h, .tpage = page, .clut = it->clut, .bgr = rgb, .raw = raw, .semi = semi };
+            if (it->group && it->h == 10)
+                h->word[h->count] = (unsigned char)(1 + it->group % 250);
+            c->glyph = it->w == 12 && it->h == 12 && (it->clut & 0xffc0) == 0x3780; /* (the font's: the typography sets it, draw_hud_cells) */
+        } else if (it->kind == PC_ITEM_LINE && (it->y[0] == it->y[1] || it->x[0] == it->x[1])) { /* (its pixels from end to end, both drawn) */
+            const unsigned far = (it->flags & PC_ITEM_SHADED) ? (unsigned)(it->rgb[1][0] | it->rgb[1][1] << 8 | it->rgb[1][2] << 16) : rgb;
+            if (it->y[0] == it->y[1]) {
+                const int left = it->x[0] < it->x[1], x0 = left ? it->x[0] : it->x[1], x1 = left ? it->x[1] : it->x[0];
+                *c = (pc_ui_cell) { .x = x0, .y = it->y[0], .w = x1 - x0 + 1, .h = 1, .tpage = page, .bgr = left ? rgb : far,
+                    .right_bgr = left ? far : rgb, .untextured = 1, .semi = semi };
+            } else {
+                const int down = it->y[0] < it->y[1], y0 = down ? it->y[0] : it->y[1], y1 = down ? it->y[1] : it->y[0];
+                *c = (pc_ui_cell) { .x = it->x[0], .y = y0, .w = 1, .h = y1 - y0 + 1, .tpage = page, .bgr = down ? rgb : far,
+                    .right_bgr = down ? rgb : far, .bottom_bgr = down ? far : rgb, .vertical = 1, .untextured = 1, .semi = semi };
+            }
         } else if (it->kind == PC_ITEM_POLY && it->verts == 4 && it->x[0] == it->x[2] && it->x[1] == it->x[3] && it->y[0] == it->y[1]
             && it->y[2] == it->y[3]) {
             const unsigned right = it->rgb[1][0] | it->rgb[1][1] << 8 | it->rgb[1][2] << 16;
@@ -775,6 +794,23 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
             return 0;
         c->opacity = (it->flags & PC_ITEM_OPACITY) ? it->opacity : 0;
         h->item[h->count++] = (unsigned char)(i - first);
+        if (it->mode != PC_ITEM_INHERIT) /* (the draw mode it leaves set for the items after it) */
+            mode = it->mode;
+        if (it->flags & PC_ITEM_AFTER)
+            mode = it->after;
+    }
+    for (int i = 0, line = 0; i < h->count; ++i) { /* (a font glyph's advance and its run, as a menu row's: publish_menu_row) */
+        pc_ui_cell* c = &h->cell[i];
+        if (!c->glyph)
+            continue;
+        const pc_ui_cell* next = NULL;
+        for (int j = i + 1; j < h->count && !next; ++j)
+            next = h->cell[j].glyph ? &h->cell[j] : NULL;
+        const int id = (int)(c->v / 12) * 21 + (int)(c->u / 12);
+        c->advance = id < 3 * 189 ? vs_battle_characterWidths[id] : 8;
+        if (next && (next->y != c->y || next->x - c->x <= 0))
+            ++line;
+        c->line = line;
     }
     return h->count && hud_anchor(first, *end, h);
 }
@@ -863,6 +899,59 @@ static int hud_state(int kind, const void* key, const int* now, int n, int* befo
         memcpy(keep[at].v, now, (size_t)n * sizeof *now);
     }
     return had;
+}
+
+/* A window of the classic menus (a panel the game slides as one: the status view's stat page, its equipment's stats, the DP and PP gauges) over
+ * items first .. end, lifted by (dx, dy) between the frames: in records of at most PC_UI_HUD_CELLS cells, each cut where a run of the printer
+ * ends (a word is one record's), keyed by the window and the record's place in it. */
+static void publish_window(int kind, const void* key, int first, int end, float dx, float dy)
+{
+    static pc_ui_record ui HUD_HOST;
+    unsigned mode = 0;
+    if (!hud_publishing() || first >= end)
+        return;
+    for (int part = 0, from = first; from < end; ++part) {
+        int to = from, cells = 0, cut = from;
+        unsigned group = 0;
+        for (; to < end; ++to) {
+            const pc_item* it = pc_frame_item(to);
+            if (it->kind == PC_ITEM_NONE || it->kind == PC_ITEM_MODE_SET)
+                continue;
+            if (!it->group || it->group != group)
+                cut = to; /* (a place a record may end: not inside a run) */
+            group = it->group;
+            if (++cells > PC_UI_HUD_CELLS)
+                break;
+        }
+        if (to < end)
+            to = cut > from ? cut : to;
+        memset(&ui, 0, sizeof ui);
+        ui.kind = kind;
+        int stop = to;
+        hud_cells_mode = mode;
+        const int made = hud_cells(from, &stop, 0, &ui.hud);
+        hud_cells_mode = 0;
+        for (int i = from; i < to; ++i) { /* (the mode the next record starts in) */
+            const pc_item* it = pc_frame_item(i);
+            if (it->kind == PC_ITEM_MODE_SET || (it->kind != PC_ITEM_NONE && it->mode != PC_ITEM_INHERIT))
+                mode = it->mode;
+            if (it->kind != PC_ITEM_NONE && it->kind != PC_ITEM_MODE_SET && (it->flags & PC_ITEM_AFTER))
+                mode = it->after;
+        }
+        if (made) {
+            for (int i = 0; i < ui.hud.count; ++i)
+                ui.hud.lift[i][0] = dx, ui.hud.lift[i][1] = dy;
+            ui.hud.window = (int)((unsigned long long)key >> 2 & 0x3fffffff) | 1, ui.hud.part = part;
+            hud_publish(&ui, (const char*)key + part, from, stop, 0);
+        }
+        from = to;
+    }
+}
+
+void pc_ui_window_moved(const void* key, int first, int end, int dx, int dy)
+{
+    if (dx || dy)
+        publish_window(PC_UI_WINDOW, key, first, end, (float)-dx, (float)-dy);
 }
 
 /* An element of cells that moves as one: lifted by (dx, dy) between the frames. */
@@ -1309,6 +1398,31 @@ static unsigned char menu_row_item[PC_CLASSIC_MENU_ITEM_BYTES] HUD_HOST;
 static int rename_slide HUD_HOST;
 _Static_assert(sizeof(vs_battle_menuItem_t) == PC_CLASSIC_MENU_ITEM_BYTES, "menu item record");
 _Static_assert(sizeof(((pc_hud_fields*)0)->menu_item) == PC_CLASSIC_MENU_ITEM_BYTES, "hud.h menu_item"); /* the row the element just recorded drew: d.menu_row's copy */
+/* The Items screen's category icons and STATUS button (MENU3, items0.h _renderItemCategory, 16C.c): their cells moved from where the game had them at the
+ * game frame before. The icons sit at the step's height (8 a game frame as the row comes down or goes up), save the chosen one when it is raised to the
+ * list's head (it holds at its place); the button, its window and its word sit `row` left of their places (vs_battle_rowAnimationSteps as it comes in,
+ * 32 a game frame as it goes). */
+static void publish_items_panel(int kind, const pc_hud_fields* f)
+{
+    static pc_ui_record ui HUD_HOST;
+    const int now = f->items_step;
+    int before, end = shown_end;
+    if (!hud_state(kind, f, &now, 1, &before) || before == now || !hud_publishing() || shown_first >= shown_end)
+        return;
+    memset(&ui, 0, sizeof ui);
+    ui.kind = kind;
+    if (!hud_cells(shown_first, &end, 0, &ui.hud))
+        return;
+    for (int i = 0; i < ui.hud.count; ++i) {
+        const pc_ui_cell* c = &ui.hud.cell[i];
+        if (kind == PC_HUD_ITEMS_STATUS_BUTTON)
+            ui.hud.lift[i][0] = (float)(now - before);
+        else if (!(f->items_highlight == 1 && f->items_on_row != f->items_selected && c->u == 120 + f->items_selected * 16))
+            ui.hud.lift[i][1] = (float)(before - now);
+    }
+    hud_publish(&ui, f, shown_first, end, 0);
+}
+
 void pc_hud_menu(int kind, void* record, void* first, void* end)
 {
     static pc_hud_fields rows[40] HUD_HOST, one[5] HUD_HOST;
@@ -1514,12 +1628,15 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
     f->anchor = PC_HUD_ANCHOR_GAME;
     append(f->text, f->text + sizeof f->text, pc_classic_kind_name(kind));
     classic_finish(kind, f, first, end, slots, nslots, 0);
-    if (kind == PC_HUD_STAT_PAGE)
-        pc_frame_ui_slide(shown_first, shown_end, PC_UI_MOTION_STAT_PAGE, (int)f->x, 0);
-    if (kind == PC_HUD_EQUIP_STATS)
-        pc_frame_ui_slide(shown_first, shown_end, PC_UI_MOTION_EQUIP_STATS, (int)f->x, (int)f->y);
-    if (kind == PC_HUD_ITEMS_STATUS_BUTTON)
-        pc_frame_ui_slide(shown_first, shown_end, PC_UI_MOTION_ITEMS_STATUS, (int)f->x, 0);
+    if (kind == PC_HUD_STAT_PAGE || kind == PC_HUD_EQUIP_STATS || kind == PC_HUD_DP_PP_BARS) {
+        /* (the status view's windows: the stat page slides by its x offset, the equipment's stats by its place, the gauges by their step) */
+        const int now[2] = { (int)f->x, (int)f->y };
+        int before[2];
+        if (hud_state(kind, f, now, 2, before) && (before[0] != now[0] || before[1] != now[1]))
+            publish_window(kind, f, shown_first, shown_end, (float)(before[0] - now[0]), (float)(before[1] - now[1]));
+    }
+    if (kind == PC_HUD_ITEMS_CATEGORY || kind == PC_HUD_ITEMS_STATUS_BUTTON)
+        publish_items_panel(kind, f);
     if (kind == PC_HUD_OK_MARK && f->ok.level >= 0 && f->ok.level <= 255) /* (Setup's or Storage's: the screens it is claimed on) */
         pc_frame_screen_art(shown_first, shown_end, screen == 13 ? PC_UI_ART_WORKSHOP_OK : PC_UI_ART_CONTAINER_OK, f->ok.level, 0, 0);
     if (kind == PC_HUD_STORAGE_BUTTONS)
