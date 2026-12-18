@@ -116,6 +116,15 @@ int pc_frame_ui_add_ordered(const pc_ui_record* ui, int first, int end)
     return 1;
 }
 
+/* A record of a draw made at once, published now at its place among the draws (the records being built for the frame's table are left be). */
+void pc_frame_ui_now(const pc_ui_record* ui)
+{
+    pc_ui_record now = *ui;
+    now.order = pc_hwc_next_2d_order();
+    pc_hwc_ui_position(now.order);
+    pc_hwc_ui(&now, 1);
+}
+
 void pc_frame_ui_add_immediate(const pc_ui_record* ui)
 {
     if (ordered_ui_count + book.ui_count >= PC_UI_RECORDS)
@@ -2087,8 +2096,11 @@ void pc_frame_immediate_words(const unsigned* words, int n)
     if (pc_draw_immediate_packet)
         pc_draw_immediate_packet(packet);
 }
+extern int pc_ui_window_now_items(int first, int end, int run) __attribute__((weak)); /* hud_bridge.c: a window drawn at once takes them */
 void pc_frame_immediate_run(int first)
 {
+    if (pc_ui_window_now_items)
+        pc_ui_window_now_items(first, pc_item_frame.count, 1);
     int count = pc_item_frame.count - first, index[ITEMS], n, last = 0, words_n = 0;
     uint64_t keys[ITEMS];
     unsigned words[3][16];
@@ -2127,6 +2139,8 @@ void pc_frame_immediate_run(int first)
 }
 void pc_frame_immediate(int first)
 {
+    if (pc_ui_window_now_items && first >= 0)
+        pc_ui_window_now_items(first, pc_item_frame.count, 0);
     if (immediate_build(first, NULL, 0)) {
         const pc_ui_slide_sample* saved = pc_frame_drawing_ui_slide;
         if (first >= 0 && first < pc_item_frame.count && slide_item[first].index)

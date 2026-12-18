@@ -722,6 +722,23 @@ static int hud_anchor(int first, int end, pc_ui_hud* h)
  * (the element keeps the game's drawing).
  * A sprite of the raw printer's small capitals (a run of the printer, 10 high) is marked as a glyph of its word (h->word). `stop`: the items from the first sprite of that CLUT on (the raw
  * printer's text, which the typography sets from the game's packets) are left out of the cells and of the range (*end is cut there). */
+/* Each font glyph's advance and its run (a string: the glyphs left to right on one line), as a menu row's (publish_menu_row). */
+static void hud_glyph_runs(pc_ui_hud* h)
+{
+    for (int i = 0, line = 0; i < h->count; ++i) {
+        pc_ui_cell* c = &h->cell[i];
+        if (!c->glyph)
+            continue;
+        const pc_ui_cell* next = NULL;
+        for (int j = i + 1; j < h->count && !next; ++j)
+            next = h->cell[j].glyph ? &h->cell[j] : NULL;
+        const int id = (int)(c->v / 12) * 21 + (int)(c->u / 12);
+        c->advance = id < 3 * 189 ? vs_battle_characterWidths[id] : 8;
+        if (next && (next->y != c->y || next->x - c->x <= 0))
+            ++line;
+        c->line = line;
+    }
+}
 static unsigned hud_cells_mode; /* (the draw mode in effect at `first`: publish_window's records after its first) */
 static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
 {
@@ -799,19 +816,7 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
         if (it->flags & PC_ITEM_AFTER)
             mode = it->after;
     }
-    for (int i = 0, line = 0; i < h->count; ++i) { /* (a font glyph's advance and its run, as a menu row's: publish_menu_row) */
-        pc_ui_cell* c = &h->cell[i];
-        if (!c->glyph)
-            continue;
-        const pc_ui_cell* next = NULL;
-        for (int j = i + 1; j < h->count && !next; ++j)
-            next = h->cell[j].glyph ? &h->cell[j] : NULL;
-        const int id = (int)(c->v / 12) * 21 + (int)(c->u / 12);
-        c->advance = id < 3 * 189 ? vs_battle_characterWidths[id] : 8;
-        if (next && (next->y != c->y || next->x - c->x <= 0))
-            ++line;
-        c->line = line;
-    }
+    hud_glyph_runs(h);
     return h->count && hud_anchor(first, *end, h);
 }
 
@@ -969,6 +974,105 @@ void pc_ui_window_moved(const void* key, int first, int end, int dx, int dy)
 {
     if (dx || dy)
         publish_window(PC_UI_WINDOW, key, first, end, (float)-dx, (float)-dy);
+}
+
+/* A window drawn at once (DrawPrim's screens, which have no ordering table: the file menu's panels, MENU7's and the title's copy): between
+ * pc_ui_window_now_begin and _end, each draw at once (draw_items.c pc_frame_immediate, pc_frame_immediate_run) is taken as cells of the window,
+ * left out of the hardware picture (drawn into the game's own, as ever), and published at once in the order the draws came (records of at
+ * most PC_UI_HUD_CELLS cells, a new one where the edge the draws hold changes), lifted from where the game had the window the game frame
+ * before. A draw whose items are not cells keeps the game's drawing. A window at rest, or just come up, is the game's drawing alone. */
+static struct {
+    int open, anchor;
+    float dx, dy;
+    unsigned mode;
+    pc_ui_record ui;
+} now_window HUD_HOST;
+
+static void now_window_out(void)
+{
+    pc_ui_hud* h = &now_window.ui.hud;
+    if (!h->count)
+        return;
+    for (int i = 0; i < h->count; ++i)
+        h->lift[i][0] = now_window.dx, h->lift[i][1] = now_window.dy;
+    h->anchor = now_window.anchor;
+    hud_glyph_runs(h);
+    now_window.ui.kind = PC_UI_WINDOW;
+    pc_frame_ui_now(&now_window.ui);
+    memset(&now_window.ui, 0, sizeof now_window.ui);
+}
+
+void pc_ui_window_now_begin(const void* key, int x, int y)
+{
+    const int now[2] = { x, y };
+    int before[2];
+    now_window.open = 0;
+    if (!hud_state(PC_UI_WINDOW, key, now, 2, before) || (before[0] == x && before[1] == y) || !hud_publishing())
+        return;
+    const float dx = (float)(before[0] - x), dy = (float)(before[1] - y);
+    if (dx * dx + dy * dy > pc_ui_glide_max * pc_ui_glide_max) /* (a jump) */
+        return;
+    memset(&now_window.ui, 0, sizeof now_window.ui);
+    now_window.open = 1, now_window.dx = dx, now_window.dy = dy, now_window.mode = 0, now_window.anchor = -1;
+}
+
+/* `run`: the items are drawn as a run (pc_frame_immediate_run: in pc_frame_order's order), else in the order they were made. */
+int pc_ui_window_now_items(int first, int end, int run)
+{
+    if (!now_window.open || first >= end || pc_classic_immediate_held()) /* (held back: not drawn) */
+        return 0;
+    static pc_ui_hud piece HUD_HOST;
+    int stop = end;
+    hud_cells_mode = now_window.mode;
+    const int made = hud_cells(first, &stop, 0, &piece) && stop == end;
+    hud_cells_mode = 0;
+    for (int i = first; i < end; ++i) { /* (the mode the GPU is left in: the next draw's) */
+        const pc_item* it = pc_frame_item(i);
+        if (it->kind == PC_ITEM_MODE_SET || (it->kind != PC_ITEM_NONE && it->mode != PC_ITEM_INHERIT))
+            now_window.mode = it->mode;
+        if (it->kind != PC_ITEM_NONE && it->kind != PC_ITEM_MODE_SET && (it->flags & PC_ITEM_AFTER))
+            now_window.mode = it->after;
+    }
+    if (!made)
+        return 0;
+    const pc_view_geometry edge = pc_frame_immediate_placement().geometry;
+    const int anchor = edge == PC_VIEW_LEFT ? PC_HUD_ANCHOR_LEFT : edge == PC_VIEW_RIGHT ? PC_HUD_ANCHOR_RIGHT : PC_HUD_ANCHOR_CENTRE;
+    pc_ui_hud* h = &now_window.ui.hud;
+    if (h->count && (anchor != now_window.anchor || h->count + piece.count > PC_UI_HUD_CELLS))
+        now_window_out();
+    if (piece.count > PC_UI_HUD_CELLS - h->count)
+        return 0;
+    now_window.anchor = anchor;
+    int at[PC_UI_HUD_CELLS];
+    for (int k = 0; k < piece.count; ++k)
+        at[k] = k;
+    if (run) { /* (in the order the run draws them: pc_frame_order's, by depth and the last made first) */
+        static int order[PC_FRAME_ITEMS] HUD_HOST;
+        static unsigned short rank[PC_FRAME_ITEMS] HUD_HOST;
+        const int n = pc_frame_order(first, end - first, 0, order, PC_FRAME_ITEMS);
+        for (int k = 0; k < n; ++k)
+            rank[order[k] - first] = (unsigned short)k;
+        for (int k = 1; k < piece.count; ++k)
+            for (int j = k; j > 0 && rank[piece.item[at[j - 1]]] > rank[piece.item[at[j]]]; --j) {
+                const int t = at[j];
+                at[j] = at[j - 1], at[j - 1] = t;
+            }
+    }
+    for (int k = 0; k < piece.count; ++k) {
+        const int i = at[k];
+        h->cell[h->count] = piece.cell[i], h->word[h->count] = piece.word[i], h->item[h->count] = piece.item[i];
+        ++h->count;
+    }
+    for (int i = first; i < end; ++i)
+        pc_frame_item(i)->flags |= PC_ITEM_HW_HIDDEN;
+    return 1;
+}
+
+void pc_ui_window_now_end(void)
+{
+    if (now_window.open)
+        now_window_out();
+    now_window.open = 0;
 }
 
 /* A window the game slides by an offset it steps each game frame (Storage's buttons and counts, Loot's capacities, Rename's grid and boxes): its

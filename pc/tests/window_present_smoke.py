@@ -132,6 +132,26 @@ def rename_commands_motion(frames, directory):
     return duty(frames, directory, view_box(frames[0], "left", 0, 30, 110, 100), name="rename_commands", run=1)
 
 
+# ---- Data's list of saves at rest; Cross: its SAVE header goes out right (MENU7's file menu: its panels drawn at once, no ordering table) ----
+def file_rest(g):
+    cp.data_files_open(g)
+    g.run(20)
+
+
+def file_leave(g):
+    g.call("input", buttons=["cross"], vsyncs=3)
+    g.run(80)
+
+
+file_leave.setup = file_rest
+
+
+def file_header_motion(frames, directory):
+    # (the SAVE header's panel, which holds the right edge)
+    # (its first pairs: the Data rows that come back in after it cover the same place)
+    return duty(frames, directory, view_box(frames[0], "right", 176, 30, 320, 50), name="file_header", run=1)
+
+
 SCENES = {
     "icons": (status_view, icons_motion),
     "button": (status_view, button_motion),
@@ -142,6 +162,7 @@ SCENES = {
     "storage_buttons": (storage_top, storage_buttons_motion),
     "rename_grid": (rename_in, rename_grid_motion),
     "rename_commands": (rename_in, rename_commands_motion),
+    "file_header": (file_leave, file_header_motion),
 }
 
 

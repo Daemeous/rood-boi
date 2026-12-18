@@ -465,6 +465,10 @@ void pc_ui_window_moved(const void* key, int first, int end, int dx, int dy);
 /* The same for a window the game draws at an offset (x, y) it steps each game frame: the offset at the game frame before is kept by `key`
  * (a window just come up is drawn where it is). */
 void pc_ui_window_at(const void* key, int first, int end, int x, int y);
+/* A window drawn at once (no ordering table: the file menu's panels): the draws at once between _begin and _end are the window, at (x, y) this
+ * game frame; the place at the game frame before is kept by `key` (hud_bridge.c). */
+void pc_ui_window_now_begin(const void* key, int x, int y);
+void pc_ui_window_now_end(void);
 void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot);
 /* Two screen-space endpoints for a leader segment at this game sample. */
 void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int y1);

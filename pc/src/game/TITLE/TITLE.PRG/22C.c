@@ -1148,6 +1148,7 @@ static void _pcFileElement(fileMenuElements_t* element)
         memcpy(record.cluts, _mcData->locationCluts, sizeof record.cluts);
     }
     _pcScreen(1);
+    pc_ui_window_now_begin(element, element->x, element->y); /* (a panel sliding: drawn at each image) */
     pc_classic_immediate_begin(PC_CLASSIC_SITE_FILE_ELEMENT);
     PC_MENU_VIEW_NOW(layer, _drawFileMenuElement(element));
     record.x = element->x;
@@ -1172,6 +1173,7 @@ static void _pcFileElement(fileMenuElements_t* element)
     _pcCodes(record.text, sizeof record.text, element->text, 0xFF);
     if (pc_classic_immediate_site)
         pc_classic_immediate_site(PC_CLASSIC_SITE_FILE_ELEMENT, &record);
+    pc_ui_window_now_end();
     _pcScreen(0);
 }
 #define _drawFileMenuElement _pcFileElement

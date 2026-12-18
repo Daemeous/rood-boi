@@ -214,6 +214,7 @@ typedef struct {
 
 /* Immediate screens publish the UI with the frame they just drew. */
 void pc_frame_ui_add_immediate(const pc_ui_record* ui);
+void pc_frame_ui_now(const pc_ui_record* ui);
 void pc_frame_ui_submit(void);
 void pc_screen_fade_step(int level, int white); /* (draw_items.c) */
 void pc_screen_fade_immediate(int first, int level, int white); /* (draw_items.c) */
