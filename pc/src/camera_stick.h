@@ -116,12 +116,20 @@ typedef struct {
     float pitch; /* the arm's elevation in the field (the game's is 33.75) */
     float look_ahead; /* the view aims at a point this far beyond the shoulder point, along the arm */
     float ease_in, ease_out;
-    float lag; /* the yaw follows its aim with this time constant */
-    float orbit_yaw, orbit_pitch; /* the right stick's orbit, either way */
-    float recentre; /* the orbit eases back after this long without stick input (0: never) */
+    float turn_speed; /* the right stick turns the view this many degrees a second (yaw; pitch at the same rate) */
+    float turn_smoothing; /* seconds the stick's turn rate takes to build and to settle (damped, no snaps) */
+    float pitch_min, pitch_max; /* the view's elevation (pitch with the stick's tilt) stays within these degrees */
+    float recentre; /* the view swings back behind Ashley after the stick is this many seconds idle, while he moves (0: never) */
+    float recentre_speed; /* degrees a second the recentre turns the view at most */
+    float recentre_arc; /* degrees: Ashley facing further round than this from the view (toward it) does not recentre it */
+    float lag; /* the recentre's (and the ease-in's swing behind him) time constant, seconds */
+    int hold_aim; /* the aim is a target: the recentre also applies standing */
+    float swap_time; /* seconds L3's shoulder swap takes */
+    float frame_margin; /* Ashley's middle is held within this share of the view's half-angles (the view turns to him) */
     float radius; /* collision: the sphere kept clear of room geometry along the line from the look-at to the eye */
     float let_out; /* collision: world units per second the arm lets out again after a pull-in */
     float lift; /* collision: degrees the arm may steepen where that reaches clearly further (0: never) */
+    float closest; /* collision: an arm cut shorter than this (world units) is steepened (within lift) until it is not */
     float fov; /* the lens drawn (pc_camera_lens_h): vertical degrees at the game's field lens; 0: the game's own */
     int fov_fixed; /* 1: the game's own lens changes (an action's zoom) are not applied to it; 0: they scale it */
     int keep_body; /* collision lift: also where room geometry stands between the eye and Ashley's body (1, default) */
@@ -129,6 +137,8 @@ typedef struct {
 /* Set it (copied); NULL: the defaults, released. */
 void pc_camera_shoulder_set(const pc_camera_shoulder* settings);
 void pc_camera_shoulder_get(pc_camera_shoulder* out);
+/* The yaw Ashley's pad directions are taken from (`yaw` the follow camera's; `moving`: a direction held): the shoulder
+ * view keeps the one they were pushed under while they are held. */
 extern const pc_camera_shoulder pc_camera_shoulder_defaults;
 /* The eye view (camera_stick.c "the eye view"): a plugin's (rood.follow_camera.eye, the optional rood.fps_camera)
  * first-person view from Ashley's head, his body drawn and his head hidden; eased in and out over the game's camera, which

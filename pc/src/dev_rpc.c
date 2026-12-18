@@ -1872,10 +1872,16 @@ static void handle_method(int fd, const char* request)
             { "distance", offsetof(pc_camera_shoulder, distance) }, { "height", offsetof(pc_camera_shoulder, height) },
             { "pitch", offsetof(pc_camera_shoulder, pitch) }, { "look_ahead", offsetof(pc_camera_shoulder, look_ahead) },
             { "ease_in", offsetof(pc_camera_shoulder, ease_in) }, { "ease_out", offsetof(pc_camera_shoulder, ease_out) },
-            { "lag", offsetof(pc_camera_shoulder, lag) }, { "orbit_yaw", offsetof(pc_camera_shoulder, orbit_yaw) },
-            { "orbit_pitch", offsetof(pc_camera_shoulder, orbit_pitch) },
-            { "recentre", offsetof(pc_camera_shoulder, recentre) }, { "radius", offsetof(pc_camera_shoulder, radius) },
+            { "lag", offsetof(pc_camera_shoulder, lag) }, { "turn_speed", offsetof(pc_camera_shoulder, turn_speed) },
+            { "turn_smoothing", offsetof(pc_camera_shoulder, turn_smoothing) },
+            { "pitch_min", offsetof(pc_camera_shoulder, pitch_min) }, { "pitch_max", offsetof(pc_camera_shoulder, pitch_max) },
+            { "recentre", offsetof(pc_camera_shoulder, recentre) },
+            { "recentre_speed", offsetof(pc_camera_shoulder, recentre_speed) },
+            { "recentre_arc", offsetof(pc_camera_shoulder, recentre_arc) },
+            { "swap_time", offsetof(pc_camera_shoulder, swap_time) },
+            { "frame_margin", offsetof(pc_camera_shoulder, frame_margin) }, { "radius", offsetof(pc_camera_shoulder, radius) },
             { "let_out", offsetof(pc_camera_shoulder, let_out) }, { "lift", offsetof(pc_camera_shoulder, lift) },
+            { "closest", offsetof(pc_camera_shoulder, closest) },
             { "fov", offsetof(pc_camera_shoulder, fov) } };
         int changed = 0, flag;
         double real;
@@ -1888,6 +1894,8 @@ static void handle_method(int fd, const char* request)
             c.fov_fixed = flag, changed = 1;
         if (params && bool_value(member(params, "keep_body"), &flag))
             c.keep_body = flag, changed = 1;
+        if (params && bool_value(member(params, "hold_aim"), &flag))
+            c.hold_aim = flag, changed = 1;
         if (changed)
             pc_camera_shoulder_set(&c);
         pc_camera_shoulder_json(result, sizeof result);

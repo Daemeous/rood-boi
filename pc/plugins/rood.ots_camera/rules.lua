@@ -2,10 +2,11 @@
 -- ({facing, battle, ...}) and rood.battle.last_target() ({angle, distance, ...}). No game state here.
 local M = {}
 
--- Whether the view applies: battle mode (the weapon drawn), not the first-person view. Menus, the targeting sphere,
--- events and photo mode suspend it in the host (pc/src/camera_stick.c "the shoulder view"), which knows the game's modes.
+-- Whether the view applies: whenever the plugin is on (the weapon drawn or not; owner, 2026-12-18), not the first-person
+-- view. Menus, the targeting sphere, events and photo mode suspend it in the host (pc/src/camera_stick.c "the shoulder
+-- view"), which knows the game's modes.
 function M.engaged(ashley, first_person)
-  return ashley ~= nil and ashley.battle == true and not first_person
+  return ashley ~= nil and not first_person
 end
 
 -- The target framed: the last one struck while it stands within range; else nil.

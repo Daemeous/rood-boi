@@ -1,8 +1,9 @@
 // rood.follow_camera (pc/docs/Extensions.md "The follow camera's shoulder view"; design
 // pc/docs/plans/2026-12-17-ots-camera-design.md): the host's follow camera (pc/src/camera_stick.c) as a plugin may shape it.
 //   rood.follow_camera.shoulder(t)       the shoulder view: t = {engaged, aim, side, distance, height, pitch, look_ahead,
-//                                        ease_in, ease_out, lag, orbit_yaw, orbit_pitch, recentre, radius, let_out,
-//                                        lift, keep_body, fov, fov_fixed}: fov the lens drawn (vertical degrees at the game's
+//                                        ease_in, ease_out, turn_speed, turn_smoothing, pitch_min, pitch_max, recentre,
+//                                        recentre_speed, recentre_arc, lag, hold_aim, swap_time, frame_margin, radius, let_out, lift,
+//                                        closest, keep_body, fov, fov_fixed}: fov the lens drawn (vertical degrees at the game's
 //                                        field lens; 0 the game's own; fov_fixed: an action's zoom not applied)
 //                                        (camera_stick.h pc_camera_shoulder; fields left out keep their value); one plugin
 //                                        owns it (released, eased back, when it unloads) -> true
@@ -56,12 +57,19 @@ const Field FIELDS[] = {
     { "ease_in", &pc_camera_shoulder::ease_in, 0, 5 },
     { "ease_out", &pc_camera_shoulder::ease_out, 0, 5 },
     { "lag", &pc_camera_shoulder::lag, 0, 5 },
-    { "orbit_yaw", &pc_camera_shoulder::orbit_yaw, 0, 180 },
-    { "orbit_pitch", &pc_camera_shoulder::orbit_pitch, 0, 80 },
+    { "turn_speed", &pc_camera_shoulder::turn_speed, 0, 720 },
+    { "turn_smoothing", &pc_camera_shoulder::turn_smoothing, 0, 2 },
+    { "pitch_min", &pc_camera_shoulder::pitch_min, -80, 80 },
+    { "pitch_max", &pc_camera_shoulder::pitch_max, -80, 80 },
     { "recentre", &pc_camera_shoulder::recentre, 0, 30 },
+    { "recentre_speed", &pc_camera_shoulder::recentre_speed, 0, 720 },
+    { "recentre_arc", &pc_camera_shoulder::recentre_arc, 0, 180 },
+    { "swap_time", &pc_camera_shoulder::swap_time, 0, 5 },
+    { "frame_margin", &pc_camera_shoulder::frame_margin, 0.1f, 1 },
     { "radius", &pc_camera_shoulder::radius, 0, 300 },
     { "let_out", &pc_camera_shoulder::let_out, 1, 20000 },
     { "lift", &pc_camera_shoulder::lift, 0, 80 },
+    { "closest", &pc_camera_shoulder::closest, 0, 4000 },
     { "fov", &pc_camera_shoulder::fov, 0, 150 },
 };
 
@@ -145,6 +153,10 @@ int api_shoulder(lua_State* L)
     lua_getfield(L, 1, "fov_fixed");
     if (!lua_isnil(L, -1))
         c.fov_fixed = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    lua_getfield(L, 1, "hold_aim");
+    if (!lua_isnil(L, -1))
+        c.hold_aim = lua_toboolean(L, -1);
     lua_pop(L, 1);
     lua_getfield(L, 1, "keep_body");
     if (!lua_isnil(L, -1))

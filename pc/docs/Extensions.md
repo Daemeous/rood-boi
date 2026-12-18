@@ -1681,19 +1681,24 @@ The cone (60 degrees either side) and the hold time (0.33 s) are settings on the
 
 ### rood.ots_camera (shipped, off)
 
-`pc/plugins/rood.ots_camera` (design `pc/docs/plans/2026-12-17-ots-camera-design.md`): an over-the-shoulder camera in
-battle mode. Off by default (Options > Plugins). On, drawing the weapon eases the camera in behind and beside Ashley,
-looking along his facing, or toward the enemy he last struck while it stands within range (`rood.battle.last_target()`);
-sheathing it eases back to the player's own camera: the yaw, the right stick's zoom and its state as they were. The
-right stick orbits the view inside limits and it recentres after a delay; L1/R1 turn nothing while it holds the yaw, R3
-recentres. Attacks, spells and items keep the game's action camera (and the right stick's free view during actions),
+`pc/plugins/rood.ots_camera` (design `pc/docs/plans/2026-12-17-ots-camera-design.md`): an over-the-shoulder camera.
+Off by default (Options > Plugins). On, the camera eases in behind and beside Ashley, his weapon drawn or sheathed,
+Ashley on the view's third line, looking slightly down; turning it off eases back to the player's own camera: the yaw, the
+right stick's zoom and its state as they were. The right stick orbits it freely (yaw all the way round, the tilt within
+limits; damped) and it stays where it is put; once the stick has been idle a while and Ashley moves, it swings back
+behind him (or toward the enemy he last struck while it stands within range, `rood.battle.last_target()`, standing too)
+at a limited speed, never while he runs toward the camera. Movement is relative to the camera. L1/R1 turn nothing while
+it holds the yaw, R3 recentres, L3 swaps the shoulder. Attacks, spells and items keep the game's action camera (and the right stick's free view during actions),
 seen from the shoulder; their close returns to the shoulder view without overshoot. Menus, the shown targeting sphere,
 the loot, events, the first-person view and photo mode suspend it (the view eases out, the yaw holds) and hand back.
-Walls: camera collision only (a sphere cast from the look-at to the eye against every enabled room triangle, cut or
-not; pulled in at once, let out at a speed; the eye lifted where a step or block would hide Ashley's body), never the cutaway or see-through modes. Its Option page holds every number:
+Walls: camera collision only (a sphere cast from above Ashley, his look-at raised by the shoulder height, to the eye
+against every enabled room triangle, cut or not; pulled in at once along that line, the view's direction kept, let out at
+a speed; the eye lifted where a step or block would hide Ashley's body or a wall cuts the arm shorter than `closest`),
+never the cutaway or see-through modes. In the field the view hangs from Ashley himself, not the game's look-at (which
+stops at the room's camera bounds). Its Option page holds every number:
 shoulder (right, left, follow target), distance, height, side offset, pitch, field of view (drawing only: the host's
-lens, `fov`), look-ahead, ease in and out, follow lag,
-frame the target and its range, the orbit's limits, recentre delay, collision radius and let-out; the dev tools'
+lens, `fov`), look-ahead, ease in and out, the stick's turn speed and smoothing, the tilt's limits, recentre delay, speed, arc and
+smoothing, shoulder swap time, frame the target and its range, collision radius, let-out, lift and closest; the dev tools'
 Details show them (`plugin:rood.ots_camera`) and RPC `lua` sets them (`rood.settings.set`). The rules are plain Lua
 (`rules.lua`, tested in `tests/`); test `ots_camera_smoke`.
 
@@ -1730,7 +1735,7 @@ plugin that shapes it. No grant.
 
 | | |
 |---|---|
-| `shoulder(t)` | the shoulder view: `t` = `{engaged, aim, side, distance, height, pitch, look_ahead, ease_in, ease_out, lag, orbit_yaw, orbit_pitch, recentre, radius, let_out, lift, keep_body, fov, fov_fixed}` (world units, degrees, seconds; `aim` the yaw to follow in the follow camera's sense, Ashley's facing in degrees; `fov` the lens drawn, vertical degrees at the game's field lens (26.4), 0 the game's own, eased in with the view and drawing only: the game's projection distance stays its own; `fov_fixed` true: an action's zoom is not applied to it; `keep_body` (default true): the collision lift also raises the eye where room geometry stands between it and Ashley's body (occlusion's rays: middle, head, knees, sides), so a step or block before him never shows him through it; fields left out keep their value). One plugin owns it; it is released (eased back) when that plugin unloads. `engaged` false eases back to the player's camera |
+| `shoulder(t)` | the shoulder view: `t` = `{engaged, aim, side, distance, height, pitch, look_ahead, ease_in, ease_out, turn_speed, turn_smoothing, pitch_min, pitch_max, recentre, recentre_speed, recentre_arc, lag, hold_aim, swap_time, frame_margin, radius, let_out, lift, closest, keep_body, fov, fov_fixed}` (world units, degrees, seconds; `aim` the yaw to follow in the follow camera's sense, Ashley's facing in degrees; `fov` the lens drawn, vertical degrees at the game's field lens (26.4), 0 the game's own, eased in with the view and drawing only: the game's projection distance stays its own; `fov_fixed` true: an action's zoom is not applied to it; `keep_body` (default true): the collision lift also raises the eye where room geometry stands between it and Ashley's body (occlusion's rays: middle, head, knees, sides), so a step or block before him never shows him through it; `pitch_min` / `pitch_max` the view's elevation limits under the stick's tilt; `recentre` the stick's idle seconds before the view swings back toward `aim` while Ashley moves (0 never), at most `recentre_speed` degrees a second, eased by `lag`, never while he faces further than `recentre_arc` round toward the view; `hold_aim` true: the recentre applies standing too (a target framed); `swap_time` L3's shoulder swap; `frame_margin` (default 0.75) the share of the view's half-angles Ashley's middle is held within (the view turns toward him where a wall brings the eye in close or the orbit turns it round him); `closest` (world units, default 250): an arm a wall cuts shorter than this is lifted (within `lift`, default 60) until it is not, so Ashley never fills the view; fields left out keep their value). One plugin owns it; it is released (eased back) when that plugin unloads. `engaged` false eases back to the player's camera |
 | `shoulder(false)` | released (its owner only) |
 | `state()` | `{owner, engaged, weight, suspended, held, returning, yaw, saved_yaw, orbit, drawn, arm, wanted, placed, hit, pulls, checks, blocked, lens = {game, drawn}, ...}` (`lens`: the projection distance the game set and the one drawn) (RPC `camera_shoulder` the same, and sets its fields) |
 | `eye(t)` | the eye view, first person from Ashley's head (it takes precedence over the shoulder view while engaged): `t` = `{engaged, up, forward, fov, bob, smoothing, body_lag, pitch_up, pitch_down, turn_speed, radius, near, ease_in, ease_out, hide_head, head_depth}` (world units, degrees, seconds; `fov` fixed: an action's zoom is not applied; `near` the room's near plane in this view, world units; `bob` 0..1). Owned and released like `shoulder` |

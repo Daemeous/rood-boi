@@ -2,9 +2,9 @@
 local t = rood.test
 local R = require("rules")
 
-t.case("engaged: battle mode only, not the first-person view", function()
+t.case("engaged: the weapon drawn or not, not the first-person view", function()
   t.eq(R.engaged({ battle = true }, false), true)
-  t.eq(R.engaged({ battle = false }, false), false)
+  t.eq(R.engaged({ battle = false }, false), true, "sheathed")
   t.eq(R.engaged({ battle = true }, true), false, "first person")
   t.eq(R.engaged(nil, false), false, "no Ashley")
 end)
