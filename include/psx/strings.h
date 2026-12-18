@@ -27,11 +27,11 @@ extern "C" {
 #endif
 extern char *strcat (char *, char *);
 extern char *strncat(char *, char *, int);
-extern int   strcmp (/* char *, char * */);	/* To avoid conflicting */
+extern int   strcmp (const char *, const char *);
 extern int   strncmp(char *, char *, int);
-extern char *strcpy (/* char *, char * */);	/* To avoid conflicting */
+extern char *strcpy (char *, const char *);
 extern char *strncpy(char *, char *, int);
-extern int   strlen (/* char * */);		/* To avoid conflicting */
+extern __SIZE_TYPE__ strlen (const char *);
 extern char *index  (char *, char);
 extern char *rindex (char *, char);
 

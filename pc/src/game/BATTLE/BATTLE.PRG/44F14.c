@@ -168,7 +168,6 @@ struct objectAnimationState {
     char pad60[0x10C];
     u_char material, durability, pad16E, parentObject, frame;
 };
-int vs_field_updateGimmickReactionAnimation();
 int vs_field_canPlaceGimmickAtPoint(int, int, int);
 int vs_field_sampleActorSupportHeight(SVECTOR*, int, int, int);
 void vs_battle_aiAddAiTileOccupant(void*);

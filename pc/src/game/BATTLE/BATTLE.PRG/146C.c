@@ -1298,8 +1298,6 @@ void vs_render_transformActorColors(int arg0, int arg1, int arg2, short arg3, sh
 
 void vs_render_transformBackgroundColors(int arg0, int arg1, short arg2, short arg3, short arg4);
 
-void vs_render_startRoomPaletteTransition(int arg0, u_short* arg1, int arg2, int arg3) __attribute__((unused));
-void vs_render_startRoomPaletteTransition(int arg0, u_short* arg1, int arg2, int arg3);
 
 void vs_render_startSharedPaletteTransition(int arg0, int arg1, u_short* arg2, int arg3) __attribute__((unused));
 void vs_render_startSharedPaletteTransition(int arg0, int arg1, u_short* arg2, int arg3);

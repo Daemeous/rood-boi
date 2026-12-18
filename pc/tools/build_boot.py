@@ -185,16 +185,16 @@ flags = [
     "-O2",
     "-g",
 ]
-# GCC 14+ rejects the decompilation's K&R-style prototypes and loose pointer
-# conversions (GCC 15 also defaults to C23, where f() takes no arguments):
-# keep the GNU C17 dialect and GCC 13's warnings-not-errors.
+# The game's C is GNU C23 (f() takes no arguments: every declaration carries
+# its parameters). GCC 14+ rejects the decompilation's loose pointer
+# conversions: keep GCC 13's warnings-not-errors for those.
 def gcc_major(compiler):
     # "13", "14.2.0", or MinGW's "13-posix"
     version = subprocess.run([compiler, "-dumpversion"], capture_output=True, text=True).stdout
     return int(re.match(r"\d+", version).group())
 
 
-c_only_flags = ["-std=gnu17"]
+c_only_flags = ["-std=gnu23"]
 if gcc_major("gcc") >= 14:
     c_only_flags.append("-fpermissive")
 flags += c_only_flags

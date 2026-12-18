@@ -17,13 +17,13 @@ pub fn loadMpdClearedScriptDoorSections(cleared_section: ?*anyopaque, cleared_se
     }
     if (cleared_section_len != 0) {
         v.g._mpdClearedSection().* = c.vs_main_allocHeap(cleared_section_len);
-        _ = c.memcpy(v.g._mpdClearedSection().*, cleared_section, @as(c_int, cleared_section_len));
+        _ = c.memcpy(v.g._mpdClearedSection().*, cleared_section, psx.conv(usize, cleared_section_len));
     } else {
         v.g._mpdClearedSection().* = null;
     }
     if (door_section_len != 0) {
         v.g._mpdRoomDoorSection().* = c.vs_main_allocHeap(door_section_len);
-        _ = c.memcpy(v.g._mpdRoomDoorSection().*, door_section, @as(c_int, door_section_len));
+        _ = c.memcpy(v.g._mpdRoomDoorSection().*, door_section, psx.conv(usize, door_section_len));
     } else {
         v.g._mpdRoomDoorSection().* = null;
     }

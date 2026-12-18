@@ -16,7 +16,7 @@ pub fn vs_event_finishSkippedCutscene(script_arg: [*c]u8) callconv(.c) void {
     c.vs_event_restoreScriptTextureRectangle();
     i = 0xF;
     while (script[0] != i) {
-        if (c.memcmp(script, v.g.vs_event_skipSoundRestoreMarker(), @as(c_int, 4)) == 0) {
+        if (c.memcmp(script, v.g.vs_event_skipSoundRestoreMarker(), @as(usize, 4)) == 0) {
             c.vs_battle_setStateFlag(0xA8, 0);
             return;
         }

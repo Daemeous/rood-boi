@@ -572,9 +572,7 @@ void vs_audio_fadeBankSfxVolume(int arg0, int* arg1, int arg2, int arg3, int arg
 void vs_main_setMonoSound(int);
 int vs_audio_bindRoomCutsceneStream(void* arg0);
 int vs_audio_unbindRoomCutsceneStream(void);
-// Parameters left undeclared due to misuse in unused vs_render_startRoomPaletteTransition
-void vs_main_loadClutTransition(
-    /*int duration, int slot, u_short* sourceClut, int clutOffset*/);
+void vs_main_loadClutTransition(int duration, int slot, u_short* sourceClut, int clutOffset);
 void vs_main_transformClutSlot(int, int, int, short, int, int);
 void vs_render_setBackgroundGradientColors(int arg0, vs_render_ColorRgb8* arg1);
 void vs_main_loadSoundFile(int);

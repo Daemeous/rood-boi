@@ -81,8 +81,8 @@ int vs_battle_aiCanFlyInDirection(vs_battle_aiState* state, int direction);
 
 int vs_battle_aiLowestReachableGroundHeight(vs_battle_aiState* arg0, u_int arg1);
 
-void vs_battle_aiMoveActorTowardDestinationTile();
-void vs_battle_aiBeginAiGroundMovement();
+void vs_battle_aiMoveActorTowardDestinationTile(vs_battle_aiState*, int);
+void vs_battle_aiBeginAiGroundMovement(vs_battle_aiState*, int);
 unsigned int vs_core_mathSquaredTileDistance(unsigned int, unsigned int);
 int vs_field_groundHeightAtPackedTile(unsigned int);
 void vs_battle_aiBeginTerrainMovement(void*);

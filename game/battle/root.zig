@@ -919,7 +919,6 @@ pub const vs_battle_waitToCommitFinalTarget = @import("vs_battle_waitToCommitFin
 pub const vs_battle_updateAbilityUnlockDelay = @import("vs_battle_updateAbilityUnlockDelay.zig");
 pub const vs_battle_updateAbilityUnlockResults = @import("vs_battle_updateAbilityUnlockResults.zig");
 pub const vs_render_transformBackgroundColors = @import("vs_render_transformBackgroundColors.zig");
-pub const vs_render_startRoomPaletteTransition = @import("vs_render_startRoomPaletteTransition.zig");
 pub const vs_render_applyBackgroundGradientColors = @import("vs_render_applyBackgroundGradientColors.zig");
 pub const vs_battle_beginRewardPause = @import("vs_battle_beginRewardPause.zig");
 pub const vs_battle_resumeAfterRewards = @import("vs_battle_resumeAfterRewards.zig");

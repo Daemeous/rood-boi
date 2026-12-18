@@ -9,8 +9,8 @@ the content tree, with refusal instead of a fallback to the disc's bytes.
     main before the seam landed; a take plays on as it begins, so every run first brings it to the same frame).
     The recording keeps the main commit it was made from: one from a main that builds another game than the one
     this branch is on (git merge-base HEAD main; tests and docs aside) fails as stale before anything runs. The state is every range a save state holds
-    (RPC snapshot ranges: the game heap, the game's and the overlays' statics) and VRAM. The seam changes the game's code, so its functions move: a
-    word that is exactly a function's address is hashed as the function's name (nm), never as an address, and the
+    (RPC snapshot ranges: the game heap, the game's and the overlays' statics) and VRAM. The seam changes the game's code, so its functions and constants move: a
+    word that is exactly a function's address, or the start of a constant, is hashed as its name (nm), never as an address, and the
     host statics that point into the host's data are left out (Symbols), so two builds compare and any other
     difference still shows;
   - refused_on_corrupt_base: a broken events/evt-0041.json (a chained EVT) in a copy of the content tree: reaching
@@ -158,11 +158,14 @@ HOST_POINTER_STATICS = ("pc_import_regions", "pc_text_sources", "vcen_names", "h
 
 
 class Symbols:
-    """The executable's symbols. The game's code is pinned at a fixed address, but a change to the game's code moves
-    its functions, and the game's state holds function pointers (handler tables, callbacks): a word that is exactly
-    the address of a function of the game's code is hashed as that function's name. HOST_POINTER_STATICS are left
-    out. Every other word is compared as it is (a host data address is not named: the game's numbers, a CLUT's
-    coordinates, land on one in one build and not the other)."""
+    """The executable's symbols. The game's code and read-only data are pinned at fixed addresses, but a change to
+    the game's code moves its functions and its constants, and the game's state holds pointers to both (handler
+    tables, callbacks, an effect's source table): a word that is exactly the address of a function of the game's
+    code, or the start of an object of its read-only data, is hashed as that symbol's name. A local name several
+    units use (an overlay's `source.0`) is told apart by its place among the symbols of that name, the same in every
+    build. HOST_POINTER_STATICS are left out. Every other word is compared as it is (a host data address, or an
+    address inside an object, is not named: the game's numbers, a CLUT's coordinates, land on one in one build and
+    not the other)."""
 
     def __init__(self, binary):
         import numpy as np
@@ -170,13 +173,15 @@ class Symbols:
         nm = subprocess.run(["nm", "-n", "-S", "--defined-only", str(binary)], capture_output=True, text=True,
                             check=True)
         sections = subprocess.run(["readelf", "-SW", str(binary)], capture_output=True, text=True, check=True)
-        text = None
+        pinned = {}
         for line in sections.stdout.splitlines():
             parts = line.replace("[ ", "[").split()
-            if len(parts) > 5 and parts[1] == "rood_game_text":
-                text = (int(parts[3], 16), int(parts[3], 16) + int(parts[5], 16))
-        if not text:
-            raise RpcError(f"{binary}: no pinned game code (rood_game_text)")
+            if len(parts) > 5 and parts[1] in ("rood_game_text", "rood_game_rodata"):
+                pinned[parts[1]] = (int(parts[3], 16), int(parts[3], 16) + int(parts[5], 16))
+        if set(pinned) != {"rood_game_text", "rood_game_rodata"}:
+            raise RpcError(f"{binary}: no pinned game code or constants (rood_game_text, rood_game_rodata)")
+        text, rodata = pinned["rood_game_text"], pinned["rood_game_rodata"]
+        constants = {}
         self.masks, masked = [], set()
         for line in nm.stdout.splitlines():
             parts = line.split()
@@ -188,6 +193,13 @@ class Symbols:
             address, kind, name = int(parts[0], 16), parts[-2], parts[-1]
             if kind in "Tt" and text[0] <= address < text[1] and (address not in rows or name < rows[address]):
                 rows[address] = name  # one name per address, the same in every build
+            elif kind in "Rr" and rodata[0] <= address < rodata[1]:
+                constants.setdefault(address, set()).add(name)
+        seen = {}
+        for address in sorted(constants):
+            name = min(constants[address])
+            seen[name] = seen.get(name, -1) + 1
+            rows.setdefault(address, f"{name}#{seen[name]}")
         if masked != set(HOST_POINTER_STATICS):
             raise RpcError(f"{binary}: host statics {sorted(set(HOST_POINTER_STATICS) - masked)} not found")
         self.addresses = np.array(sorted(rows), dtype=np.uint64)
@@ -195,7 +207,7 @@ class Symbols:
                               for a in sorted(rows)], dtype=np.uint64)
 
     def hash(self, data, start):
-        """sha256 of the range at `start`, every aligned word that is a function's address replaced by its name."""
+        """sha256 of the range at `start`, every aligned word that is a named address replaced by its name."""
         import numpy as np
         whole = len(data) // 8 * 8
         words = np.frombuffer(data[:whole], dtype=np.uint64).copy()

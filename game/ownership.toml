@@ -355,7 +355,6 @@ functions = [
     { addr = 0x8007B1B8, name = "vs_render_transformSceneColors", zig = "vs_render_transformSceneColors.vs_render_transformSceneColors" },
     { addr = 0x8007B29C, name = "vs_render_transformActorColors", zig = "vs_render_transformActorColors.vs_render_transformActorColors" },
     { addr = 0x8007B344, name = "vs_render_transformBackgroundColors", zig = "vs_render_transformBackgroundColors.vs_render_transformBackgroundColors" },
-    { addr = 0x8007B378, name = "vs_render_startRoomPaletteTransition", zig = "vs_render_startRoomPaletteTransition.vs_render_startRoomPaletteTransition" },
     { addr = 0x8007B3D0, name = "vs_render_startSharedPaletteTransition", zig = "vs_render_startSharedPaletteTransition.vs_render_startSharedPaletteTransition" },
     { addr = 0x8007B3F0, name = "vs_render_applyBackgroundGradientColors", zig = "vs_render_applyBackgroundGradientColors.vs_render_applyBackgroundGradientColors" },
     { addr = 0x8007B410, name = "vs_battle_beginRewardPause", zig = "vs_battle_beginRewardPause.vs_battle_beginRewardPause" },
