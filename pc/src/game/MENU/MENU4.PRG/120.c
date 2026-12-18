@@ -919,37 +919,36 @@ static void _drawLimbLeaderLine(
  */
 static void _renderStatusIcons(vs_battle_actor2* actor, int animationStep)
 {
-    int i;
-
-    u_int flags = vs_battle_getStatusFlags(actor);
+    u_int statusFlags = vs_battle_getStatusFlags(actor);
     int statusCount = 0;
+    const int iconPitch = 16;
 
-    for (i = 0; i < 32; ++i) {
+    for (int statusBit = 0; statusBit < 32; ++statusBit) {
+        if (!((statusFlags >> statusBit) & 1))
+            continue;
 
-        int column = statusCount & 7;
+        int column = (statusCount & 7) * iconPitch;
+        int row = statusCount >> 3;
+        ++statusCount;
 
-        if ((flags >> i) & 1) {
-            int x;
-            int y;
-            int new_var = 16;
-            int row = statusCount >> 3;
-            ++statusCount;
-            column *= 16;
-            x = column - (animationStep - new_var);
-            y = ((row * new_var) + 144) << new_var;
+        int x = column - (animationStep - iconPitch);
+        int y = ((row * iconPitch) + 144) << iconPitch;
 
-            if (i >= new_var) {
-                // Element indicator
-                vs_battle_spriteItem(vs_scratch_menu()->orderingTable - 8, 128, ((x + 8) & 0xFFFF) | y, vs_getWH(8, 8),
-                    VS_SPRITE_PAGE, ((((i & 3) * 8) + 0x3068) | (getClut(1008, 223) << 16)));
-            }
-
-            // 0x0F0F906A = Flags for toggling the icon palette
-            vs_battle_spriteItem(vs_scratch_menu()->orderingTable - 8, 128, (x & 0xFFFF) | y, vs_getWH(16, 16), VS_SPRITE_PAGE,
-                (vs_battle_statusIconTexOffsets[i]
-                    | (((0x0F0F906A >> i) & 1) ? (getClut(912, 223) << 16) : (getClut(896, 223) << 16))));
-            // 0x37F90000 : 0x37F80000
+        if (statusBit >= iconPitch) {
+            /* Element indicator */
+            vs_battle_spriteItem(vs_scratch_menu()->orderingTable - 8, 128,
+                ((x + 8) & 0xFFFF) | y, vs_getWH(8, 8), VS_SPRITE_PAGE,
+                (((statusBit & 3) * 8) + 0x3068) | (getClut(1008, 223) << 16));
         }
+
+        /* 0x0F0F906A = Flags for toggling the icon palette */
+        vs_battle_spriteItem(vs_scratch_menu()->orderingTable - 8, 128,
+            (x & 0xFFFF) | y, vs_getWH(16, 16), VS_SPRITE_PAGE,
+            (vs_battle_statusIconTexOffsets[statusBit]
+                | (((0x0F0F906A >> statusBit) & 1)
+                    ? (getClut(912, 223) << 16)
+                    : (getClut(896, 223) << 16))));
+        /* 0x37F90000 : 0x37F80000 */
     }
 }
 

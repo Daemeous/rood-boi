@@ -839,121 +839,121 @@ static void _renderStatPage(int xOffset)
 #pragma vsstring(end)
 
     int statPage;
-    int sp14;
-    int sp18;
-    int sp1C;
-    short* sp20;
-    short* sp24;
-    int sp28;
-    short* var_s7;
-    int temp_a0;
-    int temp_a0_2;
+    int barX;            // x of the stat bars (was sp14)
+    int pageHeight;      // table height in pixels; the row loop's bound (was sp18)
+    int maxAffinity;     // peak affinity value, highlighted on the affinity page (was sp1C)
+    short* compareStats; // stats compared against for the colour (was sp20)
+    short* thresholdStats; // stats the "+"/"*" mark diffs against (was sp24)
+    int valueX;          // x of the value text (was sp28)
+    short* stats;        // this page's stat base (was var_s7)
+    int gridY;           // was temp_a0
+    int gridYShifted;    // was temp_a0_2
     int i;
-    int i_2;
+    int headerPos;       // was i_2
     int j;
-    int temp_v0_2;
-    int temp_v0_3;
-    int temp_v1_3;
-    int var_s6;
-    int a0;
+    int barY;            // was temp_v0_2
+    int negBarY;         // was temp_v0_3
+    int gridOffset;      // was temp_v1_3
+    int rowY;            // row offset, steps by 16 (was var_s6)
+    int subtype;         // was a0
 
     u_long* before = vs_scratch_menu()->orderingTable - 0xC;
     statPage = vs_mainMenu_itemStatPage;
 
     switch (statPage) {
     case statPageClass:
-        var_s7 = vs_mainMenu_equipmentStats;
-        sp20 = &var_s7[8];
-        sp24 = &var_s7[0x30];
-        sp18 = 0x60;
+        stats = vs_mainMenu_equipmentStats;
+        compareStats = &stats[8];
+        thresholdStats = &stats[0x30];
+        pageHeight = 0x60;
         break;
 
     case statPageAffinity:
-        var_s7 = vs_mainMenu_equipmentStats + 16;
-        sp20 = &var_s7[8];
-        sp24 = &var_s7[0x28];
-        sp18 = 0x70;
-        sp1C = var_s7[0];
+        stats = vs_mainMenu_equipmentStats + 16;
+        compareStats = &stats[8];
+        thresholdStats = &stats[0x28];
+        pageHeight = 0x70;
+        maxAffinity = stats[0];
         for (i = 0; i < 7; ++i) {
-            if (sp1C < var_s7[i]) {
-                sp1C = var_s7[i];
+            if (maxAffinity < stats[i]) {
+                maxAffinity = stats[i];
             }
         }
         break;
 
     case statPageType:
-        var_s7 = vs_mainMenu_equipmentStats + 33;
-        sp20 = var_s7;
-        sp18 = 48;
+        stats = vs_mainMenu_equipmentStats + 33;
+        compareStats = stats;
+        pageHeight = 48;
         break;
     }
 
-    for (var_s6 = 0; var_s6 < sp18; var_s6 += 16) {
+    for (rowY = 0; rowY < pageHeight; rowY += 16) {
 
-        sp14 = (xOffset + 116) & 0xFFFF;
-        sp28 = (xOffset + 88) & 0xFFFF;
+        barX = (xOffset + 116) & 0xFFFF;
+        valueX = (xOffset + 88) & 0xFFFF;
 
-        j = var_s6 >> 4;
+        j = rowY >> 4;
 
         if ((vs_mainMenu_equipmentStats[63] != 0)
             && ((vs_mainMenu_enabledStatPages == 7) && (statPage != 2))) {
 
-            i = vs_mainMenu_renderIntWithThreshold(var_s7[j] - sp24[j],
-                ((xOffset + 0xA4) & 0xFFFF) | (0x400000 + var_s6 * 0x10000), 0, before);
+            i = vs_mainMenu_renderIntWithThreshold(stats[j] - thresholdStats[j],
+                ((xOffset + 0xA4) & 0xFFFF) | (0x400000 + rowY * 0x10000), 0, before);
 
-            if (var_s7[j] > sp24[j]) {
+            if (stats[j] > thresholdStats[j]) {
                 vs_battle_renderTextRawColor("#+", i + 1, 0x804020, before);
             }
 
-            if (var_s7[j] == sp24[j]) {
+            if (stats[j] == thresholdStats[j]) {
                 vs_battle_renderTextRawColor("#*", i + 1, 0x808080, before);
             }
         }
 
         i = 0x808080;
-        a0 = vs_mainMenu_equipmentSubtype;
+        subtype = vs_mainMenu_equipmentSubtype;
 
-        if ((a0 == 1) && ((vs_mainMenu_enabledStatPages == 7) && (statPage != 0))) {
-            if (statPage == a0) {
-                if (sp20[j] != var_s7[j]) {
-                    if (sp20[j] < var_s7[j]) {
+        if ((subtype == 1) && ((vs_mainMenu_enabledStatPages == 7) && (statPage != 0))) {
+            if (statPage == subtype) {
+                if (compareStats[j] != stats[j]) {
+                    if (compareStats[j] < stats[j]) {
                         i = 0x804020;
                     } else {
                         i = 0x204080;
                     }
                 } else {
                     i = 0x808080;
-                    if (sp20[j] != sp1C) {
+                    if (compareStats[j] != maxAffinity) {
                         i = 0x404040;
                     }
                 }
                 vs_mainMenu_renderIntColor(
-                    var_s7[j], sp28 | (0x400000 + var_s6 * 0x10000), i, before);
+                    stats[j], valueX | (0x400000 + rowY * 0x10000), i, before);
                 i = 0x404040;
-                if (var_s7[j] == sp1C) {
+                if (stats[j] == maxAffinity) {
                     i = 0x808080;
-                    sp1C = 0xFFFF;
+                    maxAffinity = 0xFFFF;
                 }
             } else {
                 if (j != (vs_mainMenu_equipmentStats[36] - 1)) {
                     i = 0x404040;
                 }
                 vs_mainMenu_renderIntColor(
-                    var_s7[j], sp28 | (0x400000 + var_s6 * 0x10000), i, before);
+                    stats[j], valueX | (0x400000 + rowY * 0x10000), i, before);
             }
         } else {
             vs_mainMenu_renderIntWithThreshold(
-                var_s7[j], sp28 | (0x400000 + var_s6 * 0x10000), sp20[j], before);
+                stats[j], valueX | (0x400000 + rowY * 0x10000), compareStats[j], before);
         }
 
         vs_battle_renderTextRawColor(statHeaders[j + (statPage * 8)],
-            ((xOffset + 0x40) & 0xFFFF) | (0x400000 + var_s6 * 0x10000), i, before);
-        vs_menu_line(vs_menu_depth(before), 0, 0, 0x40D0E030, sp14 | ((var_s6 + 0x42) << 0x10),
-            sp14 | ((var_s6 + 0x45) << 0x10));
-        vs_menu_line(vs_menu_depth(before), 0, 0, 0x40978918, sp14 | (0x400000 + var_s6 * 0x10000),
-            sp14 | ((var_s6 + 0x47) << 0x10));
+            ((xOffset + 0x40) & 0xFFFF) | (0x400000 + rowY * 0x10000), i, before);
+        vs_menu_line(vs_menu_depth(before), 0, 0, 0x40D0E030, barX | ((rowY + 0x42) << 0x10),
+            barX | ((rowY + 0x45) << 0x10));
+        vs_menu_line(vs_menu_depth(before), 0, 0, 0x40978918, barX | (0x400000 + rowY * 0x10000),
+            barX | ((rowY + 0x47) << 0x10));
 
-        j = (var_s7[j] * 24) / 100;
+        j = (stats[j] * 24) / 100;
 
         if (j > 24) {
             j = 24;
@@ -966,10 +966,10 @@ static void _renderStatPage(int xOffset)
         if (j >= 0) {
             for (i = 0; i < 4; ++i) {
 
-                temp_v0_2 = (var_s6 + i + 66) << 0x10;
+                barY = (rowY + i + 66) << 0x10;
 
-                vs_menu_line(vs_menu_depth(before), 0, 0, positiveStatColors[i], sp14 | temp_v0_2,
-                    ((xOffset + j + 116) & 0xFFFF) | temp_v0_2);
+                vs_menu_line(vs_menu_depth(before), 0, 0, positiveStatColors[i], barX | barY,
+                    ((xOffset + j + 116) & 0xFFFF) | barY);
 
                 if (j == (24 - i)) {
                     --j;
@@ -978,10 +978,10 @@ static void _renderStatPage(int xOffset)
         } else {
             for (i = 0; i < 4; ++i) {
 
-                temp_v0_3 = ((var_s6 - i) + 0x45) << 0x10;
+                negBarY = ((rowY - i) + 0x45) << 0x10;
 
-                vs_menu_line(vs_menu_depth(before), 0, 0, negativeStatColors[i], sp14 | temp_v0_3,
-                    ((xOffset + j + 0x74) & 0xFFFF) | temp_v0_3);
+                vs_menu_line(vs_menu_depth(before), 0, 0, negativeStatColors[i], barX | negBarY,
+                    ((xOffset + j + 0x74) & 0xFFFF) | negBarY);
 
                 if (j == (i - 24)) {
                     j = i - 23;
@@ -990,23 +990,23 @@ static void _renderStatPage(int xOffset)
         }
 
         for (j = 2; j < 6; ++j) {
-            vs_menu_line(vs_menu_depth(before), 0, 0, 0x40330500, _subtract(xOffset, j, 97) | ((var_s6 + j + 64) << 0x10),
-                _subtract(xOffset, j, 142) | ((var_s6 + j + 64) << 0x10));
+            vs_menu_line(vs_menu_depth(before), 0, 0, 0x40330500, _subtract(xOffset, j, 97) | ((rowY + j + 64) << 0x10),
+                _subtract(xOffset, j, 142) | ((rowY + j + 64) << 0x10));
         }
 
         for (j = 0; j < 8; ++j) {
-            vs_menu_line(vs_menu_depth(before), 0, 0, 0x405D3200, _subtract(xOffset, j, 97) | ((var_s6 + j + 64) << 0x10),
-                _subtract(xOffset, j, 145) | ((var_s6 + j + 64) << 0x10));
+            vs_menu_line(vs_menu_depth(before), 0, 0, 0x405D3200, _subtract(xOffset, j, 97) | ((rowY + j + 64) << 0x10),
+                _subtract(xOffset, j, 145) | ((rowY + j + 64) << 0x10));
         }
 
         vs_menu_mode(vs_menu_depth(before), vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOff));
 
         for (j = 0; j < 11; ++j) {
-            temp_a0 = var_s6 + j;
-            temp_v1_3 = j - 0x60;
-            temp_a0_2 = (temp_a0 + 0x40) << 0x10;
-            vs_menu_line_g(vs_menu_depth(before), 0, 0, 0, 0x330500, ((xOffset & 0xFFFF) | temp_a0_2),
-                0x5D3200, (((xOffset - temp_v1_3) & 0xFFFF) | temp_a0_2));
+            gridY = rowY + j;
+            gridOffset = j - 0x60;
+            gridYShifted = (gridY + 0x40) << 0x10;
+            vs_menu_line_g(vs_menu_depth(before), 0, 0, 0, 0x330500, ((xOffset & 0xFFFF) | gridYShifted),
+                0x5D3200, (((xOffset - gridOffset) & 0xFFFF) | gridYShifted));
         }
 
         vs_menu_mode(vs_menu_depth(before), vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOn));
@@ -1017,6 +1017,7 @@ static void _renderStatPage(int xOffset)
 
     xOffset = (xOffset & 0xFFFF) + 0x22;
 
+    // 0x180B01 holds the three page-header cells, one byte per page
     for (j = 0; j < 3; ++j) {
         pageHeader[(0x180B01 >> (j * 8)) & 0xFF] =
             ((vs_mainMenu_enabledStatPages >> j) & 1) ? 0 : 3;
@@ -1024,11 +1025,11 @@ static void _renderStatPage(int xOffset)
 
     pageHeader[(0x180B01 >> (vs_mainMenu_itemStatPage * 8)) & 0xFF] = 1;
 
-    for (i_2 = 0; i_2 < 29; ++i_2) {
-        i = pageHeader[i_2];
+    for (headerPos = 0; headerPos < 29; ++headerPos) {
+        i = pageHeader[headerPos];
         if (i == 0xFB) {
-            ++i_2;
-            vs_battle_setFontStyle(pageHeader[i_2] + 4);
+            ++headerPos;
+            vs_battle_setFontStyle(pageHeader[headerPos] + 4);
         } else {
             xOffset = vs_battle_printVariableWidthFontChar(i, xOffset, 0x30, before - 4);
         }

@@ -175,20 +175,16 @@ void vs_menu_frameworkReleaseActorPreview(void)
     }
 }
 
-int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
+int vs_menu_frameworkDrawActorPreview(MATRIX* cameraMatrices)
 {
-    int _[2];
-    int i;
-    D_800F4538_t* temp_s1;
-    int new_var2;
-    int new_var3;
-    temp_s1 = vs_actors_actorRecords[1];
+    /* the menu's actor preview lives in actor record 1 */
+    D_800F4538_t* actor = vs_actors_actorRecords[1];
 
-    if (temp_s1 == NULL) {
+    if (actor == NULL) {
         return -1;
     }
 
-    vs_actors_RecordAppearance* appearance = vs_actors_recordAppearance(temp_s1);
+    vs_actors_RecordAppearance* appearance = vs_actors_recordAppearance(actor);
     if (appearance->instance.nBones == 0) {
         return -1;
     }
@@ -197,36 +193,38 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
         return -1;
     }
 
-    vs_render_prepareActorCameraMatrices(arg0);
+    vs_render_prepareActorCameraMatrices(cameraMatrices);
 
-    temp_s1->framesPerStep =
-        ((int)(vs_gametime_tickspeed + (((u_int)vs_gametime_tickspeed) >> 0x1F))) >> 1;
+    /* frames per step: the game's tick speed, halved */
+    actor->framesPerStep = vs_gametime_tickspeed / 2;
 
     if (appearance->instance.freeze) {
-        vs_actors_stepTextureScrolling(temp_s1);
-        vs_actors_updateActorAnimationBlend(temp_s1);
+        vs_actors_stepTextureScrolling(actor);
+        vs_actors_updateActorAnimationBlend(actor);
     } else {
-        vs_actors_actorRootOffset(temp_s1);
+        vs_actors_actorRootOffset(actor);
     }
 
-    vs_actors_drawActorModel(temp_s1, arg0, 0);
+    vs_actors_drawActorModel(actor, cameraMatrices, 0);
 
-    if (temp_s1->companionSlot > 1) {
+    /* a companion (actor record 16) scrolls its own textures */
+    if (actor->companionSlot > 1) {
         vs_actors_stepTextureScrolling(vs_actors_actorRecords[16]);
     }
 
-    if (temp_s1->companionSlot != 0) {
-        new_var2 = (appearance->companionOffset.depthBias * 4) + 0xC0;
-        vs_scratch_menu()->orderingTable += new_var2;
+    if (actor->companionSlot != 0) {
+        /* offset the ordering table for the companion's depth, then restore it */
+        int companionDepth = (appearance->companionOffset.depthBias * 4) + 0xC0;
+        vs_scratch_menu()->orderingTable += companionDepth;
 
         applyVector(&appearance->instance.position, appearance->companionOffset.offsetX, appearance->companionOffset.offsetY,
             appearance->companionOffset.offsetZ, +=);
 
-        vs_actors_updateMotionAndLookAt(temp_s1, temp_s1->companionSlot);
-        vs_actors_drawActorModel(temp_s1, arg0, temp_s1->companionSlot);
+        vs_actors_updateMotionAndLookAt(actor, actor->companionSlot);
+        vs_actors_drawActorModel(actor, cameraMatrices, actor->companionSlot);
 
-        new_var3 = (appearance->companionOffset.depthBias * 4) + 0xC0;
-        vs_scratch_menu()->orderingTable -= new_var3;
+        int companionDepthRestore = (appearance->companionOffset.depthBias * 4) + 0xC0;
+        vs_scratch_menu()->orderingTable -= companionDepthRestore;
 
         applyVector(&appearance->instance.position, appearance->companionOffset.offsetX, appearance->companionOffset.offsetY,
             appearance->companionOffset.offsetZ, -=);
@@ -236,18 +234,18 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
         return -2;
     }
 
-    for (i = 0; i < 2; ++i) {
-        int v = i + 2;
-        vs_battle_wepModels_t* temp_a0 = vs_battle_wepModels[v];
+    /* the preview's two weapon models live in slots 2 and 3 */
+    for (int weaponIndex = 0; weaponIndex < 2; ++weaponIndex) {
+        vs_battle_wepModels_t* weapon = vs_battle_wepModels[weaponIndex + 2];
 
-        if ((temp_a0 != 0) && temp_a0->shown) {
-            MATRIX* bone = &temp_s1->bones[temp_a0->attachmentBone];
+        if (weapon != NULL && weapon->shown) {
+            MATRIX* bone = &actor->bones[weapon->attachmentBone];
 
             bone->t[0] -= appearance->companionOffset.offsetX;
             bone->t[1] -= appearance->companionOffset.offsetY;
             bone->t[2] -= appearance->companionOffset.offsetZ;
 
-            vs_actors_buildWeaponBoneChain(temp_a0, bone);
+            vs_actors_buildWeaponBoneChain(weapon, bone);
 
             bone->t[0] += appearance->companionOffset.offsetX;
             bone->t[1] += appearance->companionOffset.offsetY;

@@ -802,49 +802,49 @@ void vs_mainMenu_resetStatusViewCursor(void)
 static char _uIElement15Enabled = 0;
 
 /**
- * Indicates whether the selected transition is valid.
+ * Indicates whether the selected status-view element is reachable.
  *
  * @return True / false.
  */
 static int _isUiElementReachable(int selectedElement)
 {
-    int var_a0 = 0;
+    int reachable = 0;
     int subType = vs_mainMenu_equipmentSubtype;
 
     switch (selectedElement) {
     case 0:
-        var_a0 = subType & 0xB;
+        reachable = subType & 0xB;
         break;
     case 1:
-        var_a0 = subType & 0x1B;
+        reachable = subType & 0x1B;
         break;
     case 2:
     case 3:
     case 4:
-        var_a0 = 1;
+        reachable = 1;
         break;
 
     case 5:
     case 6:
     case 7:
-        var_a0 = vs_mainMenu_itemStatPage != statPageType;
+        reachable = vs_mainMenu_itemStatPage != statPageType;
         break;
 
     case 8:
-        var_a0 = vs_mainMenu_itemStatPage == statPageAffinity;
+        reachable = vs_mainMenu_itemStatPage == statPageAffinity;
         break;
 
     case 9:
-        var_a0 = 1;
+        reachable = 1;
         // Fallthrough
 
     case 10:
     case 11:
     case 12:
         if ((subType & 8) && (vs_mainMenu_currentStatusViewItem != 0)) {
-            var_a0 = (selectedElement - 10)
-                   < vs_mainMenu_shields[vs_mainMenu_currentStatusViewItem - 1]
-                         .base.gemSlots;
+            reachable = (selectedElement - 10)
+                        < vs_mainMenu_shields[vs_mainMenu_currentStatusViewItem - 1]
+                              .base.gemSlots;
             break;
         }
         // Fallthrough
@@ -852,29 +852,29 @@ static int _isUiElementReachable(int selectedElement)
     case 13:
     case 14:
         if ((subType & 1) && (vs_mainMenu_currentStatusViewItem != 0)) {
-            var_a0 = (selectedElement - 12)
-                   < vs_mainMenu_grips[_weaponGrip(vs_mainMenu_currentStatusViewItem - 1) - 1]
-                             .gemSlots;
+            reachable = (selectedElement - 12)
+                        < vs_mainMenu_grips[_weaponGrip(vs_mainMenu_currentStatusViewItem - 1) - 1]
+                              .gemSlots;
         }
         break;
 
     case 15:
-        var_a0 = _uIElement15Enabled;
+        reachable = _uIElement15Enabled;
         break;
 
     case 16:
     case 17:
-        var_a0 = subType & 3;
+        reachable = subType & 3;
         break;
 
     case 18:
     case 19:
     case 20:
-        var_a0 = 1;
+        reachable = 1;
         break;
     }
 
-    return var_a0;
+    return reachable;
 }
 
 u_char vs_mainMenu_statusViewNavigationMap[][4] = { { 0, 2, 1, 10 }, { 1, 2, 1, 0 },
