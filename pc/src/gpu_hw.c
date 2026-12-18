@@ -6039,6 +6039,7 @@ typedef struct {
     pc_ui_record ui[PC_UI_RECORDS];
     struct { int slot; uint32_t version; } art_palette[PC_UI_RECORDS][PC_UI_ART_CELLS]; /* screen art's (tex_palette_now): the CLUTs its cells read when the frame drew them */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
+    int world; /* the frame drew 3D: a native list or a triangle with a world position (finish_recording; 2D, text and fades are none) */
     uint32_t slots[MATCH_SLOTS]; /* surface -> start of its run in by_surface + 1 */
     int slot_used[MAX_RECORDED_VERTICES / 3], slot_used_count; /* the slots set, in order (the next frame clears those, not the whole table) */
     int by_surface[MAX_RECORDED_VERTICES / 3], grouped; /* keyed triangles sorted by surface */
@@ -6467,7 +6468,8 @@ static float image_fade_time = -1.0f; /* where the image being presented lies be
  * presenters put the held picture of the world behind the model (gl_present.c
  * / vk_present.c backdrop) on exactly the presents that show such a frame. */
 static int present_menu_model;
-/* The shown frame drew 3D (recorded triangles with a world position). The
+/* The shown frame drew 3D (recording.world: a native list, or a triangle with a
+ * world position; its 2D, text and fades are no 3D). The
  * loading screen, the title's and other 2D-only screens draw none: the post
  * stack keeps the lens blur off them (post_profile.cpp lens_blur_gate), as
  * an uploaded backdrop at far depth would otherwise be blurred whole. */
@@ -6908,6 +6910,11 @@ static void finish_recording(recording* rec)
     rec->room_dim = room_dim_upload;
     room_dim_upload = 0;
     rec->valid = !rec->overflow && rec->op_count > 0;
+    rec->world = 0;
+    for (int i = 0; i < rec->op_count && !rec->world; i++)
+        rec->world = rec->ops[i].fill == 2 || rec->ops[i].fill == 3; /* (native lists: the room's and the models' meshes) */
+    for (int i = 0; i < rec->triangle_count && !rec->world; i++)
+        rec->world = rec->triangles[i].has_world;
     /* A write matters when it lands on what this frame already drew (it is
      * then part of the picture the replay cannot redraw); tiny ones (sync
      * pixels) never matter. */
@@ -8237,7 +8244,7 @@ static GLuint hw_target(void)
     present_fade_order = recordings[newest].fade_order;
     memcpy(present_fade_rect, recordings[newest].fade_rect, sizeof present_fade_rect);
     present_menu_model = recordings[newest].menu_model;
-    present_world = recordings[newest].triangle_count > 0;
+    present_world = recordings[newest].world;
     if (redraw_shown) { /* pc_hw_redraw_present */
         shown_rect[0] = redraw_origin[0], shown_rect[1] = redraw_origin[1];
         presenting_replay = 1;
