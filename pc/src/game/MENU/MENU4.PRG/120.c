@@ -1213,6 +1213,9 @@ static int _renderLimbUiBody(int init)
      * limbAnimSteps: the first and the last): their items travel the whole 16:9 view. */
     int pcSlideFirst = pc_frame_count();
     int pcSlideCase = state;
+    /* (the status icons and each limb's label slide as windows of their own: pc_ui_window_at keeps their offsets by these) */
+    static const char pcStatusIcons;
+    static const int pcLimbLabels[6][16];
     int iconsFirst;
 #endif
     switch (state) {
@@ -1225,8 +1228,7 @@ static int _renderLimbUiBody(int init)
 #endif
         _renderStatusIcons(actor, vs_battle_rowAnimationSteps[limbAnimSteps[0]]);
 #ifdef ROOD_PC
-        pc_frame_ui_slide(iconsFirst, pc_frame_count(), PC_UI_MOTION_STATUS_ICONS,
-            -vs_battle_rowAnimationSteps[limbAnimSteps[0]], 0);
+        pc_ui_window_at(&pcStatusIcons, iconsFirst, pc_frame_count(), -vs_battle_rowAnimationSteps[limbAnimSteps[0]], 0);
 #endif
 
         for (i = 0; i < limbCount; ++i) {
@@ -1248,8 +1250,7 @@ static int _renderLimbUiBody(int init)
                 (vs_battle_rowAnimationSteps[step] + 224) | ((34 + i * 16) << 16), 0);
 
 #ifdef ROOD_PC
-            pc_frame_ui_slide(labelFirst, pc_frame_count(), PC_UI_MOTION_LIMB_LABELS + i,
-                vs_battle_rowAnimationSteps[step], 0);
+            pc_ui_window_at(pcLimbLabels[i], labelFirst, pc_frame_count(), vs_battle_rowAnimationSteps[step], 0);
 #endif
             if (step < 8) {
                 vs_actors_projectBoneEndpoint(1, limb->anchorBone, lineXy, 0);
@@ -1272,13 +1273,22 @@ static int _renderLimbUiBody(int init)
         break;
 
     case 2:
+#ifdef ROOD_PC
+        iconsFirst = pc_frame_count();
+#endif
         _renderStatusIcons(actor, 0);
+#ifdef ROOD_PC
+        pc_ui_window_at(&pcStatusIcons, iconsFirst, pc_frame_count(), 0, 0); /* (at rest: where the slide out starts from) */
+#endif
 
         step = vs_menu_frameworkMenuMemory.limbSelectionAndDimming[49];
 
         for (i = 0; i < limbCount; ++i) {
 
             limb = &actor->limbs[i];
+#ifdef ROOD_PC
+            int labelFirst = pc_frame_count();
+#endif
             temp_s6 = step >> 7;
             sp20 = step - 128;
             sp24 = temp_s6 - 1;
@@ -1298,6 +1308,9 @@ static int _renderLimbUiBody(int init)
                 i == sp20 ? vs_getRGB888(128, 128, 128) >> sp24
                           : vs_getRGB888(128, 128, 128) >> temp_s6,
                 0);
+#ifdef ROOD_PC
+            pc_ui_window_at(pcLimbLabels[i], labelFirst, pc_frame_count(), 0, 0);
+#endif
 
             vs_actors_projectBoneEndpoint(1, limb->anchorBone, lineXy, 0);
 
@@ -1313,8 +1326,7 @@ static int _renderLimbUiBody(int init)
 #endif
         _renderStatusIcons(actor, limbAnimSteps[0] << 5);
 #ifdef ROOD_PC
-        pc_frame_ui_slide(iconsFirst, pc_frame_count(), PC_UI_MOTION_STATUS_ICONS,
-            -(limbAnimSteps[0] << 5), 0);
+        pc_ui_window_at(&pcStatusIcons, iconsFirst, pc_frame_count(), -(limbAnimSteps[0] << 5), 0);
 #endif
 
         for (i = 0; i < limbCount; ++i) {
@@ -1337,8 +1349,7 @@ static int _renderLimbUiBody(int init)
                 vs_battle_renderTextRaw(_limbStatuses[limbStatus],
                     ((limbAnimSteps[i] << 5) + 224) | ((34 + i * 16) << 16), 0);
 #ifdef ROOD_PC
-                pc_frame_ui_slide_from(labelFirst, pc_frame_count(), PC_UI_MOTION_LIMB_LABELS + i, 1,
-                    labelX, 0, labelX - 32, 0);
+                pc_ui_window_at(pcLimbLabels[i], labelFirst, pc_frame_count(), labelX, 0);
 #endif
             } else {
                 state = 0;

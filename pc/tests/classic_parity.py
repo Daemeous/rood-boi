@@ -1268,7 +1268,7 @@ def tour_items(g, toured, frames):
     for _ in range(9):
         if category() == 7:
             break
-        press("r1", settle=10)
+        press(category_next_button(g), settle=10)
         at_rest()
     before = frames()
     press("circle", settle=20)  # Equip
@@ -1286,7 +1286,7 @@ def tour_items(g, toured, frames):
     toured("Items: Equip, its parts, the weapon's list", before)
     for step in range(8):  # weapons .. misc, then the Manage page again
         before = frames()
-        press("r1", settle=10)
+        press(category_next_button(g), settle=10)
         at_rest()
         c, names = category(), None
         if c != 7 and any(20 <= i < 30 for i in items_live(g)):  # (an empty category: Cross would leave)
@@ -1327,7 +1327,7 @@ def tour_items(g, toured, frames):
         toured(f"Items: category {c}: its list, status view, actions, Discard's Yes / No", before, category=c)
     before = frames()
     for _ in range(8):
-        press("l1", settle=10)
+        press(category_prev_button(g), settle=10)
         at_rest()
     toured("Items: the categories back round with L1", before)
     before = frames()
@@ -1349,12 +1349,27 @@ def items_rows_now(g):
     return [(i, (row["x"], row["y"])) for i, row in enumerate(item_rows(g, "state", "x", "y")) if row["state"]]
 
 
+def category_next_button(g):
+    """The button that changes an item list's category: R1, or R2 while list paging is on (list_paging.h PC_LIST_SWITCH_NEXT: L1 / R1
+    page the list then)."""
+    return "r2" if list_paging(g) else "r1"
+
+
+def category_prev_button(g):
+    return "l2" if list_paging(g) else "l1"
+
+
+def list_paging(g):
+    return int(g.call("settings", get="list_page_step")["line"].split()[1]) > 0
+
+
 def items_to_category(g, want):
-    """R1 round the categories to `want` (Items open, its list at rest)."""
+    """The next-category button round the categories to `want` (Items open, its list at rest)."""
+    button = category_next_button(g)
     for _ in range(9):
         if items_category_now(g) == want:
             return True
-        g.press("r1", vsyncs=3, settle=10)
+        g.press(button, vsyncs=3, settle=10)
         items_ready(g)
     return items_category_now(g) == want
 
@@ -2441,7 +2456,7 @@ def setup_open(g):
     for _ in range(9):
         if SETUP_ROW in items_live(g):
             break
-        g.press("r1", vsyncs=3, settle=10)
+        g.press(category_next_button(g), vsyncs=3, settle=10)
         items_ready(g)
     for _ in range(4):
         if any(i == SETUP_ROW and sel for i, _, sel in live_rows(g)):
@@ -3198,7 +3213,7 @@ def storage_discard_open(g):
     for _ in range(8):
         if g.value("vs_menu_frameworkMenuMemory.containerCursors[0]") == 7:
             break
-        g.press("r1", vsyncs=3, settle=10)
+        g.press(category_next_button(g), vsyncs=3, settle=10)
         items_ready(g)
     if g.value("vs_menu_frameworkMenuMemory.containerCursors[0]") != 7:
         raise RpcError("Storage: the misc tab never reached")
@@ -3251,7 +3266,7 @@ def storage_status_open(g, grip=False):
                 g.press("cross", vsyncs=3, settle=20)
                 g.run(30)
                 items_ready(g)
-        g.press("r1", vsyncs=3, settle=10)
+        g.press(category_next_button(g), vsyncs=3, settle=10)
         items_ready(g)
         g.run(10)
     raise RpcError(f"Storage: no Store list's status view opened (grip {grip})")
@@ -3285,7 +3300,7 @@ def storage_remove_open(g, view=False):
     for _ in range(8):
         if any(20 <= i < 30 for i, _ in items_rows_now(g)):
             break
-        g.press("r1", vsyncs=3, settle=10)
+        g.press(category_next_button(g), vsyncs=3, settle=10)
         items_ready(g)
     else:
         raise RpcError("Storage: Remove: no tab with rows (the container's items not read)")
@@ -3331,13 +3346,13 @@ def tour_storage_remove(g, toured, frames):
     g.run(20)
     views = 0
     for _ in range(8):
-        press("r1", settle=10)
+        press(category_next_button(g), settle=10)
         for button in ("down",) * 6 + ("up",) * 6:
             press(button, settle=4)
         if storage_status_view(g, press):
             views += 1
     for _ in range(8):
-        press("l1", settle=10)
+        press(category_prev_button(g), settle=10)
     print(f"Storage: Remove with items toured ({views} status views)", flush=True)  # (progress)
     toured(f"Storage: Remove with items: every tab round, the lists walked, {views} status views", before,
            views=views)
@@ -3345,7 +3360,7 @@ def tour_storage_remove(g, toured, frames):
     for _ in range(8):  # the weapons' tab: its row taken out
         if g.value("vs_menu_frameworkMenuMemory.containerCursors[0]") == 1:
             break
-        press("r1", settle=10)
+        press(category_next_button(g), settle=10)
     count = len([i for i, _ in items_rows_now(g) if 20 <= i < 30])
     press("circle", settle=20)
     g.run(60)
@@ -3405,13 +3420,13 @@ def tour_storage(g, toured, frames):
         g.run(20)
         views = 0
         for _ in range(8):  # every tab round: each list walked (Store: its first row's status view)
-            press("r1", settle=10)
+            press(category_next_button(g), settle=10)
             for button in ("down",) * 4 + ("up",) * 4:
                 press(button, settle=4)
             if row == 1 and storage_status_view(g, press):
                 views += 1
         for _ in range(8):
-            press("l1", settle=10)
+            press(category_prev_button(g), settle=10)
         if row == 1:  # a row's actions, walked and left
             press("circle", settle=10)
             for button in ("down",) * 4 + ("up",) * 4:
@@ -3427,7 +3442,7 @@ def tour_storage(g, toured, frames):
     for _ in range(8):
         if g.value("vs_menu_frameworkMenuMemory.containerCursors[0]") == 7:
             break
-        press("r1", settle=10)
+        press(category_next_button(g), settle=10)
     discard_picker(g, ("circle", "circle"))  # (picked, its actions)
     for button in PICKER_WALK:
         press(button, settle=4)
@@ -3894,7 +3909,7 @@ def run_menus(out, card, env, check, waivers, kinds):
         g.until(lambda: g.value("vs_battle_menuState.currentMenu") == 0x3F, guard=600, what="the menu closed")
         g.run(30)
         items_open(g)
-        g.press("r1", vsyncs=3, settle=10)  # (a category's list: the tab arrows)
+        g.press(category_next_button(g), vsyncs=3, settle=10)  # (a category's list: the tab arrows)
         items_ready(g)
         g.pause()
         g.mark()

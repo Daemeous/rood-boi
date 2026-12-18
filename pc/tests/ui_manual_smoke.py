@@ -64,7 +64,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
@@ -356,16 +355,15 @@ class Session:
 
     def at_rest(self, polls=2000):
         """Until the last drawn frame has nothing gliding (RPC ui_menu at_rest: the card sliding as the
-        rail steps aside, its k, the lines' scroll, the focus). The glides run on real time, not vsyncs,
-        and the paused game redraws after every request, so polling alone lets them finish; `polls` only
-        bounds a hang (each poll waits on the game: a paused or slow game does not use them up)."""
+        rail steps aside, its k, the lines' scroll, the focus). The glides step by the game's vsyncs
+        (dev_overlay.cpp: a redraw of the paused game steps nothing), so each poll runs one."""
         for _ in range(polls):
             s = self.shell()
             if "at_rest" not in s:
                 raise RuntimeError(f"{self.name}: RPC ui_menu has no at_rest (an older game?)")
             if s["at_rest"]:
                 return
-            time.sleep(0.01)
+            self.game.run(1)
         raise TimeoutError(f"{self.name}: the menus still gliding after {polls} polls")
 
     def hit(self, kind, index=None):
@@ -724,7 +722,7 @@ def walk_to(b, check, topic, what):
 
 
 def wait_k(b):
-    """The 4:3 card slides in real time: the manual once the slide is over (at rest)."""
+    """The 4:3 card slides in: the manual once the slide is over (at rest)."""
     b.at_rest()
     return b.manual()
 
@@ -789,7 +787,7 @@ def wide_checks(b, check):
     g.call("graphics", widescreen=True)
     g.run(10)
     b.open_shell()
-    b.at_rest()  # the card slides in real time
+    b.at_rest()  # the card slides in
     m = b.manual()
     hits = m["hits"]
     canvas = next((h for h in hits if h["kind"] == "canvas"), None)

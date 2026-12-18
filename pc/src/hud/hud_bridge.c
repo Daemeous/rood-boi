@@ -903,27 +903,32 @@ static int hud_state(int kind, const void* key, const int* now, int n, int* befo
 
 /* A window of the classic menus (a panel the game slides as one: the status view's stat page, its equipment's stats, the DP and PP gauges) over
  * items first .. end, lifted by (dx, dy) between the frames: in records of at most PC_UI_HUD_CELLS cells, each cut where a run of the printer
- * ends (a word is one record's), keyed by the window and the record's place in it. */
-static void publish_window(int kind, const void* key, int first, int end, float dx, float dy)
+ * ends (a word is one record's) and where the items' screen edge changes (a record holds one), keyed by the window and the record's place in
+ * it. `mirrored`: the items that hold the left edge slide the other way (Rename's commands go out left as its grid goes out right). */
+static void publish_window_sides(int kind, const void* key, int first, int end, float dx, float dy, int mirrored)
 {
     static pc_ui_record ui HUD_HOST;
     unsigned mode = 0;
     if (!hud_publishing() || first >= end)
         return;
     for (int part = 0, from = first; from < end; ++part) {
-        int to = from, cells = 0, cut = from;
+        int to = from, cells = 0, cut = from, edge = -1;
         unsigned group = 0;
         for (; to < end; ++to) {
             const pc_item* it = pc_frame_item(to);
             if (it->kind == PC_ITEM_NONE || it->kind == PC_ITEM_MODE_SET)
                 continue;
+            const int at = (int)pc_frame_item_placement(it).geometry;
+            if (edge >= 0 && at != edge)
+                break; /* (the next record holds the other edge) */
+            edge = at;
             if (!it->group || it->group != group)
                 cut = to; /* (a place a record may end: not inside a run) */
             group = it->group;
             if (++cells > PC_UI_HUD_CELLS)
                 break;
         }
-        if (to < end)
+        if (to < end && cells > PC_UI_HUD_CELLS)
             to = cut > from ? cut : to;
         memset(&ui, 0, sizeof ui);
         ui.kind = kind;
@@ -939,8 +944,9 @@ static void publish_window(int kind, const void* key, int first, int end, float 
                 mode = it->after;
         }
         if (made) {
+            const float side = mirrored && ui.hud.anchor == PC_HUD_ANCHOR_LEFT ? -1.0f : 1.0f;
             for (int i = 0; i < ui.hud.count; ++i)
-                ui.hud.lift[i][0] = dx, ui.hud.lift[i][1] = dy;
+                ui.hud.lift[i][0] = dx * side, ui.hud.lift[i][1] = dy;
             ui.hud.window = (int)((unsigned long long)key >> 2 & 0x3fffffff) | 1, ui.hud.part = part;
             hud_publish(&ui, (const char*)key + part, from, stop, 0);
         }
@@ -948,10 +954,37 @@ static void publish_window(int kind, const void* key, int first, int end, float 
     }
 }
 
+static void publish_window(int kind, const void* key, int first, int end, float dx, float dy)
+{
+    publish_window_sides(kind, key, first, end, dx, dy, 0);
+}
+
+static void publish_slide(int kind, const void* key, int first, int end, int x, int y, const int* from);
+void pc_ui_window_at(const void* key, int first, int end, int x, int y)
+{
+    publish_slide(PC_UI_WINDOW, key, first, end, x, y, NULL);
+}
+
 void pc_ui_window_moved(const void* key, int first, int end, int dx, int dy)
 {
     if (dx || dy)
         publish_window(PC_UI_WINDOW, key, first, end, (float)-dx, (float)-dy);
+}
+
+/* A window the game slides by an offset it steps each game frame (Storage's buttons and counts, Loot's capacities, Rename's grid and boxes): its
+ * cells lifted from the offset at the game frame before to now's (x, y). A window that has just come up starts at `from` when it has one (the
+ * place it comes in from), else where the game drew it. */
+static void publish_slide(int kind, const void* key, int first, int end, int x, int y, const int* from)
+{
+    const int now[2] = { x, y };
+    int before[2];
+    if (!hud_state(kind, key, now, 2, before)) {
+        if (!from)
+            return;
+        before[0] = from[0], before[1] = from[1];
+    }
+    if (before[0] != now[0] || before[1] != now[1])
+        publish_window(PC_UI_WINDOW, key, first, end, (float)(before[0] - now[0]), (float)(before[1] - now[1]));
 }
 
 /* An element of cells that moves as one: lifted by (dx, dy) between the frames. */
@@ -1395,7 +1428,6 @@ static const unsigned short PANEL_SCREENS[PC_HUD_KINDS - PC_HUD_ITEMS_CATEGORY] 
     [PC_HUD_RENAME_BOX - PC_HUD_ITEMS_CATEGORY] = 1u << 8,  /* MENU8 _highlightSelection */
 };
 static unsigned char menu_row_item[PC_CLASSIC_MENU_ITEM_BYTES] HUD_HOST;
-static int rename_slide HUD_HOST;
 _Static_assert(sizeof(vs_battle_menuItem_t) == PC_CLASSIC_MENU_ITEM_BYTES, "menu item record");
 _Static_assert(sizeof(((pc_hud_fields*)0)->menu_item) == PC_CLASSIC_MENU_ITEM_BYTES, "hud.h menu_item"); /* the row the element just recorded drew: d.menu_row's copy */
 /* The Items screen's category icons and STATUS button (MENU3, items0.h _renderItemCategory, 16C.c): their cells moved from where the game had them at the
@@ -1553,7 +1585,6 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         *f = (pc_hud_fields) { 0 };
         f->key = f;
         memcpy(&f->rename, r, sizeof f->rename);
-        rename_slide = r->x_offset;
         f->x = 0, f->y = 30, f->w = 320, f->h = 194;
         slots[0] = -4, slots[1] = -8, slots[2] = unk8, slots[3] = unk8 + 4;
         nslots = 4;
@@ -1639,15 +1670,20 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         publish_items_panel(kind, f);
     if (kind == PC_HUD_OK_MARK && f->ok.level >= 0 && f->ok.level <= 255) /* (Setup's or Storage's: the screens it is claimed on) */
         pc_frame_screen_art(shown_first, shown_end, screen == 13 ? PC_UI_ART_WORKSHOP_OK : PC_UI_ART_CONTAINER_OK, f->ok.level, 0, 0);
-    if (kind == PC_HUD_STORAGE_BUTTONS)
-        pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_STORAGE_BUTTONS, 1,
-            (int)f->x, 0, -144, 0);
-    if (kind == PC_HUD_STORAGE_COUNTS && f->storage_counts.layout == 0)
-        pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_STORAGE_COUNTS, 1,
-            (int)f->x, 0, -144, 0);
-    if (kind == PC_HUD_LOOT_CAPACITIES)
-        pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_LOOT_CAPACITIES, 1,
-            (int)f->x, 0, 320, 0);
+    if (kind == PC_HUD_STORAGE_BUTTONS || (kind == PC_HUD_STORAGE_COUNTS && f->storage_counts.layout == 0)) { /* (in from the left) */
+        static const int left[2] = { -144, 0 };
+        publish_slide(kind, f, shown_first, shown_end, (int)f->x, 0, left);
+    }
+    if (kind == PC_HUD_LOOT_CAPACITIES) { /* (in from the right) */
+        static const int right[2] = { 320, 0 };
+        publish_slide(kind, f, shown_first, shown_end, (int)f->x, 0, right);
+    }
+    if (kind == PC_HUD_RENAME_GRID) { /* (the grid comes in from the right as the commands come in from the left: x_offset each way) */
+        const int now = f->rename.x_offset;
+        int before;
+        if (hud_state(kind, f, &now, 1, &before) && before != now)
+            publish_window_sides(PC_UI_WINDOW, f, shown_first, shown_end, (float)(before - now), 0, 1);
+    }
     if (kind == PC_HUD_RENAME_BOX)
         pc_frame_ui_slide(shown_first, shown_end,
             f->rename_box.w == 10 ? PC_UI_MOTION_RENAME_CHARACTER : PC_UI_MOTION_RENAME_NAME,
@@ -3194,12 +3230,6 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
         emit_depth = slot_offset(kind, c->layer) / 4;
         before = pc_frame_count();
         emit_command(c, slot_for(kind, c->layer), kind, shadowed);
-        if (!shadowed && kind == PC_HUD_RENAME_GRID) {
-            int commands = c->edge == PC_HUD_ANCHOR_LEFT;
-            pc_frame_ui_slide(before, pc_frame_count(),
-                commands ? PC_UI_MOTION_RENAME_COMMANDS : PC_UI_MOTION_RENAME_GRID,
-                commands ? -rename_slide : rename_slide, 0);
-        }
         if (!shadowed && text_command(c->type) && tick_text_count < TICK_TEXT && pc_frame_count() > before)
             tick_text[tick_text_count][0] = before, tick_text[tick_text_count++][1] = pc_frame_count();
     }

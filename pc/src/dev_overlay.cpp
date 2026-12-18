@@ -3060,12 +3060,12 @@ extern "C" void pc_overlay_build(void)
     if (w > 0 && h > 0)
         pc_overlay_frame(w, h);
     pc_vk_overlay_snapshot();
-    /* The menus again, visual only, at k / n of the field on (the game's step: the simulated display's, else 59.94 Hz), each a
+    /* The menus again, visual only, at k / n of the game's field on, each a
      * picture the presenter shows for the images nearest that time (vk_overlay.cpp pc_vk_overlay_render). */
     int n = modern_phases;
     pc_vk_overlay_phases_begin(n > 1 && pc_ui_draw_phasable() ? pc_ui_draw_own_list() : nullptr, n);
     if (n > 1 && pc_ui_draw_phasable()) {
-        double field = pc_window_ui_field_delta && pc_window_ui_field_delta() > 0 ? pc_window_ui_field_delta() : 1.0 / 59.94;
+        double field = pc_window_ui_field_delta ? pc_window_ui_field_delta() : 1.0 / 59.94;
         float step = (float)(field / n);
         for (int k = 1; k < n; k++) {
             if (!pc_ui_draw_phase(step))

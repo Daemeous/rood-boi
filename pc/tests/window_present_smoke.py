@@ -5,8 +5,9 @@ image pair while it moves, not once a game frame (about 0.2 of the pairs at 30 a
 scene is played again at the game's rate (actor_word_present_smoke's matrix: 4:3 and 16:9, render_thread 2 and 0).
 
 Scenes (Square opening an item's status view on the Items screen, MENU3): the category icons going up, the STATUS button going out, the stat page
-(class / affinity / type) and the equipment's stats coming in; and on Status (MENU4) the basic stats' block going up and coming down as R1
-moves to the next of the room's actors."""
+(class / affinity / type) and the equipment's stats coming in; on Status (MENU4) the basic stats' block going up and coming down and the limb
+list going out and coming in as R1 moves to the next of the room's actors; Storage's buttons coming in as the container's prompt is answered
+(MENUD); and Rename's grid and commands coming in from either side (MENU8)."""
 import sys
 
 from actor_word_present_smoke import MOTION_PAIRS, matrix, parser_for
@@ -77,12 +78,70 @@ def basic_stats_motion(frames, directory):
     return duty(frames, directory, view_box(frames[0], "left", 2, 0, 160, 40), name="basic_stats")
 
 
+# ---- Status at rest; R1: the limb list (each limb's name and condition) goes out right and comes in again (MENU4 _renderLimbUi) ----
+def limb_labels_motion(frames, directory):
+    return duty(frames, directory, view_box(frames[0], "right", 216, 30, 320, 130), mask=white, name="limb_labels")
+
+
+# ---- Storage: the container's prompt answered Yes; the top menu's buttons come in from the left (MENUD, PC_HUD_STORAGE_BUTTONS) ----
+def storage_prompt(g):
+    if not g.call("container").get("opened"):
+        raise RuntimeError("Storage: the container did not open")
+    cp.menu_wait(g, "MENU7's prompt", lambda: g.value("vs_battle_submenuStates[7]") in (1, 5, 12))
+    g.run(40)
+    if not any(i == 0x1E and sel for i, _, sel in cp.live_rows(g)):
+        g.press("up", vsyncs=3, settle=6)
+
+
+def storage_top(g):
+    g.call("input", buttons=["circle"], vsyncs=3)
+    g.run(80)
+
+
+storage_top.setup = storage_prompt
+
+
+def storage_buttons_motion(frames, directory):
+    return duty(frames, directory, view_box(frames[0], "left", 0, 36, 152, 64), name="storage_buttons")
+
+
+# ---- Rename: Setup's Rename, the first weapon, its Yes; the grid comes in from the right as its commands come in from the left (MENU8) ----
+def rename_prompt(g):
+    cp.workshop_setup_open(g)
+    cp.setup_select(g, 13)
+    g.press("circle", vsyncs=3, settle=10)
+    cp.items_ready(g)
+    g.press("circle", vsyncs=3, settle=10)
+    cp.menu_wait(g, "Rename's Yes / No", lambda: any(i == 29 and sel for i, _, sel in cp.live_rows(g)))
+    g.run(20)
+
+
+def rename_in(g):
+    g.call("input", buttons=["circle"], vsyncs=3)
+    g.run(80)
+
+
+rename_in.setup = rename_prompt
+
+
+def rename_grid_motion(frames, directory):
+    return duty(frames, directory, view_box(frames[0], "right", 130, 74, 310, 220), name="rename_grid")
+
+
+def rename_commands_motion(frames, directory):
+    return duty(frames, directory, view_box(frames[0], "left", 0, 30, 110, 100), name="rename_commands", run=1)
+
+
 SCENES = {
     "icons": (status_view, icons_motion),
     "button": (status_view, button_motion),
     "stat_page": (status_view, stat_page_motion),
     "equip_stats": (status_view, equip_stats_motion),
     "basic_stats": (next_actor, basic_stats_motion),
+    "limb_labels": (next_actor, limb_labels_motion),
+    "storage_buttons": (storage_top, storage_buttons_motion),
+    "rename_grid": (rename_in, rename_grid_motion),
+    "rename_commands": (rename_in, rename_commands_motion),
 }
 
 

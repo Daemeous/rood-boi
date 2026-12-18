@@ -68,7 +68,6 @@ import shutil
 import struct
 import sys
 import tempfile
-import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
@@ -214,17 +213,17 @@ def main():
 
     def settle(polls=2000):
         """Let the page's scroll animation finish (RPC ui_menu at_rest): it
-        runs on real time, not vsyncs, and a focus move stops it where it was
-        (the pointer's row positions assume the page at its top: settle on
-        the first row). The paused game redraws after every request, so
-        polling alone lets it finish; `polls` only bounds a hang."""
+        steps by the game's vsyncs (a redraw of the paused game steps
+        nothing, so each poll runs one), and a focus move stops it where it
+        was (the pointer's row positions assume the page at its top: settle
+        on the first row)."""
         for _ in range(polls):
             s = game.call("ui_menu")
             if "at_rest" not in s:
                 raise Timeout("RPC ui_menu has no at_rest (an older game?)")
             if s["at_rest"]:
                 return
-            time.sleep(0.01)
+            game.run(1)
         raise Timeout(f"the System page still gliding after {polls} polls")
 
     def leave():

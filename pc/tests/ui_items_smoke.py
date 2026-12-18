@@ -363,16 +363,15 @@ class Session:
 
     def at_rest(self, polls=2000):
         """Until the last drawn frame has nothing gliding (RPC ui_menu at_rest: the focus, the list's
-        scroll, a popover following its row, the card's width). The glides run on real time, and the
-        paused game redraws after every request, so polling alone lets them finish; `polls` only bounds
-        a hang (each poll waits on the game, so a paused or slow game does not use them up)."""
+        scroll, a popover following its row, the card's width). The glides step by the game's vsyncs
+        (dev_overlay.cpp: a redraw of the paused game steps nothing), so each poll runs one."""
         for _ in range(polls):
             s = self.ui()
             if "at_rest" not in s:
                 raise RuntimeError(f"{self.name}: RPC ui_menu has no at_rest (an older game?)")
             if s["at_rest"]:
                 return
-            time.sleep(0.01)
+            self.g.run(1)
         raise TimeoutError(f"{self.name}: the menus still gliding after {polls} polls")
 
     def s_open(self):
@@ -977,10 +976,8 @@ def mouse_checks(b, check):
     before = b.dump()
 
     def pointer(x, y, click=False):
-        """A click at (x, y) of the layout at rest (the clicks' coordinates are where things settle): the
-        menus glide in real time (ui_theme focus_grow, ui_draw.cpp approach), not in vsyncs, so a vsync
-        count says nothing about where a row or popover is (a resumed save state runs vsyncs faster than
-        the glide; a loaded machine slower)."""
+        """A click at (x, y) of the layout at rest (the clicks' coordinates are where things settle: the
+        menus' glides, ui_theme focus_grow, ui_draw.cpp approach)."""
         b.at_rest()
         b.ui(pointer={"x": x, "y": y, "click": click})
         g.run(4)

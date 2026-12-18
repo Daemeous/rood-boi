@@ -1256,7 +1256,9 @@ extern int pc_hw_pin_between __attribute__((weak)); /* gpu_hw.c: pinned, an imag
 int pc_window_ui_held(void) { return ui_pinned_phase >= 0 && (ui_present_held || (&pc_hw_pin_between && pc_hw_pin_between)); }
 /* Pinned: the image's own phase in the field (as at the display's rate: the UI's state moves on by it); -1 not pinned. */
 float pc_window_ui_pinned_phase(void) { return ui_pinned_phase; }
-double pc_window_ui_field_delta(void) { return sim_hz() > 0 ? (double)FIELD_NS / 1e9 : 0; }
+/* The game's field (seconds): the modern menus step by it a vsync, simulated display or not (dev_overlay.cpp), so their glides run with
+ * the game, not the wall clock (a headless run steps fields far faster than real time; a paused game steps none). */
+double pc_window_ui_field_delta(void) { return (double)FIELD_NS / 1e9; }
 static void present_display_images(const pc_present_request* r, int limit, int blend)
 {
     static long long previous_sim_present;
