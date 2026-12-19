@@ -17,7 +17,8 @@ bars at the sides) and 1760x1216 (16:9 with bars above and below), render thread
     shape, within HEADER_SLACK game pixels (its texture's own margin), and its top is where info_box_header_dy puts it from the box's
     settled top, and the text's first row the same distance below the header's in every shape (one origin for band, header and body);
   - the same in the stretch aspect mode (the view is the window, a 4:3 window with the 16:9 picture over it, and a 21:9 one with the 4:3
-    picture): the inset is the same in output pixels as in the fit shapes (the stretched game pixel is not square).
+    picture): the inset is the same in output pixels as in the fit shapes (the stretched game pixel is not square); the header's own
+    margin, inside its cell, is the picture's and stretches with it, so the slack is in the stretched game pixel's width.
 --keep-crops saves the band's crop of each shape (game imagery: keep it out of git)."""
 import argparse
 import os
@@ -39,7 +40,7 @@ from checkpoints import launch_at  # noqa: E402
 STEP_MAX = 0.15  # the largest step between two pixel rows, as a fraction of the picture's brightness
 RISE_MAX = 0.04  # and the largest rise
 FLAT = 0.03      # a step under this repeats the row above
-HEADER_SLACK = 2.0  # the header's ink from its place, game pixels (the texture's margin and the filter)
+HEADER_SLACK = 2.0  # the header's ink from its place, game pixels across (the glyphs' margin in their cell, and the filter)
 BLACK = 6        # the band's black: every channel at most this (the filter's rounding)
 # (window, widescreen, aspect mode (0 fit, 1 stretch), the view's shape: width / height, None: the window's)
 SHAPES = [("1440x1080", 0, 0, 4 / 3), ("1920x1080", 1, 0, 16 / 9), ("2520x1080", 1, 0, 16 / 9), ("1760x1216", 1, 0, 16 / 9),
@@ -164,9 +165,14 @@ def main():
         cols = np.nonzero(lit.any(axis=0))[0]
         place = look["info_box_inset"]
         got = None if not len(cols) else cols.min() / game
-        check(got is not None and abs(got - place) <= HEADER_SLACK,
+        # (the place is the inset in output pixels; the ink's margin past it is drawn in the picture's game pixels, which the stretch
+        # mode widens or narrows: the view's width over 320 game pixels, or the widescreen 426.67, against its height over 240)
+        across = (vw / vh) * (240 / 320) * (0.75 if wide else 1.0) if aspect else 1.0
+        margin = None if got is None else (got - place) / across
+        check(got is not None and 0 <= margin <= HEADER_SLACK,
               f"{tag}: the header's ink starts {got if got is None else round(got, 2)} game pixels from the view's left edge "
-              f"(info_box_inset {place}, within {HEADER_SLACK})")
+              f"(info_box_inset {place}, then {margin if margin is None else round(margin, 2)} of its own margin in game pixels "
+              f"{across:.2f} as wide, within {HEADER_SLACK})")
         rows_lit = band.min(axis=2) > 110
         header_row = next((i for i in range(rows_lit.shape[0]) if rows_lit[i].any()), None)
         body = shown[top:end, vx + int(0.30 * vw):vx + int(0.70 * vw)].min(axis=2) > 110
