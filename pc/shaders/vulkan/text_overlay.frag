@@ -28,7 +28,7 @@ layout(location = 0) out vec4 color;
 void main() {
     vec2 footprint = fwidth(v_uv);
     uint flags = v_state.x, clut = v_state.z;
-    ivec2 lo = ivec2(v_bounds.xy), hi = max(ivec2(v_bounds.zw) - 1, lo);
+    ivec2 lo = ivec2(v_bounds.xy), hi = max(ivec2(v_bounds.zw), lo);
     int s = pc.ui_scale;
     ivec2 o = v_ui * s;
     ivec2 q = clamp(ivec2(floor(v_uv * float(s) + 0.0001)), lo * s, (hi + 1) * s - 1);

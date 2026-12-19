@@ -77,7 +77,7 @@ void main() {
         if ((win & 0x04000000u) != 0u) {
             // WINDOW_PICTURE: a host picture over the sprite's texel box ([bounds.xy, bounds.zw]), its layer in the CLUT word,
             // filtered from its mip levels: the picture's own colours (8 bits a channel), the sprite's colour scaling as ever.
-            vec2 span = max(vec2(v_bounds.zw) - vec2(v_bounds.xy), vec2(1.0));
+            vec2 span = max(vec2(v_bounds.zw) + 1.0 - vec2(v_bounds.xy), vec2(1.0));
             vec2 at = clamp((v_uv - vec2(v_bounds.xy)) / span, vec2(0.0), vec2(1.0));
             texel = texture(host_pictures, vec3(at, float(clut))).rgb * 31.0;
             t = 0x7fffu;
@@ -87,7 +87,7 @@ void main() {
             // colour the palette resource's.
             uint depth = (tpage >> 7) & 3u;
             ivec2 q = ivec2(floor(v_uv + 0.0001));
-            if ((flags & 32u) != 0u) q = clamp(q, ivec2(v_bounds.xy), max(ivec2(v_bounds.zw) - 1, ivec2(v_bounds.xy)));
+            if ((flags & 32u) != 0u) q = clamp(q, ivec2(v_bounds.xy), max(ivec2(v_bounds.zw), ivec2(v_bounds.xy)));
             uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
             uint u = ((uint(q.x) & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
             uint v = ((uint(q.y) & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
@@ -106,14 +106,14 @@ void main() {
             vec2 scale = vec2(textureSize(capture, 0)) / vec2(1024.0, 512.0);
             vec2 at = (vec2(float((tpage & 15u) * 64u), float(((tpage >> 4) & 1u) * 256u)) + v_uv) * scale;
             vec2 lo = (vec2(float((tpage & 15u) * 64u), float(((tpage >> 4) & 1u) * 256u)) + vec2(v_bounds.xy)) * scale;
-            vec2 hi = (vec2(float((tpage & 15u) * 64u), float(((tpage >> 4) & 1u) * 256u)) + vec2(max(v_bounds.zw, v_bounds.xy + 1u))) * scale;
+            vec2 hi = (vec2(float((tpage & 15u) * 64u), float(((tpage >> 4) & 1u) * 256u)) + vec2(max(v_bounds.zw + 1u, v_bounds.xy + 1u))) * scale;
             vec4 cap = texelFetch(capture, ivec2(floor(clamp(at, lo, hi - 1.0))), 0);
             texel = cap.rgb * 31.0;
             vec3 q = floor(texel + 0.5);
             t = uint(q.r) | (uint(q.g) << 5) | (uint(q.b) << 10) | (cap.a >= 0.5 ? 0x8000u : 0u);
         } else if ((flags & 16u) != 0u && pc.ui_scale > 0) {
-            // The texel's block in the atlas, clamped to the region ([min, max - 1]).
-            ivec2 lo = ivec2(v_bounds.xy), hi = max(ivec2(v_bounds.zw) - 1, lo);
+            // The texel's block in the atlas, clamped to the region ([min, max]: both inclusive).
+            ivec2 lo = ivec2(v_bounds.xy), hi = max(ivec2(v_bounds.zw), lo);
             ivec2 q = clamp(ivec2(floor(v_uv * float(pc.ui_scale) + 0.0001)), lo * pc.ui_scale, (hi + 1) * pc.ui_scale - 1);
             t = texelFetch(ui_atlas, q + v_ui * pc.ui_scale, 0).r;
             texel = rgb(t);
@@ -128,8 +128,8 @@ void main() {
             }
         } else {
             ivec2 q = ivec2(floor(v_uv + 0.0001));
-            // FLAG_CLAMP (2D): the texels the PS1 samples, [min, max - 1].
-            if ((flags & 32u) != 0u) q = clamp(q, ivec2(v_bounds.xy), max(ivec2(v_bounds.zw) - 1, ivec2(v_bounds.xy)));
+            // FLAG_CLAMP (2D): the texels the PS1 samples, [min, max] (both inclusive).
+            if ((flags & 32u) != 0u) q = clamp(q, ivec2(v_bounds.xy), max(ivec2(v_bounds.zw), ivec2(v_bounds.xy)));
             t = texel_choice(uint(q.x) & 255u, uint(q.y) & 255u, tpage, clut, win);
             texel = rgb(t);
         }

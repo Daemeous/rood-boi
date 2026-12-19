@@ -11,7 +11,11 @@ changes the picture:
 
 - the band darkens (the panel is there once the menu is in);
 - no single image darkens it by more than MAX_STEP of the whole: the panel arrives over the fade's levels, not in one image;
-- it never brightens back on the way (BRIGHTEN levels at most).
+- it never brightens back on the way (BRIGHTEN levels at most);
+- no seam down the picture's centre: over the band, the change from the first image along picture column 255 (the last texel of the
+  backdrop's first 256-texel tile) is no more than SEAM levels above its neighbours' (253 and 257). A sprite to a texture page's edge
+  (u 256) sampled its last texel short (254 twice), so the backdrop's column showed the wrong texel and changed on its own as the patch
+  came over it: a line down the sword. (Lower down, the labels' own edges change more than any seam.)
 
 Game imagery stays in DIR (keep it out of git). SKIP (77) without the pinned test card."""
 import argparse
@@ -29,12 +33,14 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import present_steps as PS  # noqa: E402
 
 WINDOW = "1440x1080"  # (4:3: the picture, 512 x 448 shown, fills it)
+SETTINGS = "view_aspect 16:9\n"  # (the view the owner plays in: the backdrop is drawn in 256-texel tiles, one edge at the picture's centre)
 SPAN = (776, 860)  # vsyncs from boot: the copyright is in, the menu's fade-in (the panel and the labels) is done by the end
 # The band (picture pixels of the 512 x 448 shown: the patch is 176..336 across, from the draw area's row 256, shown from row 16): 2 pixels in from its sides
 BAND = (178, 241, 334, 255)
 MIN_DARKER = 0.5  # levels (0..255) the band's mean is darker once the menu is in, at least
 MAX_STEP = 0.3  # the share of the whole darkening one image may make
 BRIGHTEN = 0.05  # levels an image may brighten the band by (rounding)
+SEAM = 2.5  # levels the centre column's change over the band may exceed its neighbours' (the seam was 4.6 to 5.3; without it, 1.2 at most)
 
 failures = []
 
@@ -47,8 +53,8 @@ def check(ok, what):
 
 
 def band_levels(out, card, hz):
-    """The band's mean level on every image over SPAN."""
-    r = PS.Run(out, card, hz, True, checkpoint="developer_end", tag="panel_fade", window=WINDOW)
+    """The band's mean level on every image over SPAN, and the centre column's change above its neighbours' (the largest)."""
+    r = PS.Run(out, card, hz, True, checkpoint="developer_end", settings=SETTINGS, tag="panel_fade", window=WINDOW)
     try:
         g = r.g
         g.run(SPAN[0] - g.status()["vsync"])
@@ -61,7 +67,7 @@ def band_levels(out, card, hz):
             if all(p.exists() for p in paths):
                 break
             g.run(1)
-        levels = []
+        levels, first, seam, worst = [], None, 0.0, None
         for i, p in enumerate(paths):
             if not p.exists():
                 continue
@@ -70,11 +76,22 @@ def band_levels(out, card, hz):
             sx, sy = w / 512.0, h / 448.0
             x0, y0, x1, y1 = BAND
             levels.append(float(frame[int(y0 * sy):int(y1 * sy), int(x0 * sx):int(x1 * sx)].astype(np.float32).mean()))
+            if first is None:
+                first = frame.astype(np.float32)
+            else:
+                change = np.abs(frame.astype(np.float32) - first).max(2)[int(y0 * sy):int(y1 * sy)]
+                column = lambda c: float(change[:, int((c + 0.5) * sx)].mean())
+                excess = column(255) - (column(253) + column(257)) / 2
+                if excess > seam:
+                    seam, worst = excess, i
             if i in (0, count - 1):
                 p.rename(r.dir / f"{'first' if i == 0 else 'last'}.ppm")  # (kept for a look: game imagery, not for git)
+            elif worst == i:
+                p.rename(r.dir / "seam.ppm")  # (the image the centre column changed most on, so far)
             else:
                 p.unlink()
-        return levels
+        print(f"  centre column: {seam:.2f} above its neighbours, image {worst}", flush=True)
+        return levels, seam
     finally:
         r.close()
 
@@ -94,7 +111,7 @@ def main():
     out.mkdir(parents=True)
     os.environ["ROOD_OUT"] = str(out)
     os.environ.pop("ROOD_SETTINGS", None)
-    levels = band_levels(out, args.card, args.hz)
+    levels, seam = band_levels(out, args.card, args.hz)
     check(len(levels) >= 100, f"the burst gave its images ({len(levels)})")
     if levels:
         steps = [b - a for a, b in zip(levels, levels[1:])]
@@ -106,6 +123,7 @@ def main():
         check(whole > 0 and largest <= MAX_STEP * whole,
               f"the panel comes in over the fade: no image darkens the band by more than {MAX_STEP:.0%} of it ({largest:.2f} of {whole:.2f})")
         check(max(steps, default=0.0) <= BRIGHTEN, f"the band never brightens on the way ({max(steps, default=0.0):.2f}, at most {BRIGHTEN})")
+    check(seam <= SEAM, f"no seam down the centre: its column changes no more than its neighbours ({seam:.2f} above them, at most {SEAM})")
     print("PASS" if not failures else f"FAIL ({len(failures)})")
     return 1 if failures else 0
 

@@ -75,12 +75,12 @@ typedef struct {
     uint16_t tpage, clut;
     uint32_t window;
     int8_t nx, ny, nz, lit; /* view-space face normal; lit = 1 for 3D surfaces */
-    uint8_t uv_min[2], uv_max[2]; /* the primitive's texel bounds (filtering stays inside) */
+    uint8_t uv_min[2], uv_max[2]; /* the primitive's texel bounds, both inclusive: the first and last texel it samples (filtering stays inside) */
     int16_t ui[2]; /* FLAG_UI: the magnified region's atlas origin - uv_min, in texels (ui_upscale.c) */
 } hw_vertex;
 
 /* FLAG_UI: a 2D texture region magnified into the UI atlas (pc_ui_upscale). */
-/* FLAG_CLAMP: 2D, texels kept inside the primitive's [uv_min, uv_max - 1]. */
+/* FLAG_CLAMP: 2D, texels kept inside the primitive's [uv_min, uv_max]. */
 /* FLAG_COVER: untextured 2D shape with coverage (anti-aliased edges, ui_bubbles.c):
  * U is the coverage, 0..256, blended over what is drawn (BLEND_COVER). */
 /* FLAG_FADE: 2D drawn at an opacity (pc_hw_opacity_packets), nx its opacity
@@ -1098,7 +1098,7 @@ static const char* draw_fragment_source =
     "        uint t;\n"
     "        vec3 texel;\n"
     "        if ((flags & 16u) != 0u && ui_scale > 0) {\n"
-    "            ivec2 lo = ivec2(v_bounds.xy), hi = max(ivec2(v_bounds.zw) - 1, lo);\n"
+    "            ivec2 lo = ivec2(v_bounds.xy), hi = max(ivec2(v_bounds.zw), lo);\n"
     "            ivec2 q = clamp(ivec2(floor(v_uv * float(ui_scale) + 0.0001)), lo * ui_scale, (hi + 1) * ui_scale - 1);\n"
     "            t = texelFetch(ui_atlas, q + v_ui * ui_scale, 0).r;\n"
     "            texel = rgb(t);\n"
@@ -1112,9 +1112,9 @@ static const char* draw_fragment_source =
     "            }\n"
     "        } else {\n"
     "            ivec2 q = ivec2(floor(v_uv + 0.0001));\n"
-    /* FLAG_CLAMP (2D): the texels the PS1 samples, [min, max - 1]; the far
-     * edge is never reached (finer samples than whole pixels would take it). */
-    "            if ((flags & 32u) != 0u) q = clamp(q, ivec2(v_bounds.xy), max(ivec2(v_bounds.zw) - 1, ivec2(v_bounds.xy)));\n"
+    /* FLAG_CLAMP (2D): the texels the PS1 samples, [min, max] (the far
+     * edge is never reached: finer samples than whole pixels would take it). */
+    "            if ((flags & 32u) != 0u) q = clamp(q, ivec2(v_bounds.xy), max(ivec2(v_bounds.zw), ivec2(v_bounds.xy)));\n"
     "            t = texel_at(uint(q.x) & 255u, uint(q.y) & 255u, tpage, clut, win);\n"
     "            texel = rgb(t);\n"
     "        }\n"
@@ -3213,12 +3213,15 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     if (textured && !(depth[0] | depth[1] | depth[2]))
         ui_flags |= FLAG_CLAMP;
     int bounds[4] = { 255, 255, 0, 0 };
+    /* (the far edge is exclusive, up to 256: a sprite to the page's edge samples its last texel, 255; clamped to 255 here, the shader's
+     * [min, max - 1] left it out and drew 254 twice: a seam down every 256-texel tile of a picture, the title backdrop's at its centre) */
     for (int i = 0; i < 3; i++)
         for (int k = 0; k < 2; k++) {
-            int c = texcoord[i * 2 + k] < 0 ? 0 : texcoord[i * 2 + k] > 255 ? 255 : texcoord[i * 2 + k];
+            int c = texcoord[i * 2 + k] < 0 ? 0 : texcoord[i * 2 + k] > 256 ? 256 : texcoord[i * 2 + k];
             bounds[k] = c < bounds[k] ? c : bounds[k];
             bounds[k + 2] = c > bounds[k + 2] ? c : bounds[k + 2];
         }
+    bounds[0] = bounds[0] > 255 ? 255 : bounds[0], bounds[1] = bounds[1] > 255 ? 255 : bounds[1];
     /* 2D: the texels it samples, magnified (MMPX) or, for text and icons,
      * drawn from a font (ui_text, button_prompts: distance texels, drawn
      * anti-aliased in batches of their own, BLEND_TEXT). The far bound is an
@@ -3450,7 +3453,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
                 fprintf(stderr, "[capture] v%u %g,%g\n", pc_vsync_count(), (double)pos[i * 2], (double)pos[i * 2 + 1]);
         }
         v->uv_min[0] = (uint8_t)bounds[0], v->uv_min[1] = (uint8_t)bounds[1];
-        v->uv_max[0] = (uint8_t)bounds[2], v->uv_max[1] = (uint8_t)bounds[3];
+        for (int k = 0; k < 2; k++) /* (inclusive: the last texel, [min, max - 1] of the exclusive edge) */
+            v->uv_max[k] = (uint8_t)(bounds[k + 2] - 1 > bounds[k] ? (bounds[k + 2] - 1 > 255 ? 255 : bounds[k + 2] - 1) : bounds[k]);
         v->ui[0] = ui_offset[0], v->ui[1] = ui_offset[1];
     }
     batch_tag[(batch_count - 3) / 3] = cur_attr.phases ? (uint16_t)(cur_attr.phase | cur_attr.phases << 8) : 0;
@@ -7899,7 +7903,7 @@ static const char* overlay_fragment_source =
     "void main() {\n"
     "    vec2 footprint = fwidth(v_uv);\n"
     "    uint flags = v_state.x, clut = v_state.z;\n"
-    "    ivec2 lo = ivec2(v_bounds.xy), hi = max(ivec2(v_bounds.zw) - 1, lo);\n"
+    "    ivec2 lo = ivec2(v_bounds.xy), hi = max(ivec2(v_bounds.zw), lo);\n"
     "    int s = ui_scale;\n"
     "    ivec2 o = v_ui * s;\n"
     "    ivec2 q = clamp(ivec2(floor(v_uv * float(s) + 0.0001)), lo * s, (hi + 1) * s - 1);\n"
