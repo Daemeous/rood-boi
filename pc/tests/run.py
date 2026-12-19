@@ -1162,6 +1162,11 @@ def suites(args, mode="egl"):
                  note="Native battle HUD fills and slide at 144 Hz: they move on nearly every image; the game's memory is the same "
                       "vsync by vsync at the game's rate.")]
           if args.save.exists() and args.arch == "64" else []),
+        *([Suite("fade_hud_smoke", [PY, str(TESTS / "fade_hud_smoke.py"), "--card", str(args.save)], 1500,
+                 note="Every screen fade takes the HUD with the picture (simulated 144 Hz display, 16:9, font text, the model figure): a room exit and "
+                      "entry, the death into Game Over, the soft reset, a cutscene's load, the file menu's load and the title; the HUD is never "
+                      "brighter than the fade leaves the picture")]
+          if args.save.exists() and args.arch == "64" else []),
         *([Suite("screen_fade_smoke", [PY, str(TESTS / "screen_fade_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 native UI slice 1 ( the screen fade layer, simulated 144 Hz display): a fade the game draws as a full-screen quad over a screen of 2D alone "
                       "(the credits' skip) changes the picture on every image; on a 119.88 Hz display every game-frame picture (pinned to its tick) is "
@@ -1741,7 +1746,7 @@ CHECKPOINT_SUITES = {
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "wall_pieces_smoke",
     "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "list_paging_smoke", "ui_workshop_smoke", "player_state_smoke", "crafting_smoke", "crafting_screens_smoke", "window_mode_smoke",
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
-    "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "hud_marker_present_smoke", "emote_edge_smoke", "window_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
+    "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "hud_marker_present_smoke", "emote_edge_smoke", "fade_hud_smoke", "window_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
     "ui_ashley_detail_smoke", "ui_score_smoke", "ui_bestiary_viewer_smoke", "ui_hits_display_rate_smoke", "ui_scale_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "gauge_present_smoke", "menu_present_smoke", "options_slider_present_smoke", "modern_present_smoke", "title_present_smoke", "title_panel_fade_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke", "hud_figure_smoke",

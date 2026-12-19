@@ -262,12 +262,31 @@ def check_game_over_load(args, out, card, check):
         def lit(image, x, y):  # (4:3 PS1 pixels)
             return image[y - 2:y + 3, x - 2:x + 3].mean() > 40
 
+        def shown():
+            """The presented image (the window's): Game Over's words are drawn by the present pass (screen art), not into the frame buffer."""
+            base = work / "shown"
+            game.call("present_dump", path=str(base.resolve()), count=1)
+            path = pathlib.Path(f"{base}.0000.ppm")
+            game.until(path.exists, step=1, guard=60, what="present")
+            image = np.asarray(Image.open(path).convert("RGB"))
+            path.unlink()
+            return image
+
+        def lit_169(image, x, y):  # (4:3 PS1 pixels, the 4:3 screen compressed about the 16:9 view's centre)
+            h, w = image.shape[:2]
+            cx, cy = int(w * (0.125 + 0.75 * x / 320)), int(h * y / 224)
+            return image[cy - 4:cy + 5, cx - 4:cx + 5].mean() > 40
+
         # CONTINUE is lit once the Game Over screen has faded in (its options at 112..208, 128..192).
-        game.until(lambda: lit(cpu(), 160, 144), step=4, guard=120, what="Game Over screen")
+        game.until(lambda: lit_169(shown(), 160, 144), step=4, guard=120, what="Game Over screen")
         game.run(30)
         game.press("circle", vsyncs=3, settle=0)
-        # The LOAD menu: its title bar and the first saves' rows slid in (to x 180; row at y 72).
-        game.until(lambda: all(lit(cpu(), x, y) for x, y in ((250, 40), (230, 82), (230, 96))), step=2,
+        # The LOAD menu: its title bar and the first save's row slid in (to x 88; row at y 72..104). The rows' words are drawn by the present
+        # pass, not into the frame buffer: the row is its dark blue plate (lit: its brightest channel).
+        def plate(image, x, y):
+            return image[y - 2:y + 3, x - 2:x + 3].max(axis=-1).mean() > 40
+
+        game.until(lambda: all(plate(cpu(), x, y) for x, y in ((250, 40), (230, 82), (230, 96))), step=2,
                    guard=120, what="the LOAD menu")
         game.run(20)
         if args.out:

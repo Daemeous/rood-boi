@@ -1924,6 +1924,19 @@ static void record_translucent(uint32_t list, int first, int count, const int* c
 static size_t photo_place_translucent(uint32_t list, int first, int count);
 static int overlay_on, overlay_count;
 static void overlay_hold(void);
+/* What the composed image's records drew into the replay so far (VRAM pixels x0, y0, x1, y1; empty: x1 <= x0): a screen copy that reads it
+ * reads them (replay_frame). */
+static int replay_records[4];
+static void replay_records_note(const hw_vertex* v, int count)
+{
+    for (int i = 0; i < count; ++i) {
+        const int x = (int)floorf(v[i].x), y = (int)floorf(v[i].y);
+        if (replay_records[2] <= replay_records[0])
+            replay_records[0] = x, replay_records[1] = y, replay_records[2] = x + 1, replay_records[3] = y + 1;
+        replay_records[0] = x < replay_records[0] ? x : replay_records[0], replay_records[1] = y < replay_records[1] ? y : replay_records[1];
+        replay_records[2] = x + 1 > replay_records[2] ? x + 1 : replay_records[2], replay_records[3] = y + 1 > replay_records[3] ? y + 1 : replay_records[3];
+    }
+}
 static void overlay_bake_under(const hw_vertex* v, int count, const int* clip);
 static int overlay_bake_rect(int x0, int y0, int x1, int y1);
 static void overlay_bake_all(void);
@@ -1937,6 +1950,8 @@ static void flush(void)
             overlay_hold();
         else if (ui_pass_fbo) {
             overlay_bake_under(batch, batch_count, batch_clip);
+            if (ui_pass_fbo == replay.fbo)
+                replay_records_note(batch, batch_count);
             draw_batch(ui_pass_fbo, batch, batch_count, batch_blend, batch_clip);
         } else {
             overlay_bake_under(batch, batch_count, batch_clip);
@@ -7476,11 +7491,33 @@ typedef struct ui_composition ui_composition;
 static void draw_ordered_ui(ui_composition* composition, uint64_t order);
 static int compose_frame(const recording* a, const recording* b, float t);
 
+/* The composed image's held glyphs (its overlay: the scene's held text and what its records drew from the font, in their order) are under what
+ * covers them or reads them later in the replay, as the live drawing's are (flush, overlay_bake_under; own_rects, overlay_draw_for_read): the
+ * glyphs a screen copy reads (the rectangle x0, y0, x1, y1), a fill or an opaque draw covers (`v`: its triangles), are drawn into the replay's
+ * picture first. Held over the finished picture instead, the HUD's numbers stayed lit through the Game Over's darkening copies of the picture
+ * and the black after them. (Translucent draws leave them held, as the image between frames is drawn as the game's own frame is.) */
+static int replay_bake_under(const hw_vertex* v, int count, const int* clip, int x0, int y0, int x1, int y1)
+{
+    if (v)
+        x0 = clip[0], y0 = clip[1], x1 = clip[0] + clip[2], y1 = clip[1] + clip[3];
+    if (!overlay_count || !overlay_cells_hit(x0, y0, x1, y1))
+        return 0;
+    tex_restore(); /* (the glyphs read the current versions, as the records drawn among the operations do: the caller binds its own again) */
+    ui_pass_fbo = replay.fbo;
+    if (v)
+        overlay_bake_under(v, count, clip);
+    else
+        overlay_bake_rect(x0, y0, x1, y1);
+    ui_pass_fbo = 0;
+    return 1;
+}
+
 /* Draw B as it would look at fraction `t` of the way from A. */
 static void replay_frame(const recording* a, const recording* b, float t, ui_composition* composition)
 {
     static hw_vertex scratch[MAX_VERTICES];
     const int authored = a == b;
+    memset(replay_records, 0, sizeof replay_records);
     for (int i = 0; i < 3; i++) {
         replay_t[i] = a->t[i] + (b->t[i] - a->t[i]) * t;
         for (int k = 0; k < 3; k++)
@@ -7560,6 +7597,8 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
                 tex_restore();
         }
         if (op->fill) {
+            if (composition)
+                replay_bake_under(NULL, 0, NULL, op->clip[0], op->clip[1], op->clip[0] + op->clip[2], op->clip[1] + op->clip[3]);
             fill_target(replay.fbo, op->clip[0], op->clip[1], op->clip[2], op->clip[3], op->first, op->count,
                 op->blend);
             if (retained_sample)
@@ -7688,13 +7727,25 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
         if (captured && ms_scope == replay.fbo)
             ms_end_over(op->texels[0], op->texels[1], op->texels[2] - op->texels[0], op->texels[3] - op->texels[1]);
 #endif
+        if (composition && (captured || op_feedback(b, o)) /* (what it reads: the picture with them, as the live copy's, own_rects) */
+            && replay_bake_under(NULL, 0, NULL, op->texels[0], op->texels[1], op->texels[2], op->texels[3]) && op->bind_count > 0)
+            tex_rebind(b->binds + op->bind_first, op->bind_count);
+        /* (the region it reads holds what the records drew; the live capture has the scene's held text drawn in, not theirs) */
+        const int with_records = composition && op->texels[0] < replay_records[2] && replay_records[0] < op->texels[2]
+            && op->texels[1] < replay_records[3] && replay_records[1] < op->texels[3];
         if (op_feedback(b, o) && !captured && !retained_sample) {
             ++tex_stat_replay_copy;
             replay_sample_own(op->texels, restore);
         }
 #ifdef ROOD_VULKAN
-        if (captured && !retained_capture)
+        /* The game's capture, kept from the live drawing, holds the picture as the game drew it, without the records (drawn only here): where
+         * they lie in it, it is taken again from the replay, so the copy reads them with the picture as the PS1's reads the HUD in its frame
+         * buffer. Read from the live drawing, a darkening copy (Game Over's) left the HUD figure and the gauges' pieces over black lit (black
+         * is transparent to it) and dropped them at once elsewhere. */
+        if (captured && (!retained_capture || with_records))
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
+#else
+        (void)with_records; /* (the copy samples the replay itself: replay_sample_own) */
 #endif
         int count = op->count;
         if (listed) { /* (the one list of an animated element the image is at: the others are not drawn) */
@@ -7703,6 +7754,8 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
                 if (!not_shown[v / 3])
                     memmove(scratch + count, scratch + v, 3 * sizeof *scratch), count += 3;
         }
+        if (count && composition && op->blend < 0 && replay_bake_under(scratch, count, op->clip, 0, 0, 0, 0) && op->bind_count > 0)
+            tex_rebind(b->binds + op->bind_first, op->bind_count); /* (its own versions again) */
         if (count)
             draw_batch(replay.fbo, scratch, count, op->blend, op->clip);
         upload_bands(restore);
