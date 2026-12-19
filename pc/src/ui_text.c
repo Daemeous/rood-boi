@@ -1740,6 +1740,61 @@ void pc_ui_text_call_copy(const void* from, const void* to)
     *d = copy;
 }
 
+/* The printers' characters are the game's timeline as much as its packets are: a rewind mark and a state file keep the live ones (with their
+ * age, not their vsync) and a restore puts them back. Kept from before a rewind they were stamped later than the restored clock, read as aged
+ * out, and the game's packets built before the mark (the Map's labels, printed once) were set glyph by glyph in their cells until printed
+ * again: the first images after a rewind showed other text than the live run did, and the Map's afterimage carried it for a second. */
+typedef struct {
+    uint32_t version, count, string_serial;
+    int32_t pen_valid, pen_y, pen_next_x;
+    uint32_t pen_string;
+    int32_t align_hint, line_align;
+} calls_head;
+#define CALLS_VERSION 1u
+static int call_live(const text_call* c, unsigned now) { return c->command && now - c->stamp <= CALL_AGE; }
+int pc_ui_text_calls_size(void)
+{
+    const unsigned now = call_now();
+    int n = 0;
+    for (int i = 0; i < CALL_SLOTS; i++)
+        n += call_live(&calls[i], now);
+    return (int)(sizeof(calls_head) + (size_t)n * sizeof(text_call));
+}
+void pc_ui_text_calls_save(void* out)
+{
+    const unsigned now = call_now();
+    calls_head h = { CALLS_VERSION, 0, string_serial, pen.valid, pen.y, pen.next_x, pen.string, align_hint, line_align };
+    text_call* to = (text_call*)((char*)out + sizeof h);
+    for (int i = 0; i < CALL_SLOTS; i++)
+        if (call_live(&calls[i], now)) {
+            to[h.count] = calls[i];
+            to[h.count++].stamp = now - calls[i].stamp; /* (its age) */
+        }
+    memcpy(out, &h, sizeof h);
+}
+int pc_ui_text_calls_load(const void* in, int size)
+{
+    calls_head h;
+    if (size < (int)sizeof h)
+        return 0;
+    memcpy(&h, in, sizeof h);
+    if (h.version != CALLS_VERSION || (size_t)size != sizeof h + (size_t)h.count * sizeof(text_call))
+        return 0;
+    memset(calls, 0, sizeof calls);
+    const unsigned now = call_now();
+    const text_call* from = (const text_call*)((const char*)in + sizeof h);
+    for (uint32_t i = 0; i < h.count; i++) {
+        text_call c;
+        memcpy(&c, &from[i], sizeof c);
+        c.stamp = now - c.stamp;
+        *call_slot(c.command, 1) = c;
+    }
+    string_serial = h.string_serial;
+    pen.valid = h.pen_valid, pen.y = h.pen_y, pen.next_x = h.pen_next_x, pen.string = h.pen_string;
+    align_hint = h.align_hint, line_align = h.line_align;
+    return 1;
+}
+
 int pc_ui_text_piece(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v, int w, int h)
 {
     glyph_info g;

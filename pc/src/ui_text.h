@@ -298,6 +298,10 @@ int pc_ui_text_json(char* out, int size);
 /* The json's signs_drawn, popups_drawn and popup_glyphs start again (RPC
  * ui_text forget_signs: tests). */
 void pc_ui_text_forget_signs(void);
+/* The printers' characters (pc_text_glyph) as a rewind mark or a state file keeps them: its size, written, put back (0: it does not fit). */
+int pc_ui_text_calls_size(void);
+void pc_ui_text_calls_save(void* out);
+int pc_ui_text_calls_load(const void* in, int size);
 
 /* The UI text scale: 1 draws text at the original's size (ui_text_popup_scale:
  * a setting; RPC ui_text {scale}; 0.25-4). Applied to the battle

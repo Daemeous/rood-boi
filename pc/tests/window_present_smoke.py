@@ -53,8 +53,10 @@ def blue(c):
 
 
 def stat_page_motion(frames, directory):
-    # (the class / affinity / type rows coming in from the left)
-    return duty(frames, directory, view_box(frames[0], "left", 0, 64, 90, 170), mask=blue, name="stat_page")
+    # (the class / affinity / type rows coming in from the left: a thousand pixels or more an image. At 4:3 a few dozen of the model's bluish
+    # pixels beside them change as the page comes up (46, 31, 8 after the page's 6900-pixel appearance): at the default 12 those started
+    # the count before the rows moved, and the pairs it took in were the model's, not the rows')
+    return duty(frames, directory, view_box(frames[0], "left", 0, 64, 90, 170), threshold=200, mask=blue, name="stat_page")
 
 
 def white(c):
