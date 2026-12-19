@@ -6481,7 +6481,7 @@ static int ui_record_has_submission_position(const pc_ui_record* ui)
         || ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
         || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step && !ui->dialogue.fade.last) /* (a fade over a drawn picture has its place in it: what the game draws after it is not under it) */
         || ui->kind == PC_UI_SCREEN_ART || pc_ui_record_hud(ui->kind) || ui->kind == PC_UI_LEADER_KIND
-        || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW);
+        || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_HEADER); /* (the speech and the information band with its header) */
 }
 
 /* Keep the submission position with the draws. The tick sample itself
@@ -9621,8 +9621,8 @@ static int compose_frame(const recording* a, const recording* b, float time)
     static ui_glyph_order glyphs;
     if (!b->ui_count || shown_rect[2] <= 0 || shown_rect[3] <= 0)
         return 0;
-    /* Information bands still blend over the finished scene. Keep their
-     * established sequence when the displayed frame contains one. */
+    /* A record with no place among the draws (a step fade over a held picture) puts all of them over the finished scene, where a record covers
+     * what the game drew after it (a menu row's band over an option's slider): each kind that can have its place has it. */
     for (int i = 0; i < b->ui_count; ++i) {
         if (!ui_record_has_submission_position(&b->ui[i]))
             return 0;
