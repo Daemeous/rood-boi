@@ -8380,6 +8380,9 @@ static void ui_cell(const pc_ui_cell* cell)
     int rgb[9];
     const int code = cell->untextured ? 0x38 | (cell->semi << 1) : 0x2c | cell->raw | (cell->semi << 1);
     const unsigned left = cell->bgr, right = cell->untextured ? cell->right_bgr : left;
+    /* (a mirrored cell, its texels running backwards: the PS1's texel at the pixel's corner, as the game's own polygon takes it
+     * (pc_hw_set_flipped_uv); at the pixel's centre it reads one texel past the image, the page's neighbour a bar at its edge) */
+    primitive_uv_shift[0] = !cell->untextured && cell->tex_w < 0, primitive_uv_shift[1] = !cell->untextured && cell->tex_h < 0;
     for (int tri = 0; tri < 2; tri++) {
         int xy[6], uv[6];
         for (int i = 0; i < 3; i++) {
@@ -8395,6 +8398,7 @@ static void ui_cell(const pc_ui_cell* cell)
         }
         pc_hw_triangle_apply(xy, uv, rgb, code, cell->tpage, cell->clut, 0, shown_rect, 0, 0, &decision);
     }
+    primitive_uv_shift[0] = primitive_uv_shift[1] = 0;
 }
 
 #include "ui/ui_dialogue_art.h"
