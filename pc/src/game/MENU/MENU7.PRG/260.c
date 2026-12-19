@@ -1858,7 +1858,10 @@ static int _showSaveMenu(int initState)
     static char state;
     static char _[3] __attribute__((unused));
 
-    u_short clear = vs_char_terminator | (vs_char_terminator << 8);
+    /* the empty message: the information box copies 96 bytes from it (MAINMENU vs_mainmenu_setInformationMessage), so it holds 96.
+     * A two-byte local let the copy take the stack after it, which is whatever the host last left there: the drawing done between
+     * game frames changed the menu's statics */
+    static const u_char clear[96] = { vs_char_terminator, vs_char_terminator };
     fileMenuElements_t* element;
     int currentSave;
     int val;
@@ -1875,7 +1878,7 @@ static int _showSaveMenu(int initState)
         element->innertextBlendFactor = 8;
         element->selected = 1;
         _memoryCardMessage = 0;
-        vs_mainmenu_setInformationMessage((char*)&clear);
+        vs_mainmenu_setInformationMessage((char*)clear);
         return 0;
     }
 
@@ -1917,7 +1920,7 @@ static int _showSaveMenu(int initState)
     case startFiles:
         if (_fileMenuElementsActive() != 0) {
             _pcBuildList();
-            vs_mainmenu_setInformationMessage((char*)&clear);
+            vs_mainmenu_setInformationMessage((char*)clear);
             if (_pcCount == 0) {
                 _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_emptyCard);
                 state = noFiles;
@@ -1965,7 +1968,7 @@ static int _showSaveMenu(int initState)
         break;
     case containerWarn:
         if (vs_main_buttonsPressed.pad[0].low != 0) {
-            vs_mainmenu_setInformationMessage((char*)&clear);
+            vs_mainmenu_setInformationMessage((char*)clear);
             _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_containerWarn);
             _promptConfirm(1);
             state = eraseContainerData;

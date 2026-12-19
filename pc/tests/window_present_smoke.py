@@ -152,6 +152,27 @@ def file_header_motion(frames, directory):
     return duty(frames, directory, view_box(frames[0], "right", 176, 30, 320, 50), name="file_header", run=1)
 
 
+# ---- Data's rows at rest on SAVE; Circle: the list of saves comes up and its SAVE header comes in from the right (MENU7's file menu) ----
+def data_rows(g):
+    cp.data_open(g)
+    if not any(i == cp.DATA_FIRST_ROW and sel for i, _, sel in cp.live_rows(g)):
+        g.press("down", vsyncs=3, settle=8)
+    g.run(20)
+
+
+def file_enter(g):
+    g.call("input", buttons=["circle"], vsyncs=3)
+    g.run(80)
+
+
+file_enter.setup = data_rows
+
+
+def file_header_in_motion(frames, directory):
+    # (the SAVE header's panel coming in, which holds the right edge; before it, Data's rows going out cross the box once a game frame)
+    return duty(frames, directory, view_box(frames[0], "right", 176, 30, 320, 50), name="file_header_in")
+
+
 SCENES = {
     "icons": (status_view, icons_motion),
     "button": (status_view, button_motion),
@@ -163,6 +184,7 @@ SCENES = {
     "rename_grid": (rename_in, rename_grid_motion),
     "rename_commands": (rename_in, rename_commands_motion),
     "file_header": (file_leave, file_header_motion),
+    "file_header_in": (file_enter, file_header_in_motion),
 }
 
 
