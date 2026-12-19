@@ -2198,20 +2198,6 @@ static void overlay_bake_under(const hw_vertex* v, int count, const int* clip)
         }
     }
     if (any) {
-        /* Earlier held triangles that overlap anything baked must go
-         * first, including where the new primitive does not cover them. */
-        if (ui_pass_fbo) {
-            for (int i = overlay_count - 1; i >= 0; --i) {
-                if (!overlay_pick[i])
-                    continue;
-                const int* b = overlay[i].box;
-                for (int j = 0; j < i; ++j) {
-                    const int* o = overlay[j].box;
-                    if (o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3])
-                        overlay_pick[j] = 1;
-                }
-            }
-        }
         for (int i = 0; i < overlay_count; i++)
             overlay_baked += overlay_pick[i];
         overlay_draw_picked(ui_pass_fbo ? ui_pass_fbo : target_fbo, !ui_pass_fbo, NULL);
@@ -6494,14 +6480,6 @@ static int present_menu_model;
  * an uploaded backdrop at far depth would otherwise be blurred whole. */
 static int present_world;
 int pc_hw_present_world_now(void) { PC_HW_METER(present_world); return pc_hw_active && present_world; }
-static int ui_record_has_submission_position(const pc_ui_record* ui)
-{
-    return ui->kind == PC_HUD_GAUGES || ui->kind == PC_HUD_FIGURE || ui->kind == PC_HUD_DAMAGE || ui->kind == PC_HUD_ACTOR_WORD
-        || ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
-        || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step && !ui->dialogue.fade.last) /* (a fade over a drawn picture has its place in it: what the game draws after it is not under it) */
-        || ui->kind == PC_UI_SCREEN_ART || pc_ui_record_hud(ui->kind) || ui->kind == PC_UI_LEADER_KIND
-        || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_HEADER); /* (the speech and the information band with its header) */
-}
 
 /* Keep the submission position with the draws. The tick sample itself
  * arrives with the rest of the frame's published UI. */
@@ -9616,9 +9594,27 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
                 }
             }
             pc_ui_cell cells[PC_UI_GAUGE_CELLS];
-            const int count = pc_ui_gauge_cells(before, &item->gauges, time, shown->narrowing, cells);
-            for (int j = 0; j < count; ++j)
+            pc_ui_gauge_word word;
+            const int count = pc_ui_gauge_cells(before, &item->gauges, time, shown->narrowing, cells, &word);
+            for (int j = 0; j < count; ++j) {
+                if (j == word.first && word.count > 0) { /* (RISK ZERO: set as the tick's word is, its glyphs where this image has them) */
+                    pc_ui_cell tick[PC_UI_GAUGE_CELLS], drawn[PC_UI_GAUGE_CELLS];
+                    const int n = word.count;
+                    for (int k = 0; k < n; ++k) { /* (left to right: the word is found by its glyphs' places) */
+                        int at = k;
+                        const pc_ui_cell* c = &cells[word.first + k];
+                        while (at > 0 && drawn[at - 1].x > c->x)
+                            tick[at] = tick[at - 1], drawn[at] = drawn[at - 1], --at;
+                        drawn[at] = tick[at] = *c;
+                        tick[at].x = roundf(word.origin + (c->x - word.origin) / word.k), tick[at].w = roundf(c->w / word.k);
+                    }
+                    if (ui_word(tick, drawn, n, 0, 0, word.origin, word.k)) {
+                        j += n - 1;
+                        continue;
+                    }
+                }
                 ui_cell(&cells[j]);
+            }
             continue;
         }
         const int word = item->kind == PC_HUD_ACTOR_WORD;
@@ -9688,6 +9684,7 @@ static void draw_ordered_ui(ui_composition* composition, uint64_t order)
     ui_pass_fbo = replay.fbo;
     draw_present_ui(composition->shown, composition->time, composition->glyphs,
         index, composition->next, composition->used);
+    flush(); /* (its text held as the record's) */
     ui_pass_fbo = 0;
 }
 
@@ -9714,7 +9711,7 @@ static int compose_frame(const recording* a, const recording* b, float time)
     /* A record with no place among the draws (a step fade over a held picture) puts all of them over the finished scene, where a record covers
      * what the game drew after it (a menu row's band over an option's slider): each kind that can have its place has it. */
     for (int i = 0; i < b->ui_count; ++i) {
-        if (!ui_record_has_submission_position(&b->ui[i]))
+        if (!pc_ui_record_placed(&b->ui[i]))
             return 0;
     }
     if (!start_ui_overlay(b, time, &glyphs))
@@ -9798,16 +9795,12 @@ static GLuint present_ui(GLuint source)
      * records as an in-between. Keep the live framebuffer available for
      * game-side image operations and for frames without a retained opening. */
     GLuint scene = source;
-    /* (the frame whose pixels are shown: with the buffers alternating that is the older game frame's while the newer is drawn; a level fade in it
-     * needs its place among that frame's draws, the other frames' UI keeps the newest as before) */
-    int ordered_fade = 0;
-    for (int i = 0; i < shown->ui_count; ++i)
-        ordered_fade |= (shown->ui[i].kind == PC_UI_SCREEN_FADE && !shown->ui[i].dialogue.fade.step && !shown->ui[i].dialogue.fade.last)
-            || shown->ui[i].kind == PC_UI_SCREEN_ART; /* (the art is the bottom of its picture: what the game draws over it is drawn after it) */
-    const recording* scene_frame = ordered_fade ? shown : &recordings[newest];
+    /* (the frame whose pixels are shown: with the buffers alternating that is the older game frame's while the newer is drawn. Its records are
+     * drawn at their places among its own draws: one the game covered after it (the gauges under the memory card screen's backdrop) stays covered) */
+    const recording* scene_frame = shown;
     int composed = presenting_replay && replay_ui_composed && source == replay.color && !photo_restored;
     if (!title && !presenting_replay && !photo_restored && recording_opening_matches(scene_frame)) {
-        composed = shown == scene_frame && compose_frame(scene_frame, scene_frame, 1.0f);
+        composed = compose_frame(scene_frame, scene_frame, 1.0f);
         if (!composed)
             replay_frame(scene_frame, scene_frame, 1.0f, NULL);
         ms_end();

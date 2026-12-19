@@ -3072,10 +3072,14 @@ int pc_ui_text_word_cells(pc_tex_view view, const pc_ui_text_word_glyph* glyphs,
     found.style = PC_UI_TEXT_INFO;
     found.tpage = tpage & 0x7ff;
     found.count = count;
+    int space_u, space_v, space_w;
+    const int have_space = small_find(' ', &space_u, &space_v, &space_w);
     for (int i = 0; i < count; i++) {
         const pc_ui_text_word_glyph* c = &glyphs[i];
+        /* (the printer's narrow blank is a piece of the word, as in the tick's (status_layout): RISK ZERO's two between its words) */
+        const int space = have_space && c->u == space_u && c->v == space_v && c->w == space_w;
         if (c->clut != glyphs[0].clut || c->y != glyphs[0].y || c->w < 1 || c->w > 15
-            || !identify(tpage, c->clut, c->u, c->v, c->u + c->w - 1, c->v + 9, &g) || g.style != PC_UI_TEXT_INFO || g.symbol)
+            || (!space && (!identify(tpage, c->clut, c->u, c->v, c->u + c->w - 1, c->v + 9, &g) || g.style != PC_UI_TEXT_INFO || g.symbol)))
             return 0;
         found.glyph[i].x = c->x, found.glyph[i].y = c->y, found.glyph[i].u = c->u, found.glyph[i].v = c->v;
         found.glyph[i].w = c->w, found.glyph[i].clut = c->clut; /* (no command: the word is its glyphs and places) */

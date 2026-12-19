@@ -8,7 +8,8 @@ Scenes (Square opening an item's status view on the Items screen, MENU3): the ca
 (class / affinity / type) and the equipment's stats coming in; on Status (MENU4) the basic stats' block going up and coming down and the limb
 list going out and coming in as R1 moves to the next of the room's actors; Storage's buttons coming in as the container's prompt is answered
 (MENUD); Rename's grid and commands coming in from either side and its character's box going to the next letter (MENU8); the Map's
-controls coming in (MENU5); and Data's SAVE header going out and coming in (MENU7's file menu)."""
+controls coming in (MENU5); Data's SAVE header going out and coming in (MENU7's file menu); and
+the battle HUD's gauges going up under Status as a piece's detail comes up."""
 import sys
 
 from actor_word_present_smoke import MOTION_PAIRS, matrix, parser_for
@@ -218,6 +219,31 @@ def file_header_in_motion(frames, directory):
     return duty(frames, directory, view_box(frames[0], "right", 176, 30, 320, 50), name="file_header_in")
 
 
+# ---- Status's equipment list on the weapon; Circle: the weapon's detail comes up, and the battle HUD's gauges move with it (they are drawn
+# under the menu at their place among its draws, PC_HUD_GAUGES) ----
+def equipment_rest(g):
+    cp.status_into(g, "circle", cp.STATUS_EQUIPMENT)
+    for _ in range(10):  # (the weapon's row: 10, the list's first)
+        if any(i == 10 and sel for i, _, sel in cp.live_rows(g)):
+            break
+        g.press("up", vsyncs=3, settle=6)
+    cp.status_wait(g, cp.STATUS_EQUIPMENT)
+    g.run(20)
+
+
+def status_detail(g):
+    g.call("input", buttons=["circle"], vsyncs=3)
+    g.run(80)
+
+
+status_detail.setup = equipment_rest
+
+
+def gauges_motion(frames, directory):
+    # (HP, MP and RISK at the top left going up; the detail's DP / PP gauges come down into the same place after them)
+    return duty(frames, directory, view_box(frames[0], "left", 0, 0, 110, 24), name="gauges")
+
+
 SCENES = {
     "icons": (status_view, icons_motion),
     "button": (status_view, button_motion),
@@ -232,6 +258,7 @@ SCENES = {
     "file_header_in": (file_enter, file_header_in_motion),
     "rename_box": (rename_right, rename_box_motion),
     "map_controls": (map_enter, map_controls_motion),
+    "gauges": (status_detail, gauges_motion),
 }
 
 

@@ -218,6 +218,18 @@ typedef struct {
     int has_world;
 } pc_ui_record;
 
+/* A record drawn at its place among the frame's draws: the walk sends that place with it (draw_items.c pc_hwc_ui_position) and the present
+ * pass draws it there (gpu_hw.c compose_frame). One list for both: a record that arrives with no place stops the pass at it, and none of
+ * the records after it are drawn. */
+static inline int pc_ui_record_placed(const pc_ui_record* ui)
+{
+    return ui->kind == 8 /* PC_HUD_GAUGES */ || ui->kind == 9 /* PC_HUD_FIGURE */ || ui->kind == 4 /* PC_HUD_DAMAGE */
+        || ui->kind == 13 /* PC_HUD_ACTOR_WORD */ || ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
+        || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step && !ui->dialogue.fade.last) /* (a fade over a drawn picture has its place in it: what the game draws after it is not under it) */
+        || ui->kind == PC_UI_SCREEN_ART || pc_ui_record_hud(ui->kind) || ui->kind == PC_UI_LEADER_KIND
+        || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_HEADER); /* (the speech, the information band and its header) */
+}
+
 
 /* Immediate screens publish the UI with the frame they just drew. */
 void pc_frame_ui_add_immediate(const pc_ui_record* ui);
@@ -228,8 +240,14 @@ void pc_screen_fade_immediate(int first, int level, int white); /* (draw_items.c
 void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate); /* (draw_items.c) */
 
 int pc_ui_gauges_ready(void);
+/* RISK ZERO's glyphs among the gauges' cells (cells first .. first + count), a word of the raw printer's small capitals the present pass sets as
+ * the typography sets the tick's (gpu_hw.c ui_word): the view's compression about `origin` by `k` is in the cells. */
+typedef struct {
+    int first, count;
+    float origin, k;
+} pc_ui_gauge_word;
 int pc_ui_gauge_cells(const pc_ui_gauges* before, const pc_ui_gauges* now, float time, int narrowing,
-    pc_ui_cell cells[PC_UI_GAUGE_CELLS]);
+    pc_ui_cell cells[PC_UI_GAUGE_CELLS], pc_ui_gauge_word* word);
 
 int pc_ui_actor_word_ready(void);
 int pc_ui_actor_word_cells(const pc_ui_actor_word* word, float age, int narrowing,

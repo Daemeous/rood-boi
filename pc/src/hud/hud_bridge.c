@@ -48,7 +48,6 @@
 extern int pc_frame_ui_add(const pc_ui_record*, int first, int end) __attribute__((weak));
 extern int pc_hw_active __attribute__((weak));
 extern int pc_photo_hide_hud(void) __attribute__((weak));
-extern int pc_battle_field_menu_open(void); /* weapon_slots.c */
 #include "../draw_items.h"
 #include "../menu_edges.h"
 /* The element records the hooks build each call (their statics): scratch of the host, fully made again every call, read by the claim; not the game's
@@ -693,10 +692,10 @@ void pc_menu_row_band(int key, const void* item, int first, int end)
  * The tick's draw (the classic claim's items, or the game's) stays what is drawn at a game frame; the record carries those cells and the
  * state that moves between two game frames, and the present pass draws the element at each image from them (gpu_hw.c draw_hud_cells). */
 extern float pc_ui_glide_max; /* (project_settings.cpp ui_glide_max: the farthest a published place moves in a game frame and is followed) */
-_Static_assert(PC_HUD_STATUS_ICONS == 10 && PC_HUD_ABILITY_ICONS == 12 && PC_HUD_EMOTE == 15 && PC_HUD_TARGET_ROW == 20
+_Static_assert(PC_HUD_DAMAGE == 4 && PC_HUD_GAUGES == 8 && PC_HUD_FIGURE == 9 && PC_HUD_ACTOR_WORD == 13 && PC_HUD_STATUS_ICONS == 10 && PC_HUD_ABILITY_ICONS == 12 && PC_HUD_EMOTE == 15 && PC_HUD_TARGET_ROW == 20
         && PC_HUD_TARGET_LINE == PC_UI_LEADER_KIND && PC_HUD_TARGET_MARKER == 22 && PC_HUD_ITEMS_CATEGORY == 29
         && PC_HUD_ITEMS_STATUS_BUTTON == 30 && PC_HUD_EQUIP_STATS == 31 && PC_HUD_DP_PP_BARS == 32 && PC_HUD_STAT_PAGE == 34,
-    "ui_damage.h pc_ui_record_hud names hud.h's kinds by number");
+    "ui_damage.h pc_ui_record_hud and pc_ui_record_placed name hud.h's kinds by number");
 static struct { int count, x, y, row_x, row_y, left, sweep[2]; } leader_drawn HUD_HOST; /* (the claim's sweeps of the element being drawn: pc_hud_target_line) */
 static int hud_publishing(void)
 {
@@ -2318,10 +2317,6 @@ static int publish_native_ui(const pc_hud_fields* f, int first, int end)
     pc_ui_record ui = { .kind = f->kind };
     switch (f->kind) {
     case PC_HUD_GAUGES:
-        /* Field menus composite over the tick's gauges. Keep their draw
-         * order while a menu is open. The native pass draws above it. */
-        if (pc_battle_field_menu_open())
-            return 0;
         ui.gauges = (pc_ui_gauges) { f->hp, f->max_hp, f->mp, f->max_mp, f->risk, f->slide };
         return pc_frame_ui_add(&ui, first, end);
     case PC_HUD_ACTOR_WORD:

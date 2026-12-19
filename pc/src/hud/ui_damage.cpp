@@ -295,8 +295,9 @@ extern "C" int pc_ui_gauges_ready(void)
 }
 
 extern "C" int pc_ui_gauge_cells(const pc_ui_gauges* before, const pc_ui_gauges* now, float time, int narrowing,
-    pc_ui_cell cells[PC_UI_GAUGE_CELLS])
+    pc_ui_cell cells[PC_UI_GAUGE_CELLS], pc_ui_gauge_word* word)
 {
+    *word = {};
     const Json* look = gauges_look();
     if (!look)
         return 0;
@@ -311,6 +312,7 @@ extern "C" int pc_ui_gauge_cells(const pc_ui_gauges* before, const pc_ui_gauges*
     const float scale = pc_view_k(narrowing);
     const auto& anchor = field(place, "anchor").string;
     const float origin = anchor == "right" ? PC_VIEW_BASE_W : anchor == "centre" ? PC_VIEW_BASE_W / 2 : 0;
+    word->origin = origin, word->k = scale;
     const float dx = number(place, "dx");
     const float dy = number(place, "dy") - (before->slide + (now->slide - before->slide) * time) / 65536.0f;
     int count = 0, value_count = 0;
@@ -357,12 +359,14 @@ extern "C" int pc_ui_gauge_cells(const pc_ui_gauges* before, const pc_ui_gauges*
             if (i == 2) {
                 const auto& glyphs = field(zero, "glyphs").items;
                 const Json& art = field(zero, "sprite");
+                word->first = count;
                 for (auto it = glyphs.rbegin(); it != glyphs.rend(); ++it) {
                     const auto& g = it->items;
                     if (g.size() == 4)
                         sprite(number(zero, "x") + g[0].number, number(zero, "y"), g[3].number,
                             number(art, "h"), g[1].number, g[2].number, art, number(zero, "colour"));
                 }
+                word->count = count - word->first;
             }
             continue;
         }

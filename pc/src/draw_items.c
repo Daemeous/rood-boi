@@ -151,9 +151,7 @@ static int ui_walk_item(int index)
         if (!ordered_ui[i].ui.order) {
             pc_ui_record* ui = &ordered_ui[i].ui;
             ui->order = pc_hwc_next_2d_order();
-            if (ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW || ui->kind == PC_UI_LEADER_KIND
-                || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step) || ui->kind == PC_UI_SCREEN_ART
-                || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_HEADER) || pc_ui_record_hud(ui->kind))
+            if (pc_ui_record_placed(ui))
                 pc_hwc_ui_position(ui->order);
         }
         return 1;
