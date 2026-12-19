@@ -69,7 +69,7 @@ def sample(g, host=True):
     return {"modes": (g.data("vs_battle_execMode", 1)[0], g.data("_cameraMode", 1)[0]),
             "spherical": struct.unpack("<4i", g.data("vs_battle_cameraCurrentSpherical", 16)), "view": raw.hex(),
             "eye": action_smoke.eye_of(raw), "game_eye": position, "look": look,
-            "ey": g.call("camera_eye") if host else {}, "lens": g.call("camera_shoulder")["lens"] if host else {}}
+            "ey": g.call("camera_eye") if host else {}, "lens": g.call("camera_eye")["lens"] if host else {}}
 
 
 def drawn_is_game(r):
@@ -97,7 +97,7 @@ def at_head(r):
 
 
 def walk_lane(g, rows, host=True):
-    """The weapon drawn, Ashley walked right then up, 300 vsyncs in all (ots_camera_smoke's lane)."""
+    """The weapon drawn, Ashley walked right then up, 300 vsyncs in all."""
     g.press("circle", 3, 30)
     for stick, n in (([0, 0], 120), ([1.0, 0], 40), ([0, 0], 40), ([0, -1.0], 40), ([0, 0], 60)):
         if stick != [0, 0]:

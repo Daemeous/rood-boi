@@ -803,10 +803,6 @@ paths = ["pc/src/camera_stick.*", "pc/tests/camera_return_smoke.py"]
 suites = ["camera_stick_smoke", "field_heal_smoke", "camera_options_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_return_smoke", "facing_cutaway_smoke", "ctest"]
 
 [[rule]]
-paths = ["pc/plugins/rood.ots_camera/**", "pc/src/lua/lua_api_follow_camera.cpp", "pc/tests/ots_camera_smoke.py", "pc/src/camera_stick.*"]
-suites = ["ots_camera_smoke", "lua_smoke"]
-
-[[rule]]
 paths = ["pc/plugins/rood.fps_camera/**", "pc/src/lua/lua_api_follow_camera.cpp", "pc/tests/fps_camera_smoke.py", "pc/src/camera_stick.*", "pc/src/room_render.c", "pc/src/actor_native.c", "pc/plugins/rood.targeting/**"]
 suites = ["fps_camera_smoke", "lua_smoke"]
 

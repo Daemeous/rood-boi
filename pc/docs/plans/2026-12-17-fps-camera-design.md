@@ -1,7 +1,7 @@
 # First-person camera plugin (design, 2026-12-17)
 
 ## Why
-The owner wants to walk and fight from Ashley's eyes with his body visible: a full-body first-person view. It is an optional plugin, `rood.fps_camera`, off by default. It follows the over-the-shoulder plugin (`rood.ots_camera`, pc/docs/plans/2026-12-17-ots-camera-design.md) and shares its camera hook, its hand-off rules and its collision.
+The owner wants to walk and fight from Ashley's eyes with his body visible: a full-body first-person view. It is an optional plugin, `rood.fps_camera`, off by default.
 
 ## Behaviour
 - **Activation.**
@@ -23,7 +23,7 @@ The owner wants to walk and fight from Ashley's eyes with his body visible: a fu
   - The battle sphere, target row and leader still draw.
   - During an attack, spell or item, the eye stays on his head and the game's own action-camera moves are not applied. When the action ends, control returns.
 - **Collision and near plane.**
-  - The eye is kept out of geometry by the same sphere cast as the over-the-shoulder camera, from the body's centre to the eye.
+  - The eye is kept out of geometry by a sphere cast from the body's centre to the eye.
   - A shorter near plane in this view stops nearby walls and his own arms clipping.
 - **Walls.** No wall cutting is needed. The view is from inside the room, so the cutaway mask is off in this view, as in the game's own first-person look mode.
 
@@ -42,7 +42,7 @@ All tunables live in the plugin's options, the dev panel and RPC:
 - the toggle binding
 
 ## Built how
-- Lua plugin `pc/plugins/rood.fps_camera` on the shared host camera hook from the over-the-shoulder work.
+- Lua plugin `pc/plugins/rood.fps_camera` on the host camera hook (`rood.follow_camera.eye`).
 - C additions where needed:
   - the head bone's world transform per display image (display-rate smooth);
   - per-model polygon hiding for the player's head (by bone, not by index);

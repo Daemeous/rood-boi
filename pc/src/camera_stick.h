@@ -104,45 +104,9 @@ int pc_camera_stick_to_drawn(const void* in, void* out, const void* current);
  * (scene_submit.zig), the MPD view triggers and the sky's scroll take it. */
 int pc_camera_stick_free_view(void);
 int pc_camera_stick_view_yaw(void);
-/* The shoulder view (camera_stick.c "the shoulder view"): a plugin's (rood.follow_camera.shoulder, the optional
- * rood.ots_camera) closer view behind and beside Ashley, eased in and out over the follow camera and the action views.
- * engaged 0 (the default): nothing changes. Lengths in world units, angles in degrees, times in seconds. */
-typedef struct {
-    int engaged; /* the plugin wants it (its battle mode); menus, the sphere, events, photo mode suspend it here */
-    float aim; /* the yaw to follow, the follow camera's sense (degrees: Ashley's facing, or toward his target) */
-    float side; /* + right of the look-at, - left */
-    float distance; /* the arm from the shoulder point, at the follow camera's own distance */
-    float height; /* the shoulder point above the game's look-at */
-    float pitch; /* the arm's elevation in the field (the game's is 33.75) */
-    float look_ahead; /* the view aims at a point this far beyond the shoulder point, along the arm */
-    float ease_in, ease_out;
-    float turn_speed; /* the right stick turns the view this many degrees a second (yaw; pitch at the same rate) */
-    float turn_smoothing; /* seconds the stick's turn rate takes to build and to settle (damped, no snaps) */
-    float pitch_min, pitch_max; /* the view's elevation (pitch with the stick's tilt) stays within these degrees */
-    float recentre; /* the view swings back behind Ashley after the stick is this many seconds idle, while he moves (0: never) */
-    float recentre_speed; /* degrees a second the recentre turns the view at most */
-    float recentre_arc; /* degrees: Ashley facing further round than this from the view (toward it) does not recentre it */
-    float lag; /* the recentre's (and the ease-in's swing behind him) time constant, seconds */
-    int hold_aim; /* the aim is a target: the recentre also applies standing */
-    float swap_time; /* seconds L3's shoulder swap takes */
-    float frame_margin; /* Ashley's middle is held within this share of the view's half-angles (the view turns to him) */
-    float radius; /* collision: the sphere kept clear of room geometry along the line from the look-at to the eye */
-    float let_out; /* collision: world units per second the arm lets out again after a pull-in */
-    float lift; /* collision: degrees the arm may steepen where that reaches clearly further (0: never) */
-    float closest; /* collision: an arm cut shorter than this (world units) is steepened (within lift) until it is not */
-    float fov; /* the lens drawn (pc_camera_lens_h): vertical degrees at the game's field lens; 0: the game's own */
-    int fov_fixed; /* 1: the game's own lens changes (an action's zoom) are not applied to it; 0: they scale it */
-    int keep_body; /* collision lift: also where room geometry stands between the eye and Ashley's body (1, default) */
-} pc_camera_shoulder;
-/* Set it (copied); NULL: the defaults, released. */
-void pc_camera_shoulder_set(const pc_camera_shoulder* settings);
-void pc_camera_shoulder_get(pc_camera_shoulder* out);
-/* The yaw Ashley's pad directions are taken from (`yaw` the follow camera's; `moving`: a direction held): the shoulder
- * view keeps the one they were pushed under while they are held. */
-extern const pc_camera_shoulder pc_camera_shoulder_defaults;
 /* The eye view (camera_stick.c "the eye view"): a plugin's (rood.follow_camera.eye, the optional rood.fps_camera)
  * first-person view from Ashley's head, his body drawn and his head hidden; eased in and out over the game's camera, which
- * it replaces whatever moves it (an action's camera too). While engaged it takes precedence over the shoulder view.
+ * it replaces whatever moves it (an action's camera too).
  * engaged 0 (the default): nothing changes. Lengths in world units, angles in degrees, times in seconds. */
 typedef struct {
     int engaged; /* the plugin wants it; menus, the targeting sphere, events, photo mode suspend it here */
@@ -177,8 +141,6 @@ int pc_camera_stick_near_bucket(int game_bucket);
 /* The lens drawn (camera_stick.c "the lens"): the projection distance the view is drawn with (vs_gte_screen_current)
  * for the game's own `game_h` (vs_gte_screen_game); `game_h` unless a view here sets a field of view. */
 int pc_camera_lens_h(int game_h);
-/* RPC camera_stick "shoulder": its state as a JSON object. */
-int pc_camera_shoulder_json(char* out, int size);
 /* Reset now (R3, the editor's button, RPC). */
 void pc_camera_stick_reset(void);
 /* RPC camera_stick: the state as a JSON object. */

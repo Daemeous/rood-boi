@@ -11,8 +11,6 @@
 //   rood.battle.select(i)        highlight entry i (as the d-pad would) -> bool
 //   rood.battle.attack(i)        confirm with entry i (as ○ would) -> bool
 //   rood.battle.begin_attack()   start the ○ attack's selection with its screen hidden -> bool (asked)
-//   rood.battle.last_target()    nil, or {actor, limb, angle, distance, enemy}: the actor the last confirmed selection
-//                                struck while it stands, its turn from Ashley's facing (degrees) and distance now
 //   rood.battle.action_mode(t)   {hold = seconds} on, false off: ○ tapped is the hidden selection, held the screen;
 //                                one plugin owns it (off when it unloads); no argument: {on, hold, owner}
 //   event battle.targets         {count, action, hidden, direct}: a list is ready (the screen opens, or the hidden one)
@@ -25,7 +23,6 @@
 extern "C" {
 int pc_battle_targets(pc_battle_target* out, int max) __attribute__((weak));
 int pc_battle_target_info(int* action, int* hidden, int* selected, int* direct) __attribute__((weak));
-int pc_battle_last_target(pc_battle_target* out) __attribute__((weak));
 int pc_battle_target_sides(void) __attribute__((weak));
 int pc_battle_target_select(int index) __attribute__((weak));
 int pc_battle_target_attack(int index) __attribute__((weak));
@@ -71,26 +68,6 @@ int api_targets(lua_State* L)
         lock_table(L);
         lua_rawseti(L, -2, i + 1);
     }
-    lock_table(L);
-    return 1;
-}
-
-int api_last_target(lua_State* L)
-{
-    pc_battle_target t;
-    if (!pc_battle_last_target || !pc_battle_last_target(&t)) {
-        lua_pushnil(L);
-        return 1;
-    }
-    lua_createtable(L, 0, 5);
-    set_int(L, "actor", t.actor);
-    if (t.limb >= 0)
-        set_int(L, "limb", t.limb);
-    lua_pushnumber(L, t.angle * 360.0 / 4096.0);
-    lua_setfield(L, -2, "angle");
-    set_int(L, "distance", t.distance);
-    lua_pushboolean(L, t.enemy);
-    lua_setfield(L, -2, "enemy");
     lock_table(L);
     return 1;
 }
@@ -222,7 +199,6 @@ void open_battle(lua_State* L, Plugin*)
     set_cfunction(L, -1, "attack", api_attack);
     set_cfunction(L, -1, "begin_attack", api_begin_attack);
     set_cfunction(L, -1, "action_mode", api_action_mode);
-    set_cfunction(L, -1, "last_target", api_last_target);
     lock_table(L);
     lua_setfield(L, -2, "battle");
 }

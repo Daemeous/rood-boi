@@ -1679,29 +1679,6 @@ Circle draws as before. The attack is the game's normal attack: chains, defence,
 The cone (60 degrees either side) and the hold time (0.33 s) are settings on the same page, the rules plain Lua
 (`rules.lua`, tested in `tests/`). Gameplay-changing, so off until the player turns it on (Options > Plugins).
 
-### rood.ots_camera (shipped, off)
-
-`pc/plugins/rood.ots_camera` (design `pc/docs/plans/2026-12-17-ots-camera-design.md`): an over-the-shoulder camera.
-Off by default (Options > Plugins). On, the camera eases in behind and beside Ashley, his weapon drawn or sheathed,
-Ashley on the view's third line, looking slightly down; turning it off eases back to the player's own camera: the yaw, the
-right stick's zoom and its state as they were. The right stick orbits it freely (yaw all the way round, the tilt within
-limits; damped) and it stays where it is put; once the stick has been idle a while and Ashley moves, it swings back
-behind him (or toward the enemy he last struck while it stands within range, `rood.battle.last_target()`, standing too)
-at a limited speed, never while he runs toward the camera. Movement is relative to the camera. L1/R1 turn nothing while
-it holds the yaw, R3 recentres, L3 swaps the shoulder. Attacks, spells and items keep the game's action camera (and the right stick's free view during actions),
-seen from the shoulder; their close returns to the shoulder view without overshoot. Menus, the shown targeting sphere,
-the loot, events, the first-person view and photo mode suspend it (the view eases out, the yaw holds) and hand back.
-Walls: camera collision only (a sphere cast from above Ashley, his look-at raised by the shoulder height, to the eye
-against every enabled room triangle, cut or not; pulled in at once along that line, the view's direction kept, let out at
-a speed; the eye lifted where a step or block would hide Ashley's body or a wall cuts the arm shorter than `closest`),
-never the cutaway or see-through modes. In the field the view hangs from Ashley himself, not the game's look-at (which
-stops at the room's camera bounds). Its Option page holds every number:
-shoulder (right, left, follow target), distance, height, side offset, pitch, field of view (drawing only: the host's
-lens, `fov`), look-ahead, ease in and out, the stick's turn speed and smoothing, the tilt's limits, recentre delay, speed, arc and
-smoothing, shoulder swap time, frame the target and its range, collision radius, let-out, lift and closest; the dev tools'
-Details show them (`plugin:rood.ots_camera`) and RPC `lua` sets them (`rood.settings.set`). The rules are plain Lua
-(`rules.lua`, tested in `tests/`); test `ots_camera_smoke`.
-
 ### rood.fps_camera (shipped, off)
 
 `pc/plugins/rood.fps_camera` (design `pc/docs/plans/2026-12-17-fps-camera-design.md`): a first-person view from
@@ -1722,7 +1699,7 @@ game's action camera and zoom are not applied. The lens is fixed (Field of view)
 (Near plane, as an ordering-table bucket: `room_render.c`); the cutaway is off (the view is from inside the room).
 Depth of field is the first-person one (`dof_fp`, Post_Processing.md "First-person view": focus on the depth at the
 view's centre), not the third-person one, whose subject is Ashley himself.
-Camera collision is the shoulder view's sphere cast, from his body's middle to the eye (Collision radius). Menus, the
+Camera collision is a sphere cast from his body's middle to the eye (Collision radius). Menus, the
 shown targeting sphere, the loot, events, the game's own first-person look and photo mode suspend it (eased out over
 Ease) and hand back; drawing or sheathing the weapon does not. Its Option page holds every number; the dev tools'
 Details show them (`plugin:rood.fps_camera`), RPC `lua` sets them (`rood.settings.set`) and RPC `camera_eye` sets and
@@ -1730,20 +1707,14 @@ reports the host's. The rules are plain Lua (`rules.lua`, tested in `tests/`); t
 
 ### rood.follow_camera
 
-The host's follow camera (`pc/src/camera_stick.c`, "the shoulder view"; `pc/src/lua/lua_api_follow_camera.cpp`), for a
+The host's follow camera (`pc/src/camera_stick.c`, "the eye view"; `pc/src/lua/lua_api_follow_camera.cpp`), for a
 plugin that shapes it. No grant.
 
 | | |
 |---|---|
-| `shoulder(t)` | the shoulder view: `t` = `{engaged, aim, side, distance, height, pitch, look_ahead, ease_in, ease_out, turn_speed, turn_smoothing, pitch_min, pitch_max, recentre, recentre_speed, recentre_arc, lag, hold_aim, swap_time, frame_margin, radius, let_out, lift, closest, keep_body, fov, fov_fixed}` (world units, degrees, seconds; `aim` the yaw to follow in the follow camera's sense, Ashley's facing in degrees; `fov` the lens drawn, vertical degrees at the game's field lens (26.4), 0 the game's own, eased in with the view and drawing only: the game's projection distance stays its own; `fov_fixed` true: an action's zoom is not applied to it; `keep_body` (default true): the collision lift also raises the eye where room geometry stands between it and Ashley's body (occlusion's rays: middle, head, knees, sides), so a step or block before him never shows him through it; `pitch_min` / `pitch_max` the view's elevation limits under the stick's tilt; `recentre` the stick's idle seconds before the view swings back toward `aim` while Ashley moves (0 never), at most `recentre_speed` degrees a second, eased by `lag`, never while he faces further than `recentre_arc` round toward the view; `hold_aim` true: the recentre applies standing too (a target framed); `swap_time` L3's shoulder swap; `frame_margin` (default 0.75) the share of the view's half-angles Ashley's middle is held within (the view turns toward him where a wall brings the eye in close or the orbit turns it round him); `closest` (world units, default 250): an arm a wall cuts shorter than this is lifted (within `lift`, default 60) until it is not, so Ashley never fills the view; fields left out keep their value). One plugin owns it; it is released (eased back) when that plugin unloads. `engaged` false eases back to the player's camera |
-| `shoulder(false)` | released (its owner only) |
-| `state()` | `{owner, engaged, weight, suspended, held, returning, yaw, saved_yaw, orbit, drawn, arm, wanted, placed, hit, pulls, checks, blocked, lens = {game, drawn}, ...}` (`lens`: the projection distance the game set and the one drawn) (RPC `camera_shoulder` the same, and sets its fields) |
-| `eye(t)` | the eye view, first person from Ashley's head (it takes precedence over the shoulder view while engaged): `t` = `{engaged, up, forward, fov, bob, smoothing, body_lag, pitch_up, pitch_down, turn_speed, radius, near, ease_in, ease_out, hide_head, head_depth}` (world units, degrees, seconds; `fov` fixed: an action's zoom is not applied; `near` the room's near plane in this view, world units; `bob` 0..1). Owned and released like `shoulder` |
+| `eye(t)` | the eye view, first person from Ashley's head: `t` = `{engaged, up, forward, fov, bob, smoothing, body_lag, pitch_up, pitch_down, turn_speed, radius, near, ease_in, ease_out, hide_head, head_depth}` (world units, degrees, seconds; `fov` fixed: an action's zoom is not applied; `near` the room's near plane in this view, world units; `bob` 0..1). One plugin owns it; it is released (eased back) when that plugin unloads |
 | `eye(false)` | released (its owner only): eases back to the player's camera |
-| `eye_state()` | `{owner, engaged, weight, suspended, held, yaw, pitch, head_bone, head_bones, head, feet, eye, target, reach, wanted, checks, blocked, inside, hidden_draws, cutaway, near_bucket, facing, view_from_facing, ...}` (`view_from_facing`: the turn from Ashley's facing to the view's yaw, degrees, in `rood.battle`'s `angle` sense) (RPC `camera_eye` the same, and sets its fields) |
-
-`rood.battle.last_target()`: nil, or `{actor, limb, angle, distance, enemy}`, the actor the last confirmed selection
-struck while it stands, its turn from Ashley's facing (degrees) and its distance now.
+| `eye_state()` | `{owner, engaged, weight, suspended, held, yaw, pitch, head_bone, head_bones, head, feet, eye, target, reach, wanted, checks, blocked, inside, hidden_draws, cutaway, near_bucket, facing, view_from_facing, ...}` (`view_from_facing`: the turn from Ashley's facing to the view's yaw, degrees, in `rood.battle`'s `angle` sense; `lens`: the projection distance the game set and the one drawn) (RPC `camera_eye` the same, and sets its fields) |
 
 ## Battle targeting
 
@@ -1761,7 +1732,6 @@ can do is what the d-pad and Circle can. Valid while a list is open (the target 
 | `rood.battle.attack(i)` | confirms with entry `i` as Circle would, through the game's commit -> bool |
 | `rood.battle.begin_attack()` | starts the weapon attack's selection with its screen hidden at the field's next free frame (the attack's own conditions: weapon drawn, Ashley ready; else nothing) -> bool, asked. The event follows with `hidden = true`; given no `attack` during it the selection is cancelled as Cross would |
 | `rood.battle.action_mode{hold = s}` / `(false)` / `()` | action mode on: in the field, weapon drawn, Circle is held back; let go before `hold` seconds (the game's own held count) it starts the hidden selection, held to `hold` it opens the usual screen. One plugin owns it (another's call raises); off when that plugin unloads. No argument: `{on, hold, owner}` |
-| `rood.battle.last_target()` | nil, or `{actor, limb, angle, distance, enemy}`: the actor the last confirmed selection struck while it stands (HP above 0), its turn from Ashley's facing (degrees) and distance now |
 | event `battle.targets {count, action, hidden, direct}` | a list is ready: the screen's first step (before its rows are made, so a `select` is the cursor's start), or the hidden selection's. Raised inside the battle's frame |
 
 The hidden selection is the game's own with three things left out: the room's dim, the sphere and the menu's rows and

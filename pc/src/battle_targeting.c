@@ -115,34 +115,6 @@ int pc_battle_targets(pc_battle_target* out, int max)
     return n;
 }
 
-/* The actor the last confirmed selection struck (seen.last_actor) while it stands (HP above 0): its turn from Ashley's
- * facing and distance now, as pc_battle_targets gives them (index -1). 0 when none. */
-int pc_battle_last_target(pc_battle_target* out)
-{
-    D_800F4538_t* ashley = vs_actors_actorRecords[0];
-    int id = seen.last_actor;
-    if (id <= 0 || id >= 16 || !vs_battle_actors[id] || !vs_actors_actorRecords[id] || !ashley)
-        return 0;
-    {
-        vs_battle_actor2* stats = ((vs_battle_ActorStatsView*)vs_battle_actors[id])->stats;
-        if (!stats || stats->currentHP == 0)
-            return 0;
-    }
-    SVECTOR point = vs_actors_actorRecords[id]->instance.position;
-    int dx = point.vx - ashley->instance.position.vx, dz = point.vz - ashley->instance.position.vz;
-    double sq = (double)dx * dx + (double)dz * dz, d = sq;
-    for (int k = 0; sq > 0 && k < 40; ++k)
-        d = 0.5 * (d + sq / d);
-    out->index = -1;
-    out->actor = id;
-    out->limb = seen.last_limb;
-    out->hit = 0;
-    out->enemy = vs_battle_actors[id]->allegiance == 4;
-    out->angle = vs_actors_actorFacingDeltaToPoint(ashley, &point);
-    out->distance = (int)(d + 0.5);
-    return 1;
-}
-
 int pc_battle_target_info(int* action, int* hidden, int* selected, int* direct)
 {
     if (!list_ok())

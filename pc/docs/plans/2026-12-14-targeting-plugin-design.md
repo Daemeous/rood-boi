@@ -19,7 +19,7 @@ the attack; only the choosing gets faster. A second, separate change is an acces
 ## Non-goals
 
 No change to range, hit chance, damage or the AI. No new targeting rules for spells or area actions in this change (the hooks report what the game
-lists for them, the plugin only acts on direct melee actions). Over-the-shoulder camera and free camera during actions are separate work.
+lists for them, the plugin only acts on direct melee actions). The free camera during actions is separate work.
 
 ## How the game does it today (code)
 

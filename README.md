@@ -112,12 +112,7 @@ with design notes in [`pc/docs/`](pc/docs).
   fallback). Optional ones, switched on under Options > Plugins:
   `rood.storage` (send to storage from Items and loot), `rood.crafting`
   (plan and craft a route of several combines at a workshop) and
-  `rood.ots_camera` (an over-the-shoulder camera: on, the camera eases in
-  behind Ashley's shoulder; the right stick orbits it freely and it recentres
-  behind him as he moves (L3 swaps the shoulder); camera collision keeps it out of
-  walls; turning it off gives your own camera back, its turn and zoom as you
-  left them; menus, the target sphere and
-  photo mode get their usual camera) and `rood.fps_camera` (a first-person
+  `rood.fps_camera` (a first-person
   view from Ashley's eyes, his body visible: its button, System > Bindings >
   First-person camera, switches it; walking goes where you look; attacks
   stay at his eyes; menus and photo mode get their usual camera). `rood.photo` is
