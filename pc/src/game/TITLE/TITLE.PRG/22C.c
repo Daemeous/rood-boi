@@ -2803,7 +2803,7 @@ static void* _initMenu(int menuItem)
     offset = p + 160 * 64;
     /* The patch that erases the menu each field is the backdrop's own texels under it (the picture the title loaded at 480,0, shown from row
      * 16), not the original disc's darker panel (0, 448) with its hard edges (a second picture there cut the ring's lines and text off at a rectangle;
-     * _uploadMenuPatch lays that panel over it again, feathered, by the setting title_menu_panel). */
+     * _prepareMenuPatch lays that panel over it again, feathered, by the setting title_menu_panel, and the fade-in crossfades to it). */
     setRECT(&rect, 688, 256, 160, 64);
     pc_vram_read(&rect, offset);
     offset += 160 * 64 / sizeof(u_short);
@@ -2818,47 +2818,73 @@ static void _freeHeap(void* arg0) { vs_main_freeHeap(arg0); }
 
 extern int pc_title_menu_panel, pc_title_menu_feather; /* project_settings.cpp: title_menu_panel, title_menu_feather */
 
-/* The erase patch (160 x 128: the two sprites' texels, the backdrop's own) into the texture pages the menu's sprites draw it from, opaque (a black
- * texel of the backdrop is the patch's own black). title_menu_panel 1 lays the original disc's darker panel (0, 448) over it, feathered into the
- * backdrop at its edges over title_menu_feather pixels; the copyright's top rows, which the patch covers, are the copyright's own. */
-static void _uploadMenuPatch(u_short* data)
+/* The erase patch (160 x 128: the two sprites' texels) at the two ends of the menu's fade-in, in the heap the menu loaded: the backdrop's own
+ * texels (data, as the patch read them) and, with title_menu_panel 1, the original disc's darker panel (0, 448) laid over them, feathered into the
+ * backdrop at its edges over title_menu_feather pixels (data + 160 * 128). The copyright's top rows, which the patch covers, are the copyright's own
+ * in both. */
+static void _prepareMenuPatch(u_short* data)
 {
     RECT rect;
+    u_short* backdrop = data;
     u_short* patch = data + 160 * 64 * 2;
     u_short* panel = patch + 160 * 64 * 2;
     int x, y, i;
 
-    if (pc_title_menu_panel) {
-        int feather = pc_title_menu_feather < 0 ? 0 : pc_title_menu_feather > 64 ? 64 : pc_title_menu_feather;
-        setRECT(&rect, 192, 448, 160, 64);
-        pc_vram_read(&rect, (u_long*)panel);
-        setRECT(&rect, 352, 448, 160, 64);
-        pc_vram_read(&rect, (u_long*)(panel + 160 * 64));
-        for (y = 0; y < 128; ++y) {
-            for (x = 0; x < 160; ++x) {
-                int edge = x < 159 - x ? x : 159 - x;
-                int edgeY = y < 127 - y ? y : 127 - y;
-                float t = (float)(edge < edgeY ? edge : edgeY) / (float)(feather ? feather : 1);
-                float w = feather == 0 || t >= 1.0f ? 1.0f : t * t * (3.0f - 2.0f * t);
-                u_short b = patch[y * 160 + x], q = panel[y * 160 + x];
-                u_short out = 0;
-                for (i = 0; i < 15; i += 5) {
-                    int cb = (b >> i) & 31, cq = (q >> i) & 31;
-                    out |= (u_short)((int)(cb + (cq - cb) * w + 0.5f) << i);
-                }
-                patch[y * 160 + x] = out;
-            }
-        }
-    }
     for (y = 0; y < 8; ++y)
         for (x = 0; x < 160; ++x)
             patch[(120 + y) * 160 + x] = _menuCopyright[y * 180 + x + 10];
-    for (i = 0; i < 160 * 128; ++i)
-        patch[i] |= 0x8000;
+    memcpy(backdrop, patch, 160 * 128 * sizeof *patch);
+    if (!pc_title_menu_panel)
+        return;
+    int feather = pc_title_menu_feather < 0 ? 0 : pc_title_menu_feather > 64 ? 64 : pc_title_menu_feather;
     setRECT(&rect, 192, 448, 160, 64);
-    pc_texture_upload(&rect, patch);
+    pc_vram_read(&rect, (u_long*)panel);
     setRECT(&rect, 352, 448, 160, 64);
-    pc_texture_upload(&rect, patch + 160 * 64);
+    pc_vram_read(&rect, (u_long*)(panel + 160 * 64));
+    for (y = 0; y < 120; ++y) {
+        for (x = 0; x < 160; ++x) {
+            int edge = x < 159 - x ? x : 159 - x;
+            int edgeY = y < 127 - y ? y : 127 - y;
+            float t = (float)(edge < edgeY ? edge : edgeY) / (float)(feather ? feather : 1);
+            float w = feather == 0 || t >= 1.0f ? 1.0f : t * t * (3.0f - 2.0f * t);
+            u_short b = patch[y * 160 + x], q = panel[y * 160 + x];
+            u_short out = 0;
+            for (i = 0; i < 15; i += 5) {
+                int cb = (b >> i) & 31, cq = (q >> i) & 31;
+                out |= (u_short)((int)(cb + (cq - cb) * w + 0.5f) << i);
+            }
+            patch[y * 160 + x] = out;
+        }
+    }
+}
+
+/* The patch at a level of the menu's fade-in into the texture pages the menu's sprites draw it from, opaque (a black texel is the patch's own
+ * black): the backdrop at textBlendFactor 32, the panel at 0, as the original crossfades its panel in with the labels (_fadeInMenu) rather than
+ * laying it all at once before them (a darker rectangle appeared in one image as the menu began to come in). The panel and the backdrop differ by
+ * a level or two of the 5-bit texels over most of it, so the level between them is ordered-dithered: rounded down as the original does, those
+ * texels all took the panel's at the first step (two thirds of the darkening in one image); the ends are exact. */
+static void _uploadMenuPatch(u_short* data, int textBlendFactor)
+{
+    static const u_char order[4][4] = { { 0, 16, 4, 20 }, { 24, 8, 28, 12 }, { 6, 22, 2, 18 }, { 30, 14, 26, 10 } };
+    RECT rect;
+    const u_short* backdrop = data;
+    const u_short* patch = data + 160 * 64 * 2;
+    u_short* out = data + 160 * 64 * 4;
+    int i, c;
+
+    for (i = 0; i < 160 * 128; ++i) {
+        const int threshold = order[(i / 160) & 3][(i % 160) & 3] + 1;
+        u_short level = 0x8000;
+        for (c = 0; c < 15; c += 5) {
+            int from = (patch[i] >> c) & 31, to = (backdrop[i] >> c) & 31;
+            level |= (u_short)((((from << 5) + (to - from) * textBlendFactor + threshold) >> 5) << c);
+        }
+        out[i] = level;
+    }
+    setRECT(&rect, 192, 448, 160, 64);
+    pc_texture_upload(&rect, out);
+    setRECT(&rect, 352, 448, 160, 64);
+    pc_texture_upload(&rect, out + 160 * 64);
 }
 
 static void _prepareMenuCopyright(u_short* arg0, int textBlendFactor)
@@ -3464,13 +3490,14 @@ static int _stepMenuFadeIn(int menuItem)
             }
             break;
         case titleFadeCapture:
-            _uploadMenuPatch(_titleFadeMenuData);
+            _prepareMenuPatch(_titleFadeMenuData);
             _titleFadeBlend = 32;
             _titleFadeWarmup = 0;
             _titleFadePhase = titleFadeItems;
             _waitTitleFade(1);
             break;
         case titleFadeItems:
+            _uploadMenuPatch(_titleFadeMenuData, _titleFadeBlend);
             _titleFadePhase = titleFadeDraw;
             _waitTitleFade(4);
             break;
