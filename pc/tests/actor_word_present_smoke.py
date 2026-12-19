@@ -104,9 +104,9 @@ def matrix(args, scenes, pairs):
                     print(f"  state digest {state}", flush=True)
                 if not on:
                     raise RuntimeError(f"no measurements for {scene}")
-                for element, (moved, total) in on.items():
+                for element, (moved, total, *expected) in on.items():  # (expected: the pairs an element's motion lasts, when not `pairs`)
                     duty = moved / max(total, 1)
-                    passed = total == pairs and duty >= 0.9 and same_memory
+                    passed = total == (expected[0] if expected else pairs) and duty >= 0.9 and same_memory
                     ok &= passed
                     print(f"{'PASS' if passed else 'FAIL'}: {scene} {element}, {aspect}, render_thread {thread}, "
                           f"moves on {moved}/{total} image pairs ({duty:.3f}, {duty * HZ:.1f}/s, at least 0.9), "

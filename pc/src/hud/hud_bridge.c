@@ -783,16 +783,15 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
                 *c = (pc_ui_cell) { .x = it->x[0], .y = y0, .w = 1, .h = y1 - y0 + 1, .tpage = page, .bgr = down ? rgb : far,
                     .right_bgr = down ? rgb : far, .bottom_bgr = down ? far : rgb, .vertical = 1, .untextured = 1, .semi = semi };
             }
-        } else if (it->kind == PC_ITEM_POLY && it->verts == 4 && it->x[0] == it->x[2] && it->x[1] == it->x[3] && it->y[0] == it->y[1]
-            && it->y[2] == it->y[3]) {
-            const unsigned right = it->rgb[1][0] | it->rgb[1][1] << 8 | it->rgb[1][2] << 16;
-            const unsigned low = it->rgb[2][0] | it->rgb[2][1] << 8 | it->rgb[2][2] << 16;
-            const unsigned low_right = it->rgb[3][0] | it->rgb[3][1] << 8 | it->rgb[3][2] << 16;
-            const int shaded = (it->flags & PC_ITEM_SHADED) != 0;
+        } else if (it->kind == PC_ITEM_POLY && it->verts == 4) {
+            const int textured = (it->flags & PC_ITEM_TEXTURED) != 0, shaded = (it->flags & PC_ITEM_SHADED) != 0;
+            unsigned corner_bgr[4];
+            for (int k = 0; k < 4; ++k)
+                corner_bgr[k] = shaded ? (unsigned)(it->rgb[k][0] | it->rgb[k][1] << 8 | it->rgb[k][2] << 16) : rgb;
+            const unsigned right = corner_bgr[1], low = corner_bgr[2], low_right = corner_bgr[3];
+            const int upright = it->x[0] == it->x[2] && it->x[1] == it->x[3] && it->y[0] == it->y[1] && it->y[2] == it->y[3];
             int x = it->x[0], y = it->y[0], w = it->x[1] - it->x[0], hh = it->y[2] - it->y[0];
-            if (it->flags & PC_ITEM_TEXTURED) {
-                if (shaded || it->u[0] != it->u[2] || it->u[1] != it->u[3] || it->v[0] != it->v[1] || it->v[2] != it->v[3])
-                    return 0;
+            if (upright && textured && !shaded && it->u[0] == it->u[2] && it->u[1] == it->u[3] && it->v[0] == it->v[1] && it->v[2] == it->v[3]) {
                 int u = it->u[0], v = it->v[0], tw = it->u[1] - it->u[0], th = it->v[2] - it->v[0];
                 if (w < 0)
                     x += w, w = -w, u += tw, tw = -tw;
@@ -800,13 +799,24 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
                     y += hh, hh = -hh, v += th, th = -th;
                 *c = (pc_ui_cell) { .x = x, .y = y, .w = w, .h = hh, .u = u, .v = v, .tex_w = tw, .tex_h = th, .tpage = page,
                     .clut = it->clut, .bgr = rgb, .raw = raw, .semi = semi };
-            } else if (w > 0 && hh > 0 && shaded && low == rgb && low_right == right) /* (left to right: a plate's gradient) */
+            } else if (upright && !textured && w > 0 && hh > 0 && shaded && low == rgb && low_right == right) /* (left to right: a plate's gradient) */
                 *c = (pc_ui_cell) { .x = x, .y = y, .w = w, .h = hh, .tpage = page, .bgr = rgb, .right_bgr = right, .untextured = 1, .semi = semi };
-            else if (w > 0 && hh > 0 && (!shaded || (right == rgb && low_right == low)))
+            else if (upright && !textured && w > 0 && hh > 0 && (!shaded || (right == rgb && low_right == low)))
                 *c = (pc_ui_cell) { .x = x, .y = y, .w = w, .h = hh, .tpage = page, .bgr = rgb, .right_bgr = rgb,
                     .bottom_bgr = shaded ? low : rgb, .vertical = 1, .untextured = 1, .semi = semi };
-            else
-                return 0;
+            else { /* (any other four corners: the quad as drawn) */
+                int x0 = it->x[0], y0 = it->y[0], x1 = x0, y1 = y0;
+                for (int k = 1; k < 4; ++k) {
+                    x0 = it->x[k] < x0 ? it->x[k] : x0, x1 = it->x[k] > x1 ? it->x[k] : x1;
+                    y0 = it->y[k] < y0 ? it->y[k] : y0, y1 = it->y[k] > y1 ? it->y[k] : y1;
+                }
+                *c = (pc_ui_cell) { .x = x0, .y = y0, .w = x1 - x0, .h = y1 - y0, .tpage = page, .clut = textured ? it->clut : 0, .bgr = rgb,
+                    .raw = textured && raw, .semi = semi, .untextured = !textured, .quad = 1 };
+                for (int k = 0; k < 4; ++k) {
+                    c->corner[k][0] = it->x[k], c->corner[k][1] = it->y[k], c->corner_bgr[k] = corner_bgr[k];
+                    c->texel[k][0] = textured ? it->u[k] : 0, c->texel[k][1] = textured ? it->v[k] : 0;
+                }
+            }
         } else
             return 0;
         c->opacity = (it->flags & PC_ITEM_OPACITY) ? it->opacity : 0;
@@ -1788,10 +1798,8 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         if (hud_state(kind, f, &now, 1, &before) && before != now)
             publish_window_sides(PC_UI_WINDOW, f, shown_first, shown_end, (float)(before - now), 0, 1);
     }
-    if (kind == PC_HUD_RENAME_BOX)
-        pc_frame_ui_slide(shown_first, shown_end,
-            f->rename_box.w == 10 ? PC_UI_MOTION_RENAME_CHARACTER : PC_UI_MOTION_RENAME_NAME,
-            (int)f->x, (int)f->y);
+    if (kind == PC_HUD_RENAME_BOX) /* (the character's box from cell to cell, the name's pen from letter to letter) */
+        publish_slide(PC_UI_WINDOW, f, shown_first, shown_end, (int)f->x, (int)f->y, NULL);
 }
 
 /* MENUF's screens (3B8.c's PC_CLASSIC around _execMenu, currentMenu 15 only; and ENDING's MISSION COMPLETE screen, D4.c's

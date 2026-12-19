@@ -1860,12 +1860,16 @@ static int report_stale[2] = { 1, 1 }; /* by source: recorded frames' text, pres
 int pc_ui_text_composed_run;           /* gpu_hw.c: the layout run now is a presented frame's own */
 float pc_ui_text_report_shift;         /* ... and the report places it where the recorded frame's text is (its buffer) */
 static int report_unexplained; /* glyphs no printer reported (drawn glyph by glyph) */
-static unsigned column_frame = 100; /* (mark_columns; the zeroed records are stale) */
+/* mark_columns' memory is the game frames' own: aged by game frames (pc_ui_text_recording) and taught only by a game frame's own picture,
+ * by its recorded text and the first image presented after it arrived (its tick image), never by the images after it (pc_ui_text_between: their
+ * composed text reads it). A game frame's columns are then the same however many images a display
+ * shows between frames: taught by the in-betweens, Rename's grid going out was set with other columns at the game's rate than in its own picture. */
+static unsigned column_frame = 100; /* (the zeroed records are stale) */
 static int column_active;         /* ... a record was made or kept since */
+int pc_ui_text_between;
 void pc_ui_text_frame(void)
 {
     report_stale[1] = 1; /* (a presented image: composed text is laid out again, a recorded frame's is not) */
-    column_frame += column_active, column_active = 0; /* (a presented frame that laid out no text is not an age) */
 }
 
 /* The boxes strings are set inside: the bounds of the 2D primitives drawn lately (windows, bars, gradients; gpu_hw.c reports each
@@ -1887,6 +1891,7 @@ void pc_ui_text_recording(void)
     pthread_mutex_lock(&box_lock);
     ++box_frame;
     pthread_mutex_unlock(&box_lock);
+    column_frame += column_active, column_active = 0; /* (a game frame that laid out no text is not an age) */
     report_stale[0] = 1; /* a recorded frame closed: its menus' text is new */
 }
 void pc_ui_text_box_note(const int* clip, int x0, int y0, int x1, int y1)
@@ -1976,13 +1981,13 @@ static float apart(const glyph_metrics* p, const glyph_metrics* q, float slant)
  * size) in at least COLUMN_ROWS rows of a list (rows that start at one x), one of them padded (a gap of more than two spaces: words of text that
  * happen to start at one offset are not a column), starts a column: its row's segment starts at its original x
  * (run_glyph.column). The rows of a list come in runs of their own (each row is drawn between other things), so the
- * candidates are kept for the last few frames (pc_ui_text_frame): a row sees the rows drawn after it a frame ago. Offsets, not
+ * candidates are kept for the last few game frames (pc_ui_text_recording): a row sees the rows drawn after it a frame ago. Offsets, not
  * x: a list sliding in moves its rows together. */
 #define COLUMN_ROWS 3
 #define COLUMN_PADDING 15.0f /* texels: a gap of more than two spaces is padding (a space between words is one) */
 #define COLUMN_SAME 0.75f /* texels: the same offset */
 #define COLUMN_RECORDS 256
-#define COLUMN_AGE 6 /* presented frames a record lives (a game frame is presented once to a few times) */
+#define COLUMN_AGE 6 /* game frames a record lives */
 static struct {
     float offset, start, top, k; /* (start: the row's first glyph's x) */
     int style, wide;
@@ -2004,7 +2009,8 @@ static void mark_columns(const int* order, int glyphs)
             continue;
         float offset = (r->x - run[order[start]].x) / r->k;
         int free_slot = 0, found = 0, rows = 0, wide = gap >= COLUMN_PADDING;
-        column_active = 1;
+        const int learn = !(pc_ui_text_composed_run && pc_ui_text_between);
+        column_active |= learn;
         for (int i = 0; i < COLUMN_RECORDS; i++) {
             if (column_record[i].frame + COLUMN_AGE < column_frame) /* (stale) */
                 free_slot = i;
@@ -2012,14 +2018,17 @@ static void mark_columns(const int* order, int glyphs)
                 && fabsf(column_record[i].offset - offset) <= COLUMN_SAME) {
                 /* (the offset within the row, not where the row is: a list sliding in has its rows staggered, row by row) */
                 wide |= column_record[i].wide;
-                if (column_record[i].top == r->top)
-                    column_record[i].frame = column_frame, column_record[i].wide |= gap >= COLUMN_PADDING, found = 1;
-                else
+                /* (a row's padding is what it is now: a row once set as one line, a window's records sliding in, is not padded for ever) */
+                if (column_record[i].top == r->top) {
+                    if (learn)
+                        column_record[i].frame = column_frame, column_record[i].wide = gap >= COLUMN_PADDING;
+                    found = 1;
+                } else
                     ++rows; /* another row of the list */
             }
         }
         ++rows; /* (this one) */
-        if (!found) {
+        if (!found && learn) {
             column_record[free_slot].offset = offset, column_record[free_slot].top = r->top;
             column_record[free_slot].start = run[order[start]].x;
             column_record[free_slot].k = r->k, column_record[free_slot].style = r->m.g.style;

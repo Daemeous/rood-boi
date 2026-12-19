@@ -2056,6 +2056,10 @@ static void _drawUIControlsBackground(int x, int y, int w, int h)
     vs_menu_f4(7, mode, 0, 0, vs_getXY(x, y), vs_getXY(x + w - 1, y), vs_getXY(x, y + h - 1), vs_getXY(x + w - h, y + h - 1));
 }
 
+#ifdef ROOD_PC
+static char _legendControlsKey, _legendCompassKey; /* (the windows' keys: hud_bridge.c pc_ui_window_moved) */
+#endif
+
 static void _drawUIControls(void)
 {
     static int uiXOffset;
@@ -2246,14 +2250,11 @@ static void _drawUIControls(void)
         _drawUIControlsBackground(displayX + 16, 72, 60, 12);
 
 #ifdef ROOD_PC
-        pc_frame_ui_slide_from(controlsFirst, pc_frame_count(), PC_UI_MOTION_MAP_CONTROLS, 1,
-            displayX, 0, previousX, 0);
-#endif
-#ifdef ROOD_PC
+        /* (the controls and the compass slide in and out as windows: drawn each image where they are between the game frames) */
+        pc_ui_window_moved(&_legendControlsKey, controlsFirst, pc_frame_count(), displayX - previousX, 0);
         int compassFirst = pc_frame_count();
         _renderCompass(62 + legendShift, 184, _cameraAngles.vy);
-        pc_frame_ui_slide_from(compassFirst, pc_frame_count(), PC_UI_MOTION_MAP_COMPASS, 1,
-            legendShift, 0, previousShift, 0);
+        pc_ui_window_moved(&_legendCompassKey, compassFirst, pc_frame_count(), legendShift - previousShift, 0);
 #else
         _renderCompass(62, 184, _cameraAngles.vy);
 #endif
@@ -2262,8 +2263,7 @@ static void _drawUIControls(void)
         vs_battle_renderTextRawColor("JAMMING", vs_getXY(displayX + 28, 18),
             vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
 #ifdef ROOD_PC
-        pc_frame_ui_slide_from(controlsFirst, pc_frame_count(), PC_UI_MOTION_MAP_CONTROLS, 2,
-            displayX, 0, previousX, 0);
+        pc_ui_window_moved(&_legendControlsKey, controlsFirst, pc_frame_count(), displayX - previousX, 0);
 #endif
     }
 }

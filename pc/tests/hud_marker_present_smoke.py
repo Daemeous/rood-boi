@@ -21,8 +21,8 @@ def view_box(frame, anchor, x0, y0, x1, y1):
     return np.s_[int(y0 * scale):int(y1 * scale), int(origin + x0 * scale):int(origin + x1 * scale)]
 
 
-def duty(frames, directory, box, threshold=12, mask=None, name="element", run=3):
-    """The image pairs on which the box changes, over MOTION_PAIRS from the motion's start."""
+def duty(frames, directory, box, threshold=12, mask=None, name="element", run=3, pairs=MOTION_PAIRS):
+    """The image pairs on which the box changes, over `pairs` (MOTION_PAIRS) from the motion's start."""
     crops = [frame[box].astype(np.int16) for frame in frames]
     if mask is not None:
         crops = [np.where(mask(c)[..., None], c, 0) for c in crops]
@@ -35,8 +35,8 @@ def duty(frames, directory, box, threshold=12, mask=None, name="element", run=3)
         return {name: (0, 0)}
     for label, index in (("first", 0), ("moving", min(start + 3, len(frames) - 1)), ("last", -1)):
         Image.fromarray(frames[index]).save(directory / f"{label}.png")
-    pairs = changes[start:start + MOTION_PAIRS]
-    return {name: (sum(n >= threshold for n in pairs), len(pairs))}
+    moved = changes[start:start + pairs]
+    return {name: (sum(n >= threshold for n in moved), len(moved), pairs)}
 
 
 # ---- the status carousel: three icons, from the phase before it slides (j 8: the next game frame moves it two pixels) ----

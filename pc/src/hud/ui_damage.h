@@ -22,6 +22,13 @@ typedef struct {
     int opacity, has_fade; /* the game's own: how opaque it draws (0: 256) and whether its opacity runs between two lines (draw pixels) */
     float fade_y[2], fade_a[2]; /* (opacities 0..1) */
     int glyph, advance, line; /* a font glyph of a text run (typography lays it out, not the cell: draw_menu_row): its advance and the run's number in the row */
+    /* quad: a polygon of four corners no rectangle holds (a slanted edge, a turned sprite, a shade that runs corner to corner): its corners
+     * in the game's order (top left, top right, bottom left, bottom right of an upright one), their texels when textured and their colours;
+     * x, y, w, h are its bounds */
+    int quad;
+    float corner[4][2];
+    unsigned char texel[4][2];
+    unsigned corner_bgr[4];
 } pc_ui_cell;
 
 typedef struct {

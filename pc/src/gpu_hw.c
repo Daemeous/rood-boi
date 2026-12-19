@@ -8233,7 +8233,7 @@ static GLuint hw_target(void)
     flush();
     ms_end(); /* MSAA: the frame complete in the target */
     pc_ui_upscale_frame(pc_hw_scale); /* a presented image: the 2D cache's clock (and its atlas) */
-    presenting_replay = 0;
+    presenting_replay = 0, pc_ui_text_between = 0;
     memcpy(shown_rect, display_rect, sizeof shown_rect);
     unsigned vsync = PH_VSYNC();
     close_frame(vsync);
@@ -8251,6 +8251,11 @@ static GLuint hw_target(void)
         present_blend = 1.0f;
         return replay.color;
     }
+    /* The typography's column memory learns from the first image of the newest frame only, the frame's tick image, the same however many
+     * images the display shows after it (ui_text.c mark_columns). */
+    static unsigned taught_arrival;
+    pc_ui_text_between = taught_arrival == arrival[newest];
+    taught_arrival = arrival[newest];
     /* Pinned: every image is the one the display shows at the newest frame's tick (its arrival's first image, at phase 0). */
     pc_hw_pin_between = pc_hw_pin_tick && vsync != arrival[newest];
     if (pc_hw_pin_tick)
@@ -8369,6 +8374,26 @@ static int continues_ui_label(const pc_ui_record* a, const pc_ui_record* b)
 
 static void ui_cell(const pc_ui_cell* cell)
 {
+    if (cell->quad) { /* (its four corners as the game drew them: a slanted edge, a turned sprite, a shade corner to corner) */
+        static const int order[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
+        const pc_hw_tri_decision decision = { .action = PC_HW_TRI_DRAW, .ui = 1 };
+        const int code = cell->untextured ? 0x38 | (cell->semi << 1) : 0x3c | cell->raw | (cell->semi << 1);
+        for (int tri = 0; tri < 2; tri++) {
+            int xy[6], uv[6], rgb[9];
+            for (int i = 0; i < 3; i++) {
+                const int corner = order[tri][i];
+                for (int k = 0; k < 2; k++) {
+                    exact_xy[2 * i + k] = shown_rect[k] + cell->corner[corner][k];
+                    xy[2 * i + k] = (int)exact_xy[2 * i + k];
+                    uv[2 * i + k] = cell->texel[corner][k];
+                }
+                for (int k = 0; k < 3; ++k)
+                    rgb[3 * i + k] = (cell->corner_bgr[corner] >> (k * 8)) & 255;
+            }
+            pc_hw_triangle_apply(xy, uv, rgb, code, cell->tpage, cell->clut, 0, shown_rect, 0, 0, &decision);
+        }
+        return;
+    }
     const float x = shown_rect[0] + cell->x, y = shown_rect[1] + cell->y;
     const float corners[4][2] = { { x, y }, { x + cell->w, y }, { x, y + cell->h }, { x + cell->w, y + cell->h } };
     /* (the far edge is exclusive, as a sprite's is: a cell that ends at the page's edge reads up to texel 256; wrapping that to 0 ran the
@@ -8835,6 +8860,8 @@ static int hud_cell_at(const pc_ui_hud* h, int i, float time, float rest, float 
     pc_ui_cell cell = h->cell[i];
     if (rest > 0) {
         const float dx = h->lift[i][0] * rest, dy = h->lift[i][1] * rest;
+        for (int k = 0; cell.quad && k < 4; ++k)
+            cell.corner[k][0] += dx, cell.corner[k][1] += dy;
         if (h->clip[i][1] > h->clip[i][0]) {
             const float x = h->whole[i][0] + dx; /* (the whole sprite's left edge) */
             const int in = (int)ceilf(fmaxf((float)h->clip[i][0] - x, 0.0f)), out_ = (int)floorf(fminf((float)h->clip[i][1] - x, (float)h->whole[i][1]));
@@ -8852,6 +8879,8 @@ static int hud_cell_at(const pc_ui_hud* h, int i, float time, float rest, float 
     }
     cell.x = origin + (cell.x - origin) * scale;
     cell.w *= scale;
+    for (int k = 0; cell.quad && k < 4; ++k)
+        cell.corner[k][0] = origin + (cell.corner[k][0] - origin) * scale;
     *out = cell;
     return 1;
 }

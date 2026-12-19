@@ -595,12 +595,6 @@ static void frame_ui_motion(int first, int end, pc_ui_slide_sample sample)
         slide_item[i] = sample;
 }
 
-void pc_frame_ui_slide(int first, int end, int id, int x, int y)
-{
-    frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x, .y = (short)y,
-        .index = (unsigned char)(id + 1), .opacity = -1, .style = 1 });
-}
-
 void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y)
 {
     frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x, .y = (short)y,

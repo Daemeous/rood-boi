@@ -7,7 +7,8 @@ scene is played again at the game's rate (actor_word_present_smoke's matrix: 4:3
 Scenes (Square opening an item's status view on the Items screen, MENU3): the category icons going up, the STATUS button going out, the stat page
 (class / affinity / type) and the equipment's stats coming in; on Status (MENU4) the basic stats' block going up and coming down and the limb
 list going out and coming in as R1 moves to the next of the room's actors; Storage's buttons coming in as the container's prompt is answered
-(MENUD); and Rename's grid and commands coming in from either side (MENU8)."""
+(MENUD); Rename's grid and commands coming in from either side and its character's box going to the next letter (MENU8); the Map's
+controls coming in (MENU5); and Data's SAVE header going out and coming in (MENU7's file menu)."""
 import sys
 
 from actor_word_present_smoke import MOTION_PAIRS, matrix, parser_for
@@ -132,6 +133,48 @@ def rename_commands_motion(frames, directory):
     return duty(frames, directory, view_box(frames[0], "left", 0, 30, 110, 100), name="rename_commands", run=1)
 
 
+# ---- Rename's grid at rest on its first letter; Right: the character's box glides to the next cell (MENU8's box, a semi-transparent quad shaded
+# corner to corner) ----
+def rename_rest(g):
+    rename_prompt(g)
+    rename_in(g)
+
+
+def rename_right(g):
+    g.call("input", buttons=["right"], vsyncs=3)
+    g.run(40)
+
+
+rename_right.setup = rename_rest
+
+
+def rename_box_motion(frames, directory):
+    # (the first two cells' strip, under the letters and the hand; the box goes one cell in one game frame, about five images at 144 Hz, and
+    # each of them moves it: stepped at the game's rate, it moves on one and no motion of three pairs in a row is found)
+    column, row = 0, 0
+    left, top = 128 + 12 * column, 80 + 16 * row
+    return duty(frames, directory, view_box(frames[0], "right", left - 4, top, left + 40, top + 28), name="rename_box", pairs=4)
+
+
+# ---- the Map's menu command; Circle: the map comes up and its controls slide in from the left (MENU5's legend: lines, a slanted quad) ----
+def map_command(g):
+    from menu_present_smoke import setup_at_command
+    setup_at_command(cp.MAP_COMMAND)(g)
+    g.run(10)
+
+
+def map_enter(g):
+    g.call("input", buttons=["circle"], vsyncs=3)
+    g.run(100)
+
+
+map_enter.setup = map_command
+
+
+def map_controls_motion(frames, directory):
+    return duty(frames, directory, view_box(frames[0], "left", 0, 15, 140, 84), name="map_controls")
+
+
 # ---- Data's list of saves at rest; Cross: its SAVE header goes out right (MENU7's file menu: its panels drawn at once, no ordering table) ----
 def file_rest(g):
     cp.data_files_open(g)
@@ -185,6 +228,8 @@ SCENES = {
     "rename_commands": (rename_in, rename_commands_motion),
     "file_header": (file_leave, file_header_motion),
     "file_header_in": (file_enter, file_header_in_motion),
+    "rename_box": (rename_right, rename_box_motion),
+    "map_controls": (map_enter, map_controls_motion),
 }
 
 

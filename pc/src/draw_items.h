@@ -454,9 +454,8 @@ void pc_frame_fade(int first, int end, float y0, int a0, float y1, int a1);
 void pc_frame_fade_extent(int first, int end, int a0, int a1);
 /* Items [first, end) drawn at `opacity` (16.16, 0x10000 opaque): a faded text box's glyphs. */
 void pc_frame_opacity(int first, int end, int opacity);
-/* One screen-space transform shared by the selected items. The tick's
+/* One screen-space transform shared by the selected items, from (from_x, from_y) to (x, y). The tick's
  * packets still carry the tick's position. */
-void pc_frame_ui_slide(int first, int end, int id, int x, int y);
 void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y);
 /* A window of a game screen that slides (T2 slice 3): items first .. end, which the game drew this game frame (dx, dy) game pixels from where it
  * had them at the game frame before, published as records the present pass draws at each image on the straight line from there (hud_bridge.c);
