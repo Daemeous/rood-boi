@@ -1188,6 +1188,11 @@ def suites(args, mode="egl"):
                       "again from the camera yaw between two game frames' while the camera turns, the game-frame pictures (pinned to their ticks) change "
                       "at the game's frames and on a 119.88 Hz display are all among the images; the game's memory is the same vsync by vsync")]
           if args.save.exists() else []),
+        *([Suite("map_label_state_smoke", [PY, str(TESTS / "map_label_state_smoke.py"), "--card", str(args.save)], 600,
+                 note="a save state made on the open Map loads with its labels as they were: the printers' characters go with the state, "
+                      "keyed by what their packets draw (not where the packets lie, which differs in the process that loads it); "
+                      "the images after the load are the saved run's, vsync by vsync")]
+          if args.save.exists() else []),
         *([Suite("phase_robust_smoke", [PY, str(TESTS / "phase_robust_smoke.py"), "--card", str(args.save)], 600,
                  note="T2 phase lists while a gauge animates: a Lua error in the claim's `at`, a plugin reload, a rewind and an engine reload each fall back "
                       "to the tick's list with nothing of the drain left over")]
@@ -1748,7 +1753,7 @@ CHECKPOINT_SUITES = {
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "hud_marker_present_smoke", "emote_edge_smoke", "fade_hud_smoke", "window_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
-    "ui_ashley_detail_smoke", "ui_score_smoke", "ui_bestiary_viewer_smoke", "ui_hits_display_rate_smoke", "ui_scale_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "gauge_present_smoke", "menu_present_smoke", "options_slider_present_smoke", "modern_present_smoke", "title_present_smoke", "title_panel_fade_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
+    "ui_ashley_detail_smoke", "ui_score_smoke", "ui_bestiary_viewer_smoke", "ui_hits_display_rate_smoke", "ui_scale_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "gauge_present_smoke", "menu_present_smoke", "options_slider_present_smoke", "modern_present_smoke", "title_present_smoke", "title_panel_fade_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "map_label_state_smoke", "phase_robust_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke", "hud_figure_smoke",
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",

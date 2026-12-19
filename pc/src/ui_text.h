@@ -154,12 +154,9 @@ void pc_text_align_hint(int hint);
 void pc_text_line_align(int align);
 int pc_text_line_align_now(void);
 /* The string of the sprite whose command word is at `command` (gpu_hw.c, as
- * a piece is buffered): info->string and info->advance; 0 when no printer
- * reported it. */
+ * a piece is buffered; found by what it draws: its place and its texels):
+ * info->string and info->advance; 0 when no printer reported it. */
 int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info);
-/* The printer's record of the sprite at command word `from` is the sprite at `to`'s too (draw_items.h: an item copied into a phase list): the copy is set as a
- * string with its neighbours as the original was. */
-void pc_ui_text_call_copy(const void* from, const void* to);
 typedef struct {
     int image;      /* the glyph's image (pc_ui_text_image_*), -1: draw the original piece */
     float x, y;     /* the quad's top-left on screen (PS1 pixels) */

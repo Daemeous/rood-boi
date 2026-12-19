@@ -761,7 +761,6 @@ void pc_frame_variants_world(int element, const short prev[3], const short now[3
  * each attached to the tick's item of its depth (the nearest depth when the tick has none). */
 /* One item of a phase list kept for the element: it is lowered at the tick's item of the nearest depth (the last of them). 0: the lists are full. */
 static uint32_t* variant_arena; /* the lowered packets of the phase lists' items (draw_variants) */
-extern void pc_ui_text_call_copy(const void* from, const void* to) __attribute__((weak)); /* ui_text.c */
 static int bubble_phase_take(pc_item* it); /* bubble_native.inc */
 static int variant_add(int element, int phase, const pc_item* it, int tick_first, int tick_end)
 {
@@ -773,9 +772,6 @@ static int variant_add(int element, int phase, const pc_item* it, int tick_first
         return 1;
     variants.list[variants.count].item = *it;
     variants.list[variants.count].item.flags &= (unsigned short)~PC_ITEM_PLACED;
-    if (pc_ui_text_call_copy && it >= pc_item_frame.item && it < pc_item_frame.item + ITEMS
-        && (variant_arena || (variant_arena = malloc((size_t)(PHASE_ITEMS + 1) * STRIDE * sizeof *variant_arena)))) /* (a glyph's printer record goes with the copy: ui_text sets the list's text as strings, as the tick's) */
-        pc_ui_text_call_copy(pc_frame_command((int)(it - pc_item_frame.item)), variant_arena + (size_t)variants.count * STRIDE + 3);
     if (it->kind == PC_ITEM_BUBBLE && !bubble_phase_take(&variants.list[variants.count].item)) /* (its cells: the frame's table is not the list's) */
         return 0;
     variants.list[variants.count].element = element;

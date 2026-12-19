@@ -501,6 +501,9 @@ extern int pc_spu_state_load(const void* in, int size) __attribute__((weak));
 extern int pc_fog_state_size(void) __attribute__((weak));
 extern void pc_fog_state_save(void* out) __attribute__((weak));
 extern int pc_fog_state_load(const void* in, int size) __attribute__((weak));
+extern int pc_ui_text_calls_size(void) __attribute__((weak)); /* ui_text.c: the printers' characters */
+extern void pc_ui_text_calls_save(void* out) __attribute__((weak));
+extern int pc_ui_text_calls_load(const void* in, int size) __attribute__((weak));
 extern void pc_stream_release(void) __attribute__((weak));    /* xa_audio.c: refresh stream resources after a load */
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory, to save */
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c: put a saved one back (the renderer's follows by the resync) */
@@ -1657,8 +1660,9 @@ static int region_ids(const range* r, int count, uint32_t* ids)
 /* TEXMEM: the game's texture memory (1024 x 512 16-bit texels: the pages, palettes and frame areas the game and the texture provider read), cell-sparse
  * (state_cells.h: 64 x 16 cells, the provider's own grid, all-zero cells absent), so a state holds the texture data and not the owner's array;
  * a load hands it to the owner (pc_texmem_state_restore) and the renderer's layers and palettes follow from it.
- * PICTURE: the renderer's target as it was, 8 bits a channel at the 1x grid (1024 x 512 RGBA8), cell-sparse the same way. */
-enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_PICTURE, CHUNK_TEXMEM };
+ * PICTURE: the renderer's target as it was, 8 bits a channel at the 1x grid (1024 x 512 RGBA8), cell-sparse the same way.
+ * TEXT: the printers' characters (ui_text.c pc_ui_text_calls_save), as a rewind mark keeps them. */
+enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_PICTURE, CHUNK_TEXMEM, CHUNK_TEXT };
 typedef struct {
     char magic[8];
     uint32_t version, pointer_size;
@@ -1835,6 +1839,16 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
             ok = write_chunk(f, CHUNK_FOG, 0, NULL, fog, (uint64_t)size);
         }
         free(fog);
+    }
+    if (ok && pc_ui_text_calls_size) { /* (the Map's labels are printed once, when it opens: their packets are drawn after that with no new call) */
+        const int size = pc_ui_text_calls_size();
+        void* text = malloc((size_t)size);
+        ok = text != NULL;
+        if (ok) {
+            pc_ui_text_calls_save(text);
+            ok = write_chunk(f, CHUNK_TEXT, 0, NULL, text, (uint64_t)size);
+        }
+        free(text);
     }
     static uint8_t blob[SC_HEAD + 1024 * 512 * SC_PICTURE_BPP]; /* (the worst of the two) */
     if (ok && pc_texmem_state_view)
@@ -2160,7 +2174,7 @@ static const char* prepare(const char* path, prepared* p)
             if (!state_cells_check((const uint8_t*)chunks[i].data, (size_t)c->size, bpp))
                 why = "a damaged texture memory or picture chunk";
             have_texmem |= c->tag == CHUNK_TEXMEM;
-        } else if (c->tag != CHUNK_SPU && c->tag != CHUNK_FOG && c->tag != CHUNK_LOG)
+        } else if (c->tag != CHUNK_SPU && c->tag != CHUNK_FOG && c->tag != CHUNK_TEXT && c->tag != CHUNK_LOG)
             why = "unknown chunk";
     }
     if (chunks && !why && pc_texmem_state_view && !have_texmem)
@@ -2230,6 +2244,9 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
         } else if (c->tag == CHUNK_FOG) {
             if (pc_fog_state_load && !pc_fog_state_load(data, (int)c->size))
                 fprintf(stderr, "[snapshot] the interactive fog's state does not fit: it starts at rest\n");
+        } else if (c->tag == CHUNK_TEXT) {
+            if (pc_ui_text_calls_load && !pc_ui_text_calls_load(data, (int)c->size))
+                fprintf(stderr, "[snapshot] the printers' characters do not fit: text printed before the save is set glyph by glyph until printed again\n");
         } else if (c->tag == CHUNK_LOG && replay_log) {
             fprintf(stderr, "[snapshot] the log of the run that saved %s:\n", path);
             fwrite(data, 1, (size_t)c->size, stderr);

@@ -328,7 +328,7 @@ def scene(fn):
 class Run:
     """One game on a simulated display, bursts measured while the scene plays."""
 
-    def __init__(self, out, card, hz, interp, checkpoint="save_room", settings="", ui_menus=0, tag="x", window=None):
+    def __init__(self, out, card, hz, interp, checkpoint="save_room", settings="", ui_menus=0, tag="x", window=None, snapshot=None):
         from checkpoints import launch_at
         self.out, self.hz, self.results = pathlib.Path(out), hz, {}
         d = self.out / tag
@@ -353,7 +353,11 @@ class Run:
                "ROOD_BUTTON_PROMPTS": "original"}
         if window is not None:
             env["ROOD_WINDOW"] = window
-        self.game = launch_at(checkpoint, card=copy, fast=True, log=d / "game.log", extra_env=env)
+        if snapshot:  # (a save state resumed in place of the checkpoint: the game starts paused where it was saved)
+            from rood_rpc import Game
+            self.game = Game.launch(card=str(copy), fast=True, log=d / "game.log", extra_env=env, snapshot=snapshot)
+        else:
+            self.game = launch_at(checkpoint, card=copy, fast=True, log=d / "game.log", extra_env=env)
         self.game.call("graphics", interpolate=bool(interp), present_rate=0, present_pacing=1)
         self.interp = interp
         self.g = self.game

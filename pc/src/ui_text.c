@@ -1585,13 +1585,14 @@ const char* const pc_ui_text_bubble_align_names[2] = { "left", "centre" };
 
 int pc_ui_text_layout_on(int scale) { return PC_UI_DRAW_SETTING(text, pc_ui_text) == PC_UI_TEXT_FONT && scale >= 1; }
 
-/* The printers' characters (pc_text_glyph): by each sprite's command word,
- * kept for a few vsyncs (packets are built and drawn in the same frame). */
+/* The printers' characters (pc_text_glyph): by what each sprite draws (its place and its texels in the font: call_key), kept for a few vsyncs
+ * (packets are built and drawn in the same frame). Not by the packet's address: a save state's packets lie elsewhere in the process that
+ * loads it, and a packet copied elsewhere (a phase list's, draw_items.c) draws the same character. */
 #define CALL_SLOTS 8192
 #define CALL_PROBES 32
 #define CALL_AGE 16 /* vsyncs */
 typedef struct {
-    const void* command;
+    uint64_t key;      /* call_key; 0: a free slot */
     unsigned stamp;    /* vsync it was set at */
     unsigned string;
     int glyph, strip;  /* glyph index (0-377); strip: its row (-1: the whole cell) */
@@ -1620,15 +1621,20 @@ static unsigned call_now(void)
     return pc_vsync_count ? pc_vsync_count() * stride : 0;
 }
 
-static text_call* call_slot(const void* command, int insert)
+/* A sprite's key: its place (pixels before the drawing offset) and its texels' corner in the font's page; never 0. */
+static uint64_t call_key(int x, int y, int u, int v)
 {
-    unsigned now = call_now(), s = (unsigned)(((uintptr_t)command >> 2) * 2654435761u) & (CALL_SLOTS - 1);
+    return (uint64_t)(uint16_t)x | (uint64_t)(uint16_t)y << 16 | (uint64_t)(u & 255) << 32 | (uint64_t)(v & 255) << 40 | 1ull << 48;
+}
+static text_call* call_slot(uint64_t key, int insert)
+{
+    unsigned now = call_now(), s = (unsigned)(((key ^ key >> 29) * 0x9e3779b97f4a7c15ull) >> 40) & (CALL_SLOTS - 1);
     text_call* free_slot = NULL;
     for (int probe = 0; probe < CALL_PROBES; probe++, s = (s + 1) & (CALL_SLOTS - 1)) {
         text_call* c = &calls[s];
-        if (c->command == command)
+        if (c->key == key)
             return c;
-        if (!c->command) {
+        if (!c->key) {
             if (!free_slot)
                 free_slot = c;
             break; /* never used: the end of the chain */
@@ -1682,8 +1688,10 @@ static void glyph_now(void* const* commands, int count, int glyph, int x, int y,
         pen.string = ++string_serial ? string_serial : ++string_serial;
     pen.valid = 1, pen.y = y, pen.next_x = next_x;
     for (int i = 0; i < count && glyph >= 0; i++) {
-        text_call* c = call_slot(commands[i], 1);
-        c->command = commands[i];
+        const int row = count > 1 ? i : 0;
+        const uint64_t key = call_key(x >> 16, (y >> 16) + row, glyph % 21 * 12, glyph / 21 * 12 + row);
+        text_call* c = call_slot(key, 1);
+        c->key = key;
         c->stamp = call_now();
         c->string = pen.string;
         c->glyph = glyph, c->strip = count > 1 ? i : -1;
@@ -1717,27 +1725,14 @@ static void status_now(const void* first, const void* end, const pc_text_typeset
 int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info)
 {
     info->string = 0, info->advance = 0;
-    const text_call* c = command ? call_slot(command, 0) : NULL;
-    if (!c || call_now() - c->stamp > CALL_AGE)
+    if (!command)
         return 0;
     const uint32_t* w = command;
-    int x = (int16_t)(w[1] & 0xffff), y = (int16_t)(w[1] >> 16), u = (int)(w[2] & 255), v = (int)(w[2] >> 8 & 255);
-    int row = c->strip < 0 ? 0 : c->strip;
-    if (x != c->x || y != c->y + row || u != c->glyph % 21 * 12 || v != c->glyph / 21 * 12 + row)
-        return 0; /* another packet at that address since */
+    const text_call* c = call_slot(call_key((int16_t)(w[1] & 0xffff), (int16_t)(w[1] >> 16), (int)(w[2] & 255), (int)(w[2] >> 8 & 255)), 0);
+    if (!c || call_now() - c->stamp > CALL_AGE)
+        return 0;
     info->string = c->string, info->advance = c->advance, info->align = c->align;
     return 1;
-}
-
-void pc_ui_text_call_copy(const void* from, const void* to)
-{
-    const text_call* c = from ? call_slot(from, 0) : NULL;
-    if (!c || !to || call_now() - c->stamp > CALL_AGE)
-        return;
-    text_call copy = *c;
-    text_call* d = call_slot(to, 1);
-    copy.command = to, copy.stamp = call_now();
-    *d = copy;
 }
 
 /* The printers' characters are the game's timeline as much as its packets are: a rewind mark and a state file keep the live ones (with their
@@ -1750,8 +1745,8 @@ typedef struct {
     uint32_t pen_string;
     int32_t align_hint, line_align;
 } calls_head;
-#define CALLS_VERSION 1u
-static int call_live(const text_call* c, unsigned now) { return c->command && now - c->stamp <= CALL_AGE; }
+#define CALLS_VERSION 2u
+static int call_live(const text_call* c, unsigned now) { return c->key && now - c->stamp <= CALL_AGE; }
 int pc_ui_text_calls_size(void)
 {
     const unsigned now = call_now();
@@ -1787,7 +1782,7 @@ int pc_ui_text_calls_load(const void* in, int size)
         text_call c;
         memcpy(&c, &from[i], sizeof c);
         c.stamp = now - c.stamp;
-        *call_slot(c.command, 1) = c;
+        *call_slot(c.key, 1) = c;
     }
     string_serial = h.string_serial;
     pen.valid = h.pen_valid, pen.y = h.pen_y, pen.next_x = h.pen_next_x, pen.string = h.pen_string;
