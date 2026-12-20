@@ -252,6 +252,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_include_directories(controller_probe PRIVATE src third_party/SDL3/include)
     target_compile_options(controller_probe PRIVATE -Wall -Wextra -Werror)
     add_test(NAME controller_probe COMMAND controller_probe)
+    # Several gamepads open at once (boot_gamepad.c) on SDL virtual joysticks; needs the SDL library.
+    find_library(SDL3_LIBRARY SDL3)
+    if(SDL3_LIBRARY)
+        add_executable(multi_pad_probe tests/multi_pad_probe.c src/boot_gamepad.c src/boot_controller.c)
+        target_include_directories(multi_pad_probe PRIVATE src third_party/SDL3/include)
+        target_compile_options(multi_pad_probe PRIVATE -Wall -Wextra -Werror)
+        target_link_libraries(multi_pad_probe PRIVATE ${SDL3_LIBRARY})
+        add_test(NAME multi_pad_probe COMMAND multi_pad_probe)
+    endif()
     # Modern menus, System tab: the settings pages (pc/src/ui/ui_settings.cpp)
     # against stubs; once with the game options bridge, once without it and
     # with the later features' hooks.

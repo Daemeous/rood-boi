@@ -1,5 +1,7 @@
-/* SDL gamepads: the first connected gamepad (or the one ROOD_CONTROLLER
- * names) drives the PS1 pad, mapped by boot_controller.c. SDL's built-in
+/* SDL gamepads: every connected gamepad (or those ROOD_CONTROLLER names) is
+ * open, and the one pressed or moved last drives the PS1 pad, mapped by
+ * boot_controller.c: a streaming host's idle virtual pad does not hide the
+ * real one. The button prompts, rumble and the log follow the active pad. SDL's built-in
  * GameController database knows most controllers; SDL_GAMECONTROLLERCONFIG
  * or SDL_GAMECONTROLLERCONFIG_FILE add mappings, as does a community
  * gamecontrollerdb.txt in pc/user/ (or at ROOD_GAMECONTROLLERDB). Gamepads
@@ -13,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static SDL_Gamepad* pad;
+static SDL_Gamepad* pad; /* the active gamepad (one of those open), NULL: none pressed since the last was lost */
 static int gamepad_inits; /* SDL_InitSubSystem(SDL_INIT_GAMEPAD) calls to undo (pc_controller_shutdown) */
 static unsigned mask;
 static int travel; /* the Travel slot's pad element held (fast travel) */
@@ -108,34 +110,44 @@ static void prompts_device(int type)
     }
 }
 
+static void log_pad(const char* what, SDL_Gamepad* gamepad)
+{
+    const char* path = SDL_GetGamepadPath(gamepad);
+    const char* name = SDL_GetGamepadName(gamepad);
+    const char* type = SDL_GetGamepadStringForType(SDL_GetGamepadType(gamepad));
+    fprintf(stderr, "[controller] %s %s: %s, type %s (Circle/east confirms, Cross/south cancels)\n", what,
+        path ? path : "gamepad", name ? name : "gamepad", type ? type : "unknown");
+}
+
+/* A gamepad becomes the active one: its prompts, and the rumble the last one had is stopped. */
+static void activate(SDL_Gamepad* gamepad, const char* what)
+{
+    if (gamepad == pad)
+        return;
+    if (pad)
+        SDL_RumbleGamepad(pad, 0, 0, 0);
+    pad = gamepad;
+    rumble.low = rumble.high = 0; /* the game's values are sent to this pad again */
+    log_pad(what, gamepad);
+    prompts_device(SDL_GetGamepadType(gamepad));
+}
+
+/* Opens a gamepad; the first one open is the active one. */
 static void open_gamepad(SDL_JoystickID id)
 {
-    pad = SDL_OpenGamepad(id);
-    if (!pad) {
+    if (SDL_GetGamepadFromID(id))
+        return;
+    SDL_Gamepad* gamepad = SDL_OpenGamepad(id);
+    if (!gamepad) {
         fprintf(stderr, "[controller] cannot open gamepad %u: %s\n", (unsigned)id, SDL_GetError());
         return;
     }
-    const char* path = SDL_GetGamepadPath(pad);
-    fprintf(stderr, "[controller] connected %s: %s, type %s (Circle/east confirms, Cross/south cancels)\n",
-        path ? path : "gamepad", SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "gamepad",
-        SDL_GetGamepadStringForType(SDL_GetGamepadType(pad)) ? SDL_GetGamepadStringForType(SDL_GetGamepadType(pad))
-                                                             : "unknown");
-    /* Button prompts: a gamepad just connected is the device in use until
-     * the keyboard is pressed. */
-    prompts_device(SDL_GetGamepadType(pad));
+    log_pad("connected", gamepad);
+    if (!pad)
+        activate(gamepad, "active");
 }
 
 int pc_controller_type(void) { return pad ? (int)SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN; }
-
-static void open_first(SDL_JoystickID except)
-{
-    int count = 0;
-    SDL_JoystickID* ids = SDL_GetGamepads(&count);
-    for (int i = 0; ids && i < count && !pad; i++)
-        if (ids[i] != except && wanted(ids[i]))
-            open_gamepad(ids[i]);
-    SDL_free(ids);
-}
 
 void pc_controller_init(void)
 {
@@ -163,29 +175,42 @@ void pc_controller_init(void)
         else
             fprintf(stderr, "[controller] %d mappings from %s\n", added, database);
     }
-    open_first(0);
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    for (int i = 0; ids && i < count; i++)
+        if (wanted(ids[i]))
+            open_gamepad(ids[i]);
+    SDL_free(ids);
 }
 
 void pc_controller_event(const SDL_Event* event)
 {
-    if (event->type == SDL_EVENT_GAMEPAD_ADDED && !pad && wanted(event->gdevice.which))
+    if (event->type == SDL_EVENT_GAMEPAD_ADDED && wanted(event->gdevice.which))
         open_gamepad(event->gdevice.which);
-    if (event->type == SDL_EVENT_GAMEPAD_REMOVED && pad && event->gdevice.which == SDL_GetGamepadID(pad)) {
-        SDL_CloseGamepad(pad);
-        pad = NULL;
-        mask = 0;
-        rumble.low = rumble.high = 0; /* the next pad starts silent: the game's values are sent again */
-        right_stick[0] = right_stick[1] = 0;
-        fprintf(stderr, "[controller] disconnected\n");
-        open_first(event->gdevice.which);
-        if (!pad)
+    if (event->type == SDL_EVENT_GAMEPAD_REMOVED) {
+        SDL_Gamepad* gone = SDL_GetGamepadFromID(event->gdevice.which);
+        if (!gone)
+            return;
+        if (gone == pad) { /* the next pad pressed takes over */
+            pad = NULL;
+            mask = 0;
+            rumble.low = rumble.high = 0;
+            right_stick[0] = right_stick[1] = 0;
+            fprintf(stderr, "[controller] disconnected\n");
             prompts_device(-1);
+        }
+        SDL_CloseGamepad(gone);
+        return;
     }
-    /* The last device used decides the button prompts (auto). */
-    if (pad && ((event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event->gbutton.which == SDL_GetGamepadID(pad))
-        || (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && event->gaxis.which == SDL_GetGamepadID(pad)
-            && (event->gaxis.value > 16000 || event->gaxis.value < -16000))))
-        prompts_device(SDL_GetGamepadType(pad));
+    /* The gamepad used last is the active one, and decides the button prompts (auto). */
+    SDL_JoystickID which = 0;
+    if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+        which = event->gbutton.which;
+    else if (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (event->gaxis.value > 16000 || event->gaxis.value < -16000))
+        which = event->gaxis.which;
+    SDL_Gamepad* used = which ? SDL_GetGamepadFromID(which) : NULL;
+    if (used)
+        activate(used, "active");
 }
 
 /* Chords (boot_controller.h, pc_bind_pad_mod): per port action, its modifier's hold. */
@@ -383,17 +408,17 @@ void pc_controller_right_stick(float out[2])
 }
 
 /* Tests (RPC system {virtual_pad, down}): an SDL virtual gamepad (SDL's
- * standard layout) that becomes the gamepad when none is connected, so a
- * test presses a pad element through the same path a real pad takes
- * (pc_controller_poll, the bindings), unlike system {pad}, which only pushes
- * an event (the binding capture). 0 done, -1 refused (a real gamepad is in
- * use, SDL has no virtual joysticks, an unknown element). */
+ * standard layout) that is one more connected gamepad (the active one once
+ * pressed), so a test presses a pad element through the same path a real pad
+ * takes (pc_controller_poll, the bindings), unlike system {pad}, which only
+ * pushes an event (the binding capture). 0 done, -1 refused (SDL has no
+ * virtual joysticks, an unknown element). */
 static SDL_Joystick* virtual_pad;
 static SDL_JoystickID virtual_id;
 int pc_controller_virtual_set(int element, int down)
 {
     if (!virtual_pad) {
-        if (pad || !SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+        if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
             return -1;
         ++gamepad_inits;
         SDL_VirtualJoystickDesc desc;
@@ -408,7 +433,7 @@ int pc_controller_virtual_set(int element, int down)
             return -1;
         }
         open_gamepad(id);
-        if (!pad)
+        if (!SDL_GetGamepadFromID(id))
             return -1;
         /* Virtual joystick axes are signed. SDL maps a trigger's full
          * -32768..32767 range to gamepad 0..32767: raw zero is half pressed,
@@ -431,8 +456,12 @@ int pc_controller_virtual_set(int element, int down)
  * opens them again. */
 void pc_controller_shutdown(void)
 {
-    if (pad)
-        SDL_CloseGamepad(pad);
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    for (int i = 0; ids && i < count; i++)
+        if (SDL_GetGamepadFromID(ids[i]))
+            SDL_CloseGamepad(SDL_GetGamepadFromID(ids[i]));
+    SDL_free(ids);
     pad = NULL;
     mask = 0;
     if (virtual_pad) {

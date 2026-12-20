@@ -3658,7 +3658,7 @@ static void handle_method(int fd, const char* request)
             extern int pc_controller_virtual_set(int, int) __attribute__((weak));
             int element = pc_pad_element_from_name(text);
             if (!pc_controller_virtual_set || element < 0 || pc_controller_virtual_set(element, flag)) {
-                fail(fd, id, -32602, "virtual_pad: a gamepad element name, and no real gamepad connected");
+                fail(fd, id, -32602, "virtual_pad: a gamepad element name, and SDL virtual joysticks available");
                 return;
             }
         }
