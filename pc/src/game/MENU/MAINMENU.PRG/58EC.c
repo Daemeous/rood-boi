@@ -1470,9 +1470,14 @@ static void _renderBackground(int brightness)
 /* ui_text_layout line (pc/src/ui_text.c): each character this printer sets. */
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y,
     int next_x, int advance) __attribute__((weak));
+extern void pc_text_align_hint(int hint) __attribute__((weak));
+/* Each character a row label sets (the list's end rows, MENU9's rows): a row's label always starts 6 pixels from the row's left, so it
+ * says left (ui_text.h PC_TEXT_ALIGN_LEFT) rather than have line layout guess it from the label's gaps to the rectangles about it. */
 static void pc_text_char(
     void* const* commands, int count, int glyph, int x, int y, int advance)
 {
+    if (pc_text_align_hint)
+        pc_text_align_hint(1 /* PC_TEXT_ALIGN_LEFT */);
     if (pc_text_glyph)
         pc_text_glyph(
             commands, count, glyph, x << 16, y << 16, (x + advance) << 16, advance);

@@ -8,6 +8,14 @@ const sprite_item = @import("common").sprite_item;
 const Count = *const fn () callconv(.c) c_int;
 const ViewLayer = *const fn (c_int, c_int) callconv(.c) void;
 const RowEdge = *const fn (c_int, ?*const anyopaque) callconv(.c) c_int;
+const LineAlign = *const fn (c_int) callconv(.c) void;
+
+/// Says to ui_text (ui_text.h pc_text_line_align) how the label being printed is set: PC_TEXT_ALIGN_LEFT (1) while the row prints it (a
+/// row's label always starts 6 pixels, or 22 past its icon, from the row's left), 0 when it is done. Without it, line layout guessed the
+/// alignment from the label's gaps to the rectangles drawn about it, and a label nearly as wide as its row was set centred on some frames.
+fn lineAlign(how: c_int) void {
+    if (psx.weak(LineAlign, "pc_text_line_align")) |set| set(how);
+}
 
 /// orig: vs_battle_renderMenuItem (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Draws a menu item's label, gradient background and sub text into the packet at the scratchpad cursor.
@@ -53,6 +61,7 @@ pub fn renderMenuItem(menuItem: ?*v.vs_battle_menuItem_t) callconv(.c) void {
 
         var ch: c_int = text[0];
         var pText: [*]u8 = text + 1;
+        lineAlign(1); // ui_text.h PC_TEXT_ALIGN_LEFT
         while (ch != 0xFF) {
             if (ch == c.vs_char_spacing) {
                 penX +%= @as(c_int, pText[0]);
@@ -63,6 +72,7 @@ pub fn renderMenuItem(menuItem: ?*v.vs_battle_menuItem_t) callconv(.c) void {
             ch = @as(c_int, pText[0]);
             pText += 1;
         }
+        lineAlign(0);
 
         const topColor: c_int = c.vs_battle_uiGradientStop(psx.conv(c_uint, 8 -% y), psx.conv(c_uint, bgWidth), 128);
         const bottomColor: c_int = c.vs_battle_uiGradientStop(psx.conv(c_uint, y), psx.conv(c_uint, bgWidth), 128);

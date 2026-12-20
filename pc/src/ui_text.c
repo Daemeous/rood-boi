@@ -1939,7 +1939,9 @@ void pc_ui_text_frame(void)
 
 /* The boxes strings are set inside: the bounds of the 2D primitives drawn lately (windows, bars, gradients; gpu_hw.c reports each
  * one, pc_ui_text_box_note), in their drawing area. A string's box is the smallest of them that holds the game's ink of it and
- * the height of its cell. A window is redrawn every frame; one that moved is the new one. They are kept for BOX_AGE recorded frames (pc_ui_text_recording counts the frames that drew something), not
+ * the height of its cell; of boxes as small, the one drawn last (the one on top: a menu row's band, not its shadow, the same size 2
+ * pixels down and right; each box's serial, not the ring slot it fell in, which turns as the ring wraps: a row's label as wide as
+ * its row was set left on its shadow, centred on its band, every so often). A window is redrawn every frame; one that moved is the new one. They are kept for BOX_AGE recorded frames (pc_ui_text_recording counts the frames that drew something), not
  * for a time: a string and its window are of one game frame, however many clock counts a slow frame took between their draws. */
 #define BOX_SLOTS 512
 #define BOX_AGE 3 /* recorded frames: the window's draw, the text's, and the flush of the text after the frame closed */
@@ -1947,7 +1949,7 @@ void pc_ui_text_frame(void)
 #define BOX_MIN_H 10
 static struct {
     int x0, y0, x1, y1, clip[4];
-    unsigned stamp;
+    unsigned stamp, serial; /* (serial: box_next as it was noted) */
 } boxes[BOX_SLOTS];
 static unsigned box_next, box_frame; /* (box_frame: recorded frames closed so far) */
 static pthread_mutex_t box_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1966,7 +1968,8 @@ void pc_ui_text_box_note(const int* clip, int x0, int y0, int x1, int y1)
     if (x1 - x0 < BOX_MIN_W || y1 - y0 < BOX_MIN_H)
         return;
     pthread_mutex_lock(&box_lock);
-    unsigned i = box_next++ % BOX_SLOTS;
+    unsigned i = box_next % BOX_SLOTS;
+    boxes[i].serial = box_next++;
     boxes[i].x0 = x0, boxes[i].y0 = y0, boxes[i].x1 = x1, boxes[i].y1 = y1;
     memcpy(boxes[i].clip, clip, sizeof boxes[i].clip);
     boxes[i].stamp = box_frame + 1; /* (0: never) */
@@ -1977,6 +1980,7 @@ void pc_ui_text_box_note(const int* clip, int x0, int y0, int x1, int y1)
 static int found_box(const int* clip, float x0, float x1, float top, float k, float* box)
 {
     float best = 1e30f;
+    unsigned newest = 0;
     int found = 0;
     pthread_mutex_lock(&box_lock);
     const unsigned now = box_frame + 1;
@@ -1989,9 +1993,9 @@ static int found_box(const int* clip, float x0, float x1, float top, float k, fl
             && boxes[i].y1 >= clip[1] + clip[3] - 1)
             continue; /* (the drawing area itself: a backdrop, no box) */
         float area = (float)(boxes[i].x1 - boxes[i].x0) * (float)(boxes[i].y1 - boxes[i].y0);
-        if (area < best)
-            best = area, found = 1, box[0] = (float)boxes[i].x0, box[1] = (float)boxes[i].y0, box[2] = (float)boxes[i].x1,
-            box[3] = (float)boxes[i].y1;
+        if (area < best || (area == best && (int)(boxes[i].serial - newest) > 0))
+            best = area, newest = boxes[i].serial, found = 1, box[0] = (float)boxes[i].x0, box[1] = (float)boxes[i].y0,
+            box[2] = (float)boxes[i].x1, box[3] = (float)boxes[i].y1;
     }
     pthread_mutex_unlock(&box_lock);
     return found;
