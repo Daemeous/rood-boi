@@ -6044,6 +6044,7 @@ typedef struct {
     pc_ui_record ui[PC_UI_RECORDS];
     struct { int slot; uint32_t version; } art_palette[PC_UI_RECORDS][PC_UI_ART_CELLS]; /* screen art's (tex_palette_now): the CLUTs its cells read when the frame drew them */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
+    int prompts_family; /* the button prompts' family the frame was drawn with (0: the PS1 glyphs; a redraw adds no icons to such a frame) */
     int world; /* the frame drew 3D: a native list or a triangle with a world position (finish_recording; 2D, text and fades are none) */
     uint32_t slots[MATCH_SLOTS]; /* surface -> start of its run in by_surface + 1 */
     int slot_used[MAX_RECORDED_VERTICES / 3], slot_used_count; /* the slots set, in order (the next frame clears those, not the whole table) */
@@ -7791,12 +7792,16 @@ int pc_hw_redraw_now(int area[4])
     pc_ui_text_frame(); /* (the lines report: this picture's own presented text, in the buffer redrawn) */
     int shown_was[2] = { shown_rect[0], shown_rect[1] };
     shown_rect[0] = area[0], shown_rect[1] = area[1]; /* (the buffer redrawn: the displayed one may be the other) */
+    /* A frame drawn with the PS1 glyphs has no icons to change: its text and sprites are looked up again here, and
+     * would take a prompt mode set since as icons. */
+    pc_button_prompts_replay(b->prompts_family != 0);
     replay_ui_composed = compose_frame(&recordings[previous], b, 1.0f);
     int ui_drawn = replay_ui_composed;
     if (!replay_ui_composed) { /* (bands that blend over the finished scene: drawn over it as presenting does) */
         replay_frame(&recordings[previous], b, 1.0f, NULL);
         ui_drawn = redraw_present_ui(b);
     }
+    pc_button_prompts_replay(1);
     shown_rect[0] = shown_was[0], shown_rect[1] = shown_was[1];
     /* Text held back for the window: drawn into the picture (as it would be). With the UI composed from its records that is the composed
      * image's own overlay (the scene's text and the records' glyphs in their order: a damage number's font digits are there alone). */
@@ -8189,6 +8194,7 @@ static void close_frame(unsigned vsync)
         render_frame_end(&packet_stats);
         memset(&packet_stats, 0, sizeof packet_stats);
         finish_recording(now);
+        now->prompts_family = pc_ui_draw_published.prompts.family;
         ++frame_serial;
         previous = newest;
         newest = recording_index;

@@ -476,12 +476,15 @@ static int dpad_lit(int family, const pc_ui_icon* lit[4], unsigned* arms)
     return n;
 }
 
+static int replay_icons = 1;
+void pc_button_prompts_replay(int icons) { replay_icons = icons; }
+
 int pc_button_prompts_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     uint64_t* key)
 {
     prompt_region r;
     int family = pc_button_prompts_family();
-    if (!family || !pc_tex_view_valid(view) || !identify(tpage, clut, u0, v0, u1, v1, &r))
+    if (!family || !replay_icons || !pc_tex_view_valid(view) || !identify(tpage, clut, u0, v0, u1, v1, &r))
         return 0;
     /* An empty cell (the page holds something else now) stays as it is. */
     int box[4];

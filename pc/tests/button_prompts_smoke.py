@@ -412,6 +412,11 @@ def run(work, card, shots):
         # No anti-aliasing: SMAA blends along whole edges, so an icon would
         # change pixels beyond its box; the boxes are checked exactly.
         game.call("graphics", interpolate=False, aa="off", ui_text_overlay="off")
+        # This test compares PS1 glyphs with icons on one recorded frame, and counts atlas lookups: both
+        # need the PS1 glyph text (ui_text original). With ui_text font, the default, all text goes through the
+        # atlas, and the held-back text of a frame keeps the prompts it was recorded with. The font text's
+        # prompts are checked on fresh frames below.
+        game.call("settings", apply="ui_text original")
         if not check(bool(game.state().get("player")), "in the save room"):
             return
         cross_checks(game, work, shots)
@@ -437,6 +442,25 @@ def run(work, card, shots):
         game.press("circle", vsyncs=3, settle=90)
         game.press("circle", vsyncs=3, settle=90)
         compare_modes(game, work, "manual", shots, "sprite", ["circle", "square"])
+        # ui_text font (the default): prompts follow the mode and the device family on frames recorded after
+        # each change (a recorded frame is not drawn again under another mode here: its held-back text keeps its icons).
+        game.call("settings", apply="ui_text font")
+        for mode in EXPECTED:
+            game.call("button_prompts", button_prompts=mode, clear_shown=True)
+            game.run(RECORD_VSYNCS)
+            shown = game.call("button_prompts")["shown"]["sprite"]
+            want = {b: EXPECTED[mode][b] + "_outline" for b in ["circle", "square"]}
+            check(shown == want, f"ui_text font: {mode} shows {shown} (want {want})")
+        game.call("button_prompts", button_prompts="original", clear_shown=True)
+        game.run(RECORD_VSYNCS)
+        check(not game.call("button_prompts")["shown"]["sprite"], "ui_text font: original shows no icon")
+        for device, family in [("xbox", "xbox"), ("keyboard", "keyboard")]:
+            game.call("button_prompts", button_prompts="auto", device=device, clear_shown=True)
+            game.run(RECORD_VSYNCS)
+            info = game.call("button_prompts")
+            check(info["family"] == family and info["shown"]["sprite"].get("circle") == EXPECTED[family]["circle"] + "_outline",
+                  f"ui_text font: auto after the {device} shows the {family} icons ({info['family']}, {info['shown']['sprite']})")
+        game.call("settings", apply="ui_text original")
         # Native menus' images (pc_prompt_glyph): one per button and size,
         # redrawn when the device changes.
         a = game.call("button_prompts", button_prompts="xbox", icon="circle", size=32)

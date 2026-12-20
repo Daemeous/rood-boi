@@ -94,6 +94,8 @@ void pc_button_prompts_cross_override(int arms);
  * family PC_PROMPTS_PLAYSTATION .. PC_PROMPTS_KEYBOARD; variant 3/4/5 for
  * PlayStation generations, 360 for the Xbox 360 (Start / Back glyphs). */
 void pc_button_prompts_device(int family, int variant);
+/* A redraw of a recorded frame (gpu_hw.c): 0 while the frame was drawn with the PS1 glyphs, so none becomes an icon. */
+void pc_button_prompts_replay(int icons);
 /* The family drawn now (0: the original glyphs). */
 int pc_button_prompts_family(void);
 /* Whether any prompt is drawn from the icon fonts now. */
