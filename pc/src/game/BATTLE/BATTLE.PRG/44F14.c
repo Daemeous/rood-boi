@@ -165,9 +165,15 @@ struct objectAnimationState {
     short drx, dry, drz;
     char pad42[0x1A];
     u_char tileX, pad5D, tileZ, pad5F;
-    char pad60[0x10C];
-    u_char material, durability, pad16E, parentObject, frame;
+    char pad60[8];
+    void* model; /* a pointer, so the object info below sits where D_800F45E0_t has it on a 64-bit build too */
+    char modelData[8 * sizeof(D_800F4538_t2)];
+    u_char material, durability, pad16E, parentObject, frame; /* the object info (D_800F45E0_t modelData.object.info) */
 };
+_Static_assert(__builtin_offsetof(struct objectAnimationState, model) == __builtin_offsetof(D_800F45E0_t, model)
+        && __builtin_offsetof(struct objectAnimationState, material) == __builtin_offsetof(D_800F45E0_t, modelData.object.info)
+        && __builtin_offsetof(struct objectAnimationState, frame) == __builtin_offsetof(D_800F45E0_t, modelData.object.info.unk4),
+    "objectAnimationState views D_800F45E0_t");
 int vs_field_canPlaceGimmickAtPoint(int, int, int);
 int vs_field_sampleActorSupportHeight(SVECTOR*, int, int, int);
 void vs_battle_aiAddAiTileOccupant(void*);
@@ -185,12 +191,20 @@ typedef struct {
     short rotationX, rotationY, rotationZ, padding2A;
     short scaleX, scaleY, scaleZ, padding32, padding34;
     short deltaY, padding38, orientation;
-    char padding3C[0xF0];
+    char padding3C[0x2C];
+    void* model; /* a pointer, so the palettes and the object info below sit where D_800F45E0_t has them on a 64-bit build too */
+    char beforePalettes[6 * sizeof(D_800F4538_t2)];
     char savedState[32];
     char state[32];
-    char padding16C[2];
+    char padding16C[2]; /* the object info (D_800F45E0_t modelData.object.info) from here */
     u_char material, padding16F, frame;
 } objectMotionContext;
+_Static_assert(__builtin_offsetof(objectMotionContext, model) == __builtin_offsetof(D_800F45E0_t, model)
+        && __builtin_offsetof(objectMotionContext, savedState) == __builtin_offsetof(D_800F45E0_t, modelData.palette.reference)
+        && __builtin_offsetof(objectMotionContext, state) == __builtin_offsetof(D_800F45E0_t, modelData.palette.current)
+        && __builtin_offsetof(objectMotionContext, material) == __builtin_offsetof(D_800F45E0_t, modelData.object.info.material)
+        && __builtin_offsetof(objectMotionContext, frame) == __builtin_offsetof(D_800F45E0_t, modelData.object.info.unk4),
+    "objectMotionContext views D_800F45E0_t");
 extern u_char vs_field_gimmickSpinHeightSteps[], vs_field_gimmickSpinPitchSteps[], vs_field_gimmickSpinYawSteps[], vs_field_gimmickSpinRollSteps[];
 extern u_char vs_field_gimmickBounceHeightSteps[], vs_field_gimmickTiltDepthSteps[], vs_field_gimmickTiltAngleSteps[], vs_field_gimmickRollHeightSteps[];
 extern u_char vs_field_gimmickRollDisplacementSteps[], vs_field_gimmickRollAngleSteps[], vs_field_gimmickSquashHeightSteps[], vs_field_gimmickSquashScaleX[];

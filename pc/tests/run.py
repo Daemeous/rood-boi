@@ -785,6 +785,10 @@ def suites(args, mode="egl"):
         *([Suite("tex_list_halved_smoke", [PY, str(TESTS / "tex_list_halved_smoke.py"), "--card", str(args.save)], 600,
                  note="a native list that reads the resources has the pages its polygons halve to (tpage - 1) current too, after a rewind (ROOD_TEX_CHECK list audit)")]
           if args.save.exists() and args.renderer == "vulkan" else []),
+        *([Suite("gimmick_fall_heap_smoke", [PY, str(TESTS / "gimmick_fall_heap_smoke.py"), "--card", str(args.save)], 300,
+                 note="internal issue #88: a crate that falls keeps its object id, and the two 9/12 crates sharing a model "
+                      "free it once when the room is left (ROOD_HEAP_CHECK on, heap walked over RPC)")]
+          if args.save.exists() else []),
         *([Suite("port_arena_smoke", [PY, str(TESTS / "port_arena_smoke.py"), "--card", str(args.save)], 300,
                  note="memory lane S6: the port arena is a snapshot range, holds the decoded weapon file's header "
                       "and nothing left over, and a rewind restores it")]

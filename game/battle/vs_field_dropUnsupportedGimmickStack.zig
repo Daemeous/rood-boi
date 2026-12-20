@@ -7,7 +7,9 @@ const c = @import("c_30DB0");
 /// orig: vs_field_dropUnsupportedGimmickStack (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Flags slot `slot`, finds its partner slot and updates the candidates, then clears the objects listed under the slot.
 pub fn vs_field_dropUnsupportedGimmickStack(slot: c_int) callconv(.c) void {
-    const owner: *v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), slot).*.?;
+    // A crate that broke (vs_field_updateGimmickReactionAnimation, mode 0xF8) released its slot but kept its actor: when
+    // that actor is removed (leaving the room) the slot is empty and nothing stands on it. The PS1 read low memory here.
+    const owner: *v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), slot).* orelse return;
     objectInfo(owner).flags.isFalling = true;
     const listSlot: c_int = c.vs_field_findTopGimmickAtTile(@as(c_int, owner.tileX), @as(c_int, owner.tileZ), 0);
     const partner: c_int = c.vs_field_findGimmickBelow(@ptrCast(owner));

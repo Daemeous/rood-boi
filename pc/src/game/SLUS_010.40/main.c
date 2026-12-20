@@ -9275,8 +9275,62 @@ int vs_main_processPadState(void)
     return 1;
 }
 
+/* ROOD_HEAP_CHECK=1 (a developer setting): every free first checks that its block is one the heap handed out and still
+ * holds, and stops the game at the first that is not, naming the block and the code that freed it (pc/tools/where.sh
+ * resolves the address). A block freed twice otherwise goes back on the free list a second time, perhaps after it was
+ * handed out again, and the list breaks far from the cause. */
+extern char* getenv(const char*);
+
+static void heap_check_stop(const char* what, const void* block, const void* caller)
+{
+    char text[160];
+    int n = 0;
+    for (const char* c = what; *c; c++) {
+        text[n++] = *c;
+    }
+    for (int k = 0; k < 2; k++) {
+        const char* label = k == 0 ? " (block 0x" : ", freed from 0x";
+        for (const char* c = label; *c; c++) {
+            text[n++] = *c;
+        }
+        unsigned long long value = (unsigned long long)(__UINTPTR_TYPE__)(k == 0 ? block : caller);
+        for (int shift = 60; shift >= 0; shift -= 4) {
+            text[n++] = "0123456789abcdef"[(value >> shift) & 15];
+        }
+    }
+    text[n++] = ')';
+    text[n] = 0;
+    pc_unimplemented(text);
+}
+
+static void heap_check_free(vs_main_HeapHeader* target, const void* caller)
+{
+    static int enabled __attribute__((section(".data.rood_host"))) = -1;
+    if (enabled < 0) {
+        const char* v = getenv("ROOD_HEAP_CHECK");
+        enabled = v && *v && *v != '0';
+    }
+    if (!enabled) {
+        return;
+    }
+    vs_main_HeapHeader* b = (vs_main_HeapHeader*)ROOD_HEAP_BASE;
+    vs_main_HeapHeader* end = b + ROOD_HEAP_SIZE / VS_HEAP_UNIT;
+    while (b < target && b->blockSz && b + b->blockSz <= end) {
+        b += b->blockSz;
+    }
+    if (b != target) {
+        heap_check_stop("heap check: a free of a block the heap did not hand out", target + 1, caller);
+    }
+    for (vs_main_HeapHeader* f = heapA.next; f != &heapA; f = f->next) {
+        if (f == target) {
+            heap_check_stop("heap check: a free of a block that is already free", target + 1, caller);
+        }
+    }
+}
+
 void vs_main_freeHeapR(void* block)
 {
+    heap_check_free((vs_main_HeapHeader*)block - 1, __builtin_return_address(0));
     vs_main_HeapHeader* var_a1 = heapA.prev;
     vs_main_HeapHeader* target = (vs_main_HeapHeader*)block - 1;
 
@@ -9309,6 +9363,7 @@ void vs_main_freeHeapR(void* block)
 
 void vs_main_freeHeap(void* block)
 {
+    heap_check_free((vs_main_HeapHeader*)block - 1, __builtin_return_address(0));
     vs_main_HeapHeader* var_a1 = heapA.next;
     vs_main_HeapHeader* target = (vs_main_HeapHeader*)block - 1;
 

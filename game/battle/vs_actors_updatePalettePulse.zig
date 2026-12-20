@@ -52,9 +52,11 @@ pub fn vs_actors_updatePalettePulse(actor_in: ?*v.D_800F4538_t, object: [*c]u8, 
     }
     s1.* = psx.conv(u8, value);
 
-    // The actor's colour tables are in basePalette (the second 0x280 bytes in); the object's are at 0x12C and 0x14C.
-    const src: [*]align(1) u16 = if (actor_in) |a| @ptrCast(&a.basePalette) else @ptrCast(@as([*]u8, @ptrCast(base)) + 0x12C);
-    const dst: [*]align(1) u16 = if (actor_in) |a| @ptrCast(@as([*]u8, @ptrCast(&a.basePalette)) + 0x280) else @ptrCast(@as([*]u8, @ptrCast(base)) + 0x14C);
+    // The actor's colour tables are in basePalette (the second 0x280 bytes in); the object's are its palette's
+    // reference and current colours.
+    const obj: *v.D_800F45E0_t = @ptrCast(@alignCast(base));
+    const src: [*]align(1) u16 = if (actor_in) |a| @ptrCast(&a.basePalette) else @ptrCast(&obj.modelData.palette.reference);
+    const dst: [*]align(1) u16 = if (actor_in) |a| @ptrCast(@as([*]u8, @ptrCast(&a.basePalette)) + 0x280) else @ptrCast(&obj.modelData.palette.current);
 
     var i: c_int = 0;
     while (i < count) : (i +%= 1) {

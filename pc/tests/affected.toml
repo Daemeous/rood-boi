@@ -584,6 +584,15 @@ paths = ["pc/src/enemy_spawn.c", "game/battle/vs_actors_spawnRoomEnemy.zig", "ga
          "pc/tests/enemy_spawn_smoke.py"]
 suites = ["enemy_spawn_smoke", "targeting_smoke", "room_browser_smoke"]
 
+# ---- room crates (gimmicks): their fall and break steps, model sharing and release, the free-time heap check ----
+[[rule]]
+paths = ["pc/src/game/BATTLE/BATTLE.PRG/44F14.c", "game/battle/vs_field_updateGimmickMotion.zig",
+         "game/battle/vs_field_updateGimmickReactionAnimation.zig", "game/battle/vs_field_createGimmickInstance.zig",
+         "game/battle/vs_field_releaseGimmickInstance.zig", "game/battle/vs_field_dropUnsupportedGimmickStack.zig",
+         "game/battle/remove_actor_at_index.zig", "game/battle/vs_actors_updatePalettePulse.zig",
+         "game/battle/gimmick_object_info.zig", "pc/src/game/SLUS_010.40/main.c"]
+suites = ["gimmick_fall_heap_smoke"]
+
 # ---- the lint's baseline ----
 [[rule]]
 paths = ["pc/tools/ps1_address_baseline.json"]
