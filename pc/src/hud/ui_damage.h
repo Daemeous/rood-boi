@@ -31,6 +31,16 @@ typedef struct {
     unsigned corner_bgr[4];
 } pc_ui_cell;
 
+/* A cell's colours, all it draws with: a quad's four corners; else its colour, its right edge's and its bottom edge's. */
+static inline void pc_ui_cell_colours(const pc_ui_cell* c, unsigned out[4])
+{
+    if (c->quad) {
+        for (int k = 0; k < 4; ++k)
+            out[k] = c->corner_bgr[k];
+    } else
+        out[0] = c->bgr, out[1] = c->right_bgr, out[2] = c->bottom_bgr, out[3] = 0;
+}
+
 typedef struct {
     int miss, label, lowered, age;
     float x, y;
@@ -162,12 +172,13 @@ typedef struct {
 enum { PC_UI_HUD_CELLS = 40 };
 typedef struct {
     int key, anchor, count, ramp;
+    int pin; /* its textured cells read the CLUTs as they were when the record came (a draw at once: the game uploads a CLUT around it) */
     int window, part; /* a menu window too big for one record (publish_window): its id (0: none) and this record's place in it; the draw walk
                        * deals the window's cells out again across its records in the order it drew them, all at the window's first place */
     float lift[PC_UI_HUD_CELLS][2];
     short clip[PC_UI_HUD_CELLS][2];
     short whole[PC_UI_HUD_CELLS][3];
-    unsigned before[PC_UI_HUD_CELLS][2];
+    unsigned before[PC_UI_HUD_CELLS][4]; /* the cell's colours at the game frame before (pc_ui_cell_colours), drawn on the line to now's with `ramp` */
     unsigned char item[PC_UI_HUD_CELLS];
     unsigned char word[PC_UI_HUD_CELLS]; /* a glyph of a word of the raw printer's small capitals (its run: 1..), which the typography sets as one (gpu_hw.c ui_word) */
     pc_ui_cell cell[PC_UI_HUD_CELLS];

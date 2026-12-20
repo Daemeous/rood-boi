@@ -8,7 +8,8 @@ Scenes (Square opening an item's status view on the Items screen, MENU3): the ca
 (class / affinity / type) and the equipment's stats coming in; on Status (MENU4) the basic stats' block going up and coming down and the limb
 list going out and coming in as R1 moves to the next of the room's actors; Storage's buttons coming in as the container's prompt is answered
 (MENUD); Rename's grid and commands coming in from either side and its character's box going to the next letter (MENU8); the Map's
-controls coming in (MENU5); Data's SAVE header going out and coming in (MENU7's file menu); and
+controls coming in (MENU5); Data's SAVE header going out and coming in, and a save's panel dimming as the cursor leaves it (MENU7's file
+menu: its colour ramp at rest); and
 the battle HUD's gauges going up under Status as a piece's detail comes up."""
 import sys
 
@@ -198,6 +199,21 @@ def file_header_motion(frames, directory):
     return duty(frames, directory, view_box(frames[0], "right", 176, 30, 320, 50), name="file_header", run=1)
 
 
+# ---- Data's list of saves at rest on its last save; Up: the cursor goes to the save above, whose panel lights at once while the panel it leaves dims a level a
+# game frame (MENU7's _drawFileMenuElement: outertextBlendFactor; the panels' gradients and pictures, drawn at once) ----
+def file_up(g):
+    g.call("input", buttons=["up"], vsyncs=3)
+    g.run(60)
+
+
+file_up.setup = file_rest
+
+
+def file_ramp_motion(frames, directory):
+    # (the panels' own pixels, right of the hand's column: the panel left dims over eight game frames, about 38 images at 144 Hz)
+    return duty(frames, directory, view_box(frames[0], "centre", 72, 60, 320, 200), name="file_ramp", run=1)
+
+
 # ---- Data's rows at rest on SAVE; Circle: the list of saves comes up and its SAVE header comes in from the right (MENU7's file menu) ----
 def data_rows(g):
     cp.data_open(g)
@@ -256,6 +272,7 @@ SCENES = {
     "rename_commands": (rename_in, rename_commands_motion),
     "file_header": (file_leave, file_header_motion),
     "file_header_in": (file_enter, file_header_in_motion),
+    "file_ramp": (file_up, file_ramp_motion),
     "rename_box": (rename_right, rename_box_motion),
     "map_controls": (map_enter, map_controls_motion),
     "gauges": (status_detail, gauges_motion),

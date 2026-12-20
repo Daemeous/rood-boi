@@ -851,14 +851,38 @@ static int hud_keep_slot(int kind, const void* key, unsigned serial)
     return free;
 }
 
+/* Whether h's cells are the ones kept for (kind, key) at the game frame before with other colours: their colours then set as h's `before`.
+ * h's cells are kept for the next game frame either way. */
+static int hud_ramp(int kind, const void* key, pc_ui_hud* h)
+{
+    const unsigned serial = pc_frame_serial();
+    const int slot = hud_keep_slot(kind, key, serial);
+    int same = 0, changed = 0;
+    if (slot >= 0 && hud_keep[slot].serial + 1 == serial && hud_keep[slot].count == h->count) {
+        same = 1;
+        for (int i = 0; i < h->count && same; ++i) {
+            const pc_ui_cell *a = &hud_keep[slot].cell[i], *b = &h->cell[i];
+            unsigned now[4];
+            same = a->untextured == b->untextured && a->quad == b->quad && a->u == b->u && a->v == b->v && a->tex_w == b->tex_w
+                && a->tex_h == b->tex_h && a->w == b->w && a->h == b->h;
+            pc_ui_cell_colours(a, h->before[i]);
+            pc_ui_cell_colours(b, now);
+            changed |= memcmp(h->before[i], now, sizeof now) != 0;
+        }
+    }
+    if (slot >= 0) {
+        hud_keep[slot].serial = serial, hud_keep[slot].kind = kind, hud_keep[slot].key = key, hud_keep[slot].count = h->count;
+        memcpy(hud_keep[slot].cell, h->cell, (size_t)h->count * sizeof h->cell[0]);
+    }
+    return same && changed;
+}
+
 /* The record of `ui` (its cells and lifts set by the caller) published over items first .. end, when anything of it moves between the
  * game frames: a lift (within ui_glide_max: a longer move is a jump) or, with `ramp`, a colour the cells had at the frame before. The
  * game's drawing stays the element's otherwise. */
 static int hud_publish(pc_ui_record* ui, const void* key, int first, int end, int ramp)
 {
     pc_ui_hud* h = &ui->hud;
-    const unsigned serial = pc_frame_serial();
-    const int slot = hud_keep_slot(ui->kind, key, serial);
     int moving = 0;
     const float max = pc_ui_glide_max;
     for (int i = 0; i < h->count; ++i) {
@@ -868,22 +892,7 @@ static int hud_publish(pc_ui_record* ui, const void* key, int first, int end, in
         else
             moving |= dx != 0 || dy != 0;
     }
-    h->ramp = 0;
-    if (ramp && slot >= 0 && hud_keep[slot].serial + 1 == serial && hud_keep[slot].count == h->count) {
-        int same = 1, changed = 0;
-        for (int i = 0; i < h->count && same; ++i) {
-            const pc_ui_cell *a = &hud_keep[slot].cell[i], *b = &h->cell[i];
-            same = a->untextured == b->untextured && a->u == b->u && a->v == b->v && a->tex_w == b->tex_w && a->tex_h == b->tex_h
-                && a->w == b->w && a->h == b->h;
-            h->before[i][0] = a->bgr, h->before[i][1] = a->untextured ? a->right_bgr : a->bgr;
-            changed |= h->before[i][0] != b->bgr || (b->untextured && h->before[i][1] != b->right_bgr);
-        }
-        h->ramp = same && changed;
-    }
-    if (slot >= 0) {
-        hud_keep[slot].serial = serial, hud_keep[slot].kind = ui->kind, hud_keep[slot].key = key, hud_keep[slot].count = h->count;
-        memcpy(hud_keep[slot].cell, h->cell, (size_t)h->count * sizeof h->cell[0]);
-    }
+    h->ramp = hud_ramp(ui->kind, key, h) && ramp; /* (kept either way) */
     if (!moving && !h->ramp)
         return 0;
     return pc_frame_ui_add_ordered(ui, first, end);
@@ -987,15 +996,44 @@ void pc_ui_window_moved(const void* key, int first, int end, int dx, int dy)
 
 /* A window drawn at once (DrawPrim's screens, which have no ordering table: the file menu's panels, MENU7's and the title's copy): between
  * pc_ui_window_now_begin and _end, each draw at once (draw_items.c pc_frame_immediate, pc_frame_immediate_run) is taken as cells of the window,
- * left out of the hardware picture (drawn into the game's own, as ever), and published at once in the order the draws came (records of at
- * most PC_UI_HUD_CELLS cells, a new one where the edge the draws hold changes), lifted from where the game had the window the game frame
- * before. A draw whose items are not cells keeps the game's drawing. A window at rest, or just come up, is the game's drawing alone. */
+ * in the order the draws came, and kept for the game frame after (now_keep: each draw's cells, their size, texels and colours). While the
+ * window moves (lifted from where the game had it the game frame before) every draw whose items are cells is left out of the hardware picture
+ * (drawn into the game's own, as ever) and published at once at its place among the draws, in records of at most PC_UI_HUD_CELLS cells (a new
+ * one where the edge the draws hold changes). At rest only a draw whose cells are the frame before's with other colours is (a panel's colour
+ * ramp: the gradient as the panel is chosen or left, the picture's fade): the rest stay the game's drawing. Each published cell's colours run
+ * on the line from the frame before's (h->before, ramp). A textured draw is a record of its own, sent before the game's draw: the CLUT the
+ * game uploads around it (a location's picture) is read as it drew it (gpu_hw.c pins the palette the record found). A window just come up is
+ * the game's drawing alone. */
+enum { NOW_KEEP = 24, NOW_KEEP_DRAWS = 160, NOW_KEEP_CELLS = 320 };
+typedef struct {
+    short u, v, w, h, tex_w, tex_h;
+    unsigned char untextured, quad;
+    unsigned colour[4];
+} now_cell;
+typedef struct {
+    unsigned serial;
+    const void* key;
+    int draws, cells, full; /* full: more draws or cells than are kept (the frame after takes no colours from it) */
+    unsigned short draw_end[NOW_KEEP_DRAWS];
+    now_cell cell[NOW_KEEP_CELLS];
+} now_drawn;
+static now_drawn now_keep[NOW_KEEP] HUD_HOST;
+
 static struct {
-    int open, anchor;
+    int open, moving, anchor, part, was, keep;
+    const void* key;
     float dx, dy;
     unsigned mode;
     pc_ui_record ui;
 } now_window HUD_HOST;
+
+static now_cell now_cell_of(const pc_ui_cell* c)
+{
+    now_cell k = { (short)c->u, (short)c->v, (short)c->w, (short)c->h, (short)c->tex_w, (short)c->tex_h, (unsigned char)c->untextured,
+        (unsigned char)c->quad, { 0 } };
+    pc_ui_cell_colours(c, k.colour);
+    return k;
+}
 
 static void now_window_out(void)
 {
@@ -1005,8 +1043,10 @@ static void now_window_out(void)
     for (int i = 0; i < h->count; ++i)
         h->lift[i][0] = now_window.dx, h->lift[i][1] = now_window.dy;
     h->anchor = now_window.anchor;
+    h->pin = 1;
     hud_glyph_runs(h);
     now_window.ui.kind = PC_UI_WINDOW;
+    now_window.ui.hud.part = now_window.part++;
     pc_frame_ui_now(&now_window.ui);
     memset(&now_window.ui, 0, sizeof now_window.ui);
 }
@@ -1015,14 +1055,29 @@ void pc_ui_window_now_begin(const void* key, int x, int y)
 {
     const int now[2] = { x, y };
     int before[2];
+    const unsigned serial = pc_frame_serial();
     now_window.open = 0;
-    if (!hud_state(PC_UI_WINDOW, key, now, 2, before) || (before[0] == x && before[1] == y) || !hud_publishing())
+    if (!hud_publishing())
         return;
-    const float dx = (float)(before[0] - x), dy = (float)(before[1] - y);
+    const int had = hud_state(PC_UI_WINDOW, key, now, 2, before);
+    float dx = had ? (float)(before[0] - x) : 0, dy = had ? (float)(before[1] - y) : 0;
     if (dx * dx + dy * dy > pc_ui_glide_max * pc_ui_glide_max) /* (a jump) */
-        return;
+        dx = dy = 0;
+    int was = -1, keep = -1;
+    for (int i = 0; i < NOW_KEEP; ++i) { /* (the frame before's draws, and this frame's: drawn again, or a slot not kept for the frame after) */
+        if (now_keep[i].key == key && now_keep[i].serial + 1 == serial && !now_keep[i].full)
+            was = i;
+        if (now_keep[i].key == key && now_keep[i].serial == serial)
+            keep = i;
+    }
+    for (int i = 0; i < NOW_KEEP && keep < 0; ++i)
+        if (i != was && (!now_keep[i].serial || now_keep[i].serial + 1 < serial))
+            keep = i;
+    if (keep >= 0)
+        now_keep[keep].serial = serial, now_keep[keep].key = key, now_keep[keep].draws = now_keep[keep].cells = now_keep[keep].full = 0;
     memset(&now_window.ui, 0, sizeof now_window.ui);
-    now_window.open = 1, now_window.dx = dx, now_window.dy = dy, now_window.mode = 0, now_window.anchor = -1;
+    now_window.open = 1, now_window.moving = dx != 0 || dy != 0, now_window.key = key, now_window.part = 0, now_window.was = was;
+    now_window.keep = keep, now_window.dx = dx, now_window.dy = dy, now_window.mode = 0, now_window.anchor = -1;
 }
 
 /* `run`: the items are drawn as a run (pc_frame_immediate_run: in pc_frame_order's order), else in the order they were made. */
@@ -1042,36 +1097,68 @@ int pc_ui_window_now_items(int first, int end, int run)
         if (it->kind != PC_ITEM_NONE && it->kind != PC_ITEM_MODE_SET && (it->flags & PC_ITEM_AFTER))
             now_window.mode = it->after;
     }
-    if (!made)
-        return 0;
-    const pc_view_geometry edge = pc_frame_immediate_placement().geometry;
-    const int anchor = edge == PC_VIEW_LEFT ? PC_HUD_ANCHOR_LEFT : edge == PC_VIEW_RIGHT ? PC_HUD_ANCHOR_RIGHT : PC_HUD_ANCHOR_CENTRE;
-    pc_ui_hud* h = &now_window.ui.hud;
-    if (h->count && (anchor != now_window.anchor || h->count + piece.count > PC_UI_HUD_CELLS))
-        now_window_out();
-    if (piece.count > PC_UI_HUD_CELLS - h->count)
-        return 0;
-    now_window.anchor = anchor;
     int at[PC_UI_HUD_CELLS];
-    for (int k = 0; k < piece.count; ++k)
+    const int count = made ? piece.count : 0;
+    for (int k = 0; k < count; ++k)
         at[k] = k;
-    if (run) { /* (in the order the run draws them: pc_frame_order's, by depth and the last made first) */
+    if (run && count) { /* (in the order the run draws them: pc_frame_order's, by depth and the last made first) */
         static int order[PC_FRAME_ITEMS] HUD_HOST;
         static unsigned short rank[PC_FRAME_ITEMS] HUD_HOST;
         const int n = pc_frame_order(first, end - first, 0, order, PC_FRAME_ITEMS);
         for (int k = 0; k < n; ++k)
             rank[order[k] - first] = (unsigned short)k;
-        for (int k = 1; k < piece.count; ++k)
+        for (int k = 1; k < count; ++k)
             for (int j = k; j > 0 && rank[piece.item[at[j - 1]]] > rank[piece.item[at[j]]]; --j) {
                 const int t = at[j];
                 at[j] = at[j - 1], at[j - 1] = t;
             }
     }
-    for (int k = 0; k < piece.count; ++k) {
+    /* The draw's cells at the frame before (the same draw of the window, with the same cells): their colours. */
+    unsigned before[PC_UI_HUD_CELLS][4];
+    int changed = 0, textured = 0;
+    const int draw = now_window.keep >= 0 ? now_keep[now_window.keep].draws : -1;
+    const int was = now_window.was;
+    const int from = was >= 0 && draw >= 0 && draw < now_keep[was].draws ? (draw ? now_keep[was].draw_end[draw - 1] : 0) : -1;
+    const int same = from >= 0 && now_keep[was].draw_end[draw] - from == count;
+    for (int k = 0; k < count; ++k) {
+        const pc_ui_cell* c = &piece.cell[at[k]];
+        const now_cell now = now_cell_of(c);
+        const now_cell* then = same ? &now_keep[was].cell[from + k] : NULL;
+        const int match = then && then->u == now.u && then->v == now.v && then->w == now.w && then->h == now.h && then->tex_w == now.tex_w
+            && then->tex_h == now.tex_h && then->untextured == now.untextured && then->quad == now.quad;
+        memcpy(before[k], match ? then->colour : now.colour, sizeof before[k]);
+        changed |= match && memcmp(then->colour, now.colour, sizeof now.colour) != 0;
+        textured |= !c->untextured && !c->glyph && !piece.word[at[k]];
+    }
+    if (now_window.keep >= 0) { /* (kept for the frame after) */
+        now_drawn* k = &now_keep[now_window.keep];
+        if (k->draws >= NOW_KEEP_DRAWS || k->cells + count > NOW_KEEP_CELLS)
+            k->full = 1;
+        else {
+            for (int i = 0; i < count; ++i)
+                k->cell[k->cells++] = now_cell_of(&piece.cell[at[i]]);
+            k->draw_end[k->draws++] = (unsigned short)k->cells;
+        }
+    }
+    pc_ui_hud* h = &now_window.ui.hud;
+    if (!count || !(now_window.moving || changed)) { /* (the game's drawing: what was taken before it goes out first, in the order drawn) */
+        now_window_out();
+        return 0;
+    }
+    const pc_view_geometry edge = pc_frame_immediate_placement().geometry;
+    const int anchor = edge == PC_VIEW_LEFT ? PC_HUD_ANCHOR_LEFT : edge == PC_VIEW_RIGHT ? PC_HUD_ANCHOR_RIGHT : PC_HUD_ANCHOR_CENTRE;
+    if (h->count && (anchor != now_window.anchor || h->count + count > PC_UI_HUD_CELLS || textured))
+        now_window_out();
+    now_window.anchor = anchor;
+    for (int k = 0; k < count; ++k) {
         const int i = at[k];
         h->cell[h->count] = piece.cell[i], h->word[h->count] = piece.word[i], h->item[h->count] = piece.item[i];
+        memcpy(h->before[h->count], before[k], sizeof before[k]);
         ++h->count;
     }
+    h->ramp |= changed;
+    if (textured) /* (now, before the game's draw: the CLUT as it draws with it) */
+        now_window_out();
     for (int i = first; i < end; ++i)
         pc_frame_item(i)->flags |= PC_ITEM_HW_HIDDEN;
     return 1;

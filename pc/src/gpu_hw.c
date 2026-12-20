@@ -6002,6 +6002,7 @@ typedef struct {
     size_t image_page_count, image_page_capacity;
     int image_x, image_y, image_row;
 } recorded_image_store;
+typedef struct { int slot; uint32_t version; } hud_cell_palette; /* a palette slot (+ 1) and its version (tex_palette_now) */
 typedef struct {
     hw_vertex vertices[MAX_RECORDED_VERTICES];
     recorded_triangle triangles[MAX_RECORDED_VERTICES / 3];
@@ -6043,6 +6044,7 @@ typedef struct {
     int ui_count;
     pc_ui_record ui[PC_UI_RECORDS];
     struct { int slot; uint32_t version; } art_palette[PC_UI_RECORDS][PC_UI_ART_CELLS]; /* screen art's (tex_palette_now): the CLUTs its cells read when the frame drew them */
+    hud_cell_palette hud_palette[PC_UI_RECORDS][PC_UI_HUD_CELLS]; /* a pinned pc_ui_hud's (hud.pin): the CLUTs its textured cells read when the record came */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
     int prompts_family; /* the button prompts' family the frame was drawn with (0: the PS1 glyphs; a redraw adds no icons to such a frame) */
     int world; /* the frame drew 3D: a native list or a triangle with a world position (finish_recording; 2D, text and fades are none) */
@@ -6506,6 +6508,10 @@ void pc_hw_frame_ui(const pc_ui_record* ui, int count)
         for (int c = 0; ui[i].kind == PC_UI_SCREEN_ART && c < ui[i].art.count; ++c)
             rec->art_palette[rec->ui_count + i][c].slot = tex_palette_now(ui[i].art.cell[c].tpage, ui[i].art.cell[c].clut,
                 &rec->art_palette[rec->ui_count + i][c].version);
+    for (int i = 0; i < count; ++i)
+        for (int c = 0; pc_ui_record_hud(ui[i].kind) && ui[i].hud.pin && c < ui[i].hud.count; ++c)
+            rec->hud_palette[rec->ui_count + i][c].slot = ui[i].hud.cell[c].untextured || ui[i].hud.cell[c].glyph ? 0
+                : tex_palette_now(ui[i].hud.cell[c].tpage, ui[i].hud.cell[c].clut, &rec->hud_palette[rec->ui_count + i][c].version);
     rec->ui_count += count;
     for (int i = 0; i < count; ++i) {
         if (ui[i].kind != PC_UI_SCREEN_FADE)
@@ -8912,10 +8918,15 @@ static int hud_cell_at(const pc_ui_hud* h, int i, float time, float rest, float 
         } else
             cell.x += dx;
         cell.y += dy;
-        if (h->ramp) {
-            cell.bgr = menu_band_colour(h->before[i][0], cell.bgr, time);
-            if (cell.untextured)
+        if (h->ramp) { /* (each of its colours on the line from the frame before's) */
+            if (cell.quad)
+                for (int k = 0; k < 4; ++k)
+                    cell.corner_bgr[k] = menu_band_colour(h->before[i][k], cell.corner_bgr[k], time);
+            else {
+                cell.bgr = menu_band_colour(h->before[i][0], cell.bgr, time);
                 cell.right_bgr = menu_band_colour(h->before[i][1], cell.right_bgr, time);
+                cell.bottom_bgr = menu_band_colour(h->before[i][2], cell.bottom_bgr, time);
+            }
         }
     }
     cell.x = origin + (cell.x - origin) * scale;
@@ -8930,7 +8941,21 @@ static int hud_cell_at(const pc_ui_hud* h, int i, float time, float rest, float 
  * the game frame before on the straight line to its place (`lift`), its colours on the line from the frame before's (`before`, a tint ramp); a cut
  * cell's whole sprite moves under its window's columns, whole texel columns shown. A word of the raw printer is set by the typography where its
  * first glyph comes in the drawing (ui_word), moved with its cells. */
-static void draw_hud_cells(const pc_ui_hud* h, float time, int narrowing)
+/* A cell of a pinned record (pc_ui_hud pin) drawn with the CLUT it read when the record came (`palette`), else as the CLUT is now. */
+static void hud_ui_cell(const pc_ui_cell* cell, const hud_cell_palette* palette)
+{
+    if (!palette || !palette->slot) {
+        ui_cell(cell);
+        return;
+    }
+    tex_pin_palette(cell->tpage, cell->clut, palette->slot, palette->version);
+    ui_cell(cell);
+    flush();
+    tex_pin_palette(0, 0, 0, 0);
+    tex_restore();
+}
+
+static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes, float time, int narrowing)
 {
     const float scale = pc_view_k(narrowing), origin = ui_anchor_origin(h->anchor), rest = time < 1 ? 1 - time : 0;
     unsigned char done[PC_UI_HUD_CELLS] = { 0 };
@@ -8982,7 +9007,7 @@ static void draw_hud_cells(const pc_ui_hud* h, float time, int narrowing)
         if (!hud_cell_at(h, i, time, rest, scale, origin, &cell))
             continue;
         primitive_opacity = cell.opacity ? cell.opacity : 256;
-        ui_cell(&cell);
+        hud_ui_cell(&cell, h->pin && palettes ? &palettes[i] : NULL);
     }
     primitive_opacity = 256;
     for (int a = 0, b = glyphs - 1; a < b; ++a, --b) { /* (in the game's own piece order, the last glyph made first, as its packets run) */
@@ -9568,7 +9593,7 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
             continue;
         }
         if (pc_ui_record_hud(item->kind)) {
-            draw_hud_cells(&item->hud, ordered_time, shown->narrowing);
+            draw_hud_cells(&item->hud, shown->hud_palette[i], ordered_time, shown->narrowing);
             continue;
         }
         if (item->kind == PC_UI_LEADER_KIND) {

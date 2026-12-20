@@ -1148,7 +1148,7 @@ static void _pcFileElement(fileMenuElements_t* element)
         memcpy(record.cluts, _mcData->locationCluts, sizeof record.cluts);
     }
     _pcScreen(1);
-    pc_ui_window_now_begin(element, element->x, element->y); /* (a panel sliding: drawn at each image) */
+    pc_ui_window_now_begin(element, element->x, element->y); /* (a panel sliding, or its colours stepping: drawn at each image) */
     pc_classic_immediate_begin(PC_CLASSIC_SITE_FILE_ELEMENT);
     PC_MENU_VIEW_NOW(layer, _drawFileMenuElement(element));
     record.x = element->x;

@@ -979,8 +979,14 @@ suites = ["emote_edge_smoke"]
 [[rule]]
 paths = ["pc/src/hud/ui_damage.*", "pc/src/hud/hud_bridge.c", "pc/src/draw_items.c", "pc/src/gpu_hw.c", "pc/src/gpu_attr.h",
          "pc/plugins/rood.classic/main.lua", "pc/tests/window_present_smoke.py", "pc/tests/hud_marker_present_smoke.py",
-         "pc/src/game/MENU/MENU4.PRG/120.c", "pc/src/game/MENU/MENU8.PRG/21A0.c"]
+         "pc/src/game/MENU/MENU4.PRG/120.c", "pc/src/game/MENU/MENU8.PRG/21A0.c", "pc/src/game/MENU/MENU7.PRG/260.c",
+         "pc/src/game/TITLE/TITLE.PRG/22C.c"]
 suites = ["window_present_smoke"]
+
+[[rule]]  # the Status menu's model and limb leader lines at the display rate
+paths = ["pc/src/draw_items.*", "pc/src/gpu_hw.c", "pc/src/gpu_attr.h", "pc/src/boot_runtime.c", "pc/src/actor_native.c",
+         "pc/src/game/MENU/MENU4.PRG/120.c", "pc/tests/status_present_smoke.py"]
+suites = ["status_present_smoke"]
 
 
 [[rule]]

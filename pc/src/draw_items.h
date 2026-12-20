@@ -465,7 +465,8 @@ void pc_ui_window_moved(const void* key, int first, int end, int dx, int dy);
  * (a window just come up is drawn where it is). */
 void pc_ui_window_at(const void* key, int first, int end, int x, int y);
 /* A window drawn at once (no ordering table: the file menu's panels): the draws at once between _begin and _end are the window, at (x, y) this
- * game frame; the place at the game frame before is kept by `key` (hud_bridge.c). */
+ * game frame; the place at the game frame before is kept by `key`, and each draw's colours: a draw whose colours change runs from the frame
+ * before's at each image (hud_bridge.c). */
 void pc_ui_window_now_begin(const void* key, int x, int y);
 void pc_ui_window_now_end(void);
 void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot);
