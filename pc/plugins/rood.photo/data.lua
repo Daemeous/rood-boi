@@ -122,6 +122,9 @@ M.focus = {
   { label = "Screen centre", value = "centre" }, { label = "Cursor", value = "cursor" },
   { label = "Manual", value = "manual" },
 }
+-- Focus on: where on a character (Ashley, the camera subject) the focus sits (post dof_focus_on).
+M.focus_parts = { { label = "Head", value = "head" }, { label = "Chest", value = "chest" },
+                  { label = "Centre", value = "centre" } }
 M.dof_models = { { label = "Physical", value = "physical" }, { label = "Artistic", value = "artistic" } }
 M.bokeh_edges = { { label = "Soft", value = "soft" }, { label = "Even", value = "even" }, { label = "Rim", value = "rim" } }
 M.camera_modes = { { label = "Orbit", value = "orbit" }, { label = "Free", value = "free" } }
@@ -167,6 +170,10 @@ M.tabs = {
     { id = "focus", label = "Focus", kind = "choice", post = "dof_focus", choices = "focus", needs = { "dof", true } },
     { id = "focus_distance", label = "Focus distance", kind = "slider", post = "dof_focus_depth", min = 64, max = 8000,
       step = 32, show = "metres", needs = { "focus", "manual" } },
+    { id = "focus_on", label = "Focus on", kind = "choice", post = "dof_focus_on", choices = "focus_parts",
+      needs = { "dof", true } },
+    { id = "focus_body", label = "Body in focus", kind = "slider", post = "dof_focus_body", min = 0, max = 1,
+      step = 0.05, show = "percent", needs = { "dof", true } },
     { id = "model", label = "Model", kind = "choice", post = "dof_model", choices = "dof_models", needs = { "dof", true } },
     { id = "fstop", label = "Aperture", kind = "slider", post = "dof_fstop", stops = "apertures", fmt = "f/%.1f",
       needs = { "model", "physical" } },

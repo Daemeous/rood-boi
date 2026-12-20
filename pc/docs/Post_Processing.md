@@ -139,12 +139,34 @@ turn them on (the hook for authored cutscene depth of field, below).
 
 When on: the default focus, "Camera subject", follows whom the game's
 camera frames (below): Ashley in the field, where it is exactly "On Ashley"
-(his tracked position, his chest's view depth). Neither uses the depth under
+(his head by default: "Focus on", below). Neither uses the depth under
 a screen point, so a wall in front does not steal the focus; the focus eases
 over `dof_focus_speed` seconds of game time, holds while he is briefly
 missing, and snaps on a camera cut or a room change. In front of the focus the blur is `dof_near_blur` of the maximum
 (0.5): walls and props between the camera and Ashley become a soft veil
 rather than a smear (0: no foreground layer at all).
+
+**Focus on** (`dof_focus_on`): where on a character (On Ashley, and the
+camera subject when it is an actor) the focus sits: `head` (the default),
+`chest` or `centre`. The head is the middle of the character's skeleton's head
+bones as last drawn (actor_native.c, `pc_dev_actor_body`: the bones whose
+vertices' middles stand within 30 units of the highest, chosen when the
+skeleton first shows, as the eye view does); `centre` is the tracked position
+96 units up from the feet (the focus before, about the middle of Ashley's
+180); `chest` is halfway between the two. A character whose skeleton has not
+been drawn lately falls back to its centre. With the focus at his centre a
+close, high camera (his head much nearer than his middle) left his face soft;
+on his head it is sharp.
+
+**Body in focus** (`dof_focus_body`, 1): how much of the character's own depth
+the in-focus zone holds around the focus point: 1 spans every bone's depth
+(his head to his feet, as drawn), so the zone is a range (`focus_sz` its
+near edge, `focus_far` its far edge, as "actor and target" below) and he is
+never sharp at the head and soft at the waist; 0 is the single plane at the
+point. In the game's usual long view his body spans a few percent of his
+depth, so this moves the background's blur back by that much and changes
+little else. The RPC `post` reply's `ashley` gives his head, chest and centre
+depths, his zone (`near`, `far`) and whether his skeleton is known.
 
 ## The physical camera
 
@@ -172,7 +194,7 @@ present shader's formula (radius = `dof_radius` x clamp(`aperture` x
 (1 - focus / z), -1, 1); the camera subject "actor and target" widens the focus to a range, below)): the CPU folds the lens into those two numbers.
 
 Focus (`dof_focus`): **Camera subject** (`subject`, the default; next
-section), **On Ashley** (his tracked position), **Screen
+section), **On Ashley** (him: where on him is Focus on), **Screen
 centre** and **Cursor** (the mouse over the picture; RPC `post`
 `focus_point` [u, v] sets a point instead), **Manual** (`dof_focus_depth`,
 GTE SZ). Centre and cursor read the depth there on the GPU: the focus probe
@@ -197,8 +219,8 @@ game's state every present and never written (`scene_submit.inc`
   point), and holds through the cast (5, 6), the release and hits (7), chain
   steps (8) and the end (9, 10); mode 11 is the camera's return to Ashley.
   That look-at is between two actors, nobody's: the subject is the performer
-  (the caster; Ashley for his own attacks, chains and spells), at its chest
-  (its feet 96 units up, as Ashley's), or both: the default rule is
+  (the caster; Ashley for his own attacks, chains and spells), at the point
+  Focus on picks (its head by default) with its body's zone, or both: the default rule is
   `actor_target`, "the actor and its targets" (below). An enemy's plain
   attack goes through mode 4 too, so the attacker is the subject from its
   wind-up.
@@ -217,7 +239,7 @@ The rules are post fields (any layer sets them: presets, rooms, the user's
 | --- | --- | --- |
 | `dof_subject_others` | `actor_target` | an enemy's (any other actor's) action: `actor` (the caster), `target` (its target), `look_at` (the game camera's look-at point), `ashley`, `actor_target` (the caster and its targets together) |
 | `dof_subject_ashley` | `actor_target` | Ashley's action: the same choices (`actor` is Ashley) |
-| `dof_subject_range_margin` | 0.08 | `actor_target`: the zone reaches this share of the nearest depth in front and of the farthest behind, so a whole body is sharp, not its chest plane |
+| `dof_subject_range_margin` | 0.08 | `actor_target`: the zone reaches this share of the nearest depth in front and of the farthest behind |
 | `dof_subject_range_max` | 0 | `actor_target`: the deepest the zone may get (view depth units; 0 no cap); past it the zone keeps the actor and reaches toward the targets only that far |
 | `dof_subject_keep_ashley` | 0 | an enemy's action aimed at Ashley keeps the focus on him |
 | `dof_subject_targeting` | `target` | while targeting: `target`, `ashley` |
@@ -227,7 +249,7 @@ The rules are post fields (any layer sets them: presets, rooms, the user's
 **Actor and target.** `actor_target` (the default for both rules, so an
 attack keeps the attacker and everyone it hits sharp, not only the attacker)
 makes the in-focus zone a range, not a plane: from the nearest to the
-farthest of the performer's chest depth and its targets' (every actor the
+farthest of the performer's zone (its focus point and its body, Focus on) and its targets' (every actor the
 action targets, `pc_battle_action_targets`; an area or point target has no
 actor and is left out; none left: the performer alone), widened by the
 margin and held to the cap. The present shaders take the range as `focus_sz`

@@ -41,7 +41,7 @@ t.case("the tabs: unique row ids, the post keys exist, sliders inside their fiel
   for _, row in pairs(ids) do
     if row.needs then t.ok(ids[row.needs[1]], row.id .. " needs " .. row.needs[1]) end
   end
-  for _, id in ipairs { "fov", "roll", "dof", "focus", "fstop", "blades", "vignette", "grain", "aberration", "bloom",
+  for _, id in ipairs { "fov", "roll", "dof", "focus", "focus_on", "focus_body", "fstop", "blades", "vignette", "grain", "aberration", "bloom",
                         "sharpen", "tilt_shift", "exposure", "contrast", "saturation", "temperature", "tint",
                         "filter", "format", "guides" } do
     t.ok(ids[id], "has a row " .. id)
@@ -61,6 +61,9 @@ t.case("the choices: formats, filters' grades, f-stops, focus modes", function()
   local focus = {}
   for _, c in ipairs(fields.dof_focus.choices) do focus[c] = true end
   for _, c in ipairs(M.focus) do t.ok(focus[c.value], c.value) end
+  local parts = {}
+  for _, c in ipairs(fields.dof_focus_on.choices) do parts[c] = true end
+  for _, c in ipairs(M.focus_parts) do t.ok(parts[c.value], c.value) end
   local edges = {}
   for _, c in ipairs(fields.bokeh_edge.choices) do edges[c] = true end
   for _, c in ipairs(M.bokeh_edges) do t.ok(edges[c.value], c.value) end

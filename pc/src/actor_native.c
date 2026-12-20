@@ -49,6 +49,7 @@
 #include "photo_projection.h"
 #include "photo_view.h"
 #include "photo_actor_pose.h"
+#include "dev_state.h"
 extern float pc_gte_view_ofx(void);
 extern int pc_hw_active;
 extern void render_count_object_mesh_built(void);
@@ -1201,6 +1202,93 @@ void pc_photo_actor_rejected_colored(int overrides, const void* object, const vo
     pc_photo_actor_rejected(overrides ? PHOTO_ACTOR_COLORED_OVERRIDES : PHOTO_ACTOR_COLORED, object, model, color, texture);
 }
 
+/* ---- each actor's body as last drawn (dev_state.h pc_dev_actor_body: the depth of field's focus on a character) ---- */
+#define BODY_SLOTS 17
+typedef struct {
+    const void* model; /* the skeleton its head was chosen on */
+    int bones, points;
+    unsigned long long head_mask;
+    uint32_t serial; /* render_frame_serial of the draw */
+    float head[3], point[PC_DEV_BODY_POINTS][3];
+} body_record;
+static body_record bodies[BODY_SLOTS];
+static uint32_t body_latest;
+static volatile int body_writing; /* odd while a record is written (the present may read from another thread) */
+
+static void body_note(int slot, const void* model, const model_mesh* c, const render_transform* palette, uint32_t serial)
+{
+    struct pc_dev_actor actors[BODY_SLOTS];
+    int n = pc_dev_actors ? pc_dev_actors(actors, BODY_SLOTS) : 0;
+    const float* feet = NULL;
+    for (int i = 0; i < n; i++)
+        if (actors[i].slot == slot)
+            feet = actors[i].pos;
+    if (!feet || c->bones < 2)
+        return;
+    int count = c->bones < PC_DEV_BODY_POINTS ? c->bones : PC_DEV_BODY_POINTS;
+    float mid[PC_DEV_BODY_POINTS][3];
+    int top = -1;
+    for (int b = 0; b < count; b++) {
+        for (int k = 0; k < 3; k++)
+            mid[b][k] = !c->has[b] ? NAN
+                : palette[b].rotation[k][0] * c->centre[b][0] + palette[b].rotation[k][1] * c->centre[b][1]
+                    + palette[b].rotation[k][2] * c->centre[b][2] + palette[b].translation[k] - feet[k];
+        if (c->has[b] && (top < 0 || mid[b][1] < mid[top][1]))
+            top = b;
+    }
+    if (top < 0)
+        return;
+    __atomic_add_fetch(&body_writing, 1, __ATOMIC_ACQ_REL);
+    body_record* r = &bodies[slot];
+    if (r->model != model || r->bones != count || !r->head_mask) {
+        r->head_mask = 0;
+        for (int b = 0; b < count; b++)
+            if (c->has[b] && mid[b][1] <= mid[top][1] + PC_DEV_BODY_HEAD)
+                r->head_mask |= 1ull << b;
+        r->model = model, r->bones = count;
+    }
+    float head[3] = { 0, 0, 0 };
+    int in_head = 0;
+    r->points = 0;
+    for (int b = 0; b < count; b++) {
+        if (!c->has[b])
+            continue;
+        memcpy(r->point[r->points++], mid[b], sizeof mid[b]);
+        if (r->head_mask >> b & 1) {
+            for (int k = 0; k < 3; k++)
+                head[k] += mid[b][k];
+            in_head++;
+        }
+    }
+    for (int k = 0; k < 3; k++)
+        r->head[k] = in_head ? head[k] / (float)in_head : mid[top][k];
+    r->serial = serial;
+    body_latest = serial;
+    __atomic_add_fetch(&body_writing, 1, __ATOMIC_ACQ_REL);
+}
+
+int pc_dev_actor_body(int slot, struct pc_dev_body* out)
+{
+    if (slot < 0 || slot >= BODY_SLOTS)
+        return 0;
+    for (int tries = 0; tries < 4; tries++) {
+        int before = __atomic_load_n(&body_writing, __ATOMIC_ACQUIRE);
+        if (before & 1)
+            continue;
+        const body_record* r = &bodies[slot];
+        /* drawn lately: within a few frames of the newest body drawn (a held photo keeps them all) */
+        int ok = r->points > 0 && (uint32_t)(body_latest - r->serial) <= 4;
+        if (ok) {
+            out->points = r->points;
+            memcpy(out->head, r->head, sizeof out->head);
+            memcpy(out->point, r->point, (size_t)r->points * sizeof out->point[0]);
+        }
+        if (__atomic_load_n(&body_writing, __ATOMIC_ACQUIRE) == before)
+            return ok;
+    }
+    return 0;
+}
+
 static uint32_t submit(int kind, const void* object, const void* model, unsigned color, unsigned texture,
     const unsigned* xy, const unsigned* depths, const unsigned* ot)
 {
@@ -1261,6 +1349,12 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
         world_transform(&draw_matrices[b], &palette[b]);
     float_bone_chain(object, model, c->bones, palette);
     weapon_fraction(object, c->bones, palette);
+    /* Each actor's body as drawn (before a hidden head collapses): the depth of field's focus on a character. */
+    if (pc_dev_actor_body_of) {
+        int slot = pc_dev_actor_body_of(object);
+        if (slot >= 0 && slot < BODY_SLOTS)
+            body_note(slot, model, c, palette, serial);
+    }
     /* The eye view (camera_stick.c): the middle of each of Ashley's body's bones' vertices each game frame (his head's
      * place; a bone with none: NAN), and his head hidden from the view drawn while it is (collapsed to its joint). */
     if (pc_camera_eye_pose && pc_dev_actor_of && c->bones >= 8 && pc_dev_actor_of(object) == 0) {

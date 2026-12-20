@@ -1640,6 +1640,10 @@ def suites(args, mode="egl"):
               note="depth of field on the camera subject (the default): Ashley in the field (as On Ashley), an "
                    "enemy's caster from its wind-up (eased, sharper than on Ashley), Ashley after; a rule as data; "
                    "the targeted actor"),
+        Suite("dof_face_smoke", [PY, str(TESTS / "dof_face_smoke.py"), "--card", str(args.save)], 300,
+              note="depth of field on a character's face: a close high view of Ashley focuses on his head (his "
+                   "skeleton's, not his centre), the in-focus zone holds his whole body, Focus on / Body in focus "
+                   "are data"),
         Suite("dof_range_smoke", [PY, str(TESTS / "dof_range_smoke.py"), "--card", str(args.save)], 300,
               note="depth of field on actor and target (the default): an enemy's cast reports both actors and a depth "
                    "range holding both, both sharp in the picture (the target soft on the actor alone), near = far "
@@ -1748,7 +1752,7 @@ CHECKPOINT_SUITES = {
     "void_fog_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
-    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "wall_pieces_smoke",
+    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "wall_pieces_smoke",
     "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "list_paging_smoke", "ui_workshop_smoke", "player_state_smoke", "crafting_smoke", "crafting_screens_smoke", "window_mode_smoke",
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "hud_marker_present_smoke", "emote_edge_smoke", "fade_hud_smoke", "window_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",

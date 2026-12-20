@@ -57,7 +57,9 @@ CHEST = 96  # the subject's point above its feet (post_profile.cpp ashley_depth,
 # 10% depth difference between the caster and Ashley.
 # (the rules on "the actor": this smoke is the single plane; dof_range_smoke is the actor-and-target zone)
 LENS = {"dof": True, "dof_model": "physical", "dof_fstop": 1.2, "dof_focal_length": 300, "dof_max_blur": 24,
-        "dof_near_blur": 1, "dof_subject_others": "actor", "dof_subject_ashley": "actor"}
+        "dof_near_blur": 1, "dof_subject_others": "actor", "dof_subject_ashley": "actor",
+        # the subject's rules measured at its tracked centre, one plane (dof_face_smoke: the head and the body's zone)
+        "dof_focus_on": "centre", "dof_focus_body": 0}
 failures = []
 
 

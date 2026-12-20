@@ -456,12 +456,12 @@ def run(out, card):
             g.wait_presents(3)
             check(value("rood.post.get('dof_focus_depth')") == depth0 and value("M.dimmed(M.find('focus_distance'))"),
                   "Lens > Focus distance: dimmed unless the focus is manual (left / right do nothing)")
-        goto_row(4)
+        goto_row(6)  # (past Focus on and Body in focus)
         if value("rood.post.get('dof_model')") != "physical":
             press("right")
             until("Lens > Model: physical", lambda: value("rood.post.get('dof_model')") == "physical")
         check(value("M.dimmed(M.find('aperture'))") is True, "Blur amount (the artistic model's) dimmed")
-        goto_row(5)
+        goto_row(7)
         stop0 = value("rood.post.get('dof_fstop')")
         press("right")
         until("Lens > Aperture: the next f-stop",

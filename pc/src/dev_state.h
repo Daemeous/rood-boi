@@ -23,6 +23,19 @@ struct pc_dev_actor {
     int weapon_drawn; /* battle mode (its weaponDrawn; Ashley's is the player's) */
 };
 int pc_dev_actors(struct pc_dev_actor* out, int max) __attribute__((weak));
+/* An actor's body as it was last drawn (actor_native.c), for the depth of field's focus on a character
+ * (post_profile.cpp): the middle of each of its skeleton's bones' vertices, and its head (the middle of the bones
+ * whose middles stand within PC_DEV_BODY_HEAD of the highest, chosen when its skeleton first shows, so a raised arm
+ * mid-swing never becomes its head), each as an offset from its feet (pc_dev_actors pos; world units, y down).
+ * Returns 0 when the slot's body has not been drawn lately. */
+#define PC_DEV_BODY_POINTS 64
+#define PC_DEV_BODY_HEAD 30.0f /* (the eye view's head_depth default: camera_stick.c) */
+struct pc_dev_body {
+    int points;
+    float head[3];
+    float point[PC_DEV_BODY_POINTS][3];
+};
+int pc_dev_actor_body(int slot, struct pc_dev_body* out) __attribute__((weak));
 /* The battle action running now (one at a time, any actor; scene_submit.inc
  * pc_battle_action): returns 0 when none. */
 struct pc_dev_action {

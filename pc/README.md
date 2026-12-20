@@ -1083,6 +1083,11 @@ to a new subject over `dof_subject_speed` seconds (0.4), and falls back to
 Ashley whenever the subject is unknown. RPC `post` reports it: `subject`
 {`kind`, `why`, `actor`, `depth` (GTE SZ), `fallback`, `pulling`, `state`,
 `mode`, `performer`, `action_target`}, `focus` the focal depth used.
+On a character the focus sits on its head (`post_dof_focus_on`: `head`,
+`chest`, `centre`; the head from its skeleton as drawn) and the in-focus zone
+holds its whole body (`post_dof_focus_body`, 1; 0 a single plane), so a close
+high camera keeps Ashley's face sharp; `post` `ashley` reports his head,
+chest and centre depths and his zone.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
