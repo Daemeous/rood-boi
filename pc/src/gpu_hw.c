@@ -1254,9 +1254,14 @@ static GLuint ui_pass_fbo;
 static struct {
     unsigned frame, sequence;
     int rect[4], valid, overlay;
+    int replayed; /* its scene is the replay target's (present_ui drew the frame again under its records) */
     GLuint source;
     float time, figure_fade, fade_time; /* (the fade the model figure was drawn at: a present at another level redraws; the image's moment for a published fade layer) */
 } ui_image;
+/* The scene of the image presented is the replay target's: an in-between, or a game frame present_ui drew again with its UI records among the
+ * draws. The lighting's inputs (GI, probes, fog) are read from that target's G-buffer, which is the picture's own (a talk bubble composed among
+ * the draws covers the room there; the live target has no bubble). */
+static int scene_replayed;
 
 static void make_ui_target(void)
 {
@@ -8280,7 +8285,7 @@ static GLuint hw_target(void)
     flush();
     ms_end(); /* MSAA: the frame complete in the target */
     pc_ui_upscale_frame(pc_hw_scale); /* a presented image: the 2D cache's clock (and its atlas) */
-    presenting_replay = 0, pc_ui_text_between = 0;
+    presenting_replay = 0, pc_ui_text_between = 0, scene_replayed = 0;
     memcpy(shown_rect, display_rect, sizeof shown_rect);
     unsigned vsync = PH_VSYNC();
     close_frame(vsync);
@@ -9819,6 +9824,7 @@ static GLuint present_ui(GLuint source)
         && ui_image.figure_fade == figure_fade_of(shown) && ui_image.fade_time == image_fade_time
         && !memcmp(ui_image.rect, shown_rect, sizeof shown_rect)) {
         ui_overlay_selected = 1;
+        scene_replayed = ui_image.replayed;
         return colour;
     }
 
@@ -9874,8 +9880,10 @@ static GLuint present_ui(GLuint source)
         swap_ui_overlay();
     }
     ui_overlay_selected = 1;
+    scene_replayed = scene == replay.color;
 
     ui_image.valid = 1;
+    ui_image.replayed = scene_replayed;
     ui_image.frame = frame_serial, ui_image.sequence = shown->seq, ui_image.source = source;
     ui_image.time = time;
     ui_image.figure_fade = figure_fade_of(shown);
@@ -9885,7 +9893,7 @@ static GLuint present_ui(GLuint source)
     return colour;
 }
 
-int pc_hw_present_replayed(void) { return presenting_replay; }
+int pc_hw_present_replayed(void) { return presenting_replay || scene_replayed; }
 /* The blend of the image being presented between two game frames (0 the one before, 1 the newest): 1 at a game frame. Moving world objects the presenter draws (range_disk.c) follow it. */
 float pc_hw_present_blend(void) { return presenting_replay ? present_blend : 1.0f; }
 

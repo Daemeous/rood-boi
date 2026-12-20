@@ -244,16 +244,21 @@ def box_state(game):
 
 
 def dump_screen(game, out):
+    """The selected composed image (RPC gpu_dump composed: the target with the present-time UI) and its display
+    rectangle. Original bubbles are not in the live target: the classic dialogue is presented from its UI records at
+    each image (draw_items.c pc_dialogue_present_on), vector ones are drawn into the target; both are in the composed
+    image."""
     p = out / "bubble.ppm"
-    game.call("gpu_dump", path=str(p))
-    disp = game.call("ui_upscale")["display"]
+    disp = game.call("gpu_dump", path=str(p), composed=True)["display"]
     im = np.asarray(Image.open(p))
     p.unlink()
     return im, disp
 
 
 def bubble_speckles(im, disp, path, scale):
-    """Light pixels touching dark background within 2 PS1 pixels of the outline."""
+    """Light pixels of the paper's colour (light and unsaturated, as paper() reads it) touching dark background within 2
+    PS1 pixels of the outline. (The room behind the bubble is no fill: the opening's lit arch window above its top edge
+    is light orange beside black.)"""
     pts = np.array(path, float) + [disp[0], disp[1]]
     x0, y0 = (pts.min(0) - 3).astype(int)
     x1, y1 = (pts.max(0) + 3).astype(int)
@@ -270,7 +275,8 @@ def bubble_speckles(im, disp, path, scale):
     touch[:-1, :] |= dark[1:, :]
     touch[:, 1:] |= dark[:, :-1]
     touch[:, :-1] |= dark[:, 1:]
-    return int(((L > 120) & touch & (d < 2.0)).sum()), L, d
+    grey = crop[..., :3].astype(int).max(axis=2) - crop[..., :3].astype(int).min(axis=2) < 24
+    return int(((L > 120) & grey & touch & (d < 2.0)).sum()), L, d
 
 
 def paper(im, disp, scale):

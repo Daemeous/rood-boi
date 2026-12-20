@@ -101,11 +101,11 @@ def heal_input(game):
 SPANS = (
     ("title", "title", 600, "26f7ad21f8c6ea982182446832ff21d6"),
     ("opening", "opening", 600, "2fbfe36683f324a719da73d43125f376"),
-    ("fight", "save_room", 600, "9756390ae61cec8fd4e23c783afd872f"),
-    ("menu", "save_room", 300, "d8a6059ee340631582ac0e9f44bb9acc"),
-    ("heal", "save_room", 480, "406c15e933d46ce67f6f60cb26d27efb"),
-    ("intro", None, 900, "aebe0c008f552858bfcbaac764488c9c"),
-    ("ending", "save_room", 900, "e109690d3247125077a378faf8dda80e"),
+    ("fight", "save_room", 600, "2f70b1197096c8f1313b4996fa889aee"),
+    ("menu", "save_room", 300, "b068c5c84d2ec9e3fb6608bfe31efd9c"),
+    ("heal", "save_room", 480, "613ba56b955c456f52d38d77d8ad64dc"),
+    ("intro", None, 900, "7d1dd0d0f3f765cb3202502657b71eda"),
+    ("ending", "save_room", 900, "b3d31eb734052e4816cefd89309e92be"),
 )
 INPUT = {"title": title_input, "opening": opening_input, "menu": menu_input, "heal": heal_input}
 

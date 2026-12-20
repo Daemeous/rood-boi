@@ -29,7 +29,6 @@ int pc_battle_target_attack(int index) __attribute__((weak));
 int pc_battle_begin_attack(void) __attribute__((weak));
 void pc_battle_action_mode(int on, double hold) __attribute__((weak));
 int pc_battle_action_mode_state(double* hold) __attribute__((weak));
-void pc_battle_set_targets_sink(pc_battle_targets_sink sink) __attribute__((weak));
 }
 
 namespace rl {
@@ -168,7 +167,8 @@ int api_action_mode(lua_State* L)
     return 1;
 }
 
-// The game's list is ready (battle_targeting.c, inside the battle's frame): the core event to every plugin.
+// The game's list is ready (battle_targeting.c, inside the battle's frame, through pc_lua_battle_targets): the core
+// event to every plugin.
 void targets_ready(int count, int action, int hidden, int direct)
 {
     if (!initialized())
@@ -208,9 +208,12 @@ struct Register {
     {
         api_openers().push_back(open_battle);
         unload_hooks().push_back(drop_mode);
-        if (pc_battle_set_targets_sink)
-            pc_battle_set_targets_sink(targets_ready);
     }
 } register_battle;
 } // namespace
 } // namespace rl
+
+extern "C" void pc_lua_battle_targets(int count, int action, int hidden, int direct)
+{
+    rl::targets_ready(count, action, hidden, direct);
+}

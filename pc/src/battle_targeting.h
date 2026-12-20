@@ -44,9 +44,9 @@ int pc_battle_begin_attack(void);
  * seconds or more opens the usual screen. on 0 turns it off. */
 void pc_battle_action_mode(int on, double hold);
 int pc_battle_action_mode_state(double* hold);
-/* The event's sink: the Lua host sets it ("battle.targets" to every plugin); NULL: none. */
-typedef void (*pc_battle_targets_sink)(int count, int action, int hidden, int direct);
-void pc_battle_set_targets_sink(pc_battle_targets_sink sink);
+/* The event: the Lua host's "battle.targets" to every plugin (lua_api_battle.cpp, in the engine; called by name, so
+ * a reloaded engine's is the one called and the host keeps no address into the library). */
+void pc_lua_battle_targets(int count, int action, int hidden, int direct);
 /* RPC battle_targets (dev_rpc.c): the list, the state and the counts, as JSON in out (its length). */
 int pc_battle_targets_json(char* out, int size);
 

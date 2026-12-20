@@ -196,6 +196,10 @@ class Session:
         # check below cannot tell the two apart; always keeps the original reset, whose VRAM still holds the last picture
         # while the display is masked (the auto path has load_screen_smoke).
         game.call("settings", apply="load_screen always")
+        # The game's own lettering, as when these measures were made: the font's text (the default since typography
+        # became it) lies inside the columns around the 4:3 borders the seam measure compares against (the map
+        # screen's header and help), and moves the control's map seam from 2.01 to 1.96 with the bug still there.
+        game.call("settings", apply="ui_text original")
         game.wait_title()
         game.call("graphics", **GRAPHICS)
         game.run(8 - game.status()["vsync"] % 8)  # a fixed phase: both sessions see the same frames

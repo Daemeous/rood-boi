@@ -32,13 +32,13 @@ extern u_int _cameraMode;
 extern u_int _buttonHeldFrameCount[];
 extern u_char vs_battle_actionCategoryIncludesSource[], vs_battle_actionCategoryTargetActorMasks[]; /* BATTLE's data */
 int vs_actors_actorFacingDeltaToPoint(D_800F4538_t* actor, SVECTOR* point);
+extern void pc_lua_battle_targets(int count, int action, int hidden, int direct) __attribute__((weak)); /* no Lua host: no event */
 
 #define CIRCLE 0x20
 
 /* The plugin's settings (host state: a save state or a rewind does not change them). */
 static int mode_on __attribute__((section(".data.rood_host")));
 static double mode_hold __attribute__((section(".data.rood_host"))) = 0.33;
-static pc_battle_targets_sink sink __attribute__((section(".data.rood_host")));
 
 /* The selection now: requests from Lua, the open list. */
 static struct {
@@ -188,8 +188,6 @@ int pc_battle_action_mode_state(double* hold)
     return mode_on;
 }
 
-void pc_battle_set_targets_sink(pc_battle_targets_sink s) { sink = s; }
-
 int pc_battle_attack_button(int ready)
 {
     now.hidden = now.open = 0; /* the field is free: no selection runs */
@@ -257,8 +255,8 @@ int pc_battle_targets_opened(void)
         seen.shown++;
     seen.last_count = count;
     seen.last_hidden = now.hidden;
-    if (sink)
-        sink(count, action, now.hidden, direct);
+    if (pc_lua_battle_targets)
+        pc_lua_battle_targets(count, action, now.hidden, direct);
     return now.hidden ? pc_battle_targets_take_attack() : -1; /* shown: the pad's step takes it */
 }
 

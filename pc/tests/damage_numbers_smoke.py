@@ -311,7 +311,6 @@ def main():
         if (state["zone"], state["room"]) != (9, 17):
             print(f"FAIL: not in the save room after Continue: {state}")
             return 1
-        check(g.call("ui_text")["ui_text"] == "original", "default: ui_text original")
         lab = s.status_tick(POISON, "damage")
         if lab:
             check(lab["amount"] & 0x8000 and (lab["style"] & 1) == 0, f"damage: a white damage number ({lab})")
