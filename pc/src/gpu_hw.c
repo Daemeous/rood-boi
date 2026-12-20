@@ -10090,7 +10090,7 @@ static int pick_pixel(int x, int y, unsigned char n[4], float* depth)
     return 1;
 }
 static int ghost_alpha(unsigned a) { return a >= 128 && a < 166; }
-int pc_hw_pick_now(float vram_x, float vram_y, float* sz, float normal[3])
+int pc_hw_pick_now(float vram_x, float vram_y, float* sz, float normal[3], float at[2])
 { PC_HW_METER(pick);
     if (!pc_hw_active)
         return 0;
@@ -10112,9 +10112,12 @@ int pc_hw_pick_now(float vram_x, float vram_y, float* sz, float normal[3])
                 if (pick_pixel(x + dx, y + dy, m, &d) && !ghost_alpha(m[3])) {
                     memcpy(n, m, sizeof m);
                     depth = d;
+                    x += dx, y += dy;
                     break;
                 }
             }
+    /* the centre of the pixel the depth is from: the point the picture shows there */
+    at[0] = (x + 0.5f) / (float)pc_hw_scale_x, at[1] = (y + 0.5f) / (float)pc_hw_scale;
     *sz = depth * 65536.0f;
     for (int k = 0; k < 3; k++)
         normal[k] = n[k] / 127.5f - 1.0f;

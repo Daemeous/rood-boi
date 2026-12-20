@@ -373,6 +373,7 @@ void read_names_file(const std::string& path, bool required, std::map<std::strin
 std::map<int, std::vector<std::string>> blade_names_by_wep(std::map<int, std::string>* groups)
 {
     std::map<int, std::vector<std::string>> out;
+    pc_workshop_catalog_load(); // (rood-studio loads no status catalog: the templates would be empty and every weapon "Weapon NN")
     for (auto kind : {PC_WORKSHOP_BLADE, PC_WORKSHOP_SHIELD}) {
         const bool shield = kind == PC_WORKSHOP_SHIELD;
         for (unsigned id = 1; const auto* row = pc_workshop_template(kind, id); ++id) {

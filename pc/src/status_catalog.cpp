@@ -432,6 +432,7 @@ struct WorkshopRows {
     std::vector<pc_workshop_result> results;
 };
 WorkshopRows workshop_rows[PC_WORKSHOP_KIND_COUNT];
+bool workshop_loaded;
 
 std::vector<NumericField> workshop_fields()
 {
@@ -505,6 +506,7 @@ void load_workshop()
         rows.results.resize(layout.result_count);
     }
     load_numeric("workshop-recipes", "fields", sources, 3, workshop_fields(), true);
+    workshop_loaded = true;
 }
 
 constexpr char item_table[] = "items";
@@ -835,6 +837,17 @@ void pc_material_catalog_push_lua(lua_State* L)
         push_numeric(L, material_fields());
     else
         lua_pushnil(L);
+}
+
+extern "C" void pc_workshop_catalog_load(void)
+{
+    if (workshop_loaded || !pc_asset_source_present())
+        return; // (the game has them from the status catalog; Standalone Studio can run without disc content)
+    try {
+        load_workshop();
+    } catch (const CatalogError& error) {
+        stop(error);
+    }
 }
 
 extern "C" const pc_workshop_result* pc_workshop_template(pc_workshop_kind kind, unsigned id)

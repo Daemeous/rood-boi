@@ -20,6 +20,7 @@ page is one atlas), then:
 """
 import argparse
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -50,6 +51,10 @@ def main():
     out.mkdir(parents=True)
     pkg, layer, catalog = out / "pkg", out / "layer", out / "layer" / "materials.json"
     layer.mkdir()
+    # every game this test starts (the exports' and the live one) sees an empty stack folder, never the user's pc/user/paint/stacks: a
+    # model with a stack there is in stack mode and its export is refused
+    (out / "stacks").mkdir()
+    os.environ["ROOD_PAINT_STACKS"] = str(out / "stacks")
     maps = layer / "maps"
     failures = []
 

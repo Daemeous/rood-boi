@@ -27,7 +27,9 @@ int pc_hw_set_scale(int scale);
 void pc_hw_picture_set(int layer, const unsigned char* rgba, int width, int height);
 void pc_hw_text_overlay_stats(long* held, long* baked, long* presented);
 void pc_hw_display_rect(int r[4]);
-int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3]);
+/* Editor picking at native VRAM (vram_x, vram_y): the depth and normal of the target pixel there, and `at` the centre of that pixel (what it
+ * shows: unprojected from anywhere else in it, its depth lands on a part of the surface it did not draw). */
+int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3], float at[2]);
 float pc_hw_native_per_output(void);
 int pc_hw_present_all_lists(uint32_t* lists, int max);
 int pc_hw_present_lists(uint32_t* lists, int max, float* t);

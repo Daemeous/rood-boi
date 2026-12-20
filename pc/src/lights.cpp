@@ -64,7 +64,7 @@ int pc_scene_camera_get(float rotation[3][3], float translation[3], float* h, fl
 int pc_scene_camera_inverse(float inverse[3][3]);
 int pc_scene_dump(const char* path);
 int pc_scene_triangles(void);
-int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3]);
+int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3], float at[2]);
 extern int pc_gl_view[4], pc_gl_display[4];
 }
 
@@ -577,9 +577,11 @@ bool surface_at(const Camera& c, ImVec2 mouse, float world[3], float normal_worl
 {
     float sx = (mouse.x - c.view[0]) * c.display[0] / c.view[2];
     float sy = (mouse.y - c.view[1]) * c.display[1] / c.view[3];
-    float sz, n[3];
-    if (!pc_hw_pick(pc_gl_display[0] + sx, pc_gl_display[1] + sy, &sz, n))
+    float sz, n[3], at[2];
+    if (!pc_hw_pick(pc_gl_display[0] + sx, pc_gl_display[1] + sy, &sz, n, at))
         return false;
+    /* (the point the pixel under the mouse shows: its depth is that point's, not the mouse's own spot in it) */
+    sx = at[0] - pc_gl_display[0], sy = at[1] - pc_gl_display[1];
     float v[3] = { (sx - c.ox) * sz / c.hx, (sy - c.oy) * sz / c.h, sz };
     to_world(c, v, world, false);
     to_world(c, n, normal_world, true);

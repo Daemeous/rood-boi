@@ -14,7 +14,7 @@ extern int pc_hw_redraw_present_now(void);
 extern int pc_hw_set_scale_now(int);
 extern void pc_hw_text_overlay_stats_now(long*, long*, long*);
 extern void pc_hw_display_rect_now(int*);
-extern int pc_hw_pick_now(float, float, float*, float*);
+extern int pc_hw_pick_now(float, float, float*, float*, float*);
 extern float pc_hw_native_per_output_now(void);
 extern int pc_hw_present_all_lists_now(uint32_t*, int);
 extern int pc_hw_present_lists_now(uint32_t*, int, float*);
@@ -121,13 +121,13 @@ void pc_hw_text_overlay_stats(long* held, long* baked, long* presented)
 static void display_call(void* p) { pc_hw_display_rect_now(p); }
 void pc_hw_display_rect(int r[4]) { call(display_call, r); }
 typedef struct {
-    float x, y, *sz, *normal;
+    float x, y, *sz, *normal, *at;
     int result;
 } pick_args;
-static void pick_call(void* p) { pick_args* a = p; a->result = pc_hw_pick_now(a->x, a->y, a->sz, a->normal); }
-int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3])
+static void pick_call(void* p) { pick_args* a = p; a->result = pc_hw_pick_now(a->x, a->y, a->sz, a->normal, a->at); }
+int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3], float at[2])
 {
-    pick_args a = { vram_x, vram_y, sz, normal, 0 };
+    pick_args a = { vram_x, vram_y, sz, normal, at, 0 };
     call(pick_call, &a);
     return a.result;
 }

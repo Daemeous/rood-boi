@@ -178,6 +178,11 @@ def main():
             print(f"skip: the disc has no zone {ZONE} rooms")
             return 0
         g.call("graphics", interpolate=False)
+        # Ashley's HP full, so every round draws the same HUD: walking the round's doors regenerates HP, and a digit the HUD shows for the
+        # first time (the font typography makes each glyph's image when it is first drawn) is an upload into the UI atlas, counted in
+        # whichever round first shows it
+        ashley = "vs_battle_actors[0]->stats"
+        g.store(ashley + ".currentHP", g.value(ashley + ".maxHP"))
         g.run(30)
         for n in range(args.rounds):
             for room in ROUND:

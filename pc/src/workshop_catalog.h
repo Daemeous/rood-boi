@@ -23,6 +23,8 @@ typedef struct {
 int pc_workshop_recipe(pc_workshop_kind kind, int pair, int materials,
     int* result_id, int* material, const pc_workshop_result** result);
 const pc_workshop_result* pc_workshop_template(pc_workshop_kind kind, unsigned id);
+/* The workshop's tables alone, once (the game loads them with the status catalog; rood-studio names its weapons by them). */
+void pc_workshop_catalog_load(void);
 
 int pc_workshop_combine(pc_workshop_kind kind, void* first, void* second, void* result);
 
