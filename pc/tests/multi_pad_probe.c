@@ -1,12 +1,15 @@
 /* Several gamepads at once (boot_gamepad.c): two SDL virtual gamepads are open, and the one pressed last
  * drives the PS1 pad; losing the active one leaves none until another is pressed. */
 #include "boot_controller.h"
+#include "button_prompts.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); return 1; } } while(0)
 
 int pc_rumble_strength = 100;
+static int prompts_family = -1; /* the button prompts' device (boot_gamepad.c calls it; the game's is button_prompts.c) */
+void pc_button_prompts_device(int family, int variant) { (void)variant, prompts_family = family; }
 extern void pc_controller_shutdown(void);
 
 typedef struct {
@@ -88,6 +91,13 @@ int main(void)
     CHECK(c.joystick && frame() == ((1u << 5) | (1u << 4)) && SDL_GetGamepadFromID(c.id));
     button(&c, SDL_GAMEPAD_BUTTON_START, 1);
     CHECK(frame() == (1u << 11));
+    /* The button prompts follow the pad pressed, also the one already active after the keyboard was used. */
+    CHECK(prompts_family == PC_PROMPTS_XBOX);
+    pc_button_prompts_device(PC_PROMPTS_KEYBOARD, 0); /* what boot_window.c does on a key press */
+    button(&c, SDL_GAMEPAD_BUTTON_START, 0);
+    CHECK(frame() == 0 && prompts_family == PC_PROMPTS_KEYBOARD);
+    button(&c, SDL_GAMEPAD_BUTTON_START, 1);
+    CHECK(frame() == (1u << 11) && prompts_family == PC_PROMPTS_XBOX);
     pc_controller_shutdown();
     SDL_CloseJoystick(a.joystick);
     SDL_DetachVirtualJoystick(a.id);

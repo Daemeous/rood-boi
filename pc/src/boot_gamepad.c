@@ -119,16 +119,17 @@ static void log_pad(const char* what, SDL_Gamepad* gamepad)
         path ? path : "gamepad", name ? name : "gamepad", type ? type : "unknown");
 }
 
-/* A gamepad becomes the active one: its prompts, and the rumble the last one had is stopped. */
+/* A gamepad was used: it is the active one (a switch stops the last one's rumble), and the button prompts are
+ * its own again (the keyboard may have been the device since). */
 static void activate(SDL_Gamepad* gamepad, const char* what)
 {
-    if (gamepad == pad)
-        return;
-    if (pad)
-        SDL_RumbleGamepad(pad, 0, 0, 0);
-    pad = gamepad;
-    rumble.low = rumble.high = 0; /* the game's values are sent to this pad again */
-    log_pad(what, gamepad);
+    if (gamepad != pad) {
+        if (pad)
+            SDL_RumbleGamepad(pad, 0, 0, 0);
+        pad = gamepad;
+        rumble.low = rumble.high = 0; /* the game's values are sent to this pad again */
+        log_pad(what, gamepad);
+    }
     prompts_device(SDL_GetGamepadType(gamepad));
 }
 
