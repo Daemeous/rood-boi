@@ -40,7 +40,8 @@ LIGHTNING_BOLT = 98
 WINDOW = (1760, 990)
 CENTRE_TOL = 1.5  # PS1 pixels
 PLACE_TOL = 1  # window pixels: the banner's ink columns from one image to the next
-BAND = (0.78, 0.97)  # the banner's rows of the window (fractions of its height)
+BAND = (0.78, 0.97)  # the rows of the window the banner is looked for in (fractions of its height), below the picture's last row
+DARK = 24  # a row of the bar under the picture: no channel above this
 
 
 def lines_report(g, work):
@@ -69,6 +70,9 @@ def ink_centre(glyphs):
 def window_columns(path):
     image = np.asarray(Image.open(path).convert("RGB"))
     rows = image[int(image.shape[0] * BAND[0]):int(image.shape[0] * BAND[1])]
+    # (from the first dark row on: the band's top rows can hold the scene's own bright pixels, a firefly drifting there in one image)
+    dark = np.nonzero((rows.max(axis=2) <= DARK).all(axis=1))[0]
+    rows = rows[dark[0]:] if len(dark) else rows
     columns = np.nonzero((rows.min(axis=2) > 225).any(axis=0))[0]
     return (int(columns.min()), int(columns.max())) if len(columns) else None
 

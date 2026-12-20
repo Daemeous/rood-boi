@@ -1917,6 +1917,21 @@ static int report_unexplained; /* glyphs no printer reported (drawn glyph by gly
 static unsigned column_frame = 100; /* (the zeroed records are stale) */
 static int column_active;         /* ... a record was made or kept since */
 int pc_ui_text_between;
+static void report_drop(int composed)
+{
+    int kept = 0;
+    for (int i = 0; i < report_count; i++)
+        if (report[i].composed != composed)
+            report[kept++] = report[i];
+    report_count = kept;
+    if (!kept)
+        report_lines = report_segments = report_unexplained = 0;
+}
+/* Game frames since presented text was last laid out: two, and the report keeps none. An image shown again is not laid out again (its
+ * picture is kept), but every game frame that shows presented text lays it out. The file menu's panels are laid out by the present pass while
+ * they slide in (window records) and are the recorded frame's text at rest: the last composed run stayed in the report for good, laid out with
+ * the settings of then (ui_text_smoke read its LOAD past the ui_text_line_slack bound the screen's own LOAD kept). */
+static int composed_idle;
 void pc_ui_text_frame(void)
 {
     report_stale[1] = 1; /* (a presented image: composed text is laid out again, a recorded frame's is not) */
@@ -1942,6 +1957,8 @@ void pc_ui_text_recording(void)
     ++box_frame;
     pthread_mutex_unlock(&box_lock);
     column_frame += column_active, column_active = 0; /* (a game frame that laid out no text is not an age) */
+    if (++composed_idle == 2)
+        report_drop(1);
     report_stale[0] = 1; /* a recorded frame closed: its menus' text is new */
 }
 void pc_ui_text_box_note(const int* clip, int x0, int y0, int x1, int y1)
@@ -2390,14 +2407,10 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
     if (report_stale[pc_ui_text_composed_run != 0] && reported) {
         /* The report keeps the newest recorded frame's text and the newest presented frame's, each replaced by
          * its own source (menus are laid out when recorded, speech each time it is presented). */
-        int kept = 0;
-        for (int i = 0; i < report_count; i++)
-            if (report[i].composed != (pc_ui_text_composed_run != 0))
-                report[kept++] = report[i];
-        report_count = kept;
-        if (!kept)
-            report_lines = report_segments = report_unexplained = 0;
+        report_drop(pc_ui_text_composed_run != 0);
         report_stale[pc_ui_text_composed_run != 0] = 0;
+        if (pc_ui_text_composed_run)
+            composed_idle = 0;
     }
     /* Glyphs: the pieces of one cell at one place. */
     for (int i = 0; i < count; i++) {
