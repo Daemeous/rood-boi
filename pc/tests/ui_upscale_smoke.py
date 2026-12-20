@@ -123,6 +123,10 @@ def run(label, card, shots, extra_env, gpu):
         check(g["ui_upscale"] == "nearest" and g["ui_subpixel"] == 0,
               f"{label}: defaults are the original look (ui_upscale {g['ui_upscale']}, ui_subpixel {g['ui_subpixel']})")
         game.call("graphics", ui_upscale="mmpx", interpolate=False)
+        # This test checks MMPX on the PS1's bitmap art, text included. With ui_text font, the default, the
+        # glyphs are drawn from the font and MMPX has nothing to change in the HUD, whose only bitmap 2D is text
+        # (the font text is checked below).
+        game.call("settings", apply="ui_text original")
         game.wait_title()
         game.run(90)
         stats = game.call("ui_upscale")
@@ -142,6 +146,18 @@ def run(label, card, shots, extra_env, gpu):
                 changed, outside, new, inside = compare(game, work, "hud", shots, label)
                 check(changed > 0, f"{label} HUD: MMPX changes it ({changed} pixels)")
                 check(outside == 0, f"{label} HUD: 3D unchanged (changes outside magnified 2D: {outside})")
+                # The font default: the HUD's text is the font's (its regions made, none failed), which is why MMPX has
+                # none of it to change.
+                game.call("settings", apply="ui_text font")
+                before = game.call("ui_text")
+                game.run(60)
+                font = game.call("ui_text")
+                check(font["ui_text"] == "font" and font["fonts"] > 0 and font["failed"] == before["failed"]
+                      and font["regions"] > before["regions"] and font["glyphs"] > before["glyphs"],
+                      f"{label} HUD: the HUD frames draw font text ({before['regions']} -> {font['regions']} regions, "
+                      f"{before['glyphs']} -> {font['glyphs']} glyphs, failed {before['failed']} -> {font['failed']})")
+                game.call("settings", apply="ui_text original")
+                game.run(10)
                 game.press("triangle", vsyncs=3, settle=60)
                 changed, outside, new, inside = compare(game, work, "menu", shots, label)
                 check(changed > 0, f"{label} menu: MMPX changes it ({changed} pixels)")
