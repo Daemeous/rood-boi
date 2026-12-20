@@ -525,16 +525,21 @@ instead of leaving them out:
   elsewhere (the look before).
 - **Drawing** (`vk_render.inc`): the list's own passes (as any layered list: into the surfaces, then the visible
   depth into the frame) draw its solid part, every fragment outside the regions, with its exact G-buffer and
-  depth. `vk_draw_region` then draws the regions' fragments as one layer, the soft silhouette's two-pass
-  method (`vk_draw_soft`): A, their depth alone into `vk_hw.soft_depth` where they stand in front of the
-  surfaces (the room, the characters, the walls' solid part); B, the same fragments where that depth is theirs.
-  So a pixel shows only the nearest wall surface however many of the cut walls' polygons, faces or edges lie
-  behind it. In the **soft** look (`gameplay_walls_see_style`) B blends colour, normal and albedo over what is
-  there by the wall's opacity (`vk_native_see`; shade, material and depth kept), lit afterwards as the surface
-  beneath: what the wall hides needs no second lit layer, since it is already drawn and lit as the surface, and
-  the wall's own light is the room's baked vertex colour. In the **dither** look B writes a share of the
-  fragments whole (8 x 8 Bayer, or interleaved gradient noise with `gameplay_walls_see_dither_noise`, in cells of
-  `gameplay_walls_see_dither_scale` internal pixels; fixed to the screen): an exact G-buffer, still one layer.
+  depth. `vk_draw_region` then draws the regions' fragments into the target's **translucent layer**
+  (`vk_hw.h vk_layer`: a second G-buffer and depth, the target's formats, made on first use): A, their depth
+  alone into the layer's where they stand in front of the surfaces (the room, the characters, the walls' solid
+  part) and in front of what the layer already holds; B, the same fragments where that depth is theirs, their
+  whole G-buffer. So a pixel shows only the nearest wall surface however many of the cut walls' polygons, faces
+  or edges lie behind it. In the **soft** look (`gameplay_walls_see_style`) B writes the wall's opacity there into
+  the layer colour's alpha; in the **dither** look a share of the fragments, opaque (8 x 8 Bayer, or interleaved
+  gradient noise with `gameplay_walls_see_dither_noise`, in cells of `gameplay_walls_see_dither_scale` internal
+  pixels; fixed to the screen). The present pass (`scaled.frag surface_colour`) lights the layer's surface where
+  it stands, with its own normal and material, exactly as it lights the target's (lights, shadows, the traced or
+  probe light, glows, fog and haze along its own ray), and blends it over the lit surface behind it by its
+  opacity. The target's own G-buffer and depth keep the surface behind, so nothing else lit from them (ray
+  tracing, probes, fog, AO, other pixels' smoothing) changes. The layer is cleared where a room list begins and
+  where the game fills the target; a copy of the target (the UI copy, a recording's opening, photo mode) takes it
+  along. Only the nearest translucent region surface of a pixel is kept.
   Occlusion's fades leave the list alone.
 - **OpenGL** does not draw the list and the switch has no effect there: the walls are cut as the game cuts them
   (and the cutaway angle's kept walls keep their black outside). The Option row is greyed.
@@ -581,9 +586,10 @@ the surfaces in the way open in a soft hole around him (`see_player.c`; Vulkan):
   PS1 order's A, B, C alike), so what is behind (the floor, the far walls, Ashley) is drawn and lit as ever. A
   region list (`render_rules.hole` 2: the same instances, layered, linked at bucket 0 after everything else like
   the see-through walls) draws only the cut fragments in `vk_render.inc vk_draw_region`'s two passes: their nearest
-  depth in front of the surfaces, then those fragments drawn back. In the **soft** look (`see_player_style`) they
-  blend by their remaining opacity (`vk_native_see`: colour, normal and albedo; lit as the surface beneath), so the
-  edge is a real alpha falloff and only one layer shows; in the **dither** look a share of them is written whole
+  depth in front of the surfaces, then those fragments drawn back into the target's translucent layer (as the
+  see-through walls above: lit where they stand, blended over the lit surface behind). In the **soft** look
+  (`see_player_style`) the layer holds their remaining opacity, so the edge is a real alpha falloff of the cut
+  surface lit as itself (no dark rim where the surface behind is unlit) and only one layer shows; in the **dither** look a share of them is written whole
   (8 x 8 Bayer, or interleaved gradient noise with `see_player_dither_noise`, in cells of
   `see_player_dither_scale` internal pixels; fixed to the screen). **Never the void**: where the room drew nothing
   behind a cut fragment (the surfaces' depth still clear), a third pass draws the fragment whole, as the room list
@@ -742,8 +748,8 @@ in a soft ellipse around each of them while it hides them, the rest of the wall 
 - **Other dithered cuts stay dithered**: the wall pieces' fade (`render_instance.cut`, 4 x 4 Bayer) and the
   editor's cutaway are a room drawn over the room behind it in the same list, the case the soft look cannot blend
   without a second lit layer; the wall pieces' fade lasts 4 to 7 game frames. The cut walls themselves are no
-  longer that case: see-through cut walls are their own list drawn after the room and the characters, so what
-  they hide is already lit as the surface beneath ("See-through cut walls").
+  longer that case: see-through cut walls are their own list drawn after the room and the characters, into the
+  translucent layer ("See-through cut walls").
 - **Off**: during event scripts (`occlusion_cutscenes` 0) and with the editor's free camera. Wall pieces
   ("Wall pieces") are their own.
 

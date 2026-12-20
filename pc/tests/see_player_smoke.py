@@ -23,6 +23,8 @@ anti-aliasing, occlusion off. Checked:
   with it off has none (the trigger arrow's animation apart), even with everything in the tube cut
   (see_player_behind -200): the hole only shows what the room draws behind what it cuts; nor near black (every
   channel <= 8: the wall's black shells, or a surface lit as the void) where the frame with it off is lit;
+- a cut is lit where it stands: under a light of its own in front of the wall, a cut that keeps 97% of the wall's
+  opacity shows the wall as it is with it off (not the wall lit as what is behind it);
 - at the Undercity save point (zone 51 room 1) a beam hides his legs: his pixels it hides, found with occlusion's
   silhouette in pure magenta (only pixels of him behind a room surface take it), are many with it off and almost
   none on (soft, and dither); the beam opens around him while the wall behind him is never cut.
@@ -262,6 +264,34 @@ def main():
             check(new <= 20, f"never the void: on ({name}), {new} pixels the void's black that were not with it off")
             dark = int((near_black(image, off) & ~anyway).sum())
             check(dark <= 20, f"nor near black: on ({name}), {dark} pixels near black that were lit with it off")
+
+        # A cut lit as itself: a light of its own in front of the wall (this run's lighting folder, reloaded), and a cut
+        # that keeps nearly all of the wall's opacity (see_player_opacity 0.97). The cut is translucent, so it is lit
+        # where it stands (the renderer's translucent layer), not as what is behind it (him, under that light): the
+        # picture is the wall's as it is with it off.
+        pl = game.state()["player"]
+        cam = game.call("scene")["camera"]
+        rot, tr = np.array(cam["rotation"], float), np.array(cam["translation"], float)
+        chest = np.array([pl["x"], pl["y"] - 100, pl["z"]], float)
+        light = chest + 0.4 * (-rot.T @ tr - chest)  # (between him and the eye, in front of the wall)
+        lights = out / "lights" / "zone32_room05.txt"
+        lights.write_text("rood-lighting 2\nlight test.front name=Front type=point pos=%.0f,%.0f,%.0f color=1,0.8,0.6 "
+                          "intensity=4 radius=900 shadows=1\n" % tuple(light))
+        game.call("lights", action="reload")
+        game.call("see_player", see_player="off")
+        lit_off = s.frame("wall-lit-off")
+        moving = changed(s.frame("wall-lit-off-2"), lit_off)  # (the trigger arrow)
+        moving = np.asarray(Image.fromarray(moving.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(41))) > 0
+        game.call("see_player", see_player="on", see_player_opacity=0.97)
+        lit_on = s.frame("wall-lit-opacity-0.97")
+        near = box(off.shape, min(feet[0], head[0]) - 120 * k, head[1] - 60 * k, max(feet[0], head[0]) + 120 * k,
+                   feet[1] + 20 * k)
+        differ = int((changed(lit_on, lit_off) & near & ~moving).sum())
+        check(differ <= 50, f"a cut that keeps 97% of the wall is lit as the wall, not as what is behind it "
+                            f"({differ} pixels about him unlike the wall with it off)")
+        game.call("see_player", see_player_opacity=DEFAULTS["see_player_opacity"])
+        lights.unlink()
+        game.call("lights", action="reload")
 
         game.call("see_player", see_player="auto")
         s.frame("wall-auto-again")

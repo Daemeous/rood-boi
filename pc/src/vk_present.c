@@ -365,12 +365,12 @@ static int make_pipelines(void)
 {
     /* 12-15: the probe field (vk_probes.inc); 16: the lights; 17: the medium's texture; 18, 19: the fog volumes;
      * 20: the menu's backdrop (backdrop_keep); 21, 22: the particles (vk_particles.inc) */
-    VkDescriptorType scaled_types[25];
-    for (int i = 0; i < 25; i++)
+    VkDescriptorType scaled_types[31];
+    for (int i = 0; i < 31; i++)
         scaled_types[i] = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     scaled_types[0] = scaled_types[12] = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     scaled_types[16] = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    scaled_set = vk_push_layout(scaled_types, 25); /* 23: the material target; 24: traced reflections */
+    scaled_set = vk_push_layout(scaled_types, 31); /* 23: the material target; 24: traced reflections; 25-30: the target's translucent layer */
     single_set = vk_push_layout(&scaled_types[1], 1);
     triple_set = vk_push_layout(&scaled_types[1], 3);
     double_set = vk_push_layout(&scaled_types[1], 2);
@@ -1372,6 +1372,15 @@ static void present_frame(int x, int y, int w, int h)
                 pu->material[3] = 1;
             vk_descriptors_image(&d, 23, t->material.view, vk.nearest);
             vk_descriptors_image(&d, 24, reflect_view, vk.linear);
+            /* The target's translucent layer (vk_hw.h vk_layer): lit where it stands, over the surface behind it. */
+            const vk_layer* layer = vk_hw_layer_shown(t);
+            const vk_image* layer_images[6] = { layer ? &layer->color : NULL, layer ? &layer->normal : NULL,
+                layer ? &layer->albedo : NULL, layer ? &layer->shade : NULL, layer ? &layer->material : NULL,
+                layer ? &layer->depth : NULL };
+            for (int i = 0; i < 6; i++)
+                vk_descriptors_image(&d, 25 + i, layer_images[i] ? layer_images[i]->view : i == 5 ? vk_hw.dummy_depth.view : vk_hw.dummy_color.view,
+                    vk.nearest);
+            pu->i1[3] = layer != NULL;
             vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, scaled_layout);
             vkCmdDraw(cmd, 3, 1, 0, 0);
             pc_cost_mark("lit_pass_record");

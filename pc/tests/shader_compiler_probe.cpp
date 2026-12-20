@@ -185,8 +185,8 @@ static void keeps_the_contract(const std::string& shaders, const std::string& sc
                     : "compile failed: " + r.log;
     };
     std::string why = variant("extra.frag", "void main() {\n",
-        "layout(binding = 30) uniform sampler2D extra_tex;\nvoid main() {\n    color = texture(extra_tex, uv);\n    return;\n");
-    check(why.find("binding 30") != std::string::npos, "an added binding breaks it: " + why);
+        "layout(binding = 31) uniform sampler2D extra_tex;\nvoid main() {\n    color = texture(extra_tex, uv);\n    return;\n");
+    check(why.find("binding 31") != std::string::npos, "an added binding breaks it: " + why);
     why = variant("retyped.frag", "void main() {\n",
         "layout(binding = 23, rgba8) uniform readonly image2D retyped;\nvoid main() {\n"
         "    color = imageLoad(retyped, ivec2(0));\n    return;\n");

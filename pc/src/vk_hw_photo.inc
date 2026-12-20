@@ -17,6 +17,7 @@ static void photo_copy_target(vk_target* from, vk_target* to)
     vk_image* b[] = { &to->color, &to->normal, &to->albedo, &to->shade, &to->material, &to->depth };
     for (int i = 0; i < 6; ++i)
         copy_image(a[i], b[i], 0, 0, 0, 0, photo_width, photo_height);
+    copy_layer(from, to, 0, 0, photo_width, photo_height); /* (its translucent layer too) */
 }
 int pc_vk_hw_photo_mark(void)
 {

@@ -267,7 +267,7 @@ void render() {
     if (u.see.x == 1 && see_alpha < 0.999) discard;
     if (u.see.x >= 2 && see_alpha >= 0.999) discard;
     // Seeing Ashley through walls: the room list leaves all of its cut out; the region list's passes draw only that
-    // (2, 3: blended back by its opacity, or the dither's share kept whole). Where the room drew nothing behind a cut
+    // (2, 3: into the translucent layer with its opacity, or the dither's share kept whole). Where the room drew nothing behind a cut
     // fragment (surface_depth still clear: past the room's shell) the cut would show the void, and a blend there
     // would be lit as the void (black): pass 4 draws those fragments whole instead, as the room list would have.
     float hole_a = u.hole.x != 0 ? hole_alpha(cross(relief_dp1, relief_dp2)) : 1.0;
@@ -512,22 +512,10 @@ void render() {
     normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : u.surface);
     albedo_out = vec4(albedo, 1.0);
     shade_out = shade;
-    if (u.hole.x == 3) {
-        // the cut's blend (vk_native_see, as the see-through walls below): lit as the surface beneath; the dither
-        // look's kept share is written whole (vk_native_opaque)
-        if (u.hole.y != 1) color.a = hole_a, normal_out.a = hole_a, albedo_out.a = hole_a;
-        gl_FragDepth = depth;
-        return;
-    }
-    if (u.see.x == 3 && u.see.y == 0) {
-        // the see-through walls' blend (vk_native_see: colour, normal and albedo over what is there by the wall's
-        // opacity; shade, material and depth kept): lit as the surface beneath
-        color.a = see_alpha;
-        normal_out.a = see_alpha;
-        albedo_out.a = see_alpha;
-        gl_FragDepth = depth;
-        return;
-    }
+    // The region passes' fragment (vk_draw_region: the cut's, the see-through walls'): the whole surface into the
+    // translucent layer, its opacity in the colour's alpha (the dither look's kept share: opaque). The present pass
+    // lights it where it stands and blends it over the lit surface behind it.
+    float layer_alpha = u.hole.x == 3 ? (u.hole.y == 1 ? 1.0 : hole_a) : u.see.x == 3 ? (u.see.y == 1 ? 1.0 : see_alpha) : -1.0;
     if (u.occl_soft.x == 2) {
         // the soft blend (vk_native_soft: colour and albedo over what is there by the alpha, the rest kept): lit as the
         // surface under it, as the PS1's own semi-transparent polygons are
@@ -547,7 +535,8 @@ void render() {
         albedo_out = vec4(c, 1.0);
         shade_out = vec4(c, 0.5);
         material_out = vec4(0.0);
-        gl_FragDepth = u.room_order != 0 ? float(v_order) / 16777215.0 : u.layer_slack == 2 ? tested : depth;
+        if (layer_alpha >= 0.0) color.a = layer_alpha;
+        gl_FragDepth = layer_alpha >= 0.0 ? depth : u.room_order != 0 ? float(v_order) / 16777215.0 : u.layer_slack == 2 ? tested : depth;
         return;
     }
     vec3 bent = vec3(0.0);
@@ -564,7 +553,8 @@ void render() {
         detail_apply(detail_plane.x, float(detail_plane.y) / 255.0, v_local, detail_dl1, detail_dl2, v_view.z, normalize(v_normal),
             relief_dp1, relief_dp2, bent, material, relief);
     material_out = ghost ? vec4(0.0) : material_pack(material, relief, bent);
-    gl_FragDepth = u.hole.x == 4 ? depth : u.room_order != 0 ? float(v_order) / 16777215.0 : u.layer_slack == 2 ? tested : depth;
+    if (layer_alpha >= 0.0) color.a = layer_alpha;
+    gl_FragDepth = u.hole.x == 4 || layer_alpha >= 0.0 ? depth : u.room_order != 0 ? float(v_order) / 16777215.0 : u.layer_slack == 2 ? tested : depth;
 }
 #endif
 // composite_mode 1..4: a semi-transparent texel's source for the fixed-function blend (blend_source); 5: a texel drawn into

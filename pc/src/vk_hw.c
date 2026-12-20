@@ -150,6 +150,13 @@ static int make_target(vk_target* t)
     return vk_image_create(&t->color, vk_hw.width, vk_hw.height, vk_hw_color_format(), color)
         && make_target_attachments(t);
 }
+static void destroy_layer(vk_layer* l)
+{
+    vk_image* images[6] = { &l->color, &l->normal, &l->albedo, &l->shade, &l->material, &l->depth };
+    for (int i = 0; i < 6; i++)
+        vk_image_destroy_later(images[i]);
+    l->held[0] = l->held[2] = l->clears = 0;
+}
 static void destroy_target(vk_target* t)
 {
     vk_image_destroy_later(&t->color);
@@ -158,6 +165,7 @@ static void destroy_target(vk_target* t)
     vk_image_destroy_later(&t->shade);
     vk_image_destroy_later(&t->material);
     vk_image_destroy_later(&t->depth);
+    destroy_layer(&t->layer);
 }
 static int make_targets(int scale_x, int scale_y)
 {
@@ -238,6 +246,181 @@ const vk_image* vk_hw_depth(unsigned token)
         return vk_hw.ms_samples ? &vk_hw.ms_room_only : NULL;
     }
     return NULL;
+}
+/* The target the MSAA twins were loaded from (pc_vk_hw_ms_load): whose translucent layer a multisampled token's draws
+ * write. */
+static unsigned ms_owner = VK_TOKEN_LIVE;
+static int clamp_rect(int*, int*, int*, int*);
+static void copy_image(const vk_image*, const vk_image*, int, int, int, int, int, int);
+/* Scaled rectangles (x0, y0, x1, y1; empty when x0 >= x1): r grown to hold o. */
+static void rect_join(int* r, const int* o)
+{
+    if (o[0] >= o[2])
+        return;
+    if (r[0] >= r[2]) {
+        memcpy(r, o, 4 * sizeof *r);
+        return;
+    }
+    r[0] = o[0] < r[0] ? o[0] : r[0], r[1] = o[1] < r[1] ? o[1] : r[1];
+    r[2] = o[2] > r[2] ? o[2] : r[2], r[3] = o[3] > r[3] ? o[3] : r[3];
+}
+/* r cut to o (empty when they do not meet). */
+static void rect_meet(int* r, const int* o)
+{
+    r[0] = o[0] > r[0] ? o[0] : r[0], r[1] = o[1] > r[1] ? o[1] : r[1];
+    r[2] = o[2] < r[2] ? o[2] : r[2], r[3] = o[3] < r[3] ? o[3] : r[3];
+    if (r[0] >= r[2] || r[1] >= r[3])
+        r[0] = r[2] = 0;
+}
+/* No layer over a scaled rectangle, when it is next used (layer_flush): its depth back to 1 (the present pass reads
+ * none there). Only what it holds needs it; rectangles kept apart (VK_LAYER_CLEARS), not one around them all, which
+ * would clear what lies between. */
+static void layer_clear(vk_layer* l, const int* rect)
+{
+    int r[4] = { rect[0], rect[1], rect[2], rect[3] };
+    rect_meet(r, l->held);
+    if (!l->depth.image || r[0] >= r[2])
+        return;
+    for (int i = 0; i < l->clears; i++) {
+        int* c = l->clear[i];
+        if (c[0] <= r[0] && c[1] <= r[1] && c[2] >= r[2] && c[3] >= r[3])
+            return; /* (already) */
+    }
+    if (l->clears < VK_LAYER_CLEARS)
+        memcpy(l->clear[l->clears++], r, sizeof r);
+    else
+        rect_join(l->clear[VK_LAYER_CLEARS - 1], r); /* (rare: more clears before a use than kept) */
+}
+/* What it holds shrinks by a cleared rectangle where that takes a whole side of it (the display buffers side by
+ * side in VRAM are drawn, so cleared, on alternate frames). */
+static void held_cut(int* h, const int* c)
+{
+    if (c[1] <= h[1] && c[3] >= h[3]) {
+        if (c[0] <= h[0] && c[2] > h[0])
+            h[0] = c[2];
+        if (c[2] >= h[2] && c[0] < h[2])
+            h[2] = c[0];
+    } else if (c[0] <= h[0] && c[2] >= h[2]) {
+        if (c[1] <= h[1] && c[3] > h[1])
+            h[1] = c[3];
+        if (c[3] >= h[3] && c[1] < h[3])
+            h[3] = c[1];
+    }
+    if (h[0] >= h[2] || h[1] >= h[3])
+        h[0] = h[2] = 0; /* (all it held) */
+}
+/* The deferred clears, done (outside a rendering scope). */
+static void layer_flush(vk_layer* l)
+{
+    if (!l->depth.image || !l->clears)
+        return;
+    VkClearRect rects[VK_LAYER_CLEARS];
+    for (int i = 0; i < l->clears; i++) {
+        const int* c = l->clear[i];
+        rects[i] = (VkClearRect){ { { c[0], c[1] }, { (uint32_t)(c[2] - c[0]), (uint32_t)(c[3] - c[1]) } }, 0, 1 };
+    }
+    vk_attachments a = { .depth = l->depth.view, .width = l->depth.width, .height = l->depth.height };
+    vk_begin_rendering(&a);
+    VkClearAttachment clear = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, { .depthStencil = { 1.0f, 0 } } };
+    vkCmdClearAttachments(vk_cmd(), 1, &clear, (uint32_t)l->clears, rects);
+    vk_end_rendering();
+    vk_barrier(); /* (before it is drawn into, read or copied) */
+    for (int pass = 0; pass < 2; pass++) /* (twice: a side one rectangle takes may make another's a side) */
+        for (int i = 0; i < l->clears; i++)
+            held_cut(l->held, l->clear[i]);
+    l->clears = 0;
+}
+/* A layer in the target's formats (its colour's `color_format`), with none in it. */
+static int make_layer(vk_layer* l, VkFormat color_format)
+{
+    VkImageUsageFlags color = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+                            | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    VkImageUsageFlags depth = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+                            | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (!vk_image_create(&l->color, vk_hw.width, vk_hw.height, color_format, color)
+        || !vk_image_create(&l->normal, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
+        || !vk_image_create(&l->albedo, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
+        || !vk_image_create(&l->shade, vk_hw.width, vk_hw.height, VK_SHADE_FORMAT, color)
+        || !vk_image_create(&l->material, vk_hw.width, vk_hw.height, VK_MATERIAL_FORMAT, color)
+        || !vk_image_create(&l->depth, vk_hw.width, vk_hw.height, vk.depth_format, depth)) {
+        destroy_layer(l);
+        return 0;
+    }
+    int all[4] = { 0, 0, vk_hw.width, vk_hw.height };
+    rect_join(l->held, all);
+    layer_clear(l, all);
+    layer_flush(l);
+    return 1;
+}
+static vk_target* layer_target(unsigned token)
+{
+    if (token == VK_TOKEN_MS || token == VK_TOKEN_MS_OBJECT)
+        token = ms_owner;
+    switch (token) {
+    case VK_TOKEN_LIVE:
+    case VK_TOKEN_OBJECT:
+        return &vk_hw.live;
+    case VK_TOKEN_REPLAY:
+    case VK_TOKEN_OBJECT_REPLAY:
+        return &vk_hw.replay;
+    case VK_TOKEN_UI:
+        return &vk_hw.ui;
+    }
+    return NULL;
+}
+const vk_layer* vk_hw_layer(unsigned token, const int* drawn, vk_attachments* attachments)
+{
+    vk_target* t = layer_target(token);
+    int r[4] = { drawn[0], drawn[1], drawn[2], drawn[3] };
+    if (!t || !t->color.image || !clamp_rect(&r[0], &r[1], &r[2], &r[3]))
+        return NULL;
+    if (t->layer.depth.image && t->layer.color.format != t->color.format) /* (the blend style changed the colour format) */
+        destroy_layer(&t->layer);
+    if (!t->layer.depth.image && !make_layer(&t->layer, t->color.format))
+        return NULL;
+    layer_flush(&t->layer);
+    rect_join(t->layer.held, r);
+    const vk_target as_target = { .color = t->layer.color, .normal = t->layer.normal, .albedo = t->layer.albedo,
+        .shade = t->layer.shade, .material = t->layer.material };
+    make_attachments(attachments, &as_target, &t->layer.depth);
+    return &t->layer;
+}
+void vk_hw_layer_clear(unsigned token, int x0, int y0, int x1, int y1)
+{
+    vk_target* t = layer_target(token);
+    int r[4] = { x0, y0, x1, y1 };
+    if (t)
+        layer_clear(&t->layer, r);
+}
+const vk_layer* vk_hw_layer_shown(const vk_target* target)
+{
+    vk_layer* l = (vk_layer*)&target->layer; /* (a target of vk_hw's own) */
+    layer_flush(l);
+    return l->depth.image && l->held[0] < l->held[2] && l->color.format == target->color.format ? l : NULL;
+}
+/* A copy of a target's rectangle takes its layer with it: what the source's holds there, none elsewhere in it. */
+static void copy_layer(const vk_target* src, vk_target* dst, int x0, int y0, int x1, int y1)
+{
+    vk_layer* from_layer = (vk_layer*)&src->layer; /* (a deferred clear done is no change to what it holds) */
+    int rect[4] = { x0, y0, x1, y1 }, r[4] = { x0, y0, x1, y1 };
+    layer_flush(from_layer);
+    rect_meet(r, from_layer->held);
+    layer_clear(&dst->layer, rect);
+    if (!from_layer->depth.image || r[0] >= r[2]) {
+        return;
+    }
+    if (dst->layer.depth.image && dst->layer.color.format != from_layer->color.format)
+        destroy_layer(&dst->layer);
+    if (!dst->layer.depth.image && !make_layer(&dst->layer, from_layer->color.format))
+        return;
+    layer_flush(&dst->layer);
+    rect_join(dst->layer.held, r);
+    const vk_image* from[6] = { &from_layer->color, &from_layer->normal, &from_layer->albedo, &from_layer->shade,
+        &from_layer->material, &from_layer->depth };
+    const vk_image* to[6] = { &dst->layer.color, &dst->layer.normal, &dst->layer.albedo, &dst->layer.shade,
+        &dst->layer.material, &dst->layer.depth };
+    for (int i = 0; i < 6; i++)
+        copy_image(from[i], to[i], r[0], r[1], r[0], r[1], r[2] - r[0], r[3] - r[1]);
 }
 const vk_attachments* vk_hw_soft_attachments(unsigned object_token)
 {
@@ -665,7 +848,6 @@ void pc_vk_hw_upload_detail_tiles(const uint8_t* rgba, int rows)
 /* Copy from the current target between translucent primitives. Each
  * fragment may cover a pixel already changed by the preceding primitive. */
 static void copy_image(const vk_image*, const vk_image*, int, int, int, int, int, int);
-static int clamp_rect(int*, int*, int*, int*);
 
 static const vk_image* blend_color(unsigned fbo)
 {
@@ -1266,6 +1448,10 @@ void pc_vk_hw_fill(unsigned fbo, int x, int y, int w, int h, int r, int g, int b
     clears[0].clearValue.color.float32[2] = (b >> 3) / 31.0f;
     clears[5] = (VkClearAttachment){ VK_IMAGE_ASPECT_DEPTH_BIT, 0, { .depthStencil = { 1.0f, 0 } } };
     vkCmdClearAttachments(vk_cmd(), 6, clears, 1, &rect);
+    vk_target* t = layer_target(fbo);
+    if (t) /* (and the translucent layer there: none) */
+        layer_clear(&t->layer, (const int[4]) { (int)rect.rect.offset.x, (int)rect.rect.offset.y,
+            (int)(rect.rect.offset.x + rect.rect.extent.width), (int)(rect.rect.offset.y + rect.rect.extent.height) });
 }
 static void upload_rect_to(const vk_attachments* attachments, int x, int y, int w, int h)
 {
@@ -1438,6 +1624,9 @@ void pc_vk_hw_update_blend_format(void)
     live_attachments.colors[0] = object_attachments.colors[0] = vk_hw.live.color.view;
     replay_attachments.colors[0] = object_replay_attachments.colors[0] = vk_hw.replay.color.view;
     ui_attachments.colors[0] = vk_hw.ui.color.view;
+    destroy_layer(&vk_hw.live.layer); /* (made again in the new format by the next region pass) */
+    destroy_layer(&vk_hw.replay.layer);
+    destroy_layer(&vk_hw.ui.layer);
 }
 
 struct pc_vk_recorded_colour {
@@ -1529,7 +1718,7 @@ void pc_vk_hw_clear_depth(unsigned token, int x0, int y0, int x1, int y1)
     vkCmdClearAttachments(vk_cmd(), 1, &clear, 1, &rect);
     vk_end_rendering();
 }
-static void copy_target(const vk_target* src, const vk_target* dst, int x0, int y0, int x1, int y1)
+static void copy_target(const vk_target* src, vk_target* dst, int x0, int y0, int x1, int y1)
 {
     if (!clamp_rect(&x0, &y0, &x1, &y1))
         return;
@@ -1538,6 +1727,7 @@ static void copy_target(const vk_target* src, const vk_target* dst, int x0, int 
     const vk_image* to[6] = { &dst->color, &dst->normal, &dst->albedo, &dst->shade, &dst->material, &dst->depth };
     for (int i = 0; i < 6; i++)
         copy_image(from[i], to[i], x0, y0, x0, y0, x1 - x0, y1 - y0);
+    copy_layer(src, dst, x0, y0, x1, y1);
     vk_barrier();
 }
 
@@ -1552,6 +1742,7 @@ int pc_vk_hw_keep_recorded_opening(struct pc_vk_recorded_colour* page)
     vk_end_rendering();
     vk_barrier();
     copy_target(&vk_hw.live, &opening, 0, 0, vk_hw.width, vk_hw.height);
+    page->opening.layer = opening.layer; /* (made with the copy) */
     return 1;
 }
 
@@ -2018,6 +2209,7 @@ void pc_vk_hw_ms_load(unsigned fbo, int x0, int y0, int x1, int y1, int room)
         return;
     vk_section("msaa load"); /* ROOD_PERF: a section of its own, then the drawing again */
     const vk_target* t = target_of(fbo);
+    ms_owner = fbo == VK_TOKEN_REPLAY || fbo == VK_TOKEN_OBJECT_REPLAY ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE;
     vk_begin_rendering(&ms_attachments);
     vk_descriptors d = { 0 };
     const vk_image* from[6] = { &t->color, &t->normal, &t->albedo, &t->shade, &t->depth, &t->material };

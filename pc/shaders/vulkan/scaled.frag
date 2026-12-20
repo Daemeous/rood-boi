@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
 // Present from the hardware rasterizer's scaled VRAM target with lighting,
 // GI, haze and the post effects' inputs (gl_present.c's scaled shader).
 // Depth is GTE SZ / 65536 (0 = 2D/UI, 1 = far); effects leave UI alone.
@@ -8,7 +9,7 @@ layout(location = 0) out vec4 color;
 layout(std140, binding = 0) uniform Present {
     ivec4 rect; // display x, y, width, height in VRAM pixels
     ivec4 i0; // scale, filtered (0 nearest, 1 bilinear, 2 supersample), show_depth, post
-    ivec4 i1; // view_mode, light_count, gi_on (bits: 1 add, 2 show alone, 4 traced visibility, 8 show it, 16 baked visibility, 32 show it, 64 probe field, 128 a GI result is bound, 256 its rgb is the probe field, 512 the probe field is readable), unused
+    ivec4 i1; // view_mode, light_count, gi_on (bits: 1 add, 2 show alone, 4 traced visibility, 8 show it, 16 baked visibility, 32 show it, 64 probe field, 128 a GI result is bound, 256 its rgb is the probe field, 512 the probe field is readable), the translucent layer is bound
     ivec4 i2; // gi_size.xy
     vec4 view_; // viewport size in window pixels
     vec4 f0; // focus_sz, dof_radius, aperture, baked
@@ -90,6 +91,14 @@ layout(std140, binding = 0) uniform Present {
 #include "material_pack.glsl"
 layout(binding = 23) uniform sampler2D material_tex; // the material target (material_pack.glsl)
 layout(binding = 24) uniform sampler2D reflect_tex; // traced reflections (rgb), GI resolution
+// The target's translucent layer (vk_hw.h vk_layer; i1.w 1 when bound): the G-buffer and depth of the nearest
+// translucent surface in front of what the target holds (colour .a its opacity; depth 1 where there is none).
+layout(binding = 25) uniform sampler2D layer_color;
+layout(binding = 26) uniform sampler2D layer_normal;
+layout(binding = 27) uniform sampler2D layer_albedo;
+layout(binding = 28) uniform sampler2D layer_shade;
+layout(binding = 29) uniform sampler2D layer_material;
+layout(binding = 30) uniform sampler2D layer_depth;
 layout(binding = 20) uniform sampler2D backdrop_tex;
 layout(binding = 21) uniform usampler2D particle_keys; // the particles' key image (particles.glsl)
 layout(binding = 22) uniform sampler2D particle_colours;
@@ -436,13 +445,17 @@ vec3 range_disk_add(ivec2 q, float d, vec4 n, bool void_px) {
 // The GI result at this pixel: its 2 x 2 GI pixels weighted bilinearly and by
 // how well their surface matches this one (joint bilateral); when none
 // matches (silhouettes, thin geometry), the best-matching of the 3 x 3 around.
+// The translucent layer's surface (search 3) was not traced (the GI follows the
+// target's depth, the surface behind it): its own surface's GI pixels nearby,
+// the best-matching of the 7 x 7 around, and none (nothing traced: no indirect
+// light, nothing shadowed) where none of them is its surface.
 float gi_match(ivec2 h, vec3 world, vec3 wn) {
     vec4 gp = texelFetch(gi_position, h, 0);
     if (gp.w < 0.5) return 0.0;
     vec3 gn = texelFetch(gi_normal, h, 0).xyz;
     return exp(-abs(dot(gp.xyz - world, wn)) / 4.0) * pow(max(dot(gn, wn), 0.0), 8.0);
 }
-vec4 gi_at(vec2 display, vec3 world, vec3 wn, out vec4 extra_out) {
+vec4 gi_at(vec2 display, vec3 world, vec3 wn, out vec4 extra_out, int search) {
     vec2 sp = display / vec2(rect.zw) * vec2(gi_size) - 0.5;
     ivec2 b = ivec2(floor(sp)); vec2 f = sp - vec2(b);
     vec4 sum = vec4(0.0), extra = vec4(0.0); float weight = 0.0;
@@ -455,13 +468,13 @@ vec4 gi_at(vec2 display, vec3 world, vec3 wn, out vec4 extra_out) {
     if (weight < 1e-4) {
         ivec2 c = clamp(ivec2(floor(sp + 0.5)), ivec2(0), gi_size - 1), best = c;
         float best_w = -1.0;
-        for (int y = -1; y <= 1; y++)
-            for (int x = -1; x <= 1; x++) {
+        for (int y = -search; y <= search; y++)
+            for (int x = -search; x <= search; x++) {
                 ivec2 h = clamp(c + ivec2(x, y), ivec2(0), gi_size - 1);
                 float w = gi_match(h, world, wn) - 1e-3 * float(abs(x) + abs(y));
                 if (w > best_w) { best_w = w; best = h; }
             }
-        if (texelFetch(gi_position, best, 0).w > 0.5) {
+        if (texelFetch(gi_position, best, 0).w > 0.5 && (search <= 1 || best_w > 1e-3)) {
             sum = texelFetch(gi_tex, best, 0); extra = texelFetch(gi_extra, best, 0); weight = 1.0;
         }
     }
@@ -530,7 +543,7 @@ void relief_gradients(ivec2 q, vec3 world, vec3 wn, float z, float e_baked, floa
             if (dot(wno, wn) < 0.9 || abs(dot(dw, wn)) > 0.1 * length(dw) + 1.0) continue;
             ok[sgn] = true; wp[sgn] = w;
             eb[sgn] = relief_luma(sh.rgb * (255.0 / 128.0));
-            if (want_gi) { vec4 ex; eg[sgn] = relief_luma(gi_at(disp, w, wno, ex).rgb); }
+            if (want_gi) { vec4 ex; eg[sgn] = relief_luma(gi_at(disp, w, wno, ex, 1).rgb); }
         }
         if (ok[0] && ok[1]) { axis_w[a] = wp[0] - wp[1]; axis_b[a] = eb[0] - eb[1]; axis_g[a] = eg[0] - eg[1]; }
         else if (ok[0]) { axis_w[a] = wp[0] - world; axis_b[a] = eb[0] - e_baked; axis_g[a] = eg[0] - e_gi; }
@@ -689,44 +702,27 @@ vec3 fogvol_apply(vec3 c, ivec2 q, float d) {
     vec4 f = fogvol_at((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy), far ? 1e6 : d * 65536.0);
     return c * clamp(f.a, 0.0, 1.0) + max(f.rgb, vec3(0.0));
 }
-void main() {
-    float d = depth_at(uv);
+// A surface's picture at window position uv (target texel q): the surface the target's G-buffer holds, or the
+// translucent layer's in front of it (vk_hw.h vk_layer: its own G-buffer and depth, read the same way): its light at
+// its own position, then the battle disk, the particles in front of it, the fog volumes and the haze along its own
+// ray. Its neighbours (normal smoothing, AO, the relief's light gradients, the GI's bilateral match) are the target's.
+// early: a debug view's colour, returned as it is; over: the colour may stay above 1.
+struct Surface {
+    vec3 c; // the target's colour (the PS1's own light)
+    vec4 n, albedo, shade, material; // the G-buffer
+    float d; // depth (SZ / 65536)
+    bool layer; // the translucent layer's (not what the GI traced)
+};
+vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
+    early = false;
+    float d = s.d;
     // The void around the room (medium.glsl medium_void_pixel): the room's haze and ground fog only up to
     // where the ray leaves the interior (none past a cut-away wall; all of it in front of a black doorway).
-    bool void_px = medium_void_pixel(d, texelFetch(shade_tex, texel(uv), 0));
+    bool void_px = medium_void_pixel(d, s.shade);
     float reach = void_px && d < 1.0 && d * 65536.0 >= 0.5
-        ? medium_void_reach(inverse_rotation() * -camera_translation, world_at(texel(uv), d * 65536.0)) : 0.0;
-    if (u.fogvol.w != 0) { // fog_volume_debug: 1 the volumes' light alone, 2 their transmittance
-        bool ui_ = d * 65536.0 < 0.5;
-        vec4 f = ui_ || u.fogvol.z == 0 ? vec4(0.0, 0.0, 0.0, 1.0) : fogvol_at((vec2(texel(uv)) + 0.5) / vec2(scale) - vec2(rect.xy), d >= 1.0 ? 1e6 : d * 65536.0);
-        color = vec4(u.fogvol.w == 2 ? vec3(clamp(f.a, 0.0, 1.0)) : min(f.rgb, vec3(1.0)), ui_ ? 9999.0 : 0.0);
-        return;
-    }
+        ? medium_void_reach(inverse_rotation() * -camera_translation, world_at(q, d * 65536.0)) : 0.0;
     bool haze_done = false, fogvol_done = false, particles_done = false, disk_done = false;
-    if (u.quality1.z != 0) { // haze_debug 1: the haze's light alone (over black); 2: where the room's air is
-        bool ui_ = d * 65536.0 < 0.5;
-        if (u.quality1.z == 2) { // red: a void pixel; green: the room's interior at the surface (medium_interior);
-                                 // blue: a void pixel's reach (the share of its ray that keeps the room's air)
-            float inside = !ui_ && d < 1.0 ? medium_interior(world_at(texel(uv), d * 65536.0)) : 0.0;
-            color = vec4(!ui_ && void_px ? 1.0 : 0.0, inside, !ui_ && void_px ? reach : 0.0, ui_ ? 9999.0 : 0.0);
-            return;
-        }
-        vec3 hz = vec3(0.0);
-        if (!ui_ && void_px) hz = void_haze(vec3(0.0), texel(uv), min(d, 1.0), reach);
-        else if (!ui_ && u.haze_grid.w != 0) hz = hazed(vec3(0.0), texel(uv), min(d, 1.0));
-        else if (!ui_ && u.quality0.x > 0.0) hz = low_haze(vec3(0.0), world_at(texel(uv), min(d, 0.999) * 65536.0));
-        if (!ui_ && u.fogvol.z != 0) hz += fogvol_apply(vec3(0.0), texel(uv), d);
-        color = vec4(min(hz, vec3(1.0)), ui_ ? 9999.0 : 0.0);
-        return;
-    }
-    if (show_depth != 0) { // far black, UI magenta, 3D log-grey near-bright
-        float sz = d * 65536.0;
-        color = d >= 1.0 ? vec4(0.0, 0.0, 0.0, 1.0)
-              : sz < 0.5 ? vec4(0.6, 0.0, 0.6, 1.0)
-              : vec4(vec3(1.0 - clamp((log2(sz) - 6.0) / 8.0, 0.0, 1.0)), 1.0);
-        return;
-    }
-    vec3 c = base(uv);
+    vec3 c = s.c;
     bool blend_hdr = (post & 64) != 0 && any(greaterThan(c, vec3(1.0)));
     // Emissive texels (post bit 16; emissive.h): the shade target's alpha 0.25
     // marks them, its rgb is their emission / 2. Kept above the lit result
@@ -734,48 +730,46 @@ void main() {
     bool em_px = false, lit_done = false;
     vec3 em = vec3(0.0);
     if ((post & 16) != 0 && view_mode != 1) {
-        vec4 es = texelFetch(shade_tex, texel(uv), 0);
+        vec4 es = s.shade;
         if (abs(es.a - 0.25) < 0.05 && d > 0.0) { em_px = true; em = es.rgb * 2.0; }
     }
     // The menu's model view: its own studio light (menu_studio.glsl), not the room's.
     if (u.backdrop.y != 0 && view_mode == 0) {
-        ivec2 q = texel(uv);
-        vec4 n = texelFetch(normal_tex, q, 0);
+        vec4 n = s.n;
         if (n.a > 0.5 && d > 0.0) {
-            float z = texelFetch(depth_tex, q, 0).r * 65536.0;
-            vec2 s = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
-            vec3 p = vec3(s.x * z / projection.x, s.y * z / projection.y, z);
-            c = menu_studio(texelFetch(albedo_tex, q, 0).rgb, smooth_normal(q, normalize(n.xyz * 2.0 - 1.0), z), p);
+            float z = d * 65536.0;
+            vec2 sp = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
+            vec3 p = vec3(sp.x * z / projection.x, sp.y * z / projection.y, z);
+            c = menu_studio(s.albedo.rgb, smooth_normal(q, normalize(n.xyz * 2.0 - 1.0), z), p);
             if (em_px) c = max(c, em);
             else if ((post & 8) == 0) c = mix(c, 1.0 - shoulder.y * exp(-(c - shoulder.x) / shoulder.y), step(shoulder.x, c));
-            if (any(isnan(c)) || any(isinf(c))) c = base(uv);
+            if (any(isnan(c)) || any(isinf(c))) c = s.c;
             lit_done = haze_done = fogvol_done = particles_done = true;
         }
     }
     if (!lit_done && (light_count > 0 || baked != 1.0 || gi_on != 0 || view_mode != 0 || u.quality1.y != 0 || u.env_mode.z != 0 || key_on()) && view_mode != 1) {
-        ivec2 q = texel(uv);
-        vec4 n = texelFetch(normal_tex, q, 0);
+        vec4 n = s.n;
         if (n.a > 0.5 && d > 0.0) { // lit 3D surface (not under UI): its view-space position
-            float z = texelFetch(depth_tex, q, 0).r * 65536.0;
-            vec2 s = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
-            vec3 p = vec3(s.x * z / projection.x, s.y * z / projection.y, z);
+            float z = d * 65536.0;
+            vec2 sp = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
+            vec3 p = vec3(sp.x * z / projection.x, sp.y * z / projection.y, z);
             vec3 normal = smooth_normal(q, normalize(n.xyz * 2.0 - 1.0), z);
-            vec3 albedo = texelFetch(albedo_tex, q, 0).rgb;
+            vec3 albedo = s.albedo.rgb;
             vec3 sum = vec3(0.0);
-            vec4 shade = texelFetch(shade_tex, q, 0);
+            vec4 shade = s.shade;
             vec3 vertex_light = shade.a > 0.75 ? shade.rgb * (255.0 / 128.0) : shade.rgb;
             vec3 bsh = baked_shadow(vertex_light, shade.a, n.a); // (sun and sky, indirect, lights)
             vec3 world = inverse_rotation() * (p - camera_translation);
             vec3 world_normal = normalize(normal_to_world() * normal);
             vec4 extra = vec4(1.0, 0.0, 0.0, 0.0);
-            vec4 gi = (gi_on & 128) != 0 ? gi_at((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy), world, world_normal, extra) : vec4(0.0, 0.0, 0.0, 1.0);
+            vec4 gi = (gi_on & 128) != 0 ? gi_at((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy), world, world_normal, extra, s.layer ? 3 : 1) : vec4(0.0, 0.0, 0.0, 1.0);
             // gi_on 64: indirect light from the probe field (in place of the path-traced gi.rgb).
             vec3 eye_world = inverse_rotation() * -camera_translation;
             if ((gi_on & 64) != 0) gi.rgb += probe_irradiance_at(world, world_normal, normalize(world - eye_world));
             float baked_vis = (gi_on & 16) != 0 ? extra.r : 1.0;
             float ao = u.quality1.y != 0 ? screen_ao(world, world_normal) : 1.0;
             // Material response: this pixel's roughness, specular, metal, relief (material_pack.glsl).
-            Material mp = material_unpack(u.material_.z > 0.5 ? texelFetch(material_tex, q, 0) : vec4(0.0));
+            Material mp = material_unpack(u.material_.z > 0.5 ? s.material : vec4(0.0));
             vec4 mat = mp.surface;
             bool has_mat = mat.a > 0.5;
             float m_rough = clamp(mat.r + u.material_.y, 0.03, 1.0), m_alpha = m_rough * m_rough;
@@ -900,24 +894,24 @@ void main() {
                     : u.env_mode.x == 0 ? env_sun_map_visibility(world, world_normal, ign(gl_FragCoord.xy) * 6.2831853) : ao;
                 spec += env_sun_col.rgb * sv * bsh.x * spec_brdf(n_s, m_view, env_sun_dir.xyz, m_alpha, m_f0, m_f90, env_sun_dir.w);
             }
-            if ((gi_on & 2) != 0) { color = vec4(min((gi.rgb + extra.gba) * gi_strength, vec3(1.0)), 1.0); return; }
-            if ((gi_on & 8) != 0) { color = vec4(vec3(gi.a), 1.0); return; }
-            if ((gi_on & 32) != 0) { color = vec4(vec3(baked_vis * ao), 1.0); return; }
+            if ((gi_on & 2) != 0) { early = true; return vec4(min((gi.rgb + extra.gba) * gi_strength, vec3(1.0)), 1.0); }
+            if ((gi_on & 8) != 0) { early = true; return vec4(vec3(gi.a), 1.0); }
+            if ((gi_on & 32) != 0) { early = true; return vec4(vec3(baked_vis * ao), 1.0); }
             vec3 indirect = vec3(0.0); // (the material's environment where no reflection is traced)
             vec3 gi_lit = gi.rgb; // on the relief (relief_indirect)
             if (r_indirect) gi_lit *= f_indirect;
             gi_lit *= f_key;
             if ((gi_on & 1) != 0) { indirect = gi.rgb * ao * gi_strength * bsh.y; sum += (gi_lit * ao * m_cav + extra.gba) * gi_strength * bsh.y; } // indirect + glows
             else if ((gi_on & (64 | 256)) != 0) { indirect = gi.rgb * ao * gi_strength * bsh.y; sum += ((r_indirect || f_key != 1.0) ? gi_lit * ao * gi_strength * bsh.y : indirect) * m_cav; } // probes alone (no traced GI result)
-            if (view_mode == 11) { color = vec4(bsh, 1.0); return; }
-            if (view_mode == 3) { color = vec4(shade.a > 0.75 ? albedo : shade.rgb, 1.0); return; }
-            if (view_mode == 4) { color = vec4(min(shade.a > 0.75 ? vertex_light * 0.5 : shade.rgb, vec3(1.0)), 1.0); return; }
-            if (view_mode == 5) { color = vec4(world_normal * 0.5 + 0.5, 1.0); return; }
+            if (view_mode == 11) { early = true; return vec4(bsh, 1.0); }
+            if (view_mode == 3) { early = true; return vec4(shade.a > 0.75 ? albedo : shade.rgb, 1.0); }
+            if (view_mode == 4) { early = true; return vec4(min(shade.a > 0.75 ? vertex_light * 0.5 : shade.rgb, vec3(1.0)), 1.0); }
+            if (view_mode == 5) { early = true; return vec4(world_normal * 0.5 + 0.5, 1.0); }
             // Click-to-inspect's view modes (editor_inspect.cpp): 13 roughness, 14 metal, 15 emissive, 16 AO
-            if (view_mode == 13) { color = vec4(vec3(has_mat ? m_rough : 0.0), 1.0); return; }
-            if (view_mode == 14) { color = vec4(vec3(has_mat ? mat.b : 0.0), 1.0); return; }
-            if (view_mode == 15) { color = vec4(em_px ? min(em, vec3(1.0)) : vec3(0.0), 1.0); return; }
-            if (view_mode == 16) { color = vec4(vec3(ao * m_cav), 1.0); return; }
+            if (view_mode == 13) { early = true; return vec4(vec3(has_mat ? m_rough : 0.0), 1.0); }
+            if (view_mode == 14) { early = true; return vec4(vec3(has_mat ? mat.b : 0.0), 1.0); }
+            if (view_mode == 15) { early = true; return vec4(em_px ? min(em, vec3(1.0)) : vec3(0.0), 1.0); }
+            if (view_mode == 16) { early = true; return vec4(vec3(ao * m_cav), 1.0); }
             if (view_mode == 2) { c = vertex_light * 0.5; albedo = vec3(0.5); }
             if (has_mat) {
                 // Energy: what the lobe reflects (Fresnel at the view) is not diffused; metal diffuses nothing.
@@ -936,20 +930,20 @@ void main() {
                 if (u.material_.w > 0.5) spec += (texture(reflect_tex, ((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy)) / vec2(rect.zw)).rgb * ao * m_cav + baked_in * env_k) * f_env;
                 else spec += (baked_in + indirect * m_cav) * f_env * env_k;
                 spec *= u.material_.x;
-                if (view_mode == 6) { color = vec4(mat.rgb, 1.0); return; }
-                if (view_mode == 9) { color = vec4(n_s * 0.5 + 0.5, 1.0); return; }
-                if (view_mode == 10) { color = vec4(vec3(m_cav), 1.0); return; }
-                if (view_mode == 12) { color = vec4(f_baked * 0.5, f_indirect * 0.5, min(length(tau_b) * 0.5, 1.0), 1.0); return; }
+                if (view_mode == 6) { early = true; return vec4(mat.rgb, 1.0); }
+                if (view_mode == 9) { early = true; return vec4(n_s * 0.5 + 0.5, 1.0); }
+                if (view_mode == 10) { early = true; return vec4(vec3(m_cav), 1.0); }
+                if (view_mode == 12) { early = true; return vec4(f_baked * 0.5, f_indirect * 0.5, min(length(tau_b) * 0.5, 1.0), 1.0); }
                 // 8: the traced reflections alone (before Fresnel), magenta when none is bound
-                if (view_mode == 8) { color = u.material_.w > 0.5 ? vec4(min(texture(reflect_tex, ((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy)) / vec2(rect.zw)).rgb, vec3(1.0)), 1.0) : vec4(1.0, 0.0, 1.0, 1.0); return; }
-                if (view_mode == 7) { color = vec4(min(spec, vec3(1.0)), 1.0); return; }
+                if (view_mode == 8) { early = true; return u.material_.w > 0.5 ? vec4(min(texture(reflect_tex, ((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy)) / vec2(rect.zw)).rgb, vec3(1.0)), 1.0) : vec4(1.0, 0.0, 1.0, 1.0); }
+                if (view_mode == 7) { early = true; return vec4(min(spec, vec3(1.0)), 1.0); }
                 // The baked light under the same split as the dynamic light (baked_energy; 0: untouched).
                 vec3 kb = mix(vec3(1.0), kd, clamp(u.material2_.w, 0.0, 1.0) * min(u.material_.x, 1.0));
                 if (r_baked) c *= f_baked; // the baked light on the relief (relief_baked)
                 c *= f_key; // and under the key light
                 c = c * baked * baked_vis * ao * m_cav * kb + albedo * sum * mix(vec3(1.0), kd, min(u.material_.x, 1.0)) + spec;
             } else {
-                if ((view_mode >= 6 && view_mode <= 10) || view_mode == 12) { color = vec4(0.0, 0.0, 0.0, 1.0); return; }
+                if ((view_mode >= 6 && view_mode <= 10) || view_mode == 12) { early = true; return vec4(0.0, 0.0, 0.0, 1.0); }
                 c = c * baked * baked_vis * ao + albedo * sum;
             }
             if (em_px) c = max(c, em);
@@ -966,13 +960,13 @@ void main() {
             else if (u.quality0.x > 0.0) { c = low_haze(c, world); haze_done = true; }
             // Soft shoulder above 0.8 (post shoulder_start, _width) instead of clipping at white (lit pixels only).
             if ((post & 8) == 0 && !em_px && !blend_hdr) c = mix(c, 1.0 - shoulder.y * exp(-(c - shoulder.x) / shoulder.y), step(shoulder.x, c)); // 8: HDR out
-            if (any(isnan(c)) || any(isinf(c))) c = base(uv);
+            if (any(isnan(c)) || any(isinf(c))) c = s.c;
         }
     }
     bool ui = d * 65536.0 < 0.5;
     if (em_px && !lit_done) c = max(c, em); // unlit: the raster's colour has it up to 1
-    if (!disk_done && u.disk_[0].w > 0.5 && !ui) c += range_disk_add(texel(uv), d, texelFetch(normal_tex, texel(uv), 0), void_px); // (the lit branch's, else here)
-    bool over = blend_hdr || (post & 8) != 0 || (em_px && (post & 32) != 0);
+    if (!disk_done && u.disk_[0].w > 0.5 && !ui) c += range_disk_add(q, d, s.n, void_px); // (the lit branch's, else here)
+    over = blend_hdr || (post & 8) != 0 || (em_px && (post & 32) != 0);
     if (ui && u.backdrop.x != 0) // the menu's model view: the world behind, under the ground
         c = mix(u.backdrop.x == 2 ? texture(backdrop_tex, uv).rgb : u.backdrop_color.rgb, u.backdrop_color.rgb,
             u.backdrop_color.a);
@@ -981,11 +975,84 @@ void main() {
     // where nothing is drawn (their far side).
     if (u.particles_.x != 0 && !particles_done && view_mode == 0) // unlit pixels, and where nothing is drawn
         c += particles_at(particle_keys, particle_colours, u.particles_.yz, uv, d);
-    if (u.fogvol.z != 0 && !fogvol_done && !ui && view_mode != 1) c = fogvol_apply(c, texel(uv), d);
-    if (void_px && !haze_done && !ui && d < 1.0 && view_mode != 1) c = void_haze(c, texel(uv), d, reach);
-    else if (u.haze_grid.w != 0 && !haze_done && !ui && !void_px && d < 1.0 && view_mode != 1) c = hazed(c, texel(uv), d);
+    if (u.fogvol.z != 0 && !fogvol_done && !ui && view_mode != 1) c = fogvol_apply(c, q, d);
+    if (void_px && !haze_done && !ui && d < 1.0 && view_mode != 1) c = void_haze(c, q, d, reach);
+    else if (u.haze_grid.w != 0 && !haze_done && !ui && !void_px && d < 1.0 && view_mode != 1) c = hazed(c, q, d);
     else if (u.quality0.x > 0.0 && !haze_done && !ui && !void_px && d < 1.0 && view_mode != 1)
-        c = low_haze(c, world_at(texel(uv), d * 65536.0));
+        c = low_haze(c, world_at(q, d * 65536.0));
+    return vec4(c, 0.0);
+}
+void main() {
+    float d = depth_at(uv);
+    ivec2 q = texel(uv);
+    if (u.fogvol.w != 0) { // fog_volume_debug: 1 the volumes' light alone, 2 their transmittance
+        bool ui_ = d * 65536.0 < 0.5;
+        vec4 f = ui_ || u.fogvol.z == 0 ? vec4(0.0, 0.0, 0.0, 1.0) : fogvol_at((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy), d >= 1.0 ? 1e6 : d * 65536.0);
+        color = vec4(u.fogvol.w == 2 ? vec3(clamp(f.a, 0.0, 1.0)) : min(f.rgb, vec3(1.0)), ui_ ? 9999.0 : 0.0);
+        return;
+    }
+    if (u.quality1.z != 0) { // haze_debug 1: the haze's light alone (over black); 2: where the room's air is
+        bool ui_ = d * 65536.0 < 0.5;
+        bool void_px = medium_void_pixel(d, texelFetch(shade_tex, q, 0));
+        float reach = void_px && d < 1.0 && d * 65536.0 >= 0.5
+            ? medium_void_reach(inverse_rotation() * -camera_translation, world_at(q, d * 65536.0)) : 0.0;
+        if (u.quality1.z == 2) { // red: a void pixel; green: the room's interior at the surface (medium_interior);
+                                 // blue: a void pixel's reach (the share of its ray that keeps the room's air)
+            float inside = !ui_ && d < 1.0 ? medium_interior(world_at(q, d * 65536.0)) : 0.0;
+            color = vec4(!ui_ && void_px ? 1.0 : 0.0, inside, !ui_ && void_px ? reach : 0.0, ui_ ? 9999.0 : 0.0);
+            return;
+        }
+        vec3 hz = vec3(0.0);
+        if (!ui_ && void_px) hz = void_haze(vec3(0.0), q, min(d, 1.0), reach);
+        else if (!ui_ && u.haze_grid.w != 0) hz = hazed(vec3(0.0), q, min(d, 1.0));
+        else if (!ui_ && u.quality0.x > 0.0) hz = low_haze(vec3(0.0), world_at(q, min(d, 0.999) * 65536.0));
+        if (!ui_ && u.fogvol.z != 0) hz += fogvol_apply(vec3(0.0), q, d);
+        color = vec4(min(hz, vec3(1.0)), ui_ ? 9999.0 : 0.0);
+        return;
+    }
+    if (show_depth != 0) { // far black, UI magenta, 3D log-grey near-bright
+        float sz = d * 65536.0;
+        color = d >= 1.0 ? vec4(0.0, 0.0, 0.0, 1.0)
+              : sz < 0.5 ? vec4(0.6, 0.0, 0.6, 1.0)
+              : vec4(vec3(1.0 - clamp((log2(sz) - 6.0) / 8.0, 0.0, 1.0)), 1.0);
+        return;
+    }
+    bool ui = d * 65536.0 < 0.5;
+    // The surface, then the translucent layer's (vk_hw.h vk_layer; i1.w 1: bound) where it holds the nearest
+    // translucent surface in front of it (a see-through wall, the soft edge of the hole around Ashley): lit where it
+    // stands and over the first by its opacity. One call site for both (a loop, not unrolled), so the shader's size
+    // and registers are those of one surface's lighting.
+    Surface s = Surface(base(uv), texelFetch(normal_tex, q, 0), texelFetch(albedo_tex, q, 0), texelFetch(shade_tex, q, 0),
+        texelFetch(material_tex, q, 0), d, false);
+    vec4 r = vec4(0.0);
+    bool early = false, over = false;
+    float layer_a = 0.0, layer_d = 1.0;
+    [[dont_unroll]] for (int k = 0; k < 2; k++) {
+        bool e, o;
+        vec4 x = surface_colour(s, q, e, o);
+        if (k == 1) {
+            if (e == early) {
+                r = mix(r, x, layer_a);
+                if (layer_a >= 0.5) over = o;
+            } else {
+                layer_a = 0.0;
+            }
+            break;
+        }
+        r = x, early = e, over = o;
+        if (u.i1.w == 0 || ui)
+            break;
+        vec4 lc = texelFetch(layer_color, q, 0);
+        layer_d = texelFetch(layer_depth, q, 0).r;
+        if (!(lc.a > 0.0 && layer_d < d && layer_d * 65536.0 >= 0.5))
+            break;
+        layer_a = clamp(lc.a, 0.0, 1.0);
+        s = Surface(lc.rgb, texelFetch(layer_normal, q, 0), texelFetch(layer_albedo, q, 0), texelFetch(layer_shade, q, 0),
+            texelFetch(layer_material, q, 0), layer_d, true);
+    }
+    vec3 c = r.rgb;
+    if (early) { color = r; return; }
+    if (layer_a >= 0.5) d = layer_d; // (the post effects' depth: the nearer surface, where it is most of the pixel)
     vec3 out_c = over && !ui ? max(c, vec3(0.0)) : min(c, vec3(1.0));
     if ((post & 7) == 0 || ui) { color = vec4(out_c, ui ? 9999.0 : 0.0); return; }
     float sz = d >= 1.0 ? 65535.0 : d * 65536.0;

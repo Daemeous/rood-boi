@@ -8,6 +8,19 @@
 extern "C" {
 #endif
 
+/* A target's translucent layer: the nearest translucent surface in front of what the target holds, with its own
+ * G-buffer and depth (the target's formats; colour .a its opacity), so the present pass lights it where it stands and
+ * blends it over the lit surface behind it (scaled.frag). The region passes write it (vk_render.inc vk_draw_region:
+ * see-through cut walls, the hole around Ashley); the target's depth, which the lighting, ray tracing, probes and fog
+ * of the surface behind read, is never touched. Made on first use; depth 1 where there is none. Clearing it is
+ * deferred (`clear`) to its next use, so a room list's clear does not break the target's drawing; `held`: where
+ * something may be in it (none: the present pass skips it, copies take none). Scaled rectangles x0, y0, x1, y1, empty
+ * when x0 >= x1. */
+#define VK_LAYER_CLEARS 8
+typedef struct {
+    vk_image color, normal, albedo, shade, material, depth;
+    int clear[VK_LAYER_CLEARS][4], clears, held[4];
+} vk_layer;
 /* A colour target with its G-buffer and depth (the GL target_fbo set). */
 typedef struct {
     vk_image color, normal, albedo, shade, depth;
@@ -15,6 +28,7 @@ typedef struct {
      * roughness, specular, metal, cavity and the relief normal, packed
      * (VK_MATERIAL_FORMAT); all 0 where a texel has no material. */
     vk_image material;
+    vk_layer layer; /* (no images until a region pass draws into this target) */
 } vk_target;
 typedef struct {
     int scale_x, scale_y, width, height; /* VRAM dimensions scaled per axis */
@@ -96,6 +110,16 @@ const vk_attachments* vk_hw_soft_attachments(unsigned object_token);
 /* The depth image a token names (live, replay, room depth, before); NULL
  * for 0. */
 const vk_image* vk_hw_depth(unsigned token);
+/* The translucent layer of the target a token draws into (live, replay, the UI copy; a multisampled token: the target
+ * the twins were loaded from), made if need be, for drawing into over `drawn` (a scaled rectangle); its attachments
+ * (single-sampled, the target's size) are filled in. NULL when it cannot be (call it outside a rendering scope: a
+ * deferred clear is done now).
+ * vk_hw_layer_clear: none over a scaled rectangle (its depth back to 1), deferred to the layer's next use.
+ * vk_hw_layer_shown: the layer of a target for the present pass to read (outside a rendering scope), NULL when it
+ * holds nothing or not in the target's format. */
+const vk_layer* vk_hw_layer(unsigned token, const int* drawn, vk_attachments* attachments);
+void vk_hw_layer_clear(unsigned token, int x0, int y0, int x1, int y1);
+const vk_layer* vk_hw_layer_shown(const vk_target* target);
 /* Samples per pixel of the attachments a token names (1, or vk_hw.ms_samples). */
 int vk_hw_token_samples(unsigned token);
 /* Viewport and scissor (native VRAM clip rectangle) for target draws;

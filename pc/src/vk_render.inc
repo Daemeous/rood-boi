@@ -266,9 +266,9 @@ static VkPipeline vk_native_opaque[10], vk_native_depth_only[10], vk_native_blen
 /* Occlusion's soft look (vk_draw_soft): colour and albedo over what is there by the source alpha, the target's alpha (the
  * mask bit), normal, shade and material kept. */
 static VkPipeline vk_native_soft[10];
-/* See-through cut walls' blend (vk_draw_region): colour, normal and albedo over what is there by the source
- * alpha (each target's own alpha kept), shade, material and depth kept. */
-static VkPipeline vk_native_see[10];
+/* The translucent layer (vk_hw.h vk_layer; vk_draw_region): single-sampled whatever the set's samples (its surfaces
+ * are read as the set's), the nearest fragment's depth, then its G-buffer whole (colour .a its opacity). */
+static VkPipeline vk_native_layer[10], vk_native_layer_depth[10];
 static int vk_native_ready = -1;
 static int vk_native_pipelines(int set, int samples)
 {
@@ -305,15 +305,18 @@ static int vk_native_pipelines(int set, int samples)
         .blend = -1,
         .samples = samples };
     vk_native_opaque[set] = vk_pipeline(&d);
+    d.samples = 1;
+    vk_native_layer[set] = vk_pipeline(&d);
+    d.samples = samples;
     memset(d.write_masks, 0, sizeof d.write_masks);
     vk_native_depth_only[set] = vk_pipeline(&d);
+    d.samples = 1;
+    vk_native_layer_depth[set] = vk_pipeline(&d);
+    d.samples = samples;
     d.write_masks[0] = 15;
     d.write_masks[2] = 7;
     d.blend = 7;
     vk_native_soft[set] = vk_pipeline(&d);
-    d.write_masks[1] = 7;
-    vk_native_see[set] = vk_pipeline(&d);
-    d.write_masks[1] = 0;
     d.write_masks[2] = 0;
     for (int m = 0; m < VK_BLEND_PIPELINES; m++) {
         d.blend = vk_blend_code(m);
@@ -326,7 +329,8 @@ static int vk_native_pipelines(int set, int samples)
     for (int m = 0; m < VK_BLEND_PIPELINES; m++)
         if (!vk_native_blend[set][m])
             return 0;
-    return vk_native_opaque[set] && vk_native_depth_only[set] && vk_native_soft[set] && vk_native_see[set];
+    return vk_native_opaque[set] && vk_native_depth_only[set] && vk_native_soft[set] && vk_native_layer[set]
+        && vk_native_layer_depth[set];
 }
 static int vk_native_init(void)
 {
@@ -891,45 +895,37 @@ static void vk_draw_soft(vk_draw_state* s, const draw_list* list, const render_t
     s->ubo = saved;
 }
 /* See-through cut walls (render_rules.see_through), after the list's own passes (its solid part, outside the regions,
- * drawn as any layered list): the region's fragments, the nearest per pixel once, as vk_draw_soft. A: their depth
- * alone into vk_hw.soft_depth where they stand in front of the surfaces (the room, the characters, the walls' solid
- * part); B: the same fragments where that depth is theirs, blended by the wall's opacity there (vk_native_see:
- * colour, normal and albedo; lit as the surface beneath) or, in the dither look, a share of them written whole.
- * hole: seeing Ashley through walls' region list (render_rules.hole 2) instead: the room's surfaces the room list
- * cut, the same two passes (its own list's passes draw nothing else); then where the room drew nothing behind a cut
- * fragment, that fragment whole into the object targets (pass 4). */
+ * drawn as any layered list): the region's fragments into the target's translucent layer (vk_hw.h vk_layer), the
+ * nearest per pixel: A, their depth alone into the layer's where they stand in front of the surfaces (the room, the
+ * characters, the walls' solid part) and in front of what the layer holds; B, the same fragments where that depth is
+ * theirs, their G-buffer whole with the wall's opacity there (or, in the dither look, a share of them opaque). The
+ * present pass lights them where they stand and blends them over the lit surface behind (scaled.frag); the target's
+ * own G-buffer and depth keep that surface. hole: seeing Ashley through walls' region list (render_rules.hole 2)
+ * instead: the room's surfaces the room list cut, the same two passes (its own list's passes draw nothing else); then
+ * where the room drew nothing behind a cut fragment, that fragment whole into the object targets (pass 4). */
 static void vk_draw_region(vk_draw_state* s, const draw_list* list, const render_target* target, const render_camera* cam,
     int set, int* interpolated, int hole)
 {
-    const vk_attachments* a = vk_hw_soft_attachments(target->object_fbo);
+    vk_attachments layer;
     const vk_image* after = vk_hw_depth(target->surface_depth);
-    if (!a || !after)
+    int sx = target->scale_x, sy = target->scale_y;
+    const int drawn[4] = { target->clip[0] * sx, target->clip[1] * sy, (target->clip[0] + target->clip[2]) * sx,
+        (target->clip[1] + target->clip[3]) * sy };
+    if (!after || !vk_hw_layer(target->object_fbo, drawn, &layer))
         return;
-    vk_begin_rendering(a);
+    vk_begin_rendering(&layer);
     if (!vk_hw_viewport_scissor(target->clip))
         return;
     VkCommandBuffer cmd = vk_cmd();
-    int sx = target->scale_x, sy = target->scale_y;
-    int x0 = target->clip[0] * sx, y0 = target->clip[1] * sy;
-    int x1 = (target->clip[0] + target->clip[2]) * sx, y1 = (target->clip[1] + target->clip[3]) * sy;
-    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0;
-    x1 = x1 > a->width ? a->width : x1, y1 = y1 > a->height ? a->height : y1;
-    if (x1 <= x0 || y1 <= y0)
-        return;
-    VkClearAttachment clear = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, { .depthStencil = { 1.0f, 0 } } };
-    VkClearRect rect = { { { x0, y0 }, { (uint32_t)(x1 - x0), (uint32_t)(y1 - y0) } }, 0, 1 };
-    vkCmdClearAttachments(cmd, 1, &clear, 1, &rect);
     native_ubo saved = s->ubo;
     s->surface_depth = after->view;
     s->ubo.painter = s->ubo.depth_pass = s->ubo.surface_test = s->ubo.layer_slack = 0;
-    int dither = hole ? s->ubo.hole[1] == PC_SEE_PLAYER_DITHER : s->ubo.see[1] == PC_WALLS_SEE_DITHER;
     for (int pass = 2; pass <= 3; pass++) {
         if (hole)
             s->ubo.hole[0] = pass;
         else
             s->ubo.see[0] = pass;
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-            pass == 2 ? vk_native_depth_only[set] : dither ? vk_native_opaque[set] : vk_native_see[set]);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pass == 2 ? vk_native_layer_depth[set] : vk_native_layer[set]);
         vk_depth_state(1, pass == 2 ? VK_COMPARE_OP_LESS : VK_COMPARE_OP_EQUAL, pass == 2);
         for (int i = 0; i < list->count; i++) {
             mesh_slot* mesh = vk_use_instance(s, list, &list->instances[i], target, cam, 1, interpolated);
@@ -967,6 +963,11 @@ static int vk_draw_list(uint32_t id, const render_target* target)
     if (layered && (!target->object_fbo || !target->surface_depth))
         return -1;
     occlusion_list_drawn(list);
+    if (!layered) { /* a room list begins the surfaces over its area: no translucent layer there yet (vk_draw_region) */
+        int sx = target->scale_x, sy = target->scale_y;
+        vk_hw_layer_clear(target->fbo, target->clip[0] * sx, target->clip[1] * sy, (target->clip[0] + target->clip[2]) * sx,
+            (target->clip[1] + target->clip[3]) * sy);
+    }
     if (!layered && pc_hwc_native_draw_settings()->room_order && target->object_fbo && target->surface_depth)
         return vk_draw_room_ordered(list, target);
     vk_draw_state s;
