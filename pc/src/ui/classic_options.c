@@ -646,6 +646,7 @@ static int peek_update(void)
     pc_option_row r;
     int on = S.state == S_PAGE && S.count && row_info(S.cursor, &r) && r.row.preview && r.row.enabled
           && (vs_main_buttonsState & PADRleft) && pc_ui_settings_capture_button() < 0;
+    pc_option_peek_keep_hud(on && r.row.hud);
     pc_option_peek(on, on ? r.row.label : NULL, on ? r.row.value : NULL);
     return on;
 }
@@ -1326,6 +1327,8 @@ int pc_options_json(char* out, int size)
             PUT(",\"confirm\":true");
         if (r.row.preview)
             PUT(",\"preview\":true");
+        if (r.row.hud)
+            PUT(",\"hud\":true");
         if (label_cut(&r))
             PUT(",\"cut\":true");
         PUT("}");
@@ -1376,8 +1379,9 @@ int pc_options_json(char* out, int size)
         PUT("%s", i > help.shown * help.per_box ? "," : "");
         TEXT_(line);
     }
-    PUT("],\"peek\":%s,\"peek_level\":%.3f,\"peek_size\":%.2f,\"peek_font\":", pc_option_peek_active() ? "true" : "false",
-        pc_option_peek_shown(), pc_option_peek_size());
+    PUT("],\"peek\":%s,\"peek_hud\":%s,\"peek_level\":%.3f,\"peek_size\":%.2f,\"peek_font\":",
+        pc_option_peek_active() ? "true" : "false", pc_option_peek_hud() ? "true" : "false", pc_option_peek_shown(),
+        pc_option_peek_size());
     TEXT_(pc_option_peek_font()); /* the readout's font file, as it last drew (option_peek.h) */
     PUT(",\"info\":");
     TEXT_(S.state != S_NONE ? S.info_key : "");

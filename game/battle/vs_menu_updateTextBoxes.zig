@@ -20,6 +20,8 @@ const InfoEdge = *const fn (c_int) callconv(.c) c_int;
 const BodyX = *const fn (c_int) callconv(.c) c_int;
 const BodyY = *const fn (c_int, c_int, c_int) callconv(.c) c_int;
 const ViewLayer = *const fn (c_int, c_int) callconv(.c) void;
+const MenuTag = *const fn () callconv(.c) void;
+const MenuBox = *const fn (c_int) callconv(.c) c_int;
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() *?*anyopaque {
@@ -161,6 +163,10 @@ pub fn vs_menu_updateTextBoxes() callconv(.c) void {
             publish(id, state, @as(c_uint, @bitCast(flags)) & 0x0000FFCF,
                 (x +% cx) >> 16, (y +% cy) >> 16, center_x, center_y, scale);
         }
+        // A menu's information box is the menu's draw (classic_bridge.c pc_draw_menu_begin: the menus hidden, it goes too).
+        const menu_box = if (psx.weak(MenuBox, "pc_text_box_menu")) |is| is(id) != 0 else false;
+        if (menu_box) if (psx.weak(MenuTag, "pc_draw_menu_begin")) |begin| begin();
+        defer if (menu_box) if (psx.weak(MenuTag, "pc_draw_menu_end")) |end| end();
         switch (kind) {
             0 => {
                 if (state < 0) {

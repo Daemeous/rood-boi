@@ -25,6 +25,10 @@ extern "C" {
  * pc_photo_game2d_slots (the HUD and text layer, vs_scratch.depthOt +- 16 entries) are not drawn. */
 extern int pc_photo_hide_game2d;
 extern int pc_photo_game2d_slots;
+/* PC_PHOTO_HIDE_MENU: the menus' own draws are not drawn, whatever their slot: those the printers tag as the menus'
+ * (classic_bridge.c: the menu sites, and pc_draw_menu_begin / _end around the rest, the information box); the HUD
+ * stays (the Option pages' preview of a HUD row, option_peek.h). */
+extern int pc_photo_hide_menu;
 /* Input captured by a plugin (boot_window.c): the game sees no buttons, no stick; and the buttons the
  * safety took (the Start that gave the input back), until they are let go. */
 extern int pc_photo_input_captured;
@@ -85,7 +89,8 @@ int pc_photo_camera_move(const char* owner, float right, float up, float forward
 /* ---- ui ---- */
 enum { PC_PHOTO_HIDE_HUD = 1, PC_PHOTO_HIDE_GAME2D = 2, PC_PHOTO_HIDE_OVERLAY = 4,
     PC_PHOTO_HIDE_ASHLEY = 8, PC_PHOTO_HIDE_OTHERS = 16 /* the actors (rood.ui.hide{actors}) */,
-    PC_PHOTO_HIDE_SAVEPOINTS = 32 /* the save point's circle and column (rood.ui.hide{savepoints}) */ };
+    PC_PHOTO_HIDE_SAVEPOINTS = 32 /* the save point's circle and column (rood.ui.hide{savepoints}) */,
+    PC_PHOTO_HIDE_MENU = 64 /* the menus' own draws only, the HUD kept (pc_photo_hide_menu) */ };
 /* Nonzero while a save point is left out of the picture (room_native.c pc_room_savepoint_hidden: the room's groups that
  * hold the save point's scrolling materials; the lights generated from them, glows.c). */
 extern int pc_photo_hide_savepoints;

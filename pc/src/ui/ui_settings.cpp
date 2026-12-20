@@ -156,11 +156,14 @@ struct Row {
     bool on_release = false; // slider: a pointer drag previews the number, the value applies when it ends
     float def = 0;       // hook row: the value shown while greyed (choice index or slider value)
     bool confirm = false; // a risky display change: "Keep these settings?" (display_confirm.h), unsaved until kept
-    bool preview = false; // the Option screens offer a preview (hold Square: the live 3D view; option_peek.h)
+    // The Option screens offer every value row a preview (hold Square: the menu steps aside for the live game;
+    // option_peek.h). no_preview: this row's change shows nowhere in the game behind the menu (the menus' own look,
+    // the next start).
+    bool no_preview = false;
     const char* home = nullptr;  // its page in the page model ("rood.options/display"), set by build()
     int where = PC_UI_WHERE_ALL; // the Option screens that show it
     Row grey(Why w) const { Row r = *this; r.why = w; return r; }
-    Row peek() const { Row r = *this; r.preview = true; return r; }
+    Row nopeek() const { Row r = *this; r.no_preview = true; return r; }
     Row when(Shown s) const { Row r = *this; r.shown = s; return r; }
     Row choices_why(ChoiceWhy c) const { Row r = *this; r.choice_why = c; return r; }
     Row unsaved() const { Row r = *this; r.saved = false; return r; }
@@ -527,10 +530,6 @@ void build()
             "The dither moves every frame instead of staying fixed on the screen.", &pc_occlusion_dither_animate)
                         .grey(dithers));
     }
-    // Every Graphics row changes the 3D picture: the Option screens offer a preview of it.
-    for (Row& r : g)
-        r.preview = true;
-
     // Display
     static const char* const aspects[] = {"Keep aspect", "Stretch to window", "Integer scale"};
     static const char* const view_aspects[] = {"4:3", "16:9", "Auto"};
@@ -638,7 +637,7 @@ void build()
         r.getf = [](const Row&) { return (float)pc_brightness_get(); };
         r.setf = [](const Row&, float v) { pc_brightness_set((int)v); };
         r.integer = true, r.hook = true, r.def = 50;
-        d.push_back(r.grey([](const Row&) { return pc_brightness_get && pc_brightness_set ? nullptr : COMING; }).peek());
+        d.push_back(r.grey([](const Row&) { return pc_brightness_get && pc_brightness_set ? nullptr : COMING; }));
     }
     {
         Row r = base("renderer", "Renderer",
@@ -682,27 +681,32 @@ void build()
     static const char* const styles[] = {"Solid", "Outline", "Colour solid", "Colour outline"};
     std::vector<Row>& u = homes[HOME_INTERFACE];
     u.push_back(choice("ui_menus", "Menus", "The modern menus or the game's own, from the next time the menu opens.",
-        &pc_ui_menus, menus, 2));
+        &pc_ui_menus, menus, 2)
+                    .nopeek()); // the menus' own look (hidden by the preview) from their next opening
     static const char* const containers[] = {"Original steps", "Side by side"};
     u.push_back(choice("ui_container_split", "Container",
         "The modern menus' save-room container: the bag and the container side by side, one button moving an item across, "
         "or the original's steps (choose a direction, mark items, confirm). From the next time it opens.",
-        &pc_ui_container_split, containers, 2));
+        &pc_ui_container_split, containers, 2)
+                    .nopeek()); // a menu's layout
     u.push_back(islider("list_page_step", "List paging",
         "L1 and R1 move the cursor this many rows in lists: the loot list, the Container, and in the game's own menus "
         "also Items, Storage, the workshop's items, the quick item list, Score, the map's areas and Magick. Items, "
         "Storage and the Container then change their category with L2 and R2. 0: off.",
-        &pc_list_page_step, 0, 30, "%d"));
+        &pc_list_page_step, 0, 30, "%d")
+                    .nopeek()); // the lists' cursor
     u.push_back(fslider("ui_menu_opacity", "Menu opacity",
         "How much the modern menus' backdrop and panels hide the game behind them. 1 is solid.",
-        &pc_ui_menu_opacity, 0, 1, 0.02f, "%.2f"));
+        &pc_ui_menu_opacity, 0, 1, 0.02f, "%.2f")
+                    .nopeek()); // the menus' panels
     u.push_back(islider("ui_scale", "Interface size",
         "The modern menus and HUD larger, for a TV across the room (and the battle pop-ups with them). Screens that "
         "would no longer fit grow as far as they fit; the Map screen keeps its size.",
         &pc_ui_scale, 100, 175, "%d%%"));
     u.push_back(fslider("ui_text_min", "Smallest text",
         "No text in the modern menus smaller than this share of the picture's height (0: as designed).",
-        &pc_ui_text_min, 0, 3, 0.1f, "%.1f%%"));
+        &pc_ui_text_min, 0, 3, 0.1f, "%.1f%%")
+                    .nopeek()); // the menus' text
     {
         Row r = choice("ui_menu_tint", "Menu tint",
             "The colour of the modern menus' backdrop and panels, and of the game's own menus' panels. Le\xc3\xa1 Monde (Original with the game's own menus) leaves the colours as they are; the others recolour the panels; Custom is the "
@@ -713,7 +717,7 @@ void build()
             pc_ui_tint_effective(c);
             pc_ui_tint_swatch(c, rgb);
         };
-        u.push_back(r);
+        u.push_back(r.nopeek()); // the menus' panels: the page itself shows the tint
         static const char* const channel_ids[3] = {"ui_menu_tint_r", "ui_menu_tint_g", "ui_menu_tint_b"};
         static const char* const channel_labels[3] = {"Tint red", "Tint green", "Tint blue"};
         static const char* const channel_help[3] = {
@@ -739,7 +743,7 @@ void build()
                 }
                 pc_ui_menu_tint_custom[r.arg] = (int)std::lround(v);
             };
-            u.push_back(s);
+            u.push_back(s.nopeek());
         }
     }
     u.push_back(choice("ui_text", "Text", "The game's text drawn from modern fonts at full resolution.", &pc_ui_text,
@@ -1162,7 +1166,8 @@ void build()
         see_patterns, 2)
                     .grey(need_hole_dither));
     p.push_back(toggle("skip_intro", "Skip intro",
-        "Start at the title, without the logos and the opening movie. From the next start.", &pc_skip_intro));
+        "Start at the title, without the logos and the opening movie. From the next start.", &pc_skip_intro)
+                    .nopeek()); // the next start
     p.push_back(toggle("save_states", "Save states",
         "Save and load the whole game at any moment, as an emulator does (keys in Bindings: F5 saves, F9 loads, "
         "F6 and F7 choose the slot). Separate from your memory card saves; a state loads only in the version of "
@@ -1449,6 +1454,11 @@ void json_text(std::string& s, const char* text)
 
 // ---- one catalog row: shown state and changes (builtin or a provider's) ----
 
+// The Option screens' preview (option_peek.h) is every value row's: a choice, toggle or slider changes the game behind
+// the menu, so holding Square shows it. Not offered: actions, bindings and read-outs (nothing to dial in), a risky
+// display change (its "Keep these settings?" needs the menu), and a row that says no_preview.
+static bool previews(int kind) { return kind == PC_UI_SET_CHOICE || kind == PC_UI_SET_TOGGLE || kind == PC_UI_SET_SLIDER; }
+
 // A row's shown state; `previewing`: a drag on it is in progress (pc_ui_settings_preview).
 static void fill(const Row* r, bool previewing, pc_ui_setting_row* out)
 {
@@ -1463,7 +1473,9 @@ static void fill(const Row* r, bool previewing, pc_ui_setting_row* out)
     out->home = r->home;
     out->where = r->where;
     out->confirm = r->confirm;
-    out->preview = r->preview;
+    out->preview = previews(r->kind) && !r->confirm && !r->no_preview;
+    // The Interface page's rows change the HUD and the 2D text: their preview keeps the HUD drawn.
+    out->hud = out->preview && r->home && !std::strcmp(r->home, HOME_IDS[HOME_INTERFACE]);
     if (!row_shown(*r)) // not shown now: its metadata only (its getters may be missing: game options)
         return;
     if (r->swatch) {
@@ -1524,6 +1536,7 @@ static bool fill(Target t, pc_ui_setting_row* out)
     std::memset(out, 0, sizeof *out);
     if (t.ext < 0 || !provider.row(t.ext, out))
         return false;
+    out->preview = out->preview >= 0 && previews(out->kind) && !out->confirm; // (a provider's -1: none)
     out->where = out->where ? out->where : PC_UI_WHERE_ALL;
     out->help = out->help ? out->help : "";
     return true;

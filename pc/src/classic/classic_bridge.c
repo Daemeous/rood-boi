@@ -124,6 +124,39 @@ static void hide_site(void* first)
     pc_frame_suppress(site_first, site_end);
 }
 
+/* ---- The menus' draws (photo.h PC_PHOTO_HIDE_MENU: the Option pages' preview of a HUD row) ----
+ * A menu's printer says its draws are the menus' where it makes them: the menu sites (MAINMENU's background, command
+ * title, rows (render_menu_item.zig), hand, tabs, our Option values, the menu screens' panels, MENUF) by
+ * their kind, and pc_draw_menu_begin / _end around any other (the menu's information box: vs_menu_updateTextBoxes.zig).
+ * While the menus are hidden those draws are not drawn, whatever ordering-table slot they lie in; the HUD's are. */
+extern int pc_photo_hide_menu __attribute__((weak));
+static struct {
+    int depth;
+    void* first; /* the outermost scope's packets and draw items, from its begin */
+    int items;
+} menu_scope __attribute__((section(".data.rood_host")));
+static int menu_hidden(void) { return &pc_photo_hide_menu && pc_photo_hide_menu; }
+static int menu_kind(int kind)
+{
+    /* (not the file menu's, drawn at once, nor MENUF's VRAM uploads: not draws to leave out; nor the map's rooms,
+     * reported in the field too, where their range holds the HUD's gauges) */
+    return (kind >= PC_CLASSIC_MENU_BACKGROUND && kind <= PC_CLASSIC_RENAME_BOX) || kind == PC_CLASSIC_MENUF;
+}
+void pc_draw_menu_begin(void)
+{
+    if (menu_scope.depth++ == 0)
+        menu_scope.first = vs_scratch_menu()->primitiveCursor, menu_scope.items = pc_frame_count();
+}
+void pc_draw_menu_end(void)
+{
+    if (menu_scope.depth <= 0 || --menu_scope.depth)
+        return;
+    if (menu_hidden()) {
+        pc_classic_suppress(menu_scope.first, vs_scratch_menu()->primitiveCursor);
+        pc_frame_suppress(menu_scope.items, pc_frame_count());
+    }
+}
+
 static void site(int kind, void* record, int x, int y, void* first, void* end)
 {
     static pc_classic_packet captured[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
@@ -131,6 +164,12 @@ static void site(int kind, void* record, int x, int y, void* first, void* end)
     pc_frame_site(0, 0);
     if (site_first == site_end && first != end) /* (a site reported without its items: those the printers placed in its range) */
         pc_frame_marker_range(first, end, &site_first, &site_end);
+    if (menu_hidden() && (menu_kind(kind) || menu_scope.depth > 0)) { /* a menu's draw, the menus hidden: its own packets
+                                                                          * and items, not a native presenter's either */
+        pc_classic_suppress(first, end);
+        pc_frame_suppress(site_first, site_end);
+        return;
+    }
     /* (the HUD's sites, the words over the actors and the timer with them (photo_ui.cpp hud_words, hud_timer);
      * the emotes, the text boxes and the images were never the HUD's to hide; the dialogue has its own, GAME2D) */
     int hide = pc_photo_hide_hud && pc_photo_hide_hud()

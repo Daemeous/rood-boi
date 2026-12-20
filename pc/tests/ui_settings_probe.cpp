@@ -118,10 +118,29 @@ static void pages()
     CHECK(value(G, "occlusion_tint_enemy") == "Rust");
     CHECK(find(G, "occlusion_dither_animate") == find(G, "occlusion_style") + 7);
     CHECK(value(G, "occlusion_dither_scale") == "1 px");
-    // Graphics rows offer the Option pages' preview (option_peek.h); Display's only on Brightness
+    // Every choice, toggle and slider offers the Option pages' preview (option_peek.h) ...
     pc_ui_setting_row pr;
     CHECK(pc_ui_settings_row(G, find(G, "occlusion_radius"), &pr) && pr.preview);
     CHECK(pc_ui_settings_row(G, find(G, "aa"), &pr) && pr.preview);
+    CHECK(pc_ui_settings_row(D, find(D, "view_aspect"), &pr) && pr.preview);
+    CHECK(pc_ui_settings_row(D, find(D, "brightness"), &pr) && pr.preview);
+    CHECK(pc_ui_settings_row(A, find(A, "master_volume"), &pr) && pr.preview);
+    CHECK(pc_ui_settings_row(I, find(I, "hud_figure"), &pr) && pr.preview);
+    CHECK(pc_ui_settings_row(I, find(I, "button_prompts_scale"), &pr) && pr.preview);
+    // the Interface page's rows change the HUD and the 2D text: their preview keeps the HUD drawn; no other page's
+    CHECK(pc_ui_settings_row(I, find(I, "hud_figure"), &pr) && pr.hud);
+    CHECK(pc_ui_settings_row(I, find(I, "ui_scale"), &pr) && pr.hud);
+    CHECK(pc_ui_settings_row(I, find(I, "ui_menus"), &pr) && !pr.hud); // (no preview)
+    CHECK(pc_ui_settings_row(G, find(G, "aa"), &pr) && !pr.hud);
+    CHECK(pc_ui_settings_row(D, find(D, "brightness"), &pr) && !pr.hud);
+    // ... but those whose change shows only in the menus (hidden by the preview), the risky display changes and
+    // the rows with no value (the renderer's read-out)
+    CHECK(pc_ui_settings_row(I, find(I, "ui_menus"), &pr) && !pr.preview);
+    CHECK(pc_ui_settings_row(I, find(I, "ui_menu_tint_g"), &pr) && !pr.preview);
+    CHECK(pc_ui_settings_row(I, find(I, "list_page_step"), &pr) && !pr.preview);
+    for (int k = 0, n = pc_ui_settings_rows(D); k < n; k++) // (Window, Display, Fullscreen mode where the window can)
+        CHECK(pc_ui_settings_row(D, k, &pr) && !(pr.confirm && pr.preview));
+    CHECK(pc_ui_settings_row(D, find(D, "renderer"), &pr) && !pr.preview);
     CHECK(pc_ui_settings_rows(D) == 13); // Images per vsync shows: interpolation is on
     CHECK(pc_ui_settings_rows(A) == (game ? 2 : 1));
     CHECK(pc_ui_settings_rows(I) == 22); // with Container, List paging, Menu opacity, Interface size, Smallest text, Menu tint, Tint red, green, blue, Small text weight after Text, the Wire width after Outline boost, and Battle figure

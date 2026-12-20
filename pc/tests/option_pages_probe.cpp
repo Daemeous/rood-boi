@@ -479,17 +479,17 @@ static void rows_of_every_form()
     CHECK(pc_option_page_rows(pc_option_pages_index("t/hidden"), PC_UI_WHERE_ALL) == 0);
     pc_hw_interpolate = 1;
     CHECK(pc_option_page_rows(pc_option_pages_index("t/hidden"), PC_UI_WHERE_ALL) == 1);
-    // the preview (option_peek.h): a setting's own (every Graphics row) unless the page's row says
+    // the preview (option_peek.h): a setting's own (every value row but the menus' own look) unless the page's row says
     pc_option_row_def preview_rows[] = {{PC_OPT_SETTING, "emissive", nullptr, nullptr, 0, 0},
-        {PC_OPT_SETTING, "dust", nullptr, nullptr, 0, -1}, {PC_OPT_SETTING, "view_aspect", nullptr, nullptr, 0, 0},
+        {PC_OPT_SETTING, "dust", nullptr, nullptr, 0, -1}, {PC_OPT_SETTING, "ui_menus", nullptr, nullptr, 0, 0},
         {PC_OPT_SETTING, "aspect", nullptr, nullptr, 0, 1}, {PC_OPT_ACTION, "settings.save", nullptr, nullptr, 0, 1}};
     pc_option_page_def pv = page("t/preview", "Preview");
     pv.rows = preview_rows, pv.row_count = 5;
     CHECK(define(pv) == PC_OPT_OK);
     int pvi = pc_option_pages_index("t/preview");
-    CHECK(pc_option_page_row(pvi, PC_UI_WHERE_ALL, 0, &r) && r.row.preview);  // Graphics: its own
+    CHECK(pc_option_page_row(pvi, PC_UI_WHERE_ALL, 0, &r) && r.row.preview);  // a value row: its own
     CHECK(pc_option_page_row(pvi, PC_UI_WHERE_ALL, 1, &r) && !r.row.preview); // the page says no
-    CHECK(pc_option_page_row(pvi, PC_UI_WHERE_ALL, 2, &r) && !r.row.preview); // Display's widescreen: none
+    CHECK(pc_option_page_row(pvi, PC_UI_WHERE_ALL, 2, &r) && !r.row.preview); // the menus' own look: none
     CHECK(pc_option_page_row(pvi, PC_UI_WHERE_ALL, 3, &r) && r.row.preview);  // the page says yes
     CHECK(pc_option_page_row(pvi, PC_UI_WHERE_ALL, 4, &r) && !r.row.preview); // an action never
 }

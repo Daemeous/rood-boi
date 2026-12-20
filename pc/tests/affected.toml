@@ -422,6 +422,7 @@ suites = ["lua_stub_test"]
 [[rule]]
 paths = ["pc/src/lua/*", "pc/plugins/*", "pc/tests/lua/*", "pc/third_party/lua*"]
 suites = ["lua_smoke", "ctest", "hud_bench_smoke", "repl_smoke", "options_classic_smoke", "options_confirm_smoke",
+          "options_preview_all_smoke",
           "classic_parity", "classic_hud_smoke", "photo_foundation_smoke", "menu_model_smoke"]
 
 # ---- developer tool windows in Lua (rood.imgui, rood.dev.window, rood.dev.rpc) ----
@@ -524,7 +525,7 @@ suites = ["list_paging_smoke"]
 paths = ["pc/src/ui/menu_ext*", "pc/src/ui/menu_effects.*", "pc/src/ui/loot_storage.*", "pc/src/lua/lua_api_menu_ext.cpp",
          "pc/plugins/rood.storage/**", "pc/plugins/rood.options/**", "pc/src/lua/lua_api_plugins.cpp", "pc/src/game/MENU/items2.h", "pc/src/game/MENU/MENUB.PRG/260.c"]
 suites = ["ui_items_smoke", "ui_items_pickup_smoke", "ui_loot_smoke", "container_journey_check", "lua_smoke", "ctest",
-          "plugins_page_smoke", "options_classic_smoke", "crafting_smoke", "crafting_screens_smoke"]
+          "plugins_page_smoke", "options_classic_smoke", "options_preview_all_smoke", "crafting_smoke", "crafting_screens_smoke"]
 
 # ---- the crafting plugin's effects (workshop steps with two records), the workshop commits the modern tab shares ----
 [[rule]]

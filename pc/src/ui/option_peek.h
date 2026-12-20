@@ -1,9 +1,11 @@
 /* The Option pages' preview, a "peek" (pc/src/ui/option_peek.c): while a row
- * that offers one (pc_ui_setting_row.preview: every Graphics setting,
- * Brightness, a page row's `preview = true`) is focused and Square is held,
+ * that offers one (pc_ui_setting_row.preview: every choice, toggle and slider
+ * but the few ui_settings.cpp opts out; a page row's `preview` says otherwise)
+ * is focused and Square is held,
  * the menu steps aside: its layers (the game's 2D layer: windows, text, the
- * information box; the HUD; the modern menu and its backdrop) are hidden,
- * so the live 3D view shows the value. The room's own dim (the game scales the
+ * information box; the HUD, kept for a row that changes it
+ * (pc_ui_setting_row.hud: the Interface page's); the modern menu and its
+ * backdrop) are hidden, so the live game shows the value. The room's own dim (the game scales the
  * room's palettes down when a menu opens: main.c roomDimSlots) fades out over
  * ui_preview_fade seconds and back in on release. Left / Right still
  * change it; a small readout names the row and its value. Releasing Square
@@ -20,6 +22,11 @@ extern "C" {
 /* Every frame a page is up: whether the peek is on now, and the focused
  * row's label and value (copied). Off hides nothing. */
 void pc_option_peek(int on, const char* label, const char* value);
+/* Before pc_option_peek in the same frame: the focused row changes the HUD (pc_ui_setting_row.hud), so the
+ * preview hides only the menu and keeps the HUD drawn. Once: a pc_option_peek without it hides both. */
+void pc_option_peek_keep_hud(int keep);
+/* Whether the preview on now keeps the HUD (RPC options reports it as peek_hud). */
+int pc_option_peek_hud(void);
 /* On now (and fresh: an Option screen said so within the last frames). */
 int pc_option_peek_active(void);
 /* The readout's text (label, value) while on; 0 when off. */

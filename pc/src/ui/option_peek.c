@@ -6,7 +6,7 @@
 /* photo.h (the photo mode's hidden layers) and render.h, weak: probes link without them. */
 extern void pc_photo_ui_hide(const char* owner, int flags) __attribute__((weak));
 extern unsigned pc_vsync_count(void) __attribute__((weak));
-enum { HIDE_HUD = 1, HIDE_GAME2D = 2 }; /* photo.h PC_PHOTO_HIDE_HUD, _GAME2D */
+enum { HIDE_HUD = 1, HIDE_GAME2D = 2, HIDE_MENU = 64 }; /* photo.h PC_PHOTO_HIDE_HUD, _GAME2D, _MENU */
 #define OWNER "options.preview"
 
 const char* const pc_option_peek_hint = "Hold SQUARE: preview.";
@@ -25,20 +25,28 @@ static char label[96], value[96];
 static char drawn_font[256];
 static float drawn_size;
 
+static int keep_hud, keep_hud_next; /* the HUD kept drawn: now, and as asked for the next pc_option_peek */
+
 static void hide(int yes)
 {
     if (pc_photo_ui_hide)
-        pc_photo_ui_hide(OWNER, yes ? HIDE_HUD | HIDE_GAME2D : 0);
+        pc_photo_ui_hide(OWNER, !yes ? 0 : keep_hud ? HIDE_MENU : HIDE_HUD | HIDE_GAME2D);
 }
+
+void pc_option_peek_keep_hud(int keep) { keep_hud_next = keep != 0; }
+int pc_option_peek_hud(void) { return pc_option_peek_active() && keep_hud; }
 
 void pc_option_peek(int now, const char* l, const char* v)
 {
+    int hud = now && keep_hud_next;
+    keep_hud_next = 0;
     last = pc_vsync_count ? pc_vsync_count() : 0;
     snprintf(label, sizeof label, "%s", l ? l : "");
     snprintf(value, sizeof value, "%s", v ? v : "");
     now = now != 0;
-    if (now != on) {
+    if (now != on || hud != keep_hud) {
         on = now;
+        keep_hud = hud;
         hide(on);
     }
 }

@@ -13,9 +13,10 @@ of its own: a header, a help line, settings it defines, an action):
     (Gameplay ... Controls, then Tweaks); the core pages' labels all fit their
     column (none cut)
   - Display: rows = rood.menu.rows(id, "classic") in order; the info line is
-    the focused row's help, set as the game's own descriptions are (two lines
-    of up to 270 pixels with its newline: Widescreen's in one box, Frame
-    rate's longer one a box of two lines at a time); Right on Filter changes it live and Cross saves
+    the focused row's help (with the preview's hint after it), set as the
+    game's own descriptions are (two lines of up to 270 pixels with its
+    newline: Filter's in one box, Frame rate's longer one a box of two lines
+    at a time); Right on Filter changes it live and Cross saves
     it (settings.cfg) on the way back; the list's cursor is back on Display
     (an entry past the nine: cursor memory)
   - Display's information box (the INFORMATION header and the text under it) is laid out in the real UI viewport, in 4:3 and in
@@ -69,6 +70,7 @@ FIXTURE = ROOT / "pc/tests/lua/plugins/test.menu"
 CORE_PAGES = ["rood.options/gameplay", "rood.options/display", "rood.options/graphics", "rood.options/audio",
               "rood.options/interface", "rood.options/controls"]
 GOLDEN = ROOT / "pc/build/golden"
+PEEK_HINT = "Hold SQUARE: preview."  # (option_peek.c pc_option_peek_hint)
 CROP = (180, 140, 960, 560)  # the page's rows at 960 x 720 (PS1 x 60..320, y 46..186)
 
 
@@ -147,6 +149,10 @@ def main():
             return lua(f'for _, r in ipairs(rood.menu.rows("rood.options/display", "classic")) do '
                        f'if r.id == "{row_id}" then return r.help end end')[0]
 
+        def shown_help(o, row_id):  # the help the information box shows: a row with a preview says how after it
+            text = row_help(row_id)
+            return text + (" " + PEEK_HINT if row(o, row_id).get("preview") else "")
+
         def lua(code):
             r = game.lua(code)
             if not r.get("ok", True) and r.get("error"):
@@ -200,9 +206,7 @@ def main():
                           'do t[#t + 1] = r.id end return t')[0]
         check(o["page"] == "rood.options/display" and [r["id"] for r in o["rows"]] == classic_ids,
               f"Display: the page model's classic rows ({[r['id'] for r in o['rows']]})")
-        check(o["info"] == row(o, o["focus_id"]).get("reason") or o["info"] == lua(
-              f'for _, r in ipairs(rood.menu.rows("rood.options/display", "classic")) do '
-              f'if r.id == "{o["focus_id"]}" then return r.help end end')[0],
+        check(o["info"] == row(o, o["focus_id"]).get("reason") or o["info"] == shown_help(o, o["focus_id"]),
               f"the information line is the focused row's help ({o['info']!r})")
         golden(game, out, args, check)
         info_layout(game, work, check, "4:3")
@@ -224,22 +228,22 @@ def main():
         game.call("settings", apply=aspect)
         reopen_page()
         # the help set as the game's own descriptions are: up to two lines of up to 270 pixels, the game's newline
-        o = page_to("view_aspect")
-        help_text = row_help("view_aspect")
+        o = page_to("filter")
+        help_text = shown_help(o, "filter")
         check(o["info_boxes"] == 1 and 1 < len(o["info_lines"]) <= 2 and " ".join(o["info_lines"]) == help_text
               and all(len(line) <= 45 for line in o["info_lines"]),
-              f"Aspect ratio's help in one box of two lines, as the game's descriptions ({o['info_lines']})")
-        o = page_to("filter")
+              f"Filter's help (and the preview's hint) in one box of two lines, as the game's descriptions "
+              f"({o['info_lines']})")
         before = row(o, "filter")["value"]
         press("right")
         o = wait("page")
         after = row(o, "filter")["value"]
         check(after != before and o["focus_id"] == "filter", f"Right on Filter: {before} -> {after}")
         filter_value = game.call("settings", get="filter")["line"]
-        o = page_to("present_rate")  # (a help longer than a box: two boxes in turn, two lines each)
+        o = page_to("present_rate")  # (a help longer than a box: boxes in turn, two lines each; the hint makes three)
         lines = o["info_lines"]
-        check(o["info_boxes"] == 2 and o["info_box"] == 0 and len(lines) == 2
-              and row_help("present_rate").startswith(" ".join(lines)),
+        check(o["info_boxes"] == 3 and o["info_box"] == 0 and len(lines) == 2
+              and shown_help(o, "present_rate").startswith(" ".join(lines)),
               f"Frame rate's longer help: box 1 of {o['info_boxes']}, two lines ({lines})")
         press("cross")
         o = wait("list")

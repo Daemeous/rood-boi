@@ -1535,6 +1535,12 @@ def suites(args, mode="egl"):
                       "skipped, action, hot reload), cursor memory past nine, Triangle; vs_main_settings and the "
                       "card unchanged; goldens of the Display page (original, font) when present")]
           if args.save.exists() else []),
+        *([Suite("options_preview_all_smoke", [PY, str(TESTS / "options_preview_all_smoke.py"), "--card", str(args.save)], 900,
+                 note="Every Option page (classic): each choice, toggle and slider offers the preview but the catalog's "
+                      "opt-outs; a sample of each kind on each page: Square held hides the menu's pixels (the field in "
+                      "play shows), the readout in a TrueType font, Left / Right while held apply at once; a binding "
+                      "offers none")]
+          if args.save.exists() else []),
         *([Suite("plugins_page_smoke", [PY, str(TESTS / "plugins_page_smoke.py"), "--card", str(args.save)], 400,
                  note="Options > Plugins (classic): the optional plugins listed with a switch each and no core one, a switch "
                       "turns rood.storage on and off at once (settings.cfg plugin_enabled) and the Items action menu follows")]
@@ -1771,7 +1777,7 @@ CHECKPOINT_SUITES = {
     "ui_equip_smoke",
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "see_player_smoke", "wall_pieces_smoke",
     "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "list_paging_smoke", "ui_workshop_smoke", "player_state_smoke", "crafting_smoke", "crafting_screens_smoke", "window_mode_smoke",
-    "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
+    "options_classic_smoke", "options_preview_all_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "hud_marker_present_smoke", "emote_edge_smoke", "fade_hud_smoke", "window_present_smoke", "status_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
     "ui_ashley_detail_smoke", "ui_score_smoke", "ui_bestiary_viewer_smoke", "ui_hits_display_rate_smoke", "ui_scale_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "gauge_present_smoke", "menu_present_smoke", "options_slider_present_smoke", "modern_present_smoke", "title_present_smoke", "title_panel_fade_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "map_label_state_smoke", "phase_robust_smoke",

@@ -80,8 +80,14 @@ typedef struct {
      * when confirmed ("Keep these settings?", display_confirm.h) */
     int confirm;
     /* 1: the Option screens offer a preview of it (hold Square: the menu steps
-     * aside for the live 3D view; option_peek.h); a page's row may say otherwise */
+     * aside for the live game; option_peek.h): every choice, toggle and slider
+     * unless its change shows only in the menus or from the next start, or it
+     * is a risky display change (confirm). A provider's row: -1 none, else that
+     * default. A page's row may say otherwise. */
     int preview;
+    /* 1: its change shows in the HUD or the game's 2D text (every Interface
+     * row that offers a preview): the preview keeps the HUD drawn */
+    int hud;
 } pc_ui_setting_row;
 
 int pc_ui_settings_pages(void);

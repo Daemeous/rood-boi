@@ -371,6 +371,7 @@ void fill(const Page* p, const RowDef& d, int catalog, pc_option_row* out)
         r.preview = d.form == PC_OPT_SETTING && d.preview > 0;
     else if (d.form != PC_OPT_SETTING)
         r.preview = 0;
+    r.hud = r.hud && r.preview;
 }
 
 } // namespace
