@@ -1112,6 +1112,8 @@ def play(out, card, hz, scene, pinned=False):
                 to_tick(g)
             frames += PS.burst(g, "settled", 1, lambda: g.run(1), r.dir)
         h = g.call("snapshot", action="hash")
+        if scene == "title" and hz == 60.0:  # (run_at_game_rate: where two runs' memory differs, when it does)
+            play.where = (g.status()["vsync"], {x["name"]: x["hash"] for x in g.call("snapshot", action="ranges")["ranges"]})
         return frames, (h["state"], h["heap"], h["overlays"]), marker
     finally:
         r.close()
@@ -1467,7 +1469,9 @@ def run_scene(scene, out, card, hz, pics):
 def run_at_game_rate(out, card):
     """A 60 Hz display shows an image a vsync: in a game frame of two vsyncs the second image is between the game's level and the next one's."""
     on, on_state, _ = play(out, card, 60.0, "title")
+    on_where = play.where
     off, off_state, _ = play(out, card, 60.0, "title", pinned=True)
+    off_where = play.where
     n = min(len(on), len(off))
     # The fade's layer leaves the game's picture alone at the frame (the step it adds is the fraction of the way to the next): the game's own
     # level, which title_fade_smoke checks against the CPU display. Here: never brighter than the game frame's picture, and below it by the
@@ -1476,7 +1480,9 @@ def run_at_game_rate(out, card):
     below = [int(np.max(off[i].astype(int) - on[i].astype(int))) for i in range(n)]
     check(n >= 60 and max(above) <= 0 and max(below) <= 9,
           f"title at 60 Hz: an image is the game frame's level or the one between (never brighter: {max(above)}; at most {max(below)} of 255 darker, one step is 8)")
-    check(on_state == off_state, "title at 60 Hz: the game's memory is the same with the images between frames and without")
+    differ = sorted(k for k in on_where[1] if on_where[1][k] != off_where[1].get(k))
+    check(on_state == off_state, "title at 60 Hz: the game's memory is the same with the images between frames and without"
+          + ("" if on_state == off_state else f" (vsync {on_where[0]} against {off_where[0]}; the ranges that differ: {differ[:20]})"))
 
 
 def main():
