@@ -65,13 +65,21 @@ layout(std140, binding = 0) uniform Draw {
     // 672: the soft look's passes (vk_render.inc vk_draw_soft): x 0 none, 1 the depth of the list's blended fragments, 2 their
     // blend; y the subjects drawn so far in this picture (bits); z the room's own depth (room_only) is bound
     ivec4 occl_soft;
-    // 688: see-through cut walls (render.c walls_params, vk_render.inc vk_draw_walls_region): x the pass (0 not such a list,
+    // 688: see-through cut walls (render.c walls_params, vk_render.inc vk_draw_region): x the pass (0 not such a list,
     // 1 its solid part, 2 the region's nearest depth, 3 the region's blend or dither), y the look (0 soft, 1 dither),
     // z the subjects, w the instance's faces (1 both, 2 back faces only)
     ivec4 see;
     vec4 see_params; // 704: the wall's opacity in the region's middle, the edge's share of the radius, the dither's cell, its pattern
     vec4 see_a[4]; // 720: each subject's feet in view space (rows' scales divided out, as v_view), w the region's radius at it
     vec4 see_b[4]; // 784: its head, w its body's depth margin
+    // 848: seeing Ashley through walls (render.c hole_params, vk_render.inc vk_draw_region): x the pass (0 none, 1 the
+    // room list: its cut left out, 2 the region list's nearest depth, 3 its blend, 4 its fragments with the void behind them, whole), y the look (0 soft, 1 dither), z the
+    // world units his chest must stand behind a surface's plane for it to be cut
+    ivec4 hole;
+    vec4 hole_axis; // 864: his chest in view space (rows' scales divided out, as v_view; the eye at the origin), w the tube's radius
+    vec4 hole_up; // 880: the world's up in the same view space (xyz), w the floor: nothing lower above his feet is cut
+    vec4 hole_params; // 896: the surface's opacity in the middle, the edge's share of the radius, the cut's end in front of his chest, strength
+    vec4 hole_look; // 912: the dither's cell (pixels), its pattern (0 Bayer, 1 noise), his chest's height above his feet, the taper
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset
 // the game's effect writes this frame (offset.xy), its window (base u, v,

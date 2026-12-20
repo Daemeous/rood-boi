@@ -156,6 +156,10 @@ float pc_camera_stick_ray_triangle(const float origin[3], const float direction[
  * L1/R1 animation that gets there: *direction 0 (already there), 1
  * (decreasing, as R1) or 2 (increasing, as L1). */
 int pc_camera_stick_reset_target(int yaw, int* direction);
+/* see_player.c (see_player.h): a camera that draws its own view and wants Ashley seen through what stands in front
+ * of him (see_player auto) calls this each time it builds the view, with its weight in the view drawn (0..1). Weak:
+ * the probes that link a camera without the renderer have none (`if (pc_see_player_camera) ...`). */
+void pc_see_player_camera(float weight) __attribute__((weak));
 
 #ifdef __cplusplus
 }

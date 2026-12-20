@@ -156,6 +156,42 @@ float walls_threshold(ivec2 q) {
     if (u.see_params.z > 1.0) q = ivec2(floor(vec2(q) / u.see_params.z));
     return u.see_params.w > 0.5 ? fract(52.9829189 * fract(dot(vec2(q) + 0.5, vec2(0.06711056, 0.00583715)))) : bayer8(q);
 }
+// Seeing Ashley through walls (render.c hole_params; see_player.c): a fragment inside the tube of radius hole_axis.w
+// (at his chest; toward the eye narrowed by the taper hole_look.w, 1 a cone from the eye) about the line from the eye
+// (the origin) to his chest, nearer the eye along it than his chest less hole_params.z,
+// and higher than hole_up.w above his feet (the floor and anything lower is never cut), keeps hole_params.x of its
+// opacity in the middle, all of it beyond the edge (hole_params.y of the radius; the cut's end fades over the same
+// length), times the strength hole_params.w. 1: solid.
+float hole_alpha(vec3 face) {
+    if (u.hole.x == 0 || v_view.z <= 1.0) return 1.0;
+    vec3 chest = u.hole_axis.xyz;
+    float reach = length(chest);
+    if (reach < 1.0) return 1.0;
+    vec3 dir = chest / reach;
+    float along = dot(v_view, dir);
+    float edge = max(u.hole_axis.w, 1.0) * u.hole_params.y;
+    float end = reach - u.hole_params.z;
+    float front = 1.0 - smoothstep(end - edge, end, along);
+    if (front <= 0.0) return 1.0;
+    if (dot(v_view - chest, u.hole_up.xyz) + u.hole_look.z <= u.hole_up.w) return 1.0;
+    // Only a surface he stands behind: its plane (the face's own, from the position's derivatives, turned to the
+    // eye) has his chest at least hole.z units on its far side. A wall he leans on or walks along, the floor, a
+    // side seen beside him are never cut (behind them is outside the room, or nothing of him).
+    vec3 n = normalize(face);
+    if (dot(n, v_view) > 0.0) n = -n;
+    float behind = dot(v_view - chest, n) - float(u.hole.z);
+    if (behind <= 0.0) return 1.0;
+    float radius = max(u.hole_axis.w * mix(1.0, clamp(along / reach, 0.0, 1.0), u.hole_look.w), 1.0);
+    float r = length(v_view - dir * along) / radius;
+    float f = (1.0 - smoothstep(1.0 - u.hole_params.y, 1.0, r)) * front * smoothstep(0.0, edge, behind)
+            * clamp(u.hole_params.w, 0.0, 1.0);
+    return 1.0 - f * (1.0 - u.hole_params.x);
+}
+// Its dither (fixed to the screen): 8 x 8 Bayer or interleaved gradient noise in cells of hole_look.x pixels.
+float hole_threshold(ivec2 q) {
+    if (u.hole_look.x > 1.0) q = ivec2(floor(vec2(q) / u.hole_look.x));
+    return u.hole_look.y > 0.5 ? fract(52.9829189 * fract(dot(vec2(q) + 0.5, vec2(0.06711056, 0.00583715)))) : bayer8(q);
+}
 // Materials by object (pc/src/emissive.cpp variants, pc/docs/Materials.md): a polygon of an object that has its own
 // entry carries a variant (v_state.x >> 8). Rows 0-127 of the variant map hold 8-byte records (variant * 8: the box's
 // u0, v0, width - 1, height - 1, and the cells' x and y as 16 bits each); a variant's cells are the nine planes of
@@ -226,10 +262,25 @@ void render() {
     // fading; render.c instance_cut). See-through walls read it as the region's strength.
     if (u.see.x == 0 && u.instance_cut.x > 0.0 && 1.0 - u.instance_cut.x < bayer4(ivec2(gl_FragCoord.xy))) discard;
     // See-through cut walls: the wall's opacity here (1 solid, outside every region). Pass 1 draws the solid part, the
-    // region passes (vk_draw_walls_region) the rest.
+    // region passes (vk_draw_region) the rest.
     float see_alpha = u.see.x != 0 ? walls_alpha() : 1.0;
     if (u.see.x == 1 && see_alpha < 0.999) discard;
     if (u.see.x >= 2 && see_alpha >= 0.999) discard;
+    // Seeing Ashley through walls: the room list leaves all of its cut out; the region list's passes draw only that
+    // (2, 3: blended back by its opacity, or the dither's share kept whole). Where the room drew nothing behind a cut
+    // fragment (surface_depth still clear: past the room's shell) the cut would show the void, and a blend there
+    // would be lit as the void (black): pass 4 draws those fragments whole instead, as the room list would have.
+    float hole_a = u.hole.x != 0 ? hole_alpha(cross(relief_dp1, relief_dp2)) : 1.0;
+    if (u.hole.x == 1 && hole_a < 0.999) discard;
+    if (u.hole.x >= 2) {
+        if (hole_a >= 0.999) discard;
+        bool hole_void = texelFetch(surface_depth, ivec2(gl_FragCoord.xy), 0).r >= 1.0;
+        if (u.hole.x == 4) {
+            if (!hole_void) discard;
+            hole_a = 1.0;
+        } else if (hole_void) discard;
+        else if (u.hole.x == 3 && u.hole.y == 1 && hole_a < hole_threshold(ivec2(gl_FragCoord.xy))) discard;
+    }
     // Occlusion in play: a polygon between the eye and a subject, nearer than
     // it, inside its ellipse on the screen, keeps occl_params.x of its pixels
     // at the centre, more toward the rim, all beyond it.
@@ -421,6 +472,11 @@ void render() {
         }
         if (u.see.x == 3 && u.see.y == 1 && see_alpha < walls_threshold(ivec2(gl_FragCoord.xy))) discard;
     }
+    if (u.hole.x == 2) { // the region list's nearest cut fragment in front of the surfaces
+        if (depth >= texelFetch(surface_depth, ivec2(gl_FragCoord.xy), 0).r) discard;
+        gl_FragDepth = depth;
+        return;
+    }
     // Additive light (B + F, B + F/4: a save point's glow) hides nothing:
     // never faded; other semi-transparent texels hide what is behind them.
     uint occl_blend = (tpage >> 5) & 3u;
@@ -456,6 +512,13 @@ void render() {
     normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : u.surface);
     albedo_out = vec4(albedo, 1.0);
     shade_out = shade;
+    if (u.hole.x == 3) {
+        // the cut's blend (vk_native_see, as the see-through walls below): lit as the surface beneath; the dither
+        // look's kept share is written whole (vk_native_opaque)
+        if (u.hole.y != 1) color.a = hole_a, normal_out.a = hole_a, albedo_out.a = hole_a;
+        gl_FragDepth = depth;
+        return;
+    }
     if (u.see.x == 3 && u.see.y == 0) {
         // the see-through walls' blend (vk_native_see: colour, normal and albedo over what is there by the wall's
         // opacity; shade, material and depth kept): lit as the surface beneath
@@ -501,7 +564,7 @@ void render() {
         detail_apply(detail_plane.x, float(detail_plane.y) / 255.0, v_local, detail_dl1, detail_dl2, v_view.z, normalize(v_normal),
             relief_dp1, relief_dp2, bent, material, relief);
     material_out = ghost ? vec4(0.0) : material_pack(material, relief, bent);
-    gl_FragDepth = u.room_order != 0 ? float(v_order) / 16777215.0 : u.layer_slack == 2 ? tested : depth;
+    gl_FragDepth = u.hole.x == 4 ? depth : u.room_order != 0 ? float(v_order) / 16777215.0 : u.layer_slack == 2 ? tested : depth;
 }
 #endif
 // composite_mode 1..4: a semi-transparent texel's source for the fixed-function blend (blend_source); 5: a texel drawn into

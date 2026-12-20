@@ -615,6 +615,12 @@ paths = ["pc/src/gameplay_walls.*", "pc/src/room_native.c", "pc/src/room_geometr
          "pc/src/occlusion.*", "pc/tests/see_through_walls_smoke.py"]
 suites = ["see_through_walls_smoke", "facing_cutaway_smoke"]
 
+# ---- seeing Ashley through walls ----
+[[rule]]
+paths = ["pc/src/see_player.*", "pc/src/room_native.c", "pc/src/render.c", "pc/src/render.h", "pc/src/vk_render.inc",
+         "pc/shaders/vulkan/native*", "pc/src/occlusion.*", "pc/tests/see_player_smoke.py"]
+suites = ["see_player_smoke", "ctest"]
+
 # ---- occlusion in play ----
 [[rule]]
 paths = ["pc/src/occlusion.*", "pc/tests/occlusion_smoke.py", "pc/tests/occlusion_soft_smoke.py",

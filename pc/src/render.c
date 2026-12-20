@@ -27,6 +27,7 @@
 #include "room_editor.h"
 #include "occlusion.h" /* fading what hides the characters in play */
 #include "gameplay_walls.h" /* see-through cut walls (render_rules.see_through) */
+#include "see_player.h" /* seeing Ashley through walls (render_rules.hole) */
 #include "emissive.h"
 #include "hw_cmd.h" /* the emissive matcher's inputs travel as records (T1 R4d) */
 #include "gl_shaders.h" /* PC_GLSL_EMISSIVE (pc/shaders/vulkan/emissive.glsl) */
@@ -1861,8 +1862,8 @@ static int emit_triangles(uint32_t id, int translucent, int (*keep)(void*, uint3
     void* context)
 {
     draw_list* list = find_list(id);
-    if (!list || list->rules.see_through)
-        return 0; /* (see-through walls: the room's own polygons, already the scene's) */
+    if (!list || list->rules.see_through || list->rules.hole == 2)
+        return 0; /* (see-through walls, the hole's region list: the room's own polygons, already the scene's) */
     int emitted = 0;
     render_transform palette[RENDER_MAX_BONES];
     for (int i = 0; i < list->count; i++) {
@@ -2361,6 +2362,52 @@ static void walls_params(const render_camera* cam, float t, walls_draw* w)
         w->b[w->count][3] = 28.0f * bodies[i].scale; /* its body's half width (occlusion.c BODY) */
         w->count++;
     }
+}
+/* Seeing Ashley through walls (render_rules.hole; see_player.c): his chest in the list camera's view space with the
+ * rows' scales divided out (as the shaders' v_view; the eye is the origin, so any camera that draws the room), w
+ * the tube's radius; the world's up there, w the floor's height above his feet; params: the surface's opacity in
+ * the middle, the edge's share of the radius, how far in front of his chest the cut ends, the strength; look: the
+ * dither's cell and pattern, his chest's height above his feet, the taper toward the eye. Returns 0 when nothing is cut in this draw. */
+typedef struct {
+    float axis[4], up[4], params[4], look[4];
+} hole_draw;
+static int hole_params(const draw_list* list, const render_camera* cam, float t, hole_draw* h)
+{
+    memset(h, 0, sizeof *h);
+    float chest[3], feet[3];
+    if (!list->rules.hole || !(list->rules.hole_strength > 0) || !pc_see_player_body(t, chest, feet))
+        return 0;
+    float scale[3], up[3], length = 0;
+    for (int a = 0; a < 3; a++) {
+        float l = sqrtf(cam->rotation[a][0] * cam->rotation[a][0] + cam->rotation[a][1] * cam->rotation[a][1]
+            + cam->rotation[a][2] * cam->rotation[a][2]);
+        scale[a] = l > 1e-9f ? 1.0f / l : 1.0f;
+    }
+    for (int a = 0; a < 3; a++) {
+        h->axis[a] = (cam->rotation[a][0] * chest[0] + cam->rotation[a][1] * chest[1] + cam->rotation[a][2] * chest[2]
+                         + cam->translation[a])
+            * scale[a];
+        up[a] = -cam->rotation[a][1] * scale[a]; /* (y is down) */
+        length += up[a] * up[a];
+    }
+    if (h->axis[2] < 16)
+        return 0; /* his chest at or behind the eye */
+    length = sqrtf(length);
+    for (int a = 0; a < 3; a++)
+        h->up[a] = length > 1e-9f ? up[a] / length : 0;
+    h->axis[3] = pc_see_player_radius;
+    h->up[3] = pc_see_player_floor;
+    float opacity = pc_see_player_opacity, soft = pc_see_player_softness, cell = pc_see_player_dither_scale;
+    float strength = list->rules.hole_strength;
+    h->params[0] = opacity < 0 ? 0 : opacity > 1 ? 1 : opacity;
+    h->params[1] = soft < 0.01f ? 0.01f : soft > 1 ? 1 : soft;
+    h->params[2] = pc_see_player_stop;
+    h->params[3] = strength > 1 ? 1 : strength;
+    h->look[0] = cell < 1 ? 1.0f : cell > 16 ? 16.0f : floorf(cell + 0.5f);
+    h->look[1] = pc_see_player_dither_noise ? 1.0f : 0.0f;
+    h->look[2] = feet[1] - chest[1];
+    h->look[3] = pc_see_player_taper < 0 ? 0 : pc_see_player_taper > 1 ? 1 : pc_see_player_taper;
+    return pc_see_player_radius > 0 && h->params[0] < 1;
 }
 /* The instance's occl_instance and occl_tint (see above). */
 static void occlusion_instance(const draw_list* list, const list_instance* in, int ordered, float out[4], float tint[4])
@@ -3532,8 +3579,8 @@ int render_draw_list(uint32_t id, const render_target* target)
     draw_list* list = find_list(id);
     if (!list || !program)
         return -1;
-    if (list->rules.see_through)
-        return 0; /* see-through cut walls: Vulkan only (OpenGL keeps the game's cut look) */
+    if (list->rules.see_through || list->rules.hole == 2)
+        return 0; /* see-through cut walls, seeing Ashley through walls: Vulkan only (OpenGL keeps the game's look) */
     int layered = list->rules.objects || list->rules.layered;
     if (layered && (!target->object_fbo || !target->surface_depth))
         return -1;

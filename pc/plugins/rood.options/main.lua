@@ -23,10 +23,20 @@ M.pages = {
       "gameplay_walls_see_through", "gameplay_walls_see_radius", "gameplay_walls_see_softness", "gameplay_walls_see_opacity",
       "gameplay_walls_see_style", "gameplay_walls_see_dither_scale", "gameplay_walls_see_dither_noise",
       "gameplay_walls_see_enemies",
+      -- the classic screen reaches Hole around Ashley from here; the modern list shows it as an entry
+      { page = "see_player", where = "classic" },
       "skip_intro",
       "save_states",
       -- the game's own options (saved with the game): the classic screen has its own rows for them
       "map", "ability_timing", "weapon_status", "armor_status", "cursor_memory", "information", "puzzle_mode",
+    } },
+  { id = "see_player", title = "Hole around Ashley",
+    help = "A soft hole in what stands between the camera and Ashley, so you always see him.",
+    parent = "gameplay",
+    rows = {
+      "see_player", "see_player_radius", "see_player_taper", "see_player_behind", "see_player_softness", "see_player_opacity",
+      "see_player_style", "see_player_height", "see_player_floor", "see_player_stop", "see_player_dither_scale",
+      "see_player_dither_noise",
     } },
   { id = "display", title = "Display", help = "Widescreen, scaling, the window and brightness.",
     rows = {

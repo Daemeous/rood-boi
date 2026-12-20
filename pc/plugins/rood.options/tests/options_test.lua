@@ -2,7 +2,7 @@
 -- others). The pages against the settings catalog (rood.settings.list: every row the catalog
 -- shows now, with its home page), what each screen shows, and values read through a page.
 local t = rood.test
-local ids = { "gameplay", "display", "graphics", "audio", "interface", "controls", "bindings" }
+local ids = { "gameplay", "see_player", "display", "graphics", "audio", "interface", "controls", "bindings" }
 
 local function setting_rows(page, where)
   local out = {}
@@ -12,7 +12,7 @@ local function setting_rows(page, where)
   return out
 end
 
-t.case("the pages: stable ids, the Option screen's order, Bindings under Controls", function()
+t.case("the pages: stable ids, the Option screen's order, Hole around Ashley under Gameplay, Bindings under Controls", function()
   local core = {}
   for _, p in ipairs(rood.menu.pages()) do
     if p.source == "rood.options" then core[#core + 1] = p end
@@ -22,8 +22,10 @@ t.case("the pages: stable ids, the Option screen's order, Bindings under Control
   for i, id in ipairs(ids) do
     t.eq(core[i].id, "rood.options/" .. id)
   end
-  t.eq(core[7].parent, "rood.options/controls")
-  t.eq(core[7].depth, 1)
+  t.eq(core[2].parent, "rood.options/gameplay")
+  t.eq(core[2].depth, 1)
+  t.eq(core[8].parent, "rood.options/controls")
+  t.eq(core[8].depth, 1)
   t.eq(core[1].group, "system")
 end)
 
@@ -52,6 +54,11 @@ t.case("the classic screen: no game options, Bindings by a link", function()
   local gameplay = table.concat(setting_rows("gameplay", "classic"), ",")
   t.ok(not gameplay:find("puzzle_mode") and not gameplay:find("map"), "game options left out: " .. gameplay)
   t.ok(table.concat(setting_rows("gameplay", "modern"), ","):find("puzzle_mode"), "the modern screen shows them")
+  local hole
+  for _, r in ipairs(rood.menu.rows("rood.options/gameplay", "classic")) do
+    if r.kind == "link" then hole = r end
+  end
+  t.eq(hole and hole.page, "rood.options/see_player", "Gameplay links to Hole around Ashley")
   local controls = rood.menu.rows("rood.options/controls", "classic")
   local last = controls[#controls]
   t.eq(last.kind, "link")

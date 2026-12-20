@@ -67,7 +67,7 @@ static std::string join(const std::vector<std::string>& v)
 static void fallback_tree()
 {
     CHECK(pc_option_pages_fallback_active());
-    CHECK(pc_option_pages_count() == 7);
+    CHECK(pc_option_pages_count() == 8);
     CHECK(join(top_ids()) == "rood.options/gameplay,rood.options/display,rood.options/graphics,rood.options/audio,"
                              "rood.options/interface,rood.options/controls");
     int controls = pc_option_pages_index("rood.options/controls");
@@ -81,8 +81,13 @@ static void fallback_tree()
     int children[4];
     CHECK(pc_option_pages_children(controls, children, 4) == 1 && children[0] == bindings);
     CHECK(pc_option_pages_children(bindings, children, 4) == 0);
+    // Hole around Ashley (see_player) under Gameplay
+    int gameplay = pc_option_pages_index("rood.options/gameplay");
+    int hole = pc_option_pages_index("rood.options/see_player");
+    CHECK(pc_option_pages_info(hole, &p) && p.parent == gameplay && p.depth == 1 && hole == gameplay + 1);
+    CHECK(pc_option_pages_children(gameplay, children, 4) == 1 && children[0] == hole);
     CHECK(pc_option_pages_index("rood.options/nothing") == -1);
-    CHECK(!pc_option_pages_info(7, &p) && !pc_option_pages_info(-1, &p));
+    CHECK(!pc_option_pages_info(8, &p) && !pc_option_pages_info(-1, &p));
 }
 
 // Each catalog home (the System pages before the page model), row by row: the
@@ -91,7 +96,7 @@ static void fallback_tree()
 // (pc_ui_settings_*, the page model's since B1) show the same.
 static void fallback_matches_settings()
 {
-    CHECK(pc_ui_settings_catalog_homes() == 7);
+    CHECK(pc_ui_settings_catalog_homes() == 8);
     for (int home = 0; home < pc_ui_settings_catalog_homes(); home++) {
         const char* title = nullptr;
         std::string id = pc_ui_settings_catalog_home(home, &title);
@@ -215,7 +220,8 @@ static void catalog()
     // the homes, in the catalog's order
     const char* title = nullptr;
     CHECK(same(pc_ui_settings_catalog_home(0, &title), "rood.options/graphics") && same(title, "Graphics"));
-    CHECK(pc_ui_settings_catalog_home(7, &title) == nullptr);
+    CHECK(same(pc_ui_settings_catalog_home(7, &title), "rood.options/see_player") && same(title, "Hole around Ashley"));
+    CHECK(pc_ui_settings_catalog_home(8, &title) == nullptr);
     // a binding by its button
     const char *bid = nullptr, *blabel = nullptr;
     CHECK(pc_ui_settings_binding(PC_PROMPT_CIRCLE, &bid, &blabel) == pc_ui_settings_catalog_index("bind_circle")
@@ -520,7 +526,7 @@ static void generation_and_sources()
     CHECK(pc_option_pages_generation() != g3);
     // the fallback back: today's pages; off: gone, others' pages stay
     pc_option_pages_fallback(1);
-    CHECK(pc_option_pages_fallback_active() && pc_option_pages_count() == 7);
+    CHECK(pc_option_pages_fallback_active() && pc_option_pages_count() == 8);
     pc_option_page_def mine = page("c/mine", "Mine");
     mine.group = "plugins"; // after the core pages, even when those are defined again later
     CHECK(define(mine, "c") == PC_OPT_OK);
@@ -530,7 +536,7 @@ static void generation_and_sources()
     pc_option_pages_fallback(0);
     CHECK(!pc_option_pages_fallback_active() && pc_option_pages_count() == 1 && pc_option_pages_generation() != g4);
     pc_option_pages_fallback(1);
-    CHECK(pc_option_pages_count() == 8);
+    CHECK(pc_option_pages_count() == 9);
     CHECK(join(top_ids()) == "rood.options/gameplay,rood.options/display,rood.options/graphics,rood.options/audio,"
                              "rood.options/interface,rood.options/controls,c/mine");
 }

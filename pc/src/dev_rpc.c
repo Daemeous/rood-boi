@@ -341,6 +341,11 @@
  *                                _animate, occlusion_silhouette_brightness,
  *                                ...; as RPC occlusion, which also has
  *                                the subjects);
+ *                                every see_player settings key (see_player
+ *                                "off" / "auto" / "on", see_player_style
+ *                                "soft" / "dither", see_player_radius,
+ *                                ...; as RPC see_player, which also has
+ *                                the hole's state);
  *                                editor_hide_masks, editor_game_cutaway,
  *                                editor_cutaway, editor_cutaway_radius (the
  *                                free camera's view into rooms); the editor
@@ -634,6 +639,11 @@ extern int pc_gameplay_walls_yaw(unsigned) __attribute__((weak));
 extern int pc_gameplay_walls_fade_out __attribute__((weak)), pc_gameplay_walls_fade_in __attribute__((weak)),
     pc_gameplay_walls_clear __attribute__((weak));
 extern int pc_gameplay_walls_info(unsigned, int*, float*, int*, int*, int*) __attribute__((weak));
+/* see_player.h (RPC see_player, graphics). */
+extern int pc_see_player_setting(const char* key, const char* value) __attribute__((weak));
+extern const char* pc_see_player_key(int index) __attribute__((weak));
+extern int pc_see_player_json(char* out, int size) __attribute__((weak));
+extern int pc_see_player_json_fields(char* out, int size) __attribute__((weak));
 /* occlusion.h (RPC occlusion). */
 extern int pc_occlusion_setting(const char* key, const char* value) __attribute__((weak));
 extern const char* pc_occlusion_key(int index) __attribute__((weak));
@@ -2450,6 +2460,25 @@ static void handle_method(int fd, const char* request)
         snprintf(result, sizeof result, "{\"path\":\"%s\",\"width\":%d,\"height\":%d}", json_str(path), width,
             height);
         reply(fd, id, result);
+    } else if (!strcmp(method, "see_player")) {
+        /* Seeing Ashley through walls (see_player.h): any of its settings keys (see_player "off" | "auto" | "on",
+         * see_player_style "soft" | "dither", see_player_radius, ...); camera: a weight (0..1) asks for the hole as a
+         * camera does for this game frame (pc_see_player_camera); the reply: every setting and this frame's state
+         * (strength, the last request and how many game frames ago, Ashley's chest and feet). */
+        if (!pc_see_player_json) {
+            fail(fd, id, -32000, "no see_player in this build");
+            return;
+        }
+        for (int k = 0; params && pc_see_player_key(k); k++) {
+            const char* v = member(params, pc_see_player_key(k));
+            if (v)
+                pc_see_player_setting(pc_see_player_key(k), v);
+        }
+        double weight;
+        if (params && real_value(member(params, "camera"), &weight) && pc_see_player_camera)
+            pc_see_player_camera((float)weight);
+        pc_see_player_json(result, (int)sizeof result);
+        reply(fd, id, result);
     } else if (!strcmp(method, "occlusion")) {
         /* Occlusion in play (occlusion.h): any of its settings keys
          * (occlusion "off" | "fade" | "fade_silhouette" | "silhouette",
@@ -2783,6 +2812,12 @@ static void handle_method(int fd, const char* request)
             if (v)
                 pc_occlusion_setting(pc_occlusion_key(k), v);
         }
+        /* Seeing Ashley through walls (see_player.h): its settings keys, as RPC see_player takes them. */
+        for (int k = 0; params && pc_see_player_key && pc_see_player_key(k); k++) {
+            const char* v = member(params, pc_see_player_key(k));
+            if (v)
+                pc_see_player_setting(pc_see_player_key(k), v);
+        }
         /* Cutaway walls in gameplay: wall pieces (gameplay_walls.h). */
         if (params && &pc_gameplay_walls_reference) {
             char word[32] = "";
@@ -3028,6 +3063,11 @@ static void handle_method(int fd, const char* request)
         if (pc_occlusion_json_fields && used < (int)sizeof result - 1400) {
             char fields[1400];
             pc_occlusion_json_fields(fields, (int)sizeof fields);
+            used += snprintf(result + used - 1, sizeof result - used + 1, ",%s}", fields) - 1;
+        }
+        if (pc_see_player_json_fields && used < (int)sizeof result - 600) {
+            char fields[600];
+            pc_see_player_json_fields(fields, (int)sizeof fields);
             used += snprintf(result + used - 1, sizeof result - used + 1, ",%s}", fields) - 1;
         }
         if (&pc_probe_spacing && used < (int)sizeof result - 200)

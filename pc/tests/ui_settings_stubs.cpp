@@ -51,6 +51,9 @@ int pc_gameplay_walls_see_through, pc_gameplay_walls_see_style, pc_gameplay_wall
 float pc_gameplay_walls_see_radius = 150, pc_gameplay_walls_see_softness = 0.5f, pc_gameplay_walls_see_opacity = 0.2f,
       pc_gameplay_walls_see_dither_scale = 1;
 float pc_gameplay_walls_angle = 45, pc_gameplay_walls_near = 600;
+int pc_see_player = 1, pc_see_player_style, pc_see_player_dither_noise; // see_player.c: auto, soft
+float pc_see_player_radius = 90, pc_see_player_taper = 0.75f, pc_see_player_behind = 8, pc_see_player_softness = 0.4f, pc_see_player_opacity, pc_see_player_height = 100,
+      pc_see_player_floor = 16, pc_see_player_stop = 40, pc_see_player_dither_scale = 1;
 int pc_occlusion = 1;
 float pc_occlusion_visibility = 0.35f, pc_occlusion_radius = 96, pc_occlusion_softness = 0.45f;
 int pc_occlusion_style = 0, pc_occlusion_dither_animate = 0;

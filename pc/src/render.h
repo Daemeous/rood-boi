@@ -141,9 +141,18 @@ typedef struct {
     /* A layered list of cut walls drawn see-through (gameplay_walls_see_through, Native_Rendering.md "See-through
      * cut walls"; room_native.c pc_room_native_see_through): linked after everything else of the room's ordering
      * table, solid outside a soft region around the camera's line to Ashley (and enemies) and, inside it, one
-     * layer (the nearest surface) blended over or dithered into what is there (vk_render.inc vk_draw_walls_region).
+     * layer (the nearest surface) blended over or dithered into what is there (vk_render.inc vk_draw_region).
      * Its polygons are the room's own (render_list_triangles gives none). OpenGL does not draw it. */
     int see_through;
+    /* Seeing Ashley through walls (see_player.h, Native_Rendering.md "Seeing Ashley through walls"; Vulkan): 1 the
+     * current room's list, whose surfaces inside the tube from the eye to his chest are left out (all of the cut in
+     * the soft look, a dithered share in the dither look); 2 its region list (room_native.c: the same instances,
+     * layered, linked after everything else of the room's ordering table like the see-through walls), which draws
+     * only those surfaces, the nearest per pixel, blended back over what they hid at the cut's opacity. Its polygons
+     * are the room's own (render_list_triangles gives none). OpenGL draws neither the cut nor the region list.
+     * hole_strength: how much of the cut applies (0..1, the camera's weight), fixed when the list began. */
+    int hole;
+    float hole_strength;
     /* An effects list (RENDER_EFFECTS_*): translucent entries only (every
      * polygon of it, semi-transparent or not, is drawn at translucent
      * markers; the list itself has no marker). Its markers draw once the

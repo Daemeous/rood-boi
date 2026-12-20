@@ -24,6 +24,7 @@ extern "C" {
 extern "C" int pc_vk_active __attribute__((weak)); /* vk_core.h: see-through cut walls are Vulkan only */
 #include "lighting_quality.h"
 #include "occlusion.h"
+#include "see_player.h"
 #include "ui_bubbles.h"
 #include "hud_figure.h"
 #include "ui_text.h"
@@ -293,11 +294,13 @@ const char* need_prompts(const Row& r)
 // the C++ fallback pages and rood.options build theirs from these) and the
 // rood.settings page names (lua_api_settings.cpp). Not the System screen's
 // pages: those are the page model's (pc_ui_settings_pages below).
-enum { HOME_GRAPHICS, HOME_DISPLAY, HOME_AUDIO, HOME_INTERFACE, HOME_CONTROLS, HOME_BINDINGS, HOME_GAMEPLAY, HOMES };
+enum { HOME_GRAPHICS, HOME_DISPLAY, HOME_AUDIO, HOME_INTERFACE, HOME_CONTROLS, HOME_BINDINGS, HOME_GAMEPLAY, HOME_SEE_PLAYER,
+    HOMES };
 const char* const HOME_IDS[HOMES] = {"rood.options/graphics", "rood.options/display", "rood.options/audio",
-    "rood.options/interface", "rood.options/controls", "rood.options/bindings", "rood.options/gameplay"};
+    "rood.options/interface", "rood.options/controls", "rood.options/bindings", "rood.options/gameplay",
+    "rood.options/see_player"};
 const char* const HOME_TITLES[HOMES] = {"Graphics", "Display", "Audio", "Interface", "Controls", "Bindings",
-    "Gameplay"};
+    "Gameplay", "Hole around Ashley"};
 std::vector<Row> homes[HOMES];
 std::vector<const Row*> catalog; // every row, home by home (pc_ui_settings_catalog_*)
 // Rows another module provides ("plugin:<id>/<name>", "<kind>/<field>": lua_api_settings.cpp),
@@ -1091,6 +1094,73 @@ void build()
     p.push_back(toggle("gameplay_walls_see_enemies", "Enemy windows",
         "In battle, a window around each enemy near Ashley too.", &pc_gameplay_walls_see_enemies)
                     .grey(need_see));
+    // Seeing Ashley through walls (see_player.h): its own page under Gameplay (rood.options/see_player); Vulkan only;
+    // its numbers grey out while it is off.
+    std::vector<Row>& h = homes[HOME_SEE_PLAYER];
+    static const auto need_vulkan = [](const Row& r) -> const char* {
+        if (const char* why = need_hw(r))
+            return why;
+        return &pc_vk_active && pc_vk_active ? nullptr : "Needs the Vulkan renderer";
+    };
+    static const auto need_hole = [](const Row& r) -> const char* {
+        if (const char* why = need_vulkan(r))
+            return why;
+        return pc_see_player != PC_SEE_PLAYER_OFF ? nullptr : "Needs Hole around Ashley";
+    };
+    static const char* const hole_modes[] = {"Off", "Auto", "On"};
+    h.push_back(choice("see_player", "Hole around Ashley",
+        "What stands between the camera and Ashley opens in a soft hole around him, so you always see him; the "
+        "floor he stands on stays. Auto: only with a camera that asks for it (the third-person camera). On: with "
+        "every camera, the game's own too.",
+        &pc_see_player, hole_modes, 3)
+                    .grey(need_vulkan));
+    h.push_back(fslider("see_player_radius", "Hole size", "How wide the hole is (world units; Ashley is about 150 tall).",
+        &pc_see_player_radius, 20, 300, 5, "%.0f")
+                    .grey(need_hole));
+    h.push_back(fslider("see_player_taper", "Hole taper",
+        "How the hole narrows toward the camera. 0: as wide all the way; 1: the same circle on the screen however near "
+        "what is cut.", &pc_see_player_taper, 0, 1, 0.05f, "%.2f")
+                    .grey(need_hole));
+    h.push_back(fslider("see_player_behind", "Hole only in front",
+        "How far behind a surface Ashley must be for it to be cut, so a wall he walks along or leans on stays.",
+        &pc_see_player_behind, 0, 100, 2, "%.0f")
+                    .grey(need_hole));
+    h.push_back(fslider("see_player_softness", "Hole edge", "How far the hole's edge fades back to the solid surface.",
+        &pc_see_player_softness, 0.05f, 1, 0.05f, "%.2f")
+                    .grey(need_hole));
+    h.push_back(fslider("see_player_opacity", "Hole opacity",
+        "How much of what is cut stays in the middle of the hole. 0 is a clear hole.", &pc_see_player_opacity, 0, 0.9f,
+        0.05f, "%.2f")
+                    .grey(need_hole));
+    static const char* const hole_looks[] = {"Soft", "Dither"};
+    h.push_back(choice("see_player_style", "Hole look",
+        "Soft: what is cut blends smoothly to its edge. Dither: a fine screen-door pattern of it instead.",
+        &pc_see_player_style, hole_looks, 2)
+                    .grey(need_hole));
+    h.push_back(fslider("see_player_height", "Hole height",
+        "Where on Ashley the hole aims, above his feet (100: his chest).", &pc_see_player_height, 0, 200, 5, "%.0f")
+                    .grey(need_hole));
+    h.push_back(fslider("see_player_floor", "Hole floor",
+        "Nothing lower than this above his feet is cut, so the floor stays under him.", &pc_see_player_floor, -50, 150,
+        2, "%.0f")
+                    .grey(need_hole));
+    h.push_back(fslider("see_player_stop", "Hole ends before him",
+        "How far in front of him the hole stops (world units), so what is right at or behind him stays.",
+        &pc_see_player_stop, 0, 200, 5, "%.0f")
+                    .grey(need_hole));
+    static const auto need_hole_dither = [](const Row& r) -> const char* {
+        if (const char* why = need_hole(r))
+            return why;
+        return pc_see_player_style == PC_SEE_PLAYER_DITHER ? nullptr : "Needs the Dither look";
+    };
+    h.push_back(fslider("see_player_dither_scale", "Hole dither size",
+        "How large the dither's dots are (internal pixels). 1 is the finest.", &pc_see_player_dither_scale, 1, 8, 1,
+        "%.0f px")
+                    .grey(need_hole_dither));
+    h.push_back(choice("see_player_dither_noise", "Hole dither pattern",
+        "Ordered: a regular grid of dots. Noise: an even scatter with no grid.", &pc_see_player_dither_noise,
+        see_patterns, 2)
+                    .grey(need_hole_dither));
     p.push_back(toggle("skip_intro", "Skip intro",
         "Start at the title, without the logos and the opening movie. From the next start.", &pc_skip_intro));
     p.push_back(toggle("save_states", "Save states",

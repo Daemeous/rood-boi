@@ -525,7 +525,7 @@ instead of leaving them out:
   elsewhere (the look before).
 - **Drawing** (`vk_render.inc`): the list's own passes (as any layered list: into the surfaces, then the visible
   depth into the frame) draw its solid part, every fragment outside the regions, with its exact G-buffer and
-  depth. `vk_draw_walls_region` then draws the regions' fragments as one layer, the soft silhouette's two-pass
+  depth. `vk_draw_region` then draws the regions' fragments as one layer, the soft silhouette's two-pass
   method (`vk_draw_soft`): A, their depth alone into `vk_hw.soft_depth` where they stand in front of the
   surfaces (the room, the characters, the walls' solid part); B, the same fragments where that depth is theirs.
   So a pixel shows only the nearest wall surface however many of the cut walls' polygons, faces or edges lie
@@ -548,6 +548,60 @@ the switch on and `gameplay_walls_opacity` as `gameplay_walls_see_opacity`.
 
 Test: `pc/tests/see_through_walls_smoke.py` (no black where a cut wall was; the window around Ashley before and
 after he walks; no black slab at angle 15 at any yaw).
+
+### Seeing Ashley through walls (`see_player`)
+
+A camera that is not the game's (the third-person camera) has no cutaway: the room is drawn from inside, and any
+room surface between the eye and Ashley hides him. Instead of pulling the camera in or fading whole wall pieces,
+the surfaces in the way open in a soft hole around him (`see_player.c`; Vulkan):
+
+- **The shape** (`render.c hole_params`, per draw at its interpolation t; `native_frag.glsl hole_alpha`): a tube of
+  `see_player_radius` (90) world units about the line from the eye to his chest (`see_player_height`, 100, above
+  his feet; `occlusion.c pc_occlusion_bodies`, whatever `occlusion` is set to). The eye is the view space's
+  origin, so the same code serves any camera that draws the room. A room fragment inside it is cut when it is
+  nearer the eye, measured along the line, than his chest less `see_player_stop` (40; what stands at or behind
+  him never is), higher than `see_player_floor` (16) above his feet, and its own plane (the face's, from the
+  position's derivatives) has his chest at least `see_player_behind` (8) behind it: a wall he walks along or leans
+  on and a side seen beside him are never cut, since behind them is the room's outside, not him. The tube narrows
+  toward the eye by `see_player_taper` (0.75; 1 a cone from the eye, a circle of one size on the screen). The edge fades over
+  `see_player_softness` (0.4) of the radius, and the cut's end in front of him over the same length; in the middle
+  the surface keeps `see_player_opacity` (0: a hole).
+- **The floor rule is a height**, not the surface's facing. A test on up-facing normals would keep the tops of
+  crates, tables and steps in front of him (a lid floating over a cut box) and would cut a ramp or a sloped floor
+  he stands on wherever its normal leans past the threshold; one height tied to his feet keeps every floor he
+  could be standing on and cuts everything that rises between the eye and him (a step up toward the camera
+  included).
+- **Who asks**: `see_player auto` (the default) cuts only while a camera that wants it draws the view: it calls
+  `pc_see_player_camera(weight)` (`camera_stick.h`, weak) each time it builds the view, with its weight in the
+  view drawn, and the request lapses two game frames after the last call. The game's own camera never asks, so
+  vanilla keeps its look; `on` cuts for every camera in play. Never in an event script, the editor's or a
+  plugin's free camera (no body), nor on OpenGL. The strength is fixed when the room list begins
+  (`render_rules.hole_strength`).
+- **Drawing**: the current room's list (`render_rules.hole` 1) leaves all of the cut out in all its passes (the
+  PS1 order's A, B, C alike), so what is behind (the floor, the far walls, Ashley) is drawn and lit as ever. A
+  region list (`render_rules.hole` 2: the same instances, layered, linked at bucket 0 after everything else like
+  the see-through walls) draws only the cut fragments in `vk_render.inc vk_draw_region`'s two passes: their nearest
+  depth in front of the surfaces, then those fragments drawn back. In the **soft** look (`see_player_style`) they
+  blend by their remaining opacity (`vk_native_see`: colour, normal and albedo; lit as the surface beneath), so the
+  edge is a real alpha falloff and only one layer shows; in the **dither** look a share of them is written whole
+  (8 x 8 Bayer, or interleaved gradient noise with `see_player_dither_noise`, in cells of
+  `see_player_dither_scale` internal pixels; fixed to the screen). **Never the void**: where the room drew nothing
+  behind a cut fragment (the surfaces' depth still clear), a third pass draws the fragment whole, as the room list
+  would have: into the room's own targets and depth, which the lighting, ray tracing, probes and fog read (drawn
+  with the objects' depth alone, they were lit as the void there: near black), then its depth into the surfaces the
+  objects test against. The plane test cannot know
+  this alone: with the eye beside a thick wall or pillar (the third-person arm against it), the pillar's faces are
+  between the eye and him, but the rays through them leave the room's shell before they reach a floor. The room's
+  semi-transparent polygons are never cut. Occlusion's fades leave the region list alone. The ray-traced scene,
+  probes, shadows and collision keep every surface.
+
+How it sits with the rest: under the game's camera the cutaway and wall pieces still decide which walls are drawn
+(see-through cut walls give a piece in the way its own window); the hole cuts what is left in front of him, only
+with `see_player on`. Under the third-person camera the cutaway is off and the hole does that work alone.
+Occlusion's fades and silhouettes are separate (subjects other than Ashley, props); where the hole shows him,
+occlusion finds nothing of him behind a surface to tint.
+
+Test: `pc/tests/see_player_smoke.py`.
 
 ### Wall pieces
 

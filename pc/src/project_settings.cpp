@@ -375,6 +375,7 @@ int pc_ui_menu_tint_custom[3] = { 8, 7, 7 }; /* Custom's colour, 0..31 per chann
 #include "gameplay_walls.h" /* gameplay_walls_angle, _radius, _near, _see_* */
 #include <cstdio>
 #include "occlusion.h" /* occlusion off | fade | fade_silhouette | silhouette, occlusion_* */
+#include "see_player.h" /* see_player off | auto | on, see_player_* */
 #include "lighting_quality.h" /* the lighting quality keys (lighting_preset, gi_method, shadows, ...) */
 #include "probe_gi.h"
 #include "ui_upscale.h" /* 2D / UI: ui_upscale nearest | mmpx, ui_subpixel */
@@ -1071,6 +1072,8 @@ int apply_line(const char* line, int* scale, bool now)
         return 1;
     if (pc_occlusion_setting(key, rest)) /* occlusion off | fade | fade_silhouette | silhouette, occlusion_* */
         return 1;
+    if (pc_see_player_setting(key, rest)) /* see_player off | auto | on, see_player_* */
+        return 1;
     if (pc_lua_settings_parse(key, rest))
         return 1;
     if (!strcmp(key, "screen_copy")) { /* ps1 | native (or 0 / 1) */
@@ -1565,6 +1568,7 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "range_disk %s\n", pc_range_disk ? "decal" : "classic");
     fprintf(f, "hud_figure %s\n", pc_hud_figure_mode == PC_FIGURE_MODEL ? "model" : pc_hud_figure_mode == PC_FIGURE_SPRITE ? "sprite" : "auto");
     pc_occlusion_settings_write(f);
+    pc_see_player_settings_write(f);
     fprintf(f, "gim_text_fill %s\n", *pc_gim_text_fill ? pc_gim_text_fill : "-");
     fprintf(f, "ui_menu_tint %s\n", pc_ui_tint_id(pc_ui_tint_current()));
     fprintf(f, "ui_menu_tint_custom %d %d %d\n", pc_ui_menu_tint_custom[0], pc_ui_menu_tint_custom[1],

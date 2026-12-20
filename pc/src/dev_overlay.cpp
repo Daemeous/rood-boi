@@ -24,6 +24,7 @@ extern "C" double pc_window_ui_field_delta(void) __attribute__((weak));
 #include "room_editor.h"
 #include "gameplay_walls.h"
 #include "occlusion.h"
+#include "see_player.h"
 #include "range_disk.h"
 #include "hud_figure.h"
 #include "ui/option_peek.h"
@@ -1338,6 +1339,71 @@ static void graphics_panel()
                 if (ImGui::Checkbox("Enemy windows##walls", &enemies))
                     pc_gameplay_walls_see_enemies = enemies;
             }
+        }
+        /* Seeing Ashley through walls (see_player.c: settings see_player, see_player_*; RPC graphics and see_player;
+         * Lua rood.settings). */
+        if (ImGui::TreeNode("Hole around Ashley")) {
+            static const char* modes[] = { "Off", "Auto (cameras that ask)", "On (every camera)" };
+            ImGui::SetNextItemWidth(160);
+            ImGui::Combo("Mode##hole", &pc_see_player, modes, 3);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player: off | auto | on. Room surfaces in a tube from the eye to Ashley's\n"
+                                  "chest, nearer than him and above the floor he stands on, are cut with a soft edge.\n"
+                                  "Auto: only while a camera that asks for it draws the view (the third-person camera);\n"
+                                  "on: every camera in play, the game's own too. Vulkan; never in events or photo mode.");
+            ImGui::SetNextItemWidth(160);
+            ImGui::SliderFloat("Radius##hole", &pc_see_player_radius, 0, 400, "%.0f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player_radius: the tube's radius at his chest, world units (Ashley is about 150 tall).");
+            ImGui::SetNextItemWidth(160);
+            ImGui::SliderFloat("Taper##hole", &pc_see_player_taper, 0, 1, "%.2f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player_taper: how the tube narrows toward the eye; 0 a cylinder,\n"
+                                  "1 a cone from the eye (the same circle on the screen however near the surface).");
+            ImGui::SetNextItemWidth(160);
+            ImGui::SliderFloat("Behind by##hole", &pc_see_player_behind, -300, 300, "%.0f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player_behind: world units his chest must stand behind a surface's plane\n"
+                                  "for it to be cut (a wall he leans on, the floor, a side beside him stay).");
+            ImGui::SetNextItemWidth(160);
+            ImGui::SliderFloat("Edge softness##hole", &pc_see_player_softness, 0.01f, 1, "%.2f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player_softness: the share of the radius the edge fades over (the cut's\n"
+                                  "end in front of him fades over the same length).");
+            ImGui::SetNextItemWidth(160);
+            ImGui::SliderFloat("Opacity##hole", &pc_see_player_opacity, 0, 1, "%.2f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player_opacity: what is left of a cut surface in the middle (0 a hole).");
+            static const char* looks[] = { "Soft", "Dither" };
+            int look = pc_see_player_style ? 1 : 0;
+            ImGui::SetNextItemWidth(160);
+            if (ImGui::Combo("Edge look##hole", &look, looks, 2))
+                pc_see_player_style = look;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player_style: soft (the cut surface blended back over what it hid toward\n"
+                                  "the edge, lit as what is beneath) or dither (a share of its pixels kept).");
+            ImGui::SetNextItemWidth(160);
+            ImGui::SliderFloat("Aim height##hole", &pc_see_player_height, 0, 300, "%.0f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player_height: the tube's far end above his feet, world units (his chest).");
+            ImGui::SetNextItemWidth(160);
+            ImGui::SliderFloat("Floor cutoff##hole", &pc_see_player_floor, -200, 300, "%.0f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player_floor: nothing lower than this above his feet is cut (the floor he\n"
+                                  "stands on and anything lower stays), world units.");
+            ImGui::SetNextItemWidth(160);
+            ImGui::SliderFloat("Stops before him##hole", &pc_see_player_stop, -200, 400, "%.0f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings see_player_stop: the cut ends this far in front of his chest along the tube,\n"
+                                  "world units (what stands at or behind him stays).");
+            if (pc_see_player_style) {
+                ImGui::SetNextItemWidth(160);
+                ImGui::SliderFloat("Dither cell##hole", &pc_see_player_dither_scale, 1, 16, "%.0f px");
+                bool noise = pc_see_player_dither_noise != 0;
+                if (ImGui::Checkbox("Noise dither##hole", &noise))
+                    pc_see_player_dither_noise = noise;
+            }
+            ImGui::TreePop();
         }
         bool order = pc_native_actor_order != 0;
         if (ImGui::Checkbox("PS1 order within a model", &order))

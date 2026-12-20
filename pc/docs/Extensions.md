@@ -1710,6 +1710,13 @@ reports the host's. The rules are plain Lua (`rules.lua`, tested in `tests/`); t
 The host's follow camera (`pc/src/camera_stick.c`, "the eye view"; `pc/src/lua/lua_api_follow_camera.cpp`), for a
 plugin that shapes it. No grant.
 
+A camera that draws its own view and wants Ashley seen through what stands in front of him (the hole,
+`pc/docs/Native_Rendering.md` "Seeing Ashley through walls") asks the host each time it builds the view:
+`pc_see_player_camera(weight)` in C (`camera_stick.h`); with `see_player auto` (the default) the hole is there only
+while it asks. The hole's look is System rows: `rood.settings.get/set("see_player_radius", 120)`, likewise
+`see_player`, `see_player_taper`, `_behind`, `_softness`, `_opacity`, `_style`, `_height`, `_floor`, `_stop`, `_dither_scale`,
+`_dither_noise`.
+
 | | |
 |---|---|
 | `eye(t)` | the eye view, first person from Ashley's head: `t` = `{engaged, up, forward, fov, bob, smoothing, body_lag, pitch_up, pitch_down, turn_speed, radius, near, ease_in, ease_out, hide_head, head_depth}` (world units, degrees, seconds; `fov` fixed: an action's zoom is not applied; `near` the room's near plane in this view, world units; `bob` 0..1). One plugin owns it; it is released (eased back) when that plugin unloads |

@@ -27,6 +27,7 @@
 #include "scene_capture.h"
 #include "blend_style.h"
 #include "gameplay_walls.h" /* pc_gameplay_walls_outside: a wall's dark outside */
+#include "see_player.h" /* seeing Ashley through walls: the cut and its region list */
 #include <math.h>
 #include "view_state.h"
 #include <stdint.h>
@@ -468,6 +469,9 @@ static float next_cut, next_cut_previous; /* pc_room_native_group_cut */
 /* See-through cut walls (pc_room_native_see_through): this call's list (0: none yet), made with the room list's
  * camera and rules. */
 static uint32_t see_list;
+/* Seeing Ashley through walls (render_rules.hole 2): this call's region list (0: none yet), the
+ * room list's instances again; the last call's (its tint follows the room's). */
+static uint32_t hole_list, hole_list_last;
 static render_camera list_camera;
 static render_rules list_rules;
 
@@ -489,6 +493,7 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
     instance_mesh = NULL;
     next_cut = next_cut_previous = 0;
     see_list = 0;
+    hole_list = 0;
     /* The room's texture effects this frame (animated materials, and the
      * ray-traced scene's UVs). */
     pc_uv_effects_frame(data);
@@ -558,6 +563,12 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
      * for the semi-transparent polygons it keeps still apply. */
     if (pc_live_camera_active && pc_live_camera_active())
         render_rules_free_camera(&rules);
+    /* Seeing Ashley through walls: the current room's surfaces between the eye and him are cut (see_player.c). */
+    if (room) {
+        float hole = pc_see_player_frame(pc_live_camera_active && pc_live_camera_active());
+        if (hole > 0)
+            rules.hole = 1, rules.hole_strength = hole;
+    }
     list = render_list_begin(&camera, &rules);
     if (!list)
         return 0;
@@ -663,6 +674,26 @@ static void room_candidates(const unsigned char* data, unsigned count)
     }
 }
 
+/* Seeing Ashley through walls: a group of the room list into this call's region list (render_rules.hole 2), which
+ * draws what the room list cut back over what it hid (blended, or the dither's share), and keeps it solid where
+ * nothing is behind it. */
+static void hole_region_add(const render_instance* instance)
+{
+    if (!hole_list) {
+        render_rules rules = list_rules;
+        rules.layered = 1, rules.hole = 2;
+        hole_list = render_list_begin(&list_camera, &rules);
+        if (!hole_list)
+            return;
+        pc_room_texture_motion(hole_list);
+        int effects = 0;
+        const render_uv_effect* table = pc_uv_effects_table(&effects);
+        if (effects)
+            render_list_uv_effects(hole_list, table, effects);
+    }
+    render_list_add(hole_list, instance);
+}
+
 /* The group the live game's hide, facing and smart-wall tests selected. */
 void pc_room_native_group(const void* group_record, unsigned gp)
 {
@@ -685,6 +716,8 @@ void pc_room_native_group(const void* group_record, unsigned gp)
     render_list_add(list, &instance);
     ++instance_index;
     instance_mesh = m;
+    if (list_rules.hole == 1)
+        hole_region_add(&instance);
 }
 /* A cut wall of the current room drawn see-through (gameplay_walls_see_through, draw_room_groups.zig): into this
  * call's see-through list (render_rules.see_through: layered over everything else of the frame, its marker the
@@ -772,6 +805,11 @@ unsigned* pc_room_native_end(unsigned* packet, unsigned* ot)
         packet = render_list_link(see_list, ot, packet);
     see_list_last = see_list;
     see_list = 0;
+    /* Seeing Ashley through walls: the region list in the same bucket, drawn before the see-through walls. */
+    if (hole_list)
+        packet = render_list_link(hole_list, ot, packet);
+    hole_list_last = hole_list;
+    hole_list = 0;
     last_list = list_block && list_block->room ? list : 0;
     if (last_list)
         room_candidate_list = last_list;
@@ -793,6 +831,8 @@ void pc_room_native_tint(const unsigned* start, int dr, int dg, int db, int fade
         render_list_tint(last_list, dr, dg, db, fade);
         if (see_list_last)
             render_list_tint(see_list_last, dr, dg, db, fade);
+        if (hole_list_last)
+            render_list_tint(hole_list_last, dr, dg, db, fade);
         static int logged[4];
         if (memcmp(logged, (int[4]) { dr, dg, db, fade }, sizeof logged)) {
             memcpy(logged, (int[4]) { dr, dg, db, fade }, sizeof logged);

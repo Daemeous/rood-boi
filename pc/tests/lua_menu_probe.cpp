@@ -132,8 +132,8 @@ static void shipped_equals_fallback(const std::string& fallback)
         std::printf("rood.options:\n%s\nthe fallback:\n%s\n", now.c_str(), fallback.c_str());
     CHECK(now == fallback);
     CHECK(rl::registry_get("menu.page", "rood.options/display") != nullptr);
-    CHECK(eval_json("rood.options", "local p = rood.menu.pages() return #p, p[1].id, p[7].parent")
-        == "7,\"rood.options/gameplay\",\"rood.options/controls\"");
+    CHECK(eval_json("rood.options", "local p = rood.menu.pages() return #p, p[1].id, p[2].parent, p[8].parent")
+        == "8,\"rood.options/gameplay\",\"rood.options/gameplay\",\"rood.options/controls\"");
     // its look (M.style through rood.menu.style) is what the C defaults are: keep the two equal
     for (int i = 0; i < pc_option_style_count(); i++) {
         if (pc_option_style_value(i) != pc_option_style_default(i))
@@ -183,7 +183,7 @@ static void validation()
     CHECK(eval_json(P, "rood.menu.remove('x')") == "false");
     // 16 pages a plugin
     CHECK(contains(err("for i = 1, 17 do rood.menu.page{ id = 'p' .. i, title = 'P' } end"), "more than 16 pages"));
-    CHECK(eval_json(P, "for i = 1, 16 do rood.menu.remove('p' .. i) end return #rood.menu.pages()") == "7");
+    CHECK(eval_json(P, "for i = 1, 16 do rood.menu.remove('p' .. i) end return #rood.menu.pages()") == "8");
 }
 
 static void a_plugins_page()
@@ -262,7 +262,7 @@ static void reload_and_off()
     CHECK(rl::registry_get("menu.page", "probe.menu/first") == nullptr);
     enable("probe.menu", false);
     CHECK(state_of("probe.menu") == "off" && pc_option_pages_index("probe.menu/tweaks") == -1);
-    CHECK(rl::registry_list("menu.page").size() == 7);
+    CHECK(rl::registry_list("menu.page").size() == 8);
 }
 
 int main(int argc, char** argv)
@@ -286,7 +286,7 @@ int main(int argc, char** argv)
     write_text(scratch + "/plugins/probe.other/main.lua", "\n");
 
     // Without Lua: the C++ fallback.
-    CHECK(pc_option_pages_fallback_active() && pc_option_pages_count() == 7);
+    CHECK(pc_option_pages_fallback_active() && pc_option_pages_count() == 8);
     const std::string fallback = snapshot();
     pc_lua_init();
     shipped_equals_fallback(fallback);

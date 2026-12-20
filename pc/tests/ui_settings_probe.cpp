@@ -73,16 +73,20 @@ const bool game = true;
 
 static void pages()
 {
-    CHECK(pc_ui_settings_pages() == 7);
-    // the Option screen's order (Bindings, Controls' sub-page, right after it)
-    const char* titles[] = {"Gameplay", "Display", "Graphics", "Audio", "Interface", "Controls", "Bindings"};
-    for (int p = 0; p < 7; p++)
+    CHECK(pc_ui_settings_pages() == 8);
+    // the Option screen's order (the sub-pages right after their parents: Hole around Ashley under Gameplay, Bindings
+    // under Controls)
+    const char* titles[] = {"Gameplay", "Hole around Ashley", "Display", "Graphics", "Audio", "Interface", "Controls",
+        "Bindings"};
+    for (int p = 0; p < 8; p++)
         CHECK(!std::strcmp(pc_ui_settings_page_title(p), titles[p]));
     CHECK(!std::strcmp(pc_ui_settings_page_id(D), "display"));
     CHECK(pc_ui_settings_page_index("rood.options/display") == D && pc_ui_settings_page_index("nothing") == -1);
     CHECK(!std::strcmp(pc_ui_settings_page_help(C), "The right stick camera and vibration."));
     CHECK(pc_ui_settings_page_depth(B) == 1 && pc_ui_settings_page_depth(C) == 0);
-    CHECK(pc_ui_settings_page_title(7) == nullptr);
+    CHECK(pc_ui_settings_page_depth(pc_ui_settings_page_index("rood.options/see_player")) == 1);
+    CHECK(pc_ui_settings_rows(pc_ui_settings_page_index("rood.options/see_player")) == 12);
+    CHECK(pc_ui_settings_page_title(8) == nullptr);
     CHECK(pc_ui_settings_rows(G) == 29); // with See-through look, the silhouettes (strength, brightness, two colours) and the dither (size, density, animated)
     // Glowing surfaces (emissive): after Sun and sky, a slider 0..2, Off at 0
     CHECK(find(G, "emissive") == find(G, "environment") + 1);
@@ -163,7 +167,7 @@ static void pages()
         && row(B, "bind_fps_camera").button == PC_BIND_FPS && find(B, "bind_fps_camera") == find(B, "bind_reset") - 1);
     // Save states: off by default
     CHECK(find(P, "save_states") >= 0 && value(P, "save_states") == "Off");
-    CHECK(pc_ui_settings_rows(P) == (game ? 28 : 21)); // fast travel: on, its cost, its prompt; the cutaway angle, cut near the camera; see-through cut walls (8); save states
+    CHECK(pc_ui_settings_rows(P) == (game ? 28 : 21)); // fast travel: on, its cost, its prompt; the cutaway angle, cut near the camera; see-through cut walls (8); save states (Hole around Ashley: its own page)
     // fast travel after battle charging (whose, the name's time, the holds): On, Free; Flat shows its MP, Scaled its factor
     CHECK(find(P, "qol_fast_travel") == find(P, "qol_skip_charging_hold_enemy") + 1
         && find(P, "qol_fast_travel_cost") == find(P, "qol_fast_travel") + 1);
@@ -201,7 +205,7 @@ static void pages()
         && pc_qol_skip_charging_hold_enemy < 0.41f);
     pc_qol_skip_charging_hold_enemy = 0.35f;
     pc_qol_skip_charging = pc_qol_skip_charging_who = 0;
-    CHECK(pc_ui_settings_rows(-1) == 0 && pc_ui_settings_rows(7) == 0);
+    CHECK(pc_ui_settings_rows(-1) == 0 && pc_ui_settings_rows(8) == 0);
     pc_ui_setting_row r;
     CHECK(!pc_ui_settings_row(G, 99, &r));
     // Images per vsync only while interpolating
@@ -697,9 +701,9 @@ static void page_model()
     d.id = "me.test/tweaks", d.title = "Tweaks", d.help = "Mine.", d.group = "plugins";
     d.rows = rows, d.row_count = (int)(sizeof rows / sizeof rows[0]);
     CHECK(pc_option_pages_define("me.test", &d) == PC_OPT_OK);
-    CHECK(pc_ui_settings_generation() != gen && pc_ui_settings_pages() == 8);
+    CHECK(pc_ui_settings_generation() != gen && pc_ui_settings_pages() == 9);
     int t = pc_ui_settings_page_index("me.test/tweaks");
-    CHECK(t == 7 && !std::strcmp(pc_ui_settings_page_id(t), "me.test/tweaks")); // after every core page
+    CHECK(t == 8 && !std::strcmp(pc_ui_settings_page_id(t), "me.test/tweaks")); // after every core page
     CHECK(!std::strcmp(pc_ui_settings_page_title(t), "Tweaks") && !std::strcmp(pc_ui_settings_page_help(t), "Mine."));
     CHECK(pc_ui_settings_rows(t) == 6);
     pc_ui_setting_row r;
@@ -734,7 +738,7 @@ static void page_model()
     CHECK(std::strstr(buf, "\"kind\":\"header\"") && std::strstr(buf, "\"kind\":\"link\"")
         && std::strstr(buf, "\"page\":\"display\""));
     // the plugin goes: its page with it
-    CHECK(pc_option_pages_remove_source("me.test") == 1 && pc_ui_settings_pages() == 7);
+    CHECK(pc_option_pages_remove_source("me.test") == 1 && pc_ui_settings_pages() == 8);
     pc_ui_settings_set_provider(nullptr);
     CHECK(pc_ui_settings_catalog_index("plugin:me.test/speed") == -1);
 }
