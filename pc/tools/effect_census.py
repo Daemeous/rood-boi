@@ -15,8 +15,9 @@ frame, the share of the route's frames it draws in. Routes:
   casters       zone 48 room 10: the enemies cast at Ashley (spell and effect plugins)
   spell         Ashley casts the first spells of the Warlock school at the enemy in range (zone 9 room 18), through the menus
                 (skip_charging_smoke.py's route); one game each, the tallies added (--spells N, default 4)
-  actions       the effect plugins: the spells of the four schools and the room's enemies' abilities, each started by the action driver (RPC `action`)
-                and played to its end, plugin items folded by shared helper and by primitive (--actions N, default 36)
+  actions       the effect plugins: the spells of the four schools (with --arts the forty Break Arts after them) and the room's enemies'
+                abilities, each started by the action driver (RPC `action`) and played to its end, plugin items folded by shared helper and by
+                primitive (--actions N, default 36)
   panorama      the opening's burning town (zone 1 room 0), when the checkpoint reaches it
 
 Needs the 64-bit build and the pinned test card (pc/build/test-card1.mcd). Output: one table per route on stdout, and with --json the
@@ -60,7 +61,7 @@ def name_of(table, address):
 # The game's own code (the C units and the Zig ones named vs_ / func_ / plg): the stack scan also finds stale host return addresses (the
 # overlay, the Lua host, the lists), so a producer is the innermost *game* caller past the plumbing; a producer inside the renderer's own
 # native helpers (pc_particles_native_*, pc_shadow_native, ...) is native already and named as such.
-GAME = re.compile(r"^(vs_(?!gte_)|func_|plg|primitive_|render_digit|renderDigit|sprite$|pc_(particles|shadow|object|room)_native)")
+GAME = re.compile(r"^(vs_(?!gte_)|func_|plg|primitive_|render_digit|renderDigit|sprite$|pc_(particles|shadow|object|room)_native|pc\.draw_particles)")
 
 
 def producer(table, chain):
@@ -315,7 +316,7 @@ def route_spell(out):
     return total
 
 
-ACTIONS = {"actions": 36}
+ACTIONS = {"actions": 36, "arts": False, "enemy_ids": [], "enemy_actor": 3, "only_ids": False}
 
 
 def route_actions(out):
@@ -365,44 +366,58 @@ def route_actions(out):
                 break
             g.press("r2", vsyncs=3, settle=4)
         r.act("capture")
+        arts = []
+        if ACTIONS["arts"]:  # (a Break Art cast from the menus leaves the state of its kind of target; then every art is driven)
+            try:
+                art0, _ = r.learn_art()
+                r.refill()
+                r.art_menu(art0)
+                r.act("art capture")
+                arts = list(range(smoke.FIRST_ART, smoke.FIRST_ART + 40))
+            except Exception as e:
+                print(f"actions: no art captured ({e})", flush=True)
         g.call("action", capture=False)
-        ids = sorted(set(spells))
+        ids = sorted(set(spells)) + arts
         enemy = []
         for slot in range(2, 10):
             stats = f"vs_battle_actors[{slot}]->stats"
             if g.value(f"vs_battle_actors[{slot}]") and g.value(stats):
                 enemy += [(slot, i) for i in sorted({g.value(f"{stats}.armor[{k // 4}][{k % 4}].id") for k in range(24)}) if 0 < i < 256]
-        plan = [(None, i) for i in ids] + enemy
+        plan = ([] if ACTIONS["only_ids"] else [(None, i) for i in ids] + enemy) + [(ACTIONS["enemy_actor"], i) for i in ACTIONS["enemy_ids"]]
         done = 0
         for actor, action_id in plan:
             if done >= ACTIONS["actions"]:
                 break
-            if g.data(f"vs_main_actions[{action_id}].name", 1)[0] in (0xE7, 0):
-                continue
-            g.rewind()
-            g.run(20)
-            r.refill()
-            before = g.call("action")["started"]
-            reply = g.call("action", id=action_id) if actor is None else g.call("action", id=action_id, actor=actor)
-            if not reply["accepted"]:
-                continue
-            for _ in range(60):
-                g.run(2)
-                if g.call("action")["started"] > before:
-                    break
-            else:
-                continue
-            g.call("item_census", on=True, reset=True)
-            for k in range(soak.WATCHDOG // 6):
-                g.run(6)
-                if k > 2 and r.mode_now()[0] == 1:
-                    break
-            reply = g.call("item_census", on=False)
-            total["frames"] += reply["frames"]
-            total["sites"] += reply["sites"]
-            total["runs"].append({"action": action_id, "actor": actor, "frames": reply["frames"], "sites": reply["sites"]})
-            print(f"action {action_id} ({'Ashley' if actor is None else 'enemy ' + str(actor)}): {reply['frames']} game frames", flush=True)
-            done += 1
+            try:
+                if g.data(f"vs_main_actions[{action_id}].name", 1)[0] in (0xE7, 0):
+                    continue
+                g.rewind()
+                g.run(20)
+                r.refill()
+                before = g.call("action")["started"]
+                reply = g.call("action", id=action_id) if actor is None else g.call("action", id=action_id, actor=actor)
+                if not reply["accepted"]:
+                    continue
+                for _ in range(60):
+                    g.run(2)
+                    if g.call("action")["started"] > before:
+                        break
+                else:
+                    continue
+                g.call("item_census", on=True, reset=True)
+                for k in range(soak.WATCHDOG // 6):
+                    g.run(6)
+                    if k > 2 and r.mode_now()[0] == 1:
+                        break
+                reply = g.call("item_census", on=False)
+                total["frames"] += reply["frames"]
+                total["sites"] += reply["sites"]
+                total["runs"].append({"action": action_id, "actor": actor, "frames": reply["frames"], "sites": reply["sites"]})
+                print(f"action {action_id} ({'Ashley' if actor is None else 'enemy ' + str(actor)}): {reply['frames']} game frames", flush=True)
+                done += 1
+            except Exception as e:  # (an action that ends the game: the run so far is the route's tally)
+                print(f"action {action_id}: the game ended ({e}); the tally stops here", flush=True)
+                break
     finally:
         r.close()
     return total
@@ -418,9 +433,19 @@ def main():
     ap.add_argument("--json")
     ap.add_argument("--spells", type=int, default=4)
     ap.add_argument("--actions", type=int, default=36)
+    ap.add_argument("--enemy-ids", default="", help="actions: these action ids (A-B or a comma list) started by --enemy-actor too, after the room's own")
+    ap.add_argument("--enemy-actor", type=int, default=3)
+    ap.add_argument("--only-enemy-ids", action="store_true", help="actions: only the --enemy-ids (no spells, arts or the room's abilities)")
+    ap.add_argument("--arts", action="store_true", help="actions: Ashley's Break Arts too (all forty, after the spells)")
     args = ap.parse_args()
     ROUTE_ARGS["spells"] = args.spells
     ACTIONS["actions"] = args.actions
+    ACTIONS["arts"] = args.arts
+    ACTIONS["enemy_actor"] = args.enemy_actor
+    ACTIONS["only_ids"] = args.only_enemy_ids
+    for part in filter(None, args.enemy_ids.split(",")):
+        lo, _, hi = part.partition("-")
+        ACTIONS["enemy_ids"] += list(range(int(lo), int(hi or lo) + 1))
     binary = os.environ.get("ROOD_SYMBOLS") or ROOT / "pc/build/boot64/rood_battle_probe"
     table = symbols(binary)
     out = pathlib.Path(args.out)

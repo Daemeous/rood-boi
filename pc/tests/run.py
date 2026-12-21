@@ -614,6 +614,9 @@ def suites(args, mode="egl"):
             Suite("effects_stage_native_smoke", [PY, str(TESTS / "effects_stage_native_smoke.py"), "--card", str(args.save)], 1800,
                   note="spell 122's trails and spell 98's particle ribbons, 4:3 and widescreen: every staged batch is drawn from an effects list as ribbons the renderer builds "
                        "from samples in the world, and the effect is in the pictures; --against a recording of the build before: within a one-pixel shift"),
+            Suite("effects_particles_native_smoke", [PY, str(TESTS / "effects_particles_native_smoke.py"), "--card", str(args.save)], 1800,
+                  note="Blasphemous Howl's ring, a particle node on the game's front layer, 4:3 and widescreen: the fixed layers' nodes are native sprites and none is left "
+                       "to the game's draw items; --against a recording of the build before: within a one-pixel shift"),
             Suite("effects_native_census_smoke", [PY, str(TESTS / "effects_native_census_smoke.py")], 3600,
                   note="every spell and the room's enemies' abilities, played through the action driver: none leaves a patch or a staged batch on the screen path (its native ones equal its made)"),
             Suite("weather_box_smoke", [PY, str(TESTS / "weather_box_smoke.py"), "--card", str(args.save)], 1800,
@@ -1788,7 +1791,7 @@ def stale_binaries(selected):
 CHECKPOINT_SUITES = {
     "hw_calls_smoke", "probe_gi_smoke", "animation_smoke", "editor_cutaway_smoke", "editor_undo_smoke", "editor_selection_smoke", "editor_schema_smoke", "editor_transform_smoke", "barn_doors_smoke", "editor_handles_smoke", "facing_cutaway_smoke",
     "camera_stick_smoke", "camera_stick_menus_smoke", "field_heal_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
-    "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
+    "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_stick_action_smoke", "camera_return_smoke", "fps_camera_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "range_disk_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "ui_text_info_align_smoke", "menu_list_end_fade_smoke", "menu_row_align_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "menu_edges_tour_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke",
     "void_fog_smoke",

@@ -376,8 +376,8 @@ suites = ["menu_present_smoke", "title_present_smoke", "map_present_smoke", "min
           "fade_present_smoke_3", "fade_present_smoke_4"]
 
 [[rule]]
-paths = ["game/battle/pc/draw_particles.zig", "pc/src/effect_native.c", "pc/src/hw_registry.*"]
-suites = ["display_rate_smoke", "particles_smoke", "render_jitter_smoke"]
+paths = ["game/battle/pc/draw_particles.zig", "pc/src/effect_native.c", "pc/src/hw_registry.*", "pc/tests/effects_particles_native_smoke.py"]
+suites = ["display_rate_smoke", "particles_smoke", "render_jitter_smoke", "effects_particles_native_smoke"]
 
 # ---- the classic UI's presenters (T2 slice 1: pc/docs/plans/2026-12-01-t2-display-rate.md) ----
 [[rule]]

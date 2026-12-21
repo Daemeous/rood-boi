@@ -5931,7 +5931,6 @@ float pc_present_phase;
 #define MAX_RECORDED_WRITES 256 /* a frame's VRAM writes of 64 halfwords or more (finish_recording: a write onto what the frame drew makes it unusable) */
 #define MATCH_SLOTS 131072
 #define MAX_PRESENT_PATHS 200
-#define MAX_FIXED_PARTICLES 512
 #define MAX_SCREEN_EFFECTS 8192
 #define MAX_SCREEN_LINES 1024
 typedef struct {
@@ -5948,7 +5947,6 @@ typedef struct {
     uint8_t present; /* an element's item drawn over an actor (draw_items.h pc_frame_variants_world): its anchor's place in the recording's table + 1, 0 none */
     uint8_t phase, phases; /* a phase list's item (draw_items.h pc_frame_variants_begin): its list's phase of phases (the tick's own: phases), 0 none */
     uint16_t wire; /* a corner of a segment of the targeting sphere (draw_items.h): its entry in the recording's wire table + 1, 0 none */
-    uint16_t particle; /* the fixed-layer particle's entry + 1 in the frame's centres */
     uint16_t screen_effect, screen_line;
     float screen_line_xscale;
 } recorded_triangle;
@@ -6030,8 +6028,6 @@ typedef struct {
     pc_hw_sphere_seg segments[MAX_RECORDED_SEGMENTS]; /* the sphere's segments of the frame (each once), recorded_wire.segment */
     uint16_t segment_of[1024]; /* by tag: its entry + 1 */
     pc_present_path present_path[MAX_PRESENT_PATHS];
-    pc_particle_motion fixed_particles[MAX_FIXED_PARTICLES];
-    int fixed_particle_count;
     float screen_delta[MAX_SCREEN_EFFECTS][6];
     int screen_effect_count, screen_line_count;
     recorded_screen_line screen_lines[MAX_SCREEN_LINES];
@@ -6611,7 +6607,6 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
     t->order = primitive_order;
     if (world)
         memcpy(t->world, world, sizeof t->world);
-    t->particle = 0;
     t->screen_effect = 0;
     t->screen_line = screen_line_triangle;
     t->screen_line_xscale = xscale;
@@ -6620,15 +6615,6 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
         for (int i = 0; i < 6; i++)
             sh[i] = delta[i] * ((i & 1) ? 1.0f : xscale);
         t->screen_effect = (uint16_t)rec->screen_effect_count;
-    }
-    if (cur_attr.has_particle_motion) {
-        int k = rec->fixed_particle_count - 1;
-        if (k < 0 || memcmp(&rec->fixed_particles[k], &cur_attr.particle_motion, sizeof cur_attr.particle_motion)) {
-            k = -1;
-            if (rec->fixed_particle_count < MAX_FIXED_PARTICLES)
-                rec->fixed_particles[k = rec->fixed_particle_count++] = cur_attr.particle_motion;
-        }
-        t->particle = (uint16_t)(k + 1);
     }
     uint32_t h = 2166136261u;
     uint32_t parts[9] = { code & 0xfd, tpage & 0x1ff, clut, (uint32_t)uv[0], (uint32_t)uv[1], (uint32_t)uv[2],
@@ -7098,22 +7084,6 @@ static void project(const float r[3][3], const float t[3], const float* w, float
     out[2] = v[2];
     out[0] = v[2] > 1 ? ofx + hx * v[0] / v[2] : 0;
     out[1] = v[2] > 1 ? ofy + h * v[1] / v[2] : 0;
-}
-/* The draw item's vertices are in the current tick's slot and coordinate
- * system. Move its centre with the particle and the camera at image time. */
-static void fixed_particle_at(const recording* frame, const pc_particle_motion* sample, float t, hw_vertex* v)
-{
-    float point[3], current[3], image[3];
-    for (int i = 0; i < 3; i++)
-        point[i] = sample->previous[i] + (sample->current[i] - sample->previous[i]) * t;
-    float narrowing = pc_view_k(frame->narrowing);
-    project(frame->r, frame->t, sample->current, frame->h, frame->h * narrowing, frame->ofx, frame->ofy, current);
-    project(replay_r, replay_t, point, replay_h, replay_h * narrowing, replay_ofx, replay_ofy, image);
-    if (current[2] > 1 && image[2] > 1)
-        for (int i = 0; i < 3; i++) {
-            v[i].x += image[0] - current[0];
-            v[i].y += image[1] - current[1];
-        }
 }
 /* The live target's rectangle (VRAM pixels, x1/y1 exclusive) into the replay
  * target: picture, G-buffer and depth, as B drew them. */
@@ -7630,10 +7600,6 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
                     scratch[v + i].x += shift[i * 2] * (1 - t);
                     scratch[v + i].y += shift[i * 2 + 1] * (1 - t);
                 }
-                continue;
-            }
-            if (tri->particle) {
-                fixed_particle_at(b, &b->fixed_particles[tri->particle - 1], t, &scratch[v]);
                 continue;
             }
             if (authored)
@@ -8217,7 +8183,7 @@ static void close_frame(unsigned vsync)
         recording_index = 3 - previous - newest;
         recording* next = recording_now();
         next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->presents = next->wire_count = next->segment_count = 0;
-        next->fixed_particle_count = next->screen_effect_count = next->screen_line_count = 0;
+        next->screen_effect_count = next->screen_line_count = 0;
         memset(next->segment_of, 0, sizeof next->segment_of);
         memset(next->ui_motion, 0, sizeof next->ui_motion);
         next->dialogue_end_count = 0;
@@ -10014,7 +9980,7 @@ static void forget_recordings(void)
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
         rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = rec->wire_count = rec->segment_count = 0;
-        rec->fixed_particle_count = rec->screen_effect_count = rec->screen_line_count = 0;
+        rec->screen_effect_count = rec->screen_line_count = 0;
         memset(rec->ui_motion, 0, sizeof rec->ui_motion);
         rec->dialogue_end_count = 0;
         rec->photo_effect_bytes = rec->photo_effect_open = 0;

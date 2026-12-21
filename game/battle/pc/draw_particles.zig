@@ -9,8 +9,8 @@ const sprite_item = @import("common").sprite_item;
 
 const NativeBegin = *const fn () callconv(.c) void;
 const NativeTakes = *const fn (c_int, c_int, c_int, c_int) callconv(.c) c_int;
-const NativeNode = *const fn (c_int, [*]const c_int, [*]const c_int, [*]const c_int, [*]const c_int, [*c]const c_int, c_int, c_uint, c_int, ?*const anyopaque, c_int, c_uint, *const [5]c_uint, [*]const [4][2]i16) callconv(.c) void;
-const NativeItems = *const fn ([*c]c_uint, [*c]c_uint, [*c]const c_int, c_int, ?*const anyopaque, c_int) callconv(.c) void;
+const NativeNode = *const fn (c_int, [*]const c_int, [*]const c_int, [*]const c_int, [*]const c_int, [*c]const c_int, c_int, c_uint, c_int, c_int, ?*const anyopaque, c_int, c_uint, *const [5]c_uint, [*]const [4][2]i16) callconv(.c) void;
+const NativeItems = *const fn ([*c]c_uint, [*c]c_uint) callconv(.c) void;
 /// The most tiles of a node the native list takes (effect_native.c: the same limit).
 const max_node_tiles = 32;
 const NativeEnd = *const fn ([*c]c_uint, [*c]c_uint) callconv(.c) [*c]c_uint;
@@ -186,8 +186,9 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
         const background: [3]c_uint = .{ @bitCast(short(a)), @bitCast(a >> 16), 0 }; // BK: the centre's screen position
         a >>= 16;
         const indices = psx.get(animation.textureInfo).?;
-        // The node's tiles go to the native list when it takes them (no packets, no items: it reads the tiles' words); otherwise
-        // they are draw items (one marker each at its slot, where the packets linked), the markers' range [start, end) noted after.
+        // The node's tiles go to the native list when it takes them (no packets, no items: it reads the tiles' words), a node on a
+        // fixed layer (modes 5 to 8) too; otherwise (the frame's list is full, or no hardware renderer) they are draw items (one marker
+        // each at its slot, where the packets linked), the markers' range [start, end) noted after.
         const layered = mode >= 5 and mode <= 8;
         const native = if (psx.weak(NativeTakes, "pc_particles_native_takes")) |takes|
             takes(indices.tileCount, depth, @intFromBool(layered), centre_sz) != 0
@@ -279,11 +280,10 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
                 const attached = node.flags & 0x20000 != 0;
                 const source: c_uint = (@as(c_uint, @truncate(@intFromPtr(psx.get(animation.program)))) *% 2654435761) ^ (@as(c_uint, animation.textureIndex) << 8) ^
                     (if (attached) 0x10000 +% @as(c_uint, node.matrixIndex) else 0);
-                native_node(indices.tileCount, &page_clut, &tile_rgb, &tile_xy, &tile_uv, &view, centre_sz, centre_xy, depth, node, node.curves.fields.age, (source & 0x07ffffff) | (if (attached) @as(c_uint, 0x08000000) else 0) | 1, &light, &local_corners); // attached: glows.c
+                native_node(indices.tileCount, &page_clut, &tile_rgb, &tile_xy, &tile_uv, &view, centre_sz, centre_xy, depth, @intFromBool(layered), node, node.curves.fields.age, (source & 0x07ffffff) | (if (attached) @as(c_uint, 0x08000000) else 0) | 1, &light, &local_corners); // attached: glows.c
             }
         } else if (psx.weak(NativeItems, "pc_particles_native_items")) |items| {
-            items(node_start, @ptrCast(@alignCast(psx.get(v.g.vs_scratch().nextPrim).?)), &view, depth,
-                if (layered) node else null, node.curves.fields.age);
+            items(node_start, @ptrCast(@alignCast(psx.get(v.g.vs_scratch().nextPrim).?)));
         }
     }
     if (psx.weak(NativeEnd, "pc_particles_native_end")) |native_end| {

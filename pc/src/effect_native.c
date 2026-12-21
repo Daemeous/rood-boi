@@ -26,8 +26,8 @@
  *   world position with the corners' screen offsets and the depth they were
  *   measured at, in a transient mesh per call; one marker per node at the
  *   node's bucket. Nodes the game puts on fixed layers (depth modes 5-8:
- *   the far end or in front of the whole table) keep their draw items and
- *   publish the centres used to position those items between ticks. */
+ *   the far end or in front of the whole table) are sprites of a list of
+ *   their own that nothing of the room hides, at the layer's slot. */
 #define _POSIX_C_SOURCE 200809L
 #include "draw_items.h"
 #include "gte_value_core.h"
@@ -45,7 +45,6 @@
 
 extern int pc_hw_active;
 extern void pc_hw_effect_packets(const void* start, const void* end, uint32_t list) __attribute__((weak));
-extern void pc_hw_particle_packets(const void* start, const void* end, const pc_particle_motion* motion) __attribute__((weak));
 extern int pc_native_camera(render_camera* out);
 extern void pc_native_world_transform(const void* matrix, render_transform* out);
 extern int pc_native_view_is_camera(const vs_gte_view* view);
@@ -360,7 +359,7 @@ static int sprite_count;
  * moves each sprite from where its node was the frame before). */
 #define CHUNK RENDER_MAX_BONES
 static struct {
-    int first, count, bucket;
+    int first, count, bucket, layered;
     int sprite_changed;
     float world[3], previous[3];
 } nodes[MAX_NODES];
@@ -461,30 +460,12 @@ static void particle_world(const int view[3], float world[3])
     pc_native_world_point(centre, world);
 }
 
-/* The fixed layers keep the same draw items and ordering slots at every
- * setting. The extra publication is the centre of the node at each tick. */
-void pc_particles_native_items(unsigned* start, unsigned* end, const int view[3], int layer, const void* node, int age)
+/* A node the native list did not take (pc_particles_native_takes: the frame's list is full, or no hardware renderer): its draw items in
+ * [start, end), registered as an effect's. */
+void pc_particles_native_items(unsigned* start, unsigned* end)
 {
-    const void *lo, *hi;
-    if (!pc_hw_particle_packets || !collecting || !node || end <= start || !particle_camera()) {
+    if (end > start)
         effect_items(start, end, 0);
-        return;
-    }
-    pc_particle_motion motion;
-    particle_world(view, motion.current);
-    const node_place* before = place_before(node);
-    /* Allocation sets age to 255, including when a pool slot is reused. */
-    int continues = age != 255 && before && before->layer == layer && before->age + 1 == age;
-    if (continues) {
-        memcpy(motion.previous, before->world, sizeof motion.previous);
-        float step = fabsf(motion.previous[0] - motion.current[0])
-            + fabsf(motion.previous[1] - motion.current[1]) + fabsf(motion.previous[2] - motion.current[2]);
-        continues = step < 256.0f;
-    }
-    place_now(node, age, layer, motion.current, 0);
-    pc_hw_particle_packets(start, end, continues ? &motion : NULL);
-    if (pc_frame_marker_span(start, end, &lo, &hi))
-        pc_hw_particle_packets(lo, hi, continues ? &motion : NULL);
 }
 
 /* Tiles of one node the native list takes: no draw items are made for them (see pc_particles_native_node). */
@@ -494,21 +475,25 @@ typedef struct {
 } deferred_tile;
 static deferred_tile deferred[MAX_SPRITES]; /* (the tiles as the items would have been, for a list that cannot be built) */
 
+unsigned long long pc_particle_nodes_native, pc_particle_nodes_layered, pc_particle_nodes_items; /* (RPC prims: nodes since it last read them) */
 /* Whether the node's `tiles` tiles at ordering-table index `bucket` go to the native list (pc_particles_native_node), so that
- * the caller makes no draw items for them. `layered`: one of the fixed layers, which stays drawn as the items. */
+ * the caller makes no draw items for them. `layered`: one of the fixed layers (the table's far end, 0x7FE, or in front of it, -15, -13
+ * and -11: the slots before the table's first, battle_exec.zig), drawn from a list of their own that nothing of the room hides. */
 int pc_particles_native_takes(int tiles, int bucket, int layered, int sz)
 {
     if (studio_hides_effects())
         return 1; /* taken, and drawn by nothing */
-    int native = collecting && !layered && bucket >= 0 && bucket < 0x800 && sz > 0 && tiles > 0 && tiles <= MAX_NODE_TILES
-              && node_count < MAX_NODES && sprite_count + tiles <= MAX_SPRITES;
-    return native && particle_camera();
+    int native = collecting && bucket >= (layered ? -18 : 0) && bucket < 0x800 && sz > 0 && tiles > 0 && tiles <= MAX_NODE_TILES
+              && node_count < MAX_NODES && sprite_count + tiles <= MAX_SPRITES && particle_camera();
+    if (collecting && !native)
+        ++pc_particle_nodes_items;
+    return native;
 }
 /* One node's tiles (textured quads: `page_clut` the high half page word, the low half CLUT, the colour `rgb` 0xBBGGRR; `xy`,
  * `uv` four corners each, x/u low and y/v high) at view-space `view` (GTE units, depth `sz`), projected to screen position `xy_centre`
- * (packed); drawn at ordering-table index `bucket`. */
+ * (packed); drawn at ordering-table index `bucket`, one of the fixed layers when `layered` (pc_particles_native_takes). */
 void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, const int* xy, const int* uv, const int view[3],
-    int sz, unsigned xy_centre, int bucket, const void* node, int age, unsigned source,
+    int sz, unsigned xy_centre, int bucket, int layered, const void* node, int age, unsigned source,
     const unsigned light[5], const short local_corners[][4][2])
 {
     if (studio_hides_effects())
@@ -523,9 +508,11 @@ void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, c
     float d = before ? fabsf(before->world[0] - world[0]) + fabsf(before->world[1] - world[1])
                            + fabsf(before->world[2] - world[2])
                      : 0;
-    int moved = before && before->layer == PARTICLE_WORLD_LAYER && before->age <= age && d < 256.0f;
+    /* (a node on a fixed layer is followed on that layer: one that changes layers starts there) */
+    int layer = layered ? bucket : PARTICLE_WORLD_LAYER;
+    int moved = before && before->layer == layer && before->age <= age && d < 256.0f;
     /* 255 is the birth tick, followed by age zero on the same particle. */
-    int continues = before && before->layer == PARTICLE_WORLD_LAYER && d < 256.0f
+    int continues = before && before->layer == layer && d < 256.0f
         && age != 255 && (before->age == 255 || before->age <= age);
     int old_rgb = continues ? before->rgb : rgb[0];
     float centre_delta[3];
@@ -552,18 +539,34 @@ void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, c
     }
     memcpy(nodes[node_count].world, world, sizeof world);
     memcpy(nodes[node_count].previous, moved ? before->world : world, sizeof world);
-    node_place* place = node ? place_now(node, age, PARTICLE_WORLD_LAYER, world, rgb[0]) : NULL;
+    node_place* place = node ? place_now(node, age, layer, world, rgb[0]) : NULL;
     if (place) {
         memcpy(place->light, light, sizeof place->light);
         place->centre_xy = xy_centre;
         place->depth = sz;
     }
-    int bone = node_count % CHUNK;
+    ++pc_particle_nodes_native, pc_particle_nodes_layered += layered != 0;
+    /* A tile 1,024 of the game's pixels wide or 512 tall or more is no part of the effect: the game's GPU never drew one (an effect
+     * that grows a tile until it is gone relies on it: Blasphemous Howl's inner glow, then its ring). */
+    int drawn[MAX_NODE_TILES], kept = 0;
+    for (int t = 0; t < tiles; t++) {
+        int x0 = (short)xy[t * 4], x1 = x0, y0 = (short)(xy[t * 4] >> 16), y1 = y0;
+        for (int k = 1; k < 4; k++) {
+            int x = (short)xy[t * 4 + k], y = (short)(xy[t * 4 + k] >> 16);
+            x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1, y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
+        }
+        kept += drawn[t] = x1 - x0 < 1024 && y1 - y0 < 512;
+    }
+    if (!kept)
+        return;
     nodes[node_count].first = sprite_count;
-    nodes[node_count].count = tiles;
+    nodes[node_count].count = kept;
     nodes[node_count].sprite_changed = old_rgb != rgb[0] || centre_delta[0] || centre_delta[1] || centre_delta[2];
+    nodes[node_count].layered = layered != 0;
     nodes[node_count++].bucket = bucket;
     for (int t = 0; t < tiles; t++) {
+        if (!drawn[t])
+            continue;
         render_polygon* p = &sprites[sprite_count];
         deferred_tile* d = &deferred[sprite_count++];
         memcpy(d->xy, xy + t * 4, sizeof d->xy);
@@ -571,8 +574,6 @@ void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, c
         d->page_clut = page_clut[t], d->rgb = rgb[t];
         memset(p, 0, sizeof *p);
         for (int k = 0; k < 4; k++) {
-            /* at the node's palette entry (its centre) */
-            p->bone[k] = (uint8_t)bone;
             p->offset[k][0] = (int16_t)((short)xy[t * 4 + k] - cx);
             p->offset[k][1] = (int16_t)((short)(xy[t * 4 + k] >> 16) - cy);
             p->uv[k][0] = (unsigned char)uv[t * 4 + k];
@@ -611,81 +612,99 @@ void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, c
                 previous->rgb[k][channel] = (unsigned char)(old_rgb >> (channel * 8));
     }
 }
-/* The walk is done: the sprites become a transient mesh in an effects list,
- * a marker per node at its bucket (linked after the node's packets: drawn
- * before them, so it covers them). `packet` is the free packet space;
- * returns it past the markers. */
+/* The walk is done: the sprites become transient meshes in two effects lists, the world's nodes in one (hidden behind the room's
+ * surfaces before them) and the fixed layers' in the other (nothing of the room hides them: the game drew them at the table's far end
+ * or in front of all of it), a marker per node at its bucket, linked in the walk's order. `packet` is the free packet space; returns it
+ * past the markers. */
+static render_polygon chunk_sprites[CHUNK * MAX_NODE_TILES], chunk_previous[CHUNK * MAX_NODE_TILES];
 unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot)
 {
-    uint32_t list = 0;
+    static uint16_t node_chunk[MAX_NODES], node_base[MAX_NODES];
+    uint32_t lists[2] = { 0, 0 };
     if (collecting && node_count) {
         render_camera camera;
-        if (pc_native_camera(&camera)) {
+        int have_camera = pc_native_camera(&camera);
+        for (int layered = 0; have_camera && layered < 2; layered++) {
             render_rules rules;
             memset(&rules, 0, sizeof rules);
             rules.far_bucket = 0x800;
             rules.lod_bucket = 0x7fffffff;
-            rules.effects = RENDER_EFFECTS_SPRITES;
-            list = render_list_begin(&camera, &rules);
-        }
-        /* One instance per chunk of nodes: its own transient mesh (the
-         * chunk's sprites) and a palette entry per node at its centre, with
-         * where it was the frame before. */
-        for (int c = 0; list && c * CHUNK < node_count; c++) {
-            int n0 = c * CHUNK, n1 = n0 + CHUNK < node_count ? n0 + CHUNK : node_count;
-            int s0 = nodes[n0].first, s1 = nodes[n1 - 1].first + nodes[n1 - 1].count;
-            render_mesh mesh = render_mesh_transient(sprites + s0, s1 - s0);
-            if (!mesh) {
-                list = 0;
-                break;
-            }
-            render_transform now[CHUNK], was[CHUNK];
-            int sprite_changed = 0;
-            memset(now, 0, sizeof now);
-            for (int n = n0; n < n1; n++) {
-                render_transform* x = &now[n - n0];
-                x->rotation[0][0] = x->rotation[1][1] = x->rotation[2][2] = 1;
-                memcpy(x->translation, nodes[n].world, sizeof x->translation);
-                was[n - n0] = *x;
-                memcpy(was[n - n0].translation, nodes[n].previous, sizeof x->translation);
-                sprite_changed |= nodes[n].sprite_changed;
-            }
-            render_instance instance;
-            memset(&instance, 0, sizeof instance);
-            instance.mesh = mesh;
-            instance.palette = now;
-            instance.previous = was;
-            if (sprite_changed)
-                instance.previous_mesh = render_mesh_transient(previous_sprites + s0, s1 - s0);
-            instance.bones = n1 - n0;
-            render_list_add(list, &instance);
-        }
-        if (list) {
-            static uint32_t entries[MAX_SPRITES];
-            for (int n = 0; n < node_count; n++) {
-                /* The node's quads are linked at its bucket's head one by
-                 * one: the last is drawn first (instance: the node's chunk,
-                 * polygon: within the chunk's mesh). */
-                int chunk = n / CHUNK, base = nodes[chunk * CHUNK].first;
-                for (int t = 0; t < nodes[n].count; t++)
-                    entries[t] = (uint32_t)chunk << 16 | (uint32_t)(nodes[n].first + nodes[n].count - 1 - t - base);
-                int first = render_list_translucent(list, entries, NULL, nodes[n].count);
-                if (first < 0)
+            rules.effects = layered ? RENDER_EFFECTS_OVERLAY : RENDER_EFFECTS_SPRITES;
+            uint32_t list = 0;
+            /* One instance per chunk of the list's nodes: its own transient mesh (the chunk's sprites) and a palette entry per node at its
+             * centre, with where it was the frame before. */
+            int chunk = 0, n = 0, failed = 0;
+            while (!failed) {
+                int members[CHUNK], m = 0, polygons = 0, sprite_changed = 0;
+                for (; n < node_count && m < CHUNK; n++)
+                    if (nodes[n].layered == layered) {
+                        node_chunk[n] = (uint16_t)chunk, node_base[n] = (uint16_t)polygons;
+                        memcpy(chunk_sprites + polygons, sprites + nodes[n].first, (size_t)nodes[n].count * sizeof sprites[0]);
+                        memcpy(chunk_previous + polygons, previous_sprites + nodes[n].first, (size_t)nodes[n].count * sizeof sprites[0]);
+                        for (int t = 0; t < nodes[n].count; t++) /* (at the node's palette entry: its centre) */
+                            for (int k = 0; k < 4; k++)
+                                chunk_sprites[polygons + t].bone[k] = chunk_previous[polygons + t].bone[k] = (uint8_t)m;
+                        polygons += nodes[n].count;
+                        sprite_changed |= nodes[n].sprite_changed;
+                        members[m++] = n;
+                    }
+                if (!m)
                     break;
-                packet = render_list_link_translucent(list, first, nodes[n].count, ot + nodes[n].bucket, packet);
+                if (!list && !(list = render_list_begin(&camera, &rules)))
+                    break;
+                render_mesh mesh = render_mesh_transient(chunk_sprites, polygons);
+                if (!mesh) {
+                    failed = 1;
+                    break;
+                }
+                render_transform now[CHUNK], was[CHUNK];
+                memset(now, 0, sizeof now);
+                for (int k = 0; k < m; k++) {
+                    render_transform* x = &now[k];
+                    x->rotation[0][0] = x->rotation[1][1] = x->rotation[2][2] = 1;
+                    memcpy(x->translation, nodes[members[k]].world, sizeof x->translation);
+                    was[k] = *x;
+                    memcpy(was[k].translation, nodes[members[k]].previous, sizeof x->translation);
+                }
+                render_instance instance;
+                memset(&instance, 0, sizeof instance);
+                instance.mesh = mesh;
+                instance.palette = now;
+                instance.previous = was;
+                if (sprite_changed)
+                    instance.previous_mesh = render_mesh_transient(chunk_previous, polygons);
+                instance.bones = m;
+                render_list_add(list, &instance);
+                chunk++;
             }
+            lists[layered] = failed ? 0 : list;
         }
-    }
-    if (collecting && node_count && !list) {
-        /* No list (no camera, no mesh): the nodes' tiles are drawn as the items they would have been, in the walk's order. */
+        int drawn = 1;
         for (int n = 0; n < node_count; n++)
-            for (int t = 0; t < nodes[n].count; t++) {
-                const deferred_tile* d = &deferred[nodes[n].first + t];
-                int item = vs_battle_ft4Item(ot + nodes[n].bucket, 0, d->page_clut & 0x8000 ? 1 : 0, d->page_clut >> 16,
-                    d->page_clut & 0xFFFF, d->rgb, d->xy, d->uv);
-                vs_battle_itemBracket(item);
-            }
-        packet = vs_battle_itemCursor();
+            drawn &= lists[nodes[n].layered] != 0;
+        static uint32_t entries[MAX_SPRITES];
+        for (int n = 0; drawn && n < node_count; n++) {
+            /* The node's quads are linked at its bucket's head one by one: the last is drawn first (instance: the node's chunk, polygon:
+             * within the chunk's mesh). */
+            uint32_t list = lists[nodes[n].layered];
+            for (int t = 0; t < nodes[n].count; t++)
+                entries[t] = (uint32_t)node_chunk[n] << 16 | (uint32_t)(node_base[n] + nodes[n].count - 1 - t);
+            int first = render_list_translucent(list, entries, NULL, nodes[n].count);
+            if (first < 0)
+                break;
+            packet = render_list_link_translucent(list, first, nodes[n].count, ot + nodes[n].bucket, packet);
+        }
+        if (!drawn) {
+            /* No list (no camera, no mesh): the nodes' tiles are drawn as the items they would have been, in the walk's order. */
+            for (int n = 0; n < node_count; n++)
+                for (int t = 0; t < nodes[n].count; t++) {
+                    const deferred_tile* d = &deferred[nodes[n].first + t];
+                    int item = vs_battle_ft4Item(ot + nodes[n].bucket, 0, d->page_clut & 0x8000 ? 1 : 0, d->page_clut >> 16,
+                        d->page_clut & 0xFFFF, d->rgb, d->xy, d->uv);
+                    vs_battle_itemBracket(item);
+                }
+            packet = vs_battle_itemCursor();
+        }
     }
     collecting = 0;
     return packet;

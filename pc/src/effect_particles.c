@@ -56,9 +56,8 @@ extern u_char vs_core_mathArcTangentTable[516];
 extern void pc_particles_native_begin(void) __attribute__((weak));
 extern int pc_particles_native_takes(int tiles, int bucket, int layered, int sz) __attribute__((weak));
 extern void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, const int* xy, const int* uv,
-    const int view[3], int sz, unsigned xy_centre, int bucket, const void* node, int age, unsigned source, const unsigned light[5], const short corners[][4][2]) __attribute__((weak));
-extern void pc_particles_native_items(unsigned* start, unsigned* end, const int view[3], int layer, const void* node,
-    int age) __attribute__((weak));
+    const int view[3], int sz, unsigned xy_centre, int bucket, int layered, const void* node, int age, unsigned source, const unsigned light[5], const short corners[][4][2]) __attribute__((weak));
+extern void pc_particles_native_items(unsigned* start, unsigned* end) __attribute__((weak));
 extern unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot) __attribute__((weak));
 
 void vs_effects_drawAnimatedSpriteParticles(void* head);
