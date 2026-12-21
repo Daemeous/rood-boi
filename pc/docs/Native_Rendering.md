@@ -278,7 +278,7 @@ vertex groups through the per-bone GTE matrices) and then one of four builders, 
 `actor_native.c`:
 
 - `vs_render_drawModelFlatPolygons` (`weapon_packets.c`): flat-lit textured records, one colour per model (the
-  room light at the actor). Characters, their weapons and shields, and the second copy some actors get.
+  room light at the actor). Characters, their weapons and shields.
 - `vs_render_drawModelGouraudPolygons` (`actor_packets.c`): per-vertex coloured records (object flag 8 actors,
   the props of `BATTLE/49268.c`: chests, crates and other placed objects).
 - `vs_render_drawModelFlatPolygonsWithOverrides` and `vs_render_drawModelGouraudPolygonsWithOverrides`: the same
@@ -303,13 +303,11 @@ Additive polygons of a drawn list become PTGI emitters.
   convention); the same draw's palette from the previous frame (keyed by object, model, matrices and the draw's
   occurrence in the frame) goes along for interpolation.
 - **Order**: the PS1 paints a model's polygons in ordering-table order, and the models are built for that:
-  shells that intersect (hair over a scalp, a coat over a body) and, for some actors, a second copy of the
-  whole model drawn right after the first (its own colour, a couple of units away, the table pointer shifted
-  by `unk6F4`). The two copies interleave polygon by polygon; per-pixel depth between them shows the wrong
-  copy. So each draw computes every polygon's ordering-table index from the depths just produced (with the
-  bucket rules and the table pointer shift), a repeated draw of the same object joins the previous draw's
-  list, and the list paints in the joint order (`render_list_order`; ties: the later record first). Depth
-  against the room and other models stays exact. `native_actor_order` 0 depth-tests a model against itself.
+  shells that intersect (hair over a scalp, a coat over a body). So each draw computes every polygon's
+  ordering-table index from the depths just produced (with the bucket rules and the table pointer shift), a
+  repeated draw of the same object joins the previous draw's list, and the list paints in the joint order
+  (`render_list_order`; ties: the later record first). Depth against the room and other models stays exact.
+  `native_actor_order` 0 depth-tests a model against itself.
 - **Placement**: one item per draw at the model's farthest bucket, before all of its polygons; a list two
   draws joined has two items and the first one reached draws it.
 - **Shadow casters**: a drawn object list's polygons (both faces, every polygon, world space, with their
@@ -320,9 +318,43 @@ Known differences:
 
 - The culled-record quirk of `vs_render_drawModelGouraudPolygons` (after a culled mixed record the next
   record's flags come from the wrong word) is not reproduced: the native mesh uses each record's own flags.
-- Two-copy models cast two nearly coincident shadows (both copies are casters).
-- Two copies of a blended model draw their translucent ranges per copy and per bucket; they alternate in the
-  table, so their items do not merge.
+
+### Rim light (`actor_rim.c`)
+
+The game lights a character's edge by drawing its body twice (`vs_battle_setActorEdgeHighlight`, companionSlot 1):
+the copy is moved a few world units (companionState x, y, z), sorted behind the body (otDepth entries, the menu's
++0xC0 more) and drawn flat in companionColor (texel x colour / 128), so a one- or two-pixel sliver of it shows past
+the outline on the offset's side. The status screen's figure always has one (`vs_menu_frameworkResetActorPreviewPose`:
+white, 2, -2, 2), and event scripts give one to characters in cutscenes (opcode 0x3E, `set_actor_overlay_pass`: 56
+uses in 21 event files, e.g. Ashley's warm rim in event 1, "Before the wyvern"). Drawn as a mesh at the window's
+resolution the copy was a second, brighter body behind the first, its outline a crisp band several pixels wide:
+around a head it reads as a second head (issue 79, the Ghast's status figure).
+
+The copy is not drawn (the field's `vs_actors_updateAndDrawRoomModels` and the menu's
+`vs_menu_frameworkDrawActorPreview` draw a companion only for slots 2 and up, a second body). The body's own draw
+carries the rim (`pc_actor_rim_begin` in `vs_actors_drawActorModel`, `pc_actor_rim_take` into `render_instance.rim` /
+`rim_offset`). The renderer gives each rim (colour and offset) a slot, 1 to 8 (`pc_actor_rim_slot`, with the offset
+through the instance's camera into view space), and the native pass writes the slot's tag into the albedo target's
+alpha on the body's pixels (1 elsewhere; MSAA's resolve keeps the representative sample's). The present pass
+(`scaled.frag` `actor_rim`) lights a tagged pixel where the copy, moved by the offset from that point, would have
+shown: where the picture at the moved point holds neither this body nor anything nearer than the moved point (the
+copy's own visibility). That is the copy's sliver drawn inside the body's outline instead of past it, so the outline
+stays the body's own; its width is the offset as the camera sees it (the same share of the figure at any resolution;
+an offset under a game pixel gives a pixel's band at that share, as the PS1's whole-pixel sliver shows along that
+share of the outline), and its inner edge fades over samples along the offset. Something drawn over the body (the
+status screen's lines) hides the body under it: a moved point with the body one band further on counts as the body (so
+does a gap in the body narrower than the band). The band takes texel x colour / 128 as the copy did, over the lit
+surface (never darkened; the menu studio's light likewise). It reads the frame's depth, so display-rate frames carry
+it as they carry the body. Vulkan only; the OpenGL path draws no rim (the contributors' to add).
+
+The look is tunable (settings `actor_rim_strength` 1, `actor_rim_width` 1, `actor_rim_softness` 0.2; RPC `actor_rim`;
+the dev overlay's Graphics tab, "Rim light (characters)"): how much of the copy's colour the band takes, its width as a
+share of the copy's, and the share of the width its inner edge fades over. RPC `actor_rim` also lists the last game
+frame's character bodies (slot, how many times drawn, rim, colour, offset) and the renderer's rim slots (tag, colour,
+offset, the offset in view space). Test: `actor_rim_smoke`.
+
+The modern menus' model views (`ui/model_host.c`) turn the preview's rim off while their studio light is on (that
+rig has its own rim).
 
 ## Drop shadows and particles (`effect_native.c`)
 

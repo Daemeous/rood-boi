@@ -247,6 +247,10 @@ typedef struct {
     /* With `previous`: the bones are a wave grid's points, which an in-between image evaluates from the two frames' states blended at t (the
      * waves keep their height) in place of blending the palettes. The palettes stay the frames' own points (copied by render_list_add). */
     const render_wave* wave;
+    /* A character's rim light (actor_rim.h; Vulkan): rim[0..2] the colour its edge's texels take (texel x rim / 1, the
+     * game's flat copy: companionColor / 128), rim[3] > 0 on; rim_offset the game's copy's offset (world units, xyz),
+     * the side the edge lights. */
+    float rim[4], rim_offset[4];
 } render_instance;
 enum { RENDER_SEE_BOTH = 1, RENDER_SEE_BACK = 2, RENDER_SEE_SOLID = 3 };
 /* Start a list for this frame; returns its id (nonzero), 0 when native

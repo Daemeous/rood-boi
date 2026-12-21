@@ -87,6 +87,9 @@ layout(std140, binding = 0) uniform Present {
     // [2] its colour, mean radius (world units); [3] the ramp's top and bottom strength down the screen, the rim's softness (game pixels);
     // [4] a surface above the plane still takes the disk up to this much (x), the fade over it (z), and how upward it must face (the y of its normal, full + 0.3).
     vec4 disk_[5];
+    // A character's rim light (actor_rim.h pc_actor_rim_slots): per slot (tag 1..8) [2 tag - 2] the colour (texel x it),
+    // w 1 in use, [2 tag - 1] the copy's offset in view space; [16] strength, softness, width (times the copy's).
+    vec4 rim_[17];
 } u;
 #include "material_pack.glsl"
 layout(binding = 23) uniform sampler2D material_tex; // the material target (material_pack.glsl)
@@ -713,6 +716,55 @@ struct Surface {
     float d; // depth (SZ / 65536)
     bool layer; // the translucent layer's (not what the GI traced)
 };
+// A character's rim light (actor_rim.h). The game drew a lit character's body a second time, moved a few world units
+// (the slot's offset), behind it and flat in a colour (texel x colour / 128): a sliver of the copy showed past the
+// outline on the offset's side, at least a pixel of the PS1's 320x240 wide. Here a pixel of that body (its slot's tag
+// in the albedo's alpha, native_frag.glsl) takes the copy's colour where the copy, moved from this point, would have
+// shown: where the picture at the moved point holds neither this body nor anything nearer than the copy. That is the
+// copy's band, inside the outline instead of past it: the offset as the camera sees it, times `width` (an offset under
+// a game pixel: a pixel's band at that share, as the PS1's whole-pixel sliver shows along that share of the outline);
+// its inner edge fades over `softness` of it (samples along the offset). Something drawn over the body (a menu's lines) hides what is under it: a point with this body past it (one
+// band further) counts as the body (and so does a gap in the body narrower than the band). Returns the colour (rgb) and its share (a; 0 none).
+bool rim_body(ivec2 q2, int tag) {
+    float d2 = texelFetch(depth_tex, q2, 0).r;
+    return d2 * 65536.0 >= 0.5 && d2 < 1.0 && int(round(texelFetch(albedo_tex, q2, 0).a * 255.0)) == tag;
+}
+vec4 actor_rim(Surface s, ivec2 q) {
+    if (s.layer || u.rim_[16].x <= 0.0 || projection.x <= 0.0 || projection.y <= 0.0) return vec4(0.0);
+    int tag = int(round(s.albedo.a * 255.0));
+    if (tag < 1 || tag > 8) return vec4(0.0);
+    vec4 slot = u.rim_[tag * 2 - 2];
+    vec3 o = u.rim_[tag * 2 - 1].xyz;
+    float z = s.d * 65536.0;
+    if (slot.w <= 0.0 || s.d >= 1.0 || z < 0.5 || z + o.z < 1.0) return vec4(0.0);
+    vec2 sp = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
+    vec3 p = vec3(sp.x * z / projection.x, sp.y * z / projection.y, z);
+    vec2 step_ = projection.xy * (p.xy + o.xy) / (z + o.z) - sp; // the copy's shift on screen (game pixels)
+    float len = length(step_);
+    if (len < 1e-4) return vec4(0.0);
+    // Rasterised, a sliver is whole game pixels: an offset under a pixel shows a one-pixel sliver along that share of
+    // the outline (where the shifted corners round across a pixel), so a pixel's band at that share.
+    float coverage = min(len, 1.0);
+    step_ *= max(len, 1.0) * u.rim_[16].z / len;
+    float soft = clamp(u.rim_[16].y, 0.0, 1.0), lit = 0.0, copy_z = z + o.z;
+    vec2 lo = vec2(rect.xy * scale), hi = vec2((rect.xy + rect.zw) * scale);
+    const int samples = 6;
+    for (int k = 0; k < samples; k++) {
+        float t = 1.0 - soft * (float(k) + 0.5) / float(samples);
+        vec2 at = (sp + step_ * t + screen_offset + vec2(rect.xy)) * vec2(scale);
+        if (any(lessThan(at, lo)) || any(greaterThanEqual(at, hi))) { lit += 1.0; continue; } // past the picture's edge
+        ivec2 q2 = ivec2(floor(at));
+        if (rim_body(q2, tag)) continue;
+        // something drawn over the body (a menu's lines, 2D or not): the body goes on past it
+        vec2 past = (sp + step_ * (t + 1.0) + screen_offset + vec2(rect.xy)) * vec2(scale);
+        if (all(greaterThanEqual(past, lo)) && all(lessThan(past, hi)) && rim_body(ivec2(floor(past)), tag)) continue;
+        float d2 = texelFetch(depth_tex, q2, 0).r * 65536.0;
+        if (d2 < 0.5 || d2 >= 65535.5 || d2 >= copy_z - 0.5) lit += 1.0; // 2D under it, nothing, or farther than the copy
+    }
+    float share = coverage * lit / float(samples);
+    return share > 0.0 ? vec4(s.albedo.rgb * slot.rgb * u.rim_[16].x, share) : vec4(0.0);
+}
+vec3 rim_over(vec3 c, vec4 rim) { return rim.a > 0.0 ? mix(c, max(c, rim.rgb), rim.a) : c; }
 vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
     early = false;
     float d = s.d;
@@ -729,6 +781,7 @@ vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
     // (never darkened), above 1 for bloom when the grade pass runs (bit 32).
     bool em_px = false, lit_done = false;
     vec3 em = vec3(0.0);
+    vec4 rim = actor_rim(s, q); // a character's rim light (above): over the lit surface, never darkened
     if ((post & 16) != 0 && view_mode != 1) {
         vec4 es = s.shade;
         if (abs(es.a - 0.25) < 0.05 && d > 0.0) { em_px = true; em = es.rgb * 2.0; }
@@ -742,8 +795,9 @@ vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
             vec3 p = vec3(sp.x * z / projection.x, sp.y * z / projection.y, z);
             c = menu_studio(s.albedo.rgb, smooth_normal(q, normalize(n.xyz * 2.0 - 1.0), z), p);
             if (em_px) c = max(c, em);
-            else if ((post & 8) == 0) c = mix(c, 1.0 - shoulder.y * exp(-(c - shoulder.x) / shoulder.y), step(shoulder.x, c));
+            else if ((post & 8) == 0 && rim.a <= 0.0) c = mix(c, 1.0 - shoulder.y * exp(-(c - shoulder.x) / shoulder.y), step(shoulder.x, c));
             if (any(isnan(c)) || any(isinf(c))) c = s.c;
+            c = rim_over(c, rim);
             lit_done = haze_done = fogvol_done = particles_done = true;
         }
     }
@@ -947,6 +1001,7 @@ vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
                 c = c * baked * baked_vis * ao + albedo * sum;
             }
             if (em_px) c = max(c, em);
+            c = rim_over(c, rim);
             lit_done = true;
             c += range_disk_add(q, d, n, void_px); // the battle range disk (above), under the fog and the haze like the surface
             disk_done = true;
@@ -959,12 +1014,13 @@ vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
             else if (u.haze_grid.w != 0) { c = hazed(c, q, d); haze_done = true; }
             else if (u.quality0.x > 0.0) { c = low_haze(c, world); haze_done = true; }
             // Soft shoulder above 0.8 (post shoulder_start, _width) instead of clipping at white (lit pixels only).
-            if ((post & 8) == 0 && !em_px && !blend_hdr) c = mix(c, 1.0 - shoulder.y * exp(-(c - shoulder.x) / shoulder.y), step(shoulder.x, c)); // 8: HDR out
+            if ((post & 8) == 0 && !em_px && rim.a <= 0.0 && !blend_hdr) c = mix(c, 1.0 - shoulder.y * exp(-(c - shoulder.x) / shoulder.y), step(shoulder.x, c)); // 8: HDR out
             if (any(isnan(c)) || any(isinf(c))) c = s.c;
         }
     }
     bool ui = d * 65536.0 < 0.5;
     if (em_px && !lit_done) c = max(c, em); // unlit: the raster's colour has it up to 1
+    if (!lit_done) c = rim_over(c, rim);
     if (!disk_done && u.disk_[0].w > 0.5 && !ui) c += range_disk_add(q, d, s.n, void_px); // (the lit branch's, else here)
     over = blend_hdr || (post & 8) != 0 || (em_px && (post & 32) != 0);
     if (ui && u.backdrop.x != 0) // the menu's model view: the world behind, under the ground

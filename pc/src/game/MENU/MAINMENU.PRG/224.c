@@ -207,12 +207,12 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* cameraMatrices)
 
     vs_actors_drawActorModel(actor, cameraMatrices, 0);
 
-    /* a companion (actor record 16) scrolls its own textures */
+    /* A companion (actor record 16, a second body) scrolls its own textures and is drawn after the body. companionSlot 1,
+     * the rim light vs_menu_frameworkResetActorPreviewPose gives the preview (vs_battle_setActorEdgeHighlight: a copy of
+     * the body drawn offset and behind it, flat in companionColor), is drawn by the native renderer on the body itself
+     * (actor_rim.c): no copy. */
     if (actor->companionSlot > 1) {
         vs_actors_stepTextureScrolling(vs_actors_actorRecords[16]);
-    }
-
-    if (actor->companionSlot != 0) {
         /* offset the ordering table for the companion's depth, then restore it */
         int companionDepth = (appearance->companionOffset.depthBias * 4) + 0xC0;
         vs_scratch_menu()->orderingTable += companionDepth;
@@ -234,22 +234,27 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* cameraMatrices)
         return -2;
     }
 
-    /* the preview's two weapon models live in slots 2 and 3 */
+    /* The preview's two weapon models live in slots 2 and 3, on the bones of the last draw: a companion's, moved by its
+     * offset (taken back off for the weapons), else the body's own. */
+    int companionDrawn = actor->companionSlot > 1;
+    int offsetX = companionDrawn ? appearance->companionOffset.offsetX : 0;
+    int offsetY = companionDrawn ? appearance->companionOffset.offsetY : 0;
+    int offsetZ = companionDrawn ? appearance->companionOffset.offsetZ : 0;
     for (int weaponIndex = 0; weaponIndex < 2; ++weaponIndex) {
         vs_battle_wepModels_t* weapon = vs_battle_wepModels[weaponIndex + 2];
 
         if (weapon != NULL && weapon->shown) {
             MATRIX* bone = &actor->bones[weapon->attachmentBone];
 
-            bone->t[0] -= appearance->companionOffset.offsetX;
-            bone->t[1] -= appearance->companionOffset.offsetY;
-            bone->t[2] -= appearance->companionOffset.offsetZ;
+            bone->t[0] -= offsetX;
+            bone->t[1] -= offsetY;
+            bone->t[2] -= offsetZ;
 
             vs_actors_buildWeaponBoneChain(weapon, bone);
 
-            bone->t[0] += appearance->companionOffset.offsetX;
-            bone->t[1] += appearance->companionOffset.offsetY;
-            bone->t[2] += appearance->companionOffset.offsetZ;
+            bone->t[0] += offsetX;
+            bone->t[1] += offsetY;
+            bone->t[2] += offsetZ;
         }
     }
 

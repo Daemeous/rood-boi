@@ -148,17 +148,18 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                     }
                 } else {
                     c.vs_actors_drawActorModel(@ptrCast(actor), @ptrCast(camera), 0);
+                    // PC: companionSlot 1 is the game's rim light (vs_battle_setActorEdgeHighlight): a second copy of the body
+                    // drawn offset, behind it and flat in companionColor. The native renderer draws that rim on the body
+                    // itself (actor_rim.c, the native shader's rim term); the copy is not drawn. 2 and up: a second body.
                     const attachmentId = actor.companionSlot;
-                    if (attachmentId != 0) {
-                        if (attachmentId >= 2) {
-                            const attached = psx.at(entries, actor.companionSlot).*.?;
-                            c.vs_actors_stepTextureAnimations(@ptrCast(attached));
-                            if (attached.instance.palettePulse.pulse.kind != 0) c.vs_actors_updatePalettePulse(@ptrCast(attached), null, 0);
-                            if (common.object.flags8(attached).* & 0xF00 != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(attached));
-                            if (common.object.flags8(actor).* & 4 != 0) {
-                                fadeColour(attached);
-                                loadTexture(entries, i, attached);
-                            }
+                    if (attachmentId >= 2) {
+                        const attached = psx.at(entries, actor.companionSlot).*.?;
+                        c.vs_actors_stepTextureAnimations(@ptrCast(attached));
+                        if (attached.instance.palettePulse.pulse.kind != 0) c.vs_actors_updatePalettePulse(@ptrCast(attached), null, 0);
+                        if (common.object.flags8(attached).* & 0xF00 != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(attached));
+                        if (common.object.flags8(actor).* & 4 != 0) {
+                            fadeColour(attached);
+                            loadTexture(entries, i, attached);
                         }
                         shiftTable(actor.companionState.otDepth);
                         shift(actor, 1);

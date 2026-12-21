@@ -1897,6 +1897,11 @@ rood_repl.py --json -s hud -e 'repl.reload()'                     # or save main
 - `pc/tools/rood_rpc.py lua 'return rood.version'` and
   `rood_rpc.py lua-test --plugin my.plugin` against a running game;
   `Game.lua`, `Game.lua_test`, `Game.lua_plugins` in tests.
+- The characters' rim light (`pc/src/actor_rim.h`, Native_Rendering.md "Rim light"): settings.cfg keys
+  `actor_rim_strength`, `actor_rim_width`, `actor_rim_softness` (read by `rood.settings.get`);
+  RPC `actor_rim` sets any of them and lists the last game frame's character bodies (`slot`, `draws`, `rim`,
+  `color`, `offset`) and the renderer's rim slots (`tag`, `color`, `offset`, `view`); the dev overlay's Graphics
+  tab, "Rim light (characters)".
 
 ## Testing
 

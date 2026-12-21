@@ -648,6 +648,7 @@ typedef struct {
     float cut, cut_previous; /* render_instance's dithered share left out (see-through walls: the region's share) */
     int see_faces, blend_effect;
     int wave; /* render_instance.wave: its index in the list's waves, -1 none */
+    float rim[4], rim_offset[4]; /* render_instance's rim light */
 } list_instance;
 typedef struct {
     unsigned group, flags, traits;
@@ -1260,6 +1261,8 @@ static void list_add_instance(draw_list* list, const render_instance* instance, 
     in->cut_previous = instance->cut_previous;
     in->see_faces = instance->see_faces;
     in->blend_effect = instance->blend_effect;
+    memcpy(in->rim, instance->rim, sizeof in->rim);
+    memcpy(in->rim_offset, instance->rim_offset, sizeof in->rim_offset);
     in->blend_scale = instance->blend_scale > 0 ? instance->blend_scale : 1.0f;
     in->carrier_list = 0;
     in->wave = -1;

@@ -14,6 +14,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/30DB0.h"
 #include "pc/src/psx_types.h"
 #include "pc/src/gte_value.h"
+#include "pc/src/actor_rim.h"
 #include "pc/src/photo_actor_pose.h"
 #include "pc/src/native_model/native_model_formats.h"
 
@@ -654,7 +655,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     savedGeometry = draw->geometry;
     sourceAppearance = appearance;
     sourceDraw = draw;
-    if (arg2 < 2) {
+    if (arg2 == 0) {
         scratch->model = appearance->instance.model;
         scratch->palette = appearance->clutA;
         scratch->reserved38 = appearance->clutB;
@@ -687,8 +688,6 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
             if (draw->uvLayout) {
                 pc_photo_actor_rejected(blend ? PHOTO_ACTOR_COLORED_OVERRIDES : PHOTO_ACTOR_COLORED,
                     actor, scratch->model, &draw->baseColor, texture);
-            } else if (arg2 == 1) {
-                pc_photo_actor_rejected(PHOTO_ACTOR_FLAT, actor, scratch->model, &appearance->companionColor, texture);
             } else {
                 CVECTOR color = sourceDraw->baseColor;
                 if (sourceDraw->actionAnimationState < 4) {
@@ -704,26 +703,30 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         }
     } else {
         draw->isPreviewModel = 0;
+        /* The game's rim light (companionSlot 1, actor_rim.h): carried by the body's own native draw, never a copy. */
+        if (arg2 == 0) {
+            const D_800F4538_unk58_2* rimColor = &appearance->companionColor;
+            const unsigned char rgb[3] = { rimColor->red, rimColor->green, rimColor->blue };
+            const signed char offset[4] = { appearance->companionOffset.offsetX, appearance->companionOffset.offsetY,
+                appearance->companionOffset.offsetZ, (signed char)appearance->companionOffset.depthBias };
+            pc_actor_rim_begin(actor, actor->companionSlot == 1, rgb, offset);
+        }
         if (!draw->uvLayout) {
-            if (arg2 == 1) {
-                vs_render_drawModelFlatPolygons(&vs_actors_modelRenderContext, actor, &appearance->companionColor, scratch->model);
+            actor_body_tint(appearance, draw, actor->floorLit, &scratch->offset, &draw->tint);
+            if (sourceDraw->actionAnimationState < 4) {
+                ((u_char*)&sourceAppearance->shadowBlend)[0] = draw->tint.r;
+                ((u_char*)&sourceAppearance->shadowBlend)[1] = draw->tint.g;
+                ((u_char*)&sourceAppearance->shadowBlend)[2] = draw->tint.b;
+                sourceDraw->baseColor.r = actor_tint_channel(draw->tint.r, sourceAppearance->fadeRed);
+                sourceDraw->baseColor.g = actor_tint_channel(draw->tint.g, sourceAppearance->fadeGreen);
+                sourceDraw->baseColor.b = actor_tint_channel(draw->tint.b, sourceAppearance->fadeBlue);
+            }
+            if (blend) {
+                vs_render_drawModelFlatPolygonsWithOverrides(
+                    &vs_actors_modelRenderContext, actor, &sourceDraw->baseColor, scratch->model);
             } else {
-                actor_body_tint(appearance, draw, actor->floorLit, &scratch->offset, &draw->tint);
-                if (sourceDraw->actionAnimationState < 4) {
-                    ((u_char*)&sourceAppearance->shadowBlend)[0] = draw->tint.r;
-                    ((u_char*)&sourceAppearance->shadowBlend)[1] = draw->tint.g;
-                    ((u_char*)&sourceAppearance->shadowBlend)[2] = draw->tint.b;
-                    sourceDraw->baseColor.r = actor_tint_channel(draw->tint.r, sourceAppearance->fadeRed);
-                    sourceDraw->baseColor.g = actor_tint_channel(draw->tint.g, sourceAppearance->fadeGreen);
-                    sourceDraw->baseColor.b = actor_tint_channel(draw->tint.b, sourceAppearance->fadeBlue);
-                }
-                if (blend) {
-                    vs_render_drawModelFlatPolygonsWithOverrides(
-                        &vs_actors_modelRenderContext, actor, &sourceDraw->baseColor, scratch->model);
-                } else {
-                    vs_render_drawModelFlatPolygons(
-                        &vs_actors_modelRenderContext, actor, &sourceDraw->baseColor, scratch->model);
-                }
+                vs_render_drawModelFlatPolygons(
+                    &vs_actors_modelRenderContext, actor, &sourceDraw->baseColor, scratch->model);
             }
         } else {
             if (draw->actionAnimationState < 4) {
@@ -747,6 +750,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 vs_render_drawModelGouraudPolygons(&vs_actors_modelRenderContext, actor, &draw->baseColor, scratch->model);
             }
         }
+        pc_actor_rim_begin(NULL, 0, NULL, NULL);
     }
     if (arg2 == 0 && draw->soundEnabled) {
         func_800B4B14(actor);

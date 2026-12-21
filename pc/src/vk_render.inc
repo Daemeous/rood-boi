@@ -9,6 +9,7 @@
 #include <pthread.h>
 #include "vk_hw.h"
 #include "vk_shaders.h"
+#include "actor_rim.h"
 
 /* ---- mesh memory: vertex buffers suballocated from large blocks ---- */
 
@@ -233,6 +234,8 @@ typedef struct {
      * 2 the region list's nearest depth, 3 its blend), the look (PC_SEE_PLAYER_SOFT or _DITHER) */
     int hole[4];
     float hole_axis[4], hole_up[4], hole_params[4], hole_look[4]; /* hole_draw's */
+    /* A character's rim light (actor_rim.h): [0] its slot's tag / 255 (pc_actor_rim_slot), 0 none */
+    float rim[4];
 } native_ubo;
 _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, rules) == 96
         && offsetof(native_ubo, split) == 144 && offsetof(native_ubo, objects) == 168
@@ -250,7 +253,7 @@ _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, ru
         && offsetof(native_ubo, see_params) == 704 && offsetof(native_ubo, see_a) == 720 && offsetof(native_ubo, see_b) == 784
         && offsetof(native_ubo, hole) == 848 && offsetof(native_ubo, hole_axis) == 864 && offsetof(native_ubo, hole_up) == 880
         && offsetof(native_ubo, hole_params) == 896 && offsetof(native_ubo, hole_look) == 912
-        && sizeof(native_ubo) == 928,
+        && offsetof(native_ubo, rim) == 928 && sizeof(native_ubo) == 944,
     "native_ubo must match native_common.glsl's std140 layout");
 /* material_graph.cpp: the node material graphs' values table (absent: none). */
 extern const float* pc_material_graph_values(int* count) __attribute__((weak));
@@ -492,6 +495,14 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
         : pc_gameplay_walls_see_whole > 1                     ? 1.0f
                                                               : pc_gameplay_walls_see_whole;
     u->see[3] = in->see_faces;
+    memset(u->rim, 0, sizeof u->rim);
+    if (in->rim[3] > 0) { /* the rim's slot, its offset through this camera (view = rotation x world) */
+        float view[3];
+        for (int a = 0; a < 3; a++)
+            view[a] = cam->rotation[a][0] * in->rim_offset[0] + cam->rotation[a][1] * in->rim_offset[1]
+                + cam->rotation[a][2] * in->rim_offset[2];
+        u->rim[0] = (float)pc_actor_rim_slot(in->rim, in->rim_offset, view) / 255.0f;
+    }
     occlusion_instance(list, in, u->painter || u->occl_soft[0], u->occl_instance, u->occl_tint);
     mesh_vertex* morphed = morph_vertices(in, mesh, target);
     vk_slice morph = { 0 };

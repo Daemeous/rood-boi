@@ -20,6 +20,7 @@ int pc_vk_shadows_sun(const float dir[3], float matrix[16], float light[4], floa
 #include "post.h"
 #include "emissive.h"
 #include "ui/menu_light.h" /* the model view's studio light */
+#include "actor_rim.h" /* a character's rim light: its slots */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <math.h>
@@ -199,6 +200,9 @@ typedef struct {
     /* The battle range disk (range_disk.c; scaled.frag disk_): [0] the circle's centre (world), w on; [1] its axes' inverse (row-major 2 x 2);
      * [2] colour, mean radius; [3] the ramp's top and bottom, the rim's softness; [4] a surface above the plane still takes the disk up to x, fading over z, if it faces up (w). */
     float disk[5][4];
+    /* A character's rim light (actor_rim.h pc_actor_rim_slots; scaled.frag rim_): per slot its colour and in use, its
+     * view-space offset; [16] the look (strength, softness, width). */
+    float rim[PC_ACTOR_RIM_SLOTS * 2 + 1][4];
 } present_ubo;
 
 /* ---- swapchain ---- */
@@ -952,6 +956,8 @@ static void fill_present_ubo(present_ubo* u, int x, int y, int w, int h, int vie
             u->disk[4][0] = rd->above, u->disk[4][1] = rd->below, u->disk[4][2] = rd->soft, u->disk[4][3] = rd->up;
         }
     }
+    if (!pc_ph()->gl_show_depth) /* the rims drawn into the target (actor_rim.c: the renderer's slots) */
+        pc_actor_rim_slots((float(*)[2][4])u->rim, u->rim[PC_ACTOR_RIM_SLOTS * 2]);
     u->i1[0] = pc_ph()->gl_view_mode;
     u->i1[1] = count;
     u->i1[2] = gi ? (pc_ph()->gi_enabled ? (pc_ph()->gi_debug == 1 ? 2 : 1) : 0) | (pc_ph()->rt_shadows ? 4 : 0)

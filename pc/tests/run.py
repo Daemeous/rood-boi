@@ -1262,6 +1262,11 @@ def suites(args, mode="egl"):
                       "vsync trace unchanged (as 0 and in the modern UI too), tap opens, stays and closes on L2, Cross "
                       "on an empty slot or a chosen shortcut; R2 with the menu tapped open shows the weapon slots")]
           if args.save.exists() else []),
+        *([Suite("actor_rim_smoke", [PY, str(TESTS / "actor_rim_smoke.py"), "--card", str(args.save)], 600,
+                 note="the game's rim light drawn on the body (actor_rim.h), never as a second copy: a Ghast's status "
+                      "figure (the game's white rim), the Ghast in the field given a rim as event opcode 0x3E does, and "
+                      "the cutscene evt-0001 (Ashley's warm rim): each body drawn once, the rim lighting its edge")]
+          if args.save.exists() else []),
         *([Suite("enemy_spawn_smoke", [PY, str(TESTS / "enemy_spawn_smoke.py"), "--card", str(args.save)], 900,
                  note="training spawns (RPC spawn_enemy): the bestiary table resolves 78 of 78; a Goblin, a Bat, a "
                       "Minotaur, a Ghost and a Wraith from five zones spawned in the Wine Cellar (9/18, enemies benched "

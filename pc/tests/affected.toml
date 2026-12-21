@@ -579,6 +579,13 @@ paths = ["game/battle/battle_exec.zig", "game/battle/vs_field_beginShortcutMenu.
          "game/battle/vs_field_endShortcutMenu.zig", "pc/src/weapon_slots.c", "pc/tests/shortcut_menu_smoke.py"]
 suites = ["shortcut_menu_smoke", "weapon_slots_smoke"]
 
+# ---- the characters' rim light: drawn on the body by the native shader, never as a second copy ----
+[[rule]]
+paths = ["pc/src/actor_rim.*", "pc/src/actor_prepare.c", "pc/src/actor_native.c", "pc/src/game/MENU/MAINMENU.PRG/224.c",
+         "game/battle/vs_actors_updateAndDrawRoomModels.zig", "game/battle/vs_battle_setActorEdgeHighlight.zig",
+         "pc/shaders/vulkan/native*", "pc/tests/actor_rim_smoke.py"]
+suites = ["actor_rim_smoke"]
+
 # ---- training spawns: the bestiary table, RPC spawn_enemy, the room spawner's shared steps ----
 [[rule]]
 paths = ["pc/src/enemy_spawn.c", "game/battle/vs_actors_spawnRoomEnemy.zig", "game/battle/enemy_defeated.zig",

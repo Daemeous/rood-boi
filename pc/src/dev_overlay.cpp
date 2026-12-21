@@ -24,6 +24,7 @@ extern "C" double pc_window_ui_field_delta(void) __attribute__((weak));
 #include "room_editor.h"
 #include "gameplay_walls.h"
 #include "occlusion.h"
+#include "actor_rim.h"
 #include "see_player.h"
 #include "range_disk.h"
 #include "hud_figure.h"
@@ -788,6 +789,25 @@ extern "C" void pc_ui_upscale_panel(void);
 /* The Option pages' preview readout (option_peek.h), set in the Option page's own row-label typography
  * (hud_draw.cpp). */
 extern "C" void pc_option_peek_draw(void);
+/* The characters' rim light (actor_rim.c): settings actor_rim_*, RPC actor_rim. */
+static void actor_rim_panel()
+{
+    ImGui::TextWrapped("The game lights a character's edge (the status screen's figure, characters in cutscenes): drawn\n"
+                       "inside the body's outline, on the side and at the width the game's offset copy showed, in its colour.");
+    ImGui::SetNextItemWidth(160);
+    ImGui::SliderFloat("Strength##rim", &pc_actor_rim_strength, 0, 4, "%.2f");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Settings actor_rim_strength: how much of the game's colour the edge takes (1 its own).");
+    ImGui::SetNextItemWidth(160);
+    ImGui::SliderFloat("Width##rim", &pc_actor_rim_width, 0, 4, "%.2f");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Settings actor_rim_width: the band's width as a share of the copy's (its offset on screen).");
+    ImGui::SetNextItemWidth(160);
+    ImGui::SliderFloat("Softness##rim", &pc_actor_rim_softness, 0, 1, "%.2f");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Settings actor_rim_softness: the share of the width its inner edge fades over (0 hard).");
+}
+
 /* Occlusion in play (occlusion.c): its own header in the Graphics tab. */
 static void occlusion_panel()
 {
@@ -3099,6 +3119,8 @@ static void details(float x, float y, float w, float h, double frame_ms)
                 graphics_panel();
             if (pc_hw_active && ImGui::CollapsingHeader("Occlusion (see-through walls)"))
                 occlusion_panel();
+            if (pc_hw_active && ImGui::CollapsingHeader("Rim light (characters)"))
+                actor_rim_panel();
 #ifdef ROOD_VULKAN
             if (pc_vk_on() && ImGui::CollapsingHeader("Shader hot reload"))
                 shader_reload_panel();

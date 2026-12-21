@@ -37,6 +37,7 @@
 #include "view.h"
 #include "psx_types.h"
 #include "render.h"
+#include "actor_rim.h"
 #include <math.h>
 #include "model_key.h"
 #include "native_model/native_model.h"
@@ -901,10 +902,9 @@ void pc_native_world_basis(double out[3][3])
             out[a][k] = effect_inverse[a][k];
 }
 /* The list being filled: a model drawn again right after itself in the same
- * frame (BATTLE/44F14.c draws some actors twice through vs_actors_drawActorModel: a
- * second, slightly offset copy with its own colour and an ordering-table
- * shift) joins the same list, so the PS1 order interleaves both copies as
- * the ordering table does. */
+ * frame with the same matrices joins the same list, so the PS1 order
+ * interleaves both draws as the ordering table does. (The game's rim light,
+ * a second offset copy of a body, is not drawn: actor_rim.h.) */
 #define GROUP_INSTANCES 8
 #define GROUP_POLYGONS 8192
 static struct {
@@ -1425,6 +1425,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     memcpy(rec->palette, palette, (size_t)c->bones * sizeof *palette);
 
     actor_material(&instance, c, object, palette, has_previous ? previous : NULL, kind, blend, color, texture);
+    pc_actor_rim_take(instance.rim, instance.rim_offset); /* the game's rim light on this body (actor_rim.h) */
     int shift = (int)(ot - group.ot);
     add_actor_pose(list, &instance, shift, object, model);
     int index = group.instances++;

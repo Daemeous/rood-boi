@@ -80,6 +80,9 @@ layout(std140, binding = 0) uniform Draw {
     vec4 hole_up; // 880: the world's up in the same view space (xyz), w the floor: nothing lower above his feet is cut
     vec4 hole_params; // 896: the surface's opacity in the middle, the edge's share of the radius, the cut's end in front of his chest, strength
     vec4 hole_look; // 912: the dither's cell (pixels), its pattern (0 Bayer, 1 noise), his chest's height above his feet, the taper
+    // 928: a character's rim light (actor_rim.h): x its slot's tag (1..8, / 255) for the albedo target's alpha (the
+    // present pass draws the rim from it: scaled.frag actor_rim), 0 none
+    vec4 rim;
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset
 // the game's effect writes this frame (offset.xy), its window (base u, v,

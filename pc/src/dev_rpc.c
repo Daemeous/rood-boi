@@ -658,6 +658,10 @@ extern int pc_see_player_setting(const char* key, const char* value) __attribute
 extern const char* pc_see_player_key(int index) __attribute__((weak));
 extern int pc_see_player_json(char* out, int size) __attribute__((weak));
 extern int pc_see_player_json_fields(char* out, int size) __attribute__((weak));
+/* actor_rim.h (RPC actor_rim). */
+extern int pc_actor_rim_setting(const char* key, const char* value) __attribute__((weak));
+extern const char* pc_actor_rim_key(int index) __attribute__((weak));
+extern int pc_actor_rim_json(char* out, int size) __attribute__((weak));
 /* occlusion.h (RPC occlusion). */
 extern int pc_occlusion_setting(const char* key, const char* value) __attribute__((weak));
 extern const char* pc_occlusion_key(int index) __attribute__((weak));
@@ -1464,7 +1468,7 @@ static const struct rpc_method {
     const char* name;
     void (*host)(int peer, const char* id, const char* params); /* NULL: cut */
 } rpc_methods[] = {
-    CUT("action"), CUT("actors"), CUT("anim_trace"), CUT("battle_state"), CUT("battle_targets"), CUT("bubbles"),
+    CUT("action"), CUT("actor_rim"), CUT("actors"), CUT("anim_trace"), CUT("battle_state"), CUT("battle_targets"), CUT("bubbles"),
     CUT("button_prompts"), CUT("button_roles"), CUT("camera_eye"), CUT("camera_options"), CUT("camera_stick"), CUT("card"),
     CUT("chest"), CUT("classic"), CUT("combine_preview"), CUT("container"), CUT("cutscene"), CUT("data"), CUT("device_lose"),
     CUT("digest"), CUT("editor_camera"), CUT("editor_command"), CUT("editor_handles"), CUT("editor_input"),
@@ -2564,6 +2568,21 @@ static void handle_method(int peer, const char* request)
                 pc_occlusion_setting(pc_occlusion_key(k), v);
         }
         pc_occlusion_json(result, (int)sizeof result);
+        reply(peer, id, result);
+    } else if (!strcmp(method, "actor_rim")) {
+        /* The characters' rim light (actor_rim.h): any of its settings keys (actor_rim_strength, _width, _softness,
+         * _side); the reply: every setting and the last game frame's character bodies (slot, how many times drawn,
+         * whether the rim is on, its colour and offset). */
+        if (!pc_actor_rim_json) {
+            fail(peer, id, -32000, "no rim light in this build");
+            return;
+        }
+        for (int k = 0; params && pc_actor_rim_key(k); k++) {
+            const char* v = member(params, pc_actor_rim_key(k));
+            if (v)
+                pc_actor_rim_setting(pc_actor_rim_key(k), v);
+        }
+        pc_actor_rim_json(result, (int)sizeof result);
         reply(peer, id, result);
     } else if (!strcmp(method, "present_stats")) {
         /* The presents the service made: counts, per second, and the time between them (mean, deviation, min, max over the

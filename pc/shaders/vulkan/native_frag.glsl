@@ -510,7 +510,9 @@ void render() {
         color = blend_source(c, u.composite_mode - 1, vec3(u.half_alpha, u.sub_strength, u.add_gain), coverage);
     }
     normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : u.surface);
-    albedo_out = vec4(albedo, 1.0);
+    // A character with the game's rim light (actor_rim.h): its slot's tag in the albedo's alpha (1 elsewhere); the
+    // present pass lights the band (scaled.frag actor_rim).
+    albedo_out = vec4(albedo, u.rim.x > 0.0 && u.objects != 0 ? u.rim.x : 1.0);
     shade_out = shade;
     // The region passes' fragment (vk_draw_region: the cut's, the see-through walls'): the whole surface into the
     // translucent layer, its opacity in the colour's alpha (the dither look's kept share: opaque). The present pass
