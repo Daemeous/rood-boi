@@ -52,6 +52,8 @@ struct Config {
     double fault_cooldown_s = 20;           /* a shipped plugin disabled by faults loads again after this (0: never) */
     int fault_revivals = 3;                 /* at most this many revivals (cool-down or its action) in 10 minutes */
     int watch_vsyncs = 30;                  /* hot reload: files checked every N vsyncs (and every 0.5 s of frames) */
+    int view_keep = 60;                     /* the view (lua_view.cpp): a read no tick asked for in this many cuts is no
+                                             * longer published */
     bool elevated = false;                  /* plugins_elevated: elevated capabilities may be granted */
     /* Tests (RPC lua budget {slow_call: {name, ms}}): every rood function of that name spends `ms` of CPU
      * on the host's side before it runs (a host call made slow; never in the settings), in `plugin`'s
@@ -78,8 +80,9 @@ struct Budget {
     long long instructions = 0, max_instructions = 0;
 };
 /* CALL: handlers, timers, calls between plugins. LOAD: main chunks. TEST: evals and test
- * steps (load-sized; their faults are logged but never count towards disabling). */
-enum BudgetKind { BUDGET_CALL, BUDGET_LOAD, BUDGET_TEST };
+ * steps (load-sized; their faults are logged but never count towards disabling). VIEW: the
+ * host's publish of a plugin's view at the cut (call-sized; neither a call in the stats nor a fault). */
+enum BudgetKind { BUDGET_CALL, BUDGET_LOAD, BUDGET_TEST, BUDGET_VIEW };
 
 struct Stats {
     unsigned long long calls = 0, faults = 0, kills = 0;
@@ -88,6 +91,18 @@ struct Stats {
     unsigned long long gc_cycles = 0;
 };
 enum PluginState { PLUGIN_OFF, PLUGIN_LOADED, PLUGIN_FAILED, PLUGIN_DISABLED };
+
+/* A plugin's view (lua_view.cpp): its entries live in its state's registry; these are the counts. */
+struct ViewStats {
+    size_t entries = 0;
+    unsigned long long hits = 0;     /* reads in a tick served from the view */
+    unsigned long long misses = 0;   /* reads in a tick not in it yet: run, and published from the next cut */
+    unsigned long long live = 0;     /* reads in a tick after its own change (step 1: run at once) */
+    unsigned long long uncached = 0; /* reads whose arguments cannot be a key (functions, userdata) */
+    unsigned long long published = 0, dropped = 0; /* reads run again at a cut; entries let go */
+    double publish_ms = 0;
+    bool stale = false; /* the plugin changed something in this tick: its reads run at once until the next cut */
+};
 
 struct Dependency {
     std::string id, min_version; /* min_version "" : any */
@@ -131,6 +146,7 @@ struct Plugin {
     std::vector<double> revivals;
     bool reload_requested = false;
     std::vector<int> pending_unrefs; /* registry references freed at its next call */
+    ViewStats view;
     std::map<std::string, std::pair<long long, long long>> files; /* hot reload: path -> (mtime ns, size) */
     const std::string& id() const { return manifest.id; }
 };
@@ -227,7 +243,7 @@ bool on_game_thread(); /* the first caller's thread is the game's */
 int calls_in_progress();
 void count_call(int delta); /* a host call into a plugin that bypasses run() */
 /* Lua helpers: C functions wrapped so a C++ exception becomes a Lua error; a read-only view. */
-void push_cfunction(lua_State* L, lua_CFunction f);
+void push_cfunction(lua_State* L, lua_CFunction f); /* guarded: budget, host time, its class (below) */
 void set_cfunction(lua_State* L, int table, const char* name, lua_CFunction f);
 void lock_table(lua_State* L); /* replaces the table on top with a read-only view of it */
 /* Game-side modules (rood.settings) register themselves here (static constructors). */
@@ -246,6 +262,21 @@ std::vector<ApiOpener>& dev_openers();
 using RpcAction = bool (*)(const std::string& action, const prefab::Json& params, std::string* reply,
     std::string* error, bool* refused);
 std::vector<RpcAction>& rpc_actions();
+
+/* ---- lua_api_table.cpp: where each rood function may run (T1 W4) ---- */
+enum ApiClass { API_UNKNOWN, API_IMMEDIATE, API_READ, API_WRITE, API_GAME };
+ApiClass api_class(const std::string& name); /* "rood.game.ashley" -> the table's class */
+const char* api_class_name(int cls);
+void classify_rood(lua_State* L, int table); /* open_rood: every function below the raw rood table is given its class */
+void annotate(lua_State* L, int idx, ApiClass cls, const std::string& name); /* lua_runtime.cpp: a guarded function's */
+std::string api_json(); /* RPC lua {action "api"}: the classes, what is unclassified, the views */
+
+/* ---- lua_view.cpp: the view published at the cut for plugins' ticks ---- */
+void view_publish();      /* the cut, before the tick's handlers: every plugin's read entries run again */
+void view_tick(bool on);  /* the tick's handlers and game-time timers are running */
+bool view_active();
+int view_call(lua_State* L, lua_CFunction f, int cls); /* guarded_call in a tick, for a read, write or game function */
+std::string view_json(); /* "views":{...} */
 
 /* ---- lua_sandbox.cpp, lua_api_core.cpp ---- */
 void open_sandbox(lua_State* L, Plugin* p);

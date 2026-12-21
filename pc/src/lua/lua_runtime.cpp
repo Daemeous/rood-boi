@@ -129,6 +129,7 @@ struct HostTimer {
         }
     }
 };
+/* Upvalues: the function, its class (lua_api_table.cpp; API_UNKNOWN until open_rood's walk names it) and its name. */
 int guarded_call(lua_State* L)
 {
     lua_CFunction f = lua_tocfunction(L, lua_upvalueindex(1));
@@ -138,7 +139,11 @@ int guarded_call(lua_State* L)
         HostTimer timer(L);
         if (config.slow_call_ms > 0)
             test_slow_call(L);
-        results = f(L);
+        int cls = (int)lua_tointeger(L, lua_upvalueindex(2));
+        if (cls > API_IMMEDIATE && view_active())
+            results = view_call(L, f, cls); /* a tick: its reads from the view published at the cut */
+        else
+            results = f(L);
     } catch (const std::exception& e) {
         return luaL_error(L, "internal error: %s", e.what());
     }
@@ -290,7 +295,19 @@ void count_call(int delta) { in_progress += delta; }
 void push_cfunction(lua_State* L, lua_CFunction f)
 {
     lua_pushcfunction(L, f);
-    lua_pushcclosure(L, guarded_call, 1);
+    lua_pushinteger(L, API_UNKNOWN);
+    lua_pushnil(L);
+    lua_pushcclosure(L, guarded_call, 3);
+}
+void annotate(lua_State* L, int idx, ApiClass cls, const std::string& name)
+{
+    idx = lua_absindex(L, idx);
+    if (lua_tocfunction(L, idx) != guarded_call)
+        return; /* a Lua function (rood.test's), or a capability's stub */
+    lua_pushinteger(L, cls);
+    lua_setupvalue(L, idx, 2);
+    lua_pushlstring(L, name.data(), name.size());
+    lua_setupvalue(L, idx, 3);
 }
 void set_cfunction(lua_State* L, int table, const char* name, lua_CFunction f)
 {
@@ -398,7 +415,9 @@ bool run(Plugin* p, const char* what, BudgetKind kind, const std::function<void(
     --p->depth;
     --in_progress;
     bool killed = p->budget.killed;
-    if (top) {
+    if (top && kind == BUDGET_VIEW) {
+        end_budget(p);
+    } else if (top) {
         double ms = end_budget(p);
         p->stats.calls++;
         p->stats.total_ms += ms;
@@ -408,7 +427,7 @@ bool run(Plugin* p, const char* what, BudgetKind kind, const std::function<void(
     if (status == LUA_OK)
         return true;
     // A wall-clock cutoff bounds the call but cannot tell execution from preemption.
-    fault(p, what, message, killed, kind != BUDGET_TEST && !p->budget.wall_timeout);
+    fault(p, what, message, killed, (kind == BUDGET_CALL || kind == BUDGET_LOAD) && !p->budget.wall_timeout);
     if (error)
         *error = message;
     return false;

@@ -41,6 +41,24 @@ Never on the audio callback thread or helper threads. Save states
 (`snapshot.c`) do not include Lua: plugins keep their state across a resume
 (a restart, RPC `restart` or `rood.dev.bench.load`, loads them again).
 
+Ticks read the cut's view. The `tick` event's handlers and game-time timers are
+moving to a plugin thread that runs while the game runs its next field (T1 W4,
+`pc/docs/plans/2026-12-20-t1-host-off-the-game-thread.md`). Each rood function
+has a class (`lua_api_table.cpp`; RPC `lua {action "api"}` lists them):
+`immediate` (the plugin's own state, the Lua host's own lists, nothing),
+`read` (what the game thread writes), `write` (what the game thread reads,
+the result only its arguments checked) or `game` (the game thread only: draws,
+the game's work now, other plugins' code, registrations the game reads during
+its field). A `read` in a tick is served from the plugin's view
+(`lua_view.cpp`): each read a tick made is run again at every cut, before the
+tick's handlers, and the tick gets its results; a read first made in a tick
+runs at once and is in the view from the next cut; one no tick asked for in
+`plugin_view_keep` cuts (60) is let go. A tick that changes something (a
+`write` or `game` function) reads at once for the rest of that tick, so it sees
+its own change; another plugin's change in the same tick is seen at the next
+cut. Everything else (handlers of other events, draws, menu actions, evals)
+reads at once, as before.
+
 ## Plugins
 
 A plugin is a folder named after its id, with a manifest and a main chunk:
@@ -115,6 +133,7 @@ Windows device (`CON`, `COM1`, ...) and only regular files are read.
 | `plugin_gc_budget_ms`, `plugin_gc_pause`, `plugin_gc_full_fraction` | `gc_budget_ms`, `gc_pause`, `gc_full_fraction` | 1, 2, 0.75 | the collector never runs inside a handler; the host collects each plugin's heap once a frame (up to that many ms, when the heap has grown by that factor, or has reached 0.8 of the full collection's threshold), and in full at once past that fraction of the memory cap |
 | `plugin_fault_limit`, `plugin_fault_window` | `fault_limit`, `fault_window_s` | 5, 10 | that many faults in that many seconds disable a plugin |
 | `plugin_fault_cooldown`, `plugin_fault_revivals` | `fault_cooldown_s`, `fault_revivals` | 20, 3 | a shipped plugin disabled by faults loads again after that many seconds; at most that many revivals (cool-down or button) in 10 minutes |
+| `plugin_view_keep` | `view_keep` | 60 | a read no tick asked for in this many cuts leaves the tick's view ("Where Lua runs") |
 | `plugin_watch_vsyncs` | `watch_vsyncs` | 30 | hot reload checks |
 
 What counts is the plugin's own time: the budget clock is the game
@@ -1864,7 +1883,8 @@ rood_repl.py --json -s hud -e 'repl.reload()'                     # or save main
   moment, the entries with their room and held kinds, Load).
 - RPC `lua` (`pc/src/lua/lua_rpc.cpp`): `eval`, `console`, `repl` (above), `plugins`,
   `reload`, `rescan`, `enable`, `grant`, `budget`, `test`, `test_status`,
-  `log`, `audit`, `emit`, `registry`.
+  `log`, `audit`, `emit`, `registry`, `api` (every rood function's class, the
+  unclassified ones, and each plugin's view: entries, hits, misses).
 - `pc/tools/rood_rpc.py lua 'return rood.version'` and
   `rood_rpc.py lua-test --plugin my.plugin` against a running game;
   `Game.lua`, `Game.lua_test`, `Game.lua_plugins` in tests.

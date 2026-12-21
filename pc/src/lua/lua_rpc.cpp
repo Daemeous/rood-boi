@@ -21,6 +21,8 @@
 //   test {plugin, filter}     start a test run (rood.test); test_status {run} polls it
 //   log {since}               log lines after a sequence number
 //   audit                     the elevated calls (recent)
+//   api                       every rood function seen and its class (lua_api_table.cpp: where it may run), the
+//                             unclassified ones, table entries no state has shown, and each plugin's view (lua_view.cpp)
 //   emit {event, payload}     a core event to every plugin (pc_lua_emit_json)
 //   registry {kind}           the registry's entries (every kind without kind)
 // Also pc_lua_emit_json, the game's way to emit an event (M1's menu hooks).
@@ -319,6 +321,8 @@ extern "C" int pc_lua_rpc(const char* params_text, char* out, int size)
             first = false;
         }
         reply += "],\"next\":" + std::to_string(rl::log_last_seq()) + "}";
+    } else if (action == "api") {
+        reply = rl::api_json();
     } else if (action == "audit") {
         std::vector<std::string> lines(rl::audit_lines().begin(), rl::audit_lines().end());
         reply = "{\"lines\":" + list(lines) + "}";
@@ -353,7 +357,7 @@ extern "C" int pc_lua_rpc(const char* params_text, char* out, int size)
         if (reply.empty())
             return failure("lua: unknown action '" + action
                 + "' (eval, console, repl, plugins, reload, rescan, enable, grant, budget, test, test_status, log, audit, "
-                  "emit, registry, windows, window)");
+                  "emit, registry, api, windows, window)");
     }
     if ((int)reply.size() >= size)
         return failure("lua: the reply is larger than " + std::to_string(size) + " bytes");

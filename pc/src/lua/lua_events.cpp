@@ -260,8 +260,10 @@ void tick_events(unsigned vsync)
     Value payload = Value::new_table();
     payload.set("vsync", Value::integer(vsync));
     payload.set("game_time", Value::number(game_time));
+    view_tick(true); /* their reads from the view published at this cut (lua_view.cpp) */
     emit("tick", payload);
     fire_timers(false, game_time);
+    view_tick(false);
 }
 
 void frame_events(double dt)

@@ -825,6 +825,7 @@ void tick()
     ++ticks;
     for (Hook hook : tick_hooks())
         hook();
+    view_publish(); /* the cut's view, before the tick's handlers (lua_view.cpp) */
     tick_events(pc_vsync_count ? pc_vsync_count() : ticks);
     for (Hook hook : poll_hooks())
         hook();
@@ -877,6 +878,8 @@ const std::vector<Tunable>& tunables()
             nullptr, 0, 3600 },
         { "plugin_fault_revivals", "fault_revivals", "Revivals in 10 minutes", nullptr, nullptr, &config.fault_revivals,
             0, 100 },
+        { "plugin_view_keep", "view_keep", "View: cuts a read is kept unasked", nullptr, nullptr, &config.view_keep, 1,
+            100000 },
         { "plugin_watch_vsyncs", "watch_vsyncs", "Hot reload check (vsyncs)", nullptr, nullptr, &config.watch_vsyncs, 1,
             3600 },
     };

@@ -151,7 +151,7 @@ static void hook(lua_State* L, lua_Debug*)
 void begin_budget(Plugin* p, BudgetKind kind)
 {
     Budget& b = p->budget;
-    bool load = kind != BUDGET_CALL;
+    bool load = kind == BUDGET_LOAD || kind == BUDGET_TEST; /* a view's publish is call-sized */
     b.active = true;
     b.killed = false;
     b.wall_timeout = false;

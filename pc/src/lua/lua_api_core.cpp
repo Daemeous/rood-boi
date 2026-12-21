@@ -105,6 +105,7 @@ void open_rood(lua_State* L, Plugin* p)
     open_test(L, p);
     for (ApiOpener open : api_openers())
         open(L, p);
+    classify_rood(L, -1); /* each function's class: where it may run (lua_api_table.cpp) */
     lock_table(L);
     lua_setglobal(L, "rood");
 }

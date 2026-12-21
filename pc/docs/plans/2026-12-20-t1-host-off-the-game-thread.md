@@ -44,7 +44,7 @@ which is also the thread SDL treats as the window's (`SDL_PumpEvents` asserts it
 | **W1** | The game (its host loop and stack switch included) runs on its own thread; the process's main thread becomes the window thread: it pumps the OS events into a queue and runs the SDL window calls (mode switch, cursor, title, text input, mouse grab) posted to it (`SDL_RunOnMainThread`). The handlers stay on the game thread, draining the queue at the same point of the field. Exit parks the window thread first. | 1 day | `host_pump_stall_smoke`: the window's pump stalled 80 ms every 5 pumps; with W1 no field starts more than 40 ms late (before: every stall does); golden frames, focus, window, input, cursor, overlay suites unchanged |
 | **W2** | RPC transport on an RPC thread: accept, recv, auth, framing, reply writes; requests queued to the cut, replies queued back; the paused/focus-held loop waits on the queue instead of `poll()` on sockets | 1 day | `rpc_io_stall_smoke`: the RPC thread's socket work stalled 80 ms every 3 reads, a client that never reads the megabytes of replies it asked for, one that sends half a line; no field starts more than 40 ms late (before: the game stopped for good in the first client's write); `rpc_smoke`, `focus_pause_smoke` |
 | **W3** | RPC requests that need no cut answered on the RPC thread; a table marks each method `cut` or `host` (done 2026-12-20: 140 methods, 138 `cut`, 2 `host`; section 8 says why so few) | 3 to 4 days (about 300 methods to classify) | `rpc_host_stall_smoke`: the injected slow host-only request (`ROOD_TEST_RPC_STALL`) leaves field lateness at 0; `rpc_smoke` and every suite that uses RPC |
-| W4 | Plugins: `rood.*` reads served from the view published at the cut; writes queued and applied at the next cut; plugin ticks run on a plugin thread during the game's next field | 1.5 to 2 weeks (API audit, both menus' bridges, `rood.classic`) | a plugin that sleeps 40 ms in its tick leaves field lateness at 0; `lua_smoke`, plugin suites, golden frames, replays identical |
+| W4 | Plugins: `rood.*` reads served from the view published at the cut; writes queued and applied at the next cut; plugin ticks run on a plugin thread during the game's next field (three steps, section 11; step 1, the API table and the view, done 2026-12-21) | 1.5 to 2 weeks (API audit, both menus' bridges, `rood.classic`) | a plugin that sleeps 40 ms in its tick leaves field lateness at 0; `lua_smoke`, plugin suites, golden frames, replays identical |
 | **W5** | Fog step on a worker between cuts (done 2026-12-21) | 1 day | fog snapshots identical; `snapshot_equivalence` |
 | **W6** | Pacing as the game's clock object: the game thread's only wait; `ROOD_PERF`/lateness stats from it; T1/T23 in PS1_Ties.md rewritten (done 2026-12-21) | 1 day | `present_pacing_smoke`, lateness stats (`field_lateness_smoke`) |
 
@@ -257,3 +257,82 @@ largest; its decision is below. Total about 3 to 4 weeks of agent time with one 
 - Proof also: `rpc_host_stall_smoke`, `rpc_io_stall_smoke`, `host_pump_stall_smoke` (each 359 of 359 fields paced, none late, in
   the control and the stalled run), `present_pacing_smoke`, `display_rate_smoke`, `focus_pause_smoke`, `rpc_smoke`, `engine_reload_smoke`, golden frames,
   ctest 55/55; the Windows build with no warnings; ROOD_PERF's line printed in `host_pump_stall_smoke`'s logs.
+
+## 11. W4 plan and notes
+
+W4 lands in three steps, each alone, in this order:
+
+| Step | What | Proof |
+|---|---|---|
+| **1** | The API table: every rood function's class (`lua_api_table.cpp`). The view published at the cut (`lua_view.cpp`): a tick's reads served from it; a tick that changes something reads at once for the rest of it (step 1's read-your-writes). Ticks still run at the cut, on the game's thread | `lua_smoke` (no function unclassified, no stale entry, `test.view`'s tick served from its view and equal to a read at the same cut), plugin suites, golden frames |
+| 2 | Writes through the queue: a tick's `write` calls are queued and applied at the next cut in the order it made them; read-your-writes by an overlay of the plugin's queued writes on its view (each `write` names the reads it shadows: `settings.set` over `settings.get`, `follow_camera.eye` over `eye_state`, `camera.set/orbit/move` over `camera.get`, `post.set/reset` over `post.get`, `ui.hide/show` over `ui.hidden`, `game.pause/resume` over `game.paused`, `data.patch` over `data.get`, `input.release` over `input.captured`); a write's result is its arguments checked against the view (a refusal the game would give at the cut is logged as the plugin's fault then). `game` functions in a tick still run at once | `test.view`: a write lands at the next cut and its tick reads it back; the plugin suites, golden frames, replays |
+| 3 | Ticks on a plugin thread (`rood-plugin`): at the cut the game thread applies the queue, publishes the views and hands the tick to the plugin thread, which runs while the game runs its next field; `game` functions and calls into other plugins from it run on the game thread at the next cut, the tick waiting for them | a plugin that spends 40 ms in its tick leaves field lateness at 0 (`field_lateness_smoke`'s numbers); `lua_smoke`, plugin suites, golden frames, replays identical |
+
+Step 3's design, as far as it is decided now:
+
+- The join. The game thread waits for the tick at the next cut only as long as it would have waited for its own pace
+  (`pc_clock_field`'s deadline): a tick done in time has its writes applied at that cut (deterministic: replays, golden
+  frames, which run fast or on time); a tick still running is left running, the game goes on, and its writes land at the
+  first cut after it ends (the plugin falls behind, counted and logged; no next tick starts until it ends). Fast mode
+  (no pace) always waits.
+- One plugin's state, one thread at a time. The game thread calls into plugins during its field (events it emits, the
+  classic HUD's claims, the menus' bridges, settings watchers, frame handlers at the present): such a call into a plugin
+  whose tick is running waits for that tick (per plugin, so a slow tick delays only the game's calls into that plugin;
+  rood.classic, rood.hud and rood.options have no tick). The plugin thread holds one plugin at a time: a call into another
+  plugin from a tick (`rood.emit`, a proxy) is a `game` call, so no two waits can cross. A tick parked waiting for a `game`
+  call lets the game thread's calls into its plugin run meanwhile (nested, as a call from a handler is today).
+- The Lua host's own lists (handlers, timers, the registry's reads, stores, the log, plugins' stats) get one short lock
+  around each change and each copy the game thread takes; never held across a plugin's call.
+- A read that misses the view on the plugin thread is a `game` call (it runs at the next cut, and is published from then).
+
+Not changed by W4: plugins' draws (claims, panels, ImGui windows) and `ui_text` go to the renderer as records, as before;
+every other entry into Lua (events the game emits, menu actions, evals, frames) runs on the game thread when the game
+calls it.
+
+### Step 1 notes (what it changes)
+
+- `lua_api_table.cpp`: the table (section 3's model is `dev_rpc.c`'s `rpc_methods`): `immediate` (the plugin's own
+  state, the Lua host's own lists, nothing), `read` (what the game thread writes: game memory, the host's game-side
+  state, settings), `write` (what the game thread reads; its result no more than its arguments checked), `game` (the game
+  thread only: draws inside the host's draw callbacks, the game's work now such as `combine`, an effect or a selection,
+  other plugins' code such as `emit` and registry changes, registrations the game reads during its field such as claims,
+  pages and windows, the developer RPC, restarts). `rood.draw.*`, `rood.imgui.*`, `rood.dev.*` and
+  `rood.game.workshop_screen.*` are `game` by prefix. When unsure, `game`: it is always correct, only slower from a tick.
+  Counts with every capability granted: see the proof.
+- Every guarded rood function carries its class and name (`push_cfunction`'s closure: the function, the class, the
+  name), set when `open_rood` walks the table it built (`classify_rood`); a function the table lacks is
+  `unclassified` and runs as `immediate`. RPC `lua {action "api"}`: every function seen and its class, the unclassified
+  ones, the table's entries no state has shown, and each plugin's view.
+- `lua_view.cpp`: a plugin's view is the reads its ticks made (function, arguments, results), kept in its own state's
+  registry. `view_publish` (at the cut, in `rl::tick` before the `tick` event: `pc_field_plugins`) runs each again in
+  the plugin's state; a tick's read is served from it (the same read-only table a second call would give in the vsync;
+  a plain table as a copy); a read first made in a tick runs at once and is published from the next cut; one no tick
+  asked for in `plugin_view_keep` cuts (60) is let go. Arguments are the key (nil, booleans, numbers, strings, the API's
+  read-only tables by identity, plain tables by content); a read with a function or userdata argument is never kept.
+  The publish is the host's call (`BUDGET_VIEW`: call-sized, neither a call in the stats nor a fault).
+- What a tick sees changes in one case: another plugin's change made earlier in the same tick is seen at the next cut
+  (the cut's view, as on the plugin thread). Only `rood.fps_camera` (off by default) and `rood.example` (a game-time
+  timer) of the shipped plugins tick.
+- For the RPC (W3, section 8): the view here is per plugin, Lua results run in the plugin's state, so it cannot serve
+  RPC `read`/`status` as it is; the same publish point (the cut, `pc_field_plugins`) is where a C copy for the RPC's
+  getters (`status`, `read` of a published range, the settings getters) would be taken, and then those methods could
+  move to `host`. Left for later.
+- Proof:
+  - `lua_smoke`'s new part: a plugin granted every capability, so its rood has every function: 366 functions, 254
+    `game` (153 of them `rood.imgui`, 50 `rood.draw`), 55 `read`, 18 `write`, 39 `immediate`; none unclassified, no
+    entry of the table that no state has. `test.view` (a fixture whose tick reads `rood.game.mode/ashley/room/
+    first_person`, `rood.registry.kinds` and its own setting): 6 entries, 212 and 219 reads served from its view in two
+    runs, 6 misses (each read's first use), 1 read at once after its own change, 178 and 183 publishes in 0.85 and
+    1.02 ms (about 5 us a cut); its Lua tests:
+    what the tick read equals a read at the same cut (the same `ashley` and `room` tables), a plain table comes as a new
+    copy each read, and the tick reads back its own change.
+  - `fps_camera_smoke` (the shipped plugin that ticks: `first_person` and its settings from the view, `follow_camera.eye`
+    a write), `classic_hud_smoke`, `options_classic_smoke`, `plugins_page_smoke`, `photo_foundation_smoke`,
+    `crafting_smoke`, `targeting_smoke`, `ui_menus_smoke`, `lua_imgui_smoke`, golden frames (8 match), ctest 55/55; the
+    Windows build with no warnings.
+  - The Craftbook's streamed search (`crafting_smoke`: `rood.crafting` steps its planner in the game's Combine screen, a
+    host call-in, not a tick, so the view serves none of its reads) against main, two runs each: cold search work 1.40
+    and 1.40 s here, 1.34 and 1.41 s on main; longest step 3.6 ms (main 3.6 and 4.0); first rows 0.20 s; faults and
+    kills 0 -> 0; the cache answers. A gate run that failed it (a step killed at its 4 ms wall budget having run 154,001
+    instructions, the rest of the search lost with it) was the machine, not the view: builds and other suites shared
+    its cores.

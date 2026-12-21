@@ -10,7 +10,8 @@
    exist only when granted (and go with a revoke or a code change), fs stays
    in its folders, the others refuse, elevated calls are audited; hot reload
    swaps a plugin's registrations; settings changed from Lua reach
-   settings.cfg; a disabled plugin's settings kind is gone.
+   settings.cfg; a disabled plugin's settings kind is gone; every rood function has its class
+   (where it may run) and a tick's reads come from the view published at the cut.
 
     python3 pc/tests/lua_smoke.py
     python3 pc/tests/lua_smoke.py --tests-only --plugin test.settings   one plugin's Lua tests (the fast loop)
@@ -63,6 +64,29 @@ def lua_tests(game):
     failed = [r for r in results if r["status"] == "fail"]
     assert not failed, "Lua tests failed:\n" + "\n\n".join(f"{r['plugin']} {r['name']}:\n{r['message']}" for r in failed)
     return results
+
+
+def api_table(game):
+    """Every rood function has a class (lua_api_table.cpp: where it may run once ticks leave the game's thread, T1 W4), every
+    entry of the table is a function some state has, and test.view's tick read from its view (lua_view.cpp)."""
+    name = "hard.api"
+    caps = ["fs.read", "fs.write", "net:example.com", "exec", "memory.read", "memory.write", "flags.write", "native",
+            "game.pause", "camera", "post", "ui.hide", "capture", "input.capture", "dev.tools"]
+    write_plugin(name, "-- every capability: its rood has every function\n")
+    (plugins / name / "plugin.lua").write_text(
+        f'return {{ id = "{name}", version = "1.0.0", api_version = 1, capabilities = {{'
+        + ",".join(json.dumps(c) for c in caps) + "} }\n")
+    game.call("lua", action="rescan")
+    for capability in caps:
+        game.call("lua", action="grant", plugin=name, capability=capability, elevated=True)
+    assert sorted(game.lua_plugins()[name]["granted"]) == sorted(caps), game.lua_plugins()[name]
+    api = game.call("lua", action="api")
+    assert not api["unclassified"], f"rood functions without a class in lua_api_table.cpp: {api['unclassified']}"
+    assert not api["unseen"], f"lua_api_table.cpp names functions no plugin has: {api['unseen']}"
+    view = api["views"]["plugins"].get("test.view")
+    assert view and view["hits"] > 0 and view["published"] > 0 and view["misses"] <= 16, api["views"]
+    print(f"the API table: {len(api['functions'])} functions, {api['counts']}; test.view's view: {view}")
+    game.call("lua", action="enable", plugin=name, enabled=False)
 
 
 def runaway(game):
@@ -206,6 +230,7 @@ try:
     game.pause()
     results = lua_tests(game)
     if not args.tests_only:
+        api_table(game)
         runaway(game)
         failing_hooks(game)
         capabilities(game)
