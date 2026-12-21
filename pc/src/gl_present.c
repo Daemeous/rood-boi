@@ -1475,6 +1475,9 @@ static void brightness_draw(int view_x, int view_y)
  * consecutive images go to <path>.0000.ppm, <path>.0001.ppm, ... */
 char pc_present_capture[400];
 int pc_present_burst;
+/* The last single image's scene (RPC present_dump_scene): the recording its picture was drawn again from (0: none) and the newest one. */
+unsigned pc_present_capture_scene[2];
+extern void pc_hw_presented_scene(unsigned*, unsigned*) __attribute__((weak));
 struct present_dump_request {
     const char* path;
     int has_count, count;
@@ -1615,6 +1618,8 @@ static void capture_present(void)
         unsigned char* pixels = malloc((size_t)window_w * window_h * 3);
         if (pixels) {
             gl_ReadPixels(0, 0, window_w, window_h, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+            if (pc_hw_presented_scene)
+                pc_hw_presented_scene(&pc_present_capture_scene[0], &pc_present_capture_scene[1]);
             write_capture(pc_present_capture, pixels, window_w, window_h);
             free(pixels);
         }

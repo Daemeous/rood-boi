@@ -167,6 +167,8 @@
  *   release                      drop all injected buttons
  *   screenshot {path}            write the displayed frame as a PPM
  *   present_dump {path}          the next presented window image (as seen) as a PPM
+ *   present_dump_scene           that image's scene: the recording its picture under the UI
+ *                                was drawn again from (redrawn, 0: none) and the newest one
  *   vertex_trace {path, count}   a few vertices' view/screen positions, floored and
  *                                not, of the next `count` presented images (text)
  *   anim_trace {path, count, effects}  the object instances (bone palettes, game frame,
@@ -5374,6 +5376,14 @@ static void handle_method(int fd, const char* request)
         int has_count = params && real_value(member(params, "count"), &count);
         pc_present_dump_request(path, has_count, (int)count);
         snprintf(result, sizeof result, "{\"path\":\"%s\"}", json_str(path));
+        reply(fd, id, result);
+    } else if (!strcmp(method, "present_dump_scene")) {
+        extern unsigned pc_present_capture_scene[2] __attribute__((weak));
+        if (!pc_present_capture_scene) {
+            fail(fd, id, -32000, "no presenter");
+            return;
+        }
+        snprintf(result, sizeof result, "{\"redrawn\":%u,\"newest\":%u}", pc_present_capture_scene[0], pc_present_capture_scene[1]);
         reply(fd, id, result);
     } else if (!strcmp(method, "editor_camera")) {
         /* The editor's free camera: {x, y, z, yaw, pitch} sets it (and turns

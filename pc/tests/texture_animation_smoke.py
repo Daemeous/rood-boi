@@ -25,10 +25,15 @@ Checks:
   (render_stats mesh_updates stays; uv_effects counts the table);
 - B rewrites meshes (the fallback still works);
 - a box around the save point's ring below Ashley's feet (the sigil
-  animating, nothing else moving) is pixel-identical in A, B and C on
-  matched frames (when no frames match, as when a run's camera came to rest
-  elsewhere: the 32-bit build does not replay sessions exactly, the
-  comparison is skipped with a note);
+  animating, nothing else moving) is pixel-identical in A and B on
+  matched frames whose picture is the newest game frame (when no frames
+  match, as when a run's camera came to rest elsewhere: the 32-bit build
+  does not replay sessions exactly, the comparison is skipped with a note);
+- a picture present_ui drew again from an older game frame (the frame on
+  screen while the newer one is drawn: RPC present_dump_scene; the one
+  after the checkpoint, where the UI has records) is drawn in A with that
+  frame's own offsets. B cannot draw it (its meshes hold the newest
+  frame's UVs), so such pictures are not compared;
 - overrides: freeze holds the drawn offset while the game's moves; speed 2
   moves it twice as far;
 - frame interpolation (present_rate 2; RPC uv_effects "drawn": the first
@@ -104,13 +109,24 @@ class Run:
         return state.get("player") and (state.get("zone"), state.get("room")) == (9, 17), state
 
     def capture(self):
-        """FRAMES game frames as [(offsets, image)] and render_stats before/after."""
+        """FRAMES game frames whose picture is the newest game frame as [(offsets, image)], render_stats before/after,
+        and the pictures drawn again from an older frame as [(the offsets drawn, that frame's offsets, the newest's)]."""
         game = self.game
-        frames = []
+        frames, older = [], []
         before = game.call("render_stats")
-        for i in range(FRAMES):
+        for i in range(FRAMES + 8):
+            if len(frames) == FRAMES:
+                break
+            on_screen = tuple(game.call("uv_effects")["effects"][0]["game_offset"])  # (the newest frame so far; clears the drawn trace)
             image = gf.capture(game, self.out / "frame")
-            effects = game.call("uv_effects")["effects"]
+            uv = game.call("uv_effects")
+            scene = game.call("present_dump_scene")
+            if scene["redrawn"] and scene["redrawn"] != scene["newest"]:
+                older.append(([tuple(int(v) for v in row[1:]) for row in uv["drawn"]], on_screen,
+                              tuple(uv["effects"][0]["game_offset"])))
+                game.run(2)
+                continue
+            effects = uv["effects"]
             camera = game.call("scene").get("camera") or {}
             pose = tuple(round(v, 3) for row in camera.get("rotation", []) for v in row) + tuple(
                 round(v) for v in camera.get("translation", []))
@@ -121,7 +137,7 @@ class Run:
                 Image.fromarray(image).save(self.out / f"frame-{i:02d}.png")
             game.run(2)
         after = game.call("render_stats")
-        return frames, before, after
+        return frames, older, before, after
 
     def close(self):
         self.game.close()
@@ -212,7 +228,11 @@ def main():
         print(f"zone 9 room 17: {len(effects)} UV effects, {len(modelled)} modelled "
               f"(types {sorted(set(e['type'] for e in effects))})")
         check(len(modelled) >= 1 and len(modelled) == len(effects), "the save room's UV effects are animated materials")
-        frames_a, before, after = a.capture()
+        frames_a, older, before, after = a.capture()
+        for drawn, frame, newest in older:
+            check(drawn and all(d == frame for d in drawn) and frame != newest,
+                  f"a picture drawn again from the frame on screen has that frame's offsets ({frame}; drawn {drawn}; the newest {newest})")
+        check(len(frames_a) == FRAMES, f"{len(frames_a)} pictures of the newest game frame ({len(older)} of an older one)")
         moving = len(set(o for o, _ in frames_a))
         check(moving >= FRAMES // 4, f"the effects move ({moving} distinct offsets in {FRAMES} frames)")
         updates = after["mesh_updates"] - before["mesh_updates"]
@@ -269,7 +289,7 @@ def main():
     b = Run("redecode", args, out, {"ROOD_UV_EFFECTS": "0"})
     try:
         entered, _ = b.enter()
-        frames_b, before, after = b.capture() if entered else ([], {}, {})
+        frames_b, _, before, after = b.capture() if entered else ([], [], {}, {})
         updates = after.get("mesh_updates", 0) - before.get("mesh_updates", 0)
         check(entered and updates > 0, f"with ROOD_UV_EFFECTS=0 the meshes are re-decoded ({updates} updates)")
     finally:

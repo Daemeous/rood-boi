@@ -1255,6 +1255,7 @@ static struct {
     unsigned frame, sequence;
     int rect[4], valid, overlay;
     int replayed; /* its scene is the replay target's (present_ui drew the frame again under its records) */
+    unsigned redrawn; /* that frame's recording (its seq), 0 for an in-between's */
     GLuint source;
     float time, figure_fade, fade_time; /* (the fade the model figure was drawn at: a present at another level redraws; the image's moment for a published fade layer) */
 } ui_image;
@@ -1262,6 +1263,8 @@ static struct {
  * draws. The lighting's inputs (GI, probes, fog) are read from that target's G-buffer, which is the picture's own (a talk bubble composed among
  * the draws covers the room there; the live target has no bubble). */
 static int scene_replayed;
+/* The recording present_ui drew again for the picture under the UI (its seq; 0: the picture is a target as the game or the in-between left it). */
+static unsigned scene_redrawn;
 
 static void make_ui_target(void)
 {
@@ -9797,6 +9800,7 @@ static int displayed_frame(void)
 static GLuint present_ui(GLuint source)
 {
     ui_overlay_selected = 0;
+    scene_redrawn = 0;
     if (photo_preparing || shown_rect[2] <= 0 || shown_rect[3] <= 0
         || (!recordings[newest].ui_count && !recordings[previous].ui_count))
         return source;
@@ -9824,7 +9828,7 @@ static GLuint present_ui(GLuint source)
         && ui_image.figure_fade == figure_fade_of(shown) && ui_image.fade_time == image_fade_time
         && !memcmp(ui_image.rect, shown_rect, sizeof shown_rect)) {
         ui_overlay_selected = 1;
-        scene_replayed = ui_image.replayed;
+        scene_replayed = ui_image.replayed, scene_redrawn = ui_image.redrawn;
         return colour;
     }
 
@@ -9843,6 +9847,7 @@ static GLuint present_ui(GLuint source)
         ms_end();
         scene = replay.color;
         force_replay = 1;
+        scene_redrawn = scene_frame->seq;
     }
 
     const int x = shown_rect[0], y = shown_rect[1], x1 = x + shown_rect[2], y1 = y + shown_rect[3];
@@ -9883,7 +9888,7 @@ static GLuint present_ui(GLuint source)
     scene_replayed = scene == replay.color;
 
     ui_image.valid = 1;
-    ui_image.replayed = scene_replayed;
+    ui_image.replayed = scene_replayed, ui_image.redrawn = scene_redrawn;
     ui_image.frame = frame_serial, ui_image.sequence = shown->seq, ui_image.source = source;
     ui_image.time = time;
     ui_image.figure_fade = figure_fade_of(shown);
@@ -9894,6 +9899,11 @@ static GLuint present_ui(GLuint source)
 }
 
 int pc_hw_present_replayed(void) { return presenting_replay || scene_replayed; }
+/* The presenter's: the recording the picture being presented was drawn again from (0: none) and the newest recording (RPC present_dump_scene). */
+void pc_hw_presented_scene(unsigned* redrawn_out, unsigned* newest_out)
+{
+    *redrawn_out = scene_redrawn, *newest_out = recordings[newest].seq;
+}
 /* The blend of the image being presented between two game frames (0 the one before, 1 the newest): 1 at a game frame. Moving world objects the presenter draws (range_disk.c) follow it. */
 float pc_hw_present_blend(void) { return presenting_replay ? present_blend : 1.0f; }
 

@@ -35,6 +35,8 @@ static int post_grade_on; /* the grade pass runs this present (emissive texels m
 void pc_baked_shadow_params(float out[5]); /* lights.cpp */
 extern void pc_scene_bounds(float lo[3], float hi[3]);
 extern char pc_present_capture[400];
+extern unsigned pc_present_capture_scene[2]; /* gl_present.c */
+extern void pc_hw_presented_scene(unsigned*, unsigned*);
 extern int pc_present_burst;
 extern void pc_hw_init(void);
 extern unsigned pc_hw_target(void);
@@ -969,8 +971,10 @@ static void capture_present(void)
     int w = window_image.width, h = window_image.height;
     if (pc_present_burst <= 0) {
         unsigned char* pixels = malloc((size_t)w * h * 4);
-        if (pixels && vk_read_image(&window_image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, w, h, pixels, 4))
+        if (pixels && vk_read_image(&window_image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, w, h, pixels, 4)) {
+            pc_hw_presented_scene(&pc_present_capture_scene[0], &pc_present_capture_scene[1]);
             write_capture(pc_present_capture, pixels, w, h);
+        }
         free(pixels);
         pc_present_capture[0] = 0;
         return;
