@@ -826,6 +826,14 @@ unsigned pc_ui_text_glyph_at(unsigned tpage, unsigned clut, int u0, int v0, int 
     glyph_info g;
     return identify(tpage, clut, u0, v0, u1, v1, &g) ? g.codepoint : 0;
 }
+unsigned pc_ui_text_glyph_style_at(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1, int* style)
+{
+    glyph_info g;
+    if (!identify(tpage, clut, u0, v0, u1, v1, &g))
+        return 0;
+    *style = g.style;
+    return g.codepoint;
+}
 
 /* The label word most of a texel region shows (the HUD layer names a quad's image:
  * hud_bridge.c); NULL when it covers none. */

@@ -187,6 +187,8 @@ static void order_hud_cells(pc_ui_record* ui, int first)
         }
 }
 
+static int census_on; /* (the item census: below) */
+static void census_claims(void);
 static void clear_frame_dialogue(void)
 {
     for (int i = 0; i < ordered_ui_count; ++i)
@@ -319,6 +321,8 @@ void pc_frame_ui_submit(void)
         qsort(active, (size_t)count, sizeof *active, compare_ui_order);
         pc_hwc_ui(active, count);
     }
+    if (census_on)
+        census_claims();
     clear_frame_ui();
 }
 
@@ -898,15 +902,23 @@ void pc_frame_variants_cost_end(unsigned long long start) { pc_cost_end(PC_COST_
  * symbols. Measurement only: it changes nothing the game or the renderer sees. */
 #define CENSUS_SITES 768
 #define CENSUS_DEPTH 8
+/* Text (pc/tools/text_census.py): an item that is a glyph of the game's font pages or a word picture (ui_text.c identify, ui_labels.h) is
+ * a glyph of the site, claimed when a record of a native presenter holds it (its kind: the presenter draws it, not the item) and free
+ * when the item itself is drawn (the game's own quad, the typography swapping the glyph in its cell). Per site: glyphs free and claimed,
+ * by style (PC_UI_TEXT_*, then the word pictures), the record kind last seen claiming one, and the text of its frame with the most. */
+#define CENSUS_TEXT 72
 typedef struct {
     void* at[CENSUS_DEPTH];
     unsigned items, polygons, triangles, frames, peak, kinds[16];
     unsigned in_frame, seen_frame;
+    unsigned glyphs_free, glyphs_claimed, styles[8], glyph_frames, glyph_seen;
+    int claim_kind;
+    char text[CENSUS_TEXT], best[CENSUS_TEXT];
+    unsigned text_n, best_n;
 } census_site;
 static census_site* census_table;
 static unsigned census_count, census_frames, census_lost;
 extern char* pc_game_stack(size_t*); /* boot_runtime.c */
-static int census_on;
 static unsigned prim_triangles(const pc_item* it, unsigned* polygons); /* prim_native.inc */
 static unsigned short census_of[ITEMS];
 
@@ -953,15 +965,95 @@ static void census_note(int index)
     (void)index;
 #endif
 }
+/* A glyph's text into the site's frame text (UTF-8; a word picture in brackets). */
+static void census_text(census_site* s, unsigned cp, const char* word)
+{
+    if (s->glyph_seen != census_frames) {
+        if (s->text_n > s->best_n)
+            memcpy(s->best, s->text, sizeof s->best), s->best_n = s->text_n;
+        s->glyph_seen = census_frames, s->glyph_frames++, s->text_n = 0, s->text[0] = 0;
+    }
+    char buf[40];
+    int n = 0;
+    if (word)
+        n = snprintf(buf, sizeof buf, "[%s]", word);
+    else if (cp < 0x80)
+        buf[n++] = (char)cp;
+    else if (cp < 0x800)
+        buf[n++] = (char)(0xc0 | cp >> 6), buf[n++] = (char)(0x80 | (cp & 63));
+    else
+        buf[n++] = (char)(0xe0 | cp >> 12), buf[n++] = (char)(0x80 | (cp >> 6 & 63)), buf[n++] = (char)(0x80 | (cp & 63));
+    if (n > 0 && s->text_n + (unsigned)n < CENSUS_TEXT - 1)
+        memcpy(s->text + s->text_n, buf, (size_t)n), s->text_n += (unsigned)n, s->text[s->text_n] = 0;
+}
+extern unsigned pc_ui_text_glyph_style_at(unsigned, unsigned, int, int, int, int, int*) __attribute__((weak));
+extern const char* pc_ui_text_label_at(int, int, int, int, int, int) __attribute__((weak));
+static short census_claim[ITEMS]; /* the record kind holding an item (0: none), -kind when its presenter is off */
+/* The records' items, as the frame's records are handed to the renderer (pc_frame_ui_submit: they are cleared then, before the frame's tally). */
+static void census_claims(void)
+{
+    for (int r = 0; r < book.ui_count; r++) {
+        int on = !pc_present_ui_record_on || pc_present_ui_record_on(book.ui[r].kind);
+        for (int k = book.ui_ticks[r][0]; k < book.ui_ticks[r][1] && k < ITEMS; k++)
+            census_claim[k] = (short)(on ? book.ui[r].kind : -book.ui[r].kind);
+    }
+    for (int r = 0; r < ordered_ui_count; r++)
+        for (int k = ordered_ui[r].first; k < ordered_ui[r].end && k < ITEMS; k++)
+            census_claim[k] = (short)ordered_ui[r].ui.kind;
+}
+/* An item's glyph: the code point and style (PC_UI_TEXT_*), or a word picture (*word); 0 for none. */
+static unsigned census_glyph(const pc_item* it, unsigned page, int* style, const char** word)
+{
+    int u0, v0, u1, v1;
+    if (it->kind == PC_ITEM_SPRITE)
+        u0 = it->u[0], v0 = it->v[0], u1 = it->u[0] + it->w - 1, v1 = it->v[0] + it->h - 1;
+    else if (it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED)) {
+        u0 = u1 = it->u[0], v0 = v1 = it->v[0];
+        for (int k = 1; k < it->verts && k < 4; k++) {
+            u0 = it->u[k] < u0 ? it->u[k] : u0, u1 = it->u[k] > u1 ? it->u[k] : u1;
+            v0 = it->v[k] < v0 ? it->v[k] : v0, v1 = it->v[k] > v1 ? it->v[k] : v1;
+        }
+    } else
+        return 0;
+    *word = NULL;
+    unsigned cp = pc_ui_text_glyph_style_at ? pc_ui_text_glyph_style_at(page, it->clut, u0, v0, u1, v1, style) : 0;
+    if (!cp && it->kind == PC_ITEM_POLY && pc_ui_text_glyph_style_at) /* (a quad's corners one past its last texel) */
+        cp = pc_ui_text_glyph_style_at(page, it->clut, u0, v0, u1 - 1, v1 - 1, style);
+    if (cp)
+        return cp;
+    if (pc_ui_text_label_at && (page >> 7 & 3) == 0 && u1 - u0 >= 8 && v1 - v0 >= 5) {
+        const char* w = pc_ui_text_label_at((int)(page & 15) * 64, (int)(page >> 4 & 1) * 256, u0, v0, u1, v1);
+        if (w) {
+            *word = w, *style = 7;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* The finished frame's items, tallied by site. */
 static void census_frame(void)
 {
     census_frames++;
+    unsigned page = 0;
     for (int i = 0; i < pc_item_frame.count; i++) {
         const pc_item* it = &pc_item_frame.item[i];
+        if (it->kind == PC_ITEM_MODE_SET)
+            page = it->mode;
         if (it->kind == PC_ITEM_NONE || census_of[i] == 0xffff)
             continue;
         census_site* s = &census_table[census_of[i]];
+        int style = 0;
+        const char* word = NULL;
+        unsigned cp = census_glyph(it, it->mode == PC_ITEM_INHERIT ? page : it->mode, &style, &word);
+        if (cp) {
+            if (census_claim[i] > 0)
+                s->glyphs_claimed++, s->claim_kind = census_claim[i];
+            else
+                s->glyphs_free++, s->claim_kind = census_claim[i] ? census_claim[i] : s->claim_kind;
+            s->styles[style & 7]++;
+            census_text(s, cp, word);
+        }
         if (s->seen_frame != census_frames)
             s->seen_frame = census_frames, s->in_frame = 0, s->frames++;
         s->in_frame++, s->items++;
@@ -973,6 +1065,7 @@ static void census_frame(void)
         else if (it->kind == PC_ITEM_PRIM) /* (a batch: the polygons the renderer makes of it) */
             { unsigned drawn = 0; s->triangles += prim_triangles(it, &drawn), s->polygons += drawn; }
     }
+    memset(census_claim, 0, sizeof census_claim);
 }
 int pc_item_census_json(char* out, int size, int on, int reset)
 {
@@ -994,7 +1087,20 @@ int pc_item_census_json(char* out, int size, int on, int reset)
             s->triangles, s->frames, s->peak);
         for (int k = 0; k < 15; k++)
             n += snprintf(out + n, (size_t)(size - n), "%s%u", k ? "," : "", s->kinds[k]);
-        n += snprintf(out + n, (size_t)(size - n), "]}");
+        n += snprintf(out + n, (size_t)(size - n), "]");
+        if (s->glyphs_free + s->glyphs_claimed) {
+            const char* text = s->text_n > s->best_n ? s->text : s->best;
+            n += snprintf(out + n, (size_t)(size - n), ",\"glyphs_free\":%u,\"glyphs_claimed\":%u,\"glyph_frames\":%u,\"claim\":%d,\"styles\":[",
+                s->glyphs_free, s->glyphs_claimed, s->glyph_frames, s->claim_kind);
+            for (int k = 0; k < 8; k++)
+                n += snprintf(out + n, (size_t)(size - n), "%s%u", k ? "," : "", s->styles[k]);
+            n += snprintf(out + n, (size_t)(size - n), "],\"text\":\"");
+            for (const char* c = text; *c && n < size - 1100; c++)
+                n += (*c == '"' || *c == '\\') ? snprintf(out + n, (size_t)(size - n), "\\%c", *c)
+                    : (unsigned char)*c < 0x20 ? snprintf(out + n, (size_t)(size - n), " ") : snprintf(out + n, (size_t)(size - n), "%c", *c);
+            n += snprintf(out + n, (size_t)(size - n), "\"");
+        }
+        n += snprintf(out + n, (size_t)(size - n), "}");
     }
     n += snprintf(out + n, (size_t)(size - n), "]}");
     if (reset && census_table) {
