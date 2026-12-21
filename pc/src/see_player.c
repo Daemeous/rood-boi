@@ -19,6 +19,7 @@
  * every camera in play. Never for the editor's or a plugin's free camera or during an event script (no body:
  * occlusion.c pc_occlusion_bodies), and only on Vulkan. */
 #include "see_player.h"
+#include "gameplay_walls.h" /* gameplay_walls hole: the game camera's hole */
 #include "occlusion.h"
 #include "render.h"
 #include <math.h>
@@ -31,7 +32,7 @@ extern int pc_vk_active __attribute__((weak));
 extern int pc_battle_event_running(void) __attribute__((weak));
 
 int pc_see_player = PC_SEE_PLAYER_AUTO;
-const char* const pc_see_player_names[3] = { "off", "auto", "on" };
+const char* const pc_see_player_names[2] = { "off", "auto" };
 float pc_see_player_radius = 90;
 float pc_see_player_taper = 0.75f;
 float pc_see_player_behind = 8;
@@ -60,7 +61,7 @@ void pc_see_player_camera(float weight)
 float pc_see_player_frame(int free_camera)
 {
     float s = 0;
-    if (pc_see_player == PC_SEE_PLAYER_ON)
+    if (pc_gameplay_walls == PC_WALLS_HOLE)
         s = 1;
     else if (pc_see_player == PC_SEE_PLAYER_AUTO && asked_ever && render_frame_serial() - asked_serial <= 2)
         s = asked;
@@ -123,13 +124,14 @@ int pc_see_player_setting(const char* key, const char* value)
     char word[32];
     if (!strcmp(key, "see_player")) {
         word_of(value, word);
-        for (int k = 0; k < 3; k++)
+        for (int k = 0; k < 2; k++)
             if (!strcmp(word, pc_see_player_names[k]) || (word[0] == '0' + k && !word[1]))
                 pc_see_player = k;
-        if (!strcmp(word, "true"))
-            pc_see_player = PC_SEE_PLAYER_ON;
-        else if (!strcmp(word, "false"))
+        if (!strcmp(word, "false"))
             pc_see_player = PC_SEE_PLAYER_OFF;
+        /* The retired on (the hole with every camera, the game's too): gameplay_walls hole. */
+        if (!strcmp(word, "on") || !strcmp(word, "2") || !strcmp(word, "true"))
+            pc_gameplay_walls = PC_WALLS_HOLE;
         return 1;
     }
     if (!strcmp(key, "see_player_style")) {
@@ -167,7 +169,7 @@ const char* pc_see_player_key(int index)
 
 void pc_see_player_settings_write(FILE* f)
 {
-    fprintf(f, "see_player %s\n", pc_see_player_names[pc_see_player % 3]);
+    fprintf(f, "see_player %s\n", pc_see_player_names[pc_see_player & 1]);
     fprintf(f, "see_player_style %s\n", pc_see_player_style_names[pc_see_player_style & 1]);
     for (int i = 0; i < TUNABLES; i++) {
         if (tunables[i].i)
@@ -180,7 +182,7 @@ void pc_see_player_settings_write(FILE* f)
 int pc_see_player_json_fields(char* out, int size)
 {
     int used = snprintf(out, (size_t)size, "\"see_player\":\"%s\",\"see_player_style\":\"%s\"",
-        pc_see_player_names[pc_see_player % 3], pc_see_player_style_names[pc_see_player_style & 1]);
+        pc_see_player_names[pc_see_player & 1], pc_see_player_style_names[pc_see_player_style & 1]);
     for (int i = 0; i < TUNABLES && used < size - 64; i++) {
         if (tunables[i].i)
             used += snprintf(out + used, (size_t)(size - used), ",\"%s\":%d", tunables[i].key, *tunables[i].i);

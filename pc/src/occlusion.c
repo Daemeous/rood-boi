@@ -24,6 +24,7 @@
  * subjects in the camera's view space; per instance whether it is a
  * character (never faded; a subject's own meshes get its silhouette). */
 #include "occlusion.h"
+#include "gameplay_walls.h" /* gameplay_walls circle: the fade */
 #include "dev_state.h"
 #include "render.h"
 #include "scene_capture.h"
@@ -33,7 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-int pc_occlusion = PC_OCCLUSION_FADE;
+int pc_occlusion = PC_OCCLUSION_OFF;
 float pc_occlusion_visibility = 0.35f;
 float pc_occlusion_radius = 96;
 float pc_occlusion_aspect = 1.3f;
@@ -56,7 +57,12 @@ float pc_occlusion_silhouette_enemy = 0.45f;
 float pc_occlusion_silhouette_rim = 0.6f;
 float pc_occlusion_tint_ashley[3] = { 0.42f, 0.50f, 0.60f }; /* cool neutral, a little lighter than the stone */
 float pc_occlusion_tint_enemy[3] = { 0.58f, 0.26f, 0.22f }; /* muted rust */
-const char* const pc_occlusion_names[4] = { "off", "fade", "fade_silhouette", "silhouette" };
+const char* const pc_occlusion_names[2] = { "off", "silhouette" };
+
+int pc_occlusion_fades(void)
+{
+    return pc_gameplay_walls == PC_WALLS_CIRCLE;
+}
 
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 extern int pc_battle_event_running(void) __attribute__((weak));
@@ -259,7 +265,7 @@ void pc_occlusion_frame(int free_camera)
             ashley_weapon = actors[i].weapon_drawn;
         }
     }
-    int mode = pc_occlusion;
+    int fades = pc_occlusion_fades(), silhouettes = pc_occlusion == PC_OCCLUSION_SILHOUETTE;
     struct pc_dev_camera cam;
     memset(&cam, 0, sizeof cam);
     /* Battle: Ashley's weapon drawn, or BATTLE's action state (targeting, an action). */
@@ -273,7 +279,7 @@ void pc_occlusion_frame(int free_camera)
             s->distance = sqrtf(dx * dx + dz * dz);
         }
     }
-    if (mode != PC_OCCLUSION_OFF) {
+    if (fades || silhouettes) {
         if (pc_occlusion_subjects & 1)
             want(0);
         struct pc_dev_action act;
@@ -311,8 +317,6 @@ void pc_occlusion_frame(int free_camera)
         drawn_count = pc_room_drawn_groups ? pc_room_drawn_groups(drawn, 4096, &facing) : 0;
     }
 
-    int fades = mode == PC_OCCLUSION_FADE || mode == PC_OCCLUSION_FADE_SILHOUETTE;
-    int silhouettes = mode == PC_OCCLUSION_FADE_SILHOUETTE || mode == PC_OCCLUSION_SILHOUETTE;
     float ease = pc_occlusion_ease > 0.001f ? pc_occlusion_ease : 0.001f;
     for (int k = 0; k < SLOTS; k++) {
         slot_state* s = &slots[k];
@@ -531,15 +535,20 @@ static int mode_from(const char* text)
 {
     char word[32];
     word_of(text, word);
-    for (int k = 0; k < 4; k++)
+    for (int k = 0; k < 2; k++)
         if (!strcmp(word, pc_occlusion_names[k]))
             return k;
-    if (word[0] >= '0' && word[0] <= '3' && !word[1])
-        return word[0] - '0';
     if (!strcmp(word, "true"))
-        return PC_OCCLUSION_FADE;
+        return PC_OCCLUSION_SILHOUETTE;
     if (!strcmp(word, "false"))
         return PC_OCCLUSION_OFF;
+    /* The retired modes (the fade is gameplay_walls circle now): fade | fade_silhouette, or 0..3 as they were. */
+    if (!strcmp(word, "fade"))
+        return PC_OCCLUSION_OFF;
+    if (!strcmp(word, "fade_silhouette"))
+        return PC_OCCLUSION_SILHOUETTE;
+    if (word[0] >= '0' && word[0] <= '3' && !word[1])
+        return word[0] >= '2' ? PC_OCCLUSION_SILHOUETTE : PC_OCCLUSION_OFF;
     return -1;
 }
 
@@ -602,7 +611,7 @@ int pc_occlusion_setting(const char* key, const char* value)
 
 void pc_occlusion_settings_write(FILE* f)
 {
-    fprintf(f, "occlusion %s\n", pc_occlusion_names[pc_occlusion & 3]);
+    fprintf(f, "occlusion %s\n", pc_occlusion_names[pc_occlusion & 1]);
     fprintf(f, "occlusion_style %s\n", pc_occlusion_style_names[pc_occlusion_style & 1]);
     for (int i = 0; i < TUNABLES; i++) {
         const tunable* t = &tunables[i];
@@ -622,8 +631,8 @@ const char* pc_occlusion_key(int index)
 
 int pc_occlusion_json_fields(char* out, int size)
 {
-    int used = snprintf(out, (size_t)size, "\"occlusion\":\"%s\",\"occlusion_style\":\"%s\"",
-        pc_occlusion_names[pc_occlusion & 3], pc_occlusion_style_names[pc_occlusion_style & 1]);
+    int used = snprintf(out, (size_t)size, "\"occlusion\":\"%s\",\"occlusion_fades\":%d,\"occlusion_style\":\"%s\"",
+        pc_occlusion_names[pc_occlusion & 1], pc_occlusion_fades(), pc_occlusion_style_names[pc_occlusion_style & 1]);
     for (int i = 0; i < TUNABLES && used < size - 96; i++) {
         const tunable* t = &tunables[i];
         if (t->i)

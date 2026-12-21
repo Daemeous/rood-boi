@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""See-through cut walls (gameplay_walls_see_through, Native_Rendering.md "See-through cut walls"; Vulkan).
+"""See-through cut walls (gameplay_walls fade, Native_Rendering.md "See-through cut walls"; Vulkan).
 
     python3 pc/tests/see_through_walls_smoke.py [--card pc/save/card1.mcd] [--out DIR]
 
@@ -7,11 +7,11 @@ Continues from a copy of the card (never the card itself; skipped without one) a
 (zone 32 room 5: a wall the game cuts stands between the camera and Ashley). Checked, at 4:3 with no
 anti-aliasing:
 
-- the default (the switch off): no group is drawn see-through, before the switch is turned on and after it is
-  turned off again;
-- the old ghost walls' settings (gameplay_walls_ghost, gameplay_walls_opacity) read as the new switch and its
+- the default (Walls Classic): no group is drawn see-through, before Fade whole walls is chosen and after Classic is
+  chosen again;
+- the old ghost walls' settings (gameplay_walls_ghost, gameplay_walls_opacity) read as Fade whole walls and its
   opacity;
-- switched on: the groups the game cuts are drawn see-through (RPC room_groups "see": both faces while in the way,
+- Fade whole walls: the groups the game cuts are drawn see-through (RPC room_groups "see": both faces while in the way,
   the back faces of a wall piece out of the way), the groups it keeps are
   drawn as before, no black shell is drawn, and no solid black block appears where the picture changed (the
   wall's black outside is never drawn; dark texels are not blocks), in the soft look and in the dither look;
@@ -19,9 +19,9 @@ anti-aliasing:
   wall's opacity 0 (a hole) the pixels where the solid wall
   (opacity 1) would hide the room but the hole shows it again lie within the window's radius of his projected
   feet-to-head line, before and after he walks;
-- the cutaway angle at 15 keeps walls the game cuts, and at none of the eight yaws does one show its black outside
-  as a slab (pixels black at angle 15 in solid blocks that the game's own cut at 45 leaves lit): the black shells
-  stay cut and a kept wall's dark outside is left out (Native_Rendering.md "Wall pieces").
+- Cut whole walls at the cutaway angle 15 keeps walls the game cuts, and at none of the eight yaws does one show its
+  black outside as a slab (pixels black at angle 15 in solid blocks that the game's own cut at 45 leaves lit): the black
+  shells stay cut and a kept wall's dark outside is left out (Native_Rendering.md "Cutaway angle").
 
 --out keeps the frames (game imagery: keep it out of git)."""
 import argparse
@@ -162,8 +162,8 @@ def main():
             print(f"FAIL: not in zone {ZONE} room {ROOM} after the warp")
             return 1
         g = game.call("graphics")
-        check(g.get("gameplay_walls_see_through") == 0 and g.get("gameplay_walls_angle") == 45,
-              f"defaults: see-through off, angle 45 ({g.get('gameplay_walls_see_through')}, {g.get('gameplay_walls_angle')})")
+        check(g.get("gameplay_walls") == "classic" and g.get("gameplay_walls_angle") == 45,
+              f"defaults: Walls Classic, angle 45 ({g.get('gameplay_walls')}, {g.get('gameplay_walls_angle')})")
         off = s.frame("off")
         groups = game.call("room_groups")["groups"]
         check(not any(x["see"] for x in groups), "off: no group drawn see-through")
@@ -171,15 +171,15 @@ def main():
         # The old ghost walls' settings read as the new ones.
         game.call("settings", apply=["gameplay_walls_ghost 1", "gameplay_walls_opacity 0.4"])
         g = game.call("graphics")
-        check(g["gameplay_walls_see_through"] == 1 and abs(g["gameplay_walls_see_opacity"] - 0.4) < 1e-6,
-              f"gameplay_walls_ghost 1 / _opacity 0.4 read as see_through {g['gameplay_walls_see_through']}, "
+        check(g["gameplay_walls"] == "fade" and abs(g["gameplay_walls_see_opacity"] - 0.4) < 1e-6,
+              f"gameplay_walls_ghost 1 / _opacity 0.4 read as Walls {g['gameplay_walls']}, "
               f"opacity {g['gameplay_walls_see_opacity']}")
-        game.call("graphics", gameplay_walls_see_through=False, **SEE)
+        game.call("graphics", gameplay_walls="classic", **SEE)
         s.frame("off-again")
         check(not any(x["see"] for x in game.call("room_groups")["groups"]), "off again: no group drawn see-through")
 
         # On: the cut groups see-through, the kept ones as before, no black outside.
-        game.call("graphics", gameplay_walls_see_through=True)
+        game.call("graphics", gameplay_walls="fade")
         see = s.frame("see")
         r = game.call("room_groups")
         facing = r["facing"]
@@ -214,9 +214,9 @@ def main():
         game.call("graphics", gameplay_walls_reference=True)
 
         def region(tag):
-            game.call("graphics", gameplay_walls_see_through=False)
+            game.call("graphics", gameplay_walls="classic")
             base = s.frame(f"{tag}-off")
-            game.call("graphics", gameplay_walls_see_through=True, gameplay_walls_see_opacity=1)
+            game.call("graphics", gameplay_walls="fade", gameplay_walls_see_opacity=1)
             solid = s.frame(f"{tag}-solid")
             game.call("graphics", gameplay_walls_see_opacity=0, gameplay_walls_see_softness=0.05)
             hole = s.frame(f"{tag}-hole")
@@ -245,7 +245,7 @@ def main():
         # The cutaway angle at 15: no kept wall shows its black outside as a slab.
         slabs = []
         for step in range(8):
-            game.call("graphics", gameplay_walls_see_through=False, gameplay_walls_angle=45)
+            game.call("graphics", gameplay_walls="cut", gameplay_walls_angle=45)
             orig = s.frame(f"angle-{step}-45")
             game.call("graphics", gameplay_walls_angle=15)
             a15 = s.frame(f"angle-{step}-15")
@@ -253,7 +253,7 @@ def main():
             s.turn()
         print(f"black slabs at angle 15 (yaw, pixels): {slabs}")
         check(all(n <= 3000 for _, n in slabs), f"the cutaway angle at 15 shows no black slab at any yaw {slabs}")
-        game.call("graphics", gameplay_walls_see_through=False, gameplay_walls_angle=45)
+        game.call("graphics", gameplay_walls="classic", gameplay_walls_angle=45)
     finally:
         s.close()
 

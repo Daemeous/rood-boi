@@ -17,6 +17,8 @@ extern "C" {
 #include "button_prompts.h"
 #include "camera_stick.h"
 #include "fast_travel.h"
+#include "gameplay_walls.h" /* gameplay_walls: the Walls choice */
+#include "occlusion.h" /* the silhouettes */
 #include "lighting_quality.h"
 #include "ui/ui_tint.h"
 #include "ui_settings_stubs.h"
@@ -73,12 +75,12 @@ const bool game = true;
 
 static void pages()
 {
-    CHECK(pc_ui_settings_pages() == 8);
-    // the Option screen's order (the sub-pages right after their parents: Hole around Ashley under Gameplay, Bindings
-    // under Controls)
-    const char* titles[] = {"Gameplay", "Hole around Ashley", "Display", "Graphics", "Audio", "Interface", "Controls",
-        "Bindings"};
-    for (int p = 0; p < 8; p++)
+    CHECK(pc_ui_settings_pages() == 11);
+    // the Option screen's order (the sub-pages right after their parents: the Walls choices' pages under Gameplay,
+    // Bindings under Controls)
+    const char* titles[] = {"Gameplay", "Cut whole walls", "Fade whole walls", "Hole around Ashley", "See-through circle",
+        "Display", "Graphics", "Audio", "Interface", "Controls", "Bindings"};
+    for (int p = 0; p < 11; p++)
         CHECK(!std::strcmp(pc_ui_settings_page_title(p), titles[p]));
     CHECK(!std::strcmp(pc_ui_settings_page_id(D), "display"));
     CHECK(pc_ui_settings_page_index("rood.options/display") == D && pc_ui_settings_page_index("nothing") == -1);
@@ -86,8 +88,14 @@ static void pages()
     CHECK(pc_ui_settings_page_depth(B) == 1 && pc_ui_settings_page_depth(C) == 0);
     CHECK(pc_ui_settings_page_depth(pc_ui_settings_page_index("rood.options/see_player")) == 1);
     CHECK(pc_ui_settings_rows(pc_ui_settings_page_index("rood.options/see_player")) == 12);
-    CHECK(pc_ui_settings_page_title(8) == nullptr);
-    CHECK(pc_ui_settings_rows(G) == 29); // with See-through look, the silhouettes (strength, brightness, two colours) and the dither (size, density, animated)
+    CHECK(pc_ui_settings_page_title(11) == nullptr);
+    CHECK(pc_ui_settings_rows(G) == 22); // with Silhouettes, their strength, brightness and two colours
+    int walls_cut = pc_ui_settings_page_index("rood.options/walls_cut"), walls_fade = pc_ui_settings_page_index(
+                                                                             "rood.options/walls_fade"),
+        circle = pc_ui_settings_page_index("rood.options/walls_circle");
+    CHECK(pc_ui_settings_page_depth(walls_cut) == 1 && pc_ui_settings_rows(walls_cut) == 1);
+    CHECK(pc_ui_settings_page_depth(walls_fade) == 1 && pc_ui_settings_rows(walls_fade) == 8);
+    CHECK(pc_ui_settings_page_depth(circle) == 1 && pc_ui_settings_rows(circle) == 7);
     // Glowing surfaces (emissive): after Sun and sky, a slider 0..2, Off at 0
     CHECK(find(G, "emissive") == find(G, "environment") + 1);
     CHECK(value(G, "emissive") == "1.0");
@@ -100,27 +108,27 @@ static void pages()
     pc_dust = 2;
     CHECK(value(G, "dust") == "High");
     pc_dust = 0;
-    // See-through walls (occlusion.h): after Dust, Fade by default; its amount greyed unless it fades
+    // Silhouettes (occlusion.h): after Dust, Off by default; their strength and colours greyed while off
     CHECK(find(G, "occlusion") == find(G, "dust") + 1);
-    CHECK(value(G, "occlusion") == "Fade");
-    CHECK(find(G, "occlusion_visibility") == find(G, "occlusion") + 1);
-    CHECK(value(G, "occlusion_visibility") == "0.35");
-    // its size and softness, reachable from the player's page
-    CHECK(find(G, "occlusion_radius") == find(G, "occlusion_visibility") + 1);
-    CHECK(value(G, "occlusion_radius") == "96");
-    CHECK(find(G, "occlusion_softness") == find(G, "occlusion_radius") + 1);
-    CHECK(value(G, "occlusion_softness") == "0.45");
-    // the look (Dither by default) and its controls after them: the silhouettes' strength, brightness and colours,
-    // then the dither's size, density and animation
-    CHECK(find(G, "occlusion_style") == find(G, "occlusion_softness") + 1);
-    CHECK(value(G, "occlusion_style") == "Dither");
+    CHECK(value(G, "occlusion") == "Off");
+    CHECK(find(G, "occlusion_silhouette_ashley") == find(G, "occlusion") + 1);
+    CHECK(!row(G, "occlusion_silhouette_ashley").enabled);
     CHECK(value(G, "occlusion_tint_ashley") == "Cool");
     CHECK(value(G, "occlusion_tint_enemy") == "Rust");
-    CHECK(find(G, "occlusion_dither_animate") == find(G, "occlusion_style") + 7);
-    CHECK(value(G, "occlusion_dither_scale") == "1 px");
+    // See-through circle (Walls' choice; its page under Gameplay): amount, size, softness, the look (Dither by
+    // default; the silhouettes' too) and the dither's size, density and animation, greyed unless it is chosen
+    CHECK(find(circle, "occlusion_visibility") == 0 && value(circle, "occlusion_visibility") == "0.35");
+    CHECK(value(circle, "occlusion_radius") == "96" && value(circle, "occlusion_softness") == "0.45");
+    CHECK(value(circle, "occlusion_style") == "Dither" && value(circle, "occlusion_dither_scale") == "1 px");
+    CHECK(find(circle, "occlusion_dither_animate") == find(circle, "occlusion_style") + 3);
+    CHECK(!row(circle, "occlusion_visibility").enabled && !row(circle, "occlusion_style").enabled);
+    pc_occlusion = PC_OCCLUSION_SILHOUETTE; // the silhouettes take the look
+    CHECK(row(circle, "occlusion_style").enabled && !row(circle, "occlusion_visibility").enabled
+        && row(G, "occlusion_silhouette_ashley").enabled);
+    pc_occlusion = PC_OCCLUSION_OFF;
     // Every choice, toggle and slider offers the Option pages' preview (option_peek.h) ...
     pc_ui_setting_row pr;
-    CHECK(pc_ui_settings_row(G, find(G, "occlusion_radius"), &pr) && pr.preview);
+    CHECK(pc_ui_settings_row(circle, find(circle, "occlusion_radius"), &pr) && pr.preview);
     CHECK(pc_ui_settings_row(G, find(G, "aa"), &pr) && pr.preview);
     CHECK(pc_ui_settings_row(D, find(D, "view_aspect"), &pr) && pr.preview);
     CHECK(pc_ui_settings_row(D, find(D, "brightness"), &pr) && pr.preview);
@@ -186,13 +194,13 @@ static void pages()
         && row(B, "bind_fps_camera").button == PC_BIND_FPS && find(B, "bind_fps_camera") == find(B, "bind_reset") - 1);
     // Save states: off by default
     CHECK(find(P, "save_states") >= 0 && value(P, "save_states") == "Off");
-    CHECK(pc_ui_settings_rows(P) == (game ? 28 : 21)); // fast travel: on, its cost, its prompt; the cutaway angle, cut near the camera; see-through cut walls (8); save states (Hole around Ashley: its own page)
+    CHECK(pc_ui_settings_rows(P) == (game ? 20 : 13)); // fast travel: on, its cost, its prompt; Walls and the cutaway angle; save states (each Walls choice: its own page)
     // fast travel after battle charging (whose, the name's time, the holds): On, Free; Flat shows its MP, Scaled its factor
     CHECK(find(P, "qol_fast_travel") == find(P, "qol_skip_charging_hold_enemy") + 1
         && find(P, "qol_fast_travel_cost") == find(P, "qol_fast_travel") + 1);
     CHECK(value(P, "qol_fast_travel") == "On" && value(P, "qol_fast_travel_cost") == "Free");
     CHECK(change(P, "qol_fast_travel_cost", 1) == 1 && pc_qol_fast_travel_cost == 1
-        && pc_ui_settings_rows(P) == (game ? 29 : 22) && find(P, "qol_fast_travel_flat") == find(P, "qol_fast_travel_cost") + 1);
+        && pc_ui_settings_rows(P) == (game ? 21 : 14) && find(P, "qol_fast_travel_flat") == find(P, "qol_fast_travel_cost") + 1);
     CHECK(change(P, "qol_fast_travel_cost", 1) == 1 && pc_qol_fast_travel_cost == 2
         && find(P, "qol_fast_travel_scale") == find(P, "qol_fast_travel_cost") + 1 && find(P, "qol_fast_travel_flat") < 0);
     pc_qol_fast_travel_cost = 0;
@@ -224,7 +232,7 @@ static void pages()
         && pc_qol_skip_charging_hold_enemy < 0.41f);
     pc_qol_skip_charging_hold_enemy = 0.35f;
     pc_qol_skip_charging = pc_qol_skip_charging_who = 0;
-    CHECK(pc_ui_settings_rows(-1) == 0 && pc_ui_settings_rows(8) == 0);
+    CHECK(pc_ui_settings_rows(-1) == 0 && pc_ui_settings_rows(11) == 0);
     pc_ui_setting_row r;
     CHECK(!pc_ui_settings_row(G, 99, &r));
     // Images per vsync only while interpolating
@@ -381,10 +389,22 @@ static void greyed()
     pc_button_prompts = 5;
     CHECK(!row(I, "button_prompts_style").enabled);
     pc_button_prompts = 0;
-    CHECK(!row(P, "gameplay_walls_see_radius").enabled); // see-through cut walls' numbers: off (and Vulkan only)
-    CHECK(!row(P, "gameplay_walls_see_dither_scale").enabled);
-    CHECK(row(P, "gameplay_walls_angle").enabled); // wall pieces: the cutaway angle and the cut near the camera
-    CHECK(row(P, "gameplay_walls_near").enabled && find(P, "gameplay_walls_near") == find(P, "gameplay_walls_angle") + 1);
+    // Walls: Classic by default, the choice and the cutaway angle together; the other choices' numbers greyed
+    {
+        int walls_cut = pc_ui_settings_page_index("rood.options/walls_cut"),
+            walls_fade = pc_ui_settings_page_index("rood.options/walls_fade");
+        CHECK(value(P, "gameplay_walls") == "Classic" && row(P, "gameplay_walls").preview);
+        CHECK(row(P, "gameplay_walls_angle").enabled && find(P, "gameplay_walls_angle") == find(P, "gameplay_walls") + 1);
+        CHECK(!row(walls_fade, "gameplay_walls_see_radius").enabled && !row(walls_cut, "gameplay_walls_near").enabled);
+        CHECK(!std::strcmp(row(walls_cut, "gameplay_walls_near").reason, "Needs Walls: Cut or Fade whole walls"));
+        CHECK(change(P, "gameplay_walls", 1) == 1 && pc_gameplay_walls == PC_WALLS_CUT
+            && row(walls_cut, "gameplay_walls_near").enabled && !row(walls_fade, "gameplay_walls_see_radius").enabled);
+        CHECK(change(P, "gameplay_walls", 1) == 1 && change(P, "gameplay_walls", 1) == 1);
+        CHECK(pc_gameplay_walls == PC_WALLS_HOLE);
+        CHECK(row(P, "gameplay_walls_angle").enabled);
+        CHECK(!row(walls_cut, "gameplay_walls_near").enabled);
+        pc_gameplay_walls = PC_WALLS_CLASSIC;
+    }
     // the hooks of later features
     pc_ui_setting_row wm = row(D, "window_mode"), br = row(D, "brightness"), mv = row(A, "master_volume");
     pc_ui_setting_row bind = row(B, "bind_circle");
@@ -720,9 +740,9 @@ static void page_model()
     d.id = "me.test/tweaks", d.title = "Tweaks", d.help = "Mine.", d.group = "plugins";
     d.rows = rows, d.row_count = (int)(sizeof rows / sizeof rows[0]);
     CHECK(pc_option_pages_define("me.test", &d) == PC_OPT_OK);
-    CHECK(pc_ui_settings_generation() != gen && pc_ui_settings_pages() == 9);
+    CHECK(pc_ui_settings_generation() != gen && pc_ui_settings_pages() == 12);
     int t = pc_ui_settings_page_index("me.test/tweaks");
-    CHECK(t == 8 && !std::strcmp(pc_ui_settings_page_id(t), "me.test/tweaks")); // after every core page
+    CHECK(t == 11 && !std::strcmp(pc_ui_settings_page_id(t), "me.test/tweaks")); // after every core page
     CHECK(!std::strcmp(pc_ui_settings_page_title(t), "Tweaks") && !std::strcmp(pc_ui_settings_page_help(t), "Mine."));
     CHECK(pc_ui_settings_rows(t) == 6);
     pc_ui_setting_row r;
@@ -757,7 +777,7 @@ static void page_model()
     CHECK(std::strstr(buf, "\"kind\":\"header\"") && std::strstr(buf, "\"kind\":\"link\"")
         && std::strstr(buf, "\"page\":\"display\""));
     // the plugin goes: its page with it
-    CHECK(pc_option_pages_remove_source("me.test") == 1 && pc_ui_settings_pages() == 8);
+    CHECK(pc_option_pages_remove_source("me.test") == 1 && pc_ui_settings_pages() == 11);
     pc_ui_settings_set_provider(nullptr);
     CHECK(pc_ui_settings_catalog_index("plugin:me.test/speed") == -1);
 }

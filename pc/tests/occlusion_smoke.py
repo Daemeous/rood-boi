@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Occlusion in play (settings `occlusion`, occlusion.h; Native_Rendering.md
+"""Occlusion in play (settings `gameplay_walls circle` and `occlusion`, occlusion.h; Native_Rendering.md
 "Occlusion"): what hides Ashley (and in battle the enemies near her) fades in
-a soft eased ellipse around her; silhouettes show what still hides a subject.
+a soft eased ellipse around her (Walls: See-through circle); silhouettes show what still hides a subject.
+The modes below (fade, fade_silhouette, silhouette, off) are occl()'s: Walls and the silhouettes together.
 
     python3 pc/tests/occlusion_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
 
@@ -12,7 +13,7 @@ OpenGL and once for Vulkan):
 1. Field: zone 51 room 1 (the Undercity save point, the user's report: a
    dark beam crosses Ashley's legs), Ashley moved behind the beam
    (704, 0, 960), the camera turned to yaw 0x400. With occlusion off her
-   legs are hidden; with `fade` (the default) the RPC says she is hidden
+   legs are hidden; with `fade` the RPC says she is hidden
    (rays blocked) and her fade eases in over several game frames (values
    strictly between 0 and 1 on the way, not a jump); then most of the
    pixels around her knees are what the picture shows with the beam wholly
@@ -53,6 +54,15 @@ import golden_frames as gf  # noqa: E402
 YAW = "vs_view.camera.angles.vy"
 SPOT = (704, 0, 960)  # behind the beam at zone 51 room 1's save point
 failures = []
+
+
+def occl(game, mode=None, **settings):
+    """RPC occlusion with a mode as before Walls was a choice: fade and fade_silhouette choose Walls' See-through
+    circle (RPC graphics gameplay_walls circle), off and silhouette Classic; the silhouettes are occlusion's own."""
+    if mode is not None:
+        game.call("graphics", gameplay_walls="circle" if mode in ("fade", "fade_silhouette") else "classic")
+        settings["occlusion"] = "silhouette" if mode in ("silhouette", "fade_silhouette") else "off"
+    return game.call("occlusion", **settings)
 
 
 def check(ok, message):
@@ -131,7 +141,7 @@ def field(game, out, save):
     game.store_data("vs_actors_actorRecords[0]->instance.position", struct.pack("<3h", *SPOT))
     game.run(60)
     check(turn_to(game, 0x400), f"the camera at yaw 0x400 ({yaw(game):#05x})")
-    game.call("occlusion", occlusion="off")
+    occl(game, "off")
     game.run(30)
     off = gf.capture(game, out / "f")
     save("field-off", off)
@@ -149,7 +159,7 @@ def field(game, out, save):
         return float((~close(image, off, 8))[beam].mean())
     far = box(off.shape, 40, cy, 30, 20)  # the beam, far left of her
     # The beam wholly gone around her (visibility 0): what it hides.
-    game.call("occlusion", occlusion="fade", occlusion_visibility=0.0)
+    occl(game, "fade", occlusion_visibility=0.0)
     game.run(30)
     s = subjects(game)
     check(bool(s) and s[0]["slot"] == 0 and s[0]["rays_blocked"] >= 1 and s[0]["fade"] > 0.99,
@@ -159,9 +169,9 @@ def field(game, out, save):
     check(beam.mean() > 0 and revealed(gone) > 0.6,
           f"the beam hides her knees with occlusion off ({revealed(gone) * 100:.0f}% of it gone at visibility 0)")
     # Off, then fade: the fade eases in.
-    game.call("occlusion", occlusion="off", occlusion_visibility=0.35)
+    occl(game, "off", occlusion_visibility=0.35)
     game.run(30)
-    game.call("occlusion", occlusion="fade")
+    occl(game, "fade")
     fades, shares = [], []
     for _ in range(16):
         game.run(2)
@@ -192,7 +202,7 @@ def field(game, out, save):
           f"the dither stays put frame to frame ({kept[0].mean() * 100:.0f}% of {side.sum()} beam pixels kept; "
           f"at most {flips * 100:.2f}% change)")
     # Silhouettes alone: some of her hidden pixels tinted, nothing far from her.
-    game.call("occlusion", occlusion="silhouette")
+    occl(game, "silhouette")
     game.run(30)
     s = subjects(game)
     sil = gf.capture(game, out / "f")
@@ -202,7 +212,7 @@ def field(game, out, save):
     check(s and s[0]["hidden"] > 0.99 and 0.03 < changed < 0.7 and float(d[far].mean()) < 1.0,
           f"silhouette: {changed * 100:.0f}% of the box tinted (hidden {s[0]['hidden'] if s else None}), "
           f"the beam elsewhere unchanged")
-    game.call("occlusion", occlusion="fade")
+    occl(game, "fade")
 
 
 def nothing_in_front(game, out, save, name, zone, room, presses, spot=None, target=None, limit=0.003):
@@ -222,13 +232,13 @@ def nothing_in_front(game, out, save, name, zone, room, presses, spot=None, targ
     game.run(80)
     if target is not None:
         turn_to(game, target)
-    game.call("occlusion", occlusion="fade_silhouette", occlusion_visibility=0.0, occlusion_softness=0.05,
+    occl(game, "fade_silhouette", occlusion_visibility=0.0, occlusion_softness=0.05,
               occlusion_silhouette_ashley=1.0, occlusion_silhouette_rim=0.0, occlusion_tint_ashley=[1, 0, 1])
     game.run(30)
     image = gf.capture(game, out / "n")
     save(f"{name}-magenta", image)
     s = subjects(game)
-    game.call("occlusion", occlusion="fade", occlusion_visibility=0.35, occlusion_softness=0.45,
+    occl(game, "fade", occlusion_visibility=0.35, occlusion_softness=0.45,
               occlusion_silhouette_ashley=0.3, occlusion_silhouette_rim=0.6, occlusion_tint_ashley=[0.42, 0.5, 0.6])
     if not s or s[0]["slot"] != 0 or s[0]["rays_blocked"] < 1 or s[0]["fade"] < 0.99:
         check(False, f"{name}: Ashley is hidden and faded ({s[:1]})")
@@ -294,11 +304,12 @@ def main():
     logs.append(game.log)
     try:
         r = game.call("occlusion")
-        check(r["occlusion"] == "fade" and abs(r["occlusion_visibility"] - 0.35) < 1e-6,
-              f"defaults: occlusion {r['occlusion']}, visibility {r['occlusion_visibility']}")
+        check(r["occlusion"] == "off" and r["occlusion_fades"] == 0 and abs(r["occlusion_visibility"] - 0.35) < 1e-6,
+              f"defaults: no silhouettes ({r['occlusion']}), no fade (Walls Classic: {r['occlusion_fades']}), "
+              f"visibility {r['occlusion_visibility']}")
         # Battle first (the second run repeats it from the same start), drawn solid: the moment a wall hides
         # the enemy.
-        game.call("occlusion", occlusion="fade_silhouette", occlusion_visibility=1.0, occlusion_silhouette_enemy=0.0,
+        occl(game, "fade_silhouette", occlusion_visibility=1.0, occlusion_silhouette_enemy=0.0,
                   occlusion_silhouette_ashley=0.0)
         found = battle(game, out, save)
     finally:
@@ -326,7 +337,7 @@ def main():
         game = launch(work, out, "battle")
         logs.append(game.log)
         try:
-            game.call("occlusion", occlusion="fade_silhouette")
+            occl(game, "fade_silhouette")
             again = battle(game, out, save, stop=steps)
             if again:
                 _, s2, faded = again

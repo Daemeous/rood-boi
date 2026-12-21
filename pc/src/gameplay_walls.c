@@ -1,4 +1,7 @@
-/* Cutaway walls in gameplay: wall pieces (Native_Rendering.md "Wall pieces").
+/* Cutaway walls in gameplay: the choice of how (gameplay_walls) and wall pieces (Native_Rendering.md "Wall pieces").
+ *
+ * gameplay_walls classic, the default, is the game's own cutaway (vs_render_drawRoomGeometry's facing mask, narrowed
+ * by gameplay_walls_angle); the pieces below decide only with gameplay_walls cut or fade.
  *
  * The game hides every wall group whose facing mask lacks one of the game camera's three bits
  * (vs_render_drawRoomGeometry), whether or not the wall stands between the camera and Ashley: in rooms that
@@ -30,10 +33,10 @@
  *   would face the camera), never its dark outside (gameplay_walls_outside_shade);
  * - hysteresis per piece: in the way from the first frame, clear again after gameplay_walls_clear frames outside
  *   a region 1.3 times as wide; its drawn share fades out over gameplay_walls_fade_out game frames and in over
- *   gameplay_walls_fade_in (an ordered dither, render_instance.cut, or with gameplay_walls_see_through the
+ *   gameplay_walls_fade_in (an ordered dither, render_instance.cut, or with gameplay_walls fade the
  *   see-through region's strength);
  * - a piece out of the way is drawn whole, solid, both faces but its dark outside (RENDER_SEE_SOLID; with
- *   gameplay_walls_see_through its back faces see-through in the window too); a piece in the way is left out whole
+ *   gameplay_walls fade its back faces see-through in the window too); a piece in the way is left out whole
  *   or drawn see-through.
  *
  * Black shells are never drawn where the mask cuts them, at any angle. During event scripts (cutscenes), the
@@ -67,7 +70,8 @@ float pc_gameplay_walls_play_radius = 768; /* world units around Ashley's feet: 
 float pc_gameplay_walls_play_share = 0.04f; /* share of that floor in view a piece may hide and stay */
 int pc_gameplay_walls_reference = 0; /* RPC only: the game's mask (and the angle) alone, no pieces */
 int pc_gameplay_walls_outside_shade = 15; /* a wall's outside: every vertex colour channel at most this */
-int pc_gameplay_walls_see_through = 0;
+int pc_gameplay_walls = PC_WALLS_CLASSIC;
+const char* const pc_gameplay_walls_names[PC_WALLS_MODES] = { "classic", "cut", "fade", "hole", "circle" };
 float pc_gameplay_walls_see_radius = 150;
 float pc_gameplay_walls_see_softness = 0.5f;
 float pc_gameplay_walls_see_opacity = 0.2f;
@@ -830,12 +834,27 @@ static int subject_of(const view_t* v, const float feet[3], const float head[3],
     return 1;
 }
 
+int pc_gameplay_walls_mode(const char* word)
+{
+    for (int k = 0; k < PC_WALLS_MODES; k++)
+        if (!strcmp(word, pc_gameplay_walls_names[k]))
+            return k;
+    if (word[0] >= '0' && word[0] < '0' + PC_WALLS_MODES && !word[1])
+        return word[0] - '0';
+    if (!strcmp(word, "original"))
+        return PC_WALLS_CLASSIC; /* the retired switch: the game's mask */
+    if (!strcmp(word, "smart"))
+        return PC_WALLS_FADE; /* ...or smart walls, whose players were moved to fading pieces */
+    return -1;
+}
+
 int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw)
 {
     active_frame = 0;
-    /* Pieces decide under the game camera in play: the yaw the frame's bits came from (none for the free
-     * camera, a first-person view or an event script). */
-    if (!data || yaw < 0 || pc_gameplay_walls_reference) {
+    /* Pieces decide under the game camera in play (gameplay_walls cut or fade): the yaw the frame's bits came from
+     * (none for the free camera, a first-person view or an event script). */
+    int pieces_chosen = pc_gameplay_walls == PC_WALLS_CUT || pc_gameplay_walls == PC_WALLS_FADE;
+    if (!data || yaw < 0 || pc_gameplay_walls_reference || !pieces_chosen) {
         state_fresh = 1; /* no fades when pieces decide again */
         return 0;
     }
@@ -1052,7 +1071,7 @@ int pc_gameplay_walls_outside(void)
 
 int pc_gameplay_walls_see_frame(int free_camera, int native)
 {
-    see_frame = pc_gameplay_walls_see_through && native && !free_camera && &pc_vk_active && pc_vk_active
+    see_frame = pc_gameplay_walls == PC_WALLS_FADE && native && !free_camera && &pc_vk_active && pc_vk_active
         && !(pc_battle_event_running && pc_battle_event_running());
     return see_frame;
 }

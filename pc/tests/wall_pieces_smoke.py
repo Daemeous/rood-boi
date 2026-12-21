@@ -7,8 +7,8 @@ Continues from a copy of the card (never the card itself; skipped without one) w
 `gameplay_walls smart` (the retired smart walls), warps to the Abandoned Mines' save room with the wooden door (zone
 48 room 4: a cross-shaped room with ledges, windows and an alcove) and puts Ashley at (1316, 0, 1048). Checked:
 
-- the smart setting migrated: the cutaway angle is 20, walls in the way fade (see-through); the checks below cut
-  (see-through off) unless they say;
+- the smart setting migrated: the cutaway angle is 20, Walls is Fade whole walls (gameplay_walls fade); the checks
+  below choose Cut whole walls (gameplay_walls cut) unless they say;
 - the room's pieces, worked out here from the scene capture (RPC scene_dump: the room's triangles in world space on
   integer vertices): groups the mask can cut (low byte not 0 or 0xFF, not a black shell, the alternate set, a
   camera-facing plane or hidden) that share an edge join when their masks are equal. They hold the window ledges and
@@ -25,7 +25,7 @@ Continues from a copy of the card (never the card itself; skipped without one) w
   both blocks framing the view at 2749 (17's and 19's); the walls beside the room that hide none of it stay (22's
   at 2470, 21's and 22's at 2749); pieces whole; the share of the picture in solid black not above the game's
   own mask's (printed too with gameplay_walls_play_radius 0, the rule before, which kept those blocks);
-  faded (gameplay_walls_see_through, what smart migrates to; Vulkan) those pieces are drawn see-through and the
+  faded (gameplay_walls fade, what smart migrates to; Vulkan) those pieces are drawn see-through and the
   picture holds no more black than cut;
 - zoomed in (the camera stick's zoom) at Ashley's spot (1316, 0, 1780) at yaw 1536: the wall right in front of
   the camera, which the angle keeps, covers the screen's middle (and Ashley); it is cut.
@@ -198,10 +198,10 @@ def main():
             print(f"FAIL: not in zone {ZONE} room {ROOM} after the warp")
             return 1
         g = game.call("graphics")
-        check(g.get("gameplay_walls_angle") == 20 and g.get("gameplay_walls_see_through") == 1,
-              f"gameplay_walls smart migrated to the cutaway angle 20 ({g.get('gameplay_walls_angle')}) and fading "
-              f"walls (see-through {g.get('gameplay_walls_see_through')})")
-        game.call("graphics", gameplay_walls_see_through=False)  # cut: what is in the way, checked by drawn groups
+        check(g.get("gameplay_walls_angle") == 20 and g.get("gameplay_walls") == "fade",
+              f"gameplay_walls smart migrated to the cutaway angle 20 ({g.get('gameplay_walls_angle')}) and Fade whole "
+              f"walls ({g.get('gameplay_walls')})")
+        game.call("graphics", gameplay_walls="cut")  # cut: what is in the way, checked by drawn groups
         place(SPOT)
 
         game.call("scene_dump", path=str(out / "scene.obj"))
@@ -337,12 +337,12 @@ def main():
             game.present_screenshot(ref)
             game.call("graphics", gameplay_walls_reference=False, gameplay_walls_angle=20, gameplay_walls_play_radius=768)
             game.run(60)
-            game.call("graphics", gameplay_walls_see_through=True)  # fading instead of cutting
+            game.call("graphics", gameplay_walls="fade")  # fading instead of cutting
             game.run(60)
             faded = groups()
             fade_shot = out / f"owner{target}-fade.png"
             game.present_screenshot(fade_shot)
-            game.call("graphics", gameplay_walls_see_through=False)
+            game.call("graphics", gameplay_walls="cut")
             game.run(60)
             check(all(faded[g].get("see") == 1 for g in gone), f"{tag}: faded, the near pieces are drawn see-through")
             if LAMP_WALL in gone:
@@ -421,11 +421,11 @@ def main():
                       f"({[(now[g].get('anchor_gone'), now[g]['drawn'], now[g].get('see')) for g in SAWS]})")
                 shot = out / f"workshop{target}.png"
                 game.present_screenshot(shot)
-                game.call("graphics", gameplay_walls_see_through=True)
+                game.call("graphics", gameplay_walls="fade")
                 game.run(60)
                 faded = groups()
                 game.present_screenshot(out / f"workshop{target}-fade.png")
-                game.call("graphics", gameplay_walls_see_through=False)
+                game.call("graphics", gameplay_walls="cut")
                 check(all(not present(faded[g]) for g in SAWS), f"{tag}: see-through too, the saws are gone "
                       f"({[(faded[g]['drawn'], faded[g].get('see')) for g in SAWS]})")
                 game.call("graphics", gameplay_walls_reference=True, gameplay_walls_angle=45)  # the game's own mask

@@ -298,12 +298,12 @@ const char* need_prompts(const Row& r)
 // rood.settings page names (lua_api_settings.cpp). Not the System screen's
 // pages: those are the page model's (pc_ui_settings_pages below).
 enum { HOME_GRAPHICS, HOME_DISPLAY, HOME_AUDIO, HOME_INTERFACE, HOME_CONTROLS, HOME_BINDINGS, HOME_GAMEPLAY, HOME_SEE_PLAYER,
-    HOMES };
+    HOME_WALLS_CUT, HOME_WALLS_FADE, HOME_WALLS_CIRCLE, HOMES };
 const char* const HOME_IDS[HOMES] = {"rood.options/graphics", "rood.options/display", "rood.options/audio",
     "rood.options/interface", "rood.options/controls", "rood.options/bindings", "rood.options/gameplay",
-    "rood.options/see_player"};
+    "rood.options/see_player", "rood.options/walls_cut", "rood.options/walls_fade", "rood.options/walls_circle"};
 const char* const HOME_TITLES[HOMES] = {"Graphics", "Display", "Audio", "Interface", "Controls", "Bindings",
-    "Gameplay", "Hole around Ashley"};
+    "Gameplay", "Hole around Ashley", "Cut whole walls", "Fade whole walls", "See-through circle"};
 std::vector<Row> homes[HOMES];
 std::vector<const Row*> catalog; // every row, home by home (pc_ui_settings_catalog_*)
 // Rows another module provides ("plugin:<id>/<name>", "<kind>/<field>": lua_api_settings.cpp),
@@ -444,66 +444,19 @@ void build()
                         .grey(need_hw));
     }
     {
-        // Occlusion in play (occlusion.h): both looks (it is the 3D view's).
-        static const char* const occlusion[] = {"Off", "Fade", "Fade + silhouettes", "Silhouettes"};
-        g.push_back(choice("occlusion", "See-through walls",
-            "Walls and props between the camera and Ashley (in battle also his target and the enemies near him) fade "
-            "in a soft circle around him while they hide him. Silhouettes: what still hides a character shows its "
-            "shape faintly. Off: as the PS1 drew them. To preview it here, stand behind something first.",
-            &pc_occlusion, occlusion, 4)
+        // Silhouettes (occlusion.h): what still hides a character shows its shape. Their look (soft or dither) is the
+        // See-through circle's (its page under Gameplay: gameplay_walls circle).
+        static const char* const silhouette_modes[] = {"Off", "On"};
+        g.push_back(choice("occlusion", "Silhouettes",
+            "What hides Ashley (in battle also his target and the enemies near him) shows his shape faintly through "
+            "it. Its look is set on Gameplay > See-through circle. To preview it here, stand behind something first.",
+            &pc_occlusion, silhouette_modes, 2)
                         .grey(need_hw));
-        auto fades = [](const Row& r) -> const char* {
-            if (const char* why = need_hw(r))
-                return why;
-            return pc_occlusion == PC_OCCLUSION_FADE || pc_occlusion == PC_OCCLUSION_FADE_SILHOUETTE ? nullptr
-                                                                                                      : "Needs See-through walls to fade";
-        };
-        // the circle shapes the fade, and in the Soft look the silhouettes too
-        auto shaped = [](const Row& r) -> const char* {
-            if (const char* why = need_hw(r))
-                return why;
-            bool fade = pc_occlusion == PC_OCCLUSION_FADE || pc_occlusion == PC_OCCLUSION_FADE_SILHOUETTE;
-            bool soft_silhouette = pc_occlusion_style == PC_OCCLUSION_SOFT && pc_occlusion == PC_OCCLUSION_SILHOUETTE;
-            return fade || soft_silhouette ? nullptr : "Needs See-through walls to fade";
-        };
-        auto occluding = [](const Row& r) -> const char* {
-            if (const char* why = need_hw(r))
-                return why;
-            return pc_occlusion != PC_OCCLUSION_OFF ? nullptr : "Needs See-through walls";
-        };
         auto silhouettes = [](const Row& r) -> const char* {
             if (const char* why = need_hw(r))
                 return why;
-            return pc_occlusion == PC_OCCLUSION_SILHOUETTE || pc_occlusion == PC_OCCLUSION_FADE_SILHOUETTE
-                ? nullptr
-                : "Needs See-through walls with silhouettes";
+            return pc_occlusion == PC_OCCLUSION_SILHOUETTE ? nullptr : "Needs Silhouettes";
         };
-        auto dithers = [](const Row& r) -> const char* {
-            if (const char* why = need_hw(r))
-                return why;
-            if (pc_occlusion == PC_OCCLUSION_OFF)
-                return "Needs See-through walls";
-            return pc_occlusion_style == PC_OCCLUSION_DITHER ? nullptr : "Needs the Dither look";
-        };
-        g.push_back(fslider("occlusion_visibility", "See-through amount",
-            "How much of a faded wall stays at the circle's middle. Lower: you see more of what it hides.",
-            &pc_occlusion_visibility, 0, 0.9f, 0.05f, "%.2f")
-                        .grey(fades));
-        g.push_back(fslider("occlusion_radius", "See-through size",
-            "How wide the see-through circle is around Ashley (world units at him; larger enemies get larger ones).",
-            &pc_occlusion_radius, 32, 320, 8, "%.0f")
-                        .grey(shaped));
-        g.push_back(fslider("occlusion_softness", "See-through softness",
-            "How gradually the circle's edge turns back to solid wall (in the Soft look, also how a silhouette fades "
-            "toward it). Low: a crisp edge; high: a long soft one.",
-            &pc_occlusion_softness, 0.05f, 1, 0.05f, "%.2f")
-                        .grey(shaped));
-        static const char* const looks[] = {"Dither", "Soft"};
-        g.push_back(choice("occlusion_style", "See-through look",
-            "Dither: a fine screen-door pattern leaves part of the wall out. Soft: real see-through, smooth to the "
-            "circle's edge: what the wall hides blends over it, in the game's own order.",
-            &pc_occlusion_style, looks, 2)
-                        .grey(occluding));
         g.push_back(fslider("occlusion_silhouette_ashley", "Silhouette strength",
             "How strongly Ashley's silhouette shows through what hides him.", &pc_occlusion_silhouette_ashley, 0, 1,
             0.05f, "%.2f")
@@ -518,17 +471,6 @@ void build()
         g.push_back(silhouette_colour("occlusion_tint_enemy", "Enemy silhouette",
             "The colour of the silhouettes of enemies hidden in battle.", pc_occlusion_tint_enemy)
                         .grey(silhouettes));
-        g.push_back(fslider("occlusion_dither_scale", "Dither size",
-            "How large the dither's dots are (internal pixels). 1 is the finest.", &pc_occlusion_dither_scale, 1, 8, 1,
-            "%.0f px")
-                        .grey(dithers));
-        g.push_back(fslider("occlusion_dither_density", "Dither density",
-            "How much of the wall the dither leaves out (and of a silhouette it fills), times this.",
-            &pc_occlusion_dither_density, 0, 2, 0.05f, "%.2f")
-                        .grey(dithers));
-        g.push_back(toggle("occlusion_dither_animate", "Animated dither",
-            "The dither moves every frame instead of staying fixed on the screen.", &pc_occlusion_dither_animate)
-                        .grey(dithers));
     }
     // Display
     static const char* const aspects[] = {"Keep aspect", "Stretch to window", "Integer scale"};
@@ -1039,45 +981,65 @@ void build()
     // the Travel button and its prompt work whatever that setting says)
     p.push_back(toggle("qol_fast_travel_prompt", "Travel prompt",
         "Show the Travel button on a Circle of Magic when you can travel.", &pc_qol_fast_travel_prompt));
-    p.push_back(fslider("gameplay_walls_angle", "Cutaway angle",
-        "How eagerly walls in the way between the camera and Ashley are cut, always whole. 45 is the original's "
-        "angle; smaller keeps a wall near him until you look nearer straight at it; at 0 only walls hiding him go.",
-        &pc_gameplay_walls_angle, 0, 45, 1, "%.0f deg")
-                    .grey(need_hw));
-    p.push_back(fslider("gameplay_walls_near", "Cut near the camera",
-        "Zoomed in, a wall top or beam this near the camera is cut while it covers Ashley or the middle of the "
-        "screen, whatever the angle. 0 is off.",
-        &pc_gameplay_walls_near, 0, 1000, 20, "%.0f")
-                    .grey(need_hw));
-    // See-through cut walls (gameplay_walls.h): Vulkan only; their numbers grey out while the switch is off.
-    static const auto need_see = [](const Row& r) -> const char* {
+    // Walls (gameplay_walls.h): one way at a time to keep walls in the way out of it; Classic, the game's own cutaway,
+    // by default. Each other way has its page under Gameplay (rood.options/walls_cut, walls_fade, see_player,
+    // walls_circle); its numbers grey out while another is chosen.
+    static const char* const walls_modes[] = {"Classic", "Cut whole walls", "Fade whole walls", "Hole around Ashley",
+        "See-through circle"};
+    static const auto need_vk = [](const Row& r) -> const char* {
         if (const char* why = need_hw(r))
             return why;
-        if (!(&pc_vk_active && pc_vk_active))
-            return "Needs the Vulkan renderer";
-        return pc_gameplay_walls_see_through ? nullptr : "Needs See-through cut walls";
+        return &pc_vk_active && pc_vk_active ? nullptr : "Needs the Vulkan renderer";
     };
-    p.push_back(toggle("gameplay_walls_see_through", "See-through cut walls",
-        "Walls in the way stay, solid except for a soft window around Ashley (and the enemies near him in "
-        "battle) where you see through them. Never their black outside. Off: they are cut away.",
-        &pc_gameplay_walls_see_through)
+    p.push_back(choice("gameplay_walls", "Walls",
+        "How walls between the camera and Ashley get out of the way. Classic: the original's cutaway, by the camera's "
+        "direction. Cut whole walls: only walls in the way go, whole. Fade whole walls: those fade instead. Hole "
+        "around Ashley: a soft hole opens around him. See-through circle: what hides him fades in a circle. Each has "
+        "its own page below.",
+        &pc_gameplay_walls, walls_modes, PC_WALLS_MODES)
+                    .grey(need_hw));
+    p.push_back(fslider("gameplay_walls_angle", "Cutaway angle",
+        "How eagerly walls the original cuts away go as the camera turns. 45 is the original's angle; smaller keeps "
+        "a wall until you look nearer straight at it; 0 keeps them all. With Cut or Fade whole walls, only walls in "
+        "the way go, always whole.",
+        &pc_gameplay_walls_angle, 0, 45, 1, "%.0f deg")
+                    .grey(need_hw));
+    // Cut whole walls (gameplay_walls cut): wall pieces (gameplay_walls.c).
+    std::vector<Row>& wc = homes[HOME_WALLS_CUT];
+    wc.push_back(fslider("gameplay_walls_near", "Cut near the camera",
+        "Zoomed in, a wall top or beam this near the camera goes while it covers Ashley or the middle of the screen, "
+        "whatever the angle. 0 is off. Also with Fade whole walls.",
+        &pc_gameplay_walls_near, 0, 1000, 20, "%.0f")
                     .grey([](const Row& r) -> const char* {
                         if (const char* why = need_hw(r))
                             return why;
-                        return &pc_vk_active && pc_vk_active ? nullptr : "Needs the Vulkan renderer";
+                        return pc_gameplay_walls == PC_WALLS_CUT || pc_gameplay_walls == PC_WALLS_FADE
+                            ? nullptr
+                            : "Needs Walls: Cut or Fade whole walls";
                     }));
-    p.push_back(fslider("gameplay_walls_see_radius", "Window size", "How wide the window through the walls is around Ashley.",
+    // Fade whole walls (gameplay_walls fade: see-through cut walls, gameplay_walls.h): Vulkan only.
+    std::vector<Row>& wf = homes[HOME_WALLS_FADE];
+    static const auto need_see = [](const Row& r) -> const char* {
+        if (const char* why = need_vk(r))
+            return why;
+        return pc_gameplay_walls == PC_WALLS_FADE ? nullptr : "Needs Walls: Fade whole walls";
+    };
+    wf.push_back(fslider("gameplay_walls_see_whole", "Whole wall opacity",
+        "How much of a wall in the way stays as it fades, all over. 1: only the window around Ashley.",
+        &pc_gameplay_walls_see_whole, 0, 1, 0.05f, "%.2f")
+                    .grey(need_see));
+    wf.push_back(fslider("gameplay_walls_see_radius", "Window size", "How wide the window through the walls is around Ashley.",
         &pc_gameplay_walls_see_radius, 40, 400, 10, "%.0f")
                     .grey(need_see));
-    p.push_back(fslider("gameplay_walls_see_softness", "Window edge", "How far the window's edge fades to the solid wall.",
+    wf.push_back(fslider("gameplay_walls_see_softness", "Window edge", "How far the window's edge fades to the solid wall.",
         &pc_gameplay_walls_see_softness, 0.05f, 1, 0.05f, "%.2f")
                     .grey(need_see));
-    p.push_back(fslider("gameplay_walls_see_opacity", "Wall opacity",
+    wf.push_back(fslider("gameplay_walls_see_opacity", "Wall opacity",
         "How much of the wall stays in the middle of the window. 0 is a clear hole.", &pc_gameplay_walls_see_opacity, 0, 0.9f,
         0.05f, "%.2f")
                     .grey(need_see));
     static const char* const see_looks[] = {"Soft", "Dither"};
-    p.push_back(choice("gameplay_walls_see_style", "Window look",
+    wf.push_back(choice("gameplay_walls_see_style", "Window look",
         "Soft: the wall blends smoothly over what it hides. Dither: a fine screen-door pattern of the wall.",
         &pc_gameplay_walls_see_style, see_looks, 2)
                     .grey(need_see));
@@ -1086,37 +1048,93 @@ void build()
             return why;
         return pc_gameplay_walls_see_style == PC_WALLS_SEE_DITHER ? nullptr : "Needs the Dither look";
     };
-    p.push_back(fslider("gameplay_walls_see_dither_scale", "Window dither size",
+    wf.push_back(fslider("gameplay_walls_see_dither_scale", "Window dither size",
         "How large the dither's dots are (internal pixels). 1 is the finest.", &pc_gameplay_walls_see_dither_scale, 1, 8, 1,
         "%.0f px")
                     .grey(need_see_dither));
     static const char* const see_patterns[] = {"Ordered", "Noise"};
-    p.push_back(choice("gameplay_walls_see_dither_noise", "Window dither pattern",
+    wf.push_back(choice("gameplay_walls_see_dither_noise", "Window dither pattern",
         "Ordered: a regular grid of dots. Noise: an even scatter with no grid.", &pc_gameplay_walls_see_dither_noise,
         see_patterns, 2)
                     .grey(need_see_dither));
-    p.push_back(toggle("gameplay_walls_see_enemies", "Enemy windows",
+    wf.push_back(toggle("gameplay_walls_see_enemies", "Enemy windows",
         "In battle, a window around each enemy near Ashley too.", &pc_gameplay_walls_see_enemies)
                     .grey(need_see));
+    // See-through circle (gameplay_walls circle: occlusion.h's fade); its look is the silhouettes' too (Graphics).
+    std::vector<Row>& wo = homes[HOME_WALLS_CIRCLE];
+    {
+        auto fades = [](const Row& r) -> const char* {
+            if (const char* why = need_hw(r))
+                return why;
+            return pc_gameplay_walls == PC_WALLS_CIRCLE ? nullptr : "Needs Walls: See-through circle";
+        };
+        // the circle shapes the fade, and in the Soft look the silhouettes too
+        auto shaped = [](const Row& r) -> const char* {
+            if (const char* why = need_hw(r))
+                return why;
+            bool soft_silhouette = pc_occlusion_style == PC_OCCLUSION_SOFT && pc_occlusion == PC_OCCLUSION_SILHOUETTE;
+            return pc_gameplay_walls == PC_WALLS_CIRCLE || soft_silhouette ? nullptr : "Needs Walls: See-through circle";
+        };
+        auto occluding = [](const Row& r) -> const char* {
+            if (const char* why = need_hw(r))
+                return why;
+            return pc_gameplay_walls == PC_WALLS_CIRCLE || pc_occlusion == PC_OCCLUSION_SILHOUETTE
+                ? nullptr
+                : "Needs Walls: See-through circle, or Silhouettes";
+        };
+        auto dithers = [](const Row& r) -> const char* {
+            if (const char* why = need_hw(r))
+                return why;
+            if (pc_gameplay_walls != PC_WALLS_CIRCLE && pc_occlusion != PC_OCCLUSION_SILHOUETTE)
+                return "Needs Walls: See-through circle, or Silhouettes";
+            return pc_occlusion_style == PC_OCCLUSION_DITHER ? nullptr : "Needs the Dither look";
+        };
+        wo.push_back(fslider("occlusion_visibility", "See-through amount",
+            "How much of a faded wall stays at the circle's middle. Lower: you see more of what it hides.",
+            &pc_occlusion_visibility, 0, 0.9f, 0.05f, "%.2f")
+                         .grey(fades));
+        wo.push_back(fslider("occlusion_radius", "See-through size",
+            "How wide the see-through circle is around Ashley (world units at him; larger enemies get larger ones).",
+            &pc_occlusion_radius, 32, 320, 8, "%.0f")
+                         .grey(shaped));
+        wo.push_back(fslider("occlusion_softness", "See-through softness",
+            "How gradually the circle's edge turns back to solid wall (in the Soft look, also how a silhouette fades "
+            "toward it). Low: a crisp edge; high: a long soft one.",
+            &pc_occlusion_softness, 0.05f, 1, 0.05f, "%.2f")
+                         .grey(shaped));
+        static const char* const looks[] = {"Dither", "Soft"};
+        wo.push_back(choice("occlusion_style", "See-through look",
+            "Dither: a fine screen-door pattern leaves part of the wall out. Soft: real see-through, smooth to the "
+            "circle's edge: what the wall hides blends over it, in the game's own order. The silhouettes' look too.",
+            &pc_occlusion_style, looks, 2)
+                         .grey(occluding));
+        wo.push_back(fslider("occlusion_dither_scale", "Dither size",
+            "How large the dither's dots are (internal pixels). 1 is the finest.", &pc_occlusion_dither_scale, 1, 8, 1,
+            "%.0f px")
+                         .grey(dithers));
+        wo.push_back(fslider("occlusion_dither_density", "Dither density",
+            "How much of the wall the dither leaves out (and of a silhouette it fills), times this.",
+            &pc_occlusion_dither_density, 0, 2, 0.05f, "%.2f")
+                         .grey(dithers));
+        wo.push_back(toggle("occlusion_dither_animate", "Animated dither",
+            "The dither moves every frame instead of staying fixed on the screen.", &pc_occlusion_dither_animate)
+                         .grey(dithers));
+    }
     // Seeing Ashley through walls (see_player.h): its own page under Gameplay (rood.options/see_player); Vulkan only;
     // its numbers grey out while it is off.
     std::vector<Row>& h = homes[HOME_SEE_PLAYER];
-    static const auto need_vulkan = [](const Row& r) -> const char* {
-        if (const char* why = need_hw(r))
-            return why;
-        return &pc_vk_active && pc_vk_active ? nullptr : "Needs the Vulkan renderer";
-    };
+    static const auto need_vulkan = need_vk;
     static const auto need_hole = [](const Row& r) -> const char* {
         if (const char* why = need_vulkan(r))
             return why;
-        return pc_see_player != PC_SEE_PLAYER_OFF ? nullptr : "Needs Hole around Ashley";
+        return pc_gameplay_walls == PC_WALLS_HOLE || pc_see_player != PC_SEE_PLAYER_OFF ? nullptr
+                                                                                       : "Needs Walls: Hole around Ashley";
     };
-    static const char* const hole_modes[] = {"Off", "Auto", "On"};
-    h.push_back(choice("see_player", "Hole around Ashley",
-        "What stands between the camera and Ashley opens in a soft hole around him, so you always see him; the "
-        "floor he stands on stays. Auto: only with a camera that asks for it (the third-person camera). On: with "
-        "every camera, the game's own too.",
-        &pc_see_player, hole_modes, 3)
+    static const char* const hole_modes[] = {"Off", "On"};
+    h.push_back(choice("see_player", "With other cameras",
+        "The hole with a camera that asks for it (the third-person camera), whatever Walls is set to. With Walls: "
+        "Hole around Ashley it opens with every camera, the game's own too.",
+        &pc_see_player, hole_modes, 2)
                     .grey(need_vulkan));
     h.push_back(fslider("see_player_radius", "Hole size", "How wide the hole is (world units; Ashley is about 150 tall).",
         &pc_see_player_radius, 20, 300, 5, "%.0f")

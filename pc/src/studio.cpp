@@ -34,6 +34,7 @@ extern char** environ;
 
 #include "atmosphere.h"
 #include "occlusion.h"
+#include "gameplay_walls.h" /* gameplay_walls circle: the occlusion fade */
 #include "editor_shell.h"
 #include "imgui.h"
 #include "cutscene_sequencer.h"
@@ -630,7 +631,7 @@ std::string scene_message;
 int scene_slot = -1, scene_animation = -1, scene_animation_frames;
 unsigned scenes;      // renders that built a scene
 // What entering changed that is not in the guest's memory (given back on leaving).
-int saved_fog_global, saved_occlusion, saved_interpolate;
+int saved_fog_global, saved_occlusion, saved_walls, saved_interpolate;
 bool looks_applied;
 
 // The model a SHP's textures belong to (its texture block holds just that model's number), or -1: the file's own
@@ -1133,7 +1134,9 @@ void apply_look()
     // what stands between the camera and a character fades in an ellipse about her (occlusion.h): on a stage that is a hole in
     // the floor about the model's feet
     const Json* occlusion = look->get("occlusion");
-    pc_occlusion = occlusion && occlusion->type == Json::Bool && occlusion->boolean ? saved_occlusion : PC_OCCLUSION_OFF;
+    bool occluding = occlusion && occlusion->type == Json::Bool && occlusion->boolean;
+    pc_occlusion = occluding ? saved_occlusion : PC_OCCLUSION_OFF;
+    pc_gameplay_walls = occluding || saved_walls != PC_WALLS_CIRCLE ? saved_walls : PC_WALLS_CLASSIC;
     if (&pc_hw_interpolate)
         pc_hw_interpolate = 0; // a render is a picture of its own: not a blend with the one before (a turned model would smear), nor a pose eased in over the renders that held the one before
     looks_applied = true;
@@ -1149,6 +1152,7 @@ void remove_look()
     pc_room_look_clear();
     pc_fog_global = saved_fog_global;
     pc_occlusion = saved_occlusion;
+    pc_gameplay_walls = saved_walls;
     if (&pc_hw_interpolate)
         pc_hw_interpolate = saved_interpolate;
     looks_applied = false;
@@ -1705,6 +1709,7 @@ std::string enter()
     char why[256] = "";
     saved_fog_global = pc_fog_global;
     saved_occlusion = pc_occlusion;
+    saved_walls = pc_gameplay_walls;
     saved_interpolate = &pc_hw_interpolate ? pc_hw_interpolate : 0;
     if (pc_photo_pause(OWNER, why, sizeof why))
         return why;

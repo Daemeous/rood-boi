@@ -651,14 +651,18 @@ extern "C" void pc_option_peek_draw(void);
 static void occlusion_panel()
 {
     /* Occlusion in play (occlusion.c): settings keys occlusion, occlusion_*; RPC occlusion. */
-    static const char* modes[] = { "Off", "Fade", "Fade + silhouettes", "Silhouettes" };
-    ImGui::SetNextItemWidth(160);
-    ImGui::Combo("Mode##occl", &pc_occlusion, modes, 4);
+    bool circle = pc_gameplay_walls == PC_WALLS_CIRCLE;
+    if (ImGui::Checkbox("Fade (Walls: See-through circle)##occl", &circle))
+        pc_gameplay_walls = circle ? PC_WALLS_CIRCLE : PC_WALLS_CLASSIC;
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Settings occlusion: off | fade | fade_silhouette | silhouette.\n"
-                          "Fade: what stands between the camera and a subject (Ashley; in battle the target,\n"
-                          "the action's actors, enemies near her) is dithered away in a soft ellipse around\n"
-                          "the subject while it hides it. Silhouettes: a subject's hidden pixels in a faint tint.");
+        ImGui::SetTooltip("Settings gameplay_walls circle: what stands between the camera and a subject (Ashley; in\n"
+                          "battle the target, the action's actors, enemies near him) fades in a soft ellipse around\n"
+                          "the subject while it hides it.");
+    static const char* modes[] = { "Off", "On" };
+    ImGui::SetNextItemWidth(160);
+    ImGui::Combo("Silhouettes##occl", &pc_occlusion, modes, 2);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Settings occlusion: off | silhouette. A subject's hidden pixels in a faint tint.");
     static const char* styles[] = { "Dither", "Soft" };
     ImGui::SetNextItemWidth(160);
     ImGui::Combo("Look##occl", &pc_occlusion_style, styles, 2);
@@ -1224,7 +1228,15 @@ static void graphics_panel()
         if (ImGui::Checkbox("Perspective-correct textures", &perspective))
             pc_hw_perspective = perspective;
         {
-            /* Cutaway walls in gameplay: wall pieces (gameplay_walls.c). */
+            /* Cutaway walls in gameplay: the choice (gameplay_walls) and wall pieces (gameplay_walls.c). */
+            static const char* walls[] = { "Classic", "Cut whole walls", "Fade whole walls", "Hole around Ashley",
+                "See-through circle" };
+            ImGui::SetNextItemWidth(160);
+            ImGui::Combo("Walls##walls", &pc_gameplay_walls, walls, PC_WALLS_MODES);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Settings gameplay_walls: classic | cut | fade | hole | circle. Classic: the game's own\n"
+                                  "cutaway at the angle below. Cut / fade: wall pieces in the way are cut or fade whole\n"
+                                  "(the sliders below). Hole: the Hole around Ashley. Circle: occlusion's fade.");
             ImGui::SetNextItemWidth(120);
             ImGui::SliderFloat("Cutaway angle##walls", &pc_gameplay_walls_angle, 0, 45, "%.1f deg");
             if (ImGui::IsItemHovered())
@@ -1291,17 +1303,8 @@ static void graphics_panel()
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Settings gameplay_walls_clear: game frames a wall must stay clear of a\n"
                                   "slightly wider region before it stops counting as in the way (no flicker).");
-            /* See-through cut walls (gameplay_walls_see_*; Vulkan). */
-            bool see = pc_gameplay_walls_see_through != 0;
-            if (ImGui::Checkbox("See-through cut walls", &see))
-                pc_gameplay_walls_see_through = see;
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings gameplay_walls_see_through: a wall in the way is drawn instead of cut,\n"
-                                  "solid except for a soft window around the line from the camera to Ashley\n"
-                                  "(and in battle the enemies near him), where only its nearest surface shows, at the\n"
-                                  "opacity below. A wall the cutaway angle keeps shows its back there instead of the\n"
-                                  "black outside, which is never drawn. Vulkan; cutscenes keep the original.");
-            if (pc_gameplay_walls_see_through) {
+            /* See-through cut walls (gameplay_walls fade, gameplay_walls_see_*; Vulkan). */
+            if (pc_gameplay_walls == PC_WALLS_FADE) {
                 ImGui::SetNextItemWidth(120);
                 ImGui::SliderFloat("Window radius##walls", &pc_gameplay_walls_see_radius, 0, 512, "%.0f");
                 if (ImGui::IsItemHovered())
@@ -1343,14 +1346,15 @@ static void graphics_panel()
         /* Seeing Ashley through walls (see_player.c: settings see_player, see_player_*; RPC graphics and see_player;
          * Lua rood.settings). */
         if (ImGui::TreeNode("Hole around Ashley")) {
-            static const char* modes[] = { "Off", "Auto (cameras that ask)", "On (every camera)" };
+            static const char* modes[] = { "Off", "Auto (cameras that ask)" };
             ImGui::SetNextItemWidth(160);
-            ImGui::Combo("Mode##hole", &pc_see_player, modes, 3);
+            ImGui::Combo("Other cameras##hole", &pc_see_player, modes, 2);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Settings see_player: off | auto | on. Room surfaces in a tube from the eye to Ashley's\n"
-                                  "chest, nearer than him and above the floor he stands on, are cut with a soft edge.\n"
-                                  "Auto: only while a camera that asks for it draws the view (the third-person camera);\n"
-                                  "on: every camera in play, the game's own too. Vulkan; never in events or photo mode.");
+                ImGui::SetTooltip("Settings see_player: off | auto. Room surfaces in a tube from the eye to Ashley's\n"
+                                  "chest, nearer than him and above the floor he stands on, are cut with a soft edge:\n"
+                                  "with every camera while Walls is Hole around Ashley (gameplay_walls hole); auto: also\n"
+                                  "while a camera that asks for it draws the view (the third-person camera). Vulkan;\n"
+                                  "never in events or photo mode.");
             ImGui::SetNextItemWidth(160);
             ImGui::SliderFloat("Radius##hole", &pc_see_player_radius, 0, 400, "%.0f");
             if (ImGui::IsItemHovered())

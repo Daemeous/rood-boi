@@ -119,7 +119,7 @@ def main():
         game.store_data("vs_actors_actorRecords[0]->instance.position", struct.pack("<3h", *oc.SPOT))
         game.run(60)
         check(oc.turn_to(game, 0x400), f"the camera at yaw 0x400 ({oc.yaw(game):#05x})")
-        game.call("occlusion", occlusion="off")
+        oc.occl(game, "off")
         game.run(30)
         off = gf.capture(game, out / "s")
         save("off", off)
@@ -128,7 +128,7 @@ def main():
         beam = near & (off.max(axis=2) < 16)  # the (black) beam in front of his knees and shins
 
         def shot(name, settle=30, **settings):
-            game.call("occlusion", **settings)
+            oc.occl(game, settings.pop("occlusion", None), **settings)
             game.run(settle)
             image = gf.capture(game, out / "s")
             save(name, image)

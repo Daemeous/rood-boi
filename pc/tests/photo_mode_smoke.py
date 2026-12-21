@@ -288,7 +288,8 @@ def run(out, card):
     settings = out / "settings.cfg"
     # Classic blending: the hide checks measure Ashley's pixels, and she stands in the save point's light, which
     # modern blending brightens over her (the measure is about hiding, not blending, as with GI off).
-    settings.write_text("aspect 4:3\nui_menus 0\nblend_style classic\n")
+    # (gameplay_walls circle: occlusion's fade, which the photo camera suspends, checked below)
+    settings.write_text("aspect 4:3\nui_menus 0\nblend_style classic\ngameplay_walls circle\n")
     settings_before = settings.read_text()
     env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(out / "plugins"),
            "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_PHOTOS": str(photos), "ROOD_GI": "0",
@@ -589,8 +590,8 @@ def run(out, card):
 
         # ---- occlusion (see-through walls) never applies to the frozen moment's renders ----
         occ = g.call("occlusion")
-        check(occ["occlusion"] == "fade" and occ["subjects"] == [],
-              f"occlusion suspended while the photo camera flies (the setting kept: {occ['occlusion']}, "
+        check(occ["occlusion_fades"] == 1 and occ["subjects"] == [],
+              f"occlusion suspended while the photo camera flies (the setting kept: fades {occ['occlusion_fades']}, "
               f"subjects {len(occ['subjects'])})")
 
         # ---- Show Ashley / Show others (rood.ui.hide{actors}): the characters left out of the renders ----
@@ -646,7 +647,7 @@ def run(out, card):
               lambda: value("M.state.notice == nil") is True)
         g.run(6)
         occ = g.call("occlusion")
-        check(occ["occlusion"] == "fade" and occ["subjects"] != [], "occlusion back after leaving (its subjects)")
+        check(occ["occlusion_fades"] == 1 and occ["subjects"] != [], "occlusion back after leaving (its subjects)")
         d_after = difference(image_without, shot("after-session"))
         check(d_after < 1.0, f"6 vsyncs on: the picture the game draws without the session (the camera back: {d_after:.2f})")
 

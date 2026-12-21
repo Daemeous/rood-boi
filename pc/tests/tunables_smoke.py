@@ -21,7 +21,7 @@ and its soft shoulder, runs), the game paused (frames redrawn):
 - button_prompts_color_playstation_circle recolours the circle icon (RPC
   button_prompts icon_color: the native menus' image) and bumps the prompts'
   generation; back at the default the same colour as before;
-- wall pieces (gameplay_walls_fade_out, _fade_in, _clear): sampled every
+- wall pieces (gameplay_walls cut; gameplay_walls_fade_out, _fade_in, _clear): sampled every
   vsync while the camera turns (R1, then L1 back), walls are seen part-way
   faded by default and never with both fades 1 frame;
 - the fog's detail motion: RPC environment reports fog_detail_wind, _rise,
@@ -278,6 +278,7 @@ def walls(game, apply):
             changed += sum(1 for x, y in zip(before, shown()) if x != y)
         return sorted(v for v in values if 0 < v < 1), changed
 
+    apply("gameplay_walls cut")  # (the pieces decide only with Cut or Fade whole walls)
     partial0, changed0 = experiment(False)
     partial1, changed1 = experiment(True)
     check(changed0 > 0 or partial0, f"wall pieces: walls come into the way and go as the camera turns "
@@ -285,7 +286,7 @@ def walls(game, apply):
     check(partial0 and not partial1,
           f"gameplay_walls_fade_out / _fade_in 1: no wall seen part-way faded (by default {partial0[:6]}; "
           f"with 1: {partial1[:6]})")
-    apply("gameplay_walls_fade_out 4", "gameplay_walls_fade_in 7", "gameplay_walls_clear 10")
+    apply("gameplay_walls_fade_out 4", "gameplay_walls_fade_in 7", "gameplay_walls_clear 10", "gameplay_walls classic")
     game.run(30)
     game.pause()
 

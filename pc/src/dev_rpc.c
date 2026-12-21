@@ -315,9 +315,10 @@
  *                                gameplay_walls_angle (degrees, 0..45: wall
  *                                pieces in the way cut only while the camera
  *                                looks this near head-on; 45 the game's arcs),
- *                                gameplay_walls_see_through (0 / 1: cut walls
- *                                drawn see-through around Ashley instead of left
- *                                out), gameplay_walls_see_radius, _softness,
+ *                                gameplay_walls ("classic" / "cut" / "fade" /
+ *                                "hole" / "circle": how walls in the way go;
+ *                                the retired gameplay_walls_see_through true is
+ *                                "fade"), gameplay_walls_see_radius, _softness,
  *                                _opacity, _style ("soft" / "dither"),
  *                                _dither_scale, _dither_noise, _enemies;
  *                                gameplay_walls_radius, gameplay_walls_near,
@@ -335,14 +336,16 @@
  *                                gameplay_walls_reference (0 / 1, never saved:
  *                                the game's mask and the angle without
  *                                pieces, for tests);
- *                                every occlusion settings key (occlusion,
- *                                occlusion_style "dither" / "soft",
+ *                                every occlusion settings key (occlusion
+ *                                "off" / "silhouette", occlusion_style
+ *                                "dither" / "soft",
  *                                occlusion_dither_scale, _density,
  *                                _animate, occlusion_silhouette_brightness,
  *                                ...; as RPC occlusion, which also has
  *                                the subjects);
  *                                every see_player settings key (see_player
- *                                "off" / "auto" / "on", see_player_style
+ *                                "off" / "auto"; "on" is gameplay_walls
+ *                                "hole"), see_player_style
  *                                "soft" / "dither", see_player_radius,
  *                                ...; as RPC see_player, which also has
  *                                the hole's state);
@@ -630,12 +633,15 @@ extern float pc_gameplay_walls_radius __attribute__((weak)), pc_gameplay_walls_a
     pc_gameplay_walls_play_share __attribute__((weak)), pc_gameplay_walls_mount_distance __attribute__((weak)),
     pc_gameplay_walls_mount_size __attribute__((weak)), pc_gameplay_walls_mount_gap __attribute__((weak));
 extern int pc_gameplay_walls_play_cells(void) __attribute__((weak));
-extern int pc_gameplay_walls_see_through __attribute__((weak)), pc_gameplay_walls_see_style __attribute__((weak)),
+extern int pc_gameplay_walls __attribute__((weak)), pc_gameplay_walls_see_style __attribute__((weak)),
     pc_gameplay_walls_see_dither_noise __attribute__((weak)), pc_gameplay_walls_see_enemies __attribute__((weak));
 extern float pc_gameplay_walls_see_radius __attribute__((weak)), pc_gameplay_walls_see_softness __attribute__((weak)),
     pc_gameplay_walls_see_opacity __attribute__((weak)), pc_gameplay_walls_see_dither_scale __attribute__((weak)),
     pc_gameplay_walls_see_whole __attribute__((weak));
 extern int pc_gameplay_walls_yaw(unsigned) __attribute__((weak));
+#include "gameplay_walls.h" /* PC_WALLS_* (gameplay_walls) */
+extern int pc_gameplay_walls_mode(const char* word) __attribute__((weak));
+extern const char* const pc_gameplay_walls_names[PC_WALLS_MODES] __attribute__((weak));
 extern int pc_gameplay_walls_fade_out __attribute__((weak)), pc_gameplay_walls_fade_in __attribute__((weak)),
     pc_gameplay_walls_clear __attribute__((weak));
 extern int pc_gameplay_walls_info(unsigned, int*, float*, int*, int*, int*) __attribute__((weak));
@@ -2461,7 +2467,8 @@ static void handle_method(int fd, const char* request)
             height);
         reply(fd, id, result);
     } else if (!strcmp(method, "see_player")) {
-        /* Seeing Ashley through walls (see_player.h): any of its settings keys (see_player "off" | "auto" | "on",
+        /* Seeing Ashley through walls (see_player.h): any of its settings keys (see_player "off" | "auto"; the retired
+         * "on" sets gameplay_walls hole),
          * see_player_style "soft" | "dither", see_player_radius, ...); camera: a weight (0..1) asks for the hole as a
          * camera does for this game frame (pc_see_player_camera); the reply: every setting and this frame's state
          * (strength, the last request and how many game frames ago, Ashley's chest and feet). */
@@ -2481,7 +2488,8 @@ static void handle_method(int fd, const char* request)
         reply(fd, id, result);
     } else if (!strcmp(method, "occlusion")) {
         /* Occlusion in play (occlusion.h): any of its settings keys
-         * (occlusion "off" | "fade" | "fade_silhouette" | "silhouette",
+         * (occlusion "off" | "silhouette", the retired "fade" | "fade_silhouette"
+         * read as off | silhouette: the fade is gameplay_walls "circle", RPC graphics;
          * occlusion_visibility, ... occlusion_tint_ashley [r, g, b]); the
          * reply: every setting and this game frame's subjects (slot, enemy,
          * center, ellipse half axes, fade, hidden, rays blocked of 5). */
@@ -2825,10 +2833,20 @@ static void handle_method(int fd, const char* request)
                 pc_gameplay_walls_reference = flag;
             else if (number_value(member(params, "gameplay_walls_reference"), &n))
                 pc_gameplay_walls_reference = n != 0;
-            /* See-through cut walls: the switch, its look's numbers, soft or dither, the dither's pattern, enemies. */
-            int* see_flags[] = { &pc_gameplay_walls_see_through, &pc_gameplay_walls_see_dither_noise, &pc_gameplay_walls_see_enemies };
-            const char* see_flag_keys[] = { "gameplay_walls_see_through", "gameplay_walls_see_dither_noise", "gameplay_walls_see_enemies" };
-            for (int k = 0; k < 3; k++) {
+            /* The choice (gameplay_walls classic | cut | fade | hole | circle, or 0..4); the retired see-through switch:
+             * true is fade, false classic. */
+            if (string_value(member(params, "gameplay_walls"), word, sizeof word)) {
+                int mode = pc_gameplay_walls_mode(word);
+                if (mode >= 0)
+                    pc_gameplay_walls = mode;
+            } else if (number_value(member(params, "gameplay_walls"), &n) && n >= 0 && n < PC_WALLS_MODES)
+                pc_gameplay_walls = n;
+            if (bool_value(member(params, "gameplay_walls_see_through"), &flag))
+                pc_gameplay_walls = flag ? PC_WALLS_FADE : pc_gameplay_walls == PC_WALLS_FADE ? PC_WALLS_CLASSIC : pc_gameplay_walls;
+            /* See-through cut walls: its look's numbers, soft or dither, the dither's pattern, enemies. */
+            int* see_flags[] = { &pc_gameplay_walls_see_dither_noise, &pc_gameplay_walls_see_enemies };
+            const char* see_flag_keys[] = { "gameplay_walls_see_dither_noise", "gameplay_walls_see_enemies" };
+            for (int k = 0; k < 2; k++) {
                 if (bool_value(member(params, see_flag_keys[k]), &flag))
                     *see_flags[k] = flag;
                 else if (number_value(member(params, see_flag_keys[k]), &n))
@@ -3048,13 +3066,14 @@ static void handle_method(int fd, const char* request)
                         "\"gameplay_walls_near\":%g,\"gameplay_walls_play_radius\":%g,\"gameplay_walls_play_share\":%g,"
                         "\"gameplay_walls_fade_out\":%d,"
                         "\"gameplay_walls_fade_in\":%d,\"gameplay_walls_clear\":%d,\"gameplay_walls_angle\":%g,"
-                        "\"gameplay_walls_see_through\":%d,\"gameplay_walls_see_radius\":%g,\"gameplay_walls_see_softness\":%g,"
+                        "\"gameplay_walls\":\"%s\",\"gameplay_walls_see_radius\":%g,\"gameplay_walls_see_softness\":%g,"
                         "\"gameplay_walls_see_opacity\":%g,\"gameplay_walls_see_whole\":%g,\"gameplay_walls_see_style\":\"%s\",\"gameplay_walls_see_dither_scale\":%g,"
                         "\"gameplay_walls_see_dither_noise\":%d,\"gameplay_walls_see_enemies\":%d,"
                         "\"gameplay_walls_mount_distance\":%g,\"gameplay_walls_mount_size\":%g,\"gameplay_walls_mount_gap\":%g}",
                         pc_gameplay_walls_reference, pc_gameplay_walls_outside_shade, pc_gameplay_walls_radius, pc_gameplay_walls_near,
                         pc_gameplay_walls_play_radius, pc_gameplay_walls_play_share, pc_gameplay_walls_fade_out,
-                        pc_gameplay_walls_fade_in, pc_gameplay_walls_clear, pc_gameplay_walls_angle, pc_gameplay_walls_see_through,
+                        pc_gameplay_walls_fade_in, pc_gameplay_walls_clear, pc_gameplay_walls_angle,
+                        pc_gameplay_walls_names[(unsigned)pc_gameplay_walls % PC_WALLS_MODES],
                         pc_gameplay_walls_see_radius, pc_gameplay_walls_see_softness, pc_gameplay_walls_see_opacity,
                         pc_gameplay_walls_see_whole, pc_gameplay_walls_see_style ? "dither" : "soft", pc_gameplay_walls_see_dither_scale,
                         pc_gameplay_walls_see_dither_noise, pc_gameplay_walls_see_enemies, pc_gameplay_walls_mount_distance,

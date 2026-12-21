@@ -613,8 +613,8 @@ suites = ["ps1_address_lint"]
 [[rule]]
 paths = ["pc/src/gameplay_walls.*", "pc/src/room_native.c", "pc/src/room_geometry.c", "game/battle/pc/draw_room_groups.zig",
          "pc/src/render.c", "pc/src/render.h", "pc/src/vk_render.inc", "pc/shaders/vulkan/native*",
-         "pc/src/occlusion.*", "pc/tests/see_through_walls_smoke.py"]
-suites = ["see_through_walls_smoke", "facing_cutaway_smoke"]
+         "pc/src/occlusion.*", "pc/tests/see_through_walls_smoke.py", "pc/tests/walls_classic_smoke.py"]
+suites = ["see_through_walls_smoke", "facing_cutaway_smoke", "walls_classic_smoke"]
 
 # ---- seeing Ashley through walls ----
 [[rule]]

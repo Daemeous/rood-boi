@@ -9,11 +9,12 @@ extern "C" {
 #endif
 
 /* Settings keys and RPC graphics (and RPC see_player), same names; the dev tools' Details; Lua rood.settings. */
-enum { PC_SEE_PLAYER_OFF, PC_SEE_PLAYER_AUTO, PC_SEE_PLAYER_ON };
-/* see_player: off | auto | on. auto (the default): only while a camera that asks for it draws the view (the
- * third-person camera: pc_see_player_camera), so the game's own camera keeps its look; on: every camera in play. */
+enum { PC_SEE_PLAYER_OFF, PC_SEE_PLAYER_AUTO };
+/* The hole is drawn with every camera in play while gameplay_walls is hole (gameplay_walls.h). see_player: off | auto,
+ * whether a camera that asks for it (the third-person camera: pc_see_player_camera) gets it otherwise (auto, the
+ * default). The retired on is gameplay_walls hole. */
 extern int pc_see_player;
-extern const char* const pc_see_player_names[3]; /* "off", "auto", "on" */
+extern const char* const pc_see_player_names[2]; /* "off", "auto" */
 extern float pc_see_player_radius; /* the tube's radius at his chest, world units */
 /* How the tube narrows toward the eye (0..1): 0 the same radius all the way (a cylinder), 1 a cone from the eye (a
  * circle of the same size on the screen whatever stands in the way, as near as it is). */

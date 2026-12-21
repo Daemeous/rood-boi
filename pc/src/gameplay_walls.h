@@ -5,7 +5,18 @@
 extern "C" {
 #endif
 
-/* Settings keys and RPC graphics, same names. */
+/* gameplay_walls: how walls between the camera and Ashley are kept out of the way (Native_Rendering.md "Walls").
+ * classic (the default): the game's own cutaway, by camera direction, narrowed by gameplay_walls_angle; cut: wall
+ * pieces cut whole, only while in the way; fade: those pieces fade instead (see-through cut walls, Vulkan); hole: a
+ * soft hole around Ashley (see_player.c, Vulkan); circle: what hides a character fades in a soft circle
+ * (occlusion.c). One at a time: every choice but classic starts from the game's cutaway and replaces nothing else. */
+enum { PC_WALLS_CLASSIC, PC_WALLS_CUT, PC_WALLS_FADE, PC_WALLS_HOLE, PC_WALLS_CIRCLE, PC_WALLS_MODES };
+extern int pc_gameplay_walls;
+extern const char* const pc_gameplay_walls_names[PC_WALLS_MODES]; /* "classic", "cut", "fade", "hole", "circle" */
+/* A gameplay_walls value (a name or its number; the retired original / smart: classic / fade); -1 none. */
+int pc_gameplay_walls_mode(const char* word);
+
+/* Settings keys and RPC graphics, same names (the wall pieces' tunables: gameplay_walls cut and fade). */
 extern float pc_gameplay_walls_radius; /* world units around Ashley's body that count as in the way */
 /* World units from the eye: a piece the mask cuts but the angle keeps is in the way too while a face of it this
  * near covers the subject's region or the screen's middle (zoomed in: a wall top or beam over the view). */
@@ -32,11 +43,10 @@ extern float pc_gameplay_walls_mount_distance, pc_gameplay_walls_mount_size, pc_
  * itself cuts, for tests to compare with. */
 extern int pc_gameplay_walls_reference;
 
-/* See-through cut walls (Native_Rendering.md "See-through cut walls"; Vulkan): a wall piece in the way is drawn
- * instead of left out, solid but for a soft region around the line from the camera to Ashley (and
+/* See-through cut walls (gameplay_walls fade; Native_Rendering.md "See-through cut walls"; Vulkan): a wall piece in
+ * the way is drawn instead of left out, solid but for a soft region around the line from the camera to Ashley (and
  * in battle the enemies near him) where only its nearest surface shows, at gameplay_walls_see_opacity; a wall
- * the cutaway angle keeps shows its back there too instead of the black outside. Off: the game's cut look. */
-extern int pc_gameplay_walls_see_through; /* the switch (default 0) */
+ * the cutaway angle keeps shows its back there too instead of the black outside. */
 extern float pc_gameplay_walls_see_radius; /* the region's radius at the subject, world units */
 extern float pc_gameplay_walls_see_softness; /* share of the radius the edge fades over */
 extern float pc_gameplay_walls_see_opacity; /* the wall's opacity at the region's middle (0 a hole) */
@@ -50,8 +60,8 @@ extern float pc_gameplay_walls_see_dither_scale; /* the dither's cell, internal 
 extern int pc_gameplay_walls_see_dither_noise; /* the dither's pattern: 0 Bayer 8 x 8, 1 interleaved gradient noise */
 extern int pc_gameplay_walls_see_enemies; /* regions around the enemies near Ashley in battle too */
 /* vs_render_drawRoomGeometry (draw_room_groups.zig), the current room, once per frame before its group walk: 1
- * when see-through cut walls apply this frame (the setting, the native room (native), Vulkan, the game's camera,
- * no event script). */
+ * when see-through cut walls apply this frame (gameplay_walls fade, the native room (native), Vulkan, the game's
+ * camera, no event script). */
 int pc_gameplay_walls_see_frame(int free_camera, int native);
 
 /* The cutaway angle, degrees (0..45): the original mask cuts a wall only while the camera looks within this
@@ -73,8 +83,8 @@ int pc_gameplay_walls_angle_keeps(unsigned flags, int yaw);
 
 /* vs_render_drawRoomGeometry (draw_room_groups.zig), the current room: once per frame before its group walk
  * (facing: the mask it tests; yaw: pc_gameplay_walls_yaw's, -1 none). Returns 1 when the wall pieces decide this
- * frame's groups the mask can cut (0: the game's mask alone: the free camera, an event script, a first-person
- * view). */
+ * frame's groups the mask can cut (0: the game's mask alone, at the angle: gameplay_walls classic, hole or circle,
+ * the free camera, an event script, a first-person view). */
 int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw);
 /* For group `index` of a deciding frame (game_kept: the game's own test keeps it): -1 when no piece holds it (the
  * caller's own test decides), else 1 to draw it, with the share of its pixels left out now and in the frame

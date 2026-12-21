@@ -17,8 +17,12 @@ extern "C" {
 
 /* Settings keys and RPC graphics, same names (pc/README.md lists them;
  * later a Lua layer may override them, as post fields are). */
-enum { PC_OCCLUSION_OFF, PC_OCCLUSION_FADE, PC_OCCLUSION_FADE_SILHOUETTE, PC_OCCLUSION_SILHOUETTE };
-extern int pc_occlusion; /* occlusion: off | fade | fade_silhouette | silhouette */
+/* The fade is a choice of gameplay_walls (circle, gameplay_walls.h); the silhouettes stand on their own: occlusion off |
+ * silhouette (the retired fade | fade_silhouette read as off | silhouette). */
+enum { PC_OCCLUSION_OFF, PC_OCCLUSION_SILHOUETTE };
+extern int pc_occlusion;
+/* 1 when what hides a subject fades this game frame's way (gameplay_walls circle). */
+int pc_occlusion_fades(void);
 extern float pc_occlusion_visibility; /* share of a faded occluder's pixels kept at the ellipse's centre */
 extern float pc_occlusion_radius; /* the ellipse's half width at Ashley, world units (scaled with the subject) */
 extern float pc_occlusion_aspect; /* its height / width */
@@ -44,7 +48,7 @@ extern float pc_occlusion_silhouette_enemy;
 extern float pc_occlusion_silhouette_rim; /* how much the silhouette favours its rim (0 flat, 1 rim only) */
 extern float pc_occlusion_tint_ashley[3]; /* 0..1 */
 extern float pc_occlusion_tint_enemy[3];
-extern const char* const pc_occlusion_names[4]; /* "off", "fade", "fade_silhouette", "silhouette" */
+extern const char* const pc_occlusion_names[2]; /* "off", "silhouette" */
 
 #define PC_OCCLUSION_SUBJECTS 4
 typedef struct {

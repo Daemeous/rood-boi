@@ -674,8 +674,7 @@ const Entry entries[] = {
     I("particles_cpu_rays", pc_particles_cpu_rays),
     F("normal_smoothing", pc_normal_smoothing),
     F("gameplay_walls_angle", pc_gameplay_walls_angle), /* degrees, 0..45: 45 the game's cutaway */
-    /* See-through cut walls (gameplay_walls.h; gameplay_walls_see_style below). */
-    I("gameplay_walls_see_through", pc_gameplay_walls_see_through),
+    /* See-through cut walls (gameplay_walls fade: gameplay_walls.h; gameplay_walls_see_style below). */
     F("gameplay_walls_see_radius", pc_gameplay_walls_see_radius), /* world units at Ashley */
     F("gameplay_walls_see_softness", pc_gameplay_walls_see_softness), /* the edge's share of the radius */
     F("gameplay_walls_see_opacity", pc_gameplay_walls_see_opacity), /* the wall in the region's middle */
@@ -1164,10 +1163,16 @@ int apply_line(const char* line, int* scale, bool now)
         return 1;
     }
     /* The ghost walls these replaced (smart walls' dithered ghosts with their edges): ghosts on become see-through
-     * cut walls, their opacity the wall's in the region. */
+     * cut walls (gameplay_walls fade), their opacity the wall's in the region. */
     if (!strcmp(key, "gameplay_walls_ghost")) {
         if (atoi(rest))
-            pc_gameplay_walls_see_through = 1;
+            pc_gameplay_walls = PC_WALLS_FADE;
+        return 1;
+    }
+    /* The retired see-through switch: on is gameplay_walls fade. */
+    if (!strcmp(key, "gameplay_walls_see_through")) {
+        if (atoi(rest))
+            pc_gameplay_walls = PC_WALLS_FADE;
         return 1;
     }
     if (!strcmp(key, "gameplay_walls_opacity")) {
@@ -1175,10 +1180,16 @@ int apply_line(const char* line, int* scale, bool now)
         pc_gameplay_walls_see_opacity = opacity < 0 ? 0 : opacity > 1 ? 1 : opacity;
         return 1;
     }
-    /* The retired switch between the game's mask and smart walls (wall pieces replaced both; pc_settings_load
-     * migrates smart). */
-    if (!strcmp(key, "gameplay_walls"))
+    /* How walls in the way are kept out of it (gameplay_walls.h): classic | cut | fade | hole | circle (or 0..4; the
+     * retired original | smart: classic | fade, pc_settings_load sets smart's angle). */
+    if (!strcmp(key, "gameplay_walls")) {
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        int mode = pc_gameplay_walls_mode(name);
+        if (mode >= 0)
+            pc_gameplay_walls = mode;
         return 1;
+    }
     if (!strcmp(key, "range_disk")) { /* classic | decal (or 0 / 1): the battle range disk's fill (range_disk.c) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
@@ -1495,7 +1506,7 @@ extern "C" void pc_settings_load(void)
     char line[512];
     rood_selection::clear_hidden(); /* the file's sets replace them */
     pc_lua_settings_begin(); /* the file's plugin lines replace them */
-    int applied = 0, scale = 0, aa_seen = 0, walls_smart = 0, walls_angle = 0, walls_see = 0;
+    int applied = 0, scale = 0, aa_seen = 0, walls_smart = 0, walls_angle = 0;
     file_lines.clear();
     while (fgets(line, sizeof line, f)) {
         std::string text = line;
@@ -1506,18 +1517,13 @@ extern "C" void pc_settings_load(void)
         applied += apply_line(line, &scale, false);
         aa_seen |= !strncmp(line, "aa ", 3) || !strncmp(line, "antialiasing ", 13);
         char walls[32] = "";
-        walls_smart |= sscanf(line, "gameplay_walls %31s", walls) == 1 && (!strcmp(walls, "smart") || !strcmp(walls, "1"));
+        walls_smart |= sscanf(line, "gameplay_walls %31s", walls) == 1 && !strcmp(walls, "smart");
         walls_angle |= !strncmp(line, "gameplay_walls_angle ", 21);
-        walls_see |= !strncmp(line, "gameplay_walls_see_through ", 27);
     }
-    /* Smart walls' players move to wall pieces at the angle that suits them (20 degrees: the owner's pick with
-     * smart walls retired), unless the file sets the angle itself. */
+    /* Smart walls' players move to fading wall pieces (apply_line: gameplay_walls smart is fade) at the angle that
+     * suits them (20 degrees: the owner's pick with smart walls retired), unless the file sets the angle itself. */
     if (walls_smart && !walls_angle)
         pc_gameplay_walls_angle = 20;
-    /* ...and walls in the way fade (see-through, the whole piece and a soft window) rather than vanish, unless the
-     * file says. */
-    if (walls_smart && !walls_see)
-        pc_gameplay_walls_see_through = 1;
     if (!aa_seen && !loaded_once)
         pc_aa_autodetect_pending = 1;
     loaded_once = true;
@@ -1563,6 +1569,7 @@ extern "C" void pc_settings_write(FILE* f)
         fprintf(f, "view_aspect %s\n", view);
     }
     fprintf(f, "movie_scale %s\n", pc_movie_scale ? "fill" : "fit");
+    fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls_names[(unsigned)pc_gameplay_walls % PC_WALLS_MODES]);
     fprintf(f, "gameplay_walls_see_style %s\n", pc_gameplay_walls_see_style_names[pc_gameplay_walls_see_style ? 1 : 0]);
     fprintf(f, "shortcut_menu %s\n", shortcut_menu_names[pc_shortcut_menu ? 1 : 0]);
     fprintf(f, "range_disk %s\n", pc_range_disk ? "decal" : "classic");

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Seeing Ashley through walls (see_player, see_player.h; Native_Rendering.md "Seeing Ashley through walls"; Vulkan).
+"""Seeing Ashley through walls (gameplay_walls hole, see_player.h; Native_Rendering.md "Seeing Ashley through walls"; Vulkan).
 
     python3 pc/tests/see_player_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without one), 960 x 720 at 4:3, no
 anti-aliasing, occlusion off. Checked:
 
-- the defaults (see_player auto, its numbers) and that the game's own camera, which asks for nothing, gets no hole
+- the defaults (Walls Classic, see_player auto, its numbers) and that the game's own camera, which asks for nothing, gets no hole
   (strength 0: the room list is built as before; golden_frames checks the picture bit for bit); a camera's
   request (RPC see_player camera, as third_person.c makes it) gives the hole for its game frame and lapses two game
   frames later;
@@ -215,7 +215,7 @@ def main():
         game.call("graphics", gameplay_walls_angle=45)
         truth = s.frame("wall-cut")
         game.call("graphics", gameplay_walls_angle=0)
-        game.call("see_player", see_player="on")
+        game.call("graphics", gameplay_walls="hole")  # Walls: Hole around Ashley
         results = {}
         for style in ("soft", "dither"):
             game.call("see_player", see_player_style=style)
@@ -278,11 +278,13 @@ def main():
         lights.write_text("rood-lighting 2\nlight test.front name=Front type=point pos=%.0f,%.0f,%.0f color=1,0.8,0.6 "
                           "intensity=4 radius=900 shadows=1\n" % tuple(light))
         game.call("lights", action="reload")
+        game.call("graphics", gameplay_walls="classic")
         game.call("see_player", see_player="off")
         lit_off = s.frame("wall-lit-off")
         moving = changed(s.frame("wall-lit-off-2"), lit_off)  # (the trigger arrow)
         moving = np.asarray(Image.fromarray(moving.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(41))) > 0
-        game.call("see_player", see_player="on", see_player_opacity=0.97)
+        game.call("graphics", gameplay_walls="hole")
+        game.call("see_player", see_player_opacity=0.97)
         lit_on = s.frame("wall-lit-opacity-0.97")
         near = box(off.shape, min(feet[0], head[0]) - 120 * k, head[1] - 60 * k, max(feet[0], head[0]) + 120 * k,
                    feet[1] + 20 * k)
@@ -293,6 +295,7 @@ def main():
         lights.unlink()
         game.call("lights", action="reload")
 
+        game.call("graphics", gameplay_walls="classic")
         game.call("see_player", see_player="auto")
         s.frame("wall-auto-again")
         check(game.call("see_player")["strength"] == 0, "auto again (after on): no hole")
@@ -314,7 +317,7 @@ def main():
             near = box(hidden_off.shape, feet[0] - 60 * k, head[1] - 20 * k, feet[0] + 60 * k, feet[1] + 20 * k)
             hidden = magenta(hidden_off) & near
             check(hidden.sum() > 300, f"off: the beam hides his legs ({int(hidden.sum())} of his pixels in magenta)")
-            game.call("see_player", see_player="on")
+            game.call("graphics", gameplay_walls="hole")
             for style in ("soft", "dither"):
                 game.call("see_player", see_player_style=style)
                 image = s.frame(f"beam-on-{style}-magenta", settle=20)
@@ -324,6 +327,7 @@ def main():
             game.call("see_player", see_player_style="soft")
             game.call("occlusion", occlusion="off")
             beam_on = s.frame("beam-on")
+            game.call("graphics", gameplay_walls="classic")
             game.call("see_player", see_player="off")
             beam_off = s.frame("beam-off")
             game.call("see_player", see_player="auto")

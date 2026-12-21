@@ -109,7 +109,7 @@ struct FallbackPage {
     const char* help;
     const char* parent;
 };
-// In the Option screen's order (the plan's group:system); Bindings under Controls, Hole around Ashley under
+// In the Option screen's order (the plan's group:system); Bindings under Controls, the Walls choices' pages under
 // Gameplay.
 const FallbackPage FALLBACK[] = {
     {"rood.options/gameplay", "Gameplay", "Quality-of-life options and the game's own options.", nullptr},
@@ -120,8 +120,14 @@ const FallbackPage FALLBACK[] = {
     {"rood.options/controls", "Controls", "The right stick camera and vibration.", nullptr},
     {"rood.options/bindings", "Bindings", "Keys and gamepad buttons for each PlayStation button.",
         "rood.options/controls"},
+    {"rood.options/walls_cut", "Cut whole walls", "Walls go only while they are in the way, always whole.",
+        "rood.options/gameplay"},
+    {"rood.options/walls_fade", "Fade whole walls",
+        "Walls in the way fade instead of going, with a window around Ashley.", "rood.options/gameplay"},
     {"rood.options/see_player", "Hole around Ashley",
         "A soft hole in what stands between the camera and Ashley, so you always see him.", "rood.options/gameplay"},
+    {"rood.options/walls_circle", "See-through circle", "What hides Ashley fades in a soft circle around him.",
+        "rood.options/gameplay"},
 };
 
 void define_fallback()
@@ -132,9 +138,11 @@ void define_fallback()
             pc_ui_setting_row r;
             if (pc_ui_settings_catalog_row(i, &r) && r.home && !std::strcmp(r.home, f.id)) {
                 rows.push_back({PC_OPT_SETTING, r.id, nullptr, nullptr, 0, 0});
-                // the classic Option screen reaches Hole around Ashley from Gameplay, after the see-through walls
-                if (!std::strcmp(r.id, "gameplay_walls_see_enemies"))
-                    rows.push_back({PC_OPT_LINK, "rood.options/see_player", nullptr, nullptr, PC_UI_WHERE_CLASSIC, 0});
+                // the classic Option screen reaches each Walls choice's page from Gameplay, after the Cutaway angle
+                if (!std::strcmp(r.id, "gameplay_walls_angle"))
+                    for (const char* page : {"rood.options/walls_cut", "rood.options/walls_fade", "rood.options/see_player",
+                             "rood.options/walls_circle"})
+                        rows.push_back({PC_OPT_LINK, page, nullptr, nullptr, PC_UI_WHERE_CLASSIC, 0});
             }
         }
         // The classic Option screen reaches Bindings from Controls; the modern
