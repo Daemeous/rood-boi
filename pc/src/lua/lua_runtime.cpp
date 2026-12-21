@@ -140,8 +140,8 @@ int guarded_call(lua_State* L)
         if (config.slow_call_ms > 0)
             test_slow_call(L);
         int cls = (int)lua_tointeger(L, lua_upvalueindex(2));
-        if (cls > API_IMMEDIATE && view_active())
-            results = view_call(L, f, cls); /* a tick: its reads from the view published at the cut */
+        if (cls > API_IMMEDIATE && (view_active() || plugin_of(L)->view.pending))
+            results = view_call(L, f, cls); /* a tick: its reads from the cut's view, its writes queued */
         else
             results = f(L);
     } catch (const std::exception& e) {

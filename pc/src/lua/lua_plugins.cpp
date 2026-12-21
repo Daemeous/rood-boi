@@ -825,7 +825,8 @@ void tick()
     ++ticks;
     for (Hook hook : tick_hooks())
         hook();
-    view_publish(); /* the cut's view, before the tick's handlers (lua_view.cpp) */
+    view_apply_writes(); /* the last tick's queued writes, then the cut's view, before the tick's handlers (lua_view.cpp) */
+    view_publish();
     tick_events(pc_vsync_count ? pc_vsync_count() : ticks);
     for (Hook hook : poll_hooks())
         hook();

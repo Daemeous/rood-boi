@@ -44,7 +44,7 @@ which is also the thread SDL treats as the window's (`SDL_PumpEvents` asserts it
 | **W1** | The game (its host loop and stack switch included) runs on its own thread; the process's main thread becomes the window thread: it pumps the OS events into a queue and runs the SDL window calls (mode switch, cursor, title, text input, mouse grab) posted to it (`SDL_RunOnMainThread`). The handlers stay on the game thread, draining the queue at the same point of the field. Exit parks the window thread first. | 1 day | `host_pump_stall_smoke`: the window's pump stalled 80 ms every 5 pumps; with W1 no field starts more than 40 ms late (before: every stall does); golden frames, focus, window, input, cursor, overlay suites unchanged |
 | **W2** | RPC transport on an RPC thread: accept, recv, auth, framing, reply writes; requests queued to the cut, replies queued back; the paused/focus-held loop waits on the queue instead of `poll()` on sockets | 1 day | `rpc_io_stall_smoke`: the RPC thread's socket work stalled 80 ms every 3 reads, a client that never reads the megabytes of replies it asked for, one that sends half a line; no field starts more than 40 ms late (before: the game stopped for good in the first client's write); `rpc_smoke`, `focus_pause_smoke` |
 | **W3** | RPC requests that need no cut answered on the RPC thread; a table marks each method `cut` or `host` (done 2026-12-20: 140 methods, 138 `cut`, 2 `host`; section 8 says why so few) | 3 to 4 days (about 300 methods to classify) | `rpc_host_stall_smoke`: the injected slow host-only request (`ROOD_TEST_RPC_STALL`) leaves field lateness at 0; `rpc_smoke` and every suite that uses RPC |
-| W4 | Plugins: `rood.*` reads served from the view published at the cut; writes queued and applied at the next cut; plugin ticks run on a plugin thread during the game's next field (three steps, section 11; step 1, the API table and the view, done 2026-12-21) | 1.5 to 2 weeks (API audit, both menus' bridges, `rood.classic`) | a plugin that sleeps 40 ms in its tick leaves field lateness at 0; `lua_smoke`, plugin suites, golden frames, replays identical |
+| W4 | Plugins: `rood.*` reads served from the view published at the cut; writes queued and applied at the next cut; plugin ticks run on a plugin thread during the game's next field (three steps, section 11; step 1, the API table and the view, done 2026-12-21) | 1.5 to 2 weeks (API audit, both menus' bridges, `rood.classic`) | a plugin that spends ~10 ms a tick leaves field lateness at 0 (late on main); a 40 ms one is reported as the cause of its lateness; `lua_smoke`, plugin suites, golden frames, replays and `determinism_smoke` identical with a ticking plugin |
 | **W5** | Fog step on a worker between cuts (done 2026-12-21) | 1 day | fog snapshots identical; `snapshot_equivalence` |
 | **W6** | Pacing as the game's clock object: the game thread's only wait; `ROOD_PERF`/lateness stats from it; T1/T23 in PS1_Ties.md rewritten (done 2026-12-21) | 1 day | `present_pacing_smoke`, lateness stats (`field_lateness_smoke`) |
 
@@ -55,10 +55,20 @@ largest; its decision is below. Total about 3 to 4 weeks of agent time with one 
 ## 4. Decisions (W4)
 
 - Plugin writes land one cut later than today (a tick handler that writes memory now changes the field that follows at once; queued, it
-  changes it at the next cut, which is the same field: the queue is applied before the game resumes). Reads see the cut's view. The
+  changes it at the next cut, so the field after that: see the pipeline below). Reads see the cut's view. The
   difference is for a handler that reads back its own write in the same tick: it would see the old value. Options: (a) reads check the
   pending queue first (a handler sees its own writes); (b) document it. Decided (2026-12-20): (a), read-your-writes: a plugin's
   reads see its own queued writes in the same tick.
+- The pipeline is fixed (ruling, 2026-12-21): the tick of cut N runs on the plugin thread during field N+1, and its queued
+  writes are always applied at cut N+1; if the tick has not finished by then, the game waits for it. Rejected: waiting
+  only within the field's pace slack and letting a slow plugin miss the cut, because whether a tick's writes landed at
+  N+1 would then depend on the machine's speed and load, and plugin-driven game behaviour (rood.targeting, combat
+  plugins) and replays would stop being deterministic. Determinism wins: the pipeline hides up to one field of plugin
+  work per field; a plugin slower than that delays the game, and that is made visible (each plugin's tick cost and the
+  times it made the game wait, in RPC `lua {action "api"}`/the plugins' stats and the dev overlay, and a log warning).
+- Approved with it (2026-12-21): a game-thread call into a plugin waits for that plugin's tick only; calls from a tick
+  into other plugins and to `game` functions run on the game thread at the next cut; one short lock for the Lua host's
+  lists.
 - Plugin draw hooks and `ui_text` calls already go to the renderer as records; they stay as they are.
 
 ## 5. How each slice is measured
@@ -265,16 +275,16 @@ W4 lands in three steps, each alone, in this order:
 | Step | What | Proof |
 |---|---|---|
 | **1** | The API table: every rood function's class (`lua_api_table.cpp`). The view published at the cut (`lua_view.cpp`): a tick's reads served from it; a tick that changes something reads at once for the rest of it (step 1's read-your-writes). Ticks still run at the cut, on the game's thread | `lua_smoke` (no function unclassified, no stale entry, `test.view`'s tick served from its view and equal to a read at the same cut), plugin suites, golden frames |
-| 2 | Writes through the queue: a tick's `write` calls are queued and applied at the next cut in the order it made them; read-your-writes by an overlay of the plugin's queued writes on its view (each `write` names the reads it shadows: `settings.set` over `settings.get`, `follow_camera.eye` over `eye_state`, `camera.set/orbit/move` over `camera.get`, `post.set/reset` over `post.get`, `ui.hide/show` over `ui.hidden`, `game.pause/resume` over `game.paused`, `data.patch` over `data.get`, `input.release` over `input.captured`); a write's result is its arguments checked against the view (a refusal the game would give at the cut is logged as the plugin's fault then). `game` functions in a tick still run at once | `test.view`: a write lands at the next cut and its tick reads it back; the plugin suites, golden frames, replays |
-| 3 | Ticks on a plugin thread (`rood-plugin`): at the cut the game thread applies the queue, publishes the views and hands the tick to the plugin thread, which runs while the game runs its next field; `game` functions and calls into other plugins from it run on the game thread at the next cut, the tick waiting for them | a plugin that spends 40 ms in its tick leaves field lateness at 0 (`field_lateness_smoke`'s numbers); `lua_smoke`, plugin suites, golden frames, replays identical |
+| 2 | Writes through the queue: a tick's `write` calls are queued and applied at the next cut in the order it made them (the cut the pipeline of step 3 applies them at, so step 3 moves the thread and not the timing); read-your-writes: each `write` names the reads it changes, and such a read, or a `game` function, first applies the plugin's queue so far (in step 3 that call runs on the game thread at the next cut); a queued write returns true, and a refusal is the plugin's fault at the cut | `lua_smoke`: a tick's write is not seen from another state after its tick, and is one vsync later; `test.view` reads back its own write; the plugin suites, golden frames |
+| 3 | Ticks on a plugin thread (`rood-plugin`): at the cut the game thread applies the queue, publishes the views and hands the tick to the plugin thread, which runs while the game runs its next field; `game` functions and calls into other plugins from it run on the game thread at the next cut, the tick waiting for them | a plugin that spends ~10 ms a tick (under a field) leaves field lateness at 0 where it is late on main (`field_lateness_smoke`'s numbers); a plugin that spends 40 ms is reported as the cause of the lateness it makes (its waits and their total, the warning); `determinism_smoke` and replays identical with a ticking plugin; `lua_smoke`, plugin suites, golden frames |
 
 Step 3's design, as far as it is decided now:
 
-- The join. The game thread waits for the tick at the next cut only as long as it would have waited for its own pace
-  (`pc_clock_field`'s deadline): a tick done in time has its writes applied at that cut (deterministic: replays, golden
-  frames, which run fast or on time); a tick still running is left running, the game goes on, and its writes land at the
-  first cut after it ends (the plugin falls behind, counted and logged; no next tick starts until it ends). Fast mode
-  (no pace) always waits.
+- The join (ruled 2026-12-21, section 4). A fixed pipeline: the tick of cut N runs on the plugin thread during field
+  N+1; at cut N+1 the game thread waits for it if it has not finished, applies its queue, publishes the views and starts
+  the tick of N+1. The same in fast mode and paced. Up to one field of plugin work per field costs the game nothing; a
+  tick longer than that makes the game wait, counted per plugin (its tick cost, the waits and their total), shown in RPC
+  `lua {action "api"}` and the plugins' stats and in the dev overlay's plugin list, with a log warning (rate-limited).
 - One plugin's state, one thread at a time. The game thread calls into plugins during its field (events it emits, the
   classic HUD's claims, the menus' bridges, settings watchers, frame handlers at the present): such a call into a plugin
   whose tick is running waits for that tick (per plugin, so a slow tick delays only the game's calls into that plugin;
@@ -336,3 +346,36 @@ calls it.
     kills 0 -> 0; the cache answers. A gate run that failed it (a step killed at its 4 ms wall budget having run 154,001
     instructions, the rest of the search lost with it) was the machine, not the view: builds and other suites shared
     its cores.
+
+### Step 2 notes (what it changes)
+
+- `lua_view.cpp`: a `write` made in a tick is queued in the plugin's registry (the function, its name and a copy of its
+  arguments: a plain table as it is at the call) and returns `true`. `view_apply_writes`, first at each cut (`rl::tick`,
+  before `view_publish`), runs every plugin's queue in the order it was made, so the cut's view and the next tick see
+  the writes. A write that raises there is the plugin's fault (`<name> (queued in a tick)`), counted as a raising call
+  in a handler was.
+- Read-your-writes without an overlay. Each write in the table names the reads it changes, as name prefixes
+  (`settings.set`/`reset`: every read, since a setting can change what any read gives; `follow_camera.eye`:
+  `rood.follow_camera.`; `camera.set/orbit/move`: `rood.camera.`; `post.set/reset`: `rood.post.`; `ui.hide/show`:
+  `rood.ui.`; `input.release`: `rood.input.`; `game.pause/resume`: `rood.game.paused`; `data.patch`: `rood.data.`;
+  `effects.*`: none). Such a read after a pending write, or any `game` function, first applies the plugin's queue so
+  far (counted as `early`), then runs at once, and every read after it in that tick runs at once. Step 3 runs that call
+  on the game thread at the next cut (queue first, then the call), the tick waiting for it: the reads give the same
+  values, from that cut. Writing the overlay per pair instead was rejected: each read's answer would have to be
+  computed from its write's arguments (a setting's normalised value, the eye view's state), a second implementation of
+  every write to keep in step.
+- Program order outside the tick too: a plugin whose tick left writes pending and which, before the cut, writes or
+  reads one of them from a handler on the game thread (an event, a frame, a menu action) has its queue applied first.
+- What a plugin sees change: a tick's write changes the game a field later than before (a tick at cut N: from field N+2, not N+1);
+  a write in a tick returns `true` (before: `settings.set` gave the value set, `follow_camera.eye` true or nil and why);
+  a refusal is logged at the cut instead of raising in the tick. Only `rood.fps_camera` writes in a tick of the shipped
+  plugins (`follow_camera.eye`).
+- `rood.fps_camera`'s latency, measured (vsyncs, Zone 9 room 18, the view at his eyes; three trials each):
+  the right stick turns the image 1 vsync after it is pressed, before and after (the stick is the host's: the eye
+  view's yaw is camera_stick.c's, never the plugin's). What did move was a change of its settings: Always on reached
+  the image in 3 vsyncs before and 5 with the queue (its update ran only in the tick, whose write lands at the
+  next cut). Its settings now also run its update from `rood.settings.on_change` (the settings' poll, on the game's
+  thread, outside the tick: written at once): 3 vsyncs again. Its button already ran the update from its
+  `input.action` handler. The tick's write still carries `first_person` (the game's own first-person view), which the
+  host's eye view already yields to by itself (`view_suspended`), so a field late there shows nothing.
+- RPC `lua {action "api"}`'s views: `queued`, `applied`, `early`, `refused` per plugin.

@@ -6,8 +6,10 @@
 //              structures with their own lock)
 //   read       it reads what the game thread writes (game memory, the host's game-side state, settings): served from the
 //              view published at the cut (lua_view.cpp), with the plugin's own queued writes over it (read-your-writes)
-//   write      it changes what the game thread reads, and its result is no more than its arguments checked: queued, and
-//              applied at the next cut, in the order the plugin made them
+//   write      it changes what the game thread reads, and its result is no more than its arguments checked: in a tick,
+//              queued and applied at the next cut in the order the plugin made them (it returns true at once; a refusal
+//              is the plugin's fault at the cut); it names the reads it changes, so a tick that reads one of them after
+//              it has its queue applied first (read-your-writes)
 //   game       the game thread only: a draw inside the host's draw callbacks (no draw is open in a tick), a call whose
 //              result is the game's work now (combine, an effect, a selection), one that runs other plugins' code (emit,
 //              registry changes and their events), a registration the game reads during its field (claims, pages,
@@ -26,11 +28,12 @@ namespace {
 struct Entry {
     const char* name; /* "rood.game.ashley"; a name ending in ".*": everything below it */
     ApiClass cls;
+    const char* shadows; /* a write's: the reads it changes, as name prefixes ("*": every read) */
 };
-#define I(name) { name, API_IMMEDIATE }
-#define R(name) { name, API_READ }
-#define W(name) { name, API_WRITE }
-#define G(name) { name, API_GAME }
+#define I(name) { name, API_IMMEDIATE, "" }
+#define R(name) { name, API_READ, "" }
+#define W(name, shadows) { name, API_WRITE, shadows }
+#define G(name) { name, API_GAME, "" }
 const Entry TABLE[] = {
     // rood (lua_api_core.cpp, lua_events.cpp): the log; events and timers (the Lua host's lists); clocks (the game clock
     // moves at the cut, before the tick)
@@ -52,17 +55,18 @@ const Entry TABLE[] = {
     // rood.plugins (lua_api_plugins.cpp)
     R("rood.plugins.list"), G("rood.plugins.set_enabled"),
     // rood.data (lua_api_data.cpp): the data layers the game reads
-    R("rood.data.get"), R("rood.data.base"), R("rood.data.layers"), W("rood.data.patch"),
+    R("rood.data.get"), R("rood.data.base"), R("rood.data.layers"), W("rood.data.patch", "rood.data."),
     // rood.battle (lua_api_battle.cpp): select and attack answer from the game's list as it is now
     R("rood.battle.targets"), R("rood.battle.state"), G("rood.battle.select"), G("rood.battle.attack"),
     G("rood.battle.begin_attack"), G("rood.battle.action_mode"),
     // rood.follow_camera (lua_api_follow_camera.cpp)
-    W("rood.follow_camera.eye"), R("rood.follow_camera.eye_state"),
+    W("rood.follow_camera.eye", "rood.follow_camera."), R("rood.follow_camera.eye_state"),
     // rood.effects (lua_api_effects.cpp): the renderer's primitives the game draws
-    W("rood.effects.patch"), W("rood.effects.quads"), W("rood.effects.remove"), W("rood.effects.clear"),
+    W("rood.effects.patch", ""), W("rood.effects.quads", ""), W("rood.effects.remove", ""), W("rood.effects.clear", ""),
     // rood.game (lua_api_game.cpp, lua_api_player.cpp, lua_api_photo.cpp, lua_api_menu_ext.cpp)
     R("rood.game.ashley"), R("rood.game.mode"), R("rood.game.room"), R("rood.game.first_person"), R("rood.game.menu"),
-    R("rood.game.paused"), W("rood.game.pause"), W("rood.game.resume"), R("rood.game.status_timings"),
+    R("rood.game.paused"), W("rood.game.pause", "rood.game.paused"), W("rood.game.resume", "rood.game.paused"),
+    R("rood.game.status_timings"),
     R("rood.game.status_rules"), R("rood.game.battle_ability_learning"), R("rood.game.break_art_learning"),
     R("rood.game.item_catalog"), R("rood.game.material_catalog"), R("rood.game.workshop_catalog"),
     R("rood.game.inventory"), R("rood.game.weapons"), R("rood.game.shields"), R("rood.game.armour"),
@@ -80,15 +84,16 @@ const Entry TABLE[] = {
     G("rood.menu.action"), G("rood.menu.remove"), G("rood.menu.style"),
     // rood.settings (lua_api_settings.cpp): run is a System row's action; define registers a schema kind and loads
     // the plugin's settings.json; the change watchers are the Lua host's (polled at the cut)
-    R("rood.settings.get"), R("rood.settings.list"), R("rood.settings.pages"), W("rood.settings.set"),
-    W("rood.settings.reset"), G("rood.settings.run"), G("rood.settings.define"), I("rood.settings.on_change"),
+    R("rood.settings.get"), R("rood.settings.list"), R("rood.settings.pages"), W("rood.settings.set", "*"),
+    W("rood.settings.reset", "*"), G("rood.settings.run"), G("rood.settings.define"), I("rood.settings.on_change"),
     I("rood.settings.off_change"),
     // the photo mode's grants (lua_photo_*.cpp): begin and finish take and give back the view; capture's handler and
     // photo's done are called by the host
-    R("rood.camera.get"), R("rood.camera.active"), G("rood.camera.begin"), G("rood.camera.finish"), W("rood.camera.set"),
-    W("rood.camera.orbit"), W("rood.camera.move"), R("rood.post.get"), R("rood.post.list"), R("rood.post.overrides"),
-    W("rood.post.set"), W("rood.post.reset"), R("rood.ui.hidden"), W("rood.ui.hide"), W("rood.ui.show"),
-    R("rood.input.state"), R("rood.input.captured"), G("rood.input.capture"), W("rood.input.release"),
+    R("rood.camera.get"), R("rood.camera.active"), G("rood.camera.begin"), G("rood.camera.finish"),
+    W("rood.camera.set", "rood.camera."), W("rood.camera.orbit", "rood.camera."), W("rood.camera.move", "rood.camera."),
+    R("rood.post.get"), R("rood.post.list"), R("rood.post.overrides"), W("rood.post.set", "rood.post."),
+    W("rood.post.reset", "rood.post."), R("rood.ui.hidden"), W("rood.ui.hide", "rood.ui."), W("rood.ui.show", "rood.ui."),
+    R("rood.input.state"), R("rood.input.captured"), G("rood.input.capture"), W("rood.input.release", "rood.input."),
     R("rood.capture.status"), G("rood.capture.photo"),
 };
 #undef I
@@ -161,7 +166,7 @@ const char* api_class_name(int cls)
     }
 }
 
-ApiClass api_class(const std::string& name)
+static const Entry* entry_of(const std::string& name)
 {
     const Entry* below = nullptr;
     size_t below_len = 0;
@@ -173,10 +178,20 @@ ApiClass api_class(const std::string& name)
                 below_len = n;
             }
         } else if (name == e.name) {
-            return e.cls;
+            return &e;
         }
     }
-    return below ? below->cls : API_UNKNOWN;
+    return below;
+}
+ApiClass api_class(const std::string& name)
+{
+    const Entry* e = entry_of(name);
+    return e ? e->cls : API_UNKNOWN;
+}
+const char* api_shadows(const std::string& name)
+{
+    const Entry* e = entry_of(name);
+    return e ? e->shadows : "*";
 }
 
 void classify_rood(lua_State* L, int table) { walk(L, table, "rood", 0); }

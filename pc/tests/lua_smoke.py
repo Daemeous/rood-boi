@@ -11,7 +11,8 @@
    in its folders, the others refuse, elevated calls are audited; hot reload
    swaps a plugin's registrations; settings changed from Lua reach
    settings.cfg; a disabled plugin's settings kind is gone; every rood function has its class
-   (where it may run) and a tick's reads come from the view published at the cut.
+   (where it may run), a tick's reads come from the view published at the cut, and its writes land
+   at the next cut.
 
     python3 pc/tests/lua_smoke.py
     python3 pc/tests/lua_smoke.py --tests-only --plugin test.settings   one plugin's Lua tests (the fast loop)
@@ -87,6 +88,26 @@ def api_table(game):
     assert view and view["hits"] > 0 and view["published"] > 0 and view["misses"] <= 16, api["views"]
     print(f"the API table: {len(api['functions'])} functions, {api['counts']}; test.view's view: {view}")
     game.call("lua", action="enable", plugin=name, enabled=False)
+
+
+def queued_writes(game):
+    """A write made in a tick is queued and applied at the next cut (lua_view.cpp): seen from another state, the tick's
+    rood.settings.set has not landed when the game stops after that tick, and has one vsync later."""
+    level = "plugin:test.view/level"
+    get = f'return rood.settings.get("{level}")'
+    game.lua(f'rood.settings.set("{level}", 3)', plugin="test.view")
+    before = game.call("lua", action="api")["views"]["plugins"]["test.view"]
+    game.lua("VIEW.write_only = 5", plugin="test.view")
+    game.run(1)  # the tick: queued
+    assert game.lua(get)["results"] == [3], "a tick's write waits for the next cut"
+    assert game.lua("return VIEW.set_result", plugin="test.view")["results"] == [True]
+    game.run(1)  # the cut applies it
+    assert game.lua(get)["results"] == [5], "applied at the next cut"
+    after = game.call("lua", action="api")["views"]["plugins"]["test.view"]
+    assert after["queued"] == before["queued"] + 1 and after["applied"] == before["applied"] + 1, (before, after)
+    assert after["early"] == before["early"] and after["refused"] == before["refused"], (before, after)
+    game.lua(f'rood.settings.set("{level}", 3)', plugin="test.view")
+    print(f"queued writes: test.view's {after}")
 
 
 def runaway(game):
@@ -231,6 +252,7 @@ try:
     results = lua_tests(game)
     if not args.tests_only:
         api_table(game)
+        queued_writes(game)
         runaway(game)
         failing_hooks(game)
         capabilities(game)

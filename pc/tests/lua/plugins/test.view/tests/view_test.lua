@@ -16,7 +16,7 @@ t.case("a tick reads the cut's view", function()
   t.eq(VIEW.kinds, VIEW.kinds2)
 end)
 
-t.case("a tick reads its own change", function()
+t.case("a tick reads its own change (its queue applied first)", function()
   S.set(VIEW.level, 3)
   t.wait(1)
   VIEW.write_to = 7

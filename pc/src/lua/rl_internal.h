@@ -97,11 +97,16 @@ struct ViewStats {
     size_t entries = 0;
     unsigned long long hits = 0;     /* reads in a tick served from the view */
     unsigned long long misses = 0;   /* reads in a tick not in it yet: run, and published from the next cut */
-    unsigned long long live = 0;     /* reads in a tick after its own change (step 1: run at once) */
+    unsigned long long live = 0;     /* reads in a tick after its queue was applied, or a game function: run at once */
     unsigned long long uncached = 0; /* reads whose arguments cannot be a key (functions, userdata) */
     unsigned long long published = 0, dropped = 0; /* reads run again at a cut; entries let go */
     double publish_ms = 0;
-    bool stale = false; /* the plugin changed something in this tick: its reads run at once until the next cut */
+    bool stale = false; /* its queue was applied or a game function ran in this tick: its reads run at once until the next cut */
+    /* Its writes in a tick (lua_view.cpp's queue, in its state's registry): applied at the next cut, or before a read they
+     * change or a game function. */
+    size_t pending = 0;
+    std::vector<std::string> shadows; /* the pending writes' (api_shadows) */
+    unsigned long long queued = 0, applied = 0, early = 0, refused = 0; /* early: applied in the tick (read-your-writes) */
 };
 
 struct Dependency {
@@ -266,12 +271,14 @@ std::vector<RpcAction>& rpc_actions();
 /* ---- lua_api_table.cpp: where each rood function may run (T1 W4) ---- */
 enum ApiClass { API_UNKNOWN, API_IMMEDIATE, API_READ, API_WRITE, API_GAME };
 ApiClass api_class(const std::string& name); /* "rood.game.ashley" -> the table's class */
+const char* api_shadows(const std::string& name); /* a write's: the reads it changes, as name prefixes ("*": all) */
 const char* api_class_name(int cls);
 void classify_rood(lua_State* L, int table); /* open_rood: every function below the raw rood table is given its class */
 void annotate(lua_State* L, int idx, ApiClass cls, const std::string& name); /* lua_runtime.cpp: a guarded function's */
 std::string api_json(); /* RPC lua {action "api"}: the classes, what is unclassified, the views */
 
 /* ---- lua_view.cpp: the view published at the cut for plugins' ticks ---- */
+void view_apply_writes(); /* the cut, first: every plugin's writes queued in the last tick, in order */
 void view_publish();      /* the cut, before the tick's handlers: every plugin's read entries run again */
 void view_tick(bool on);  /* the tick's handlers and game-time timers are running */
 bool view_active();

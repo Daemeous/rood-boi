@@ -53,11 +53,20 @@ its field). A `read` in a tick is served from the plugin's view
 (`lua_view.cpp`): each read a tick made is run again at every cut, before the
 tick's handlers, and the tick gets its results; a read first made in a tick
 runs at once and is in the view from the next cut; one no tick asked for in
-`plugin_view_keep` cuts (60) is let go. A tick that changes something (a
-`write` or `game` function) reads at once for the rest of that tick, so it sees
-its own change; another plugin's change in the same tick is seen at the next
-cut. Everything else (handlers of other events, draws, menu actions, evals)
-reads at once, as before.
+`plugin_view_keep` cuts (60) is let go. A `write` in a tick is queued (with a
+copy of its arguments) and returns `true`; the queue is applied at the next
+cut, before that cut's view, in the order the plugin made it, so a tick's write
+changes the game a field later than it did. A refusal (a value out of range, an
+owner's lock) is the plugin's fault at that cut, logged as `rood.x (queued in a
+tick)`. Read-your-writes: a read that a pending write changes (each write names
+them: `settings.set` every read, `follow_camera.eye` `follow_camera.*`,
+`camera.*`, `post.*`, `ui.*`, `input.*`, `game.pause` `game.paused`,
+`data.patch` `data.*`; `effects.*` none) or a `game` function first applies the
+plugin's queue so far, and it and the rest of that tick read at once; so does a
+change or such a read made outside a tick before the cut (a frame handler, an
+event). Another plugin's change in the same tick is seen at the next cut.
+Everything else (handlers of other events, draws, menu actions, evals) reads
+and writes at once, as before.
 
 ## Plugins
 

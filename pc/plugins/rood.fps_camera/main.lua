@@ -81,6 +81,9 @@ rood.on("input.action", function(e)
   update()
 end)
 rood.on("tick", update)
+-- A change of its settings (Options, Always, the dev tools) reaches the view at once, from the settings' poll on the
+-- game's thread: what the tick writes lands at the next cut (pc/docs/Extensions.md "Where Lua runs").
+for _, id in pairs(SET) do rood.settings.on_change(id, update) end
 update()
 
 return M

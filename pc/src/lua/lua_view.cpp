@@ -8,9 +8,13 @@
 // the next cut. Its results are the read's own (the same read-only table a second call would give in this vsync); a
 // plain table is served as a copy, as each call of the read gives a new one.
 //
-// Read-your-writes (section 4): a plugin that changes something in its tick (a write or a game function) reads at once
-// for the rest of that tick, so it sees its own change. Other plugins' changes made in the same tick are not seen
-// until the next cut: a tick reads the cut's view.
+// Writes (step 2): a write made in a tick is queued (the function and a copy of its arguments, in the plugin's registry)
+// and returns true; the queue is applied at the next cut, before the view is published, in the order the plugin made
+// it (view_apply_writes): the cut that, with ticks on the plugin thread, follows the field the tick ran beside. A
+// refusal is the plugin's fault then. Read-your-writes (section 4): a read that a pending write changes (the table's
+// shadows) or a game function first applies the plugin's queue so far, then runs at once, and so does every read after
+// it in that tick. Other plugins' changes made in the same tick are not seen until the next cut: a tick reads the
+// cut's view.
 //
 // Arguments are the key: nil, booleans, numbers, strings, the API's read-only tables by identity and plain tables by
 // their contents (at most 4 deep, 256 values); a read with any other argument (a function, userdata) is not kept.
@@ -24,6 +28,8 @@ namespace {
 bool in_tick;
 unsigned long long cut; /* cuts published */
 char view_key;          /* the registry's view table: key string -> {fn, args, results, used, key} */
+char queue_key;         /* the registry's queue: {{fn, name, args}, ...} in the order made */
+bool applying;          /* a queued write runs: as itself (in a tick too, for an early apply) */
 
 bool locked(lua_State* L, int idx)
 {
@@ -129,16 +135,17 @@ void push_result(lua_State* L, int idx, int depth)
     }
 }
 
-/* The plugin's view table on top (made when absent). */
-void push_view(lua_State* L)
+/* A registry table of the plugin's on top (made when absent): its view, its queue. */
+void push_table(lua_State* L, const char* key)
 {
-    if (lua_rawgetp(L, LUA_REGISTRYINDEX, &view_key) == LUA_TTABLE)
+    if (lua_rawgetp(L, LUA_REGISTRYINDEX, key) == LUA_TTABLE)
         return;
     lua_pop(L, 1);
     lua_newtable(L);
     lua_pushvalue(L, -1);
-    lua_rawsetp(L, LUA_REGISTRYINDEX, &view_key);
+    lua_rawsetp(L, LUA_REGISTRYINDEX, key);
 }
+void push_view(lua_State* L) { push_table(L, &view_key); }
 
 /* {n = count, ...} of the `count` values at [first, first + count) on top. */
 void pack(lua_State* L, int first, int count)
@@ -226,7 +233,109 @@ void publish(lua_State* L, Plugin* p)
     }
     v.entries = entries;
 }
+/* A write in a tick: queued with a copy of its arguments (a plain table as it is now). */
+int queue_write(lua_State* L, Plugin* p, const char* name)
+{
+    int nargs = lua_gettop(L);
+    luaL_checkstack(L, nargs + 8, "queue");
+    lua_newtable(L);
+    int entry = lua_gettop(L);
+    lua_Debug ar;
+    if (lua_getstack(L, 0, &ar) && lua_getinfo(L, "f", &ar))
+        lua_setfield(L, entry, "fn");
+    lua_pushstring(L, name);
+    lua_setfield(L, entry, "name");
+    lua_createtable(L, nargs, 1);
+    for (int k = 1; k <= nargs; k++) {
+        push_result(L, k, 0);
+        lua_rawseti(L, -2, k);
+    }
+    lua_pushinteger(L, nargs);
+    lua_setfield(L, -2, "n");
+    lua_setfield(L, entry, "args");
+    push_table(L, &queue_key);
+    lua_pushvalue(L, entry);
+    lua_rawseti(L, -2, (lua_Integer)lua_rawlen(L, -2) + 1);
+    lua_settop(L, nargs);
+    ViewStats& v = p->view;
+    ++v.pending;
+    ++v.queued;
+    v.shadows.push_back(api_shadows(name));
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* The plugin's queue applied in order (in its state, on the game's thread); a refusal is its fault. */
+void apply_queue(lua_State* L, Plugin* p, bool early)
+{
+    ViewStats& v = p->view;
+    v.pending = 0;
+    v.shadows.clear();
+    if (lua_rawgetp(L, LUA_REGISTRYINDEX, &queue_key) != LUA_TTABLE) {
+        lua_pop(L, 1);
+        return;
+    }
+    int queue = lua_gettop(L);
+    lua_pushnil(L);
+    lua_rawsetp(L, LUA_REGISTRYINDEX, &queue_key); /* a write that queues (none should) starts a new one */
+    lua_Integer n = (lua_Integer)lua_rawlen(L, queue);
+    for (lua_Integer k = 1; k <= n && !p->budget.killed; k++) {
+        lua_rawgeti(L, queue, k);
+        int entry = lua_gettop(L);
+        lua_getfield(L, entry, "name");
+        std::string name = lua_tostring(L, -1) ? lua_tostring(L, -1) : "?";
+        lua_pop(L, 1);
+        lua_getfield(L, entry, "fn");
+        lua_getfield(L, entry, "args");
+        int count = unpack(L, -1);
+        lua_remove(L, entry + 2);
+        applying = true;
+        int status = lua_pcall(L, count, 0, 0);
+        applying = false;
+        if (status == LUA_OK) {
+            ++v.applied;
+            if (early)
+                ++v.early;
+        } else {
+            ++v.refused;
+            const char* text = lua_tostring(L, -1);
+            fault(p, (name + " (queued in a tick)").c_str(), text ? text : "(error without a message)", false, true);
+        }
+        lua_settop(L, queue);
+    }
+    lua_pop(L, 1);
+}
+
+bool shadowed(const ViewStats& v, const char* name)
+{
+    for (const std::string& prefixes : v.shadows) {
+        size_t at = 0;
+        while (at < prefixes.size()) {
+            size_t end = prefixes.find(' ', at);
+            std::string prefix = prefixes.substr(at, end == std::string::npos ? std::string::npos : end - at);
+            if (prefix == "*" || (!prefix.empty() && std::strncmp(name, prefix.c_str(), prefix.size()) == 0))
+                return true;
+            at = end == std::string::npos ? prefixes.size() : end + 1;
+        }
+    }
+    return false;
+}
 } // namespace
+
+void view_apply_writes()
+{
+    for (auto& up : all()) {
+        Plugin* p = up.get();
+        if (!p->view.pending)
+            continue;
+        if (!p->L || p->state != PLUGIN_LOADED) {
+            p->view.pending = 0;
+            p->view.shadows.clear();
+            continue;
+        }
+        run(p, "queued writes", BUDGET_VIEW, [p](lua_State* L) { apply_queue(L, p, false); });
+    }
+}
 
 void view_publish()
 {
@@ -249,15 +358,27 @@ int view_call(lua_State* L, lua_CFunction f, int cls)
 {
     Plugin* p = plugin_of(L);
     ViewStats& v = p->view;
-    if (cls != API_READ) {
-        v.stale = true; /* its own change: what it reads after this in the tick is read at once */
+    if (applying)
+        return f(L);
+    const char* name = lua_tostring(L, lua_upvalueindex(3));
+    if (!in_tick) { /* outside a tick, its last tick's writes pending: they go first before a change or a read of one */
+        if (v.pending && (cls != API_READ || !name || shadowed(v, name)))
+            apply_queue(L, p, true);
         return f(L);
     }
+    if (cls == API_WRITE && name)
+        return queue_write(L, p, name);
+    if (cls != API_READ || (v.pending && (!name || shadowed(v, name)))) {
+        if (v.pending)
+            apply_queue(L, p, true); /* its writes so far first, in order: it sees them */
+        v.stale = true;              /* what it reads after this in the tick is read at once */
+    }
+    if (cls != API_READ)
+        return f(L);
     if (v.stale) {
         ++v.live;
         return f(L);
     }
-    const char* name = lua_tostring(L, lua_upvalueindex(3));
     int nargs = lua_gettop(L);
     std::string key;
     if (!name || !lua_checkstack(L, nargs + 8) || !call_key(L, name, 1, nargs, &key)) {
@@ -327,13 +448,15 @@ std::string view_json()
     char ms[32];
     for (auto& up : all()) {
         const ViewStats& v = up->view;
-        if (!v.hits && !v.misses && !v.live && !v.uncached && !v.entries)
+        if (!v.hits && !v.misses && !v.live && !v.uncached && !v.entries && !v.queued)
             continue;
         std::snprintf(ms, sizeof ms, "%.3f", v.publish_ms);
         out += std::string(first ? "" : ",") + "\"" + up->id() + "\":{\"entries\":" + std::to_string(v.entries)
             + ",\"hits\":" + std::to_string(v.hits) + ",\"misses\":" + std::to_string(v.misses) + ",\"live\":"
             + std::to_string(v.live) + ",\"uncached\":" + std::to_string(v.uncached) + ",\"published\":"
-            + std::to_string(v.published) + ",\"dropped\":" + std::to_string(v.dropped) + ",\"publish_ms\":" + ms + "}";
+            + std::to_string(v.published) + ",\"dropped\":" + std::to_string(v.dropped) + ",\"publish_ms\":" + ms
+            + ",\"queued\":" + std::to_string(v.queued) + ",\"applied\":" + std::to_string(v.applied) + ",\"early\":"
+            + std::to_string(v.early) + ",\"refused\":" + std::to_string(v.refused) + "}";
         first = false;
     }
     return out + "}}";
