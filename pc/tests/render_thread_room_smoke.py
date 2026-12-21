@@ -25,6 +25,18 @@ def location(game):
     return state.get("zone"), state.get("room")
 
 
+def in_field(game, room, limit=900):
+    """Run until the player has the field in `room`: the room's transition over and BATTLE's
+    field mode (vs_battle_execMode 1), where Triangle opens the menu. The room id changes
+    when the room loads, before its fade-in: a menu press then is not taken."""
+    for _ in range(0, limit, 10):
+        if (location(game) == room and game.value("vs_battle_screenTransitionStep") == 0
+                and game.value("vs_battle_execMode") == 1):
+            return True
+        game.run(10)
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--card", type=pathlib.Path, required=True)
@@ -58,8 +70,7 @@ def main():
         game.press("start", vsyncs=4, settle=90)
         for _ in range(2):  # Continue, the newest save (the list comes straight up)
             game.press("circle", vsyncs=3, settle=90)
-        game.run(400)
-        require(location(game) == (9, 17), f"Continue entered the save room ({location(game)})")
+        require(in_field(game, (9, 17)), f"Continue entered the save room, the field the player's ({location(game)})")
         menu = menu7_driver(game, "async room load", out)
         menu.open_data()
         menu.chooser(0)
@@ -81,13 +92,12 @@ def main():
             game.run(20)
             if location(game) == (9, 16) and game.call("room_goto", action="status")["phase"] in (0, 4):
                 break
-        require(location(game) == (9, 16), f"door entered 9:16 ({location(game)})")
+        require(in_field(game, (9, 16)), f"door entered 9:16, the field the player's ({location(game)})")
         menu.open_data()
         menu.chooser(1)
         menu.file_rows(0)  # the load list starts with the newest save
         menu.press("circle", settle=4)
-        game.run(600)
-        require(location(game) == (9, 17), f"Load returned to the saved room ({location(game)})")
+        require(in_field(game, (9, 17)), f"Load returned to the saved room, the field the player's ({location(game)})")
         require(not game.call("render_thread")["direct"], "no direct renderer hooks during the route")
     finally:
         game.close()
