@@ -1,6 +1,8 @@
 #ifndef ROOD_HUD_UI_DAMAGE_H
 #define ROOD_HUD_UI_DAMAGE_H
 
+#include "../classic/typeset.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -161,6 +163,21 @@ typedef struct {
     pc_ui_cell cell[PC_UI_ART_CELLS];
 } pc_ui_screen_art;
 
+/* Picture pieces of words set as one line of text (gpu_hw.c ui_label_line, ui_text.h pc_ui_text_label_line): a combat label over an actor,
+ * the equipment stat-change label, the battle-mode word. Its text, each measured piece's place from the line's left (game pixels) and its
+ * texels (x, u, v, w), their rows `h`, the line's left and its pieces' top in the view (x, y: the slide, the view's compression `k` about
+ * its anchor and the shift applied), and the cells the line replaces (the first `cells`: a combat label's lowered-stat arrow comes after
+ * them). `span` (x0 < x1, from the line's left): the whole line's width when pieces past the measured ones are part of it (the stat
+ * change's sign and digits); else the measured pieces'. `first`: the cell of its first piece, whose page, CLUT and colour the text takes
+ * (a HUD record's is found by its texels when drawn). count 0: none. */
+typedef struct {
+    char text[32];
+    int count, cells, h, first;
+    int piece[4][4];
+    float span[2];
+    float x, y, k, origin; /* (origin: the view's anchor, view pixels) */
+} pc_ui_word_line;
+
 /* A battle HUD element or targeting marker as the cells its tick's draw made (T2 slices 2 and 5: the ability icons, the status carousel and
  * its count, an actor's emote, the area target's marker, a target row's plate), with what moves between two game frames as published state:
  * each cell's place at the game frame before, less its place now (`lift`, game pixels: the ability icons' slide, the carousel's offset, the
@@ -169,7 +186,7 @@ typedef struct {
  * u) moving under the cut; whole texel columns are shown, as the game's own clip shows them. `item`: the cell's item in the tick's range,
  * which the draw walk puts in the order the game draws them (draw_items.c). Drawn at each image at its submission position; at a game frame
  * it is the tick's own cells. Records keyed by kind and `key` (the element: an ability group, an actor, a row). */
-enum { PC_UI_HUD_CELLS = 40 };
+enum { PC_UI_HUD_CELLS = 40, PC_UI_HUD_STATUS_STYLE = 4 /* ui_text.h PC_UI_TEXT_STATUS */ };
 typedef struct {
     int key, anchor, count, ramp;
     int pin; /* its textured cells read the CLUTs as they were when the record came (a draw at once: the game uploads a CLUT around it) */
@@ -181,6 +198,10 @@ typedef struct {
     unsigned before[PC_UI_HUD_CELLS][4]; /* the cell's colours at the game frame before (pc_ui_cell_colours), drawn on the line to now's with `ramp` */
     unsigned char item[PC_UI_HUD_CELLS];
     unsigned char word[PC_UI_HUD_CELLS]; /* a glyph of a word of the raw printer's small capitals (its run: 1..), which the typography sets as one (gpu_hw.c ui_word) */
+    int style;            /* PC_UI_HUD_STATUS_STYLE: its words are set in the status style (the battle's timing words, the chain count); 0: the info style */
+    int rest_dx;          /* a status word's place at rest less its place now (its slide in or out): it is laid out at rest, kept on the screen there */
+    pc_text_typeset typeset; /* a status word's typography as a classic draw decided it (pc/src/classic/typeset.h; set 0: ui_text's defaults) */
+    pc_ui_word_line line; /* picture pieces set as text (the equipment stat change, the battle-mode word); count 0: none */
     pc_ui_cell cell[PC_UI_HUD_CELLS];
 } pc_ui_hud;
 
@@ -200,7 +221,8 @@ typedef struct {
  * screen's category icons and its STATUS button, the classic menus' windows). */
 static inline int pc_ui_record_hud(int kind)
 {
-    return kind == 10 /* PC_HUD_STATUS_ICONS */ || kind == 12 /* PC_HUD_ABILITY_ICONS */ || kind == 15 /* PC_HUD_EMOTE */
+    return kind == 1 /* PC_HUD_STATUS */ || kind == 2 /* PC_HUD_CHAIN */ || kind == 3 /* PC_HUD_BUFF */ || kind == 11 /* PC_HUD_BATTLE_MODE */
+        || kind == 10 /* PC_HUD_STATUS_ICONS */ || kind == 12 /* PC_HUD_ABILITY_ICONS */ || kind == 15 /* PC_HUD_EMOTE */
         || kind == 20 /* PC_HUD_TARGET_ROW */ || kind == 22 /* PC_HUD_TARGET_MARKER */
         || kind == 29 /* PC_HUD_ITEMS_CATEGORY */ || kind == 30 /* PC_HUD_ITEMS_STATUS_BUTTON */
         || kind == 31 /* PC_HUD_EQUIP_STATS */ || kind == 32 /* PC_HUD_DP_PP_BARS */ || kind == 34 /* PC_HUD_STAT_PAGE */
@@ -261,8 +283,9 @@ int pc_ui_gauge_cells(const pc_ui_gauges* before, const pc_ui_gauges* now, float
     pc_ui_cell cells[PC_UI_GAUGE_CELLS], pc_ui_gauge_word* word);
 
 int pc_ui_actor_word_ready(void);
+/* line: NULL, or the combat label's words (pc_ui_word_line). */
 int pc_ui_actor_word_cells(const pc_ui_actor_word* word, float age, int narrowing,
-    const float shift[2], pc_ui_cell cells[PC_UI_WORD_CELLS]);
+    const float shift[2], pc_ui_cell cells[PC_UI_WORD_CELLS], pc_ui_word_line* line);
 
 int pc_ui_damage_ready(void);
 /* age is the image's age; shift is in already projected view pixels. */

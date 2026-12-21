@@ -1665,6 +1665,28 @@ middle: the popup's pieces follow one another in the ordering table, so
 where its first piece is drawn the rest give its extent (`boot_gpu_polygons.inc`,
 `pc_ui_text_popup_place`).
 
+**Words over an actor.** The combat labels (`vs_battle_drawActorStatusLabel`:
+Poison, ATTACK 50%, STR-down, +Air, Resist Water, ...: pictures of words, one
+or two pieces of a 4-bit page side by side) and `MISS` are present records
+(`pc_ui_actor_word_cells`): drawn at the display's rate where the game's label
+point over the actor is, with the game's slide, fade and light. With
+`ui_text font` a label's words (the look's `words`, one per piece, in
+`pc/assets/ui/classic_actor_word.json`) are set as one line of the labels
+style (`pc_ui_text_label_line`: the font's advances, kerning and word space at
+the original lettering's cap height and baseline, centred on its ink, in its
+outline and lettering colours through the CLUT the game draws with), and
+`MISS` as one word of the small capitals, squashed as its letters are, both
+at the UI text scale; `ui_text original` draws the game's pictures. The
+battle's other words are HUD records too (`hud_bridge.c` `publish_hud_text`):
+the timing words and chain count (TOO FAST!, COOL!, 3 CHAINS: set as words of
+the status style from the record's glyphs), the equipment stat change (BODY
+FIRE +3: its slot and stat pictures measured, its sign and digits set on the
+same line) and the battle-mode word, each slide, rise and pulse drawn at the
+display's rate. RPC
+`ui_text` reports `label_line_glyphs` and `label_lines` (text, glyphs, ink
+laid out and the original's, where it was last drawn in game pixels;
+`pc/tests/status_labels_smoke.py`).
+
 **At the window's resolution (`ui_text_overlay auto`).** Drawn into the
 picture, text is as fine as the internal resolution, and a window larger than
 that scales the picture up again (4x internal in a window six times the
@@ -2625,7 +2647,7 @@ redraws at about 60 Hz, and after each request):
 | `ui_upscale` | `verify`, `reset`, `redraw` (path), `mask` (path), `poke` (`[x, y, w, h, value]`), `regions` (N) | the 2D magnification cache: backend, factor, hits/misses, CPU ms per frame, display area; `verify` checks the atlas against the CPU MMPX (`mismatches`, `foreign`: texels not in their source); `redraw` draws the newest frame again as recorded with the current options and dumps the scaled target (compare options on the same frame), `mask` writes where magnified 2D was drawn since the last mask (1024 x 512 PGM), `poke` rewrites a VRAM rectangle as LoadImage would, `regions` lists the cached regions drawn lately (tests) |
 | `button_prompts` | `button_prompts` (mode), `device` (`playstation`/`xbox`/`nintendo`/`keyboard`, as a device used last would set it) with `variant` (3/4/5 PlayStation, 360 Xbox), `bind` (`{"bind_key_circle": "c", "bind_pad_circle": "south"}`), `icon` (a button name) with `size`, `clear_shown`, `style`, `scale`, `dpad` (`cross`/`dim`/`lit`), `cross_actions` (0-15: the shortcut cross's usable arms, bits up, left, right, down, whatever the game reports; -1 the game's), `mask` | the mode, the family drawn, the device, `generation`, the glyph each PS1 button shows, the bindings, `shown` (the icon each prompt on screen was drawn with since `clear_shown`, `text` and `sprite`, the shortcut cross's `dpad` and its lit `dpad_arms`), `style`, `scale`, `dpad_mode`, `cross_actions`, regions drawn from icons (`regions`) and fallen back (`failed`); `icon` adds the native menus' image (`pc_prompt_glyph`: size, uv) |
 | `ui_bubbles` | `path` (N) | vector talk bubbles: frames reported, verified, fallen back (`mismatched`), drawn; line segments the hardware path drew (`lines_drawn`); native pixels per output pixel; the recent bubbles (shape, flip, tail, outline bounds drawn and the game's whole-pixel points, thickness); `path`: bubble N's outline points |
-| `ui_text` | `ui_text` (`original`/`font`), `layout` (`line`/`glyph`), `bubble_align` (`centre`/`left`), `lines` (path: the newest frame's laid-out lines as JSON), `style` with `font`, `stretch`, `slant`, `embolden`, `aspect`; `render` ([tpage, clut, u0, v0, u1, v1]) with `factor`, `path`; `scale` (the UI text scale, tests); `forget_signs` | the text fonts: option, each style (font, placement, `loaded`), fonts loaded, glyph fields made, glyph regions drawn from fonts (`regions`, of them `labels`) and fallen back (`failed`), the labels drawn (`labels_drawn`), signs and battle popups drawn from fonts (`signs_drawn`, `popups_drawn`, `popup_glyphs`), the newest frame's popup digits (`popups`: digit, x, y) and `scale`; a `style` with values changes it as the `ui_text_<style>_*` settings do; `render` draws that region from the font into `path` (little-endian PS1 colours) and adds its size |
+| `ui_text` | `ui_text` (`original`/`font`), `layout` (`line`/`glyph`), `bubble_align` (`centre`/`left`), `lines` (path: the newest frame's laid-out lines as JSON), `style` with `font`, `stretch`, `slant`, `embolden`, `aspect`; `render` ([tpage, clut, u0, v0, u1, v1]) with `factor`, `path`; `scale` (the UI text scale, tests); `forget_signs` | the text fonts: option, each style (font, placement, `loaded`), fonts loaded, glyph fields made, glyph regions drawn from fonts (`regions`, of them `labels`) and fallen back (`failed`), the labels drawn (`labels_drawn`), the words over actors and the battle's pictures of words set as lines (`label_line_glyphs`, `label_lines`), the status words set (`status`: from their HUD records first, then the game's packets; `status_glyphs`), signs and battle popups drawn from fonts (`signs_drawn`, `popups_drawn`, `popup_glyphs`), the newest frame's popup digits (`popups`: digit, x, y) and `scale`; a `style` with values changes it as the `ui_text_<style>_*` settings do; `render` draws that region from the font into `path` (little-endian PS1 colours) and adds its size |
 | `redraw` | | the newest frame drawn again as recorded with the current options (MSAA, ...) and presented until the game draws another: pause first, then compare options on one frame (`aa_smoke.py`) |
 | `settings` | `action` (`save`, `load`), `apply` (a settings line or a list of them, applied now, not saved), `get` (a key) | the `ROOD_SETTINGS` file (a loaded preset applies at once); `line`: the key's line as a save would write it (null: none) |
 | `sfx` | `reset` | the sounds played through `vs_main_playSfxDefault` since the last reset (a `ROOD_PC` count in `main.c`): bank 0x7E's `change`, `select`, `leave`, `invalid`, every id of it (`menu`), the other banks' total (`other`) |

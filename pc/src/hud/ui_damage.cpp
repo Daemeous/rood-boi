@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <utility>
 
 namespace {
@@ -163,8 +164,10 @@ extern "C" int pc_ui_actor_word_ready(void)
 }
 
 extern "C" int pc_ui_actor_word_cells(const pc_ui_actor_word* word, float age, int narrowing,
-    const float shift[2], pc_ui_cell cells[PC_UI_WORD_CELLS])
+    const float shift[2], pc_ui_cell cells[PC_UI_WORD_CELLS], pc_ui_word_line* line)
 {
+    if (line)
+        *line = {};
     const Json* look = word_look();
     if (!look)
         return 0;
@@ -240,13 +243,46 @@ extern "C" int pc_ui_actor_word_cells(const pc_ui_actor_word* word, float age, i
     }
     const auto& sprite = field(*look, a.step == 4 ? "held" : "fading");
     const int h = number(*look, "h");
-    float right = x - width / 2 + width;
+    const float left = x - width / 2;
+    float right = left + width;
     for (size_t i = label.size() - 1; i > 0; --i) {
         const auto& piece = pieces[static_cast<size_t>(label[i].number)].items;
         const int w = piece[2].number;
         right -= w;
         emit(right, y - number(*look, "half"), w, h, piece[0].number, piece[1].number, h,
             sprite, bgr, field(*look, "alpha").number < 1);
+    }
+    // The words the pieces show (the look's "words", one per piece: a space kept where the game leaves a gap between two).
+    const auto& words = field(*look, "words").items;
+    if (line && label.size() - 1 <= 2) {
+        char text[sizeof line->text];
+        size_t length = 0;
+        int at = 0;
+        for (size_t i = 1; i < label.size(); ++i) {
+            const size_t index = static_cast<size_t>(label[i].number);
+            const auto& piece = pieces[index].items;
+            static const std::string none;
+            const std::string& word = index < words.size() ? words[index].string : none;
+            if (length + word.size() >= sizeof text)
+                return count;
+            std::copy(word.begin(), word.end(), text + length);
+            length += word.size();
+            line->piece[i - 1][0] = at, line->piece[i - 1][1] = piece[0].number;
+            line->piece[i - 1][2] = piece[1].number, line->piece[i - 1][3] = piece[2].number;
+            at += piece[2].number;
+        }
+        while (length && text[length - 1] == ' ')
+            --length;
+        if (length) {
+            std::copy(text, text + length, line->text);
+            line->text[length] = 0;
+            line->count = static_cast<int>(label.size() - 1);
+            line->cells = count;
+            line->h = h;
+            line->k = k, line->origin = origin;
+            line->x = origin + (left - origin) * k + shift[0];
+            line->y = y - number(*look, "half") + shift[1];
+        }
     }
     const auto& arrow = field(*look, "arrow");
     const int from = number(arrow, "from");

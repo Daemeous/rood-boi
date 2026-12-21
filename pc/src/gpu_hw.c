@@ -8834,16 +8834,18 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
 /* A word of the raw printer's small capitals as the typography sets the game's own (status_rect): `tick` its glyphs where the game frame put them
  * (draw pixels, left to right: the word is found by them), `drawn` the same cells where the image draws them (moved and compressed), each drawn as
  * itself for the layout off (TEXT_TAG_GLYPH), then its glyph's image moved as the cells are; 0 when the word is not set (the cells are drawn plain). */
-static int ui_word(const pc_ui_cell* tick, const pc_ui_cell* drawn, int count, float lift_x, float lift_y, float origin, float k)
+/* (style, typeset: the status words' (pc_ui_hud); rest_dx: the word laid out where it rests, drawn where its glyphs are) */
+static int ui_word(const pc_ui_cell* tick, const pc_ui_cell* drawn, int count, float lift_x, float lift_y, float origin, float k, int style,
+    const pc_text_typeset* typeset, int rest_dx)
 {
     pc_ui_text_word_glyph glyphs[PC_UI_HUD_CELLS];
     pc_ui_text_quad quads[PC_UI_HUD_CELLS];
     if (count <= 0 || count > PC_UI_HUD_CELLS || !pc_ui_text_layout_on(pc_hw_scale))
         return 0;
     for (int i = 0; i < count; ++i)
-        glyphs[i] = (pc_ui_text_word_glyph){ .x = (int)tick[i].x, .y = (int)tick[i].y, .u = tick[i].u, .v = tick[i].v, .w = (int)tick[i].w,
+        glyphs[i] = (pc_ui_text_word_glyph){ .x = (int)tick[i].x + rest_dx, .y = (int)tick[i].y, .u = tick[i].u, .v = tick[i].v, .w = (int)tick[i].w,
             .clut = tick[i].clut };
-    if (!pc_ui_text_word_cells(renderer_view(), glyphs, count, tick[0].tpage, quads))
+    if (!pc_ui_text_word_cells_style(renderer_view(), style, typeset, glyphs, count, tick[0].tpage, quads))
         return 0;
     for (int i = 0; i < count; ++i) {
         const pc_ui_cell* c = &tick[i];
@@ -8929,6 +8931,8 @@ static void hud_ui_cell(const pc_ui_cell* cell, const hud_cell_palette* palette)
     tex_restore();
 }
 
+static int ui_label_line(const pc_ui_cell* cells, const pc_ui_word_line* line);
+_Static_assert(PC_UI_HUD_STATUS_STYLE == PC_UI_TEXT_STATUS, "ui_damage.h names the status style by number");
 static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes, float time, int narrowing)
 {
     const float scale = pc_view_k(narrowing), origin = ui_anchor_origin(h->anchor), rest = time < 1 ? 1 - time : 0;
@@ -8937,6 +8941,25 @@ static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes,
     static pc_ui_text_quad quads[PC_UI_HUD_CELLS];
     int glyphs = 0;
     float text_x = 0, text_y = 0;
+    if (h->line.count > 0 && h->line.cells <= h->count) { /* (pictures of words set as a line of text, in place of their cells) */
+        pc_ui_cell drawn[PC_UI_HUD_CELLS];
+        int shown = 1;
+        for (int i = 0; i < h->line.cells && shown; ++i)
+            shown = hud_cell_at(h, i, time, rest, scale, origin, &drawn[i]);
+        pc_ui_word_line line = h->line;
+        line.first = -1; /* (its first piece's cell, by its texels: the record holds the cells in the order the game draws them) */
+        for (int i = 0; i < h->line.cells && line.first < 0; ++i)
+            if (!h->cell[i].untextured && h->cell[i].u == line.piece[0][1] && h->cell[i].v == line.piece[0][2]
+                && h->cell[i].tex_w == line.piece[0][3])
+                line.first = i;
+        shown = shown && line.first >= 0;
+        if (shown) {
+            const pc_ui_cell* first = &drawn[line.first];
+            line.x = first->x - line.piece[0][0] * scale, line.y = first->y, line.k = scale, line.origin = origin;
+        }
+        if (shown && ui_label_line(drawn, &line))
+            memset(done, 1, (size_t)h->line.cells);
+    }
     for (int i = 0; i < h->count; ++i) {
         pc_ui_cell cell;
         if (done[i])
@@ -8971,7 +8994,9 @@ static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes,
                     tick[at] = tick[at - 1], drawn[at] = drawn[at - 1], --at;
                 tick[at] = h->cell[j], drawn[at] = cell;
             }
-            if (!ui_word(tick, drawn, n, h->lift[i][0] * rest, h->lift[i][1] * rest, origin, scale))
+            if (!ui_word(tick, drawn, n, h->lift[i][0] * rest, h->lift[i][1] * rest, origin, scale,
+                    h->style == PC_UI_HUD_STATUS_STYLE ? PC_UI_TEXT_STATUS : PC_UI_TEXT_INFO, h->typeset.set ? &h->typeset : NULL,
+                    h->rest_dx))
                 for (int k = 0; k < n; ++k) {
                     primitive_opacity = drawn[k].opacity ? drawn[k].opacity : 256;
                     ui_cell(&drawn[k]);
@@ -9506,6 +9531,116 @@ static void scale_popup_cells(pc_ui_cell* cells, int count, int digits)
     }
 }
 
+/* Pictures of words as one line of text with ui_text font (pc_ui_word_line: a combat label over an actor, from its record's cells,
+ * pc_ui_actor_word_cells; the equipment stat change and the battle-mode word, from their HUD records' cells at the image's moment): the
+ * labels style (ui_text.h pc_ui_text_label_line), placed as its pieces are (the slide, the view's compression, the shift between the ticks'
+ * places), at the UI text scale about the line's middle, coloured as its first cell through its CLUT and colour (the fade, the light,
+ * a pulse), in place of its pieces. 0 when it is not set (its pieces are drawn). */
+static int ui_label_line(const pc_ui_cell* cells, const pc_ui_word_line* line)
+{
+    pc_ui_text_quad quads[24];
+    int slot = -1;
+    if (line->count <= 0 || line->cells <= 0 || !pc_ui_text_layout_on(pc_hw_scale))
+        return 0;
+    const pc_ui_cell* c = &cells[line->first];
+    const int n = pc_ui_text_label_line(renderer_view(), line->text, c->tpage, c->clut, line->count,
+        (const int (*)[4])line->piece, line->h, line->span, quads, 24, &slot);
+    if (n <= 0)
+        return 0;
+    float middle = 0;
+    if (line->span[1] > line->span[0])
+        middle = (line->span[0] + line->span[1]) * 0.5f;
+    else
+        for (int i = 0; i < line->count; ++i)
+            middle += line->piece[i][3] * 0.5f;
+    const float k = line->k, scale = PC_UI_DRAW_SETTING(text_scale, pc_ui_text_scale());
+    const float ax = line->x + middle * k, ay = line->y + line->h * 0.5f;
+    primitive_opacity = c->opacity ? c->opacity : 256;
+    float box[4] = { 1e9f, 1e9f, -1e9f, -1e9f };
+    for (int i = 0; i < n; ++i) {
+        const pc_ui_text_quad* q = &quads[i];
+        const float x0 = ax + (line->x + q->x * k - ax) * scale, y0 = ay + (line->y + q->y - ay) * scale;
+        const float x1 = x0 + q->w * q->k * k * scale, y1 = y0 + q->h * q->k * scale;
+        box[0] = fminf(box[0], x0), box[1] = fminf(box[1], y0), box[2] = fmaxf(box[2], x1), box[3] = fmaxf(box[3], y1);
+        if (pc_ui_upscale_lookup_image(q->image, pc_hw_scale, text_offset) <= 0)
+            continue; /* (the atlas is full: the present pass does not reset it, as text_emit's) */
+        text_piece p;
+        memset(&p, 0, sizeof p);
+        p.info = (pc_ui_text_piece_info){ shown_rect[0] + c->x, shown_rect[1] + c->y, 1.0f, c->u, c->v, (int)c->h, c->tpage, c->clut,
+            { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] } };
+        p.rgb = c->bgr, p.code = 0x64 | (unsigned)c->raw | (unsigned)c->semi << 1;
+        text_bounds[0] = text_bounds[1] = 0, text_bounds[2] = q->w, text_bounds[3] = q->h;
+        for (int tag = 0; tag < 2; tag++) {
+            triangle_tag = tag ? TEXT_TAG_LINE : TEXT_TAG_CELL;
+            text_quad(shown_rect[0] + x0, shown_rect[1] + y0, shown_rect[0] + x1, shown_rect[1] + y1, 0, 0, q->w, q->h, 1, &p);
+        }
+        triangle_tag = 0;
+    }
+    primitive_opacity = 256;
+    /* (where it was drawn, in game pixels before the view's compression: RPC ui_text label_lines) */
+    pc_ui_text_label_line_placed(slot, line->origin + (box[0] - line->origin) / k, box[1], line->origin + (box[2] - line->origin) / k, box[3]);
+    return 1;
+}
+
+/* MISS over an actor (its record's letters, the info style's small capitals, right to left, squashed about their middle as it comes
+ * and goes) with ui_text font: set as one word of the small capitals (ui_text.h pc_ui_text_word_cells), squashed as its letters are, at
+ * the UI text scale about the word's middle. 0 when the word is not set (its letters are drawn plain). */
+static int ui_miss_word(const pc_ui_cell* cells, int count, const float shift[2])
+{
+    pc_ui_cell drawn[PC_UI_WORD_CELLS];
+    pc_ui_text_word_glyph glyphs[PC_UI_WORD_CELLS];
+    pc_ui_text_quad quads[PC_UI_WORD_CELLS];
+    if (count <= 0 || count > PC_UI_WORD_CELLS || !pc_ui_text_layout_on(pc_hw_scale))
+        return 0;
+    for (int i = 0; i < count; ++i) { /* (left to right: the word is set by its letters' places) */
+        int at = i;
+        while (at > 0 && drawn[at - 1].x > cells[i].x)
+            drawn[at] = drawn[at - 1], --at;
+        drawn[at] = cells[i];
+    }
+    /* The letters' places as the game sets them (the view's compression undone: the cells' widths against their texels), unsquashed. */
+    const float k = drawn[0].tex_w > 0 ? drawn[0].w / (float)drawn[0].tex_w : 1.0f;
+    const float mid = drawn[0].y + drawn[0].h * 0.5f, sy = drawn[0].tex_h > 0 ? drawn[0].h / (float)drawn[0].tex_h : 1.0f;
+    const int base = (int)lroundf((drawn[0].x - shift[0]) / k);
+    for (int i = 0; i < count; ++i)
+        glyphs[i] = (pc_ui_text_word_glyph){ .x = base + (int)lroundf((drawn[i].x - drawn[0].x) / k),
+            .y = (int)lroundf(mid - shift[1] - drawn[i].tex_h * 0.5f), .u = drawn[i].u, .v = drawn[i].v, .w = drawn[i].tex_w,
+            .clut = drawn[i].clut };
+    if (!pc_ui_text_word_cells(renderer_view(), glyphs, count, drawn[0].tpage, quads))
+        return 0;
+    float x0 = drawn[0].x, x1 = drawn[count - 1].x + drawn[count - 1].w;
+    const float scale = PC_UI_DRAW_SETTING(text_scale, pc_ui_text_scale()), ax = (x0 + x1) * 0.5f;
+    for (int i = 0; i < count; ++i) {
+        const pc_ui_cell* c = &drawn[i];
+        primitive_opacity = c->opacity ? c->opacity : 256;
+        triangle_tag = TEXT_TAG_GLYPH;
+        ui_cell(c);
+        triangle_tag = 0;
+        const pc_ui_text_quad* q = &quads[i];
+        if (q->image < 0 || pc_ui_upscale_lookup_image(q->image, pc_hw_scale, text_offset) <= 0)
+            continue;
+        text_piece p;
+        memset(&p, 0, sizeof p);
+        p.info = (pc_ui_text_piece_info){ shown_rect[0] + c->x, shown_rect[1] + c->y, 1.0f, c->u, c->v, (int)c->h, c->tpage, c->clut,
+            { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] } };
+        p.rgb = c->bgr, p.code = 0x64 | (unsigned)c->raw | (unsigned)c->semi << 1;
+        text_bounds[0] = text_bounds[1] = 0, text_bounds[2] = q->w, text_bounds[3] = q->h;
+        /* (the glyph's image from its letter's unsquashed top, squashed about the word's middle with its letters) */
+        const float top = mid - c->tex_h * 0.5f;
+        const float gx = c->x + q->x * k;
+        const float gy0 = mid + (top + q->y - mid) * sy, gy1 = mid + (top + q->y + q->h * q->k - mid) * sy;
+        const float qx0 = ax + (gx - ax) * scale, qx1 = ax + (gx + q->w * q->k * k - ax) * scale;
+        const float qy0 = mid + (gy0 - mid) * scale, qy1 = mid + (gy1 - mid) * scale;
+        for (int tag = 0; tag < 2; tag++) {
+            triangle_tag = tag ? TEXT_TAG_LINE : TEXT_TAG_CELL;
+            text_quad(shown_rect[0] + qx0, shown_rect[1] + qy0, shown_rect[0] + qx1, shown_rect[1] + qy1, 0, 0, q->w, q->h, 1, &p);
+        }
+        triangle_tag = 0;
+    }
+    primitive_opacity = 256;
+    return 1;
+}
+
 static void draw_present_ui(const recording* shown, float time, const ui_glyph_order* glyphs,
     int first, int end, unsigned char used[PC_UI_RECORDS])
 {
@@ -9613,7 +9748,7 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
                         drawn[at] = tick[at] = *c;
                         tick[at].x = roundf(word.origin + (c->x - word.origin) / word.k), tick[at].w = roundf(c->w / word.k);
                     }
-                    if (ui_word(tick, drawn, n, 0, 0, word.origin, word.k)) {
+                    if (ui_word(tick, drawn, n, 0, 0, word.origin, word.k, PC_UI_TEXT_INFO, NULL, 0)) {
                         j += n - 1;
                         continue;
                     }
@@ -9643,11 +9778,17 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
             }
         }
         pc_ui_cell cells[PC_UI_DAMAGE_CELLS];
-        int count = word ? pc_ui_actor_word_cells(&item->word, age, shown->narrowing, shift, cells)
+        pc_ui_word_line line;
+        int count = word ? pc_ui_actor_word_cells(&item->word, age, shown->narrowing, shift, cells, &line)
                          : pc_ui_damage_cells(&item->damage, age, shown->narrowing, shift, cells);
-        if (!word)
+        int from = 0; /* (the cells the typography drew: a combat label's pieces, MISS's letters) */
+        if (word && item->word.miss)
+            from = ui_miss_word(cells, count, shift) ? count : 0;
+        else if (word)
+            from = ui_label_line(cells, &line) ? line.cells : 0;
+        else
             scale_popup_cells(cells, count, count - (item->damage.pool == 2 ? 2 : 0));
-        for (int j = 0; j < count; ++j)
+        for (int j = from; j < count; ++j)
             ui_cell(&cells[j]);
     }
     if (ui_over_fade > 0.0f && !fade_drawn)

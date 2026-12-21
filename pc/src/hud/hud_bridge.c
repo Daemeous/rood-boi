@@ -692,7 +692,7 @@ void pc_menu_row_band(int key, const void* item, int first, int end)
  * The tick's draw (the classic claim's items, or the game's) stays what is drawn at a game frame; the record carries those cells and the
  * state that moves between two game frames, and the present pass draws the element at each image from them (gpu_hw.c draw_hud_cells). */
 extern float pc_ui_glide_max; /* (project_settings.cpp ui_glide_max: the farthest a published place moves in a game frame and is followed) */
-_Static_assert(PC_HUD_DAMAGE == 4 && PC_HUD_GAUGES == 8 && PC_HUD_FIGURE == 9 && PC_HUD_ACTOR_WORD == 13 && PC_HUD_STATUS_ICONS == 10 && PC_HUD_ABILITY_ICONS == 12 && PC_HUD_EMOTE == 15 && PC_HUD_TARGET_ROW == 20
+_Static_assert(PC_HUD_STATUS == 1 && PC_HUD_CHAIN == 2 && PC_HUD_BUFF == 3 && PC_HUD_BATTLE_MODE == 11 && PC_HUD_DAMAGE == 4 && PC_HUD_GAUGES == 8 && PC_HUD_FIGURE == 9 && PC_HUD_ACTOR_WORD == 13 && PC_HUD_STATUS_ICONS == 10 && PC_HUD_ABILITY_ICONS == 12 && PC_HUD_EMOTE == 15 && PC_HUD_TARGET_ROW == 20
         && PC_HUD_TARGET_LINE == PC_UI_LEADER_KIND && PC_HUD_TARGET_MARKER == 22 && PC_HUD_ITEMS_CATEGORY == 29
         && PC_HUD_ITEMS_STATUS_BUTTON == 30 && PC_HUD_EQUIP_STATS == 31 && PC_HUD_DP_PP_BARS == 32 && PC_HUD_STAT_PAGE == 34,
     "ui_damage.h pc_ui_record_hud and pc_ui_record_placed name hud.h's kinds by number");
@@ -922,6 +922,82 @@ static int hud_state(int kind, const void* key, const int* now, int n, int* befo
         memcpy(keep[at].v, now, (size_t)n * sizeof *now);
     }
     return had;
+}
+
+/* The battle's words drawn as text at the display's rate (the timing words and the chain count: the raw printer's small capitals, set as
+ * a word in the status style; the equipment stat change and the battle-mode word: pictures of words set as a line of the labels style,
+ * pc_ui_hud line): the record of the element's cells over items first .. end, always (they are never the game's quads), lifted by
+ * (dx, dy) between the frames (a slide within ui_glide_max; a longer move is a jump), with `ramp` its colours from the frame before's
+ * (the battle-mode word's pulse). `text`: the words of the element's pictures (NULL: none); `kind` says which pieces they are. A status
+ * word's `rest_dx` (its place at rest less its place now: laid out at rest) and `typeset` (a classic draw's, NULL: the defaults). */
+#define BATTLE_MODE_WORDS "BATTLE MODE" /* (vs_battle_drawBattleHud's picture: page 448, 0, 64, 0, 73 x 10) */
+#define STAT_CHANGE_CLUT 14325u /* (vs_battle_drawEquipmentStatChange's words and sign: setClut(848, 223)) */
+static int publish_hud_text(int kind, const void* key, int first, int end, float dx, float dy, int ramp, const char* text, int rest_dx,
+    const pc_text_typeset* typeset)
+{
+    static pc_ui_record ui HUD_HOST;
+    if (!hud_publishing() || first >= end)
+        return 0;
+    memset(&ui, 0, sizeof ui);
+    ui.kind = kind;
+    pc_ui_hud* h = &ui.hud;
+    if (!hud_cells(first, &end, 0, h))
+        return 0;
+    if (dx * dx + dy * dy > pc_ui_glide_max * pc_ui_glide_max)
+        dx = dy = 0;
+    for (int i = 0; i < h->count; ++i)
+        h->lift[i][0] = dx, h->lift[i][1] = dy;
+    h->ramp = hud_ramp(kind, key, h) && ramp;
+    h->style = kind == PC_HUD_STATUS || kind == PC_HUD_CHAIN ? PC_UI_HUD_STATUS_STYLE : 0;
+    h->rest_dx = rest_dx;
+    if (typeset)
+        h->typeset = *typeset;
+    pc_ui_word_line* line = &h->line;
+    const pc_ui_cell* c = h->cell;
+    if (text && *text && strlen(text) < sizeof line->text) {
+        /* The stat change: its slot's and stat's words (one row of pictures, measured), its sign and digits set with them, centred on
+         * all four. The battle-mode word: its one picture. */
+        const int stat_change = kind == PC_HUD_BUFF && h->count >= 4 && c[0].clut == STAT_CHANGE_CLUT && c[1].clut == STAT_CHANGE_CLUT
+            && !c[0].untextured && !c[1].untextured && c[0].h == c[1].h && c[0].y == c[1].y && c[1].x > c[0].x;
+        const int mode_word = kind == PC_HUD_BATTLE_MODE && h->count == 1 && !c[0].untextured && !c[0].quad;
+        if (stat_change || mode_word) {
+            strcpy(line->text, text);
+            line->count = stat_change ? 2 : 1;
+            line->cells = h->count;
+            line->h = (int)c[0].h;
+            float right = c[0].x + c[0].w;
+            for (int i = 0; i < line->count; ++i) {
+                line->piece[i][0] = (int)(c[i].x - c[0].x), line->piece[i][1] = c[i].u, line->piece[i][2] = c[i].v;
+                line->piece[i][3] = c[i].tex_w;
+            }
+            for (int i = 0; i < h->count; ++i)
+                right = c[i].x + c[i].w > right ? c[i].x + c[i].w : right;
+            if (stat_change)
+                line->span[0] = 0, line->span[1] = right - c[0].x;
+        }
+    }
+    return pc_frame_ui_add_ordered(&ui, first, end);
+}
+
+/* A timing word's, chain count's or stat change's place this game frame from the game's (vs_battle_drawAbilityTimingResult: slid left by
+ * 64, 16, 4, 1 over its first four frames and its last four, 42..45; vs_battle_drawChainCount: the first chain's first four, every
+ * count's last four, 87..90; vs_battle_drawEquipmentStatChange: raised by the stat changes after it, scaleY), published as text. */
+static pc_text_typeset status_typeset HUD_HOST; /* (the typeset of the classic draw's status word just emitted: emit_command_packets) */
+static int status_typeset_set HUD_HOST;
+static void publish_battle_word(int kind, const D_800F1BAC_t* p, const char* text)
+{
+    static const int slide[4] = { 64, 16, 4, 1 };
+    const int frame = p->frame;
+    int now[2] = { 0, 0 }, before[2];
+    if (kind == PC_HUD_STATUS)
+        now[0] = frame >= 0 && frame < 4 ? -slide[frame] : frame >= 42 && frame <= 45 ? -slide[45 - frame] : 0;
+    else if (kind == PC_HUD_CHAIN)
+        now[0] = frame >= 0 && frame < 4 && p->value == 1 ? -slide[frame] : frame >= 87 && frame <= 90 ? -slide[90 - frame] : 0;
+    else
+        now[1] = -p->scaleY;
+    const int had = hud_state(kind, p, now, 2, before);
+    publish_hud_text(kind, p, shown_first, shown_end, had ? (float)(before[0] - now[0]) : 0, had ? (float)(before[1] - now[1]) : 0, 0,
+        kind == PC_HUD_BUFF ? text : NULL, -now[0], status_typeset_set ? &status_typeset : NULL);
 }
 
 /* A window of the classic menus (a panel the game slides as one: the status view's stat page, its equipment's stats, the DP and PP gauges) over
@@ -2261,7 +2337,13 @@ void pc_hud_battle_mode(void* record, void* first, void* end)
     f.battle_pulse = notice->pulse;
     f.slide = notice->slide;
     f.anchor = PC_HUD_ANCHOR_RIGHT;
-    classic_finish(PC_HUD_BATTLE_MODE, &f, first, end, slots, 1, 2);
+    if (classic_finish(PC_HUD_BATTLE_MODE, &f, first, end, slots, 1, 2) == 1)
+        return;
+    /* As text at the display's rate: lowered three pixels a step as it comes in (0xEC, step * 3 - 4), raised with the HUD's slide, its
+     * pulse a colour ramp. */
+    int now = notice->step * 3 - 4 - (notice->slide >> 16), before;
+    const int had = hud_state(PC_HUD_BATTLE_MODE, &f, &now, 1, &before);
+    publish_hud_text(PC_HUD_BATTLE_MODE, &f, shown_first, shown_end, 0, had ? (float)(before - now) : 0, 1, BATTLE_MODE_WORDS, 0, NULL);
 }
 
 /* The status carousel (5BF94.c vs_battle_drawSlidingStatusIcon, func_800C9CB4): two windows of a cell each (x 160 and 176, 16 wide) that
@@ -2513,7 +2595,10 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
         f.rgb = q[n - 1].rgb; /* the digits' (a stat's icon is drawn in its own colours) */
         break;
     }
+    status_typeset_set = 0;
     amount = classic_finish(kind, &f, first, end, &kind_slot[kind], 1, 0);
+    if (amount != 1 && (kind == PC_HUD_STATUS || kind == PC_HUD_CHAIN || kind == PC_HUD_BUFF))
+        publish_battle_word(kind, p, f.text);
     if (kind == PC_HUD_DAMAGE) {
         int begin, finish;
         pc_classic_site_items(&begin, &finish);
@@ -3278,6 +3363,8 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
             vs_battle_renderTextRawColor(c->text, (int)xy(c->x, c->y), c->a, ot);
             if (c->font == 4 && restyle && pc_text_status_typeset)
                 pc_text_status_typeset(first, packet_cursor(), &c->typeset);
+            if (c->font == 4 && restyle) /* (and the record's: publish_battle_word) */
+                status_typeset = c->typeset, status_typeset_set = 1;
             break;
         }
         case PC_HUD_CMD_GLYPH:

@@ -1871,6 +1871,7 @@ typedef struct {
     float s, sx, base, pivot, slant, bold;
     int left, w, h, lo, hi;
     float stroke; /* an outline this wide (PS1 pixels) of CLUT index 1, the ramp from lo inside (0: none) */
+    int label;    /* a label's colours (PC_UI_DIST_LABEL): lo its outline's CLUT index (1: drawn as an outline), hi its lettering's */
 } text_image;
 
 #define RUN_GLYPHS 1024
@@ -2613,12 +2614,13 @@ static int draw_image(const text_image* im, int factor, uint32_t* out)
         return 0;
     int w = im->w * factor, rows = im->h * factor;
     float inv = 1.0f / factor;
-    int mode = im->stroke > 0 ? PC_UI_DIST_OUTLINED : PC_UI_DIST_RAMP;
+    int mode = im->label ? PC_UI_DIST_LABEL : im->stroke > 0 ? PC_UI_DIST_OUTLINED : PC_UI_DIST_RAMP;
+    int outlined = im->label > 0 && im->stroke > 0;
     for (int y = 0; y < rows; y++) {
         float yo = (y + 0.5f) * inv;
         for (int x = 0; x < w; x++)
             out[y * w + x] = pc_ui_dist_text(stroke_distance(image_distance(im, f, (x + 0.5f) * inv, yo), im->stroke),
-                mode, im->lo, im->hi, 0, SDF_EM * im->s);
+                mode, im->lo, im->hi, outlined, SDF_EM * im->s);
     }
     return 1;
 }
@@ -2769,8 +2771,12 @@ static status_string words[WORDS];
 static int word_next;
 static long word_glyphs_drawn; /* glyph quads handed to gpu_hw (RPC) */
 
+static const text_image* label_line_image(int image);
 static const text_image* status_image(int image)
 {
+    const text_image* line = label_line_image(image);
+    if (line)
+        return line;
     int i = image - STATUS_IMAGE_BASE;
     if (i >= STATUS_STRINGS * STATUS_GLYPHS && i - STATUS_STRINGS * STATUS_GLYPHS < WORDS * STATUS_GLYPHS) {
         i -= STATUS_STRINGS * STATUS_GLYPHS;
@@ -3029,7 +3035,8 @@ static int find_word(const void* command, unsigned clut, status_string* s)
 
 static int same_word(const status_string* a, const status_string* b)
 {
-    if (a->count != b->count || (a->tpage & 0x19f) != (b->tpage & 0x19f))
+    if (a->count != b->count || a->style != b->style || memcmp(&a->typeset, &b->typeset, sizeof a->typeset)
+        || (a->tpage & 0x19f) != (b->tpage & 0x19f))
         return 0;
     for (int i = 0; i < a->count; i++)
         if (a->glyph[i].command != b->glyph[i].command || a->glyph[i].x != b->glyph[i].x
@@ -3083,13 +3090,21 @@ int pc_ui_text_word_quad(pc_tex_view view, const void* command, int u, int v, in
 
 int pc_ui_text_word_cells(pc_tex_view view, const pc_ui_text_word_glyph* glyphs, int count, unsigned tpage, pc_ui_text_quad* quads)
 {
+    return pc_ui_text_word_cells_style(view, PC_UI_TEXT_INFO, NULL, glyphs, count, tpage, quads);
+}
+int pc_ui_text_word_cells_style(pc_tex_view view, int style, const pc_text_typeset* typeset, const pc_ui_text_word_glyph* glyphs,
+    int count, unsigned tpage, pc_ui_text_quad* quads)
+{
     glyph_info g;
-    if (PC_UI_DRAW_SETTING(text, pc_ui_text) != PC_UI_TEXT_FONT || PC_UI_DRAW_SETTING(info_words, pc_ui_text_info_words) < 0.5f
-        || !pc_tex_view_valid(view) || count <= 0 || count > STATUS_GLYPHS)
+    if (PC_UI_DRAW_SETTING(text, pc_ui_text) != PC_UI_TEXT_FONT
+        || (style == PC_UI_TEXT_INFO && PC_UI_DRAW_SETTING(info_words, pc_ui_text_info_words) < 0.5f) || !pc_tex_view_valid(view)
+        || count <= 0 || count > STATUS_GLYPHS || (style != PC_UI_TEXT_INFO && style != PC_UI_TEXT_STATUS))
         return 0;
     static status_string found;
     memset(&found, 0, sizeof found);
-    found.style = PC_UI_TEXT_INFO;
+    found.style = style;
+    if (typeset)
+        found.typeset = *typeset;
     found.tpage = tpage & 0x7ff;
     found.count = count;
     int space_u, space_v, space_w;
@@ -3125,7 +3140,7 @@ int pc_ui_text_word_cells(pc_tex_view view, const pc_ui_text_word_glyph* glyphs,
         quads[i] = s->glyph[i].space ? (pc_ui_text_quad){ .image = -1 }
             : (pc_ui_text_quad){ .image = WORD_IMAGE_BASE + (int)(s - words) * STATUS_GLYPHS + i, .x = s->dx[i], .y = s->dy, .k = 1.0f,
                 .w = im->w, .h = im->h, .row0 = 0, .row1 = im->h };
-        word_glyphs_drawn += !s->glyph[i].space;
+        *(style == PC_UI_TEXT_STATUS ? &status_glyphs_drawn : &word_glyphs_drawn) += !s->glyph[i].space;
     }
     return 1;
 }
@@ -3164,14 +3179,250 @@ static int words_json(char* out, int size)
     return used < size ? used : size - 1;
 }
 
+/* ---- a combat label's words as one line (pc_ui_text_label_line) ----
+ *
+ * The words over an actor (BATTLE.PRG vs_battle_drawActorStatusLabel: Poison, ATTACK 50%, STR-down, +Air, ...) are pictures of
+ * words, one or two pieces of a 4-bit page side by side. With ui_text font the present pass (gpu_hw.c) draws the label's text (the
+ * look's words for its pieces) as one line of the labels style: the font's own advances, kerning and spacing, at the original
+ * lettering's cap height and baseline (measured from the pieces' texels: its CLUT indices from 4 up are the lettering, 1-3 the
+ * outline), centred on the original's ink, in the original's outline and lettering colours through the CLUT the game draws with. */
+#define LABEL_LINES 16
+#define LABEL_LINE_GLYPHS 24
+#define LABEL_LINE_IMAGE_BASE (PICTURE_IMAGE_BASE + PICTURE_JOBS)
+typedef struct {
+    char text[LABEL_LINE_GLYPHS + 8];
+    unsigned tpage, clut;
+    int count, h, piece[4][4];
+    float span[2];       /* the line's width to centre on (x0 < x1, from its left), else its lettering's ink */
+    unsigned generation; /* 0: not laid out */
+    unsigned stamp;      /* vsync it was last drawn at */
+    int ok, glyphs;
+    int index[LABEL_LINE_GLYPHS]; /* each glyph's image (the text's characters that are not spaces) */
+    float dx[LABEL_LINE_GLYPHS], dy;
+    text_image image[LABEL_LINE_GLYPHS];
+    float extent[4], original[4]; /* laid-out and original ink (x0, y0, x1, y1) from the label's left and its pieces' top */
+    float placed[4];              /* where the present pass drew it last (game pixels before the view's compression; pc_ui_text_label_line_placed) */
+} label_line;
+static label_line label_lines[LABEL_LINES];
+static int label_line_next;
+static long label_line_glyphs; /* glyph quads handed to gpu_hw (RPC) */
+
+static const text_image* label_line_image(int image)
+{
+    int i = image - LABEL_LINE_IMAGE_BASE;
+    if (i < 0 || i >= LABEL_LINES * LABEL_LINE_GLYPHS)
+        return NULL;
+    const label_line* l = &label_lines[i / LABEL_LINE_GLYPHS];
+    return l->ok && i % LABEL_LINE_GLYPHS < l->glyphs ? &l->image[i % LABEL_LINE_GLYPHS] : NULL;
+}
+
+static int label_line_layout(pc_tex_view view, label_line* l)
+{
+    const pc_ui_text_style* st = &PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[PC_UI_TEXT_LABELS];
+    font_file* f = font_for(st->font);
+    if (!f || l->h <= 0 || l->h > 32 || (l->tpage >> 7 & 3) != 0)
+        return 0;
+    const int page_x = (int)(l->tpage & 15) * 64, page_y = (int)(l->tpage >> 4 & 1) * 256;
+    /* The original: its lettering's ink across, its top, its baseline (the commonest bottom of the lettering's columns: descenders
+     * are the exception), its outline's index and its lettering's colour (the brightest it uses at least a third as often as its
+     * commonest, as the fixed labels take theirs). */
+    int bottoms[32] = { 0 }, outline_count[4] = { 0 }, counts[16] = { 0 }, top = 32;
+    float o0 = 1e9f, o1 = -1e9f;
+    for (int p = 0; p < l->count; p++)
+        for (int u = 0; u < l->piece[p][3]; u++) {
+            int bottom = -1;
+            for (int v = 0; v < l->h; v++) {
+                int i = texel4(view, page_x, page_y, l->piece[p][1] + u, l->piece[p][2] + v);
+                if (i >= LABEL_BODY) {
+                    ++counts[i];
+                    top = v < top ? v : top, bottom = v;
+                    o0 = fminf(o0, (float)(l->piece[p][0] + u)), o1 = fmaxf(o1, (float)(l->piece[p][0] + u + 1));
+                } else if (i)
+                    ++outline_count[i];
+            }
+            if (bottom >= 0)
+                ++bottoms[bottom];
+        }
+    if (o1 <= o0)
+        return 0;
+    int best = 0, mode = 0;
+    for (int k = 1; k < 32; k++)
+        best = bottoms[k] > bottoms[best] ? k : best;
+    const float base = (float)(best + 1), cap = base - (float)top;
+    int dark = outline_count[1] >= outline_count[2] ? 1 : 2;
+    dark = outline_count[3] > outline_count[dark] ? 3 : dark;
+    uint16_t lut[16];
+    pc_tex_clut(view, l->clut, 0, lut);
+    for (int i = LABEL_BODY; i < 16; i++)
+        mode = counts[i] > counts[mode] ? i : mode;
+    int pick = mode;
+    for (int i = LABEL_BODY; i < 16 && mode; i++)
+        if (counts[i] * 3 >= counts[mode] && luma555(lut[i]) > luma555(lut[pick]))
+            pick = i;
+    if (!pick || cap <= 0)
+        return 0;
+    /* The text in the font: pens (field pixels) with its advances, kerning, the style's tracking and the line layout's word space. */
+    float pen[LABEL_LINE_GLYPHS], x = 0, x0 = 1e9f, x1 = -1e9f, height = 0, depth = 0;
+    const glyph_field* g[LABEL_LINE_GLYPHS];
+    unsigned drawn[LABEL_LINE_GLYPHS];
+    int n = 0, previous = 0;
+    const float word_space = PC_UI_DRAW_SETTING(word_space, pc_ui_text_word_space);
+    for (const char* c = l->text; *c; c++) {
+        unsigned cp = st->small_caps ? upper((unsigned char)*c) : (unsigned char)*c;
+        int index = stbtt_FindGlyphIndex(&f->info, (int)cp), advance, bearing;
+        if (previous && index)
+            x += stbtt_GetGlyphKernAdvance(&f->info, previous, index) * f->scale + st->tracking * SDF_EM;
+        stbtt_GetGlyphHMetrics(&f->info, index, &advance, &bearing);
+        if (*c == ' ') {
+            x += advance * f->scale * word_space;
+            previous = 0;
+            continue;
+        }
+        if (n == LABEL_LINE_GLYPHS || !(g[n] = field(PC_UI_TEXT_LABELS, cp)))
+            return 0;
+        drawn[n] = cp;
+        pen[n] = x;
+        x0 = fminf(x0, x + g[n]->x0), x1 = fmaxf(x1, x + g[n]->x1);
+        height = fmaxf(height, g[n]->top), depth = fmaxf(depth, -g[n]->bottom);
+        x += advance * f->scale;
+        previous = index;
+        ++n;
+    }
+    if (!n || height <= 0 || x1 <= x0)
+        return 0;
+    /* Its height the original's (its tallest letter's top to the baseline) times the style's size, grown about its middle and kept
+     * inside the pieces' rows with its outline and that outline's edge (as a fixed label is kept inside its picture's box); its width
+     * the font's own; centred on the original's ink. */
+    const float s0 = cap / height, margin = PC_UI_DRAW_SETTING(edge_margin, pc_ui_text_edge_margin);
+    float size = st->size > 0.1f ? st->size : 0.1f;
+    {
+        const float edge = outline_room(st, s0 * fmaxf(size, 1.0f)) - margin, mid_row = base - cap * 0.5f;
+        const float half_room = fminf(mid_row - (edge + margin), (float)l->h - edge - margin - mid_row);
+        if (cap * size * 0.5f > half_room)
+            size = fmaxf(half_room * 2.0f / cap, 0.1f);
+        /* (and inside its width: the pieces', or the span's) */
+        float room = l->span[1] - l->span[0];
+        if (!(room > 0)) {
+            room = 0;
+            for (int p = 0; p < l->count; p++)
+                room += (float)l->piece[p][3];
+        }
+        room -= 2.0f * (edge + margin);
+        const float wide = (x1 - x0) * s0 * size * st->stretch;
+        if (room > 0 && wide > room)
+            size = fmaxf(size * room / wide, 0.1f);
+    }
+    const float sc = s0 * size, sx = sc * st->stretch;
+    const float mid = base - cap * 0.5f, new_base = mid + height * sc * 0.5f;
+    const float stroke = st->outline ? st->stroke : 0.0f, pad = ceilf(stroke + 1.5f), bold = st->embolden * SDF_EM;
+    const float centre = l->span[1] > l->span[0] ? (l->span[0] + l->span[1]) * 0.5f : (o0 + o1) * 0.5f;
+    const float shift = centre - (x0 + x1) * 0.5f * sx;
+    const float t = floorf(new_base - height * sc - pad), b = ceilf(new_base + depth * sc + pad);
+    for (int i = 0; i < n; i++) {
+        text_image* im = &l->image[i];
+        memset(im, 0, sizeof *im);
+        im->style = PC_UI_TEXT_LABELS;
+        im->drawn = drawn[i];
+        im->s = sc, im->sx = sx, im->base = new_base - t, im->pivot = mid - t;
+        im->slant = st->slant, im->bold = bold, im->stroke = stroke;
+        const float lean_lo = fminf(0.0f, st->slant * (im->pivot - (b - t))), lean_hi = fmaxf(0.0f, st->slant * im->pivot);
+        im->left = (int)ceilf(-(g[i]->x0 * sx + lean_lo) + pad);
+        im->w = im->left + (int)ceilf(g[i]->x1 * sx + lean_hi + pad);
+        im->h = (int)(b - t);
+        im->lo = dark, im->hi = pick;
+        im->label = outline_count[dark] ? 1 : -1;
+        if (im->w <= 0 || im->w > 255 || im->h <= 0 || im->h > 255)
+            return 0;
+        l->dx[i] = shift + pen[i] * sx - (float)im->left;
+    }
+    l->glyphs = n;
+    l->dy = t;
+    l->extent[0] = shift + x0 * sx, l->extent[2] = shift + x1 * sx;
+    l->extent[1] = new_base - height * sc, l->extent[3] = new_base + depth * sc;
+    l->original[0] = o0, l->original[1] = (float)top, l->original[2] = o1, l->original[3] = base;
+    return 1;
+}
+
+int pc_ui_text_label_line(pc_tex_view view, const char* text, unsigned tpage, unsigned clut, int count, const int (*piece)[4], int h,
+    const float span[2], pc_ui_text_quad* quads, int max, int* line)
+{
+    const float none[2] = { 0, 0 };
+    if (!span)
+        span = none;
+    if (!pc_ui_text_layout_on(1) || !pc_tex_view_valid(view) || !text || !*text || count <= 0 || count > 4
+        || strlen(text) >= sizeof label_lines[0].text)
+        return 0;
+    label_line* l = NULL;
+    for (int k = 0; k < LABEL_LINES && !l; k++) {
+        label_line* c = &label_lines[k];
+        if (c->count == count && c->h == h && c->tpage == (tpage & 0x7ff) && c->clut == clut && !strcmp(c->text, text)
+            && !memcmp(c->piece, piece, sizeof c->piece[0] * (size_t)count) && c->span[0] == span[0] && c->span[1] == span[1])
+            l = c;
+    }
+    if (!l) {
+        l = &label_lines[label_line_next];
+        label_line_next = (label_line_next + 1) % LABEL_LINES;
+        memset(l, 0, sizeof *l);
+        strcpy(l->text, text);
+        l->tpage = tpage & 0x7ff, l->clut = clut, l->count = count, l->h = h;
+        l->span[0] = span[0], l->span[1] = span[1];
+        memcpy(l->piece, piece, sizeof l->piece[0] * (size_t)count);
+    }
+    if (l->generation != PC_UI_DRAW_SETTING(text_generation, pc_ui_text_generation)) {
+        l->ok = label_line_layout(view, l);
+        l->generation = PC_UI_DRAW_SETTING(text_generation, pc_ui_text_generation);
+    }
+    if (!l->ok || l->glyphs > max)
+        return 0;
+    l->stamp = call_now();
+    for (int i = 0; i < l->glyphs; i++)
+        quads[i] = (pc_ui_text_quad){ .image = LABEL_LINE_IMAGE_BASE + (int)(l - label_lines) * LABEL_LINE_GLYPHS + i, .x = l->dx[i],
+            .y = l->dy, .k = 1.0f, .w = l->image[i].w, .h = l->image[i].h, .row0 = 0, .row1 = l->image[i].h };
+    label_line_glyphs += l->glyphs;
+    if (line)
+        *line = (int)(l - label_lines);
+    return l->glyphs;
+}
+
+void pc_ui_text_label_line_placed(int line, float x0, float y0, float x1, float y1)
+{
+    if (line < 0 || line >= LABEL_LINES)
+        return;
+    label_line* l = &label_lines[line];
+    l->placed[0] = x0, l->placed[1] = y0, l->placed[2] = x1, l->placed[3] = y1;
+}
+
+/* The combat labels' lines drawn lately (RPC ui_text: tests): text, ink as laid out and the original's, where last drawn. */
+static int label_lines_json(char* out, int size)
+{
+    int used = snprintf(out, (size_t)size, "\"label_line_glyphs\":%ld,\"label_lines\":[", label_line_glyphs), first = 1;
+    unsigned now = call_now();
+    for (int k = 0; k < LABEL_LINES && used < size - 512; k++) {
+        const label_line* l = &label_lines[k];
+        if (!l->ok || !l->stamp || now - l->stamp > CALL_AGE)
+            continue;
+        used += snprintf(out + used, (size_t)(size - used),
+            "%s{\"text\":\"%s\",\"glyphs\":%d,\"vsync\":%u,\"extent\":[%.3f,%.3f,%.3f,%.3f],\"original\":[%.3f,%.3f,%.3f,%.3f],"
+            "\"placed\":[%.3f,%.3f,%.3f,%.3f],\"scale\":%.4f}",
+            first ? "" : ",", l->text, l->glyphs, l->stamp, l->extent[0], l->extent[1], l->extent[2], l->extent[3], l->original[0],
+            l->original[1], l->original[2], l->original[3], l->placed[0], l->placed[1], l->placed[2], l->placed[3], l->image[0].s);
+        first = 0;
+    }
+    if (used < size)
+        used += snprintf(out + used, (size_t)(size - used), "]");
+    return used < size ? used : size - 1;
+}
+
 /* The status words laid out lately (RPC ui_text status: tests). */
 static int status_json(char* out, int size)
 {
     int used = snprintf(out, (size_t)size, "\"status_glyphs\":%ld,\"status\":[", status_glyphs_drawn), first = 1;
     unsigned now = call_now();
-    for (int k = 1; k <= STATUS_STRINGS && used < size - 256; k++) {
-        const status_string* s = &statuses[(status_next - k + STATUS_STRINGS) % STATUS_STRINGS];
-        if (!s->count || !s->ok || now - s->stamp > CALL_AGE)
+    /* (the words drawn from their HUD records first, newest first: pc_ui_text_word_cells_style; then the game's packets') */
+    for (int k = 1; k <= WORDS + STATUS_STRINGS && used < size - 256; k++) {
+        const status_string* s = k <= WORDS ? &words[(word_next - k + WORDS) % WORDS]
+                                            : &statuses[(status_next - (k - WORDS) + STATUS_STRINGS) % STATUS_STRINGS];
+        if (!s->count || !s->ok || now - s->stamp > CALL_AGE || s->style != PC_UI_TEXT_STATUS)
             continue;
         used += snprintf(out + used, (size_t)(size - used),
             "%s{\"text\":\"%s\",\"x\":%d,\"y\":%d,\"vsync\":%u,\"extent\":[%.3f,%.3f,%.3f,%.3f],"
@@ -3654,6 +3905,10 @@ int pc_ui_text_json(char* out, int size)
         used += status_json(out + used, size - used);
     if (used < size)
         used += snprintf(out + used, (size_t)(size - used), ",\"word_glyphs\":%ld,\"item_words\":%ld", word_glyphs_drawn, item_words_found);
+    if (used < size - 1) {
+        out[used++] = ',';
+        used += label_lines_json(out + used, size - used);
+    }
     if (used < size)
         used += snprintf(out + used, (size_t)(size - used), ",\"labels_drawn\":[");
     for (int i = 0, first = 1; i < LABEL_COUNT && used < size; i++)

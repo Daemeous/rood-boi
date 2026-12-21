@@ -215,6 +215,21 @@ typedef struct {
     unsigned clut;
 } pc_ui_text_word_glyph;
 int pc_ui_text_word_cells(pc_tex_view view, const pc_ui_text_word_glyph* glyphs, int count, unsigned tpage, pc_ui_text_quad* quads);
+/* The same set in `style` (PC_UI_TEXT_INFO, or PC_UI_TEXT_STATUS: the battle's status words drawn from their record, gpu_hw.c
+ * draw_hud_cells) with a classic draw's typography (NULL: the defaults). */
+int pc_ui_text_word_cells_style(pc_tex_view view, int style, const pc_text_typeset* typeset, const pc_ui_text_word_glyph* glyphs,
+    int count, unsigned tpage, pc_ui_text_quad* quads);
+/* Pictures of words as one line of text in the labels style (gpu_hw.c draws their records so with ui_text font): a combat label over an
+ * actor (BATTLE.PRG vs_battle_drawActorStatusLabel: one or two pieces of a 4-bit page side by side), the equipment stat-change label
+ * (vs_battle_drawEquipmentStatChange: its slot and stat words measured, its sign and digits set with them) and the battle-mode word
+ * (vs_battle_drawBattleHud). `text` its words, `piece` each measured piece's place from the line's left (game pixels) and its texels
+ * (x, u, v, w), `h` their rows, `tpage` and `clut` as the game draws them (the outline's and the lettering's colours are its CLUT's),
+ * `span` (NULL, or x0 < x1 from the line's left: the width to centre on, else the pieces' lettering). Its glyphs' quads (x from the
+ * line's left, y from the pieces' top, game pixels) into `quads`; returns their count (0: not set: the pieces are drawn) and the line's
+ * slot in *line, for pc_ui_text_label_line_placed (where the present pass put it: RPC ui_text label_lines). */
+int pc_ui_text_label_line(pc_tex_view view, const char* text, unsigned tpage, unsigned clut, int count, const int (*piece)[4], int h,
+    const float span[2], pc_ui_text_quad* quads, int max, int* line);
+void pc_ui_text_label_line_placed(int line, float x0, float y0, float x1, float y1);
 /* JSON (RPC ui_text {lines: true}): the lines laid out in the newest frame
  * that drew text: per glyph its character, the original glyph's position,
  * advance and ink, the laid-out pen and ink (screen PS1 pixels; ink per

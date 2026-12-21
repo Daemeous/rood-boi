@@ -29,7 +29,6 @@ A game frame is two vsyncs. "Glyphs" are quads a frame while the site draws; "sh
 
 | # | What the player sees | Where | Game function (site) | Glyphs a frame | How often |
 |---|---|---|---|---|---|
-| 1 | The battle-mode word over the HUD ("BATTLE", "WAITING for COMMAND!") | every frame the weapon is drawn | `vs_battle_drawBattleHud`'s mode sprite (`vs_battle_spriteItem < sprite`) | 1 word picture | 97-100% of battle-mode frames (61% of a fight with casts) |
 | 2 | Menu rows: the command list, item, equipment, ability, option, plugin, score, manual and workshop rows, screen titles (ITEMS, STATUS, MAP...) | every classic menu screen at rest | `vs_battle_renderMenuItem` > `vs_battle_printVariableWidthFontChar` | 40-115 | 97% of every menu screen's frames. Only a row that moves or changes its band becomes a record (`publish_menu_row`); at rest the game's quads are drawn (string-level typography, game rate) |
 | 3 | Stat and class words in the status views: the affinity classes, STR / INT / AGL, DP / PP, ATTACK / DEFENSE | Items' status view, Equip, Status detail, Storage, loot | `vs_battle_renderTextRawColor` (raw small-caps printer, called from MAINMENU and MENU4/MENUD) | 34-87 | 97% of those screens |
 | 4 | The numbers in those views (stats, DP / PP, counts, Storage capacities) | Items' status view, Equip, Status, Storage, loot | `vs_mainMenu_renderIntColor` > `vs_battle_renderTextRawColor` | 18-48 | 97% of those screens |
@@ -39,8 +38,6 @@ A game frame is two vsyncs. "Glyphs" are quads a frame while the site draws; "sh
 | 8 | The target sphere's limb list beside the enemy | battle, sphere open | `vs_battle_updateSphereTargetLabels` > `vs_battle_drawSphereTargetLabel` > `vs_battle_renderTextRawColor` | 21 | every sphere opening (15% of a cast's frames); the rows' plates are a record, their text is not |
 | 9 | The info box's first lines in item views (the item's class line) | Items' status view, Equip, Status detail, Option and Plugins pages | `vs_battle_printVariableWidthFontChar` (19-39 free beside 41-69 claimed: part of the box's text is drawn outside the dialogue record) | 19-39 | 97% of those screens |
 | 10 | Item material letters and the small markers beside items | item lists, Equip, Status, loot | `vs_battle_spriteItem` (MAINMENU `_renderItemMaterial`) | 2-10 | 97% of item screens |
-| 11 | Battle status words: TOO FAST! / FAST! / SLOW! / TOO SLOW!, COOL! and the other success words, "3 CHAINS" | over the action, on a timed hit | `vs_battle_drawAbilityTimingResult`, `vs_battle_drawChainCount` > `vs_battle_renderTextRawColor` (set as whole words, but the game's quads) | 5-7 | every chain / defense ability input (46 and 91 vsync lives) |
-| 12 | Equipment stat-change label (slot word, stat word, sign, digits: "BODY FIRE +3") | over Ashley after a change of equipment stats | `vs_battle_drawEquipmentStatChange` (`primitive_items`) | 3 | each equipment stat change (61 vsyncs) |
 | 13 | The Magick / Break Art menu's info line (MP cost, target, accuracy) | battle command menus | `vs_menu_updateTextBoxes` > `vs_battle_printVariableWidthFontChar` | 17 | each cast or art chosen from the menus (measured with the modern menus on: the spell route's harness) |
 | 14 | Play time and rank words (the clock, RISK BREAKER RANK) | Data, Score | `vs_battle_maskItem` > `vs_battle_renderTextRawColor` | 19-27 | 93-97% of those screens |
 | 15 | NEXT, and the RISK cost in the ability list | Abilities | `vs_menu2_exec`, `vs_mainMenu_renderScreen` > `vs_battle_renderTextRawColor` | 5-8 | 93-97% |
@@ -52,8 +49,8 @@ A game frame is two vsyncs. "Glyphs" are quads a frame while the site draws; "sh
 
 | What the player sees | Presenter | Status |
 |---|---|---|
-| Combat labels over Ashley ("Attack -50%", "STR down", "Parry 50%") | actor word (`hud 13`, `ui_damage.cpp` `pc_ui_actor_word_cells`: label pieces from the look's data) | the status-text branch |
-| MISS | the same | the status-text branch |
+| Combat labels over Ashley ("Attack -50%", "STR down", "Parry 50%") | actor word (`hud 13`, `ui_damage.cpp` `pc_ui_actor_word_cells`: label pieces from the look's data) | text since the status-text branch: one line of the labels style (`pc_ui_text_label_line`) |
+| MISS | the same | text since the status-text branch: one word of the small capitals |
 
 ## Already native
 
@@ -65,6 +62,9 @@ A game frame is two vsyncs. "Glyphs" are quads a frame while the site draws; "sh
 | The information box's text, its INFORMATION header | dialogue text, dialogue header | every menu screen with the box |
 | Technique and spell names (the name window: Break Art, Spell) | dialogue text | battle, casters |
 | The menu hand's MENU word | menu hand | workshop |
+| The battle-mode word over the HUD (the picture reads BATTLE MODE; was row 1) | battle mode (`hud 11`, `publish_hud_text`: one line of the labels style) | status-text branch: `status_labels_smoke`, 0 free |
+| Timing words (TOO FAST! ... COOL! ...) and the chain count (was row 11) | status, chain (`hud 1`, `hud 2`: words of the status style from the record's glyphs) | status-text branch: `status_labels_smoke`, 0 free |
+| The equipment stat change, BODY FIRE +3 (was row 12) | buff (`hud 3`: one line of the labels style, the sign and digits set with the words) | status-text branch: `status_labels_smoke`, 0 free |
 | Game Over's choices, the Workshop's and Storage's pulsing OK | screen art | (code; Storage measured: 2 claimed) |
 | The title menu's labels | title menu (`PC_UI_TITLE_MENU`) | code: the title draws at once, see below |
 | Pictures of text: the intro quote and NOW LOADING; the briefing pages and the staff cards with the player's own text pack | `gim_text.cpp` (real text from a pack) | `gim_text_smoke`; without a pack those stay pictures |
@@ -85,6 +85,6 @@ A game frame is two vsyncs. "Glyphs" are quads a frame while the site draws; "sh
 
 ## Order of work this suggests
 
-The battle-mode word (1) is on screen in every fight; the menu rows (2) and the status views' words and numbers (3-7) are the bulk of
-the glyphs; the sphere's limb list (8), the status words (11) and the stat-change label (12) are the battle's remaining floating text,
-the same family as the status labels.
+The menu rows (2) and the status views' words and numbers (3-7) are the bulk of the glyphs; the sphere's limb list (8) is the battle's
+remaining floating text (the battle-mode word, the status words and the stat-change label, rows 1, 11 and 12 as measured, are text since
+the status-text branch).
