@@ -351,13 +351,16 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
     const askedX: c_int = motion.vx;
     const askedZ: c_int = motion.vz;
     status = c.vs_field_resolveActorTerrainMotion(@ptrCast(actor), psx.cptr(c.SVECTOR, &motion), &result, @as(c_int, input.?.pad));
-    if (carry != null and status != 3) {
-        // PC (a stick's free-angle step): the wall contacts' repulsion only pushes an actor off a wall; it must not turn a
-        // slide the other way. A slide along a stair-stepped wall into a notch met the contact push (8 to 16 units a frame,
-        // against a slide of 2 or 3) and was carried back out, to run in again: a ratchet. Where the push on an axis
-        // reverses what the step asked on that axis, the actor rests there (the step is stopped at the contact, as the
-        // D-pad's whole-unit slide stops at a corner) instead of being pushed back; a push along the step, or on an axis
-        // the step did not ask for, is the original's.
+    if (carry != null and status != 3 and (statusWord(actor) & 0x70000) == 0) {
+        // PC (a stick's free-angle step on the ground): the wall contacts' repulsion only pushes an actor off a wall; it
+        // must not turn a slide the other way. A slide along a stair-stepped wall into a notch met the contact push (8 to
+        // 16 units a frame, against a slide of 2 or 3) and was carried back out, to run in again: a ratchet. Where the
+        // push on an axis reverses what the step asked on that axis, the actor rests there (the step is stopped at the
+        // contact, as the D-pad's whole-unit slide stops at a corner) instead of being pushed back; a push along the
+        // step, or on an axis the step did not ask for, is the original's. Not in the air (a jump or a fall, states
+        // 1-4): there the push is how a jump reaches a ledge. A jump that meets a wall below the ledge's top is pushed
+        // back and comes in again, and the step that comes in finds the ledge (result 2 or 4: he pulls himself up or
+        // hangs); held at the wall he slid down it into the river below Forest River's ledges (issue 80).
         const outX: c_int = motion.vx;
         const outZ: c_int = motion.vz;
         if (askedX != 0 and outX != 0 and (askedX < 0) != (outX < 0)) motion.vx = 0;
