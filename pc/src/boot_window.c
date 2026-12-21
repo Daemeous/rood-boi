@@ -673,8 +673,18 @@ static struct {
     unsigned long long paced, over4, over20, over40;
     long long max_ns;
 } late;
+/* A paused game's redraw (the RPC's paused loop, at ROOD_PAUSED_REDRAW_HZ) is no field of the game, and the fields the game steps
+ * after one catch up with the schedule the redraws left behind (run.py redraws at 20 Hz, a field advanced per redraw): neither
+ * counts until a field starts on time. Before, they counted as up to 99 ms late. */
+static int paused_tick, catching_up;
 static void field_late_note(long long behind)
 {
+    catching_up |= paused_tick;
+    if (catching_up && behind > 0)
+        return;
+    catching_up = 0;
+    if (paused_tick)
+        return;
     ++late.paced;
     if (behind <= 0)
         return;
@@ -746,7 +756,9 @@ void pc_window_pace_field(void)
 void pc_window_tick(void)
 {
     pc_window_poll_events();
+    paused_tick = 1;
     pc_window_pace_field();
+    paused_tick = 0;
 }
 
 /* The window's size in pixels (the presenter's copy is in the frame header). */

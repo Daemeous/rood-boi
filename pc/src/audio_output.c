@@ -17,6 +17,7 @@
  * headless run is deterministic. Recorded frames and the field-clocked sound are what the compare
  * and probe tools see. */
 #define _GNU_SOURCE
+#include "platform.h" /* pc_thread_name */
 #include "audio.h"
 #include <SDL3/SDL.h>
 #include <pthread.h>
@@ -195,6 +196,7 @@ static int slice_frames(void)
 static void* audio_thread(void* unused)
 {
     (void)unused;
+    pc_thread_name("rood-audio");
     short buffer[256 * 2]; /* a slice is 184 frames */
     int primed = 0, underruns = 0;
     for (;;) {

@@ -555,6 +555,10 @@ class Game:
                 xvfb, env["DISPLAY"] = start_xvfb()
                 env["SDL_VIDEO_DRIVER"] = "x11"  # the private display, not the desktop's Wayland
                 env.pop("WAYLAND_DISPLAY", None)
+                # A small window unless the caller names one: Xvfb has no GPU path, so a Vulkan present there is a CPU copy that
+                # grows with the image (NVIDIA: about 26 ms a frame at 960 x 720, over a field, 3 ms at 320 x 240), and a larger
+                # window makes every paced test's fields late however well the game keeps time.
+                env.setdefault("ROOD_WINDOW", "320x240")
                 processes.append(xvfb)
         if not is_tcp(socket_path) and os.path.exists(socket_path):
             if alive(socket_path):  # another game's: never take its socket away

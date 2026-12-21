@@ -125,7 +125,7 @@ reported in the build's boundary file.
 | Audio stream and device | host (audio_output + SDL) | keeps playing through the reload |
 | Settings read by the game (`pc_qol_*`, ...) | host-owned blocks | interposition (above) |
 | Every setting (graphics, UI, lighting, AA, window mode, ...) as currently set, saved or not | carry store | `pc_settings_write` text before unload, applied after the new engine loads the file |
-| RPC: listening socket, clients (fd, buffered request bytes, auth), pause and step budget, input holds, sound counters, the pending `reload` reply | carry store | dev_rpc save/load; the reply is sent by the new engine |
+| RPC: pause and step budget, input holds, sound counters, what the game owes each connection (a deferred `wait`), the pending `reload` reply | carry store | dev_rpc save/load; the reply is sent by the new engine. The listener, the connections and their queued requests and replies are the RPC thread's (`rpc_transport.c`, a host unit since T1 W2): the reload keeps them |
 | The window (`SDL_Window*`), its size, position, fullscreen | carry store (handle; SDL is in the host) | the renderers adopt it instead of creating one |
 | Interactive fog fields | carry store | the snapshot chunk functions `pc_fog_state_save/load` |
 | Plugin storage (Lua) | files | `pc_lua_shutdown` writes it at unload (it is an atexit handler of the library), the new Lua host reads it |

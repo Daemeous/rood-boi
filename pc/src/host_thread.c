@@ -12,6 +12,7 @@
  * tears down; window calls made after that run on the caller.
  *
  * A host unit (build_boot.py HOST_UNITS): an engine reload never unloads the code the window thread runs. Nothing here is game state. */
+#include "platform.h" /* pc_thread_name */
 #include "host_thread.h"
 #include <SDL3/SDL.h>
 #include <pthread.h>
@@ -258,6 +259,7 @@ static void (*game_entry)(void);
 static void* game_main(void* unused)
 {
     (void)unused;
+    pc_thread_name("rood-game");
     game_entry();
     exit(0); /* (the game left its program) */
 }

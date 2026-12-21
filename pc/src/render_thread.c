@@ -1,4 +1,5 @@
 /* The renderer thread (render_thread.h). */
+#include "platform.h" /* pc_thread_name */
 #include "render_thread.h"
 #include "render_jitter.h"
 #include <pthread.h>
@@ -94,6 +95,7 @@ static int completed_past(unsigned long long seq) { return load_completed() > se
 static void* thread_main(void* unused)
 {
     (void)unused;
+    pc_thread_name("rood-render");
     RENDERER_ENTER();
     pthread_mutex_lock(&rt.lock);
     for (;;) {

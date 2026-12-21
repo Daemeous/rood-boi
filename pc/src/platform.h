@@ -15,6 +15,14 @@
 #define PC_MTIME_NS(st) ((long long)(st).st_mtim.tv_sec * 1000000000LL + (st).st_mtim.tv_nsec)
 #endif
 
+/* The calling thread's name as ps, top and a debugger show it (15 characters at most; Linux). */
+#ifdef __linux__
+#include <sys/prctl.h>
+static inline void pc_thread_name(const char* name) { prctl(PR_SET_NAME, name, 0, 0, 0); }
+#else
+static inline void pc_thread_name(const char* name) { (void)name; }
+#endif
+
 /* setenv(name, value, 1) and unsetenv(name): Windows has _putenv_s (an
  * empty value removes the variable). */
 static inline int pc_setenv(const char* name, const char* value)
