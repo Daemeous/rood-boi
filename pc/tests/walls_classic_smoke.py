@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Walls, Classic (gameplay_walls classic, the default; gameplay_walls.h): the game's own cutaway, roofs hidden as the
-original hides them.
+"""Walls (gameplay_walls; gameplay_walls.h): Classic, the default, is the game's own cutaway; no choice draws a roof the
+original hides; a cut wall's faces seen from behind are not lit by their front's light.
 
     python3 pc/tests/walls_classic_smoke.py [--card pc/save/card1.mcd] [--out DIR] [--binary BINARY]
 
@@ -16,7 +16,14 @@ directions) stood over the back of the room when the wall pieces drew every piec
   gameplay_walls_reference, the same camera), the roof among those left out;
 - the picture: the band over the back of the room, where the roof stood, is the reference's (at most 0.2% of its pixels off by more than
   40 in any channel);
-- no wall piece decides under Classic; with Cut whole walls (gameplay_walls cut) they do.
+- no wall piece decides under Classic; with Cut whole walls (gameplay_walls cut) they do;
+- every choice (Classic, Cut whole walls, Fade whole walls, Hole around Ashley, See-through circle) leaves the roof out,
+  and the band over the back of the room is the reference's; under Cut and Fade whole walls the roof is a cover (RPC
+  room_groups "cover": a piece lying flat, which follows the game's mask);
+- faces seen from behind (Fade whole walls drawn fully, gameplay_walls_see_whole and _opacity 1; Classic at the
+  cutaway angle 0, every wall the mask cuts kept): the doorway's reveal and lintel, lit by the doorway on their fronts,
+  are capped at the room's wall shade (RPC room_groups back_shade): few near-white pixels in the room (min channel over
+  200; the pale slab by the door made thousands; the windows' own light stays).
 
 --binary runs another build (e.g. main's before Walls was a choice: it fails). --out keeps the frames (game imagery:
 keep it out of git)."""
@@ -43,6 +50,7 @@ ZONE, ROOM = 43, 0
 TARGET_YAW = 512
 ROOF = 9  # zone 43 room 0: the workshop's roof (flags 0x4210)
 BAND = 140  # rows of the 1280 x 720 picture over the back of the room
+ROOM_ROWS, ROOM_COLS = slice(150, 650), slice(300, 950)  # the room in that picture (no HUD, no map)
 SETTINGS = ("ui_menus 0\nview_aspect 16:9\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 1\ncamera_stick_invert_x 1\n"
             "aa off\npost_dof 0\n"
             # the owner's wall and occlusion lines
@@ -148,7 +156,43 @@ def main():
         off = float((np.abs(a - b).max(axis=2) > 40)[:BAND].mean())
         check(off < 0.002, f"the band over the back of the room is the reference's ({off:.5f} of it differs; the roof drawn: 0.07)")
 
+        def band_off(path):
+            c = np.asarray(Image.open(path).convert("RGB")).astype(int)
+            return float((np.abs(c - b).max(axis=2) > 40)[:BAND].mean())
+
+        def white(path):
+            c = np.asarray(Image.open(path).convert("RGB")).astype(int)[ROOM_ROWS, ROOM_COLS]
+            return int((c.min(axis=2) > 200).sum())
+
         check(all("shown" not in x for x in game.call("room_groups")["groups"]), "Classic: no wall piece decides")
+        for mode in ("cut", "fade", "hole", "circle"):
+            game.call("graphics", gameplay_walls=mode)
+            game.run(60)
+            groups = game.call("room_groups")["groups"]
+            path = out / f"{mode}.png"
+            game.present_screenshot(path)
+            roof = groups[ROOF]
+            check(roof.get("drawn") == 0, f"{mode}: the roof is left out (drawn {roof.get('drawn')})")
+            if mode in ("cut", "fade"):
+                check(roof.get("piece") == -1 and roof.get("cover") == 1,
+                      f"{mode}: the roof is a cover, the mask decides (piece {roof.get('piece')}, cover {roof.get('cover')})")
+            off = band_off(path)
+            check(off < 0.002, f"{mode}: the band over the back of the room is the reference's ({off:.5f} differs)")
+        back = game.call("room_groups").get("back_shade", -1)
+        check(0 < back < 128, f"the room's wall shade for faces seen from behind ({back})")
+        game.call("settings", apply=["gameplay_walls_see_opacity 1", "gameplay_walls_see_whole 1"])
+        game.call("graphics", gameplay_walls="fade")
+        game.run(60)
+        game.present_screenshot(out / "fade-solid.png")
+        n = white(out / "fade-solid.png")
+        check(n < 4000, f"Fade whole walls drawn fully: no pale slab ({n} near-white pixels; the slab before: 8400)")
+        game.call("settings", apply=["gameplay_walls_see_opacity 0.1", "gameplay_walls_see_whole 0.35"])
+        game.call("graphics", gameplay_walls="classic", gameplay_walls_angle=0)
+        game.run(60)
+        game.present_screenshot(out / "classic-angle0.png")
+        n = white(out / "classic-angle0.png")
+        check(n < 2000, f"Classic at the cutaway angle 0: no pale slab ({n} near-white pixels; the slab before: 6900)")
+        game.call("graphics", gameplay_walls_angle=45)
         game.call("graphics", gameplay_walls="cut")
         game.run(30)
         groups = game.call("room_groups")["groups"]

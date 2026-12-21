@@ -34,6 +34,10 @@ extern int pc_gameplay_walls_fade_out, pc_gameplay_walls_fade_in, pc_gameplay_wa
  * the rooms' exterior shade, 12..15). pc_gameplay_walls_outside: it clamped, for render_instance.see_faces. */
 extern int pc_gameplay_walls_outside_shade;
 int pc_gameplay_walls_outside(void);
+/* The shade (0..255) the faces of such a wall drawn from behind are capped at: the current room's wall shade, the
+ * median of its maskable polygons' brightest vertex colour channel (their baked light is their front's). For
+ * render_instance.see_faces bits 16-23. */
+int pc_gameplay_walls_back(void);
 /* Mounts (Native_Rendering.md "Wall pieces"): a piece no larger than mount_size world units across, standing on no
  * surface within mount_gap below it, within mount_distance of a larger wall is mounted on it: it joins that wall's
  * piece, or (a wall the mask never cuts) goes while the eye is behind that wall's face. Changing them rebuilds the

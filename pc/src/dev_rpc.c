@@ -635,6 +635,7 @@ extern float pc_gameplay_walls_radius __attribute__((weak)), pc_gameplay_walls_a
     pc_gameplay_walls_play_share __attribute__((weak)), pc_gameplay_walls_mount_distance __attribute__((weak)),
     pc_gameplay_walls_mount_size __attribute__((weak)), pc_gameplay_walls_mount_gap __attribute__((weak));
 extern int pc_gameplay_walls_play_cells(void) __attribute__((weak));
+extern int pc_gameplay_walls_back(void) __attribute__((weak));
 extern int pc_gameplay_walls __attribute__((weak)), pc_gameplay_walls_see_style __attribute__((weak)),
     pc_gameplay_walls_see_dither_noise __attribute__((weak)), pc_gameplay_walls_see_enemies __attribute__((weak));
 extern float pc_gameplay_walls_see_radius __attribute__((weak)), pc_gameplay_walls_see_softness __attribute__((weak)),
@@ -4235,8 +4236,11 @@ static void handle_method(int fd, const char* request)
         /* yaw: the view yaw the facing bits came from, which the cutaway angle narrows about (-1: none). */
         int yaw = pc_gameplay_walls_yaw ? pc_gameplay_walls_yaw(facing) : -1;
         /* play_cells: the play floor in view this frame (wall pieces), grid cells. */
-        int used = snprintf(result, sizeof result, "{\"facing\":%u,\"yaw\":%d,\"room\":\"%s\",\"play_cells\":%d,\"groups\":[",
-            facing, yaw, ready ? "ready" : "loading", pc_gameplay_walls_play_cells ? pc_gameplay_walls_play_cells() : 0);
+        /* back_shade: the shade a cut wall's faces drawn from behind are capped at (pc_gameplay_walls_back) */
+        int used = snprintf(result, sizeof result,
+            "{\"facing\":%u,\"yaw\":%d,\"room\":\"%s\",\"play_cells\":%d,\"back_shade\":%d,\"groups\":[", facing, yaw,
+            ready ? "ready" : "loading", pc_gameplay_walls_play_cells ? pc_gameplay_walls_play_cells() : 0,
+            ready && pc_gameplay_walls_back ? pc_gameplay_walls_back() : -1);
         for (int i = 0; i < count && used < (int)sizeof result - 300; i++) {
             used += snprintf(result + used, sizeof result - used,
                 "%s{\"flags\":%u,\"polygons\":%d,\"black\":%d,\"hidden\":%d,\"room_hides\":%d,\"cutaway\":%d,"
@@ -4261,6 +4265,8 @@ static void handle_method(int fd, const char* request)
                         "\"joined\":%d,\"anchor_gone\":%d",
                         shown, state & 1, state >> 1 & 1, state >> 2 & 1, cells[0], cells[1], cells[2], anchor, state >> 3 & 1,
                         state >> 4 & 1);
+                else /* cover: a roof, ceiling or overhang (it lies flat): the mask decides it */
+                    used += snprintf(result + used, sizeof result - used, ",\"cover\":%d", state >> 5 & 1);
             }
             used += snprintf(result + used, sizeof result - used, "}");
         }

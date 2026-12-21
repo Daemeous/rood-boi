@@ -15,6 +15,8 @@
  *   join one piece when their masks are equal. A ledge, frame, trim or wall top is built with its wall's mask
  *   and so goes with it; two walls meeting at a corner face different directions, so the game gave them
  *   different masks and they stay apart;
+ * - covers: a piece most of whose area lies flat (a roof, a ceiling, an overhang) is no piece: the game's mask decides
+ *   it in every mode, so no mode draws a roof the original hides;
  * - mounts (build_mounts): a small piece hung on a wall (a lantern on its bracket, saws on a rack) shares no edge with
  *   it; it joins its wall's piece, or on a wall the mask never cuts goes while the eye is behind that wall's face;
  * - each frame the pieces the mask and the angle cut are the candidates. A candidate is in the way when a face
@@ -122,6 +124,8 @@ static unsigned piece_total;
  * wall's face (front: x . n + d > 0), has_face 0 none. */
 static short mount_anchor[MAX_GROUPS];
 static unsigned char mount_joined[MAX_GROUPS];
+/* Covers (build_pieces): groups of a piece that lies flat (a roof, a ceiling, an overhang): no piece, the mask decides. */
+static unsigned char group_cover[MAX_GROUPS];
 static float piece_face[MAX_GROUPS][4];
 static unsigned char piece_has_face[MAX_GROUPS];
 static float built_mount[3]; /* the mount settings the pieces were built with */
@@ -518,6 +522,31 @@ static void build_pieces(const void* data, unsigned count, const scene_triangle*
     }
     free(edges);
     build_mounts(data, count, tris, tri_count, eligible);
+    /* Covers: a piece most of whose area lies flat (faces up or down) is a roof, a ceiling or an overhang over the
+     * room, never a wall standing between the camera and Ashley. The game's cameras look down on the room, so a cover
+     * hides the floor under it from every one of them, and the game's mask keeps it only from the directions where
+     * it hides nothing (a roof: from one of the eight). Kept out of the pieces, it follows the mask in every mode: a
+     * roof the original never shows is never drawn (the in-way tests would draw it solid whenever it hides neither
+     * Ashley nor enough of the play floor). A wall's own top or ledge shares its wall's piece and goes with it. */
+    static float flat[MAX_GROUPS], area[MAX_GROUPS];
+    memset(flat, 0, sizeof(float) * count);
+    memset(area, 0, sizeof(float) * count);
+    for (int t = 0; t < tri_count; t++) {
+        const scene_triangle* tri = &tris[t];
+        if (tri->group >= count || !eligible[tri->group])
+            continue;
+        float nrm[3], a = tri_area(tri, nrm);
+        short r = find((short)tri->group);
+        area[r] += a;
+        if (fabsf(nrm[1]) > 0.7f)
+            flat[r] += a;
+    }
+    for (unsigned g = 0; g < count; g++) {
+        short r = find((short)g);
+        group_cover[g] = (unsigned char)(eligible[g] && area[r] > 0 && flat[r] > 0.5f * area[r]);
+        if (group_cover[g])
+            eligible[g] = 0;
+    }
     built_mount[0] = pc_gameplay_walls_mount_distance;
     built_mount[1] = pc_gameplay_walls_mount_size;
     built_mount[2] = pc_gameplay_walls_mount_gap;
@@ -537,7 +566,7 @@ static void build_pieces(const void* data, unsigned count, const scene_triangle*
         piece_of[g] = number[r];
     }
     for (unsigned g = count; g < MAX_GROUPS; g++)
-        piece_of[g] = -1, mount_anchor[g] = -1, mount_joined[g] = 0;
+        piece_of[g] = -1, mount_anchor[g] = -1, mount_joined[g] = 0, group_cover[g] = 0;
     memset(piece_has_face, 0, sizeof piece_has_face);
     for (unsigned r = 0; r < count; r++)
         if (root_has_face[r] && eligible[r] && piece_of[r] >= 0) {
@@ -1069,6 +1098,52 @@ int pc_gameplay_walls_outside(void)
     return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
+static int byte_order(const void* x, const void* y)
+{
+    return *(const unsigned char*)x - *(const unsigned char*)y;
+}
+
+/* The shade a face seen from behind is drawn at (render_instance.see_faces bits 16-23): the room's own wall shade,
+ * the median of the brightest vertex colour channel over the polygons of the groups the mask can cut (their outsides
+ * left out). A room bakes its light into the vertex colours of each face's front: a lamp's or a doorway's pool of
+ * light on a reveal or a lintel is its front's, which the game never shows from behind (the mask cuts the group
+ * first). Drawn from behind (a wall drawn although the mask cuts it, or see-through), such a face would carry that
+ * light on the wrong side: a pale, almost white slab in a dark room. Capped at the room's shade it reads as the
+ * unlit inside of the wall; faces darker than that keep theirs. Per room capture (the scene's serial). */
+int pc_gameplay_walls_back(void)
+{
+    static int serial = -2, shade = 255;
+    static const void* room;
+    const void* data = pc_scene_room_data ? pc_scene_room_data() : NULL;
+    int now = pc_scene_serial();
+    if (now == serial && data == room)
+        return shade;
+    serial = now, room = data, shade = 255;
+    int count = 0;
+    const scene_triangle* tris = pc_scene_triangle_data(&count);
+    unsigned groups = data ? *(const unsigned*)data : 0;
+    if (!tris || count <= 0 || !groups || groups > MAX_GROUPS)
+        return shade;
+    unsigned char* v = (unsigned char*)malloc((size_t)count);
+    int n = 0;
+    for (int t = 0; v && t < count; t++) {
+        const scene_triangle* tri = &tris[t];
+        if (tri->group >= groups || !piece_group(data, tri->group) || outside_polygon(tri))
+            continue;
+        int m = 0;
+        for (int k = 0; k < 3; k++)
+            for (int c = 0; c < 3; c++)
+                m = tri->vertex[k].rgb[c] > m ? tri->vertex[k].rgb[c] : m;
+        v[n++] = (unsigned char)m;
+    }
+    if (n) {
+        qsort(v, (size_t)n, 1, byte_order);
+        shade = v[n / 2];
+    }
+    free(v);
+    return shade;
+}
+
 int pc_gameplay_walls_see_frame(int free_camera, int native)
 {
     see_frame = pc_gameplay_walls == PC_WALLS_FADE && native && !free_camera && &pc_vk_active && pc_vk_active
@@ -1104,8 +1179,10 @@ int pc_gameplay_walls_info(unsigned index, int* piece, float* shown, int* state,
         return 0;
     *piece = piece_of[index];
     *anchor = mount_anchor[index];
-    if (*piece < 0)
+    if (*piece < 0) {
+        *state = group_cover[index] ? 32 : 0;
         return active_frame ? 1 : 2;
+    }
     const piece_state* p = &pieces[*piece];
     *shown = p->shown;
     *state = (p->candidate ? 1 : 0) | (p->masked ? 2 : 0) | (p->occluding ? 4 : 0) | (mount_joined[index] ? 8 : 0)

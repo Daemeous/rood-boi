@@ -1395,7 +1395,9 @@ keys below, RPC `graphics`) chooses:
 
 Ray tracing and lighting always use the whole room either way.
 pc/docs/Native_Rendering.md "Wall pieces" has the details; RPC `room_groups`
-reports each group's piece and its decision (`piece`, `shown`, `candidate`, `masked`, `in_way`, `cells`).
+reports each group's piece and its decision (`piece`, `shown`, `candidate`, `masked`, `in_way`, `cells`; `cover`:
+a roof or ceiling, which follows the game's mask in every choice) and the shade faces seen from behind are capped
+at (`back_shade`).
 
 ### Battle HUD figure (Ashley's body-part figure as his model)
 

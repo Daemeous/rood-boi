@@ -288,11 +288,18 @@ void main() {
         // drawn; drawn solid, its back faces are (its inside, where the outside faced the camera).
         if (u.see.w != 0 && (code & 1u) == 0u) {
             vec3 m = max(max(col[0], col[1]), max(col[2], quad ? col[3] : col[2]));
-            if (max(max(m.r, m.g), m.b) <= float(uint(u.see.w) >> 8)) return;
+            if (max(max(m.r, m.g), m.b) <= float((uint(u.see.w) >> 8) & 255u)) return;
         }
         if ((u.see.w & 255) == 3) twosided = true;
         float a0 = facing(0, 1, 2, zmin);
         float a1 = !quad ? a0 : facing(3, 2, 1, zmin);
+        // Such a wall's faces seen from behind: their baked light is their front's (a doorway's pool on a reveal, a
+        // lamp's on a lintel), which the game never shows from here; capped at the room's wall shade (see.w's bits
+        // 16-23, gameplay_walls.c pc_gameplay_walls_back) they read as the wall's unlit inside, not a pale slab.
+        if (u.see.w != 0 && !(a0 > 0.0 || (quad && a1 > 0.0))) {
+            float back = float((uint(u.see.w) >> 16) & 255u);
+            for (int i = 0; i < 4; i++) col[i] = min(col[i], vec3(back));
+        }
         // See-through cut walls: a wall the game cuts shows both faces (its inside is a back face from out here); of one
         // the cutaway angle keeps only the back faces (the room list drew the rest).
         if (u.see.x != 0) {

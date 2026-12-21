@@ -710,7 +710,7 @@ void pc_room_native_group(const void* group_record, unsigned gp)
             instance.blend_effect = PC_BLEND_EFFECT_SAVE_POINT;
     }
     instance.cut = next_cut, instance.cut_previous = next_cut_previous;
-    instance.see_faces = next_masked ? RENDER_SEE_SOLID | pc_gameplay_walls_outside() << 8 : 0;
+    instance.see_faces = next_masked ? RENDER_SEE_SOLID | pc_gameplay_walls_outside() << 8 | pc_gameplay_walls_back() << 16 : 0;
     next_cut = next_cut_previous = 0;
     next_masked = 0;
     render_list_add(list, &instance);
@@ -742,7 +742,7 @@ void pc_room_native_see_through(const void* group_record, unsigned gp, int faces
     render_instance instance;
     if (!room_instance(group_record, gp, &instance))
         return;
-    instance.see_faces = faces | pc_gameplay_walls_outside() << 8;
+    instance.see_faces = faces | pc_gameplay_walls_outside() << 8 | pc_gameplay_walls_back() << 16;
     instance.cut = strength, instance.cut_previous = strength_previous;
     render_list_add(see_list, &instance);
 }

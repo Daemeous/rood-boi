@@ -412,11 +412,13 @@ show a hidden character and hide no wall: they stay a switch of their own (Graph
 choice: `gameplay_walls original` / `smart` as `classic` / `fade` (smart also angle 20 unless the file sets it),
 `gameplay_walls_see_through 1` and `gameplay_walls_ghost 1` as `fade`, `see_player on` as `hole`; `occlusion fade`
 and `fade_silhouette` keep their silhouettes only (`off`, `silhouette`). Test: `pc/tests/walls_classic_smoke.py`
-(the workshop of zone 43 room 0 zoomed out: Classic draws the game's mask's groups, its roof left out).
+(the workshop of zone 43 room 0 zoomed out: Classic draws the game's mask's groups; no choice draws its roof; faces
+seen from behind are not lit by their front's light).
 
 Why: the wall pieces once decided at every setting, and drew every piece the mask cuts but which is out of the way.
 A roof is such a piece (the zone 43 workshop's, group 9, mask 0x10: cut from seven of the eight directions), so
-zoomed out over the room it was drawn over the back of the room, which the original never shows.
+zoomed out over the room it was drawn over the back of the room, which the original never shows. Roofs and ceilings
+are now covers ("Wall pieces"): no choice draws one where the game's mask cuts it.
 
 While the free camera flies (gameplay never), these switches (in the editor toolbar "See into rooms", the
 settings file and RPC `graphics`), each on by default:
@@ -658,6 +660,12 @@ and always whole:
   front), it keeps that wall's face (its upright faces within reach with the mount in front, area-weighted) and goes
   while the eye is behind it, see-through or not. Only pieces mount: the rooms' furniture is built never cut and
   stays (a lantern standing on a barrel too). RPC `room_groups`: `mount` (the wall group), `joined`, `anchor_gone`.
+- **Covers**: a piece most of whose area lies flat (faces up or down: a roof, a ceiling, an archway's underside, an
+  overhang) is no piece: it follows the game's mask in every choice. The game's cameras look down on the room, so a
+  cover hides the floor under it from every one of them, and the mask keeps it only from the directions where it
+  hides nothing; the in-way tests below look for walls between the camera and Ashley or the play floor, and would
+  draw a roof solid whenever it hides neither. A wall's own top or ledge shares its wall's piece (equal masks) and
+  goes with it. RPC `room_groups`: `cover` 1 on such a group (its `piece` -1). Of 127 rooms surveyed, 33 groups.
 - **Candidates**: the pieces the mask cuts this frame and the cutaway angle cuts too ("Cutaway angle").
 - **In the way**: the faces a piece draws (both, but its dark outside; below) are rasterised on the CPU into an
   80 x 60 grid over the 320 x 240 screen as the game camera sees them. A candidate is in the way when one lies,
@@ -689,6 +697,13 @@ and always whole:
   `gameplay_walls_outside_shade` (15; the rooms bake a wall's thickness and outside at 12 to 15, `native.geom`).
   The see-through list leaves the same polygons out. So no black slab is drawn and the black shells (where the
   mask cuts them, at any angle) never are: the share of black in the picture is never above the game's own.
+- **Faces seen from behind** (those back faces, in the room list or see-through) are capped at the room's wall shade
+  (`pc_gameplay_walls_back`: the median of the brightest vertex colour channel over the polygons of the groups the
+  mask can cut, their outsides left out; RPC `room_groups` `back_shade`). A room bakes its light into each face's
+  front, and the game never shows such a face from behind: a doorway's reveal and lintel lit by the doorway (the zone
+  43 workshop's, baked at 158 to 209 where its walls are about 50) seen from behind carried that light as a pale,
+  almost white slab beside the door. Capped they read as the wall's unlit inside; darker faces keep their own.
+  A lit window keeps its light: its panes are bright in the texture itself.
 - While an event script runs, the editor's free camera flies or in a first-person view the game's mask decides
   alone. The ray-traced scene, probes and shadows are unchanged (they always held every group).
 
@@ -697,13 +712,9 @@ play area" cell count: it hid walls nowhere near Ashley, split same-mask groups 
 tiny camera moves. A settings file's `gameplay_walls smart` reads as `gameplay_walls fade` and
 `gameplay_walls_angle 20` (unless the file sets the angle).
 
-A piece out of the way is drawn even where the game's mask cuts it, roofs too (a roof is rarely in the way of the
-line to Ashley or of the play floor): zoomed out over a room, Cut and Fade whole walls can show a roof the original
-hides ("Walls").
-
-RPC `room_groups` adds per group `piece` (-1 none) and for a piece's group `shown` (drawn share), `candidate`,
+RPC `room_groups` adds per group `piece` (-1 none; `cover` 1 for a cover) and for a piece's group `shown` (drawn share), `candidate`,
 `masked` (the mask cuts it), `in_way` (after hysteresis) and `cells` (this frame's grid cells in the way, near the
-eye, of the play floor it hides), and at the top `play_cells` (the play floor in view). RPC `graphics` `gameplay_walls_reference` (never saved) turns the pieces off for tests: the mask and the angle
+eye, of the play floor it hides), and at the top `play_cells` (the play floor in view) and `back_shade`. RPC `graphics` `gameplay_walls_reference` (never saved) turns the pieces off for tests: the mask and the angle
 alone. Dev tools: Graphics beside the cutaway angle (clearance, near the camera, play space radius and share, outside
 shade, fades); the Option
 page Gameplay has the angle, its page Cut whole walls "Cut near the camera". Test: `pc/tests/wall_pieces_smoke.py` (zone 48 room 4 at
