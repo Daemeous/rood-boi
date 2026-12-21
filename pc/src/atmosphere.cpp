@@ -773,42 +773,36 @@ extern "C" const unsigned char* pc_medium_texture(unsigned* serial)
     return pc_medium_fields(serial) ? pc_medium_noise() : nullptr;
 }
 
-/* Once per game vsync (pc_tick): the simulated volumes step (the first
- * fog_sim_budget of the room, in the room's order), their fields go to the
- * texture's layers. */
+/* Once per game vsync (pc_tick): the results of the steps the last vsync
+ * started go to the texture's layers (each volume shows the layer it was
+ * given then), and the simulated volumes' next steps start (the first
+ * fog_sim_budget of the room, in the room's order) on the fog's worker,
+ * which runs them while the game runs its field (fog_sim.h start). */
 static void fog_tick(void)
 {
+    std::vector<rood_fog_sim::Done> done = rood_fog_sim::finish();
     for (Volume& v : volumes)
         v.layer = -1;
     if (!pc_fog_global || !pc_lights_enabled || pc_haze_quality == PC_HAZE_OFF || !pc_vsync_count)
         return;
-    unsigned vsync = rood_fog_sim::clock(pc_vsync_count());
-    rood_fog_sim::begin_vsync(vsync);
-    int layer = 0, budget = pc_fog_sim_budget < 0 ? 0 : pc_fog_sim_budget > PC_FOG_SIM_MAX ? PC_FOG_SIM_MAX : pc_fog_sim_budget;
     bool changed = false;
-    int shown = 0;
-    for (Volume& v : volumes) {
-        if (!drawn(v) || shown >= PC_MEDIUM_VOLUMES)
-            continue;
-        shown++;
-        if (!simulated(v) || layer >= budget)
-            continue;
-        bool moved = rood_fog_sim::step(v.id.c_str(), frame_of(v), vsync);
-        const float* field = rood_fog_sim::field(v.id.c_str());
-        if (field && (moved || layer_ids[layer] != v.id)) {
+    int used = 0;
+    for (const rood_fog_sim::Done& d : done) {
+        if (d.moved || layer_ids[d.layer] != d.id) {
             if (!medium_fields_ready) {
                 unsigned s;
                 pc_medium_fields(&s);
             }
-            static float velocity[PC_FOG_SIM_GRID * PC_FOG_SIM_GRID * 2];
-            rood_fog_sim::velocity_world(v.id.c_str(), frame_of(v), velocity);
-            layer_write(layer, field, velocity);
-            layer_ids[layer] = v.id;
+            layer_write(d.layer, d.field.data(), d.velocity.data());
+            layer_ids[d.layer] = d.id;
             changed = true;
         }
-        v.layer = layer++;
+        for (Volume& v : volumes)
+            if (v.id == d.id)
+                v.layer = d.layer;
+        used = std::max(used, d.layer + 1);
     }
-    for (int l = layer; l < PC_MEDIUM_TEX_LAYERS; l++)
+    for (int l = used; l < PC_MEDIUM_TEX_LAYERS; l++)
         if (!layer_ids[l].empty()) {
             layer_ids[l].clear();
             layer_rest(l);
@@ -816,7 +810,20 @@ static void fog_tick(void)
         }
     if (changed)
         medium_tex_serial++;
-    rood_fog_sim::end_vsync(vsync);
+    unsigned vsync = rood_fog_sim::clock(pc_vsync_count());
+    rood_fog_sim::begin_vsync(vsync);
+    int layer = 0, budget = pc_fog_sim_budget < 0 ? 0 : pc_fog_sim_budget > PC_FOG_SIM_MAX ? PC_FOG_SIM_MAX : pc_fog_sim_budget;
+    int shown = 0;
+    std::vector<rood_fog_sim::Job> jobs;
+    for (const Volume& v : volumes) {
+        if (!drawn(v) || shown >= PC_MEDIUM_VOLUMES)
+            continue;
+        shown++;
+        if (!simulated(v) || layer >= budget)
+            continue;
+        jobs.push_back({ v.id, frame_of(v), layer++ });
+    }
+    rood_fog_sim::start(vsync, std::move(jobs));
 }
 extern "C" void pc_fog_vsync(void)
 {

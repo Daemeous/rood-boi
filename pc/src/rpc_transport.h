@@ -17,8 +17,6 @@ int pc_rpc_transport_take(pc_rpc_peer* peer, char** line);
 void pc_rpc_transport_reply(pc_rpc_peer peer, const char* text, size_t length);
 /* The connection is open. */
 int pc_rpc_transport_open(pc_rpc_peer peer);
-/* Until a request is waiting or ms pass; 1 when one is. */
-int pc_rpc_transport_wait(int ms);
 /* Until every queued reply is written or ms pass: before the process exits or runs another program. */
 void pc_rpc_transport_flush(int ms);
 /* T1 W3: the game served a request it took (after its handler returned): the connection's next request may be answered on the

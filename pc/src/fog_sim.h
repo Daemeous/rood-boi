@@ -11,7 +11,8 @@
  *
  * Stepped once per game vsync (pc_tick -> atmosphere.cpp pc_fog_vsync: the
  * same with any frame rate, deterministic under the RPC's stepping), on
- * the CPU; a volume only ticks while a source is in or near it or its field
+ * the CPU, on a worker thread from one field boundary to the next (start,
+ * finish); a volume only ticks while a source is in or near it or its field
  * has not settled. Up to PC_FOG_SIM_MAX volumes of a room simulate; their
  * fields are layers of the medium's texture (atmosphere.h
  * pc_medium_texture; medium.glsl medium_sim). The whole state is saved in
@@ -20,6 +21,7 @@
 #define ROOD_FOG_SIM_H
 
 #include <string>
+#include <vector>
 
 #define PC_FOG_SIM_GRID 64 /* cells per side */
 #define PC_FOG_SIM_MAX 4 /* simulated volumes per room (atmosphere.h PC_MEDIUM_TEX_LAYERS) */
@@ -64,17 +66,32 @@ void preview_tick();
 /* Once per vsync, before the volumes step: the actors' positions, sizes and
  * velocities, the game's attack and spell events. */
 void begin_vsync(unsigned vsync);
-/* Advance volume `id` to `vsync` (a new id or a big jump starts it at rest).
- * Returns whether its field changed. */
-bool step(const char* id, const Frame& frame, unsigned vsync);
-/* After the volumes: expire events, forget volumes not stepped for a while. */
-void end_vsync(unsigned vsync);
+/* After begin_vsync, the volumes' steps to `vsync` (a new id or a big jump
+ * starts one at rest), then the vsync's end (events expire, volumes not
+ * stepped for a while are forgotten), all on a worker thread (rood-fog)
+ * that runs while the game runs its next field; the next boundary takes
+ * their results (finish). Every other call here waits for the worker
+ * first: what the game thread reads (the RPC, the editor, a save state) is
+ * the fields stepped to the last boundary's vsync, as when the steps ran
+ * at the boundary. */
+struct Job {
+    std::string id;
+    Frame frame;
+    int layer; /* the medium texture's layer it goes to */
+};
+struct Done {
+    std::string id;
+    int layer;
+    bool moved; /* whether its field changed */
+    std::vector<float> field; /* as field() */
+    std::vector<float> velocity; /* world units per second, world x and z per cell (the same layout) */
+};
+void start(unsigned vsync, std::vector<Job> jobs);
+/* The last start's results (none after a reset or a save state's load). */
+std::vector<Done> finish();
 /* The field, PC_FOG_SIM_GRID^2 multipliers (row by row in the volume's z,
  * x within a row); null when the volume is not simulated. */
 const float* field(const char* id);
-/* Its velocity in world units per second, world x and z per cell (the
- * same layout); null when the volume is not simulated. */
-void velocity_world(const char* id, const Frame& frame, float* out_xz);
 void emit(const Event& e);
 /* The preview actor (editor, RPC): on at pos, or off. */
 void ghost(bool on, const float pos[3]);

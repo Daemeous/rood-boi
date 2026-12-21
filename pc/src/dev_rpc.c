@@ -521,6 +521,7 @@
 #include "pc_paths.h"
 #include "rpc_json.h"
 #include "rpc_transport.h"
+#include "game_clock.h" /* the held game's wait */
 #include "state_diff.h"
 #include <limits.h>
 #include "room_effects.h"
@@ -6173,7 +6174,7 @@ static void poll_requests(void)
             if (pc_photo_poll)
                 pc_photo_poll();
         }
-        pc_rpc_transport_wait((int)(next_redraw - now)); /* a request queued wakes it */
+        pc_clock_wait((int)(next_redraw - now)); /* the game's clock (game_clock.h): a request queued wakes it */
         service();
         take_snapshot();
         take_mark();

@@ -16,6 +16,7 @@
 #include "rpc_json.h"
 #include "pc_paths.h"
 #include "platform.h" /* pc_replace_file, pc_thread_name */
+#include "game_clock.h" /* pc_clock_wake */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -99,7 +100,6 @@ static void bytes_free(struct bytes* b)
 }
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t arrived = PTHREAD_COND_INITIALIZER; /* a request was queued */
 static pthread_cond_t written = PTHREAD_COND_INITIALIZER; /* the RPC thread wrote what it could */
 static struct slot {
     /* guarded by lock */
@@ -199,8 +199,8 @@ static void queue_request(int slot, const char* line, size_t length)
     requests[requests_used++] = (struct request) { peer_of(slot), copy };
     ++slots[slot].queued;
     ++slots[slot].owed;
-    pthread_cond_broadcast(&arrived);
     pthread_mutex_unlock(&lock);
+    pc_clock_wake(); /* a held game's wait ends (game_clock.h) */
 }
 int pc_rpc_transport_take(pc_rpc_peer* peer, char** line)
 {
@@ -279,25 +279,6 @@ int pc_rpc_transport_open(pc_rpc_peer peer)
     int open = slots[slot].fd >= 0 && peer_of(slot) == peer;
     pthread_mutex_unlock(&lock);
     return open;
-}
-static int requests_waiting(void) { return requests_head < requests_used; }
-int pc_rpc_transport_wait(int ms)
-{
-    if (ms <= 0)
-        return 0;
-    struct timespec until;
-    clock_gettime(CLOCK_REALTIME, &until);
-    until.tv_sec += ms / 1000;
-    until.tv_nsec += (long)(ms % 1000) * 1000000L;
-    if (until.tv_nsec >= 1000000000L)
-        until.tv_sec++, until.tv_nsec -= 1000000000L;
-    pthread_mutex_lock(&lock);
-    while (!requests_waiting())
-        if (pthread_cond_timedwait(&arrived, &lock, &until))
-            break;
-    int waiting = requests_waiting();
-    pthread_mutex_unlock(&lock);
-    return waiting;
 }
 void pc_rpc_transport_flush(int ms)
 {

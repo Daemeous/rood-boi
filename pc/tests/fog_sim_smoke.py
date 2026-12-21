@@ -19,12 +19,17 @@ environment {volumes}:
 - presets: a volume made from one saves only its preset and what differs;
 - unsaved volumes survive walking out of the room and back (they were
   dropped by the room's reload before);
-- save states: a snapshot taken mid-wake resumes with the same field;
+- save states: a snapshot taken mid-wake resumes with the same field, and
+  30 fields on the resumed game's fields are the saved game's, every value
+  as the RPC gives it (the steps run on the fog's worker between field
+  boundaries: the snapshot waits for the one in flight);
 - no crash, shader error or validation message.
 
     python3 pc/tests/fog_sim_smoke.py [--shots DIR]
 """
 import argparse
+import hashlib
+import json
 import os
 import pathlib
 import shutil
@@ -311,19 +316,28 @@ def main():
             a = [x for x in game.call("environment", sim_field=True)["sims"] if x["id"] == NEAR][0]
             snap = out / "fog.snap"
             game.call("snapshot", action="save", path=str(snap))
+            game.run(30)
+            later = {x["id"]: x["field"] for x in game.call("environment", sim_field=True)["sims"]}
             game.close()
             env2 = dict(env)
             game = Game.launch(card=str(out / "card1.mcd"), fast=True, log=out / "game-resumed.log", extra_env=env2,
                                socket_path=socket, snapshot=snap)
             logs.append(out / "game-resumed.log")
             game.call("environment", fog_time=5, remove_fog=True, haze={"density": 0})
+            weights(player=1, attacks=1)  # the weights are settings, not saved state
             b = [x for x in game.call("environment", sim_field=True)["sims"] if x["id"] == NEAR]
             diff = max(abs(x - y) for x, y in zip(a["field"], b[0]["field"])) if b else 9
             check(b and diff < 1e-4 and a["least"] < 0.95,
                   f"a save state resumes the field as it was (least {a['least']}, largest difference {diff})")
             game.run(30)
-            c = [x for x in game.call("environment")["sims"] if x["id"] == NEAR]
+            c = [x for x in game.call("environment", sim_field=True)["sims"] if x["id"] == NEAR]
             check(c and c[0]["steps"] > b[0]["steps"], "and it steps on from there")
+            resumed = {x["id"]: x["field"] for x in game.call("environment", sim_field=True)["sims"]}
+            digest = hashlib.sha256(json.dumps(sorted(later.items())).encode()).hexdigest()[:16]
+            worst = max((abs(x - y) for k in later for x, y in zip(later[k], resumed.get(k, []))), default=9)
+            check(resumed == later and min(later[NEAR]) < 0.95,
+                  f"30 fields on, the resumed game's fields are the saved game's (every value as the RPC gives it; {len(later)} volume(s), "
+                  f"fields {digest}, largest difference {worst})")
         else:
             print("skip: save states unavailable here")
         game.call("environment", sim_reset=True)

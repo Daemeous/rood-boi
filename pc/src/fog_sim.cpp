@@ -16,9 +16,11 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "dev_state.h"
+#include "platform.h" /* pc_thread_name */
 
 namespace {
 using namespace rood_fog_sim;
@@ -446,11 +448,35 @@ int shape_from_name(const char* name)
     return -1;
 }
 
-unsigned clock(unsigned game_vsync) { return game_vsync + world.offset; }
-void preview_tick() { world.offset++; }
+/* The worker (T1 W5): the steps one cut starts run on it until the next cut
+ * takes their results. Only the game thread starts and waits for it, and
+ * every call here waits for it first (settle), so nothing else ever sees
+ * the world in the middle of a step. */
+namespace {
+std::thread* worker; /* never destroyed: an exit waits for it instead (wait_at_exit) */
+std::vector<Done> done; /* the steps' results, until finish takes them */
+void settle()
+{
+    if (worker && worker->joinable())
+        worker->join();
+}
+void wait_at_exit() { settle(); }
+} // namespace
+
+unsigned clock(unsigned game_vsync)
+{
+    settle();
+    return game_vsync + world.offset;
+}
+void preview_tick()
+{
+    settle();
+    world.offset++;
+}
 
 void begin_vsync(unsigned vsync)
 {
+    settle();
     world.vsync = vsync;
     world.bodies.clear();
     /* the characters (battle builds) */
@@ -534,7 +560,7 @@ void begin_vsync(unsigned vsync)
     world.pending.clear();
 }
 
-bool step(const char* id, const Frame& frame, unsigned vsync)
+static bool step(const char* id, const Frame& frame, unsigned vsync)
 {
     Sim& s = world.sims[id];
     if (s.d.empty())
@@ -562,7 +588,7 @@ bool step(const char* id, const Frame& frame, unsigned vsync)
     return true;
 }
 
-void end_vsync(unsigned vsync)
+static void end_vsync(unsigned vsync)
 {
     for (size_t i = 0; i < world.events.size();)
         if (vsync - world.events[i].start + 1 >= (unsigned)world.events[i].e.frames)
@@ -578,10 +604,11 @@ void end_vsync(unsigned vsync)
 
 const float* field(const char* id)
 {
+    settle();
     auto it = world.sims.find(id);
     return it != world.sims.end() && !it->second.d.empty() ? it->second.d.data() : nullptr;
 }
-void velocity_world(const char* id, const Frame& f, float* out)
+static void velocity_world(const char* id, const Frame& f, float* out)
 {
     auto it = world.sims.find(id);
     if (it == world.sims.end() || it->second.u.empty())
@@ -595,15 +622,22 @@ void velocity_world(const char* id, const Frame& f, float* out)
         out[k * 2 + 1] = -f.yaw_sin * lx + f.yaw_cos * lz;
     }
 }
-void emit(const Event& e) { world.pending.push_back(e); }
+void emit(const Event& e)
+{
+    settle();
+    world.pending.push_back(e);
+}
 void ghost(bool on, const float pos[3])
 {
+    settle();
     world.ghost_on = on;
     if (on)
         memcpy(world.ghost_pos, pos, sizeof world.ghost_pos);
 }
 void reset()
 {
+    settle();
+    done.clear();
     for (auto& kv : world.sims)
         kv.second.rest();
     world.events.clear();
@@ -611,6 +645,7 @@ void reset()
 }
 bool stats(const char* id, Stats* out)
 {
+    settle();
     auto it = world.sims.find(id);
     if (it == world.sims.end() || it->second.d.empty())
         return false;
@@ -622,10 +657,51 @@ bool stats(const char* id, Stats* out)
     out->awake = it->second.awake;
     return true;
 }
-void event_counts(unsigned* attacks, unsigned* spells) { *attacks = world.attacks, *spells = world.spells; }
+void event_counts(unsigned* attacks, unsigned* spells)
+{
+    settle();
+    *attacks = world.attacks, *spells = world.spells;
+}
 void sources(int* bodies, int* phase, int* type)
 {
+    settle();
     *bodies = (int)world.bodies.size(), *phase = world.last_phase, *type = world.last_type;
+}
+
+void start(unsigned vsync, std::vector<Job> jobs)
+{
+    settle();
+    done.clear();
+    if (jobs.empty()) {
+        end_vsync(vsync);
+        return;
+    }
+    if (!worker) {
+        worker = new std::thread();
+        atexit(wait_at_exit);
+    }
+    *worker = std::thread([vsync, jobs = std::move(jobs)] {
+        pc_thread_name("rood-fog");
+        for (const Job& j : jobs) {
+            Done d;
+            d.id = j.id, d.layer = j.layer;
+            d.moved = step(j.id.c_str(), j.frame, vsync);
+            const Sim& s = world.sims[j.id];
+            d.field = s.d;
+            d.velocity.resize(s.d.size() * 2);
+            velocity_world(j.id.c_str(), j.frame, d.velocity.data());
+            done.push_back(std::move(d));
+        }
+        end_vsync(vsync);
+    });
+}
+
+std::vector<Done> finish()
+{
+    settle();
+    std::vector<Done> out;
+    out.swap(done);
+    return out;
 }
 
 /* ---- save states: a small versioned byte stream ---- */
@@ -685,6 +761,7 @@ struct Reader {
 
 std::string state_save()
 {
+    settle();
     Writer w;
     w.put(STATE_VERSION);
     w.put(world.vsync);
@@ -714,6 +791,8 @@ std::string state_save()
 
 bool state_load(const void* data, size_t size)
 {
+    settle();
+    done.clear();
     Reader r { (const char*)data, (const char*)data + size };
     unsigned version = 0;
     r.get(version);

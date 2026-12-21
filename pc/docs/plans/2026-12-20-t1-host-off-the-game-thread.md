@@ -19,11 +19,11 @@ which is also the thread SDL treats as the window's (`SDL_PumpEvents` asserts it
 | `pc_field_rpc` (`pc_rpc_poll`, `dev_rpc.c`) | the handlers of the methods the table `rpc_methods` marks `cut`; the paused and focus-held wait loop (redraws, `pc_window_tick`). The socket work (accept, recv, line framing, auth, reply writes) is the RPC thread's since W2, and the `host` methods' handlers since W3 | handlers read and write anything (memory, pause/step, input holds, snapshots, rewind) | transport: the RPC thread (**W2, done**); handlers that need the cut: at the boundary; host-only handlers: the RPC thread (**W3, done**) |
 | `pc_field_reload` | engine library swap (dev builds) | none of the game's; needs no engine frame on the stack | game thread at the cut (stays) |
 | `pc_field_prepare` | cost meter start | none | stays (meter) |
-| `pc_field_fog` (`fog_sim.cpp`) | the interactive fog's fields, one step | host state that follows the game (saved in snapshots) | a worker started at the cut and joined at the next one (W5): deterministic, it is a function of its inputs |
+| `pc_field_fog` (`fog_sim.cpp`) | the interactive fog's fields, one step | host state that follows the game (saved in snapshots) | a worker started at the cut and joined at the next one (**W5, done**): deterministic, it is a function of its inputs |
 | `pc_field_plugins` (`pc_lua_tick`) | plugins' tick handlers and game-time timers | read and write game memory through `rood.*` | a plugin thread against a published view, writes queued to the next cut (W4; decided, section 4) |
 | `pc_field_charge_skip` | the battle charging skip: is this field shown | game state | stays (it is game logic) |
 | `pc_window_poll_events` (`boot_window.c`) | **the OS event pump** (`SDL_PollEvent`: X11/Wayland round trips, Windows' message loop, a modal drag), then the handlers: keys/pad bits, focus, quit, resize, overlay, photo input, binding capture, save-state keys; device-lost; window mode switch; cursor | handlers: input state the pad sample reads, Lua events | pump and SDL window calls: the main (window) thread (**W1, done**); handlers: game thread, fed by a queue |
-| `pc_window_pace_field` | sleep to the field's 59.94 Hz deadline | none | the game's clock: stays, becomes the only wait the game thread has (W6) |
+| `pc_window_pace_field` | sleep to the field's 59.94 Hz deadline | none | the game's clock: stays, the only wait the game thread has (**W6, done**: `game_clock.c`) |
 | `pc_field_media` | XA and audio ticks without a sound device (tests), movie sector delivery | the game's sound and movie state, clocked by fields | stays: game-clocked I/O (T19, T21 own any change) |
 | `pc_field_present` | the frame handed to the renderer (`pc_present_post`) | a copy (T4/T5) | stays: already a hand-off to the renderer thread |
 | `pc_window_sample_pad` | the pad for the next field | writes the game's pad | stays: the boundary's input sample |
@@ -45,8 +45,8 @@ which is also the thread SDL treats as the window's (`SDL_PumpEvents` asserts it
 | **W2** | RPC transport on an RPC thread: accept, recv, auth, framing, reply writes; requests queued to the cut, replies queued back; the paused/focus-held loop waits on the queue instead of `poll()` on sockets | 1 day | `rpc_io_stall_smoke`: the RPC thread's socket work stalled 80 ms every 3 reads, a client that never reads the megabytes of replies it asked for, one that sends half a line; no field starts more than 40 ms late (before: the game stopped for good in the first client's write); `rpc_smoke`, `focus_pause_smoke` |
 | **W3** | RPC requests that need no cut answered on the RPC thread; a table marks each method `cut` or `host` (done 2026-12-20: 140 methods, 138 `cut`, 2 `host`; section 8 says why so few) | 3 to 4 days (about 300 methods to classify) | `rpc_host_stall_smoke`: the injected slow host-only request (`ROOD_TEST_RPC_STALL`) leaves field lateness at 0; `rpc_smoke` and every suite that uses RPC |
 | W4 | Plugins: `rood.*` reads served from the view published at the cut; writes queued and applied at the next cut; plugin ticks run on a plugin thread during the game's next field | 1.5 to 2 weeks (API audit, both menus' bridges, `rood.classic`) | a plugin that sleeps 40 ms in its tick leaves field lateness at 0; `lua_smoke`, plugin suites, golden frames, replays identical |
-| W5 | Fog step on a worker between cuts | 1 day | fog snapshots identical; `snapshot_equivalence` |
-| W6 | Pacing as the game's clock object: the game thread's only wait; `ROOD_PERF`/lateness stats from it; T1/T23 in PS1_Ties.md rewritten | 1 day | `present_pacing_smoke`, lateness stats |
+| **W5** | Fog step on a worker between cuts (done 2026-12-21) | 1 day | fog snapshots identical; `snapshot_equivalence` |
+| **W6** | Pacing as the game's clock object: the game thread's only wait; `ROOD_PERF`/lateness stats from it; T1/T23 in PS1_Ties.md rewritten (done 2026-12-21) | 1 day | `present_pacing_smoke`, lateness stats (`field_lateness_smoke`) |
 
 W1 first: every later slice needs the game off the main thread (SDL pumps only there, so nothing that waits on the window system can
 leave the game's thread until the game leaves the main thread). W2 before W3 (W3 needs the transport off the game thread). W4 is the
@@ -197,3 +197,63 @@ largest; its decision is below. Total about 3 to 4 weeks of agent time with one 
   is late, so the run above with every request at the boundary reported 0 paced fields and 0 late ones. The stall smokes also
   compare the paced fields with the control's and the run's time, which caught it; the rule itself is left for W6 (pacing as the
   game's clock), which owns the lateness stats.
+
+## 9. W5 notes (what the slice changes)
+
+- `fog_sim.cpp`: `start` runs one vsync's steps of the simulated volumes and the vsync's end (events expire, volumes not stepped
+  for a while are forgotten) on a worker thread (`rood-fog`), which runs while the game runs its next field; `finish`, at the next
+  cut, takes their results (each volume's field and velocity, the layer it was given and whether it moved). What needs the game is
+  still read at the cut, on the game's thread, before the worker starts: the actors and the battle action (`begin_vsync`), and each
+  volume's frame and tuning (`atmosphere.cpp` `frame_of`), copied into the worker's jobs.
+- Every other call into the fog (the RPC's `environment`, the editor's Atmosphere tab and its preview, stamps and the ghost, a reset,
+  a save state's save and load, an engine reload's carry) waits for the worker first, so the game thread never sees a field in the
+  middle of a step, and what it reads at a cut is the fields stepped to the last cut's vsync: the same as when the steps ran at the
+  cut. A reset or a loaded save state drops the results in flight. With no simulated volume no thread is started.
+- `atmosphere.cpp` `fog_tick`: the results go to the medium texture's layers at the cut after the one that started them, and each
+  volume shows the layer it was given then. The picture's fog is one field behind the characters (about 17 ms; they move every
+  2 fields): the step's cost no longer lands on the game's thread at all.
+- An exit waits for the worker (`atexit`, in the library that started it: glibc runs a library's handlers when it is unloaded).
+- Deleted: the steps at the cut, and `step`, `end_vsync` and `velocity_world` as calls from outside `fog_sim.cpp`.
+- Proof:
+  - `fog_sim_smoke` (every check, the volumes' fields included) gives the same numbers on main and with W5, and a new check: 30
+    fields after a save state, the resumed game's fields are the saved game's, every value as the RPC gives it (largest difference
+    0). The fields 30 fields on are the same on main and with W5 (digest `850520a880141da2` of every value).
+  - `snapshot_equivalence`, `atmosphere_smoke`, `engine_reload_smoke` (the fog's state carried across a reload while the worker
+    may be in flight), golden frames, `present_pacing_smoke`, `display_rate_smoke`, `host_pump_stall_smoke`,
+    `rpc_host_stall_smoke`, ctest 55/55; the Windows build with no warnings. `fog_volume_smoke` fails one check (a volume's
+    opacity against the room's haze limit: least transmittance 0.098) on main too, with the same value; it draws no simulated
+    volume there.
+
+## 10. W6 notes (what the slice changes)
+
+- `pc/src/game_clock.c` (a host unit: an engine reload keeps the schedule and the counts, and the RPC thread may wake it at any
+  time) is the game's clock and the one place its thread waits for time:
+  - `pc_clock_field(fields)`: a field's pace (from `boot_window.c` `pc_window_pace_field`, which only decides how many fields:
+    0 in fast mode, while fast-forward is held, a charge is skipped or the cutscene player goes to a frame; 2 or 4 in its slow
+    motion). Absolute deadlines a field apart; a field more than 100 ms late is counted, then the schedule starts again from it.
+    The field's start (its deadline) and the deadline go to the present request as before.
+  - `pc_clock_hold()`: the RPC's held loop (a paused game, the window without the focus, a photo mode pause) runs no fields, so its
+    redraws stop the schedule (`pc_window_tick`), and the first field after the hold starts it again from its own time. A held
+    redraw is presented as of its own time.
+  - `pc_clock_wait(ms)` / `pc_clock_wake()`: the held loop's wait between redraws, which the RPC transport ends when it queues a
+    request (a wake that comes before the wait ends the next wait at once, so none is lost).
+  - The lateness counts (`present_stats` `field_start_late_ms`) and ROOD_PERF's `[perf] frame work` line (the game thread's work
+    from one field's start to the next one's pace; the presenter's objects line still follows it).
+- The other things the game thread blocks on are hand-offs to other threads' work, not time: the renderer's queue (`pc_rt_drain`)
+  and the fog's worker (W5).
+- Deleted: `boot_window.c`'s schedule, its lateness counts and W2's catching-up rule (`paused_tick`, `catching_up`: the paused
+  redraws advanced the schedule a field each, and the fields after them did not count until one started on time),
+  `rpc_transport.c`'s `pc_rpc_transport_wait` and its condition, and the 100 ms resynchronisation that dropped a field from the
+  counts.
+- The bug section 8 records: with every field late after a hold, W2's rule never ended and the counts saw nothing. Now a hold
+  leaves no schedule to catch up on, so every paced field counts. `field_lateness_smoke` (on Xvfb, paced, 3 s of fields from
+  the title in six parts with the game held 0.3 s between them; then the same with `ROOD_TEST_STALL=25:1`, 25 ms of the game
+  thread's time a field):
+  - Before (main): on time, 144 of 174 fields counted; late at every field, 0 of 174 counted (0/0/0 over 4/20/40 ms).
+  - After: on time, 174 of 174 counted, none late; late at every field, 174 of 174 counted, 168/132/96 over 4/20/40 ms, the
+    latest 107 ms.
+- A paused game's state depending on the paused redraws' pacing (found in W2): `engine_reload_smoke` passes with the redraws no longer
+  touching the schedule (the change that failed it in W2 reset the schedule at each redraw); the cause itself was not looked for.
+- Proof also: `rpc_host_stall_smoke`, `rpc_io_stall_smoke`, `host_pump_stall_smoke` (each 359 of 359 fields paced, none late, in
+  the control and the stalled run), `present_pacing_smoke`, `display_rate_smoke`, `focus_pause_smoke`, `rpc_smoke`, `engine_reload_smoke`, golden frames,
+  ctest 55/55; the Windows build with no warnings; ROOD_PERF's line printed in `host_pump_stall_smoke`'s logs.

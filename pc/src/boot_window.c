@@ -30,6 +30,7 @@ extern void pc_jitter(int) __attribute__((weak)); /* render_jitter.c (the R4 har
 #include "shader_reload.h"
 #endif
 #include "host_thread.h" /* the window thread: events pumped there, window calls run there (T1 W1) */
+#include "game_clock.h" /* the field's pace (T1 W6) */
 static int focused = 1;
 static SDL_Window* window;
 static unsigned buttons;
@@ -78,9 +79,7 @@ static unsigned camera_keybit(SDL_Keycode key);
 #else
 #define PC_VK_ACTIVE 0
 #endif
-/* The NTSC field (vsync) the frame loop paces to: its deadline. */
-static struct timespec deadline;
-#define FIELD_NS 16683350LL
+#define FIELD_NS PC_FIELD_NS /* the NTSC field (vsync) the game's clock paces to (game_clock.h) */
 /* Extra presents (pc_present_rate): wait until k/n of the way from this vsync's deadline to the next (no wait in fast mode: the request says
  * whether this vsync is paced). */
 static void wait_fraction(const pc_present_request* r, int k, int n)
@@ -347,7 +346,6 @@ int pc_window_stick(float out[2])
     }
     return pc_input_stick(out, valid);
 }
-static long long field_start_ns; /* monotonic: when this game field's tick finished its pacing (the frame is presented from here) */
 static long long now_ns(void)
 {
     struct timespec t;
@@ -667,98 +665,30 @@ void pc_window_poll_events(void)
     charge_update();
 }
 
-/* How late the game reached each paced field's deadline (RPC present_stats field_start_late_ms): the game's step and the host's
- * work on the game's thread together past the field's time. A resynchronisation after a long stop (a pause) is not counted. */
-static struct {
-    unsigned long long paced, over4, over20, over40;
-    long long max_ns;
-} late;
-/* A paused game's redraw (the RPC's paused loop, at ROOD_PAUSED_REDRAW_HZ) is no field of the game, and the fields the game steps
- * after one catch up with the schedule the redraws left behind (run.py redraws at 20 Hz, a field advanced per redraw): neither
- * counts until a field starts on time. Before, they counted as up to 99 ms late. */
-static int paused_tick, catching_up;
-static void field_late_note(long long behind)
-{
-    catching_up |= paused_tick;
-    if (catching_up && behind > 0)
-        return;
-    catching_up = 0;
-    if (paused_tick)
-        return;
-    ++late.paced;
-    if (behind <= 0)
-        return;
-    late.max_ns = behind > late.max_ns ? behind : late.max_ns;
-    late.over4 += behind > 4000000LL;
-    late.over20 += behind > 20000000LL;
-    late.over40 += behind > 40000000LL;
-}
+/* The field's pace on the game's clock (game_clock.h), the game thread's only wait: to the field's 59.94 Hz deadline, from which the
+ * field's frame is presented; none in fast mode, while fast-forward is held or a charge is skipped, or while the cutscene player goes to
+ * a frame (2 or 4 fields in its slow motion). */
 void pc_window_pace_field(void)
 {
     if (!window)
         return;
-    long long paced_start = 0;
     /* The cutscene player (cutscene.cpp): 0 while it goes to a frame (unpaced), 2 or 4 in slow motion. */
     int pace = pc_take_pace ? pc_take_pace() : 1;
-    if (fast_forward_held() || charge_hidden || pace <= 0)
-        deadline.tv_sec = 0; /* pace again from now when it is released (or presents again) */
-    else if (!fast || pace > 1) {
-        /* Pace to absolute NTSC field deadlines (59.94 Hz) so the frame's own
-         * work counts toward the period; resynchronise after long stalls. */
-        struct timespec now;
-        clock_gettime(CLOCK_MONOTONIC, &now);
-        if (!deadline.tv_sec)
-            deadline = now;
-        deadline.tv_nsec += FIELD_NS * (long)(pace > 1 ? pace : 1);
-        while (deadline.tv_nsec >= 1000000000) {
-            deadline.tv_nsec -= 1000000000;
-            ++deadline.tv_sec;
-        }
-        long long behind = (now.tv_sec - deadline.tv_sec) * 1000000000LL
-                         + (now.tv_nsec - deadline.tv_nsec);
-        extern int pc_vk_perf_objects(char*, int) __attribute__((weak)); /* vk_core.c */
-        /* ROOD_PERF=1: report frame work time (wake to next tick) per 300 ticks. */
-        static int perf = -1, count, late;
-        static long long work_sum, work_max;
-        static struct timespec woke;
-        if (perf < 0)
-            perf = getenv("ROOD_PERF") != NULL;
-        if (perf && woke.tv_sec) {
-            long long work = (now.tv_sec - woke.tv_sec) * 1000000000LL + (now.tv_nsec - woke.tv_nsec);
-            work_sum += work;
-            work_max = work > work_max ? work : work_max;
-            late += work > 16683350;
-            if (++count == 300) {
-                fprintf(stderr, "[perf] frame work avg %.2f ms, max %.2f ms, %d/300 over budget\n",
-                    work_sum / 300 / 1e6, work_max / 1e6, late);
-                if (&pc_vk_perf_objects) {
-                    char objects[768];
-                    pc_vk_perf_objects(objects, sizeof objects);
-                    fprintf(stderr, "%s\n", objects);
-                }
-                count = late = 0;
-                work_sum = work_max = 0;
-            }
-        }
-        if (behind > 100000000LL)
-            deadline = now;
-        else {
-            field_late_note(behind);
-            clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL);
-        }
-        clock_gettime(CLOCK_MONOTONIC, &woke);
-        paced_start = deadline.tv_sec * 1000000000LL + deadline.tv_nsec; /* the field's ideal start, not when the sleep returned */
+    int fields = fast_forward_held() || charge_hidden || pace <= 0 || (fast && pace <= 1) ? 0 : pace > 1 ? pace : 1;
+    extern int pc_vk_perf_objects(char*, int) __attribute__((weak)); /* vk_core.c */
+    if (pc_clock_field(fields) && &pc_vk_perf_objects) { /* ROOD_PERF's line was printed: the presenter's objects follow it */
+        char objects[768];
+        pc_vk_perf_objects(objects, sizeof objects);
+        fprintf(stderr, "%s\n", objects);
     }
-    field_start_ns = paced_start ? paced_start : now_ns(); /* this field began */
 }
 
-/* The RPC's paused redraw still services its own window tick. */
+/* The RPC's held loop (a paused game, the window without the focus) redraws: the window's events, and the game's clock held (a held
+ * game has no fields: the schedule starts again with the next one). */
 void pc_window_tick(void)
 {
     pc_window_poll_events();
-    paused_tick = 1;
-    pc_window_pace_field();
-    paused_tick = 0;
+    pc_clock_hold();
 }
 
 /* The window's size in pixels (the presenter's copy is in the frame header). */
@@ -1320,6 +1250,8 @@ int pc_present_stats_json(char* out, int size)
         const image_note* k = &stats.note[(stats.presents - (unsigned long long)recent + (unsigned)i) % STAT_RING];
         used += snprintf(out + used, (size_t)(size - used), "%s[%lld,%.5f]", i ? "," : "", k->field, k->phase);
     }
+    pc_clock_lateness late;
+    pc_clock_lateness_get(&late);
     used += snprintf(out + used, (size_t)(size - used), "],\"field_start_late_ms\":{\"paced\":%llu,\"max\":%.3f,\"over_4\":%llu,\"over_20\":%llu,\"over_40\":%llu}}",
         late.paced, (double)late.max_ns / 1e6, late.over4, late.over20, late.over40);
     return used;
@@ -1329,7 +1261,7 @@ void pc_present_stats_reset(void)
     if (pc_rt_active())
         pc_rt_drain();
     memset(&stats, 0, sizeof stats);
-    memset(&late, 0, sizeof late);
+    pc_clock_lateness_reset();
 }
 
 /* The display's vblanks, as the presents see them (display pacing). Real: each present returns on the swap, which anchors a grid of
@@ -1513,8 +1445,8 @@ void pc_present_post(const pc_present_request* in)
     r.pace.limit = &pc_present_rate && pc_present_rate > 0 ? (pc_present_rate > 8 ? 8 : pc_present_rate) : 8;
     r.pace.interp = &pc_present_phase && &pc_hw_interpolate && &pc_hw_active && pc_hw_interpolate && pc_hw_active;
     r.pace.refresh_hz = r.pace.pacing == 1 && r.pace.paced ? window_refresh_hz() : 0;
-    r.pace.deadline_ns = deadline.tv_sec ? deadline.tv_sec * 1000000000LL + deadline.tv_nsec : 0;
-    r.pace.field_start_ns = field_start_ns;
+    r.pace.deadline_ns = pc_clock_deadline();
+    r.pace.field_start_ns = pc_clock_field_start();
     sim_hz(); /* (read once here: the environment, for the service that follows) */
     pc_hwc_post(); /* the walk's records go first (the frame is drawn from what they made) */
     pc_rt_post(present_images, &r, sizeof r);
