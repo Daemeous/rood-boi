@@ -479,7 +479,6 @@ DRIVE_CRASHES = {}  # action id -> why the driver skips it (none: a valid id doe
 # rooms, greedily): the lane `--casts enemies` drives each ability once.
 ENEMY_ROOMS = ("56,22;24,1;48,25;48,18;52,5;29,0;40,24;50,14;55,1;22,0;24,0;24,4;24,15;49,1;51,16;56,6;13,9;25,1;40,11;48,20;50,6;51,1;51,9;"
                "51,21;55,21;56,10;12,1;13,2;16,0;24,11;40,22;48,26;49,0;50,0;51,6;51,12;52,6;53,23;53,29;54,4;55,14;56,1;56,5")
-ENEMY_SKIPS = {147: "an enemy of zone 13 room 9 casting it reads a sector far past the disc's end (the effect's file is named by data that room lacks): the disc read fails"}  # action id -> why the enemies lane leaves it out
 SCHOOLS = (("warlock", 18), ("shaman", 6), ("sorcerer", 18), ("enchanter", 8))
 SAMPLE = int(os.environ.get("ROOD_CAST_SAMPLE", 6))  # vsyncs between display hashes in an action (to narrow a difference: 1)
 CAST_EXTRA = [int(i) for i in os.environ.get("ROOD_CAST_EXTRA", "").split(",") if i]  # --casts enemies: action ids the first enemy of each room is also made to start (abilities no enemy has: the effects the game plays from scripts, or never)
@@ -641,7 +640,7 @@ def play_casts(binary, card, out, kinds, limit):
             if first_enemy:
                 todo += [(first_enemy, i) for i in CAST_EXTRA]
             for slot, action_id in todo:
-                if (name0(action_id) in (0xE7, 0) and action_id not in CAST_EXTRA) or action_id in by_actor or action_id in ENEMY_SKIPS or (CAST_ONLY and action_id not in CAST_ONLY) or (limit and count >= limit):
+                if (name0(action_id) in (0xE7, 0) and action_id not in CAST_EXTRA) or action_id in by_actor or (CAST_ONLY and action_id not in CAST_ONLY) or (limit and count >= limit):
                     continue
                 by_actor.add(action_id)  # (one actor's run of an action: the effect is the same for any other)
                 g.rewind()

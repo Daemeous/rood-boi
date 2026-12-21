@@ -601,10 +601,10 @@ suites = ["gimmick_fall_heap_smoke"]
 paths = ["pc/tools/ps1_address_baseline.json"]
 suites = ["ps1_address_lint"]
 
-# ---- the dev RPC action driver (a developer's tool: build_compare --casts drive runs it, no suite does) ----
+# ---- the dev RPC action driver (build_compare --casts drive and the effect census run it) ----
 [[rule]]
-paths = ["pc/src/action_driver.c"]
-suites = ["rpc_smoke"]
+paths = ["pc/src/action_driver.c", "pc/tests/actor_action_smoke.py"]
+suites = ["rpc_smoke", "actor_action_smoke"]
 
 # ---- the pointer sweep's tools (they read the tree, nothing runs them in a suite) ----
 [[rule]]

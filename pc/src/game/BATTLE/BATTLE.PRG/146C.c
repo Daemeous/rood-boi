@@ -1057,15 +1057,52 @@ extern unsigned char vs_battle_actionCategoryUsesAreaTargeting[];
 void vs_battle_initializeActionTargeting(int action);
 
 void vs_battle_beginActorActionSelection(int arg0, u_short arg1);
-/* The start of an actor's action (the base attack's, a cast's, the enemies' abilities'), named for the dev RPC action (pc/src/action_driver.c). */
-void pc_action_start_actor(int actor, int action)
+/* The entry of an actor's ability table (stats->armor[row][column], as row * 4 + column) that the dev RPC action (pc/src/action_driver.c)
+ * starts `action` from. The game starts an actor's ability by the actor command that names the entry carrying it (actor_commands.zig,
+ * opcode 24: commandArg0 holds the row and the column), and the cast reads that entry again for the caster's own sequence of the ability
+ * (start_cast.zig armorModel: the entry's effectModelId, a sequence of the actor's own file). So: the entry that carries the action
+ * (*carried 1); for an action the actor does not carry (an effect shown on another caster), an entry with no sequence of its own, so the
+ * caster plays none (*carried 0). -1 when there is no actor in the slot or no such entry. */
+int pc_action_actor_entry(int actor, int action, int* carried)
 {
-    /* An enemy's ability starts after its AI's targeting commands chose who it is for (unk10: the target actor, the limb in the high half):
-     * vs_battle_collectDirectActionTargets then picks the target list entry that choice names, and with none (unk298C stays 0xFF) the AI does not carry the ability
-     * out. The driver has no such command: Ashley (actor 0) is the choice, as it is for an enemy with no other to choose. */
-    if (actor != 0 && vs_battle_actors[actor])
-        vs_battle_actors[actor]->commandArg1.s32 = 0;
+    vs_battle_actor2* stats;
+    int free = -1;
+    *carried = 0;
+    if (actor < 0 || actor >= 16 || !vs_battle_actors[actor] || !(stats = vs_battle_actorStats(vs_battle_actors[actor])))
+        return -1;
+    for (int i = 0; i < 24; i++) {
+        vs_battle_actor_unk8C0* entry = &stats->armor[i / 4][i % 4];
+        if ((u_short)entry->id == action) {
+            *carried = 1;
+            return i;
+        }
+        if (free < 0 && entry->effectModelId == 0)
+            free = i;
+    }
+    return free;
+}
+/* The start of an actor's action (the base attack's, a cast's, the enemies' abilities') from its ability table's entry `entry`
+ * (pc_action_actor_entry), named for the dev RPC action (pc/src/action_driver.c). */
+int vs_actors_startHeadTracking(int, int, SVECTOR*, int);
+void pc_action_start_actor(int actor, int action, int entry)
+{
+    vs_battle_actor* self = vs_battle_actors[actor];
+    if (actor == 0) { /* Ashley's base attack, as the battle loop starts it: no actor command */
+        vs_battle_beginActorActionSelection(0, (u_short)action);
+        return;
+    }
+    /* An enemy's: as its actor command 24 runs it (actor_commands.zig), that command made the actor's own, so nothing the AI had queued
+     * runs later with the driver's arguments. Its first argument is the entry (the row in the low half, the column in the high): left as it
+     * was, the word is the last command's (a movement's angle and speed) and the cast reads an entry past the table for the caster's
+     * sequence. The second is who the ability is for (the target actor, the limb in the high half), which the AI's targeting commands
+     * chose: vs_battle_collectDirectActionTargets picks the target list entry it names, and with none (unk298C stays 0xFF) the ability is
+     * not carried out. The driver has no such command: Ashley (actor 0) is the choice, as it is for an enemy with no other to choose. */
+    self->commandOpcode = 24;
+    self->commandArg0 = entry / 4 | entry % 4 << 16;
+    self->commandArg1.s32 = 0;
+    vs_actors_startHeadTracking(actor, -2, NULL, -1);
     vs_battle_beginActorActionSelection(actor, (u_short)action);
+    self->commandState = (vs_battle_actionState->selectedTargetPreviewIndex == 0xFF) << 3;
 }
 /* The player's action committed (what the menus' target confirmation calls), likewise. */
 void pc_action_start_player(int kind) { vs_battle_commitSelectedAction(kind); }

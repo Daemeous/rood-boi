@@ -2092,10 +2092,15 @@ static void handle_method(int peer, const char* request)
         /* The player's action driver (action_driver.c): {capture: true} arms the capture of menu-driven actions (one state per
          * kind of action), {capture: false} stops it; {id: N} starts action N with the captured state of its kind, in the
          * battle loop's next free frame (accepted: false when no such state was captured); {id: N, actor: A} starts it for actor A
-         * by the game's own entry for an actor's action (the base attack's, the enemies' abilities'), with no state;
-         * {save: path}, {load: path} the captured states. */
+         * by the game's own entry for an actor's action (the base attack's, the enemies' abilities'), with no state, from the entry of
+         * the actor's ability table that carries it (carried: false, one with no sequence of its own when it carries none: an
+         * effect whose cues come from its carrier's own sequence, as Bloody Sin's do, then waits for them and does not end);
+         * {save: path}, {load: path} the captured states. A refused id says why (why: "", when not refused). */
         extern int pc_action_kind(int) __attribute__((weak));
-        int flag, accepted = 1, exact = 1;
+        extern int pc_action_unused(int) __attribute__((weak));
+        extern const char* pc_action_actor_refusal(int, int, int*) __attribute__((weak));
+        int flag, accepted = 1, exact = 1, carried = 0;
+        const char* why = NULL;
         if (!pc_action_kind) {
             fail(peer, id, -32000, "action needs the battle build");
             return;
@@ -2114,13 +2119,19 @@ static void handle_method(int peer, const char* request)
         long long who;
         if (params && number_value(member(params, "id"), &n) && number_value(member(params, "actor"), &who)) {
             /* by the game's own start of an actor's action (vs_battle_beginActorActionSelection: the base attack's, the actor commands' that run the enemies'
-             * abilities): no captured state, any actor and action */
-            accepted = n >= 0 && n < 256 && who >= 0 && who < 16;
+             * abilities): no captured state; any actor, any action but an unused slot of the table */
+            why = n < 0 || n >= 256 || who < 0 || who >= 16 ? "the id is 0..255 and the actor 0..15"
+                                                             : pc_action_actor_refusal((int)who, (int)n, &carried);
+            accepted = why == NULL;
             if (accepted)
                 action_pending = (int)n, action_actor = (int)who;
         } else if (params && number_value(member(params, "id"), &n)) {
             int key = n >= 0 && n < 256 ? pc_action_kind((int)n) : -1;
             accepted = pc_action_host_serving(key, (int)n) >= 0;
+            if (key >= 0 && pc_action_unused((int)n))
+                accepted = 0, why = "an unused slot of the action table (no hits, no actor carries it): the game never starts it";
+            else if (!accepted)
+                why = "no state of its kind was captured";
             exact = accepted && action_store[key].have;
             if (accepted)
                 action_pending = (int)n;
@@ -2134,8 +2145,10 @@ static void handle_method(int peer, const char* request)
                         used ? "," : "", k, action_store[k].kind, action_store[k].mode, action_store[k].menu);
             keys[used] = 0;
             snprintf(result, sizeof result,
-                "{\"accepted\":%s,\"exact\":%s,\"kinds_captured\":%d,\"keys\":[%s],\"pending\":%d,\"started\":%d}",
-                accepted ? "true" : "false", exact ? "true" : "false", action_kinds, keys, action_pending, action_started);
+                "{\"accepted\":%s,\"exact\":%s,\"carried\":%s,\"why\":\"%s\",\"kinds_captured\":%d,\"keys\":[%s],\"pending\":%d,"
+                "\"started\":%d}",
+                accepted ? "true" : "false", exact ? "true" : "false", carried ? "true" : "false", why ? json_str(why) : "",
+                action_kinds, keys, action_pending, action_started);
         }
         reply(peer, id, result);
     } else if (!strcmp(method, "skip_charging")) {

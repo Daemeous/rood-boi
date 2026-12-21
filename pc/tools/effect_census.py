@@ -395,8 +395,9 @@ def route_actions(out):
                 g.run(20)
                 r.refill()
                 before = g.call("action")["started"]
-                reply = g.call("action", id=action_id) if actor is None else g.call("action", id=action_id, actor=actor)
+                started = reply = g.call("action", id=action_id) if actor is None else g.call("action", id=action_id, actor=actor)
                 if not reply["accepted"]:
+                    print(f"action {action_id}: refused ({reply['why']})", flush=True)
                     continue
                 for _ in range(60):
                     g.run(2)
@@ -409,6 +410,9 @@ def route_actions(out):
                     g.run(6)
                     if k > 2 and r.mode_now()[0] == 1:
                         break
+                if actor is not None and not started["carried"] and r.mode_now()[0] != 1:
+                    print(f"action {action_id}: did not end; enemy {actor} does not carry it (the effect may wait for its carrier's own sequence)",
+                          flush=True)
                 reply = g.call("item_census", on=False)
                 total["frames"] += reply["frames"]
                 total["sites"] += reply["sites"]

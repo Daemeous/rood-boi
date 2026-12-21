@@ -9,8 +9,16 @@
  * of the game's state, and `save` / `load` keep them in a file). An action of a kind never captured is refused.
  *
  * An actor's action (the base attack, an enemy's ability the actor commands run from its own list) goes in by
- * pc_action_start_actor with no captured state: {id, actor}. Other actions have their own entries: the chain and defence abilities
- * (type 2) are resolved as hits from the chain input, traps (type 7) by the room's panels, type 0 has no effect. */
+ * pc_action_start_actor with no captured state: {id, actor}, as the actor command that runs an enemy's ability does, from the entry of
+ * the actor's ability table that carries it (pc_action_actor_entry; for one it does not carry, an entry with no sequence of its own).
+ * Other actions have their own entries: the chain and defence abilities (type 2) are resolved as hits from the chain input, traps
+ * (type 7) by the room's panels, type 0 has no effect.
+ *
+ * An unused slot of the action table (no hits; the table's placeholder name; no actor carries one) is refused either way: the game never
+ * starts one as an action, and the effect files some name are stubs (E113.P and E130.P, of slots 166 and 183, declare a transform and
+ * hold no definition of it: the effect reads the definitions through a null pointer). */
+#include <stddef.h>
+
 #define STATE_BYTES 0x2C10
 #define ACTION_BYTES 52
 extern unsigned char* vs_battle_actionState;
@@ -18,7 +26,8 @@ extern unsigned char vs_main_actions[13312]; /* vs_action_t[256] */
 extern unsigned vs_battle_execMode; /* the battle's mode: 1 free, 2 while an action runs */
 extern unsigned char vs_battle_menuState;
 extern void pc_action_start_player(int kind); /* 146C.c: vs_battle_commitSelectedAction, the entry the menus' target confirmation calls */
-extern void pc_action_start_actor(int actor, int action); /* 146C.c: the start of an actor's action: the base attack's, an enemy's ability's */
+extern void pc_action_start_actor(int actor, int action, int entry); /* 146C.c: the start of an actor's action: the base attack's, an enemy's ability's */
+extern int pc_action_actor_entry(int actor, int action, int* carried); /* 146C.c: the entry of the actor's ability table it starts from */
 extern void* vs_battle_actors[16];
 
 /* dev_rpc.c */
@@ -34,6 +43,28 @@ int pc_action_kind(int action)
 {
     unsigned char byte = vs_main_actions[action * ACTION_BYTES + 2];
     return (byte >> 1 & 7) << 4 | byte >> 4;
+}
+
+/* 1 when `action` is an unused slot of the table: both of its hits are empty (vs_action_t.hitParams, offset 0x14, all zero). */
+int pc_action_unused(int action)
+{
+    const unsigned char* hits = &vs_main_actions[action * ACTION_BYTES + 0x14];
+    for (int i = 0; i < 8; i++)
+        if (hits[i])
+            return 0;
+    return 1;
+}
+/* Why the RPC refuses actor `actor`'s action `action` (NULL: it does not); *carried: whether the actor carries it. */
+const char* pc_action_actor_refusal(int actor, int action, int* carried)
+{
+    *carried = 0;
+    if (pc_action_unused(action))
+        return "an unused slot of the action table (no hits, no actor carries it): the game never starts it";
+    if (actor < 0 || actor >= 16 || !vs_battle_actors[actor])
+        return "no actor in that slot";
+    if (pc_action_actor_entry(actor, action, carried) < 0)
+        return "the actor carries no such ability and has no entry without its own sequence to start it from";
+    return NULL;
 }
 
 /* commit_action.zig, as the entry starts. */
@@ -56,14 +87,15 @@ int pc_action_poll(void)
     if (pending < 0 || !vs_battle_actionState)
         return 0;
     if (actor >= 0) { /* an actor's action by the game's own entry (pc_action_start_actor), the targets chosen as it chooses them */
-        if (!vs_battle_actors[actor])
+        int carried, entry = pc_action_actor_entry(actor, pending, &carried);
+        if (entry < 0 || pc_action_unused(pending))
             return 0;
         pc_action_host_started();
-        pc_action_start_actor(actor, pending);
+        pc_action_start_actor(actor, pending, entry);
         return 1;
     }
     const unsigned char* state = pc_action_host_get(pc_action_kind(pending), pending, &kind, &mode, &menu);
-    if (!state)
+    if (!state || pc_action_unused(pending))
         return 0;
     for (int i = 0; i < STATE_BYTES; i++)
         vs_battle_actionState[i] = state[i];
