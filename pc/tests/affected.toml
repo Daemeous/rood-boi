@@ -276,9 +276,10 @@ paths = ["pc/src/dev_layout.*", "pc/tools/layout_table.py", "pc/tests/layout_smo
 suites = ["layout_smoke", "rpc_smoke"]
 
 [[rule]]
-paths = ["pc/src/dev_rpc.c", "pc/src/rpc_transport.*", "pc/src/rpc_json.h", "pc/tests/rpc_io_stall_smoke.py"]
+paths = ["pc/src/dev_rpc.c", "pc/src/rpc_transport.*", "pc/src/rpc_json.h", "pc/tests/rpc_io_stall_smoke.py",
+         "pc/tests/rpc_host_stall_smoke.py"]
 suites = ["rpc_smoke", "layout_smoke", "rpc_tcp_token_smoke", "repl_smoke", "lua_smoke", "tunables_smoke", "player_state_smoke",
-          "rpc_io_stall_smoke", "focus_pause_smoke", "engine_reload_smoke"]
+          "rpc_io_stall_smoke", "rpc_host_stall_smoke", "focus_pause_smoke", "engine_reload_smoke"]
 
 [[rule]]
 paths = ["pc/src/dev_state.*"]

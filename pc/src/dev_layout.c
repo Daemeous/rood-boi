@@ -2,6 +2,7 @@
 #include "dev_layout.h"
 
 #include <ctype.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,8 +52,9 @@ static Alias* aliases;
 static int alias_count;
 static FieldAlias* field_aliases;
 static int field_alias_count;
-static int loaded;
+static int loaded; /* 1 once the table is in: from then on nothing here changes it, so any thread may read it */
 static char load_error[320] = "";
+static pthread_mutex_t load_lock = PTHREAD_MUTEX_INITIALIZER; /* the load: the game thread's and the RPC thread's (RPC symbols) */
 
 static int by_name(const void* a, const void* b) { return strcmp(((const Sym*)a)->name, ((const Sym*)b)->name); }
 static int by_alias(const void* a, const void* b) { return strcmp(((const Alias*)a)->from, ((const Alias*)b)->from); }
@@ -114,7 +116,7 @@ static long file_size_of_executable(void)
     return (long)st.st_size;
 }
 
-int dev_layout_load(const char** error)
+static int load_locked(const char** error)
 {
     if (loaded > 0) {
         if (error)
@@ -211,12 +213,36 @@ int dev_layout_load(const char** error)
     }
     qsort(syms, (size_t)sym_count, sizeof *syms, by_name);
     qsort(aliases, (size_t)alias_count, sizeof *aliases, by_alias);
-    loaded = 1;
     load_error[0] = 0;
+    __atomic_store_n(&loaded, 1, __ATOMIC_RELEASE);
 done:
     if (error)
         *error = load_error[0] ? load_error : NULL;
     return loaded > 0;
+}
+int dev_layout_load(const char** error)
+{
+    if (__atomic_load_n(&loaded, __ATOMIC_ACQUIRE) > 0) {
+        if (error)
+            *error = NULL;
+        return 1;
+    }
+    pthread_mutex_lock(&load_lock);
+    int ok = load_locked(error);
+    pthread_mutex_unlock(&load_lock);
+    return ok;
+}
+int dev_layout_ready(char* why, size_t size)
+{
+    if (__atomic_load_n(&loaded, __ATOMIC_ACQUIRE) > 0)
+        return 1;
+    pthread_mutex_lock(&load_lock);
+    const char* error = NULL;
+    int ok = load_locked(&error);
+    if (!ok && why && size)
+        snprintf(why, size, "%s", error ? error : "no layout table");
+    pthread_mutex_unlock(&load_lock);
+    return ok;
 }
 
 static const Sym* find_symbol(const char* name)

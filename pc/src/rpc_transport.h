@@ -21,5 +21,15 @@ int pc_rpc_transport_open(pc_rpc_peer peer);
 int pc_rpc_transport_wait(int ms);
 /* Until every queued reply is written or ms pass: before the process exits or runs another program. */
 void pc_rpc_transport_flush(int ms);
+/* T1 W3: the game served a request it took (after its handler returned): the connection's next request may be answered on the
+ * RPC thread again. */
+void pc_rpc_transport_done(pc_rpc_peer peer);
+/* Asked on the RPC thread for each request line, when its connection has no request the game has not served (each connection's
+ * replies stay in the order it asked): 1 when it answered the line there (pc_rpc_transport_reply), 0 to queue it to the game.
+ * NULL: every line goes to the game. Setting it waits for a line being answered with the one before (an engine reload). */
+typedef int (*pc_rpc_host_answer)(pc_rpc_peer peer, const char* line);
+void pc_rpc_transport_host(pc_rpc_host_answer answer);
+/* The caller is the RPC thread. */
+int pc_rpc_transport_on_thread(void);
 
 #endif

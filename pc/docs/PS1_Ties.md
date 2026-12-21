@@ -69,7 +69,7 @@ next to the PS1 one, or most of it is native), **native**.
 
 | ID | Tie | Player feels | Status | Size to replace | Depends on |
 |---|---|---|---|---|---|
-| T1 | The game's loop blocks in `VSync`; the host's field work runs inside it | A slow plugin or RPC request delays the game's next step (the window system and the RPC's sockets no longer do); no logic faster than the original | partly: the game on its own thread, the window's event pump on the main thread (W1), the RPC's socket work on its own thread (W2), renderer on its own thread (`render_thread 2`), sound on the audio thread with a device; RPC requests, plugins and the rest of the field work still inside `VSync` | very large | T23 |
+| T1 | The game's loop blocks in `VSync`; the host's field work runs inside it | A slow plugin or RPC request that needs the game's state delays the game's next step (the window system, the RPC's sockets and requests that need no game state no longer do); no logic faster than the original | partly: the game on its own thread, the window's event pump on the main thread (W1), the RPC's socket work (W2) and its requests that need no game state (W3) on its own thread, renderer on its own thread (`render_thread 2`), sound on the audio thread with a device; the RPC requests that need the game's state, plugins and the rest of the field work still inside `VSync` | very large | T23 |
 | T2 | Logic runs at 30 or 20 per second; the host draws the in-betweens | 3D, fades, the battle HUD (gauges, words, status and ability icons, emotes, the targeting's rows, leader and marker), dialogue, the Items status view's windows (category icons, STATUS button, stat page, equipment stats, DP / PP gauges), Status's basic stats, status icons and limb labels, Storage's buttons and counts, Loot's capacities, Rename's grid, commands, character box and name box, the Map's controls and compass, and the file menu's sliding panels (drawn at once, no ordering table; coming in and going out) smooth at the display's rate as native records; Status's limb leaders, the HUD gauges while a menu is open, Ashley's model in the menus and the puzzle timer still step at 30 or ride the replay | partly (slices 1, 2, 4, 5 done; 3 partly; 6 not started) | large | T1, T8 |
 | T3 | Wall-clock time read as PS1 "scanlines" | Done 2026-11-08 | native | done | none |
 | T4 | GPU packets and ordering tables | Draw order follows the game's slots | native (`gpu_packet_writes`, `ordering_table`, `lift_bridge` 0) | done | none |
@@ -103,14 +103,17 @@ of named steps (`pc_field_begin`, `_rpc`, `_reload`, `_fog`, `_plugins`, `_charg
 `_media`, `_present`; `pc/src/boot_runtime.c`, `pc_tick` lists them in order). The game runs on its own stack, and since
 2026-12-20 on its own thread (`pc/src/host_thread.c`): the process's main thread is the window thread, which pumps the
 window system's events into a queue the field's window step drains and runs SDL's window calls. The RPC's socket work
-(accepting, reading, auth, writing replies) runs on an RPC thread (`pc/src/rpc_transport.c`); its requests are queued to
-the field's RPC step and handled there.
+(accepting, reading, auth, writing replies) runs on an RPC thread (`pc/src/rpc_transport.c`). The table `rpc_methods`
+(`pc/src/dev_rpc.c`; RPC `methods` lists it) marks each method `cut` or `host`: a `cut` request (138 of 140: anything that
+reads or changes the game's state, the renderer's or settings the game reads) is queued to the field's RPC step and handled
+there; a `host` request (`methods`, `symbols`) is answered on the RPC thread.
 
 **Player feels.** Game logic and the host's field work run one after the other. The renderer no longer does (it has
 its own thread), with a sound device neither does the sound driver, and the window system's event pump runs on the
 window thread (a compositor round trip or a dragged title bar no longer holds the game) and the RPC's sockets on the
-RPC thread (a tool that stops reading its replies no longer stops the game), so a heavy frame of lighting no longer
-delays the game; a slow plugin or RPC request still does. Nothing can make the game's logic run faster than
+RPC thread (a tool that stops reading its replies no longer stops the game, nor does a slow request that needs no game
+state), so a heavy frame of lighting no longer delays the game; a slow plugin or RPC request that needs the game's state
+still does. Nothing can make the game's logic run faster than
 the original's rate.
 
 **Status.** Partly native. `render_thread` 2 (async, `pc/src/render_thread.c`) is the default since 2026-11-29; 1
@@ -120,8 +123,9 @@ gets control.
 **To replace.** Very large. The game would hand a finished frame to the renderer and keep running on a clock of its
 own, with the host's per-field work (RPC, plugins, pacing) moved out of the call. Plans:
 `plans/2026-11-12-t1-renderer-thread.md` (the renderer, done), `plans/2026-12-20-t1-host-off-the-game-thread.md` (the
-host's field work: W1 the window thread and W2 the RPC transport done; W3 RPC requests that need no cut next; field
-lateness in RPC `present_stats`).
+host's field work: W1 the window thread, W2 the RPC transport and W3 the RPC requests that need no cut done; W4 plugins
+next, whose view published at the cut is also what the RPC's getters need to leave the boundary; field lateness in RPC
+`present_stats`).
 
 **Depends on.** T23 (it is the same work).
 
@@ -510,10 +514,11 @@ migration inputs, converted once; File > Memory cards (or the `card` RPC) import
 
 ## T23. Threading
 
-**What it is.** On the game's thread, in turn: the game, the host's field work (RPC requests, plugins, the window events'
+**What it is.** On the game's thread, in turn: the game, the host's field work (RPC requests that need the game's state, plugins, the window events'
 handlers and pacing, the movie and XA ticks, posting the frame), and, without a sound device, the sound. Its own
 threads: the window thread (the process's main thread: the window system's event pump and SDL's window calls,
-`host_thread.c`), the RPC thread (its sockets: `rpc_transport.c`), the renderer (`render_thread 2`, default), the audio device's thread (the sound driver's tick,
+`host_thread.c`), the RPC thread (its sockets, and the requests that need no game state: `rpc_transport.c`, `dev_rpc.c`'s
+`rpc_methods`), the renderer (`render_thread 2`, default), the audio device's thread (the sound driver's tick,
 register sync and SPU render), shader compiles and some tool workers. The GPU runs two frames in flight on Vulkan.
 
 **Player feels.** As T1: a slow host step on the game thread costs a game frame; rendering and sound do not.

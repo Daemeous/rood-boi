@@ -2,10 +2,13 @@
  *
  * The socket work runs on a thread of its own: the listener (ROOD_RPC: a Unix socket path, or tcp:PORT[:TOKEN] on the loopback
  * interface), accepting connections, reading them, cutting their bytes into request lines, a TCP connection's auth, and writing the
- * replies as each connection takes them. The requests themselves are dev_rpc.c's, served on the game's thread at the field boundary
- * (pc_rpc_poll): it takes the lines queued here and queues its replies back. A lock guards only the two queues and the connections'
- * open state, never a request's handling, so neither thread waits on the other's work: a client that stops reading a large reply, or
- * sends half a line, holds its own connection and nothing else.
+ * replies as each connection takes them. The requests themselves are dev_rpc.c's: a method that needs the game's state is served on
+ * the game's thread at the field boundary (pc_rpc_poll), which takes the lines queued here and queues its replies back; one that needs
+ * none is answered here, on this thread, as soon as it is read (T1 W3: pc_rpc_transport_host, dev_rpc.c's rpc_methods), unless its
+ * connection still has requests the game has not served (it then waits its turn in the queue, so each connection's replies come in
+ * the order it asked). A lock guards only the two queues and the connections' open state, never a request's handling, so neither
+ * thread waits on the other's work: a client that stops reading a large reply, or sends half a line, holds its own connection and
+ * nothing else.
  *
  * A host unit (build_boot.py HOST_UNITS): an engine reload keeps the thread, the connections and what is queued either way. */
 #define _GNU_SOURCE
@@ -104,6 +107,7 @@ static struct slot {
     unsigned serial;
     struct bytes pending; /* replies the game queued, not yet taken by the RPC thread */
     int queued;           /* its requests not yet taken by the game */
+    int owed;             /* its requests queued to the game and not yet served (pc_rpc_transport_done) */
     size_t unsent;        /* pending + out, for the backpressure */
     /* the RPC thread's own */
     int authed;
@@ -121,6 +125,8 @@ static int listener = -1, listener_tcp, started, running;
 static char tcp_token[129]; /* explicit or securely generated; TCP always requires auth */
 static unsigned serials;
 static pthread_t thread;
+static pthread_mutex_t host_lock = PTHREAD_MUTEX_INITIALIZER; /* held while a line is answered here, and to change answer */
+static pc_rpc_host_answer host_answer;
 #ifdef _WIN32
 static int wake_socket = -1; /* a UDP socket connected to itself: a datagram wakes the thread's select */
 #else
@@ -192,6 +198,7 @@ static void queue_request(int slot, const char* line, size_t length)
     }
     requests[requests_used++] = (struct request) { peer_of(slot), copy };
     ++slots[slot].queued;
+    ++slots[slot].owed;
     pthread_cond_broadcast(&arrived);
     pthread_mutex_unlock(&lock);
 }
@@ -235,6 +242,35 @@ void pc_rpc_transport_reply(pc_rpc_peer peer, const char* text, size_t length)
     pthread_mutex_unlock(&lock);
     if (queued)
         wake();
+}
+void pc_rpc_transport_done(pc_rpc_peer peer)
+{
+    int slot = pc_rpc_peer_slot(peer);
+    pthread_mutex_lock(&lock);
+    if (peer_of(slot) == peer && slots[slot].owed > 0)
+        --slots[slot].owed;
+    pthread_mutex_unlock(&lock);
+}
+void pc_rpc_transport_host(pc_rpc_host_answer answer)
+{
+    pthread_mutex_lock(&host_lock);
+    host_answer = answer;
+    pthread_mutex_unlock(&host_lock);
+}
+int pc_rpc_transport_on_thread(void) { return running && pthread_equal(pthread_self(), thread); }
+/* The line answered on this thread (a method that needs no game state), when its connection owes nothing to the game. */
+static int answer_here(int slot, const char* line)
+{
+    int answered = 0;
+    pthread_mutex_lock(&host_lock);
+    if (host_answer) {
+        pthread_mutex_lock(&lock);
+        int turn = !slots[slot].owed;
+        pthread_mutex_unlock(&lock);
+        answered = turn && host_answer(peer_of(slot), line);
+    }
+    pthread_mutex_unlock(&host_lock);
+    return answered;
 }
 int pc_rpc_transport_open(pc_rpc_peer peer)
 {
@@ -298,6 +334,7 @@ static void close_slot(int i)
     bytes_free(&s->pending);
     s->unsent = 0;
     s->queued = 0; /* (its lines still queued are answered into nothing) */
+    s->owed = 0;
     pthread_cond_broadcast(&written);
     pthread_mutex_unlock(&lock);
     if (fd >= 0)
@@ -409,7 +446,8 @@ static int read_slot(int i)
             s->authed = 1;
             continue;
         }
-        queue_request(i, line, length);
+        if (!answer_here(i, line))
+            queue_request(i, line, length);
     }
     memmove(s->in, s->in + start, s->used - start);
     s->used -= start;
@@ -434,6 +472,7 @@ static void accept_all(void)
             slots[i].fd = fd;
             slots[i].serial = ++serials;
             slots[i].queued = 0;
+            slots[i].owed = 0;
             slots[i].unsent = 0;
         }
         pthread_mutex_unlock(&lock);

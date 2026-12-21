@@ -10,13 +10,21 @@
  * Only ROOD_RPC_PRINT_TOKEN=1 prints the generated secret to stdout.
  * Each request is one JSON object per line and each response
  * is one line. The socket work (the listener, reading, auth, writing the
- * replies) is rpc_transport.c's, on a thread of its own; the requests are
- * served here, on the game thread at the field boundary (pc_rpc_poll, once
- * per vsync), so every method runs between fields with no locking, and a
- * client that stops reading its replies holds only its own connection.
+ * replies) is rpc_transport.c's, on a thread of its own, and a client that
+ * stops reading its replies holds only its own connection. Where each method
+ * is answered is the table rpc_methods (below; RPC methods lists it): a
+ * `cut` method needs the game's state and is served here, on the game thread
+ * at the field boundary (pc_rpc_poll, once per vsync), between fields with no
+ * locking; a `host` method needs none and is answered on the RPC thread as
+ * soon as it is read, so however long it takes, the game does not wait for
+ * it. A host request that arrives while its connection still has requests
+ * the game has not served waits its turn and is served at the boundary
+ * instead (each connection's replies come in the order it asked).
  * Methods:
  *
  *   auth {token}                 every TCP connection's first request
+ *   methods                      every method and where it is answered: {"methods": {name: "cut" | "host"}}
+ *   symbols {prefix}             the layout table's symbols whose names start with prefix (name, address, size)
  *   status                       counters (vsync, battle frame, presents: images
  *                                presented, window_presents: of them, those that
  *                                reached a real window; device_lost: Vulkan
@@ -933,14 +941,11 @@ static void reply(int peer, const char* id, const char* result)
     send_line(peer, line);
 }
 /* A string as JSON string contents (quotes, backslashes - Windows paths -, control characters
- * escaped), in one of a few rotating buffers so a reply can take two. */
-static const char* json_str(const char* text)
+ * escaped) into out (cut short to fit). Any thread. */
+static const char* json_escape(char* out, size_t size, const char* text)
 {
-    static char buffers[4][1024];
-    static int next;
-    char* out = buffers[next++ & 3];
     size_t used = 0;
-    for (; text && *text && used + 7 < sizeof buffers[0]; text++) {
+    for (; text && *text && used + 7 < size; text++) {
         unsigned char c = (unsigned char)*text;
         if (c == '"' || c == '\\') {
             out[used++] = '\\';
@@ -952,6 +957,13 @@ static const char* json_str(const char* text)
     }
     out[used] = 0;
     return out;
+}
+/* The same in one of a few rotating buffers so a reply can take two: the game thread's (host methods escape into their own). */
+static const char* json_str(const char* text)
+{
+    static char buffers[4][1024];
+    static int next;
+    return json_escape(buffers[next++ & 3], sizeof buffers[0], text);
 }
 
 
@@ -1371,52 +1383,200 @@ static void symbol_info_method(int peer, const char* id, const char* params, cha
     reply(peer, id, result);
 }
 
+/* ---- host methods: answered on the RPC thread (rpc_methods), or here when their connection's turn says so ----
+ * Each builds its reply in a buffer of its own and reads nothing the game thread writes: two can run at once, one on each
+ * thread. */
+static void host_reply(int peer, const char* id, const char* result)
+{
+    size_t size = strlen(id) + strlen(result) + 64;
+    char* line = malloc(size);
+    if (!line)
+        return;
+    snprintf(line, size, "{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\n", id, result);
+    send_line(peer, line);
+    free(line);
+}
+static void host_fail(int peer, const char* id, int code, const char* message)
+{
+    char escaped[512], line[1024];
+    snprintf(line, sizeof line, "{\"jsonrpc\":\"2.0\",\"id\":%s,\"error\":{\"code\":%d,\"message\":\"%s\"}}\n", id, code,
+        json_escape(escaped, sizeof escaped, message));
+    send_line(peer, line);
+}
+
+struct symbols_cursor {
+    char *at, *end;
+    int count;
+};
 static void symbols_each(void* context, const char* name, uintptr_t address, unsigned size, int type)
 {
     (void)type;
-    char** cursor = context;  /* [0] result, [1] end */
-    size_t room = (size_t)(cursor[1] - cursor[0]);
-    if (room < 200)
-        return;
-    int n = snprintf(cursor[0], room, "%s{\"name\":\"%s\",\"address\":%llu,\"size\":%u}", cursor[0][-1] == '[' ? "" : ",",
-        json_str(name), (unsigned long long)address, size);
-    cursor[0] += n;
-}
-
-/* {prefix}: the symbols whose names start with it (name, address, size) */
-static void symbols_method(int peer, const char* id, const char* params, char* result, size_t size)
-{
-    char prefix[160] = "";
-    if (params)
-        string_value(member(params, "prefix"), prefix, sizeof prefix);
-    const char* error;
-    if (!dev_layout_load(&error)) {
-        fail(peer, id, -32000, error ? error : "no layout table");
+    struct symbols_cursor* c = context;
+    char escaped[1024];
+    size_t room = (size_t)(c->end - c->at);
+    int n = snprintf(c->at, room, "%s{\"name\":\"%s\",\"address\":%llu,\"size\":%u}", c->count ? "," : "",
+        json_escape(escaped, sizeof escaped, name), (unsigned long long)address, size);
+    if (n < 0 || (size_t)n >= room) {
+        *c->at = 0; /* (it does not fit: the list stops before it) */
+        c->end = c->at;
         return;
     }
-    size_t used = (size_t)snprintf(result, size, "{\"symbols\":[");
-    char* cursor[2] = {result + used, result + size - 8};
-    dev_layout_each_symbol(prefix, symbols_each, cursor);
-    snprintf(cursor[0], 8 + 3, "]}");
-    reply(peer, id, result);
+    c->at += n;
+    c->count++;
+}
+
+/* {prefix}: the symbols whose names start with it (name, address, size). The layout table does not change once loaded. */
+static void symbols_method(int peer, const char* id, const char* params)
+{
+    char prefix[160] = "", why[400];
+    if (params)
+        string_value(member(params, "prefix"), prefix, sizeof prefix);
+    if (!dev_layout_ready(why, sizeof why)) {
+        host_fail(peer, id, -32000, why);
+        return;
+    }
+    char* result = malloc(LINE_MAX_BYTES);
+    if (!result) {
+        host_fail(peer, id, -32000, "out of memory");
+        return;
+    }
+    size_t used = (size_t)snprintf(result, LINE_MAX_BYTES, "{\"symbols\":[");
+    struct symbols_cursor cursor = { result + used, result + LINE_MAX_BYTES - 8, 0 };
+    dev_layout_each_symbol(prefix, symbols_each, &cursor);
+    snprintf(cursor.at, 8, "]}");
+    host_reply(peer, id, result);
+    free(result);
+}
+
+static void methods_method(int peer, const char* id, const char* params);
+
+/* ---- where each method is answered (T1 W3: pc/docs/plans/2026-12-20-t1-host-off-the-game-thread.md) ----
+ * CUT: the method reads or changes what the game thread owns (game memory, the battle, saves and save states, input, pause and
+ * step, Lua, the renderer's stream, the editor, settings the game or the renderer read each field, counters they write): served
+ * at the field boundary by handle_method's chain. HOST: it needs none of that: answered by its function on the RPC thread as
+ * soon as it is read (answer_on_rpc_thread). A method is answered nowhere else: a name missing here is an unknown method,
+ * and a CUT name the chain does not handle is an error the RPC reports. */
+#define CUT(name) { name, NULL }
+#define HOST(name, fn) { name, fn }
+static const struct rpc_method {
+    const char* name;
+    void (*host)(int peer, const char* id, const char* params); /* NULL: cut */
+} rpc_methods[] = {
+    CUT("action"), CUT("actors"), CUT("anim_trace"), CUT("battle_state"), CUT("battle_targets"), CUT("bubbles"),
+    CUT("button_prompts"), CUT("button_roles"), CUT("camera_eye"), CUT("camera_options"), CUT("camera_stick"), CUT("card"),
+    CUT("chest"), CUT("classic"), CUT("combine_preview"), CUT("container"), CUT("cutscene"), CUT("data"), CUT("device_lose"),
+    CUT("digest"), CUT("editor_camera"), CUT("editor_command"), CUT("editor_handles"), CUT("editor_input"),
+    CUT("editor_inspect"), CUT("editor_library"), CUT("editor_overlay"), CUT("editor_place"), CUT("editor_schema"),
+    CUT("editor_select"), CUT("editor_shell"), CUT("editor_snap"), CUT("editor_transform"), CUT("editor_ui"),
+    CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("ending"), CUT("environment"),
+    CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
+    CUT("gim_text"), CUT("glows"), CUT("gpu_draw"), CUT("gpu_dump"), CUT("graphics"), CUT("hud"), CUT("hw_calls"),
+    CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("lighting"),
+    CUT("lighting_autodetect"), CUT("lights"), CUT("loot"), CUT("lua"), CUT("material"), CUT("material_graph"),
+    CUT("material_instance"), CUT("material_preview"), CUT("material_review"), CUT("menuf"), HOST("methods", methods_method),
+    CUT("occlusion"), CUT("options"), CUT("packets"), CUT("particles"), CUT("pause"), CUT("perf"), CUT("photo"), CUT("post"),
+    CUT("prefabs"), CUT("present_dump"), CUT("present_dump_scene"), CUT("present_stats"), CUT("prims"), CUT("probe_gi"),
+    CUT("quit"), CUT("read"), CUT("record"), CUT("redraw"), CUT("release"), CUT("reload"), CUT("render_stats"),
+    CUT("render_thread"), CUT("replay"), CUT("resident"), CUT("restart"), CUT("room_goto"), CUT("room_groups"), CUT("rooms"),
+    CUT("room_settings"), CUT("rumble"), CUT("save_picture_view"), CUT("scene"), CUT("scene_dump"), CUT("screenshot"),
+    CUT("see_player"), CUT("settings"), CUT("sfx"), CUT("shaders"), CUT("skip_charging"), CUT("sky"), CUT("snapshot"),
+    CUT("spawn_enemy"), CUT("spu"), CUT("spu_banks"), CUT("spu_sample_dump"), CUT("state"), CUT("state_flag"), CUT("status"),
+    CUT("step"), CUT("stream"), CUT("studio"), CUT("symbol_info"), HOST("symbols", symbols_method), CUT("system"),
+    CUT("texmem"), CUT("text_glyphs"), CUT("ui_bubbles"), CUT("ui_menu"), CUT("ui_text"), CUT("ui_upscale"),
+    CUT("uv_effects"), CUT("vertex_trace"), CUT("vram_census"), CUT("vram_stream"), CUT("wait"), CUT("weapon_slots"),
+    CUT("weather"), CUT("weather_native"), CUT("write"),
+};
+#undef CUT
+#undef HOST
+static const struct rpc_method* method_named(const char* name)
+{
+    for (size_t i = 0; i < sizeof rpc_methods / sizeof *rpc_methods; i++)
+        if (!strcmp(rpc_methods[i].name, name))
+            return &rpc_methods[i];
+    return NULL;
+}
+/* {}: every method and where it is answered. */
+static void methods_method(int peer, const char* id, const char* params)
+{
+    (void)params;
+    char result[8192];
+    size_t used = (size_t)snprintf(result, sizeof result, "{\"methods\":{");
+    for (size_t i = 0; i < sizeof rpc_methods / sizeof *rpc_methods && used + 80 < sizeof result; i++)
+        used += (size_t)snprintf(result + used, sizeof result - used, "%s\"%s\":\"%s\"", i ? "," : "", rpc_methods[i].name,
+            rpc_methods[i].host ? "host" : "cut");
+    snprintf(result + used, sizeof result - used, "}}");
+    host_reply(peer, id, result);
+}
+
+/* ROOD_TEST_RPC_STALL=ms (tests: rpc_host_stall_smoke.py): every host method sleeps ms before it answers, as a slow one would
+ * hold whichever thread answers it. Each stall is logged with the thread. Read before the RPC thread may answer anything
+ * (open_listener). */
+static int host_stall_ms, host_stalls;
+static void host_stall(void)
+{
+    if (host_stall_ms <= 0)
+        return;
+    struct timespec at = { host_stall_ms / 1000, (long)(host_stall_ms % 1000) * 1000000L };
+    nanosleep(&at, NULL);
+    fprintf(stderr, "[test] rpc host stall %d (%d ms, on the %s thread)\n", __atomic_add_fetch(&host_stalls, 1, __ATOMIC_RELAXED),
+        host_stall_ms, pc_rpc_transport_on_thread() ? "RPC" : "game");
+}
+static void host_method(int peer, const char* id, const struct rpc_method* m, const char* params)
+{
+    host_stall();
+    m->host(peer, id, params);
+}
+
+/* The request's id as JSON (null when it has none). */
+static void request_id(const char* request, char id[64])
+{
+    strcpy(id, "null");
+    const char* idv = member(request, "id");
+    const char* e = idv ? value_end(idv) : NULL;
+    if (e && (size_t)(e - idv) < 64) {
+        memcpy(id, idv, (size_t)(e - idv));
+        id[e - idv] = 0;
+    }
+}
+
+/* The RPC thread's question for each request line it reads (rpc_transport.c), when its connection has no request the game
+ * has not served: 1 when it was answered here (a host method, or a method nobody has); 0 sends it to the game. */
+static int answer_on_rpc_thread(pc_rpc_peer peer, const char* request)
+{
+    char method[64], id[64], text[160];
+    if (!string_value(member(request, "method"), method, sizeof method))
+        return 0; /* (the game answers what is not a request, as before) */
+    const struct rpc_method* m = method_named(method);
+    if (m && !m->host)
+        return 0;
+    request_id(request, id);
+    if (!m) {
+        snprintf(text, sizeof text, "unknown method %s", method);
+        host_fail((int)peer, id, -32601, text);
+    } else
+        host_method((int)peer, id, m, member(request, "params"));
+    return 1;
 }
 
 static void handle_method(int peer, const char* request)
 {
-    char id[64] = "null", method[64], text[512];
-    const char* idv = member(request, "id");
-    if (idv) {
-        const char* e = value_end(idv);
-        if (e && (size_t)(e - idv) < sizeof id) {
-            memcpy(id, idv, (size_t)(e - idv));
-            id[e - idv] = 0;
-        }
-    }
+    char id[64], method[64], text[512];
+    request_id(request, id);
     if (!string_value(member(request, "method"), method, sizeof method)) {
         fail(peer, id, -32600, "invalid request");
         return;
     }
     const char* params = member(request, "params");
+    const struct rpc_method* entry = method_named(method);
+    if (!entry) {
+        snprintf(text, sizeof text, "unknown method %s", method);
+        fail(peer, id, -32601, text);
+        return;
+    }
+    if (entry->host) { /* (its connection's turn, or an in-process call) */
+        host_method(peer, id, entry, params);
+        return;
+    }
     long long n;
     static char result[LINE_MAX_BYTES];
 
@@ -5454,8 +5614,6 @@ static void handle_method(int peer, const char* request)
         field_method(peer, id, params, result, sizeof result);
     } else if (!strcmp(method, "symbol_info")) {
         symbol_info_method(peer, id, params, result, sizeof result);
-    } else if (!strcmp(method, "symbols")) {
-        symbols_method(peer, id, params, result, sizeof result);
     } else if (!strcmp(method, "state")) {
         if (!pc_rpc_state) {
             fail(peer, id, -32000, "state needs the battle build");
@@ -5506,8 +5664,8 @@ static void handle_method(int peer, const char* request)
         fprintf(stderr, "[rpc] quit requested\n");
         pc_quit();
     } else {
-        snprintf(text, sizeof text, "unknown method %s", method);
-        fail(peer, id, -32601, text);
+        snprintf(text, sizeof text, "method %s is marked cut in rpc_methods but the boundary has no handler for it", method);
+        fail(peer, id, -32603, text);
     }
 }
 
@@ -5624,6 +5782,7 @@ struct rpc_carry {
 extern unsigned pc_presents __attribute__((weak)), pc_window_presents __attribute__((weak));
 void pc_rpc_unload(void)
 {
+    pc_rpc_transport_host(NULL); /* (this library's code goes: a host request being answered finishes first) */
     if (!pc_engine_carry_put)
         return;
     struct rpc_carry* c = calloc(1, sizeof *c);
@@ -5675,11 +5834,15 @@ static void adopt_carry(void)
 static void open_listener(void)
 {
     initialized = 1;
+    const char* stall = getenv("ROOD_TEST_RPC_STALL");
+    host_stall_ms = stall ? atoi(stall) : 0;
     adopt_carry();
     pc_rpc_transport_start();
+    pc_rpc_transport_host(answer_on_rpc_thread);
 }
 
-/* The requests the RPC thread has read since, in order, each handled here (on the game thread, at the field boundary). */
+/* The requests the RPC thread has read since and queued to the game (cut methods, and host methods whose connection had one
+ * outstanding), in order, each handled here (on the game thread, at the field boundary). */
 static void service(void)
 {
     pc_rpc_peer peer;
@@ -5693,6 +5856,7 @@ static void service(void)
         current_client = c;
         handle((int)peer, line);
         current_client = NULL;
+        pc_rpc_transport_done(peer); /* (its next host request may be answered on the RPC thread again) */
         handled_since_redraw = 1;
         free(line);
     }
@@ -5912,6 +6076,7 @@ void pc_rpc_resume(void)
 {
     if (!initialized)
         open_listener();
+    pc_rpc_transport_host(answer_on_rpc_thread);
 }
 /* The host swapped the engine library at this vsync (RPC reload; called in
  * the new library, or in the same one when the swap was refused): the reply,
@@ -5920,6 +6085,7 @@ void pc_rpc_reloaded(void)
 {
     if (!initialized)
         open_listener();
+    pc_rpc_transport_host(answer_on_rpc_thread); /* (a refused swap keeps this library) */
     pc_rpc_peer c = reload_client;
     reload_client = 0;
     if (client_open(c)) {

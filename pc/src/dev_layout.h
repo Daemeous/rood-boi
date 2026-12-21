@@ -19,8 +19,11 @@ typedef struct {
     size_t limit;   /* the bytes from address to the end of the symbol (a pointer's target: unknown, ~0) */
 } dev_layout_ref;
 
-/* 1 when the table is loaded (loading it on the first call); else 0 and *error says why. */
+/* 1 when the table is loaded (loading it on the first call); else 0 and *error says why. Once loaded the table does not change,
+ * so any thread may read it; the load itself takes a lock. */
 int dev_layout_load(const char** error);
+/* The same, with why it is not copied into `why` (under the lock: for a thread other than the game's). */
+int dev_layout_ready(char* why, size_t size);
 /* Resolves `path`. `readable(address, length)` says whether the game may read that range (a pointer on the path is
  * read to follow it). Returns 1, or 0 with `error` filled. */
 int dev_layout_resolve(const char* path, int (*readable)(uintptr_t, uintptr_t), dev_layout_ref* out, char* error,

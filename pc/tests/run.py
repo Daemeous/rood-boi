@@ -88,10 +88,10 @@ sys.exit(code)
 
 # Suites whose checks are field or present timing: under --play they keep play mode's CPUs but not
 # its idle scheduling class, which starves a game whenever anything else wants the CPU and so fails
-# them on a busy machine. host_pump_stall_smoke, rpc_io_stall_smoke: how late paced fields start (wall clock);
+# them on a busy machine. host_pump_stall_smoke, rpc_io_stall_smoke, rpc_host_stall_smoke: how late paced fields start (wall clock);
 # present_pacing_smoke: the spacing of presents; photo_pace_smoke: photo mode's pictures a second
 # (wall clock); display_rate_smoke: images per field at the display rate.
-TIMING_SUITES = {"host_pump_stall_smoke", "rpc_io_stall_smoke", "present_pacing_smoke", "photo_pace_smoke", "display_rate_smoke"}
+TIMING_SUITES = {"host_pump_stall_smoke", "rpc_io_stall_smoke", "rpc_host_stall_smoke", "present_pacing_smoke", "photo_pace_smoke", "display_rate_smoke"}
 
 
 class Suite:
@@ -427,6 +427,9 @@ def suites(args, mode="egl"):
         Suite("rpc_io_stall_smoke", [PY, str(TESTS / "rpc_io_stall_smoke.py")], 300,
               note="the RPC's socket work held 80 ms every 3 reads, a client that never reads its replies, another that sends "
                    "half a line: no paced field starts more than 40 ms late (the socket work runs on the RPC thread: T1 W2)"),
+        Suite("rpc_host_stall_smoke", [PY, str(TESTS / "rpc_host_stall_smoke.py")], 300,
+              note="a host request (symbols) held 80 ms each, asked for again and again: no paced field starts more than 40 ms "
+                   "late (host methods are answered on the RPC thread: T1 W3); the method table and the boundary's handlers agree"),
         Suite("opening_smoke", [PY, str(TESTS / "opening_smoke.py")], 120),
         Suite("scene_smoke", [PY, str(TESTS / "scene_smoke.py")], 300,
               note="the title's idle cutscene presented: a lit 3D scene and dialogue bubbles in the presented picture"),

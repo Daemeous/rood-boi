@@ -16,7 +16,7 @@ which is also the thread SDL treats as the window's (`SDL_PumpEvents` asserts it
 | Step | What it does | What it touches in game state | Where it belongs |
 |---|---|---|---|
 | `pc_field_begin` | vsync count, stream digest close, hook meter, frame room, cost marks, state diff (dev) | reads the game at the cut | game thread (it *is* the cut; cheap) |
-| `pc_field_rpc` (`pc_rpc_poll`, `dev_rpc.c`) | every request's handler; the paused and focus-held wait loop (redraws, `pc_window_tick`). The socket work (accept, recv, line framing, auth, reply writes) is the RPC thread's since W2 | handlers read and write anything (memory, pause/step, input holds, snapshots, rewind) | transport: the RPC thread (**W2, done**); handlers that need the cut: at the boundary; host-only handlers: the RPC thread (W3) |
+| `pc_field_rpc` (`pc_rpc_poll`, `dev_rpc.c`) | the handlers of the methods the table `rpc_methods` marks `cut`; the paused and focus-held wait loop (redraws, `pc_window_tick`). The socket work (accept, recv, line framing, auth, reply writes) is the RPC thread's since W2, and the `host` methods' handlers since W3 | handlers read and write anything (memory, pause/step, input holds, snapshots, rewind) | transport: the RPC thread (**W2, done**); handlers that need the cut: at the boundary; host-only handlers: the RPC thread (**W3, done**) |
 | `pc_field_reload` | engine library swap (dev builds) | none of the game's; needs no engine frame on the stack | game thread at the cut (stays) |
 | `pc_field_prepare` | cost meter start | none | stays (meter) |
 | `pc_field_fog` (`fog_sim.cpp`) | the interactive fog's fields, one step | host state that follows the game (saved in snapshots) | a worker started at the cut and joined at the next one (W5): deterministic, it is a function of its inputs |
@@ -43,7 +43,7 @@ which is also the thread SDL treats as the window's (`SDL_PumpEvents` asserts it
 |---|---|---|---|
 | **W1** | The game (its host loop and stack switch included) runs on its own thread; the process's main thread becomes the window thread: it pumps the OS events into a queue and runs the SDL window calls (mode switch, cursor, title, text input, mouse grab) posted to it (`SDL_RunOnMainThread`). The handlers stay on the game thread, draining the queue at the same point of the field. Exit parks the window thread first. | 1 day | `host_pump_stall_smoke`: the window's pump stalled 80 ms every 5 pumps; with W1 no field starts more than 40 ms late (before: every stall does); golden frames, focus, window, input, cursor, overlay suites unchanged |
 | **W2** | RPC transport on an RPC thread: accept, recv, auth, framing, reply writes; requests queued to the cut, replies queued back; the paused/focus-held loop waits on the queue instead of `poll()` on sockets | 1 day | `rpc_io_stall_smoke`: the RPC thread's socket work stalled 80 ms every 3 reads, a client that never reads the megabytes of replies it asked for, one that sends half a line; no field starts more than 40 ms late (before: the game stopped for good in the first client's write); `rpc_smoke`, `focus_pause_smoke` |
-| W3 | RPC requests that need no cut (graphics/settings getters and setters already routed through renderer requests, screenshots through the renderer's capture request, files, logs) answered on the RPC thread; a table marks each method `cut` or `host` | 3 to 4 days (about 300 methods to classify) | the injected slow host-only request (`ROOD_TEST_RPC_STALL`) leaves field lateness at 0; `rpc_smoke` and every suite that uses RPC |
+| **W3** | RPC requests that need no cut answered on the RPC thread; a table marks each method `cut` or `host` (done 2026-12-20: 140 methods, 138 `cut`, 2 `host`; section 8 says why so few) | 3 to 4 days (about 300 methods to classify) | `rpc_host_stall_smoke`: the injected slow host-only request (`ROOD_TEST_RPC_STALL`) leaves field lateness at 0; `rpc_smoke` and every suite that uses RPC |
 | W4 | Plugins: `rood.*` reads served from the view published at the cut; writes queued and applied at the next cut; plugin ticks run on a plugin thread during the game's next field | 1.5 to 2 weeks (API audit, both menus' bridges, `rood.classic`) | a plugin that sleeps 40 ms in its tick leaves field lateness at 0; `lua_smoke`, plugin suites, golden frames, replays identical |
 | W5 | Fog step on a worker between cuts | 1 day | fog snapshots identical; `snapshot_equivalence` |
 | W6 | Pacing as the game's clock object: the game thread's only wait; `ROOD_PERF`/lateness stats from it; T1/T23 in PS1_Ties.md rewritten | 1 day | `present_pacing_smoke`, lateness stats |
@@ -156,3 +156,44 @@ largest; its decision is below. Total about 3 to 4 weeks of agent time with one 
   the fields that catch up after one count now, until a field starts on time (`pc_window_tick`); the pacing itself is unchanged
   (resetting the schedule at each paused redraw instead changed the game's saved state across an engine reload while paused:
   `engine_reload_smoke`).
+
+## 8. W3 notes (what the slice changes)
+
+- `dev_rpc.c`'s table `rpc_methods` is the one place that says where a method is answered: `CUT(name)` (served at the field
+  boundary by `handle_method`'s chain, on the game's thread, as before) or `HOST(name, function)` (answered by that function on the
+  RPC thread as soon as the line is read). The code routes by it: `rpc_transport.c` asks `answer_on_rpc_thread` for each line it
+  reads; a `cut` line is queued to the game, a `host` line is answered there. A name the table lacks is an unknown method (answered
+  on the RPC thread too); a `cut` name the chain does not handle is an error the RPC reports. RPC `methods` gives the table
+  (`{"methods": {name: "cut" | "host"}}`), and `rpc_host_stall_smoke` checks it against the chain in the source.
+- Counts: 140 methods, 138 `cut`, 2 `host`: `methods` (the table itself) and `symbols` (the layout table's symbols: read-only once
+  loaded; its load now takes a lock, `dev_layout_ready`/`dev_layout_load`, so the two threads never load it at once).
+- Why so few. The rule (section 2) is that only the game thread touches what the game thread writes, and nearly every method does:
+  game memory (`read`, `write`, `field`, `symbol_info`, which follows pointers in game memory, `state`, `battle_state`), the pause and
+  step (`status`, `wait`, `step`, `pause`), input holds, saves and save states, Lua, the editor and its undo, settings and tunables
+  the game or the renderer read each field (`graphics`, `settings`, `button_prompts`, `camera_options`, ...), counters the game or
+  the renderer write (`present_stats`, `render_stats`, `perf`, `sfx`, `gim_text`, ...), and the renderer: a screenshot or any
+  renderer request (`pc_renderer_rq`) first applies the game thread's pending records (`pc_hwc_flush`), so it is the game thread's
+  call to make, and a picture taken off the boundary would not be the field the client stepped to. Reading such things from the
+  RPC thread would need a view published at the cut (W4 builds one for plugins: `read`, `status` and the settings getters can move
+  onto it then); none was added here for the RPC alone.
+- Each connection's replies stay in the order it asked (`rood_rpc.py` reads replies in order and matches no ids): a host line is
+  answered on the RPC thread only when its connection owes nothing to the game (`owed`: its lines queued to the game and not yet
+  served; the game says when it has served one, `pc_rpc_transport_done`). Otherwise it waits its turn in the queue and the game
+  answers it at the boundary with the same function. Replies the game defers (`wait`, a snapshot's, a reload's) can come after
+  later requests' replies, as before.
+- Host functions build their replies in buffers of their own (`host_reply`, `host_fail`, `json_escape`) and read nothing the game
+  writes, so one can run on each thread at once; the chain's static buffers stay the game thread's.
+- An engine reload: the RPC thread runs this library's code, so `pc_rpc_unload` clears the transport's answer first
+  (`pc_rpc_transport_host(NULL)` waits for a line being answered), and the library that follows sets it again (`pc_rpc_resume`;
+  `pc_rpc_reloaded` too, for a refused swap). Between the two every line goes to the game.
+- Proof (`rpc_host_stall_smoke`; `ROOD_TEST_RPC_STALL=80`: every host method sleeps 80 ms before it answers, logged with the thread
+  that answered; a client asks for `symbols` and reads each reply through the run; a control run first without the stall):
+  - Before (the routing left out, so every request is served at the boundary as on main): the stalled run took 29.15 s against the
+    control's 6.00 s, all 361 stalls on the game's thread. (On main itself the smoke fails earlier: no table, no `methods`.)
+  - After, at 320 x 240: the control and the stalled run 0.00 ms late, 6.00 s against 6.05 s, 78 stalls during the run, all on the
+    RPC thread.
+- Found with it: `present_stats`' lateness cannot see a game that is late at every field after a pause. W2's rule (the fields
+  stepped after a paused redraw catch up with the schedule and do not count until one starts on time) never ends when every field
+  is late, so the run above with every request at the boundary reported 0 paced fields and 0 late ones. The stall smokes also
+  compare the paced fields with the control's and the run's time, which caught it; the rule itself is left for W6 (pacing as the
+  game's clock), which owns the lateness stats.
