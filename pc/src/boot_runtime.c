@@ -2415,8 +2415,11 @@ void pc_field_media(void)
     pc_audio_frame();
 }
 
+extern void render_frame_sync(void) __attribute__((weak)); /* render.c */
 void pc_field_present(void)
 {
+    if (render_frame_sync)
+        render_frame_sync(); /* the frames the renderer finished: the native meshes they no longer name go, here on the game thread */
     if (!(pc_charge_skip_hidden && pc_charge_skip_hidden())) {
         pc_present_post(&(pc_present_request) { .source = display_source });
     } else if (&pc_hw_active && pc_hw_active) {

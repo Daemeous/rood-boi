@@ -5,6 +5,7 @@
 #include "renderer_rq.h"
 #include "hw_registry.h"
 #include "render_thread.h"
+#include "present_guard.h" /* pc_render_guard_refuse */
 #include "ui_text.h"
 #include "ui_upscale.h"
 #include "ui_draw_settings.h"
@@ -130,8 +131,17 @@ static const unsigned long long batchable = BATCHABLE(C_SET_2D) | BATCHABLE(C_SE
     | BATCHABLE(C_SET_ATTR) | BATCHABLE(C_LINE) | BATCHABLE(C_TRIANGLE) | BATCHABLE(C_MARK) | BATCHABLE(C_SET_VIEW)
     | BATCHABLE(C_SET_SUPPRESS) | BATCHABLE(C_STREAM);
 int pc_hwc_reads_game;
+/* The records are the game thread's: one made on the renderer thread while the game thread runs on (inside an apply or a present) would be
+ * written into the batch the game thread is filling, both moving the count (a torn batch: the renderer then reads a record from the wrong
+ * bytes). Refused, its bytes go here (fatal with ROOD_RENDER_GUARD_FATAL=1). A call the game thread waits for (pc_rt_call: the photo mode's
+ * restore destroys its meshes there) records as the game thread would. */
+static unsigned char refused[sizeof batches[0].buffer];
 static unsigned char* record_raw(int type, int size)
 {
+    if (pc_rt_on_thread() && !pc_rt_caller_waits()) {
+        pc_render_guard_refuse("[hwc] error: a record from the renderer thread (refused)\n");
+        return refused;
+    }
     if (type >= 64 || !(batchable >> type & 1))
         pc_hwc_reads_game = 1;
     if (!ROOM_FOR(size))

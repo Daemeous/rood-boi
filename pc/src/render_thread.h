@@ -28,6 +28,7 @@ void pc_rt_drain(void);
 unsigned pc_rt_frame_vsync(void); /* the current draw batch or present's game clock */
 void pc_rt_set_frame_vsync(unsigned vsync);
 int pc_rt_on_thread(void); /* the caller is the renderer thread */
+int pc_rt_caller_waits(void); /* the caller is the renderer thread running a message the game thread waits for (pc_rt_call, lockstep): the game thread is still */
 unsigned long long pc_rt_pushed(void); /* messages posted so far (the game thread's: an answer the renderer gave stays right until this moves) */
 int pc_rt_direct_json(char* out, int size); /* the direct hook calls so far, as JSON */
 void pc_rt_stop(void); /* drain, then end and join the thread (a new one starts at the next use) */

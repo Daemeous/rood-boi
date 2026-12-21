@@ -576,6 +576,7 @@ static struct {
 } *transient;
 static int transient_count, transient_capacity;
 static uint32_t frame_serial;
+static uint32_t frames_closed, frames_taken; /* frames the drawing closed (render_frame_end, on whichever thread draws), and those the game thread took (render_frame_sync) */
 render_mesh render_mesh_transient(const render_polygon* polygons, int count)
 {
     render_mesh mesh = render_mesh_create(polygons, count);
@@ -2209,7 +2210,22 @@ void render_frame_end(const render_stats* hardware)
     finished.vram_syncs = hardware->vram_syncs;
     finished.stale_rects = hardware->stale_rects;
     memset(&counting, 0, sizeof counting);
-    ++frame_serial;
+    __atomic_add_fetch(&frames_closed, 1, __ATOMIC_RELEASE);
+    render_frame_sync(); /* (at once when the frame closes on the game thread) */
+}
+/* The game thread takes the frames the drawing closed: the frame serial advances, and the meshes no list can name any more go. The serial, the
+ * transient and restored meshes and the retire queue are the game thread's (it makes and destroys meshes, and a destroy is a record in its
+ * stream): with the renderer thread on, a frame closes inside a present there, and destroying from it wrote into the batch the game thread was
+ * filling (a torn record: the renderer freed a pointer read from the wrong bytes). */
+void render_frame_sync(void)
+{
+    if (pc_rt_on_thread())
+        return;
+    uint32_t closed = __atomic_load_n(&frames_closed, __ATOMIC_ACQUIRE);
+    if (closed == frames_taken)
+        return;
+    frame_serial += closed - frames_taken;
+    frames_taken = closed;
     expire_transient();
     photo_meshes_expire();
     mesh_retire_flush(); /* (after the frames this game frame posted: the renderer thread frees what the frame's meshes had) */

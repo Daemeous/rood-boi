@@ -338,6 +338,9 @@ int render_list_triangles_where(uint32_t list, int (*keep)(void* context, uint32
 int render_list_pages(uint32_t list, int (*visit)(void* context, unsigned tpage, unsigned clut), void* context);
 /* Finished frames so far (game-side code keys "the previous frame" on it). */
 uint32_t render_frame_serial(void);
+/* The game thread takes the frames the drawing finished since it last looked (the serial advances, meshes no list names go): at every
+ * field, before its present (boot_runtime.c pc_field_present). Nothing on the renderer thread. */
+void render_frame_sync(void);
 /* Link the list into a PS1 ordering table: writes a three-word marker
  * packet (a GPU no-op on any other path) at `packet` and links it at the
  * head of `*ot_entry`. Returns the word after the packet. */

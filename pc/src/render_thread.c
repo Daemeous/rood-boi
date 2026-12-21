@@ -92,6 +92,9 @@ static unsigned long long load_pushed(void) { return __atomic_load_n(&rt.pushed,
 static unsigned long long load_completed(void) { return __atomic_load_n(&rt.completed, __ATOMIC_ACQUIRE); }
 static int work_or_quit(unsigned long long completed) { return load_pushed() != completed || __atomic_load_n(&rt.quit, __ATOMIC_ACQUIRE); }
 static int completed_past(unsigned long long seq) { return load_completed() > seq; }
+/* The message running is one the game thread waits for (pc_rt_call, or any message in lockstep): it does nothing meanwhile. The thread's own. */
+static int caller_waits;
+int pc_rt_caller_waits(void) { return pc_rt_on_thread() && caller_waits; }
 static void* thread_main(void* unused)
 {
     (void)unused;
@@ -116,7 +119,9 @@ static void* thread_main(void* unused)
         pthread_mutex_unlock(&rt.lock);
         if (pc_jitter)
             pc_jitter(PC_JITTER_MAILBOX_RUN);
+        caller_waits = m->arg != m->copy || pc_render_thread < 2; /* (a call, or a lockstep post) */
         m->fn(m->arg);
+        caller_waits = 0;
         pthread_mutex_lock(&rt.lock);
         __atomic_store_n(&rt.completed, rt.completed + 1, __ATOMIC_RELEASE);
         pthread_cond_broadcast(&rt.done);
