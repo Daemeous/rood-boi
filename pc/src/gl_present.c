@@ -16,6 +16,7 @@
 #include "emissive.h"
 #include "particles.h"
 #include "ui/menu_light.h" /* the model view's studio light */
+#include "actor_rim.h" /* a character's rim light: its slots */
 #include <SDL3/SDL.h>
 #include <math.h> /* powf: brightness */
 #include <stdint.h>
@@ -187,6 +188,9 @@ static const char* scaled_fragment_source =
     "uniform int menu_studio_on;\n" /* the model view's studio light (menu_studio.glsl) */
     "uniform vec4 menu_studio_rig[9];\n" /* its rig (ui/menu_light.h pc_menu_light_pack) */
     "#define MENU_STUDIO(i) menu_studio_rig[i]\n"
+    /* A character's rim light (actor_rim.h pc_actor_rim_slots): per slot (tag 1..8) [2 tag - 2] the colour, w 1 in
+     * use, [2 tag - 1] the copy's offset in view space; [16] strength, softness, width (times the copy's). */
+    "uniform vec4 rim_[17];\n"
     "uniform sampler2D normal_tex;\n" /* G-buffer: view normal (a = lit 3D surface) */
     "uniform sampler2D albedo_tex;\n"
     "uniform sampler2D shade_tex;\n" /* vertex colour; a: 1 textured, 0.5 untextured */
@@ -534,6 +538,47 @@ static const char* scaled_fragment_source =
     "    extra_out = vec4(weight > 1e-5 ? extra.r / weight : 1.0, haze);\n"
     "    return weight > 1e-5 ? sum / weight : vec4(0.0, 0.0, 0.0, 1.0);\n"
     "}\n"
+    /* A character's rim light (actor_rim.h; Vulkan's scaled.frag actor_rim, which explains it): a pixel of a body with a
+     * rim (its slot's tag in the albedo's alpha) takes the copy's colour where the copy, moved from it, would have
+     * shown. Returns the colour (rgb) and its share (a; 0 none). */
+    "bool rim_body(ivec2 q2, int tag) {\n"
+    "    float d2 = texelFetch(depth_tex, q2, 0).r;\n"
+    "    return d2 * 65536.0 >= 0.5 && d2 < 1.0 && int(round(texelFetch(albedo_tex, q2, 0).a * 255.0)) == tag;\n"
+    "}\n"
+    "vec4 actor_rim(ivec2 q, float d) {\n"
+    "    if (rim_[16].x <= 0.0 || projection.x <= 0.0 || projection.y <= 0.0) return vec4(0.0);\n"
+    "    vec4 albedo = texelFetch(albedo_tex, q, 0);\n"
+    "    int tag = int(round(albedo.a * 255.0));\n"
+    "    if (tag < 1 || tag > 8) return vec4(0.0);\n"
+    "    vec4 slot = rim_[tag * 2 - 2];\n"
+    "    vec3 o = rim_[tag * 2 - 1].xyz;\n"
+    "    float z = d * 65536.0;\n"
+    "    if (slot.w <= 0.0 || d >= 1.0 || z < 0.5 || z + o.z < 1.0) return vec4(0.0);\n"
+    "    vec2 sp = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;\n"
+    "    vec3 p = vec3(sp.x * z / projection.x, sp.y * z / projection.y, z);\n"
+    "    vec2 step_ = projection.xy * (p.xy + o.xy) / (z + o.z) - sp;\n" /* the copy's shift on screen (game pixels) */
+    "    float len = length(step_);\n"
+    "    if (len < 1e-4) return vec4(0.0);\n"
+    "    float coverage = min(len, 1.0);\n" /* under a game pixel: a pixel's band at that share */
+    "    step_ *= max(len, 1.0) * rim_[16].z / len;\n"
+    "    float soft = clamp(rim_[16].y, 0.0, 1.0), lit = 0.0, copy_z = z + o.z;\n"
+    "    vec2 lo = vec2(rect.xy * scale), hi = vec2((rect.xy + rect.zw) * scale);\n"
+    "    for (int k = 0; k < 6; k++) {\n"
+    "        float t = 1.0 - soft * (float(k) + 0.5) / 6.0;\n"
+    "        vec2 at = (sp + step_ * t + screen_offset + vec2(rect.xy)) * vec2(scale);\n"
+    "        if (any(lessThan(at, lo)) || any(greaterThanEqual(at, hi))) { lit += 1.0; continue; }\n" /* past the picture's edge */
+    "        ivec2 q2 = ivec2(floor(at));\n"
+    "        if (rim_body(q2, tag)) continue;\n"
+    /* something drawn over the body (a menu's lines): the body goes on past it */
+    "        vec2 past = (sp + step_ * (t + 1.0) + screen_offset + vec2(rect.xy)) * vec2(scale);\n"
+    "        if (all(greaterThanEqual(past, lo)) && all(lessThan(past, hi)) && rim_body(ivec2(floor(past)), tag)) continue;\n"
+    "        float d2 = texelFetch(depth_tex, q2, 0).r * 65536.0;\n"
+    "        if (d2 < 0.5 || d2 >= 65535.5 || d2 >= copy_z - 0.5) lit += 1.0;\n" /* 2D under it, nothing, or farther than the copy */
+    "    }\n"
+    "    float share = coverage * lit / 6.0;\n"
+    "    return share > 0.0 ? vec4(albedo.rgb * slot.rgb * rim_[16].x, share) : vec4(0.0);\n"
+    "}\n"
+    "vec3 rim_over(vec3 c, vec4 rim) { return rim.a > 0.0 ? mix(c, max(c, rim.rgb), rim.a) : c; }\n"
     "void main() {\n"
     "    float d = depth_at(uv);\n"
     "    bool void_px = medium_void_pixel(d, texelFetch(shade_tex, texel(uv), 0));\n" /* the void: the room's air only up to its reach (medium.glsl) */
@@ -575,6 +620,7 @@ static const char* scaled_fragment_source =
      * result (never darkened), above 1 for bloom when the grade pass runs
      * (post bit 32). */
     "    bool em_px = false; vec3 em = vec3(0.0);\n"
+    "    vec4 rim = actor_rim(texel(uv), d);\n" /* a character's rim light (above): over the lit surface, never darkened */
     "    if ((post & 16) != 0 && view_mode != 1) {\n"
     "        vec4 es = texelFetch(shade_tex, texel(uv), 0);\n"
     "        if (abs(es.a - 0.25) < 0.05 && d > 0.0) { em_px = true; em = es.rgb * 2.0; }\n"
@@ -589,8 +635,9 @@ static const char* scaled_fragment_source =
     "            vec3 p = vec3(s.x * z / projection.x, s.y * z / projection.y, z);\n"
     "            c = menu_studio(texelFetch(albedo_tex, q, 0).rgb, smooth_normal(q, normalize(n.xyz * 2.0 - 1.0), z), p);\n"
     "            if (em_px) c = max(c, em);\n"
-    "            else if ((post & 8) == 0) c = mix(c, 1.0 - look.y * exp(-(c - look.x) / look.y), step(look.x, c));\n"
+    "            else if ((post & 8) == 0 && rim.a <= 0.0) c = mix(c, 1.0 - look.y * exp(-(c - look.x) / look.y), step(look.x, c));\n"
     "            if (any(isnan(c)) || any(isinf(c))) c = base(uv);\n"
+    "            c = rim_over(c, rim);\n"
     "            lit_done = haze_done = fogvol_done = particles_done = true;\n"
     "        }\n"
     "    }\n"
@@ -657,6 +704,7 @@ static const char* scaled_fragment_source =
     "            if (view_mode == 2) { c = vertex_light * 0.5; albedo = vec3(0.5); }\n"
     "            c = c * baked * baked_vis * ao + albedo * sum;\n"
     "            if (em_px) c = max(c, em);\n"
+    "            c = rim_over(c, rim);\n"
     "            lit_done = true;\n"
     "            if (particles_on.x != 0 && view_mode == 0) {\n" /* the motes in front of it, before the fog and haze */
     "                c += particles_at(particle_keys, particle_colours, particles_on.yz, uv, d);\n"
@@ -673,12 +721,13 @@ static const char* scaled_fragment_source =
     "                haze_done = true;\n"
     "            }\n"
     /* Soft shoulder above 0.8 (post shoulder_start, _width) instead of clipping at white (lit pixels only). */
-    "            if ((post & 8) == 0 && !em_px) c = mix(c, 1.0 - look.y * exp(-(c - look.x) / look.y), step(look.x, c));\n"
+    "            if ((post & 8) == 0 && !em_px && rim.a <= 0.0) c = mix(c, 1.0 - look.y * exp(-(c - look.x) / look.y), step(look.x, c));\n"
     "            if (any(isnan(c)) || any(isinf(c))) c = base(uv);\n" /* never a black hole */
     "        }\n"
     "    }\n"
     "    bool ui = d * 65536.0 < 0.5;\n"
     "    if (em_px && !lit_done) c = max(c, em);\n" /* unlit: the raster's colour has it up to 1 */
+    "    if (!lit_done) c = rim_over(c, rim);\n"
     "    bool over = (post & 8) != 0 || (em_px && (post & 32) != 0);\n"
     "    if (ui && backdrop_mode != 0)\n" /* the menu's model view: the world behind, under the ground */
     "        c = mix(backdrop_mode == 2 ? texture(backdrop_tex, vec2(uv.x, 1.0 - uv.y)).rgb : backdrop_color.rgb,\n"
@@ -968,7 +1017,7 @@ typedef struct {
 static view_target chain[2], smaa_edges, smaa_weights;
 static GLint u_focus_far;
 static GLint u_scaled_show_depth, u_scaled_depth, u_post, u_focus, u_dof_radius, u_tilt, u_look, u_fog, u_fog_range;
-static GLint u_backdrop_tex, u_backdrop_color, u_backdrop_mode, u_menu_studio_on, u_menu_studio_rig;
+static GLint u_backdrop_tex, u_backdrop_color, u_backdrop_mode, u_menu_studio_on, u_menu_studio_rig, u_rim;
 /* Post effects: this present's resolved profile (post.h, post_profile.cpp). */
 static pc_post_frame post_frame;
 static GLint u_near_blur;
@@ -1182,6 +1231,7 @@ SDL_Window* pc_gl_create_window(const char* title, int width, int height)
     u_backdrop_mode = gl_GetUniformLocation(scaled_program, "backdrop_mode");
     u_menu_studio_on = gl_GetUniformLocation(scaled_program, "menu_studio_on");
     u_menu_studio_rig = gl_GetUniformLocation(scaled_program, "menu_studio_rig");
+    u_rim = gl_GetUniformLocation(scaled_program, "rim_");
     u_rect = gl_GetUniformLocation(program, "rect");
     u_vram = gl_GetUniformLocation(program, "vram");
     u_rgb24 = gl_GetUniformLocation(program, "rgb24");
@@ -1898,6 +1948,10 @@ void pc_gl_present(int x, int y, int w, int h)
             gl_Uniform1i(u_scaled_filtered, pc_gl_filter);
             gl_Uniform2f(u_scaled_view, (float)lit_w, (float)lit_h);
             gl_Uniform1i(u_scaled_show_depth, pc_gl_show_depth);
+            float rim[PC_ACTOR_RIM_SLOTS * 2 + 1][4] = { { 0 } }; /* the rims drawn into the target (actor_rim.c) */
+            if (!pc_gl_show_depth)
+                pc_actor_rim_slots((float(*)[2][4])rim, rim[PC_ACTOR_RIM_SLOTS * 2]);
+            gl_Uniform4fv(u_rim, PC_ACTOR_RIM_SLOTS * 2 + 1, &rim[0][0]);
             const pc_post_frame* pf = &post_frame;
             /* 8: HDR out, when the grade pass (below) runs and tone maps (post.h hdr). */
             gl_Uniform1i(u_post, pf->flags | (pf->hdr && !pc_gl_show_depth && grade_ready ? 8 : 0)

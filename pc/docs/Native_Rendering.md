@@ -345,7 +345,8 @@ share of the outline), and its inner edge fades over samples along the offset. S
 status screen's lines) hides the body under it: a moved point with the body one band further on counts as the body (so
 does a gap in the body narrower than the band). The band takes texel x colour / 128 as the copy did, over the lit
 surface (never darkened; the menu studio's light likewise). It reads the frame's depth, so display-rate frames carry
-it as they carry the body. Vulkan only; the OpenGL path draws no rim (the contributors' to add).
+it as they carry the body. OpenGL draws it the same way (`render.c` writes the tag, `gl_present.c` `actor_rim` lights
+the band).
 
 The look is tunable (settings `actor_rim_strength` 1, `actor_rim_width` 1, `actor_rim_softness` 0.2; RPC `actor_rim`;
 the dev overlay's Graphics tab, "Rim light (characters)"): how much of the copy's colour the band takes, its width as a

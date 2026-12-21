@@ -27,6 +27,7 @@
 #include "room_editor.h"
 #include "occlusion.h" /* fading what hides the characters in play */
 #include "gameplay_walls.h" /* see-through cut walls (render_rules.see_through) */
+#include "actor_rim.h" /* a character's rim light: its slot */
 #include "see_player.h" /* seeing Ashley through walls (render_rules.hole) */
 #include "emissive.h"
 #include "hw_cmd.h" /* the emissive matcher's inputs travel as records (T1 R4d) */
@@ -2899,6 +2900,7 @@ static const char* fragment_source =
     "uniform ivec4 uv_offset[65];\n"
     "uniform int uv_count, objects;\n"
     "uniform vec4 uv_shift[65];\n" /* interpolated offset still to come u, v; wrap period u, v */
+    "uniform float actor_rim;\n" /* a character's rim light (actor_rim.h): its slot's tag / 255, 0 none */
     "layout(location = 0) out vec4 color;\n"
     "layout(location = 1) out vec4 normal_out;\n"
     "layout(location = 2) out vec4 albedo_out;\n"
@@ -3147,7 +3149,9 @@ static const char* fragment_source =
     "    }\n"
     "    color = vec4(c, float(mask));\n"
     "    normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : surface);\n"
-    "    albedo_out = vec4(albedo, 1.0);\n"
+    /* A character with the game's rim light: its slot's tag in the albedo's alpha (1 elsewhere); the present pass
+     * lights the band (gl_present.c actor_rim, as Vulkan's scaled.frag). */
+    "    albedo_out = vec4(albedo, actor_rim > 0.0 && objects != 0 ? actor_rim : 1.0);\n"
     "    shade_out = shade;\n"
     "    gl_FragDepth = room_order != 0 ? float(v_order) / 16777215.0 : layer_slack == 2 ? tested : depth;\n"
     "}\n";
@@ -3156,7 +3160,7 @@ static GLint u_bone_rotation, u_bone_translation, u_normal_matrix, u_projection,
     u_override_texture, u_surface, u_depth_pass, u_surface_depth, u_painter, u_surface_before, u_instance_blend,
     u_translucent, u_forced, u_semi_pass, u_surface_test, u_order, u_room_slack, u_room_order, u_layer_slack,
     u_room_key, u_room_only, u_actor_window, u_cut_focus, u_cut_scale, u_instance_cut, u_occl_subject, u_occl_shape, u_occl_params, u_occl_instance, u_occl_tint, u_occl_up, u_occl_feet, u_occl_style, u_uv_offset, u_uv_count, u_uv_window,
-    u_uv_shift, u_emissive_map, u_emissive_on, u_cam_rotation, u_cam_translation, u_vertex_snap;
+    u_uv_shift, u_actor_rim, u_emissive_map, u_emissive_on, u_cam_rotation, u_cam_translation, u_vertex_snap;
 static GLuint element_buffer; /* PS1 draw order, streamed per list */
 
 static int ensure_program(void)
@@ -3224,6 +3228,7 @@ static int ensure_program(void)
     U(occl_shape);
     U(occl_params);
     U(occl_instance);
+    U(actor_rim);
     U(occl_tint);
     U(occl_up);
     U(occl_feet);
@@ -3390,6 +3395,15 @@ static mesh_slot* use_instance(const draw_list* list, const list_instance* in, c
     occlusion_instance(list, in, list->order_used > 0 && list->rules.objects && target->surface_before, occl, tint);
     gl_Uniform4fv(u_occl_instance, 1, occl);
     gl_Uniform4fv(u_occl_tint, 1, tint);
+    float rim = 0;
+    if (in->rim[3] > 0) { /* the rim's slot, its offset through this camera (view = rotation x world; vk_render.inc the same) */
+        float view[3];
+        for (int a = 0; a < 3; a++)
+            view[a] = cam->rotation[a][0] * in->rim_offset[0] + cam->rotation[a][1] * in->rim_offset[1]
+                + cam->rotation[a][2] * in->rim_offset[2];
+        rim = (float)pc_actor_rim_slot(in->rim, in->rim_offset, view) / 255.0f;
+    }
+    gl_Uniform1f(u_actor_rim, rim);
     gl_bind_instance_mesh(in, mesh, target);
     return mesh;
 }
