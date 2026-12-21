@@ -161,7 +161,8 @@
  *                                down, or 0: a wheel step of `wheel`)
  *                                The reply's "cursor" is the mouse cursor's state
  *                                (cursor_autohide.h): {autohide "off" | "controller",
- *                                last_device "none" | "pad" | "mouse" | "keyboard", hidden}.
+ *                                last_device "none" | "pad" | "mouse" | "keyboard", hidden:
+ *                                SDL's own cursor state, not only the wanted one}.
  *                                System settings (pc/src/ui/ui_settings.h hooks):
  *                                set window_mode (windowed | borderless |
  *                                fullscreen), master_volume, brightness; bind

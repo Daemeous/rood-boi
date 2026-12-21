@@ -26,7 +26,8 @@ void pc_cursor_note_mouse(float x, float y, int moved_only); /* motion (moved_on
 /* 1 when the cursor should be hidden now (the overlay open: never). */
 int pc_cursor_hidden_wanted(int overlay_open);
 int pc_cursor_last_device(void);
-/* RPC: {"autohide": 1, "last_device": "pad", "hidden": true, "motion_px": 4, "pad_axis": 16000} */
+/* RPC: {"autohide": 1, "last_device": "pad", "hidden": true, "motion_px": 4, "pad_axis": 16000}; hidden_now: what SDL
+ * shows (boot_window.c reads it on the window thread), so anything else showing the cursor is seen. */
 int pc_cursor_json(char* out, int size, int hidden_now);
 
 #ifdef __cplusplus

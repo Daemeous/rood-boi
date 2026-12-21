@@ -10,6 +10,8 @@ and the state read back from the system reply's "cursor":
   - a gamepad button hides it; mouse motion within cursor_motion_px does not
     bring it back, motion past it does; a click and a wheel step do; a key
     does; a stick push (the pad injection gives the full travel) hides it;
+  - an SDL gamepad (its virtual joystick: the real pad's event path) hides it,
+    and it stays hidden ("hidden" is what SDL shows, not only what is wanted);
   - the F1 overlay open (key F1): shown with the gamepad last, hidden again
     when it closes;
   - cursor_autohide off: never hidden, whatever the device;
@@ -74,6 +76,19 @@ def main():
         c = cursor(key="x", down=True)
         cursor(key="x", down=False)
         check(shown(c) and c["last_device"] == "keyboard", f"a key shows it ({c})")
+        # a gamepad through SDL (its virtual joystick: the events a real pad's driver sends, pumped on the window thread)
+        c = cursor(mouse=[300, 300], button=1, down=False)
+        check(shown(c) and c["last_device"] == "mouse", f"the mouse shows it before the SDL gamepad ({c})")
+        cursor(virtual_pad="south", down=True)
+        c = cursor(virtual_pad="south", down=False)
+        check(c["last_device"] == "pad" and c["hidden"], f"an SDL gamepad's button hides the cursor ({c})")
+        game.run(30)
+        c = cursor()
+        check(c["hidden"], f"and it stays hidden while the game runs ({c})")
+        cursor(mouse=[340, 300], button=1, down=False)
+        cursor(virtual_pad="leftx", down=True)
+        c = cursor(virtual_pad="leftx", down=False)
+        check(c["last_device"] == "pad" and c["hidden"], f"an SDL gamepad's stick hides it ({c})")
         # the overlay
         cursor(pad="south", down=True)
         c = cursor(pad="south", down=False)

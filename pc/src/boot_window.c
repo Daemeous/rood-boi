@@ -502,8 +502,16 @@ void pc_window_cursor_want(int shape)
     cursor_shape = shape >= 0 && shape < SDL_SYSTEM_CURSOR_COUNT ? shape : -1;
     cursor_apply();
 }
-/* RPC (system): the cursor's state (cursor_autohide.h). */
-int pc_cursor_state_json(char* out, int size) { return pc_cursor_json(out, size, cursor_hidden); }
+/* RPC (system): the cursor's state (cursor_autohide.h); "hidden" is what SDL shows, read on the window thread, so a
+ * call that shows the cursor behind this file's back is seen. */
+static void cursor_visible_read(void* out) { *(int*)out = SDL_CursorVisible(); }
+int pc_cursor_state_json(char* out, int size)
+{
+    int visible = !cursor_hidden;
+    if (window)
+        pc_host_window_call(cursor_visible_read, &visible);
+    return pc_cursor_json(out, size, !visible);
+}
 /* The window's real input focus, asked each tick: a missed focus event (the compositor moved the focus while the
  * window was busy, or sent one the loop never saw) never leaves the game deaf to the keyboard for good. Only where the
  * platform has sent a focus event at all: a display without a window manager (the tests' Xvfb) never does, and the
