@@ -88,3 +88,35 @@ A game frame is two vsyncs. "Glyphs" are quads a frame while the site draws; "sh
 The menu rows (2) and the status views' words and numbers (3-7) are the bulk of the glyphs; the sphere's limb list (8) is the battle's
 remaining floating text (the battle-mode word, the status words and the stat-change label, rows 1, 11 and 12 as measured, are text since
 the status-text branch).
+
+## Progress
+
+**2026-12-21, menu rows at rest (root cause).** A menu row was a record (`publish_menu_row`) only in a game frame in which it moved or
+its band changed; at rest it returned before publishing, so the game's own quads were drawn (the guard from 842e8a3c6, when a held row
+differed from the game's drawing by whole-pixel edges). Every row is a record now, at rest as in motion, its text the typography's
+(`draw_menu_row`). A row's words of the raw printer (the Status equipment's slot column) are marked as words (`pc_ui_menu_row.word`) and set
+by the typography as the HUD records' are (`ui_word`), not drawn as the game's sprites. Census: the rows' sites draw no free glyph on any
+screen of the tour (`pc/tests/text_native_smoke.py`; on main it fails on every screen with rows, 10-96 free glyphs a frame).
+
+**2026-12-21, the game's text no other presenter holds.** The other sites (rows 3-10 and 13-18 of the table) were the same shape in
+the large: the T2 presenters publish what moves, and text that is not part of a record stayed the game's quads. Rather than a
+publisher per screen, the printers' output is a presenter's: before the walk draws a frame's items, `draw_items.c` `sweep_text` takes
+each run of items that are glyphs of the game's printers (the font's cells, `vs_battle_printVariableWidthFontChar`; the raw printer's
+small capitals, `vs_battle_renderTextRawColor`; the small digits, `_renderDigit`; the words baked into the UI's pictures) that no record
+holds, and publishes it as a text record (`PC_UI_TEXT`, `hud_bridge.c` `pc_ui_text_run`), drawn by the present pass as a HUD element's
+cells are: the font's glyphs through the typography's layout, the raw printer's words set as words. A run that slides by a motion of its
+own (`pc_frame_ui_slide_from`: a target row's name) is lifted as its plate is; text that fades by one (`pc_frame_text_opacity`) or
+whose element is drawn by phase lists is left to them. A record's font glyphs take the string, advance and alignment their printer
+gave them (`ui_text.c` `pc_ui_text_glyph_call`), as the game's own quads are laid out (a label and its value are two strings, a value set
+to its right edge keeps it). Census on the tour and the targeting sphere: no free glyph (the stat and class words, the numbers, the
+Storage and loot headings, limb names, attribute names, the sphere's limb list, the info box's first lines, the clock and rank words,
+NEXT and RISK, the Map's captions and SAVE, SORT and STATUS, the sliders' numbers). The before/after captures at the owner's settings
+match at rest (the text was the typography's either way; now it is drawn from data at the display's rate).
+
+The census itself hid sites: its table held 768 sites (a battle room with its enemies lost thousands of items a frame), and its reply
+dropped the sites past its buffer, which was larger than an RPC line (a reply past 256 KiB had no end: its client waited for good). The
+table holds 4096 now, the reply tells the sites that drew glyphs first and counts the ones it leaves out (`untold`, `untold_glyphs`), its
+buffer fits a line, and the smoke fails a screen whose census lost or left out a site that drew glyphs.
+
+The battle-mode word, the status words and the stat-change label (rows 1, 11 and 12) have records of their own (the battle's floating
+words); the sweep leaves the items any record holds, and the status words, set from the game's packets by `status_rect`, are never swept.

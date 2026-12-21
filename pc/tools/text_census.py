@@ -32,7 +32,7 @@ import effect_census as EC  # noqa: E402
 
 STYLES = ("dialogue", "menu", "info", "digits", "status", "labels", "pictures", "word")
 CLAIMS = {1024: "dialogue text", 1025: "dialogue face", 1026: "dialogue shadow", 1027: "dialogue band", 1028: "dialogue header",
-          1029: "screen fade", 1030: "menu hand", 1031: "title menu", 1032: "menu row", 1033: "screen art", 1034: "window"}
+          1029: "screen fade", 1030: "menu hand", 1031: "title menu", 1032: "menu row", 1033: "screen art", 1034: "window", 1035: "text"}
 
 
 def site_name(table, chain, depth=3):
@@ -116,6 +116,8 @@ class Game:
             reply = self.g.call("item_census", on=False)
         self.total["frames"] += reply["frames"]
         self.total["sites"] += reply["sites"]
+        for key in ("lost", "untold", "untold_glyphs"):  # (sites the census could not keep or tell: a count that hides them)
+            self.total[key] = self.total.get(key, 0) + reply.get(key, 0)
         return reply
 
     def close(self):
@@ -132,7 +134,7 @@ def screens(out, tag, checkpoint, steps):
             if game is None:
                 game = Game(out, tag, checkpoint)
             opener(game.g)
-            game.total = {"frames": 0, "sites": []}
+            game.total = {"frames": 0, "sites": [], "lost": 0, "untold": 0, "untold_glyphs": 0}
             game.window(frames)
             results[name] = game.total
         except Exception as e:

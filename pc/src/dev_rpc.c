@@ -4093,7 +4093,7 @@ static void handle_method(int peer, const char* request)
             }
             bool_value(member(params, "reset"), &reset);
         }
-        static char item_census_json[400000];
+        static char item_census_json[LINE_MAX_BYTES - 1024]; /* (the reply's line must hold it: one cut short has no end, and its client waits for good) */
         pc_item_census_json(item_census_json, (int)sizeof item_census_json, on_flag, reset);
         reply(peer, id, item_census_json);
     } else if (!strcmp(method, "hw_calls")) {

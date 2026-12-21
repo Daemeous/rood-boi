@@ -84,6 +84,8 @@ static struct {
     int first, end;
 } ordered_ui[PC_UI_RECORDS];
 static int ordered_ui_count;
+static int text_swept;     /* the items sweep_text has looked at this frame */
+static unsigned text_mode; /* the draw mode in effect at text_swept */
 static int dialogue_first = -1;
 int pc_dialogue_present_on(void);
 
@@ -281,7 +283,7 @@ static void join_window(pc_ui_record* ui, const int* firsts, int n)
         memcpy(h->whole[j], from->whole[i], sizeof h->whole[j]);
         memcpy(h->before[j], from->before[i], sizeof h->before[j]);
         h->item[j] = from->item[i], h->word[j] = from->word[i], h->cell[j] = from->cell[i];
-        if (h->cell[j].glyph)
+        if (h->cell[j].glyph && h->cell[j].line < 0x40000000) /* (a string its printer named keeps its name: hud_bridge.c glyph_call) */
             h->cell[j].line += window_cells[k].record * 256;
     }
 }
@@ -900,7 +902,7 @@ void pc_frame_variants_cost_end(unsigned long long start) { pc_cost_end(PC_COST_
  * While on, each item added records the callers that made it (return addresses), and each finished frame tallies its items by that
  * site: items, polygons, triangles, the frames a site drew in and its most in one frame. The tool names the addresses from the binary's
  * symbols. Measurement only: it changes nothing the game or the renderer sees. */
-#define CENSUS_SITES 768
+#define CENSUS_SITES 4096 /* (a battle room with its enemies makes more than 768: a site lost is a glyph the text census cannot tell) */
 #define CENSUS_DEPTH 8
 /* Text (pc/tools/text_census.py): an item that is a glyph of the game's font pages or a word picture (ui_text.c identify, ui_labels.h) is
  * a glyph of the site, claimed when a record of a native presenter holds it (its kind: the presenter draws it, not the item) and free
@@ -1076,11 +1078,19 @@ int pc_item_census_json(char* out, int size, int on, int reset)
         census_on = on && census_table != NULL;
     }
     n += snprintf(out + n, (size_t)(size - n), "{\"on\":%d,\"frames\":%u,\"lost\":%u,\"sites\":[", census_on, census_frames, census_lost);
-    for (unsigned i = 0; i < census_count && n < size - 1200; i++) {
+    /* (the sites that drew glyphs first, then the others: a reply too long for `out` drops sites the text census does not read; `untold`
+     * counts the dropped ones, `untold_glyphs` those of them that drew glyphs) */
+    unsigned untold = 0, untold_glyphs = 0;
+    for (int pass = 0; pass < 2; ++pass)
+    for (unsigned i = 0; i < census_count; i++) {
         const census_site* s = &census_table[i];
-        if (!s->items)
+        if (!s->items || (pass == 0) != (s->glyphs_free + s->glyphs_claimed != 0))
             continue;
-        n += snprintf(out + n, (size_t)(size - n), "%s{\"at\":[", i && n > 0 && out[n - 1] != '[' ? "," : "");
+        if (n >= size - 1200) {
+            ++untold, untold_glyphs += pass == 0;
+            continue;
+        }
+        n += snprintf(out + n, (size_t)(size - n), "%s{\"at\":[", out[n - 1] != '[' ? "," : "");
         for (int k = 0; k < CENSUS_DEPTH && s->at[k]; k++)
             n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", (unsigned long long)(uintptr_t)s->at[k]);
         n += snprintf(out + n, (size_t)(size - n), "],\"items\":%u,\"polygons\":%u,\"triangles\":%u,\"frames\":%u,\"peak\":%u,\"kinds\":[", s->items, s->polygons,
@@ -1102,7 +1112,7 @@ int pc_item_census_json(char* out, int size, int on, int reset)
         }
         n += snprintf(out + n, (size_t)(size - n), "}");
     }
-    n += snprintf(out + n, (size_t)(size - n), "]}");
+    n += snprintf(out + n, (size_t)(size - n), "],\"untold\":%u,\"untold_glyphs\":%u}", untold, untold_glyphs);
     if (reset && census_table) {
         memset(census_table, 0, CENSUS_SITES * sizeof *census_table);
         census_count = census_frames = census_lost = 0;
@@ -1137,6 +1147,7 @@ void pc_frame_begin(void)
     pc_item_frame.full = 0;
     clear_frame_ui();
     ++frame_serial;
+    text_swept = 0, text_mode = 0;
     variants_forget();
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
@@ -2477,10 +2488,122 @@ static void draw_variants(int index, int* mode, unsigned* window)
     *window = window_was;
 }
 
+/* The game's text no other presenter holds, made a presenter's (pc/docs/plans/2026-12-21-text-census.md): before the walk draws items, each run of
+ * the items made since the last sweep that are glyphs of the game's printers (the font's 12 x 12 cells, vs_battle_printVariableWidthFontChar; the
+ * raw printer's small capitals, vs_battle_renderTextRawColor's runs) and that no record holds is published as a text record (hud_bridge.c
+ * pc_ui_text_run): the present pass draws it, its text the typography's, and its items are not drawn. A run is cut where the items' screen edge
+ * changes and at most PC_UI_HUD_CELLS cells long, not inside a raw printer's word when it can be helped. */
+extern int pc_ui_text_run(int first, int end, unsigned mode, float dx, float dy) __attribute__((weak)); /* hud_bridge.c */
+static int text_held(int index)
+{
+    if (index < ITEMS && slide_item[index].index && slide_item[index].opening != PC_UI_MOTION_SLIDE) /* (it fades or follows a leader by a
+                                                                                                        * motion of its own: pc_frame_text_opacity, pc_frame_ui_leader) */
+        return 1;
+    if (index < ITEMS && (variant_attach[index] || variant_tick[index])) /* (an element drawn by its claim at each image's phase: its phase lists hang on
+                                                                       * its items (pc_frame_variants_begin), the Map's rooms and their icons) */
+        return 1;
+    for (int i = 0; i < ordered_ui_count; ++i)
+        if (index >= ordered_ui[i].first && index < ordered_ui[i].end)
+            return 1;
+    for (int i = 0; i < book.ui_count; ++i)
+        if (index >= book.ui_ticks[i][0] && index < book.ui_ticks[i][1])
+            return 1;
+    return 0;
+}
+static int text_glyph(const pc_item* it, unsigned mode)
+{
+    const int quad = it->kind == PC_ITEM_POLY && it->verts == 4 && (it->flags & PC_ITEM_TEXTURED); /* (a word picture may be a textured quad: the Map's SAVE) */
+    if ((it->kind != PC_ITEM_SPRITE && !quad) || it->has_sub || (it->flags & (PC_ITEM_HW_HIDDEN | PC_ITEM_WINDOW | PC_ITEM_WIRE | PC_ITEM_FADE)))
+        return 0;
+    if (!quad && ((it->w == 12 && it->h == 12 && (it->clut & 0xffc0) == 0x3780) /* (the font: its cells, its styles' CLUTs) */
+        || (it->group && it->h == 10 && it->clut == 0x37f6))) /* (the raw printer's small capitals: a run of it is a word) */
+        return 1;
+    /* (the small digits' font, _renderDigit's, and the words baked into the UI's pictures (ui_labels.h: the Map's SAVE): the typography paints
+     * them into their cells, a record's as the game's own. The status words and the pictures of text are set from the game's packets: not these) */
+    int style = -1;
+    const char* word = NULL;
+    return census_glyph(it, it->mode == PC_ITEM_INHERIT ? mode : it->mode, &style, &word)
+        && ((!quad && style == 3) /* PC_UI_TEXT_DIGITS */ || word);
+}
+static void text_mode_after(const pc_item* it, unsigned* mode)
+{
+    if (it->kind == PC_ITEM_MODE_SET || (it->kind != PC_ITEM_NONE && it->mode != PC_ITEM_INHERIT))
+        *mode = it->mode;
+    if (it->kind != PC_ITEM_NONE && it->kind != PC_ITEM_MODE_SET && (it->flags & PC_ITEM_AFTER))
+        *mode = it->after;
+}
+extern int pc_ui_text_glyph_call(int x, int y, int u, int v, unsigned* string, float* advance, int* align) __attribute__((weak)); /* ui_text.c */
+/* A glyph's word for where a run may end: the font's, its printer's string (a run cut inside one would lay its halves out apart: a value
+ * set to its right edge would end over its own first half); the raw printer's, its word (its group); else none (0). */
+static unsigned text_word(const pc_item* it)
+{
+    if (it->kind == PC_ITEM_SPRITE && it->w == 12 && it->h == 12 && (it->clut & 0xffc0) == 0x3780) {
+        unsigned string = 0;
+        float advance = 0;
+        int align = 0;
+        if (pc_ui_text_glyph_call && pc_ui_text_glyph_call(it->x[0], it->y[0], it->u[0], it->v[0], &string, &advance, &align) && string)
+            return 0x80000000u | string;
+        return 0;
+    }
+    return it->group;
+}
+static void sweep_text(void)
+{
+    const int count = pc_item_frame.count;
+    int i = text_swept;
+    if (i >= count)
+        return;
+    text_swept = count;
+    if (!pc_ui_text_run) {
+        for (; i < count; ++i)
+            text_mode_after(&pc_item_frame.item[i], &text_mode);
+        return;
+    }
+    while (i < count) {
+        const pc_item* it = &pc_item_frame.item[i];
+        if (!text_glyph(it, text_mode) || text_held(i)) {
+            text_mode_after(it, &text_mode);
+            ++i;
+            continue;
+        }
+        const unsigned mode = text_mode;
+        const pc_view_geometry edge = pc_frame_item_placement(it).geometry;
+        int end = i, cells = 0, cut = i, last = i;
+        unsigned group = 0, run_mode = mode;
+        for (; end < count; ++end) {
+            const pc_item* at = &pc_item_frame.item[end];
+            if (at->kind == PC_ITEM_NONE || at->kind == PC_ITEM_MODE_SET) {
+                text_mode_after(at, &run_mode);
+                continue;
+            }
+            if (!text_glyph(at, run_mode) || text_held(end) || pc_frame_item_placement(at).geometry != edge
+                || (end < ITEMS && i < ITEMS && slide_item[end].index != slide_item[i].index))
+                break;
+            text_mode_after(at, &run_mode);
+            const unsigned word = text_word(at);
+            if (!word || word != group)
+                cut = end; /* (a place the record may end: not inside a word or a string) */
+            group = word;
+            if (++cells > PC_UI_HUD_CELLS)
+                break;
+            last = end;
+        }
+        if (cells > PC_UI_HUD_CELLS && cut > i)
+            last = cut - 1;
+        const int stop = last + 1; /* (the run's last glyph: what follows it is the next run's, or not text) */
+        /* (a run that slides (pc_frame_ui_slide_from: a target row's name) is lifted from where the slide had it, as the row's plate is) */
+        const pc_ui_slide_sample* slide = i < ITEMS && slide_item[i].index ? &slide_item[i] : NULL;
+        pc_ui_text_run(i, stop, mode, slide ? (float)(slide->from_x - slide->x) : 0.0f, slide ? (float)(slide->from_y - slide->y) : 0.0f);
+        for (; i < stop; ++i)
+            text_mode_after(&pc_item_frame.item[i], &text_mode);
+    }
+}
+
 /* Draws a run. `mode` is the draw mode the GPU is in; a packet sets it only when an item needs another
  * (a textured polygon sets its page itself, as it did). */
 static void draw_run(int first, int count)
 {
+    sweep_text();
     uint64_t keys[ITEMS];
     int n = ordered(first, count, keys), mode = -1;
     unsigned window = ~0u; /* (the texture window the GPU is in, when an item set it) */

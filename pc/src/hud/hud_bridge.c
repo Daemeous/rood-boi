@@ -555,6 +555,7 @@ static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* c
  * the game's own, `cmd` NULL). A row that holds its place and its band, or of anything else than flat or vertically shaded rectangles and sprites, keeps the
  * game's drawing. The band's stops are vs_battle_renderMenuItem's: its level (8 for a chosen row, else gradientState, which the emit steps down a level a
  * game frame) and colour index (backgroundWidth, which it steps up to 8), read from the row's record before the emit (f->menu_item). */
+static void glyph_strings(pc_ui_cell* cell, int count); /* (below: the font glyphs' strings as their printers set them) */
 enum { PC_MENU_ROW_KEYS = 56 }; /* the menu frame's rows (0..39), then the rows MENU9 draws itself (pc_menu_row_band) */
 static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cmd, int first, int end)
 {
@@ -584,10 +585,10 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
             last[f->menu_id].level = level, last[f->menu_id].colour = colour;
         }
     }
+    /* Every row is a record, at rest as in motion: its text is the typography's, drawn by the present pass (a row left to the game's own
+     * items would be text drawn the PS1 way, quads at the game's rate). A row that moves is slid (the claim's rows: the game's own steps at its rate). */
     const int glide = moved && cmd;
     const int band = banded && (glide || !moved); /* (the game's own row moves at its rate, band and all) */
-    if (!glide && !band)
-        return 0;
     if (!glide)
         row->prev_x = row->x, row->prev_y = row->y, row->prev_scroll = row->scroll;
     if (cmd) {
@@ -627,6 +628,8 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
             *c = (pc_ui_cell) { .glyph = it->w == 12 && it->h == 12 && (it->clut & 0xffc0) == 0x3780, .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .u = it->u[0], .v = it->v[0],
                 .tex_w = it->w, .tex_h = it->h, .tpage = page, .clut = it->clut, .bgr = rgb,
                 .raw = (it->flags & PC_ITEM_RAW) ? 1 : 0, .semi = (it->flags & PC_ITEM_SEMI) != 0 };
+            if (it->group && it->h == 10) /* (the raw printer's small capitals: a word the typography sets) */
+                row->word[row->count] = (unsigned char)(1 + it->group % 250);
         } else if (it->kind == PC_ITEM_POLY && it->verts == 4 && !(it->flags & PC_ITEM_TEXTURED)
             && it->x[0] == it->x[2] && it->x[1] == it->x[3] && it->y[0] == it->y[1] && it->y[2] == it->y[3]) {
             const unsigned right = it->rgb[1][0] | it->rgb[1][1] << 8 | it->rgb[1][2] << 16;
@@ -665,11 +668,11 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
             ++line;
         c->line = line;
     }
+    glyph_strings(row->cell, row->count);
     if (row->band) { /* (the stops the emit made at the frame before: its colours of the level and index then) */
         row->band_before[0] = (unsigned)vs_battle_uiGradientStop(8 - before_level, before_colour, 128) & 0xFFFFFF;
         row->band_before[1] = (unsigned)vs_battle_uiGradientStop(before_level, before_colour, 128) & 0xFFFFFF;
-    } else if (!glide)
-        return 0;
+    }
     return row->count && pc_frame_ui_add_ordered(&record, first, end);
 }
 
@@ -716,6 +719,45 @@ static int hud_anchor(int first, int end, pc_ui_hud* h)
     return 1;
 }
 
+/* A font glyph's string as its printer set it (ui_text.c pc_ui_text_piece_call: the printer's calls, keyed by the glyph's place and texels as
+ * its packet's command word holds them): the string it belongs to and how the printer aligned it, as the game's own quad would be laid out
+ * (a label and its value on one line are two strings; a value set to its right edge keeps it). Its `line` is that string's (past
+ * PC_UI_CELL_STRING), its `align` and `advance` the printer's; a glyph no call is kept for keeps its run by place. */
+extern int pc_ui_text_glyph_call(int x, int y, int u, int v, unsigned* string, float* advance, int* align) __attribute__((weak)); /* ui_text.c */
+enum { PC_UI_CELL_STRING = 0x40000000 };
+static void glyph_call(pc_ui_cell* c)
+{
+    unsigned string = 0;
+    float advance = 0;
+    int align = 0;
+    if (!pc_ui_text_glyph_call || !pc_ui_text_glyph_call((int)c->x, (int)c->y, c->u, c->v, &string, &advance, &align) || !string)
+        return;
+    c->line = PC_UI_CELL_STRING | (int)(string & 0x3fffffffu), c->align = align;
+    if (advance > 0)
+        c->advance = (int)(advance + 0.5f); /* (the printer's: its bank's width, which the cell's place alone does not name) */
+}
+
+/* The printers' strings of cells[0 .. count) (font glyphs whose runs by place are numbered in `line`): each glyph's (glyph_call), and a glyph
+ * no call is kept for takes the string of the nearest glyph of its run by place that has one (one string is not cut in two). */
+static void glyph_strings(pc_ui_cell* cell, int count)
+{
+    int run[PC_UI_ROW_CELLS > PC_UI_HUD_CELLS ? PC_UI_ROW_CELLS : PC_UI_HUD_CELLS];
+    for (int i = 0; i < count; ++i)
+        if (cell[i].glyph)
+            run[i] = cell[i].line, glyph_call(&cell[i]);
+    for (int i = 0; i < count; ++i) {
+        if (!cell[i].glyph || cell[i].line >= PC_UI_CELL_STRING)
+            continue;
+        int best = -1;
+        for (int d = 1; d < count && best < 0; ++d)
+            for (int k = i - d; k <= i + d && best < 0; k += 2 * d)
+                if (k >= 0 && k < count && cell[k].glyph && run[k] == run[i] && cell[k].line >= PC_UI_CELL_STRING)
+                    best = k;
+        if (best >= 0)
+            cell[i].line = cell[best].line, cell[i].align = cell[best].align;
+    }
+}
+
 /* The items first .. end as cells: sprites, tiles, flat or shaded rectangles, textured rectangles (a quad whose corners and texels make
  * one) and level or upright lines (a row or column of pixels, shaded end to end: a button's window, a stat page's gauge); 0 for anything else
  * (the element keeps the game's drawing).
@@ -737,6 +779,7 @@ static void hud_glyph_runs(pc_ui_hud* h)
             ++line;
         c->line = line;
     }
+    glyph_strings(h->cell, h->count);
 }
 static unsigned hud_cells_mode; /* (the draw mode in effect at `first`: publish_window's records after its first) */
 static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
@@ -1238,6 +1281,29 @@ int pc_ui_window_now_items(int first, int end, int run)
     for (int i = first; i < end; ++i)
         pc_frame_item(i)->flags |= PC_ITEM_HW_HIDDEN;
     return 1;
+}
+
+/* The game's text that no other presenter holds (draw_items.c sweep_text: a run of items first .. end, each a glyph of the font or of the raw
+ * printer's small capitals, one screen edge, not inside another record's range; `mode` the draw mode in effect at `first`): one record of it,
+ * drawn by the present pass as a HUD element's cells are (gpu_hw.c draw_hud_cells: the font's glyphs through the typography's layout, the raw
+ * printer's words set as words), where the game put it (lifted by dx, dy at the game frame before: a run that slides). Text at rest and text that moves are both the typography's: no glyph of the game's
+ * printers is drawn as the game's own quad. 0 when the items are not cells of a record (the game's drawing stays). */
+int pc_ui_text_run(int first, int end, unsigned mode, float dx, float dy)
+{
+    static pc_ui_record ui HUD_HOST;
+    if (!hud_publishing() || first >= end)
+        return 0;
+    memset(&ui, 0, sizeof ui);
+    ui.kind = PC_UI_TEXT;
+    int stop = end;
+    hud_cells_mode = mode;
+    const int made = hud_cells(first, &stop, 0, &ui.hud) && stop == end;
+    hud_cells_mode = 0;
+    if (dx * dx + dy * dy > pc_ui_glide_max * pc_ui_glide_max) /* (a jump) */
+        dx = dy = 0;
+    for (int i = 0; made && i < ui.hud.count; ++i)
+        ui.hud.lift[i][0] = dx, ui.hud.lift[i][1] = dy;
+    return made && pc_frame_ui_add_ordered(&ui, first, end);
 }
 
 void pc_ui_window_now_end(void)

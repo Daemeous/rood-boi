@@ -8745,9 +8745,12 @@ static unsigned menu_band_colour(unsigned a, unsigned b, float t)
 /* A menu row: its cells, each a straight line between the places they had at the row's key's last tick and this one's (a row that is new, or
  * whose cells are not the same ones, or that jumped farther than the hand's glide may, is at its tick's place), and its band's stops on the line
  * between the two ticks'. */
+static int ui_word(const pc_ui_cell* tick, const pc_ui_cell* drawn, int count, float lift_x, float lift_y, float origin, float k, int style,
+    const pc_text_typeset* typeset, int rest_dx);
 static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, float time, int narrowing)
 {
     (void)prior;
+    unsigned char word_done[PC_UI_ROW_CELLS] = { 0 };
     float lift_x = 0, lift_y = 0, fade[4] = { 0 }; /* where the row's cells lie before this game frame's place (the straight line to it), and, for a list scrolled a place, the feather on the row that comes in at the list's end (two lines, two opacities) */
     int fading = 0;
     const int delta = row->scroll - row->prev_scroll;
@@ -8794,7 +8797,7 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
                 .x = shown_rect[0] + cell.x - lift_x, .y = shown_rect[1] + cell.y - lift_y, .k = 1,
                 .u = cell.u, .v = cell.v, .h = 12, .tpage = 0x2d, .clut = cell.clut,
                 .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] },
-                .string = (unsigned)cell.line + 1, .advance = cell.advance
+                .string = (unsigned)cell.line + 1, .advance = cell.advance, .align = cell.align
             };
             pieces[glyphs] = info;
             text_pieces[glyphs] = (text_piece){ .info = info, .order = primitive_order, .rgb = cell.bgr,
@@ -8806,6 +8809,30 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
                 text_pieces[glyphs].edge_fade = 1, text_pieces[glyphs].edge_y[0] = shown_rect[1] + cell.fade_y[0] + lift_y, text_pieces[glyphs].edge_y[1] = shown_rect[1] + cell.fade_y[1] + lift_y,
                     text_pieces[glyphs].edge_a[0] = cell.fade_a[0], text_pieces[glyphs].edge_a[1] = cell.fade_a[1];
             ++glyphs;
+            continue;
+        }
+        if (row->word[i]) { /* (a word of the raw printer's small capitals: its glyphs left to right, set by the typography as one) */
+            if (word_done[i])
+                continue;
+            pc_ui_cell tick[PC_UI_ROW_CELLS], drawn[PC_UI_ROW_CELLS];
+            int n = 0;
+            for (int j = i; j < row->count; ++j) {
+                if (row->word[j] != row->word[i] || row->cell[j].glyph)
+                    continue;
+                word_done[j] = 1;
+                pc_ui_cell d = row->cell[j];
+                d.x = origin + (d.x + lift_x - origin) * scale, d.y += lift_y, d.w *= scale;
+                int at = n++;
+                while (at > 0 && tick[at - 1].x > row->cell[j].x)
+                    tick[at] = tick[at - 1], drawn[at] = drawn[at - 1], --at;
+                tick[at] = row->cell[j], drawn[at] = d;
+            }
+            if (!ui_word(tick, drawn, n, lift_x, lift_y, origin, scale, PC_UI_TEXT_INFO, NULL, 0))
+                for (int k = 0; k < n; ++k) {
+                    primitive_opacity = drawn[k].opacity ? drawn[k].opacity : 256;
+                    ui_cell(&drawn[k]);
+                }
+            primitive_opacity = 256;
             continue;
         }
         primitive_opacity = cell.opacity ? cell.opacity : 256;
@@ -8973,7 +9000,7 @@ static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes,
             }
             const pc_ui_text_piece_info info = {
                 .x = shown_rect[0] + c->x, .y = shown_rect[1] + c->y, .k = 1, .u = c->u, .v = c->v, .h = 12, .tpage = 0x2d, .clut = c->clut,
-                .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] }, .string = (unsigned)c->line + 1, .advance = c->advance
+                .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] }, .string = (unsigned)c->line + 1, .advance = c->advance, .align = c->align
             };
             pieces[glyphs] = info;
             text_pieces[glyphs++] = (text_piece){ .info = info, .order = primitive_order, .rgb = c->bgr, .code = 0x64 | (c->semi ? 2 : 0),

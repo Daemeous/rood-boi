@@ -1743,6 +1743,18 @@ int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info)
     return 1;
 }
 
+/* The same for a glyph by its place and first texel (a record's cell: hud_bridge.c glyph_call), as its sprite's command word holds them. */
+int pc_ui_text_glyph_call(int x, int y, int u, int v, unsigned* string, float* advance, int* align)
+{
+    const uint32_t command[3] = { 0, ((uint32_t)x & 0xffffu) | ((uint32_t)y << 16), ((uint32_t)u & 255u) | ((uint32_t)v & 255u) << 8 };
+    pc_ui_text_piece_info info;
+    memset(&info, 0, sizeof info);
+    if (!pc_ui_text_piece_call(command, &info))
+        return 0;
+    *string = info.string, *advance = info.advance, *align = info.align;
+    return 1;
+}
+
 /* The printers' characters are the game's timeline as much as its packets are: a rewind mark and a state file keep the live ones (with their
  * age, not their vsync) and a restore puts them back. Kept from before a rewind they were stamped later than the restored clock, read as aged
  * out, and the game's packets built before the mark (the Map's labels, printed once) were set glyph by glyph in their cells until printed

@@ -24,6 +24,7 @@ typedef struct {
     int opacity, has_fade; /* the game's own: how opaque it draws (0: 256) and whether its opacity runs between two lines (draw pixels) */
     float fade_y[2], fade_a[2]; /* (opacities 0..1) */
     int glyph, advance, line; /* a font glyph of a text run (typography lays it out, not the cell: draw_menu_row): its advance and the run's number in the row */
+    int align; /* a font glyph: what its printer said of its string's alignment (ui_text.h pc_ui_text_piece_info's; 0: nothing) */
     /* quad: a polygon of four corners no rectangle holds (a slanted edge, a turned sprite, a shade that runs corner to corner): its corners
      * in the game's order (top left, top right, bottom left, bottom right of an upright one), their texels when textured and their colours;
      * x, y, w, h are its bounds */
@@ -63,7 +64,8 @@ enum { PC_UI_GAUGE_CELLS = 64, PC_UI_WORD_CELLS = 4, PC_UI_DAMAGE_CELLS = 12, PC
 enum {
     PC_UI_DIALOGUE_TEXT = 1024, PC_UI_DIALOGUE_FACE, PC_UI_DIALOGUE_SHADOW,
     PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_SCREEN_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU, PC_UI_MENU_ROW, PC_UI_SCREEN_ART,
-    PC_UI_WINDOW /* a window of a game screen that slides (pc_ui_hud: draw_items.h pc_ui_window_moved) */
+    PC_UI_WINDOW, /* a window of a game screen that slides (pc_ui_hud: draw_items.h pc_ui_window_moved) */
+    PC_UI_TEXT    /* the game's text no other presenter holds: its printers' glyphs (pc_ui_hud: draw_items.c sweep_text, hud_bridge.c pc_ui_text_run) */
 };
 enum { PC_UI_DIALOGUE_GLYPHS = 256, PC_UI_DIALOGUE_ART = 512 };
 
@@ -111,7 +113,7 @@ typedef struct {
 /* A menu row's drawing (the cells its items made), slid as a whole: each cell a straight line between the ticks' places of the row with the same key,
  * and its band (the gradient behind its text: vs_battle_renderMenuItem's colour stops of the row's gradientState and colour index,
  * which the game steps a game frame at a time as the row is chosen and left) on the line between the two frames' stops (a tint ramp).
- * A row that neither moves nor changes its band is not a record: the game draws it. */
+ * Every row is a record, at rest too: its text is the typography's, drawn by the present pass. */
 enum { PC_UI_ROW_CELLS = 48 };
 typedef struct {
     int key, anchor, count;
@@ -119,6 +121,7 @@ typedef struct {
     int scroll, first, slots, x, y, scrollable; /* a list that scrolls: the game keeps its top row (scroll) and rewrites each row's text a place on at once */
     int band;                                  /* the band's cell + 1 (0: none), whose stops were `band_before` (left, right) at the game frame before */
     unsigned band_before[2];
+    unsigned char word[PC_UI_ROW_CELLS]; /* a glyph of a word of the raw printer's small capitals (its run: 1..), which the typography sets as one (gpu_hw.c ui_word) */
     pc_ui_cell cell[PC_UI_ROW_CELLS];
 } pc_ui_menu_row;
 
@@ -226,7 +229,7 @@ static inline int pc_ui_record_hud(int kind)
         || kind == 20 /* PC_HUD_TARGET_ROW */ || kind == 22 /* PC_HUD_TARGET_MARKER */
         || kind == 29 /* PC_HUD_ITEMS_CATEGORY */ || kind == 30 /* PC_HUD_ITEMS_STATUS_BUTTON */
         || kind == 31 /* PC_HUD_EQUIP_STATS */ || kind == 32 /* PC_HUD_DP_PP_BARS */ || kind == 34 /* PC_HUD_STAT_PAGE */
-        || kind == PC_UI_WINDOW;
+        || kind == PC_UI_WINDOW || kind == PC_UI_TEXT;
 }
 enum { PC_UI_LEADER_KIND = 21 /* hud.h PC_HUD_TARGET_LINE */ };
 
