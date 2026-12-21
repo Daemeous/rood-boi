@@ -29,6 +29,7 @@ extern void pc_jitter(int) __attribute__((weak)); /* render_jitter.c (the R4 har
 #include "vk_hooks.h" /* ROOD_RENDERER=vulkan: vk_present.c */
 #include "shader_reload.h"
 #endif
+#include "host_thread.h" /* the window thread: events pumped there, window calls run there (T1 W1) */
 static int focused = 1;
 static SDL_Window* window;
 static unsigned buttons;
@@ -108,17 +109,25 @@ SDL_Window* pc_window_create(SDL_PropertiesID props)
     }
     return SDL_CreateWindowWithProperties(props);
 }
+static void cursors_free(void);
+static int displays_stale = 1; /* a display event came: the display and mode lists are read again when next asked for (below) */
+static void window_release(void* kept)
+{
+    SDL_SetWindowRelativeMouseMode(kept, false);
+    if (SDL_TextInputActive(kept))
+        SDL_StopTextInput(kept);
+    SDL_SetCursor(SDL_GetDefaultCursor());
+    cursors_free(); /* (this library's) */
+}
 /* Before an engine reload: the window (left open), and the run's options. */
 SDL_Window* pc_window_unload(int* enabled, int* run_fast)
 {
     *enabled = pc_window_enabled;
     *run_fast = fast;
     SDL_Window* kept = window;
-    if (kept) {
-        SDL_SetWindowRelativeMouseMode(kept, false); /* the free camera's grab is the old engine's */
-        if (SDL_TextInputActive(kept))
-            SDL_StopTextInput(kept);
-    }
+    if (kept)
+        pc_host_window_call(window_release, kept); /* the free camera's grab and text input are the old engine's */
+    pc_host_window_settle(); /* no window call posted by this library runs after it is gone */
     window = NULL;
     /* SDL's video stays initialised (quitting it would close the window): the
      * next library's SDL_Init only counts it once more. */
@@ -126,6 +135,25 @@ SDL_Window* pc_window_unload(int* enabled, int* run_fast)
 }
 /* After a reload: pc_window_init takes `kept` as the window. */
 void pc_window_adopt(SDL_Window* kept) { adopted = kept; }
+static void keys_held_now(void* unused)
+{
+    (void)unused;
+    int count = 0;
+    const bool* keys = SDL_GetKeyboardState(&count);
+    for (int i = 0; keys && i < count; i++)
+        if (keys[i]) {
+            SDL_Keycode key = SDL_GetKeyFromScancode((SDL_Scancode)i, SDL_KMOD_NONE, false);
+            buttons |= keybit(key);
+            camera_keys |= camera_keybit(key);
+        }
+}
+/* The window as the window thread last saw it (host_thread.c): the game's and the renderer's threads make no SDL video call. */
+static pc_window_state window_state(void)
+{
+    pc_window_state s;
+    pc_host_window_state(&s);
+    return s;
+}
 void pc_window_init(int enabled, int run_fast)
 {
     fast = run_fast;
@@ -215,17 +243,11 @@ void pc_window_init(int enabled, int run_fast)
     int version = SDL_GetVersion();
     fprintf(stderr, "[window] SDL %d.%d.%d, %s video\n", SDL_VERSIONNUM_MAJOR(version),
         SDL_VERSIONNUM_MINOR(version), SDL_VERSIONNUM_MICRO(version), SDL_GetCurrentVideoDriver());
+    pc_host_window_watch(window); /* what the other threads read of the window (host_thread.c) */
     window_mode_apply(); /* a saved window_mode (settings, loaded while the presenter started) */
     window_moved();      /* where it opened: the place to remember from the start */
     /* Keys held through an engine reload stay held. */
-    int count = 0;
-    const bool* keys = SDL_GetKeyboardState(&count);
-    for (int i = 0; keys && i < count; i++)
-        if (keys[i]) {
-            SDL_Keycode key = SDL_GetKeyFromScancode((SDL_Scancode)i, SDL_KMOD_NONE, false);
-            buttons |= keybit(key);
-            camera_keys |= camera_keybit(key);
-        }
+    pc_host_window_call(keys_held_now, NULL);
 }
 /* The PS1 buttons a key presses (the bindings, boot_controller.c; defaults
  * in README "Controls"). */
@@ -354,6 +376,23 @@ static void test_stall(void)
 extern int pc_vk_device_lost(void) __attribute__((weak));
 extern int pc_rpc_leave_saved(int restart);
 extern void pc_settings_save(void) __attribute__((weak));
+static void title_set(void* text) { SDL_SetWindowTitle(window, text); }
+static void window_title(const char* text) { pc_host_window_post(title_set, text, strlen(text) + 1); }
+/* A message the player must read: on the window thread, the game waiting for it. */
+struct message_call {
+    SDL_MessageBoxFlags flags;
+    const char* text;
+};
+static void message_now(void* arg)
+{
+    struct message_call* m = arg;
+    SDL_ShowSimpleMessageBox(m->flags, "rood-boi", m->text, window);
+}
+static void message_box(SDL_MessageBoxFlags flags, const char* text)
+{
+    struct message_call m = { flags, text };
+    pc_host_window_call(message_now, &m);
+}
 static void device_lost_tick(void)
 {
     static int handled, noted;
@@ -365,9 +404,9 @@ static void device_lost_tick(void)
             char text[256];
             snprintf(text, sizeof text, "The graphics device was lost last time with aa '%s': this start uses aa '%s' instead (Options > Graphics).", lost, pc_aa_string());
             fprintf(stderr, "[aa] %s\n", text);
-            SDL_SetWindowTitle(window, "rood-boi - the last session lost the graphics device; anti-aliasing was set back");
+            window_title("rood-boi - the last session lost the graphics device; anti-aliasing was set back");
             if (!getenv("ROOD_RPC"))
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "rood-boi", text, window);
+                message_box(SDL_MESSAGEBOX_WARNING, text);
             if (pc_settings_save)
                 pc_settings_save(); /* the note is said once: gone from the file */
         }
@@ -382,13 +421,12 @@ static void device_lost_tick(void)
     int again = count && atoi(count) > 0;
     fprintf(stderr, "[vk] the graphics device was lost%s; saving the session and %s\n",
         changed ? " (the anti-aliasing setting goes back to the last working one)" : "", again ? "closing" : "restarting");
-    SDL_SetWindowTitle(window, again ? "rood-boi - the graphics device was lost again: your session is saved, closing"
-                                     : "rood-boi - the graphics device was lost: saving your session and restarting");
+    window_title(again ? "rood-boi - the graphics device was lost again: your session is saved, closing"
+                       : "rood-boi - the graphics device was lost: saving your session and restarting");
     if (!getenv("ROOD_RPC"))
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "rood-boi",
+        message_box(SDL_MESSAGEBOX_ERROR,
             again ? "The graphics device was lost again. Your session is saved; the game closes now. Start it again to continue."
-                  : "The graphics device was lost (a driver or GPU fault). Your session is being saved and the game restarts to continue where you were.",
-            window);
+                  : "The graphics device was lost (a driver or GPU fault). Your session is being saved and the game restarts to continue where you were.");
 #ifdef _WIN32
     _putenv_s("ROOD_DEVICE_RESTARTS", "1");
 #else
@@ -401,7 +439,31 @@ static void device_lost_tick(void)
 }
 /* cursor_autohide.h: the last device used decides whether the OS cursor shows. */
 extern int pc_overlay_visible(void) __attribute__((weak));
-static int cursor_hidden;
+/* The OS cursor has one owner: what shows is decided here, on the game's thread, from the last device used and the shape Dear
+ * ImGui asks for (pc_window_cursor_want), and posted to the window thread when it changes. */
+static int cursor_hidden, cursor_shape = SDL_SYSTEM_CURSOR_DEFAULT, cursor_posted = -2;
+static SDL_Cursor* cursors[SDL_SYSTEM_CURSOR_COUNT]; /* (the window thread's) */
+static void cursor_show(void* want)
+{
+    int shape = *(int*)want;
+    if (shape < 0) {
+        SDL_HideCursor();
+        return;
+    }
+    if (!cursors[shape])
+        cursors[shape] = SDL_CreateSystemCursor((SDL_SystemCursor)shape);
+    if (cursors[shape])
+        SDL_SetCursor(cursors[shape]);
+    SDL_ShowCursor();
+}
+static void cursors_free(void)
+{
+    for (int i = 0; i < SDL_SYSTEM_CURSOR_COUNT; i++)
+        if (cursors[i]) {
+            SDL_DestroyCursor(cursors[i]);
+            cursors[i] = NULL;
+        }
+}
 static void cursor_note(const SDL_Event* e)
 {
     switch (e->type) {
@@ -429,14 +491,18 @@ static void cursor_note(const SDL_Event* e)
 }
 static void cursor_apply(void)
 {
-    int want = pc_cursor_hidden_wanted(pc_overlay_visible && pc_overlay_visible());
-    if (want == cursor_hidden)
+    cursor_hidden = pc_cursor_hidden_wanted(pc_overlay_visible && pc_overlay_visible());
+    int want = cursor_hidden ? -1 : cursor_shape;
+    if (want == cursor_posted)
         return;
-    cursor_hidden = want;
-    if (want)
-        SDL_HideCursor();
-    else
-        SDL_ShowCursor();
+    cursor_posted = want;
+    pc_host_window_post(cursor_show, &want, sizeof want);
+}
+/* The dev overlay's pointer shape (an SDL_SystemCursor; -1 none: Dear ImGui draws it, or wants none). */
+void pc_window_cursor_want(int shape)
+{
+    cursor_shape = shape >= 0 && shape < SDL_SYSTEM_CURSOR_COUNT ? shape : -1;
+    cursor_apply();
 }
 /* RPC (system): the cursor's state (cursor_autohide.h). */
 int pc_cursor_state_json(char* out, int size) { return pc_cursor_json(out, size, cursor_hidden); }
@@ -458,7 +524,7 @@ static void focus_recheck(void)
 {
     if (!focus_events_seen)
         return;
-    int real = test_focus >= 0 ? test_focus : (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+    int real = test_focus >= 0 ? test_focus : (window_state().flags & SDL_WINDOW_INPUT_FOCUS) != 0;
     if (real == focused)
         return;
     if (!real)
@@ -496,8 +562,8 @@ void pc_window_test_focus(int state)
     focus_events_seen = 1;
     SDL_Event e = { 0 };
     e.type = state ? SDL_EVENT_WINDOW_FOCUS_GAINED : SDL_EVENT_WINDOW_FOCUS_LOST;
-    e.window.windowID = SDL_GetWindowID(window);
-    SDL_PushEvent(&e);
+    e.window.windowID = window_state().window_id;
+    pc_host_events_inject(&e);
 }
 void pc_window_poll_events(void)
 {
@@ -507,8 +573,11 @@ void pc_window_poll_events(void)
     device_lost_tick();
     window_mode_apply(); /* a switch asked for since the last tick (pc_window_mode_set) */
     focus_recheck();
+    /* The window thread pumped them (host_thread.c): the window system never holds this thread. */
     SDL_Event event;
-    while (SDL_PollEvent(&event)) {
+    while (pc_host_events_take(&event, 1)) {
+        if (event.type >= SDL_EVENT_DISPLAY_FIRST && event.type <= SDL_EVENT_DISPLAY_LAST)
+            displays_stale = 1;
         cursor_note(&event);
         /* A binding capture (System > Bindings) takes keys and pad buttons first. */
         if (capture_filter(&event))
@@ -598,6 +667,22 @@ void pc_window_poll_events(void)
     charge_update();
 }
 
+/* How late the game reached each paced field's deadline (RPC present_stats field_start_late_ms): the game's step and the host's
+ * work on the game's thread together past the field's time. A resynchronisation after a long stop (a pause) is not counted. */
+static struct {
+    unsigned long long paced, over4, over20, over40;
+    long long max_ns;
+} late;
+static void field_late_note(long long behind)
+{
+    ++late.paced;
+    if (behind <= 0)
+        return;
+    late.max_ns = behind > late.max_ns ? behind : late.max_ns;
+    late.over4 += behind > 4000000LL;
+    late.over20 += behind > 20000000LL;
+    late.over40 += behind > 40000000LL;
+}
 void pc_window_pace_field(void)
 {
     if (!window)
@@ -647,8 +732,10 @@ void pc_window_pace_field(void)
         }
         if (behind > 100000000LL)
             deadline = now;
-        else
+        else {
+            field_late_note(behind);
             clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL);
+        }
         clock_gettime(CLOCK_MONOTONIC, &woke);
         paced_start = deadline.tv_sec * 1000000000LL + deadline.tv_nsec; /* the field's ideal start, not when the sleep returned */
     }
@@ -662,12 +749,12 @@ void pc_window_tick(void)
     pc_window_pace_field();
 }
 
-/* The window's size in pixels (the game thread's to ask SDL: the presenter's copy is in the frame header). */
+/* The window's size in pixels (the presenter's copy is in the frame header). */
 void pc_window_pixel_size(int* w, int* h)
 {
-    *w = *h = 0;
-    if (window)
-        SDL_GetWindowSizeInPixels(window, w, h);
+    pc_window_state st = window_state();
+    *w = window ? st.pixel_w : 0;
+    *h = window ? st.pixel_h : 0;
 }
 extern int pc_display_movie;
 /* One image of the frame the header (filled at the request: header_for_frame) describes. */
@@ -747,6 +834,7 @@ void pc_window_mode_set(int mode)
 static SDL_DisplayID display_target(void);                      /* settings display, below */
 static int exclusive_mode(SDL_DisplayID display, SDL_DisplayMode* out); /* settings fullscreen_mode, below */
 static int place_pending; /* the display or the exclusive mode changed: apply again at the next tick */
+static void window_mode_switch(void* unused);
 static void window_mode_apply(void)
 {
     if (!window || (window_mode == window_mode_applied && !place_pending))
@@ -754,6 +842,11 @@ static void window_mode_apply(void)
     if (pc_rt_active())
         pc_rt_drain(); /* SDL changes the surface used by the presenter. */
     place_pending = 0;
+    pc_host_window_call(window_mode_switch, NULL); /* (on the window thread; this one waits: what it reads and sets stands still) */
+}
+static void window_mode_switch(void* unused)
+{
+    (void)unused;
     if (window_mode_applied == 0 && !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN))
         SDL_GetWindowSize(window, &windowed_w, &windowed_h);
     SDL_DisplayID display = display_target();
@@ -793,18 +886,16 @@ static void window_mode_apply(void)
 /* RPC (system): the mode (the last that applied), the last failed switch and what the window reports. */
 int pc_window_mode_json(char* out, int size)
 {
-    SDL_WindowFlags flags = window ? SDL_GetWindowFlags(window) : 0;
-    const SDL_DisplayMode* exclusive = window ? SDL_GetWindowFullscreenMode(window) : NULL;
-    int w = 0, h = 0;
-    if (window)
-        SDL_GetWindowSize(window, &w, &h);
+    pc_window_state st = window_state();
+    SDL_WindowFlags flags = window ? st.flags : 0;
+    int exclusive = window && st.exclusive, w = window ? st.w : 0, h = window ? st.h : 0;
     return snprintf(out, size,
         "{\"mode\":\"%s\",\"failed\":%s,\"failed_mode\":\"%s\",\"fullscreen\":%s,\"exclusive\":%s,\"size\":[%d,%d],"
         "\"windowed_size\":[%d,%d],\"video\":\"%s\"}",
         window_mode_names[window_mode], window_mode_failed ? "true" : "false",
         window_mode_failed ? window_mode_names[window_mode_failed - 1] : "",
         flags & SDL_WINDOW_FULLSCREEN ? "true" : "false", exclusive ? "true" : "false", w, h, windowed_w, windowed_h,
-        window ? SDL_GetCurrentVideoDriver() : "");
+        window && st.video_driver ? st.video_driver : "");
 }
 
 /* ---- The display, the exclusive mode, vsync and the window's place (System
@@ -825,11 +916,14 @@ int pc_window_mode_json(char* out, int size)
 static char display_want[128]; /* "" or "primary": the primary display */
 static char mode_want[48] = "desktop";
 static int vsync_on, remember_on, rect_known, rect[4];
+/* The lists are SDL's video state, read on the window thread (the caller waiting) when a display event has come since, and kept here:
+ * the System menu's Display rows ask every frame and wait for nothing. */
 static struct {
     SDL_DisplayID id;
-    char label[96], value[128];
+    char label[96], value[128], name[128];
 } displays[DISPLAYS];
 static int display_count;
+static SDL_DisplayID display_primary;
 static struct {
     int w, h, hz;
     char label[48], value[32];
@@ -837,19 +931,28 @@ static struct {
 static int mode_count;
 static SDL_DisplayID modes_display;
 
-static void refresh_displays(void)
+static void refresh_displays_now(void* unused)
 {
+    (void)unused;
     int n = 0;
+    displays_stale = 0;
+    display_primary = SDL_WasInit(SDL_INIT_VIDEO) ? SDL_GetPrimaryDisplay() : 0;
     SDL_DisplayID* ids = SDL_WasInit(SDL_INIT_VIDEO) ? SDL_GetDisplays(&n) : NULL;
     display_count = 0;
     for (int i = 0; ids && i < n && display_count < DISPLAYS; i++) {
         const char* name = SDL_GetDisplayName(ids[i]);
         displays[display_count].id = ids[i];
+        snprintf(displays[display_count].name, sizeof displays[0].name, "%s", name ? name : "");
         snprintf(displays[display_count].label, sizeof displays[0].label, "%d: %s", i + 1, name ? name : "Display");
         snprintf(displays[display_count].value, sizeof displays[0].value, "%d %s", i, name ? name : "");
         display_count++;
     }
     SDL_free(ids);
+}
+static void refresh_displays(void)
+{
+    if (displays_stale)
+        pc_host_window_call(refresh_displays_now, NULL);
 }
 /* The output's connector in a display name: "Maker Model Serial (DP-1)" (SDL 3.4 under Wayland) gives "DP-1";
  * an older "DP-1 27\"" gives its first word. Empty when there is none. */
@@ -869,44 +972,57 @@ static void display_connector(const char* name, char* out, size_t size)
  * versions), then by index; then the primary. A display with no name (a compositor's headless or virtual output)
  * is never taken by index or as the primary while a named one exists: its place in the list moves as outputs come
  * and go, and a window on it is off every screen (0: no video). */
-static int display_index(void)
+static void display_index_now(void* result)
 {
+    *(int*)result = -1;
     refresh_displays();
     if (!display_count)
-        return -1;
+        return;
     int index = -1, primary = -1, named = -1;
     char name[128] = "", want[64] = "", have[64];
     for (int i = 0; i < display_count && named < 0; i++) {
-        const char* n = SDL_GetDisplayName(displays[i].id);
+        const char* n = displays[i].name;
         if (n && n[0])
             named = i;
     }
     if (display_want[0] && strcmp(display_want, "primary") && sscanf(display_want, "%d %127[^\n]", &index, name) >= 1) {
         for (int i = 0; name[0] && i < display_count; i++) {
-            const char* n = SDL_GetDisplayName(displays[i].id);
-            if (n && !strcmp(n, name))
-                return i;
+            const char* n = displays[i].name;
+            if (n && !strcmp(n, name)) {
+                *(int*)result = i;
+                return;
+            }
         }
         display_connector(name, want, sizeof want);
         for (int i = 0; want[0] && i < display_count; i++) {
-            display_connector(SDL_GetDisplayName(displays[i].id), have, sizeof have);
-            if (!strcmp(have, want))
-                return i;
+            display_connector(displays[i].name, have, sizeof have);
+            if (!strcmp(have, want)) {
+                *(int*)result = i;
+                return;
+            }
         }
         if (index >= 0 && index < display_count) {
-            const char* n = SDL_GetDisplayName(displays[index].id);
-            if ((n && n[0]) || named < 0)
-                return index;
+            const char* n = displays[index].name;
+            if ((n && n[0]) || named < 0) {
+                *(int*)result = index;
+                return;
+            }
         }
     }
-    SDL_DisplayID p = SDL_GetPrimaryDisplay();
+    SDL_DisplayID p = display_primary;
     for (int i = 0; i < display_count; i++)
         if (displays[i].id == p) {
-            const char* n = SDL_GetDisplayName(displays[i].id);
+            const char* n = displays[i].name;
             if ((n && n[0]) || named < 0)
                 primary = i;
         }
-    return primary >= 0 ? primary : named >= 0 ? named : 0;
+    *(int*)result = primary >= 0 ? primary : named >= 0 ? named : 0;
+}
+static int display_index(void)
+{
+    int i;
+    display_index_now(&i);
+    return i;
 }
 static SDL_DisplayID display_target(void)
 {
@@ -953,13 +1069,15 @@ static void add_mode(int w, int h, int hz)
     mode_count++;
 }
 /* The exclusive modes of the target display: deduplicated (size and whole Hz), "Desktop" first. */
-static void refresh_modes(void)
+static int modes_stale = 1, current_known; /* current_known: pc_fullscreen_mode_current's answer is for the modes listed */
+static void refresh_modes_now(void* id_arg)
 {
-    int i = display_index(), n = 0;
-    SDL_DisplayID id = i >= 0 ? displays[i].id : 0;
+    int n = 0;
+    SDL_DisplayID id = *(SDL_DisplayID*)id_arg;
     const char* test = test_modes();
     mode_count = 0;
     modes_display = id;
+    modes_stale = current_known = 0;
     snprintf(modes[0].label, sizeof modes[0].label, "Desktop");
     snprintf(modes[0].value, sizeof modes[0].value, "desktop");
     mode_count = 1;
@@ -976,7 +1094,26 @@ static void refresh_modes(void)
         add_mode(list[k]->w, list[k]->h, (int)(list[k]->refresh_rate + 0.5f));
     SDL_free(list);
 }
+static void refresh_modes(void)
+{
+    int stale = displays_stale, i = display_index();
+    SDL_DisplayID id = i >= 0 ? displays[i].id : 0;
+    if (stale || modes_stale || id != modes_display)
+        pc_host_window_call(refresh_modes_now, &id);
+}
+struct exclusive_call {
+    SDL_DisplayID display;
+    SDL_DisplayMode* out;
+    int found;
+};
+static void exclusive_mode_now(void* arg);
 static int exclusive_mode(SDL_DisplayID display, SDL_DisplayMode* out)
+{
+    struct exclusive_call call = { display, out, 0 };
+    pc_host_window_call(exclusive_mode_now, &call);
+    return call.found;
+}
+static int exclusive_mode_sdl(SDL_DisplayID display, SDL_DisplayMode* out)
 {
     int w = 0, h = 0, hz = 0;
     if (test_modes())
@@ -987,6 +1124,11 @@ static int exclusive_mode(SDL_DisplayID display, SDL_DisplayMode* out)
     if (sscanf(mode_want, "%dx%d@%d", &w, &h, &hz) < 2 || w <= 0 || h <= 0)
         w = desktop->w, h = desktop->h, hz = (int)(desktop->refresh_rate + 0.5f);
     return SDL_GetClosestFullscreenDisplayMode(display, w, h, (float)hz, true, out);
+}
+static void exclusive_mode_now(void* arg)
+{
+    struct exclusive_call* call = arg;
+    call->found = exclusive_mode_sdl(call->display, call->out);
 }
 int pc_fullscreen_mode_count(void)
 {
@@ -1006,12 +1148,18 @@ int pc_fullscreen_mode_current(void)
                 return i;
         return 0;
     }
-    if (!strcmp(mode_want, "desktop") || !modes_display || !exclusive_mode(modes_display, &m))
-        return 0;
-    for (int i = 1; i < mode_count; i++)
-        if (modes[i].w == m.w && modes[i].h == m.h && modes[i].hz == (int)(m.refresh_rate + 0.5f))
-            return i;
-    return 0;
+    static char current_want[sizeof mode_want];
+    static int current;
+    if (current_known && !strcmp(current_want, mode_want))
+        return current; /* (asked of SDL once for the setting and the modes listed) */
+    current = 0;
+    if (strcmp(mode_want, "desktop") && modes_display && exclusive_mode(modes_display, &m))
+        for (int i = 1; i < mode_count && !current; i++)
+            if (modes[i].w == m.w && modes[i].h == m.h && modes[i].hz == (int)(m.refresh_rate + 0.5f))
+                current = i;
+    snprintf(current_want, sizeof current_want, "%s", mode_want);
+    current_known = 1;
+    return current;
 }
 void pc_fullscreen_mode_choose(const char* value)
 {
@@ -1041,8 +1189,7 @@ void pc_vsync_set(int on) { vsync_on = on != 0; }              /* the presenters
 extern int pc_present_rate __attribute__((weak));
 static float window_refresh_hz(void)
 {
-    const SDL_DisplayMode* m = window ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
-    return m ? m->refresh_rate : 0;
+    return window ? window_state().refresh_hz : 0;
 }
 static int display_rate(void)
 {
@@ -1112,6 +1259,9 @@ static void stat_present(long long field, float phase)
     ++stats.in_field;
 }
 static long long field_counter; /* game fields presented since the start (the statistics' counts restart; this does not) */
+/* A process that starts by resuming a save state (snapshot.c) counts the fields a booted one would have presented by its vsync: the
+ * tests' simulated display (ROOD_PRESENT_SIM_HZ) places its vblanks by this count, and a resumed run meets them where a booted one does. */
+void pc_window_resumed(unsigned vsync) { field_counter = vsync ? (long long)vsync - 1 : 0; }
 static void stat_field_begin(void)
 {
     ++field_counter;
@@ -1158,7 +1308,8 @@ int pc_present_stats_json(char* out, int size)
         const image_note* k = &stats.note[(stats.presents - (unsigned long long)recent + (unsigned)i) % STAT_RING];
         used += snprintf(out + used, (size_t)(size - used), "%s[%lld,%.5f]", i ? "," : "", k->field, k->phase);
     }
-    used += snprintf(out + used, (size_t)(size - used), "]}");
+    used += snprintf(out + used, (size_t)(size - used), "],\"field_start_late_ms\":{\"paced\":%llu,\"max\":%.3f,\"over_4\":%llu,\"over_20\":%llu,\"over_40\":%llu}}",
+        late.paced, (double)late.max_ns / 1e6, late.over4, late.over20, late.over40);
     return used;
 }
 void pc_present_stats_reset(void)
@@ -1166,6 +1317,7 @@ void pc_present_stats_reset(void)
     if (pc_rt_active())
         pc_rt_drain();
     memset(&stats, 0, sizeof stats);
+    memset(&late, 0, sizeof late);
 }
 
 /* The display's vblanks, as the presents see them (display pacing). Real: each present returns on the swap, which anchors a grid of
@@ -1416,11 +1568,10 @@ extern void pc_ui_settings_touch(void) __attribute__((weak)); /* ui_settings.cpp
 /* Moved or resized while windowed: the place to remember (saved debounced when remember_window is on). */
 static void window_moved(void)
 {
-    int r[4];
-    if (!window || (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED)))
+    pc_window_state st = window_state();
+    if (!window || (st.flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED)))
         return;
-    SDL_GetWindowPosition(window, &r[0], &r[1]);
-    SDL_GetWindowSize(window, &r[2], &r[3]);
+    int r[4] = { st.x, st.y, st.w, st.h };
     if (rect_known && !memcmp(r, rect, sizeof rect))
         return;
     pc_window_rect_set(r);
@@ -1587,7 +1738,7 @@ int pc_capture_json(char* out, int size)
         pad_held, key_held && pc_key_name(key_held) ? pc_key_name(key_held) : "", refused ? refused : "",
         capture_last);
 }
-/* RPC (system): a key or gamepad event pushed into SDL's queue as if the
+/* RPC (system): a key or gamepad event put in the window's event queue as if the
  * device sent it (tests; the capture and the game read it as real input). */
 int pc_window_inject_key(const char* name, int down)
 {
@@ -1597,9 +1748,9 @@ int pc_window_inject_key(const char* name, int down)
     SDL_Event e;
     memset(&e, 0, sizeof e);
     e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-    e.key.windowID = SDL_GetWindowID(window);
+    e.key.windowID = window_state().window_id;
     e.key.key = key;
-    e.key.scancode = SDL_GetScancodeFromKey(key, NULL);
+    e.key.scancode = (SDL_Scancode)pc_host_scancode((int)key);
     e.key.down = down != 0;
     /* the modifiers held by earlier injections (a Ctrl or Alt key event carries them, as a real keyboard's does: Dear Imgui reads them from it) */
     static SDL_Keymod held;
@@ -1607,11 +1758,12 @@ int pc_window_inject_key(const char* name, int down)
         : key == SDLK_LSHIFT ? SDL_KMOD_LSHIFT : key == SDLK_RSHIFT ? SDL_KMOD_RSHIFT : 0;
     held = down ? (SDL_Keymod)(held | bit) : (SDL_Keymod)(held & ~bit);
     e.key.mod = held;
-    return SDL_PushEvent(&e) ? 0 : -1;
+    pc_host_events_inject(&e);
+    return 0;
 }
 /* RPC (system mouse): the pointer moved to window pixel (x, y), then a
  * button (1 left, 2 middle, 3 right) pressed or released there, or with
- * button 0 a wheel step (`down` > 0 up, < 0 down), pushed into SDL's queue
+ * button 0 a wheel step (`down` > 0 up, < 0 down), put in the window's event queue
  * as the mouse would send them (tests: the overlay's event filter and ImGui
  * see real input, unlike the ui_menu pointer RPC). */
 int pc_window_inject_mouse(float x, float y, int button, int down)
@@ -1621,7 +1773,7 @@ int pc_window_inject_mouse(float x, float y, int button, int down)
     SDL_Event e;
     memset(&e, 0, sizeof e);
     e.type = SDL_EVENT_MOUSE_MOTION;
-    e.motion.windowID = SDL_GetWindowID(window);
+    e.motion.windowID = window_state().window_id;
     e.motion.x = x, e.motion.y = y;
     /* Synthetic absolute points also carry the relative movement between
      * injections, as a real SDL motion event does. The first point anchors
@@ -1634,23 +1786,23 @@ int pc_window_inject_mouse(float x, float y, int button, int down)
     }
     injected_x = x, injected_y = y;
     injected_position_valid = 1;
-    if (!SDL_PushEvent(&e))
-        return -1;
+    pc_host_events_inject(&e);
     memset(&e, 0, sizeof e);
     if (button == 0) {
         e.type = SDL_EVENT_MOUSE_WHEEL;
-        e.wheel.windowID = SDL_GetWindowID(window);
+        e.wheel.windowID = window_state().window_id;
         e.wheel.y = (float)down;
         e.wheel.mouse_x = x, e.wheel.mouse_y = y;
     } else {
         e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-        e.button.windowID = SDL_GetWindowID(window);
+        e.button.windowID = window_state().window_id;
         e.button.button = (Uint8)button;
         e.button.down = down != 0;
         e.button.clicks = 1;
         e.button.x = x, e.button.y = y;
     }
-    return SDL_PushEvent(&e) ? 0 : -1;
+    pc_host_events_inject(&e);
+    return 0;
 }
 int pc_window_inject_pad(const char* name, int down)
 {
@@ -1668,7 +1820,8 @@ int pc_window_inject_pad(const char* name, int down)
         e.gbutton.button = (Uint8)element;
         e.gbutton.down = down != 0;
     }
-    return SDL_PushEvent(&e) ? 0 : -1;
+    pc_host_events_inject(&e);
+    return 0;
 }
 
 /* The Travel binding (fast travel, fast_travel.c): held now (focused; not

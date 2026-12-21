@@ -45,9 +45,11 @@ extern "C" double pc_window_ui_field_delta(void) __attribute__((weak));
 #include "particles_internal.h"
 #include "editor_selection.h"
 #include "camera_stick.h"
+#include <cfloat>
 #include <string>
 #include "fast_travel.h"
 #include "quit_options.h"
+#include "host_thread.h" /* SDL window calls on the window thread, injected events in its queue (T1 W1) */
 #include "ui/ui_shell.h"
 #include "ui/map_frame.h"
 #include "ui/data_frame.h"
@@ -159,7 +161,10 @@ static float detect_scale(SDL_Window* window)
     const char* env = getenv("ROOD_UI_SCALE");
     if (env && atof(env) > 0)
         return (float)atof(env);
-    float scale = SDL_GetDisplayContentScale(SDL_GetDisplayForWindow(window));
+    (void)window;
+    pc_window_state st;
+    pc_host_window_state(&st);
+    float scale = st.content_scale;
     if (scale <= 0)
         scale = 1.0f;
     return scale < 1.0f ? 1.0f : scale > 4.0f ? 4.0f : scale;
@@ -175,6 +180,122 @@ static void apply_scale()
     applied_scale = ui_scale;
 }
 
+/* Dear ImGui's SDL3 platform backend makes SDL video calls (cursors, mouse capture, IME, the clipboard): its init and shutdown run
+ * on the window thread (host_thread.c), and its per-frame step (ImGui_ImplSDL3_NewFrame) is replaced by platform_frame below,
+ * which reads the window thread's snapshot and posts what changes. Its event handling (ImGui_ImplSDL3_ProcessEvent) makes no
+ * SDL call for one viewport and stays on the game's thread. */
+struct platform_init_call {
+    SDL_Window* window;
+    SDL_GLContext context;
+    bool ok;
+};
+static void platform_init_now(void* arg)
+{
+    auto* c = (platform_init_call*)arg;
+    c->ok = c->context ? ImGui_ImplSDL3_InitForOpenGL(c->window, c->context) : ImGui_ImplSDL3_InitForVulkan(c->window);
+}
+struct ime_call {
+    SDL_Window* window;
+    bool want, visible;
+    SDL_Rect area;
+    int cursor;
+};
+static SDL_Window* ime_window; /* (the window thread's) the text input the IME placement started, as the backend kept it */
+static void ime_now(void* arg)
+{
+    auto* c = (ime_call*)arg;
+    if (!c->want && ime_window) {
+        SDL_StopTextInput(ime_window);
+        ime_window = nullptr;
+    }
+    if (!c->want || !c->window)
+        return;
+    if (c->visible) {
+        SDL_SetTextInputArea(c->window, &c->area, c->cursor);
+        ime_window = c->window;
+    }
+    if (!SDL_TextInputActive(c->window))
+        SDL_StartTextInput(c->window);
+}
+static void platform_set_ime(ImGuiContext*, ImGuiViewport*, ImGuiPlatformImeData* data)
+{
+    static ime_call last;
+    ime_call c = { overlay_window, data->WantVisible || data->WantTextInput, data->WantVisible,
+        { (int)data->InputPos.x, (int)data->InputPos.y, 1, (int)data->InputLineHeight }, 0 };
+    if (c.want == last.want && c.visible == last.visible && !memcmp(&c.area, &last.area, sizeof c.area))
+        return;
+    last = c;
+    pc_host_window_post(ime_now, &c, sizeof c);
+}
+static const char* platform_get_clipboard(ImGuiContext*)
+{
+    static std::string text;
+    size_t n = pc_host_clipboard(nullptr, 0);
+    text.assign(n + 1, '\0');
+    pc_host_clipboard(&text[0], n + 1);
+    text.resize(n);
+    return text.c_str();
+}
+static void platform_set_clipboard(ImGuiContext*, const char* text) { pc_host_clipboard_set(text); }
+static void open_url_now(void* url) { SDL_OpenURL((const char*)url); }
+static bool platform_open(ImGuiContext*, const char* url)
+{
+    pc_host_window_post(open_url_now, url, strlen(url) + 1);
+    return true;
+}
+static bool platform_init(SDL_Window* window, SDL_GLContext context)
+{
+    platform_init_call c = { window, context, false };
+    pc_host_window_call(platform_init_now, &c);
+    if (!c.ok)
+        return false;
+    ImGuiPlatformIO& pio = ImGui::GetPlatformIO();
+    pio.Platform_SetImeDataFn = platform_set_ime;
+    pio.Platform_GetClipboardTextFn = platform_get_clipboard;
+    pio.Platform_SetClipboardTextFn = platform_set_clipboard;
+    pio.Platform_OpenInShellFn = platform_open;
+    return true;
+}
+/* The mouse captured while a button is held (Windows) or dragged (X11), as the backend did; SDL captures nowhere else. */
+static void capture_now(void* on) { SDL_CaptureMouse(*(bool*)on); }
+static void warp_now(void* xy) { SDL_WarpMouseInWindow(overlay_window, ((float*)xy)[0], ((float*)xy)[1]); }
+static unsigned overlay_window_id()
+{
+    pc_window_state st;
+    pc_host_window_state(&st);
+    return st.window_id;
+}
+extern "C" void pc_window_cursor_want(int system_cursor); /* boot_window.c: -1 none */
+static void platform_frame()
+{
+    ImGuiIO& io = ImGui::GetIO();
+    pc_window_state st;
+    pc_host_window_state(&st);
+    static bool captured;
+    const char* driver = st.video_driver ? st.video_driver : "";
+    bool capture = false;
+    if (!strcmp(driver, "windows"))
+        capture = ImGui::IsAnyMouseDown();
+    else if (!strcmp(driver, "x11")) /* once a drag has begun (a debugger's break leaves no grab behind a click) */
+        for (int b = 0; b < ImGuiMouseButton_COUNT && !capture; b++)
+            capture = ImGui::IsMouseDragging(b, 1.0f);
+    if (capture != captured) {
+        captured = capture;
+        pc_host_window_post(capture_now, &capture, sizeof capture);
+    }
+    if (io.WantSetMousePos && st.keyboard_focus) {
+        float xy[2] = { io.MousePos.x, io.MousePos.y };
+        pc_host_window_post(warp_now, xy, sizeof xy);
+    }
+    if (io.ConfigFlags & ImGuiConfigFlags_NoMouseCursorChange)
+        return;
+    static const SDL_SystemCursor shapes[ImGuiMouseCursor_COUNT] = { SDL_SYSTEM_CURSOR_DEFAULT, SDL_SYSTEM_CURSOR_TEXT,
+        SDL_SYSTEM_CURSOR_MOVE, SDL_SYSTEM_CURSOR_NS_RESIZE, SDL_SYSTEM_CURSOR_EW_RESIZE, SDL_SYSTEM_CURSOR_NESW_RESIZE,
+        SDL_SYSTEM_CURSOR_NWSE_RESIZE, SDL_SYSTEM_CURSOR_POINTER, SDL_SYSTEM_CURSOR_WAIT, SDL_SYSTEM_CURSOR_PROGRESS,
+        SDL_SYSTEM_CURSOR_NOT_ALLOWED };
+    ImGuiMouseCursor cursor = ImGui::GetMouseCursor();
+    pc_window_cursor_want(io.MouseDrawCursor || cursor < 0 || cursor >= ImGuiMouseCursor_COUNT ? -1 : (int)shapes[cursor]);
+}
 extern "C" void pc_overlay_init(SDL_Window* window, SDL_GLContext context)
 {
     IMGUI_CHECKVERSION();
@@ -197,14 +318,14 @@ extern "C" void pc_overlay_init(SDL_Window* window, SDL_GLContext context)
     register_commands();
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
-        if (!ImGui_ImplSDL3_InitForVulkan(window) || !pc_vk_overlay_init()) {
+        if (!platform_init(window, nullptr) || !pc_vk_overlay_init()) {
             fprintf(stderr, "[overlay] SDL3/Vulkan backends unavailable\n");
             ImGui::DestroyContext();
             return;
         }
     } else
 #endif
-    if (!ImGui_ImplSDL3_InitForOpenGL(window, context) || !ImGui_ImplOpenGL3_Init("#version 330 core")) {
+    if (!platform_init(window, context) || !ImGui_ImplOpenGL3_Init("#version 330 core")) {
         fprintf(stderr, "[overlay] SDL3/OpenGL3 backends unavailable\n");
         ImGui::DestroyContext();
         return;
@@ -238,7 +359,7 @@ extern "C" void pc_overlay_shutdown(int* was_visible, int* editor)
     } else
 #endif
         ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplSDL3_Shutdown();
+    pc_host_window_call([](void*) { ImGui_ImplSDL3_Shutdown(); }, nullptr); /* (its cursors are the window thread's) */
     ImGui::DestroyContext();
     active = visible = relative = false;
     overlay_window = nullptr;
@@ -356,12 +477,12 @@ extern "C" int pc_overlay_input(const char* keys, const char* text, int ctrl, in
         SDL_Event e;
         memset(&e, 0, sizeof e);
         e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-        e.key.windowID = SDL_GetWindowID(overlay_window);
+        e.key.windowID = overlay_window_id();
         e.key.key = key;
-        e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+        e.key.scancode = (SDL_Scancode)pc_host_scancode((int)key);
         e.key.mod = mods;
         e.key.down = down;
-        SDL_PushEvent(&e);
+        pc_host_events_inject(&e);
     };
     if (release)
         for (const auto& m : modifiers)
@@ -413,12 +534,12 @@ extern "C" int pc_overlay_input(const char* keys, const char* text, int ctrl, in
             SDL_Event e;
             memset(&e, 0, sizeof e);
             e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-            e.key.windowID = SDL_GetWindowID(overlay_window);
+            e.key.windowID = overlay_window_id();
             e.key.key = key;
-            e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+            e.key.scancode = (SDL_Scancode)pc_host_scancode((int)key);
             e.key.mod = mod;
             e.key.down = down != 0;
-            SDL_PushEvent(&e);
+            pc_host_events_inject(&e);
         }
     }
     if (text && *text) {
@@ -427,9 +548,9 @@ extern "C" int pc_overlay_input(const char* keys, const char* text, int ctrl, in
         SDL_Event e;
         memset(&e, 0, sizeof e);
         e.type = SDL_EVENT_TEXT_INPUT;
-        e.text.windowID = SDL_GetWindowID(overlay_window);
+        e.text.windowID = overlay_window_id();
         e.text.text = held;
-        SDL_PushEvent(&e);
+        pc_host_events_inject(&e);
     }
     ImGuiIO& io = ImGui::GetIO();
     char held_names[48] = "";
@@ -451,23 +572,24 @@ static bool shell_text_on; /* text input started for it */
  * opened it (a key bound to Circle, Enter) neither types nor, held, repeats
  * into the field (an auto-repeated Enter would be Done at once). */
 static bool shell_text_armed;
+/* SDL's window calls run on the window thread (host_thread.c). */
+static void text_input_start(void* w) { SDL_StartTextInput(*(SDL_Window**)w); }
+static void text_input_stop(void* w) { SDL_StopTextInput(*(SDL_Window**)w); }
 static void shell_text_input()
 {
     bool want = shell_typing();
     if (want != shell_text_on && overlay_window) {
         if (want)
-            SDL_StartTextInput(overlay_window);
+            pc_host_window_post(text_input_start, &overlay_window, sizeof overlay_window);
         else if (!visible) /* the editor manages it while it shows */
-            SDL_StopTextInput(overlay_window);
+            pc_host_window_post(text_input_stop, &overlay_window, sizeof overlay_window);
         shell_text_on = want;
         shell_text_armed = false;
     }
     if (shell_text_on && !shell_text_armed) {
-        int n = 0;
-        const bool* keys = SDL_GetKeyboardState(&n);
-        bool held = false;
-        for (int i = 0; keys && i < n && !held; ++i)
-            held = keys[i];
+        pc_window_state st;
+        pc_host_window_state(&st);
+        bool held = st.keys_held;
         shell_text_armed = !held;
     }
 }
@@ -480,7 +602,12 @@ extern "C" int pc_overlay_event(const SDL_Event* event)
     ImGuiIO& io = ImGui::GetIO();
     /* Mouse positions in window pixels, as the presenter and editor use. */
     SDL_Event scaled = *event;
-    float density = SDL_GetWindowPixelDensity(overlay_window);
+    pc_window_state st;
+    pc_host_window_state(&st);
+    float density = st.pixel_density;
+    /* The pointer left the window: Dear ImGui's position goes (the backend's frame step did this). */
+    if (event->type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
     if (density > 0 && density != 1) {
         if (scaled.type == SDL_EVENT_MOUSE_MOTION)
             scaled.motion.x *= density, scaled.motion.y *= density;
@@ -628,17 +755,31 @@ extern "C" int pc_overlay_event(const SDL_Event* event)
 
 /* Hold the mouse (hidden, relative motion) while the free camera flies, and
  * put the pointer back where the drag began. */
+struct grab_call {
+    bool want, ok;
+    float x, y;
+};
+static void mouse_grab(void* arg)
+{
+    grab_call* g = (grab_call*)arg;
+    g->ok = SDL_SetWindowRelativeMouseMode(overlay_window, g->want);
+    if (!g->want)
+        SDL_WarpMouseInWindow(overlay_window, g->x, g->y);
+}
 static void update_relative_mouse()
 {
     bool want = (!pc_editor_photo_camera() && pc_editor_flying()) || pc_cutscene_camera_flying();
     if (want == relative)
         return;
-    if (want)
-        SDL_GetMouseState(&held_x, &held_y);
-    if (!SDL_SetWindowRelativeMouseMode(overlay_window, want) && want)
+    if (want) {
+        pc_window_state st;
+        pc_host_window_state(&st);
+        held_x = st.mouse_x, held_y = st.mouse_y;
+    }
+    struct grab_call grab = { want, true, held_x, held_y };
+    pc_host_window_call(mouse_grab, &grab); /* (on the window thread) */
+    if (!grab.ok && want)
         return; /* unsupported: fall back to absolute motion */
-    if (!want)
-        SDL_WarpMouseInWindow(overlay_window, held_x, held_y);
     relative = want;
     look_dx = look_dy = 0;
 }
@@ -3189,7 +3330,7 @@ extern "C" void pc_overlay_frame(int width, int height)
     else
 #endif
         ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplSDL3_NewFrame();
+    platform_frame();
     io.DeltaTime = dt > 0 ? (float)dt : 1.0f / 60;
     io.DisplaySize = ImVec2((float)width, (float)height);
     io.DisplayFramebufferScale = ImVec2(1, 1);

@@ -1,0 +1,112 @@
+# T1: the host's per-field work off the game's thread (plan, 2026-12-20)
+
+The renderer has its own thread (`render_thread` 2, since 2026-11-29; [2026-11-12-t1-renderer-thread.md](2026-11-12-t1-renderer-thread.md)).
+What T1 still means ([PS1_Ties.md](../PS1_Ties.md) T1 and T23): the game calls `VSync`, `pc_vblank_wait` (`pc/src/boot_sdk.c`) crosses
+to the host through `pc_vsync_boundary` (`pc/src/snapshot.c`), and the host's whole field step runs there, one step after another, on the
+thread that runs the game. A host step that is slow (a plugin, an RPC request, the window system) makes the game's next field start
+late: one hitch in the picture and in the game's own timing. This plan moves each piece of that work to the thread it belongs on, in
+slices that each land alone.
+
+## 1. What runs inside `VSync` today
+
+On x86 the game runs on its own stack (`run_game_on_low_stack`) and `pc_snapshot_run_fields` (`snapshot.c`) is the host loop that
+switches to it once per field; elsewhere `pc_tick` (`boot_runtime.c`) runs the same list. All of it on the process's main thread,
+which is also the thread SDL treats as the window's (`SDL_PumpEvents` asserts it). In order:
+
+| Step | What it does | What it touches in game state | Where it belongs |
+|---|---|---|---|
+| `pc_field_begin` | vsync count, stream digest close, hook meter, frame room, cost marks, state diff (dev) | reads the game at the cut | game thread (it *is* the cut; cheap) |
+| `pc_field_rpc` (`pc_rpc_poll`, `dev_rpc.c`) | socket accept/recv/line framing/auth; every request's handler; reply writes (blocking); the paused and focus-held wait loop (redraws, `pc_window_tick`) | handlers read and write anything (memory, pause/step, input holds, snapshots, rewind) | transport: an RPC thread (slice W2); handlers that need the cut: queued to the boundary; host-only handlers: the RPC thread (W3) |
+| `pc_field_reload` | engine library swap (dev builds) | none of the game's; needs no engine frame on the stack | game thread at the cut (stays) |
+| `pc_field_prepare` | cost meter start | none | stays (meter) |
+| `pc_field_fog` (`fog_sim.cpp`) | the interactive fog's fields, one step | host state that follows the game (saved in snapshots) | a worker started at the cut and joined at the next one (W5): deterministic, it is a function of its inputs |
+| `pc_field_plugins` (`pc_lua_tick`) | plugins' tick handlers and game-time timers | read and write game memory through `rood.*` | a plugin thread against a published view, writes queued to the next cut (W4; decided, section 4) |
+| `pc_field_charge_skip` | the battle charging skip: is this field shown | game state | stays (it is game logic) |
+| `pc_window_poll_events` (`boot_window.c`) | **the OS event pump** (`SDL_PollEvent`: X11/Wayland round trips, Windows' message loop, a modal drag), then the handlers: keys/pad bits, focus, quit, resize, overlay, photo input, binding capture, save-state keys; device-lost; window mode switch; cursor | handlers: input state the pad sample reads, Lua events | pump and SDL window calls: the main (window) thread (**W1, this branch**); handlers: game thread, fed by a queue |
+| `pc_window_pace_field` | sleep to the field's 59.94 Hz deadline | none | the game's clock: stays, becomes the only wait the game thread has (W6) |
+| `pc_field_media` | XA and audio ticks without a sound device (tests), movie sector delivery | the game's sound and movie state, clocked by fields | stays: game-clocked I/O (T19, T21 own any change) |
+| `pc_field_present` | the frame handed to the renderer (`pc_present_post`) | a copy (T4/T5) | stays: already a hand-off to the renderer thread |
+| `pc_window_sample_pad` | the pad for the next field | writes the game's pad | stays: the boundary's input sample |
+
+## 2. Rules for every slice
+
+- The game thread owns game state. Other threads see it only through a copy made at the cut (a snapshot/published view) and change it
+  only through a queue applied at the cut. No lock is held across the game's step; a lock, where one exists, guards a queue push/swap.
+- No setting turns a slice on or off, and the old path is deleted in the slice that replaces it.
+- The pad is sampled at the cut, as now: replays, input recordings and golden frames see the same input at the same field.
+- Unfocused: the focus hold (`pc_window_focus_hold`, `dev_rpc.c` hold loop) and the pad swallow keep working; no gamepad input reaches the
+  game without the focus.
+
+## 3. Slices
+
+| Slice | What moves | Size (agent time) | Proven by |
+|---|---|---|---|
+| **W1** | The game (its host loop and stack switch included) runs on its own thread; the process's main thread becomes the window thread: it pumps the OS events into a queue and runs the SDL window calls (mode switch, cursor, title, text input, mouse grab) posted to it (`SDL_RunOnMainThread`). The handlers stay on the game thread, draining the queue at the same point of the field. Exit parks the window thread first. | 1 day | `host_pump_stall_smoke`: the window's pump stalled 80 ms every 5 pumps; with W1 no field starts more than 40 ms late (before: every stall does); golden frames, focus, window, input, cursor, overlay suites unchanged |
+| W2 | RPC transport on an RPC thread: accept, recv, auth, framing, reply writes; requests queued to the cut, replies queued back; the paused/focus-held loop waits on the queue instead of `poll()` on sockets | 1 day | a client that stops reading a large reply (and one that sends half a line) no longer stops the game: field lateness 0 over a stepped run; `rpc_smoke`, `focus_pause_smoke` |
+| W3 | RPC requests that need no cut (graphics/settings getters and setters already routed through renderer requests, screenshots through the renderer's capture request, files, logs) answered on the RPC thread; a table marks each method `cut` or `host` | 3 to 4 days (about 300 methods to classify) | the injected slow host-only request (`ROOD_TEST_RPC_STALL`) leaves field lateness at 0; `rpc_smoke` and every suite that uses RPC |
+| W4 | Plugins: `rood.*` reads served from the view published at the cut; writes queued and applied at the next cut; plugin ticks run on a plugin thread during the game's next field | 1.5 to 2 weeks (API audit, both menus' bridges, `rood.classic`) | a plugin that sleeps 40 ms in its tick leaves field lateness at 0; `lua_smoke`, plugin suites, golden frames, replays identical |
+| W5 | Fog step on a worker between cuts | 1 day | fog snapshots identical; `snapshot_equivalence` |
+| W6 | Pacing as the game's clock object: the game thread's only wait; `ROOD_PERF`/lateness stats from it; T1/T23 in PS1_Ties.md rewritten | 1 day | `present_pacing_smoke`, lateness stats |
+
+W1 first: every later slice needs the game off the main thread (SDL pumps only there, so nothing that waits on the window system can
+leave the game's thread until the game leaves the main thread). W2 before W3 (W3 needs the transport off the game thread). W4 is the
+largest; its decision is below. Total about 3 to 4 weeks of agent time with one worker.
+
+## 4. Decisions (W4)
+
+- Plugin writes land one cut later than today (a tick handler that writes memory now changes the field that follows at once; queued, it
+  changes it at the next cut, which is the same field: the queue is applied before the game resumes). Reads see the cut's view. The
+  difference is for a handler that reads back its own write in the same tick: it would see the old value. Options: (a) reads check the
+  pending queue first (a handler sees its own writes); (b) document it. Decided (2026-12-20): (a), read-your-writes: a plugin's
+  reads see its own queued writes in the same tick.
+- Plugin draw hooks and `ui_text` calls already go to the renderer as records; they stay as they are.
+
+## 5. How each slice is measured
+
+- Field lateness: `present_stats` reports `field_start_late_ms` (paced fields, max, counts over 4/20/40 ms): how late each field's pacing
+  found the game against its deadline, i.e. how much host work plus game work overran. The injected stall for each slice runs on the
+  thread the slice moves work *to*; on the old layout it lands on the game thread and shows as lateness.
+- Golden frames ("PASS: 8 golden frames match"), `snapshot_equivalence`, `determinism_smoke`, input recordings: unchanged, since the
+  game's inputs still come from the cut.
+- A few minutes of real play driven through `rood_rpc.py`, with `present_stats` read before and after: no hitch.
+
+## 6. W1 notes (what the slice changes)
+
+- `pc/src/host_thread.c` (a host unit: it survives an engine reload): `pc_host_run_game` starts the game thread (16 MB host stack for
+  Lua, ImGui, Vulkan; the game's own stack is unchanged) and turns the main thread into the window loop; the event queue
+  (`pc_host_events_take`, `pc_host_events_inject` for RPC-injected keys, mouse and focus); `pc_host_window_call` and `pc_host_window_post` for window calls
+  (direct when the window thread is parked or not started); the exit park (an `atexit` handler: the window thread stops at the top of
+  its loop before the process tears down); `SIGUSR1` forwarded to the game thread (stack dumps are the game's).
+- `boot_window.c`: `pc_window_poll_events` drains the queue; the mode switch, cursor, title and the lost device's message box run on
+  the window thread. The display and mode lists are read there too, once and again after a display event, and kept: the System
+  menu's Display rows ask every frame and wait for nothing. `dev_overlay.cpp`: text input and the free camera's mouse grab likewise.
+- No SDL video call is made off the main thread (OpenGL's own context calls aside, on the thread that holds the context). What the
+  other threads ask of the window (its id, flags, size and pixel size, pixel density, display, content scale and refresh, whether it
+  has the keyboard's focus, the pointer, whether a key is held, the clipboard's text) they read from a snapshot the window thread
+  takes after every pump and every window call (`pc_window_state`, `pc_host_clipboard`). Dear ImGui's SDL3 backend keeps its event
+  handling (no SDL call with one viewport); its init and shutdown run on the window thread, and its per-frame step is replaced: the
+  cursor shape is posted to `boot_window.c`, which owns the OS cursor (the last device used and the shape decide it together, so
+  there is no second writer), the mouse capture and warp are posted, and the IME, clipboard and open-URL hooks post their calls. `gl_present.c`: the OpenGL context moves to the game thread
+  with it.
+- Deleted: the game thread's own `SDL_PollEvent` loop, and the `SDL_PushEvent` round trip for RPC-injected input (now straight into the
+  queue, in order with the request that made it).
+- Not changed: every handler, the pad sample point, the focus hold, the pacing.
+- Fixed on the way: the simulated display of the tests (`ROOD_PRESENT_SIM_HZ`) placed its vblanks by the host's count of fields
+  presented since the process started, so a run resumed from a checkpoint's save state saw them at another phase than a booted one:
+  `display_rate_smoke`'s game-frame rows (`orb_tick`, `ribbon_tick`) failed whenever `run.py` had the checkpoint cache (on main
+  too). A process that starts by resuming a save state now counts the fields a booted one would have presented by the state's vsync
+  (`pc_window_resumed`, called by `snapshot.c`).
+- Presents no longer wait on the pump (X11): the swapchain's surface was on SDL's X connection, whose events only the window thread
+  reads. While its pump was held, events backed up on that connection and the presents' requests behind them waited, so fields still
+  started up to 100 ms late (`host_pump_stall_smoke`, intermittent: 172 fields over 40 ms in one run, 0 to 98 in others; the
+  game thread caught in `xcb_put_image` and in `pc_rt_drain` behind it). The surface now has its own connection to the X server
+  (`own_x_surface`, vk_present.c; SDL's surface elsewhere or if the X library is missing): 0.00 ms late in three runs out of three.
+- Found with it, left for its own change: after a rewind the tests' lanes (`present_steps.both_rates`) meet the simulated display at
+  another phase than the first lane (the count goes on), so their "image for image" pairs are not. Aligning them makes
+  `menu_present_smoke`'s list scrolls measure their real glide (10 of 14 images change, under its 0.75); they pass today because
+  the lanes differ.
+- Proof of the above: every public SDL video, mouse, keyboard, clipboard, message box, Vulkan and event-pump entry point broken on
+  in gdb with the condition "not the main thread", while the dev overlay and the editor were driven for a minute (pointer over
+  panels and edges, drags, the free camera's right-drag, typing, copy and paste, the command palette, F1, the display queries).
+- Not verified at runtime here: the Windows build (it builds with no warnings; no Wine on the build machine). The window thread on
+  Windows owns the window's message queue as before, and the game thread's window calls reach it through `SDL_RunOnMainThread`.

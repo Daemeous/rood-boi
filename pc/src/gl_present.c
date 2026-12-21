@@ -1010,6 +1010,17 @@ void pc_gl_shutdown(void)
     context = NULL;
     pc_gl_active = 0;
 }
+/* The context goes with the game to its thread (host_thread.c): released on the thread that made it, current on the one that draws. */
+void pc_gl_thread_release(void)
+{
+    if (context)
+        SDL_GL_MakeCurrent(window, NULL);
+}
+void pc_gl_thread_acquire(void)
+{
+    if (context && !SDL_GL_MakeCurrent(window, context))
+        fprintf(stderr, "[gl] the context cannot be made current on the game's thread: %s\n", SDL_GetError());
+}
 /* A window (and its context) that could not be used: no GL presentation. */
 static SDL_Window* abandon(SDL_Window* win)
 {

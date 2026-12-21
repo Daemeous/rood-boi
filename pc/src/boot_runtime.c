@@ -13,6 +13,7 @@
 #include "tex_provider.h" /* pc_renderer_tex_view */
 #include "hw_cmd.h" /* the walk records the renderer calls that need no answer (T1 R1) */ /* ROOD_HW_METER: the renderer hooks counted (T1 plan R0) */
 #include "photo_effects.h"
+#include "host_thread.h" /* the game on its own thread, the main thread the window's (T1 W1) */
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -880,6 +881,10 @@ static void pc_dump_stack(int sig)
         fp = next;
     }
 #endif
+#ifndef _WIN32
+    if (sig == SIGUSR1 && pc_host_signal_to_game(SIGUSR1))
+        return; /* the stack asked for from outside is the game thread's (host_thread.c), wherever the signal landed */
+#endif
     char line[32];
     (void)sig;
     write(2, "[stack]", 7);
@@ -1141,6 +1146,45 @@ static void* map_guest_arena(uintptr_t address, size_t size)
     return p;
 #endif
 }
+/* The rest of the start and the game, on the game's own thread (host_thread.c): the main thread is the window's. */
+static int start_window __attribute__((section(".data.rood_host"))), start_events_import __attribute__((section(".data.rood_host")));
+extern void pc_gl_thread_release(void) __attribute__((weak)); /* gl_present.c */
+extern void pc_gl_thread_acquire(void) __attribute__((weak));
+static void game_start(void)
+{
+    if (pc_gl_thread_acquire)
+        pc_gl_thread_acquire();
+    if (pc_lua_init)
+        pc_lua_init(); /* after the settings (their plugin order and grants), on the game's thread (its plugins run there) */
+    pc_audio_output_start();
+    int exe = pc_asset_find("SLUS_010.40");
+    if (exe < 0 || !pc_asset_source_present()) {
+        fprintf(stderr, "SLUS_010.40: original executable unavailable (the image, or the extracted tree with ROOD_ASSETS=files)\n");
+        exit(1);
+    }
+    unsigned char header[2048];
+    if (!pc_asset_read(exe, 0, sizeof header, header) || memcmp(header, "PS-X EXE", 8)) {
+        fprintf(stderr, "rood: SLUS_010.40 has an invalid executable header\n");
+        exit(1);
+    }
+    if (start_events_import)
+        exit(pc_events_import_command());
+    pc_log(sizeof(void*) == 8
+            ? "64-bit native game startup; MIPS code is non-executable"
+            : "32-bit native game startup; MIPS code is non-executable");
+    pc_log(start_window ? "backend: keyboard/gamepad input, file-backed memory cards (pc/save)"
+                        : "backend: disconnected controllers, file-backed memory cards (pc/save)");
+    pc_import_data_load(); /* the data imports' starting values, from the disc: before the overlay modules take their initial statics */
+    pc_overlay_modules_init();
+    if (pc_snapshot_run_fields) {
+        pc_snapshot_run_fields(run_game_on_low_stack);
+    } else {
+#ifdef _WIN32
+        pc_host_stack_remember();
+#endif
+        run_game_on_low_stack();
+    }
+}
 int main(int argc, char** argv)
 {
 #ifdef _WIN32
@@ -1251,36 +1295,10 @@ int main(int argc, char** argv)
         pc_skip_movies = pc_skip_logos = 1;
         pc_log("skip_intro: starting at the title (no logos, no intro movie)");
     }
-    if (pc_lua_init)
-        pc_lua_init(); /* after the settings (their plugin order and grants), on this thread */
-    pc_audio_output_start();
-    int exe = pc_asset_find("SLUS_010.40");
-    if (exe < 0 || !pc_asset_source_present()) {
-        fprintf(stderr, "SLUS_010.40: original executable unavailable (the image, or the extracted tree with ROOD_ASSETS=files)\n");
-        return 1;
-    }
-    unsigned char header[2048];
-    if (!pc_asset_read(exe, 0, sizeof header, header) || memcmp(header, "PS-X EXE", 8)) {
-        fprintf(stderr, "rood: SLUS_010.40 has an invalid executable header\n");
-        return 1;
-    }
-    if (events_import)
-        return pc_events_import_command();
-    pc_log(sizeof(void*) == 8
-            ? "64-bit native game startup; MIPS code is non-executable"
-            : "32-bit native game startup; MIPS code is non-executable");
-    pc_log(window ? "backend: keyboard/gamepad input, file-backed memory cards (pc/save)"
-                  : "backend: disconnected controllers, file-backed memory cards (pc/save)");
-    pc_import_data_load(); /* the data imports' starting values, from the disc: before the overlay modules take their initial statics */
-    pc_overlay_modules_init();
-    if (pc_snapshot_run_fields) {
-        pc_snapshot_run_fields(run_game_on_low_stack);
-    } else {
-#ifdef _WIN32
-        pc_host_stack_remember();
-#endif
-        run_game_on_low_stack();
-    }
+    start_window = window, start_events_import = events_import;
+    if (pc_gl_thread_release)
+        pc_gl_thread_release(); /* (current on the game's thread from its start) */
+    pc_host_run_game(game_start); /* this thread is the window's from here (host_thread.c) */
     return 0;
 }
 /* The stream digest (T4 slice S0, pc/docs/plans/2026-11-12-t4-survey.md): FNV-1a over every word the walk hands to

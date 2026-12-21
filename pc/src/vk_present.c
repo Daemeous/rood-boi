@@ -410,6 +410,68 @@ static int make_pipelines(void)
 
 /* ---- window ---- */
 
+/* X11: the swapchain gets its own connection to the X server. SDL's surface would use the window's, whose events only the window
+ * thread reads (host_thread.c); while that thread's pump is held (the title bar dragged, a compositor round trip) the events back up
+ * on the shared connection, the X server stops taking its requests, and every present waits on the pump (host_pump_stall_smoke). With
+ * its own connection the presents go on. Elsewhere, or when the X library or the xcb surface is missing: SDL's surface. */
+#ifdef __linux__
+#include <dlfcn.h>
+typedef struct xcb_connection_t xcb_connection_t;
+typedef struct {
+    VkStructureType sType;
+    const void* pNext;
+    VkFlags flags;
+    xcb_connection_t* connection;
+    uint32_t window;
+} xcb_surface_info; /* (VkXcbSurfaceCreateInfoKHR, without the xcb headers) */
+typedef VkResult(VKAPI_PTR* create_xcb_surface_fn)(VkInstance, const xcb_surface_info*, const VkAllocationCallbacks*, VkSurfaceKHR*);
+static xcb_connection_t* surface_connection;
+static void (*xcb_disconnect_fn)(xcb_connection_t*);
+static int own_x_surface(SDL_Window* win, const char* const* extensions, Uint32 count)
+{
+    int xcb_surface = 0;
+    for (Uint32 i = 0; extensions && i < count; i++)
+        xcb_surface |= !strcmp(extensions[i], "VK_KHR_xcb_surface");
+    Sint64 xwindow = SDL_GetNumberProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+    create_xcb_surface_fn create = xcb_surface && xwindow
+        ? (create_xcb_surface_fn)vk_get_instance_proc_addr(vk.instance, "vkCreateXcbSurfaceKHR") : NULL;
+    static void* library;
+    if (create && !library)
+        library = dlopen("libxcb.so.1", RTLD_NOW | RTLD_LOCAL);
+    xcb_connection_t* (*connect)(const char*, int*) = library ? (xcb_connection_t * (*)(const char*, int*)) dlsym(library, "xcb_connect") : NULL;
+    int (*has_error)(xcb_connection_t*) = library ? (int (*)(xcb_connection_t*))dlsym(library, "xcb_connection_has_error") : NULL;
+    xcb_disconnect_fn = library ? (void (*)(xcb_connection_t*))dlsym(library, "xcb_disconnect") : NULL;
+    if (!create || !connect || !has_error || !xcb_disconnect_fn)
+        return 0;
+    xcb_connection_t* c = connect(NULL, NULL); /* ($DISPLAY, as SDL's) */
+    if (!c || has_error(c)) {
+        if (c)
+            xcb_disconnect_fn(c);
+        return 0;
+    }
+    xcb_surface_info info = { VK_STRUCTURE_TYPE_XCB_SURFACE_CREATE_INFO_KHR, NULL, 0, c, (uint32_t)xwindow };
+    if (create(vk.instance, &info, NULL, &surface) != VK_SUCCESS) {
+        xcb_disconnect_fn(c);
+        return 0;
+    }
+    surface_connection = c;
+    return 1;
+}
+static void own_x_surface_gone(void) /* (after the surface) */
+{
+    if (surface_connection)
+        xcb_disconnect_fn(surface_connection);
+    surface_connection = NULL;
+}
+#else
+static int own_x_surface(SDL_Window* win, const char* const* extensions, Uint32 count)
+{
+    (void)win, (void)extensions, (void)count;
+    return 0;
+}
+static void own_x_surface_gone(void) {}
+#endif
+
 extern SDL_Window* pc_window_create(SDL_PropertiesID props); /* boot_window.c: kept across an engine reload */
 extern void pc_window_place(SDL_PropertiesID props, int width, int height); /* boot_window.c */
 /* An engine reload (engine_reload.c): the device and everything on it, the
@@ -420,6 +482,7 @@ void pc_vk_shutdown(void)
         return;
     vk_core_teardown(surface);
     surface = VK_NULL_HANDLE;
+    own_x_surface_gone();
     swapchain = VK_NULL_HANDLE;
 }
 static SDL_Window* abandon(SDL_Window* win)
@@ -458,7 +521,9 @@ SDL_Window* pc_vk_create_window(const char* title, int width, int height)
     window = win;
     SDL_GetWindowSizeInPixels(win, &window_w, &window_h);
     int headless = !strcmp(SDL_GetCurrentVideoDriver(), "offscreen") || getenv("ROOD_VK_HEADLESS");
-    if (!headless && vkCreateSwapchainKHR && SDL_Vulkan_CreateSurface(win, vk.instance, NULL, &surface)) {
+    int x11 = !strcmp(SDL_GetCurrentVideoDriver(), "x11");
+    if (!headless && vkCreateSwapchainKHR
+        && ((x11 && own_x_surface(win, extensions, extension_count)) || SDL_Vulkan_CreateSurface(win, vk.instance, NULL, &surface))) {
         VkBool32 supported = VK_FALSE;
         vkGetPhysicalDeviceSurfaceSupportKHR(vk.gpu, vk.queue_family, surface, &supported);
         if (!supported || !make_swapchain()) {
@@ -466,6 +531,7 @@ SDL_Window* pc_vk_create_window(const char* title, int width, int height)
             swapchain = VK_NULL_HANDLE;
             vkDestroySurfaceKHR(vk.instance, surface, NULL); /* offscreen from now on (sizes from the events) */
             surface = VK_NULL_HANDLE;
+            own_x_surface_gone();
         }
     } else if (!headless)
         fprintf(stderr, "[vk] no Vulkan surface (%s); rendering offscreen\n", SDL_GetError());

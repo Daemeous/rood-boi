@@ -802,8 +802,8 @@ paths = ["pc/tests/send_key.c", "pc/tests/send_mouse.c"]
 suites = ["input:*", "window_smoke"]
 
 [[rule]]
-paths = ["pc/src/boot_window.c"]
-suites = ["focus_pause_smoke", "window_smoke"]
+paths = ["pc/src/boot_window.c", "pc/src/host_thread.c"]
+suites = ["focus_pause_smoke", "window_smoke", "host_pump_stall_smoke", "cursor_autohide_smoke", "window_mode_smoke"]
 
 [[rule]]
 paths = ["pc/src/cursor_autohide.*", "pc/tests/cursor_autohide_smoke.py"]

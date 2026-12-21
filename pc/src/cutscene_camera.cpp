@@ -9,6 +9,7 @@
 #include <cstring>
 extern "C" {
 #include "boot_controller.h"
+#include "host_thread.h" /* the window as the window thread sees it */
 int pc_overlay_look_delta(float* dx, float* dy);
 int pc_ui_shell_wants_mouse(void);
 int pc_window_pad_captured(void);
@@ -38,7 +39,9 @@ extern "C" void pc_cutscene_camera_input(void)
         return;
     }
     ImGuiIO& io = ImGui::GetIO();
-    if (!SDL_GetKeyboardFocus() || io.WantTextInput)
+    pc_window_state window;
+    pc_host_window_state(&window);
+    if (!window.keyboard_focus || io.WantTextInput)
         return;
     flying = !io.WantCaptureMouse && !pc_ui_shell_wants_mouse()
         && ImGui::IsMouseDown(ImGuiMouseButton_Right);

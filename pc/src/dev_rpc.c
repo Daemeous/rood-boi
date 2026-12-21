@@ -2509,7 +2509,7 @@ static void handle_method(int fd, const char* request)
         reply(fd, id, result);
     } else if (!strcmp(method, "present_stats")) {
         /* The presents the service made: counts, per second, and the time between them (mean, deviation, min, max over the
-         * last 600); {reset: true} starts again. */
+         * last 600); field_start_late_ms: how late the game reached its paced fields' deadlines; {reset: true} starts again. */
         extern int pc_present_stats_json(char*, int) __attribute__((weak));
         extern void pc_present_stats_reset(void) __attribute__((weak));
         if (!pc_present_stats_json) {

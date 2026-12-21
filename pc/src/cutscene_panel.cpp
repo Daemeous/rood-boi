@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h> /* before boot_controller.h: SDL keeps its own linkage */
 extern "C" {
 #include "boot_controller.h" /* C declarations without extern "C" */
+#include "host_thread.h" /* the clipboard: set on the window thread */
 }
 #include <algorithm>
 #include <cstdio>
@@ -309,7 +310,7 @@ void advanced(cutscene::Status& s)
     if (copy_when_written && !s.busy) {
         copy_when_written = false;
         if (!s.repro_path.empty())
-            SDL_SetClipboardText(s.repro_path.c_str());
+            pc_host_clipboard_set(s.repro_path.c_str());
     }
     static char open_path[512];
     ImGui::SetNextItemWidth(-ImGui::GetFontSize() * 5);

@@ -515,6 +515,7 @@ extern void pc_scene_forget_camera(void) __attribute__((weak)); /* scene_capture
 extern void pc_gte_clear_projection_log(void) __attribute__((weak));
 extern void pc_photo_state_replaced(void) __attribute__((weak));
 extern void pc_rpc_restored(void) __attribute__((weak));  /* dev_rpc.c: listen, paused */
+extern void pc_window_resumed(unsigned vsync) __attribute__((weak)); /* boot_window.c: the fields a booted run had presented */
 extern void pc_rpc_set_paused(int value) __attribute__((weak));
 
 #include "field_continuation.h"
@@ -2385,10 +2386,12 @@ void pc_snapshot_resume_if_requested(void)
         return;
     }
     size_t stack_bytes;
-    /* This runs on the main thread's stack, not the game's: no side stack. */
+    /* This runs on the game thread's host stack, not the game's: no side stack. */
     char* stack_image = apply(&p, path, 1, &stack_bytes);
     if (pc_rpc_restored)
         pc_rpc_restored();
+    if (pc_window_resumed)
+        pc_window_resumed(p.h.vsync);
     /* The player's resume runs on, as it was (RPC restart {paused} keeps it paused). */
     const char* keep_paused = getenv("ROOD_RESUME_PAUSED");
     if (!strict && pc_rpc_set_paused && !(keep_paused && !strcmp(keep_paused, "1")))

@@ -64,6 +64,7 @@ import traceback
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 import rood_rpc  # noqa: E402
+import play_mode  # noqa: E402
 
 TESTS = ROOT / "pc/tests"
 OUT = ROOT / "pc/build/tests"  # --out
@@ -85,12 +86,21 @@ sys.exit(code)
 """
 
 
+# Suites whose checks are field or present timing: under --play they keep play mode's CPUs but not
+# its idle scheduling class, which starves a game whenever anything else wants the CPU and so fails
+# them on a busy machine. host_pump_stall_smoke: how late paced fields start (wall clock);
+# present_pacing_smoke: the spacing of presents; photo_pace_smoke: photo mode's pictures a second
+# (wall clock); display_rate_smoke: images per field at the display rate.
+TIMING_SUITES = {"host_pump_stall_smoke", "present_pacing_smoke", "photo_pace_smoke", "display_rate_smoke"}
+
+
 class Suite:
     """gpu selects the GPU lane (--gpu-jobs), independently of binary dependencies.
     Explicit null game suites use the CPU lane (--cpu-jobs). sources: files the suite
     reads besides its command's scripts (--changed, affected.py)."""
     def __init__(self, name, command, timeout, binary: "str | None" = "rood_battle_probe", note="", sources=(), gpu=None):
         self.name, self.command, self.timeout, self.binary, self.note = name, command, timeout, binary, note
+        self.timing = name in TIMING_SUITES
         self.gpu = binary is not None if gpu is None else gpu
         self.sources = list(sources)
 
@@ -411,6 +421,9 @@ def suites(args, mode="egl"):
         Suite("focus_pause_smoke", [PY, str(TESTS / "focus_pause_smoke.py")], 300,
               note="a window told it lost the focus holds the game (vsync and battle frame stand, still presenting; "
                    "no key reaches it) and runs on from the same vsync; pause_unfocused 0 and test windows never hold"),
+        Suite("host_pump_stall_smoke", [PY, str(TESTS / "host_pump_stall_smoke.py")], 300,
+              note="the window's event pump held 80 ms every 5 pumps: no paced field starts more than 40 ms late "
+                   "(the pump runs on the window thread, not the game's: T1 W1)"),
         Suite("opening_smoke", [PY, str(TESTS / "opening_smoke.py")], 120),
         Suite("scene_smoke", [PY, str(TESTS / "scene_smoke.py")], 300,
               note="the title's idle cutscene presented: a lit 3D scene and dialogue bubbles in the presented picture"),
@@ -2075,8 +2088,15 @@ def run_suite(suite, index, args, mode, results, lock):
         command = [IONICE, "-c", "3", *command]
     start = time.monotonic()
     with log.open("w") as output:
+        idle = args.play_idle and not suite.timing
+
+        def child():
+            if args.nice:
+                os.nice(args.nice)
+            if idle:
+                play_mode.idle_here()
         p = subprocess.Popen(command, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
-                             start_new_session=True, preexec_fn=(lambda: os.nice(args.nice)) if args.nice else None)
+                             start_new_session=True, preexec_fn=child if args.nice or idle else None)
         try:
             status = p.wait(timeout=suite.timeout)
             result = {0: "PASS", 77: "SKIP"}.get(status, f"FAIL ({status})")
@@ -2204,9 +2224,16 @@ def default_args():
 
 def main():
     args = make_parser().parse_args()
+    args.play_idle = False
     if args.play and not args.list:
-        import play_mode
-        print(play_mode.apply(), flush=True)
+        # The CPUs here; the idle class for each child but the timing suites (TIMING_SUITES), which a
+        # process already in it could not give them back (play_mode.py -- run.py: they run idle then).
+        args.play_idle = play_mode.idle_wanted()
+        print(play_mode.apply(idle=False), flush=True)
+        if play_mode.is_idle():
+            print("play mode: already in the idle class; the timing suites run in it too", flush=True)
+        elif args.play_idle:
+            print("play mode: idle scheduling for every suite but " + ", ".join(sorted(TIMING_SUITES)), flush=True)
         os.environ["ROOD_PLAY"] = "1"
         args.jobs = args.gpu_jobs = args.heavy_jobs = args.cpu_jobs = 1
         args.timeout_scale *= 2
@@ -2286,11 +2313,12 @@ def main():
         # a fresh worktree has no probe build: configure it, or ctest finds no test and fails for that alone
         if not (ROOT / "pc/build/build.ninja").exists():
             made = subprocess.run(["cmake", "-S", str(ROOT / "pc"), "-B", str(ROOT / "pc/build"), "-G", "Ninja"],
-                                  capture_output=True, text=True)
+                                  capture_output=True, text=True, preexec_fn=play_mode.idle_here if args.play_idle else None)
             if made.returncode:
                 print(made.stdout[-2000:] + made.stderr[-2000:])
         if (ROOT / "pc/build/build.ninja").exists():
-            built = subprocess.run(["ninja", "-C", str(ROOT / "pc/build")], capture_output=True, text=True)
+            built = subprocess.run(["ninja", "-C", str(ROOT / "pc/build")], capture_output=True, text=True,
+                                   preexec_fn=play_mode.idle_here if args.play_idle else None)
             if built.returncode:
                 print(built.stdout[-2000:])
     args.gpu_jobs = args.gpu_jobs or args.jobs

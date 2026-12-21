@@ -44,13 +44,29 @@ def play_cpus():
     return set(ordered[len(ordered) // 2:]) or available
 
 
-def apply():
-    """Put this process (and its future children) in play mode; a one-line description."""
+def idle_wanted():
+    """Play mode's idle scheduling class, unless ROOD_PLAY_IDLE=0."""
+    return os.environ.get("ROOD_PLAY_IDLE", "1") != "0"
+
+
+def idle_here():
+    """The idle scheduling class for this process (and its children); a Popen preexec_fn too."""
+    os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
+
+
+def is_idle():
+    """This process is in the idle class already (it cannot leave it: RLIMIT_NICE)."""
+    return os.sched_getscheduler(0) == os.SCHED_IDLE
+
+
+def apply(idle=None):
+    """Put this process (and its future children) in play mode; a one-line description. idle=False:
+    the CPUs only, the idle class left to the caller (run.py gives it to each child but the timing suites)."""
     cpus = play_cpus()
     os.sched_setaffinity(0, cpus)
-    idle = os.environ.get("ROOD_PLAY_IDLE", "1") != "0"
+    idle = idle_wanted() if idle is None else idle
     if idle:
-        os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
+        idle_here()
     ordered = sorted(cpus)
     span = f"{ordered[0]}-{ordered[-1]}" if ordered == list(range(ordered[0], ordered[-1] + 1)) else ",".join(map(str, ordered))
     return f"play mode: CPUs {span} ({len(cpus)})" + (", idle scheduling" if idle else "")

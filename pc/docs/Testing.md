@@ -145,7 +145,15 @@ doubled. Anything else runs the same way under
 `python3 pc/tools/play_mode.py -- COMMAND...` (builds,
 `differ.py`, `verify.sh`); a `run.py` inside keeps the play-mode limits.
 `ROOD_PLAY_CPUS=8-15` picks the CPUs, `ROOD_PLAY_IDLE=0` keeps the normal
-scheduling class. The GPU is shared still: game suites ask for a low GPU
+scheduling class. The field-timing suites never run in the idle class
+(`TIMING_SUITES` in `run.py`: `host_pump_stall_smoke`, `present_pacing_smoke`,
+`photo_pace_smoke`, `display_rate_smoke`). Their checks are the time fields
+and presents take, and in the idle class a busy machine starves the game: a
+held field then reads as the test's failure. Under `--play` they keep the
+efficiency cores with the normal class (as `ROOD_PLAY_IDLE=0`); every other
+suite gets the idle class as it starts. A `run.py` started inside
+`play_mode.py` is in the idle class already and cannot leave it, so start
+it with `--play` instead. The GPU is shared still: game suites ask for a low GPU
 priority (`ROOD_GPU_PRIORITY=low`), and only one runs at a time.
 
 ## Waiting in a suite
