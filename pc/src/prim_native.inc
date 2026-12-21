@@ -7,7 +7,8 @@
  *               grids, rings, tiled rings, rotating, radial and mirrored surfaces. The renderer forms the quads at the draw: the corners, their
  *               colours and texels, the cell's depth (the mean of its four corners' depths, plus the effect's offset, the near and far culls and
  *               the effect's depth mode).
- *   PRIM_POLYS  a list of polygons or lines the game already placed (ribbons, trails, the ten-vertex meshes, spline lines): one cell each.
+ *   PRIM_POLYS  a batch of cells the game staged in the world (pc_prim_stage_polygon: the ten-vertex meshes; pc_prim_stage_ribbon: the trails,
+ *               the particles' ribbons, the spline lines), one cell each, drawn from an effects list: the renderer makes the polygons.
  *
  * A cell is a run of its own in the ordering table's walk (the walker change before this one): the item names the slot of each cell at the draw
  * (pc_frame_cell_depth), so the picture at the game's tick is the one the per-polygon items drew, cell for cell. The records are the frame's
@@ -40,12 +41,9 @@ typedef struct {
     unsigned char ua[PRIM_COLS], ub[PRIM_COLS], va[PRIM_ROWS - 1], vb[PRIM_ROWS - 1];
 } prim_patch_rec;
 typedef struct {
-    short x[4], y[4];
-    unsigned char u[4], v[4], rgb[4][3];
-    unsigned char kind, verts;
-    unsigned short flags, mode, clut;
+    int depth; /* the slot the game gave it */
     unsigned short rank; /* its batch is native: where the cell stands in the list's entries */
-    int depth;
+    unsigned char verts;
 } prim_cell;
 typedef struct {
     int first, count;
@@ -59,14 +57,12 @@ static struct {
     int sxy[PRIM_POINTS], otz[PRIM_POINTS];
     prim_cell cell[PRIM_CELLS];
 } prim_now PC_SAVED_STATE = { 0 };
-static pc_item prim_stage[PRIM_CELLS];
-static float prim_stage_world[PRIM_CELLS][4][3]; /* the staged cells' corners in the world (pc_prim_stage_corner) */
-static short prim_stage_offset[PRIM_CELLS][4][2]; /* a ribbon's corners' screen offsets (pc_prim_stage_ribbon) */
-static unsigned char prim_stage_ribbon[PRIM_CELLS]; /* ... which corners are one's (a bit each) */
-static unsigned char prim_stage_corners[PRIM_CELLS]; /* ... which of them were given (a bit each) */
+static pc_native_cell prim_stage[PRIM_CELLS]; /* the next batch's cells (pc_prim_stage_polygon, pc_prim_stage_ribbon) */
+static int prim_stage_depth[PRIM_CELLS];
+static int prim_stage_lost; /* a staged cell the renderer could not put in the world: the batch is not drawn */
 static int prim_staged, prim_full;
-/* Screen cells publish the same corners that the game draws. A key names a
- * staged cell before the plugin's near clip can compact the batch. */
+/* A patch drawn from its projected points (not native) publishes the corners the game draws, keyed by its cell in the source grid before
+ * the cull, so the display's in-between frames can move them. */
 #define PRIM_HISTORY 8192
 typedef struct {
     const void* owner;
@@ -79,12 +75,8 @@ typedef struct {
     int cell;
 } prim_history;
 static prim_history projected[2][PRIM_HISTORY];
-static const short* prim_stage_points[PRIM_CELLS][2];
-static const void* prim_stage_source[PRIM_CELLS];
-static unsigned prim_stage_index[PRIM_CELLS];
-static unsigned char prim_stage_birth[PRIM_CELLS];
 static int prim_patch_first[PRIM_RECORDS], prim_patch_cells;
-enum { PRIM_SCREEN_CELLS = PRIM_CELLS * 2 };
+enum { PRIM_SCREEN_CELLS = PRIM_CELLS };
 static uint32_t projected_stamp;
 static short prim_screen_delta[PRIM_SCREEN_CELLS][4][2];
 static unsigned char prim_screen_moves[PRIM_SCREEN_CELLS];
@@ -103,8 +95,7 @@ static prim_history* prim_history_slot(uint32_t frame, const void* owner, const 
     return NULL;
 }
 
-static void prim_remember(const void* owner, const void* start, uintptr_t end,
-    const pc_item* cell, int at, int stable_source, int newly_born)
+static void prim_remember(const void* owner, const void* start, uintptr_t end, const pc_item* cell, int at)
 {
     prim_history* now = prim_history_slot(projected_stamp, owner, start, end);
     if (!now)
@@ -122,11 +113,8 @@ static void prim_remember(const void* owner, const void* start, uintptr_t end,
     memcpy(now->x, cell->x, sizeof now->x);
     memcpy(now->y, cell->y, sizeof now->y);
 
-    if (newly_born)
-        return;
     const prim_history* previous = prim_history_slot(projected_stamp - 1, owner, start, end);
     if (!previous || !previous->owner || previous->frame + 1 != projected_stamp || previous->cell < 0
-        || (!stable_source && (previous->mode != cell->mode || previous->clut != cell->clut))
         || previous->flags != cell->flags
         || previous->kind != cell->kind || previous->verts != cell->verts)
         return;
@@ -153,7 +141,7 @@ static void prim_begin(void)
     ++projected_stamp;
     prim_patch_cells = 0;
     memset(prim_screen_moves, 0, sizeof prim_screen_moves);
-    prim_staged = 0;
+    prim_staged = 0, prim_stage_lost = 0;
     prim_patches_last = prim_patches_now, prim_cells_last = prim_cells_now, prim_polys_last = prim_polys_now;
     prim_native_last = prim_native_now;
     prim_batches_native_last = prim_batches_native_now, prim_batches_native_now = 0;
@@ -237,7 +225,7 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor)
     if (r->native)
         prim_note_drawn(r, cells);
     else if (p->owner && p->source && prim_patch_cells + cells <= PRIM_CELLS) {
-        int first = PRIM_CELLS + prim_patch_cells;
+        int first = prim_patch_cells;
         prim_patch_cells += cells;
         prim_patch_first[prim_now.patches] = first;
         /* Topology and cell number come from the source grid before
@@ -249,7 +237,7 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor)
             pc_item polygon;
             prim_build_patch(r, k, depth, &polygon);
             uintptr_t key = (shape * PRIM_MAX_CELLS + k) * 4u + 3u;
-            prim_remember(p->owner, p->source, key, &polygon, first + k, 1, 0);
+            prim_remember(p->owner, p->source, key, &polygon, first + k);
         }
     }
     it->verts = PRIM_PATCH, it->native_first = prim_now.patches++, it->native_count = cells, it->mode = r->tpage;
@@ -259,79 +247,90 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor)
     return 1;
 }
 
-/* A polygon (or line) of the next batch: an item to fill as the game fills one (corners, texels, colours, `mode`, `clut`), kept in the stage. A full
- * stage hands out a spare that is never drawn. */
-pc_item* pc_prim_stage(int kind, int verts, int flags, int depth)
+/* The next free cell of the stage, at slot `depth` (NULL: the stage is full). */
+static pc_native_cell* prim_stage_cell(int depth)
 {
-    static pc_item spare_cell;
     NOTE_SITE();
     if (prim_staged >= PRIM_CELLS) {
         prim_full_note("polygons");
-        memset(&spare_cell, 0, sizeof spare_cell);
-        return &spare_cell;
+        return NULL;
     }
-    pc_item* it = &prim_stage[prim_staged];
-    prim_stage_ribbon[prim_staged] = 0;
-    prim_stage_source[prim_staged] = NULL;
-    prim_stage_points[prim_staged][0] = prim_stage_points[prim_staged][1] = NULL;
-    prim_stage_corners[prim_staged++] = 0;
-    memset(it, 0, sizeof *it);
-    it->kind = (unsigned char)kind, it->verts = (unsigned char)verts, it->flags = (unsigned short)flags, it->depth = depth;
-    return it;
+    pc_native_cell* c = &prim_stage[prim_staged];
+    memset(c, 0, sizeof *c);
+    prim_stage_depth[prim_staged++] = depth;
+    return c;
 }
 
-void pc_prim_stage_identity(pc_item* item, const void* source, unsigned index, int newly_born)
+static void prim_cell_rgb(pc_native_cell* c, int corner, int word)
 {
-    if (prim_staged && item == &prim_stage[prim_staged - 1]) {
-        prim_stage_source[prim_staged - 1] = source;
-        prim_stage_index[prim_staged - 1] = index;
-        prim_stage_birth[prim_staged - 1] = (unsigned char)(newly_born != 0);
-    }
+    c->rgb[corner][0] = (unsigned char)word, c->rgb[corner][1] = (unsigned char)(word >> 8), c->rgb[corner][2] = (unsigned char)(word >> 16);
 }
 
-extern int pc_effect_corner_world(const void* view, const short* point, int sx, int sy, float out[3]) __attribute__((weak));
-int pc_prim_stage_corner(pc_item* item, int corner, const void* view, const short* point, int sx, int sy)
+extern int pc_effect_point_world(const void* view, const short* point, float out[3]) __attribute__((weak));
+int pc_prim_stage_polygon(const void* view, const short* const* corner, int verts, const unsigned char (*uv)[2], const int* rgb, int flags, int mode, int clut, int depth)
 {
-    long at = item - prim_stage;
-    if (!&pc_effect_corner_world || at < 0 || at >= prim_staged || corner < 0 || corner > 3)
+    if (verts < 3 || verts > 4)
         return 0;
-    if (corner < 2)
-        prim_stage_points[at][corner] = point;
-    if (!pc_effect_corner_world(view, point, sx, sy, prim_stage_world[at][corner]))
+    pc_native_cell* c = prim_stage_cell(depth);
+    if (!c)
         return 0;
-    prim_stage_corners[at] |= (unsigned char)(1 << corner);
+    c->verts = (unsigned char)verts, c->flags = (unsigned short)flags, c->mode = (unsigned short)mode, c->clut = (unsigned short)clut;
+    for (int k = 0; k < verts; k++) {
+        c->u[k] = uv[k][0], c->v[k] = uv[k][1];
+        prim_cell_rgb(c, k, rgb[k]);
+        if (!&pc_effect_point_world || !pc_effect_point_world(view, corner[k], c->world[k]))
+            prim_stage_lost = 1;
+    }
+    if (verts == 3)
+        memcpy(c->world[3], c->world[2], sizeof c->world[3]);
     return 1;
 }
 
-extern int pc_effect_ribbon_corner(const void* view, const short* point, int sx, int sy, float world[3], short offset[2]) __attribute__((weak));
-int pc_prim_stage_ribbon(pc_item* item, int corner, const void* view, const short* point, int sx, int sy)
+extern int pc_effect_ribbon_sample(const void* view, const short* point, int sxy, float world[3], float jitter[2]) __attribute__((weak));
+int pc_prim_stage_ribbon(const pc_ribbon* r)
 {
-    long at = item - prim_stage;
-    if (!&pc_effect_ribbon_corner || at < 0 || at >= prim_staged || corner < 0 || corner > 3)
+    static float world[64][3], jitter[64][2];
+    if (r->count < 2 || r->count > 64)
         return 0;
-    if (corner < 2)
-        prim_stage_points[at][corner] = point;
-    if (!pc_effect_ribbon_corner(view, point, sx, sy, prim_stage_world[at][corner], prim_stage_offset[at][corner]))
-        return 0;
-    prim_stage_corners[at] |= (unsigned char)(1 << corner);
-    prim_stage_ribbon[at] |= (unsigned char)(1 << corner);
-    return 1;
+    int made = 0, known = 0;
+    for (int j = 0; j < r->count - 1; j++) {
+        if (r->depth[j] == PC_RIBBON_HIDDEN)
+            continue;
+        if (!known) { /* (the samples in the world once, for the first drawn segment) */
+            known = 1;
+            for (int k = 0; k < r->count; k++)
+                if (!&pc_effect_ribbon_sample || !pc_effect_ribbon_sample(r->view, r->sample[k].point, r->sample[k].sxy, world[k], jitter[k]))
+                    prim_stage_lost = 1;
+        }
+        pc_native_cell* c = prim_stage_cell(r->depth[j]);
+        if (!c)
+            break;
+        const int at[4] = { j, j + 1, j > 0 ? j - 1 : j, j + 2 < r->count ? j + 2 : j + 1 };
+        for (int k = 0; k < 4; k++)
+            memcpy(c->world[k], world[at[k]], sizeof c->world[k]), memcpy(c->jitter[k], jitter[at[k]], sizeof c->jitter[k]);
+        c->width[0] = r->sample[j].width, c->width[1] = r->sample[j + 1].width;
+        c->ribbon = 1;
+        int joined = r->join & (PC_RIBBON_SHORTER | PC_RIBBON_MEAN);
+        c->join = (unsigned char)((r->join & (joined | PC_RIBBON_WHOLE)) | (joined && j > 0 ? PC_RIBBON_BEFORE : 0) | (joined && j + 2 < r->count ? PC_RIBBON_AFTER : 0));
+        c->verts = 4, c->flags = (unsigned short)r->flags, c->mode = (unsigned short)r->mode, c->clut = (unsigned short)r->clut;
+        for (int k = 0; k < 4; k++) {
+            const pc_ribbon_sample* sample = &r->sample[j + (k & 1)];
+            prim_cell_rgb(c, k, sample->rgb);
+            c->u[k] = (unsigned char)sample->u, c->v[k] = (unsigned char)(k < 2 ? r->v_plus : r->v_minus);
+        }
+        made++;
+    }
+    return made;
 }
 
 extern int pc_effect_batch_native(const void* owner, const pc_native_cell* cells, int count, const int* order, unsigned* list, int* first) __attribute__((weak));
-static void prim_note_drawn_batch(const prim_batch* b);
+static unsigned long long prim_drawn_rgb, prim_drawn_cells;
 
-/* The staged polygons as one item and one marker (none staged: 0). */
-int pc_prim_commit(unsigned* ot, unsigned** cursor)
-{
-    return pc_prim_commit_owned(NULL, ot, cursor);
-}
-
-/* ... drawn from an effects list when `owner` is given and every staged cell has its corners in the world. */
+/* The staged cells as one item and one marker, drawn from an effects list (none staged: 0). */
 int pc_prim_commit_owned(const void* owner, unsigned* ot, unsigned** cursor)
 {
-    int n = prim_staged;
-    prim_staged = 0;
+    int n = prim_staged, lost = prim_stage_lost;
+    prim_staged = 0, prim_stage_lost = 0;
     if (!n)
         return 0;
     if (prim_now.batches >= PRIM_RECORDS || prim_now.cells + n > PRIM_CELLS) {
@@ -343,71 +342,35 @@ int pc_prim_commit_owned(const void* owner, unsigned* ot, unsigned** cursor)
     if (!it)
         return 0;
     prim_batch* b = &prim_now.batch[prim_now.batches];
-    b->first = prim_now.cells, b->count = n;
+    b->first = prim_now.cells, b->count = n, b->native = 0;
     for (int k = 0; k < n; k++) {
-        const pc_item* s = &prim_stage[k];
         prim_cell* c = &prim_now.cell[prim_now.cells + k];
         memset(c, 0, sizeof *c);
-        for (int i = 0; i < 4; i++)
-            c->x[i] = s->x[i], c->y[i] = s->y[i], c->u[i] = s->u[i], c->v[i] = s->v[i], memcpy(c->rgb[i], s->rgb[i], 3);
-        c->kind = s->kind, c->verts = s->verts, c->flags = s->flags, c->mode = s->mode, c->clut = s->clut, c->depth = s->depth;
-        if (owner && (c->kind == PC_ITEM_POLY || c->kind == PC_ITEM_LINE)) {
-            if (prim_stage_source[k])
-                prim_remember(owner, prim_stage_source[k], prim_stage_index[k] * 4u + 1u,
-                    s, b->first + k, 1, prim_stage_birth[k]);
-            else if (prim_stage_points[k][0] && prim_stage_points[k][1])
-                prim_remember(owner, prim_stage_points[k][0], (uintptr_t)prim_stage_points[k][1], s, b->first + k, 0, 0);
-        }
+        c->depth = prim_stage_depth[k], c->verts = prim_stage[k].verts;
     }
     prim_now.cells += n;
-    b->native = 0;
-    if (owner && &pc_effect_batch_native) {
-        int whole = 1;
-        for (int k = 0; k < n && whole; k++)
-            whole = prim_stage_corners[k] == (1 << prim_stage[k].verts) - 1 && prim_stage[k].mode != PC_ITEM_INHERIT
-                && ((prim_stage[k].kind == PC_ITEM_POLY && (prim_stage[k].verts == 3 || prim_stage[k].verts == 4)) || (prim_stage[k].kind == PC_ITEM_LINE && prim_stage_ribbon[k] == 3));
-        if (whole) {
-            static pc_native_cell cells[PRIM_CELLS];
-            static long long keys[PRIM_CELLS];
-            static int order[PRIM_CELLS];
+    if (owner && !lost && &pc_effect_batch_native) {
+        static long long keys[PRIM_CELLS];
+        static int order[PRIM_CELLS];
+        for (int k = 0; k < n; k++)
+            keys[k] = (long long)prim_stage_depth[k] * 8192 + k; /* (the order the table draws them in: the farthest slot first, within a slot the later cell first) */
+        qsort(keys, (size_t)n, sizeof keys[0], prim_key_desc);
+        for (int k = 0; k < n; k++)
+            order[k] = (int)(keys[k] & 8191);
+        unsigned list;
+        int first;
+        if (pc_effect_batch_native(owner, prim_stage, n, order, &list, &first)) {
+            b->native = 1, b->native_list = list, b->native_first = first, prim_native_now++, prim_batches_native_now++;
             for (int k = 0; k < n; k++) {
-                const pc_item* s = &prim_stage[k];
-                pc_native_cell* c = &cells[k];
-                memcpy(c->world, prim_stage_world[k], sizeof c->world);
-                if (s->verts == 3)
-                    memcpy(c->world[3], c->world[2], sizeof c->world[3]);
-                memcpy(c->offset, prim_stage_offset[k], sizeof c->offset);
-                c->ribbon = prim_stage_ribbon[k] != 0;
-                memcpy(c->u, s->u, 4), memcpy(c->v, s->v, 4), memcpy(c->rgb, s->rgb, sizeof c->rgb);
-                c->verts = s->verts, c->flags = s->flags, c->mode = s->mode, c->clut = s->clut;
-                if (s->kind == PC_ITEM_LINE) {
-                    /* a line is a quad one pixel wide: both points twice, each side half a pixel from the line the game drew on the screen */
-                    float dx = (float)(s->x[1] - s->x[0]), dy = (float)(s->y[1] - s->y[0]), length = sqrtf(dx * dx + dy * dy);
-                    short px = length > 0 ? (short)lroundf(-dy / length * 8) : 0, py = length > 0 ? (short)lroundf(dx / length * 8) : 0;
-                    memcpy(c->world[2], c->world[0], sizeof c->world[2]), memcpy(c->world[3], c->world[1], sizeof c->world[3]);
-                    c->offset[2][0] = c->offset[0][0] - px, c->offset[2][1] = c->offset[0][1] - py;
-                    c->offset[3][0] = c->offset[1][0] - px, c->offset[3][1] = c->offset[1][1] - py;
-                    c->offset[0][0] += px, c->offset[0][1] += py, c->offset[1][0] += px, c->offset[1][1] += py;
-                    memset(c->u, 0, sizeof c->u), memset(c->v, 0, sizeof c->v);
-                    for (int v = 1; v < 4; v++)
-                        memcpy(c->rgb[v], s->rgb[0], 3);
-                    memcpy(c->rgb[0], s->rgb[0], 3);
-                    c->verts = 4;
-                }
-                keys[k] = (long long)s->depth * 8192 + k; /* (the order the table draws them in: the farthest slot first, within a slot the later cell first) */
-            }
-            qsort(keys, (size_t)n, sizeof keys[0], prim_key_desc);
-            for (int k = 0; k < n; k++)
-                order[k] = (int)(keys[k] & 8191);
-            unsigned list;
-            int first;
-            if (pc_effect_batch_native(owner, cells, n, order, &list, &first)) {
-                b->native = 1, b->native_list = list, b->native_first = first, prim_native_now++, prim_batches_native_now++;
-                for (int k = 0; k < n; k++)
-                    prim_ribbons_now += prim_stage_ribbon[k] != 0;
-                for (int k = 0; k < n; k++)
-                    prim_now.cell[b->first + order[k]].rank = (unsigned short)k;
-                prim_note_drawn_batch(b);
+                const pc_native_cell* c = &prim_stage[k];
+                prim_now.cell[b->first + order[k]].rank = (unsigned short)k;
+                prim_ribbons_now += c->ribbon;
+                for (int v = 0; v < c->verts; v++) /* (the colours drawn, after the look: RPC prims) */
+                    for (int a = 0; a < 3; a++) {
+                        float shade = (float)c->rgb[v][a] * pc_effect_brightness;
+                        prim_drawn_rgb += (unsigned)(shade < 0.0f ? 0.0f : shade > 255.0f ? 255.0f : shade);
+                    }
+                prim_drawn_cells += c->verts;
             }
         }
     }
@@ -520,14 +483,6 @@ static void prim_build_native(const prim_patch_rec* p, int cell, int count, pc_i
     out->native_list = p->native_list, out->native_first = p->native_first + p->rank[cell], out->native_count = count;
 }
 
-static void prim_build_cell(const prim_cell* c, pc_item* out)
-{
-    memset(out, 0, sizeof *out);
-    out->kind = c->kind, out->verts = c->verts, out->flags = c->flags, out->mode = c->mode, out->clut = c->clut, out->depth = c->depth;
-    for (int i = 0; i < 4; i++)
-        out->x[i] = c->x[i], out->y[i] = c->y[i], out->u[i] = c->u[i], out->v[i] = c->v[i], memcpy(out->rgb[i], c->rgb[i], 3);
-}
-
 /* The effects' look (effect_brightness): the colours scaled, 1 leaving them as built. */
 static void prim_look(pc_item* out)
 {
@@ -541,7 +496,6 @@ static void prim_look(pc_item* out)
 }
 
 /* The colours a native patch's drawn cells carry, as the RPC prims counts them (the cells the walk reaches; the look is applied when the polygons are made). */
-static unsigned long long prim_drawn_rgb, prim_drawn_cells;
 static void prim_note_drawn(const prim_patch_rec* r, int cells)
 {
     pc_item built;
@@ -550,18 +504,6 @@ static void prim_note_drawn(const prim_patch_rec* r, int cells)
         if (!prim_patch_depth(r, k, &depth))
             continue;
         prim_build_patch(r, k, depth, &built);
-        prim_look(&built);
-        for (int i = 0; i < built.verts; i++)
-            prim_drawn_rgb += (unsigned)built.rgb[i][0] + built.rgb[i][1] + built.rgb[i][2];
-        prim_drawn_cells += built.verts;
-    }
-}
-
-static void prim_note_drawn_batch(const prim_batch* b)
-{
-    pc_item built;
-    for (int k = 0; k < b->count; k++) {
-        prim_build_cell(&prim_now.cell[b->first + k], &built);
         prim_look(&built);
         for (int i = 0; i < built.verts; i++)
             prim_drawn_rgb += (unsigned)built.rgb[i][0] + built.rgb[i][1] + built.rgb[i][2];
@@ -583,7 +525,7 @@ static void prim_draw_cell(const pc_item* host, const pc_item* built, int cell, 
     prim_drawn_cells += one.verts;
     if (host->flags & PC_ITEM_ANCHORED) /* (the scene anchor the frame's widescreen pass gave the item: the cells it made carry it) */
         one.flags |= PC_ITEM_ANCHORED, one.anchor = host->anchor, one.anchor_span = host->anchor_span;
-    int first = host->verts == PRIM_POLYS ? prim_now.batch[host->native_first].first : prim_patch_first[host->native_first];
+    int first = host->verts == PRIM_PATCH ? prim_patch_first[host->native_first] : -1;
     if (first >= 0 && first + cell < PRIM_SCREEN_CELLS && prim_screen_moves[first + cell])
         pc_frame_screen_effect = prim_screen_delta[first + cell];
     draw_one(&one, prim_words, mode, window, -1, 0);
@@ -604,13 +546,12 @@ static int prim_cell_item(const pc_item* host, int cell, int* depth, pc_item* ou
         return 1;
     }
     const prim_batch* b = &prim_now.batch[host->native_first];
-    prim_build_cell(&prim_now.cell[b->first + cell], out);
-    *depth = out->depth;
-    if (b->native) { /* (the cell's entry of its list) */
-        memset(out, 0, sizeof *out);
-        out->kind = PC_ITEM_NATIVE, out->mode = PC_ITEM_INHERIT, out->verts = 1;
-        out->native_list = b->native_list, out->native_first = b->native_first + prim_now.cell[b->first + cell].rank, out->native_count = 1;
-    }
+    if (!b->native) /* (a batch the renderer could not put in the world) */
+        return 0;
+    *depth = prim_now.cell[b->first + cell].depth;
+    memset(out, 0, sizeof *out); /* (the cell's entry of its list) */
+    out->kind = PC_ITEM_NATIVE, out->mode = PC_ITEM_INHERIT, out->verts = 1;
+    out->native_list = b->native_list, out->native_first = b->native_first + prim_now.cell[b->first + cell].rank, out->native_count = 1;
     return 1;
 }
 
@@ -652,15 +593,7 @@ static int prim_wants_page(const pc_item* host, int cell, unsigned current, int 
 {
     if (host->verts == PRIM_PATCH)
         return !prim_now.patch[host->native_first].native && wanted(prim_now.patch[host->native_first].tpage & 0x7ff);
-    const prim_batch* b = &prim_now.batch[host->native_first];
-    if (b->native)
-        return 0;
-    for (int k = cell >= 0 ? cell : 0; k < (cell >= 0 ? cell + 1 : b->count); k++) {
-        const prim_cell* c = &prim_now.cell[b->first + k];
-        if (c->kind == PC_ITEM_POLY && (c->flags & PC_ITEM_TEXTURED) && wanted(c->mode == PC_ITEM_INHERIT ? current : c->mode & 0x7ff))
-            return 1;
-    }
-    return 0;
+    return 0; /* (a batch's cells are its list's) */
 }
 
 /* The triangles (and polygons) the cells of an item that are drawn make (the census). */
@@ -675,10 +608,9 @@ static unsigned prim_triangles(const pc_item* it, unsigned* polygons)
         return n;
     }
     const prim_batch* b = &prim_now.batch[it->native_first];
-    for (int k = 0; k < b->count; k++) {
+    for (int k = 0; b->native && k < b->count; k++) {
         const prim_cell* c = &prim_now.cell[b->first + k];
-        if (c->kind == PC_ITEM_POLY)
-            n += c->verts == 4 ? 2u : 1u, ++*polygons;
+        n += c->verts == 4 ? 2u : 1u, ++*polygons;
     }
     return n;
 }

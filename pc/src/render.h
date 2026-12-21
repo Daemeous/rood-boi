@@ -41,9 +41,11 @@ enum {
     /* Smooth shading: `vnormal` holds a normal for each vertex (model space), interpolated across the polygon; without the flag the polygon has the one normal. A
      * polygon marked for render_polygons_smooth before the call has them made by it. */
     RENDER_POLY_SMOOTH = 16,
-    /* A ribbon's quad (effect trails and lines): each vertex is a bone point in the world (position, bone) and `offset` its screen offset in sixteenths of a pixel
-     * from the point's own projection (the pixels the game gave it, a line's half pixel): the vertex is drawn there, at the point's depth, so the ribbon faces the camera and keeps
-     * its width in pixels (as RENDER_POLY_SPRITE does for one centre and the depth it was measured at). */
+    /* A ribbon's quad (effect trails, the particles' ribbons, lines): vertices 0 and 1 are the segment's two samples, 2 and 3 the samples before and after
+     * it (bone points in the world). `vnormal[v]` holds sample v's jitter (x, y: pixels of the game's screen from its projection) and, for 0 and 1, the pixels
+     * each side of it (z); vnormal[2].z the PC_RIBBON_* join bits (draw_items.h). The quad's corners 0 and 2 are the first sample's projection, moved by the
+     * jitter, plus and minus its width across the ribbon's direction on the screen there (the segment's, or with a neighbour sample the join of the two
+     * segments' angles), 1 and 3 the second's, each at its sample's depth: the ribbon faces whichever camera looks and keeps its width in pixels. */
     RENDER_POLY_RIBBON = 32,
 };
 #define RENDER_MAX_BONES 64

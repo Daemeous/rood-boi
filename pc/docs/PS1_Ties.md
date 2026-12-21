@@ -525,7 +525,10 @@ control points. Now: the sky, the weather's four kinds (sparkles, rain, snow, st
 effect plug-ins' rings, surfaces, trails, meshes and lines are world-space items of an effects list, and the rings and
 rotating surfaces are kept as state so they turn along their arcs between game frames (2026-12-11). The grids
 (`grids.h`) are kept as state too: their columns, rows, wave amplitudes and phases, which the renderer evaluates at the
-display's instant (`render_wave`), so a wave keeps its height between game frames (2026-12-14).
+display's instant (`render_wave`), so a wave keeps its height between game frames (2026-12-14). The trails, particle ribbons,
+lines and meshes hand the renderer their samples in the world, widths in pixels, colours and texels; the renderer builds
+each ribbon's edges from the samples' projections at whichever camera looks, with the game's angle and join rules, so a
+ribbon faces a free camera and keeps its width (2026-12-20).
 
 **Player feels.** Effects and weather move with a free camera and at the display's rate; the sky dome is still projected
 through the game's view rotation, so it does not turn with a free camera.

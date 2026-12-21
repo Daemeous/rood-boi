@@ -279,12 +279,8 @@ static mesh_vertex* mesh_vertices(const render_polygon* polygons, int count, con
             mesh_vertex* v = &vertices[i * 4 + k];
             memcpy(v->position, p->position[sprite ? 0 : s], sizeof v->position);
             memcpy(v->normal, (p->flags & RENDER_POLY_SMOOTH) && !sprite ? p->vnormal[s] : n, sizeof n);
-            if (ribbon) {
-                /* The vertex's screen offset (sixteenths of a pixel), in place of the normal; no depth to scale from. */
-                v->normal[0] = p->offset[s][0] / 16.0f;
-                v->normal[1] = p->offset[s][1] / 16.0f;
-                v->normal[2] = 0;
-            }
+            if (ribbon) /* the sample's jitter, width and the joins, in place of the normal */
+                memcpy(v->normal, p->vnormal[s], sizeof v->normal);
             if (sprite) {
                 /* The vertex's screen offset and the depth it was measured
                  * at, in place of the normal (sprites face the camera). */
@@ -1833,18 +1829,90 @@ static int sprite_corners(const draw_list* list, const render_polygon* poly, con
     return 1;
 }
 
-/* A ribbon's corners in world space: each at its own point's depth, the game's pixels from its projection. */
+#define RIBBON_PI 3.14159265358979323846
+/* (the geometry stage's snap: whole units and pixels when vertex snapping is on) */
+static double snapped(double x)
+{
+    return pc_vertex_snap ? floor(x) : x;
+}
+/* A ribbon's edge angle at a segment on the screen (x in the game's pixels: `k` the widescreen narrowing): the game's, the segment's atan2 less a quarter
+ * turn (no segment: atan2's 0). The difference is taken to 1/256 of a pixel, so samples the game drew on one row or column, or one pixel, keep their exact
+ * angle at its camera (the same row going left: a half turn, as the game's). */
+static double ribbon_angle(const double a[2], const double b[2], double k)
+{
+    double dx = round((b[0] - a[0]) / k * 256.0) / 256.0, dy = round((b[1] - a[1]) * 256.0) / 256.0;
+    /* (on one row the game's angle is a half turn when going left, whatever the sign of a zero: a difference that rounds to 0 from below is -0) */
+    return (dy == 0 ? (dx < 0 ? RIBBON_PI : 0.0) : atan2(dy, dx)) - RIBBON_PI / 2;
+}
+/* The edge angle where two segments meet (PC_RIBBON_SHORTER: the mean the shorter way round; PC_RIBBON_MEAN: the plain mean). */
+static double ribbon_join(double first, double second, unsigned bits)
+{
+    double mean = (first + second) / 2, turn = second - first;
+    if ((bits & 1u) && fabs(turn) >= RIBBON_PI * 2047.5 / 2048.0) /* (the game's: a turn of 2048 4096ths or more, either way) */
+        mean += RIBBON_PI;
+    return mean;
+}
+/* A ribbon quad's edge offsets (screen pixels) at its two samples, from the four samples' screen positions (`on`: in front of the camera), the widths and
+ * the join bits (render.h RENDER_POLY_RIBBON; native.geom ribbon_main is the same). */
+/* PC_RIBBON_WHOLE: the join in the game's fixed point, angles in 4096ths of a turn: the mean rounded toward zero, the shorter way a half turn more
+ * when the turn is 2048 or more either way. */
+static double ribbon_join_whole(double first, double second, unsigned bits)
+{
+    double a = round(first * 2048.0 / RIBBON_PI), b = round(second * 2048.0 / RIBBON_PI), mean = trunc((a + b) / 2);
+    if ((bits & 1u) && fabs(b - a) >= 2048)
+        mean += 2048;
+    return mean * RIBBON_PI / 2048.0;
+}
+static void ribbon_edges(const double screen[4][2], const int on[4], const float width[2], unsigned bits, double k, double edge[2][2])
+{
+    double (*join)(double, double, unsigned) = (bits & 16u) ? ribbon_join_whole : ribbon_join;
+    double segment = ribbon_angle(screen[0], screen[1], k), at[2] = { segment, segment };
+    if ((bits & 3u) && (bits & 4u) && on[2])
+        at[0] = join(ribbon_angle(screen[2], screen[0], k), segment, bits);
+    if ((bits & 3u) && (bits & 8u) && on[3])
+        at[1] = join(segment, ribbon_angle(screen[1], screen[3], k), bits);
+    for (int i = 0; i < 2; i++) {
+        double x = cos(at[i]) * width[i], y = sin(at[i]) * width[i];
+        if (bits & 16u) { /* (as the game's fixed point: the angle in 4096ths, its sine and cosine to 1/4096 (the game's table), the products rounded down) */
+            double units = round(at[i] * 2048.0 / RIBBON_PI) * RIBBON_PI / 2048.0;
+            x = floor(round(cos(units) * 4096.0) * width[i] / 4096.0), y = floor(round(sin(units) * 4096.0) * width[i] / 4096.0);
+        }
+        edge[i][0] = x * k, edge[i][1] = y;
+    }
+}
+/* A ribbon's corners in world space: each sample's projection (whole units and pixels, as the geometry stage snaps them) moved by its jitter, plus and
+ * minus its edge, at the sample's depth. */
 static int ribbon_corners(const draw_list* list, const render_polygon* poly, const render_transform* palette, int bones, float world[4][3])
 {
     const render_camera* cam = &list->camera;
-    double inv[3][3];
-    if (!render_camera_inverse(cam, inv))
+    double inv[3][3], view[4][3], screen[4][2], edge[2][2];
+    int on[4];
+    if (cam->h <= 0 || !render_camera_inverse(cam, inv))
         return 0;
+    const double hx = viewport_focal_x(cam, cam->h), k = hx / cam->h;
     for (int v = 0; v < 4; v++) {
         float c[3];
         posed_point(&palette[poly->bone[v] < bones ? poly->bone[v] : 0], poly->position[v], c);
-        if (!screen_offset_corner(cam, inv, c, poly->offset[v][0] / 16.0f, poly->offset[v][1] / 16.0f, 1.0f, world[v]))
-            return 0;
+        for (int a = 0; a < 3; a++)
+            view[v][a] = snapped(cam->rotation[a][0] * c[0] + cam->rotation[a][1] * c[1] + cam->rotation[a][2] * c[2] + cam->translation[a]);
+        on[v] = view[v][2] >= 1.0;
+        if (on[v])
+            screen[v][0] = snapped(hx * view[v][0] / view[v][2]) + poly->vnormal[v][0] * k, screen[v][1] = snapped(cam->h * view[v][1] / view[v][2]) + poly->vnormal[v][1];
+    }
+    if (!on[0] || !on[1])
+        return 0;
+    const float width[2] = { poly->vnormal[0][2], poly->vnormal[1][2] };
+    ribbon_edges(screen, on, width, (unsigned)poly->vnormal[2][2], k, edge);
+    for (int v = 0; v < 4; v++) {
+        int at = v & 1;
+        double sign = v < 2 ? 1.0 : -1.0, z = view[at][2];
+        double q[3] = { (screen[at][0] + sign * edge[at][0]) * z / hx, (screen[at][1] + sign * edge[at][1]) * z / cam->h, z };
+        for (int a = 0; a < 3; a++) {
+            double sum = 0;
+            for (int b = 0; b < 3; b++)
+                sum += inv[a][b] * (q[b] - cam->translation[b]);
+            world[v][a] = (float)sum;
+        }
     }
     return 1;
 }

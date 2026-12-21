@@ -18,9 +18,9 @@ One battle (the room of charge_skip_soak.py), Ashley casting a spell whose plugi
 Spells 100, 114 and 97 (--spell) draw in an actor's bone space (the 0x20000 flag): the same checks hold for them, since the points are taken to the world
 through the actor's matrix of the tick and blended between ticks as the actor's own pose is.
 
-Spells 45, 78 and 98 (effect 45) draw ribbons (particleRender) whose width and curve samples are random each tick: the renderer gets each ribbon corner as a
-point (the unjittered spline point, blended between ticks) and the pixels the game put it from that point (the tick's jitter, held), and draws it there
-at whichever camera looks (RPC prims `ribbons`).
+Spells 45, 78 and 98 (effect 45) draw ribbons (particleRender) whose width and curve samples are random each tick: the renderer gets each sample as a
+point (the unjittered spline point, blended between ticks), the pixels the game drew it from that point (the tick's jitter, held) and its width, and builds
+the ribbon's edges at whichever camera looks (RPC prims `ribbons`).
 
 A ring's patch (spell 126's, most of the plugins') is kept as the ring's state, not as points: its centre, the rows' radius and height and the
 columns' angles. An in-between image draws it at the fractional tick: its bones' rotations (the column's turn) are slerped and their scales (the
@@ -345,8 +345,8 @@ def main():
                 prims = g.call("prims")
             check(prims["batches_native"] > 0, f"the trails are world-space polygons too ({prims['batches_native']} native batches of {prims['batches']})")
         if args.spell in PARTICLES:
-            # the ribbons' corners are points the renderer blends between ticks and pixel offsets it keeps (RENDER_POLY_RIBBON): the tick's random jitter
-            # is in the offsets, so it changes at ticks only, and the ribbon faces whichever camera looks
+            # a ribbon is its samples in the world, which the renderer blends between ticks, and widths in pixels (RENDER_POLY_RIBBON): the tick's random
+            # jitter is held in pixels, so it changes at ticks only, and the renderer builds the edges facing whichever camera looks
             for _ in range(FRAMES * 2):
                 g.run(2)
                 prims = g.call("prims")

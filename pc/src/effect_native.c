@@ -34,6 +34,7 @@
 #include "hw_registry.h"
 #include "psx_types.h"
 #include "render.h"
+#include "render_state.h"
 #include "photo_actor_pose.h"
 #include "view.h"
 #include <math.h>
@@ -262,6 +263,14 @@ struct pc_platform_shadow_record {
 } pc_platform_shadow_records[PLATFORM_RECORDS];
 static uint32_t platform_list, platform_serial;
 
+/* A list this file began in the frame `serial` is still the frame's: the same finished-frame count (renderer history, not saved) and an id the
+ * list counter (pc_render_next_id, saved state) has handed out since. A rewind or a restored state moves the counter back before it: the id is
+ * then one the restored frame has yet to hand out, perhaps to another list, and a new list is begun. */
+static int frame_list_current(uint32_t list, uint32_t serial)
+{
+    return list && serial == render_frame_serial() && ((pc_render_next_id - list - 1) & 0xffffffu) < 0x800000u;
+}
+
 /* One platform's square, `index` its section 12 entry, centred at `centre`
  * (world), linked at `ot_entry` (its bucket) as the game links its packets:
  * a translucent marker written at `packet`; returns the word after it (the
@@ -271,7 +280,7 @@ unsigned* pc_platform_shadow_native(int index, const int centre[3], int shade, u
     if (!pc_hw_active || shade < 0 || shade > 255)
         return packet;
     uint32_t serial = render_frame_serial();
-    if (platform_serial != serial || !platform_list) {
+    if (!frame_list_current(platform_list, platform_serial)) {
         /* The first square of this frame: an effects list for them all. */
         platform_serial = serial;
         platform_list = 0;
@@ -332,7 +341,7 @@ void pc_platform_shadows_end(const void* start, const void* end)
 {
     if (pc_hw_effect_packets) {
         const void *lo, *hi;
-        uint32_t list = platform_serial == render_frame_serial() ? platform_list : 0;
+        uint32_t list = frame_list_current(platform_list, platform_serial) ? platform_list : 0;
         pc_hw_effect_packets(start, end, list);
         if (pc_frame_marker_span(start, end, &lo, &hi)) /* (the squares are draw items: their lowered packets) */
             pc_hw_effect_packets(lo, hi, list);
@@ -750,7 +759,7 @@ static int patch_frame(uint32_t* serial_out)
     patch_camera_serial = serial;
     if (!patch_camera_ok)
         return 0;
-    if (patch_list_serial != serial) {
+    if (!frame_list_current(patch_list, patch_list_serial) && (patch_list_serial != serial || patch_list)) {
         patch_list_serial = serial;
         patch_list = 0;
         if (pc_native_camera(&camera)) {
@@ -969,26 +978,8 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
 
 /* ---- batches: ribbons and meshes of polygons the game staged, as world-space polygons ---- */
 
-/* A corner of a staged polygon: the screen position (sx, sy) the game gave it, at the depth of `point` (in the space `view` takes to the camera): the
- * point the game's camera draws there (the renderer's own projection, inverted), so the picture at the game's camera is the game's, to the pixel. */
-int pc_effect_corner_world(const void* view_in, const short* point, int sx, int sy, float out[3])
-{
-    const vs_gte_view* view = view_in;
-    uint32_t serial;
-    if (!pc_hw_active || !patch_frame(&serial))
-        return 0;
-    double z = (view->rot[2][0] * (double)point[0] + view->rot[2][1] * (double)point[1] + view->rot[2][2] * (double)point[2]) / 4096.0 + view->t[2];
-    double h = patch_cam.h, hx = h * pc_view_k(patch_cam.view_n);
-    if (z < 1.0 || h < 1.0)
-        return 0;
-    double in[3] = { (sx - (double)patch_cam.ofx) * z / hx, (sy - (double)patch_cam.ofy) * z / h, z };
-    pc_native_world_point(in, out);
-    return 1;
-}
-
-/* A ribbon's corner (RENDER_POLY_RIBBON): the point (in the space `view` takes to the camera) in the world, and the pixels, in sixteenths, from where the
- * frame's camera projects it to the screen position (sx, sy) the game gave the corner. */
-int pc_effect_ribbon_corner(const void* view_in, const short* point, int sx, int sy, float world[3], short offset[2])
+/* A point of a staged polygon (a short vector in the space `view` takes to the camera) in the world: the GTE's own arithmetic, in floats. */
+int pc_effect_point_world(const void* view_in, const short* point, float out[3])
 {
     const vs_gte_view* view = view_in;
     uint32_t serial;
@@ -997,16 +988,48 @@ int pc_effect_ribbon_corner(const void* view_in, const short* point, int sx, int
     double in[3];
     for (int r = 0; r < 3; r++)
         in[r] = (view->rot[r][0] * (double)point[0] + view->rot[r][1] * (double)point[1] + view->rot[r][2] * (double)point[2]) / 4096.0 + view->t[r];
-    pc_native_world_point(in, world);
+    pc_native_world_point(in, out);
+    return 1;
+}
+
+/* Where the frame's camera draws a world point, as the native geometry stage does with vertex snapping (whole units of the view, whole pixels). */
+static int patch_screen(const float world[3], double out[2], double* depth)
+{
     double c[3], h = patch_cam.h, hx = h * pc_view_k(patch_cam.view_n);
-    for (int a = 0; a < 3; a++)
-        c[a] = patch_cam.rotation[a][0] * (double)world[0] + patch_cam.rotation[a][1] * (double)world[1] + patch_cam.rotation[a][2] * (double)world[2] + patch_cam.translation[a];
+    for (int a = 0; a < 3; a++) {
+        c[a] = patch_cam.rotation[a][0] * (double)world[0] + patch_cam.rotation[a][1] * (double)world[1] + patch_cam.rotation[a][2] * (double)world[2]
+             + patch_cam.translation[a];
+        if (pc_vertex_snap)
+            c[a] = floor(c[a]);
+    }
     if (c[2] < 1.0 || h < 1.0)
         return 0;
-    double dx = (sx - (patch_cam.ofx + hx * c[0] / c[2])) * 16.0, dy = (sy - (patch_cam.ofy + h * c[1] / c[2])) * 16.0;
-    if (dx < -32000 || dx > 32000 || dy < -32000 || dy > 32000)
+    *depth = c[2];
+    out[0] = patch_cam.ofx + hx * c[0] / c[2], out[1] = patch_cam.ofy + h * c[1] / c[2];
+    if (pc_vertex_snap)
+        out[0] = floor(out[0]), out[1] = floor(out[1]);
+    return 1;
+}
+
+/* A ribbon's sample (RENDER_POLY_RIBBON): its point in the world, and where the game frame drew it (`sxy`, the GTE's screen word) as pixels of the game's
+ * screen from the point's projection at the frame's camera (x in the game's pixels: the widescreen narrowing divided out), which the ribbon holds until the
+ * next game frame: the tick's random jitter along a curve, and the GTE's own rounding, so at the game's camera the sample is where the game drew it.
+ * Where the GTE could not say where the point is, the sample is its true projection: an axis it clamped to its screen range (-1024 to 1023, a point far
+ * off the screen) has no jitter, and nor has a point nearer than half the projection distance (the GTE's divide saturates there and draws it short). */
+int pc_effect_ribbon_sample(const void* view, const short* point, int sxy, float world[3], float jitter[2])
+{
+    jitter[0] = jitter[1] = 0;
+    if (!pc_effect_point_world(view, point, world))
         return 0;
-    offset[0] = (short)lround(dx), offset[1] = (short)lround(dy);
+    double at[2], depth;
+    const short sx = (short)sxy, sy = (short)(sxy >> 16);
+    if (patch_screen(world, at, &depth) && depth * 2 > patch_cam.h) {
+        double k = pc_view_k(patch_cam.view_n);
+        if (sx > -1024 && sx < 1023)
+            jitter[0] = (float)((sx - at[0]) / (k > 0 ? k : 1.0));
+        if (sy > -1024 && sy < 1023)
+            jitter[1] = (float)(sy - at[1]);
+    }
     return 1;
 }
 
@@ -1094,13 +1117,14 @@ int pc_effect_batch_native(const void* owner, const pc_native_cell* cells, int c
             render_polygon* q = &polygons[k];
             int textured = (c->flags & PC_ITEM_TEXTURED) != 0, shaded = (c->flags & PC_ITEM_SHADED) != 0, quad = c->verts == 4;
             for (int v = 0; v < 4; v++) {
-                int b = k * 4 + v, src = v < c->verts ? v : c->verts - 1;
+                int b = k * 4 + v, src = c->ribbon || v < c->verts ? v : c->verts - 1;
                 now[b].rotation[0][0] = now[b].rotation[1][1] = now[b].rotation[2][2] = 1;
                 was[b] = now[b];
                 memcpy(now[b].translation, c->world[src], sizeof now[b].translation);
                 memcpy(was[b].translation, has_was ? batch_keys[key].was[(c0 + k) * 4 + v] : c->world[src], sizeof was[b].translation);
                 q->bone[v] = (uint8_t)b;
-                q->offset[v][0] = c->offset[src][0], q->offset[v][1] = c->offset[src][1];
+                if (c->ribbon) /* (a sample's jitter and, at the segment's two, its width; the joins at the third) */
+                    q->vnormal[v][0] = c->jitter[v][0], q->vnormal[v][1] = c->jitter[v][1], q->vnormal[v][2] = v < 2 ? c->width[v] : v == 2 ? (float)c->join : 0.0f;
                 q->uv[v][0] = c->u[src], q->uv[v][1] = c->v[src];
                 for (int a = 0; a < 3; a++) {
                     float shade = (float)c->rgb[shaded ? src : 0][a] * pc_effect_brightness;

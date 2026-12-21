@@ -183,21 +183,58 @@ void sprite_main() {
     triangle(0, 1, 2);
     triangle(1, 3, 2);
 }
-// A ribbon's quad (RENDER_POLY_RIBBON): every vertex its own point, projected as the GTE projects it, moved on the screen by the pixels the game gave it
-// (the width of the ribbon, constant in pixels), at the point's own depth: the quad faces the camera whichever way the camera looks.
-void ribbon_main() {
-    float zmin = 1e30, r = 0.0;
-    for (int i = 0; i < 4; i++) {
-        vec3 c = u.vertex_snap != 0 ? floor(g_pos[i]) : g_pos[i];
-        if (c.z < 1.0) return;
-        vec2 sc = u.vertex_snap != 0 ? floor(screen(c)) : screen(c);
-        vec2 d = g_normal[i].xy;
-        r = max(r, length(d));
-        zmin = min(zmin, c.z);
-        d.x *= u.projection.x / u.projection.y;
-        vec2 q = sc + d;
-        p[i] = vec3((q.x - u.offset.x) * c.z / u.projection.x, (q.y - u.offset.y) * c.z / u.projection.y, c.z);
+// A ribbon's quad (RENDER_POLY_RIBBON: effect trails, the particles' ribbons, lines; render.c ribbon_corners is the same on the CPU): vertices 0 and 1
+// are the segment's two samples, 2 and 3 the samples before and after it. A sample's centre is its point projected as the GTE projects it, moved by
+// the game frame's jitter (g_normal.xy, pixels of the game's screen); the quad's edge at sample 0 or 1 is g_normal.z pixels each side of the centre,
+// across the ribbon's direction on the screen there: the game's angle (the segment's atan2 less a quarter turn), or where a neighbour sample joins
+// (g_normal[2].z, draw_items.h PC_RIBBON_*: bit 2 before, bit 3 after) the mean of the two segments' angles, the shorter way round (bit 0) or plain
+// (bit 1); bit 4: the offsets in whole pixels, rounded down. Corners 0 and 2 are the first sample's plus and minus edge, 1 and 3 the second's, each at
+// its sample's depth: the ribbon faces the camera whichever way it looks, keeps its width in pixels and bends with its samples between game frames.
+const float RIBBON_PI = 3.14159265358979;
+float ribbon_angle(vec2 a, vec2 b, float k) {
+    vec2 d = round(vec2((b.x - a.x) / k, b.y - a.y) * 256.0) / 256.0; // (to 1/256 of the game's pixel: the same row, column or pixel keeps its exact angle)
+    return (d.y == 0.0 ? (d.x < 0.0 ? RIBBON_PI : 0.0) : atan(d.y, d.x)) - RIBBON_PI * 0.5; // (one row going left: a half turn, as the game's, whatever the sign of the zero)
+}
+float ribbon_join(float first, float second, uint bits) {
+    if ((bits & 16u) != 0u) { // (whole: the game's fixed point, 4096ths of a turn, the mean rounded toward zero)
+        float a = round(first * 2048.0 / RIBBON_PI), b = round(second * 2048.0 / RIBBON_PI), m = trunc((a + b) * 0.5);
+        if ((bits & 1u) != 0u && abs(b - a) >= 2048.0) m += 2048.0;
+        return m * RIBBON_PI / 2048.0;
     }
+    float mean = (first + second) * 0.5, turn = second - first;
+    if ((bits & 1u) != 0u && abs(turn) >= RIBBON_PI * 2047.5 / 2048.0) mean += RIBBON_PI; // (the game's: a turn of 2048 4096ths or more, either way)
+    return mean;
+}
+vec2 ribbon_offset(float at, float width, uint bits) {
+    if ((bits & 16u) == 0u) return vec2(cos(at), sin(at)) * width;
+    float units = round(at * 2048.0 / RIBBON_PI) * RIBBON_PI / 2048.0; // (the game's fixed point: 4096ths of a turn, its table's 1/4096 sine and cosine, rounded down)
+    return floor(round(vec2(cos(units), sin(units)) * 4096.0) * width / 4096.0);
+}
+void ribbon_main() {
+    float k = u.projection.x / u.projection.y;
+    uint bits = uint(g_normal[2].z);
+    vec3 c[4];
+    vec2 sc[4];
+    bool on[4];
+    for (int i = 0; i < 4; i++) {
+        c[i] = u.vertex_snap != 0 ? floor(g_pos[i]) : g_pos[i];
+        on[i] = c[i].z >= 1.0;
+        sc[i] = on[i] ? (u.vertex_snap != 0 ? floor(screen(c[i])) : screen(c[i])) + g_normal[i].xy * vec2(k, 1.0) : vec2(0.0);
+    }
+    if (!on[0] || !on[1]) return;
+    float segment = ribbon_angle(sc[0], sc[1], k);
+    float at0 = segment, at1 = segment;
+    if ((bits & 3u) != 0u && (bits & 4u) != 0u && on[2]) at0 = ribbon_join(ribbon_angle(sc[2], sc[0], k), segment, bits);
+    if ((bits & 3u) != 0u && (bits & 8u) != 0u && on[3]) at1 = ribbon_join(segment, ribbon_angle(sc[1], sc[3], k), bits);
+    vec2 e0 = ribbon_offset(at0, g_normal[0].z, bits), e1 = ribbon_offset(at1, g_normal[1].z, bits);
+    e0.x *= k;
+    e1.x *= k;
+    vec2 q[4] = vec2[4](sc[0] + e0, sc[1] + e1, sc[0] - e0, sc[1] - e1);
+    for (int i = 0; i < 4; i++) {
+        float z = c[i & 1].z;
+        p[i] = vec3((q[i].x - u.offset.x) * z / u.projection.x, (q[i].y - u.offset.y) * z / u.projection.y, z);
+    }
+    float zmin = min(c[0].z, c[1].z), r = max(length(e0), length(e1));
     z_near = min(r * zmin / u.projection.y, zmin - 1.0);
     n = vec3(0.0, 0.0, -1.0);
     triangle(0, 1, 2);

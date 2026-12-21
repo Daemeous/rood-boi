@@ -442,26 +442,16 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
 {
     vs_gte_view view;
     vs_gte_result projected;
-    pc_item sp10;
-    DVECTOR sp50[6];
-    int sp78[6];
-    int spA0[4];
+    pc_ribbon_sample samples[5];
+    int slot[4];
+    int depths[5];
     CVECTOR spC0;
-    int _[6] __attribute__((unused));
-    DVECTOR* spF0;
     int i;
-    int spF8;
-    int spFC;
-    _trail* temp_s1;
-    int temp_a1_2;
-    int temp_s0;
-    int var_s0_2;
     int j;
-    pc_item* temp_a3;
+    int last;
+    int fade;
+    _trail* temp_s1;
     pFileBlock1Data* temp_s7;
-    SVECTOR* temp;
-    DVECTOR* temp2;
-    int temp_s3;
 
     vs_battle_lerpSvector(arg0->vectorRanges[4],
         vs_battle_sampleCurve(arg0->accelerationCurve, arg3->curveSampleDistance), &arg1->accelerationMin);
@@ -499,129 +489,30 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
     temp_s7 = &vs_effects_package->block1Data[arg3->texture.textureInfo->dataIndex];
 
     for (i = 0; i < arg3->trailcount; ++i) {
-
         temp_s1 = &arg3->trails[i];
-
-        temp = temp_s1->splineSamples;
         if (temp_s1->splineSampleCount >= 2) {
-            temp_s3 = temp_s1->currentSplineSample;
-            for (j = 0; j < temp_s1->splineSampleCount; ++j) {
-                projected = vs_gte_project(&view, &temp[temp_s3]);
-                sp50[j].vx = projected.sx;
-                sp50[j].vy = projected.sy;
-                sp78[j] = projected.otz;
-                temp_s3 = (temp_s3 + 4) % 5;
+            /* The ribbon from the newest sample back: each sample's colour and texel column fade with the trail's collapse (the oldest at the curve's start),
+             * `accelerationMin.vx / 2` pixels each side; a segment is drawn at the mean of its samples' depths. The renderer makes the quads. */
+            pc_ribbon ribbon = { &view, samples, temp_s1->splineSampleCount, slot, PC_RIBBON_SHORTER | PC_RIBBON_WHOLE, VS_EFFECT_GT4, temp_s7->tpage,
+                temp_s7->clut, temp_s7->v0, (u_char)(temp_s7->v0 + temp_s7->v1) };
+            last = temp_s1->splineSampleCount - 1;
+            for (j = 0; j <= last; ++j) {
+                fade = j == last ? 0 : temp_s1->trailCollapseCounter - j;
+                projected = vs_gte_project(&view, TRAIL_SAMPLE(temp_s1, j));
+                depths[j] = projected.otz;
+                samples[j].point = &TRAIL_SAMPLE(temp_s1, j)->vx;
+                samples[j].sxy = projected.sxy;
+                samples[j].width = arg1->accelerationMin.vx / 2;
+                samples[j].u = j == last ? temp_s7->u0 : temp_s7->u0 + ((temp_s7->u1 * fade) / 4);
+                samples[j].rgb = (u_char)((spC0.r * arg3->sampledTransparencyCurve[fade]) >> 7)
+                               | (u_char)((spC0.g * arg3->sampledTransparencyCurve[fade]) >> 7) << 8
+                               | (u_char)((spC0.b * arg3->sampledTransparencyCurve[fade]) >> 7) << 16;
             }
-
-            for (j = 0; j < (temp_s1->splineSampleCount - 1); ++j) {
-                DVECTOR* p = &sp50[j];
-                spA0[j] = vs_core_mathAtan2Angle(p[1].vy - p[0].vy, p[1].vx - p[0].vx);
-                spA0[j] -= 0x400;
+            for (j = 0; j < last; ++j) {
+                int depth = (depths[j] + depths[j + 1]) / 2;
+                slot[j] = depth < 0x800 && vs_main_nearClip < depth ? depth : PC_RIBBON_HIDDEN;
             }
-
-            temp_s3 = arg1->accelerationMin.vx / 2;
-            temp_s0 = (vs_core_mathCosineQ12(spA0[0]) * temp_s3) >> 0xC;
-            temp_a1_2 = (vs_core_mathSineQ12(spA0[0]) * temp_s3) >> 0xC;
-            spF0 = sp50;
-            sp10.x[0] = spF0[0].vx + temp_s0;
-            sp10.y[0] = spF0[0].vy + temp_a1_2;
-            sp10.x[2] = spF0[0].vx - temp_s0;
-            sp10.y[2] = spF0[0].vy - temp_a1_2;
-
-            sp10.u[0] = sp10.u[2] =
-                temp_s7->u0 + ((temp_s7->u1 * temp_s1->trailCollapseCounter) / 4);
-            spF8 = temp_s7->v0;
-            spFC = temp_s7->v0 + temp_s7->v1;
-            sp10.v[0] = spF8;
-            sp10.v[2] = spFC;
-            sp10.rgb[0][0] =
-                (spC0.r * arg3->sampledTransparencyCurve[temp_s1->trailCollapseCounter])
-                >> 7;
-            sp10.rgb[0][1] =
-                (spC0.g * arg3->sampledTransparencyCurve[temp_s1->trailCollapseCounter])
-                >> 7;
-            sp10.rgb[0][2] =
-                (spC0.b * arg3->sampledTransparencyCurve[temp_s1->trailCollapseCounter])
-                >> 7;
-
-            for (j = 0; j < (temp_s1->splineSampleCount - 2); ++j) {
-                var_s0_2 = (spA0[j] + spA0[j + 1]) / 2;
-
-                if (((spA0[j + 1] - spA0[j]) + 0x7FF) >= 0xFFFU) {
-                    var_s0_2 += 0x800;
-                }
-
-                temp_s0 = (vs_core_mathCosineQ12(var_s0_2) * temp_s3) >> 0xC;
-                temp_a1_2 = (vs_core_mathSineQ12(var_s0_2) * temp_s3) >> 0xC;
-                temp2 = &spF0[j];
-                sp10.x[1] = temp2[1].vx + temp_s0;
-                sp10.y[1] = temp2[1].vy + temp_a1_2;
-                sp10.x[3] = temp2[1].vx - temp_s0;
-                sp10.y[3] = temp2[1].vy - temp_a1_2;
-
-                sp10.u[1] = sp10.u[3] =
-                    temp_s7->u0
-                    + ((temp_s7->u1 * ((temp_s1->trailCollapseCounter - j) - 1)) / 4);
-                sp10.v[1] = spF8;
-                sp10.v[3] = spFC;
-                sp10.rgb[1][0] =
-                    ((spC0.r
-                         * arg3->sampledTransparencyCurve[temp_s1->trailCollapseCounter
-                                                          - j - 1])
-                        >> 7);
-                sp10.rgb[1][1] =
-                    ((spC0.g
-                         * arg3->sampledTransparencyCurve[temp_s1->trailCollapseCounter
-                                                          - j - 1])
-                        >> 7);
-                sp10.rgb[1][2] =
-                    ((spC0.b
-                         * arg3->sampledTransparencyCurve[temp_s1->trailCollapseCounter
-                                                          - j - 1])
-                        >> 7);
-
-                temp_s0 = (sp78[j] + sp78[j + 1]) / 2;
-
-                if ((temp_s0 < 0x800) && (vs_main_nearClip < temp_s0)) {
-                    temp_a3 = vs_effect_stage(PC_ITEM_POLY, 4, VS_EFFECT_GT4, temp_s0);
-                    vs_effect_quad(temp_a3, &sp10, temp_s7->tpage, temp_s7->clut);
-                    vs_effect_rgb_of(temp_a3, 0, &sp10, 0);
-                    vs_effect_rgb_of(temp_a3, 1, &sp10, 1);
-                    vs_effect_rgb_of(temp_a3, 2, &sp10, 0);
-                    vs_effect_rgb_of(temp_a3, 3, &sp10, 1);
-                    vs_effect_ribbon(temp_a3, &sp10, &view, TRAIL_SAMPLE(temp_s1, j),
-                        TRAIL_SAMPLE(temp_s1, j + 1));
-                }
-                vs_effect_advance(&sp10, 0, 1);
-                vs_effect_advance(&sp10, 2, 3);
-                vs_effect_rgb_of(&sp10, 0, &sp10, 1);
-            }
-
-            temp_s0 = (vs_core_mathCosineQ12(spA0[j]) * temp_s3) >> 0xC;
-            temp_a1_2 = (vs_core_mathSineQ12(spA0[j]) * temp_s3) >> 0xC;
-            sp10.x[1] = ((u_short*)spF0)[j * 2 + 2] + temp_s0;
-            sp10.y[1] = ((u_short*)spF0)[j * 2 + 3] + temp_a1_2;
-            sp10.x[3] = ((u_short*)spF0)[j * 2 + 2] - temp_s0;
-            sp10.y[3] = ((u_short*)spF0)[j * 2 + 3] - temp_a1_2;
-            sp10.u[1] = sp10.u[3] = temp_s7->u0;
-            sp10.v[1] = spF8;
-            sp10.v[3] = spFC;
-            sp10.rgb[1][0] = (spC0.r * arg3->sampledTransparencyCurve[0]) >> 7;
-            sp10.rgb[1][1] = (spC0.g * arg3->sampledTransparencyCurve[0]) >> 7;
-            sp10.rgb[1][2] = (spC0.b * arg3->sampledTransparencyCurve[0]) >> 7;
-
-            temp_s0 = (sp78[j] + sp78[j + 1]) / 2;
-
-            if ((temp_s0 < 0x800) && (vs_main_nearClip < temp_s0)) {
-                temp_a3 = vs_effect_stage(PC_ITEM_POLY, 4, VS_EFFECT_GT4, temp_s0);
-                vs_effect_quad(temp_a3, &sp10, temp_s7->tpage, temp_s7->clut);
-                vs_effect_rgb_of(temp_a3, 0, &sp10, 0);
-                vs_effect_rgb_of(temp_a3, 1, &sp10, 1);
-                vs_effect_rgb_of(temp_a3, 2, &sp10, 0);
-                vs_effect_rgb_of(temp_a3, 3, &sp10, 1);
-                vs_effect_ribbon(temp_a3, &sp10, &view, TRAIL_SAMPLE(temp_s1, j),
-                    TRAIL_SAMPLE(temp_s1, j + 1));
-            }
+            vs_effect_ribbon(&ribbon);
         }
     }
     vs_effect_stage_end_world(arg3);

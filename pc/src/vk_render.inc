@@ -564,7 +564,9 @@ static int (*vk_polygon_bounds(const vk_draw_state* s, const draw_list* list, co
         const int sprite = (q[0].flags & RENDER_POLY_SPRITE) != 0, ribbon = (q[0].flags & RENDER_POLY_RIBBON) != 0;
         float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
         int known = 1;
-        for (int k = 0; k < 4 && known; k++) {
+        /* (a ribbon's corners are about its first two vertices, its segment's samples: within their widths of them) */
+        const float reach = ribbon ? fmaxf(fabsf(q[0].normal[2]), fabsf(q[1].normal[2])) + 1.0f : 0.0f;
+        for (int k = 0; k < (ribbon ? 2 : 4) && known; k++) {
             /* the view position of the corner the shader reads (a sprite reads its first vertex's for all four) */
             const mesh_vertex* at = sprite ? &q[0] : &q[k];
             const render_transform* x = &palette[at->bone < in->bones ? at->bone : 0];
@@ -592,8 +594,8 @@ static int (*vk_polygon_bounds(const vk_draw_state* s, const draw_list* list, co
             } else if (ribbon) {
                 dx = q[k].normal[0] * aspect, dy = q[k].normal[1];
             }
-            lo[0] = fminf(lo[0], sx + dx), lo[1] = fminf(lo[1], sy + dy);
-            hi[0] = fmaxf(hi[0], sx + dx), hi[1] = fmaxf(hi[1], sy + dy);
+            lo[0] = fminf(lo[0], sx + dx - reach * aspect), lo[1] = fminf(lo[1], sy + dy - reach);
+            hi[0] = fmaxf(hi[0], sx + dx + reach * aspect), hi[1] = fmaxf(hi[1], sy + dy + reach);
         }
         int* r = bounds[i];
         if (!known || !(lo[0] > -1e6f && hi[0] < 1e6f && lo[1] > -1e6f && hi[1] < 1e6f)) {

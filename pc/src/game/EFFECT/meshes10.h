@@ -27,7 +27,6 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     vs_gte_result projected;
     vs_gte_result transformed;
     SVECTOR vertices[10];
-    int screen[10];
     int depths[10];
     CVECTOR colors[2];
     vs_mesh10UV uv[6];
@@ -41,7 +40,6 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     int color, index, depth;
     pFileBlock1Data* texture;
     u_char* face;
-    pc_item* prim;
     alive = 1;
     state = arg0->state;
     battle = vs_effects_currentInstance;
@@ -169,7 +167,6 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
         for (index = 0; index < 10; ++index) {
             projected = vs_gte_project(&view, &vertices[index]);
-            screen[index] = projected.sxy;
             depths[index] = projected.otz;
         }
         vs_effects_advanceTextureAnimation(&state->texture);
@@ -188,22 +185,17 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                         + depths[VS_MESH10_FACES[index][2]])
                   / 3;
             if (depth < 0x800 && vs_main_nearClip < depth) {
-                prim = vs_effect_stage(PC_ITEM_POLY, 3, VS_EFFECT_GT3, depth);
-                pc_prim_stage_identity(prim, VS_MESH10_FACES, (unsigned)index, state->age == 0);
-                vs_effect_xy(prim, 0, screen[VS_MESH10_FACES[index][0]]);
-                vs_effect_xy(prim, 1, screen[VS_MESH10_FACES[index][1]]);
-                vs_effect_xy(prim, 2, screen[VS_MESH10_FACES[index][2]]);
-                vs_effect_corner(prim, 0, &view, &vertices[VS_MESH10_FACES[index][0]], prim->x[0], prim->y[0]);
-                vs_effect_corner(prim, 1, &view, &vertices[VS_MESH10_FACES[index][1]], prim->x[1], prim->y[1]);
-                vs_effect_corner(prim, 2, &view, &vertices[VS_MESH10_FACES[index][2]], prim->x[2], prim->y[2]);
-                vs_effect_rgb(prim, 0, *(int*)&colors[VS_MESH10_VERTICES[VS_MESH10_FACES[index][0]].pad]);
-                vs_effect_rgb(prim, 1, *(int*)&colors[VS_MESH10_VERTICES[VS_MESH10_FACES[index][1]].pad]);
-                vs_effect_rgb(prim, 2, *(int*)&colors[VS_MESH10_VERTICES[VS_MESH10_FACES[index][2]].pad]);
-                vs_effect_uv(prim, 0, *(u_short*)((u_char*)uv + VS_MESH10_FACES[index][3]));
-                vs_effect_uv(prim, 1, *(u_short*)((u_char*)uv + VS_MESH10_FACES[index][4]));
-                vs_effect_uv(prim, 2, *(u_short*)((u_char*)uv + VS_MESH10_FACES[index][5]));
-                prim->mode = texture->tpage;
-                prim->clut = texture->clut;
+                const SVECTOR* corner[3];
+                unsigned char texel[3][2];
+                int rgb[3], k;
+                face = VS_MESH10_FACES[index];
+                for (k = 0; k < 3; ++k) {
+                    corner[k] = &vertices[face[k]];
+                    texel[k][0] = ((u_char*)uv)[face[3 + k]];
+                    texel[k][1] = ((u_char*)uv)[face[3 + k] + 1];
+                    rgb[k] = *(int*)&colors[VS_MESH10_VERTICES[face[k]].pad];
+                }
+                vs_effect_polygon(&view, corner, 3, texel, rgb, VS_EFFECT_GT3, texture->tpage, texture->clut, depth);
             }
         }
         vs_effect_stage_end_world(state);

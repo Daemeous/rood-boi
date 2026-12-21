@@ -250,30 +250,50 @@ typedef struct pc_grid {
 int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list, int* first);
 /* One patch as one item and one marker placed in the table `ot` (a game's: ot + the cell's slot; NULL: a frame of items alone); 0 when the frame is full. */
 int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor);
-/* A polygon or line of the next batch: an item to fill as the game fills one (xy, uv, rgb, mode, clut), staged; pc_prim_commit makes the staged
- * ones one item and one marker (0: none staged). Cells keep the slot `depth` they were staged at. */
-pc_item* pc_prim_stage(int kind, int verts, int flags, int depth);
-int pc_prim_commit(unsigned* ot, unsigned** cursor);
-/* Give the last staged cell its source identity from before the cull.
- * A new occupant of the same slot starts its own history. */
-void pc_prim_stage_identity(pc_item* item, const void* source, unsigned index, int newly_born);
-/* A staged polygon's corner in the world: the screen position (sx, sy) the game gave it, at the depth of `point` (short x, y, z, in the space `view` takes
- * to the camera): the point of that depth that the game's camera draws there, so the picture at the game's camera is the game's own, to the pixel (a
- * ribbon's width in pixels becomes a length in the world). A batch whose cells all have the four corners is drawn
- * from an effects list (pc_prim_commit_owned: `owner` is the effect, the key of the batch's shape the frame before). 0: no world (the cell stays a screen one). */
-int pc_prim_stage_corner(pc_item* item, int corner, const void* view, const short* point, int sx, int sy);
+/* The effect plugins' staged geometry (trails, the particles' ribbons and lines, the ten-vertex meshes): the game hands over its points in the world and
+ * what it makes of them, the renderer makes the polygons at the draw, from the camera that looks; each is a cell of the next batch, kept at the slot the game
+ * gave it. pc_prim_commit_owned makes the staged cells one item and one marker (0: none staged), drawn from an effects list (`owner` is the effect, the key of
+ * the batch's shape the frame before, which the display's in-between frames blend from); a batch the renderer cannot put in the world is not drawn.
+ *
+ * A polygon: its corners' points (`verts` short vectors in the space `view` takes to the camera), their texels (u, v), colour words, the PC_ITEM_* flags,
+ * texture page and CLUT, at the slot `depth`. 0: the stage is full. */
+int pc_prim_stage_polygon(const void* view, const short* const* corner, int verts, const unsigned char (*uv)[2], const int* rgb, int flags, int mode, int clut, int depth);
 int pc_prim_commit_owned(const void* owner, unsigned* ot, unsigned** cursor);
-/* A staged polygon's corner as a ribbon's: the world point `point` (short x, y, z, in the space `view` takes to the camera) and the screen position (sx, sy)
- * the game gave the corner. What the renderer keeps is the pixels from the point's own projection (to a sixteenth): it draws the corner that far from the
- * point's projection at whatever camera is looking, so the ribbon faces it and keeps its width in pixels (RENDER_POLY_RIBBON) and, at the game's camera,
- * has the corner where the game put it; the point is what blends between game ticks. */
-int pc_prim_stage_ribbon(pc_item* item, int corner, const void* view, const short* point, int sx, int sy);
+/* A ribbon: samples along a line in the world and its width in pixels at each. The renderer projects the samples at the draw and makes a quad of each
+ * drawn segment: its edges at a sample are `width` pixels each side of the sample's projection, across the ribbon's direction on the screen there (the
+ * segment's at the ends, and within the ribbon as `join` says), so the ribbon faces whichever camera looks and keeps its width. */
+enum {
+    PC_RIBBON_SHORTER = 1, /* join: within the ribbon, the mean of the two segments' angles, the shorter way round (the trails) */
+    PC_RIBBON_MEAN = 2, /* ... the plain mean of the two angles (the particles' ribbons: a turn past a half has its edges crossed); neither: each segment its own (lines) */
+    PC_RIBBON_WHOLE = 16, /* the game's fixed point: angles in 4096ths of a turn (the mean rounded toward zero), the offsets in whole pixels rounded down */
+    /* (the renderer's own: the segment has a sample before it, after it) */
+    PC_RIBBON_BEFORE = 4,
+    PC_RIBBON_AFTER = 8,
+};
+#define PC_RIBBON_HIDDEN (-0x7fffffff - 1) /* a segment's slot: not drawn */
+typedef struct {
+    const short* point; /* the sample: a short vector in the space the ribbon's view takes to the camera; what blends between game frames */
+    int sxy; /* where the game frame drew it: the GTE's screen word (x in the low half, y in the high) of the sample, or of where the tick's random
+              * jitter along the curve put it (a particle ribbon's); held until the next game frame as pixels from the point's projection */
+    float width; /* pixels each side */
+    int rgb, u; /* colour word, texel column */
+} pc_ribbon_sample;
+typedef struct {
+    const void* view; /* a vs_gte_view */
+    const pc_ribbon_sample* sample;
+    int count;
+    const int* depth; /* each segment's slot (count - 1), or PC_RIBBON_HIDDEN */
+    int join, flags, mode, clut; /* PC_RIBBON_*; PC_ITEM_* (textured, shaded, semi-transparent); texture page; CLUT */
+    int v_plus, v_minus; /* the texel rows of the edges (the + side is the one the angle points to) */
+} pc_ribbon;
+int pc_prim_stage_ribbon(const pc_ribbon* ribbon);
 /* A batch's cell in the world (effect_native.c pc_effect_batch_native fills the effects list from them, its entries in the order `order` names the cells in). */
 typedef struct {
-    float world[4][3]; /* the corners (a ribbon's: the points the corners are offset from) */
-    short offset[4][2]; /* a ribbon's corners' screen offsets in sixteenths of a pixel */
-    unsigned char ribbon; /* the corners are a ribbon's */
-    unsigned char u[4], v[4], rgb[4][3];
+    float world[4][3]; /* a polygon's corners; a ribbon's: the segment's two samples, then the sample before the first and after the second (or the segment's own) */
+    float jitter[4][2]; /* a ribbon: each sample's jitter, in pixels of the game's screen (where the game frame drew it from the point's projection at its camera) */
+    float width[2]; /* a ribbon: the pixels each side of the segment's two samples */
+    unsigned char ribbon, join; /* a ribbon's; its PC_RIBBON_* bits */
+    unsigned char u[4], v[4], rgb[4][3]; /* a ribbon's corners: 0 and 2 the first sample's (+ and - edges), 1 and 3 the second's */
     unsigned char verts;
     unsigned short flags, mode, clut;
 } pc_native_cell;

@@ -77,29 +77,44 @@ static inline int vs_effect_patch_ring_source(const pc_patch* patch, const void*
 #define vs_effect_patch_grid(patch, vertices, view, owner, waves) \
     __extension__ ({ static const char source; pc_patch full = *(patch); full.grid = (waves); vs_effect_patch_source(&full, vertices, view, owner, &source); })
 
-/* A polygon or line of a batch (pc_prim_stage): filled as vs_effect_item's is; vs_effect_stage_end makes the staged ones one item. */
-static inline pc_item* vs_effect_stage(int kind, int verts, int flags, int depth)
-{
-    return pc_prim_stage(kind, verts, flags, depth);
-}
-static inline void vs_effect_stage_end(void)
-{
-    unsigned* cursor = vs_effect_cursor();
-    pc_prim_commit(vs_effect_ot(), &cursor);
-    vs_effect_set_cursor(cursor);
-}
-/* The same for a batch drawn in the world: its cells' corners were given by vs_effect_corner, `owner` is the effect (its state). */
+/* The staged geometry of a batch (draw_items.h pc_prim_stage_polygon, pc_prim_stage_ribbon): the points in the world and what the game makes of them;
+ * vs_effect_stage_end_world makes the staged cells one item, `owner` the effect (its state, the key of the batch's shape the frame before). */
 static inline void vs_effect_stage_end_world(const void* owner)
 {
     unsigned* cursor = vs_effect_cursor();
     pc_prim_commit_owned(owner, vs_effect_ot(), &cursor);
     vs_effect_set_cursor(cursor);
 }
-/* A staged cell's corner `corner` in the world: where the game's camera draws the screen position (sx, sy) at the depth of `point` (a short vector of
- * the space `view` takes to the camera). */
-static inline void vs_effect_corner(pc_item* item, int corner, const void* view, const void* point, int sx, int sy)
+/* A polygon of the batch from its corners' points (short vectors of the space `view` takes to the camera): the renderer makes it in the world. */
+static inline void vs_effect_polygon(const void* view, const SVECTOR* const* corner, int verts, const unsigned char (*uv)[2], const int* rgb, int flags, int mode, int clut,
+    int depth)
 {
-    pc_prim_stage_corner(item, corner, view, (const short*)point, sx, sy);
+    pc_prim_stage_polygon(view, (const short* const*)corner, verts, uv, rgb, flags, mode, clut, depth);
+}
+/* A ribbon of the batch (pc_ribbon): its samples' points, widths, colours and texels and each segment's slot; the renderer makes its quads. */
+static inline void vs_effect_ribbon(const pc_ribbon* ribbon)
+{
+    pc_prim_stage_ribbon(ribbon);
+}
+/* A segment's slot from the mean of its two samples' depths, as the particle renderers place them: PC_RIBBON_HIDDEN outside (near clip, 0x800), else
+ * moved by the effect's depth mode (0 as is, 1 the far slot, 2 to 4 fixed near slots, 5 sixteen nearer when that is still past the near clip). */
+static inline int vs_effect_segment_depth(int depth, int mode, int nearClip)
+{
+    if (!(depth < 0x800 && nearClip < depth))
+        return PC_RIBBON_HIDDEN;
+    switch (mode) {
+    case 1:
+        return 0x7FE;
+    case 2:
+        return -15;
+    case 3:
+        return -13;
+    case 4:
+        return -11;
+    case 5:
+        return nearClip < depth - 16 ? depth - 16 : depth;
+    }
+    return depth;
 }
 
 /* A corner from the GTE's packed screen position (x in the low half, y in the high). */
@@ -124,76 +139,4 @@ static inline void vs_effect_rgb(pc_item* item, int corner, int word)
     item->rgb[corner][2] = (unsigned char)(word >> 16);
 }
 
-/* A ribbon segment's quad from a template item: its corners' positions and texels, with the texture page
- * and CLUT. The caller sets the colours. */
-static inline void vs_effect_quad(pc_item* item, const pc_item* quad, int mode, int clut)
-{
-    int i;
-    for (i = 0; i < 4; ++i) {
-        item->x[i] = quad->x[i];
-        item->y[i] = quad->y[i];
-        item->u[i] = quad->u[i];
-        item->v[i] = quad->v[i];
-    }
-    item->mode = (unsigned short)mode;
-    item->clut = (unsigned short)clut;
-}
-
-/* A corner's colour copied from another item's. */
-static inline void vs_effect_rgb_of(pc_item* item, int corner, const pc_item* from, int fromCorner)
-{
-    item->rgb[corner][0] = from->rgb[fromCorner][0];
-    item->rgb[corner][1] = from->rgb[fromCorner][1];
-    item->rgb[corner][2] = from->rgb[fromCorner][2];
-}
-
-/* A ribbon quad as the game drew it: corners 0 and 2 hang from the point `a` (a short vector of the space `view` takes to the camera), 1 and 3 from `b`; each
- * corner is the quad's own screen position, so what the renderer keeps is the pixels from its point: it blends the points between ticks and draws the
- * corners at those pixels, facing whichever camera looks. */
-static inline void vs_effect_ribbon(pc_item* item, const pc_item* quad, const void* view, const void* a, const void* b)
-{
-    int corner;
-    for (corner = 0; corner < 4; ++corner)
-        pc_prim_stage_ribbon(item, corner, view, (const short*)(corner & 1 ? b : a), quad->x[corner], quad->y[corner]);
-}
-
-/* A staged line from the points `a` and `b` (short vectors of the space `view` takes to the camera): its ends were drawn at the packed screen positions
- * `aScreen` and `bScreen`. The renderer draws a quad one pixel wide from the points, the ends the pixels away from them that the game's were (a line's random
- * jitter is such pixels, kept between ticks), facing whichever camera looks. */
-static inline void vs_effect_line(pc_item* item, const void* view, const void* a, int aScreen, const void* b, int bScreen)
-{
-    pc_prim_stage_ribbon(item, 0, view, (const short*)a, (short)aScreen, (short)(aScreen >> 16));
-    pc_prim_stage_ribbon(item, 1, view, (const short*)b, (short)bScreen, (short)(bScreen >> 16));
-}
-
-/* A corner of a template item takes another's position and texel (a ribbon moves on by one segment). */
-static inline void vs_effect_advance(pc_item* quad, int to, int from)
-{
-    quad->x[to] = quad->x[from];
-    quad->y[to] = quad->y[from];
-    quad->u[to] = quad->u[from];
-    quad->v[to] = quad->v[from];
-}
-
-/* A line's end moves one pixel toward its start along the longer axis (the step the packet code gave every
- * segment: a line is drawn to its last pixel). */
-static inline void vs_effect_shorten_line(pc_item* line)
-{
-    int sx = -1, sy = -1, dx = line->x[1] - line->x[0], dy = line->y[1] - line->y[0];
-    if (dx == 0 && dy == 0)
-        return;
-    if (dx < 0)
-        dx = -dx, sx = 1;
-    if (dy < 0)
-        dy = -dy, sy = 1;
-    if (dy < dx) {
-        line->x[1] += sx;
-        if (dx < dy * 2)
-            line->y[1] += sy;
-    } else {
-        line->y[1] += sy;
-        if (dy < dx * 2)
-            line->x[1] += sx;
-    }
-}
 #endif
