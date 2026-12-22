@@ -1,7 +1,7 @@
-/* The intro movie as a host stream player (T19: movies outside the emulated drive). The game (TITLE 22C.c) starts TITLE.STR and runs its
- * own timing words (the display limit, Start to skip, the stop) around it; the player reads the stream from the asset catalog, plays its
- * XA audio through the SPU's CD input, assembles and decodes the frames (str_decode.c) into a host picture and shows it through the
- * present chain. The frames in the ring are assembled from addressable sectors. */
+/* The intro movie as a host stream player (T21). The game (TITLE 22C.c) starts TITLE.STR and runs its own timing words (the display
+ * limit, Start to skip, the stop) around it; the player reads the stream from the asset catalog as a timeline in the game's time, plays
+ * its XA audio through the SPU's CD input as it comes due, assembles each frame from the stream by index when it is due, decodes it
+ * (str_decode.c) into a host picture and shows it through the present chain. */
 #ifndef PC_MOVIE_H
 #define PC_MOVIE_H
 
@@ -24,7 +24,7 @@ enum pc_movie_step_result pc_movie_step(unsigned (*poll)(void), void (*unmask)(v
     unsigned shown_at, int limit, unsigned skip);
 /* Ends the stream and clears its audio. */
 void pc_movie_stop(void);
-/* Once per vsync (boot_runtime.c, after the ending music's): this field's sectors. */
+/* Once per vsync (boot_runtime.c): the movie's time moves a field, and the sound that came due plays. */
 void pc_movie_tick(void);
 /* The picture on show as the presenters and the screenshot read it: 320 x 224 pixels of R, G, B bytes, rows from the top; NULL when no
  * movie picture is on show. */

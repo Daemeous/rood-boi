@@ -89,7 +89,7 @@ next to the PS1 one, or most of it is native), **native**.
 | T18 | Sound: chip registers and a software SPU | The original's instruments and reverb | partly (native sample banks, WAV instrument overrides; deferred to the end) | large | none |
 | T19 | CD-XA audio | Nothing directly (optional WAV replacements) | native: no drive and no sector clock; the ending's music is decoded as the sound needs it (the movie's sound is T21's) | done | none |
 | T20 | The controller as a pad read once per field | Analog walking; menus and targeting digital; the camera stick turns the picture 1 vsync after it moves | partly: native pad snapshot, host sticks; T1 no longer stands in the way of latency (the game's own pad-to-picture latency is not measured) | small | none |
-| T21 | Movies | The original video quality | mostly native: host decoder and presenter; the original clock kept | small | none |
+| T21 | Movies | The original video quality | native: host decoder and presenter; the stream is a timeline in the game's time, frames read by index when due; no drive, ring or retry | done | none |
 | T22 | Memory-card saves | Saves are JSON files with a room picture; no card step | native (cards only for import and export) | done | none |
 | T23 | Threading | As T1 | native: game thread (its waits all on the game's clock and its hand-offs), window thread (the main thread), RPC, plugin, fog, renderer and audio threads | done (with T1) | none |
 | T24 | Effects, weather and the sky built as screen-space draw items | Effects and weather move with a free camera and between game frames; the sky dome turns with the game's view only | mostly native: the sky dome's view and each plugin's own particles and fades left | small | T4, T8 |
@@ -508,16 +508,26 @@ and the game's field any more; what is left of latency is the game's own frame (
 
 **What it is.** The intro movie is PS1 STR video. `pc/src/movie.c` reads `MOV/TITLE.STR` by asset and sector index,
 decodes it in `pc/src/str_decode.c` (the BS v2/v3 Huffman and the picture decoder, translated) and shows each frame as an
-RGB texture of the presenters' own; the title calls `pc_movie_step` once a vsync. No drive, MDEC, VRAM strips or 24-bit
-display mode are involved. Save states carry the movie's position and rebuild its decoder state from the asset.
+RGB texture of the presenters' own; the title calls `pc_movie_step` once a vsync. The stream is a timeline: its sectors are
+laid out for playback at 150 a second, so sector i is due (i + 1) / 150 s in, and the movie's time is the game's, a field per
+vsync (`pc_movie_tick`). Each field plays the sound sectors that came due; the title takes a frame when its last sector is
+due, assembled from the stream by index. No drive, read-ahead ring, retry, MDEC, VRAM strips or 24-bit display mode are
+involved. Save states carry the movie's time, its next sound sector and next frame, and the frames held, staged and shown;
+a restore decodes those from the asset.
 `movie_filter` (nearest by default) and `movie_scale` (fit or fill) are settings.
 
 **Player feels.** The original video at its original quality and frame rate.
 
-**Status.** Mostly native. PS1-shaped still: the decoder is a translation of Sony's, and the timing is the drive's
-150 sectors a second, reproduced exactly. Plan: `plans/2026-12-05-t21-native-movie.md`.
+**Status.** Native (2026-12-22). The drive is gone: the player no longer reads the stream sector by sector into a six-frame
+ring at a drive's 150 a second (dropping incomplete frames, restarting the stream after 2000 vsyncs without one); the
+interleave rate is the file's own timeline, read where it is needed. Every picture and the sound are what they were:
+`m.shown_hash` and `pc_display_movie` at each of 4497 vsyncs from boot to the title, and the recorded wav, are identical to the
+build before (`cmp`). The decoder is the format's (a translation of Sony's, as any decoder of the format is). The sound is
+still fed from the game thread at the movie's time, so a hitch of the game is a gap in it as before; letting the sound lead
+and the picture catch up is the owner's decision D24 (`plans/2026-12-22-off-the-ps1-remaining.md`). Plan:
+`plans/2026-12-05-t21-native-movie.md`.
 
-**To replace.** Small: an optional re-encoded replacement (`plans/2026-12-02-streams-host-path.md`).
+**To replace.** Nothing; an optional re-encoded replacement is a feature (`plans/2026-12-02-streams-host-path.md`).
 
 ## T22. Saves (done)
 
@@ -578,7 +588,7 @@ particles and fades (plan step 4). Plan: `plans/2026-12-05-t24-effects.md`.
 ## Dependency picture
 
 ```
- Done or nearly:  T1 T3 T4 T7 T11 T13 T14 T19 T22 T23   (T6, T9, T10, T21, T24 mostly)
+ Done or nearly:  T1 T3 T4 T7 T11 T13 T14 T19 T21 T22 T23   (T6, T9, T10, T24 mostly)
 
  T1 loop and clock, T23 threads (done) ──> T2 true frame rate
  T2 display-rate UI <── T8 classic 2D <── T5 texture addressing

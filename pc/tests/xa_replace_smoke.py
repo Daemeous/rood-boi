@@ -30,7 +30,7 @@ def recorded(game):
 
 
 def clock(game, intro):
-    return game.value("m.index") if intro else game.call("spu")["xa_sector"]
+    return game.value("m.audio_index") if intro else game.call("spu")["xa_sector"]
 
 
 def capture(out, env, name, label, *, snapshot=None, disabled=False):

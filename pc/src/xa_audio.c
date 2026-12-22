@@ -5,7 +5,7 @@
  * as the SPU needs it: before each audio slice, sectors until the CD input holds the slice (pc_xa_stream_fill), so the music plays
  * at its own sample rate on the audio's clock, with no drive's sector clock. (That clock, 75 sectors a second, pushed four times
  * the music's rate: the file's every sector is the music's, 2016 frames at 37.8 kHz, and the CD input grew by 3 s a second.)
- * The intro movie's sound keeps its video's clock (movie.c). Both start after two fields of silence (prime_cd). */
+ * The intro movie's sound comes as it falls due in the movie's time (movie.c). Both start after two fields of silence (prime_cd). */
 #include "audio.h"
 #include "asset_catalog.h"
 #include <stdbool.h>
@@ -289,7 +289,7 @@ static void play_sector(int asset, int index, const unsigned char* sector, const
     position -= frames * 44100;
     memcpy(history, input + frames, sizeof history);
     if (!ending)
-        prime_cd(); /* the movie's sectors come in bursts of its video's clock: a lead-in whenever the input runs dry */
+        prime_cd(); /* the movie's sectors come due by the field, in bursts: a lead-in whenever the input runs dry */
     pc_spu_push_cd(output, n);
 }
 

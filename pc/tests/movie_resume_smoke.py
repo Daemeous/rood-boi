@@ -7,8 +7,8 @@ Boots with the movie (the host stream player, pc/src/movie.c), saves a state mid
 resumes the state and runs the same vsyncs. Every displayed picture (RPC screenshot, after each vsync) of the resumed run must equal the
 first run's, the movie's picture must be showing (24-bit display mode, advancing), and the recorded sound of the resumed run must be the
 tail of the first run's, sample for sample, and loud (the stream's XA sound, not silence).
-Additional checkpoints exercise a partly filled ring, the wait for the next
-frame, and the title menu during the movie's audio-only tail."""
+Additional checkpoints exercise a frame whose sectors are partly due, the wait
+for the next frame, and the title menu during the movie's audio-only tail."""
 import argparse
 import hashlib
 import os
@@ -53,17 +53,12 @@ def shown_hashes(game, at, count):
     return hashes
 
 
-def ring_filling(game):
-    head = game.value("m.head")
-    count = game.value("m.count")
-    for i in range(count):
-        slot = (head + i) % 6
-        if game.value(f"m.frames[{slot}].state") == 1:  # FILLING
-            got = game.value(f"m.frames[{slot}].got")
-            wanted = game.value(f"m.frames[{slot}].wanted")
-            if 0 < got < wanted:
-                return True
-    return False
+def frame_partly_due(game):
+    """The next frame's first sectors are due and its last is not (movie.c: sector i is due (i + 1) / 150 s in; a frame is 10 sectors,
+    its own and a sound sector)."""
+    due = game.value("m.fields") * 150 * 1001 // 60000
+    first = game.value("m.frame_sector")
+    return first < due < first + 10
 
 
 def checkpoint_cases(out, env, check):
@@ -76,7 +71,7 @@ def checkpoint_cases(out, env, check):
         game.pause()
         for label, first, find in (
             ("mid-movie", 1100, None),
-            ("ring-filling", 1200, ring_filling),
+            ("frame-partly-due", 1200, frame_partly_due),
             ("waiting", 1400, lambda g: g.value("m.phase") == 1),  # NEXT_FRAME
             ("title-audio", 3100, lambda _: "TITLE MENU READY" in log.read_text()),
         ):
@@ -89,17 +84,17 @@ def checkpoint_cases(out, env, check):
                     actual = game.run(1)["vsync"]
                     assert actual == at
             if label == "title-audio":
-                assert game.value("pc_display_movie") == 0 and game.value("m.reading") == 1
+                assert game.value("pc_display_movie") == 0 and game.value("m.playing") == 1
             else:
                 assert game.value("pc_display_movie") == 1
             snap = out / f"{label}-60.snap"
             game.call("snapshot", action="save", path=str(snap))
-            if label == "ring-filling":
+            if label == "frame-partly-due":
                 game.call("snapshot", action="mark")
             start = recorded_bytes(game)
             hashes = shown_hashes(game, at, count)
             checkpoints.append((label, at, snap, hashes, start, recorded_bytes(game)))
-            if label == "ring-filling":
+            if label == "frame-partly-due":
                 for attempt in (1, 2):
                     rewind = game.call("snapshot", action="rewind")
                     assert rewind["vsync"] == at
