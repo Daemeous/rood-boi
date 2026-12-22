@@ -83,8 +83,10 @@ def main():
             g.replay(rec)
             g.digest("compare")
             g.run(10)
-            original = g.read(0x10013F000, 1)
-            g.write(0x10013F000, bytes([original[0] ^ 0x5a]))
+            # a byte of the port arena (where the game mapped it: its save state range), 0x3F000 into it
+            port = next(r for r in g.call("snapshot", action="ranges")["ranges"] if r["name"] == "port")
+            original = g.read(port["start"] + 0x3F000, 1)
+            g.write(port["start"] + 0x3F000, bytes([original[0] ^ 0x5a]))
             g.run(590)
             poked = g.digest("result")
             check(poked["error"] == 0 and poked["first_tick"] == 10 and

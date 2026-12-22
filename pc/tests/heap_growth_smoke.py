@@ -55,26 +55,11 @@ def hashes(g, keys=ALL_KEYS):
 
 
 def walk(g):
-    """The heap's blocks from its base and its free list, read over RPC: (ok, what)."""
+    """The heap's blocks from its base and its free list, as the game walks them (RPC heap): (ok, what)."""
     h = g.call("heap")
-    base, capacity, unit = h["base"], h["capacity"], h["unit"]
-    mem = b"".join(g.read(base + at, min(0x8000, capacity - at)) for at in range(0, capacity, 0x8000))
-    starts, at = set(), 0
-    while at < capacity - unit:
-        size = struct.unpack_from("<I", mem, at + 16)[0]
-        if size == 0 or at + size * unit > capacity:
-            break
-        starts.add(base + at)
-        at += size * unit
-    head = g.field("heapA").address
-    node, seen = struct.unpack("<Q", g.data("heapA", 16)[8:16])[0], 0
-    while node != head and seen < 100000:
-        if node not in starts:
-            return False, f"a free-list entry {node:#x} is not a block start"
-        node = struct.unpack_from("<Q", mem, node - base + 8)[0]
-        seen += 1
-    end = (capacity // unit - 1) * unit
-    return at == end and node == head, f"blocks end at {at:#x} (the layout's end {end:#x} of {capacity:#x}), {seen} free blocks"
+    end = (h["capacity"] // h["unit"] - 1) * h["unit"]
+    return h["whole"], (f"{h['blocks']} blocks end at {h['blocks_end']:#x} (the layout's end {end:#x} of "
+                        f"{h['capacity']:#x}), {h['free_blocks']} free blocks")
 
 
 def grow(g):

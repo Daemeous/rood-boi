@@ -1459,7 +1459,8 @@ static void methods_method(int peer, const char* id, const char* params);
 
 /* ---- the game heap (RPC heap) ----
  * {}: its place, capacity (game state: the original's until it grows, main.c _growHeap), reservation and usable bytes,
- * the free list (blocks, bytes, the largest), how often it grew and refused (since boot), and what the RPC holds.
+ * the free list (blocks, bytes, the largest), a walk of its blocks (how many, where they end, whether they and the free
+ * list are whole), how often it grew and refused (since boot), and what the RPC holds.
  * {action: "hold", bytes: n}: takes a block of n bytes (vs_main_allocHeap: it grows the heap when n does not fit);
  * {action: "hold", fill: true}: takes every free block whole, which leaves the heap full without growing it (the
  * original's heap at its end, for tests); {action: "release"}: frees what was held; {action: "forget"}: drops the list
@@ -1521,12 +1522,32 @@ static void heap_method(int peer, const char* id, const char* params, char* resu
         if ((unsigned long long)h->blockSz * VS_HEAP_UNIT > largest)
             largest = (unsigned long long)h->blockSz * VS_HEAP_UNIT;
     }
+    /* The blocks from the base and the free list beside them: whole when the blocks end one unit short of the capacity (as
+     * vs_main_initHeap lays them out) and every free-list entry, in address order, is a block start. */
+    vs_main_HeapHeader* at = (vs_main_HeapHeader*)ROOD_HEAP_BASE;
+    vs_main_HeapHeader* const end = at + vs_main_heapCapacity / VS_HEAP_UNIT - 1;
+    vs_main_HeapHeader* next_free = heapA.next;
+    unsigned all_blocks = 0;
+    int whole = 1;
+    while (at < end) {
+        if (!at->blockSz || at->blockSz > (unsigned long long)(end - at)) {
+            whole = 0;
+            break;
+        }
+        if (at == next_free)
+            next_free = next_free->next;
+        at += at->blockSz;
+        ++all_blocks;
+    }
+    whole = whole && at == end && next_free == &heapA;
     snprintf(result, size,
         "{\"base\":%llu,\"capacity\":%u,\"original\":%u,\"reserve\":%llu,\"committed\":%llu,\"unit\":%u,"
-        "\"free_blocks\":%u,\"free\":%llu,\"largest\":%llu,\"grows\":%u,\"refusals\":%u,\"held\":%d}",
+        "\"free_blocks\":%u,\"free\":%llu,\"largest\":%llu,\"blocks\":%u,\"blocks_end\":%llu,\"whole\":%s,"
+        "\"grows\":%u,\"refusals\":%u,\"held\":%d}",
         (unsigned long long)ROOD_HEAP_BASE, vs_main_heapCapacity, (unsigned)ROOD_HEAP_ORIGINAL,
         (unsigned long long)ROOD_HEAP_RESERVE, (unsigned long long)rood_heap_committed, (unsigned)VS_HEAP_UNIT, blocks,
-        free_bytes, largest, rood_heap_grows, rood_heap_refusals, heap_held_count);
+        free_bytes, largest, all_blocks, (unsigned long long)((char*)at - (char*)ROOD_HEAP_BASE), whole ? "true" : "false",
+        rood_heap_grows, rood_heap_refusals, heap_held_count);
     reply(peer, id, result);
 }
 
@@ -2354,7 +2375,7 @@ static void handle_method(int peer, const char* request)
          * the heap's reservation plays a heap that cannot grow enough; ashley_bridge.c) */
         extern int pc_ui_ashley_heap_extra __attribute__((weak));
         if (params && number_value(member(params, "model_heap_extra"), &n) && &pc_ui_ashley_heap_extra)
-            pc_ui_ashley_heap_extra = n < 0 ? 0 : n > 0x40000000 ? 0x40000000 : (int)n;
+            pc_ui_ashley_heap_extra = n < 0 ? 0 : n > (1 << 30) ? (1 << 30) : (int)n;
         /* {pointer: {x, y, click, right, wheel, down, middle, shift}}: the next
          * drawn frame's pointer in layout units (hit tests as a moved mouse;
          * down: the left button held, middle: the middle one, drags; shift:
