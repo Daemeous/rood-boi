@@ -1,0 +1,282 @@
+# Finishing off the PS1: remaining ties and order (2026-12-22)
+
+Base: main at ffd6df032 (T5 plan 4a414cfaa and T5 slice 1 have landed). Every area map below was checked by a critic against the code. Where the map and the critic disagree, this document uses the critic's numbers. Sizes are in agent-days. "Core" means what is needed to be off the PS1; "optional" items are marked as such.
+
+## 1. Summary table
+
+| Tie | Status now (verified) | Sites remaining | Core size | Depends on | Player-visible effect |
+|---|---|---|---|---|---|
+| T1 logic clock | The game frame is 2 or 4 NTSC fields (`PC_FIELD_NS` 16683350, pc/src/game_clock.h:19). The value is game logic; only its definition is a tie. | 1 constant plus pacing users in boot_window.c (82, 89, 1147-1370) | 0.5 | owner decision D3 | None |
+| T2 logic rate / in-betweens | Slices 1-5 are done. Phase lists (slice 6) are live: `pc_frame_variants_*`, `phase_pick`, `ui_phases`, and three Lua `M.at` (pc/plugins/rood.classic/main.lua:1140, 1167, 1271). ui_motion replay is still used by limb leaders, target names, text fade, the default bubbles' GROW (pc/src/ui_bubbles.c:695) and the dialogue-end SLIDE (boot_runtime.c:2063). Cuts are guessed (gpu_hw.c:8285) and the shown frame is picked by display area (gpu_hw.c:8373). | ~83 (75 mapped plus 8 critic misses: boot_runtime.c 1873/2168-2227, gpu_hw_photo.inc:26/1017, gpu_hw.c:3265, bubble_native.inc:44, affected.toml) | 14.75 (+3 optional S9) | T5 frame-buffer slice and #89 before S6 | Classic Map and minimap turn continuously. The menu background fades smoothly. Limb leaders and target names glide. No smears across camera cuts. |
+| T3 scanline budget (residue) | Deterministic, but game code still counts work and waits in NTSC lines (boot_runtime.c:2481-2493, cap 262; ENDING D4.c:1366; TITLE 22C.c:2781). | 4 | 0.5 | none | None |
+| T4 GPU packets / ordering table (residue, row says done) | Items are lowered back to GP0 words and parsed (draw_items.c:1703 `lower_item`; boot_runtime.c:1720 `commands()`; boot_gpu_polygons.inc / boot_gpu_lines.inc). Draw order is still a 0x822-slot PS1 ordering table in the heap (game/battle/battle_exec.zig:125; INITBTL 18.c:493). | ~250 (nextPrim ~96, ot parameters in ~30 files, 21 `pc_frame_place` callers, render.h:352/387) | 4 after T8 S6 (the lowering itself is in T8 S6) | T8 S6, T8 S9 | Less CPU per frame. With a free camera, effects sort correctly. |
+| T5 texture space | The game array and `rvram` are gone. Still present: a 1024x512 R16UI picture in the Vulkan image (vk_hw.h:88), `texel_at` (shaders/vulkan/vram.glsl:6) plus three more decoders (emissive.glsl:42, text_dist.glsl:75, GL string shaders gpu_hw.c:1061 and render.c:2882), render targets of 1024·s x 512·s (vk_hw.c:173), `present_vram` (vk_present.c:1573), drawn pixels written back into the VRAM picture (gpu_hw.c:5635/5791, vram_from_target.comp), and CPU mirrors (hw_calls.c:207, emissive.cpp:2943, engine_reload.c:114). | ~3200 word sites; lint undercounts by ~43 call lines, ~51 frame-buffer references, 11 drawModeWindow calls, ~40 env lines and 49 Python tools | 29 (+0.5 lint in phase 0) | owner D16-D19; frame-buffer slice shared with T6 V5 | Nothing while faithful. Later: HD texture and palette packs, larger sheets. |
+| T6 320x224 / 4:3 | The record is native (view.c). Lint 0 is only because things were renamed (ps1_address_lint.py:135-142). Still present: the GTE squeeze (PsyX_GTE.cpp:556), the projection hash log (:62), `pc_gte_anchored` (40 hits in 15 files), the 2D placement guesses (gpu_hw.c:341, side_paint 4295), menu edge heuristics (menu_edges.h:40), and 4:3 game-side culls and clamps. | ~440 | 17.5 (+3 optional S8) | owner D11-D15; V5 with the T5 frame-buffer slice | At 16:9 and wider: damage and status labels, rain and sparkles stop popping or clamping at the 4:3 band. Fewer misplaced 2D elements. Menus slide from the true view edge. |
+| T8 classic 2D | Typed items, records and text census are done. Still PS1-shaped: GP0 lowering, 2D replay in-betweens (gpu_hw.c:7483), records captured from items (pc_ui_cell tpage/clut), text found by sniffing texels (ui_text.c:657), the immediate DrawPrim path (77 `vs_now_*` calls, plus gim_text.cpp:533), rood.classic re-emitting packets with a parity gate, MENUF CLUT pulses (3B8.c:1371, 1409), the timer, SCREFF2 (0.c:23), and Map scanline spans (map_view.c, draw_area_map_screen.zig:64-194). | ~650 (inflated counts corrected: sprite_item ~114, vs_now_ 77) | 36 (S1/S2 are merged into T2) | T5 6d/6e for S9; T2 bridges for S8 | MENUF pulses smooth. The Map never drops to 30. Less CPU work. HD UI sprites become possible later. |
+| T9/T10 disc queue, overlays | Reads go by asset. Still present: the 32-slot queue (main.c:7976) with UB when full (main.c:9576-9591); 3 dead Error checks (9929, 10419, 10737); disc adjacency (MAINMENU+MENUBG main.c:41 and 58EC.c:768 +0x9000; MCDATA+MCMAN TITLE 22C.c:382); sector words in data (main.c:9601, 9618); statics reset keyed to the read (main.c:9498). | ~100 | 10.75 | owner D2 | Load latency can drop by about 2 vsyncs if chosen. The queue-full UB goes away. |
+| T12 heap / arenas | Original capacity 0xF2000 (psx_types.h:25) at a fixed 2 MB window. The port arena is 256 KB with a 1 KB object cap (port_arena.zig:12). Boot fails if 0x1_0000_0000 is taken, on Linux and on Windows (boot_runtime.c:1136, 1258). Truncated pointer identities: sequenceBase (25AC.c:2386, 2861) and animationTableToken (MAINMENU 224.c:343; actor_animation.zig:113). | ~62 (23 capacity lines, ~15 base encoders, guards, tools) | 6.75 | owner D1 | The Ashley model and bestiary viewer never refuse with "no heap". Plugin and data content no longer runs out of memory. Boot no longer fails on a taken address. |
+| T13 PS1 layouts (residue) | 102 SDK layout asserts (psx_sdk_layout.c); scratch.h PS1 sizes (13, 30). | see N4/N5 | in N4/N5 | none | None |
+| T15 naming | unnamed_symbol is 0 (commit e523ff693); PS1_Ties.md still says 699. Some records are still named by offsets (vs_field_finishRoomLoad.zig:69). | doc fix plus a few | in phase 0 | none | None |
+| T16 SDK/BIOS | sdk_bios_entry is 50 (27 game calls, 23 host shims). All are thin. | 50 plus libspu/libsnd/libcd headers, psx_sdk_layout asserts | in T16/T18 row | audio last (owner) | None |
+| T17 save states / rewind | Format 35 (snapshot.c:1639), keyed to the build. Raw images with 101 encoded roots. Stack states at the title, loads and mid-stream/effect. Relocation exists but no suite proves it (snapshot.c:2338). Game image pinned at 0x18000000 and linked no-PIE (build_boot.py:2794-2809, 2892). | ~200 (overlaps T12 by 41) | 12.5 (+6 optional S4) | T12 S1-S3 first; T17 S6 (tools) before S3 | Save states could be taken or refused cleanly anywhere. With optional S4, states survive updates. |
+| T18 sound | Register page `pc_spu_regs` (25AC.c:175, hw.h:7), fixed SPU-RAM layout (sound_bank.c:24), software SPU core, CHUNK_SPU. Ticks run at 239.76 Hz on both the device and headless clocks. | ~140 | 11.25 (T16 and T18 together) | last (owner) | Only S6 (new engine) is audible: new reverb, cleaner mixing. |
+| T19/T21 XA / movie | Native decoders. Still present: raw 2336-byte sectors at runtime, sector clocks (xa_audio.c:310, movie.c:154), a 1470-frame lead-in that re-arms after every underrun (xa_audio.c:289), intro audio fed from the game thread, St-ring mimicry (movie.c:24-38), CdMix via two routes (25AC.c:810, main.c:9522). extract_disc.py:19 skips the XA streams. | ~48 | 8 | small clocks (in flight); S6 waits for T18 | The intro no longer has sound gaps after a hitch. The ending music may start 33 ms sooner. |
+| T20 controller | Native snapshot. Input is read before the field's wait (snapshot.c:470-480) and the SDL pump runs on the window thread (host_thread.c:308). Still present: the PS1 pad struct and libetc bits (654 PAD* uses, 36 includes, plus host UI writers container_bridge.c:2087 and data_bridge.c:569), dead analog and port-2 paths (main.c:9186, 9182). Latency has never been measured. | ~775 (mostly renames) | 7 (+2 optional T20-6) | T17 for the struct bump | Up to 1 field (about 8 ms average) less input lag. Optional analog targeting. |
+| T22 native saves (residue) | Save list pictures are placed in VRAM at x 640 (save_picture.cpp:39, setting `save_picture_vram`). Tests still feed the game PS1 card images (memory_card.c:138, run.py:1785, checkpoints.py:143). | ~5 code sites, ~326 test refs | in N7 and T5 6e | T5 | None |
+| T24 effects / sky / weather | Plugin particles and fades are done. Still present: the sky is a GTE screen disc (sky_native.inc:124) that steps between ticks (gpu_hw.c:7615); weapon and bone trails are screen quads (vs_effects_drawTrailSegment.zig:14) that sample the frame buffer (mapTrailFramebufferTexture.zig:30); effects are sorted by game-camera otz (prim_native.inc:205, 408) with 36 per-plugin `vs_gte_project` calls; weather culling is 320-px; a prim fallback (prim_native.inc:227); GI reads VRAM (environment.cpp:146-205). | ~180 | 13 | T5 naming for S2; owner D20 | Sky turns smoothly and follows a free camera. Trails become world ribbons. Correct effect sorting under a free camera. |
+| N1-N9 new (section 2) | Not in PS1_Ties.md | see section 2 | ~26 | various | Mostly none. N3 makes host effects time-correct. |
+| Phase 0 docs/lint/cull | (section 4) | | 2.5 | none | None |
+
+Overlaps were removed once: T2/T8 (phase lists and ui_motion are counted in T2), T12/T17 (heap capacity uses counted in T12 S1/S4), T5/T6 (frame-buffer positions counted in the T5 frame-buffer slice).
+
+## 2. New ties not in PS1_Ties.md
+
+**N1. Draw items lowered to GP0 and decoded by an emulated FIFO** (T4 marks this done).
+- draw_items.h:15-18 calls it "the transition's lowering".
+- `lower_item` (draw_items.c:1703) writes a 20-word stride per item.
+- `commands()` (boot_runtime.c:1720-1802) decodes E1-E6, 0x80 copies and no-op codes "as on hardware".
+- The same path is fed by `pc_frame_table_draw` and `pc_draw_immediate_packet` (boot_sdk.c:256, 270), the `gpu_draw` RPC (dev_rpc.c:5500, used by flipped_sprite_smoke.py and ui_lines_smoke.py) and the stream digest (boot_runtime.c:1320, 1619).
+- `pc_hw_set_flipped_uv` (gpu_hw.c:194) copies emulator texel rules.
+- Slice: T8 S6.
+
+**N2. The PS1 ordering table is still the draw-order model.**
+- vs_render_legacyOrderingTables (0x822 entries, double-buffered, battle_exec.zig:125) and 0x20000-byte primitive arenas (vs_field_finishRoomLoad.zig:25).
+- Marker packets with a GP0 tag (draw_items.c:2686; render.c:1396-1407).
+- `pc_frame_move` at OT+0x2084 (draw_items.c:2751).
+- Photo mode finds the 2D layer by slot index (boot_runtime.c:2097).
+- Painter-order defaults `pc_native_actor_order` and `pc_native_room_order` = 1 (render.c:50, 59).
+- Saved in states (snapshot.c:854, 1092).
+- The lint reports `ordering_table` 0 only because the names were changed.
+- Slice: N2 "layer keys" (4 days), after T8 S9.
+
+**N3. Host time counted in NTSC fields.**
+- About 20 sites convert `pc_vsync_count()/59.94`: particles.cpp:179, glows.c:673, atmosphere.cpp:202/851, fog_sim.cpp:29/422, lights.cpp:306, post_profile.cpp:1443, camera_stick.c (8 sites), savestate_slots.c:140.
+- Others divide by 60, so two clocks disagree: material_graph.cpp:1151, gim_text.cpp:294, cutscene_panel.cpp:507.
+- User and plugin durations are in vsyncs: project_settings.cpp:844 `qol_fast_travel_prompt_hold`; rood.hud main.lua:90; Lua `rood.vsync` (rood.lua:116).
+- Slice: one host game-time clock in seconds, with settings converted (2 days).
+
+**N4. Executable data imported by PS1 byte layout.**
+- `pc_import_data_load` (pc/src/import_data.c:80-104) memcpys 83 regions, about 1.57 MB, from SLUS_010.40, BATTLE.PRG (one region is 521,576 bytes), TITLE, ENDING and PLGxxx.BIN at fixed offsets.
+- 76 regions are raw copies and 7 are widened word by word. The manifest comes from build_boot.py:2556-2572.
+- The globals must keep PS1 field order and padding. They are checked only by size and sha256.
+- Slice: decode into named native records (6 days, after T17 S1 because it uses the same layout tables).
+
+**N5. Disc formats consumed raw at runtime.**
+- MPD/ZND headers are read at fixed offsets (BATTLE 146C.c:2176-2203). The 24 room parts rely on struct-field adjacency (load_mpd_room_section.zig:27-60).
+- Room animation is done by byte edits of polygon records, which room_native.c:343 notices by diffing words every frame. There are 8 rewriters, for example vs_field_swapRoomGeometryRedGreen.zig:17 and vs_field_offsetRoomTextureIds.zig:28.
+- Models and animations are decoded from packed streams every frame (native_model_formats.h:43; vs_actors_decodeAnimationTrack.zig:21).
+- Effect packages are walked raw (effect_package.zig). About 159 Zig files use align(1) casts.
+- Slice: decode once into native rooms with animated parameters, native meshes and clips, and named effect records (12 days). It overlaps T5 6a/6b.
+
+**N6. Out-of-bounds reads whose results depend on memory layout.**
+- hp_healed.zig:29, vs_battle_playSpellCastAnimation.zig:50, vs_render_updateGimImageSet.zig:37, vs_battle_drawEquipmentStatChange.zig:63, vs_actors_setRoomActorScale.zig:7, and table adjacency emulated in boot_sdk.c:371.
+- The native neighbour data decides the result, so these are not faithful to the PS1 either.
+- Slice: give each a defined value (1 day; prove with determinism and the affinity tables).
+
+**N7. Tests and tools speak PS1 shapes.**
+- Tests boot from PS1 card images (run.py:1785, card_fixtures.py; ~326 refs). Checkpoints are reached by vsync button scripts through the card menu (checkpoints.py:143).
+- The `vram` digest is used as a state key (snapshot.c:2490; determinism_smoke.py:45).
+- The `texmem` RPC tests read fixed VRAM spots (options_classic_smoke.py:483, ui_map_smoke.py:178).
+- 320x224 and 2048x1024 asserts (rpc_smoke.py:37/44).
+- The Lua API `rood.draw.image_store` takes VRAM rectangles (lua_api_hud.cpp:1463; docs rood_hud.lua:386).
+- Slice: JSON save fixtures, digests by name, and the Lua API deprecated to named images (2.5 days). The rest goes with T5 and T8.
+
+**N8. Stale PS1 vocabulary and dead code.**
+- KSEG and scratchpad text: dev_rpc.c:479/1205/4519, battle_movement.c:84, player_bridge.c:25, map_view.c:5-48, classic_hook.h:6.
+- Retired CPU rasterizer and `ROOD_SCALE=0`: draw_items.h:17, gpu_hw.c:233, ui_bubbles.c:18, dev_overlay.cpp:969.
+- 17 `INCLUDE_RODATA` markers (2842C.c:276 and others).
+- PORTING.md:106/314 still describes `psx_get`.
+- CPU-Oracle.md:3 and Oracle.md:48.
+- Dead `vram` reads: font_match.py:216, state_rewind.c:326.
+- The psx_sdk_layout.c header still talks about 32-bit.
+- 32-bit snapshot text (snapshot.c:38) and i386 asm (snapshot.c:251-288; state_rewind.c:491).
+- Cull in phase 0.
+
+**N9. GTE control registers written by number** (T7 residue): boot_sdk.c:221-231 (CTC2 24-30) and the Zig register contexts (weighted_sum.zig:9). Check whether this is only an API shape. If so, rename to a projection record (0.5 days).
+
+## 3. Corrections to PS1_Ties.md
+
+- **T2:** the section's Status paragraph (~166-169) says slice 4 is on t2-art and slice 5 is not started. Both have landed (4a-4d on 12-13, 5 on 12-17). The "Player feels" list is also stale: status, emote and ability icons, targeting markers, menu windows, gauges under menus (46a8d49ac), title items, texture animation and vertex morphs are all native or evaluated at t. Row 73's Status column is already current. Its stepping list should become: map rooms, minimap, menu background, limb leaders, target name, text fade, bubble grow, effect patches, cut inference.
+- **T4:** "done" hides N1 and N2.
+- **T5:** "no VRAM array on either side" is false. See the Vulkan R16UI rows 0-511, `present_vram`, the write-back and the CPU mirrors listed in the table. The T5 and T8 "Depends on" lines form a cycle. The correct order is T5 before T8 S9.
+- **T6:** "mostly native" is wrong. Lint 0 comes from renaming. `pc_gte_anchored` has 40 hits in 15 files, not 33 in 14. PC_LAYER_PROJECTED and PC_ITEM_SCREEN already exist, so V3 and parts of V7 are partly done.
+- **T8:** the "14 bridges" evidence refers to the modern menus. Replace it with N1, the replay, captured records, the immediate path, rood.classic packets, MENUF pulses, the timer and SCREFF2.
+- **T9/T10:** there are 4 longjmp sites (main.c:8361, 8398, 8452, 8467), not one. The three direct ones defer `_enterPhase`'s resets rather than skip them, so routing them through `_enterPhase` would be a behaviour change. The T9 plan's MENU12 note is stale (MENU12 is read alone, 2D10.c:1170). The Error state is never set (3 dead checks). The queue-full UB is not documented.
+- **T12:** the capacity decision is no longer "open": grow, keep the out-of-memory handlers, no virtual budget. Also fix PS1_Ties.md:590, off-the-ps1.md:68, t22-native-saves.md:20, memory-lane.md 2.2 items 1-2, and event-scripts-as-data-design.md:135/472. Boot failure on a taken address happens on Windows too. sequenceBase arithmetic works for any base; what breaks it is splitting heap and port more than 4 GB apart.
+- **T15:** unnamed_symbol is 0, not 699 (rows :86 and :389).
+- **T16:** libapi.h and libetc.h are not sound-only (~35 files include libetc.h). Only libspu.h, libsnd.h and libcd's CdlATV go with T16.
+- **T17:** the format is 35, not 34. Relocation is opt-in and unproven. The pinned game image and no-PIE link are missing from the text.
+- **T18:** 239.76 Hz is used by the device-clocked thread as well (audio_output.c:188), not only headless.
+- **T19:** the credits are frame-timed (ENDING D4.c:1095), not XA-timed; only the movie needs the sector clock. The lead-in re-arms after any underrun. extract_disc.py does not extract the streams.
+- **T20:** the input path includes the window-thread pump. "Not measured" still stands.
+- **T22:** not fully native (save_picture.cpp:39; tests use card images).
+- **T24:** plugin particles and fades are done (census 2026-12-20). Missing from the text: trails, 36 plugin projections, the prim fallback, platform shadows (effect_native.c:277, room_shadows.zig:68) and the GI VRAM reads.
+- **T3:** Oracle.md:48 and Cutscene_Player.md:180 still describe the host-clock scanline estimate.
+
+## 4. Ordered work plan
+
+Three workers. Each landing follows the testing budget (build, Windows check, quick verify, lanes only for touched paths, shared CPU lock), and drawing, text and perf changes need real-play captures. Unblockers come first: T5 before T8 S9, T12 before T17, audio last.
+
+### Phase 0: truth and honest counts (one worker, 2.5 days, first)
+1. **Doc corrections (0.75).** Apply section 3 to PS1_Ties.md and the plans. Proof: review. Includes T2 S0, T6 S0, T8 S0, T12 S0, T19 S0 and T24 S0 doc parts.
+2. **Lint made honest (1).**
+   - T5 1b: add `pc_texture_copy`, `pc_surface_clear`, `vs_main_loadClutTransition`, `texturePageKey`, `pc_insert_tpage`, `drawMode`/`drawModeWindow`, `vs_texturePageKey`, `pc_draw_env`/`pc_display_env`/`setDisplay`/`setDrawArea`, a `framebuffer_in_texture_space` rule, and a Python rule.
+   - T6 S0: `display_4x3` over the renamed mechanism.
+   - New `phase_lists` and `ui_motion` counters, including the boot_runtime.c, gpu_hw_photo.inc and gpu_hw.c:3265 sites.
+   - A T8 meter (`vs_now_`, `pc_frame_lower`, `M.at.`).
+   - `pad_bits` (named and shifted forms; dev_rpc.c:1116, boot_controller.c:14).
+   - A note that io_register and gpu_packet_writes skip hw.h and 25AC.c.
+   - Proof: ps1_address_lint_test.py, with the baselines raised and the reason in the commit.
+3. **Cull (0.75).**
+   - TITLE libpress/VLC_C.s and the 22C.c:21 include (not the header itself: psx_sdk_layout.c and 25AC.c still use it).
+   - The `INCLUDE_RODATA` markers.
+   - The N8 stale text, dead `vram` reads, i386 snapshot asm and the 32-bit text.
+   - Proof: build, Windows build, snapshot_equivalence, movie_smoke.
+
+### Lane A: texture space, then the renderer's input (T5 → T8)
+| # | Slice | Proof | Size | Needs |
+|---|---|---|---|---|
+| A1 | T5-2 image table. Extend the existing `images` RPC (dev_rpc.c:4005); do not add a second one. | build_compare --states digest equal, tex_provider_test, golden 0 differ | 1 | P0 |
+| A2 | T5-3 palette bank and slots 14+ as palette objects, per-draw versions | palette anim smokes, screen/menu fade, fight lane 0 differ | 1.5 | A1 |
+| A3 | T5-7 frame reads and frame-sampling draws as render targets: TITLE, MENU5, render_text_immediate, drawFramebufferEffect, draw_screen_transition, Gim fades, SCREFF2 (704,256), trail page (mapTrailFramebufferTexture.zig) | menu/title/transition/text fade smokes, title dissolve golden, captures | 2.5 | A1 |
+| A4 | **T5-FB (new) together with T6 S7 (V5).** Render targets are sized to the view, not 1024·s x 512·s (vk_hw.c:173, gpu_hw.c:1205). `vs_main_setFrames`/`setDisplay`/`setDrawArea` hand over handles, not positions (main.c:8072; TITLE 22C.c:2228-2247, 2579, 2783). `present_vram` is removed (vk_present.c:1573, gl_present.c:2166). The own_from_colour write-back is retired (gpu_hw.c:5635, 5791, 7429). Screenshots stop reading `display_source` (boot_runtime.c:2321). The movie becomes its own layer. | golden at 4:3, present_dump 0 px, screenshot tests (rpc_smoke 320x224 assertions rewritten), movie fit/fill at 21:9, captures | 5 | A3 |
+| A5 | T5-4 handles everywhere. Delete the R16UI rectangle, `texel_at`, emissive.glsl/text_dist.glsl/text_overlay decoders and the GL string copies. The texture window becomes a wrap box. | golden, build_compare menus/fight 0 differ, emissive/material keys equal (material_migration_check.py), PTGI paired frames, text-box frame capture | 4 | A2, A4 |
+| A6 | T5-6d/6e menu, TITLE, ENDING, NOW LOADING, HUD, font, GIM sheets as images; save_picture.cpp:39 | build_compare all 15 menu routes at 4:3 and 16:9, title/gim smokes | 5 | A5 |
+| A7 | T5-5/6a/6b/6c room animation, models, rooms, effects allocate images (6a lands with T17 S1 encoding) | texture_animation_smoke, model_ids_smoke, casts 0 differ, room build_compare | 6.5 | A5; 6a also C6 |
+| A8 | T8-S9 records from state with named sprites (sprite_item ~114, spriteItem.h ~190) | T8 meter 0, texture_space_words falls, paired frames 4:3/16:9, captures | 10 | A6, B9, B11 |
+| A9 | T5-8 host readers by id; T5-9 state by id (incl. engine_reload.c:114, state_rewind.c:436, recorder images gpu_hw.c:6261); T5-10 delete the space (GL path per D17) | full affected set, golden, Windows, lint at 0 | 5 | A7, A8, C6 |
+| A10 | N2 ordering table out: layer and order keys, painter-order rule as data, photo 2D by kind, snapshot links | golden, effect sorting smoke, snapshot_equivalence | 4 | A8 |
+
+### Lane B: presentation and UI (T2 bridges → T8 → T6)
+| # | Slice | Proof | Size | Needs |
+|---|---|---|---|---|
+| B1 | T2-S1 menu background fade as a published level; delete `M.at.menu_background` and fade_end (hud_bridge.c:1811) | menu/fade_present/screen_fade smokes, 144 Hz ≥0.9 pairs change, same memory, capture | 0.75 | P0 |
+| B2 | T2-S4 dialogue text fade and box close through the presenter, **all** bubbles (default GROW ui_bubbles.c:400/695 and the dialogue_end SLIDE boot_runtime.c:2060-2068) | bubbles_native, text_present, fade_present dialogue, ui_bubbles original and vector, `pc_frame_text_opacity` grep 0, capture | 2 | P0 |
+| B3 | T2-S3 limb leaders and target name as records (owner D9 on the model first) | status/window/hud_marker present, targeting_smoke, captures | 1.5 | P0, D9 |
+| B4 | T2-S2 native classic Map rooms and minimap presenters (pc/src/ui/ui_map_render.cpp is a reference only; keep MENU5's look and culling) | map/minimap present, frame_cost not worse, captures of turning | 2 | P0 |
+| B5 | T2-S5 delete the phase-list and ui_motion bridges, including boot_runtime.c 1873/2168-2227, photo mode 26/1017, gpu_hw.c:3265, present_path.h, PC_ITEM_BUBBLE motion ids, phase_robust_smoke and its run.py/affected.toml entries, ui_phases setting, and `at` per D5 | lint counters 0, present_pacing 90/144/varying, interpolation, snapshot_equivalence, Windows | 1.5 | B1-B4 |
+| B6 | T8-S3 MENUF pulses as tint ramps, timer as a text record | new fade_present scenes, text census | 2 | P0 |
+| B7 | T8-S5 immediate screens as frame items, including NOW LOADING (main.c:8236, gim_text.cpp:533) and boot_sdk.c:256 | window_present file_*, title_fade, loading scene, determinism on a quiet machine | 3 | P0 |
+| B8 | T8-S4 printers publish text (independent of B3) | text_native, status_labels, census 0 free glyphs, golden diffs named, captures | 4 | P0 |
+| B9 | T8-S6 renderer takes items: `pc_hw_item`, delete lowering and packet arena, replace `gpu_draw` RPC and its 2 tests, stream digest by item | snapshot_equivalence, golden, build_compare menus --present 0 differ, vk_validation, frame_cost, Windows, 4K captures | 6.5 | B7, B8 |
+| B10 | T2-S6 explicit cut flag and frames by serial (after T5 FB and #89) | present_pacing, interpolation, fades, golden; first add instrumentation counting heuristic cuts vs flagged cuts | 2.5 | B5, A4, #89 |
+| B11 | T2-S7 plus T8-S8 UI pass composed independently; 2D in-betweens from the item list; replay is 3D only | all *_present suites, golden, GPU time at 4K, captures | 5 | B9, B10 |
+| B12 | T8-S7 rood.classic off packets (per D6); retire classic_parity (.c, RPC dev_rpc.c:4509-4553, probe, waivers) and replace it with a record-level check | golden plugin on/off, Lua hot reload, captures | 5 | B4, B9 |
+| B13 | T8-S10 SCREFF2 blur, distortion and vignette as renderer passes; MENUF draw areas as clip rects | effect capture at 144 Hz, golden at tick | 2.5 | B9, A3 |
+| B14 | T6-S1 delete widescreen toggles and legacy branches (retire the comparison smokes) | golden 4:3/16:9, view_aspect_smoke | 0.5 | P0 |
+| B15 | T6-S4 background record replaces side_paint and screen_owner (retire screen_owner_smoke, rewrite scanline_sides_smoke) | widescreen_undrawn at 21:9, captures | 2 | B14 |
+| B16 | T6-S3 projected 2D declared (extend PC_LAYER_PROJECTED); delete `pc_gte_anchored` (40 sites incl. scene_submit.inc, widescreen.h) and the projection log | narrowed_2d, wire_sphere, golden 4:3/16:9/21:9, determinism | 3 | B14 |
+| B17 | T6-S2 edge culls and clamps per D11 (labels, status, locked, rain zig:52, screen weather 320x240 generator, target-row start x=320, menu row x<320), plus a new cross-aspect determinism check | new 21:9/32:9 edge smoke fails before and passes after, captures | 2 | B16, D11 |
+| B18 | T6-S5 placement declared (transitions draw_screen_transition.zig:78, scanline wipe, GIM fade; screen quads already PC_ITEM_SCREEN); guess counter driven to 0, then delete the heuristics | guess counter 0 on tours, golden 4:3, captures at 16:9/21:9 | 4 | B15, B16 |
+| B19 | T6-S6 classic menu edges as data (coordinate with Daemeous) | menu_edges suites rewritten, captures 4:3/16:9/21:9 | 4 | B18, B12 |
+
+### Lane C: memory, state, I/O, input, effects; audio at the end
+| # | Slice | Proof | Size | Needs |
+|---|---|---|---|---|
+| C1 | T12-S1 runtime capacity variable (in saved state, decided here), header records capacity | determinism, snapshot suites, gimmick_fall_heap via RPC | 0.5 | P0 |
+| C2 | T12-S2 heap as one contiguous reserved range, port its own mapping, boot fallback on both OSes; **with** T12-S5b sequenceBase to a pointer/offset | port_arena, snapshot_resume, a test that pre-maps the address, Windows | 1.5 | C1 |
+| C3 | T12-S3 heap grows on failure; guard buffer resized by current capacity (player_bridge.c:113); initHeap re-entry policy (INITBTL 18.c:490, ENDING D4.c:1501); rewind across growth; `heap` RPC | new heap_growth_smoke, determinism, ui_ashley (refusal still testable via model_heap_extra) | 2 | C2, D1 |
+| C4 | T9/T10 S1 (dead Error checks, queue-full error, `vram`→`dest`; **drop** the longjmp change) + S3 (measure queue collisions) + S2 (per-file reads after auditing host callers room_catalog.c:60, event_import.cpp:57, sound_bank.c:600, boot_runtime.c:1166; keep sector padding) | build_compare --states, [disc] list diff explained, room_browser_smoke, sound-bank lane, captures of main menu background | 2.25 | P0 |
+| C5 | T20-1 latency probe (SDL event via the window thread to the screen) → T20-2 read after the wait → T20-3 uncontroversial dead paths (keep the sphere/MENU4 reads until D23) → T20-4 button names incl. host UI and RPC tables, bit values frozen | input_latency_smoke, input/record/replay suites, analog/camera smokes, objdump-equal for T20-4 | 6.5 | P0 |
+| C6 | T17-S0 code part (relocation variant + resume-kind counter) → T17-S1 pointer census incl. animationTableToken, draw-item book (draw_items.c:338) → T12-S4 = T17-S5 save by used extent, relocate by default, define the heap digest over a fixed logical extent (pc_snapshot_hash snapshot.c:2472) | census count to 0, relocation variant passes at all field checkpoints, digest gates migrated | 6 | C3 |
+| C7 | T17-S6 tools by name (ownership, rpc, gimmick, zig_hotswap 0x100140000, snapshot_diff window, `packets` RPC; keep a debug-only raw RPC and a small allowlist for layout/port_arena tests) + T12-S6 | lint tool_address_read 0 outside the allowlist | 1.5 | C6 |
+| C8 | T9/T10 S4 handle pool (incl. slot pointers in 146C.h:762-778, 5BF94.h:81/103, SCREFF2 0.h:12, main.h:99-108, snapshot_catalog.h:71, native_imports `_cdQueueCount`, ui_items_pickup_smoke rewrite; no `module` field) → S5 explicit module open → S6 sector words translated at import → S7 per D2 | build_compare states/casts, room_load, determinism, engine reload/rewind, the [disc] list | 8.5 | C4, C6 |
+| C9 | T17-S2 stack-free continuations (title loop 22C.c:3872, cdWait main.c:9632, effect payloads, stream position; cutscene take/repro callers) or refuse per D4 → T17-S3 address-free files, OS-chosen arenas, pinned image only for engine reload; folds in T12-S7 | resume-kind counter 0 stack, snapshot_equivalence at OS addresses, relink-at-different-address resume, Windows resume | 7 (4 if refuse) | C7, C8 |
+| C10 | T24-S1 world sky dome (+ snapshot proof) → S3 trails as world ribbons (find a route first: opcode 0xAA or effect timing 3) → S4 sort by presenting camera (prim_native.inc:205/408, 36 plugin projections, platform shadows) → S5 weather → S6 fallbacks incl. prim_native.inc:227 → S2 panorama/backdrop + environment.cpp:146-205 (after A6 naming) | sky/weather/effects smokes --against main, census 0 screen polys, free-camera and 144 Hz checks, captures | 13 | P0; S2 after A6 |
+| C11 | N3 host clock (2), N6 OOB reads (1), T1 constant in data (0.5), T3 units (0.5), N9 (0.5), N7 test fixtures (2.5) | determinism, affected suites | 7 | P0 |
+| C12 | T20-5 native input frame and rumble requests (needs C9 format) | rumble tests, record test with old fixture, capture | 1.5 | C5, C9 |
+| C13 | N4 imported data as named records → N5 disc formats decoded once (rooms, models/clips, effect packages) | build_compare states/casts/rooms, golden, room_browser 419 rooms | 18 | C6, A7 |
+| C14 | **Last (owner order):** T19 S1-S5 (coordinate with in-flight small clocks; S2 must first measure mid-stream re-arming and rewrite xa_clock/sound_bank sector asserts) → T16/T18 S1 clock → S2 names (narrowed headers, psx_sdk_layout asserts, sound.h:316 SpuVolume) → S3 typed voices (rewrite sample_replace_smoke) → S4 handles → S5 tick rate alone → S6 new engine → T19 S6 CD mix → T19 S7 native media (add XA extraction first) | audio_golden spans, stream_smoke --full, captures to listen to | 19.25 | everything else; D24 |
+
+## 5. Decisions only the owner can make
+
+**D1. Heap growth: "in what way would it play differently?"** This is not about RNG. The game uses the same memory blocks in the same order until the moment the original would have run out of memory. Only then does growth change anything: a music load that would have retried now succeeds at once, a spell's effect slot that would have waited is granted, and a rare overloaded room that would have stopped with an error keeps going. In normal play the original fits its memory, so you would almost never see a difference. Recommendation: grow on demand, starting at the original size, inside a 256 MB reservation; drop the "exact original size" test profile; write a log line if even the reservation runs out.
+
+**D2. Loading delay.** Today every disc load waits 2 screen refreshes, as the PS1 did. Making it immediate opens menus about 33 ms sooner and starts spells and spawns a frame or two earlier. The measured effect is one animation frame earlier in one fight; end results were the same. Recommendation: immediate by default after C8. Do not keep an "original timing" setting.
+
+**D3. Game speed.** The game runs 29.97 steps a second (the old US TV rate). Recommendation: keep 29.97, but define it as a named value in data, not a TV constant.
+
+**D4. Save states (F5/F9).** Should a save state survive a game update? Recommendation: no for now (skip T17 S4). Also: refuse a state with a clear notice on the title screen, during a load, or mid-spell rather than making those points resumable. That saves about 3 days. Revisit later.
+
+**D5. Plugins' `at` hook.** Keep it as an accepted, ignored field so older plugins still load.
+
+**D6. Classic UI plugin.** rood.classic copies the game's drawing word for word and is checked against it. Since matching the PS1 exactly is no longer a goal, the recommendation is to let it emit records and retire the word-for-word check, replacing it with a record check.
+
+**D7. Vector talk bubbles.** Keep them and move them onto the native dialogue presenter. The default bubbles have to move there anyway.
+
+**D8. Held animation poses.** Keep the current smoothing for now. Do true keyframe sampling (T2 S9) later if you notice uneven motion.
+
+**D9. Ashley's 3D model in the classic menus.** Please check whether it looks stepped at a high refresh rate. If it does, the limb leader lines should follow a smooth model.
+
+**D10. MENUF colour pulses and the time-attack timer.** Make the pulses smooth fades. Leave the timer digits changing once per game step, drawn as text.
+
+**D11. Wide screens: labels.** Should damage numbers and status labels follow enemies into the wide sides? Recommendation: yes. The game itself should still always see the 4:3 picture, so play is identical at every screen shape.
+
+**D12. Menu edges at ultrawide.** Use true edges up to 21:9 and a safe-area cap beyond that, as a data value.
+
+**D13. `menu_slide` setting.** Retire it; menus always slide from the real edge.
+
+**D14. Taller-than-4:3 windows.** Keep black bars. The 32:9 maximum is fine.
+
+**D15. Movies.** Fit (pillarboxed) by default.
+
+**D16. HD texture and palette packs.** Are these a goal? Recommendation: yes eventually. Order the T5 work so the parts T8 needs land first (A1-A6). The rest still has to happen to be fully off the PS1.
+
+**D17. OpenGL.** When the texture space is deleted, the GL texture path breaks. Recommendation: do not port it. Leave GL to contributors, as decided on 11-06.
+
+**D18. Decoded asset cache.** May pictures decoded from your disc be cached under the data folder? Recommendation: yes.
+
+**D19. Old save states and rewind marks** become unusable after several slices. Recommendation: accept it, with no converter; they are per build already.
+
+**D20. Sky and effects.**
+- True 3D sky dome: yes, even though the colour bands sit slightly differently.
+- Panorama sampled by view direction: yes.
+- Snowfly sparkles: keep them attached to the screen.
+- Rain and snow recycling moved to the world (only particle randomness changes): yes.
+- Heat-haze trails: reproduce them as real refraction.
+- Howl's size cut-off: keep it as a look rule in data.
+- Effects never hidden by walls: keep as is.
+
+**D21. Raw memory access by address in the dev RPC.** Keep it as debug-only.
+
+**D22. Rewind** stays a fast in-process memory copy. That is fine; it is not a PS1 tie.
+
+**D23. Analog targeting.** Offer it (any angle, speed by stick deflection), off by default until you have tried it. Menu auto-repeat: count it in game time so it stays even under slowdown. Rumble: allow scaled strength on the small motor. Second-controller frame step: remove it. The soft-reset button combination: keep it.
+
+**D24. Audio (last).**
+- Cull the classic chip sound once the new engine lands.
+- Keep 24 voices.
+- Switch to 240.0 Hz ticks (0.1% faster music, inaudible).
+- Name the reverb you want as a reference.
+- Ending music: drop the 33 ms silent lead-in and the one-frame start delay.
+- Intro after a hitch: the picture catches up to the sound.
+- Movie timing stays in game steps.
+- Store the extracted streams as plain WAV plus a frame file.
+- May T16 S1-S2 (inaudible, about 1.25 days) land early? Recommendation: yes, but only with your OK.
+
+## 6. Total effort and critical path
+
+| Block | Days |
+|---|---|
+| Phase 0 | 2.5 |
+| T2 | 14.75 |
+| T5 (incl. frame-buffer slice) | 29 |
+| T6 (S7 folded into A4) | 15.5 |
+| T8 | 36 |
+| N2 ordering table | 4 |
+| T9/T10 | 10.75 |
+| T12 | 6.75 |
+| T17 | 12.5 |
+| T20 | 7 |
+| T24 | 13 |
+| T19/T21 | 8 |
+| T16/T18 | 11.25 |
+| N3, N6, N7, N9, T1, T3 | 7 |
+| N4 + N5 | 18 |
+| **Core total** | **≈196** |
+| Optional (T2 S9 3, T6 S8 3, T17 S4 6, T20-6 2) | +14 |
+| D4 "refuse" | −3 |
+
+**Critical path (serial):** P0 (2.5) → A1 (1) → A3 (2.5) → A4 (5) → A5 (4) → A6 (5) → A8 (10) → A9 (5) → A10 (4) ≈ **39 agent-days**. Lane B must have B9 and B11 done by the time A6 ends (about day 20); its chain B7/B8 → B9 → B10 → B11 is about 21 days, so it fits.
+
+**Wall-clock estimate:** throughput is the real limit. 196 / 3 workers ≈ 65 agent-days. The audio block (C14, about 19 days, mostly serial) goes at the end per your order, and the other workers will have finished by then. Expect about **70-75 agent-days of calendar time with three workers**. The earliest visible wins are B1-B4 (smooth Map, fades, leaders), C3 (heap never refuses) and C5 (less input lag), all within the first week.
