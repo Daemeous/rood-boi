@@ -190,6 +190,8 @@ Three workers. Each landing follows the testing budget (build, Windows check, qu
 
 ## 5. Decisions only the owner can make
 
+**Answered 2026-12-22:** the owner approved every recommendation below as written. D9: the classic-menu Ashley model does not look stepped, so the limb leaders follow the model as drawn now. D24's reverb reference is still to come, when audio starts.
+
 **D1. Heap growth: "in what way would it play differently?"** This is not about RNG. The game uses the same memory blocks in the same order until the moment the original would have run out of memory. Only then does growth change anything: a music load that would have retried now succeeds at once, a spell's effect slot that would have waited is granted, and a rare overloaded room that would have stopped with an error keeps going. In normal play the original fits its memory, so you would almost never see a difference. Recommendation: grow on demand, starting at the original size, inside a 256 MB reservation; drop the "exact original size" test profile; write a log line if even the reservation runs out.
 
 **D2. Loading delay.** Today every disc load waits 2 screen refreshes, as the PS1 did. Making it immediate opens menus about 33 ms sooner and starts spells and spawns a frame or two earlier. The measured effect is one animation frame earlier in one fight; end results were the same. Recommendation: immediate by default after C8. Do not keep an "original timing" setting.
