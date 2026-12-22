@@ -79,7 +79,7 @@ next to the PS1 one, or most of it is native), **native**.
 | T7 | The GTE as a global register state machine | Nothing directly | native | done | none |
 | T8 | 2D, text and effects drawn as classic draw items | Original look, magnified; some screens step at 30 | partly | very large | T2, T5 |
 | T9 | Disc reads | Loads finish as soon as their work is done; needs the player's disc (image or extracted) | mostly native: files by name, each read of its own file; the queue's two-field latency kept until the loading-delay decision | small (the latency) | none |
-| T10 | Overlays | Nothing directly | mostly native: overlay files are native modules; reload restarts their statics | small | T9 |
+| T10 | Overlays | Nothing directly | native: overlay files are native modules, each started by its loader (its statics restart at the open, not at a read) | done | none |
 | T11 | The build tied to the original binaries | Nothing directly | native: the build reads no original file (2026-12-06) | done | none |
 | T12 | A fixed game heap (original capacity), arenas and game stack at fixed addresses | Hard memory limit of the original | partly: no PS1 RAM; heap capacity and fixed default addresses remain | large | T17 |
 | T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | native: guest pointers 0; `byte_offset_access` 0 | none | none |
@@ -314,19 +314,25 @@ the disc data's sector words to ids is a data step for the extracted tree.
 **What it is.** The original swapped program files (the title, the main menu, the submenus, BATTLE, ENDING, the effect
 plug-ins) into fixed RAM slots. Here all their code and data are linked into the program. Each overlay file is a row of
 the generated module table (`pc/src/overlay_module.h`, `overlay_modules.c`: name, file, kind, its `.data` / `.bss`
-bounds), and a load of the file restarts its statics, as reloading the file did on the PS1. Only the main menu's load
-reads bytes (the menu background after its code, into a buffer of the program); the other slot pointers are tokens.
+bounds). Each overlay's loader opens it once its load is in (`vs_main_openOverlay`: the program loads, the menus, the
+effect plug-ins, the main menu's restart after a spell's package), and the open restarts its statics, as reloading the
+file did on the PS1; the queue's read of an overlay file copies nothing but the main menu's background (into a buffer
+of the program), and a queue slot carries no module. The other slot pointers are tokens.
 Entry is a phase loop in `vs_main_exec` (`_runTitle`, `_runGame`, `_runReset`, ...); leaving a phase from deep inside
 the program is one `__builtin_longjmp` to the loop (`_enterPhase`, `main.c`).
 
 **Player feels.** Nothing directly; menus and effects start fresh each time they open, as the original's did.
 
-**Status.** Mostly native (plan `plans/2026-11-29-t10-overlays.md`, steps 1 to 5 and the step 6 decision). PS1-shaped
-still: "restart when the file is read" is keyed to the loader, not to an explicit init of the module, and the long jump.
+**Status.** Native (2026-12-22; plan `plans/2026-11-29-t10-overlays.md`, steps 1 to 5 and the step 6 decision). The
+restart is the module's open, called by name by its loader, no longer a side effect of the queue reading its file. It
+comes when the loader takes the load (a pass after the read): the same frame-by-frame game (`build_compare --states`,
+casts and menus against the build before), `snapshot_equivalence` and the resume suites. The long jump out of a phase
+stays: it is the program's own control flow, and routing the three direct jumps through `_enterPhase` would change
+behaviour (`plans/2026-12-22-off-the-ps1-remaining.md`).
 
-**To replace.** Small to medium: explicit init/reset by call once loads are per-module (T9).
+**To replace.** Nothing.
 
-**Depends on.** T9.
+**Depends on.** Nothing.
 
 ## T11. The build and the original binaries (done 2026-12-06)
 
@@ -592,11 +598,11 @@ particles and fades (plan step 4). Plan: `plans/2026-12-05-t24-effects.md`.
 ## Dependency picture
 
 ```
- Done or nearly:  T1 T3 T4 T7 T11 T13 T14 T19 T21 T22 T23   (T6, T9, T10, T24 mostly)
+ Done or nearly:  T1 T3 T4 T7 T10 T11 T13 T14 T19 T21 T22 T23   (T6, T9, T24 mostly)
 
  T1 loop and clock, T23 threads (done) ──> T2 true frame rate
  T2 display-rate UI <── T8 classic 2D <── T5 texture addressing
- T9 queue timing ──> T10 explicit module init
+ T9 queue latency (the loading-delay decision)
  T17 save states ──> T12 heap and fixed addresses
  T18 sound ──> T16 the last SDK calls
  T15 names   independent
@@ -610,7 +616,7 @@ What this says in plain order:
    left the game's thread, and the game has its own clock; the game's own `VSync` is the cut, where the work that has to
    happen between two fields stays.
 3. **The display-rate UI (T2) goes screen by screen** through T8's pieces; slice 4 is in progress.
-4. **Loading (T9, T10) is down to timing**, kept as the original's on purpose.
+4. **Loading (T9) is down to timing**, the original's until the loading delay is chosen.
 5. **Sound (T16, T18) is last by choice.**
 
 ### Which ties the player would notice if removed

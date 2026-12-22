@@ -16,6 +16,7 @@ fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
     }
 
     if (c.vs_main_cdSlotLoaded(@ptrCast(slot.*.?)) != 0) {
+        c.vs_main_openOverlay(asset); // the effect plug-in starts
         _ = c.vs_main_freeCdQueueSlot(slot.*.?);
         slot.* = null;
         return 0;

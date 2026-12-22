@@ -6,8 +6,8 @@
  * build_boot.py moves each overlay's .data/.bss into its own sections and
  * generates the module table pc_overlay_modules[] from their bounds; here the
  * default init takes the initial .data at startup and the default reset puts
- * it back (and clears .bss) whenever the game's loader (main.c _diskInitRead)
- * completes the read of that overlay file. A module's own init/reset replaces
+ * it back (and clears .bss) whenever the game opens the module (main.c
+ * vs_main_openOverlay, called by each overlay's loader once its load is in). A module's own init/reset replaces
  * the default (none does yet: the one thing that was logic, the resident flag, follows from the module's kind). */
 #include "overlay_module.h"
 #include <stdio.h>
@@ -67,28 +67,37 @@ void pc_overlay_modules_init(void)
     fprintf(stderr, "[overlay] %d overlay modules, %zu bytes of initial statics\n", pc_overlay_modules_count, bytes);
 }
 
-/* The module of overlay file `asset` (a queue slot keeps it as the row's index + 1: 0 is a file that is no overlay). The load sites
- * name it when they allocate the file's slot, so the reader below never searches by file. */
-int pc_overlay_module_of(int asset)
+/* The module row of overlay file `asset`, -1 for a file that is no overlay. */
+static int row_of(int asset)
 {
     for (int i = 0; i < pc_overlay_modules_count; i++)
         if (asset_of && asset_of[i] == asset)
-            return i + 1;
-    return 0;
+            return i;
+    return -1;
 }
 
-/* The load of module `module` (pc_overlay_module_of's value): the file's statics restart, as reloading its image does on the
- * PS1; the code and data are native, so nothing is read. Returns what the file is (enum pc_overlay_kind): the main menu's file also
- * carries its background, which the caller reads. */
-int pc_module_load(int module)
+/* What overlay file `asset` is (enum pc_overlay_kind), 0 for a file that is no overlay: the reader copies nothing of an overlay's
+ * file but the main menu's background. */
+int pc_overlay_kind_of(int asset)
 {
-    const struct pc_overlay_module* o = &pc_overlay_modules[module - 1];
-    fprintf(stderr, "[overlay] load %s\n", o->path);
+    int i = row_of(asset);
+    return i < 0 ? 0 : pc_overlay_modules[i].kind;
+}
+
+/* The start of the overlay whose file is `asset` (main.c vs_main_openOverlay): its statics restart, as reloading its image did on
+ * the PS1. Returns its kind; 0 for an effect plug-in file that is no module (it has no statics of its own to restart). */
+int pc_module_open(int asset)
+{
+    int i = row_of(asset);
+    if (i < 0)
+        return 0;
+    const struct pc_overlay_module* o = &pc_overlay_modules[i];
+    fprintf(stderr, "[overlay] open %s\n", o->path);
     if (snapshots) {
         if (o->reset)
             o->reset();
         else
-            statics_reset(module - 1);
+            statics_reset(i);
     }
     return o->kind;
 }

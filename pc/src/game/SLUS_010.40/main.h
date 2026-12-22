@@ -530,6 +530,9 @@ vs_main_CdQueueSlot* vs_main_allocateAssetSlot(int asset, int size);
 vs_main_CdQueueSlot* vs_main_allocateAssetFileSlot(vs_main_AssetFile const* file);
 int vs_main_assetAfter(int base, int sectors); /* the file starting that many sectors after another's first */   /* by catalog id (asset_ids.h) */
 void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot*);
+/* An overlay's start, by its loader once its load is in: its statics restart (main.c). */
+void vs_main_openOverlay(int asset);
+void vs_main_openLoadedOverlay(vs_main_CdQueueSlot const* slot);
 void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* dest);
 void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* dest);
 int vs_main_loadMusicSlot(int id, int targetSlot);

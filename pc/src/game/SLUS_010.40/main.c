@@ -14,7 +14,8 @@
 #include "build/src/include/asset_ids.h"
 extern int pc_asset_at(int lba, int* offset); /* asset_catalog.c */
 extern int pc_asset_after(int base, int sectors);
-extern int pc_overlay_module_of(int asset); /* overlay_modules.c */
+extern int pc_overlay_kind_of(int asset); /* overlay_modules.c */
+extern int pc_module_open(int asset);
 extern const char* pc_asset_path(int id);
 void pc_queue_trace(const char* event, const char* file, int slot, int detail); /* boot_sdk.c */
 extern void pc_xa_attenuation(const unsigned char atv[4]); /* xa_audio.c: CD(L)->L, CD(L)->R, CD(R)->R, CD(R)->L */
@@ -34,8 +35,8 @@ extern void pc_unimplemented(const char*) __attribute__((noreturn));
 #endif
 
 /* Where a loaded overlay file lands (overlay.c on the PS1). The files' code and data are linked natively, so
- * a read of an overlay file copies nothing (_readSlot: pc_module_load restarts its statics and
- * that is all); the slot pointers the loaders pass are tokens. The one exception is the main menu's read
+ * a read of an overlay file copies nothing (_readSlot), and its loader opens the module once the load is in
+ * (vs_main_openOverlay: its statics restart); the slot pointers the loaders pass are tokens. The one exception is the main menu's read
  * (MAINMENU.PRG's 0x9000 bytes and the menu background after it, 0xF000 in all): the background is data, so slot 1
  * is a buffer of this program. */
 static char _mainMenuSlot[0xF000] __attribute__((aligned(16)));
@@ -8053,6 +8054,7 @@ static int _stepProgramLoad(int asset, int size, int overlay)
         }
         vs_main_endGametimeFieldWait();
     }
+    vs_main_openOverlay(asset);
     vs_main_freeCdQueueSlot(_programLoadSlot);
     _programLoadSlot = NULL;
     vs_main_wait();
@@ -9513,23 +9515,28 @@ static void _setLoaded(vs_main_CdQueueSlot* slot)
     slot->state = vs_main_CdQueueStateLoaded;
 }
 
-/* The queue's read of a slot's file. An overlay file's code and data are native: its load is its module's (the statics restart, as
- * its image's do on the PS1) and reads nothing, but for the main menu's file, whose background follows its code. */
+/* The queue's read of a slot's file. An overlay file's code and data are native, so its read copies nothing, but for the main
+ * menu's file, whose background (data) comes with it; the module itself starts when its loader opens it (vs_main_openOverlay). */
 static void _readSlot(vs_main_CdQueueSlot* slot)
 {
     pc_queue_trace("R", pc_asset_path(slot->asset), (int)(slot - _cdQueue), slot->size);
-    extern int pc_module_load(int module); /* overlay_modules.c */
-    if (slot->module) {
-        int kind = pc_module_load(slot->module);
-        if (kind == PC_OVERLAY_BATTLE || kind == PC_OVERLAY_SLOT0) {
-            pc_battle_overlay_loaded = kind == PC_OVERLAY_BATTLE;
-        }
-        if (kind != PC_OVERLAY_MAINMENU) {
-            return;
-        }
+    int kind = pc_overlay_kind_of(slot->asset);
+    if (kind && kind != PC_OVERLAY_MAINMENU) {
+        return;
     }
     _readFiles(slot->asset, slot->sector, slot->size, slot->dest);
 }
+
+/* An overlay's start, by its loader once the load is in: its statics restart (on the PS1 the read of its image did that). */
+void vs_main_openOverlay(int asset)
+{
+    int kind = pc_module_open(asset);
+    if (kind == PC_OVERLAY_BATTLE || kind == PC_OVERLAY_SLOT0) {
+        pc_battle_overlay_loaded = kind == PC_OVERLAY_BATTLE;
+    }
+}
+
+void vs_main_openLoadedOverlay(vs_main_CdQueueSlot const* slot) { vs_main_openOverlay(slot->asset); }
 
 /* The ending's music (xa_audio.c plays the stream): started and stopped at the next frame's queue pass, as the game's call asks. */
 static void vs_content_updateDiscCommands(void)
@@ -9602,7 +9609,6 @@ static vs_main_CdQueueSlot* _allocateCdQueueSlot(int asset, int sector, int size
             _cdQueue[i].asset = asset;
             _cdQueue[i].sector = sector;
             _cdQueue[i].size = size;
-            _cdQueue[i].module = pc_overlay_module_of(asset);
             pc_queue_trace("A", pc_asset_path(asset), i, size);
             return &_cdQueue[i];
         }

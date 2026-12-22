@@ -68,7 +68,7 @@ static inline int snapshot_catalog_link(int* value, snapshot_catalog catalog, in
     return 1;
 }
 
-static inline int snapshot_queue_catalog(char* image, snapshot_catalog assets, snapshot_catalog modules, int encode)
+static inline int snapshot_queue_catalog(char* image, snapshot_catalog assets, int encode)
 {
     vs_main_CdQueueSlot requests[VS_CD_QUEUE_COUNT];
     memcpy(requests, image, sizeof requests);
@@ -76,8 +76,7 @@ static inline int snapshot_queue_catalog(char* image, snapshot_catalog assets, s
         vs_main_CdQueueSlot* request = &requests[i];
         if (request->state == vs_main_CdQueueStateFree)
             continue;
-        if (!snapshot_catalog_link(&request->asset, assets, 0, encode) ||
-            !snapshot_catalog_link(&request->module, modules, 1, encode))
+        if (!snapshot_catalog_link(&request->asset, assets, 0, encode))
             return 0;
     }
     memcpy(image, requests, sizeof requests);

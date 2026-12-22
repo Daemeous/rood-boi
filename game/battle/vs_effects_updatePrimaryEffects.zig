@@ -123,6 +123,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                     var_s2 = 1;
                     break :sw;
                 }
+                c.vs_main_openOverlay(assets.VS_MAINMENU_PRG_ASSET);
                 c.vs_main_freeCdQueueSlot(@ptrCast(slot));
                 v.g.vs_effects_menuReloadSlot().* = null;
             }

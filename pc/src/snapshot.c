@@ -710,11 +710,6 @@ extern struct snapshot_sound_config g_PushedMusicConfig __attribute__((weak));
 extern struct snapshot_sound_files vs_main_soundData __attribute__((weak));
 extern const snapshot_sound_file_layout pc_snapshot_sound_file_layout __attribute__((weak));
 
-static const char* module_name(int row)
-{
-    return pc_overlay_modules[row].name;
-}
-
 typedef struct {
     char* start;
     size_t size;
@@ -1496,12 +1491,11 @@ static const char* memory_links(char** images, const link_location* locations,
     }
 
     if (_cdQueue) {
-        if (!fields[LINK_CD_QUEUE] || !&pc_asset_count || !pc_asset_path || !&pc_overlay_modules_count)
+        if (!fields[LINK_CD_QUEUE] || !&pc_asset_count || !pc_asset_path)
             return "missing asset catalog or disc queue";
         snapshot_catalog assets = { pc_asset_count, pc_asset_path };
-        snapshot_catalog modules = { pc_overlay_modules_count, module_name };
-        if (!snapshot_queue_catalog(fields[LINK_CD_QUEUE], assets, modules, encode))
-            return "invalid disc queue asset or module ID";
+        if (!snapshot_queue_catalog(fields[LINK_CD_QUEUE], assets, encode))
+            return "invalid disc queue asset ID";
     }
     if (_opcodeFunctionTable && (!fields[LINK_EVENT_OPCODES] ||
         !snapshot_event_opcodes(fields[LINK_EVENT_OPCODES], _opcodeFunctionTable, encode)))

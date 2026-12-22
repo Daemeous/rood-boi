@@ -18,7 +18,6 @@ typedef struct {
     int sector; /* the read's first sector, counted from the file's start */
     int size;   /* bytes */
     int when;   /* the queue pass the slot is read at (Enqueued) or becomes Loaded at (Reading); passes are counted by main.c */
-    int module; /* the overlay module the file is (pc_overlay_module_of: row + 1), 0 for any other file */
     void* dest; /* where the read goes (the game's buffer, or an overlay slot's token) */
 } vs_main_CdQueueSlot;
 
