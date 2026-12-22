@@ -804,7 +804,7 @@ def suites(args, mode="egl"):
               note="Data > LOAD: the slot's completion flash ends clean (no bright band above the file for two frames: its last step "
                    "read past the table), from two rooms, 16:9 and 4:3; qol_file_flash_fix 0 keeps the game's read"),
         Suite("effect_opcode_smoke", [PY, str(TESTS / "effect_opcode_smoke.py")], 300,
-              note="an effect script whose cursor is not on a command (Rending Gale, zone 29 room 0: effect id 188 past the bound block 8) "
+              note="an effect script whose cursor is not on a command (Rending Gale by an enemy that does not carry it, zone 24 room 1: effect id 188 past the bound block 8) "
                    "ends with a report instead of calling the byte past the handler table; no crash"),
         *([Suite("narrowed_2d_smoke", [PY, str(TESTS / "narrowed_2d_smoke.py"), "--card", str(args.save)], 600,
                  note="16:9: menu bars and headers never drawn as projected 2D with the menu's Ashley on screen "

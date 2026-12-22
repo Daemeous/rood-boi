@@ -9,9 +9,13 @@ holds 14): the bytes there are other data and its first "command" is 0x61, past 
 the table's following bytes held, and the report of the stop (pc_unimplemented's stack dump, backtrace() off the game's own stack) died of
 a segmentation fault as well.
 
-Runs the enemies lane of build_compare on that room alone (BUILD_COMPARE_ENEMY_ROOMS 29,0; a game of its own; the abilities of the room's
-enemy, 188 among them): it must finish (its RESULT line), drive action 188 and the ones after it, and the game must say so:
-"[effect] command opcode 97 ... out of range: the script ends" in the log, no "[crash]" and no "[UNIMPLEMENTED]".
+That room's enemy carries Rending Gale, and since the driver starts an enemy's ability from the entry that carries it (#94) the cast binds
+the ability's own package and the script is whole. An enemy that does not carry it (the driver's carried: false, an entry with no sequence
+of its own) leaves the room's package bound, which has no stub at 0x234: zone 24 room 1's enemy, the same opcode 97 at cursor 0x234.
+
+Runs the enemies lane of build_compare on that room alone (BUILD_COMPARE_ENEMY_ROOMS 24,1; a game of its own), its first enemy made to
+start 188 and then 224 (ROOD_CAST_EXTRA; neither is the room's own): it must finish (its RESULT line), drive action 188 and 224 after it,
+and the game must say so: "[effect] command opcode 97 ... out of range: the script ends" in the log, no "[crash]" and no "[UNIMPLEMENTED]".
 --out keeps the lane's directory."""
 import argparse
 import os
@@ -43,12 +47,12 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     binary = os.environ.get("ROOD_BINARY") or str(ROOT / "pc/build/boot64/rood_battle_probe")
     card = os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd")
-    env = dict(os.environ, BUILD_COMPARE_ENEMY_ROOMS="29,0")
+    env = dict(os.environ, BUILD_COMPARE_ENEMY_ROOMS="24,1", ROOD_CAST_EXTRA="188,224", ROOD_CAST_ONLY="188,224")
     done = subprocess.run([sys.executable, str(ROOT / "pc/tools/build_compare.py"), binary, "--play-casts", "--casts", "enemies", "--out", str(out),
                            "--card", card], env=env, capture_output=True, text=True, timeout=600)
     check("\nRESULT" in "\n" + done.stdout, f"the lane finishes (exit {done.returncode}, a RESULT line)")
     check("driving action 188 by enemy" in done.stderr, "action 188 (Rending Gale) is driven")
-    check("driving action 224 by enemy" in done.stderr, "the abilities after it are driven (224, the room's last)")
+    check("driving action 224 by enemy" in done.stderr, "the game goes on after it (224 is driven)")
     log = (out / "casts.log").read_text(errors="replace") if (out / "casts.log").exists() else ""
     check("[crash]" not in log and "[UNIMPLEMENTED]" not in log, "no crash and no stop in the game's log")
     check("[effect] command opcode" in log and "the script ends" in log, "the out-of-range command is reported and the script ends")
