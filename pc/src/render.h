@@ -340,10 +340,11 @@ int render_list_triangles_where(uint32_t list, int (*keep)(void* context, uint32
  * (a run of equal pairs once), and returns nonzero to stop. Returns 1 when stopped, 0 when the walk finished, -1 when the list is gone. Costs a walk of the
  * polygons, no transform: for the texture resources (gpu_hw.c tex_list_pure). */
 int render_list_pages(uint32_t list, int (*visit)(void* context, unsigned tpage, unsigned clut), void* context);
-/* Finished frames so far (game-side code keys "the previous frame" on it). */
+/* The frames the game drew so far (game-side code keys "this frame" and "the previous frame" on it). */
 uint32_t render_frame_serial(void);
-/* The game thread takes the frames the drawing finished since it last looked (the serial advances, meshes no list names go): at every
- * field, before its present (boot_runtime.c pc_field_present). Nothing on the renderer thread. */
+/* The game drew a frame (an ordering table), and a field's present follows (boot_runtime.c pc_field_present): with a frame drawn the serial
+ * advances by one and the meshes no list names go. Game thread only; nothing on the renderer thread. */
+void render_frame_drawn(void);
 void render_frame_sync(void);
 /* Link the list into a PS1 ordering table: writes a three-word marker
  * packet (a GPU no-op on any other path) at `packet` and links it at the

@@ -502,6 +502,7 @@ void pc_hwc_set_attr(const pc_hw_attr* attr, int screen_x, int screen_w)
  * bubbles' frame) now, and the renderer's as a record. */
 void pc_hwc_begin_ot(void)
 {
+    render_frame_drawn(); /* (a game frame: the serial moves at this field's present) */
     pc_hwr_begin_ot();
     pc_hwc_sync_ui_draw_settings();
     record(C_BEGIN_OT, 0);

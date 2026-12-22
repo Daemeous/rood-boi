@@ -577,7 +577,7 @@ static struct {
 } *transient;
 static int transient_count, transient_capacity;
 static uint32_t frame_serial;
-static uint32_t frames_closed, frames_taken; /* frames the drawing closed (render_frame_end, on whichever thread draws), and those the game thread took (render_frame_sync) */
+static int frame_drawn; /* the game drew a frame since the last field's present (render_frame_drawn) */
 render_mesh render_mesh_transient(const render_polygon* polygons, int count)
 {
     render_mesh mesh = render_mesh_create(polygons, count);
@@ -2214,22 +2214,25 @@ void render_frame_end(const render_stats* hardware)
     finished.vram_syncs = hardware->vram_syncs;
     finished.stale_rects = hardware->stale_rects;
     memset(&counting, 0, sizeof counting);
-    __atomic_add_fetch(&frames_closed, 1, __ATOMIC_RELEASE);
-    render_frame_sync(); /* (at once when the frame closes on the game thread) */
 }
-/* The game thread takes the frames the drawing closed: the frame serial advances, and the meshes no list can name any more go. The serial, the
- * transient and restored meshes and the retire queue are the game thread's (it makes and destroys meshes, and a destroy is a record in its
- * stream): with the renderer thread on, a frame closes inside a present there, and destroying from it wrote into the batch the game thread was
- * filling (a torn record: the renderer freed a pointer read from the wrong bytes). */
+/* The game drew a frame (an ordering table: hw_cmd.c pc_hwc_begin_ot), on the game thread. */
+void render_frame_drawn(void)
+{
+    if (!pc_rt_on_thread())
+        frame_drawn = 1;
+}
+/* A field's present (boot_runtime.c pc_field_present): when the game drew a frame in it, the frame serial advances and the meshes no list can
+ * name any more go. The serial counts the game's frames, on the game thread, whatever the renderer has done by then: game-side code keys "this
+ * frame" on it (a list begun this frame is still the frame's), so it must move once per drawn frame. Counting the frames the renderer closed
+ * made it move by none or by two when the renderer had not closed the last frame yet, and a frame then added to the one before (its platform
+ * shadows into a list already drawn). The transient and restored meshes and the retire queue are the game thread's too (a destroy is a record
+ * in its stream, after the frames that drew the mesh): destroying from the renderer thread wrote into the batch the game thread was filling. */
 void render_frame_sync(void)
 {
-    if (pc_rt_on_thread())
+    if (pc_rt_on_thread() || !frame_drawn)
         return;
-    uint32_t closed = __atomic_load_n(&frames_closed, __ATOMIC_ACQUIRE);
-    if (closed == frames_taken)
-        return;
-    frame_serial += closed - frames_taken;
-    frames_taken = closed;
+    frame_drawn = 0;
+    ++frame_serial;
     expire_transient();
     photo_meshes_expire();
     mesh_retire_flush(); /* (after the frames this game frame posted: the renderer thread frees what the frame's meshes had) */
