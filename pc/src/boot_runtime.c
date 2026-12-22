@@ -2311,7 +2311,6 @@ void pc_title_menu_ready(void)
 
 
 extern void pc_rpc_poll(void);
-void pc_xa_stream_tick(void);
 void pc_movie_tick(void);
 extern void pc_fog_vsync(void) __attribute__((weak)); /* atmosphere.cpp: the interactive fog steps */
 static unsigned vsyncs;
@@ -2410,7 +2409,6 @@ void pc_field_fog(void)
 
 void pc_field_media(void)
 {
-    pc_xa_stream_tick();
     pc_movie_tick();
     pc_audio_frame();
 }

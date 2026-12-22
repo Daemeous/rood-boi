@@ -87,7 +87,7 @@ next to the PS1 one, or most of it is native), **native**.
 | T16 | The SDK/BIOS layer | Nothing directly | partly: only the sound driver's library and timer calls are left (`sdk_bios_entry` 50) | medium | T18 |
 | T17 | Save states, rewind and tools depend on the memory layout | Save states valid for one build only | partly: regions by name, most states resume without the saved stack | large | T12 |
 | T18 | Sound: chip registers and a software SPU | The original's instruments and reverb | partly (native sample banks, WAV instrument overrides; deferred to the end) | large | none |
-| T19 | CD-XA audio | Nothing directly (optional WAV replacements) | mostly native: no drive; the original sector clock kept | small | none |
+| T19 | CD-XA audio | Nothing directly (optional WAV replacements) | native: no drive and no sector clock; the ending's music is decoded as the sound needs it (the movie's sound is T21's) | done | none |
 | T20 | The controller as a pad read once per field | Analog walking; menus and targeting digital; the camera stick turns the picture 1 vsync after it moves | partly: native pad snapshot, host sticks; T1 no longer stands in the way of latency (the game's own pad-to-picture latency is not measured) | small | none |
 | T21 | Movies | The original video quality | mostly native: host decoder and presenter; the original clock kept | small | none |
 | T22 | Memory-card saves | Saves are JSON files with a room picture; no card step | native (cards only for import and export) | done | none |
@@ -463,19 +463,23 @@ instrument by name (B4); cutscene and long-effect streams go through the same SP
 
 **What it is.** The intro movie's sound (inside `MOV/TITLE.STR`) and the ending's music (`ENDING/ENDING.XA`) are XA ADPCM
 sectors; nothing else on the disc is XA, and CD audio tracks are unused. There is no drive: `pc/src/xa_audio.c` reads the
-ending's file by asset (`vs_main_streamXa(VS_ENDING_XA_ASSET, volume)`) and feeds its sectors at the original 75 per
-second, on the audio thread with a device; the movie's sound comes from `movie.c`. Both decode natively, apply the game's CD
-attenuation and feed the SPU's CD input.
+ending's file by asset (`vs_main_streamXa(VS_ENDING_XA_ASSET, volume)`) and decodes its sectors as the sound needs them:
+before each audio slice, until the SPU's CD input holds the slice (`pc_xa_stream_fill`, on the audio thread with a device,
+else in the field's slices), so the music plays at its own sample rate. The movie's sound comes from `movie.c`. Both decode
+natively, apply the game's CD attenuation and feed the SPU's CD input.
 
 **Player feels.** Nothing directly. Optional replacements: `audio/ENDING.XA.wav` or `audio/TITLE.STR.wav` in a plugin
 folder (`xa_replace`, default on), played at the stream's position.
 
 **Evidence.** `pc/src/xa_audio.c`, `pc/src/movie.c`, `pc/tests/xa_clock_smoke.py`.
 
-**Status.** Mostly native. PS1-shaped still: the 75-sectors-a-second clock and the CD mixer's four attenuation bytes, kept
-because the credits and the movie are timed by them.
-
-**To replace.** Small: a clock of the host's own once the credits and movie no longer count sectors.
+**Status.** Native (2026-12-22). The drive's sector clock is gone: it fed the ending's sectors at 75 a second, but every
+sector of `ENDING.XA` is the music's (2016 frames at 37.8 kHz, 18.75 sectors a second of music), so it pushed four times the
+music's rate and the CD input grew by about 3 s of sound a second (a 233 MB backlog by the end of the stream); the queue
+played at the sample rate all the same, so the music's timing was its own already. Decoded as needed, the recorded ending
+is sample for sample the same (`cmp` of the recorded output over the ending's first 10 s). The CD mixer's four attenuation bytes are the
+game's own mix settings (`CdMix`), not a tie. Proof: `xa_clock_smoke` (no underrun through a 300 ms stall, the CD input under
+4096 frames), `xa_replace_smoke`, `stream_smoke`.
 
 ## T20. The controller
 
@@ -574,13 +578,13 @@ particles and fades (plan step 4). Plan: `plans/2026-12-05-t24-effects.md`.
 ## Dependency picture
 
 ```
- Done or nearly:  T1 T3 T4 T7 T11 T13 T14 T22 T23   (T6, T9, T10, T19, T21, T24 mostly)
+ Done or nearly:  T1 T3 T4 T7 T11 T13 T14 T19 T22 T23   (T6, T9, T10, T21, T24 mostly)
 
  T1 loop and clock, T23 threads (done) ──> T2 true frame rate
  T2 display-rate UI <── T8 classic 2D <── T5 texture addressing
  T9 queue timing ──> T10 explicit module init
  T17 save states ──> T12 heap and fixed addresses
- T18 sound ──> T16 the last SDK calls, T19 clock
+ T18 sound ──> T16 the last SDK calls
  T15 names   independent
 ```
 
@@ -593,7 +597,7 @@ What this says in plain order:
    happen between two fields stays.
 3. **The display-rate UI (T2) goes screen by screen** through T8's pieces; slice 4 is in progress.
 4. **Loading (T9, T10) is down to timing**, kept as the original's on purpose.
-5. **Sound (T16, T18, T19) is last by choice.**
+5. **Sound (T16, T18) is last by choice.**
 
 ### Which ties the player would notice if removed
 

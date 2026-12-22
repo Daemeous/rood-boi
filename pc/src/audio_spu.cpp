@@ -303,10 +303,10 @@ extern "C" int pc_spu_status_json(char* out, int size)
     uint32_t eon = last_mode[4] | (static_cast<uint32_t>(last_mode[5]) << 16);
     return snprintf(out, size,
         "{\"keyed\":%u,\"sounding\":%u,\"reverb_voices\":%u,\"reverb\":%d,"
-        "\"cd_enabled\":%d,\"xa_sector\":%d,\"xa_cd_underrun_frames\":%u,"
+        "\"cd_enabled\":%d,\"xa_sector\":%d,\"xa_cd_underrun_frames\":%u,\"xa_cd_pending\":%u,"
         "\"stream\":{\"next_block\":%u,\"bytes_left\":%u}}",
         keyed, sounding, eon & 0xffffff, s.GetReverbMasterEnable() ? 1 : 0, s.GetCdAudioEnable() ? 1 : 0, pc_xa_stream_index(),
-        pc_xa_cd_underrun_frames,
+        pc_xa_cd_underrun_frames, static_cast<unsigned>(s.GetPendingCdFrameCount()),
         pc_sound_stream_watch_block(), pc_sound_stream_bytes_left());
 }
 extern "C" void pc_spu_set_reverb(int on)

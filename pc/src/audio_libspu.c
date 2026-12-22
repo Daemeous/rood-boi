@@ -95,7 +95,7 @@ void pc_audio_slice(short* out, int frames)
     if (driver_tick && tick_enabled)
         driver_tick();
     pc_spu_sync_registers();
-    pc_xa_stream_slice();
+    pc_xa_stream_fill(frames);
     /* Service a crossing after rendering the entire slice, at the same
      * point as the old address IRQ handler. Repeat registers and uploads
      * must not affect any samples from the slice that saw the crossing. */

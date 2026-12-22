@@ -37,8 +37,7 @@ def capture(out, env, name, label, *, snapshot=None, disabled=False):
     wav = out / f"{name}-{label}.wav"
     log = wav.with_suffix(".log")
     intro = name == "intro"
-    # Ending XA delivers sectors faster than the SPU drains them. Save
-    # early enough to drain the saved queue and hear newly delivered PCM.
+    # Save early enough to hear the PCM decoded after the save.
     save_fields, tail_fields = (100, 200) if intro else (20, 280)
     card = out / ("intro-card.mcd" if intro else "card.mcd")
     options = dict(card=card, headless="null", fast=True, extra_env=env,
@@ -56,8 +55,11 @@ def capture(out, env, name, label, *, snapshot=None, disabled=False):
             assert game.call("ending")["requested"]
 
         # The intro's first audio sector is index 7, after seven picture
-        # sectors. The ending starts with audio at index zero.
-        first_sector = 8 if intro else 1
+        # sectors, delivered by the movie's clock in a field's media step:
+        # the lead-in starts with that field's sound. The ending's sectors
+        # are decoded as the sound needs them: the stream starts (index 0)
+        # in a field's game frame, and the lead-in with the next field's.
+        first_sector = 8 if intro else 0
         assert clock(game, intro) < first_sector
         for _ in range(180):
             before = recorded(game)
@@ -66,7 +68,7 @@ def capture(out, env, name, label, *, snapshot=None, disabled=False):
                 break
         else:
             raise AssertionError(f"{name} did not deliver its first audio sector")
-        onset = before + LEAD_IN
+        onset = (before if intro else recorded(game)) + LEAD_IN
 
         saved_at = game.run(save_fields)["vsync"]
         saved_sector = clock(game, intro)
@@ -95,8 +97,9 @@ def capture(out, env, name, label, *, snapshot=None, disabled=False):
     assert "[crash]" not in text and "[UNIMPLEMENTED]" not in text, log
     if snapshot:
         if not intro:
-            # The ending has one 2352-frame stereo XA sector at each index.
-            # A resume has to fetch WAV samples beyond the saved CD queue.
+            # The ending has one 2352-frame stereo XA sector at each index,
+            # decoded as needed: the saved CD queue ends within a sector of
+            # the save. A resume has to fetch WAV samples beyond it.
             queued_until = onset + saved_sector * 2352
             assert start < queued_until < onset + WAV_FRAMES < end
         tail = data[start * 4:end * 4]

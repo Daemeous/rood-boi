@@ -1,9 +1,11 @@
 /* CD-ROM XA audio: the sectors of a stream asset (the ending's ENDING.XA, the intro movie's audio inside TITLE.STR) are decoded here
  * (psx-spx "CDROM XA Audio ADPCM Compression"), mixed through the CD-to-SPU attenuators the game sets (CdMix), resampled from 37.8 or
  * 18.9 kHz to 44.1 kHz and pushed into the software SPU's CD-audio input, which applies the CD volume and enable bits the game writes
- * (audio_spu.cpp). A sector is 2336 bytes from its subheader on (asset_catalog.c). pc_xa_stream_* clocks the
- * ending's sectors at single speed (75/s), from audio slices with a device and otherwise from vsync.
- * The intro movie keeps its own double-speed clock. Both use a silence lead-in for whole-sector bursts. */
+ * (audio_spu.cpp). A sector is 2336 bytes from its subheader on (asset_catalog.c). The ending's stream (pc_xa_stream_*) is decoded
+ * as the SPU needs it: before each audio slice, sectors until the CD input holds the slice (pc_xa_stream_fill), so the music plays
+ * at its own sample rate on the audio's clock, with no drive's sector clock. (That clock, 75 sectors a second, pushed four times
+ * the music's rate: the file's every sector is the music's, 2016 frames at 37.8 kHz, and the CD input grew by 3 s a second.)
+ * The intro movie's sound keeps its video's clock (movie.c). Both start after two fields of silence (prime_cd). */
 #include "audio.h"
 #include "asset_catalog.h"
 #include <stdbool.h>
@@ -286,7 +288,8 @@ static void play_sector(int asset, int index, const unsigned char* sector, const
     }
     position -= frames * 44100;
     memcpy(history, input + frames, sizeof history);
-    prime_cd();
+    if (!ending)
+        prime_cd(); /* the movie's sectors come in bursts of its video's clock: a lead-in whenever the input runs dry */
     pc_spu_push_cd(output, n);
 }
 
@@ -307,27 +310,19 @@ void pc_xa_attenuation(const unsigned char a[4])
 }
 void pc_xa_attenuation_get(unsigned char a[4]) { memcpy(a, atv, 4); }
 
-enum {
-    SINGLE_SPEED = 75,
-    SLICES_PER_FIELD = 4, SECTOR_UNITS = 60000 * SLICES_PER_FIELD,
-    /* The original field clock can leave a whole sector in the fraction on EOF. */
-    WHOLE_BITS = 17, WHOLE_MASK = (1 << WHOLE_BITS) - 1
-};
 static struct {
     int asset, index; /* the stream asset, the next sector's index in it; asset < 0: not playing */
-    unsigned fraction; /* low 17 bits: 60000ths of a sector; high bits: quarter units */
 } stream = { .asset = -1 };
 
-/* The ending's music: the asset from its first sector, the sector clock from zero, the decoder fresh. */
+/* The ending's music: the asset from its first sector, the decoder fresh, two fields of silence first (the start's latency, so the
+ * music lands where it always has against the credits). */
 void pc_xa_stream_start(int asset)
 {
     pc_sound_lock();
     stream.asset = asset;
     stream.index = 0;
-    stream.fraction = 0;
     pc_xa_reset(asset);
-    if (pc_audio_device_clocked())
-        prime_cd(); /* cover the first slices before a whole sector is due */
+    prime_cd();
     pc_sound_unlock();
 }
 
@@ -341,17 +336,12 @@ void pc_xa_stream_stop(void)
     pc_sound_unlock();
 }
 
-/* Under the sound lock. Keep the original saved fraction in the low bits,
- * including for old snapshots. Four device slices advance exactly one field. */
-static void advance(unsigned quarter_units)
+/* Under the sound lock, before the SPU renders `frames` (pc_audio_slice, on the audio thread with a device, else the field's
+ * slices): the stream's next sectors until the CD input holds them. A sector of another file or channel is passed over. */
+void pc_xa_stream_fill(int frames)
 {
-    if (stream.asset < 0)
-        return;
-    unsigned fraction = (stream.fraction & WHOLE_MASK) * SLICES_PER_FIELD
-                      + (stream.fraction >> WHOLE_BITS) + quarter_units;
-    while (fraction >= SECTOR_UNITS) {
+    while (stream.asset >= 0 && pc_spu_cd_pending() < frames) {
         unsigned char sector[SECTOR];
-        fraction -= SECTOR_UNITS;
         if (!pc_asset_stream_sector(stream.asset, stream.index++, sector)) {
             pc_xa_close(stream.asset);
             stream.asset = -1; /* the end of the data: what is decoded plays on */
@@ -360,22 +350,6 @@ static void advance(unsigned quarter_units)
         if (ending_audio(sector))
             play_sector(stream.asset, stream.index - 1, sector, atv, 1);
     }
-    stream.fraction = (fraction / SLICES_PER_FIELD) | ((fraction % SLICES_PER_FIELD) << WHOLE_BITS);
-}
-
-void pc_xa_stream_tick(void)
-{
-    if (pc_audio_device_clocked())
-        return;
-    pc_sound_lock();
-    advance(SINGLE_SPEED * 1001 * SLICES_PER_FIELD);
-    pc_sound_unlock();
-}
-
-void pc_xa_stream_slice(void)
-{
-    if (pc_audio_device_clocked())
-        advance(SINGLE_SPEED * 1001);
 }
 
 /* Called under the sound lock, including by the SPU status RPC. */

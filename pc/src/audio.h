@@ -44,7 +44,7 @@ void pc_xa_close(int asset);
 void pc_xa_attenuation_get(unsigned char atv[4]);
 void pc_xa_play_sector(int asset, int index, const unsigned char* sector, const unsigned char atv[4]);
 /* Ending XA clock and active sector index, called under the sound lock. */
-void pc_xa_stream_slice(void);
+void pc_xa_stream_fill(int frames);
 int pc_xa_stream_index(void);
 
 void pc_audio_output_push(const short* frames, int count);

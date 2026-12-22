@@ -1402,7 +1402,7 @@ def suites(args, mode="egl"):
         *([Suite("xa_clock_smoke", [PY, str(TESTS / "xa_clock_smoke.py"), "--card", str(args.save)], 90,
                  gpu=False, sources=[ROOT / "pc/src" / name for name in
                                      ("xa_audio.c", "audio_libspu.c", "audio_output.c", "audio_spu.cpp")],
-                 note="SDL dummy device clock: the ending's XA continues through a 300 ms game-thread stall")]
+                 note="SDL dummy device clock: the ending's XA continues through a 300 ms game-thread stall, decoded as the SPU needs it (no backlog)")]
           if args.save.exists() else []),
         *([Suite("xa_replace_smoke", [PY, str(TESTS / "xa_replace_smoke.py"), "--card", str(args.save)], 120,
                  gpu=False, sources=[ROOT / "pc/src" / name for name in

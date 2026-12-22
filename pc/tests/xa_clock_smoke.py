@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Verify that SDL dummy output clocks ending XA while the game thread is paused."""
+"""Verify that SDL dummy output clocks ending XA while the game thread is paused: the audio thread decodes the stream as the SPU
+needs it (xa_audio.c pc_xa_stream_fill), at the music's own rate, with no underrun and no backlog in the CD input."""
 import argparse
 import os
 from pathlib import Path
@@ -20,15 +21,20 @@ def stall(game, phase):
         raise RpcError("the game advanced during the 300 ms stall")
     print(f"SDL dummy audio thread, {phase}, 300 ms at vsync {field}: "
           f"XA sector {before['xa_sector']} -> {after['xa_sector']}, "
-          f"underrun frames {before['xa_cd_underrun_frames']} -> {after['xa_cd_underrun_frames']}")
+          f"underrun frames {before['xa_cd_underrun_frames']} -> {after['xa_cd_underrun_frames']}, "
+          f"CD input {after['xa_cd_pending']} frames")
     if not (before["cd_enabled"] and after["cd_enabled"]):
         raise RpcError("the SPU CD input was disabled during the stall")
     if after["xa_cd_underrun_frames"] != 0:
         raise RpcError("the SPU ran out of CD input during ending XA")
-    # About 22 sectors should pass in 300 ms. Allow for device batching
-    # and scheduling, and catch a stopped audio thread or stream.
-    if after["xa_sector"] - before["xa_sector"] < 15:
-        raise RpcError("the ending XA clock did not keep up during the stall")
+    # The music is 2016 frames at 37.8 kHz a sector: 18.75 sectors a second, about 5.6 in 300 ms. Allow for device batching and
+    # scheduling, and catch a stopped audio thread or stream.
+    if after["xa_sector"] - before["xa_sector"] < 4:
+        raise RpcError("the ending XA did not keep up during the stall")
+    # Decoded as it is needed: the CD input holds at most what a slice took plus one sector (2352 frames at 44.1 kHz), where the
+    # drive's sector clock (75 a second) pushed four times the music's rate and the input grew by 3 s a second.
+    if after["xa_cd_pending"] > 4096:
+        raise RpcError(f"the CD input holds {after['xa_cd_pending']} frames: the stream runs ahead of the music")
 
 
 def check(card, out):
