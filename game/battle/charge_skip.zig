@@ -74,7 +74,7 @@ pub fn now() callconv(.c) c_int {
 }
 
 /// orig: charge_skip_load (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// The effect's files loaded back to back: the loader's steps run, each file read when asked for, until it is ready.
+/// The effect's files loaded back to back: the loader's steps run until it is ready (each file is read when asked for).
 pub fn load() callconv(.c) void {
     const context = v.g.vs_effects_package().*;
     var i: c_int = 0;
@@ -83,7 +83,6 @@ pub fn load() callconv(.c) void {
         if (loader != 6 and loader != 2 and loader != 8 and loader != 3) break;
         c.vs_effects_selectEffectResourceContext(1);
         _ = c.vs_effects_updatePrimaryEffects();
-        _ = c.pc_cd_queue_load(@ptrCast(v.g.vs_effects_resourceReadSlot().*));
     }
     v.g.vs_effects_package().* = context;
     v.g.pc_charge_skip_pumped().* = i;

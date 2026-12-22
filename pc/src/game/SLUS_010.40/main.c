@@ -127,7 +127,6 @@ typedef struct {
 } vs_main_disk_t;
 
 static void _padSetActData(int arg0, int arg1, int arg2);
-static int _queuePass; /* queue passes run so far (the pass a slot is read at is counted from it) */
 
 static void _initCdQueue(void);
 static void _diskReset(void);
@@ -7974,10 +7973,7 @@ vs_main_HeapHeader heapB;
 extern int randIndex;
 /* Native: a slot holds a real pointer. */
 vs_main_CdQueueSlot _cdQueue[32];
-extern struct {
-    short processing;
-    short queued;
-} _cdQueueCount;
+
 extern u_short _sfxData[];
 extern int _resetEnabled;
 extern u_int _buttonHeldFrameCount[];
@@ -8007,11 +8003,10 @@ extern int vs_audio_nextSfxChannelGroupF00000;
 extern int vs_main_buttonsReleased;
 
 #ifdef ROOD_PC
-int pc_cd_queue_load(vs_main_CdQueueSlot* slot);
 /* The load paths' state (host, not game state: a resumed save state is not in a load): 1 from a load's start (_loadBegin) until its end
- * (_loadEnd). While it runs and load_screen is auto, a wait for the next vertical blank (vs_main_gametimeUpdate(0): the file queue's
- * frame countdowns and the loops that wait for it) takes none: the loops run as often as before, so the game's counters and the queue's
- * order are the same, they just do not sleep. The picture (_showLoadingPicture) comes when the load has gone on for load_screen_delay. */
+ * (_loadEnd). While it runs and load_screen is auto, a wait for the next vertical blank (vs_main_gametimeUpdate(0): the game's
+ * frame countdowns and its fixed waits) takes none: the loops run as often as before, so the game's counters are the same, they just
+ * do not sleep. The picture (_showLoadingPicture) comes when the load has gone on for load_screen_delay. */
 extern int pc_load_screen_auto(void);
 extern void pc_load_clock_begin(void); /* boot_sdk.c: the load's start, kept in the host (no wall-clock value on the game's stack) */
 extern void pc_scanlines_new_field(void); /* boot_runtime.c */
@@ -8039,8 +8034,6 @@ static int _stepProgramLoad(int asset, int size, int overlay)
     if (!_programLoadSlot) {
         _programLoadSlot = vs_main_allocateAssetSlot(asset, size);
         vs_main_cdEnqueuePriority(_programLoadSlot, vs_overlay_slots[overlay]);
-        if (_loadPhase == 1)
-            pc_cd_queue_load(_programLoadSlot);
     }
     if (_programLoadFieldPending) {
         _programLoadFieldPending = 0;
@@ -9595,8 +9588,6 @@ static void _initCdQueue(void)
     for (i = 31; i >= 0; --i) {
         _cdQueue[i].state = vs_main_CdQueueStateFree;
     }
-    *(int*)&_cdQueueCount = 0;
-    _queuePass = 0;
 }
 
 static vs_main_CdQueueSlot* _allocateCdQueueSlot(int asset, int sector, int size)
@@ -9668,105 +9659,25 @@ void vs_main_cdSlotDispatch(vs_main_CdQueueSlot* slot) { slot->state = vs_main_C
 
 void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot* slot)
 {
-    u_short state = slot->state - 2;
-    if (state < vs_main_CdQueueStateLoaded - 2) {
-        vs_main_nop9(163, 0);
-    }
     pc_queue_trace("F", pc_asset_path(slot->asset), (int)(slot - _cdQueue), 0);
     slot->state = vs_main_CdQueueStateFree;
 }
 
-/* The load's latency, counted in queue passes (_processCdQueue, once a vsync): a slot is read at the pass its place in line gives it and
- * is Loaded LOAD_PASSES - 1 passes later. 2 is the original's: read at the first pass after the call (a free line), Loaded at the next;
- * 1 would read and finish in one pass; 0 would read at the call. The game's waits for loads, and so what moves when, follow it; it
- * stays the original's until the choice of the loading delay is made. One read a pass, first come first served (a priority enqueue
- * goes to the front and moves the others back one pass). `when` holds the pass a slot is read at, then the pass it is Loaded at. */
-enum { LOAD_PASSES = 2 };
-static void _loadNow(vs_main_CdQueueSlot* slot)
+/* A file is read when it is asked for: the slot is Loaded at once (the host's reads are synchronous), and the game's waits for its
+ * loads find it there. The priority enqueue is the same (nothing waits in line). */
+void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* dest)
 {
+    pc_queue_trace("E", pc_asset_path(slot->asset), (int)(slot - _cdQueue), 0);
+    slot->dest = dest;
     _readSlot(slot);
     _setLoaded(slot);
 }
 
-void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* dest)
-{
-    pc_queue_trace("E", pc_asset_path(slot->asset), (int)(slot - _cdQueue), _cdQueueCount.queued);
-    slot->dest = dest;
-    if (LOAD_PASSES == 0) {
-        _loadNow(slot);
-        return;
-    }
-    slot->state = vs_main_CdQueueStateEnqueued;
-    slot->when = _queuePass + 1 + _cdQueueCount.queued++;
-}
-
-void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* dest)
-{
-    int i;
-    vs_main_CdQueueSlot* queue = _cdQueue;
-
-    pc_queue_trace("P", pc_asset_path(slot->asset), (int)(slot - _cdQueue), _cdQueueCount.queued);
-    for (i = 0; i < 32; ++i, ++queue) {
-        if (queue->state == vs_main_CdQueueStateEnqueued) {
-            ++queue->when;
-        }
-    }
-    slot->dest = dest;
-    if (LOAD_PASSES == 0) {
-        _loadNow(slot);
-        return;
-    }
-    slot->state = vs_main_CdQueueStateEnqueued;
-    slot->when = _queuePass + 1;
-    ++_cdQueueCount.queued;
-}
+void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* dest) { vs_main_cdEnqueue(slot, dest); }
 
 static void _nop4(void) { }
 
-static void _processCdQueue(void)
-{
-    ++_queuePass;
-    if (*(int*)&_cdQueueCount != 0) {
-        vs_main_CdQueueSlot* slot = _cdQueue;
-        int i;
-        for (i = 0; i < 32; ++i, ++slot) {
-            if (slot->state == vs_main_CdQueueStateEnqueued) {
-                if (slot->when == _queuePass) {
-                    _readSlot(slot);
-                    --_cdQueueCount.queued;
-                    if (LOAD_PASSES <= 1) {
-                        _setLoaded(slot);
-                    } else {
-                        slot->state = vs_main_CdQueueStateReading;
-                        slot->when = _queuePass + LOAD_PASSES - 1; /* Loaded then */
-                        ++_cdQueueCount.processing;
-                    }
-                }
-            } else if (slot->state == vs_main_CdQueueStateReading) {
-                if (slot->when <= _queuePass) {
-                    _setLoaded(slot);
-                    --_cdQueueCount.processing;
-                }
-            }
-        }
-    }
-    vs_content_updateDiscCommands();
-}
-
-#ifdef ROOD_PC
-/* pc/src/charge_skip.inc: `slot` read now, as the queue would over the next
- * two vertical blanks (the host's disc reads are synchronous). */
-int pc_cd_queue_load(vs_main_CdQueueSlot* slot)
-{
-    if (slot == NULL || slot->state != vs_main_CdQueueStateEnqueued || slot->when != _queuePass + 1) {
-        return 0;
-    }
-    _readSlot(slot);
-    --_cdQueueCount.queued;
-    _setLoaded(slot);
-    return 1;
-}
-#endif
+static void _processCdQueue(void) { vs_content_updateDiscCommands(); }
 
 int vs_audio_musicBeatPosition(void) { return vs_Sound_GetMusicPosition(); }
 

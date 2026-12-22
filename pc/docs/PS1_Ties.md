@@ -28,8 +28,8 @@ What is still PS1-shaped is mostly *timing and shape*, not memory:
    host drawing in-between pictures, now including more and more of the classic UI (T2).
 2. **Pictures still speak the PS1's texture language.** Textures and palettes are addressed by positions in a
    1024 x 512 16-bit texture space (texture pages, palette rows), even though the store is now the renderer's own.
-3. **Loading keeps the original's queue timing.** Files are asked for by name, but through the game's 32-slot queue
-   with the original two-field latency, and the game polls it each frame.
+3. **Loading is immediate.** Files are asked for by name and read when asked for; the game's 32-slot queue remains
+   as the place its loads are tracked, and the game polls it each frame (and finds them in).
 
 ### Does the game use the disc?
 
@@ -57,8 +57,8 @@ of the game's data.
   a file, each read of its own file (two of the game's reads name a file and its companion: each is read from its own),
   and the two streams (the intro movie, the ending's music) are read by sector index as they are needed. There is no
   emulated CD drive.
-- **What is still PS1-shaped about loading.** The game's queue: 32 slots, a file Loaded two fields after it is first in
-  line (`LOAD_PASSES` 2 in `main.c`, the original's timing, kept until the loading delay is chosen), and game loops that wait for
+- **What is still PS1-shaped about loading.** The game's queue's shape: 32 slots, held by pointer in the game's state
+  (a file is read and Loaded when it is asked for; the owner chose immediate loads, 2026-12-22), and game loops that wait for
   their loads by polling each frame. The waits no longer sleep: with `load_screen auto` (the default) a load finishes
   as soon as its work is done and NOW LOADING appears only if it is still going after `load_screen_delay` (0.5 s);
   `load_screen always` gives the original picture and waits.
@@ -78,7 +78,7 @@ next to the PS1 one, or most of it is native), **native**.
 | T6 | 320 x 224 display area and 4:3 assumptions | Any window shape (`view_aspect`); classic menus hold the screen edges | mostly native (`display_4x3` 0) | medium | T5 |
 | T7 | The GTE as a global register state machine | Nothing directly | native | done | none |
 | T8 | 2D, text and effects drawn as classic draw items | Original look, magnified; some screens step at 30 | partly | very large | T2, T5 |
-| T9 | Disc reads | Loads finish as soon as their work is done; needs the player's disc (image or extracted) | mostly native: files by name, each read of its own file; the queue's two-field latency kept until the loading-delay decision | small (the latency) | none |
+| T9 | Disc reads | Loads finish as soon as their work is done, game events no longer wait two fields a file; needs the player's disc (image or extracted) | native: files by name, each read of its own file, read when asked for | done | none |
 | T10 | Overlays | Nothing directly | native: overlay files are native modules, each started by its loader (its statics restart at the open, not at a read) | done | none |
 | T11 | The build tied to the original binaries | Nothing directly | native: the build reads no original file (2026-12-06) | done | none |
 | T12 | A fixed game heap (original capacity), arenas and game stack at fixed addresses | Hard memory limit of the original | partly: no PS1 RAM; heap capacity and fixed default addresses remain | large | T17 |
@@ -292,8 +292,8 @@ menu's program and its background, the memory card screen's data and its text) r
 stops the game with a named error. Streams are read by asset and sector index (`pc_asset_stream_sector`).
 
 **Player feels.** Room, menu and game-start loads finish as soon as the work is done, with NOW LOADING only after 0.5 s
-(`load_screen auto`). Game events still follow the original's two-field load latency. Needs the player's disc image or
-the extracted tree.
+(`load_screen auto`). A file is in the moment the game asks for it, so what waited on loads (menus opening, effects,
+spawns) comes two fields a file sooner. Needs the player's disc image or the extracted tree.
 
 **Evidence.** `pc/src/asset_catalog.c`; `pc/names/disc_files.tsv`; `pc/src/game/SLUS_010.40/main.c` (`_cdQueue[32]`,
 `_readSlot`, `vs_main_dataFileOf`, `vs_main_assetAfter`, `vs_main_cdWait`); `pc/src/project_settings.cpp`
@@ -301,12 +301,13 @@ the extracted tree.
 
 **Status.** Mostly native (plan `plans/2026-11-29-t9-disc-assets.md`, steps 1 to 7 slice b and the disc-sector reads,
 2026-12-06; 2026-12-22: no read across files, no dead error state, a named error for a full queue, the latency no longer a
-setting). PS1-shaped still: the queue's two-field latency (`LOAD_PASSES`, the owner's choice of loading delay, D2 in
-`plans/2026-12-22-off-the-ps1-remaining.md`: dropping it is one line) and the per-frame polling, and the sector numbers
-inside the disc's own data and the executable's model tables, resolved at one place each.
+setting). Native (2026-12-22): the owner chose immediate loads (D2 in `plans/2026-12-22-off-the-ps1-remaining.md`), so
+a file is read and Loaded when it is asked for; the queue's passes, its line, the Reading and Enqueued states and the
+charge-skip pump's early read are gone. Left, as residue of other rows: the 32 slots held by pointer (handles: C8 S4,
+after the save-state work), the per-frame polling, and the sector numbers inside the disc's own data and the
+executable's model tables, resolved at one place each (a data step, C8 S6).
 
-**To replace.** Small for the latency (D2). Handles in place of the 32 slots and per-module opens are T10's; rewriting
-the disc data's sector words to ids is a data step for the extracted tree.
+**To replace.** Nothing for this row.
 
 **Depends on.** Nothing.
 
@@ -599,11 +600,10 @@ particles and fades (plan step 4). Plan: `plans/2026-12-05-t24-effects.md`.
 ## Dependency picture
 
 ```
- Done or nearly:  T1 T3 T4 T7 T10 T11 T13 T14 T19 T21 T22 T23   (T6, T9, T24 mostly)
+ Done or nearly:  T1 T3 T4 T7 T9 T10 T11 T13 T14 T19 T21 T22 T23   (T6, T24 mostly)
 
  T1 loop and clock, T23 threads (done) ──> T2 true frame rate
  T2 display-rate UI <── T8 classic 2D <── T5 texture addressing
- T9 queue latency (the loading-delay decision)
  T17 save states ──> T12 heap and fixed addresses
  T18 sound ──> T16 the last SDK calls
  T15 names   independent
@@ -617,15 +617,13 @@ What this says in plain order:
    left the game's thread, and the game has its own clock; the game's own `VSync` is the cut, where the work that has to
    happen between two fields stays.
 3. **The display-rate UI (T2) goes screen by screen** through T8's pieces; slice 4 is in progress.
-4. **Loading (T9) is down to timing**, the original's until the loading delay is chosen.
+4. **Loading (T9, T10) is done**: immediate loads (the owner's choice), overlays opened by their loaders.
 5. **Sound (T16, T18) is last by choice.**
 
 ### Which ties the player would notice if removed
 
 - **Smoothness (T2, T8):** the menus' windows, icons and markers moving at the display's rate.
 - **Textures (T5):** textures and palettes as assets, free of the 256-colour pages.
-- **Loading (T9):** loads already finish as fast as their work; dropping the queue's two-field latency would move game
-  events a frame or two sooner.
 - **Audio (T18):** a modern mixer and reverb.
 - **Invisible, but they decide the speed of later work:** T12, T15, T17.
 

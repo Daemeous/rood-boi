@@ -65,18 +65,15 @@ static unsigned charge_skip_from __attribute__((used));
 /* The effect's files loaded now (RPC skip_charging pump, on by default).
  * The loader (5BF94.c vs_effects_updatePrimaryEffects: states 6 purge, 2 textures, 8 code,
  * 3 data, then 5 ready) takes one step a game frame, and each file it asks
- * for comes from the CD queue over the next two vertical blanks: about 20
- * frames, though the host reads the disc at once. Here its steps run back
- * to back, each file read when asked for (main.c pc_cd_queue_load, its own
- * queue slot vs_effects_resourceReadSlot only), until it is ready: the same steps in the
- * same order, without the frames between. */
+ * for is read when asked for (main.c vs_main_cdEnqueue). Here its steps run
+ * back to back until it is ready: the same steps in the same order, without
+ * the frames between. */
 int pc_charge_skip_pump = 1;
 int pc_charge_skip_pumped; /* loader steps run so last time (RPC diagnostics) */
 extern u_int vs_effects_primaryPhase;
 extern vs_main_CdQueueSlot* vs_effects_resourceReadSlot;
 int vs_effects_updatePrimaryEffects(void);
 void vs_effects_selectEffectResourceContext(int);
-int pc_cd_queue_load(vs_main_CdQueueSlot* slot); /* main.c */
 /* Called where the game runs _cameraMode `phase` of the action state; 1:
  * done here (the game's own step is not run). Phase 4, the camera's move
  * to the caster and the cast's start, is the game's own. */

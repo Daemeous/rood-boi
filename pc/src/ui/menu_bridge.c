@@ -76,10 +76,6 @@ static int mainmenu_resident(void)
 #define MAINMENU_CHECK 30
 #define MAINMENU_STALL 240
 extern vs_main_CdQueueSlot _cdQueue[32];
-extern struct {
-    short processing;
-    short queued;
-} _cdQueueCount;
 static int mainmenu_waited;  /* top-level ticks in a row without MAINMENU */
 static int mainmenu_longest; /* the longest such wait since the game started (RPC) */
 static int mainmenu_restarts; /* loads started over (RPC) */
@@ -127,14 +123,13 @@ static void mainmenu_wait(int resident)
     if (n >= (int)sizeof line)
         n = sizeof line - 1;
     if (slot >= _cdQueue && slot < _cdQueue + 32)
-        n += pc_format(line + n, (int)sizeof line - n, "its CD slot %d: state %d, pass %d, file %s; ",
-            (int)(slot - _cdQueue), slot->state, slot->when, pc_asset_path(slot->asset));
+        n += pc_format(line + n, (int)sizeof line - n, "its CD slot %d: state %d, file %s; ",
+            (int)(slot - _cdQueue), slot->state, pc_asset_path(slot->asset));
     else
         n += pc_format(line + n, (int)sizeof line - n, "its CD slot pointer is no queue slot; ");
     if (n >= (int)sizeof line)
         n = sizeof line - 1;
-    pc_format(line + n, (int)sizeof line - n, "queue: %d queued, %d reading, %d slots in use", _cdQueueCount.queued,
-        _cdQueueCount.processing, used);
+    pc_format(line + n, (int)sizeof line - n, "queue: %d slots in use", used);
     pc_log_line(line);
 }
 

@@ -49,7 +49,7 @@ from ui_loot_smoke import Loot, CURE_ROOT, CURE_BULB  # noqa: E402
 
 CLOSED = 0x3F
 CATEGORIES = ["weapons", "blades", "grips", "shields", "armor", "gems", "misc"]
-SLOT = 32             # sizeof vs_main_CdQueueSlot (state, asset, sector, size, when, module, dest)
+SLOT = 24             # sizeof vs_main_CdQueueSlot (state, asset, sector, size, dest)
 LOADING = "Loading"
 SETTLE = 60           # vsyncs a check waits after opening a category
 LONGEST = 10          # the longest wait for MAINMENU a menu open may take (ticks; 2 or 3 seen)
@@ -89,10 +89,9 @@ class Session:
         self.g.press(button, vsyncs=3, settle=settle)
 
     def queue(self):
-        """The CD queue's slots in use (state, asset) and its counts (processing, queued)."""
+        """The CD queue's slots in use (state, asset)."""
         raw = self.g.data("_cdQueue", 32 * SLOT)
-        used = [struct.unpack_from("<hxxi", raw, i * SLOT) for i in range(32) if struct.unpack_from("<h", raw, i * SLOT)[0]]
-        return used, struct.unpack("<hh", self.g.data("_cdQueueCount", 4))
+        return [struct.unpack_from("<hxxi", raw, i * SLOT) for i in range(32) if struct.unpack_from("<h", raw, i * SLOT)[0]]
 
     def shell_items(self):
         for _ in range(6):
@@ -130,8 +129,8 @@ class Session:
         check(not stuck and seen > 0 and mm.get("resident"),
               f"{what}: {seen} rows over the categories, none on Loading... ({stuck[:4]}), MAINMENU resident ({mm})")
         self.close()
-        used, counts = self.queue()
-        check(not used and counts == (0, 0), f"{what}: the CD queue clean at rest (slots {used}, counts {counts})")
+        used = self.queue()
+        check(not used, f"{what}: the CD queue clean at rest (slots {used})")
         return mm
 
     def take_loot(self, loot, what):

@@ -35,8 +35,8 @@ MARK = re.compile(r"\[load\] (.+?)\s+tick=(\d+) ms=(\d+)")
 ROOMS = ((15, 0), (15, 1), (48, 3), (40, 20), (40, 21))  # (across zones, inside one zone, back to where the card is)
 MAX_TICKS = 4
 MAX_MS = 150
-MIN_TICKS = 15  # (a room of the zone already loaded takes 1, a new zone 13 to 30: the sound slots already loaded are not read again)
-SUM_TICKS = 50
+MIN_TICKS = 10  # (a room of the zone already loaded takes 1, a new zone 5 to 13: files are read when asked for, so what is left is the
+SUM_TICKS = 30  # game's own waits, the sound slots' fades and the object-data queue's drain)
 
 
 def entries(log):

@@ -7,8 +7,8 @@ Boots the title, takes New Game (the title's fade, then the load into the game),
 reading the game's own load trace (ROOD_LOAD_TRACE: the marks main.c places and the vblank each is at):
   - auto (default): start-up and the restart reach the title's program with no vblank spent, New Game goes from the end of the
     title's fade to the game's first frame in at most 4 vblanks, and no NOW LOADING picture is drawn;
-  - always: the original (picture drawn, 2 + 4 vblanks to the battle program, the battle overlay's start taking 40 or more more
-    vblanks before the game's own frames) so it equals main's behaviour;
+  - always: the original's picture and fixed waits (the picture drawn; the battle overlay's start taking 20 or more vblanks before
+    the game's own frames: the files themselves are read when asked for, so their waits are gone);
   - auto with load_screen_delay 0: the picture is shown (the delay passed) and the load keeps presenting, so it takes the original's
     vblanks."""
 import argparse
@@ -106,12 +106,12 @@ def main():
         elif name == "always":
             check("loading screen drawn" in labels, "always: the picture is drawn")
             a, b = s["new game"]
-            check(b - a >= 40, f"always: New Game waits the original's vblanks ({b - a} >= 40)")
+            check(b - a >= 20, f"always: New Game waits the original's fixed vblanks ({b - a} >= 20)")
             check(resets[1][0] - resets[0][0] == 10, "always: the restart waits its 10 vblanks")
         else:
             check("loading screen shown (delay)" in labels, "delay 0: the picture shows when the delay has passed")
             a, b = s["new game"]
-            check(b - a >= 40, f"delay 0: the load keeps presenting ({b - a} vblanks >= 40)")
+            check(b - a >= 18, f"delay 0: the load keeps presenting ({b - a} vblanks >= 18)")
     if failures:
         print(f"FAIL: {len(failures)} check(s)")
         return 1
