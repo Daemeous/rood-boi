@@ -427,7 +427,7 @@ void pc_ui_ashley_model_tick(int resident, int held)
         pc_ui_model_host_backdrop_built(&host);
         model.need = clone_units();
         model.largest = heap_largest();
-        if (model.largest < model.need) { /* the build would run out of heap: none (tried again next tick) */
+        if (!pc_ui_model_host_heap_fits(model.need)) { /* the build would run out of heap, grown as it can: none (tried again next tick) */
             model.blocked = PC_UI_MODEL_NO_HEAP;
             publish();
             return;

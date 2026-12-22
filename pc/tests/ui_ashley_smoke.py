@@ -26,7 +26,7 @@ From a copy of the card (skipped without one), in the save room, ui_menus on,
     (the control) every other image repeats the one before (30 fps game
     frames on a 60 Hz display); on, none does (each image an in-between)
   - the heap check: with ui_menu {model_heap_extra} asking for more than the
-    heap has, the tab shows no model (model 0, model_blocked "heap", the
+    heap can grow to (its reservation), the tab shows no model (model 0, model_blocked "heap", the
     world not frozen, slot 1 empty); back to 0, the model is built
   - the editor's free camera on (editor_camera at the game camera's place):
     the model goes (model 0, model_blocked "free_camera", the world runs);
@@ -483,10 +483,10 @@ class Test:
     def heap_and_free_camera(self):
         """No model without heap for it, nor with the editor's free camera on."""
         g, check = self.g, self.check
-        # a heap too small: R1 / L1 rebuilds with the check asking for 64 MB more
+        # a heap too small: R1 / L1 rebuilds with the check asking for 512 MB more (past what the heap can grow to)
         g.press("r1", vsyncs=3, settle=2)
         self.wait_tab("equipment")
-        self.ui(model_heap_extra=64 << 20)
+        self.ui(model_heap_extra=512 << 20)
         g.press("l1", vsyncs=3, settle=2)
         self.wait_tab("ashley")
         n = self.wait(lambda: self.ash().get("model_blocked") == "heap", 120, "the heap check", quiet=True)

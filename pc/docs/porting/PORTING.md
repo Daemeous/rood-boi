@@ -301,8 +301,10 @@ x86 C gives `0x80000000`: clamp first where the C value can be out of range).
 
 - There is no guest RAM image, scratchpad or I/O page. Game data is host
   memory: the games' statics in their objects (BATTLE's in sections restored
-  on each `BATTLE.PRG` load, §6.4), the game heap and the port arena at fixed
-  addresses (`pc/src/psx_types.h`: `ROOD_ARENA_BASE`, `ROOD_STACK_BASE`), and
+  on each `BATTLE.PRG` load, §6.4), the game heap (a 256 MB reservation) and
+  the port arena, each its own mapping at a default address
+  (`pc/src/psx_types.h`: `ROOD_HEAP_DEFAULT`, `ROOD_PORT_DEFAULT`,
+  `ROOD_STACK_BASE`; where the system chooses when one is taken), and
   the scratchpad's former uses as typed workspaces
   (`game/common/pad.zig`, `scratch.zig`, `view.zig`).
 - Pointer fields are native pointers: `?*T` in the views, 8 bytes. Data the

@@ -110,11 +110,13 @@ def allocator_relocation(work, snapshot, heap_address, root_address, pointer_siz
     probe = work / "allocator_relocation"
     image = work / "allocator.image"
     image.write_bytes(heap + root)
+    data = pathlib.Path(snapshot).read_bytes()
+    capacity = struct.unpack_from("<Q", data, snapshot_diff.chunks_start(data) - 8)[0]  # the header's heap capacity
     subprocess.run(["gcc", "-m64", "-std=c17", "-DROOD_PC_LP64", "-I.", str(source),
                     "-o", str(probe)], cwd=ROOT, check=True)
 
     def layout(heap_base, root_base):
-        return subprocess.check_output([str(probe), hex(heap_base), hex(root_base), str(image)],
+        return subprocess.check_output([str(probe), hex(heap_base), hex(root_base), str(image), hex(capacity), hex(len(heap))],
                                        text=True).splitlines()
 
     before = layout(heap_address, root_address)
@@ -251,7 +253,7 @@ def main():
     # leaving another region unrestored. Keep the number of chunks the same.
     data = (work / "at-restart.snap").read_bytes()
     _, _, pointer_size, _, _, _, _ = snapshot_diff.HEADER2.unpack_from(data)
-    first = snapshot_diff.HEADER2.size + 8 * pointer_size + 16
+    first = snapshot_diff.chunks_start(data)
     tag, _, heap_address, size = snapshot_diff.CHUNK.unpack_from(data, first)
     second = first + snapshot_diff.CHUNK.size + size
     next_tag, _, _, next_size = snapshot_diff.CHUNK.unpack_from(data, second)
@@ -288,6 +290,24 @@ def main():
     except RpcError:
         text = (work / "bad-heap-links.log").read_text(errors="replace")
         check("invalid heap allocator links" in text, "a snapshot with an invalid allocator link is refused")
+
+    # The header's heap capacity sizes the heap's range before anything is read: one past the reservation is refused,
+    # and one that is not the capacity the state holds (the next 4 KB page: a heap range of another size) too.
+    for name, capacity, reason in (("heap-capacity-range.snap", 0xFFFFFFFF, "the heap's capacity is out of range"),
+                                   ("heap-capacity-other.snap", None, "invalid named memory region")):
+        changed = bytearray(data)
+        at = first - 8
+        if capacity is None:
+            capacity = struct.unpack_from("<Q", data, at)[0] + 0x1000
+        struct.pack_into("<Q", changed, at, capacity)
+        (work / name).write_bytes(changed)
+        try:
+            Game.launch(fast=True, socket_path=socket, log=work / (name + ".log"), extra_env=env,
+                        snapshot=work / name).close()
+            check(False, f"a snapshot whose header gives the heap a capacity of {capacity:#x} is refused")
+        except RpcError:
+            text = (work / (name + ".log")).read_text(errors="replace")
+            check(reason in text, f"a snapshot whose header gives the heap a capacity of {capacity:#x} is refused ({reason})")
 
     # The key: game code counts, host code does not.
     def flipped(name, pinned_object):

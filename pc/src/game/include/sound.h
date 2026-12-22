@@ -459,7 +459,7 @@ typedef struct {
     u_int resumeKeyOnMask;
     int pushReleaseMask;
     int sequenceControlValue;
-    int sequenceBase;
+    FAkaoSequence* sequenceBase; /* the sequence the cursors are in: compared, never followed */
     FAkaoSequence* SequencePatchTable;
     u_short* KeymapTable;
     FSoundKeymapEntry8* noteRemapTable;

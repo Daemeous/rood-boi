@@ -141,7 +141,7 @@ static int start(int foe, int resident)
         return 0;
     v.need = pc_ui_model_host_heap_units((u_int)file) + pc_ui_model_host_heap_units((u_int)buffer) + HEAP_MARGIN / 16;
     v.largest = pc_ui_model_host_heap_largest();
-    if (v.largest < v.need) { /* the load would run out of heap: none (tried again next tick) */
+    if (!pc_ui_model_host_heap_fits(v.need)) { /* the load would run out of heap, grown as it can: none (tried again next tick) */
         v.blocked = PC_UI_MODEL_NO_HEAP;
         return 0;
     }

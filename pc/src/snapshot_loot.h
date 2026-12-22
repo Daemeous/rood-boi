@@ -3,10 +3,11 @@
 
 #include "psx_types.h"
 #include "snapshot_heap.h"
+#include <stdlib.h>
 
 /* A loot node occupies its own reverse allocation. The ID names that
  * allocation's header; the next field links to the payload one unit later. */
-#define LOOT_HEAP_UNITS (ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1)
+#define LOOT_HEAP_UNITS (snapshot_heap_capacity() / VS_HEAP_UNIT - 1)
 typedef struct {
     size_t size;
     size_t next;
@@ -51,13 +52,17 @@ static inline int snapshot_loot_list(char* arena, const char* free_root, char* o
     snapshot_heap_links free_links;
     memcpy(&free_links, free_root, sizeof free_links);
     uintptr_t next_free = free_links.next;
-    unsigned char starts[(LOOT_HEAP_UNITS + 7) / 8] = { 0 };
-    for (size_t index = 0; index < LOOT_HEAP_UNITS;) {
+    /* (a bit for each unit of the heap's current capacity: on the heap, as the capacity can grow) */
+    unsigned char* starts = calloc((LOOT_HEAP_UNITS + 7) / 8, 1);
+    int ok = starts != NULL;
+    for (size_t index = 0; ok && index < LOOT_HEAP_UNITS;) {
         unsigned units;
         const char* header = arena + index * VS_HEAP_UNIT;
         memcpy(&units, header + offsetof(vs_main_HeapHeader, blockSz), sizeof units);
-        if (!units || units > LOOT_HEAP_UNITS - index)
-            return 0;
+        if (!units || units > LOOT_HEAP_UNITS - index) {
+            ok = 0;
+            break;
+        }
         if (index + 1 == next_free) {
             memcpy(&free_links, header, sizeof free_links);
             next_free = free_links.next;
@@ -66,20 +71,21 @@ static inline int snapshot_loot_list(char* arena, const char* free_root, char* o
         }
         index += units;
     }
-    if (next_free != UINTPTR_MAX)
-        return 0;
+    ok = ok && next_free == UINTPTR_MAX;
 
-    while (id) {
+    while (ok && id) {
         size_t index = id - 1;
         unsigned mask = 1u << (index % 8);
-        if (!(starts[index / 8] & mask))
-            return 0;
+        if (!(starts[index / 8] & mask)) {
+            ok = 0;
+            break;
+        }
         starts[index / 8] &= ~mask;
         char* next = arena + id * VS_HEAP_UNIT + layout.next;
-        if (!snapshot_loot_link(next, base, encode, &id))
-            return 0;
+        ok = snapshot_loot_link(next, base, encode, &id);
     }
-    return 1;
+    free(starts);
+    return ok;
 }
 
 #undef LOOT_HEAP_UNITS

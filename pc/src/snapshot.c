@@ -345,6 +345,7 @@ extern const unsigned long long pc_snapshot_layout_key __attribute__((weak));
 #pragma weak pc_overlay_modules /* absent in builds without the overlays (the studio host) */
 #pragma weak pc_overlay_modules_count
 extern char* pc_game_stack(size_t* size); /* boot_runtime.c */
+extern int pc_heap_commit(size_t bytes);  /* boot_runtime.c: the heap's first `bytes` made usable */
 extern void pc_game_stack_entered(void);  /* boot_runtime.c: Windows' stack bounds for it */
 extern void pc_input_rewound(void) __attribute__((weak)); /* input_record.c */
 extern int pc_game_snapshot_safe(void) __attribute__((weak));
@@ -720,8 +721,8 @@ typedef struct {
 static int ranges(range* out)
 {
     int n = 0;
-    /* the game heap's arena: its used size is the original's (vs_main_initHeap's), rounded to a page */
-    out[n++] = (range) { (char*)(uintptr_t)ROOD_HEAP_BASE, (ROOD_HEAP_SIZE + 0xFFFu) & ~0xFFFu, "heap", "" };
+    /* the game heap's arena: its current capacity (vs_main_heapCapacity, game state), rounded to a page */
+    out[n++] = (range) { (char*)(uintptr_t)ROOD_HEAP_BASE, (snapshot_heap_capacity() + 0xFFFu) & ~(size_t)0xFFFu, "heap", "" };
     /* the port arena (decoded file objects, S6), all of it */
     out[n++] = (range) { (char*)(uintptr_t)ROOD_PORT_BASE, ROOD_PORT_SIZE, "port", "" };
     if (__start_rood_state_data)
@@ -809,7 +810,7 @@ static void link_locations(const range* ranges, int count, link_location* out)
         uintptr_t address;
         size_t size;
     } fields[LINK_COUNT] = {
-        [LINK_HEAP] = { ROOD_HEAP_BASE, ROOD_HEAP_SIZE },
+        [LINK_HEAP] = { ROOD_HEAP_BASE, snapshot_heap_capacity() },
         [LINK_HEAP_HEAD] = { (uintptr_t)&heapA, sizeof(heapA) },
         [LINK_EMPTY_HEAD] = { (uintptr_t)&heapB, sizeof(heapB) },
         [LINK_IN_GAME] = { (uintptr_t)&_inGame, sizeof(_inGame) },
@@ -962,7 +963,7 @@ extern const snapshot_loot_layout pc_snapshot_loot_layout __attribute__((weak));
 
 static int allocator_links(char** fields, int encode)
 {
-    size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+    size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
     return snapshot_heap_list(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units,
                ROOD_HEAP_BASE, (uintptr_t)&heapA, encode)
         && snapshot_heap_list(fields[LINK_HEAP], fields[LINK_EMPTY_HEAD], 0,
@@ -1002,7 +1003,7 @@ static const char* heap_objects(char** fields, int encode)
     if (&pc_snapshot_weapon_layout) {
         if (!fields[LINK_WEAPONS] || !fields[LINK_WEAPON_BUFFERS] || !fields[LINK_IN_GAME])
             return "missing equipment model roots";
-        size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+        size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
         if (!snapshot_weapon_models(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], fields[LINK_WEAPONS],
                 fields[LINK_WEAPON_BUFFERS], ROOD_HEAP_BASE, units,
                 pc_snapshot_weapon_layout, active, encode))
@@ -1202,27 +1203,12 @@ static int audio_channel_links(char* image, size_t count, named_link_context* li
     return 1;
 }
 
-/* The sequencer compares the low word of a sequence address to compute
- * deltas when it switches buffers. Store its position in the arena even
- * if the sequence has no patch or keymap table. Zero means no sequence. */
+/* The tables and the sequence the sequencer moves its cursors from when it switches buffers (sequenceBase: compared,
+ * never followed, so it can name a sequence since freed) are named links. */
 static int sound_config_links(char* image, named_link_context* links)
 {
     const snapshot_sound_file_layout* layout = &pc_snapshot_sound_file_layout;
-    if (!named_object_links(image, layout->config_links, 3, links))
-        return 0;
-    uint32_t identity;
-    memcpy(&identity, image + layout->identity, sizeof identity);
-    if (identity) {
-        uint32_t base = (uint32_t)ROOD_HEAP_BASE;
-        uint32_t offset = links->encode ? identity - base : identity - 1;
-        const uint32_t port_offset = ROOD_PORT_BASE - ROOD_HEAP_BASE;
-        if (offset >= ROOD_HEAP_SIZE &&
-            (offset < port_offset || offset - port_offset >= ROOD_PORT_SIZE))
-            return 0;
-        identity = links->encode ? offset + 1 : base + offset;
-        memcpy(image + layout->identity, &identity, sizeof identity);
-    }
-    return 1;
+    return named_object_links(image, layout->config_links, sizeof layout->config_links / sizeof *layout->config_links, links);
 }
 
 /* These tables are set by the linked image and never changed by combat.
@@ -1356,7 +1342,7 @@ static int effect_pool(char** fields, named_link_context* links)
 
     char* arena = fields[LINK_HEAP];
     char* free_root = fields[LINK_HEAP_HEAD];
-    size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+    size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
     uintptr_t pool;
     if (!snapshot_heap_payload_id(fields[LINK_FX_POOL], ROOD_HEAP_BASE, units, links->encode, &pool) || !pool)
         return 0;
@@ -1394,7 +1380,7 @@ static int actor_model_roots(char** fields, named_link_context* links, int resum
     if (resume_kind != RESUME_STACK && mode == 5 && &pc_snapshot_actor_layout) {
         char* arena = fields[LINK_HEAP];
         const char* free_root = fields[LINK_HEAP_HEAD];
-        const size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+        const size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
         /* The menu loader allocates its actor and companion outside the battle roster. */
         const unsigned slots[] = { 1, 16 };
         for (size_t i = 0; i < sizeof slots / sizeof *slots; ++i) {
@@ -1517,14 +1503,14 @@ static const char* memory_links(char** images, const link_location* locations,
         for (size_t i = 0; i < sizeof cursors / sizeof *cursors; i++) {
             char* cursor = fields[cursors[i].field];
             if (!cursor || !&vs_event_specialSubroutineScript ||
-                !snapshot_event_cursors(cursor, cursors[i].count, ROOD_HEAP_BASE, ROOD_HEAP_SIZE,
+                !snapshot_event_cursors(cursor, cursors[i].count, ROOD_HEAP_BASE, snapshot_heap_capacity(),
                     (uintptr_t)&vs_event_specialSubroutineScript, encode))
                 return "invalid battle event cursor link";
         }
         /* These aliases can survive the free until the next room or event
          * installs a replacement. Only the allocation position is saved. */
         const int roots[] = { LINK_EVENT_CHAINED, LINK_EVENT_DOORS, LINK_EVENT_CLEARED };
-        const size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+        const size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
         for (size_t i = 0; i < sizeof roots / sizeof *roots; i++) {
             uintptr_t id;
             if (!fields[roots[i]] ||
@@ -1541,7 +1527,7 @@ static const char* memory_links(char** images, const link_location* locations,
         if (!allocator_links(fields, 1))
             return "invalid heap allocator links";
     } else {
-        size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+        size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
         if (!snapshot_heap_list_check(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units) ||
             !snapshot_heap_list_check(fields[LINK_HEAP], fields[LINK_EMPTY_HEAD], 0))
             return "invalid heap allocator links";
@@ -1562,7 +1548,7 @@ static const char* memory_links(char** images, const link_location* locations,
             return "missing AI state roots";
         memcpy(&active, fields[LINK_IN_GAME], sizeof active);
         if (!snapshot_ai_objects(fields[LINK_HEAP], fields[LINK_HEAP_HEAD],
-                ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1, fields[LINK_AI_STATES],
+                snapshot_heap_capacity() / VS_HEAP_UNIT - 1, fields[LINK_AI_STATES],
                 fields[LINK_AI_GRID], ROOD_HEAP_BASE, pc_snapshot_ai_layout,
                 active, encode, named_memory_link, ai_callback_link, &links))
             return "invalid AI state data link";
@@ -1630,7 +1616,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 35 /* The target's picture at its own precision (16-bit floats a channel), not 8 bits. */
+#define VERSION 36 /* The header records the heap's capacity. */
 #define STACK_REGION 1u
 
 /* The name and section belong to the game's region, independent of its
@@ -1665,6 +1651,7 @@ typedef struct {
     uint32_t vsync, reserved;
     snap_context boundary;
     uint64_t canary;
+    uint64_t heap_capacity; /* vs_main_heapCapacity: the heap range's size follows from it, so a load sets it first */
 } header;
 typedef struct {
     uint32_t tag, region;
@@ -1796,6 +1783,7 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
     h.code_key = code_key();
     h.layout_key = layout_key();
     h.vsync = pc_vsync_count();
+    h.heap_capacity = snapshot_heap_capacity();
     const int field_wait = &vs_main_phaseFieldWait && vs_main_phaseFieldWait;
     const int effects = field_wait && pc_snapshot_effect_resume_mode ?
         pc_snapshot_effect_resume_mode() : SNAPSHOT_EFFECTS_IDLE;
@@ -2013,6 +2001,8 @@ int pc_snapshot_check(const char* path, char* why, int size)
             reason = "stale: the game's code changed since it was saved";
         else if (h.layout_key != layout_key())
             reason = "stale: the game state's layout changed since it was saved";
+        else if (h.heap_capacity < ROOD_HEAP_ORIGINAL || h.heap_capacity > ROOD_HEAP_RESERVE)
+            reason = "the heap's capacity is out of range";
         else
             ok = 1, reason = "";
         fclose(f);
@@ -2065,6 +2055,10 @@ static loaded* load(const char* path, header* h, int* count, const char** why)
     if (h->layout_key != layout_key()) {
         *why = "the game state's layout changed since it was saved (a host unit's saved statics, "
                "or the linker)";
+        goto fail;
+    }
+    if (h->heap_capacity < ROOD_HEAP_ORIGINAL || h->heap_capacity > ROOD_HEAP_RESERVE) {
+        *why = "the heap's capacity is out of range";
         goto fail;
     }
     for (;;) {
@@ -2129,6 +2123,12 @@ static const char* prepare(const char* path, prepared* p)
     int count = p->count;
     size_t game_stack_size;
     char* stack = pc_game_stack(&game_stack_size);
+    /* The heap's range is as large as the state's capacity: set before the ranges are taken (and put back if the file is refused). */
+    const unsigned kept_capacity = (unsigned)snapshot_heap_capacity();
+    if (chunks && &vs_main_heapCapacity)
+        vs_main_heapCapacity = (unsigned)hp->heap_capacity;
+    if (chunks && !pc_heap_commit(((size_t)hp->heap_capacity + 0xFFFu) & ~(size_t)0xFFFu))
+        why = "the game heap cannot hold the state's capacity";
     range r[MAX_RANGES];
     int n = ranges(r), have_texmem = 0, memory_regions = 0;
     uint32_t ids[MAX_RANGES];
@@ -2197,8 +2197,24 @@ static const char* prepare(const char* path, prepared* p)
         if (!why)
             why = memory_links(images, locations, r, ids, n, 0, hp->reserved);
     }
-    if (why)
+    if (chunks && !why && &vs_main_heapCapacity) { /* the capacity the state holds is the header's */
+        why = "the heap's capacity differs from the state's";
+        for (int j = 0; j < n; j++) {
+            uintptr_t at = (uintptr_t)&vs_main_heapCapacity, lo = (uintptr_t)r[j].start;
+            unsigned saved;
+            if (images[j] && at >= lo && at - lo <= r[j].size - sizeof saved) {
+                memcpy(&saved, images[j] + (at - lo), sizeof saved);
+                if (saved == hp->heap_capacity)
+                    why = NULL;
+                break;
+            }
+        }
+    }
+    if (why) {
+        if (&vs_main_heapCapacity)
+            vs_main_heapCapacity = kept_capacity;
         discard(p);
+    }
     p->stack_at = stack_at;
     return why;
 }
@@ -2313,9 +2329,9 @@ static const char* requested_snapshot(int* strict)
 
 /* Before the graphics driver maps memory, pick the reservation policy.
  * Field files normally use the same addresses as a cold boot. Relocation
- * tests let the OS place both ranges to exercise named-region rebinding.
+ * tests let the OS place every range to exercise named-region rebinding.
  * Legacy files keep their recorded addresses. */
-void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* stack)
+void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* port, uintptr_t* stack)
 {
     int strict;
     const char* path = requested_snapshot(&strict);
@@ -2332,28 +2348,32 @@ void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* stack)
     if (h.reserved != RESUME_STACK) {
         const char* relocate = getenv("ROOD_TEST_SNAPSHOT_RELOCATE");
         if (relocate && !strcmp(relocate, "1"))
-            *heap = *stack = 0;
+            *heap = *port = *stack = 0;
     } else {
-        uintptr_t heap_at = 0, stack_at = 0;
-        const range heap_region = { .name = "heap", .section = "" };
-        const uint32_t heap_id = region_id(&heap_region);
-        for (int i = 0; i < MAX_RANGES + 8 && (!heap_at || !stack_at); i++) {
+        uintptr_t heap_at = 0, port_at = 0, stack_at = 0;
+        const range heap_region = { .name = "heap", .section = "" }, port_region = { .name = "port", .section = "" };
+        const uint32_t heap_id = region_id(&heap_region), port_id = region_id(&port_region);
+        for (int i = 0; i < MAX_RANGES + 8 && (!heap_at || !port_at || !stack_at); i++) {
             chunk c;
             if (fread(&c, sizeof c, 1, f) != 1 || c.tag == CHUNK_END)
                 break;
             if (c.tag == CHUNK_MEMORY && c.region == heap_id &&
-                c.size == ROOD_HEAP_SIZE && c.address <= UINTPTR_MAX - ROOD_ARENA_SIZE)
+                c.size == ((h.heap_capacity + 0xFFFu) & ~(uint64_t)0xFFFu) && c.address <= UINTPTR_MAX - ROOD_HEAP_RESERVE)
                 heap_at = (uintptr_t)c.address;
+            if (c.tag == CHUNK_MEMORY && c.region == port_id && c.size == ROOD_PORT_SIZE &&
+                c.address <= UINTPTR_MAX - ROOD_PORT_SIZE)
+                port_at = (uintptr_t)c.address;
             if (c.tag == CHUNK_MEMORY && c.region == STACK_REGION &&
                 c.address == CTX_SP(&h.boundary) && c.size <= ROOD_STACK_SIZE &&
                 c.address <= UINTPTR_MAX - c.size &&
                 c.address + c.size >= ROOD_STACK_SIZE)
                 stack_at = (uintptr_t)(c.address + c.size - ROOD_STACK_SIZE);
-            if (c.size > ROOD_STACK_SIZE || fseek(f, (long)c.size, SEEK_CUR))
+            if (c.size > ROOD_HEAP_RESERVE || fseek(f, (long)c.size, SEEK_CUR))
                 break;
         }
-        if (heap_at && stack_at) {
+        if (heap_at && port_at && stack_at) {
             *heap = heap_at;
+            *port = port_at;
             *stack = stack_at;
         }
     }

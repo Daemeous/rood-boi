@@ -93,8 +93,11 @@ analysis on them, with no ELF twins.
 
 ### Runtime (`pc/src/boot_runtime.c`)
 
-- The port arena (`ROOD_ARENA_BASE`) is `VirtualAlloc`ed at its address first
-  thing in `main`, as `mmap` does on Linux (`map_guest_arena`).
+- The game heap's reservation and the port arena (`ROOD_HEAP_DEFAULT`,
+  `ROOD_PORT_DEFAULT`) are `VirtualAlloc`ed at their addresses first thing in
+  `main`, as `mmap` does on Linux, or where the system chooses when an address
+  is taken (`map_game_range`); the heap is committed as it is used
+  (`pc_heap_commit`).
 - **The game stack.** Windows cannot place a thread's or fiber's stack, so a
   64 MB stack is `VirtualAlloc`ed at `ROOD_STACK_BASE` (the system picks
   another address if it is taken, and save states then load only in that

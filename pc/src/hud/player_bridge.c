@@ -22,8 +22,8 @@
  * Read-only. vs_battle_applyWeapon / Shield / Armor / Accessory (through the
  * Items screen's description) take a scratch block from the game's heap and
  * give it back, which leaves their scratch bytes in its free space: the heap
- * (0x8010C000, 0xF2000 bytes, as vs_main_initHeap sets it up) and its head
- * are copied before and put back after, so a query leaves the game's memory
+ * (its current capacity) and its head are copied before and put back after
+ * (the capacity too), so a query leaves the game's memory
  * byte for byte as it was. This unit's own statics are host state
  * (.data.rood_host): a query changes no save state either. */
 #include "../game_pointer.h"
@@ -63,7 +63,7 @@ static u_short menu12_text[] = {
 PC_DISC_TEXT(menu12_text, "MENU/MENU12.BIN");
 
 #define HEAP_START ((__UINTPTR_TYPE__)ROOD_HEAP_BASE)
-#define HEAP_SIZE ((u_int)VS_MAIN_HEAP_SIZE)
+#define HEAP_SIZE vs_main_heapCapacity
 #define ACCESSORY_LIMB 7
 
 /* MAINMENU vs_mainMenu_inventoryItemCapacities (2D10.c:1595) */
@@ -106,22 +106,30 @@ static unsigned hash_bytes(unsigned h, const void* data, unsigned size)
 /* ---- the heap guard ---- */
 
 static unsigned char* heap_copy HOST = NULL;
+static u_int heap_copy_size HOST, heap_capacity HOST;
 static vs_main_HeapHeader heap_head HOST;
 
+/* The heap as it is (its current capacity: a query can grow it, main.c _growHeap). */
 static int guard_begin(void)
 {
-    if (!heap_copy)
-        heap_copy = malloc(HEAP_SIZE);
-    if (!heap_copy)
-        return 0;
-    memcpy(heap_copy, (void*)(__UINTPTR_TYPE__)HEAP_START, HEAP_SIZE);
+    if (heap_copy_size < HEAP_SIZE) {
+        unsigned char* grown = realloc(heap_copy, HEAP_SIZE);
+        if (!grown)
+            return 0;
+        heap_copy = grown;
+        heap_copy_size = HEAP_SIZE;
+    }
+    heap_capacity = HEAP_SIZE;
+    memcpy(heap_copy, (void*)(__UINTPTR_TYPE__)HEAP_START, heap_capacity);
     heap_head = heapA;
     return 1;
 }
 
+/* Put back the heap, its head and its capacity (what a growth added lies past it again, unused). */
 static void guard_end(void)
 {
-    memcpy((void*)(__UINTPTR_TYPE__)HEAP_START, heap_copy, HEAP_SIZE);
+    memcpy((void*)(__UINTPTR_TYPE__)HEAP_START, heap_copy, heap_capacity);
+    vs_main_heapCapacity = heap_capacity;
     heapA = heap_head;
 }
 

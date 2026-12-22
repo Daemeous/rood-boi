@@ -1457,6 +1457,79 @@ static void symbols_method(int peer, const char* id, const char* params)
 
 static void methods_method(int peer, const char* id, const char* params);
 
+/* ---- the game heap (RPC heap) ----
+ * {}: its place, capacity (game state: the original's until it grows, main.c _growHeap), reservation and usable bytes,
+ * the free list (blocks, bytes, the largest), how often it grew and refused (since boot), and what the RPC holds.
+ * {action: "hold", bytes: n}: takes a block of n bytes (vs_main_allocHeap: it grows the heap when n does not fit);
+ * {action: "hold", fill: true}: takes every free block whole, which leaves the heap full without growing it (the
+ * original's heap at its end, for tests); {action: "release"}: frees what was held; {action: "forget"}: drops the list
+ * without freeing (after a rewind or a load, which put the heap back to before the holds). */
+#include "game_heap.h"
+/* (weak: the studio links the RPC without the game) */
+extern vs_main_HeapHeader heapA __attribute__((weak));
+extern unsigned int vs_main_heapCapacity __attribute__((weak));
+extern void* vs_main_allocHeap(unsigned int) __attribute__((weak));
+extern void vs_main_freeHeap(void*) __attribute__((weak));
+extern unsigned rood_heap_grows, rood_heap_refusals; /* boot_runtime.c */
+static void* heap_held[4096] __attribute__((section(".data.rood_host")));
+static int heap_held_count __attribute__((section(".data.rood_host")));
+static void heap_method(int peer, const char* id, const char* params, char* result, size_t size)
+{
+    char action[32] = "";
+    if (!&heapA || !&vs_main_heapCapacity || !vs_main_allocHeap || !vs_main_freeHeap) {
+        fail(peer, id, -32000, "heap: no game heap in this program");
+        return;
+    }
+    if (params)
+        string_value(member(params, "action"), action, sizeof action);
+    long long bytes = 0;
+    int fill = 0;
+    if (!strcmp(action, "hold")) {
+        if (params)
+            bool_value(member(params, "fill"), &fill);
+        if (!fill && (!params || !number_value(member(params, "bytes"), &bytes) || bytes <= 0 || bytes > 0x7FFFFFFF)) {
+            fail(peer, id, -32602, "heap hold: bytes (1 .. 2^31 - 1) or fill: true");
+            return;
+        }
+        for (int guard = 0; heap_held_count < (int)(sizeof heap_held / sizeof *heap_held) && guard < 4096; ++guard) {
+            unsigned units = 0;
+            if (fill) { /* the first free block, whole: it fits as it is, so nothing grows */
+                if (heapA.next == &heapA)
+                    break;
+                units = heapA.next->blockSz;
+            }
+            void* block = vs_main_allocHeap(fill ? (units - 1) * (unsigned)VS_HEAP_UNIT : (unsigned)bytes);
+            if (!block)
+                break;
+            heap_held[heap_held_count++] = block;
+            if (!fill)
+                break;
+        }
+    } else if (!strcmp(action, "release")) {
+        while (heap_held_count)
+            vs_main_freeHeap(heap_held[--heap_held_count]);
+    } else if (!strcmp(action, "forget")) {
+        heap_held_count = 0;
+    } else if (action[0]) {
+        fail(peer, id, -32602, "heap: action is hold, release or forget (none: the status)");
+        return;
+    }
+    unsigned long long free_bytes = 0, largest = 0;
+    unsigned blocks = 0;
+    for (vs_main_HeapHeader* h = heapA.next; h && h != &heapA && blocks < 0x100000; h = h->next, ++blocks) {
+        free_bytes += (unsigned long long)h->blockSz * VS_HEAP_UNIT;
+        if ((unsigned long long)h->blockSz * VS_HEAP_UNIT > largest)
+            largest = (unsigned long long)h->blockSz * VS_HEAP_UNIT;
+    }
+    snprintf(result, size,
+        "{\"base\":%llu,\"capacity\":%u,\"original\":%u,\"reserve\":%llu,\"committed\":%llu,\"unit\":%u,"
+        "\"free_blocks\":%u,\"free\":%llu,\"largest\":%llu,\"grows\":%u,\"refusals\":%u,\"held\":%d}",
+        (unsigned long long)ROOD_HEAP_BASE, vs_main_heapCapacity, (unsigned)ROOD_HEAP_ORIGINAL,
+        (unsigned long long)ROOD_HEAP_RESERVE, (unsigned long long)rood_heap_committed, (unsigned)VS_HEAP_UNIT, blocks,
+        free_bytes, largest, rood_heap_grows, rood_heap_refusals, heap_held_count);
+    reply(peer, id, result);
+}
+
 /* ---- where each method is answered (T1 W3: pc/docs/plans/2026-12-20-t1-host-off-the-game-thread.md) ----
  * CUT: the method reads or changes what the game thread owns (game memory, the battle, saves and save states, input, pause and
  * step, Lua, the renderer's stream, the editor, settings the game or the renderer read each field, counters they write): served
@@ -1477,7 +1550,7 @@ static const struct rpc_method {
     CUT("editor_select"), CUT("editor_shell"), CUT("editor_snap"), CUT("editor_transform"), CUT("editor_ui"),
     CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("ending"), CUT("environment"),
     CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
-    CUT("gim_text"), CUT("glows"), CUT("gpu_draw"), CUT("gpu_dump"), CUT("graphics"), CUT("hud"), CUT("hw_calls"),
+    CUT("gim_text"), CUT("glows"), CUT("gpu_draw"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
     CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("lighting"),
     CUT("lighting_autodetect"), CUT("lights"), CUT("loot"), CUT("lua"), CUT("material"), CUT("material_graph"),
     CUT("material_instance"), CUT("material_preview"), CUT("material_review"), CUT("menuf"), HOST("methods", methods_method),
@@ -1641,6 +1714,8 @@ static void handle_method(int peer, const char* request)
         }
         snprintf(result, sizeof result, "{\"%s\":\"%s\"}", method, json_str(file));
         reply(peer, id, result);
+    } else if (!strcmp(method, "heap")) {
+        heap_method(peer, id, params, result, sizeof result);
     } else if (!strcmp(method, "snapshot")) {
         char action[32] = "save";
         if (params)
@@ -2275,11 +2350,11 @@ static void handle_method(int peer, const char* request)
         }
         if (params && bool_value(member(params, "modern"), &flag))
             pc_ui_menus = flag;
-        /* {model_heap_extra: bytes}: the Ashley model's heap check asks for
-         * this much more (a huge value plays a full heap; ashley_bridge.c) */
+        /* {model_heap_extra: bytes, at most 1 GB}: the Ashley model's heap check asks for this much more (more than
+         * the heap's reservation plays a heap that cannot grow enough; ashley_bridge.c) */
         extern int pc_ui_ashley_heap_extra __attribute__((weak));
         if (params && number_value(member(params, "model_heap_extra"), &n) && &pc_ui_ashley_heap_extra)
-            pc_ui_ashley_heap_extra = n < 0 ? 0 : n > 0x7FFFFFF ? 0x7FFFFFF : (int)n;
+            pc_ui_ashley_heap_extra = n < 0 ? 0 : n > 0x40000000 ? 0x40000000 : (int)n;
         /* {pointer: {x, y, click, right, wheel, down, middle, shift}}: the next
          * drawn frame's pointer in layout units (hit tests as a moved mouse;
          * down: the left button held, middle: the middle one, drags; shift:

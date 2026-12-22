@@ -13,8 +13,7 @@ typedef struct {
 
 typedef struct {
     __SIZE_TYPE__ config_bytes, file_bytes;
-    __SIZE_TYPE__ config_links[3];
-    __SIZE_TYPE__ identity;
+    __SIZE_TYPE__ config_links[4];
     __SIZE_TYPE__ file_links[23];
 } snapshot_sound_file_layout;
 

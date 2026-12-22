@@ -13,27 +13,35 @@
 #ifndef ROOD_PSX_TYPES_H
 #define ROOD_PSX_TYPES_H
 
-/* The heap and port arena share a mapping. These are the default addresses
- * for a normal boot. A stack-free field resume can choose fresh addresses. */
-#define ROOD_ARENA_BASE 0x100000000ull
-#define ROOD_ARENA_SIZE 0x200000
-#define ROOD_STACK_BASE (ROOD_ARENA_BASE + 0x4000000ull)
+/* The game's memory: the heap, the port arena and the game stack, each its own mapping (boot_runtime.c). These are their
+ * default addresses; when one is taken the system places that mapping (a save state names its ranges, so a field state
+ * still loads), and a stack-free field resume can choose fresh addresses. */
+#define ROOD_HEAP_DEFAULT 0x100000000ull
+#define ROOD_PORT_DEFAULT (ROOD_HEAP_DEFAULT + ROOD_HEAP_RESERVE)
+#define ROOD_STACK_BASE (ROOD_HEAP_DEFAULT + 0x14000000ull)
 #define ROOD_STACK_SIZE (64u << 20)
-/* The game heap uses the original capacity. Its mapping is owned by the host. */
-extern __UINTPTR_TYPE__ pc_game_arena_base __attribute__((weak));
-#define ROOD_HEAP_BASE (&pc_game_arena_base ? pc_game_arena_base : ROOD_ARENA_BASE)
-#define ROOD_HEAP_SIZE 0xF2000
+/* The game heap: a reservation of ROOD_HEAP_RESERVE bytes, of which the host makes the first rood_heap_committed usable.
+ * Its capacity is game state (vs_main_heapCapacity, main.h): it starts at the original's (ROOD_HEAP_ORIGINAL) and never
+ * passes the reservation. */
+extern __UINTPTR_TYPE__ rood_heap_base __attribute__((weak));
+extern __UINTPTR_TYPE__ rood_heap_committed __attribute__((weak));
+#define ROOD_HEAP_BASE (&rood_heap_base ? rood_heap_base : ROOD_HEAP_DEFAULT)
+#define ROOD_HEAP_ORIGINAL 0xF2000
+#define ROOD_HEAP_RESERVE 0x10000000ull /* 256 MB */
 /* The port arena (memory lane S6): the decoded file objects live here, never in the game heap, so decoding does not
  * change the game's allocation pattern. game/common/port_arena.zig is the allocator (header, roots, size-class free
  * lists). The snapshot saves all of it as the "port" range, so its size is a deliberate setting (a snapshot only loads
  * into a build with the same range). */
-#define ROOD_PORT_BASE (ROOD_HEAP_BASE + 0x100000)
+extern __UINTPTR_TYPE__ rood_port_base __attribute__((weak));
+#define ROOD_PORT_BASE (&rood_port_base ? rood_port_base : ROOD_PORT_DEFAULT)
 #define ROOD_PORT_SIZE 0x40000
-/* Whether [address, address + size) lies in the game's arenas (heap and port), as a host bridge needs. */
+/* Whether [address, address + size) lies in the game's arenas (the heap's usable part, the port arena), as a host bridge
+ * needs. */
 static inline int rood_guest_memory(__UINTPTR_TYPE__ address, __UINTPTR_TYPE__ size)
 {
-    __UINTPTR_TYPE__ in_arena = address - ROOD_HEAP_BASE;
-    return in_arena < ROOD_ARENA_SIZE && size <= ROOD_ARENA_SIZE - in_arena;
+    __UINTPTR_TYPE__ heap = address - ROOD_HEAP_BASE, port = address - ROOD_PORT_BASE;
+    __UINTPTR_TYPE__ usable = &rood_heap_committed ? rood_heap_committed : 0;
+    return (heap < usable && size <= usable - heap) || (port < ROOD_PORT_SIZE && size <= ROOD_PORT_SIZE - port);
 }
 
 /* The SDK's long: 32 bits on the PS1. The 64-bit build reads the SDK headers

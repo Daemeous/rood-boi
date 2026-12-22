@@ -23,6 +23,15 @@ STACK_REGION = 1  # format 4
 VOLATILE = set()
 
 
+def chunks_start(data):
+    """The offset of a snapshot's first chunk (after its header)."""
+    version = struct.unpack_from("<I", data, 8)[0]
+    pointer_size = struct.unpack_from("<I", data, 12)[0]
+    context_size = 8 * pointer_size + 8  # snap_context: 8 registers, mxcsr, fpu cw, padding
+    offset = (HEADER2 if version >= 2 else HEADER).size + context_size + 8  # + canary
+    return offset + 8 if version >= 36 else offset  # + the heap's capacity
+
+
 def read(path):
     """Read the chunks used by the comparison and identify the stack when named."""
     data = pathlib.Path(path).read_bytes()
@@ -33,8 +42,7 @@ def read(path):
         _, _, pointer_size, code_hash, _, vsync, _ = HEADER2.unpack_from(data, 0)
     else:
         _, _, pointer_size, code_hash, vsync, _ = HEADER.unpack_from(data, 0)
-    context_size = 8 * pointer_size + 8  # snap_context: 8 registers, mxcsr, fpu cw, padding
-    offset = (HEADER2 if version >= 2 else HEADER).size + context_size + 8  # + canary
+    offset = chunks_start(data)
     memory, spu, log = {}, b"", b""
     stack_address = None
     while True:

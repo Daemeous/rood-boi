@@ -838,6 +838,16 @@ def suites(args, mode="egl"):
                  note="internal issue #88: a crate that falls keeps its object id, and the two 9/12 crates sharing a model "
                       "free it once when the room is left (ROOD_HEAP_CHECK on, heap walked over RPC)")]
           if args.save.exists() else []),
+        *([Suite("address_taken_smoke", [PY, str(TESTS / "address_taken_smoke.py"), "--card", str(args.save)], 600,
+                 note="T12: with the heap's and the port arena's default addresses taken (a preloaded mapping), the game "
+                      "says so, maps them where the system chooses, boots cold to the save room and plays: a room change, "
+                      "a mark and a rewind")]
+          if args.save.exists() and args.arch == "64" else []),
+        *([Suite("heap_growth_smoke", [PY, str(TESTS / "heap_growth_smoke.py"), "--card", str(args.save)], 600,
+                 note="T12: the game heap grows when a request does not fit (from the original's capacity, in its 256 MB "
+                      "reservation): the log line, whole blocks, the Ashley tab's model with the heap full, a rewind and "
+                      "a new process across the growth, a soft reset back to the original's capacity")]
+          if args.save.exists() and args.arch == "64" else []),
         *([Suite("port_arena_smoke", [PY, str(TESTS / "port_arena_smoke.py"), "--card", str(args.save)], 300,
                  note="memory lane S6: the port arena is a snapshot range, holds the decoded weapon file's header "
                       "and nothing left over, and a rewind restores it")]

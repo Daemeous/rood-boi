@@ -105,10 +105,12 @@ void pc_ui_model_host_clear_behind(void);
 /* One tick's turn (stick and the shell's drag), the back tile and the draw in h->rect. */
 void pc_ui_model_host_draw(pc_ui_model_host* h);
 
-/* The game heap, in heap units (16 bytes): what vs_main_allocHeap takes for `size` bytes, and the
- * largest free block. */
+/* The game heap, in heap units (VS_HEAP_UNIT bytes): what vs_main_allocHeap takes for `size` bytes, the
+ * largest free block, and whether a load of `units` fits: in the largest free block, or in what the heap
+ * grows by when a request does not fit (main.c _growHeap, inside its reservation). */
 unsigned pc_ui_model_host_heap_units(unsigned size);
 unsigned pc_ui_model_host_heap_largest(void);
+int pc_ui_model_host_heap_fits(unsigned units);
 
 /* The backdrop wait: a build waits (at most a few ticks) for a picture of the world kept with the
  * field HUD slid out (the presenters keep none once the model shows). reset: a session starts

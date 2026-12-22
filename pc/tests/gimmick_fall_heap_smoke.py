@@ -32,7 +32,6 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
 
-HEAP_SIZE = 0xF2000  # psx_types.h ROOD_HEAP_SIZE
 UNIT = 24  # main.c VS_HEAP_UNIT: a block header (prev, next, blockSz, unkC)
 LIFT = 384  # three stack steps above its tile
 FALLING = 0xFC
@@ -87,7 +86,8 @@ def main():
         g.run(60)
 
     def heap_intact():
-        base = g.value("pc_game_arena_base")
+        base = g.value("rood_heap_base")
+        HEAP_SIZE = g.value("vs_main_heapCapacity")  # the heap's current capacity (game state, main.c)
         mem = b"".join(g.read(base + at, min(0x8000, HEAP_SIZE - at)) for at in range(0, HEAP_SIZE, 0x8000))
         starts, at = set(), 0
         while at < HEAP_SIZE - UNIT:

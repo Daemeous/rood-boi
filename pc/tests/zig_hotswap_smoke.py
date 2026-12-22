@@ -28,9 +28,10 @@ DEV = ROOT / "pc/build/dev64"
 # (vs_actors_transformRootOffset, game/battle/actor_transform.zig offsetToWorld).
 FIXTURE = "battle_44F14"
 FUNCTION = "vs_actors_transformRootOffset"
-# Two bytes at the top of the port arena (ROOD_PORT_BASE + ROOD_PORT_SIZE - 0x10), which nothing uses (the allocator bumps from the
-# bottom) and which a snapshot saves: the edited function writes the first; the live-frame probe uses the second to wait for one frame.
-MARK, ONCE = 0x100140000 - 0x10, 0x100140000 - 0x0F
+# Two bytes at the top of the port arena (its save state range's end - 0x10, read from the game), which nothing uses (the
+# allocator bumps from the bottom) and which a snapshot saves: the edited function writes the first; the live-frame probe uses the
+# second to wait for one frame.
+MARK = ONCE = None
 STATE_KEYS = ("heap", "state", "overlays", "vram", "vsync")
 FRAMES = 600
 
@@ -107,6 +108,10 @@ def main():
                          log=work / "game.log", extra_env=env)
         process = game.processes[0]
         pid = process.pid
+        global MARK, ONCE
+        port = next(r for r in game.call("snapshot", action="ranges")["ranges"] if r["name"] == "port")
+        top = port["start"] + port["size"]
+        MARK, ONCE = top - 0x10, top - 0x0F
         timings = []
         try:
             game.call("room_goto", zone=48, room=10, enemies=True, scripts=False)

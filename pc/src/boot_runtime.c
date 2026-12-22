@@ -33,7 +33,7 @@
 /* snapshot.c: the host resumes the game's saved field continuation after sampling input. */
 extern void pc_snapshot_run_fields(void (*start_game)(void)) __attribute__((weak));
 extern void pc_game_exec(void) __attribute__((weak));
-extern void pc_snapshot_boot_mapping(uintptr_t*, uintptr_t*) __attribute__((weak));
+extern void pc_snapshot_boot_mapping(uintptr_t*, uintptr_t*, uintptr_t*) __attribute__((weak));
 /* engine_host.c (build_boot.py --engine-library only): load the engine
  * library before the first call into it; reload it at a vsync. */
 extern void pc_engine_start(void) __attribute__((weak));
@@ -1161,28 +1161,72 @@ static void run_game_on_low_stack(void)
     swapcontext(&host_context, &game_context);
 }
 #endif
-/* Guest memory at its PS1 addresses (RAM, scratchpad, the I/O page); NULL
- * when a range is taken. */
-/* The port arena's place, for game/common/port_arena.zig (the one definition is psx_types.h's). */
-uintptr_t pc_game_arena_base __attribute__((section(".data.rood_host"))) = ROOD_ARENA_BASE;
-uintptr_t rood_port_base __attribute__((section(".data.rood_host"))) = ROOD_ARENA_BASE + 0x100000;
+/* The game's arenas (psx_types.h): the heap's reservation, of which the first rood_heap_committed bytes are usable, and
+ * the port arena (game/common/port_arena.zig reads its place). Host state: where this process put them. */
+uintptr_t rood_heap_base __attribute__((section(".data.rood_host"))) = ROOD_HEAP_DEFAULT;
+uintptr_t rood_heap_committed __attribute__((section(".data.rood_host")));
+uintptr_t rood_port_base __attribute__((section(".data.rood_host"))) = ROOD_PORT_DEFAULT;
 const unsigned rood_port_size = ROOD_PORT_SIZE;
+/* The heap is made usable in steps of this many bytes (the first covers the original's capacity). */
+#define HEAP_COMMIT_STEP 0x100000u
 
-static void* map_guest_arena(uintptr_t address, size_t size)
+/* Reserve `size` bytes at `address` (0: where the system chooses), usable now if `usable`; when the address is taken, where
+ * the system chooses (a log line says so). NULL if there is no room at all. */
+static void* map_game_range(const char* what, uintptr_t address, size_t size, int usable)
 {
 #ifdef _WIN32
-    return VirtualAlloc((void*)address, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    void* p = VirtualAlloc((void*)address, size, MEM_RESERVE | (usable ? MEM_COMMIT : 0), usable ? PAGE_READWRITE : PAGE_NOACCESS);
+    if (!p && address)
+        p = VirtualAlloc(NULL, size, MEM_RESERVE | (usable ? MEM_COMMIT : 0), usable ? PAGE_READWRITE : PAGE_NOACCESS);
 #else
-    void* p = mmap((void*)address, size, PROT_READ | PROT_WRITE,
-        MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
+    void* p = mmap((void*)address, size, usable ? PROT_READ | PROT_WRITE : PROT_NONE,
+        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
+    if (p == MAP_FAILED && address)
+        p = mmap(NULL, size, usable ? PROT_READ | PROT_WRITE : PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (p == MAP_FAILED)
-        return NULL;
-    if (address && (uintptr_t)p != address) {
-        munmap(p, size);
-        return NULL;
-    }
-    return p;
+        p = NULL;
 #endif
+    if (p && address && (uintptr_t)p != address) /* (an old kernel takes the address as a hint: the system's choice too) */
+        fprintf(stderr, "[memory] %s: 0x%llx is taken; it is at 0x%llx\n", what, (unsigned long long)address,
+            (unsigned long long)(uintptr_t)p);
+    return p;
+}
+
+/* Make the heap's first `bytes` usable (rounded up to a commit step); 0 when they pass the reservation or the system
+ * refuses. What is usable stays so for the process (a rewind to a smaller capacity finds its bytes there). */
+int pc_heap_commit(size_t bytes)
+{
+    if (bytes > ROOD_HEAP_RESERVE)
+        return 0;
+    size_t want = (bytes + HEAP_COMMIT_STEP - 1) / HEAP_COMMIT_STEP * HEAP_COMMIT_STEP;
+    if (want > ROOD_HEAP_RESERVE)
+        want = ROOD_HEAP_RESERVE;
+    if (want <= rood_heap_committed)
+        return 1;
+    char* from = (char*)rood_heap_base + rood_heap_committed;
+#ifdef _WIN32
+    if (!VirtualAlloc(from, want - rood_heap_committed, MEM_COMMIT, PAGE_READWRITE))
+        return 0;
+#else
+    if (mprotect(from, want - rood_heap_committed, PROT_READ | PROT_WRITE))
+        return 0;
+#endif
+    rood_heap_committed = want;
+    return 1;
+}
+
+/* The heap's growth (main.c _growHeap), for the log and the RPC `heap`: host counts, not game state. */
+unsigned rood_heap_grows __attribute__((section(".data.rood_host"))), rood_heap_refusals __attribute__((section(".data.rood_host")));
+void pc_heap_grown(unsigned from, unsigned to, unsigned request)
+{
+    ++rood_heap_grows;
+    fprintf(stderr, "[heap] grew from 0x%x to 0x%x bytes for a request of %u bytes\n", from, to, request);
+}
+void pc_heap_exhausted(unsigned request)
+{
+    if (!rood_heap_refusals++ || !(rood_heap_refusals & (rood_heap_refusals - 1))) /* (the first, then at powers of two) */
+        fprintf(stderr, "[heap] a request of %u bytes does not fit even the heap's reservation (0x%llx bytes): refused "
+                        "(%u so far)\n", request, (unsigned long long)ROOD_HEAP_RESERVE, rood_heap_refusals);
 }
 /* The rest of the start and the game, on the game's own thread (host_thread.c): the main thread is the window's. */
 static int start_window __attribute__((section(".data.rood_host"))), start_events_import __attribute__((section(".data.rood_host")));
@@ -1290,16 +1334,21 @@ int main(int argc, char** argv)
         return 1;
     }
     /* Reserve the game memory before the graphics driver maps its own. */
-    uintptr_t arena_address = ROOD_ARENA_BASE, stack_address = ROOD_STACK_BASE;
+    uintptr_t heap_address = ROOD_HEAP_DEFAULT, port_address = ROOD_PORT_DEFAULT, stack_address = ROOD_STACK_BASE;
     if (pc_snapshot_boot_mapping)
-        pc_snapshot_boot_mapping(&arena_address, &stack_address);
-    void* arenas = map_guest_arena(arena_address, ROOD_ARENA_SIZE);
-    if (!arenas) {
-        perror("guest mapping");
+        pc_snapshot_boot_mapping(&heap_address, &port_address, &stack_address);
+    void* heap = map_game_range("game heap", heap_address, ROOD_HEAP_RESERVE, 0);
+    void* port = map_game_range("port arena", port_address, ROOD_PORT_SIZE, 1);
+    if (!heap || !port) {
+        fprintf(stderr, "game memory: no room for the %s\n", heap ? "port arena" : "game heap");
         return 1;
     }
-    pc_game_arena_base = (uintptr_t)arenas;
-    rood_port_base = ROOD_PORT_BASE;
+    rood_heap_base = (uintptr_t)heap;
+    rood_port_base = (uintptr_t)port;
+    if (!pc_heap_commit(ROOD_HEAP_ORIGINAL)) {
+        fprintf(stderr, "game memory: the game heap cannot be made usable\n");
+        return 1;
+    }
 #ifdef _WIN32
     if (!reserve_game_stack(stack_address)) {
         fprintf(stderr, "game stack: no free range\n");

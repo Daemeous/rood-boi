@@ -7968,6 +7968,8 @@ void* pc_snapshot_vibration_pattern(unsigned slot)
 #endif
 /* The heap's two list heads: native, the header holds real pointers. */
 vs_main_HeapHeader heapA;
+/* The heap's capacity: the original's, until a request does not fit (_growHeap). */
+u_int vs_main_heapCapacity = ROOD_HEAP_ORIGINAL;
 soundData_t vs_main_soundData; /* defined here: it mixes words with pointers (LP64) */
 vs_main_HeapHeader heapB;
 extern int randIndex;
@@ -9307,7 +9309,7 @@ static void heap_check_free(vs_main_HeapHeader* target, const void* caller)
         return;
     }
     vs_main_HeapHeader* b = (vs_main_HeapHeader*)ROOD_HEAP_BASE;
-    vs_main_HeapHeader* end = b + ROOD_HEAP_SIZE / VS_HEAP_UNIT;
+    vs_main_HeapHeader* end = b + vs_main_heapCapacity / VS_HEAP_UNIT;
     while (b < target && b->blockSz && b + b->blockSz <= end) {
         b += b->blockSz;
     }
@@ -9395,6 +9397,35 @@ static void* heap_zeroed(vs_main_HeapHeader* block)
     return block + 1;
 }
 
+/* The heap grows when a request does not fit (owner decision D1, 2026-12-22). It starts at the original's capacity, so
+ * until the original would have run out it hands out the same blocks in the same order; a request the original would
+ * have refused extends it past its end instead, by enough for the request rounded up to a step, inside its reservation
+ * (psx_types.h ROOD_HEAP_RESERVE). The new space is zeroed (a rewind can leave bytes there from another timeline) and
+ * is freed into the list as one block, joining a free block it ends. The blocks always end one unit short of the
+ * capacity, as vs_main_initHeap lays them out. A request even the reservation cannot hold fails as before, into the
+ * game's own handling, and the host logs it. */
+#define HEAP_GROWTH_STEP 0x10000
+extern int pc_heap_commit(__SIZE_TYPE__ bytes);                 /* boot_runtime.c */
+extern void pc_heap_grown(u_int from, u_int to, u_int request); /* boot_runtime.c: the log line and the count */
+extern void pc_heap_exhausted(u_int request);                   /* boot_runtime.c */
+static int _growHeap(u_int blockSz)
+{
+    u_int from = vs_main_heapCapacity;
+    unsigned long long want = from + (unsigned long long)blockSz * VS_HEAP_UNIT;
+    want = (want + HEAP_GROWTH_STEP - 1) / HEAP_GROWTH_STEP * HEAP_GROWTH_STEP;
+    if (want > ROOD_HEAP_RESERVE || !pc_heap_commit((__SIZE_TYPE__)want)) {
+        pc_heap_exhausted(blockSz * VS_HEAP_UNIT);
+        return 0;
+    }
+    vs_main_HeapHeader* block = (vs_main_HeapHeader*)ROOD_HEAP_BASE + (from / VS_HEAP_UNIT - 1);
+    __builtin_memset(block, 0, (__SIZE_TYPE__)(want - (from / VS_HEAP_UNIT - 1) * VS_HEAP_UNIT));
+    block->blockSz = (u_int)(want / VS_HEAP_UNIT) - from / VS_HEAP_UNIT;
+    vs_main_heapCapacity = (u_int)want;
+    vs_main_freeHeap(block + 1);
+    pc_heap_grown(from, vs_main_heapCapacity, blockSz * VS_HEAP_UNIT);
+    return 1;
+}
+
 void* vs_main_allocHeapR(u_int size)
 {
     vs_main_HeapHeader* var_a1;
@@ -9419,7 +9450,7 @@ void* vs_main_allocHeapR(u_int size)
         }
         var_a2 = var_a1;
         if (var_a1 == &heapA) {
-            return 0;
+            return _growHeap(blockSz) ? vs_main_allocHeapR(size) : 0;
         }
         var_a1 = var_a1->prev;
     }
@@ -9453,22 +9484,26 @@ void* vs_main_allocHeap(u_int size)
         }
         var_v1 = var_a1;
         if (var_a1 == &heapA) {
-            return 0;
+            return _growHeap(blockSz) ? vs_main_allocHeap(size) : 0;
         }
         var_a1 = var_a1->next;
     }
 }
 
+/* The heap starts over at the original's capacity: everything in it is given up (the boot, a soft reset, INITBTL's
+ * start of play, the ending's credits), so nothing lives past that end, and the original's order of blocks holds
+ * again until it would run out (_growHeap). What was made usable stays so (pc_heap_commit). */
 void vs_main_initHeap(void)
 {
     vs_main_HeapHeader* node = (vs_main_HeapHeader*)ROOD_HEAP_BASE;
 
+    vs_main_heapCapacity = ROOD_HEAP_ORIGINAL;
     heapA.prev = node;
     heapA.next = node;
     heapA.blockSz = 0;
     node->prev = &heapA;
     node->next = &heapA;
-    node->blockSz = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+    node->blockSz = vs_main_heapCapacity / VS_HEAP_UNIT - 1;
     heapB.prev = &heapB;
     heapB.next = &heapB;
     heapB.blockSz = 0;

@@ -2,6 +2,7 @@
 #define ROOD_SNAPSHOT_HEAP_H
 
 #include "game_heap.h"
+#include "psx_types.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -9,6 +10,13 @@
 /* A link identifies a header by its one-based heap unit, or the named list
  * head. Zero is reserved for a list that has yet to be initialized. */
 #define HEAP_HEAD_ID UINTPTR_MAX
+
+/* The heap's capacity (main.c vs_main_heapCapacity, game state). Weak: the studio links the snapshot code without the game. */
+extern unsigned int vs_main_heapCapacity __attribute__((weak));
+static inline size_t snapshot_heap_capacity(void)
+{
+    return &vs_main_heapCapacity ? vs_main_heapCapacity : ROOD_HEAP_ORIGINAL;
+}
 
 typedef struct {
     uintptr_t prev;

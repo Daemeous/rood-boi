@@ -28,8 +28,8 @@ const snapshot_sound_file_layout pc_snapshot_sound_file_layout = {
         __builtin_offsetof(FSoundChannelConfig, SequencePatchTable),
         __builtin_offsetof(FSoundChannelConfig, KeymapTable),
         __builtin_offsetof(FSoundChannelConfig, noteRemapTable),
+        __builtin_offsetof(FSoundChannelConfig, sequenceBase),
     },
-    .identity = __builtin_offsetof(FSoundChannelConfig, sequenceBase),
     .file_links = {
         __builtin_offsetof(soundData_t, currentMusicData),
         __builtin_offsetof(soundData_t, musicData[0]),

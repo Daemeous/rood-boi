@@ -18,17 +18,19 @@ static void* map_at(uintptr_t address, size_t size)
 
 int main(int argc, char** argv)
 {
-    assert(argc == 4);
+    assert(argc == 6); /* heap base, sentinel, image, the heap's capacity (the state's header), the heap range's bytes */
     uintptr_t base = strtoull(argv[1], NULL, 16);
     uintptr_t head = strtoull(argv[2], NULL, 16);
+    size_t capacity = strtoull(argv[4], NULL, 16), bytes = strtoull(argv[5], NULL, 16);
     size_t page = (size_t)sysconf(_SC_PAGESIZE);
-    size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
-    char* arena = map_at(base, ROOD_HEAP_SIZE);
+    assert(capacity >= ROOD_HEAP_ORIGINAL && capacity <= bytes);
+    size_t units = capacity / VS_HEAP_UNIT - 1;
+    char* arena = map_at(base, bytes);
     map_at(head & ~(uintptr_t)(page - 1), page);
     vs_main_HeapHeader* root = (void*)head;
 
     FILE* file = fopen(argv[3], "rb");
-    assert(file && fread(arena, ROOD_HEAP_SIZE, 1, file) == 1);
+    assert(file && fread(arena, bytes, 1, file) == 1);
     assert(fread(root, sizeof(*root), 1, file) == 1);
     assert(fclose(file) == 0);
     assert(snapshot_heap_list(arena, (char*)root, units, base, head, 0));

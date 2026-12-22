@@ -81,7 +81,7 @@ next to the PS1 one, or most of it is native), **native**.
 | T9 | Disc reads | Loads finish as soon as their work is done, game events no longer wait two fields a file; needs the player's disc (image or extracted) | native: files by name, each read of its own file, read when asked for | done | none |
 | T10 | Overlays | Nothing directly | native: overlay files are native modules, each started by its loader (its statics restart at the open, not at a read) | done | none |
 | T11 | The build tied to the original binaries | Nothing directly | native: the build reads no original file (2026-12-06) | done | none |
-| T12 | A fixed game heap (original capacity), arenas and game stack at fixed addresses | Hard memory limit of the original | partly: no PS1 RAM; heap capacity and fixed default addresses remain (the owner chose a heap that grows, 2026-12-22) | medium | none |
+| T12 | A fixed game heap (original capacity), arenas and game stack at fixed addresses | Hard memory limit of the original: gone, the heap grows | mostly: the heap grows from the original's capacity in a 256 MB reservation; default addresses with a fallback when taken; `animationTableToken` left (T17) | small | none |
 | T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | native: guest pointers 0; `byte_offset_access` 0 | none | none |
 | T14 | The 1 KB scratchpad as shared memory | Nothing directly | native | done | none |
 | T15 | Globals at PS1 addresses; address-named code; raw memory in Zig | Nothing directly | native: PS1 addresses 0, `unnamed_symbol` 0 (2026-12-21), `zig_raw_memory` 0; a few record fields still named by offset | small | none |
@@ -385,24 +385,27 @@ committed); without it those two stay pictures. Plan: `plans/2026-12-06-t11-buil
 ## T12. A fixed heap, arenas and a stack at fixed addresses
 
 **What it is.** No PS1 memory is left: the 2 MB RAM block went in S9 step 6 (2026-11-22), the sound chip's registers are a
-native array (`pc_spu_regs`, `pc/src/game/include/hw.h`), and every data global is a native object. What stays: the game
-heap with the original's capacity (`ROOD_HEAP_SIZE` 0xF2000, about 968 KB, `vs_main_initHeap` in `main.c`), a port arena
-beside it, and a 64 MB game stack. The arenas and stack are mapped at fixed default addresses (`ROOD_ARENA_BASE`,
+native array (`pc_spu_regs`, `pc/src/game/include/hw.h`), and every data global is a native object. The game heap
+starts at the original's capacity (0xF2000, about 968 KB, `vs_main_initHeap` in `main.c`) and grows when a request does
+not fit (`_growHeap`: past its end by a step, inside a 256 MB reservation of its own; a log line, the RPC `heap`), so
+until the original would have run out it hands out the same blocks in the same order. The capacity is game state
+(`vs_main_heapCapacity`): a save state's header records it, a rewind puts it back, and `vs_main_initHeap` (boot, soft
+reset, INITBTL's start of play, the ending's credits) starts it over at the original's. The game's own out-of-memory
+handling stays for a request past the reservation (logged). Beside it: a port arena in its own mapping, and a 64 MB
+game stack. They are mapped at default addresses (`ROOD_HEAP_DEFAULT`, `ROOD_PORT_DEFAULT`,
 `ROOD_STACK_BASE` in `pc/src/psx_types.h`; `pc/src/boot_runtime.c`) so save states resume in a new process; field and
-battle states can resume at addresses the system picks (a test mode, `ROOD_TEST_SNAPSHOT_RELOCATE`). If the fixed
-address is taken, boot fails, on Linux and on Windows. The port arena is 256 KB with a 1 KB object cap
-(`port_arena.zig`). Two identities are pointers truncated to 32 bits (`sequenceBase`, `25AC.c`; `animationTableToken`,
-MAINMENU `224.c`): the arithmetic works at any base, and breaks only if the heap and the port arena are mapped more
-than 4 GB apart.
+battle states can resume at addresses the system picks (a test mode, `ROOD_TEST_SNAPSHOT_RELOCATE`). If a default
+address is taken, the system places that mapping and the game boots and plays (`address_taken_smoke`), on Linux and on
+Windows. The port arena is 256 KB with a 1 KB object cap (`port_arena.zig`). One identity is a pointer truncated to 32
+bits (`animationTableToken`, MAINMENU `224.c`); the sequencer's `sequenceBase` (`25AC.c`) is a pointer.
 
-**Player feels.** The original's memory budget: content that would not fit the PS1's heap cannot exist.
+**Player feels.** Nothing of the original's memory budget: a load the PS1's heap could not hold grows the heap instead
+(the Ashley tab's model and the Bestiary viewer no longer refuse with "no heap" in a full heap, `heap_growth_smoke`).
 
-**Status.** Partly native.
+**Status.** Mostly native (C1 to C3 of `plans/2026-12-22-off-the-ps1-remaining.md`, 2026-12-22).
 
-**To replace.** Medium. Decided (owner, D1, 2026-12-22): the heap grows on demand from the original size inside a
-large reservation; the game's out-of-memory handlers stay for real exhaustion; no virtual budget. Plus a boot fallback
-when the fixed address is taken, and the truncated identities made full pointers. Plan:
-`plans/2026-12-22-off-the-ps1-remaining.md` (C1 to C3), before T17.
+**To replace.** What is left: the default addresses that a save state's stack form needs, and `animationTableToken`
+(T17: C6, C7, C9).
 
 **Depends on.** Nothing (T17's address-free states come after it).
 

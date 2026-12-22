@@ -40,7 +40,7 @@ static inline int snapshot_event_buffers(char* arena, const char* free_root,
     char* script, char* vibration, char* skip, uintptr_t base,
     const snapshot_event_handler* handlers, int active, int encode)
 {
-    const size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+    const size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
     char* roots[] = { script, vibration, skip };
     const size_t minimum[] = { 0x1800, 0x80, SNAPSHOT_EVENT_OPCODES * sizeof(*handlers) };
     uintptr_t ids[3];

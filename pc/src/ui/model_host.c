@@ -296,6 +296,12 @@ unsigned pc_ui_model_host_heap_largest(void)
     return best;
 }
 
+int pc_ui_model_host_heap_fits(unsigned units)
+{
+    return pc_ui_model_host_heap_largest() >= units
+        || (unsigned long long)vs_main_heapCapacity + (unsigned long long)units * VS_HEAP_UNIT <= ROOD_HEAP_RESERVE;
+}
+
 /* ---- the backdrop wait ---- */
 
 /* The presenters keep a picture of the world on each world present while

@@ -2383,7 +2383,7 @@ void Sound_LoadAkaoSequence(FAkaoSequence* in_Sequence)
 
     pSequence = in_Sequence;
     pChannelOffsets = (u_short*)in_Sequence;
-    g_pActiveMusicConfig->sequenceBase = (int)(__UINTPTR_TYPE__)in_Sequence; /* an identity: compared, never followed */
+    g_pActiveMusicConfig->sequenceBase = in_Sequence;
     channelMask = in_Sequence->ChannelEnableMask;
     if (g_pSavedMousicConfig != NULL) {
         mask = vs_audio_seqAssignedVoiceMask(
@@ -2839,6 +2839,7 @@ void Sound_memswp32(void* in_A, void* in_B, u_int in_Size);
 
 void Sound_SetMusicSequence(FAkaoSequence* in_Sequence, int in_SwapWithSavedState)
 {
+    __PTRDIFF_TYPE__ shift; /* from the sequence the cursors were in to this one */
     int delta;
     u_int mask;
     u_int channelBit;
@@ -2858,26 +2859,26 @@ void Sound_SetMusicSequence(FAkaoSequence* in_Sequence, int in_SwapWithSavedStat
     g_pActiveMusicConfig->StatusFlags |=
         in_Sequence->sampleBankId == vs_audio_musicBankIds.alternate ? 0x40 : 0x20;
 
-    delta = (int)(__UINTPTR_TYPE__)in_Sequence - vs_audio_seqPrimaryMusicConfig.sequenceBase;
-    g_pActiveMusicConfig->sequenceBase = (int)(__UINTPTR_TYPE__)in_Sequence; /* an identity: compared, never followed */
+    shift = (char*)in_Sequence - (char*)vs_audio_seqPrimaryMusicConfig.sequenceBase;
+    g_pActiveMusicConfig->sequenceBase = in_Sequence;
     g_pActiveMusicConfig->PendingKeyOnMask = 0;
     g_Sound_GlobalFlags.UpdateFlags |= 0x90;
     g_pActiveMusicConfig->SequencePatchTable = (FAkaoSequence*)((char*)g_pActiveMusicConfig->SequencePatchTable
-                         + delta);
+                         + shift);
     mask = g_pActiveMusicConfig->ActiveChannelMask;
-    g_pActiveMusicConfig->KeymapTable = (u_short*)((char*)g_pActiveMusicConfig->KeymapTable + delta);
+    g_pActiveMusicConfig->KeymapTable = (u_short*)((char*)g_pActiveMusicConfig->KeymapTable + shift);
     g_pActiveMusicConfig->PendingKeyOnMask = g_pActiveMusicConfig->ActiveNoteMask;
 
     pChannel = g_ActiveMusicChannels;
     for (count = 0x20, channelBit = 1; count != 0;
         count--, pChannel++, channelBit <<= 1) {
         if (mask & channelBit) {
-            (pChannel->ProgramCounter) += (delta);
-            (pChannel->Keymap) += (delta);
-            (pChannel->LoopStartPc[0]) += (delta);
-            (pChannel->LoopStartPc[1]) += (delta);
-            (pChannel->LoopStartPc[2]) += (delta);
-            (pChannel->LoopStartPc[3]) += (delta);
+            (pChannel->ProgramCounter) += (shift);
+            (pChannel->Keymap) += (shift);
+            (pChannel->LoopStartPc[0]) += (shift);
+            (pChannel->LoopStartPc[1]) += (shift);
+            (pChannel->LoopStartPc[2]) += (shift);
+            (pChannel->LoopStartPc[3]) += (shift);
             pChannel->Length1 += 2;
             pChannel->Length2 += 2;
             pChannel->VoiceParams.VoiceParamFlags |= 0x1FF93;

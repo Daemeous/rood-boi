@@ -98,7 +98,7 @@ static inline int snapshot_actor_model(char* arena, const char* free_root, size_
 static inline int snapshot_actor_links(char* arena, const char* free_root, char* roster,
     char* player, uintptr_t base, snapshot_actor_layout layout, int active, int encode)
 {
-    size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+    size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
     snapshot_actor_allocation actors[SNAPSHOT_ACTOR_SLOTS + 1];
     size_t count = 0;
     for (size_t i = 0; i <= SNAPSHOT_ACTOR_SLOTS; i++) {
