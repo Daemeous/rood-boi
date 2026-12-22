@@ -40,5 +40,7 @@ void pc_image_table_stats_get(pc_image_table_stats* out);
  * stay. pc_image_table_reset forgets everything. */
 int pc_image_table_json(char* out, int size, int reset);
 void pc_image_table_reset(void);
+/* Whether p is inside the table (engine_host.c's reload scan: it holds no pointers). */
+int pc_image_table_holds(const void* p);
 
 #endif

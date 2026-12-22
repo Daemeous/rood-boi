@@ -33,6 +33,9 @@ static struct {
     pc_image_table_stats stats;
     unsigned epoch; /* moves when the RPC resets the counters */
 } table;
+/* engine_host.c's reload scan reads the host's writable data for words that address the old engine library: the table holds names and
+ * numbers, never a pointer (a name's characters can form an integer in the library's range). */
+int pc_image_table_holds(const void* p) { return (const char*)p >= (const char*)&table && (const char*)p < (const char*)(&table + 1); }
 
 unsigned long long pc_image_content_id(const void* payload, size_t bytes)
 {

@@ -37,8 +37,8 @@ static char renderer_name[160]; /* GL_RENDERER (pc_gl_renderer) */
 
 static SDL_Window* window;
 static SDL_GLContext context;
-static GLuint program, vram_texture, movie_texture, vertex_array;
-static GLint u_rect, u_vram, u_rgb24, u_movie, u_movie_crop;
+static GLuint program, movie_texture, vertex_array;
+static GLint u_rgb24, u_movie, u_movie_crop;
 extern int pc_display_masked __attribute__((weak)); /* boot_sdk.c SetDispMask */
 extern int pc_display_movie, pc_movie_filter, pc_movie_scale;
 const unsigned char* pc_movie_picture(void); /* movie.c */
@@ -133,27 +133,16 @@ static const char* vertex_source =
     "    uv = vec2(p.x, 1.0 - p.y);\n" /* 0..1 across the view (p reaches 2 off-screen), top row first */
     "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
     "}\n";
-/* VRAM is BGR555 with the mask bit on top, stored as one 16-bit integer.
- * While the intro movie is on show (rgb24 here: pc_display_movie) its picture is the RGB texture `movie`, 320 x 224. */
+/* No target: the intro movie's picture (rgb24: pc_display_movie), the RGB texture `movie`, 320 x 224, cropped for fill; else black. */
 static const char* fragment_source =
     "#version 330 core\n"
     "in vec2 uv;\n"
     "out vec4 color;\n"
-    "uniform usampler2D vram;\n"
-    "uniform ivec4 rect;\n" /* display x, y, width, height in VRAM pixels */
     "uniform int rgb24;\n"
     "uniform sampler2D movie;\n"
     "uniform vec2 movie_crop;\n"
     "void main() {\n"
-    "    ivec2 p = ivec2(floor(uv * vec2(rect.zw)));\n"
-    "    p = clamp(p, ivec2(0), rect.zw - 1);\n"
-    "    if (rgb24 != 0) {\n"
-    "        vec2 sample_uv = uv * movie_crop + (1.0 - movie_crop) * 0.5;\n"
-    "        color = vec4(texture(movie, sample_uv).rgb, 1.0);\n"
-    "        return;\n"
-    "    }\n"
-    "    uint v = texelFetch(vram, ivec2((rect.x + p.x) & 1023, (rect.y + p.y) & 511), 0).r;\n"
-    "    color = vec4(float(v & 31u), float((v >> 5) & 31u), float((v >> 10) & 31u), 31.0) / 31.0;\n"
+    "    color = rgb24 != 0 ? vec4(texture(movie, uv * movie_crop + (1.0 - movie_crop) * 0.5).rgb, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);\n"
     "}\n";
 
 /* Present from the hardware rasterizer's scaled VRAM target, with optional
@@ -1232,8 +1221,6 @@ SDL_Window* pc_gl_create_window(const char* title, int width, int height)
     u_menu_studio_on = gl_GetUniformLocation(scaled_program, "menu_studio_on");
     u_menu_studio_rig = gl_GetUniformLocation(scaled_program, "menu_studio_rig");
     u_rim = gl_GetUniformLocation(scaled_program, "rim_");
-    u_rect = gl_GetUniformLocation(program, "rect");
-    u_vram = gl_GetUniformLocation(program, "vram");
     u_rgb24 = gl_GetUniformLocation(program, "rgb24");
     u_movie = gl_GetUniformLocation(program, "movie");
     u_movie_crop = gl_GetUniformLocation(program, "movie_crop");
@@ -1242,11 +1229,6 @@ SDL_Window* pc_gl_create_window(const char* title, int width, int height)
     gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 320, 224, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
     gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    gl_GenTextures(1, &vram_texture);
-    gl_BindTexture(GL_TEXTURE_2D, vram_texture);
-    gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    gl_TexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, 1024, 512, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
     gl_GenVertexArrays(1, &vertex_array);
     SDL_GL_SetSwapInterval(0); /* the frame loop paces to 59.94 Hz itself */
     window = win;
@@ -1859,7 +1841,6 @@ static void gpu_timer(int begin)
     next = (next + 1) & 3;
 }
 
-extern int pc_hw_texmem_read(int, int, int, int, uint16_t*);
 
 void pc_gl_present(int x, int y, int w, int h)
 {
@@ -2157,20 +2138,7 @@ void pc_gl_present(int x, int y, int w, int h)
             gl_ActiveTexture(GL_TEXTURE0);
         } else {
             const unsigned char* movie_picture = picture != PC_VIEW_GAME ? pc_movie_picture() : NULL;
-            gl_BindTexture(GL_TEXTURE_2D, vram_texture);
-            if (!movie_picture) {
-                uint16_t words[1024 * 16];
-                gl_PixelStorei(GL_UNPACK_ALIGNMENT, 2);
-                gl_PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-                for (int row = 0; row < 512; row += 16) {
-                    if (!pc_hw_texmem_read(0, row, 1024, 16, words))
-                        memset(words, 0, sizeof words);
-                    gl_TexSubImage2D(GL_TEXTURE_2D, 0, 0, row, 1024, 16, GL_RED_INTEGER, GL_UNSIGNED_SHORT, words);
-                }
-            }
             gl_UseProgram(program);
-            gl_Uniform1i(u_vram, 0);
-            gl_Uniform4i(u_rect, x, y, w, h);
             gl_Uniform1i(u_rgb24, movie_picture != NULL);
             if (movie_picture) {
                 gl_ActiveTexture(GL_TEXTURE1);

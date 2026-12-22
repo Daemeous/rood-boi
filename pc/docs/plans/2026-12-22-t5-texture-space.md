@@ -204,3 +204,16 @@ sub-slice, effects and menus the largest); 8 two days; 10 a day.
   (the fight and 13 routes). `options_preview_all_smoke` fails one check (master_volume's Square preview, 3.3% left over against 3%) with the same
   numbers, every option's, on main: not this slice's. The states lane's `setup` and `loot` routes stop in their harness on main as well
   (`ui_workshop_smoke` packs a negative durability; "a row taken: never reached") and were left out.
+
+## A4, first part: no VRAM present; the movie its own layer (2026-12-22)
+
+- With no target the presenters drew the texture memory's display rectangle (a 1024 x 512 R16UI copy each present, Vulkan
+  `present_vram`, GL `vram_texture`). There is always a target while the renderer runs, so the only picture that path showed was
+  the intro movie's. It is gone: the movie is its own layer (`present_movie.frag`, the GL program's `movie` sampler), drawn from
+  the picture the movie decoded, fit or fill; no movie and no target is black.
+- A screenshot during the movie took its 24-bit picture from the texture memory when the decoded one was missing; `show` sets
+  the picture before `pc_display_movie`, so that read never ran. Removed.
+- Proof: the movie through `present_dump` at 4:3 and 21:9, fit and fill, owner settings: 0 pixels differ from the base, four
+  pictures. `movie_smoke`, `movie_resume_smoke`, `stream_smoke`, `skip_intro_smoke`, golden frames pass.
+- Waiting on A3 (frame reads as render targets): targets sized to the view, frames and draw areas by handle, the own_from_colour
+  write-back, screenshots off the display rectangle. Each of these moves what the game's frame reads find at a position.

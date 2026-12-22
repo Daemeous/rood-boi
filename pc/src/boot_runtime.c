@@ -725,7 +725,7 @@ static void copy_file(const char* from, const char* to)
         fclose(dst);
 }
 /* Displayed pixel (x, y) as 8-bit RGB: BGR555, or while the intro movie is on show (pc_display_movie, set by movie.c) its picture's
- * RGB bytes. */
+ * RGB bytes (its own layer: the texture memory never holds it). */
 int pc_display_movie;
 /* A screenshot or checkpoint reads the captured display rectangle. Pixels outside it come from the texture provider. */
 static pc_rq_readback* display_view __attribute__((section(".data.rood_host"))) = NULL; /* host */
@@ -768,19 +768,11 @@ static void display_pixel(int x, int y, unsigned char* rgb)
     if (x == 0)
         display_row_at = -1;
     if (pc_display_movie) {
-        const unsigned char* picture = pc_movie_picture();
-        if (picture) {
-            if (x < 320 && y < 224)
-                memcpy(rgb, picture + ((size_t)y * 320 + x) * 3, 3);
-            else
-                rgb[0] = rgb[1] = rgb[2] = 0;
-            return;
-        }
-        int byte = display_source.x * 2 + x * 3;
-        for (int i = 0; i < 3; i++, byte++) {
-            uint16_t p = display_word(y + display_source.y, byte >> 1);
-            rgb[i] = byte & 1 ? p >> 8 : p & 0xFF;
-        }
+        const unsigned char* picture = pc_movie_picture(); /* (shown, so decoded: movie.c show) */
+        if (picture && x < 320 && y < 224)
+            memcpy(rgb, picture + ((size_t)y * 320 + x) * 3, 3);
+        else
+            rgb[0] = rgb[1] = rgb[2] = 0;
         return;
     }
     uint16_t p = display_word(y + display_source.y, x + display_source.x);
