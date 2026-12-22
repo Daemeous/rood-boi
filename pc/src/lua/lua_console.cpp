@@ -47,13 +47,14 @@ int history(ImGuiInputTextCallbackData* data)
 
 void plugins_table()
 {
-    if (!ImGui::BeginTable("##lua plugins", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchProp))
+    if (!ImGui::BeginTable("##lua plugins", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchProp))
         return;
     ImGui::TableSetupColumn("Plugin");
     ImGui::TableSetupColumn("State");
     ImGui::TableSetupColumn("Memory");
     ImGui::TableSetupColumn("Faults");
     ImGui::TableSetupColumn("Slowest");
+    ImGui::TableSetupColumn("Tick");
     ImGui::TableSetupColumn("");
     ImGui::TableHeadersRow();
     for (auto& up : rl::all()) {
@@ -84,6 +85,20 @@ void plugins_table()
         ImGui::Text("%u (%u budget)", (unsigned)p.stats.faults, (unsigned)p.stats.kills);
         ImGui::TableNextColumn();
         ImGui::Text("%.2f ms", p.stats.max_ms);
+        ImGui::TableNextColumn();
+        /* (written at the cut, on this thread: lua_pipeline.cpp tick_join) */
+        if (p.stats.ticks == 0)
+            ImGui::TextDisabled("-");
+        else if (p.stats.waits == 0)
+            ImGui::Text("%.2f ms", p.stats.tick_ms);
+        else
+            ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "%.2f ms, game waited %llu", p.stats.tick_ms,
+                (unsigned long long)p.stats.waits);
+        if (p.stats.ticks && ImGui::IsItemHovered())
+            ImGui::SetTooltip("Its tick on the plugin thread: %.2f ms last, %.2f ms longest, %llu ticks.\n"
+                              "The game waited for it at %llu cuts, %.1f ms in all (%.1f ms longest).",
+                p.stats.tick_ms, p.stats.tick_max_ms, (unsigned long long)p.stats.ticks,
+                (unsigned long long)p.stats.waits, p.stats.wait_total_ms, p.stats.wait_max_ms);
         ImGui::TableNextColumn();
         bool enabled = rl::plugin_enabled(&p);
         if (ImGui::Checkbox("##on", &enabled))

@@ -16,7 +16,7 @@
 namespace rl {
 
 Config config;
-unsigned long long pattern_steps;
+thread_local unsigned long long pattern_steps; /* (each thread's: the plugin thread runs ticks) */
 
 #if defined(_WIN32) || !defined(CLOCK_THREAD_CPUTIME_ID)
 static constexpr bool budget_uses_wall_time = true;
@@ -31,7 +31,7 @@ double now_seconds()
     return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
 }
 
-/* The budgets' clock: the game thread's own CPU time, so that time the thread did not run (the OS gave the
+/* The budgets' clock: the calling thread's own CPU time (the game's, or the plugin thread's for a tick), so that time the thread did not run (the OS gave the
  * core to another process or the thread waited on the GPU) is never a plugin's: a
  * runaway loop burns CPU and still stops at the same budget. Windows' thread times tick in 15.6 ms steps,
  * too coarse for a 4 ms budget: there it is the monotonic clock. */
@@ -167,6 +167,13 @@ void begin_budget(Plugin* p, BudgetKind kind)
     lua_sethook(p->L, hook, LUA_MASKCOUNT, RL_HOOK_STEP);
 }
 
+void resume_budget(Plugin* p, const Budget& parked)
+{
+    p->budget = parked;
+    if (p->L)
+        lua_sethook(p->L, hook, LUA_MASKCOUNT, parked.killed ? 1 : RL_HOOK_STEP);
+}
+
 double end_budget(Plugin* p)
 {
     p->budget.active = false;
@@ -230,7 +237,7 @@ void collect_garbage()
  * the clock is read every 1024 units of work. */
 void rood_lua_work(lua_State* L, size_t units)
 {
-    static unsigned long long next_check = 1024;
+    static thread_local unsigned long long next_check = 1024;
     rl::pattern_steps += units;
     if (rl::pattern_steps < next_check)
         return;

@@ -3,16 +3,20 @@
  * exceptions, so these files may keep std::string and friends across Lua
  * calls. Include lua.h / lauxlib.h / lualib.h (here), never lua.hpp: its
  * extern "C" would not match the C++ definitions. Everything runs on the
- * game thread (rl::run checks), and a plugin's state is only touched inside
- * rl::run. */
+ * game thread (rl::run checks), but the plugins' ticks, which run on the plugin
+ * thread (lua_pipeline.cpp); a plugin's state is only touched inside rl::run, by
+ * one thread at a time (its gate). */
 #ifndef ROOD_RL_INTERNAL_H
 #define ROOD_RL_INTERNAL_H
 #include <cstddef>
+#include <condition_variable>
 #include <deque>
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -52,6 +56,8 @@ struct Config {
     double fault_cooldown_s = 20;           /* a shipped plugin disabled by faults loads again after this (0: never) */
     int fault_revivals = 3;                 /* at most this many revivals (cool-down or its action) in 10 minutes */
     int watch_vsyncs = 30;                  /* hot reload: files checked every N vsyncs (and every 0.5 s of frames) */
+    double wait_warn_ms = 2;                /* the plugin thread (lua_pipeline.cpp): a tick that made the game wait this
+                                             * long at a cut is logged (once in 10 s a plugin) */
     int view_keep = 60;                     /* the view (lua_view.cpp): a read no tick asked for in this many cuts is no
                                              * longer published */
     bool elevated = false;                  /* plugins_elevated: elevated capabilities may be granted */
@@ -89,6 +95,14 @@ struct Stats {
     double total_ms = 0, max_ms = 0;
     double gc_total_ms = 0, gc_max_ms = 0; /* the host's own collection (collect_garbage), outside every handler */
     unsigned long long gc_cycles = 0;
+    /* Its ticks on the plugin thread (lua_pipeline.cpp): their cost (its handlers and game-time timers of a cut, the wall
+     * clock, waits for the game thread's calls excluded), and the cuts at which the game waited for them. */
+    unsigned long long ticks = 0, waits = 0, game_calls = 0;
+    double tick_ms = 0, tick_max_ms = 0, tick_total_ms = 0;
+    double wait_ms = 0, wait_max_ms = 0, wait_total_ms = 0; /* wait_ms: the last cut's */
+    unsigned long long held = 0; /* the game thread's calls into it during a field that waited for its tick */
+    double held_ms = 0;
+    double warned_at = -1e9;
 };
 enum PluginState { PLUGIN_OFF, PLUGIN_LOADED, PLUGIN_FAILED, PLUGIN_DISABLED };
 
@@ -152,6 +166,14 @@ struct Plugin {
     bool reload_requested = false;
     std::vector<int> pending_unrefs; /* registry references freed at its next call */
     ViewStats view;
+    /* One thread at a time in its state (lua_runtime.cpp run(), lua_pipeline.cpp): the thread inside it and how deep.
+     * A tick waiting for the game thread lets go of it meanwhile. */
+    std::mutex gate_mutex;
+    std::condition_variable gate_cv;
+    std::thread::id gate_owner;
+    int gate_depth = 0;
+    bool tick_due = false; /* its tick of the last cut has not finished: the game thread's calls into it wait for it */
+    bool parked = false;   /* its tick waits for a game call: those calls run meanwhile */
     std::map<std::string, std::pair<long long, long long>> files; /* hot reload: path -> (mtime ns, size) */
     const std::string& id() const { return manifest.id; }
 };
@@ -162,9 +184,10 @@ double budget_now();  /* the budgets' clock: the game thread's CPU time (Windows
 void* alloc(void* ud, void* ptr, size_t osize, size_t nsize); /* lua_Alloc; ud: the plugin's Memory */
 lua_State* new_state(Plugin* p); /* with p's allocator and p in the extra space; no libraries */
 Plugin* plugin_of(lua_State* L);
-extern unsigned long long pattern_steps; /* units of C-loop work so far (rood_lua_work; the probe) */
+extern thread_local unsigned long long pattern_steps; /* units of C-loop work so far (rood_lua_work; the probe) */
 void begin_budget(Plugin* p, BudgetKind kind); /* a call starts: deadline, instruction limit, the hook */
 double end_budget(Plugin* p);                  /* it ended: elapsed ms */
+void resume_budget(Plugin* p, const Budget& parked); /* a call's budget back after another thread's call into it */
 /* Raises "budget exceeded<where>: ..." (never returns). */
 void budget_error(lua_State* L, const Budget& b, const char* where);
 /* At the start of every rood function (and proxy): a call over its budget stops here, so a
@@ -227,7 +250,7 @@ struct LogLine {
 /* stderr "[lua] ..." and the ring; a text past RL_MAX_LOG_LINE is cut (2000 lines of a plugin's
  * 16 MB strings were 32 GB of the host's memory). */
 void log(int level, const std::string& plugin, const std::string& text);
-const std::deque<LogLine>& log_lines(); /* the last 2000 */
+std::deque<LogLine> log_lines(); /* the last 2000 (a copy: the plugin thread logs too) */
 unsigned long long log_last_seq();
 const char* state_name(int state); /* "off", "loaded", "failed", "disabled" */
 std::vector<std::unique_ptr<Plugin>>& all(); /* every plugin and console sandbox; never shrinks */
@@ -245,6 +268,7 @@ bool run(Plugin* p, const char* what, BudgetKind kind, const std::function<void(
 bool eval(Plugin* p, const std::string& code, std::vector<Value>* results, std::string* error);
 void fault(Plugin* p, const char* what, const std::string& message, bool killed, bool counted);
 bool on_game_thread(); /* the first caller's thread is the game's */
+bool on_plugin_thread(); /* lua_pipeline.cpp's thread (the ticks) */
 int calls_in_progress();
 void count_call(int delta); /* a host call into a plugin that bypasses run() */
 /* Lua helpers: C functions wrapped so a C++ exception becomes a Lua error; a read-only view. */
@@ -277,12 +301,38 @@ void classify_rood(lua_State* L, int table); /* open_rood: every function below 
 void annotate(lua_State* L, int idx, ApiClass cls, const std::string& name); /* lua_runtime.cpp: a guarded function's */
 std::string api_json(); /* RPC lua {action "api"}: the classes, what is unclassified, the views */
 
+/* ---- lua_pipeline.cpp: the plugin thread (T1 W4 step 3) ---- */
+/* The tick of a cut: its handlers and game-time timers (tick_work, lua_events.cpp), run on the plugin thread during
+ * the next field. */
+struct TickItem {
+    Plugin* plugin;
+    unsigned generation;
+    unsigned long long handler; /* a handler's id (0: a timer) */
+    int ref;
+    bool once; /* a timer that fires once: its reference is let go as it runs */
+};
+void tick_start(std::vector<TickItem> items, const Value& payload); /* the cut, last: hands them to the plugin thread */
+void tick_join();       /* the cut, first: the last tick finished (the game waits for it), its calls served */
+bool tick_running();    /* a tick is out on the plugin thread */
+void tick_shutdown();   /* at exit: the tick ends, its calls refused */
+/* A tick's call that must run on the game's thread (a game function, a read not in the view, its queue applied
+ * first when `apply_first`): runs at the next cut with the function's arguments; its results as f's. */
+int game_call(lua_State* L, lua_CFunction f, bool apply_first);
+std::mutex& host_lock(); /* the Lua host's lists the plugin thread reads (handlers, timers, the log, unrefs) */
+/* A plugin's gate: taken by this thread (true: newly, false: it held it already); let go. The game thread, holding no
+ * other plugin's, also waits for the plugin's tick of the last cut to finish (or to wait for a game call): what a call
+ * into a plugin sees never depends on how far its tick got. */
+bool gate_take(Plugin* p);
+void gate_give(Plugin* p, bool newly);
+std::string pipeline_json(const Plugin& p); /* ,"tick":{...} of RPC lua stats */
+
 /* ---- lua_view.cpp: the view published at the cut for plugins' ticks ---- */
 void view_apply_writes(); /* the cut, first: every plugin's writes queued in the last tick, in order */
 void view_publish();      /* the cut, before the tick's handlers: every plugin's read entries run again */
 void view_tick(bool on);  /* the tick's handlers and game-time timers are running */
 bool view_active();
 int view_call(lua_State* L, lua_CFunction f, int cls); /* guarded_call in a tick, for a read, write or game function */
+void view_apply_queue(lua_State* L, Plugin* p, bool early); /* p's queue applied now (the game thread, in its state) */
 std::string view_json(); /* "views":{...} */
 
 /* ---- lua_sandbox.cpp, lua_api_core.cpp ---- */
@@ -310,7 +360,11 @@ void open_events(lua_State* L, Plugin* p); /* rood.on/off/emit, rood.timer, rood
  * many were called. */
 int emit(const std::string& event, const Value& payload, const std::string& sender = "");
 int emit_to(Plugin* p, const std::string& event, const Value& payload); /* p's handlers only ("unload") */
-void tick_events(unsigned vsync);  /* game time: "tick", game-time timers */
+void tick_events(unsigned vsync);  /* game time: "tick", game-time timers, at once on this thread (the probes) */
+/* The cut's tick for the plugin thread: game time advanced, the "tick" handlers and the game-time timers due (their
+ * bookkeeping done here), in the order tick_events calls them; *payload the handlers' {vsync, game_time}. */
+std::vector<TickItem> tick_work(unsigned vsync, Value* payload);
+void run_tick_item(const TickItem& item, const Value& payload); /* the plugin thread: one of them */
 void frame_events(double dt);      /* real time: "frame", real-time timers */
 void drop_events(const std::string& plugin); /* its handlers and timers */
 bool has_handler(const std::string& plugin, const std::string& event);

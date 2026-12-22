@@ -156,7 +156,7 @@ std::string plugin_json(const rl::Plugin& p)
         + ",\"calls\":" + std::to_string(p.stats.calls) + ",\"faults\":" + std::to_string(p.stats.faults)
         + ",\"kills\":" + std::to_string(p.stats.kills) + ",\"max_ms\":" + num(p.stats.max_ms)
         + ",\"total_ms\":" + num(p.stats.total_ms) + ",\"gc_max_ms\":" + num(p.stats.gc_max_ms)
-        + ",\"gc_total_ms\":" + num(p.stats.gc_total_ms) + ",\"gc_cycles\":" + std::to_string(p.stats.gc_cycles) + ",\"handlers\":" + std::to_string(rl::handler_count(m.id))
+        + ",\"gc_total_ms\":" + num(p.stats.gc_total_ms) + ",\"gc_cycles\":" + std::to_string(p.stats.gc_cycles) + rl::pipeline_json(p) + ",\"handlers\":" + std::to_string(rl::handler_count(m.id))
         + ",\"timers\":" + std::to_string(rl::timer_count(m.id)) + ",\"entries\":" + std::to_string(rl::registry_count(m.id))
         + "}";
 }
@@ -167,7 +167,9 @@ std::string plugins_reply()
         + ",\"elevated\":" + (rl::config.elevated ? "true" : "false") + ",\"plugins\":[";
     bool first = true;
     for (auto& p : rl::all()) {
+        bool newly = rl::gate_take(p.get()); /* (its numbers as its tick on the plugin thread left them) */
         s += (first ? "" : ",") + plugin_json(*p);
+        rl::gate_give(p.get(), newly);
         first = false;
     }
     return s + "]}";

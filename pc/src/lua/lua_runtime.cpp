@@ -3,12 +3,15 @@
 // that keeps failing is disabled at the next safe point, lua_plugins.cpp
 // settle), the log the console and the RPC read, console sandboxes and
 // eval, and the Lua helpers the API files share. Everything runs on the
-// game thread (pc/docs/Extensions.md "Where Lua runs"); run() refuses any
-// other thread.
+// game thread (pc/docs/Extensions.md "Where Lua runs") but the plugins' ticks,
+// on the plugin thread (lua_pipeline.cpp); run() refuses any other thread, and
+// lets one thread at a time into a plugin's state (its gate).
 #include "rl_internal.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #ifndef _WIN32
 #include <pthread.h>
@@ -16,7 +19,7 @@
 
 namespace rl {
 namespace {
-int in_progress; /* calls into any plugin */
+std::atomic<int> in_progress; /* calls into any plugin, on either thread */
 unsigned long long next_seq = 1;
 unsigned long long owner_thread;
 bool owner_known;
@@ -45,9 +48,13 @@ int trampoline(lua_State* L)
     Job* job = (Job*)lua_touserdata(L, 1);
     lua_settop(L, 0);
     Plugin* p = plugin_of(L);
-    for (int ref : p->pending_unrefs)
+    std::vector<int> unrefs;
+    {
+        std::lock_guard<std::mutex> hold(host_lock()); /* (a Value's function reference goes on either thread) */
+        unrefs.swap(p->pending_unrefs);
+    }
+    for (int ref : unrefs)
         luaL_unref(L, LUA_REGISTRYINDEX, ref);
-    p->pending_unrefs.clear();
     try {
         (*job->body)(L);
     } catch (const std::exception& e) {
@@ -129,6 +136,18 @@ struct HostTimer {
         }
     }
 };
+/* The immediate functions a tick runs on the plugin thread itself: the log (host_lock) and the clocks. */
+bool thread_safe(const char* name)
+{
+    static const char* const names[] = { "rood.log", "rood.warn", "rood.error", "rood.clock.game", "rood.clock.real" };
+    if (!name)
+        return false;
+    for (const char* n : names)
+        if (!std::strcmp(n, name))
+            return true;
+    return false;
+}
+
 /* Upvalues: the function, its class (lua_api_table.cpp; API_UNKNOWN until open_rood's walk names it) and its name. */
 int guarded_call(lua_State* L)
 {
@@ -142,6 +161,8 @@ int guarded_call(lua_State* L)
         int cls = (int)lua_tointeger(L, lua_upvalueindex(2));
         if (cls > API_IMMEDIATE && (view_active() || plugin_of(L)->view.pending))
             results = view_call(L, f, cls); /* a tick: its reads from the cut's view, its writes queued */
+        else if (on_plugin_thread() && !thread_safe(lua_tostring(L, lua_upvalueindex(3))))
+            results = game_call(L, f, false); /* a tick's other immediate function (a handler, a timer, storage) */
         else
             results = f(L);
     } catch (const std::exception& e) {
@@ -210,13 +231,22 @@ void log(int level, const std::string& plugin, const std::string& full)
 {
     static const char* const levels[] = { "info", "warn", "error" };
     std::string text = clipped(full);
+    std::lock_guard<std::mutex> hold(host_lock());
     std::fprintf(stderr, "[lua] %s%s%s: %s\n", plugin.c_str(), plugin.empty() ? "" : " ", levels[level], text.c_str());
     log_buffer().push_back({ next_seq++, level, plugin, text });
     while (log_buffer().size() > 2000)
         log_buffer().pop_front();
 }
-const std::deque<LogLine>& log_lines() { return log_buffer(); }
-unsigned long long log_last_seq() { return next_seq - 1; }
+std::deque<LogLine> log_lines()
+{
+    std::lock_guard<std::mutex> hold(host_lock());
+    return log_buffer();
+}
+unsigned long long log_last_seq()
+{
+    std::lock_guard<std::mutex> hold(host_lock());
+    return next_seq - 1;
+}
 
 const char* state_name(int state)
 {
@@ -377,10 +407,21 @@ bool run(Plugin* p, const char* what, BudgetKind kind, const std::function<void(
             *error = "not loaded";
         return false;
     }
-    if (!on_game_thread()) {
+    if (!on_game_thread() && !on_plugin_thread()) {
         log(LOG_ERROR, p->id(), std::string(what) + ": called off the game thread; refused");
         if (error)
             *error = "called off the game thread";
+        return false;
+    }
+    bool newly = gate_take(p); /* a tick of it on the other thread: this waits for it, or for its call to the game */
+    struct Give {
+        Plugin* p;
+        bool newly;
+        ~Give() { gate_give(p, newly); }
+    } give{ p, newly };
+    if (!p->L) { /* (closed meanwhile) */
+        if (error)
+            *error = "not loaded";
         return false;
     }
     lua_State* L = p->L;
@@ -389,7 +430,11 @@ bool run(Plugin* p, const char* what, BudgetKind kind, const std::function<void(
             *error = "Lua stack exhausted";
         return false;
     }
-    bool top = p->depth == 0;
+    /* The outermost call on this thread: a call the game thread makes while the plugin's tick waits for one of its own
+     * has its own budget (on this thread's clock); the tick's comes back after it. */
+    bool top = p->depth == 0 || (newly && p->depth > 0);
+    Budget parked = p->budget;
+    bool nested_top = top && p->depth > 0;
     if (top)
         begin_budget(p, kind);
     ++p->depth;
@@ -415,6 +460,7 @@ bool run(Plugin* p, const char* what, BudgetKind kind, const std::function<void(
     --p->depth;
     --in_progress;
     bool killed = p->budget.killed;
+    bool wall_timeout = p->budget.wall_timeout;
     if (top && kind == BUDGET_VIEW) {
         end_budget(p);
     } else if (top) {
@@ -424,10 +470,12 @@ bool run(Plugin* p, const char* what, BudgetKind kind, const std::function<void(
         if (ms > p->stats.max_ms)
             p->stats.max_ms = ms;
     }
+    if (nested_top)
+        resume_budget(p, parked);
     if (status == LUA_OK)
         return true;
     // A wall-clock cutoff bounds the call but cannot tell execution from preemption.
-    fault(p, what, message, killed, (kind == BUDGET_CALL || kind == BUDGET_LOAD) && !p->budget.wall_timeout);
+    fault(p, what, message, killed, (kind == BUDGET_CALL || kind == BUDGET_LOAD) && !wall_timeout);
     if (error)
         *error = message;
     return false;

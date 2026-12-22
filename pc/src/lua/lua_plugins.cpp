@@ -724,7 +724,7 @@ void poll_files()
  * until its files change). The plugin gets "plugin.recovered" {reason} after its load. */
 void revive_due(const char* action)
 {
-    if (calls_in_progress() > 0)
+    if (calls_in_progress() > 0 || tick_running())
         return;
     double now = now_seconds();
     for (auto& up : all()) {
@@ -763,8 +763,8 @@ void revive_due(const char* action)
 
 void settle()
 {
-    if (calls_in_progress() > 0)
-        return;
+    if (calls_in_progress() > 0 || tick_running())
+        return; /* (loads and unloads wait for the cut: no tick is out then) */
     collect_garbage();
     for (auto& up : all()) {
         Plugin* p = up.get();
@@ -822,12 +822,14 @@ bool initialized() { return started; }
 
 void tick()
 {
+    tick_join(); /* the last cut's tick, on the plugin thread: the game waits for it if it has not finished (lua_pipeline.cpp) */
     ++ticks;
     for (Hook hook : tick_hooks())
         hook();
-    view_apply_writes(); /* the last tick's queued writes, then the cut's view, before the tick's handlers (lua_view.cpp) */
+    view_apply_writes(); /* its queued writes, then the cut's view, before this cut's tick (lua_view.cpp) */
     view_publish();
-    tick_events(pc_vsync_count ? pc_vsync_count() : ticks);
+    Value payload;
+    std::vector<TickItem> items = tick_work(pc_vsync_count ? pc_vsync_count() : ticks, &payload);
     for (Hook hook : poll_hooks())
         hook();
     step_tests(true);
@@ -836,6 +838,7 @@ void tick()
     if (config.watch_vsyncs > 0 && ticks % (unsigned)config.watch_vsyncs == 0)
         poll_files();
     settle();
+    tick_start(std::move(items), payload); /* runs during the next field, on the plugin thread */
 }
 
 void frame(double dt)
@@ -879,6 +882,8 @@ const std::vector<Tunable>& tunables()
             nullptr, 0, 3600 },
         { "plugin_fault_revivals", "fault_revivals", "Revivals in 10 minutes", nullptr, nullptr, &config.fault_revivals,
             0, 100 },
+        { "plugin_wait_warn_ms", "wait_warn_ms", "Plugin thread: warn at a wait of (ms)", &config.wait_warn_ms, nullptr,
+            nullptr, 0, 1000 },
         { "plugin_view_keep", "view_keep", "View: cuts a read is kept unasked", nullptr, nullptr, &config.view_keep, 1,
             100000 },
         { "plugin_watch_vsyncs", "watch_vsyncs", "Hot reload check (vsyncs)", nullptr, nullptr, &config.watch_vsyncs, 1,
@@ -947,6 +952,7 @@ extern "C" void pc_lua_shutdown(void)
 {
     if (!rl::initialized() || !rl::on_game_thread())
         return;
+    rl::tick_shutdown(); /* the tick out ends (its calls to the game refused); no Lua runs here */
     for (rl::Hook hook : rl::flush_hooks())
         hook();
     for (auto& up : rl::all())

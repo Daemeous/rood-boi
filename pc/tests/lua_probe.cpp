@@ -791,7 +791,7 @@ static void test_harness()
         "t.case('passes', function() t.eq({ 1, { 2 } }, { 1, { 2 } }) end)\n"
         "t.case('fails', function() t.eq(1, 2, 'one') end)\n"
         "t.case('skips', function() t.skip('not here') end)\n"
-        "t.case('waits', function() local before = ticks t.wait(3) t.eq(ticks, before + 3) end)\n"
+        "t.case('waits', function() t.wait(1) local before = ticks t.wait(3) t.eq(ticks, before + 3) end)\n"
         "t.case('raises', function() t.raises(function() error('x marks') end, 'marks') end)\n");
     int run = rl::start_tests("probe.alpha", "");
     std::string json = rl::test_run_json(run);

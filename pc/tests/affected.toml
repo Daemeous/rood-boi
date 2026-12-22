@@ -426,7 +426,7 @@ suites = ["lua_stub_test"]
 paths = ["pc/src/lua/*", "pc/plugins/*", "pc/tests/lua/*", "pc/third_party/lua*"]
 suites = ["lua_smoke", "ctest", "hud_bench_smoke", "repl_smoke", "options_classic_smoke", "options_confirm_smoke",
           "options_preview_all_smoke",
-          "classic_parity", "classic_hud_smoke", "photo_foundation_smoke", "menu_model_smoke"]
+          "classic_parity", "classic_hud_smoke", "photo_foundation_smoke", "menu_model_smoke", "plugin_thread_smoke"]
 
 # ---- developer tool windows in Lua (rood.imgui, rood.dev.window, rood.dev.rpc) ----
 [[rule]]

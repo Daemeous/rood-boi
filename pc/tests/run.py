@@ -88,11 +88,11 @@ sys.exit(code)
 
 # Suites whose checks are field or present timing: under --play they keep play mode's CPUs but not
 # its idle scheduling class, which starves a game whenever anything else wants the CPU and so fails
-# them on a busy machine. host_pump_stall_smoke, rpc_io_stall_smoke, rpc_host_stall_smoke, field_lateness_smoke: how late paced
-# fields start (wall clock);
+# them on a busy machine. host_pump_stall_smoke, rpc_io_stall_smoke, rpc_host_stall_smoke, field_lateness_smoke,
+# plugin_thread_smoke: how late paced fields start (wall clock);
 # present_pacing_smoke: the spacing of presents; photo_pace_smoke: photo mode's pictures a second
 # (wall clock); display_rate_smoke: images per field at the display rate.
-TIMING_SUITES = {"host_pump_stall_smoke", "rpc_io_stall_smoke", "rpc_host_stall_smoke", "field_lateness_smoke", "present_pacing_smoke", "photo_pace_smoke", "display_rate_smoke"}
+TIMING_SUITES = {"host_pump_stall_smoke", "rpc_io_stall_smoke", "rpc_host_stall_smoke", "field_lateness_smoke", "plugin_thread_smoke", "present_pacing_smoke", "photo_pace_smoke", "display_rate_smoke"}
 
 
 class Suite:
@@ -434,6 +434,10 @@ def suites(args, mode="egl"):
         Suite("field_lateness_smoke", [PY, str(TESTS / "field_lateness_smoke.py")], 300,
               note="the game's clock counts every paced field: none late after the game is held between steps, and every one "
                    "late when the game thread takes 25 ms a field (T1 W6)"),
+        Suite("plugin_thread_smoke", [PY, str(TESTS / "plugin_thread_smoke.py"), "--card", str(args.save)], 600,
+              note="plugins' ticks on the plugin thread (T1 W4): a 10 ms tick beside 8 ms of the game's own a field leaves "
+                   "paced fields on time, a 40 ms one makes the game wait and is named for it; a ticking plugin's trace and the game's state the same whether its "
+                   "ticks take no time or a random 0..30 ms"),
         Suite("opening_smoke", [PY, str(TESTS / "opening_smoke.py")], 120),
         Suite("scene_smoke", [PY, str(TESTS / "scene_smoke.py")], 300,
               note="the title's idle cutscene presented: a lit 3D scene and dialogue bubbles in the presented picture"),

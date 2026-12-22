@@ -639,7 +639,10 @@ void drop_env(Session& s)
 {
     Plugin* p = find(s.plugin);
     if (p && p->L && p->generation == s.generation && s.env != LUA_NOREF)
-        p->pending_unrefs.push_back(s.env); /* freed at its next call */
+        {
+            std::lock_guard<std::mutex> hold(host_lock()); /* (its next call may be its tick's) */
+            p->pending_unrefs.push_back(s.env); /* freed at its next call */
+        }
     s.env = LUA_NOREF;
 }
 

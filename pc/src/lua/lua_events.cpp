@@ -10,7 +10,9 @@
 // each under its own plugin's budget, with its own copy of the payload. Timers:
 // rood.timer.after / every / cancel on the game's clock (ticks; it stops
 // while the game is paused) or the real one ({ clock = "real" }; frames);
-// rood.clock.game() / real().
+// rood.clock.game() / real(). The tick's handlers and game-time timers run on
+// the plugin thread (lua_pipeline.cpp): tick_work picks them at the cut, and the
+// lists change only on the game's thread, under host_lock.
 #include "rl_internal.h"
 
 #include <algorithm>
@@ -32,7 +34,7 @@ std::vector<Handler>& handlers()
     return *list;
 }
 unsigned long long next_id = 1;
-int emit_depth;
+thread_local int emit_depth; /* (the plugin thread runs the ticks) */
 double game_time;
 
 bool event_name_ok(const char* s)
@@ -59,6 +61,9 @@ bool callable(const std::string& plugin, unsigned generation, Plugin** out)
 
 bool registered(unsigned long long id)
 {
+    std::unique_lock<std::mutex> hold(host_lock(), std::defer_lock);
+    if (!on_game_thread())
+        hold.lock(); /* (only the game thread changes the list) */
     for (const Handler& h : handlers())
         if (h.id == id)
             return true;
@@ -98,6 +103,7 @@ int api_on(lua_State* L)
     Plugin* p = plugin_of(L);
     lua_settop(L, 2);
     int ref = luaL_ref(L, LUA_REGISTRYINDEX);
+    std::lock_guard<std::mutex> hold(host_lock());
     handlers().push_back({ next_id, p->id(), p->generation, ref, event });
     lua_pushinteger(L, (lua_Integer)next_id++);
     return 1;
@@ -111,6 +117,7 @@ int api_off(lua_State* L)
     for (auto it = list.begin(); it != list.end(); ++it)
         if ((lua_Integer)it->id == id && it->plugin == p->id()) {
             luaL_unref(L, LUA_REGISTRYINDEX, it->ref);
+            std::lock_guard<std::mutex> hold(host_lock());
             list.erase(it);
             lua_pushboolean(L, 1);
             return 1;
@@ -166,6 +173,7 @@ int make_timer(lua_State* L, bool repeat)
     lua_pushvalue(L, 2);
     int ref = luaL_ref(L, LUA_REGISTRYINDEX);
     double now = real ? real_clock() : game_time;
+    std::lock_guard<std::mutex> hold(host_lock());
     timers().push_back({ next_id, p->id(), p->generation, ref, real, now + seconds, repeat ? (double)seconds : 0 });
     lua_pushinteger(L, (lua_Integer)next_id++);
     return 1;
@@ -180,6 +188,7 @@ int api_cancel(lua_State* L)
     for (auto it = list.begin(); it != list.end(); ++it)
         if ((lua_Integer)it->id == id && it->plugin == p->id()) {
             luaL_unref(L, LUA_REGISTRYINDEX, it->ref);
+            std::lock_guard<std::mutex> hold(host_lock());
             list.erase(it);
             lua_pushboolean(L, 1);
             return 1;
@@ -198,9 +207,48 @@ int api_clock_real(lua_State* L)
     return 1;
 }
 
+/* The game clock's timers due at `now`, earliest first, as tick items: each one's next time set (a timer that fires
+ * once leaves the list; its reference goes as it runs). A timer that an earlier one cancels is skipped as it runs. */
+void due_game_timers(double now, std::vector<TickItem>* items)
+{
+    std::vector<Timer> due;
+    for (const Timer& t : timers())
+        if (!t.real && t.due <= now + 1e-9)
+            due.push_back(t);
+    std::sort(due.begin(), due.end(), [](const Timer& a, const Timer& b) {
+        return a.due != b.due ? a.due < b.due : a.id < b.id;
+    });
+    std::lock_guard<std::mutex> hold(host_lock());
+    for (const Timer& snapshot : due) {
+        std::vector<Timer>& list = timers();
+        auto it = std::find_if(list.begin(), list.end(), [&](const Timer& t) { return t.id == snapshot.id; });
+        if (it == list.end())
+            continue;
+        Plugin* p;
+        if (!callable(it->plugin, it->generation, &p))
+            continue;
+        bool once = it->interval <= 0;
+        items->push_back({ p, it->generation, 0, it->ref, once });
+        if (once)
+            list.erase(it);
+        else {
+            it->due += it->interval;
+            if (it->due <= now)
+                it->due = now + it->interval; /* no catching up after a long frame */
+        }
+    }
+}
+
 /* The due timers of one clock, earliest first; a timer cancelled by an earlier one is skipped. */
 void fire_timers(bool real, double now)
 {
+    if (!real) { /* (the game clock's: as the plugin thread would run them, here) */
+        std::vector<TickItem> items;
+        due_game_timers(now, &items);
+        for (const TickItem& item : items)
+            run_tick_item(item, Value());
+        return;
+    }
     std::vector<Timer> due;
     for (const Timer& t : timers())
         if (t.real == real && t.due <= now + 1e-9)
@@ -218,8 +266,10 @@ void fire_timers(bool real, double now)
             continue;
         int ref = it->ref;
         bool once = it->interval <= 0;
-        if (once)
+        if (once) {
+            std::lock_guard<std::mutex> hold(host_lock());
             list.erase(it);
+        }
         else {
             it->due += it->interval;
             if (it->due <= now)
@@ -254,15 +304,58 @@ int emit_to(Plugin* p, const std::string& event, const Value& payload)
     return call_handlers(matching, event, payload, "");
 }
 
-void tick_events(unsigned vsync)
+std::vector<TickItem> tick_work(unsigned vsync, Value* payload)
 {
     game_time += 1.0 / 59.94;
-    Value payload = Value::new_table();
-    payload.set("vsync", Value::integer(vsync));
-    payload.set("game_time", Value::number(game_time));
+    *payload = Value::new_table();
+    payload->set("vsync", Value::integer(vsync));
+    payload->set("game_time", Value::number(game_time));
+    std::vector<TickItem> items;
+    for (const Handler& h : handlers())
+        if (h.event == "tick") {
+            Plugin* p;
+            if (callable(h.plugin, h.generation, &p))
+                items.push_back({ p, h.generation, h.id, h.ref, false });
+        }
+    due_game_timers(game_time, &items);
+    return items;
+}
+
+void run_tick_item(const TickItem& item, const Value& payload)
+{
+    Plugin* p = item.plugin;
+    if (item.handler) { /* a "tick" handler: still registered, its plugin still this load */
+        if (!registered(item.handler) || !p->L || p->state != PLUGIN_LOADED || p->generation != item.generation
+            || !p->disable_reason.empty())
+            return;
+        ++emit_depth;
+        run(p, "on tick", BUDGET_CALL, [&](lua_State* L) {
+            lua_rawgeti(L, LUA_REGISTRYINDEX, item.ref);
+            push(L, payload);
+            lua_pushnil(L);
+            lua_call(L, 2, 0);
+        });
+        --emit_depth;
+        return;
+    }
+    if (!p->L || p->state != PLUGIN_LOADED || p->generation != item.generation || !p->disable_reason.empty()) {
+        return;
+    }
+    run(p, "timer", BUDGET_CALL, [&](lua_State* L) {
+        lua_rawgeti(L, LUA_REGISTRYINDEX, item.ref);
+        if (item.once)
+            luaL_unref(L, LUA_REGISTRYINDEX, item.ref);
+        lua_call(L, 0, 0);
+    });
+}
+
+void tick_events(unsigned vsync)
+{
+    Value payload;
+    std::vector<TickItem> items = tick_work(vsync, &payload);
     view_tick(true); /* their reads from the view published at this cut (lua_view.cpp) */
-    emit("tick", payload);
-    fire_timers(false, game_time);
+    for (const TickItem& item : items)
+        run_tick_item(item, payload);
     view_tick(false);
 }
 
@@ -277,6 +370,7 @@ void frame_events(double dt)
 
 void drop_events(const std::string& plugin)
 {
+    std::lock_guard<std::mutex> hold(host_lock());
     std::vector<Handler>& list = handlers();
     list.erase(std::remove_if(list.begin(), list.end(), [&](const Handler& h) { return h.plugin == plugin; }),
         list.end());

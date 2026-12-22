@@ -26,24 +26,44 @@ undefined `rood`, completes the API and flags what the sandbox lacks (`io`, `os`
 
 ## Where Lua runs
 
-Single-threaded, on the game thread (`rl::run` refuses any other):
+On the game thread, but for the plugins' ticks, which run on the plugin thread
+`rood-plugin` (below); `rl::run` refuses any other thread, and lets one thread
+at a time into a plugin's state:
 
 | Entry | From | When |
 |---|---|---|
 | `pc_lua_init` | `main()` (`boot_runtime.c`), after `settings.cfg` loads | once |
-| `pc_lua_tick` | `pc_tick()`, after the RPC | every game vsync while the game runs (not while the RPC has it paused) |
+| `pc_lua_tick` | `pc_tick()`, after the RPC | every game vsync while the game runs (not while the RPC has it paused): the cut. It waits for the last cut's tick, applies its writes, publishes the views and hands this cut's tick to the plugin thread |
 | `pc_lua_frame` | `pc_overlay_frame()`, the ImGui frame open | every presented image (interpolated in-betweens, paused redraws) |
 | `pc_lua_rpc` | RPC method `lua` (`dev_rpc.c`) | between frames |
 | `pc_hud_classic_draw` | the game's HUD hooks (`PC_CLASSIC`, `hud_bridge.c`), inside its frame | a claim in the classic flavour, per element drawn (in the parity mode `pc_hud_classic_parity_draw`, into a shadow slot) |
 | `pc_lua_shutdown` | `atexit` | writes stores and plugin settings; runs no Lua |
 
-Never on the audio callback thread or helper threads. Save states
+Never on the audio callback thread or other helper threads. Save states
 (`snapshot.c`) do not include Lua: plugins keep their state across a resume
 (a restart, RPC `restart` or `rood.dev.bench.load`, loads them again).
 
-Ticks read the cut's view. The `tick` event's handlers and game-time timers are
-moving to a plugin thread that runs while the game runs its next field (T1 W4,
-`pc/docs/plans/2026-12-20-t1-host-off-the-game-thread.md`). Each rood function
+Ticks run on the plugin thread. The `tick` event's handlers and game-time
+timers of a cut run on `rood-plugin` while the game runs its next field (T1 W4,
+`pc/docs/plans/2026-12-20-t1-host-off-the-game-thread.md`;
+`lua_pipeline.cpp`). The pipeline is fixed: the next cut waits for the tick if
+it has not finished, so where a tick's writes land never depends on how long it
+took. Up to a field of plugin work a field costs the game nothing; a tick longer
+than that makes the game wait, and the plugin is named for it: RPC
+`lua {action "plugins"}` `tick` (`ms`, `max_ms`, `total_ms`, `ticks`; `waits`,
+`wait_ms`, `wait_max_ms`, `wait_total_ms`: the cuts at which the game waited for
+it; `game_calls`; `held`, `held_ms`: the game thread's calls into it that waited
+for its tick), the console's plugin list (Tick) and a log warning (a wait of
+`plugin_wait_warn_ms` or more, once in 10 s). A call of the game thread's into a
+plugin (an event, a frame, a menu action, an eval) waits for that plugin's tick
+of the last cut, so it never sees half a tick; other plugins' calls go on. On
+the plugin thread a tick runs its own Lua, reads from its view, queues its
+writes, logs and reads the clocks; anything else (a `game` function, a read not
+in its view, another `immediate` function such as `rood.on`, a timer or
+storage, a call into another plugin) is a game call: the tick waits for the next
+cut, where the game thread runs it in the plugin's state (its queue applied
+first), and goes on with the results. The budget clock in a tick is the plugin
+thread's CPU time. Each rood function
 has a class (`lua_api_table.cpp`; RPC `lua {action "api"}` lists them):
 `immediate` (the plugin's own state, the Lua host's own lists, nothing),
 `read` (what the game thread writes), `write` (what the game thread reads,
@@ -52,7 +72,7 @@ the game's work now, other plugins' code, registrations the game reads during
 its field). A `read` in a tick is served from the plugin's view
 (`lua_view.cpp`): each read a tick made is run again at every cut, before the
 tick's handlers, and the tick gets its results; a read first made in a tick
-runs at once and is in the view from the next cut; one no tick asked for in
+is a game call (it runs at the next cut) and is in the view from then; one no tick asked for in
 `plugin_view_keep` cuts (60) is let go. A `write` in a tick is queued (with a
 copy of its arguments) and returns `true`; the queue is applied at the next
 cut, before that cut's view, in the order the plugin made it, so a tick's write
@@ -62,7 +82,8 @@ tick)`. Read-your-writes: a read that a pending write changes (each write names
 them: `settings.set` every read, `follow_camera.eye` `follow_camera.*`,
 `camera.*`, `post.*`, `ui.*`, `input.*`, `game.pause` `game.paused`,
 `data.patch` `data.*`; `effects.*` none) or a `game` function first applies the
-plugin's queue so far, and it and the rest of that tick read at once; so does a
+plugin's queue so far, and it and the rest of that tick read at once (game
+calls, at the next cut); so does a
 change or such a read made outside a tick before the cut (a frame handler, an
 event). Another plugin's change in the same tick is seen at the next cut.
 Everything else (handlers of other events, draws, menu actions, evals) reads
@@ -143,10 +164,11 @@ Windows device (`CON`, `COM1`, ...) and only regular files are read.
 | `plugin_fault_limit`, `plugin_fault_window` | `fault_limit`, `fault_window_s` | 5, 10 | that many faults in that many seconds disable a plugin |
 | `plugin_fault_cooldown`, `plugin_fault_revivals` | `fault_cooldown_s`, `fault_revivals` | 20, 3 | a shipped plugin disabled by faults loads again after that many seconds; at most that many revivals (cool-down or button) in 10 minutes |
 | `plugin_view_keep` | `view_keep` | 60 | a read no tick asked for in this many cuts leaves the tick's view ("Where Lua runs") |
+| `plugin_wait_warn_ms` | `wait_warn_ms` | 2 | a tick that made the game wait this long at a cut is logged, once in 10 s a plugin ("Where Lua runs") |
 | `plugin_watch_vsyncs` | `watch_vsyncs` | 30 | hot reload checks |
 
-What counts is the plugin's own time: the budget clock is the game
-thread's CPU time on Linux. Waiting for a core or for the GPU doesn't count.
+What counts is the plugin's own time: the budget clock is the calling
+thread's CPU time on Linux (the game thread's; a tick's, the plugin thread's). Waiting for a core or for the GPU doesn't count.
 Windows uses the monotonic clock because its thread times are too coarse.
 The host's work inside every `rood` function (drawing, queries, a font
 baked, the renderer asked) is excluded, up to `plugin_host_budget_ms` a call

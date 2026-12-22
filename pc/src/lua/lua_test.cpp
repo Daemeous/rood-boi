@@ -224,7 +224,10 @@ void step_run(TestRun& r, bool tick)
                 k++;
                 continue;
             }
-            p->pending_unrefs.push_back(c.thread_ref);
+            {
+                std::lock_guard<std::mutex> hold(host_lock()); /* (its next call may be its tick's) */
+                p->pending_unrefs.push_back(c.thread_ref);
+            }
         }
         r.results.push_back({ c.plugin, c.file, c.name, status, message, c.ms });
         r.pending.erase(r.pending.begin() + (long)k);

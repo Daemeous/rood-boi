@@ -44,7 +44,7 @@ which is also the thread SDL treats as the window's (`SDL_PumpEvents` asserts it
 | **W1** | The game (its host loop and stack switch included) runs on its own thread; the process's main thread becomes the window thread: it pumps the OS events into a queue and runs the SDL window calls (mode switch, cursor, title, text input, mouse grab) posted to it (`SDL_RunOnMainThread`). The handlers stay on the game thread, draining the queue at the same point of the field. Exit parks the window thread first. | 1 day | `host_pump_stall_smoke`: the window's pump stalled 80 ms every 5 pumps; with W1 no field starts more than 40 ms late (before: every stall does); golden frames, focus, window, input, cursor, overlay suites unchanged |
 | **W2** | RPC transport on an RPC thread: accept, recv, auth, framing, reply writes; requests queued to the cut, replies queued back; the paused/focus-held loop waits on the queue instead of `poll()` on sockets | 1 day | `rpc_io_stall_smoke`: the RPC thread's socket work stalled 80 ms every 3 reads, a client that never reads the megabytes of replies it asked for, one that sends half a line; no field starts more than 40 ms late (before: the game stopped for good in the first client's write); `rpc_smoke`, `focus_pause_smoke` |
 | **W3** | RPC requests that need no cut answered on the RPC thread; a table marks each method `cut` or `host` (done 2026-12-20: 140 methods, 138 `cut`, 2 `host`; section 8 says why so few) | 3 to 4 days (about 300 methods to classify) | `rpc_host_stall_smoke`: the injected slow host-only request (`ROOD_TEST_RPC_STALL`) leaves field lateness at 0; `rpc_smoke` and every suite that uses RPC |
-| W4 | Plugins: `rood.*` reads served from the view published at the cut; writes queued and applied at the next cut; plugin ticks run on a plugin thread during the game's next field (three steps, section 11; step 1, the API table and the view, done 2026-12-21) | 1.5 to 2 weeks (API audit, both menus' bridges, `rood.classic`) | a plugin that spends ~10 ms a tick leaves field lateness at 0 (late on main); a 40 ms one is reported as the cause of its lateness; `lua_smoke`, plugin suites, golden frames, replays and `determinism_smoke` identical with a ticking plugin |
+| W4 | Plugins: `rood.*` reads served from the view published at the cut; writes queued and applied at the next cut; plugin ticks run on a plugin thread during the game's next field (three steps, section 11; steps 1 and 2 done 2026-12-21; step 3, ticks on the plugin thread, done 2026-12-21) | 1.5 to 2 weeks (API audit, both menus' bridges, `rood.classic`) | a plugin that spends ~10 ms a tick leaves field lateness at 0 (late on main); a 40 ms one is reported as the cause of its lateness; `lua_smoke`, plugin suites, golden frames, replays and `determinism_smoke` identical with a ticking plugin |
 | **W5** | Fog step on a worker between cuts (done 2026-12-21) | 1 day | fog snapshots identical; `snapshot_equivalence` |
 | **W6** | Pacing as the game's clock object: the game thread's only wait; `ROOD_PERF`/lateness stats from it; T1/T23 in PS1_Ties.md rewritten (done 2026-12-21) | 1 day | `present_pacing_smoke`, lateness stats (`field_lateness_smoke`) |
 
@@ -276,7 +276,7 @@ W4 lands in three steps, each alone, in this order:
 |---|---|---|
 | **1** | The API table: every rood function's class (`lua_api_table.cpp`). The view published at the cut (`lua_view.cpp`): a tick's reads served from it; a tick that changes something reads at once for the rest of it (step 1's read-your-writes). Ticks still run at the cut, on the game's thread | `lua_smoke` (no function unclassified, no stale entry, `test.view`'s tick served from its view and equal to a read at the same cut), plugin suites, golden frames |
 | 2 | Writes through the queue: a tick's `write` calls are queued and applied at the next cut in the order it made them (the cut the pipeline of step 3 applies them at, so step 3 moves the thread and not the timing); read-your-writes: each `write` names the reads it changes, and such a read, or a `game` function, first applies the plugin's queue so far (in step 3 that call runs on the game thread at the next cut); a queued write returns true, and a refusal is the plugin's fault at the cut | `lua_smoke`: a tick's write is not seen from another state after its tick, and is one vsync later; `test.view` reads back its own write; the plugin suites, golden frames |
-| 3 | Ticks on a plugin thread (`rood-plugin`): at the cut the game thread applies the queue, publishes the views and hands the tick to the plugin thread, which runs while the game runs its next field; `game` functions and calls into other plugins from it run on the game thread at the next cut, the tick waiting for them | a plugin that spends ~10 ms a tick (under a field) leaves field lateness at 0 where it is late on main (`field_lateness_smoke`'s numbers); a plugin that spends 40 ms is reported as the cause of the lateness it makes (its waits and their total, the warning); `determinism_smoke` and replays identical with a ticking plugin; `lua_smoke`, plugin suites, golden frames |
+| **3** | Ticks on a plugin thread (`rood-plugin`): at the cut the game thread applies the queue, publishes the views and hands the tick to the plugin thread, which runs while the game runs its next field; `game` functions and calls into other plugins from it run on the game thread at the next cut, the tick waiting for them | a plugin that spends ~10 ms a tick (under a field) leaves field lateness at 0 where it is late on main (`field_lateness_smoke`'s numbers); a plugin that spends 40 ms is reported as the cause of the lateness it makes (its waits and their total, the warning); `determinism_smoke` and replays identical with a ticking plugin; `lua_smoke`, plugin suites, golden frames |
 
 Step 3's design, as far as it is decided now:
 
@@ -379,3 +379,46 @@ calls it.
   `input.action` handler. The tick's write still carries `first_person` (the game's own first-person view), which the
   host's eye view already yields to by itself (`view_suspended`), so a field late there shows nothing.
 - RPC `lua {action "api"}`'s views: `queued`, `applied`, `early`, `refused` per plugin.
+
+### Step 3 notes (what it changes)
+
+- `lua_pipeline.cpp`: the plugin thread `rood-plugin` (started at the first tick, one for all plugins). At the cut
+  (`pc_lua_tick`) the game thread joins the last cut's tick (waiting if it has not finished), applies the queues,
+  publishes the views, collects this cut's work (`tick` handlers and due game-time timers, in the order they ran on the
+  game thread before) and hands it over; the plugin thread runs it during the game's next field. The same in fast mode
+  and paced: where a tick's writes land never depends on how long it took.
+- One thread in a plugin's state at a time: a gate per plugin (`gate_take`/`gate_give`, recursive for its owner). A call
+  of the game thread's into a plugin (an event it emits, a frame, a menu action, a settings watcher, an eval, an RPC
+  `lua plugins` reply) waits for that plugin's tick of the last cut, so it lands at the same point of the plugin's
+  state every run; while the game thread holds another plugin's gate it doesn't wait for a tick (that tick might be
+  the one waiting on it), and a tick parked on a game call lets it in.
+- Game calls. On the plugin thread a tick runs its own Lua, reads its view, queues its writes, logs and reads the
+  clocks (`rood.log`, `rood.warn`, `rood.error`, `rood.clock.game`, `rood.clock.real`); every other rood function (a
+  `game` function, a read not in its view, another `immediate` such as `rood.on`, timers, storage, a call into another
+  plugin) parks the tick: it lets go of its gate and waits; the game thread runs the call at the next cut (the
+  plugin's queue applied first when the call reads what the queue changes), in the plugin's state, with a budget of
+  its own, and the tick goes on with its results. So a tick that makes game calls takes one cut per call; the shipped
+  plugins' ticks make none.
+- `host_lock`: one short lock around the handler and timer lists, the log and the references a call frees later;
+  never held across a plugin's call.
+- Budgets: the budget clock is the calling thread's CPU time (the tick's, the plugin thread's); a nested call keeps the
+  outer call's budget across a thread change (`resume_budget`). Settling plugins (loading, hot reload, revivals) waits
+  for a cut with no tick out.
+- Visibility: RPC `lua {action "plugins"}` `tick` per plugin (`ticks`, `ms`, `max_ms`, `total_ms`; `waits`, `wait_ms`,
+  `wait_max_ms`, `wait_total_ms`: the cuts at which the game waited for it, less the game calls it served meanwhile;
+  `game_calls`; `held`, `held_ms`: calls of the game thread's into it during a field that waited for its tick), the
+  console's plugin list (Tick: its cost, and "game waited N" in orange) and a log warning naming the plugin (a wait of
+  `plugin_wait_warn_ms`, 2 ms, or more; once in 10 s a plugin).
+- Proof (`plugin_thread_smoke`, fixture `pc/tests/lua/thread_plugins/test.slow`), paced from the title, 174 fields:
+  a 10 ms tick while the game thread does 8 ms of its own each field (`ROOD_TEST_STALL=8:1`): 0 fields over 4 ms late
+  (main, the same build otherwise: 161 of 174 over 4 ms, 111 over 20 ms, the latest 58 ms); the game waited 11 times,
+  10 ms in all, at the first cuts after a hold, whose cut comes sooner than a field. A 40 ms tick: 168 of 174 fields
+  late, the game waited for test.slow at 169 cuts, 6652 ms, and the log named it. Determinism (the save room, fast, 4
+  CPU burners, 30 steps of 10 vsyncs): test.slow's trace (the vsync, Ashley's place, its own write read back a cut
+  later, the events its game calls made) and the game's state hashes were the same whether its ticks took no time or a
+  random 0..30 ms (the game waited 313 and 318 times), 2042 ticks, 68 events from its game calls.
+  `determinism_smoke` itself (40 burners, play mode's idle class, two routes) failed alike on main and with step 3 on
+  2026-12-21 (the state hash differs from route step 8 to 13): open on main, not this step's. One route took 143 s on
+  main and 130 s with step 3 under that load.
+- Fixture change: lua_probe's test-harness case reads its tick count after a `t.wait(1)` (a test step's coroutine is
+  a call of the game thread's, which no longer sees a tick that has yet to run).

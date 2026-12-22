@@ -16,6 +16,10 @@
 // it in that tick. Other plugins' changes made in the same tick are not seen until the next cut: a tick reads the
 // cut's view.
 //
+// On the plugin thread (step 3: lua_pipeline.cpp) a tick's read not in the view, a read after its queue was applied
+// and a game function are game calls: they run on the game's thread at the next cut (its queue first, when it has one),
+// the tick waiting for them.
+//
 // Arguments are the key: nil, booleans, numbers, strings, the API's read-only tables by identity and plain tables by
 // their contents (at most 4 deep, 256 values); a read with any other argument (a function, userdata) is not kept.
 #include "rl_internal.h"
@@ -25,11 +29,11 @@
 
 namespace rl {
 namespace {
-bool in_tick;
+thread_local bool in_tick; /* (the plugin thread's ticks; the probes' on the game thread) */
 unsigned long long cut; /* cuts published */
 char view_key;          /* the registry's view table: key string -> {fn, args, results, used, key} */
 char queue_key;         /* the registry's queue: {{fn, name, args}, ...} in the order made */
-bool applying;          /* a queued write runs: as itself (in a tick too, for an early apply) */
+thread_local bool applying; /* a queued write runs: as itself (in a tick too, for an early apply) */
 
 bool locked(lua_State* L, int idx)
 {
@@ -320,7 +324,18 @@ bool shadowed(const ViewStats& v, const char* name)
     }
     return false;
 }
+/* A call made at once: on the plugin thread, on the game's at the next cut (its queue applied first, when `apply`). */
+int call_now(lua_State* L, Plugin* p, lua_CFunction f, bool apply)
+{
+    if (on_plugin_thread())
+        return game_call(L, f, apply);
+    if (apply)
+        apply_queue(L, p, true);
+    return f(L);
+}
 } // namespace
+
+void view_apply_queue(lua_State* L, Plugin* p, bool early) { apply_queue(L, p, early); }
 
 void view_apply_writes()
 {
@@ -369,21 +384,22 @@ int view_call(lua_State* L, lua_CFunction f, int cls)
     if (cls == API_WRITE && name)
         return queue_write(L, p, name);
     if (cls != API_READ || (v.pending && (!name || shadowed(v, name)))) {
-        if (v.pending)
-            apply_queue(L, p, true); /* its writes so far first, in order: it sees them */
-        v.stale = true;              /* what it reads after this in the tick is read at once */
+        bool apply = v.pending > 0; /* its writes so far first, in order: it sees them */
+        v.stale = true;             /* what it reads after this in the tick is read at once */
+        if (cls != API_READ)
+            return call_now(L, p, f, apply);
+        ++v.live;
+        return call_now(L, p, f, apply);
     }
-    if (cls != API_READ)
-        return f(L);
     if (v.stale) {
         ++v.live;
-        return f(L);
+        return call_now(L, p, f, false);
     }
     int nargs = lua_gettop(L);
     std::string key;
     if (!name || !lua_checkstack(L, nargs + 8) || !call_key(L, name, 1, nargs, &key)) {
         ++v.uncached;
-        return f(L);
+        return call_now(L, p, f, false);
     }
     push_view(L);
     lua_pushlstring(L, key.data(), key.size());
@@ -423,7 +439,7 @@ int view_call(lua_State* L, lua_CFunction f, int cls)
         int ref;
         ~Unref() { luaL_unref(L, LUA_REGISTRYINDEX, ref); }
     } unref{ L, ref }; /* a read that raises keeps nothing */
-    int n = f(L);
+    int n = call_now(L, p, f, false);
     int first = lua_gettop(L) - n + 1;
     luaL_checkstack(L, 8, "view");
     lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
