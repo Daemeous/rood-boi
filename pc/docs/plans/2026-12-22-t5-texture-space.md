@@ -183,3 +183,24 @@ sub-slice, effects and menus the largest); 8 two days; 10 a day.
   (the new entry points' declarations and two helpers; the game's call sites are as many as before).
 - Seen on the way, for later slices: every copy lands in a named image (the save room's 288 a run are the type 1 texture animation, slice 5;
   the field menu's 52 and the fight's 156 too).
+
+## Slice 3 done (2026-12-22): the palette rows are palette objects
+
+- The provider (`pc/src/tex_provider.c`) keeps the rows 224 to 255 of columns 768 to 1023 as 32 palette objects, a row each: the palette bank's 14
+  slots, then the slots past it (`vs_main_loadClut` slot 14 and up, the actors' second rows, the weapons'). An object's version is its own
+  (`pc_tex_versions.palette`): a write moves it only when the object's colours change, compared with what the store holds, and a write that gives no
+  words (none in the renderer's store) moves every object it meets. A CLUT word in those rows takes its object's version, not its 64 x 16 cells':
+  slot 5 no longer moves when slot 3 flashes, nor a palette when the bank is committed as it was.
+- A write into the palette rows reaches the renderer as one "set palette" per object it changes (`pc_hwc_palette_set`, record `C_PALETTE_SET`,
+  `pc_hw_palette_set`), not as the rectangle: `boot_runtime.c` compares the write with a window over the rows (what the renderer holds; every row is sent
+  while a primitive may have drawn there). The bank's commit sends the slots whose colours moved. The stream, its log and the image table still have the
+  write whole, as the game made it, and the colours are still written through to the texture memory (the readers of those rows remain until slice A5).
+- A draw takes the version current when its record is applied, in the order the game made the writes and draws; recordings and replays bind the palette
+  slots they drew with, as before.
+- Proof: palette refills (RPC `render_stats` `palette_fills`, new, with `page_fills`) over 600 frames: 1,590 to 140 in 9/0 with its enemies (animated
+  palettes), 1,851 to 650 in the fight room 48/10; page refills unchanged (738, 418). `tex_provider_test` (palette objects), ctest,
+  `emissive_palette_anim_smoke`, `material_palette_anim_smoke`, `menu_fade_smoke`, `screen_fade_smoke`, `title_fade_smoke`, `tex_resources_smoke`,
+  `image_table_smoke`, golden frames 0 differ, `build_compare` fight lane 0 of 120 frames differ, `--states` every state and images digest equal
+  (the fight and 13 routes). `options_preview_all_smoke` fails one check (master_volume's Square preview, 3.3% left over against 3%) with the same
+  numbers, every option's, on main: not this slice's. The states lane's `setup` and `loot` routes stop in their harness on main as well
+  (`ui_workshop_smoke` packs a negative durability; "a row taken: never reached") and were left out.

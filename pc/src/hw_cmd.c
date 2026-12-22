@@ -75,6 +75,7 @@ extern void pc_emissive_frame_room(int valid, int zone, int room);
 extern void pc_hw_frame_background(pc_view_background, const int[4]);
 extern void pc_hw_fill(int, int, int, int, int, int, int, const uint16_t*, uint64_t);
 extern void pc_hw_upload(int, int, int, int, const uint16_t*, pc_upload_role, uint64_t);
+extern void pc_hw_palette_set(int, int, int, const uint16_t*, pc_upload_role, uint64_t);
 extern void pc_hw_copy(int, int, int, int, int, int, int, int, uint64_t);
 extern void pc_hw_sample_texture(unsigned, unsigned, unsigned, int, int, int, int, const int*);
 extern void pc_stream_apply(int op, unsigned tag, const int* v, int n); /* boot_runtime.c: the digest's side of a record */
@@ -90,7 +91,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END, C_PHOTO_EFFECT, C_PHOTO_EFFECT_END };
-enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY };
+enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY, C_PALETTE_SET };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -991,6 +992,17 @@ void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_u
     if (inline_now())
         pc_hwc_flush();
 }
+void pc_hwc_palette_set(int slot, int first, int count, const uint16_t* colours, pc_upload_role role)
+{
+    if (!(pc_hw_active || pc_hw_store) || count <= 0)
+        return;
+    vram_upload_record q = { .order = pc_hwc_next_2d_order(), .x = first, .y = slot, .w = count, .h = 1, .role = role }; /* (an upload's record: x the first colour, y the slot) */
+    unsigned char* at = vram_reserve(C_PALETTE_SET, sizeof q, (size_t)count);
+    vram_take(&q.p, first, slot, count, 1, colours, -1);
+    memcpy(at, &q, sizeof q);
+    if (inline_now())
+        pc_hwc_flush();
+}
 void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check)
 {
     if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
@@ -1356,6 +1368,14 @@ static void apply_batch(batch* b)
             vram_upload_record q;
             memcpy(&q, r, sizeof q);
             pc_hw_upload(q.x, q.y, q.w, q.h, vram_pixels_of(b, &q.p), q.role, q.order);
+            free(q.p.block);
+            at += 1 + (int)sizeof q;
+            break;
+        }
+        case C_PALETTE_SET: {
+            vram_upload_record q;
+            memcpy(&q, r, sizeof q);
+            pc_hw_palette_set(q.y, q.x, q.w, vram_pixels_of(b, &q.p), q.role, q.order);
             free(q.p.block);
             at += 1 + (int)sizeof q;
             break;

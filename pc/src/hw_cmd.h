@@ -132,6 +132,9 @@ void pc_hwc_frame_background(pc_view_background background, const int area[4]);
 void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b); /* (the diagnostic fill of the target alone: it carries no pixels, the texture memory is left as it is) */
 void pc_hwc_vram_filled(int x, int y, int w, int h, int r, int g, int b, unsigned colour); /* a fill the game made: `colour` is the 15-bit word it leaves */
 void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_role role); /* an upload: its rows, w texels apart */
+/* Palette object `slot` (tex_provider.h: the row PC_TEX_PALETTE_Y + slot of the palette rows) gets colours [first, first + count): the write that sets a
+ * palette (boot_runtime.c sends one for each palette a write into the palette rows changes). */
+void pc_hwc_palette_set(int slot, int first, int count, const uint16_t* colours, pc_upload_role role);
 void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check); /* (no pixels: the renderer applies the copy to its own VRAM) */
 int pc_hwc_frame_read(int x, int y, int w, int h, uint16_t* out); /* the game's read of the drawn frame: the target's pixels as halfwords in `out` (0: no renderer, read the array) */
 void pc_hwc_resync_picture(const uint16_t* picture); /* pc_hwc_resync with a state file's picture of the target over it */

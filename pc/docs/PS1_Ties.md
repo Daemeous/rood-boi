@@ -217,7 +217,8 @@ the original's. Material maps are keyed by the texels under a texture's box (`pc
 `vram_frame_readers`, `cpu_raster`, `stale_area`, `vram_reader`, `vram_readback` all 0. The addressing is counted (2026-12-22):
 `texture_space_calls` 129, `texture_space_words` 2,916, `texture_window` 11 (by subsystem in the plan below).
 
-**Status.** Partly native: native storage, PS1 addressing.
+**Status.** Partly native: native storage, PS1 addressing. Every rectangle of the space has a named owner (slice 2); the palette rows
+(the bank's 14 slots and the slots past it) are palette objects with versions of their own, set one by one when their colours change (slice 3).
 
 **To replace.** Large. Textures and palettes as assets named by id (decoded once, palette animation as data), so that
 draws and native meshes name an asset rather than a texture page and palette row. Plan: `plans/2026-12-22-t5-texture-space.md`

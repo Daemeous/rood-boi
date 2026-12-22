@@ -17,6 +17,10 @@ unsigned long long pc_image_content_id(const void* payload, size_t bytes);
 /* `name` (a string that lives as long as the program) owns the next write of exactly this rectangle with these words. */
 void pc_image_name(int x, int y, int w, int h, const void* words, pc_image_kind kind, const char* name);
 
+/* A write the host makes while the game is held (the studio's model: rood_studio.c), named `name`: into the image table, the stream and its log,
+ * and the renderer's texture memory, but not the game's own record of the space (boot_runtime.c). */
+void pc_vram_upload_held(int x, int y, int w, int h, const void* pixels, pc_image_kind kind, const char* name);
+
 /* The stream's writes (boot_runtime.c stream_event): an upload of w x h words, a fill, a copy from (sx, sy). `frame`: the stream's frame. */
 void pc_image_table_write(int x, int y, int w, int h, const void* words, unsigned frame);
 void pc_image_table_fill(int x, int y, int w, int h);

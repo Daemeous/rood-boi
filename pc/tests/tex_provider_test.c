@@ -69,9 +69,59 @@ static void feed_over_equals_rebuild(void)
     assert(pc_tex_resident_verify(over) == 0);
 }
 
+/* The palette objects (rows 224 to 255 of columns 768 to 1023): a write moves an object's version only when it changes its colours, so the palette
+ * bank's commit (all 14 rows at once) moves only the slots whose colours it changed; a write that does not give its words moves every object it meets. */
+static pc_tex_versions versions_objects;
+static void palette_objects(void)
+{
+    static uint16_t bank[14 * 256];
+    for (int i = 0; i < 14 * 256; i++)
+        bank[i] = (uint16_t)(0x0421 * (i / 256 + 1) + i % 256);
+    pc_tex_init_store(&versions_objects);
+    pc_tex_uploaded(&versions_objects, 768, 224, 256, 14, bank);
+    pc_tex_view view = { NULL, &versions_objects };
+    int box[4] = { 0, 0, 255, 255 };
+    unsigned slot3 = 227u << 6 | 48, slot5_16 = 229u << 6 | (784 / 16), slot20 = 244u << 6 | 48, below = 223u << 6 | 48;
+    pc_tex_sampling a = pc_tex_describe(&versions_objects, 1 | 1 << 7, slot3, 0, box); /* an 8-bit draw through slot 3 */
+    pc_tex_sampling b = pc_tex_describe(&versions_objects, 1, slot5_16, 0, box);       /* a 4-bit draw through 16 colours of slot 5, at column 16 */
+    pc_tex_sampling c = pc_tex_describe(&versions_objects, 1, slot20, 0, box);         /* slot 20: past the bank, a row of its own */
+    pc_tex_sampling d = pc_tex_describe(&versions_objects, 1, below, 0, box);          /* row 223: not an object, versioned by its cells */
+    pc_tex_sampling page = pc_tex_describe(&versions_objects, 12 | 2 << 7, 0, 0, box); /* the 15-bit page whose top lies over the rows */
+    uint16_t colours[256];
+    assert(pc_tex_palette_colours(view, &a, colours, 256) == 256 && colours[5] == bank[3 * 256 + 5]);
+    assert(pc_tex_palette_colours(view, &b, colours, 256) == 16 && colours[2] == bank[5 * 256 + 18]);
+    /* the bank again with only slot 3 changed: slot 3 moves, slot 5 and the others keep their versions */
+    bank[3 * 256 + 5] ^= 0x7fff;
+    pc_tex_uploaded(&versions_objects, 768, 224, 256, 14, bank);
+    assert(!pc_tex_current(&versions_objects, a.palette) && pc_tex_current(&versions_objects, b.palette));
+    assert(pc_tex_current(&versions_objects, c.palette) && pc_tex_current(&versions_objects, d.palette));
+    assert(!pc_tex_current(&versions_objects, page.page)); /* (the texels under the rows changed) */
+    a = pc_tex_describe(&versions_objects, 1 | 1 << 7, slot3, 0, box);
+    assert(pc_tex_palette_colours(view, &a, colours, 256) == 256 && colours[5] == bank[3 * 256 + 5]);
+    /* the same bank once more: nothing moves */
+    pc_tex_uploaded(&versions_objects, 768, 224, 256, 14, bank);
+    assert(pc_tex_current(&versions_objects, a.palette) && pc_tex_current(&versions_objects, b.palette));
+    /* 16 colours set at column 16 of slot 5 (the way vs_main_loadClut sets part of a slot): slot 5 moves, slot 3 does not */
+    uint16_t part[16];
+    for (int i = 0; i < 16; i++)
+        part[i] = (uint16_t)(0x5000 + i);
+    pc_tex_uploaded(&versions_objects, 784, 229, 16, 1, part);
+    assert(!pc_tex_current(&versions_objects, b.palette) && pc_tex_current(&versions_objects, a.palette));
+    b = pc_tex_describe(&versions_objects, 1, slot5_16, 0, box);
+    assert(pc_tex_palette_colours(view, &b, colours, 256) == 16 && colours[3] == 0x5003);
+    assert(pc_tex_resident_verify(view) == 0);
+    /* a write whose words are not given moves every object it meets, and only those (the store's layers are not current after it: nothing reads them here) */
+    pc_tex_written(&versions_objects, 768, 240, 64, 8); /* rows 240..247: slot 20 among them */
+    assert(!pc_tex_current(&versions_objects, c.palette) && pc_tex_current(&versions_objects, a.palette) && pc_tex_current(&versions_objects, b.palette));
+    /* a write below the rows moves row 223's cells, no object */
+    pc_tex_uploaded(&versions_objects, 768, 208, 4, 16, bank);
+    assert(!pc_tex_current(&versions_objects, d.palette) && pc_tex_current(&versions_objects, a.palette));
+}
+
 int main(void)
 {
     feed_over_equals_rebuild();
+    palette_objects();
     /* a 4-bit page at (64, 0) (tpage 1) through a CLUT at (768, 224) (clut = 224 << 6 | 48) */
     unsigned tpage = 1, clut = 224u << 6 | 48;
     for (int y = 0; y < 256; y++)

@@ -8,7 +8,11 @@ loads it from the disc with the decoders of pc/src/native_model, each run writin
 FNV-1a id of its payload). Every upload of rood-studio's run (the texture and the palettes) has to be among the uploads the game made while that model
 was summoned: the same size and the same id (the slot it lands in is the loader's choice). The decoders are the converter of the model's textures: when this holds, a texture and palettes
 baked from them are what the loader would have put into VRAM. (rood_studio_smoke.py compares the polygons, pages and CLUTs; this compares the
-texels and the colours.) No pictures: GI off, no stage render waited for. Skips without the disc image."""
+texels and the colours.) No pictures: GI off, no stage render waited for. Skips without the disc image.
+
+Since the studio draws its retained native scene (2026-12-08), the game's studio loads a summoned model with the same decoders (rood_studio.c, held
+over the paused game, named and logged by pc_vram_upload_held), not with the game's loader: the two sides agree by construction until the game side
+is again a model the game's own loader brought in (a room's enemies, Ashley)."""
 import argparse
 import glob
 import os
@@ -35,11 +39,11 @@ def disc_present():
 
 
 def events(path):
-    """The uploads (kind 1) of a stream log: (x, y, w, h, bytes, id)."""
+    """The uploads (kind 1) of a stream log: (x, y, w, h, bytes, id). (A line's first nine fields; the callers' addresses follow where the build has them.)"""
     out = []
     for line in pathlib.Path(path).read_text().splitlines():
         f = line.split()
-        if len(f) == 9 and f[1] == "1":
+        if len(f) >= 9 and f[1] == "1":
             out.append((int(f[2]), int(f[3]), int(f[4]), int(f[5]), int(f[7]), f[8]))
     return out
 

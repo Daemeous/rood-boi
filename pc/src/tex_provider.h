@@ -5,7 +5,7 @@
  *
  * A VRAM image comes with its versions (pc_tex_versions): one counter per 64 x 16 halfword cell, bumped by every write that covers the cell (upload, fill,
  * copy, read-back, whole-image resync). A page's or palette's version is the highest of the cells it lies in, so a CLUT commit beside a page does not move
- * the page. The image and its versions are kept together by whoever owns the image (the renderer's copy, a published copy for the game thread). */
+ * the page; a palette object's (below) is its own. The image and its versions are kept together by whoever owns the image (the renderer's copy, a published copy for the game thread). */
 #ifndef PC_TEX_PROVIDER_H
 #define PC_TEX_PROVIDER_H
 #include <stddef.h>
@@ -18,10 +18,18 @@ extern "C" {
 #define PC_TEX_CELLS_Y 32 /* 512 / 16 */
 /* What last wrote a cell (statistics: why a band or palette had to be read from the image). */
 enum { PC_TEX_BY_OTHER, PC_TEX_BY_UNFED, PC_TEX_BY_COPY, PC_TEX_BY_RESYNC, PC_TEX_BY_FED, PC_TEX_BY_COUNT };
+/* The palette objects (T5 slice 3, pc/docs/plans/2026-12-22-t5-texture-space.md): the rows 224 to 255 of the columns 768 to 1023 are palettes, one a row
+ * (the palette bank's 14 slots, then the slots past it). An object has a version of its own, which moves only when its colours change (a write that leaves
+ * them as they were moves nothing, and a palette beside it in the same cells is not moved); a CLUT word in its row names the object and takes its version.
+ * The colours are still written through to the texture memory, where the other readers of those rows find them (until the space goes). */
+#define PC_TEX_PALETTE_X 768
+#define PC_TEX_PALETTE_Y 224
+#define PC_TEX_PALETTE_OBJECTS 32
 typedef struct {
     uint32_t cell[PC_TEX_CELLS_Y][PC_TEX_CELLS_X];
     uint32_t epoch; /* the last version handed out: a write's version is epoch + 1 */
     uint8_t cause[PC_TEX_CELLS_Y][PC_TEX_CELLS_X]; /* PC_TEX_BY_*: what wrote the cell at its version */
+    uint32_t palette[PC_TEX_PALETTE_OBJECTS]; /* each palette object's version: the write that last changed its colours */
 } pc_tex_versions;
 
 typedef struct {
@@ -48,7 +56,8 @@ static inline int pc_tex_view_valid(pc_tex_view view) { return view.versions || 
 /* Writes: the rectangle (x, y, w, h), wrapping at the edges as the hardware does, changed; or all of it. */
 void pc_tex_written(pc_tex_versions* versions, int x, int y, int w, int h);
 void pc_tex_written_as(pc_tex_versions* versions, int x, int y, int w, int h, int cause); /* (PC_TEX_BY_*, for the statistics) */
-/* Apply packed texture words to resident pages and palettes. The rectangle can wrap at the edges. */
+/* Apply packed texture words to resident pages and palettes. The rectangle can wrap at the edges. A palette object the words leave as it was keeps its
+ * version (a store fed by every write compares them: pc_tex_init_store). */
 void pc_tex_uploaded(pc_tex_versions* versions, int x, int y, int w, int h, const uint16_t* pixels);
 /* The halfwords of a rectangle, wrapping at the edges, rows in order, read from the 16-bit layers (mask bit included): the inverse of pc_tex_uploaded. */
 void pc_tex_read(pc_tex_view view, int x, int y, int w, int h, uint16_t* out);

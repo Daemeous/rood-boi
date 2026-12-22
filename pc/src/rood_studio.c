@@ -9,7 +9,7 @@
 #include "gte_value_core.h"
 #include "native_model/native_model.h"
 #include "render.h"
-#include "hw_cmd.h"
+#include "image_table.h"
 #include "photo_view.h"
 #include "scene_capture.h"
 #include "studio.h"
@@ -97,7 +97,8 @@ static int held_uploads;
 static void studio_texture_upload(const pc_nm_texture* texture, const void* texels)
 {
     if (held_uploads)
-        pc_hwc_vram_upload(texture->place.x, texture->place.y, texture->words, texture->rows, texels, PC_UPLOAD_TEXTURE);
+        pc_vram_upload_held(texture->place.x, texture->place.y, texture->words, texture->rows, texels, PC_IMAGE_TEXTURE,
+            texture->kind == PC_NM_TEXTURE_WEAPON ? "weapon.texture" : "model.texture");
     else
         pc_nm_texture_upload(texture, texels);
 }
@@ -105,7 +106,7 @@ static void studio_texture_upload(const pc_nm_texture* texture, const void* texe
 static void studio_palette_upload(int x, int y, int words, const void* colors)
 {
     if (held_uploads)
-        pc_hwc_vram_upload(x, y, words, 1, colors, PC_UPLOAD_TEXTURE);
+        pc_vram_upload_held(x, y, words, 1, colors, PC_IMAGE_PALETTE, "model.palette");
     else
         pc_nm_palette_upload(x, y, words, colors);
 }

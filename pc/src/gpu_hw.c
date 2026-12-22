@@ -2376,6 +2376,7 @@ static int tex_phys_cursor, tex_slot_cursor;
 static unsigned long long tex_own_tri; /* of those from the VRAM image, the ones that take an own copy or a capture of the frame (the others are pure-upload draws the resources could not serve) */
 static unsigned long long tex_how[3]; /* textured vertices (3 a triangle) by what they sample: the resources, a capture of the frame, the VRAM image */
 static unsigned long long tex_why[4]; /* (why a draw read the VRAM image: the resources off or not ready, the renderer's image not the frame's, an own copy under it, no free layer or palette slot) */
+static unsigned long long tex_stat_page_fills, tex_stat_palette_fills; /* the GPU's copies of a page or a palette made again (render_stats) */
 static unsigned long long tex_stat_boxes, tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists;
 static unsigned long long tex_stat_replay_copy; /* replayed batches that sampled a copy of the replay target in the sampled VRAM (not a capture) */
 static unsigned long long tex_stat_audited, tex_stat_audit_bad; /* ROOD_TEX_CHECK: pages a resource list can read (and their halved pages), those not current */
@@ -2453,6 +2454,7 @@ static int tex_fill_page(unsigned tpage, int layer, uint32_t version)
     tex_layer_phys[layer] = tex_gpu_layer[layer] = (int16_t)(phys + 1);
     tex_layer_version[layer] = version, tex_layer_filled[layer] = 1;
     ++tex_stat_fills;
+    ++tex_stat_page_fills;
     return 1;
 }
 /* A palette version a draw of the present pass reads in place of the current one (screen art: the CLUT its game frame drew with, which the game may
@@ -2493,8 +2495,10 @@ static int tex_fill_palette(unsigned tpage, unsigned clut, uint32_t version)
     tex_slot_version[fresh] = version;
     tex_slot_key[fresh] = key;
     ++tex_stat_fills;
+    ++tex_stat_palette_fills;
     return fresh;
 }
+void pc_hw_tex_fills(unsigned long long* pages, unsigned long long* palettes) { *pages = tex_stat_page_fills, *palettes = tex_stat_palette_fills; }
 static void tex_init(void)
 {
     if (tex_check >= 0)
@@ -4499,6 +4503,12 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_
     }
 #endif
     upload_target_gl(target_fbo, x, y, w, h);
+}
+/* A palette object's colours (tex_provider.h): written through to its row of the texture memory, where the readers of those rows still find them (until
+ * the space goes); the provider moves the object's version only if its colours changed. */
+void pc_hw_palette_set(int slot, int first, int count, const uint16_t* colours, pc_upload_role role, uint64_t order)
+{
+    pc_hw_upload(PC_TEX_PALETTE_X + first, PC_TEX_PALETTE_Y + slot, count, 1, colours, role, order);
 }
 /* VRAM-to-VRAM copy (GP0 0x80) in the scaled target, through a scratch copy
  * so overlapping rectangles read the source before it is overwritten. */

@@ -507,14 +507,18 @@ int pc_vram_stream_json(char* out, int size)
  * into one has its destination rows read from the renderer's texture memory once the copy is applied there (win_load; none in the routes). A read of a rectangle
  * that lies inside a window is served from it unless a primitive's pixels have been in that window since a write covered all of it (win_hit); anything
  * else is read from the renderer's texture memory. */
-enum { WIN_CLUT_227, WIN_CLUT_511, WIN_FONT, WIN_BUTTONS, WINDOWS };
-static const struct { int x, y, w, h; } win_rect[WINDOWS] = { { 768, 227, 256, 1 }, { 640, 511, 256, 1 }, { 832, 0, 64, 144 }, { 776, 128, 8, 16 } };
-#define WIN_WORDS (256 + 256 + 64 * 144 + 8 * 16)
+/* A fifth window holds the palette objects' rows (tex_provider.h): what the renderer has there, so that a write into them sets only the palettes whose
+ * colours it changes (palette_rows_changed). It comes last: a read of row 227 is still the first window's (one primitive drawn in the 32 rows does not
+ * make that row's reads go to the renderer). */
+enum { WIN_CLUT_227, WIN_CLUT_511, WIN_FONT, WIN_BUTTONS, WIN_PALETTES, WINDOWS };
+static const struct { int x, y, w, h; } win_rect[WINDOWS] = { { 768, 227, 256, 1 }, { 640, 511, 256, 1 }, { 832, 0, 64, 144 }, { 776, 128, 8, 16 },
+    { PC_TEX_PALETTE_X, PC_TEX_PALETTE_Y, 1024 - PC_TEX_PALETTE_X, PC_TEX_PALETTE_OBJECTS } };
+#define WIN_WORDS (256 + 256 + 64 * 144 + 8 * 16 + (1024 - PC_TEX_PALETTE_X) * PC_TEX_PALETTE_OBJECTS)
 static uint16_t win_store[WIN_WORDS] __attribute__((section(".bss.rood_host")));
 static unsigned char win_hit[WINDOWS] __attribute__((section(".bss.rood_host"))); /* a primitive drew into the window's pixels (the array and the target part there) */
 static uint16_t* win_px(int i)
 {
-    static const int at[WINDOWS] = { 0, 256, 512, 512 + 64 * 144 };
+    static const int at[WINDOWS] = { 0, 256, 512, 512 + 64 * 144, 512 + 64 * 144 + 8 * 16 };
     return win_store + at[i];
 }
 /* The ○ and × cells' words, 8 a row, 16 rows (button_roles.c reads them in place of the array). */
@@ -596,6 +600,23 @@ static int win_read(int x, int y, int w, int h, uint16_t* data)
             (size_t)w * sizeof(uint16_t));
     return 1;
 }
+/* Whether (x, y, w, h) lies inside the palette objects' rows. */
+static int in_palette_rows(int x, int y, int w, int h)
+{
+    return x >= PC_TEX_PALETTE_X && y >= PC_TEX_PALETTE_Y && x + w <= 1024 && y + h <= PC_TEX_PALETTE_Y + PC_TEX_PALETTE_OBJECTS;
+}
+/* Of a write inside the palette rows, the objects (a bit each) whose colours it changes from what the renderer holds (the window, before the write
+ * reaches it); every row of the write while a primitive's pixels may be in the rows. */
+static uint32_t palette_rows_changed(int x, int y, int w, int h, const uint16_t* rows)
+{
+    uint32_t changed = 0;
+    for (int row = 0; row < h; row++) {
+        const uint16_t* held = win_px(WIN_PALETTES) + (size_t)(y + row - PC_TEX_PALETTE_Y) * (size_t)(1024 - PC_TEX_PALETTE_X) + (size_t)(x - PC_TEX_PALETTE_X);
+        if (win_hit[WIN_PALETTES] || memcmp(held, rows + (size_t)row * (size_t)w, (size_t)w * sizeof *rows))
+            changed |= 1u << (y + row - PC_TEX_PALETTE_Y);
+    }
+    return changed;
+}
 static void vram_transfer(int x, int y, int w, int h, void* data, int write, int fenced, pc_upload_role role)
 {
     if (x < 0 || y < 0 || w < 0 || h < 0 || x + w > 1024 || y + h > 512) {
@@ -614,17 +635,36 @@ static void vram_transfer(int x, int y, int w, int h, void* data, int write, int
             memset(data, 0, (size_t)w * (size_t)h * 2);
         return;
     }
-    {
-        win_write(x, y, w, h, data, -1);
-        vram_note_written(x, y, w, h);
+    /* A write inside the palette rows is a set of each palette object it changes (the palette bank's commit: the slots whose colours moved, not all 14);
+     * the stream above has it whole, as the game made it. */
+    int palettes = in_palette_rows(x, y, w, h);
+    uint32_t changed = palettes ? palette_rows_changed(x, y, w, h, data) : 0;
+    win_write(x, y, w, h, data, -1);
+    vram_note_written(x, y, w, h);
+    if (!palettes) {
         pc_hwc_vram_upload(x, y, w, h, data, role);
+        return;
     }
+    for (int row = 0; row < h; row++)
+        if (changed >> (y + row - PC_TEX_PALETTE_Y) & 1)
+            pc_hwc_palette_set(y + row - PC_TEX_PALETTE_Y, x - PC_TEX_PALETTE_X, w, (const uint16_t*)data + (size_t)row * (size_t)w, role);
 }
 /* Every VRAM transfer the game makes: an upload (write), or a read of the frame (StoreImage of what the renderer drew: the target's pixels, as a capture reads them). */
 void pc_vram_transfer(int x, int y, int w, int h, void* data, int write) { vram_transfer(x, y, w, h, data, write, 1, PC_UPLOAD_TEXTURE); }
 void pc_vram_upload(int x, int y, int w, int h, const void* pixels, pc_upload_role role)
 {
     vram_transfer(x, y, w, h, (void*)pixels, 1, 1, role);
+}
+/* A write the host makes into the renderer's texture memory while the game is held (the studio's model over a paused game): named and logged like
+ * the game's writes (the image table, the stream and its log), with none of the game's own bookkeeping (its windows and drawn cells stay the game's:
+ * the renderer puts the game's texture memory back when the studio lets it go). */
+void pc_vram_upload_held(int x, int y, int w, int h, const void* pixels, pc_image_kind kind, const char* name)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    pc_image_name(x, y, w, h, pixels, kind, name);
+    stream_event(1, x, y, w, h, pixels, (size_t)w * (size_t)h * 2);
+    pc_hwc_vram_upload(x, y, w, h, pixels, PC_UPLOAD_TEXTURE);
 }
 /* A read of an area no primitive draws into (a CLUT row, a menu strip the game uploaded): the texture memory holds it exactly, so the target is not read. */
 void pc_vram_read_area(int x, int y, int w, int h, void* data) { vram_transfer(x, y, w, h, data, 0, 0, PC_UPLOAD_TEXTURE); }
