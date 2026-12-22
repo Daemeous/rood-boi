@@ -522,7 +522,7 @@ local function make_look()
       words = { { "STATUS", 12, 0x26, 0x202020, "lit" }, { "CANCEL", 12 + 0x48, 0x26, 0x808080 },
         { "END", 12, 0x36, 0x808080, "dim" } },
     },
-    -- Storage's counts (func_80106464: "capacity" right-aligned at x, "/" 32 left, the count 32 left of it, `low`
+    -- Storage's counts (vs_menu_containerDrawCapacityCount: "capacity" right-aligned at x, "/" 32 left, the count 32 left of it, `low`
     -- when under half full). The strip's (layout 0): the bag's or the container's name at (x, name_y), each
     -- category's name (`categories`, from x + name_x) and its counts (x + count_x), `line` apart from `top`, the
     -- last row the transfer list's. The top menu's (layout 1): `heads` at `head_x`, `head_y`; per category the bag's
@@ -1668,7 +1668,7 @@ M.draw.storage_buttons = function(e, d)
   strip_flush(d)
 end
 
--- storage_counts: func_80106464's calls (capacity, "/", count) at a packed place, and the names.
+-- storage_counts: vs_menu_containerDrawCapacityCount's calls (capacity, "/", count) at a packed place, and the names.
 local function counts(d, c, capacity, count, x, y)
   strip_op("int", nil, capacity, x, y, c.colour)
   local sx, sy = d.xy(x, y, c.slash_dx)

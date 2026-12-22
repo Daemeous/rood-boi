@@ -38,7 +38,7 @@ static char _itemActionListOffset = 0;
 
 char _rangeRiskData[8];
 short vs_menu_equipmentComparisonValues[4];
-char D_80102490[8];
+char vs_menu_equipmentComparisonBaseline[8];
 short vs_menu_frameworkComparisonAccessoryStats[4];
 
 char _menuActionsPageOffset;

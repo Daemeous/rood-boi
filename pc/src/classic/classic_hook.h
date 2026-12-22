@@ -117,7 +117,7 @@ typedef struct {
  * loop uses it, (animationStep * 8) - 16; the highlight; the selected category; on_row the icon the loop hands to row
  * 31 instead of drawing, -1 none) and the STATUS strip (16C.c: its slide, row, and its state: lit when 1). */
 typedef struct { int step, highlight, selected, on_row, slot; } pc_classic_items_category; /* slot: the dim icons'
- * ordering-table slot, bytes from vs_scratch.depthOt (items0.h's 0; MENUD's copy, 234.c func_80103E24, -12) */
+ * ordering-table slot, bytes from vs_scratch.depthOt (items0.h's 0; MENUD's copy, 234.c vs_menu_containerDrawCategoryIcons, -12) */
 #define PC_CLASSIC_SITE_ITEMS_CATEGORY 29
 typedef struct { int row, state; } pc_classic_items_status_button;
 #define PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON 30
@@ -147,14 +147,14 @@ typedef struct {
 } pc_classic_stat_page;
 #define PC_CLASSIC_SITE_STAT_PAGE 34
 /* The OK mark beside a menu's last choice, pulsing (MENUC 168.c _drawOk: Setup's Assemble, Gems, Combine; MENUD 234.c
- * func_801089BC: Storage's top menu): its place and its level ((rsin(step * 8) >> 5) + 64: the grey it is drawn in). */
+ * vs_menu_containerUpdateTransferDirection: Storage's top menu): its place and its level ((rsin(step * 8) >> 5) + 64: the grey it is drawn in). */
 typedef struct { int x, y, level; } pc_classic_ok_mark;
 #define PC_CLASSIC_SITE_OK_MARK 35
 /* Storage's button strip (MENUD 234.c vs_menuD_exec: two windows, Square / Triangle / Cross and STATUS / CANCEL / END):
  * its slide (x) and its state (vs_menu_containerControlsPanelMode: STATUS lit by bits 0..1, END dimmed by bit 2). */
 typedef struct { int x, state; } pc_classic_storage_buttons;
 #define PC_CLASSIC_SITE_STORAGE_BUTTONS 36
-/* Storage's counts (func_80106464's "count / capacity" per category, MENUD 234.c): layout 0 the strip's
+/* Storage's counts (vs_menu_containerDrawCapacityCount's "count / capacity" per category, MENUD 234.c): layout 0 the strip's
  * (vs_menuD_exec: the bag's or the container's name, its categories and counts from x, the last row the transfer
  * list's), 1 the top menu's (vs_menu_containerDrawStorageCapacities: GADGET BAG and CONTAINER, both columns); container (vs_menu_containerBrowsingGadgetBag); each
  * column's capacities and counts (layout 0: column 0 only, row 6 the transfer list's). */

@@ -1365,9 +1365,9 @@ static int split_reference(const pc_ctr* c, int category, int row)
     pc_ctr_actions a;
     u_short* list;
     int i;
-    memset(&st->stagedTransfer, 0, sizeof st->stagedTransfer);                 /* func_80107490(dir): vs_battle_rMemzero x 2 */
+    memset(&st->stagedTransfer, 0, sizeof st->stagedTransfer);                 /* vs_menu_containerUpdateItemList(dir): vs_battle_rMemzero x 2 */
     memset(st->itemsToTransfer, 0, sizeof st->itemsToTransfer);
-    pc_ctr_misc_count(c);                                        /* func_80103270 */
+    pc_ctr_misc_count(c);                                        /* vs_items_refreshMiscTransferCount */
     for (i = 0; i < 7; ++i)                                      /* state 1 */
         pc_ctr_defragment(i, c->src);
     pc_ctr_transfer_clean(c);

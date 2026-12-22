@@ -6,7 +6,7 @@
 
 extern char vs_content_modelParsePass;
 extern char _loadShpState;
-extern char D_800E8F2B;
+extern char vs_content_legacySequenceParsePhase;
 extern char vs_actors_sharedSequenceBankIndex;
 extern char _loadEtmState;
 extern char vs_actors_forceTransitionBlend;
@@ -75,7 +75,7 @@ void vs_actors_actorTextureSlotIds(void)
     vs_actors_sharedSequenceData[0] = 0;
     vs_actors_sharedSequenceData[1] = 0;
     vs_actors_sharedSequenceData[2] = 0;
-    D_800E8F2B = 0;
+    vs_content_legacySequenceParsePhase = 0;
     _loadEtmState = 0;
     vs_actors_forceTransitionBlend = 0;
     vs_content_modelParsePass = 0;

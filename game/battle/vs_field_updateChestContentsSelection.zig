@@ -22,7 +22,7 @@ pub fn vs_field_updateChestContentsSelection() callconv(.c) c_int {
             1,
         );
     } else {
-        c.func_8008D5FC(psx.cptr(c._mpdRoomSectionA, psx.get(v.g.vs_field_interactionFocus().triggerRecord).?));
+        c.vs_field_operateRoomLock(psx.cptr(c._mpdRoomSectionA, psx.get(v.g.vs_field_interactionFocus().triggerRecord).?));
     }
     c.vs_menu_frameworkReleaseMenuRows();
     c.vs_field_resumeFieldAfterMenu();

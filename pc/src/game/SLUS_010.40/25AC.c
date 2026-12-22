@@ -131,7 +131,7 @@ extern int vs_audio_driverRecentTickCosts[];
 D_80037788_t vs_audio_seqPendingMusicData;
 extern int vs_audio_mixerKeyedVoices;
 extern int vs_audio_mixerPendingKeyOffVoices;
-extern int D_80039B00;
+extern int vs_audio_driverPendingUpdates;
 extern u_int vs_audio_seqSemitonePitches[];
 FSoundCommandParams vs_g_Sound_CommandContext;
 extern FSoundCommandHandler vs_audio_mixerCommandHandlers[];
@@ -361,7 +361,7 @@ u_int vs_audio_playbackQueueMusicTransition(void* arg0)
     return vs_audio_mixerDispatchCommand(0x14);
 }
 
-void func_8001215C(void) { vs_audio_mixerDispatchCommand(0x17); }
+void vs_audio_playbackRequestMusicLayerSwap(void) { vs_audio_mixerDispatchCommand(0x17); }
 
 int vs_audio_playbackPlaySoundEffect(u_long arg0, int arg1, int arg2, int arg3)
 {
@@ -470,7 +470,7 @@ int pc_sfx_id_running(u_int id)
 }
 #endif
 
-int func_800123C8(vs_main_sfxContext* arg0)
+int vs_audio_isBuiltInSfx(vs_main_sfxContext* arg0)
 {
     int ret = 0;
     if ((__UINTPTR_TYPE__)arg0 > 0xFFFF) { /* an address (an id is below 0x10000) */
@@ -538,7 +538,7 @@ void vs_audio_controlResumePlaybackGroup(u_int arg0)
     }
 }
 
-int func_80012568(int arg0)
+int vs_audio_controlSetMixOptionLatch(int arg0)
 {
     if (arg0 != 0) {
         g_Sound_GlobalFlags.MixBehavior |= 0x10;
@@ -762,7 +762,7 @@ int vs_audio_samplesChooseMusicBankDestination(u_int* arg0, int* arg1, int* arg2
     return pc_sound_bank_choose_music(arg0, arg1, arg2);
 }
 
-int func_80012E50(int arg0)
+int vs_audio_samplesSelectMusicBank(int arg0)
 {
     if (vs_audio_musicBankIds.primary == arg0) {
         g_Sound_GlobalFlags.MixBehavior |= 0x10000;
@@ -4109,7 +4109,7 @@ void vs_audio_seqUpdateGlobalSlides(void)
     }
 }
 
-void func_80019614(void)
+void vs_audio_seqAdvanceMusicTransition(void)
 {
     int temp_v1;
     if (g_Sound_GlobalFlags.ControlLatches & 0x6600) {
@@ -4226,7 +4226,7 @@ int vs_audio_seqUpdateMusicSequence(FSoundChannel* arg0, int arg1)
             }
 
             if (g_pActiveMusicConfig == &vs_audio_seqPrimaryMusicConfig) {
-                func_80019614();
+                vs_audio_seqAdvanceMusicTransition();
             }
         } while (arg1 == 0 && g_Music_LoopCounter != 0);
     }
@@ -4329,7 +4329,7 @@ psx_long vs_audio_seqTickPlayback(void)
             vs_audio_seqPendingMusicData.PendingSequence = 0;
         }
     }
-    if (((D_80039B00 | g_pActiveMusicConfig->ActiveNoteMask | vs_audio_mixerKeyedVoices) != 0)
+    if (((vs_audio_driverPendingUpdates | g_pActiveMusicConfig->ActiveNoteMask | vs_audio_mixerKeyedVoices) != 0)
         || ((g_pSavedMousicConfig != NULL)
             && (SAVED_MUSIC_CONFIG->ActiveNoteMask != 0))) {
         vs_audio_mixerCommitPlaybackVoices();

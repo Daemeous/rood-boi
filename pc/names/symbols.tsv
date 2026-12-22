@@ -1,10 +1,14 @@
 # kind	overlay	original	new	confidence	source (pc/tools/import_names.py; the build reads it)
+data	-	D_800E9A68	vs_render_shadowDiscVertices	high	rood-boi
+data	-	D_800E9AD4	vs_render_shadowDiscFaces	high	rood-boi
 data	-	D_800F16E0	vs_battle_aiMovementLookupWord0	high	rood-boi
 data	-	D_800F16E4	vs_battle_aiMovementLookupWord1	high	rood-boi
 data	-	D_800F16E8	vs_battle_aiMovementLookupWord2	high	rood-boi
 data	BATTLE	D_8005FFAF	vs_battle_scoreWeaponKillStreakAlias	high	rood-boi
 data	BATTLE	D_8005FFB0	vs_battle_scoreChainStreakAlias	high	rood-boi
 data	BATTLE	D_800691E4	vs_battle_valueLabelDecimalFormat	high	rood-boi
+data	BATTLE	D_80069860	vs_battle_limbNameAccessory	high	rood-boi
+data	BATTLE	D_80069B68	vs_battle_aiLibraryVersionText	high	rood-boi
 data	BATTLE	D_80069BD0	vs_battle_aiActionStatusWeights	high	rood-boi
 data	BATTLE	D_80069C0C	vs_battle_aiInitialRelationCategories	high	rood-boi
 data	BATTLE	D_800EA130	vs_battle_areaMapAndTargetSphereTables	high	rood-boi
@@ -66,6 +70,7 @@ data	BATTLE/BATTLE.PRG	D_800E8EA3	vs_content_legacyMaterialSequenceSectorCounts	
 data	BATTLE/BATTLE.PRG	D_800E8EA8	vs_content_legacyMaterialModelSequenceDiscOffsets	high	G00061
 data	BATTLE/BATTLE.PRG	D_800E8EFC	vs_content_legacyMaterialModelSequenceSectorCounts	high	G00062
 data	BATTLE/BATTLE.PRG	D_800E8F29	vs_content_modelParsePass	high	rood-boi
+data	BATTLE/BATTLE.PRG	D_800E8F2B	vs_content_legacySequenceParsePhase	medium	VS-NativePort:G00066
 data	BATTLE/BATTLE.PRG	D_800E8F2C	vs_actors_sharedSequenceBankIndex	high	G00067
 data	BATTLE/BATTLE.PRG	D_800E8F30	vs_actors_textureSlotOrigins	high	G00069
 data	BATTLE/BATTLE.PRG	D_800E8F90	vs_actors_textureSlotRowOffsets	high	G00070
@@ -223,6 +228,7 @@ data	BATTLE/BATTLE.PRG	D_800F18B0	vs_audio_zoneMusicSwitchEnabled	high	G00250
 data	BATTLE/BATTLE.PRG	D_800F18EC	vs_battle_actionSelection	medium	VS-NativePort:G00255
 data	BATTLE/BATTLE.PRG	D_800F18F8	vs_content_overlayWorkspaceOwner	high	G00258
 data	BATTLE/BATTLE.PRG	D_800F18FC	vs_battle_recoveryRewardMode	medium	VS-NativePort:G00259,ModulePointers.cpp
+data	BATTLE/BATTLE.PRG	D_800F1908	vs_field_roomResetWord	low	VS-NativePort:G00262
 data	BATTLE/BATTLE.PRG	D_800F190C	vs_field_isFieldRenderingEnabled	high	G00263
 data	BATTLE/BATTLE.PRG	D_800F1910	vs_field_interactionFocus	high	G00264
 data	BATTLE/BATTLE.PRG	D_800F192C	vs_field_auxiliaryActor	low	VS-NativePort:G00266
@@ -258,6 +264,7 @@ data	BATTLE/BATTLE.PRG	D_800F1BAC	vs_battle_floatingLabels	high	G00310
 data	BATTLE/BATTLE.PRG	D_800F1BB0	vs_field_roomTintState	high	rood-boi
 data	BATTLE/BATTLE.PRG	D_800F1BB6	vs_field_isRoomTintActive	high	G00312
 data	BATTLE/BATTLE.PRG	D_800F1BB8	vs_field_roomPrimitiveRangeEnd	medium	VS-NativePort:G00313
+data	BATTLE/BATTLE.PRG	D_800F1BBC	vs_field_reservedResetByte	low	VS-NativePort:G00314
 data	BATTLE/BATTLE.PRG	D_800F1CBC	vs_battle_placedLabelPositions	high	G00320
 data	BATTLE/BATTLE.PRG	D_800F1CC0	vs_field_roomPrimitiveRangeStart	medium	VS-NativePort:G00321
 data	BATTLE/BATTLE.PRG	D_800F1CC8	vs_field_entranceDoorRecord	high	G00322
@@ -411,6 +418,7 @@ data	BATTLE/BATTLE.PRG	D_800F4CB8	vs_render_fontPaletteStyle	medium	VS-NativePor
 data	BATTLE/BATTLE.PRG	D_800F4CC0	vs_menu_mainMenuCursorAnimation	medium	VS-NativePort:G00496
 data	BATTLE/BATTLE.PRG	D_800F4CD0	vs_menu_textBoxOrderingTables	high	G00497
 data	BATTLE/BATTLE.PRG	D_800F4E68	vs_menu_sceneNotificationTimer	high	G00498
+data	BATTLE/BATTLE.PRG	D_800F4E69	vs_menu_sceneNotificationTimed	medium	VS-NativePort:G00499
 data	BATTLE/BATTLE.PRG	D_800F4E6B	vs_menu_saveLocationId	medium	VS-NativePort:G00501
 data	BATTLE/BATTLE.PRG	D_800F4E80	vs_render_activeTextBoxIndex	medium	VS-NativePort:G00503
 data	BATTLE/BATTLE.PRG	D_800F4E98	vs_menu_frameworkActionSelection	high	G00508
@@ -421,6 +429,7 @@ data	BATTLE/BATTLE.PRG	D_800F4EE8	vs_menu_frameworkMenuMemory	high	G00513
 data	BATTLE/BATTLE.PRG	D_800F4FDB	vs_menu_frameworkStateOpened_without_main_menu	medium	VS-NativePort:G00515
 data	BATTLE/BATTLE.PRG	D_800F5160	vs_battle_recoveryResetWord	low	VS-NativePort:G00517
 data	BATTLE/BATTLE.PRG	D_800F51B8	vs_menu_activeTextBoxOrderingTable	high	G00519
+data	BATTLE/BATTLE.PRG	D_800F51C8	vs_render_gimBlendSelect	high	VS-NativePort:G00521
 data	BATTLE/BATTLE.PRG	D_800F51D0	vs_render_legacyUploadRects	high	G00522
 data	BATTLE/BATTLE.PRG	D_800F5218	vs_effects_menuReloadSlot	medium	VS-NativePort:G00524
 data	BATTLE/BATTLE.PRG	D_800F521C	vs_effects_pendingTracks	high	G00525
@@ -461,6 +470,7 @@ data	BATTLE/BATTLE.PRG	D_800F5620	vs_effects_particleGravity	high	G00559
 data	BATTLE/BATTLE.PRG	D_800F5630	vs_effects_textureLoadIndex	high	G00560
 data	BATTLE/BATTLE.PRG	D_800F5638	vs_effects_textureLoads	high	G00561
 data	BATTLE/BATTLE.PRG	D_800F5680	vs_effects_textureLoadState	medium	VS-NativePort:G00563,ModulePointers.cpp
+data	BATTLE/BATTLE.PRG	D_800F5684	vs_effects_purgeOverlayLoaded	medium	VS-NativePort:G00564,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F568C	vs_effects_resourceReadSlot	high	G00566
 data	BATTLE/BATTLE.PRG	D_800F5698	vs_effects_savedPackage	high	G00569
 data	BATTLE/BATTLE.PRG	D_800F569C	vs_effects_package	high	G00570
@@ -487,6 +497,7 @@ data	BATTLE/BATTLE.PRG	D_800F58F4	vs_battle_aiFallbackSlotMask	medium	VS-NativeP
 data	BATTLE/BATTLE.PRG	D_800F58F8	vs_battle_aiFallbackCandidates	medium	VS-NativePort:G00593
 data	BATTLE/BATTLE.PRG	D_800F5900	vs_battle_aiPlanningWorkspace	high	G00594
 data	BATTLE/BATTLE.PRG	D_800F5904	vs_battle_aiCandidateExclusions	medium	VS-NativePort:G00595
+data	BATTLE/BATTLE.PRG	D_800F590C	vs_battle_aiAttributeActorMask	medium	VS-NativePort:G00596,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F5910	vs_battle_roomNavigationRouteGates	medium	VS-NativePort:G00597
 data	BATTLE/BATTLE.PRG	D_800F5918	vs_battle_aiOrbitAngularVelocity	medium	VS-NativePort:G00598
 data	BATTLE/BATTLE.PRG	D_800F591C	vs_battle_aiOrbitHeightOffset	medium	VS-NativePort:G00599,ModulePointers.cpp
@@ -681,10 +692,13 @@ data	ENDING/ENDING.PRG	D_800DC1A4	vs_ending_creditsQueuedTimDestination	high	G00
 data	ENDING/ENDING.PRG	D_800DC1A8	vs_ending_creditsIllustrationResources	high	G00843
 data	ENDING/ENDING.PRG	D_800DC20C	vs_ending_resultsAnimationFrame	high	G00853
 data	ENDING/ENDING.PRG	D_800DC210	vs_ending_isLeavingResults	high	G00854
+data	INITBTL	D_800F1874	vs_boot_gameplayResetWordOne	low	VS-NativePort:G00245
+data	INITBTL	D_800F18F4	vs_boot_gameplayResetWordTwo	low	VS-NativePort:G00257
 data	MENU/MAINMENU.PRG	D_801020F4	vs_menu_frameworkStatPagePanelDirection	medium	VS-NativePort:G00860
 data	MENU/MAINMENU.PRG	D_801020F8	vs_menu_frameworkStatPagePanelSlideStep	high	G00861
 data	MENU/MAINMENU.PRG	D_80102131	vs_menu_frameworkPrimaryStatPanelSlideStep	high	G00862
 data	MENU/MAINMENU.PRG	D_80102488	vs_menu_equipmentComparisonValues	medium	VS-NativePort:G00863
+data	MENU/MAINMENU.PRG	D_80102490	vs_menu_equipmentComparisonBaseline	high	VS-NativePort:G00864
 data	MENU/MAINMENU.PRG	D_80102498	vs_menu_frameworkComparisonAccessoryStats	high	G00865
 data	MENU/MENU0.PRG	D_8010694A	vs_menu_magicWarlockLevelCursorBlink	high	G00967
 data	MENU/MENU3.PRG	D_80109620	vs_menu_inventoryEquipmentChoicesCursorAnimation	medium	VS-NativePort:G01048
@@ -847,6 +861,7 @@ data	SLUS_010.40	D_800378E4	vs_audio_mixerMutedMusicChannels	high	G01884
 data	SLUS_010.40	D_800378E8	vs_audio_seqSavedMusicChannels	high	G01885
 data	SLUS_010.40	D_80039AF2	vs_audio_seqTempoScale	medium	rood-boi
 data	SLUS_010.40	D_80039AFC	vs_audio_driverMixBehavior	medium	VS-NativePort:G01891
+data	SLUS_010.40	D_80039B00	vs_audio_driverPendingUpdates	medium	VS-NativePort:G01892
 data	SLUS_010.40	D_80039BC8	vs_audio_samplesBankStream	high	G01898
 data	SLUS_010.40	D_80039BCC	vs_audio_samplesBankStreamDestination	high	G01899
 data	SLUS_010.40	D_80040A14	vs_core_mathArcTangentTable	high	G01903
@@ -867,10 +882,15 @@ data	SLUS_010.40	D_800501D8	vs_content_xaReadyMetadataWord	high	G01930
 data	SLUS_010.40	D_80050468	vs_state_sceneTimer	high	G01933
 data	SLUS_010.40	D_8005046C	vs_battle_puzzleTimer	high	G01934
 data	SLUS_010.40	D_80055C80	vs_render_legacyOrderingTables	high	G01939
+data	SLUS_010.40	D_8005DFD4	vs_render_legacyViewportLeft	medium	VS-NativePort:G01948,rood-reverse:429a6a874
 data	SLUS_010.40	D_8005DFD6	vs_render_viewportWidth	high	G01949
+data	SLUS_010.40	D_8005DFD8	vs_render_legacyViewportTop	medium	VS-NativePort:G01950,rood-reverse:429a6a874
 data	SLUS_010.40	D_8005DFDA	vs_render_viewportHeight	high	G01951
 data	SLUS_010.40	D_8005E0C0	vs_render_legacyPrimitiveBuffers	high	G01956
+data	SLUS_010.40	D_8005E1C4	vs_state_roomLoadResetWordOne	low	VS-NativePort:G01961,rood-reverse:429a6a874
+data	SLUS_010.40	D_8005E1D4	vs_state_roomLoadResetWordTwo	low	VS-NativePort:G01963,rood-reverse:429a6a874
 data	SLUS_010.40	D_8005E218	vs_render_cameraBasisMatrix	high	G01967
+data	SLUS_010.40	D_8005E244	vs_state_roomLoadResetWordThree	low	VS-NativePort:G01970,rood-reverse:429a6a874
 data	SLUS_010.40	D_8005FE70	vs_audio_nextSfxChannelGroup1	high	G01974
 data	SLUS_010.40	D_8005FE74	vs_audio_nextSfxChannelGroup7E	high	G01975
 data	SLUS_010.40	D_8005FE78	vs_audio_nextSfxChannelGroup180	high	G01976
@@ -881,6 +901,7 @@ data	SLUS_010.40	D_80060064	vs_state_currentRoomStateSlot	high	G01987
 data	SLUS_010.40	D_80060068	vs_state_ashleySnapshot	high	G01988
 data	SLUS_010.40	D_80061068	vs_state_savedEntryDoor	high	G01990
 data	SLUS_010.40	D_80061078	vs_state_recentRoomEnemyStates	medium	VS-NativePort:G01992,ModulePointers.cpp
+data	TITLE/TITLE.PRG	D_8006886C	vs_save_memoryCardSaveTitleTemplate	high	VS-NativePort:G02025
 data	TITLE/TITLE.PRG	D_80074C24	vs_title_newGameInventoryTemplate	high	G02026
 function	-	func_800E3C30	vs_battle_aiStepAroundObstacleNearTarget	high	rood-boi
 function	-	func_800E3C3C	vs_battle_aiStepAlongObstacleNearTarget	high	rood-boi
@@ -1271,6 +1292,7 @@ function	BATTLE.PRG	func_80088554	vs_battle_updateActorVitals	high	F00525
 function	BATTLE.PRG	func_80088B6C	vs_battle_updateRoomActorVitals	high	F00526
 function	BATTLE.PRG	func_80088B8C	vs_battle_updateTargetingRiskPenalty	medium	VS-NativePort:F00527
 function	BATTLE.PRG	func_80088CA0	vs_battle_resetTargetingRiskPenaltyTimer	medium	VS-NativePort:F00528
+function	BATTLE.PRG	func_80088CAC	vs_field_beginSceneActorTransition	medium	VS-NativePort:F00529
 function	BATTLE.PRG	func_80089098	vs_field_releaseZoneData	high	F00534
 function	BATTLE.PRG	func_80089104	vs_field_getZoneSoundFileId	medium	VS-NativePort:F00535
 function	BATTLE.PRG	func_80089114	vs_field_spawnRoomActors	high	F00536
@@ -1328,6 +1350,7 @@ function	BATTLE.PRG	func_8008D438	vs_field_findRoomTriggerAtTile	high	F00602
 function	BATTLE.PRG	func_8008D508	vs_items_treasureChestAtTile	high	F00603
 function	BATTLE.PRG	func_8008D594	vs_field_setMovingPlatformsPaused	high	F00604
 function	BATTLE.PRG	func_8008D5A0	vs_field_freezeMovingPlatforms	high	F00605
+function	BATTLE.PRG	func_8008D5FC	vs_field_operateRoomLock	high	VS-NativePort:F00606
 function	BATTLE.PRG	func_8008D658	vs_field_toggleRoomSwitch	high	F00607
 function	BATTLE.PRG	func_8008D710	vs_items_restoreRoomChestStates	high	F00608
 function	BATTLE.PRG	func_8008DA24	vs_field_interpolatedFloorHeight	high	F00612
@@ -1707,6 +1730,7 @@ function	BATTLE.PRG	func_800B396C	vs_core_mathScaleMatrixColumns	high	F01264
 function	BATTLE.PRG	func_800B3A68	vs_render_projectModelVertices	high	F01265
 function	BATTLE.PRG	func_800B3CF0	vs_render_drawModelFlatPolygons	high	F01266
 function	BATTLE.PRG	func_800B4594	vs_render_drawModelGouraudPolygons	high	F01267
+function	BATTLE.PRG	func_800B4B14	vs_render_drawActorGroundShadow	high	VS-NativePort:F01268
 function	BATTLE.PRG	func_800B516C	vs_render_drawModelFlatPolygonsWithOverrides	medium	VS-NativePort:F01269
 function	BATTLE.PRG	func_800B5C30	vs_render_drawModelGouraudPolygonsWithOverrides	high	F01270
 function	BATTLE.PRG	func_800B63AC	vs_actors_beginTileJump	high	F04178
@@ -2365,6 +2389,7 @@ function	ENDING.PRG	func_8006B9B4	vs_ending_creditsStartMusic	high	F02438
 function	ENDING.PRG	func_8006BD78	vs_ending_showClearResults	high	F02441
 function	ENDING.PRG	func_8006BE04	vs_ending_loadClearResultsStep	high	F02442
 function	ENDING.PRG	func_8006C3CC	vs_ending_drawRankBackground	high	F02444
+function	INITBTL.PRG	func_800F9AB8	vs_content_findFreeActorAssetRequest	medium	VS-NativePort:F01854
 function	INITBTL.PRG	func_800F9AD8	vs_actors_restoreAshleyRuntimeState	high	F01855
 function	INITBTL.PRG	func_800F9CCC	vs_actors_spawnAshleyWithEquipment	high	F01856
 function	INITBTL.PRG	func_800FA35C	vs_boot_initializeGameplayOverlay	high	F01858
@@ -2379,14 +2404,34 @@ function	MAINMENU.PRG	func_800FA2CC	vs_menu_frameworkResetAshleyEquipmentPose	hi
 function	MAINMENU.PRG	func_800FA3FC	vs_menu_frameworkQueueAshleyWeaponAnimations	high	F02471
 function	MENU3.PRG	func_80109320	vs_menu_inventoryIsTwoHandedWeapon	medium	VS-NativePort:F02638
 function	MENU5.PRG	func_8010467C	vs_menu_mapMarkAllRoomsVisited	medium	VS-NativePort:F02692
+function	MENU5.PRG	func_80107630	vs_menu_mapDrawDoorStateMarker	medium	VS-NativePort:F02706
 function	MENU5.PRG	func_8010839C	vs_menu_mapShouldDrawDoorStateMarker	medium	VS-NativePort:F02714
 function	MENU9.PRG	func_801080C8	vs_menu_scoreInitializeAshleyPreviewPose	medium	VS-NativePort:F02838
+function	MENUD.PRG	func_801031A0	vs_items_previewTransferredMisc	high	VS-NativePort:F02934
+function	MENUD.PRG	func_80103270	vs_items_refreshMiscTransferCount	high	VS-NativePort:F02935
 function	MENUD.PRG	func_80103D50	vs_menu_containerSetPanelVisibility	medium	VS-NativePort:F02942
+function	MENUD.PRG	func_80103E24	vs_menu_containerDrawCategoryIcons	high	VS-NativePort:F02944
 function	MENUD.PRG	func_80103F64	vs_menu_containerBeginDetailsTransition	medium	VS-NativePort:F02945
 function	MENUD.PRG	func_80103FD4	vs_menu_frameworkContinueItemDetailsTransition	medium	VS-NativePort:F02946
 function	MENUD.PRG	func_80104034	vs_menu_containerInitializeDetailsLayout	medium	VS-NativePort:F02947
+function	MENUD.PRG	func_80104078	vs_menu_containerShowSelectedItemRow	high	VS-NativePort:F02948
+function	MENUD.PRG	func_80104114	vs_menu_containerSelectDetailsItem	high	VS-NativePort:F02949
+function	MENUD.PRG	func_80104170	vs_menu_containerExitDetailsView	high	VS-NativePort:F02950
+function	MENUD.PRG	func_80105008	vs_menu_containerUpdateItemDetails	high	VS-NativePort:F02959
+function	MENUD.PRG	func_80106464	vs_menu_containerDrawCapacityCount	high	VS-NativePort:F02971
 function	MENUD.PRG	func_80106504	vs_menu_containerDrawStorageCapacities	medium	VS-NativePort:F02972
+function	MENUD.PRG	func_801066DC	vs_menu_containerWouldExceedCapacity	high	VS-NativePort:F02975
+function	MENUD.PRG	func_80106784	vs_menu_containerTransferCapacityError	high	VS-NativePort:F02976
+function	MENUD.PRG	func_801068BC	vs_menu_containerUndoPendingTransfer	high	VS-NativePort:F02977
+function	MENUD.PRG	func_80106948	vs_menu_containerStageItemTransfer	high	VS-NativePort:F02978
+function	MENUD.PRG	func_801069B0	vs_menu_containerFindPendingTransfer	high	VS-NativePort:F02979
+function	MENUD.PRG	func_80106A04	vs_menu_containerAppendPendingTransfer	high	VS-NativePort:F02980
+function	MENUD.PRG	func_80106A50	vs_menu_containerRebuildPendingTransfers	high	VS-NativePort:F02981
+function	MENUD.PRG	func_80106C64	vs_menu_containerBuildItemRows	high	VS-NativePort:F02982
 function	MENUD.PRG	func_801071D8	vs_menu_containerRestoreItemRows	medium	VS-NativePort:F02983
+function	MENUD.PRG	func_801072B0	vs_menu_containerUpdateTransferConfirmation	high	VS-NativePort:F02984
+function	MENUD.PRG	func_80107490	vs_menu_containerUpdateItemList	high	VS-NativePort:F02985
+function	MENUD.PRG	func_801089BC	vs_menu_containerUpdateTransferDirection	high	VS-NativePort:F02986
 function	MENUE.PRG	func_80102C94	vs_menu_frameworkSetMenuVisible	medium	VS-NativePort:F02988
 function	MENUE.PRG	func_80102E48	vs_menu_frameworkShowSecondaryTitle	medium	VS-NativePort:F02990
 function	MENUE.PRG	func_80102E9C	vs_menu_manualClearMenuExceptRow8	medium	VS-NativePort:F04159
@@ -2587,6 +2632,8 @@ function	PLG300	func_800FAF24	vs_effects_plg300TexturedParticlesSetControl	high	
 function	SCREFF2.PRG	func_800F986C	vs_effects_drawScreenBlur	high	upstream-decomp:429a6a874
 function	SCREFF2.PRG	func_800F9BC0	vs_effects_setScreenLensDistortion	high	upstream-decomp:429a6a874
 function	SCREFF2.PRG	func_800F9DE8	vs_effects_setScreenEdgeGlow	high	upstream-decomp:429a6a874
+function	SCREFF2.PRG	func_800F9DF8	vs_effects_screenDistortionEllipsePoint	medium	VS-NativePort:F02460
+function	SCREFF2.PRG	func_800F9EBC	vs_effects_screenDistortionAppendVignetteCorner	medium	VS-NativePort:F02461
 function	SCREFF2.PRG	func_800F9FB8	vs_effects_drawScreenEdgeGlow	high	upstream-decomp:429a6a874
 function	SLUS_010.40	func_80011E40	vs_audio_playbackActivePlaybackFlags	high	F03077
 function	SLUS_010.40	func_80011EBC	vs_audio_playbackMusicVolume	high	F03078
@@ -2602,16 +2649,19 @@ function	SLUS_010.40	func_80012080	vs_audio_playbackCrossfadeMusic	high	F03087
 function	SLUS_010.40	func_800120B8	vs_audio_playbackStartMusicAtLoop	high	F03088
 function	SLUS_010.40	func_800120E8	vs_audio_playbackQueueMusicTransition	high	F03089
 function	SLUS_010.40	func_80012110	vs_audio_playbackStartMusicPair	high	F03090
+function	SLUS_010.40	func_8001215C	vs_audio_playbackRequestMusicLayerSwap	medium	VS-NativePort:F03091
 function	SLUS_010.40	func_8001217C	vs_audio_playbackPlaySoundEffect	high	F03092
 function	SLUS_010.40	func_800121F0	vs_audio_playbackPlaySoundEffectBlob	high	F03093
 function	SLUS_010.40	func_80012288	vs_audio_playbackStopSoundEffects	high	F03094
 function	SLUS_010.40	func_800122C4	vs_audio_playbackPlayInterfaceSound	high	F03095
 function	SLUS_010.40	func_800122F0	vs_audio_playbackActiveSoundEffectTags	high	F03096
 function	SLUS_010.40	func_80012358	vs_audio_playbackSoundEffectIdForTag	high	F03097
+function	SLUS_010.40	func_800123C8	vs_audio_isBuiltInSfx	high	rood-boi
 function	SLUS_010.40	func_80012440	vs_audio_controlSetMusicMuteMask	high	F03100
 function	SLUS_010.40	func_80012468	vs_audio_controlSetMusicBranchThreshold	high	F03101
 function	SLUS_010.40	func_80012490	vs_audio_controlPausePlaybackGroup	high	F03102
 function	SLUS_010.40	func_800124FC	vs_audio_controlResumePlaybackGroup	high	F03103
+function	SLUS_010.40	func_80012568	vs_audio_controlSetMixOptionLatch	low	VS-NativePort:F03104
 function	SLUS_010.40	func_800125A8	vs_audio_controlSetSceneSoundEffectVolume	high	F03105
 function	SLUS_010.40	func_800125D4	vs_audio_controlFadeSceneSoundEffectVolume	high	F03106
 function	SLUS_010.40	func_80012608	vs_audio_controlSetSoundEffectVolume	high	F03107
@@ -2644,6 +2694,7 @@ function	SLUS_010.40	func_80012B98	vs_audio_controlStopSceneSoundEffects	high	F0
 function	SLUS_010.40	func_80012BB8	vs_audio_samplesLoadBank	high	F03134
 function	SLUS_010.40	func_80012C14	vs_audio_samplesChooseMusicBankDestination	high	F03136
 function	SLUS_010.40	func_80012D9C	vs_audio_samplesChooseSoundEffectBankDestination	high	F03137
+function	SLUS_010.40	func_80012E50	vs_audio_samplesSelectMusicBank	medium	VS-NativePort:F03138
 function	SLUS_010.40	func_80012EBC	vs_audio_samplesClearMusicBankIds	high	F03139
 function	SLUS_010.40	func_80012EF0	vs_audio_samplesBeginBankStream	high	F03140
 function	SLUS_010.40	func_80012F10	vs_audio_samplesUploadBankChunk	high	F03141
@@ -2681,6 +2732,7 @@ function	SLUS_010.40	func_8001852C	vs_audio_mixerStopMusicAndCancelReplacement	h
 function	SLUS_010.40	func_80018608	vs_audio_mixerStopWorldSoundEffects	high	F03248
 function	SLUS_010.40	func_80018C30	vs_audio_mixerDispatchCommand	high	F03261
 function	SLUS_010.40	func_8001924C	vs_audio_seqUpdateGlobalSlides	high	F03265
+function	SLUS_010.40	func_80019614	vs_audio_seqAdvanceMusicTransition	medium	VS-NativePort:F03266
 function	SLUS_010.40	func_80019704	vs_audio_seqUpdateMusicSequence	high	F03267
 function	SLUS_010.40	func_800199C4	vs_audio_seqUpdateSavedMusicFade	high	F03268
 function	SLUS_010.40	func_80019A58	vs_audio_seqTickPlayback	high	F03269
@@ -2765,5 +2817,3 @@ function	SLUS_010.40	func_80048A3C	vs_render_stopClutTransition	high	F03560
 function	SLUS_010.40	func_80048B8C	vs_render_transformClutBase	high	F03562
 function	SLUS_010.40	func_80048E68	vs_render_offsetClutBase	high	F03563
 function	SLUS_010.40	func_80048EC4	vs_render_captureRoomBackgroundColors	high	F03564
-data	BATTLE/BATTLE.PRG	D_800F5684	vs_effects_purgeOverlayLoaded	medium	VS-NativePort:G00564,ModulePointers.cpp
-data	BATTLE/BATTLE.PRG	D_800F590C	vs_battle_aiAttributeActorMask	medium	VS-NativePort:G00596,ModulePointers.cpp

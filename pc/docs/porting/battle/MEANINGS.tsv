@@ -106,6 +106,6 @@ vs_battle_actor.allegiance	Allegiance as a one-hot bit mask, not an enum (inferr
 vs_actors_ModelInstance.rotationX	The actor's pitch, rotation about x (12-bit angle; 44F14.c vs_actors_updateMotionAndLookAt calls it pitch, vs_actors_transformRootOffset turns by it with facing and unk28)	per-frame	pitch
 vs_actors_ModelInstance.rotationZ	The actor's roll, rotation about z (12-bit angle; with pitch and facing in vs_actors_transformRootOffset and 49268.c)	per-frame	roll
 vs_menu_sceneNotificationTimer	The name window's hold countdown (120 ticks from vs_battle_displaySceneMessage when held; vs_menu_pollSceneMessage counts it down by vs_gametime_tickspeed; the charging skip caps its hold by it)	per-action	nameWindowTimer
-D_800F4E69	Whether the name window is held for its countdown (vs_battle_displaySceneMessage's third argument; vs_menu_pollSceneMessage)	per-action	nameWindowHeld
+vs_menu_sceneNotificationTimed	Whether the name window is held for its countdown (vs_battle_displaySceneMessage's third argument; vs_menu_pollSceneMessage)	per-action	nameWindowHeld
 vs_battle_doorStrings	Scene message strings: a u16 offset table indexed by message id, then the encoded texts (vs_battle_displaySceneMessage, vs_battle_updateTargetSelectionMenu)	static (BATTLE data)	sceneMessages
 vs_battle_menuStrings	Battle menu strings: a u16 offset table (VS_menuStrings_OFFSET_*), then the encoded texts	static (BATTLE data)	menuStrings

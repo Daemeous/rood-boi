@@ -594,7 +594,7 @@ _mpdRoomSection9* vs_field_findRoomTriggerAtTile(int, int, int);
 _mpdRoomSection13* vs_items_treasureChestAtTile(int arg0, int arg1, int arg2);
 void vs_field_freezeMovingPlatforms(int);
 void vs_field_setMovingPlatformsPaused(int arg0);
-void func_8008D5FC(_mpdRoomSectionA* arg0);
+void vs_field_operateRoomLock(_mpdRoomSectionA* arg0);
 void vs_field_toggleRoomSwitch(_mpdRoomSectionA*);
 void vs_items_restoreRoomChestStates(void);
 int _getDoorId(int);
@@ -678,11 +678,10 @@ extern int vs_battle_rewardsFollowAction;
 extern int vs_effects_effectBusyFlags;
 extern void* vs_render_legacyCurrentOrderingTable;
 extern int _firstPersonViewEnabled;
-extern void* D_800F18E4;
 extern u_int _cameraMode;
 extern char vs_content_overlayWorkspaceOwner;
 extern int vs_battle_recoveryRewardMode;
-extern int D_800F1908;
+extern int vs_field_roomResetWord;
 extern int vs_field_isFieldRenderingEnabled;
 vs_field_InteractionFocus vs_field_interactionFocus;
 extern vs_battle_actor* vs_field_auxiliaryActor;
@@ -713,7 +712,7 @@ extern u_short vs_field_areRoomUpdatesPaused;
 extern vs_field_RoomTint vs_field_roomTintState;
 extern short vs_field_isRoomTintActive;
 extern void* vs_field_roomPrimitiveRangeEnd;
-extern char D_800F1BBC;
+extern char vs_field_reservedResetByte;
 extern short vs_battle_doorEntered;
 /* Defined here: the room and zone records hold pointers among their words, so they cannot be imports (LP64). */
 _mpdRoomSection vs_battle_roomData;
@@ -1883,7 +1882,7 @@ void vs_battle_updateTargetingRiskPenalty(void);
 
 void vs_battle_resetTargetingRiskPenaltyTimer(void);
 
-void func_80088CAC(void);
+void vs_field_beginSceneActorTransition(void);
 
 void _loadMpdLbas(void* arg0, int size);
 
@@ -2042,7 +2041,7 @@ void vs_field_setMovingPlatformsPaused(int arg0);
 
 void vs_field_freezeMovingPlatforms(int arg0);
 
-void func_8008D5FC(_mpdRoomSectionA* arg0);
+void vs_field_operateRoomLock(_mpdRoomSectionA* arg0);
 
 void vs_field_toggleRoomSwitch(_mpdRoomSectionA* arg0);
 

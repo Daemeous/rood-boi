@@ -1,5 +1,5 @@
 #include "pc/src/fixed_angle.h"
-/* Native translation of BATTLE/4B16C.s func_800B4B14: the three-ring
+/* Native translation of BATTLE/4B16C.s vs_render_drawActorGroundShadow: the three-ring
  * Gouraud shadow follows nearby terrain, then enters the original PSX OT. */
 #include "common.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/146C.h"
@@ -15,10 +15,10 @@ extern MATRIX* vs_core_mathRotationYXZ(SVECTOR*, MATRIX*);
 extern MATRIX* vs_core_mathPremultiplyRotationMatrix(MATRIX*, MATRIX*);
 extern MATRIX* vs_core_mathScaleMatrixColumns(MATRIX*, VECTOR*);
 extern int vs_actors_platformContactId; /* the platform contact: its index plus two, 0 for none */
-extern unsigned D_800E9A68[], D_800E9AD4[];
+extern unsigned vs_render_shadowDiscVertices[], vs_render_shadowDiscFaces[];
 extern void pc_unimplemented(const char*);
 /* Native drop shadows (effect_native.c; absent in unit probes): the kept
- * triangles (index into D_800E9AD4, ordering-table bucket) of this shadow,
+ * triangles (index into vs_render_shadowDiscFaces, ordering-table bucket) of this shadow,
  * at packet `start`; returns the packet pointer past its markers, NULL when it takes none (the triangles are then draw items). */
 extern unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, const unsigned char* faces,
     const unsigned short* buckets, int count, unsigned* start, unsigned* ot, const unsigned* disc,
@@ -120,7 +120,7 @@ transform:;
     unsigned* depth = VS_XFORM(vs_xform_shadow_t)->depth;
     for (unsigned i = 0; i < 18; i += 3) {
         for (unsigned j = 0; j < 3; ++j) {
-            SVECTOR vertex = { (short)(D_800E9A68[i + j] & 0xffff), 0, (short)(D_800E9A68[i + j] >> 16), 0 };
+            SVECTOR vertex = { (short)(vs_render_shadowDiscVertices[i + j] & 0xffff), 0, (short)(vs_render_shadowDiscVertices[i + j] >> 16), 0 };
             vs_gte_result r = vs_gte_project(&view, &vertex);
             xy[i + j] = r.sxy;
             depth[i + j] = r.sz;
@@ -159,7 +159,7 @@ transform:;
             edge = center;
             center = 0;
         }
-        unsigned face = D_800E9AD4[i], indices[3];
+        unsigned face = vs_render_shadowDiscFaces[i], indices[3];
         unsigned nearest = 65535;
         for (unsigned j = 0; j < 3; ++j) {
             unsigned offset = (face >> (j * 8)) & 255;
@@ -193,7 +193,7 @@ transform:;
         memcpy(pose[0].rotation, local_terrain.m, sizeof pose[0].rotation);
         memcpy(pose[1].rotation, local_rotation.m, sizeof pose[1].rotation);
         native = pc_shadow_native(actor, &rotation, base_light, kept, kept_bucket, kept_count, start, ot,
-            D_800E9A68, D_800E9AD4, pose);
+            vs_render_shadowDiscVertices, vs_render_shadowDiscFaces, pose);
     }
     if (native)
         packet = native;

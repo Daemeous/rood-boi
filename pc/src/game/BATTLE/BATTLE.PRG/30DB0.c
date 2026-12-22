@@ -181,7 +181,7 @@ int vs_content_updateActorSequenceLoad(vs_battle_objectData* object);
 
 inline void vs_content_copyWeaponSequence(func_8009C378_t* arg0, func_8009C378_t* arg1);
 
-extern u_char D_800E8F2B;
+extern u_char vs_content_legacySequenceParsePhase;
 extern void* vs_actors_sequenceWorkBuffer;
 
 int _loadSeq(vs_battle_objectData* object);

@@ -1743,7 +1743,7 @@ void pc_hud_target_marker(void* record, void* first, void* end)
  * each where a tour covers it: 4 Items (MENU3) all six; 5 Status (MENU4), 13 Setup (MENUC) and 14 Storage (MENUD) the
  * C48.c panels (stats, DP / PP bars, table); 12 Loot (MENUB's Organize inventory: items0.h's icons, items1.h's status
  * views, its own copy of the STATUS strip, 260.c) all six; MENUD's own copy of the gem slots (234.c _gripNavigation)
- * and of the category icons (234.c func_80103E24); a misc item's discard amount (items1.h on Items and Loot's Organize inventory, MENUD's copy). The other screens' own: the OK mark on 13 Setup (MENUC _drawOk) and
+ * and of the category icons (234.c vs_menu_containerDrawCategoryIcons); a misc item's discard amount (items1.h on Items and Loot's Organize inventory, MENUD's copy). The other screens' own: the OK mark on 13 Setup (MENUC _drawOk) and
  * 14 Storage (its top menu), Storage's button strip and counts (14), Loot's capacities strip (12); the rename grid and its
  * highlight boxes on 8 (MENU8's _renderRenameMenu: from Setup's Rename, currentMenu 8). */
 #define PANEL_C48 (1u << 4 | 1u << 5 | 1u << 12 | 1u << 13 | 1u << 14)
@@ -3274,17 +3274,17 @@ static void char_packets(const pc_hud_classic_cmd* c, int shadowed)
     vs_battle_fontBank = table, vs_render_fontPaletteStyle = style, _fontBrightness = brightness;
 }
 
-/* An image by the game's own drawer, as vs_render_drawGimLayer calls it (D_800F51C8 cleared first: the drawers set it);
+/* An image by the game's own drawer, as vs_render_drawGimLayer calls it (vs_render_gimBlendSelect cleared first: the drawers set it);
  * into the shadow, the drawers report their placement for parity capture. */
 extern void (*vs_render_gimLayerDrawRoutines[])(void*, int, u_long*); /* 5BF94.c (gim_t* its first) */
-extern char D_800F51C8;
+extern char vs_render_gimBlendSelect;
 static void image_packets(u_long* ot, const pc_hud_classic_cmd* c, int shadowed)
 {
     if (c->a < 0 || c->a > 2 || c->b < 0 || c->b > 3 || !image_records[c->a])
         return;
     if (shadowed && &pc_hw_anchor_muted)
         pc_hw_anchor_muted = 1;
-    D_800F51C8 = 0;
+    vs_render_gimBlendSelect = 0;
     vs_render_gimLayerDrawRoutines[c->b](image_records[c->a], c->c, ot);
     if (&pc_hw_anchor_muted)
         pc_hw_anchor_muted = 0;

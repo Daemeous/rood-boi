@@ -16,8 +16,8 @@ pub fn vs_render_configureFieldDisplay(arg0: c_int, arg1: c_int, arg2: c_int, ar
 
     c.vs_main_setFrames(arg0, arg1, 0, arg3, arg4, arg5);
 
-    v.g.D_8005DFD4().* = 0;
-    v.g.D_8005DFD8().* = 0;
+    v.g.vs_render_legacyViewportLeft().* = 0;
+    v.g.vs_render_legacyViewportTop().* = 0;
     v.g.vs_render_viewportWidth().* = psx.conv(i16, arg0);
     v.g.vs_render_viewportHeight().* = psx.conv(u16, temp_s3);
 

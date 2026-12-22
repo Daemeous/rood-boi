@@ -300,7 +300,7 @@ extern short vs_menu_equipmentComparisonValues[4];
 /**
  * memzero'd but otherwise seems to be unused.
  */
-extern char D_80102490[8];
+extern char vs_menu_equipmentComparisonBaseline[8];
 
 extern short vs_menu_frameworkComparisonAccessoryStats[4];
 extern char _menuActionsPageOffset;

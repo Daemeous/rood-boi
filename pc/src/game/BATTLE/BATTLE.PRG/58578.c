@@ -102,4 +102,4 @@ int vs_field_floorAndCeilingHeightsAt(int x, int z);
 
 void vs_battle_cacheSphereTerrainRow(u_short* position, u_int row);
 
-INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/58578", D_80069860);
+INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/58578", vs_battle_limbNameAccessory);

@@ -77,7 +77,7 @@ void vs_battle_aiSimulateActionCandidate(vs_battle_aiState* arg0, void* arg1, fu
 
 void vs_battle_aiUpdateCandidateHitWeight(func_800DCAA0_t* arg0);
 
-INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/74088", D_80069B68);
+INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/74088", vs_battle_aiLibraryVersionText);
 
 INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/74088", vs_battle_aiTimedStatusFlags);
 

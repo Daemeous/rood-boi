@@ -64,7 +64,7 @@ short vs_event_eventPlaybackState(void);
 void vs_render_drawModelFlatPolygonsWithOverrides(void*, void*, void*, void*);
 void vs_render_drawModelFlatPolygons(void*, void*, void*, void*);
 void vs_render_drawModelGouraudPolygons(void*, void*, void*, void*);
-void func_800B4B14(void*);
+void vs_render_drawActorGroundShadow(void*);
 void vs_render_drawModelGouraudPolygonsWithOverrides(void*, void*, void*, void*);
 void vs_field_sampleRoomGroundColor(int, int, void*, void*);
 int vs_gte_rsqrt(int);
@@ -753,7 +753,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         pc_actor_rim_begin(NULL, 0, NULL, NULL);
     }
     if (arg2 == 0 && draw->soundEnabled) {
-        func_800B4B14(actor);
+        vs_render_drawActorGroundShadow(actor);
     }
     draw->geometry = savedGeometry;
 }

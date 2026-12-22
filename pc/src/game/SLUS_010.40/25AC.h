@@ -24,7 +24,7 @@ int vs_audio_playbackPlaySoundEffect(u_long, int, int, int);
 __UINTPTR_TYPE__ vs_audio_playbackPlaySoundEffectBlob(void*, int, int, int);
 void vs_audio_playbackStopSoundEffects(__UINTPTR_TYPE__, int);
 __UINTPTR_TYPE__ vs_audio_playbackSoundEffectIdForTag(int);
-int func_800123C8(vs_main_sfxContext*);
+int vs_audio_isBuiltInSfx(vs_main_sfxContext*);
 void vs_sound_setMonoSound(int);
 void vs_audio_controlSetMusicBranchThreshold(void*);
 void vs_audio_controlFadeSoundEffectVolume(__UINTPTR_TYPE__, int, int, int);

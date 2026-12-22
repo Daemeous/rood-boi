@@ -237,8 +237,8 @@ static vs_battle_charInitData vs_actors_ashleyInitialLoadout = {
 
 #pragma vsstring(end)
 
-extern int D_800F1874;
-extern int D_800F18F4;
+extern int vs_boot_gameplayResetWordOne;
+extern int vs_boot_gameplayResetWordTwo;
 extern int vs_field_isFieldRenderingEnabled;
 extern int vs_field_isInteractionPaused;
 extern int vs_battle_execMode;
@@ -302,9 +302,7 @@ static void _loadSystemDat(void)
     vs_main_freeHeapR(buf);
 }
 
-static void func_800F9AB0(void) { }
-
-static int func_800F9AB8(void) { return vs_battle_getEmptyObjectDataSlot(); }
+static int vs_content_findFreeActorAssetRequest(void) { return vs_battle_getEmptyObjectDataSlot(); }
 
 void vs_battle_setHudBattleMode(int);
 
@@ -470,9 +468,6 @@ static void _registerAshleyEquipment(void)
     if (vs_state_ashleySnapshot.stats.isPending != 0) {
         vs_actors_restoreAshleyRuntimeState();
     }
-
-    func_800F9AB0();
-
 }
 
 static void _initTransitionState(void)
@@ -529,7 +524,7 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_battle_screenTransitionWipeAngle = 0xC00;
     vs_field_isInteractionPaused = 0;
     _lootListHead = NULL;
-    D_800F1874 = 0;
+    vs_boot_gameplayResetWordOne = 0;
     vs_battle_execMode = 0;
     vs_gametime_tickspeed = 2;
     vs_main_projectionDistance = 0x200;
@@ -572,7 +567,7 @@ int vs_boot_stepAshleyEquipment(void)
         _registerAshleyEquipment();
         _ashleyRegistered = 1;
     }
-    if (func_800F9AB8() != 0) {
+    if (vs_content_findFreeActorAssetRequest() != 0) {
         vs_battle_processObjectDataQueue();
         return 0;
     }
@@ -580,7 +575,7 @@ int vs_boot_stepAshleyEquipment(void)
     vs_battle_actionState = vs_main_allocHeapR(0x2C10);
     vs_main_bzero(vs_battle_actionState, 0x2C10);
     vs_field_isFieldRenderingEnabled = 1;
-    D_800F18F4 = 0;
+    vs_boot_gameplayResetWordTwo = 0;
     vs_render_configureFieldDisplay(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
     return 1;
 }

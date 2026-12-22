@@ -226,7 +226,7 @@ static int _applyLoadedSaveFile(int apply)
 
 static void _packageGameSaveData(int targetFile)
 {
-    static const u_short D_8006886C[] = { 0x7582, 0x6082, 0x6682, 0x7182, 0x6082, 0x6D82,
+    static const u_short vs_save_memoryCardSaveTitleTemplate[] = { 0x7582, 0x6082, 0x6682, 0x7182, 0x6082, 0x6D82,
         0x7382, 0x4081, 0x7282, 0x7382, 0x6E82, 0x7182, 0x7882, 0x4081, 0x6582, 0x6882,
         0x6B82, 0x6482, 0x4081, 0x5082, 0x4081, 0x4081, 0x4081, 0x4F82, 0x4F82, 0x4681,
         0x4F82, 0x4F82, 0x4681, 0x4F82, 0x4F82, 0x4081 };
@@ -259,7 +259,7 @@ static void _packageGameSaveData(int targetFile)
     vs_main_settings.currentGameSaveCount = 0;
     pc_game_save_capture_live(save, 0x30, 0);
 
-    _rMemcpy(save->cardArt.titleGlyphs, D_8006886C, sizeof save->cardArt.titleGlyphs);
+    _rMemcpy(save->cardArt.titleGlyphs, vs_save_memoryCardSaveTitleTemplate, sizeof save->cardArt.titleGlyphs);
     u_short* tail = save->cardArt.titleGlyphs + 16;
     tail[3] += (targetFile % 10) << 8;
     if (vs_main_gametime.t.h == 100) {

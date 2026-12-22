@@ -5,7 +5,7 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 
 /// orig: vs_field_tryOpenChest (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Opens a key or sigil room section when its item is held, sends its bounds to vs_actors_playActorActionPose and calls func_8008D5FC on the section when it is done.
+/// Opens a key or sigil room section when its item is held, sends its bounds to vs_actors_playActorActionPose and calls vs_field_operateRoomLock on the section when it is done.
 pub fn vs_field_tryOpenChest(arg0: ?*v._mpdRoomSectionA, arg1: c_int) callconv(.c) void {
     _ = arg1;
     const section = arg0.?;
@@ -38,7 +38,7 @@ pub fn vs_field_tryOpenChest(arg0: ?*v._mpdRoomSectionA, arg1: c_int) callconv(.
 
     if (var_s1 != 0) {
         c.vs_actors_playActorActionPose(0, &sp10, 2);
-        c.func_8008D5FC(psx.cptr(c._mpdRoomSectionA, section));
+        c.vs_field_operateRoomLock(psx.cptr(c._mpdRoomSectionA, section));
         return;
     }
     c.vs_actors_playActorActionPose(0, &sp10, 3);

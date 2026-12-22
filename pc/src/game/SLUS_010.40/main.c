@@ -7995,7 +7995,6 @@ static float peekRoomLevel __attribute__((section(".data.rood_host")));
 static u_short peekRoomClut[14][256] __attribute__((section(".data.rood_host")));
 extern float pc_option_peek_level(void) __attribute__((weak));
 #endif
-extern int D_8005DBF4[5][6];
 extern int vs_main_saveGameClearData;
 extern int _inGame;
 extern u_short _clutBuffer[14][256];
@@ -10065,7 +10064,7 @@ void vs_main_playSfx(int arg0, long id, int arg2, int arg3)
     switch (arg0) {
     case 0x7E:
     case 0xFE:
-        if (func_800123C8((void*)(id & 0xFFFF)) != 0) {
+        if (vs_audio_isBuiltInSfx((void*)(id & 0xFFFF)) != 0) {
             vs_audio_playBuiltInSfxChannel(id & 0xFFFF, vs_audio_nextSfxChannelGroup7E, arg2, arg3);
             vs_audio_nextSfxChannelGroup7E *= 2;
             if (!(vs_audio_nextSfxChannelGroup7E & 0x7E)) {
@@ -10078,7 +10077,7 @@ void vs_main_playSfx(int arg0, long id, int arg2, int arg3)
 
     case 0x100:
     case 0x200:
-        if (func_800123C8((void*)(id & 0xFFFF)) != 0) {
+        if (vs_audio_isBuiltInSfx((void*)(id & 0xFFFF)) != 0) {
             vs_audio_playBuiltInSfxChannel(id & 0xFFFF, vs_audio_nextSfxChannelGroup200, arg2, arg3);
         } else {
             vs_audio_playBuiltInSfxChannel(id & 0xFFFF, 0, arg2, arg3);
@@ -10098,7 +10097,7 @@ void vs_main_playSfx(int arg0, long id, int arg2, int arg3)
 #endif
         var_s0_2 = vs_main_soundData.sfxData[vs_main_soundData.currentSfxId - 1];
         var_s0_2 += *((int*)var_s0_2 + id + 1);
-        if (func_800123C8(var_s0_2) != 0) {
+        if (vs_audio_isBuiltInSfx(var_s0_2) != 0) {
             vs_audio_playSfxProgramChannel(var_s0_2, vs_audio_nextSfxChannelGroupFF000, arg2, arg3);
             vs_audio_nextSfxChannelGroupFF000 *= 2;
             if (!(vs_audio_nextSfxChannelGroupFF000 & arg0)) {
@@ -10112,7 +10111,7 @@ void vs_main_playSfx(int arg0, long id, int arg2, int arg3)
     case 0xF00000:
         var_s0_2 = vs_main_soundData.sfxData[2];
         var_s0_2 += *((int*)var_s0_2 + id + 1);
-        if (func_800123C8(var_s0_2) != 0) {
+        if (vs_audio_isBuiltInSfx(var_s0_2) != 0) {
             vs_audio_playSfxProgramChannel(var_s0_2, vs_audio_nextSfxChannelGroupF00000, arg2, arg3);
             vs_audio_nextSfxChannelGroupF00000 *= 2;
             if (!(vs_audio_nextSfxChannelGroupF00000 & arg0)) {

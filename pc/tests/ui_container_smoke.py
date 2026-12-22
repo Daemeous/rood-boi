@@ -308,7 +308,7 @@ class Session:
         return all(row["state"] <= 1 for row in rows)
 
     def a_ready(self):
-        """The original takes input (A): MENUD's top menu at its state 3, func_80107490's list (2, 6: the
+        """The original takes input (A): MENUD's top menu at its state 3, vs_menu_containerUpdateItemList's list (2, 6: the
         row list at its input row 17, or the empty line), action / sort / Yes-No menus (9, 12, 15, 11) at
         theirs, the amount picker (11) and MENU7 once nothing slides."""
         mi = lambda name: f"{MAINMENU}:{name}"
@@ -329,7 +329,7 @@ class Session:
                     return (rd("vs_menu_containerCategoryEmpty") != 0 and self.items_ready()) or rows_in()
                 if st == 6:
                     return rows_in()
-                if st == 15:  # func_801072B0's Yes / No (its state 1; 2 waits for the menu after the answer)
+                if st == 15:  # vs_menu_containerUpdateTransferConfirmation's Yes / No (its state 1; 2 waits for the menu after the answer)
                     return rd("vs_menu_containerTransferConfirmationStep") == 1 and acts_in()
                 if st in (9, 12):
                     return acts_in()
@@ -579,10 +579,10 @@ def main():
 
 
 def waiver(check):
-    """transferPreview is MENUD's scratch: every read of it follows a fresh func_801031A0 (which rewrites it) in
+    """transferPreview is MENUD's scratch: every read of it follows a fresh vs_items_previewTransferredMisc (which rewrites it) in
     the same function of 234.c, and MENU7 never reads it: checked on the source, so its timing-dependent
     refreshes (the right panel's slide) need not match. Functions are split at every definition (a
-    multi-line parameter list too); only func_801031A0 may keep a pointer to it."""
+    multi-line parameter list too); only vs_items_previewTransferredMisc may keep a pointer to it."""
     src = (ROOT / "pc/src/game/MENU/MENUD.PRG/234.c").read_text()
     starts = list(re.finditer(r"^[A-Za-z_][\w \t*]*?\b(\w+)\(([^;{}]*?)\)\s*\n\{", src, re.M))
     bodies = [(m.group(1), src[m.end():starts[i + 1].start() if i + 1 < len(starts) else len(src)])
@@ -591,17 +591,17 @@ def waiver(check):
     uses = [(n, b) for n, b in bodies if "transferPreview" in b]
     bad = []
     for n, b in uses:
-        if n == "func_801031A0":
+        if n == "vs_items_previewTransferredMisc":
             continue
         for m in re.finditer(r"transferPreview", b):
-            refill = b.rfind("func_801031A0()", 0, m.start())
+            refill = b.rfind("vs_items_previewTransferredMisc()", 0, m.start())
             alias = re.search(r"=\s*&[^;]*$", b[b.rfind(";", 0, m.start()) + 1:m.start()])
             # the refill earlier in this function's body, no return between it and the read
             if refill < 0 or "return" in b[refill:m.start()] or alias:
                 bad.append(n)
     menu7 = "transferPreview" not in (ROOT / "pc/src/game/MENU/MENU7.PRG/260.c").read_text()
     check(len(bodies) == defs and not bad and menu7 and len(uses) >= 1,
-          f"waiver: transferPreview read only after func_801031A0 refills it in the same function "
+          f"waiver: transferPreview read only after vs_items_previewTransferredMisc refills it in the same function "
           f"({[n for n, _ in uses]}, {len(bodies)}/{defs} functions, bad {bad}), never by MENU7")
 
 
@@ -1055,7 +1055,7 @@ def p9(mode, out, fx, made, check, shots, results):
             after = {k: s.g.data(STORAGE_AT, n, offset=o) for k, (o, n) in STORAGE.items()}
             check(c["side"] == 0 and c["refusals"] == 1 and c["moves"] == 2 and c["refusal"],
                   f"{name}: set 9: the equipped weapon refused, with the reason ({c['refusals']}, {c['refusal']!r})")
-            # choosing the bag's direction clears the staging (func_80107490's init: stagedTransfer still holds the records the last
+            # choosing the bag's direction clears the staging (vs_menu_containerUpdateItemList's init: stagedTransfer still holds the records the last
             # commit emptied, their index bytes); nothing else is written
             moved_keys = [k for k in keep if keep[k] != after[k] and k != "stagedTransfer"]
             check(not moved_keys and after["stagedTransfer"] == bytes(len(after["stagedTransfer"])),

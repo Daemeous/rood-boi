@@ -44,20 +44,20 @@ enum {
 
 /* The MENUD port's modes (TRANSFER). */
 enum {
-    PC_UI_CTR_TOP,             /* func_801089BC: Remove / Store / End */
-    PC_UI_CTR_LIST,            /* func_80107490 state 2 (a list or its empty line) */
+    PC_UI_CTR_TOP,             /* vs_menu_containerUpdateTransferDirection: Remove / Store / End */
+    PC_UI_CTR_LIST,            /* vs_menu_containerUpdateItemList state 2 (a list or its empty line) */
     PC_UI_CTR_PICK2,           /* state 6: the second pick */
     PC_UI_CTR_ACTIONS,         /* state 9 */
     PC_UI_CTR_DISCARD_CONFIRM, /* _discardMenu's Yes / No */
     PC_UI_CTR_DISCARD_QTY,     /* _discardMenu's amount */
     PC_UI_CTR_SORT,            /* _displaySortMenu */
-    PC_UI_CTR_DETAIL,          /* func_80105008 */
-    PC_UI_CTR_COMMIT_CONFIRM,  /* func_801072B0 */
+    PC_UI_CTR_DETAIL,          /* vs_menu_containerUpdateItemDetails */
+    PC_UI_CTR_COMMIT_CONFIRM,  /* vs_menu_containerUpdateTransferConfirmation */
     PC_UI_CTR_SPLIT,           /* the split view (setting ui_container_split): the bag | the container, one action moves */
     PC_UI_CTR_MODES
 };
 
-/* A row's marks (func_80106C64's row types): EQUIPPED 0xCA00 (worn, or a part of
+/* A row's marks (vs_menu_containerBuildItemRows's row types): EQUIPPED 0xCA00 (worn, or a part of
  * a worn weapon / shield), ATTACHED 0xCC00 (a part of an assembly or set in a shield),
  * LOCKED (tab 7's parts, 0xCC01: not selectable). */
 enum { PC_CTR_ROW_EQUIPPED = 1, PC_CTR_ROW_ATTACHED = 2, PC_CTR_ROW_LOCKED = 4 };

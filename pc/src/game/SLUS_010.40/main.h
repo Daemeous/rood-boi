@@ -452,18 +452,17 @@ extern char vs_main_locationZoneMapIds[1024]; /* 512 locations x (zone, room) */
 extern char vs_field_zoneMusicIds[260];
 extern vs_state_SceneTimer vs_state_sceneTimer;
 extern void* vs_render_legacyOrderingTables[2]; /* one per display buffer */
-extern short D_8005DFD4;
+extern short vs_render_legacyViewportLeft;
 extern short vs_render_viewportWidth;
-extern short D_8005DFD8;
+extern short vs_render_legacyViewportTop;
 extern u_short vs_render_viewportHeight;
-extern u_int D_8005E040;
 extern void* vs_render_legacyPrimitiveBuffers[2]; /* one per display buffer */
 extern int vs_main_nearClip;
 extern int vs_main_projectionDistance;
 extern int vs_gametime_tickspeed;
-extern int D_8005E1C4;
-extern int D_8005E1D4;
-extern int D_8005E244;
+extern int vs_state_roomLoadResetWordOne;
+extern int vs_state_roomLoadResetWordTwo;
+extern int vs_state_roomLoadResetWordThree;
 extern union {
     u_int all;
     struct {

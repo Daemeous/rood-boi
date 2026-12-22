@@ -21,7 +21,7 @@ fn seqShared(file: [*c]const u8) c.pc_nm_seq_shared {
 /// orig: _loadSeq (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Loads the sequence data an object names into its actor slot, or into the shared slots, and resumes the effect loader when needed.
 pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
-    const state = v.g.D_800E8F2B().*;
+    const state = v.g.vs_content_legacySequenceParsePhase().*;
     if (state == 1) return finishEtm(object);
     const obj = object.?;
     // The data the object names: a file's address, or (below 17) the slot of an actor that has it.
@@ -134,14 +134,14 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
             if (v.g.vs_actors_actorRecords().*[@intCast(i)]) |other| c.vs_content_bindSharedActorSequence(@ptrCast(other), slot);
         }
         if (obj.actorId == 1) return 0;
-        v.g.D_800E8F2B().* = 1;
+        v.g.vs_content_legacySequenceParsePhase().* = 1;
         return finishEtm(object);
     }
 }
 
 fn finishEtm(object: ?*v.vs_battle_objectData) c_int {
     if (c._loadEtm(@ptrCast(object)) == -1) return -1;
-    v.g.D_800E8F2B().* = 0;
+    v.g.vs_content_legacySequenceParsePhase().* = 0;
     return 0;
 }
 

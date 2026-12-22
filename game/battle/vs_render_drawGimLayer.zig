@@ -23,7 +23,7 @@ pub fn vs_render_drawGimLayer(index: c_int) callconv(.c) void {
     } else {
         clut = (511 << 6) | (((clut +% index *% 16) >> 4) & 0x3F);
     }
-    v.g.D_800F51C8().* = 0;
+    v.g.vs_render_gimBlendSelect().* = 0;
     // ROOD_PC: PC_CLASSIC (classic_hook.h) around the draw: the image, its drawer, CLUT and slot.
     const scratch = v.g.vs_scratch();
     const ot: [*c]c_uint = if ((gim.scale & 0x4000) != 0)

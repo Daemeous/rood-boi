@@ -46,7 +46,6 @@ D_800F4538_t2	unk10	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h
 D_800F4538_t2	unk14	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
 D_800F4538_t2	unk18	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
 D_800F4538_t2	unk1C	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
-D_800F4538_t2	unk4	motionFrame	char	medium	VS-NativePort:T00240.007	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t2	unk5	reserved5	char	medium	VS-NativePort:T00240.008	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t2	unk6	reserved6	char	medium	VS-NativePort:T00240.009	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t2	unk7	reserved7	char	medium	VS-NativePort:T00240.010	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree

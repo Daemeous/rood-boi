@@ -378,13 +378,13 @@ extern int _fontBrightness;
 extern u_long vs_menu_textBoxOrderingTables[3 * 34]; /* the text boxes' three pages of 34 slots (vs_menu_updateTextBoxes): slots only, no packet is linked in them */
 extern char vs_battle_shortcutInvoked;
 extern char vs_menu_sceneNotificationTimer;
-extern char D_800F4E69;
+extern char vs_menu_sceneNotificationTimed;
 extern char vs_battle_lowerScreenUiState;
 extern _textBoxSelector_t textBoxSelector;
 extern int vs_menu_frameworkUnusedInterfaceFlag;
 extern short vs_effects_screenOverlayState[8];
 extern u_long* vs_menu_activeTextBoxOrderingTable;
-extern char D_800F51C8;
+extern char vs_render_gimBlendSelect;
 extern vs_main_CdQueueSlot* vs_effects_menuReloadSlot;
 extern u_int vs_effects_pendingTracks;
 extern int vs_effects_trackCount;

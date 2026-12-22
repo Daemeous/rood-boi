@@ -624,7 +624,7 @@ int pc_ctr_set_shield(int itemCategory, int index, vs_menu_containerData* contai
 
 /* ---- staging ---- */
 
-void pc_ctr_misc_sim(const pc_ctr* c) /* func_801031A0 259 */
+void pc_ctr_misc_sim(const pc_ctr* c) /* vs_items_previewTransferredMisc 259 */
 {
     int i;
     int var_a2;
@@ -639,7 +639,7 @@ void pc_ctr_misc_sim(const pc_ctr* c) /* func_801031A0 259 */
     }
 }
 
-int pc_ctr_misc_count(const pc_ctr* c) /* func_80103270 276 (vs_menu_containerTransferredMiscCount) */
+int pc_ctr_misc_count(const pc_ctr* c) /* vs_items_refreshMiscTransferCount 276 (vs_menu_containerTransferredMiscCount) */
 {
     pc_ctr_misc_sim(c);
     return (u_short)pc_ctr_count(itemCategoryMisc, &c->st->transferPreview);
@@ -668,7 +668,7 @@ int pc_ctr_shield_parts(const pc_ctr* c, int arg0) /* _getShieldsubItemCount 197
     return count;
 }
 
-int pc_ctr_over(const pc_ctr* c, int arg0, int arg1) /* func_801066DC 1989 */
+int pc_ctr_over(const pc_ctr* c, int arg0, int arg1) /* vs_menu_containerWouldExceedCapacity 1989 */
 {
     int temp_s0 = pc_ctr_count(arg0, &c->dst->data);
     int temp_s1 = arg1 + (temp_s0 + pc_ctr_count(arg0, &c->st->stagedTransfer));
@@ -679,7 +679,7 @@ int pc_ctr_over(const pc_ctr* c, int arg0, int arg1) /* func_801066DC 1989 */
     return c->bag_caps[arg0] < temp_s1;
 }
 
-int pc_ctr_fits(const pc_ctr* c, int arg0, int arg1) /* func_80106784 2001 */
+int pc_ctr_fits(const pc_ctr* c, int arg0, int arg1) /* vs_menu_containerTransferCapacityError 2001 */
 {
     int i;
 
@@ -721,7 +721,7 @@ int pc_ctr_fits(const pc_ctr* c, int arg0, int arg1) /* func_80106784 2001 */
     return 0;
 }
 
-void pc_ctr_unstage(const pc_ctr* c, int arg0) /* func_801068BC 2043 */
+void pc_ctr_unstage(const pc_ctr* c, int arg0) /* vs_menu_containerUndoPendingTransfer 2043 */
 {
     int temp_s0_2;
     int temp_s2;
@@ -734,13 +734,13 @@ void pc_ctr_unstage(const pc_ctr* c, int arg0) /* func_801068BC 2043 */
     pc_ctr_init_object(temp_s2, temp_s0_2, &c->st->stagedTransfer);
 }
 
-void pc_ctr_stage(const pc_ctr* c, int arg0, int arg1) /* func_80106948 2057 */
+void pc_ctr_stage(const pc_ctr* c, int arg0, int arg1) /* vs_menu_containerStageItemTransfer 2057 */
 {
     pc_ctr_copy_item(arg0 | 0x10, &c->st->stagedTransfer, arg1, &c->src->data);
     pc_ctr_init_object(arg0, arg1, &c->src->data);
 }
 
-int pc_ctr_transfer_find(const pc_ctr* c, int arg0, int arg1) /* func_801069B0 2072 */
+int pc_ctr_transfer_find(const pc_ctr* c, int arg0, int arg1) /* vs_menu_containerFindPendingTransfer 2072 */
 {
     int i;
 
@@ -752,7 +752,7 @@ int pc_ctr_transfer_find(const pc_ctr* c, int arg0, int arg1) /* func_801069B0 2
     return 0;
 }
 
-void pc_ctr_transfer_add(const pc_ctr* c, int arg0, int arg1) /* func_80106A04 2083 */
+void pc_ctr_transfer_add(const pc_ctr* c, int arg0, int arg1) /* vs_menu_containerAppendPendingTransfer 2083 */
 {
     int i;
     /* (u_short*)vs_menu_inventoryStorage + 0x61D8: itemsToTransfer (offset 0xC3B0, the probe checks it) */
@@ -766,7 +766,7 @@ void pc_ctr_transfer_add(const pc_ctr* c, int arg0, int arg1) /* func_80106A04 2
     }
 }
 
-void pc_ctr_transfer_clean(const pc_ctr* c) /* func_80106A50 2091 */
+void pc_ctr_transfer_clean(const pc_ctr* c) /* vs_menu_containerRebuildPendingTransfers 2091 */
 {
     int j;
     int var_a1;
@@ -830,7 +830,7 @@ int pc_ctr_transfer_count(const pc_ctr* c)
     return i;
 }
 
-void pc_ctr_commit(const pc_ctr* c) /* func_80107490 state 15, YES (3010-3026) */
+void pc_ctr_commit(const pc_ctr* c) /* vs_menu_containerUpdateItemList state 15, YES (3010-3026) */
 {
     int temp_s2;
     int temp_s3;
@@ -847,17 +847,17 @@ void pc_ctr_commit(const pc_ctr* c) /* func_80107490 state 15, YES (3010-3026) *
 
 /* ---- the split view's move (pc/docs/Modern_Menus.md "Container": one action, the original's single transfer) ---- */
 
-int pc_ctr_enter(const pc_ctr* c) /* func_80107490(arg0 != 0) (2429) and its state 1: the data they write */
+int pc_ctr_enter(const pc_ctr* c) /* vs_menu_containerUpdateItemList(arg0 != 0) (2429) and its state 1: the data they write */
 {
     int i;
     zero(&c->st->stagedTransfer, sizeof c->st->stagedTransfer); /* vs_battle_rMemzero */
     zero(c->st->itemsToTransfer, sizeof c->st->itemsToTransfer);
-    i = pc_ctr_misc_count(c); /* the right panel's slide-in: func_80103270 */
+    i = pc_ctr_misc_count(c); /* the right panel's slide-in: vs_items_refreshMiscTransferCount */
     pc_ctr_rebuild(c);
     return i;
 }
 
-void pc_ctr_rebuild(const pc_ctr* c) /* func_80107490 state 1: the data it writes */
+void pc_ctr_rebuild(const pc_ctr* c) /* vs_menu_containerUpdateItemList state 1: the data it writes */
 {
     int i;
     for (i = 0; i < 7; ++i)
@@ -1319,7 +1319,7 @@ void pc_ctr_discard(const pc_ctr* c, int itemCategory, int selectedItem, int typ
     pc_ctr_init_object(itemCategory, selectedItem, &c->src->data);
 }
 
-/* ---- the rows (func_80106C64 2148) ---- */
+/* ---- the rows (vs_menu_containerBuildItemRows 2148) ---- */
 
 int pc_ctr_rows(const pc_ctr* c, int itemCategory, int* category, int* slot, int* flags, int max)
 {

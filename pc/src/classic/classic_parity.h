@@ -64,7 +64,7 @@ enum {
     PC_CLASSIC_STAT_PAGE = 34, /* the class / affinity / type table (C48.c _renderStatPage) */
     PC_CLASSIC_OK_MARK = 35, /* the pulsing OK beside a menu's last choice (MENUC _drawOk, MENUD's top menu) */
     PC_CLASSIC_STORAGE_BUTTONS = 36, /* Storage's button strip (MENUD vs_menuD_exec) */
-    PC_CLASSIC_STORAGE_COUNTS = 37, /* Storage's category counts (MENUD func_80106464's callers) */
+    PC_CLASSIC_STORAGE_COUNTS = 37, /* Storage's category counts (MENUD vs_menu_containerDrawCapacityCount's callers) */
     PC_CLASSIC_LOOT_CAPACITIES = 38, /* Loot's capacities strip (MENUB _displayInventoryCapacities) */
     PC_CLASSIC_DISCARD_COUNT = 39, /* a misc item's discard amount (items1.h _discardMenu, MENUD's copy) */
     PC_CLASSIC_RENAME_GRID = 40, /* the rename grid (MENU8 _renderRenameMenu) */

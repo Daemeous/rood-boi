@@ -69,7 +69,7 @@ next to the PS1 one, or most of it is native), **native**.
 
 | ID | Tie | Player feels | Status | Size to replace | Depends on |
 |---|---|---|---|---|---|
-| T1 | The game's loop blocks in `VSync`; the host's field work runs inside it | A slow plugin or RPC request that needs the game's state delays the game's next step (the window system, the RPC's sockets and requests that need no game state, and the interactive fog no longer do); no logic faster than the original | partly: the game on its own thread with its own clock (the field's pace and the paused wait, `game_clock.c`, W6), the window's event pump on the main thread (W1), the RPC's socket work (W2) and its requests that need no game state (W3) on its own thread, the fog's steps on a worker (W5), renderer on its own thread (`render_thread 2`), sound on the audio thread with a device; the RPC requests that need the game's state, plugins and the rest of the field work still inside `VSync` | very large | T23 |
+| T1 | The game's loop blocks in `VSync`; the host's field work runs inside it | Up to a field of plugin work a field costs the game nothing (plugins tick on their own thread); a longer tick makes the game wait and is named for it; an RPC request that reads or changes the game's state runs at the field step, between fields, as it must; no logic faster than the original | native: the game on its own thread with its own clock (W6), the window's pump on the main thread (W1), the RPC's sockets and its requests that need no game state on the RPC thread (W2, W3), plugins' ticks on the plugin thread against a view published at the field step (W4), the fog on a worker (W5), the renderer and sound on theirs. What stays at the field step does so on purpose: the cut itself (save states, the RPC's `cut` requests, applying plugins' writes) | done | none |
 | T2 | Logic runs at 30 or 20 per second; the host draws the in-betweens | 3D, fades, the battle HUD (gauges, words, status and ability icons, emotes, the targeting's rows, leader and marker), dialogue, the Items status view's windows (category icons, STATUS button, stat page, equipment stats, DP / PP gauges), Status's basic stats, status icons and limb labels, Storage's buttons and counts, Loot's capacities, Rename's grid, commands, character box and name box, the Map's controls and compass, and the file menu's sliding panels (drawn at once, no ordering table; coming in and going out) smooth at the display's rate as native records; Status's limb leaders, the HUD gauges while a menu is open, Ashley's model in the menus and the puzzle timer still step at 30 or ride the replay | partly (slices 1, 2, 4, 5 done; 3 partly; 6 not started) | large | T1, T8 |
 | T3 | Wall-clock time read as PS1 "scanlines" | Done 2026-11-08 | native | done | none |
 | T4 | GPU packets and ordering tables | Draw order follows the game's slots | native (`gpu_packet_writes`, `ordering_table`, `lift_bridge` 0) | done | none |
@@ -88,10 +88,10 @@ next to the PS1 one, or most of it is native), **native**.
 | T17 | Save states, rewind and tools depend on the memory layout | Save states valid for one build only | partly: regions by name, most states resume without the saved stack | large | T12 |
 | T18 | Sound: chip registers and a software SPU | The original's instruments and reverb | partly (native sample banks, WAV instrument overrides; deferred to the end) | large | none |
 | T19 | CD-XA audio | Nothing directly (optional WAV replacements) | mostly native: no drive; the original sector clock kept | small | none |
-| T20 | The controller as a pad read once per field | Analog walking; menus and targeting digital | partly: native pad snapshot, host sticks | small | T1 for latency |
+| T20 | The controller as a pad read once per field | Analog walking; menus and targeting digital; the camera stick turns the picture 1 vsync after it moves | partly: native pad snapshot, host sticks; T1 no longer stands in the way of latency (the game's own pad-to-picture latency is not measured) | small | none |
 | T21 | Movies | The original video quality | mostly native: host decoder and presenter; the original clock kept | small | none |
 | T22 | Memory-card saves | Saves are JSON files with a room picture; no card step | native (cards only for import and export) | done | none |
-| T23 | Threading | As T1 | partly: game thread (its waits all on the game's clock), window thread (the main thread), RPC, fog, renderer and audio threads | part of T1 | T1 |
+| T23 | Threading | As T1 | native: game thread (its waits all on the game's clock and its hand-offs), window thread (the main thread), RPC, plugin, fog, renderer and audio threads | done (with T1) | none |
 | T24 | Effects, weather and the sky built as screen-space draw items | Effects and weather move with a free camera and between game frames; the sky dome turns with the game's view only | mostly native: the sky dome's view and each plugin's own particles and fades left | small | T4, T8 |
 
 ## T1. The game's loop blocks in `VSync`; the host runs inside it
@@ -107,7 +107,10 @@ reading, auth, writing replies) runs on an RPC thread (`pc/src/rpc_transport.c`)
 (`pc/src/dev_rpc.c`; RPC `methods` lists it) marks each method `cut` or `host`: a `cut` request (138 of 140: anything that
 reads or changes the game's state, the renderer's or settings the game reads) is queued to the field's RPC step and handled
 there; a `host` request (`methods`, `symbols`) is answered on the RPC thread. The interactive fog's steps start at the
-field step and run on a worker (`rood-fog`) while the game runs its next field (`pc/src/fog_sim.cpp`).
+field step and run on a worker (`rood-fog`) while the game runs its next field (`pc/src/fog_sim.cpp`). Plugins' ticks
+(their `tick` handlers and game-time timers) run on the plugin thread (`rood-plugin`, `pc/src/lua/lua_pipeline.cpp`)
+while the game runs its next field, against a view of the game published at the field step; their writes are queued and
+applied at the next field step, and anything else a tick asks of the game runs on the game thread there.
 
 The game's time is a clock of its own (`pc/src/game_clock.c`), and it is the only place the game's thread waits: each
 field's pace to its 59.94 Hz deadline and, while the game is held (paused by the RPC, the window without the focus, a
@@ -120,18 +123,20 @@ its own thread), with a sound device neither does the sound driver, and the wind
 window thread (a compositor round trip or a dragged title bar no longer holds the game) and the RPC's sockets on the
 RPC thread (a tool that stops reading its replies no longer stops the game, nor does a slow request that needs no game
 state), and the fog's simulation on its worker (its picture follows the characters a field later), so a heavy frame of
-lighting or fog no longer delays the game; a slow plugin or RPC request that needs the game's state still does. Nothing
-can make the game's logic run faster than the original's rate.
+lighting or fog no longer delays the game. A plugin's tick runs beside the game's next field: up to a field of it costs
+the game nothing; a longer one makes the game wait at the next field step (the pipeline is fixed, so where its writes
+land never depends on its speed), and the plugin is named for it (RPC `lua plugins` `tick`, the console's plugin list,
+a log warning). An RPC request that reads or changes the game's state still runs at the field step, between two fields,
+which is where such a request belongs. Nothing can make the game's logic run faster than the original's rate.
 
-**Status.** Partly native. `render_thread` 2 (async, `pc/src/render_thread.c`) is the default since 2026-11-29; 1
-runs lockstep, 0 puts the renderer back on the game's thread. The game still calls `VSync` once a field, and that is
-where the host's remaining field work runs.
+**Status.** Native (2026-12-21). `render_thread` 2 (async, `pc/src/render_thread.c`) is the default since 2026-11-29; 1
+runs lockstep, 0 puts the renderer back on the game's thread. The game still calls `VSync` once a field: that is the cut,
+and what runs there (save states, the RPC's `cut` requests, applying plugins' writes and publishing their view, handing
+work to the other threads) is the work that has to happen between two fields.
 
-**To replace.** Large. Left: plugins on a thread of their own against a view of the game published at the field step,
-their writes applied at the next (W4; the same view lets the RPC's getters leave the boundary). Plan:
-`plans/2026-12-20-t1-host-off-the-game-thread.md` (W1 the window thread, W2 the RPC transport, W3 the RPC requests that
-need no cut, W5 the fog and W6 the clock done; W4 plugins next); the renderer's: `plans/2026-11-12-t1-renderer-thread.md`
-(done).
+**To replace.** Done. Plan: `plans/2026-12-20-t1-host-off-the-game-thread.md` (W1 to W6 all done 2026-12-21); the
+renderer's: `plans/2026-11-12-t1-renderer-thread.md` (done). Possible later: the RPC's getters served from a view like the
+plugins' (section 8 of the plan), so they could leave the field step too.
 
 **Depends on.** T23 (it is the same work).
 
@@ -480,17 +485,19 @@ sticks: analog walking (`analog_move`, on by default: the stick's angle is Ashle
 two paces; `pc/src/analog_move.c`), the camera stick and the map stick. The snapshot's `analog` stays 0 on purpose (owner,
 2026-12-06): the game's own analog paths are unused.
 
-**Player feels.** Analog walking; menus and targeting digital; input read once per field and acted on at the game's frame
-(latency **unconfirmed**, not measured). The input recorder does not record the left stick.
+**Player feels.** Analog walking; menus and targeting digital; input read once per field and acted on at the game's frame.
+The camera stick (host) turns the picture 1 vsync after it moves (measured 2026-12-21, the first-person view); the game's
+own pad-to-picture latency is not measured. The input recorder keeps the left stick and the Travel binding (2026-12-21).
 
 **Evidence.** `pc/src/pad_input.h`, `boot_window.c`, `boot_gamepad.c`, `analog_move.c`, `camera_stick.c`,
 `input_record.c`; `main.c` (`vs_main_processPadState`).
 
 **Status.** Partly native.
 
-**To replace.** Small for analog targeting and menus if wanted; lower latency needs T1.
+**To replace.** Small for analog targeting and menus if wanted. T1 is done, so nothing of the host's stands between the pad
+and the game's field any more; what is left of latency is the game's own frame (measure it first).
 
-**Depends on.** T1 for latency.
+**Depends on.** Nothing.
 
 ## T21. Movies
 
@@ -520,23 +527,25 @@ migration inputs, converted once; File > Memory cards (or the `card` RPC) import
 
 ## T23. Threading
 
-**What it is.** On the game's thread, in turn: the game, the host's field work (RPC requests that need the game's state,
-plugins, the window events' handlers, the movie and XA ticks, posting the frame), and, without a sound device, the sound;
+**What it is.** On the game's thread, in turn: the game, the host's field work at the cut (RPC requests that need the
+game's state, applying plugins' writes and publishing their view, the window events' handlers, the movie and XA ticks,
+posting the frame), and, without a sound device, the sound;
 its waits are the game's clock's (`game_clock.c`: the field's pace, the held wait) and hand-offs to other threads (the
 renderer's queue, the fog's worker). Its own threads: the window thread (the process's main thread: the window system's
 event pump and SDL's window calls, `host_thread.c`), the RPC thread (its sockets, and the requests that need no game
-state: `rpc_transport.c`, `dev_rpc.c`'s `rpc_methods`), the fog's worker (`fog_sim.cpp`, from one field step to the
+state: `rpc_transport.c`, `dev_rpc.c`'s `rpc_methods`), the plugin thread (plugins' ticks: `lua/lua_pipeline.cpp`), the fog's worker (`fog_sim.cpp`, from one field step to the
 next), the renderer (`render_thread 2`, default), the audio device's thread (the sound driver's tick, register sync and
 SPU render), shader compiles and some tool workers. The GPU runs two frames in flight on Vulkan.
 
-**Player feels.** As T1: a slow host step on the game thread costs a game frame; rendering, sound and the fog do not.
+**Player feels.** As T1: rendering, sound, the fog and plugins' ticks up to a field long no longer cost a game frame.
 
 **Evidence.** `pc/src/host_thread.c`, `pc/src/game_clock.c`, `pc/src/rpc_transport.c`, `pc/src/fog_sim.cpp`,
-`pc/src/render_thread.c`, `pc/src/audio_output.c`, `pc/src/boot_runtime.c` (the `pc_field_*` steps).
+`pc/src/render_thread.c`, `pc/src/audio_output.c`, `pc/src/lua/lua_pipeline.cpp`, `pc/src/boot_runtime.c` (the
+`pc_field_*` steps).
 
-**Status.** Partly native.
+**Status.** Native (with T1, 2026-12-21).
 
-**To replace.** Part of T1 (plugins: W4).
+**To replace.** Done.
 
 **Depends on.** T1.
 
@@ -564,9 +573,9 @@ particles and fades (plan step 4). Plan: `plans/2026-12-05-t24-effects.md`.
 ## Dependency picture
 
 ```
- Done or nearly:  T3 T4 T7 T11 T13 T14 T22   (T6, T9, T10, T19, T21, T24 mostly)
+ Done or nearly:  T1 T3 T4 T7 T11 T13 T14 T22 T23   (T6, T9, T10, T19, T21, T24 mostly)
 
- T1 loop and clock ──> T23 threads ──> T2 true frame rate, T20 latency
+ T1 loop and clock, T23 threads (done) ──> T2 true frame rate
  T2 display-rate UI <── T8 classic 2D <── T5 texture addressing
  T9 queue timing ──> T10 explicit module init
  T17 save states ──> T12 heap and fixed addresses
@@ -578,9 +587,9 @@ What this says in plain order:
 
 1. **Memory is no longer the blocker.** Guest pointers, PS1 addresses, the scratchpad and the RAM block are gone. What
    holds T12 in place is save states (T17) and an owner decision on heap capacity.
-2. **The loop (T1, T23) is the big remaining step.** The renderer, sound, the window's pump, the RPC's sockets and the
-   fog left the game's thread, and the game has its own clock; what is left is plugins (W4), the RPC requests that need
-   the game's state, and the game's own `VSync`.
+2. **The loop (T1, T23) is done.** The renderer, sound, the window's pump, the RPC's sockets, the fog and plugins' ticks
+   left the game's thread, and the game has its own clock; the game's own `VSync` is the cut, where the work that has to
+   happen between two fields stays.
 3. **The display-rate UI (T2) goes screen by screen** through T8's pieces; slice 4 is in progress.
 4. **Loading (T9, T10) is down to timing**, kept as the original's on purpose.
 5. **Sound (T16, T18, T19) is last by choice.**
@@ -588,7 +597,6 @@ What this says in plain order:
 ### Which ties the player would notice if removed
 
 - **Smoothness (T2, T8):** the menus' windows, icons and markers moving at the display's rate.
-- **Frame pacing under load (T1, T23):** a slow plugin or RPC step no longer costing a game frame.
 - **Textures (T5):** textures and palettes as assets, free of the 256-colour pages.
 - **Loading (T9):** loads already finish as fast as their work; dropping the queue's two-field latency would move game
   events a frame or two sooner.
@@ -606,5 +614,5 @@ What this says in plain order:
 
 - Input latency (T20) and whether anything culled to the game's own screen pops at the edge of a very wide view (T6):
   not measured.
-- Whether a plugin or RPC step is ever slow enough to cost a game frame in normal play (T1).
+- Whether an RPC request that needs the game's state is ever slow enough to cost a game frame in normal play (T1).
 - The import count (910) and the empty `imports.ld` are from the last build on 2026-12-12, not rebuilt for this refresh.

@@ -9,7 +9,7 @@
 
 void vs_effects_setScreenEdgeGlow(int arg0) { vs_effects_screenEffectOverlay->vignetteEnabled = arg0; }
 
-static int func_800F9DF8(int arg0, int arg1)
+static int vs_effects_screenDistortionEllipsePoint(int arg0, int arg1)
 {
     int var_s1;
 
@@ -23,13 +23,13 @@ static int func_800F9DF8(int arg0, int arg1)
 }
 
 /* The border's ring: four semi-transparent triangles from the corner `arg0` to the points arg1 + 1 and arg1 round the edge. */
-static void func_800F9EBC(int arg0, int arg1, void** arg3)
+static void vs_effects_screenDistortionAppendVignetteCorner(int arg0, int arg1, void** arg3)
 {
     int var_s2;
 
     for (var_s2 = arg1; var_s2 < arg1 + 4; ++var_s2) {
         const int rgb[3] = { 0xFFFFFF, 0xA0A0A0, 0xA0A0A0 };
-        const int xy[3] = { arg0, func_800F9DF8(var_s2 + 1, 0x80), func_800F9DF8(var_s2, 0x80) };
+        const int xy[3] = { arg0, vs_effects_screenDistortionEllipsePoint(var_s2 + 1, 0x80), vs_effects_screenDistortionEllipsePoint(var_s2, 0x80) };
 
         vs_battle_shadedItem((unsigned*)arg3, 3, 1, rgb, xy);
     }
@@ -41,16 +41,16 @@ void vs_effects_drawScreenEdgeGlow(void)
     void** temp_s4;
 
     temp_s4 = vs_scratch_menu()->overlayOrderingTable;
-    func_800F9EBC(0xE00140, 6, temp_s4);
-    func_800F9EBC(0xE00000, 0x16, temp_s4);
-    func_800F9EBC(0, 0x26, temp_s4);
-    func_800F9EBC(0x140, 0x36, temp_s4);
+    vs_effects_screenDistortionAppendVignetteCorner(0xE00140, 6, temp_s4);
+    vs_effects_screenDistortionAppendVignetteCorner(0xE00000, 0x16, temp_s4);
+    vs_effects_screenDistortionAppendVignetteCorner(0, 0x26, temp_s4);
+    vs_effects_screenDistortionAppendVignetteCorner(0x140, 0x36, temp_s4);
 
     for (i = 0; i < 0x40; ++i) {
         /* the glow's quad, drawn in the additive mode: the mode is made after it (drawn first) */
         const int rgb[4] = { 0xA0A0A0, 0xA0A0A0, 0, 0 };
-        const int xy[4] = { func_800F9DF8(i + 1, 0x80), func_800F9DF8(i, 0x80), func_800F9DF8(i + 1, 0x60),
-            func_800F9DF8(i, 0x60) };
+        const int xy[4] = { vs_effects_screenDistortionEllipsePoint(i + 1, 0x80), vs_effects_screenDistortionEllipsePoint(i, 0x80), vs_effects_screenDistortionEllipsePoint(i + 1, 0x60),
+            vs_effects_screenDistortionEllipsePoint(i, 0x60) };
 
         vs_battle_shadedItem((unsigned*)temp_s4, 4, 1, rgb, xy);
         vs_battle_modeItem((unsigned*)temp_s4, 0x220);

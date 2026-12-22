@@ -94,7 +94,7 @@ static void _drawUIControls(void);
 /**
  * Unclear special rendering.
  */
-static void func_80107630(int x, int y, int arg2);
+static void vs_menu_mapDrawDoorStateMarker(int x, int y, int arg2);
 
 /**
  * Prepends a line to the ot at the top of the scratch memory.
@@ -124,7 +124,7 @@ static void _addMapLabel(int x, int y, int type, int doorId);
 static void renderMapLabels(void);
 
 /**
- * Some sort of flag retrieval, related to func_80107630.
+ * Some sort of flag retrieval, related to vs_menu_mapDrawDoorStateMarker.
  */
 static int vs_menu_mapShouldDrawDoorStateMarker(int arg0, int arg1, int arg2);
 
@@ -1536,7 +1536,7 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         if ((var_s3[3] != 0) && (vs_menu_mapShouldDrawDoorStateMarker(var_s3[3], arg2, arg3) != 0)
             && (roomIndex == _currentRoomIndex)) {
 
-            func_80107630(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 0xE, var_s3[3]);
+            vs_menu_mapDrawDoorStateMarker(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 0xE, var_s3[3]);
 
             sp3C = 1;
         }
@@ -2283,7 +2283,7 @@ static void _renderIcon(int id, int x, int y)
         (icon->x + icon->w) | ((icon->y + 8) << 8));
 }
 
-static void func_80107630(int x, int y, int id)
+static void vs_menu_mapDrawDoorStateMarker(int x, int y, int id)
 {
     RECT* rect0;
     RECT* rect1;

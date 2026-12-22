@@ -104,11 +104,11 @@ int pc_ctr_transfer_find(const pc_ctr* c, int category, int slot);
 void pc_ctr_transfer_add(const pc_ctr* c, int category, int slot);
 void pc_ctr_transfer_clean(const pc_ctr* c);
 int pc_ctr_transfer_count(const pc_ctr* c);
-/* func_80107490 state 15 YES (3010-3026): every staged entry into the
+/* vs_menu_containerUpdateItemList state 15 YES (3010-3026): every staged entry into the
  * destination, then the destination defragmented */
 void pc_ctr_commit(const pc_ctr* c);
 /* The split view (one action, no staging left behind). pc_ctr_enter: what choosing c->mode's direction at the top
- * menu writes (func_80107490's init, 2429: the staging cleared, the panel's misc count (returned), then its state 1's
+ * menu writes (vs_menu_containerUpdateItemList's init, 2429: the staging cleared, the panel's misc count (returned), then its state 1's
  * defragment and transfer-list clean); pc_ctr_rebuild: state 1's alone. pc_ctr_move_one: the original's single transfer,
  * from the top menu: enter, row `row` (1-based, display order) of `category` picked twice, its first action (Remove /
  * Store) taken, state 1, Cross (the commit asked), Yes. 1 moved; 0 the action is greyed (why: the action menu, its
@@ -121,7 +121,7 @@ int pc_ctr_move_one(const pc_ctr* c, int category, int row, pc_ctr_actions* why)
  * `category`): two misc stacks of one item merge, anything else swaps */
 void pc_ctr_merge_or_swap(const pc_ctr* c, int category, int row_a, int row_b);
 
-/* func_80107490 state 8 (2693): the action menu of row `row` (1-based) of
+/* vs_menu_containerUpdateItemList state 8 (2693): the action menu of row `row` (1-based) of
  * tab `tab` (0..6). Entries in order: kind (PC_CTR_ACT_*), enabled, reason
  * (a MENUD menuText offset when menu_text, else an ITEMHELP index; -1 none). */
 enum { PC_CTR_ACT_TRANSFER = 1, PC_CTR_ACT_SEARCH, PC_CTR_ACT_DISCARD, PC_CTR_ACT_DISCARD_ALL, PC_CTR_ACT_SORT };
@@ -142,7 +142,7 @@ void pc_ctr_sort(const pc_ctr* c, int category, int stat);
  * `amount` taken from the stack (cleared when it is the whole stack). */
 void pc_ctr_discard(const pc_ctr* c, int category, int slot, int type, int amount);
 
-/* func_80106C64 (2148): the rows of tab `tab` (0..6 the source's category,
+/* vs_menu_containerBuildItemRows (2148): the rows of tab `tab` (0..6 the source's category,
  * 7 the transfer list): per row the category, slot and its flags
  * (PC_CTR_ROW_*). Returns the row count. */
 /* (PC_CTR_ROW_* in container_frame.h) */

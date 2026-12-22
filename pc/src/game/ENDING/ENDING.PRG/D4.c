@@ -1435,8 +1435,8 @@ static void vs_ending_creditsInitializeDisplay(int arg0, int arg1, int arg2, int
 
     vs_main_setFrames(arg0, arg1, 1, arg3, arg4, arg5);
 
-    D_8005DFD4 = 0;
-    D_8005DFD8 = 0;
+    vs_render_legacyViewportLeft = 0;
+    vs_render_legacyViewportTop = 0;
     vs_render_viewportWidth = arg0;
     vs_render_viewportHeight = temp_s1;
 

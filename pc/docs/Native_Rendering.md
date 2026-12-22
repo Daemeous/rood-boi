@@ -367,7 +367,7 @@ opaque texels draw unlit (G-buffer normal alpha 0) with their depth, semi-transp
 mode. Additive polygons of a drawn effects list become PTGI emitters (`render_list_translucent_triangles`,
 sprites with their world-space corners). Frame interpolation replays the items with the interpolated camera.
 
-- **Drop shadows** (`func_800B4B14`, `actor_shadow.c` calls `pc_shadow_native`): the disc (18 vertices in the XZ
+- **Drop shadows** (`vs_render_drawActorGroundShadow`, `actor_shadow.c` calls `pc_shadow_native`): the disc (18 vertices in the XZ
   plane) and its 24 faces are one mesh per light value (the rings' colours: light, light / 2, black; POLY_G3,
   B-F), cached; the instance's world transform is camera^-1 x the matrix the game built (camera x terrain slope
   x actor yaw x size), with the actor's transform from the frame before for interpolation. The triangles the

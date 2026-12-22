@@ -80,7 +80,7 @@ pub fn loadMpdRoomSection(room: c_int, data: ?*anyopaque) callconv(.c) c_int {
     c.vs_effects_allocateWeatherParticles();
     c.vs_field_initializeRoomBackgroundColors();
     c.vs_field_uploadRoomPalettes();
-    psx.Global(u8, "D_800F1BBC").ptr().* = 0;
+    psx.Global(u8, "vs_field_reservedResetByte").ptr().* = 0;
     if (psx.get(rooms.sectionE) != null) {
         c.vs_main_wait();
     }

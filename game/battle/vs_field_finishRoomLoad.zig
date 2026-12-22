@@ -40,7 +40,7 @@ pub fn vs_field_finishRoomLoad(_: c_int) callconv(.c) void {
 
     if (a0 != zone.currentSceneId) {
         zone.currentSceneId = a0;
-        c.func_80088CAC();
+        c.vs_field_beginSceneActorTransition();
     }
 
     if (v.g.vs_state_sceneTimer().resetScope == 0) {
@@ -125,9 +125,9 @@ pub fn finishAfterSpawns() void {
     v.g.vs_actors_ashleyMoveInput()[0] = 1;
     v.g.vs_effects_effectBusyFlags().* = 0;
     _ = c.vs_actors_setOtherActorLogicEnabled(1);
-    v.g.D_8005E1D4().* = 0;
-    v.g.D_8005E244().* = 0;
-    v.g.D_8005E1C4().* = 0;
+    v.g.vs_state_roomLoadResetWordTwo().* = 0;
+    v.g.vs_state_roomLoadResetWordThree().* = 0;
+    v.g.vs_state_roomLoadResetWordOne().* = 0;
     v.g.vs_main_buttonRepeat().* = 0;
     v.g.vs_main_buttonsReleased().* = 0;
     v.g.vs_main_buttonsPressed().all = 0;
@@ -163,7 +163,7 @@ pub fn finishAfterSpawns() void {
         cam.values.pitch = -128;
     }
 
-    v.g.D_800F1908().* = 0;
+    v.g.vs_field_roomResetWord().* = 0;
 
     _ = c.vs_actors_actorPlacement(0, &sp40);
 

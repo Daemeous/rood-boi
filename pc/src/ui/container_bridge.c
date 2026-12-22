@@ -21,9 +21,9 @@
  *    not run: the shell draws its own.
  *
  *      begin     234.c state 0 (3159): storedContainer into container.data,
- *                _copyInventoryToContainer; the top menu (func_801089BC(1))
- *      TOP       func_801089BC state 3 (3074)
- *      LIST ...  func_80107490 (2396): mode init (2429), the rebuild (state
+ *                _copyInventoryToContainer; the top menu (vs_menu_containerUpdateTransferDirection(1))
+ *      TOP       vs_menu_containerUpdateTransferDirection state 3 (3074)
+ *      LIST ...  vs_menu_containerUpdateItemList (2396): mode init (2429), the rebuild (state
  *                1), input (2, 3), the second pick (6), detail (7, 1241),
  *                actions (8, 9), search (10), discard (11, 1686), sort (12,
  *                1607), the commit (13, 14, 15, 2335)
@@ -160,7 +160,7 @@ static struct {
     int built;         /* vs_menu_containerItemListFirstEntry: the list's first build (its cursor memory per the option) */
     int empty;         /* vs_menu_containerCategoryEmpty */
     int picked;        /* vs_menu_containerItemListSelectedRow: the row picked (1-based) */
-    int switching;     /* func_80107490 state 3: a tab changed, the rebuild waits for the buttons */
+    int switching;     /* vs_menu_containerUpdateItemList state 3: a tab changed, the rebuild waits for the buttons */
     int misc_after;    /* vs_menu_containerTransferredMiscCount */
     row_list list;
     action_list act;
@@ -290,7 +290,7 @@ static pc_ctr ctx(void)
     zero(&c, sizeof c);
     c.st = st;
     c.src = vs_menuD_containerData;
-    c.dst = S.dir ? &st->container : &st->gadgetBag; /* vs_menu_containerOtherStorage (func_80107490's init) */
+    c.dst = S.dir ? &st->container : &st->gadgetBag; /* vs_menu_containerOtherStorage (vs_menu_containerUpdateItemList's init) */
     c.mode = S.dir;
     c.bag_caps = vs_mainMenu_inventoryItemCapacities;
     c.bag_indices = vs_mainMenu_inventoryIndices;
@@ -600,7 +600,7 @@ static void mirror_pointers(void) /* 234.c:3149 (each tick, before the state's w
     vs_mainMenu_gems = vs_menuD_containerData->data.gems;
 }
 
-static void top_enter(void) /* func_801089BC(1) */
+static void top_enter(void) /* vs_menu_containerUpdateTransferDirection(1) */
 {
     if (S.first_top != 0) {
         S.first_top = 0;
@@ -632,7 +632,7 @@ static void hand_back(int code) /* 234.c state 6 (3218) */
     handed = 1;
 }
 
-/* func_80107490 state 1: the rebuild (state 0's initInformationBox is the shell's) */
+/* vs_menu_containerUpdateItemList state 1: the rebuild (state 0's initInformationBox is the shell's) */
 static void fill_rows(void);
 static void split_list(void);
 static void rebuild(void)
@@ -661,7 +661,7 @@ static void rebuild(void)
     S.dirty = 1;
 }
 
-static void mode_init(int arg0) /* func_80107490(arg0 != 0) (2429) */
+static void mode_init(int arg0) /* vs_menu_containerUpdateItemList(arg0 != 0) (2429) */
 {
     vs_menu_inventoryStorage_t* st = vs_menu_inventoryStorage;
     pc_ctr c;
@@ -675,13 +675,13 @@ static void mode_init(int arg0) /* func_80107490(arg0 != 0) (2429) */
         vs_menuD_containerData = &st->gadgetBag;
     else
         vs_menuD_containerData = &st->container;
-    /* the right panel slides in (vs_menu_containerControlsPanelMode 1, vs_menu_containerControlsPanelSlideStep 0): func_80103270 */
+    /* the right panel slides in (vs_menu_containerControlsPanelMode 1, vs_menu_containerControlsPanelSlideStep 0): vs_items_refreshMiscTransferCount */
     c = ctx();
     S.misc_after = pc_ctr_misc_count(&c);
     rebuild();
 }
 
-/* the commit's Yes / No (func_801072B0(1)) */
+/* the commit's Yes / No (vs_menu_containerUpdateTransferConfirmation(1)) */
 static void commit_open(void)
 {
     S.act.enabled[0] = S.act.enabled[1] = 1;
@@ -808,7 +808,7 @@ static void sort_open(int arg0) /* _displaySortMenu(arg0 != 0) */
     S.dirty = 1;
 }
 
-static void detail_open(int tab, int index) /* func_80105008(tab | (storeCursor + 1) << 4) */
+static void detail_open(int tab, int index) /* vs_menu_containerUpdateItemDetails(tab | (storeCursor + 1) << 4) */
 {
     S.detail_cat = tab;
     S.detail_sel = index;
@@ -854,7 +854,7 @@ static void tabs(const pad* in, int in_list)
     }
 }
 
-/* func_80107490's return for the exec (0 stay, 1 back to the top, -1 back (Cross), -2 out) */
+/* vs_menu_containerUpdateItemList's return for the exec (0 stay, 1 back to the top, -1 back (Cross), -2 out) */
 static int list_step(const pad* in)
 {
     int tab = tab_now(), r;
@@ -1095,7 +1095,7 @@ static int detail_step(const pad* in) /* the navigation's handleInput (_pollItem
 {
     int prev, count, sel;
     if (in->pressed & (PADRup | PADRdown)) {
-        LEAVE_SFX(); /* func_80104170 */
+        LEAVE_SFX(); /* vs_menu_containerExitDetailsView */
         if (in->pressed & PADRup)
             return -2;
         rebuild(); /* state 7 -> 1 */
@@ -1116,14 +1116,14 @@ static int detail_step(const pad* in) /* the navigation's handleInput (_pollItem
     }
     if (sel != S.detail_sel) {
         S.detail_sel = sel;
-        pc_mainMenu_setCursorMemory(S.detail_cat + 0x51, 0, sel); /* func_80104114 */
-        CHANGE_SFX(); /* func_80104078 */
+        pc_mainMenu_setCursorMemory(S.detail_cat + 0x51, 0, sel); /* vs_menu_containerSelectDetailsItem */
+        CHANGE_SFX(); /* vs_menu_containerShowSelectedItemRow */
         S.dirty = 1;
     }
     return 0;
 }
 
-static int commit_step(const pad* in) /* func_801072B0 state 1 and func_80107490 state 15 */
+static int commit_step(const pad* in) /* vs_menu_containerUpdateTransferConfirmation state 1 and vs_menu_containerUpdateItemList state 15 */
 {
     int r = act_input(in), v;
     if (r == -1)
@@ -1285,7 +1285,7 @@ static void row_text(pc_ui_ctr_row* e, vs_menu_containerData* d, int c, int inde
         copy_text(e->help, sizeof e->help, e->sub);
 }
 
-/* the rows of the current tab (func_80106C64's) into the model, with their texts */
+/* the rows of the current tab (vs_menu_containerBuildItemRows's) into the model, with their texts */
 static void fill_rows(void)
 {
     static int category[PC_UI_CTR_ROWS], slot[PC_UI_CTR_ROWS], flags[PC_UI_CTR_ROWS];
@@ -1312,7 +1312,7 @@ static void fill_rows(void)
  *
  * The bag on the left, the container on the right, one category at a time (L1 / R1). The focused side is the original's
  * direction whose list it is (the bag's rows are Store's, the container's Remove's: vs_menuD_containerData points at it,
- * as func_80107490's init points it). Circle on a row is the original's single transfer from the top menu, whole
+ * as vs_menu_containerUpdateItemList's init points it). Circle on a row is the original's single transfer from the top menu, whole
  * (pc_ctr_move_one: the direction chosen, the row picked twice, Remove / Store, the commit's Yes): every write the
  * original makes, in its order, and nothing left staged; a greyed transfer is refused with its reason. Square opens
  * the row's menu (the original's actions: the transfer, Search, Discard, Sort) on the entered direction; Cross is End
@@ -1343,7 +1343,7 @@ static void split_store_cursor(void)
         S.cur[S.side][tab_now()] = S.list.sel + S.list.page;
 }
 
-static void split_point(int side) /* the focused side's direction: the pointer func_80107490's init sets */
+static void split_point(int side) /* the focused side's direction: the pointer vs_menu_containerUpdateItemList's init sets */
 {
     vs_menu_inventoryStorage_t* st = vs_menu_inventoryStorage;
     S.side = side;
@@ -1708,7 +1708,7 @@ static void fill(void)
     m->side = S.side;
     m->dir = S.mode == PC_UI_CTR_TOP && !S.list.id ? -1 : S.dir;
     m->top = vs_menu_frameworkMenuMemory.directionSelection;
-    if (!m->top_label[0][0]) { /* the top menu's texts (func_801089BC's) */
+    if (!m->top_label[0][0]) { /* the top menu's texts (vs_menu_containerUpdateTransferDirection's) */
         for (i = 0; i < 2; ++i) {
             menud(m->top_label[i], sizeof m->top_label[i], i * 2 + 12);
             menud(m->top_desc[i], sizeof m->top_desc[i], i * 2 + 13);

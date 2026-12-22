@@ -1527,7 +1527,7 @@ int pc_ui_menuf_debug_open(int submenu, int boss)
  * Ashley faces it, opens it (vs_field_openChestContents: vs_menu_frameworkOpenLootEntryMenu on its loot, the
  * menu), and vs_field_updateChestContentsSelection ticks the menu and, when it closes, sets the
  * chest's flag when something was taken (vs_menu_frameworkActionSelection.selectionKind) or closes the lid
- * (func_8008D5FC). Only in the field with Ashley free to act and the chest
+ * (vs_field_operateRoomLock). Only in the field with Ashley free to act and the chest
  * not opened before. */
 void vs_field_beginChestInteraction(_mpdRoomSectionA* arg0, int arg1); /* BATTLE 146C.c */
 static _mpdRoomSection13* room_chest(int index, int* count)

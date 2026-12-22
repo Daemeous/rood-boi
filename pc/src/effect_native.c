@@ -10,9 +10,9 @@
  * hardware path then skips; if no marker can draw (no room list earlier in
  * that ordering table, the switch turned off) the packets draw as before.
  *
- * - Drop shadows (actor_shadow.c, func_800B4B14): three rings of untextured
+ * - Drop shadows (actor_shadow.c, vs_render_drawActorGroundShadow): three rings of untextured
  *   Gouraud triangles under each actor, subtractive (B-F). The ring is a
- *   fixed disc (D_800E9A68: 18 vertices in the XZ plane, D_800E9AD4: 24
+ *   fixed disc (vs_render_shadowDiscVertices: 18 vertices in the XZ plane, vs_render_shadowDiscFaces: 24
  *   faces); the game transforms it by camera x terrain slope x actor yaw x
  *   size. Native: one mesh per light value (the rings' colours: light,
  *   light / 2 and black), an instance whose world transform is camera^-1 x
@@ -58,9 +58,9 @@ static int compare_desc(const void* a, const void* b)
 
 /* ---- drop shadows ---- */
 
-/* The disc (D_800E9A68) and its faces (D_800E9AD4), passed by actor_shadow.c
+/* The disc (vs_render_shadowDiscVertices) and its faces (vs_render_shadowDiscFaces), passed by actor_shadow.c
  * (battle data: absent from the plain build). */
-static const unsigned *D_800E9A68, *D_800E9AD4;
+static const unsigned *vs_render_shadowDiscVertices, *vs_render_shadowDiscFaces;
 #define SHADOW_FACES 24
 static render_mesh shadow_meshes[256]; /* by light */
 static unsigned shadow_data_hash;
@@ -69,12 +69,12 @@ static unsigned shadow_hash(void)
 {
     unsigned h = 2166136261u;
     for (int i = 0; i < 18; i++)
-        h = (h ^ D_800E9A68[i]) * 16777619u;
+        h = (h ^ vs_render_shadowDiscVertices[i]) * 16777619u;
     for (int i = 0; i < SHADOW_FACES; i++)
-        h = (h ^ D_800E9AD4[i]) * 16777619u;
+        h = (h ^ vs_render_shadowDiscFaces[i]) * 16777619u;
     return h;
 }
-/* The disc with the rings' colours for `light` (func_800B4B14: the inner
+/* The disc with the rings' colours for `light` (vs_render_drawActorGroundShadow: the inner
  * ring light at the centre and light / 2 at its edge, the middle ring
  * light / 2 to black, the outer ring black at its first vertex and light / 2
  * at the others). Untextured, subtractive. */
@@ -98,9 +98,9 @@ static render_mesh shadow_mesh(int light)
         int first = i < 8 ? light : i < 16 ? light >> 1 : 0;
         int others = i < 8 ? light >> 1 : i < 16 ? 0 : light >> 1;
         for (int k = 0; k < 3; k++) {
-            unsigned offset = (D_800E9AD4[i] >> (k * 8)) & 255;
+            unsigned offset = (vs_render_shadowDiscFaces[i] >> (k * 8)) & 255;
             unsigned v = offset < 72 && !(offset & 3) ? offset >> 2 : 0;
-            unsigned word = D_800E9A68[v];
+            unsigned word = vs_render_shadowDiscVertices[v];
             p->position[k][0] = (float)(short)(word & 0xffff);
             p->position[k][1] = 0;
             p->position[k][2] = (float)(short)(word >> 16);
@@ -133,8 +133,8 @@ unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, con
     const unsigned* disc_faces, const photo_bone_pose pose[2])
 {
     unsigned* end = start;
-    D_800E9A68 = disc;
-    D_800E9AD4 = disc_faces;
+    vs_render_shadowDiscVertices = disc;
+    vs_render_shadowDiscFaces = disc_faces;
     uint32_t list = 0;
     if (pc_hw_active && light >= 0 && light < 256) {
         render_camera camera;

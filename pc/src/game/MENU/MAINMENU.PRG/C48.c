@@ -1183,7 +1183,7 @@ void vs_mainMenu_populateBaseStats(int actorId)
 
         vs_mainMenu_setStrIntAgi(temp_t0->totalStrength, temp_t0->totalIntelligence,
             temp_t0->totalAgility, temp_t0->isAnalyzed | (actorId == 0));
-        vs_battle_rMemzero(&D_80102490, 8);
+        vs_battle_rMemzero(&vs_menu_equipmentComparisonBaseline, 8);
     }
 }
 

@@ -17,7 +17,7 @@ pub fn vs_render_drawGimFramebufferFade(gim: ?*v.gim_t, arg1: c_int, prims: [*c]
         return;
     }
 
-    v.g.D_800F51C8().* = 1;
+    v.g.vs_render_gimBlendSelect().* = 1;
 
     c.vs_render_drawGimTiles(@ptrCast(gim), arg1, prims);
 

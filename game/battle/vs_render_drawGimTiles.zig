@@ -50,7 +50,7 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
         const g = ((color >> 2) & 0xF8) * alpha;
         const b = ((color >> 7) & 0xF8) * alpha;
         background = (r >> 7) | ((g >> 7) << 8) | ((b >> 7) << 16);
-        semi = (v.g.D_800F51C8().* & 1) != 0; // (the colour word's command byte was 0x60 + 2 * it: a tile, semi-transparent when it is 1)
+        semi = (v.g.vs_render_gimBlendSelect().* & 1) != 0; // (the colour word's command byte was 0x60 + 2 * it: a tile, semi-transparent when it is 1)
         i = row_y[0];
         if (i > 0) {
             sprite_item.tileFlat(ot, semi, background, 0, 320 | (i << 16));
@@ -68,8 +68,8 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
             sprite_item.tileFlat(ot, semi, background, i & 0xFFFF, (320 - i) | 0xF00000);
         }
     }
-    const quad_color: c_int = alpha | (alpha << 8) | (alpha << 16); // (the packet's command byte, 0x2C + 2 * D_800F51C8, is the item's flags)
-    alpha |= @as(c_int, v.g.D_800F51C8().*) << 8;
+    const quad_color: c_int = alpha | (alpha << 8) | (alpha << 16); // (the packet's command byte, 0x2C + 2 * vs_render_gimBlendSelect, is the item's flags)
+    alpha |= @as(c_int, v.g.vs_render_gimBlendSelect().*) << 8;
     if (replaced) { // (added before the tiles: the ordering table draws the last added first, so the words come over what the tiles draw)
         const Words = *const fn (?*v.gim_t, c_int, c_int, c_int, c_int, c_int, c_int, [*c]c_uint, ?*const i16, ?*const i16) callconv(.c) void;
         if (psx.weak(Words, "pc_gim_text_words")) |words| words(image, columns, rows, scale, origin_x, origin_y, alpha, ot, null, null);
@@ -189,10 +189,10 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
                     const page_word: c_uint = @bitCast(u_right | vv | (tpage << 16));
                     const corners = [4]c_int{ x0 | (top << 16), right | (top << 16), x0 | packed_bottom, right | packed_bottom };
                     const texels = [4]c_int{ u | vv, u_right | vv, u | (vv + 0xF00), u_right | (vv + 0xF00) };
-                    const item = sprite_item.ft4(ot, false, (v.g.D_800F51C8().* & 1) != 0, @intCast(page_word >> 16), @intCast(clut_word >> 16), quad_color, &corners, &texels);
+                    const item = sprite_item.ft4(ot, false, (v.g.vs_render_gimBlendSelect().* & 1) != 0, @intCast(page_word >> 16), @intCast(clut_word >> 16), quad_color, &corners, &texels);
                     sprite_item.before(item, tpage_word & 0x3FFF);
                 }
-            } else if (color != 0 and (color != 0x8000 or v.g.D_800F51C8().* == 0)) {
+            } else if (color != 0 and (color != 0x8000 or v.g.vs_render_gimBlendSelect().* == 0)) {
                 sprite_item.tileFlat(ot, semi, background, (left & 0xFFFF) | (top << 16), (right -% left) | ((bottom -% top) << 16));
             }
         }
