@@ -475,9 +475,9 @@ glabel vs_field_traceActorAndTerrainCollision
     addiu   $sp, $sp, 0x40
 endlabel vs_field_traceActorAndTerrainCollision
 
-glabel func_800E6EAC
+glabel vs_battle_aiInitializeActorAiExtensionHook
     jr      $ra
-endlabel func_800E6EAC
+endlabel vs_battle_aiInitializeActorAiExtensionHook
 
 glabel vs_battle_aiReleaseActorAiContactOccupancy
     lui     $t0, %hi(vs_battle_actors)
@@ -492,19 +492,19 @@ glabel vs_battle_aiReleaseActorAiContactOccupancy
     sltiu   $v0, $t0, 0x1
     sltiu   $v1, $t1, 0x1
     and     $v0, $v0, $v1
-    bnez    $v0, func_800E6EAC
+    bnez    $v0, vs_battle_aiInitializeActorAiExtensionHook
     addiu   $v1, $zero, 0x1
     lbu     $v0, 0x9($t0)
     lw      $a1, 0x58($t1)
     sllv    $v1, $v1, $v0
     lw      $a2, 0x170($t1)
     andi    $v1, $v1, 0x4800
-    beqz    $v1, func_800E6EAC
+    beqz    $v1, vs_battle_aiInitializeActorAiExtensionHook
     andi    $a2, $a2, 0xFF00
     lbu     $a1, 0xC($a1)
-    beqz    $a2, func_800E6EAC
+    beqz    $a2, vs_battle_aiInitializeActorAiExtensionHook
     andi    $a1, $a1, 0xF
-    bnez    $a1, func_800E6EAC
+    bnez    $a1, vs_battle_aiInitializeActorAiExtensionHook
     srl     $a0, $a2, 8
     bgez    $zero, vs_battle_aiClearAiContactOccupancy
 endlabel vs_battle_aiReleaseActorAiContactOccupancy

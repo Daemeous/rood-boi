@@ -7,7 +7,7 @@ const c = @import("c_146C");
 pub fn vs_field_pauseFieldForInteractionDialog() callconv(.c) void {
     var i: c_int = 1;
     while (i < 16) : (i +%= 1) {
-        c.func_8009E5C4(i);
+        c.vs_actors_restoreActorIdlePose(i);
     }
 
     _ = c.vs_field_setMinimapVisible(0);

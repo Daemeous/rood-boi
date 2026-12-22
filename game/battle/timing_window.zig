@@ -152,13 +152,13 @@ pub fn timingWindow() callconv(.c) void {
             return;
         }
         if (state().battleAbilityInputAttempted != 0 or state().chainAbilitySlot == 0) {
-            c.func_8009E5C4(@as(c_int, slot.primaryTarget.target.targetActor));
+            c.vs_actors_restoreActorIdlePose(@as(c_int, slot.primaryTarget.target.targetActor));
         }
         // the first hit's target is not bounded by the C
         if (slot.targets[0].kind == 0 and
             psx.get(psx.at(v.g.vs_battle_actors(), slot.targets[0].target.targetActor).*.?.stats).?.currentHP == 0)
         {
-            c.func_8009E5C4(@as(c_int, slot.primaryTarget.target.targetActor));
+            c.vs_actors_restoreActorIdlePose(@as(c_int, slot.primaryTarget.target.targetActor));
         }
     }
     if (v.g.vs_effects_effectBusyFlags().* & 3 == 0) {

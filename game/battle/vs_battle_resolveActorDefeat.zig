@@ -22,7 +22,7 @@ pub fn vs_battle_resolveActorDefeat(arg0: c_int, arg1: c_int, arg2: c_int) callc
                 _ = c._removeActorAtIndex(psx.conv(c_uint, arg1), 1);
             }
         } else {
-            c.func_8009E5C4(arg1);
+            c.vs_actors_restoreActorIdlePose(arg1);
         }
     }
     return ret;

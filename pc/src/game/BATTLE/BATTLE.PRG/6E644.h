@@ -78,7 +78,7 @@ int vs_battle_aiCreateActorAiState(struct vs_battle_actor*, int);
 short vs_battle_aiPackActorAiPersistenceFlags(int);
 void vs_battle_aiReleaseIdleActorReservation(int);
 void vs_battle_aiMarkAiTileDynamicObstacle(int, int);
-void func_800E6EAC(void);
+void vs_battle_aiInitializeActorAiExtensionHook(void);
 void vs_battle_aiFreeRoomAiState(void);
 void vs_battle_aiFreeActorAiState(vs_battle_actor*);
 void vs_battle_aiClearActorAiLinksAndPlan(int);

@@ -19,7 +19,7 @@ pub fn vs_field_beginChestInteraction(arg0: ?*v._mpdRoomSectionA, arg1: c_int) c
 
     var i: c_int = 0;
     while (i < 16) : (i +%= 1) {
-        c.func_8009E5C4(i);
+        c.vs_actors_restoreActorIdlePose(i);
     }
 
     const section = arg0.?;

@@ -59,7 +59,7 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
     var sfx1: c_int = undefined;
     switch (op) {
         14 => c.vs_effects_makeWeaponTrailRequest(id, s[1]),
-        15 => c.func_8006C4A4(id, s[1]),
+        15 => c.vs_effects_fadeWeaponTrails(id, s[1]),
         29 => {
             psx.setBits(actor, "isSwaying", 1);
             actor.textureAnimationFrames[0] = 0;
@@ -248,9 +248,9 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
         34 => _ = c.vs_actors_setTextureAnimation(id, 1, 0, 1),
         35 => _ = c.vs_actors_setTextureAnimation(id, 1, 0, 0),
         // Unprototyped in the unit: the C passes the script pointer.
-        40 => @as(*const fn ([*]u8) callconv(.c) void, @ptrCast(&c.func_800AE46C))(s),
+        40 => @as(*const fn ([*]u8) callconv(.c) void, @ptrCast(&c.vs_actors_animationEvent40Nop))(s),
         41 => {
-            @as(*const fn ([*]u8) callconv(.c) void, @ptrCast(&c.func_800AE474))(s);
+            @as(*const fn ([*]u8) callconv(.c) void, @ptrCast(&c.vs_actors_animationEvent41Nop))(s);
             script.* = s + 5;
         },
         10 => c.vs_audio_playActorModelSound(@ptrCast(&actor.instance), s[1]),

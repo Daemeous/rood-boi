@@ -6,7 +6,7 @@ const c = @import("c_146C");
 /// Allocates the transition once; unless one is already running (vs_battle_execMode 7) its start is the current camera,
 /// spherical camera, near clip, projection distance and far clip. Its end: near clip 4, projection 224, far clip
 /// 0x2000, actor 0's facing as yaw, pitch 0, the current distance, aimed at actor 0's position (0xB4 up). Then
-/// vs_battle_execMode 7, camera mode 0, and the battle start calls (vs_battle_setHudHidden, func_8009E5C4 for all 16 actors, ...).
+/// vs_battle_execMode 7, camera mode 0, and the battle start calls (vs_battle_setHudHidden, vs_actors_restoreActorIdlePose for all 16 actors, ...).
 pub fn initBattleCameraTransition() callconv(.c) void {
     var target: v.VECTOR = undefined;
     var actor: v.func_8006EBF8_t = undefined;
@@ -37,7 +37,7 @@ pub fn initBattleCameraTransition() callconv(.c) void {
     c.vs_battle_setHudHidden(1);
     var i: c_int = 0;
     while (i < 16) : (i += 1) { // i < 16: no overflow
-        c.func_8009E5C4(i);
+        c.vs_actors_restoreActorIdlePose(i);
     }
     _ = c.vs_field_setMinimapVisible(0);
     c.vs_field_setMovingPlatformsPaused(1);

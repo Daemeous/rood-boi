@@ -23,5 +23,5 @@ pub fn endBattleCameraTransition() callconv(.c) void {
     c.vs_field_setMovingPlatformsPaused(0);
     c.vs_battle_setActorMarkersHidden(0);
     _ = c.vs_actors_setActorTransitionMode(0);
-    c.func_8006F5CC();
+    c.vs_field_enterFieldExplorationMode();
 }

@@ -16,7 +16,7 @@ int vs_battle_script_0C_waitGimLoad(u_char*, short);
 int vs_event_scriptBeginSkippableCutscene(u_char*, short);
 int vs_event_scriptEndCutsceneAndJump(u_char*, short);
 int vs_event_scriptEndCutscene(u_char*, short);
-int func_800B66E4(u_char*, short);
+int vs_battle_script_43_44_nop(u_char*, short);
 int vs_battle_script_dismissTextBox(u_char*, short);
 int vs_event_scriptYieldFrame(u_char*, short);
 int vs_battle_script_loadGim(u_char*, short);

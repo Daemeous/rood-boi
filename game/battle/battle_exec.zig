@@ -322,7 +322,7 @@ fn prepareFrame() bool {
             },
 
             4 => {
-                if (c.func_800CEEBC() != 0) {
+                if (c.vs_effects_canStartTrack() != 0) {
                     _ = c.vs_effects_startEffectTrack(0);
                 }
                 if ((v.g.vs_effects_effectBusyFlags().* & 3) == 0) {
@@ -449,7 +449,7 @@ fn prepareFrame() bool {
             10 => {
                 c.vs_actors_setDirectMovement(0, 0, 0);
                 if (c.vs_actors_isActorActionAnimationBusy(0) == 0) {
-                    c.func_8007350C();
+                    c.vs_field_returnToFieldExploration();
                 }
             },
 
@@ -461,7 +461,7 @@ fn prepareFrame() bool {
 
             12 => {
                 if (c.vs_field_areGimmicksMoving() == 0) {
-                    c.func_8006F5CC();
+                    c.vs_field_enterFieldExplorationMode();
                 }
             },
 

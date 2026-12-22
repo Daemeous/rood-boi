@@ -15,7 +15,7 @@ pub fn vs_field_beginTrapInteraction(section: ?*v._mpdRoomSectionA, source: ?*v.
     v.g.vs_field_interactionFocus().actorQuery.location = source.?.*;
     v.g.vs_field_interactionFocus().actorQuery.actorIndex = arg2;
     for (0..16) |i| {
-        c.func_8009E5C4(@intCast(i));
+        c.vs_actors_restoreActorIdlePose(@intCast(i));
     }
     if (v.g.vs_main_settings().information != 0) {
         c.vs_battle_displaySceneMessage(0xB, @as(c_int, section.?.trigger.kind) +% 6, 1);

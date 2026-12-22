@@ -909,7 +909,13 @@ function	-	func_800E3C48	vs_battle_aiStepTowardObstacleHeadingNearTarget	high	ro
 function	-	func_800E3EAC	vs_battle_aiStepAroundObstacle	high	rood-boi
 function	-	func_800E3FF4	vs_battle_aiStepAlongObstacle	high	rood-boi
 function	-	func_800E40F0	vs_battle_aiStepTowardObstacleHeading	high	rood-boi
+function	BATTLE	func_80069DEC	vs_actors_clearSavedEnemyStatesForRoom	high	rood-boi
 function	BATTLE	func_8007BBB8	vs_battle_forgetZoneEnemies	high	rood-boi,rood-reverse:429a6a874, upstream spelling vs_battle_forgetZoneEnemies
+function	BATTLE	func_8007C404	vs_event_showFieldDisplay	high	rood-boi,rood-reverse:429a6a874
+function	BATTLE	func_8007C424	vs_event_hideFieldDisplay	high	rood-boi,rood-reverse:429a6a874
+function	BATTLE	func_8007CCAC	vs_battle_queryFreeObjectDataSlot	high	rood-boi
+function	BATTLE	func_80089CE4	vs_render_showDisplay	high	rood-boi
+function	BATTLE	func_80089D04	vs_render_hideDisplay	high	rood-boi
 function	BATTLE	func_800B71F4	vs_event_scriptWaitForGimLayerTweens	high	rood-boi
 function	BATTLE	func_800B91F0	vs_event_scriptPlayWeaponDrawSound	high	rood-boi
 function	BATTLE	func_800B9A40	vs_event_scriptBeginScreenFadeOut	high	rood-boi
@@ -918,6 +924,7 @@ function	BATTLE	func_800B9B18	vs_event_scriptApplyFieldVisibilityFlags	high	rood
 function	BATTLE	func_800B9BF8	vs_event_scriptWaitForScreenTransition	high	rood-boi
 function	BATTLE	func_800BB2B8	vs_event_scriptStartScreenEffect	high	rood-boi
 function	BATTLE	func_800BB41C	vs_event_scriptWaitForCameraTracks	high	rood-boi
+function	BATTLE,INITBTL	func_800B66E4	vs_battle_script_43_44_nop	high	rood-boi,rood-reverse:429a6a874
 function	BATTLE,INITBTL	func_800B7014	vs_event_scriptSetGimLayerTransform	high	rood-boi
 function	BATTLE,INITBTL	func_800B70E8	vs_event_scriptStartGimLayerTween	high	rood-boi
 function	BATTLE,INITBTL	func_800B71C4	vs_event_scriptReleaseGimImageSet	high	rood-boi
@@ -979,13 +986,16 @@ function	BATTLE.PRG	func_8006C350	vs_field_pauseFieldForObjectInteraction	medium
 function	BATTLE.PRG	func_8006C39C	vs_field_pauseFieldForMenu	high	F00053
 function	BATTLE.PRG	func_8006C40C	vs_field_resumeFieldAfterMenu	high	F00054
 function	BATTLE.PRG	func_8006C480	vs_effects_makeWeaponTrailRequest	medium	VS-NativePort:F00056
+function	BATTLE.PRG	func_8006C4A4	vs_effects_fadeWeaponTrails	medium	VS-NativePort:F00057,rood-reverse:429a6a874
 function	BATTLE.PRG	func_8006C4C4	vs_effects_queueActionHitEffect	medium	VS-NativePort:F00058
 function	BATTLE.PRG	func_8006C5AC	vs_battle_playWeaponHitSounds	high	F00059
 function	BATTLE.PRG	func_8006C84C	vs_effects_queueActionImpactEffects	medium	VS-NativePort:F00060
 function	BATTLE.PRG	func_8006CA20	vs_battle_applyActionSourceEffects	high	F00061
 function	BATTLE.PRG	func_8006CB04	vs_battle_applyActionTargetEffects	high	F00062
 function	BATTLE.PRG	func_8006CD60	vs_audio_playRandomActorImpactSound	medium	VS-NativePort:F00063
+function	BATTLE.PRG	func_8006CDB8	vs_effects_signalActorEffectAnimation	medium	VS-NativePort:F00064
 function	BATTLE.PRG	func_8006CDD8	vs_field_disableTrapAtPosition	high	F00065
+function	BATTLE.PRG	func_8006CE50	vs_field_freezeRoomGimmicksTemporarily	medium	VS-NativePort:F00066
 function	BATTLE.PRG	func_8006CE70	vs_field_applyUnlockEffectToRoomObject	high	F00067
 function	BATTLE.PRG	func_8006D028	vs_effects_tintActionActorRed	medium	VS-NativePort:F00068
 function	BATTLE.PRG	func_8006D064	vs_effects_restoreActionActorTint	medium	VS-NativePort:F00069
@@ -997,6 +1007,7 @@ function	BATTLE.PRG	func_8006EC7C	vs_field_updateFirstPersonCamera	high	F00081
 function	BATTLE.PRG	func_8006EF10	vs_field_storePreferredActionCameraDistance	high	F00082
 function	BATTLE.PRG	func_8006F450	vs_effects_spawnGroundPlaneImpactEffect	medium	VS-NativePort:F00085
 function	BATTLE.PRG	func_8006F4B0	vs_effects_spawnTrapTileEffect	medium	VS-NativePort:F00086
+function	BATTLE.PRG	func_8006F5CC	vs_field_enterFieldExplorationMode	medium	VS-NativePort:F00088
 function	BATTLE.PRG	func_8006F5FC	vs_battle_beginPostActionMovementWait	medium	VS-NativePort:F00089
 function	BATTLE.PRG	func_8006F630	vs_battle_populateActionTargetPreview	high	F00090
 function	BATTLE.PRG	func_8006F848	vs_effects_spawnAbilityLearnedEffect	medium	VS-NativePort:F00092
@@ -1027,6 +1038,7 @@ function	BATTLE.PRG	func_80072EC4	vs_battle_beginActorActionSelection	high	F0011
 function	BATTLE.PRG	func_800733F8	vs_effects_beginAshleyStandaloneEffect	medium	VS-NativePort:F00119
 function	BATTLE.PRG	func_80073484	vs_battle_restoreFieldAfterStandaloneEffect	high	rood-boi
 function	BATTLE.PRG	func_800734C0	vs_battle_beginAshleyWeaponToggle	high	F00121
+function	BATTLE.PRG	func_8007350C	vs_field_returnToFieldExploration	medium	VS-NativePort:F00122
 function	BATTLE.PRG	func_8007352C	vs_field_beginShortcutMenu	high	F00123
 function	BATTLE.PRG	func_80073554	vs_field_endShortcutMenu	high	F00124
 function	BATTLE.PRG	func_8007357C	vs_field_beginBattleActionMenu	high	F00125
@@ -1102,6 +1114,8 @@ function	BATTLE.PRG	func_8007980C	vs_battle_updateAbilityUnlockDelay	high	F00197
 function	BATTLE.PRG	func_8007983C	vs_battle_updateAbilityUnlockResults	high	F00198
 function	BATTLE.PRG	func_8007A824	vs_render_appendOverlayPrimitive	high	F00200
 function	BATTLE.PRG	func_8007ACB0	vs_render_buildCameraViewMatrix	high	F00211
+function	BATTLE.PRG	func_8007B0FC	vs_battle_noOpForClearCommandFlag	high	VS-NativePort:F00213
+function	BATTLE.PRG	func_8007B104	vs_battle_noOpForSetCommandFlag	high	VS-NativePort:F00214
 function	BATTLE.PRG	func_8007B10C	vs_render_transformRoomPalettes	high	F00215
 function	BATTLE.PRG	func_8007B1B8	vs_render_transformSceneColors	high	F00216
 function	BATTLE.PRG	func_8007B29C	vs_render_transformActorColors	high	F00217
@@ -1132,7 +1146,9 @@ function	BATTLE.PRG	func_8007BDD8	vs_field_setFirstPersonViewDisabled	high	F0023
 function	BATTLE.PRG	func_8007BE10	vs_audio_setZoneMusicSwitchEnabled	high	F00237
 function	BATTLE.PRG	func_8007BE20	vs_effects_startScriptedActorEffect	medium	VS-NativePort:F00238
 function	BATTLE.PRG	func_8007BEC4	vs_effects_releaseScriptedEffectTrigger	medium	VS-NativePort:F00239
+function	BATTLE.PRG	func_8007BEE4	vs_effects_scriptedEffectPlaybackState	medium	VS-NativePort:F00240,rood-reverse:429a6a874
 function	BATTLE.PRG	func_8007BF04	vs_effectNop	high	VS-NativePort:F00241,rood-reverse:429a6a874, upstream spelling effectNop
+function	BATTLE.PRG	func_8007BF0C	vs_effects_isScriptedEffectTriggerReady	medium	VS-NativePort:F00242,rood-reverse:429a6a874
 function	BATTLE.PRG	func_8007BF2C	vs_field_showPrimaryRoomGeometry	medium	VS-NativePort:F00243
 function	BATTLE.PRG	func_8007BF4C	vs_field_hidePrimaryRoomGeometry	medium	VS-NativePort:F00244
 function	BATTLE.PRG	func_8007BF6C	vs_actors_enableActorModel	high	F00245
@@ -1159,6 +1175,7 @@ function	BATTLE.PRG	func_8007C5C0	vs_field_beginZoneTransition	high	F00267
 function	BATTLE.PRG	func_8007C654	vs_field_beginScriptedZoneTransition	high	F00268
 function	BATTLE.PRG	func_8007C694	vs_field_teleportToLocation	high	F00269
 function	BATTLE.PRG	func_8007C8A4	vs_audio_playActorScriptSound	high	F00272
+function	BATTLE.PRG	func_8007C8F0	vs_actors_unusedLoadProbe	low	VS-NativePort:F00273
 function	BATTLE.PRG	func_8007C8F8	vs_actors_queueAshleyModelLoad	medium	VS-NativePort:F00274
 function	BATTLE.PRG	func_8007C928	vs_actors_queueScriptedActorSpawn	high	F00275
 function	BATTLE.PRG	func_8007CA20	vs_actors_loadActorEquipmentModels	high	F00276
@@ -1168,7 +1185,9 @@ function	BATTLE.PRG	func_8007CBBC	vs_actors_unloadSharedSequence	high	F00279
 function	BATTLE.PRG	func_8007CBDC	vs_actors_queueSharedSequenceWithTextures	high	F00280
 function	BATTLE.PRG	func_8007CC4C	vs_actors_releaseSequenceEffectTextures	high	F00282
 function	BATTLE.PRG	func_8007CC6C	vs_actors_setSharedSequenceBank	high	F00283
+function	BATTLE.PRG	func_8007CC8C	vs_actors_pollSharedSequenceBank	medium	VS-NativePort:F00284
 function	BATTLE.PRG	func_8007CE74	vs_field_setCameraPitchPreset	high	F00290
+function	BATTLE.PRG	func_8007CEA0	vs_actors_returnActorToIdle	medium	VS-NativePort:F00291
 function	BATTLE.PRG	func_8007CEC0	vs_actors_returnAllActorsToIdle	high	F00292
 function	BATTLE.PRG	func_8007CF18	vs_actors_findActorByModelId	high	F00293
 function	BATTLE.PRG	func_8007CF64	vs_actors_isBattleActorSlot	high	F00294
@@ -1181,6 +1200,8 @@ function	BATTLE.PRG	func_8007D15C	vs_actors_setOtherActorLogicEnabled	high	F0030
 function	BATTLE.PRG	func_8007D1A8	vs_actors_setActorDetached	high	F00301
 function	BATTLE.PRG	func_8007D260	vs_actors_resetActorMovement	medium	VS-NativePort:F00302
 function	BATTLE.PRG	func_8007D340	vs_actors_removeActorAtSlot	high	F00305
+function	BATTLE.PRG	func_8007D360	vs_render_resetFramebufferEffect	medium	VS-NativePort:F00306
+function	BATTLE.PRG	func_8007D3F8	vs_render_initializeFramebufferEffect	medium	VS-NativePort:F00307
 function	BATTLE.PRG	func_8007D41C	vs_render_buildFramebufferEffectTemplates	high	F00308
 function	BATTLE.PRG	func_8007D734	vs_render_drawFramebufferEffect	high	F00309
 function	BATTLE.PRG	func_8007DD50	vs_render_setFramebufferEffectEnabled	high	F00310
@@ -1201,6 +1222,7 @@ function	BATTLE.PRG	func_8007DF00	vs_render_readFramebufferEffectBlendMode	high	
 function	BATTLE.PRG	func_8007DF10	vs_render_readFramebufferEffectParameter	low	VS-NativePort:F00325
 function	BATTLE.PRG	func_8007DF20	vs_render_readFramebufferEffectDepth	high	F00326
 function	BATTLE.PRG	func_8007DF30	vs_render_readFramebufferEffectPreviousFrame	high	F00327
+function	BATTLE.PRG	func_8007DF40	vs_field_emptyRoomUnloadHook	medium	VS-NativePort:F00328
 function	BATTLE.PRG	func_8007DF48	vs_render_initializeTexturePages	medium	VS-NativePort:F00329
 function	BATTLE.PRG	func_8007DF98	vs_render_advanceTexturePageRetirements	high	F00330
 function	BATTLE.PRG	func_8007DFF0	vs_render_reserveTexturePages	high	F00331
@@ -1216,6 +1238,7 @@ function	BATTLE.PRG	func_800801E0	vs_battle_distributeLimbRecovery	high	F00397
 function	BATTLE.PRG	func_800803A4	vs_items_accumulateHitEquipmentPp	high	F00399
 function	BATTLE.PRG	func_80080C9C	vs_items_growDefenderEquipmentRatings	high	F00403
 function	BATTLE.PRG	func_80080F78	vs_items_growAttackerWeaponRatings	high	F00404
+function	BATTLE.PRG	func_80083990	vs_battle_actionEffectNone0	medium	VS-NativePort:F00436
 function	BATTLE.PRG	func_80083998	vs_battle_queueStrengthDown	high	F00437
 function	BATTLE.PRG	func_800839E8	vs_battle_queueIntelligenceDown	high	F00438
 function	BATTLE.PRG	func_80083A38	vs_battle_queueAgilityDown	high	F00439
@@ -1248,10 +1271,13 @@ function	BATTLE.PRG	func_800840EC	vs_battle_queueCurseCure	high	F00465
 function	BATTLE.PRG	func_8008413C	vs_battle_queueNumbnessCure	high	F00466
 function	BATTLE.PRG	func_8008418C	vs_battle_queueDispel	high	F00467
 function	BATTLE.PRG	func_800841C8	vs_battle_queueNegativeStatusCure	high	F00468
+function	BATTLE.PRG	func_80084228	vs_battle_actionEffectMarkSuccess33	medium	VS-NativePort:F00469
 function	BATTLE.PRG	func_80084248	vs_battle_queueInstantDeath	high	F00470
 function	BATTLE.PRG	func_800842AC	vs_battle_queueDamageBasedArmorWear	high	F00471
+function	BATTLE.PRG	func_800842F0	vs_battle_actionEffectMarkSuccess36	medium	VS-NativePort:F00472
 function	BATTLE.PRG	func_80084310	vs_battle_setActionFlag64	low	VS-NativePort:F00473
 function	BATTLE.PRG	func_80084340	vs_battle_setActionFlag32	low	VS-NativePort:F00474
+function	BATTLE.PRG	func_80084370	vs_battle_actionEffectMarkSuccess39	medium	VS-NativePort:F00475
 function	BATTLE.PRG	func_80084390	vs_battle_queueSpellTriggeredRecovery	high	F00476
 function	BATTLE.PRG	func_80084440	vs_battle_queueNonSpellTriggeredRecovery	high	F00477
 function	BATTLE.PRG	func_800844F0	vs_battle_queuePhysicalAffinityRecovery	high	F00478
@@ -1271,6 +1297,9 @@ function	BATTLE.PRG	func_80084EA0	vs_battle_queueMpRecovery	high	F00499
 function	BATTLE.PRG	func_80084EEC	vs_battle_queueWeaponPpRecovery	high	F00500
 function	BATTLE.PRG	func_80084F40	vs_battle_queueWeaponDpRecovery	high	F00501
 function	BATTLE.PRG	func_80084F94	vs_battle_queueRiskRecovery	high	F00502
+function	BATTLE.PRG	func_80084FF0	vs_battle_actionEffectNone67	medium	VS-NativePort:F00503
+function	BATTLE.PRG	func_80084FF8	vs_battle_actionEffectNone68	medium	VS-NativePort:F00504
+function	BATTLE.PRG	func_80085000	vs_battle_actionEffectNone69	medium	VS-NativePort:F00505
 function	BATTLE.PRG	func_80085008	vs_battle_deriveLimbInjuryStatuses	high	F00506
 function	BATTLE.PRG	func_80085390	vs_battle_applyActionHitEffect	high	F00507
 function	BATTLE.PRG	func_800856F8	vs_battle_clearActionRequest	high	F00508
@@ -1417,8 +1446,10 @@ function	BATTLE.PRG	func_80091C6C	vs_field_advanceRoomTextureFrames	high	F00677
 function	BATTLE.PRG	func_80091E10	vs_field_scrollRoomTextureCoordinates	high	F00678
 function	BATTLE.PRG	func_80091FE8	vs_field_animateRoomTextureImages	high	F00679
 function	BATTLE.PRG	func_800923F8	vs_field_updateRoomRotationEffect	high	F00680
+function	BATTLE.PRG	func_80092540	vs_field_skipRoomEffectCommand	medium	VS-NativePort:F00681
 function	BATTLE.PRG	func_80092548	vs_field_initializeRoomEffects	high	F00682
 function	BATTLE.PRG	func_800927AC	vs_field_createRoomEffectObjects	high	F00683
+function	BATTLE.PRG	func_80092914	vs_field_finishRoomEffectSetup	low	VS-NativePort:F00684
 function	BATTLE.PRG	func_8009291C	vs_field_startRoomEffect	high	F00685
 function	BATTLE.PRG	func_80092A18	vs_field_releaseRoomEffects	high	F00686
 function	BATTLE.PRG	func_80092B04	vs_field_executeRoomEffectCommands	high	F00687
@@ -1426,6 +1457,7 @@ function	BATTLE.PRG	func_80092C68	vs_field_setRoomEffectBoxVelocity	high	rood-bo
 function	BATTLE.PRG	func_80092E14	vs_field_setRoomEffectVelocity	high	F00689
 function	BATTLE.PRG	func_80092E7C	vs_field_setRoomEffectTransform	high	F00690
 function	BATTLE.PRG	func_80092EDC	vs_field_writeRoomEffectTransform	high	F00691
+function	BATTLE.PRG	func_80092F6C	vs_field_roomEffectSkip2	medium	VS-NativePort:F00692
 function	BATTLE.PRG	func_80092F74	vs_field_hideRoomEffectObject	high	F00693
 function	BATTLE.PRG	func_80092F98	vs_field_executeRoomEffectShowGroup	high	F00694
 function	BATTLE.PRG	func_80092FBC	vs_field_advanceRoomEffectMotion	high	F00695
@@ -1436,6 +1468,7 @@ function	BATTLE.PRG	func_800935B8	vs_field_executeRoomEffectStopSound	high	F0069
 function	BATTLE.PRG	func_800935F8	vs_field_executeRoomEffectStartEffect	high	F00700
 function	BATTLE.PRG	func_8009361C	vs_field_executeRoomEffectHideGroup	high	F00701
 function	BATTLE.PRG	func_80093640	vs_field_executeRoomEffectStopScript	high	F00702
+function	BATTLE.PRG	func_800936F0	vs_field_roomEffectSkip11	medium	VS-NativePort:F00703
 function	BATTLE.PRG	func_800936F8	vs_field_toggleRoomEffectUpdates	high	F00704
 function	BATTLE.PRG	func_80093764	vs_field_isRoomEffectActive	high	F00705
 function	BATTLE.PRG	func_80093788	vs_field_finishRoomDoorRotation	high	F00706
@@ -1521,9 +1554,12 @@ function	BATTLE.PRG	func_8009CE9C	vs_actors_selectSharedSequenceBank	high	F00801
 function	BATTLE.PRG	func_8009CFA0	vs_actors_sharedSequenceBankId	high	F00802
 function	BATTLE.PRG	func_8009CFB0	vs_content_releaseActorModel	high	F00803
 function	BATTLE.PRG	func_8009D208	vs_content_releaseSequenceEffectTexture	high	F00804
+function	BATTLE.PRG	func_8009D458	vs_field_afterAshleyPlacedHook	medium	VS-NativePort:F00806
+function	BATTLE.PRG	func_8009D460	vs_actors_afterActorPlacedHook	low	VS-NativePort:F00807
 function	BATTLE.PRG	func_8009D468	vs_actors_resetActorMotionState	high	F00808
 function	BATTLE.PRG	func_8009D6F4	vs_actors_resetAllActorMovement	high	F00809
 function	BATTLE.PRG	func_8009D7E8	vs_battle_setActorSway	high	upstream-decomp:429a6a874
+function	BATTLE.PRG	func_8009D854	vs_actors_requestActorAnimationAdvance	medium	VS-NativePort:F00811
 function	BATTLE.PRG	func_8009D88C	vs_actors_resetActorWeaponVisibilityBlend	high	F00812
 function	BATTLE.PRG	func_8009D934	vs_actors_setActorWeaponDrawn	high	F00813
 function	BATTLE.PRG	func_8009DBDC	vs_actors_playActorWeaponDrawSound	high	F00814
@@ -1538,6 +1574,7 @@ function	BATTLE.PRG	func_8009E228	vs_actors_pitchToPoint	high	F00822
 function	BATTLE.PRG	func_8009E2E0	vs_battle_playSpellCastAnimation	medium	VS-NativePort:F00823
 function	BATTLE.PRG	func_8009E480	vs_actors_isAshleyTransitionPose	medium	VS-NativePort:F00824
 function	BATTLE.PRG	func_8009E4B0	vs_actors_isActorActionAnimationBusy	high	F00825
+function	BATTLE.PRG	func_8009E5C4	vs_actors_restoreActorIdlePose	medium	VS-NativePort:F00826
 function	BATTLE.PRG	func_8009E614	vs_actors_restoreActorNeutralPose	high	F00827
 function	BATTLE.PRG	func_8009E634	vs_field_refreshAshleyInteractionTile	high	F00828
 function	BATTLE.PRG	func_8009E700	vs_actors_restoreActorBasePose	high	F00829
@@ -1700,6 +1737,8 @@ function	BATTLE.PRG	func_800AD008	vs_actors_initializeActorAnimationPose	high	F0
 function	BATTLE.PRG	func_800AD494	vs_actors_findActorAnimationHeader	high	F00993
 function	BATTLE.PRG	func_800AD62C	vs_audio_actorSoundPanAndVolume	high	F00994
 function	BATTLE.PRG	func_800AD714	vs_actors_runAnimationEvents	high	F04127
+function	BATTLE.PRG	func_800AE46C	vs_actors_animationEvent40Nop	medium	VS-NativePort:F00996
+function	BATTLE.PRG	func_800AE474	vs_actors_animationEvent41Nop	medium	VS-NativePort:F00997
 function	BATTLE.PRG	func_800AE47C	vs_actors_restartActorAnimationEvents	high	F00998
 function	BATTLE.PRG	func_800AE4FC	vs_audio_playActorModelSound	high	F00999
 function	BATTLE.PRG	func_800AE68C	vs_audio_playActorModelSoundVariant	high	F01000
@@ -1991,6 +2030,7 @@ function	BATTLE.PRG	func_800CE83C	vs_effects_createPrimaryEffectInstance	high	F0
 function	BATTLE.PRG	func_800CE8F4	vs_effects_destroyPrimaryEffectInstance	high	F01424
 function	BATTLE.PRG	func_800CE9B0	vs_effects_updatePrimaryEffects	high	F01425
 function	BATTLE.PRG	func_800CED60	vs_effects_updateSecondaryEffects	high	F01426
+function	BATTLE.PRG	func_800CEEBC	vs_effects_canStartTrack	medium	VS-NativePort:F01427
 function	BATTLE.PRG	func_800CEF0C	vs_effects_playableTrackCount	high	F01428
 function	BATTLE.PRG	func_800CEF38	vs_effects_requeueTrack	high	F01429
 function	BATTLE.PRG	func_800CEF64	vs_effects_isPrimaryEffectLoaded	high	F01430
@@ -2003,6 +2043,7 @@ function	BATTLE.PRG	func_800CF3F8	vs_effects_beginSecondaryEffects	high	F01436
 function	BATTLE.PRG	func_800CF458	vs_effects_queueSecondaryEffectRequest	high	rood-boi
 function	BATTLE.PRG	func_800CF478	vs_effects_setPrimaryEffectPhase	high	F01438
 function	BATTLE.PRG	func_800CF484	vs_effects_setSecondaryEffectPhase	high	F01439
+function	BATTLE.PRG	func_800CF48C	vs_effects_primaryEffectPhaseOf	medium	VS-NativePort:F01440
 function	BATTLE.PRG	func_800CF49C	vs_effects_allocateEffectToken	high	F01441
 function	BATTLE.PRG	func_800CF514	vs_effects_releaseEffectToken	high	F01442
 function	BATTLE.PRG	func_800CF55C	vs_effects_createSecondaryEffectInstance	high	F01443
@@ -2016,6 +2057,7 @@ function	BATTLE.PRG	func_800CF920	vs_effects_clearActionEffectMode	medium	VS-Nat
 function	BATTLE.PRG	func_800CF92C	vs_effects_clampTrailTexturePoint	medium	VS-NativePort:F01451
 function	BATTLE.PRG	func_800CF988	vs_effects_mapTrailFramebufferTexture	medium	VS-NativePort:F01452
 function	BATTLE.PRG	func_800CFB68	vs_core_mathInterpolateSevenBitScalar	high	VS-NativePort:F01454
+function	BATTLE.PRG	func_800CFC8C	vs_core_interpolateCosineScalar	medium	VS-NativePort:F01457
 function	BATTLE.PRG	func_800CFE1C	vs_core_mathInterpolateShortPairQ7	high	rood-boi
 function	BATTLE.PRG	func_800CFE7C	vs_core_mathIdentityRotation	high	F04132
 function	BATTLE.PRG	func_800CFE98	vs_core_mathTranslationTransform	high	F04133
@@ -2039,6 +2081,7 @@ function	BATTLE.PRG	func_800D1778	vs_effects_lerpShortVectorByStep	high	rood-boi
 function	BATTLE.PRG	func_800D17A8	vs_effects_lerpWideVectorQ13	high	rood-boi
 function	BATTLE.PRG	func_800D1824	vs_effects_easeWideVectorByStep	high	rood-boi
 function	BATTLE.PRG	func_800D1884	vs_effects_lerpWideVectorByStep	high	rood-boi
+function	BATTLE.PRG	func_800D18B4	vs_effects_interpolateCameraCosine	medium	VS-NativePort:F01486
 function	BATTLE.PRG	func_800D1904	vs_core_mathInterpolateTimedScalar	high	F01487
 function	BATTLE.PRG	func_800D1930	vs_effects_resetEffectCameraMotion	high	F01488
 function	BATTLE.PRG	func_800D197C	vs_render_buildLookAtViewMatrix	high	F01489
@@ -2125,6 +2168,7 @@ function	BATTLE.PRG	func_800D6448	vs_effects_spawnTransformWeaponTrail	high	F015
 function	BATTLE.PRG	func_800D64E4	vs_effects_fadeActionWeaponTrails	high	F01575
 function	BATTLE.PRG	func_800D6508	vs_effects_resumeTransformMotion	high	F01576
 function	BATTLE.PRG	func_800D6538	vs_effects_holdTimelineFrame	high	F01577
+function	BATTLE.PRG	func_800D6554	vs_effects_pauseMovingRoomObjects	medium	VS-NativePort:F01578
 function	BATTLE.PRG	func_800D6574	vs_effects_timelineSourceActorToSignal	medium	VS-NativePort:F01579
 function	BATTLE.PRG	func_800D65A8	vs_effects_invalidateTransformAttachments	high	F01580
 function	BATTLE.PRG	func_800D65D8	vs_effects_sourceWeaponBrightness	high	F01581
@@ -2340,6 +2384,7 @@ function	BATTLE.PRG	func_800E6A6C	vs_battle_aiMinimumAiGroundHeightAlongSegment	
 function	BATTLE.PRG	func_800E6B24	vs_battle_aiClearActorAiNavigationReset	high	F01831
 function	BATTLE.PRG	func_800E6B4C	vs_battle_aiBuildAiTerrainHeightsWithWorkspace	high	F01832
 function	BATTLE.PRG	func_800E6C34	vs_field_traceActorAndTerrainCollision	high	F01834
+function	BATTLE.PRG	func_800E6EAC	vs_battle_aiInitializeActorAiExtensionHook	medium	VS-NativePort:F01835
 function	BATTLE.PRG	func_800E6EB0	vs_battle_aiReleaseActorAiContactOccupancy	high	F01836
 function	BATTLE.PRG	func_800E6F1C	vs_battle_aiFreeRoomAiState	high	F01837
 function	BATTLE.PRG	func_800E6F9C	vs_battle_aiInitializeRoomAiMap	high	F01838

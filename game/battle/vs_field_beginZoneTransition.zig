@@ -5,14 +5,14 @@ const c = @import("c_146C");
 
 /// orig: vs_field_beginZoneTransition (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Keeps the door section in vs_field_pendingDestinationDoor, starts screen transition step 2 with the given effect and speed, queues
-/// the door's zone file (_loadZnd), and resets actor 0 (func_8009E5C4, vs_field_setActorCollisionBypass) and the entered door.
+/// the door's zone file (_loadZnd), and resets actor 0 (vs_actors_restoreActorIdlePose, vs_field_setActorCollisionBypass) and the entered door.
 pub fn vs_field_beginZoneTransition(door: ?*v._mpdRoomDoorSection_t, effect: c_int, speed: c_int) callconv(.c) c_int {
     v.g.vs_field_pendingDestinationDoor().* = door.?.*;
     v.g.vs_battle_screenTransitionStep().* = 2;
     v.g.vs_battle_screenTransitionEffect().* = effect;
     v.g.vs_battle_screenTransitionSpeed().* = speed;
     loadZnd(door.?.zndId);
-    c.func_8009E5C4(0);
+    c.vs_actors_restoreActorIdlePose(0);
     c.vs_field_setActorCollisionBypass(0, 1);
     c.vs_field_setEntranceDoorRecord(null);
     return 1;

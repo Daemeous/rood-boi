@@ -89,8 +89,8 @@ int vs_content_releaseActorModel(int);
 // Unprototyped: _parseShp calls it with only the actor index (the original passes one
 // argument).
 void vs_actors_resetActorMotionState(int arg0, int arg1);
-void func_8009D854(int);
-void func_8009E5C4(int);
+void vs_actors_requestActorAnimationAdvance(int);
+void vs_actors_restoreActorIdlePose(int);
 void vs_actors_beginActorDeath(int, void*, int);
 int vs_actors_enableModelPalettePulse(int, int, int);
 void vs_field_setActorCollisionBypass(int, int);

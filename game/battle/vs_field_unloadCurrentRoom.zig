@@ -13,7 +13,7 @@ pub fn prepareFade() void {
     const slots = transitionTable(v.g.vs_main_frameBuf().*) + 4;
     psx.put(&v.g.vs_scratch().depthOt, slots);
     c.pc_frame_table_clear(slots, 0x800, 1);
-    _ = c.func_8007DF40();
+    _ = c.vs_field_emptyRoomUnloadHook();
     c._drawScreenTransition(slots);
 }
 

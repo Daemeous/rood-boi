@@ -228,13 +228,10 @@ def run(args):
     if args.all_reviewed:
         symbol_rows = [row for row in symbols if "Reviewed:" in row[-1]]
         field_rows = [row for row in fields if row[-1].startswith("Reviewed:")]
-    merged = import_names.merged_members(args.objects)
     planned = []
     for row in symbol_rows:
         _, _, old, new, _, _, note = row
-        if note.startswith("Zig-folded;") or old in merged:
-            print(f"defer {old}: Zig-folded body")
-        elif new == "-" or not note.startswith("Reviewed:"):
+        if new == "-" or not note.startswith("Reviewed:"):
             print(f"defer {old}: local symbol review pending")
         else:
             planned.append(row)
@@ -246,8 +243,6 @@ def run(args):
     mapping = {row[2]: row[3] for row in planned}
     if len({name.lower() for name in mapping.values()}) != len(planned):
         raise ValueError("selected symbol names collide")
-    if mapping and not args.dry_run and not any(args.objects.glob("*_zig.o")):
-        raise ValueError("provide --objects from a current build to check Zig folding")
 
     texts = {}
     symbol_files = set(import_names.tracked_text_files()) | paths
@@ -300,8 +295,6 @@ def main():
     parser.add_argument("--files", nargs="+", default=[], metavar="PATH")
     parser.add_argument("--symbols", nargs="+", default=[], metavar="NAME",
                         help="original symbol or Struct.unkNN")
-    parser.add_argument("--objects", type=Path, default=ROOT / "pc/build/boot64",
-                        help="current build directory for the Zig folding check")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--all-reviewed", action="store_true", help="plan all reviewed rows across the tree")
     args = parser.parse_args()

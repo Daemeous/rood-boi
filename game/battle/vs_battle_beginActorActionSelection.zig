@@ -29,7 +29,7 @@ pub fn vs_battle_beginActorActionSelection(arg0: c_int, arg1: c_ushort) callconv
     v.g.vs_battle_actionState().*.?.selection.targetCount = 0;
     v.g.vs_battle_actionState().*.?.actionSelectionWaitFrames = 0;
     v.g.vs_battle_actionState().*.?.chainStep = 0;
-    c.func_8009E5C4(@as(c_int, v.g.vs_battle_actionState().*.?.selection.primaryTarget.target.targetActor));
+    c.vs_actors_restoreActorIdlePose(@as(c_int, v.g.vs_battle_actionState().*.?.selection.primaryTarget.target.targetActor));
 
     if (v.g.vs_battle_actionState().*.?.isPlayerAction != 0) {
         c.vs_battle_initializeSphereState();

@@ -79,7 +79,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 if (cmd.target >= 16) {
                     c.vs_actors_restoreActorNeutralPose(i);
                 } else {
-                    c.func_8009E5C4(i);
+                    c.vs_actors_restoreActorIdlePose(i);
                 }
                 state = 0;
             },

@@ -110,7 +110,7 @@ pub fn skip(phase: c_int) callconv(.c) c_int {
     }
     c.vs_effects_clearActionEffectMode();
     if (v.g.pc_charge_skip_pump().* != 0) c.charge_skip_load();
-    if (c.vs_battle_getEmptyObjectDataSlot() == 0 and c.func_800CEEBC() != 0) c.vs_battle_advanceActionEffectPhase();
+    if (c.vs_battle_getEmptyObjectDataSlot() == 0 and c.vs_effects_canStartTrack() != 0) c.vs_battle_advanceActionEffectPhase();
     return 1;
 }
 

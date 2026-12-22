@@ -7,7 +7,7 @@ const c = @import("c_146C");
 pub fn vs_battle_beginAshleyWeaponToggle() callconv(.c) void {
     var i: c_int = 0;
     while (i < 16) : (i +%= 1) {
-        c.func_8009E5C4(i);
+        c.vs_actors_restoreActorIdlePose(i);
     }
     c.vs_battle_setActorBattleMode(0, 2);
     v.g.vs_battle_execMode().* = 10;

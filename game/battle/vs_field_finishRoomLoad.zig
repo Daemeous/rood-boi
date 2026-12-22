@@ -179,7 +179,7 @@ pub fn finishAfterSpawns() void {
     c._setCameraPositionFromAngles(psx.cptr(c._sphericalValues, &cam.values));
     _ = c.vs_actors_actorPlacement(0, &sp40);
     c.vs_field_updateCameraTileConstraint(0, @ptrCast(&sp40.location.packedTile.fields));
-    c.func_8007D360();
+    c.vs_render_resetFramebufferEffect();
     c.vs_main_commitClut();
     c.vs_render_configureFieldDisplay(0x140, 0xF0, v.g.vs_main_projectionDistance().*, 0, 0, 0);
 
@@ -196,13 +196,13 @@ pub fn finishAfterSpawns() void {
             c.vs_actors_enableAllActorModels();
             _ = c.vs_effects_initializeRoomWeather(0);
             c.vs_field_restoreRoomEffectSoundVolume();
-            c.func_8006F5CC();
+            c.vs_field_enterFieldExplorationMode();
             c.vs_battle_setHudHidden(0);
             if (v.g._zoneContext().musicSlot != 0) {
                 _ = c.vs_audio_playMusicSlot(v.g._zoneContext().musicSlot, 0x7F, 0);
             }
             v.g.vs_battle_screenTransitionStep().* = 4;
-            c.func_80089CE4();
+            c.vs_render_showDisplay();
         }
     }
     c.vs_main_padDisconnectAll();

@@ -81,7 +81,7 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
             c.vs_field_resumeFieldAfterMenu();
             c.vs_battle_setHudHidden(0);
             k = 0;
-            c.func_8009E5C4(state().selection.primaryTarget.target.targetActor);
+            c.vs_actors_restoreActorIdlePose(state().selection.primaryTarget.target.targetActor);
             if (state().chainStep != 0) {
                 while (true) {
                     const chain = link(k);

@@ -672,7 +672,7 @@ extern short vs_field_floorHeightAt(int, int);
  * start, at an obstacle, or below the floor: store the point (pad = actor id
  * + 1, or 0) in `out` and return it. Returns 0 when nothing was hit. The start
  * X/Z are compared as GTE IR0/IR2 (16-bit), and the routine ends by falling
- * through into func_800E6EAC's return. The address comes back as a 32-bit
+ * through into vs_battle_aiInitializeActorAiExtensionHook's return. The address comes back as a 32-bit
  * word: 146C.c declares the function int (an 8-byte pointer would be read
  * through a 4-byte return there). */
 int vs_field_traceActorAndTerrainCollision(unsigned* from, unsigned* to, unsigned* out, int self);

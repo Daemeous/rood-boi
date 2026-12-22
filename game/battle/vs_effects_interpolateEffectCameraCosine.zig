@@ -30,7 +30,7 @@ pub fn vs_effects_interpolateEffectCameraCosine() callconv(.c) void {
     camera.lookAt.vx = result.vx << 12;
     camera.lookAt.vy = result.vy << 12;
     camera.lookAt.vz = result.vz << 12;
-    camera.roll = c.func_800D18B4(keys[0].roll, keys[1].roll, v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*);
-    camera.farClip = c.func_800D18B4(keys[0].farClip, keys[1].farClip, v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*);
-    camera.nearClip = c.func_800D18B4(keys[0].nearClip, keys[1].nearClip, v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*);
+    camera.roll = c.vs_effects_interpolateCameraCosine(keys[0].roll, keys[1].roll, v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*);
+    camera.farClip = c.vs_effects_interpolateCameraCosine(keys[0].farClip, keys[1].farClip, v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*);
+    camera.nearClip = c.vs_effects_interpolateCameraCosine(keys[0].nearClip, keys[1].nearClip, v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*);
 }

@@ -653,12 +653,12 @@ void vs_battle_initTextBox(
 int vs_battle_dismissTextBox(int);
 void vs_battle_renderImage(int xy, void* buffer, int wh);
 void vs_effects_initEffectRuntime(void);
-int func_800CEEBC(void);
+int vs_effects_canStartTrack(void);
 int vs_effects_startEffectTrack(int);
 int vs_effects_beginActionEffect(func_800CF0E8_t*, int, int);
 void vs_effects_clearPrimaryEffects(void);
 int vs_effects_beginSecondaryEffects(func_800CF0E8_t*, int);
-int func_800CF48C(void);
+int vs_effects_primaryEffectPhaseOf(void);
 void vs_effects_makeBoneTrailRequest(int, int, int, int);
 void vs_fadeOutTrails(int, int);
 void vs_effects_clearActionEffectMode(void);

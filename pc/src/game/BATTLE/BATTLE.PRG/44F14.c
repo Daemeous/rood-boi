@@ -26,8 +26,8 @@ void vs_audio_playActorSurfaceContactSound(int arg0, D_800F4538_t* arg1, int arg
 void vs_actors_initializeActorAnimationPose(void*, void*);
 int vs_effects_startEffectTrack(int);
 int vs_actors_setTextureAnimation(int, int, int, int);
-void func_800AE46C();
-void func_800AE474();
+void vs_actors_animationEvent40Nop();
+void vs_actors_animationEvent41Nop();
 void vs_actors_setActorBonePoseLock(D_800F4538_t* arg0, int arg1, int arg2);
 void vs_effects_makeSourceActorEffect(void);
 short vs_event_eventPlaybackState(void);
@@ -38,9 +38,9 @@ extern u_short vs_actors_animationEventPoints[][4];
 
 int vs_actors_runAnimationEvents(D_800F4538_t* actor, D_800F4538_unkC54* state, int mode);
 
-void func_800AE46C(void);
+void vs_actors_animationEvent40Nop(void);
 
-void func_800AE474(void);
+void vs_actors_animationEvent41Nop(void);
 
 void vs_actors_restartActorAnimationEvents(D_800F4538_t* arg0);
 

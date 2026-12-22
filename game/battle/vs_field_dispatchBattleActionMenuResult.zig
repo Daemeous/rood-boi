@@ -43,6 +43,6 @@ pub fn vs_field_dispatchBattleActionMenuResult(command: ?*v.D_800F18EC_t) callco
         },
         else => {},
     }
-    c.func_8006F5CC();
+    c.vs_field_enterFieldExplorationMode();
     c.vs_field_closeBattleActionMenu(@ptrCast(command));
 }

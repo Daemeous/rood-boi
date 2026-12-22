@@ -7,13 +7,13 @@ const c = @import("c_5BF94");
 const ActionEffectRequest = @import("action_effect_request.zig").ActionEffectRequest;
 
 /// orig: vs_effects_startEffectTrack (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Hands slot `arg0`'s pending text to vs_effects_createPrimaryEffectInstance once and clears its pending bit; returns the status of func_800CEEBC.
+/// Hands slot `arg0`'s pending text to vs_effects_createPrimaryEffectInstance once and clears its pending bit; returns the status of vs_effects_canStartTrack.
 pub fn vs_effects_startEffectTrack(arg0: c_int) callconv(.c) c_int {
     // unk24 is never written here: it is uninitialised in the original too.
     var sp10: v.vs_effects_EffectSpawnRequest = undefined;
 
     c.vs_effects_selectEffectResourceContext(1);
-    const result = c.func_800CEEBC();
+    const result = c.vs_effects_canStartTrack();
     if (result != 0) {
         // The shift count is masked to 5 bits, as the x86 object does for an out-of-range arg0.
         const bit: c_uint = @as(c_uint, 1) << @as(u5, @truncate(psx.conv(c_uint, arg0)));

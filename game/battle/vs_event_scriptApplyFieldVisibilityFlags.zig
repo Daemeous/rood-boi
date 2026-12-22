@@ -8,8 +8,8 @@ pub fn vs_event_scriptApplyFieldVisibilityFlags(arg0: [*c]u8, arg1: c_short) cal
     const flags: c_int = @as(c_int, arg0[1]);
 
     switch (flags & 3) {
-        0 => c.func_8007C424(),
-        1 => c.func_8007C404(),
+        0 => c.vs_event_hideFieldDisplay(),
+        1 => c.vs_event_showFieldDisplay(),
         else => {},
     }
 

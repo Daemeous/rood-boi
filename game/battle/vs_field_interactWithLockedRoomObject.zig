@@ -66,6 +66,6 @@ pub fn vs_field_interactWithLockedRoomObject(arg0: ?*v._mpdRoomSectionA) callcon
 
     c.vs_main_playSfxDefault(0x7E, 0x65);
     c.vs_main_playSfxDefault(0x7E, 0x66);
-    c.func_8009E5C4(0);
+    c.vs_actors_restoreActorIdlePose(0);
     return 0;
 }

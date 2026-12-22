@@ -1,5 +1,5 @@
 /* Native equivalents of hand-written game assembly, added only when verified. */
-/* pc/src/game/BATTLE/BATTLE.PRG/7E05C.s: func_800E6EAC returns immediately.
+/* pc/src/game/BATTLE/BATTLE.PRG/7E05C.s: vs_battle_aiInitializeActorAiExtensionHook returns immediately.
  * Its delay slot only writes caller-saved $t0 (the following function's lui). */
 #include "psx_types.h"
 #include "game/BATTLE/BATTLE.PRG/ai_state.h"

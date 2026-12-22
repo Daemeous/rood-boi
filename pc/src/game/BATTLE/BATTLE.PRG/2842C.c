@@ -329,7 +329,7 @@ int vs_field_animateRoomTextureImages(func_80091FE8_t* arg0);
 
 int vs_field_updateRoomRotationEffect(vs_field_SwingEffectRecord* arg0);
 
-int func_80092540(void);
+int vs_field_skipRoomEffectCommand(void);
 
 void vs_field_initializeRoomEffects(void);
 
@@ -349,7 +349,7 @@ int vs_field_setRoomEffectTransform(func_80092F74_t* arg0, vs_field_RoomEffectCo
 
 void vs_field_writeRoomEffectTransform(func_80092F74_t* arg0);
 
-int func_80092F6C(func_80092F74_t* arg0 __attribute__((unused)), vs_field_RoomEffectCommand* arg1 __attribute__((unused)));
+int vs_field_roomEffectSkip2(func_80092F74_t* arg0 __attribute__((unused)), vs_field_RoomEffectCommand* arg1 __attribute__((unused)));
 
 int vs_field_hideRoomEffectObject(func_80092F74_t* arg0, vs_field_RoomEffectCommand* arg1 __attribute__((unused)));
 
@@ -371,7 +371,7 @@ int vs_field_executeRoomEffectHideGroup(func_80092F74_t* unk0 __attribute__((unu
 
 int vs_field_executeRoomEffectStopScript(func_80092F74_t* arg0, vs_field_RoomEffectCommand* arg1);
 
-int func_800936F0(func_80092F74_t* arg0 __attribute__((unused)), vs_field_RoomEffectCommand* arg1 __attribute__((unused)));
+int vs_field_roomEffectSkip11(func_80092F74_t* arg0 __attribute__((unused)), vs_field_RoomEffectCommand* arg1 __attribute__((unused)));
 
 int vs_field_toggleRoomEffectUpdates(int arg0);
 

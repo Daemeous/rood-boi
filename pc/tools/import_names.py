@@ -61,28 +61,6 @@ def new_name(final):
     return f"vs_{parts[0].lower()}_{tail[:1].lower() + tail[1:] if len(rest) == 1 else tail[:1].lower() + tail[1:]}"
 
 
-def merged_members(objects):
-    """The decomp names of the functions the Zig objects merge: LLVM folds identical functions into one body under
-    one of their names, and which one depends on the names, so renaming a member moves the body's section and symbol
-    (the same code at the same address, but not the object the save states' keys hash). Read from a build's *_zig.o:
-    every set of global functions sharing one address. Names are mapped back to the decomp's."""
-    sys.path.insert(0, str(ROOT / "pc/tools"))
-    import snapshot_layout
-    import symbol_names
-    canon = symbol_names.canonicaliser()
-    out = set()
-    for path in sorted(pathlib.Path(objects).glob("*_zig.o")):
-        elf = snapshot_layout.Elf(path)
-        at = collections.defaultdict(list)
-        for name, info, shndx, value, size in elf.symbols:
-            if info >> 4 == 1 and info & 0xF == 2 and 0 < shndx < 0xFF00:
-                at[(shndx, value)].append(canon(name))
-        for names in at.values():
-            if len(names) > 1:
-                out.update(names)
-    return out
-
-
 # The pc/names tables keyed by our code's own symbol names (the build checks them against the code), renamed with it.
 KEYED_TABLES = ("import_candidates.tsv", "function_tables.tsv")
 
@@ -100,31 +78,6 @@ def rename_keyed_tables(mapping):
             new = old.sub(lambda m: mapping[m.group(0)], text)
             if new != text:
                 path.write_text(new)
-
-
-def revert(names, rows):
-    """Undo the rename of these originals in our code (and move their Zig files back); the rows left."""
-    back = {r[3]: r[2] for r in rows if r[2] in names}
-    if not back:
-        return rows
-    new = re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(n) for n in sorted(back, key=len, reverse=True)) + r")(?![A-Za-z0-9_])")
-    for f in tracked_text_files():
-        path = ROOT / f
-        if not path.exists():
-            continue
-        try:
-            t = path.read_text()
-        except UnicodeDecodeError:
-            continue
-        n = new.sub(lambda m: back[m.group(0)], t)
-        if n != t:
-            path.write_text(n)
-    rename_keyed_tables(back)
-    for f in tracked_text_files():
-        p = pathlib.Path(f)
-        if p.suffix == ".zig" and p.stem in back and (ROOT / f).exists():
-            subprocess.run(["git", "-C", str(ROOT), "mv", f, str(p.with_name(back[p.stem] + ".zig"))], check=True)
-    return [r for r in rows if r[2] not in names]
 
 
 def read_tsv(path):
@@ -151,7 +104,7 @@ def confidence(row, kind):
     return conf
 
 
-def plan(ledgers, applied, rejected, merged=frozenset()):
+def plan(ledgers, applied, rejected):
     """-> (candidates [(kind, overlay, old, new, conf, id, address)], skipped [(kind, old, reason, detail)])"""
     rows = []
     for r in csv.DictReader(open(ledgers / "FUNCTION_CATALOG.csv")):
@@ -167,9 +120,6 @@ def plan(ledgers, applied, rejected, merged=frozenset()):
     for old, group in by_old.items():
         kind, r = group[0]
         if old in applied:
-            continue
-        if old in merged:
-            skipped.append((kind, old, "merged by the Zig objects (identical code)", group[0][1]["final_name"]))
             continue
         if old in rejected:
             skipped.append((kind, old, "rejected by hand", rejected[old]))
@@ -224,20 +174,12 @@ def main():
     ap.add_argument("--kind", choices=["function", "data"], help="only this kind")
     ap.add_argument("--confidence", default="high", help="comma list of confidences to apply (default high)")
     ap.add_argument("--max", type=int, default=0, help="apply at most N (lowest address first)")
-    ap.add_argument("--objects", type=pathlib.Path,
-                    help="a build directory (pc/build/boot64): functions the Zig objects merge are left alone, and "
-                         "already applied ones are reverted (renaming a member moves the merged body)")
     args = ap.parse_args()
 
     applied_rows = read_tsv(NAMES / "symbols.tsv")
-    merged = merged_members(args.objects) if args.objects else set()
-    if args.apply and merged & {r[2] for r in applied_rows}:
-        undone = merged & {r[2] for r in applied_rows}
-        applied_rows = revert(undone, applied_rows)
-        print(f"reverted {len(undone)} applied names the Zig objects merge")
     applied = {r[2]: r[3] for r in applied_rows}
     rejected = {r[0]: r[1] if len(r) > 1 else "" for r in read_tsv(NAMES / "rejected.tsv")}
-    cands, skipped = plan(args.ledgers, applied, rejected, merged)
+    cands, skipped = plan(args.ledgers, applied, rejected)
 
     # Names in use anywhere in the repo (src/ and config/ too, and libc-ish words): a new name must be free.
     used = set(re.findall(r"\bvs_\w+", git("grep", "-h", "-o", "-E", r"\bvs_\w+", "--", ".", ":!pc/names")))

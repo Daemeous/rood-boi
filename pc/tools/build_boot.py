@@ -5,6 +5,7 @@ import os
 import sys
 
 import argparse
+import collections
 import concurrent.futures
 import functools
 import hashlib
@@ -500,6 +501,20 @@ def check_zig_object(obj, overlay):
             name = line.split()[0]
             if not _ZIG_NAME.fullmatch(name):
                 raise SystemExit(f"{obj.name}: global symbol {name!r} is not a plain identifier")
+        # LLVM folds identical functions into one body, kept under the smallest of their names: renaming one
+        # could move the body and the code after it. Identical functions are one definition, routed under each
+        # name (game/ownership.toml): names at one address must all route to one Zig function.
+        at = collections.defaultdict(list)
+        for line in query(["readelf", "-sW", str(obj)]).splitlines():
+            parts = line.split()
+            if len(parts) == 8 and parts[3] == "FUNC" and parts[4] == "GLOBAL" and parts[6].isdigit():
+                at[(parts[6], parts[1])].append(parts[7])
+        routed = {name: path for subsystem in ownership_table.subsystems for name, path in subsystem.zig.items()}
+        if folded := sorted(sorted(names) for names in at.values()
+                            if len({routed.get(name, name) for name in names}) > 1):
+            raise SystemExit(f"{obj.name}: identical functions folded into one body: "
+                             + "; ".join(", ".join(names) for names in folded)
+                             + ": make them one function routed under each name (game/ownership.toml)")
         if overlay:
             for line in query(["readelf", "-SW", str(obj)]).splitlines():
                 section = re.match(r"\s*\[\s*\d+\]\s+(\.(data|bss)(\.\S+)?)\s+\w+\s+\w+\s+\w+\s+(\w+)", line)

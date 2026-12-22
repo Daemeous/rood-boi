@@ -12,7 +12,7 @@
  *      out, the name window if the Information option is on) and sets 5;
  *   5  vs_battle_waitForActionEffectReady holds: until the name window has been up for its 120
  *      ticks (vs_menu_pollSceneMessage, 2 s), the cast animation's loop boundary, the
- *      object data queue (slot 0) and the effect's files (func_800CEEBC),
+ *      object data queue (slot 0) and the effect's files (vs_effects_canStartTrack),
  *      then vs_battle_advanceActionEffectPhase sets 6;
  *   6  vs_battle_startReadyActionAnimation waits for the cast flash (vs_effects_effectBusyFlags & 2), then
  *      vs_battle_startActionAnimation releases (7): the name window closed (vs_menu_closeSceneMessage),

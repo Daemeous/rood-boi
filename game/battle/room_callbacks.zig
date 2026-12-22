@@ -27,10 +27,10 @@ pub fn pc_cb_800923F8(p: ?*v.vs_field_SwingEffectRecord) callconv(.c) c_int {
 }
 
 /// orig: pc_cb_80092540 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Room-effect table entry: runs func_80092540, which takes no argument.
+/// Room-effect table entry: runs vs_field_skipRoomEffectCommand, which takes no argument.
 pub fn pc_cb_80092540(p: ?*v.vs_field_SwingEffectRecord) callconv(.c) c_int {
     _ = p;
-    return c.func_80092540();
+    return c.vs_field_skipRoomEffectCommand();
 }
 
 /// orig: pc_cb_80092C68 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
@@ -50,11 +50,13 @@ pub fn pc_cb_80092E14(a: ?*v.func_80092F74_t, b: ?*v.vs_field_RoomEffectCommandH
 }
 
 /// orig: pc_cb_80092F6C (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Room-effect table entry: runs func_80092F6C on the entry's two objects.
+/// Room-effect table entry: runs vs_field_roomEffectSkip2 on the entry's two objects.
+/// orig: pc_cb_800936F0 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
+/// pc_cb_800936F0 is the same code (Room-effect table entry: runs vs_field_roomEffectSkip11 on the entry's two objects).
 pub fn pc_cb_80092F6C(a: ?*v.func_80092F74_t, b: ?*v.vs_field_RoomEffectCommandHeader) callconv(.c) c_int {
     // The C's cast to the 4-aligned vs_field_RoomEffectCommand never checks alignment.
     @setRuntimeSafety(false);
-    return c.func_80092F6C(@ptrCast(a), @ptrCast(@alignCast(b)));
+    return c.vs_field_roomEffectSkip2(@ptrCast(a), @ptrCast(@alignCast(b)));
 }
 
 /// orig: pc_cb_80092F74 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
@@ -119,14 +121,6 @@ pub fn pc_cb_8009361C(a: ?*v.func_80092F74_t, b: ?*v.vs_field_RoomEffectCommandH
     // The C's cast to the 4-aligned vs_field_RoomEffectCommand never checks alignment.
     @setRuntimeSafety(false);
     return c.vs_field_executeRoomEffectHideGroup(@ptrCast(a), @ptrCast(@alignCast(b)));
-}
-
-/// orig: pc_cb_800936F0 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Room-effect table entry: runs func_800936F0 on the entry's two objects.
-pub fn pc_cb_800936F0(a: ?*v.func_80092F74_t, b: ?*v.vs_field_RoomEffectCommandHeader) callconv(.c) c_int {
-    // The C's cast to the 4-aligned vs_field_RoomEffectCommand never checks alignment.
-    @setRuntimeSafety(false);
-    return c.func_800936F0(@ptrCast(a), @ptrCast(@alignCast(b)));
 }
 
 /// orig: pc_cb_80093640 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)

@@ -461,7 +461,7 @@ void vs_field_pauseFieldForObjectInteraction(void);
 void vs_field_pauseFieldForMenu(void);
 void vs_field_resumeFieldAfterMenu(void);
 int vs_battle_playWeaponHitSounds(int);
-void func_80069DEC(int, int);
+void vs_actors_clearSavedEnemyStatesForRoom(int, int);
 int _removeActorAtIndex(u_int, int);
 void _applyAccessoryStats(vs_battle_uiAccessory*, _accessoryIntermediate*);
 void _applyArmorStats(vs_battle_uiArmor* arg0, _armorIntermediate* arg1);
@@ -479,7 +479,7 @@ void vs_field_updateCameraOrbitInput(void);
 void _computeCameraTransition(VECTOR*);
 int _stepCameraTransition(void);
 void _setRoomSeen(void);
-void func_8006F5CC(void);
+void vs_field_enterFieldExplorationMode(void);
 void vs_battle_beginPendingAbilityReward(void);
 void vs_battle_grantPendingAbilityUnlock(void);
 void vs_battle_advanceBattleAbilitySequence(void);
@@ -528,7 +528,7 @@ int vs_field_teleportToLocation(int, int, int, int, int);
 void vs_battle_initialiseCameraFromSpherical(
     VECTOR* arg0, VECTOR* arg1, int arg2, int arg3);
 int _getLocationId(int, int);
-void func_8007D360(void);
+void vs_render_resetFramebufferEffect(void);
 void _calculateWeaponClassAffinity(vs_battle_actor2*);
 int vs_battle_itemIdIsInInventory(int);
 short _getDefenseGemBuff(vs_action_t*, vs_battle_actor2*, int);
@@ -560,8 +560,8 @@ int vs_state_advanceSceneTimer(void);
 int vs_battle_updateActorVitals(void);
 void vs_battle_resetTargetingRiskPenaltyTimer(void);
 void vs_field_spawnRoomActors(void);
-void func_80089CE4(void);
-void func_80089D04(void);
+void vs_render_showDisplay(void);
+void vs_render_hideDisplay(void);
 void vs_items_clearRoomLootList(void);
 int vs_field_releaseOwnedRoomSections(int arg0);
 void vs_field_uploadRoomPalettes(void);
@@ -637,7 +637,7 @@ void vs_render_setRoomTextureLodDepth(int);
 void vs_render_updateRoomGroupTransforms(void*);
 void vs_render_tintRoomGeometryPrimitives(void*, void*, vs_field_RoomTint*, int);
 void vs_field_setGimmickPaletteTable(u_short*);
-void func_8009D458(void);
+void vs_field_afterAshleyPlacedHook(void);
 void vs_actors_resetAllActorMovement(void);
 void vs_battle_setActorSway(int, int);
 void vs_battle_setEnemyCombatPose(int, int);
@@ -771,7 +771,7 @@ void vs_field_updateCameraFacingState(void);
 
 void vs_actors_clearRoomEnemyMemory(void);
 
-void func_80069DEC(int mapId, int zndId);
+void vs_actors_clearSavedEnemyStatesForRoom(int mapId, int zndId);
 
 void* vs_actors_findRememberedEnemy(int arg0);
 
@@ -859,7 +859,7 @@ void vs_field_resumeFieldAfterMenu(void);
 
 void vs_effects_makeWeaponTrailRequest(int arg0, int arg1);
 
-void func_8006C4A4(int arg0, int arg1);
+void vs_effects_fadeWeaponTrails(int arg0, int arg1);
 
 void vs_effects_queueActionHitEffect(int arg0, _hitEntity_t* arg1, int targetLimb);
 
@@ -877,11 +877,11 @@ void vs_battle_applyActionTargetEffects(int arg0, func_8006CE70_t* arg1);
 
 void vs_audio_playRandomActorImpactSound(u_int* arg0, int arg1, int arg2);
 
-void func_8006CDB8(int arg0);
+void vs_effects_signalActorEffectAnimation(int arg0);
 
 void vs_field_disableTrapAtPosition(func_8006CE70_t* arg0);
 
-void func_8006CE50(void);
+void vs_field_freezeRoomGimmicksTemporarily(void);
 
 void vs_field_applyUnlockEffectToRoomObject(func_8006CE70_t* arg0);
 
@@ -933,7 +933,7 @@ void vs_effects_spawnTrapTileEffect(vs_actors_ActorLocation* arg0);
 
 void _setRoomSeen(void);
 
-void func_8006F5CC(void);
+void vs_field_enterFieldExplorationMode(void);
 
 void vs_battle_beginPostActionMovementWait(void);
 
@@ -1114,7 +1114,7 @@ void vs_battle_restoreFieldAfterStandaloneEffect(void);
 
 void vs_battle_beginAshleyWeaponToggle(void);
 
-void func_8007350C(void);
+void vs_field_returnToFieldExploration(void);
 
 void vs_field_beginShortcutMenu(void);
 
@@ -1322,9 +1322,9 @@ void vs_render_buildCameraViewMatrix(void);
 
 void vs_battle_lookAt(VECTOR* from, VECTOR* to, MATRIX* mat);
 
-void func_8007B0FC(void);
+void vs_battle_noOpForClearCommandFlag(void);
 
-void func_8007B104(void);
+void vs_battle_noOpForSetCommandFlag(void);
 
 void vs_render_transformRoomPalettes(int arg0, int arg1, int arg2, short arg3, short arg4);
 
@@ -1386,11 +1386,11 @@ void vs_effects_startScriptedActorEffect(int arg0, int arg1);
 
 void vs_effects_releaseScriptedEffectTrigger(int arg0);
 
-int func_8007BEE4(void);
+int vs_effects_scriptedEffectPlaybackState(void);
 
 void vs_effectNop(void);
 
-int func_8007BF0C(void);
+int vs_effects_isScriptedEffectTriggerReady(void);
 
 void vs_field_showPrimaryRoomGeometry(void);
 
@@ -1418,9 +1418,9 @@ int vs_state_selectTickSpeed(int arg0);
 
 int vs_field_screenTransitionPhase(void);
 
-void func_8007C404(void);
+void vs_event_showFieldDisplay(void);
 
-void func_8007C424(void);
+void vs_event_hideFieldDisplay(void);
 
 void vs_field_configureScreenTransition(int arg0, int arg1, int arg2);
 
@@ -1468,7 +1468,7 @@ void vs_actors_releaseSequenceEffectTextures(int arg0);
 
 void vs_actors_setSharedSequenceBank(int arg0);
 
-int func_8007CCAC(void);
+int vs_battle_queryFreeObjectDataSlot(void);
 
 void vs_battle_setNearClip(int arg0);
 
@@ -1480,7 +1480,7 @@ void vs_battle_initialiseCameraFromSpherical( VECTOR* outputPos, VECTOR* outputL
 
 void vs_field_setCameraPitchPreset(int arg0);
 
-void func_8007CEA0(int arg0);
+void vs_actors_returnActorToIdle(int arg0);
 
 void vs_actors_returnAllActorsToIdle(void);
 
@@ -1510,7 +1510,7 @@ void vs_battle_setActionUnlocked(u_int arg0);
 
 void vs_actors_removeActorAtSlot(int arg0);
 
-void func_8007D360(void);
+void vs_render_resetFramebufferEffect(void);
 
 void vs_render_drawFramebufferEffect(void* arg0);
 
@@ -1536,7 +1536,7 @@ void vs_render_readFramebufferEffectTint(P_CODE* arg0);
 
 void vs_render_readFramebufferEffectOffset(vs_render_FramebufferEffectTranslation* arg0);
 
-void func_8007DF40(void);
+void vs_field_emptyRoomUnloadHook(void);
 
 void vs_render_advanceTexturePageRetirements(void);
 
@@ -1923,9 +1923,9 @@ void vs_field_restoreRoomEnemyCache(void);
 
 void _loadMpdEnemySection(void* data, u_int dataLen);
 
-void func_80089CE4(void);
+void vs_render_showDisplay(void);
 
-void func_80089D04(void);
+void vs_render_hideDisplay(void);
 
 void _loadMpd(int id);
 

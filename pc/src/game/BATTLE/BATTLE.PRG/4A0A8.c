@@ -346,7 +346,7 @@ extern char vs_event_isScriptBackdropEnabled;
 
 int vs_battle_invalidOpcode(u_char* arg0, short arg1);
 
-int func_800B66E4(u_char* arg0, short arg1);
+int vs_battle_script_43_44_nop(u_char* arg0, short arg1);
 
 int vs_event_scriptWaitForEventFile(u_char* arg0, short arg1);
 
@@ -933,7 +933,7 @@ int vs_event_scriptSetActorWeaponDrawn(u_char* script, short slot);
 int vs_battle_script_jumpFwdIfFlag(u_char* script, short slot);
 int vs_battle_script_jumpFwdIfFlags(u_char* script, short slot);
 int vs_battle_script_jumpFwd(u_char* script, short slot);
-int func_800B66E4(u_char* script, short slot);
+int vs_battle_script_43_44_nop(u_char* script, short slot);
 int vs_battle_script_jumpFwd2(u_char* script, short slot);
 int vs_battle_script_setFlagImmContext(u_char* script, short slot);
 int vs_battle_script_jumpFwdIfFlagContext(u_char* script, short slot);
@@ -1119,8 +1119,8 @@ int (*_opcodeFunctionTable[256])(u_char*, short) = {
     vs_battle_script_jumpFwdIfFlag, /* 0x40 */
     vs_battle_script_jumpFwdIfFlags, /* 0x41 */
     vs_battle_script_jumpFwd, /* 0x42 */
-    func_800B66E4, /* 0x43 */
-    func_800B66E4, /* 0x44 */
+    vs_battle_script_43_44_nop, /* 0x43 */
+    vs_battle_script_43_44_nop, /* 0x44 */
     vs_battle_script_jumpFwd2, /* 0x45 */
     vs_battle_script_setFlagImmContext, /* 0x46 */
     vs_battle_script_jumpFwdIfFlagContext, /* 0x47 */

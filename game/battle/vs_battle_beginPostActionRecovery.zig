@@ -12,7 +12,7 @@ pub fn vs_battle_beginPostActionRecovery(arg0: c_int) callconv(.c) void {
             (c.vs_actors_actorStateFlags(i) & 0x01000000) == 0 and
             (c.vs_actors_actorStateFlags(i) & 1) != 0)
         {
-            c.func_8009E5C4(i);
+            c.vs_actors_restoreActorIdlePose(i);
         }
     }
     c.vs_render_transformRoomPalettes(8, 4, 0, 0, 0);

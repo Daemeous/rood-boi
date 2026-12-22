@@ -8,6 +8,6 @@ pub fn vs_battle_resumeAfterRewards() callconv(.c) void {
     v.g._cameraMode().* = 2;
     c.vs_battle_endRewardPause();
     if (v.g.vs_battle_rewardsFollowAction().* != 0) {
-        c.func_8009E5C4(0);
+        c.vs_actors_restoreActorIdlePose(0);
     }
 }

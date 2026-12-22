@@ -202,7 +202,7 @@ int vs_content_releaseSequenceEffectTexture(int arg0);
 
 int _loadEtm(vs_battle_objectData* objdata);
 
-void func_8009D458(void);
+void vs_field_afterAshleyPlacedHook(void);
 
 void vs_actors_resetActorMotionState(int arg0, int arg1);
 
@@ -210,7 +210,7 @@ void vs_actors_resetAllActorMovement(void);
 
 void vs_battle_setActorSway(int arg0, int arg1);
 
-void func_8009D854(int arg0);
+void vs_actors_requestActorAnimationAdvance(int arg0);
 
 void vs_actors_resetActorWeaponVisibilityBlend(int arg0);
 
@@ -240,7 +240,7 @@ int vs_actors_isAshleyTransitionPose(void);
 
 int vs_actors_isActorActionAnimationBusy(int arg0);
 
-void func_8009E5C4(int arg0);
+void vs_actors_restoreActorIdlePose(int arg0);
 
 void vs_actors_restoreActorNeutralPose(int arg0);
 

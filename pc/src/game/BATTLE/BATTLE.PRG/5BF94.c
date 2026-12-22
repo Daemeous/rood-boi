@@ -778,7 +778,7 @@ int vs_effects_updatePrimaryEffects(void);
 
 int vs_effects_updateSecondaryEffects(void);
 
-int func_800CEEBC(void);
+int vs_effects_canStartTrack(void);
 
 void vs_effects_requeueTrack(int arg0);
 
@@ -798,7 +798,7 @@ void vs_effects_setPrimaryEffectPhase(int arg0);
 
 void vs_effects_setSecondaryEffectPhase(int arg0, vs_effects_EffectInstance* arg1);
 
-int func_800CF48C(void);
+int vs_effects_primaryEffectPhaseOf(void);
 
 int vs_effects_allocateEffectToken(void);
 
@@ -935,7 +935,7 @@ void vs_effects_easeWideVectorByStep(VECTOR* arg0, VECTOR* arg1, int arg2, int a
 
 void vs_effects_lerpWideVectorByStep(VECTOR* arg0, VECTOR* arg1, int arg2, int arg3, VECTOR* arg4);
 
-int func_800D18B4(int arg0, int arg1, int arg2, int arg3);
+int vs_effects_interpolateCameraCosine(int arg0, int arg1, int arg2, int arg3);
 
 int vs_core_mathInterpolateTimedScalar(int arg0, int arg1, int arg2, int arg3);
 
@@ -1142,7 +1142,7 @@ void vs_effects_resumeTransformMotion(vs_effects_EffectInstance* arg0, char arg1
 
 void vs_effects_holdTimelineFrame(vs_effects_EffectInstance* arg0);
 
-void func_800D6554(void);
+void vs_effects_pauseMovingRoomObjects(void);
 
 void vs_effects_timelineSourceActorToSignal(vs_effects_EffectInstance* arg0);
 

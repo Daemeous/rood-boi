@@ -56,5 +56,5 @@ pub fn vs_event_endFieldCutscene() callconv(.c) void {
     {
         _ = c.vs_audio_fadeMusicSlotVolume(v.g._zoneContext().musicSlot, 0x7F, 0x3C);
     }
-    c.func_8006F5CC();
+    c.vs_field_enterFieldExplorationMode();
 }

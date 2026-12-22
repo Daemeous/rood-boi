@@ -23,7 +23,7 @@ pub fn vs_effects_tickActionControlTrack(arg0: ?*v.vs_effects_EffectInstance, ar
             4 => c.vs_effects_fadeActionWeaponTrails(),
             5 => c.vs_effects_resumeTransformMotion(@ptrCast(arg0), a1),
             6 => c.vs_effects_holdTimelineFrame(@ptrCast(arg0)),
-            7 => c.func_800D6554(),
+            7 => c.vs_effects_pauseMovingRoomObjects(),
             8 => c.vs_effects_timelineSourceActorToSignal(@ptrCast(arg0)),
             9 => c.vs_effects_invalidateTransformAttachments(@ptrCast(arg0), a1),
             10 => c.vs_effects_sourceWeaponBrightness(@ptrCast(arg0), a1),

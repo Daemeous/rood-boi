@@ -494,14 +494,14 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_render_legacyOrderingTables[1] = vs_main_allocHeap(0x2088);
     vs_main_clutInit();
     _initTransitionState();
-    func_8007D3F8();
+    vs_render_initializeFramebufferEffect();
     _initScriptFunctionTable();
     vs_effects_initEffectRuntime();
     vs_field_initializeRoomRuntimeState();
     vs_actors_actorTextureSlotIds();
     vs_render_initializeTexturePages();
     _loadSystemDat();
-    func_800E6EAC();
+    vs_battle_aiInitializeActorAiExtensionHook();
     vs_main_resetPadAct();
     vs_battle_applyLearnedActionUnlocks();
     _zoneContext.currentSceneId = 0;
