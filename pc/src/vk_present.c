@@ -1558,7 +1558,10 @@ static void present_frame(int x, int y, int w, int h)
             else
                 begin_single(&window_image, view_x, view_y, view_w, view_h);
             pc_cost_mark("post_chain_record");
-            pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage, pc_ph()->gl_show_depth);
+            /* (the fog volumes' debug view shows the game's 2D as nothing there: their light black, their transmittance clear;
+             * the held text is 2D too, and drawn over the view it read as the volumes' own) */
+            if (pc_ph()->gl_show_depth || !pc_ph()->fog_volume_debug)
+                pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage, pc_ph()->gl_show_depth);
             pc_cost_mark("text_overlay");
         } else {
             const unsigned char* movie_picture = header->picture != PC_VIEW_GAME && header->movie_picture_ok ? header->movie_picture : NULL;

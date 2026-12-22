@@ -2293,7 +2293,8 @@ void pc_gl_present(int x, int y, int w, int h)
                 gl_Viewport(0, 0, view_w, view_h);
             else
                 gl_Viewport(view_x, view_y, view_w, view_h);
-            pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage, pc_gl_show_depth);
+            if (pc_gl_show_depth || !pc_fog_volume_debug) /* (the fog volumes' debug view: the held text is 2D, nothing there, as vk_present.c) */
+                pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage, pc_gl_show_depth);
         }
         if (brightness_stage) { /* settings brightness (above) */
             stage_begin(++stage, stages, lit_w, lit_h, view_x, view_y, view_w, view_h);
