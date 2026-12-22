@@ -43,16 +43,27 @@ static int state(void)
 }
 static unsigned buttons(unsigned t) { return (t * 17u) & 0xffff; }
 static float stick(unsigned t) { return ((int)(t % 513) - 256) / 256.0f; }
+/* The left stick (analog movement): held for runs of vsyncs, as a thumb does. */
+static float left(unsigned t) { return ((int)((t / 3) * 37 % 513) - 256) / 256.0f; }
+static int travel(unsigned t) { return (t / 50) & 1; }
 static void check_tick(unsigned t)
 {
-    float out[2] = { 1, 1 };
+    float out[2] = { 1, 1 }, l[2] = { 1, 1 };
     tick = t;
-    /* Alternate polling order, since either device advances the replay. */
+    /* Alternate polling order, since any device advances the replay. */
     if (t & 1)
         assert(pc_input_buttons(~0u, ~0u) == buttons(t));
+    if (t & 2) {
+        assert(pc_input_left_stick(l, 0) == 1);
+        assert(l[0] == left(t) && l[1] == -left(t));
+    }
     assert(pc_input_stick(out, 0) == 1);
     assert(out[0] == stick(t) && out[1] == -stick(t));
+    assert(pc_input_travel(!travel(t)) == travel(t));
     assert(pc_input_buttons(~0u, ~0u) == buttons(t));
+    l[0] = l[1] = 1;
+    assert(pc_input_left_stick(l, 1) == 1);
+    assert(l[0] == left(t) && l[1] == -left(t));
 }
 
 int main(void)
@@ -75,6 +86,10 @@ int main(void)
         unsigned b = buttons(tick);
         assert(pc_input_buttons(b & 0xff, b & ~0xffu) == b);
         assert(pc_input_stick(out, 1) == 1);
+        float l[2] = { left(tick), -left(tick) };
+        assert(pc_input_left_stick(l, 1) == 1);
+        assert(l[0] == left(tick) && l[1] == -left(tick)); /* on the 1/256 grid: kept as it is */
+        assert(pc_input_travel(travel(tick)) == travel(tick));
     }
     assert(pc_input_record_rpc("") == 0);
     tick = 0;
@@ -101,7 +116,8 @@ int main(void)
         "B 0 100000000\n", "B 0 xyz\n", "B 0 1 junk\n", "S 0 257 0\n",
         "S 0 0 -257\n", "B 2 1\nB 1 2\n", "B 2 1\nE 1\n",
         "E 3\nB 3 1\n", "E 1\nE 2\n", "B 4294967295 1\n",
-        "B 99999999999999999999999999999 1\n", "S 0 0\n"
+        "B 99999999999999999999999999999 1\n", "S 0 0\n",
+        "L 0 257 0\n", "L 0 0 -257\n", "L 0 0\n", "L 0 1 1 1\n", "T 0 2\n", "T 0\n", "B 2 1\nL 1 0 0\n"
     };
     for (size_t i = 0; i < sizeof invalid / sizeof *invalid; i++) {
         fixture(invalid[i]);
@@ -148,6 +164,46 @@ int main(void)
     assert(pc_input_buttons(9, 0) == 9);
     assert(pc_input_replay_rpc("") == 0);
 
+    /* A recording from before the left stick and Travel were recorded (B and S only) still replays: the left
+     * stick is centred and Travel up for its length, whatever the live ones do. */
+    fixture("# rood-boi input recording (pc/src/input_record.c)\nB 5 40\nS 5 128 0\nE 20\n");
+    tick = 5;
+    assert(pc_input_replay_rpc(bad) == 0);
+    {
+        float l[2] = { 0.5f, 0.5f }, r[2] = { 0, 0 };
+        assert(pc_input_buttons(0, 0) == 0x40);
+        assert(pc_input_left_stick(l, 1) == 1 && l[0] == 0 && l[1] == 0);
+        assert(pc_input_stick(r, 0) == 1 && r[0] == 0.5f && r[1] == 0);
+        assert(pc_input_travel(1) == 0);
+        tick = 20; /* over: live again */
+        l[0] = 0.5f, l[1] = 0.25f;
+        assert(pc_input_left_stick(l, 1) == 1 && l[0] == 0.5f && l[1] == 0.25f);
+        assert(pc_input_travel(1) == 1);
+    }
+    assert(pc_input_replay_rpc(NULL) == 0);
+    /* Off the 1/256 grid, a recording keeps what it writes (the replay then matches the live play); the left stick's
+     * RPC and live values arrive combined (analog_move.c), out of range clamped. */
+    tick = 400;
+    assert(pc_input_record_rpc(recording) == 0);
+    {
+        float l[2] = { 0.3f, -2.0f };
+        assert(pc_input_left_stick(l, 1) == 1);
+        assert(l[0] == 77 / 256.0f && l[1] == -1);
+        float none[2] = { 0.7f, 0.7f };
+        tick++;
+        assert(pc_input_left_stick(none, 0) == 0 && none[0] == 0 && none[1] == 0);
+        tick++;
+    }
+    assert(pc_input_record_rpc(NULL) == 0);
+    tick = 400;
+    assert(pc_input_replay_rpc(recording) == 0);
+    {
+        float l[2] = { 0, 0 };
+        assert(pc_input_left_stick(l, 0) == 1 && l[0] == 77 / 256.0f && l[1] == -1);
+        tick++;
+        assert(pc_input_left_stick(l, 1) == 1 && l[0] == 0 && l[1] == 0);
+    }
+    assert(pc_input_replay_rpc(NULL) == 0);
     /* A flushed, unterminated recording remains usable; E 0 is not missing E. */
     fixture("B 10 ff\nS 10 -256 256\n");
     tick = 10;
@@ -181,6 +237,6 @@ int main(void)
     assert(unlink(recording) == 0);
     assert(unlink(bad) == 0);
     assert(rmdir(dir) == 0);
-    puts("input_record_test: PASS (600 ticks, rewind, transitions, malformed files, allocation failure)");
+    puts("input_record_test: PASS (600 ticks of pad, both sticks and Travel, old recordings, rewind, transitions, malformed files, allocation failure)");
     return 0;
 }

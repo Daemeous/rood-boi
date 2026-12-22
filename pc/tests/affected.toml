@@ -327,8 +327,9 @@ suites = ["audio_golden_smoke", "sound_bank_smoke", "heal_audio_smoke", "sound_s
 
 # ---- input recording and replay (rewind marks, the oracle's replays) ----
 [[rule]]
-paths = ["pc/src/input_record.c"]
-suites = ["ctest", "ownership_smoke", "engine_rewind_smoke", "cutscene_player_smoke", "input:start-through-the-opening"]
+paths = ["pc/src/input_record.c", "pc/tests/input_replay_stick_smoke.py"]
+suites = ["ctest", "ownership_smoke", "engine_rewind_smoke", "cutscene_player_smoke", "input:start-through-the-opening",
+          "input_replay_stick_smoke"]
 
 # ---- fonts ----
 [[rule]]

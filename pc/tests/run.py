@@ -498,6 +498,9 @@ def suites(args, mode="egl"):
             Suite("ledge_grab_smoke", [PY, str(TESTS / "ledge_grab_smoke.py"), "--card", str(args.save)], 300,
                   note="a stick's running jump reaches a ledge as the D-pad's does: Forest River's rocks to its banks, five "
                        "distances each, every jump ends on the bank with either input (issue 80)"),
+            Suite("input_replay_stick_smoke", [PY, str(TESTS / "input_replay_stick_smoke.py"), "--card", str(args.save)], 300,
+                  note="an input recording keeps the left stick (L lines): Forest River, a stick walk at off-D-pad angles "
+                       "and the stick jump recorded, rewound and replayed: position and facing equal at every vsync"),
             Suite("pose_blend_smoke", [PY, str(TESTS / "pose_blend_smoke.py"), "--card", str(args.save)], 300,
                   note="anim_blend: Ashley's slowed stride (30% stick) is drawn between its ticks: a new pose on every "
                        "image, bones keep their length, game state bit-identical on and off, a full push unchanged"),

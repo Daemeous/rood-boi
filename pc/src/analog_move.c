@@ -34,6 +34,7 @@ extern int pc_analog_move, pc_analog_dead_zone, pc_analog_run, pc_analog_pace, p
     pc_analog_anim_rate, pc_analog_hysteresis, pc_enemy_free_angle, pc_anim_blend;
 extern int pc_vertex_snap; /* render.c: the PS1's whole-unit positions */
 extern int pc_rpc_left_stick(float out[2]) __attribute__((weak)); /* dev_rpc.c: input {left_stick} */
+extern int pc_input_left_stick(float out[2], int live_valid) __attribute__((weak)); /* input_record.c: recorded, replayed */
 
 #define ACTORS PC_ANALOG_ACTORS
 #define sticky pc_analog_st.sticky
@@ -59,6 +60,8 @@ static void stick(float out[2])
     }
     if (!(pc_rpc_left_stick && pc_rpc_left_stick(out)))
         pc_controller_left_stick(out);
+    if (pc_input_left_stick) /* a bug report's recording keeps it, its replay gives it back */
+        pc_input_left_stick(out, 1);
     pc_analog_st.last_stick[0] = out[0];
     pc_analog_st.last_stick[1] = out[1];
 }

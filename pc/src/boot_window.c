@@ -1778,9 +1778,11 @@ int pc_window_inject_pad(const char* name, int down)
 
 /* The Travel binding (fast travel, fast_travel.c): held now (focused; not
  * while a binding capture takes the pad), and the PS1 buttons sharing its key
- * or pad element (taken out of that frame when it fires). */
+ * or pad element (taken out of that frame when it fires). Recorded and replayed
+ * (input_record.c). */
+extern int pc_input_travel(int live); /* input_record.c: recorded, replayed */
 int pc_window_travel_held(void)
 {
-    return focused && (travel_key || (!capture_filter(NULL) && pc_controller_travel()));
+    return pc_input_travel(focused && (travel_key || (!capture_filter(NULL) && pc_controller_travel())));
 }
 unsigned pc_window_travel_shared(void) { return pc_bind_shared_bits(PC_BIND_TRAVEL); }
