@@ -2,6 +2,7 @@
 const std = @import("std");
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
+const image = @import("common").image;
 
 /// orig: vs_menu_frameworkInitGameInterface (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Clears the battle menu and UI state, then renders the menu images from `base`.
@@ -39,9 +40,9 @@ pub fn vs_menu_frameworkInitGameInterface(base: ?*anyopaque) callconv(.c) void {
         third: [0x4F00]u8,
     };
     const images: *InterfaceImages = @ptrCast(base.?);
-    c.vs_battle_renderImage(0x340, &images.first, 0xE00040);
-    c.vs_battle_renderImage(0x380, &images.second, 0xE00040);
-    c.vs_battle_renderImage(0x4203C0, &images.third, 0x9E0040);
+    c.vs_battle_renderImage(0x340, &images.first, 0xE00040, image.texture, "interface.font0");
+    c.vs_battle_renderImage(0x380, &images.second, 0xE00040, image.texture, "interface.font1");
+    c.vs_battle_renderImage(0x4203C0, &images.third, 0x9E0040, image.texture, "interface.font2");
 
     const ot: [*c]c.u_long = @ptrCast(v.g.vs_menu_activeTextBoxOrderingTable().*.?);
     c.pc_frame_table_clear(ot, 0x22, 0);

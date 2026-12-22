@@ -6,10 +6,13 @@
 #include "pc/src/upload_mode.h"
 #endif
 
-/* Upload packed texture or palette words, or clear a rectangular drawing surface. */
-extern void pc_texture_upload(const RECT* rect, const void* pixels);
+/* Upload packed texture or palette words, or clear a rectangular drawing surface. `name` says what the upload is (the image table, T5:
+ * "subsystem.what", a string literal). */
+extern void pc_texture_upload(const RECT* rect, const void* pixels, const char* name);
+extern void pc_palette_upload(const RECT* rect, const void* colours, const char* name);
+extern void pc_picture_upload(const RECT* rect, const void* pixels, const char* name); /* into a frame buffer */
 #ifdef ROOD_PC
-extern void pc_surface_upload(const RECT* rect, const void* pixels, pc_upload_role role);
+extern void pc_surface_upload(const RECT* rect, const void* pixels, pc_upload_role role, pc_image_kind kind, const char* name);
 #endif
 extern void pc_surface_clear(const RECT* rect, unsigned char red, unsigned char green, unsigned char blue);
 /* Read packed texture words or capture the drawn frame. */

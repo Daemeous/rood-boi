@@ -503,6 +503,7 @@
  * pc/tools/rood_rpc.py is the client (CLI, Python API and a stdin/stdout
  * JSON-RPC bridge); it resolves symbol names to addresses with nm. */
 #define _GNU_SOURCE
+#include "image_table.h" /* pc_image_name, pc_image_table_json */
 #include "draw_items.h" /* pc_frame_view_last: it was called undeclared, returning int */
 #include "psx_types.h"
 #include "dev_layout.h"
@@ -4004,9 +4005,22 @@ static void handle_method(int peer, const char* request)
         pc_vram_stream_json(result, (int)sizeof result);
         reply(peer, id, result);
     } else if (!strcmp(method, "images")) {
-        /* The images of the VRAM stream (boot_runtime.c, native renderer plan K2): {on, reset, from, limit}. */
+        /* The images of the VRAM stream (boot_runtime.c, native renderer plan K2): {on, reset, from, limit}. {table: true, reset}: instead, the image
+         * table (image_table.h, T5): the owners of the texture space by name, kind and rectangle, and the writes no call named; `reset` starts its
+         * counters again. */
         extern int pc_images_json(char*, int, int, int, int, int) __attribute__((weak));
         long long on = -1, reset = 0, from = 0, limit = 0;
+        int table = 0;
+        if (params && member(params, "table"))
+            bool_value(member(params, "table"), &table);
+        if (table) {
+            int clear = 0;
+            if (member(params, "reset"))
+                bool_value(member(params, "reset"), &clear);
+            pc_image_table_json(result, (int)sizeof result, clear);
+            reply(peer, id, result);
+            return;
+        }
         if (!pc_images_json) {
             fail(peer, id, -32000, "no image log in this build");
             return;
@@ -5530,6 +5544,7 @@ static void handle_method(int peer, const char* request)
                 }
                 texels[i] = (uint16_t)(lo | hi << 8);
             }
+            pc_image_name((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels, PC_IMAGE_TEXTURE, "rpc.gpu_draw");
             pc_vram_transfer((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels, 1);
         }
         size_t count = 0;

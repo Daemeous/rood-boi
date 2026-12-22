@@ -8250,11 +8250,11 @@ static void _drawLoadingPicture(void)
     setRECT(&rect, (320 - IMG_W(_nowLoading_header)) / 2,
         (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
         IMG_H(_nowLoading_header));
-    pc_texture_upload(&rect, (u_long*)&_nowLoading_header + 1);
+    pc_picture_upload(&rect, (u_long*)&_nowLoading_header + 1, "main.now_loading");
     setRECT(&rect, ((320 - IMG_W(_nowLoading_header)) / 2) + 320,
         (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
         IMG_H(_nowLoading_header));
-    pc_texture_upload(&rect, (u_long*)&_nowLoading_header + 1);
+    pc_picture_upload(&rect, (u_long*)&_nowLoading_header + 1, "main.now_loading");
     vs_main_setDisplayOn(1);
 #ifdef ROOD_PC
     pc_load_mark("loading screen drawn");
@@ -8287,7 +8287,7 @@ static void _bufferLoadingScreen(void)
             (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
             IMG_H(_nowLoading_header));
     }
-    pc_texture_upload(&rect, _nowLoading_data);
+    pc_picture_upload(&rect, _nowLoading_data, "main.now_loading");
 }
 
 #ifdef ROOD_PC
@@ -11808,7 +11808,7 @@ void vs_main_loadClut(u_short const* img, u_int slot, u_int colorOffset, u_int c
 
     if (slot >= 14) {
         setRECT(&rect, colorOffset + 768, slot + 224, count, 1);
-        pc_texture_upload(&rect, (u_long*)img);
+        pc_palette_upload(&rect, (u_long*)img, "main.palette_row");
         return;
     }
 
@@ -11989,9 +11989,9 @@ void vs_main_commitClut(void)
             }
             palettes = peekRoomClut[0];
         }
-        pc_surface_upload(&rect, palettes, role);
+        pc_surface_upload(&rect, palettes, role, PC_IMAGE_PALETTE, "main.palette_bank");
 #else
-        pc_texture_upload(&rect, (u_long*)_clutBuffer[0]);
+        pc_palette_upload(&rect, (u_long*)_clutBuffer[0], "main.palette_bank");
 #endif
         _clutState.uploadPending = 0;
     }

@@ -787,12 +787,12 @@ void vs_mainMenu_unpackMenubg(u_int* buf)
 
     if (((vs_battle_menuState.currentMenu & 0x3F) == 7) && (vs_menu_frameworkActionRestrictions & 0x200)
         && (vs_main_stateFlags.gameOver == 1)) {
-        vs_battle_renderImage(vs_getXY(640, 511), data, vs_getWH(256, 1));
+        vs_battle_renderImage(vs_getXY(640, 511), data, vs_getWH(256, 1), PC_IMAGE_PALETTE, "menu.game_over_palette");
     } else {
         vs_main_loadClut((u_short*)data, 3, 0, 256);
     }
 
-    vs_battle_renderImage(vs_getXY(672, 256), buf, vs_getWH(96, 240));
+    vs_battle_renderImage(vs_getXY(672, 256), buf, vs_getWH(96, 240), PC_IMAGE_TEXTURE, "menu.background");
     vs_mainMenu_setBackgroundRenderPriority(-4, 128);
 }
 

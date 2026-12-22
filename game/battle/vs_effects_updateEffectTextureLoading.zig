@@ -1,9 +1,9 @@
 //! Battle file loader step: loads the next queued file into its VRAM slot and frees the load buffer when the queue is done (pc/src/game/BATTLE/BATTLE.PRG/6F014.c).
 const common = @import("common");
 const psx = common.psx;
+const image = common.image;
 const v = @import("views_6F014");
 const c = @import("c_6F014");
-extern fn pc_texture_upload(rect: *const v.RECT, pixels: ?*const anyopaque) void;
 
 /// Starts or polls one CD read into `buf` (the static `_loadfile` of 6F014.c, carried here).
 fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
@@ -65,13 +65,13 @@ pub fn vs_effects_updateEffectTextureLoading() callconv(.c) c_int {
                     region.y = psx.conv(i16, @divTrunc(slot, 16) << 8);
                     region.w = 64;
                     region.h = 256;
-                    pc_texture_upload(&region, v.g.vs_effects_textureLoadBuffer().*);
+                    image.upload(&region, v.g.vs_effects_textureLoadBuffer().*, image.texture, "effects.texture");
                 } else {
                     region.x = 768;
                     region.y = psx.conv(i16, slot +% 240);
                     region.w = 256;
                     region.h = psx.conv(i16, 5 -% slot);
-                    pc_texture_upload(&region, v.g.vs_effects_textureLoadBuffer().*);
+                    image.upload(&region, v.g.vs_effects_textureLoadBuffer().*, image.palette, "effects.palettes");
                 }
 
                 v.g.vs_effects_textureLoadIndex().* +%= 1;

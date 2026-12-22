@@ -125,13 +125,22 @@ typedef struct {
 } mcdata_t;
 
 
-static void _renderImage(int xy, void* arg1, int wh)
+static void _renderImage(int xy, void* arg1, int wh, const char* name)
 {
     RECT rect;
 
     *(int*)&rect.x = xy;
     *(int*)&rect.w = wh;
-    pc_texture_upload(&rect, arg1);
+    pc_texture_upload(&rect, arg1, name);
+}
+
+static void _renderClut(int xy, void* arg1, int wh, const char* name)
+{
+    RECT rect;
+
+    *(int*)&rect.x = xy;
+    *(int*)&rect.w = wh;
+    pc_palette_upload(&rect, arg1, name);
 }
 
 static void _readImage(int xy, void* buffer, int wh)
@@ -395,7 +404,7 @@ static int _initMemcard(int init)
     case none:
         if (vs_main_cdSlotLoaded(_initMemcardCdQueueSlot)) {
             vs_main_freeCdQueueSlot(_initMemcardCdQueueSlot);
-            _renderImage(vs_getXY(800, 256), _spmcimg, vs_getWH(224, 256));
+            _renderImage(vs_getXY(800, 256), _spmcimg, vs_getWH(224, 256), "card.sheet");
             _initMemcardState = queueReady;
         }
         return 0;
@@ -959,7 +968,7 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
             } else {
                 locationClut = _mcData->locationCluts[0];
             }
-            _renderImage(vs_getXY(768, 227), locationClut, vs_getWH(256, 1));
+            _renderClut(vs_getXY(768, 227), locationClut, vs_getWH(256, 1), "card.location_palette");
             if (element->picture != 0) {
                 int cellXy, cellPage, cellU, cellV;
                 pc_save_picture_cell(element->picture - 1, &cellXy, &cellPage, &cellU, &cellV);
@@ -980,7 +989,7 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
                 var_a3 = (((8 - element->outertextBlendFactor) << 19) | 0x90);
                 _drawSprt(xy, uvClut, vs_getWH(64, 32), v0 | var_a3);
             }
-            _renderImage(vs_getXY(768, 227), clut, vs_getWH(256, 1));
+            _renderClut(vs_getXY(768, 227), clut, vs_getWH(256, 1), "card.palette");
             _drawSaveInfoUI((element->x - 22) | y, vs_uiids_number);
             _renderInteger((element->x - 9) | y, _pcFileNo[var2], 0xAU);
             slotState = saveInfo->summary.base.slotState;
@@ -1455,7 +1464,7 @@ static void _pcPictureAreaRestore(void)
     if (_pcPictureAreaXy < 0) {
         return;
     }
-    _renderImage(_pcPictureAreaXy, _pcPictureArea, vs_getWH(PC_SAVE_PICTURE_W * 2, PC_SAVE_PICTURE_H * 3));
+    _renderImage(_pcPictureAreaXy, _pcPictureArea, vs_getWH(PC_SAVE_PICTURE_W * 2, PC_SAVE_PICTURE_H * 3), "card.save_pictures");
     _pcPictureAreaXy = -1;
 }
 
@@ -1481,7 +1490,7 @@ static void _pcBindPictures(void)
                     int xy, page, u, v;
                     _pcPictureAreaKeep();
                     pc_save_picture_cell(j, &xy, &page, &u, &v);
-                    _renderImage(xy, pixels, vs_getWH(PC_SAVE_PICTURE_W, PC_SAVE_PICTURE_H));
+                    _renderImage(xy, pixels, vs_getWH(PC_SAVE_PICTURE_W, PC_SAVE_PICTURE_H), "card.save_picture");
                     if (isNew) {
                         pc_save_picture_show_pending(j);
                     } else {
@@ -2329,8 +2338,8 @@ static int _initGameOver(int arg0)
     case 0:
         if (vs_main_cdSlotLoaded(queueSlot)) {
             vs_main_freeCdQueueSlot(queueSlot);
-            vs_battle_renderImage(vs_getXY(832, 256), gameOverBin, vs_getWH(24, 128));
-            vs_battle_renderImage(vs_getXY(832, 384), _menuItemTextClut, vs_getWH(48, 1));
+            vs_battle_renderImage(vs_getXY(832, 256), gameOverBin, vs_getWH(24, 128), PC_IMAGE_TEXTURE, "game_over.words");
+            vs_battle_renderImage(vs_getXY(832, 384), _menuItemTextClut, vs_getWH(48, 1), PC_IMAGE_PALETTE, "game_over.text_palette");
             state = 1;
         }
         return 0;
@@ -2520,7 +2529,7 @@ static int _displayGameOverScreen(int init)
 
     _setMenuItemClut(clut[0], blendFactor1, _menuItemTextClut[0], _menuItemTextClut[3]);
     _setMenuItemClut(clut[1], blendFactor2, _menuItemTextClut[0], _menuItemTextClut[3]);
-    vs_battle_renderImage(vs_getXY(832, 384), &clut, vs_getWH(32, 1));
+    vs_battle_renderImage(vs_getXY(832, 384), &clut, vs_getWH(32, 1), PC_IMAGE_PALETTE, "game_over.text_palette");
 
     int levels[3] = { color1, color2, color3 };
     _drawGameOverChoices(nextPrim, levels, previous);

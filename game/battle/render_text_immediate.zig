@@ -3,6 +3,7 @@
 //! (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
 const common = @import("common");
 const psx = common.psx;
+const image = common.image;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
@@ -175,6 +176,6 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
         if (psx.weak(DialogueEnd, "pc_dialogue_text_end")) |end| end(arg1);
         return;
     };
-    c.vs_battle_renderImage((x +% v.g.vs_main_frameBuf().* *% 320) | (_y << 0x10), @ptrCast(b), width | (height << 0x10));
+    c.vs_battle_renderImage((x +% v.g.vs_main_frameBuf().* *% 320) | (_y << 0x10), @ptrCast(b), width | (height << 0x10), image.picture, "text.immediate");
     c.vs_main_freeHeapR(@ptrCast(b));
 }

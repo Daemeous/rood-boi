@@ -11,6 +11,7 @@
 #include "frame_cost.h" /* ROOD_PERF sections */
 #include "hw_meter.h"
 #include "tex_provider.h" /* pc_renderer_tex_view */
+#include "image_table.h" /* the owners of the texture space (T5) */
 #include "hw_cmd.h" /* the walk records the renderer calls that need no answer (T1 R1) */ /* ROOD_HW_METER: the renderer hooks counted (T1 plan R0) */
 #include "photo_effects.h"
 #include "host_thread.h" /* the game on its own thread, the main thread the window's (T1 W1) */
@@ -124,6 +125,7 @@ void pc_vram_poke(int x, int y, int w, int h, unsigned value)
         return;
     for (int i = 0; i < w * h; i++)
         rows[i] = (uint16_t)value;
+    pc_image_name(x, y, w, h, rows, PC_IMAGE_TEXTURE, "rpc.poke");
     pc_vram_transfer(x, y, w, h, rows, 1);
     free(rows);
 }
@@ -371,9 +373,7 @@ static struct {
 } images __attribute__((section(".data.rood_host")));
 static void image_note(int kind, int x, int y, int w, int h, const void* payload, size_t bytes)
 {
-    unsigned long long id = 1469598103934665603ull;
-    for (size_t i = 0; payload && i < bytes; i++)
-        id = (id ^ ((const unsigned char*)payload)[i]) * 1099511628211ull;
+    unsigned long long id = pc_image_content_id(payload, bytes);
     unsigned long long mix = id ^ ((unsigned long long)(unsigned)x << 48 ^ (unsigned long long)(unsigned)y << 32 ^ (unsigned long long)(unsigned)w << 16 ^ (unsigned)h) ^ (unsigned long long)kind << 60;
     mix *= 0x9e3779b97f4a7c15ull;
     mix ^= mix >> 29;
@@ -404,6 +404,12 @@ static void stream_event(int kind, int x, int y, int w, int h, const void* paylo
 {
     if (images.on && kind != 6 && kind != 2)
         image_note(kind, x, y, w, h, payload, bytes);
+    if (kind == 1) /* the image table: who owns what the write fills (image_table.h) */
+        pc_image_table_write(x, y, w, h, payload, stream.frames);
+    else if (kind == 3 || kind == 4)
+        pc_image_table_fill(x, y, w, h);
+    else if (kind == 5)
+        pc_image_table_copy(((const int*)payload)[0], ((const int*)payload)[1], x, y, w, h);
     int head[7] = { kind, x, y, w, h, (int)stream.draws, (int)bytes };
     if (kind != 6) { /* (a fence, kind 6, is a read-back the renderer made for a read: it is counted and logged, not part of what the game wrote; the digest is of the writes, so two builds that write alike have one digest whatever they read back) */
         stream_mix(head, sizeof head);

@@ -1,9 +1,9 @@
 //! Splits the TIM block list of a battle graphics pack and loads each image to VRAM
 //! (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const psx = @import("common").psx;
+const image = @import("common").image;
 const v = @import("views_146C");
 const c = @import("c_146C");
-extern fn pc_texture_upload(rect: *const v.RECT, pixels: ?*const anyopaque) void;
 
 inline fn readInt(p: [*]const u8) c_int {
     return @as(*align(1) const c_int, @ptrCast(p)).*;
@@ -54,7 +54,7 @@ pub fn loadZndTims(data: ?*anyopaque) callconv(.c) void {
                 const rect = tim.prect.?;
                 rect.x = psx.conv(i16, @as(c_int, rect.x) -% 320);
                 rect.y = psx.conv(i16, @as(c_int, rect.y) +% 256);
-                pc_texture_upload(rect, paddr);
+                image.upload(rect, paddr, image.texture, "room.texture");
             }
         }
 

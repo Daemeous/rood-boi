@@ -147,7 +147,7 @@ RULES = {
     # that name a place in it (the libgpu macros that build them, the provider's page helper, and the fields and variables that carry them);
     # texture_window: the texture window, the PS1's wrap inside a page. The native model names textures and palettes as objects with their own
     # sizes; counted so that they only fall.
-    "texture_space_calls": re.compile(r"\b(?:pc_texture_upload|pc_surface_upload|pc_vram_read(?:_area)?|pc_frame_read|pc_vram_transfer|pc_frame_move|vs_main_loadClut)\s*\("),
+    "texture_space_calls": re.compile(r"\b(?:pc_texture_upload|pc_palette_upload|pc_picture_upload|pc_surface_upload|image\.upload|pc_vram_read(?:_area)?|pc_frame_read|pc_vram_transfer|pc_frame_move|vs_main_loadClut)\s*\("),
     "texture_space_words": re.compile(r"\b(?:getTPage|GetTPage|getTPageN|getClut|GetClut|setTPage|setClut|setDrawTPage|pc_tex_tpage4)\s*\("
                                       r"|\b(?:tpage|clut|tpageId|clutId|texPage|tpage_word|clut_word)\b"),
     "texture_window": re.compile(r"\b(?:SetTexWindow|setTexWindow|DR_TWIN|PC_ITEM_WINDOW)\b"),

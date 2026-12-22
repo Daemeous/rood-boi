@@ -1,10 +1,10 @@
 //! The ETM texture loader for battle objects: streams the file and uploads its image to VRAM (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
 const common = @import("common");
 const psx = common.psx;
+const image = common.image;
 const assets = @import("assets");
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
-extern fn pc_texture_upload(rect: *const v.RECT, pixels: ?*const anyopaque) void;
 
 /// orig: _loadEtm (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Steps the ETM texture load of object `objdata`: -1 while the file streams, -2/-3 on failure, 0 when done.
@@ -76,7 +76,7 @@ pub fn loadEtm(objdata: ?*v.vs_battle_objectData) callconv(.c) c_int {
         .w = 64,
         .h = psx.conv(i16, h),
     };
-    pc_texture_upload(&rect, v.g._etmData().*.?);
+    image.upload(&rect, v.g._etmData().*.?, image.texture, "effects.etm");
 
     v.g._loadEtmState().* = 2;
     return -1;

@@ -10,6 +10,7 @@
 #include <libpad.h>
 #include "host_format.h"
 #include "upload_mode.h"
+#include "image_table.h" /* pc_image_name */
 extern void pc_log(const char*);
 extern void pc_present(void);
 extern void pc_vram_upload(int, int, int, int, const void*, pc_upload_role);
@@ -63,15 +64,26 @@ void pc_surface_clear(const RECT* r, unsigned char red, unsigned char green, uns
 extern int pc_classic_immediate_draw(const void* packet) __attribute__((weak));
 extern int pc_classic_immediate_load(int x, int y, int w, int h, const void* pixels) __attribute__((weak));
 extern void pc_classic_immediate_store(int x, int y, int w, int h) __attribute__((weak));
-void pc_surface_upload(const RECT* rect, const void* pixels, pc_upload_role role)
+/* Every upload is named where the game makes it (the image table, T5): the name goes with the rectangle and its words, so the write takes it
+ * whenever it is made (now, or later when the classic layer held it back or a script replays it). */
+void pc_surface_upload(const RECT* rect, const void* pixels, pc_upload_role role, pc_image_kind kind, const char* name)
 {
+    pc_image_name(rect->x, rect->y, rect->w, rect->h, pixels, kind, name);
     if (pc_classic_immediate_load && pc_classic_immediate_load(rect->x, rect->y, rect->w, rect->h, pixels))
         return;
     pc_vram_upload(rect->x, rect->y, rect->w, rect->h, pixels, role);
 }
-void pc_texture_upload(const RECT* rect, const void* pixels)
+void pc_texture_upload(const RECT* rect, const void* pixels, const char* name)
 {
-    pc_surface_upload(rect, pixels, PC_UPLOAD_TEXTURE);
+    pc_surface_upload(rect, pixels, PC_UPLOAD_TEXTURE, PC_IMAGE_TEXTURE, name);
+}
+void pc_palette_upload(const RECT* rect, const void* colours, const char* name)
+{
+    pc_surface_upload(rect, colours, PC_UPLOAD_TEXTURE, PC_IMAGE_PALETTE, name);
+}
+void pc_picture_upload(const RECT* rect, const void* pixels, const char* name)
+{
+    pc_surface_upload(rect, pixels, PC_UPLOAD_TEXTURE, PC_IMAGE_PICTURE, name);
 }
 /* Read packed texture words from the provider, or capture the drawn frame
  * from the renderer's target. */

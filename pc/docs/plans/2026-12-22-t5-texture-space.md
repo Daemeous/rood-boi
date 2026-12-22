@@ -167,3 +167,19 @@ sub-slice, effects and menus the largest); 8 two days; 10 a day.
 - Whether the effect plug-ins (43 files) are converted through their shared headers only (likely: the quads take uv from the header's
   tables) or file by file; slice 6c measures it first.
 - The modern menus read sprites through the bridges (`pc/src/ui/*_bridge.c`); any change they need is listed for their owner, not made here.
+
+## Slice 2 done (2026-12-22): every rectangle has an owner
+
+- The game names each upload where it makes it: `pc_texture_upload(rect, words, name)`, `pc_palette_upload`, `pc_picture_upload` (into a frame
+  buffer), `pc_surface_upload(..., kind, name)`, `vs_battle_renderImage(xy, words, wh, kind, name)`, and in Zig `common.image.upload(rect, words,
+  kind, name)`; the model loader names model and weapon textures. Names are "subsystem.what" (`title.background`, `main.palette_bank`,
+  `room.texture`, `interface.font0`, `end_screen.time_attack_end`, ...).
+- `pc/src/image_table.c` keeps the owners: a name goes with its rectangle and the content id of its words, so the write takes it whenever it
+  reaches the stream (at once, or later when the classic layer held it back or a script replays it). A write that covers an image whole
+  replaces it, in part counts a partial overwrite; fills clear; copies count into the images they land in. RPC `images {table: true, reset}`
+  lists the owners and the writes no call named. Host state only: no draw, no game state and no picture changes.
+- Proof: `image_table_smoke` (boot, title, Continue into the save room, the field menu, a fight: 926 writes, 0 unnamed), `image_table_test`
+  (ctest), `build_compare --states` (state and the stream's images digest equal), golden frames 0 differ. `texture_space_calls` rose by 5
+  (the new entry points' declarations and two helpers; the game's call sites are as many as before).
+- Seen on the way, for later slices: every copy lands in a named image (the save room's 288 a run are the type 1 texture animation, slice 5;
+  the field menu's 52 and the fight's 156 too).

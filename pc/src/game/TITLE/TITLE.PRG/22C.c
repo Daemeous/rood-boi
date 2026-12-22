@@ -53,13 +53,22 @@ static u_int _keystreamBits(int value)
     return seed >> (32 - value);
 }
 
-static void _drawImage(int xy, void* buffer, int wh)
+static void _drawImage(int xy, void* buffer, int wh, const char* name)
 {
     RECT rect;
 
     *(int*)&rect.x = xy;
     *(int*)&rect.w = wh;
-    pc_texture_upload(&rect, buffer);
+    pc_texture_upload(&rect, buffer, name);
+}
+
+static void _drawClut(int xy, void* buffer, int wh, const char* name)
+{
+    RECT rect;
+
+    *(int*)&rect.x = xy;
+    *(int*)&rect.w = wh;
+    pc_palette_upload(&rect, buffer, name);
 }
 
 static void _readImage(int xy, void* buffer, int wh)
@@ -373,7 +382,7 @@ static int _initMemcard(int init)
     case none:
         if (vs_main_cdSlotLoaded(cdQueueSlot)) {
             vs_main_freeCdQueueSlot(cdQueueSlot);
-            _drawImage(vs_getXY(800, 256), _spmcimg, vs_getWH(224, 256));
+            _drawImage(vs_getXY(800, 256), _spmcimg, vs_getWH(224, 256), "title.card_sheet");
             state = queueReady;
         }
         return 0;
@@ -965,7 +974,7 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
             } else {
                 locationClut = _mcData->locationCluts[0];
             }
-            _drawImage(vs_getXY(768, 227), locationClut, vs_getWH(256, 1));
+            _drawClut(vs_getXY(768, 227), locationClut, vs_getWH(256, 1), "title.location_palette");
             if (element->picture != 0) {
                 int cellXy, cellPage, cellU, cellV;
                 pc_save_picture_cell(element->picture - 1, &cellXy, &cellPage, &cellU, &cellV);
@@ -986,7 +995,7 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
                 var_a3 = (((8 - element->outertextBlendFactor) << 19) | 0x90);
                 _drawSprt(xy, uvClut, vs_getWH(64, 32), v0 | var_a3);
             }
-            _drawImage(vs_getXY(768, 227), clut, vs_getWH(256, 1));
+            _drawClut(vs_getXY(768, 227), clut, vs_getWH(256, 1), "title.card_palette");
             _drawSaveInfoUI((element->x - 22) | y, vs_uiids_number);
             _drawInteger((element->x - 9) | y, _pcFileNo[var2], 0xAU);
             slotState = saveInfo->summary.base.slotState;
@@ -1473,7 +1482,7 @@ static void _pcBindPictures(void)
                 if (has) {
                     int xy, page, u, v;
                     pc_save_picture_cell(j, &xy, &page, &u, &v);
-                    _drawImage(xy, pixels, vs_getWH(PC_SAVE_PICTURE_W, PC_SAVE_PICTURE_H));
+                    _drawImage(xy, pixels, vs_getWH(PC_SAVE_PICTURE_W, PC_SAVE_PICTURE_H), "title.save_picture");
                     if (isNew) {
                         pc_save_picture_show_pending(j);
                     } else {
@@ -2278,17 +2287,17 @@ extern menuBg_t _saveMenuBg_clut;
 static void _initTitleCardScreen(void)
 {
     RECT rect;
-    _drawImage(vs_getXY(768, 0), &_uiTable.page0, vs_getWH(64, 224));
-    _drawImage(vs_getXY(448, 256), &_uiTable.page1, vs_getWH(64, 256));
-    _drawImage(vs_getXY(832, 0), &_fontTable[0], vs_getWH(64, 224));
-    _drawImage(vs_getXY(896, 0), &_fontTable[1], vs_getWH(64, 224));
-    _drawImage(vs_getXY(960, 66), _debugFont, vs_getWH(64, 158));
-    _drawImage(vs_getXY(768, 227), &_saveMenuBg_clut.clut, vs_getWH(256, 1));
+    _drawImage(vs_getXY(768, 0), &_uiTable.page0, vs_getWH(64, 224), "title.ui_page0");
+    _drawImage(vs_getXY(448, 256), &_uiTable.page1, vs_getWH(64, 256), "title.ui_page1");
+    _drawImage(vs_getXY(832, 0), &_fontTable[0], vs_getWH(64, 224), "title.font0");
+    _drawImage(vs_getXY(896, 0), &_fontTable[1], vs_getWH(64, 224), "title.font1");
+    _drawImage(vs_getXY(960, 66), _debugFont, vs_getWH(64, 158), "title.debug_font");
+    _drawClut(vs_getXY(768, 227), &_saveMenuBg_clut.clut, vs_getWH(256, 1), "title.save_menu_palette");
     setRECT(&rect, 640, 256, 32, 240);
     pc_surface_clear(&rect, 0, 0, 0);
     setRECT(&rect, 768, 256, 32, 240);
     pc_surface_clear(&rect, 0, 0, 0);
-    _drawImage(vs_getXY(672, 256), &_saveMenuBg_clut.data, vs_getWH(96, 240));
+    _drawImage(vs_getXY(672, 256), &_saveMenuBg_clut.data, vs_getWH(96, 240), "title.save_menu_bg");
     _initSaveScreen();
 }
 
@@ -2591,8 +2600,8 @@ static int _stepTitleLogos(void)
 #endif
         RECT rect = { 0, 0, 320, 512 };
         pc_surface_clear(&rect, 0, 0, 0);
-        _drawImage(vs_getXY(320, 64), publisher_clut, vs_getWH(16, 1));
-        _drawImage(vs_getXY(320, 0), publisher_clut + 32, vs_getWH(256 / 4, 48));
+        _drawClut(vs_getXY(320, 64), publisher_clut, vs_getWH(16, 1), "title.publisher_logo_palette");
+        _drawImage(vs_getXY(320, 0), publisher_clut + 32, vs_getWH(256 / 4, 48), "title.publisher_logo");
         vs_main_setDisplay(0, 256, 320, 240, 224, 0);
         vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
         _titleLogoPhase = logoPublisherStart;
@@ -2616,7 +2625,7 @@ static int _stepTitleLogos(void)
             /* Both publisher buffers must be cleared before drawing the smaller logo. */
             for (int i = 0; i < 2; ++i)
                 pc_vram_rect(32, i * 256 + 88, 256, 48, 0, 0, 0);
-            _drawImage(vs_getXY(0, 240), developer, vs_getWH(128 / 4, 14));
+            _drawImage(vs_getXY(0, 240), developer, vs_getWH(128 / 4, 14), "title.developer_logo");
             _titleLogoPhase = logoDeveloper;
             _titleLogoFrame = 0;
         }
@@ -2756,21 +2765,21 @@ static void _copyTitleBgData(void)
     }
     setRECT(&rect, 480, 0, 544, 512);
 #ifdef ROOD_PC
-    pc_surface_upload(&rect, data, PC_UPLOAD_SCREEN_PICTURE);
+    pc_surface_upload(&rect, data, PC_UPLOAD_SCREEN_PICTURE, PC_IMAGE_PICTURE, "title.background");
 #else
-    pc_texture_upload(&rect, data);
+    pc_texture_upload(&rect, data, "title.background");
 #endif
     setRECT(&rect, 0, 448, 544, 64);
-    pc_texture_upload(&rect, data + 0x22000); // Outlines and menu BG
+    pc_texture_upload(&rect, data + 0x22000, "title.outlines_menu_bg"); // Outlines and menu BG
 
     for (i = 0; i < 8; ++i) {
         setRECT(&rect, 480, i + 384, 16, 1);
-        pc_texture_upload(&rect, _menuItemTextClut);
+        pc_palette_upload(&rect, _menuItemTextClut, "title.menu_text_palette");
     }
     for (i = 0; i < 10; ++i)
         memcpy(_titleMenuClut[i], _menuItemTextClut[0], sizeof _titleMenuClut[i]);
     setRECT(&rect, 480, 394, 16, 1);
-    pc_texture_upload(&rect, _menuItemTextClut[2]);
+    pc_palette_upload(&rect, _menuItemTextClut[2], "title.menu_text_palette");
     vs_main_freeHeap(data);
 }
 
@@ -2882,9 +2891,9 @@ static void _uploadMenuPatch(u_short* data, int textBlendFactor)
         out[i] = level;
     }
     setRECT(&rect, 192, 448, 160, 64);
-    pc_texture_upload(&rect, out);
+    pc_texture_upload(&rect, out, "title.menu_patch");
     setRECT(&rect, 352, 448, 160, 64);
-    pc_texture_upload(&rect, out + 160 * 64);
+    pc_texture_upload(&rect, out + 160 * 64, "title.menu_patch");
 }
 
 static void _prepareMenuCopyright(u_short* arg0, int textBlendFactor)
@@ -2928,9 +2937,9 @@ static void _uploadMenuCopyright(u_short* data)
     RECT rect = { 678, 376, 180, 24 };
     u_short* dst = data + 0xF000 + 180 * 24;
 #ifdef ROOD_PC
-    pc_surface_upload(&rect, dst, PC_UPLOAD_SCREEN_IMAGE);
+    pc_surface_upload(&rect, dst, PC_UPLOAD_SCREEN_IMAGE, PC_IMAGE_PICTURE, "title.copyright");
 #else
-    pc_texture_upload(&rect, dst);
+    pc_texture_upload(&rect, dst, "title.copyright");
 #endif
 }
 
@@ -2970,7 +2979,7 @@ static void _setMenuItemClut(int menuItem, int textBlendFactor, int clut0, int c
                 | 0x8000;
     }
     setRECT(&rect, 480, menuItem + 384, 16, 1);
-    pc_texture_upload(&rect, clut);
+    pc_palette_upload(&rect, clut, "title.menu_item_palette");
     memcpy(_titleMenuClut[menuItem], clut, sizeof clut);
 }
 

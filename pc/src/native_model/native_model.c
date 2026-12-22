@@ -1,6 +1,7 @@
 /* Native model decoders: see native_model.h. Pure data: no game headers, no guest memory. */
 #include "native_model.h"
 #include "../model_key.h"
+#include "../image_table.h" /* the image table: the model textures and palettes named (T5) */
 #include "../gte_value_core.h"
 #include <math.h>
 #include <stdio.h>
@@ -506,11 +507,14 @@ int pc_nm_texture_at(pc_nm_texture* t, int kind, int slot, int width, int rows)
 
 void pc_nm_texture_upload(const pc_nm_texture* t, const void* texels)
 {
+    pc_image_name((short)t->place.x, (short)t->place.y, (short)t->words, (short)t->rows, texels, PC_IMAGE_TEXTURE,
+        t->kind == PC_NM_TEXTURE_WEAPON ? "weapon.texture" : "model.texture");
     load_image((short)t->place.x, (short)t->place.y, (short)t->words, (short)t->rows, (void*)texels);
 }
 
 void pc_nm_palette_upload(int x, int y, int words, const void* colours)
 {
+    pc_image_name((short)x, (short)y, (short)words, 1, colours, PC_IMAGE_PALETTE, "model.palette");
     load_image((short)x, (short)y, (short)words, 1, (void*)colours);
 }
 

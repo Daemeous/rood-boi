@@ -1155,7 +1155,7 @@ static void vs_ending_creditsUploadTexture(vs_ending_CreditsTimHeader* arg0)
         rect.y = p->rect.y;
         rect.w = p->rect.w;
         rect.h = p->rect.h;
-        pc_texture_upload(&rect, (void*)p->data);
+        pc_palette_upload(&rect, (void*)p->data, "ending.credits_palette");
         p = (vs_ending_CreditsTimImageBlockHeader*)((void*)arg0 + (p->size + 8));
     }
 
@@ -1164,7 +1164,7 @@ static void vs_ending_creditsUploadTexture(vs_ending_CreditsTimHeader* arg0)
     rect.w = p->rect.w;
     rect.h = p->rect.h;
 
-    pc_texture_upload(&rect, (void*)p->data);
+    pc_texture_upload(&rect, (void*)p->data, "ending.credits");
 }
 
 static void _resetElements(void)
@@ -1683,7 +1683,7 @@ static int vs_ending_loadClearResultsStep(void)
                 sp10.prect->x = 832 + i * 64;
                 sp10.prect->y = 0x100;
                 sp10.prect->h = 0xFF;
-                pc_texture_upload(sp10.prect, sp10.paddr);
+                pc_texture_upload(sp10.prect, sp10.paddr, "ending.picture_strip");
             }
 
             if (i == 0) {
@@ -1693,7 +1693,7 @@ static int vs_ending_loadClearResultsStep(void)
                     sp10.crect->w = 0x80;
                     sp10.crect->h = 1;
                     *sp10.caddr = 0;
-                    pc_texture_upload(sp10.crect, sp10.caddr);
+                    pc_palette_upload(sp10.crect, sp10.caddr, "ending.picture_palette");
                 }
             }
         }
@@ -1759,7 +1759,7 @@ static int vs_ending_loadClearResultsStep(void)
         if (sp10.paddr != NULL) {
             sp10.prect->x = 0;
             sp10.prect->y = 0x100;
-            pc_texture_upload(sp10.prect, sp10.paddr);
+            pc_texture_upload(sp10.prect, sp10.paddr, "ending.picture");
         }
 
         vs_main_freeCdQueueSlot(cdSlot);

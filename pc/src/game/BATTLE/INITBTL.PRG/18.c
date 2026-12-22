@@ -273,30 +273,30 @@ static void _loadSystemDat(void)
 
     p_hdr = (void*)buf + buf->image0Offset;
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2, "system.image0");
 
     p_hdr = (void*)buf + buf->image1Offset;
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2, "system.image1");
 
     p_hdr = (void*)buf + buf->paletteOffset;
     vs_main_loadClut((u_short*)p_hdr + 2, 0xF, 0, p_hdr->x);
 
     p_hdr = (RECT*)((signed char*)buf + buf->image2Offset);
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2, "system.image2");
 
     p_hdr = (void*)buf + buf->image3Offset;
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2, "system.image3");
 
     p_hdr = (void*)buf + buf->image4Offset;
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2, "system.image4");
 
     p_hdr = (void*)buf + buf->fixedImageOffset;
     setRECT(&rect, 0x300, 0xF0, p_hdr->x, p_hdr->y);
-    pc_texture_upload(&rect, (u_long*)p_hdr + 1);
+    pc_palette_upload(&rect, (u_long*)p_hdr + 1, "system.fixed_palettes");
 
     vs_menu_frameworkInitGameInterface((void*)buf + buf->interfaceDataOffset);
     vs_main_freeHeapR(buf);

@@ -266,7 +266,7 @@ static int _loadMapBackground(int arg0)
         if (vs_main_cdSlotLoaded(slot)) {
             vs_main_freeCdQueueSlot(slot);
             vs_main_loadClut(buf, 3, 0, 256);
-            vs_battle_renderImage(vs_getXY(640, 256), buf + 256, vs_getWH(160, 240));
+            vs_battle_renderImage(vs_getXY(640, 256), buf + 256, vs_getWH(160, 240), PC_IMAGE_TEXTURE, "menu.background");
             vs_mainMenu_setBackgroundRenderPriority(-4, 128);
             state = 1;
         }
@@ -395,7 +395,7 @@ int vs_menu5_exec(u_char* state)
             pc_surface_clear(menuBgBackRects, 0, 0, 0);
             pc_surface_clear(&menuBgBackRects[1], 0, 0, 0);
             vs_main_loadClut((u_short*)menuBgBackup, 3, 0, 0x100);
-            vs_battle_renderImage(0x010002A0, menuBgBackup + 0x80, 0xF00060);
+            vs_battle_renderImage(0x010002A0, menuBgBackup + 0x80, 0xF00060, PC_IMAGE_TEXTURE, "menu.background");
 
             *state = 10;
         }

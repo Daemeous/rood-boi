@@ -715,7 +715,7 @@ u_int vs_battle_keystreamBits(int value);
 
 int vs_battle_drawCursor(int animStep, int position);
 
-void vs_battle_renderImage(int xy, void* buffer, int wh);
+void vs_battle_renderImage(int xy, void* buffer, int wh, int kind, const char* name);
 
 vs_battle_textBox* vs_battle_getTextBox(int id);
 

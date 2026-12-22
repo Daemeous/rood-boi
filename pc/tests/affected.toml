@@ -1041,3 +1041,8 @@ suites = ["screen_fade_smoke"]
 [[rule]]
 paths = ["pc/src/vk_hw.*", "pc/src/vk_render.inc", "pc/shaders/vulkan/scaled.frag", "pc/tests/relief_shade_steps_smoke.py"]
 suites = ["relief_shade_steps_smoke", "material_relief_smoke"]
+
+# ---- the image table: the owners of the texture space, named at the game's uploads (T5 slice 2) ----
+[[rule]]
+paths = ["pc/src/image_table.*", "pc/tests/image_table_smoke.py", "pc/tests/image_table_test.c", "game/common/image.zig"]
+suites = ["image_table_smoke", "ctest"]

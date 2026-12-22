@@ -1,5 +1,6 @@
 //! Advances a GIM image loader (gim_t, three records in a row) through its states: the picture data is placed, the CLUT is loaded, and the images are drawn and released.
 const psx = @import("common").psx;
+const image = @import("common").image;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
@@ -66,7 +67,7 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
 
             count = (count +% 1) & 0xFFFE;
             width = (@as(c_int, gim.vramSlot) -% 24) *% 64;
-            c.vs_battle_renderImage(((width +% 512) | 0x1FF0000), psx.at(data, count), 0x10040);
+            c.vs_battle_renderImage(((width +% 512) | 0x1FF0000), psx.at(data, count), 0x10040, image.palette, "gim.palette");
 
             j = 0;
             while (j < 3) : (j +%= 1) {
@@ -84,7 +85,7 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
                         psx.setBits(current, "is8Bit", 1);
                         current.backdropColor = psx.conv(i16, psx.at(data, count +% 320).*);
                         psx.setBits(current, "slotClut", 1);
-                        c.vs_battle_renderImage(((width +% 512) | 0x1FF0000), psx.at(data, count +% 320), 0x10100);
+                        c.vs_battle_renderImage(((width +% 512) | 0x1FF0000), psx.at(data, count +% 320), 0x10100, image.palette, "gim.palette");
                     },
                     else => {},
                 }
@@ -108,6 +109,8 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
                     ((width +% 512) | 0x1000000),
                     psx.at(data, count),
                     if (i >= 17) 0xFF0040 else (((i *% 15) << 16) | 64),
+                    image.texture,
+                    "gim.image",
                 );
                 i -%= 17;
                 count +%= 0x3FC0;

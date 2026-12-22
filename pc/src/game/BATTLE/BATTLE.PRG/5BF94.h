@@ -651,7 +651,7 @@ vs_battle_textBox* vs_battle_getTextBox(int arg0);
 void vs_battle_initTextBox(
     int id, int flags, int x, int y, int w, int h, int centerX, int centerY);
 int vs_battle_dismissTextBox(int);
-void vs_battle_renderImage(int xy, void* buffer, int wh);
+void vs_battle_renderImage(int xy, void* buffer, int wh, int kind, const char* name); /* kind: pc_image_kind; name: the image table's */
 void vs_effects_initEffectRuntime(void);
 int vs_effects_canStartTrack(void);
 int vs_effects_startEffectTrack(int);
