@@ -17,7 +17,7 @@ typedef struct {
     u_char subtype;
     u_char material;
     u_char carrier;
-    u_char unk4;
+    u_char motionFrame; /* the frame of the object's fall, spin or reaction (44F14.c, vs_field_updateGimmickMotion) */
     u_char unk5;
     u_char unk6;
     u_char unk7;

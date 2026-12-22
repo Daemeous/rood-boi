@@ -20,7 +20,7 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
             3 => obj.mode = 0xFE,
             else => {},
         }
-        objectInfo(obj).supportIndex = 0;
+        objectInfo(obj).motionFrame = 0;
         _ = c.vs_battle_aiRemoveAiTileOccupant(@ptrCast(obj));
         return;
     }

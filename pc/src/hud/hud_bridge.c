@@ -724,7 +724,7 @@ static int hud_anchor(int first, int end, pc_ui_hud* h)
  * (a label and its value on one line are two strings; a value set to its right edge keeps it). Its `line` is that string's (past
  * PC_UI_CELL_STRING), its `align` and `advance` the printer's; a glyph no call is kept for keeps its run by place. */
 extern int pc_ui_text_glyph_call(int x, int y, int u, int v, unsigned* string, float* advance, int* align) __attribute__((weak)); /* ui_text.c */
-enum { PC_UI_CELL_STRING = 0x40000000 };
+enum { PC_UI_CELL_STRING = 1 << 30 }; /* (a bit above any line number) */
 static void glyph_call(pc_ui_cell* c)
 {
     unsigned string = 0;

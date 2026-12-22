@@ -48,7 +48,7 @@ pub fn vs_actors_beginActorDeath(actorId: c_int, context: ?*anyopaque, animate: 
     } else {
         if (psx.at(v.g.vs_field_gimmickInstances(), actorId).*) |object| {
             object.mode = 0xF7;
-            objectInfo(object).supportIndex = 0;
+            objectInfo(object).motionFrame = 0;
             _ = c.vs_audio_playGimmickSoundPair(@ptrCast(object), 0x32, 0);
         }
     }

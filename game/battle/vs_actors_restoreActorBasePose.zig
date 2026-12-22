@@ -106,7 +106,7 @@ pub fn vs_actors_restoreActorBasePose(actorId: c_int, animation: c_int) callconv
         const object = psx.at(v.g.vs_field_gimmickInstances(), actorId).*;
         if (object) |obj| {
             const objectState: c_int = obj.mode;
-            if ((objectState == 0xF9 or objectState == 0xFF) and objectInfo(obj).supportIndex == 0) {
+            if ((objectState == 0xF9 or objectState == 0xFF) and objectInfo(obj).motionFrame == 0) {
                 obj.mode = 0;
             }
         }

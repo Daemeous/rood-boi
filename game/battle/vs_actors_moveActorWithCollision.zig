@@ -530,7 +530,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                 if ((flagsWord(actor) & 0xF0000000) != 0) {
                     const object: *v.D_800F45E0_t = v.g.vs_field_gimmickInstances()[flagsWord(actor) >> 28].?;
                     if (object.mode == 0xFD) {
-                        i = @as(c_int, objectInfo(object).supportIndex);
+                        i = @as(c_int, objectInfo(object).motionFrame);
                         while (i < 15) : (i +%= 1) {
                             const step: c_int = @as(c_int, @as(i8, @bitCast(psx.at(v.g.vs_field_gimmickSpinHeightSteps(), i).*)));
                             motion.vy = psx.conv(i16, @as(c_int, motion.vy) +% step);

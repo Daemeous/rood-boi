@@ -172,7 +172,7 @@ struct objectAnimationState {
 };
 _Static_assert(__builtin_offsetof(struct objectAnimationState, model) == __builtin_offsetof(D_800F45E0_t, model)
         && __builtin_offsetof(struct objectAnimationState, material) == __builtin_offsetof(D_800F45E0_t, modelData.object.info)
-        && __builtin_offsetof(struct objectAnimationState, frame) == __builtin_offsetof(D_800F45E0_t, modelData.object.info.unk4),
+        && __builtin_offsetof(struct objectAnimationState, frame) == __builtin_offsetof(D_800F45E0_t, modelData.object.info.motionFrame),
     "objectAnimationState views D_800F45E0_t");
 int vs_field_canPlaceGimmickAtPoint(int, int, int);
 int vs_field_sampleActorSupportHeight(SVECTOR*, int, int, int);
@@ -203,7 +203,7 @@ _Static_assert(__builtin_offsetof(objectMotionContext, model) == __builtin_offse
         && __builtin_offsetof(objectMotionContext, savedState) == __builtin_offsetof(D_800F45E0_t, modelData.palette.reference)
         && __builtin_offsetof(objectMotionContext, state) == __builtin_offsetof(D_800F45E0_t, modelData.palette.current)
         && __builtin_offsetof(objectMotionContext, material) == __builtin_offsetof(D_800F45E0_t, modelData.object.info.material)
-        && __builtin_offsetof(objectMotionContext, frame) == __builtin_offsetof(D_800F45E0_t, modelData.object.info.unk4),
+        && __builtin_offsetof(objectMotionContext, frame) == __builtin_offsetof(D_800F45E0_t, modelData.object.info.motionFrame),
     "objectMotionContext views D_800F45E0_t");
 extern u_char vs_field_gimmickSpinHeightSteps[], vs_field_gimmickSpinPitchSteps[], vs_field_gimmickSpinYawSteps[], vs_field_gimmickSpinRollSteps[];
 extern u_char vs_field_gimmickBounceHeightSteps[], vs_field_gimmickTiltDepthSteps[], vs_field_gimmickTiltAngleSteps[], vs_field_gimmickRollHeightSteps[];
