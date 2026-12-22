@@ -93,6 +93,10 @@ sys.exit(code)
 # present_pacing_smoke: the spacing of presents; photo_pace_smoke: photo mode's pictures a second
 # (wall clock); display_rate_smoke: images per field at the display rate.
 TIMING_SUITES = {"host_pump_stall_smoke", "rpc_io_stall_smoke", "rpc_host_stall_smoke", "field_lateness_smoke", "plugin_thread_smoke", "present_pacing_smoke", "photo_pace_smoke", "display_rate_smoke"}
+# Suites that load play mode's CPUs themselves (determinism_smoke's burners, two a CPU): in the idle class every
+# other task on the machine stops them, games and burners alike, and their time follows the machine's load (four
+# times slower at a load of 40), not the work; they keep play mode's CPUs and nice.
+SELF_LOADED_SUITES = {"determinism_smoke"}
 
 
 class Suite:
@@ -101,7 +105,7 @@ class Suite:
     reads besides its command's scripts (--changed, affected.py)."""
     def __init__(self, name, command, timeout, binary: "str | None" = "rood_battle_probe", note="", sources=(), gpu=None):
         self.name, self.command, self.timeout, self.binary, self.note = name, command, timeout, binary, note
-        self.timing = name in TIMING_SUITES
+        self.idle_exempt = name in TIMING_SUITES | SELF_LOADED_SUITES
         self.gpu = binary is not None if gpu is None else gpu
         self.sources = list(sources)
 
@@ -2067,6 +2071,25 @@ def raw_packet_lines(out):
     return found
 
 
+# The process groups of the suites running now (each starts its own session, so a signal to run.py does not reach
+# it): stopping run.py kills them too (stop_suites).
+RUNNING = set()
+RUNNING_LOCK = threading.Lock()
+
+
+def stop_suites(signum, _frame):
+    """SIGTERM, SIGINT, SIGHUP: kill the running suites' process groups (their games, Xvfb, helpers), then end."""
+    with RUNNING_LOCK:
+        groups = list(RUNNING)
+    for group in groups:
+        try:
+            os.killpg(group, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    print(f"\nrun.py: stopped by signal {signum}; killed {len(groups)} running suite(s)", flush=True)
+    os._exit(128 + signum)
+
+
 def run_suite(suite, index, args, mode, results, lock):
     out = OUT / suite.name.replace(":", "-")
     if suite.name.startswith("soak"):
@@ -2129,7 +2152,7 @@ def run_suite(suite, index, args, mode, results, lock):
         command = [IONICE, "-c", "3", *command]
     start = time.monotonic()
     with log.open("w") as output:
-        idle = args.play_idle and not suite.timing
+        idle = args.play_idle and not suite.idle_exempt
 
         def child():
             if args.nice:
@@ -2138,6 +2161,8 @@ def run_suite(suite, index, args, mode, results, lock):
                 play_mode.idle_here()
         p = subprocess.Popen(command, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
                              start_new_session=True, preexec_fn=child if args.nice or idle else None)
+        with RUNNING_LOCK:
+            RUNNING.add(p.pid)
         try:
             status = p.wait(timeout=suite.timeout)
             result = {0: "PASS", 77: "SKIP"}.get(status, f"FAIL ({status})")
@@ -2150,6 +2175,8 @@ def run_suite(suite, index, args, mode, results, lock):
             except ProcessLookupError:
                 pass
             p.wait()
+            with RUNNING_LOCK:
+                RUNNING.discard(p.pid)
     elapsed = time.monotonic() - start
     if result == "PASS":  # the tripwire: a raw packet linked in an ordering table (boot_runtime.c raw_tripwire), in any log the suite's games wrote
         raw = raw_packet_lines(out)
@@ -2265,16 +2292,18 @@ def default_args():
 
 def main():
     args = make_parser().parse_args()
+    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(signum, stop_suites)
     args.play_idle = False
     if args.play and not args.list:
-        # The CPUs here; the idle class for each child but the timing suites (TIMING_SUITES), which a
+        # The CPUs here; the idle class for each child but TIMING_SUITES and SELF_LOADED_SUITES, which a
         # process already in it could not give them back (play_mode.py -- run.py: they run idle then).
         args.play_idle = play_mode.idle_wanted()
         print(play_mode.apply(idle=False), flush=True)
         if play_mode.is_idle():
             print("play mode: already in the idle class; the timing suites run in it too", flush=True)
         elif args.play_idle:
-            print("play mode: idle scheduling for every suite but " + ", ".join(sorted(TIMING_SUITES)), flush=True)
+            print("play mode: idle scheduling for every suite but " + ", ".join(sorted(TIMING_SUITES | SELF_LOADED_SUITES)), flush=True)
         os.environ["ROOD_PLAY"] = "1"
         args.jobs = args.gpu_jobs = args.heavy_jobs = args.cpu_jobs = 1
         args.timeout_scale *= 2

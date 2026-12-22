@@ -105,7 +105,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
     ap.add_argument("--runs", type=int, default=4)
-    ap.add_argument("--burners", type=int, default=2 * (os.cpu_count() or 4))
+    # two a CPU this process may run on (run.py --play: play mode's; os.cpu_count() is the machine's, which
+    # crowded 40 burners onto 4 CPUs)
+    ap.add_argument("--burners", type=int, default=2 * len(os.sched_getaffinity(0)))
     ap.add_argument("--story-runs", type=int, default=3, help="runs of each story scene (0: none)")
     ap.add_argument("--out")
     args = ap.parse_args()
