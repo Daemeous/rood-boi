@@ -9,7 +9,7 @@
 
 extern int pc_vk_baked_shadows_active(void) __attribute__((weak));
 extern void pc_hw_drain(void) __attribute__((weak));
-extern void pc_hw_resync(const uint16_t*, const uint16_t*) __attribute__((weak));
+extern void pc_hw_resync(const uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_view(uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_feed(const uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_read(int, int, int, int, uint16_t*) __attribute__((weak));
@@ -39,7 +39,7 @@ void pc_rq_run(pc_rq* rq)
         break;
     case PC_RQ_RESYNC:
         if (pc_hw_resync)
-            pc_hw_resync(rq->in, rq->in2);
+            pc_hw_resync(rq->in);
         break;
     case PC_RQ_TEXMEM_READ:
         rq->result = pc_hw_texmem_read && rq->out ? pc_hw_texmem_read(rq->arg[0], rq->arg[1], rq->arg[2], rq->arg[3], rq->out) : 0;

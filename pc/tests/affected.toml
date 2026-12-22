@@ -219,7 +219,7 @@ paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.
          "pc/src/field_continuation.h", "pc/src/savestate_*",
          "pc/src/game_heap.h", "pc/src/game_cd_queue.h", "pc/tests/snapshot_allocator_relocation.c"]
 suites = ["snapshot_equivalence", "snapshot_resume_smoke", "engine_saved_state_test", "engine_reload_smoke",
-          "engine_rewind_smoke", "ownership_smoke"]
+          "engine_rewind_smoke", "ownership_smoke", "picture_state_smoke"]
 
 # ---- the renderer every frame goes through (both renderers; GL's own files
 # also run on GL in the quick lane: [quick] gl_paths) ----
@@ -464,7 +464,7 @@ suites = ["photo_full_room_smoke", "editor_cutaway_smoke", "facing_cutaway_smoke
 [[rule]]
 paths = ["pc/src/cutscene*", "pc/assets/cutscenes/*", "pc/src/state_rewind.c", "pc/src/state_cells.h", "pc/src/scene_submit.inc",
          "pc/src/boot_controller.*", "pc/src/photo_capture.cpp", "pc/src/photo.cpp", "pc/src/story_boot.c"]
-suites = ["cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "ctest"]
+suites = ["cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "picture_state_smoke", "ctest"]
 
 # ---- the event's screen images (stills, the credits' tear wipe: widened in 16:9); text fading out ----
 [[rule]]

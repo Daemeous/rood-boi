@@ -1030,6 +1030,7 @@ extern void pc_editor_render(int, int) __attribute__((weak));
 extern int pc_hw_active, pc_hw_scale_x, pc_hw_scale;
 extern void pc_hw_init(void);
 extern GLuint pc_hw_target(void);
+extern int pc_hw_restore_held(void); /* gpu_hw.c: after a restore, until the display shows what the game drew since */
 extern void pc_hw_present_done(void);
 extern void pc_hw_set_display(int x, int y, int w, int h);
 extern void pc_hw_present_origin(int* x, int* y);
@@ -1878,6 +1879,10 @@ void pc_gl_present(int x, int y, int w, int h)
     if (pc_hw_active)
         pc_hw_set_display(x, y, w, h);
     GLuint target = pc_hw_active ? pc_hw_target() : 0;
+    if (pc_hw_active && pc_hw_restore_held()) { /* after a restore: no swap, the window keeps the image it presented last */
+        pc_hw_present_done();
+        return;
+    }
     GLuint depth = 0, normal = 0, albedo = 0, shade = 0;
     if (target)
         pc_hw_present_attachments(target, &depth, &normal, &albedo, &shade);

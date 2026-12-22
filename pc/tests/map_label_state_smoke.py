@@ -12,10 +12,8 @@ same vsyncs. The checks:
   - the loaded run draws laid-out text within a few vsyncs of the resume (its first game frame);
   - from that vsync on, every vsync's glyphs are the saved run's: the same layout, the same glyph images, at the same places.
 
-Only the words are compared, not the pictures. The picture a state file restores (CHUNK_PICTURE) is the target at the 1x grid in 8 bits a
-channel, without the text held for the window: until the game's first frame reaches the display the loaded run shows it (each string's
-first glyph only), and the Map's afterimage blends those low-resolution edges into the next twenty or so vsyncs. That is the restored
-picture's fidelity, an issue of its own (issue #89); this test is the printers' calls.
+Only the words are compared, not the pictures: a state holds no picture of the target (picture_state_smoke.py checks what is
+shown after a load).
 
     python3 pc/tests/map_label_state_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
 

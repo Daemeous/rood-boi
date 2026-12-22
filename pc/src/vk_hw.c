@@ -39,7 +39,7 @@ static VkDescriptorSetLayout draw_set, upload_set;
 static int vram_storage; /* the VRAM image is a storage image (pc_vk_hw_vram_from_target) */
 static VkPipelineLayout draw_layout, upload_layout;
 typedef struct {
-    VkPipeline opaque, blend[VK_BLEND_PIPELINES], cover, text_solid, text_add, text_sub, upload, upload_picture;
+    VkPipeline opaque, blend[VK_BLEND_PIPELINES], cover, text_solid, text_add, text_sub, upload;
     VkPipeline floor; /* max(B, 0): the floor a subtracting fade leaves in a float target */
 } packet_pipelines;
 static packet_pipelines packet_sets[2];
@@ -64,15 +64,6 @@ static struct {
     uint8_t* rgba;
     int w, h;
 } host_picture_source[PICTURE_LAYERS];
-/* A state file's or a mark's picture of the target at the 1x grid (pc_vk_hw_read_picture, pc_vk_hw_upload_picture): RGBA 16-bit floats,
- * the 16-bit target's own values (an 8-bit target's are each exactly one), 1024 x 512, made on first use. */
-static vk_image picture_image;
-static int make_picture_image(void)
-{
-    return picture_image.image
-        || vk_image_create(&picture_image, 1024, 512, VK_FORMAT_R16G16B16A16_SFLOAT,
-            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-}
 /* Text from distance texels (gpu_hw.c BLEND_TEXT): its solid pixels' G-buffer
  * and depth (colour untouched), its colour added / subtracted by coverage
  * ("over": packet->cover). */
@@ -520,14 +511,11 @@ static int make_packet_pipelines(packet_pipelines* set)
                    ufs = VK_SHADER(upload_frag);
     set->upload = target_pipeline(uvs, ufs, upload_layout, NULL, NULL, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
         -1, 0x000f);
-    VkShaderModule pfs = VK_SHADER(upload_picture_frag);
-    set->upload_picture = target_pipeline(uvs, pfs, upload_layout, NULL, NULL, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, -1, 0x000f);
-    vkDestroyShaderModule(vk.device, pfs, NULL);
     vkDestroyShaderModule(vk.device, vs, NULL);
     vkDestroyShaderModule(vk.device, fs, NULL);
     vkDestroyShaderModule(vk.device, uvs, NULL);
     vkDestroyShaderModule(vk.device, ufs, NULL);
-    if (!set->opaque || !set->upload || !set->upload_picture || !set->cover || !set->text_solid || !set->text_add
+    if (!set->opaque || !set->upload || !set->cover || !set->text_solid || !set->text_add
         || !set->text_sub || !set->floor)
         return 0;
     for (int m = 0; m < VK_BLEND_PIPELINES; m++)
@@ -1489,50 +1477,6 @@ void pc_vk_hw_observed_upload(int x, int y, int w, int h, const uint16_t* words)
     upload_rect_to(&replay_attachments, x, y, w, h);
 }
 
-/* A state file's picture of the target (1024 x 512 RGBA 16-bit floats, the target's own values at the 1x grid) over the whole target: the
- * pixels the game's array lacks come back exactly (at a larger scale each texel covers scale x scale). The G-buffer is marked unlit as an
- * upload does. */
-void pc_vk_hw_upload_picture(const uint16_t* rgba)
-{
-    if (!rgba || !packet->upload_picture)
-        return;
-    vk_end_rendering();
-    if (!make_picture_image())
-        return;
-    vk_slice slice = vk_arena((VkDeviceSize)1024 * 512 * 8, 16);
-    if (!slice.data)
-        return;
-    memcpy(slice.data, rgba, (size_t)1024 * 512 * 8);
-    VkBufferImageCopy region = { .bufferOffset = slice.offset,
-        .bufferRowLength = 1024,
-        .bufferImageHeight = 512,
-        .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .imageExtent = { 1024, 512, 1 } };
-    vkCmdCopyBufferToImage(vk_cmd(), slice.buffer, picture_image.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
-    vk_barrier();
-    VkClearRect rect;
-    if (!clear_rect(0, 0, 1024, 512, &rect))
-        return;
-    vk_begin_rendering(&live_attachments);
-    VkCommandBuffer cmd = vk_cmd();
-    VkViewport viewport = { 0, 0, (float)vk_hw.width, (float)vk_hw.height, 0, 1 };
-    vkCmdSetViewport(cmd, 0, 1, &viewport);
-    vkCmdSetScissor(cmd, 0, 1, &rect.rect);
-    vkCmdSetDepthTestEnable(cmd, VK_FALSE);
-    vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
-    vkCmdSetDepthCompareOp(cmd, VK_COMPARE_OP_ALWAYS);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, packet->upload_picture);
-    vk_descriptors d = { 0 };
-    vk_descriptors_image(&d, 0, picture_image.view, vk.nearest);
-    vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, upload_layout);
-    upload_push push = { { 0, 0, 1024, 512 }, { (float)vk_hw.scale_x, (float)vk_hw.scale_y } };
-    vkCmdPushConstants(cmd, upload_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
-    vkCmdDraw(cmd, 4, 1, 0, 0);
-    VkClearAttachment clears[4];
-    for (int i = 0; i < 4; i++)
-        clears[i] = (VkClearAttachment){ VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)(i + 1), { .color = { { 0, 0, 0, 0 } } } };
-    vkCmdClearAttachments(cmd, 4, clears, 1, &rect);
-}
 static void copy_image(const vk_image* from, const vk_image* to, int sx, int sy, int dx, int dy, int w, int h)
 {
     if (w <= 0 || h <= 0)
@@ -1841,22 +1785,6 @@ int pc_vk_hw_sync_read(int replay, int x0, int y0, int x1, int y1, unsigned char
         sync_image.image, VK_IMAGE_LAYOUT_GENERAL,
         1, &blit, VK_FILTER_NEAREST);
     return vk_read_image(&sync_image, VK_IMAGE_ASPECT_COLOR_BIT, x0, y0, x1 - x0, y1 - y0, pixels, 4);
-}
-/* The target's own pixels over a native rectangle at its precision (a state file's or a mark's picture): each native pixel the one a nearest
- * blit takes of its scale x scale block, as pc_vk_hw_sync_read reads them, but 16-bit floats a channel. */
-int pc_vk_hw_read_picture(int replay, int x0, int y0, int x1, int y1, uint16_t* out)
-{
-    if (x1 <= x0 || y1 <= y0 || !make_picture_image())
-        return 0;
-    vk_end_rendering();
-    vk_barrier(); /* the target's drawing so far (and a draw of the picture before) */
-    VkImageBlit blit = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .srcOffsets = { { x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, 0 }, { x1 * vk_hw.scale_x, y1 * vk_hw.scale_y, 1 } },
-        .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .dstOffsets = { { x0, y0, 0 }, { x1, y1, 1 } } };
-    vkCmdBlitImage(vk_cmd(), (replay ? &vk_hw.replay : &vk_hw.live)->color.image, VK_IMAGE_LAYOUT_GENERAL, picture_image.image,
-        VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_NEAREST);
-    return vk_read_image(&picture_image, VK_IMAGE_ASPECT_COLOR_BIT, x0, y0, x1 - x0, y1 - y0, out, 8);
 }
 /* The live target's colour over native rectangle x0..x1, y0..y1 kept aside (restore 0) or put back (restore 1): the held text is drawn into the
  * target for a read of it (a screen copy sampling the picture) and then taken out again, so the picture shown keeps its text live. */

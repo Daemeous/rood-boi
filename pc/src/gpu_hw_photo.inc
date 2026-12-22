@@ -585,7 +585,7 @@ int pc_hw_photo_restore_now(void)
 #endif
     /* Rebuild the sampled texture from the game's texture store before
      * restoring the full-resolution backing targets and their recordings. */
-    pc_hw_resync(NULL, NULL);
+    resync_texture_memory(NULL);
 #ifdef ROOD_VULKAN
     if (photo_picture->vulkan) {
         if (!pc_vk_on() || !pc_vk_hw_photo_restore())

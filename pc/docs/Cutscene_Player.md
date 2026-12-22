@@ -275,7 +275,8 @@ the game finish one draw and holds that scene, even before the display flips. Mo
 does not advance the take.
 
 **Copy repro** writes `repro-f<frame>.json` beside them: the scene, the
-frame, a save state of the mark at or before it (`.snap`), the take's log
+frame, a save state of the mark far enough before it for the log to draw
+the frame again (as a seek does: a state holds no picture; `.snap`), the take's log
 from there (`.log`) and the settings file's path and text. **Open** (or RPC
 `cutscene {action: "jump", repro: path}`) loads the state in place, replays
 the log and pauses on the frame. Save states are build-keyed: a repro opens
@@ -346,14 +347,12 @@ and the next camera session uses the scene captured at the destination.
   the renderer's temporal history (GI, denoisers, frame interpolation) is
   host state, so a replayed *picture* matches when those settle or are off
   (the native picture always matches; with GI off and interpolation off
-  the presented picture matched too). A mark holds the target's picture at
-  its own precision (16-bit floats a channel) but at the 1x grid, so at a
-  larger internal resolution screen copies are the exception while
-  `screen_copy native` is on: a flash or afterimage blends the frame before
-  it from the render target at its own resolution, which a mark does not
-  hold, so the same frame replayed from another mark can be a level off in
-  some of its pixels (cutscene_viewer_smoke compares with `screen_copy ps1`,
-  where the copy is VRAM's and a mark holds it).
+  the presented picture matched too). A mark holds no picture: a rewind
+  leaves the target the texture memory and shows the last presented image
+  until the game draws the display again, so a picture the game keeps from
+  frame to frame (a flash or the Map's afterimage, which blend the frame
+  before from the render target) is rebuilt from then on and can stay a
+  level off in some pixels (pc/docs/plans/2026-12-22-no-saved-picture.md).
 - Inputs outside the pad, the camera stick and the elapsed-scanline read are
   not logged: Lua plugins that change game state, the modern menus (host
   UI), RPC memory writes. A replayed read the log does not hold counts as a

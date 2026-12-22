@@ -53,9 +53,7 @@ extern void pc_movie_restore(void) __attribute__((weak)); /* movie.c: the movie'
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory (not one of the ranges) */
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c */
 extern void pc_hwc_resync(void) __attribute__((weak));
-extern void pc_hwc_resync_picture(const uint16_t* picture) __attribute__((weak));
-extern void pc_hwc_resync_texmem(const uint16_t* image, const uint16_t* picture) __attribute__((weak)); /* hw_cmd.c */
-extern int pc_hwc_capture_picture(uint16_t* rgba) __attribute__((weak)); /* hw_cmd.c: the target's own pixels (RGBA 16-bit floats, 1024 x 512) */
+extern void pc_hwc_resync_texmem(const uint16_t* image) __attribute__((weak)); /* hw_cmd.c */
 extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: the host held for the frame the game was in */
 extern void pc_hw_photo_rewind_mark(void) __attribute__((weak));
 extern void pc_hw_photo_rewind_restore(void) __attribute__((weak));
@@ -75,9 +73,6 @@ static struct rewind_mark {
     snap_context context;
     pc_state_range ranges[MAX_RANGES];
     char *memory, *stack, *spu, *fog, *text;
-    uint8_t* picture; /* the renderer's target as it was (RGBA 16-bit floats, 1024 x 512), cell-sparse (state_cells.h); NULL when none was read */
-    size_t picture_size;
-    int has_picture;
     uint8_t* texmem; /* the game's texture memory (16-bit 1024 x 512), cell-sparse; NULL when the game has no such view (unit tests) */
     size_t texmem_size, texmem_cap;
     uintptr_t sp;
@@ -427,18 +422,6 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
     mark.sp = sp;
     memcpy(mark.stack, (void*)sp, mark.stack_bytes);
     mark.bytes = bytes + mark.stack_bytes + (size_t)mark.spu_size + (size_t)mark.fog_size + (size_t)mark.text_size + mark.texmem_size;
-    /* The renderer draws every pixel of the frame (T5-6): what a primitive drew lives in the target and the game's array lacks it, so the
-     * mark keeps the target's own pixels too and the rewind puts them back (the opening's card stays where a rewind to a mark after it lands). */
-    mark.has_picture = 0;
-    if (pc_hwc_capture_picture) {
-        static uint16_t* rgba; /* the capture (4 MB), packed into the slot's own sparse blob */
-        if (!rgba)
-            rgba = malloc((size_t)1024 * 512 * SC_PICTURE_BPP);
-        if (rgba && (mark.picture || (mark.picture = malloc(state_cells_worst(SC_PICTURE_BPP)))) && pc_hwc_capture_picture(rgba)) {
-            mark.picture_size = state_cells_pack(rgba, SC_PICTURE_BPP, mark.picture);
-            mark.has_picture = 1, mark.bytes += mark.picture_size;
-        }
-    }
     if (slot == 0 && pc_hw_photo_rewind_mark)
         pc_hw_photo_rewind_mark();
     mark.valid = 1;
@@ -470,10 +453,10 @@ void pc_snapshot_drop_slot(int slot)
     if (trk.pair_a == slot || trk.pair_b == slot)
         trk.pair_a = -1;
 #endif
-    free(m->memory); free(m->stack); free(m->spu); free(m->fog); free(m->text); free(m->picture); free(m->texmem);
+    free(m->memory); free(m->stack); free(m->spu); free(m->fog); free(m->text); free(m->texmem);
     m->memory = m->stack = m->spu = m->fog = m->text = NULL;
-    m->picture = m->texmem = NULL, m->has_picture = 0;
-    m->bytes = m->memory_cap = m->stack_cap = m->spu_cap = m->fog_cap = m->text_cap = m->texmem_cap = m->texmem_size = m->picture_size = 0;
+    m->texmem = NULL;
+    m->bytes = m->memory_cap = m->stack_cap = m->spu_cap = m->fog_cap = m->text_cap = m->texmem_cap = m->texmem_size = 0;
 }
 int pc_snapshot_slot_valid(int slot) { return slot >= 0 && slot < SLOTS && marks[slot] && marks[slot]->valid; }
 /* The memory a valid slot holds (cutscene.cpp's budget). */
@@ -606,12 +589,8 @@ static __attribute__((noreturn)) void restore(void)
     if (pc_input_rewound) pc_input_rewound();
     if (pc_photo_state_replaced) pc_photo_state_replaced();
     if (pc_hw_forget_timeline) pc_hw_forget_timeline();
-    static uint16_t rgba[1024 * 512 * 4];
-    int have_rgba = mark.has_picture && state_cells_unpack(mark.picture, mark.picture_size, SC_PICTURE_BPP, rgba);
     if (have_image && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the mark's cells, not from the game's array) */
-        pc_hwc_resync_texmem(image, have_rgba ? rgba : NULL);
-    else if (have_rgba && pc_hwc_resync_picture)
-        pc_hwc_resync_picture(rgba);
+        pc_hwc_resync_texmem(image);
     else if (pc_hwc_resync) pc_hwc_resync();
     if (restoring == 0) {
         if (pc_scene_rebuild_room)

@@ -15,8 +15,8 @@ From the title menu (no card: the cursor on New Game), RPC cutscene start
   - capture: a PNG of the frame; capture next 3: three PNGs, frames N..N+2;
   - repro: written at N (the state at the mark before N, the log, the
     settings), the take moved elsewhere, the repro opened (RPC jump): at N
-    again, the same hashes and native picture (the file carries the renderer's target as it was: exactly the same at the internal
-    resolution 1, the default here; ROOD_TEST_SCALE=N runs it at N with a tolerance for the resolution the file does not hold);
+    again, the same hashes and native picture (the repro's state is a mark far enough before N for the log to draw the frame again:
+    a state holds no picture; ROOD_TEST_SCALE=N runs it at N with a tolerance);
   - slow motion: 1/4 plays 24 frames in no less than about 4x their time;
   - instant replay: a rolling take while playing on (input included), the
     hotkey freezes it, back 200 frames and forward again: the same state;
@@ -112,10 +112,9 @@ def main():
         return np.asarray(Image.open(path).convert("RGB")).astype(int)
 
     def same_picture(a, b):
-        """A loaded state's picture and the live one. The file carries the target's pixels at the 1x grid: at the internal resolution 1 a
-        loaded repro matches the live frame exactly; at a larger one each saved texel stands for scale x scale target pixels, so what a
-        draw blended over at the finer grid differs (the fire's glow over the castle): ROOD_TEST_SCALE=2 or more accepts at most 3% of
-        the pixels differing and at most 1% beyond 16 levels (measured at 2: 2% and 0.45%)."""
+        """A repro's picture and the live one. A state holds no picture: the repro starts at a mark far enough before its frame for the log
+        to draw the frame again. At the internal resolution 1 that is the live frame exactly; ROOD_TEST_SCALE=2 or more keeps the tolerance it
+        had for the 1x picture states used to carry (at most 3% of the pixels differing, at most 1% beyond 16 levels) until it is measured."""
         d = abs(a - b).max(2)
         if SCALE == 1:
             return not d.any()

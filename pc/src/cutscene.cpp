@@ -1502,7 +1502,8 @@ bool repro(std::string* why)
         return false;
     }
     int f = current_frame();
-    const Mark* m = mark_at_or_before(f);
+    /* The state of a mark far enough back for the log to draw the frame and present it (as a seek leaves): a state holds no picture. */
+    const Mark* m = mark_at_or_before(std::max(take.first, f - scene_draw_window));
     if (!m) {
         *why = "no mark at or before this frame";
         return false;

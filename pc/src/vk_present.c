@@ -42,6 +42,7 @@ extern int pc_present_burst;
 extern void pc_hw_init(void);
 extern unsigned pc_hw_target(void);
 extern int pc_hw_present_replayed(void);
+extern int pc_hw_restore_held(void); /* gpu_hw.c: after a restore, until the display shows what the game drew since */
 extern float pc_hw_present_blend(void); /* gpu_hw.c */
 extern int pc_hw_present_fade_now(float* fade, float rect[4]); /* gpu_hw.c */
 static void apply_present_fade(pc_post_frame* f)
@@ -624,11 +625,13 @@ static int ensure_view(view_target* v, int w, int h)
     v->w = w, v->h = h;
     return 1;
 }
+static int window_image_shown; /* the window image holds a presented picture (one kept after a restore: pc_hw_restore_held) */
 static int ensure_window_image(void)
 {
     if (window_image.image && window_image.width == window_w && window_image.height == window_h)
         return 1;
     vk_image_destroy_later(&window_image);
+    window_image_shown = 0;
     return vk_image_create(&window_image, window_w, window_h, WINDOW_FORMAT,
         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
             | VK_IMAGE_USAGE_SAMPLED_BIT);
@@ -1279,6 +1282,22 @@ static void present_frame(int x, int y, int w, int h)
     pc_cost_mark("hw_set_display");
     unsigned target = pc_hw_active ? pc_hw_target() : 0; /* the in-between image's replay: the game's drawing again */
     pc_cost_mark("hw_target");
+    if (pc_hw_active && !offscreen && pc_hw_restore_held()) {
+        /* After a restore the game's next frame is not in the display yet: the window keeps the image it presented last (black when it
+         * has presented none). Nothing of the target is shown, nor the overlay drawn over it. */
+        vk_end_rendering();
+        if (!window_image_shown) {
+            VkClearColorValue black = { { 0, 0, 0, 1 } };
+            VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+            vkCmdClearColorImage(vk_cmd(), window_image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
+            vk_barrier();
+            window_image_shown = 1;
+        }
+        pc_hw_present_done();
+        capture_present();
+        present_to_swapchain();
+        return;
+    }
     post_frame = pc_ph()->post; /* the post profile for this present */
     if (pc_hw_active) /* the screen fade at this image's own moment: the header's was filled once per game frame */
         apply_present_fade(&post_frame);
@@ -1611,6 +1630,8 @@ overlay:
     }
     pc_cost_mark("overlay_record");
     pinned_finish();
+    if (!offscreen)
+        window_image_shown = 1;
     vk_section("capture");
     if (pc_hw_active)
         pc_hw_present_done();

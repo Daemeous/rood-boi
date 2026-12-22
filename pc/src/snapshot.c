@@ -509,8 +509,7 @@ extern void pc_stream_release(void) __attribute__((weak));    /* xa_audio.c: ref
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory, to save */
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c: put a saved one back (the renderer's follows by the resync) */
 extern void pc_hwc_resync(void) __attribute__((weak));
-extern void pc_hwc_resync_texmem(const uint16_t* image, const uint16_t* picture) __attribute__((weak)); /* hw_cmd.c: the same from a state's texture memory */
-extern void pc_hwc_resync_picture(const uint16_t* picture) __attribute__((weak));     /* gpu_hw.c: the target from native VRAM */
+extern void pc_hwc_resync_texmem(const uint16_t* image) __attribute__((weak)); /* hw_cmd.c: the same from a state's texture memory */
 extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: what the host held for the frame the game was in */
 extern void pc_scene_forget_camera(void) __attribute__((weak)); /* scene_capture.c */
 extern void pc_gte_clear_projection_log(void) __attribute__((weak));
@@ -1616,7 +1615,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 36 /* The header records the heap's capacity. */
+#define VERSION 37 /* No picture of the target: a load leaves the target the texture memory and keeps the last presented image until the game draws the display again. (36: the header records the heap's capacity.) */
 #define STACK_REGION 1u
 
 /* The name and section belong to the game's region, independent of its
@@ -1641,9 +1640,9 @@ static int region_ids(const range* r, int count, uint32_t* ids)
 /* TEXMEM: the game's texture memory (1024 x 512 16-bit texels: the pages, palettes and frame areas the game and the texture provider read), cell-sparse
  * (state_cells.h: 64 x 16 cells, the provider's own grid, all-zero cells absent), so a state holds the texture data and not the owner's array;
  * a load hands it to the owner (pc_texmem_state_restore) and the renderer's layers and palettes follow from it.
- * PICTURE: the renderer's target as it was, 8 bits a channel at the 1x grid (1024 x 512 RGBA8), cell-sparse the same way.
- * TEXT: the printers' characters (ui_text.c pc_ui_text_calls_save), as a rewind mark keeps them. */
-enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_PICTURE, CHUNK_TEXMEM, CHUNK_TEXT };
+ * TEXT: the printers' characters (ui_text.c pc_ui_text_calls_save), as a rewind mark keeps them.
+ * No chunk holds the renderer's picture: what a primitive drew is the game's next frames' to draw again (gpu_hw.c pc_hw_resync). */
+enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_TEXMEM, CHUNK_TEXT };
 typedef struct {
     char magic[8];
     uint32_t version, pointer_size;
@@ -1746,7 +1745,6 @@ static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int
     return ok;
 }
 
-static const uint16_t* save_picture; /* pc_snapshot_point's picture of the target (CHUNK_PICTURE), while it writes */
 static int write_file(const char* path, uintptr_t sp, char* error, int esize)
 {
     size_t stack_size;
@@ -1833,16 +1831,18 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
         }
         free(text);
     }
-    static uint8_t blob[SC_HEAD + 1024 * 512 * SC_PICTURE_BPP]; /* (the worst of the two) */
-    if (ok && pc_texmem_state_view)
-        ok = write_chunk(f, CHUNK_TEXMEM, 0, NULL, blob, state_cells_pack(pc_texmem_state_view(), 2, blob));
+    if (ok && pc_texmem_state_view) { /* (a buffer for the write only: the host keeps no copy of the texture memory's words) */
+        uint8_t* cells = malloc(SC_HEAD + 1024 * 512 * 2);
+        ok = cells != NULL;
+        if (ok)
+            ok = write_chunk(f, CHUNK_TEXMEM, 0, NULL, cells, state_cells_pack(pc_texmem_state_view(), 2, cells));
+        free(cells);
+    }
     size_t log_size;
     char* log = read_log(&log_size);
     if (ok && log)
         ok = write_chunk(f, CHUNK_LOG, 0, NULL, log, log_size);
     free(log);
-    if (ok && save_picture)
-        ok = write_chunk(f, CHUNK_PICTURE, 0, NULL, blob, state_cells_pack(save_picture, SC_PICTURE_BPP, blob));
     ok = ok && write_chunk(f, CHUNK_END, 0, NULL, NULL, 0);
     ok = !fclose(f) && ok;
     if (!ok || pc_replace_file(part, path)) {
@@ -1863,17 +1863,10 @@ int pc_snapshot_available(void)
 
 /* Save the suspended game's stack and registers at the field boundary. */
 extern void pc_hwc_drain(void) __attribute__((weak)); /* hw_cmd.c: the renderer has applied everything posted and its GPU work is done */
-extern int pc_hwc_capture_picture(uint16_t* rgba) __attribute__((weak)); /* hw_cmd.c: the target's own pixels, 1024 x 512 RGBA 16-bit floats */
 __attribute__((noinline)) int pc_snapshot_point(const char* path, char* error, int size)
 {
     if (pc_hwc_drain)
-        pc_hwc_drain(); /* (a capture reads the game's state after the renderer's work on it has finished) */
-    /* The renderer draws every pixel of the frame (T5-6): what a primitive drew lives in the GPU target until something reads it back,
-     * and native VRAM, which the file holds, lacks it (a loaded state then showed the loading screen where the opening's picture stood:
-     * cutscene_player_smoke's repro). The target's own pixels are read into a picture of their own (the array and every state of the
-     * game and the renderer stay as they were) that the file carries as a chunk of its own; a load puts it back over the target. */
-    static uint16_t picture[1024 * 512 * 4];
-    save_picture = pc_hwc_capture_picture && pc_hwc_capture_picture(picture) ? picture : NULL;
+        pc_hwc_drain(); /* (the state is read after the renderer's work on it has finished) */
     if (!pc_snapshot_field_owned_safe()) {
         snprintf(error, (size_t)size, "save refused: owned frame live or incomplete unwind");
         return -1;
@@ -1882,9 +1875,7 @@ __attribute__((noinline)) int pc_snapshot_point(const char* path, char* error, i
         snprintf(error, (size_t)size, "not inside a vsync of the game (pc_tick through pc_vsync_boundary)");
         return -1;
     }
-    int saved = write_file(path, CTX_SP(&pc_snap_boundary), error, size);
-    save_picture = NULL;
-    return saved;
+    return write_file(path, CTX_SP(&pc_snap_boundary), error, size);
 }
 
 /* RPC snapshot {action:"autosave"}, restart and a clean quit: ROOD_AUTOSNAP,
@@ -2164,11 +2155,10 @@ static const char* prepare(const char* path, prepared* p)
             memory_regions++;
             chunks[i].region_at = r[j].start;
             images[j] = chunks[i].data;
-        } else if (c->tag == CHUNK_TEXMEM || c->tag == CHUNK_PICTURE) {
-            int bpp = c->tag == CHUNK_TEXMEM ? 2 : SC_PICTURE_BPP;
-            if (!state_cells_check((const uint8_t*)chunks[i].data, (size_t)c->size, bpp))
-                why = "a damaged texture memory or picture chunk";
-            have_texmem |= c->tag == CHUNK_TEXMEM;
+        } else if (c->tag == CHUNK_TEXMEM) {
+            if (!state_cells_check((const uint8_t*)chunks[i].data, (size_t)c->size, 2))
+                why = "a damaged texture memory chunk";
+            have_texmem = 1;
         } else if (c->tag != CHUNK_SPU && c->tag != CHUNK_FOG && c->tag != CHUNK_TEXT && c->tag != CHUNK_LOG)
             why = "unknown chunk";
     }
@@ -2223,14 +2213,12 @@ static const char* prepare(const char* path, prepared* p)
  * step: it may be running on it), and free its chunks: the stack image is
  * returned (the caller frees it). Guest memory is written before the SPU is
  * checked, so a failure there exits. */
-static uint16_t restored_picture[1024 * 512 * 4]; /* a state file's picture (CHUNK_PICTURE), for the resync that ends the load */
-static int have_picture;
 static uint16_t restored_texmem[1024 * 512]; /* a state file's texture memory (CHUNK_TEXMEM) */
 static int have_texmem;
 static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_bytes)
 {
     char* stack_image = NULL;
-    have_picture = have_texmem = 0;
+    have_texmem = 0;
     *stack_bytes = 0;
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
@@ -2248,8 +2236,6 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
                 fprintf(stderr, "[snapshot] cannot resume %s: the SPU state does not fit\n", path);
                 exit(1); /* guest memory is already written */
             }
-        } else if (c->tag == CHUNK_PICTURE) {
-            have_picture = state_cells_unpack((const uint8_t*)data, (size_t)c->size, SC_PICTURE_BPP, restored_picture);
         } else if (c->tag == CHUNK_TEXMEM) {
             have_texmem = state_cells_unpack((const uint8_t*)data, (size_t)c->size, 2, restored_texmem);
         } else if (c->tag == CHUNK_FOG) {
@@ -2283,10 +2269,8 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
         pc_scene_forget_camera(); /* (a resumed state keeps no camera: the next frame sets it) */
     if (pc_gte_clear_projection_log)
         pc_gte_clear_projection_log();
-    if (have_texmem && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the state's cells; the target as it was saved: the cells a primitive drew in are stale again) */
-        pc_hwc_resync_texmem(restored_texmem, have_picture ? restored_picture : NULL);
-    else if (have_picture && pc_hwc_resync_picture)
-        pc_hwc_resync_picture(restored_picture);
+    if (have_texmem && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the state's cells; what a primitive drew is the game's to draw again) */
+        pc_hwc_resync_texmem(restored_texmem);
     else if (pc_hwc_resync)
         pc_hwc_resync();
     return stack_image;

@@ -194,12 +194,11 @@ encoded. (A session needs fragment stores, and multisampled storage images for a
 the draws blend classic.) The round trip through 16-bit light is not exact (a dark value's light has fewer steps than the value),
 and repeated at every session it moved every pixel of a covered tile a little: a picture the game keeps from frame to
 frame then depended on its history, and a replayed frame (the cutscene player, a repro) differed from the frame
-played. Where the session ends must not depend on the host either. A read of the target (a capture, a mark's or a
-state's picture, a present) writes the light back and *holds* the session: the next draw in light goes on with the same
+played. Where the session ends must not depend on the host either. A read of the target (a capture, a present) writes the light back and *holds* the session: the next draw in light goes on with the same
 light, tiles and copy, as if nothing had read it, unless something drew in the target meanwhile (a scope over it, a copy
 into it: `linear_begin_hook`, `copy_image`). And no session spans the game's vsync boundary
 (`pc_hwc_vsync_boundary`, `C_VSYNC_BOUNDARY`, `pc_vk_hw_linear_break`), where marks and save states are taken and
-restored: a run from a restored picture starts its sessions where the run that saved it did. Inside it the arithmetic is the pipelines' blend state (`blend_state` codes 7-10:
+restored: a run from a restored state starts its sessions where the run that saved it did. Inside it the arithmetic is the pipelines' blend state (`blend_state` codes 7-10:
 `VK_BLEND_LINEAR` + half = source alpha, add = one one, subtract = reverse subtract, darken = zero, one minus source
 colour), the shader only scaling its source: the gain, the half-blend weight, the darkening strength and the wall
 occlusion coverage (`blend_source`). Polygons of one draw blend in order, so a run is one draw: no read of the surface

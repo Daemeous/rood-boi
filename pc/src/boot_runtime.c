@@ -88,7 +88,6 @@ static void vram_note_written(int x, int y, int w, int h)
         for (int b = b0; b < b1 && b < 32; b++)
             vram_drawn[c] &= ~(1u << b), vram_readback[c] &= ~(1u << b);
 }
-int pc_vram_drawn_bit(int column, int band) { return (int)(vram_drawn[column & 15] >> (band & 31) & 1); } /* a cell (64 x 16) a primitive drew in */
 /* The oracle's digest of the texture memory: FNV-1a over the cells no primitive drew in (snapshot.c). */
 uint64_t pc_vram_transfer_digest(uint64_t h)
 {
