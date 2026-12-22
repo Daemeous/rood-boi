@@ -1,0 +1,169 @@
+# T5: textures and palettes as objects, not places in a 1024 x 512 space
+
+Status: plan, 2026-12-22. Tie T5 of [PS1_Ties.md](../PS1_Ties.md), inside [the off-the-PS1 plan](2026-11-08-off-the-ps1.md). It follows
+[the VRAM lane](2026-11-17-vram.md) and [the native renderer plan](2026-11-27-native-renderer.md) (K2 to K9), which took away the arrays: the
+game's VRAM array went 2026-11-29, the renderer's backing image 2026-12-07, and the CPU rasterizer with them. What is left is the
+**addressing**: every upload, palette write, copy and draw still names a rectangle, a texture page or a palette row of the PS1's 1024 x 512
+16-bit space, and the renderer's texture provider (`pc/src/tex_provider.c`) keeps its store in that shape. This plan replaces the addressing.
+T8 (the classic 2D as records) is blocked on it: a record should name "the status sheet, the HP gauge sprite", not "page 0x1c, CLUT 0x7f8c,
+u 64 v 128".
+
+## 0. The short version
+
+- Census (section 1): 129 calls take a rectangle of the space, 2,916 page or palette words, 11 texture-window sites. The game side is
+  small and concentrated (loaders, the palette bank, the menus' and title's sheets, the effect plug-ins' quads); most of the words are the
+  host's (the renderer, the materials and emissive keys, the text and HUD readers), which translate the words into the provider's resources.
+- The palette animation is already data: `_clutState` (main.c) holds 14 slots of 256 colours with their animation state (transitions,
+  pulses, the room dim and its preview) and uploads them as one 256 x 14 block at (768, 224). It only needs to stop being an upload.
+- The native model (section 2): images and palettes are objects with ids and their own sizes; a draw names an image, a palette and texels in
+  the image's own space; palette animation writes palette objects; copies inside the space become frame indices or image copies.
+- Ten slices (section 3), each landable with the usual lanes. The first only counts and fences; the second gives every rectangle in the
+  space a named owner; from the third on, code moves from places to objects, consumer side first, so the space can be deleted last.
+- T8 can start on a screen once slice 4 (items carry handles) and that screen's loader slice have landed (section 4).
+
+## 1. Census (main 8cd093e86, code only, comments stripped)
+
+Counted by `pc/tools/ps1_address_lint.py` (rules added by slice 1, `--where RULE` lists every hit):
+
+- `texture_space_calls`: `pc_texture_upload`, `pc_surface_upload`, `pc_vram_read(_area)`, `pc_frame_read`, `pc_vram_transfer`,
+  `pc_frame_move`, `vs_main_loadClut`;
+- `texture_space_words`: `getTPage` / `getClut` / `setTPage` / `setClut` / `setDrawTPage` / `pc_tex_tpage4`, and the identifiers `tpage`,
+  `clut`, `tpageId`, `clutId`, `texPage`;
+- `texture_window`: `SetTexWindow`, `DR_TWIN`, `PC_ITEM_WINDOW`.
+
+| subsystem | calls | words | window | files |
+|---|---|---|---|---|
+| host renderer (gpu_hw, render, hw_cmd, tex_provider, draw_items, vk_*) | 2 | 758 | 7 | 18 |
+| host materials (emissive, material editor, materials) | 0 | 584 | 0 | 12 |
+| menus C (MENU/*.PRG; MENUF alone 301 words, 12 uploads) | 23 | 406 | 0 | 9 |
+| host other (studio and editors 170, ptgi, prim_native, dev RPC) | 6 | 400 | 2 | 33 |
+| host UI, HUD, text (ui_text 157, ui_upscale, hud_bridge, button_prompts) | 4 | 333 | 2 | 13 |
+| battle Zig (game/battle: loaders, palettes, GIM screens, texture moves) | 39 | 86 | 0 | 35 |
+| effect plug-ins C (EFFECT; shared grids/rings/meshes headers) | 0 | 99 | 0 | 43 |
+| title C | 17 | 39 | 0 | 1 |
+| host runtime, state (boot_sdk, boot_runtime, the command parsers) | 13 | 41 | 0 | 5 |
+| ending C | 5 | 30 | 0 | 1 |
+| battle C (BATTLE, INITBTL) | 8 | 12 | 0 | 9 |
+| game C shared headers (renderTextures, menuItem, spriteItem, immediateItem, include) | 4 | 39 | 0 | 6 |
+| Zig common (sprite_item, sky_item) | 0 | 16 | 0 | 2 |
+| host effects (effect_native, weather) | 0 | 14 | 0 | 2 |
+| main C (SLUS) | 8 | 4 | 0 | 2 |
+| total | 129 | 2,916 | 11 | |
+
+Texel coordinates in that space (`u0..v3` fields, `setUV*`, `pc_item.u/v`), counted by hand for this plan rather than by the lint (u and v
+stay in the native model, measured in the image instead of the page): 554, of which 279 are the effect plug-ins' quads, 128 the host's
+text and HUD readers, 38 the renderer, 25 the battle Zig, 20 the ending.
+
+What the counts are made of, by kind:
+
+- **Uploads (53 `pc_texture_upload` in 14 files).** MENUF 12, TITLE 9, INITBTL 6, main.c 5, ENDING 5, the effects' texture loading 3,
+  MENUE 2, the room's tiled background 2, `render_image` 2, the ZND TIMs 2, the ETM 2, MENU7 1. Each picks its rectangle: fixed places
+  (sheets, the font, the HUD), slot tables (`vs_actors_textureSlotOrigins`, `vs_actors_textureSlotRowOffsets`: a model's texture goes to the
+  slot its actor holds, and the loader adds the slot's rows to the model's texture coordinates in the heap), or the room's layout.
+- **Palettes (29 `vs_main_loadClut` in 15 files).** Slots 0 to 13 are the palette bank (`_clutState`, 14 x 256 colours, uploaded at once
+  when `uploadPending`); slots 14 and up go straight to row 224 + slot. Writers: room palettes, actors' appearance transitions and palette
+  pulses, the platform freeze, shapes (`parse_shp`), gimmicks, the GIM image sets, materials' palettes, the menus (MENU5, MENU7, MAINMENU),
+  INITBTL. The room dim (`PC_UPLOAD_ROOM_DIM`) and its options preview already blend the bank on the host side before the upload.
+- **Copies inside the space (9 `pc_frame_move` sites).** The room texture effects of type 1 (`vs_actors_textureFrameMove`,
+  `vs_actors_textureOverlayMove`, `vs_actors_stepTextureScrolling`, `vs_render_queueTextureRectangleMove`,
+  `vs_event_restoreScriptTextureRectangle`, one in BATTLE): atlas frames copied over a texture's box, and scrolls.
+- **Reads (`pc_vram_read`, `pc_frame_read`, 17 `pc_vram_transfer`).** Reads of texture words (the text box's image, the HUD's
+  `image_store`, the card thumbnails) and of the drawn frame (TITLE's and MENU5's StoreImage: cross-fades and backups).
+- **Words in draws.** Every classic 2D item (`pc_item.mode` holds the page, `pc_item.clut` the palette row), every native mesh vertex
+  stream's page and CLUT (models, rooms, weapons), the effect plug-ins' quads, the sky, the GIM screens.
+- **The host's translation.** The provider resolves (page, CLUT, window, uv box) into layers and palettes (`pc_tex_describe`,
+  `pc_tex_resource_for`); the materials, emissive maps and the text and prompt readers look up texels by page and CLUT to recognise images
+  (keys are the md5 of the texels and palette, `pc/docs/Materials.md`).
+
+## 2. The native model
+
+**Images.** An image is an object: an id, a size (any width and height, not bounded by a 256 x 256 page), a format (4-bit or 8-bit indices,
+or 16-bit direct colour), and a version that moves when it is written. A loader asks for an image of its size and writes its pixels; it gets
+a handle, not a place. Ids are stable across builds: for a disc image, the content id the K2 log already computes (FNV-1a of the payload);
+for an image the game composes (a text box), a name given at the call site. The provider keeps each image in its own storage (a layer
+region it allocates; packing is the provider's business, not the game's).
+
+**Palettes.** A palette is an object: an id and 16 or 256 colours. The palette bank's 14 slots are 14 palette objects; slots 14 and up,
+models' and rooms' palettes, the gimmick table and the menus' palettes are palette objects too. "Set palette (id, first, count, colours)"
+is the one write; animation is the game's own data (`_clutState`, the gimmick instances, the pulses), which already computes the colours
+and only stops calling an upload.
+
+**Draws.** A draw names (image, palette, uv box in the image's texels, wrap box). The texture window becomes a wrap box in the image. The
+semi-transparency mode stays a field of the draw, not of a page word. Native meshes carry the image and palette handles in place of their
+page and CLUT words.
+
+**Texture animation.** A type 1 room effect is a set of frames and a position: the effect's runtime is a frame index or a scroll offset the
+draw (or the image's view) applies, not a copy of texels inside the space. Where the effect really overwrites part of a texture that other
+draws share, it stays an image copy between two image objects, named.
+
+**Frame reads.** The drawn frame is a render target; a read of it is a capture with a handle (the menus' backups and cross-fades, TITLE's
+dissolve); a read of texture words is a read of an image by handle.
+
+**Keys stay.** Material, emissive and text keys are the md5 of an image's texels and palette; they are computed from the image object the
+same way, so no authored file changes.
+
+**State.** Save states and rewind hold images and palettes by id (a state format bump, coordinated with T17), instead of the layers' cells
+of the space.
+
+## 3. Slices, in landable order
+
+Each slice keeps main playable and is proven before the next starts. Proof, unless a slice says otherwise: the 64-bit and Windows builds
+with 0 warnings, ctest, `ps1_address_lint` (the slice's rules fall and none rise), golden frames, and the suites `pc/tests/affected.py`
+names. A slice that changes no picture proves it by 0 differing golden frames and `build_compare --menus ... --present` 0 frames differ;
+any slice that changes the picture sends real-play captures at the owner's settings, before and after.
+
+1. **Fence (count, no code change).** The three rules above in `ps1_address_lint.py`, the baseline, the lint test. Proof: the lint and its
+   test; the build is unchanged.
+2. **Every rectangle has an owner.** Each upload, palette write and read names what it is (`pc_texture_upload` grows a name or role at its
+   14 call files: "menu sheet F", "model slot 3", "room TIMs", "palette bank"); the provider keeps an image table (rectangle, name, content
+   id, format), listed by the `images` RPC. No draw changes. Proof: the state lane's images digest equal, `tex_resources_smoke`,
+   `model_ids_smoke`, golden frames 0 differ.
+3. **The palette bank as palette objects.** `_clutState`'s upload becomes 14 "set palette" writes; slots 14 and up likewise; the provider
+   resolves the CLUT words of rows 224 to 237 (and the other palettes' rows) to palette objects instead of reading them out of a layer. The
+   room dim and its preview write the same colours. Proof: `emissive_palette_anim_smoke`, `material_palette_anim_smoke`, golden frames 0
+   differ, `options_preview_all_smoke` (the room dim and its preview), a fight with flashes (`build_compare` fight lane 0 frames differ).
+4. **Items and meshes carry handles.** At the item boundary (`pc_frame_*` builders, the native meshes' vertex streams) the page and
+   CLUT words resolve once to (image, palette, uv box in the image); the renderer samples by handle. The words remain only as the
+   builders' input. This is the step that turns the renderer from pages to objects; the provider's page-keyed lookup goes. Proof: golden
+   frames, `menu_present_smoke`, `build_compare --menus title,map,mainmenu,data,storage,loot,setup --present` and the fight lane 0 frames
+   differ, `tex_resources_smoke`, `tex_provider_test`, the materials and emissive suites (keys unchanged).
+5. **Texture animation as data.** The type 1 room effects (the 9 `pc_frame_move` sites) become frame indices and scroll offsets the draws
+   apply; the per-step rehash of the animated boxes goes with them. Proof: `texture_animation_smoke`, the save room's animated page in
+   golden frames, captures of two animated rooms at owner settings (visible if anything differs).
+6. **Loaders allocate images, by subsystem.** Each loader asks for an image by size and gets a handle; its draws name the handle and
+   image-space uv, and the slot tables and the row offsets added to the heap's coordinates go. One landing each, in this order: (a) models
+   (actors' slots: `model_ids_smoke` proves the ids), (b) the room (ZND TIMs, the tiled background), (c) effects (ETM and the effect
+   plug-ins' shared headers, 279 uv sites through `grids.h`, `rings.h`, `meshes*.h`), (d) the menus' sheets (MENUF first, then MENU5, MENU7,
+   MENU9, MAINMENU, MENU4, MENUE), (e) TITLE and ENDING, (f) the HUD, font and GIM screens. Proof per landing: golden frames and the
+   subsystem's suites, `build_compare` lanes of the screens touched, captures if a picture changes.
+7. **Frame reads as captures.** `pc_frame_read` and the StoreImage sites (TITLE, MENU5, the HUD's `image_store`, the text box) become
+   named captures or image reads by handle. Proof: `menu_fade_smoke`, `title_fade_smoke`, `transition_fade_smoke`, `text_fade_smoke`, the title's dissolve in golden frames,
+   `opacity_2d 0` text-box read in a fight (not exercised before: add the route).
+8. **The host's readers by handle.** `ui_text`, `ui_upscale`, `button_prompts`, `ui_emotes`, emissive and materials look images up by id
+   and texels by image coordinates; their keys stay the md5 of texels and palette. Proof: the ui_text suites, `emissive_*`, materials
+   suites, captures of menus with prompts and text at owner settings.
+9. **State by id.** Save states and rewind hold images and palettes by id (format bump; T17). Proof: `snapshot_equivalence`,
+   `snapshot_resume_smoke`, `engine_rewind_smoke`, `engine_reload_smoke`, the photo suites.
+10. **Delete the space.** `pc_texture_upload(RECT, ...)`, the page and CLUT words in `pc_item`, `pc_tex_tpage4`, the 64 x 16 cell
+    versions, the 1024 x 512 layers. `texture_space_calls`, `texture_space_words` and `texture_window` at 0 (the decomp's own libgpu
+    macros, if any are still used to read disc data, are named format readers by then). Proof: the whole affected set, golden frames.
+
+Rough sizes (agent time): 1 is an hour; 2, 3, 5, 7 and 9 a day or less each; 4 two to three days; 6 is the bulk (a day to two per
+sub-slice, effects and menus the largest); 8 two days; 10 a day.
+
+## 4. What T8 needs from this
+
+- **Slice 4** is the minimum: items name images and palettes, so a T8 record can name a sprite as (image, uv box) without knowing pages.
+- **Slice 6d to 6f** per screen: a menu or HUD screen's record is stable only once its sheet is an image allocated by its loader (until
+  then the handle exists but the sheet's layout is still a place in the space). T8 converts a screen after its loader slice.
+- **Slice 7** for the screens that sample the drawn frame (cross-fades, the map's darkening, the title's dissolves).
+- **Slice 3** for anything that flashes or swaps palettes in 2D (the menus' palette swaps, the card thumbnails).
+- Nothing in T8 waits for slices 9 and 10.
+
+## 5. Open questions
+
+- Whether a 16-bit direct-colour image the game composes (a text box drawn and read back) should stay an image at all once T8 draws text
+  natively; slice 7 keeps it as a named image, and T8 may retire it.
+- Whether the effect plug-ins (43 files) are converted through their shared headers only (likely: the quads take uv from the header's
+  tables) or file by file; slice 6c measures it first.
+- The modern menus read sprites through the bridges (`pc/src/ui/*_bridge.c`); any change they need is listed for their owner, not made here.

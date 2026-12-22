@@ -213,13 +213,14 @@ the original's. Material maps are keyed by the texels under a texture's box (`pc
 
 **Evidence.** `pc/src/boot_sdk.c` (`pc_texture_upload`, `pc_vram_read`, `pc_frame_read`), `pc/src/boot_runtime.c`
 (`pc_vram_transfer`), `pc/src/gpu_hw.c`, the texture provider. Lint: `vram_direct`, `vram_pointer`, `vram_sdk_calls`,
-`vram_frame_readers`, `cpu_raster`, `stale_area`, `vram_reader`, `vram_readback` all 0.
+`vram_frame_readers`, `cpu_raster`, `stale_area`, `vram_reader`, `vram_readback` all 0. The addressing is counted (2026-12-22):
+`texture_space_calls` 129, `texture_space_words` 2,916, `texture_window` 11 (by subsystem in the plan below).
 
 **Status.** Partly native: native storage, PS1 addressing.
 
 **To replace.** Large. Textures and palettes as assets named by id (decoded once, palette animation as data), so that
-draws and native meshes name an asset rather than a texture page and palette row. Plans:
-`plans/2026-11-17-vram.md`, `plans/2026-11-27-native-renderer.md`.
+draws and native meshes name an asset rather than a texture page and palette row. Plan: `plans/2026-12-22-t5-texture-space.md`
+(ten slices; earlier: `plans/2026-11-17-vram.md`, `plans/2026-11-27-native-renderer.md`).
 
 **Depends on.** T8 (the classic 2D items carry texture pages and palette rows).
 

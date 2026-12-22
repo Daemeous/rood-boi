@@ -141,6 +141,16 @@ RULES = {
         r"|\bPC_ANCHOR_[A-Z_]+|\bPC_MENU_EDGE(?:_NOW)?\s*\(|\bPC_MENU_EDGE_(?:LEFT|RIGHT|GAME)\b|\bPC_GTE_UNNARROWED\b|\bpc_gte_unnarrow_x\b"
         r"|\bPC_UPLOAD_AS\b|\bpc_hw_anchor_packets\b|\bpc_frame_anchor\b|\bpc_menu_edge_call\b"),
     "vram_readback": re.compile(r"\b(?:pc_hw_sync(?:_store|_texture|s)?|pc_hwc_fence_sync|pc_rq_readback_apply|pc_hw_capture_read|rvram_apply|pc_hw_stale\w*|pc_hwc_stale\w*)\b"),
+    # The texture space (T5, pc/docs/plans/2026-12-22-t5-texture-space.md): no array is left, but textures and palettes are still placed and named by
+    # positions in the PS1's 1024 x 512 16-bit space. texture_space_calls: the operations that take a rectangle of that space (uploads, reads of it or
+    # of the drawn frame, copies inside it, the palette loader that writes its rows); texture_space_words: the texture page and palette (CLUT) words
+    # that name a place in it (the libgpu macros that build them, the provider's page helper, and the fields and variables that carry them);
+    # texture_window: the texture window, the PS1's wrap inside a page. The native model names textures and palettes as objects with their own
+    # sizes; counted so that they only fall.
+    "texture_space_calls": re.compile(r"\b(?:pc_texture_upload|pc_surface_upload|pc_vram_read(?:_area)?|pc_frame_read|pc_vram_transfer|pc_frame_move|vs_main_loadClut)\s*\("),
+    "texture_space_words": re.compile(r"\b(?:getTPage|GetTPage|getTPageN|getClut|GetClut|setTPage|setClut|setDrawTPage|pc_tex_tpage4)\s*\("
+                                      r"|\b(?:tpage|clut|tpageId|clutId|texPage|tpage_word|clut_word)\b"),
+    "texture_window": re.compile(r"\b(?:SetTexWindow|setTexWindow|DR_TWIN|PC_ITEM_WINDOW)\b"),
 }
 # These two consumers call the BIOS file functions through names shared by
 # native I/O. build_boot.py maps their open/read/write/close/rename at compile time.

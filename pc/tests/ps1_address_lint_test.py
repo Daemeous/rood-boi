@@ -39,6 +39,16 @@ class Ps1AddressLintTest(unittest.TestCase):
             self.assertFalse(rule.search(text), text)
         self.assertEqual(lint.ONLY_UNDER["renderer_symbol"], ("game/", "pc/src/game/"))  # (the renderer's own files name them freely)
 
+    def test_texture_space_names_places_not_objects(self):
+        calls, words, window = (lint.RULES[r] for r in ("texture_space_calls", "texture_space_words", "texture_window"))
+        for text in ("pc_texture_upload(&rect, p);", "vs_main_loadClut(img, 3, 0, 16);", "pc_frame_move(pkt, rect, 0, 0);", "pc_frame_read(&r, p);"):
+            self.assertTrue(calls.search(text), text)
+        for text in ("p->tpage = getTPage(0, 1, 640, 0);", "setClut(p, 768, 224);", "it->clut = c;", "pc_tex_tpage4(x, y)"):
+            self.assertTrue(words.search(text), text)
+        for text in ("pc_texture_uploaded(x);", "pc_tex_clut(view, c, 0, out);", "CLUTs", "clutBase[i]", "tpages"):  # (the provider's own readers, prose, other names)
+            self.assertFalse(calls.search(text) or words.search(text), text)
+        self.assertTrue(window.search("it->flags |= PC_ITEM_WINDOW;"))
+
     def test_only_a_rise_fails(self):
         rose, fell = lint.compare({"a": 5, "b": 2, "c": 3}, {"a": 4, "b": 3, "c": 3})
         self.assertEqual(rose, {"a": (4, 5)})
