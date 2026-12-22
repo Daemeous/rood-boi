@@ -378,7 +378,7 @@ static int _initMemcard(int init)
         }
         return 0;
     case queueReady:
-        // MCMAN.BIN must immediately follow MCDATA.BIN on the disk
+        // the data and its text (MCMAN.BIN) after it: main.c reads each from its own file
         cdQueueSlot = vs_main_allocateAssetSlot(VS_MCDATA_BIN_ASSET, VS_MCDATA_BIN_SIZE + VS_MCMAN_BIN_SIZE);
         vs_main_cdEnqueue(cdQueueSlot, _mcData);
         state = enqueued;

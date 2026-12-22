@@ -54,10 +54,11 @@ of the game's data.
   it" in one place (`vs_main_dataFileOf`, `main.c`; the room browser and the studio do the same through
   `room_catalog.c` and `ui/item_names.c`). (b) The executable's model tables (weapons, shapes, textures, sequences)
   count sectors from the first file of their kind (`vs_main_assetAfter`). (c) Reads are whole 2048-byte sectors from
-  a file, and the two streams (the intro movie, the ending's music) are read sector by sector at the drive's original
-  rate. There is no emulated CD drive.
+  a file, each read of its own file (two of the game's reads name a file and its companion: each is read from its own),
+  and the two streams (the intro movie, the ending's music) are read by sector index as they are needed. There is no
+  emulated CD drive.
 - **What is still PS1-shaped about loading.** The game's queue: 32 slots, a file Loaded two fields after it is first in
-  line (`load_frames 2`, the original's timing, kept on purpose; 0 and 1 are settings), and game loops that wait for
+  line (`LOAD_PASSES` 2 in `main.c`, the original's timing, kept until the loading delay is chosen), and game loops that wait for
   their loads by polling each frame. The waits no longer sleep: with `load_screen auto` (the default) a load finishes
   as soon as its work is done and NOW LOADING appears only if it is still going after `load_screen_delay` (0.5 s);
   `load_screen always` gives the original picture and waits.
@@ -77,7 +78,7 @@ next to the PS1 one, or most of it is native), **native**.
 | T6 | 320 x 224 display area and 4:3 assumptions | Any window shape (`view_aspect`); classic menus hold the screen edges | mostly native (`display_4x3` 0) | medium | T5 |
 | T7 | The GTE as a global register state machine | Nothing directly | native | done | none |
 | T8 | 2D, text and effects drawn as classic draw items | Original look, magnified; some screens step at 30 | partly | very large | T2, T5 |
-| T9 | Disc reads | Loads finish as soon as their work is done; needs the player's disc (image or extracted) | mostly native: files by name; the queue's timing kept | medium (the queue) | none |
+| T9 | Disc reads | Loads finish as soon as their work is done; needs the player's disc (image or extracted) | mostly native: files by name, each read of its own file; the queue's two-field latency kept until the loading-delay decision | small (the latency) | none |
 | T10 | Overlays | Nothing directly | mostly native: overlay files are native modules; reload restarts their statics | small | T9 |
 | T11 | The build tied to the original binaries | Nothing directly | native: the build reads no original file (2026-12-06) | done | none |
 | T12 | A fixed game heap (original capacity), arenas and game stack at fixed addresses | Hard memory limit of the original | partly: no PS1 RAM; heap capacity and fixed default addresses remain | large | T17 |
@@ -283,8 +284,11 @@ textures as assets (T5).
 **What it is.** See "Does the game use the disc?" above for the plain answer. In code: a queue slot is
 `{asset, sector in the file, size, module}`; `pc_asset_read(asset, sector, size, dest)` is the one reader; an overlay
 file's load is its module's (`pc_module_load`, T10) and reads nothing but the main menu's background. The game asks
-`vs_main_cdSlotLoaded` / `Error` / `Dispatched` and waits with `vs_main_cdWait`; a slot holds the pass it is read at and
-the pass it is Loaded at (`when`). Streams are read by asset and sector index (`pc_asset_stream_sector`).
+`vs_main_cdSlotLoaded` / `Dispatched` and waits with `vs_main_cdWait`; a slot holds the pass it is read at and the pass it
+is Loaded at (`when`), and the read's destination (`dest`). A read never runs on past its file's last sector (the reader
+stops the game with the file's name); the two reads the original made across two files laid out together (the main
+menu's program and its background, the memory card screen's data and its text) read each file by name. A full queue
+stops the game with a named error. Streams are read by asset and sector index (`pc_asset_stream_sector`).
 
 **Player feels.** Room, menu and game-start loads finish as soon as the work is done, with NOW LOADING only after 0.5 s
 (`load_screen auto`). Game events still follow the original's two-field load latency. Needs the player's disc image or
@@ -292,16 +296,16 @@ the extracted tree.
 
 **Evidence.** `pc/src/asset_catalog.c`; `pc/names/disc_files.tsv`; `pc/src/game/SLUS_010.40/main.c` (`_cdQueue[32]`,
 `_readSlot`, `vs_main_dataFileOf`, `vs_main_assetAfter`, `vs_main_cdWait`); `pc/src/project_settings.cpp`
-(`load_frames`, `load_screen`, `load_screen_delay`); `pc/tests/asset_catalog_test.py`.
+(`load_screen`, `load_screen_delay`); `pc/tests/asset_catalog_test.py`.
 
 **Status.** Mostly native (plan `plans/2026-11-29-t9-disc-assets.md`, steps 1 to 7 slice b and the disc-sector reads,
-2026-12-06). PS1-shaped still: the queue and the per-frame polling (owner decision 2026-12-06: the original timing stays
-the default), and the sector numbers inside the disc's own data and the executable's model tables, resolved at one
-place each.
+2026-12-06; 2026-12-22: no read across files, no dead error state, a named error for a full queue, the latency no longer a
+setting). PS1-shaped still: the queue's two-field latency (`LOAD_PASSES`, the owner's choice of loading delay, D2 in
+`plans/2026-12-22-off-the-ps1-remaining.md`: dropping it is one line) and the per-frame polling, and the sector numbers
+inside the disc's own data and the executable's model tables, resolved at one place each.
 
-**To replace.** Medium. Per-module loads that own their timing instead of queue passes (a code change per overlay, and a
-change in when things happen, so a setting first); rewriting the disc data's sector words to ids is a data step for the
-extracted tree.
+**To replace.** Small for the latency (D2). Handles in place of the 32 slots and per-module opens are T10's; rewriting
+the disc data's sector words to ids is a data step for the extracted tree.
 
 **Depends on.** Nothing.
 

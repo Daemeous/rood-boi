@@ -522,7 +522,6 @@ void* vs_main_allocHeapR(u_int);
 void* vs_main_allocHeap(u_int);
 void vs_main_cdWait(vs_main_CdQueueSlot const*); /* returns once the slot is Loaded (a game frame per queue pass) */
 int vs_main_cdSlotLoaded(vs_main_CdQueueSlot const*); /* the queue has read the slot's file (the game polls; the queue owns when) */
-int vs_main_cdSlotError(vs_main_CdQueueSlot const*);
 int vs_main_cdSlotDispatched(vs_main_CdQueueSlot const*);
 void vs_main_cdSlotDispatch(vs_main_CdQueueSlot*);
 void vs_main_dataFileOf(vs_main_CdFile const* record, vs_main_DataFile* out); /* the file a disc record's sector starts in */
@@ -531,8 +530,8 @@ vs_main_CdQueueSlot* vs_main_allocateAssetSlot(int asset, int size);
 vs_main_CdQueueSlot* vs_main_allocateAssetFileSlot(vs_main_AssetFile const* file);
 int vs_main_assetAfter(int base, int sectors); /* the file starting that many sectors after another's first */   /* by catalog id (asset_ids.h) */
 void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot*);
-void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* vram);
-void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram);
+void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* dest);
+void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* dest);
 int vs_main_loadMusicSlot(int id, int targetSlot);
 int vs_main_clearMusicLoadQueue(void);
 void vs_main_playSfx(int arg0, long id, int arg2, int arg3);

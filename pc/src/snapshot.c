@@ -1048,7 +1048,7 @@ static int queue_destinations(char* image, named_link_context* links)
          * also retain old bytes until the next enqueue. */
         if (queue[i].state != vs_main_CdQueueStateFree &&
             queue[i].state != vs_main_CdQueueStateAllocated &&
-            !named_memory_link(links, (char*)&queue[i].vram))
+            !named_memory_link(links, (char*)&queue[i].dest))
             return 0;
     }
     memcpy(image, queue, sizeof queue);

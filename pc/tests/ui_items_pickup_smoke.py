@@ -49,7 +49,7 @@ from ui_loot_smoke import Loot, CURE_ROOT, CURE_BULB  # noqa: E402
 
 CLOSED = 0x3F
 CATEGORIES = ["weapons", "blades", "grips", "shields", "armor", "gems", "misc"]
-SLOT = 32             # sizeof vs_main_CdQueueSlot (state, asset, sector, size, when, module, vram)
+SLOT = 32             # sizeof vs_main_CdQueueSlot (state, asset, sector, size, when, module, dest)
 LOADING = "Loading"
 SETTLE = 60           # vsyncs a check waits after opening a category
 LONGEST = 10          # the longest wait for MAINMENU a menu open may take (ticks; 2 or 3 seen)

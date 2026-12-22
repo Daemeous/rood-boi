@@ -1254,14 +1254,6 @@ static void graphics_panel()
             }
         }
         {
-            extern int pc_load_frames; /* project_settings.cpp */
-            ImGui::SetNextItemWidth(120);
-            ImGui::SliderInt("Load latency (vsyncs)", &pc_load_frames, 0, 8);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Vsyncs from a file's turn in the load queue to its being loaded: 2 is the original (menus, effects,\n"
-                                  "spawns wait that long per file); 0 loads at the request. Settings key load_frames.");
-        }
-        {
             extern int pc_pause_unfocused; /* project_settings.cpp */
             bool pause_unfocused = pc_pause_unfocused != 0;
             if (ImGui::Checkbox("Pause when unfocused", &pause_unfocused))

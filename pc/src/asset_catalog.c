@@ -142,6 +142,12 @@ int pc_asset_read(int asset, int sector, unsigned int size, void* dest)
 {
     if (asset < 0 || asset >= pc_asset_count || sector < 0)
         pc_unimplemented("a read names no file or a negative sector");
+    /* A read is of its own file (to the end of its last sector): no read runs on into the file laid out after it on the disc. */
+    if ((unsigned long long)sector * 2048 + size > (pc_assets[asset].bytes + 2047ull) / 2048 * 2048) {
+        fprintf(stderr, "[disc] a read of %u bytes at sector %d runs past the end of %s (%u bytes)\n", size, sector, pc_assets[asset].path,
+            pc_assets[asset].bytes);
+        pc_unimplemented("a read runs past the end of its file");
+    }
     int lba = pc_assets[asset].lba + sector;
     if (pc_disc_log_reads)
         fprintf(stderr, "[disc] %s LBA %d, %u bytes -> %p (%s)\n", pc_assets[asset].path, lba, size, dest,

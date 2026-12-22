@@ -1746,10 +1746,9 @@ queue's frame countdowns, the `VSync(2)` / `VSync(3)` / `VSync(10)` calls and th
 those loads takes none (the loops run as often as before, so the game's own counters and the queue's order are the same), the
 screen is black (the title's fade ends there; the restart has blanked the display) until the game's first frame, and the
 picture appears only if the load is still going after `load_screen_delay` seconds, with the window presenting meanwhile.
-`always` is the original: the picture, the fixed waits. `load_frames N` (default 2) is the file queue's latency in vsyncs: 2 is the
-original (read at the file's first pass, loaded at the next; one file a pass, first come first served), 1 loads in the pass it is read, 0 at the
-request: every menu and room load wait follows it. Dev tools panel (Graphics), settings RPC (`load_screen`, `load_frames`,
-`load_screen_delay`), `ROOD_LOAD_TRACE=1` logs the marks and the vblanks that took over 40 ms. Test:
+`always` is the original: the picture, the fixed waits. The file queue keeps the original's latency (a file read at its first
+pass, loaded at the next; one file a pass, first come first served): every menu and room load wait follows it. Dev tools panel
+(Graphics), settings RPC (`load_screen`, `load_screen_delay`), `ROOD_LOAD_TRACE=1` logs the marks and the vblanks that took over 40 ms. Test:
 `pc/tests/load_screen_smoke.py`. A room change (a door, the Room Browser's warp) is the same load: after the screen transition has
 covered the screen and the two cover frames are shown, its waits (the zone and room files, the sound slots, the object-data queue's
 drain: 15 to 30 vblanks, 0.3 to 0.6 s) are not slept in auto and it ends at the new room's first frame; past `load_screen_delay`

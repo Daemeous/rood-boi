@@ -3,7 +3,7 @@
 #include "lbaMacros.h"
 #include "pc/src/game/SLUS_010.40/main.h"
 
-// MENUBG must immediately follow MAINMENU on the disk
+// The main menu with its background (MENUBG.BIN) after it: main.c reads each from its own file
 vs_main_AssetFile _menuFiles[] = { { VS_MAINMENU_PRG_ASSET, VS_MAINMENU_PRG_SIZE + VS_MENUBG_BIN_SIZE },
     mkAssetFile(MENU0_PRG), mkAssetFile(MENU1_PRG), mkAssetFile(MENU2_PRG),
     mkAssetFile(MENU3_PRG), mkAssetFile(MENU4_PRG), mkAssetFile(MENU5_PRG),

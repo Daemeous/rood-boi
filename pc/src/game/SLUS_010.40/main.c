@@ -130,7 +130,6 @@ static int _queuePass; /* queue passes run so far (the pass a slot is read at is
 
 static void _initCdQueue(void);
 static void _diskReset(void);
-extern int pc_load_frames; /* project_settings.cpp: load_frames */
 static void _processCdQueue(void);
 static void _loadMenuSound(void);
 static void _asmNop(void);
@@ -9481,10 +9480,31 @@ void vs_main_initHeap(void)
 }
 
 /* A read of the catalog's file: synchronous (nothing is waited for). */
-static int _diskInitRead(int asset, int sector, u_int bytes, void* vram)
+static int _diskInitRead(int asset, int sector, u_int bytes, void* dest)
 {
     extern int pc_asset_read(int asset, int sector, unsigned int size, void* dest); /* asset_catalog.c */
-    return pc_asset_read(asset, sector, bytes, vram);
+    return pc_asset_read(asset, sector, bytes, dest);
+}
+
+/* Two of the game's reads ask for a file and the one after it in one go (the original laid them out together): the main menu's
+ * program and its background, the memory card screen's data and its text. Each is read from its own file. */
+static int _companionOf(int asset)
+{
+    return asset == VS_MAINMENU_PRG_ASSET ? VS_MENUBG_BIN_ASSET : asset == VS_MCDATA_BIN_ASSET ? VS_MCMAN_BIN_ASSET : -1;
+}
+
+static void _readFiles(int asset, int sector, u_int bytes, void* dest)
+{
+    extern unsigned pc_asset_bytes(int id); /* asset_catalog.c */
+    int companion = _companionOf(asset);
+    u_int own = (pc_asset_bytes(asset) + 2047) / 2048 * 2048 - (u_int)sector * 2048;
+
+    if (companion < 0 || bytes <= own) {
+        _diskInitRead(asset, sector, bytes, dest);
+        return;
+    }
+    _diskInitRead(asset, sector, own, dest);
+    _diskInitRead(companion, 0, bytes - own, (char*)dest + own);
 }
 
 static void _setLoaded(vs_main_CdQueueSlot* slot)
@@ -9508,7 +9528,7 @@ static void _readSlot(vs_main_CdQueueSlot* slot)
             return;
         }
     }
-    _diskInitRead(slot->asset, slot->sector, slot->size, slot->vram);
+    _readFiles(slot->asset, slot->sector, slot->size, slot->dest);
 }
 
 /* The ending's music (xa_audio.c plays the stream): started and stopped at the next frame's queue pass, as the game's call asks. */
@@ -9533,9 +9553,9 @@ static void vs_content_updateDiscCommands(void)
     }
 }
 
-int vs_main_diskLoadAsset(int asset, int bytes, void* vram)
+int vs_main_diskLoadAsset(int asset, int bytes, void* dest)
 {
-    return _diskInitRead(asset, 0, bytes, vram);
+    return _diskInitRead(asset, 0, bytes, dest);
 }
 
 /* Plays a stream asset of the disc (the ending's ENDING.XA) through the CD mixer, `volume` the game's disc volume word. */
@@ -9587,7 +9607,7 @@ static vs_main_CdQueueSlot* _allocateCdQueueSlot(int asset, int sector, int size
             return &_cdQueue[i];
         }
     }
-    vs_main_nop9(162, 0);
+    pc_unimplemented("the load queue is full: 32 files are waiting or held");
 }
 
 /* A file the game's tables name: a catalog id (asset_ids.h) and the bytes to read from its start. */
@@ -9635,8 +9655,6 @@ void vs_main_cdWait(vs_main_CdQueueSlot const* slot)
 
 int vs_main_cdSlotLoaded(vs_main_CdQueueSlot const* slot) { return slot->state == vs_main_CdQueueStateLoaded; }
 
-int vs_main_cdSlotError(vs_main_CdQueueSlot const* slot) { return slot->state == vs_main_CdQueueStateError; }
-
 /* The sound bank's slot is handed to the sound chip's transfer once Loaded; its transfer ends the slot's life. */
 int vs_main_cdSlotDispatched(vs_main_CdQueueSlot const* slot) { return slot->state == vs_main_CdQueueStateDispatched; }
 
@@ -9652,21 +9670,23 @@ void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot* slot)
     slot->state = vs_main_CdQueueStateFree;
 }
 
-/* The load's latency is pc_load_frames (setting load_frames), counted in queue passes (_processCdQueue, once a vsync): a slot is read at the
- * pass its place in line gives it and is Loaded load_frames - 1 passes later. 2 is the original: read at the first pass after the call (a free
- * line), Loaded at the next; 1 reads and finishes in one pass; 0 reads at the call. One read a pass, first come first served (a priority
- * enqueue goes to the front and moves the others back one pass). `when` holds the pass a slot is read at, then the pass it is Loaded at. */
+/* The load's latency, counted in queue passes (_processCdQueue, once a vsync): a slot is read at the pass its place in line gives it and
+ * is Loaded LOAD_PASSES - 1 passes later. 2 is the original's: read at the first pass after the call (a free line), Loaded at the next;
+ * 1 would read and finish in one pass; 0 would read at the call. The game's waits for loads, and so what moves when, follow it; it
+ * stays the original's until the choice of the loading delay is made. One read a pass, first come first served (a priority enqueue
+ * goes to the front and moves the others back one pass). `when` holds the pass a slot is read at, then the pass it is Loaded at. */
+enum { LOAD_PASSES = 2 };
 static void _loadNow(vs_main_CdQueueSlot* slot)
 {
     _readSlot(slot);
     _setLoaded(slot);
 }
 
-void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* vram)
+void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* dest)
 {
     pc_queue_trace("E", pc_asset_path(slot->asset), (int)(slot - _cdQueue), _cdQueueCount.queued);
-    slot->vram = vram;
-    if (pc_load_frames == 0) {
+    slot->dest = dest;
+    if (LOAD_PASSES == 0) {
         _loadNow(slot);
         return;
     }
@@ -9674,7 +9694,7 @@ void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* vram)
     slot->when = _queuePass + 1 + _cdQueueCount.queued++;
 }
 
-void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram)
+void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* dest)
 {
     int i;
     vs_main_CdQueueSlot* queue = _cdQueue;
@@ -9685,8 +9705,8 @@ void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram)
             ++queue->when;
         }
     }
-    slot->vram = vram;
-    if (pc_load_frames == 0) {
+    slot->dest = dest;
+    if (LOAD_PASSES == 0) {
         _loadNow(slot);
         return;
     }
@@ -9708,11 +9728,11 @@ static void _processCdQueue(void)
                 if (slot->when == _queuePass) {
                     _readSlot(slot);
                     --_cdQueueCount.queued;
-                    if (pc_load_frames <= 1) {
+                    if (LOAD_PASSES <= 1) {
                         _setLoaded(slot);
                     } else {
                         slot->state = vs_main_CdQueueStateReading;
-                        slot->when = _queuePass + pc_load_frames - 1; /* Loaded then */
+                        slot->when = _queuePass + LOAD_PASSES - 1; /* Loaded then */
                         ++_cdQueueCount.processing;
                     }
                 }
@@ -9925,12 +9945,6 @@ int vs_main_clearMusicLoadSlot(u_int slot)
                     vs_main_soundData.musicQueueSlot[slot - 1]);
                 vs_main_soundData.musicQueueSlot[slot - 1] = NULL;
                 return 0;
-            }
-            if (vs_main_cdSlotError(vs_main_soundData.musicQueueSlot[slot - 1])) {
-                vs_main_freeCdQueueSlot(
-                    vs_main_soundData.musicQueueSlot[slot - 1]);
-                vs_main_soundData.musicQueueSlot[slot - 1] = (vs_main_CdQueueSlot*)(__INTPTR_TYPE__)-1;
-                return -1;
             }
             return 1;
         }
@@ -10416,12 +10430,6 @@ int vs_main_freeSfxQueueSlot(u_int slot)
                 vs_main_soundData.sfxQueueSlot[slot - 1] = NULL;
                 return 0;
             }
-            if (vs_main_cdSlotError(vs_main_soundData.sfxQueueSlot[slot - 1])) {
-                vs_main_freeCdQueueSlot(
-                    vs_main_soundData.sfxQueueSlot[slot - 1]);
-                vs_main_soundData.sfxQueueSlot[slot - 1] = (vs_main_CdQueueSlot*)(__INTPTR_TYPE__)-1;
-                return -1;
-            }
             return 1;
         }
     }
@@ -10733,14 +10741,6 @@ int vs_main_processSoundQueue(void)
             vs_main_cdSlotDispatch(vs_main_soundData.soundQueueSlot);
             vs_audio_samplesLoadMusicBank(vs_main_soundData.soundData, 0);
             return 1;
-        }
-        if (vs_main_cdSlotError(vs_main_soundData.soundQueueSlot)) {
-            vs_main_freeCdQueueSlot(vs_main_soundData.soundQueueSlot);
-            vs_main_soundData.soundQueueSlot = NULL;
-            vs_main_freeHeapR(vs_main_soundData.soundData);
-            vs_main_soundData.soundData = NULL;
-            vs_main_soundData.soundFileId = 0;
-            return -1;
         }
         return 1;
     }

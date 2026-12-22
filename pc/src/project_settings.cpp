@@ -257,9 +257,6 @@ extern "C" int pc_present_modern_phases(void)
  * when a load is still going after load_screen_delay (default 0.5 s); always: the original picture and waits, as main's. */
 int pc_load_screen = 0; /* 0 auto, 1 always */
 float pc_load_screen_delay = 0.5f;
-/* load_frames N (default 2): the load queue's latency in vsyncs (main.c: from a file's being first in line to its being Loaded; 2 is the original
- * queue, 0 loads at the request). The game's waits for loads, and so what moves when, follow it. */
-extern "C" int pc_load_frames = 2;
 extern "C" int pc_pause_unfocused = 1; /* the game stands still while its window has lost the focus (boot_window.c, dev_rpc.c) */
 extern "C" {
 bool pc_disc_log_reads = false;
@@ -1105,12 +1102,6 @@ int apply_line(const char* line, int* scale, bool now)
             pc_load_screen = 1;
         return 1;
     }
-    if (!strcmp(key, "load_frames")) { /* vsyncs */
-        int frames = pc_load_frames;
-        if (sscanf(rest, "%d", &frames) == 1)
-            pc_load_frames = frames < 0 ? 0 : frames > 30 ? 30 : frames;
-        return 1;
-    }
     if (!strcmp(key, "load_screen_delay")) { /* seconds */
         float seconds = pc_load_screen_delay;
         if (sscanf(rest, "%f", &seconds) == 1)
@@ -1563,7 +1554,7 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "ui_bubbles %s\n", pc_ui_bubbles_names[pc_ui_bubbles ? 1 : 0]);
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
-    fprintf(f, "load_screen %s\nload_screen_delay %g\nload_frames %d\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay, pc_load_frames);
+    fprintf(f, "load_screen %s\nload_screen_delay %g\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay);
     fprintf(f, "ui_modern_phases %d\nui_phases %d\n", pc_ui_modern_phases, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     {
