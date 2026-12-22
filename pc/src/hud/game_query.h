@@ -23,9 +23,9 @@ typedef struct {
     int ashley;      /* Ashley's records are there (the fields below are his) */
     int hp, max_hp, mp, max_mp, risk;
     int str, intel, agl; /* as the Status screen's EQP column: the record's value plus the accessory's */
-    int x, y, z;     /* her feet, world units (y down) */
+    int x, y, z;     /* his feet, world units (y down) */
     int facing;      /* 0..4095 */
-    int battle;      /* her weapon drawn (battle mode) */
+    int battle;      /* his weapon drawn (battle mode) */
     int status_count;
     pc_game_status statuses[PC_GAME_STATUSES];
     int zone, room;  /* the live room (zone and map numbers), -1 none */

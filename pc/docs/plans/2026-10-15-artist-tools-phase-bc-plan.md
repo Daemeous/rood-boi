@@ -1572,7 +1572,7 @@ In `pc/tests/editor_selection_smoke.py`, add before `# In order: later sections 
 
 ```python
 def check_view(s):
-    """project / pick (the tests' view helpers): a light's position projects onto its icon; a pick under Ashley finds a surface by her."""
+    """project / pick (the tests' view helpers): a light's position projects onto its icon; a pick under Ashley finds a surface by him."""
     o = s.objects()
     light = next(x for x in s.game.call("lights")["lights"] if x["id"] == s.light)
     px = s.select(action="project", point=light["position"])["pixel"]
@@ -1582,7 +1582,7 @@ def check_view(s):
     feet = s.select(action="project", point=[p["x"], p["y"], p["z"]])["pixel"]
     hit = s.select(action="pick", x=feet[0], y=feet[1])["world"] if feet else None
     s.check(hit is not None and math.dist(hit, [p["x"], p["y"], p["z"]]) < 160,
-            f"pick under Ashley's feet: a surface by her ({hit})")
+            f"pick under Ashley's feet: a surface by his ({hit})")
 ```
 
 add `check_view` to the end of `SECTIONS`, and to the docstring's list:

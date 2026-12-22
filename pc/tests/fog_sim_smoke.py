@@ -5,9 +5,9 @@ room 6, warped with its enemies), volumes placed around Ashley through RPC
 environment {volumes}:
 
 - off by default: a volume without sim has no field (`sim` null);
-- with sim=1 the field sees Ashley, clears her footprint (the value under
-  her well below 1) while the rest stays near rest, and the picture changes
-  around her only;
+- with sim=1 the field sees Ashley, clears his footprint (the value under
+  his well below 1) while the rest stays near rest, and the picture changes
+  around him only;
 - walking leaves a wake; standing still it settles back (recovery);
 - weights: each source's weight 0 disables it (global fog_disturb_* through
   RPC environment {disturb}, and a volume's disturb_* overriding it both
@@ -117,7 +117,7 @@ def main():
         game.call("environment", drop_volume="simtest0000009")
         v = [x for x in game.call("environment")["volumes"] if x["id"] == "simtest0000009"][0]
         bottom = v["pos"][1] + v["size"][1] / 2
-        check(abs(bottom - p["y"]) <= 1, f"Drop to floor: its bottom at {bottom}, the floor (her feet) at {p['y']}")
+        check(abs(bottom - p["y"]) <= 1, f"Drop to floor: its bottom at {bottom}, the floor (his feet) at {p['y']}")
         game.call("environment", fit_volume="simtest0000009")
         v = [x for x in game.call("environment")["volumes"] if x["id"] == "simtest0000009"][0]
         check(v["size"][0] > 24 and v["size"][2] > 24 and v["yaw"] == 0,
@@ -139,11 +139,11 @@ def main():
         check(s is not None and s["id"] == NEAR and s["actors"] >= 1 and s["layer"] == 0,
               f"sim=1: a field that sees Ashley ({s})")
         check(s and 0 <= s["at_player"] < 0.6 and s["mean"] > 0.9,
-              f"standing, her footprint is cleared (under her {s and s['at_player']}), the rest at rest "
+              f"standing, his footprint is cleared (under his {s and s['at_player']}), the rest at rest "
               f"(mean {s and s['mean']})")
         standing = shot("standing")
         mask = np.abs(standing - plain).max(axis=2) > 6
-        check(0.001 < mask.mean() < 0.4, f"the fog's look changes around her only ({mask.mean() * 100:.1f} % of pixels)")
+        check(0.001 < mask.mean() < 0.4, f"the fog's look changes around him only ({mask.mean() * 100:.1f} % of pixels)")
         game.call("graphics", haze_debug=1)
         shot("standing-haze")
         game.call("graphics", haze_debug=0)
@@ -163,7 +163,7 @@ def main():
         game.run(int(60 * 3 * 3))  # three recovery times
         s = game.call("environment")["sim"]
         check(s["mean"] > 0.97, f"standing still, it settles back (mean {s['mean']})")
-        here = game.state()["player"]  # the volume follows her to where the walk ended
+        here = game.state()["player"]  # the volume follows him to where the walk ended
         game.call("environment", volumes=[{"id": NEAR, "pos": [here["x"], here["y"] - 20, here["z"]]}])
 
         # Weights: 0 disables a source; a volume's own weight overrides the global one both ways.
@@ -176,7 +176,7 @@ def main():
         game.call("environment", volumes=[{"id": NEAR, "disturb_player": 1}])
         game.run(90)
         s = sims()[NEAR]
-        check(s["at_player"] < 0.6, f"the volume's own Ashley weight 1 wins over the global 0 (under her {s['at_player']})")
+        check(s["at_player"] < 0.6, f"the volume's own Ashley weight 1 wins over the global 0 (under his {s['at_player']})")
         weights(player=1)
         game.call("environment", sim_reset=True, volumes=[{"id": NEAR, "disturb_player": 0}])
         game.run(90)

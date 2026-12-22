@@ -10,8 +10,8 @@ off), 960 x 720, no lights or path tracing, on the renderer selected
 
 1. The save room (checkpoint `save_room`, needs the card), field play: the
    default focus is `subject` (with the rules' defaults); the subject is
-   Ashley ("field") and the focus is exactly what `ashley` gives, her chest's
-   view depth (checked against her position and the game's camera).
+   Ashley ("field") and the focus is exactly what `ashley` gives, his chest's
+   view depth (checked against his position and the game's camera).
 2. Zone 48 room 10 with its enemies (the battle corpus recipe
    enemy_cast_wait, pc/tests/diff/scenarios.py): an enemy casts at Ashley.
    From the wind-up (_cameraMode 4) the subject is the caster ("action");
@@ -21,9 +21,9 @@ off), 960 x 720, no lights or path tracing, on the renderer selected
    its depth in the depth view) are sharper than with focus on Ashley, and
    Ashley's are softer (f/1.2, 300 mm). After the
    action (the camera's return, mode 11) the subject is Ashley again and the
-   focus eases back to her depth.
+   focus eases back to his depth.
 3. A rule as data: dof_subject_keep_ashley 1 keeps Ashley through the next
-   enemy action aimed at her ("targets_ashley").
+   enemy action aimed at his ("targets_ashley").
 4. Targeting (zone 9 room 18, enemy_kill's approach): with the targeting
    sphere up the subject is the targeted actor, the focus on the body part
    the camera turns to (near that actor's chest depth).
@@ -189,7 +189,7 @@ def run(game, out, save):
     check(s["kind"] == "ashley" and s["why"] == "field" and subject_focus == ashley_focus
           and abs(subject_focus - ashley) < 0.01 * ashley,
           f"field: the subject is Ashley ({s['kind']}, {s['why']}), focus SZ {subject_focus:.1f} = On Ashley's "
-          f"{ashley_focus:.1f} (her chest {ashley:.1f})")
+          f"{ashley_focus:.1f} (his chest {ashley:.1f})")
     game.call("post", layer="gameplay", clear="all", set=LENS, snap=True)
 
     # ---- 2. An enemy's cast in enemy_cast_wait's room ----
@@ -267,7 +267,7 @@ def run(game, out, save):
           + ", ".join(f"{x:.0f}" for x in way[:12]))
     save("after", redrawn(game, out / "after"))
 
-    # ---- 3. A rule: keep Ashley when an enemy's action targets her ----
+    # ---- 3. A rule: keep Ashley when an enemy's action targets his ----
     game.call("post", layer="gameplay", set={"dof_subject_keep_ashley": True}, snap=True)
     track = []
     r = step_until(game, lambda r: 4 <= r["subject"]["mode"] <= 10 and r["subject"]["performer"] > 0, 900, track)
@@ -281,7 +281,7 @@ def run(game, out, save):
     else:
         s = r["subject"]
         check(s["action_target"] == 0 and s["kind"] == "ashley" and s["why"] == "targets_ashley",
-              f"dof_subject_keep_ashley: an enemy's action at Ashley keeps her ({s['kind']}, {s['why']}, performer "
+              f"dof_subject_keep_ashley: an enemy's action at Ashley keeps his ({s['kind']}, {s['why']}, performer "
               f"{s['performer']} aimed at {s['action_target']})")
     game.call("post", layer="gameplay", set={"dof_subject_keep_ashley": False}, snap=True)
 

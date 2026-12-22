@@ -11,7 +11,7 @@ vertices all came from the GTE this frame is taken for projected
 The projection log matches any pixel the GTE projected to, so:
 
 - menus (classic look, ui_menus off): with the menu's Ashley on screen, a
-  menu's lines and bars landed on her vertices often enough that pieces of
+  menu's lines and bars landed on his vertices often enough that pieces of
   them were drawn uncompressed: the stat bars' rows came apart (stair-stepped
   ends, stray blocks: a zero-length fill line of a -1 affinity drawn 14
   pixels left of the bar's marker), and slivers of the header bands showed

@@ -44,7 +44,7 @@ extern int pc_input_left_stick(float out[2], int live_valid) __attribute__((weak
 /* Set by pc_analog_move_get each frame, before the movement and the animation use them: not carried. */
 static int active;   /* the stick moved Ashley this frame */
 static int run_frac; /* 4096 = the run: this frame's continuous speed (0: not a continuous speed) */
-static int pose_acc; /* her stride's carried fraction (1/256 tick) this frame when it plays below the tick rate, else 0 */
+static int pose_acc; /* his stride's carried fraction (1/256 tick) this frame when it plays below the tick rate, else 0 */
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
@@ -108,7 +108,7 @@ int pc_analog_move_get(int* x, int* z, int* frac, int dpad)
     return 1;
 }
 
-/* The transition screens never read the pad: nothing moves her. */
+/* The transition screens never read the pad: nothing moves him. */
 void pc_analog_move_idle(void)
 {
     active = 0;
@@ -137,7 +137,7 @@ int pc_analog_anim_steps(int slot, int base, int animation)
     return steps;
 }
 
-/* Where her stride is between its ticks, as 0..255 of the way to the next (0: it is on a tick, or not a slowed stride):
+/* Where his stride is between its ticks, as 0..255 of the way to the next (0: it is on a tick, or not a slowed stride):
  * what pose_blend.c draws the pose at (scaled by the setting anim_blend, percent). Read once a frame, after pc_analog_anim_steps. */
 int pc_analog_pose_progress(void)
 {

@@ -3,8 +3,8 @@
 
     python3 pc/tests/pose_blend_smoke.py [--card pc/save/card1.mcd] [--out DIR]
 
-Under analog movement her stride plays at the pace of her speed, one whole animation tick at a time with the fraction
-carried (analog_move.c), so at 30% of the stick the pose changes only every few vsyncs. anim_blend draws her at the
+Under analog movement his stride plays at the pace of his speed, one whole animation tick at a time with the fraction
+carried (analog_move.c), so at 30% of the stick the pose changes only every few vsyncs. anim_blend draws him at the
 fraction between the pose the game holds and the one the next tick brings (draw only). From a copy of the card (skipped
 without one), warped to the Crumbling Market (zone 48 room 21), the stick held at 30% from the same marked moment with
 anim_blend 0 and 100:
@@ -13,7 +13,7 @@ anim_blend 0 and 100:
 - anim_blend 100: the drawn pose (anim_trace: the bones relative to the root) changes on every image, no plateau of 2
 - the bones keep their lengths (the pose is built from blended angles, not matrices): the drawn pose's bone offsets
   are as long as the control's, within 1%
-- game state is bit-identical on and off (snapshot hash after the hold, and her position and animation frame)
+- game state is bit-identical on and off (snapshot hash after the hold, and his position and animation frame)
 - a 50% blend is between the two (its images' pose step is smaller than the full blend's)
 - the full push (no slowed stride) draws exactly as the control: the blend is off at the tick rate
 - shots (--out): eight consecutive images at 30% stick, off and on, as two strips (strip_off.png, strip_on.png)"""
@@ -122,7 +122,7 @@ def main():
         (off, roots_off), hash_off, at_off, frame_off = walk(0, 0.3)
         (on, roots_on), hash_on, at_on, frame_on = walk(100, 0.3)
         (half, _), _, _, _ = walk(50, 0.3)
-        check(len(off) >= HOLD // 2 and len(on) >= HOLD // 2, f"her drawn pose traced ({len(off)} and {len(on)} images)")
+        check(len(off) >= HOLD // 2 and len(on) >= HOLD // 2, f"his drawn pose traced ({len(off)} and {len(on)} images)")
 
         d_off, d_on = steps(off), steps(on)
         eps = EPS
@@ -141,10 +141,10 @@ def main():
         check(worst < 0.01, f"bones keep their lengths with the blend (worst {worst * 100:.2f}% off the control's)")
         for name, roots in (("off", roots_off), ("on", roots_on)):
             moves = [float(np.abs(a - b).max()) for a, b in zip(roots, roots[1:])]
-            check(max(moves) <= 3 * max(float(np.median(moves)), 1.0), f"anim_blend {name}: she is drawn where she is, moving steadily "
+            check(max(moves) <= 3 * max(float(np.median(moves)), 1.0), f"anim_blend {name}: he is drawn where he is, moving steadily "
                   f"(largest image step {max(moves):.1f}, median {np.median(moves):.1f} units)")
         check(hash_on == hash_off, "game state is bit-identical with anim_blend 0 and 100 (snapshot hash)")
-        check(at_on == at_off and frame_on == frame_off, f"her position {at_on} and animation frame {frame_on} are the same")
+        check(at_on == at_off and frame_on == frame_off, f"his position {at_on} and animation frame {frame_on} are the same")
 
         (full_off, _), _, _, _ = walk(0, 1.0)
         (full_on, _), _, _, _ = walk(100, 1.0)

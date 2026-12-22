@@ -20,7 +20,7 @@ resolution 4x, no lights, no path tracing, on the renderer selected
    - blur in the picture grows with a lower f-stop (the 3D's edge energy
      falls f/8 > f/2.8 > f/1.2) and with the distance from the focal plane
      (manual focus; depth bins from the depth view);
-   - the 2D/UI stays exactly as it was; Ashley in focus keeps her edges;
+   - the 2D/UI stays exactly as it was; Ashley in focus keeps his edges;
    - the bokeh test card: a bright dot's bokeh is a polygon of the blade
      count (the strongest harmonic of its outline's radius by angle is the
      blade count for 5, 6 and 8 blades; a round aperture has none), the
@@ -304,7 +304,7 @@ def field(game, out, save, vulkan):
           "blur grows with the distance from the focal plane: kept edge energy "
           + ", ".join("-" if x is None else f"{x:.2f}" for x in ratios) + " (in focus, nearer, farthest)")
 
-    # Ashley in focus keeps her edges (her depth around the focus, no halo of the background).
+    # Ashley in focus keeps his edges (his depth around the focus, no halo of the background).
     image, r = shot(dof=True, dof_focus="ashley", dof_fstop=1.2, dof_max_blur=24, dof_focal_length=135)
     save("field-ashley", image)
     f_sz = r["focus"]

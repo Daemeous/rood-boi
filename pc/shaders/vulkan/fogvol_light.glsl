@@ -3,7 +3,7 @@
 // each of its lights (grid a: lights 0-3; grid b: lights 4, 5, the sun or
 // moon, the ambient term), so the march's samples get the volume's own
 // shadow (dark cores, lit rims) and, with ray queries (FOGVOL_RT), the
-// scene's (walls, Ashley: a fire behind her casts her shadow into the
+// scene's (walls, Ashley: a fire behind his casts his shadow into the
 // smoke). Updated incrementally: half the cells a frame (a checkerboard,
 // alternating), each at a point jittered in its cell and blended into what
 // it held, so the grid is smooth and stable; a light that changes slot or a

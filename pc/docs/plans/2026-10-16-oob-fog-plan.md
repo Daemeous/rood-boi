@@ -420,7 +420,7 @@ flock "$ROOD_HEAVY_LOCK" python3 pc/tests/run.py -j 2 --arch 64 --renderer vulka
 
 Expected: FAIL on both, at least: "the floor grid reports where the room has a floor (occupied)", "the void with the room's fog and haze is as without them" and/or "a glowing fog's light over the void", "interior and void off ..." (no switch yet), "haze_debug 2 marks the void". The pose checks (warp, Ashley's spot, "the camera sees the void") must PASS; if they do not, fix the pose first:
 
-- Ashley elsewhere: read her position, adjust `CELL` (x = floor(972 / 128), z = floor(1221 / 128); try facing 0-3) until she lands within 160 units of `SPOT`.
+- Ashley elsewhere: read his position, adjust `CELL` (x = floor(972 / 128), z = floor(1221 / 128); try facing 0-3) until he lands within 160 units of `SPOT`.
 - No void at any yaw: look at `void-yaw*-vertex.png`; if the void is not exactly black in view_mode 4 (post noise), raise the `<= 1` to the smallest value that keeps the room's floor out of the mask (print a histogram of `rgb.max(axis=2)` over the view).
 
 If the void checks PASS on the old code, stop and investigate before implementing (superpowers:systematic-debugging): look at `void-room-on.png` / `void-glow-haze.png` against the report; the plan assumes the mist sits over black-shell or empty pixels.
@@ -880,7 +880,7 @@ flock "$ROOD_HEAVY_LOCK" ctest --test-dir pc/build -R floor_grid_probe --output-
 flock "$ROOD_HEAVY_LOCK" python3 pc/tests/run.py -j 2 atmosphere_smoke atmosphere_sweep
 ```
 
-Expected: build exit 0; probe PASS; both suites as in the baseline (only the black shells' faces left the heights; the sweep's "fog's floor under Ashley" stays below her feet).
+Expected: build exit 0; probe PASS; both suites as in the baseline (only the black shells' faces left the heights; the sweep's "fog's floor under Ashley" stays below his feet).
 
 - [ ] **Step 4: Commit**
 

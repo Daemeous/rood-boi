@@ -8,7 +8,7 @@ light alone, 2 their transmittance):
 - thickness: a dense volume hides what is behind it (opacity >= 0.9 at its
   core), and its own opacity caps that (the room's haze limits do not);
 - depth: the scene in front of a volume is not fogged (Ashley stays visible
-  in front of a volume behind her);
+  in front of a volume behind him);
 - light response: a red light inside a volume brightens and reddens it; the
   light gone, it is back as it was;
 - a dark room (Undercity West, zone 48 room 4): the volume's light is above
@@ -157,7 +157,7 @@ def main():
               f"{kept * 100:.1f} % still see it; {under.mean() * 100:.1f} % of the view, past ledges)")
         game.call("environment", volumes=[{"id": VOL, "pos": [p["x"], p["y"] - 120, p["z"]]}])
         # Light response: a red light in the volume (a lighter one: its light inside matters), beside
-        # Ashley (inside her, the scene's shadow rays find her). Reading the room's files again drops
+        # Ashley (inside him, the scene's shadow rays find him). Reading the room's files again drops
         # unsaved volumes: it is put back each time.
         light_vol = dict(vol, density=0.02, noise=0.5, detail=0.8, pos=[p["x"], p["y"] - 120, p["z"]])
         game.call("environment", volumes=[light_vol])

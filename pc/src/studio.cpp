@@ -1131,7 +1131,7 @@ void apply_look()
                 pc_room_look_set(m.first.c_str(), (float)m.second.number);
     const Json* fog = look->get("fog");
     pc_fog_global = fog && fog->type == Json::Bool && fog->boolean ? 1 : 0;
-    // what stands between the camera and a character fades in an ellipse about her (occlusion.h): on a stage that is a hole in
+    // what stands between the camera and a character fades in an ellipse about his (occlusion.h): on a stage that is a hole in
     // the floor about the model's feet
     const Json* occlusion = look->get("occlusion");
     bool occluding = occlusion && occlusion->type == Json::Bool && occlusion->boolean;

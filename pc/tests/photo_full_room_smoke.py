@@ -315,7 +315,7 @@ def run(out, card):
             pose = value("return rood.camera.get()")
             t = pose["target"]
             rendered(f"return rood.camera.set {{ position = {{ {t['x']}, {t['y'] - 100}, {t['z']} }}, yaw = 0, "
-                     f"pitch = 88 }}", "from her head, looking up")
+                     f"pitch = 88 }}", "from his head, looking up")
             up = image(shot("sky")).astype(np.int32)
             r, gr, b = up[..., 0], up[..., 1], up[..., 2]
             sky = ((b > 120) & (b > r + 15) & (gr > r)).mean()

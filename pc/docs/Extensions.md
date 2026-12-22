@@ -1288,7 +1288,7 @@ instance's texture where it is drawn now, with the planes' per-texel values
 and relief; lit like the room by default (`material_preview_room`: the
 strongest light at Ashley as the key, the game's room light as the ambient,
 times `material_preview_room_key` and `_room_ambient`, taken
-`_room_height` above her feet), else by its own light; the settings keys
+`_room_height` above his feet), else by its own light; the settings keys
 `material_preview_size`, `_light`, `_yaw`, `_pitch`, `_ambient`, `_swatch`,
 `_room`, `_room_key`, `_room_ambient`, `_room_height`, `_relief` (RPC
 `graphics`). RPC `material_instance {action "list" | "masters" | "get" |

@@ -7,12 +7,12 @@ analog_anim_rate; pc/src/analog_move.c).
 The original plays ONE stride cycle (animations 13 and 14, a foot each, 13 game frames) at the D-pad's run and at R2's
 walk alike (the run cycle's speed test, 19 and 20, never passes for Ashley), so the feet slide at the walk. From a copy
 of the card (skipped without one), warped to the Undercity's Crumbling Market (zone 48 room 21: open ground to the east),
-with the weapon sheathed, the stick held at 30%, 60% and 100% of its travel for 20 vsyncs after her turn:
+with the weapon sheathed, the stick held at 30%, 60% and 100% of its travel for 20 vsyncs after his turn:
 
-- speed (her displacement): rises with the pressure and follows the curve (dead zone 20%, analog_min_speed 10%,
+- speed (his displacement): rises with the pressure and follows the curve (dead zone 20%, analog_min_speed 10%,
   analog_curve 100: speed / run = 0.10 + 0.90 * (travel - 0.2) / 0.8), within 10%
 - the stride (pose changes: the animation's frame advancing, in whole game frames with a carried fraction): its rate
-  follows the speed, within one change of 40 vsyncs, and the distance she covers per pose change is the same at
+  follows the speed, within one change of 40 vsyncs, and the distance he covers per pose change is the same at
   the three pressures within 25% (the feet do not slide)
 - analog_anim_rate 0: the original's fixed playback at every speed (the same pose changes at all three, the distance
   per change differing by the speed)
@@ -50,7 +50,7 @@ def main():
             return (game.value("vs_actors_actorRecords[0]->animationId"), game.value("vs_actors_actorRecords[0]->pose.frame"))
 
         def hold(travel, shot=None):
-            """From the marked moment: (units covered, pose changes, the positions) over HOLD vsyncs after her turn."""
+            """From the marked moment: (units covered, pose changes, the positions) over HOLD vsyncs after his turn."""
             game.rewind()
             game.call("input", vsyncs=16, left_stick=stick_at(HEADING, travel))
             game.run(16)
@@ -76,7 +76,7 @@ def main():
 
         run_speed, run_changes, _ = hold(1.0)
         check(run_speed > 0.8 * RUN_UNITS, f"the full push runs: {run_speed:.1f} units a vsync")
-        check(run_changes >= HOLD // 2 - 1, f"and her stride plays at the original's rate: {run_changes} pose changes in {HOLD} vsyncs")
+        check(run_changes >= HOLD // 2 - 1, f"and his stride plays at the original's rate: {run_changes} pose changes in {HOLD} vsyncs")
 
         shots = []
         results = {}

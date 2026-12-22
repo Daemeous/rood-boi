@@ -120,7 +120,7 @@ def pass_one(game, args, tmp, only, results):
         on = redrawn(game, tmp / "b.png").astype(int)
         box = middle(off.shape, 0.25)
         noise = np.abs(off2 - off).sum(axis=2) > 0
-        # the room with no enemy, the same camera (the room, Ashley and her weapon only): the detail ON is main's frame
+        # the room with no enemy, the same camera (the room, Ashley and his weapon only): the detail ON is main's frame
         at = feet
         if args.baseline and (args.baseline / f"{name}_feet.json").exists():
             at = json.loads((args.baseline / f"{name}_feet.json").read_text())
@@ -133,7 +133,7 @@ def pass_one(game, args, tmp, only, results):
         if args.baseline:
             ref = np.load(args.baseline / f"{name}_empty_on.npy")
             n = int((np.abs(empty - ref).sum(axis=2) > 0).sum())
-            check(n <= 8, f"{name}: the room, Ashley and her weapon with the detail ON are main's frame ({n} pixels differ)")
+            check(n <= 8, f"{name}: the room, Ashley and his weapon with the detail ON are main's frame ({n} pixels differ)")
         body = (np.abs(on - empty).sum(axis=2) > 0)  # (the actor's own pixels: what the room without it does not show)
         diff = (np.abs(on - off).sum(axis=2) > 0) & ~noise
         print(f"      raw: any change {int((np.abs(on - off).sum(axis=2) > 0).sum())}, noise {int(noise.sum())}, box {int(box.sum())} px", flush=True)

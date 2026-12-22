@@ -6,8 +6,8 @@
 From a copy of the card (skipped without one), warped to the Abandoned Mines' Crossing (zone 48 room 21, the Undercity's Crumbling
 Market: open to the south and east, its west wall behind) with the weapon sheathed, the stick held at odd angles (70, 110, 160, 200 degrees from forward):
 
-- her facing settles on the stick's angle from the forward facing (within 3 degrees of the game's 12-bit angle)
-- the way she goes (her displacement over three 12-vsync steps) is the way she faces, within 1.5 degrees at the
+- his facing settles on the stick's angle from the forward facing (within 3 degrees of the game's 12-bit angle)
+- the way he goes (his displacement over three 12-vsync steps) is the way he faces, within 1.5 degrees at the
   walk (two paces) and at the run, 3 at a slow continuous speed (3 units a frame): the engine truncates each frame's
   step to whole units, which bent the heading by up to 4 degrees; the lost fraction is carried from frame to
   frame (pc_analog_step_remainder). Not one of eight directions. The same with analog_move 0 and the D-pad
@@ -44,8 +44,8 @@ def main():
             return p["x"], p["z"], p["facing"]
 
         def walk(degrees, steps, travel):
-            """From the marked moment, the stick held: her position after each 12-vsync step (the first 24 vsyncs
-            are her turn: the track starts after them)."""
+            """From the marked moment, the stick held: his position after each 12-vsync step (the first 24 vsyncs
+            are his turn: the track starts after them)."""
             game.rewind()
             game.call("input", vsyncs=20, left_stick=stick_at(degrees, travel))
             game.run(20)
@@ -81,7 +81,7 @@ def main():
                 want = (base_f + round(degrees * 4096 / 360)) & 0xFFF
                 other = (base_f - round(degrees * 4096 / 360)) & 0xFFF
                 ferr = min(abs(wrap(f - want)), abs(wrap(f - other))) * 360 / 4096
-                check(ferr <= 3, f"pace {pace}, travel {travel}, stick {degrees}: she faces {wrap(f - base_f) * 360 / 4096:.1f} "
+                check(ferr <= 3, f"pace {pace}, travel {travel}, stick {degrees}: he faces {wrap(f - base_f) * 360 / 4096:.1f} "
                       f"degrees from forward")
             lengths = {d: math.hypot(t[3][0] - t[0][0], t[3][1] - t[0][1]) for d, t in tracks.items()}
             free = [d for d, n in lengths.items() if n >= 0.97 * max(lengths.values())]  # (the others met a wall)
@@ -90,8 +90,8 @@ def main():
             for degrees in free:
                 track = tracks[degrees]
                 err = wrap(course(track[0], track[3]) - settled[degrees], 4096) * 360 / 4096
-                check(abs(err) <= tol, f"pace {pace}, travel {travel}, stick {degrees}: she goes {err:+.1f} degrees "
-                      f"off the way she faces ({track[0][:2]} to {track[3][:2]})")
+                check(abs(err) <= tol, f"pace {pace}, travel {travel}, stick {degrees}: he goes {err:+.1f} degrees "
+                      f"off the way he faces ({track[0][:2]} to {track[3][:2]})")
 
         # The original's eight directions, unchanged: analog_move 0, the D-pad's diagonal goes between its two
         # directions (45 degrees from each, whatever way the card's camera looks: where the camera looks the
@@ -114,14 +114,14 @@ def main():
         game.call("settings", apply=["analog_move 1", "analog_pace 0"])
         game.run(10)
 
-        # The heading at 20 and 70 degrees, while she walks (the game paused on the frame).
+        # The heading at 20 and 70 degrees, while he walks (the game paused on the frame).
         for degrees in (20, 70):
             game.rewind()
             game.call("input", vsyncs=60, left_stick=stick_at(degrees, 0.5))
             game.run(40)
             game.present_screenshot(out / f"heading_{degrees:03d}.png")
 
-        # Into the west wall at 20 degrees off its normal (forward, the camera's, is toward -x): she keeps the wall's
+        # Into the west wall at 20 degrees off its normal (forward, the camera's, is toward -x): he keeps the wall's
         # parallel part of the step and slides along it. One of the two sides has room along the wall.
         slid = None
         game.rewind()

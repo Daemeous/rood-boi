@@ -1,6 +1,6 @@
 {
   "title": "Portrait 85 mm",
-  "description": "A physical 85 mm lens at f/1.8 focused on Ashley: she stands out, near-round nine-blade bokeh.",
+  "description": "A physical 85 mm lens at f/1.8 focused on Ashley: he stands out, near-round nine-blade bokeh.",
   "values": {
     "dof": 1, "dof_model": "physical", "dof_focus": "subject", "dof_focus_speed": 0.15,
     "dof_focal_length": 85, "dof_fstop": 1.8, "dof_max_blur": 12, "dof_near_blur": 0.6,

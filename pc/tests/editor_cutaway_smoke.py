@@ -19,7 +19,7 @@ tops). Checks:
 - from a low pose behind props, the cutaway alone cuts the surfaces between
   the eye and the focus (Ashley), only around the line of sight, and draws
   them as a ghost (part of their pixels and their edges stay; opacity 0 is
-  the old hole); the cut is measured with Ashley moved away (her figure, ghost and light move the share by a point with her pose): over
+  the old hole); the cut is measured with Ashley moved away (his figure, ghost and light move the share by a point with his pose): over
   41.5% of the centre changes, where the old pose measured 42.7% and a cutaway that cuts nothing 0;
 - from inside the room with the focus beyond a wall, the cut no longer
   opens onto the black void: the ghost is well brighter than the hole;
@@ -162,7 +162,7 @@ def main():
         corner = (slice(h // 8, h // 3), slice(0, w // 8))  # the wall left of the props
         _, cshare = diff(plain[centre], cut[centre])
         far, _ = diff(plain[corner], cut[corner])
-        # the same two frames with Ashley moved off (the focus stays where she was: set, not automatic; her figure, her ghost and the light she carries are in the first pair, and her pose
+        # the same two frames with Ashley moved off (the focus stays where he was: set, not automatic; his figure, his ghost and the light he carries are in the first pair, and his pose
         # moves the first share by a point: the cut itself is what the second measures); the game is put back after
         game.call("editor_view", focus=list(focus))
         game.mark()
@@ -172,7 +172,7 @@ def main():
         game.rewind()
         game.call("editor_view", focus=None)
         _, share = diff(apart_plain[centre], apart_cut[centre])
-        print(f"cut share of the centre without Ashley {share:.4f}; with her {cshare:.4f}")
+        print(f"cut share of the centre without Ashley {share:.4f}; with his {cshare:.4f}")
         check(stats["low-cut"]["instances"] == stats["low-off"]["instances"],
               "cutaway: the same groups drawn (it cuts pixels, not groups)")
         check(share > BAR, f"cutaway: what stands before the focus is cut ({share * 100:.1f}% of the centre with Ashley moved away, over {BAR * 100:.1f}%)")

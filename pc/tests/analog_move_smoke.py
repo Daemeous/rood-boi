@@ -6,20 +6,20 @@ motors, pc/src/boot_gamepad.c), both through the RPC.
     python3 pc/tests/analog_move_smoke.py [--card pc/save/card1.mcd] [--out DIR]
 
 From a copy of the card (skipped without one), in its save room with the
-weapon sheathed. Ashley's facing follows her heading, so it is the heading's
-measure (her position is also stopped by the walls of a small room):
+weapon sheathed. Ashley's facing follows his heading, so it is the heading's
+measure (his position is also stopped by the walls of a small room):
 
 - off (analog_move 0; on is the default for a gamepad's stick): the left stick (RPC input {left_stick}) does not turn or
-  move her; the D-pad turns her to the camera-relative cardinal facings and
-  moves her, with R2 faster
+  move him; the D-pad turns him to the camera-relative cardinal facings and
+  moves him, with R2 faster
 - on (with analog_pace 0, the original's two paces; the continuous speed is analog_pace_smoke's): the stick at 0, 30, 45, 60, 90, 180 and 270 degrees from forward faces
-  her at the D-pad-forward facing plus that angle (within 3 degrees of the
+  him at the D-pad-forward facing plus that angle (within 3 degrees of the
   game's own 12-bit angle), at any deflection past the dead zone;
   inside the dead zone nothing changes; the D-pad still gives the same facings
   and speeds
 - speed (from one marked moment, rewound each time, so a pace is exactly the
-  D-pad's or not): below analog_run she walks at the pace R2 held gives (the
-  original has two: the D-pad's is the run), from it she runs at the D-pad's;
+  D-pad's or not): below analog_run he walks at the pace R2 held gives (the
+  original has two: the D-pad's is the run), from it he runs at the D-pad's;
   R2 still walks; analog_run is a tunable (40 makes half deflection run); a larger
   dead zone makes the same deflection do nothing
 - RPC settings: the three keys read back; off again returns to the D-pad's
@@ -80,20 +80,20 @@ def main():
             return p["x"], p["z"], p["facing"]
 
         def hold(vsyncs=60, **kw):
-            """Hold an input: her facing once settled."""
+            """Hold an input: his facing once settled."""
             game.call("input", vsyncs=vsyncs, **kw)
             game.run(vsyncs + 10)
             return pos()[2]
 
         def idle(**kw):
-            """Hold an input she should ignore: whether her position and facing are unchanged."""
-            game.run(40)  # whatever she was doing (a turn, a stride) is over
+            """Hold an input he should ignore: whether his position and facing are unchanged."""
+            game.run(40)  # whatever he was doing (a turn, a stride) is over
             before = pos()
             hold(**kw)
             return pos() == before
 
         def trial(direction, kind, travel=1.0):
-            """From the marked moment (turned to `direction`), the input held 20 vsyncs: how far she went."""
+            """From the marked moment (turned to `direction`), the input held 20 vsyncs: how far he went."""
             game.rewind()
             kw = {}
             if kind.startswith("dpad"):
@@ -129,7 +129,7 @@ def main():
         check(game.call("settings", get="analog_pace")["line"] == "analog_pace 1", "analog_pace is 1 by default")
         settings("analog_move 0", "analog_pace 0")  # (the original's two paces: the speeds below are the D-pad's and R2's)
         base_f = hold(buttons=["up"])
-        check(idle(left_stick=stick_at(90, 1.0)), "off: the stick at 1.0 does not turn or move her")
+        check(idle(left_stick=stick_at(90, 1.0)), "off: the stick at 1.0 does not turn or move him")
         right_f = hold(buttons=["right"])
         check(abs(wrap(right_f - base_f - 1024)) <= 4, f"off: D-pad Right faces 90 degrees from Up ({wrap(right_f - base_f)})")
 
@@ -167,7 +167,7 @@ def main():
         check(idle(left_stick=stick_at(120, 0.5)), "analog_dead_zone 60: travel 0.5 does nothing")
         settings("analog_dead_zone 20")
         f = hold(left_stick=stick_at(120, 0.5))
-        check(abs(wrap(f - base_f - round(120 * 4096 / 360))) < 12, "analog_dead_zone 20: travel 0.5 turns her again")
+        check(abs(wrap(f - base_f - round(120 * 4096 / 360))) < 12, "analog_dead_zone 20: travel 0.5 turns him again")
 
         # ---- off again ----
         settings("analog_move 0")

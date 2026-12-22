@@ -15,7 +15,7 @@
 //     area (cyan, its EXIT tag and the area's name), a locked door (the
 //     padlock, Locked or Unlockable, and the door's name), a marked spot
 //     (yellow) with all its tags side by side where the game cycles them
-//     (WORKSHOP, SAVE, Container; Ashley's mark in the room she is in).
+//     (WORKSHOP, SAVE, Container; Ashley's mark in the room he is in).
 //   - Labels: the door and area names on plates beside their markers (the
 //     game stacks them in a column; hidden with the game's: Select, or the
 //     commands state 5).
@@ -319,7 +319,7 @@ unsigned map_marker_colour(int which, float a)
 }
 
 // A tag as a pill (its word, small capitals) centred at cx with its bottom at
-// y; returns its width. Ashley's is her mark: a gold dot in a ring.
+// y; returns its width. Ashley's is his mark: a gold dot in a ring.
 float map_tag_pill(const Frame& f, const ui::Theme& t, int tag, float x, float y, bool draw, float a)
 {
     if (tag == PC_UI_MAP_TAG_ASHLEY) {

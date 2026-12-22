@@ -129,7 +129,7 @@ the game's unlock is in effect.
   one-way (a door locked behind Ashley, a scripted fall, a chase) need not
   touch any flag the scan reads; "none found" covers only the flags travel
   itself reads. Travel cannot strand Ashley (it lands on a recorded Circle
-  and is free by default, so she can always travel back); the unchecked risk
+  and is free by default, so he can always travel back); the unchecked risk
   is returning into an earlier region's room scripts in a story state they
   never saw. Closing it needs a hand review of the stretches between the
   first Circle and the Lich, or a tour on a card from that part of the game

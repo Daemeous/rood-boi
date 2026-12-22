@@ -8,7 +8,7 @@ For each room it warps there (the Room Browser's warp), stops the fog's drift
 atmosphere (A), the atmosphere's light alone over black (H: RPC graphics
 {haze_debug}) and the frame without it (B: ground fog and volumes off,
 haze density 0). Poses: the game's own camera, then the editor's free camera
-orbiting Ashley like the game's (ORBIT units behind her, LIFT above) from
+orbiting Ashley like the game's (ORBIT units behind him, LIFT above) from
 YAWS directions, alternately looking down PITCH degrees and level along the
 street, and looking up toward the moon. On the 3D view (below the HUD's top
 band, above its bottom one), luminance 0-255:
@@ -28,7 +28,7 @@ A pose fails when detail < MIN_DETAIL, veil > MAX_VEIL or, the game's own
 camera, |interior| > MAX_INTERIOR_SHIFT (a room whose mood the interior
 changed; a free camera outside the walls sees the old fog over the cells
 without a floor go, so it is only recorded), a room when the
-fog's floor under Ashley (the floor grid) is above her feet; poses whose frame
+fog's floor under Ashley (the floor grid) is above his feet; poses whose frame
 without atmosphere is nearly flat (the camera in a wall, a black void: B's
 deviation under 3) are skipped. Deterministic: frame-based stepping, the
 drift stopped, fixed poses.
@@ -227,14 +227,14 @@ def main():
             density = e["haze"]["density"]
             entry["haze"], entry["fog"] = e["haze"], {k: v for k, v in e["fog"].items() if k != "floor_grid"}
             player = game.state()["player"]
-            # The fog's floor under Ashley (the grid) is never above her feet (y down): a floor
+            # The fog's floor under Ashley (the grid) is never above his feet (y down): a floor
             # on the roofs filled the street with fog (the playtest's washout).
             under = floor_at(e["fog"].get("floor_grid"), player["x"], player["z"])
             if under is not None and e["fog"]["defined"] and not args.legacy:
                 entry["floor_under_player"] = round(under, 1)
                 if under < player["y"] - FLOOR_SLACK:
                     failures.append(f"zone {zone} room {room}: the fog's floor under Ashley ({under:.0f}) is above "
-                                    f"her feet ({player['y']})")
+                                    f"his feet ({player['y']})")
                     print("FAIL:", failures[-1], flush=True)
             poses = [("game", None)]
             yaws = [i * 360 / args.yaws for i in range(args.yaws)] if not args.quick else [0, 135, 225]

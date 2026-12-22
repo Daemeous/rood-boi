@@ -3,15 +3,15 @@
 
     python3 pc/tests/model_key_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--source DIR]
 
-Reads (never writes) the user's lighting folder (pc/user/lighting, or --source): the catalog entries that name Ashley's legacy model id and her map
+Reads (never writes) the user's lighting folder (pc/user/lighting, or --source): the catalog entries that name Ashley's legacy model id and his map
 folders are COPIED into the test's scratch folder; the game runs on the scratch copy only. In the save room, with the game held and the material view
 (Vulkan), per state a still picture:
 
 - the paint applies: with the user's entries and maps (the legacy id, as always) the picture differs from one with none;
-- RPC `material pick` names Ashley by her content key (10 hex digits, `legacy` beside it) and `material model_ids` pairs the two;
+- RPC `material pick` names Ashley by his content key (10 hex digits, `legacy` beside it) and `material model_ids` pairs the two;
 - migrated: after rekey_tree (the entries name the content key, the maps copied to @m<content>), the picture is byte-identical to the legacy one;
 - the legacy folders gone, the content-key folders alone give the same picture;
-- another page: entries naming a legacy id that is not hers, with only a model_aliases.json line to say it is her model, give the same picture
+- another page: entries naming a legacy id that is not his, with only a model_aliases.json line to say it is his model, give the same picture
   (the alias is what lets a model loaded at another texture page find its paint).
 Skipped (77) without the user's Ashley paint."""
 import argparse
@@ -91,10 +91,10 @@ def main():
 
         def differing(a, b):
             return int((np.abs(a - b).max(2) > 0).sum())
-        # Ashley: her ids
+        # Ashley: his ids
         ids = g.call("material", action="model_ids")["models"]
         pair = next((r for r in ids if r["legacy"] == LEGACY), None)
-        check(pair is not None and len(pair["content"]) == 10, f"the game pairs her legacy id with a content key: {pair}")
+        check(pair is not None and len(pair["content"]) == 10, f"the game pairs his legacy id with a content key: {pair}")
         if pair is None:
             return 1
         content = pair["content"]
@@ -104,7 +104,7 @@ def main():
             if got.get("kind") == "model" and got.get("object", {}).get("legacy") == LEGACY:
                 aroundher = got
                 break
-        check(aroundher is not None and aroundher["object"]["text"] == f"m{content}", f"material pick names her by the content key, the legacy id beside it: {aroundher and aroundher['object']}")
+        check(aroundher is not None and aroundher["object"]["text"] == f"m{content}", f"material pick names him by the content key, the legacy id beside it: {aroundher and aroundher['object']}")
 
         g.call("material", action="reload")
         painted = shot("painted-legacy")
@@ -123,17 +123,17 @@ def main():
             shutil.rmtree(d)
         content_only = shot("content-only")
         check(differing(content_only, painted) == 0, f"the content-key folders alone give the same picture ({differing(content_only, painted)} differ)")
-        # another page: entries and folders under a legacy id that is not hers, her model named only by an alias
+        # another page: entries and folders under a legacy id that is not his, his model named only by an alias
         fake = "deadbeef"
         for d in list(maps.glob(f"*/@m{content}")):
             shutil.copytree(d, d.parent / f"@m{fake}")
             shutil.rmtree(d)
         write_catalog([{**e, "object": {"models": [fake]}} for e in mine])
         no_alias = shot("other-page-no-alias")
-        check(differing(no_alias, none) == 0, "an entry naming another legacy id does nothing to her without an alias")
+        check(differing(no_alias, none) == 0, "an entry naming another legacy id does nothing to his without an alias")
         aliases.write_text(json.dumps({fake: content}))
         aliased = shot("other-page-alias")
-        check(differing(aliased, painted) == 0, f"with the alias line (model_aliases.json) the same paint applies to her ({differing(aliased, painted)} differ)")
+        check(differing(aliased, painted) == 0, f"with the alias line (model_aliases.json) the same paint applies to his ({differing(aliased, painted)} differ)")
     except RpcError as e:
         check(False, f"RPC error {e}")
     finally:

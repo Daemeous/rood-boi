@@ -274,7 +274,7 @@ class Soak:
         return False
 
     def responds(self):
-        """Does Ashley answer a walk? She must hold still while idle, take a
+        """Does Ashley answer a walk? He must hold still while idle, take a
         walking-sized step (or turn) while a direction is held, and stop again
         when it is released: scripted cutscene motion and teleports fail."""
         for d in self.rng.sample(DIRECTIONS, 4):
@@ -289,7 +289,7 @@ class Soak:
             self.step(10)
             f = self.pos(self.state())
             if None in (a, b, c, e, f) or a != b or e != f:
-                continue  # moving on her own (cutscene, knockback): try again
+                continue  # moving on his own (cutscene, knockback): try again
             if c != b and abs(c[0] - b[0]) + abs(c[2] - b[2]) < 300:
                 self.last_moved = self.call("status")["vsync"]
                 return True

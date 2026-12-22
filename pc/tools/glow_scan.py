@@ -426,7 +426,7 @@ def classify(c):
         why.append("VRAM animation")
     why.append("flat" if flat > 0.5 else "wall" if wall > 0.5 else "mixed")
     if c.get("everywhere"):
-        why.append("in most rooms (Ashley or her gear?)")
+        why.append("in most rooms (Ashley or his gear?)")
         scores[cat] *= 0.3
     if c.get("unmatched"):
         why.append("curated entry lacks %d of its boxes" % len(c["unmatched"]))
@@ -548,7 +548,7 @@ def live_candidates(live, cur, known):
                                                        "clut": u["clut"], "box": u["box"]},
             "size": u["size"], "features": features(raw) if raw is not None else None, "raw": raw,
             "source": "object", "palette_variants": [],
-            # in most rooms: Ashley, her gear, the HUD's 3D parts
+            # in most rooms: Ashley, his gear, the HUD's 3D parts
             "everywhere": len(rooms) >= 0.5 * nrooms and nrooms >= 8,
         }
         c["curated"] = curated_of(cur, u["key"], "") or ([u["entry"]] if u.get("entry") else [])

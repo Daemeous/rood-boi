@@ -293,7 +293,7 @@ def run(out, card):
         back_img = shot("front_from_behind")
         bbox = model_box(back_img, grey)
         f_skin, b_skin = skin_share(front_img, fbox), skin_share(back_img, bbox)
-        check(f_skin > b_skin + 0.15, f"the default view shows the character's face and chest, not her back (skin in the head: {f_skin:.2f} vs {b_skin:.2f} from behind)")
+        check(f_skin > b_skin + 0.15, f"the default view shows the character's face and chest, not his back (skin in the head: {f_skin:.2f} vs {b_skin:.2f} from behind)")
         studio(action="summon", kind="weapon", id=1)
         settled("weapon front")
         wbox = model_box(shot("weapon_default"), grey)

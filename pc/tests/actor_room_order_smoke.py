@@ -25,7 +25,7 @@ further behind, depth decides.
    - MSAA 4x: as the single-sampled default (the multisampled key images).
 2. A character genuinely behind a wall (with a card; occlusion_smoke's
    scene: zone 51 room 1, Ashley moved behind the dark beam, camera yaw
-   0x400, occlusion off): on the same game frame, the beam hides her knees
+   0x400, occlusion off): on the same game frame, the beam hides his knees
    with the default window as with window 0 (depth alone).
 No crash, shader error or validation message. --shots saves pictures (game
 imagery: keep them local).
@@ -226,7 +226,7 @@ def beam(card, out, env, socket, save):
             save(f"beam-{name}", images[name])
         game.call("graphics", **BASE)
         cx, cy, depth, k = screen(game, (SPOT[0], SPOT[1] - 30, SPOT[2]), images["default"].shape)
-        half = 30 * k / depth  # her knees and shins, behind the beam
+        half = 30 * k / depth  # his knees and shins, behind the beam
         knees = (int(cx - half), int(cy - half), int(cx + half), int(cy + half))
         area = (knees[2] - knees[0]) * (knees[3] - knees[1])
         on = off_reference(images["default"], images["window0"], knees)

@@ -213,7 +213,7 @@ The Atmosphere tab already lists volumes with a move/size/turn gizmo. Add:
 4. **Interaction per volume**: a checkbox "Characters part it" (`sim=1`),
    strength, recovery time; a "Reveal radius" option (Ultra Volumetrics'
    third-person component: keep a radius around Ashley clear in dense
-   volumes so she never disappears, independent of the sim).
+   volumes so he never disappears, independent of the sim).
 5. **Live preview**: the sim runs in the editor's free camera too; a
    "drag a ghost actor" mode (hold a key, the mouse's surface point is an
    actor) to preview the wake without walking Ashley; a top-down debug
@@ -292,10 +292,10 @@ Snowfly Forest (0.044), 0.055 in Undercity West (0.039).
   wisps, froxels that carry the medium's average over their cell (no
   slicing), drift in world units per game second, the medium's limits.
 - Measured (pc/tests/fog_sim_smoke.py, Snowfly Forest, a 900 x 90 x 900
-  volume around Ashley): standing, the field under her settles to 0.28
+  volume around Ashley): standing, the field under him settles to 0.28
   (strength 1) with the rest at rest (mean 0.996); a 530-unit walk leaves a
   trail (least 0.50, mean 0.988); 5 s after stopping the trail is gone and
-  only her footprint remains.
+  only his footprint remains.
 - Evidence (not committed): a hand-placed volume in a scratch user layer
   in Snowfly Forest (`fog simdemo0000001 name="Clearing mist (demo)" ...
   sim=1`), top-down maps of the field (standing, after a walk, 1 s and 5 s

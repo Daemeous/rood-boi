@@ -217,7 +217,7 @@ def main():
         check((np.abs(weaker - relief_after).max(2) > 0)[quiet].sum() > 50, "a different recorded strength changes the relief the same painted normal gives")
         g.call("graphics", view_mode=6)
 
-        # a model: Ashley's atlas, one texel painted metal changes her pixels only
+        # a model: Ashley's atlas, one texel painted metal changes his pixels only
         mpkg = out / "pkg-model"
         pr.export_package(argparse.Namespace(target="model", zone=None, room=None, model="4b8870d7", model_at=None, bake=[], out=str(mpkg), card=args.card))
         mseed = json.loads((mpkg / "seed.json").read_text())
@@ -234,7 +234,7 @@ def main():
             raise RpcError("no pixel on Ashley")
         hit = g.call("material", action="pick", x=body[0], y=body[1])
         box = next((sl["box"] for sl in mrec["slices"] if sl["key"] == hit["key"]), None)
-        check(box is not None and hit["object"]["text"] == mrec["object"], f"the pixel on her is a box of the atlas ({hit['key']}, {hit['object']['text']})")
+        check(box is not None and hit["object"]["text"] == mrec["object"], f"the pixel on him is a box of the atlas ({hit['key']}, {hit['object']['text']})")
         g.call("graphics", view_mode=6)
         g.wait_presents(4)
         before = shot("model-before")
@@ -246,7 +246,7 @@ def main():
         pr.save_image(mpath, atlas)
         pr.import_package(argparse.Namespace(dir=str(mpkg), layer=str(maps), catalog=str(catalog), normal_format="auto", keep_seed=False))
         folders = sorted(str(f.relative_to(maps)) for f in maps.rglob("metal.png") if f"@m{mrec['model']}" in str(f))
-        check(folders == [f"{hit['key']}/@m{mrec['model']}/metal.png"], f"the one texel is one map of her box for her model: {folders}")
+        check(folders == [f"{hit['key']}/@m{mrec['model']}/metal.png"], f"the one texel is one map of his box for his model: {folders}")
         one = None
         for _ in range(8):
             g.call("redraw")
@@ -254,9 +254,9 @@ def main():
             one = (np.abs(shot("model-one") - before).max(2) > 0) & quiet2
             if one.any():
                 break
-        check(one.any(), f"the texel changes her picture with the game running ({int(one.sum())} pixels)")
-        check(one.mean() < 0.01, f"...and only the pixels of that texel, nothing else of her or the room ({one.mean() * 100:.2f}% of the frame)")
-        atlas[..., 2] = 255  # the whole page: where she is, for comparison
+        check(one.any(), f"the texel changes his picture with the game running ({int(one.sum())} pixels)")
+        check(one.mean() < 0.01, f"...and only the pixels of that texel, nothing else of him or the room ({one.mean() * 100:.2f}% of the frame)")
+        atlas[..., 2] = 255  # the whole page: where he is, for comparison
         pr.save_image(mpath, atlas)
         pr.import_package(argparse.Namespace(dir=str(mpkg), layer=str(maps), catalog=str(catalog), normal_format="auto", keep_seed=False))
         for _ in range(8):
@@ -266,9 +266,9 @@ def main():
             if whole.sum() > one.sum():
                 break
         ys, xs = np.nonzero(whole)
-        check(bool(whole.any()) and not (one & ~whole).any(), "the texel's pixels lie among those of her whole page")
+        check(bool(whole.any()) and not (one & ~whole).any(), "the texel's pixels lie among those of his whole page")
         check(whole.any() and xs.min() <= body[0] <= xs.max() and ys.min() <= body[1] <= ys.max() and whole.mean() < 0.1,
-              f"her pixels are the ones that change, a small part of the frame around her ({whole.mean() * 100:.1f}%: x {xs.min()}..{xs.max()}, y {ys.min()}..{ys.max()})")
+              f"his pixels are the ones that change, a small part of the frame around his ({whole.mean() * 100:.1f}%: x {xs.min()}..{xs.max()}, y {ys.min()}..{ys.max()})")
         g.call("graphics", view_mode=6)
 
         # formats: the maps by name beside the glTF, at twice the size

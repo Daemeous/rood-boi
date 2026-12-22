@@ -8,7 +8,7 @@
 Runs the game (the renderer and GPU as the environment says: ROOD_RENDERER,
 ROOD_VK_DEVICE, ROOD_EGL_DEVICE, ROOD_ARCH) into the save room from the
 card (Continue, Ashley in view; --light adds a shadow-casting test light by
-her), or the first room of New Game without a card. For each window size and
+him), or the first room of New Game without a card. For each window size and
 each `aa` mode:
 
   - cost: RPC perf over --vsyncs vsyncs of play (ROOD_PERF=1): the GPU time

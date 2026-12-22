@@ -5,7 +5,7 @@
 
 The game reads the nearest of the four tile directions from Ashley's facing (chests, doors, blocks, the one-tile
 step lock: vs_field_gimmickInteractionDirection, which Cross's lookup writes). From a copy of the card, in the save
-room, the stick used last (so the hysteresis applies) and her facing set on the 45 degree boundary by hand:
+room, the stick used last (so the hysteresis applies) and his facing set on the 45 degree boundary by hand:
 
 - hysteresis 15: from a facing at a cardinal, 50 degrees round (5 past the boundary) the direction is the same
   (the original's rounding would change it); 70 degrees round it changes; back at 50 degrees it stays on the new
@@ -42,7 +42,7 @@ def main():
             game.write(facing.address, (angle & 0xFFF).to_bytes(2, "little"))
 
         def side(angle):
-            """Cross's lookup at her facing `angle`: the tile direction the game chose."""
+            """Cross's lookup at his facing `angle`: the tile direction the game chose."""
             set_facing(angle)
             game.press("cross", vsyncs=2, settle=6)
             set_facing(angle)  # (a turn the press started)
@@ -50,7 +50,7 @@ def main():
 
         def stick_used():
             game.call("input", vsyncs=3, left_stick=stick_at(0, 1.0))
-            game.run(40)  # her stride and turn over
+            game.run(40)  # his stride and turn over
 
         def deg(d):
             return round(d * 4096 / 360)

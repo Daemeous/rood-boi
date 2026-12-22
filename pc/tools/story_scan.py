@@ -11,7 +11,7 @@ How the game starts a scene (BATTLE.PRG 4A0A8.c, 146C.c):
   - the trigger table (the MPD's "cleared" section, up to 16 entries:
     type mask, event id, conditions) starts an event when Ashley steps on a
     cell or region (type 2), examines something (4), after a kill (8), after
-    a battle (16), each field frame (32); conditions test her cell, story
+    a battle (16), each field frame (32); conditions test his cell, story
     flags, items, actors (vs_event_evaluateRoomEventTriggers); the event id is an EVT file
     (EVENT/nnnn.EVT, source 0) or, bit 15 set, a script of the room's door
     section (source 2);

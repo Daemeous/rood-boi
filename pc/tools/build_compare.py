@@ -629,7 +629,7 @@ def play_casts(binary, card, out, kinds, limit):
         def drive_actors(tag, attack):
             """The game's own entry for an actor's action (vs_battle_beginActorActionSelection: the base attack's, and what the actor commands run for the
             enemies, which choose from their own list of abilities, stats + 0x8C0: armor[6][4] of 4 bytes, the id first): Ashley's
-            attack with her weapon drawn, then each ability of each enemy of the room (its effect data is the room's)."""
+            attack with his weapon drawn, then each ability of each enemy of the room (its effect data is the room's)."""
             nonlocal count
             todo = [(0, 1)] if attack else []
             for slot in ROOM_ENEMIES:
@@ -817,8 +817,8 @@ def play_casts(binary, card, out, kinds, limit):
                     r.refill()
                     if g.call("room_goto", action="status")["phase"] in (0, 4):
                         break
-                # (the room's enemies get the approach's time to reach and attack Ashley: she is kept alive, or the frame phase the
-                # room is reached at decides whether she dies to them first and the battle ends in the game over screen)
+                # (the room's enemies get the approach's time to reach and attack Ashley: he is kept alive, or the frame phase the
+                # room is reached at decides whether he dies to them first and the battle ends in the game over screen)
                 for _ in range(smoke.APPROACH // 20):
                     g.run(20)
                     r.refill()
@@ -1302,7 +1302,7 @@ def scene_gameover(g, cp):
     def press(button, settle=8):
         g.press(button, vsyncs=3, settle=settle)
 
-    def ashley():  # (her stats record's path, once the room has her)
+    def ashley():  # (his stats record's path, once the room has him)
         try:
             return cp.ASHLEY if g.value("vs_battle_actors[0]") and g.value(cp.ASHLEY) else 0
         except Exception:

@@ -328,7 +328,7 @@ follows `2026-10-18-lua-visible-layer.md` (F1-F3, done),
   | The whole menus game | 7,798 | 5,327 | 8,806 | 5,821 | 931 | 8,638 |
 
   0 mismatches, 0 skips, no waivers. **Tours** (`classic_parity.py`): `tour_status`' equipment walk runs with
-  Ashley's weapon broken (its and its blade's DP 0) and her shield's PP spent (`status_equipment_fixture`, put back
+  Ashley's weapon broken (its and its blade's DP 0) and his shield's PP spent (`status_equipment_fixture`, put back
   after), and pages each detail's table with Square; `tour_setup` pages the table with Square after every list
   it walks (MENUC takes no Square); `tour_storage` opens the status view of every Store tab's first row (R1 / L1
   through the items, Square through the table, the view's hand walked, Cross out) with Items' fixture

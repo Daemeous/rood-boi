@@ -166,8 +166,8 @@ bool has(const pc_ui_item* it) { return it && it->inventory >= 0; }
 // What the equip page shows (MAINMENU vs_mainMenu_renderEquipStats, EQP
 // column): weapon, shield and armor STR/INT/AGL are attack (weapon) or
 // defense values on top of Ashley's own (the record's, plus the accessory's,
-// which is the only piece that adds to her stats, as Status shows them);
-// they are not summed into her stats. Value of `it` on `slot` (nothing worn:
+// which is the only piece that adds to his stats, as Status shows them);
+// they are not summed into his stats. Value of `it` on `slot` (nothing worn:
 // Ashley's own).
 int shown(const pc_ui_equipment& e, int slot, const pc_ui_item* it, int k)
 {

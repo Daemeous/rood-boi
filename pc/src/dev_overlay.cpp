@@ -1830,15 +1830,15 @@ static void analog_panel()
         pc_analog_pace = pace;
     ImGui::SliderInt("Analog run from % (two paces)", &pc_analog_run, 10, 100);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Two paces only: the stick travel at which she runs; below it she walks (the pace R2 held gives).");
+        ImGui::SetTooltip("Two paces only: the stick travel at which he runs; below it he walks (the pace R2 held gives).");
     ImGui::SliderInt("Pressure curve %", &pc_analog_curve, 25, 400);
     ImGui::SliderInt("Slowest speed %", &pc_analog_min_speed, 0, 50);
     ImGui::SliderInt("Stride follows speed %", &pc_analog_anim_rate, 0, 100);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("How much the stride's playback follows her speed (0: the original's fixed rate).");
+        ImGui::SetTooltip("How much the stride's playback follows his speed (0: the original's fixed rate).");
     ImGui::SliderInt("Stride pose blend %", &pc_anim_blend, 0, 100);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Her slowed stride is drawn between its animation ticks, so the feet move on every image at a\n"
+        ImGui::SetTooltip("His slowed stride is drawn between its animation ticks, so the feet move on every image at a\n"
                           "light push (draw only; game state is the same). 0: the original's stepped poses.");
     ImGui::SliderInt("Interaction hold (degrees)", &pc_analog_hysteresis, 0, 44);
     if (ImGui::IsItemHovered())

@@ -301,14 +301,14 @@ action eases it back too.
 | `qol_map_controls` | 0 | the map screen's right stick and triggers: 0 Modern (the right stick turns and tilts, L2 / R2 alone zoom out / in), 1 Original (the PlayStation's: L2 / R2 with the right stick, the right stick pans) |
 | `qol_fp_invert_y` | 0 | in the first-person view up looks down and down looks up (D-pad and right stick; left and right unchanged) |
 | `analog_move` | 1 | the left stick walks and runs Ashley at any angle (`pc/src/analog_move.c`, `game/battle/vs_actors_updateAshleyMovementInput.zig`); on by default (a gamepad's stick; the keyboard has none); off: the D-pad's eight directions. The D-pad and the keyboard are unchanged either way |
-| `analog_pace` | 1 | 1: the stick's pressure is her speed, continuous (`analog_min_speed` of the run at the dead zone's edge, the run at a full push, along `analog_curve`); 0: the original's two paces (`analog_run`) |
+| `analog_pace` | 1 | 1: the stick's pressure is his speed, continuous (`analog_min_speed` of the run at the dead zone's edge, the run at a full push, along `analog_curve`); 0: the original's two paces (`analog_run`) |
 | `analog_curve` / `analog_min_speed` | 100 / 10 | the pressure curve's exponent in percent (25..400; 100 straight) / the speed at the dead zone's edge, percent of the run (0..50) |
-| `analog_anim_rate` | 100 | percent (0..100): her one stride cycle (the original plays animations 13 and 14 at the walk and the run alike, so the feet slide at the walk) follows her speed, in whole game frames with a carried fraction; 0 the original's fixed rate |
-| `anim_blend` | 100 | percent (0..100): her slowed stride (see `analog_anim_rate`) is drawn at the fraction between the animation tick the game holds and the next one (`pc/src/pose_blend.c`: the next tick decoded on a copy, the bones' angles blended as the animation keys them, her bone chain and weapons rebuilt from that for the draw only), so at a light push her feet move on every image, shadows and ray-traced reflections included; game state is the same with it on or off; 0 the original's stepped poses |
-| `analog_hysteresis` | 15 | degrees (0..44): chests, doors, blocks and the one-tile step lock take the nearest of four tile directions from her facing; the one chosen holds until the facing is this far past the diagonal (only while the stick was the last input) |
+| `analog_anim_rate` | 100 | percent (0..100): his one stride cycle (the original plays animations 13 and 14 at the walk and the run alike, so the feet slide at the walk) follows his speed, in whole game frames with a carried fraction; 0 the original's fixed rate |
+| `anim_blend` | 100 | percent (0..100): his slowed stride (see `analog_anim_rate`) is drawn at the fraction between the animation tick the game holds and the next one (`pc/src/pose_blend.c`: the next tick decoded on a copy, the bones' angles blended as the animation keys them, his bone chain and weapons rebuilt from that for the draw only), so at a light push his feet move on every image, shadows and ray-traced reflections included; game state is the same with it on or off; 0 the original's stepped poses |
+| `analog_hysteresis` | 15 | degrees (0..44): chests, doors, blocks and the one-tile step lock take the nearest of four tile directions from his facing; the one chosen holds until the facing is this far past the diagonal (only while the stick was the last input) |
 | `enemy_free_angle` | 0 | the enemies' steps carry the fraction the engine truncates, so their free-angle steps go at the true heading (their routes and logic are unchanged) |
 | `analog_dead_zone` | 20 | percent of the stick's travel that moves nothing |
-| `analog_run` | 70 | percent of the stick's travel from which she runs (the D-pad's pace); below it she walks (the pace R2 held gives; the original has only these two). R2 still walks |
+| `analog_run` | 70 | percent of the stick's travel from which he runs (the D-pad's pace); below it he walks (the pace R2 held gives; the original has only these two). R2 still walks |
 | `rumble_strength` | 100 | percent of the game's actuator bytes sent to the gamepad's motors (0 off); the game's own Vibration option still decides what it asks for |
 | `sound_autopan_quirk` | 1 | five tracks (MUSIC047, 147, 159, 169, 172) ask for auto-pan wave types of 16 and up, which the original's table does not have: it plays 36 shorts of its own code (around Sound_Cmd_11_Nop, read from your executable at start-up) as the wave. 1: the same, as the music sounds on the original; 0: a flat wave, no pan movement. Dev tools: Graphics > Controls; RPC `settings {apply: "sound_autopan_quirk 0"}` |
 | `save_dir` | default | the native saves' folder (`slot1`, `slot2` inside), relative to the repository root unless absolute; `default` is `pc/save/saves`. `ROOD_SAVE_DIR` overrides it for a run |
@@ -2387,7 +2387,7 @@ Dense, billowing smoke lit and coloured by the fire in it is the target.
   Vulkan keeps a 32^3 grid per volume of the transmittance toward each of
   its lights, the sun and the ambient term (its own density: dark cores,
   lit rims; with ray queries the scene's too: Ashley's shadow in the fog of
-  a fire behind her), half of it updated a frame.
+  a fire behind him), half of it updated a frame.
 - **Sampling**: Vulkan marches at `fog_volume_resolution` (0.5) of the
   internal resolution, `fog_volume_steps` (48) samples over the parts of
   the ray inside volumes (empty space skipped), up to the scene's depth

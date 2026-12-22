@@ -8,11 +8,11 @@ slopes, ledges and climbs, crates and pushable blocks, the stick is held at 13, 
 and the same turned by 90, 180 and 270 degrees (16 headings) for 80 vsyncs from one marked moment in each. Each
 hold must be:
 
-- on the floor: her position stays inside the room's floor grid, her height changes by under 160 units a sample
-  (a step or a slope, not a fall; a ledge's climb or hang excepted) and ends within 700 units of where she began
-- not shaking: the way she moves along each axis does not reverse more than once in the last 40 vsyncs (a slide along a
-  wall settles; a corner does not jitter) and her facing varies by under 5 degrees in the last 30
-- not stuck without a wall: a room where fewer than half the headings moved her 8 units is a failure
+- on the floor: his position stays inside the room's floor grid, his height changes by under 160 units a sample
+  (a step or a slope, not a fall; a ledge's climb or hang excepted) and ends within 700 units of where he began
+- not shaking: the way he moves along each axis does not reverse more than once in the last 40 vsyncs (a slide along a
+  wall settles; a corner does not jitter) and his facing varies by under 5 degrees in the last 30
+- not stuck without a wall: a room where fewer than half the headings moved his 8 units is a failure
 
 Reports which rooms showed stairs or slopes (height changes), special animations (a climb, a hang, a jump) and how many
 headings met a wall. Interaction's side at odd angles is analog_interact_smoke's (the same helper serves every site)."""
@@ -75,7 +75,7 @@ def main():
                         p = game.state()["player"]
                         track.append((p["x"], p["y"], p["z"], p["facing"], game.value("vs_actors_actorRecords[0]->animationId")))
                     if any(math.hypot(b[0] - a[0], b[2] - a[2]) > 400 for a, b in zip(track, track[1:])):
-                        events += 1  # (a scripted move or a room exit took her: not the stick's)
+                        events += 1  # (a scripted move or a room exit took him: not the stick's)
                         continue
                     specials |= {t[4] for t in track} - WALK_ANIMS
                     climbed = bool({t[4] for t in track} & CLIMB_ANIMS)
@@ -103,7 +103,7 @@ def main():
                         problems.append(f"{degrees}: facing wobbles {spread:.1f} degrees")
             ystep = (max(heights) - min(heights)) if heights else 0
             check(not problems, f"zone {zone} room {room} ({what}): 16 headings clean" + ("" if not problems else ": " + "; ".join(problems[:4])))
-            check(moved >= 8 - events, f"zone {zone} room {room}: {moved} of 16 headings moved her")
+            check(moved >= 8 - events, f"zone {zone} room {room}: {moved} of 16 headings moved him")
             print(f"      zone {zone} room {room}: height range {ystep}, special animations {sorted(specials) or 'none'}, "
                   f"{walls} headings ended against a wall, {events} cut short by a scripted move", flush=True)
     finally:

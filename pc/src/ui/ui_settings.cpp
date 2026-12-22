@@ -826,20 +826,20 @@ void build()
         "%d%%")
                     .grey(need_analog));
     c.push_back(islider("analog_min_speed", "Analog slowest speed",
-        "Her speed at the edge of the dead zone, as a share of the run.", &pc_analog_min_speed, 0, 50, "%d%%")
+        "His speed at the edge of the dead zone, as a share of the run.", &pc_analog_min_speed, 0, 50, "%d%%")
                     .grey(need_analog));
     c.push_back(islider("analog_anim_rate", "Stride follows speed",
-        "How much her stride's playback follows her speed, so her feet do not slide: 0 is the original's fixed "
+        "How much his stride's playback follows his speed, so his feet do not slide: 0 is the original's fixed "
         "rate.",
         &pc_analog_anim_rate, 0, 100, "%d%%")
                     .grey(need_analog));
     c.push_back(islider("anim_blend", "Stride smoothing",
-        "Her slowed stride is drawn between its animation steps, so her feet move smoothly at a light push (0: the "
+        "His slowed stride is drawn between its animation steps, so his feet move smoothly at a light push (0: the "
         "original's stepped poses).",
         &pc_anim_blend, 0, 100, "%d%%")
                     .grey(need_analog));
     c.push_back(islider("analog_hysteresis", "Interaction hold",
-        "Degrees past the diagonal her facing must turn before chests, doors and blocks pick the other side.",
+        "Degrees past the diagonal his facing must turn before chests, doors and blocks pick the other side.",
         &pc_analog_hysteresis, 0, 44, "%d")
                     .grey(need_analog));
     {

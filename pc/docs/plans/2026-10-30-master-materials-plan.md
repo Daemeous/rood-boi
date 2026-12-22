@@ -144,9 +144,9 @@ may omit `match` (unassigned). `presets` unchanged.
      20 consecutive presented frames change; both: every step is the value at once, 0 file reads, structure kept;
      Revert reads, Save writes and reads back; the file restored gives the first frame).
   2. **The preview lit like the room** (f877b7e56): `material_preview_room` (on by default): the key is the room
-     light delivering most at Ashley (`_room_height` above her feet; colour x (1 - x^2)^2; the sun competes), turned
+     light delivering most at Ashley (`_room_height` above his feet; colour x (1 - x^2)^2; the sun competes), turned
      into the game camera's view, x `_room_key`; the ambient the game's room light colour there (BATTLE's actor
-     lighting, 128 = 1) x `_room_ambient`; no light reaching her keeps the preview's own key. The sphere takes the
+     lighting, 128 = 1) x `_room_ambient`; no light reaching him keeps the preview's own key. The sphere takes the
      planes' per-texel values and relief where the instance draws the texture (a palette instance: its first
      texture), else its painted maps; the relief bends the normal by the slopes x `bump_strength` x
      `material_preview_relief` (default 2: at 1 it barely reads on a 96-pixel sphere), the cavity darkens the

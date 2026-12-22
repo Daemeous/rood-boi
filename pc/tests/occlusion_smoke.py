@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Occlusion in play (settings `gameplay_walls circle` and `occlusion`, occlusion.h; Native_Rendering.md
-"Occlusion"): what hides Ashley (and in battle the enemies near her) fades in
-a soft eased ellipse around her (Walls: See-through circle); silhouettes show what still hides a subject.
+"Occlusion"): what hides Ashley (and in battle the enemies near him) fades in
+a soft eased ellipse around him (Walls: See-through circle); silhouettes show what still hides a subject.
 The modes below (fade, fade_silhouette, silhouette, off) are occl()'s: Walls and the silhouettes together.
 
     python3 pc/tests/occlusion_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
@@ -12,15 +12,15 @@ OpenGL and once for Vulkan):
 
 1. Field: zone 51 room 1 (the Undercity save point, the user's report: a
    dark beam crosses Ashley's legs), Ashley moved behind the beam
-   (704, 0, 960), the camera turned to yaw 0x400. With occlusion off her
-   legs are hidden; with `fade` the RPC says she is hidden
-   (rays blocked) and her fade eases in over several game frames (values
+   (704, 0, 960), the camera turned to yaw 0x400. With occlusion off his
+   legs are hidden; with `fade` the RPC says he is hidden
+   (rays blocked) and his fade eases in over several game frames (values
    strictly between 0 and 1 on the way, not a jump); then most of the
-   pixels around her knees are what the picture shows with the beam wholly
+   pixels around his knees are what the picture shows with the beam wholly
    gone (visibility 0), against few with occlusion off; the beam away from
-   her is unchanged (the rest of the wall stays opaque); the dithered
+   him is unchanged (the rest of the wall stays opaque); the dithered
    pixels stay put frame to frame (no shimmer); `silhouette` tints some of
-   her hidden pixels and nothing outside her box.
+   his hidden pixels and nothing outside his box.
 2. Battle: zone 9 room 18 with its enemies, the weapon drawn: the enemy that
    comes near is a subject (enemy 1); the camera turned until a wall hides
    it (rays blocked, fade 1). Played twice from the same start (the game is
@@ -29,8 +29,8 @@ OpenGL and once for Vulkan):
    between the two and the picture away from the subjects is the same.
 3. Nothing in front stays solid: at Rue Vermillion's pillars (zone 32 room
    0, camera yaw 0: their narrow sides seen edge on and a step's lip stand
-   in front of her) and at the beam, wholly faded with her silhouette in
-   magenta, almost none of her body inside the ellipse stays hidden.
+   in front of him) and at the beam, wholly faded with his silhouette in
+   magenta, almost none of his body inside the ellipse stays hidden.
 No crash, shader error or validation message. --shots saves pictures (game
 imagery: keep them local)."""
 import argparse
@@ -147,7 +147,7 @@ def field(game, out, save):
     save("field-off", off)
     knees = screen(game, (SPOT[0], SPOT[1] - 30, SPOT[2]), off.shape)
     cx, cy, depth, k = knees
-    near = box(off.shape, cx, cy, 30 * k / depth, 30 * k / depth)  # her knees and shins, behind the beam
+    near = box(off.shape, cx, cy, 30 * k / depth, 30 * k / depth)  # his knees and shins, behind the beam
     beam = near & (off.max(axis=2) < 16)  # there, the beam's (black) pixels
     # The beam inside the ellipse but beside the save point's light (which animates): the dither's own pixels.
     rx = 96 * k / depth
@@ -155,10 +155,10 @@ def field(game, out, save):
     side &= off.max(axis=2) < 16
 
     def revealed(image):
-        """The share of the beam's pixels around her knees showing something else (what it hides)."""
+        """The share of the beam's pixels around his knees showing something else (what it hides)."""
         return float((~close(image, off, 8))[beam].mean())
-    far = box(off.shape, 40, cy, 30, 20)  # the beam, far left of her
-    # The beam wholly gone around her (visibility 0): what it hides.
+    far = box(off.shape, 40, cy, 30, 20)  # the beam, far left of him
+    # The beam wholly gone around his (visibility 0): what it hides.
     occl(game, "fade", occlusion_visibility=0.0)
     game.run(30)
     s = subjects(game)
@@ -167,7 +167,7 @@ def field(game, out, save):
     gone = gf.capture(game, out / "f")
     save("field-visibility0", gone)
     check(beam.mean() > 0 and revealed(gone) > 0.6,
-          f"the beam hides her knees with occlusion off ({revealed(gone) * 100:.0f}% of it gone at visibility 0)")
+          f"the beam hides his knees with occlusion off ({revealed(gone) * 100:.0f}% of it gone at visibility 0)")
     # Off, then fade: the fade eases in.
     occl(game, "off", occlusion_visibility=0.35)
     game.run(30)
@@ -182,16 +182,16 @@ def field(game, out, save):
     check(len(between) >= 2 and fades[-1] > 0.99 and all(b >= a - 1e-6 for a, b in zip(fades, fades[1:])),
           "the fade eases in over game frames: " + ", ".join(f"{f:.2f}" for f in fades))
     check(shares[0] < shares[-1] - 0.15 and any(shares[0] + 0.05 < x < shares[-1] - 0.05 for x in shares),
-          "her pixels come through gradually: " + ", ".join(f"{x:.2f}" for x in shares))
+          "his pixels come through gradually: " + ", ".join(f"{x:.2f}" for x in shares))
     game.run(30)
     faded = gf.capture(game, out / "f")
     save("field-fade", faded)
     seen = revealed(faded)
     check(0.4 <= seen <= revealed(gone) - 0.1,
-          f"fade: {seen * 100:.0f}% of the beam around her knees shows what it hides (visibility 0: "
+          f"fade: {seen * 100:.0f}% of the beam around his knees shows what it hides (visibility 0: "
           f"{revealed(gone) * 100:.0f}%; some of it kept)")
     d = np.abs(faded.astype(np.int16) - off.astype(np.int16)).max(axis=2)
-    check(float(d[far].mean()) < 1.0, f"the beam away from her stays opaque (mean difference {d[far].mean():.2f})")
+    check(float(d[far].mean()) < 1.0, f"the beam away from his stays opaque (mean difference {d[far].mean():.2f})")
     # No shimmer: beside the light, the beam's pixels kept stay the same ones while nothing moves.
     kept = []
     for _ in range(8):
@@ -201,7 +201,7 @@ def field(game, out, save):
     check(side.sum() > 100 and 0.05 < kept[0].mean() < 0.95 and flips < 0.01,
           f"the dither stays put frame to frame ({kept[0].mean() * 100:.0f}% of {side.sum()} beam pixels kept; "
           f"at most {flips * 100:.2f}% change)")
-    # Silhouettes alone: some of her hidden pixels tinted, nothing far from her.
+    # Silhouettes alone: some of his hidden pixels tinted, nothing far from him.
     occl(game, "silhouette")
     game.run(30)
     s = subjects(game)
@@ -216,9 +216,9 @@ def field(game, out, save):
 
 
 def nothing_in_front(game, out, save, name, zone, room, presses, spot=None, target=None, limit=0.003):
-    """Faded wholly (visibility 0, a crisp edge) with her silhouette in pure magenta at full strength: every
-    pixel of Ashley still hidden by something in front of her shows magenta. Inside most of her ellipse none
-    may (a sole the floor at her feet hides aside): thin pieces seen edge on, a step's lip, a post's cap or a
+    """Faded wholly (visibility 0, a crisp edge) with his silhouette in pure magenta at full strength: every
+    pixel of Ashley still hidden by something in front of his shows magenta. Inside most of his ellipse none
+    may (a sole the floor at his feet hides aside): thin pieces seen edge on, a step's lip, a post's cap or a
     blade fade like the walls. Before they did (rooms' plane test only), 1.5% of it stayed hidden at the
     pillars; now under 0.1%."""
     if not goto(game, zone, room, False):
@@ -246,12 +246,12 @@ def nothing_in_front(game, out, save, name, zone, room, presses, spot=None, targ
     x, y, depth, k = screen(game, s[0]["center"], image.shape)
     hw, hh = s[0]["half_w"] * k / depth, s[0]["half_h"] * k / depth
     ys, xs = np.mgrid[0:image.shape[0], 0:image.shape[1]]
-    region = ((xs - x) / hw) ** 2 + ((ys - y) / hh) ** 2 < 0.6 ** 2  # her body, down to her feet
+    region = ((xs - x) / hw) ** 2 + ((ys - y) / hh) ** 2 < 0.6 ** 2  # his body, down to his feet
     img = image.astype(np.int32)
     magenta = (img[..., 0] > 120) & (img[..., 2] > 120) & (img[..., 1] < 0.5 * np.minimum(img[..., 0], img[..., 2]))
     share = float(magenta[region].mean())
-    check(share < limit, f"{name}: nothing in front of Ashley stays solid inside her ellipse ({share * 100:.2f}% of "
-          f"{int(region.sum())} pixels still hide her; {s[0]['rays_blocked']} rays blocked)")
+    check(share < limit, f"{name}: nothing in front of Ashley stays solid inside his ellipse ({share * 100:.2f}% of "
+          f"{int(region.sum())} pixels still hide him; {s[0]['rays_blocked']} rays blocked)")
 
 
 def battle(game, out, save, stop=None):
@@ -318,8 +318,8 @@ def main():
     logs.append(game.log)
     try:
         field(game, out, save)
-        # Thin pieces in front: Rue Vermillion (zone 32 room 0) where the warp puts her, the camera at
-        # yaw 0: a pillar's narrow sides and the lip of a step stand between the camera and her.
+        # Thin pieces in front: Rue Vermillion (zone 32 room 0) where the warp puts him, the camera at
+        # yaw 0: a pillar's narrow sides and the lip of a step stand between the camera and him.
         nothing_in_front(game, out, save, "pillars", 32, 0, 0, target=0x000)
         # The beam at the Undercity save point (zone 51 room 1).
         nothing_in_front(game, out, save, "beam", 51, 1, 0, spot=SPOT, target=0x400)

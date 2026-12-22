@@ -13,8 +13,8 @@ pub fn cardinal(biased: c_int) c_int {
     return @divTrunc(biased, 1024);
 }
 
-/// Whether actor `actor` (slot `slot`) has a pose step due this frame: Ashley's stride at the pace of her speed under a
-/// continuous analog pace (the frames due, whole, with the fraction carried; then her step count is that), every
+/// Whether actor `actor` (slot `slot`) has a pose step due this frame: Ashley's stride at the pace of his speed under a
+/// continuous analog pace (the frames due, whole, with the fraction carried; then his step count is that), every
 /// actor otherwise as in the original (one step, two when hasted).
 pub fn stepDue(actor: anytype, slot: c_int) bool {
     const steps = object.animationSteps(actor);
@@ -34,13 +34,13 @@ pub fn poseBegin() void {
     if (psx.weak(PoseBeginFn, "pc_pose_blend_begin")) |f| f();
 }
 
-/// Ashley's slowed stride, drawn between its ticks (setting anim_blend): after her pose step, before her bone chain is
+/// Ashley's slowed stride, drawn between its ticks (setting anim_blend): after his pose step, before his bone chain is
 /// built and drawn. Only the draw's matrices change; nothing the game keeps does.
 pub fn poseActor(actor: *anyopaque, camera: *anyopaque) void {
     if (psx.weak(PoseActorFn, "pc_pose_blend_actor")) |f| f(actor, camera);
 }
 
-/// One of her weapons before its chain is built on her bone (the same blend for what she holds).
+/// One of his weapons before its chain is built on his bone (the same blend for what he holds).
 pub fn poseWeapon(weapon: *anyopaque, actor: *anyopaque) void {
     if (psx.weak(PoseWeaponFn, "pc_pose_blend_weapon")) |f| f(weapon, actor);
 }

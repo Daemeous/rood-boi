@@ -1,6 +1,6 @@
 /* Occlusion in play (occlusion.c; Native_Rendering.md "Occlusion"): what
  * stands between the camera and the characters that matter (Ashley, and in
- * battle the target, the action's actors and enemies near her) fades in a
+ * battle the target, the action's actors and enemies near him) fades in a
  * soft screen-space ellipse around each of them, and what still hides them
  * can show as a faint tinted silhouette. Presentation only: in the dither
  * look the native passes leave a share of the occluder's pixels out

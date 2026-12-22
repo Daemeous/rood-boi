@@ -38,7 +38,7 @@ input path):
   - settings.cfg unchanged; no plugin errors in the log (before the faults);
   - (a game of its own, run_hide_more; PHOTO_SMOKE_ONLY=hide runs only it) the
     HUD hidden takes the words over the actors, the timer and the figure (the model too) with it, Ashley
-    hidden the weapon in her hands (RPC photo actors_held: kept when 0).
+    hidden the weapon in his hands (RPC photo actors_held: kept when 0).
 Deterministic: every wait is on a condition (the paused loop redraws in real
 time); nothing depends on how long a wait took."""
 import argparse
@@ -193,15 +193,15 @@ def run_hide_more(out, card):
         again = shot("hud-gone-again")
         check(difference(again, gone) < 0.05, "the same hidden picture again")
 
-        # ---- Ashley hidden: the weapon in her hands with her ----
+        # ---- Ashley hidden: the weapon in his hands with his ----
         value("return rood.ui.hide { hud = true, game2d = true, actors = 'ashley' }")
         held = shot("ashley-weapon-kept", actors_held=0)
         hidden = shot("ashley-weapon-gone", actors_held=1)
         d_weapon = difference(held, hidden)
-        check(d_weapon > 0.05, f"Ashley hidden: her weapon gone with her ({d_weapon:.3f} against it kept)")
+        check(d_weapon > 0.05, f"Ashley hidden: his weapon gone with his ({d_weapon:.3f} against it kept)")
         value("return rood.ui.hide { hud = true, game2d = true }")
         her = shot("ashley-shown")
-        check(difference(her, hidden) > d_weapon, "(Ashley shown again: more than her weapon back)")
+        check(difference(her, hidden) > d_weapon, "(Ashley shown again: more than his weapon back)")
         value("rood.ui.show() rood.game.resume() return true")
     finally:
         g.close()
@@ -286,8 +286,8 @@ def run(out, card):
 
     photos = out / "photos"
     settings = out / "settings.cfg"
-    # Classic blending: the hide checks measure Ashley's pixels, and she stands in the save point's light, which
-    # modern blending brightens over her (the measure is about hiding, not blending, as with GI off).
+    # Classic blending: the hide checks measure Ashley's pixels, and he stands in the save point's light, which
+    # modern blending brightens over his (the measure is about hiding, not blending, as with GI off).
     # (gameplay_walls circle: occlusion's fade, which the photo camera suspends, checked below)
     settings.write_text("aspect 4:3\nui_menus 0\nblend_style classic\ngameplay_walls circle\n")
     settings_before = settings.read_text()
@@ -611,7 +611,7 @@ def run(out, card):
         d_hidden = difference(with_her, shot("without-ashley"))
         press("s")
         until("inspection card shown", lambda: value("M.state.card") is True)
-        check(d_hidden > 0.3, f"the picture without her ({d_hidden:.2f})")
+        check(d_hidden > 0.3, f"the picture without his ({d_hidden:.2f})")
         press("right")
         until("on again: nothing left out", lambda: value("rood.ui.hidden().actors") is None)
         g.wait_presents(12)  # (Vulkan: the lighting's history settles)
@@ -620,7 +620,7 @@ def run(out, card):
         d_back = difference(with_her, shot("with-ashley-again"))
         press("s")
         until("inspection card shown", lambda: value("M.state.card") is True)
-        check(d_back < d_hidden / 2, f"and the picture with her again ({d_back:.2f} against {d_hidden:.2f})")
+        check(d_back < d_hidden / 2, f"and the picture with him again ({d_back:.2f} against {d_hidden:.2f})")
         press("down"), press("right")
         until("Camera > Show others: off (actors others)", lambda: value("rood.ui.hidden().actors") == "others")
         press("a")  # Square: the row back to its default (shown)

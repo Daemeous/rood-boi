@@ -4,7 +4,7 @@ restarted when its file is read, saved with the game's statics.
 
     ROOD_ARCH=64 python3 pc/tests/plugin_images_smoke.py [--binary rood_battle_probe] [--card card.mcd]
 
-In the casts lane's room (zone 9 room 18) Ashley casts her warlock spells through the menus; each read of an effect plug-in file
+In the casts lane's room (zone 9 room 18) Ashley casts his warlock spells through the menus; each read of an effect plug-in file
 (the loader's "[overlay] load" line) is looked at, and the sections of all plug-ins are watched:
 1. The plug-in loaded by a read of the same file again (A, B, A, A) finds its tables as the first read did
    (restart on load), though the cast in between may have changed them.

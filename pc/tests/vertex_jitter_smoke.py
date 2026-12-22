@@ -126,8 +126,8 @@ def main():
         bar = {"characters": 0.08, "room": 0.04}[name]  # 0.068 and 0.032 measured, the same every run
         check(after < bar, f"smooth: {name} jitter {after:.3f} pixels RMS for the typical path stays under {bar}")
 
-    # Ashley walking in the save room (vertex_jitter.py walk): the follow camera is rigid on her once it has caught up, and is drawn
-    # where she is drawn (her fraction of a unit past her whole-unit position), so its path through the world is a straight smooth one
+    # Ashley walking in the save room (vertex_jitter.py walk): the follow camera is rigid on his once it has caught up, and is drawn
+    # where he is drawn (his fraction of a unit past his whole-unit position), so its path through the world is a straight smooth one
     # and a character's screen path keeps only its own animation's jitter
     walks = {snap: vj.run_walk(out / f"walk{snap}", snap, steps=False) for snap in (1, 0)}
     if not all(walks.values()):

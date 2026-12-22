@@ -91,7 +91,7 @@ def analyze(path, label="", objects=None):
 def camera_path(path, label=""):
     """How smoothly the presented camera moves through the world: its world position (-R^T t) per presented image, the cubic fit's
     residual over windows of 10 images as in analyze, and the share of windows that fit to a hundredth of a unit. The follow camera
-    (rigid on Ashley while she walks, no dead zone) is a straight smooth path once it has caught up, and must be drawn as one
+    (rigid on Ashley while he walks, no dead zone) is a straight smooth path once it has caught up, and must be drawn as one
     (a whole-unit camera over a character drawn at its precise position wobbles by the fraction). Returns {"rms", "smooth"}."""
     positions = []
     for line in pathlib.Path(path).read_text().splitlines():
@@ -200,7 +200,7 @@ def open_heading(game, travel, frames=24, per_frame=2):
 
 
 def position_steps(game, travel, frames=24, per_frame=2):
-    """Ashley walking with the stick `travel` of the way (a slow walk: little), along the most open heading: actor_report of her path."""
+    """Ashley walking with the stick `travel` of the way (a slow walk: little), along the most open heading: actor_report of his path."""
     from analog_common import stick_at
     heading = open_heading(game, travel, frames, per_frame)
     game.call("input", vsyncs=frames * per_frame + 20, left_stick=stick_at(heading, travel))

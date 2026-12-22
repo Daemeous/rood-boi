@@ -2006,7 +2006,7 @@ def status_into(g, button, state, opened=False):
 
 def status_equipment_fixture(g):
     """What play reaches, for the DP / PP bars' ends on Status: Ashley's weapon broken (its DP and its blade's 0, PP
-    as it is) and her shield's PP spent (DP as it is). Returns what it overwrote (status_equipment_restore)."""
+    as it is) and his shield's PP spent (DP as it is). Returns what it overwrote (status_equipment_restore)."""
     places = (ASHLEY + ".weapon.blade.currentDp", ASHLEY + ".weapon.currentDp", ASHLEY + ".shield.currentPp",
               ASHLEY + ".shield.base.currentPp")
     saved = [(at, g.data(at, 2)) for at in places]
@@ -2043,7 +2043,7 @@ def tour_status(g, toured, frames):
     walked every way past their ends; a part's equipment (Circle): its list walked down and up past its ends, each
     piece's detail opened (Circle), its elements walked, out; back (Cross); a part's stats (Square): its rows walked
     past both ends, the parts stepped round with R1 and L1, back; R1 / L1 through the room's actors and back to Ashley;
-    closed with Triangle. The equipment walked with Ashley's weapon broken (DP 0) and her shield's PP spent
+    closed with Triangle. The equipment walked with Ashley's weapon broken (DP 0) and his shield's PP spent
     (status_equipment_fixture: the DP / PP bars' ends; restored after); each detail's class / affinity / type table
     paged with Square."""
     def press(button, settle=6):
@@ -4039,14 +4039,14 @@ def run_file_screens(out, card, env, check, waivers):
         # the game over's LOAD
         before = frames()
 
-        def ashley():  # (her record, once the room has her)
+        def ashley():  # (his record, once the room has him)
             try:
                 return g.value(ASHLEY) != 0 if g.value("vs_battle_actors[0]") else 0
             except RpcError:
                 return 0
         g.until(ashley, step=10, guard=600, what="Ashley in the room")
         g.run(60)
-        g.store(ASHLEY + ".currentHP", 0)  # (her HP: the game's own Game Over follows)
+        g.store(ASHLEY + ".currentHP", 0)  # (his HP: the game's own Game Over follows)
         g.until(lambda: g.state()["game_over"], step=10, guard=200, what="Game Over")
         g.run(240)  # (the Game Over screen fades in)
         for _ in range(6):  # Continue (Circle once the screen takes it)

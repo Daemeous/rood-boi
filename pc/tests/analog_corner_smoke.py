@@ -4,11 +4,11 @@
     python3 pc/tests/analog_corner_smoke.py [--card pc/save/card1.mcd] [--out DIR]
 
 The original's wall contacts push an actor off a wall by 8 to 16 units a frame. A stick's slide along a stair-stepped
-wall into a notch is only 2 or 3 units a frame, so the push carried her back out and she ran in again: a four-frame
-ratchet. A push that reverses what the step asked on an axis now stops her at the contact. From a copy of the card
+wall into a notch is only 2 or 3 units a frame, so the push carried his back out and he ran in again: a four-frame
+ratchet. A push that reverses what the step asked on an axis now stops him at the contact. From a copy of the card
 (skipped without one), warped to Snowfly Forest (zone 40 room 1) and three other rooms with walls, the stick is held at
-odd headings for 120 game frames from one marked moment, and the way she moves along each axis, a game frame at a time,
-must not reverse more than once (she progresses along the wall or rests in the corner); Snowfly Forest's headings
+odd headings for 120 game frames from one marked moment, and the way he moves along each axis, a game frame at a time,
+must not reverse more than once (he progresses along the wall or rests in the corner); Snowfly Forest's headings
 290 to 320 degrees from forward are the ones that ratcheted."""
 import argparse
 import sys

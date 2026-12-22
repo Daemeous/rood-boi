@@ -33,8 +33,8 @@ restart (vs_actors_playActorAnimation: its script state differed).
 Shell-only checks (process b, after the parity list):
   - the snapshot: eight slots; the weapon's name is the inventory record's
     name decoded; DP/STR as Ashley's record holds them; Ashley's STR/INT/AGL
-    are her record's (equipment is not summed into them: the equip page's
-    values are attack/defense values on top of hers)
+    are his record's (equipment is not summed into them: the equip page's
+    values are attack/defense values on top of his)
   - Quick swap: slot 2 = a bag weapon (not equipped), no shield: the mod's
     bytes (weapons[i].gems[3] == 2, the shield's slot bit clear); closed and
     with qol_weapon_slots on, L2 + R2 + Triangle swaps to it in the field;
@@ -95,7 +95,7 @@ MASKS = [
 ] + [
     ("models", ("model", i), ("model", i, 1),
      "texSlot: the first free weapon texture slot; the original loads while the menu's Ashley "
-     "(actor 1) holds her own model slots, so it gets another free slot (same texture, other place)")
+     "(actor 1) holds his own model slots, so it gets another free slot (same texture, other place)")
     for i in range(WEP_MODELS)
 ]
 

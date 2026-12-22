@@ -44,7 +44,7 @@ from checkpoints import launch_at  # noqa: E402
 
 HALL, COURTYARD = "room-001-00-s000", "room-002-00-s000"
 CARD = 4200  # the hall's take: the credits card "Art Direction ... / Character Design ..."
-CLOSE_UP = 1150  # the courtyard's take: Ashley close up, the far floor slab behind her
+CLOSE_UP = 1150  # the courtyard's take: Ashley close up, the far floor slab behind him
 # The courtyard's moon and sky as the lighting packs' generated layer gives them (2/0 is open to the sky).
 MOON = {"azimuth": 279, "elevation": 35, "color": [0.582, 0.655, 0.886], "intensity": 0.7, "angle": 2}
 # source manual: these colours, not the game's own (dark) sky of the courtyard, so the baked shadow is

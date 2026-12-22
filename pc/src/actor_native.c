@@ -679,7 +679,7 @@ int pc_float_camera(const int position[4], const int look_at[4], int roll, int f
     /* Roll (angles.vz, 4096 to the turn) with the 4608/4096 stretch across (ScaleMatrix scales the columns). */
     double angle = roll * (2.0 * 3.14159265358979323846 / 4096.0), c = cos(angle), sn = sin(angle);
     double rollm[3][3] = { { c * 4608.0 / 4096.0, -sn, 0 }, { sn * 4608.0 / 4096.0, c, 0 }, { 0, 0, 1 } };
-    /* The follow camera is rigid on Ashley; she is drawn her fraction of a unit past her whole-unit position, and so is the camera
+    /* The follow camera is rigid on Ashley; he is drawn his fraction of a unit past his whole-unit position, and so is the camera
      * (the view only: the game's camera stays whole). Not under the classic setting (the hook's matrix is not read then). */
     float follow[3] = { 0, 0, 0 };
     if (!pc_vertex_snap && pc_camera_follow_offset)

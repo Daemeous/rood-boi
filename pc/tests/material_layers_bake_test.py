@@ -3,7 +3,7 @@
 
     python3 pc/tests/material_layers_bake_test.py [--out DIR]
 
-rood-studio (temp trees for the stacks, the maps and the user catalog; the real pc/user is never touched) summons Ashley (character 0), opens her
+rood-studio (temp trees for the stacks, the maps and the user catalog; the real pc/user is never touched) summons Ashley (character 0), opens his
 stack, then:
   - bake_of_empty_stack_changes_nothing: a stack with no layer, or only a hidden one, bakes to no file and no catalog;
   - bake_matches_import: two layers are painted through the RPC and baked; separately a painter's package of the same model is exported from the same

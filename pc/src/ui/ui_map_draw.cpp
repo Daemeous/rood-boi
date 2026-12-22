@@ -549,7 +549,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
         // door Ashley came in by, cyan an exit to another area with its tag,
         // yellow a marked spot (its tags: cycled by the game, side by side on
         // the native map, which reads them itself), the padlock a locked door
-        // (func_80107630), Ashley's mark in the room she is in)
+        // (func_80107630), Ashley's mark in the room he is in)
         struct Entry {
             int kind;
             const char* what;

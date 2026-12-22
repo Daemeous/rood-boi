@@ -200,7 +200,7 @@ def check_model(s):
         return
     mp = g.call("material", action="pick", x=body[0], y=body[1])
     models = (mp.get("object") or {}).get("models", [])
-    s.check(mp.get("kind") == "model" and len(models) == 1, f"the pick names her model ({mp.get('object')})")
+    s.check(mp.get("kind") == "model" and len(models) == 1, f"the pick names his model ({mp.get('object')})")
     g.call("editor_ui", visible=False)
     g.call("graphics", interpolate=False, specular=1, view_mode=6)
     base = frame(g, s.out / "m-base.png")
@@ -208,11 +208,11 @@ def check_model(s):
     rpc(s, action="new", id="obj model", parent="stone", params={"roughness": 0.1, "specular": 1.0, "metal": 1.0})
     r = rpc(s, action="assign_selection", id="obj model", object="model", object_wide=True)
     s.check(r["object"]["models"] == models and r["scope"] == {} or r["object"]["models"] == models,
-            f"assigned to her model, all its textures ({r['object']}, {r['scope']})")
+            f"assigned to his model, all its textures ({r['object']}, {r['scope']})")
     settle(g)
     on = frame(g, s.out / "m-on.png")
-    s.check(g.call("material", action="list")["variants"]["count"] > 0, "her polygons carry variants")
-    s.check((changed(base, on) & quiet).sum() > 100, f"her material changes the picture ({int((changed(base, on) & quiet).sum())} pixels)")
+    s.check(g.call("material", action="list")["variants"]["count"] > 0, "his polygons carry variants")
+    s.check((changed(base, on) & quiet).sum() > 100, f"his material changes the picture ({int((changed(base, on) & quiet).sum())} pixels)")
     rpc(s, action="assign", id="obj model", object={"models": ["00000000"]})
     settle(g)
     off = frame(g, s.out / "m-off.png")

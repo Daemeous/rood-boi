@@ -332,7 +332,7 @@ unsigned fade(unsigned col, float a)
 // out around it; ashley_bridge.c centres the model on it and sizes it to the
 // height). 16:9: between the left rail and the right card, 3/4 of the body's
 // height, centred in it: the model is 0.8 of that tall and, a weapon held out
-// at her side, about half that wide on each side of her axis, which keeps the
+// at his side, about half that wide on each side of his axis, which keeps the
 // weapon off the rail's text. 4:3: everything right of the rail, its upper 60%
 // (the card goes below it).
 // With the card under its row (ashley_card_under, a page): everything right of the rail, down to the

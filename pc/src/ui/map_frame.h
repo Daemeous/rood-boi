@@ -128,8 +128,8 @@ enum { PC_UI_MAP_GEO_VERTICES = 16384, PC_UI_MAP_GEO_FACES = 16384, PC_UI_MAP_GE
  * (padlock and the door's name, no cross), SPOT a marked spot (yellow cross,
  * its tags). */
 enum { PC_UI_MAP_MARK_DOOR = 1, PC_UI_MAP_MARK_EXIT = 2, PC_UI_MAP_MARK_ENTERED = 4, PC_UI_MAP_MARK_LOCK = 8, PC_UI_MAP_MARK_SPOT = 16 };
-/* A spot's tags: _renderRoom's cycling list (sp28) in its order; ASHLEY her
- * icon (the room she is in), the others _renderIcon's word tags 2, 1, 3. */
+/* A spot's tags: _renderRoom's cycling list (sp28) in its order; ASHLEY his
+ * icon (the room he is in), the others _renderIcon's word tags 2, 1, 3. */
 enum { PC_UI_MAP_TAG_ASHLEY, PC_UI_MAP_TAG_ICON2, PC_UI_MAP_TAG_ICON1, PC_UI_MAP_TAG_ICON3, PC_UI_MAP_TAGS };
 typedef struct {
     int room;                       /* the room's index in the area */

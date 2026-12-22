@@ -114,18 +114,18 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                     loadTexture(entries, i, actor);
                     if (common.object.flags5AC(actor).* & 3 != 0) c.vs_actors_updateActorRoute(i, @ptrCast(actor));
                     if (v.g.vs_gametime_tickspeed().* == 4) actor.framesPerStep *%= 2;
-                    // PC: Ashley's stride at the pace of her speed (analog_move.c: a continuous analog pace): a frame with
+                    // PC: Ashley's stride at the pace of his speed (analog_move.c: a continuous analog pace): a frame with
                     // no step due leaves the pose as it is; the original steps every frame.
                     if (common.analog.stepDue(actor, i)) {
                         c.vs_actors_updateActorAnimationBlend(@ptrCast(actor));
                     } else {
-                        // PC: no pose step due (her slowed stride): the rest of the frame's update still runs as in the original,
+                        // PC: no pose step due (his slowed stride): the rest of the frame's update still runs as in the original,
                         // once: the eased scale, turn and position (the facing's 12-frame turn, tweened moves) and the transform
-                        // block her draw reads (her root offset; else the last actor's stays and she is drawn at its position).
+                        // block his draw reads (his root offset; else the last actor's stays and he is drawn at its position).
                         // Only the animation's frame is gated by the stride's pace.
                         c.vs_actors_updateMotionAndLookAt(@ptrCast(actor), 0);
                     }
-                    if (i == 0) common.analog.poseActor(actor, camera); // PC: her stride between its ticks (the draw only)
+                    if (i == 0) common.analog.poseActor(actor, camera); // PC: his stride between its ticks (the draw only)
                     actor.framesPerStep = @as(u8, @intFromBool(common.object.animationFlags(actor).fastAnimation)) + 1;
                 } else {
                     c.vs_actors_actorRootOffset(@ptrCast(actor));

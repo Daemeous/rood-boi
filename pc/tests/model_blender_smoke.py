@@ -11,7 +11,7 @@ Exports Ashley (the model of the card's save room) and:
 - it stands at the origin on the ground;
 - the bake makes wear, cavity and cover for the atlas, and the import cuts height, roughness and normal maps for each of the model's
   textures, texel for texel, in the folder of the model (not flat: the edges and creases of the mesh are in them);
-- they apply in the game, live, to the model alone: the same frame with the model's maps in the user layer differs in her pixels.
+- they apply in the game, live, to the model alone: the same frame with the model's maps in the user layer differs in his pixels.
 Skips (77) when Blender is not installed."""
 import argparse
 import json
@@ -73,13 +73,13 @@ def main():
     check(report["distinct_positions"] * 3 < report["corners"] * 2, f"the joints are welded ({report['distinct_positions']} positions for {report['corners']} corners)")
     check(report["edges_inconsistent"] <= 2 and report["volume"] > 0, f"the faces wind alike across shared edges, outward (volume {report['volume']}, {report['edges_inconsistent']} edges against)")
     check(abs(report["bbox_min"][2]) < 1e-3 and report["bbox_min"][0] < 0 < report["bbox_max"][0] and 0.2 < report["bbox_max"][2] < 0.7,
-          f"she stands at the origin on the ground ({report['bbox_min']} .. {report['bbox_max']})")
+          f"he stands at the origin on the ground ({report['bbox_min']} .. {report['bbox_max']})")
     check(mb.bake(margs) == 0 and all((out / "ashley" / "bakes" / label / f"{n}.png").exists() for n in ("cover", "wear", "cavity")), "the bake makes wear, cavity and cover")
     mb.import_maps(margs)
     layer = out / "ashley" / "materials"
     rec = seed["labels"][label]
     folders = sorted(f.parent for f in layer.rglob("height.png"))
-    check(len(folders) == len(rec["slices"]) and all(f.name == f"@m{rec['model']}" for f in folders), f"maps for each of her textures, in the folder of her model ({len(folders)})")
+    check(len(folders) == len(rec["slices"]) and all(f.name == f"@m{rec['model']}" for f in folders), f"maps for each of his textures, in the folder of his model ({len(folders)})")
     sl = rec["slices"][0]
     rough = np.asarray(Image.open(layer / sl["key"] / f"@m{rec['model']}" / "roughness.png"))
     box = sl["box"]
@@ -87,7 +87,7 @@ def main():
     allrough = np.concatenate([np.asarray(Image.open(f / "roughness.png")).ravel() for f in folders])
     check(allrough.min() < allrough.max() and (allrough != allrough[0]).mean() > 0.05, "they are not flat: the mesh's edges and creases are in them")
 
-    # in the game: her own maps, live, change her pixels and little else
+    # in the game: his own maps, live, change his pixels and little else
     env = {"ROOD_MATERIAL_CATALOG": str(ROOT / "pc/assets/materials/catalog.json"), "ROOD_MATERIAL_CATALOG_USER": str(out / "materials.json"),
            "ROOD_MATERIALS": str(out / "maps"), "ROOD_MATERIALS_SHIPPED": str(out / "shipped"), "ROOD_MATERIALS_BAKED": str(out / "baked"),
            "ROOD_MATERIAL_EXPORTS": str(out / "exports"), "ROOD_GI": "0"}
@@ -114,8 +114,8 @@ def main():
             changed = np.abs(after - before).max(2) > 0
             if changed.any():
                 break
-        check(changed is not None and changed.sum() > 50, f"her maps change her picture with the game running, no reload ({int(changed.sum())} pixels)")
-        check(changed.mean() < 0.2, f"...a part of the frame around her ({changed.mean() * 100:.1f}%)")
+        check(changed is not None and changed.sum() > 50, f"his maps change his picture with the game running, no reload ({int(changed.sum())} pixels)")
+        check(changed.mean() < 0.2, f"...a part of the frame around his ({changed.mean() * 100:.1f}%)")
     except RpcError as e:
         check(False, f"RPC error {e}")
     finally:

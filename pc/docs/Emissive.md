@@ -522,7 +522,7 @@ picked polygon only it changes (another polygon with the same texels stays
 as without the entry), then two; a room scope of another room marks
 nothing, of this room everything; the scope survives save and reload; a
 light limited to a polygon lights from it only; a mask on Ashley's texture
-limited to another model shows nowhere, to hers on her. Filtered light: the
+limited to another model shows nowhere, to his on him. Filtered light: the
 coals narrowed to CLUT index 15 (7% of a triangle's texels at most) are
 still light triangles with light, and with path tracing (Vulkan) still
 light the hood (light 1 against light 0). Lights on objects (path traced:
@@ -532,9 +532,9 @@ floor and Ashley beside them turn cyan (blue rises 0.6 levels or more, more
 than red); each is a solid disc facing its
 side, and `glows {emissive_disc, emissive_lift}` halve its radius and move
 it out; a floating block's circle (32/3, Ashley placed on it, light 3) is
-an object glow and its green light reaches her in the lighting-only view
+an object glow and its green light reaches him in the lighting-only view
 (green rises a level or more, more than red) and, on Vulkan, the front of
-her legs (RPC `gi_probe`). Painted maps: an entry on the
+his legs (RPC `gi_probe`). Painted maps: an entry on the
 floor's texture with a painted map glows nowhere without its map; the
 reference export writes the texture and an empty map and refuses
 `pc/assets`; a rect painted over RPC glows exactly there (picks across the

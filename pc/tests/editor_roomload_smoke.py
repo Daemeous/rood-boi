@@ -198,7 +198,7 @@ def main():
         report("return home", home)
 
         # Walk through a door: a warp puts Ashley at a room's entry, just
-        # inside the door she came in by (the camera looks along a diagonal,
+        # inside the door he came in by (the camera looks along a diagonal,
         # so the way back is often two buttons: 9/0's is down+right); walk
         # each way (from the entry again each time) until the room changes,
         # stepping every vsync of the walk and the load.

@@ -110,7 +110,7 @@ def check_pick(s):
     p = s.player
     chest = s.select(action="project", point=[p["x"], p["y"] - 90, p["z"]])["pixel"]
     m = inspect(s, action="pick", x=chest[0], y=chest[1]) if chest else {"valid": False}
-    if not m.get("valid") or m.get("kind") != "model":  # her pose: try a little higher and lower
+    if not m.get("valid") or m.get("kind") != "model":  # his pose: try a little higher and lower
         for dy in (-60, -120, -40, -140):
             px = s.select(action="project", point=[p["x"], p["y"] + dy, p["z"]])["pixel"]
             m = inspect(s, action="pick", x=px[0], y=px[1]) if px else {"valid": False}

@@ -30,8 +30,8 @@ game paused, the frame redrawn with each setting (RPC redraw).
   same texels, stay as without it), then two; a room scope of another room
   marks nothing, of this one everything; saved and reloaded the scope is the
   same; a light entry limited to a polygon is a light only there; a mask on
-  Ashley's texture limited to another model shows nowhere, to hers again on
-  her;
+  Ashley's texture limited to another model shows nowhere, to his again on
+  him;
 - filtered light: the coals narrowed to their hottest CLUT index (a few
   percent of the bed's texels) still make light triangles with light;
 - painted maps (pc/docs/Materials.md): an entry on the floor's texture with
@@ -272,11 +272,11 @@ def scope_tests(game, out, check, trace):
         moff = shot("model-off.png")
         results = {}
         for name, scope in (("everywhere", {}), ("another model", {"models": ["00000000"]}),
-                            ("her model", {"models": [p["surface"]["model"]]})):
+                            ("his model", {"models": [p["surface"]["model"]]})):
             game.call("emissive", action="set", id=mid, enabled=True, scope=scope)
             results[name] = block((shot(f"model-{name.replace(' ', '-')}.png") != moff).any(2), x, y)
-        check(results["everywhere"] > 0 and results["another model"] == 0 and results["her model"] > 0,
-              f"a mask on {p['surface']['model']}'s texture: everywhere / another model / hers: {results}")
+        check(results["everywhere"] > 0 and results["another model"] == 0 and results["his model"] > 0,
+              f"a mask on {p['surface']['model']}'s texture: everywhere / another model / his: {results}")
         game.call("emissive", action="remove", id=mid)
         game.call("emissive", action="save")
     if trace and preset:
@@ -431,7 +431,7 @@ def object_light_tests(game, out, check):
         game.call("emissive", action="set", id=eid, light=weight)
         game.run(330)
 
-    # The magic crates (E005) in the game's view, Ashley beside them: the floor in front of them and her legs
+    # The magic crates (E005) in the game's view, Ashley beside them: the floor in front of them and his legs
     # (the middle of the lower half of the frame) take on their cyan.
     if not goto(game, 53, 21):
         check(False, "warped to zone 53 room 21")
@@ -505,9 +505,9 @@ def object_light_tests(game, out, check):
         check(False, "warped to zone 29 room 3")
 
     # A floating block (E001: its top's magic circle; a room group the room's capture leaves out) with Ashley
-    # standing on it, in the free camera: green light on the front of her legs, in the lighting-only view (her
+    # standing on it, in the free camera: green light on the front of his legs, in the lighting-only view (his
     # legs and the block's top around them in the middle of the frame) and, on Vulkan, in the glow light
-    # there (RPC gi_probe; OpenGL's probe reads its half-resolution light, too coarse for her legs).
+    # there (RPC gi_probe; OpenGL's probe reads its half-resolution light, too coarse for his legs).
     if not goto(game, 32, 3):
         check(False, "warped to zone 32 room 3")
         return
@@ -550,7 +550,7 @@ def object_light_tests(game, out, check):
     lift = legs[3] - legs[0]
     if os.environ.get("ROOD_RENDERER") == "vulkan":
         check(lift[1] >= 0.01 and lift[1] > lift[0],
-              f"the circle lights the front of her legs, green: +{lift[0]:.4f} +{lift[1]:.4f} +{lift[2]:.4f} "
+              f"the circle lights the front of his legs, green: +{lift[0]:.4f} +{lift[1]:.4f} +{lift[2]:.4f} "
               f"(glow light, RPC gi_probe, light 3 against 0)")
     game.call("emissive", action="remove", id="E001")
     game.call("editor_camera", off=1)

@@ -1,6 +1,6 @@
 /* Pose blending (setting anim_blend): Ashley's slowed stride drawn between its poses, at draw time only.
  *
- * Under analog movement her stride plays at the pace of her speed (analog_move.c pc_analog_anim_steps): the animation
+ * Under analog movement his stride plays at the pace of his speed (analog_move.c pc_analog_anim_steps): the animation
  * advances one whole tick when its carried fraction overflows, so at a light push the pose changes every few vsyncs. The
  * sim keeps stepping whole ticks (game state, collision, events and determinism are the same with this on or off); this
  * draws the actor at the fraction between the pose it has and the one the next tick brings:
@@ -125,7 +125,7 @@ void pc_pose_blend_actor(D_800F4538_t* actor, MATRIX* camera)
     map_add(actor->bones, blended.bones);
 }
 
-/* One of her weapons (or shield) before the game builds its chain on her bone `weapon->attachmentBone`: the chain built the same
+/* One of his weapons (or shield) before the game builds its chain on his bone `weapon->attachmentBone`: the chain built the same
  * way on the blended bones. */
 void pc_pose_blend_weapon(vs_battle_wepModels_t* weapon, D_800F4538_t* actor)
 {

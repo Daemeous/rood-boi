@@ -129,14 +129,14 @@ int pc_sound_autopan_quirk = 1;
 int pc_analog_move = 1, pc_analog_dead_zone = 20, pc_analog_run = 70;
 /* analog_pace: 1 (default) the stick's pressure is Ashley's speed, continuous (analog_min_speed percent of the run at the
  * dead zone's edge, the run at a full push, along analog_curve percent: 100 linear, 25..400); 0 the original's two paces
- * (analog_run). analog_anim_rate: how far her stride's playback follows the speed (0 the original's fixed rate, 100 the
- * feet keep up). analog_hysteresis: degrees past a 45 degree boundary her facing must go before chests, doors, blocks
+ * (analog_run). analog_anim_rate: how far his stride's playback follows the speed (0 the original's fixed rate, 100 the
+ * feet keep up). analog_hysteresis: degrees past a 45 degree boundary his facing must go before chests, doors, blocks
  * and the step lock pick the other of two tile directions (0 the original's nearest; analog_move.c). enemy_free_angle:
  * the enemies' free-angle steps carry the step's lost fraction too, so their heading is exact (0 the original's). */
 int pc_analog_pace = 1, pc_analog_curve = 100, pc_analog_min_speed = 10, pc_analog_anim_rate = 100, pc_analog_hysteresis = 15;
 int pc_enemy_free_angle;
 /* anim_blend: percent; Ashley's slowed stride is drawn at the fraction between its animation ticks (pose_blend.c), so a
- * light push on the stick moves her feet on every image instead of every few. 0 is the original's stepped poses; game
+ * light push on the stick moves his feet on every image instead of every few. 0 is the original's stepped poses; game
  * state is the same either way (draw only). */
 int pc_anim_blend = 100;
 /* hud_label_opaque: the battle stat bars' label (HP, MP, RISK) is drawn as an
@@ -761,7 +761,7 @@ const Entry entries[] = {
     I("analog_min_speed", pc_analog_min_speed), /* percent of the run at the dead zone's edge: 0..50 */
     I("analog_anim_rate", pc_analog_anim_rate), /* percent: the stride follows the speed, 0..100 */
     I("analog_hysteresis", pc_analog_hysteresis), /* degrees: interaction's tile direction, 0..44 */
-    I("anim_blend", pc_anim_blend), /* percent: her slowed stride drawn between its ticks, 0..100 */
+    I("anim_blend", pc_anim_blend), /* percent: his slowed stride drawn between its ticks, 0..100 */
     I("enemy_free_angle", pc_enemy_free_angle), /* the enemies' free-angle steps carry their lost fraction */
     I("hud_label_opaque", pc_hud_label_opaque), /* the stat bars' label opaque (1) or the original's 0x180 (0) */
     F("ui_preview_fade", pc_ui_preview_fade), /* the Option pages' preview: seconds the room's menu dim takes to fade out and back (0 at once) */

@@ -826,7 +826,7 @@ def digit_mask(c):
     return (c[..., 0] == 230) & (c[..., 1] == 230) & (c[..., 2] == 222)
 
 
-# Where a landed hit shows (Ashley's strike on the Zombie in front of her, 4:3 picture): the damage number, the sparks beside it.
+# Where a landed hit shows (Ashley's strike on the Zombie in front of him, 4:3 picture): the damage number, the sparks beside it.
 HIT = {"number": (0.55, 0.38, 0.63, 0.56), "sparks": (0.62, 0.40, 0.72, 0.60), "gauges": BATTLE["gauges"], "battle_mode": BATTLE["battle_mode"],
        "figure": BATTLE["figure"], "centre": CENTRE}
 

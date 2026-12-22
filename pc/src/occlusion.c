@@ -70,7 +70,7 @@ extern int pc_room_drawn_groups(unsigned char* out, int max, unsigned* facing) _
 
 #define SLOTS 17
 #define HEIGHT 150.0f /* Ashley's height, world units (gameplay_walls.c: feet to head) */
-#define BODY 28.0f /* her body's half width */
+#define BODY 28.0f /* his body's half width */
 
 typedef struct {
     int wanted; /* a subject this frame */

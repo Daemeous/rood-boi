@@ -259,7 +259,7 @@ static int fraction_of_slot(int slot, int carried, float out[3])
 }
 /* The follow camera's look-at is Ashley's position (x, z; y less 0x5A units) while it is within reach of it (vs_field_updateAshleyFollowCamera:
  * _snapLookAtToPosition sets it to the position exactly, zone clamp and distant-target steps aside), and the camera sits at a fixed offset from the
- * look-at: the camera is rigid on her. While that holds on an axis, the view is drawn that much further, by the fraction of a unit she is drawn past her
+ * look-at: the camera is rigid on him. While that holds on an axis, the view is drawn that much further, by the fraction of a unit he is drawn past his
  * whole-unit position (out, units, world; the game's camera, its look-at and position, stay whole): the chase's filter is the identity there. A look-at
  * that is anywhere else on an axis (clamped to the zone, still catching up, another camera mode) gets 0 on it. Returns 0 when nothing is added. */
 int pc_camera_follow_offset(const int look_at[4], float out[3])

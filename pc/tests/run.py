@@ -491,7 +491,7 @@ def suites(args, mode="egl"):
                   note="analog speed by pressure at 30/60/100%, the stride's rate follows it (feet do not slide), "
                        "analog_anim_rate 0 and analog_pace 0 as the original, curve, floor, deterministic"),
             Suite("analog_turn_smoke", [PY, str(TESTS / "analog_turn_smoke.py"), "--card", str(args.save)], 300,
-                  note="her turn takes the same time at 30%, 60% and 100% of the stick (only the stride's frame is gated by its pace)"),
+                  note="his turn takes the same time at 30%, 60% and 100% of the stick (only the stride's frame is gated by its pace)"),
             Suite("analog_corner_smoke", [PY, str(TESTS / "analog_corner_smoke.py"), "--card", str(args.save)], 300,
                   note="a stick pressed into stair-stepped walls at odd headings does not ratchet: no back-and-forth over "
                        "120 game frames (Snowfly Forest 290-320 degrees and three more rooms)"),
@@ -568,7 +568,7 @@ def suites(args, mode="egl"):
                            ROOT / "pc/tools/paint_channels.py", ROOT / "pc/tools/aseprite/channels.json", ROOT / "pc/tools/miniws.py", ROOT / "pc/src/materials.cpp", ROOT / "pc/src/material_editor.cpp"]),
             Suite("model_blender_smoke", [PY, str(TESTS / "model_blender_smoke.py"), "--card", str(args.save)], 600,
                   note="a model through Blender and back: Ashley's glTF opens in Blender (one mesh, welded, outward, UVs in the atlas), the "
-                       "bake and import make her textures' maps in the folder of her model, and they change her picture in the game",
+                       "bake and import make his textures' maps in the folder of his model, and they change his picture in the game",
                   sources=[TESTS / "model_blender_smoke.py", ROOT / "pc/tools/model_blender.py", ROOT / "pc/tools/room_blender.py",
                            ROOT / "pc/tools/paint_roundtrip.py", ROOT / "pc/tools/blender/check_gltf.py", ROOT / "pc/tools/blender/bake_room.py"]),
             Suite("material_graph_smoke", [PY, str(TESTS / "material_graph_smoke.py"), "--card", str(args.save)], 600,
@@ -656,7 +656,7 @@ def suites(args, mode="egl"):
                   note="the void past cut-away walls (Undercity, zone 48 room 0) stays black with the fog and "
                        "haze on; fog still on the floor; interior/void switches; ghost walls; a volume draws"),
             Suite("fog_sim_smoke", [PY, str(TESTS / "fog_sim_smoke.py"), "--card", str(args.save)], 300,
-                  note="interactive fog prototype (sim=1, off by default): Ashley clears her footprint, a wake "
+                  note="interactive fog prototype (sim=1, off by default): Ashley clears his footprint, a wake "
                        "when walking, settles back"),
             Suite("fog_volume_smoke", [PY, str(TESTS / "fog_volume_smoke.py"), "--card", str(args.save)], 300,
                   note="fog volumes' own renderer: thick (opacity >= 0.9), its own opacity cap, depth, a light "
@@ -700,7 +700,7 @@ def suites(args, mode="egl"):
             Suite("model_key_smoke", [PY, str(TESTS / "model_key_smoke.py"), "--card", str(args.save)], 300,
                   note="a model's paint follows its content key: Ashley is named by it (pick, model_ids), the user's own Ashley paint (copied, "
                        "never written) is the same picture migrated to content keys, from the content folders alone, and through an alias line "
-                       "for a legacy id that is not hers (skipped without that paint)",
+                       "for a legacy id that is not his (skipped without that paint)",
                   sources=[TESTS / "model_key_smoke.py", ROOT / "pc/src/model_key.c", ROOT / "pc/src/actor_native.c",
                            ROOT / "pc/src/materials.cpp", ROOT / "pc/src/emissive.cpp", ROOT / "pc/tools/paint_roundtrip.py"]),
             Suite("material_key_light_smoke", [PY, str(TESTS / "material_key_light_smoke.py"), "--card", str(args.save)], 300,
@@ -1727,8 +1727,8 @@ def suites(args, mode="egl"):
               note="depth of field on, a save loaded from the title: the loading screen (no 3D) keeps the lens "
                    "blur off (no_3d), the room after it has it again"),
         Suite("occlusion_smoke", [PY, str(TESTS / "occlusion_smoke.py"), "--card", str(args.save)], 300,
-              note="occlusion in play: a beam hiding Ashley fades around her (eased, a stable dither, the rest "
-                   "solid), silhouettes tint her hidden pixels; in battle a wall hiding an enemy near her fades"),
+              note="occlusion in play: a beam hiding Ashley fades around his (eased, a stable dither, the rest "
+                   "solid), silhouettes tint his hidden pixels; in battle a wall hiding an enemy near his fades"),
         Suite("see_through_walls_smoke", [PY, str(TESTS / "see_through_walls_smoke.py"), "--card", str(args.save)], 300,
               note="see-through cut walls (Vulkan): on, the walls in the way solid but for a soft window around "
                    "Ashley, one layer, no black outside; the window follows him; the cutaway angle shows no black slab"),
@@ -1745,7 +1745,7 @@ def suites(args, mode="egl"):
                    "picture over the back of the room are the game's own mask's, the workshop's roof left out"),
         Suite("occlusion_soft_smoke", [PY, str(TESTS / "occlusion_soft_smoke.py"), "--card", str(args.save)], 300,
               note="occlusion's looks: the dither a screen door its cell, density and animation change; the soft look "
-                   "a smooth wash that dims to the ellipse's rim, her colours through the beam (Vulkan)"),
+                   "a smooth wash that dims to the ellipse's rim, his colours through the beam (Vulkan)"),
         Suite("aa_smoke", [PY, str(TESTS / "aa_smoke.py")], 300,
               note="anti-aliasing: each method renders, smooths edges, keeps texels and 2D; interpolation"),
         *([Suite("resolution_switch_smoke", [PY, str(TESTS / "resolution_switch_smoke.py"), "--card", str(args.save)], 300,

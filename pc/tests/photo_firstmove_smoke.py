@@ -9,7 +9,7 @@ Ashley mid-stride in the Crumbling Market (48/21), and the save room's NPC, colu
 - asked (rood.game.pause), the game holds at the displayed scene
 - the first render (the HUD hidden: the game's own camera, so the free camera's slightly different projection does not hide
   what is compared) equals the picture that was on the screen when the hold began, over Ashley and the room (< 0.05
-  mean difference; it was 0.57 in the idle save room and 3 or more with her walking), and so does another render
+  mean difference; it was 0.57 in the idle save room and 3 or more with his walking), and so does another render
 - the game state digest is the held moment's throughout
 - resuming continues from M exactly: from an RPC mark, a run that was held (a hold asked live, a render in between) and
   resumed has, at a later vsync, the heap, overlays, VRAM and clock hashes and Ashley's place of a run to that vsync that

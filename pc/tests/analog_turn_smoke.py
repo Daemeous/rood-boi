@@ -3,14 +3,14 @@
 
     python3 pc/tests/analog_turn_smoke.py [--card pc/save/card1.mcd] [--out DIR]
 
-Under analog movement her stride plays at the pace of her speed, so at a light push the pose steps only every few game
+Under analog movement his stride plays at the pace of his speed, so at a light push the pose steps only every few game
 frames. Only the animation's frame is gated by that pace: the facing's 12-frame turn (and the eased scale and tweened
 moves) run every frame, as in the original. From a copy of the card (skipped without one), warped to the Crumbling
-Market, the stick turned 90 degrees from where she faces and held at 100%, 60% and 30% of its travel:
+Market, the stick turned 90 degrees from where he faces and held at 100%, 60% and 30% of its travel:
 
-- the vsyncs until her facing is within 3 degrees of where it settles are the same at the three pressures, within 3
+- the vsyncs until his facing is within 3 degrees of where it settles are the same at the three pressures, within 3
   vsyncs (the turn is 12 game frames, 24 vsyncs)
-- she settles at the same facing at the three pressures
+- he settles at the same facing at the three pressures
 - deterministic: the same hold again gives the same facings"""
 import argparse
 import sys
@@ -34,7 +34,7 @@ def main():
     game = field_game(out, card)
     try:
         def turn(travel):
-            """Her facing at each vsync of the hold, from the marked moment."""
+            """His facing at each vsync of the hold, from the marked moment."""
             game.rewind()
             game.call("input", vsyncs=HOLD, left_stick=stick_at(90, travel))
             facings = []
