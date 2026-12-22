@@ -68,14 +68,20 @@ def write_rows(path, rows):
 
 
 def prune_stale():
-    """Drop field rows whose placeholder no longer exists (another change named the field). Returns the dropped rows."""
+    """Drop proposed rows whose placeholder no longer exists (another change named the field, or named or removed the
+    symbol's uses). Returns the dropped rows."""
     present = {(scope, member.name) for scope, _, member in struct_members()}
     rows = import_names.read_tsv(FIELDS)
     kept = [row for row in rows if (row[0], row[1]) in present]
     dropped = [row for row in rows if (row[0], row[1]) not in present]
     if dropped:
         write_rows(FIELDS, kept)
-    return dropped
+    used = inventory()[0]
+    rows = import_names.read_tsv(SYMBOLS)
+    gone = [row for row in rows if row[2] not in used]
+    if gone:
+        write_rows(SYMBOLS, [row for row in rows if row[2] in used])
+    return dropped + gone
 
 
 if __name__ == "__main__":

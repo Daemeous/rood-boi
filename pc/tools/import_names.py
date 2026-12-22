@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Import the symbol names VS-NativePort gave the decomp's functions and data (CC0, its Docs/ledgers).
 
-    python3 pc/tools/import_names.py LEDGER_DIR                     plan: write the reports, change nothing else
+    python3 pc/tools/import_names.py LEDGER_DIR                     plan: print it, change nothing
     python3 pc/tools/import_names.py LEDGER_DIR --apply [--overlays A,B] [--max N] [--confidence high]
 
 LEDGER_DIR holds FUNCTION_CATALOG.csv and DATA_LEDGER.csv (git show origin/imp/01-ma04-gates:Docs/ledgers/X.csv).
@@ -12,10 +12,11 @@ vs_battle_aiInitializeX); it must be free in the whole tree (src/ and config/ in
 
 Writes (all under pc/names/):
     symbols.tsv   applied: kind, overlay, original, new, confidence, source id (the build reads it: symbol_names.py)
-    skipped.tsv   not applied, with the reason
+    skipped.tsv   not applied, with the reason (--apply)
     rejected.tsv  by hand: originals whose names are wrong for our code (never applied; edit and re-run)
 --apply also renames the symbol in our code: pc/ and game/ text (not src/, config/, dated docs/plans and
-docs/porting/reviews, assets), and a Zig file named after it. Re-run with newer ledgers: rows already applied
+docs/porting/reviews, assets), a Zig file named after it, and the pc/names tables keyed by the code's names
+(KEYED_TABLES). Re-run with newer ledgers: rows already applied
 are kept, new rows are planned.
 """
 import argparse
@@ -82,6 +83,25 @@ def merged_members(objects):
     return out
 
 
+# The pc/names tables keyed by our code's own symbol names (the build checks them against the code), renamed with it.
+KEYED_TABLES = ("import_candidates.tsv", "function_tables.tsv")
+
+
+def rename_keyed_tables(mapping):
+    """Rename symbols in KEYED_TABLES as in the code (old -> new); RENAME_SKIP leaves pc/names to the callers."""
+    if not mapping:
+        return
+    old = re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(n) for n in sorted(mapping, key=len, reverse=True))
+                     + r")(?![A-Za-z0-9_])")
+    for name in KEYED_TABLES:
+        path = NAMES / name
+        if path.exists():
+            text = path.read_text()
+            new = old.sub(lambda m: mapping[m.group(0)], text)
+            if new != text:
+                path.write_text(new)
+
+
 def revert(names, rows):
     """Undo the rename of these originals in our code (and move their Zig files back); the rows left."""
     back = {r[3]: r[2] for r in rows if r[2] in names}
@@ -99,6 +119,7 @@ def revert(names, rows):
         n = new.sub(lambda m: back[m.group(0)], t)
         if n != t:
             path.write_text(n)
+    rename_keyed_tables(back)
     for f in tracked_text_files():
         p = pathlib.Path(f)
         if p.suffix == ".zig" and p.stem in back and (ROOT / f).exists():
@@ -275,14 +296,14 @@ def main():
     print(f"candidates {len(cands)}, free and present {len(final)}, selected {len(sel)}")
     for reason, n in skip_counts.most_common():
         print(f"  skipped {n:5}  {reason}")
-    NAMES.mkdir(exist_ok=True)
-    (NAMES / "skipped.tsv").write_text(
-        "# kind\toriginal\treason\tdetail (pc/tools/import_names.py; rewritten each run)\n"
-        + "".join("\t".join(s) + "\n" for s in sorted(skipped, key=lambda s: (s[0], s[1]))))
     if not args.apply:
         for c in sel[:15]:
             print("  ", c[2], "->", c[3], c[4])
         return
+    NAMES.mkdir(exist_ok=True)
+    (NAMES / "skipped.tsv").write_text(
+        "# kind\toriginal\treason\tdetail (pc/tools/import_names.py; rewritten by each --apply)\n"
+        + "".join("\t".join(s) + "\n" for s in sorted(skipped, key=lambda s: (s[0], s[1]))))
     mapping = {c[2]: c[3] for c in sel}
     header = ["# kind\toverlay\toriginal\tnew\tconfidence\tsource (pc/tools/import_names.py; the build reads it)\n"]
     rows = applied_rows + [[c[0], c[1], c[2], c[3], c[4], c[5]] for c in sel]
@@ -290,6 +311,7 @@ def main():
     (NAMES / "symbols.tsv").write_text("".join(header) + "".join("\t".join(r) + "\n" for r in rows))
     edits, moves = symbol_edits(mapping, contents)
     write_symbol_edits(edits, moves)
+    rename_keyed_tables(mapping)
     print(f"applied {len(sel)}: {len(edits)} files edited, {len(moves)} Zig files moved")
 
 

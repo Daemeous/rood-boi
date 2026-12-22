@@ -284,6 +284,7 @@ def run(args):
     for filename, contents in edits.items():
         (ROOT / filename).write_text(contents)
     import_names.write_symbol_edits(changed_symbols, moves)
+    import_names.rename_keyed_tables(mapping)
     if planned:
         applied = NAMES / "symbols.tsv"
         table.write_rows(applied, sorted(import_names.read_tsv(applied) + [row[:6] for row in planned]))

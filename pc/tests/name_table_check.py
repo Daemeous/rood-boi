@@ -15,6 +15,8 @@ import import_names
 import name_table as table
 import symbol_names
 
+EFFECT_DISPATCH = "pc/src/game/EFFECT/EFFPURGE.BIN/0.c"
+
 
 def unique(keys, label):
     duplicates = [key for key, count in collections.Counter(keys).items() if count > 1]
@@ -112,7 +114,9 @@ def main():
         existing_symbols.update(token.lower() for token in tokens)
         if Path(filename).suffix in import_fields.USE_SUFFIXES:
             for token in tokens & scoped_owners.keys():
-                assert scoped_owners[token] in {Path(part).stem for part in Path(filename).parts}, (token, filename)
+                # EFFPURGE's dispatch table names each effect's entries as its PLG defines them (build_boot.py reads it)
+                assert filename == EFFECT_DISPATCH or \
+                    scoped_owners[token] in {Path(part).stem for part in Path(filename).parts}, (token, filename)
                 scoped_seen.add(token)
         macros.update(table.MACRO.findall(code))
     assert scoped_seen == scoped_owners.keys(), sorted(scoped_owners.keys() - scoped_seen)

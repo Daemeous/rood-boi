@@ -1797,11 +1797,7 @@ for obj in objects:
         parts = line.split()
         if len(parts) == 3 and defined_name(parts[2], parts[1]):
             natively_defined.add(defined_name(parts[2], parts[1]))
-plg_functions = {}  # plg key -> {original name: prefixed name}
-scoped_originals = {
-    (owner.lower(), name): old
-    for _, owner, old, name, _, _ in table_rows(names_dir / "scoped_symbols.tsv")
-}
+plg_functions = {}  # plg key -> {its own name: prefixed name}
 for obj in objects:
     key = object_overlay(obj)
     if not key or not key.startswith("plg"):
@@ -1812,12 +1808,10 @@ for obj in objects:
         objcopy([f"--redefine-sym={n}={key}_{n}" for n in names], obj)
         for parts in own:
             if len(parts) == 3 and parts[1] == "T":
-                name = parts[2]
-                original = scoped_originals.get((key, name), name)
-                plg_functions.setdefault(key, {})[original] = f"{key}_{name}"
+                plg_functions.setdefault(key, {})[parts[2]] = f"{key}_{parts[2]}"
 if battle:
     # Native effect entry points, parallel to EFFPURGE's _nativeEffectEntrySymbols:
-    # entry i of effect e is plg<nnn>_<name> when that PLG is compiled, else 0
+    # entry i of effect e is plg<nnn>_<name> (the PLG's own name for it) when that PLG is compiled, else 0
     # (the effect then stops with a named diagnostic).
     effpurge = (root / "pc/src/game/EFFECT/EFFPURGE.BIN/0.c").read_text()
     def c_array(name):
