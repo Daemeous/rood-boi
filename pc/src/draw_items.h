@@ -347,6 +347,8 @@ void pc_frame_site(int first, int end);
 void pc_frame_site_range(int* first, int* end);
 /* Items [first, end) are no longer drawn (kind none); how many were. Items are mutable until the frame ends. */
 int pc_frame_suppress(int first, int end);
+/* The items' glyphs stay the game's drawing: the text sweep (draw_items.c sweep_text) makes no text record of them. */
+void pc_frame_text_leave(int first, int end);
 /* Drops the items from index `count` on (a draw that was never to show, given back). */
 void pc_frame_rewind(int count);
 /* Whether item `index` is placed in an ordering table, and its kind. */

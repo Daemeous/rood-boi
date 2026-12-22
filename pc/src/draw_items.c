@@ -86,6 +86,11 @@ static struct {
 static int ordered_ui_count;
 static int text_swept;     /* the items sweep_text has looked at this frame */
 static unsigned text_mode; /* the draw mode in effect at text_swept */
+/* Items whose glyphs sweep_text leaves as the game drew them (pc_frame_text_leave): a HUD element the game drew itself where its classic
+ * draw is a native presenter's record (the gauges' digits): the record holds them when the claim draws, so the game's own stays as the
+ * claim's looks. */
+enum { TEXT_LEFT = 16 };
+static int text_left[TEXT_LEFT][2], text_left_count;
 static int dialogue_first = -1;
 int pc_dialogue_present_on(void);
 
@@ -1147,7 +1152,7 @@ void pc_frame_begin(void)
     pc_item_frame.full = 0;
     clear_frame_ui();
     ++frame_serial;
-    text_swept = 0, text_mode = 0;
+    text_swept = 0, text_mode = 0, text_left_count = 0;
     variants_forget();
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
@@ -2494,8 +2499,16 @@ static void draw_variants(int index, int* mode, unsigned* window)
  * pc_ui_text_run): the present pass draws it, its text the typography's, and its items are not drawn. A run is cut where the items' screen edge
  * changes and at most PC_UI_HUD_CELLS cells long, not inside a raw printer's word when it can be helped. */
 extern int pc_ui_text_run(int first, int end, unsigned mode, float dx, float dy) __attribute__((weak)); /* hud_bridge.c */
+void pc_frame_text_leave(int first, int end)
+{
+    if (first < end && text_left_count < TEXT_LEFT)
+        text_left[text_left_count][0] = first, text_left[text_left_count++][1] = end;
+}
 static int text_held(int index)
 {
+    for (int i = 0; i < text_left_count; ++i)
+        if (index >= text_left[i][0] && index < text_left[i][1])
+            return 1;
     if (index < ITEMS && slide_item[index].index && slide_item[index].opening != PC_UI_MOTION_SLIDE) /* (it fades or follows a leader by a
                                                                                                         * motion of its own: pc_frame_text_opacity, pc_frame_ui_leader) */
         return 1;

@@ -1497,6 +1497,10 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
             classic_phases(kind, f->anchor, f->box_id);
     } else {
         shown_first = items_first, shown_end = items_end;
+        if (amount == 0 && (kind == PC_HUD_GAUGES || kind == PC_HUD_ACTOR_WORD))
+            pc_frame_text_leave(items_first, items_end); /* (the game's own gauges and words over the actors: rood.classic's draw of them is
+                                                          * a native presenter's record, which holds their glyphs; drawn by the game they
+                                                          * look as that, not as the text sweep's typography) */
         if (kind == PC_HUD_MENU_ROW && amount == 0) /* (the game's own row: its band at the display's rate too) */
             publish_menu_row(f, NULL, items_first, items_end);
     }
