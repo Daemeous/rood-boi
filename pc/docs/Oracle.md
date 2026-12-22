@@ -45,9 +45,8 @@ The game stack and fog are rewound but not page-digested; caller-stack out-param
 renderer, RPC, editor, input capture and digest allocations stay outside the ranges, as they do for save states.
 Save-file writes are not undone.
 
-The integration proof uses the title checkpoint with deterministic scanlines and interpolation disabled. It masks
-only `last_vsync`, the host monotonic-clock timestamp used for non-deterministic scanline estimation (the
-`snapshot_diff.py` volatile-symbol exclusion, not a game-state noise mask). Addresses and sizes are resolved from
+The integration proof uses the title checkpoint with interpolation disabled. The elapsed-scanline read is a fixed step
+per read (T3, 2026-11-08), so no host-clock value enters game state and nothing is masked. Addresses and sizes are resolved from
 the tested binary, never hard-coded. The proof records/replays 600 vsyncs and then flips one unused state byte: the
 digest must report tick 10 and its range.
 

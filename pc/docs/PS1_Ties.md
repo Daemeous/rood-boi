@@ -73,27 +73,27 @@ next to the PS1 one, or most of it is native), **native**.
 | T1 | The game's loop blocks in `VSync`; the host's field work runs inside it | Up to a field of plugin work a field costs the game nothing (plugins tick on their own thread); a longer tick makes the game wait and is named for it; an RPC request that reads or changes the game's state runs at the field step, between fields, as it must; no logic faster than the original | native: the game on its own thread with its own clock (W6), the window's pump on the main thread (W1), the RPC's sockets and its requests that need no game state on the RPC thread (W2, W3), plugins' ticks on the plugin thread against a view published at the field step (W4), the fog on a worker (W5), the renderer and sound on theirs. What stays at the field step does so on purpose: the cut itself (save states, the RPC's `cut` requests, applying plugins' writes) | done | none |
 | T2 | Logic runs at 30 or 20 per second; the host draws the in-betweens | 3D, fades, the battle HUD (gauges, words, status and ability icons, emotes, the targeting's rows, leader and marker), dialogue, the Items status view's windows (category icons, STATUS button, stat page, equipment stats, DP / PP gauges), Status's basic stats, status icons and limb labels, Storage's buttons and counts, Loot's capacities, Rename's grid, commands, character box and name box, the Map's controls and compass, and the file menu's sliding panels (drawn at once, no ordering table; coming in and going out) smooth at the display's rate as native records; Status's limb leaders, the HUD gauges while a menu is open, Ashley's model in the menus and the puzzle timer still step at 30 or ride the replay | partly (slices 1, 2, 4, 5 done; 3 partly; 6 not started) | large | T1, T8 |
 | T3 | Wall-clock time read as PS1 "scanlines" | Done 2026-11-08 | native | done | none |
-| T4 | GPU packets and ordering tables | Draw order follows the game's slots | native (`gpu_packet_writes`, `ordering_table`, `lift_bridge` 0) | done | none |
-| T5 | Textures and palettes addressed in a 1024 x 512 16-bit texture space | Texture size, 256-colour limits, palette animation as the original | partly: no VRAM array on either side, no CPU rasterizer; the coordinates remain | large | T8 |
-| T6 | 320 x 224 display area and 4:3 assumptions | Any window shape (`view_aspect`); classic menus hold the screen edges | mostly native (`display_4x3` 0) | medium | T5 |
+| T4 | GPU packets and ordering tables | Draw order follows the game's slots | mostly native: no packets in RAM; items are still lowered to GP0 words for the renderer, and the draw order is still a PS1 ordering table (N1, N2 in the remaining-ties plan) | medium (after T8 S6, S9) | T8 |
+| T5 | Textures and palettes addressed in a 1024 x 512 16-bit texture space | Texture size, 256-colour limits, palette animation as the original | partly: no game-side array and no CPU rasterizer; the renderer still keeps a 1024 x 512 R16UI picture, and the coordinates remain | large | none |
+| T6 | 320 x 224 display area and 4:3 assumptions | Any window shape (`view_aspect`); classic menus hold the screen edges | partly: the viewport record is native, but the GTE squeeze, `pc_gte_anchored`, 2D placement guesses and 4:3 game-side culls remain (`display_4x3` 0 by renaming) | medium | T5 (frame-buffer slice) |
 | T7 | The GTE as a global register state machine | Nothing directly | native | done | none |
 | T8 | 2D, text and effects drawn as classic draw items | Original look, magnified; some screens step at 30 | partly | very large | T2, T5 |
 | T9 | Disc reads | Loads finish as soon as their work is done, game events no longer wait two fields a file; needs the player's disc (image or extracted) | native: files by name, each read of its own file, read when asked for | done | none |
 | T10 | Overlays | Nothing directly | native: overlay files are native modules, each started by its loader (its statics restart at the open, not at a read) | done | none |
 | T11 | The build tied to the original binaries | Nothing directly | native: the build reads no original file (2026-12-06) | done | none |
-| T12 | A fixed game heap (original capacity), arenas and game stack at fixed addresses | Hard memory limit of the original | partly: no PS1 RAM; heap capacity and fixed default addresses remain | large | T17 |
+| T12 | A fixed game heap (original capacity), arenas and game stack at fixed addresses | Hard memory limit of the original | partly: no PS1 RAM; heap capacity and fixed default addresses remain (the owner chose a heap that grows, 2026-12-22) | medium | none |
 | T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | native: guest pointers 0; `byte_offset_access` 0 | none | none |
 | T14 | The 1 KB scratchpad as shared memory | Nothing directly | native | done | none |
-| T15 | Globals at PS1 addresses; address-named code; raw memory in Zig | Nothing directly | partly: PS1 addresses 0; `unnamed_symbol` 699, `zig_raw_memory` 0 | medium | none |
+| T15 | Globals at PS1 addresses; address-named code; raw memory in Zig | Nothing directly | native: PS1 addresses 0, `unnamed_symbol` 0 (2026-12-21), `zig_raw_memory` 0; a few record fields still named by offset | small | none |
 | T16 | The SDK/BIOS layer | Nothing directly | partly: only the sound driver's library and timer calls are left (`sdk_bios_entry` 50) | medium | T18 |
 | T17 | Save states, rewind and tools depend on the memory layout | Save states valid for one build only | partly: regions by name, most states resume without the saved stack | large | T12 |
 | T18 | Sound: chip registers and a software SPU | The original's instruments and reverb | partly (native sample banks, WAV instrument overrides; deferred to the end) | large | none |
 | T19 | CD-XA audio | Nothing directly (optional WAV replacements) | native: no drive and no sector clock; the ending's music is decoded as the sound needs it (the movie's sound is T21's) | done | none |
 | T20 | The controller as a pad read once per field | Analog walking; menus and targeting digital; the camera stick turns the picture 1 vsync after it moves | partly: native pad snapshot, host sticks; T1 no longer stands in the way of latency (the game's own pad-to-picture latency is not measured) | small | none |
 | T21 | Movies | The original video quality | native: host decoder and presenter; the stream is a timeline in the game's time, frames read by index when due; no drive, ring or retry | done | none |
-| T22 | Memory-card saves | Saves are JSON files with a room picture; no card step | native (cards only for import and export) | done | none |
+| T22 | Memory-card saves | Saves are JSON files with a room picture; no card step | native (cards only for import and export); residue: list pictures placed in the texture space, tests fed card images | done (residue in T5, N7) | none |
 | T23 | Threading | As T1 | native: game thread (its waits all on the game's clock and its hand-offs), window thread (the main thread), RPC, plugin, fog, renderer and audio threads | done (with T1) | none |
-| T24 | Effects, weather and the sky built as screen-space draw items | Effects and weather move with a free camera and between game frames; the sky dome turns with the game's view only | mostly native: the sky dome's view and each plugin's own particles and fades left | small | T4, T8 |
+| T24 | Effects, weather and the sky built as screen-space draw items | Effects and weather move with a free camera and between game frames; the sky dome turns with the game's view only | mostly native: plugins' particles and fades done; the sky dome, trails, effect sorting by the game camera, the weather cull, platform shadows and GI's texture-space reads left | medium | T4, T8 |
 
 ## T1. The game's loop blocks in `VSync`; the host runs inside it
 
@@ -158,20 +158,22 @@ level, a slide from here to there, a gauge's value) and the renderer draws it at
 screen fade (title, soft reset, Game Over, file menu, battle transitions, the credits' skip; since 2026-12-13 the
 renderer reads none of them off the game's quads); the battle gauges, Ashley's figure, damage digits, MISS and the
 combat words; dialogue boxes and bubbles; the menu hand, the menu rows' slide, command title and list scroll; the
-title menu; the modern menus; the logos, the credits' backdrop and Game Over's choices as they fade (smooth, but still by
-replaying the game's recorded frame: slice 4 moves them to the present-time pass). Still stepping at the game's rate: status icons, timer, emote and ability icons; the other
-menus' windows (equipment, status, items, file lists); the title items; the targeting markers; the map rooms, minimap and menu background (still driven from Lua in
-`rood.classic`); texture animation and vertex morphs.
+title menu and its items; the modern menus; the logos, the credits' backdrop and Game Over's choices as they fade
+(slice 4: the present-time pass); status, emote and ability icons; the targeting markers; the menus' windows; the
+gauges under a menu (46a8d49ac); texture animation and vertex morphs (evaluated at the image's moment). Still stepping
+at the game's rate: the map rooms, the minimap and the menu background (driven from Lua in `rood.classic`); Status's
+limb leaders; the target name; the dialogue text's fade and a bubble's grow; effect patches; and cuts the renderer
+still infers from the picture.
 
 **Evidence.** `pc/src/boot_window.c` (`pc_present_pacing`, `display_rate`, `present_display_images`,
 `pc_window_present_rate`); `pc/src/gpu_hw.c` (`pc_hw_interpolate`, `pc_present_rate`, `replay_frame`, `compose_frame`);
 `pc/src/project_settings.cpp` (`pc_present_phases`, `pc_present_ui_record_on`); `pc/tests/present_pacing_smoke.py`,
 `screen_fade_smoke.py`, `title_fade_smoke.py`.
 
-**Status.** Partly native. Slices 1 (screen fades), 2 (battle HUD) done; slice 3 (windows and glides) partly; slice 4
-(tint ramps) in progress: branch `t2-art`, not yet on main, moves the logos and the credits' backdrop to the
-present-time pass without replaying the game's frame; slices 5 (markers) and 6 (deleting the bridges `phase_pick`,
-`pc_frame_variants_*`) not started.
+**Status.** Partly native. Slices 1 (screen fades), 2 (battle HUD), 4 (tint ramps: 4a to 4d, 2026-12-13) and 5
+(markers, 2026-12-17) done; slice 3 (windows and glides) partly; slice 6 (deleting the bridges `phase_pick`,
+`pc_frame_variants_*`) not started. The stepping pieces above are the plan's remaining work
+(`plans/2026-12-22-off-the-ps1-remaining.md`, lane B).
 
 **To replace.** The rest of slices 3 to 6. A higher *simulation* rate is a different, much larger job: the game's logic
 counts ticks (animation, AI, timers).
@@ -194,9 +196,16 @@ holds no packets and no links (`pc_frame_table_clear` / `pc_frame_table_draw` in
 `pc_frame_table_check` is the tripwire for a packet written into one). Texture moves are copy items (`pc_frame_move`).
 The room, characters, weapons, props and shadows are native meshes; effects are world-space items (T24).
 
-**Status.** Native. `gpu_packet_writes` 0, `ordering_table` 0, `lift_bridge` 0.
+**Status.** Mostly native. `gpu_packet_writes` 0, `ordering_table` 0, `lift_bridge` 0, but two PS1 shapes stay under
+other names (`plans/2026-12-22-off-the-ps1-remaining.md`, N1 and N2):
+- **N1.** The items are lowered back to GP0 words (`lower_item`, `draw_items.c`) and decoded by a FIFO-like reader
+  (`commands()`, `boot_runtime.c`), which the immediate path, the `gpu_draw` RPC and the stream digest also feed. It goes
+  with T8 S6.
+- **N2.** The draw order is still a 0x822-slot double-buffered ordering table in the heap (`battle_exec.zig`), with
+  marker packets, slot-indexed photo-mode layers, and painter-order defaults; it is saved in states. The lint reads 0
+  because the names changed. It becomes layer keys after T8 S9.
 
-**Left over.** The renderer still receives classic 2D items in the PS1's own terms (texture page, palette row,
+**Also left over.** The renderer still receives classic 2D items in the PS1's own terms (texture page, palette row,
 semi-transparency mode) through the draw walk (`pc_draw_packet`) and its command records (`pc/src/hw_cmd.c`); that is T5's and T8's
 shape, not a packet tie. Plan: `plans/2026-11-12-t4-survey.md`.
 
@@ -206,7 +215,10 @@ shape, not a packet tie. Plan: `plans/2026-11-12-t4-survey.md`.
 (`pc_texture_upload(RECT, pixels)`, which replaced `LoadImage`), animates palettes by rewriting palette rows, and names
 in every draw which texture page and palette row to sample. The store behind those positions is the renderer's texture
 provider (packed texture words in layers); the game-side array was deleted 2026-11-29 and the renderer's backing
-VRAM image 2026-12-07. The CPU rasterizer is gone. Screens that sample the drawn frame (menu cross-fades, the map's
+VRAM image 2026-12-07. Not gone: the Vulkan image still holds a 1024 x 512 R16UI picture in rows 0 to 511
+(`vk_hw.h`), read by `texel_at` and three more decoders; render targets are 1024·s x 512·s; `present_vram` presents
+from it; drawn pixels are written back into it (`vram_from_target.comp`); and CPU mirrors remain (`hw_calls.c`,
+`emissive.cpp`, `engine_reload.c`). The CPU rasterizer is gone. Screens that sample the drawn frame (menu cross-fades, the map's
 darkening, the opening's dissolves) read the renderer's drawn frame (`pc_frame_read`), not a copy kept in VRAM.
 
 **Player feels.** Texture resolution and 256-colour palette limits are the original's; palette flicker and swaps work as
@@ -224,7 +236,8 @@ the original's. Material maps are keyed by the texels under a texture's box (`pc
 draws and native meshes name an asset rather than a texture page and palette row. Plan: `plans/2026-12-22-t5-texture-space.md`
 (ten slices; earlier: `plans/2026-11-17-vram.md`, `plans/2026-11-27-native-renderer.md`).
 
-**Depends on.** T8 (the classic 2D items carry texture pages and palette rows).
+**Depends on.** Nothing first. T5 comes before T8 S9 (the classic 2D items then name assets instead of texture pages
+and palette rows).
 
 ## T6. Display area and 4:3 assumptions
 
@@ -237,8 +250,12 @@ squeeze, the culling margin and the layout width derive. Each 2D piece is placed
 sharp across its width (`view_square`). Classic menus always hold their screen edges at any aspect (the `menu_edges`
 setting was removed 2026-12-12). Tall windows below 4:3 get bars.
 
-**Status.** Mostly native. `display_4x3` 0 (was 468 on 2026-12-05; the flag, the 3/4 squeeze, the 54-pixel margin and the
-`PC_ANCHOR_*` / `PC_MENU_EDGE*` hints are gone). Plan: `plans/2026-12-05-t6-display.md`.
+**Status.** Partly native. `display_4x3` 0 (was 468 on 2026-12-05; the flag, the 3/4 squeeze, the 54-pixel margin and the
+`PC_ANCHOR_*` / `PC_MENU_EDGE*` hints are gone), but the count is 0 partly because the mechanism was renamed
+(`ps1_address_lint.py`). Still present: the GTE squeeze (`PsyX_GTE.cpp`) and its projection hash log; `pc_gte_anchored`
+(40 hits in 15 files); the 2D placement guesses (`gpu_hw.c`, `side_paint`); the menu edge heuristics (`menu_edges.h`);
+and 4:3 culls and clamps in the game. `PC_LAYER_PROJECTED` and `PC_ITEM_SCREEN` exist already, so V3 and parts of V7
+are partly done. Plan: `plans/2026-12-05-t6-display.md`; remaining work in `plans/2026-12-22-off-the-ps1-remaining.md`.
 
 **To replace.** Medium: the display area as data the game hands over rather than the picture's size (V5 in the plan),
 the movie's fit rule (V6). Whether anything the game culls to its own screen still pops at the edge of a very wide view
@@ -270,8 +287,12 @@ typography is upgraded.
 **Player feels.** The original look, magnified, with sharper text. Parts that are not yet records step at the game's rate
 (see T2).
 
-**Evidence.** `pc/src/ui_text.c`, `pc/src/ui_upscale.c`, `pc/src/ui/*_bridge.c` (14 bridges), `pc/src/hud/`,
-`pc/docs/Modern_Menus.md`.
+**Evidence.** `pc/src/ui_text.c`, `pc/src/ui_upscale.c`, `pc/src/hud/`. What is still PS1-shaped: the items lowered to
+GP0 words (N1, T4); the 2D in-betweens replayed from the game's recorded frame (`gpu_hw.c`); records captured from
+items (`pc_ui_cell` texture page and palette row); text found by sniffing texels (`ui_text.c`); the immediate DrawPrim
+path (77 `vs_now_*` calls, `gim_text.cpp`); `rood.classic` re-emitting packets behind a parity gate; MENUF's palette
+pulses (`3B8.c`); the puzzle timer; SCREFF2 (`0.c`); and the Map's scanline spans (`map_view.c`,
+`draw_area_map_screen.zig`). (The `pc/src/ui/*_bridge.c` files are the modern menus', not this row's.)
 
 **Status.** Partly native.
 
@@ -321,7 +342,8 @@ effect plug-ins, the main menu's restart after a spell's package), and the open 
 file did on the PS1; the queue's read of an overlay file copies nothing but the main menu's background (into a buffer
 of the program), and a queue slot carries no module. The other slot pointers are tokens.
 Entry is a phase loop in `vs_main_exec` (`_runTitle`, `_runGame`, `_runReset`, ...); leaving a phase from deep inside
-the program is one `__builtin_longjmp` to the loop (`_enterPhase`, `main.c`).
+the program is a `__builtin_longjmp` to the loop, from four sites in `main.c`: `_enterPhase` and three direct jumps, which
+defer `_enterPhase`'s resets rather than skip them.
 
 **Player feels.** Nothing directly; menus and effects start fresh each time they open, as the original's did.
 
@@ -367,16 +389,22 @@ native array (`pc_spu_regs`, `pc/src/game/include/hw.h`), and every data global 
 heap with the original's capacity (`ROOD_HEAP_SIZE` 0xF2000, about 968 KB, `vs_main_initHeap` in `main.c`), a port arena
 beside it, and a 64 MB game stack. The arenas and stack are mapped at fixed default addresses (`ROOD_ARENA_BASE`,
 `ROOD_STACK_BASE` in `pc/src/psx_types.h`; `pc/src/boot_runtime.c`) so save states resume in a new process; field and
-battle states can resume at addresses the system picks (a test mode, `ROOD_TEST_SNAPSHOT_RELOCATE`).
+battle states can resume at addresses the system picks (a test mode, `ROOD_TEST_SNAPSHOT_RELOCATE`). If the fixed
+address is taken, boot fails, on Linux and on Windows. The port arena is 256 KB with a 1 KB object cap
+(`port_arena.zig`). Two identities are pointers truncated to 32 bits (`sequenceBase`, `25AC.c`; `animationTableToken`,
+MAINMENU `224.c`): the arithmetic works at any base, and breaks only if the heap and the port arena are mapped more
+than 4 GB apart.
 
 **Player feels.** The original's memory budget: content that would not fit the PS1's heap cannot exist.
 
 **Status.** Partly native.
 
-**To replace.** Large. A heap that can grow needs an owner decision on allocation capacity (open since the T22 decision,
-2026-12-08) and save states that do not depend on raw heap addresses (T17).
+**To replace.** Medium. Decided (owner, D1, 2026-12-22): the heap grows on demand from the original size inside a
+large reservation; the game's out-of-memory handlers stay for real exhaustion; no virtual budget. Plus a boot fallback
+when the fixed address is taken, and the truncated identities made full pointers. Plan:
+`plans/2026-12-22-off-the-ps1-remaining.md` (C1 to C3), before T17.
 
-**Depends on.** T17.
+**Depends on.** Nothing (T17's address-free states come after it).
 
 ## T13. Four-byte guest pointers and PS1-layout structs
 
@@ -402,18 +430,18 @@ the map menu, the screen warp, the targeting sphere, and the movement, navigatio
 ## T15. Address names and raw memory in Zig
 
 **What it is.** No global is placed at a PS1 address any more: the last build's import list
-(`pc/build/boot64/lp64_imports.json`, 910 data imports) has 0 pinned and `imports.ld` is empty. What is left is naming:
-`unnamed_symbol` 699 (`D_80xxxxxx` / `func_80xxxxxx` names; most in `MENU/MENUD.PRG/234.c` 65, `EFFECT/EFFPURGE.BIN/0.c` 62,
-`game/battle/root.zig` 44, `BATTLE.PRG/146C.c` 30), `unnamed_field` 0, and Zig that
-reaches memory by raw address or offset, `zig_raw_memory` 0. Battle logic is Zig: 1827 `.zig` files under
+(`pc/build/boot64/lp64_imports.json`, 910 data imports) has 0 pinned and `imports.ld` is empty. Every symbol is
+named: `unnamed_symbol` 0 (e523ff693, from 699 in early December), `unnamed_field` 0, and no Zig reaches memory by raw
+address or offset, `zig_raw_memory` 0. A few record fields are still named by their offset (the zone's
+`reserved48` to `reserved54`, `vs_field_finishRoomLoad.zig`). Battle logic is Zig: 1827 `.zig` files under
 `game/`, 51 subsystems in `game/ownership.toml`, each function keyed by its PS1 address (a naming fact checked against
 the committed symbol table, not a runtime tie).
 
 **Player feels.** Nothing directly.
 
-**Status.** Partly native: addresses gone, raw accesses gone, names left. `ps1_address` 0, `ram_reference` 0.
+**Status.** Native: addresses gone, raw accesses gone, symbols named. `ps1_address` 0, `ram_reference` 0.
 
-**To replace.** Medium, mechanical: name by meaning (`pc/names/symbols.tsv`, `fields.tsv`).
+**To replace.** Small: the offset-named fields, by meaning (`pc/names/fields.tsv`).
 
 ## T16. The SDK and BIOS layer
 
@@ -421,7 +449,9 @@ the committed symbol table, not a runtime tie).
 gone from game code (their families became T4, T20, T9, T22). What is left is the sound driver's side (`sdk_bios_entry`
 50, all of them): the `Spu*` calls, the root counter that clocks the sequencer (`SetRCnt`, `StartRCnt`, `GetRCnt`,
 `StopRCnt`), its event (`OpenEvent`, `EnableEvent`, `DisableEvent`, `CloseEvent`) and `CdMix`, in
-`pc/src/game/SLUS_010.40/25AC.c`, `main.c` and TITLE, served by `pc/src/audio_libspu.c` and `pc/src/boot_sdk.c`. No
+`pc/src/game/SLUS_010.40/25AC.c`, `main.c` and TITLE, served by `pc/src/audio_libspu.c` and `pc/src/boot_sdk.c`. The
+headers are wider than sound: `libapi.h` and `libetc.h` are included by about 35 files for their types and pad bits;
+only `libspu.h`, `libsnd.h` and libcd's `CdlATV` go with this row. No
 `INCLUDE_ASM` marker is left in `pc/src/game`. Anything not covered stops with `pc_unimplemented` and a message
 (`pc/docs/Unimplemented_Paths.md`).
 
@@ -438,7 +468,9 @@ gone from game code (their families became T4, T20, T9, T22). What is left is th
 **What it is.** Save states, rewind, the state diff and the RPC treat the game's state as its native statics, its heap and
 port arena and the texture memory (as cells), plus, for some states, the game's call stack. Since 2026-12-08 regions are
 saved by name, heap links as block ids, and field and battle states resume at the phase loop without the saved stack
-(format 34, `pc/src/snapshot.c`); states taken elsewhere still carry the stack.
+(format 35, `pc/src/snapshot.c`); states taken elsewhere still carry the stack. The game image is pinned at
+0x18000000 and linked without PIE (`build_boot.py`) so code addresses in a state match; resuming at addresses the
+system picks is an opt-in test mode (`ROOD_TEST_SNAPSHOT_RELOCATE`) that no suite proves yet.
 
 **Player feels.** Save states (not game saves) are valid for one build of the game's code only; a different build refuses
 them and says why.
@@ -458,7 +490,8 @@ a build.
 `pc_spu_regs` and uploads samples (PS1 ADPCM) into a 512 KB sound memory; a software SPU (`pc/third_party/psycross-audio`,
 reverb and noise rewritten clean-room) renders them. With a sound device, the audio thread runs the driver's 240 Hz tick,
 the register sync and the render (`pc/src/audio_output.c`), sharing state with the game thread through one lock
-(`pc_sound_lock`). Without a device (tests, recordings) sound is clocked by the game's fields.
+(`pc_sound_lock`). Without a device (tests, recordings) sound is clocked by the game's fields. Both clocks tick the
+driver at 239.76 Hz (four ticks a field, `audio_output.c`), the device's thread included.
 
 **Player feels.** The original's instruments, reverb and sequencing; a long game frame no longer stalls the sound.
 
@@ -491,7 +524,10 @@ music's rate and the CD input grew by about 3 s of sound a second (a 233 MB back
 played at the sample rate all the same, so the music's timing was its own already. Decoded as needed, the recorded ending
 is sample for sample the same (`cmp` of the recorded output over the ending's first 10 s). The CD mixer's four attenuation bytes are the
 game's own mix settings (`CdMix`), not a tie. Proof: `xa_clock_smoke` (no underrun through a 300 ms stall, the CD input under
-4096 frames), `xa_replace_smoke`, `stream_smoke`.
+4096 frames), `xa_replace_smoke`, `stream_smoke`. The credits are timed by the game's frames (ENDING `D4.c`), not by the
+music. Left: the streams are still raw 2336-byte XA sectors read from the disc image at run time
+(`extract_disc.py` does not extract them), and the 33 ms lead-in at the ending's start, which the owner chose to drop
+(D24, with the audio work at the end); the movie's lead-in re-arms after an underrun (T21's sound).
 
 ## T20. The controller
 
@@ -503,6 +539,7 @@ two paces; `pc/src/analog_move.c`), the camera stick and the map stick. The snap
 2026-12-06): the game's own analog paths are unused.
 
 **Player feels.** Analog walking; menus and targeting digital; input read once per field and acted on at the game's frame.
+The input path runs through the window thread's event pump (`host_thread.c`) before the field's snapshot.
 The camera stick (host) turns the picture 1 vsync after it moves (measured 2026-12-21, the first-person view); the game's
 own pad-to-picture latency is not measured. The input recorder keeps the left stick and the Travel binding (2026-12-21).
 
@@ -550,7 +587,9 @@ and Save go straight to a list of every save, newest first, each with a picture 
 migration inputs, converted once; File > Memory cards (or the `card` RPC) imports or exports a card for emulators
 (`pc/src/memory_card.c`). Plan: `plans/2026-12-04-t22-native-saves.md`.
 
-**Status.** Native.
+**Status.** Native, with residue: the save list's pictures are still placed in the texture space at x 640
+(`save_picture.cpp`, setting `save_picture_vram`), which goes with T5; and the tests still feed the game card images
+(`memory_card.c`, `run.py`, `checkpoints.py`), N7 in `plans/2026-12-22-off-the-ps1-remaining.md`.
 
 ## T23. Threading
 
@@ -592,31 +631,36 @@ ribbon faces a free camera and keeps its width (2026-12-20).
 **Player feels.** Effects and weather move with a free camera and at the display's rate; the sky dome is still projected
 through the game's view rotation, so it does not turn with a free camera.
 
-**Status.** Mostly native. Left: the sky dome as a world-space dome (with the retained scene) and each effect plugin's own
-particles and fades (plan step 4). Plan: `plans/2026-12-05-t24-effects.md`.
+**Status.** Mostly native. Each plugin's own particles and fades are done (census 2026-12-20). Left: the sky dome as a
+world-space dome (a GTE screen disc that steps between ticks, `sky_native.inc`); weapon and bone trails, still screen
+quads that sample the drawn frame (`vs_effects_drawTrailSegment.zig`, `mapTrailFramebufferTexture.zig`); effects
+sorted by the game camera's depth with 36 per-plugin `vs_gte_project` calls (`prim_native.inc`); the 320-pixel weather
+cull; a prim fallback (`prim_native.inc`); platform shadows (`effect_native.c`, `room_shadows.zig`); and the GI's reads
+of the texture space (`environment.cpp`). Plans: `plans/2026-12-05-t24-effects.md`,
+`plans/2026-12-22-off-the-ps1-remaining.md` (C10).
 
 **Depends on.** T4, T8.
 
 ## Dependency picture
 
 ```
- Done or nearly:  T1 T3 T4 T7 T9 T10 T11 T13 T14 T19 T21 T22 T23   (T6, T24 mostly)
+ Done or nearly:  T1 T3 T7 T9 T10 T11 T13 T14 T15 T19 T21 T22 T23   (T4, T24 mostly)
 
  T1 loop and clock, T23 threads (done) ──> T2 true frame rate
  T2 display-rate UI <── T8 classic 2D <── T5 texture addressing
- T17 save states ──> T12 heap and fixed addresses
+ T12 heap and fixed addresses ──> T17 save states
  T18 sound ──> T16 the last SDK calls
  T15 names   independent
 ```
 
 What this says in plain order:
 
-1. **Memory is no longer the blocker.** Guest pointers, PS1 addresses, the scratchpad and the RAM block are gone. What
-   holds T12 in place is save states (T17) and an owner decision on heap capacity.
+1. **Memory is no longer the blocker.** Guest pointers, PS1 addresses, the scratchpad and the RAM block are gone. T12's
+   heap capacity is decided (it grows); it comes before T17's address-free save states.
 2. **The loop (T1, T23) is done.** The renderer, sound, the window's pump, the RPC's sockets, the fog and plugins' ticks
    left the game's thread, and the game has its own clock; the game's own `VSync` is the cut, where the work that has to
    happen between two fields stays.
-3. **The display-rate UI (T2) goes screen by screen** through T8's pieces; slice 4 is in progress.
+3. **The display-rate UI (T2) goes screen by screen** through T8's pieces; slices 1, 2, 4 and 5 are done, 3 partly, 6 left.
 4. **Loading (T9, T10) is done**: immediate loads (the owner's choice), overlays opened by their loaders.
 5. **Sound (T16, T18) is last by choice.**
 

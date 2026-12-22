@@ -56,8 +56,9 @@ Keep the allocator's behaviour (first-fit from either end, 16-byte units, block 
 main, INITBTL and ENDING): game behaviour can depend on which block is returned (fragmentation, allocation failure)
 and the build_compare gates would show a difference. Change only where the arena is and how big it is:
 
-1. The arena moves from RAM 0x8010C000 to a pinned host arena (S4). Its size stays the original's 0xF2000 by default;
-   raising it later is a deliberate setting (the "nothing can grow" fix), never a side effect. Same algorithm, same
+1. The arena moves from RAM 0x8010C000 to a pinned host arena (S4). Its size starts at the original's 0xF2000;
+   (owner D1, 2026-12-22) it grows on demand inside a large reservation, with the game's out-of-memory handlers kept
+   for real exhaustion and no virtual budget, so no setting and no test profile. Same algorithm, same
    sizes: the allocation sequence (each call's size, the returned offset from the arena start, the free totals) must
    be identical to the build before, recorded and compared in the gate. Decoded file objects (S6) are not in this
    arena: they come from the port arena (2.1), which has its own allocator and may grow.

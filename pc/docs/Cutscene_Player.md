@@ -177,8 +177,8 @@ played. While it runs:
   2048 MB). A full ring reuses the buffers of the mark it drops. The start
   mark and the newest stay; the others are thinned evenly;
 - every input the game reads is **logged** per frame: the pad buttons, the
-  camera stick and every value of the scanline estimate (the one host-clock
-  input of game state: the AI reads it as a time budget).
+  camera stick and every value of the elapsed-scanline read (the AI reads it
+  as a time budget; since 2026-11-08 it is a fixed step per read, not the host's clock).
 
 Going to frame t rewinds to an earlier mark and advances the game unpaced.
 The seek leaves time for a genuine game draw to supply the retained scene,
@@ -354,7 +354,7 @@ and the next camera session uses the scene captured at the destination.
   hold, so the same frame replayed from another mark can be a level off in
   some of its pixels (cutscene_viewer_smoke compares with `screen_copy ps1`,
   where the copy is VRAM's and a mark holds it).
-- Inputs outside the pad, the camera stick and the scanline estimate are
+- Inputs outside the pad, the camera stick and the elapsed-scanline read are
   not logged: Lua plugins that change game state, the modern menus (host
   UI), RPC memory writes. A replayed read the log does not hold counts as a
   divergence (shown in the window; 0 in every test).

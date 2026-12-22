@@ -18,7 +18,7 @@ serialize native struct bytes.
 Game saves are the first run. T12(a) follows with named, pointer-aware save
 states and rewind. The continuation must be restorable independently of
 native stack addresses before retiring the fixed stack. T12(b)'s allocation
-capacity policy remains an owner decision.
+capacity policy is decided (owner, 2026-12-22): the heap grows on demand from the original size.
 
 ## JSON v1
 

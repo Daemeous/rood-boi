@@ -132,8 +132,7 @@ turns names into the game's numbers at compile time, and the codec turns numbers
 - **Name tables (owner, survey Q2).** `vs` names live in committed tables `pc/assets/names/vs/<kind>.json`
   (name → number): our own identifiers, seeded from VS-NativePort's ids, never dialogue or other game text, the same
   for every disc region. A plugin declares names in `<plugin>/data/names/<kind>.json`. Plugins may add content beyond the
-  original tables (owner, survey Q4; T12 lifts the heap capacity by default, with the original size kept as a test
-  profile). Still bound by fixed tables, and listed so: (1) numbers the compiled bytecode must carry, since an event
+  original tables (owner, survey Q4; T12: the heap grows on demand from the original size, owner D1 2026-12-22). Still bound by fixed tables, and listed so: (1) numbers the compiled bytecode must carry, since an event
   argument holds only its operand's bits (a flag, an item or an event file number above that width cannot be written
   into a script until E-VM's typed operands); (2) the game's fixed-length arrays indexed by number, the state flags
   (`vs_main_stateFlags`) and the item records, until D4 widens them; (3) runtime slots that are not tables (17 actor
@@ -469,7 +468,7 @@ alongside D0). N1 runs alongside from E1.
   aimed at actors, one figure or several, with a per-scene opt-out; whole-scene and background greys keep the classic
   look (D10).
 - **Survey answers (owner).** The content root is per user, keyed by disc identity and format (D4); vanilla names are a
-  committed table seeded from VS-NativePort's ids (D2, N1 unblocked); plugins may add content beyond the original tables (T12: heap capacity
-  lifted by default, the original size kept as a test profile).
+  committed table seeded from VS-NativePort's ids (D2, N1 unblocked); plugins may add content beyond the original tables (T12: the heap
+  grows on demand from the original size, owner D1 2026-12-22).
 - **Coordinator, after the data-layer survey.** Use D0's content root and layer engine instead of our own; the event
   patcher is the engine's first registered patcher. Names are `vs/<kind>.<name>` and `<plugin id>/<name>`.
