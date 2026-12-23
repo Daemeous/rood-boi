@@ -46,20 +46,23 @@ FIRST_ROOM = 1500
 SETTLE = 8  # vsyncs after a camera or mode change (the game draws every 2-4)
 
 # The completed battle frames of the original reference scenes. The game's
-# loading waits do not advance this counter.
+# loading waits do not advance this counter. Since disc loads are immediate
+# (2026-12-22) the first room is reached 17 battle frames sooner: its frames
+# are the references' scenes 17 frames earlier (frame 445 is the old 462 to
+# the pixel), the opening card's is unchanged.
 OPENING_FRAME = 138
 
 # (name, setup frame, capture frame, pose or None, graphics, mean, share)
 # mean: mean absolute difference (0-255 scale); share: fraction of pixels
 # differing by more than 32 in any channel.
 FRAMES = [
-    ("room-game-camera", 452, 462, None, {}, 1.0, 0.004),
-    ("room-yaw180", 462, 472, (768, -900, 836, 180, -20), {}, 1.0, 0.004),
-    ("room-yaw270", 473, 483, (768, -900, 836, 270, -20), {}, 1.0, 0.004),
-    ("room-high", 483, 493, (768, -1450, 300, 0, -40), {}, 1.0, 0.004),
-    ("room-depth", 494, 498, (768, -900, 836, 180, -20), {"show_depth": True}, 1.0, 0.004),
-    ("room-1x-nearest", 500, 510, (768, -900, 836, 270, -20), {"scale": 1, "filter": 0, "aa": False}, 1.0, 0.004),
-    ("room-gi", 510, 535, (768, -900, 836, 270, -20),
+    ("room-game-camera", 435, 445, None, {}, 1.0, 0.004),
+    ("room-yaw180", 445, 455, (768, -900, 836, 180, -20), {}, 1.0, 0.004),
+    ("room-yaw270", 456, 466, (768, -900, 836, 270, -20), {}, 1.0, 0.004),
+    ("room-high", 466, 476, (768, -1450, 300, 0, -40), {}, 1.0, 0.004),
+    ("room-depth", 477, 481, (768, -900, 836, 180, -20), {"show_depth": True}, 1.0, 0.004),
+    ("room-1x-nearest", 483, 493, (768, -900, 836, 270, -20), {"scale": 1, "filter": 0, "aa": False}, 1.0, 0.004),
+    ("room-gi", 493, 518, (768, -900, 836, 270, -20),
      {"gi": True, "rt_shadows": True, "gi_resolution": 1, "gi_rays": 1, "gi_bounces": 1}, 4.0, 0.03),
 ]
 DEFAULTS = {"scale": 4, "filter": 2, "aspect": 0, "widescreen": False, "perspective": True, "show_depth": False,

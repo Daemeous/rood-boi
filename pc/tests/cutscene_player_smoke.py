@@ -24,10 +24,12 @@ From the title menu (no card: the cursor on New Game), RPC cutscene start
 Then the opening in 16:9 (a session of its own: ROOD_WIDESCREEN=1, a 1024x576
 window), Circle every 120 frames from frame 0, seeks in steps of 60: the
 credits' jagged tear wipes (the event's screen image, vs_render_drawGimScanlineWipe) cross
-the whole 16:9 view as they cross the 4:3 screen. Captured at 6530 and 10250
+the whole 16:9 view as they cross the 4:3 screen. Captured at 6346 and 10002
 the credits card's black still reaches the view's right edge (it stopped at
-the 4:3 edge, x = 896 of 1024, the next shot showing past it); at 6560 and
-10280 the tear's bars reach the view's edge where they reach the 4:3 one.
+the 4:3 edge, x = 896 of 1024, the next shot showing past it); at 6370 and
+10032 the tear's bars reach the view's edge where they reach the 4:3 one.
+(The wipes start at frames 6358 and 10028 since disc loads are immediate,
+184 and 248 frames sooner than with the drive's two-field latency.)
 With --card (the tests' pinned card), a warp scene from the catalog too: from
 the card's save room, the Room Browser's warp with scripts on reaches it, its
 entry event runs in the take, and going back and forward again gives the
@@ -279,8 +281,8 @@ def main():
     return 0
 
 
-WIPE_COVERED = (6530, 10250)  # the card's black still over the screen's right side
-WIPE_BARS = (6556, 10280)  # frames whose live pictures still show the tear's bars
+WIPE_COVERED = (6346, 10002)  # the card's black still over the screen's right side
+WIPE_BARS = (6370, 10032)  # frames whose live pictures still show the tear's bars
 
 
 def opening_wipe_widescreen(out, socket, check):
