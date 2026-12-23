@@ -4,7 +4,6 @@
  * build keeps its assembly. This source is not claimed to match the PS1 binary;
  * validate rendered actors and less common animation branches as the port grows. */
 #include "common.h"
-#include "pc/src/snapshot.h"
 #include "actor_model_state.h"
 #include <rand.h>
 #include <abs.h>
@@ -43,10 +42,9 @@ typedef struct {
     VECTOR scale;
     vs_actors_ShpModel* model __attribute__((packed, aligned(4)));
 } actorTransformScratch;
-/* The two pointers this view keeps in the block, which other views use for numbers (the shadow's depths): kept as places
- * when they hold addresses. */
-PC_SNAPSHOT_ID_OR_POINTER(vs_xform[__builtin_offsetof(actorTransformScratch, parent)]);
-PC_SNAPSHOT_ID_OR_POINTER(vs_xform[__builtin_offsetof(actorTransformScratch, model)]);
+/* (its pointers are the block's two pointer slots, which a save state names: scratch.h vs_xform_links_t) */
+_Static_assert(__builtin_offsetof(actorTransformScratch, parent) == __builtin_offsetof(vs_xform_links_t, parent) &&
+    __builtin_offsetof(actorTransformScratch, model) == __builtin_offsetof(vs_xform_links_t, model), "the block's pointer slots");
 PSX_ASSERT_SIZE(actorTransformScratch, 0xa4);
 extern struct {
     char prefix[0x1800];

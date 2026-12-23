@@ -1,6 +1,7 @@
 #include "pc/src/gte_value_core.h"
 #include "common.h"
 #include "146C.h"
+#include "pc/src/snapshot.h"
 #include "2842C.h"
 #include "2EA3C.h"
 #include "30DB0.h"
@@ -724,6 +725,8 @@ vs_scratch_t vs_scratch;
 vs_nav_t vs_nav;
 vs_move_t vs_move;
 unsigned char vs_xform[0xA4] __attribute__((aligned(16)));
+PC_SNAPSHOT_ID_OR_POINTER(VS_XFORM(vs_xform_links_t)->parent); /* (scratch.h: ids or places) */
+PC_SNAPSHOT_ID_OR_POINTER(VS_XFORM(vs_xform_links_t)->model);
 unsigned char vs_collision[0x4C] __attribute__((aligned(16)));
 _zoneContext_t _zoneContext;
 extern u_short vs_field_entranceDoorPlatformFlags;

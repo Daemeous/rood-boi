@@ -1,4 +1,3 @@
-#include "pc/src/snapshot.h"
 #include "common.h"
 #include <rand.h>
 #include <abs.h>
@@ -30,9 +29,9 @@ typedef struct {
     VECTOR scale;
     char* model __attribute__((packed, aligned(4)));  /* and in the tail padding: the overlay keeps its offsets */
 } weaponTransformScratch;
-/* (as actor_prepare.c's view: the same two places when they hold addresses; a place listed twice is kept once) */
-PC_SNAPSHOT_ID_OR_POINTER(vs_xform[__builtin_offsetof(weaponTransformScratch, parent)]);
-PC_SNAPSHOT_ID_OR_POINTER(vs_xform[__builtin_offsetof(weaponTransformScratch, model)]);
+/* (its pointers are the block's two pointer slots, which a save state names: scratch.h vs_xform_links_t) */
+_Static_assert(__builtin_offsetof(weaponTransformScratch, parent) == __builtin_offsetof(vs_xform_links_t, parent) &&
+    __builtin_offsetof(weaponTransformScratch, model) == __builtin_offsetof(vs_xform_links_t, model), "the block's pointer slots");
 PSX_ASSERT_SIZE(weaponTransformScratch, 0xa4);
 extern MATRIX vs_actors_skeletonPose[];
 extern MATRIX vs_actors_skeletonRootMatrix;

@@ -1462,7 +1462,9 @@ static void methods_method(int peer, const char* id, const char* params);
 /* ---- the game heap (RPC heap) ----
  * {}: its place, capacity (game state: the original's until it grows, main.c _growHeap), reservation and usable bytes,
  * the free list (blocks, bytes, the largest), a walk of its blocks (how many, where they end, whether they and the free
- * list are whole), how often it grew and refused (since boot), and what the RPC holds.
+ * list are whole), the nonzero bytes from the layout's end to the end of what is committed (past_end_nonzero: none, as
+ * vs_main_initHeap clears a grown heap's old layout and _growHeap zeroes what it adds), how often it grew and refused
+ * (since boot), and what the RPC holds.
  * {action: "hold", bytes: n}: takes a block of n bytes (vs_main_allocHeap: it grows the heap when n does not fit);
  * {action: "hold", fill: true}: takes every free block whole, which leaves the heap full without growing it (the
  * original's heap at its end, for tests); {action: "release"}: frees what was held; {action: "forget"}: drops the list
@@ -1542,14 +1544,17 @@ static void heap_method(int peer, const char* id, const char* params, char* resu
         ++all_blocks;
     }
     whole = whole && at == end && next_free == &heapA;
+    unsigned long long past_end_nonzero = 0;
+    for (const unsigned char* b = (const unsigned char*)end; b < (const unsigned char*)ROOD_HEAP_BASE + rood_heap_committed; b++)
+        past_end_nonzero += *b != 0;
     snprintf(result, size,
         "{\"base\":%llu,\"capacity\":%u,\"original\":%u,\"reserve\":%llu,\"committed\":%llu,\"unit\":%u,"
         "\"free_blocks\":%u,\"free\":%llu,\"largest\":%llu,\"blocks\":%u,\"blocks_end\":%llu,\"whole\":%s,"
-        "\"grows\":%u,\"refusals\":%u,\"held\":%d}",
+        "\"past_end_nonzero\":%llu,\"grows\":%u,\"refusals\":%u,\"held\":%d}",
         (unsigned long long)ROOD_HEAP_BASE, vs_main_heapCapacity, (unsigned)ROOD_HEAP_ORIGINAL,
         (unsigned long long)ROOD_HEAP_RESERVE, (unsigned long long)rood_heap_committed, (unsigned)VS_HEAP_UNIT, blocks,
         free_bytes, largest, all_blocks, (unsigned long long)((char*)at - (char*)ROOD_HEAP_BASE), whole ? "true" : "false",
-        rood_heap_grows, rood_heap_refusals, heap_held_count);
+        past_end_nonzero, rood_heap_grows, rood_heap_refusals, heap_held_count);
     reply(peer, id, result);
 }
 

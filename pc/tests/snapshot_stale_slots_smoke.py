@@ -28,14 +28,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
-from rood_rpc import Game, RpcError, symbols  # noqa: E402
+from rood_rpc import Game, RpcError  # noqa: E402
 from heap_growth_smoke import ORIGINAL  # noqa: E402
 from ui_ashley_smoke import continue_game  # noqa: E402
 
-MARKER = 32  # draw_items.c: a marker's packet, entry, first, count, tail, cells
 ITEMS = 8192  # draw_items.h PC_FRAME_ITEMS
-SLOT, SLOTS, DEST = 24, 32, 16  # game_cd_queue.h vs_main_CdQueueSlot: its size, the queue's slots, dest's offset
-UNIT = 24  # game_heap.h VS_HEAP_UNIT
+SLOTS = 32  # game_cd_queue.h: the disc queue's slots
 
 failures = []
 
@@ -60,10 +58,11 @@ def saves(g, path, what):
         return check(False, f"{what}: {e}")
 
 
-def clear_slots(g, queue):
+def clear_slots(g):
     """Every free disc-queue slot's destination is zero (vs_main_freeCdQueueSlot)."""
-    slots = [g.read(queue + i * SLOT, SLOT) for i in range(SLOTS)]
-    return all(struct.unpack_from("<Q", b, DEST)[0] == 0 for b in slots if struct.unpack_from("<h", b, 0)[0] == 0)
+    return all(g.value(f"_cdQueue[{i}].dest") == 0 for i in range(SLOTS) if g.value(f"_cdQueue[{i}].state") == 0)
+
+
 
 
 def resumes(card, path, out, env, what):
@@ -93,16 +92,15 @@ def main():
     env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_AUDIO": "none",
            "ROOD_TEST_SNAPSHOT_RELOCATE": "1"}  # (the arenas where the system places them, for the census: snapshot_census_smoke)
     log = out / "game.log"
-    sym = symbols()
-    book, host, queue = sym["book"], sym["menu_shadow"], sym["_cdQueue"]
-    last = book + (ITEMS - 1) * MARKER
+    last = f"book.markers[{ITEMS - 1}]"
     g = launch_at("save_room", card=out / "card1.mcd", fast=True, log=log, extra_env=env)
     try:
         # 1. markers past the count are clear; a missed clear (host packets left there) is refused, not saved
         g.run(30)
         saves(g, out / "room.snap", "in the save room after its frames")
-        kept = g.read(last, 16)
-        g.write(last, struct.pack("<QQ", host, host))
+        kept = g.data(last)
+        host = g.field("menu_shadow").address  # (host memory, in no saved region)
+        g.store_data(last, struct.pack("<QQ", host, host))
         try:
             g.call("snapshot", action="save", path=str(out / "refused.snap"))
             refused = False
@@ -110,7 +108,7 @@ def main():
             refused = True
         check(refused and "invalid frame draw links" in log.read_text(errors="replace"),
               "a marker past the count holding host packets: the save is refused (the clear was missed)")
-        g.write(last, kept)
+        g.store_data(last, kept)
 
         # 3. the heap full, the Ashley tab's model read into the grown heap, then a soft reset starts it over
         g.call("heap", action="hold", fill=True)
@@ -125,7 +123,6 @@ def main():
         g.call("heap", action="release")
         grown = g.call("heap")["capacity"]
         check(grown > ORIGINAL, f"the heap grew for the Ashley tab's model ({grown:#x})")
-        heap = {r["name"]: r for r in g.call("snapshot", action="ranges")["ranges"]}["heap"]
         g.call("input", buttons=["l1", "l2", "r1", "r2", "start", "select"], vsyncs=6)
         titled = False
         for _ in range(100):
@@ -134,13 +131,14 @@ def main():
                 titled = True
                 break
         check(titled and g.call("heap")["capacity"] == ORIGINAL, "a soft reset starts the heap over")
-        end = (ORIGINAL // UNIT - 1) * UNIT
-        check(g.read(heap["start"] + end, grown - end) == bytes(grown - end),
-              f"nothing is left past the blocks' end, up to the old capacity ({grown - end:#x} bytes)")
-        check(clear_slots(g, queue), "at the title, every free disc-queue slot holds no place")
+        h = g.call("heap")
+        check(h["committed"] >= grown and h["past_end_nonzero"] == 0,
+              f"nothing of the old layout is left past the blocks' end, up to the old capacity and all that is committed "
+              f"({h['past_end_nonzero']} nonzero bytes in {h['committed'] - h['blocks_end']:#x})")
+        check(clear_slots(g), "at the title, every free disc-queue slot holds no place")
         saves(g, out / "title.snap", "at the title after the soft reset")
         continue_game(g)
-        check(clear_slots(g, queue), "after Continue, every free disc-queue slot holds no place")
+        check(clear_slots(g), "after Continue, every free disc-queue slot holds no place")
         saves(g, out / "continued.snap", "after Continue")
     finally:
         g.close()

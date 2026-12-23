@@ -1445,11 +1445,6 @@ static int pointer_fields(char** images, const range* regions, int count, named_
         size_t offset;
         if (!f->field)
             continue; /* (a weak symbol this build lacks) */
-        const pc_snapshot_pointer_field* g = POINTER_FIELDS_START;
-        while (g < f && (g->field != f->field || g->count != f->count || g->stride != f->stride))
-            g++;
-        if (g < f)
-            continue; /* (the same place listed by two of its views: encoded once) */
         const int i = region_of(regions, count, f->field, (f->count - 1) * (size_t)f->stride + sizeof(void*), &offset);
         if (i < 0 || !images[i]) {
             fprintf(stderr, "[snapshot] pointer field %p is in no saved region\n", f->field);

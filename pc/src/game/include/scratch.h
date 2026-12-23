@@ -111,6 +111,17 @@ typedef struct {
     unsigned depth[18];
 } vs_xform_shadow_t;
 PSX_ASSERT_SIZE(vs_xform_shadow_t, 0xA4);
+/* The block's two pointer slots, as the actor and weapon transforms keep them (actorTransformScratch, weaponTransformScratch):
+ * the matrix the transform is relative to, in the old 0x5C pad, and the model, in the tail padding. Real pointers packed into the
+ * PS1 layout's 4-byte slots (the overlays keep their offsets). Other views use these bytes for numbers (the shadow's depths), so a
+ * save state keeps each as a place when it holds an address (146C.c). */
+typedef struct {
+    char gap0[0x5C];
+    void* parent __attribute__((packed, aligned(4))); /* 0x5C */
+    char gap64[0x9C - 0x64];
+    void* model __attribute__((packed, aligned(4))); /* 0x9C */
+} vs_xform_links_t;
+PSX_ASSERT_SIZE(vs_xform_links_t, 0xA4);
 /* The actor collision workspace (vs_field_*'s samples, probes and exclusion marks), 0x4C bytes, the pad's 0x3BC..0x407:
  * the views are collisionScratchView, ActorCollisionSamples, D_1F8003BC_t, actorCollisionExclusion, collisionResponseScratch. */
 extern unsigned char vs_collision[0x4C];
