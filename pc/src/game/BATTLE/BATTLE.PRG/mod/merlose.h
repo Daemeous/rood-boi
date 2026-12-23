@@ -657,7 +657,11 @@ static void _updateWeaponDrawn(vs_battle_actor* callo)
  * them: the turn is simply her idle there, the run (and the walk backwards, 15 and 16) is taken from
  * the set of the weapon she carries, or her walk while that isn't loaded. Her 25 and 26 are jump poses,
  * not the stop after a run: a still frame that never goes back to idle, so she would freeze in it. As
- * absent ones the game has her stop in 6 instead (as her weapon-drawn sets, which have none). */
+ * absent ones the game has her stop in 6 instead (as her weapon-drawn sets, which have none).
+ *
+ * A spell's cast asks for 85 (or 87) and then 88 (or 89), plus 100 with the weapon drawn: her common set
+ * has none of them, so a spell cast with her weapon put away (Heal out of a fight) showed her still pose.
+ * Her weapon-drawn set's cast is used instead (or the request stays as it was while that isn't loaded). */
 #define ANIM_IDLE 1
 #define ANIM_WALK 13 /* and 14 */
 #define ANIM_DRAWN 100 /* the weapon-drawn set's numbers start here */
@@ -690,6 +694,14 @@ int vs_mod_animSlot(void* actor, int id)
     case 17:
     case 18:
         return ANIM_IDLE;
+    case 85:
+    case 87:
+    case 88:
+    case 89:
+        if (psx_get(((D_800F4538_t*)actor)->battleSequence) != NULL) {
+            return id + ANIM_DRAWN;
+        }
+        break;
     case 25:
     case 26:
         return ANIM_NONE;
