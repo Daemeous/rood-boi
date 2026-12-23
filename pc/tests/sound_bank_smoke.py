@@ -16,11 +16,19 @@ from rood_rpc import OUT, Game, RpcError
 
 
 # Name, checkpoint, exact vsync, FNV-1a 64 of all SPU RAM and all instruments.
+# The SPU RAM digest covers the reverb work area (0x75220 to the end), which holds
+# the echo of whatever played in the last moments: a change in when sounds start
+# moves it while every bank byte stays the same. Re-recorded 2026-12-22 after such
+# shifts, checked against SPU RAM dumps of the last recording's build (2a0f4f8af):
+# the bank log, every bank's bytes and the rest of RAM identical, only the reverb
+# work area different. The first was the save room reached by the list of saves
+# (cfaec6a8c: fight and ending), the last immediate disc loads (e683b804c, D2:
+# opening and fight).
 CHECKS = (
     ("title", "title", 960, "187b6105367e0bcf", "8f538b5813c67273"),
-    ("opening", "opening", 3300, "1bfee9050d3295da", "e64b966865fa14a7"),
-    ("fight", "save_room", 1873, "bf58171bc54b788c", "23919e6df91fe21f"),
-    ("ending", "save_room", 1793, "d2b5f1f12e5e6989", "371b1606ee00745a"),
+    ("opening", "opening", 3300, "9d1d484f5d26ce31", "e64b966865fa14a7"),
+    ("fight", "save_room", 1873, "50156daf2fd94a6c", "23919e6df91fe21f"),
+    ("ending", "save_room", 1793, "b0451e63bf965f0d", "371b1606ee00745a"),
 )
 
 # The title banks persist on all four paths.
