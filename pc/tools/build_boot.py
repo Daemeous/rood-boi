@@ -2837,8 +2837,10 @@ if win:
     weak_defs_script([*objects, out / "traps.o", out / "overlay_modules_table.o", out / "asset_catalog_table.o"], out / "weak_defs.ld")
     # The save states' pointer registry (snapshot.h PC_SNAPSHOT_POINTERS): its own section, sorted between snapshot.c's two markers
     # and kept, as nothing references its entries by name (--gc-sections drops them otherwise; ld keeps the ELF one by its
-    # __start_/__stop_ references).
-    (out / "rood_pointers.ld").write_text("SECTIONS { .roodptr : { KEEP (*(SORT(.roodptr$*))) } } INSERT AFTER .rdata;\n")
+    # __start_/__stop_ references). It starts on a page as MinGW's own sections do (BLOCK): a PE section at an address
+    # that isn't a multiple of the section alignment makes the exe one Windows refuses to start ("not a valid application").
+    (out / "rood_pointers.ld").write_text(
+        "SECTIONS { .roodptr BLOCK(__section_alignment__) : { KEEP (*(SORT(.roodptr$*))) } } INSERT AFTER .rdata;\n")
     exe = out / "rood.exe"
     run_long([
         MINGW_GXX,
