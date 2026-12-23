@@ -877,7 +877,7 @@ static void _drawLimbLeaderLine(
     int x;
 
 #ifdef ROOD_PC
-    int motionId = PC_UI_MOTION_LIMB_LEADERS + limb * 2;
+    int leaderKey = limb; /* (the limb: its lines' ends the game frame before are kept by it) */
 #endif
     opaque = (0x687018 << opaque) | ((33 - opaque) << 25);
     temp_t2 = limb * 16 + 42;
@@ -901,12 +901,9 @@ static void _drawLimbLeaderLine(
         int pcLabelEnd = labelX + pc_view_half_extra(pc_view_n());
         PC_MENU_VIEW_LAYER(PC_LAYER_MENU_CENTER, {
             int first = pc_frame_count();
-            int kneeX = (short)temp_v0;
             vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, temp_v0, (temp_t2 << 0x10) | pcLabelEnd);
-            pc_frame_ui_leader(first, pc_frame_count(), motionId, kneeX, temp_t2, pcLabelEnd, temp_t2);
-            first = pc_frame_count();
             vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, xy, temp_v0);
-            pc_frame_ui_leader(first, pc_frame_count(), motionId + 1, x, xy >> 16, kneeX, temp_t2);
+            pc_ui_follow_lines_publish(first, pc_frame_count(), leaderKey); /* (drawn at each image's moment: on the model as it is drawn) */
         });
     }
 #else

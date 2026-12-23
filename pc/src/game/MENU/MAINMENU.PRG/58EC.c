@@ -1377,6 +1377,8 @@ static void _coverViewBehindPicture(int fadeStep, int dim)
  * black tile at an opacity, then the menu's picture at an opacity over it, from black (the same eight game frames; no
  * subtraction, no previous screen blended in). The classic Lua's menu_background draws the same from the same levels. */
 extern int pc_menu_fade_levels(int step, int* dim, int* open) __attribute__((weak));
+/* hud_bridge.c: the background as a published level, drawn by the renderer at each image's step (ui_damage.h pc_ui_menu_background) */
+extern void pc_ui_menu_background_publish(int first, int end, int step, int before, int brightness, int plain);
 static int _plainFadeLevels(int fadeStep, int* dim, int* open)
 {
     return fadeStep < 16 && pc_menu_fade_levels != NULL && pc_menu_fade_levels(fadeStep, dim, open);
@@ -2106,11 +2108,19 @@ void vs_mainMenu_renderScreen(void)
     if (fadeStep != 0 || previousFadeStep != 0) {
         pc_classic_menu_background pcBackground = { fadeStep, _backgroundBrightness,
             _backgroundOtOffset, vs_main_frameBuf, -1, -1 };
+        int first = pc_frame_count(), dim, open;
         _plainFadeLevels(fadeStep, &pcBackground.dim, &pcBackground.open);
         PC_CLASSIC(PC_CLASSIC_SITE_MENU_BACKGROUND, &pcBackground, 0, 0, {
             if (fadeStep != 0)
                 _renderBackground(fadeStep);
         });
+        if (fadeStep == 0) {
+            /* The fade's last step draws nothing; its place among the draws is the background's slot, where the renderer draws the step
+             * going out (a tile of no size: nothing drawn) */
+            vs_battle_tileFlatItem(_backgroundSlot(), 0, 0, 0, 0);
+        }
+        pc_ui_menu_background_publish(first, pc_frame_count(), fadeStep, previousFadeStep, _backgroundBrightness,
+            pc_menu_fade_levels != NULL && pc_menu_fade_levels(0, &dim, &open));
         _coverViewBehindPicture(fadeStep, pcBackground.dim);
     }
 #else

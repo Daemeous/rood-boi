@@ -14,7 +14,6 @@
 
 extern int pc_hw_active;
 extern int pc_hw_suppress;
-extern void pc_ui_bubbles_frame(void) __attribute__((weak));
 /* Drop shadow and effect packet ranges (effect_native.c): [start, end) of the markers and lowered items of effects list `list`
  * (0: no list took them, the items draw as they are). Recorded while an ordering table is built and made active at its DrawOTag.
  * They are covered once one of the list's translucent markers drew; the hardware path then skips them all (every polygon of an
@@ -199,8 +198,6 @@ void pc_hwr_begin_ot(void)
     pc_hwr_activate();
     surface_valid_p = 0, drawn_p_count = 0;
     pc_hw_suppress = 0;
-    if (pc_ui_bubbles_frame)
-        pc_ui_bubbles_frame();
 }
 void pc_hwr_marker(uint32_t list, const int* clip)
 {

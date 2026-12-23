@@ -7,9 +7,8 @@ const c = @import("c_5BF94");
 const Splice = *const fn (?*const anyopaque, ?*const anyopaque, ?*const anyopaque) callconv(.c) void;
 
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
-const BubbleRect = *const fn (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
-const BubbleText = *const fn (c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
-const BubbleTerminal = *const fn (c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque;
+const BubbleRect = *const fn (c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
+const BubbleTerminal = *const fn (c_int, ?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque;
 const DialogueBox = *const fn (c_int, c_int, c_uint, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 const DialogueBegin = *const fn (c_int, c_int, c_int) callconv(.c) void;
 const ItemCount = *const fn () callconv(.c) c_int;
@@ -104,7 +103,7 @@ pub fn vs_menu_updateTextBoxes() callconv(.c) void {
                         const slot = psx.at(table, id * 4 + 3);
                         const mark = cursor();
                         const first = if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else -1;
-                        mark.* = record(id, @intFromBool(opacity), mark.*, slot);
+                        mark.* = record(id, mark.*, slot);
                         if (psx.weak(DialogueTerminal, "pc_dialogue_terminal")) |terminal| {
                             terminal(id, @intFromBool(opacity), first);
                         }
@@ -187,13 +186,11 @@ pub fn vs_menu_updateTextBoxes() callconv(.c) void {
             2, 7 => {
                 const first = cursor().*;
                 if (psx.weak(BubbleRect, "pc_bubble_rect")) |rect| {
-                    rect(id, x +% cx, y +% cy, width, height, scale, center_x, center_y, state);
+                    rect(id, x +% cx, y +% cy, width, height);
                 }
                 c.vs_menu_drawTextBoxFrame(id);
                 classic(16, box, id, 0, first); // PC_CLASSIC_SITE_WINDOW
-                const ink = cursor().*;
                 text(box, id, state, duration, scale);
-                if (state < 0) if (psx.weak(BubbleText, "pc_bubble_text")) |record| record(id, ink, cursor().*);
             },
             3 => {},
             else => text(box, id, state, duration, scale),

@@ -95,10 +95,6 @@ void pc_hwc_set_narrowed(void);
 void pc_hwc_set_precise(const float* xy6);
 void pc_hwc_triangle_effect(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
     const int* clip, int mask_set, int mask_check, const short delta[6]);
-void pc_hwc_ui_motion(const pc_ui_motion* motion);
-void pc_hwc_dialogue_end(int id, int draw_x, int draw_y);
-void pc_hwc_shape_triangle(const float* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window, const int* clip,
-    int mask_set, int cover);
 void pc_hwc_skip_present(void);
 void pc_hwc_set_depth(const int* depth3);
 void pc_hwc_set_packet(const void* packet);

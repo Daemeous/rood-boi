@@ -512,10 +512,7 @@ static int phase_list __attribute__((section(".data.rood_host"))); /* a phase li
  * and the list rewound. Nothing is added to the game's frame, its packets, its markers or its memory; the tick's list is as it was. The
  * renderer draws, for each image, the one list its time is nearest. */
 extern int pc_present_phases(void) __attribute__((weak));
-extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the bubbles' frames redrawn from the tick's geometry) */
-extern int pc_bubble_presentable(int) __attribute__((weak));
 extern int pc_dialogue_present_on(void) __attribute__((weak));
-extern int pc_dialogue_band_present_on(void) __attribute__((weak));
 extern void pc_dialogue_retarget(int, int, int, int) __attribute__((weak));
 extern int pc_frame_ui_add_ordered(const pc_ui_record*, int, int) __attribute__((weak));
 
@@ -712,7 +709,9 @@ static int hud_anchor(int first, int end, pc_ui_hud* h)
     int at = first;
     while (at < end && (pc_frame_item(at)->kind == PC_ITEM_NONE || pc_frame_item(at)->kind == PC_ITEM_MODE_SET))
         ++at;
-    const pc_view_geometry edge = at < end ? pc_frame_item_placement(pc_frame_item(at)).geometry : PC_VIEW_UNPLACED;
+    const pc_view_placement placed = at < end ? pc_frame_item_placement(pc_frame_item(at)) : (pc_view_placement){ .geometry = PC_VIEW_UNPLACED };
+    const pc_view_geometry edge = placed.geometry;
+    h->exact = placed.exact;
     if (edge != PC_VIEW_LEFT && edge != PC_VIEW_RIGHT && edge != PC_VIEW_CENTER && edge != PC_VIEW_UNPLACED)
         return 0;
     h->anchor = edge == PC_VIEW_LEFT ? PC_HUD_ANCHOR_LEFT : edge == PC_VIEW_RIGHT ? PC_HUD_ANCHOR_RIGHT : PC_HUD_ANCHOR_CENTRE;
@@ -819,11 +818,11 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
             if (it->y[0] == it->y[1]) {
                 const int left = it->x[0] < it->x[1], x0 = left ? it->x[0] : it->x[1], x1 = left ? it->x[1] : it->x[0];
                 *c = (pc_ui_cell) { .x = x0, .y = it->y[0], .w = x1 - x0 + 1, .h = 1, .tpage = page, .bgr = left ? rgb : far,
-                    .right_bgr = left ? far : rgb, .untextured = 1, .semi = semi };
+                    .right_bgr = left ? far : rgb, .untextured = 1, .semi = semi, .stroke = 1 };
             } else {
                 const int down = it->y[0] < it->y[1], y0 = down ? it->y[0] : it->y[1], y1 = down ? it->y[1] : it->y[0];
                 *c = (pc_ui_cell) { .x = it->x[0], .y = y0, .w = 1, .h = y1 - y0 + 1, .tpage = page, .bgr = down ? rgb : far,
-                    .right_bgr = down ? rgb : far, .bottom_bgr = down ? far : rgb, .vertical = 1, .untextured = 1, .semi = semi };
+                    .right_bgr = down ? rgb : far, .bottom_bgr = down ? far : rgb, .vertical = 1, .untextured = 1, .semi = semi, .stroke = 1 };
             }
         } else if (it->kind == PC_ITEM_POLY && it->verts == 4) {
             const int textured = (it->flags & PC_ITEM_TEXTURED) != 0, shaded = (it->flags & PC_ITEM_SHADED) != 0;
@@ -965,6 +964,121 @@ static int hud_state(int kind, const void* key, const int* now, int n, int* befo
         memcpy(keep[at].v, now, (size_t)n * sizeof *now);
     }
     return had;
+}
+
+/* The menu's background (58EC.c vs_mainMenu_renderScreen) as a published level (ui_damage.h pc_ui_menu_background): the fade's step this game
+ * frame and the frame before, the picture's brightness, plain or the game's own fade, and the cells items first .. end drew (the claim's or
+ * the game's), by role: a tile is the plain fade's black, a 15-bit sprite a piece of the frame behind (the game's own fade), any other sprite a
+ * piece of the picture. A role this frame does not draw keeps the cells it last drew (the plain fade's picture comes in at its middle, and
+ * the frame the fade ends draws nothing). Published every frame the game draws it: the present pass draws the background at each image's
+ * step and brightness, at its place among the draws (the range's items). */
+extern float pc_menu_fade_dip; /* project_settings.cpp menu_fade_dip */
+void pc_ui_menu_background_publish(int first, int end, int step, int before, int brightness, int plain)
+{
+    static pc_ui_cell kept[PC_UI_BACKGROUND_ROLES][PC_UI_BACKGROUND_CELLS] HUD_HOST;
+    static int kept_count[PC_UI_BACKGROUND_ROLES] HUD_HOST;
+    static char key HUD_HOST;
+    static pc_ui_record ui HUD_HOST;
+    static pc_ui_hud cells HUD_HOST;
+    pc_ui_cell drawn[PC_UI_BACKGROUND_ROLES][PC_UI_BACKGROUND_CELLS];
+    int count[PC_UI_BACKGROUND_ROLES] = { 0 }, now[2] = { brightness, plain }, then[2] = { brightness, plain }, places = 0;
+    int stop = end;
+    hud_cells(first, &stop, 0, &cells); /* (the cells as drawn: their placement is the picture's own, not a HUD edge) */
+    unsigned mode = 0;
+    for (int i = first, k = 0; i < end; ++i) {
+        const pc_item* it = pc_frame_item(i);
+        if (!it || it->kind == PC_ITEM_NONE)
+            continue;
+        if (it->kind == PC_ITEM_MODE_SET) {
+            mode = it->mode;
+            continue;
+        }
+        ++places;
+        const unsigned page = (it->mode == PC_ITEM_INHERIT ? mode : it->mode) & 0x9ff;
+        if (it->mode != PC_ITEM_INHERIT)
+            mode = it->mode;
+        if (it->flags & PC_ITEM_AFTER)
+            mode = it->after;
+        while (k < cells.count && first + cells.item[k] < i)
+            ++k;
+        if (k == cells.count || first + cells.item[k] != i)
+            continue;
+        int role;
+        if (it->kind == PC_ITEM_TILE && it->w > 0 && it->h > 0)
+            role = PC_UI_BACKGROUND_TILE;
+        else if (it->kind == PC_ITEM_SPRITE)
+            role = ((page >> 7) & 3) >= 2 ? PC_UI_BACKGROUND_BEHIND : PC_UI_BACKGROUND_PICTURE; /* (15-bit: the frame behind) */
+        else
+            continue;
+        if (count[role] == PC_UI_BACKGROUND_CELLS)
+            continue;
+        drawn[role][count[role]] = cells.cell[k];
+        drawn[role][count[role]++].opacity = 0; /* (the record's level is the step's: drawn at each image's) */
+    }
+    for (int r = 0; r < PC_UI_BACKGROUND_ROLES; ++r)
+        if (count[r]) {
+            memcpy(kept[r], drawn[r], sizeof kept[r]);
+            kept_count[r] = count[r];
+        }
+    /* (the brightness and the way the fade is drawn at the frame before; the frame the fade starts has none: as now. A change of the way
+     * between two frames is not one fade: nothing in between) */
+    const int had = hud_state(PC_UI_MENU_BACKGROUND, &key, now, 2, then);
+    if (!hud_publishing() || !places || (had && then[1] != plain))
+        return;
+    memset(&ui, 0, sizeof ui);
+    ui.kind = PC_UI_MENU_BACKGROUND;
+    pc_ui_menu_background* b = &ui.background;
+    b->step = step, b->before = before, b->brightness = brightness, b->brightness_before = then[0], b->plain = plain;
+    b->cut = pc_menu_fade_dip < 0.05f ? 0.05f : pc_menu_fade_dip > 0.95f ? 0.95f : pc_menu_fade_dip;
+    memcpy(b->count, kept_count, sizeof b->count);
+    memcpy(b->cell, kept, sizeof b->cell);
+    pc_frame_ui_add_ordered(&ui, first, end);
+}
+
+/* Lines whose ends follow a moving point (ui_damage.h pc_ui_follow_lines): the line items first .. end drew (the Status screen's limb leaders,
+ * `key` the limb) with their ends the game frame before, published for the present pass to draw at each image's moment. A line whose end moved
+ * farther than ui_glide_max between the frames (or that is new) is drawn where it is. */
+void pc_ui_follow_lines_publish(int first, int end, int key)
+{
+    static char keys[16][PC_UI_FOLLOW_MAX] HUD_HOST;
+    static pc_ui_record ui HUD_HOST;
+    if (!hud_publishing() || key < 0 || key >= 16 || first >= end)
+        return;
+    memset(&ui, 0, sizeof ui);
+    ui.kind = PC_UI_FOLLOW_LINES;
+    pc_ui_follow_lines* f = &ui.follow;
+    unsigned mode = 0;
+    f->has_before = 1;
+    for (int i = first; i < end; ++i) {
+        const pc_item* it = pc_frame_item(i);
+        if (!it || it->kind == PC_ITEM_NONE)
+            continue;
+        if (it->kind == PC_ITEM_MODE_SET) {
+            mode = it->mode;
+            continue;
+        }
+        if (it->kind != PC_ITEM_LINE || f->count == PC_UI_FOLLOW_MAX)
+            return; /* (something else, or more: the game's drawing) */
+        const unsigned blend = ((it->mode == PC_ITEM_INHERIT ? mode : it->mode) >> 5) & 3;
+        if (it->mode != PC_ITEM_INHERIT)
+            mode = it->mode;
+        int now[4] = { it->x[0], it->y[0], it->x[1], it->y[1] }, before[4];
+        typeof(f->line[0])* l = &f->line[f->count];
+        const int had = hud_state(PC_UI_FOLLOW_LINES, &keys[key][f->count], now, 4, before);
+        for (int e = 0; e < 2; ++e) {
+            l->x[e] = (short)now[e * 2], l->y[e] = (short)now[e * 2 + 1];
+            l->x_before[e] = (short)(had ? before[e * 2] : now[e * 2]), l->y_before[e] = (short)(had ? before[e * 2 + 1] : now[e * 2 + 1]);
+            const float dx = (float)(l->x[e] - l->x_before[e]), dy = (float)(l->y[e] - l->y_before[e]);
+            if (!had || dx * dx + dy * dy > pc_ui_glide_max * pc_ui_glide_max)
+                f->has_before = 0;
+        }
+        memcpy(l->rgb, it->rgb[0], sizeof l->rgb);
+        l->semi = (it->flags & PC_ITEM_SEMI) != 0;
+        l->blend = (unsigned char)blend;
+        ++f->count;
+    }
+    if (f->count)
+        pc_frame_ui_add_ordered(&ui, first, end);
 }
 
 /* The battle's words drawn as text at the display's rate (the timing words and the chain count: the raw printer's small capitals, set as
@@ -1346,15 +1460,9 @@ static int publish_hud_moved(int kind, const void* key, int first, int end, floa
 
 static int phase_kind_on(int kind)
 {
-    if (kind == PC_HUD_TEXT_BAND && pc_dialogue_band_present_on && pc_dialogue_band_present_on())
+    if ((kind == PC_HUD_TEXT_BAND || kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_BOX_TEXT) && pc_dialogue_present_on && pc_dialogue_present_on())
         return 0;
-    if ((kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_BOX_TEXT)
-        && pc_dialogue_present_on && pc_dialogue_present_on())
-        return 0;
-    if (kind == PC_HUD_DAMAGE)
-        return 0;
-    /* (the vector bubbles redraw the tick's frame: the game's polygons of a phase would show beside it) */
-    return !(kind == PC_HUD_TEXT_FRAME && &pc_ui_bubbles && pc_ui_bubbles);
+    return kind != PC_HUD_DAMAGE;
 }
 static void classic_phases(int kind, int anchor, int box_id)
 {
@@ -1368,8 +1476,6 @@ static void classic_phases(int kind, int anchor, int box_id)
         return;
     if (!phase_kind_on(kind)) /* (the kind's own switch) */
         return;
-    if (kind == PC_HUD_TEXT_FRAME && pc_bubble_presentable && pc_bubble_presentable(box_id))
-        return; /* the frame and glyphs share a continuous renderer transform */
     cost = pc_frame_variants_cost_begin();
     element = pc_frame_variants_begin(shown_first, shown_end, phases);
     if (!element)
@@ -1611,11 +1717,6 @@ void pc_hud_target_row_motion(int index, int from_x)
     target_motion_from_x = from_x;
 }
 
-void pc_hud_target_row_end(int index, int x, int selected)
-{
-    unsigned* slot = slot_for(PC_HUD_TARGET_ROW, PC_HUD_LAYER_UNK8_AT(selected * 4 - 8));
-    packet_cursor_set(pc_ui_slide_terminal(PC_UI_MOTION_TARGET_ROWS + index, x, packet_cursor(), slot));
-}
 
 /* A target row (58578.c vs_battle_drawSphereTargetLabel): its name (copied), place, selected, the plate's fade (before the game steps
  * it) and colour bank, and the slot it linked into. One element per row. */
@@ -1638,14 +1739,14 @@ void pc_hud_target_row(void* record, void* first, void* end)
     element_slot = row->slot;
     classic_finish(PC_HUD_TARGET_ROW, &f, first, end, &row->slot, 1, 0);
     if (target_motion_index >= 0 && target_motion_index < 24) {
-        unsigned style = row->x < 160 ? 1u : 2u;
-        for (const unsigned char* p = (const unsigned char*)f.text; *p; ++p)
-            style = (style ^ *p) * 16777619u;
-        pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_TARGET_ROWS + target_motion_index,
-            (int)(style & INT_MAX) | 1, row->x, row->y, target_motion_from_x, row->y);
-        /* (the plate and its shadow, drawn before the name: a record, slid with the row and its gradient on the line from the frame before's
-         * as the game fades it, a step a game frame; the name stays the raw printer's, which the typography sets) */
-        publish_hud_moved(PC_HUD_TARGET_ROW, row->row, shown_first, shown_end, (float)(target_motion_from_x - row->x), 0, 1, TARGET_NAME_CLUT);
+        /* (the name: the game's text record, lifted as the plate is) */
+        pc_frame_text_lift(shown_first, shown_end, target_motion_from_x - row->x, 0);
+        /* (the plate and its shadow, drawn under the name (their items after its glyphs): a record, slid with the row and its gradient on the
+         * line from the frame before's as the game fades it, a step a game frame; the name stays the raw printer's, which the typography sets) */
+        int plate = shown_first;
+        while (plate < shown_end && pc_frame_item(plate)->kind == PC_ITEM_SPRITE) /* (the name's glyphs: the plate has no sprite) */
+            ++plate;
+        publish_hud_moved(PC_HUD_TARGET_ROW, row->row, plate, shown_end, (float)(target_motion_from_x - row->x), 0, 1, TARGET_NAME_CLUT);
     }
 }
 
@@ -1808,10 +1909,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
     int slots[5], nslots = 1, unk8 = (int)((char*)vs_scratch.frontOt - (char*)vs_scratch.depthOt);
     if (!record)
         return;
-    int fade_end = kind == PC_HUD_MENU_BACKGROUND && ((const pc_classic_menu_background*)record)->fade == 0
-        && !pc_classic_parity_on()
-        && pc_present_phases && pc_present_phases() > 1;
-    if (site_empty(first, end) && !fade_end)
+    if (site_empty(first, end))
         return;
     /* Only the screens the gate tours (MENU_TOURED_SCREENS): every other MAINMENU screen keeps the game's own
      * drawing (no element, no claim) until its tour is green (the Quick Manual crashed with Lua's rows). */

@@ -35,10 +35,6 @@ extern void pc_hw_set_sphere(const pc_hw_sphere_seg*);
 extern int pc_sphere_segment(int, pc_hw_sphere_seg*);
 extern void pc_hw_set_view(int);
 extern void pc_hw_set_settings(const int*);
-extern void pc_hw_set_exact(const float*, int, uint64_t);
-extern void pc_hw_clear_exact(void);
-extern void pc_hw_ui_motion(const pc_ui_motion*);
-extern void pc_hw_dialogue_end(int, int, int);
 extern void pc_hw_skip_present_now(unsigned);
 extern unsigned pc_ph_vsync(void) __attribute__((weak));
 extern unsigned pc_vsync_count(void);
@@ -88,9 +84,9 @@ extern int pc_hw_store; /* gpu_hw.c: the null renderer keeps the texture memory 
 extern int pc_gpu_immediate; /* DrawPrim, not an ordering table: ui_text identifies the info signs by it */
 extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws (boot_runtime.c) */
 
-enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
+enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
-enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END, C_PHOTO_EFFECT, C_PHOTO_EFFECT_END };
+enum { C_PHOTO_EFFECT = C_FRAME_UI + 1, C_PHOTO_EFFECT_END };
 enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY, C_PALETTE_SET };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
@@ -266,7 +262,7 @@ void pc_hwc_sync_ui_draw_settings(void)
         .text = pc_ui_text, .layout = pc_ui_text_layout,
         .snap = pc_ui_text_snap, .overlay = pc_ui_text_overlay,
         .upscale = pc_ui_upscale, .subpixel = pc_ui_subpixel, .bubbles = pc_ui_bubbles,
-        .lines = pc_ui_lines, .outline_boost = pc_ui_outline_boost, .wire_width = pc_ui_wire_width,
+        .lines = pc_ui_lines, .outline_boost = pc_ui_outline_boost, .bubble_outline = pc_ui_bubble_outline, .wire_width = pc_ui_wire_width,
         .glide_curve = pc_ui_glide_curve, .glide_max = pc_ui_glide_max,
     };
     pc_ui_text_capture(&now);
@@ -343,12 +339,6 @@ void pc_hwc_set_precise(const float* xy6)
     if (inline_now())
         pc_hwc_flush();
 }
-void pc_hwc_ui_motion(const pc_ui_motion* motion)
-{
-    memcpy(record(C_UI_MOTION, sizeof *motion), motion, sizeof *motion);
-    if (inline_now())
-        pc_hwc_flush();
-}
 
 void pc_hwc_photo_effect(const photo_effect_submission* submission,
     const void* state, const void* table)
@@ -403,37 +393,6 @@ void pc_hwc_photo_placement_end(void)
     if (!pc_hw_active)
         return;
     record(C_PHOTO_PLACEMENT_END, 0);
-    if (inline_now())
-        pc_hwc_flush();
-}
-
-void pc_hwc_dialogue_end(int id, int draw_x, int draw_y)
-{
-    int end[] = { id, draw_x, draw_y };
-    memcpy(record(C_DIALOGUE_END, sizeof end), end, sizeof end);
-    if (inline_now())
-        pc_hwc_flush();
-}
-typedef struct {
-    uint64_t order;
-    float xy[6];
-    int cover;
-} exact_record;
-
-/* A 2D triangle the port builds at unrounded positions (ui_bubbles): the exact positions and the coverage flag, the triangle, then the positions
- * cleared, as records (the decision of the triangle is the producer's). */
-void pc_hwc_shape_triangle(const float* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
-    const int* clip, int mask_set, int cover)
-{
-    int ixy[6];
-    for (int i = 0; i < 6; i++)
-        ixy[i] = (int)floorf(xy[i] + 0.5f);
-    pc_hwc_set_packet(NULL);
-    exact_record e = { .order = pc_hwc_next_2d_order(), .cover = cover };
-    memcpy(e.xy, xy, sizeof e.xy);
-    memcpy(record(C_SET_EXACT, sizeof e), &e, sizeof e);
-    pc_hwc_triangle(ixy, uv, rgb, code, tpage, clut, window, clip, mask_set, 0);
-    record(C_CLEAR_EXACT, 0);
     if (inline_now())
         pc_hwc_flush();
 }
@@ -1115,24 +1074,6 @@ static void apply_batch(batch* b)
             at += 1 + (int)sizeof v;
             break;
         }
-        case C_SET_EXACT: {
-            exact_record e;
-            memcpy(&e, r, sizeof e);
-            pc_hw_set_exact(e.xy, e.cover, e.order);
-            at += 1 + (int)sizeof e;
-            break;
-        }
-        case C_CLEAR_EXACT:
-            pc_hw_clear_exact();
-            at += 1;
-            break;
-        case C_UI_MOTION: {
-            pc_ui_motion motion;
-            memcpy(&motion, r, sizeof motion);
-            pc_hw_ui_motion(&motion);
-            at += 1 + (int)sizeof motion;
-            break;
-        }
         case C_PHOTO_EFFECT: {
             photo_effect_submission submission;
             memcpy(&submission, r, sizeof submission);
@@ -1155,13 +1096,6 @@ static void apply_batch(batch* b)
             pc_hw_photo_placement_end_now();
             ++at;
             break;
-        case C_DIALOGUE_END: {
-            int end[3];
-            memcpy(end, r, sizeof end);
-            pc_hw_dialogue_end(end[0], end[1], end[2]);
-            at += 1 + (int)sizeof end;
-            break;
-        }
         case C_SKIP_PRESENT: {
             unsigned v;
             memcpy(&v, r, sizeof v);

@@ -476,9 +476,9 @@ void pc_frame_fade(int first, int end, float y0, int a0, float y1, int a1);
 void pc_frame_fade_extent(int first, int end, int a0, int a1);
 /* Items [first, end) drawn at `opacity` (16.16, 0x10000 opaque): a faded text box's glyphs. */
 void pc_frame_opacity(int first, int end, int opacity);
-/* One screen-space transform shared by the selected items, from (from_x, from_y) to (x, y). The tick's
- * packets still carry the tick's position. */
-void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y);
+/* The game's text among items first .. end (a target row's name) is (dx, dy) game pixels from where the game drew it at the game frame before:
+ * its text record (draw_items.c sweep_text) is lifted by that, as the row's plate is. */
+void pc_frame_text_lift(int first, int end, int dx, int dy);
 /* A window of a game screen that slides (T2 slice 3): items first .. end, which the game drew this game frame (dx, dy) game pixels from where it
  * had them at the game frame before, published as records the present pass draws at each image on the straight line from there (hud_bridge.c);
  * `key` names the window. */
@@ -491,10 +491,9 @@ void pc_ui_window_at(const void* key, int first, int end, int x, int y);
  * before's at each image (hud_bridge.c). */
 void pc_ui_window_now_begin(const void* key, int x, int y);
 void pc_ui_window_now_end(void);
-void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot);
-/* Two screen-space endpoints for a leader segment at this game sample. */
-void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int y1);
-void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening);
+/* Lines whose ends follow a moving point (the Status screen's limb leaders): items first .. end, published with their ends at the game frame
+ * before (hud_bridge.c, ui_damage.h pc_ui_follow_lines); `key` names them (the limb). */
+void pc_ui_follow_lines_publish(int first, int end, int key);
 /* A horizontal line item drawn as one row of a filled shape (the area map's floor): the shape it has, as gpu_hw.c draws it at upscale. */
 /* The unrounded ends of the line item made next (battle_helpers.c vs_battle_lineModeItem takes them). */
 void pc_frame_wire_next(float x0, float y0, float x1, float y1);
@@ -509,7 +508,6 @@ void pc_frame_wire_clear(void);
  * records: the points, matrix and place lerped, projected by the image's camera (gpu_hw.c replay_frame). The game's own state, packets
  * and the picture at the tick are unchanged. */
 #include "gpu_attr.h"
-extern const pc_ui_slide_sample* pc_frame_drawing_ui_slide;
 #define PC_SPHERE_POINTS 300
 typedef struct {
     unsigned char on, type;

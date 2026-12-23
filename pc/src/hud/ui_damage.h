@@ -29,6 +29,7 @@ typedef struct {
      * in the game's order (top left, top right, bottom left, bottom right of an upright one), their texels when textured and their colours;
      * x, y, w, h are its bounds */
     int quad;
+    int stroke; /* a line item's (its pixels from end to end): a line is never stretched to the view's edge, as the game's drawing never does */
     float corner[4][2];
     unsigned char texel[4][2];
     unsigned corner_bgr[4];
@@ -65,7 +66,9 @@ enum {
     PC_UI_DIALOGUE_TEXT = 1024, PC_UI_DIALOGUE_FACE, PC_UI_DIALOGUE_SHADOW,
     PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_SCREEN_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU, PC_UI_MENU_ROW, PC_UI_SCREEN_ART,
     PC_UI_WINDOW, /* a window of a game screen that slides (pc_ui_hud: draw_items.h pc_ui_window_moved) */
-    PC_UI_TEXT    /* the game's text no other presenter holds: its printers' glyphs (pc_ui_hud: draw_items.c sweep_text, hud_bridge.c pc_ui_text_run) */
+    PC_UI_TEXT,   /* the game's text no other presenter holds: its printers' glyphs (pc_ui_hud: draw_items.c sweep_text, hud_bridge.c pc_ui_text_run) */
+    PC_UI_MENU_BACKGROUND, /* the menu's background fade (pc_ui_menu_background) */
+    PC_UI_FOLLOW_LINES   /* lines that follow a moving point (pc_ui_follow_lines: the Status screen's limb leaders) */
 };
 enum { PC_UI_DIALOGUE_GLYPHS = 256, PC_UI_DIALOGUE_ART = 512 };
 
@@ -166,6 +169,21 @@ typedef struct {
     pc_ui_cell cell[PC_UI_ART_CELLS];
 } pc_ui_screen_art;
 
+/* The menu's background (MAINMENU 58EC.c _renderBackground: the emblem over the field) as a published level (T2): the fade's step this game
+ * frame and the frame before (0..16, 2 a game frame), the picture's brightness when whole (_backgroundBrightness) then and now, and how the
+ * fade is drawn: menu_fade plain (`plain`: a black tile over the field at an opacity, then the picture at one from black; `cut`, where the field
+ * is black, of the fade: project_settings.cpp pc_menu_fade_levels) or the game's own (the picture added at step * 8 over the frame behind it
+ * at 128 less that, a half blend; whole at 16). The cells are the background's as drawn, by role (the picture's two sprites, the frame
+ * behind's two, the tile), each role's last seen kept for a step that draws none of them. The renderer draws it at the step of each image's
+ * moment (gpu_hw.c draw_menu_background): the tile and the frame behind cover the view, the picture sits in the 4:3 screen (_anchorPicture). */
+enum { PC_UI_BACKGROUND_PICTURE, PC_UI_BACKGROUND_BEHIND, PC_UI_BACKGROUND_TILE, PC_UI_BACKGROUND_ROLES, PC_UI_BACKGROUND_CELLS = 2 };
+typedef struct {
+    int step, before, brightness, brightness_before, plain;
+    float cut;
+    int count[PC_UI_BACKGROUND_ROLES];
+    pc_ui_cell cell[PC_UI_BACKGROUND_ROLES][PC_UI_BACKGROUND_CELLS];
+} pc_ui_menu_background;
+
 /* Picture pieces of words set as one line of text (gpu_hw.c ui_label_line, ui_text.h pc_ui_text_label_line): a combat label over an actor,
  * the equipment stat-change label, the battle-mode word. Its text, each measured piece's place from the line's left (game pixels) and its
  * texels (x, u, v, w), their rows `h`, the line's left and its pieces' top in the view (x, y: the slide, the view's compression `k` about
@@ -192,6 +210,7 @@ typedef struct {
 enum { PC_UI_HUD_CELLS = 40, PC_UI_HUD_STATUS_STYLE = 4 /* ui_text.h PC_UI_TEXT_STATUS */ };
 typedef struct {
     int key, anchor, count, ramp;
+    int exact; /* its items are placed by data (the view's placement exact): none is stretched to the view's edge */
     int pin; /* its textured cells read the CLUTs as they were when the record came (a draw at once: the game uploads a CLUT around it) */
     int window, part; /* a menu window too big for one record (publish_window): its id (0: none) and this record's place in it; the draw walk
                        * deals the window's cells out again across its records in the order it drew them, all at the window's first place */
@@ -219,6 +238,20 @@ typedef struct {
     int has_before, x_before, y_before, row_x_before, row_y_before, count_before[2];
     int anchor;
 } pc_ui_leader;
+
+/* Lines whose ends follow something that moves between game frames (the Status screen's limb leaders, MENU4 120.c _drawLimbLeaderLine: from
+ * the menu's Ashley model's limb to the knee and on to the limb's name): each line's ends this game frame and the frame before, its colour
+ * (0xBBGGRR bytes), semi-transparency and its blending, placed as the menus' centred layer is (compressed about the middle). The present
+ * pass draws each at its ends at the image's moment, on the line between the two frames', so the lines stay on the model as it is drawn
+ * (gpu_hw.c draw_lines). `has_before` 0: the frame before had none (or they jumped): this frame's ends. */
+enum { PC_UI_FOLLOW_MAX = 2 };
+typedef struct {
+    int count, has_before;
+    struct {
+        short x[2], y[2], x_before[2], y_before[2];
+        unsigned char rgb[3], semi, blend; /* blend: the semi-transparent lines' blending (0 half and half, 1 add, 2 subtract, 3 a quarter added) */
+    } line[PC_UI_FOLLOW_MAX];
+} pc_ui_follow_lines;
 
 /* The HUD's kinds published as pc_ui_hud records (hud.h PC_HUD_*: the status carousel, the ability icons, an emote, the area marker, a target row's plate; the Items
  * screen's category icons and its STATUS button, the classic menus' windows). */
@@ -248,6 +281,8 @@ typedef struct {
         pc_ui_screen_art art;
         pc_ui_hud hud;
         pc_ui_leader leader;
+        pc_ui_menu_background background;
+        pc_ui_follow_lines follow;
     };
     int actor;
     short world[3], spread[3];
@@ -262,7 +297,8 @@ static inline int pc_ui_record_placed(const pc_ui_record* ui)
     return ui->kind == 8 /* PC_HUD_GAUGES */ || ui->kind == 9 /* PC_HUD_FIGURE */ || ui->kind == 4 /* PC_HUD_DAMAGE */
         || ui->kind == 13 /* PC_HUD_ACTOR_WORD */ || ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
         || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step && !ui->dialogue.fade.last) /* (a fade over a drawn picture has its place in it: what the game draws after it is not under it) */
-        || ui->kind == PC_UI_SCREEN_ART || pc_ui_record_hud(ui->kind) || ui->kind == PC_UI_LEADER_KIND
+        || ui->kind == PC_UI_SCREEN_ART || pc_ui_record_hud(ui->kind) || ui->kind == PC_UI_LEADER_KIND || ui->kind == PC_UI_MENU_BACKGROUND
+        || ui->kind == PC_UI_FOLLOW_LINES
         || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_HEADER); /* (the speech, the information band and its header) */
 }
 

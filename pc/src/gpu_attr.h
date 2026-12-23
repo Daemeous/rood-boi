@@ -8,27 +8,6 @@
 #include "present_path.h"
 #include "view.h"
 #define PC_DIALOGUE_BOXES 8
-enum {
-    PC_UI_MOTION_LIMB_LEADERS = PC_DIALOGUE_BOXES,
-    PC_UI_MOTION_TARGET_ROWS = PC_UI_MOTION_LIMB_LEADERS + 12,
-    PC_UI_MOTION_TEXT_FADE = PC_UI_MOTION_TARGET_ROWS + 24,
-    PC_UI_MOTION_COUNT = PC_UI_MOTION_TEXT_FADE + PC_DIALOGUE_BOXES
-};
-typedef struct {
-    int id, style, opening, interpolate; /* interpolate 0: a record that only marks where a box ends (pc_draw_item_dialogue_end), not drawn between frames */
-    float x, y, scale, center_x, center_y;
-    float draw_x, draw_y;
-    float opacity; /* -1 for geometry motion, 0..1 for an opacity track */
-} pc_ui_motion;
-typedef struct {
-    short x, y;
-    short from_x, from_y;
-    unsigned char index; /* UI motion record index + 1, or 0 */
-    unsigned char opening;
-    int opacity;
-    int style;
-} pc_ui_slide_sample;
-enum { PC_UI_MOTION_GROW = 1, PC_UI_MOTION_SLIDE = 2, PC_UI_MOTION_LEADER = 3 };
 /* A segment of the battle targeting sphere (draw_items.h), as the game frame that drew it had its shape: what the renderer draws it from in an image
  * between two game frames (gpu_hw.c sphere_wire). pts[0] is the point the segment ends at, pts[1] the one before it. */
 typedef struct {
@@ -44,7 +23,6 @@ typedef struct {
     short effect;  /* the drop shadow or effect range holding it (gpu_hw.c active_effects), -1 none */
     short span;    /* its scanline fill shape (pc_hw_span_shape), -1 none */
     short opacity; /* 0..256 */
-    short bubble;  /* the vector talk bubble whose packets hold it (ui_bubbles.c), -1 none */
     unsigned char screen;   /* a draw item that is a screen quad (draw_items.h PC_ITEM_SCREEN): a tint, fade or flash over the whole view */
     unsigned char has_fade; /* a draw item's edge fade (draw_items.h pc_frame_fade) */
     unsigned char fade_a[2];
@@ -60,7 +38,6 @@ typedef struct {
     pc_present_path present;
     unsigned char has_sub; /* a phase list's item placed finer than whole pixels (draw_items.h pc_item sub): the offsets */
     float sub[3];
-    unsigned char ui_motion; /* the shared per-present transform, index + 1 */
     unsigned char phase, phases; /* a draw item of an element with phase lists (draw_items.h pc_frame_variants_begin): its list's phase (the tick's own: phases) of phases, 0 none */
 
 } pc_hw_attr;

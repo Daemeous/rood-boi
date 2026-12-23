@@ -155,11 +155,10 @@ extern int pc_frame_command_item(const void*) __attribute__((weak));
 #include "frames.h"
 extern void pc_hw_resolve(const void*, pc_hw_attr*) __attribute__((weak)); /* gpu_hw.c (absent in unit probes) */
 extern void pc_hw_set_attr(const pc_hw_attr*, int, int) __attribute__((weak));
-extern int pc_ui_bubble_find(const void*) __attribute__((weak)); /* ui_bubbles.c */
 extern int pc_ui_precise_slot(const void*) __attribute__((weak)); /* ui_upscale.c */
 static void attr_none(pc_hw_attr* a)
 {
-    *a = (pc_hw_attr) { .effect = -1, .span = -1, .opacity = 256, .bubble = -1, .precise = -1 };
+    *a = (pc_hw_attr) { .effect = -1, .span = -1, .opacity = 256, .precise = -1 };
 }
 /* Everything the walk asks about the packet whose tag word is at `tag`, settled once (the registries are keyed by address). */
 static void resolve_attr(const void* tag, pc_hw_attr* a)
@@ -167,8 +166,6 @@ static void resolve_attr(const void* tag, pc_hw_attr* a)
     attr_none(a);
     if (pc_hw_resolve)
         pc_hw_resolve(tag, a);
-    if (pc_ui_bubble_find)
-        a->bubble = (short)pc_ui_bubble_find(tag);
     if (pc_ui_precise_slot)
         a->precise = (short)pc_ui_precise_slot((const uint32_t*)tag + 1); /* (a glyph's command follows its tag) */
 }
@@ -1973,9 +1970,6 @@ extern int render_is_marker(const uint32_t*) __attribute__((weak));
 extern void pc_hw_native_marker(uint32_t, int, int, const int*, unsigned, int) __attribute__((weak));
 extern int render_translucent_marker(const uint32_t*, uint32_t*, int*, int*) __attribute__((weak));
 extern void pc_hw_native_translucent(uint32_t, int, int, int, int, const int*, unsigned, int) __attribute__((weak));
-/* Vector talk bubbles (ui_bubbles.c): their packets are drawn here as on the
- * PS1 but left out of the hardware target, which draws the shapes instead. */
-extern void pc_ui_bubble_packet(int, const void*, int, int, const int*) __attribute__((weak));
 extern int pc_hw_suppress __attribute__((weak)); /* gpu_hw.c: the packet is left out of the hardware picture */
 extern int pc_frame_drawing_hidden __attribute__((weak)); /* draw_items.c */
 extern pc_view_placement pc_frame_drawing_placement __attribute__((weak));
@@ -1986,7 +1980,6 @@ extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
 extern const float* pc_frame_drawing_wire __attribute__((weak));
 extern int pc_frame_drawing_sphere __attribute__((weak));
-extern const pc_ui_slide_sample* pc_frame_drawing_ui_slide __attribute__((weak));
 extern const pc_present_path* pc_frame_drawing_present __attribute__((weak));
 extern int pc_frame_drawing_phase __attribute__((weak)), pc_frame_drawing_phases __attribute__((weak));
 extern const float* pc_frame_drawing_sub __attribute__((weak));
@@ -2175,16 +2168,6 @@ void pc_draw_packet(void* data, int chain)
         ot_scene = NULL, ot_front = 0;
     pc_cost_end(PC_COST_DRAW, cost);
 }
-void pc_draw_item_dialogue_end(int id, int slide, int x)
-{
-    if (slide) {
-        pc_ui_motion sample = { .id = id, .opening = PC_UI_MOTION_SLIDE,
-            .x = x * pc_view_k(pc_view_n()), .opacity = -1.0f };
-        pc_hwc_ui_motion(&sample);
-    }
-    pc_hwc_dialogue_end(id, draw_x, draw_y);
-}
-
 /* A packet lowered from a draw item (draw_items.c): drawn as one member of an ordering table. */
 void pc_draw_item_packet(void* packet)
 {
@@ -2345,25 +2328,6 @@ static void draw_packet(void* data, int chain)
         if (item_marker || variant)
             stream_set_on(0);
         pc_hwc_set_attr(attr, draw_x, display_source.w);
-        if ((chain == 0 || chain == 2) && &pc_frame_drawing_ui_slide && pc_frame_drawing_ui_slide) {
-            const pc_ui_slide_sample* sample = pc_frame_drawing_ui_slide;
-            float k = pc_view_k(pc_view_n());
-            pc_ui_motion motion = { .id = sample->index - 1, .style = sample->style,
-                .interpolate = 1, .x = sample->x * k,
-                .y = (float)sample->y, .scale = 1.0f, .opening = sample->opening,
-                .center_x = sample->from_x * k, .center_y = (float)sample->from_y,
-                .draw_x = draw_x, .draw_y = draw_y,
-                .opacity = sample->opacity < 0 ? -1.0f : (float)sample->opacity / 65536.0f };
-            if (motion.opening == PC_UI_MOTION_LEADER)
-                motion.draw_x += (float)display_source.w * 0.5f * (1.0f - k);
-            pc_hwc_ui_motion(&motion);
-        }
-        if (pc_ui_bubble_packet) {
-            int clip[4] = { clip_x, clip_y, clip_w, clip_h };
-            pc_ui_bubble_packet(attr->bubble, p, draw_x, draw_y, clip);
-            int suppressed = &pc_hw_suppress ? pc_hw_suppress : 0;
-            stream_defer(1, 0x104, &suppressed, 1);
-        }
         /* a draw item (or an immediate one) the hardware picture leaves out (a rain drop room geometry hides): for this packet alone (an immediate one
          * has no table to begin after it, which is where the flag is cleared: the logos', left set, hid the title's picture that followed) */
         const int hidden_here = (chain == 0 || chain == 2) && pc_frame_drawing_hidden && &pc_hw_suppress && !pc_hw_suppress;

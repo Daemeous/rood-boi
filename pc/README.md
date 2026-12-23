@@ -1730,11 +1730,13 @@ under the live text: doubled). `plain` is a normal fade by brightness alone,
 over the same frames: the field dims to black under a black tile drawn at an
 opacity (2D at an opacity, `opacity_2d`), then the menu's picture comes in from
 black at an opacity; `menu_fade_dip` (0.05..0.95, default 0.5) is where in the
-fade the field is black. Both the game's own drawing (the fallback) and
-rood.classic's Lua (`menu_background`, with `d.opacity`) draw it, from the same
-levels (`pc_menu_fade_levels`; the classic record carries them: `e.dim`,
-`e.open`, 0..256, -1 for the original). `original` is the game's cross-fade as
-it was. Without 2D at an opacity (the null renderer, `opacity_2d 0`) the
+fade the field is black. The fade is published as a level (`PC_UI_MENU_BACKGROUND`:
+the step this game frame and the frame before, the brightness, plain or original)
+and the present pass draws it at each image's step, so it runs at the display's
+rate; the game's own drawing and rood.classic's Lua (`menu_background`) draw the
+game frame's own step from the same levels (`pc_menu_fade_levels`; the classic
+record carries them: `e.dim`, `e.open`, 0..256, -1 for the original). `original`
+is the game's cross-fade as it was. Without 2D at an opacity (the null renderer, `opacity_2d 0`) the
 original runs. Dev tools panel (Graphics), settings RPC (`menu_fade`,
 `menu_fade_dip`). Test: `pc/tests/menu_fade_smoke.py`.
 
@@ -1803,7 +1805,7 @@ centred compositions and stay the game's. Tests: `pc/tests/menu_edges_smoke.py`,
 - Menus: the pointing hand glides from the cell it pointed at to the one the game moved it to, an ease-out over the game frame it moved in (`ui_glide_curve` is the ease's exponent, default 2; `ui_glide_max` the farthest it glides in game pixels, default 48: a longer move jumps); the rows of the menu screens slide in and out, and a list that scrolls slides from the list's own state.
 - Text: the text boxes' frames and bands grow at the display's rate (a talk bubble's zoom, a window's growth); the typewriter and page timers stay the game's.
 - Map: the field's minimap and the classic map screen's rooms turn, zoom and scroll (rood.classic's `M.at.minimap` and `M.at.map_rooms`; `pc/tests/minimap_present_smoke.py`, `pc/tests/map_present_smoke.py`).
-- Fades: screen fades and the screen art that fades by its colour (the logos, the credits' backdrop, Game Over's choices, the Workshop's OK: `PC_UI_SCREEN_ART`) are continuous ramps; each image shows the level at its own moment between two game frames (`pc_screen_fade_level`, `screen_fade.h`). The menu background's fade is the classic look's `M.at.menu_background` (the plain fade's two opacities and `menu_fade_dip` are functions of the same step). Tests: `pc/tests/fade_present_smoke.py`, `pc/tests/screen_fade_smoke.py`.
+- Fades: screen fades and the screen art that fades by its colour (the logos, the credits' backdrop, Game Over's choices, the Workshop's OK: `PC_UI_SCREEN_ART`) are continuous ramps; each image shows the level at its own moment between two game frames (`pc_screen_fade_level`, `screen_fade.h`). The menu background's fade is a published level (`PC_UI_MENU_BACKGROUND`, gpu_hw.c `draw_menu_background`: the plain fade's two opacities and `menu_fade_dip` are functions of the step at the image's moment). Tests: `pc/tests/fade_present_smoke.py`, `pc/tests/screen_fade_smoke.py`.
 - Battle HUD: the gauges, damage numbers, MISS and the status words, and Ashley's figure (below) are drawn from their state each image; the art and curves are data in `pc/assets/ui/classic_gauges.json`, `classic_damage.json` and `classic_actor_word.json`. Tests: `pc/tests/gauge_native_present_smoke.py`, `pc/tests/damage_present_smoke.py`, `pc/tests/actor_word_present_smoke.py`.
 - The battle targeting sphere is drawn by the renderer (`native_sphere 0 | 1`, default 1; Dev tools panel, Graphics: "Targeting sphere"): the game hands over each shape's state per game frame (`pc_sphere_begin`, `draw_items.h`) and in an image between two game frames the renderer redraws each wire segment from the two frames' shapes through the image's camera (`sphere_wire` in `gpu_hw.c`), so the sphere also follows a moving camera. It needs `ui_wire_width` above 0 and an internal resolution above 1x; otherwise, and with interpolation off, the lines step as the game's. Test: `pc/tests/sphere_present_smoke.py`.
 
@@ -2034,17 +2036,16 @@ polygons with a screen-anchored 64 x 64 paper texture at the box's
 brightness, and one dark line per outline edge; the text comes after. The
 routine reports its packets (`ROOD_PC` hook, with the box's unrounded
 rectangle from `vs_menu_updateTextBoxes`); `pc/src/ui_bubbles.c` places the shape's
-vertices exactly as the routine does, checks them against every line and
-polygon packet (a bubble that does not match is drawn as the original;
-RPC `ui_bubbles` counts them) and draws, in the packets' place in the
-ordering table, the shadow, the fill (the game's polygons, texture page,
-CLUT, window and brightness, nearest) and one closed anti-aliased stroke
-along the outline through the game's vertices (the fill's edges run along
-its centre: no seams, nothing light outside it; round at turns, one output
-pixel of edge). The zoom, its overshoot, size changes, tails and mirroring
-are the game's frame by frame; with `ui_subpixel` the vertices come from the
-unrounded 16.16 rectangle (smooth zoom). `ROOD_UI_DEBUG=5` prints each bubble's
-points, outline and polygons.
+vertices exactly as the routine does and checks them against every line and
+polygon packet (RPC `ui_bubbles` counts them). The bubble is the dialogue
+presenter's, as the original look's is (`pc/src/gpu_hw.c` `dialogue_frame`, from
+the published frame record at each image's moment: the zoom, its overshoot, the
+close and the text's fade at the display's rate): the shadow, the fill (the
+paper texture, nearest, at the box's brightness) and one closed anti-aliased
+stroke along the outline through the shape's vertices (the fill's edges run
+along its centre: no seams, nothing light outside it; round at turns, one
+output pixel of edge), the shadow's outline a stroke too. `ROOD_UI_DEBUG=5`
+prints each bubble's points, outline and polygons.
 
 **Emote bubbles.** The small bubbles over actors (NPCs in scenes, enemies)
 are images: BATTLE.PRG `vs_battle_drawActorMarker` draws a balloon (the speech balloon,

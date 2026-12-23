@@ -5,7 +5,7 @@ rate (actor_word_present_smoke's matrix: 4:3 and 16:9; run.py runs render_thread
 
 The model is drawn in the game frame and moved between them by the renderer as the field's actors are (its pose on the line from the frame
 before's). Each leader runs from a limb's projected point on the model to the limb's label (MENU4 _drawLimbLeaderLine); the renderer moves
-its ends between game frames (gpu_hw.c, PC_UI_MOTION_LEADER), so the model's end follows the model.
+its ends between game frames (a follow-lines record, hud_bridge.c pc_ui_follow_lines_publish), so the model's end follows the model.
 
 Scenes: Status at rest on Ashley (his idle pose: the model), and the model turned by L2 and Right (the model, and the chosen limb's leader,
 R.ARM's, drawn opaque: measured by where its colour is, so the model moving under it does not count; at rest the limbs move a pixel or

@@ -23,7 +23,7 @@ static int photo_batch_recorded(void)
 {
     if (!batch_count || ui_pass_fbo)
         return 0;
-    if (overlay_on && !batch_ui_motion && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
+    if (overlay_on && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
         return 0;
     return batch_count;
 }
@@ -1014,7 +1014,7 @@ static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw
                 afterimage = other_frame_sample(uv, 4, vertices[0].tpage, op->clip, vertices[0].z <= 0);
                 pc_hw_afterimages_skipped += afterimage;
             }
-            if (afterimage || ((hidden & PC_PHOTO_HIDE_GAME2D) && (tri->ui_motion || tri->present || tri->wire))
+            if (afterimage || ((hidden & PC_PHOTO_HIDE_GAME2D) && (tri->present || tri->wire))
                 || (tri->phases && tri->phase != phase_pick(photo_picture->scene_fraction, tri->phases))) {
                 if (v > run)
                     draw_batch(replay.fbo, frame->vertices + run, v - run, op->blend, op->clip);

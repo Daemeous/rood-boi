@@ -4,15 +4,12 @@ const common = @import("common");
 const psx = @import("common").psx;
 const v = @import("views_58578");
 const c = @import("c_58578");
-const target_row = @import("target_row.zig");
 
 /// orig: vs_battle_updateSphereTargetLabels (pc/src/game/BATTLE/BATTLE.PRG/58578.c)
 /// Steps every active row of the battle layout one animation frame, then culls rows that left the band.
 pub fn vs_battle_updateSphereTargetLabels() callconv(.c) void {
     const Motion = *const fn (c_int, c_int) callconv(.c) void;
     const motion = psx.weak(Motion, "pc_hud_target_row_motion");
-    const End = *const fn (c_int, c_int, c_int) callconv(.c) void;
-    const terminal = psx.weak(End, "pc_hud_target_row_end");
     const base = v.g.vs_battle_targetSphere().*.?;
     const steps = v.g.vs_battle_rowAnimationSteps();
 
@@ -74,9 +71,15 @@ pub fn vs_battle_updateSphereTargetLabels() callconv(.c) void {
             if (motion) |report| report(i, from_x);
             c.vs_battle_drawSphereTargetLabel(psx.cptr(c.D_800EB9B8_unk990, s1));
         } else {
-            // Preserve the row's last ordering slot for its final slide interval.
+            // The row's last interval: drawn once more where it went, so the presenter slides it out from where it was (its plate's
+            // fade kept as the game left it: this draw steps nothing).
             if (psx.conv(c_uint, @as(c_int, from_x) +% 0x7E) < 0x1BE) {
-                if (terminal) |report| report(i, s0.*, target_row.selection(s1));
+                if (motion) |report| {
+                    const gradient = s1.gradient;
+                    report(i, from_x);
+                    c.vs_battle_drawSphereTargetLabel(psx.cptr(c.D_800EB9B8_unk990, s1));
+                    s1.gradient = gradient;
+                }
             }
             s1.state = 0;
         }

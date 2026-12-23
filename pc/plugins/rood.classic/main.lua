@@ -576,15 +576,12 @@ local function make_look()
   }
 end
 
-local SETTINGS = { "ui_text_edge_margin", "ui_text_word_space", "ui_text_descender_lift",
-  "menu_fade_dip" }
+local SETTINGS = { "ui_text_edge_margin", "ui_text_word_space", "ui_text_descender_lift" }
 local look
-local fade_dip = 0.5 -- menu_fade plain: where in the fade the field is black (setting menu_fade_dip)
 local chain_text = {} -- "$3 CHAINS" by count, made once (no string per frame)
 
 local function refresh()
   look = make_look()
-  fade_dip = S("menu_fade_dip") or 0.5
   M.look = look
   chain_text = {}
   for style, fields in pairs(look.typography) do
@@ -1211,16 +1208,8 @@ M.draw.menu_background = function(e, d)
   local b = look.menu_background
   local dx, dy = b.place.dx, b.place.dy
   local opaque = e.fade == 16
-  local level = opaque and e.brightness or math.floor(e.fade * 8 + 0.5) -- (a step between two game frames is fractional)
+  local level = opaque and e.brightness or e.fade * 8
   d.anchor(anch(b.place.anchor))
-  if e.fade == 0 then
-    -- A transparent item at the endpoint gives the preceding in-between draws an ordering slot.
-    local t = b.plain
-    d.fade(t.y + dy, 0, t.y + dy + t.h, 0)
-    d.rect(t.x + dx, t.y + dy, t.w, t.h, 0)
-    d.fade(nil)
-    return
-  end
   if e.dim and e.dim >= 0 then
     -- menu_fade plain: the field dims to black under a black tile (e.dim of 256 opaque), then the picture comes in
     -- from black (e.open of 256), both at the game's own brightness for the picture; no previous screen blended in.
@@ -1260,28 +1249,6 @@ M.draw.menu_background = function(e, d)
     s.page_x, s.w = p[3], p[2]
     d.sprite(p[1] + dx, dy, s, nil, (opaque and level < 256) and 1 or 0.5)
   end
-end
-
--- The fade a game frame on (a claim's `at`): the menu background's fade step is one number a game frame (2 a frame, 8 frames from black to the
--- picture), and every level the draw takes is a function of it: the picture's brightness (step * 8), the frame behind it (128 - that) and, in
--- menu_fade plain, the black tile's and the picture's opacity (project_settings.cpp pc_menu_fade_levels, the same maths on the fractional step).
--- So the image at t shows the step a + (b - a) * t: a continuous ramp, and the game frame's own (t = 1) is what the game draws. A plain / original
--- switch between the two frames is not one fade (nothing in between). The zero step keeps the phase lists through the last interval.
-local at_background = {}
-M.at.menu_background = function(a, b, t)
-  if a.fade < 16 and b.fade < 16 and (a.dim >= 0) ~= (b.dim >= 0) then return nil end -- (the buffer and the slot alternate with the game frame: the later one's)
-  local e = at_background
-  local step = a.fade + (b.fade - a.fade) * t
-  e.fade, e.brightness, e.ot_slot, e.buffer = step, b.brightness, b.ot_slot, b.buffer
-  e.dim, e.open = -1, -1
-  if a.dim >= 0 or b.dim >= 0 then -- (menu_fade plain: dimmed to black under a tile, then the picture in from black)
-    local cut = fade_dip < 0.05 and 0.05 or fade_dip > 0.95 and 0.95 or fade_dip
-    local u = step / 16
-    local black, shown = u / cut, (u - cut) / (1 - cut)
-    black, shown = black < 0 and 0 or black > 1 and 1 or black, shown < 0 and 0 or shown > 1 and 1 or shown
-    e.dim, e.open = math.floor(black * 256 + 0.5), math.floor(shown * 256 + 0.5)
-  end
-  return e
 end
 
 -- option_value: classic_options.c draw_values' row, the same printer calls from the same copied inputs. Each glyph

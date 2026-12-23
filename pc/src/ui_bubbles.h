@@ -10,12 +10,14 @@
  * ui_outline_boost: 2D lines (and vector bubble outlines) this many output
  * pixels thicker, 0-3 (a bolder inked look; 0 as the game).
  *
- * ui_bubbles: original (default) draws the talk bubbles as the game's
- * packets; vector draws each bubble the game builds this frame (its own
- * corners, edges, tail, size and zoom, BATTLE.PRG vs_menu_drawTextBoxFrame) as one
+ * ui_bubbles: original (default) draws the talk bubbles' outlines and their
+ * shadows' as the game's lines; vector draws each bubble (its own corners,
+ * edges, tail, size and zoom, BATTLE.PRG vs_menu_drawTextBoxFrame) as one
  * shape: the fill from the game's textured polygons and its paper texture
  * sampled nearest, the drop shadow, and an anti-aliased outline
- * ui_bubble_outline native pixels thick (ui_bubbles.c). */
+ * ui_bubble_outline native pixels thick. Both are the dialogue presenter's
+ * (gpu_hw.c dialogue_frame), at each image's moment; ui_bubbles.c follows the
+ * game's geometry for the RPC. */
 #ifndef ROOD_UI_BUBBLES_H
 #define ROOD_UI_BUBBLES_H
 #include <stdint.h>
@@ -35,33 +37,20 @@ extern float pc_ui_bubble_outline; /* vector outline thickness, native pixels (0
 extern const char* const pc_ui_lines_names[2];
 extern const char* const pc_ui_bubbles_names[2];
 
-/* hw_cmd.c: a 2D triangle the port builds, at unrounded VRAM positions
- * (drawing offset applied), as records of the stream. cover: coverage
- * blended (uv[0], uv[2], uv[4]: each vertex's coverage 0..256; untextured). */
-void pc_hwc_shape_triangle(const float* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage,
-    unsigned clut, unsigned window, const int* clip, int mask_set, int cover);
 /* Native (VRAM) pixels per presented output pixel. */
 float pc_hw_native_per_output(void);
 extern long pc_hw_lines_drawn; /* line segments the hardware path drew (tests) */
-/* Set while the packet being drawn is one the hardware path leaves out
- * (the CPU rasterizer still draws it): a vector bubble's original packets. */
-extern int pc_hw_suppress;
 
 /* The game (BATTLE.PRG, under ROOD_PC): text box `id`'s rectangle this
  * frame in 16.16 (vs_menu_updateTextBoxes), and its frame's packets [start, end)
  * built from `shape` (vs_menu_drawTextBoxFrame). */
-void pc_bubble_rect(int id, int x, int y, int w, int h, int scale, int center_x, int center_y, int state);
-void pc_bubble_text(int id, const void* start, const void* end);
-int pc_bubble_presentable(int id);
+void pc_bubble_rect(int id, int x, int y, int w, int h);
 /* `flags` points at the text box's flag word, `rect` its x, y, w, h (four shorts in a row: vs_battle_textBox frameX through frameHeight). */
 void pc_bubble_frame(int id, const unsigned* flags, const short* rect, const void* shape, const void* start, const void* end);
-/* boot_runtime.c: a GPU packet is about to be drawn (draw offset, drawing
- * area); sets pc_hw_suppress for a vector bubble's packets and draws the
- * bubble's shapes in their place. */
-int pc_ui_bubble_find(const void* packet);
-void pc_ui_bubble_packet(int index, const void* packet, int draw_x, int draw_y, const int* clip);
-/* A new ordering table (pc_hw_begin_ot). */
-void pc_ui_bubbles_frame(void);
+/* A vector bubble's outline thickness (native pixels) and its anti-aliased edge's width, as the dialogue presenter draws it
+ * (gpu_hw.c dialogue_frame). */
+float pc_ui_bubble_outline_width(void);
+float pc_ui_bubble_feather(void);
 
 /* Emote bubbles (ui_emotes.c: BATTLE.PRG vs_battle_drawActorMarker's bubbles over
  * actors): whether 2D region [u0, u1] x [v0, v1] of page `tpage` / CLUT

@@ -594,35 +594,16 @@ extern void pc_gte_new_generation(void);
 /* The frame's serial (a game frame's number: the classic UI's presenters keep what they read from one game frame for the next). */
 static unsigned frame_serial;
 static int sphere_item[ITEMS]; /* by item index: 1 + shape * 512 + point | intensity << 16 for a line item that is a segment of the targeting sphere, else 0 */
-static pc_ui_slide_sample slide_item[ITEMS];
-const pc_ui_slide_sample* pc_frame_drawing_ui_slide;
-static void frame_ui_motion(int first, int end, pc_ui_slide_sample sample)
+static short text_lift[ITEMS][2]; /* by item: pc_frame_text_lift's (dx, dy), and text_lifted 1 when set */
+static unsigned char text_lifted[ITEMS];
+void pc_frame_text_lift(int first, int end, int dx, int dy)
 {
+    if (first < 0)
+        first = 0;
     if (end > pc_item_frame.count)
         end = pc_item_frame.count;
     for (int i = first; i < end; i++)
-        slide_item[i] = sample;
-}
-
-void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y)
-{
-    frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x, .y = (short)y,
-        .from_x = (short)from_x, .from_y = (short)from_y, .index = (unsigned char)(id + 1),
-        .opening = PC_UI_MOTION_SLIDE, .opacity = -1, .style = style });
-}
-
-void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int y1)
-{
-    frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x1, .y = (short)y1,
-        .from_x = (short)x0, .from_y = (short)y0, .index = (unsigned char)(id + 1),
-        .opening = PC_UI_MOTION_LEADER, .opacity = -1, .style = 1 });
-}
-
-void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening)
-{
-    frame_ui_motion(first, end, (pc_ui_slide_sample){ .index = (unsigned char)(PC_UI_MOTION_TEXT_FADE + box + 1),
-        .opening = opening != 0,
-        .opacity = opacity, .style = 1 });
+        text_lift[i][0] = (short)dx, text_lift[i][1] = (short)dy, text_lifted[i] = 1;
 }
 
 static pc_sphere_state sphere_now; /* the targeting sphere's shapes of this game frame (pc_sphere_begin) */
@@ -1164,20 +1145,15 @@ void pc_frame_begin(void)
 
 extern int pc_hw_active __attribute__((weak));
 extern int pc_ui_menus __attribute__((weak));
-extern int pc_ui_bubbles __attribute__((weak));
 extern int pc_classic_capturing(void) __attribute__((weak));
 extern int pc_classic_parity_on(void) __attribute__((weak));
 
-int pc_dialogue_band_present_on(void)
-{
-    return &pc_hw_active && pc_hw_active && (!&pc_ui_menus || !pc_ui_menus)
-        && (!pc_classic_capturing || !pc_classic_capturing())
-        && (!pc_classic_parity_on || !pc_classic_parity_on());
-}
-
+/* The dialogue presenter draws every talk bubble, band and box text, whichever menus are on (the modern menus draw none of them). */
 int pc_dialogue_present_on(void)
 {
-    return pc_dialogue_band_present_on() && (!&pc_ui_bubbles || !pc_ui_bubbles);
+    return &pc_hw_active && pc_hw_active
+        && (!pc_classic_capturing || !pc_classic_capturing())
+        && (!pc_classic_parity_on || !pc_classic_parity_on());
 }
 
 static struct {
@@ -1199,7 +1175,7 @@ static pc_ui_record dialogue_sample(int kind, int box)
 
 void pc_dialogue_box(int box, int state, unsigned identity, int x, int y, int center_x, int center_y, int scale)
 {
-    if (!pc_dialogue_band_present_on())
+    if (!pc_dialogue_present_on())
         return;
     if (dialogue_box[box].serial != frame_serial - 1 || !dialogue_box[box].state
         || (state > 0 && state < dialogue_box[box].state)
@@ -1219,8 +1195,7 @@ static int dialogue_arrow = -1;
 
 void pc_dialogue_text_begin(int box, int fixed, int anchor)
 {
-    const int band = (dialogue_box[box].identity & 7u) == 4;
-    if (band ? !pc_dialogue_band_present_on() : !pc_dialogue_present_on())
+    if (!pc_dialogue_present_on())
         return;
     dialogue_text = dialogue_sample(PC_UI_DIALOGUE_TEXT, box);
     dialogue_text.dialogue.text.fixed = fixed;
@@ -1291,7 +1266,7 @@ extern float pc_info_box_cover, pc_info_box_inset, pc_info_box_header_dy;
 
 void pc_dialogue_band(int box, int top, int edge, int lines, int wh, int uv, int left, int first)
 {
-    if (!pc_dialogue_band_present_on() || !dialogue_box[box].state)
+    if (!pc_dialogue_present_on() || !dialogue_box[box].state)
         return;
     pc_ui_record record = dialogue_sample(PC_UI_DIALOGUE_BAND, box);
     record.dialogue.band.top = top, record.dialogue.band.edge = edge, record.dialogue.band.lines = lines;
@@ -1453,7 +1428,7 @@ pc_item* pc_frame_add(int kind, int depth)
         return NULL;
     }
     pc_item* it = &pc_item_frame.item[pc_item_frame.count++];
-    slide_item[pc_item_frame.count - 1].index = 0;
+    text_lifted[pc_item_frame.count - 1] = 0;
     if (census_on)
         census_note(pc_item_frame.count - 1);
     memset(it, 0, sizeof *it);
@@ -2252,16 +2227,12 @@ void pc_frame_immediate(int first)
     if (pc_ui_window_now_items && first >= 0)
         pc_ui_window_now_items(first, pc_item_frame.count, 0);
     if (immediate_build(first, NULL, 0)) {
-        const pc_ui_slide_sample* saved = pc_frame_drawing_ui_slide;
-        if (first >= 0 && first < pc_item_frame.count && slide_item[first].index)
-            pc_frame_drawing_ui_slide = &slide_item[first];
         pc_frame_drawing_hidden = first >= 0 && first < pc_item_frame.count && (pc_item_frame.item[first].flags & PC_ITEM_HW_HIDDEN);
         if (pc_draw_immediate_packet)
             pc_draw_immediate_packet(immediate_packet);
         pc_frame_drawing_hidden = 0;
         for (int i = first; i >= 0 && i < pc_item_frame.count; ++i)
             pc_item_frame.item[i].flags &= ~PC_ITEM_HW_HIDDEN; /* (the item list is the game's memory: left as it was) */
-        pc_frame_drawing_ui_slide = saved;
     }
     pc_frame_rewind(first);
 }
@@ -2292,7 +2263,6 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_span = it->flags & PC_ITEM_SPAN ? it->span : NULL;
     pc_frame_drawing_wire = it->flags & PC_ITEM_WIRE ? it->wire : NULL;
     pc_frame_drawing_sphere = index >= 0 && index < ITEMS && it->kind == PC_ITEM_LINE ? sphere_item[index] : 0;
-    pc_frame_drawing_ui_slide = index >= 0 && index < ITEMS && slide_item[index].index ? &slide_item[index] : NULL;
     pc_frame_drawing_sub = it->has_sub ? it->sub : NULL;
     if (index >= 0 && variant_tick[index]) {
         element = variant_tick[index];
@@ -2336,7 +2306,6 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_span = NULL;
     pc_frame_drawing_wire = NULL;
     pc_frame_drawing_sphere = 0;
-    pc_frame_drawing_ui_slide = NULL;
     pc_frame_drawing_present = NULL;
     pc_frame_drawing_sub = NULL;
     pc_frame_drawing_phase = pc_frame_drawing_phases = 0;
@@ -2509,9 +2478,6 @@ static int text_held(int index)
     for (int i = 0; i < text_left_count; ++i)
         if (index >= text_left[i][0] && index < text_left[i][1])
             return 1;
-    if (index < ITEMS && slide_item[index].index && slide_item[index].opening != PC_UI_MOTION_SLIDE) /* (it fades or follows a leader by a
-                                                                                                        * motion of its own: pc_frame_text_opacity, pc_frame_ui_leader) */
-        return 1;
     if (index < ITEMS && (variant_attach[index] || variant_tick[index])) /* (an element drawn by its claim at each image's phase: its phase lists hang on
                                                                        * its items (pc_frame_variants_begin), the Map's rooms and their icons) */
         return 1;
@@ -2590,7 +2556,8 @@ static void sweep_text(void)
                 continue;
             }
             if (!text_glyph(at, run_mode) || text_held(end) || pc_frame_item_placement(at).geometry != edge
-                || (end < ITEMS && i < ITEMS && slide_item[end].index != slide_item[i].index))
+                || (end < ITEMS && i < ITEMS && (text_lifted[end] != text_lifted[i] || text_lift[end][0] != text_lift[i][0]
+                    || text_lift[end][1] != text_lift[i][1])))
                 break;
             text_mode_after(at, &run_mode);
             const unsigned word = text_word(at);
@@ -2604,9 +2571,9 @@ static void sweep_text(void)
         if (cells > PC_UI_HUD_CELLS && cut > i)
             last = cut - 1;
         const int stop = last + 1; /* (the run's last glyph: what follows it is the next run's, or not text) */
-        /* (a run that slides (pc_frame_ui_slide_from: a target row's name) is lifted from where the slide had it, as the row's plate is) */
-        const pc_ui_slide_sample* slide = i < ITEMS && slide_item[i].index ? &slide_item[i] : NULL;
-        pc_ui_text_run(i, stop, mode, slide ? (float)(slide->from_x - slide->x) : 0.0f, slide ? (float)(slide->from_y - slide->y) : 0.0f);
+        /* (a run that slides (pc_frame_text_lift: a target row's name) is lifted from where the game had it, as the row's plate is) */
+        const int lifted = i < ITEMS && text_lifted[i];
+        pc_ui_text_run(i, stop, mode, lifted ? (float)text_lift[i][0] : 0.0f, lifted ? (float)text_lift[i][1] : 0.0f);
         for (; i < stop; ++i)
             text_mode_after(&pc_item_frame.item[i], &text_mode);
     }

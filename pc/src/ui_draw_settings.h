@@ -22,6 +22,7 @@ typedef struct {
 typedef struct {
     int text, layout, snap, overlay, upscale, subpixel, bubbles;
     int lines, outline_boost;
+    float bubble_outline; /* pc_ui_bubble_outline: a vector bubble's outline (ui_bubbles.c pc_ui_bubble_outline_width) */
     float wire_width, glide_curve, glide_max;
     int text_field, bubble_align;
     unsigned text_generation;

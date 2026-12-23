@@ -14,7 +14,6 @@ const OpacityOn = *const fn () callconv(.c) c_int;
 const GlyphFadeRange = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
 const ItemCount = *const fn () callconv(.c) c_int;
 const ItemOpacity = *const fn (c_int, c_int, c_int) callconv(.c) void;
-const TextOpacity = *const fn (c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 
 /// orig: _pcFadeBegin (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// 1 when the box's text is drawn as glyph sprites (then nothing is read
@@ -44,7 +43,7 @@ fn fadeGlyph(character: c_uint, x: c_int, y: c_int) void {
 
 /// orig: _pcFadeEnd (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// The glyphs drawn since fadeBegin at `alpha` (16.16); the colour and brightness restored.
-fn fadeEnd(alpha: c_int, first_item: c_int, box_id: c_int, opening: bool) void {
+fn fadeEnd(alpha: c_int, first_item: c_int) void {
     if (psx.weak(GlyphFadeRange, "pc_frame_glyph_fade_range")) |packets| {
         packets(v.g._pcFadeStart().*, psx.get(v.g.vs_scratch().nextPrim), alpha);
     }
@@ -52,9 +51,6 @@ fn fadeEnd(alpha: c_int, first_item: c_int, box_id: c_int, opening: bool) void {
     if (psx.weak(ItemCount, "pc_frame_count")) |count| {
         const end = count();
         if (psx.weak(ItemOpacity, "pc_frame_opacity")) |opacity| opacity(first_item, end, alpha);
-        if (psx.weak(TextOpacity, "pc_frame_text_opacity")) |record| {
-            record(first_item, end, box_id, alpha, @intFromBool(opening));
-        }
     }
     v.g.vs_render_fontPaletteStyle().* = psx.conv(u8, v.g._pcFadeColor().*);
     v.g._fontBrightness().* = v.g._pcFadeBrightness().*;
@@ -168,7 +164,7 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
     }
 
     const b = buf orelse {
-        fadeEnd(arg1, first_item, box_id, box.state >= 0);
+        fadeEnd(arg1, first_item);
         if (psx.weak(DialogueEnd, "pc_dialogue_text_end")) |end| end(arg1);
         return;
     };
