@@ -319,6 +319,12 @@ static void area_sync(const pc_hwc_draw_area* area)
     memcpy(area_sent_clip, area->clip, sizeof area_sent_clip);
     memcpy(record(C_DRAW_AREA, sizeof area_sent), &area_sent, sizeof area_sent);
 }
+/* Where the area's frame lies (x, y): what turns the frame's units into where they lie, for the decisions made here that are the renderer's
+ * (they compare with what lies in texture space). */
+static void area_place(const pc_hwc_draw_area* area, int place[2])
+{
+    place[0] = area->clip[0] - area->local[0], place[1] = area->clip[1] - area->local[1];
+}
 void pc_hwc_set_draw_area(const pc_hwc_draw_area* area)
 {
     area_sync(area);
@@ -487,12 +493,13 @@ void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned t
         pc_hwc_flush();
 }
 
-void pc_hwc_set_attr(const pc_hw_attr* attr, int screen_x, int screen_w)
+void pc_hwc_set_attr(const pc_hw_attr* attr, const pc_hwc_draw_area* area, int screen_w)
 {
+    area_sync(area);
     struct {
         pc_hw_attr attr;
         int x, w;
-    } a = { *attr, screen_x, screen_w };
+    } a = { *attr, area->offset[0], screen_w }; /* (the screen from the draw offset, in the frame's units) */
     pc_hwc_mirror.cur_effect = attr->effect;
     memcpy(record(C_SET_ATTR, sizeof a), &a, sizeof a);
     pc_hw_sphere_seg segment;
@@ -585,11 +592,14 @@ void pc_hwc_rect(int x, int y, int w, int h, int u, int v, unsigned color, unsig
         .mask_check = mask_check, .command = pc_gpu_command, .immediate = pc_gpu_immediate };
     {   /* what it draws is the target's alone: the area is stale in the game's VRAM (the decision a triangle of it would get) */
         pc_hw_tri_decision d;
+        int place[2];
+        area_place(area, place);
         const int uv[6] = { u, v, u + w, v, u, v + h };
-        const int bounds[4] = { x, y, x + w, y + h };
+        const int bounds[4] = { x + place[0], y + place[1], x + w + place[0], y + h + place[1] };
         pc_hw_triangle_decide(uv, code, tpage, area->clip, pc_hwc_mirror.is_2d, pc_hwc_mirror.poly_effect, 1, pc_hw_suppress, bounds, &d);
         r.marked = d.mark;
         memcpy(r.area, d.area, sizeof r.area);
+        r.area[0] -= place[0], r.area[1] -= place[1]; /* (in the frame's units, as the rectangle) */
     }
     {
         pc_ui_text_piece_info call = { 0 };
@@ -617,8 +627,12 @@ void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int s
     if (delta)
         memcpy(r.delta, delta, sizeof r.delta);
     if (pc_hw_active && !pc_hw_suppress) { /* (pc_hw_line draws it: its bounds are the target's alone) */
-        const int bounds[4] = { x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, (x0 > x1 ? x0 : x1) + 1, (y0 > y1 ? y0 : y1) + 1 };
+        int place[2];
+        area_place(area, place);
+        const int bounds[4] = { (x0 < x1 ? x0 : x1) + place[0], (y0 < y1 ? y0 : y1) + place[1], (x0 > x1 ? x0 : x1) + 1 + place[0],
+            (y0 > y1 ? y0 : y1) + 1 + place[1] };
         pc_hw_drawn_area(area->clip, bounds, r.area);
+        r.area[0] -= place[0], r.area[1] -= place[1]; /* (in the frame's units, as the line) */
         r.marked = 1;
     }
     memcpy(record(C_LINE, sizeof r), &r, sizeof r);
@@ -648,8 +662,11 @@ void pc_hwc_triangle_effect(const int* xy, const int* uv, const int* rgb, unsign
         for (int i = 1; i < 3; i++)
             x0 = xy[2 * i] < x0 ? xy[2 * i] : x0, x1 = xy[2 * i] > x1 ? xy[2 * i] : x1,
             y0 = xy[2 * i + 1] < y0 ? xy[2 * i + 1] : y0, y1 = xy[2 * i + 1] > y1 ? xy[2 * i + 1] : y1;
-        const int bounds[4] = { x0, y0, x1 + 1, y1 + 1 };
+        int place[2];
+        area_place(area, place);
+        const int bounds[4] = { x0 + place[0], y0 + place[1], x1 + 1 + place[0], y1 + 1 + place[1] };
         pc_hw_triangle_decide(uv, code, tpage, area->clip, pc_hwc_mirror.is_2d, pc_hwc_mirror.poly_effect, 1, pc_hw_suppress, bounds, &t.decision);
+        t.decision.area[0] -= place[0], t.decision.area[1] -= place[1]; /* (in the frame's units, as the triangle) */
     }
     if (t.decision.action != PC_HW_TRI_IGNORE) {
         memcpy(t.xy, xy, sizeof t.xy), memcpy(t.uv, uv, sizeof t.uv), memcpy(t.rgb, rgb, sizeof t.rgb);
@@ -683,7 +700,7 @@ int pc_hwc_text_quad(const float* xy, const int* uv, const int* rgb, unsigned co
     const pc_hwc_draw_area* area, int mask_set, int mask_check)
 {
     text_piece_record q;
-    if (!pc_hw_text_quad_decide(text_emitting, xy, uv, code, tpage, clut, area->clip, &q.info))
+    if (!pc_hw_text_quad_decide(text_emitting, xy, uv, code, tpage, clut, area->local, &q.info)) /* (its place and area in the frame's units) */
         return 0;
     pc_ui_text_piece_call(pc_gpu_command, &q.info);
     q.rgb = (unsigned)(rgb[0] | rgb[1] << 8 | rgb[2] << 16), q.code = code, q.window = window;
@@ -998,6 +1015,8 @@ void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set
 /* The renderer's side of the drawing area (C_DRAW_AREA): where it lies and where its draw offset is, in the target's units, as the renderer
  * mapped them (gpu_hw.c pc_hw_draw_area); the draws applied after it are drawn there. */
 static int draw_clip[4] = { 0, 0, 1024, 512 }, draw_origin[2];
+/* Where the area's frame lies (x, y): the draws' positions come in the frame's units, and the renderer's hooks take them where they lie. */
+static int draw_place[2];
 static void apply_batch(batch* b)
 {
     int end = b->pending, at = 0;
@@ -1028,6 +1047,8 @@ static void apply_batch(batch* b)
         case C_SET_PRECISE: {
             float v[6];
             memcpy(v, r, sizeof v);
+            for (int k = 0; k < 6; k++)
+                v[k] += (float)draw_place[k & 1];
             pc_hw_set_precise(v);
             at += 1 + (int)sizeof v;
             break;
@@ -1049,6 +1070,8 @@ static void apply_batch(batch* b)
         case C_SET_FLIPPED_UV: {
             int v[12];
             memcpy(v, r, sizeof v);
+            for (int k = 0; k < 6; k++)
+                v[k] += draw_place[k & 1];
             pc_hw_set_flipped_uv(v, v + 6);
             at += 1 + (int)sizeof v;
             break;
@@ -1056,7 +1079,7 @@ static void apply_batch(batch* b)
         case C_SET_BOUNDS: {
             bounds_record b;
             memcpy(&b, r, sizeof b);
-            pc_hw_set_bounds(b.x0, b.y0, b.x1, b.y1, b.code, b.tpage, b.clut, b.has_uv ? b.uv : NULL, draw_clip, b.order);
+            pc_hw_set_bounds(b.x0 + draw_place[0], b.y0 + draw_place[1], b.x1 + draw_place[0], b.y1 + draw_place[1], b.code, b.tpage, b.clut, b.has_uv ? b.uv : NULL, draw_clip, b.order);
             at += 1 + (int)sizeof b;
             break;
         }
@@ -1172,7 +1195,7 @@ static void apply_batch(batch* b)
                 int x, w;
             } a;
             memcpy(&a, r, sizeof a);
-            pc_hw_set_attr(&a.attr, a.x, a.w);
+            pc_hw_set_attr(&a.attr, a.x + draw_place[0], a.w);
             at += 1 + (int)sizeof a;
             break;
         }
@@ -1220,6 +1243,7 @@ static void apply_batch(batch* b)
             int was_immediate = pc_gpu_immediate;
             pc_gpu_immediate = q.immediate;
             pc_hw_set_call(q.string, q.advance, q.align);
+            q.x += draw_place[0], q.y += draw_place[1], q.area[0] += draw_place[0], q.area[1] += draw_place[1];
             if (q.marked)
                 pc_hw_mark_drawn(q.area);
             pc_hw_rect(q.x, q.y, q.w, q.h, q.u, q.v, q.color, q.code, q.tpage, q.clut, q.window, draw_clip, q.mask_set, q.mask_check);
@@ -1232,6 +1256,8 @@ static void apply_batch(batch* b)
         case C_LINE: {
             line_record q;
             memcpy(&q, r, sizeof q);
+            q.x0 += draw_place[0], q.y0 += draw_place[1], q.x1 += draw_place[0], q.y1 += draw_place[1];
+            q.area[0] += draw_place[0], q.area[1] += draw_place[1];
             if (q.marked)
                 pc_hw_mark_drawn(q.area);
             pc_hw_screen_line_delta(q.delta);
@@ -1242,6 +1268,9 @@ static void apply_batch(batch* b)
         case C_TRIANGLE: {
             triangle_record t;
             memcpy(&t, r, sizeof t);
+            for (int k = 0; k < 6; k++)
+                t.xy[k] += draw_place[k & 1];
+            t.decision.area[0] += draw_place[0], t.decision.area[1] += draw_place[1];
             pc_hw_triangle_apply(t.xy, t.uv, t.rgb, t.code, t.tpage, t.clut, t.window, draw_clip, t.mask_set, t.mask_check,
                 &t.decision);
             at += 1 + (int)sizeof t;
@@ -1250,6 +1279,8 @@ static void apply_batch(batch* b)
         case C_TEXT_PIECE: {
             text_piece_record q;
             memcpy(&q, r, sizeof q);
+            q.info.x += (float)draw_place[0], q.info.y += (float)draw_place[1];
+            q.info.clip[0] += draw_place[0], q.info.clip[1] += draw_place[1];
             int was_immediate = pc_gpu_immediate;
             pc_gpu_immediate = q.immediate;
             pc_hw_text_piece_apply(&q.info, q.rgb, q.code, q.window, q.mask_set, q.mask_check, q.command);
@@ -1322,6 +1353,7 @@ static void apply_batch(batch* b)
             } a;
             memcpy(&a, r, sizeof a);
             pc_hw_draw_area(a.frame, a.local, a.offset, draw_clip, draw_origin);
+            draw_place[0] = draw_clip[0] - a.local[0], draw_place[1] = draw_clip[1] - a.local[1];
             at += 1 + (int)sizeof a;
             break;
         }

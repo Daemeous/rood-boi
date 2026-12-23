@@ -235,10 +235,11 @@ static void shown_rect(int r[4])
         return;
     r[0] = r[1] = 0, r[2] = PC_VIEW_BASE_W, r[3] = PC_VIEW_BASE_H;
 }
-/* The drawing area (hw_cmd.h): the frame drawn into, the area and the draw offset in its logical units, and where the area lies; draw_x,
- * draw_y: where the offset lies (the walk adds it to every vertex). Set by draw_area_set and draw_area_where alone; area_now names it. */
+/* The drawing area (hw_cmd.h): the frame drawn into, the area and the draw offset in its logical units, and where the area lies. The walk
+ * draws in the frame's units: it adds the offset (draw_area.offset) to every vertex, and the renderer adds the frame's place. Set by
+ * draw_area_set and draw_area_where alone; area_now names it (the walk asks before a primitive, so its vertices are in the frame's units). */
 static pc_hwc_draw_area draw_area = { -1, { 0, 0, 1024, 512 }, { 0, 0 }, { 0, 0, 1024, 512 } };
-static int draw_x, draw_y, tpage;
+static int tpage;
 /* An area set by where it lies (draw_area_where) is named by its frame at its first use (area_now): the raw commands set the corners and the
  * offset one word at a time, and the frame is looked up once for what is drawn. `area_prefer`: the frame it was in before. */
 static int area_unnamed, area_prefer = -1;
@@ -266,12 +267,10 @@ static int frame_holding(const int r[4], int prefer, int place[4])
  * maps the area with the frames as they are now. */
 static void draw_area_set(int frame, const int local[4], const int offset[2])
 {
-    int at[4] = { offset[0], offset[1], 0, 0 }, origin[4];
     pc_hwc_draw_area a = { frame, { local[0], local[1], local[2], local[3] }, { offset[0], offset[1] }, { 0, 0, 0, 0 } };
-    if (!pc_frames_place(frame, local, a.clip) || !pc_frames_place(frame, at, origin))
-        a = (pc_hwc_draw_area) { -1, { 0, 0, 0, 0 }, { 0, 0 }, { 0, 0, 0, 0 } }, origin[0] = origin[1] = 0;
+    if (!pc_frames_place(frame, local, a.clip))
+        a = (pc_hwc_draw_area) { -1, { 0, 0, 0, 0 }, { 0, 0 }, { 0, 0, 0, 0 } };
     draw_area = a;
-    draw_x = origin[0], draw_y = origin[1];
     area_unnamed = 0;
     pc_hwc_set_draw_area(&draw_area);
 }
@@ -282,9 +281,9 @@ static void draw_area_where(const int clip[4], const int offset[2])
         area_prefer = draw_area.frame;
     area_unnamed = 1;
     draw_area = (pc_hwc_draw_area) { -1, { clip[0], clip[1], clip[2], clip[3] }, { offset[0], offset[1] }, { clip[0], clip[1], clip[2], clip[3] } };
-    draw_x = offset[0], draw_y = offset[1];
 }
-/* The drawing area, named by the frame in use that holds it whole (-1: none) and in that frame's units. */
+/* The drawing area, named by the frame in use that holds it whole (-1: none) and in that frame's units; the renderer has it (a record when
+ * it changed, or was not sent since a restore) before the primitive drawn in it. */
 static const pc_hwc_draw_area* area_now(void)
 {
     if (area_unnamed) {
@@ -294,16 +293,22 @@ static const pc_hwc_draw_area* area_now(void)
         if (draw_area.frame >= 0)
             for (int i = 0; i < 2; i++)
                 draw_area.local[i] = draw_area.clip[i] - place[i], draw_area.offset[i] -= place[i];
-        pc_hwc_set_draw_area(&draw_area);
     }
+    pc_hwc_set_draw_area(&draw_area);
     return &draw_area;
 }
-/* A primitive's pixels (inclusive, where they lie) as far as they are inside the drawing area: vram_note_drawn. */
+/* Where the draw offset lies (x, y): the offset and the frame's place. */
+static void area_origin(int origin[2])
+{
+    for (int i = 0; i < 2; i++)
+        origin[i] = draw_area.offset[i] + draw_area.clip[i] - draw_area.local[i];
+}
+/* A primitive's pixels (inclusive, in the frame's units) as far as they are inside the drawing area: vram_note_drawn, where they lie. */
 static void area_note_drawn(int x0, int y0, int x1, int y1)
 {
-    const int* c = draw_area.clip;
-    vram_note_drawn(x0 > c[0] ? x0 : c[0], y0 > c[1] ? y0 : c[1], x1 < c[0] + c[2] - 1 ? x1 : c[0] + c[2] - 1,
-        y1 < c[1] + c[3] - 1 ? y1 : c[1] + c[3] - 1);
+    const int *c = draw_area.local, dx = draw_area.clip[0] - c[0], dy = draw_area.clip[1] - c[1];
+    vram_note_drawn((x0 > c[0] ? x0 : c[0]) + dx, (y0 > c[1] ? y0 : c[1]) + dy, (x1 < c[0] + c[2] - 1 ? x1 : c[0] + c[2] - 1) + dx,
+        (y1 < c[1] + c[3] - 1 ? y1 : c[1] + c[3] - 1) + dy);
 }
 static unsigned int frames;
 static unsigned texture_window, mask_set, mask_check;
@@ -1985,14 +1990,18 @@ static void commands(uint32_t* p, unsigned n)
         if (code == 0xe3) {
             const int* c = draw_area.clip;
             const int x = p[i] & 1023, y = (p[i] >> 10) & 511, r[4] = { x, y, c[0] + c[2] - x, c[1] + c[3] - y };
-            draw_area_where(r, (const int[2]) { draw_x, draw_y });
+            int origin[2];
+            area_origin(origin);
+            draw_area_where(r, origin);
             ++i;
             continue;
         }
         if (code == 0xe4) {
             const int* c = draw_area.clip;
             const int r[4] = { c[0], c[1], (p[i] & 1023) + 1 - c[0], ((p[i] >> 10) & 511) + 1 - c[1] };
-            draw_area_where(r, (const int[2]) { draw_x, draw_y });
+            int origin[2];
+            area_origin(origin);
+            draw_area_where(r, origin);
             ++i;
             continue;
         }
@@ -2009,7 +2018,8 @@ static void commands(uint32_t* p, unsigned n)
             unsigned words = 2 + tex + (size == 0);
             if (n - i < words)
                 pc_unimplemented("truncated sprite packet");
-            int x = (int16_t)p[i + 1] + draw_x, y = (int16_t)(p[i + 1] >> 16) + draw_y;
+            const pc_hwc_draw_area* area = area_now(); /* (the rectangle in the frame's units) */
+            int x = (int16_t)p[i + 1] + area->offset[0], y = (int16_t)(p[i + 1] >> 16) + area->offset[1];
             unsigned wh = size == 0 ? p[i + words - 1] : size == 1 ? 0x10001u : size == 2 ? 0x80008u : 0x100010u;
             /* The GPU keeps 10 bits of the width and 9 of the height (PSX-SPX,
              * as DuckStation decodes them). The game relies on it: MENU0's LV
@@ -2412,7 +2422,7 @@ static void draw_packet(void* data, int chain)
         int stream_was = pc_stream_on;
         if (item_marker || variant)
             stream_set_on(0);
-        pc_hwc_set_attr(attr, draw_x, display_source.w);
+        pc_hwc_set_attr(attr, area_now(), display_source.w);
         /* a draw item (or an immediate one) the hardware picture leaves out (a rain drop room geometry hides): for this packet alone (an immediate one
          * has no table to begin after it, which is where the flag is cleared: the logos', left set, hid the title's picture that followed) */
         const int hidden_here = (chain == 0 || chain == 2) && pc_frame_drawing_hidden && &pc_hw_suppress && !pc_hw_suppress;
@@ -2750,8 +2760,10 @@ void pc_battle_frame_complete(void)
 
 void pc_photo_effect_draw_state(photo_effect_draw_state* state)
 {
+    int origin[2];
+    area_origin(origin);
     *state = (photo_effect_draw_state){
-        { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] }, { draw_x, draw_y },
+        { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] }, { origin[0], origin[1] },
         (unsigned)tpage, texture_window, mask_set, mask_check
     };
 }

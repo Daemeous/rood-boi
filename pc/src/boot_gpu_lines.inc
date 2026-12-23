@@ -2,6 +2,7 @@
  * (pc_hwc_line); nothing is drawn here. */
 static void line_segment(uint32_t a, uint32_t b, unsigned ca, unsigned cb, int semi, uint64_t order)
 {
+    const int draw_x = area_now()->offset[0], draw_y = draw_area.offset[1]; /* (the line in the drawing area's frame's units) */
     int x0 = (int32_t)(a << 21) >> 21, y0 = (int32_t)(a << 5) >> 21;
     int x1 = (int32_t)(b << 21) >> 21, y1 = (int32_t)(b << 5) >> 21;
     int dx = x1 - x0, dy = y1 - y0;

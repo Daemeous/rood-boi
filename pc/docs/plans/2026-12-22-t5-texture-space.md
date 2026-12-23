@@ -325,6 +325,19 @@ default fight lane, and the fade, map, picture, reload and cutscene suites of A3
    drawn (`draw_batch`, lines, fills). Bounds, `pc_hwc_set_bounds`, the widescreen 2D classification and the UI motion's `draw_x` move
    to local coordinates. Extra gate: widescreen (16:9) `build_compare` run of the same routes, `menu_open_slide_smoke`,
    `menu_open_scale_smoke`.
+   Done (2026-12-23): the walk draws in the drawing area's frame's units. It adds the area's offset (`draw_area.offset`, the
+   frame's units) to every vertex and asks for the area first (`area_now`: a raw area is named and the renderer has it before the
+   primitive), and every position the stream carries is in those units: vertices, precise and flipped corners, bounds, a rectangle's
+   and a line's ends, a text piece's place and area, the attributes' screen (`pc_hwc_set_attr` takes the area) and the stale area a
+   draw leaves. The renderer adds where the frame lies (`draw_place`, from `C_DRAW_AREA`) once, as hw_cmd.c applies a record, so the
+   hooks and everything past them (`draw_batch`, `batch_clip`, the widescreen classification, the recordings, `shown_rect`) keep the
+   target's units: that is the renderer's own space, which step 6 packs, and recordings follow in step 5 and the display in step 4.
+   The game's VRAM notes (`area_note_drawn`) and the photo draw state still take where the area lies. The decisions hw_cmd.c makes on
+   the game's side (`pc_hw_triangle_decide`, `pc_hw_drawn_area`) compare with texture space, so they get the bounds where they lie
+   and hand back their stale area in the frame's units. `vk_hw.c` still takes rectangles in the target's units and scales them
+   itself, as `gpu_hw.c`'s GL side does through `frame_target_rect`: the target's units are the renderer's own space (nothing of the
+   game reaches `vk_hw.c` in frame units), and its 1024 x 512 targets change shape in step 6 (`make_targets`), where its rectangles
+   follow the packing.
 4. **Display by frame.** `pc_hw_set_display(frame, local area)`; the present request's source becomes the frame's target rectangle
    (`display_rect`, `shown_rect`, widescreen picture, `pc_window_frame`). `display_source` in `boot_runtime.c` goes. Extra gate:
    `present_pacing`, `movie_smoke`, `photo_foundation`, `present_steps` at 4:3 and 16:9.

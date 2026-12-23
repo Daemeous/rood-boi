@@ -42,7 +42,9 @@ extern struct pc_hwc_mirror_t {
  * where the area lies (`clip`: x, y, w, h, as pc_frames_place had it when the area was set; the producer's decisions read it). Frame -1:
  * no frame (an area the raw GPU commands set in texture space), `local` and `offset` are then where it lies. The stream carries the frame
  * and its local area and offset (a record when they change); the renderer maps them through its own frames state (gpu_hw.c
- * pc_hw_draw_area), so no record of a draw carries a place. */
+ * pc_hw_draw_area), so no record of a draw carries a place. The draws' positions (vertices, precise and flipped corners, bounds, a
+ * rectangle's or line's, a text piece's, the attributes' screen, the stale area a draw leaves) are in the frame's units too: the walk
+ * adds the offset, and the renderer adds where the frame lies when it applies them. */
 typedef struct {
     int frame, local[4], offset[2];
     int clip[4];
@@ -111,7 +113,7 @@ void pc_hwc_set_flipped_uv(const int* xy6, const int* uv6);
  * draws leave stale. */
 /* The packet about to be drawn, with its attributes by value (gpu_attr.h; resolved when its table was adopted): the renderer's
  * set_attr, and the producer's own copy for the decisions that need them. */
-void pc_hwc_set_attr(const pc_hw_attr* attr, int screen_x, int screen_w);
+void pc_hwc_set_attr(const pc_hw_attr* attr, const pc_hwc_draw_area* area, int screen_w);
 void pc_hwc_native_marker(unsigned list, const pc_hwc_draw_area* area, unsigned window, int mask_set);
 void pc_hwc_native_translucent(unsigned list, int first, int count, const pc_hwc_draw_area* area, unsigned window, int mask_set);
 void pc_hwc_ot_native_area(const pc_hwc_draw_area* area);

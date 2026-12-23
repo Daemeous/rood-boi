@@ -4,7 +4,7 @@ typedef struct {
     int x, y, u, v, color[3];
     int z; /* GTE view depth (SZ) for projected vertices, 0 for 2D */
     short delta[2]; /* the preceding screen-space effect corner, relative to this one */
-    float fx, fy; /* unrounded screen position (PGXP-style), with draw offset */
+    float fx, fy; /* unrounded screen position (PGXP-style), with draw offset (in the frame's units, as x and y) */
 } pc_gpu_vertex;
 static int64_t edge(const pc_gpu_vertex* a, const pc_gpu_vertex* b, int x2, int y2)
 {
@@ -59,6 +59,7 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
         pc_unimplemented("truncated polygon packet");
     pc_gpu_vertex vertex[4];
     unsigned cursor = 1, rgb = p[0], clut = 0;
+    const int draw_x = area_now()->offset[0], draw_y = draw_area.offset[1]; /* (the vertices in the drawing area's frame's units) */
     int screen[4][2];
     for (int i = 0; i < count; ++i) {
         if (i && gouraud)
