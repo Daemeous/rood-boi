@@ -2239,8 +2239,8 @@ static void _initSaveScreen(void)
     RECT rect;
 
     _frameBuf = 0;
-    vs_main_setDisplay(320, 0, 320, 240, 224, 0);
-    vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
+    vs_main_setDisplay(PC_FRAME_SAVE_1, &(RECT) { 0, 0, 320, 240 }, 224, 0);
+    vs_main_setDrawArea(PC_FRAME_SAVE_0, &(RECT) { 0, 0, 320, 240 }, 10, 0, 0, 0, 0);
     setRECT(&rect, 0, 0, 640, 240);
     pc_surface_clear(&rect, 0, 0, 0);
     vs_main_setDisplayOn(1);
@@ -2248,12 +2248,9 @@ static void _initSaveScreen(void)
 
 static void _saveScreenSwapBuf(void)
 {
-    int offset;
-
     _frameBuf = (1 - _frameBuf);
-    offset = _frameBuf * 320;
-    vs_main_setDisplay(320 - offset, 0, 320, 240, 224, 0);
-    vs_main_setDrawArea(offset, 0, 320, 240, 10, 0, 0, 0, 0);
+    vs_main_setDisplay(_frameBuf ? PC_FRAME_SAVE_0 : PC_FRAME_SAVE_1, &(RECT) { 0, 0, 320, 240 }, 224, 0);
+    vs_main_setDrawArea(_frameBuf ? PC_FRAME_SAVE_1 : PC_FRAME_SAVE_0, &(RECT) { 0, 0, 320, 240 }, 10, 0, 0, 0, 0);
 }
 
 typedef struct {
@@ -2485,9 +2482,9 @@ static void _saveScreenExitScreen(void)
     pc_draw_area_background(PC_VIEW_BACKGROUND_SIDE_MATTE);
 #endif
     _drawSprt(vs_getXY(256, 0), 0, vs_getWH(64, 224),
-        pc_frames_page(_frameBuf ? PC_FRAME_0 : PC_FRAME_1, 256, 0, semiTransparencySubtract));
+        pc_frames_page(_frameBuf ? PC_FRAME_SAVE_0 : PC_FRAME_SAVE_1, 256, 0, semiTransparencySubtract));
     _drawSprt(0, 0, vs_getWH(256, 224),
-        pc_frames_page(_frameBuf ? PC_FRAME_0 : PC_FRAME_1, 0, 0, semiTransparencySubtract));
+        pc_frames_page(_frameBuf ? PC_FRAME_SAVE_0 : PC_FRAME_SAVE_1, 0, 0, semiTransparencySubtract));
     {
         int first = vs_now_begin();
         vs_now_tile(PC_ITEM_INHERIT, 1, vs_getRGB0(primTileSemiTrans, 8, 8, 8), 0, vs_getWH(320, 224));
@@ -2585,8 +2582,8 @@ static int _titleLogoFrame;
 
 static void _swapLogoBuffers(int frame)
 {
-    vs_main_setDisplay(0, (frame & 1) * 256, 320, 240, 224, 0);
-    vs_main_setDrawArea(0, (1 - (frame & 1)) * 256, 320, 240, 10, 0, 0, 0, 0);
+    vs_main_setDisplay((frame & 1) ? PC_FRAME_LOGO_1 : PC_FRAME_LOGO_0, &(RECT) { 0, 0, 320, 240 }, 224, 0);
+    vs_main_setDrawArea((frame & 1) ? PC_FRAME_LOGO_0 : PC_FRAME_LOGO_1, &(RECT) { 0, 0, 320, 240 }, 10, 0, 0, 0, 0);
 }
 
 /* Each return of zero leaves one completed logo field for the title dispatcher. */
@@ -2602,8 +2599,8 @@ static int _stepTitleLogos(void)
         pc_surface_clear(&rect, 0, 0, 0);
         _drawClut(vs_getXY(320, 64), publisher_clut, vs_getWH(16, 1), "title.publisher_logo_palette");
         _drawImage(vs_getXY(320, 0), publisher_clut + 32, vs_getWH(256 / 4, 48), "title.publisher_logo");
-        vs_main_setDisplay(0, 256, 320, 240, 224, 0);
-        vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
+        vs_main_setDisplay(PC_FRAME_LOGO_1, &(RECT) { 0, 0, 320, 240 }, 224, 0);
+        vs_main_setDrawArea(PC_FRAME_LOGO_0, &(RECT) { 0, 0, 320, 240 }, 10, 0, 0, 0, 0);
         _titleLogoPhase = logoPublisherStart;
     } else {
         if (_titleLogoPhase == logoPublisherStart) {
@@ -2789,8 +2786,8 @@ static void _initTitleScreen(void)
 {
     while (vs_main_elapsedTicks() < 248)
         ;
-    vs_main_setDisplay(512, 16, 512, 480, 224, 1);
-    vs_main_setDrawArea(titleMenuDrawX, titleMenuDrawY, 512, 480, 10, 0, 0, 0, 0);
+    vs_main_setDisplay(PC_FRAME_TITLE_MENU, &(RECT) { 0, 16, 512, 480 }, 224, 1);
+    vs_main_setDrawArea(PC_FRAME_TITLE_MENU, NULL, 10, 0, 0, 0, 0);
 }
 
 static void* _initMenu(int menuItem)

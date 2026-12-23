@@ -8060,7 +8060,7 @@ static void _initScreen(int w, int h, int arg2 __attribute__((unused)),
     __attribute__((unused)) int arg3, __attribute__((unused)) int arg4,
     __attribute__((unused)) int arg5)
 {
-    vs_main_setDisplay(0, 0, w, h - 16, 224, 0);
+    vs_main_setDisplay(PC_FRAME_0, &(RECT) { 0, 0, w, h - 16 }, 224, 0);
 }
 
 vs_main_Frame vs_main_frames[2];
@@ -8071,8 +8071,10 @@ void vs_main_setFrames(int width, int height, int bg, int r, int g, int b)
     int i;
     for (i = 0; i < 2; ++i) {
         vs_main_Frame* f = &vs_main_frames[i];
-        f->draw = (RECT) { i * width, 0, width, height - 16 };
-        f->disp = (RECT) { (1 - i) * width, 0, width, height - 16 };
+        f->draw = i ? PC_FRAME_1 : PC_FRAME_0;
+        f->disp = i ? PC_FRAME_0 : PC_FRAME_1;
+        f->w = width;
+        f->h = height - 16;
         f->bg = bg;
         f->tpage = 10;
         f->r = r;
@@ -8084,8 +8086,16 @@ void vs_main_setFrames(int width, int height, int bg, int r, int g, int b)
 void vs_main_showFrame(int buffer)
 {
     vs_main_Frame* f = &vs_main_frames[buffer];
-    vs_main_setDisplay(f->disp.x, f->disp.y, f->disp.w, f->disp.h, 224, 0);
-    vs_main_setDrawArea(f->draw.x, f->draw.y, f->draw.w, f->draw.h, f->tpage, f->bg, f->r, f->g, f->b);
+    vs_main_setDisplay(f->disp, NULL, 224, 0);
+    vs_main_setDrawArea(f->draw, NULL, f->tpage, f->bg, f->r, f->g, f->b);
+}
+
+RECT vs_main_drawPlace(int buffer)
+{
+    const vs_main_Frame* f = &vs_main_frames[buffer & 1];
+    int local[4] = { 0, 0, f->w, f->h }, r[4] = { 0, 0, 0, 0 };
+    pc_frames_place(f->draw, local, r);
+    return (RECT) { r[0], r[1], r[2], r[3] };
 }
 
 #define IMG_W(header) (header.wLo + (header.wHi << 8))
@@ -8237,7 +8247,7 @@ static void _drawLoadingPicture(void)
     /* The words as real text (pc/src/gim_text.cpp): with the modern fonts and the player's NOWLOADING text pack the picture is not uploaded; its
      * lines are drawn into the frame buffer shown (carrier sprites drawn at once, ui_text.c). */
     if (pc_gim_text_loading()) {
-        vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
+        vs_main_setDrawArea(PC_FRAME_0, &(RECT) { 0, 0, 320, 240 }, 10, 0, 0, 0, 0);
         pc_gim_text_loading_draw(IMG_W(_nowLoading_header), IMG_H(_nowLoading_header));
         vs_main_setDisplayOn(1);
         pc_load_mark("loading screen drawn");
@@ -8381,7 +8391,7 @@ static int _resetFieldsRemaining;
 void vs_main_resetGame(void)
 {
     if (pc_load_screen_auto() && _inGame) {
-        vs_main_setDrawArea(0, 0, 640, 224, 10, 0, 0, 0, 0);
+        vs_main_setDrawArea(PC_FRAME_0, &(RECT) { 0, 0, 640, 224 }, 10, 0, 0, 0, 0);
         _resetPhase = _resetFade;
         _resetFadeDraws = 12;
         vs_main_elapsedTicks();

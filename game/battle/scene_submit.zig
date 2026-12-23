@@ -5,6 +5,7 @@ const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 const sprite_item = @import("common").sprite_item;
+const frames = @import("common").frames;
 
 /// The scene's view.
 fn view() *v.vs_view_t {
@@ -141,14 +142,11 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     // The map's drawing areas and frame are draw items placed at the table's slot 5 (the packets AddPrim linked there): the
     // first area is the other buffer's whole one, the second the map's window.
     const first = itemCount();
-    const other = &v.g.vs_main_frames()[@intCast((v.g.vs_main_frameBuf().* +% 1) & 1)].draw;
-    sprite_item.area(minimapOrderingEntry(), other.x, other.y, other.w, other.h, null);
+    const buffer = &v.g.vs_main_frames()[@intCast((v.g.vs_main_frameBuf().* +% 1) & 1)];
+    const other = frames.place(buffer.draw, 0, 0, buffer.w, buffer.h);
+    sprite_item.area(minimapOrderingEntry(), @intCast(other[0]), @intCast(other[1]), @intCast(other[2]), @intCast(other[3]), null);
 
-    if (other.x < 320) {
-        clip.x = 216;
-    } else {
-        clip.x = 536;
-    }
+    clip.x = @intCast(other[0] + 216);
     clip.y = 156;
     clip.w = 96;
     clip.h = 64;

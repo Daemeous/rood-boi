@@ -425,11 +425,12 @@ extern soundData_t vs_main_soundData;
 extern vs_action_t vs_main_actions[256];
 extern int vs_render_isFrameStepPaused;
 extern int vs_main_frameBuf;
-/* The two frame buffers' drawing area, display area and background (the PS1's DRAWENV and DISPENV pair): game data, set by vs_main_setFrames,
- * shown by vs_main_showFrame. */
+/* The two frame buffers: the frame each draws into and the one it shows (frames.h, by id), their logical size, and the background: game
+ * data, set by vs_main_setFrames, shown by vs_main_showFrame. */
 typedef struct {
-    RECT draw;
-    RECT disp;
+    int draw; /* the frame drawn into (PC_FRAME_0 or PC_FRAME_1) */
+    int disp; /* the frame shown (the other) */
+    short w, h; /* their logical size */
     int bg; /* 1: the drawing area is cleared to r, g, b when it is shown */
     int tpage;
     u_char r, g, b;
@@ -437,11 +438,14 @@ typedef struct {
 extern vs_main_Frame vs_main_frames[2];
 void vs_main_setFrames(int width, int height, int bg, int r, int g, int b);
 void vs_main_showFrame(int buffer);
-/* The display state, one native setter each (boot_sdk.c): the part of the frame buffer on show (screenHeight 224: the visible lines, 0: all of
- * height; interlaced doubles it), the drawing area the frame is drawn into (bg: cleared to r, g, b first), and whether the display shows
- * the frame buffer or black. */
-void vs_main_setDisplay(int x, int y, int width, int height, int screenHeight, int interlaced);
-void vs_main_setDrawArea(int x, int y, int width, int height, int tpage, int bg, int r, int g, int b);
+/* The display state, one native setter each (boot_sdk.c), by frame (frames.h): the frame on show and the part of it shown (`area`, its
+ * logical units; NULL: all of it; screenHeight 224: the visible lines, 0: all of its height; interlaced doubles it), the frame drawn into
+ * and the area of it drawn (`clip`, its logical units, NULL: all of it; bg: cleared to r, g, b first), and whether the display shows the
+ * frame or black. */
+void vs_main_setDisplay(int frame, const RECT* area, int screenHeight, int interlaced);
+void vs_main_setDrawArea(int frame, const RECT* clip, int tpage, int bg, int r, int g, int b);
+/* Where buffer `buffer`'s drawing area lies, for what still names places (draw items' areas). */
+RECT vs_main_drawPlace(int buffer);
 void vs_main_setDisplayOn(int on);
 extern int vs_main_titleScreenCount;
 extern vs_main_AssetFile vs_main_zndFiles[256];

@@ -9,9 +9,14 @@ enum {
     PC_FRAME_1,      /* buffer 1 */
     PC_FRAME_EFFECT, /* the screen effect's copy of the display (GIM SCREFF2: drawn into it, then drawn back blurred) */
     PC_FRAME_TITLE_COPYRIGHT, /* the title's copyright line, as the title last put it (its menu's fade composes it again from it) */
+    PC_FRAME_SAVE_0, /* the title's save screen: its two buffers (320 x 240), each drawn into while the other is shown */
+    PC_FRAME_SAVE_1,
+    PC_FRAME_LOGO_0, /* the title's logos: their two buffers (320 x 240) */
+    PC_FRAME_LOGO_1,
+    PC_FRAME_TITLE_MENU, /* the title's menu (512 x 480, interlaced) */
     PC_FRAME_COUNT
 };
-/* The frame's logical size (the buffers: as vs_main_setFrames made them). */
+/* The frame's logical size (the buffers: as vs_main_setFrames made them, 320 x 240 before it). */
 void pc_frames_size(int frame, int* w, int* h);
 /* Where the frame's logical rectangle (x, y, w, h) lies in the renderer's target (out: x, y, w, h). The one mapping from frames to
  * places: a renderer that gives each frame a target of its own changes this alone. 0: no such frame. */

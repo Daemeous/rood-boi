@@ -1,11 +1,9 @@
 /* Frames by id (frames.h). */
 #include "frames.h"
 
-typedef struct {
-    short x, y, w, h;
-} frame_rect;
 typedef struct { /* main.h vs_main_Frame */
-    frame_rect draw, disp;
+    int draw, disp;
+    short w, h;
     int bg, tpage;
     unsigned char r, g, b;
 } game_frame;
@@ -15,12 +13,14 @@ extern int pc_frame_read_area(int x, int y, int w, int h, void* pixels) __attrib
 void pc_frames_size(int frame, int* w, int* h)
 {
     int fw = 320, fh = 240;
-    if ((frame == PC_FRAME_0 || frame == PC_FRAME_1) && vs_main_frames && vs_main_frames[frame].draw.w > 0)
-        fw = vs_main_frames[frame].draw.w, fh = vs_main_frames[frame].draw.h;
+    if ((frame == PC_FRAME_0 || frame == PC_FRAME_1) && vs_main_frames && vs_main_frames[0].w > 0)
+        fw = vs_main_frames[0].w, fh = vs_main_frames[0].h;
     else if (frame == PC_FRAME_EFFECT)
         fw = 320, fh = 224;
     else if (frame == PC_FRAME_TITLE_COPYRIGHT)
         fw = 180, fh = 24;
+    else if (frame == PC_FRAME_TITLE_MENU)
+        fw = 512, fh = 480;
     if (w)
         *w = fw;
     if (h)
@@ -32,8 +32,22 @@ int pc_frames_place(int frame, const int local[4], int out[4])
     int x, y;
     switch (frame) {
     case PC_FRAME_0:
-    case PC_FRAME_1:
-        x = frame * 320, y = 0;
+    case PC_FRAME_1: { /* (side by side, as wide as they were made) */
+        int w;
+        pc_frames_size(frame, &w, 0);
+        x = frame == PC_FRAME_1 ? w : 0, y = 0;
+        break;
+    }
+    case PC_FRAME_SAVE_0:
+    case PC_FRAME_SAVE_1:
+        x = (frame - PC_FRAME_SAVE_0) * 320, y = 0;
+        break;
+    case PC_FRAME_LOGO_0:
+    case PC_FRAME_LOGO_1:
+        x = 0, y = (frame - PC_FRAME_LOGO_0) * 256;
+        break;
+    case PC_FRAME_TITLE_MENU:
+        x = 512, y = 0;
         break;
     case PC_FRAME_EFFECT:
         x = 704, y = 256;

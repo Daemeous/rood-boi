@@ -152,6 +152,7 @@ extern int pc_ui_text_popup_place_item(int, float*) __attribute__((weak));
 extern int pc_frame_command_item(const void*) __attribute__((weak));
 /* Widescreen HUD anchoring of the packet about to draw (gpu_hw.c). */
 #include "gpu_attr.h"
+#include "frames.h"
 extern void pc_hw_resolve(const void*, pc_hw_attr*) __attribute__((weak)); /* gpu_hw.c (absent in unit probes) */
 extern void pc_hw_set_attr(const pc_hw_attr*, int, int) __attribute__((weak));
 extern int pc_ui_bubble_find(const void*) __attribute__((weak)); /* ui_bubbles.c */
@@ -211,6 +212,31 @@ int pc_skip_logos;
 static int intro_skipped_by_setting; /* 1: logos skipped; 2: and the movie (no --skip-movies) */
 extern int pc_skip_intro __attribute__((weak)); /* project_settings.cpp */
 static pc_view_source display_source = { 0, 0, PC_VIEW_BASE_W, PC_VIEW_BASE_H };
+extern int pc_display_movie; /* (below) */
+/* The frame on show and the part of it shown (frames.h, its logical units: pc_display_frame), what a screenshot takes; -1: none yet. */
+static int display_frame = -1, display_area[4];
+void pc_display_frame(int frame, const int area[4])
+{
+    display_frame = frame;
+    memcpy(display_area, area, sizeof display_area);
+}
+/* The frame drawn into and the area of it drawn (pc_draw_frame), what a checkpoint's picture takes: the frame just drawn. */
+static int drawn_frame = -1, drawn_area[4], shot_drawn;
+void pc_draw_frame(int frame, const int area[4])
+{
+    drawn_frame = frame;
+    memcpy(drawn_area, area, sizeof drawn_area);
+}
+int pc_display_frame_shown(void) { return pc_display_movie ? -1 : display_frame; }
+/* What a screenshot takes (x, y, w, h where it lies now): the frame on show, or the movie's picture while the movie is the layer shown. */
+static void shown_rect(int r[4])
+{
+    if (shot_drawn && drawn_frame >= 0 && pc_frames_place(drawn_frame, drawn_area, r) && r[2] > 0 && r[3] > 0)
+        return;
+    if (!pc_display_movie && display_frame >= 0 && pc_frames_place(display_frame, display_area, r) && r[2] > 0 && r[3] > 0)
+        return;
+    r[0] = r[1] = 0, r[2] = PC_VIEW_BASE_W, r[3] = PC_VIEW_BASE_H;
+}
 static int draw_x, draw_y, clip_x, clip_y, clip_w = 1024, clip_h = 512, tpage;
 static unsigned int frames;
 static unsigned texture_window, mask_set, mask_check;
@@ -774,7 +800,9 @@ static void display_pixel(int x, int y, unsigned char* rgb)
             rgb[0] = rgb[1] = rgb[2] = 0;
         return;
     }
-    uint16_t p = display_word(y + display_source.y, x + display_source.x);
+    int r[4];
+    shown_rect(r);
+    uint16_t p = display_word(y + r[1], x + r[0]);
     rgb[0] = ((p & 31) * 255) / 31;
     rgb[1] = (((p >> 5) & 31) * 255) / 31;
     rgb[2] = (((p >> 10) & 31) * 255) / 31;
@@ -801,12 +829,14 @@ static void write_display(void)
         display_unwritten = 0;
         return;
     }
-    fprintf(f, "P6\n%d %d\n255\n", display_source.w, display_source.h);
-    for (int y = 0; y < display_source.h; y++) {
+    int shown[4];
+    shown_rect(shown);
+    fprintf(f, "P6\n%d %d\n255\n", shown[2], shown[3]);
+    for (int y = 0; y < shown[3]; y++) {
         unsigned char row[1024 * 3];
-        for (int x = 0; x < display_source.w && x < 1024; x++)
+        for (int x = 0; x < shown[2] && x < 1024; x++)
             display_pixel(x, y, row + x * 3);
-        fwrite(row, 3, display_source.w < 1024 ? display_source.w : 1024, f);
+        fwrite(row, 3, shown[2] < 1024 ? shown[2] : 1024, f);
     }
     fclose(f);
     display_unwritten = 0;
@@ -877,7 +907,9 @@ static void present_checkpoint(void)
     pc_present_now();
     if (pc_hwc_capture_view) {
         pc_rq_readback capture = { 0 };
-        pc_hwc_capture_view(&capture, display_source.x, display_source.y, display_source.w, display_source.h);
+        int shown[4];
+        shown_rect(shown);
+        pc_hwc_capture_view(&capture, shown[0], shown[1], shown[2], shown[3]);
         display_view = &capture;
         pc_present_now();
         display_view = NULL;
@@ -2408,7 +2440,9 @@ int pc_capture_display(const char* path, int* width, int* height)
     /* Capture into the caller's reply so taking a screenshot preserves the game and texture state. */
     pc_rq_readback capture = { 0 };
     if (pc_hwc_capture_view) {
-        pc_hwc_capture_view(&capture, display_source.x, display_source.y, display_source.w, display_source.h);
+        int shown[4];
+        shown_rect(shown);
+        pc_hwc_capture_view(&capture, shown[0], shown[1], shown[2], shown[3]);
         display_view = &capture;
     }
     FILE* f = fopen(path, "wb");
@@ -2417,15 +2451,17 @@ int pc_capture_display(const char* path, int* width, int* height)
         pc_rq_readback_free(&capture);
         return -1;
     }
-    fprintf(f, "P6\n%d %d\n255\n", display_source.w, display_source.h);
-    for (int y = 0; y < display_source.h; y++) {
+    int shown[4];
+    shown_rect(shown);
+    fprintf(f, "P6\n%d %d\n255\n", shown[2], shown[3]);
+    for (int y = 0; y < shown[3]; y++) {
         unsigned char row[1024 * 3];
-        for (int x = 0; x < display_source.w && x < 1024; x++)
+        for (int x = 0; x < shown[2] && x < 1024; x++)
             display_pixel(x, y, row + x * 3);
-        fwrite(row, 3, display_source.w < 1024 ? display_source.w : 1024, f);
+        fwrite(row, 3, shown[2] < 1024 ? shown[2] : 1024, f);
     }
-    *width = display_source.w;
-    *height = display_source.h;
+    *width = shown[2];
+    *height = shown[3];
     display_view = NULL;
     pc_rq_readback_free(&capture);
     return fclose(f) ? -1 : 0;
@@ -2634,6 +2670,7 @@ void pc_battle_frame_complete(void)
             stderr, "[boot] original battle loop completed %u frames\n", battle_frames);
     if (stop_at_battle_frame && battle_frames >= stop_at_battle_frame) {
         display_source = (pc_view_source) { clip_x, clip_y, clip_w, clip_h };
+        shot_drawn = 1; /* (the picture: the frame just drawn) */
         present_checkpoint();
     if (pc_replace_file(pc_out_path("loading.ppm"), pc_out_path("battle-checkpoint.ppm"))) {
             perror("battle checkpoint");
@@ -2650,6 +2687,7 @@ void pc_battle_frame_complete(void)
     if (++opening_frames < 60)
         return;
     display_source = (pc_view_source) { clip_x, clip_y, clip_w, clip_h };
+    shot_drawn = 1;
     present_checkpoint();
     if (pc_replace_file(pc_out_path("loading.ppm"), pc_out_path("opening-checkpoint.ppm"))) {
         perror("opening checkpoint");

@@ -259,3 +259,21 @@ sub-slice, effects and menus the largest); 8 two days; 10 a day.
 - Proof: `build_compare --menus ... --present` against main, 0 of 2,987 presented frames differ on the part 1 routes. The fade suites,
   `map_present_smoke`, `picture_state_smoke`, `snapshot_equivalence`, golden frames, `gim_text_smoke`, the engine reload suites and the
   cutscene viewer and player pass; Linux and Windows build with 0 warnings; ctest and `ps1_address_lint` pass (baseline lowered).
+
+## A4, second part: frames by handle (2026-12-22)
+
+- The game sets its display and drawing area by frame: `vs_main_setDisplay(frame, area, screenHeight, interlaced)` and
+  `vs_main_setDrawArea(frame, clip, tpage, bg, r, g, b)` (`area` and `clip` in the frame's logical units; NULL: all of it). `boot_sdk.c`
+  places them through `pc_frames_place`. `vs_main_Frame` holds the frame each buffer draws into and shows, and their size; it no longer
+  holds rectangles. Save states are version 38.
+- New frames for the title's own targets: `PC_FRAME_SAVE_0/1` (the save screen's two buffers), `PC_FRAME_LOGO_0/1` (the logos'),
+  `PC_FRAME_TITLE_MENU` (512 x 480, interlaced). The game's buffers lie side by side as wide as `vs_main_setFrames` made them (the title's
+  640-wide pair too).
+- What still names places reads them from the frame: the field menu's and the help screen's areas and the minimap's (`vs_main_drawPlace`,
+  `frames.place`), until draw items name frames.
+- Screenshots and checkpoint pictures take the frame on show (or the frame just drawn, for a checkpoint), placed when taken, not the
+  display rectangle. The RPC `screenshot` reply names the frame and the size it was made with; `rpc_smoke` compares against that.
+- Proof: `build_compare --menus ... --present` against main, 0 of 2,987 presented frames differ on the part 1 routes. The part 2 gate
+  suites pass. Linux and Windows build with 0 warnings; ctest and `ps1_address_lint` pass. `rpc_smoke` (its memory read of a spare
+  arena address, before the screenshot) and `opening_smoke` (197 colours in the card, the test wants more than 256) fail the same on
+  main; the screenshot check was run separately: the title shows frame 8 (512 x 448), the game frame 1 (320 x 224).

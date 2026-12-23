@@ -503,6 +503,7 @@
  * pc/tools/rood_rpc.py is the client (CLI, Python API and a stdin/stdout
  * JSON-RPC bridge); it resolves symbol names to addresses with nm. */
 #define _GNU_SOURCE
+#include "frames.h"
 #include "image_table.h" /* pc_image_name, pc_image_table_json */
 #include "draw_items.h" /* pc_frame_view_last: it was called undeclared, returning int */
 #include "psx_types.h"
@@ -2625,8 +2626,13 @@ static void handle_method(int peer, const char* request)
             fail(peer, id, -32000, "cannot write screenshot");
             return;
         }
-        snprintf(result, sizeof result, "{\"path\":\"%s\",\"width\":%d,\"height\":%d}", json_str(path), width,
-            height);
+        /* (and the frame shown, frames.h, with the size it was made with: -1 the movie's picture or none) */
+        extern int pc_display_frame_shown(void);
+        int frame = pc_display_frame_shown(), frame_w = 0, frame_h = 0;
+        if (frame >= 0)
+            pc_frames_size(frame, &frame_w, &frame_h);
+        snprintf(result, sizeof result, "{\"path\":\"%s\",\"width\":%d,\"height\":%d,\"frame\":%d,\"frame_size\":[%d,%d]}",
+            json_str(path), width, height, frame, frame_w, frame_h);
         reply(peer, id, result);
     } else if (!strcmp(method, "see_player")) {
         /* Seeing Ashley through walls (see_player.h): any of its settings keys (see_player "off" | "auto"; the retired

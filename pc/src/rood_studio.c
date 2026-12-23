@@ -3,6 +3,7 @@
  * decoders (native_model/), its texture and palette go into the emulated VRAM the way the loader's LoadImage puts them, and every frame is the
  * frame's items alone (draw_items.h, as the ending's are): one native list, drawn by the renderer. */
 #include "view.h"
+#include "frames.h"
 #include "asset_catalog.h"
 #include "item_catalog.h"
 #include "draw_items.h"
@@ -40,6 +41,7 @@ extern int pc_studio_app_sky(int*);
 extern void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b);
 extern void pc_draw_env(int x, int y, int w, int h, int ofs_x, int ofs_y, int tpage);
 extern void pc_display_env(int x, int y, int w, int h);
+extern void pc_display_frame(int frame, const int area[4]);
 
 typedef struct {
     pc_nm_model model;
@@ -335,10 +337,12 @@ static void screen_init(void)
 }
 static void put_frame(int buffer)
 {
-    int x = buffer ? 320 : 0;
-    pc_display_env(x, 0, 320, 224);
-    pc_draw_env(x, 0, 320, 224, x, 0, 10);
-    pc_vram_clear(x, 0, 320, 224, background, background, background);
+    int r[4];
+    pc_frames_place(buffer ? PC_FRAME_1 : PC_FRAME_0, (const int[4]) { 0, 0, 320, 224 }, r);
+    pc_display_frame(buffer ? PC_FRAME_1 : PC_FRAME_0, (const int[4]) { 0, 0, 320, 224 });
+    pc_display_env(r[0], r[1], r[2], r[3]);
+    pc_draw_env(r[0], r[1], r[2], r[3], r[0], r[1], 10);
+    pc_vram_clear(r[0], r[1], r[2], r[3], background, background, background);
 }
 
 /* ---- the in-game studio's dump (render_mesh_reference, RPC studio dump_model): what the renderer was given for a model the game loaded ---- */

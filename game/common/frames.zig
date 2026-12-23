@@ -6,6 +6,8 @@ pub const frame_1: c_int = 1; // buffer 1
 pub const effect: c_int = 2; // the screen effect's copy of the display
 pub const title_copyright: c_int = 3; // the title's copyright line
 
+extern fn pc_frames_place(frame: c_int, local: *const [4]c_int, out: *[4]c_int) c_int;
+
 extern fn pc_frames_page(frame: c_int, x: c_int, y: c_int, abr: c_int) c_uint;
 extern fn pc_frames_capture(frame: c_int, x: c_int, y: c_int, w: c_int, h: c_int, pixels: ?*anyopaque) c_int;
 extern fn pc_frames_xy(frame: c_int, x: c_int, y: c_int) c_int;
@@ -30,6 +32,13 @@ pub fn capture(frame: c_int, x: c_int, y: c_int, w: c_int, h: c_int, pixels: ?*a
 /// The packed position (x | y << 16) of the frame's logical point, for an image drawn into it.
 pub fn xy(frame: c_int, x: c_int, y: c_int) c_int {
     return pc_frames_xy(frame, x, y);
+}
+
+/// Where the frame's logical rectangle lies (x, y, w, h): for what still names places (draw items' areas, until they name frames).
+pub fn place(frame: c_int, x: c_int, y: c_int, w: c_int, h: c_int) [4]c_int {
+    var out: [4]c_int = .{ 0, 0, 0, 0 };
+    _ = pc_frames_place(frame, &.{ x, y, w, h }, &out);
+    return out;
 }
 
 /// The frame's logical size.

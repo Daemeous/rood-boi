@@ -597,9 +597,9 @@ static void _drawContent(void)
     int i;
     int spriteOffset;
     u_short* spriteData;
-    RECT* clip = &vs_main_frames[(vs_main_frameBuf + 1) & 1].draw;
+    RECT clip = vs_main_drawPlace(vs_main_frameBuf + 1);
 
-    vs_menu_area(0, clip->x, clip->y, clip->w, clip->h);
+    vs_menu_area(0, clip.x, clip.y, clip.w, clip.h);
 
     _drawContentLines();
 
@@ -612,11 +612,7 @@ static void _drawContent(void)
     for (i = 0; i < spriteData[0]; ++i) {
         _drawSprite(&spriteData[spriteData[i + 1]]);
     }
-    if (vs_main_frames[(vs_main_frameBuf + 1) & 1].draw.x >= 320) {
-        rect.x = 333;
-    } else {
-        rect.x = 13;
-    }
+    rect.x = clip.x + 13;
     rect.w = 300;
     rect.y = 55;
     rect.h = 130;

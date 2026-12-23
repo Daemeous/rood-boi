@@ -28,13 +28,16 @@ try:
     assert state["zone"] == 1 and state["start_state"] == 0, state
     address = symbols()["vs_state_savedEntryDoor"]
     assert game.read(address, 1)[0] == state["zone"]
-    scratch = 0x10013FF00  # spare bytes at the top of the port arena
+    # spare bytes at the top of the port arena, where the game mapped it (its save state range)
+    port = next(r for r in game.call("snapshot", action="ranges")["ranges"] if r["name"] == "port")
+    scratch = port["start"] + port["size"] - 0x100
     original = game.read(scratch, 4)
     game.write(scratch, b"\x12\x34\x56\x78")
     assert game.read(scratch, 4) == b"\x12\x34\x56\x78"
     game.write(scratch, original)
     shot = game.screenshot(OUT / "rpc-smoke.ppm")
-    assert (shot["width"], shot["height"]) == (320, 224), shot
+    # (the frame on show, at the size the game made it with: vs_main_setFrames)
+    assert shot["frame"] in (0, 1) and (shot["width"], shot["height"]) == tuple(shot["frame_size"]), shot
     graphics = game.call("graphics")
     if graphics["hardware"]:
         assert graphics["scale"] == 4, graphics
