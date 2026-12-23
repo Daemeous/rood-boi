@@ -82,8 +82,10 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
             vertex[i].v = (uv >> 8) & 255;
             if (!i)
                 clut = uv >> 16;
-            if (i == 1)
+            if (i == 1) {
                 tpage = (tpage & ~0x1ff) | ((uv >> 16) & 0x1ff);
+                drawn_blend = (int)(uv >> 21 & 3); /* (the page word's semi-transparency: the draw mode's from here on) */
+            }
         }
     }
     if (textured && pc_button_roles_texels) {

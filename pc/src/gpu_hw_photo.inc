@@ -1077,6 +1077,8 @@ static void photo_present_ui_records(int hidden)
         const recording* held = &photo_picture->frames[i];
         recording* presented = &recordings[i];
         presented->ui_count = 0;
+        presented->shape_count = held->shape_count; /* (the shapes its records index: pc_ui_shapes) */
+        memcpy(presented->shapes, held->shapes, (size_t)held->shape_count * sizeof *held->shapes);
         for (int j = 0; j < held->ui_count; ++j) {
             const pc_ui_record* item = &held->ui[j];
             if (photo_layer_hidden(pc_photo_layer_of(item->kind), hidden))

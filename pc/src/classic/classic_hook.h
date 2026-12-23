@@ -221,10 +221,9 @@ typedef struct {
 typedef struct { int screen, phase; } pc_classic_menuf_load;
 #define PC_CLASSIC_SITE_MENUF_LOAD 45
 /* The map's rooms (MENU5 4D8.c _renderMap: each visited room's faces, lines, markers and icons, projected by the GTE from the map's
- * camera): the camera it projects from, so a presenter can draw them again from another one: the yaw and pitch (_cameraAngles), the
- * distance, the screen pan (_geomOffsetX, _geomOffsetY), the world shift the room vertices have had so far (the centring: _smoothMapToCenterpoint's
- * steps summed) and the epoch (counts the jumps the vertices make: a snap to a room, the scale at the start). */
-typedef struct { int yaw, pitch, distance, gx, gy, pan[3], epoch; } pc_classic_map_rooms;
+ * camera): the camera it projects from: the yaw and pitch (_cameraAngles), the distance, the screen pan (_geomOffsetX, _geomOffsetY) and the
+ * epoch (counts the jumps the vertices make: a snap to a room, the scale at the start: nothing is drawn between two frames across one). */
+typedef struct { int yaw, pitch, distance, gx, gy, epoch; } pc_classic_map_rooms;
 #define PC_CLASSIC_SITE_MAP_ROOMS 46
 /* The field's area map (146C.c vs_field_drawRoomScene, game/battle/scene_submit.zig: the rooms of the current room's map section in the corner, drawn by
  * vs_field_drawMinimapScene from the camera's yaw): the yaw it was drawn from (game angles, 4096 a turn) and how far it has slid in (the slide frame, 1 to 8), so

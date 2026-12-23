@@ -68,7 +68,8 @@ enum {
     PC_UI_WINDOW, /* a window of a game screen that slides (pc_ui_hud: draw_items.h pc_ui_window_moved) */
     PC_UI_TEXT,   /* the game's text no other presenter holds: its printers' glyphs (pc_ui_hud: draw_items.c sweep_text, hud_bridge.c pc_ui_text_run) */
     PC_UI_MENU_BACKGROUND, /* the menu's background fade (pc_ui_menu_background) */
-    PC_UI_FOLLOW_LINES   /* lines that follow a moving point (pc_ui_follow_lines: the Status screen's limb leaders) */
+    PC_UI_FOLLOW_LINES,  /* lines that follow a moving point (pc_ui_follow_lines: the Status screen's limb leaders) */
+    PC_UI_SHAPES         /* a drawing of flat shapes that turns or slides as a whole between game frames (pc_ui_shapes: the Map's rooms, the minimap) */
 };
 enum { PC_UI_DIALOGUE_GLYPHS = 256, PC_UI_DIALOGUE_ART = 512 };
 
@@ -253,6 +254,37 @@ typedef struct {
     } line[PC_UI_FOLLOW_MAX];
 } pc_ui_follow_lines;
 
+/* Shapes the game drew flat (ui_shapes.c: the classic Map's rooms, the field's minimap), drawn by the present pass at the display's rate: each
+ * shape's corners and colours as the game drew them this game frame (game draw pixels) and, when the frame before drew the same shape (by its key:
+ * the room and the item's place in it), its corners and colours then. A shape the game projected from a room's vertex (`world`, the vertex as
+ * the game's projection took it) is projected again at each image from the camera between the two frames' (pc_ui_shapes `camera`: the game's
+ * own yaw, pitch, distance, offset and lens), so it turns, zooms and pans as the game's camera does; the others move on the line between the two
+ * frames' corners. The present pass draws them in the order the walk drew the items (gpu_hw.c draw_shapes); the shapes themselves are in the
+ * recording's list (`first`, `count`), which the frame's records are sent with (draw_items.c pc_frame_ui_submit). `place`: the 2D's placement
+ * about an edge (hud.h PC_HUD_ANCHOR_* + 1), PC_UI_SHAPE_AS_DRAWN (its projection placed it in the view: the Map's rooms), or 0: as the renderer
+ * places unplaced 2D (gpu_hw.c shape_place). Only untextured shapes: a drawing's textured items stay the game's (the markers' icons). */
+enum { PC_UI_SHAPE_TILE = 1, PC_UI_SHAPE_LINE, PC_UI_SHAPE_TRIANGLE, PC_UI_SHAPE_QUAD, PC_UI_SHAPES_MAX = 6144, PC_UI_SHAPE_AS_DRAWN = 255 };
+typedef struct {
+    short x[4], y[4];             /* corners (a tile's: its top left, then w, h in x[1], y[1]); a quad's in the game's order */
+    short bx[4], by[4];           /* the game frame before's (`moved`) */
+    short world[4][3];            /* the room vertex each corner was projected from (`projected` corners: a tile's first alone) */
+    unsigned char rgb[4][3];      /* colour per corner (0xBB GG RR bytes as r, g, b) */
+    unsigned char brgb[4][3];     /* the game frame before's */
+    unsigned char kind, semi, blend, moved, place, projected;
+} pc_ui_shape;
+/* A game camera the shapes were projected from (MENU5 _buildCamera: yaw and pitch in game angles, 4096 a turn; the distance; the geometry
+ * offset, 16.16, and the lens H). */
+typedef struct {
+    int yaw, pitch, distance, ofx, ofy, h;
+} pc_ui_shape_camera;
+typedef struct {
+    int site; /* classic_hook.h PC_CLASSIC_SITE_* the shapes were drawn at */
+    int first, count;
+    int clip[4]; /* the drawing area they are drawn in (game pixels, x, y, w, h; w 0: the screen) */
+    int cameras; /* 0: no camera (the shapes move on lines); 1: this frame's alone; 2: the frame before's too (`camera` [0], then this frame's) */
+    pc_ui_shape_camera camera[2];
+} pc_ui_shapes;
+
 /* The HUD's kinds published as pc_ui_hud records (hud.h PC_HUD_*: the status carousel, the ability icons, an emote, the area marker, a target row's plate; the Items
  * screen's category icons and its STATUS button, the classic menus' windows). */
 static inline int pc_ui_record_hud(int kind)
@@ -283,6 +315,7 @@ typedef struct {
         pc_ui_leader leader;
         pc_ui_menu_background background;
         pc_ui_follow_lines follow;
+        pc_ui_shapes shapes;
     };
     int actor;
     short world[3], spread[3];
@@ -298,7 +331,7 @@ static inline int pc_ui_record_placed(const pc_ui_record* ui)
         || ui->kind == 13 /* PC_HUD_ACTOR_WORD */ || ui->kind == PC_UI_MENU_HAND || ui->kind == PC_UI_MENU_ROW
         || (ui->kind == PC_UI_SCREEN_FADE && !ui->dialogue.fade.step && !ui->dialogue.fade.last) /* (a fade over a drawn picture has its place in it: what the game draws after it is not under it) */
         || ui->kind == PC_UI_SCREEN_ART || pc_ui_record_hud(ui->kind) || ui->kind == PC_UI_LEADER_KIND || ui->kind == PC_UI_MENU_BACKGROUND
-        || ui->kind == PC_UI_FOLLOW_LINES
+        || ui->kind == PC_UI_FOLLOW_LINES || ui->kind == PC_UI_SHAPES
         || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_HEADER); /* (the speech, the information band and its header) */
 }
 

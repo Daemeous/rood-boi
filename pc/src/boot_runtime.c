@@ -241,6 +241,9 @@ static void shown_rect(int r[4])
  * draw_area_set and draw_area_where alone; area_now names it (the walk asks before a primitive, so its vertices are in the frame's units). */
 static pc_hwc_draw_area draw_area = { -1, { 0, 0, 1024, 512 }, { 0, 0 }, { 0, 0, 1024, 512 } };
 static int tpage;
+/* The draw mode's semi-transparency (its bits 5-6), what an untextured packet blends with: set wherever the draw mode is (pc_draw_env, E1, a
+ * textured polygon's page: boot_gpu_polygons.inc), for the shapes published from the packets (pc_frame_published_blend). */
+static int drawn_blend;
 /* An area set by where it lies (draw_area_where) is named by its frame at its first use (area_now): the raw commands set the corners and the
  * offset one word at a time, and the frame is looked up once for what is drawn. `area_prefer`: the frame it was in before. */
 static int area_unnamed, area_prefer = -1;
@@ -1771,6 +1774,7 @@ void pc_draw_env(int frame, const int local[4], const int offset[2], int tp)
     else
         draw_area_where(local, offset);
     tpage = tp;
+    drawn_blend = (int)(tp >> 5 & 3);
     const pc_hwc_draw_area* a = area_now();
     { int v[8] = { a->frame, a->local[0], a->local[1], a->local[2], a->local[3], a->offset[0], a->offset[1], tp };
       stream_record(2, v, 8); }
@@ -1930,6 +1934,7 @@ void pc_texture_copy(int sx, int sy, int dx, int dy, int w, int h)
     copy_texture_region(sx, sy, dx, dy, w, h);
 }
 
+extern void pc_frame_published_blend(int) __attribute__((weak)); /* draw_items.c */
 static void commands(uint32_t* p, unsigned n)
 {
     unsigned i = 0;
@@ -1942,6 +1947,7 @@ static void commands(uint32_t* p, unsigned n)
     while (i < n) {
         unsigned code = p[i] >> 24;
         if (code == 0xe1) {
+            drawn_blend = (int)(p[i] >> 5 & 3);
             tpage = p[i++] & 0x7ff;
             continue;
         }
@@ -1983,6 +1989,8 @@ static void commands(uint32_t* p, unsigned n)
             ++i;
             continue;
         }
+        if (code >= 0x20 && code <= 0x7f && pc_frame_published_blend) /* (a drawing packet: what a published item's untextured shapes blend with) */
+            pc_frame_published_blend(drawn_blend);
         if (code >= 0x20 && code <= 0x3f) {
             i += polygon_command(p + i, n - i);
             continue;

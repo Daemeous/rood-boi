@@ -638,7 +638,7 @@ MAP_LOOKS = (0, 1)  # (the classic look and the modern Map frame; display_rate_s
 @scene
 def map_screen(out, card, hz, interp):
     """The Map command of the field menu: the game's own (classic) and the modern Map frame; scrolling the map, rotating it, zooming it and the next room
-    (the classic rooms are drawn from a camera by the map_rooms claim)."""
+    (the classic rooms are a record of their shapes, drawn at each image's moment: pc/src/ui_shapes.c)."""
     from menu_nav import top_command, MAP_COMMAND
     results = {}
     for look in MAP_LOOKS:

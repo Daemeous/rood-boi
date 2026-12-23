@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The field's area map (the minimap in the bottom corner, Map Right set to Frame) at the display's rate (T2: pc/docs/plans/2026-12-01-t2-display-rate.md):
-its rooms turn with the camera the 3D view uses between two game frames (the minimap claim of rood.classic: the game's own minimap draw again from a
-yaw between the game frames'), and at the game's own frames the picture is the game's. Its frame (the box around it) is drawn in every image.
+its rooms turn with the camera the 3D view uses between two game frames (a record of the shapes the game drew, pc/src/ui_shapes.c: each image draws every
+shape on the line from where the game frame before drew it), and at the game's own frames the picture is the game's. Its frame (the box around it) is drawn in every image.
 
     python3 pc/tests/minimap_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--pics DIR]
 

@@ -40,6 +40,7 @@ fn minimapOrderingEntry() *u32 {
 }
 
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
+const ShapesClip = *const fn (c_int, c_int, c_int, c_int) callconv(.c) void;
 /// pc/src/save_picture.cpp: the camera yaw (game angles) the capture's camera has, 1 while it is in force.
 const PictureYaw = *const fn (*c_int) callconv(.c) c_int;
 const CutawayYaw = *const fn (c_int) callconv(.c) void;
@@ -152,8 +153,10 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     clip.h = 64;
     const yaw: c_int = view().camera.angles.vy;
     const slide: c_int = v.g.vs_field_minimapSlideFrame().*;
-    // The rooms by the game's own draw, from the camera's yaw: through the classic claim (the minimap, classic_hook.h PC_CLASSIC_SITE_MINIMAP), which
-    // draws them again from the yaws between two game frames' for the display's images.
+    // The rooms by the game's own draw, from the camera's yaw: through the classic claim (the minimap, classic_hook.h PC_CLASSIC_SITE_MINIMAP); the
+    // display's images between two game frames draw their shapes between the two frames' (pc/src/ui_shapes.c).
+    // ROOD_PC: the rooms' window, for that drawing at the display's rate, as the screen has it.
+    if (psx.weak(ShapesClip, "pc_ui_shapes_clip")) |shapesClip| shapesClip(216, 156, 96, 64);
     const siteFirst = cursor();
     minimapScene(yaw, slide);
     var record = MinimapRecord{ .yaw = yaw, .slide = slide };

@@ -407,24 +407,25 @@ function rood.draw.quad(x, y, w, h, descriptor, alpha) end
 ---@return boolean queued
 function rood.draw.menu_row(override) end
 
----Classic (map_rooms): the map's rooms by MENU5's own draw from a camera: yaw, pitch (game angles), distance, the screen pan, and the world shift
----the room vertices are put at past where they are now.
+---Classic (map_rooms): the map's rooms by MENU5's own draw from a camera: yaw, pitch (game angles), distance and the screen pan. `limits`: how far
+---a step between two game frames goes and is still drawn between them at the display's rate (max_turn, max_zoom, max_pan, near; a field left
+---out: no limit).
 ---@param yaw integer
 ---@param pitch integer
 ---@param distance integer
 ---@param gx integer
 ---@param gy integer
----@param dx? integer
----@param dy? integer
----@param dz? integer
+---@param limits? {max_turn?: integer, max_zoom?: integer, max_pan?: integer, near?: integer}
 ---@return boolean queued
-function rood.draw.map_rooms(yaw, pitch, distance, gx, gy, dx, dy, dz) end
+function rood.draw.map_rooms(yaw, pitch, distance, gx, gy, limits) end
 
 ---Classic (minimap): the field's area map's rooms by the game's own draw from a yaw (game angles, 4096 a turn) and how far the map has slid in (1 to 8).
+---`limits` as rood.draw.map_rooms' (max_turn, near).
 ---@param yaw integer
 ---@param slide? integer
+---@param limits? {max_turn?: integer, near?: integer}
 ---@return boolean queued
-function rood.draw.minimap(yaw, slide) end
+function rood.draw.minimap(yaw, slide, limits) end
 
 ---Classic (option_value): our Option pages' value text by their own draw. Returns the pen.
 ---@param text string

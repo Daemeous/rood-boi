@@ -186,7 +186,7 @@ typedef struct {
     struct { int screen, count; unsigned char prompt[2][8]; } menuf; /* menuf: pc_classic_menuf's (its calls:
                                                                        * pc_classic_menuf_calls, classic_parity.c) */
     struct { int screen, phase, uploads; } menuf_load; /* menuf_load: pc_classic_menuf_load's, the uploads recorded */
-    struct { int yaw, pitch, distance, gx, gy, pan[3], epoch; } map_rooms; /* map_rooms: pc_classic_map_rooms's */
+    struct { int yaw, pitch, distance, gx, gy, epoch; } map_rooms; /* map_rooms: pc_classic_map_rooms's */
     struct { int yaw, slide; } minimap; /* minimap: pc_classic_minimap's */
     int items_slot; /* items_category: the dim icons' slot (bytes from vs_scratch.depthOt) */
     int items_step, items_highlight, items_selected, items_on_row; /* items_category: pc_classic_items_category's;
@@ -323,8 +323,7 @@ enum {
                           * the menu_row element recorded: x, y its place, w its window's width (a: which of them
                           * are set, bits 1 x, 2 y, 4 w; else the record's) */
     PC_HUD_CMD_MAP_ROOMS, /* the map's rooms by MENU5's own draw (4D8.c pc_menu5_map_rooms) from a camera: a yaw, b pitch,
-                           * c distance, x, y the screen pan (_geomOffsetX, Y), w, h, d the world shift (x, y, z) the vertices
-                           * are put at past where they are now */
+                           * c distance, x, y the screen pan (_geomOffsetX, Y) */
     PC_HUD_CMD_MINIMAP, /* the field's area map's rooms by the game's own draw (scene_submit.zig pc_field_minimap_draw) from a yaw (a) and the
                          * slide it has made (b): its shapes at ordering table slot 5, its markers at slot 4 */
     PC_HUD_CMD_INFORMATION, /* the information box's words by the game's own routine (vs_mainmenu_setInformationMessage), once a change: text (UTF-8,
@@ -408,6 +407,13 @@ void pc_hud_panel_range(unsigned long long* first, unsigned long long* last) __a
 void pc_hud_panels(float dt, int view_w, int view_h);
 /* RPC hud (dev_rpc.c): the params object's text; JSON in out, or < 0 with the error. */
 int pc_hud_rpc(const char* params, char* out, int size);
+
+/* The look's limits of a drawing made at the display's rate (pc_ui_shapes_publish: d.map_rooms' and d.minimap's last argument, rood.classic
+ * look.map_rooms and look.minimap), for `kind` PC_HUD_MAP_ROOMS or PC_HUD_MINIMAP: a camera step between two game frames past them is a jump
+ * (nothing drawn between): [0] the turn (game angles, 4096 a turn; the Map's yaw and pitch, the minimap's yaw), [1] the zoom (the Map's
+ * distance), [2] the pan (the Map's, screen pixels); [3] how far (screen pixels) a shape's corner moves for it to move between the two. -1:
+ * no limit. */
+void pc_hud_shape_limits(int kind, const int limits[4]);
 
 #ifdef __cplusplus
 }

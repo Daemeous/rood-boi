@@ -79,11 +79,26 @@ static struct {
 } book PC_SAVED_STATE;
 extern int pc_present_ui_record_on(int kind) __attribute__((weak));
 static uint64_t ui_order[PC_UI_RECORDS];
+/* A record of shapes (pc_ui_shapes) is drawn where the walk drew its items, in the stretches of them it drew with nothing else in
+ * between (`segment`): each stretch is a record of its own, at its first item's place, so what the game drew among them stays among them. */
+enum { SHAPE_SEGMENTS = 16 };
 static struct {
     pc_ui_record ui;
     int first, end;
+    int segments;
+    unsigned last_seq;
+    struct {
+        uint64_t order;
+        unsigned rank; /* (walk_rank of its first item) */
+    } segment[SHAPE_SEGMENTS];
 } ordered_ui[PC_UI_RECORDS];
 static int ordered_ui_count;
+/* The shapes of the frame's records (pc_frame_ui_add_shapes): their items, and the walk's order once drawn. */
+static pc_ui_shape shape_pool[PC_UI_SHAPES_MAX];
+static int shape_item[PC_UI_SHAPES_MAX];
+static int shape_count;
+static unsigned char shape_taken[ITEMS]; /* (an item a shape record draws: the others in its range stay the walk's) */
+static unsigned walk_seq; /* items the walk has drawn this frame */
 static int text_swept;     /* the items sweep_text has looked at this frame */
 static unsigned text_mode; /* the draw mode in effect at text_swept */
 /* Items whose glyphs sweep_text leaves as the game drew them (pc_frame_text_leave): a HUD element the game drew itself where its classic
@@ -120,6 +135,27 @@ int pc_frame_ui_add_ordered(const pc_ui_record* ui, int first, int end)
     ordered_ui[i].ui.order = 0;
     ordered_ui[i].first = first;
     ordered_ui[i].end = end;
+    ordered_ui[i].segments = 0;
+    return 1;
+}
+
+/* A drawing of shapes (ui_shapes.c): `count` shapes, each made from item items[k] of first .. end; clip the drawing area they are drawn in
+ * (game pixels; w 0: the screen). */
+int pc_frame_ui_add_shapes(const pc_ui_shapes* record, const pc_ui_shape* shapes, const int* items, int count, int first, int end)
+{
+    if (count <= 0 || count > PC_UI_SHAPES_MAX - shape_count)
+        return 0;
+    pc_ui_record ui = { .kind = PC_UI_SHAPES };
+    ui.shapes = *record;
+    ui.shapes.first = shape_count, ui.shapes.count = count;
+    if (!pc_frame_ui_add_ordered(&ui, first, end))
+        return 0;
+    memcpy(shape_pool + shape_count, shapes, (size_t)count * sizeof *shapes);
+    memcpy(shape_item + shape_count, items, (size_t)count * sizeof *items);
+    for (int k = 0; k < count; ++k)
+        if (items[k] >= 0 && items[k] < ITEMS)
+            shape_taken[items[k]] = 1;
+    shape_count += count;
     return 1;
 }
 
@@ -144,23 +180,45 @@ void pc_frame_ui_add_immediate(const pc_ui_record* ui)
 
 /* The order the walk drew an ordered record's items in (by item: its rank; 0 not drawn): a HUD element's cells are drawn in it. */
 static unsigned short walk_rank[ITEMS];
+/* The semi-transparency each published item's packets were drawn with (pc_frame_published_blend: the GPU's state when the walk drew it, set by
+ * whatever was drawn before it, items or not), + 1; 0: not known. */
+static unsigned char walk_blend[ITEMS];
+static int ui_published_item = -1;
+/* boot_runtime.c's packets: the semi-transparency (0 to 3) a drawing packet is drawn with. */
+void pc_frame_published_blend(int blend)
+{
+    if (ui_published_item >= 0 && ui_published_item < ITEMS)
+        walk_blend[ui_published_item] = (unsigned char)((blend & 3) + 1);
+}
 static unsigned short walk_count;
 
 static int ui_walk_item(int index)
 {
-    if (index < 0 || (!book.ui_count && !ordered_ui_count))
+    if (index < 0)
+        return 0;
+    ++walk_seq;
+    if (!book.ui_count && !ordered_ui_count)
         return 0;
     for (int i = ordered_ui_count - 1; i >= 0; --i) {
         if (index < ordered_ui[i].first || index >= ordered_ui[i].end)
             continue;
+        if (ordered_ui[i].ui.kind == PC_UI_SHAPES && (index >= ITEMS || !shape_taken[index]))
+            return 0; /* (a textured item of the drawing: the game's) */
         if (index < ITEMS)
             walk_rank[index] = ++walk_count;
-        if (!ordered_ui[i].ui.order) {
-            pc_ui_record* ui = &ordered_ui[i].ui;
+        pc_ui_record* ui = &ordered_ui[i].ui;
+        if (!ui->order) {
             ui->order = pc_hwc_next_2d_order();
             if (pc_ui_record_placed(ui))
                 pc_hwc_ui_position(ui->order);
+            if (ui->kind == PC_UI_SHAPES)
+                ordered_ui[i].segment[0].order = ui->order, ordered_ui[i].segment[0].rank = walk_count, ordered_ui[i].segments = 1;
+        } else if (ui->kind == PC_UI_SHAPES && walk_seq != ordered_ui[i].last_seq + 1 && ordered_ui[i].segments < SHAPE_SEGMENTS) {
+            const int k = ordered_ui[i].segments++; /* (something else was drawn since its last item: a stretch of its own from here) */
+            ordered_ui[i].segment[k].order = pc_hwc_next_2d_order(), ordered_ui[i].segment[k].rank = walk_count;
+            pc_hwc_ui_position(ordered_ui[i].segment[k].order);
         }
+        ordered_ui[i].last_seq = walk_seq;
         return 1;
     }
     for (int i = book.ui_count - 1; i >= 0; --i) {
@@ -202,6 +260,11 @@ static void clear_frame_dialogue(void)
         for (int k = ordered_ui[i].first; k < ordered_ui[i].end && k < ITEMS; ++k)
             walk_rank[k] = 0;
     walk_count = 0;
+    walk_seq = 0;
+    for (int k = 0; k < shape_count; ++k)
+        if (shape_item[k] >= 0 && shape_item[k] < ITEMS)
+            shape_taken[shape_item[k]] = 0;
+    shape_count = 0;
     ordered_ui_count = 0;
     dialogue_first = -1;
     memset(ui_order, 0, sizeof ui_order);
@@ -293,6 +356,54 @@ static void join_window(pc_ui_record* ui, const int* firsts, int n)
     }
 }
 
+/* The shapes of the frame's shape records in the order the walk drew their items (unwalked ones left out), each record cut into its
+ * stretches (ordered_ui segment), the shapes sent ahead of the records that index them. */
+static int compare_shape_rank(const void* a, const void* b)
+{
+    const int x = *(const int*)a, y = *(const int*)b;
+    const unsigned rx = shape_item[x] < ITEMS ? walk_rank[shape_item[x]] : 0, ry = shape_item[y] < ITEMS ? walk_rank[shape_item[y]] : 0;
+    return rx != ry ? (rx > ry) - (rx < ry) : x - y;
+}
+static int submit_shapes(pc_ui_record* active, int count)
+{
+    static pc_ui_shape out[PC_UI_SHAPES_MAX];
+    static int order[PC_UI_SHAPES_MAX];
+    int sent = 0, records = count;
+    for (int i = 0; i < count; ++i) {
+        if (active[i].kind != PC_UI_SHAPES)
+            continue;
+        const pc_ui_shapes whole = active[i].shapes;
+        int source = -1;
+        for (int k = 0; k < ordered_ui_count && source < 0; ++k)
+            if (ordered_ui[k].ui.kind == PC_UI_SHAPES && ordered_ui[k].ui.order == active[i].order)
+                source = k;
+        int n = 0;
+        for (int k = 0; k < whole.count; ++k)
+            if (shape_item[whole.first + k] < ITEMS && walk_rank[shape_item[whole.first + k]])
+                order[n++] = whole.first + k;
+        qsort(order, (size_t)n, sizeof *order, compare_shape_rank);
+        const int segments = source >= 0 ? ordered_ui[source].segments : 1;
+        for (int g = 0, at = 0; g < segments; ++g) {
+            const unsigned next = g + 1 < segments ? ordered_ui[source].segment[g + 1].rank : ~0u;
+            pc_ui_record* r = g == 0 ? &active[i] : records < PC_UI_RECORDS ? &active[records++] : NULL;
+            if (!r)
+                break;
+            if (g > 0)
+                *r = active[i], r->order = ordered_ui[source].segment[g].order;
+            r->shapes.first = sent, r->shapes.count = 0;
+            for (; at < n && walk_rank[shape_item[order[at]]] < next; ++at) {
+                out[sent] = shape_pool[order[at]];
+                if (walk_blend[shape_item[order[at]]])
+                    out[sent].blend = (unsigned char)(walk_blend[shape_item[order[at]]] - 1);
+                ++sent, ++r->shapes.count;
+            }
+        }
+    }
+    if (sent)
+        pc_hwc_ui_shapes(out, sent);
+    return records;
+}
+
 void pc_frame_ui_submit(void)
 {
     static pc_ui_record active[PC_UI_RECORDS];
@@ -317,6 +428,7 @@ void pc_frame_ui_submit(void)
             order_hud_cells(&active[count], ordered_ui[i].first);
         ++count;
     }
+    count = submit_shapes(active, count);
     for (int a = 0, b; a < count; a = b) {
         const int window = pc_ui_record_hud(active[a].kind) ? active[a].hud.window : 0;
         for (b = a + 1; window && b < count && active[b].kind == active[a].kind && active[b].hud.window == window; ++b)
@@ -2246,7 +2358,6 @@ void pc_frame_immediate(int first)
 /* Draws a run. `mode` is the draw mode the GPU is in; a packet sets it only when an item needs another
  * (a textured polygon sets its page itself, as it did). */
 /* One item lowered at `at` of the arena and drawn; `mode` and `window` are the draw mode and texture window the GPU is in. */
-static int ui_published_item = -1;
 extern void pc_draw_area_background(pc_view_background background) __attribute__((weak));
 static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* window_in, int index, int element)
 {
@@ -2599,6 +2710,8 @@ static void draw_run(int first, int count)
         int index = (int)(0xffffffffu - (uint32_t)keys[k]);
         const int published = ui_walk_item(index);
         ui_published_item = published ? index : -1;
+        if (published)
+            walk_blend[index] = 0;
         if (!published && variants.phases && variant_attach[index])
             draw_variants(index, &mode, &window);
         if (pc_item_frame.item[index].kind == PC_ITEM_BUBBLE) {

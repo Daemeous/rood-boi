@@ -535,6 +535,15 @@ void pc_frame_span(int item, int length, float top_left, float top_right, float 
 /* A copy of the VRAM rectangle `rect` (x, y, w, h: four shorts) to (x, y), drawn after what the top slot of the frame's table holds (the effects' texture
  * moves): a PC_ITEM_COPY item placed at the end of that slot by a marker made at `packet`. A copy with no size draws nothing. */
 void pc_frame_move(unsigned* packet, const short* rect, int x, int y);
+/* A drawing of shapes published as a record (ui_shapes.c, ui_damage.h pc_ui_shapes): the items made from here on are group `key`'s (a room's
+ * faces and lines, one of its markers), whose shapes keep their key from one game frame to the next; the drawing area the next drawing is
+ * drawn in (game pixels). */
+void pc_ui_shapes_group(int key);
+void pc_ui_shapes_clip(int x, int y, int w, int h);
+/* ui_shapes.c: the camera the drawing that follows projects room vertices from (the game's yaw, pitch, distance, its geometry offset (16.16) and
+ * lens H), and the vertices the corners of the item just drawn were projected from (a room's SVECTORs; -1: no corner). */
+void pc_ui_shapes_camera(int yaw, int pitch, int distance, int ofx, int ofy, int h);
+void pc_ui_shapes_refs(const void* vertices, int a, int b, int c, int d);
 /* The frame's serial: the classic UI's presenters keep what they read from one game frame for the next, and the frames built are counted. */
 unsigned pc_frame_serial(void);
 void pc_frame_restore_placement(void); /* normalize the restored in-flight frame's saved placements */

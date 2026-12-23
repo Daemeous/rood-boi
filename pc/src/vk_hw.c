@@ -565,6 +565,8 @@ int pc_vk_hw_init(int scale, size_t vertex_size)
 }
 
 void pc_vk_hw_idle(void) { vkDeviceWaitIdle(vk.device); }
+static vk_image kept_frames[PC_VK_KEPT_FRAMES]; /* game-frame pictures composed again at their own moment (gpu_hw.c keep_frame), one a slot */
+static int kept_scale[PC_VK_KEPT_FRAMES][2];     /* (the scales each was kept at: a new scale reads it resampled) */
 static void destroy_targets(void)
 {
     vk_end_rendering(); /* (a linear session writes its light back first) */
@@ -1793,16 +1795,62 @@ void pc_vk_hw_scratch(int restore, int x0, int y0, int x1, int y1)
  * as it is, at the target's own resolution, for the draws after it that sample a frame buffer as a texture (a screen copy:
  * the menus' cross-fade of the previous screen; gpu_hw.c WINDOW_CAPTURE, hw_frag.glsl binding 4). One capture holds at a
  * time (the next replaces it: gpu_hw.c draws what sampled the last before it takes another). */
-int pc_vk_hw_capture(int replay, int x0, int y0, int x1, int y1)
+int pc_vk_hw_capture(int from, int x0, int y0, int x1, int y1)
 {
     x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1024 ? 1024 : x1, y1 = y1 > 512 ? 512 : y1;
     if (x1 <= x0 || y1 <= y0)
         return 1;
     vk_end_rendering();
     vk_barrier(); /* the target's drawing so far */
-    copy_image(&target_of(replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE)->color, &vk_hw.copy, x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, x0 * vk_hw.scale_x, y0 * vk_hw.scale_y,
-        (x1 - x0) * vk_hw.scale_x, (y1 - y0) * vk_hw.scale_y);
+    copy_image(&target_of(from ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE)->color, &vk_hw.copy, x0 * vk_hw.scale_x, y0 * vk_hw.scale_y,
+        x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, (x1 - x0) * vk_hw.scale_x, (y1 - y0) * vk_hw.scale_y);
     vk_barrier(); /* before the draws that sample it */
+    return 1;
+}
+/* The replay target's picture over native rectangle x, y, w, h kept in slot `slot` (a game frame composed at its own moment, gpu_hw.c
+ * keep_frame), for pc_vk_hw_capture_kept to read while the frames after it are drawn. 1 kept. */
+int pc_vk_hw_keep_frame(int slot, int x, int y, int w, int h)
+{
+    if (slot < 0 || slot >= PC_VK_KEPT_FRAMES || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1024 || y + h > 512)
+        return 0;
+    vk_image* k = &kept_frames[slot];
+    const int sw = w * vk_hw.scale_x, sh = h * vk_hw.scale_y;
+    if (k->image && (k->width != sw || k->height != sh))
+        vk_image_destroy_later(k);
+    if (!k->image && !vk_image_create(k, sw, sh, vk_hw_color_format(), VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+        return 0;
+    vk_end_rendering();
+    vk_barrier();
+    copy_image(&vk_hw.replay.color, k, x * vk_hw.scale_x, y * vk_hw.scale_y, 0, 0, sw, sh);
+    vk_barrier();
+    kept_scale[slot][0] = vk_hw.scale_x, kept_scale[slot][1] = vk_hw.scale_y;
+    return 1;
+}
+/* The capture (as pc_vk_hw_capture) over native rectangle x0..x1, y0..y1 taken from slot `slot`'s kept picture, which lies at x, y: 0 when
+ * the slot holds none. A picture kept at another scale (the internal resolution changed since: the slots outlive the targets) is read
+ * resampled, nearest, to this one. */
+int pc_vk_hw_capture_kept(int slot, int x, int y, int x0, int y0, int x1, int y1)
+{
+    if (slot < 0 || slot >= PC_VK_KEPT_FRAMES || !kept_frames[slot].image || x0 < x || y0 < y || x1 <= x0 || y1 <= y0)
+        return 0;
+    const int kx = kept_scale[slot][0], ky = kept_scale[slot][1];
+    if (kx <= 0 || ky <= 0 || (x1 - x) * kx > kept_frames[slot].width || (y1 - y) * ky > kept_frames[slot].height)
+        return 0;
+    vk_end_rendering();
+    vk_barrier();
+    if (kx == vk_hw.scale_x && ky == vk_hw.scale_y)
+        copy_image(&kept_frames[slot], &vk_hw.copy, (x0 - x) * kx, (y0 - y) * ky, x0 * kx, y0 * ky, (x1 - x0) * kx, (y1 - y0) * ky);
+    else {
+        VkImageBlit blit = {
+            .srcSubresource = { kept_frames[slot].aspect, 0, 0, 1 },
+            .srcOffsets = { { (x0 - x) * kx, (y0 - y) * ky, 0 }, { (x1 - x) * kx, (y1 - y) * ky, 1 } },
+            .dstSubresource = { vk_hw.copy.aspect, 0, 0, 1 },
+            .dstOffsets = { { x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, 0 }, { x1 * vk_hw.scale_x, y1 * vk_hw.scale_y, 1 } }
+        };
+        vkCmdBlitImage(vk_cmd(), kept_frames[slot].image, VK_IMAGE_LAYOUT_GENERAL, vk_hw.copy.image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit,
+            VK_FILTER_NEAREST);
+    }
+    vk_barrier();
     return 1;
 }
 /* ---- MSAA (antialias.h): the multisampled twins ---- */

@@ -13,6 +13,7 @@
  * per texel. Mask-bit testing is not mirrored yet (reported once if used). */
 #define _POSIX_C_SOURCE 200809L
 #include "frames.h"
+#include "kept_frames.h"
 #include "present_service.h"
 #include "gl_api.h"
 #include <stddef.h>
@@ -1960,6 +1961,19 @@ static void overlay_hold(void);
 /* What the composed image's records drew into the replay so far (VRAM pixels x0, y0, x1, y1; empty: x1 <= x0): a screen copy that reads it
  * reads them (replay_frame). */
 static int replay_records[4];
+/* The game-frame pictures a copy of the other frame buffer reads (MENU5's afterimage: the Map's last frame, darkened under the new one). A
+ * recording that makes such a copy is composed again at its own moment (t = 1, its records drawn in) when it is closed, and its buffer's area
+ * kept (keep_frame), by its recording: a copy reads the recording just before its own, the same at every image of a game frame (an in-between,
+ * the tick's image, the frame on screen composed again), at any display rate and whatever was presented. The last three are kept (the frame
+ * on screen and the one before it, the newest): a slot a recording. Forgotten when the game's state is put back (a state load, rewind,
+ * engine reload: resync_texture_memory), not with the recordings: they are the frames' own pictures, kept at any scale (read resampled after
+ * a new one) and whatever the text atlas did; forgotten at a new scale, the afterimage read the live capture for a frame (the game's packets,
+ * not the records: the Map's rooms) and the trail started again. Which one a copy reads: kept_frames.h. */
+static pc_kept_frame kept_frames[3];
+/* The recording forgotten mid-frame last (forget_recordings: a new scale, the text atlas starting afresh; kept_frames.h), if any. */
+static uint32_t kept_cut;
+static int kept_cut_valid;
+static int kept_part(uint32_t seq, const int16_t* r, int* out) { return pc_kept_frame_pick(kept_frames, 3, seq, kept_cut, kept_cut_valid, r, out); }
 static void replay_records_note(const hw_vertex* v, int count)
 {
     for (int i = 0; i < count; ++i) {
@@ -4737,6 +4751,8 @@ static void resync_texture_memory(const uint16_t* vram)
     ms_end();
     sync_blend_format(); /* (the target the settings want, as the run that saved it drew in) */
     forget_recordings();
+    memset(kept_frames, 0, sizeof kept_frames); /* (another time's frames) */
+    kept_cut_valid = 0;
     /* The target is now the texture memory exactly: nothing is stale (a stale cell is where the target holds more than the texture memory), whatever it was
      * before the restore, restart or rewind, so the set starts empty and no read-back or own copy is hidden by it. */
     memset(&cstale, 0, sizeof cstale);
@@ -5920,6 +5936,8 @@ typedef struct {
     uint64_t fade_order; /* the submission order of its last quad: text submitted before it is under the fade */
     int ui_count;
     pc_ui_record ui[PC_UI_RECORDS];
+    int shape_count;
+    pc_ui_shape shapes[PC_UI_SHAPES_MAX]; /* the shapes its pc_ui_shapes records index */
     struct { int slot; uint32_t version; } art_palette[PC_UI_RECORDS][PC_UI_ART_CELLS]; /* screen art's (tex_palette_now): the CLUTs its cells read when the frame drew them */
     hud_cell_palette hud_palette[PC_UI_RECORDS][PC_UI_HUD_CELLS]; /* a pinned pc_ui_hud's (hud.pin): the CLUTs its textured cells read when the record came */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
@@ -6360,6 +6378,21 @@ void pc_hw_ui_position(uint64_t order)
         rec->ops[rec->op_count++] = (recorded_op){ .fill = RECORDED_UI, .order = order };
 }
 
+/* The shapes the records sent after them index (hw_cmd.c C_UI_SHAPES): `start` the first piece of a frame's, whose records count from it. */
+static int shapes_base;
+void pc_hw_frame_shapes(const pc_ui_shape* shapes, int count, int start)
+{
+    recording* rec = recording_now();
+    if (!pc_hw_active)
+        return;
+    if (start)
+        shapes_base = rec->shape_count;
+    if (count > PC_UI_SHAPES_MAX - rec->shape_count)
+        count = PC_UI_SHAPES_MAX - rec->shape_count;
+    memcpy(rec->shapes + rec->shape_count, shapes, (size_t)count * sizeof *shapes);
+    rec->shape_count += count;
+}
+
 void pc_hw_frame_ui(const pc_ui_record* ui, int count)
 {
     recording* rec = recording_now();
@@ -6368,6 +6401,16 @@ void pc_hw_frame_ui(const pc_ui_record* ui, int count)
     if (count > PC_UI_RECORDS - rec->ui_count)
         count = PC_UI_RECORDS - rec->ui_count;
     memcpy(rec->ui + rec->ui_count, ui, (size_t)count * sizeof *ui);
+    for (int i = 0; i < count; ++i) {
+        pc_ui_shapes* r = &rec->ui[rec->ui_count + i].shapes;
+        if (ui[i].kind != PC_UI_SHAPES)
+            continue;
+        r->first += shapes_base; /* (a piece cut short by a full list draws what came) */
+        if (r->first > rec->shape_count)
+            r->first = rec->shape_count;
+        if (r->count > rec->shape_count - r->first)
+            r->count = rec->shape_count - r->first;
+    }
     for (int i = 0; i < count; ++i)
         for (int c = 0; ui[i].kind == PC_UI_SCREEN_ART && c < ui[i].art.count; ++c)
             rec->art_palette[rec->ui_count + i][c].slot = tex_palette_now(ui[i].art.cell[c].tpage, ui[i].art.cell[c].clut,
@@ -6992,6 +7035,17 @@ static int op_feedback(const recording* b, int o)
     }
     return 0;
 }
+/* A screen copy of `b` that reads the other frame buffer (texels wholly outside its drawing area, nothing of `b` drawn there): MENU5's
+ * afterimage. */
+static int op_reads_other_frame(const recording* b, int o)
+{
+    const recorded_op* op = &b->ops[o];
+    const int16_t* r = op->texels;
+    if (op->fill || op->count <= 0 || !(b->vertices[op->first].window & WINDOW_CAPTURE) || r[2] <= r[0] || r[3] <= r[1])
+        return 0;
+    const int* c = op->clip;
+    return (r[2] <= c[0] || r[0] >= c[0] + c[2] || r[3] <= c[1] || r[1] >= c[1] + c[3]) && !op_feedback(b, o);
+}
 /* An element drawn over an actor (present_path.h) at the image's place t between the previous game frame and this one (b's): how far from where its
  * list was built it moves, x and y in VRAM pixels: the actor's world position lerped by t and projected by the replay's camera, less the one projected by
  * b's. */
@@ -7414,6 +7468,12 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
          * is transparent to it) and dropped them at once elsewhere. */
         if (captured && (!retained_capture || with_records))
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
+        /* A copy of the other frame buffer (MENU5's afterimage) reads the frame drawn there just before this one, as composed at its own
+         * moment with the records drawn in (the Map's rooms; keep_frame): the live capture has the game's packets only. (Rows past that
+         * picture keep the capture's.) */
+        int part[4], slot;
+        if (captured && op_reads_other_frame(b, o) && (slot = kept_part(b->seq - 1, op->texels, part)) >= 0)
+            pc_vk_hw_capture_kept(slot, kept_frames[slot].rect[0], kept_frames[slot].rect[1], part[0], part[1], part[2], part[3]);
 #else
         (void)with_records;
 #endif
@@ -7870,6 +7930,64 @@ GLuint pc_hw_target(void)
 static unsigned frame_serial;
 unsigned pc_hw_frame_serial(void) { PC_HW_METER(frame_serial); return frame_serial; }
 /* The vsync's end: what was drawn since the last one is a finished frame. */
+static int recording_area_shift(const recording* a, const recording* b, int shift[2]);
+/* Recording `b` (just closed; `a` the one before it) composed again at its own moment with its records and its buffer's area kept
+ * (kept_frames), when it copies the other frame buffer: the frame after it reads it.
+ *
+ * The compose is the frame's own at t = 1, not the image presented last (an in-between) nor the frame skipped: every per-image state the
+ * replay and the records' draw read is set to that moment for it and put back after. Checked: shown_rect (b's buffer); presenting_replay 0
+ * and present_blend 1 (the frame as drawn, as present_ui composes the frame on screen); present_fade, present_fade_order, present_fade_rect,
+ * present_world, present_menu_model (b's own: figure_fade_of, the text overlay); fade_image_on, fade_image, fade_held off and image_fade_time
+ * -1 (at the frame: the in-between fade layers); pc_ui_text_between 1 (an image that is not the tick's: the typography's column memory is
+ * not taught by it). ui_over_fade and its order are 0 between images (present_ui sets them for its own draw only); pc_present_phase is read
+ * by the title menu's pose alone, in present_ui. Not kept during a photo's restored or prepared picture. */
+static void keep_frame(const recording* a, const recording* b)
+{
+#ifdef ROOD_VULKAN
+    int reads = 0, shift[2];
+    for (int o = 0; o < b->op_count && !reads; ++o)
+        reads = op_reads_other_frame(b, o);
+    if (!pc_vk_on() || !reads || !b->valid || photo_restored || photo_preparing || !recording_opening_matches(b)
+        || recording_area_shift(a, b, shift) < 0)
+        return;
+    int rect[4] = { display_rect[0] + shift[0], display_rect[1] + shift[1], display_rect[2], display_rect[3] };
+    if (rect[0] < 0 || rect[1] < 0 || rect[2] <= 0 || rect[3] <= 0 || rect[0] + rect[2] > 1024 || rect[1] + rect[3] > 512)
+        return;
+    const struct {
+        int shown[4], replaying, image_on, held, world, menu_model, between;
+        float blend, fade, fade_rect[4], image, time;
+        uint64_t fade_order;
+    } was = { { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] }, presenting_replay, fade_image_on, fade_held, present_world,
+        present_menu_model, pc_ui_text_between, present_blend, present_fade,
+        { present_fade_rect[0], present_fade_rect[1], present_fade_rect[2], present_fade_rect[3] }, fade_image, image_fade_time, present_fade_order };
+    memcpy(shown_rect, rect, sizeof shown_rect);
+    presenting_replay = 0, present_blend = 1.0f;
+    present_fade = b->fade, present_fade_order = b->fade_order, memcpy(present_fade_rect, b->fade_rect, sizeof present_fade_rect);
+    present_world = b->world, present_menu_model = b->menu_model;
+    fade_image_on = 0, fade_image = 0.0f, fade_held = 0, image_fade_time = -1.0f;
+    pc_ui_text_between = 1;
+    if (!compose_frame(b, b, 1.0f))
+        replay_frame(b, b, 1.0f, NULL);
+    ms_end();
+    memcpy(shown_rect, was.shown, sizeof shown_rect);
+    presenting_replay = was.replaying, present_blend = was.blend;
+    present_fade = was.fade, present_fade_order = was.fade_order, memcpy(present_fade_rect, was.fade_rect, sizeof present_fade_rect);
+    present_world = was.world, present_menu_model = was.menu_model;
+    fade_image_on = was.image_on, fade_image = was.image, fade_held = was.held, image_fade_time = was.time;
+    pc_ui_text_between = was.between;
+    force_replay = 1, ui_image.valid = 0; /* (the replay target holds this picture now, not the image drawn last) */
+    /* (a slot by recording: the oldest goes, the frame on screen and the one before it stay) */
+    int slot = 0;
+    for (int i = 1; i < 3; ++i)
+        if (!kept_frames[i].valid ? kept_frames[slot].valid : kept_frames[slot].valid && kept_frames[i].seq < kept_frames[slot].seq)
+            slot = i;
+    kept_frames[slot].valid = pc_vk_hw_keep_frame(slot, rect[0], rect[1], rect[2], rect[3]);
+    kept_frames[slot].seq = b->seq;
+    memcpy(kept_frames[slot].rect, rect, sizeof rect);
+#else
+    (void)a, (void)b;
+#endif
+}
 static void close_frame(unsigned vsync)
 {
     if (text_piece_count && !text_emitting)
@@ -7888,6 +8006,7 @@ static void close_frame(unsigned vsync)
         newest = recording_index;
         pc_ui_text_recording();
         arrival[newest] = vsync;
+        keep_frame(&recordings[previous], &recordings[newest]);
         recording_index = 3 - previous - newest;
         recording* next = recording_now();
         next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->presents = next->wire_count = next->segment_count = 0;
@@ -7904,7 +8023,7 @@ static void close_frame(unsigned vsync)
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0, next->fade_order = 0, next->step_fade = 0;
-        next->ui_count = 0;
+        next->ui_count = next->shape_count = 0;
         next->menu_model = 0;
         next->valid = 0;
         redraw_shown = 0; /* a new frame: the redrawn one is history */
@@ -9023,6 +9142,237 @@ static void draw_follow_lines(const pc_ui_follow_lines* f, float time, int narro
     }
 }
 
+/* A drawing of shapes (ui_damage.h pc_ui_shapes: the Map's rooms, the minimap) at the image's moment `time`: each shape on the straight line
+ * from where the game frame before drew it to where this one does, its colours likewise (1: this frame's own), placed as its 2D is (as drawn,
+ * or compressed about its edge as the view narrows), inside its drawing area. Faces and tiles are the game's polygons; a line is drawn as
+ * pc_hw_line draws the game's: a band a native pixel across, its end pixels whole when opaque, reaching the edge of a face drawn before it
+ * that it runs along. */
+/* A game camera as MENU5's _buildCamera makes it (rotation pitch x yaw, translation the rotated eye's opposite) and the projection's offset and
+ * lens: what a room vertex is projected through (vs_gte_project, RTPS), in floats. */
+typedef struct {
+    float r[3][3], t[3], ofx, ofy, h;
+} shape_lens;
+typedef struct {
+    int on;        /* reprojection between the two frames' cameras */
+    float k;       /* the projection's narrowing (PsyX_GTE.cpp GTE_RotTransPers: about the projection space's middle) */
+    shape_lens at, from, to; /* the image's camera, the frame before's, this frame's */
+} shape_view;
+static void shape_lens_of(float yaw, float pitch, float distance, float ofx, float ofy, float h, shape_lens* l)
+{
+    const float turn = 6.28318530718f / 4096.0f, a = yaw * turn, p = pitch * turn;
+    const float sy = sinf(-a), cy = cosf(-a), sp = sinf(p), cp = cosf(p);
+    const float yawm[3][3] = { { cy, 0, -sy }, { 0, 1, 0 }, { sy, 0, cy } }, pitchm[3][3] = { { 1, 0, 0 }, { 0, cp, -sp }, { 0, sp, cp } };
+    const float eye[3] = { sinf(a) * distance * cp, -sp * distance, -cosf(a) * distance * cp };
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j)
+            l->r[i][j] = pitchm[i][0] * yawm[0][j] + pitchm[i][1] * yawm[1][j] + pitchm[i][2] * yawm[2][j];
+    }
+    for (int i = 0; i < 3; ++i)
+        l->t[i] = -(l->r[i][0] * eye[0] + l->r[i][1] * eye[1] + l->r[i][2] * eye[2]);
+    l->ofx = ofx / 65536.0f, l->ofy = ofy / 65536.0f, l->h = h;
+}
+static void shape_lens_camera(const pc_ui_shape_camera* c, shape_lens* l)
+{
+    shape_lens_of((float)c->yaw, (float)c->pitch, (float)c->distance, (float)c->ofx, (float)c->ofy, (float)c->h, l);
+}
+static void shape_project(const shape_lens* l, const short v[3], float k, float out[2])
+{
+    float x[3];
+    for (int i = 0; i < 3; ++i)
+        x[i] = l->r[i][0] * v[0] + l->r[i][1] * v[1] + l->r[i][2] * v[2] + l->t[i];
+    const float z = x[2] > 1.0f ? x[2] : 1.0f, middle = PC_VIEW_BASE_W * 0.5f; /* (the Map's camera orbits outside its rooms: never nearer) */
+    out[0] = middle + (l->ofx + x[0] * l->h / z - middle) * k, out[1] = l->ofy + x[1] * l->h / z;
+}
+/* Corner k of a shape at the image's moment `t`: projected again from the image's camera when the game projected it from a room vertex (the
+ * difference from the game's whole pixels, and a line's pixel beside, carried on the line between the two frames', so each frame's own image
+ * is the game's); else on the line between the two frames' corners. */
+static void shape_corner(const pc_ui_shape* s, int k, float t, float origin, float scale, const shape_view* view, float out[2])
+{
+    float x = s->x[k], y = s->y[k];
+    int moved = s->moved && t < 1;
+    if (view && view->on && t < 1 && k < s->projected) {
+        const float kk = s->place == PC_UI_SHAPE_AS_DRAWN ? view->k : 1.0f; /* (else placed as 2D: narrowed by the compression after) */
+        float to[2], from[2], at[2];
+        shape_project(&view->to, s->world[k], kk, to), shape_project(&view->at, s->world[k], kk, at);
+        const float r1[2] = { x - to[0], y - to[1] };
+        float r0[2] = { r1[0], r1[1] };
+        if (s->moved)
+            shape_project(&view->from, s->world[k], kk, from), r0[0] = s->bx[k] - from[0], r0[1] = s->by[k] - from[1];
+        x = at[0] + r0[0] + (r1[0] - r0[0]) * t, y = at[1] + r0[1] + (r1[1] - r0[1]) * t;
+        moved = 0;
+    }
+    if (moved)
+        x = s->bx[k] + (x - s->bx[k]) * t, y = s->by[k] + (y - s->by[k]) * t;
+    out[0] = shown_rect[0] + origin + (x - origin) * scale, out[1] = shown_rect[1] + y;
+}
+/* How a shape's 2D is placed as the view narrows (pc_hw_set_bounds' rules for the game's own): about its edge when it is held to one; else
+ * compressed about the middle, unless it covers the screen (reaches both sides, or well past the top or bottom), which spans the view. */
+static void shape_place(const pc_ui_shape* s, int narrowing, float* origin, float* scale)
+{
+    *scale = pc_view_k(narrowing);
+    if (s->place == PC_UI_SHAPE_AS_DRAWN) {
+        *scale = 1, *origin = 0;
+        return;
+    }
+    if (s->place) {
+        *origin = ui_anchor_origin(s->place - 1);
+        return;
+    }
+    *origin = shown_rect[2] * 0.5f;
+    const int n = s->kind == PC_UI_SHAPE_TILE ? 1 : s->kind == PC_UI_SHAPE_LINE ? 2 : 4;
+    int x0 = s->x[0], x1 = s->x[0], y0 = s->y[0], y1 = s->y[0];
+    for (int k = 1; k < n; ++k)
+        x0 = s->x[k] < x0 ? s->x[k] : x0, x1 = s->x[k] > x1 ? s->x[k] : x1, y0 = s->y[k] < y0 ? s->y[k] : y0, y1 = s->y[k] > y1 ? s->y[k] : y1;
+    if (s->kind == PC_UI_SHAPE_TILE)
+        x1 = x0 + s->x[1], y1 = y0 + s->y[1];
+    const int w = shown_rect[2], h = shown_rect[3], tolerance = w / 64;
+    const int wide = x0 <= tolerance && x1 >= w - tolerance;
+    const int tall = y0 < -32 || y1 > h + 32 || (y0 < 0 && y1 > h);
+    if (wide || tall || !layout_enabled())
+        *scale = 1, *origin = 0;
+}
+static void shape_colour(const pc_ui_shape* s, int k, float t, int out[3])
+{
+    for (int c = 0; c < 3; ++c)
+        out[c] = s->moved && t < 1 ? (int)lroundf(s->brgb[k][c] + (s->rgb[k][c] - s->brgb[k][c]) * t) : s->rgb[k][c];
+}
+static void shape_polygon(const float corner[4][2], const int rgb[4][3], const pc_ui_shape* s, const int* clip)
+{
+    static const int order[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
+    const pc_hw_tri_decision decision = { .action = PC_HW_TRI_DRAW, .ui = 1 };
+    const unsigned code = 0x38 | (s->semi << 1);
+    const int was_exact = has_exact, was_cover = exact_cover;
+    for (int tri = 0; tri < 2; ++tri) {
+        int xy[6], uv[6] = { 0 }, c[9];
+        for (int i = 0; i < 3; ++i) {
+            const int k = order[tri][i];
+            for (int d = 0; d < 2; ++d)
+                xy[2 * i + d] = (int)floorf((exact_xy[2 * i + d] = corner[k][d]) + 0.5f);
+            memcpy(c + 3 * i, rgb[k], sizeof rgb[k]);
+        }
+        has_exact = 1, exact_cover = 0; /* (drawn at its unrounded corners: a line drawn before it leaves the packets' whole pixels on) */
+        pc_hw_triangle_apply(xy, uv, c, code, (unsigned)s->blend << 5, 0, 0, clip, 0, 0, &decision); /* (the blend: the draw mode's bits 5-6) */
+    }
+    has_exact = was_exact, exact_cover = was_cover;
+}
+static int shape_edge_find(uint64_t* keys, uint64_t key, int add)
+{
+    uint32_t h = (uint32_t)((key * 0x9E3779B97F4A7C15ull) >> 52);
+    for (int probe = 0; probe < 64; probe++, h = (h + 1) & 4095) {
+        if (!keys[h]) {
+            if (add)
+                keys[h] = key;
+            return 0;
+        }
+        if (keys[h] == key)
+            return 1;
+    }
+    return 0;
+}
+static void draw_shapes(const recording* shown, const pc_ui_shapes* r, float time, int narrowing)
+{
+    if (r->count <= 0 || r->first < 0 || r->first + r->count > shown->shape_count)
+        return;
+    const pc_ui_shape* shapes = shown->shapes + r->first;
+    const float t = time < 1 ? time : 1;
+    shape_view view = { 0 };
+    if (r->cameras == 2 && t < 1) { /* (the camera between the two frames': the game's yaw the short way round) */
+        const pc_ui_shape_camera *c0 = &r->camera[0], *c1 = &r->camera[1];
+        const int turn = ((c1->yaw - c0->yaw) % 4096 + 4096 + 2048) % 4096 - 2048;
+        view.on = 1, view.k = pc_view_k(narrowing);
+        shape_lens_camera(c0, &view.from), shape_lens_camera(c1, &view.to);
+        shape_lens_of(c0->yaw + turn * t, c0->pitch + (c1->pitch - c0->pitch) * t, c0->distance + (c1->distance - c0->distance) * t,
+            c0->ofx + ((float)c1->ofx - c0->ofx) * t, c0->ofy + ((float)c1->ofy - c0->ofy) * t, c0->h + (float)(c1->h - c0->h) * t, &view.at);
+    }
+    float origin, scale;
+    int clip[4] = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] };
+    if (r->clip[2] > 0 && r->clip[3] > 0) {
+        shape_place(&shapes[0], narrowing, &origin, &scale);
+        const float x0 = origin + (r->clip[0] - origin) * scale, x1 = origin + (r->clip[0] + r->clip[2] - origin) * scale;
+        clip[0] = shown_rect[0] + (int)floorf(x0 + 0.001f), clip[2] = (int)ceilf(x1 - 0.001f) - (int)floorf(x0 + 0.001f);
+        clip[1] = shown_rect[1] + r->clip[1], clip[3] = r->clip[3];
+    }
+    const int upscaled = pc_hw_scale > 1, joined = PC_UI_DRAW_SETTING(lines, pc_ui_lines) == PC_UI_LINES_JOINED;
+    const int outline_boost = PC_UI_DRAW_SETTING(outline_boost, pc_ui_outline_boost);
+    const float boost = outline_boost > 0 ? (float)outline_boost * pc_hw_native_per_output() * 0.5f : 0.0f;
+    static uint64_t edges[4096]; /* (the faces' edges drawn so far, as the game drew them: a line along one reaches it) */
+    memset(edges, 0, sizeof edges);
+    for (int i = 0; i < r->count; ++i) {
+        const pc_ui_shape* s = &shapes[i];
+        shape_place(s, narrowing, &origin, &scale);
+        if (s->kind == PC_UI_SHAPE_LINE) {
+            float a[2], b[2];
+            int colours[2][3];
+            /* (held to an edge, each end is shifted as the view narrows there and the band in between by the share of the way, so it keeps its
+             * native pixel across, as pc_hw_line places the game's; compressed about the middle, the band is) */
+            const int held = s->place == PC_HUD_ANCHOR_LEFT + 1 || s->place == PC_HUD_ANCHOR_RIGHT + 1;
+            const float squeeze = held ? 1 : scale, middle = shown_rect[0] + origin;
+            shape_corner(s, 0, t, 0, 1, &view, a), shape_corner(s, 1, t, 0, 1, &view, b);
+            float shift[2] = { 0, 0 };
+            for (int e = 0; held && e < 2; ++e) {
+                const float x = (e ? b : a)[0];
+                shift[e] = middle + (x + 0.5f - middle) * scale - 0.5f - x;
+            }
+            const float sx0 = a[0] + 0.5f, sx1 = b[0] + 0.5f;
+            shape_colour(s, 0, t, colours[0]), shape_colour(s, 1, t, colours[1]);
+            const int dx = s->x[1] - s->x[0], dy = s->y[1] - s->y[0];
+            const int edge = upscaled && joined && (dx < 0) != (dy < 0) && dx && dy
+                && shape_edge_find(edges, edge_key(s->x[0], s->y[0], s->x[1], s->y[1]), 0);
+            const float p[4] = { a[0], a[1], b[0], b[1] };
+            float q[4][2];
+            int qc[4][3];
+            const int forward = joined_line_band(p, boost, upscaled ? 1.0f / 256.0f : 0.0f, edge, q);
+            for (int k = 0; k < 4; ++k)
+                memcpy(qc[k], colours[forward == ((k & 1) == 0) ? 0 : 1], sizeof qc[k]);
+            for (int pass = 0; pass < 1 + ((upscaled || boost > 0) && !s->semi ? (dx || dy ? 2 : 1) : 0); ++pass) {
+                float c[4][2];
+                int cc[4][3];
+                if (pass == 0)
+                    memcpy(c, q, sizeof c), memcpy(cc, qc, sizeof cc);
+                else { /* (each end's pixel whole) */
+                    const float* at = pass == 1 ? a : b;
+                    const float sq[4][2] = { { at[0] - boost, at[1] - boost }, { at[0] + 1 + boost, at[1] - boost },
+                        { at[0] - boost, at[1] + 1 + boost }, { at[0] + 1 + boost, at[1] + 1 + boost } };
+                    memcpy(c, sq, sizeof c);
+                    for (int k = 0; k < 4; ++k)
+                        memcpy(cc[k], colours[pass - 1], sizeof cc[k]);
+                }
+                for (int k = 0; k < 4; ++k) {
+                    if (held) {
+                        float f = sx1 != sx0 ? (c[k][0] - sx0) / (sx1 - sx0) : 0.0f;
+                        f = f < 0 ? 0 : f > 1 ? 1 : f;
+                        c[k][0] += shift[0] + (shift[1] - shift[0]) * f;
+                    } else
+                        c[k][0] = middle + (c[k][0] - middle) * squeeze;
+                }
+                line_quad(c, cc, pass ? 0 : s->semi, (unsigned)s->blend << 5, clip, 0, NULL, 0, 0, 0);
+            }
+            continue;
+        }
+        float corner[4][2];
+        int rgb[4][3];
+        if (s->kind == PC_UI_SHAPE_TILE) {
+            float at[2];
+            shape_corner(s, 0, t, origin, scale, &view, at);
+            const float w = s->x[1] * scale, h = s->y[1];
+            for (int k = 0; k < 4; ++k) {
+                corner[k][0] = at[0] + (k & 1 ? w : 0), corner[k][1] = at[1] + (k & 2 ? h : 0);
+                shape_colour(s, 0, t, rgb[k]);
+            }
+        } else {
+            for (int k = 0; k < 4; ++k)
+                shape_corner(s, k, t, origin, scale, &view, corner[k]), shape_colour(s, k, t, rgb[k]);
+            static const int sides[6][2] = { { 0, 1 }, { 1, 2 }, { 2, 0 }, { 1, 3 }, { 3, 2 }, { 2, 1 } };
+            for (int e = 0; e < 6; ++e) {
+                const int u = sides[e][0], v = sides[e][1];
+                if (s->x[u] != s->x[v] || s->y[u] != s->y[v])
+                    shape_edge_find(edges, edge_key(s->x[u], s->y[u], s->x[v], s->y[v]), 1);
+            }
+        }
+        shape_polygon(corner, rgb, s, clip);
+    }
+}
+
 static int continues_dialogue(const pc_ui_record* a, const pc_ui_record* b)
 {
     return a->kind == b->kind && a->dialogue.box == b->dialogue.box
@@ -9703,6 +10053,10 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
             draw_follow_lines(&item->follow, ordered_time, shown->narrowing);
             continue;
         }
+        if (item->kind == PC_UI_SHAPES) {
+            draw_shapes(shown, &item->shapes, ordered_time, shown->narrowing);
+            continue;
+        }
         if (item->kind >= PC_UI_DIALOGUE_TEXT) {
             const float sample_time = item->kind == PC_UI_SCREEN_FADE && item->dialogue.fade.step
                 ? (image_fade_time >= 0.0f && !presenting_replay ? image_fade_time : 0.0f)
@@ -10108,6 +10462,7 @@ void pc_hw_present_done(void)
 }
 static void forget_recordings(void)
 {
+    kept_cut = recording_serial, kept_cut_valid = 1; /* (the frame in progress is cut: kept_frames.h) */
     rewind_presented = photo_restored = 0;
     presenting_replay = 0;
     ui_image.valid = 0;
@@ -10124,7 +10479,7 @@ static void forget_recordings(void)
         memset(rec->segment_of, 0, sizeof rec->segment_of);
         rec->valid = rec->menu_model = 0;
         rec->fade = 0;
-        rec->ui_count = 0;
+        rec->ui_count = rec->shape_count = 0;
     }
 }
 

@@ -98,6 +98,7 @@ static inline void pc_hwc_sync(void)
 uint64_t pc_hwc_next_2d_order(void);
 void pc_hwc_ui_position(uint64_t order);
 void pc_hwc_ui(const pc_ui_record* ui, int count);
+void pc_hwc_ui_shapes(const pc_ui_shape* shapes, int count);
 void pc_hwc_frame_menu_model(int on);
 void pc_hwc_set_2d(int is_2d);
 void pc_hwc_set_narrowed(void);

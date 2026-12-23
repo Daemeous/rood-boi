@@ -10,6 +10,13 @@ fn bits(value: c_uint) c_int {
     return @bitCast(value);
 }
 
+/// ROOD_PC: the items made from here on are group `key`'s (pc/src/ui_shapes.c): a room's shapes and each of its markers keep their keys from one
+/// game frame to the next, so the minimap is drawn between two game frames' at the display's rate.
+const ShapesGroup = *const fn (c_int) callconv(.c) void;
+fn group(key: c_uint) void {
+    if (psx.weak(ShapesGroup, "pc_ui_shapes_group")) |f| f(@bitCast(key));
+}
+
 /// orig: vs_field_drawMinimapScene (pc/src/room_geometry.c)
 /// Draws the area map: `rooms` is a count then 12-byte entries (visible flag,
 /// geometry); the current room gets filled shapes, edge lines and markers,
@@ -37,6 +44,7 @@ pub fn drawAreaMap(rooms: [*]c_uint, camera: *const gte.View) callconv(.c) void 
         const geometry: *const field.vs_battle_roomVertices = @ptrCast(@alignCast(psx.at(sceneBytes, entry.dataOffset)));
         const vertices = geometry.vertexCount;
         if (vertices == 0) continue;
+        group(room << 10);
 
         var projected = xy;
         var points = geometry.vertices();
@@ -93,10 +101,13 @@ pub fn drawAreaMap(rooms: [*]c_uint, camera: *const gte.View) callconv(.c) void 
         }
         n = data[0];
         data += 1;
+        var marker: c_uint = 0;
         while (n != 0) : ({
             n -%= 1;
             data += 1;
         }) {
+            marker +%= 1;
+            group(room << 10 | (marker & 0x3ff));
             const word = data[0];
             const flags = word >> 16;
             const state = (word >> 24) & 0xff;

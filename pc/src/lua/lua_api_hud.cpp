@@ -62,6 +62,7 @@ extern "C" pc_view_layer pc_menu_row_edge(int id, const void* item) __attribute_
 extern "C" int pc_menu_info_edge(int id) __attribute__((weak)); // 5BF94.c (menu_edges: the edge a text box holds)
 extern "C" pc_view_layer pc_menu_cursor_edge(int x, int y) __attribute__((weak));
 extern "C" unsigned pc_frame_serial(void) __attribute__((weak)); // draw_items.c (absent in lua_probe)
+extern "C" void pc_hud_shape_limits(int kind, const int limits[4]) __attribute__((weak)); // hud_bridge.c (absent in lua_probe)
 extern "C" int vs_encode(const char* utf8, unsigned char* out, int cap, int* bad);
 extern "C" char vs_battle_characterWidths[];
 
@@ -1195,31 +1196,49 @@ int api_information(lua_State* L)
     return 1;
 }
 
-// d.map_rooms(yaw, pitch, distance, gx, gy[, dx, dy, dz]): classic only (map_rooms'): the map's rooms by MENU5's own draw (4D8.c) from this camera:
-// the yaw and pitch (game angles, 4096 a turn), the distance, the screen pan (gx, gy), and the world shift (dx, dy, dz) the room vertices are put
-// at past where they are now (the centring's steps between the two game frames, as the record's px, py, pz differ).
+// The look's limits of a drawing made at the display's rate (hud.h pc_hud_shape_limits), table `idx` (none: no limits): max_turn, max_zoom,
+// max_pan, near; a field left out has none.
+static void shape_limits(lua_State* L, int idx, int kind, const char* fn)
+{
+    static const char* const names[4] = { "max_turn", "max_zoom", "max_pan", "near" };
+    int v[4] = { -1, -1, -1, -1 };
+    if (!lua_isnoneornil(L, idx)) {
+        luaL_checktype(L, idx, LUA_TTABLE);
+        for (int i = 0; i < 4; ++i) {
+            lua_getfield(L, idx, names[i]);
+            const bool given = !lua_isnil(L, -1);
+            lua_pop(L, 1);
+            if (given)
+                v[i] = int_field(L, idx, names[i], 0, 65536, fn);
+        }
+    }
+    if (pc_hud_shape_limits)
+        pc_hud_shape_limits(kind, v);
+}
+
+// d.map_rooms(yaw, pitch, distance, gx, gy[, limits]): classic only (map_rooms'): the map's rooms by MENU5's own draw (4D8.c) from this camera: the
+// yaw and pitch (game angles, 4096 a turn), the distance and the screen pan (gx, gy); `limits` how far a step between two game frames goes and is
+// still drawn between them (max_turn, max_zoom, max_pan, near: hud.h pc_hud_shape_limits).
 int api_map_rooms(lua_State* L)
 {
     const char* fn = "rood.draw.map_rooms";
-    lua_Integer v[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-    for (int i = 0; i < 8; ++i) {
-        if (i >= 5 && lua_isnoneornil(L, i + 1))
-            break;
+    lua_Integer v[5];
+    for (int i = 0; i < 5; ++i)
         v[i] = luaL_checkinteger(L, i + 1);
-    }
     if (v[0] < -32768 || v[0] > 32767 || v[1] < -32768 || v[1] > 32767 || v[2] < 1 || v[2] > 0x7FFF || v[3] < -4096 || v[3] > 4096 || v[4] < -4096
-        || v[4] > 4096 || v[5] < -32768 || v[5] > 32767 || v[6] < -32768 || v[6] > 32767 || v[7] < -32768 || v[7] > 32767)
-        return luaL_error(L, "%s: yaw and pitch -32768..32767, distance 1..32767, the pan +-4096, the shift -32768..32767", fn);
+        || v[4] > 4096)
+        return luaL_error(L, "%s: yaw and pitch -32768..32767, distance 1..32767, the pan +-4096", fn);
     need_classic(L, fn);
+    shape_limits(L, 6, PC_HUD_MAP_ROOMS, fn);
     pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_MAP_ROOMS);
     if (k)
-        k->a = (int)v[0], k->b = (int)v[1], k->c = (int)v[2], k->x = (int)v[3], k->y = (int)v[4], k->w = (int)v[5], k->h = (int)v[6], k->d = (int)v[7];
+        k->a = (int)v[0], k->b = (int)v[1], k->c = (int)v[2], k->x = (int)v[3], k->y = (int)v[4];
     lua_pushboolean(L, k != nullptr);
     return 1;
 }
 
-// d.minimap(yaw, slide): classic only (minimap's): the field's area map's rooms by the game's own draw (scene_submit.zig pc_field_minimap_draw) from this yaw (game
-// angles, 4096 a turn), slid in `slide` steps (1..8).
+// d.minimap(yaw, slide[, limits]): classic only (minimap's): the field's area map's rooms by the game's own draw (scene_submit.zig pc_field_minimap_draw) from this
+// yaw (game angles, 4096 a turn), slid in `slide` steps (1..8); `limits` as d.map_rooms' (max_turn, near).
 int api_minimap(lua_State* L)
 {
     const char* fn = "rood.draw.minimap";
@@ -1227,6 +1246,7 @@ int api_minimap(lua_State* L)
     if (yaw < -32768 || yaw > 32767 || slide < 1 || slide > 8)
         return luaL_error(L, "%s: yaw -32768..32767, slide 1..8", fn);
     need_classic(L, fn);
+    shape_limits(L, 3, PC_HUD_MINIMAP, fn);
     pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_MINIMAP);
     if (k)
         k->a = (int)yaw, k->b = (int)slide;
@@ -2723,16 +2743,13 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         lua_setfield(L, -2, "calls");
         lock_table(L);
         lua_setfield(L, -2, "menuf");
-    } else if (k == PC_HUD_MAP_ROOMS) { // the map's camera: yaw, pitch, distance, the screen pan, the vertices' shift so far, the epoch
-        lua_createtable(L, 0, 9);
+    } else if (k == PC_HUD_MAP_ROOMS) { // the map's camera: yaw, pitch, distance, the screen pan, the epoch
+        lua_createtable(L, 0, 6);
         set_int(L, "yaw", f.map_rooms.yaw);
         set_int(L, "pitch", f.map_rooms.pitch);
         set_int(L, "distance", f.map_rooms.distance);
         set_int(L, "gx", f.map_rooms.gx);
         set_int(L, "gy", f.map_rooms.gy);
-        set_int(L, "px", f.map_rooms.pan[0]);
-        set_int(L, "py", f.map_rooms.pan[1]);
-        set_int(L, "pz", f.map_rooms.pan[2]);
         set_int(L, "epoch", f.map_rooms.epoch);
         lock_table(L);
         lua_setfield(L, -2, "map");
@@ -3708,11 +3725,11 @@ int classic_draw(bool parity = false, const char** why = nullptr)
     ++e->drawn;
     phase_ready = false;
     if (!parity && c->at_ref != LUA_NOREF && e->f.kind > 0 && e->f.kind < PC_HUD_KINDS) {
-        // (the record at the game frame before, kept for the phases: the same element's, only when this is the frame after it; the area map's too across the frames it was not drawn at, for those had the same record)
+        // (the record at the game frame before, kept for the phases: the same element's, only when this is the frame after it)
         unsigned serial = pc_frame_serial ? pc_frame_serial() : 0;
         PhaseKeep* was = nullptr;
         for (PhaseKeep& k : phase_keep)
-            if (k.have && k.kind == e->f.kind && k.key == e->f.key && (k.serial + 1 == serial || (e->f.kind == PC_HUD_MINIMAP && k.serial < serial && serial - k.serial <= 600)) && (!was || k.serial > was->serial))
+            if (k.have && k.kind == e->f.kind && k.key == e->f.key && k.serial + 1 == serial && (!was || k.serial > was->serial))
                 was = &k;
         if (was && std::memcmp(&was->elem.f, &e->f, sizeof e->f) != 0)
             phase_prev = was->elem, phase_cur = *e, phase_claim = c, phase_ready = true;

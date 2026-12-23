@@ -2160,9 +2160,18 @@ void pc_hud_menuf(void* record, void* first, void* end)
     classic_finish(PC_HUD_MENUF, &f, first, end, slots, 2, 0);
 }
 
+extern int pc_ui_shapes_publish(int site, int first, int end, int place, int jumped, int near_px) __attribute__((weak)); /* ui_shapes.c */
+/* The look's limits (hud.h pc_hud_shape_limits): the Map's rooms' and the minimap's, as the claims' draws last gave them. */
+static int map_limits[4] HUD_HOST = { -1, -1, -1, -1 }, minimap_limits[4] HUD_HOST = { -1, -1, -1, -1 };
+void pc_hud_shape_limits(int kind, const int limits[4])
+{
+    if (kind == PC_HUD_MAP_ROOMS || kind == PC_HUD_MINIMAP)
+        memcpy(kind == PC_HUD_MAP_ROOMS ? map_limits : minimap_limits, limits, sizeof map_limits);
+}
+static int past(int step, int limit) { return limit >= 0 && (step > limit || step < -limit); }
 /* The map's rooms (hud.h PC_HUD_MAP_ROOMS; MENU5 4D8.c _renderMap's room loop, drawn as items): one element, its record the camera
- * the rooms were projected from (yaw, pitch, distance, the screen pan, the vertices' shift so far, the epoch). The claim draws them
- * again by d.map_rooms (the game's own draw from a camera), at the tick's own camera and, with an `at`, at the phases between two ticks'. */
+ * the rooms were projected from (yaw, pitch, distance, the screen pan, the epoch). The claim draws them again by d.map_rooms (the game's own
+ * draw from that camera). */
 void pc_hud_map_rooms(void* record, void* first, void* end)
 {
     static pc_hud_fields f HUD_HOST;
@@ -2178,11 +2187,20 @@ void pc_hud_map_rooms(void* record, void* first, void* end)
     f.anchor = PC_HUD_ANCHOR_GAME;
     append(f.text, f.text + sizeof f.text, "map rooms");
     classic_finish(PC_HUD_MAP_ROOMS, &f, first, end, NULL, 0, 0);
+    /* (drawn at the display's rate: the rooms as shapes, each image's on the line from the frame before's; a snap to a room or the scale, or a
+     * step of the camera past the look's limits, has none between) */
+    static pc_classic_map_rooms was HUD_HOST;
+    const int* l = map_limits;
+    const int jumped = m->epoch != was.epoch || past(((m->yaw - was.yaw + 2048) & 4095) - 2048, l[0]) || past(m->pitch - was.pitch, l[0])
+        || past(m->distance - was.distance, l[1]) || past(m->gx - was.gx, l[2]) || past(m->gy - was.gy, l[2]);
+    was = *m;
+    if (hud_publishing() && pc_ui_shapes_publish)
+        pc_ui_shapes_publish(PC_CLASSIC_SITE_MAP_ROOMS, shown_first, shown_end, 0, jumped, l[3]);
 }
 
 /* The field's area map (hud.h PC_HUD_MINIMAP; 146C.c vs_field_drawRoomScene, the rooms of the corner map, drawn as items placed at the ordering table's slots 4 and 5): one
- * element, its record the yaw it was drawn from and how far it has slid in. The claim draws it again by d.minimap (the game's own draw from a yaw), at the tick's own yaw
- * and, with an `at`, at the phases between two ticks'. Its frame (the box) and drawing areas are the game's and stay the game's. */
+ * element, its record the yaw it was drawn from and how far it has slid in. The claim draws it again by d.minimap (the game's own draw from a yaw) at the tick's own yaw;
+ * the images between two ticks draw its shapes between theirs (ui_shapes.c). Its frame (the box) and drawing areas are the game's and stay the game's. */
 void pc_hud_minimap(void* record, void* first, void* end)
 {
     static pc_hud_fields f HUD_HOST;
@@ -2191,11 +2209,11 @@ void pc_hud_minimap(void* record, void* first, void* end)
     if (!m || site_empty(first, end))
         return;
     typedef char pc_hud_minimap_agrees[sizeof f.minimap == sizeof *m ? 1 : -1];
-    /* A map that has not turned or slid since the game frame before has no phases: its draw is made here, the one command the claim's draw would give (the same
-     * packets, items and memory as the claim's, whatever the host has seen before: a resumed state draws it by Lua once and the same), and no Lua runs. The first
-     * frame that changes is drawn by the claim; the record it is compared with is the claim's last (lua_api_hud.cpp phase_keep). */
+    /* A map that has not turned or slid since the game frame before: its draw is made here, the one command the claim's draw would give (the same packets, items
+     * and memory as the claim's, whatever the host has seen before: a resumed state draws it by Lua once and the same), and no Lua runs. A frame that changes is
+     * drawn by the claim. */
     static pc_hud_classic_cmd cmd HUD_HOST;
-    static int have HUD_HOST, last_yaw HUD_HOST, last_slide HUD_HOST;
+    static int have HUD_HOST, last_yaw HUD_HOST, last_slide HUD_HOST, turn_from HUD_HOST, slide_from HUD_HOST;
     static unsigned last_vsync HUD_HOST;
     unsigned now = pc_vsync_count ? pc_vsync_count() : 0;
     int same = have && now - last_vsync <= 6 && m->yaw == last_yaw && m->slide == last_slide;
@@ -2214,6 +2232,13 @@ void pc_hud_minimap(void* record, void* first, void* end)
     }
     classic_finish(PC_HUD_MINIMAP, &f, first, end, slots, 2, 0);
     native_cmd = NULL;
+    /* (drawn at the display's rate: the rooms as shapes held to the right edge, each image's on the line from the frame before's as the view
+     * turns; a slide in or out, whose box steps with the game, or a cut of the camera has none between) */
+    const int turn = ((m->yaw - turn_from + 2048) & 4095) - 2048;
+    const int jumped = m->slide != slide_from || past(turn, minimap_limits[0]);
+    turn_from = m->yaw, slide_from = m->slide;
+    if (hud_publishing() && pc_ui_shapes_publish)
+        pc_ui_shapes_publish(PC_CLASSIC_SITE_MINIMAP, shown_first, shown_end, PC_HUD_ANCHOR_RIGHT + 1, jumped, minimap_limits[3]);
 }
 
 /* The field's area map by the game's own draw (scene_submit.zig) from a yaw and a slide, into the items being made: a phase list's into the menu shadow's table
@@ -2234,7 +2259,7 @@ static void minimap_packets(const pc_hud_classic_cmd* c, int shadowed)
 /* A menu row by the game's own emit on a copy of the row just recorded (x, y, w as the command sets them). */
 void pc_mainmenu_render_row(vs_battle_menuItem_t* copy); /* 58EC.c */
 /* The map's rooms by MENU5's own draw (4D8.c) from a camera the command gives, into the items being made. */
-void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const int shift[3]);
+void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy);
 int vs_encode(const char* utf8, unsigned char* out, int cap, int* bad); /* (the menu charset) */
 /* The information box's words by the game's own routine (58EC.c vs_mainmenu_setInformationMessage: 96 glyph bytes, 0xE8 a new line, 0xE7 the end),
  * set when they change (the box types them out again for each set). */
@@ -3561,11 +3586,9 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
         case PC_HUD_CMD_MINIMAP:
             minimap_packets(c, shadowed);
             break;
-        case PC_HUD_CMD_MAP_ROOMS: {
-            int shift[3] = { c->w, c->h, c->d };
-            pc_menu5_map_rooms(c->a, c->b, c->c, c->x, c->y, shift);
+        case PC_HUD_CMD_MAP_ROOMS:
+            pc_menu5_map_rooms(c->a, c->b, c->c, c->x, c->y);
             break;
-        }
         case PC_HUD_CMD_OPTION_TEXT:
         case PC_HUD_CMD_OPTION_BAR:
             option_packets(c, shadowed);

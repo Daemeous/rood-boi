@@ -1269,14 +1269,14 @@ def suites(args, mode="egl"):
                       "the game's memory is the same")]
           if args.save.exists() else []),
         *([Suite("map_present_smoke", [PY, str(TESTS / "map_present_smoke.py"), "--card", str(args.save)], 1500,
-                 note="T2 slice 3 map screen (simulated 144 Hz display): the rooms are drawn again from the camera at each image's moment: "
+                 note="T2 map screen (simulated 144 Hz display): the rooms' shapes are drawn at each image's moment between two game frames': "
                       "scrolling, turning and zooming the map change the picture on the display's images, the game-frame pictures (pinned to their "
                       "ticks) at the game's frames; on a 119.88 Hz display every game-frame picture is among the images and the settled one is the "
                       "game frame's; the game's memory is the same vsync by vsync")]
           if args.save.exists() else []),
         *([Suite("minimap_present_smoke", [PY, str(TESTS / "minimap_present_smoke.py"), "--card", str(args.save)], 900,
-                 note="T2 the field's area map (the minimap in the corner; simulated 144 Hz display): its frame (the box) is drawn in every image, its rooms are drawn "
-                      "again from the camera yaw between two game frames' while the camera turns, the game-frame pictures (pinned to their ticks) change "
+                 note="T2 the field's area map (the minimap in the corner; simulated 144 Hz display): its frame (the box) is drawn in every image, its rooms' shapes are "
+                      "drawn at each image's moment between two game frames' while the camera turns, the game-frame pictures (pinned to their ticks) change "
                       "at the game's frames and on a 119.88 Hz display are all among the images; the game's memory is the same vsync by vsync")]
           if args.save.exists() else []),
         *([Suite("map_label_state_smoke", [PY, str(TESTS / "map_label_state_smoke.py"), "--card", str(args.save)], 600,

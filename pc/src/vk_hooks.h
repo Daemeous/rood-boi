@@ -115,7 +115,12 @@ void pc_vk_hw_text_overlay(const void* vertices, int count, int mode, const floa
 int pc_vk_hw_pick(int x, int y, float* depth, unsigned char normal[4]);
 /* The render-target capture: the live (replay: the replay) target's colour over native rectangle x0..x1, y0..y1 at the
  * target's own resolution, for the draws after it that sample a frame buffer (WINDOW_CAPTURE); 1 when taken. */
-int pc_vk_hw_capture(int replay, int x0, int y0, int x1, int y1);
+int pc_vk_hw_capture(int from, int x0, int y0, int x1, int y1); /* from: 0 the live target, 1 the replay */
+/* Game-frame pictures kept (gpu_hw.c keep_frame): the replay's over native x, y, w, h into a slot; a capture from a slot whose picture lies at
+ * x, y. */
+#define PC_VK_KEPT_FRAMES 3
+int pc_vk_hw_keep_frame(int slot, int x, int y, int w, int h);
+int pc_vk_hw_capture_kept(int slot, int x, int y, int x0, int y0, int x1, int y1);
 void pc_vk_hw_text_colour_only(int on); /* text drawn from here on: colour only (G-buffer and depth untouched) */
 void pc_vk_hw_scratch(int restore, int x0, int y0, int x1, int y1); /* the live colour over the rectangle kept aside / put back (held text drawn in for a read, taken out again) */
 /* The live target (replay: the replay target) over native rectangle x0..x1,

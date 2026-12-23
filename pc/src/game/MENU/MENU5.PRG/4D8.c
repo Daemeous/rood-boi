@@ -69,9 +69,8 @@ static void _applyPalingScreenEffect(void);
  * latched at the start of a run (state 3) and is 0 on the original path,
  * where every hook below falls through to the original statements. */
 static int _pcFramed;
-/* The map's presenter (classic_hook.h pc_classic_map_rooms): how far the room vertices have been shifted in all (_smoothMapToCenterpoint's steps summed) and how
- * many times they jumped (a snap to a room, the scale): host copies, not the game's state. */
-static int _pcPan[3] __attribute__((section(".data.rood_host")));
+/* The map's presenter (classic_hook.h pc_classic_map_rooms): how many times the room vertices jumped (a snap to a room, the scale): a host
+ * count, not the game's state. */
 static int _pcEpoch __attribute__((section(".data.rood_host")));
 static int _pcRun;
 /* the bridge lost the frame with the list open: MENU5's own list starts */
@@ -1063,6 +1062,9 @@ static void _renderScreen(void)
 
 /* _setCamera's rotation and translation; _renderRoom adds the projection (the geometry offset _renderMap has set). */
 static vs_gte_view _cameraView;
+#ifdef ROOD_PC
+static short _pcCamera[3]; /* (the yaw, pitch and distance _cameraView was built from: the shapes' camera, ui_shapes.c) */
+#endif
 
 /**
  * Applies the current camera values.
@@ -1098,6 +1100,9 @@ static void _buildCamera(short yaw, short pitch, int distance, SVECTOR* pos, vs_
 static void _setCamera(void)
 {
     _buildCamera(_cameraAngles.vy, _cameraAngles.vx, _cameraDistance, &_cameraPos, &_cameraView);
+#ifdef ROOD_PC
+    _pcCamera[0] = _cameraAngles.vy, _pcCamera[1] = _cameraAngles.vx, _pcCamera[2] = (short)_cameraDistance;
+#endif
 }
 
 /**
@@ -1241,7 +1246,7 @@ static void _renderMap(vs_battle_scene* scene)
     {
         /* PC_CLASSIC (classic_hook.h): the rooms, with the camera they were projected from (a presenter draws them again from another). */
         pc_classic_map_rooms pcRooms = { _cameraAngles.vy, _cameraAngles.vx, _cameraDistance, _geomOffsetX, _geomOffsetY,
-            { _pcPan[0], _pcPan[1], _pcPan[2] }, _pcEpoch };
+            _pcEpoch };
         PC_CLASSIC(PC_CLASSIC_SITE_MAP_ROOMS, &pcRooms, 0, 0, _renderRooms(scene));
     }
 #else
@@ -1253,11 +1258,10 @@ static void _renderMap(vs_battle_scene* scene)
 }
 
 #ifdef ROOD_PC
-/* The rooms again from a camera of the caller's (the classic look's claim: hud_bridge.c PC_HUD_CMD_MAP_ROOMS, at the game frame's own camera and at
- * the phases between two game frames' for the display's images): the yaw, pitch and distance, the screen pan, and `shift`, the world shift the
- * room vertices are put at past where they are now (the centring's steps in between). What the game's draw keeps is put back after: the labels
- * it collects, the camera's view and the geometry offset. */
-void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const int shift[3])
+/* The rooms again from a camera of the caller's (the classic look's claim: hud_bridge.c PC_HUD_CMD_MAP_ROOMS, at the game frame's own camera):
+ * the yaw, pitch and distance and the screen pan. What the game's draw keeps is put back after: the labels it collects, the camera's view and
+ * the geometry offset. */
+void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy)
 {
     vs_battle_scene* scene = vs_battle_sceneBuffer;
     vs_gte_view saved;
@@ -1274,20 +1278,9 @@ void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const 
         keptLabels[i] = _mapLabels[i];
     }
     _buildCamera((short)yaw, (short)pitch, distance, &pos, &view);
-    if (shift[0] != 0 || shift[1] != 0 || shift[2] != 0) {
-        SVECTOR d;
-        vs_gte_view rotation = view;
-        vs_gte_result r;
-        d.vx = (short)shift[0];
-        d.vy = (short)shift[1];
-        d.vz = (short)shift[2];
-        rotation.t[0] = rotation.t[1] = rotation.t[2] = 0;
-        r = vs_gte_rotate(&rotation, &d);
-        view.t[0] += r.mac[1];
-        view.t[1] += r.mac[2];
-        view.t[2] += r.mac[3];
-    }
     _cameraView = view;
+    short keptCamera[3] = { _pcCamera[0], _pcCamera[1], _pcCamera[2] };
+    _pcCamera[0] = (short)yaw, _pcCamera[1] = (short)pitch, _pcCamera[2] = (short)distance;
     offset.x = gx + 0x90;
     offset.y = gy + 0x88;
     vs_battle_getGeomOffset(&prevOffset);
@@ -1296,6 +1289,7 @@ void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const 
     _renderRooms(scene);
     vs_battle_setGeomOffset(&prevOffset);
     __builtin_memcpy(&_cameraView, &saved, sizeof _cameraView);
+    _pcCamera[0] = keptCamera[0], _pcCamera[1] = keptCamera[1], _pcCamera[2] = keptCamera[2];
     _mapLabelCount = keptCount;
     for (i = 0; i < 8; ++i) {
         _mapLabels[i] = keptLabels[i];
@@ -1335,6 +1329,10 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
     roomData += 4;
 
     view.screen = vs_gte_screen_current();
+#ifdef ROOD_PC
+    const void* pc_vertices = roomData; /* (the corners' vertices: ui_shapes.c projects them again between game frames) */
+    pc_ui_shapes_camera(_pcCamera[0], _pcCamera[1], _pcCamera[2], view.screen.ofx, view.screen.ofy, view.screen.h);
+#endif
     for (i = 0; i < elementCount; ++i) {
         vs_gte_result projected = vs_gte_project(&view, (SVECTOR*)roomData);
         u_int v0 = projected.otz;
@@ -1351,6 +1349,9 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         roomData += 8;
     }
 
+#ifdef ROOD_PC
+    pc_ui_shapes_group(roomIndex << 10); /* (the room's faces and lines: drawn at the display's rate, ui_shapes.c) */
+#endif
     if (roomIndex == _currentRoomIndex) {
         colorIn.r = 0;
         colorIn.g = 0x80;
@@ -1392,6 +1393,9 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         vs_menu_g3(sp38, 0, 0, c0, vs_getXY(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y), c1,
             vs_getXY(projected_vertices[var_s3[1]].x, projected_vertices[var_s3[1]].y), c2,
             vs_getXY(projected_vertices[var_s3[2]].x, projected_vertices[var_s3[2]].y));
+#ifdef ROOD_PC
+        pc_ui_shapes_refs(pc_vertices, var_s3[0], var_s3[1], var_s3[2], -1);
+#endif
 
         var_s3 += 4;
     }
@@ -1436,6 +1440,9 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
             vs_getXY(projected_vertices[var_s3[1]].x, projected_vertices[var_s3[1]].y), c2,
             vs_getXY(projected_vertices[var_s3[3]].x, projected_vertices[var_s3[3]].y), c3,
             vs_getXY(projected_vertices[var_s3[2]].x, projected_vertices[var_s3[2]].y));
+#ifdef ROOD_PC
+        pc_ui_shapes_refs(pc_vertices, var_s3[0], var_s3[1], var_s3[3], var_s3[2]);
+#endif
 
         var_s3 += 4;
     }
@@ -1474,9 +1481,21 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
 
         /* (the line's four neighbours, a pixel left, up, right and down, then the line itself) */
         vs_menu_line_g(sp38, 0, 0, 1, c0, vs_getXY(x0 - 1, y0), c1, vs_getXY(x1 - 1, y1));
+#ifdef ROOD_PC
+        pc_ui_shapes_refs(pc_vertices, var_s3[0], var_s3[1], -1, -1);
+#endif
         vs_menu_line_g(sp38, 0, 0, 1, c0, vs_getXY(x0, y0 - 1), c1, vs_getXY(x1, y1 - 1));
+#ifdef ROOD_PC
+        pc_ui_shapes_refs(pc_vertices, var_s3[0], var_s3[1], -1, -1);
+#endif
         vs_menu_line_g(sp38, 0, 0, 1, c0, vs_getXY(x0 + 1, y0), c1, vs_getXY(x1 + 1, y1));
+#ifdef ROOD_PC
+        pc_ui_shapes_refs(pc_vertices, var_s3[0], var_s3[1], -1, -1);
+#endif
         vs_menu_line_g(sp38, 0, 0, 1, c0, vs_getXY(x0, y0 + 1), c1, vs_getXY(x1, y1 + 1));
+#ifdef ROOD_PC
+        pc_ui_shapes_refs(pc_vertices, var_s3[0], var_s3[1], -1, -1);
+#endif
 
         if (roomIndex == _currentRoomIndex) {
             colorIn.g = 0xFF;
@@ -1489,6 +1508,9 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         }
 
         vs_menu_line_g(sp38, 0, 0, 0, c0, vs_getXY(x0, y0), c1, vs_getXY(x1, y1));
+#ifdef ROOD_PC
+        pc_ui_shapes_refs(pc_vertices, var_s3[0], var_s3[1], -1, -1);
+#endif
 
         var_s3 += 4;
     }
@@ -1519,6 +1541,9 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         vs_menu_line_g(sp38, 0, 0, 1, vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b),
             vs_getXY(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y), vs_getRGB888(colorOut1.r, colorOut1.g, colorOut1.b),
             vs_getXY(projected_vertices[var_s3[1]].x, projected_vertices[var_s3[1]].y));
+#ifdef ROOD_PC
+        pc_ui_shapes_refs(pc_vertices, var_s3[0], var_s3[1], -1, -1);
+#endif
     }
 
 #ifdef ROOD_PC
@@ -1531,6 +1556,9 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
     var_s3 += 4;
 
     for (i = 0; i < elementCount; ++i, var_s3 += 4) {
+#ifdef ROOD_PC
+        pc_ui_shapes_group(roomIndex << 10 | ((i + 1) & 0x3FF)); /* (each marker's own: one that blinks leaves the others' keys) */
+#endif
 
         sp3C = 0;
         if ((var_s3[3] != 0) && (vs_menu_mapShouldDrawDoorStateMarker(var_s3[3], arg2, arg3) != 0)
@@ -1634,8 +1662,14 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
                 /* (the marker's two bars: its cross, one pixel thick) */
                 vs_menu_tile(sp38, 0, 0, vs_getRGB888(colorIn.r, colorIn.g, colorIn.b),
                     vs_getXY(projected_vertices[var_s3[0]].x - 1, projected_vertices[var_s3[0]].y), vs_getWH(3, 1));
+#ifdef ROOD_PC
+                pc_ui_shapes_refs(pc_vertices, var_s3[0], -1, -1, -1);
+#endif
                 vs_menu_tile(sp38, 0, 0, vs_getRGB888(colorIn.r, colorIn.g, colorIn.b),
                     vs_getXY(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 1), vs_getWH(1, 3));
+#ifdef ROOD_PC
+                pc_ui_shapes_refs(pc_vertices, var_s3[0], -1, -1, -1);
+#endif
             }
         }
     }
@@ -1845,11 +1879,6 @@ static void _smoothMapToCenterpoint(vs_battle_scene* scene)
 
     room = scene->rooms;
     roomCount = scene->roomCount;
-#ifdef ROOD_PC
-    _pcPan[0] += svector.vx;
-    _pcPan[1] += svector.vy;
-    _pcPan[2] += svector.vz;
-#endif
 
     for (i = 0; i < roomCount; ++i) {
         dataAddress = vs_battle_roomDataOf(scene, room);

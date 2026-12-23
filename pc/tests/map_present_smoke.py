@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The classic map screen at the display's rate (T2 slice 3: pc/docs/plans/2026-12-01-t2-display-rate.md): the rooms of MENU5's map are drawn again by the
-claim's own draw function (rood.classic's M.at.map_rooms, d.map_rooms: the game's own room draw from a camera) at the image's moment between two game
-frames, the camera's rotation, zoom and pan a straight line between the two game frames', and at the game's own frames the picture is the game's.
+"""The classic map screen at the display's rate (T2: pc/docs/plans/2026-12-01-t2-display-rate.md): the rooms of MENU5's map are a record of the shapes the game
+drew (pc/src/ui_shapes.c), and each image draws every shape on the line from where the game frame before drew it to where this one does (gpu_hw.c draw_shapes),
+so the rotation, zoom and pan move at the display's rate, and at the game's own frames the picture is the game's.
 
     python3 pc/tests/map_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes pan,rotate,zoom] [--pics DIR]
 
@@ -12,8 +12,7 @@ rate, with every image pinned to its game frame's tick (the game frame's own pic
 - the game's memory (statics, heap, overlays) is the same, vsync by vsync, with and without drawing at the display's rate;
 - on the display at twice the field rate every game-frame picture is one of the images, and the settled image is the game frame's own;
 - the picture changes on about twice the images or more while it moves, the game-frame pictures only at the game's frames (30 a second);
-- a well-travelled save (every room and area visited) at the Map after the field menu was opened, closed and opened again, panned, in render thread 0 and 2: the game lives
-  (its phase list holds 1230 markers: more than the arena it was built in);
+- a well-travelled save (every room and area visited) at the Map after the field menu was opened, closed and opened again, panned, in render thread 0 and 2: the game lives;
 
 --pics DIR keeps the images of each scene: game imagery, keep it out of git. SKIP (77) without the pinned test card."""
 import argparse
@@ -99,9 +98,9 @@ def run_scene(scene, out, card, hz, pics):
 
 
 def crowded_map(out, card, hz, thread):
-    """The owner's route with a well-travelled save (every room and area visited: the map draws about 1230 markers, a phase list's arena held 1024): the field
-    menu opened, closed, opened again, the Map, the map panned. The game must live through it (the list had written past its arena over the statics
-    after it, and the next menu element's draw read a garbage command pointer: SIGSEGV at the Map, in render thread 0 and 2 alike)."""
+    """The owner's route with a well-travelled save (every room and area visited: the map's biggest drawing): the field menu opened, closed, opened again, the
+    Map, the map panned. The game must live through it (a phase list of it once wrote past its arena over the statics after it: SIGSEGV at the Map, in render
+    thread 0 and 2 alike)."""
     r = PS.Run(out, card, hz, True, settings=f"render_thread {thread}\n", tag=f"map_crowded_{thread}")
     try:
         g = r.g

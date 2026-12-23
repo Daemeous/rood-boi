@@ -63,7 +63,7 @@ EXPECT = [
     ("popups", "classic heal digit", "", "SMOOTH", "moves_per_second"),
     # Title and a talk bubble (slice 3; the title's fade is slice 4)
     ("title", "title cursor", "all", "ABOVE"),  # The published outlines and strips move between the game’s two-field updates.
-    # The map screen's rooms (slice 3: the map_rooms claim): scrolling and turning the map change the picture on most images; the game steps
+    # The map screen's rooms (their shapes' record, ui_shapes.c): scrolling and turning the map change the picture on most images; the game steps
     # its zoom every other frame, so between two frames with a change the picture has nothing to move to
     ("map_screen", "classic map scroll", "all", "SMOOTH"),
     ("map_screen", "classic map rotate", "all", "SMOOTH"),
