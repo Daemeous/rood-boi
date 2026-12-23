@@ -223,6 +223,7 @@ static void frame_local(int frame, const RECT* area, int local[4])
 }
 static void frame_area(int frame, const RECT* area, int out[4])
 {
+    pc_frames_use(frame);
     int local[4];
     frame_local(frame, area, local);
     if (!pc_frames_place(frame, local, out))

@@ -1,6 +1,7 @@
 #include "scene_capture.h"
 /* The draw walk's commands to the hardware renderer (hw_cmd.h). Host state: nothing here is game state. */
 #include "hw_cmd.h"
+#include "frames.h"
 #include "photo_effects.h"
 #include "renderer_rq.h"
 #include "hw_registry.h"
@@ -79,6 +80,7 @@ extern void pc_stream_apply_words(const uint32_t* p, unsigned n);
 extern void pc_hw_begin_ot(void);
 extern void pc_hw_end_ot(void);
 extern void pc_hw_vsync_boundary(void);
+extern void pc_hw_frames(const pc_frames_state* state);
 extern int pc_hw_active;
 extern int pc_hw_store; /* gpu_hw.c: the null renderer keeps the texture memory */
 extern int pc_gpu_immediate; /* DrawPrim, not an ordering table: ui_text identifies the info signs by it */
@@ -87,7 +89,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_PHOTO_EFFECT = C_FRAME_UI + 1, C_PHOTO_EFFECT_END };
-enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY, C_PALETTE_SET };
+enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY, C_PALETTE_SET, C_FRAMES };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -126,7 +128,7 @@ static void hwc_post(void);
 static const unsigned long long batchable = BATCHABLE(C_SET_2D) | BATCHABLE(C_SET_NARROWED) | BATCHABLE(C_SET_PRECISE)
     | BATCHABLE(C_SET_DEPTH) | BATCHABLE(C_SET_PACKET) | BATCHABLE(C_SET_FLIPPED_UV) | BATCHABLE(C_SET_BOUNDS)
     | BATCHABLE(C_SET_ATTR) | BATCHABLE(C_LINE) | BATCHABLE(C_TRIANGLE) | BATCHABLE(C_MARK) | BATCHABLE(C_SET_VIEW)
-    | BATCHABLE(C_SET_SUPPRESS) | BATCHABLE(C_STREAM);
+    | BATCHABLE(C_SET_SUPPRESS) | BATCHABLE(C_STREAM) | BATCHABLE(C_FRAMES);
 int pc_hwc_reads_game;
 /* The records are the game thread's: one made on the renderer thread while the game thread runs on (inside an apply or a present) would be
  * written into the batch the game thread is filling, both moving the count (a torn batch: the renderer then reads a record from the wrong
@@ -273,8 +275,20 @@ void pc_hwc_sync_ui_draw_settings(void)
     memcpy(record_raw(C_UI_DRAW_SETTINGS, sizeof now), &now, sizeof now);
 }
 
+/* The frames in use and the buffers' size (frames.c), as the records after it are drawn with: a record when they changed (pc_frames_sync
+ * asks before each record). What was sent is the engine's own, so a reloaded engine's renderer is sent them again. */
+void pc_hwc_frames(const pc_frames_state* state)
+{
+    static pc_frames_state sent = { ~0u, -1, -1 };
+    if (state->live == sent.live && state->buffer_w == sent.buffer_w && state->buffer_h == sent.buffer_h)
+        return;
+    sent = *state;
+    memcpy(record_raw(C_FRAMES, sizeof *state), state, sizeof *state);
+}
+
 static unsigned char* record(int type, int size)
 {
+    pc_frames_sync();
     if (!pc_hwc_pending)
         pc_hwc_sync_ui_draw_settings();
     pc_hwc_sync_settings();
@@ -717,6 +731,7 @@ void pc_hwc_resync_texmem(const uint16_t* image)
 {
     if (pc_frame_restored)
         pc_frame_restored(); /* (a save state put back: the classic UI's records of the frame before are another time's) */
+    pc_frames_sync(); /* (the restored frames in use, before the renderer makes the target from the texture memory) */
     pc_rq rq = { .kind = PC_RQ_RESYNC, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t) };
     pc_renderer_rq(&rq);
 }
@@ -1267,6 +1282,13 @@ static void apply_batch(batch* b)
             pc_hw_vsync_boundary();
             at += 1;
             break;
+        case C_FRAMES: {
+            pc_frames_state state;
+            memcpy(&state, r, sizeof state);
+            pc_hw_frames(&state);
+            at += 1 + (int)sizeof state;
+            break;
+        }
         case C_FRAME_BACKGROUND: {
             int v[5];
             memcpy(v, r, sizeof v);

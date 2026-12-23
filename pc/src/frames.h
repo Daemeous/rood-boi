@@ -21,9 +21,23 @@ void pc_frames_size(int frame, int* w, int* h);
 /* Where the frame's logical rectangle (x, y, w, h) lies in the renderer's target (out: x, y, w, h). The one mapping from frames to
  * places: a renderer that gives each frame a target of its own changes this alone. 0: no such frame. */
 int pc_frames_place(int frame, const int local[4], int out[4]);
-/* The inverse of pc_frames_place: the frame the target's point (x, y) lies in, and in `place` (if not NULL) where that whole frame lies
- * (x, y, w, h). -1: no frame there. */
-int pc_frames_at(int x, int y, int place[4]);
+/* What the mapping depends on, as the renderer has it (sent with the stream: the render thread draws behind the game): the frames in use
+ * (a bit each) and the size the buffers were made with. */
+typedef struct {
+    unsigned live;
+    short buffer_w, buffer_h;
+} pc_frames_state;
+void pc_frames_state_now(pc_frames_state* s);
+void pc_frames_size_in(const pc_frames_state* s, int frame, int* w, int* h);
+int pc_frames_place_in(const pc_frames_state* s, int frame, const int local[4], int out[4]);
+/* The inverse of pc_frames_place over the frames in use: the frame the target's point (x, y) lies in, and in `place` (if not NULL) where
+ * that whole frame lies (x, y, w, h). -1: texture space. */
+int pc_frames_at_in(const pc_frames_state* s, int x, int y, int place[4]);
+/* The game names a frame (live from now; pc_frames_page, _capture, _xy and the display and draw-area setters call it); vs_main_setFrames
+ * leaves the buffers alone live (pc_frames_reset). pc_frames_sync sends a changed state to the renderer. */
+void pc_frames_use(int frame);
+void pc_frames_reset(void);
+void pc_frames_sync(void);
 /* The texture page word (direct colour, semi-transparency `abr`) a draw samples `frame` through from its logical column x (a multiple
  * of 64) and row y on: the draw's texels are logical pixels from there. */
 unsigned pc_frames_page(int frame, int x, int y, int abr);

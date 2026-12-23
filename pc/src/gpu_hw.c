@@ -865,6 +865,25 @@ static int own_want[4], own_want_valid; /* the texels the primitive samples (x0,
 static unsigned own_tpage, own_clut, own_window; /* (and the page, CLUT and texture window it samples them with: an indexed page over the frame is sampled from the capture too) */
 static unsigned capture_tpage, capture_clut; /* the page and CLUT the capture of an indexed page (depth 0 or 1) was taken for */
 static int own_frame = -1; /* the frame (frames.h) the primitive samples (the capture is of it), -1: none */
+/* The frames in use and the buffers' size as the game had them when it made the records being drawn (C_FRAMES, frames.c pc_frames_sync). */
+static pc_frames_state hw_frames = { 0, 320, 240 };
+void pc_hw_frames(const pc_frames_state* state) { hw_frames = *state; }
+/* Writes by space (A4): texture space is what meets no frame in use. The target still takes every write (it covers texture space until the
+ * frames are packed as its only cells); the census says what that change has to carry: copies stay within texture space, and frames get
+ * fills and pictures. RPC vram_stream "spaces". [0] texture space, [1] a frame in use, copies [2] from one into the other. */
+struct { unsigned long long upload[2], fill[2], copy[3]; } pc_hw_space;
+static int in_frame(int x, int y, int w, int h)
+{
+    for (int frame = 0; frame < PC_FRAME_COUNT; frame++) {
+        int local[4] = { 0, 0, 0, 0 }, r[4];
+        if (!(hw_frames.live & 1u << frame))
+            continue;
+        pc_frames_size_in(&hw_frames, frame, &local[2], &local[3]);
+        if (pc_frames_place_in(&hw_frames, frame, local, r) && x < r[0] + r[2] && r[0] < x + w && y < r[1] + r[3] && r[1] < y + h)
+            return 1;
+    }
+    return 0;
+}
 static void own_apply(void);
 /* The renderer's VRAM (T5 S2): the texture memory, the one image of it: what the stream's commands (upload, fill, copy: each applied at its event) and the read-backs have made, and
  * nothing else. The sampled copy, the UI text and upscale lookups and the replays' undo read this array; the game keeps no image of its own. */
@@ -4169,6 +4188,7 @@ void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, const uint16_t*
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
     texture_put(x, y, w, h, pixels); /* the stream's fill event */
+    ++pc_hw_space.fill[in_frame(x, y, w, h)];
     flush();
     overlay_bake_rect(x, y, x + w, y + h);
     record_fill(x, y, w, h, r, g, b, order);
@@ -4415,6 +4435,7 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
     texture_put(x, y, w, h, pixels); /* the stream's upload event */
+    ++pc_hw_space.upload[in_frame(x, y, w, h)];
     palette_measure(x, y, w, h);
     if (role == PC_UPLOAD_ROOM_DIM)
         room_dim_upload = 1;
@@ -4464,6 +4485,10 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
     texture_copy(sx, sy, dx, dy, w, h, mask_set, mask_check); /* the stream's copy event */
+    {
+        int from = in_frame(sx, sy, w, h), to = in_frame(dx, dy, w, h);
+        ++pc_hw_space.copy[from == to ? from : 2];
+    }
     flush();
     overlay_bake_rect(sx, sy, sx + w, sy + h); /* what it reads */
     overlay_bake_rect(dx, dy, dx + w, dy + h);
@@ -5712,7 +5737,7 @@ void pc_hw_sample_texture(unsigned tpage, unsigned clut, unsigned window, int u0
     /* The frame the texels lie in (frames.h, the inverse of its one mapping): the capture is of that frame, at its own size and the target's
      * resolution, never past it into texture memory or another frame. */
     int place[4];
-    own_frame = pc_frames_at(own_want[0], own_want[1], place);
+    own_frame = pc_frames_at_in(&hw_frames, own_want[0], own_want[1], place);
     if (own_frame >= 0) {
         own_want[2] = own_want[2] < place[0] + place[2] ? own_want[2] : place[0] + place[2];
         own_want[3] = own_want[3] < place[1] + place[3] ? own_want[3] : place[1] + place[3];

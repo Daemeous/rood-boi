@@ -1828,7 +1828,9 @@ Gauge art and placement are in `pc/assets/ui/classic_gauges.json`. Test: `pc/tes
 **Screen copies.** A sprite that samples a frame as a 16-bit texture (the menus' blend with
 the previous screen, the feathers and rows the menus and the battle text bands darken from
 the frame, the map's darkening and ripples, the afterimage) reads the capture of that frame
-(`pc_frames_at`, `pc_vk_hw_capture`): the frame at its own size and the target's resolution.
+(`pc_frames_at_in` with the renderer's copy of the frames in use, `pc_vk_hw_capture`): the frame
+at its own size and the target's resolution. A frame is in use from the game's first naming of it
+until `vs_main_setFrames` makes the buffers again.
 `ROOD_CAPTURE_LOG=1` logs each capture triangle.
 
 **Lines (`ui_text_layout line`, the default).** The game sets its text a

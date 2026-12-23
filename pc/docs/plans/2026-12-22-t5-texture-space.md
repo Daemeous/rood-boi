@@ -277,3 +277,59 @@ sub-slice, effects and menus the largest); 8 two days; 10 a day.
   suites pass. Linux and Windows build with 0 warnings; ctest and `ps1_address_lint` pass. `rpc_smoke` (its memory read of a spare
   arena address, before the screenshot) and `opening_smoke` (197 colours in the card, the test wants more than 256) fail the same on
   main; the screenshot check was run separately: the title shows frame 8 (512 x 448), the game frame 1 (320 x 224).
+
+## A4, frame space (plan, 2026-12-22)
+
+Goal: the renderer's target holds frames, not a picture of the PS1's texture space. Today the target is 1024·sx x 512·sy (integer
+scales), every draw, clip, capture, replay op and presenter source is in VRAM-grid units, the producer adds the draw offset to every
+vertex (`boot_gpu_polygons.inc`, `boot_gpu_lines.inc`), and every upload is written to the target too (`pc_hw_upload` ->
+`pc_vk_hw_upload_rect`), textures included. The end state: one shared target whose cells are the frames, each `logical size x scale`,
+packed by `pc_frames_place` (the renderer's side of it); texture memory lives only in the texture provider. At the owner's settings
+(internal_resolution auto) frames are already at least view-sized, so this is structural: no step changes the picture. A non-integer
+scale per frame is not part of it.
+
+Every step is its own commit and leaves the picture identical. The common gate for each: Linux and Windows builds with 0 warnings,
+ctest, `ps1_address_lint`, `build_compare --menus <the part 1 routes> --present` against main with 0 differing frames plus the
+default fight lane, and the fade, map, picture, reload and cutscene suites of A3 part 2. Extra gates are named per step.
+
+1. **Writes by space.** Classify each write to the target by `pc_frames_at`: an upload, fill or copy into a frame goes to the target
+   as now; one into texture space goes to the texture provider only. Stale cells (`cstale`) and the own-copy read-back
+   (`capture_into_renderer`) are kept only over frames. A census (temporary, removed in the commit) counts any target read outside
+   a frame over the gate's routes: it must be 0. Extra gate: `image_table_smoke`, `tex_resources_smoke`, `resolution_switch_smoke`.
+   Done (2026-12-23) as classification only: the target still takes every write. The census showed frame liveness is part of
+   the step: the title's frames overlap texture pages the game uses once under way, so "in a frame" means a frame in use
+   (`frames.c`: from the game's first naming of it until `vs_main_setFrames` makes the buffers again). That set is game state
+   (frames.c's statics are saved) and reaches the renderer in the stream (`C_FRAMES`; what was sent is hw_cmd.c's, so a
+   reloaded engine sends it again). `pc_hw_space` counts writes by space (RPC `vram_stream` "spaces"); `frame_space_smoke`
+   holds that copies stay in texture space. Skipping the target for texture-space writes, with a lazy catch-up before every
+   read, was tried and dropped after three reviews found new holes each time (narrow writes over stale cells, sampled copies
+   stale after fills and copies, reads outside the one choke point): the target stops covering texture space in step 6, so no
+   catch-up is ever needed.
+2. **Draw area by frame.** The command stream carries the draw area as (frame, local clip) and the draw offset as the frame's own
+   origin (`pc_hwc` draw env, recordings). `gpu_hw.c` keeps `draw_frame` and maps clip to the target through one function,
+   `frame_target_rect(frame, local, out)` (scaled pixels), used by `ms_*`, `fill_target`, `mark_stale`, scissors; `vk_hw.c` takes
+   scaled rectangles as now. The mapping is the identity of today's place, so the picture is the same. Extra gate: `golden_frames`
+   digests, `snapshot_equivalence`.
+3. **Frame-local vertices.** The producer stops adding the draw offset; the renderer adds the frame's target origin when a batch is
+   drawn (`draw_batch`, lines, fills). Bounds, `pc_hwc_set_bounds`, the widescreen 2D classification and the UI motion's `draw_x` move
+   to local coordinates. Extra gate: widescreen (16:9) `build_compare` run of the same routes, `menu_open_slide_smoke`,
+   `menu_open_scale_smoke`.
+4. **Display by frame.** `pc_hw_set_display(frame, local area)`; the present request's source becomes the frame's target rectangle
+   (`display_rect`, `shown_rect`, widescreen picture, `pc_window_frame`). `display_source` in `boot_runtime.c` goes. Extra gate:
+   `present_pacing`, `movie_smoke`, `photo_foundation`, `present_steps` at 4:3 and 16:9.
+5. **Replay and captures follow.** Recordings store ops as (frame, local clip, local texels) and replay maps them through
+   `frame_target_rect` (`replay_bake_under`, `op_feedback`, the op's capture, `ms_end_over`). The capture (`pc_vk_hw_capture`) copies
+   the frame's cell into the copy image at the same cell; a WINDOW_CAPTURE draw's texels map page -> frame (`pc_frames_at`) -> cell in
+   the shader's uniforms rather than VRAM x * scale. Extra gate: `cutscene_viewer`, `map_present` (the afterimage), `screen_fade`,
+   `text_fade`, a fight lane with interpolation on.
+6. **Repack.** `pc_frames_place`'s renderer side packs the frames as cells in a target sized to their sum (no 1024 x 512 grid);
+   `make_targets` and the copy, scratch, depth, gbuffer, room and MS images take that size. This is where texture-space writes stop
+   reaching the target (step 1 only classifies them): with no texture space in the target there is nothing to catch up, and what
+   samples texture space reads the texture provider. The game's logical coordinates and
+   `pc_frames_place` for the game (texture-space pages that sample a frame) stay as they are. Extra gate: `present_pacing`, `frame_cost`
+   (no noticeable cost: memory falls, time within noise), `resolution_switch_smoke`, `photo_engine_reload_smoke`.
+7. **PTGI, RT and post.** What sized itself from the target (`vk_rt.inc`, `ptgi.c`, `vk_render.inc`, `vk_present.c` SSAA, the photo
+   paths `gpu_hw_photo.inc`, `vk_hw_photo.inc`, the dev overlay's size line) reads the shown frame's cell. Extra gate: the GI, effects and
+   sky suites (`effects_world_smoke`, `sky_native_smoke`, `effects_particles_native_smoke`), `frame_cost` with GI on.
+8. **Cull.** The VRAM-grid leftovers: 1024 x 512 target constants, `cstale` over texture space, `pc_hw_upload`'s target path for
+   texture uploads, `capture_into_renderer` if nothing reaches it, the lint baseline lowered.

@@ -510,6 +510,13 @@ int pc_vram_stream_json(char* out, int size)
             pc_hw_stats.replays,
             pc_hw_stats.valid, pc_hw_stats.invalid_overlap, pc_hw_stats.invalid_count);
     }
+    extern struct { unsigned long long upload[2], fill[2], copy[3]; } pc_hw_space __attribute__((weak));
+    if (n > 2 && &pc_hw_space && n + 260 < size) { /* + "spaces": the writes by space (gpu_hw.c) */
+        n -= 1;
+        n += snprintf(out + n, (size_t)(size - n),
+            ",\"spaces\":{\"upload\":[%llu,%llu],\"fill\":[%llu,%llu],\"copy\":[%llu,%llu,%llu]}}", pc_hw_space.upload[0],
+            pc_hw_space.upload[1], pc_hw_space.fill[0], pc_hw_space.fill[1], pc_hw_space.copy[0], pc_hw_space.copy[1], pc_hw_space.copy[2]);
+    }
     if (n > 2 && pc_jitter_json && n + 160 < size) { /* + "jitter" (render_jitter.c) */
         n -= 1;
         n += pc_jitter_json(out + n, size - n);

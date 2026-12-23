@@ -361,7 +361,7 @@ def objcopy(args, obj):
 
 
 # Host units whose statics are game state (state_sections).
-STATE_HOST_UNITS = {"analog_state", "runtime", "game_save_card", "movie", "str_decode", "xa_audio", "audio_libspu", "sound_bank", "sound_stream", "gte", "gte_value", "libgte", "inline"}
+STATE_HOST_UNITS = {"analog_state", "frames", "runtime", "game_save_card", "movie", "str_decode", "xa_audio", "audio_libspu", "sound_bank", "sound_stream", "gte", "gte_value", "libgte", "inline"}
 # --engine-library: the host executable's units besides the game's own (src/
 # and the pc/src units built like them) and the generated tables: those whose
 # state is game state, or that read or drive it outside a frame (save states,

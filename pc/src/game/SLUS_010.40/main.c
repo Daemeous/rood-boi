@@ -8081,6 +8081,7 @@ void vs_main_setFrames(int width, int height, int bg, int r, int g, int b)
         f->g = g;
         f->b = b;
     }
+    pc_frames_reset(); /* (the buffers alone in use: what the title's frames took holds texture pages again) */
 }
 
 void vs_main_showFrame(int buffer)
