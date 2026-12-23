@@ -2838,7 +2838,11 @@ if win:
     # and kept, as nothing references its entries by name (--gc-sections drops them otherwise; ld keeps the ELF one by its
     # __start_/__stop_ references). It starts on a page as MinGW's own sections do (BLOCK): a PE section at an address
     # that isn't a multiple of the section alignment makes the exe one Windows refuses to start ("not a valid application").
+    # It is the link's only linker script: on Windows binutils 2.47 (MSYS2's) takes any two scripts for the same file (no file
+    # ids there) and stops with "appears multiple times" at a -T script after another one, so the imported addresses and the
+    # weak definitions go in it too.
     (out / "rood_pointers.ld").write_text(
+        (out / "imports.ld").read_text() + (out / "weak_defs.ld").read_text() +
         "SECTIONS { .roodptr BLOCK(__section_alignment__) : { KEEP (*(SORT(.roodptr$*))) } } INSERT AFTER .rdata;\n")
     exe = out / "rood.exe"
     run_long([
@@ -2860,8 +2864,6 @@ if win:
         str(twin(out / "traps.o")),
         str(twin(out / "overlay_modules_table.o")),
         str(twin(out / "asset_catalog_table.o")),
-        str(out / "imports.ld"),
-        str(out / "weak_defs.ld"),
         "-Wl,-T," + str(out / "rood_pointers.ld"),
         str(win_sdl_library),
         *(win_nrd["libraries"] if win_nrd else []),
