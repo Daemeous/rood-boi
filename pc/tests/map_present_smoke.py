@@ -3,7 +3,7 @@
 claim's own draw function (rood.classic's M.at.map_rooms, d.map_rooms: the game's own room draw from a camera) at the image's moment between two game
 frames, the camera's rotation, zoom and pan a straight line between the two game frames', and at the game's own frames the picture is the game's.
 
-    python3 pc/tests/map_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes pan,rotate,zoom] [--pics DIR] [--extras]
+    python3 pc/tests/map_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes pan,rotate,zoom] [--pics DIR]
 
 Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run) from one mark, the same inputs: at the display's
 rate, with every image pinned to its game frame's tick (the game frame's own picture) and with interpolation off (the game's memory)
@@ -14,7 +14,6 @@ rate, with every image pinned to its game frame's tick (the game frame's own pic
 - the picture changes on about twice the images or more while it moves, the game-frame pictures only at the game's frames (30 a second);
 - a well-travelled save (every room and area visited) at the Map after the field menu was opened, closed and opened again, panned, in render thread 0 and 2: the game lives
   (its phase list holds 1230 markers: more than the arena it was built in);
-- --extras: the scenes again with the PS1-resolution screen copy.
 
 --pics DIR keeps the images of each scene: game imagery, keep it out of git. SKIP (77) without the pinned test card."""
 import argparse
@@ -90,8 +89,7 @@ def run_scene(scene, out, card, hz, pics):
     moves_on, moves_game = rate(moving, hz), rate(game, hz)
     print(f"  the picture changes {moves_on} a second at the display's rate, {moves_game} in the game-frame pictures", flush=True)
     # (the game steps the zoom every other frame, and the pad's pan in bursts: between two frames with a change the picture has nothing to move to)
-    # 2.5 under the native capture; the PS1-resolution copy's held picture changes on every frame, about 1.95 (so 1.9 there)
-    ratio = 2.5 if os.environ.get("ROOD_SCREEN_COPY", "1") == "1" else 1.9
+    ratio = 2.5
     check(moves_on is not None and moves_game is not None and moves_on >= 40.0 and moves_on >= ratio * moves_game,
           f"{scene}: the picture changes on about twice the images or more while it moves ({moves_on} a second, the game's {moves_game})")
     check(moves_game is not None and moves_game <= 45.0, f"{scene}: the game-frame pictures change only at the game's frames ({moves_game} a second)")
@@ -143,21 +141,17 @@ def main():
     parser.add_argument("--pics", help="keep the images here")
     parser.add_argument("--hz", type=float, default=144.0)
     parser.add_argument("--scenes", default=",".join(SCENES))
-    parser.add_argument("--extras", action="store_true", help="also with the PS1-resolution screen copy")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
     out = (pathlib.Path(args.out) if args.out else pathlib.Path("pc/build/map_present")).resolve() / "map_present"
     out.mkdir(parents=True, exist_ok=True)
-    # (the native render-target capture, the default, and the PS1-resolution copy: the afterimage samples the game's previous frame either way)
     for thread in (0, 2):
         crowded_map(out, args.card, args.hz, thread)
-    for copy in ("1", "0") if args.extras else ("1",):
-        os.environ["ROOD_SCREEN_COPY"] = copy
-        for scene in args.scenes.split(","):
-            print(f"screen_copy {copy}: {scene}", flush=True)
-            run_scene(scene, out, args.card, args.hz, args.pics)
+    for scene in args.scenes.split(","):
+        print(scene, flush=True)
+        run_scene(scene, out, args.card, args.hz, args.pics)
     print("FAIL" if T.failures else "PASS", flush=True)
     return 1 if T.failures else 0
 

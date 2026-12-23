@@ -48,6 +48,20 @@ int pc_frames_place(int frame, const int local[4], int out[4])
     return 1;
 }
 
+int pc_frames_at(int x, int y, int place[4])
+{
+    for (int frame = 0; frame < PC_FRAME_COUNT; frame++) {
+        int local[4] = { 0, 0, 0, 0 }, r[4];
+        pc_frames_size(frame, &local[2], &local[3]);
+        if (pc_frames_place(frame, local, r) && x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]) {
+            if (place)
+                place[0] = r[0], place[1] = r[1], place[2] = r[2], place[3] = r[3];
+            return frame;
+        }
+    }
+    return -1;
+}
+
 unsigned pc_frames_page(int frame, int x, int y, int abr)
 {
     int at[4] = { x, y, 0, 0 }, r[4];

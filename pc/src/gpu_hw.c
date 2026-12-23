@@ -12,6 +12,7 @@
  * opaque and translucent texels in separate passes, as the hardware decides
  * per texel. Mask-bit testing is not mirrored yet (reported once if used). */
 #define _POSIX_C_SOURCE 200809L
+#include "frames.h"
 #include "gl_api.h"
 #include <stddef.h>
 #include <math.h>
@@ -789,18 +790,7 @@ void pc_hw_picture_set_now(int layer, const unsigned char* rgba, int width, int 
     picture_held[layer] = 0; /* (OpenGL and the CPU path keep the sprite's own texels) */
 }
 static int capture_taken; /* the primitive being drawn: a capture of the texels it samples is in place */
-/* screen_copy native (default) | ps1: a screen copy is sampled from the capture, at the target's resolution, or from the PS1's
- * (the PS1-resolution copy of VRAM, as it was). OpenGL: the copy's pixels the average of the target's block, or its middle. */
-int pc_hw_screen_copy = 1;
 extern unsigned pc_vsync_count(void);
-/* The setting, or ROOD_SCREEN_COPY (0 ps1, anything else native) when it is set (comparisons). */
-static int screen_copy_native(void)
-{
-    static int env = -2;
-    if (env == -2)
-        env = getenv("ROOD_SCREEN_COPY") && *getenv("ROOD_SCREEN_COPY") ? atoi(getenv("ROOD_SCREEN_COPY")) != 0 : -1;
-    return env >= 0 ? env : pc_hw_screen_copy != 0;
-}
 static int capture_log = -1; /* ROOD_CAPTURE_LOG=1: each capture triangle's corners (VRAM pixels) and the vsync, on stderr */
 static uint32_t triangle_tag;
 #define RUN_TIE 0.05f /* pixels: a glyph a half pixel (or just under) from its string's reference rounds up whichever frame it is drawn in (the layouts of two images differ by a few thousandths) */
@@ -870,15 +860,13 @@ static int batch_clip[4] = { -1, -1, -1, -1 };
  * buffer no longer brings the frame buffer's half of its tile along. */
 static uint32_t dirty_bands[16] = { [0 ... 15] = 0xffffffffu };
 static uint32_t dirty_tiles = 0xffffffffu;
-/* Own copies (pc_hw_sample_texture): the rectangles of the target the
- * primitive being drawn samples, copied into the sampled copy of VRAM at its
- * first triangle (after its uploads); own_bands: where that copy is the
- * target's, not native VRAM (dirty again from the next textured primitive). */
+/* Own copies (pc_hw_sample_texture): the rectangles of the target the primitive being drawn samples. A frame sample is a capture of the
+ * frame (own_want, own_frame); what no capture serves is read back into the renderer's VRAM at its first triangle (capture_into_renderer). */
 static int own_rects[4][4], own_count, own_active;
 static int own_want[4], own_want_valid; /* the texels the primitive samples (x0, y0, x1, y1, exclusive): what a capture takes whole */
 static unsigned own_tpage, own_clut, own_window; /* (and the page, CLUT and texture window it samples them with: an indexed page over the frame is sampled from the capture too) */
 static unsigned capture_tpage, capture_clut; /* the page and CLUT the capture of an indexed page (depth 0 or 1) was taken for */
-static uint32_t own_bands[16];
+static int own_frame = -1; /* the frame (frames.h) the primitive samples (the capture is of it), -1: none */
 static void own_apply(void);
 /* The renderer's VRAM (T5 S2): the texture memory, the one image of it: what the stream's commands (upload, fill, copy: each applied at its event) and the read-backs have made, and
  * nothing else. The sampled copy, the UI text and upscale lookups and the replays' undo read this array; the game keeps no image of its own. */
@@ -1632,17 +1620,9 @@ static void upload_dirty(const uint32_t want[16])
     upload_sampled_bands(bands);
     dirty_tiles = tiles_of_bands(dirty_bands);
 }
-/* The bands an own copy left (the target's, not native VRAM) are dirty again. */
+/* The primitive's own copies are done with. */
 static void own_fold(void)
 {
-    int any = 0;
-    for (int c = 0; c < 16; c++) {
-        any |= own_bands[c] != 0;
-        dirty_bands[c] |= own_bands[c];
-        own_bands[c] = 0;
-    }
-    if (any)
-        dirty_tiles = tiles_of_bands(dirty_bands);
     own_active = 0;
     capture_taken = 0;
 }
@@ -2378,7 +2358,6 @@ static unsigned long long tex_how[3]; /* textured vertices (3 a triangle) by wha
 static unsigned long long tex_why[4]; /* (why a draw read the VRAM image: the resources off or not ready, the renderer's image not the frame's, an own copy under it, no free layer or palette slot) */
 static unsigned long long tex_stat_page_fills, tex_stat_palette_fills; /* the GPU's copies of a page or a palette made again (render_stats) */
 static unsigned long long tex_stat_boxes, tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists;
-static unsigned long long tex_stat_replay_copy; /* replayed batches that sampled a copy of the replay target in the sampled VRAM (not a capture) */
 static unsigned long long tex_stat_audited, tex_stat_audit_bad; /* ROOD_TEX_CHECK: pages a resource list can read (and their halved pages), those not current */
 static unsigned long long tex_stat_tlists[2]; /* translucent native list draws that read the resources, that read the VRAM image */
 #define tex_stat_overlay_at(res) tex_stat_overlay[(res) != 0]
@@ -2391,8 +2370,6 @@ static void tex_report(void)
     if (replay_tri[5])
         fprintf(stderr, "[replay] world triangles %llu: %llu not keyed, %llu keyed with no match in the frame before, %llu matched to the only one of their surface, %llu matched to the nearest of several, %llu of those jumped 256 or more (left where they are)\n",
             replay_tri[5], replay_tri[0], replay_tri[1], replay_tri[2], replay_tri[3], replay_tri[4]);
-    if (tex_stat_replay_copy)
-        fprintf(stderr, "[tex] replayed batches that sampled a copy of the replay target: %llu\n", tex_stat_replay_copy);
     if (tex_check) {
         pc_tex_stats st;
         pc_tex_stats_get(&st);
@@ -2520,17 +2497,6 @@ static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int 
     if (!(tex_check || tex_switch) || !pc_vk_hw_tex_ready())
         return ++tex_why[0], 0;
     *sampling = pc_tex_describe(&texture_versions, tpage, clut, window, box);
-    {
-        /* Not a pure-upload page where the sampled copy holds the target's pixels (an own copy of the frame this draw or an earlier one made, not yet folded
-         * back): such a draw samples the VRAM image (the hybrid; the frame-sampling draws move to captures in a later step). */
-        int span[2][4], n = pc_tex_reach(sampling, span);
-        uint32_t bands[16] = { 0 };
-        for (int k = 0; k < n; k++)
-            bands_for(span[k][0], span[k][1], span[k][2], span[k][3], bands);
-        for (int c = 0; c < 16; c++)
-            if (bands[c] & own_bands[c])
-                return ++tex_why[2], 0;
-    }
     *layer = tex_layer_of(tpage);
     if ((!tex_layer_filled[*layer] || tex_layer_version[*layer] != sampling->page.version) && !tex_fill_page(tpage, *layer, sampling->page.version))
         return ++tex_why[3], 0;
@@ -2540,7 +2506,7 @@ static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int 
     return 1;
 }
 /* An indexed page that lies over the frame is sampled from the capture (WINDOW_CAPTURE, hw_frag.glsl): its indices are the captured target's bits and only
- * its palette is a resource. Whether (tpage, clut)'s palette can be read by a draw now (current, not lying under an own copy of the frame, a slot free),
+ * its palette is a resource. Whether (tpage, clut)'s palette can be read by a draw now (current, a slot free),
  * and brought up to date if so. */
 static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
 {
@@ -2551,13 +2517,6 @@ static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
     pc_tex_sampling sampling = pc_tex_describe(&texture_versions, tpage, clut, window, whole);
     if (sampling.mode == PC_TEX_DIRECT16)
         return 0;
-    int span[2][4], n = pc_tex_reach(&sampling, span);
-    uint32_t bands[16] = { 0 };
-    for (int k = 1; k < n; k++) /* (the palette's row) */
-        bands_for(span[k][0], span[k][1], span[k][2], span[k][3], bands);
-    for (int c = 0; c < 16; c++)
-        if (bands[c] & own_bands[c])
-            return 0;
     return tex_fill_palette(tpage, clut, sampling.palette.version) >= 0;
 }
 /* Whether (tpage, clut)'s palette resource is the palette now, with no fill or flush (the held text drawn at present: pc_hw_text_overlay). */
@@ -4429,7 +4388,7 @@ static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, 
 static int widescreen_screen_upload(int x, int y, int w, int h, pc_upload_role role);
 static int screen_upload_compressed(int x, int y, int w, int h, pc_upload_role role);
 typedef enum {
-    IMAGE_UPLOAD, IMAGE_COPY, IMAGE_CAPTURE, IMAGE_SAMPLE, IMAGE_OPENING,
+    IMAGE_UPLOAD, IMAGE_COPY, IMAGE_CAPTURE, IMAGE_OPENING,
 } recorded_image_kind;
 static void record_image_upload(int x, int y, int w, int h, const uint16_t* pixels, int compressed, uint64_t order);
 static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x, int y, int w, int h,
@@ -5580,101 +5539,8 @@ static void pixels_to_vram(const unsigned char* pixels, int x0, int y0, int x1, 
                 | (src[3] >= 128 ? 0x8000 : 0));
     }
 }
-/* The sampled copy of VRAM (native_texture: what draws decode texels from)
- * over the native rectangle (x0, y0)-(x1, y1), exclusive, from the colour of
- * the live target (replay: the replay target) on the GPU: what
- * read_native_pixels, pixels_to_vram and an upload make of it, without the
- * GPU's work so far being waited for. Native VRAM is not changed. 0: not
- * here (Vulkan without R16 storage images): the
- * caller reads back. */
-static GLuint vram_copy_fbo, vram_copy_program;
-static GLint u_vram_copy_target, u_vram_copy_average;
-static const char* vram_copy_vertex_source =
-    "#version 330 core\n"
-    "void main() {\n"
-    "    vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1);\n"
-    "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
-    "}\n";
-static const char* vram_copy_fragment_source = /* (pc/shaders/vulkan/own_from_target.comp) */
-    "#version 330 core\n"
-    "out uvec4 vram;\n"
-    "uniform sampler2D target;\n"
-    "uniform int average;\n"
-    "void main() {\n"
-    "    ivec2 at = ivec2(gl_FragCoord.xy);\n"
-    "    ivec2 scale = textureSize(target, 0) / ivec2(1024, 512);\n"
-    /* (OpenGL has no render-target capture: with screen_copy native a screen copy is this PS1-resolution copy, each pixel
-     * the average of its scaled block of the target, not a point sample of its middle: smooth text aliased into
-     * blocks; screen_copy ps1: the middle) */
-    "    vec4 sum = vec4(0.0);\n"
-    "    float n = 1.0;\n"
-    "    if (average != 0) {\n"
-    "        for (int y = 0; y < scale.y; y++)\n"
-    "            for (int x = 0; x < scale.x; x++)\n"
-    "                sum += texelFetch(target, at * scale + ivec2(x, y), 0);\n"
-    "        n = float(scale.x * scale.y);\n"
-    "    } else\n"
-    "        sum = texelFetch(target, at * scale + scale / 2, 0);\n"
-    "    uvec4 c = uvec4(round(sum / n * 255.0));\n"
-    "    vram = uvec4((c.r >> 3) | ((c.g >> 3) << 5) | ((c.b >> 3) << 10) | (c.a >= 128u ? 0x8000u : 0u));\n"
-    "}\n";
-static int vram_copy_failed; /* (the GL copy program did not build: own_apply reads back) */
-static int own_from_colour(int replay_target, GLuint source, int x0, int y0, int x1, int y1)
-{
-    if (vram_copy_failed)
-        return 0;
-    if (x1 <= x0 || y1 <= y0)
-        return 1;
-    uint64_t cost = pc_cost_begin();
-    int done;
-#ifdef ROOD_VULKAN
-    if (pc_vk_on())
-        done = pc_vk_hw_vram_from_target(replay_target, x0, y0, x1, y1);
-    else
-#endif
-    {
-        if (!vram_copy_program) {
-            vram_copy_program = pc_gl_program(vram_copy_vertex_source, vram_copy_fragment_source);
-            if (!vram_copy_program) {
-                vram_copy_failed = 1;
-                return 0;
-            }
-            u_vram_copy_target = gl_GetUniformLocation(vram_copy_program, "target");
-            u_vram_copy_average = gl_GetUniformLocation(vram_copy_program, "average");
-            gl_GenFramebuffers(1, &vram_copy_fbo);
-            gl_BindFramebuffer(GL_FRAMEBUFFER, vram_copy_fbo);
-            gl_FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, native_texture, 0);
-        }
-        gl_BindFramebuffer(GL_FRAMEBUFFER, vram_copy_fbo);
-        gl_DrawBuffers(1, all_buffers);
-        gl_Viewport(0, 0, 1024, 512);
-        gl_Enable(GL_SCISSOR_TEST);
-        gl_Scissor(x0, y0, x1 - x0, y1 - y0);
-        gl_Disable(GL_BLEND);
-        gl_Disable(GL_DEPTH_TEST);
-        gl_UseProgram(vram_copy_program);
-        gl_ActiveTexture(GL_TEXTURE0);
-        gl_BindTexture(GL_TEXTURE_2D, source);
-        gl_Uniform1i(u_vram_copy_target, 0);
-        gl_Uniform1i(u_vram_copy_average, screen_copy_native());
-        gl_BindVertexArray(empty_array);
-        gl_DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        gl_BindVertexArray(0);
-        gl_Disable(GL_SCISSOR_TEST);
-        gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
-        done = 1;
-    }
-    pc_cost_end(PC_COST_GPU_COPY, cost);
-    pc_cost_count(PC_COUNT_GPU_COPIES, (unsigned)done);
-    return done;
-}
-static int own_from_target(int replay_target, int x0, int y0, int x1, int y1)
-{
-    return own_from_colour(replay_target, replay_target ? replay.color : target_texture, x0, y0, x1, y1);
-}
-
-/* An own copy where the GPU cannot copy (Vulkan without R16 storage images): the target's pixels of the rectangle, read back into the renderer's
- * VRAM. */
+/* An own copy where no capture serves the draw (an indexed page over the frame whose palette is not ready, or OpenGL): the target's pixels
+ * of the rectangle, read back into the renderer's VRAM. A frame sample is a capture (own_apply). */
 static void capture_into_renderer(int x0, int y0, int x1, int y1)
 {
     if (!pc_hw_active || x1 <= x0 || y1 <= y0)
@@ -5778,7 +5644,7 @@ static void own_apply(void)
             u[0] = r[0] < u[0] ? r[0] : u[0], u[1] = r[1] < u[1] ? r[1] : u[1];
             u[2] = r[0] + r[2] > u[2] ? r[0] + r[2] : u[2], u[3] = r[1] + r[3] > u[3] ? r[1] + r[3] : u[3];
         }
-        if (own_want_valid && screen_copy_native()) {
+        if (own_want_valid) {
             u[0] = own_want[0] < u[0] ? own_want[0] : u[0], u[1] = own_want[1] < u[1] ? own_want[1] : u[1];
             u[2] = own_want[2] > u[2] ? own_want[2] : u[2], u[3] = own_want[3] > u[3] ? own_want[3] : u[3];
         }
@@ -5792,11 +5658,11 @@ static void own_apply(void)
         }
     }
 #endif
-    /* A screen copy (15-bit texels of a frame buffer) is sampled from the render-target capture: the target over the texels the primitive
-     * samples, at its own resolution (the held text drawn in, the multisampled scope resolved). The shader reads nothing else for it, so the
-     * copies of its rows into the sampled VRAM below are left out when the capture is taken. */
+    /* A frame sample (15-bit texels of a frame) is sampled from the render-target capture of that frame: the target over the texels the
+     * primitive samples, at its own resolution (the held text drawn in, the multisampled scope resolved). The shader reads nothing else for
+     * it, so the read-backs of its rows into the sampled VRAM below are left out when the capture is taken. */
 #ifdef ROOD_VULKAN
-    if (own_want_valid && screen_copy_native() && pc_vk_on() && (((own_tpage >> 7) & 3) == 2 || tex_palette_ready(own_tpage, own_clut, own_window))) {
+    if (own_want_valid && pc_vk_on() && (((own_tpage >> 7) & 3) == 2 || tex_palette_ready(own_tpage, own_clut, own_window))) {
         const int* w = own_want;
         if (ms_scope == target_fbo && ms_touches(w[0], w[1], w[2] - w[0], w[3] - w[1])) {
             /* The copy reads resolved pixels, but subsequent draws still
@@ -5821,11 +5687,7 @@ static void own_apply(void)
             overlay_bake_rect(r[0], r[1], r[0] + r[2], r[1] + r[3]);
         if (ms_scope == target_fbo)
             ms_end_over(r[0], r[1], r[2], r[3]);
-        if (((own_tpage >> 7) & 3) == 2)
-            record_image_colour(IMAGE_SAMPLE, r[0], r[1], r[0], r[1], r[2], r[3], primitive_order);
-        if (own_from_target(0, r[0], r[1], r[0] + r[2], r[1] + r[3]))
-            bands_for(r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1, own_bands);
-        else {
+        {
             uint32_t bands[16] = { 0 };
             capture_into_renderer(r[0], r[1], r[0] + r[2], r[1] + r[3]);
             bands_for(r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1, bands);
@@ -5866,6 +5728,14 @@ void pc_hw_sample_texture(unsigned tpage, unsigned clut, unsigned window, int u0
      * text. (own_apply reads back only where the GPU cannot copy.) */
     own_want[0] = x0, own_want[1] = ty0, own_want[2] = (x1 > 1023 ? 1023 : x1) + 1, own_want[3] = reach[0][3] + 1;
     own_want_valid = depth == 2;
+    /* The frame the texels lie in (frames.h, the inverse of its one mapping): the capture is of that frame, at its own size and the target's
+     * resolution, never past it into texture memory or another frame. */
+    int place[4];
+    own_frame = pc_frames_at(own_want[0], own_want[1], place);
+    if (own_frame >= 0) {
+        own_want[2] = own_want[2] < place[0] + place[2] ? own_want[2] : place[0] + place[2];
+        own_want[3] = own_want[3] < place[1] + place[3] ? own_want[3] : place[1] + place[3];
+    }
     own_tpage = tpage, own_clut = clut, own_window = window;
     own_add(x0, ty0, (x1 > 1023 ? 1023 : x1) - x0 + 1, v1 - v0 + 1);
     if (depth < 2) {
@@ -7110,31 +6980,6 @@ static int op_feedback(const recording* b, int o)
     }
     return 0;
 }
-/* For a replayed op_feedback batch: the sampled copy of VRAM over its texels
- * becomes the replay target as replayed so far (what the live draw sampled,
- * with this replay's moved 3D), as own copies make it for the live one.
- * Redrawn from native VRAM instead (the CPU's 4:3 picture: 2D not
- * compressed; or a newer frame's drawing), it drew misplaced copies of the
- * text at 16:9. Fills `restore` with the bands to upload from native VRAM
- * again after the draw. */
-static void replay_sample_own(const int16_t* texels, uint32_t restore[16])
-{
-    int x0 = texels[0] < 0 ? 0 : texels[0], y0 = texels[1] < 0 ? 0 : texels[1];
-    int x1 = texels[2] > 1024 ? 1024 : texels[2], y1 = texels[3] > 512 ? 512 : texels[3];
-    if (x1 <= x0 || y1 <= y0)
-        return;
-    if (ms_scope == replay.fbo)
-        ms_end_over(x0, y0, x1 - x0, y1 - y0);
-    /* On the GPU: the rest of those tiles as native VRAM is now (as the
-     * read-back's upload below makes them), then the replay's picture. */
-    {
-        uint32_t rect[16] = { 0 };
-        bands_for(x0, y0, x1 - 1, y1 - 1, rect);
-        upload_dirty(rect);
-    }
-    if (own_from_target(1, x0, y0, x1, y1))
-        bands_for(x0, y0, x1 - 1, y1 - 1, restore); /* native VRAM there again after the draw */
-}
 /* An element drawn over an actor (present_path.h) at the image's place t between the previous game frame and this one (b's): how far from where its
  * list was built it moves, x and y in VRAM pixels: the actor's world position lerped by t and projected by the replay's camera, less the one projected by
  * b's. */
@@ -7340,7 +7185,7 @@ static void dialogue_finish(const recording* previous, const recording* current,
 }
 /* Apply the image operation at its recorded position in the draw stream. */
 static void apply_image_observation(const recorded_image_store* store, const recorded_image* image,
-    int* captured, int* sampled, uint32_t restore[16])
+    int* captured)
 {
     const int* r = image->rect;
     if (r[0] < 0 || r[1] < 0 || r[2] > 1024 - r[0] || r[3] > 512 - r[1])
@@ -7371,10 +7216,9 @@ static void apply_image_observation(const recorded_image_store* store, const rec
     }
     const recorded_colour_page* page = &store->image_pages[image->colour.page];
     const int sx = image->colour.x, sy = image->colour.y;
-    const int reads = image->kind == IMAGE_CAPTURE || image->kind == IMAGE_SAMPLE;
+    const int reads = image->kind == IMAGE_CAPTURE;
     if (image->kind == IMAGE_COPY && ms_scope == replay.fbo)
         ms_end_over(r[0], r[1], r[2], r[3]);
-    int sample_ready = 0;
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         if (image->kind == IMAGE_OPENING) {
@@ -7382,8 +7226,6 @@ static void apply_image_observation(const recorded_image_store* store, const rec
             return;
         }
         pc_vk_hw_observed_colour(page->vk, reads, sx, sy, r[0], r[1], r[2], r[3]);
-        if (image->kind == IMAGE_SAMPLE)
-            sample_ready = pc_vk_hw_observed_sample(r[0], r[1], r[0] + r[2], r[1] + r[3]);
     } else
 #endif
     if (image->kind == IMAGE_OPENING) {
@@ -7401,15 +7243,9 @@ static void apply_image_observation(const recorded_image_store* store, const rec
         if (!reads)
             gl_DrawBuffers(4, all_buffers);
         gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
-        if (image->kind == IMAGE_SAMPLE)
-            sample_ready = own_from_colour(0, copy_texture, r[0], r[1], r[0] + r[2], r[1] + r[3]);
     }
     if (image->kind == IMAGE_CAPTURE)
         *captured = 1;
-    if (sample_ready) {
-        bands_for(r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1, restore);
-        *sampled = 1;
-    }
 }
 
 static int recording_has_opening(const recording* frame)
@@ -7487,26 +7323,21 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
     int end_index = 0;
     size_t next_image = 0;
     for (int o = 0; o <= b->op_count; o++) {
-        int retained_capture = 0, retained_sample = 0;
-        uint32_t restore[16] = { 0 };
+        int retained_capture = 0;
         while (end_index < b->dialogue_end_count && b->dialogue_ends[end_index].op == o) {
             while (next_image < b->dialogue_ends[end_index].images_before)
-                apply_image_observation(store, &store->images[next_image++], &retained_capture, &retained_sample, restore);
+                apply_image_observation(store, &store->images[next_image++], &retained_capture);
             if (!authored)
                 dialogue_finish(a, b, &b->dialogue_ends[end_index], t, scratch);
             ++end_index;
         }
         while (next_image < store->image_count && store->images[next_image].op == o)
-            apply_image_observation(store, &store->images[next_image++], &retained_capture, &retained_sample, restore);
+            apply_image_observation(store, &store->images[next_image++], &retained_capture);
         if (o == b->op_count) {
-            if (retained_sample)
-                upload_bands(restore);
             break;
         }
         const recorded_op* op = &b->ops[o];
         if (op->fill == RECORDED_UI) {
-            if (retained_sample)
-                upload_bands(restore);
             if (composition) {
                 tex_restore();
                 draw_ordered_ui(composition, op->order);
@@ -7527,8 +7358,6 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
             } else
                 draw_native(replay.fbo, (uint32_t)op->first, op->clip, op->count, op->blend, op->window, (int)op->mask,
                     &camera, t);
-            if (retained_sample)
-                upload_bands(restore);
             continue;
         }
         if (!op->fill) {
@@ -7544,8 +7373,6 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
                 replay_bake_under(NULL, 0, NULL, op->clip[0], op->clip[1], op->clip[0] + op->clip[2], op->clip[1] + op->clip[3]);
             fill_target(replay.fbo, op->clip[0], op->clip[1], op->clip[2], op->clip[3], op->first, op->count,
                 op->blend);
-            if (retained_sample)
-                upload_bands(restore);
             continue;
         }
         memcpy(scratch, b->vertices + op->first, (size_t)op->count * sizeof *scratch);
@@ -7662,6 +7489,10 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
          * the live draw's own_apply does; the shader reads nothing else for it, so the copy of those texels into the sampled VRAM is left out. */
         int captured = 0;
 #ifdef ROOD_VULKAN
+        /* (a batch that samples a frame what an earlier op of this replay drew, the live one having read it from VRAM: from the replay's capture too) */
+        if (pc_vk_on() && !(scratch[0].window & WINDOW_CAPTURE) && op_feedback(b, o) && ((scratch[0].tpage >> 7) & 3) == 2)
+            for (int v = 0; v < op->count; v++)
+                scratch[v].window |= WINDOW_CAPTURE;
         captured = pc_vk_on() && (scratch[0].window & WINDOW_CAPTURE) && op->texels[2] > op->texels[0] && op->texels[3] > op->texels[1];
         if (captured && ms_scope == replay.fbo)
             ms_end_over(op->texels[0], op->texels[1], op->texels[2] - op->texels[0], op->texels[3] - op->texels[1]);
@@ -7672,10 +7503,6 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
         /* (the region it reads holds what the records drew; the live capture has the scene's held text drawn in, not theirs) */
         const int with_records = composition && op->texels[0] < replay_records[2] && replay_records[0] < op->texels[2]
             && op->texels[1] < replay_records[3] && replay_records[1] < op->texels[3];
-        if (op_feedback(b, o) && !captured && !retained_sample) {
-            ++tex_stat_replay_copy;
-            replay_sample_own(op->texels, restore);
-        }
 #ifdef ROOD_VULKAN
         /* The game's capture, kept from the live drawing, holds the picture as the game drew it, without the records (drawn only here): where
          * they lie in it, it is taken again from the replay, so the copy reads them with the picture as the PS1's reads the HUD in its frame
@@ -7684,7 +7511,7 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
         if (captured && (!retained_capture || with_records))
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
 #else
-        (void)with_records; /* (the copy samples the replay itself: replay_sample_own) */
+        (void)with_records;
 #endif
         int count = op->count;
         if (listed) { /* (the one list of an animated element the image is at: the others are not drawn) */
@@ -7697,7 +7524,6 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
             tex_rebind(b->binds + op->bind_first, op->bind_count); /* (its own versions again) */
         if (count)
             draw_batch(replay.fbo, scratch, count, op->blend, op->clip);
-        upload_bands(restore);
     }
     tex_restore();
     render_gain(NULL);

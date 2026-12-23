@@ -1823,14 +1823,11 @@ age and actor anchor. The squash, slide and fade curves are in `pc/assets/ui/cla
 The renderer draws the fills between adjacent samples and places the labels and digits at the image's slide position.
 Gauge art and placement are in `pc/assets/ui/classic_gauges.json`. Test: `pc/tests/gauge_native_present_smoke.py`.
 
-**Screen copies (`screen_copy native | ps1`, default native).** A sprite that samples a
-frame buffer as a 16-bit texture (the menus' blend with the previous screen, the feathers
-and rows the menus and the battle text bands darken from the frame, the map's darkening and
-ripples, the afterimage) reads the frame at the target's own resolution with `native`
-(the render-target capture, `pc_vk_hw_capture`); `ps1` reads a PS1-resolution copy made by a point
-sample (smooth text aliased into blocks, drawn under the live text; for comparisons:
-`ROOD_SCREEN_COPY` overrides). `ROOD_CAPTURE_LOG=1` logs each capture triangle
-(`pc/tools/capture_mask.py` checks that the frames that differ differ only inside them).
+**Screen copies.** A sprite that samples a frame as a 16-bit texture (the menus' blend with
+the previous screen, the feathers and rows the menus and the battle text bands darken from
+the frame, the map's darkening and ripples, the afterimage) reads the capture of that frame
+(`pc_frames_at`, `pc_vk_hw_capture`): the frame at its own size and the target's resolution.
+`ROOD_CAPTURE_LOG=1` logs each capture triangle.
 
 **Lines (`ui_text_layout line`, the default).** The game sets its text a
 glyph at a time in 12 x 12 cells at its own advances (about 6 pixels a

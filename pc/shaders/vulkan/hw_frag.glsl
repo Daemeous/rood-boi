@@ -83,7 +83,7 @@ void main() {
             t = 0x7fffu;
         } else if ((win & 0x10000000u) != 0u && ((tpage >> 7) & 3u) < 2u) {
             // WINDOW_CAPTURE, an indexed page over a frame buffer (gpu_hw.c tex_palette_ready): the texel's index is its bits of the halfword the
-            // captured target holds there (the centre sample of the native pixel, 5 bits a channel, as vram_from_target.comp makes them), its
+            // captured target holds there (the centre sample of the native pixel, 5 bits a channel), its
             // colour the palette resource's.
             uint depth = (tpage >> 7) & 3u;
             ivec2 q = ivec2(floor(v_uv + 0.0001));

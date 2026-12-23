@@ -239,5 +239,23 @@ sub-slice, effects and menus the largest); 8 two days; 10 a day.
   `menu_list_end_fade_smoke`, `title_fade_smoke`, `title_panel_fade_smoke`, `transition_fade_smoke`, `text_fade_smoke`,
   `screen_fade_smoke`, `map_present_smoke`, `gim_text_smoke`, `picture_state_smoke`, `snapshot_equivalence` and golden frames pass;
   `menu_end_fade_smoke` and `fade_present_smoke_1` fail the same on main.
-- Next (A3, second part): the renderer keys a frame sample by frame, not by the stale cells under a page (`pc_hw_sample_texture`), so that
+- Done in the second part (below): the renderer keys a frame sample by frame, not by the stale cells under a page (`pc_hw_sample_texture`), so that
   a frame of its own size (A4) is sampled at its own resolution.
+
+## A3, second part: frame samples are captures of the frame (2026-12-22)
+
+- A draw that samples a frame is keyed by frame: `pc_hw_sample_texture` asks `pc_frames_at` (`frames.c`, the inverse of
+  `pc_frames_place`) which frame its texels lie in, and the capture (`pc_vk_hw_capture`) is of that frame, clipped to its place, at the
+  target's resolution. It never reaches past the frame into texture memory or another frame.
+- `own_from_colour` is gone, with what it left unused: the GL `vram_copy` program, Vulkan's `vram_from_target.comp`,
+  `pc_vk_hw_vram_from_target`, `pc_vk_hw_observed_sample` and the R16 storage usage of the VRAM image, the replay's
+  `replay_sample_own`, the recorded `IMAGE_SAMPLE` observation, and `own_bands` (the sampled copy no longer holds the target's
+  pixels, so there is nothing to fold back).
+- A replayed batch that samples what an earlier op of the replay drew (`op_feedback`) reads the replay's capture of the frame too.
+- The `screen_copy ps1` setting (`ROOD_SCREEN_COPY`) and `capture_mask.py` are retired: there is no PS1-resolution copy to choose.
+  `cutscene_viewer_smoke` compares its replays from two marks with the native capture: 0 pixels apart.
+- Where no capture serves a draw (an indexed page over a frame whose palette is not ready, or OpenGL), the target is still read back
+  into the renderer's VRAM (`capture_into_renderer`). GL is the contributors'; it compiles.
+- Proof: `build_compare --menus ... --present` against main, 0 of 2,987 presented frames differ on the part 1 routes. The fade suites,
+  `map_present_smoke`, `picture_state_smoke`, `snapshot_equivalence`, golden frames, `gim_text_smoke`, the engine reload suites and the
+  cutscene viewer and player pass; Linux and Windows build with 0 warnings; ctest and `ps1_address_lint` pass (baseline lowered).

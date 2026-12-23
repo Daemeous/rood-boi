@@ -284,8 +284,8 @@ rooms' area while the base copy of the buffer and every draw before them were eq
 picture, the texels of every screen-copy op (capture, direct-colour page, or one sampling what the frame drew) that lie outside the area it redraws. Second cause, found by comparing the
 recorded vertices of the tick's own images (a thin room line of the small diagram at a sub-pixel place that differs): the polygon edges a joined line reaches (`edge_note`) were also noted
 for the triangles of the phase lists that are not drawn, so a diagram line along such an edge was widened in the phase-list run only; they are noted for what is drawn now. `map_present_smoke.py`
-is exact (every image outside the move, and at a game frame inside it, the same pixel for pixel) with `ROOD_SCREEN_COPY` 1 and 0; the zoom scene's change rate is checked at 1.9 times (the
-game steps the zoom every other frame, and the PS1-resolution copy's afterimage changes the held picture on every frame).
+is exact (every image outside the move, and at a game frame inside it, the same pixel for pixel); the zoom scene's change rate was checked at 1.9 times with the PS1-resolution
+screen copy (since retired; its afterimage changed the held picture on every frame).
 
 **Done: the field's area map (the minimap in the corner)** (`interp_ui_map`, the map's switch). Found by a user report ("the map in the corner doesn't rotate smoothly with the camera"):
 the 3D view turned at the display's rate (the replay's camera lerp) while the minimap's rooms stepped at the game's 30 a second (measured: its pixels changed on one image pair in 4.8).

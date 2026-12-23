@@ -217,7 +217,7 @@ in every draw which texture page and palette row to sample. The store behind tho
 provider (packed texture words in layers); the game-side array was deleted 2026-11-29 and the renderer's backing
 VRAM image 2026-12-07. Not gone: the Vulkan image still holds a 1024 x 512 R16UI picture in rows 0 to 511
 (`vk_hw.h`), read by `texel_at` and three more decoders; render targets are 1024·s x 512·s; `present_vram` presents
-from it; drawn pixels are written back into it (`vram_from_target.comp`); and CPU mirrors remain (`hw_calls.c`,
+from it; and CPU mirrors remain (`hw_calls.c`,
 `emissive.cpp`, `engine_reload.c`). The CPU rasterizer is gone. Screens that sample the drawn frame (menu cross-fades, the map's
 darkening, the opening's dissolves) read the renderer's drawn frame (`pc_frame_read`), not a copy kept in VRAM.
 

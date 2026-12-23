@@ -16,6 +16,9 @@ void pc_frames_size(int frame, int* w, int* h);
 /* Where the frame's logical rectangle (x, y, w, h) lies in the renderer's target (out: x, y, w, h). The one mapping from frames to
  * places: a renderer that gives each frame a target of its own changes this alone. 0: no such frame. */
 int pc_frames_place(int frame, const int local[4], int out[4]);
+/* The inverse of pc_frames_place: the frame the target's point (x, y) lies in, and in `place` (if not NULL) where that whole frame lies
+ * (x, y, w, h). -1: no frame there. */
+int pc_frames_at(int x, int y, int place[4]);
 /* The texture page word (direct colour, semi-transparency `abr`) a draw samples `frame` through from its logical column x (a multiple
  * of 64) and row y on: the draw's texels are logical pixels from there. */
 unsigned pc_frames_page(int frame, int x, int y, int abr);

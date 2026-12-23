@@ -47,10 +47,8 @@ STATE_KEYS = ("heap", "overlays", "vram")
 # history (the native characters' frame-to-frame matching) is host state the take does not rewind: a replayed
 # picture can differ in a few pixels of a moving character (seen: 9 of 307,200).
 PICTURE_SLACK = 64
-# The pictures are compared with screen_copy ps1 (ROOD_SCREEN_COPY=0): the story's fades and afterimages then sample the PS1-resolution
-# copy of VRAM, which a mark holds, so a replay from another mark draws them the same. With screen_copy native (the default) they sample
-# the render target at its own resolution, whose 8 bits a mark does not hold: the same frame replayed from another mark is a level off in
-# a tenth of its pixels (23,487 of 307,200 at frame 300 here; pc/docs/Cutscene_Player.md, Limits).
+# The story's fades and afterimages sample the capture of their frame (the render target at its own resolution); a mark holds no
+# picture, so a replay from another mark draws them again from the game's drawing (measured: 0 pixels apart at frame 300 here).
 
 
 def ppm(path):
@@ -78,7 +76,7 @@ def pixels_apart(a, b):
 
 
 def native_lane(out, check, scene="room-070-00-s081"):
-    """screen_copy native (the default), forward only: the scene played once, then two replays that both land on the mark before M
+    """Forward only: the scene played once, then two replays that both land on the mark before M
     (a backward seek each, no seek to an earlier frame between them) and step on to N. Their pictures at N are the same to the bit:
     the replays began from the same mark, so the render target's 8 bits the screen copies carry are the same history."""
     game = launch_at("title", fast=True, log=out / "native.log", socket_path=f"/tmp/rood-cutscene-native-{os.getpid()}.sock", extra_env={
@@ -122,7 +120,7 @@ def native_lane(out, check, scene="room-070-00-s081"):
             presented(N, out / f"native-{k}.ppm")
             pictures.append(out / f"native-{k}.ppm")
         apart = pixels_apart(*pictures)
-        check(apart == 0, f"screen_copy native: two replays from the mark before {M}, forward to {N}: the same presented picture ({apart} pixels apart)")
+        check(apart == 0, f"two replays from the mark before {M}, forward to {N}: the same presented picture ({apart} pixels apart)")
     finally:
         game.close()
 
@@ -146,7 +144,7 @@ def main():
         return ok
 
     game = launch_at("title", fast=True, log=out / "game.log", socket_path=socket, extra_env={
-        "ROOD_SCREEN_COPY": "0", "ROOD_CARD1": str(out / "absent-card1.mcd"), "ROOD_CARD2": str(out / "absent-card2.mcd"),
+        "ROOD_CARD1": str(out / "absent-card1.mcd"), "ROOD_CARD2": str(out / "absent-card2.mcd"),
         "ROOD_CUTSCENES": str(out / "cutscenes"), "ROOD_PHOTOS": str(out / "photos"), "ROOD_WINDOW": "640x480"})
 
     def cs(**params):

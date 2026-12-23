@@ -1255,7 +1255,7 @@ def suites(args, mode="egl"):
                       "(native_sphere 1: the lines change on every image, 144 a second, against the game's 35) and at a game frame is the game's picture; "
                       "the game's memory is the same")]
           if args.save.exists() else []),
-        *([Suite("map_present_smoke", [PY, str(TESTS / "map_present_smoke.py"), "--card", str(args.save), "--extras"], 1500,
+        *([Suite("map_present_smoke", [PY, str(TESTS / "map_present_smoke.py"), "--card", str(args.save)], 1500,
                  note="T2 slice 3 map screen (simulated 144 Hz display): the rooms are drawn again from the camera at each image's moment: "
                       "scrolling, turning and zooming the map change the picture on the display's images, the game-frame pictures (pinned to their "
                       "ticks) at the game's frames; on a 119.88 Hz display every game-frame picture is among the images and the settled one is the "

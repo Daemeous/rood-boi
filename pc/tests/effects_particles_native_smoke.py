@@ -78,7 +78,7 @@ def main():
         where.mkdir()
         card = where / "card1.mcd"
         shutil.copyfile(args.card, card)
-        (where / "settings.cfg").write_text("render_thread 2\naa off\nscreen_copy native\ninterpolate 0\nui_menus 0\npresent_pacing 1\nshader_reload 0\n"
+        (where / "settings.cfg").write_text("render_thread 2\naa off\ninterpolate 0\nui_menus 0\npresent_pacing 1\nshader_reload 0\n"
                                             + ("" if wide else "aspect 4:3\n"))
         env = {"ROOD_WINDOW": "1280x720" if wide else "960x720", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=where),
                "ROOD_PREFABS": str(where / "prefabs"), "ROOD_LIGHTING": str(where / "lighting"), "ROOD_OUT": str(where), "ROOD_AUDIO": "none",

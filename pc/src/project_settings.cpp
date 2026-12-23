@@ -162,11 +162,6 @@ int pc_menu_fade = 1;
 extern "C" {
 int pc_list_page_step = 0;
 }
-/* screen_copy native | ps1: a sprite that samples a frame buffer as a texture (the menus' blend with the previous screen, the
- * feathers and rows they darken, the afterimage) reads it from the render-target capture at the target's own resolution
- * (native, default; Vulkan: pc_vk_hw_capture, OpenGL: the block of the target averaged) or from the PS1-resolution copy of
- * VRAM as it was (ps1; gpu_hw.c; ROOD_SCREEN_COPY overrides it). */
-extern "C" int pc_hw_screen_copy;
 float pc_menu_fade_dip = 0.5f;
 /* info_box_* (the text boxes' band and header: INFORMATION, CAUTION, CHECK, the scene messages; battle_helpers.c pc_info_box_emit): the classic
  * look's numbers for the one layout the band, its fading edge and the header are made from. The band is black over the picture, solid past
@@ -1075,15 +1070,6 @@ int apply_line(const char* line, int* scale, bool now)
         return 1;
     if (pc_lua_settings_parse(key, rest))
         return 1;
-    if (!strcmp(key, "screen_copy")) { /* ps1 | native (or 0 / 1) */
-        char name[32] = "";
-        sscanf(rest, "%31s", name);
-        if (!strcmp(name, "ps1") || !strcmp(name, "0"))
-            pc_hw_screen_copy = 0;
-        else if (!strcmp(name, "native") || !strcmp(name, "1"))
-            pc_hw_screen_copy = 1;
-        return 1;
-    }
     if (!strcmp(key, "menu_fade")) { /* original | plain (or 0 / 1) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
@@ -1556,7 +1542,6 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "load_screen %s\nload_screen_delay %g\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay);
     fprintf(f, "ui_modern_phases %d\nui_phases %d\n", pc_ui_modern_phases, pc_ui_phases);
-    fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     {
         char view[40];
         pc_view_text(view, sizeof view);

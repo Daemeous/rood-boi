@@ -36,7 +36,6 @@ typedef struct {
 } hw_vertex;
 
 static VkDescriptorSetLayout draw_set, upload_set;
-static int vram_storage; /* the VRAM image is a storage image (pc_vk_hw_vram_from_target) */
 static VkPipelineLayout draw_layout, upload_layout;
 typedef struct {
     VkPipeline opaque, blend[VK_BLEND_PIPELINES], cover, text_solid, text_add, text_sub, upload;
@@ -530,20 +529,9 @@ int pc_vk_hw_init(int scale, size_t vertex_size)
         fprintf(stderr, "[vk] gpu_hw.c's vertex is %zu bytes, vk_hw.c expects %zu\n", vertex_size, sizeof(hw_vertex));
         return 0;
     }
-    {
-        /* The VRAM image is also written from the target on the GPU
-         * (pc_vk_hw_vram_from_target) where R16 storage images are supported. */
-        VkFormatProperties props;
-        VkPhysicalDeviceFeatures2 features = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
-        vkGetPhysicalDeviceFormatProperties(vk.gpu, VK_FORMAT_R16_UINT, &props);
-        vkGetPhysicalDeviceFeatures2(vk.gpu, &features);
-        vram_storage = (props.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)
-            && features.features.shaderStorageImageExtendedFormats;
-    }
     if (!make_targets(scale, scale)
         || !vk_image_create(&vk_hw.vram, VK_VRAM_WIDTH, VK_VRAM_HEIGHT, VK_FORMAT_R16_UINT,
-            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
-                | (vram_storage ? VK_IMAGE_USAGE_STORAGE_BIT : 0))
+            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
         || !vk_image_create(&vk_hw.emissive, PC_EMISSIVE_MAP_W, PC_EMISSIVE_MAP_H + PC_MATERIAL_MAP_H + PC_TINT_H, VK_FORMAT_R8_UINT,
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
         || !vk_image_create(&vk_hw.dummy_depth, 1, 1, vk.depth_format,
@@ -1817,63 +1805,6 @@ int pc_vk_hw_capture(int replay, int x0, int y0, int x1, int y1)
     vk_barrier(); /* before the draws that sample it */
     return 1;
 }
-/* The sampled copy of native VRAM over native rectangle x0..x1, y0..y1 from
- * the live (replay: the replay) target's colour, on the GPU
- * (vram_from_target.comp). 0: unavailable (no R16 storage image here). */
-static VkDescriptorSetLayout vram_copy_set;
-static VkPipelineLayout vram_copy_layout;
-static VkPipeline vram_copy_pipeline;
-static int vram_from_colour(const vk_image* source, int x0, int y0, int x1, int y1)
-{
-    if (!vram_storage)
-        return 0;
-    if (x1 <= x0 || y1 <= y0)
-        return 1;
-    if (!vram_copy_pipeline) {
-        VkDescriptorType types[2] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE };
-        vram_copy_set = vk_push_layout(types, 2);
-        VkPushConstantRange range = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 32 };
-        VkPipelineLayoutCreateInfo info = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-            .setLayoutCount = 1,
-            .pSetLayouts = &vram_copy_set,
-            .pushConstantRangeCount = 1,
-            .pPushConstantRanges = &range };
-        if (!vram_copy_set || !vk_check(vkCreatePipelineLayout(vk.device, &info, NULL, &vram_copy_layout), "vkCreatePipelineLayout")) {
-            vram_storage = 0;
-            return 0;
-        }
-        VkShaderModule cs = VK_SHADER(vram_from_target_comp);
-        vram_copy_pipeline = vk_compute_pipeline(cs, vram_copy_layout);
-        vkDestroyShaderModule(vk.device, cs, NULL);
-        if (!vram_copy_pipeline) {
-            vram_storage = 0;
-            return 0;
-        }
-    }
-    vk_end_rendering();
-    VkCommandBuffer cmd = vk_cmd();
-    vk_barrier(); /* the target's drawing so far */
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, vram_copy_pipeline);
-    vk_descriptors d = { 0 };
-    vk_descriptors_image(&d, 0, source->view, vk.nearest);
-    vk_descriptors_storage_image(&d, 1, vk_hw.vram.view);
-    vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_COMPUTE, vram_copy_layout);
-    int push[8] = { x0, y0, x1 - x0, y1 - y0, vk_hw.scale_x, vk_hw.scale_y };
-    vkCmdPushConstants(cmd, vram_copy_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof push, push);
-    vkCmdDispatch(cmd, (uint32_t)(x1 - x0 + 7) / 8, (uint32_t)(y1 - y0 + 7) / 8, 1);
-    vk_barrier(); /* before the draws that sample it */
-    return 1;
-}
-
-int pc_vk_hw_vram_from_target(int replay, int x0, int y0, int x1, int y1)
-{
-    return vram_from_colour(&target_of(replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE)->color, x0, y0, x1, y1);
-}
-int pc_vk_hw_observed_sample(int x0, int y0, int x1, int y1)
-{
-    return vram_from_colour(&vk_hw.copy, x0, y0, x1, y1);
-}
-
 /* ---- MSAA (antialias.h): the multisampled twins ---- */
 
 int pc_vk_hw_ms_max(void)

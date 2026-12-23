@@ -68,7 +68,7 @@ class Session:
         self.out = out / f"{name}-{'wide' if wide else '43'}"
         shutil.rmtree(self.out, ignore_errors=True)
         self.out.mkdir(parents=True)
-        (self.out / "settings.cfg").write_text("render_thread 2\naa off\nscreen_copy native\ninterpolate 0\naspect 4:3\nui_menus 0\n" + settings)
+        (self.out / "settings.cfg").write_text("render_thread 2\naa off\ninterpolate 0\naspect 4:3\nui_menus 0\n" + settings)
         shutil.copytree(ROOT / "pc/tests/lua/plugins/test.photo", self.out / "plugins" / "test.photo")
         env = {"ROOD_WINDOW": "960x540" if wide else "960x720", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_LIGHTS": str(self.out / "lights"),
                "ROOD_PREFABS": str(self.out / "prefabs"), "ROOD_PLUGINS": str(self.out / "plugins"), "ROOD_PLUGIN_DATA": str(self.out / "plugin_data"),

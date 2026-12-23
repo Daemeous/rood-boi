@@ -90,7 +90,6 @@ void pc_vk_hw_use_recorded_opening(const struct pc_vk_recorded_colour* page);
 void pc_vk_hw_observed_upload(int x, int y, int w, int h, const uint16_t* words);
 void pc_vk_hw_observed_colour(const struct pc_vk_recorded_colour* page, int capture,
     int sx, int sy, int dx, int dy, int w, int h);
-int pc_vk_hw_observed_sample(int x0, int y0, int x1, int y1);
 /* Depth rectangle (scaled pixels, x1/y1 exclusive) between depth tokens. */
 void pc_vk_hw_copy_depth(unsigned from, unsigned to, int x0, int y0, int x1, int y1);
 /* A depth token's rectangle (scaled pixels, x1/y1 exclusive) to far (1). */
@@ -118,10 +117,6 @@ int pc_vk_hw_pick(int x, int y, float* depth, unsigned char normal[4]);
 int pc_vk_hw_capture(int replay, int x0, int y0, int x1, int y1);
 void pc_vk_hw_text_colour_only(int on); /* text drawn from here on: colour only (G-buffer and depth untouched) */
 void pc_vk_hw_scratch(int restore, int x0, int y0, int x1, int y1); /* the live colour over the rectangle kept aside / put back (held text drawn in for a read, taken out again) */
-/* The sampled copy of native VRAM (VK_TOKEN_VRAM) over native rectangle
- * x0..x1, y0..y1 from the live (replay: the replay) target's colour, on the
- * GPU, quantized as pc_hw_sync's read-back is; 0: unavailable here. */
-int pc_vk_hw_vram_from_target(int replay, int x0, int y0, int x1, int y1);
 /* The live target (replay: the replay target) over native rectangle x0..x1,
  * y0..y1 at native resolution (RGBA8, tightly packed), for VRAM readers
  * (gpu_hw.c pc_hw_sync) and replayed batches that sample the frame's own

@@ -28,7 +28,7 @@ class Ps1AddressLintTest(unittest.TestCase):
         rule = lint.RULES["vram_readback"]
         for name in ("pc_hwc_fence_sync", "pc_rq_readback_apply", "pc_hw_capture_read", "pc_hw_sync_texture", "pc_hw_stale_copy", "rvram_apply"):
             self.assertTrue(rule.search(name + "(x);"), name)
-        for name in ("pc_hw_sample_texture", "pc_hwc_texture_sample", "own_from_target", "pc_frame_read"):  # (GPU-side, a caller of the read, or no write into the array)
+        for name in ("pc_hw_sample_texture", "pc_hwc_texture_sample", "pc_frame_read"):  # (GPU-side, a caller of the read, or no write into the array)
             self.assertFalse(rule.search(name + "(x);"), name)
 
     def test_game_code_names_no_renderer_symbol(self):
