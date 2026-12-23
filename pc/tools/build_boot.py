@@ -187,15 +187,20 @@ flags = [
     "-g",
 ]
 # The game's C is GNU C23 (f() takes no arguments: every declaration carries
-# its parameters). GCC 14+ rejects the decompilation's loose pointer
-# conversions: keep GCC 13's warnings-not-errors for those.
+# its parameters). GCC 13 knows C23 as gnu2x (gnu23 is GCC 14's name); GCC 14+
+# rejects the decompilation's loose pointer conversions: keep GCC 13's
+# warnings-not-errors for those.
 def gcc_major(compiler):
     # "13", "14.2.0", or MinGW's "13-posix"
     version = subprocess.run([compiler, "-dumpversion"], capture_output=True, text=True).stdout
     return int(re.match(r"\d+", version).group())
 
 
-c_only_flags = ["-std=gnu23"]
+def c23_flag(major):
+    return "-std=gnu23" if major >= 14 else "-std=gnu2x"
+
+
+c_only_flags = [c23_flag(gcc_major("gcc"))]
 if gcc_major("gcc") >= 14:
     c_only_flags.append("-fpermissive")
 flags += c_only_flags
@@ -240,7 +245,8 @@ if not shutil.which(MINGW_GCC) and shutil.which(MINGW + "gcc"):
     MINGW_GCC, MINGW_GXX = MINGW + "gcc", MINGW + "g++"
 if os.name == "nt":
     MINGW, MINGW_GCC, MINGW_GXX = "", "gcc", "g++"
-mingw_permissive = win and gcc_major(MINGW_GCC) >= 14
+mingw_major = gcc_major(MINGW_GCC) if win else 0
+mingw_permissive = mingw_major >= 14
 win_include = out / "win_include"
 if win:
     # Vulkan headers (platform-neutral; vk_platform.h handles _WIN32) without
@@ -288,6 +294,9 @@ def win_command(args):
     rest = iter(args[1:])
     for a in rest:
         if a in ("-m64", "-fpie", "-fno-pie", "-fpermissive") or a.startswith("-gz"):
+            continue
+        if a in ("-std=gnu23", "-std=gnu2x"):  # the host's name for C23; MinGW's own version decides
+            command.append(c23_flag(mingw_major))
             continue
         if a == "-o":
             command += ["-o", str(twin(next(rest)))]
