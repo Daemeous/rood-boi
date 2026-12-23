@@ -206,12 +206,9 @@ int vs_main_waitFrames(int frames)
     return elapsed;
 }
 
-extern void pc_display_env(int, int, int, int);
+extern void pc_display_env(int frame, const int area[4]); /* boot_runtime.c */
 extern int pc_display_movie;
 int pc_load_watch; /* the next vs_main_setDisplay calls to put in the load trace */
-/* The frame on show and the part of it shown, placed where the frame lies (frames.h). screenHeight is the visible lines of a frame (224 of
- * the 240 or 256 drawn: the picture's top and bottom rows are not shown); a frame drawn twice as high shows twice as many. */
-extern void pc_display_frame(int frame, const int area[4]); /* boot_runtime.c */
 extern void pc_draw_frame(int frame, const int area[4]);
 static void frame_local(int frame, const RECT* area, int local[4])
 {
@@ -229,23 +226,22 @@ static void frame_area(int frame, const RECT* area, int out[4])
     if (!pc_frames_place(frame, local, out))
         out[0] = out[1] = out[2] = out[3] = 0;
 }
+/* The frame on show and the part of it shown, in the frame's units (frames.h: where it lies is the presenter's). screenHeight is the
+ * visible lines of a frame (224 of the 240 or 256 drawn: the picture's top and bottom rows are not shown); a frame drawn twice as high
+ * shows twice as many. */
 void vs_main_setDisplay(int frame, const RECT* area, int screenHeight, int interlaced)
 {
-    int r[4];
-    frame_area(frame, area, r);
-    const int x = r[0], y = r[1], width = r[2], height = r[3];
-    int shown = screenHeight * (interlaced ? 2 : 1);
+    pc_frames_use(frame);
+    int local[4];
+    frame_local(frame, area, local);
+    const int height = local[3], shown = screenHeight * (interlaced ? 2 : 1);
     if (pc_load_watch > 0) {
         --pc_load_watch;
         pc_load_mark("vs_main_setDisplay after load");
     }
     pc_display_movie = 0; /* the movie's picture (movie.c) is on show until the game's next display */
-    const int h = screenHeight > 0 && shown < height ? shown : height;
-    int local[4];
-    frame_local(frame, area, local);
-    local[3] = h;
-    pc_display_frame(frame, local); /* (what a screenshot takes) */
-    pc_display_env(x, y, width, h);
+    local[3] = screenHeight > 0 && shown < height ? shown : height;
+    pc_display_env(frame, local);
 }
 /* There is no CD drive: movie.c plays TITLE.STR and xa_audio.c the ending's XA, both from the asset catalog. */
 void vs_main_seedRandom(unsigned seed) { rng = seed; }
@@ -276,7 +272,6 @@ void vs_gte_set_near_depth_cue(int near, int projection)
 }
 
 extern void pc_draw_env(int frame, const int local[4], const int offset[2], int tpage);
-extern void pc_display_env(int, int, int, int);
 extern void pc_draw_packet(void*, int);
 /* A diagnostic clear fills the hardware target so an uncovered pixel stays
  * visible. It takes precedence over the field's production background. */

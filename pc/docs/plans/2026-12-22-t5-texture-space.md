@@ -341,6 +341,14 @@ default fight lane, and the fade, map, picture, reload and cutscene suites of A3
 4. **Display by frame.** `pc_hw_set_display(frame, local area)`; the present request's source becomes the frame's target rectangle
    (`display_rect`, `shown_rect`, widescreen picture, `pc_window_frame`). `display_source` in `boot_runtime.c` goes. Extra gate:
    `present_pacing`, `movie_smoke`, `photo_foundation`, `present_steps` at 4:3 and 16:9.
+   Done (2026-12-23): the display is a frame and the part of it shown, in its units (`pc_present_display`, `present_service.h`):
+   `pc_display_env(frame, area)` sets it (the movie's picture is frame -1, its own), and `display_source`, `pc_display_frame` and
+   `pc_view_source` are gone. The display keeps the frames as the game had them when it set it, so it lies where it did then; the
+   present request, `pc_window_frame` and the presenters carry it, and `pc_hw_set_display(display)` places it
+   (`pc_present_display_place`) into `display_rect`, `shown_rect`, the widescreen picture and the screen areas, all still in the
+   target's units (the renderer's own space, packed in step 6). The checkpoints present the frame just drawn by its frame and area,
+   and the attributes' screen width is the display's. The photo draw state still returns where the drawing area lies: it is read with
+   the recordings' and captures' coordinates, which step 5 moves.
 5. **Replay and captures follow.** Recordings store ops as (frame, local clip, local texels) and replay maps them through
    `frame_target_rect` (`replay_bake_under`, `op_feedback`, the op's capture, `ms_end_over`). The capture (`pc_vk_hw_capture`) copies
    the frame's cell into the copy image at the same cell; a WINDOW_CAPTURE draw's texels map page -> frame (`pc_frames_at`) -> cell in

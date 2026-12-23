@@ -107,8 +107,6 @@ int pc_view_overlay_x(int x);
 void pc_view_world_span_now(int x[2]);
 /* The drawable area in window pixels, with the editor's reserved insets removed. */
 void pc_view_area(int width, int height, const int inset[4], int area[4]);
-/* Rectangle of the picture supplied to the viewport for this present. */
-typedef struct { int x, y, w, h; } pc_view_source;
 
 /* Source placement in the game viewport. The movie's display aspect is 4:3. */
 typedef enum {

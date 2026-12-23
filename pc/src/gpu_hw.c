@@ -13,6 +13,7 @@
  * per texel. Mask-bit testing is not mirrored yet (reported once if used). */
 #define _POSIX_C_SOURCE 200809L
 #include "frames.h"
+#include "present_service.h"
 #include "gl_api.h"
 #include <stddef.h>
 #include <math.h>
@@ -7435,15 +7436,16 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
     memcpy(occlusion_rect, occlusion_rect_was, sizeof occlusion_rect);
 }
 
-/* The display area being presented (VRAM pixels), for the replay. */
-void pc_hw_set_display(int x, int y, int w, int h)
+/* The display being presented (present_service.h: the frame on show and the part of it shown, in its units), for the replay: where it lies
+ * in the target (display_rect, shown_rect) is placed here. */
+void pc_hw_set_display(const pc_present_display* display)
 { PC_HW_METER(set_display);
     if (photo_restored || photo_preparing)
         return;
-    display_rect[0] = x, display_rect[1] = y, display_rect[2] = w, display_rect[3] = h;
+    pc_present_display_place(display, display_rect);
     widescreen_picture(display_rect);
     memcpy(shown_rect, display_rect, sizeof shown_rect);
-    screen_display(x, y, w, h);
+    screen_display(display_rect[0], display_rect[1], display_rect[2], display_rect[3]);
     /* Widescreen: the target's picture is not the CPU's (2D compressed or
      * spread over the view only here), so whatever reads the frame buffer
      * (screen copies sampled as textures, StoreImage) takes it from the

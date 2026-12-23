@@ -201,7 +201,7 @@ static unsigned opening_frames, battle_frames, stop_at_battle_frame;
 extern void pc_window_init(int, int);
 extern void pc_window_poll_events(void);
 extern void pc_window_pace_field(void);
-extern void pc_window_frame(int, int, int, int);
+extern void pc_window_frame(const pc_present_display* display);
 int pc_skip_movies;
 /* The publisher and developer logos before the first title (TITLE's
  * _displayPublisherAndDeveloper); skipped with the intro movie when the
@@ -209,14 +209,15 @@ int pc_skip_movies;
 int pc_skip_logos;
 static int intro_skipped_by_setting; /* 1: logos skipped; 2: and the movie (no --skip-movies) */
 extern int pc_skip_intro __attribute__((weak)); /* project_settings.cpp */
-static pc_view_source display_source = { 0, 0, PC_VIEW_BASE_W, PC_VIEW_BASE_H };
 extern int pc_display_movie; /* (below) */
-/* The frame on show and the part of it shown (frames.h, its logical units: pc_display_frame), what a screenshot takes; -1: none yet. */
-static int display_frame = -1, display_area[4];
-void pc_display_frame(int frame, const int area[4])
+/* The display (present_service.h): the frame on show and the part of it shown, in its logical units (pc_display_env), what the present
+ * request carries and a screenshot takes; frame -1: none yet (the area in the target's units). */
+static pc_present_display display = { -1, { 0, 0, PC_VIEW_BASE_W, PC_VIEW_BASE_H }, { 0, 320, 240 } };
+static void display_set(int frame, const int area[4])
 {
-    display_frame = frame;
-    memcpy(display_area, area, sizeof display_area);
+    display.frame = frame;
+    memcpy(display.area, area, sizeof display.area);
+    pc_frames_state_now(&display.frames);
 }
 /* The frame drawn into and the area of it drawn (pc_draw_frame), what a checkpoint's picture takes: the frame just drawn. */
 static int drawn_frame = -1, drawn_area[4], shot_drawn;
@@ -225,13 +226,13 @@ void pc_draw_frame(int frame, const int area[4])
     drawn_frame = frame;
     memcpy(drawn_area, area, sizeof drawn_area);
 }
-int pc_display_frame_shown(void) { return pc_display_movie ? -1 : display_frame; }
+int pc_display_frame_shown(void) { return pc_display_movie ? -1 : display.frame; }
 /* What a screenshot takes (x, y, w, h where it lies now): the frame on show, or the movie's picture while the movie is the layer shown. */
 static void shown_rect(int r[4])
 {
     if (shot_drawn && drawn_frame >= 0 && pc_frames_place(drawn_frame, drawn_area, r) && r[2] > 0 && r[3] > 0)
         return;
-    if (!pc_display_movie && display_frame >= 0 && pc_frames_place(display_frame, display_area, r) && r[2] > 0 && r[3] > 0)
+    if (!pc_display_movie && display.frame >= 0 && pc_frames_place(display.frame, display.area, r) && r[2] > 0 && r[3] > 0)
         return;
     r[0] = r[1] = 0, r[2] = PC_VIEW_BASE_W, r[3] = PC_VIEW_BASE_H;
 }
@@ -558,8 +559,11 @@ static void stream_event(int kind, int x, int y, int w, int h, const void* paylo
 static void stream_vsync(void)
 {
     pc_hwc_post(); /* (the renderer has the records before the frame is presented: the present request posts them anyway) */
-    if (vcen.on)
-        vcen_rect(VC_DISPLAY, display_source.x, display_source.y, display_source.w, display_source.h), ++vcen.frames;
+    if (vcen.on) {
+        int r[4];
+        pc_present_display_place(&display, r);
+        vcen_rect(VC_DISPLAY, r[0], r[1], r[2], r[3]), ++vcen.frames;
+    }
     stream.last = stream.frame, stream.last_events = stream.events;
     stream.frame = 0xcbf29ce484222325ull, stream.events = 0, stream.draws = 0, ++stream.frames;
 }
@@ -1748,12 +1752,13 @@ int pc_stream_read(int on, int reset, unsigned* closed, uint64_t* chain, unsigne
     *closed = stream_closed, *chain = stream_chain;
     return n;
 }
-void pc_display_env(int x, int y, int w, int h)
+/* The display environment: the frame on show and the part of it shown, in its logical units (frame -1: the target's units). */
+void pc_display_env(int frame, const int area[4])
 {
-    if (w <= 0 || h <= 0 || w > 1024 || h > 512)
+    if (area[2] <= 0 || area[3] <= 0 || area[2] > 1024 || area[3] > 512)
         pc_unimplemented("display dimensions");
-    display_source = (pc_view_source) { x, y, w, h };
-    { int v[4] = { x, y, w, h }; stream_record(1, v, 4); }
+    display_set(frame, area);
+    { int v[5] = { frame, area[0], area[1], area[2], area[3] }; stream_record(1, v, 5); }
     if (frames)
         pc_present();
 }
@@ -2422,7 +2427,7 @@ static void draw_packet(void* data, int chain)
         int stream_was = pc_stream_on;
         if (item_marker || variant)
             stream_set_on(0);
-        pc_hwc_set_attr(attr, area_now(), display_source.w);
+        pc_hwc_set_attr(attr, area_now(), display.area[2]);
         /* a draw item (or an immediate one) the hardware picture leaves out (a rain drop room geometry hides): for this packet alone (an immediate one
          * has no table to begin after it, which is where the flag is cleared: the logos', left set, hid the title's picture that followed) */
         const int hidden_here = (chain == 0 || chain == 2) && pc_frame_drawing_hidden && &pc_hw_suppress && !pc_hw_suppress;
@@ -2527,7 +2532,7 @@ int pc_capture_display(const char* path, int* width, int* height)
     return fclose(f) ? -1 : 0;
 }
 /* Present the current frame again (paused developer view). */
-void pc_window_redraw(void) { pc_window_frame(display_source.x, display_source.y, display_source.w, display_source.h); }
+void pc_window_redraw(void) { pc_window_frame(&display); }
 /* Battle charging skip (charge_skip.c): this vsync judged (before its pacing),
  * and whether it is presented. */
 extern void pc_charge_skip_vsync(void) __attribute__((weak));
@@ -2601,7 +2606,7 @@ void pc_field_present(void)
     if (render_frame_sync)
         render_frame_sync(); /* the frames the renderer finished: the native meshes they no longer name go, here on the game thread */
     if (!(pc_charge_skip_hidden && pc_charge_skip_hidden())) {
-        pc_present_post(&(pc_present_request) { .source = display_source });
+        pc_present_post(&(pc_present_request) { .display = display });
     } else if (&pc_hw_active && pc_hw_active) {
         /* Keep the last picture and close the field as at a present. */
         pc_hwc_skip_present();
@@ -2729,7 +2734,7 @@ void pc_battle_frame_complete(void)
         fprintf(
             stderr, "[boot] original battle loop completed %u frames\n", battle_frames);
     if (stop_at_battle_frame && battle_frames >= stop_at_battle_frame) {
-        display_source = (pc_view_source) { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] };
+        display_set(draw_area.frame, draw_area.local); /* (presented: the frame just drawn) */
         shot_drawn = 1; /* (the picture: the frame just drawn) */
         present_checkpoint();
     if (pc_replace_file(pc_out_path("loading.ppm"), pc_out_path("battle-checkpoint.ppm"))) {
@@ -2746,7 +2751,7 @@ void pc_battle_frame_complete(void)
     /* Allow the original caption fade to complete over normal battle frames. */
     if (++opening_frames < 60)
         return;
-    display_source = (pc_view_source) { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] };
+    display_set(draw_area.frame, draw_area.local); /* (presented: the frame just drawn) */
     shot_drawn = 1;
     present_checkpoint();
     if (pc_replace_file(pc_out_path("loading.ppm"), pc_out_path("opening-checkpoint.ppm"))) {

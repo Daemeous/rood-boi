@@ -16,7 +16,7 @@
 void pc_unimplemented(const char* name) __attribute__((noreturn));
 int vs_main_frameCount(void);
 extern int pc_display_movie;
-void pc_display_env(int x, int y, int w, int h);
+void pc_display_env(int frame, const int area[4]);
 void pc_rt_call(void (*fn)(void*), void* arg);
 
 enum {
@@ -211,7 +211,7 @@ static void show(void)
     m.shown_sector = m.staged_sector;
     m.visible = 1;
     pc_display_movie = 1; /* the presenters show the picture (pc_movie_picture) */
-    pc_display_env(0, 0, WIDTH, HEIGHT);
+    pc_display_env(-1, (const int[4]) { 0, 0, WIDTH, HEIGHT }); /* (no frame: the picture is its own) */
 }
 
 const unsigned char* pc_movie_picture(void)

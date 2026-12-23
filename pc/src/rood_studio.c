@@ -40,8 +40,7 @@ extern int pc_studio_app_sky(int*);
 /* boot_sdk.c's own: what LoadImage, vs_main_setDrawArea and vs_main_setDisplay hand the renderer */
 extern void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b);
 extern void pc_draw_env(int frame, const int local[4], const int offset[2], int tpage);
-extern void pc_display_env(int x, int y, int w, int h);
-extern void pc_display_frame(int frame, const int area[4]);
+extern void pc_display_env(int frame, const int area[4]);
 
 typedef struct {
     pc_nm_model model;
@@ -339,8 +338,7 @@ static void put_frame(int buffer)
 {
     int r[4];
     pc_frames_place(buffer ? PC_FRAME_1 : PC_FRAME_0, (const int[4]) { 0, 0, 320, 224 }, r);
-    pc_display_frame(buffer ? PC_FRAME_1 : PC_FRAME_0, (const int[4]) { 0, 0, 320, 224 });
-    pc_display_env(r[0], r[1], r[2], r[3]);
+    pc_display_env(buffer ? PC_FRAME_1 : PC_FRAME_0, (const int[4]) { 0, 0, 320, 224 });
     pc_draw_env(buffer ? PC_FRAME_1 : PC_FRAME_0, (const int[4]) { 0, 0, 320, 224 }, (const int[2]) { 0, 0 }, 10);
     pc_vram_clear(r[0], r[1], r[2], r[3], background, background, background);
 }

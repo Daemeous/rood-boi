@@ -54,7 +54,7 @@ static void charge_update(void)
 extern int pc_gl_active;
 extern SDL_Window* pc_gl_create_window(const char*, int, int);
 extern void pc_gl_resize(int, int);
-extern void pc_gl_present(int, int, int, int);
+extern void pc_gl_present(const pc_present_display* display);
 extern int pc_overlay_event(const SDL_Event*);
 extern void pc_ui_settings_flush(void) __attribute__((weak)); /* ui_settings.cpp */
 extern void pc_quit(void); /* dev_rpc.c */
@@ -708,12 +708,12 @@ void pc_window_pixel_size(int* w, int* h)
 }
 extern int pc_display_movie;
 /* One image of the frame the header (filled at the request: header_for_frame) describes. */
-static void window_image(int x, int y, int w, int h)
+static void window_image(const pc_present_display* display)
 {
     if (!window)
         return;
     if (pc_gl_active) {
-        pc_gl_present(x, y, w, h);
+        pc_gl_present(display);
         return;
     }
 #ifdef ROOD_VULKAN
@@ -721,7 +721,7 @@ static void window_image(int x, int y, int w, int h)
         pc_cost_marks_begin();
         pc_present_enter();
         int reload = pc_ph()->shader_reload, poll_ms = pc_ph()->shader_reload_poll_ms;
-        pc_vk_present(x, y, w, h);
+        pc_vk_present(display);
         pc_present_leave();
         pc_cost_mark("present_done");
         pc_shader_reload_poll(reload, poll_ms); /* between frames: shader hot reload */
@@ -743,18 +743,19 @@ static int header_for_frame(void)
 }
 /* A frame drawn outside a request (the paused developer view's redraw): its own header. */
 struct frame_args {
-    int x, y, w, h, header;
+    pc_present_display display;
+    int header;
 };
 static void frame_image(void* arg)
 {
     struct frame_args* a = arg;
     pc_present_header_use(a->header);
-    window_image(a->x, a->y, a->w, a->h);
+    window_image(&a->display);
     pc_present_header_release(a->header);
 }
-void pc_window_frame(int x, int y, int w, int h)
+void pc_window_frame(const pc_present_display* display)
 {
-    struct frame_args args = { x, y, w, h, header_for_frame() };
+    struct frame_args args = { *display, header_for_frame() };
     pc_rt_call(frame_image, &args);
 }
 
@@ -1390,7 +1391,7 @@ static void present_display_images(const pc_present_request* r, int limit, int b
             previous_sim_present = shown;
             ui_present_held = k > 0 && pinned;
         }
-        window_image(r->source.x, r->source.y, r->source.w, r->source.h);
+        window_image(&r->display);
         ui_present_delta = 0, ui_present_held = 0, ui_pinned_phase = -1.0f;
         if (!k)
             pc_cost_end(PC_COST_PRESENT, cost);
@@ -1423,7 +1424,7 @@ static void present_images(void* arg)
     if (pc_jitter)
         pc_jitter(PC_JITTER_PRESENT);
     uint64_t cost = pc_cost_begin();
-    window_image(r->source.x, r->source.y, r->source.w, r->source.h);
+    window_image(&r->display);
     pc_cost_end(PC_COST_PRESENT, cost);
     stat_present(field_counter - 1, 0.0f);
     /* More images per vsync (frame interpolation at its fractions): present_rate, its "match display" and the vsync cap. */
@@ -1435,7 +1436,7 @@ static void present_images(void* arg)
             if (pc_jitter)
                 pc_jitter(PC_JITTER_FRACTION);
             pc_present_phase = &pc_hw_pin_tick && pc_hw_pin_tick ? 0.0f : (float)k / (float)rate;
-            window_image(r->source.x, r->source.y, r->source.w, r->source.h);
+            window_image(&r->display);
             stat_present(field_counter - 1, pc_present_phase);
             ++stats.extras;
         }

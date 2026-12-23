@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "tex_provider.h"
+#include "present_service.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -152,7 +153,7 @@ void pc_tex_resources_room_begin(int serial); /* a new room's triangles (scene c
 struct SDL_Window;
 struct SDL_Window* pc_vk_create_window(const char* title, int width, int height);
 void pc_vk_resize(int width, int height);
-void pc_vk_present(int x, int y, int w, int h);
+void pc_vk_present(const pc_present_display* display);
 
 /* ---- dev_overlay.cpp -> vk_overlay.cpp ---- */
 int pc_vk_overlay_init(void);

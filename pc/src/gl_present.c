@@ -3,6 +3,7 @@
  * into a resizable window. SDL loads libGL/libEGL at run time. */
 #define _POSIX_C_SOURCE 200809L
 #include "hw_calls.h"
+#include "present_service.h"
 #include "platform.h" /* pc_replace_file */
 #include "gl_api.h"
 #include "dev_state.h"
@@ -1032,7 +1033,7 @@ extern void pc_hw_init(void);
 extern GLuint pc_hw_target(void);
 extern int pc_hw_restore_held(void); /* gpu_hw.c: after a restore, until the display shows what the game drew since */
 extern void pc_hw_present_done(void);
-extern void pc_hw_set_display(int x, int y, int w, int h);
+extern void pc_hw_set_display(const pc_present_display* display);
 extern void pc_hw_present_origin(int* x, int* y);
 
 extern SDL_Window* pc_window_create(SDL_PropertiesID props);
@@ -1843,8 +1844,11 @@ static void gpu_timer(int begin)
 }
 
 
-void pc_gl_present(int x, int y, int w, int h)
+void pc_gl_present(const pc_present_display* display)
 {
+    int at[4]; /* (where the display lies in the target) */
+    pc_present_display_place(display, at);
+    int x = at[0], y = at[1], w = at[2], h = at[3];
     static int last[4];
     int area[4];
     pc_view_area(window_w, window_h, pc_gl_inset, area);
@@ -1877,7 +1881,7 @@ void pc_gl_present(int x, int y, int w, int h)
     }
     /* Finish the hardware target first: its flush sets its own viewport. */
     if (pc_hw_active)
-        pc_hw_set_display(x, y, w, h);
+        pc_hw_set_display(display);
     GLuint target = pc_hw_active ? pc_hw_target() : 0;
     if (pc_hw_active && pc_hw_restore_held()) { /* after a restore: no swap, the window keeps the image it presented last */
         pc_hw_present_done();

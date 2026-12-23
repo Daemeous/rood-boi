@@ -58,7 +58,7 @@ static void apply_present_fade(pc_post_frame* f)
     f->meter = f->meter_own && f->grade;
 }
 extern void pc_hw_present_done(void);
-extern void pc_hw_set_display(int x, int y, int w, int h);
+extern void pc_hw_set_display(const pc_present_display* display);
 extern void pc_hw_present_origin(int* x, int* y);
 extern void pc_overlay_init(SDL_Window*, void*);
 extern void pc_settings_env_override(const char* key) __attribute__((weak)); /* project_settings.cpp */
@@ -1190,19 +1190,19 @@ static void present_to_swapchain(void)
 }
 
 
-static void present_frame(int x, int y, int w, int h);
+static void present_frame(const pc_present_display* display);
 /* A save picture's capture (save_picture.h): the present draws into an image of its own size and nothing reaches the window, which keeps
  * the last picture it showed. The window image, its size and the view are swapped for the call; every size-keyed pass follows them. */
 static int offscreen;
 static vk_image capture_image;
-void pc_vk_present(int x, int y, int w, int h)
+void pc_vk_present(const pc_present_display* display)
 {
     /* (lighting quality's sync ran in the header's fill, on the game thread) */
     sync_swapchain(); /* a resize or window mode switch: the frame boundary */
     pc_cost_mark("sync_swapchain");
     const pc_present_header* header = pc_ph();
     if (header->capture_w <= 0 || header->capture_h <= 0) {
-        present_frame(x, y, w, h);
+        present_frame(display);
         return;
     }
     vk_image saved_image = window_image;
@@ -1210,7 +1210,7 @@ void pc_vk_present(int x, int y, int w, int h)
     window_image = capture_image;
     window_w = header->capture_w, window_h = header->capture_h;
     offscreen = 1;
-    present_frame(x, y, w, h);
+    present_frame(display);
     offscreen = 0;
     capture_image = window_image;
     window_image = saved_image;
@@ -1260,8 +1260,11 @@ static void pinned_finish(void)
     pinned_copy(&window_image, &pinned_image);
     pinned_frame = pc_hw_frame_serial(), pinned_valid = 1;
 }
-static void present_frame(int x, int y, int w, int h)
+static void present_frame(const pc_present_display* display)
 {
+    int at[4]; /* (where the display lies in the target) */
+    pc_present_display_place(display, at);
+    int x = at[0], y = at[1], w = at[2], h = at[3];
     const pc_present_header* header = pc_ph();
     int area[4];
     pc_view_area(window_w, window_h, header->gl_inset, area);
@@ -1278,7 +1281,7 @@ static void present_frame(int x, int y, int w, int h)
     }
     pc_cost_mark("window_image");
     if (pc_hw_active)
-        pc_hw_set_display(x, y, w, h);
+        pc_hw_set_display(display);
     pc_cost_mark("hw_set_display");
     unsigned target = pc_hw_active ? pc_hw_target() : 0; /* the in-between image's replay: the game's drawing again */
     pc_cost_mark("hw_target");
