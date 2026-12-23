@@ -868,6 +868,31 @@ static int own_frame = -1; /* the frame (frames.h) the primitive samples (the ca
 /* The frames in use and the buffers' size as the game had them when it made the records being drawn (C_FRAMES, frames.c pc_frames_sync). */
 static pc_frames_state hw_frames = { 0, 320, 240 };
 void pc_hw_frames(const pc_frames_state* state) { hw_frames = *state; }
+/* The drawing area (hw_cmd.h pc_hwc_draw_area): the frame drawn into (-1: none, the area lies in texture space), the area and the draw offset
+ * in its logical units; out: where they lie in the target's units (x, y, w, h; x, y), mapped with the frames as the records were made. The
+ * draws after it are clipped there. */
+void pc_hw_draw_area(int frame, const int* local, const int* offset, int* clip, int* origin)
+{
+    const int at[4] = { offset[0], offset[1], 0, 0 };
+    int o[4];
+    if (frame < 0 || !pc_frames_place_in(&hw_frames, frame, local, clip) || !pc_frames_place_in(&hw_frames, frame, at, o)) {
+        memcpy(clip, local, 4 * sizeof *clip);
+        origin[0] = offset[0], origin[1] = offset[1];
+        return;
+    }
+    origin[0] = o[0], origin[1] = o[1];
+}
+/* Where the frame's logical rectangle (x, y, w, h) lies in the target, in its pixels (out: x, y, w, h; a negative size is empty). Frame -1:
+ * `local` is in the target's units already (a drawing area as pc_hw_draw_area mapped it, a recording's clip). The one mapping from
+ * a frame to the target's pixels: scissors, fills, the MSAA scope and the native surfaces go through it. */
+static void frame_target_rect(int frame, const int* local, int* out)
+{
+    int r[4] = { local[0], local[1], local[2], local[3] };
+    if (frame >= 0 && !pc_frames_place_in(&hw_frames, frame, local, r))
+        r[0] = r[1] = r[2] = r[3] = 0;
+    out[0] = r[0] * pc_hw_scale_x, out[1] = r[1] * pc_hw_scale;
+    out[2] = r[2] > 0 ? r[2] * pc_hw_scale_x : 0, out[3] = r[3] > 0 ? r[3] * pc_hw_scale : 0;
+}
 /* Writes by space (A4): texture space is what meets no frame in use. The target still takes every write (it covers texture space until the
  * frames are packed as its only cells); the census says what that change has to carry: copies stay within texture space, and frames get
  * fills and pictures. RPC vram_stream "spaces". [0] texture space, [1] a frame in use, copies [2] from one into the other. */
@@ -1725,8 +1750,10 @@ int pc_hw_emissive(unsigned* texture)
 
 static void set_scissor(const int* clip)
 {
+    int r[4];
+    frame_target_rect(-1, clip, r);
     gl_Enable(GL_SCISSOR_TEST);
-    gl_Scissor(clip[0] * pc_hw_scale_x, clip[1] * pc_hw_scale, clip[2] > 0 ? clip[2] * pc_hw_scale_x : 0, clip[3] > 0 ? clip[3] * pc_hw_scale : 0);
+    gl_Scissor(r[0], r[1], r[2], r[3]);
 }
 static void set_blend(int mode)
 {
@@ -4240,8 +4267,7 @@ static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, in
     }
 #endif
     gl_BindFramebuffer(GL_FRAMEBUFFER, fbo);
-    gl_Enable(GL_SCISSOR_TEST);
-    gl_Scissor(x * pc_hw_scale_x, y * pc_hw_scale, w * pc_hw_scale_x, h * pc_hw_scale);
+    set_scissor((const int[4]) { x, y, w, h });
     /* Fills store 5-bit colours, clear the G-buffer (unlit) and reset depth. */
     const float fill[4] = { (r >> 3) / 31.0f, (g >> 3) / 31.0f, (b >> 3) / 31.0f, 0 };
     static const float zero[4] = { 0, 0, 0, 0 }, far_depth = 1.0f;
@@ -5065,10 +5091,11 @@ static void gl_depth_blit(GLuint from, GLuint to, const int* r)
     gl_BlitFramebuffer(r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3], GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
-/* The scope's area in scaled pixels. */
+/* The scope's area (x0, y0, x1, y1 in the target's units) in its pixels. */
 static void ms_scaled(const int* r, int* out)
 {
-    out[0] = r[0] * pc_hw_scale_x, out[1] = r[1] * pc_hw_scale, out[2] = r[2] * pc_hw_scale_x, out[3] = r[3] * pc_hw_scale;
+    frame_target_rect(-1, (const int[4]) { r[0], r[1], r[2] - r[0], r[3] - r[1] }, out);
+    out[2] += out[0], out[3] += out[1];
 }
 /* Resolve the scope back into its target (nothing open: nothing to do). */
 static void ms_end(void)
@@ -5195,8 +5222,9 @@ static void record_native(uint32_t list, const int* clip, int ox, int oy, unsign
  * PS1. */
 static void empty_surfaces(const int* clip)
 {
-    int x0 = clip[0] * pc_hw_scale_x, y0 = clip[1] * pc_hw_scale, x1 = (clip[0] + clip[2]) * pc_hw_scale_x,
-        y1 = (clip[1] + clip[3]) * pc_hw_scale;
+    int r[4];
+    frame_target_rect(-1, clip, r);
+    const int x0 = r[0], y0 = r[1], x1 = r[0] + r[2], y1 = r[1] + r[3];
     ms_end(); /* MSAA: the next scope loads the cleared surfaces into its twin */
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
@@ -5305,8 +5333,9 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     if (objects)
         return 1;
     if (drawn > 0) {
-        int x0 = clip[0] * pc_hw_scale_x, y0 = clip[1] * pc_hw_scale, x1 = (clip[0] + clip[2]) * pc_hw_scale_x,
-            y1 = (clip[1] + clip[3]) * pc_hw_scale;
+        int scaled[4];
+        frame_target_rect(-1, clip, scaled);
+        const int x0 = scaled[0], y0 = scaled[1], x1 = scaled[0] + scaled[2], y1 = scaled[1] + scaled[3];
         if (ms) { /* the twins' depth into the surfaces' twin (OpenGL: and sample 0 into the surfaces) */
 #ifdef ROOD_VULKAN
             if (pc_vk_on())

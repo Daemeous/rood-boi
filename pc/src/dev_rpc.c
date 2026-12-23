@@ -5634,7 +5634,7 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, result);
     } else if (!strcmp(method, "gpu_draw")) {
         extern void pc_vram_transfer(int, int, int, int, void*, int) __attribute__((weak));
-        extern void pc_draw_env(int, int, int, int, int, int, int) __attribute__((weak));
+        extern void pc_draw_env(int, const int*, const int*, int) __attribute__((weak));
         extern void pc_draw_packet(void*, int) __attribute__((weak));
         static char hex[2 * 65536 + 2];
         static uint32_t words[1 + 4096];
@@ -5684,7 +5684,8 @@ static void handle_method(int peer, const char* request)
                 words[1 + i] = b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
             }
         }
-        pc_draw_env((int)area[0], (int)area[1], (int)area[2], (int)area[3], (int)area[4], (int)area[5], 0);
+        pc_draw_env(-1, (const int[4]) { (int)area[0], (int)area[1], (int)area[2], (int)area[3] }, (const int[2]) { (int)area[4], (int)area[5] },
+            0); /* (where it lies: the frame that holds it is looked up) */
         if (count) {
             words[0] = (uint32_t)count << 24;
             pc_draw_packet(words, 0);

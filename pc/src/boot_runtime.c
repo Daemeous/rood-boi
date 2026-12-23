@@ -235,7 +235,76 @@ static void shown_rect(int r[4])
         return;
     r[0] = r[1] = 0, r[2] = PC_VIEW_BASE_W, r[3] = PC_VIEW_BASE_H;
 }
-static int draw_x, draw_y, clip_x, clip_y, clip_w = 1024, clip_h = 512, tpage;
+/* The drawing area (hw_cmd.h): the frame drawn into, the area and the draw offset in its logical units, and where the area lies; draw_x,
+ * draw_y: where the offset lies (the walk adds it to every vertex). Set by draw_area_set and draw_area_where alone; area_now names it. */
+static pc_hwc_draw_area draw_area = { -1, { 0, 0, 1024, 512 }, { 0, 0 }, { 0, 0, 1024, 512 } };
+static int draw_x, draw_y, tpage;
+/* An area set by where it lies (draw_area_where) is named by its frame at its first use (area_now): the raw commands set the corners and the
+ * offset one word at a time, and the frame is looked up once for what is drawn. `area_prefer`: the frame it was in before. */
+static int area_unnamed, area_prefer = -1;
+/* The frame in use (frames.h) that holds the whole rectangle (x, y, w, h where it lies), `prefer` first (the frame drawn into: frames in use
+ * can share a place); its place in `place`. -1: none (texture space, an empty area, or one across frames). */
+static int frame_holding(const int r[4], int prefer, int place[4])
+{
+    pc_frames_state state;
+    pc_frames_state_now(&state);
+    int frame = -1;
+    if (prefer >= 0 && state.live & 1u << prefer) {
+        int whole[4] = { 0, 0, 0, 0 };
+        pc_frames_size_in(&state, prefer, &whole[2], &whole[3]);
+        if (pc_frames_place_in(&state, prefer, whole, place) && r[0] >= place[0] && r[1] >= place[1] && r[0] < place[0] + place[2]
+            && r[1] < place[1] + place[3])
+            frame = prefer;
+    }
+    if (frame < 0)
+        frame = pc_frames_at_in(&state, r[0], r[1], place);
+    if (frame < 0 || r[2] <= 0 || r[3] <= 0 || r[0] + r[2] > place[0] + place[2] || r[1] + r[3] > place[1] + place[3])
+        return -1;
+    return frame;
+}
+/* The drawing area set in `frame`'s logical units (a frame the game names). The renderer is told at once (a record when it changed), so it
+ * maps the area with the frames as they are now. */
+static void draw_area_set(int frame, const int local[4], const int offset[2])
+{
+    int at[4] = { offset[0], offset[1], 0, 0 }, origin[4];
+    pc_hwc_draw_area a = { frame, { local[0], local[1], local[2], local[3] }, { offset[0], offset[1] }, { 0, 0, 0, 0 } };
+    if (!pc_frames_place(frame, local, a.clip) || !pc_frames_place(frame, at, origin))
+        a = (pc_hwc_draw_area) { -1, { 0, 0, 0, 0 }, { 0, 0 }, { 0, 0, 0, 0 } }, origin[0] = origin[1] = 0;
+    draw_area = a;
+    draw_x = origin[0], draw_y = origin[1];
+    area_unnamed = 0;
+    pc_hwc_set_draw_area(&draw_area);
+}
+/* The drawing area set by where it lies (the raw GPU commands, the RPC): named by its frame at its first use. */
+static void draw_area_where(const int clip[4], const int offset[2])
+{
+    if (!area_unnamed)
+        area_prefer = draw_area.frame;
+    area_unnamed = 1;
+    draw_area = (pc_hwc_draw_area) { -1, { clip[0], clip[1], clip[2], clip[3] }, { offset[0], offset[1] }, { clip[0], clip[1], clip[2], clip[3] } };
+    draw_x = offset[0], draw_y = offset[1];
+}
+/* The drawing area, named by the frame in use that holds it whole (-1: none) and in that frame's units. */
+static const pc_hwc_draw_area* area_now(void)
+{
+    if (area_unnamed) {
+        int place[4];
+        area_unnamed = 0;
+        draw_area.frame = frame_holding(draw_area.clip, area_prefer, place);
+        if (draw_area.frame >= 0)
+            for (int i = 0; i < 2; i++)
+                draw_area.local[i] = draw_area.clip[i] - place[i], draw_area.offset[i] -= place[i];
+        pc_hwc_set_draw_area(&draw_area);
+    }
+    return &draw_area;
+}
+/* A primitive's pixels (inclusive, where they lie) as far as they are inside the drawing area: vram_note_drawn. */
+static void area_note_drawn(int x0, int y0, int x1, int y1)
+{
+    const int* c = draw_area.clip;
+    vram_note_drawn(x0 > c[0] ? x0 : c[0], y0 > c[1] ? y0 : c[1], x1 < c[0] + c[2] - 1 ? x1 : c[0] + c[2] - 1,
+        y1 < c[1] + c[3] - 1 ? y1 : c[1] + c[3] - 1);
+}
 static unsigned int frames;
 static unsigned texture_window, mask_set, mask_check;
 
@@ -1683,25 +1752,26 @@ void pc_display_env(int x, int y, int w, int h)
     if (frames)
         pc_present();
 }
-void pc_draw_env(int x, int y, int w, int h, int ox, int oy, int tp)
+/* The drawing environment: the drawing area in `frame`'s logical units (frame -1: where it lies, the frame that holds it looked up), the
+ * draw offset in the same units, the texture page. */
+void pc_draw_env(int frame, const int local[4], const int offset[2], int tp)
 {
-    clip_x = x;
-    clip_y = y;
-    clip_w = w;
-    clip_h = h;
-    draw_x = ox;
-    draw_y = oy;
+    if (frame >= 0)
+        draw_area_set(frame, local, offset);
+    else
+        draw_area_where(local, offset);
     tpage = tp;
-    { int v[7] = { x, y, w, h, ox, oy, tp }; stream_record(2, v, 7); }
+    const pc_hwc_draw_area* a = area_now();
+    { int v[8] = { a->frame, a->local[0], a->local[1], a->local[2], a->local[3], a->offset[0], a->offset[1], tp };
+      stream_record(2, v, 8); }
 }
 void pc_draw_area_clear(int r, int g, int b)
 {
-    pc_hwc_vram_fill(clip_x, clip_y, clip_w, clip_h, r, g, b);
+    pc_hwc_vram_fill(draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3], r, g, b);
 }
 void pc_draw_area_background(pc_view_background background)
 {
-    const int area[4] = { clip_x, clip_y, clip_w, clip_h };
-    pc_hwc_frame_background(background, area);
+    pc_hwc_frame_background(background, area_now());
 }
 /* The command word of the sprite or polygon the hardware path is being
  * handed (gpu_hw.c: which game string a glyph belongs to, ui_text.c). Host
@@ -1911,24 +1981,24 @@ static void commands(uint32_t* p, unsigned n)
             i += line_command(p + i, n - i);
             continue;
         }
+        /* The drawing area's corners and the draw offset, where they lie (the frame that holds them is named at their first use: area_now). */
         if (code == 0xe3) {
-            int right = clip_x + clip_w, bottom = clip_y + clip_h;
-            clip_x = p[i] & 1023;
-            clip_y = (p[i] >> 10) & 511;
-            clip_w = right - clip_x;
-            clip_h = bottom - clip_y;
+            const int* c = draw_area.clip;
+            const int x = p[i] & 1023, y = (p[i] >> 10) & 511, r[4] = { x, y, c[0] + c[2] - x, c[1] + c[3] - y };
+            draw_area_where(r, (const int[2]) { draw_x, draw_y });
             ++i;
             continue;
         }
         if (code == 0xe4) {
-            clip_w = (p[i] & 1023) + 1 - clip_x;
-            clip_h = ((p[i] >> 10) & 511) + 1 - clip_y;
+            const int* c = draw_area.clip;
+            const int r[4] = { c[0], c[1], (p[i] & 1023) + 1 - c[0], ((p[i] >> 10) & 511) + 1 - c[1] };
+            draw_area_where(r, (const int[2]) { draw_x, draw_y });
             ++i;
             continue;
         }
         if (code == 0xe5) {
-            draw_x = (int32_t)(p[i] << 21) >> 21;
-            draw_y = (int32_t)(p[i] << 10) >> 21;
+            const int clip[4] = { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] };
+            draw_area_where(clip, (const int[2]) { (int32_t)(p[i] << 21) >> 21, (int32_t)(p[i] << 10) >> 21 });
             ++i;
             continue;
         }
@@ -1958,21 +2028,17 @@ static void commands(uint32_t* p, unsigned n)
                 uv += (unsigned)pc_button_roles_texels(pc_vram_button_cells(), tpage, uv >> 16, (int)(uv & 255), (int)((uv >> 8) & 255),
                     (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1);
             if (tex && pc_hw_sample_texture) {
-                int clip[4] = { clip_x, clip_y, clip_w, clip_h };
                 pc_hwc_texture_sample(tpage, uv >> 16, texture_window, uv & 255, (uv >> 8) & 255,
-                    (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1, clip);
+                    (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1, area_now());
             }
-            vram_note_drawn(x > clip_x ? x : clip_x, y > clip_y ? y : clip_y,
-                (x + (int)w < clip_x + clip_w ? x + (int)w : clip_x + clip_w) - 1,
-                (y + (int)h < clip_y + clip_h ? y + (int)h : clip_y + clip_h) - 1);
+            area_note_drawn(x, y, x + (int)w - 1, y + (int)h - 1);
             {
-                int clip[4] = { clip_x, clip_y, clip_w, clip_h };
                 pc_hwc_set_2d(1); /* sprites and tiles are screen-space */
                 int texels[4] = { (int)(uv & 255), (int)((uv >> 8) & 255), (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1 };
-                pc_hwc_set_bounds(x, y, x + (int)w, y + (int)h, code, tpage, uv >> 16, tex ? texels : NULL, clip, pc_hwc_next_2d_order());
+                pc_hwc_set_bounds(x, y, x + (int)w, y + (int)h, code, tpage, uv >> 16, tex ? texels : NULL, area_now(), pc_hwc_next_2d_order());
                 pc_gpu_command = GUEST(p + i);
                 pc_hwc_rect(x, y, (int)w, (int)h, uv & 255, (uv >> 8) & 255, p[i] & 0xffffff, code,
-                    tpage, uv >> 16, texture_window, clip, mask_set, mask_check);
+                    tpage, uv >> 16, texture_window, area_now(), mask_set, mask_check);
                 pc_gpu_command = NULL;
             }
             i += words;
@@ -2174,8 +2240,7 @@ void pc_draw_packet(void* data, int chain)
     } else if (chain)
         ot_layers_begin(data);
     if (chain == 1 && pc_hw_ot_native_area && render_is_marker && ot_has_native()) {
-        int clip[4] = { clip_x, clip_y, clip_w, clip_h };
-        pc_hwc_ot_native_area(clip);
+        pc_hwc_ot_native_area(area_now());
     }
     if (chain == 1 && frame.placement && pc_frame_table_photo_patches)
         pc_frame_table_photo_patches(ot_scene);
@@ -2354,10 +2419,11 @@ static void draw_packet(void* data, int chain)
         if (hidden_here)
             pc_hw_suppress = 1;
         if (render_is_marker && pc_hw_native_marker && render_is_marker(p)) {
-            int clip[4] = { clip_x, clip_y, clip_w, clip_h };
-            { int v[8] = { (int)p[2], draw_x, draw_y, clip[0], clip[1], clip[2], clip[3], (int)texture_window | (int)mask_set << 24 };
-              stream_record(3, v, 8); }
-            pc_hwc_native_marker(p[2], draw_x, draw_y, clip, texture_window, (int)mask_set);
+            { const pc_hwc_draw_area* a = area_now();
+              int v[9] = { (int)p[2], a->frame, a->offset[0], a->offset[1], a->local[0], a->local[1], a->local[2], a->local[3],
+                  (int)texture_window | (int)mask_set << 24 };
+              stream_record(3, v, 9); }
+            pc_hwc_native_marker(p[2], area_now(), texture_window, (int)mask_set);
         }
         {
             int run, run_count;
@@ -2372,10 +2438,10 @@ static void draw_packet(void* data, int chain)
         uint32_t list;
         int first, count;
         if (render_translucent_marker && pc_hw_native_translucent && render_translucent_marker(p, &list, &first, &count)) {
-            int clip[4] = { clip_x, clip_y, clip_w, clip_h };
-            { int v[9] = { (int)list, first, count, draw_x, draw_y, clip[0], clip[1], clip[2], clip[3] };
-              stream_record(4, v, 9); }
-            pc_hwc_native_translucent(list, first, count, draw_x, draw_y, clip, texture_window, (int)mask_set);
+            { const pc_hwc_draw_area* a = area_now();
+              int v[10] = { (int)list, first, count, a->frame, a->offset[0], a->offset[1], a->local[0], a->local[1], a->local[2], a->local[3] };
+              stream_record(4, v, 10); }
+            pc_hwc_native_translucent(list, first, count, area_now(), texture_window, (int)mask_set);
         }
         pc_gpu_immediate = !chain;
         drawing_tag = chain ? p : NULL; /* (the frame's copy: what follows it is the frame's next entry) */
@@ -2653,7 +2719,7 @@ void pc_battle_frame_complete(void)
         fprintf(
             stderr, "[boot] original battle loop completed %u frames\n", battle_frames);
     if (stop_at_battle_frame && battle_frames >= stop_at_battle_frame) {
-        display_source = (pc_view_source) { clip_x, clip_y, clip_w, clip_h };
+        display_source = (pc_view_source) { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] };
         shot_drawn = 1; /* (the picture: the frame just drawn) */
         present_checkpoint();
     if (pc_replace_file(pc_out_path("loading.ppm"), pc_out_path("battle-checkpoint.ppm"))) {
@@ -2670,7 +2736,7 @@ void pc_battle_frame_complete(void)
     /* Allow the original caption fade to complete over normal battle frames. */
     if (++opening_frames < 60)
         return;
-    display_source = (pc_view_source) { clip_x, clip_y, clip_w, clip_h };
+    display_source = (pc_view_source) { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] };
     shot_drawn = 1;
     present_checkpoint();
     if (pc_replace_file(pc_out_path("loading.ppm"), pc_out_path("opening-checkpoint.ppm"))) {
@@ -2685,7 +2751,7 @@ void pc_battle_frame_complete(void)
 void pc_photo_effect_draw_state(photo_effect_draw_state* state)
 {
     *state = (photo_effect_draw_state){
-        { clip_x, clip_y, clip_w, clip_h }, { draw_x, draw_y },
+        { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] }, { draw_x, draw_y },
         (unsigned)tpage, texture_window, mask_set, mask_check
     };
 }

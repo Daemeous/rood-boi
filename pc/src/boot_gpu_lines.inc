@@ -8,11 +8,7 @@ static void line_segment(uint32_t a, uint32_t b, unsigned ca, unsigned cb, int s
     int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
     if (ax >= 1024 || ay >= 512)
         return;
-    vram_note_drawn((x0 < x1 ? x0 : x1) + draw_x > clip_x ? (x0 < x1 ? x0 : x1) + draw_x : clip_x,
-        (y0 < y1 ? y0 : y1) + draw_y > clip_y ? (y0 < y1 ? y0 : y1) + draw_y : clip_y,
-        (x0 > x1 ? x0 : x1) + draw_x < clip_x + clip_w - 1 ? (x0 > x1 ? x0 : x1) + draw_x : clip_x + clip_w - 1,
-        (y0 > y1 ? y0 : y1) + draw_y < clip_y + clip_h - 1 ? (y0 > y1 ? y0 : y1) + draw_y : clip_y + clip_h - 1);
-    int clip[4] = { clip_x, clip_y, clip_w, clip_h };
+    area_note_drawn((x0 < x1 ? x0 : x1) + draw_x, (y0 < y1 ? y0 : y1) + draw_y, (x0 > x1 ? x0 : x1) + draw_x, (y0 > y1 ? y0 : y1) + draw_y);
     pc_hwc_set_2d(1); /* (a line that reaches the renderer is 2D: what 3D draws is native) */
     {
         const int ends[2][2] = { { x0, y0 }, { x1, y1 } };
@@ -23,8 +19,8 @@ static void line_segment(uint32_t a, uint32_t b, unsigned ca, unsigned cb, int s
      * polygon or rectangle that wide does (pc_hw_set_bounds decides; a line is never extended, only covered). */
     pc_hwc_set_bounds((x0 < x1 ? x0 : x1) + draw_x, (y0 < y1 ? y0 : y1) + draw_y, (x0 > x1 ? x0 : x1) + draw_x + 1,
         (y0 > y1 ? y0 : y1) + draw_y + 1, 0x40u | (semi ? 2u : 0u), tpage,
-        0, NULL, clip, order);
-    pc_hwc_line(x0 + draw_x, y0 + draw_y, x1 + draw_x, y1 + draw_y, ca, cb, semi, tpage, clip,
+        0, NULL, area_now(), order);
+    pc_hwc_line(x0 + draw_x, y0 + draw_y, x1 + draw_x, y1 + draw_y, ca, cb, semi, tpage, area_now(),
         mask_set, &pc_frame_screen_effect && pc_frame_screen_effect ? &pc_frame_screen_effect[0][0] : NULL);
 }
 static unsigned line_command(uint32_t* p, unsigned n)

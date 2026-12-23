@@ -53,6 +53,7 @@ extern void pc_hw_set_suppress(int);
 extern void pc_hw_set_call(unsigned, float, int);
 #include "view.h"
 extern __thread int pc_present_inside;
+extern void pc_hw_draw_area(int frame, const int* local, const int* offset, int* clip, int* origin);
 extern void pc_hw_native_marker(unsigned, int, int, const int*, unsigned, int) __attribute__((weak));
 extern void pc_hw_native_translucent(unsigned, int, int, int, int, const int*, unsigned, int) __attribute__((weak));
 extern void pc_hw_ot_native_area(const int*) __attribute__((weak));
@@ -89,7 +90,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_PHOTO_EFFECT = C_FRAME_UI + 1, C_PHOTO_EFFECT_END };
-enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY, C_PALETTE_SET, C_FRAMES };
+enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY, C_PALETTE_SET, C_FRAMES, C_DRAW_AREA };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -128,7 +129,7 @@ static void hwc_post(void);
 static const unsigned long long batchable = BATCHABLE(C_SET_2D) | BATCHABLE(C_SET_NARROWED) | BATCHABLE(C_SET_PRECISE)
     | BATCHABLE(C_SET_DEPTH) | BATCHABLE(C_SET_PACKET) | BATCHABLE(C_SET_FLIPPED_UV) | BATCHABLE(C_SET_BOUNDS)
     | BATCHABLE(C_SET_ATTR) | BATCHABLE(C_LINE) | BATCHABLE(C_TRIANGLE) | BATCHABLE(C_MARK) | BATCHABLE(C_SET_VIEW)
-    | BATCHABLE(C_SET_SUPPRESS) | BATCHABLE(C_STREAM) | BATCHABLE(C_FRAMES);
+    | BATCHABLE(C_SET_SUPPRESS) | BATCHABLE(C_STREAM) | BATCHABLE(C_FRAMES) | BATCHABLE(C_DRAW_AREA);
 int pc_hwc_reads_game;
 /* The records are the game thread's: one made on the renderer thread while the game thread runs on (inside an apply or a present) would be
  * written into the batch the game thread is filling, both moving the count (a torn batch: the renderer then reads a record from the wrong
@@ -297,6 +298,34 @@ static unsigned char* record(int type, int size)
     return record_raw(type, size);
 }
 
+/* The drawing area the records after it are drawn in (hw_cmd.h pc_hwc_set_draw_area): a record when it changed, before the draw that needs
+ * it. The record is the frame, local area and offset; the key also holds where the game placed the area (`clip`), so the same frame and
+ * local area placed elsewhere (the frames changed: a buffer of another width moves buffer 1) is sent again, and the renderer maps it with
+ * the frames as the game had them when it placed it (the C_FRAMES record goes first). The game sets the area (boot_runtime.c) and every
+ * draw names the one it is drawn in, so a restored state's area reaches the renderer at its first draw. What was sent is hw_cmd.c's: a
+ * reloaded engine sends it again. */
+static struct {
+    int frame, local[4], offset[2];
+} area_sent = { -2, { 0, 0, 0, 0 }, { 0, 0 } };
+static int area_sent_clip[4];
+static void area_sync(const pc_hwc_draw_area* area)
+{
+    if (area->frame == area_sent.frame && !memcmp(area->local, area_sent.local, sizeof area_sent.local)
+        && !memcmp(area->offset, area_sent.offset, sizeof area_sent.offset) && !memcmp(area->clip, area_sent_clip, sizeof area_sent_clip))
+        return;
+    area_sent.frame = area->frame;
+    memcpy(area_sent.local, area->local, sizeof area_sent.local);
+    memcpy(area_sent.offset, area->offset, sizeof area_sent.offset);
+    memcpy(area_sent_clip, area->clip, sizeof area_sent_clip);
+    memcpy(record(C_DRAW_AREA, sizeof area_sent), &area_sent, sizeof area_sent);
+}
+void pc_hwc_set_draw_area(const pc_hwc_draw_area* area)
+{
+    area_sync(area);
+    if (inline_now())
+        pc_hwc_flush();
+}
+
 /* The game submits 2D in painter order. Keep the sequence across frames
  * because the display may still hold glyphs from a preceding frame. */
 uint64_t pc_hwc_next_2d_order(void)
@@ -443,16 +472,16 @@ typedef struct {
     uint64_t order;
     int x0, y0, x1, y1;
     unsigned code, tpage, clut;
-    int has_uv, uv[4], clip[4];
+    int has_uv, uv[4];
 } bounds_record;
 
-void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const int* clip4, uint64_t order)
+void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const pc_hwc_draw_area* area, uint64_t order)
 {
+    area_sync(area);
     bounds_record b = { .order = order, .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1,
         .code = code, .tpage = tpage, .clut = clut, .has_uv = uv4 != NULL };
     if (uv4)
         memcpy(b.uv, uv4, sizeof b.uv);
-    memcpy(b.clip, clip4, sizeof b.clip);
     memcpy(record(C_SET_BOUNDS, sizeof b), &b, sizeof b);
     if (inline_now())
         pc_hwc_flush();
@@ -492,45 +521,44 @@ void pc_hwc_vsync_boundary(void)
     if (inline_now())
         pc_hwc_flush();
 }
-void pc_hwc_frame_background(pc_view_background background, const int area[4])
+void pc_hwc_frame_background(pc_view_background background, const pc_hwc_draw_area* area)
 {
-    int v[5] = { background, area[0], area[1], area[2], area[3] };
-    memcpy(record(C_FRAME_BACKGROUND, sizeof v), v, sizeof v);
+    area_sync(area);
+    int v = background;
+    memcpy(record(C_FRAME_BACKGROUND, sizeof v), &v, sizeof v);
     if (inline_now())
         pc_hwc_flush();
 }
-void pc_hwc_native_marker(unsigned list, int draw_x, int draw_y, const int* clip4, unsigned window, int mask_set)
+void pc_hwc_native_marker(unsigned list, const pc_hwc_draw_area* area, unsigned window, int mask_set)
 {
-    pc_hwr_marker(list, clip4); /* (the coverage and stale marks the renderer's draw will make, assumed) */
+    pc_hwr_marker(list, area->clip); /* (the coverage and stale marks the renderer's draw will make, assumed) */
+    area_sync(area);
     struct {
-        unsigned list;
-        int x, y, clip[4];
-        unsigned window;
+        unsigned list, window;
         int mask;
-    } m = { list, draw_x, draw_y, { 0, 0, 0, 0 }, window, mask_set };
-    memcpy(m.clip, clip4, sizeof m.clip);
+    } m = { list, window, mask_set };
     memcpy(record(C_NATIVE_MARKER, sizeof m), &m, sizeof m);
     if (inline_now())
         pc_hwc_flush();
 }
-void pc_hwc_native_translucent(unsigned list, int first, int count, int draw_x, int draw_y, const int* clip4, unsigned window,
-    int mask_set)
+void pc_hwc_native_translucent(unsigned list, int first, int count, const pc_hwc_draw_area* area, unsigned window, int mask_set)
 {
     pc_hwr_translucent(list);
+    area_sync(area);
     struct {
         unsigned list;
-        int first, count, x, y, clip[4];
+        int first, count;
         unsigned window;
         int mask;
-    } m = { list, first, count, draw_x, draw_y, { 0, 0, 0, 0 }, window, mask_set };
-    memcpy(m.clip, clip4, sizeof m.clip);
+    } m = { list, first, count, window, mask_set };
     memcpy(record(C_NATIVE_TRANSLUCENT, sizeof m), &m, sizeof m);
     if (inline_now())
         pc_hwc_flush();
 }
-void pc_hwc_ot_native_area(const int* clip4)
+void pc_hwc_ot_native_area(const pc_hwc_draw_area* area)
 {
-    memcpy(record(C_OT_NATIVE_AREA, 4 * sizeof(int)), clip4, 4 * sizeof(int));
+    area_sync(area);
+    record(C_OT_NATIVE_AREA, 0);
     if (inline_now())
         pc_hwc_flush();
 }
@@ -538,7 +566,7 @@ void pc_hwc_ot_native_area(const int* clip4)
 typedef struct {
     int x, y, w, h, u, v;
     unsigned color, code, tpage, clut, window;
-    int clip[4], mask_set, mask_check;
+    int mask_set, mask_check;
     const void* command;
     int immediate;
     int marked, area[4]; /* the producer marked `area` stale (the renderer marks its own set when it applies the record) */
@@ -547,8 +575,9 @@ typedef struct {
     float advance;
 } rect_record;
 void pc_hwc_rect(int x, int y, int w, int h, int u, int v, unsigned color, unsigned code, unsigned tpage, unsigned clut,
-    unsigned window, const int* clip4, int mask_set, int mask_check)
+    unsigned window, const pc_hwc_draw_area* area, int mask_set, int mask_check)
 {
+    area_sync(area);
     if (code & 4 && &pc_vram_census_sample)
         pc_vram_census_sample(tpage, clut, u, v, u + w - 1, v + h - 1);
     rect_record r = { .x = x, .y = y, .w = w, .h = h, .u = u, .v = v, .color = color,
@@ -558,7 +587,7 @@ void pc_hwc_rect(int x, int y, int w, int h, int u, int v, unsigned color, unsig
         pc_hw_tri_decision d;
         const int uv[6] = { u, v, u + w, v, u, v + h };
         const int bounds[4] = { x, y, x + w, y + h };
-        pc_hw_triangle_decide(uv, code, tpage, clip4, pc_hwc_mirror.is_2d, pc_hwc_mirror.poly_effect, 1, pc_hw_suppress, bounds, &d);
+        pc_hw_triangle_decide(uv, code, tpage, area->clip, pc_hwc_mirror.is_2d, pc_hwc_mirror.poly_effect, 1, pc_hw_suppress, bounds, &d);
         r.marked = d.mark;
         memcpy(r.area, d.area, sizeof r.area);
     }
@@ -567,7 +596,6 @@ void pc_hwc_rect(int x, int y, int w, int h, int u, int v, unsigned color, unsig
         if (pc_ui_text_piece_call(pc_gpu_command, &call))
             r.string = call.string, r.advance = call.advance, r.align = call.align;
     }
-    memcpy(r.clip, clip4, sizeof r.clip);
     memcpy(record(C_RECT, sizeof r), &r, sizeof r);
     if (inline_now())
         pc_hwc_flush();
@@ -577,22 +605,22 @@ typedef struct {
     unsigned ca, cb;
     int semi;
     unsigned tpage;
-    int clip[4], mask_set, marked, area[4];
+    int mask_set, marked, area[4];
     short delta[4];
 } line_record;
-void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int semi, unsigned tpage, const int* clip4,
+void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int semi, unsigned tpage, const pc_hwc_draw_area* area,
     int mask_set, const short* delta)
 {
+    area_sync(area);
     line_record r = { .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1, .ca = ca, .cb = cb,
         .semi = semi, .tpage = tpage, .mask_set = mask_set };
     if (delta)
         memcpy(r.delta, delta, sizeof r.delta);
     if (pc_hw_active && !pc_hw_suppress) { /* (pc_hw_line draws it: its bounds are the target's alone) */
         const int bounds[4] = { x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, (x0 > x1 ? x0 : x1) + 1, (y0 > y1 ? y0 : y1) + 1 };
-        pc_hw_drawn_area(clip4, bounds, r.area);
+        pc_hw_drawn_area(area->clip, bounds, r.area);
         r.marked = 1;
     }
-    memcpy(r.clip, clip4, sizeof r.clip);
     memcpy(record(C_LINE, sizeof r), &r, sizeof r);
     if (inline_now())
         pc_hwc_flush();
@@ -601,16 +629,11 @@ void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int s
 typedef struct {
     int xy[6], uv[6], rgb[9];
     unsigned code, tpage, clut, window;
-    int clip[4], mask_set, mask_check;
+    int mask_set, mask_check;
     pc_hw_tri_decision decision;
 } triangle_record;
-void pc_hwc_triangle(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
-    const int* clip, int mask_set, int mask_check)
-{
-    pc_hwc_triangle_effect(xy, uv, rgb, code, tpage, clut, window, clip, mask_set, mask_check, NULL);
-}
 void pc_hwc_triangle_effect(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
-    const int* clip, int mask_set, int mask_check, const short delta[6])
+    const pc_hwc_draw_area* area, int mask_set, int mask_check, const short delta[6])
 {
     triangle_record t;
     if (code & 4 && &pc_vram_census_sample) {
@@ -626,13 +649,13 @@ void pc_hwc_triangle_effect(const int* xy, const int* uv, const int* rgb, unsign
             x0 = xy[2 * i] < x0 ? xy[2 * i] : x0, x1 = xy[2 * i] > x1 ? xy[2 * i] : x1,
             y0 = xy[2 * i + 1] < y0 ? xy[2 * i + 1] : y0, y1 = xy[2 * i + 1] > y1 ? xy[2 * i + 1] : y1;
         const int bounds[4] = { x0, y0, x1 + 1, y1 + 1 };
-        pc_hw_triangle_decide(uv, code, tpage, clip, pc_hwc_mirror.is_2d, pc_hwc_mirror.poly_effect, 1, pc_hw_suppress, bounds, &t.decision);
+        pc_hw_triangle_decide(uv, code, tpage, area->clip, pc_hwc_mirror.is_2d, pc_hwc_mirror.poly_effect, 1, pc_hw_suppress, bounds, &t.decision);
     }
     if (t.decision.action != PC_HW_TRI_IGNORE) {
         memcpy(t.xy, xy, sizeof t.xy), memcpy(t.uv, uv, sizeof t.uv), memcpy(t.rgb, rgb, sizeof t.rgb);
         t.code = code, t.tpage = tpage, t.clut = clut, t.window = window;
-        memcpy(t.clip, clip, sizeof t.clip);
         t.mask_set = mask_set, t.mask_check = mask_check;
+        area_sync(area);
         if (delta && (delta[0] || delta[1] || delta[2] || delta[3] || delta[4] || delta[5]))
             memcpy(record(C_SCREEN_EFFECT, 6 * sizeof(short)), delta, 6 * sizeof(short));
         memcpy(record(C_TRIANGLE, sizeof t), &t, sizeof t);
@@ -657,10 +680,10 @@ typedef struct {
 } text_piece_record;
 static int text_emitting; /* the producer's knowledge: a piece's triangles are being drawn */
 int pc_hwc_text_quad(const float* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
-    const int* clip, int mask_set, int mask_check)
+    const pc_hwc_draw_area* area, int mask_set, int mask_check)
 {
     text_piece_record q;
-    if (!pc_hw_text_quad_decide(text_emitting, xy, uv, code, tpage, clut, clip, &q.info))
+    if (!pc_hw_text_quad_decide(text_emitting, xy, uv, code, tpage, clut, area->clip, &q.info))
         return 0;
     pc_ui_text_piece_call(pc_gpu_command, &q.info);
     q.rgb = (unsigned)(rgb[0] | rgb[1] << 8 | rgb[2] << 16), q.code = code, q.window = window;
@@ -705,15 +728,13 @@ void pc_hwc_stream_words(const uint32_t* p, unsigned n)
 typedef struct {
     unsigned tpage, clut, window;
     int u0, v0, u1, v1;
-    int has_clip, clip[4];
 } texture_sample_record;
-void pc_hwc_texture_sample(unsigned tpage, unsigned clut, unsigned window, int u0, int v0, int u1, int v1, const int* clip4)
+void pc_hwc_texture_sample(unsigned tpage, unsigned clut, unsigned window, int u0, int v0, int u1, int v1, const pc_hwc_draw_area* area)
 {
+    area_sync(area);
     /* A record, not a round trip: the renderer takes the sampled rows of a drawn area as own copies (pc_hw_sample_texture), on the GPU, and
      * nothing reaches the game's memory. */
-    texture_sample_record q = { tpage, clut, window, u0, v0, u1, v1, clip4 != NULL, { 0, 0, 0, 0 } };
-    if (clip4)
-        memcpy(q.clip, clip4, sizeof q.clip);
+    texture_sample_record q = { tpage, clut, window, u0, v0, u1, v1 };
     memcpy(record(C_TEXTURE_SAMPLE, sizeof q), &q, sizeof q);
     if (inline_now())
         pc_hwc_flush();
@@ -732,6 +753,7 @@ void pc_hwc_resync_texmem(const uint16_t* image)
     if (pc_frame_restored)
         pc_frame_restored(); /* (a save state put back: the classic UI's records of the frame before are another time's) */
     pc_frames_sync(); /* (the restored frames in use, before the renderer makes the target from the texture memory) */
+    area_sent.frame = -2; /* (and the restored drawing area, at the next draw) */
     pc_rq rq = { .kind = PC_RQ_RESYNC, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t) };
     pc_renderer_rq(&rq);
 }
@@ -973,6 +995,9 @@ void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set
 
 /* Apply the records in order. The pending count is cleared first: the hooks called here begin with PC_HWC_SYNC and must find
  * nothing to apply. */
+/* The renderer's side of the drawing area (C_DRAW_AREA): where it lies and where its draw offset is, in the target's units, as the renderer
+ * mapped them (gpu_hw.c pc_hw_draw_area); the draws applied after it are drawn there. */
+static int draw_clip[4] = { 0, 0, 1024, 512 }, draw_origin[2];
 static void apply_batch(batch* b)
 {
     int end = b->pending, at = 0;
@@ -1031,7 +1056,7 @@ static void apply_batch(batch* b)
         case C_SET_BOUNDS: {
             bounds_record b;
             memcpy(&b, r, sizeof b);
-            pc_hw_set_bounds(b.x0, b.y0, b.x1, b.y1, b.code, b.tpage, b.clut, b.has_uv ? b.uv : NULL, b.clip, b.order);
+            pc_hw_set_bounds(b.x0, b.y0, b.x1, b.y1, b.code, b.tpage, b.clut, b.has_uv ? b.uv : NULL, draw_clip, b.order);
             at += 1 + (int)sizeof b;
             break;
         }
@@ -1078,7 +1103,7 @@ static void apply_batch(batch* b)
         case C_TEXTURE_SAMPLE: {
             texture_sample_record q;
             memcpy(&q, r, sizeof q);
-            pc_hw_sample_texture(q.tpage, q.clut, q.window, q.u0, q.v0, q.u1, q.v1, q.has_clip ? q.clip : NULL);
+            pc_hw_sample_texture(q.tpage, q.clut, q.window, q.u0, q.v0, q.u1, q.v1, draw_clip);
             at += 1 + (int)sizeof q;
             break;
         }
@@ -1160,38 +1185,33 @@ static void apply_batch(batch* b)
         }
         case C_NATIVE_MARKER: {
             struct {
-                unsigned list;
-                int x, y, clip[4];
-                unsigned window;
+                unsigned list, window;
                 int mask;
             } m;
             memcpy(&m, r, sizeof m);
             if (pc_hw_native_marker)
-                pc_hw_native_marker(m.list, m.x, m.y, m.clip, m.window, m.mask);
+                pc_hw_native_marker(m.list, draw_origin[0], draw_origin[1], draw_clip, m.window, m.mask);
             at += 1 + (int)sizeof m;
             break;
         }
         case C_NATIVE_TRANSLUCENT: {
             struct {
                 unsigned list;
-                int first, count, x, y, clip[4];
+                int first, count;
                 unsigned window;
                 int mask;
             } m;
             memcpy(&m, r, sizeof m);
             if (pc_hw_native_translucent)
-                pc_hw_native_translucent(m.list, m.first, m.count, m.x, m.y, m.clip, m.window, m.mask);
+                pc_hw_native_translucent(m.list, m.first, m.count, draw_origin[0], draw_origin[1], draw_clip, m.window, m.mask);
             at += 1 + (int)sizeof m;
             break;
         }
-        case C_OT_NATIVE_AREA: {
-            int clip[4];
-            memcpy(clip, r, sizeof clip);
+        case C_OT_NATIVE_AREA:
             if (pc_hw_ot_native_area)
-                pc_hw_ot_native_area(clip);
-            at += 1 + (int)sizeof clip;
+                pc_hw_ot_native_area(draw_clip);
+            at += 1;
             break;
-        }
         case C_RECT: {
             rect_record q;
             memcpy(&q, r, sizeof q);
@@ -1202,7 +1222,7 @@ static void apply_batch(batch* b)
             pc_hw_set_call(q.string, q.advance, q.align);
             if (q.marked)
                 pc_hw_mark_drawn(q.area);
-            pc_hw_rect(q.x, q.y, q.w, q.h, q.u, q.v, q.color, q.code, q.tpage, q.clut, q.window, q.clip, q.mask_set, q.mask_check);
+            pc_hw_rect(q.x, q.y, q.w, q.h, q.u, q.v, q.color, q.code, q.tpage, q.clut, q.window, draw_clip, q.mask_set, q.mask_check);
             pc_hw_set_call(0, -1.0f, 0);
             pc_gpu_immediate = was_immediate;
             pc_gpu_command = was;
@@ -1215,14 +1235,14 @@ static void apply_batch(batch* b)
             if (q.marked)
                 pc_hw_mark_drawn(q.area);
             pc_hw_screen_line_delta(q.delta);
-            pc_hw_line(q.x0, q.y0, q.x1, q.y1, q.ca, q.cb, q.semi, q.tpage, q.clip, q.mask_set);
+            pc_hw_line(q.x0, q.y0, q.x1, q.y1, q.ca, q.cb, q.semi, q.tpage, draw_clip, q.mask_set);
             at += 1 + (int)sizeof q;
             break;
         }
         case C_TRIANGLE: {
             triangle_record t;
             memcpy(&t, r, sizeof t);
-            pc_hw_triangle_apply(t.xy, t.uv, t.rgb, t.code, t.tpage, t.clut, t.window, t.clip, t.mask_set, t.mask_check,
+            pc_hw_triangle_apply(t.xy, t.uv, t.rgb, t.code, t.tpage, t.clut, t.window, draw_clip, t.mask_set, t.mask_check,
                 &t.decision);
             at += 1 + (int)sizeof t;
             break;
@@ -1290,10 +1310,19 @@ static void apply_batch(batch* b)
             break;
         }
         case C_FRAME_BACKGROUND: {
-            int v[5];
-            memcpy(v, r, sizeof v);
-            pc_hw_frame_background((pc_view_background)v[0], v + 1);
+            int v;
+            memcpy(&v, r, sizeof v);
+            pc_hw_frame_background((pc_view_background)v, draw_clip);
             at += 1 + (int)sizeof v;
+            break;
+        }
+        case C_DRAW_AREA: {
+            struct {
+                int frame, local[4], offset[2];
+            } a;
+            memcpy(&a, r, sizeof a);
+            pc_hw_draw_area(a.frame, a.local, a.offset, draw_clip, draw_origin);
+            at += 1 + (int)sizeof a;
             break;
         }
         case C_VRAM_FILL: {

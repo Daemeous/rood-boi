@@ -11,7 +11,7 @@
  * buffer is what it reads.
  *
  * The records so far: the primitive state setters (pc_hw_set_2d, _narrowed, _precise, _depth, _packet, _flipped_uv,
- * _bounds) the draw calls without an answer (_rect, _line) and the walk's native-list marks (pc_hw_anchor_packet, _native_marker, _native_translucent, _ot_native_area). */
+ * _bounds, _draw_area) the draw calls without an answer (_rect, _line) and the walk's native-list marks (pc_hw_anchor_packet, _native_marker, _native_translucent, _ot_native_area). */
 #ifndef ROOD_HW_CMD_H
 #define ROOD_HW_CMD_H
 #include "renderer_rq.h"
@@ -38,6 +38,16 @@ extern struct pc_hwc_mirror_t {
     int view_n, suppress; /* view narrowing last sent to the renderer */
     int settings[5];          /* the draw settings the renderer last got (pc_hwc_sync_settings: perspective, texture filter, subpixel, interpolate, menu studio) */
 } pc_hwc_mirror;
+/* The drawing area (A4 frame space): the frame drawn into (frames.h), the area and the draw offset in the frame's own logical units, and
+ * where the area lies (`clip`: x, y, w, h, as pc_frames_place had it when the area was set; the producer's decisions read it). Frame -1:
+ * no frame (an area the raw GPU commands set in texture space), `local` and `offset` are then where it lies. The stream carries the frame
+ * and its local area and offset (a record when they change); the renderer maps them through its own frames state (gpu_hw.c
+ * pc_hw_draw_area), so no record of a draw carries a place. */
+typedef struct {
+    int frame, local[4], offset[2];
+    int clip[4];
+} pc_hwc_draw_area;
+void pc_hwc_set_draw_area(const pc_hwc_draw_area* area);
 /* A triangle's treatment, decided on the producer side (gpu_hw.c pc_hw_triangle_decide): ignore it (the renderer is off), drop
  * the pending depth and precise positions (left out, or suppressed), or draw it with this classification. */
 enum { PC_HW_TRI_IGNORE, PC_HW_TRI_RESET, PC_HW_TRI_DRAW };
@@ -54,9 +64,6 @@ void pc_hw_triangle_decide(const int* uv, unsigned code, unsigned tpage, const i
     int suppress, const int* bounds, pc_hw_tri_decision* out);
 void pc_hw_triangle_apply(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut,
     unsigned window, const int* clip, int mask_set, int mask_check, const pc_hw_tri_decision* decision);
-/* A triangle: decided now, queued for the renderer. */
-void pc_hwc_triangle(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
-    const int* clip, int mask_set, int mask_check);
 
 extern int pc_hwc_pending; /* bytes recorded and not yet applied */
 /* Set when a record was made that is not known to be self-contained where it is applied (hw_cmd.c `batchable`). */
@@ -93,8 +100,9 @@ void pc_hwc_frame_menu_model(int on);
 void pc_hwc_set_2d(int is_2d);
 void pc_hwc_set_narrowed(void);
 void pc_hwc_set_precise(const float* xy6);
+/* A triangle: decided now, queued for the renderer. */
 void pc_hwc_triangle_effect(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
-    const int* clip, int mask_set, int mask_check, const short delta[6]);
+    const pc_hwc_draw_area* area, int mask_set, int mask_check, const short delta[6]);
 void pc_hwc_skip_present(void);
 void pc_hwc_set_depth(const int* depth3);
 void pc_hwc_set_packet(const void* packet);
@@ -104,22 +112,21 @@ void pc_hwc_set_flipped_uv(const int* xy6, const int* uv6);
 /* The packet about to be drawn, with its attributes by value (gpu_attr.h; resolved when its table was adopted): the renderer's
  * set_attr, and the producer's own copy for the decisions that need them. */
 void pc_hwc_set_attr(const pc_hw_attr* attr, int screen_x, int screen_w);
-void pc_hwc_native_marker(unsigned list, int draw_x, int draw_y, const int* clip4, unsigned window, int mask_set);
-void pc_hwc_native_translucent(unsigned list, int first, int count, int draw_x, int draw_y, const int* clip4, unsigned window,
-    int mask_set);
-void pc_hwc_ot_native_area(const int* clip4);
+void pc_hwc_native_marker(unsigned list, const pc_hwc_draw_area* area, unsigned window, int mask_set);
+void pc_hwc_native_translucent(unsigned list, int first, int count, const pc_hwc_draw_area* area, unsigned window, int mask_set);
+void pc_hwc_ot_native_area(const pc_hwc_draw_area* area);
 /* The draw calls that return nothing: a sprite or tile rectangle (the packet it came from, pc_gpu_command, travels with it) and
  * a line. */
 void pc_hwc_rect(int x, int y, int w, int h, int u, int v, unsigned color, unsigned code, unsigned tpage, unsigned clut,
-    unsigned window, const int* clip4, int mask_set, int mask_check);
-void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int semi, unsigned tpage, const int* clip4,
+    unsigned window, const pc_hwc_draw_area* area, int mask_set, int mask_check);
+void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int semi, unsigned tpage, const pc_hwc_draw_area* area,
     int mask_set, const short* delta);
 /* pc_hwc_mark is the dirty mark of a rectangle written by anything else than a draw (LoadImage, a copy, a fill). */
 void pc_hwc_mark(int x0, int y0, int x1, int y1);
 void pc_hwc_begin_ot(void);
 void pc_hwc_end_ot(void);
 void pc_hwc_vsync_boundary(void); /* the game's vsync boundary: no linear-light blend session spans it (gpu_hw.c pc_hw_vsync_boundary) */
-void pc_hwc_frame_background(pc_view_background background, const int area[4]);
+void pc_hwc_frame_background(pc_view_background background, const pc_hwc_draw_area* area);
 /* The VRAM hooks (T1 R1b): what the game's VRAM commands tell the renderer. The two read-backs are fences: they apply every
  * record, then run on the renderer and return when the rectangle's pixels are in the game's VRAM array (the game continues with
  * them): a frame read (pc_frames_capture) and sample_texture (a sprite or polygon about to sample what only the GPU target holds). */
@@ -142,11 +149,11 @@ void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h); /* 
  * GPU is idle; pc_hwc_resync rebuilds the renderer's state from the game's VRAM after a restore. */
 void pc_hwc_drain(void);
 void pc_hwc_resync(void);
-void pc_hwc_texture_sample(unsigned tpage, unsigned clut, unsigned window, int u0, int v0, int u1, int v1, const int* clip4);
+void pc_hwc_texture_sample(unsigned tpage, unsigned clut, unsigned window, int u0, int v0, int u1, int v1, const pc_hwc_draw_area* area);
 /* A scaled glyph cell (ui_text layout): 1 when the layout takes it. The producer decides; the piece and its end are records. The
  * caller draws the quad's triangles, then calls pc_hwc_text_piece_done when it got 1. */
 int pc_hwc_text_quad(const float* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
-    const int* clip, int mask_set, int mask_check);
+    const pc_hwc_draw_area* area, int mask_set, int mask_check);
 void pc_hwc_text_piece_done(void);
 /* The emissive matcher's inputs from the game side (T1 R4d). emissive.cpp is the renderer's: it matches the textures the walk's
  * meshes use, against the renderer's VRAM copy, once per frame. What it needs from the game arrives as records, in order with
@@ -157,7 +164,7 @@ void pc_hwc_emissive_mesh_gone(uint32_t mesh);
 void pc_hwc_emissive_room_mesh(uint32_t mesh, unsigned offset, unsigned tris, unsigned quads);
 void pc_hwc_frame_room(void);
 /* uv4 may be NULL (an untextured rectangle). */
-void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const int* clip4, uint64_t order);
+void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const pc_hwc_draw_area* area, uint64_t order);
 
 #ifdef __cplusplus
 }

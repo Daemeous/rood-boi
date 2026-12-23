@@ -310,6 +310,17 @@ default fight lane, and the fade, map, picture, reload and cutscene suites of A3
    `frame_target_rect(frame, local, out)` (scaled pixels), used by `ms_*`, `fill_target`, `mark_stale`, scissors; `vk_hw.c` takes
    scaled rectangles as now. The mapping is the identity of today's place, so the picture is the same. Extra gate: `golden_frames`
    digests, `snapshot_equivalence`.
+   Done (2026-12-23): the game's drawing area is `(frame, local area, local offset)` (`boot_runtime.c` `draw_area`, hw_cmd.h
+   `pc_hwc_draw_area`). `vs_main_setDrawArea` and the studio name their frame; the raw GP0 E3-E5 words and the RPC's `gpu_draw` give
+   where the area lies, and the first draw in it names the frame in use that holds it whole (`area_now`; the one drawn into before
+   first, as frames in use can share a place), -1 when none does (texture space, or across frames). Naming it at each word instead
+   cost the walk about 5% on the status screen. The stream carries it as its own record (`C_DRAW_AREA`, sent
+   when the frame, local area or offset changed, and again after a restore or an engine reload); no draw record carries a clip or a
+   draw offset any more. The renderer maps it with its frames state (`pc_hw_draw_area`) and its scissors, fills, MSAA scope and native
+   surfaces scale through `frame_target_rect`. Left for later steps: `gpu_hw.c` past the hook and `vk_hw.c` still take target-unit
+   rectangles (frame -1 to `frame_target_rect`), and the producer still adds the offset where it lies (`draw_x`, step 3); the display,
+   the checkpoints' `display_source` and the photo draw state still read where the area lies (steps 4-5). `mark_stale` is in target
+   units, not pixels, so it does not go through `frame_target_rect`.
 3. **Frame-local vertices.** The producer stops adding the draw offset; the renderer adds the frame's target origin when a batch is
    drawn (`draw_batch`, lines, fills). Bounds, `pc_hwc_set_bounds`, the widescreen 2D classification and the UI motion's `draw_x` move
    to local coordinates. Extra gate: widescreen (16:9) `build_compare` run of the same routes, `menu_open_slide_smoke`,

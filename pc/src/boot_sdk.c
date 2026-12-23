@@ -275,7 +275,7 @@ void vs_gte_set_near_depth_cue(int near, int projection)
     CTC2(0x1400000, 28);
 }
 
-extern void pc_draw_env(int, int, int, int, int, int, int);
+extern void pc_draw_env(int frame, const int local[4], const int offset[2], int tpage);
 extern void pc_display_env(int, int, int, int);
 extern void pc_draw_packet(void*, int);
 /* A diagnostic clear fills the hardware target so an uncovered pixel stays
@@ -289,7 +289,7 @@ void vs_main_setDrawArea(int frame, const RECT* clip, int tpage, int bg, int r, 
     frame_local(frame, clip, local);
     pc_draw_frame(frame, local); /* (what a checkpoint's picture takes) */
     const int x = at[0], y = at[1], width = at[2], height = at[3];
-    pc_draw_env(x, y, width, height, x, y, tpage);
+    pc_draw_env(frame, local, local, tpage); /* (the draw offset: the area's corner) */
     if (pc_undrawn_debug < 0)
         pc_undrawn_debug = getenv("ROOD_UNDRAWN_DEBUG") && *getenv("ROOD_UNDRAWN_DEBUG") == '1';
     if (bg)

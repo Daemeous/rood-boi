@@ -1,4 +1,4 @@
-/* The GPU's polygon packets (GP0 0x20-0x3F): decoded into vertices and handed to the renderer (pc_hwc_triangle). Nothing is drawn
+/* The GPU's polygon packets (GP0 0x20-0x3F): decoded into vertices and handed to the renderer (pc_hwc_triangle_effect). Nothing is drawn
  * here: the renderer owns every pixel (T5-6 retired the CPU rasterizer). A degenerate or over-wide triangle is dropped as the GPU does. */
 typedef struct {
     int x, y, u, v, color[3];
@@ -38,18 +38,16 @@ static void triangle(
     /* The GPU rejects primitives whose coordinate span exceeds its limits. */
     if (maxx - minx >= 1024 || maxy - miny >= 512)
         return;
-    vram_note_drawn(minx > clip_x ? minx : clip_x, miny > clip_y ? miny : clip_y,
-        (maxx < clip_x + clip_w - 1 ? maxx : clip_x + clip_w - 1), (maxy < clip_y + clip_h - 1 ? maxy : clip_y + clip_h - 1));
+    area_note_drawn(minx, miny, maxx, maxy);
     int xy[6] = { a.x, a.y, b.x, b.y, c.x, c.y }, uv[6] = { a.u, a.v, b.u, b.v, c.u, c.v };
     int rgb[9] = { a.color[0], a.color[1], a.color[2], b.color[0], b.color[1], b.color[2],
         c.color[0], c.color[1], c.color[2] };
-    int clip[4] = { clip_x, clip_y, clip_w, clip_h };
     int depth[3] = { a.z, b.z, c.z };
     float precise[6] = { a.fx, a.fy, b.fx, b.fy, c.fx, c.fy };
     pc_hwc_set_depth(depth);
     pc_hwc_set_precise(precise);
     short delta[6] = { a.delta[0], a.delta[1], b.delta[0], b.delta[1], c.delta[0], c.delta[1] };
-    pc_hwc_triangle_effect(xy, uv, rgb, code, tpage, clut, texture_window, clip, mask_set, mask_check, delta);
+    pc_hwc_triangle_effect(xy, uv, rgb, code, tpage, clut, texture_window, area_now(), mask_set, mask_check, delta);
 }
 extern const short (*pc_frame_screen_effect)[2] __attribute__((weak));
 static unsigned polygon_command(const uint32_t* p, unsigned available)
@@ -116,8 +114,7 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
             u0 = vertex[i].u < u0 ? vertex[i].u : u0, u1 = vertex[i].u > u1 ? vertex[i].u : u1;
             v0 = vertex[i].v < v0 ? vertex[i].v : v0, v1 = vertex[i].v > v1 ? vertex[i].v : v1;
         }
-        int clip[4] = { clip_x, clip_y, clip_w, clip_h };
-        pc_hwc_texture_sample(tpage, clut, texture_window, u0, v0, u1, v1, clip);
+        pc_hwc_texture_sample(tpage, clut, texture_window, u0, v0, u1, v1, area_now());
     }
     /* ui_text: a battle number popup's digit at the UI text scale (ui_text.c; scale 1: unchanged). */
     if (textured && count == 4 && drawing_tag && drawing_tag + 1 == p && pc_ui_text_popup_place) {
@@ -152,7 +149,7 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
     }
     {
         /* Widescreen: 2D standing for the whole screen draws over the full view. */
-        int x0 = vertex[0].x, y0 = vertex[0].y, x1 = x0, y1 = y0, clip[4] = { clip_x, clip_y, clip_w, clip_h };
+        int x0 = vertex[0].x, y0 = vertex[0].y, x1 = x0, y1 = y0;
         int texels[4] = { vertex[0].u, vertex[0].v, vertex[0].u, vertex[0].v };
         for (int i = 1; i < count; ++i) {
             x0 = vertex[i].x < x0 ? vertex[i].x : x0, x1 = vertex[i].x > x1 ? vertex[i].x : x1;
@@ -162,7 +159,7 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
             texels[2] = vertex[i].u > texels[2] ? vertex[i].u : texels[2];
             texels[3] = vertex[i].v > texels[3] ? vertex[i].v : texels[3];
         }
-        pc_hwc_set_bounds(x0, y0, x1, y1, code, tpage, clut, textured ? texels : NULL, clip, pc_hwc_next_2d_order());
+        pc_hwc_set_bounds(x0, y0, x1, y1, code, tpage, clut, textured ? texels : NULL, area_now(), pc_hwc_next_2d_order());
     }
     pc_hwc_set_packet(GUEST(p));
     /* ui_text_layout line: a scaled glyph cell (a zooming talk bubble's
@@ -179,9 +176,8 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
             fxy[i * 2] += draw_x, fxy[i * 2 + 1] += draw_y;
             fuv[i * 2] = vertex[i].u, fuv[i * 2 + 1] = vertex[i].v;
         }
-        int clip[4] = { clip_x, clip_y, clip_w, clip_h };
         pc_gpu_command = GUEST(p);
-        text_piece = pc_hwc_text_quad(fxy, fuv, vertex[0].color, code, tpage, clut, texture_window, clip, mask_set,
+        text_piece = pc_hwc_text_quad(fxy, fuv, vertex[0].color, code, tpage, clut, texture_window, area_now(), mask_set,
             mask_check);
         pc_gpu_command = NULL;
     }

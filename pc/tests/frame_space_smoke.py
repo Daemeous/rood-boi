@@ -9,6 +9,7 @@ At the opening checkpoint, where only the game's two buffers are in use (RPC gpu
 1. Census: 300 vsyncs of the opening's own play copy only within texture space (none touches a frame in use).
 2. After many uploads all over texture space, a quad drawn in the buffer and copied out of it: the buffer keeps the quad and
    the copy has it; an image uploaded outside every frame's place and copied into the buffer shows there.
+   The drawing area follows its frame: buffer 1's area set again after the buffers were made wider is clipped at its new place.
 3. Widescreen: a copy out of the buffer makes a screen copy (a sprite sampling it at its place is a cover), and a copy in
    texture space over it ends it.
 4. On Vulkan and OpenGL: a narrow image (a CLUT's width) uploaded over part of a stale cell (a quad drawn outside every frame),
@@ -130,6 +131,23 @@ def static_cases(work):
         image, scale = target(game, work)
         check(area_is(image, scale, 64, 16, 32, 32, (0, 248, 0)),
               "an image uploaded to texture space and copied into the buffer shows there")
+
+        # (and) The drawing area follows its frame's place: buffer 1 lies right of buffer 0, as wide as the buffers were made. Buffer 1's
+        # area (local 0, 0, 256, 224) drawn, the buffers made 128 wider, the same local area set again (RPC gpu_draw: the frame holding
+        # it looked up): the renderer clips at buffer 1's new place, not where the same frame and area lay before.
+        width = game.value("vs_main_frames[0].w")
+        wider = width + 128
+        try:
+            packet(game, quad(0, 0, 256, 224, RED), area=(width, 0, 256, 224))
+            game.store("vs_main_frames[0].w", wider)
+            game.store("vs_main_frames[1].w", wider)
+            packet(game, quad(0, 0, 256, 224, (0, 0, 255)), area=(wider, 0, 256, 224))
+            image, scale = target(game, work)
+            check(area_is(image, scale, wider, 16, 256, 200, (0, 0, 255)),
+                  f"buffer 1's area set again after the buffers were made wider ({width} -> {wider}) is drawn at its new place")
+        finally:
+            game.store("vs_main_frames[0].w", width)
+            game.store("vs_main_frames[1].w", width)
 
         # 3. A screen copy ended by a copy in texture space (widescreen: a screen copy's sprite is a cover).
         game.call("graphics", widescreen=True)
