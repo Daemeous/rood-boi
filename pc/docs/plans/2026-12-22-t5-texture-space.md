@@ -217,3 +217,27 @@ sub-slice, effects and menus the largest); 8 two days; 10 a day.
   pictures. `movie_smoke`, `movie_resume_smoke`, `stream_smoke`, `skip_intro_smoke`, golden frames pass.
 - Waiting on A3 (frame reads as render targets): targets sized to the view, frames and draw areas by handle, the own_from_colour
   write-back, screenshots off the display rectangle. Each of these moves what the game's frame reads find at a position.
+
+## A3, first part: frames by id (2026-12-22)
+
+- A frame is what the game draws into and samples, by id (`pc/src/frames.h`, `game/common/frames.zig`): the two buffers
+  (`PC_FRAME_0`, `PC_FRAME_1`, as `vs_main_frameBuf` counts them), the screen effect's copy of the display (`PC_FRAME_EFFECT`) and the
+  title's copyright line (`PC_FRAME_TITLE_COPYRIGHT`, which the title puts and reads back as it fades its menu). Coordinates are the
+  frame's logical units at the size it was made with (the buffers: as `vs_main_setFrames` made them).
+- Where a frame lies is one function, `pc_frames_place` (`frames.c`); every other entry point goes through it. A renderer that gives each
+  frame a target of its own (A4) changes that function, and the game code does not change.
+- Each site that sampled a frame through a texture page at `buffer * 320 + column` now asks for `pc_frames_page(frame, column, row, abr)`:
+  MENU5's afterimage and paling, MENU4's slide fade and background, MENU9's and MAINMENU's row ends and MAINMENU's `original` fade,
+  the title's save-screen exit, the events' screen wipe (`vs_render_drawFramebufferEffect`), the trail page
+  (`vs_effects_mapTrailFramebufferTexture`), the GIM fade and cross-fade, and SCREFF2's blur (its two draw areas too).
+- Reads: `pc_frame_read` is gone. The text box's composite (`render_text_immediate`, with `opacity_2d 0`) captures its frame by id
+  (`pc_frames_capture`) and draws the box back at `pc_frames_xy`. The title's copyright read is of its own frame. MENU5's backup of
+  672,256 was a read of the main menu's background texture, which MAINMENU renders there, and is a texture read now (`pc_vram_read`).
+- Not frame reads: `_drawScreenTransition` (flat fades and a subtractive tile, nothing sampled).
+- Proof: `build_compare --menus ... --present` against main, 0 of 2,987 presented frames differ on title, map, mainmenu, status,
+  opening_quote and six story scenes (the wipes, the screen effect with its warp, the GIM images). `menu_fade_smoke`,
+  `menu_list_end_fade_smoke`, `title_fade_smoke`, `title_panel_fade_smoke`, `transition_fade_smoke`, `text_fade_smoke`,
+  `screen_fade_smoke`, `map_present_smoke`, `gim_text_smoke`, `picture_state_smoke`, `snapshot_equivalence` and golden frames pass;
+  `menu_end_fade_smoke` and `fade_present_smoke_1` fail the same on main.
+- Next (A3, second part): the renderer keys a frame sample by frame, not by the stale cells under a page (`pc_hw_sample_texture`), so that
+  a frame of its own size (A4) is sampled at its own resolution.

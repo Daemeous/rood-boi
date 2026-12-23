@@ -1418,12 +1418,8 @@ static void _renderBackground(int brightness)
     int first = 0;
     u_long* prim;
 
-    int uCoord = 0;
+    int shown = vs_main_frameBuf == 0 ? PC_FRAME_1 : PC_FRAME_0; /* the other buffer: the frame shown */
     u_long* before = _backgroundSlot();
-
-    if (vs_main_frameBuf == 0) {
-        uCoord = 320;
-    }
 
     {
         int dim, open;
@@ -1453,16 +1449,13 @@ static void _renderBackground(int brightness)
     _anchorPicture(first);
 
     if (!opaque) {
-        int new_var = 288;
         brightness = (256 | 128) - brightness;
 
         /* (no texel word: the packet's was whatever the buffer held; these sprites copy the frame buffer, whose CLUT is unused) */
         vs_battle_spriteItem(before, brightness, 0, vs_getWH(256, 240),
-            (((u_int)uCoord >> 6) | new_var
-                | vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOff)), 0);
+            VS_MODE_E1 | pc_frames_page(shown, 0, 0, semiTransparencyFull), 0);
         vs_battle_spriteItem(before, brightness, 256, vs_getWH(64, 240),
-            (((uCoord + 256) >> 6) | new_var
-                | vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOff)), 0);
+            VS_MODE_E1 | pc_frames_page(shown, 256, 0, semiTransparencyFull), 0);
     }
 }
 
@@ -1609,7 +1602,7 @@ static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
     static char animState = 0;
 
     int wh;
-    u_int sp14;
+    int shown;
     int gradientState;
     int backgroundWidth;
     int scroll;
@@ -1622,11 +1615,7 @@ static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
     u_long* before;
 
     char* ptr = &menuItem->text[0];
-    sp14 = 0;
-
-    if (vs_main_frameBuf == 0) {
-        sp14 = 320;
-    }
+    shown = vs_main_frameBuf == 0 ? PC_FRAME_1 : PC_FRAME_0; /* the other buffer: the frame shown */
 
     xy = *(int*)&menuItem->x;
     before = vs_scratch_menu()->overlayOrderingTable + 8;
@@ -1745,8 +1734,7 @@ static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
             temp_v1_2 = (xy - var_s3);
             temp_a0 = xy >> 0x10;
             vs_battle_spriteItem(before, scroll == 0 ? 120 - i * 8 : i * 8 + 32, xy, wh,
-                ((sp14 + var_s3) >> 6)
-                    | vs_getTpage(0, 0, semiTransparencySubtract, semiTransparencyFull, ditheringOff),
+                VS_MODE_E1 | pc_frames_page(shown, var_s3, 0, semiTransparencyFull),
                 (temp_v1_2 & 0xFF) | (temp_a0 << 8));
             xy += vs_getXY(0, 1);
         }

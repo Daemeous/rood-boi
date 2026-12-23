@@ -126,7 +126,7 @@ void pc_hwc_vsync_boundary(void); /* the game's vsync boundary: no linear-light 
 void pc_hwc_frame_background(pc_view_background background, const int area[4]);
 /* The VRAM hooks (T1 R1b): what the game's VRAM commands tell the renderer. The two read-backs are fences: they apply every
  * record, then run on the renderer and return when the rectangle's pixels are in the game's VRAM array (the game continues with
- * them): a frame read (pc_frame_read, a capture) and sample_texture (a sprite or polygon about to sample what only the GPU target holds). */
+ * them): a frame read (pc_frames_capture) and sample_texture (a sprite or polygon about to sample what only the GPU target holds). */
 /* The VRAM events (T1 R4e): fill, upload (LoadImage) and copy carry the rectangle they leave in the texture memory, so the renderer applies
  * them without reading the game's memory. Call them where pc_hw_fill, pc_hw_upload and pc_hw_copy were called. */
 void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b); /* (the diagnostic fill of the target alone: it carries no pixels, the texture memory is left as it is) */

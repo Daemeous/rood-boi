@@ -4,6 +4,7 @@
 #include <libgpu.h>
 #ifdef ROOD_PC
 #include "pc/src/upload_mode.h"
+#include "pc/src/frames.h" /* frames by id: what the game draws into and samples */
 #endif
 
 /* Upload packed texture or palette words, or clear a rectangular drawing surface. `name` says what the upload is (the image table, T5:
@@ -15,9 +16,8 @@ extern void pc_picture_upload(const RECT* rect, const void* pixels, const char* 
 extern void pc_surface_upload(const RECT* rect, const void* pixels, pc_upload_role role, pc_image_kind kind, const char* name);
 #endif
 extern void pc_surface_clear(const RECT* rect, unsigned char red, unsigned char green, unsigned char blue);
-/* Read packed texture words or capture the drawn frame. */
+/* Read packed texture words (a frame's pixels: pc_frames_capture, frames.h). */
 extern int pc_vram_read(RECT* rect, u_long* p);
-extern int pc_frame_read(RECT* rect, u_long* p);
 
 enum vs_texMode { clut4Bit = 0, clut8Bit = 1, direct16Bit = 2 };
 

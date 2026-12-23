@@ -1,6 +1,7 @@
-//! Sets the frame page on record 1 and draws the four records of a quad at their
+//! Sets the shown frame's page on record 1 and draws the four records of a quad at their
 //! left edge (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
 const psx = @import("common").psx;
+const frames = @import("common").frames;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
@@ -27,9 +28,9 @@ pub fn vs_effects_mapTrailFramebufferTexture(arg0: ?*v.func_800CF988_t, arg1: c_
     }
 
     left &= ~@as(c_int, 0x3F);
-    const page: c_int = @divTrunc(left, 64);
-    const frame_page: c_int = if ((v.g.vs_main_frameBuf().* & 1) != 0) page else page +% 5;
-    a.vertices[1].textureWord = psx.conv(i16, frame_page | arg3 | 0x100);
+    // the frame shown (the other buffer), from the strip's column on
+    const shown = frames.buffer(1 - (v.g.vs_main_frameBuf().* & 1));
+    a.vertices[1].textureWord = psx.conv(i16, frames.page(shown, left, 0, 0) | arg3);
     const offset: c_int = arg1 -% left;
 
     c.vs_effects_clampTrailTexturePoint(offset, arg2, @as(*align(1) c_int, @ptrCast(&a.vertices[0].x)).*, &a.vertices[0].uv);

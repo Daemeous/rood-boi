@@ -82,7 +82,7 @@ void _renderScrollableMenuItem(vs_battle_menuItem_t* menuItem)
     static char _navigationAnimState = 0;
 
     int w;
-    int frameBuf;
+    int frame;
     int animState;
     int bgWidth;
     int isScrollable;
@@ -99,11 +99,7 @@ void _renderScrollableMenuItem(vs_battle_menuItem_t* menuItem)
     int s5;
 
     menuText = menuItem->text;
-    frameBuf = 0;
-
-    if (vs_main_frameBuf == 0) {
-        frameBuf = 320;
-    }
+    frame = vs_main_frameBuf == 0 ? PC_FRAME_1 : PC_FRAME_0; /* the other buffer: the frame shown */
 
     xy = *(int*)&menuItem->x;
     before = vs_scratch_menu()->overlayOrderingTable + 8;
@@ -209,8 +205,7 @@ void _renderScrollableMenuItem(vs_battle_menuItem_t* menuItem)
         temp_a0 = xy >> 0x10;
 
         vs_battle_spriteItem(before, brightness, xy, w,
-            ((u_int)(frameBuf + var_s0) >> 6)
-                | vs_getTpage(0, 0, semiTransparencySubtract, semiTransparencyFull, ditheringOff),
+            VS_MODE_E1 | pc_frames_page(frame, var_s0 & ~63, 0, semiTransparencyFull),
             temp_v1_2 | (temp_a0 << 8));
         xy += 1 << 16;
     }

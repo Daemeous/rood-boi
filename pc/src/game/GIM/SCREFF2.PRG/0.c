@@ -5,6 +5,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
 #include "pc/src/game/spriteItem.h"
 #include <libgte.h>
+#include "gpu.h"
 
 void vs_setScreenBlurDepth(int arg0)
 {
@@ -34,7 +35,7 @@ void vs_effects_drawScreenBlur(void)
     for (y = 192; y >= 0; y -= 32) {
         for (var_s2 = 0x100; var_s2 >= 0; var_s2 -= 64) {
             for (x = 0x40; x >= 0; x -= 0x20) {
-                int s5 = (((var_s2 + 0x2C0) & 0x3FF) >> 6) | 0x170;
+                int s5 = pc_frames_page(PC_FRAME_EFFECT, var_s2, 0, semiTransparencyQuarterFront);
 
                 if (x == 0x40) {
                     vs_battle_spriteItem(temp_s4, 0x160, (var_s2 + 2) | ((y + 30) << 16),
@@ -70,8 +71,7 @@ void vs_effects_drawScreenBlur(void)
                     break;
                 }
 
-                temp_v0 = (((x & 0x1C0) + 0x2C0) & 0x3FF) >> 6;
-                temp_v0 |= var_s0 == 0 ? 0x170 : 0x110;
+                temp_v0 = pc_frames_page(PC_FRAME_EFFECT, x & 0x1C0, 0, var_s0 == 0 ? semiTransparencyQuarterFront : semiTransparencyHalf);
 
                 vs_battle_spriteItem(
                     temp_s4, brightness, xy, wh, temp_v0 | 0xE1000200, (x & 0x20) | (y << 8));
@@ -84,12 +84,16 @@ void vs_effects_drawScreenBlur(void)
     var_s0 = vs_effects_screenEffectOverlay->blurDepth - 3;
     vs_battle_maskItem(temp_s4 + var_s0, 1);
     vs_battle_tileFlatItem(temp_s4 + var_s0, 0, 0, 0, 0x140 | (0xE0 << 16));
-    vs_battle_areaItem(temp_s4 + var_s0, 704, 256, 320, 224, 1, 704, 256);
-
-    x = vs_main_frameBuf == 0 ? 0x140 : 0;
-
-    vs_battle_maskItem(temp_s4, 0);
-    vs_battle_areaItem(temp_s4, x, 0, 320, 224, 1, x, 0);
+    {
+        /* the effect's frame (the display drawn into it, then sampled above), then the frame shown again */
+        int w, h, at = pc_frames_xy(PC_FRAME_EFFECT, 0, 0);
+        pc_frames_size(PC_FRAME_EFFECT, &w, &h);
+        vs_battle_areaItem(temp_s4 + var_s0, at & 0xFFFF, at >> 16, w, h, 1, at & 0xFFFF, at >> 16);
+        at = pc_frames_xy(vs_main_frameBuf == 0 ? PC_FRAME_1 : PC_FRAME_0, 0, 0);
+        pc_frames_size(vs_main_frameBuf == 0 ? PC_FRAME_1 : PC_FRAME_0, &w, &h);
+        vs_battle_maskItem(temp_s4, 0);
+        vs_battle_areaItem(temp_s4, at & 0xFFFF, at >> 16, w, h, 1, at & 0xFFFF, at >> 16);
+    }
 }
 
 void vs_effects_setScreenLensDistortion(short arg0, short arg1)

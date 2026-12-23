@@ -2485,9 +2485,9 @@ static void _saveScreenExitScreen(void)
     pc_draw_area_background(PC_VIEW_BACKGROUND_SIDE_MATTE);
 #endif
     _drawSprt(vs_getXY(256, 0), 0, vs_getWH(64, 224),
-        getTPage(direct16Bit, semiTransparencySubtract, (1 - _frameBuf) * 320 + 256, 0));
+        pc_frames_page(_frameBuf ? PC_FRAME_0 : PC_FRAME_1, 256, 0, semiTransparencySubtract));
     _drawSprt(0, 0, vs_getWH(256, 224),
-        getTPage(direct16Bit, semiTransparencySubtract, (1 - _frameBuf) * 320, 0));
+        pc_frames_page(_frameBuf ? PC_FRAME_0 : PC_FRAME_1, 0, 0, semiTransparencySubtract));
     {
         int first = vs_now_begin();
         vs_now_tile(PC_ITEM_INHERIT, 1, vs_getRGB0(primTileSemiTrans, 8, 8, 8), 0, vs_getWH(320, 224));
@@ -2818,8 +2818,7 @@ static void* _initMenu(int menuItem)
     offset += 160 * 64 / sizeof(u_short);
     setRECT(&rect, 688, 320, 160, 64);
     pc_vram_read(&rect, offset);
-    setRECT(&rect, 678, 376, 180, 24);
-    pc_frame_read(&rect, offset + 160 * 64 * 3 / sizeof(u_short));
+    pc_frames_capture(PC_FRAME_TITLE_COPYRIGHT, 0, 0, 180, 24, offset + 160 * 64 * 3 / sizeof(u_short));
     return p;
 }
 
@@ -2934,11 +2933,13 @@ static void _prepareMenuCopyright(u_short* arg0, int textBlendFactor)
 
 static void _uploadMenuCopyright(u_short* data)
 {
-    RECT rect = { 678, 376, 180, 24 };
     u_short* dst = data + 0xF000 + 180 * 24;
 #ifdef ROOD_PC
+    int at = pc_frames_xy(PC_FRAME_TITLE_COPYRIGHT, 0, 0);
+    RECT rect = { at & 0xFFFF, at >> 16, 180, 24 };
     pc_surface_upload(&rect, dst, PC_UPLOAD_SCREEN_IMAGE, PC_IMAGE_PICTURE, "title.copyright");
 #else
+    RECT rect = { 678, 376, 180, 24 };
     pc_texture_upload(&rect, dst, "title.copyright");
 #endif
 }

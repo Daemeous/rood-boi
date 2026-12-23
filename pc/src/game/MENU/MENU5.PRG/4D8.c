@@ -312,7 +312,7 @@ int vs_menu5_exec(u_char* state)
         (&menuBgBackRects[1])->h = 240;
 
         pc_vram_read(&menuBgBackRects[0], menuBgBackup);
-        pc_frame_read(&menuBgBackRects[1], menuBgBackup + 128);
+        pc_vram_read(&menuBgBackRects[1], menuBgBackup + 128); /* (the main menu's background texture: MAINMENU renders it there) */
         _loadMapBackground(1);
 
         *state = 4;
@@ -1936,7 +1936,7 @@ static void _darkenBackground(void)
 {
     /* The packets were linked with a draw mode in between; the chain drew the second sprite in the page the last one
      * named, the first in the one before it, and left the first mode (semi-transparency 3) set after them. */
-    vs_menu_sprite(0x7FE, PC_ITEM_MODE(getTPage(2, 0, vs_main_frameBuf != 0 ? 320 : 0, 0)), 1, 1, 0, 0, 0, 192, 240, 0, 0, 0);
+    vs_menu_sprite(0x7FE, PC_ITEM_MODE(pc_frames_page(vs_main_frameBuf != 0 ? PC_FRAME_1 : PC_FRAME_0, 0, 0, 0)), 1, 1, 0, 0, 0, 192, 240, 0, 0, 0);
     {
         pc_item* first = pc_frame_item(pc_frame_count() - 1);
         if (first) {
@@ -1944,7 +1944,7 @@ static void _darkenBackground(void)
             first->after = (unsigned short)(PC_ITEM_MODE(getTPage(0, 3, 0, 0)) & 0x3fff);
         }
     }
-    vs_menu_sprite(0x7FE, PC_ITEM_MODE(getTPage(2, 0, vs_main_frameBuf != 0 ? 512 : 192, 0)), 1, 1, 0, 192, 0, 128, 240, 0, 0, 0);
+    vs_menu_sprite(0x7FE, PC_ITEM_MODE(pc_frames_page(vs_main_frameBuf != 0 ? PC_FRAME_1 : PC_FRAME_0, 192, 0, 0)), 1, 1, 0, 192, 0, 128, 240, 0, 0, 0);
 }
 
 static int _getCurrentRoomIndex(vs_battle_scene* scene)
@@ -2017,7 +2017,7 @@ static void _applyPalingScreenEffect(void)
         }
 
         /* (each sprite draws in the page the mode inserted after it names) */
-        vs_menu_sprite(8, PC_ITEM_MODE(getTPage(2, 0, vs_main_frameBuf != 0 ? 320 : 0, 0)), 1, 0, 0x808080, x, y, 192, 1, 0, y,
+        vs_menu_sprite(8, PC_ITEM_MODE(pc_frames_page(vs_main_frameBuf != 0 ? PC_FRAME_1 : PC_FRAME_0, 0, 0, 0)), 1, 0, 0x808080, x, y, 192, 1, 0, y,
             getClut(0, 0));
 
         x = vs_core_mathSineQ12((_menuFramesCounter + y) << 6);
@@ -2035,7 +2035,7 @@ static void _applyPalingScreenEffect(void)
             x = 192 - offset;
         }
 
-        vs_menu_sprite(8, PC_ITEM_MODE(getTPage(2, 0, vs_main_frameBuf != 0 ? 512 : 192, 0)), 1, 0, 0x808080, x, y, 128, 1, 0, y,
+        vs_menu_sprite(8, PC_ITEM_MODE(pc_frames_page(vs_main_frameBuf != 0 ? PC_FRAME_1 : PC_FRAME_0, 192, 0, 0)), 1, 0, 0x808080, x, y, 128, 1, 0, y,
             0);
     }
 }

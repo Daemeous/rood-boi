@@ -4,10 +4,9 @@
 const common = @import("common");
 const psx = common.psx;
 const image = common.image;
+const frames = common.frames;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
-
-extern fn pc_frame_read(rect: *v.RECT, pixels: *anyopaque) c_int;
 
 const DialogueBegin = *const fn (c_int, c_int, c_int) callconv(.c) void;
 const DialogueEnd = *const fn (c_int) callconv(.c) void;
@@ -66,7 +65,7 @@ fn fadeEnd(alpha: c_int, first_item: c_int, box_id: c_int, opening: bool) void {
 /// moves, font switches, justification) at `arg1` (16.16 opacity, capped at
 /// 1.0): on the PC's glyph path as faded sprites, else into a copy of the
 /// box's screen area that is drawn back and freed. A box that does not fit
-/// on the 320x224 screen is skipped.
+/// inside the frame is skipped.
 pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv(.c) void {
     const box = arg0.?;
     var arg1 = arg1_in;
@@ -82,7 +81,8 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
     const width: c_int = @as(c_int, box.charsPerLine) *% 12 +% 10;
     const height: c_int = @as(c_int, box.lineCount) *% 13 +% 4;
 
-    if (x < 0 or y < 0 or x +% width >= 320 or y +% height >= 224) return;
+    const bounds = frames.size(frames.buffer(v.g.vs_main_frameBuf().*));
+    if (x < 0 or y < 0 or x +% width >= bounds[0] or y +% height >= bounds[1]) return;
 
     const first_item: c_int = if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else 0;
     const box_id: c_int = v.g.vs_render_activeTextBoxIndex().*;
@@ -91,13 +91,9 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
     if (buf == null) if (psx.weak(DialogueBegin, "pc_dialogue_text_begin")) |begin| begin(box_id, 0, 0);
     if ((arg1 >> 0x10) != 0) arg1 = 0x10000;
 
-    var rect: v.RECT = .{
-        .x = psx.conv(i16, x +% v.g.vs_main_frameBuf().* *% 320),
-        .y = psx.conv(i16, y),
-        .w = psx.conv(i16, width),
-        .h = psx.conv(i16, height),
-    };
-    if (buf) |b| _ = pc_frame_read(&rect, @ptrCast(b));
+    // the box's pixels of the frame being drawn: the glyphs are blended into them and the box drawn back
+    const frame = frames.buffer(v.g.vs_main_frameBuf().*);
+    if (buf) |b| _ = frames.capture(frame, x, y, width, height, @ptrCast(b));
 
     v.g.vs_battle_fontBank().* = 1;
 
@@ -176,6 +172,6 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
         if (psx.weak(DialogueEnd, "pc_dialogue_text_end")) |end| end(arg1);
         return;
     };
-    c.vs_battle_renderImage((x +% v.g.vs_main_frameBuf().* *% 320) | (_y << 0x10), @ptrCast(b), width | (height << 0x10), image.picture, "text.immediate");
+    c.vs_battle_renderImage(frames.xy(frames.buffer(v.g.vs_main_frameBuf().*), x, _y), @ptrCast(b), width | (height << 0x10), image.picture, "text.immediate");
     c.vs_main_freeHeapR(@ptrCast(b));
 }

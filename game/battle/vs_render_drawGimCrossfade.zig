@@ -4,6 +4,7 @@ const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 const sprite_item = @import("common").sprite_item;
+const frames = common.frames;
 
 /// getTPage(tp, abr, x, y) (libgpu's macro): a draw-mode word.
 fn tpage(tp: c_int, abr: c_int, x: c_int, y: c_int) c_uint {
@@ -16,10 +17,9 @@ pub fn vs_render_drawGimCrossfade(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_u
     const image = image_arg.?;
     const tiles: [*]align(1) u16 = @ptrCast(&image.imageTable[4]); // the PS1's image + 0x200: past the table's first four words
     const mode: c_int = psx.getBits(image, "is8Bit");
-    var fb: c_int = 0;
-    if (v.g.vs_main_frameBuf().* == 0) {
-        fb = 320;
-    }
+    // the frame shown (the other buffer): sampled per column, and drawn into (its draw area: fb, where it lies)
+    const shown = frames.buffer(if (v.g.vs_main_frameBuf().* == 0) 1 else 0);
+    const fb: c_int = frames.xy(shown, 0, 0) & 0xFFFF;
     var alpha: c_int = image.brightness;
     const page: c_int = (@as(c_int, image.vramSlot) + @as(c_int, psx.getBits(image, "pageCount")) - 16) << 6;
     if (alpha == 128) {
@@ -129,9 +129,9 @@ pub fn vs_render_drawGimCrossfade(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_u
         while (y < height) : (y += 15) {
             x = 0;
             while (x < 64) : (x += 32) {
-                _ = sprite_item.sprite(ot, inverse, (x + (column * 64)) | ((top + y) << 16), 0xF0020, @bitCast(tpage(2, 0, fb + column * 64, 0)), @bitCast(x | ((top + y) << 8)));
+                _ = sprite_item.sprite(ot, inverse, (x + (column * 64)) | ((top + y) << 16), 0xF0020, @bitCast(sprite_item.pageMode(@bitCast(frames.page(shown, column * 64, 0, 0)))), @bitCast(x | ((top + y) << 8)));
                 c.vs_render_setGimFramebufferDrawArea(ot, fb);
-                _ = sprite_item.sprite(ot, 128, x | (y << 16), 0xF0020, @bitCast(tpage(2, 0, fb + column * 64, 0)), @bitCast(x | ((top + y) << 8)));
+                _ = sprite_item.sprite(ot, 128, x | (y << 16), 0xF0020, @bitCast(sprite_item.pageMode(@bitCast(frames.page(shown, column * 64, 0, 0)))), @bitCast(x | ((top + y) << 8)));
                 c.vs_render_setGimWorkspaceDrawArea(ot, page);
             }
         }

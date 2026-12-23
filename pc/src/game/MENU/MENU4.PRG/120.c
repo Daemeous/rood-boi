@@ -2158,7 +2158,7 @@ static int _screenQuad(unsigned* slot, int semi, int x0, int x1, int u0, int u1,
 static void _fadeScreenLeft(void)
 {
     unsigned* slot = (unsigned*)vs_scratch_menu()->orderingTable - 1;
-    int tpage = vs_getUV1Tpage(96, 0, vs_main_frameBuf == 0 ? 320 : 0, 0, direct16Bit, semiTransparencyHalf) >> 16;
+    int tpage = pc_frames_page(vs_main_frameBuf == 0 ? PC_FRAME_1 : PC_FRAME_0, 0, 0, semiTransparencyHalf);
     int item;
 
     if (_fadeScreen == 0) {
@@ -2176,7 +2176,7 @@ static void _fadeScreenLeft(void)
 static void _drawMenuBackground(void)
 {
     unsigned* slot = (unsigned*)((char*)vs_scratch_menu()->orderingTable + 0x1FF4);
-    int tpage = vs_getUV1Tpage(160, 0, vs_main_frameBuf == 0 ? 320 : 0, 0, direct16Bit, semiTransparencyHalf) >> 16;
+    int tpage = pc_frames_page(vs_main_frameBuf == 0 ? PC_FRAME_1 : PC_FRAME_0, 0, 0, semiTransparencyHalf);
     int item;
 
     if (_drawBackgroundFirst != 0) {

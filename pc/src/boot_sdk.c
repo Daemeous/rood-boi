@@ -85,8 +85,7 @@ void pc_picture_upload(const RECT* rect, const void* pixels, const char* name)
 {
     pc_surface_upload(rect, pixels, PC_UPLOAD_TEXTURE, PC_IMAGE_PICTURE, name);
 }
-/* Read packed texture words from the provider, or capture the drawn frame
- * from the renderer's target. */
+/* Read packed texture words from the provider. */
 extern void pc_vram_read_area(int, int, int, int, void*);
 int pc_vram_read(RECT* r, u_long* p)
 {
@@ -96,13 +95,14 @@ int pc_vram_read(RECT* r, u_long* p)
     pc_vram_read_area(r->x, r->y, r->w, r->h, p);
     return 0;
 }
-int pc_frame_read(RECT* r, u_long* p)
+/* The renderer's target over a rectangle (frames.c pc_frames_capture: a frame's logical rectangle, placed). */
+int pc_frame_read_area(int x, int y, int w, int h, void* p)
 {
-    pc_store_image_debug(r->x, r->y, r->w, r->h, __builtin_return_address(0));
+    pc_store_image_debug(x, y, w, h, __builtin_return_address(0));
     if (pc_classic_immediate_store)
-        pc_classic_immediate_store(r->x, r->y, r->w, r->h);
-    pc_vram_transfer(r->x, r->y, r->w, r->h, p, 0);
-    return 0;
+        pc_classic_immediate_store(x, y, w, h);
+    pc_vram_transfer(x, y, w, h, p, 0);
+    return 1;
 }
 /* This return site lives with the pinned game code, so a saved game can
  * still complete after an engine-only relink. */
