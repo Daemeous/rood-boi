@@ -3,6 +3,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0"); // its D_800F4538_t is opaque: view pointers go to it through @ptrCast
+extern fn rood_address_token(place: ?*const anyopaque) callconv(.c) c_uint; // pc/src/psx_types.h
 
 /// orig: vs_actors_playActorAnimation (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Starts animation `animation` (mapped by the actor's stance and weapon) on actor `actorId`, blending over `blendFrames`; -1 for an empty slot.
@@ -109,8 +110,8 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
     }
 
     actor.animationId = psx.conv(u8, anim);
-    // The table's identity, kept in the actor as the low 32 bits of its address (only compared).
-    const token: c_int = @bitCast(@as(c_uint, @truncate(@intFromPtr(found))));
+    // The table's identity, kept in the actor as a token of its place (only compared: the same wherever the heap is).
+    const token: c_int = @bitCast(rood_address_token(found));
     if (c.vs_event_eventPlaybackState() == 4 or actor.animationTableToken != token or @as(c_int, v.g.vs_actors_lastResolvedSequenceIndex().*) != actor.animationSet) {
         actor.animationSet = v.g.vs_actors_lastResolvedSequenceIndex().*;
         actor.animationTableToken = token;

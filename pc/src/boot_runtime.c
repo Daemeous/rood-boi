@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "snapshot.h"
 #include "asset_catalog.h"
 #include "event_import.h"
 #include "audio.h"
@@ -1198,6 +1199,16 @@ const unsigned rood_port_size = ROOD_PORT_SIZE;
 /* The heap is made usable in steps of this many bytes (the first covers the original's capacity). */
 #define HEAP_COMMIT_STEP 0x100000u
 
+unsigned int rood_address_token(const void* place)
+{
+    const uintptr_t at = (uintptr_t)place, heap = at - ROOD_HEAP_BASE, port = at - ROOD_PORT_BASE;
+    if (!place)
+        return 0;
+    if (heap < ROOD_HEAP_RESERVE)
+        return (unsigned)heap + 1u;
+    return port < ROOD_PORT_SIZE ? 0x20000000u + (unsigned)port : (unsigned)at;
+}
+
 /* Reserve `size` bytes at `address` (0: where the system chooses), usable now if `usable`; when the address is taken, where
  * the system chooses (a log line says so). NULL if there is no room at all. */
 static void* map_game_range(const char* what, uintptr_t address, size_t size, int usable)
@@ -2135,6 +2146,8 @@ static void draw_packet(void* data, int chain);
  * the ordering table being drawn has it (it lies below the table's last
  * entry, where DrawOTag starts, by at most ot_span entries), else NULL. */
 static const uint32_t *ot_scene, *ot_top;
+PC_SNAPSHOT_POINTERS(ot_scene, 1);
+PC_SNAPSHOT_POINTERS(ot_top, 1);
 enum { ot_span = 0x1000 };
 static void ot_layers_begin(const void* top)
 {

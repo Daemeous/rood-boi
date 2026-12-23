@@ -733,7 +733,8 @@ static int paused_redraw_ms(void)
 /* RPC snapshot save (snapshot.c): the pending request, and what follows it. */
 extern int pc_snapshot_available(void);
 extern int pc_snapshot_point(const char* path, char* error, int size);
-extern int pc_snapshot_hash(char* out, int size);
+extern int pc_snapshot_hash(char* out, int size, int encoded);
+extern int pc_snapshot_census(char* out, int size, int limit);
 extern int pc_snapshot_ranges(char* out, int size, int dump, const char* path);
 extern const char* pc_snapshot_autosave_path(void);
 extern void pc_snapshot_restart(const char* path, int paused);
@@ -1743,7 +1744,16 @@ static void handle_method(int peer, const char* request)
         if (params)
             string_value(member(params, "action"), action, sizeof action);
         if (!strcmp(action, "hash")) {
-            pc_snapshot_hash(result, (int)sizeof result);
+            int encoded = 0;
+            if (params)
+                bool_value(member(params, "encoded"), &encoded);
+            pc_snapshot_hash(result, (int)sizeof result, encoded);
+            reply(peer, id, result);
+        } else if (!strcmp(action, "census")) {
+            long long limit = 200;
+            if (params)
+                number_value(member(params, "limit"), &limit);
+            pc_snapshot_census(result, (int)sizeof result, (int)limit);
             reply(peer, id, result);
         } else if (!strcmp(action, "ranges")) {
             long long dump = -1;

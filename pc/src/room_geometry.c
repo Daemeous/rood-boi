@@ -3,6 +3,7 @@
 #include <sys/types.h>
 #include <libgte.h>
 #include "gte_value.h"
+#include "snapshot.h"
 
 extern void pc_unimplemented(const char*);
 extern int pc_room_quad_visible(const unsigned[4]);
@@ -129,6 +130,7 @@ extern const void* pc_scene_room_data(void) __attribute__((weak));
  * room, bits 1-2 drawn see-through (RENDER_SEE_*: pc_room_see_groups). */
 #define DRAWN_MAX 4096
 static const void* drawn_data __attribute__((used));
+PC_SNAPSHOT_POINTERS(drawn_data, 1); /* (compared only: the room's data the counts are of) */
 static unsigned drawn_count __attribute__((used)), drawn_facing __attribute__((used));
 static unsigned char drawn_groups[DRAWN_MAX] __attribute__((used));
 int pc_room_drawn_groups(unsigned char* out, int max, unsigned* facing)

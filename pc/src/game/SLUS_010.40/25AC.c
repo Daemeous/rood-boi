@@ -5,6 +5,7 @@
 #include "25AC.h"
 #include "hw.h"
 #include "pc/src/disc_text.h"
+#include "pc/src/snapshot.h"
 #include "sound.h"
 #include <kernel.h>
 #include <libspu.h>
@@ -112,6 +113,7 @@ extern u_short* g_Sound_SfxMetadataTable;
 extern char* g_Sound_SfxProgramData;
 extern int vs_audio_mixerPausedSoundEffectVoices;
 vs_audio_CommandArguments vs_audio_driverCommandArguments;
+PC_SNAPSHOT_ID_OR_POINTER(vs_audio_driverCommandArguments.param1);
 extern int vs_audio_mixerMutedMusicChannels;
 /* Defined here (LP64): the channels and configs mix words with pointers, so they cannot be imports. */
 /* The 12 sound channels are one array: the game indexes it as vs_audio_soundEffectsChannels[0..11] and
@@ -134,6 +136,7 @@ extern int vs_audio_mixerPendingKeyOffVoices;
 extern int vs_audio_driverPendingUpdates;
 extern u_int vs_audio_seqSemitonePitches[];
 FSoundCommandParams vs_g_Sound_CommandContext;
+PC_SNAPSHOT_ID_OR_POINTER(vs_g_Sound_CommandContext.Param1);
 extern FSoundCommandHandler vs_audio_mixerCommandHandlers[];
 
 extern FSoundChannelConfig* g_pActiveMusicConfig;

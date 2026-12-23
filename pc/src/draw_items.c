@@ -333,13 +333,19 @@ void pc_frame_ui_submit(void)
     clear_frame_ui();
 }
 
-/* Visit the live links in a private image of the frame. A populated
- * marker with a null entry still names packet memory for range queries. */
+/* Visit the links in a private image of the frame. A populated marker
+ * with a null entry still names packet memory for range queries. Markers
+ * past the count are zero: the frame's start, a rewind of the frame and
+ * the end of a phase list clear those they drop (they would be an earlier
+ * frame's places, or host packets). */
 int pc_snapshot_draw_book_links(char* image, int (*link)(void*, char*), void* context)
 {
     __typeof__(book)* frame = (__typeof__(book)*)image;
     if (frame->marker_count < 0 || frame->marker_count > ITEMS)
         return 0;
+    for (int i = frame->marker_count; i < ITEMS; i++)
+        if (frame->markers[i].packet || frame->markers[i].entry)
+            return 0;
     for (int i = 0; i < frame->marker_count; i++) {
         if (!link(context, (char*)&frame->markers[i].packet) ||
             !link(context, (char*)&frame->markers[i].entry))
@@ -843,16 +849,16 @@ void pc_frame_variants_cancel(int element)
         variant_next[i] = variant_head[at], variant_head[at] = i + 1, variant_attach[at] = 1;
     }
 }
-/* A phase list is built in the frame's own list and taken out (pc_frame_variant_take): the items and markers it makes past the frame's end, and
- * the frame's counts, are saved before and put back after, so the frame (saved state, hashed: the slots past its end hold the frame before's
- * items) is as it was. A list that makes more than SCRATCH_KEPT items is dropped (it overwrote what the frame holds past its end; pc_frame_scratch_end
- * returns 0 and puts back what it kept). */
+/* A phase list is built in the frame's own list and taken out (pc_frame_variant_take): the items it makes past the frame's end, and the
+ * frame's counts, are saved before and put back after, so the frame (saved state, hashed: the slots past its end hold the frame before's
+ * items) is as it was; the markers it makes are cleared (markers past the count are zero, pc_snapshot_draw_book_links). A list that makes
+ * more than SCRATCH_KEPT items is dropped (it overwrote what the frame holds past its end; pc_frame_scratch_end returns 0 and puts back
+ * what it kept). */
 #define SCRATCH_KEPT 384
 static struct {
     int count, full, marks, keep;
     int bubbles[3]; /* the frame's bubble cells and the counts of them (bubble_native.inc) */
     pc_item item[PC_FRAME_SCRATCH_MAP];
-    __typeof__(markers[0]) marker[PC_FRAME_SCRATCH_MAP];
 } scratch_kept;
 /* `keep` items and markers (0: SCRATCH_KEPT; at most PC_FRAME_SCRATCH_MAP: a list of the map's rooms) are kept: what it costs each time. */
 static void bubble_mark(int mark[3]);          /* bubble_native.inc */
@@ -865,8 +871,6 @@ void pc_frame_scratch_begin_keep(int keep)
     bubble_mark(scratch_kept.bubbles);
     scratch_kept.count = pc_item_frame.count, scratch_kept.full = pc_item_frame.full, scratch_kept.marks = marker_count;
     memcpy(scratch_kept.item, &pc_item_frame.item[pc_item_frame.count], (size_t)n * sizeof scratch_kept.item[0]);
-    n = ITEMS - marker_count < keep ? ITEMS - marker_count : keep;
-    memcpy(scratch_kept.marker, &markers[marker_count], (size_t)n * sizeof scratch_kept.marker[0]);
 }
 void pc_frame_scratch_begin(void) { pc_frame_scratch_begin_keep(0); }
 int pc_frame_scratch_end(void)
@@ -874,8 +878,8 @@ int pc_frame_scratch_end(void)
     int keep = scratch_kept.keep, made = pc_item_frame.count - scratch_kept.count, marks = marker_count - scratch_kept.marks;
     int n = ITEMS - scratch_kept.count < keep ? ITEMS - scratch_kept.count : keep;
     memcpy(&pc_item_frame.item[scratch_kept.count], scratch_kept.item, (size_t)n * sizeof scratch_kept.item[0]);
-    n = ITEMS - scratch_kept.marks < keep ? ITEMS - scratch_kept.marks : keep;
-    memcpy(&markers[scratch_kept.marks], scratch_kept.marker, (size_t)n * sizeof scratch_kept.marker[0]);
+    if (marks > 0)
+        memset(&markers[scratch_kept.marks], 0, (size_t)marks * sizeof markers[0]);
     pc_item_frame.count = scratch_kept.count, pc_item_frame.full = scratch_kept.full, marker_count = scratch_kept.marks;
     bubble_restore(scratch_kept.bubbles);
     return made <= keep && marks <= keep;
@@ -1135,6 +1139,7 @@ void pc_frame_begin(void)
     ++frame_serial;
     text_swept = 0, text_mode = 0, text_left_count = 0;
     variants_forget();
+    memset(markers, 0, (size_t)marker_count * sizeof markers[0]); /* (markers past the count are zero) */
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
     bubble_begin();
@@ -1497,6 +1502,7 @@ void pc_frame_rewind(int count)
             markers[i].count = pc_item_frame.count - markers[i].first;
         markers[kept++] = markers[i];
     }
+    memset(&markers[kept], 0, (size_t)(marker_count - kept) * sizeof markers[0]);
     marker_count = kept;
 }
 

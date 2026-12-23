@@ -339,8 +339,8 @@ void vs_menu_frameworkResetAshleyEquipmentPose(void)
     vs_actors_RecordAppearance* appearance = vs_actors_recordAppearance(temp_s1);
     temp_s1->animationId = i_2;
     temp_s1->actionLocked = 0;
-    /* the animation table's identity (actor_animation.zig compares it); only its low 32 bits are kept */
-    appearance->animationTableToken = (int)(__UINTPTR_TYPE__)vs_actors_findActorAnimationHeader(temp_s1, i_2, &sp10);
+    /* the animation table's identity (actor_animation.zig compares it): a token of its place, not its address */
+    appearance->animationTableToken = (int)rood_address_token(vs_actors_findActorAnimationHeader(temp_s1, i_2, &sp10));
     appearance->animationRecord = vs_actors_lastResolvedSequenceIndex;
     appearance->animationFrameCount = *sp10;
 

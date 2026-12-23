@@ -212,9 +212,11 @@ def _base_env(work):
     return {"ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_OUT": str(work)}
 
 
-def _record(game, work, label, frames):
-    """Per vsync: the snapshot hashes (RPC snapshot hash) and the presented
-    image's hash (present_dump, interpolation off)."""
+def _record(game, work, label, frames, encoded=False):
+    """Per vsync: the snapshot hashes (RPC snapshot hash; encoded: of the
+    state as a file holds it, links as region and offset, for processes with
+    the arenas at other addresses) and the presented image's hash
+    (present_dump, interpolation off)."""
     rows = []
     for i in range(frames):
         game.run(1)
@@ -225,7 +227,9 @@ def _record(game, work, label, frames):
             raise RpcError("no frame presented")
         image = hashlib.sha256(ppm.read_bytes()).hexdigest()[:16]
         ppm.unlink()
-        h = game.call("snapshot", action="hash")
+        h = game.call("snapshot", action="hash", encoded=encoded)
+        if encoded and not h.get("encoded"):
+            raise RpcError(f"vsync {h['vsync']}: a link does not encode (the log says which)")
         if os.environ.get("ROOD_CHECKPOINT_DEBUG") == str(i):  # both states at that vsync, for snapshot_diff.py
             game.call("snapshot", action="save", path=str(work / f"{label}-{i:03d}.snap"))
         rows.append({"vsync": h["vsync"], "image": image,
@@ -247,11 +251,15 @@ def _menu_probe(game):
 VALIDATED_TEXT = "original"
 
 
-def validate(name, card=None, work=None, log=print):
+def validate(name, card=None, work=None, log=print, relocate=False, kinds=None):
     """Boot to checkpoint `name`, save its snapshot WARMUP vsyncs before,
     resume it in a second process and compare the two over the warm-up and
     FRAMES vsyncs. Returns (snapshot path or None, report lines). Writes the
-    snapshot and <name>.ok / .bad into the cache."""
+    snapshot and <name>.ok / .bad into the cache. relocate: the variant that
+    resumes with ROOD_TEST_SNAPSHOT_RELOCATE=1 (the system places the heap,
+    the port arena and the stack); it leaves the cache alone, and a state that
+    resumes on its saved stack (kind "stack") keeps its addresses, so it is
+    not compared (the variant fails it). kinds (a dict): the state's resume kind by name."""
     import snapshot_diff
 
     needs_card, at, _ = CHECKPOINTS[name]
@@ -259,7 +267,9 @@ def validate(name, card=None, work=None, log=print):
         raise ValueError(f"checkpoint {name} needs a memory card")
     directory, snap, ok, bad = _paths(name, card)
     directory.mkdir(parents=True, exist_ok=True)
-    work = pathlib.Path(work or directory / f"work-{name}-{os.getpid()}")
+    work = pathlib.Path(work or directory / f"work-{name}{'-relocated' if relocate else ''}-{os.getpid()}")
+    if relocate:  # (the cache's snapshot and verdict stay the default variant's)
+        snap, ok, bad = work / snap.name, work / ok.name, work / bad.name
     work.mkdir(parents=True, exist_ok=True)
     env = _base_env(work)
     socket = f"/tmp/rood-cp-{os.getpid()}-{name}.sock"  # checkpoints are validated in parallel
@@ -288,14 +298,23 @@ def validate(name, card=None, work=None, log=print):
         game.call("graphics", interpolate=False, ui_text=VALIDATED_TEXT)
         _drive(game, name, at - WARMUP)
         game.call("snapshot", action="save", path=str(part))
+        kind = snapshot_diff.resume_kind(part)
+        if kinds is not None:
+            kinds[name] = kind
+        if relocate and kind == "stack":
+            report.append(f"{name}: resumes on its saved stack: not relocatable (kind stack)")
+            for line in report:
+                log(line)
+            part.unlink(missing_ok=True)
+            return None, report
         if intro_movie:
             game.mark()
-        booted = _record(game, work, "a", WARMUP + FRAMES)
+        booted = _record(game, work, "a", WARMUP + FRAMES, encoded=relocate)
         _menu_probe(game)
         game.call("snapshot", action="save", path=str(work / "a-end.snap"))
         if intro_movie:
             game.rewind()
-            rewind_matches = booted == _record(game, work, "rewound", WARMUP + FRAMES)
+            rewind_matches = booted == _record(game, work, "rewound", WARMUP + FRAMES, encoded=relocate)
             report.append("  movie rewind: " + ("every frame and state hash matches" if rewind_matches else
                                                 "frames or state hashes differ"))
     finally:
@@ -303,10 +322,11 @@ def validate(name, card=None, work=None, log=print):
     boot_time = time.monotonic() - start
     start = time.monotonic()
     game = Game.launch(fast=True, movies=intro_movie, card=str(cards[1]), socket_path=socket,
-                       log=work / "resume.log", extra_env=env, snapshot=part)
+                       log=work / "resume.log", extra_env={**env, **({"ROOD_TEST_SNAPSHOT_RELOCATE": "1"} if relocate else {})},
+                       snapshot=part)
     try:
         game.call("graphics", interpolate=False, ui_text=VALIDATED_TEXT)
-        resumed = _record(game, work, "b", WARMUP + FRAMES)
+        resumed = _record(game, work, "b", WARMUP + FRAMES, encoded=relocate)
         _menu_probe(game)
         game.call("snapshot", action="save", path=str(work / "b-end.snap"))
     finally:
@@ -321,7 +341,8 @@ def validate(name, card=None, work=None, log=print):
     in_warmup = [d[1:] for d in differs if d[0] < WARMUP - 1]
     after = [d[1:] for d in differs if d[0] >= WARMUP - 1]
     report.append(f"{name}: booted to vsync {at - WARMUP} in {boot_time:.1f}s (+{WARMUP + FRAMES} recorded), "
-                  f"resumed and recorded in {resume_time:.1f}s")
+                  f"resumed{' at addresses the system picked' if relocate else ''} and recorded in {resume_time:.1f}s "
+                  f"(resume kind {kind})")
     if in_warmup:
         report.append(f"  during the warm-up only (allowed): differs at {in_warmup[:6]}")
     if after:
@@ -338,7 +359,7 @@ def validate(name, card=None, work=None, log=print):
     good = rewind_matches and not after and not lines and first_image is not None and first_image <= WARMUP - 1
     if good:
         os.replace(part, snap)
-        ok.write_text(json.dumps({"vsync": at, "warmup": WARMUP, "frames": FRAMES,
+        ok.write_text(json.dumps({"vsync": at, "warmup": WARMUP, "frames": FRAMES, "resume_kind": kind,
                                   "first_identical_frame": first_image, "harness": harness_key()}) + "\n")
         bad.unlink(missing_ok=True)
         shutil.rmtree(work, ignore_errors=True)

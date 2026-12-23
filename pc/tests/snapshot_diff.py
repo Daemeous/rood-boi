@@ -19,6 +19,8 @@ HEADER2 = struct.Struct("<8sIIQQII")  # version 2: code and layout keys
 CHUNK = struct.Struct("<IIQQ")
 CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG = range(4)
 STACK_REGION = 1  # format 4
+# The header's continuation kind (snapshot.c RESUME_*): how a state resumes.
+RESUME_KINDS = ("stack", "field", "effects")
 # Native statics that hold wall-clock time, not game state: none now.
 VOLATILE = set()
 
@@ -39,11 +41,11 @@ def read(path):
     if magic != b"ROODSNAP":
         raise ValueError(f"{path}: not a snapshot")
     if version >= 2:
-        _, _, pointer_size, code_hash, _, vsync, _ = HEADER2.unpack_from(data, 0)
+        _, _, pointer_size, code_hash, _, vsync, kind = HEADER2.unpack_from(data, 0)
     else:
-        _, _, pointer_size, code_hash, vsync, _ = HEADER.unpack_from(data, 0)
+        _, _, pointer_size, code_hash, vsync, kind = HEADER.unpack_from(data, 0)
     offset = chunks_start(data)
-    memory, spu, log = {}, b"", b""
+    memory, regions, spu, log = {}, {}, b"", b""
     stack_address = None
     while True:
         tag, region, address, size = CHUNK.unpack_from(data, offset)
@@ -54,14 +56,50 @@ def read(path):
             break
         if tag == CHUNK_MEMORY:
             memory[address] = body
+            regions[region] = (address, body)
             if version >= 4 and region == STACK_REGION:
                 stack_address = address
         elif tag == CHUNK_SPU:
             spu = body
         elif tag == CHUNK_LOG:
             log = body
-    return {"version": version, "vsync": vsync, "code_hash": code_hash, "pointer_size": pointer_size, "memory": memory, "spu": spu,
-            "log": log, "stack_address": stack_address}
+    return {"version": version, "vsync": vsync, "code_hash": code_hash, "pointer_size": pointer_size, "memory": memory,
+            "regions": regions, "spu": spu, "log": log, "stack_address": stack_address,
+            "resume_kind": RESUME_KINDS[kind] if kind < len(RESUME_KINDS) else f"unknown {kind}"}
+
+
+def resume_kind(path):
+    """How the state at `path` resumes: "stack" (its saved game stack), "field" or "effects" (at the phase loop)."""
+    data = pathlib.Path(path).read_bytes()[:HEADER2.size]
+    kind = HEADER2.unpack_from(data, 0)[6]
+    return RESUME_KINDS[kind] if kind < len(RESUME_KINDS) else f"unknown {kind}"
+
+
+def region_id(name, section=""):
+    """A named region's id in a state file (snapshot.c region_id: FNV-1a of the name and its NUL, then the section)."""
+    h = 1469598103934665603
+    for byte in name.encode() + b"\0" + section.encode():
+        h = ((h ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return 2 + h % (0xFFFFFFFF - 1)
+
+
+MOVABLE = {region_id("heap"): "heap", region_id("port"): "port"}  # the arenas a resume can place elsewhere
+
+
+def moved_ranges(snapshot):
+    """The arenas a resume can place elsewhere (ROOD_TEST_SNAPSHOT_RELOCATE): name -> (address, size)."""
+    return {MOVABLE[region]: (address, len(body)) for region, (address, body) in snapshot["regions"].items()
+            if region in MOVABLE}
+
+
+def raw_pointer(p, q, x_ranges, y_ranges):
+    """Whether words p and q (the same place in two states) are one raw pointer into an arena that moved: both
+    inside the matching arena of their own state, at the same offset."""
+    for name, (xa, xs) in x_ranges.items():
+        ya, ys = y_ranges.get(name, (xa, 0))
+        if xa != ya and xa <= p < xa + xs and ya <= q < ya + ys and p - xa == q - ya:
+            return True
+    return False
 
 
 class Symbols:
@@ -109,18 +147,36 @@ def diff(a, b, symbols, limit=40, stack=False):
     lines = []
     if a["code_hash"] != b["code_hash"]:
         return ["the snapshots come from different builds"]
-    a_stack, b_stack = stack_range(a)[0], stack_range(b)[0]
-    for address in sorted(set(a["memory"]) | set(b["memory"])):
-        if address in (a_stack, b_stack) and not stack:
-            continue
-        x, y = a["memory"].get(address), b["memory"].get(address)
+    # Regions by name (their ids): a state resumed elsewhere (ROOD_TEST_SNAPSHOT_RELOCATE) has its arenas at other addresses.
+    by_region = a["version"] >= 4 and b["version"] >= 4
+    keys = sorted(set(a["regions"]) | set(b["regions"])) if by_region else sorted(set(a["memory"]) | set(b["memory"]))
+    x_moved, y_moved = (moved_ranges(a), moved_ranges(b)) if by_region else ({}, {})
+    for key in keys:
+        if by_region:
+            if key == STACK_REGION and not stack:
+                continue
+            address, x = a["regions"].get(key, (None, None))
+            y_address, y = b["regions"].get(key, (None, None))
+            address = address if address is not None else y_address
+            is_stack = key == STACK_REGION
+        else:
+            address, x, y = key, a["memory"].get(key), b["memory"].get(key)
+            is_stack = address in (stack_range(a)[0], stack_range(b)[0])
+            if is_stack and not stack:
+                continue
         if x is None or y is None or len(x) != len(y):
             lines.append(f"range {address:#x}: only in one snapshot or resized")
             continue
         if x == y:
             continue
         differing, shown = 0, []
-        aslr = aslr_words(x, y) if address in (a_stack, b_stack) else set()
+        aslr = aslr_words(x, y) if is_stack else set()
+        moved = set()
+        if x_moved:
+            for w in range(len(x) // 8):
+                p, q = int.from_bytes(x[w * 8:w * 8 + 8], "little"), int.from_bytes(y[w * 8:w * 8 + 8], "little")
+                if p != q and raw_pointer(p, q, x_moved, y_moved):
+                    moved.add(w)
         i = 0
         while i < len(x):
             if x[i] != y[i] and not symbols.is_volatile(address + i) and i // 8 not in aslr:
@@ -131,7 +187,8 @@ def diff(a, b, symbols, limit=40, stack=False):
                 shown[-1][2] += 1
             i += 1
         if differing:
-            lines.append(f"range {address:#x} ({len(x)} bytes): {differing} bytes differ")
+            lines.append(f"range {address:#x} ({len(x)} bytes): {differing} bytes differ"
+                         + (f", {len(moved)} words of them raw pointers into a moved arena" if moved else ""))
             for name, at, count in shown[:limit]:
                 lines.append(f"    {name} ({at:#x}): {count} bytes")
             if len(shown) > limit:

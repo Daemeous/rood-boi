@@ -1,6 +1,7 @@
 #include "pc/src/gte_value_core.h"
 #include "pc/src/game/immediateItem.h"
 #include "pc/src/hud/ui_damage.h"
+#include "pc/src/snapshot.h"
 #include "22C.h"
 void pc_frame_table_draw(unsigned* head);
 void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b);
@@ -144,6 +145,9 @@ enum { VS_SPMCIMG_FILE_MENU_OFFSET = 0x11400 };
 static char* _spmcimg;
 static mcdata_t* _mcData;
 static u_short* _textTable;
+PC_SNAPSHOT_POINTERS(_spmcimg, 1);
+PC_SNAPSHOT_POINTERS(_mcData, 1);
+PC_SNAPSHOT_POINTERS(_textTable, 1);
 static char _0[4] __attribute__((unused));
 static saveFileInfo_t* _saveFileInfo;
 
@@ -600,6 +604,7 @@ static void _drawHPMP(int xy, enum statType_e stat, u_int currentValue, u_int ma
 
 static int _selectCursorXy;
 static char* _memoryCardMessage;
+PC_SNAPSHOT_POINTERS(_memoryCardMessage, 1);
 static char _isSaving;
 
 static void _fileProcessingAnim(int x, int y)
@@ -3454,6 +3459,7 @@ enum titleFadePhase {
 };
 static enum titleFadePhase _titleFadePhase;
 static void* _titleFadeMenuData;
+PC_SNAPSHOT_POINTERS(_titleFadeMenuData, 1);
 static int _titleFadeFields;
 static int _titleFadeBlend;
 static int _titleFadeWarmup;

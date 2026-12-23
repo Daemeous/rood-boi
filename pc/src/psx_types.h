@@ -35,6 +35,10 @@ extern __UINTPTR_TYPE__ rood_heap_committed __attribute__((weak));
 extern __UINTPTR_TYPE__ rood_port_base __attribute__((weak));
 #define ROOD_PORT_BASE (&rood_port_base ? rood_port_base : ROOD_PORT_DEFAULT)
 #define ROOD_PORT_SIZE 0x40000
+/* A 32-bit identity for a place the game only compares (boot_runtime.c): the same for the same place in any process,
+ * wherever the arenas are. 1 + the offset in the heap, 0x20000000 + the offset in the port arena, else the low 32 bits
+ * of the address (the pinned image and its statics); 0 for NULL. */
+unsigned int rood_address_token(const void* place);
 /* Whether [address, address + size) lies in the game's arenas (the heap's usable part, the port arena), as a host bridge
  * needs. */
 static inline int rood_guest_memory(__UINTPTR_TYPE__ address, __UINTPTR_TYPE__ size)

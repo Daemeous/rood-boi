@@ -1,6 +1,7 @@
 #include "common.h"
 #include "5BF94.h"
 #include "pc/src/gte_value_core.h"
+#include "pc/src/snapshot.h"
 #include "146C.h"
 #include "2842C.h"
 #include "30DB0.h"
@@ -407,6 +408,7 @@ extern D_800F54D8_t vs_effects_effectCamera;
 vs_battle_menuState_t vs_battle_menuState;
 vs_battle_stringContext_t vs_battle_stringContext;
 vs_battle_textBox vs_battle_textBoxes[8];
+PC_SNAPSHOT_FIELD_POINTERS(vs_battle_textBoxes[0].string, 8, sizeof(vs_battle_textBox));
 vs_effects_ParticleEmitterScratch pc_effect_scratch;
 extern u_char vs_render_activeTextBoxIndex;
 extern char vs_effects_enabledShakeChannels;

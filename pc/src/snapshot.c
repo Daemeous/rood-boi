@@ -61,6 +61,7 @@
 #include "psx_types.h"
 #include "overlay_module.h"
 #include "platform.h" /* pc_replace_file */
+#include "snapshot.h"
 #include "snapshot_context.h"
 #include "movie.h"
 #include "state_cells.h"
@@ -339,6 +340,32 @@ static const char* text_range(size_t* size)
     return __executable_start;
 }
 #endif
+/* The owners' pointer fields (snapshot.h PC_SNAPSHOT_POINTERS). */
+#ifdef _WIN32
+__attribute__((section(".roodptr$a"))) static const pc_snapshot_pointer_field pointer_fields_start[0];
+__attribute__((section(".roodptr$z"))) static const pc_snapshot_pointer_field pointer_fields_stop[0];
+#define POINTER_FIELDS_START pointer_fields_start
+#define POINTER_FIELDS_STOP pointer_fields_stop
+#else
+extern const pc_snapshot_pointer_field __start_rood_pointer_fields[]; /* (strong: ld defines the bounds of a section only for a */
+extern const pc_snapshot_pointer_field __stop_rood_pointer_fields[];  /* strong reference; snapshot.c's own lines make it exist) */
+#define POINTER_FIELDS_START __start_rood_pointer_fields
+#define POINTER_FIELDS_STOP __stop_rood_pointer_fields
+#endif
+/* The battle AI's workspace pointers (set when its plans are rebuilt; native_imports.c places them). */
+extern void* vs_battle_aiCandidateExclusions __attribute__((weak));
+extern void* vs_battle_aiFallbackCandidates __attribute__((weak));
+extern void* vs_battle_aiPlanningPassCandidates __attribute__((weak));
+PC_SNAPSHOT_POINTERS(vs_battle_aiCandidateExclusions, 1);
+PC_SNAPSHOT_POINTERS(vs_battle_aiFallbackCandidates, 1);
+PC_SNAPSHOT_POINTERS(vs_battle_aiPlanningPassCandidates, 1);
+/* The field's background layout and legacy picture, and the battle's _etmData buffer (native_imports.c places them). */
+extern void* vs_field_loadedBackgroundLayout __attribute__((weak));
+extern void* vs_field_legacyBackgroundTimBuffer __attribute__((weak));
+extern void* _etmData __attribute__((weak));
+PC_SNAPSHOT_POINTERS(vs_field_loadedBackgroundLayout, 1);
+PC_SNAPSHOT_POINTERS(vs_field_legacyBackgroundTimBuffer, 1);
+PC_SNAPSHOT_POINTERS(_etmData, 1);
 /* snapshot_key.c (build_boot.py, 64 bits): the game's code and state layout. */
 extern const unsigned long long pc_snapshot_code_key __attribute__((weak));
 extern const unsigned long long pc_snapshot_layout_key __attribute__((weak));
@@ -1039,11 +1066,11 @@ static int queue_destinations(char* image, named_link_context* links)
     vs_main_CdQueueSlot queue[VS_CD_QUEUE_COUNT];
     memcpy(queue, image, sizeof queue);
     for (size_t i = 0; i < VS_CD_QUEUE_COUNT; i++) {
-        /* Allocation alone has not assigned a destination. Free slots
-         * also retain old bytes until the next enqueue. */
-        if (queue[i].state != vs_main_CdQueueStateFree &&
-            queue[i].state != vs_main_CdQueueStateAllocated &&
-            !named_memory_link(links, (char*)&queue[i].dest))
+        /* A free or only allocated slot holds no place (vs_main_freeCdQueueSlot clears it; vs_main_cdEnqueue writes it). */
+        if (queue[i].state == vs_main_CdQueueStateFree || queue[i].state == vs_main_CdQueueStateAllocated) {
+            if (queue[i].dest)
+                return 0;
+        } else if (!named_memory_link(links, (char*)&queue[i].dest))
             return 0;
     }
     memcpy(image, queue, sizeof queue);
@@ -1396,6 +1423,52 @@ static int actor_model_roots(char** fields, named_link_context* links, int resum
     return !links->encode || named_pointer_array(roots, ACTOR_MODEL_ROOTS, links);
 }
 
+/* The region holding [field, field + bytes) and the field's offset in it; -1 if none does. */
+static int region_of(const range* regions, int count, const void* field, size_t bytes, size_t* offset)
+{
+    for (int i = 0; i < count; i++) {
+        uintptr_t start = (uintptr_t)regions[i].start, at = (uintptr_t)field;
+        if (at >= start && bytes <= regions[i].size && at - start <= regions[i].size - bytes) {
+            *offset = at - start;
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* The owners' pointer fields (PC_SNAPSHOT_POINTERS) in the images. */
+static int pointer_fields(char** images, const range* regions, int count, named_link_context* links)
+{
+    if (!POINTER_FIELDS_START)
+        return 1;
+    for (const pc_snapshot_pointer_field* f = POINTER_FIELDS_START; f < POINTER_FIELDS_STOP; f++) {
+        size_t offset;
+        if (!f->field)
+            continue; /* (a weak symbol this build lacks) */
+        const pc_snapshot_pointer_field* g = POINTER_FIELDS_START;
+        while (g < f && (g->field != f->field || g->count != f->count || g->stride != f->stride))
+            g++;
+        if (g < f)
+            continue; /* (the same place listed by two of its views: encoded once) */
+        const int i = region_of(regions, count, f->field, (f->count - 1) * (size_t)f->stride + sizeof(void*), &offset);
+        if (i < 0 || !images[i]) {
+            fprintf(stderr, "[snapshot] pointer field %p is in no saved region\n", f->field);
+            return 0;
+        }
+        for (unsigned k = 0; k < f->count; k++) {
+            char* word = images[i] + offset + k * (size_t)f->stride;
+            if (!named_memory_link(links, word) && !f->id_or_pointer) {
+                uintptr_t value;
+                memcpy(&value, word, sizeof value);
+                fprintf(stderr, "[snapshot] pointer field %p (#%u) holds %#llx, in no saved region\n", f->field, k,
+                    (unsigned long long)value);
+                return 0;
+            } /* (an id is kept: it lies in no region, and its high word names none) */
+        }
+    }
+    return 1;
+}
+
 static const char* memory_links(char** images, const link_location* locations,
     const range* regions, const uint32_t* ids, int count, int encode, int resume_kind)
 {
@@ -1413,6 +1486,8 @@ static const char* memory_links(char** images, const link_location* locations,
     if (sizeof(uintptr_t) == sizeof(uint64_t)) {
         for (int i = 0; i < count; i++)
             links.refs[i] = (snapshot_region_ref) { (uintptr_t)regions[i].start, regions[i].size, ids[i] };
+        if (!pointer_fields(images, regions, count, &links))
+            return "invalid pointer field (PC_SNAPSHOT_POINTERS)";
         if (pc_snapshot_draw_book_links && (!fields[LINK_DRAW_BOOK] ||
             !pc_snapshot_draw_book_links(fields[LINK_DRAW_BOOK], named_memory_link, &links)))
             return "invalid frame draw links";
@@ -1525,6 +1600,12 @@ static const char* memory_links(char** images, const link_location* locations,
     if (encode) {
         if (!allocator_links(fields, 1))
             return "invalid heap allocator links";
+        /* Past the blocks' end (one unit short of the capacity) the heap is zero (vs_main_initHeap clears a grown heap's
+         * old layout there; _growHeap zeroes what it adds). */
+        const size_t end = (snapshot_heap_capacity() / VS_HEAP_UNIT - 1) * VS_HEAP_UNIT;
+        for (size_t i = end; i < snapshot_heap_capacity(); i++)
+            if (fields[LINK_HEAP][i])
+                return "the heap holds bytes past its blocks' end";
     } else {
         size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
         if (!snapshot_heap_list_check(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units) ||
@@ -1536,6 +1617,15 @@ static const char* memory_links(char** images, const link_location* locations,
         return "invalid actor model or menu preview link";
     if (resume_kind == RESUME_EFFECTS && !effect_pool(fields, &links))
         return "invalid active effect pool links";
+    /* Idle effects: the last instance and the particle pool's free list are read while effects are idle (a particle
+     * drawn after its effect ends takes the instance as its parent; the pool's release splices onto the free list):
+     * places. */
+    if (resume_kind != RESUME_EFFECTS && sizeof(uintptr_t) == sizeof(uint64_t)) {
+        if (fields[LINK_FX_CURRENT] && !named_pointer_array(fields[LINK_FX_CURRENT], 1, &links))
+            return "invalid idle effect pool link";
+        if (fields[LINK_FX_FREE] && !named_pointer_array(fields[LINK_FX_FREE], 1, &links))
+            return "invalid idle effect pool link";
+    }
     const char* why = heap_objects(fields, encode);
     if (why)
         return why;
@@ -1710,16 +1800,31 @@ static void make_parent(const char* path)
         }
 }
 
-static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int resume_kind)
+/* The regions as a state file holds them: a copy of each region with links, its links encoded (memory_links), NULL for a
+ * region with none (its bytes are saved as they are). 0, with nothing allocated, if a link does not encode. */
+static int encoded_images(const range* r, const uint32_t* ids, int n, int resume_kind, char** images)
 {
-    char* images[MAX_RANGES] = { 0 };
     link_location locations[LINK_COUNT];
     link_locations(r, n, locations);
     int ok = 1;
+    for (int i = 0; i < n; i++)
+        images[i] = NULL;
     for (int j = 0; j < LINK_COUNT && ok; j++) {
         int i = locations[j].region;
         if (i < 0 || images[i])
             continue;
+        images[i] = malloc(r[i].size);
+        ok = images[i] != NULL;
+        if (ok)
+            memcpy(images[i], r[i].start, r[i].size);
+    }
+    for (const pc_snapshot_pointer_field* f = POINTER_FIELDS_START; POINTER_FIELDS_START && f < POINTER_FIELDS_STOP && ok; f++) {
+        size_t offset;
+        if (!f->field)
+            continue;
+        const int i = region_of(r, n, f->field, (f->count - 1) * (size_t)f->stride + sizeof(void*), &offset);
+        if (i < 0 || images[i])
+            continue; /* (outside every region: memory_links refuses it) */
         images[i] = malloc(r[i].size);
         ok = images[i] != NULL;
         if (ok)
@@ -1737,6 +1842,30 @@ static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int
         if (ok)
             memset(images[phase_jump.region] + phase_jump.offset, 0, phase_jump.bytes);
     }
+    if (!ok)
+        for (int i = 0; i < n; i++) {
+            free(images[i]);
+            images[i] = NULL;
+        }
+    return ok;
+}
+
+/* How a state taken now resumes (the header's kind): at the phase loop when the field waits there, with the effect pool
+ * encoded when effects are live and relocatable; on the saved stack otherwise. */
+static int resume_kind_now(void)
+{
+    const int field_wait = &vs_main_phaseFieldWait && vs_main_phaseFieldWait;
+    const int effects = field_wait && pc_snapshot_effect_resume_mode ?
+        pc_snapshot_effect_resume_mode() : SNAPSHOT_EFFECTS_IDLE;
+    if (!field_wait || effects == SNAPSHOT_EFFECTS_PINNED)
+        return RESUME_STACK;
+    return effects == SNAPSHOT_EFFECTS_RELOCATABLE ? RESUME_EFFECTS : RESUME_FIELD;
+}
+
+static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int resume_kind)
+{
+    char* images[MAX_RANGES];
+    int ok = encoded_images(r, ids, n, resume_kind, images);
     for (int i = 0; i < n && ok; i++)
         ok = write_chunk(f, CHUNK_MEMORY, ids[i], r[i].start,
             images[i] ? images[i] : r[i].start, r[i].size);
@@ -1782,11 +1911,8 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
     h.layout_key = layout_key();
     h.vsync = pc_vsync_count();
     h.heap_capacity = snapshot_heap_capacity();
-    const int field_wait = &vs_main_phaseFieldWait && vs_main_phaseFieldWait;
-    const int effects = field_wait && pc_snapshot_effect_resume_mode ?
-        pc_snapshot_effect_resume_mode() : SNAPSHOT_EFFECTS_IDLE;
-    if (field_wait && effects != SNAPSHOT_EFFECTS_PINNED) {
-        h.reserved = effects == SNAPSHOT_EFFECTS_RELOCATABLE ? RESUME_EFFECTS : RESUME_FIELD;
+    h.reserved = (uint32_t)resume_kind_now();
+    if (h.reserved != RESUME_STACK) {
         h.boundary.mxcsr = pc_snap_boundary.mxcsr;
         h.boundary.fpu_cw = pc_snap_boundary.fpu_cw;
     } else {
@@ -2313,12 +2439,19 @@ static const char* requested_snapshot(int* strict)
 
 /* Before the graphics driver maps memory, pick the reservation policy.
  * Field files normally use the same addresses as a cold boot. Relocation
- * tests let the OS place every range to exercise named-region rebinding.
+ * tests let the OS place every range to exercise named-region rebinding,
+ * and a boot under them does too (the census finds raw pointers by their
+ * values, which are then nothing like the small numbers near the defaults).
  * Legacy files keep their recorded addresses. */
 void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* port, uintptr_t* stack)
 {
     int strict;
     const char* path = requested_snapshot(&strict);
+    const char* relocate = getenv("ROOD_TEST_SNAPSHOT_RELOCATE");
+    if (!path && relocate && !strcmp(relocate, "1")) {
+        *heap = *port = *stack = 0;
+        return;
+    }
     FILE* f = path ? fopen(path, "rb") : NULL;
     if (!f)
         return;
@@ -2330,7 +2463,6 @@ void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* port, uintptr_t* stack
         return;
     }
     if (h.reserved != RESUME_STACK) {
-        const char* relocate = getenv("ROOD_TEST_SNAPSHOT_RELOCATE");
         if (relocate && !strcmp(relocate, "1"))
             *heap = *port = *stack = 0;
     } else {
@@ -2467,28 +2599,141 @@ int pc_snapshot_ranges(char* out, int size, int dump, const char* path)
 }
 
 /* RPC snapshot {action: "hash"}: FNV-1a hashes of what a snapshot holds
- * (the arenas, native game statics, overlays, VRAM), for comparisons. */
-int pc_snapshot_hash(char* out, int size)
+ * (the arenas, native game statics, overlays, VRAM), for comparisons.
+ * encoded: of the regions as a state file holds them (links as region and
+ * offset, encoded_images), so two processes with their arenas at other
+ * addresses hash one game state alike; "encoded":false if a link does not
+ * encode (the raw hashes are given then). */
+int pc_snapshot_hash(char* out, int size, int encoded)
 {
     if (pc_hwc_drain)
         pc_hwc_drain();
     range r[MAX_RANGES];
     int n = ranges(r);
+    uint32_t ids[MAX_RANGES];
+    char* images[MAX_RANGES] = { 0 };
+    if (encoded && pc_sound_lock)
+        pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
+    const int sound_locked = encoded && pc_sound_lock;
+    encoded = encoded && sizeof(uintptr_t) == sizeof(uint64_t) && region_ids(r, n, ids) &&
+        encoded_images(r, ids, n, resume_kind_now(), images);
+    if (sound_locked && pc_sound_unlock)
+        pc_sound_unlock();
     uint64_t state = FNV0, overlays = FNV0, heap = FNV0;
     for (int i = 0; i < n; i++) {
+        const void* bytes = images[i] ? images[i] : r[i].start;
         if (!strcmp(r[i].name, "heap"))
-            heap = fnv_guard_free(r[i].start, r[i].size, FNV0);
+            heap = fnv_guard_free(bytes, r[i].size, FNV0);
         else if (r[i].name[0] == 's') /* state_data, state_bss */
-            state = fnv_guard_free(r[i].start, r[i].size, state);
+            state = fnv_guard_free(bytes, r[i].size, state);
         else
-            overlays = fnv_guard_free(r[i].start, r[i].size, overlays);
+            overlays = fnv_guard_free(bytes, r[i].size, overlays);
+        free(images[i]);
     }
     return snprintf(out, (size_t)size,
         "{\"heap\":\"%016llx\",\"state\":\"%016llx\","
         "\"overlays\":\"%016llx\",\"vram\":\"%016llx\",\"vsync\":%u,\"code_key\":\"%016llx\","
-        "\"layout_key\":\"%016llx\",\"guard_free\":true}",
+        "\"layout_key\":\"%016llx\",\"guard_free\":true,\"encoded\":%s}",
         (unsigned long long)heap, (unsigned long long)state,
         (unsigned long long)overlays, (unsigned long long)pc_vram_transfer_digest(FNV0),
-        pc_vsync_count(), (unsigned long long)code_key(), (unsigned long long)layout_key());
+        pc_vsync_count(), (unsigned long long)code_key(), (unsigned long long)layout_key(), encoded ? "true" : "false");
+}
+
+/* RPC snapshot {action: "census"}: the raw pointers a state taken now would hold. Each 4-aligned 8-byte word of every region, as a
+ * file holds it (encoded_images), whose value is an address in a saved region, the game stack or the game image: a
+ * pointer no link encodes. "moved" counts those into the heap, the port arena and the stack, which a resume elsewhere
+ * (ROOD_TEST_SNAPSHOT_RELOCATE) leaves pointing at the old place; the rest point into the pinned image and its statics
+ * (by_target). Words in the payload of a free heap block are counted apart ("free": stale bytes, read by no one until
+ * the block is handed out and written). The first `limit` moved words are listed (snapshot_census_smoke.py names them). */
+/* The game image, its code and statics (a census target: pinned, so its words are counted apart). */
+static char* image_range(size_t* size)
+{
+#ifdef _WIN32
+    const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)__ImageBase;
+    *size = ((const IMAGE_NT_HEADERS*)(__ImageBase + dos->e_lfanew))->OptionalHeader.SizeOfImage;
+    return __ImageBase;
+#else
+    extern char _end[];
+    *size = (size_t)(_end - __executable_start);
+    return __executable_start;
+#endif
+}
+int pc_snapshot_census(char* out, int size, int limit)
+{
+    if (pc_hwc_drain)
+        pc_hwc_drain();
+    range r[MAX_RANGES + 2];
+    int n = ranges(r);
+    uint32_t ids[MAX_RANGES];
+    char* images[MAX_RANGES] = { 0 };
+    const int kind = resume_kind_now();
+    if (pc_sound_lock)
+        pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
+    const int encoded = region_ids(r, n, ids) && encoded_images(r, ids, n, kind, images);
+    if (pc_sound_unlock)
+        pc_sound_unlock();
+    if (!encoded)
+        return snprintf(out, (size_t)size, "{\"error\":\"a link does not encode (the log says which)\"}");
+    int targets = n;
+    size_t stack_size;
+    char* stack = pc_game_stack(&stack_size);
+    if (stack)
+        r[targets++] = (range) { stack, stack_size, "stack", "" };
+    size_t image_size;
+    char* image = image_range(&image_size);
+    r[targets++] = (range) { image, image_size, "image", "" };
+    /* the free blocks' payloads, from the live free list (heapA) */
+    const uintptr_t heap = ROOD_HEAP_BASE, heap_end = heap + r[0].size;
+    unsigned char* free_unit = calloc(r[0].size / VS_HEAP_UNIT + 1, 1);
+    if (free_unit && &heapA)
+        for (vs_main_HeapHeader* h = heapA.next; h && h != &heapA; h = h->next) {
+            const uintptr_t at = (uintptr_t)h;
+            if (at < heap || at >= heap_end || (at - heap) % VS_HEAP_UNIT)
+                break;
+            for (size_t u = 1; u < h->blockSz && (at - heap) / VS_HEAP_UNIT + u < r[0].size / VS_HEAP_UNIT; u++)
+                free_unit[(at - heap) / VS_HEAP_UNIT + u] = 1;
+        }
+    int count = 0, stale = 0, listed = 0, moved = 0, by_target[MAX_RANGES + 2] = { 0 };
+    int used = snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"words\":[",
+        kind == RESUME_STACK ? "stack" : kind == RESUME_EFFECTS ? "effects" : "field");
+    for (int i = 0; i < n; i++) {
+        const char* bytes = images[i] ? images[i] : r[i].start;
+        const size_t skip = (4 - ((uintptr_t)r[i].start & 3)) & 3;
+        for (size_t at = skip; at + 8 <= r[i].size; at += 4) { /* (4-aligned: the PS1 layouts pack pointers into 4-byte slots) */
+            uintptr_t word;
+            memcpy(&word, bytes + at, sizeof word);
+            if (!word)
+                continue;
+            int t = 0;
+            while (t < targets && !(word >= (uintptr_t)r[t].start && word - (uintptr_t)r[t].start < r[t].size))
+                t++;
+            if (t == targets)
+                continue;
+            const int is_free = i == 0 && free_unit && free_unit[at / VS_HEAP_UNIT];
+            const int is_moved = t < 2 || !strcmp(r[t].name, "stack"); /* heap, port, stack: what a resume elsewhere moves */
+            if (is_free)
+                stale++;
+            else {
+                count++;
+                by_target[t]++;
+                moved += is_moved;
+            }
+            if (is_moved && listed < limit && used < size - 200)
+                used += snprintf(out + used, (size_t)(size - used),
+                    "%s{\"at\":%llu,\"region\":\"%s%s\",\"offset\":%zu,\"to\":\"%s\",\"to_offset\":%llu%s}",
+                    listed++ ? "," : "", (unsigned long long)((uintptr_t)r[i].start + at), r[i].name, r[i].section, at,
+                    r[t].name, (unsigned long long)(word - (uintptr_t)r[t].start), is_free ? ",\"free\":true" : "");
+        }
+    }
+    for (int i = 0; i < n; i++)
+        free(images[i]);
+    free(free_unit);
+    used += snprintf(out + used, (size_t)(size - used), "],\"count\":%d,\"moved\":%d,\"free\":%d,\"by_target\":{", count, moved, stale);
+    for (int t = 0, first = 1; t < targets && used < size - 80; t++)
+        if (by_target[t]) {
+            used += snprintf(out + used, (size_t)(size - used), "%s\"%s%s\":%d", first ? "" : ",", r[t].name, r[t].section, by_target[t]);
+            first = 0;
+        }
+    return used + snprintf(out + used, (size_t)(size - used), "}}");
 }
 #endif

@@ -274,7 +274,7 @@ def egl_probe(device=None):
     bits, probe, library = found[0]
     if not probe.exists() or probe.stat().st_mtime < source.stat().st_mtime:
         probe.parent.mkdir(parents=True, exist_ok=True)
-        tmp = probe.with_name(f"egl_probe.{os.getpid()}")
+        tmp = probe.with_name(f"egl_probe.{os.getpid()}.{threading.get_ident()}")  # (threads of one test build it at once)
         built = subprocess.run(["gcc", f"-m{bits}", "-O1", str(source), "-I", str(ROOT / "pc/third_party/SDL3/include"),
                                 str(library), "-ldl", "-lm", "-lpthread", "-o", str(tmp)],
                                capture_output=True)

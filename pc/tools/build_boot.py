@@ -2043,7 +2043,8 @@ for library in host_libraries:
                 libc.add(parts[2].split("@")[0])
 libc.update({"_GLOBAL_OFFSET_TABLE_", "__dso_handle", "__data_start", "_end", "__executable_start", "etext",
              "__start_rood_state_data", "__stop_rood_state_data", "__start_rood_state_bss",
-             "__stop_rood_state_bss"})  # linker-provided (snapshot.c: code hash, state sections)
+             "__stop_rood_state_bss", "__start_rood_pointer_fields",
+             "__stop_rood_pointer_fields"})  # linker-provided (snapshot.c: code hash, state sections, pointer fields)
 libc.update({"pc_overlay_modules", "pc_overlay_modules_count", "pc_assets", "pc_asset_count", "pc_import_regions", "pc_import_region_count", "pc_text_sources", "pc_text_source_count"})  # generated before linking
 if engine_library:  # engine_boundary.S (generated before linking the host)
     libc.update({"rood_engine_slots", "rood_engine_slot_names", "rood_engine_slot_count", "rood_engine_owned",
@@ -2736,6 +2737,10 @@ if win:
         path.write_text("".join(f'{name} = "{alias}";\n' for name, alias in sorted(weak_defs.items()) if name not in strong))
 
     weak_defs_script([*objects, out / "traps.o", out / "overlay_modules_table.o", out / "asset_catalog_table.o"], out / "weak_defs.ld")
+    # The save states' pointer registry (snapshot.h PC_SNAPSHOT_POINTERS): its own section, sorted between snapshot.c's two markers
+    # and kept, as nothing references its entries by name (--gc-sections drops them otherwise; ld keeps the ELF one by its
+    # __start_/__stop_ references).
+    (out / "rood_pointers.ld").write_text("SECTIONS { .roodptr : { KEEP (*(SORT(.roodptr$*))) } } INSERT AFTER .rdata;\n")
     exe = out / "rood.exe"
     run_long([
         MINGW_GXX,
@@ -2758,12 +2763,18 @@ if win:
         str(twin(out / "asset_catalog_table.o")),
         str(out / "imports.ld"),
         str(out / "weak_defs.ld"),
+        "-Wl,-T," + str(out / "rood_pointers.ld"),
         str(win_sdl_library),
         *(win_nrd["libraries"] if win_nrd else []),
         *win_glslang_libraries,
         *[f"-l{n}" for n in WIN_SYSTEM_LIBS],
         "-o", str(exe),
     ], out / "link.rsp")
+    # The registry has its entries (snapshot.c walks from one marker to the other; an empty one would save raw pointers).
+    marks = {parts[2]: int(parts[0], 16) for parts in (line.split() for line in query([MINGW + "nm", str(exe)]).splitlines())
+             if len(parts) == 3 and parts[2] in ("pointer_fields_start", "pointer_fields_stop")}
+    if len(marks) != 2 or marks["pointer_fields_stop"] - marks["pointer_fields_start"] < 32 * 8:
+        raise SystemExit(f"rood.exe: the save states' pointer registry is empty or missing ({marks})")
     # rood-studio.exe: the host's objects alone (see the Linux link below: M4b)
     studio_host = out / "rood_studio_host.o"
     run(win_command(["gcc", *flags, *host_strict, "-c", "pc/src/rood_studio_host.c", "-o", str(studio_host)]))

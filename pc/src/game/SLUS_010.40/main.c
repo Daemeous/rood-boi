@@ -9400,9 +9400,12 @@ void vs_main_freeHeap(void* block)
 }
 
 /* Blocks start zeroed. The game has reads of memory it never wrote (spell particles among them), so on the
- * original heap their result depended on the block's old contents and placement. */
+ * original heap their result depended on the block's old contents and placement. A handed-out block's header keeps
+ * only its size: its list links were the free list's places, which nothing reads until the block is freed and relinked
+ * (and some owners write over them), so they go too, and no saved block holds an old address. */
 static void* heap_zeroed(vs_main_HeapHeader* block)
 {
+    block->prev = block->next = 0;
     __builtin_memset(block + 1, 0, (block->blockSz - 1) * VS_HEAP_UNIT);
     return block + 1;
 }
@@ -9506,7 +9509,12 @@ void* vs_main_allocHeap(u_int size)
 void vs_main_initHeap(void)
 {
     vs_main_HeapHeader* node = (vs_main_HeapHeader*)ROOD_HEAP_BASE;
+    const u_int end = (ROOD_HEAP_ORIGINAL / VS_HEAP_UNIT - 1) * VS_HEAP_UNIT;
 
+    /* Past the blocks' end nothing is state: a heap grown before starts over with its old layout's headers there, so
+     * they go (the bytes up to the old capacity; a save holds the heap up to the new one). */
+    __builtin_memset((char*)ROOD_HEAP_BASE + end, 0,
+        (vs_main_heapCapacity > ROOD_HEAP_ORIGINAL ? vs_main_heapCapacity : ROOD_HEAP_ORIGINAL) - end);
     vs_main_heapCapacity = ROOD_HEAP_ORIGINAL;
     heapA.prev = node;
     heapA.next = node;
@@ -9631,6 +9639,7 @@ static void _initCdQueue(void)
     int i;
 
     for (i = 31; i >= 0; --i) {
+        _cdQueue[i].dest = NULL; /* (a free slot holds no place: a save state's reader checks it) */
         _cdQueue[i].state = vs_main_CdQueueStateFree;
     }
 }
@@ -9706,6 +9715,7 @@ void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot* slot)
 {
     pc_queue_trace("F", pc_asset_path(slot->asset), (int)(slot - _cdQueue), 0);
     slot->state = vs_main_CdQueueStateFree;
+    slot->dest = NULL; /* (its buffer is the owner's again: a free slot holds no place) */
 }
 
 /* A file is read when it is asked for: the slot is Loaded at once (the host's reads are synchronous), and the game's waits for its
