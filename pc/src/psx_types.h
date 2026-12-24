@@ -23,8 +23,16 @@
 /* The game heap: a reservation of ROOD_HEAP_RESERVE bytes, of which the host makes the first rood_heap_committed usable.
  * Its capacity is game state (vs_main_heapCapacity, main.h): it starts at the original's (ROOD_HEAP_ORIGINAL) and never
  * passes the reservation. */
-extern __UINTPTR_TYPE__ rood_heap_base __attribute__((weak));
-extern __UINTPTR_TYPE__ rood_heap_committed __attribute__((weak));
+/* boot_runtime.c defines the three arena variables and says so before its includes (ROOD_ARENA_DEFINITIONS): there they
+ * must not be weak. On Windows a weak definition stays a weak external, so the other units' weak references kept their own
+ * default of 0 and rood_guest_memory refused every pointer (the HUD's player query and the state RPC found no player). */
+#ifdef ROOD_ARENA_DEFINITIONS
+#define ROOD_ARENA_WEAK_
+#else
+#define ROOD_ARENA_WEAK_ __attribute__((weak))
+#endif
+extern __UINTPTR_TYPE__ rood_heap_base ROOD_ARENA_WEAK_;
+extern __UINTPTR_TYPE__ rood_heap_committed ROOD_ARENA_WEAK_;
 #define ROOD_HEAP_BASE (&rood_heap_base ? rood_heap_base : ROOD_HEAP_DEFAULT)
 #define ROOD_HEAP_ORIGINAL 0xF2000
 #define ROOD_HEAP_RESERVE 0x10000000ull /* 256 MB */
@@ -32,7 +40,7 @@ extern __UINTPTR_TYPE__ rood_heap_committed __attribute__((weak));
  * change the game's allocation pattern. game/common/port_arena.zig is the allocator (header, roots, size-class free
  * lists). The snapshot saves all of it as the "port" range, so its size is a deliberate setting (a snapshot only loads
  * into a build with the same range). */
-extern __UINTPTR_TYPE__ rood_port_base __attribute__((weak));
+extern __UINTPTR_TYPE__ rood_port_base ROOD_ARENA_WEAK_;
 #define ROOD_PORT_BASE (&rood_port_base ? rood_port_base : ROOD_PORT_DEFAULT)
 #define ROOD_PORT_SIZE 0x40000
 /* A 32-bit identity for a place the game only compares (boot_runtime.c): the same for the same place in any process,
