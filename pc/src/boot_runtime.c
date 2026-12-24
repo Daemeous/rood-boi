@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#define ROOD_ARENA_DEFINITIONS /* psx_types.h: rood_heap_base, rood_heap_committed and rood_port_base are defined here, not weak */
 #include "snapshot.h"
 #include "tex_window.h"
 #include "asset_catalog.h"
