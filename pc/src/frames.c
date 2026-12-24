@@ -120,6 +120,28 @@ int pc_frames_at_in(const pc_frames_state* s, int x, int y, int place[4])
     return -1;
 }
 
+/* Whether `frame` is in use and holds r (x, y, w, h) whole; where the frame lies in `place`. */
+static int frame_holds(const pc_frames_state* s, int frame, const int r[4], int place[4])
+{
+    int whole[4] = { 0, 0, 0, 0 };
+    if (frame < 0 || frame >= PC_FRAME_COUNT || !(s->live & 1u << frame))
+        return 0;
+    pc_frames_size_in(s, frame, &whole[2], &whole[3]);
+    return pc_frames_place_in(s, frame, whole, place) && r[0] >= place[0] && r[1] >= place[1] && r[0] + r[2] <= place[0] + place[2]
+        && r[1] + r[3] <= place[1] + place[3];
+}
+int pc_frames_holding_in(const pc_frames_state* s, const int r[4], int prefer, int place[4])
+{
+    if (r[2] <= 0 || r[3] <= 0)
+        return -1;
+    if (frame_holds(s, prefer, r, place))
+        return prefer;
+    for (int frame = 0; frame < PC_FRAME_COUNT; frame++)
+        if (frame_holds(s, frame, r, place))
+            return frame;
+    return -1;
+}
+
 unsigned pc_frames_page(int frame, int x, int y, int abr)
 {
     int at[4] = { x, y, 0, 0 }, r[4];

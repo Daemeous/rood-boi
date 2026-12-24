@@ -247,25 +247,12 @@ static int drawn_blend;
 /* An area set by where it lies (draw_area_where) is named by its frame at its first use (area_now): the raw commands set the corners and the
  * offset one word at a time, and the frame is looked up once for what is drawn. `area_prefer`: the frame it was in before. */
 static int area_unnamed, area_prefer = -1;
-/* The frame in use (frames.h) that holds the whole rectangle (x, y, w, h where it lies), `prefer` first (the frame drawn into: frames in use
- * can share a place); its place in `place`. -1: none (texture space, an empty area, or one across frames). */
+/* The frame in use (frames.h) that holds the whole rectangle (x, y, w, h where it lies), `prefer` first; its place in `place`. -1: none. */
 static int frame_holding(const int r[4], int prefer, int place[4])
 {
     pc_frames_state state;
     pc_frames_state_now(&state);
-    int frame = -1;
-    if (prefer >= 0 && state.live & 1u << prefer) {
-        int whole[4] = { 0, 0, 0, 0 };
-        pc_frames_size_in(&state, prefer, &whole[2], &whole[3]);
-        if (pc_frames_place_in(&state, prefer, whole, place) && r[0] >= place[0] && r[1] >= place[1] && r[0] < place[0] + place[2]
-            && r[1] < place[1] + place[3])
-            frame = prefer;
-    }
-    if (frame < 0)
-        frame = pc_frames_at_in(&state, r[0], r[1], place);
-    if (frame < 0 || r[2] <= 0 || r[3] <= 0 || r[0] + r[2] > place[0] + place[2] || r[1] + r[3] > place[1] + place[3])
-        return -1;
-    return frame;
+    return pc_frames_holding_in(&state, r, prefer, place);
 }
 /* The drawing area set in `frame`'s logical units (a frame the game names). The renderer is told at once (a record when it changed), so it
  * maps the area with the frames as they are now. */
@@ -300,6 +287,12 @@ static const pc_hwc_draw_area* area_now(void)
     }
     pc_hwc_set_draw_area(&draw_area);
     return &draw_area;
+}
+/* The frame a VRAM fill lies in (x, y, w, h where it lies): the drawing area's first (a screen cleared in the frame just named). */
+static int fill_frame(int x, int y, int w, int h)
+{
+    int place[4];
+    return frame_holding((const int[4]) { x, y, w, h }, area_unnamed ? area_prefer : draw_area.frame, place);
 }
 /* Where the draw offset lies (x, y): the offset and the frame's place. */
 static void area_origin(int origin[2])
@@ -803,7 +796,7 @@ void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b)
             win_write(px, py, pw, ph, NULL, color);
             vram_note_written(px, py, pw, ph);
             pc_hwc_mark(px, py, px + pw - 1, py + ph - 1);
-            pc_hwc_vram_filled(px, py, pw, ph, r, g, b, color);
+            pc_hwc_vram_filled(px, py, pw, ph, r, g, b, color, fill_frame(px, py, pw, ph));
         }
     }
 }
@@ -820,7 +813,7 @@ void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b)
     win_write(x0, y0, x1 - x0, y1 - y0, NULL, color);
     vram_note_written(x0, y0, x1 - x0, y1 - y0);
     pc_hwc_mark(x0, y0, x1 - 1, y1 - 1);
-    pc_hwc_vram_filled(x0, y0, x1 - x0, y1 - y0, r, g, b, color);
+    pc_hwc_vram_filled(x0, y0, x1 - x0, y1 - y0, r, g, b, color, fill_frame(x0, y0, x1 - x0, y1 - y0));
 }
 static void copy_file(const char* from, const char* to)
 {
@@ -1781,7 +1774,8 @@ void pc_draw_env(int frame, const int local[4], const int offset[2], int tp)
 }
 void pc_draw_area_clear(int r, int g, int b)
 {
-    pc_hwc_vram_fill(draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3], r, g, b);
+    pc_hwc_vram_fill(draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3], r, g, b,
+        fill_frame(draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3]));
 }
 void pc_draw_area_background(pc_view_background background)
 {
@@ -2773,10 +2767,8 @@ void pc_battle_frame_complete(void)
 
 void pc_photo_effect_draw_state(photo_effect_draw_state* state)
 {
-    int origin[2];
-    area_origin(origin);
-    *state = (photo_effect_draw_state){
-        { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] }, { origin[0], origin[1] },
-        (unsigned)tpage, texture_window, mask_set, mask_check
-    };
+    const pc_hwc_draw_area* a = area_now();
+    *state = (photo_effect_draw_state){ a->frame, { a->local[0], a->local[1], a->local[2], a->local[3] }, { a->offset[0], a->offset[1] },
+        (unsigned)tpage, texture_window, mask_set, mask_check, { 0, 0, 0 } };
+    pc_frames_state_now(&state->frames);
 }

@@ -33,6 +33,10 @@ int pc_frames_place_in(const pc_frames_state* s, int frame, const int local[4], 
 /* The inverse of pc_frames_place over the frames in use: the frame the target's point (x, y) lies in, and in `place` (if not NULL) where
  * that whole frame lies (x, y, w, h). -1: texture space. */
 int pc_frames_at_in(const pc_frames_state* s, int x, int y, int place[4]);
+/* The frame in use that holds the whole rectangle r (x, y, w, h where it lies): `prefer` if it does (the frame drawn into: frames in use can
+ * share a place or overlap), else the first in use (frames.h order) that does; its place in `place`. -1: none (texture space, an empty
+ * rectangle, or one across frames). */
+int pc_frames_holding_in(const pc_frames_state* s, const int r[4], int prefer, int place[4]);
 /* The game names a frame (live from now; pc_frames_page, _capture, _xy and the display and draw-area setters call it); vs_main_setFrames
  * leaves the buffers alone live (pc_frames_reset). pc_frames_sync sends a changed state to the renderer. */
 void pc_frames_use(int frame);

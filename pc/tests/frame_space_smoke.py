@@ -12,6 +12,11 @@ At the opening checkpoint, where only the game's two buffers are in use (RPC gpu
    The drawing area follows its frame: buffer 1's area set again after the buffers were made wider is clipped at its new place.
 3. Widescreen: a copy out of the buffer makes a screen copy (a sprite sampling it at its place is a cover), and a copy in
    texture space over it ends it.
+   Recorded ops are filed under the frame the game named for the drawing area (one sharing buffer 0's place, one whose corner lies
+   in buffer 1), and a batch's texels under the frame the game decided where it drew them (the drawing area's first, else the first
+   in use that holds them: an area named after it, before the batch is flushed, does not change that); after an in-process rewind the
+   filing is a fresh run's from the same state. Texels whole in one frame though their corner lies in another (x 600..680: buffer 1 and the
+   title menu's frame overlap) are filed under the one that holds them.
 4. On Vulkan and OpenGL: a narrow image (a CLUT's width) uploaded over part of a stale cell (a quad drawn outside every frame),
    then sampled by a sprite (which reads the cell back): the texture memory and the sprite have the image, not the quad.
 5. 64 bits, the engine library (build_boot.py --engine-library): after an RPC reload the renderer is sent the frames in use
@@ -36,6 +41,7 @@ failures = []
 RED = (255, 0, 0)
 GREEN = 0x03E0  # (15-bit texel)
 BUFFER = (0, 0, 320, 224)  # the drawing area the writes use (inside buffer 0 at any of the game's buffer sizes)
+FRAME_0, FRAME_1, SAVE_0, TITLE_MENU = 0, 1, 4, 8  # frame ids (frames.h): the buffers, the save screen's buffer, the title menu's
 
 
 def check(ok, what):
@@ -165,8 +171,86 @@ def static_cases(work):
         check(after and not after[-1].endswith(": cover"),
               f"a copy in texture space over a copy of the screen ends it: a sprite sampling it is not a cover ({after[-1:]})")
         check(before and before[-1].endswith(": cover"), f"(control: one sampling a copy of the screen at its place is: {before[-1:]})")
+
+        # (and) The renderer files a recorded op under the frame the game named for its drawing area (RPC gpu_draw frame; RPC graphics
+        # recorded_areas and recorded_sampled: the newest game frame's ops by frame, [none, frame 0, ...]), and what a batch samples
+        # under the frame decided where it was drawn: the save screen's buffer shares buffer 0's place, and the title menu's frame
+        # (x 512, 512 x 480) begins inside buffer 1, which does not hold it whole.
+        def newest_ops(game, *draws):
+            """Draws in frames, one RPC gpu_draw (frame) each, then the most ops by frame of the newest recordings over the vsyncs
+            after (the frame drawn in closes at a vsync's end; the game's own frames close too). A reading the same as the one before
+            the draws is the recording from before them (right after a rewind, until the renderer has taken the restored state)."""
+            def reading():
+                reply = game.call("graphics")
+                return reply["recorded_areas"], reply["recorded_sampled"]
+            before = reading()
+            for draw in draws:
+                game.call("gpu_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, **draw)
+            areas, sampled, readings = [0] * 10, [0] * 10, []
+            for _ in range(4):
+                game.run(1)
+                now = reading()
+                if now != before:
+                    readings.append(now)
+                    areas = [max(a, b) for a, b in zip(areas, now[0])]
+                    sampled = [max(a, b) for a, b in zip(sampled, now[1])]
+            return areas, sampled, readings
+
+        def in_frame(frame, w, h, words):
+            return dict(frame=frame, area_w=w, area_h=h, packet=word_hex(words))
+
+        areas, _, _ = newest_ops(game, in_frame(SAVE_0, 320, 224, quad(8, 8, 16, 16, RED)))
+        check(areas[1 + SAVE_0] > 0, f"a draw in the save screen's buffer is filed under it, not buffer 0 ({areas})")
+        # (one draw: the save screen's buffer, then buffer 0's area at the same place, a quad in each)
+        _, _, readings = newest_ops(game, dict(in_frame(SAVE_0, 320, 224, quad(8, 8, 16, 16, RED)), then_frame=FRAME_0, then_area_w=320,
+                                               then_area_h=224, then_packet=word_hex(quad(8, 8, 16, 16, RED))))
+        ours = [r[0] for r in readings if sum(r[0]) == 2]
+        check(bool(ours) and ours[0][1 + SAVE_0] == 1 and ours[0][1 + FRAME_0] == 1,
+              f"two areas at the same place in two frames are two ops, one under each ({ours[:1] or readings})")
+        # (one draw, so one recording of its own: the sprite's batch is still open when buffer 1's area is named after it, and flushed by
+        # the quad drawn there)
+        _, _, readings = newest_ops(game, dict(in_frame(TITLE_MENU, 512, 480, quad(8, 8, 16, 16, RED) + sprite(8 | 2 << 7, 0, 0, 32, 32)),
+                                               then_frame=FRAME_1, then_area_w=320, then_area_h=224,
+                                               then_packet=word_hex(quad(8, 8, 16, 16, RED))))
+        ours = [r for r in readings if r[0][1 + FRAME_1] == 1 and r[0][1 + TITLE_MENU] == sum(r[0]) - 1]  # (its own: nothing else in it)
+        areas, sampled = ours[0] if ours else ([], [0] * 10)
+        check(bool(ours) and areas[1 + TITLE_MENU] >= 2,
+              f"draws in the title menu's frame are filed under it, though its corner lies in buffer 1 ({areas or readings})")
+        check(sampled[1 + TITLE_MENU] > 0 and sampled[1 + FRAME_1] == 0,
+              f"a sprite sampling the title menu's frame where buffer 1 lies too samples the frame it is drawn in, "
+              f"not buffer 1 named before its batch was flushed ({sampled})")
+
+        # (and) Texels across where buffer 1 ends (x 600..680) lie whole in the title menu's frame, which overlaps it: filed under that frame
+        # (the frame holding them whole is looked for among all in use, not only the one at their corner).
+        _, _, readings = newest_ops(game, in_frame(FRAME_0, 320, 224, sprite(9 | 2 << 7, 24, 0, 80, 32)))
+        ours = [r[1] for r in readings if r[0][1 + FRAME_0] == sum(r[0]) <= 2]  # (its own: nothing else in it)
+        check(bool(ours) and ours[0][1 + TITLE_MENU] > 0 and ours[0][0] == 0,
+              f"a sprite sampling x 600..680 is filed under the title menu's frame, not texture space ({ours[:1] or readings})")
+
+        # (and) The same state twice: rewound to in process after the title menu's frame was drawn into, and launched afresh from a save
+        # state of it. A sprite in buffer 0 sampling where buffer 1 and the title menu's frame both lie is filed the same in both.
+        probe = in_frame(FRAME_0, 320, 224, sprite(8 | 2 << 7, 0, 0, 32, 32))
+        snap = work / "frame-space.state"
+        game.mark()
+        game.call("snapshot", action="save", path=str(snap))
+        deadline = time.monotonic() + 60
+        while not snap.exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        game.call("gpu_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, **in_frame(TITLE_MENU, 512, 480, quad(8, 8, 16, 16, RED)))
+        game.rewind()  # (the title menu's frame named last of all before it)
+        _, rewound, _ = newest_ops(game, probe)
     finally:
         game.close()
+    fresh_game = rood_rpc.Game.launch(snapshot=snap, fast=True, log=work / "game-fresh.log", extra_env=checkpoints._base_env(work),
+                                      socket_path=f"/tmp/rood-frame-space-fresh-{os.getpid()}.sock")
+    try:
+        _, fresh, _ = newest_ops(fresh_game, probe)
+    finally:
+        fresh_game.close()
+    pick = [1 + FRAME_1, 1 + TITLE_MENU]
+    check([rewound[i] for i in pick] == [fresh[i] for i in pick] and sum(fresh[i] for i in pick) > 0,
+          f"after a rewind the sprite's texels are filed as in a fresh run from the same state (buffer 1, title menu: "
+          f"rewound {[rewound[i] for i in pick]}, fresh {[fresh[i] for i in pick]})")
 
 
 def stale_case(work, renderer):

@@ -222,11 +222,13 @@ static const recording* photo_scene_recording(int* replayed, int rect[4])
     const recorded_op* room = recording_op(drawn, everywhere, 1, &overlap);
     if (!room)
         return NULL;
-    rect[0] = room->clip[0], rect[1] = room->clip[1];
-    if (rect[2] <= 0 || rect[2] > room->clip[2])
-        rect[2] = room->clip[2];
-    if (rect[3] <= 0 || rect[3] > room->clip[3])
-        rect[3] = room->clip[3];
+    int area[4];
+    op_area(room, area);
+    rect[0] = area[0], rect[1] = area[1];
+    if (rect[2] <= 0 || rect[2] > area[2])
+        rect[2] = area[2];
+    if (rect[3] <= 0 || rect[3] > area[3])
+        rect[3] = area[3];
     *replayed = 0;
     return drawn;
 }
@@ -845,6 +847,15 @@ static int photo_range_plan(const recording* frame, const recorded_op* room,
 
 /* Frame camera changes rotate the authored sky basis while its translation
  * stays centred on the eye. The dome was already loaded by the live draw. */
+/* Where an effect's drawing area (x, y, w, h) and draw offset (x, y) lie in the target: its frame placed with the frames it was drawn with. */
+static void photo_draw_area(const photo_effect_draw_state* d, int clip[4], int offset[2])
+{
+    const int at[4] = { d->offset[0], d->offset[1], 0, 0 };
+    int o[4];
+    frame_rect_in(&d->frames, d->frame, d->clip, clip);
+    frame_rect_in(&d->frames, d->frame, at, o);
+    offset[0] = o[0], offset[1] = o[1];
+}
 static int photo_draw_sky_sphere(const recording* frame, const photo_scene_draw* span, const photo_view* view)
 {
     if (!view->moved || span->effect_offset == SIZE_MAX)
@@ -880,18 +891,19 @@ static int photo_draw_sky_sphere(const recording* frame, const photo_scene_draw*
     if (!count)
         return 0;
     hw_vertex vertices[3 * SKY_DOME_TRIS];
-    int used = 0;
+    int used = 0, clip[4], offset[2];
+    photo_draw_area(&record.submission.draw, clip, offset);
     for (int i = count - 1; i >= 0; --i) {
         const pc_item* item = &polygons[i];
         for (int c = 0; c < 3; ++c) {
             vertices[used++] = (hw_vertex){
-                .x = item->x[c] + record.submission.draw.offset[0],
-                .y = item->y[c] + record.submission.draw.offset[1],
+                .x = item->x[c] + offset[0],
+                .y = item->y[c] + offset[1],
                 .r = item->rgb[c][0], .g = item->rgb[c][1], .b = item->rgb[c][2],
             };
         }
     }
-    draw_batch(replay.fbo, vertices, used, 4, record.submission.draw.clip);
+    draw_batch(replay.fbo, vertices, used, 4, clip);
     return 1;
 }
 
@@ -901,8 +913,8 @@ static void photo_rain_line(const short first[3], const short last[3], const pho
 {
     const photo_projected_vertex a = photo_project_vertex(projection, &projection->camera, first);
     const photo_projected_vertex b = photo_project_vertex(projection, &projection->camera, last);
-    const int* offset = draw->offset;
-    const int* clip = draw->clip;
+    int clip[4], offset[2];
+    photo_draw_area(draw, clip, offset);
     const int sx = (short)a.xy + offset[0], sy = (short)(a.xy >> 16) + offset[1];
     if (a.depth < 16 || b.depth < 16 || a.depth >= 8192 ||
         sx < clip[0] || sx >= clip[0] + clip[2] || sy < clip[1] || sy >= clip[1] + clip[3])
@@ -990,9 +1002,11 @@ static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw
         return;
     for (int o = span->first.op; o < frame->op_count && o <= span->end.op; ++o) {
         const recorded_op* op = &frame->ops[o];
+        int clip[4];
+        op_area(op, clip);
         if (op->fill) {
             if (op->fill == 1 && o < span->end.op)
-                fill_target(replay.fbo, op->clip[0], op->clip[1], op->clip[2], op->clip[3], op->first, op->count, op->blend);
+                fill_target(replay.fbo, clip[0], clip[1], clip[2], clip[3], op->first, op->count, op->blend);
             continue;
         }
         int first = op->first > span->first.vertex ? op->first : span->first.vertex;
@@ -1011,18 +1025,18 @@ static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw
             if (view->moved && (vertices[0].flags & FLAG_TEXTURED)) {
                 int uv[6] = { vertices[0].u, vertices[0].v, vertices[1].u, vertices[1].v,
                     vertices[2].u, vertices[2].v };
-                afterimage = other_frame_sample(uv, 4, vertices[0].tpage, op->clip, vertices[0].z <= 0);
+                afterimage = other_frame_sample(uv, 4, vertices[0].tpage, clip, vertices[0].z <= 0);
                 pc_hw_afterimages_skipped += afterimage;
             }
             if (afterimage || ((hidden & PC_PHOTO_HIDE_GAME2D) && (tri->present || tri->wire))
                 || (tri->phases && tri->phase != phase_pick(photo_picture->scene_fraction, tri->phases))) {
                 if (v > run)
-                    draw_batch(replay.fbo, frame->vertices + run, v - run, op->blend, op->clip);
+                    draw_batch(replay.fbo, frame->vertices + run, v - run, op->blend, clip);
                 run = v + 3;
             }
         }
         if (last > run)
-            draw_batch(replay.fbo, frame->vertices + run, last - run, op->blend, op->clip);
+            draw_batch(replay.fbo, frame->vertices + run, last - run, op->blend, clip);
     }
 }
 
@@ -1055,9 +1069,11 @@ static void photo_draw_ordered(const recording* frame, const photo_view* view, f
         }
         const recorded_op* op = &frame->ops[range->op];
         uint32_t list = range->list;
+        int clip[4], origin[2];
+        op_area(op, clip), op_origin(op, origin);
         tex_restore();
         if (!range->count) {
-            draw_native(replay.fbo, list, op->clip, op->count, op->blend, op->window,
+            draw_native(replay.fbo, list, clip, origin[0], origin[1], op->window,
                 (int)op->mask, &view->camera, fraction);
             continue;
         }
@@ -1065,7 +1081,7 @@ static void photo_draw_ordered(const recording* frame, const photo_view* view, f
         while (i < count && ranges[i].list == list && ranges[i].op == range->op
             && ranges[i].count && ranges[i].first == range->first + length)
             length += ranges[i++].count;
-        draw_translucent(replay.fbo, list, range->first, length, op->clip, op->count, op->blend,
+        draw_translucent(replay.fbo, list, range->first, length, clip, origin[0], origin[1],
             op->window, (int)op->mask, &view->camera, fraction);
     }
 }
@@ -1144,10 +1160,12 @@ int pc_hw_photo_present_now(const photo_view* requested)
     }
     if (!frame->photo_placement_count)
         return 0;
-    view.room.clip[0] = room_op->clip[0] - room_op->count;
-    view.room.clip[1] = room_op->clip[1] - room_op->blend;
-    view.room.clip[2] = view.room.clip[0] + room_op->clip[2];
-    view.room.clip[3] = view.room.clip[1] + room_op->clip[3];
+    int room_area[4], room_origin[2];
+    op_area(room_op, room_area), op_origin(room_op, room_origin);
+    view.room.clip[0] = room_area[0] - room_origin[0];
+    view.room.clip[1] = room_area[1] - room_origin[1];
+    view.room.clip[2] = view.room.clip[0] + room_area[2];
+    view.room.clip[3] = view.room.clip[1] + room_area[3];
     const photo_room_marker* room_markers = NULL;
     int room_count = view.moved
         ? render_photo_scene_begin((uint32_t)room_op->first, &view.room, &view.room_selection, &room_markers)

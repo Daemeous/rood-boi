@@ -197,13 +197,17 @@
  *   gpu_dump {path, replay, composed}      write the scaled hardware VRAM target as a PPM
  *                                (replay: the last interpolated frame's)
  *   gpu_draw {packet, texture_x, texture_y, texture_w, texture_h, texture,
- *             area_x, area_y, area_w, area_h, offset_x, offset_y}
+ *             area_x, area_y, area_w, area_h, offset_x, offset_y, frame,
+ *             then_frame, then_area_w, then_area_h, then_packet}
  *                                tests: load 16-bit texels (hex, little-endian)
- *                                into VRAM, set the drawing area and offset,
+ *                                into VRAM, set the drawing area and offset
+ *                                (frame: in that frame's units, the frame named),
  *                                then draw GP0 command words (hex, little-endian
  *                                32-bit) on both rasterizers (CPU VRAM, read via
  *                                the vram symbol, and the hardware target,
- *                                gpu_dump); the game's next frame resets the area
+ *                                gpu_dump); then_*: a second packet right after,
+ *                                in then_frame's area (0, 0, w, h); the game's
+ *                                next frame resets the area
  *   scene                        captured room: triangle count, bounds, camera
  *                                (the camera the presented picture was drawn with)
  *   gi_dump {path, count, light} Vulkan: the last GI update's world position,
@@ -1666,6 +1670,20 @@ static int answer_on_rpc_thread(pc_rpc_peer peer, const char* request)
     return 1;
 }
 
+/* GP0 command words from hex (little-endian) into words[1..]: how many (1-255), 0 when it is not that many whole words. */
+static int packet_words(const char* hex, uint32_t* words)
+{
+    const size_t count = strlen(hex) / 8;
+    if (!count || count > 255 || strlen(hex) % 8)
+        return 0;
+    for (size_t i = 0; i < count; i++) {
+        unsigned b[4];
+        if (sscanf(hex + 8 * i, "%2x%2x%2x%2x", &b[0], &b[1], &b[2], &b[3]) != 4)
+            return 0;
+        words[1 + i] = b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
+    }
+    return (int)count;
+}
 static void handle_method(int peer, const char* request)
 {
     char id[64], method[64], text[512];
@@ -3324,6 +3342,18 @@ static void handle_method(int peer, const char* request)
             unsigned at[2];
             pc_hw_arrivals(at);
             used += snprintf(result + used - 1, sizeof result - used + 1, ",\"arrivals\":[%u,%u]}", at[0], at[1]) - 1;
+        }
+        extern void pc_hw_recorded_frames(int counts[2][PC_FRAME_COUNT + 1]) __attribute__((weak));
+        if (pc_hw_recorded_frames && used < (int)sizeof result - 32 * (PC_FRAME_COUNT + 1)) { /* (the newest frame's ops by frame: [none, frame 0, ...]) */
+            int counts[2][PC_FRAME_COUNT + 1];
+            pc_hw_recorded_frames(counts);
+            for (int k = 0; k < 2; k++) {
+                char list[16 * (PC_FRAME_COUNT + 1)];
+                int at = 0;
+                for (int f = 0; f <= PC_FRAME_COUNT; f++)
+                    at += snprintf(list + at, sizeof list - (size_t)at, "%s%d", f ? "," : "", counts[k][f]);
+                used += snprintf(result + used - 1, sizeof result - used + 1, ",\"recorded_%s\":[%s]}", k ? "sampled" : "areas", list) - 1;
+            }
         }
         for (int k = 0; k < editor_count && used < (int)sizeof result - 64; k++)
             used += editor_keys[k].flag
@@ -5668,29 +5698,40 @@ static void handle_method(int peer, const char* request)
             pc_image_name((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels, PC_IMAGE_TEXTURE, "rpc.gpu_draw");
             pc_vram_transfer((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels, 1);
         }
-        size_t count = 0;
-        if (string_value(member(params, "packet"), hex, sizeof hex)) {
-            count = strlen(hex) / 8;
-            if (!count || count > 255 || strlen(hex) % 8) {
-                fail(peer, id, -32602, "packet needs 1-255 whole words");
-                return;
-            }
-            for (size_t i = 0; i < count; i++) {
-                unsigned b[4];
-                if (sscanf(hex + 8 * i, "%2x%2x%2x%2x", &b[0], &b[1], &b[2], &b[3]) != 4) {
-                    fail(peer, id, -32602, "bad packet hex");
-                    return;
-                }
-                words[1 + i] = b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
-            }
+        static uint32_t then_words[1 + 255];
+        int count = 0, then_count = 0;
+        if (string_value(member(params, "packet"), hex, sizeof hex) && !(count = packet_words(hex, words))) {
+            fail(peer, id, -32602, "packet needs 1-255 whole words of hex");
+            return;
         }
-        pc_draw_env(-1, (const int[4]) { (int)area[0], (int)area[1], (int)area[2], (int)area[3] }, (const int[2]) { (int)area[4], (int)area[5] },
-            0); /* (where it lies: the frame that holds it is looked up) */
+        long long frame = -1, then = -1, then_size[2] = { 0, 0 }; /* (frame: the area and offset in that frame's units, the frame named; else where they lie, the frame looked up) */
+        number_value(member(params, "frame"), &frame);
+        number_value(member(params, "then_frame"), &then);
+        number_value(member(params, "then_area_w"), &then_size[0]);
+        number_value(member(params, "then_area_h"), &then_size[1]);
+        if (frame >= PC_FRAME_COUNT || then >= PC_FRAME_COUNT) {
+            fail(peer, id, -32602, "frame is not one of frames.h's");
+            return;
+        }
+        if (then >= 0 && !(string_value(member(params, "then_packet"), hex, sizeof hex) && (then_count = packet_words(hex, then_words)))) {
+            fail(peer, id, -32602, "then_packet needs 1-255 whole words of hex");
+            return;
+        }
+        if (frame >= 0)
+            pc_frames_use((int)frame);
+        pc_draw_env(frame < 0 ? -1 : (int)frame, (const int[4]) { (int)area[0], (int)area[1], (int)area[2], (int)area[3] },
+            (const int[2]) { (int)area[4], (int)area[5] }, 0);
         if (count) {
             words[0] = (uint32_t)count << 24;
             pc_draw_packet(words, 0);
         }
-        snprintf(result, sizeof result, "{\"words\":%zu}", count);
+        if (then_count) { /* (what the first packet left open is still open when the second's area is named) */
+            pc_frames_use((int)then);
+            pc_draw_env((int)then, (const int[4]) { 0, 0, (int)then_size[0], (int)then_size[1] }, (const int[2]) { 0, 0 }, 0);
+            then_words[0] = (uint32_t)then_count << 24;
+            pc_draw_packet(then_words, 0);
+        }
+        snprintf(result, sizeof result, "{\"words\":%d}", count + then_count);
         reply(peer, id, result);
     } else if (!strcmp(method, "gpu_dump")) {
         char path[400];

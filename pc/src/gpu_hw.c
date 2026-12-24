@@ -341,6 +341,11 @@ static void trace_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned
 static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, const int* clip);
 static int side_paint_count;
 static void side_paint_forget(int x, int y, int w, int h);
+/* The frame of the drawing area the stream named last (C_DRAW_AREA, pc_hw_draw_area; -1: none, the area lies in texture space): what a
+ * recorded op is filed under, and the frame first looked in for what it samples (record_vertices: frames.h pc_frames_holding_in, a pure
+ * mapping of the recorded op). Nothing is inferred from earlier draws: what holds a draw keeps its frame with it, as it keeps its clip (the
+ * batch: batch_frame, part of its key; text pieces, held glyphs, the pending translucent range). */
+static int primitive_frame = -1;
 void pc_hw_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv, const int* clip, uint64_t order)
 { PC_HW_METER(set_bounds);
     primitive_order = order;
@@ -853,6 +858,7 @@ static glyph_id batch_glyph[MAX_VERTICES / 3]; /* per triangle of the batch: whi
 static int batch_variants;
 #define TAG_VARIANT(tag) ((tag) && ((tag) & 255) != ((tag) >> 8))
 static int batch_clip[4] = { -1, -1, -1, -1 };
+static int batch_frame = -1; /* the drawing area's frame (primitive_frame): the batch's, as its clip */
 /* Native VRAM the sampled copy (native_texture) lacks, in bands of 16 rows
  * of each tile column (64 halfwords): bit b of dirty_bands[column] is rows
  * 16 b .. 16 b + 15. dirty_tiles sums them up per 64 x 256 tile (16 x 2).
@@ -877,12 +883,15 @@ void pc_hw_draw_area(int frame, const int* local, const int* offset, int* clip, 
 {
     const int at[4] = { offset[0], offset[1], 0, 0 };
     int o[4];
-    if (frame < 0 || !pc_frames_place_in(&hw_frames, frame, local, clip) || !pc_frames_place_in(&hw_frames, frame, at, o)) {
+    if (frame < 0 || frame >= PC_FRAME_COUNT || !pc_frames_place_in(&hw_frames, frame, local, clip)
+        || !pc_frames_place_in(&hw_frames, frame, at, o)) {
         memcpy(clip, local, 4 * sizeof *clip);
         origin[0] = offset[0], origin[1] = offset[1];
+        primitive_frame = -1;
         return;
     }
     origin[0] = o[0], origin[1] = o[1];
+    primitive_frame = frame;
 }
 /* Where the frame's logical rectangle (x, y, w, h) lies in the target, in its pixels (out: x, y, w, h; a negative size is empty). Frame -1:
  * `local` is in the target's units already (a drawing area as pc_hw_draw_area mapped it, a recording's clip). The one mapping from
@@ -894,6 +903,23 @@ static void frame_target_rect(int frame, const int* local, int* out)
         r[0] = r[1] = r[2] = r[3] = 0;
     out[0] = r[0] * pc_hw_scale_x, out[1] = r[1] * pc_hw_scale;
     out[2] = r[2] > 0 ? r[2] * pc_hw_scale_x : 0, out[3] = r[3] > 0 ? r[3] * pc_hw_scale : 0;
+}
+/* A recording's rectangle (x, y, w, h in `frame`'s units, frame -1: the target's) where it lies in the target's units, with the frames `s` it was
+ * recorded with (the vertices recorded with it lie where the frame did then). */
+static void frame_rect_in(const pc_frames_state* s, int frame, const int* local, int* out)
+{
+    if (frame < 0 || !pc_frames_place_in(s, frame, local, out))
+        memcpy(out, local, 4 * sizeof *out);
+}
+/* Whether `frame` is in use and holds the target's rectangle r (x, y, w, h) whole; where that frame lies in `place`. */
+static int frame_whole(int frame, const int* r, int place[4])
+{
+    int whole[4] = { 0, 0, 0, 0 };
+    if (frame < 0 || !(hw_frames.live & 1u << frame))
+        return 0;
+    pc_frames_size_in(&hw_frames, frame, &whole[2], &whole[3]);
+    return pc_frames_place_in(&hw_frames, frame, whole, place) && r[0] >= place[0] && r[1] >= place[1] && r[0] + r[2] <= place[0] + place[2]
+        && r[1] + r[3] <= place[1] + place[3];
 }
 /* Writes by space (A4): texture space is what meets no frame in use. The target still takes every write (it covers texture space until the
  * frames are packed as its only cells); the census says what that change has to carry: copies stay within texture space, and frames get
@@ -1949,12 +1975,13 @@ static struct {
     int first, count, clip[4], ox, oy, mask;
     unsigned window;
     size_t placement_first;
+    int frame; /* (its drawing area's: primitive_frame) */
 } pending_translucent;
 static int has_pending_translucent;
 static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, const int* clip, int ox, int oy,
     unsigned window, int mask, const render_camera* camera, float t);
 static void record_translucent(uint32_t list, int first, int count, const int* clip, int ox, int oy, unsigned window,
-    int mask, size_t placement_first);
+    int mask, size_t placement_first, int frame);
 static size_t photo_place_translucent(uint32_t list, int first, int count);
 static int overlay_on, overlay_count;
 static void overlay_hold(void);
@@ -1969,11 +1996,30 @@ static int replay_records[4];
  * engine reload: resync_texture_memory), not with the recordings: they are the frames' own pictures, kept at any scale (read resampled after
  * a new one) and whatever the text atlas did; forgotten at a new scale, the afterimage read the live capture for a frame (the game's packets,
  * not the records: the Map's rooms) and the trail started again. Which one a copy reads: kept_frames.h. */
-static pc_kept_frame kept_frames[3];
+static struct {
+    uint32_t seq;
+    int valid;
+    int frame, local[4];     /* the buffer's area kept: in that frame's units (-1: where it lay), */
+    pc_frames_state frames; /* with the frames as they were when it was kept (placed with them: frame_rect_in) */
+} kept_frames[3];
 /* The recording forgotten mid-frame last (forget_recordings: a new scale, the text atlas starting afresh; kept_frames.h), if any. */
 static uint32_t kept_cut;
 static int kept_cut_valid;
-static int kept_part(uint32_t seq, const int16_t* r, int* out) { return pc_kept_frame_pick(kept_frames, 3, seq, kept_cut, kept_cut_valid, r, out); }
+/* The slot a copy in the recording after `seq` reads over texels r (x0, y0, x1, y1 where they lie) and the part of r it holds (out), and
+ * where that slot's picture lies (`at`: x, y); -1: none. */
+static int kept_part(uint32_t seq, const int* r, int* out, int at[2])
+{
+    pc_kept_frame placed[3];
+    for (int i = 0; i < 3; ++i) {
+        placed[i] = (pc_kept_frame){ kept_frames[i].seq, { 0, 0, 0, 0 }, kept_frames[i].valid };
+        frame_rect_in(&kept_frames[i].frames, kept_frames[i].frame, kept_frames[i].local, placed[i].rect);
+    }
+    const int16_t texels[4] = { (int16_t)r[0], (int16_t)r[1], (int16_t)r[2], (int16_t)r[3] };
+    const int slot = pc_kept_frame_pick(placed, 3, seq, kept_cut, kept_cut_valid, texels, out);
+    if (slot >= 0)
+        at[0] = placed[slot].rect[0], at[1] = placed[slot].rect[1];
+    return slot;
+}
 static void replay_records_note(const hw_vertex* v, int count)
 {
     for (int i = 0; i < count; ++i) {
@@ -2013,7 +2059,7 @@ static void flush(void)
         if (draw_translucent(target_fbo, t->list, t->first, t->count, t->clip, t->ox, t->oy, t->window, t->mask, NULL,
                 1.0f))
             record_translucent(t->list, t->first, t->count, t->clip, t->ox, t->oy, t->window, t->mask,
-                t->placement_first);
+                t->placement_first, t->frame);
     }
 }
 /* ---- text at the window's resolution (ui_text_overlay) ----
@@ -2045,6 +2091,7 @@ typedef struct {
     uint32_t run;     /* batch_run */
     glyph_id glyph;   /* batch_glyph */
     uint64_t order;
+    int8_t frame; /* batch_frame: what it is filed under, as its clip */
 } overlay_triangle;
 static overlay_triangle* overlay; /* overlay_cap entries, grown by overlay_reserve */
 static int overlay_cap;
@@ -2083,8 +2130,8 @@ typedef struct {
     uint64_t order;
     uint16_t phase_tag;
 } baked_glyph;
-static int record_vertices(const hw_vertex* v, int count, int blend, const int* clip, const baked_glyph* glyphs);
-static void issue_vertices(const hw_vertex* vertices, int count, int blend, const int* clip,
+static int record_vertices(const hw_vertex* v, int count, int blend, const int* clip, int frame, const baked_glyph* glyphs);
+static void issue_vertices(const hw_vertex* vertices, int count, int blend, const int* clip, int frame,
     const baked_glyph* glyphs);
 static void unrecord_triangles(int count);
 
@@ -2115,7 +2162,7 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
 {
     static hw_vertex v[MAX_VERTICES], live[MAX_VERTICES];
     static baked_glyph glyphs[MAX_VERTICES / 3];
-    int n = 0, blend = 0, clip[4] = { 0, 0, 0, 0 };
+    int n = 0, blend = 0, clip[4] = { 0, 0, 0, 0 }, frame = -1;
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count && overlay_pick[i] ? &overlay[i] : NULL;
         int oc[4];
@@ -2131,10 +2178,10 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         }
         if (i < overlay_count && !o)
             continue;
-        if (n && (!o || o->blend != blend || memcmp(oc, clip, sizeof clip) || n + 3 > MAX_VERTICES)) {
+        if (n && (!o || o->blend != blend || o->frame != frame || memcmp(oc, clip, sizeof clip) || n + 3 > MAX_VERTICES)) {
             pc_ui_upscale_prepare();
             if (record)
-                issue_vertices(v, n, blend, clip, glyphs);
+                issue_vertices(v, n, blend, clip, frame, glyphs);
             else {
                 int m = 0;
                 for (int k = 0; k < n / 3; k++)
@@ -2147,7 +2194,7 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         }
         if (!o)
             break;
-        blend = o->blend;
+        blend = o->blend, frame = o->frame;
         memcpy(clip, oc, sizeof clip);
         memcpy(v + n, o->v, sizeof o->v);
         glyphs[n / 3] = (baked_glyph){ .order = o->order, .phase_tag = o->tag };
@@ -2320,6 +2367,7 @@ static void overlay_hold(void)
         o->run = batch_run[t];
         o->glyph = batch_glyph[t];
         o->blend = batch_blend;
+        o->frame = (int8_t)batch_frame;
         float x0 = fminf(o->v[0].x, fminf(o->v[1].x, o->v[2].x)), x1 = fmaxf(o->v[0].x, fmaxf(o->v[1].x, o->v[2].x));
         float y0 = fminf(o->v[0].y, fminf(o->v[1].y, o->v[2].y)), y1 = fmaxf(o->v[0].y, fmaxf(o->v[1].y, o->v[2].y));
         o->box[0] = (int)floorf(x0) - 1, o->box[1] = (int)floorf(y0) - 1;
@@ -3290,10 +3338,10 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         blend = BLEND_TEXT_TARGET + (semi ? (int)((tpage >> 5) & 3) : 4);
     if (blend >= 4 && blend < 8 && (weather_primitive || cur_attr.effect >= 0))
         blend += BLEND_WORLD_SCREEN - 4;
-    if (blend != batch_blend || memcmp(area, batch_clip, sizeof batch_clip)
+    if (blend != batch_blend || primitive_frame != batch_frame || memcmp(area, batch_clip, sizeof batch_clip)
         || batch_count + (blend == BLEND_FADE || blend == BLEND_FADE_ADD ? 6 : 3) > MAX_VERTICES) {
         flush();
-        batch_blend = blend;
+        batch_blend = blend, batch_frame = primitive_frame;
         memcpy(batch_clip, area, sizeof batch_clip);
     }
     tex_pure = 0;
@@ -3577,6 +3625,7 @@ typedef struct {
     uint8_t has_sub;
     float sub[3]; /* its sprite's sub-pixel place (pc_hw_attr) */
     uint8_t phase, phases; /* the phase list its glyph belongs to (draw_items.h pc_frame_variants_begin; 0: none): its quad is that list's too */
+    int8_t frame; /* what it is filed under (primitive_frame), as its clip */
 } text_piece;
 static text_piece text_pieces[TEXT_PIECES];
 
@@ -3621,7 +3670,7 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
         triangle_run = q->run ? (q->run ^ mix) | 1u : 0;
         glyph_piece = i, glyph_image = p->info.u | p->info.v << 8; /* (the glyph's texels in the game's font page: which letter) */
         primitive_2d = p->is_2d, primitive_cover = p->cover;
-        primitive_order = p->order;
+        primitive_order = p->order, primitive_frame = p->frame;
         primitive_extend = p->extend, primitive_narrowed = p->narrowed, primitive_anchor = p->anchor;
         primitive_opacity = p->opacity;
         cur_attr.has_sub = p->has_sub, memcpy(cur_attr.sub, p->sub, sizeof p->sub);
@@ -3667,6 +3716,7 @@ static void text_run_flush(void)
     text_emitting = 1;
     /* The state of whatever is being drawn now, restored after. */
     const uint64_t was_order = primitive_order;
+    const int was_frame = primitive_frame;
     int was_2d = primitive_2d, was_cover = primitive_cover, was_extend = primitive_extend;
     int was_narrowed = primitive_narrowed, was_anchor = primitive_anchor, was_suppress = rsuppress;
     int was_opacity = primitive_opacity, was_edge_fade = primitive_edge_fade;
@@ -3697,7 +3747,7 @@ static void text_run_flush(void)
         text_emit(count, quads);
     }
     triangle_tag = 0;
-    primitive_order = was_order;
+    primitive_order = was_order, primitive_frame = was_frame;
     primitive_2d = was_2d, primitive_cover = was_cover, primitive_extend = was_extend;
     primitive_narrowed = was_narrowed, primitive_anchor = was_anchor, rsuppress = was_suppress;
     primitive_opacity = was_opacity, primitive_edge_fade = was_edge_fade;
@@ -3738,6 +3788,7 @@ static void text_piece_add(const pc_ui_text_piece_info* info, int sprite, unsign
     else
         pc_ui_text_piece_call(&pc_gpu_command ? pc_gpu_command : NULL, &p->info);
     p->sprite = sprite;
+    p->frame = (int8_t)primitive_frame;
     p->phase = cur_attr.phases ? cur_attr.phase : 0, p->phases = cur_attr.phases;
     p->info.phase = cur_attr.phases ? (unsigned)(cur_attr.phase | cur_attr.phases << 8) : 0;
     p->has_sub = cur_attr.has_sub, memcpy(p->sub, cur_attr.sub, sizeof p->sub);
@@ -4218,10 +4269,16 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
 
 /* Fill (GP0 0x02 / ClearImage) with hardware wrapping already resolved by
  * the caller into an in-range rectangle. */
-static void record_fill(int x, int y, int w, int h, int r, int g, int b, uint64_t order);
+static void record_fill(int x, int y, int w, int h, int r, int g, int b, int frame, uint64_t order);
+/* The frame a fill of the renderer's own lies in (x, y, w, h where it lies): the drawing area's first, as the producer decides the game's. */
+static int own_fill_frame(int x, int y, int w, int h)
+{
+    int place[4];
+    return pc_frames_holding_in(&hw_frames, (const int[4]) { x, y, w, h }, primitive_frame, place);
+}
 static void record_write(int x, int y, int w, int h);
 static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, int b);
-void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, const uint16_t* pixels, uint64_t order)
+void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, int frame, const uint16_t* pixels, uint64_t order)
 { PC_HW_METER(fill);
     if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
         texture_put(x, y, w, h, pixels);
@@ -4233,7 +4290,7 @@ void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, const uint16_t*
     ++pc_hw_space.fill[in_frame(x, y, w, h)];
     flush();
     overlay_bake_rect(x, y, x + w, y + h);
-    record_fill(x, y, w, h, r, g, b, order);
+    record_fill(x, y, w, h, r, g, b, frame, order);
     screen_copy_write(0, 0, x, y, w, h, 0);
     side_paint_forget(x, y, w, h);
     fill_target(target_fbo, x, y, w, h, r, g, b);
@@ -4251,15 +4308,15 @@ void pc_hw_frame_background(pc_view_background background, const int area[4])
 {
     const int x = area[0], y = area[1], w = area[2], h = area[3];
     if (background == PC_VIEW_BACKGROUND_SKY) {
-        pc_hw_fill(x, y, w, h, 0, 0, 0, NULL, 0);
+        pc_hw_fill(x, y, w, h, 0, 0, 0, primitive_frame, NULL, 0);
     } else if (background == PC_VIEW_BACKGROUND_SIDE_MATTE && pc_hw_active && hw_n
         && layout_enabled() && pc_screen_owner_on() && w > 0 && h > 0) {
         const int r = pc_screen_owner_fill[0], g = pc_screen_owner_fill[1], b = pc_screen_owner_fill[2];
         const float centre = x + w * 0.5f;
         const int left_end = (int)ceilf(centre + (x - centre) * hw_k - 0.001f);
         const int right_start = (int)floorf(centre + (x + w - centre) * hw_k + 0.001f);
-        pc_hw_fill(x, y, left_end - x, h, r, g, b, NULL, 0);
-        pc_hw_fill(right_start, y, x + w - right_start, h, r, g, b, NULL, 0);
+        pc_hw_fill(x, y, left_end - x, h, r, g, b, primitive_frame, NULL, 0);
+        pc_hw_fill(right_start, y, x + w - right_start, h, r, g, b, primitive_frame, NULL, 0);
     }
 }
 static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, int b)
@@ -4364,7 +4421,7 @@ static void side_paint_clear(int x0, int y0, int x1, int y1)
         }
         flush();
         overlay_bake_rect(a0, b0, a1, b1);
-        record_fill(a0, b0, a1 - a0, b1 - b0, 0, 0, 0, 0);
+        record_fill(a0, b0, a1 - a0, b1 - b0, 0, 0, 0, own_fill_frame(a0, b0, a1 - a0, b1 - b0), 0);
         fill_target(target_fbo, a0, b0, a1 - a0, b1 - b0, 0, 0, 0);
         int stale[4] = { a0, b0, a1 - a0, b1 - b0 };
         mark_stale_kind(stale, STALE_PLACED);
@@ -4753,6 +4810,7 @@ static void resync_texture_memory(const uint16_t* vram)
     forget_recordings();
     memset(kept_frames, 0, sizeof kept_frames); /* (another time's frames) */
     kept_cut_valid = 0;
+    primitive_frame = -1; /* (the restored drawing area is sent again before its first draw: hw_cmd.c area_sync) */
     /* The target is now the texture memory exactly: nothing is stale (a stale cell is where the target holds more than the texture memory), whatever it was
      * before the restore, restart or rewind, so the set starts empty and no read-back or own copy is hidden by it. */
     memset(&cstale, 0, sizeof cstale);
@@ -5512,7 +5570,7 @@ void pc_hw_native_translucent(uint32_t list, int first, int count, int ox, int o
         return; /* its list did not draw: the packets do */
     typeof(pending_translucent)* t = &pending_translucent;
     if (has_pending_translucent && t->list == list && t->first + t->count == first && t->ox == ox && t->oy == oy
-        && !memcmp(t->clip, clip, sizeof t->clip) && t->window == window && t->mask == mask) {
+        && !memcmp(t->clip, clip, sizeof t->clip) && t->frame == primitive_frame && t->window == window && t->mask == mask) {
         photo_place_translucent(list, first, count);
         t->count += count;
         return;
@@ -5522,6 +5580,7 @@ void pc_hw_native_translucent(uint32_t list, int first, int count, int ox, int o
     t->list = list, t->first = first, t->count = count;
     memcpy(t->clip, clip, sizeof t->clip);
     t->ox = ox, t->oy = oy, t->window = window, t->mask = mask;
+    t->frame = primitive_frame;
     has_pending_translucent = 1;
 }
 
@@ -5783,7 +5842,10 @@ void pc_hw_sample_texture(unsigned tpage, unsigned clut, unsigned window, int u0
     /* The frame the texels lie in (frames.h, the inverse of its one mapping): the capture is of that frame, at its own size and the target's
      * resolution, never past it into texture memory or another frame. */
     int place[4];
-    own_frame = pc_frames_at_in(&hw_frames, own_want[0], own_want[1], place);
+    const int wanted[4] = { own_want[0], own_want[1], own_want[2] - own_want[0], own_want[3] - own_want[1] };
+    own_frame = pc_frames_holding_in(&hw_frames, wanted, primitive_frame, place); /* (the drawing area's frame first; else the one their corner is in, the capture clipped there) */
+    if (own_frame < 0)
+        own_frame = pc_frames_at_in(&hw_frames, own_want[0], own_want[1], place);
     if (own_frame >= 0) {
         own_want[2] = own_want[2] < place[0] + place[2] ? own_want[2] : place[0] + place[2];
         own_want[3] = own_want[3] < place[1] + place[3] ? own_want[3] : place[1] + place[3];
@@ -5862,16 +5924,51 @@ typedef struct {
      * range_first/range_count) */
     int fill; /* RECORDED_UI names a typed sample by order. */
     uint64_t order; /* a batch has one key per triangle */
-    int blend, clip[4], first, count;
+    /* Where it draws, by frame (frames.h): `area` (the drawing area, a fill's rectangle: x, y, w, h), `drawn` and a native list's draw
+     * offset (count, blend) are in `frame`'s units, `sampled` in `sampled_frame`'s (-1: the target's units: texture space, or across
+     * frames), with the frames as they were when it was recorded (op_area, op_drawn, op_sampled, op_origin: where they lie). */
+    int blend, area[4], first, count;
     unsigned window, mask;
     int range_first, range_count;
     /* Batches (fill 0): the native VRAM they sample (texels, CLUTs; x0, y0,
      * x1, y1 exclusive, empty when x1 <= x0), where they drew, and whether
      * any triangle is 3D (has a world position). */
-    int16_t texels[4], bounds[4];
+    int16_t sampled[4], drawn[4];
+    int8_t frame, sampled_frame;
     uint8_t has_world;
+    pc_frames_state frames;
     int bind_first, bind_count; /* the resources it drew with (recording.binds; -1: not kept) */
 } recorded_op;
+/* Where the op's drawing area (x, y, w, h), what it drew and what it samples (x0, y0, x1, y1 exclusive) and a native list's draw offset lie in the
+ * target. */
+static void op_area(const recorded_op* op, int out[4]) { frame_rect_in(&op->frames, op->frame, op->area, out); }
+static void op_corners(const pc_frames_state* s, int frame, const int16_t* r, int out[4])
+{
+    const int local[4] = { r[0], r[1], r[2] - r[0], r[3] - r[1] };
+    int at[4];
+    frame_rect_in(s, frame, local, at);
+    out[0] = at[0], out[1] = at[1], out[2] = at[0] + local[2], out[3] = at[1] + local[3];
+}
+static void op_drawn(const recorded_op* op, int out[4]) { op_corners(&op->frames, op->frame, op->drawn, out); }
+static void op_sampled(const recorded_op* op, int out[4]) { op_corners(&op->frames, op->sampled_frame, op->sampled, out); }
+static void op_origin(const recorded_op* op, int out[2])
+{
+    const int local[4] = { op->count, op->blend, 0, 0 };
+    int at[4];
+    frame_rect_in(&op->frames, op->frame, local, at);
+    out[0] = at[0], out[1] = at[1];
+}
+/* An op's drawing area (x, y, w, h where it lies; a fill's rectangle) kept in `frame`, the frame the stream gave it (the drawing area's, a
+ * fill's own), when that frame holds it whole, else where it lies (op->frame -1, op->area, op->frames); out: where that frame lies (0, 0
+ * for none), which the op's other places drop. */
+static void op_set_area(recorded_op* op, const int* clip, int frame, int place[2])
+{
+    int whole[4];
+    op->frames = hw_frames;
+    op->frame = (int8_t)(frame_whole(frame, clip, whole) ? frame : -1);
+    place[0] = op->frame < 0 ? 0 : whole[0], place[1] = op->frame < 0 ? 0 : whole[1];
+    op->area[0] = clip[0] - place[0], op->area[1] = clip[1] - place[1], op->area[2] = clip[2], op->area[3] = clip[3];
+}
 /* Content at a stream position. Uploads refer to native words, and the other
  * entries to subrectangles of the recording's scaled colour pages. */
 typedef struct {
@@ -6044,7 +6141,7 @@ static void widescreen_picture(const int* d)
         fprintf(stderr, "[widescreen] picture loaded into the display %d,%d %dx%d: drawn compressed\n", p[0], p[1],
             p[2], p[3]);
     flush();
-    record_fill(d[0], y0, d[2], y1 - y0, 0, 0, 0, 0);
+    record_fill(d[0], y0, d[2], y1 - y0, 0, 0, 0, own_fill_frame(d[0], y0, d[2], y1 - y0), 0);
     fill_target(target_fbo, d[0], y0, d[2], y1 - y0, 0, 0, 0);
     int clip[4] = { d[0], y0, d[2], y1 - y0 };
     draw_compressed_rect(d[0], y0, d[2], y1 - y0, clip);
@@ -6375,7 +6472,7 @@ void pc_hw_ui_position(uint64_t order)
     flush();
     recording* rec = recording_now();
     if (recording_op_room(rec))
-        rec->ops[rec->op_count++] = (recorded_op){ .fill = RECORDED_UI, .order = order };
+        rec->ops[rec->op_count++] = (recorded_op){ .fill = RECORDED_UI, .order = order, .frame = -1, .sampled_frame = -1 };
 }
 
 /* The shapes the records sent after them index (hw_cmd.c C_UI_SHAPES): `start` the first piece of a frame's, whose records count from it. */
@@ -6563,7 +6660,7 @@ static void unrecord_triangles(int count)
 /* A batch drawn now. Baked glyphs bring their original submission metadata
  * because the corresponding triangle records were removed when held. Insert
  * them ahead of any triangle records belonging to the batch being gathered. */
-static int record_vertices(const hw_vertex* batch, int batch_count, int batch_blend, const int* batch_clip,
+static int record_vertices(const hw_vertex* batch, int batch_count, int batch_blend, const int* batch_clip, int frame,
     const baked_glyph* glyphs)
 {
     recording* rec = recording_now();
@@ -6591,7 +6688,8 @@ static int record_vertices(const hw_vertex* batch, int batch_count, int batch_bl
     op->fill = 0;
     op->order = 0;
     op->blend = batch_blend;
-    memcpy(op->clip, batch_clip, sizeof op->clip);
+    int place[2];
+    op_set_area(op, batch_clip, frame, place);
     op->first = rec->vertex_count;
     op->count = batch_count;
     memcpy(rec->vertices + rec->vertex_count, batch, (size_t)batch_count * sizeof *batch);
@@ -6599,7 +6697,7 @@ static int record_vertices(const hw_vertex* batch, int batch_count, int batch_bl
     int binds = 0;
     ++bind_epoch;
     /* What it samples and covers (op_feedback: whether it samples what an earlier op drew). */
-    int texels[4] = { 1024, 512, 0, 0 }, bounds[4] = { 1024, 512, 0, 0 };
+    int texels[4] = { 1024, 512, 0, 0 }, bounds[4] = { 1024, 512, 0, 0 }, sampled_frame = -2;
     op->has_world = 0;
     for (int v = 0; v < batch_count; v++) {
         const hw_vertex* p = &batch[v];
@@ -6618,6 +6716,10 @@ static int record_vertices(const hw_vertex* batch, int batch_count, int batch_bl
         if (p->window & 0x3ff)
             u0 = v0 = 0, u1 = v1 = 255; /* windowed: the whole page */
         int r[4] = { tx + (u0 >> shift), ty + v0, tx + (u1 >> shift) + 1, ty + v1 + 1 };
+        /* (each triangle's texels in the frame that holds them, the drawing area's first: the op's when they all agree, else it spans frames) */
+        int at[4];
+        const int t_frame = pc_frames_holding_in(&hw_frames, (const int[4]) { r[0], r[1], r[2] - r[0], r[3] - r[1] }, frame, at);
+        sampled_frame = sampled_frame == -2 || sampled_frame == t_frame ? t_frame : -1;
         texels[0] = r[0] < texels[0] ? r[0] : texels[0], texels[1] = r[1] < texels[1] ? r[1] : texels[1];
         texels[2] = r[2] > texels[2] ? r[2] : texels[2], texels[3] = r[3] > texels[3] ? r[3] : texels[3];
     }
@@ -6627,23 +6729,26 @@ static int record_vertices(const hw_vertex* batch, int batch_count, int batch_bl
         op->bind_count = -1;
     else
         op->bind_count = binds, rec->bind_count += binds;
+    /* (kept in the frames' units: what it samples in the frame that holds it, where it drew in its drawing area's) */
+    const int sampled[4] = { texels[0], texels[1], texels[2] - texels[0], texels[3] - texels[1] };
+    int whole[4];
+    op->sampled_frame = (int8_t)(frame_whole(sampled_frame, sampled, whole) ? sampled_frame : -1);
     for (int i = 0; i < 4; i++) {
-        op->texels[i] = (int16_t)texels[i];
-        op->bounds[i] = (int16_t)(bounds[i] < -4096 ? -4096 : bounds[i] > 4096 ? 4096 : bounds[i]);
+        op->sampled[i] = (int16_t)(texels[i] - (op->sampled_frame < 0 ? 0 : whole[i & 1]));
+        op->drawn[i] = (int16_t)((bounds[i] < -4096 ? -4096 : bounds[i] > 4096 ? 4096 : bounds[i]) - place[i & 1]);
     }
     rec->vertex_count += batch_count;
     return 1;
 }
 /* Issue the authored triangles at their stream position. A following copy
  * or texture sample sees the records consumed up to that point. */
-static void issue_vertices(const hw_vertex* vertices, int count, int blend, const int* clip,
+static void issue_vertices(const hw_vertex* vertices, int count, int blend, const int* clip, int frame,
     const baked_glyph* glyphs)
 {
     recording* rec = recording_now();
-    if (record_vertices(vertices, count, blend, clip, glyphs)) {
+    if (record_vertices(vertices, count, blend, clip, frame, glyphs)) {
         const recorded_op* op = &rec->ops[rec->op_count - 1];
         vertices = rec->vertices + op->first;
-        clip = op->clip;
         blend = op->blend;
         count = op->count;
     }
@@ -6664,9 +6769,9 @@ static void issue_vertices(const hw_vertex* vertices, int count, int blend, cons
 
 static void issue_batch(void)
 {
-    issue_vertices(batch, batch_count, batch_blend, batch_clip, NULL);
+    issue_vertices(batch, batch_count, batch_blend, batch_clip, batch_frame, NULL);
 }
-static void record_fill(int x, int y, int w, int h, int r, int g, int b, uint64_t order)
+static void record_fill(int x, int y, int w, int h, int r, int g, int b, int frame, uint64_t order)
 {
     photo_restored = 0;
     recording* rec = recording_now();
@@ -6676,7 +6781,9 @@ static void record_fill(int x, int y, int w, int h, int r, int g, int b, uint64_
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 1;
     op->order = order;
-    op->clip[0] = x, op->clip[1] = y, op->clip[2] = w, op->clip[3] = h;
+    int place[2];
+    op_set_area(op, (const int[4]) { x, y, w, h }, frame, place);
+    op->sampled_frame = -1;
     op->first = r, op->count = g, op->blend = b;
 }
 static void photo_place_opaque(recording* rec, uint32_t list);
@@ -6690,12 +6797,14 @@ static void record_native(uint32_t list, const int* clip, int ox, int oy, unsign
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 2;
     op->order = 0;
-    memcpy(op->clip, clip, sizeof op->clip);
-    op->first = (int)list, op->count = ox, op->blend = oy;
+    int place[2];
+    op_set_area(op, clip, primitive_frame, place);
+    op->sampled_frame = -1;
+    op->first = (int)list, op->count = ox - place[0], op->blend = oy - place[1];
     op->window = window, op->mask = (unsigned)mask;
 }
 static void record_translucent(uint32_t list, int first, int count, const int* clip, int ox, int oy, unsigned window,
-    int mask, size_t placement_first)
+    int mask, size_t placement_first, int frame)
 {
     recording* rec = recording_now();
     if (!recording_op_room(rec))
@@ -6711,8 +6820,10 @@ static void record_translucent(uint32_t list, int first, int count, const int* c
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 3;
     op->order = 0;
-    memcpy(op->clip, clip, sizeof op->clip);
-    op->first = (int)list, op->count = ox, op->blend = oy;
+    int place[2];
+    op_set_area(op, clip, frame, place);
+    op->sampled_frame = -1;
+    op->first = (int)list, op->count = ox - place[0], op->blend = oy - place[1];
     op->window = window, op->mask = (unsigned)mask;
     op->range_first = first, op->range_count = count;
 }
@@ -6750,7 +6861,8 @@ static const recorded_op* recording_op(const recording* rec, const int* rect, in
             continue;
         if (rooms && (op->fill != 2 || render_list_objects((uint32_t)op->first) != (rooms == 2)))
             continue;
-        const int* c = op->clip;
+        int c[4];
+        op_area(op, c);
         int w = (c[0] + c[2] < rect[0] + rect[2] ? c[0] + c[2] : rect[0] + rect[2]) - (c[0] > rect[0] ? c[0] : rect[0]);
         int h = (c[1] + c[3] < rect[1] + rect[3] ? c[1] + c[3] : rect[1] + rect[3]) - (c[1] > rect[1] ? c[1] : rect[1]);
         if (w > 0 && h > 0 && w * h > *overlap)
@@ -6820,7 +6932,8 @@ static void finish_recording(recording* rec)
     for (int i = 0; i < rec->writes && rec->valid; i++) {
         const int* w = rec->write_rect[i];
         for (int k = 0; k < w[4]; k++) {
-            const int* c = rec->ops[k].clip;
+            int c[4];
+            op_area(&rec->ops[k], c);
             if (w[0] < c[0] + c[2] && c[0] < w[0] + w[2] && w[1] < c[1] + c[3] && c[1] < w[1] + w[3]) {
                 rec->valid = 0;
                 ++pc_hw_stats.invalid_overlap;
@@ -7017,19 +7130,24 @@ static void copy_target_gl(GLuint from, GLuint to, int x0, int y0, int x1, int y
 static int op_feedback(const recording* b, int o)
 {
     const recorded_op* op = &b->ops[o];
-    const int16_t* r = op->texels;
+    int r[4];
+    op_sampled(op, r);
     if (op->fill || op->has_world || r[2] <= r[0] || r[3] <= r[1])
         return 0;
     for (int k = 0; k < o; k++) {
         const recorded_op* p = &b->ops[k];
         if (p->fill == RECORDED_UI)
             continue;
-        int c[4] = { p->clip[0], p->clip[1], p->clip[0] + p->clip[2], p->clip[1] + p->clip[3] };
-        if (!p->fill) /* (a batch: where it drew, inside its drawing area) */
+        int a[4], d[4];
+        op_area(p, a);
+        int c[4] = { a[0], a[1], a[0] + a[2], a[1] + a[3] };
+        if (!p->fill) { /* (a batch: where it drew, inside its drawing area) */
+            op_drawn(p, d);
             for (int i = 0; i < 2; i++) {
-                c[i] = p->bounds[i] > c[i] ? p->bounds[i] : c[i];
-                c[i + 2] = p->bounds[i + 2] < c[i + 2] ? p->bounds[i + 2] : c[i + 2];
+                c[i] = d[i] > c[i] ? d[i] : c[i];
+                c[i + 2] = d[i + 2] < c[i + 2] ? d[i + 2] : c[i + 2];
             }
+        }
         if (c[0] < r[2] && r[0] < c[2] && c[1] < r[3] && r[1] < c[3])
             return 1;
     }
@@ -7040,10 +7158,12 @@ static int op_feedback(const recording* b, int o)
 static int op_reads_other_frame(const recording* b, int o)
 {
     const recorded_op* op = &b->ops[o];
-    const int16_t* r = op->texels;
-    if (op->fill || op->count <= 0 || !(b->vertices[op->first].window & WINDOW_CAPTURE) || r[2] <= r[0] || r[3] <= r[1])
+    int r[4], c[4];
+    if (op->fill || op->count <= 0 || !(b->vertices[op->first].window & WINDOW_CAPTURE))
         return 0;
-    const int* c = op->clip;
+    op_sampled(op, r), op_area(op, c);
+    if (r[2] <= r[0] || r[3] <= r[1])
+        return 0;
     return (r[2] <= c[0] || r[0] >= c[0] + c[2] || r[3] <= c[1] || r[1] >= c[1] + c[3]) && !op_feedback(b, o);
 }
 /* An element drawn over an actor (present_path.h) at the image's place t between the previous game frame and this one (b's): how far from where its
@@ -7306,7 +7426,11 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
             }
             continue;
         }
+        int clip[4], texels[4]; /* (where its drawing area and what it samples lie) */
+        op_area(op, clip), op_sampled(op, texels);
         if (op->fill == 2 || op->fill == 3) {
+            int origin[2];
+            op_origin(op, origin);
             tex_restore(); /* (a list reads the current versions) */
             render_camera camera;
             memcpy(camera.rotation, replay_r, sizeof camera.rotation);
@@ -7315,10 +7439,10 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
             camera.view_n = b->narrowing;
             if (op->fill == 3) {
                 if (surface_valid)
-                    draw_translucent(replay.fbo, (uint32_t)op->first, op->range_first, op->range_count, op->clip,
-                        op->count, op->blend, op->window, (int)op->mask, &camera, t);
+                    draw_translucent(replay.fbo, (uint32_t)op->first, op->range_first, op->range_count, clip,
+                        origin[0], origin[1], op->window, (int)op->mask, &camera, t);
             } else
-                draw_native(replay.fbo, (uint32_t)op->first, op->clip, op->count, op->blend, op->window, (int)op->mask,
+                draw_native(replay.fbo, (uint32_t)op->first, clip, origin[0], origin[1], op->window, (int)op->mask,
                     &camera, t);
             continue;
         }
@@ -7332,8 +7456,8 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
         }
         if (op->fill) {
             if (composition)
-                replay_bake_under(NULL, 0, NULL, op->clip[0], op->clip[1], op->clip[0] + op->clip[2], op->clip[1] + op->clip[3]);
-            fill_target(replay.fbo, op->clip[0], op->clip[1], op->clip[2], op->clip[3], op->first, op->count,
+                replay_bake_under(NULL, 0, NULL, clip[0], clip[1], clip[0] + clip[2], clip[1] + clip[3]);
+            fill_target(replay.fbo, clip[0], clip[1], clip[2], clip[3], op->first, op->count,
                 op->blend);
             continue;
         }
@@ -7451,29 +7575,29 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
         if (pc_vk_on() && !(scratch[0].window & WINDOW_CAPTURE) && op_feedback(b, o) && ((scratch[0].tpage >> 7) & 3) == 2)
             for (int v = 0; v < op->count; v++)
                 scratch[v].window |= WINDOW_CAPTURE;
-        captured = pc_vk_on() && (scratch[0].window & WINDOW_CAPTURE) && op->texels[2] > op->texels[0] && op->texels[3] > op->texels[1];
+        captured = pc_vk_on() && (scratch[0].window & WINDOW_CAPTURE) && texels[2] > texels[0] && texels[3] > texels[1];
         if (captured && ms_scope == replay.fbo)
-            ms_end_over(op->texels[0], op->texels[1], op->texels[2] - op->texels[0], op->texels[3] - op->texels[1]);
+            ms_end_over(texels[0], texels[1], texels[2] - texels[0], texels[3] - texels[1]);
 #endif
         if (composition && (captured || op_feedback(b, o)) /* (what it reads: the picture with them, as the live copy's, own_rects) */
-            && replay_bake_under(NULL, 0, NULL, op->texels[0], op->texels[1], op->texels[2], op->texels[3]) && op->bind_count > 0)
+            && replay_bake_under(NULL, 0, NULL, texels[0], texels[1], texels[2], texels[3]) && op->bind_count > 0)
             tex_rebind(b->binds + op->bind_first, op->bind_count);
         /* (the region it reads holds what the records drew; the live capture has the scene's held text drawn in, not theirs) */
-        const int with_records = composition && op->texels[0] < replay_records[2] && replay_records[0] < op->texels[2]
-            && op->texels[1] < replay_records[3] && replay_records[1] < op->texels[3];
+        const int with_records = composition && texels[0] < replay_records[2] && replay_records[0] < texels[2]
+            && texels[1] < replay_records[3] && replay_records[1] < texels[3];
 #ifdef ROOD_VULKAN
         /* The game's capture, kept from the live drawing, holds the picture as the game drew it, without the records (drawn only here): where
          * they lie in it, it is taken again from the replay, so the copy reads them with the picture as the PS1's reads the HUD in its frame
          * buffer. Read from the live drawing, a darkening copy (Game Over's) left the HUD figure and the gauges' pieces over black lit (black
          * is transparent to it) and dropped them at once elsewhere. */
         if (captured && (!retained_capture || with_records))
-            pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
+            pc_vk_hw_capture(1, texels[0], texels[1], texels[2], texels[3]);
         /* A copy of the other frame buffer (MENU5's afterimage) reads the frame drawn there just before this one, as composed at its own
          * moment with the records drawn in (the Map's rooms; keep_frame): the live capture has the game's packets only. (Rows past that
          * picture keep the capture's.) */
-        int part[4], slot;
-        if (captured && op_reads_other_frame(b, o) && (slot = kept_part(b->seq - 1, op->texels, part)) >= 0)
-            pc_vk_hw_capture_kept(slot, kept_frames[slot].rect[0], kept_frames[slot].rect[1], part[0], part[1], part[2], part[3]);
+        int part[4], kept_at[2], slot;
+        if (captured && op_reads_other_frame(b, o) && (slot = kept_part(b->seq - 1, texels, part, kept_at)) >= 0)
+            pc_vk_hw_capture_kept(slot, kept_at[0], kept_at[1], part[0], part[1], part[2], part[3]);
 #else
         (void)with_records;
 #endif
@@ -7484,10 +7608,10 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
                 if (!not_shown[v / 3])
                     memmove(scratch + count, scratch + v, 3 * sizeof *scratch), count += 3;
         }
-        if (count && composition && op->blend < 0 && replay_bake_under(scratch, count, op->clip, 0, 0, 0, 0) && op->bind_count > 0)
+        if (count && composition && op->blend < 0 && replay_bake_under(scratch, count, clip, 0, 0, 0, 0) && op->bind_count > 0)
             tex_rebind(b->binds + op->bind_first, op->bind_count); /* (its own versions again) */
         if (count)
-            draw_batch(replay.fbo, scratch, count, op->blend, op->clip);
+            draw_batch(replay.fbo, scratch, count, op->blend, clip);
     }
     tex_restore();
     render_gain(NULL);
@@ -7531,7 +7655,7 @@ int pc_hw_redraw_now(int area[4])
     const recorded_op* op = recording_op(b, everywhere, 0, &overlap);
     if (!op || !recording_has_opening(b))
         return -1;
-    memcpy(area, op->clip, 4 * sizeof(int));
+    op_area(op, area);
     /* A developer option can change the colour format while paused. The
      * image operations convert the retained colours to the new target. */
     /* The UI is composed from its records as the presented frame is (speech and
@@ -7885,6 +8009,21 @@ void pc_hw_text_overlay_stats_now(long* held, long* baked, long* presented)
 
 /* The display area (RPC ui_upscale reports it for crops of gpu_dump). */
 void pc_hw_display_rect_now(int r[4]) { PC_HW_METER(display_rect); memcpy(r, display_rect, sizeof display_rect); }
+/* RPC graphics recorded_frames: the newest game frame's ops by the frame their drawing area is in, and its batches by the frame what they
+ * sample is in ([0]: none, [1 + frame]). */
+void pc_hw_recorded_frames_now(int counts[2][PC_FRAME_COUNT + 1])
+{ PC_HW_METER(recorded_frames);
+    memset(counts, 0, 2 * sizeof *counts);
+    const recording* b = &recordings[newest];
+    for (int o = 0; o < b->op_count; o++) {
+        const recorded_op* op = &b->ops[o];
+        if (op->fill == RECORDED_UI)
+            continue;
+        ++counts[0][op->frame + 1];
+        if (!op->fill && op->sampled[2] > op->sampled[0] && op->sampled[3] > op->sampled[1])
+            ++counts[1][op->sampled_frame + 1];
+    }
+}
 /* After pc_hw_target: the origin of the area to present from the target it
  * returned (an interpolated frame of a double-buffered game is B's
  * off-screen area, not the displayed one). */
@@ -7983,7 +8122,11 @@ static void keep_frame(const recording* a, const recording* b)
             slot = i;
     kept_frames[slot].valid = pc_vk_hw_keep_frame(slot, rect[0], rect[1], rect[2], rect[3]);
     kept_frames[slot].seq = b->seq;
-    memcpy(kept_frames[slot].rect, rect, sizeof rect);
+    int place[4];
+    kept_frames[slot].frames = hw_frames;
+    kept_frames[slot].frame = pc_frames_holding_in(&hw_frames, rect, -1, place); /* (the buffer's frame: what lies there) */
+    for (int i = 0; i < 4; ++i)
+        kept_frames[slot].local[i] = rect[i] - (kept_frames[slot].frame >= 0 && i < 2 ? place[i] : 0);
 #else
     (void)a, (void)b;
 #endif
@@ -8057,7 +8200,9 @@ static int recording_area_shift(const recording* a, const recording* b, int shif
     }
     if (!a_area || !b_area)
         return -1;
-    const int dx = b_area->clip[0] - a_area->clip[0], dy = b_area->clip[1] - a_area->clip[1];
+    int ac[4], bc[4];
+    op_area(a_area, ac), op_area(b_area, bc);
+    const int dx = bc[0] - ac[0], dy = bc[1] - ac[1];
     if (display_rect[0] + dx < 0 || display_rect[1] + dy < 0
         || display_rect[0] + dx + display_rect[2] > 1024 || display_rect[1] + dy + display_rect[3] > 512)
         return -1;
@@ -8603,7 +8748,10 @@ static void emit_text_run(pc_ui_text_piece_info* pieces, pc_ui_text_quad* quads,
             static const int everywhere[4] = { -4096, -4096, 8192, 8192 };
             int overlap;
             const recorded_op* recorded = recording_op(&recordings[newest], everywhere, 0, &overlap); /* (the report's frame: the newest, as a redraw) */
-            pc_ui_text_report_shift = recorded ? (float)(recorded->clip[0] - shown_rect[0]) : 0.0f;
+            int at[4] = { 0 };
+            if (recorded)
+                op_area(recorded, at);
+            pc_ui_text_report_shift = recorded ? (float)(at[0] - shown_rect[0]) : 0.0f;
         }
         pc_ui_text_layout_run(renderer_view(), pieces, count, pc_hw_scale, PC_UI_DRAW_SETTING(layout, pc_ui_text_layout), quads);
         pc_ui_text_composed_run = 0;
@@ -8656,7 +8804,7 @@ static void dialogue_text_draw(const pc_ui_dialogue* a, const pc_ui_dialogue* b,
             .string = string, .advance = glyph->advance, .align = glyph->align
         };
         pieces[count] = info;
-        text_pieces[count++] = (text_piece){ .info = info, .order = primitive_order,
+        text_pieces[count++] = (text_piece){ .info = info, .order = primitive_order, .frame = (int8_t)primitive_frame,
             .rgb = run->text.fixed ? glyph->brightness & 0xffffff : (glyph->brightness & 255) * 0x010101,
             .code = run->text.fixed ? 4 | ((glyph->brightness >> 24) & 3) : 4 | ((glyph->brightness >> 7) & 2),
             .is_2d = 1, .anchor = run->text.anchor, .opacity = opacity >> 8,
@@ -8774,7 +8922,7 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
                 .string = (unsigned)cell.line + 1, .advance = cell.advance, .align = cell.align
             };
             pieces[glyphs] = info;
-            text_pieces[glyphs] = (text_piece){ .info = info, .order = primitive_order, .rgb = cell.bgr,
+            text_pieces[glyphs] = (text_piece){ .info = info, .order = primitive_order, .frame = (int8_t)primitive_frame, .rgb = cell.bgr,
                 .code = 0x64 | (cell.semi ? 2 : 0), .is_2d = 1, .anchor = row->anchor, .opacity = cell.opacity ? cell.opacity : 256, .sprite = 1 };
             if (fading)
                 text_pieces[glyphs].edge_fade = 1, text_pieces[glyphs].edge_y[0] = shown_rect[1] + fade[0], text_pieces[glyphs].edge_y[1] = shown_rect[1] + fade[2],
@@ -8991,7 +9139,8 @@ static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes,
                 .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] }, .string = (unsigned)c->line + 1, .advance = c->advance, .align = c->align
             };
             pieces[glyphs] = info;
-            text_pieces[glyphs++] = (text_piece){ .info = info, .order = primitive_order, .rgb = c->bgr, .code = 0x64 | (c->semi ? 2 : 0),
+            text_pieces[glyphs++] = (text_piece){ .info = info, .order = primitive_order, .frame = (int8_t)primitive_frame,
+                .rgb = c->bgr, .code = 0x64 | (c->semi ? 2 : 0),
                 .is_2d = 1, .anchor = h->anchor, .opacity = c->opacity ? c->opacity : 256, .sprite = 1 };
             continue;
         }

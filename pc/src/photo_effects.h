@@ -2,6 +2,7 @@
 #define ROOD_PHOTO_EFFECTS_H
 
 #include "draw_items.h"
+#include "frames.h"
 #include "gte_value_core.h"
 #include <math.h>
 #include <stddef.h>
@@ -110,10 +111,13 @@ typedef struct {
 } photo_weather_view;
 
 /* Draw state at the point where the typed item is expanded. The draw mode
- * and texture window are the effective GPU state, even across placed runs. */
+ * and texture window are the effective GPU state, even across placed runs. The drawing area and the draw
+ * offset are in `frame`'s units (frames.h; -1: the target's), with the frames as they were then (the renderer
+ * places them: photo_draw_area). */
 typedef struct {
-    int clip[4], offset[2];
+    int frame, clip[4], offset[2];
     unsigned mode, window, mask_set, mask_check;
+    pc_frames_state frames;
 } photo_effect_draw_state;
 
 /* A native patch's world cells already live in its list. Their authored

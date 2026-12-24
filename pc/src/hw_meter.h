@@ -70,6 +70,7 @@ extern "C" {
     X(text_overlay_held, 'P') \
     X(text_overlay_stats, 'P') \
     X(display_rect, 'P') \
+    X(recorded_frames, 'P') \
     X(present_origin, 'P') \
     X(target, 'P') \
     X(frame_serial, 'P') \

@@ -135,8 +135,9 @@ void pc_hwc_frame_background(pc_view_background background, const pc_hwc_draw_ar
  * them): a frame read (pc_frames_capture) and sample_texture (a sprite or polygon about to sample what only the GPU target holds). */
 /* The VRAM events (T1 R4e): fill, upload (LoadImage) and copy carry the rectangle they leave in the texture memory, so the renderer applies
  * them without reading the game's memory. Call them where pc_hw_fill, pc_hw_upload and pc_hw_copy were called. */
-void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b); /* (the diagnostic fill of the target alone: it carries no pixels, the texture memory is left as it is) */
-void pc_hwc_vram_filled(int x, int y, int w, int h, int r, int g, int b, unsigned colour); /* a fill the game made: `colour` is the 15-bit word it leaves */
+/* `frame`: the frame in use the fill lies in (frames.h pc_frames_holding_in; -1 texture space). */
+void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b, int frame); /* (the diagnostic fill of the target alone: it carries no pixels, the texture memory is left as it is) */
+void pc_hwc_vram_filled(int x, int y, int w, int h, int r, int g, int b, unsigned colour, int frame); /* a fill the game made: `colour` is the 15-bit word it leaves */
 void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_role role); /* an upload: its rows, w texels apart */
 /* Palette object `slot` (tex_provider.h: the row PC_TEX_PALETTE_Y + slot of the palette rows) gets colours [first, first + count): the write that sets a
  * palette (boot_runtime.c sends one for each palette a write into the palette rows changes). */

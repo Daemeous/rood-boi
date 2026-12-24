@@ -1,6 +1,7 @@
 #include "photo_view.h"
 /* The game side's calls into the renderer, as requests (hw_calls.h). Host state: nothing here is game state. */
 #include "hw_calls.h"
+#include "frames.h"
 #include "hw_cmd.h"
 #include "hw_registry.h"
 #include "render_thread.h"
@@ -14,6 +15,7 @@ extern int pc_hw_redraw_present_now(void);
 extern int pc_hw_set_scale_now(int);
 extern void pc_hw_text_overlay_stats_now(long*, long*, long*);
 extern void pc_hw_display_rect_now(int*);
+extern void pc_hw_recorded_frames_now(int (*)[PC_FRAME_COUNT + 1]);
 extern int pc_hw_pick_now(float, float, float*, float*, float*);
 extern float pc_hw_native_per_output_now(void);
 extern int pc_hw_present_all_lists_now(uint32_t*, int);
@@ -120,6 +122,8 @@ void pc_hw_text_overlay_stats(long* held, long* baked, long* presented)
 }
 static void display_call(void* p) { pc_hw_display_rect_now(p); }
 void pc_hw_display_rect(int r[4]) { call(display_call, r); }
+static void recorded_frames_call(void* p) { pc_hw_recorded_frames_now(p); }
+void pc_hw_recorded_frames(int counts[2][PC_FRAME_COUNT + 1]) { call(recorded_frames_call, counts); }
 typedef struct {
     float x, y, *sz, *normal, *at;
     int result;

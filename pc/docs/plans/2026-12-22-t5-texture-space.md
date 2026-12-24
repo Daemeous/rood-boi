@@ -354,6 +354,27 @@ default fight lane, and the fade, map, picture, reload and cutscene suites of A3
    the frame's cell into the copy image at the same cell; a WINDOW_CAPTURE draw's texels map page -> frame (`pc_frames_at`) -> cell in
    the shader's uniforms rather than VRAM x * scale. Extra gate: `cutscene_viewer`, `map_present` (the afterimage), `screen_fade`,
    `text_fade`, a fight lane with interpolation on.
+   Done (2026-12-23): a recorded op keeps its drawing area, where it drew and a native list's draw offset in the units of the frame
+   the game named for the area (`recorded_op.frame`, `area`, `drawn`), what it samples in the units of the frame that holds that
+   (`sampled_frame`, `sampled`; -1: texture space or across frames, the target's units), and the frames as they were when it was
+   recorded (its vertices lie where the frames did then). Frames can share a place (the save screen's and the logos' buffers lie
+   where buffer 0 does) or begin inside another (the title menu's in buffer 1), so the renderer infers nothing from earlier draws: an op is filed by
+   what travels with it. The drawing area's frame comes in C_DRAW_AREA and is part of the batch's key (a batch is one frame's, as it
+   is one clip's); what an op samples is mapped when it is recorded, a pure function of the op (`pc_frames_holding_in` over each
+   triangle's texels with the op's frames, the drawing area's frame first, else the first in use that holds them whole; the op's frame
+   when the triangles agree, else -1). Fills carry the frame the producer found for them, the drawing area's first. Text pieces, held
+   glyphs and the pending translucent range keep the area's frame as they keep their clip (RPC graphics `recorded_areas`,
+   `recorded_sampled`; `frame_space_smoke`: an area named after a draw before its batch is flushed, two frames at one place in one
+   draw, and a rewind against a fresh run from the same state). The Map's kept game-frame pictures (B4, `kept_frames`) keep their buffer's area
+   by frame too (its frame, the area in its units and the frames then), placed when a copy picks a slot (`kept_part`; the slot rule is
+   kept_frames.h's, unchanged), and the copy that reads the other buffer (`op_reads_other_frame`) compares the op's placed area and
+   texels. The replay, the redraw, the area shift, the invalidation by writes,
+   `op_feedback`, the photo scene and the text report read them placed (`op_area`, `op_drawn`, `op_sampled`, `op_origin`, through
+   `frame_rect_in`): `replay_bake_under`, `ms_end_over`, the replay's capture and `fill_target` get where the frame lies. The photo
+   effects' draw state (`pc_photo_effect_draw_state`) is the drawing area's frame, its area and offset in that frame's units and the
+   frames then; the photo replay places it (`photo_draw_area`). Left for step 6: the capture copies the frame's place, which is its cell
+   until the frames are packed, so a WINDOW_CAPTURE draw reads its page's texels at the same place in the copy; the page -> frame ->
+   cell offset in the shader's uniforms comes with the packing, where the cell first differs from the place (now it would be 0).
 6. **Repack.** `pc_frames_place`'s renderer side packs the frames as cells in a target sized to their sum (no 1024 x 512 grid);
    `make_targets` and the copy, scratch, depth, gbuffer, room and MS images take that size. This is where texture-space writes stop
    reaching the target (step 1 only classifies them): with no texture space in the target there is nothing to catch up, and what
