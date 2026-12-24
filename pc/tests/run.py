@@ -1290,6 +1290,10 @@ def suites(args, mode="egl"):
                       "for three game frames (RESTORE_HOLD_FRAMES), then the Map and Status are the saved run's (the Map's afterimage within a level after "
                       "eight game frames)")]
           if args.save.exists() else []),
+        *([Suite("render_list_memory_smoke", [PY, str(TESTS / "render_list_memory_smoke.py"), "--card", str(args.save)], 600,
+                 note="the draw lists' arrays follow the lists drawn: after rooms of several sizes (29/0 twice) the small room's figure "
+                      "(render_stats list_bytes) comes back within 15% of its first, where it used to keep the largest lists the ring had held")]
+          if args.save.exists() else []),
         *([Suite("gauge_rewind_smoke", [PY, str(TESTS / "gauge_rewind_smoke.py"), "--card", str(args.save)], 600,
                  note="the native gauge presenter while HP drains: a claim whose draw raises falls back to the game's gauge; a plugin reload "
                       "and a rewind mid-drain leave one picture of the bar once HP is held, and the presenter resumes")]
@@ -1879,7 +1883,7 @@ CHECKPOINT_SUITES = {
     "options_classic_smoke", "options_preview_all_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "status_labels_smoke", "hud_marker_present_smoke", "emote_edge_smoke", "fade_hud_smoke", "window_present_smoke", "status_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
-    "ui_ashley_detail_smoke", "ui_score_smoke", "ui_bestiary_viewer_smoke", "ui_hits_display_rate_smoke", "ui_scale_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "gauge_present_smoke", "menu_present_smoke", "text_native_smoke", "options_slider_present_smoke", "modern_present_smoke", "title_present_smoke", "title_panel_fade_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "map_label_state_smoke", "picture_state_smoke", "gauge_rewind_smoke",
+    "ui_ashley_detail_smoke", "ui_score_smoke", "ui_bestiary_viewer_smoke", "ui_hits_display_rate_smoke", "ui_scale_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "gauge_present_smoke", "menu_present_smoke", "text_native_smoke", "options_slider_present_smoke", "modern_present_smoke", "title_present_smoke", "title_panel_fade_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "map_label_state_smoke", "picture_state_smoke", "gauge_rewind_smoke", "render_list_memory_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke", "hud_figure_smoke",
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",

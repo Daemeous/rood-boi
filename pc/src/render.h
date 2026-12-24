@@ -464,6 +464,8 @@ typedef struct {
      * the hardware target for readers (StoreImage, textures, copies) since
      * startup, and areas stale at the end of the frame. */
     int vram_syncs, stale_rects;
+    long long list_bytes; /* the bytes the lists' arrays hold (render.c trim_list keeps them near what recent lists used) */
+    unsigned lists_begun; /* the next list id (it counts the lists begun, wrapping at 2^24) */
 } render_stats;
 void render_stats_get(render_stats* stats);
 

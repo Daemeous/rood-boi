@@ -618,7 +618,12 @@ int render_mesh_polygons(render_mesh mesh)
  * A ring of recent lists: frame interpolation redraws the newest frame's
  * lists (with an interpolated camera and blended palettes) after the game
  * has begun the next. A frame has one room list and a list per drawn model,
- * so the ring holds several frames' worth. */
+ * so the ring holds several frames' worth.
+ * Why 1024 when only a few frames are read: it went from 8 to 1024 when every drawn model got a list of its own; rooms begin 3 to 11
+ * lists a frame, so the ring is 90 to 340 game frames. What holds a list id from an earlier frame: the hardware renderer's recordings
+ * (three game frames, and the kept frames' composes) through the markers in their packets; a photo checkpoint copies the whole ring
+ * (render_photo_mark_from) and looks its lists up by id % LIST_RING (render_photo.inc, photo_room_keys.inc). A smaller ring must still
+ * cover the lists of the frames those hold. */
 
 #define LIST_RING 1024
 typedef struct {
@@ -744,8 +749,77 @@ int render_list_camera(uint32_t id, render_camera* out)
     *out = list->camera;
     return 1;
 }
+/* A slot's array keeps at most 4 times what the list before it in the slot used (or 64 entries), and none when that list used none: over a long play every slot is reached by
+ * the largest lists (a big room's room list lands in another slot each frame as the number of model lists varies), and keeping each slot's
+ * largest held about 1024 times the largest list (71 MB after 22 room changes and growing at each big room). Shrunk to twice the use, so
+ * the next list of the same size does not grow it again. */
+static void trim_array(void** array, int* capacity, int used, size_t size)
+{
+    if (!used && *capacity) { /* (a kind of list the slot's last was not: 64 entries of each kind in every slot held about 40 MB) */
+        free(*array);
+        *array = NULL, *capacity = 0;
+        return;
+    }
+    if (*capacity <= 64 || *capacity <= 4 * used)
+        return;
+    int keep = 64;
+    while (keep < 2 * used)
+        keep *= 2;
+    void* shrunk = realloc(*array, (size_t)keep * size);
+    if (shrunk)
+        *array = shrunk, *capacity = keep;
+}
+static void trim_list(draw_list* list)
+{
+#define TRIM(member, used, capacity) trim_array((void**)&list->member, &list->capacity, list->used, sizeof *list->member)
+    TRIM(instances, count, capacity);
+    TRIM(room_candidates, room_candidate_count, room_candidate_capacity);
+    TRIM(shadow_candidates, shadow_candidate_count, shadow_candidate_capacity);
+    TRIM(transforms, transform_count, transform_capacity);
+    TRIM(waves, wave_count, wave_capacity);
+    TRIM(actor_matrices, actor_matrix_count, actor_matrix_capacity);
+    TRIM(actor_poses, actor_pose_count, actor_pose_capacity);
+    TRIM(actor_vertices, actor_vertex_count, actor_vertex_capacity);
+    TRIM(order, order_used, order_capacity);
+#undef TRIM
+    if (!list->translucent_used && list->translucent_capacity) {
+        free(list->translucent);
+        free(list->translucent_flags);
+        list->translucent = NULL, list->translucent_flags = NULL, list->translucent_capacity = 0;
+    } else if (list->translucent_capacity > 64 && list->translucent_capacity > 4 * list->translucent_used) {
+        int keep = 64;
+        while (keep < 2 * list->translucent_used)
+            keep *= 2;
+        /* (the capacity counts for both: it drops only once the entries hold `keep`, and the flags then hold at least that,
+         * shrunk or not) */
+        uint32_t* entries = realloc(list->translucent, (size_t)keep * sizeof *entries);
+        if (!entries)
+            return;
+        list->translucent = entries;
+        uint8_t* flags = realloc(list->translucent_flags, (size_t)keep);
+        if (flags)
+            list->translucent_flags = flags;
+        list->translucent_capacity = keep;
+    }
+}
+/* The bytes the ring's lists hold for their arrays (render_stats list_bytes). */
+static long long list_bytes(void)
+{
+    long long n = 0;
+    for (int i = 0; i < PHOTO_LIST_COUNT; ++i) {
+        const draw_list* l = &lists[i];
+        n += (long long)l->capacity * sizeof *l->instances + (long long)l->room_candidate_capacity * sizeof *l->room_candidates
+            + (long long)l->shadow_candidate_capacity * sizeof *l->shadow_candidates + (long long)l->transform_capacity * sizeof *l->transforms
+            + (long long)l->wave_capacity * sizeof *l->waves + (long long)l->actor_matrix_capacity * sizeof *l->actor_matrices
+            + (long long)l->actor_pose_capacity * sizeof *l->actor_poses + (long long)l->actor_vertex_capacity * sizeof *l->actor_vertices
+            + (long long)l->order_capacity * sizeof *l->order
+            + (long long)l->translucent_capacity * (sizeof *l->translucent + sizeof *l->translucent_flags);
+    }
+    return n;
+}
 static void begin_list(draw_list* list, uint32_t id, const render_camera* camera, const render_rules* rules)
 {
+    trim_list(list); /* (by what the slot's last list used: its counts are reset below) */
     list->id = id;
     list->serial = frame_serial;
     list->camera = *camera;
@@ -2248,6 +2322,8 @@ void render_stats_get(render_stats* stats)
     stats->meshes = live_meshes;
     stats->mesh_polygons = live_polygons;
     stats->mesh_updates = mesh_updates;
+    stats->list_bytes = list_bytes();
+    stats->lists_begun = pc_render_next_id;
 }
 
 /* ---- the editor's cutaway ---- */
