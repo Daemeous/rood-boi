@@ -14,6 +14,10 @@
  * Other actions have their own entries: the chain and defence abilities (type 2) are resolved as hits from the chain input, traps
  * (type 7) by the room's panels, type 0 has no effect.
  *
+ * A break art for an actor with no weapon model, which does not carry it, is refused: the art's bone trail follows the weapon's bones
+ * (0x40, 0x41), and with no weapon the bone lookup (vs_actors_resolveBoneMatrix) has no matrix for them, as in the original, whose
+ * caller then reads the trail's start through the null pointer. The game starts a break art only for an armed actor.
+ *
  * An unused slot of the action table (no hits; the table's placeholder name; no actor carries one) is refused either way: the game never
  * starts one as an action, and the effect files some name are stubs (E113.P and E130.P, of slots 166 and 183, declare a transform and
  * hold no definition of it: the effect reads the definitions through a null pointer). */
@@ -21,6 +25,7 @@
 
 #define STATE_BYTES 0x2C10
 #define ACTION_BYTES 52
+#define BREAK_ART_TYPE 3 /* pc_action_kind's type */
 extern unsigned char* vs_battle_actionState;
 extern unsigned char vs_main_actions[13312]; /* vs_action_t[256] */
 extern unsigned vs_battle_execMode; /* the battle's mode: 1 free, 2 while an action runs */
@@ -29,6 +34,7 @@ extern void pc_action_start_player(int kind); /* 146C.c: vs_battle_commitSelecte
 extern void pc_action_start_actor(int actor, int action, int entry); /* 146C.c: the start of an actor's action: the base attack's, an enemy's ability's */
 extern int pc_action_actor_entry(int actor, int action, int* carried); /* 146C.c: the entry of the actor's ability table it starts from */
 extern void* vs_battle_actors[16];
+extern void* vs_battle_wepModels[20]; /* two slots per actor, the first its weapon's model */
 
 /* dev_rpc.c */
 extern int pc_action_host_armed(void);
@@ -64,6 +70,8 @@ const char* pc_action_actor_refusal(int actor, int action, int* carried)
         return "no actor in that slot";
     if (pc_action_actor_entry(actor, action, carried) < 0)
         return "the actor carries no such ability and has no entry without its own sequence to start it from";
+    if (!*carried && pc_action_kind(action) >> 4 == BREAK_ART_TYPE && !vs_battle_wepModels[actor * 2])
+        return "a break art for an actor with no weapon model: its trail follows the weapon's bones";
     return NULL;
 }
 
@@ -88,7 +96,7 @@ int pc_action_poll(void)
         return 0;
     if (actor >= 0) { /* an actor's action by the game's own entry (pc_action_start_actor), the targets chosen as it chooses them */
         int carried, entry = pc_action_actor_entry(actor, pending, &carried);
-        if (entry < 0 || pc_action_unused(pending))
+        if (pc_action_actor_refusal(actor, pending, &carried))
             return 0;
         pc_action_host_started();
         pc_action_start_actor(actor, pending, entry);

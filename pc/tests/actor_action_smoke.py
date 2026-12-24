@@ -18,6 +18,11 @@ carries only the base attack):
 - the base attack (1) by the same enemy: carried;
 - unused slots 166 and 183, by the enemy and by Ashley's menus' path: refused, saying why; the game still runs.
 
+And in the zone 56 room 22 battle, whose enemy 2 has no weapon model: a break art (188), which that enemy does not carry, is refused,
+saying why. A break art's bone trail follows the weapon's bones, and with no weapon model the game's bone lookup has no matrix for them (the
+original reads through the null pointer; the port stopped on it). The game starts a break art only for an armed actor, so the driver does
+too.
+
 Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it."""
 import argparse
 import pathlib
@@ -31,6 +36,8 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 FIRE_BREATH, BLOODY_SIN, BASE_ATTACK = 147, 181, 1
 UNUSED = (166, 183)
 HELLHOUND_ROOM = (13, 9)
+BREAK_ART = 188
+UNARMED_ROOM, UNARMED_ENEMY = (56, 22), 2
 
 
 def main():
@@ -119,6 +126,19 @@ def main():
         g.run(60)
         check(not carriers(g, BLOODY_SIN), f"enemy {enemy} does not carry Bloody Sin")
         cast(g, BLOODY_SIN, enemy, False, f"Bloody Sin by enemy {enemy}", ends=False)
+        frame = g.call("status")["battle_frame"]
+        g.run(600)
+        check(g.call("status")["battle_frame"] > frame, "the game still runs")
+    finally:
+        g.close()
+
+    g = session("unarmed", *UNARMED_ROOM, 300)
+    try:
+        enemy = UNARMED_ENEMY
+        check(bool(g.value(f"vs_battle_actors[{enemy}]")) and not g.value(f"vs_battle_wepModels[{enemy * 2}]"),
+              f"zone {UNARMED_ROOM[0]} room {UNARMED_ROOM[1]} enemy {enemy} has no weapon model")
+        reply = g.call("action", id=BREAK_ART, actor=enemy)
+        check(not reply["accepted"] and "weapon" in reply.get("why", ""), f"break art {BREAK_ART} by unarmed enemy {enemy} is refused: {reply.get('why')!r}")
         frame = g.call("status")["battle_frame"]
         g.run(600)
         check(g.call("status")["battle_frame"] > frame, "the game still runs")
