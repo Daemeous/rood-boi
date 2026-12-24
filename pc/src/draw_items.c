@@ -1046,6 +1046,7 @@ static pc_ui_record dialogue_sample(int kind, int box)
     pc_ui_record record = { .kind = kind };
     record.dialogue.box = box;
     record.dialogue.lifetime = dialogue_box[box].lifetime;
+    record.dialogue.game_frame = frame_serial;
     record.dialogue.state = dialogue_box[box].state;
     record.dialogue.x = dialogue_box[box].x, record.dialogue.y = dialogue_box[box].y;
     record.dialogue.center_x = dialogue_box[box].center_x, record.dialogue.center_y = dialogue_box[box].center_y;

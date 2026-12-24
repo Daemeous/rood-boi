@@ -83,6 +83,7 @@ typedef struct {
 
 typedef struct {
     unsigned lifetime;
+    unsigned game_frame; /* the game frame the record was made in (draw_items.c pc_frame_serial: the bubble geometry's frame, ui_bubbles.c) */
     int box, state;
     int x, y, center_x, center_y, scale;
     union {

@@ -480,6 +480,9 @@
  *   render_stats                native vs legacy submissions in the last frame;
  *                                narrowed_triangles: widescreen 2D drawn as
  *                                projected (uncompressed)
+ *                                restore_held: after a restore (a save state,
+ *                                a rewind) the presenters still keep the image
+ *                                of before it (gpu_hw.c pc_hw_restore_held)
  *   read {address, length}       hex bytes from guest RAM, scratchpad or host data
  *   write {address, hex}         patch guest RAM or scratchpad
  *   state                        Vagrant Story snapshot (zone, room, player, music)
@@ -699,6 +702,7 @@ extern int pc_ui_menu_active(void) __attribute__((weak)); /* ui/menu_bridge.c (b
 /* gpu_hw.c: the game's afterimage left out of free-camera views; environment.cpp:
  * rain drops the game drew, of them hidden by room geometry (render_stats). */
 extern long pc_hw_afterimages_skipped __attribute__((weak));
+extern int pc_hw_restore_holding(void) __attribute__((weak)); /* gpu_hw.c: the image of before a restore still kept (render_stats) */
 extern long pc_weather_drops __attribute__((weak)), pc_weather_drops_hidden __attribute__((weak));
 extern int pc_native_occlusion __attribute__((weak)), pc_native_actor_order __attribute__((weak)),
     pc_native_room_order __attribute__((weak)), pc_room_texture_lod __attribute__((weak)), pc_vertex_snap __attribute__((weak));
@@ -3382,15 +3386,19 @@ static void handle_method(int peer, const char* request)
             "\"native_per_output\":%g,\"lines_drawn\":%ld,\"bubbles\":[",
             pc_ui_bubbles_names[pc_ui_bubbles ? 1 : 0], st.frames, st.verified, st.mismatched, st.drawn,
             pc_hw_native_per_output(), pc_hw_lines_drawn);
-        for (int i = 0; i < st.count && used < (int)sizeof result - 400; i++)
+        for (int i = 0; i < st.count && used < (int)sizeof result - 400; i++) {
+            char game[64] = "null"; /* (the frame drawn is no longer kept) */
+            if (st.bubble[i].game_bounds_found)
+                snprintf(game, sizeof game, "[%d,%d,%d,%d]", st.bubble[i].game_bounds[0], st.bubble[i].game_bounds[1],
+                    st.bubble[i].game_bounds[2], st.bubble[i].game_bounds[3]);
             used += snprintf(result + used, sizeof result - used,
                 "%s{\"id\":%d,\"shape\":%d,\"flip\":%d,\"tail\":%d,\"points\":%d,\"bounds\":[%g,%g,%g,%g],"
-                "\"game_bounds\":[%d,%d,%d,%d],\"thickness\":%g,\"line_rgb\":%u}",
+                "\"game_bounds\":%s,\"frame\":%u,\"newest_frame\":%u,\"thickness\":%g,\"line_rgb\":%u}",
                 i ? "," : "", st.bubble[i].id, st.bubble[i].shape, st.bubble[i].flip, st.bubble[i].tail,
                 st.bubble[i].points, st.bubble[i].bounds[0], st.bubble[i].bounds[1], st.bubble[i].bounds[2],
-                st.bubble[i].bounds[3], st.bubble[i].game_bounds[0], st.bubble[i].game_bounds[1],
-                st.bubble[i].game_bounds[2], st.bubble[i].game_bounds[3], st.bubble[i].thickness,
+                st.bubble[i].bounds[3], game, st.bubble[i].frame, st.bubble[i].newest_frame, st.bubble[i].thickness,
                 st.bubble[i].line_rgb);
+        }
         used += snprintf(result + used, sizeof result - used, "]");
         {
             long balloons, dots, marks; /* emote bubbles drawn again (ui_emotes.c) */
@@ -4943,7 +4951,7 @@ static void handle_method(int peer, const char* request)
             "\"effect_markers\":%d,\"effect_polygons\":%d,\"skipped_effect_triangles\":%d,"
             "\"legacy_effect_triangles\":%d,\"vram_syncs\":%d,\"stale_rects\":%d,\"uv_effects\":%d,"
             "\"narrowed_triangles\":%d,\"frame_serial\":%u,\"afterimages_skipped\":%ld,"
-            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu}",
+            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"restore_held\":%d}",
             st.lists, st.instances, st.native_triangles,
             st.meshes, st.mesh_polygons, st.mesh_updates,
             st.object_lists, st.object_instances, st.object_triangles,
@@ -4956,7 +4964,8 @@ static void handle_method(int peer, const char* request)
             st.skipped_effect_triangles, st.legacy_effect_triangles, st.vram_syncs, st.stale_rects, st.uv_effects,
             st.narrowed_triangles, render_frame_serial(), &pc_hw_afterimages_skipped ? pc_hw_afterimages_skipped : 0,
             &pc_weather_drops ? pc_weather_drops : 0, &pc_weather_drops_hidden ? pc_weather_drops_hidden : 0,
-            pc_tex_resource_pairs ? pc_tex_resource_pairs() : 0, pc_tex_resource_dropped ? pc_tex_resource_dropped() : 0, pc_vk_gi_mover_entries ? pc_vk_gi_mover_entries() : 0, page_fills, palette_fills);
+            pc_tex_resource_pairs ? pc_tex_resource_pairs() : 0, pc_tex_resource_dropped ? pc_tex_resource_dropped() : 0, pc_vk_gi_mover_entries ? pc_vk_gi_mover_entries() : 0, page_fills, palette_fills,
+            pc_hw_restore_holding ? pc_hw_restore_holding() : 0);
         reply(peer, id, result);
     } else if (!strcmp(method, "scene")) {
         if (!pc_scene_triangles) {

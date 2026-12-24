@@ -299,7 +299,7 @@ def paper_bounds(mask, near, scale, margin=4):
 def zoom(game, out, mode):
     """New Game to the opening's first talk bubble, through its zoom: per box
     state, the drawn bubble (RPC) and its paper's bounds in the picture."""
-    # The game is at checkpoints.py's first_bubble (New Game, Circle, 2200 vsyncs).
+    # The game is at checkpoints.py's first_bubble (New Game, Circle, 2164 vsyncs: the zoom starts 19 on).
     game.call("graphics", scale=4, ui_bubbles=mode)
     frames = {}
     for _ in range(240):
@@ -320,15 +320,21 @@ def bubble(game, out, shots, original):
     frames = zoom(game, out, "vector")
     states = sorted(frames)
     check(len(states) >= 9, f"bubble: the zoom drew {len(states)} frames ({states})")
-    worst = max((max(abs(p - q) for p, q in zip(b["bounds"], b["game_bounds"])) for _, b in frames.values() if b),
-                default=99)
-    check(worst <= 1.0, f"bubble vector: the outline is the game's points at each frame (worst {worst:.2f} px)")
+    # (the RPC pairs the bounds the presenter drew with the game's points of the frame it drew them from: `frame`, kept by the game a few
+    # frames; `newest_frame` is the frame the game has built since, which the box state read here belongs to)
+    unpaired = [st for st, (_, b) in frames.items() if b and b.get("game_bounds") is None]
+    check(not unpaired, f"bubble vector: the game's points of the frame drawn are kept at each frame of the zoom (not at states {unpaired})")
+    worst = max((max(abs(p - q) for p, q in zip(b["bounds"], b["game_bounds"])) for _, b in frames.values()
+                 if b and b.get("game_bounds") is not None), default=99)
+    lags = sorted({b["newest_frame"] - b["frame"] for _, b in frames.values() if b})
+    check(worst <= 1.0, f"bubble vector: the outline is the game's points at each frame (worst {worst:.2f} px; "
+                        f"drawn {lags} game frames behind the newest)")
     # The pictures: the paper's bounds about the bubble drawn (both runs show
     # the same frames, New Game pressed at the same vsync).
     bounds = {}
     for st in states:
         b = frames[st][1]
-        if b and st in original:
+        if b and b.get("game_bounds") is not None and st in original:
             v, o = paper_bounds(frames[st][0], b["game_bounds"], 4), paper_bounds(original[st][0], b["game_bounds"], 4)
             if v and o:
                 bounds[st] = (max(abs(p - q) for p, q in zip(v, o)), v, o)
@@ -386,7 +392,7 @@ def bubble(game, out, shots, original):
     game.call("graphics", ui_lines="joined", ui_bubbles="vector", ui_subpixel=1)
     game.run(6)
     b = game.call("ui_bubbles")["bubbles"][0]
-    off = max(abs(p - q) for p, q in zip(b["bounds"], b["game_bounds"]))
+    off = 99 if b["game_bounds"] is None else max(abs(p - q) for p, q in zip(b["bounds"], b["game_bounds"]))  # (None: not paired)
     check(off <= 2.0, f"bubble vector, ui_subpixel: outline within 2 px of the game's points ({off:.2f})")
     game.call("graphics", ui_subpixel=0)
     # The game's shapes (0-8), mirrorings and tails, poked into the live bubble.
@@ -399,8 +405,8 @@ def bubble(game, out, shots, original):
         game.store_data("vs_battle_textBoxes", struct.pack("<I", flags))
         game.run(8)
         b = game.call("ui_bubbles")["bubbles"][0]
-        if (b["shape"], b["flip"], b["tail"]) != (shape, flip, tail) or b["bounds"] != [float(v) for v in
-                                                                                        b["game_bounds"]]:
+        if (b["shape"], b["flip"], b["tail"]) != (shape, flip, tail) or b["game_bounds"] is None or b["bounds"] != [
+                float(v) for v in b["game_bounds"]]:
             bad.append((shape, flip, tail))
     after = game.call("ui_bubbles")
     game.store_data("vs_battle_textBoxes", struct.pack("<I", flags0))

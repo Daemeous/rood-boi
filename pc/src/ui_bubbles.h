@@ -70,7 +70,9 @@ typedef struct {
     struct {
         int id, shape, flip, tail, valid, drawn, points;
         float bounds[4];   /* outline points' bounds (screen pixels): x0, y0, x1, y1, as drawn */
-        int game_bounds[4]; /* the game's whole-pixel points' bounds */
+        int game_bounds[4]; /* the game's whole-pixel points' bounds in the frame the presenter drew (`frame`) */
+        int game_bounds_found; /* 0: that frame's points are no longer kept (more than PC_UI_BUBBLE_FRAMES frames old) */
+        unsigned frame, newest_frame; /* the game frame drawn (draw_items.c pc_frame_serial), the newest one the game built the box in */
         float thickness;    /* outline thickness drawn, native pixels */
         unsigned line_rgb;
     } bubble[8];

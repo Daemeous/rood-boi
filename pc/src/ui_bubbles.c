@@ -67,6 +67,7 @@ typedef struct {
     int game_points[MAX_POINTS][2];
     int path[MAX_PATH]; /* closed outline: point indices */
     unsigned line_rgb;
+    unsigned frame; /* the game frame it was built in (draw_items.c pc_frame_serial) */
 } bubble;
 
 static bubble pending[MAX_BUBBLES];
@@ -91,8 +92,50 @@ static int debug_level(void)
 static bubble last_drawn[MAX_BUBBLES];
 static int last_drawn_count;
 extern long pc_hw_vector_bubbles_drawn __attribute__((weak));
-extern int pc_hw_vector_bubble_drawn(int box, float bounds[4]) __attribute__((weak));
+extern int pc_hw_vector_bubble_drawn(int box, float bounds[4], unsigned* frame) __attribute__((weak));
 extern int pc_dialogue_present_on(void) __attribute__((weak));
+extern unsigned pc_frame_serial(void) __attribute__((weak)); /* draw_items.c: the game frame being built */
+/* Each box's game points' bounds in its last PC_UI_BUBBLE_FRAMES frames, by frame: the presenter draws a frame the game built earlier than
+ * its newest, and the RPC pairs what it drew with the game's points of that frame. */
+enum { PC_UI_BUBBLE_FRAMES = 4 };
+static struct {
+    unsigned frame[PC_UI_BUBBLE_FRAMES];
+    int bounds[PC_UI_BUBBLE_FRAMES][4];
+    int count, next;
+} kept_frames[MAX_BUBBLES];
+static void keep_frame(const bubble* B)
+{
+    int g[4] = { 1 << 30, 1 << 30, -(1 << 30), -(1 << 30) };
+    for (int k = 0; k < B->path_count; k++) {
+        const int* r = B->game_points[B->path[k]];
+        g[0] = r[0] < g[0] ? r[0] : g[0], g[1] = r[1] < g[1] ? r[1] : g[1];
+        g[2] = r[0] > g[2] ? r[0] : g[2], g[3] = r[1] > g[3] ? r[1] : g[3];
+    }
+    if (B->id < 0 || B->id >= MAX_BUBBLES)
+        return;
+    __typeof__(kept_frames[0])* K = &kept_frames[B->id];
+    for (int i = 0; i < K->count; i++)
+        if (K->frame[i] == B->frame) { /* (a claim's copy of the frame: the same frame's points again) */
+            memcpy(K->bounds[i], g, sizeof g);
+            return;
+        }
+    K->frame[K->next] = B->frame;
+    memcpy(K->bounds[K->next], g, sizeof g);
+    K->next = (K->next + 1) % PC_UI_BUBBLE_FRAMES;
+    if (K->count < PC_UI_BUBBLE_FRAMES)
+        ++K->count;
+}
+static int kept_bounds(int id, unsigned frame, int out[4])
+{
+    if (id < 0 || id >= MAX_BUBBLES)
+        return 0;
+    for (int i = 0; i < kept_frames[id].count; i++)
+        if (kept_frames[id].frame[i] == frame) {
+            memcpy(out, kept_frames[id].bounds[i], 4 * sizeof *out);
+            return 1;
+        }
+    return 0;
+}
 /* The `index`th bubble the presenter drew in the latest image: its frame (and its bounds as drawn), -1 none. */
 static void note_drawn(const bubble* B)
 {
@@ -106,13 +149,16 @@ static void note_drawn(const bubble* B)
     if (last_drawn_count < MAX_BUBBLES)
         last_drawn[last_drawn_count++] = *B;
 }
-static int presented(int index, float bounds[4])
+static int presented(int index, float bounds[4], unsigned* frame)
 {
     float b[4];
+    unsigned f = 0;
     for (int i = 0; i < last_drawn_count; i++)
-        if (pc_hw_vector_bubble_drawn && pc_hw_vector_bubble_drawn(last_drawn[i].id, b) && index-- == 0) {
+        if (pc_hw_vector_bubble_drawn && pc_hw_vector_bubble_drawn(last_drawn[i].id, b, &f) && index-- == 0) {
             if (bounds)
                 memcpy(bounds, b, sizeof b);
+            if (frame)
+                *frame = f;
             return i;
         }
     return -1;
@@ -414,6 +460,7 @@ void pc_bubble_frame(int id, const unsigned* flags_word, const short* rect, cons
         memcpy(B->exact, exact_q, sizeof B->exact);
     B->start = (uintptr_t)start, B->end = (uintptr_t)end;
     B->id = id;
+    B->frame = pc_frame_serial ? pc_frame_serial() : 0;
     B->shape = (flags >> 8) & 15, B->flip = (flags >> 6) & 3, B->tail = (flags >> 12) & 15;
     int x = rect[0], y = rect[1], w = rect[2], h = rect[3];
     float exact[4];
@@ -443,6 +490,7 @@ void pc_bubble_frame(int id, const unsigned* flags_word, const short* rect, cons
     if (B->valid) {
         ++stats.verified;
         note_drawn(B);
+        keep_frame(B);
     } else {
         ++stats.mismatched;
         static int reported;
@@ -480,20 +528,16 @@ void pc_ui_bubbles_get_stats(pc_ui_bubbles_stats* s)
     s->drawn = &pc_hw_vector_bubbles_drawn ? __atomic_load_n(&pc_hw_vector_bubbles_drawn, __ATOMIC_RELAXED) : 0;
     s->count = 0;
     float drawn[4];
-    for (int at; (at = presented(s->count, drawn)) >= 0;) {
+    unsigned frame = 0;
+    for (int at; (at = presented(s->count, drawn, &frame)) >= 0;) {
         const int i = s->count++;
         const bubble* B = &last_drawn[at];
         s->bubble[i].id = B->id, s->bubble[i].shape = B->shape, s->bubble[i].flip = B->flip;
         s->bubble[i].tail = B->tail, s->bubble[i].valid = B->valid, s->bubble[i].drawn = 1;
         s->bubble[i].points = B->path_count;
-        int g[4] = { 1 << 30, 1 << 30, -(1 << 30), -(1 << 30) };
-        for (int k = 0; k < B->path_count; k++) {
-            const int* r = B->game_points[B->path[k]];
-            g[0] = r[0] < g[0] ? r[0] : g[0], g[1] = r[1] < g[1] ? r[1] : g[1];
-            g[2] = r[0] > g[2] ? r[0] : g[2], g[3] = r[1] > g[3] ? r[1] : g[3];
-        }
         memcpy(s->bubble[i].bounds, drawn, sizeof s->bubble[i].bounds); /* (as the presenter drew it) */
-        memcpy(s->bubble[i].game_bounds, g, sizeof g);
+        s->bubble[i].frame = frame, s->bubble[i].newest_frame = B->frame;
+        s->bubble[i].game_bounds_found = kept_bounds(B->id, frame, s->bubble[i].game_bounds); /* (the game's points of the frame drawn) */
         s->bubble[i].thickness = pc_ui_bubble_outline_width();
         s->bubble[i].line_rgb = B->line_rgb;
     }
@@ -501,7 +545,7 @@ void pc_ui_bubbles_get_stats(pc_ui_bubbles_stats* s)
 
 int pc_ui_bubble_path(int index, float (*points)[2], int max)
 {
-    const int at = index < 0 ? -1 : presented(index, NULL);
+    const int at = index < 0 ? -1 : presented(index, NULL, NULL);
     if (at < 0)
         return 0;
     const bubble* B = &last_drawn[at];

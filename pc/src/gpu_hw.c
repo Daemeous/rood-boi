@@ -4830,6 +4830,13 @@ int pc_hw_restore_held(void)
         restore_hold = 0;
     return restore_hold;
 }
+/* RPC render_stats restore_held: whether the presenters are still keeping the image of before a restore, read only (a test's lane
+ * waits on it before its burst: present_steps.both_rates). The presenter's own call above is what clears the flag. */
+int pc_hw_restore_holding(void)
+{
+    return restore_hold && !(!pc_hw_active || pc_display_movie || restore_frames >= RESTORE_HOLD_FRAMES
+                             || (pc_photo_holding && pc_photo_holding()));
+}
 /* Every drawing the renderer has been given is done (the records are applied before this runs): the batch drawn, the GPU idle.
  * The snapshot, rewind and photo fences. */
 void pc_hw_drain(void)
@@ -8517,9 +8524,10 @@ static void dialogue_stroke(const struct window_rect* points, const unsigned cha
 long pc_hw_vector_bubbles_drawn;
 static struct {
     unsigned image;
+    unsigned frame; /* the game frame of the record it was drawn from (pc_ui_dialogue game_frame: ui_bubbles.c pairs the game's points of it) */
     float bounds[4];
 } vector_box[PC_DIALOGUE_BOXES];
-static void note_vector_bubble(const struct window_art* art, struct window_rect end, int box)
+static void note_vector_bubble(const struct window_art* art, struct window_rect end, int box, unsigned frame)
 {
     if (presenting_replay || photo_restored || photo_preparing)
         return;
@@ -8532,9 +8540,10 @@ static void note_vector_bubble(const struct window_art* art, struct window_rect 
         b[0] = fminf(b[0], q.x), b[1] = fminf(b[1], q.y), b[2] = fmaxf(b[2], q.x), b[3] = fmaxf(b[3], q.y);
     }
     memcpy(vector_box[box].bounds, b, sizeof b);
+    vector_box[box].frame = frame;
     __atomic_store_n(&vector_box[box].image, __atomic_load_n(&vector_image, __ATOMIC_RELAXED), __ATOMIC_RELEASE);
 }
-int pc_hw_vector_bubble_drawn(int box, float bounds[4])
+int pc_hw_vector_bubble_drawn(int box, float bounds[4], unsigned* frame)
 {
     if (box < 0 || box >= PC_DIALOGUE_BOXES)
         return 0;
@@ -8542,6 +8551,8 @@ int pc_hw_vector_bubble_drawn(int box, float bounds[4])
     if (!image || (image != __atomic_load_n(&vector_image, __ATOMIC_ACQUIRE) && image != __atomic_load_n(&vector_image_whole, __ATOMIC_ACQUIRE)))
         return 0;
     memcpy(bounds, vector_box[box].bounds, 4 * sizeof *bounds);
+    if (frame)
+        *frame = vector_box[box].frame;
     return 1;
 }
 
@@ -8598,7 +8609,7 @@ static void dialogue_frame(const pc_ui_dialogue* a, const pc_ui_dialogue* b, flo
         dialogue_stroke(points, art.outline, (int)art.outline_count, shadow ? (float)pc_bubble_shadow_dx : 0.0f,
             shadow ? (float)pc_bubble_shadow_dy : 0.0f, shadow ? (unsigned)pc_bubble_shadow_color : 0x303030u);
         if (!shadow)
-            note_vector_bubble(&art, end, b->box);
+            note_vector_bubble(&art, end, b->box, b->game_frame);
     } else if (!shadow) {
         for (size_t i = 0; i < art.outline_count; ++i) {
             const unsigned from = art.outline[i], to = art.outline[(i + 1) % art.outline_count];

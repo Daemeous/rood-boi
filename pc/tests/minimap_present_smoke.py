@@ -76,9 +76,9 @@ def display_only(out, card, hz, tag, simple_map=3, visible=1):
     try:
         g = r.g
         setup(simple_map, visible)(g)
-        g.mark()  # (as present_steps.both_rates' lanes start: from a rewind to the mark, LEAD vsyncs on, so the images line up with theirs)
+        g.mark()  # (as present_steps.both_rates' lanes start: from a rewind to the mark, present_steps.lead() on, so the images line up with theirs)
         g.rewind()
-        g.run(PS.LEAD)
+        PS.lead(g)
         return PS.burst(g, "minimap", COUNT, lambda: turn(g), r.dir)
     finally:
         r.close()

@@ -6,20 +6,25 @@ later. Interpolated frames used to redraw B into B's own (off-screen) area
 while presenting the displayed one, a copy of A: every other presented image
 repeated the one before it, so camera motion stepped at 30 fps.
 
-New Game, the opening's first room (zone 1 room 0) during its camera pan
-(vsyncs ~2420-2750), with a shadow-casting test light and lighting on:
+New Game, pressed at the title's fixed vsync (checkpoints.title), the
+opening's first room (zone 1 room 0) during its camera pan (steady from vsync
+~2340 to ~2630, slowing to its cut at ~2685; the bursts from ~2424 and ~2454),
+with a shadow-casting test light and lighting on:
 present_dump bursts of what the window shows. Without interpolation every
 other image repeats (the control: the scene really runs at 30 fps); with it
 every image differs from the one before by a similar amount (the lighting
 follows the interpolated picture, so it does not flicker either)."""
 import os
 import pathlib
+import struct
 import sys
 
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from rood_rpc import OUT, Game  # noqa: E402
+from checkpoints import title  # noqa: E402
 
 lights = pathlib.Path(os.environ.get("ROOD_LIGHTS") or OUT / "interpolation-lights")
 lights.mkdir(parents=True, exist_ok=True)
@@ -57,11 +62,22 @@ def burst(game, name):
     return diffs
 
 
+def camera_step(game):
+    """How far the camera (vs_view.camera.position) moves over the next game frame (2 vsyncs)."""
+    a = struct.unpack("<3i", game.data("vs_view.camera.position", 12))
+    game.run(2)
+    b = struct.unpack("<3i", game.data("vs_view.camera.position", 12))
+    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+
 game = Game.launch(extra_env={"ROOD_GI": "1", "ROOD_LIGHTS": str(lights)}, fast=True)
 try:
-    game.wait_title()
+    # Start at a fixed vsync (the title paused at checkpoints.TITLE_VSYNC), not whenever the log showed the title: the pan's place in the
+    # game's vsyncs is then the same every run, and the bursts land on its steady stretch, not on its slowdown.
+    title(game)
     game.press("start")
-    game.run(2490 - game.status()["vsync"])
+    game.run(2418 - game.status()["vsync"])
+    pan_start = camera_step(game)  # (the game frame before the window, which starts at 2420)
     state = game.state()
     assert (state["zone"], state["room"]) == (1, 0), state
     assert len(game.call("lights")["lights"]) == 1, "the test light is loaded with the room"
@@ -74,11 +90,18 @@ try:
     game.call("graphics", interpolate=True)
     game.run(4)
     smooth = burst(game, "interp on")
+    pan_end = camera_step(game)  # (the game frame after the second burst)
 finally:
     game.close()
 log = pathlib.Path(game.log).read_text(errors="replace")
 assert "[crash]" not in log
 
+# The window on the pan's steady stretch (measured: the camera moves ~4400 then ~5700 a game frame over it; it speeds up from ~2350 and
+# slows from ~2560 to a stop at ~2680): when the opening's timing moves, the window drifts onto a speed-up or a slowdown, and the bound
+# below would fail as uneven motion for a reason that is not the interpolation's.
+assert min(pan_start, pan_end) > 0 and min(pan_start, pan_end) >= 0.5 * max(pan_start, pan_end), \
+    (f"the bursts are not on the opening pan's steady stretch (the camera moved {pan_start:.0f} a game frame at the window's start, "
+     f"{pan_end:.0f} at its end): the opening's timing changed; move the window")
 repeats = float(np.mean(stepped < 0.1 * stepped.max()))  # lighting noise keeps repeats from being exact
 assert repeats > 0.3 and stepped.max() > 0.5, \
     f"control: the camera pan should step at 30 fps without interpolation ({repeats * 100:.0f}% repeated images)"

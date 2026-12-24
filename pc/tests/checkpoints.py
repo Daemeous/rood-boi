@@ -12,8 +12,9 @@ New Game / Continue are pressed on a vsync multiple of 8):
   intro_movie  the intro movie, paused at vsync 1100
   title      the title menu, paused at TITLE_VSYNC
   opening    New Game, run to vsync 3300: zone 1 room 0 after the opening pan
-  first_bubble  New Game, Circle once, 2200 more vsyncs: the opening's first
-             talk bubble is about to zoom in
+  first_bubble  New Game, Circle once, 2164 more vsyncs: the opening's first
+             talk bubble is about to zoom in (its zoom starts 19 vsyncs on;
+             reaching it with the zoom begun is an error)
   save_room  Continue from the card (Start, then Circle twice: Load,
              the newest save), 493 more vsyncs: the save's room
              (needs card=; the card's contents are part of the key)
@@ -100,11 +101,21 @@ def _opening(game, end):
     game.run(end - game.status()["vsync"])
 
 
+def _before_zoom(game, end):
+    """The first bubble's checkpoints are a vsync (a snapshot is validated at it), placed before the zoom: when the opening comes sooner
+    (disc loads made immediate moved it 36 vsyncs) the zoom would have begun there, and the tests that record it would see its last frames
+    only. The box is still closed at `end` or the checkpoint is an error."""
+    game.run(end - game.status()["vsync"])
+    state = game.value("vs_battle_textBoxes[0].state")
+    if state != 0:
+        raise RpcError(f"the first bubble's zoom has begun at vsync {end} (box state {state}): the opening comes sooner; move the checkpoint")
+
+
 def _first_bubble(game, end):
     _title(game)
     game.press("start", vsyncs=4, settle=90)
     game.press("circle", vsyncs=3, settle=60)
-    game.run(end - game.status()["vsync"])
+    _before_zoom(game, end)
 
 
 def _first_bubble_saved(game, end):
@@ -118,7 +129,7 @@ def _first_bubble_saved(game, end):
         raise RpcError("New Game is not selected at the title")
     game.press("start", vsyncs=4, settle=90)
     game.press("circle", vsyncs=3, settle=60)
-    game.run(end - game.status()["vsync"])
+    _before_zoom(game, end)
 
 
 def _save_room(game, end):
@@ -137,10 +148,11 @@ CHECKPOINTS = {
     "intro_movie": (False, 1100, _intro_movie),
     "title": (False, TITLE_VSYNC, _title),
     "opening": (False, OPENING_VSYNC, _opening),
-    # 960 + Start (4 + 90) + Circle (3 + 60) + 2200: the opening's first
-    # talk bubble is about to zoom in
-    "first_bubble": (False, TITLE_VSYNC + 94 + 63 + 2200, _first_bubble),
-    "first_bubble_saved": (True, TITLE_VSYNC + 28 + 94 + 63 + 2200, _first_bubble_saved),
+    # 960 + Start (4 + 90) + Circle (3 + 60) + 2164: the opening's first
+    # talk bubble is about to zoom in (19 vsyncs on; 2200 before disc loads
+    # were immediate)
+    "first_bubble": (False, TITLE_VSYNC + 94 + 63 + 2164, _first_bubble),
+    "first_bubble_saved": (True, TITLE_VSYNC + 28 + 94 + 63 + 2164, _first_bubble_saved),
     # 960 + Start (4 + 90) + 3 x Circle's span (3 + 90) + 400: the vsync the card's three presses ended at, kept so the room
     # is reached at the same vsync as before the list came straight up (the scenes' frame pacing depends on it); the
     # two presses of the list leave 93 more vsyncs in the room

@@ -90,10 +90,28 @@ def memory_at_game_rate(g, replay, masks=None, ticks=2400):
 
 
 LEAD = 4  # vsyncs each lane runs from the mark before `act()`: a rewind leaves the renderer no game frame before (gpu_hw.c rewind_presented), so the
-# first frame after it is shown as drawn; two game frames on, the images between frames are drawn again
+# first frame after it is shown as drawn; two game frames on, the images between frames are drawn again. lead() runs LEAD and, while the restore
+# hold lasts (the presenters keep the image of before the rewind until the game has finished three frames), whole LEADs more
+HOLD_GUARD = 60  # vsyncs past LEAD a lane may wait for the restore hold before it fails
+SCENE_AT = 24  # vsyncs from the mark the scenes that start their burst at a vsync of their own act at (both_rates at=): room for lead()
 
 
-def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True, rest=False, memory=True):
+def lead(g):
+    """After a rewind: LEAD vsyncs, and LEAD more at a time until the presenters show the game's frames again (a restore keeps the image
+    presented before it until the game has finished three frames: gpu_hw.c pc_hw_restore_held, RPC render_stats restore_held). Whole LEADs
+    keep `act()` where the scenes were found, LEAD vsyncs on from the mark at the same place in the game's frames (a list's scroll, two game
+    frames a step, depends on it). Returns the vsyncs run."""
+    led = 0
+    while True:
+        g.run(LEAD)
+        led += LEAD
+        if not g.call("render_stats").get("restore_held", 0):
+            return led
+        if led - LEAD >= HOLD_GUARD:
+            raise RuntimeError(f"the restore hold did not end {led} vsyncs after the rewind")
+
+
+def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True, rest=False, memory=True, at=None):
     """A scene at the display's rate against the game's own frames, from one mark (g.mark() here: the game idle and paused). `act()` is
     played three times from the mark, the same inputs:
       - under a burst of `count` images at the display's rate, its state pages recorded every vsync (pc/docs/Oracle.md);
@@ -104,7 +122,8 @@ def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True
     per_vsync False: the game's memory (RPC snapshot hash) compared once each is done instead (a scene whose overlays load or go, which
     ends a digest's ranges); memory False: no memory lane (and no digest). rest: a fourth burst at the display's rate over as many vsyncs
     with no input (what moves without `act()`).
-    Returns (the display-rate images, the game-frame images, whether the game's memory was the same, the digest's result or the hashes,
+    at: `act()` starts `at` vsyncs from the mark in every lane, whatever lead() took (a scene whose burst must start at a vsync of its own;
+    a lead longer than `at` fails). Returns (the display-rate images, the game-frame images, whether the game's memory was the same, the digest's result or the hashes,
     the picture each of the first two shows once its burst is done: a pair[, the images at rest]). Leaves interpolation on, nothing pinned."""
     def hashes():
         h = g.call("snapshot", action="hash")
@@ -113,7 +132,13 @@ def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True
     def lane(name, interp, pin, digest, images=True):
         g.rewind()
         g.call("graphics", interpolate=interp, pin_tick=pin)
-        g.run(LEAD)
+        led = lead_to(at)
+        if lane.lead is None:
+            lane.lead = led
+            print(f"  {label}: each lane starts {led} vsyncs after the mark (LEAD {LEAD}, the restore hold and at= {led - LEAD} more): "
+                  f"act at vsync {g.status()['vsync']}", flush=True)
+        elif led != lane.lead:
+            raise RuntimeError(f"{label}: the {name} lane's lead is {led} vsyncs, the first lane's {lane.lead}: its act would start elsewhere")
         if per_vsync and digest:
             g.digest(digest, **({"ticks": ticks, **({"masks": masks} if masks is not None else {})} if digest == "record" else {}))
         frames = burst(g, f"{label}-{name}", count, act, out) if images else (act(), [])[1]
@@ -126,7 +151,16 @@ def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True
         last = burst(g, f"{label}-{name}-end", 1, lambda: None, out) if images else []
         return frames, (last[0] if last else None), result, memory
 
-    lane.end = None
+    def lead_to(at):
+        led = lead(g)
+        if at is None:
+            return led
+        if led > at:
+            raise RuntimeError(f"{label}: the lead after the rewind is {led} vsyncs, more than the {at} the scene starts its act at")
+        g.run(at - led)
+        return at
+
+    lane.end = lane.lead = None
     g.mark()
     start = g.status()["vsync"]
     smooth, smooth_end, _, smooth_memory = lane("display", True, False, "record" if memory else None)
@@ -147,8 +181,10 @@ def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True
     if not rest:
         return result
     g.rewind()
-    g.run(LEAD)
-    still = burst(g, f"{label}-rest", count, lambda: g.run(lane.end - start - LEAD), out)
+    led = lead_to(at)
+    if led != lane.lead:
+        raise RuntimeError(f"{label}: the rest lane's lead is {led} vsyncs, the first lane's {lane.lead}: its images would start elsewhere")
+    still = burst(g, f"{label}-rest", count, lambda: g.run(lane.end - start - led), out)
     return result + (still,)
 
 
@@ -984,10 +1020,11 @@ def actor_texture(out, card, hz, interp):
             g.run(10)
             if g.call("room_goto", action="status")["phase"] in (0, 4):
                 break
-        g.run(50 - LEAD)  # (both_rates' lanes start LEAD vsyncs after the mark: the burst at vsync 50 on, as the copies below were found)
+        print(f"  atlas: the room ready at vsync {g.status()['vsync']}; its burst 50 on", flush=True)
+        g.run(50 - SCENE_AT)  # (both_rates' lanes act SCENE_AT vsyncs after the mark: the burst at vsync 50 on, as the copies below were found)
         if not interp:
             return {}
-        frames, ticks, _, _, _ = both_rates(g, "atlas", 120, lambda: g.run(52), r.dir, memory=False)
+        frames, ticks, _, _, _ = both_rates(g, "atlas", 120, lambda: g.run(52), r.dir, memory=False, at=SCENE_AT)
     finally:
         r.close()
     if len(frames) < 74 or len(ticks) < 74:
@@ -1047,9 +1084,10 @@ def projected_ribbons(out, card, hz, interp):
 
         def wait(self, pred, limit, what, step=2):
             if limit == 2000:
-                self.g.run(174 - LEAD)
+                print(f"  thunderburst: the action's wait at vsync {self.g.status()['vsync']}; its burst 174 on", flush=True)
+                self.g.run(174 - SCENE_AT)
                 self.frames, self.ticks, _, _, _ = both_rates(self.g, "thunderburst", 188, lambda: self.g.run(120), self.capture.dir,
-                                                              memory=False)
+                                                              memory=False, at=SCENE_AT)
             return super().wait(pred, limit, what, step)
 
     if not interp:
