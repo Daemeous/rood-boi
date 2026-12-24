@@ -88,7 +88,7 @@ def main():
 
     game_log = log.read_text()
     for plugin in ("PLG149.BIN", "PLG157.BIN"):
-        assert f"[overlay] load EFFECT/{plugin}" in game_log, f"{plugin} did not load"
+        assert f"[overlay] open EFFECT/{plugin}" in game_log, f"{plugin} did not load"
     assert "[UNIMPLEMENTED]" not in game_log
 
 

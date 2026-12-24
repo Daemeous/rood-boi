@@ -94,6 +94,10 @@ WEAPON_SLOT = 7        # weapons[i].gems[3]: its quick-swap slot
 ACTOR2 = "vs_battle_characterState->stats"  # Ashley's vs_battle_actor2
 ACTOR2_BYTES = 0x964   # its first bytes (the record compared whole, BATTLE 146C.h)
 ENCHANT = 0x00400000   # a weapon enchantment's status (vs_items_removeWeaponEnchantmentOnEquip clears 0x01E00000 on vs_battle_equipWeapon)
+# Its end rolls the shared random numbers: affinity ENCHANT_UP + 1 on 1 in 8 (below 50), ENCHANT_DOWN - 1 on 1 in 16 (above -100)
+# (vs_battle_removeActorStatuses). The two paths take different numbers of frames, so their generators stand at different
+# places when the roll comes: the equipped blade starts at both limits (prepare), no roll is made, and the bytes stay compared.
+ENCHANT_UP, ENCHANT_DOWN = 2, 4
 
 FRAMES = "the two paths take different numbers of frames"
 MASKS = [
@@ -255,8 +259,16 @@ class Session:
         for i in range(8):
             if bag.shield(i)["id"]:
                 g.store(f"vs_main_inventory.shields[{i}].base.gemSlots", 1)
+        for i in weapons:  # the enchantment's end rolls nothing (ENCHANT_UP, ENCHANT_DOWN)
+            w = bag.weapon(i)
+            if w["equipped"]:
+                g.store(f"vs_main_inventory.blades[{w['blade'] - 1}].affinities[{ENCHANT_UP}]", 50)
+                g.store(f"vs_main_inventory.blades[{w['blade'] - 1}].affinities[{ENCHANT_DOWN}]", -100)
         g.run(2)
         self.ui(reequip=True)  # the battle record as the bag now (the gem slots of the equipped weapon / shield)
+        held = g.data(ACTOR2 + ".weapon.blade.affinities", 8)
+        if struct.unpack_from("<b", held, ENCHANT_UP)[0] != 50 or struct.unpack_from("<b", held, ENCHANT_DOWN)[0] != -100:
+            raise SystemExit(f"{self.name}: the equipped blade's affinities are not at the enchantment's limits: {list(held)}")
         # damage: blades' DP below their maximum, PP that a repair costs
         for k, i in enumerate(bag.listed(1)):
             b = bag.inv[BLADES + i * BLADE:BLADES + (i + 1) * BLADE]

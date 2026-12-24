@@ -329,6 +329,7 @@ extern u_char vs_render_compactGlyphLeftTrim[172]; /* two bits per glyph pair: i
 extern u_char vs_render_compactGlyphWidths[32]; /* two 4-bit widths per byte, by glyph >> 1 */
 extern u_char vs_render_compactGlyphIndices[60];
 extern int* vs_menu_sceneNotificationBuffer;
+PC_SNAPSHOT_POINTERS(vs_menu_sceneNotificationBuffer, 1); /* (the name window's text: a heap block while a name is up) */
 extern u_int vs_menu_frameworkGradientTopColors[];
 extern u_int vs_menu_frameworkGradientBottomColors[];
 extern int vs_battle_hudGaugePositions[];

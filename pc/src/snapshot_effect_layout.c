@@ -112,8 +112,10 @@ int pc_snapshot_effect_resume_mode(void)
 {
     if (pc_sound_stream_bytes_left())
         return SNAPSHOT_EFFECTS_PINNED;
+    /* (no effect running yet, but the pool taken and the package loaded: a cast between its plug-in's read and its first
+     * instance. Their links are places in the heap that only a live effect's encoding names: the state keeps its addresses.) */
     if (!vs_effects_primaryInstances && !vs_effects_secondaryInstances)
-        return SNAPSHOT_EFFECTS_IDLE;
+        return vs_effects_particlePool ? SNAPSHOT_EFFECTS_PINNED : SNAPSHOT_EFFECTS_IDLE;
     if (!vs_effects_particlePool)
         return SNAPSHOT_EFFECTS_PINNED;
     int attachments = 0;

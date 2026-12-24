@@ -4937,9 +4937,12 @@ void pc_hw_detail_view_now(int on)
     detail_view = !!on;
     detail_min_lines = on > 1 ? on : 0;
     if (last_sampling.view_h > 0 && last_sampling.source_h > 0) {
-        pc_view_sampling sampling = last_sampling;
-        sampling.ssaa = pc_hwc_native_draw_settings()->ssaa;
-        pc_hw_supersample(sampling);
+        /* (an asked-for change, not a lower need of the presenters': no shrink hold, as pc_hw_set_scale_now) */
+        int x, y;
+        last_sampling.ssaa = pc_hwc_native_draw_settings()->ssaa;
+        wanted_scales(last_sampling.ssaa, &x, &y);
+        width_hold = height_hold = (scale_hold){ 0 };
+        apply_scale(x, y);
     }
 }
 /* A save state was resumed (snapshot.c): native VRAM is the saved game's.

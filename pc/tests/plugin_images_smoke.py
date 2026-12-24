@@ -5,7 +5,7 @@ restarted when its file is read, saved with the game's statics.
     ROOD_ARCH=64 python3 pc/tests/plugin_images_smoke.py [--binary rood_battle_probe] [--card card.mcd]
 
 In the casts lane's room (zone 9 room 18) Ashley casts his warlock spells through the menus; each read of an effect plug-in file
-(the loader's "[overlay] load" line) is looked at, and the sections of all plug-ins are watched:
+(the loader's "[overlay] open" line) is looked at, and the sections of all plug-ins are watched:
 1. The plug-in loaded by a read of the same file again (A, B, A, A) finds its tables as the first read did
    (restart on load), though the cast in between may have changed them.
 2. At a save point with a plug-in loaded: a mark, then 120 vsyncs, then rewind: the sections, the game state hash
@@ -110,8 +110,8 @@ def main():
         r = soak.Soak("plugins", snap0, card, env, work, f"/tmp/rood-plugins-{os.getpid()}.sock", fast=True)
         g = r.g
         def loaded_names():
-            """The plug-in the last "[overlay] load EFFECT/PLGnnn.BIN" line names (a byte-identical copy is its original's name)."""
-            lines = re.findall(r"\[overlay\] load EFFECT/(PLG\d+)\.BIN", pathlib.Path(g.log).read_text(errors="replace"))
+            """The plug-in the last "[overlay] open EFFECT/PLGnnn.BIN" line names (a byte-identical copy is its original's name)."""
+            lines = re.findall(r"\[overlay\] open EFFECT/(PLG\d+)\.BIN", pathlib.Path(g.log).read_text(errors="replace"))
             return next((n for n, b in files.items() if b == files[lines[-1].lower()]), None) if lines else None
         try:
             g.call("ui_menu", modern=True)
@@ -123,7 +123,7 @@ def main():
                     g.store(f"vs_main_actions[{i}].unlocked", 1)
             g.run(4)
             logfile = pathlib.Path(g.log)
-            reads = lambda: logfile.read_text(errors="replace").count("[overlay] load EFFECT/")
+            reads = lambda: logfile.read_text(errors="replace").count("[overlay] open EFFECT/")
             order, first, last_end, restarts, mutated = [], {}, {}, 0, 0
             where = {}  # spell id -> the plug-in it loaded
 
@@ -213,6 +213,7 @@ def main():
                     ran.append((row, spell["id"]))
                 g.run(30)
             print("plug-ins read, by warlock spell:", where, flush=True)
+            assert not ran or where, "no warlock cast logged an \"[overlay] open EFFECT/\" line (the loader's line renamed?)"
             # A, B, A, A: two spells with different plug-ins, the first twice more.
             pair = next(((x, y) for x in ran for y in ran if where[x[1]] != where[y[1]]), None)
             assert pair, "the warlock spells load fewer than two different plug-ins"
