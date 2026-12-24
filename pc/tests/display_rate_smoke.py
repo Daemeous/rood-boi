@@ -50,10 +50,10 @@ EXPECT = [
     ("menu_classic", "cursor held down", "hand", "FIELD"),  # slice 2: the hand glides while it repeats and pulses at the game's rate between (a mix: 51; was GAME 30); menu_present_smoke measures the glide itself
     ("menu_classic", "submenu cursor", "all", "GAME"),
     # The battle HUD of the classic look (slice 1; the targeting sphere is slice 3)
-    ("battle_mode", "battle idle", "battle_mode", "GAME"),
+    ("battle_mode", "battle idle", "battle_mode", "SMOOTH"),  # the battle-mode word is a HUD text record since e11e80261: its pulse is drawn at the display's rate (measured 100-111 a second, a smooth colour ramp with holds only at the pulse's flat top; at the game's frames it was 28)
     ("battle_mode", "battle idle", "centre", "DISPLAY"),  # the 3D picture (R5)
     ("battle_mode", "attack", "gauges", "GAME"),
-    ("battle_mode", "attack", "battle_mode", "GAME"),
+    ("battle_mode", "attack", "battle_mode", "SMOOTH"),  # (the battle-mode word, as above)
     ("battle_mode", "attack", "figure", "SMOOTH"),  # the lower-left corner shows a text presenter element while the attack aims (slice 3): it fades in and out smoothly and rests between (measured 114 a second, 92 % of its moving pixels at the display's rate; stepped at the game's frames it was 33)
     ("battle_mode", "attack", "sphere_left", "GAME"),  # the targeting sphere's own lines (native_sphere 0, the game's packets: this scene runs with it off, so the smooth wire does not cross the gauges and the badge; the sphere drawn from its records is the next scene)
     ("battle_mode", "attack", "centre", "DISPLAY"),
@@ -74,7 +74,7 @@ EXPECT = [
     # A landed attack on the Zombie in zone 9 room 18. The spark mask
     # follows native sprites as their centres and colour curves change.
     ("hit", "hit strike", "digit", "SMOOTH", "moves_per_second"),  # slice 1: was GAME
-    ("hit", "hit strike", "battle_mode", "GAME"),
+    ("hit", "hit strike", "battle_mode", "SMOOTH"),  # (the battle-mode word, as above)
     ("hit", "hit strike", "centre", "DISPLAY"),
     ("hit", "hit strike", "red_sparks", "DISPLAY"),
     ("fixed_particles", "howl", "fixed_ring", "DISPLAY"),

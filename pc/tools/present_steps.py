@@ -977,6 +977,10 @@ def fixed_particles(out, card, hz, interp):
     return r.results
 
 
+EYE_LIGHT_OPEN = 150  # eye light (vertex_morph) at which the eyes count as opening: the faint flashes before the opening stay under 60
+EYE_PAIRS = 4         # image pairs read from the image before it: the opening's ramp starts with 4 steps of 50 or more
+
+
 @scene
 def vertex_morph(out, card, hz, interp):
     """Zone 49 room 1's introduction opens the creature's eyes with SEQ 39."""
@@ -986,13 +990,18 @@ def vertex_morph(out, card, hz, interp):
         g.call("room_goto", zone=49, room=1, enemies=True, scripts=True)
         g.run(2105 - g.status()["vsync"])
         frames = burst(g, "morph", 188 if interp else 80, lambda: g.run(82), r.dir)
-        if interp and len(frames) >= 106:
-            # The eyes open between fields 2145 and 2147. The room is blue
-            # and the face dark, leaving bright red and green in the eyes.
-            eyes = np.asarray(frames[101:106], dtype=np.int32)[:, 305:358, 270:386, :2]
+        if interp:
+            # The room is blue and the face dark, leaving bright red and green in the eyes as they open. The opening is found by its light, not
+            # at a fixed image: the room's introduction starts when the room is loaded (immediate disc loads moved it about 4 vsyncs earlier).
+            eyes = np.asarray(frames, dtype=np.int32)[:, 305:358, 270:386, :2]
             light = np.maximum(0, eyes.min(axis=-1) - 80).sum(axis=(1, 2))
+            opening = np.nonzero(light >= EYE_LIGHT_OPEN)[0]
+            if len(opening) == 0 or opening[0] < 1 or opening[0] + EYE_PAIRS > len(light):
+                raise RuntimeError(f"vertex_morph: the eyes never opened in the burst's {len(light)} images (eye light at most {int(light.max())})")
+            first = int(opening[0]) - 1  # (from the last image before the light passes the mark: the ramp's start)
+            light = light[first:first + EYE_PAIRS + 1]
             steps = np.count_nonzero(np.abs(np.diff(light)) >= 50)
-            r.results["eyes open"] = {"eye_light": {"pairs_changed": int(steps),
+            r.results["eyes open"] = {"eye_light": {"pairs_changed": int(steps), "first_image": first,
                 "pairs": len(light) - 1, "per_second": round(hz * steps / (len(light) - 1), 1)}}
     finally:
         r.close()

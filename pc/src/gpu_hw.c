@@ -8608,6 +8608,17 @@ static void dialogue_frame(const pc_ui_dialogue* a, const pc_ui_dialogue* b, flo
     if (vector) { /* the outline (and the shadow's) one anti-aliased stroke, ui_bubble_outline native pixels across */
         dialogue_stroke(points, art.outline, (int)art.outline_count, shadow ? (float)pc_bubble_shadow_dx : 0.0f,
             shadow ? (float)pc_bubble_shadow_dy : 0.0f, shadow ? (unsigned)pc_bubble_shadow_color : 0x303030u);
+        /* (the shapes' mask, RPC ui_upscale mask: the bubble out to its stroke's outer rail, as the vector packets' triangles noted it) */
+        const float reach = pc_ui_bubble_outline_width() * 0.5f + pc_ui_bubble_feather() * 0.5f;
+        const float sx = shadow ? (float)pc_bubble_shadow_dx : 0.0f, sy = shadow ? (float)pc_bubble_shadow_dy : 0.0f;
+        float box[4] = { 1e9f, 1e9f, -1e9f, -1e9f };
+        for (size_t i = 0; i < art.outline_count; ++i) {
+            const struct window_rect q = points[art.outline[i]];
+            box[0] = fminf(box[0], q.x + sx), box[1] = fminf(box[1], q.y + sy), box[2] = fmaxf(box[2], q.x + sx), box[3] = fmaxf(box[3], q.y + sy);
+        }
+        if (box[0] <= box[2])
+            pc_ui_upscale_note(shown_rect[0] + box[0] - reach, shown_rect[1] + box[1] - reach, shown_rect[0] + box[2] + reach,
+                shown_rect[1] + box[3] + reach);
         if (!shadow)
             note_vector_bubble(&art, end, b->box, b->game_frame);
     } else if (!shadow) {
@@ -9059,6 +9070,8 @@ static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes,
             continue;
         if (h->cell[i].glyph) { /* (the font's text goes through the typography, as a menu row's does: laid out where it rests, then moved whole) */
             const pc_ui_cell* c = &h->cell[i];
+            /* (the fonts' mask, RPC ui_upscale mask: the game's cell the glyph stands for, as its quad noted it when the font was drawn in it) */
+            pc_ui_upscale_note(shown_rect[0] + c->x, shown_rect[1] + c->y, shown_rect[0] + c->x + c->w, shown_rect[1] + c->y + c->h);
             if (!glyphs) {
                 text_x = h->lift[i][0] * rest, text_y = h->lift[i][1] * rest;
                 if (pc_hw_scale > 0) /* (whole pixels of the target: the gaps inside a string stay the layout's) */
