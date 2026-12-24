@@ -16,9 +16,14 @@
 // image coordinates st (identity on Vulkan; OpenGL's images count rows from
 // the bottom).
 
+// AA_SCALE (the includer's, else the whole VRAM's size over 1024 x 512): the target's pixels per VRAM pixel (Vulkan's target reaches
+// only from (0, 0) to the frames' far corner).
+#ifndef AA_SCALE
+#define AA_SCALE (textureSize(aa_depth_tex, 0) / ivec2(1024, 512))
+#endif
 // The target texel shown at picture uv (as the present shader's texel()).
 ivec2 aa_texel(vec2 uv) {
-    ivec2 scale = textureSize(aa_depth_tex, 0) / ivec2(1024, 512);
+    ivec2 scale = AA_SCALE;
     vec2 size = vec2(AA_RECT.zw * scale);
     ivec2 p = clamp(ivec2(floor(uv * size)), ivec2(0), ivec2(size) - 1);
     return (AA_RECT.xy * scale + p) % (ivec2(1024, 512) * scale);

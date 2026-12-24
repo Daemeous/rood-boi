@@ -465,6 +465,7 @@ static void vk_dof_probe(const pc_post_frame* pf, VkImageView depth, int x, int 
     memset(&g, 0, sizeof g);
     g.v[6][0] = pf->focus_uv[0], g.v[6][1] = pf->focus_uv[1], g.v[6][2] = pf->focus_area;
     g.v[6][3] = (float)pc_hw_scale;
+    g.v[5][0] = (float)vk_hw.scale_x, g.v[5][1] = (float)vk_hw.scale_y; /* (dof.frag DOF_SCALE) */
     g.v[7][0] = (float)x, g.v[7][1] = (float)y, g.v[7][2] = (float)w, g.v[7][3] = (float)h;
     begin_single(&dof_probe_image, 0, 0, 1, 1);
     dof_draw(dof_pipeline, &g, PC_DOF_PROBE, 1, 1, 1, 1, depth, NULL, NULL);

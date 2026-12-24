@@ -40,6 +40,7 @@
 // DP(5): keep the 2D/UI mark (a grade pass follows), a foreground layer, no layers (pass through), -
 // DP(6): probe point (0..1, y down), probe radius (share of the height), VRAM scale
 // DP(7): probe: the display area in VRAM (x, y, w, h)
+// DOF_SCALE (the includer's, else the depth's size over 1024 x 512): the probe's target's pixels per VRAM pixel
 #ifndef ROOD_DOF_GLSL
 #define ROOD_DOF_GLSL
 
@@ -294,7 +295,11 @@ vec4 dof_composite(sampler2D lit, sampler2D far_layer, sampler2D near_layer, vec
 vec4 dof_probe(sampler2D depth)
 {
     ivec4 rect = ivec4(DP(7));
+#ifdef DOF_SCALE
+    ivec2 scale = DOF_SCALE;
+#else
     ivec2 scale = textureSize(depth, 0) / ivec2(1024, 512);
+#endif
     vec2 size = vec2(rect.zw * scale);
     vec2 radius = DP(6).z * vec2(float(rect.w) / float(max(rect.z, 1)), 1.0);
     float sum = 0.0, n = 0.0;

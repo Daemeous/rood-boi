@@ -51,6 +51,8 @@ int pc_vk_hw_blend_format_pending(void);
 void pc_vk_hw_update_blend_format(void);
 int pc_vk_hw_init(int scale, size_t vertex_size);
 int pc_vk_hw_resize(int* scale_x, int* scale_y); /* writes the scales tried, returns their cap, 0 on failure */
+/* The target's size, VRAM pixels from (0, 0): the far corner of the frames in use (made again keeping what it holds; 0: not made). */
+int pc_vk_hw_set_extent(int w, int h);
 void pc_vk_hw_idle(void); /* the GPU has finished everything submitted (a drain) */
 /* Native VRAM rectangles (x, y, w, h; inside VRAM) into its sampled copy (VK_TOKEN_VRAM). */
 void pc_vk_hw_upload_rects(pc_tex_view view, const int (*rects)[4], int count);
@@ -98,7 +100,7 @@ void pc_vk_hw_clear_depth(unsigned token, int x0, int y0, int x1, int y1);
 /* The live target's colours and depth over a rectangle (scaled pixels) into
  * the replay target. */
 int pc_vk_hw_ui_copy(unsigned source, int x0, int y0, int x1, int y1);
-int pc_vk_hw_dump(const char* path, unsigned target);
+int pc_vk_hw_dump(const char* path, unsigned target, const uint16_t* vram);
 /* Renderer-owned photo presentation checkpoint (all target attachments). */
 int pc_vk_hw_photo_mark(void);
 int pc_vk_hw_photo_restore(void);
@@ -128,6 +130,7 @@ void pc_vk_hw_scratch(int restore, int x0, int y0, int x1, int y1); /* the live 
  * (gpu_hw.c pc_hw_sync) and replayed batches that sample the frame's own
  * picture. */
 int pc_vk_hw_sync_read(int replay, int x0, int y0, int x1, int y1, unsigned char* pixels);
+void pc_vk_hw_release_reads(void); /* the read images, before the device goes (pc_vk_shutdown) */
 /* MSAA (rectangles in scaled pixels, x1/y1 exclusive): the most samples the
  * device runs (0: none); make the twins (`samples`, covering width x height
  * from (0, 0)); load the live or replay target (`fbo`) into them (`room`:

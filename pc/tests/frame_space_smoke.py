@@ -26,7 +26,9 @@ the texture memory where no frame is in use):
 4. On Vulkan and OpenGL, without the check: a narrow image (a CLUT's width) uploaded over part of a cell a quad was drawn into
    outside every frame, then sampled by a sprite: the texture memory and the sprite have the image, not the quad (the target's
    texels there are unused: never read back). With the check, that quad stops the game, naming it.
-5. 64 bits, the engine library (build_boot.py --engine-library): after an RPC reload the renderer is sent the frames in use
+5. Over the target's corner (it reaches only to the far corner of the frames in use): a StoreImage and a copy whose rectangles cross
+   a frame's edge into texture space have the pixels drawn in the frame.
+6. 64 bits, the engine library (build_boot.py --engine-library): after an RPC reload the renderer is sent the frames in use
    again (an upload into the buffer counts as a write to a frame).
 """
 import os
@@ -278,6 +280,30 @@ def base_env(work, **more):
 CELL = (384, 320, 64, 16)  # (one cell outside every frame's place)
 
 
+def corner_case(work):
+    """Reads over the target's corner: the target reaches only to the far corner of the frames in use, and a copy's source or a
+    StoreImage may cross a frame's edge into texture space past it. The frame's part, drawn on the target alone (stale), is read
+    from the target; the rest is the texture memory's."""
+    game = checkpoints.launch_at("opening", fast=True, socket_path=f"/tmp/rood-frame-space-corner-{os.getpid()}.sock",
+                                 log=work / "corner.log", extra_env=base_env(work))
+    try:
+        w, h = game.value("vs_main_frames[0].w"), game.value("vs_main_frames[0].h")
+        # A StoreImage over buffer 0's bottom edge (the corner's y): its first 8 rows are the quad's.
+        packet(game, quad(16, h - 8, 32, 8, RED), area=(0, 0, w, h))
+        words = bytes.fromhex(game.call("texmem", x=16, y=h - 8, w=32, h=24, store=True)["hex"])
+        texels = [(words[i] | words[i + 1] << 8) & 0x7FFF for i in range(0, len(words), 2)]
+        check(set(texels[:32 * 8]) == {0x001F},
+              f"a StoreImage over the target's corner (y {h - 8}..{h + 16}) has the quad drawn in the frame ({sorted(set(texels[:32 * 8]))[:4]})")
+        # A copy out of buffer 1's right edge (the corner's x) into texture space: the destination has the quad.
+        blue = (0, 0, 255)
+        packet(game, quad(w - 16, 40, 16, 16, blue) + copy(2 * w - 16, 40, 400, 330, 32, 16), area=(w, 0, w, h))
+        words = bytes.fromhex(game.call("texmem", x=400, y=330, w=16, h=16)["hex"])
+        texels = {(words[i] | words[i + 1] << 8) & 0x7FFF for i in range(0, len(words), 2)}
+        check(texels == {0x7C00}, f"a copy whose source crosses the target's corner (x {2 * w - 16}..{2 * w + 16}) carries the quad ({sorted(texels)[:4]})")
+    finally:
+        game.close()
+
+
 def replay_case(work):
     game = checkpoints.launch_at("opening", fast=True, socket_path=f"/tmp/rood-frame-space-replay-{os.getpid()}.sock",
                                  log=work / "replay.log", extra_env=base_env(work))
@@ -390,6 +416,7 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     static_cases(work)
+    corner_case(work)
     replay_case(work)
     for renderer in ("vulkan", "gl"):
         stale_case(work, renderer)

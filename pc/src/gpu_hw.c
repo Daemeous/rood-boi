@@ -1055,7 +1055,7 @@ static void target_from_texture(int x, int y, int w, int h, uint64_t order)
         record_image_upload(parts[i][0], parts[i][1], parts[i][2], parts[i][3], NULL, 0, order);
     }
 }
-static void capture_into_renderer(int x0, int y0, int x1, int y1);
+static int capture_into_renderer(int x0, int y0, int x1, int y1);
 /* What only the target holds (stale) in (x, y, w, h), wrapping at VRAM's edges, read back into the texture memory. */
 static void read_back_stale(int x, int y, int w, int h)
 {
@@ -1067,12 +1067,47 @@ static void read_back_stale(int x, int y, int w, int h)
             if (pw <= 0 || ph <= 0 || px < 0 || py < 0
                 || !(pc_stale_bbox_rows(&cstale, 0, px, py, pw, ph, box) || pc_stale_bbox_rows(&cstale, 1, px, py, pw, ph, box)))
                 continue;
-            capture_into_renderer(px, py, px + pw, py + ph);
-            pc_stale_clear_covered(&cstale, px, py, pw, ph);
+            if (capture_into_renderer(px, py, px + pw, py + ph)) /* (not read: still stale, read at the next chance) */
+                pc_stale_clear_covered(&cstale, px, py, pw, ph);
         }
 }
-/* The frames in use changed (from `old`): what only the target held where a frame went out of use is read back, then where one came into
- * use the target takes the texture memory's picture. */
+static int target_w = 1024, target_h = 512; /* how far the target reaches from (0, 0), VRAM pixels (GL: the whole VRAM) */
+/* The far corner (x, y) of the places of the frames in use in `s` (the buffers alone when none are: vs_main_setFrames' set), in VRAM
+ * pixels: the target reaches from (0, 0) to it. */
+static void target_corner(const pc_frames_state* s, int corner[2])
+{
+    pc_frames_state in_use = *s;
+    if (!in_use.live)
+        in_use.live = 1u << PC_FRAME_0 | 1u << PC_FRAME_1;
+    int parts[SPACE_PARTS][4];
+    corner[0] = corner[1] = 0;
+    for (int i = 0, n = space_parts(&in_use, 1, 0, 0, 1024, 512, parts, SPACE_PARTS); i < n; i++) {
+        const int* p = parts[i];
+        corner[0] = p[0] + p[2] > corner[0] ? p[0] + p[2] : corner[0];
+        corner[1] = p[1] + p[3] > corner[1] ? p[1] + p[3] : corner[1];
+    }
+}
+/* The target's size in its pixels (the dev panel's Render target line). */
+void pc_hw_target_size(int* w, int* h) { *w = target_w * pc_hw_scale_x, *h = target_h * pc_hw_scale; }
+/* The target made again to reach the far corner of the frames in use in `s` (Vulkan; GL's target stays the whole VRAM). */
+static void target_reach(const pc_frames_state* s)
+{
+#ifdef ROOD_VULKAN
+    if (!pc_vk_on())
+        return;
+    int corner[2];
+    target_corner(s, corner);
+    if (corner[0] == target_w && corner[1] == target_h)
+        return;
+    ms_end(); /* (the twins resolved into the target first) */
+    if (pc_vk_hw_set_extent(corner[0], corner[1]))
+        target_w = corner[0], target_h = corner[1];
+#else
+    (void)s;
+#endif
+}
+/* The frames in use changed (from `old`): what only the target held where a frame went out of use is read back, then the target is made
+ * again to reach the new far corner, and where a frame came into use it takes the texture memory's picture. */
 static void frames_changed(const pc_frames_state* old)
 {
     if (!pc_hw_active || (old->live == hw_frames.live && old->buffer_w == hw_frames.buffer_w && old->buffer_h == hw_frames.buffer_h))
@@ -1082,6 +1117,8 @@ static void frames_changed(const pc_frames_state* old)
         const pc_frames_state* from = pass ? &now : old; /* pass 0: the places going out of use; 1: those coming into use */
         const pc_frames_state* other = pass ? old : &now;
         hw_frames = *from;
+        if (pass) /* (what is read back is read from the target as it was; what comes into use is filled in the new one) */
+            target_reach(&now);
         for (int frame = 0; frame < PC_FRAME_COUNT; frame++) {
             int local[4] = { 0, 0, 0, 0 }, r[4], parts[SPACE_PARTS][4];
             if (!(from->live & 1u << frame))
@@ -1576,6 +1613,10 @@ void pc_hw_init_now(void)
     pc_tex_init_store(&texture_versions);
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
+        int corner[2];
+        target_corner(&hw_frames, corner);
+        pc_vk_hw_set_extent(corner[0], corner[1]); /* (the targets are made at it) */
+        target_w = corner[0], target_h = corner[1];
         if (!pc_vk_hw_init(pc_hw_scale, sizeof(hw_vertex)))
             return;
         /* GL names become tokens for the Vulkan targets (vk_hooks.h). */
@@ -1663,8 +1704,8 @@ natives:
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         pc_hw_active = 1;
-        fprintf(stderr, "[gpu] hardware rasterizer at %dx (%dx%d VRAM target), Vulkan\n", pc_hw_scale,
-            1024 * pc_hw_scale_x, 512 * pc_hw_scale);
+        fprintf(stderr, "[gpu] hardware rasterizer at %dx (%dx%d target: to the frames' far corner), Vulkan\n", pc_hw_scale,
+            target_w * pc_hw_scale_x, target_h * pc_hw_scale);
         return;
     }
 #endif
@@ -5420,7 +5461,7 @@ static int ms_begin(GLuint fbo, const int* clip)
         return 0;
     }
     int x0 = clip[0] < 0 ? 0 : clip[0], y0 = clip[1] < 0 ? 0 : clip[1];
-    int x1 = clip[0] + clip[2] > 1024 ? 1024 : clip[0] + clip[2], y1 = clip[1] + clip[3] > 512 ? 512 : clip[1] + clip[3];
+    int x1 = clip[0] + clip[2] > target_w ? target_w : clip[0] + clip[2], y1 = clip[1] + clip[3] > target_h ? target_h : clip[1] + clip[3];
     if (x1 <= x0 || y1 <= y0)
         return 0;
     int area[4] = { x0, y0, x1 - x0, y1 - y0 };
@@ -5429,7 +5470,7 @@ static int ms_begin(GLuint fbo, const int* clip)
     ms_end();
     /* The twins cover the target from (0, 0) to past the area (64-pixel steps). */
     int w = ((x1 + 63) & ~63) * pc_hw_scale_x, h = ((y1 + 63) & ~63) * pc_hw_scale;
-    w = w > 1024 * pc_hw_scale_x ? 1024 * pc_hw_scale_x : w, h = h > 512 * pc_hw_scale ? 512 * pc_hw_scale : h;
+    w = w > target_w * pc_hw_scale_x ? target_w * pc_hw_scale_x : w, h = h > target_h * pc_hw_scale ? target_h * pc_hw_scale : h;
     /* The twins' memory budget (four colour images, two depths, six more at 24 bytes a sample): fewer samples past it. It is
      * decided over the WHOLE target, not the area: the area changes within a frame (the field, a menu's panel, the replay),
      * and a count that followed it re-made the twins and their pipelines several times a frame (a pipeline destroyed under
@@ -5807,22 +5848,22 @@ static void mark_stale(const int* clip) { mark_stale_kind(clip, STALE_MISSING); 
 static void mark_stale_kind(const int* clip, int kind) { pc_stale_mark(&cstale, clip, kind); }
 /* The colour of `fbo` (the live target, or the replay's) over the native
  * rectangle (x0, y0)-(x1, y1), exclusive, scaled down to native pixels
- * (nearest, as GL's blit) into `pixels` (RGBA8 rows of x1 - x0). */
-static void read_native_pixels_gl(GLuint fbo, int x0, int y0, int x1, int y1, unsigned char* pixels);
-static void read_native_pixels(GLuint fbo, int x0, int y0, int x1, int y1, unsigned char* pixels)
+ * (nearest, as GL's blit) into `pixels` (RGBA8 rows of x1 - x0). Past the target's corner (Vulkan) the pixels are not the target's: the
+ * callers take the texture memory's there. 0: nothing read. */
+static int read_native_pixels_gl(GLuint fbo, int x0, int y0, int x1, int y1, unsigned char* pixels);
+static int read_native_pixels(GLuint fbo, int x0, int y0, int x1, int y1, unsigned char* pixels)
 {
     uint64_t cost = pc_cost_begin();
     pc_cost_count(PC_COUNT_READBACKS, 1);
-    read_native_pixels_gl(fbo, x0, y0, x1, y1, pixels);
+    const int read = read_native_pixels_gl(fbo, x0, y0, x1, y1, pixels);
     pc_cost_end(PC_COST_READBACK, cost);
+    return read;
 }
-static void read_native_pixels_gl(GLuint fbo, int x0, int y0, int x1, int y1, unsigned char* pixels)
+static int read_native_pixels_gl(GLuint fbo, int x0, int y0, int x1, int y1, unsigned char* pixels)
 {
 #ifdef ROOD_VULKAN
-    if (pc_vk_on()) {
-        pc_vk_hw_sync_read(fbo == replay.fbo, x0, y0, x1, y1, pixels);
-        return;
-    }
+    if (pc_vk_on())
+        return pc_vk_hw_sync_read(fbo == replay.fbo, x0, y0, x1, y1, pixels);
 #endif
     if (!sync_fbo) {
         gl_GenTextures(1, &sample_texture);
@@ -5842,6 +5883,7 @@ static void read_native_pixels_gl(GLuint fbo, int x0, int y0, int x1, int y1, un
     gl_PixelStorei(GL_PACK_ALIGNMENT, 1);
     gl_ReadPixels(x0, y0, x1 - x0, y1 - y0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return 1;
 }
 /* RGBA8 rows (read_native_pixels) into 1024-wide 16-bit VRAM rows: 5 bits per
  * channel as the CPU rasterizer quantizes, the mask bit from alpha. */
@@ -5876,23 +5918,24 @@ static void texture_put_parts(int x, int y, int w, int h, const uint16_t* packed
 /* An own copy where no capture serves the draw (an indexed page over the frame whose palette is not ready, or OpenGL): the target's pixels
  * of the rectangle where frames are in use, read back into the renderer's VRAM (texture space is the texture memory's already). A frame
  * sample is a capture (own_apply). */
-static void capture_into_renderer(int x0, int y0, int x1, int y1)
+static int capture_into_renderer(int x0, int y0, int x1, int y1)
 {
     if (!pc_hw_active || x1 <= x0 || y1 <= y0)
-        return;
+        return 1;
     int parts[SPACE_PARTS][4], n = live_parts(x0, y0, x1 - x0, y1 - y0, parts);
     if (!n)
-        return;
+        return 1;
     flush();
     overlay_bake_rect(x0, y0, x1, y1);
     if (ms_scope == target_fbo)
         ms_end_over(x0, y0, x1 - x0, y1 - y0);
     static unsigned char pixels[1024 * 512 * 4];
-    read_native_pixels(target_fbo, x0, y0, x1, y1, pixels);
+    if (!read_native_pixels(target_fbo, x0, y0, x1, y1, pixels))
+        return 0;
     int w = x1 - x0, h = y1 - y0;
     uint16_t* packed = malloc((size_t)w * (size_t)h * sizeof *packed);
     if (!packed)
-        return;
+        return 0;
     const unsigned char* src = pixels;
     for (int i = 0; i < w * h; i++, src += 4)
         packed[i] = (uint16_t)((src[0] >> 3) | ((src[1] >> 3) << 5) | ((src[2] >> 3) << 10) | (src[3] >= 128 ? 0x8000 : 0));
@@ -5900,6 +5943,7 @@ static void capture_into_renderer(int x0, int y0, int x1, int y1)
     free(packed);
     for (int i = 0; i < n; i++)
         mark_dirty(parts[i][0], parts[i][1], parts[i][0] + parts[i][2] - 1, parts[i][1] + parts[i][3] - 1); /* the sampled copy follows */
+    return 1;
 }
 /* A capture: the target's picture of the rectangle (x, y, w, h) as it is, read in one blit of exactly that extent. The extent is the
  * request's, never a stale rectangle's: the driver's nearest blit places its samples by the extent it is given (measured with a probe:
@@ -5916,7 +5960,8 @@ void pc_hw_capture_target(int x, int y, int w, int h, pc_target_capture mode, pc
     if (ms_scope == target_fbo)
         ms_end_over(x0, y0, x1 - x0, y1 - y0);
     static unsigned char pixels[1024 * 512 * 4];
-    read_native_pixels(target_fbo, x0, y0, x1, y1, pixels);
+    if (!read_native_pixels(target_fbo, x0, y0, x1, y1, pixels))
+        return;
     uint16_t* packed = reply->count < 8 ? malloc((size_t)w * (size_t)h * sizeof *packed) : NULL;
     if (!packed)
         return;
@@ -10875,8 +10920,14 @@ int pc_hw_dump_now(const char* path, pc_hw_dump_target target, int rect[4])
     }
     ms_end();
 #ifdef ROOD_VULKAN
-    if (pc_vk_on())
-        return pc_vk_hw_dump(path, composed ? VK_TOKEN_UI : use_replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE);
+    if (pc_vk_on()) { /* (past the target's far corner: the texture memory's picture) */
+        uint16_t* vram = malloc(1024 * 512 * sizeof *vram);
+        if (vram)
+            pc_tex_read(renderer_view(), 0, 0, 1024, 512, vram);
+        const int result = pc_vk_hw_dump(path, composed ? VK_TOKEN_UI : use_replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE, vram);
+        free(vram);
+        return result;
+    }
 #endif
     int w = 1024 * pc_hw_scale_x, h = 512 * pc_hw_scale;
     unsigned char* pixels = malloc((size_t)w * h * 4);

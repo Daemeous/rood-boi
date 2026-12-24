@@ -102,6 +102,7 @@ typedef struct {
     int composite_mode; /* 0: none; 1..4: a semi-transparent texel for the linear target (blend_source); 5: an opaque one there */
     float half_alpha, sub_strength, add_gain;
     float darkening[4]; /* text's stem darkening (pc_ui_text_darkening), the target's pixels per output pixel */
+    int scale[2]; /* the target's (and the capture's) pixels per VRAM pixel */
 } draw_push;
 typedef struct {
     int rect[4];
@@ -157,11 +158,22 @@ static void destroy_target(vk_target* t)
     vk_image_destroy_later(&t->depth);
     destroy_layer(&t->layer);
 }
+static void attach_targets(void)
+{
+    make_attachments(&live_attachments, &vk_hw.live, &vk_hw.live.depth);
+    make_attachments(&replay_attachments, &vk_hw.replay, &vk_hw.replay.depth);
+    make_attachments(&object_attachments, &vk_hw.live, &vk_hw.room_depth);
+    make_attachments(&object_replay_attachments, &vk_hw.replay, &vk_hw.room_depth);
+}
 static int make_targets(int scale_x, int scale_y)
 {
     vk_hw.scale_x = scale_x, vk_hw.scale_y = scale_y;
-    vk_hw.width = 1024 * scale_x;
-    vk_hw.height = 512 * scale_y;
+    if (!vk_hw.extent_w || !vk_hw.extent_h) /* (until the frames are known: the whole VRAM) */
+        vk_hw.extent_w = 1024, vk_hw.extent_h = 512;
+    vk_hw.width = vk_hw.extent_w * scale_x;
+    vk_hw.height = vk_hw.extent_h * scale_y;
+    vk_hw.full_w = 1024 * scale_x;
+    vk_hw.full_h = 512 * scale_y;
     VkImageUsageFlags depth = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                             | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (!make_target(&vk_hw.live) || !make_target(&vk_hw.replay)
@@ -175,10 +187,7 @@ static int make_targets(int scale_x, int scale_y)
         || !vk_image_create(&vk_hw.room_only, vk_hw.width, vk_hw.height, vk.depth_format, depth)
         || !vk_image_create(&vk_hw.soft_depth, vk_hw.width, vk_hw.height, vk.depth_format, depth))
         return 0;
-    make_attachments(&live_attachments, &vk_hw.live, &vk_hw.live.depth);
-    make_attachments(&replay_attachments, &vk_hw.replay, &vk_hw.replay.depth);
-    make_attachments(&object_attachments, &vk_hw.live, &vk_hw.room_depth);
-    make_attachments(&object_replay_attachments, &vk_hw.replay, &vk_hw.room_depth);
+    attach_targets();
     return 1;
 }
 
@@ -437,7 +446,7 @@ int vk_hw_viewport_scissor(const int* clip)
     if (x1 <= x0 || y1 <= y0)
         return 0;
     VkCommandBuffer cmd = vk_cmd();
-    VkViewport viewport = { 0, 0, (float)vk_hw.width, (float)vk_hw.height, 0, 1 };
+    VkViewport viewport = { 0, 0, (float)vk_hw.full_w, (float)vk_hw.full_h, 0, 1 };
     VkRect2D scissor = { { x0, y0 }, { (uint32_t)(x1 - x0), (uint32_t)(y1 - y0) } };
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
@@ -1112,7 +1121,7 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
     vk_descriptors_image(&d, 4, vk_hw.copy.view, vk.nearest); /* the capture (pc_vk_hw_capture): screen copies at the target's resolution */
     draw_push push = { .perspective = pc_hw_draw_perspective, .filtering = pc_hw_draw_filter, .occlusion = occlusion,
         .ui_scale = atlas ? pc_ui_upscale_draw_factor() : 0, .emissive = pc_hw_emissive(NULL),
-        .materials = pc_material_active() };
+        .materials = pc_material_active(), .scale = { vk_hw.scale_x, vk_hw.scale_y } };
     pc_ui_text_darkening(push.darkening);
     push.darkening[3] = (float)vk_hw.scale_y * pc_hw_native_per_output_now();
     vk_descriptors_image(&d, 6, host_pictures.image ? host_pictures.view : dummy_pictures.view, vk.mipmapped);
@@ -1438,7 +1447,7 @@ static void upload_rect_to(const vk_attachments* attachments, int x, int y, int 
         return;
     vk_begin_rendering(attachments);
     VkCommandBuffer cmd = vk_cmd();
-    VkViewport viewport = { 0, 0, (float)vk_hw.width, (float)vk_hw.height, 0, 1 };
+    VkViewport viewport = { 0, 0, (float)vk_hw.full_w, (float)vk_hw.full_h, 0, 1 };
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &rect.rect);
     vkCmdSetDepthTestEnable(cmd, VK_FALSE);
@@ -1467,8 +1476,17 @@ void pc_vk_hw_observed_upload(int x, int y, int w, int h, const uint16_t* words)
     upload_rect_to(&replay_attachments, x, y, w, h);
 }
 
+/* Cut to where both rectangles lie in their images (the target holds no texture space: what lies past its far corner is
+ * not copied). */
 static void copy_image(const vk_image* from, const vk_image* to, int sx, int sy, int dx, int dy, int w, int h)
 {
+    const int cut_x = sx < dx ? sx : dx, cut_y = sy < dy ? sy : dy;
+    if (cut_x < 0)
+        sx -= cut_x, dx -= cut_x, w += cut_x;
+    if (cut_y < 0)
+        sy -= cut_y, dy -= cut_y, h += cut_y;
+    w = sx + w > from->width ? from->width - sx : w, w = dx + w > to->width ? to->width - dx : w;
+    h = sy + h > from->height ? from->height - sy : h, h = dy + h > to->height ? to->height - dy : h;
     if (w <= 0 || h <= 0)
         return;
     if (to->view == linear.colour)
@@ -1665,8 +1683,12 @@ static void copy_target(const vk_target* src, vk_target* dst, int x0, int y0, in
     vk_barrier();
 }
 
+/* The opening is the target as it was (its size then: the page's colour image is the whole VRAM's, the G-buffer and depth the
+ * target's); one kept at another size is made again. */
 int pc_vk_hw_keep_recorded_opening(struct pc_vk_recorded_colour* page)
 {
+    if (page->opening.depth.image && (page->opening.depth.width != vk_hw.width || page->opening.depth.height != vk_hw.height))
+        destroy_target(&page->opening);
     if (!page->opening.depth.image && !make_target_attachments(&page->opening)) {
         destroy_target(&page->opening);
         return 0;
@@ -1684,7 +1706,7 @@ void pc_vk_hw_use_recorded_opening(const struct pc_vk_recorded_colour* page)
 {
     vk_target opening = page->opening;
     opening.color = page->image;
-    copy_target(&opening, &vk_hw.replay, 0, 0, vk_hw.width, vk_hw.height);
+    copy_target(&opening, &vk_hw.replay, 0, 0, opening.depth.width, opening.depth.height); /* (as far as both reach) */
 }
 
 int pc_vk_hw_ui_copy(unsigned source, int x0, int y0, int x1, int y1)
@@ -1700,14 +1722,81 @@ int pc_vk_hw_ui_copy(unsigned source, int x0, int y0, int x1, int y1)
     return 1;
 }
 
+static void ms_destroy(void);
+/* The target made again at w x h VRAM pixels from (0, 0) (gpu_hw.c frames_changed: the far corner of the frames in use), each image
+ * keeping what it held where the old and the new both lie; past the old corner the new holds nothing yet (the frames coming into use
+ * there are filled after). The MSAA twins go if they reach past it (made again at the next scope that wants them). 0: not made,
+ * the old target kept. */
+int pc_vk_hw_set_extent(int w, int h)
+{
+    w = w < 1 ? 1 : w > 1024 ? 1024 : w, h = h < 1 ? 1 : h > 512 ? 512 : h;
+    if (w == vk_hw.extent_w && h == vk_hw.extent_h)
+        return 1;
+    const int old_w = vk_hw.extent_w, old_h = vk_hw.extent_h;
+    vk_hw.extent_w = w, vk_hw.extent_h = h;
+    if (!vk_hw.live.color.image) /* (before the targets are made: they are made at it) */
+        return 1;
+    vk_end_rendering(); /* (a linear session writes its light back first) */
+    linear_let_go();
+    const vk_target live = vk_hw.live, replay = vk_hw.replay, ui = vk_hw.ui;
+    vk_image* kept[] = { &vk_hw.copy, &vk_hw.scratch, &vk_hw.room_depth, &vk_hw.before, &vk_hw.room_key, &vk_hw.room_only,
+        &vk_hw.soft_depth };
+    enum { KEPT = sizeof kept / sizeof *kept };
+    vk_image old[KEPT];
+    for (int i = 0; i < KEPT; i++) /* (the new set made in their place: none of the old ones is reachable from vk_hw until restored) */
+        old[i] = *kept[i], memset(kept[i], 0, sizeof *kept[i]);
+    memset(&vk_hw.live, 0, sizeof vk_hw.live);
+    memset(&vk_hw.replay, 0, sizeof vk_hw.replay);
+    memset(&vk_hw.ui, 0, sizeof vk_hw.ui);
+    const int ui_made = ui.color.image != VK_NULL_HANDLE;
+    if (!make_targets(vk_hw.scale_x, vk_hw.scale_y) || (ui_made && !make_target(&vk_hw.ui))) {
+        fprintf(stderr, "[vk] cannot make the %d x %d target\n", w * vk_hw.scale_x, h * vk_hw.scale_y);
+        destroy_target(&vk_hw.live);
+        destroy_target(&vk_hw.replay);
+        destroy_target(&vk_hw.ui);
+        for (int i = 0; i < KEPT; i++)
+            vk_image_destroy_later(kept[i]), *kept[i] = old[i];
+        vk_hw.live = live, vk_hw.replay = replay, vk_hw.ui = ui;
+        vk_hw.extent_w = old_w, vk_hw.extent_h = old_h;
+        vk_hw.width = old_w * vk_hw.scale_x, vk_hw.height = old_h * vk_hw.scale_y;
+        attach_targets();
+        if (ui_made)
+            make_attachments(&ui_attachments, &vk_hw.ui, &vk_hw.ui.depth);
+        return 0;
+    }
+    if (ui_made)
+        make_attachments(&ui_attachments, &vk_hw.ui, &vk_hw.ui.depth);
+    const int cw = (old_w < w ? old_w : w) * vk_hw.scale_x, ch = (old_h < h ? old_h : h) * vk_hw.scale_y;
+    vk_barrier();
+    copy_target(&live, &vk_hw.live, 0, 0, cw, ch);
+    copy_target(&replay, &vk_hw.replay, 0, 0, cw, ch);
+    if (ui_made)
+        copy_target(&ui, &vk_hw.ui, 0, 0, cw, ch);
+    for (int i = 0; i < KEPT; i++)
+        copy_image(&old[i], kept[i], 0, 0, 0, 0, cw, ch);
+    vk_barrier();
+    vk_target gone[3] = { live, replay, ui };
+    for (int i = 0; i < 3; i++)
+        destroy_target(&gone[i]);
+    for (int i = 0; i < KEPT; i++)
+        vk_image_destroy_later(&old[i]);
+    vk_image_destroy_later(&blend_background); /* (made again at the size when next wanted) */
+    vk_image_destroy_later(&linear_before);
+    if (vk_hw.ms_width > vk_hw.width || vk_hw.ms_height > vk_hw.height)
+        ms_destroy();
+    return 1;
+}
+
 #include "vk_hw_photo.inc"
 
 /* ---- readbacks ---- */
 
-int pc_vk_hw_dump(const char* path, unsigned target)
+/* The whole VRAM scaled (PPM): the target where it reaches, and past its far corner `vram`'s halfwords (1024 x 512; the texture
+ * memory, as an upload would draw them; NULL: black). */
+int pc_vk_hw_dump(const char* path, unsigned target, const uint16_t* vram)
 {
-    int w = vk_hw.width, h = vk_hw.height;
-    unsigned char* pixels = malloc((size_t)w * h * 4);
+    int w = vk_hw.width, h = vk_hw.height, fw = vk_hw.full_w, fh = vk_hw.full_h;
+    unsigned char* pixels = malloc((size_t)fw * fh * 4);
     const vk_target* image = target == VK_TOKEN_UI ? &vk_hw.ui : target_of(target);
     vk_image converted = { 0 };
     const vk_image* source = &image->color;
@@ -1732,10 +1821,21 @@ int pc_vk_hw_dump(const char* path, unsigned target)
         free(pixels);
         return -1;
     }
-    fprintf(f, "P6\n%d %d\n255\n", w, h);
-    for (size_t i = 0; i < (size_t)w * h; i++) /* RGBA to RGB in place, written at once */
+    for (int y = fh - 1; y >= 0; y--) /* (the target's rows spread to the whole width: from the last, in place) */
+        for (int x = fw - 1; x >= 0; x--) {
+            unsigned char* to = pixels + ((size_t)y * fw + x) * 4;
+            if (x < w && y < h) {
+                memmove(to, pixels + ((size_t)y * w + x) * 4, 4);
+                continue;
+            }
+            const unsigned t = vram ? vram[(y / vk_hw.scale_y) * 1024 + x / vk_hw.scale_x] : 0;
+            for (int c = 0; c < 3; c++) /* (5 bits to 8, rounded as the target's unorm store of c / 31) */
+                to[c] = (unsigned char)(((t >> (5 * c) & 31u) * 510u + 31u) / 62u);
+        }
+    fprintf(f, "P6\n%d %d\n255\n", fw, fh);
+    for (size_t i = 0; i < (size_t)fw * fh; i++) /* RGBA to RGB in place, written at once */
         memmove(pixels + i * 3, pixels + i * 4, 3);
-    fwrite(pixels, 3, (size_t)w * h, f);
+    fwrite(pixels, 3, (size_t)fw * fh, f);
     free(pixels);
     return fclose(f) ? -1 : 0;
 }
@@ -1758,29 +1858,52 @@ int pc_vk_hw_pick(int x, int y, float* depth, unsigned char normal[4])
  * own picture) scaled down to native pixels (nearest, as GL's blit) and read
  * back. */
 static vk_image sync_image;
+/* A rectangle reaching past the target's corner (a copy's source or a capture over a frame's edge into texture space): the target's part of it
+ * first copied into this image, laid out as the rectangle, so the blit below scales the rectangle's whole extent as it did when the target was the
+ * whole VRAM (the driver's nearest blit places its samples by the extent). What lies past the corner is not the target's: the callers take the
+ * texture memory's picture there. Grown to the largest such rectangle. */
+static vk_image sync_wide;
+/* The read images go with the device (pc_vk_shutdown: a quit, an engine reload). */
+void pc_vk_hw_release_reads(void)
+{
+    vk_image_destroy_later(&sync_image);
+    vk_image_destroy_later(&sync_wide);
+}
 int pc_vk_hw_sync_read(int replay, int x0, int y0, int x1, int y1, unsigned char* pixels)
 {
-    if (x1 <= x0 || y1 <= y0)
+    if (x1 <= x0 || y1 <= y0 || x0 < 0 || y0 < 0 || x1 > 1024 || y1 > 512)
         return 0;
     if (!sync_image.image
         && !vk_image_create(&sync_image, 1024, 512, VK_TARGET_FORMAT,
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         return 0;
     vk_end_rendering();
+    const vk_image* from = &(replay ? &vk_hw.replay : &vk_hw.live)->color;
+    int sx = x0 * vk_hw.scale_x, sy = y0 * vk_hw.scale_y;
+    const int sw = (x1 - x0) * vk_hw.scale_x, sh = (y1 - y0) * vk_hw.scale_y;
+    if (x1 > vk_hw.extent_w || y1 > vk_hw.extent_h) {
+        if (sync_wide.image && (sync_wide.width < sw || sync_wide.height < sh || sync_wide.format != from->format))
+            vk_image_destroy_later(&sync_wide);
+        if (!sync_wide.image && !vk_image_create(&sync_wide, sw, sh, from->format,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+            return 0;
+        vk_barrier();
+        copy_image(from, &sync_wide, sx, sy, 0, 0, sw, sh); /* (cut at the corner) */
+        vk_barrier();
+        from = &sync_wide, sx = sy = 0;
+    }
     VkImageBlit blit = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .srcOffsets = { { x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, 0 }, { x1 * vk_hw.scale_x, y1 * vk_hw.scale_y, 1 } },
+        .srcOffsets = { { sx, sy, 0 }, { sx + sw, sy + sh, 1 } },
         .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
         .dstOffsets = { { x0, y0, 0 }, { x1, y1, 1 } } };
-    vkCmdBlitImage(vk_cmd(), (replay ? &vk_hw.replay : &vk_hw.live)->color.image, VK_IMAGE_LAYOUT_GENERAL,
-        sync_image.image, VK_IMAGE_LAYOUT_GENERAL,
-        1, &blit, VK_FILTER_NEAREST);
+    vkCmdBlitImage(vk_cmd(), from->image, VK_IMAGE_LAYOUT_GENERAL, sync_image.image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_NEAREST);
     return vk_read_image(&sync_image, VK_IMAGE_ASPECT_COLOR_BIT, x0, y0, x1 - x0, y1 - y0, pixels, 4);
 }
 /* The live target's colour over native rectangle x0..x1, y0..y1 kept aside (restore 0) or put back (restore 1): the held text is drawn into the
  * target for a read of it (a screen copy sampling the picture) and then taken out again, so the picture shown keeps its text live. */
 void pc_vk_hw_scratch(int restore, int x0, int y0, int x1, int y1)
 {
-    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1024 ? 1024 : x1, y1 = y1 > 512 ? 512 : y1;
+    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > vk_hw.extent_w ? vk_hw.extent_w : x1, y1 = y1 > vk_hw.extent_h ? vk_hw.extent_h : y1;
     if (x1 <= x0 || y1 <= y0)
         return;
     vk_end_rendering();
@@ -1797,7 +1920,7 @@ void pc_vk_hw_scratch(int restore, int x0, int y0, int x1, int y1)
  * time (the next replaces it: gpu_hw.c draws what sampled the last before it takes another). */
 int pc_vk_hw_capture(int from, int x0, int y0, int x1, int y1)
 {
-    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1024 ? 1024 : x1, y1 = y1 > 512 ? 512 : y1;
+    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > vk_hw.extent_w ? vk_hw.extent_w : x1, y1 = y1 > vk_hw.extent_h ? vk_hw.extent_h : y1;
     if (x1 <= x0 || y1 <= y0)
         return 1;
     vk_end_rendering();

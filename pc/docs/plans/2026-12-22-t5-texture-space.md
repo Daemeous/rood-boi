@@ -404,6 +404,15 @@ default fight lane, and the fade, map, picture, reload and cutscene suites of A3
    first one; `frame_space_smoke` and `snapshot_equivalence` run with it on. Since step 5 the title's captures at
    640..800 x 256..480 are `TITLE_MENU`'s (frame 8), cut at its edge (480); measured against the texture memory they are 0 texels
    apart.
+   Smaller target (`vk_hw.c` `pc_vk_hw_set_extent`, `gpu_hw.c` `target_reach`): the Vulkan target and every image of its size (the
+   G-buffer, depths, copy, scratch, the UI copy, the translucent layers, a recording's opening) reach from (0, 0) to the far corner
+   of the frames in use, and are made again when the set changes, between reading back what leaves and filling what comes: each
+   image keeps what it held where the old and new sizes meet. The draws' viewport stays the whole VRAM scaled, so every vertex
+   transforms and rounds as before. Shaders take the target's scale per axis from their uniforms (it was the image's size over
+   1024 x 512); copies are cut to where both images reach; the MSAA twins stop at the corner (their sample count is still decided
+   over the whole VRAM); a dump stays the whole VRAM scaled, the texture memory's picture past the corner. GL keeps the whole VRAM.
+   At 3840 x 2160 (4x) the game's GPU memory fell from 3039 to 1615 MiB; the title (1024 x 480) from 2639 to 2637. `frame_cost_bench`'s
+   GPU time per frame fell by about 0.2 ms in each scene (field 0.93 to 0.73 ms), and title-game-title switches leave the memory where it was.
    Ties left (not this step's): the frames keep the PS1's positions. The game also aliases regions instead of naming what it means:
    a draw named `SAVE_1` is the right half of `FRAME_0` while the buffers are 640 wide, and the title's frames overlap the same
    way. Packing can come back once the game names the pictures it means and 3D is drawn with coverage that does not depend on

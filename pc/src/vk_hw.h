@@ -31,7 +31,11 @@ typedef struct {
     vk_layer layer; /* (no images until a region pass draws into this target) */
 } vk_target;
 typedef struct {
-    int scale_x, scale_y, width, height; /* VRAM dimensions scaled per axis */
+    int scale_x, scale_y; /* the target's pixels per VRAM pixel, per axis */
+    /* The target's size (its pixels): from (0, 0) to the far corner of the frames in use (gpu_hw.c frames_changed), extent_w x
+     * extent_h VRAM pixels scaled; past it is texture space, which the target does not hold. full_w x full_h: the whole VRAM
+     * scaled, the draws' viewport (the same transform whatever the size: a vertex rounds where it did). */
+    int width, height, extent_w, extent_h, full_w, full_h;
     vk_target live, replay, ui;
     vk_image copy; /* scratch for VRAM-to-VRAM copies */
     vk_image scratch; /* the live target's colour over a rectangle, kept while held text is drawn into it for a read and taken out again (pc_vk_hw_scratch) */

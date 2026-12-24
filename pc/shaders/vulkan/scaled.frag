@@ -10,7 +10,7 @@ layout(std140, binding = 0) uniform Present {
     ivec4 rect; // display x, y, width, height in VRAM pixels
     ivec4 i0; // scale, filtered (0 nearest, 1 bilinear, 2 supersample), show_depth, post
     ivec4 i1; // view_mode, light_count, gi_on (bits: 1 add, 2 show alone, 4 traced visibility, 8 show it, 16 baked visibility, 32 show it, 64 probe field, 128 a GI result is bound, 256 its rgb is the probe field, 512 the probe field is readable), the translucent layer is bound
-    ivec4 i2; // gi_size.xy
+    ivec4 i2; // gi_size.xy, the target's pixels per VRAM pixel (x, y: the target reaches from (0, 0) to the frames' far corner only)
     vec4 view_; // viewport size in window pixels
     vec4 f0; // focus_sz, dof_radius, aperture, baked
     vec4 f1; // gi_strength, fog_density, shadow_softness, normal_smoothing
@@ -158,7 +158,7 @@ layout(binding = 14) uniform sampler2D probe_depth;
 layout(binding = 15) uniform sampler2D probe_data;
 #include "probe_common.glsl"
 #define rect u.rect
-#define scale (textureSize(target, 0) / ivec2(1024, 512))
+#define scale (u.i2.zw)
 #define filtered u.i0.y
 #define show_depth u.i0.z
 #define post u.i0.w
@@ -211,6 +211,7 @@ vec3 smooth_normal(ivec2 q, vec3 n, float z) {
     for (int k = 0; k < 12; k++) {
         float a = float(k) * 0.5236, f = (k & 1) != 0 ? 1.0 : 0.55;
         ivec2 o = q + ivec2(vec2(cos(a), sin(a)) * r * f);
+        if (any(lessThan(o, ivec2(0))) || any(greaterThanEqual(o, textureSize(normal_tex, 0)))) continue; // (past the target: no surface)
         vec4 m = texelFetch(normal_tex, o, 0);
         if (m.a < 0.5) continue;
         vec3 mn = normalize(m.xyz * 2.0 - 1.0);
@@ -220,7 +221,6 @@ vec3 smooth_normal(ivec2 q, vec3 n, float z) {
     }
     return normalize(sum);
 }
-vec2 full() { return vec2(1024.0, 512.0) * vec2(scale); }
 ivec2 texel(vec2 uv_) {
     vec2 size = vec2(rect.zw * scale);
     ivec2 p = clamp(ivec2(floor(uv_ * size)), ivec2(0), ivec2(size) - 1);
@@ -263,7 +263,7 @@ vec3 base(vec2 uv_) {
     }
     if (filtered == 1) { // bilinear inside the display area
         vec2 p = clamp(uv_ * size, vec2(0.5), size - 0.5) + vec2(rect.xy * scale);
-        return texture(target, p / full()).rgb;
+        return texture(target, p / vec2(textureSize(target, 0))).rgb;
     }
     return texelFetch(target, texel(uv_), 0).rgb;
 }

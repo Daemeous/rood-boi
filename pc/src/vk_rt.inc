@@ -1580,7 +1580,7 @@ int pc_vk_gi_update(int x, int y, int w, int h, int replay)
     vrt_surface_ubo* s = ubo.data;
     memset(s, 0, sizeof *s);
     s->rect[0] = x, s->rect[1] = y, s->rect[2] = w, s->rect[3] = h;
-    s->scale[0] = pc_hw_scale;
+    s->scale[0] = pc_hw_scale, s->scale[2] = vk_hw.scale_x, s->scale[3] = vk_hw.scale_y;
     s->gi_scale[0] = (float)gw / w, s->gi_scale[1] = (float)gh / h;
     s->projection[0] = hx, s->projection[1] = hh;
     s->screen_offset[0] = ox, s->screen_offset[1] = oy;

@@ -68,7 +68,8 @@ extern "C" int pc_keyboard_replay(SDL_Keycode key); /* boot_controller.c */
 #endif
 
 extern "C" {
-extern int pc_hw_active, pc_hw_scale, pc_hw_scale_x;
+extern int pc_hw_active, pc_hw_scale;
+extern void pc_hw_target_size(int* w, int* h); /* gpu_hw.c */
 int pc_hw_set_scale(int scale);
 extern int pc_hw_scale_setting;
 extern int pc_hw_scale_auto; /* gpu_hw.c: internal_resolution auto */
@@ -960,7 +961,9 @@ static void graphics_panel()
             pc_hw_set_scale(scale);
         if (ImGui::Checkbox("Match window", &match)) // settings internal_resolution auto
             pc_hw_set_scale(match ? 0 : pc_hw_scale_setting);
-        ImGui::Text("Render target %d x %d%s", 1024 * pc_hw_scale_x, 512 * pc_hw_scale,
+        int target_w, target_h; /* (from (0, 0) to the far corner of the frames in use) */
+        pc_hw_target_size(&target_w, &target_h);
+        ImGui::Text("Render target %d x %d (%dx)%s", target_w, target_h, pc_hw_scale,
             pc_hw_scale != pc_hw_scale_setting ? " (supersampling)" : "");
     } else {
 #ifdef ROOD_VULKAN

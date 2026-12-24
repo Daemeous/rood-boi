@@ -192,8 +192,9 @@
  *                                line segments drawn, recent bubbles (shape,
  *                                bounds drawn and the game's, outline);
  *                                path N: bubble N's outline points
- *   texmem {x, y, w, h}          the renderer's texture memory (VRAM words) in a
- *                                rectangle as hex (little-endian 16-bit; at most 16384 words)
+ *   texmem {x, y, w, h, store}   the renderer's texture memory (VRAM words) in a
+ *                                rectangle as hex (little-endian 16-bit; at most 16384 words);
+ *                                store: read as the game's StoreImage (the drawn frame's pixels)
  *   gpu_dump {path, replay, composed}      write the scaled hardware VRAM target as a PPM
  *                                (replay: the last interpolated frame's)
  *   gpu_draw {packet, texture_x, texture_y, texture_w, texture_h, texture,
@@ -4137,7 +4138,11 @@ static void handle_method(int peer, const char* request)
             fail(peer, id, -32602, "texmem needs x, y, w, h inside 1024 x 512 and at most 16384 words");
             return;
         }
-        if (!pc_hwc_texmem_read((int)x, (int)y, (int)w, (int)h, words)) {
+        int store = 0; /* (store: the renderer's answer to the game's StoreImage of the rectangle instead: the drawn frame's pixels where frames are in use) */
+        bool_value(member(params, "store"), &store);
+        extern int pc_hwc_frame_read(int, int, int, int, uint16_t*) __attribute__((weak));
+        if (store ? !pc_hwc_frame_read || !pc_hwc_frame_read((int)x, (int)y, (int)w, (int)h, words)
+                  : !pc_hwc_texmem_read((int)x, (int)y, (int)w, (int)h, words)) {
             fail(peer, id, -32000, "no renderer holds the texture memory");
             return;
         }

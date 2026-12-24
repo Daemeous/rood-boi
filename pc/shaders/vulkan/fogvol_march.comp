@@ -19,6 +19,7 @@ layout(std140, binding = 0) uniform FogvolMarch {
     vec4 camera_translation;
     vec4 medium_[167];
     vec4 fogvol_[179];
+    ivec4 target_scale; // the target's pixels per VRAM pixel (xy)
 } u;
 #define MEDIUM(i) u.medium_[i]
 layout(binding = 1) uniform sampler2D depth_tex; // the scaled target's depth (SZ / 65536; 0 2D/UI, 1 far)
@@ -48,7 +49,7 @@ void main() {
     if (g.x >= u.size.x || g.y >= u.size.y) return;
     // display coordinates of this pixel's centre; the target texel under it
     vec2 display = (vec2(g) + 0.5) / u.scale.yz;
-    ivec2 s = textureSize(depth_tex, 0) / ivec2(1024, 512);
+    ivec2 s = u.target_scale.xy;
     ivec2 q = clamp(ivec2(floor(display * vec2(s))), ivec2(0), u.rect.zw * s - 1) + u.rect.xy * s;
     q = (q % (ivec2(1024, 512) * s));
     float d = texelFetch(depth_tex, q, 0).r;

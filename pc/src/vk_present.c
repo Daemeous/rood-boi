@@ -155,7 +155,7 @@ typedef struct {
     int rect[4];
     int i0[4]; /* scale, filtered, show_depth, post */
     int i1[4]; /* view_mode, light_count, gi_on */
-    int i2[4]; /* gi_size */
+    int i2[4]; /* gi_size, the target's pixels per VRAM pixel (x, y) */
     float view[4];
     float f0[4]; /* focus_sz, dof_radius, aperture, baked */
     float f1[4]; /* gi_strength, fog_density, shadow_softness, normal_smoothing */
@@ -484,6 +484,7 @@ void pc_vk_shutdown(void)
 {
     if (!vk.instance)
         return;
+    pc_vk_hw_release_reads();
     vk_core_teardown(surface);
     surface = VK_NULL_HANDLE;
     own_x_surface_gone();
@@ -964,7 +965,7 @@ static void fill_present_ubo(present_ubo* u, int x, int y, int w, int h, int vie
                   | (pc_ph()->gi_debug == 2 ? 8 : 0) | (pc_ph()->baked_shadows_active || pc_ph()->ao_traced ? 16 : 0)
                   | (pc_ph()->gi_debug == 3 ? 32 : 0)
                   : 0;
-    u->i2[0] = gi_w, u->i2[1] = gi_h;
+    u->i2[0] = gi_w, u->i2[1] = gi_h, u->i2[2] = vk_hw.scale_x, u->i2[3] = vk_hw.scale_y;
     u->f0[3] = pc_ph()->baked_scale;
     {
         const float* b = pc_ph()->baked_shadow;
@@ -1529,7 +1530,7 @@ static int present_frame(const pc_present_display* display)
             } else if (post == PC_AA_SMAA) {
                 const vk_image* source = input;
                 smaa_push push = { { 1.0f / lit_w, 1.0f / lit_h, (float)lit_w, (float)lit_h }, { x, y, w, h },
-                    { pc_hw_scale, pc_ph()->aa_geometry_edges && !pc_ph()->gl_show_depth, 0, 0 } };
+                    { pc_hw_scale, pc_ph()->aa_geometry_edges && !pc_ph()->gl_show_depth, vk_hw.scale_x, vk_hw.scale_y } };
                 /* 1: edges (the reference discards pixels without any: cleared first). */
                 begin_single(&smaa_edges, 0, 0, lit_w, lit_h);
                 cmd = vk_cmd();

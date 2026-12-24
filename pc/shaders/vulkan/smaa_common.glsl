@@ -7,7 +7,7 @@
 layout(push_constant) uniform Push {
     vec4 metrics; // 1 / width, 1 / height, width, height of the image
     ivec4 rect; // the display area the image shows (VRAM pixels)
-    ivec4 info; // x: the target's scale, y: geometric edges only (aa_geometry.glsl)
+    ivec4 info; // x: the target's scale, y: geometric edges only (aa_geometry.glsl), zw: its pixels per VRAM pixel (AA_SCALE)
 } pc;
 #define SMAA_RT_METRICS pc.metrics
 #define SMAA_GLSL_4 1

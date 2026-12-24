@@ -10,5 +10,6 @@ layout(push_constant) uniform Push {
     vec4 dp[8]; // post.h pc_post_dof_gpu
 } pc;
 #define DP(i) pc.dp[i]
+#define DOF_SCALE ivec2(DP(5).xy) // the probe's (post_vk.inc vk_dof_probe): the target's pixels per VRAM pixel
 #include "dof.glsl"
 void main() { color = dof_main(src0, src1, src2, uv); }

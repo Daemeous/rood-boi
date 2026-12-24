@@ -11,7 +11,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(std140, binding = 0) uniform Surface {
     ivec4 rect; // display x, y, w, h in VRAM pixels
-    ivec4 scale_; // target pixels per VRAM pixel; y: movers present
+    ivec4 scale_; // target pixels per VRAM pixel (x: vertical; zw: per axis); y: movers present
     vec4 gi_scale_; // GI pixels per display pixel
     vec4 projection_; // H (narrowed for widescreen), H
     vec4 screen_offset_;
@@ -60,7 +60,7 @@ bool previous_of(vec3 p, out vec3 was) {
 void main() {
     ivec2 g = ivec2(gl_GlobalInvocationID.xy), size = imageSize(position_out);
     if (any(greaterThanEqual(g, size))) return;
-    ivec2 scale = textureSize(depth_tex, 0) / ivec2(1024, 512);
+    ivec2 scale = u.scale_.zw;
     vec2 display = (vec2(g) + 0.5) / u.gi_scale_.xy;
     ivec2 q = ivec2((vec2(u.rect.xy) + display) * vec2(scale));
     q = (q % (ivec2(1024, 512) * scale));

@@ -41,6 +41,7 @@ typedef struct {
     float scale[4], projection[4], inverse_rotation[3][4], camera_translation[4];
     pc_medium_gpu medium;
     pc_fogvol_gpu fogvol;
+    int target_scale[4]; /* the target's pixels per VRAM pixel (x, y) */
 } vfv_march_ubo;
 typedef struct {
     int size[4];
@@ -218,6 +219,7 @@ int pc_vk_fogvol_update(int x, int y, int w, int h, int replay, int traced)
     mu->size[0] = mw, mu->size[1] = mh, mu->size[2] = (int)vfv.frame;
     mu->size[3] = pc_ph()->fog_volume_steps < 4 ? 4 : pc_ph()->fog_volume_steps > 256 ? 256 : pc_ph()->fog_volume_steps;
     mu->rect[0] = x, mu->rect[1] = y, mu->rect[2] = w, mu->rect[3] = h;
+    mu->target_scale[0] = vk_hw.scale_x, mu->target_scale[1] = vk_hw.scale_y;
     mu->scale[0] = (float)pc_hw_scale, mu->scale[1] = vfv.scale[0], mu->scale[2] = vfv.scale[1], mu->scale[3] = FV_GRID;
     mu->projection[0] = hx, mu->projection[1] = hh, mu->projection[2] = ox, mu->projection[3] = oy;
     for (int col = 0; col < 3; col++)

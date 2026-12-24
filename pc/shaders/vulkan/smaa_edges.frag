@@ -11,6 +11,7 @@ layout(binding = 1) uniform sampler2D aa_depth_tex;
 layout(binding = 2) uniform sampler2D aa_normal_tex;
 #include "smaa_common.glsl"
 #define AA_RECT pc.rect
+#define AA_SCALE pc.info.zw
 vec2 aa_picture(vec2 st) { return st; }
 #include "aa_geometry.glsl"
 void main() {
