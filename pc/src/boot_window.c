@@ -733,6 +733,15 @@ static void window_image(const pc_present_display* display)
 }
 /* The game-owned values the presenter reads (present_header.h), copied once per frame request on the game thread: the images of the
  * frame (its interpolated fractions, the display-paced fields) all read this copy. */
+/* Frames go through the Vulkan presenter to a window (a save's picture is drawn there: save_picture.cpp pc_save_picture_wanted). */
+int pc_window_vulkan_frames(void)
+{
+#ifdef ROOD_VULKAN
+    return window && !pc_gl_active && pc_vk_on();
+#else
+    return 0;
+#endif
+}
 static int header_for_frame(void)
 {
 #ifdef ROOD_VULKAN

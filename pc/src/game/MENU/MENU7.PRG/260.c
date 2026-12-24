@@ -469,6 +469,7 @@ static signed char _cursorFileOpSaturation[] = { 0, -56, -112, -104, -96, -88, -
     -64, -56, -48, -40, -32, -24, -16, -8 };
 #ifdef ROOD_PC
 extern int pc_qol_file_flash_fix; /* project_settings.cpp */
+extern int pc_mainmenu_picture_hold; /* MAINMENU 58EC.c: the menu's fade held for the save's picture */
 /* The completion flash's colour at step `counter` (-16 .. -1) of its fade: -_cursorFileOpSaturation[counter + 17]. The table has 16 entries; the
  * last step (-1) reads the byte after it, whatever the build has there, and drew a bright band above the file for two frames (its
  * colour followed the picture behind it: pink after one load, yellow after another). qol_file_flash_fix (default 1) ends the fade at
@@ -3050,21 +3051,28 @@ int vs_menu7_dataMenu(u_char* state)
     RECT rect;
     int row;
 
+#ifdef ROOD_PC
+    /* (not on the frame that asks for the room's picture: the time would show for that frame alone, then go while it is taken) */
+    if (*state < 11 && !(*state == init && pc_mainmenu_picture_hold != 0)) {
+#else
     if (*state < 11) {
+#endif
         _drawPlayTime();
     }
 
     switch (*state) {
     case init:
 #ifdef ROOD_PC
-        /* At a save point: the room's picture for a save, taken as the Data screen opens (the field is on screen now
-         * and not once this screen turns it off). */
+        /* At a save point: the room's picture for a save, taken as the Data screen opens (the field is drawn now
+         * and not once this screen turns it off), once the menu's fade covers the field (save_picture.cpp start). */
         if (!_pcFramed && !_pcPictureDone && vs_field_currentSavePointId() != 0
             && vs_main_stateFlags.saveDisabled == 0) {
             pc_save_picture_begin(vs_field_currentSavePointId());
             *state = 15;
             break;
         }
+        if (!_pcPictureDone)
+            pc_mainmenu_picture_hold = 0; /* (no picture: the fade goes on; after one, the fade's own count runs out its tail) */
         _pcPictureDone = 0;
 #endif
         _initMemcard(1);
@@ -3073,6 +3081,7 @@ int vs_menu7_dataMenu(u_char* state)
 
     case 15:
         if (pc_save_picture_poll()) {
+            pc_mainmenu_picture_hold = pc_save_picture_tail_frames(); /* (the fade goes on once the window shows the game's frames again) */
             _pcPictureDone = 1;
             *state = init;
         }
@@ -3208,6 +3217,7 @@ int vs_menu7_dataMenu(u_char* state)
 
     case 11:
         pc_save_picture_clear();
+        pc_mainmenu_picture_hold = 0;
         vs_mainMenu_setMenuCommand(menuActionNone);
         vs_mainMenu_dismissInformationBox();
         vs_mainMenu_toggleBackgroundFade(0);
@@ -3216,6 +3226,7 @@ int vs_menu7_dataMenu(u_char* state)
 
     case 12:
         pc_save_picture_clear();
+        pc_mainmenu_picture_hold = 0;
         vs_mainMenu_setMenuCommand(menuActionNone);
         vs_mainMenu_dismissInformationBox();
         vs_mainMenu_toggleBackgroundFade(0);

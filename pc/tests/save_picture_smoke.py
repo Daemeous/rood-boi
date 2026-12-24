@@ -8,13 +8,16 @@ Continues from a private copy of the card into a temporary save folder (pc/save 
 shows the list of saves without a card step (the game's own first Circle loads the newest save); DATA > SAVE > the NEW
 row writes the save and its picture file (a PNG, the size and version in the JSON); the picture differs from a frame
 of the same room with the HUD and the save point shown; deleting the picture (an old save) leaves the save loading
-from Continue; the saves list in the dev panel's order (newest first).
+from Continue; the saves list in the dev panel's order (newest first). While the picture is taken the window presents at every
+vsync and only frames a run without it presents; the menu's fade holds for it and opens whole after, holds for none with
+save_picture 0 or the GL presenter, and a rewind during the wait leaves no hold behind (the Status menu's fade opens whole).
 --out keeps frames for looking (game imagery: keep it out of git)."""
 import argparse
 import json
 import os
 import pathlib
 import shutil
+import struct
 import sys
 import tempfile
 import traceback
@@ -29,6 +32,9 @@ from rood_rpc import OUT, Game  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 import checkpoints  # noqa: E402
 from ui_data_smoke import menu7_driver, GAMETIME  # noqa: E402
+from menu_nav import DATA_COMMAND, top_command  # noqa: E402
+
+STATUS_COMMAND = 4  # the top level's STATUS row (its background fades as DATA's does)
 
 
 def launch(out, name, env, window="960x720", settings=""):
@@ -146,7 +152,7 @@ def run(cards, out, check):
     extra_checks(cards, out, check)
 
 
-def save_once(cards, out, name, settings, window, burst=0, list_shot=False, stick=None):
+def save_once(cards, out, name, settings, window, burst=0, list_shot=False, stick=None, env=None):
     """One run from the save room: DATA > SAVE > NEW under `settings` (settings file lines) in a `window`. Returns the
     stored picture, the window's presented frames of the Data entry (burst) and the list's picture (list_shot)."""
     saves = out / f"saves-{name}"
@@ -154,10 +160,10 @@ def save_once(cards, out, name, settings, window, burst=0, list_shot=False, stic
     imported = out / f"import-{name}.mcd"
     shutil.copyfile(cards.card1, imported)
     env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves),
-           "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": ""}
+           "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": "", **(env or {})}
     at = checkpoints.CHECKPOINTS["save_room"][1]
     game = launch(out, name, env, window, settings)
-    result = {"frames": [], "list": None}
+    result = {"frames": [], "list": None, "fades": [], "saved": False}
     try:
         checkpoints._drive(game, "save_room", at)
         game.run(60)
@@ -171,7 +177,23 @@ def save_once(cards, out, name, settings, window, burst=0, list_shot=False, stic
         menu = menu7_driver(game, "P", out, modern=False)
         if burst:
             game.call("present_dump", path=str((out / f"{name}-burst.ppm").resolve()), count=burst)
+        # (the window's presents at every vsync of the Data entry: the longest run of vsyncs with none; the menu's fade and its hold)
+        run, presents, gap, held, fades = game.run, game.status()["presents"], 0, 0, []
+
+        def stepped(n=1, *a, **k):
+            nonlocal presents, gap, held
+            r = None
+            for _ in range(n):
+                r = run(1, *a, **k)
+                now = game.status()["presents"]
+                gap = 0 if now != presents else gap + 1
+                presents, held = now, max(held, gap)
+                fades.append(fade_and_hold(game))
+            return r
+        game.run = stepped
         menu.open_data()
+        game.run = run
+        result["held"], result["fades"] = held, fades
         writes = menu.writes()
         menu.chooser(0)
         menu.file_rows(0)
@@ -181,6 +203,7 @@ def save_once(cards, out, name, settings, window, burst=0, list_shot=False, stic
             result["list"] = out / f"{name}-list.png"
         menu.confirm_pad()
         menu.wait(lambda: menu.writes() > writes, "the save written")
+        result["saved"] = True
         menu.g.run(30)
         if list_shot:
             game.present_screenshot(out / f"{name}-list-saved.png")
@@ -191,6 +214,64 @@ def save_once(cards, out, name, settings, window, burst=0, list_shot=False, stic
     pngs = sorted((saves / "slot1").glob("*.png"))
     result["picture"] = pngs[-1] if pngs else None
     return result
+
+
+def fade_and_hold(game):
+    """The main menu's background fade step and its hold for the save's picture (MAINMENU 58EC.c pc_mainmenu_picture_hold)."""
+    return (struct.unpack("<i", game.data("vs_mainMenu_backgroundFadeStep", 4))[0],
+            struct.unpack("<i", game.data("pc_mainmenu_picture_hold", 4))[0])
+
+
+def no_hold_checks(cards, out, check):
+    """Where no picture is taken (save_picture 0; the GL presenter, which draws no capture), the menu's fade does not wait for one:
+    no hold, the fade opens to its end, and the save is written without a picture."""
+    for name, settings, env in (("none", "save_picture 0\n", None), ("gl", "save_picture 1\n", {"ROOD_RENDERER": "gl"})):
+        r = save_once(cards, out, name, settings, "960x720", env=env)
+        holds = sorted({h for _, h in r["fades"]})
+        check(r["picture"] is None and r["saved"], f"{name}: the save is written without a picture (picture {r['picture']})")
+        check(holds == [0] and r["fades"] and r["fades"][-1][0] == 16,
+              f"{name}: the menu's fade does not hold and opens whole (holds seen {holds}, last step {r['fades'][-1][0] if r['fades'] else None})")
+
+
+def rewind_checks(cards, out, check):
+    """The fade's hold is the game's state: a rewind while the capture waits for the still menu puts it back with the menu, and
+    the next menu's fade (Status) opens whole."""
+    saves = out / "saves-rewind"
+    imported = out / "import-rewind.mcd"
+    shutil.copyfile(cards.card1, imported)
+    env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves), "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": ""}
+    game = launch(out, "rewind", env)
+    try:
+        checkpoints._drive(game, "save_room", checkpoints.CHECKPOINTS["save_room"][1])
+        game.run(60)
+        game.mark()
+        menu = menu7_driver(game, "R", out, modern=False)
+        game.press("triangle", vsyncs=3, settle=40)
+        top_command(game, DATA_COMMAND)
+        game.press("circle", vsyncs=3, settle=0)
+        armed = False
+        for _ in range(300):  # (the Data screen asks for the picture, and it waits for the still menu: MENU7 state 15)
+            if fade_and_hold(game)[1] == -1 and menu.menu7_state() == 15:
+                armed = True
+                break
+            game.run(1)
+        check(armed, "the Data screen at the save point waits for the menu to stand still (the fade held)")
+        game.rewind()
+        check(fade_and_hold(game)[1] == 0, f"the rewind puts the hold back with the menu ({fade_and_hold(game)})")
+        game.run(30)
+        game.press("triangle", vsyncs=3, settle=40)
+        top_command(game, STATUS_COMMAND)
+        game.press("circle", vsyncs=3, settle=0)
+        steps = []
+        for _ in range(120):
+            game.run(1)
+            steps.append(fade_and_hold(game))
+            if steps[-1][0] == 16:
+                break
+        check(steps and steps[-1] == (16, 0), f"after the rewind the Status menu's fade opens whole ({steps[-1] if steps else None}, "
+              f"{len(steps)} vsyncs)")
+    finally:
+        game.close()
 
 
 CAMERAS = ROOT / "pc/assets/save_pictures/cameras.json"
@@ -232,11 +313,47 @@ def extra_checks(cards, out, check):
     # The capture does not reach the window: every image the window presents around Data entry (the hidden room's frames
     # would be the room without its HUD) is one a run without the picture presents too.
     on = save_once(cards, out, "on", "save_picture 1\n", "960x720", burst=240)
-    off = save_once(cards, out, "off", "save_picture 0\n", "960x720", burst=240)
-    check(on["picture"] is not None and off["picture"] is None, "the picture is kept with save_picture 1, none with 0")
+    # (the run without it waits for the still menu at the fade's black as a capture does, and takes none: ROOD_SAVE_PICTURE_REFERENCE)
+    off = save_once(cards, out, "off", "save_picture 1\n", "960x720", burst=240, env={"ROOD_SAVE_PICTURE_REFERENCE": "1"})
+    check(on["picture"] is not None and off["picture"] is None, "the picture is kept with save_picture 1, none without the capture")
+    # The window presents on while the picture is taken (vk_present.c present_kept): no vsync of the Data entry goes by without an image
+    # (the window held its last for 13 vsyncs when the capture's presents went offscreen and none to the window).
+    check(-1 in {h for _, h in on["fades"]} and on["fades"][-1] == (16, 0),
+          f"the menu's fade holds for the picture and then opens whole (last {on['fades'][-1] if on['fades'] else None})")
+    # The hold lasts the capture's tail (save_picture_settle + 1 game frames, its last presents offscreen) with the fade at its held
+    # step, and the window's first new image after the kept still shows that step, not the fade several steps on.
+    tail = 3 + 1
+    fades = on["fades"]
+    at = next((i for i in range(1, len(fades)) if fades[i - 1][1] == -1 and fades[i][1] > 0), None)
+    after = fades[at:] if at is not None else []
+    span = next((n for n, (_, h) in enumerate(after) if h == 0), len(after))
+    steps = {f for f, _ in after[:span]}
+    check(at is not None and span >= tail and len(steps) == 1 and fades[at - 1][0] in steps,
+          f"the fade stays at its held step through the capture's tail ({span} vsyncs of hold after the picture, at least {tail}; "
+          f"steps {sorted(steps)}, held at {fades[at - 1][0] if at else None})")
+    check(on["held"] <= 1 and off["held"] <= 1, f"the window presents at every vsync of the Data entry (longest run without: "
+          f"{on['held']} with the picture, {off['held']} without)")
     a = [small(f) for f in on["frames"]]
     b = [small(f) for f in off["frames"]]
     check(len(a) > 20 and len(b) > 20, f"presented frames recorded around Data entry ({len(a)} with, {len(b)} without)")
+    if len(a) > 2 and len(b) > 2:
+        # (the kept still: the longest run of one image; the run without the picture's images in order, each where it changed)
+        def diff(x, y):
+            return float(np.abs(x - y).mean())
+        runs, start = [], 0
+        for i in range(1, len(a) + 1):
+            if i == len(a) or diff(a[i], a[i - 1]) > 0.05:
+                runs.append((i - start, start, i))
+                start = i
+        length, _, end = max(runs)
+        if end < len(a):
+            distinct = [0] + [i for i in range(1, len(b)) if diff(b[i], b[i - 1]) > 0.05]
+            kept = min(distinct, key=lambda i: diff(b[i], a[end - 1]))
+            first = min(distinct, key=lambda i: diff(b[i], a[end]))
+            skipped = [i for i in distinct if kept < i < first]
+            check(first > kept and not skipped and diff(b[first], a[end]) < 1.0,
+                  f"the window's first new image after the kept still ({length} vsyncs) is the next one the run without the "
+                  f"picture shows ({len(skipped)} of its images skipped, {diff(b[first], a[end]):.2f} levels from it)")
     worst = max((min(float(np.abs(x - y).mean()) for y in b) for x in a), default=99.0)
     # (the hidden room without its HUD is over 12 levels from any frame of the run without it; the list sliding in a few frames later is a few)
     check(worst < 4.0, f"every frame presented while the picture is taken is one of the run without it (worst {worst:.2f} levels)")
@@ -262,6 +379,8 @@ def extra_checks(cards, out, check):
           f"the rest of the room is the same ({np.abs(pa[far] - pb[far]).mean():.2f} levels at the far wall)")
 
     cameras_checks(on, out, check, cards)
+    no_hold_checks(cards, out, check)
+    rewind_checks(cards, out, check)
 
     # At 4K the list's row shows the stored picture itself: detail well beyond its 64 x 32 copy.
     big = save_once(cards, out, "big", "save_picture 1\n", "3840x2160", list_shot=True)

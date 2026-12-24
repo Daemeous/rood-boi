@@ -1190,9 +1190,50 @@ static void present_to_swapchain(void)
 }
 
 
-static void present_frame(const pc_present_display* display);
-/* A save picture's capture (save_picture.h): the present draws into an image of its own size and nothing reaches the window, which keeps
- * the last picture it showed. The window image, its size and the view are swapped for the call; every size-keyed pass follows them. */
+static int present_frame(const pc_present_display* display);
+/* The window image as it is (the picture it presented last; black when it has presented none) goes to the window again. */
+static void present_kept(void)
+{
+    vk_end_rendering();
+    if (window_image.image && (window_image.width != window_w || window_image.height != window_h)) {
+        /* The window was resized meanwhile (sync_swapchain): the kept picture is drawn into an image of the new size, fitted whole with
+         * its proportions and black around it, so the swaps go on at the new extent. */
+        vk_image old = window_image;
+        int shown = window_image_shown;
+        memset(&window_image, 0, sizeof window_image);
+        if (!ensure_window_image()) { /* (cleared: shown 0, black below) */
+            window_image = old;
+            present_to_swapchain();
+            return;
+        }
+        if (shown) {
+            double scale = fmin((double)window_w / old.width, (double)window_h / old.height);
+            int w = (int)(old.width * scale + 0.5), h = (int)(old.height * scale + 0.5);
+            int x = (window_w - w) / 2, y = (window_h - h) / 2;
+            VkImageBlit blit = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                .srcOffsets = { { 0, 0, 0 }, { old.width, old.height, 1 } },
+                .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                .dstOffsets = { { x, y, 0 }, { x + w, y + h, 1 } } };
+            vkCmdBlitImage(vk_cmd(), old.image, VK_IMAGE_LAYOUT_GENERAL, window_image.image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit,
+                VK_FILTER_LINEAR);
+            vk_barrier();
+            window_image_shown = 1;
+        }
+        vk_image_destroy_later(&old);
+    }
+    if (!window_image_shown) {
+        VkClearColorValue black = { { 0, 0, 0, 1 } };
+        VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vkCmdClearColorImage(vk_cmd(), window_image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
+        vk_barrier();
+        window_image_shown = 1;
+    }
+    capture_present();
+    present_to_swapchain();
+}
+/* A save picture's capture (save_picture.h): the present draws into an image of its own size, and the window is presented the picture
+ * it showed last, as every vsync's image (the swaps go on: save_picture.cpp starts the capture once that picture is the menu's still,
+ * covered view). The window image, its size and the view are swapped for the call; every size-keyed pass follows them. */
 static int offscreen;
 static vk_image capture_image;
 void pc_vk_present(const pc_present_display* display)
@@ -1206,15 +1247,17 @@ void pc_vk_present(const pc_present_display* display)
         return;
     }
     vk_image saved_image = window_image;
-    int saved_w = window_w, saved_h = window_h;
+    int saved_w = window_w, saved_h = window_h, saved_shown = window_image_shown; /* (the capture image's own creation clears it) */
     window_image = capture_image;
     window_w = header->capture_w, window_h = header->capture_h;
     offscreen = 1;
-    present_frame(display);
+    int submitted = present_frame(display);
     offscreen = 0;
     capture_image = window_image;
     window_image = saved_image;
-    window_w = saved_w, window_h = saved_h;
+    window_w = saved_w, window_h = saved_h, window_image_shown = saved_shown;
+    if (!submitted)
+        present_kept();
 }
 /* RPC graphics pin_tick (a test's reference): an image after the newest frame's tick, inside its interval, is the whole picture the tick's
  * image presented (the game's picture, the post passes, the classic and modern UI as they were there), copied when it was made; the copy is
@@ -1260,7 +1303,8 @@ static void pinned_finish(void)
     pinned_copy(&window_image, &pinned_image);
     pinned_frame = pc_hw_frame_serial(), pinned_valid = 1;
 }
-static void present_frame(const pc_present_display* display)
+/* 1 when it ended the frame itself (a frame that cannot be drawn) */
+static int present_frame(const pc_present_display* display)
 {
     int at[4]; /* (where the display lies in the target) */
     pc_present_display_place(display, at);
@@ -1271,7 +1315,7 @@ static void present_frame(const pc_present_display* display)
     float crop[2];
     if (!ensure_window_image()) {
         vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
-        return;
+        return 1;
     }
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
         pc_present_view_n = pc_view_place_picture(area, header->gl_inset, header->gl_aspect, header->view_n,
@@ -1288,18 +1332,9 @@ static void present_frame(const pc_present_display* display)
     if (pc_hw_active && !offscreen && pc_hw_restore_held()) {
         /* After a restore the game's next frame is not in the display yet: the window keeps the image it presented last (black when it
          * has presented none). Nothing of the target is shown, nor the overlay drawn over it. */
-        vk_end_rendering();
-        if (!window_image_shown) {
-            VkClearColorValue black = { { 0, 0, 0, 1 } };
-            VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-            vkCmdClearColorImage(vk_cmd(), window_image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
-            vk_barrier();
-            window_image_shown = 1;
-        }
         pc_hw_present_done();
-        capture_present();
-        present_to_swapchain();
-        return;
+        present_kept();
+        return 0;
     }
     post_frame = pc_ph()->post; /* the post profile for this present */
     if (pc_hw_active) /* the screen fade at this image's own moment: the header's was filled once per game frame */
@@ -1619,10 +1654,9 @@ overlay:
     vk_section("photo");
     photo_capture();
     pc_cost_mark("photo_capture");
-    if (offscreen) { /* (no overlay, no screenshot, no window: the picture is read back above) */
+    if (offscreen) { /* (no overlay, no screenshot: the picture is read back above; the window's image is the caller's) */
         vk_end_rendering();
-        vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
-        return;
+        return 0;
     }
     /* (the overlay was built on the game thread, with the header: pc_overlay_build; its draw data is the copy below) */
     {
@@ -1641,4 +1675,5 @@ overlay:
     capture_present();
     pc_cost_mark("capture");
     present_to_swapchain();
+    return 0;
 }

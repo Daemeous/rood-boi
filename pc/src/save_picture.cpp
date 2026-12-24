@@ -33,6 +33,8 @@ int pc_save_picture_ashley = 0;
 int pc_save_picture_size[2] = { 1280, 640 };
 int pc_save_picture_hold = 120;
 int pc_save_picture_settle = 3; /* frames the hidden room draws before the capture is taken */
+int pc_save_picture_still_frames = 2; /* (two: the still image drawn in the first is presented before the capture's frames go offscreen) */
+int pc_save_picture_still_wait = 120;
 float pc_save_picture_zoom = 1.0f;
 float pc_save_picture_dx = 0.0f, pc_save_picture_dy = 0.0f;
 float pc_save_picture_light_radius = 320.0f, pc_save_picture_light_strength = 1.0f;
@@ -42,11 +44,14 @@ int pc_save_picture_vram[2] = { 640, 0 };
 namespace {
 int tail; /* presents still drawn offscreen after the capture: the hidden room's last frames (the hide and the light come back a frame or two late) */
 const char* const owner = "save_picture";
-enum State { Idle, Waiting, Done };
+enum State { Idle, Armed, Waiting, Done };
 struct Pending {
     State state = Idle;
+    int location = 0;
+    int still = 0; /* (Armed) game frames in a row the menu's view has stood still */
     int frames = 0;
     bool have = false, requested = false;
+    bool drew = false; /* the capture's frames went offscreen (Waiting): its tail follows */
     int width = 0, height = 0;
     std::vector<unsigned char> png;
     std::vector<unsigned char> rgb; /* the stored picture, for the row copy */
@@ -293,26 +298,63 @@ void to_row(const unsigned char* rgb, int w, int h, uint16_t* out)
 }
 } // namespace
 
-extern "C" void pc_save_picture_begin(int location)
+/* The capture's game frames draw the hidden room from the location's camera, and the window shows the image it showed last meanwhile
+ * (vk_present.c present_kept). So they start once the menu's view stands still (MAINMENU 58EC.c pc_mainmenu_still: the fade held at its
+ * step that covers the field, black with the default plain fade, and nothing of the menu moving) and that still image has been drawn:
+ * the wait is a little more black, and nothing that moves on screen stops. The original took no picture, so where it is taken is
+ * ours to place. */
+extern "C" int pc_mainmenu_still(void) __attribute__((weak));
+static void start(void)
 {
-    pending.have = false;
-    pending.png.clear();
-    pending.rgb.clear();
+    int location = pending.location;
     pending.frames = 0;
-    pending.state = Done;
-    if (!pc_save_picture)
+    /* ROOD_SAVE_PICTURE_REFERENCE=1 (tests: save_picture_smoke's run without the picture): the wait for the still menu as with it, and
+     * no capture (the save keeps none), so its presented frames are the ones a capture's run must match. */
+    const char* reference = getenv("ROOD_SAVE_PICTURE_REFERENCE");
+    if (reference && *reference == '1') {
+        pending.state = Done;
         return;
+    }
     int flags = PC_PHOTO_HIDE_HUD | PC_PHOTO_HIDE_GAME2D | PC_PHOTO_HIDE_OVERLAY | PC_PHOTO_HIDE_SAVEPOINTS
         | PC_PHOTO_HIDE_OTHERS | (pc_save_picture_ashley ? 0 : PC_PHOTO_HIDE_ASHLEY);
     pc_photo_ui_hide(owner, flags);
     view_active = view_for(location, &view);
     pc_room_savelight(1, pc_save_picture_light_radius, pc_save_picture_light_strength); /* (the save point's own light; the capture only) */
     pending.requested = false;
+    pending.drew = true;
     pending.state = Waiting; /* (the capture is asked for once the hidden room has drawn: pc_save_picture_poll) */
+}
+
+/* A capture is drawn by the Vulkan presenter into a window's frames (boot_window.c): with the GL presenter or no window, none is taken,
+ * and nothing waits for one. */
+extern "C" int pc_window_vulkan_frames(void) __attribute__((weak));
+extern "C" int pc_save_picture_wanted(void) { return pc_save_picture && pc_window_vulkan_frames && pc_window_vulkan_frames(); }
+
+extern "C" int pc_save_picture_tail_frames(void) { return pending.drew ? std::max(1, pc_save_picture_settle + 1) : 0; }
+
+extern "C" void pc_save_picture_begin(int location)
+{
+    pending.have = false;
+    pending.png.clear();
+    pending.rgb.clear();
+    pending.frames = pending.still = 0;
+    pending.drew = false;
+    pending.state = Done;
+    if (!pc_save_picture_wanted())
+        return;
+    pending.location = location;
+    pending.state = Armed;
 }
 
 extern "C" int pc_save_picture_poll(void)
 {
+    if (pending.state == Armed) {
+        /* Not still within the wait (a menu that never stands still): taken now, as it was before the wait. */
+        pending.still = !pc_mainmenu_still || pc_mainmenu_still() ? pending.still + 1 : 0;
+        if (pending.still >= std::max(1, pc_save_picture_still_frames) || ++pending.frames > std::max(1, pc_save_picture_still_wait))
+            start();
+        return 0;
+    }
     if (pending.state != Waiting)
         return 1;
     if (!pending.requested && pending.frames >= std::max(0, pc_save_picture_settle)) {
@@ -366,6 +408,12 @@ extern "C" void pc_save_picture_clear(void)
     if (!preview)
         view_active = false;
     pending = Pending();
+}
+
+extern "C" void pc_save_picture_restored(void)
+{
+    pc_save_picture_clear();
+    tail = 0;
 }
 
 extern "C" void pc_save_picture_cache_clear(void)

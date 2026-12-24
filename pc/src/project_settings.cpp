@@ -784,6 +784,8 @@ const Entry entries[] = {
     IN("save_picture_size", pc_save_picture_size, 2), /* width, height of the stored picture */
     I("save_picture_hold", pc_save_picture_hold),
     I("save_picture_settle", pc_save_picture_settle),
+    I("save_picture_still_frames", pc_save_picture_still_frames), /* game frames the menu's view stands still before the capture starts */
+    I("save_picture_still_wait", pc_save_picture_still_wait),     /* game frames it may take to: the capture starts then whatever */
     F("save_picture_light_radius", pc_save_picture_light_radius), /* world units */
     F("save_picture_light_strength", pc_save_picture_light_strength),
     F("save_picture_zoom", pc_save_picture_zoom),

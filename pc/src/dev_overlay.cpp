@@ -2116,6 +2116,11 @@ static void memory_cards_panel()
         ImGui::SliderInt2("Stored size (w, h)", pc_save_picture_size, 64, 4096);
         ImGui::SliderInt("Frames drawn before the capture", &pc_save_picture_settle, 0, 30);
         ImGui::SliderInt("Capture frames allowed", &pc_save_picture_hold, 1, 600);
+        ImGui::SliderInt("Still menu frames before it", &pc_save_picture_still_frames, 1, 30);
+        ImGui::SliderInt("Wait for the still menu (frames)", &pc_save_picture_still_wait, 1, 600);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("The capture starts once the menu's view (its fade covering the field) has stood still this many game\n"
+                              "frames in a row, or when the wait runs out. Settings save_picture_still_frames, save_picture_still_wait.");
         ImGui::SliderFloat("Save point light radius", &pc_save_picture_light_radius, 64.0f, 2048.0f, "%.0f");
         ImGui::SliderFloat("Save point light removed", &pc_save_picture_light_strength, 0.0f, 1.0f, "%.2f");
         ImGui::SliderFloat("Zoom", &pc_save_picture_zoom, 0.25f, 4.0f, "x%.2f");

@@ -541,6 +541,7 @@ extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: what
 extern void pc_scene_forget_camera(void) __attribute__((weak)); /* scene_capture.c */
 extern void pc_gte_clear_projection_log(void) __attribute__((weak));
 extern void pc_photo_state_replaced(void) __attribute__((weak));
+extern void pc_save_picture_restored(void) __attribute__((weak)); /* save_picture.cpp */
 extern void pc_rpc_restored(void) __attribute__((weak));  /* dev_rpc.c: listen, paused */
 extern void pc_window_resumed(unsigned vsync) __attribute__((weak)); /* boot_window.c: the fields a booted run had presented */
 extern void pc_rpc_set_paused(int value) __attribute__((weak));
@@ -2616,6 +2617,8 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
     pc_movie_restore();
     if (pc_photo_state_replaced)
         pc_photo_state_replaced();
+    if (pc_save_picture_restored)
+        pc_save_picture_restored(); /* (a save's picture asked for in the abandoned timeline) */
     if (pc_hw_forget_timeline)
         pc_hw_forget_timeline();
     if (pc_scene_forget_camera)

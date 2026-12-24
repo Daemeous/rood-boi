@@ -409,6 +409,9 @@ static short _backgroundOtOffset = -4;
 static short _backgroundBrightness = 128;
 static char _menuActionCurrent = 0;
 static char _menuActionNext = 0;
+#ifdef ROOD_PC
+static int _pcMenuCommandY; /* _renderMenuCommand's actionYPos (pc_mainmenu_still) */
+#endif
 
 void vs_mainMenu_setMenuCommand(enum vs_mainMenu_menuCommands action)
 {
@@ -444,6 +447,7 @@ static void _renderMenuCommand(void)
     actionYPos = y;
 
 #ifdef ROOD_PC
+    _pcMenuCommandY = y;
     /* PC_CLASSIC (classic_hook.h): the title's sprite, from the action and its slide just
      * stepped. */
     {
@@ -1383,6 +1387,38 @@ static int _plainFadeLevels(int fadeStep, int* dim, int* open)
 {
     return fadeStep < 16 && pc_menu_fade_levels != NULL && pc_menu_fade_levels(fadeStep, dim, open);
 }
+#ifdef ROOD_PC
+/* The fade's step covers the field: the plain fade's black (the field dimmed out; with the default dip nothing of the picture is
+ * open yet), or the picture opaque (16). */
+static int _pcFadeCovers(int fadeStep)
+{
+    int dim, open;
+    if (_plainFadeLevels(fadeStep, &dim, &open))
+        return dim == 256;
+    return fadeStep == 16;
+}
+/* save_picture.cpp: a save's picture, taken while the menu's view stands still. While it is wanted or under way
+ * (pc_mainmenu_picture_hold) the fade stops at its first step that covers the field, and pc_mainmenu_still says when that step is
+ * drawn with nothing else of the menu moving: the window then shows that one image during the capture's game frames, and nothing that
+ * was moving stops (the original took no picture: the wait at the covered step is ours).
+ * The hold is the game's state, so a rewind or a save state puts it back with the menu: -1 from DATA chosen at a save point (C48.c)
+ * until the Data screen has the picture or takes none (MENU7 260.c), then the game frames its capture still draws offscreen
+ * (pc_save_picture_tail_frames), counted down here; 0 none. */
+int pc_mainmenu_picture_hold;
+int pc_mainmenu_still(void)
+{
+    int i;
+    if (_backgroundFadeState == 0 || !_pcFadeCovers(vs_mainMenu_backgroundFadeStep))
+        return 0;
+    if (_menuActionCurrent != _menuActionNext || (_menuActionCurrent != 0 && _pcMenuCommandY < 12))
+        return 0;
+    if (vs_battle_menuItems != NULL)
+        for (i = 0; i < 40; ++i)
+            if (vs_battle_menuItems[i].state > menuItemStateIdle)
+                return 0;
+    return 1;
+}
+#endif
 static void _renderPlainBackground(int dim, int open, u_long* before)
 {
     int first, count;
@@ -2102,6 +2138,12 @@ void vs_mainMenu_renderScreen(void)
         }
     }
 
+#ifdef ROOD_PC
+    if (pc_mainmenu_picture_hold > 0)
+        --pc_mainmenu_picture_hold;
+    if (_backgroundFadeState != 0 && pc_mainmenu_picture_hold != 0 && _pcFadeCovers(previousFadeStep))
+        fadeStep = previousFadeStep; /* (held where it covers the field until the save's picture is taken: pc_mainmenu_still) */
+#endif
     vs_mainMenu_backgroundFadeStep = fadeStep;
 
 #ifdef ROOD_PC

@@ -58,6 +58,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
 from menu_nav import DATA_COMMAND, top_command  # noqa: E402
+from ui_data_smoke import menu7_driver  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from card_fixtures import card_guard, default_save  # noqa: E402
 
@@ -161,9 +162,8 @@ def check_save_confirm(args, out, card, check):
     game = launch_at("save_room", card=card, fast=True, log=out / "game-16x9.log", extra_env=env)
     try:
         game.call("graphics", widescreen=True)
-        game.press("triangle", vsyncs=3, settle=60)
-        top_command(game, DATA_COMMAND)
-        game.press("circle", vsyncs=3, settle=60)  # DATA: SAVE is the first row
+        # DATA, its chooser up (SAVE is the first row): waited for, as at a save point the room's picture is taken first
+        menu7_driver(game, "save-confirm", out).open_data()
         game.press("circle", vsyncs=3, settle=150)  # SAVE: the list of saves, the NEW row first
         game.press("down", vsyncs=3, settle=30)
         game.press("circle", vsyncs=3, settle=150)  # the newest save: "Overwrite the file?"

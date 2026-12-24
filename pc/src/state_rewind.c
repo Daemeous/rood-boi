@@ -60,6 +60,7 @@ extern void pc_hw_photo_rewind_restore(void) __attribute__((weak));
 extern void pc_hw_photo_rewind_drop(void) __attribute__((weak));
 extern void pc_scene_rebuild_room(void) __attribute__((weak));
 extern void pc_photo_state_replaced(void) __attribute__((weak));
+extern void pc_save_picture_restored(void) __attribute__((weak)); /* save_picture.cpp */
 extern void pc_input_rewound(void) __attribute__((weak));
 #define MAX_RANGES 170
 #define PC_REWIND_TAKE_FIRST 1   /* cutscene.cpp's slots: PC_REWIND_TAKE_FIRST .. + PC_REWIND_TAKE_SLOTS - 1 */
@@ -588,6 +589,7 @@ static __attribute__((noreturn)) void restore(void)
     if (pc_camera_stick_state_load && pc_camera_stick_state_size() <= (int)sizeof mark.stick) pc_camera_stick_state_load(mark.stick);
     if (pc_input_rewound) pc_input_rewound();
     if (pc_photo_state_replaced) pc_photo_state_replaced();
+    if (pc_save_picture_restored) pc_save_picture_restored(); /* (a save's picture asked for in the abandoned timeline) */
     if (pc_hw_forget_timeline) pc_hw_forget_timeline();
     if (have_image && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the mark's cells, not from the game's array) */
         pc_hwc_resync_texmem(image);

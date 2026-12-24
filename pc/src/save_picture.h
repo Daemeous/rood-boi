@@ -13,6 +13,8 @@ extern int pc_save_picture_ashley; /* 1: Ashley stays in it (enemies and charact
 extern int pc_save_picture_size[2]; /* the stored picture's size in pixels (width, height; its framing is their ratio), captured at this size whatever the window */
 extern int pc_save_picture_settle; /* game frames the hidden room draws (offscreen) before the capture is taken */
 extern int pc_save_picture_hold;   /* game frames the capture may take before the save goes without a picture */
+extern int pc_save_picture_still_frames; /* game frames in a row the menu's view stands still (MAINMENU pc_mainmenu_still) before the capture starts */
+extern int pc_save_picture_still_wait;   /* game frames the menu may take to stand still: the capture starts then whatever */
 extern float pc_save_picture_zoom;   /* 1: the widest such frame the view holds; 2: half as wide, nearer */
 extern float pc_save_picture_dx, pc_save_picture_dy; /* the frame's place in the room for the view, -1..1 */
 extern float pc_save_picture_light_radius;   /* world units around the save point's sigil within which its baked light is left out of the capture */
@@ -28,6 +30,14 @@ enum { PC_SAVE_PICTURE_CELLS = 5, PC_SAVE_PICTURE_W = 64, PC_SAVE_PICTURE_H = 32
  * pc/assets/save_pictures/cameras.json, the player's own where the table has none) and keeps it for the next save.
  * Poll each game frame until it returns 1 (taken, or given up on). */
 void pc_save_picture_begin(int location);
+/* DATA chosen at a save point (MAINMENU C48.c): 1 when a picture would be taken (the setting on, and a Vulkan window to draw the capture),
+ * so the menu's fade holds where it covers the field for it (58EC.c pc_mainmenu_picture_hold). */
+int pc_save_picture_wanted(void);
+/* After pc_save_picture_poll returned 1: the game frames the capture's last presents still go offscreen (the fade holds through them). */
+int pc_save_picture_tail_frames(void);
+/* The game's state was put back (a rewind or a save state: state_rewind.c, snapshot.c): a picture asked for or
+ * under way is dropped, and what it hid comes back. */
+void pc_save_picture_restored(void);
 /* BATTLE's view matrix: the capture's camera (position and look-at, world units << 12), 1 while one is in force. */
 int pc_save_picture_camera(int* position, int* look_at);
 /* The same camera's yaw in the game's angles (the room's cut-away walls follow it), 1 while the capture's camera is in force. */

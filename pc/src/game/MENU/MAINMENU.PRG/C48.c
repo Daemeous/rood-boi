@@ -48,6 +48,9 @@ extern int pc_ui_data_armed(void);
 /* pc/src/fast_travel.c: the Magic title as the Magic command (MP 0 does not
  * grey it on a Circle while fast travel is free) */
 extern unsigned pc_fast_travel_mask(unsigned bits);
+/* pc/src/save_picture.cpp: DATA at a save point holds the fade for the save's picture */
+extern int pc_save_picture_wanted(void) __attribute__((weak));
+extern int pc_mainmenu_picture_hold; /* 58EC.c */
 #define MAGIC_TITLE_MASK pc_fast_travel_mask(0xB7)
 #else
 #define MAGIC_TITLE_MASK 0xB7
@@ -434,6 +437,12 @@ void vs_mainMenu_exec(int arg0)
                     || (selectedMenu == 9)) {
                     vs_mainMenu_toggleBackgroundFade(1);
                 }
+#ifdef ROOD_PC
+                /* DATA at a save point: the fade holds once it covers the field, for the save's picture (save_picture.cpp) */
+                if (selectedMenu == 7 && pc_save_picture_wanted != NULL && vs_field_currentSavePointId() != 0
+                    && vs_main_stateFlags.saveDisabled == 0 && pc_save_picture_wanted())
+                    pc_mainmenu_picture_hold = -1;
+#endif
 
 #ifdef ROOD_PC
                 /* the native Data screen (data_bridge.c) has its own header:
