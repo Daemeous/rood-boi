@@ -1148,8 +1148,8 @@ static int display_rate(void)
     int rate = hz > 0 ? (int)(hz / 59.94f + 0.5f) : 1;
     return rate < 1 ? 1 : rate > 8 ? 8 : rate;
 }
-/* The images a game frame's vsync can show at the display's refresh (or the simulated display's: ROOD_PRESENT_SIM_HZ), rounded up: what the classic UI's
- * phase lists are sized by (project_settings.cpp pc_present_phases). */
+/* The images a game frame's vsync can show at the display's refresh (or the simulated display's: ROOD_PRESENT_SIM_HZ), rounded up: what the modern
+ * overlay's builds are sized by (project_settings.cpp ui_modern_phases). */
 int pc_window_display_images(void)
 {
     if (pc_present_inside)

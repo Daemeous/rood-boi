@@ -191,7 +191,7 @@ int vs_battle_ft4Item(unsigned* ot, int raw, int semi, int tpage, int clut, int 
 /* ---- The text boxes' band and header (INFORMATION, CAUTION, CHECK, the scene messages) ----
  * One record, one layout: the band, its fading edge and the header are made here from it, by the viewport and the look's numbers
  * (project_settings.cpp info_box_*), not by 320 game pixels of a screen copy. vs_menu_drawInformationBoxBackdrop (the game's tick) and the classic Lua's
- * phase lists (hud_bridge.c band_packets, at a fraction of a game pixel) both come to pc_info_box_emit.
+ * band (hud_bridge.c band_packets, its edge at a fraction of a game pixel) both come to pc_info_box_emit.
  *
  * The band is black over the picture: solid from the box's far edge to the screen's, and past the feather (a ramp of opacity from
  * the near stop at the feather's start to the far stop at its end, each vertex's own line by the renderer, so the ramp is smooth in the

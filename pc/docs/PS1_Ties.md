@@ -167,12 +167,12 @@ still infers from the picture.
 
 **Evidence.** `pc/src/boot_window.c` (`pc_present_pacing`, `display_rate`, `present_display_images`,
 `pc_window_present_rate`); `pc/src/gpu_hw.c` (`pc_hw_interpolate`, `pc_present_rate`, `replay_frame`, `compose_frame`);
-`pc/src/project_settings.cpp` (`pc_present_phases`, `pc_present_ui_record_on`); `pc/tests/present_pacing_smoke.py`,
+`pc/src/project_settings.cpp` (`pc_present_ui_record_on`); `pc/tests/present_pacing_smoke.py`,
 `screen_fade_smoke.py`, `title_fade_smoke.py`.
 
 **Status.** Partly native. Slices 1 (screen fades), 2 (battle HUD), 4 (tint ramps: 4a to 4d, 2026-12-13) and 5
-(markers, 2026-12-17) done; slice 3 (windows and glides) partly; slice 6 (deleting the bridges `phase_pick`,
-`pc_frame_variants_*`) not started. The stepping pieces above are the plan's remaining work
+(markers, 2026-12-17) done; slice 3 (windows and glides) partly; slice 6 (deleting the bridges: the phase lists,
+`phase_pick`, `present_path.h`, `ui_phases`) done 2026-12-23. The stepping pieces above are the plan's remaining work
 (`plans/2026-12-22-off-the-ps1-remaining.md`, lane B).
 
 **To replace.** The rest of slices 3 to 6. A higher *simulation* rate is a different, much larger job: the game's logic

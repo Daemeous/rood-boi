@@ -1183,6 +1183,9 @@ static void classic_claims()
     CHECK(contains(eval_error(p, "rood.hud.claim('travel', function() end, { flavour = 'classic' })"),
         "no classic flavour"));
     CHECK(contains(eval_error(p, "rood.hud.claim('status', function() end, { flavour = 'retro' })"), "invalid option"));
+    // (an older plugin's `at` is accepted, whatever it holds, and not used)
+    CHECK(eval_error(p, "rood.hud.claim('buff', function(e, d) end, { flavour = 'classic', at = function() error('never') end })").empty());
+    CHECK(eval_error(p, "rood.hud.claim('buff', function(e, d) end, { flavour = 'classic', at = 3 })").empty());
     pc_ui_menus = 0;
     pc_hud_classic_override = 0;
     CHECK(pc_hud_honoured(PC_HUD_STATUS) && hud::claimed_classic(PC_HUD_STATUS)); // on by default (status)

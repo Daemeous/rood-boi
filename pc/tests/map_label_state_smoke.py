@@ -54,7 +54,7 @@ def record(g):
             break
         offset = page["next_offset"]
     vsyncs = {}
-    for call, vsync, layout, phase, piece, image, x, y, path, ident in records:  # (call and ident: the process's own numbering)
+    for call, vsync, layout, piece, image, x, y, path, ident in records:  # (call and ident: the process's own numbering)
         vsyncs.setdefault(int(vsync), set()).add((int(layout), int(image), round(x, 2), round(y, 2), int(path)))
     return vsyncs
 

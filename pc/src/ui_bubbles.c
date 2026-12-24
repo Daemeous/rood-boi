@@ -58,6 +58,10 @@ typedef struct {
     uintptr_t start, end; /* the frame's packets */
     int id, shape, flip, tail, valid;
     int fresh; /* its box's unrounded rectangle was set (pc_bubble_rect) */
+    unsigned flags; /* what it was built from: the box's flags word, place and size, unrounded rectangle (16.16, when fresh) and shape */
+    short rect[4];
+    int exact[4];
+    const void* shape_data;
     int point_count, path_count;
     float points[MAX_POINTS][2]; /* screen pixels (before the drawing offset) */
     int game_points[MAX_POINTS][2];
@@ -380,11 +384,10 @@ void pc_bubble_frame(int id, const unsigned* flags_word, const short* rect, cons
 {
     if (pc_bubble_frame_muted)
         return;
-    ++stats.frames;
     unsigned flags = flags_word ? *flags_word : 0;
     if (id < 0 || id >= MAX_BUBBLES || !rect || !shape)
         return;
-    int fresh = rects[id].set, slot = pending_count;
+    int fresh = rects[id].set, slot = pending_count, exact_q[4] = { rects[id].x, rects[id].y, rects[id].w, rects[id].h };
     rects[id].set = 0;
     for (int i = 0; i < pending_count; i++)
         if (pending[i].id == id) { /* a classic claim's copy of the frame replaces the game's (its packets no-ops) */
@@ -394,9 +397,21 @@ void pc_bubble_frame(int id, const unsigned* flags_word, const short* rect, cons
         }
     if (slot >= MAX_BUBBLES)
         return;
+    if (slot < pending_count && pending[slot].fresh == fresh && pending[slot].flags == flags && pending[slot].shape_data == shape
+        && !memcmp(pending[slot].rect, rect, sizeof pending[slot].rect) && (!fresh || !memcmp(pending[slot].exact, exact_q, sizeof exact_q))) {
+        /* (the claim's copy, from the same box by the same routine: the same geometry and packets, built once a frame; its packets are
+         * the ones drawn) */
+        pending[slot].start = (uintptr_t)start, pending[slot].end = (uintptr_t)end;
+        return;
+    }
+    ++stats.frames;
     bubble* B = &pending[slot];
     memset(B, 0, sizeof *B);
     B->fresh = fresh;
+    B->flags = flags, B->shape_data = shape;
+    memcpy(B->rect, rect, sizeof B->rect);
+    if (fresh)
+        memcpy(B->exact, exact_q, sizeof B->exact);
     B->start = (uintptr_t)start, B->end = (uintptr_t)end;
     B->id = id;
     B->shape = (flags >> 8) & 15, B->flip = (flags >> 6) & 3, B->tail = (flags >> 12) & 15;

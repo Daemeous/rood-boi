@@ -7,8 +7,7 @@
  * (BUBBLE_SHADOW). The outline's edges (the game's flat lines) are staged first and drawn with the faces, in their item. The cells are the frame's state (bubble_now, saved state with the items that name them: `native_first`, `native_count`).
  * The renderer owns the look: the face's texels (the paper texture's 64 x 64 grid, anchored to the screen), and the shadow, its
  * offset, colour and the outline's colour and width. The polygons and lines are made at the frame's draw from the cells and handed on as
- * the typed items the walk draws, in the order the game's own items drew in, so the picture at the game's tick is the one the game built;
- * a phase list's bubble (the classic layer's display-rate frames) is the same item over its own cells.
+ * the typed items the walk draws, in the order the game's own items drew in, so the picture at the game's tick is the one the game built.
  *
  * Look parameters, all data (settings keys bubble_shadow_dx, bubble_shadow_dy, bubble_shadow_color, bubble_outline_color,
  * bubble_outline_width; the dev tools' panel): the shadow's offset in pixels (the game's: 2, 2), the shadow's colour and the colour of its
@@ -17,7 +16,7 @@
 
 #define BUBBLE_STAGE 512 /* cells of one box: its outline's edges and its face cells (a shape has up to 256 points and 255 faces:
                           * the opening's widest bubbles passed 128, and their right end was left out, its shadow showing) */
-#define BUBBLE_CELLS 4096 /* cells of a frame, its phase lists' boxes too */
+#define BUBBLE_CELLS 4096 /* cells of a frame */
 #define BUBBLE_PAGE 0x17 /* the face's page: the paper texture's, and its CLUT */
 #define BUBBLE_CLUT 0x373E
 #define BUBBLE_FRAME 0x303030 /* the outline's colour, 0xBBGGRR: the game's */
@@ -42,11 +41,6 @@ static struct {
 static bubble_cell bubble_stage[BUBBLE_STAGE];
 static int bubble_staged;
 static int bubble_full;
-/* The cells of the frame's phase lists (host scratch, as the lists are: the classic layer's display-rate frames of a zooming bubble): a list's
- * item names its cells here (`native_list` 1), not in the frame's, which a phase list leaves as it found it. */
-#define BUBBLE_PHASE_CELLS 8192
-static bubble_cell bubble_phase[BUBBLE_PHASE_CELLS];
-static int bubble_phase_count;
 /* What the game made this frame and the frame before (not state: for the RPC). */
 static int bubble_boxes_now, bubble_cells_now, bubble_boxes, bubble_cells;
 /* Tuning (settings keys bubble_shadow_dx, bubble_shadow_dy, bubble_shadow_color, bubble_outline_color, bubble_outline_width). */
@@ -61,7 +55,6 @@ static void bubble_begin(void)
     if (pc_ui_bubbles_frame_begin)
         pc_ui_bubbles_frame_begin();
     bubble_now.count = 0;
-    bubble_phase_count = 0;
     bubble_boxes = bubble_boxes_now, bubble_cells = bubble_cells_now;
     bubble_boxes_now = bubble_cells_now = 0;
 }
@@ -110,30 +103,6 @@ int pc_bubble_commit(int* first, int* count)
     *first = bubble_now.count, *count = n;
     bubble_now.count += n;
     bubble_boxes_now++, bubble_cells_now += n;
-    return 1;
-}
-
-/* The frame's cells and the counts of boxes and cells made, as a phase list's building starts and the frame put back after it (pc_frame_scratch_*). */
-static void bubble_mark(int mark[3])
-{
-    mark[0] = bubble_now.count, mark[1] = bubble_boxes_now, mark[2] = bubble_cells_now;
-}
-static void bubble_restore(const int mark[3])
-{
-    /* (the cells a phase list made are gone from the table: it is saved state, hashed whole) */
-    if (bubble_now.count > mark[0])
-        memset(&bubble_now.cell[mark[0]], 0, (size_t)(bubble_now.count - mark[0]) * sizeof bubble_now.cell[0]);
-    bubble_now.count = mark[0], bubble_boxes_now = mark[1], bubble_cells_now = mark[2];
-}
-
-/* A phase list's bubble item takes its cells out of the frame's into the phase cells. 0: they are full. */
-static int bubble_phase_take(pc_item* it)
-{
-    if (bubble_phase_count + it->native_count > BUBBLE_PHASE_CELLS)
-        return 0;
-    memcpy(&bubble_phase[bubble_phase_count], &bubble_now.cell[it->native_first], (size_t)it->native_count * sizeof bubble_phase[0]);
-    it->native_first = bubble_phase_count, it->native_list = 1;
-    bubble_phase_count += it->native_count;
     return 1;
 }
 
@@ -233,10 +202,8 @@ static int bubble_shadow(const bubble_cell* c, pc_item* out)
 static int bubble_build(const pc_item* host, pc_item* out, int max)
 {
     int n = 0;
-    const bubble_cell* cells = host->native_list ? bubble_phase : bubble_now.cell;
-    int held = host->native_list ? bubble_phase_count : bubble_now.count;
-    for (int k = 0; k < host->native_count && host->native_first + k < held; k++) {
-        const bubble_cell* c = &cells[host->native_first + k];
+    for (int k = 0; k < host->native_count && host->native_first + k < bubble_now.count; k++) {
+        const bubble_cell* c = &bubble_now.cell[host->native_first + k];
         if (n + 5 > max)
             break;
         if (host->verts == BUBBLE_FACE)
@@ -259,7 +226,7 @@ static void bubble_inherit(pc_item* it, const pc_item* host)
 }
 
 /* Draws a box's part: its cells' items, the last made first as the walk draws items of one slot, each lowered at `at`. */
-static void draw_bubble(const pc_item* host, uint32_t* at, int* mode, unsigned* window, int index, int element, int phase)
+static void draw_bubble(const pc_item* host, uint32_t* at, int* mode, unsigned* window, int index)
 {
     if (!host->verts) /* (a dialogue box's terminal: the presenter draws its close) */
         return;
@@ -267,9 +234,7 @@ static void draw_bubble(const pc_item* host, uint32_t* at, int* mode, unsigned* 
     int n = bubble_build(host, list, BUBBLE_MAX_ITEMS);
     for (int k = n - 1; k >= 0; k--) {
         bubble_inherit(&list[k], host);
-        if (phase) /* (a phase list's: each drawn item carries its phase, which a draw gives back) */
-            pc_frame_drawing_phase = phase, pc_frame_drawing_phases = variants.phases;
-        draw_one(&list[k], at, mode, window, index, element);
+        draw_one(&list[k], at, mode, window, index);
     }
 }
 

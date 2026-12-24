@@ -130,7 +130,6 @@ typedef struct {
 typedef struct {
     pc_item item;
     photo_effect_draw_state draw;
-    int element, phase, phases;
     unsigned state_bytes, table_bytes;
 } photo_effect_submission;
 

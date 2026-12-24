@@ -1231,15 +1231,14 @@ static unsigned popup_digit_vsync;
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 
 #define MAX_POPUP_PIECES 8
-extern int pc_frame_packet_is_variant(const void* packet) __attribute__((weak)); /* draw_items.c */
 int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const uint32_t*), float xy[8])
 {
     static const uint32_t* members[MAX_POPUP_PIECES];
     static int member_count;
     static float anchor[2];
     int r[4], kind = popup_piece(tag, r);
-    if (kind == PIECE_NONE || (pc_frame_packet_is_variant && pc_frame_packet_is_variant(tag)))
-        return 0; /* (a phase list's popup is the presenter's: only the game frame's is the frame's popup) */
+    if (kind == PIECE_NONE)
+        return 0;
     if (kind == PIECE_DIGIT) {
         unsigned now = pc_vsync_count ? pc_vsync_count() : 0;
         if (now != popup_digit_vsync)
@@ -1595,7 +1594,7 @@ int pc_ui_text_layout_on(int scale) { return PC_UI_DRAW_SETTING(text, pc_ui_text
 
 /* The printers' characters (pc_text_glyph): by what each sprite draws (its place and its texels in the font: call_key), kept for a few vsyncs
  * (packets are built and drawn in the same frame). Not by the packet's address: a save state's packets lie elsewhere in the process that
- * loads it, and a packet copied elsewhere (a phase list's, draw_items.c) draws the same character. */
+ * loads it. */
 #define CALL_SLOTS 8192
 #define CALL_PROBES 32
 #define CALL_AGE 16 /* vsyncs */
@@ -1899,7 +1898,6 @@ typedef struct {
     float sx;          /* its horizontal scale as laid out (PS1 pixels per field pixel) */
     int image;
     int seg;           /* its segment in the line (set_pens; 0: placed in its own cell) */
-    unsigned phase;    /* its phase list (pc_ui_text_piece_info.phase) */
     unsigned run;      /* its segment's number in the layout call (the line's first glyph's place in the order, and seg; 0: none): pc_ui_text_quad.run */
     int column;        /* it starts a column of a list (mark_columns): a segment starts here */
     int told;          /* what its printer said of its string's alignment (PC_TEXT_ALIGN_*; 0: nothing) */
@@ -2137,8 +2135,6 @@ static int glyph_order(const void* a, const void* b)
     const run_glyph *p = &run[*(const int*)a], *q = &run[*(const int*)b];
     if (p->m.g.style != q->m.g.style)
         return p->m.g.style - q->m.g.style;
-    if (p->phase != q->phase)
-        return p->phase < q->phase ? -1 : 1;
     if (p->k != q->k)
         return p->k < q->k ? -1 : 1;
     if (p->top != q->top)
@@ -2450,7 +2446,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
         int found = -1;
         for (int k = last >= 0 ? last : glyphs - 1, n = 0; n < glyphs; n++, k = k ? k - 1 : glyphs - 1) {
             const run_glyph* r = &run[k];
-            if (r->phase == p->phase && r->x == p->x && r->top == top && r->k == p->k && r->m.g.box_u == g.box_u && r->m.g.box_v == g.box_v
+            if (r->x == p->x && r->top == top && r->k == p->k && r->m.g.box_u == g.box_u && r->m.g.box_v == g.box_v
                 && r->m.g.style == g.style && r->clut == p->clut && r->tpage == p->tpage
                 && !memcmp(r->clip, p->clip, sizeof r->clip)) {
                 found = k;
@@ -2463,7 +2459,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             run_glyph* r = &run[glyphs];
             memset(r, 0, sizeof *r);
             r->ok = metrics(view, p->tpage, p->clut, g.box_u, g.box_v, 12, &r->m);
-            r->x = p->x, r->top = top, r->k = p->k, r->tpage = p->tpage, r->clut = p->clut, r->phase = p->phase;
+            r->x = p->x, r->top = top, r->k = p->k, r->tpage = p->tpage, r->clut = p->clut;
             r->string = p->string, r->advance = p->advance, r->told = p->align;
             r->m.g = g; /* (identity even when the metrics failed) */
             memcpy(r->clip, p->clip, sizeof r->clip);
@@ -2489,7 +2485,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
     for (int a = 0; a < glyphs;) {
         int b = a + 1;
         const run_glyph* first = &run[order[a]];
-        while (b < glyphs && run[order[b]].m.g.style == first->m.g.style && run[order[b]].phase == first->phase && run[order[b]].top == first->top
+        while (b < glyphs && run[order[b]].m.g.style == first->m.g.style && run[order[b]].top == first->top
             && run[order[b]].k == first->k && !memcmp(run[order[b]].clip, first->clip, sizeof first->clip))
             ++b;
         const pc_ui_text_style* st = &PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[first->m.g.style];

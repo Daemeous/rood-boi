@@ -356,7 +356,7 @@ static int shadow_anchor(const unsigned* tag, void* user)
 static struct {
     int offset; /* bytes from vs_scratch.depthOt */
     u_long head;
-} shadows[SHADOW_SLOTS] __attribute__((section(".data.rood_host"))); /* (host scratch: the phase lists use them too, and the game's state is not theirs) */
+} shadows[SHADOW_SLOTS] __attribute__((section(".data.rood_host"))); /* (host scratch: the game's state is not theirs) */
 static int shadow_count __attribute__((section(".data.rood_host"))), shadowing __attribute__((section(".data.rood_host")));
 /* A claim's draws as draw items (the game's own were: classic_finish): placed in the ordering table by markers
  * (a frame that has one) or not (items alone); `depth` the slot the command draws at, in words from vs_scratch.depthOt. */
@@ -492,27 +492,8 @@ static void parity(int kind, int element_anchor)
 }
 
 static int shown_first HUD_HOST, shown_end HUD_HOST; /* the items classic_finish's element ended up drawn as (the claim's, or the game's own) */
-static pc_hud_classic_cmd* native_cmd HUD_HOST; /* classic_finish's one command made here (the claim's own draw of this element, as the claim would give it), no Lua: no phases */
+static pc_hud_classic_cmd* native_cmd HUD_HOST; /* classic_finish's one command made here (the claim's own draw of this element, as the claim would give it), no Lua */
 
-/* The commands whose items are text the game's printers set and ui_text takes over (reports by the printers: the font's text, drawn from the tick's
- * reports): a phase list leaves them out, and the tick's items of them are drawn in every image (they hold the tick's value: pc_hud_classic_phased's
- * contract). tick_text: the item ranges of the last tick's classic draw's (a draw with shadowed 0). */
-static int text_command(int type)
-{
-    return type == PC_HUD_CMD_VALUE || type == PC_HUD_CMD_DIGIT || type == PC_HUD_CMD_TEXT || type == PC_HUD_CMD_TEXT_RAW
-        || type == PC_HUD_CMD_FONT_TEXT || type == PC_HUD_CMD_MENU_INT;
-}
-#define TICK_TEXT 32
-static int tick_text[TICK_TEXT][2] __attribute__((section(".data.rood_host"))), tick_text_count __attribute__((section(".data.rood_host")));
-static int phase_list __attribute__((section(".data.rood_host"))); /* a phase list is being made: its text is left to the tick's */
-/* The phase lists (pc/docs/plans/2026-12-01-t2-display-rate.md, slice 1): an element whose claim has a time function (the claim's `at`) and that
- * changed since the game frame before is drawn by its own draw function again at each phase of the way between the two game frames (the claim's
- * draw is given the record at that moment), and each list's items are kept with the frame as host scratch (draw_items.h pc_frame_variants_begin):
- * built into a private arena of packets and an ordering table of their own (the shadowing the parity gate uses), taken out of the frame's list,
- * and the list rewound. Nothing is added to the game's frame, its packets, its markers or its memory; the tick's list is as it was. The
- * renderer draws, for each image, the one list its time is nearest. */
-extern int pc_present_phases(void) __attribute__((weak));
-extern int pc_dialogue_present_on(void) __attribute__((weak));
 extern void pc_dialogue_retarget(int, int, int, int) __attribute__((weak));
 extern int pc_frame_ui_add_ordered(const pc_ui_record*, int, int) __attribute__((weak));
 
@@ -1458,78 +1439,6 @@ static int publish_hud_moved(int kind, const void* key, int first, int end, floa
     return hud_publish(&ui, key, first, end, ramp);
 }
 
-static int phase_kind_on(int kind)
-{
-    if ((kind == PC_HUD_TEXT_BAND || kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_BOX_TEXT) && pc_dialogue_present_on && pc_dialogue_present_on())
-        return 0;
-    return kind != PC_HUD_DAMAGE;
-}
-static void classic_phases(int kind, int anchor, int box_id)
-{
-    /* (a phase list's markers, 4 words each: the frame holds at most PC_FRAME_ITEMS; a map of every room made 1228 of them, more than a 4096-word arena held, and the rest
-     * overwrote the statics after it) */
-    static u_long arena[4 * PC_FRAME_ITEMS] __attribute__((section(".data.rood_host")));
-    int phases = pc_present_phases ? pc_present_phases() : 0, k, t, element;
-    unsigned long long cost;
-    short prev[3], now[3];
-    if (phases < 2 || !pc_hud_classic_phased || !pc_hud_classic_phased() || shown_end <= shown_first)
-        return;
-    if (!phase_kind_on(kind)) /* (the kind's own switch) */
-        return;
-    cost = pc_frame_variants_cost_begin();
-    element = pc_frame_variants_begin(shown_first, shown_end, phases);
-    if (!element)
-        return;
-    for (t = 0; t < tick_text_count; ++t) /* (the tick's text holds: drawn in every image) */
-        pc_frame_variants_hold(tick_text[t][0], tick_text[t][1]);
-    if (pc_hud_classic_phase_world(prev, now)) /* (over an actor: followed through the 3D in-between) */
-        pc_frame_variants_world(element, prev, now);
-    for (k = 1; k < phases; ++k) {
-        const pc_hud_classic_cmd* cmds;
-        int count = pc_hud_classic_phase(k, phases, &cmds), items, placed = emit_placed, a, kept;
-        u_long* cursor = packet_cursor();
-        if (count < 0) { /* (a phase without a list would show nothing there: the element keeps its tick's list alone) */
-            pc_frame_variants_cancel(element);
-            break;
-        }
-        pc_frame_scratch_begin_keep(kind == PC_HUD_MAP_ROOMS || kind == PC_HUD_MINIMAP ? PC_FRAME_SCRATCH_MAP : 0); /* (the map's rooms are thousands of items a list, the others a few hundred at most) */
-        items = pc_frame_count();
-        packet_cursor_set(arena);
-        emit_placed = 0;
-        shadow_count = 0;
-        shadowing = 1;
-        box_shadow_id = -1;
-        for (a = 0; a < 8; ++a) /* (a menu row's emit links into menu_shadow: the table that orders its pieces) */
-            menu_shadow[a] = 0;
-        menu_shadowed = 0;
-        phase_list = 1;
-        classic_packets(cmds, count, anchor, kind, 1);
-        if (packet_cursor() > arena + sizeof arena / sizeof arena[0]) /* (past the arena it has written over the statics after it: nothing recovers) */
-            __builtin_trap();
-        phase_list = 0;
-        shadowing = 0;
-        a = pc_hud_classic_anchor && pc_hud_classic_anchor() >= 0 ? pc_hud_classic_anchor() : anchor;
-        if (a != PC_HUD_ANCHOR_GAME) /* (placed by data, exactly: as the tick's list is) */
-            pc_frame_view_layer(items, classic_layer(a));
-        if (!(menu_shadowed ? pc_frame_variant_take_placed(element, k, items, shown_first, shown_end, menu_shadow, 8)
-                            : pc_frame_variant_take(element, k, items, shown_first, shown_end))) { /* (the lists are full: this element has none) */
-            pc_frame_scratch_end();
-            packet_cursor_set(cursor);
-            emit_placed = placed;
-            pc_frame_variants_cancel(element);
-            break;
-        }
-        kept = pc_frame_scratch_end();
-        packet_cursor_set(cursor);
-        emit_placed = placed;
-        if (!kept) { /* (a list that overwrote more of the frame than is kept: given up) */
-            pc_frame_variants_cancel(element);
-            break;
-        }
-    }
-    pc_frame_variants_cost_end(cost);
-}
-
 extern int pc_hud_classic_native_present(int kind) __attribute__((weak));
 static int publish_native_ui(const pc_hud_fields* f, int first, int end);
 
@@ -1595,12 +1504,14 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
         if ((kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_TEXT_BAND || kind == PC_HUD_BOX_TEXT)
             && pc_dialogue_retarget)
             pc_dialogue_retarget(items_first, items_end, shown_first, shown_end);
-        const int published = kind != PC_HUD_DAMAGE && pc_hud_classic_native_present && pc_hud_classic_native_present(kind)
-            && (kind == PC_HUD_MENU_ROW ? publish_menu_row(f, cmds, shown_first, shown_end)
-                : kind == PC_HUD_MENU_CURSOR || kind == PC_HUD_MENU_COMMAND ? publish_menu_hand(f, cmds, count, kind == PC_HUD_MENU_COMMAND)
-                                           : publish_native_ui(f, shown_first, shown_end));
-        if (!published && !native_cmd)
-            classic_phases(kind, f->anchor, f->box_id);
+        if (kind != PC_HUD_DAMAGE && pc_hud_classic_native_present && pc_hud_classic_native_present(kind)) {
+            if (kind == PC_HUD_MENU_ROW)
+                publish_menu_row(f, cmds, shown_first, shown_end);
+            else if (kind == PC_HUD_MENU_CURSOR || kind == PC_HUD_MENU_COMMAND)
+                publish_menu_hand(f, cmds, count, kind == PC_HUD_MENU_COMMAND);
+            else
+                publish_native_ui(f, shown_first, shown_end);
+        }
     } else {
         shown_first = items_first, shown_end = items_end;
         if (amount == 0 && (kind == PC_HUD_GAUGES || kind == PC_HUD_ACTOR_WORD))
@@ -2241,8 +2152,8 @@ void pc_hud_minimap(void* record, void* first, void* end)
         pc_ui_shapes_publish(PC_CLASSIC_SITE_MINIMAP, shown_first, shown_end, PC_HUD_ANCHOR_RIGHT + 1, jumped, minimap_limits[3]);
 }
 
-/* The field's area map by the game's own draw (scene_submit.zig) from a yaw and a slide, into the items being made: a phase list's into the menu shadow's table
- * (the shapes' slot 5 and the markers' slot 4 are its words), as a menu row's are. */
+/* The field's area map by the game's own draw (scene_submit.zig) from a yaw and a slide, into the items being made (a shadowed copy's into the menu
+ * shadow's table: the shapes' slot 5 and the markers' slot 4 are its words, as a menu row's are). */
 void pc_field_minimap_draw(int yaw, int slide);
 static void minimap_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
@@ -2649,7 +2560,7 @@ void pc_hud_figure(void* record, int stance, void* first, void* end)
 
 /* ---- the label over an actor: where in the world the label loop placed it ----
  * A damage number or MISS is placed over an actor by the label loop (vs_battle_updateAndDrawFloatingLabels.zig: the actor's point projected, clamped to the screen); its
- * element's phase lists (classic_phases) follow the actor through the 3D in-between from that point (present_path.h). The loop reports the point
+ * record follows the actor through the 3D in-between from that point (gpu_hw.c present_shift). The loop reports the point
  * for the label whose draw follows (host copy, nothing is written to the game); the label's record keeps it with its other fields. */
 static int world_on HUD_HOST;
 static short world_at[3] HUD_HOST, label_spread[3] HUD_HOST;
@@ -3284,7 +3195,7 @@ void vs_battle_drawRightTargetLabelLink(int x0, int x1, int count); /* 58578.c *
 void vs_battle_drawLeftTargetLabelLink(int x0, int x1, int count);
 static void leader_packets(u_long* ot, const pc_hud_classic_cmd* c)
 {
-    if (!phase_list && leader_drawn.count < 2) {
+    if (leader_drawn.count < 2) {
         if (leader_drawn.count && (leader_drawn.x != c->x || leader_drawn.y != c->y || leader_drawn.row_x != c->c || leader_drawn.row_y != c->d))
             leader_drawn.count = 3; /* (sweeps between other ends: not one leader) */
         else
@@ -3376,7 +3287,7 @@ void pc_classic_text_char(int glyph, int x, int y)
     g = text_glyphs[text_glyph_count++];
     g[0] = glyph, g[1] = vs_battle_fontBank, g[2] = vs_render_fontPaletteStyle, g[3] = x, g[4] = y, g[5] = _fontBrightness, g[6] = &pc_text_line_align_now ? pc_text_line_align_now() : 0;
 }
-int pc_classic_text_muted(void) { return shadowing && !phase_list; } /* (the parity gate's copies: not ui_text's; a phase list's text is, so it is set as a string like the tick's) */
+int pc_classic_text_muted(void) { return shadowing; } /* (the parity gate's copies: not ui_text's) */
 int pc_hud_box_text_glyphs(const int** out)
 {
     *out = &text_glyphs[0][0];
@@ -3505,13 +3416,7 @@ static void emit_command_inner(const pc_hud_classic_cmd* c, u_long* ot, int kind
     }
     if (primitive_command(c->type)) { /* only primitives: items made directly, the last made drawn first as a table's packets are */
         u_long* mark = packet_cursor();
-        int first = -1, count = primitive_items(c, 0, &first), i;
-        if ((c->type == PC_HUD_CMD_QUAD || c->type == PC_HUD_CMD_SPRITE) && (c->sub[0] != 0 || c->sub[1] != 0 || c->sub[2] != 0)) /* (a phase list's quad or sprite, placed finer than the pixel) */
-            for (i = 0; i < count; ++i) {
-                pc_item* it = pc_frame_item(first + i);
-                if (it)
-                    it->has_sub = 1, memcpy(it->sub, c->sub, sizeof it->sub);
-            }
+        int first = -1, count = primitive_items(c, 0, &first);
         pc_classic_items_note(count > 0, c->type);
         if (count > 0)
             packet_cursor_set(emit_placed ? (u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)mark) : mark);
@@ -3681,14 +3586,10 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
     restyle = !shadowed;
     if (!shadowed && pc_hud_classic_anchor && pc_hud_classic_anchor() >= 0)
         anchor = pc_hud_classic_anchor();
-    if (!shadowed)
-        tick_text_count = 0;
     for (i = n - 1; i >= 0; --i) {
         const pc_hud_classic_cmd* c = &cmds[i];
-        int before, edge;
+        int edge;
         if (c->alpha <= 0.01f && c->type != PC_HUD_CMD_WINDOW && c->type != PC_HUD_CMD_BAR && c->type != PC_HUD_CMD_CURSOR)
-            continue;
-        if (phase_list && text_command(c->type))
             continue;
         /* A piece of the draw that holds a screen edge of its own (d.edge: menu_edges): a run of such commands is a range of its own
          * inside the draw's (the innermost range places a packet). */
@@ -3700,10 +3601,7 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
             run_marker = pc_frame_marker_count();
         }
         emit_depth = slot_offset(kind, c->layer) / 4;
-        before = pc_frame_count();
         emit_command(c, slot_for(kind, c->layer), kind, shadowed);
-        if (!shadowed && text_command(c->type) && tick_text_count < TICK_TEXT && pc_frame_count() > before)
-            tick_text[tick_text_count][0] = before, tick_text[tick_text_count++][1] = pc_frame_count();
     }
     if (run_edge >= 0)
         classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_marker, run_edge, shadowed);

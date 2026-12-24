@@ -5581,8 +5581,8 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, out);
     } else if (!strcmp(method, "text_glyphs")) {
         /* {start: true} clears the log and records, {start: false} stops it; {offset, limit} pages the records (gpu_hw.c glyph_record):
-         * [layout call, game vsync, layout (tag >> 29: 1 glyph, 2 cell, 4 line), phase list (phase | phases << 8), piece, glyph image,
-         * x, y] of each laid-out glyph's quad drawn into the target, x and y in target pixels as the batch holds them. */
+         * [layout call, game vsync, layout (tag >> 29: 1 glyph, 2 cell, 4 line), piece, glyph image, x, y, path, id] of each laid-out
+         * glyph's quad drawn into the target, x and y in target pixels as the batch holds them. */
         extern int pc_hw_text_glyphs(int) __attribute__((weak));
         extern int pc_hw_text_glyph_at(int, double*) __attribute__((weak));
         if (!pc_hw_text_glyphs) {
@@ -5601,9 +5601,9 @@ static void handle_method(int peer, const char* request)
             return;
         }
         int used = snprintf(out, 256 * 1024, "{\"offset\":%lld,\"glyphs\":[", offset), got = 0;
-        double v[10];
+        double v[9];
         while (got < limit && used < 256 * 1024 - 200 && pc_hw_text_glyph_at((int)(offset + got), v)) {
-            used += snprintf(out + used, 256 * 1024 - used, "%s[%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.4f,%.4f,%.0f,%.0f]", got ? "," : "", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]);
+            used += snprintf(out + used, 256 * 1024 - used, "%s[%.0f,%.0f,%.0f,%.0f,%.0f,%.4f,%.4f,%.0f,%.0f]", got ? "," : "", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]);
             got++;
         }
         snprintf(out + used, 256 * 1024 - used, "],\"next_offset\":%lld,\"done\":%d}", offset + got, !pc_hw_text_glyph_at((int)(offset + got), v));

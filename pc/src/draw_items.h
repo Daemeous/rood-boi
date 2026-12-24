@@ -21,7 +21,6 @@
 #define ROOD_DRAW_ITEMS_H
 /* (plain C types: the game's own headers, which do not have stdint.h, include it) */
 
-#include "present_path.h"
 #include "view.h"
 #include "classic/classic_parity.h" /* the kinds pc_photo_layer_of sorts */
 #ifdef __cplusplus
@@ -135,7 +134,7 @@ typedef struct {
     float fade_y[2];          /* PC_ITEM_FADE: the two screen lines (draw coordinates, fractions of a pixel too) the opacity is given at */
     unsigned char fade_a[2];  /* PC_ITEM_FADE: the opacity (0..255) at each; past them the nearer one's */
     int anchor_span;          /* the items in the range that set `anchor` (the innermost range wins) */
-    float sub[3];             /* a phase list's item (has_sub): where it lies past the whole pixels of its corners, in game pixels: x, the top's y, the bottom's y */
+    float sub[3];             /* has_sub: where it lies past the whole pixels of its corners, in game pixels: x, the top's y, the bottom's y */
     unsigned char has_sub;
     unsigned char photo_layer; /* visibility of this item in a held presentation */
     float wire[4];            /* PC_ITEM_WIRE */
@@ -381,27 +380,8 @@ int pc_frame_order(int first, int count, int unplaced, int* out, int max);
  * primitive; a polygon that carries its page has no mode packet). The payload words of packet k go to words[k] (at most 16),
  * how many in lengths[k]; returns the number of packets. */
 int pc_frame_lower(int index, unsigned words[3][16], int lengths[3]);
-/* Phase lists (draw_items.c): the tick's items [first, end) of an element the classic draw animates are phase `phases` of its lists (the call
- * returns the element's number, 0: none); the items [first, count) just built (host-side, for the phase: a list the draw function evaluated at
- * phase / phases of the way from the previous game frame) are kept by pc_frame_variant_take, and drawn tagged with their phase where the tick's
- * items of their depth are. The frame is put back as it was after a list is built in it (scratch_begin / end: end returns 0 when the list was too
- * large to keep it whole). An element over an actor follows it (pc_frame_variants_world: present_path.h); text that holds is the tick's in every
- * image (pc_frame_variants_hold); an element that cannot have all its phases is cancelled. */
-int pc_frame_variants_begin(int first, int end, int phases);
-int pc_frame_variant_take(int element, int phase, int first, int tick_first, int tick_end);
-int pc_frame_variant_take_placed(int element, int phase, int first, int tick_first, int tick_end, const void* table, int entries);
-void pc_frame_variants_cancel(int element);
-void pc_frame_variants_hold(int first, int end);
-void pc_frame_variants_world(int element, const short prev[3], const short now[3]);
-unsigned long long pc_frame_variants_cost_begin(void); /* the cost section of the lists' build (ROOD_PERF) */
-void pc_frame_variants_cost_end(unsigned long long start);
-void pc_frame_scratch_begin(void);
-/* Items one frame can hold, and its markers (a marker is a 4-word packet in the game's allocation: a phase list built in a private arena needs room for all of them). */
+/* Items one frame can hold, and its markers. */
 #define PC_FRAME_ITEMS 8192
-/* The most items (and markers) a phase list may make past the frame's end when its element asks for room (the map's rooms). */
-#define PC_FRAME_SCRATCH_MAP 3072
-void pc_frame_scratch_begin_keep(int keep);
-int pc_frame_scratch_end(void);
 /* Item `index`, to read or change before the frame is drawn; NULL out of range. */
 pc_item* pc_frame_item(int index);
 /* The items from `first` on drawn at once, as one packet through DrawPrim, then dropped (a screen that drew with DrawPrim). */

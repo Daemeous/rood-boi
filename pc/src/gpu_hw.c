@@ -802,10 +802,10 @@ static uint32_t triangle_tag;
 #define RUN_TIE 0.05f /* pixels: a glyph a half pixel (or just under) from its string's reference rounds up whichever frame it is drawn in (the layouts of two images differ by a few thousandths) */
 static uint32_t text_emit_calls; /* layout calls laid out so far (a run's number is the call's own) */
 static uint32_t triangle_run; /* the laid-out string (ui_text.h pc_ui_text_quad.run, mixed with the layout call's number) the triangles being made belong to; 0: none */
-/* RPC text_glyphs (tests): where each glyph of a laid-out string drawn into the target ends up, per layout call and phase list, as the batch holds it
+/* RPC text_glyphs (tests): where each glyph of a laid-out string drawn into the target ends up, per layout call, as the batch holds it
  * (target pixels, after every snap; the text held for the window: its window pixels at each presented image). A string's glyphs keep their distances from one another while it moves. */
 typedef struct {
-    uint32_t call, vsync, tag, phase, path, id; /* path 0: drawn into the target; 1: held for the window (x, y in window pixels from the view's top-left, call the presented image's number) */
+    uint32_t call, vsync, tag, path, id; /* path 0: drawn into the target; 1: held for the window (x, y in window pixels from the view's top-left, call the presented image's number) */
     int32_t piece, image;
     float x, y;
 } glyph_record;
@@ -823,13 +823,13 @@ int pc_hw_text_glyphs(int start)
     glyph_log_on = start != 0 && glyph_log != NULL;
     return (int)__atomic_load_n(&glyph_log_count, __ATOMIC_ACQUIRE);
 }
-/* Record i: call, vsync, layout, phase, piece, image, x, y, path, id (false past the end). */
-int pc_hw_text_glyph_at(int i, double out[10])
+/* Record i: call, vsync, layout, piece, image, x, y, path, id (false past the end). */
+int pc_hw_text_glyph_at(int i, double out[9])
 {
     if (!glyph_log || i < 0 || i >= (int)__atomic_load_n(&glyph_log_count, __ATOMIC_ACQUIRE))
         return 0;
     const glyph_record* r = &glyph_log[i];
-    out[0] = r->call, out[1] = r->vsync, out[2] = r->tag >> 29, out[3] = r->phase, out[4] = r->piece, out[5] = r->image, out[6] = r->x, out[7] = r->y, out[8] = r->path, out[9] = r->id;
+    out[0] = r->call, out[1] = r->vsync, out[2] = r->tag >> 29, out[3] = r->piece, out[4] = r->image, out[5] = r->x, out[6] = r->y, out[7] = r->path, out[8] = r->id;
     return 1;
 }
 /* Sub-pixel vertex positions (PGXP-style); off restores PS1 vertex snapping. */
@@ -841,9 +841,6 @@ void pc_hw_set_precise(const float* xy)
 }
 static hw_vertex batch[MAX_VERTICES];
 static int batch_count, batch_blend = -2;
-/* Phase lists (draw_items.h): per triangle of the batch, its list's phase | phases << 8 (0 none); the triangles of a list that is not the tick's are
- * recorded with the frame (the replay draws the one its image is at) and left out of what the target is drawn with. */
-static uint16_t batch_tag[MAX_VERTICES / 3];
 /* The photo layer (draw_items.h PC_ITEM_PHOTO_*) of each triangle of the batch: the open photo marker's
  * (gpu_hw_photo.inc pc_hw_photo_effect_now), kept by text held for the window so a held photo can hide it. */
 static unsigned char batch_photo_layer[MAX_VERTICES / 3];
@@ -855,8 +852,6 @@ typedef struct {
     int32_t piece, image; /* piece -1: not a laid-out glyph */
 } glyph_id;
 static glyph_id batch_glyph[MAX_VERTICES / 3]; /* per triangle of the batch: which laid-out glyph (RPC text_glyphs) */
-static int batch_variants;
-#define TAG_VARIANT(tag) ((tag) && ((tag) & 255) != ((tag) >> 8))
 static int batch_clip[4] = { -1, -1, -1, -1 };
 static int batch_frame = -1; /* the drawing area's frame (primitive_frame): the batch's, as its clip */
 /* Native VRAM the sampled copy (native_texture) lacks, in bands of 16 rows
@@ -2050,7 +2045,7 @@ static void flush(void)
             overlay_bake_under(batch, batch_count, batch_clip);
             issue_batch();
         }
-        batch_count = batch_variants = 0;
+        batch_count = 0;
     }
     if (has_pending_translucent) {
         has_pending_translucent = 0;
@@ -2086,7 +2081,6 @@ typedef struct {
     int clip[4];      /* its drawing area */
     int blend;        /* BLEND_TEXT + mode */
     int box[4];       /* x0, y0, x1, y1 (exclusive): where it can draw, VRAM pixels, a pixel around */
-    uint16_t tag;     /* a phase list's item: batch_tag */
     unsigned char photo_layer; /* batch_photo_layer: hidden with its layer in a held photo */
     uint32_t run;     /* batch_run */
     glyph_id glyph;   /* batch_glyph */
@@ -2128,7 +2122,6 @@ static void swap_ui_overlay(void)
 static long overlay_baked, overlay_presented; /* triangles (RPC ui_text: tests) */
 typedef struct {
     uint64_t order;
-    uint16_t phase_tag;
 } baked_glyph;
 static int record_vertices(const hw_vertex* v, int count, int blend, const int* clip, int frame, const baked_glyph* glyphs);
 static void issue_vertices(const hw_vertex* vertices, int count, int blend, const int* clip, int frame,
@@ -2160,7 +2153,7 @@ static int overlay_cells_hit(int x0, int y0, int x1, int y1)
  * frame being recorded, retaining each glyph's submission key. */
 static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
 {
-    static hw_vertex v[MAX_VERTICES], live[MAX_VERTICES];
+    static hw_vertex v[MAX_VERTICES];
     static baked_glyph glyphs[MAX_VERTICES / 3];
     int n = 0, blend = 0, clip[4] = { 0, 0, 0, 0 }, frame = -1;
     for (int i = 0; i <= overlay_count; i++) {
@@ -2182,14 +2175,8 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
             pc_ui_upscale_prepare();
             if (record)
                 issue_vertices(v, n, blend, clip, frame, glyphs);
-            else {
-                int m = 0;
-                for (int k = 0; k < n / 3; k++)
-                    if (!TAG_VARIANT(glyphs[k].phase_tag))
-                        memcpy(live + 3 * m++, v + 3 * k, 3 * sizeof *v);
-                if (m)
-                    draw_batch(fbo, live, 3 * m, blend, clip);
-            }
+            else
+                draw_batch(fbo, v, n, blend, clip);
             n = 0;
         }
         if (!o)
@@ -2197,7 +2184,7 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         blend = o->blend, frame = o->frame;
         memcpy(clip, oc, sizeof clip);
         memcpy(v + n, o->v, sizeof o->v);
-        glyphs[n / 3] = (baked_glyph){ .order = o->order, .phase_tag = o->tag };
+        glyphs[n / 3] = (baked_glyph){ .order = o->order };
         n += 3;
     }
 }
@@ -2361,7 +2348,6 @@ static void overlay_hold(void)
         for (int k = 0; k < 3; k++)
             o->v[k].window &= ~WINDOW_RESOURCE; /* (drawn later, once the resources may have moved on: the VRAM image it samples then, as before) */
         memcpy(o->clip, batch_clip, sizeof o->clip);
-        o->tag = batch_tag[t];
         o->photo_layer = batch_photo_layer[t];
         o->order = batch_order[t];
         o->run = batch_run[t];
@@ -3396,7 +3382,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         memcpy(pos, exact_xy, sizeof pos);
     if (has_text_xy)
         memcpy(pos, text_xy, sizeof pos);
-    if (cur_attr.has_sub) { /* a phase list's item, finer than the whole pixels of its corners: the top's corners by the top's offset, the bottom's by the bottom's */
+    if (cur_attr.has_sub) { /* an item finer than the whole pixels of its corners: the top's corners by the top's offset, the bottom's by the bottom's */
         float mid = (fminf(pos[1], fminf(pos[3], pos[5])) + fmaxf(pos[1], fmaxf(pos[3], pos[5]))) * 0.5f;
         for (int i = 0; i < 3; i++) {
             pos[i * 2] += cur_attr.sub[0];
@@ -3476,8 +3462,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     if (!ui_pass_fbo)
         record_triangle(has_world ? world : NULL, code, tpage, clut, uv,
             screen_effect ? screen_delta : NULL, anchored || compress ? hw_k : extend ? extend_scale : 1.0f);
-    /* (A phase list that is not the tick's is not drawn into the target, and so has no edges a joined line reaches: only what is drawn.) */
-    if (primitive_2d && !has_exact && !has_text_xy && !(depth[0] | depth[1] | depth[2]) && !(cur_attr.phases && cur_attr.phase != cur_attr.phases))
+    if (primitive_2d && !has_exact && !has_text_xy && !(depth[0] | depth[1] | depth[2]))
         for (int i = 0; i < 3; i++)
             edge_note(xy[i * 2], xy[i * 2 + 1], xy[(i + 1) % 3 * 2], xy[(i + 1) % 3 * 2 + 1]);
     uv = texcoord;
@@ -3520,21 +3505,19 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             v->uv_max[k] = (uint8_t)(bounds[k + 2] - 1 > bounds[k] ? (bounds[k + 2] - 1 > 255 ? 255 : bounds[k + 2] - 1) : bounds[k]);
         v->ui[0] = ui_offset[0], v->ui[1] = ui_offset[1];
     }
-    batch_tag[(batch_count - 3) / 3] = cur_attr.phases ? (uint16_t)(cur_attr.phase | cur_attr.phases << 8) : 0;
     batch_photo_layer[(batch_count - 3) / 3] = (unsigned char)photo_open_layer;
     batch_run[(batch_count - 3) / 3] = triangle_run;
     batch_order[(batch_count - 3) / 3] = primitive_order;
     batch_glyph[(batch_count - 3) / 3] = (glyph_id){ glyph_calls, glyph_piece, glyph_image };
     if ((!ui_pass_fbo || distance) && triangle_run && (triangle_tag & TEXT_TAG_LINE) && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)) /* (held for the window: its pixels are the grid) */
         text_run_snap(&batch[batch_count - 3]);
-    batch_variants += TAG_VARIANT(batch_tag[(batch_count - 3) / 3]);
     if ((!ui_pass_fbo || distance) && glyph_log_on && glyph_piece >= 0 && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)
         && (triangle_tag & (PC_UI_DRAW_SETTING(text, pc_ui_text) == PC_UI_TEXT_FONT ? (PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL) : TEXT_TAG_GLYPH))) {
         const hw_vertex* t = &batch[batch_count - 3];
         uint32_t n = __atomic_load_n(&glyph_log_count, __ATOMIC_RELAXED);
         if (n < GLYPH_LOG_MAX) {
             glyph_record* r = &glyph_log[n];
-            r->path = 0, r->id = glyph_calls, r->call = glyph_calls, r->vsync = pc_vsync_count(), r->tag = triangle_tag, r->phase = batch_tag[(batch_count - 3) / 3];
+            r->path = 0, r->id = glyph_calls, r->call = glyph_calls, r->vsync = pc_vsync_count(), r->tag = triangle_tag;
             r->piece = glyph_piece, r->image = glyph_image; /* (the glyph texels in the font page) */
             r->x = fminf(t[0].x, fminf(t[1].x, t[2].x)) * (float)pc_hw_scale_x, r->y = fminf(t[0].y, fminf(t[1].y, t[2].y)) * (float)pc_hw_scale;
             __atomic_store_n(&glyph_log_count, n + 1, __ATOMIC_RELEASE);
@@ -3550,7 +3533,6 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             memcpy(&batch[batch_count], &batch[batch_count - 3], 3 * sizeof *batch);
             for (int i = 0; i < 3; i++)
                 batch[batch_count + i].z = 65536.0f;
-            batch_tag[batch_count / 3] = 0;
             batch_photo_layer[batch_count / 3] = 0;
             batch_order[batch_count / 3] = primitive_order;
             batch_run[batch_count / 3] = 0;
@@ -3624,7 +3606,6 @@ typedef struct {
     int sprite; /* a sprite (else a scaled quad) */
     uint8_t has_sub;
     float sub[3]; /* its sprite's sub-pixel place (pc_hw_attr) */
-    uint8_t phase, phases; /* the phase list its glyph belongs to (draw_items.h pc_frame_variants_begin; 0: none): its quad is that list's too */
     int8_t frame; /* what it is filed under (primitive_frame), as its clip */
 } text_piece;
 static text_piece text_pieces[TEXT_PIECES];
@@ -3674,7 +3655,6 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
         primitive_extend = p->extend, primitive_narrowed = p->narrowed, primitive_anchor = p->anchor;
         primitive_opacity = p->opacity;
         cur_attr.has_sub = p->has_sub, memcpy(cur_attr.sub, p->sub, sizeof p->sub);
-        cur_attr.phase = p->phase, cur_attr.phases = p->phases; /* (a phase list's text is that list's: text_run_flush puts cur_attr back) */
         primitive_edge_fade = p->edge_fade;
         memcpy(edge_fade_y, p->edge_y, sizeof p->edge_y), memcpy(edge_fade_a, p->edge_a, sizeof p->edge_a);
         primitive_uv_shift[0] = p->uv_shift[0], primitive_uv_shift[1] = p->uv_shift[1];
@@ -3789,8 +3769,6 @@ static void text_piece_add(const pc_ui_text_piece_info* info, int sprite, unsign
         pc_ui_text_piece_call(&pc_gpu_command ? pc_gpu_command : NULL, &p->info);
     p->sprite = sprite;
     p->frame = (int8_t)primitive_frame;
-    p->phase = cur_attr.phases ? cur_attr.phase : 0, p->phases = cur_attr.phases;
-    p->info.phase = cur_attr.phases ? (unsigned)(cur_attr.phase | cur_attr.phases << 8) : 0;
     p->has_sub = cur_attr.has_sub, memcpy(p->sub, cur_attr.sub, sizeof p->sub);
     p->rgb = rgb, p->code = code, p->window = window, p->mask_set = mask_set, p->mask_check = mask_check;
     p->is_2d = primitive_2d, p->cover = primitive_cover, p->extend = primitive_extend;
@@ -5886,11 +5864,10 @@ int pc_hw_interpolate = 1;
 int pc_present_rate = 1;
 float pc_present_phase;
 #define MAX_RECORDED_VERTICES (3 * MAX_VERTICES)
-#define MAX_RECORDED_OPS (1 << 20) /* the most ops a frame keeps (recording.ops grows by doubling to here: the map's rooms are 500 batches a list, and a list for each phase of the game frame) */
+#define MAX_RECORDED_OPS (1 << 20) /* the most ops a frame keeps (recording.ops grows by doubling to here) */
 #define FIRST_RECORDED_OPS 1024
 #define MAX_RECORDED_WRITES 256 /* a frame's VRAM writes of 64 halfwords or more (finish_recording: a write onto what the frame drew makes it unusable) */
 #define MATCH_SLOTS 131072
-#define MAX_PRESENT_PATHS 200
 #define MAX_SCREEN_EFFECTS 8192
 #define MAX_SCREEN_LINES 1024
 typedef struct {
@@ -5903,8 +5880,6 @@ typedef struct {
     uint64_t order;
     uint32_t surface;  /* hash of code, tpage, clut and UVs */
     uint8_t has_world, keyed;
-    uint8_t present; /* an element's item drawn over an actor (draw_items.h pc_frame_variants_world): its anchor's place in the recording's table + 1, 0 none */
-    uint8_t phase, phases; /* a phase list's item (draw_items.h pc_frame_variants_begin): its list's phase of phases (the tick's own: phases), 0 none */
     uint16_t wire; /* a corner of a segment of the targeting sphere (draw_items.h): its entry in the recording's wire table + 1, 0 none */
     uint16_t screen_effect, screen_line;
     float screen_line_xscale;
@@ -6011,12 +5986,10 @@ typedef struct {
     size_t photo_placement_count, photo_placement_capacity, photo_placement_open;
     int photo_placement_incomplete;
     int vertex_count, triangle_count, op_count, overflow, writes, bind_count;
-    int presents; /* the presenter paths of the frame (recorded_triangle.present) */
     int wire_count, segment_count;
     recorded_wire wire[MAX_RECORDED_WIRE];
     pc_hw_sphere_seg segments[MAX_RECORDED_SEGMENTS]; /* the sphere's segments of the frame (each once), recorded_wire.segment */
     uint16_t segment_of[1024]; /* by tag: its entry + 1 */
-    pc_present_path present_path[MAX_PRESENT_PATHS];
     float screen_delta[MAX_SCREEN_EFFECTS][6];
     int screen_effect_count, screen_line_count;
     recorded_screen_line screen_lines[MAX_SCREEN_LINES];
@@ -6623,7 +6596,6 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
         h = (h ^ parts[i]) * 16777619u;
     t->surface = h;
     t->keyed = current_packet != 0;
-    t->present = 0;
     t->wire = 0;
     if (wire_now.on && rec->wire_count < MAX_RECORDED_WIRE) {
         int k = rec->segment_of[sphere_seg.tag & 1023];
@@ -6637,17 +6609,6 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
             memcpy(w->end, wire_now.end, sizeof w->end), memcpy(w->p, wire_now.p, sizeof w->p), memcpy(w->off, wire_now.off, sizeof w->off);
             t->wire = (uint16_t)rec->wire_count;
         }
-    }
-    t->phase = cur_attr.phases ? cur_attr.phase : 0, t->phases = cur_attr.phases;
-    if (cur_attr.has_present) { /* (the paths of a frame are few: the last one is the same as the next more often than not) */
-        int k = rec->presents - 1;
-        if (k < 0 || memcmp(&rec->present_path[k], &cur_attr.present, sizeof cur_attr.present)) {
-            if (rec->presents < MAX_PRESENT_PATHS)
-                rec->present_path[k = rec->presents++] = cur_attr.present;
-            else
-                k = -1;
-        }
-        t->present = (uint8_t)(k + 1);
     }
 }
 /* Held-back text leaves the frame's triangle records (the current batch's,
@@ -6679,8 +6640,6 @@ static int record_vertices(const hw_vertex* batch, int batch_count, int batch_bl
             memset(t, 0, sizeof *t);
             t->order = glyphs[i].order;
             t->surface = 0x7e47u; /* (2D: never matched between frames) */
-            t->phase = glyphs[i].phase_tag & 255;
-            t->phases = glyphs[i].phase_tag >> 8;
         }
         rec->triangle_count += n;
     }
@@ -6752,19 +6711,7 @@ static void issue_vertices(const hw_vertex* vertices, int count, int blend, cons
         blend = op->blend;
         count = op->count;
     }
-    if (!glyphs && !batch_variants) {
-        draw_batch(target_fbo, vertices, count, blend, clip);
-        return;
-    }
-    static hw_vertex authored[MAX_VERTICES];
-    int n = 0;
-    for (int i = 0; i < count / 3; i++) {
-        uint16_t tag = glyphs ? glyphs[i].phase_tag : batch_tag[i];
-        if (!TAG_VARIANT(tag))
-            memcpy(authored + 3 * n++, vertices + 3 * i, 3 * sizeof *vertices);
-    }
-    if (n)
-        draw_batch(target_fbo, authored, 3 * n, blend, clip);
+    draw_batch(target_fbo, vertices, count, blend, clip);
 }
 
 static void issue_batch(void)
@@ -7166,23 +7113,21 @@ static int op_reads_other_frame(const recording* b, int o)
         return 0;
     return (r[2] <= c[0] || r[0] >= c[0] + c[2] || r[3] <= c[1] || r[1] >= c[1] + c[3]) && !op_feedback(b, o);
 }
-/* An element drawn over an actor (present_path.h) at the image's place t between the previous game frame and this one (b's): how far from where its
- * list was built it moves, x and y in VRAM pixels: the actor's world position lerped by t and projected by the replay's camera, less the one projected by
- * b's. */
-static void present_shift(const pc_present_path* p, const recording* b, float t, float shift[2])
+/* A label over an actor at the image's place t between the previous game frame and this one (b's), the point it is over at each (world_prev,
+ * world_now): how far from where b placed it it moves, x and y in VRAM pixels: the point lerped by t and projected by the replay's camera, less
+ * world_now projected by b's. */
+static void present_shift(const short world_prev[3], const short world_now[3], const recording* b, float t, float shift[2])
 {
     shift[0] = shift[1] = 0;
-    if (p->has_world) {
-        float hx = b->h * (pc_view_k(b->narrowing)), replay_hx = replay_h * (pc_view_k(b->narrowing));
-        float w[3], was[3], now[3];
-        for (int k = 0; k < 3; k++)
-            w[k] = p->world_prev[k] + (p->world_now[k] - p->world_prev[k]) * t;
-        float here[3] = { (float)p->world_now[0], (float)p->world_now[1], (float)p->world_now[2] };
-        project(b->r, b->t, here, b->h, hx, b->ofx, b->ofy, was);
-        project(replay_r, replay_t, w, replay_h, replay_hx, replay_ofx, replay_ofy, now);
-        if (was[2] > 1 && now[2] > 1)
-            shift[0] = now[0] - was[0], shift[1] = now[1] - was[1];
-    }
+    float hx = b->h * (pc_view_k(b->narrowing)), replay_hx = replay_h * (pc_view_k(b->narrowing));
+    float w[3], was[3], now[3];
+    for (int k = 0; k < 3; k++)
+        w[k] = world_prev[k] + (world_now[k] - world_prev[k]) * t;
+    float here[3] = { (float)world_now[0], (float)world_now[1], (float)world_now[2] };
+    project(b->r, b->t, here, b->h, hx, b->ofx, b->ofy, was);
+    project(replay_r, replay_t, w, replay_h, replay_hx, replay_ofx, replay_ofy, now);
+    if (was[2] > 1 && now[2] > 1)
+        shift[0] = now[0] - was[0], shift[1] = now[1] - was[1];
 }
 /* The segment `s` (a shape's point and the one before it) of the frame `a` is the same sphere as `b`'s when it kept its kind and size and stayed near (a target
  * change or a new sphere jumps: it then follows the camera only). */
@@ -7259,18 +7204,11 @@ static void sphere_wire(const recording* a, const recording* b, const recorded_w
         }
     }
 }
-/* The phase list an image at fraction t of the way from the previous game frame shows: the nearest of phases (the tick's own is phases, at t = 1). */
-static int phase_pick(float t, int phases)
-{
-    int m = (int)floorf(t * (float)phases + 0.5f);
-    return m < 1 ? 1 : m > phases ? phases : m;
-}
-
-/* Keep the authored pose in the endpoint cell of the finest dialogue
- * phase grid. The continuous evaluator uses the same game-tick boundary. */
+/* An image in the last 32nd of the way to the game tick shows the authored pose (the tick's). The continuous evaluator uses the same
+ * game-tick boundary. */
 static int dialogue_tick_pose(float time)
 {
-    return phase_pick(time, 16) == 16;
+    return time >= 31.0f / 32.0f;
 }
 
 /* Apply the image operation at its recorded position in the draw stream. */
@@ -7462,12 +7400,8 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
             continue;
         }
         memcpy(scratch, b->vertices + op->first, (size_t)op->count * sizeof *scratch);
-        int listed = 0; /* triangles of the phase lists the image is not at: left out below */
-        static uint8_t not_shown[MAX_VERTICES / 3];
         for (int v = 0; v < op->count; v += 3) {
             const recorded_triangle* tri = &b->triangles[(op->first + v) / 3];
-            not_shown[v / 3] = tri->phases && tri->phase != phase_pick(t, tri->phases);
-            listed += not_shown[v / 3];
             if (tri->screen_line && t < 1.0f) {
                 int index = tri->screen_line - 1;
                 const recorded_screen_line* line = &b->screen_lines[index / 2];
@@ -7497,16 +7431,8 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
                 sphere_wire(a, b, &b->wire[tri->wire - 1], t, &scratch[v]);
                 continue;
             }
-            if (!tri->has_world) {
-                /* An element's triangle drawn over an actor (present_path.h): followed with the actor through the 3D in-between. */
-                if (tri->present) {
-                    float shift[2];
-                    present_shift(&b->present_path[tri->present - 1], b, t, shift);
-                    for (int k = 0; k < 3; k++)
-                        scratch[v + k].x += shift[0], scratch[v + k].y += shift[1];
-                }
+            if (!tri->has_world)
                 continue;
-            }
             const recorded_triangle* old = tri->keyed ? find_match(a, tri) : NULL;
             ++replay_tri[5];
             replay_tri[!tri->keyed ? 0 : !old ? 1 : find_match_candidates == 1 ? 2 : 3] += 1;
@@ -7602,12 +7528,6 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
         (void)with_records;
 #endif
         int count = op->count;
-        if (listed) { /* (the one list of an animated element the image is at: the others are not drawn) */
-            count = 0;
-            for (int v = 0; v < op->count; v += 3)
-                if (!not_shown[v / 3])
-                    memmove(scratch + count, scratch + v, 3 * sizeof *scratch), count += 3;
-        }
         if (count && composition && op->blend < 0 && replay_bake_under(scratch, count, clip, 0, 0, 0, 0) && op->bind_count > 0)
             tex_rebind(b->binds + op->bind_first, op->bind_count); /* (its own versions again) */
         if (count)
@@ -7863,13 +7783,13 @@ static const run_ref* run_refs_find(uint32_t run)
             return NULL;
     return NULL;
 }
-static void run_refs_make(const float rect[4], int view_w, uint32_t drop, float image_t)
+static void run_refs_make(const float rect[4], int view_w, uint32_t drop)
 {
     memset(run_ref_table, 0, sizeof run_ref_table);
     float sx = (float)view_w / rect[2];
     for (int i = 0; i < overlay_count; i++) {
         const overlay_triangle* o = &overlay[i];
-        if (!o->run || (o->v[0].window & drop) || (o->tag && (o->tag & 255) != phase_pick(image_t, o->tag >> 8)))
+        if (!o->run || (o->v[0].window & drop))
             continue;
         int s = (int)(o->run * 2654435761u >> 21), probe = 0;
         while (probe < 16 && run_ref_table[s].run && run_ref_table[s].run != o->run)
@@ -7899,8 +7819,7 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
     unsigned memo_key = ~0u;
     int memo_res = 0;
     float snap_delta[2] = { 0, 0 };
-    float image_t = presenting_replay ? present_blend : 1.0f; /* (the phase list the image shows: the replay's, else the tick's) */
-    run_refs_make(rect, view_w, drop, image_t);
+    run_refs_make(rect, view_w, drop);
     /* The held text is drawn after the grade pass, which fades the picture: the text the game drew before its fade quad takes the same
      * level (its colour scaled; the digits of the HUD stayed lit over a room exit's black). */
     float text_fade = fade_image_on ? fade_image : present_fade;
@@ -7908,7 +7827,7 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count ? &overlay[i] : NULL;
         if (o && (o->box[2] <= r[0] || o->box[0] >= r[0] + r[2] || o->box[3] <= r[1] || o->box[1] >= r[1] + r[3]
-                     || (o->v[0].window & drop) || (o->tag && (o->tag & 255) != phase_pick(image_t, o->tag >> 8))))
+                     || (o->v[0].window & drop)))
             continue;
         if (n && (!o || o->blend != blend || memcmp(o->clip, clip, sizeof clip) || n + 3 > MAX_VERTICES)) {
             /* The drawing area in window pixels from the view's top-left. */
@@ -7979,7 +7898,7 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
             if (count < GLYPH_LOG_MAX) {
                 glyph_record* g = &glyph_log[count];
                 float sx = (float)view_w / rect[2], sy = (float)view_h / rect[3];
-                g->path = 1, g->id = o->glyph.call, g->call = overlay_frames, g->vsync = pc_vsync_count(), g->tag = o->v[0].window, g->phase = o->tag;
+                g->path = 1, g->id = o->glyph.call, g->call = overlay_frames, g->vsync = pc_vsync_count(), g->tag = o->v[0].window;
                 g->piece = o->glyph.piece, g->image = o->glyph.image;
                 g->x = (fminf(v[n].x, fminf(v[n + 1].x, v[n + 2].x)) - rect[0]) * sx, g->y = (fminf(v[n].y, fminf(v[n + 1].y, v[n + 2].y)) - rect[1]) * sy;
                 __atomic_store_n(&glyph_log_count, count + 1, __ATOMIC_RELEASE);
@@ -8152,7 +8071,7 @@ static void close_frame(unsigned vsync)
         keep_frame(&recordings[previous], &recordings[newest]);
         recording_index = 3 - previous - newest;
         recording* next = recording_now();
-        next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->presents = next->wire_count = next->segment_count = 0;
+        next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->wire_count = next->segment_count = 0;
         next->screen_effect_count = next->screen_line_count = 0;
         memset(next->segment_of, 0, sizeof next->segment_of);
         next->photo_effect_bytes = next->photo_effect_open = 0;
@@ -9617,15 +9536,13 @@ typedef struct {
 } ui_glyph_order;
 
 static void order_ui_glyphs(ui_glyph_order* order, const recording* shown,
-    const overlay_triangle* scene, int count, float time)
+    const overlay_triangle* scene, int count)
 {
     order->scene = scene;
     for (int i = 0; i <= shown->ui_count; ++i)
         order->first[i] = -1;
     for (int i = count - 1; i >= 0; --i) {
         const overlay_triangle* glyph = &scene[i];
-        if (glyph->tag && (glyph->tag & 255) != phase_pick(time, glyph->tag >> 8))
-            continue;
         int lo = 0, hi = shown->ui_count;
         while (lo < hi) {
             const int mid = lo + (hi - lo) / 2;
@@ -9649,8 +9566,7 @@ static void append_ui_glyphs(const ui_glyph_order* order, int gap)
         if (overlay_count == overlay_cap && !overlay_reserve(overlay_count + 1))
             overlay_bake_all();
         const overlay_triangle* glyph = &order->scene[index];
-        overlay[overlay_count] = *glyph;
-        overlay[overlay_count++].tag = 0;
+        overlay[overlay_count++] = *glyph;
         overlay_cells_set(glyph->box);
         index = order->next[index];
     }
@@ -10265,12 +10181,8 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
                 used[j] = 1;
                 const int start = word ? before->word.age : before->damage.age;
                 age = start + (now - start) * time;
-                if (before->has_world && item->has_world) {
-                    pc_present_path path = { .has_world = 1 };
-                    memcpy(path.world_prev, before->world, sizeof path.world_prev);
-                    memcpy(path.world_now, item->world, sizeof path.world_now);
-                    present_shift(&path, shown, time, shift);
-                }
+                if (before->has_world && item->has_world)
+                    present_shift(before->world, item->world, shown, time, shift);
                 break;
             }
         }
@@ -10342,7 +10254,7 @@ static int start_ui_overlay(const recording* shown, float time, ui_glyph_order* 
         swap_ui_overlay();
         return 0;
     }
-    order_ui_glyphs(glyphs, shown, scene_text, scene_count, time);
+    order_ui_glyphs(glyphs, shown, scene_text, scene_count);
     return 1;
 }
 
@@ -10618,7 +10530,7 @@ static void forget_recordings(void)
     ui_overlay_selected = 0;
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
-        rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = rec->wire_count = rec->segment_count = 0;
+        rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->wire_count = rec->segment_count = 0;
         rec->screen_effect_count = rec->screen_line_count = 0;
         rec->photo_effect_bytes = rec->photo_effect_open = 0;
         rec->photo_effect_incomplete = 0;

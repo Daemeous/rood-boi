@@ -216,20 +216,7 @@ extern "C" int pc_present_ui_record_on(int kind)
 /* The classic menus' pointing hand glides between cells at the display's rate (pc/docs/plans/2026-12-01-t2-display-rate.md). The glide is
  * data: ui_glide_curve (the exponent of the ease-out: 1 linear) and ui_glide_max (the farthest a hand glides, in game pixels: a longer move jumps). */
 float pc_ui_glide_curve = 2.0f, pc_ui_glide_max = 48.0f;
-/* ui_phases (0 or 2 to 16, default 0: four for each image a vsync can show: 4 at 60 Hz, 8 at 90 Hz, 12 at 120 to 175 Hz, 16 from 180 Hz): the lists an animated classic element is drawn in per game frame (draw_items.h pc_frame_variants_begin): the
- * images of a game frame are at the nearest of k / ui_phases of the way from the previous frame to this one. The more, the finer a fill or a
- * slide moves between them (the draws cost one more Lua call each, per game frame, while the element changes). */
-int pc_ui_phases = 0; /* 0: from the images a game frame gets */
 extern "C" int pc_window_display_images(void) __attribute__((weak)); /* boot_window.c: images a vsync can show at the display's refresh */
-extern "C" int pc_present_phases(void)
-{
-    if (!(pc_hw_interpolate && &pc_hw_active && pc_hw_active))
-        return 0;
-    if (pc_ui_phases > 0)
-        return pc_ui_phases;
-    int rate = pc_window_display_images ? pc_window_display_images() : 1; /* a game frame is two vsyncs: four phases per image per vsync, the images falling between */
-    return rate * 4 < 2 ? 2 : rate * 4 > 16 ? 16 : rate * 4;
-}
 /* The modern menus (ui_menus 1) at the display's rate on Vulkan (issue #33, pc/docs/plans/2026-12-01-t2-display-rate.md "Why the modern UI
  * is at 60, not 144"). The overlay is built once per game field; the menus are drawn again, visual only (no input, no requests, no plugin
  * frame), ui_modern_phases times a field at even steps of it, and each image shows the picture nearest its time (with frame interpolation
@@ -1100,12 +1087,6 @@ int apply_line(const char* line, int* scale, bool now)
             pc_ui_modern_phases = n <= 0 ? 0 : n < 2 ? 2 : n > 8 ? 8 : n;
         return 1;
     }
-    if (!strcmp(key, "ui_phases")) { /* 0 (auto) | 2 .. 16 */
-        int n = 0;
-        if (sscanf(rest, "%d", &n) == 1)
-            pc_ui_phases = n <= 0 ? 0 : n < 2 ? 2 : n > 16 ? 16 : n;
-        return 1;
-    }
     if (!strcmp(key, "movie_scale")) {
         char name[16] = "";
         sscanf(rest, "%15s", name);
@@ -1541,7 +1522,7 @@ extern "C" void pc_settings_write(FILE* f)
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "load_screen %s\nload_screen_delay %g\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay);
-    fprintf(f, "ui_modern_phases %d\nui_phases %d\n", pc_ui_modern_phases, pc_ui_phases);
+    fprintf(f, "ui_modern_phases %d\n", pc_ui_modern_phases);
     {
         char view[40];
         pc_view_text(view, sizeof view);

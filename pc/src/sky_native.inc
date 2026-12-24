@@ -229,7 +229,7 @@ static void draw_sky(int* mode, unsigned* window)
     for (int k = n - 1; k >= 0; k--) {
         if (projected)
             place_view_overlay(&list[k], PC_LAYER_WORLD);
-        draw_one(&list[k], sky_arena + (size_t)k * STRIDE, mode, window, -1, 0);
+        draw_one(&list[k], sky_arena + (size_t)k * STRIDE, mode, window, -1);
     }
 }
 

@@ -5,7 +5,6 @@
  * stays there). */
 #ifndef ROOD_GPU_ATTR_H
 #define ROOD_GPU_ATTR_H
-#include "present_path.h"
 #include "view.h"
 #define PC_DIALOGUE_BOXES 8
 /* A segment of the battle targeting sphere (draw_items.h), as the game frame that drew it had its shape: what the renderer draws it from in an image
@@ -34,11 +33,7 @@ typedef struct {
     unsigned char has_wire; /* a draw item's line ends, unrounded (draw_items.h PC_ITEM_WIRE): wire = x0, y0, x1, y1 before the drawing offset */
     float wire[4];
     int sphere; /* a draw item that is a segment of the targeting sphere (draw_items.h pc_frame_drawing_sphere): 1 + (shape * 512 + point) | intensity << 16, 0 none */
-    unsigned char has_present; /* a draw item a presenter places (draw_items.h pc_frame_present) */
-    pc_present_path present;
-    unsigned char has_sub; /* a phase list's item placed finer than whole pixels (draw_items.h pc_item sub): the offsets */
+    unsigned char has_sub; /* a draw item placed finer than whole pixels (draw_items.h pc_item sub): the offsets */
     float sub[3];
-    unsigned char phase, phases; /* a draw item of an element with phase lists (draw_items.h pc_frame_variants_begin): its list's phase (the tick's own: phases) of phases, 0 none */
-
 } pc_hw_attr;
 #endif

@@ -2081,8 +2081,6 @@ extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
 extern const float* pc_frame_drawing_wire __attribute__((weak));
 extern int pc_frame_drawing_sphere __attribute__((weak));
-extern const pc_present_path* pc_frame_drawing_present __attribute__((weak));
-extern int pc_frame_drawing_phase __attribute__((weak)), pc_frame_drawing_phases __attribute__((weak));
 extern const float* pc_frame_drawing_sub __attribute__((weak));
 /* Typed draw items (draw_items.c) placed in the ordering table by marker packets: drawn where the marker is. */
 extern int pc_frame_marker(const uint32_t*, int*, int*) __attribute__((weak));
@@ -2368,9 +2366,7 @@ static void draw_packet(void* data, int chain)
         key_delta = (intptr_t)((uintptr_t)guest - (uintptr_t)p);
         if (en)
             ot_front = en->front;
-        int variant = chain == 2 && &pc_frame_drawing_phases && pc_frame_drawing_phases && pc_frame_drawing_phase != pc_frame_drawing_phases;
-        if (!variant) /* (a phase list's draw is the presenter's own: no test meter counts it) */
-            ++stream.draws;
+        ++stream.draws;
         uint32_t t_list;
         int t_first, t_count;
         int run_first, run_count;
@@ -2410,12 +2406,8 @@ static void draw_packet(void* data, int chain)
                 single.has_wire = 1, memcpy(single.wire, pc_frame_drawing_wire, sizeof single.wire);
             if (&pc_frame_drawing_sphere && pc_frame_drawing_sphere)
                 single.sphere = pc_frame_drawing_sphere;
-            if (&pc_frame_drawing_present && pc_frame_drawing_present)
-                single.has_present = 1, single.present = *pc_frame_drawing_present;
             if (&pc_frame_drawing_sub && pc_frame_drawing_sub)
                 single.has_sub = 1, memcpy(single.sub, pc_frame_drawing_sub, sizeof single.sub);
-            if (&pc_frame_drawing_phases && pc_frame_drawing_phases)
-                single.phase = (unsigned char)pc_frame_drawing_phase, single.phases = (unsigned char)pc_frame_drawing_phases;
         }
         if (!en && chain == 0 && pc_frame_immediate_placement) {
             pc_view_placement placement = pc_frame_immediate_placement();
@@ -2427,7 +2419,7 @@ static void draw_packet(void* data, int chain)
         int marker_first, marker_count;
         int item_marker = pc_frame_marker && pc_frame_marker(p, &marker_first, &marker_count);
         int stream_was = pc_stream_on;
-        if (item_marker || variant)
+        if (item_marker)
             stream_set_on(0);
         pc_hwc_set_attr(attr, area_now(), display.area[2]);
         /* a draw item (or an immediate one) the hardware picture leaves out (a rain drop room geometry hides): for this packet alone (an immediate one

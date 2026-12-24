@@ -131,7 +131,6 @@ typedef struct {
     int clip[4];       /* its drawing area */
     unsigned string;   /* the printer's string it belongs to (pc_text_glyph; 0: unknown, drawn glyph by glyph) */
     float advance;     /* the printer's advance after it (texels) */
-    unsigned phase;    /* the phase list it belongs to (draw_items.h: phase | phases << 8; 0: the tick's): a list is laid out apart from the others and from the tick's */
     int align;         /* what the printer said of its string's alignment (pc_text_align_hint; PC_TEXT_ALIGN_*, 0: nothing) */
 } pc_ui_text_piece_info;
 

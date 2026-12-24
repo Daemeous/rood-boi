@@ -1028,8 +1028,7 @@ static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw
                 afterimage = other_frame_sample(uv, 4, vertices[0].tpage, clip, vertices[0].z <= 0);
                 pc_hw_afterimages_skipped += afterimage;
             }
-            if (afterimage || ((hidden & PC_PHOTO_HIDE_GAME2D) && (tri->present || tri->wire))
-                || (tri->phases && tri->phase != phase_pick(photo_picture->scene_fraction, tri->phases))) {
+            if (afterimage || ((hidden & PC_PHOTO_HIDE_GAME2D) && tri->wire)) {
                 if (v > run)
                     draw_batch(replay.fbo, frame->vertices + run, v - run, op->blend, clip);
                 run = v + 3;

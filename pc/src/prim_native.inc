@@ -517,7 +517,7 @@ static void prim_draw_cell(const pc_item* host, const pc_item* built, int cell, 
 {
     pc_item one = *built;
     if (one.kind == PC_ITEM_NATIVE) { /* (a native patch's cell: the polygons were made with the look) */
-        draw_one(&one, prim_words, mode, window, -1, 0);
+        draw_one(&one, prim_words, mode, window, -1);
         return;
     }
     prim_look(&one);
@@ -529,7 +529,7 @@ static void prim_draw_cell(const pc_item* host, const pc_item* built, int cell, 
     int first = host->verts == PRIM_PATCH ? prim_patch_first[host->native_first] : -1;
     if (first >= 0 && first + cell < PRIM_SCREEN_CELLS && prim_screen_moves[first + cell])
         pc_frame_screen_effect = prim_screen_delta[first + cell];
-    draw_one(&one, prim_words, mode, window, -1, 0);
+    draw_one(&one, prim_words, mode, window, -1);
     pc_frame_screen_effect = NULL;
 }
 

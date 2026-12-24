@@ -672,9 +672,6 @@ M.draw.gauges = function(e, d)
   gauge(d, g, 1, e.hp, e.max_hp, dy)
 end
 
-M.at = {}
-local function round(v) return math.floor(v + 0.5) end
-
 -- Commands are in drawing order: the game's last limb is at the head of the slot.
 local limb_fields = { "limb_0_status", "limb_1_status", "limb_2_status", "limb_3_status", "limb_4_status" }
 M.draw.figure = function(e, d)
@@ -2243,10 +2240,8 @@ for _, kind in ipairs({ "status", "chain", "gauges", "figure", "status_icons", "
                         "dp_pp_bars", "gem_slots", "stat_page", "ok_mark", "storage_buttons",
                         "storage_counts", "loot_capacities", "discard_count", "rename_grid", "rename_box", "file_menu",
                         "file_element", "menuf", "menuf_load", "map_rooms", "minimap" }) do
-  local at = M.at[kind]
   rood.hud.claim(kind, function(e, d) return M.draw[kind](e, d) end, { flavour = "classic",
-    native_present = kind == "actor_word" or kind == "gauges" or kind == "menu_cursor" or kind == "menu_command" or kind == "menu_row",
-    at = at and function(a, b, t) return at(a, b, t) end })
+    native_present = kind == "actor_word" or kind == "gauges" or kind == "menu_cursor" or kind == "menu_command" or kind == "menu_row" })
 end
 
 return M

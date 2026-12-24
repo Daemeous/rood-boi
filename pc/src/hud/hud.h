@@ -200,7 +200,7 @@ typedef struct {
     int glyph;            /* travel: the button whose icon it shows (PC_PROMPT_*) */
     int age, life;        /* game frames since it appeared, and when it goes (travel: 0, 0) */
     int anchor;           /* PC_HUD_ANCHOR_* */
-    int has_world;        /* damage, actor_word: the label is over a point in the world (the label loop's), world: its place (present_path.h) */
+    int has_world;        /* damage, actor_word: the label is over a point in the world (the label loop's), world: its place (gpu_hw.c present_shift follows it through the 3D in-between) */
     short world[3];
     int part_count;
     pc_hud_part parts[PC_HUD_PARTS];
@@ -352,7 +352,7 @@ typedef struct {
     int a, b, c, d;
     const pc_hud_draw_run* run;
     pc_text_typeset typeset; /* text_raw with font 4 (the status style) */
-    float sub[3];            /* quad of a phase list (the claim's `at` pass): the offsets from the whole pixel x, y, and y + h are at, in game pixels (x, the top's y, the bottom's y) */
+    float sub[3];            /* BAND: [0] the edge's part of a row past its whole rows (the info box's fraction) */
     short corner[8];         /* quad with fit 1: x0, y0 .. x3, y3 from x, y, in the packet's vertex order */
     unsigned char uv[8];     /* and their texels u0, v0 .. u3, v3 */
     int fade_on, fade_a0, fade_a1; /* d.fade: opacity (0..255) at its two screen lines */
@@ -382,13 +382,6 @@ int pc_hud_classic_parity_draw(const pc_hud_classic_cmd** out, const char** why)
 int pc_hud_classic_panel(int* cursor, const pc_hud_classic_cmd** out, int* anchor) __attribute__((weak));
 /* The anchor the last classic draw placed its commands by (d.anchor: PC_HUD_ANCHOR_*), -1: the element's. */
 int pc_hud_classic_anchor(void) __attribute__((weak));
-/* The element just drawn has an `at` claim and changed since the game frame before (so its phases differ from its tick's draw), and the claim's draw at
- * phase k of `phases` (k / phases of the way from that frame): its commands (drawing order) in *out, their count, or -1 (none, or it failed).
- * Called after pc_hud_classic_draw returned the tick's. */
-int pc_hud_classic_phased(void) __attribute__((weak));
-int pc_hud_classic_phase(int k, int phases, const pc_hud_classic_cmd** out) __attribute__((weak));
-/* The world point the element's label is over at the game frame before and at this one (pc_hud_fields has_world): 1 when both have one. */
-int pc_hud_classic_phase_world(short prev[3], short now[3]) __attribute__((weak));
 /* hud_bridge.c: the game's font's width and height of text (font PC_UI_TEXT_*), and a
  * button sprite's width (0: the game has none for it). */
 void pc_hud_classic_measure(int font, const char* text, int length, int* w, int* h) __attribute__((weak));

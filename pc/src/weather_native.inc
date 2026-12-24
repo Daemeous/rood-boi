@@ -369,7 +369,7 @@ static void box_emit_one(void* ctx, int i, const short pos[3], const short back[
             place_view_overlay(&out[k], PC_LAYER_WORLD);
         if (d->blend < 256)
             out[k].flags |= PC_ITEM_OPACITY, out[k].opacity = (unsigned short)d->blend;
-        draw_one(&out[k], weather_arena + (size_t)((d->shown * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, d->mode, d->window, -1, 0);
+        draw_one(&out[k], weather_arena + (size_t)((d->shown * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, d->mode, d->window, -1);
     }
     d->shown++;
 }
@@ -389,7 +389,7 @@ static void draw_weather_box(const pc_item* item, int* mode, unsigned* window)
         pc_item restore;
         memset(&restore, 0, sizeof restore);
         restore.kind = PC_ITEM_MODE_SET, restore.mode = (unsigned short)before;
-        draw_one(&restore, weather_arena, mode, window, -1, 0);
+        draw_one(&restore, weather_arena, mode, window, -1);
     }
 }
 
@@ -408,7 +408,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
         weather_build_streak(item, &one);
         weather_fade(&one);
         place_view_overlay(&one, PC_LAYER_WORLD);
-        draw_one(&one, weather_arena + (size_t)((int)(item - pc_item_frame.item) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1, 0);
+        draw_one(&one, weather_arena + (size_t)((int)(item - pc_item_frame.item) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1);
         return;
     }
     if (item->verts == WEATHER_FLAKE) {
@@ -419,7 +419,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
         for (int k = n - 1; k >= 0; k--) {
             weather_fade(&two[k]);
             place_view_overlay(&two[k], PC_LAYER_WORLD);
-            draw_one(&two[k], weather_arena + (size_t)(((int)(item - pc_item_frame.item) * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1, 0);
+            draw_one(&two[k], weather_arena + (size_t)(((int)(item - pc_item_frame.item) * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1);
         }
         return;
     }
@@ -433,7 +433,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
         else
             weather_build_splash(item, &one);
         weather_fade(&one);
-        draw_one(&one, weather_arena + (size_t)slot * STRIDE, mode, window, -1, 0);
+        draw_one(&one, weather_arena + (size_t)slot * STRIDE, mode, window, -1);
         return;
     }
     static pc_item list[WEATHER_MAX * 3];
@@ -444,7 +444,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
     weather_drawn_tiles = n;
     for (int k = n - 1; k >= 0; k--) {
         place_view_overlay(&list[k], PC_LAYER_VIEW_PIXELS);
-        draw_one(&list[k], weather_arena + (size_t)k * STRIDE, mode, window, -1, 0);
+        draw_one(&list[k], weather_arena + (size_t)k * STRIDE, mode, window, -1);
     }
 }
 

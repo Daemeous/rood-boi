@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Native gauge presentation across plugin faults, plugin reloads and rewinds.
-A custom claim exercises the Lua phase-list error path.
 
-    python3 pc/tests/phase_robust_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
+    python3 pc/tests/gauge_rewind_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
 
 On a simulated display, with Ashley's HP draining by 24 a game frame (the bar moves on most images with the native presenter):
-- a Lua error in the claim's `at` (a claim made again in the plugin's sandbox with an `at` that raises): the game keeps running, the claim fails and the
+- a Lua error in the claim's draw (a claim made again in the plugin's sandbox whose draw raises): the game keeps running, the claim fails and the
   game draws the gauge, every image of the burst has the bar;
 - the plugin reloaded: the native presenter resumes (the bar moves on most images);
 - a plugin reload while it drains, and a rewind to a mark taken before the drain (a save state put back: engine reload needs the engine library
-  build, which engine_reload_smoke has) while it drains: afterwards, with HP held, no image of the next frames shows the bar anywhere but where the held HP puts it (a phase of the drain left over
-  would show it part way), and the native presenter resumes on the next drain.
+  build, which engine_reload_smoke has) while it drains: afterwards, with HP held, no image of the next frames shows the bar anywhere but where the held HP puts it (an in-between of the drain left
+  over would show it part way; not checked after a rewind: the window holds the image it presented before it over the frames a state of before
+  the rewind could reach), and the native presenter resumes on the next drain.
 
 SKIP (77) without the pinned test card."""
 import argparse
@@ -62,7 +62,7 @@ def main():
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
-    out = (pathlib.Path(args.out) if args.out else pathlib.Path("pc/build/phase_robust")).resolve()
+    out = (pathlib.Path(args.out) if args.out else pathlib.Path("pc/build/gauge_rewind")).resolve()
     out.mkdir(parents=True, exist_ok=True)
     r = PS.Run(out, args.card, args.hz, True, tag="robust")
     g = r.g
@@ -81,16 +81,15 @@ def main():
         base = burst(lambda: drain(g))
         check(moves(base) >= 16, f"native presentation: the bar changes on {moves(base)} of {len(base) - 1} image pairs")
 
-        # a Lua error in `at`
-        reply = g.repl(op="eval", plugin="rood.classic", code='rood.hud.claim("gauges", function(e, d) return M.draw.gauges(e, d) end, '
-                       '{ flavour = "classic", at = function() error("boom") end })')
+        # a Lua error in the claim's draw
+        g.repl(op="eval", plugin="rood.classic", code='rood.hud.claim("gauges", function(e, d) error("boom") end, { flavour = "classic" })')
         fresh()
         broken = burst(lambda: drain(g))
-        check(g.value(D.ACTOR2 + ".currentHP") is not None, "a Lua error in `at`: the game keeps running")
+        check(g.value(D.ACTOR2 + ".currentHP") is not None, "a Lua error in the claim's draw: the game keeps running")
         stats = g.call("hud", action="stats")["kinds"]["gauges"]
         check(stats.get("fallback", 0) > 0,
-              f"a Lua error in `at`: the claim failed and the game draws the gauge (drawn by the game {stats.get('fallback')} times)")
-        check(all(crop(f).std() > 8 for f in broken), "a Lua error in `at`: every image has the bar")
+              f"a Lua error in the claim's draw: the claim failed and the game draws the gauge (drawn by the game {stats.get('fallback')} times)")
+        check(all(crop(f).std() > 8 for f in broken), "a Lua error in the claim's draw: every image has the bar")
         g.call("lua", action="reload", plugin="rood.classic")
         fresh()
         again = burst(lambda: drain(g))
@@ -115,15 +114,17 @@ def main():
             if what == "a rewind":
                 g.mark()
             drain(g, 6)
-            if what == "a rewind":
-                g.rewind()
+            if what == "a rewind":  # (no check of the picture: the window holds the image it presented before the rewind until the game's
+                g.rewind()          # frames after it arrive, over the frames a state of before the rewind could reach, so none can fail)
+                g.store(D.ACTOR2 + ".currentHP", 300)
+                g.run(6)
             else:
                 event()
-            g.store(D.ACTOR2 + ".currentHP", 300)
-            g.run(6)
-            after = burst(lambda: g.run(10))
-            check(len({crop(f).tobytes() for f in after}) == 1,
-                  f"{what} while it drains: with HP held no image of the next frames shows the bar part way ({len({crop(f).tobytes() for f in after})} pictures)")
+                g.store(D.ACTOR2 + ".currentHP", 300)
+                g.run(6)
+                after = burst(lambda: g.run(10))
+                check(len({crop(f).tobytes() for f in after}) == 1,
+                      f"{what} while it drains: with HP held no image of the next frames shows the bar part way ({len({crop(f).tobytes() for f in after})} pictures)")
             fresh()
             more = burst(lambda: drain(g))
             check(moves(more) >= 16, f"{what}: the native presenter resumes on the next drain ({moves(more)} of {len(more) - 1})")

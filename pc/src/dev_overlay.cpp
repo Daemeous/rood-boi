@@ -1227,11 +1227,6 @@ static void graphics_panel()
                 ImGui::SliderFloat("Farthest glide", &pc_ui_glide_max, 0.0f, 320.0f, "%.0f px");
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("A hand that moves farther than this in a game frame jumps. Settings key ui_glide_max.");
-                extern int pc_ui_phases; /* project_settings.cpp */
-                ImGui::SliderInt("Phases per game frame", &pc_ui_phases, 0, 16, pc_ui_phases ? "%d" : "auto");
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("An animated piece (the gauges) is drawn at this many moments between the game's frames; an image\n"
-                                      "shows the nearest. Settings key ui_phases.");
             }
         }
         {

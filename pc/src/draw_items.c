@@ -447,9 +447,9 @@ void pc_frame_ui_submit(void)
 
 /* Visit the links in a private image of the frame. A populated marker
  * with a null entry still names packet memory for range queries. Markers
- * past the count are zero: the frame's start, a rewind of the frame and
- * the end of a phase list clear those they drop (they would be an earlier
- * frame's places, or host packets). */
+ * past the count are zero: the frame's start and a rewind of the frame
+ * clear those they drop (they would be an earlier
+ * frame's places). */
 int pc_snapshot_draw_book_links(char* image, int (*link)(void*, char*), void* context)
 {
     __typeof__(book)* frame = (__typeof__(book)*)image;
@@ -753,251 +753,15 @@ void pc_frame_restore_placement(void)
 
 /* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
  * time's. The serial skips, so no record is the frame before's of this one. */
-static void variants_forget(void);
 void pc_frame_restored(void)
 {
     pc_frame_restore_placement();
     frame_serial += 2;
     clear_frame_dialogue();
-    /* The items and the book are saved state and come back; the phase lists are host scratch attached to them by index, made in the other
-     * time's frame: the restored frame has none and is drawn as the game draws it (else a rewind drew the lists of the frame before it, the
-     * map's in-betweens at other items, into a picture its darkened background feeds on). */
-    variants_forget();
 }
-const pc_present_path* pc_frame_drawing_present; /* the item being drawn's actor anchor (present_path.h; boot_runtime.c), NULL none */
-int pc_frame_drawing_phase, pc_frame_drawing_phases; /* the item being drawn's phase tag (boot_runtime.c), 0 none */
 const float* pc_frame_drawing_sub; /* the item being drawn's sub-pixel place (pc_item sub; boot_runtime.c), NULL none */
 
-/* Phase lists (pc/docs/plans/2026-12-01-t2-display-rate.md, slice 1): an element the classic draw animates is drawn again by its own draw
- * function at the phases of the game frame the coming images show (k / phases of the way from the previous game frame), and each of
- * those lists is kept here with the tick's own items (phase `phases`, those of [first, end) of the frame). Host scratch of the frame being
- * built, not state: the items of the lists are never in the frame's list, the markers or the guest's packets; a frame restored from a
- * save state has none and is drawn as the game draws it. At draw a list is lowered where the tick's items of its depth are (before the
- * last of them drawn at that depth), each triangle tagged with its phase, and the renderer draws the one list its image is at. */
 #define STRIDE 20 /* words per item in the packet arena: a mode packet (2) and the primitive (at most 15) */
-#define PHASE_ITEMS 16384 /* (the map's rooms are 900 items a list: 12 lists at 144 Hz) */
-#define PHASE_ELEMENTS 64
-static struct {
-    int phases, elements, count;
-    struct {
-        int first, end; /* the tick's items of the element */
-        pc_present_path path; /* its anchor over an actor (present_path.h): its triangles follow it */
-    } element[PHASE_ELEMENTS + 1];
-    struct {
-        pc_item item;
-        int element, phase, attach; /* the element (1 ..); the phase (1 .. phases - 1); the tick's item index it draws before */
-    } list[PHASE_ITEMS];
-} variants;
-static unsigned char variant_tick[ITEMS]; /* the tick's items of an element with phase lists: its number, tagged `phases` when drawn */
-static unsigned char variant_attach[ITEMS];
-static int variant_head[ITEMS]; /* the tick item's phase items as a chain: the last added first, as they draw (list index + 1, 0 none) */
-static int variant_next[PHASE_ITEMS];
-/* No phase lists: a new frame's start, or a restored frame's. */
-static void variants_forget(void)
-{
-    if (variants.phases)
-        memset(variant_tick, 0, sizeof variant_tick), memset(variant_attach, 0, sizeof variant_attach), memset(variant_head, 0, sizeof variant_head);
-    variants.phases = variants.elements = variants.count = 0;
-}
-/* The nearest tick item by depth, for an element's items [first, end): they are sorted once by (depth, index), and an item of a phase list finds
- * its attachment by a search (the last item of the nearest depth: the first drawn there; what the scan over all of them found, in O(n) each). */
-static struct {
-    int element, first, end, count;
-    unsigned serial;
-    int order[ITEMS]; /* the tick's live items by depth, then by index */
-    int last[ITEMS];  /* the last index of the depth a position holds */
-} attach_index;
-static int attach_cmp(const void* a, const void* b)
-{
-    int x = *(const int*)a, y = *(const int*)b, dx = pc_item_frame.item[x].depth, dy = pc_item_frame.item[y].depth;
-    return dx != dy ? (dx < dy ? -1 : 1) : x - y;
-}
-static int attach_nearest(int element, int first, int end, int depth)
-{
-    int lo = 0, hi, i;
-    if (attach_index.element != element || attach_index.first != first || attach_index.end != end || attach_index.serial != frame_serial) {
-        int n = 0;
-        for (i = first; i < end && i < pc_item_frame.count; i++)
-            if (pc_item_frame.item[i].kind != PC_ITEM_NONE)
-                attach_index.order[n++] = i;
-        qsort(attach_index.order, (size_t)n, sizeof attach_index.order[0], attach_cmp);
-        for (i = n - 1; i >= 0; i--)
-            attach_index.last[i] = i + 1 < n && pc_item_frame.item[attach_index.order[i + 1]].depth == pc_item_frame.item[attach_index.order[i]].depth
-                ? attach_index.last[i + 1] : attach_index.order[i];
-        attach_index.element = element, attach_index.first = first, attach_index.end = end, attach_index.count = n, attach_index.serial = frame_serial;
-    }
-    hi = attach_index.count;
-    if (!hi)
-        return -1;
-    while (lo < hi) { /* the first position whose depth is not under `depth` */
-        int mid = (lo + hi) / 2;
-        if (pc_item_frame.item[attach_index.order[mid]].depth < depth)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
-    int above = lo < attach_index.count ? lo : -1, below = lo > 0 ? lo - 1 : -1;
-    if (above < 0)
-        return attach_index.last[below];
-    if (below < 0)
-        return attach_index.last[above];
-    int da = pc_item_frame.item[attach_index.order[above]].depth - depth, db = depth - pc_item_frame.item[attach_index.order[below]].depth;
-    if (da != db)
-        return da < db ? attach_index.last[above] : attach_index.last[below];
-    return attach_index.last[above] > attach_index.last[below] ? attach_index.last[above] : attach_index.last[below];
-}
-/* An element's tick items [first, end) are phase `phases` of its lists. Returns its number (0: none, too many elements in the frame). */
-int pc_frame_variants_begin(int first, int end, int phases)
-{
-    if ((variants.phases && variants.phases != phases) || variants.elements == PHASE_ELEMENTS)
-        return 0; /* (one set of phases a frame) */
-    variants.phases = phases;
-    int id = ++variants.elements;
-    variants.element[id].first = first, variants.element[id].end = end, variants.element[id].path.has_world = 0;
-    for (int i = first; i < end && i < pc_item_frame.count && i < ITEMS; i++)
-        variant_tick[i] = (unsigned char)id;
-    return id;
-}
-/* The element is drawn over an actor: the world point it is placed over at the previous frame and at this one (its triangles follow it). */
-void pc_frame_variants_world(int element, const short prev[3], const short now[3])
-{
-    if (element < 1 || element > variants.elements)
-        return;
-    memcpy(variants.element[element].path.world_prev, prev, sizeof variants.element[element].path.world_prev);
-    memcpy(variants.element[element].path.world_now, now, sizeof variants.element[element].path.world_now);
-    variants.element[element].path.has_world = 1;
-}
-/* The items [first, count) just built (host-side, for phase k of the element whose tick's items are [tick_first, tick_end)): kept as the phase's list,
- * each attached to the tick's item of its depth (the nearest depth when the tick has none). */
-/* One item of a phase list kept for the element: it is lowered at the tick's item of the nearest depth (the last of them). 0: the lists are full. */
-static uint32_t* variant_arena; /* the lowered packets of the phase lists' items (draw_variants) */
-static int bubble_phase_take(pc_item* it); /* bubble_native.inc */
-static int variant_add(int element, int phase, const pc_item* it, int tick_first, int tick_end)
-{
-    int best;
-    if (variants.count >= PHASE_ITEMS)
-        return 0;
-    best = attach_nearest(element, tick_first, tick_end, it->depth);
-    if (best < 0)
-        return 1;
-    variants.list[variants.count].item = *it;
-    variants.list[variants.count].item.flags &= (unsigned short)~PC_ITEM_PLACED;
-    if (it->kind == PC_ITEM_BUBBLE && !bubble_phase_take(&variants.list[variants.count].item)) /* (its cells: the frame's table is not the list's) */
-        return 0;
-    variants.list[variants.count].element = element;
-    variants.list[variants.count].phase = phase;
-    variants.list[variants.count].attach = best;
-    variant_next[variants.count] = variant_head[best];
-    variant_head[best] = variants.count + 1;
-    variant_attach[best] = 1;
-    ++variants.count;
-    return 1;
-}
-/* The items made from `first` on are the phase's list, in the order they were made (the last made draws first). 0: the lists are full. */
-int pc_frame_variant_take(int element, int phase, int first, int tick_first, int tick_end)
-{
-    for (int i = first; i < pc_item_frame.count; i++)
-        if (!variant_add(element, phase, &pc_item_frame.item[i], tick_first, tick_end))
-            return 0;
-    return 1;
-}
-/* The same for a list whose items were placed in an ordering table of the caller's (`base`, `n` entries, drawn from its last: a menu row's emit
- * links its glyphs, window, tile and gradient into five slots, which is what orders them, not the order they were made in): the runs placed
- * in it in the order they draw (the slot reached first, at one slot the run placed last), then any item not placed in it. 0: the lists are full. */
-int pc_frame_variant_take_placed(int element, int phase, int first, int tick_first, int tick_end, const void* base, int n)
-{
-    static keyed run[ITEMS];
-    static int order[ITEMS];
-    static unsigned char taken[ITEMS];
-    int runs = 0, count = 0;
-    const uint32_t* b = base;
-    for (int i = 0; i < marker_count && runs < ITEMS; i++) {
-        const uint32_t* e = markers[i].entry;
-        if (!e || e < b || e >= b + n || markers[i].first < first)
-            continue;
-        long long slot = e - b, sub = markers[i].tail ? (1LL << 19) + ITEMS + i : (1LL << 19) + (ITEMS - 1 - i);
-        run[runs].key = ((-slot) << 20) + sub, run[runs].marker = i, run[runs].at = NULL;
-        runs++;
-    }
-    qsort(run, (size_t)runs, sizeof run[0], keyed_cmp);
-    memset(taken, 0, sizeof taken);
-    for (int k = 0; k < runs; k++) {
-        int m = run[k].marker;
-        for (int i = markers[m].first; i < markers[m].first + markers[m].count && i < pc_item_frame.count; i++)
-            if (!taken[i] && count < ITEMS)
-                taken[i] = 1, order[count++] = i;
-    }
-    for (int i = pc_item_frame.count - 1; i >= first; i--) /* (what was not placed: drawn by the order it was made in, the last first) */
-        if (!taken[i] && count < ITEMS)
-            order[count++] = i;
-    for (int k = count - 1; k >= 0; k--) /* (the list is drawn from its last: the first to draw goes in last) */
-        if (!variant_add(element, phase, &pc_item_frame.item[order[k]], tick_first, tick_end))
-            return 0;
-    return 1;
-}
-/* Items [first, end) of the tick's are not in the phase lists (text that holds): drawn in every image. */
-void pc_frame_variants_hold(int first, int end)
-{
-    for (int i = first; i < end && i < ITEMS; i++)
-        variant_tick[i] = 0;
-}
-/* The element's phase lists are given up (one of them could not be made): its images show the tick's list alone. */
-void pc_frame_variants_cancel(int element)
-{
-    if (element < 1 || element > variants.elements)
-        return;
-    int kept = 0;
-    for (int i = variants.element[element].first; i < variants.element[element].end && i < ITEMS; i++)
-        if (variant_tick[i] == element)
-            variant_tick[i] = 0;
-    for (int i = 0; i < variants.count; i++) {
-        variant_attach[variants.list[i].attach] = 0, variant_head[variants.list[i].attach] = 0;
-        if (variants.list[i].element != element)
-            variants.list[kept++] = variants.list[i];
-    }
-    variants.count = kept;
-    for (int i = 0; i < kept; i++) { /* (the lists that stay: chained again, their places in the list moved) */
-        int at = variants.list[i].attach;
-        variant_next[i] = variant_head[at], variant_head[at] = i + 1, variant_attach[at] = 1;
-    }
-}
-/* A phase list is built in the frame's own list and taken out (pc_frame_variant_take): the items it makes past the frame's end, and the
- * frame's counts, are saved before and put back after, so the frame (saved state, hashed: the slots past its end hold the frame before's
- * items) is as it was; the markers it makes are cleared (markers past the count are zero, pc_snapshot_draw_book_links). A list that makes
- * more than SCRATCH_KEPT items is dropped (it overwrote what the frame holds past its end; pc_frame_scratch_end returns 0 and puts back
- * what it kept). */
-#define SCRATCH_KEPT 384
-static struct {
-    int count, full, marks, keep;
-    int bubbles[3]; /* the frame's bubble cells and the counts of them (bubble_native.inc) */
-    pc_item item[PC_FRAME_SCRATCH_MAP];
-} scratch_kept;
-/* `keep` items and markers (0: SCRATCH_KEPT; at most PC_FRAME_SCRATCH_MAP: a list of the map's rooms) are kept: what it costs each time. */
-static void bubble_mark(int mark[3]);          /* bubble_native.inc */
-static void bubble_restore(const int mark[3]);
-void pc_frame_scratch_begin_keep(int keep)
-{
-    keep = keep <= 0 ? SCRATCH_KEPT : keep > PC_FRAME_SCRATCH_MAP ? PC_FRAME_SCRATCH_MAP : keep;
-    int n = ITEMS - pc_item_frame.count < keep ? ITEMS - pc_item_frame.count : keep;
-    scratch_kept.keep = keep;
-    bubble_mark(scratch_kept.bubbles);
-    scratch_kept.count = pc_item_frame.count, scratch_kept.full = pc_item_frame.full, scratch_kept.marks = marker_count;
-    memcpy(scratch_kept.item, &pc_item_frame.item[pc_item_frame.count], (size_t)n * sizeof scratch_kept.item[0]);
-}
-void pc_frame_scratch_begin(void) { pc_frame_scratch_begin_keep(0); }
-int pc_frame_scratch_end(void)
-{
-    int keep = scratch_kept.keep, made = pc_item_frame.count - scratch_kept.count, marks = marker_count - scratch_kept.marks;
-    int n = ITEMS - scratch_kept.count < keep ? ITEMS - scratch_kept.count : keep;
-    memcpy(&pc_item_frame.item[scratch_kept.count], scratch_kept.item, (size_t)n * sizeof scratch_kept.item[0]);
-    if (marks > 0)
-        memset(&markers[scratch_kept.marks], 0, (size_t)marks * sizeof markers[0]);
-    pc_item_frame.count = scratch_kept.count, pc_item_frame.full = scratch_kept.full, marker_count = scratch_kept.marks;
-    bubble_restore(scratch_kept.bubbles);
-    return made <= keep && marks <= keep;
-}
-unsigned long long pc_frame_variants_cost_begin(void) { return pc_cost_begin(); }
-void pc_frame_variants_cost_end(unsigned long long start) { pc_cost_end(PC_COST_PHASES, start); }
 
 
 /* ---- The item census (RPC item_census; pc/tools/effect_census.py): which game code made the frame's items ----
@@ -1250,7 +1014,6 @@ void pc_frame_begin(void)
     clear_frame_ui();
     ++frame_serial;
     text_swept = 0, text_mode = 0, text_left_count = 0;
-    variants_forget();
     memset(markers, 0, (size_t)marker_count * sizeof markers[0]); /* (markers past the count are zero) */
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
@@ -2359,7 +2122,7 @@ void pc_frame_immediate(int first)
  * (a textured polygon sets its page itself, as it did). */
 /* One item lowered at `at` of the arena and drawn; `mode` and `window` are the draw mode and texture window the GPU is in. */
 extern void pc_draw_area_background(pc_view_background background) __attribute__((weak));
-static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* window_in, int index, int element)
+static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* window_in, int index)
 {
     if (it->kind == PC_ITEM_BACKGROUND) {
         if (pc_draw_area_background)
@@ -2381,11 +2144,6 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_wire = it->flags & PC_ITEM_WIRE ? it->wire : NULL;
     pc_frame_drawing_sphere = index >= 0 && index < ITEMS && it->kind == PC_ITEM_LINE ? sphere_item[index] : 0;
     pc_frame_drawing_sub = it->has_sub ? it->sub : NULL;
-    if (index >= 0 && variant_tick[index]) {
-        element = variant_tick[index];
-        pc_frame_drawing_phase = pc_frame_drawing_phases = variants.phases; /* (the tick's own list: the phase the frame itself is) */
-    }
-    pc_frame_drawing_present = element > 0 && variants.element[element].path.has_world ? &variants.element[element].path : NULL;
     if ((it->flags & PC_ITEM_WINDOW) && it->tw != window) {
         at[18] = 0x01ffffffu; /* one word: GP0 E2, the texture window */
         at[19] = 0xe2000000u | (it->tw & 0xfffffu);
@@ -2423,9 +2181,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_span = NULL;
     pc_frame_drawing_wire = NULL;
     pc_frame_drawing_sphere = 0;
-    pc_frame_drawing_present = NULL;
     pc_frame_drawing_sub = NULL;
-    pc_frame_drawing_phase = pc_frame_drawing_phases = 0;
     if (it->flags & PC_ITEM_AFTER)
         mode = it->after; /* (left set after it) */
     *mode_in = mode;
@@ -2480,10 +2236,9 @@ void pc_frame_table_photo_patches(const void* scene)
     }
 }
 
-static void photo_effect_submit(const pc_item* item, int element, int phase, int phases)
+static void photo_effect_submit(const pc_item* item)
 {
-    photo_effect_submission submission = { .item = *item, .element = element,
-        .phase = phase, .phases = phases };
+    photo_effect_submission submission = { .item = *item };
     const void* state = NULL;
     const void* table = NULL;
     photo_weather_view weather = {0};
@@ -2521,62 +2276,17 @@ static void photo_effect_submit(const pc_item* item, int element, int phase, int
         break;
     case PC_ITEM_BUBBLE:
         if (item->verts) {
-            const bubble_cell* cells = item->native_list ? bubble_phase : bubble_now.cell;
-            int held = item->native_list ? bubble_phase_count : bubble_now.count;
             int first = item->native_first, count = item->native_count;
-            if (first < 0 || first > held || count < 0 || count > held - first)
+            if (first < 0 || first > bubble_now.count || count < 0 || count > bubble_now.count - first)
                 return;
-            table = cells + first;
-            submission.table_bytes = (unsigned)count * sizeof *cells;
+            table = bubble_now.cell + first;
+            submission.table_bytes = (unsigned)count * sizeof bubble_now.cell[0];
             submission.item.native_first = 0;
-            submission.item.native_list = 0;
         }
         break;
     }
     pc_photo_effect_draw_state(&submission.draw);
     pc_hwc_photo_effect(&submission, state, table);
-}
-
-/* The lists of the phases attached to tick item `index`: each phase's items of its attachment, in the order a frame draws items of one depth
- * (the later submission first), lowered in a part of the arena of their own (a packet address names a draw: ui_text and the anchors read it) and
- * tagged with the phase. */
-/* Whether a lowered packet is one of a phase list's (ui_text's popup record is the game frame's alone). */
-int pc_frame_packet_is_variant(const void* packet)
-{
-    return variant_arena && (const uint32_t*)packet >= variant_arena && (const uint32_t*)packet < variant_arena + (size_t)(PHASE_ITEMS + 1) * STRIDE;
-}
-static void draw_variants(int index, int* mode, unsigned* window)
-{
-    if (!variant_arena && !(variant_arena = malloc((size_t)(PHASE_ITEMS + 1) * STRIDE * sizeof *variant_arena)))
-        return;
-    int mode_was = *mode;
-    unsigned window_was = *window;
-    for (int v = variant_head[index] - 1; v >= 0; v = variant_next[v] - 1) {
-        pc_frame_drawing_phase = variants.list[v].phase, pc_frame_drawing_phases = variants.phases;
-        if (variants.list[v].item.kind == PC_ITEM_BUBBLE) {
-            photo_effect_submit(&variants.list[v].item, variants.list[v].element, variants.list[v].phase, variants.phases);
-            draw_bubble(&variants.list[v].item, variant_arena + (size_t)v * STRIDE, mode, window, -1, variants.list[v].element, variants.list[v].phase);
-            pc_hwc_photo_effect_end();
-        } else
-            draw_one(&variants.list[v].item, variant_arena + (size_t)v * STRIDE, mode, window, -1, variants.list[v].element);
-    }
-    /* The GPU is left as the tick's items found it (what the next of them relies on is the state its predecessor left, with or without
-     * the lists): the draw mode and window set back, by words no phase's image has a triangle of. */
-    uint32_t* spare = variant_arena + (size_t)PHASE_ITEMS * STRIDE;
-    pc_frame_drawing_phase = 1, pc_frame_drawing_phases = variants.phases;
-    if (*window != window_was && window_was != ~0u) {
-        spare[18] = 0x01ffffffu;
-        spare[19] = 0xe2000000u | (window_was & 0xfffffu);
-        pc_draw_item_packet(spare + 18);
-    }
-    if (*mode != mode_was && mode_was >= 0) {
-        spare[0] = 0x01ffffffu;
-        spare[1] = 0xe1000000u | (unsigned)mode_was;
-        pc_draw_item_packet(spare);
-    }
-    pc_frame_drawing_phase = pc_frame_drawing_phases = 0;
-    *mode = mode_was;
-    *window = window_was;
 }
 
 /* The game's text no other presenter holds, made a presenter's (pc/docs/plans/2026-12-21-text-census.md): before the walk draws items, each run of
@@ -2595,9 +2305,6 @@ static int text_held(int index)
     for (int i = 0; i < text_left_count; ++i)
         if (index >= text_left[i][0] && index < text_left[i][1])
             return 1;
-    if (index < ITEMS && (variant_attach[index] || variant_tick[index])) /* (an element drawn by its claim at each image's phase: its phase lists hang on
-                                                                       * its items (pc_frame_variants_begin), the Map's rooms and their icons) */
-        return 1;
     for (int i = 0; i < ordered_ui_count; ++i)
         if (index >= ordered_ui[i].first && index < ordered_ui[i].end)
             return 1;
@@ -2712,13 +2419,11 @@ static void draw_run(int first, int count)
         ui_published_item = published ? index : -1;
         if (published)
             walk_blend[index] = 0;
-        if (!published && variants.phases && variant_attach[index])
-            draw_variants(index, &mode, &window);
         if (pc_item_frame.item[index].kind == PC_ITEM_BUBBLE) {
             if (published && !pc_item_frame.item[index].verts)
                 continue;
-            photo_effect_submit(&pc_item_frame.item[index], 0, 0, 0);
-            draw_bubble(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0, 0);
+            photo_effect_submit(&pc_item_frame.item[index]);
+            draw_bubble(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index);
             pc_hwc_photo_effect_end();
             continue;
         }
@@ -2727,21 +2432,21 @@ static void draw_run(int first, int count)
             continue;
         }
         if (pc_item_frame.item[index].kind == PC_ITEM_WEATHER) {
-            photo_effect_submit(&pc_item_frame.item[index], 0, 0, 0);
+            photo_effect_submit(&pc_item_frame.item[index]);
             draw_weather(&pc_item_frame.item[index], &mode, &window);
             pc_hwc_photo_effect_end();
             continue;
         }
         if (pc_item_frame.item[index].kind == PC_ITEM_SKY) {
-            photo_effect_submit(&pc_item_frame.item[index], 0, 0, 0);
+            photo_effect_submit(&pc_item_frame.item[index]);
             draw_sky(&mode, &window);
             pc_hwc_photo_effect_end();
             continue;
         }
         const pc_item* item = &pc_item_frame.item[index];
         if (item->photo_layer)
-            photo_effect_submit(item, 0, 0, 0);
-        draw_one(item, arena + (size_t)index * STRIDE, &mode, &window, index, 0);
+            photo_effect_submit(item);
+        draw_one(item, arena + (size_t)index * STRIDE, &mode, &window, index);
         if (item->photo_layer)
             pc_hwc_photo_effect_end();
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The classic menus at the display's rate (T2 slice 2: pc/docs/plans/2026-12-01-t2-display-rate.md): the pointing hand glides between the cells the
-game puts it on, windows and rows slide, a list scrolls, each drawn by the claim's own draw function from the record at the image's moment between
-two game frames (phase lists), and at the game's own frames the picture is the game's.
+game puts it on, windows and rows slide, a list scrolls, each drawn by its presenter from the record at the image's moment between
+two game frames, and at the game's own frames the picture is the game's.
 
     python3 pc/tests/menu_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes hand_command,...] [--pics DIR]
 
@@ -17,7 +17,7 @@ rest too) (present_steps.scene_rates); and again on a display at twice the field
   box a little larger than its move);
 - the piece changes on most image pairs while it moves (the display's rate), the game-frame pictures in its box only at the game's frames;
 - (--glyph-gaps; with every scene) rows sliding in and out, render thread 0 and 2, at 1760x1216 and 1280x960: the gaps between the glyphs of a string
-  (RPC text_glyphs: where each glyph's quad is drawn into the target, per layout call and phase list) are the same on every image while it moves.
+  (RPC text_glyphs: where each glyph's quad is drawn into the target, per layout call) are the same on every image while it moves.
 
 --pics DIR keeps the images of each scene (the burst around the move, the menus-1 run, and a contact strip of the piece): game imagery, keep it
 out of git. SKIP (77) without the pinned test card."""
@@ -355,7 +355,7 @@ SAME = 0.01  # target pixels: two gaps this close are the same
 
 
 def glyph_log(card, hz, scene, thread, window, settings):
-    """The glyph places (target pixels) of every laid-out string drawn while `scene` plays: [(call, vsync, phase, piece, x, y)] of the shown layout."""
+    """The glyph places (target pixels) of every laid-out string drawn while `scene` plays: [(call, vsync, piece, x, y)] of the shown layout."""
     keep = {k: os.environ.get(k) for k in ("PRESENT_STEPS_SETTINGS", "ROOD_WINDOW", "ROOD_SCALE")}
     os.environ["PRESENT_STEPS_SETTINGS"] = f"render_thread {thread};{settings}"
     os.environ["ROOD_WINDOW"] = window
@@ -389,18 +389,18 @@ def string_gaps(records):
     the one before; one drawn into the target (path 0) or held for the window (path 1)), with their letters, the distances between their glyphs' left
     edges (None for a glyph off the grid's whole pixels) and how many images drew them."""
     quads = {}
-    for call, vsync, layout, phase, piece, image, x, y, path, ident in records:
-        q = quads.setdefault((path, call, phase, ident, piece), [x, y, image])
+    for call, vsync, layout, piece, image, x, y, path, ident in records:
+        q = quads.setdefault((path, call, ident, piece), [x, y, image])
         q[0] = min(q[0], x)
     chains = {}
-    for (path, call, phase, ident, piece), (x, y, image) in sorted(quads.items(), key=lambda kv: (kv[0][:3], round(kv[1][1] / 2), kv[1][0])):  # (the pieces come in any order: by row, left to right)
-        chain = chains.setdefault((path, call, phase), [])
+    for (path, call, ident, piece), (x, y, image) in sorted(quads.items(), key=lambda kv: (kv[0][:2], round(kv[1][1] / 2), kv[1][0])):  # (the pieces come in any order: by row, left to right)
+        chain = chains.setdefault((path, call), [])
         if chain and abs(chain[-1][-1][2] - y) < 0.5 and 0 < x - chain[-1][-1][1] <= STRING_BREAK:
             chain[-1].append((piece, x, y, image))
         else:
             chain.append([(piece, x, y, image)])
     seen = {}
-    for (path, call, phase), chain in chains.items():
+    for (path, call), chain in chains.items():
         for string in chain:
             if len(string) < 3:
                 continue
