@@ -57,6 +57,9 @@ def main():
     args = parser.parse_args()
     if not os.environ.get("ROOD_TEST_SNAPSHOT_DIR"):
         os.environ["ROOD_TEST_SNAPSHOT_DIR"] = tempfile.mkdtemp(prefix="snapshots-", dir=OUT)
+    # Every checkpoint's boot and resume with the space check on: a draw or a fill without pixels that reaches texture space (outside every
+    # frame in use) stops the game (pc/src/gpu_hw.c space_check).
+    os.environ.setdefault("ROOD_SPACE_CHECK", "1")
     card = args.card if pathlib.Path(args.card).exists() else None
     # save_room first: most suites start from it
     names = sorted(args.names or list(checkpoints.CHECKPOINTS), key=lambda name: name != "save_room")

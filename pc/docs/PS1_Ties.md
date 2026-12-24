@@ -236,6 +236,11 @@ the original's. Material maps are keyed by the texels under a texture's box (`pc
 draws and native meshes name an asset rather than a texture page and palette row. Plan: `plans/2026-12-22-t5-texture-space.md`
 (ten slices; earlier: `plans/2026-11-17-vram.md`, `plans/2026-11-27-native-renderer.md`).
 
+**Remaining tie (frame-buffer slice).** The game aliases frame-buffer regions instead of naming what it means: a draw named
+`SAVE_1` is the right half of `FRAME_0` while the buffers are 640 wide, and the title's frames overlap the same way. The frames also keep the PS1's
+positions in the renderer's target, which reaches from (0, 0) to the live frames' far corner. The game should name the picture it
+draws into; then the frames could be packed.
+
 **Depends on.** Nothing first. T5 comes before T8 S9 (the classic 2D items then name assets instead of texture pages
 and palette rows).
 

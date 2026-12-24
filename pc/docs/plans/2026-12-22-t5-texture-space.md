@@ -381,6 +381,33 @@ default fight lane, and the fade, map, picture, reload and cutscene suites of A3
    samples texture space reads the texture provider. The game's logical coordinates and
    `pc_frames_place` for the game (texture-space pages that sample a frame) stay as they are. Extra gate: `present_pacing`, `frame_cost`
    (no noticeable cost: memory falls, time within noise), `resolution_switch_smoke`, `photo_engine_reload_smoke`.
+   Decision (2026-12-24): the frames stay at their own places, and the target reaches from (0, 0) to the live frames' places' far corner,
+   re-made when the live set changes (`C_FRAMES`). No frame moves within it, so nothing drawn changes. Packing (cells of
+   frames moved together in a smaller target) was built and measured first. A test layout that moved the whole texture memory
+   by (64, 64) in the target gave sparse differences on 3D polygon edges and seams: 2 to 130 pixels in a differing frame, most of
+   them ±1, some up to 51. Of the menu routes, `status` differed in 315 of 638 frames and the story routes in 16 to 109; at
+   (1024, 512) it was 452 and 252. The cause is the GPU's viewport transform: it adds the viewport's offset in fp32 before it snaps
+   to the subpixel grid, so a perspective vertex (w not 1) rounds differently at another offset. Where a buffer happens to sit
+   would change the picture, a new kind of nondeterminism, so moved cells were rejected. In the game phase the target is
+   FRAME_0 and FRAME_1 (about 640 x 240 of the 1024 x 512). The title phase stays near full size, because `TITLE_MENU` (512, 0)
+   and `EFFECT` (704, 256) lie far out. Order: texture space out of the target first, then the smaller target and the re-layout.
+   Texture space out (`gpu_hw.c` `space_parts`, `frames_changed`): texture space is the texture memory's alone. Uploads, fills
+   and copies change the texture memory, and the target takes them only where they meet a frame in use. Its texels elsewhere are
+   unused: nothing reads texture space from the target. Captures, read-backs, a copy's source and dumps take the texture memory's
+   picture there, and a primitive that samples texture space reads the texture provider, live and in a replay
+   (a replay's capture is of a frame, as the live one's). The one sync point is the live set
+   changing: where a frame comes into use, the target takes the texture memory's picture once; where one goes out of use, what
+   only the target held there (stale) is read back first. A copy the target cannot make whole (its source or destination not all in
+   frames in use) gives its destination's live parts the texture memory's result, so what only the target holds of its source is
+   read back first. No draw and no fill without pixels goes to texture space (the texture memory would never have it). A census
+   of the gate's routes, the fight lane, the save screen and the opening found none. `ROOD_SPACE_CHECK=1` stops the game at the
+   first one; `frame_space_smoke` and `snapshot_equivalence` run with it on. Since step 5 the title's captures at
+   640..800 x 256..480 are `TITLE_MENU`'s (frame 8), cut at its edge (480); measured against the texture memory they are 0 texels
+   apart.
+   Ties left (not this step's): the frames keep the PS1's positions. The game also aliases regions instead of naming what it means:
+   a draw named `SAVE_1` is the right half of `FRAME_0` while the buffers are 640 wide, and the title's frames overlap the same
+   way. Packing can come back once the game names the pictures it means and 3D is drawn with coverage that does not depend on
+   the offset.
 7. **PTGI, RT and post.** What sized itself from the target (`vk_rt.inc`, `ptgi.c`, `vk_render.inc`, `vk_present.c` SSAA, the photo
    paths `gpu_hw_photo.inc`, `vk_hw_photo.inc`, the dev overlay's size line) reads the shown frame's cell. Extra gate: the GI, effects and
    sky suites (`effects_world_smoke`, `sky_native_smoke`, `effects_particles_native_smoke`), `frame_cost` with GI on.

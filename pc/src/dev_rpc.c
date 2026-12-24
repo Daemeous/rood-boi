@@ -5729,10 +5729,21 @@ static void handle_method(int peer, const char* request)
             fail(peer, id, -32602, "then_packet needs 1-255 whole words of hex");
             return;
         }
+        const char* fill = member(params, "fill"); /* (fill: [x, y, w, h, r, g, b], a VRAM fill as the game's ClearImage of 16-aligned x and w) */
+        int f[7];
+        if (fill && (sscanf(fill, " [ %d , %d , %d , %d , %d , %d , %d ]", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6]) != 7 || f[0] < 0
+                || f[1] < 0 || f[2] <= 0 || f[3] <= 0 || f[0] + f[2] > 1024 || f[1] + f[3] > 512 || (f[0] & 15) || (f[2] & 15))) {
+            fail(peer, id, -32602, "fill needs [x, y, w, h, r, g, b] inside VRAM, x and w multiples of 16");
+            return;
+        }
         if (frame >= 0)
             pc_frames_use((int)frame);
         pc_draw_env(frame < 0 ? -1 : (int)frame, (const int[4]) { (int)area[0], (int)area[1], (int)area[2], (int)area[3] },
             (const int[2]) { (int)area[4], (int)area[5] }, 0);
+        if (fill) {
+            extern void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b);
+            pc_vram_clear(f[0], f[1], f[2], f[3], f[4] & 255, f[5] & 255, f[6] & 255);
+        }
         if (count) {
             words[0] = (uint32_t)count << 24;
             pc_draw_packet(words, 0);
@@ -5743,6 +5754,9 @@ static void handle_method(int peer, const char* request)
             then_words[0] = (uint32_t)then_count << 24;
             pc_draw_packet(then_words, 0);
         }
+        int then_reset = 0; /* (then_reset: the frames in use back to the buffers alone, as vs_main_setFrames, with what was drawn still batched) */
+        if (bool_value(member(params, "then_reset"), &then_reset) && then_reset)
+            pc_frames_reset();
         snprintf(result, sizeof result, "{\"words\":%d}", count + then_count);
         reply(peer, id, result);
     } else if (!strcmp(method, "gpu_dump")) {

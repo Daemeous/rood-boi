@@ -870,7 +870,15 @@ static unsigned capture_tpage, capture_clut; /* the page and CLUT the capture of
 static int own_frame = -1; /* the frame (frames.h) the primitive samples (the capture is of it), -1: none */
 /* The frames in use and the buffers' size as the game had them when it made the records being drawn (C_FRAMES, frames.c pc_frames_sync). */
 static pc_frames_state hw_frames = { 0, 320, 240 };
-void pc_hw_frames(const pc_frames_state* state) { hw_frames = *state; }
+static void frames_changed(const pc_frames_state* old);
+void pc_hw_frames(const pc_frames_state* state)
+{
+    const pc_frames_state old = hw_frames;
+    if (pc_hw_active && (old.live != state->live || old.buffer_w != state->buffer_w || old.buffer_h != state->buffer_h))
+        flush(); /* (what was batched is drawn with the frames it came before) */
+    hw_frames = *state;
+    frames_changed(&old);
+}
 /* The drawing area (hw_cmd.h pc_hwc_draw_area): the frame drawn into (-1: none, the area lies in texture space), the area and the draw offset
  * in its logical units; out: where they lie in the target's units (x, y, w, h; x, y), mapped with the frames as the records were made. The
  * draws after it are clipped there. */
@@ -916,9 +924,8 @@ static int frame_whole(int frame, const int* r, int place[4])
     return pc_frames_place_in(&hw_frames, frame, whole, place) && r[0] >= place[0] && r[1] >= place[1] && r[0] + r[2] <= place[0] + place[2]
         && r[1] + r[3] <= place[1] + place[3];
 }
-/* Writes by space (A4): texture space is what meets no frame in use. The target still takes every write (it covers texture space until the
- * frames are packed as its only cells); the census says what that change has to carry: copies stay within texture space, and frames get
- * fills and pictures. RPC vram_stream "spaces". [0] texture space, [1] a frame in use, copies [2] from one into the other. */
+/* Writes by space (A4): texture space is what meets no frame in use. RPC vram_stream "spaces". [0] texture space, [1] a frame in use,
+ * copies [2] from one into the other. */
 struct { unsigned long long upload[2], fill[2], copy[3]; } pc_hw_space;
 static int in_frame(int x, int y, int w, int h)
 {
@@ -931,6 +938,170 @@ static int in_frame(int x, int y, int w, int h)
             return 1;
     }
     return 0;
+}
+/* Texture space is the texture memory's alone (A4 step 6): uploads, fills and copies there change the texture memory, and the target takes
+ * them only where frames are in use. Its texels elsewhere are unused: nothing reads texture space from the target (captures, read-backs,
+ * copy sources and dumps take the texture memory's picture there), and no draw or fill without pixels goes there (the texture memory
+ * would never see it; ROOD_SPACE_CHECK=1 stops the game at the first). Where a frame comes into use, the target takes the texture
+ * memory's picture once (frames_changed); where one goes out of use, what only the target held there (stale) is read back first. */
+/* The parts of rectangle (x, y, w, h) inside the places of the frames in use in `s` (inside: 1) or outside them (0), as disjoint
+ * rectangles into out (at most `max`); returns their count. */
+static int space_parts(const pc_frames_state* s, int inside, int x, int y, int w, int h, int (*out)[4], int max)
+{
+    int xs[2 * PC_FRAME_COUNT + 2], ys[2 * PC_FRAME_COUNT + 2], places[PC_FRAME_COUNT][4], nx = 0, ny = 0, np = 0, n = 0;
+    const int x1 = x + w, y1 = y + h;
+    if (w <= 0 || h <= 0)
+        return 0;
+    xs[nx++] = x, xs[nx++] = x1, ys[ny++] = y, ys[ny++] = y1;
+    for (int frame = 0; frame < PC_FRAME_COUNT; frame++) {
+        int local[4] = { 0, 0, 0, 0 }, *r = places[np];
+        if (!(s->live & 1u << frame))
+            continue;
+        pc_frames_size_in(s, frame, &local[2], &local[3]);
+        if (!pc_frames_place_in(s, frame, local, r) || r[2] <= 0 || r[3] <= 0)
+            continue;
+        ++np;
+        if (r[0] > x && r[0] < x1)
+            xs[nx++] = r[0];
+        if (r[0] + r[2] > x && r[0] + r[2] < x1)
+            xs[nx++] = r[0] + r[2];
+        if (r[1] > y && r[1] < y1)
+            ys[ny++] = r[1];
+        if (r[1] + r[3] > y && r[1] + r[3] < y1)
+            ys[ny++] = r[1] + r[3];
+    }
+    for (int i = 1; i < nx; i++) /* (sorted: a few edges) */
+        for (int j = i; j > 0 && xs[j - 1] > xs[j]; j--)
+            xs[j] ^= xs[j - 1], xs[j - 1] ^= xs[j], xs[j] ^= xs[j - 1];
+    for (int i = 1; i < ny; i++)
+        for (int j = i; j > 0 && ys[j - 1] > ys[j]; j--)
+            ys[j] ^= ys[j - 1], ys[j - 1] ^= ys[j], ys[j] ^= ys[j - 1];
+    for (int j = 0; j + 1 < ny; j++) {
+        if (ys[j + 1] <= ys[j])
+            continue;
+        for (int i = 0; i + 1 < nx;) {
+            if (xs[i + 1] <= xs[i]) {
+                ++i;
+                continue;
+            }
+            int run = i;
+            for (; run + 1 < nx; run++) { /* (the cells of this band on the wanted side, run together) */
+                int cx = xs[run], cy = ys[j], in = 0;
+                if (xs[run + 1] <= cx)
+                    continue;
+                for (int k = 0; k < np && !in; k++)
+                    in = cx >= places[k][0] && cx < places[k][0] + places[k][2] && cy >= places[k][1] && cy < places[k][1] + places[k][3];
+                if (in != inside)
+                    break;
+            }
+            if (run > i && n < max) {
+                out[n][0] = xs[i], out[n][1] = ys[j], out[n][2] = xs[run] - xs[i], out[n][3] = ys[j + 1] - ys[j];
+                ++n;
+            }
+            i = run > i ? run : i + 1;
+        }
+    }
+    return n;
+}
+enum { SPACE_PARTS = 4 * (2 * PC_FRAME_COUNT + 2) * (2 * PC_FRAME_COUNT + 2) };
+/* The parts of (x, y, w, h) where frames are in use now: what the target holds of it. */
+static int live_parts(int x, int y, int w, int h, int (*out)[4])
+{
+    return space_parts(&hw_frames, 1, x, y, w, h, out, SPACE_PARTS);
+}
+static int wholly_live(int x, int y, int w, int h)
+{
+    int parts[SPACE_PARTS][4], n = live_parts(x, y, w, h, parts), covered = 0;
+    for (int i = 0; i < n; i++)
+        covered += parts[i][2] * parts[i][3];
+    return w > 0 && h > 0 && covered == w * h;
+}
+/* ROOD_SPACE_CHECK=1: a draw or a fill without pixels that reaches texture space (outside every frame in use) stops the game, naming it.
+ * Nothing the game draws goes there (a census of the gate's routes, the fight lane, the save screen and the opening: none does). */
+static int space_check_on(void)
+{
+    static int on = -1;
+    if (on < 0)
+        on = getenv("ROOD_SPACE_CHECK") && atoi(getenv("ROOD_SPACE_CHECK"));
+    return on;
+}
+static void space_check(const char* what, int x, int y, int w, int h)
+{
+    if (!space_check_on() || w <= 0 || h <= 0 || wholly_live(x, y, w, h))
+        return;
+    fprintf(stderr, "[hw] CHECK: %s at %d,%d %dx%d reaches texture space (frames in use %#x, drawing area's frame %d)\n", what, x, y, w, h,
+        hw_frames.live, primitive_frame);
+    fflush(stderr);
+    abort();
+}
+static void bands_for(int x0, int y0, int x1, int y1, uint32_t bands[16]);
+static void upload_dirty(const uint32_t want[16]);
+static void upload_target_part(int x, int y, int w, int h);
+static void mark_dirty(int x0, int y0, int x1, int y1);
+static void record_image_upload(int x, int y, int w, int h, const uint16_t* pixels, int compressed, uint64_t order);
+/* The texture memory's picture of (x, y, w, h) into the target where frames are in use (the sampled copy brought up to it first), and
+ * into the recording there, so a replay has it too (texture space is not the replays' either). */
+static void target_from_texture(int x, int y, int w, int h, uint64_t order)
+{
+    int parts[SPACE_PARTS][4], n = live_parts(x, y, w, h, parts);
+    if (!n)
+        return;
+    uint32_t bands[16] = { 0 };
+    mark_dirty(x, y, x + w - 1, y + h - 1);
+    bands_for(x, y, x + w - 1, y + h - 1, bands);
+    upload_dirty(bands);
+    for (int i = 0; i < n; i++) {
+        upload_target_part(parts[i][0], parts[i][1], parts[i][2], parts[i][3]);
+        record_image_upload(parts[i][0], parts[i][1], parts[i][2], parts[i][3], NULL, 0, order);
+    }
+}
+static void capture_into_renderer(int x0, int y0, int x1, int y1);
+/* What only the target holds (stale) in (x, y, w, h), wrapping at VRAM's edges, read back into the texture memory. */
+static void read_back_stale(int x, int y, int w, int h)
+{
+    for (int a = 0; a < 2; a++)
+        for (int b = 0; b < 2; b++) {
+            int px = a ? 0 : x, py = b ? 0 : y;
+            int pw = a ? x + w - 1024 : (x + w > 1024 ? 1024 - x : w), ph = b ? y + h - 512 : (y + h > 512 ? 512 - y : h);
+            int box[4];
+            if (pw <= 0 || ph <= 0 || px < 0 || py < 0
+                || !(pc_stale_bbox_rows(&cstale, 0, px, py, pw, ph, box) || pc_stale_bbox_rows(&cstale, 1, px, py, pw, ph, box)))
+                continue;
+            capture_into_renderer(px, py, px + pw, py + ph);
+            pc_stale_clear_covered(&cstale, px, py, pw, ph);
+        }
+}
+/* The frames in use changed (from `old`): what only the target held where a frame went out of use is read back, then where one came into
+ * use the target takes the texture memory's picture. */
+static void frames_changed(const pc_frames_state* old)
+{
+    if (!pc_hw_active || (old->live == hw_frames.live && old->buffer_w == hw_frames.buffer_w && old->buffer_h == hw_frames.buffer_h))
+        return;
+    const pc_frames_state now = hw_frames;
+    for (int pass = 0; pass < 2; pass++) {
+        const pc_frames_state* from = pass ? &now : old; /* pass 0: the places going out of use; 1: those coming into use */
+        const pc_frames_state* other = pass ? old : &now;
+        hw_frames = *from;
+        for (int frame = 0; frame < PC_FRAME_COUNT; frame++) {
+            int local[4] = { 0, 0, 0, 0 }, r[4], parts[SPACE_PARTS][4];
+            if (!(from->live & 1u << frame))
+                continue;
+            pc_frames_size_in(from, frame, &local[2], &local[3]);
+            if (!pc_frames_place_in(from, frame, local, r))
+                continue;
+            for (int i = 0, n = space_parts(other, 0, r[0], r[1], r[2], r[3], parts, SPACE_PARTS); i < n; i++) {
+                const int* p = parts[i];
+                if (!pass) {
+                    read_back_stale(p[0], p[1], p[2], p[3]);
+                    continue;
+                }
+                if (ms_scope == target_fbo)
+                    ms_end_over(p[0], p[1], p[2], p[3]);
+                target_from_texture(p[0], p[1], p[2], p[3], 0);
+            }
+        }
+    }
+    hw_frames = now;
 }
 static void own_apply(void);
 /* The renderer's VRAM (T5 S2): the texture memory, the one image of it: what the stream's commands (upload, fill, copy: each applied at its event) and the read-backs have made, and
@@ -2031,6 +2202,18 @@ static void flush(void)
 {
     if (text_piece_count && !text_emitting)
         text_run_flush(); /* buffered text first: it was drawn before what follows */
+    if (batch_count && !ui_pass_fbo && space_check_on()) { /* (what it draws: its vertices' box in its drawing area) */
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (int i = 0; i < batch_count; i++) {
+            x0 = batch[i].x < x0 ? batch[i].x : x0, y0 = batch[i].y < y0 ? batch[i].y : y0;
+            x1 = batch[i].x > x1 ? batch[i].x : x1, y1 = batch[i].y > y1 ? batch[i].y : y1;
+        }
+        int a0 = (int)floorf(x0), b0 = (int)floorf(y0), a1 = (int)ceilf(x1), b1 = (int)ceilf(y1);
+        a0 = a0 > batch_clip[0] ? a0 : batch_clip[0], b0 = b0 > batch_clip[1] ? b0 : batch_clip[1];
+        a1 = a1 < batch_clip[0] + batch_clip[2] ? a1 : batch_clip[0] + batch_clip[2];
+        b1 = b1 < batch_clip[1] + batch_clip[3] ? b1 : batch_clip[1] + batch_clip[3];
+        space_check("a draw", a0, b0, a1 - a0, b1 - b0);
+    }
     if (batch_count) {
         pc_ui_upscale_prepare(); /* the magnified 2D regions it samples */
         if (overlay_on && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
@@ -2049,6 +2232,7 @@ static void flush(void)
     if (has_pending_translucent) {
         has_pending_translucent = 0;
         const typeof(pending_translucent)* t = &pending_translucent;
+        space_check("a translucent native list", t->clip[0], t->clip[1], t->clip[2], t->clip[3]);
         overlay_bake_rect(t->clip[0], t->clip[1], t->clip[0] + t->clip[2], t->clip[1] + t->clip[3]);
         if (draw_translucent(target_fbo, t->list, t->first, t->count, t->clip, t->ox, t->oy, t->window, t->mask, NULL,
                 1.0f))
@@ -4265,6 +4449,8 @@ void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, int frame, cons
         return;
     texture_put(x, y, w, h, pixels); /* the stream's fill event */
     ++pc_hw_space.fill[in_frame(x, y, w, h)];
+    if (!pixels)
+        space_check("a fill without pixels", x, y, w, h); /* (the texture memory would never have it) */
     flush();
     overlay_bake_rect(x, y, x + w, y + h);
     record_fill(x, y, w, h, r, g, b, frame, order);
@@ -4274,9 +4460,10 @@ void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, int frame, cons
     if (pixels) {
         pc_stale_clear_covered(&cstale, x, y, w, h);
     } else {
-        /* The frame background and diagnostic clears change only the target. */
-        const int area[4] = { x, y, w, h };
-        mark_stale_kind(area, STALE_PLACED);
+        /* The frame background and diagnostic clears change only the target (where frames are in use). */
+        int parts[SPACE_PARTS][4];
+        for (int i = 0, n = live_parts(x, y, w, h, parts); i < n; i++)
+            mark_stale_kind(parts[i], STALE_PLACED);
     }
 }
 /* A scene layer supplies a side matte explicitly. The centred source
@@ -4296,7 +4483,19 @@ void pc_hw_frame_background(pc_view_background background, const int area[4])
         pc_hw_fill(right_start, y, x + w - right_start, h, r, g, b, primitive_frame, NULL, 0);
     }
 }
+static void fill_target_part(GLuint fbo, int x, int y, int w, int h, int r, int g, int b);
+/* A fill of the target (the live target: where frames are in use, live_parts) or the replay target. */
 static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, int b)
+{
+    if (fbo != target_fbo) {
+        fill_target_part(fbo, x, y, w, h, r, g, b);
+        return;
+    }
+    int parts[SPACE_PARTS][4];
+    for (int i = 0, n = live_parts(x, y, w, h, parts); i < n; i++)
+        fill_target_part(fbo, parts[i][0], parts[i][1], parts[i][2], parts[i][3], r, g, b);
+}
+static void fill_target_part(GLuint fbo, int x, int y, int w, int h, int r, int g, int b)
 {
     /* A fill over a native list's area clears what hid packets there. */
     if (occlusion_on && x < occlusion_rect[0] + occlusion_rect[2] && occlusion_rect[0] < x + w
@@ -4532,6 +4731,13 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_
     if (widescreen_screen_upload(x, y, w, h, role))
         return;
     pc_stale_clear_covered(&cstale, x, y, w, h); /* (the array and the target are equal there now) */
+    int parts[SPACE_PARTS][4];
+    for (int i = 0, n = live_parts(x, y, w, h, parts); i < n; i++)
+        upload_target_part(parts[i][0], parts[i][1], parts[i][2], parts[i][3]);
+}
+/* The texture memory's picture of (x, y, w, h) into the target. */
+static void upload_target_part(int x, int y, int w, int h)
+{
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         pc_vk_hw_upload_rect(x, y, w, h);
@@ -4551,7 +4757,13 @@ void pc_hw_palette_set(int slot, int first, int count, const uint16_t* colours, 
 void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check, uint64_t order)
 { PC_HW_METER(copy);
     /* A VRAM copy: a stale source makes the destination stale (copied back when something reads it), rather than reading the target back
-     * for every copy (the game copies two pixels from the screen's corner every frame). */
+     * for every copy (the game copies two pixels from the screen's corner every frame). The target makes it only from frames in use into
+     * frames in use; otherwise the destination's live parts take the texture memory's result, so what only the target holds of the
+     * source is read back first. */
+    const int on_target = pc_hw_active && w > 0 && h > 0 && sx + w <= 1024 && sy + h <= 512 && dx + w <= 1024 && dy + h <= 512
+        && wholly_live(sx, sy, w, h) && wholly_live(dx, dy, w, h);
+    if (pc_hw_active && w > 0 && h > 0 && !on_target)
+        read_back_stale(sx, sy, w, h);
     pc_stale_copy(&cstale, sx, sy, dx, dy, w, h);
     if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
         texture_copy(sx, sy, dx, dy, w, h, mask_set, mask_check);
@@ -4576,6 +4788,10 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
         /* Wrapping copies are rare; take them from the exact native result. */
         pc_hw_mark(dx, dy, dx + w - 1, dy + h - 1);
         pc_hw_upload(dx, dy, dx + w > 1024 ? 1024 - dx : w, dy + h > 512 ? 512 - dy : h, NULL, PC_UPLOAD_TEXTURE, order);
+        return;
+    }
+    if (!on_target) {
+        target_from_texture(dx, dy, w, h, order);
         return;
     }
     record_image_colour(IMAGE_COPY, sx, sy, dx, dy, w, h, order);
@@ -4788,7 +5004,7 @@ static void resync_texture_memory(const uint16_t* vram)
     memset(kept_frames, 0, sizeof kept_frames); /* (another time's frames) */
     kept_cut_valid = 0;
     primitive_frame = -1; /* (the restored drawing area is sent again before its first draw: hw_cmd.c area_sync) */
-    /* The target is now the texture memory exactly: nothing is stale (a stale cell is where the target holds more than the texture memory), whatever it was
+    /* The target is now the texture memory exactly (where frames are in use; texture space is the texture memory's alone): nothing is stale (a stale cell is where the target holds more than the texture memory), whatever it was
      * before the restore, restart or rewind, so the set starts empty and no read-back or own copy is hidden by it. */
     memset(&cstale, 0, sizeof cstale);
     memset(rec_cells, 0, sizeof rec_cells);
@@ -5314,6 +5530,8 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
         empty_surfaces(clip);
     if (objects < 0 || (objects && !surface_valid))
         return 0;
+    if (fbo == target_fbo)
+        space_check("a native list", clip[0], clip[1], clip[2], clip[3]);
     if (dirty_tiles)
         upload_all_dirty();
     int ms = ms_begin(fbo, clip); /* MSAA: into the multisampled twins */
@@ -5634,11 +5852,33 @@ static void pixels_to_vram(const unsigned char* pixels, int x0, int y0, int x1, 
                 | (src[3] >= 128 ? 0x8000 : 0));
     }
 }
+/* The texels of `parts` (rectangles inside (x, y, w, h)) from `packed` (w x h) into the texture memory. */
+static void texture_put_parts(int x, int y, int w, int h, const uint16_t* packed, int (*parts)[4], int n)
+{
+    if (n == 1 && parts[0][0] == x && parts[0][1] == y && parts[0][2] == w && parts[0][3] == h) {
+        texture_put(x, y, w, h, packed);
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        const int* p = parts[i];
+        uint16_t* rows = malloc((size_t)p[2] * (size_t)p[3] * sizeof *rows);
+        if (!rows)
+            return;
+        for (int j = 0; j < p[3]; j++)
+            memcpy(rows + (size_t)j * p[2], packed + (size_t)(p[1] - y + j) * w + (p[0] - x), (size_t)p[2] * sizeof *rows);
+        texture_put(p[0], p[1], p[2], p[3], rows);
+        free(rows);
+    }
+}
 /* An own copy where no capture serves the draw (an indexed page over the frame whose palette is not ready, or OpenGL): the target's pixels
- * of the rectangle, read back into the renderer's VRAM. A frame sample is a capture (own_apply). */
+ * of the rectangle where frames are in use, read back into the renderer's VRAM (texture space is the texture memory's already). A frame
+ * sample is a capture (own_apply). */
 static void capture_into_renderer(int x0, int y0, int x1, int y1)
 {
     if (!pc_hw_active || x1 <= x0 || y1 <= y0)
+        return;
+    int parts[SPACE_PARTS][4], n = live_parts(x0, y0, x1 - x0, y1 - y0, parts);
+    if (!n)
         return;
     flush();
     overlay_bake_rect(x0, y0, x1, y1);
@@ -5653,9 +5893,10 @@ static void capture_into_renderer(int x0, int y0, int x1, int y1)
     const unsigned char* src = pixels;
     for (int i = 0; i < w * h; i++, src += 4)
         packed[i] = (uint16_t)((src[0] >> 3) | ((src[1] >> 3) << 5) | ((src[2] >> 3) << 10) | (src[3] >= 128 ? 0x8000 : 0));
-    texture_put(x0, y0, w, h, packed);
+    texture_put_parts(x0, y0, w, h, packed, parts, n); /* (one read of the whole extent, as a capture: pc_hw_capture_target) */
     free(packed);
-    mark_dirty(x0, y0, x1 - 1, y1 - 1); /* the sampled copy follows */
+    for (int i = 0; i < n; i++)
+        mark_dirty(parts[i][0], parts[i][1], parts[i][0] + parts[i][2] - 1, parts[i][1] + parts[i][3] - 1); /* the sampled copy follows */
 }
 /* A capture: the target's picture of the rectangle (x, y, w, h) as it is, read in one blit of exactly that extent. The extent is the
  * request's, never a stale rectangle's: the driver's nearest blit places its samples by the extent it is given (measured with a probe:
@@ -5679,6 +5920,13 @@ void pc_hw_capture_target(int x, int y, int w, int h, pc_target_capture mode, pc
     const unsigned char* src = pixels;
     for (int i = 0; i < w * h; i++, src += 4)
         packed[i] = (uint16_t)((src[0] >> 3) | ((src[1] >> 3) << 5) | ((src[2] >> 3) << 10) | (src[3] >= 128 ? 0x8000 : 0));
+    {
+        int parts[SPACE_PARTS][4]; /* (texture space: the texture memory's picture, not the target's unused texels) */
+        for (int i = 0, n = space_parts(&hw_frames, 0, x0, y0, w, h, parts, SPACE_PARTS); i < n; i++)
+            for (int j = 0; j < parts[i][3]; j++)
+                pc_tex_read(renderer_view(), parts[i][0], parts[i][1] + j, parts[i][2], 1,
+                    packed + (size_t)(parts[i][1] - y0 + j) * w + (parts[i][0] - x0));
+    }
     int k = reply->count++;
     reply->rect[k].x = x0, reply->rect[k].y = y0, reply->rect[k].w = w, reply->rect[k].h = h;
     reply->rect[k].pixels = packed;
@@ -5833,7 +6081,8 @@ void pc_hw_sample_texture(unsigned tpage, unsigned clut, unsigned window, int u0
     if (own_frame >= 0) {
         own_want[2] = own_want[2] < place[0] + place[2] ? own_want[2] : place[0] + place[2];
         own_want[3] = own_want[3] < place[1] + place[3] ? own_want[3] : place[1] + place[3];
-    }
+    } else
+        own_want_valid = 0; /* (in texture space: the texture memory's, sampled as it is) */
     own_tpage = tpage, own_clut = clut, own_window = window;
     own_add(x0, ty0, (x1 > 1023 ? 1023 : x1) - x0 + 1, v1 - v0 + 1);
     if (depth < 2) {
@@ -5841,7 +6090,7 @@ void pc_hw_sample_texture(unsigned tpage, unsigned clut, unsigned window, int u0
          * resource, so the CLUT must not lie under the frame itself. */
         int texel_rects = own_count;
         own_add(reach[1][0], reach[1][1], reach[1][2] - reach[1][0] + 1, 1);
-        own_want_valid = texel_rects > 0 && own_count == texel_rects;
+        own_want_valid = own_frame >= 0 && texel_rects > 0 && own_count == texel_rects;
     }
     own_active = own_count > 0;
     if (sync_debug && own_count)
@@ -7503,13 +7752,27 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
          * the live draw's own_apply does; the shader reads nothing else for it, so the copy of those texels into the sampled VRAM is left out. */
         int captured = 0;
 #ifdef ROOD_VULKAN
+        /* A capture is of a frame, as the live draw's (pc_hw_sample_texture): the texels in the frame that holds them (the drawing area's
+         * first, else the one their corner is in, cut at its edge), never texture space (the replay target's texels there are unused: the
+         * opening's copy of them is not the texture memory). */
+        int cap[4] = { texels[0], texels[1], texels[2], texels[3] }, place[4], cap_frame = -1;
+        if (texels[2] > texels[0] && texels[3] > texels[1]) {
+            const int wanted[4] = { texels[0], texels[1], texels[2] - texels[0], texels[3] - texels[1] };
+            cap_frame = pc_frames_holding_in(&op->frames, wanted, op->frame, place);
+            if (cap_frame < 0)
+                cap_frame = pc_frames_at_in(&op->frames, texels[0], texels[1], place);
+            if (cap_frame >= 0) {
+                cap[2] = cap[2] < place[0] + place[2] ? cap[2] : place[0] + place[2];
+                cap[3] = cap[3] < place[1] + place[3] ? cap[3] : place[1] + place[3];
+            }
+        }
         /* (a batch that samples a frame what an earlier op of this replay drew, the live one having read it from VRAM: from the replay's capture too) */
-        if (pc_vk_on() && !(scratch[0].window & WINDOW_CAPTURE) && op_feedback(b, o) && ((scratch[0].tpage >> 7) & 3) == 2)
+        if (pc_vk_on() && cap_frame >= 0 && !(scratch[0].window & WINDOW_CAPTURE) && op_feedback(b, o) && ((scratch[0].tpage >> 7) & 3) == 2)
             for (int v = 0; v < op->count; v++)
                 scratch[v].window |= WINDOW_CAPTURE;
-        captured = pc_vk_on() && (scratch[0].window & WINDOW_CAPTURE) && texels[2] > texels[0] && texels[3] > texels[1];
+        captured = pc_vk_on() && cap_frame >= 0 && (scratch[0].window & WINDOW_CAPTURE);
         if (captured && ms_scope == replay.fbo)
-            ms_end_over(texels[0], texels[1], texels[2] - texels[0], texels[3] - texels[1]);
+            ms_end_over(cap[0], cap[1], cap[2] - cap[0], cap[3] - cap[1]);
 #endif
         if (composition && (captured || op_feedback(b, o)) /* (what it reads: the picture with them, as the live copy's, own_rects) */
             && replay_bake_under(NULL, 0, NULL, texels[0], texels[1], texels[2], texels[3]) && op->bind_count > 0)
@@ -7523,7 +7786,7 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
          * buffer. Read from the live drawing, a darkening copy (Game Over's) left the HUD figure and the gauges' pieces over black lit (black
          * is transparent to it) and dropped them at once elsewhere. */
         if (captured && (!retained_capture || with_records))
-            pc_vk_hw_capture(1, texels[0], texels[1], texels[2], texels[3]);
+            pc_vk_hw_capture(1, cap[0], cap[1], cap[2], cap[3]);
         /* A copy of the other frame buffer (MENU5's afterimage) reads the frame drawn there just before this one, as composed at its own
          * moment with the records drawn in (the Map's rooms; keep_frame): the live capture has the game's packets only. (Rows past that
          * picture keep the capture's.) */
@@ -10595,8 +10858,18 @@ int pc_hw_dump_now(const char* path, pc_hw_dump_target target, int rect[4])
         ui_pass_fbo = 0;
         ui_image.valid = 0; /* The next present rebuilds the window-resolution overlay. */
         force_replay = 1;
-    } else if (!use_replay)
+    } else if (!use_replay) {
         overlay_bake_all(); /* (the target as the game drew it) */
+        int parts[SPACE_PARTS][4]; /* (texture space: the texture memory's picture, into the target's unused texels there) */
+        const int n = space_parts(&hw_frames, 0, 0, 0, 1024, 512, parts, SPACE_PARTS);
+        ms_end();
+        for (int i = 0; i < n; i++)
+            pc_hw_mark(parts[i][0], parts[i][1], parts[i][0] + parts[i][2] - 1, parts[i][1] + parts[i][3] - 1);
+        if (n)
+            upload_all_dirty();
+        for (int i = 0; i < n; i++)
+            upload_target_part(parts[i][0], parts[i][1], parts[i][2], parts[i][3]);
+    }
     ms_end();
 #ifdef ROOD_VULKAN
     if (pc_vk_on())

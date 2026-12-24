@@ -591,6 +591,21 @@ int pc_vram_stream_json(char* out, int size)
             ",\"spaces\":{\"upload\":[%llu,%llu],\"fill\":[%llu,%llu],\"copy\":[%llu,%llu,%llu]}}", pc_hw_space.upload[0],
             pc_hw_space.upload[1], pc_hw_space.fill[0], pc_hw_space.fill[1], pc_hw_space.copy[0], pc_hw_space.copy[1], pc_hw_space.copy[2]);
     }
+    if (n > 2 && n + 40 + 32 * PC_FRAME_COUNT < size) { /* + "frames": the places of the frames in use (x, y, w, h), frames.h */
+        pc_frames_state frames;
+        pc_frames_state_now(&frames);
+        n -= 1;
+        n += snprintf(out + n, (size_t)(size - n), ",\"frames\":[");
+        for (int frame = 0, first = 1; frame < PC_FRAME_COUNT; frame++) {
+            int local[4] = { 0, 0, 0, 0 }, r[4];
+            if (!(frames.live & 1u << frame))
+                continue;
+            pc_frames_size_in(&frames, frame, &local[2], &local[3]);
+            if (pc_frames_place_in(&frames, frame, local, r))
+                n += snprintf(out + n, (size_t)(size - n), "%s[%d,%d,%d,%d]", first ? "" : ",", r[0], r[1], r[2], r[3]), first = 0;
+        }
+        n += snprintf(out + n, (size_t)(size - n), "]}");
+    }
     if (n > 2 && pc_jitter_json && n + 160 < size) { /* + "jitter" (render_jitter.c) */
         n -= 1;
         n += pc_jitter_json(out + n, size - n);

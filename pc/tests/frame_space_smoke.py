@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """The game's writes by space (pc/src/gpu_hw.c pc_hw_space; pc/docs/plans/2026-12-22-t5-texture-space.md, A4 step 1): texture
 space is what meets no frame in use (frames.c: a frame is in use from the game's first naming of it until vs_main_setFrames).
-The renderer's target still takes every write; these cases hold what the later steps rely on.
+Texture space is the texture memory's alone (step 6): the target takes writes there only where frames are in use, and nothing reads
+texture space from it. The game runs with ROOD_SPACE_CHECK=1 (a draw or a fill without pixels in texture space stops it).
 
     python3 pc/tests/frame_space_smoke.py
 
-At the opening checkpoint, where only the game's two buffers are in use (RPC gpu_draw writes, RPC gpu_dump reads the target):
+At the opening checkpoint, where only the game's two buffers are in use (RPC gpu_draw writes, RPC gpu_dump reads the target, and
+the texture memory where no frame is in use):
 1. Census: 300 vsyncs of the opening's own play copy only within texture space (none touches a frame in use).
 2. After many uploads all over texture space, a quad drawn in the buffer and copied out of it: the buffer keeps the quad and
    the copy has it; an image uploaded outside every frame's place and copied into the buffer shows there.
@@ -17,8 +19,13 @@ At the opening checkpoint, where only the game's two buffers are in use (RPC gpu
    in use that holds them: an area named after it, before the batch is flushed, does not change that); after an in-process rewind the
    filing is a fresh run's from the same state. Texels whole in one frame though their corner lies in another (x 600..680: buffer 1 and the
    title menu's frame overlap) are filed under the one that holds them.
-4. On Vulkan and OpenGL: a narrow image (a CLUT's width) uploaded over part of a stale cell (a quad drawn outside every frame),
-   then sampled by a sprite (which reads the cell back): the texture memory and the sprite have the image, not the quad.
+   A draw still batched when its frame leaves use (the title menu's frame, the buffers alone again) is drawn with the frames it
+   came before, and the texture memory has it.
+   In a game of its own (nothing dumped first): a sprite sampling texels the game put in texture space, after a fill over part
+   of them, is redrawn as it was drawn live (a replay reads no texture space from its target).
+4. On Vulkan and OpenGL, without the check: a narrow image (a CLUT's width) uploaded over part of a cell a quad was drawn into
+   outside every frame, then sampled by a sprite: the texture memory and the sprite have the image, not the quad (the target's
+   texels there are unused: never read back). With the check, that quad stops the game, naming it.
 5. 64 bits, the engine library (build_boot.py --engine-library): after an RPC reload the renderer is sent the frames in use
    again (an upload into the buffer counts as a write to a frame).
 """
@@ -111,7 +118,7 @@ def trace_lines(log, u, v, timeout=10.0):
 def static_cases(work):
     socket = f"/tmp/rood-frame-space-{os.getpid()}.sock"
     game = checkpoints.launch_at("opening", fast=True, socket_path=socket, log=work / "game.log",
-                                 extra_env=checkpoints._base_env(work))
+                                 extra_env=base_env(work))
     try:
         # 1. Census of the opening's own writes.
         before = game.call("vram_stream")["spaces"]
@@ -154,6 +161,17 @@ def static_cases(work):
         finally:
             game.store("vs_main_frames[0].w", width)
             game.store("vs_main_frames[1].w", width)
+
+        # (and) A frame going out of use with a draw in it still batched (RPC gpu_draw then_reset: vs_main_setFrames's reset in the same
+        # stream; before widescreen, which places 2D elsewhere): the draw is drawn with the frames it came before (no CHECK stop), and
+        # what only the target held there is read back into the texture memory as its place leaves use.
+        qx, qy = 200, 300  # (the title menu's frame at 512, 0: x 712, y 300, outside the buffers)
+        game.call("gpu_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, then_reset=True, frame=TITLE_MENU, area_w=512, area_h=480,
+                  packet=word_hex(quad(qx, qy, 32, 32, RED)))
+        words = bytes.fromhex(game.call("texmem", x=512 + qx + 4, y=qy + 4, w=24, h=24)["hex"])
+        texels = {(words[i] | words[i + 1] << 8) & 0x7FFF for i in range(0, len(words), 2)}
+        check(texels == {0x001F},
+              f"a draw still batched when its frame leaves use is drawn, and the texture memory has it ({sorted(texels)[:4]})")
 
         # 3. A screen copy ended by a copy in texture space (widescreen: a screen copy's sprite is a cover).
         game.call("graphics", widescreen=True)
@@ -241,7 +259,7 @@ def static_cases(work):
         _, rewound, _ = newest_ops(game, probe)
     finally:
         game.close()
-    fresh_game = rood_rpc.Game.launch(snapshot=snap, fast=True, log=work / "game-fresh.log", extra_env=checkpoints._base_env(work),
+    fresh_game = rood_rpc.Game.launch(snapshot=snap, fast=True, log=work / "game-fresh.log", extra_env=base_env(work),
                                       socket_path=f"/tmp/rood-frame-space-fresh-{os.getpid()}.sock")
     try:
         _, fresh, _ = newest_ops(fresh_game, probe)
@@ -253,12 +271,60 @@ def static_cases(work):
           f"rewound {[rewound[i] for i in pick]}, fresh {[fresh[i] for i in pick]})")
 
 
+def base_env(work, **more):
+    return {**checkpoints._base_env(work), "ROOD_SPACE_CHECK": "1", **more}
+
+
+CELL = (384, 320, 64, 16)  # (one cell outside every frame's place)
+
+
+def replay_case(work):
+    game = checkpoints.launch_at("opening", fast=True, socket_path=f"/tmp/rood-frame-space-replay-{os.getpid()}.sock",
+                                 log=work / "replay.log", extra_env=base_env(work))
+    try:
+        # A replay reads no texture space from its target: a fill (the game's ClearImage, RPC gpu_draw fill) in texture space over
+        # part of texels the game put there long before (never in the replay target), then a sprite in the buffer sampling them (a
+        # sample of what an earlier op drew: the replay's capture, op_feedback). Widescreen off: the sprite lies where it is drawn. The
+        # redrawn frame (RPC ui_upscale redraw) equals the live one over the sprite, which changed the picture there. A game of its own:
+        # nothing dumped the target before (a dump fills the target's unused texels from the texture memory, which the replay's opening
+        # would then copy).
+        game.call("graphics", widescreen=False)
+        places = game.call("vram_stream")["frames"]
+        best = None
+        for by in range(256, 480, 32):
+            for bx in range(320, 1024, 64):
+                if any(bx < x + w and x < bx + 32 and by < y + h and y < by + 32 for x, y, w, h in places):
+                    continue
+                block = bytes.fromhex(game.call("texmem", x=bx, y=by, w=32, h=32)["hex"])
+                distinct = len({block[i:i + 2] for i in range(0, len(block), 2)})
+                if best is None or distinct > best[0]:
+                    best = (distinct, bx, by)
+        distinct, bx, by = best
+        check(distinct > 16 and not any(bx < x + w and x < bx + 32 and by < y + h and y < by + 32 for x, y, w, h in places),
+              f"the sampled texels ({bx},{by} 32x32, {distinct} values) lie outside every frame in use ({places})")
+        game.call("ui_upscale", redraw=str(work / "before.ppm"))  # (not a dump: see above)
+        before = np.asarray(Image.open(work / "before.ppm").convert("RGB")).astype(int)
+        game.call("gpu_draw", area_x=0, area_y=0, area_w=320, area_h=224, offset_x=0, offset_y=0, fill=[bx, by, 16, 16, 255, 0, 0],
+                  packet=word_hex(sprite((bx // 64) | 1 << 4 | 2 << 7, bx % 64, by - 256, 32, 32)))
+        live, scale = target(game, work)
+        game.call("ui_upscale", redraw=str(work / "redraw.ppm"))
+        redrawn = np.asarray(Image.open(work / "redraw.ppm").convert("RGB")).astype(int)
+        sprite_rect = (slice(0, 32 * scale), slice(0, 32 * scale))
+        changed = int((np.abs(live[sprite_rect] - before[sprite_rect]).max(axis=2) > 8).sum())
+        apart = int((np.abs(live[sprite_rect] - redrawn[sprite_rect]).max(axis=2) > 8).sum())
+        check(changed > (32 * scale) ** 2 // 2 and area_is(live, scale, 0, 0, 16, 16, (248, 0, 0)),
+              f"the sprite changed the live picture where it is drawn ({changed} of {(32 * scale) ** 2} pixels) and shows the fill")
+        check(apart == 0, f"a sprite sampling texture space after a fill there is redrawn as drawn live ({apart} pixels apart)")
+    finally:
+        game.close()
+
+
 def stale_case(work, renderer):
     socket = f"/tmp/rood-frame-space-stale-{os.getpid()}.sock"
     game = checkpoints.launch_at("opening", fast=True, socket_path=socket, log=work / f"stale-{renderer}.log",
-                                 extra_env=dict(checkpoints._base_env(work), ROOD_RENDERER=renderer))
+                                 extra_env=base_env(work, ROOD_RENDERER=renderer, ROOD_SPACE_CHECK="0"))
     try:
-        cell = (384, 320, 64, 16)  # (one stale cell, outside every frame's place)
+        cell = CELL
         packet(game, quad(0, 0, 64, 16, RED), area=cell)
         upload(game, 400, 320, 16, 4, GREEN)
         tpage = (cell[0] // 64) | 1 << 4 | 2 << 7  # 15-bit texels, page 384,256
@@ -268,6 +334,21 @@ def stale_case(work, renderer):
               f"{renderer}: a narrow upload over a stale cell stays in the texture memory after a sprite reads the cell back")
         image, scale = target(game, work)
         check(area_is(image, scale, 0, 0, 16, 4, (0, 248, 0)), f"{renderer}: and the sprite shows it")
+    finally:
+        game.close()
+    log = work / f"checked-{renderer}.log"
+    game = checkpoints.launch_at("opening", fast=True, socket_path=socket, log=log,
+                                 extra_env=base_env(work, ROOD_RENDERER=renderer))
+    try:
+        try:
+            packet(game, quad(0, 0, 64, 16, RED), area=CELL)
+            game.call("gpu_dump", path=str(work / "checked.ppm"))  # (the records applied)
+            stopped = False
+        except rood_rpc.RpcError:
+            stopped = True
+        text = log.read_text(errors="replace")
+        check(stopped and "[hw] CHECK: a draw at 384,320 64x16 reaches texture space" in text,
+              f"{renderer}: with ROOD_SPACE_CHECK=1 a draw outside every frame stops the game, naming it")
     finally:
         game.close()
 
@@ -283,7 +364,7 @@ def reload_case(work):
     rood_rpc.BINARY = base.DEV / "rood_host"
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"  # (the split build's pinned layout differs from the static binary's snapshots)
     os.environ["ROOD_SYMBOLS"] = str(base.DEV / "rood_host")
-    env = dict(checkpoints._base_env(work), ROOD_ENGINE_LIBRARY=str(library))
+    env = base_env(work, ROOD_ENGINE_LIBRARY=str(library))
     game = checkpoints.launch_at("opening", fast=True, socket_path=f"/tmp/rood-frame-space-reload-{os.getpid()}.sock",
                                  log=work / "reload.log", extra_env=env)
     try:
@@ -309,6 +390,7 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     static_cases(work)
+    replay_case(work)
     for renderer in ("vulkan", "gl"):
         stale_case(work, renderer)
     reload_case(work)
