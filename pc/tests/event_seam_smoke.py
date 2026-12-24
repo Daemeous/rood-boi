@@ -163,9 +163,13 @@ class Symbols:
     tables, callbacks, an effect's source table): a word that is exactly the address of a function of the game's
     code, or the start of an object of its read-only data, is hashed as that symbol's name. A local name several
     units use (an overlay's `source.0`) is told apart by its place among the symbols of that name, the same in every
-    build. HOST_POINTER_STATICS are left out. Every other word is compared as it is (a host data address, or an
-    address inside an object, is not named: the game's numbers, a CLUT's coordinates, land on one in one build and
-    not the other)."""
+    build. A word inside the game's read-only data that starts no object (a menu's table of its strings points into
+    the strings the compiler pooled, which have no symbols, and a string added anywhere before them moves them) is
+    hashed as what it points at: the object it lies in and its offset there, or in the pool the string it lies in
+    (from the NUL before it to the one after) and its offset in that string. Zig's unnamed constants (__anon_N, numbered
+    as the compiler makes them) are named by their bytes. HOST_POINTER_STATICS are left out. Every
+    other word is compared as it is (a host data address, or an address inside a function, is not named: the game's
+    numbers, a CLUT's coordinates, land on one in one build and not the other)."""
 
     def __init__(self, binary):
         import numpy as np
@@ -181,7 +185,15 @@ class Symbols:
         if set(pinned) != {"rood_game_text", "rood_game_rodata"}:
             raise RpcError(f"{binary}: no pinned game code or constants (rood_game_text, rood_game_rodata)")
         text, rodata = pinned["rood_game_text"], pinned["rood_game_rodata"]
-        constants = {}
+        self.rodata = rodata
+        for line in sections.stdout.splitlines():
+            parts = line.replace("[ ", "[").split()
+            if len(parts) > 5 and parts[1] == "rood_game_rodata":
+                with open(binary, "rb") as f:
+                    f.seek(int(parts[4], 16))
+                    self.rodata_bytes = f.read(rodata[1] - rodata[0])
+        self.objects = []  # (start, end, name#n) of the sized objects of the read-only data
+        constants, sizes = {}, {}
         self.masks, masked = [], set()
         for line in nm.stdout.splitlines():
             parts = line.split()
@@ -195,16 +207,40 @@ class Symbols:
                 rows[address] = name  # one name per address, the same in every build
             elif kind in "Rr" and rodata[0] <= address < rodata[1]:
                 constants.setdefault(address, set()).add(name)
+                if len(parts) == 4:
+                    sizes[address] = max(sizes.get(address, 0), int(parts[1], 16))
         seen = {}
         for address in sorted(constants):
             name = min(constants[address])
+            if name.startswith("__anon_") and sizes.get(address):
+                # (Zig's unnamed constants are numbered in the order the compiler makes them: one added anywhere renumbers the
+                # rest, so one is named by its bytes)
+                at = address - rodata[0]
+                name = "anon:" + self.rodata_bytes[at:at + sizes[address]].hex()
             seen[name] = seen.get(name, -1) + 1
             rows.setdefault(address, f"{name}#{seen[name]}")
+            if sizes.get(address):
+                self.objects.append((address, address + sizes[address], rows[address]))
+        self.object_starts = [o[0] for o in self.objects]
         if masked != set(HOST_POINTER_STATICS):
             raise RpcError(f"{binary}: host statics {sorted(set(HOST_POINTER_STATICS) - masked)} not found")
         self.addresses = np.array(sorted(rows), dtype=np.uint64)
         self.keys = np.array([int.from_bytes(hashlib.sha256(rows[a].encode()).digest()[:8], "little")
                               for a in sorted(rows)], dtype=np.uint64)
+
+    def pointee(self, address):
+        """The key of a word inside the read-only data that starts no object: what it points at."""
+        import bisect
+        i = bisect.bisect_right(self.object_starts, address) - 1
+        if i >= 0 and address < self.objects[i][1]:
+            start, _, name = self.objects[i]
+            what = f"{name}+{address - start}"
+        else:
+            at = address - self.rodata[0]
+            first = self.rodata_bytes.rfind(b"\0", 0, at) + 1
+            end = self.rodata_bytes.find(b"\0", at)
+            what = f"str:{self.rodata_bytes[first:end if end >= 0 else len(self.rodata_bytes)].hex()}+{at - first}"
+        return int.from_bytes(hashlib.sha256(what.encode()).digest()[:8], "little")
 
     def hash(self, data, start):
         """sha256 of the range at `start`, every aligned word that is a named address replaced by its name."""
@@ -215,6 +251,9 @@ class Symbols:
         at[at == len(self.addresses)] = 0
         named = self.addresses[at] == words
         words[named] = self.keys[at[named]]
+        inside = ~named & (words >= self.rodata[0]) & (words < self.rodata[1])
+        for i in np.nonzero(inside)[0]:
+            words[i] = self.pointee(int(words[i]))
         for address, size in self.masks:
             low, high = max(address, start), min(address + size, start + whole)
             if low < high:
@@ -252,9 +291,12 @@ def identity(out, content):
     if args.record:
         made_from = git("rev-parse", "--short=9", args.main or branch_main())
     else:
-        made_from = RECORDED_FROM.read_text().strip() if RECORDED_FROM.exists() else "nothing (or before the commit was kept)"
+        made_from = RECORDED_FROM.read_text().strip() if RECORDED_FROM.exists() else "nothing (no baseline in this checkout)"
         current = branch_main()
-        stale = "" if same_game(made_from, current) else f"; re-record (--record --binary on a build of {current})"
+        stale = "" if same_game(made_from, current) else (
+            f": the baseline ({BASELINE}) is from another main commit than the one this branch is on, so it is stale, not a "
+            f"failure of this branch; re-record it from a build of {current} (on main itself: event_seam_smoke.py --record; on a "
+            f"branch: build {current}, then event_seam_smoke.py --record --binary <that build>)")
         if not check(not stale, f"identity: baseline recorded from {made_from}, main is {current}{stale}"):
             return
     recorded = {}
