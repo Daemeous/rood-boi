@@ -2,6 +2,7 @@
 #include "30DB0.h"
 #include "3A1A0.h"
 #include "../../SLUS_010.40/main.h"
+#include "scratch.h"
 #include <abs.h>
 #include "pc/src/psx_types.h"
 
@@ -14,6 +15,8 @@ typedef struct {
     D_800F45E0_t* actor __attribute__((packed, aligned(4))); /* 0x44: ends at 0x3BC + 0x4C, 8 bytes past the 1 KB pad */
 } D_1F8003BC_t;
 PSX_ASSERT_SIZE(D_1F8003BC_t, 0x4c);
+/* (its actor is the block's pointer slot, which a save state names: scratch.h vs_collision_links_t) */
+_Static_assert(__builtin_offsetof(D_1F8003BC_t, actor) == __builtin_offsetof(vs_collision_links_t, actor), "the block's pointer slot");
 
 typedef struct {
     short directionX;

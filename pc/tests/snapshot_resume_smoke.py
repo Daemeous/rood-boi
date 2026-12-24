@@ -60,6 +60,9 @@ PAD = """
 failures = []
 
 
+VS_HEAP_UNIT = 24  # the game heap's block unit (game_heap.h)
+
+
 def check(ok, what):
     print(("ok:   " if ok else "FAIL: ") + what, flush=True)
     if not ok:
@@ -92,7 +95,7 @@ def relink(work):
 
 
 def state(game):
-    h = game.call("snapshot", action="hash")
+    h = game.call("snapshot", action="hash", encoded=True)
     return {k: h[k] for k in STATE_KEYS}, h["vsync"]
 
 
@@ -292,9 +295,9 @@ def main():
         check("invalid heap allocator links" in text, "a snapshot with an invalid allocator link is refused")
 
     # The header's heap capacity sizes the heap's range before anything is read: one past the reservation is refused,
-    # and one that is not the capacity the state holds (the next 4 KB page: a heap range of another size) too.
+    # and one that is not the capacity the state holds (the next 4 KB page: the saved heap's last free block ends short of it) too.
     for name, capacity, reason in (("heap-capacity-range.snap", 0xFFFFFFFF, "the heap's capacity is out of range"),
-                                   ("heap-capacity-other.snap", None, "invalid named memory region")):
+                                   ("heap-capacity-other.snap", None, "the heap's used extent does not end at its capacity")):
         changed = bytearray(data)
         at = first - 8
         if capacity is None:
@@ -308,6 +311,34 @@ def main():
         except RpcError:
             text = (work / (name + ".log")).read_text(errors="replace")
             check(reason in text, f"a snapshot whose header gives the heap a capacity of {capacity:#x} is refused ({reason})")
+
+    # A heap saved larger than its chunk: the chunk cut short, a valid end header written at the cut, while the
+    # allocator's free list ends where the saved heap's did. The loader checks the chunk as the whole range with the
+    # rest zero (no link or block size read past what the file holds), and refuses it: the cut is not the list's end.
+    capacity = struct.unpack_from("<Q", data, first - 8)[0]
+    at = first
+    while True:
+        chunk_tag, region, chunk_address, extent = snapshot_diff.CHUNK.unpack_from(data, at)
+        assert chunk_tag != snapshot_diff.CHUNK_END, "no heap chunk"
+        if chunk_tag == snapshot_diff.CHUNK_MEMORY and region == snapshot_diff.region_id("heap"):
+            break
+        at += snapshot_diff.CHUNK.size + extent
+    # (64 units short of what the state saved: its used extent, or the whole range when a block in use ends the heap)
+    units, body = capacity // VS_HEAP_UNIT - 1, at + snapshot_diff.CHUNK.size
+    cut = (min(extent, capacity) // VS_HEAP_UNIT - 64) * VS_HEAP_UNIT
+    heap = bytearray(data[body:body + cut])
+    struct.pack_into("<I", heap, cut - VS_HEAP_UNIT + 2 * pointer_size, units - (cut // VS_HEAP_UNIT - 1))
+    short = (data[:at] + snapshot_diff.CHUNK.pack(chunk_tag, region, chunk_address, cut) + bytes(heap)
+             + data[body + extent:])
+    (work / "heap-short.snap").write_bytes(short)
+    try:
+        Game.launch(fast=True, socket_path=socket, log=work / "heap-short.log", extra_env=env,
+                    snapshot=work / "heap-short.snap").close()
+        check(False, "a heap chunk shorter than its saved heap is refused")
+    except RpcError:
+        text = (work / "heap-short.log").read_text(errors="replace")
+        check("the heap's used extent does not end at its last free block" in text,
+              "a heap chunk shorter than its saved heap is refused (its free list ends elsewhere)")
 
     # The key: game code counts, host code does not.
     def flipped(name, pinned_object):

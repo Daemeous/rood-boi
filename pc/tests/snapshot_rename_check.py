@@ -25,7 +25,7 @@ KEYS = ("heap", "overlays", "vram")  # not "state": it holds the last vsync's wa
 
 
 def state(game):
-    h = game.call("snapshot", action="hash")
+    h = game.call("snapshot", action="hash", encoded=True)
     return {k: h[k] for k in KEYS}, h["vsync"]
 
 

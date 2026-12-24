@@ -1,4 +1,5 @@
 #include "pc/src/status_catalog.h"
+#include "pc/src/snapshot.h"
 #include "64.h"
 #include "pc/src/game/SLUS_010.40/sfx.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
@@ -53,6 +54,7 @@ u_short _battleAbilityStrings[] = {
 };
 PC_DISC_TEXT(_battleAbilityStrings, "MENU/MENU2.PRG/battleAbilities");
 static u_short* _abilityText = NULL;
+PC_SNAPSHOT_POINTERS(_abilityText, 1);
 static int _highlightedAbility = 0;
 static u_int _abilityMenuState = 0;
 static char _selectedAbilityType = 0;

@@ -4,9 +4,19 @@ const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
+// The snapshot follows vs_render_gimLayers through the same typed view as the game.
+export const pc_snapshot_gim_layout: extern struct { size: usize, data: usize, queue: usize } = .{
+    .size = 3 * @sizeOf(v.gim_t),
+    .data = @offsetOf(v.gim_t, "data"),
+    .queue = @offsetOf(v.gim_t, "cdQueueSlot"),
+};
+
 /// orig: vs_battle_loadGim (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Once (vs_render_gimLayers null): three image records for GIM `id` (palette arg1), a heap buffer of its size and a CD read of its file (_gimFiles) into the buffer.
 pub fn loadGim(id: c_int, palette: c_int) callconv(.c) void {
+    comptime {
+        _ = &pc_snapshot_gim_layout;
+    }
     if (v.g.vs_render_gimLayers().* == null) {
         var gim: [*]v.gim_t = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(v.gim_t) * 3).?));
         v.g.vs_render_gimLayers().* = &gim[0];

@@ -728,12 +728,14 @@ unsigned char vs_xform[0xA4] __attribute__((aligned(16)));
 PC_SNAPSHOT_ID_OR_POINTER(VS_XFORM(vs_xform_links_t)->parent); /* (scratch.h: ids or places) */
 PC_SNAPSHOT_ID_OR_POINTER(VS_XFORM(vs_xform_links_t)->model);
 unsigned char vs_collision[0x4C] __attribute__((aligned(16)));
+PC_SNAPSHOT_POINTERS(VS_COLLISION(vs_collision_links_t)->actor, 1); /* (scratch.h) */
 _zoneContext_t _zoneContext;
 extern u_short vs_field_entranceDoorPlatformFlags;
 extern void* vs_field_roomPrimitiveRangeStart;
 extern char vs_field_isMinimapVisible;
 extern u_short vs_field_roomAnimationTicks;
 vs_field_DoorMatchList vs_field_matchingDoorRecords;
+PC_SNAPSHOT_POINTERS(vs_field_matchingDoorRecords.values[0], 32); /* (the room's door sections) */
 vs_field_GimmickAnimationJob vs_field_gimmickAnimationQueue[8];
 extern short vs_field_pendingGimmickAnimationCount;
 extern u_short vs_field_triggerMarkerFrameTicks;

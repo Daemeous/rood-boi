@@ -14,7 +14,7 @@ in 4:3 the fade skipped it: the backdrop kept its full brightness while the
 menu panel, redrawn as 2D sprites every menu frame, went black (a black
 rectangle under the fading CONTINUE).
 
-The soft reset (the chord, in a room) is checked the same way at its own steps, and for the game's saved state (RPC snapshot hash) at the display's rate and at the game's.
+The soft reset (the chord, in a room) is checked the same way at its own steps, and for the game's saved state (RPC snapshot hash, encoded: the same wherever a run placed its heap) at the display's rate and at the game's.
 
 Frame-exact check, from the title checkpoint (Start on the default item:
 Continue with a card, New Game without), every few vsyncs through the fade:
@@ -202,7 +202,7 @@ def main():
                 game.run(start + step - game.status()["vsync"])
                 capture(f"r{step:02d}")
             game.run(start + 16 - game.status()["vsync"])
-            h = game.call("snapshot", action="hash")
+            h = game.state_hash()
             return frames, (h["state"], h["heap"], h["overlays"])
         finally:
             game.close()
@@ -250,7 +250,7 @@ def main():
                     raise rood_rpc.RpcError("no frame presented")
                 means.append(float(load(ppm).mean()))
                 game.run(1)
-            h = game.call("snapshot", action="hash")
+            h = game.state_hash()
             return means, (h["state"], h["heap"], h["overlays"])
         finally:
             game.close()
@@ -293,7 +293,7 @@ def main():
                     raise rood_rpc.RpcError("no frame presented")
                 means.append(float(load(ppm).mean()))
                 game.run(1)
-            h = game.call("snapshot", action="hash")
+            h = game.state_hash()
             return means, (h["state"], h["heap"], h["overlays"])
         finally:
             game.close()

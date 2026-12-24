@@ -54,6 +54,9 @@ fn fadeEnd(alpha: c_int, first_item: c_int) void {
     }
     v.g.vs_render_fontPaletteStyle().* = psx.conv(u8, v.g._pcFadeColor().*);
     v.g._fontBrightness().* = v.g._pcFadeBrightness().*;
+    // ROOD_PC: the packet position and ordering-table slot are the box's only between fadeBegin and here.
+    v.g._pcFadeStart().* = null;
+    v.g._pcFadeOt().* = null;
 }
 
 /// orig: _renderTextImmediate (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)

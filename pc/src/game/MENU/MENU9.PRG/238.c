@@ -1,4 +1,5 @@
 #include "pc/src/fixed_angle.h"
+#include "pc/src/snapshot.h"
 #include "common.h"
 #include "pc/src/game/spriteItem.h"
 #include "pc/src/draw_items.h"
@@ -429,7 +430,9 @@ static u_short _openedChestCount;
 static u_short _mapCompletion;
 static vs_main_CdQueueSlot* _monBinCdQueueSlot;
 static _monBinData_t* _monBinData;
-static u_short* _enemyDescriptions;
+PC_SNAPSHOT_POINTERS(_monBinData, 1);
+static u_short* _enemyDescriptions; /* (in _monBinData) */
+PC_SNAPSHOT_POINTERS(_enemyDescriptions, 1);
 static int _1[2] __attribute__((unused));
 static VECTOR _cameraPositionBackup;
 static VECTOR _cameraAnglesBackup;
@@ -1096,11 +1099,15 @@ int _menuInput(void)
 
             if (_nextState != 1) {
                 vs_main_freeHeapR(_monBinData);
+                _monBinData = NULL;
+                _enemyDescriptions = NULL;
                 _menuState = 1;
                 break;
             }
 
             vs_main_freeHeapR(_monBinData);
+            _monBinData = NULL;
+            _enemyDescriptions = NULL;
             _restoreCamera();
             return 2;
         }
@@ -1366,6 +1373,8 @@ int _menuInput(void)
 
         if (_nextState != 0) {
             vs_main_freeHeapR(_monBinData);
+            _monBinData = NULL;
+            _enemyDescriptions = NULL;
             _restoreCamera();
             return 2;
         }

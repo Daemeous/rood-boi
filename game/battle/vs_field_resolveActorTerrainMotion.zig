@@ -356,6 +356,8 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
     const m = motion.?;
     const scratch: *v.D_1F8003BC_t = pad.collision(v.D_1F8003BC_t);
     psx.put(&scratch.actor, @as(*v.D_800F45E0_t, @ptrCast(a)));
+    // ROOD_PC: the probe's actor is the workspace's only while it runs.
+    defer psx.put(&scratch.actor, @as(?*v.D_800F45E0_t, null));
     psx.setBits(a, "wasOnLedge", psx.getBits(a, "onLedge"));
     psx.setBits(a, "onLedge", 0);
     const radius: c_int = a.collisionRadius;

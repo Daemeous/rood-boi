@@ -12,7 +12,8 @@ pub fn vs_field_transitionDoorsAtTile(arg0: c_int, arg1: c_int, arg2: c_int) cal
     const first = psx.get(room.doorSection) orelse return null;
 
     const out = v.g.vs_field_matchingDoorRecords();
-    out.count = 0;
+    // ROOD_PC: the whole list, not only the count: a slot past it would keep a door section of a room since freed.
+    c.vs_main_bzero(@ptrCast(out), @sizeOf(v.vs_field_DoorMatchList));
     const temp_s1: c_int = psx.conv(c_int, room.header.doorSectionLen / 12);
 
     v.g.vs_main_stateFlags().opaqueAc[7] = psx.conv(u8, nextRandom15());

@@ -133,7 +133,7 @@ def determinism(out):
                 trace = []
                 for _ in range(30):
                     game.run(10)
-                    h = game.call("snapshot", action="hash")
+                    h = game.state_hash()
                     r = game.lua("return SLOW.trace, SLOW.ticks, SLOW.heard", plugin=PLUGIN)["results"]
                     trace.append((h["vsync"], h["heap"], h["state"], r[0], r[1], r[2]))
                 stats = tick_stats(game)

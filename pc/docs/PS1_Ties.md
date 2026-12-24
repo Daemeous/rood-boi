@@ -393,8 +393,8 @@ until the original would have run out it hands out the same blocks in the same o
 reset, INITBTL's start of play, the ending's credits) starts it over at the original's. The game's own out-of-memory
 handling stays for a request past the reservation (logged). Beside it: a port arena in its own mapping, and a 64 MB
 game stack. They are mapped at default addresses (`ROOD_HEAP_DEFAULT`, `ROOD_PORT_DEFAULT`,
-`ROOD_STACK_BASE` in `pc/src/psx_types.h`; `pc/src/boot_runtime.c`) so save states resume in a new process; field and
-battle states can resume at addresses the system picks (a test mode, `ROOD_TEST_SNAPSHOT_RELOCATE`). If a default
+`ROOD_STACK_BASE` in `pc/src/psx_types.h`; `pc/src/boot_runtime.c`) so a state on the saved stack resumes in a new
+process; field and battle states resume at addresses the system picks (C6). If a default
 address is taken, the system places that mapping and the game boots and plays (`address_taken_smoke`), on Linux and on
 Windows. The port arena is 256 KB with a 1 KB object cap (`port_arena.zig`). One identity is a pointer truncated to 32
 bits (`animationTableToken`, MAINMENU `224.c`); the sequencer's `sequenceBase` (`25AC.c`) is a pointer.
@@ -472,8 +472,10 @@ only `libspu.h`, `libsnd.h` and libcd's `CdlATV` go with this row. No
 port arena and the texture memory (as cells), plus, for some states, the game's call stack. Since 2026-12-08 regions are
 saved by name, heap links as block ids, and field and battle states resume at the phase loop without the saved stack
 (format 35, `pc/src/snapshot.c`); states taken elsewhere still carry the stack. The game image is pinned at
-0x18000000 and linked without PIE (`build_boot.py`) so code addresses in a state match; resuming at addresses the
-system picks is an opt-in test mode (`ROOD_TEST_SNAPSHOT_RELOCATE`) that no suite proves yet.
+0x18000000 and linked without PIE (`build_boot.py`) so code addresses in a state match. Since 2026-12-23 (C6, format 39)
+a field or effects state resumes with its heap, port arena and stack where the system places them, by default
+(`snapshot_equivalence` at every checkpoint, `snapshot_census_smoke`: no raw pointer into them is left); the heap is
+saved by its used extent and its digest is of those bytes.
 
 **Player feels.** Save states (not game saves) are valid for one build of the game's code only; a different build refuses
 them and says why.

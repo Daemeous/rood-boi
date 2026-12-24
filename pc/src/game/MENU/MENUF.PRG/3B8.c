@@ -1,4 +1,5 @@
 #include "pc/src/fixed_angle.h"
+#include "pc/src/snapshot.h"
 #include "common.h"
 #include "pc/src/game/SLUS_010.40/main.h"
 #include "pc/src/game/SLUS_010.40/31724.h"
@@ -137,6 +138,7 @@ int _initCongratulationsScreen(void)
 {
     static vs_main_CdQueueSlot* cdSlot;
     static void* timData;
+    PC_SNAPSHOT_POINTERS(timData, 1);
 
     int i;
 
@@ -194,6 +196,7 @@ int _initCongratulationsScreen(void)
 
         vs_audio_playMusicSlot(2, 0x7F, 0);
         vs_main_freeHeapR(timData);
+        timData = NULL;
 
         _onScreenMapCompletion = 0;
         _onScreenScore = 0;
@@ -275,6 +278,7 @@ int _initTimeAttackEnd(void)
 {
     static vs_main_CdQueueSlot* cdSlot;
     static void* timData;
+    PC_SNAPSHOT_POINTERS(timData, 1);
 
     int i;
     int state = vs_battle_submenuState;
@@ -381,6 +385,7 @@ int _initTimeAttackEnd(void)
         vs_battle_submenuState = 0;
 
         vs_main_freeHeapR(timData);
+        timData = NULL;
 
         return 1;
     }
@@ -391,6 +396,7 @@ int _initTimeAttackStart(void)
 {
     static vs_main_CdQueueSlot* cdSlot;
     static void* timData;
+    PC_SNAPSHOT_POINTERS(timData, 1);
 
     if (vs_battle_submenuState == 0) {
 
@@ -437,6 +443,7 @@ int _initTimeAttackStart(void)
         }
     } else {
         vs_main_freeHeapR(timData);
+        timData = NULL;
 
         _onScreenMapCompletion = 0;
         _onScreenScore = 0;
@@ -2277,6 +2284,7 @@ int _initCubePuzzleStart(void)
 {
     static vs_main_CdQueueSlot* _iqDisCdSlot;
     static void* _iqDisData;
+    PC_SNAPSHOT_POINTERS(_iqDisData, 1);
 
     vs_battle_room* room;
 
@@ -2348,6 +2356,7 @@ int _initCubePuzzleStart(void)
         }
     } else {
         vs_main_freeHeapR(_iqDisData);
+        _iqDisData = NULL;
 
         _onScreenMapCompletion = 0;
         _onScreenScore = 0;
@@ -2380,6 +2389,7 @@ int _initCubePuzzleQuit(void)
 {
     static vs_main_CdQueueSlot* _escDisCdSLot;
     static void* _escDisData;
+    PC_SNAPSHOT_POINTERS(_escDisData, 1);
 
     TIM_IMAGE tim;
     int i;
@@ -2427,6 +2437,7 @@ int _initCubePuzzleQuit(void)
         }
     } else {
         vs_main_freeHeapR(_escDisData);
+        _escDisData = NULL;
 
         _onScreenMapCompletion = 0;
         _onScreenScore = 0;

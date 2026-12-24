@@ -18,6 +18,8 @@ pub fn vs_field_releaseOwnedRoomSections(arg0: c_int) callconv(.c) c_int {
                 c.vs_main_freeHeap(psx.get(room.geometrySection));
             }
             c.vs_main_bzero(@ptrCast(room), 0xC4);
+            // ROOD_PC: the door matches are in the sections just freed.
+            c.vs_main_bzero(@ptrCast(v.g.vs_field_matchingDoorRecords()), @sizeOf(v.vs_field_DoorMatchList));
             return 1;
         }
     }

@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""The pointer census along the way (T17-S1): no raw pointer appears in a state between the checkpoints.
+
+    python3 pc/tests/snapshot_route_census_smoke.py [--card pc/build/test-card1.mcd] [--every N] [--burners N]
+                                                     [--only route,game_over]
+
+snapshot_census_smoke takes the census at the fixed checkpoints, and slots the game fills only on the way
+(a door match while Ashley stands on a door tile, the collision workspace's actor while it resolves a move,
+the Game Over screen's buffers) are empty there. Here the game boots to save_room with the heap, port arena
+and stack where the system places them (ROOD_TEST_SNAPSHOT_RELOCATE=1, as snapshot_census_smoke) and:
+
+- route: warps through determinism_smoke's five platform rooms (RPC room_goto {hold}), taking the census
+  (RPC snapshot census) every N vsyncs through each warp's room setup and after it settles;
+- game_over: drops Ashley's HP to 0 and takes it at every vsync through Game Over, its choices, Continue and the
+  LOAD menu it opens (MENU7's file menu and its card data);
+- file_menu: at every vsync through DATA > SAVE and the overwrite prompt (MENU7's message from the card text),
+  backed out with no save;
+- title_load: boots to the title and takes it at every vsync through Continue, the title's file menu and the load
+  into the game.
+
+A census that lists a word, or refuses the state (a link that does not encode: the refusal names it), fails.
+A stack-kind state (the title and its file menu: one resumes at its recorded addresses, so its raw words are not
+moved) is checked as a save checks it instead: its encoded hash, which refuses a registered slot or a codec link
+that names no saved region.
+--burners loads the machine with CPU burners, varying where the host's threads are when the game steps.
+"""
+import argparse
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pc/tools"))
+sys.path.insert(0, str(ROOT / "pc/tests"))
+import checkpoints  # noqa: E402
+import classic_parity as cp  # noqa: E402
+import rood_rpc  # noqa: E402
+import snapshot_diff  # noqa: E402
+from determinism_smoke import ROOMS  # noqa: E402
+from snapshot_census_smoke import census  # noqa: E402
+from menu_nav import DATA_COMMAND, top_command  # noqa: E402
+from ui_ashley_smoke import continue_game  # noqa: E402
+
+RELOCATE = {"ROOD_TEST_SNAPSHOT_RELOCATE": "1"}
+
+
+class Tally:
+    def __init__(self, symbols, limit):
+        self.symbols, self.limit, self.taken, self.bad = symbols, limit, 0, 0
+
+    def take(self, game, label):
+        results = []
+        lines, count = census(game, self.symbols, label, self.limit, results)
+        self.taken += 1
+        if results and results[0].get("kind") == "stack":
+            # (a stack state resumes at its recorded addresses: its raw words are not moved. What a save checks is
+            # checked: every registered slot and codec link names a saved region, by the encoded hash.)
+            try:
+                encoded = game.call("snapshot", action="hash", encoded=True)["encoded"]
+                lines, count = ([], 0) if encoded else ([f"{label}: no encoded hash"], 1)
+            except rood_rpc.RpcError as e:
+                lines, count = [f"{label}: {e}"], 1
+        if count:
+            self.bad += count
+            print("\n".join(lines), flush=True)
+
+
+def censused(game, tally, label):
+    """game.run takes the census after every vsync it runs (press and until run through it)."""
+    run = game.run
+
+    def each(vsyncs):
+        for _ in range(vsyncs):
+            run(1)
+            tally.take(game, f"{label}, vsync {game.status()['vsync']}")
+        return game.wait_paused()
+    game.run = each
+
+
+def route(card, tally, every, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    try:
+        game.run(10)
+        tally.take(game, "save_room +10")
+        for room in ROOMS:
+            game.call("room_goto", hold=True, zone=room[0], room=room[1], enemies=False, scripts=False)
+            for _ in range(800 // every):
+                game.run(every)
+                vsync = game.status()["vsync"]
+                tally.take(game, f"warp to {room[0]}-{room[1]}, vsync {vsync}")
+                if game.call("room_goto", action="status")["phase"] in (0, 4):
+                    break
+            for _ in range(120 // every):
+                game.run(every)
+                tally.take(game, f"in {room[0]}-{room[1]}, vsync {game.status()['vsync']}")
+        arrived = (game.state()["zone"], game.state()["room"]) == ROOMS[-1]
+    finally:
+        game.close()
+    return arrived
+
+
+def game_over(card, tally, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    try:
+        game.run(30)
+        game.store("vs_battle_actors[0]->stats->currentHP", 0)
+
+        def choices():
+            tally.take(game, f"game over, vsync {game.status()['vsync']}")
+            return cp.data_state(game) == 2 and cp.ovl(game, "menu7", "color1") == 128
+
+        game.until(choices, step=1, what="Game Over choices")
+        for _ in range(27):
+            game.run(1)
+            tally.take(game, f"game over choices, vsync {game.status()['vsync']}")
+        game.call("input", buttons=["circle"], vsyncs=3)
+
+        def exiting():
+            tally.take(game, f"game over exit, vsync {game.status()['vsync']}")
+            return cp.ovl(game, "menu7", "color1") < 0
+
+        game.until(exiting, step=1, what="Game Over's exit")
+        censused(game, tally, "continue's load menu")
+        game.run(240)
+    finally:
+        game.close()
+
+
+def file_menu(card, tally, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    try:
+        censused(game, tally, "data > save")
+        game.press("triangle", vsyncs=3, settle=60)
+        top_command(game, DATA_COMMAND)
+        game.press("circle", vsyncs=3, settle=60)  # DATA: SAVE is the first row
+        game.press("circle", vsyncs=3, settle=150)  # the list of saves, the NEW row first
+        game.press("down", vsyncs=3, settle=30)
+        game.press("circle", vsyncs=3, settle=150)  # the newest save: "Overwrite the file?"
+        game.press("cross", vsyncs=3, settle=60)  # NO: nothing saved
+        for _ in range(4):
+            game.press("triangle", vsyncs=3, settle=40)
+    finally:
+        game.close()
+
+
+def title_load(card, tally, log):
+    game = checkpoints.launch_at("title", card=card, fast=True, log=log, extra_env=RELOCATE)
+    try:
+        censused(game, tally, "title > continue")
+        continue_game(game)
+    finally:
+        game.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--card", type=pathlib.Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--every", type=int, default=10, help="vsyncs between two of the route's censuses")
+    parser.add_argument("--burners", type=int, default=0)
+    parser.add_argument("--only", default="route,game_over,file_menu,title_load")
+    parser.add_argument("--limit", type=int, default=400, help="words listed per census")
+    args = parser.parse_args()
+    if not args.card.exists():
+        print("SKIP: no memory card", args.card)
+        return 77
+    os.environ["ROOD_TEST_SNAPSHOTS"] = "0"  # boot: a resumed state's stale words would hold the old addresses
+    os.environ.pop("ROOD_SETTINGS", None)
+    rood_rpc.OUT.mkdir(parents=True, exist_ok=True)
+    tally = Tally(snapshot_diff.Symbols(rood_rpc.BINARY), args.limit)
+    legs = args.only.split(",")
+    burners = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(args.burners)]
+    arrived = True
+    try:
+        with tempfile.TemporaryDirectory() as work:
+            card = pathlib.Path(work) / "card.mcd"  # (Game Over goes on to the title: the pinned card stays as it is)
+            shutil.copyfile(args.card, card)
+            if "route" in legs:
+                arrived = route(card, tally, args.every, rood_rpc.OUT / "route_census.log")
+            if "game_over" in legs:
+                game_over(card, tally, rood_rpc.OUT / "game_over_census.log")
+            if "file_menu" in legs:
+                file_menu(card, tally, rood_rpc.OUT / "file_menu_census.log")
+            if "title_load" in legs:
+                title_load(card, tally, rood_rpc.OUT / "title_load_census.log")
+    finally:
+        for b in burners:
+            b.kill()
+            b.wait()
+    if not arrived:
+        print("FAIL: the route did not arrive in", ROOMS[-1])
+    failed = tally.bad or not arrived
+    print("FAIL" if failed else "PASS", f"({tally.bad} raw pointers or refusals in {tally.taken} censuses)")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

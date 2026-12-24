@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pc/src/snapshot.h"
 #include "../../SLUS_010.40/main.h"
 #include "../../SLUS_010.40/sfx.h"
 #include "../MAINMENU.PRG/C48.h"
@@ -219,6 +220,8 @@ static int _pageArrowAnimState;
 static int _helpPageLoadCounter;
 static int* _helpText;
 static u_long* _helpAssets;
+PC_SNAPSHOT_POINTERS(_helpText, 1);
+PC_SNAPSHOT_POINTERS(_helpAssets, 1);
 
 static int _initMenuState(void)
 {
@@ -289,9 +292,11 @@ static int _showMenu(void)
             _showMenuState = loadSubMenu;
             if (_helpText != NULL) {
                 vs_main_freeHeapR(_helpText);
+                _helpText = NULL;
             }
             if (_helpAssets != NULL) {
                 vs_main_freeHeapR(_helpAssets);
+                _helpAssets = NULL;
             }
 
             _helpText = vs_main_allocHeapR(_helpFileCdFiles[selectedRow * 2 + 1].size);
@@ -437,18 +442,22 @@ static int _showMenu(void)
     case exitToMenu:
         if (_helpText != NULL) {
             vs_main_freeHeapR(_helpText);
+            _helpText = NULL;
         }
         if (_helpAssets != NULL) {
             vs_main_freeHeapR(_helpAssets);
+            _helpAssets = NULL;
         }
         vs_render_retireTexturePages(0x1D, 3, 5);
         return 1;
     case exitToBattle:
         if (_helpText != NULL) {
             vs_main_freeHeapR(_helpText);
+            _helpText = NULL;
         }
         if (_helpAssets != NULL) {
             vs_main_freeHeapR(_helpAssets);
+            _helpAssets = NULL;
         }
         vs_render_retireTexturePages(0x1D, 3, 5);
         return 2;

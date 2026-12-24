@@ -763,6 +763,15 @@ class Game:
         """Restore the checkpoint and stay paused at its vsync."""
         return self.call("snapshot", action="rewind")
 
+    def state_hash(self):
+        """The saved state's hashes (RPC snapshot hash), encoded: of the state as a
+        file holds it, links as region and offset, so two processes compare equal
+        wherever each placed the heap, the port arena and the stack."""
+        h = self.call("snapshot", action="hash", encoded=True)
+        if not h.get("encoded"):
+            raise RpcError(f"vsync {h['vsync']}: a link does not encode (the log says which)")
+        return h
+
     def run(self, vsyncs):
         """Run exactly `vsyncs` vsyncs, then stay paused (no wall-clock
         limit while the game advances; see wait_paused)."""

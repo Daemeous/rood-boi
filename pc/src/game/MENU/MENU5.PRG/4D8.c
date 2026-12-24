@@ -2,6 +2,7 @@
 #include "4D8.h"
 #ifdef ROOD_PC
 #include "pc/src/psx_types.h"
+#include "pc/src/snapshot.h"
 #include "pc/src/draw_items.h"
 #include "pc/src/widescreen.h"
 #include "pc/src/gte_value.h"
@@ -252,6 +253,7 @@ static int _loadMapBackground(int arg0)
     static vs_main_CdQueueSlot* slot;
     static u_short* buf;
     static int state;
+    PC_SNAPSHOT_POINTERS(buf, 1);
 
     if (arg0 != 0) {
         slot = vs_main_allocateAssetSlot(VS_MAPBG_BIN_ASSET, VS_MAPBG_BIN_SIZE);
@@ -272,6 +274,7 @@ static int _loadMapBackground(int arg0)
         return 0;
     case 1:
         vs_main_freeHeapR(buf);
+        buf = NULL;
         return 1;
     default:
         return 0;
@@ -286,6 +289,7 @@ int vs_menu5_exec(u_char* state)
     static int armFileLoaded;
     static int vs_menu_mapMenuResult;
     static u_long* menuBgBackup;
+    PC_SNAPSHOT_POINTERS(menuBgBackup, 1);
     static int _ __attribute__((unused));
     static RECT menuBgBackRects[2];
 
@@ -412,6 +416,7 @@ int vs_menu5_exec(u_char* state)
         }
 
         vs_main_freeHeapR(menuBgBackup);
+        menuBgBackup = NULL;
 
         vs_mainMenu_hideMenu = 0;
         *state = 0;
@@ -484,6 +489,10 @@ static int _triggerHideUi;
 static int _currentSceneRow;
 static int _hideUi;
 static vs_battle_roomName* _roomNamesTable;
+/* The map's heap pointers: the scene's file (BATTLE's vs_battle_sceneBuffer, which this menu allocates and frees), its
+ * room names, which lie in it, and the arm file read before it is copied there. Each is cleared where it is freed. */
+PC_SNAPSHOT_POINTERS(_roomNamesTable, 1);
+PC_SNAPSHOT_POINTERS(vs_battle_sceneBuffer, 1);
 static short _menuCommandsState;
 static short _uiAnimationState;
 static short _1[2] __attribute__((unused));
@@ -492,6 +501,7 @@ static SVECTOR _cameraPos;
 static SVECTOR _centerPoint;
 static vs_main_CdQueueSlot* _sceneCdQueueSlot;
 static void* _armFileBuff;
+PC_SNAPSHOT_POINTERS(_armFileBuff, 1);
 static int _sceneRowIdMap[32];
 static int _quitState;
 static int _mapLabelY;
@@ -932,6 +942,7 @@ static int _menuManager(void)
             vs_main_freeHeapR(vs_battle_sceneBuffer);
 
             vs_battle_sceneBuffer = NULL;
+            _roomNamesTable = NULL;
             return _quitState;
         }
 
@@ -951,6 +962,7 @@ static int _menuManager(void)
 
             vs_main_freeCdQueueSlot(_sceneCdQueueSlot);
             vs_main_freeHeapR(vs_battle_sceneBuffer);
+            _roomNamesTable = NULL; /* (in the scene file: set again once the next one is read) */
 
             vs_battle_sceneBuffer =
                 vs_main_allocHeapR(_sceneArmFiles[_currentScene].size);
@@ -958,6 +970,7 @@ static int _menuManager(void)
             vs_main_memcpy(
                 vs_battle_sceneBuffer, _armFileBuff, _sceneArmFiles[_currentScene].size);
             vs_main_freeHeapR(_armFileBuff);
+            _armFileBuff = NULL;
 
             _roomNamesTable = vs_battle_initSceneAndGetRoomNames(vs_battle_sceneBuffer);
 

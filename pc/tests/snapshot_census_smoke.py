@@ -10,7 +10,7 @@ pc_snapshot_census). Each is a pointer no codec encodes: a resume elsewhere woul
 old place. The game boots to each checkpoint (no save state) with the heap, port arena and stack where the
 system places them (ROOD_TEST_SNAPSHOT_RELOCATE=1), so a pointer's value is nothing like the small numbers
 near the fixed addresses that a pair of 32-bit fields can spell.
-Words in free heap blocks' payloads are listed apart (stale bytes) and do not fail the census.
+A free heap block's payload is saved as zero (it is not state: blocks are handed out zeroed), so it holds none.
 Names come from the binary's layout table (snapshot_diff.Symbols). PASS when the count is 0 everywhere.
 """
 import argparse
@@ -34,17 +34,18 @@ def name(symbols, word):
     return symbols.name(word["at"])
 
 
-def census(game, symbols, label, limit):
+def census(game, symbols, label, limit, results=None):
+    """The census's lines and its count of moved words (the result appended to `results`, if given)."""
     result = game.call("snapshot", action="census", limit=limit)
+    if results is not None:
+        results.append(result)
     if "error" in result:
         return [f"{label}: {result['error']}"], 1
     pinned = ", ".join(f"{k} {v}" for k, v in result["by_target"].items() if k not in ("heap", "port", "stack"))
     lines = [f"{label}: {result['moved']} raw pointers into the heap, port arena or stack, resume kind {result['kind']} "
-             f"(apart: {result['free']} in free heap blocks; into the pinned image and statics: {pinned or 'none'})"]
+             f"(into the pinned image and statics: {pinned or 'none'})"]
     shown = collections.Counter()
     for word in result["words"]:
-        if word.get("free"):
-            continue
         shown[f"{re.sub(r'[[]\d+[]]', '[]', name(symbols, word))} -> {word['to']}"] += 1  # (array elements together)
     lines += [f"    {where}" + (f" (x{n})" if n > 1 else "") for where, n in shown.most_common(40)]
     if len(shown) > 40:

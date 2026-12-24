@@ -164,6 +164,9 @@ def diff(a, b, symbols, limit=40, stack=False):
             is_stack = address in (stack_range(a)[0], stack_range(b)[0])
             if is_stack and not stack:
                 continue
+        if by_region and key == region_id("heap", "") and x is not None and y is not None and len(x) != len(y):
+            # (a heap chunk holds its used extent, version 39: past it the heap is zero)
+            x, y = x.ljust(max(len(x), len(y)), b"\0"), y.ljust(max(len(x), len(y)), b"\0")
         if x is None or y is None or len(x) != len(y):
             lines.append(f"range {address:#x}: only in one snapshot or resized")
             continue

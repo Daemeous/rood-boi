@@ -2,7 +2,8 @@
 """Identical runs give identical game states, whatever the host's timing.
 
 A game warped through the five platform rooms (RPC room_goto {hold}) and stepped through the loads
-is hashed (RAM, scratch, game state, IO, VRAM, the overlays' statics; RPC snapshot hash) at every step. The same run is made
+is hashed (RAM, scratch, game state, IO, VRAM, the overlays' statics; RPC snapshot hash, encoded: each run resumes its
+checkpoint with the heap where the system placed it) at every step. The same run is made
 several times, the machine loaded with CPU burners of this test's own (the more the
 host's threads are starved, the wider a host-timing dependence shows), and every run must
 give the very same hashes. Before room_goto {hold}, the warp ran the game free until the
@@ -41,12 +42,12 @@ def one_run(card, out, socket, index):
                 trace.append(("held", before, after["vsync"], after["paused"]))
             for _ in range(80):
                 game.run(10)
-                h = game.call("snapshot", action="hash")
+                h = game.state_hash()
                 trace.append((h["vsync"], h["heap"], h["state"], h["vram"], h["overlays"]))
                 if game.call("room_goto", action="status")["phase"] in (0, 4):
                     break
             game.run(120)
-            h = game.call("snapshot", action="hash")  # (every sort of memory the snapshot holds, the overlays' statics too)
+            h = game.state_hash()  # (every sort of memory the snapshot holds, the overlays' statics too)
             trace.append((h["vsync"], h["heap"], h["state"], h["vram"], h["overlays"]))
         arrived = (game.state()["zone"], game.state()["room"]) == ROOMS[-1]
     finally:
@@ -93,7 +94,7 @@ def story_run(out, socket, scene, settle, index):
             game.wait_paused()
         for _ in range(30):
             game.run(10)
-            h = game.call("snapshot", action="hash")
+            h = game.state_hash()
             trace.append((h["vsync"], h["heap"], h["state"], h["vram"], h["overlays"],
                           game.call("vram_stream")["total"]["hash"]))
     finally:

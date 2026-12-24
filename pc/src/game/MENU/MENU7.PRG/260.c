@@ -1,6 +1,7 @@
 #include "pc/src/game/menuItem.h"
 #include "pc/src/game/immediateItem.h"
 #include "260.h"
+#include "pc/src/snapshot.h"
 #include "pc/src/game/SLUS_010.40/sfx.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
@@ -164,6 +165,9 @@ enum { VS_SPMCIMG_FILE_MENU_OFFSET = 0x11400 };
 static char* _spmcimg;
 static mcdata_t* _mcData;
 static u_short* _textTable;
+PC_SNAPSHOT_POINTERS(_spmcimg, 1);
+PC_SNAPSHOT_POINTERS(_mcData, 1);
+PC_SNAPSHOT_POINTERS(_textTable, 1);
 static char _0[4] __attribute__((unused));
 static saveFileInfo_t* _saveFileInfo;
 
@@ -433,6 +437,8 @@ static int _initMemcard(int init)
 static void _pcPictureAreaRestore(void);
 #endif
 
+static char* _memoryCardMessage; /* (defined with the file menu's state below) */
+
 static void _shutdownMemcard(void)
 {
 #ifdef ROOD_PC
@@ -440,6 +446,10 @@ static void _shutdownMemcard(void)
 #endif
     vs_main_enableReset(1);
     vs_main_freeHeap(_spmcimg);
+    _spmcimg = NULL; /* (the card data, its text and a message from it lie in the block) */
+    _mcData = NULL;
+    _textTable = NULL;
+    _memoryCardMessage = 0;
     vs_render_retireTexturePages(0x1D, 3, 6);
 }
 
@@ -592,6 +602,7 @@ void _drawHPMP(int xy, enum statType_e stat, u_int currentValue, u_int maxValue)
 
 static int _selectCursorXy;
 static char* _memoryCardMessage;
+PC_SNAPSHOT_POINTERS(_memoryCardMessage, 1); /* (into the card text, or a line copied from it) */
 static char _isSaving;
 
 static void _fileProcessingAnim(int x, int y)
@@ -2248,6 +2259,7 @@ static int _loadIntroSaveFile(int action)
 {
     static vs_main_CdQueueSlot* _opmcimgSlot;
     static unsigned char* _opMcImg;
+    PC_SNAPSHOT_POINTERS(_opMcImg, 1);
 
     void* new_var2;
     vs_Gametime_t gametime;
@@ -2268,6 +2280,7 @@ static int _loadIntroSaveFile(int action)
             vs_main_gametime.t = gametime.t;
             new_var2 = _opMcImg;
             vs_main_freeHeapR(new_var2);
+            _opMcImg = NULL;
             return 1;
         }
         return 0;
@@ -2326,6 +2339,8 @@ static int _initGameOver(int arg0)
     static u_int* gameOverBin;
     static int state;
     static char _[8] __attribute__((unused));
+    PC_SNAPSHOT_POINTERS(queueSlot, 1);
+    PC_SNAPSHOT_POINTERS(gameOverBin, 1);
 
     if (arg0 != 0) {
         queueSlot = vs_main_allocateAssetSlot(VS_GAMEOVER_BIN_ASSET, VS_GAMEOVER_BIN_SIZE);
@@ -2345,6 +2360,7 @@ static int _initGameOver(int arg0)
         return 0;
     case 1:
         vs_main_freeHeapR(gameOverBin);
+        gameOverBin = NULL;
         return 1;
     default:
         return 0;

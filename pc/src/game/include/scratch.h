@@ -125,4 +125,13 @@ PSX_ASSERT_SIZE(vs_xform_links_t, 0xA4);
 /* The actor collision workspace (vs_field_*'s samples, probes and exclusion marks), 0x4C bytes, the pad's 0x3BC..0x407:
  * the views are collisionScratchView, ActorCollisionSamples, D_1F8003BC_t, actorCollisionExclusion, collisionResponseScratch. */
 extern unsigned char vs_collision[0x4C];
+#define VS_COLLISION(T) ((T*)((0 * sizeof(char[sizeof(T) <= 0x4C ? 1 : -1])) + (char*)(void*)vs_collision))
+/* The block's pointer slot: the actor whose point the terrain probe settles (D_1F8003BC_t's actor, set by
+ * vs_field_resolveActorTerrainMotion for vs_field_classifyActorTerrainProbe and left there). A real pointer packed into the
+ * PS1 layout's 4-byte slots, the last 8 bytes; no other view reaches them, so a save state keeps it as a place (146C.c). */
+typedef struct {
+    char gap0[0x44];
+    void* actor __attribute__((packed, aligned(4))); /* 0x44 */
+} vs_collision_links_t;
+PSX_ASSERT_SIZE(vs_collision_links_t, 0x4C);
 extern vs_view_t vs_view;

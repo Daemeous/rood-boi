@@ -1,4 +1,5 @@
 #include "pc/src/material_catalog.h"
+#include "pc/src/snapshot.h"
 #include "pc/src/workshop_catalog.h"
 #include "pc/src/item_catalog.h"
 #include "pc/src/fixed_angle.h"
@@ -406,6 +407,7 @@ static int _leaveItemSlotSelection(int arg0)
 }
 
 static u_short* _itemsList;
+PC_SNAPSHOT_POINTERS(_itemsList, 1);
 static int _itemsListSelection;
 static char _itemsListState;
 static char _itemCount;

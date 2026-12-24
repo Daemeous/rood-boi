@@ -9526,6 +9526,10 @@ void vs_main_initHeap(void)
     heapB.prev = &heapB;
     heapB.next = &heapB;
     heapB.blockSz = 0;
+    /* Every place in the old heap is gone: the owners' pointer slots into it are cleared (snapshot.c). */
+    extern void pc_snapshot_heap_restarted(void) __attribute__((weak));
+    if (pc_snapshot_heap_restarted)
+        pc_snapshot_heap_restarted();
 }
 
 /* A read of the catalog's file: synchronous (nothing is waited for). */

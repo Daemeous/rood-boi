@@ -218,7 +218,7 @@ paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.
          "pc/src/snapshot_effect_layout.c",
          "pc/src/field_continuation.h", "pc/src/savestate_*",
          "pc/src/game_heap.h", "pc/src/game_cd_queue.h", "pc/tests/snapshot_allocator_relocation.c"]
-suites = ["snapshot_equivalence", "snapshot_relocation", "snapshot_census_smoke", "snapshot_stale_slots_smoke", "snapshot_resume_smoke",
+suites = ["snapshot_equivalence", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_stale_slots_smoke", "snapshot_resume_smoke",
           "engine_saved_state_test", "engine_reload_smoke", "engine_rewind_smoke", "ownership_smoke", "picture_state_smoke"]
 
 # ---- the renderer every frame goes through (both renderers; GL's own files

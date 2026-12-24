@@ -599,6 +599,12 @@ extern void* vs_actors_primarySequenceBuffer __attribute__((weak));
 
 struct snapshot_menu_item;
 extern struct snapshot_menu_item* vs_battle_menuItems __attribute__((weak));
+/* The battle's GIM image set (load_gim.zig): three records in one heap block; the first holds the image's buffer and
+ * its disc queue slot. */
+extern void* vs_render_gimLayers __attribute__((weak));
+extern const struct {
+    size_t size, data, queue;
+} pc_snapshot_gim_layout __attribute__((weak));
 extern char* vs_battle_stringBuf __attribute__((weak));
 extern int* vs_battle_rowTypeBuf __attribute__((weak));
 extern unsigned int* _menuBgUnpackedBuf __attribute__((weak));
@@ -814,7 +820,7 @@ enum {
     LINK_FX_VIBRATION_PAD0, LINK_FX_VIBRATION_PAD1, LINK_FX_RENDERERS,
     LINK_MENU_ITEMS, LINK_MENU_STRINGS, LINK_MENU_ROW_TYPES, LINK_MENU_BACKGROUND,
     LINK_MENU_ITEM_HELP, LINK_MENU_INVENTORY_TEXT, LINK_MENU_LIST_TEXT, LINK_MENU_SORT_TEXT,
-    LINK_STATUS_MODIFIER_TARGET, LINK_BATTLE_EXEC_MODE,
+    LINK_STATUS_MODIFIER_TARGET, LINK_BATTLE_EXEC_MODE, LINK_GIM_LAYERS,
     LINK_COUNT
 };
 
@@ -823,7 +829,13 @@ typedef struct {
     size_t offset, bytes;
 } link_location;
 
-static void link_locations(const range* ranges, int count, link_location* out)
+typedef struct {
+    uintptr_t address;
+    size_t size;
+} link_field;
+
+/* Each link field's object: its address and size (0 when the build or the state has none). */
+static void link_field_table(link_field* out)
 {
     void* book = NULL;
     size_t book_bytes = 0;
@@ -832,10 +844,7 @@ static void link_locations(const range* ranges, int count, link_location* out)
     unsigned jump_bytes = 0;
     void* phase_jump = pc_field_phase_jump ? pc_field_phase_jump(&jump_bytes) : NULL;
     size_t channel_bytes = &pc_snapshot_channel_layout ? pc_snapshot_channel_layout.bytes : 0;
-    const struct {
-        uintptr_t address;
-        size_t size;
-    } fields[LINK_COUNT] = {
+    const link_field fields[LINK_COUNT] = {
         [LINK_HEAP] = { ROOD_HEAP_BASE, snapshot_heap_capacity() },
         [LINK_HEAP_HEAD] = { (uintptr_t)&heapA, sizeof(heapA) },
         [LINK_EMPTY_HEAD] = { (uintptr_t)&heapB, sizeof(heapB) },
@@ -954,6 +963,7 @@ static void link_locations(const range* ranges, int count, link_location* out)
         [LINK_STATUS_MODIFIER_TARGET] = { pc_snapshot_status_modifier_target ?
             (uintptr_t)pc_snapshot_status_modifier_target() : 0, sizeof(void*) },
         [LINK_BATTLE_EXEC_MODE] = { (uintptr_t)&vs_battle_execMode, sizeof(vs_battle_execMode) },
+        [LINK_GIM_LAYERS] = { (uintptr_t)&vs_render_gimLayers, sizeof(vs_render_gimLayers) },
         [LINK_MENU_BACKGROUND] = { (uintptr_t)&_menuBgUnpackedBuf, sizeof(_menuBgUnpackedBuf) },
         [LINK_MENU_ITEM_HELP] = { (uintptr_t)&vs_mainMenu_menu12Text, sizeof(vs_mainMenu_menu12Text) },
         [LINK_MENU_INVENTORY_TEXT] = { pc_snapshot_inventory_menu_text ?
@@ -968,6 +978,13 @@ static void link_locations(const range* ranges, int count, link_location* out)
         [LINK_ACTOR_ROSTER] = { (uintptr_t)vs_battle_actors, sizeof(vs_battle_actors) },
         [LINK_PLAYER] = { (uintptr_t)&vs_battle_characterState, sizeof(vs_battle_characterState) },
     };
+    memcpy(out, fields, sizeof fields);
+}
+
+static void link_locations(const range* ranges, int count, link_location* out)
+{
+    link_field fields[LINK_COUNT];
+    link_field_table(fields);
     for (int f = 0; f < LINK_COUNT; f++) {
         out[f] = (link_location) { .region = -1 };
         if (!fields[f].address)
@@ -982,6 +999,78 @@ static void link_locations(const range* ranges, int count, link_location* out)
                 break;
             }
         }
+    }
+}
+
+/* vs_main_initHeap started the heap over: every place in it is gone, those past the new capacity too (a grown heap
+ * shrinks back), and these words that still name one are cleared (a pointer to static data is left as it is):
+ *  - each owner's pointer slot (PC_SNAPSHOT_POINTERS; a word that may hold an id, PC_SNAPSHOT_ID_OR_POINTER, is its
+ *    owner's to rewrite). The title's card screen (MENU7) is never shut down before INITBTL starts the heap over;
+ *    a Game Over or a soft reset leaves the field's, the battle's and the menus' slots set;
+ *  - the codec's one-word links below: the menus' rows, texts and background, the GIM image set, the field's
+ *    workspaces, the model and sequence files and the effects' current instance, pool and file;
+ *  - the sound files and the sequencer's tables in them (vs_main_soundData's file links, the primary and pushed music
+ *    configs) and the music and sound effect channels' cursors and identity (a stopped channel keeps them). INITBTL
+ *    resets the sound before it starts the heap over; a soft reset does not, and the title reads none of them.
+ * Their owners set each again before reading it: INITBTL and the room load set the field's, the battle's and the
+ * sound's; the menus set theirs when they open; MENU7 loads the card data when its screen opens. A soft reset with the
+ * heap grown, then the title, Continue and New Game, run with these words poisoned instead of cleared without a fault
+ * (snapshot_stale_slots_smoke's path). */
+static void clear_heap_word(void* word)
+{
+    const uintptr_t lo = ROOD_HEAP_BASE, hi = lo + ROOD_HEAP_RESERVE;
+    uintptr_t value;
+    memcpy(&value, word, sizeof value);
+    if (value >= lo && value < hi)
+        memset(word, 0, sizeof value);
+}
+
+static void clear_channel_heap_words(char* channels, size_t count)
+{
+    const snapshot_channel_layout* layout = &pc_snapshot_channel_layout;
+    for (size_t i = 0; i < count; i++) {
+        char* channel = channels + i * layout->bytes;
+        for (size_t k = 0; k < sizeof layout->data_links / sizeof *layout->data_links; k++)
+            clear_heap_word(channel + layout->data_links[k]);
+        clear_heap_word(channel + layout->sound_identity);
+    }
+}
+
+void pc_snapshot_heap_restarted(void)
+{
+    for (const pc_snapshot_pointer_field* f = POINTER_FIELDS_START; f < POINTER_FIELDS_STOP; f++) {
+        if (!f->field || f->id_or_pointer)
+            continue;
+        for (unsigned k = 0; k < f->count; k++)
+            clear_heap_word((char*)f->field + k * (size_t)f->stride);
+    }
+    /* (the codec's one-word links to a heap block: their owners set each again before reading it, see below) */
+    static const int one_word[] = {
+        LINK_MENU_ITEMS, LINK_MENU_STRINGS, LINK_MENU_ROW_TYPES, LINK_MENU_BACKGROUND, LINK_MENU_ITEM_HELP,
+        LINK_MENU_INVENTORY_TEXT, LINK_MENU_LIST_TEXT, LINK_MENU_SORT_TEXT, LINK_STATUS_MODIFIER_TARGET, LINK_GIM_LAYERS,
+        LINK_FIELD_COLLISION_TILE, LINK_FIELD_PALETTES, LINK_FIELD_PRIMITIVES_START, LINK_FIELD_PRIMITIVES_END,
+        LINK_FIELD_WEATHER, LINK_FIELD_FLOATING_LABELS, LINK_FIELD_PLACED_LABELS, LINK_FIELD_ACTION_STATE,
+        LINK_EVENT_CAMERA, LINK_MODEL_SHP_FILE, LINK_MODEL_WEP_FILE, LINK_SEQUENCE_WORK, LINK_SEQUENCE_PRIMARY,
+        LINK_FX_CURRENT, LINK_FX_POOL, LINK_FX_FREE, LINK_FX_FILE,
+    };
+    link_field fields[LINK_COUNT];
+    link_field_table(fields);
+    for (size_t i = 0; i < sizeof one_word / sizeof *one_word; i++)
+        if (fields[one_word[i]].address && fields[one_word[i]].size == sizeof(void*))
+            clear_heap_word((void*)fields[one_word[i]].address);
+    if (&pc_snapshot_sound_file_layout) {
+        const snapshot_sound_file_layout* sound = &pc_snapshot_sound_file_layout;
+        for (size_t k = 0; k < sizeof sound->config_links / sizeof *sound->config_links; k++) {
+            clear_heap_word((char*)&vs_audio_seqPrimaryMusicConfig + sound->config_links[k]);
+            clear_heap_word((char*)&g_PushedMusicConfig + sound->config_links[k]);
+        }
+        for (size_t k = 0; k < sizeof sound->file_links / sizeof *sound->file_links; k++)
+            clear_heap_word((char*)&vs_main_soundData + sound->file_links[k]);
+    }
+    if (&pc_snapshot_channel_layout) {
+        clear_channel_heap_words((char*)&g_ActiveMusicChannels, SNAPSHOT_MUSIC_CHANNELS);
+        clear_channel_heap_words((char*)&vs_audio_seqSavedMusicChannels, SNAPSHOT_MUSIC_CHANNELS);
+        clear_channel_heap_words((char*)&vs_audio_soundEffectsChannels, SNAPSHOT_SOUND_EFFECT_CHANNELS);
     }
 }
 
@@ -1042,12 +1131,19 @@ typedef struct {
     snapshot_region_ref refs[MAX_RANGES];
     size_t count;
     int encode;
+    size_t refused_offset;   /* named_object_links' last refusal: the field's offset in its object */
+    uintptr_t refused_value; /* (and the word it held) */
 } named_link_context;
 
 static int named_memory_link(void* context, char* field)
 {
     named_link_context* links = context;
-    return snapshot_region_pointer(field, links->refs, links->count, links->encode);
+    uintptr_t value;
+    memcpy(&value, field, sizeof value);
+    if (snapshot_region_pointer(field, links->refs, links->count, links->encode))
+        return 1;
+    links->refused_value = value;
+    return 0;
 }
 
 static int named_object_links(char* image, const size_t* offsets, size_t count,
@@ -1056,8 +1152,10 @@ static int named_object_links(char* image, const size_t* offsets, size_t count,
     if (!image)
         return 0;
     for (size_t i = 0; i < count; i++)
-        if (!named_memory_link(links, image + offsets[i]))
+        if (!named_memory_link(links, image + offsets[i])) {
+            links->refused_offset = offsets[i];
             return 0;
+        }
     return 1;
 }
 
@@ -1219,12 +1317,16 @@ static int audio_channel_links(char* image, size_t count, named_link_context* li
     for (size_t i = 0; i < count; i++) {
         char* channel = image + i * layout->bytes;
         if (!named_object_links(channel, layout->data_links,
-                sizeof layout->data_links / sizeof *layout->data_links, links))
+                sizeof layout->data_links / sizeof *layout->data_links, links)) {
+            links->refused_offset += i * layout->bytes;
             return 0;
+        }
         uintptr_t identity;
         memcpy(&identity, channel + layout->sound_identity, sizeof identity);
-        if (identity > UINT16_MAX && !named_memory_link(links, channel + layout->sound_identity))
+        if (identity > UINT16_MAX && !named_memory_link(links, channel + layout->sound_identity)) {
+            links->refused_offset = i * layout->bytes + layout->sound_identity;
             return 0;
+        }
     }
     return 1;
 }
@@ -1423,6 +1525,30 @@ static int actor_model_roots(char** fields, named_link_context* links, int resum
     return !links->encode || named_pointer_array(roots, ACTOR_MODEL_ROOTS, links);
 }
 
+/* The GIM image set (null when none is loaded): its place, and in its first record the image's buffer and disc queue
+ * slot (both places). The free list is in ID form. */
+static int gim_layer_links(char** fields, named_link_context* links)
+{
+    char* root = fields[LINK_GIM_LAYERS];
+    if (!root || !fields[LINK_HEAP] || !fields[LINK_HEAP_HEAD])
+        return 0;
+    if (!links->encode && !named_memory_link(links, root))
+        return 0;
+    const size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
+    uintptr_t pointer, id;
+    memcpy(&pointer, root, sizeof pointer);
+    if (!snapshot_heap_payload_id((char*)&pointer, ROOD_HEAP_BASE, units, 1, &id))
+        return 0;
+    if (id) {
+        char* gim = fields[LINK_HEAP] + id * VS_HEAP_UNIT;
+        if (snapshot_heap_payload_size(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units, id) < pc_snapshot_gim_layout.size ||
+            !named_memory_link(links, gim + pc_snapshot_gim_layout.data) ||
+            !named_memory_link(links, gim + pc_snapshot_gim_layout.queue))
+            return 0;
+    }
+    return !links->encode || named_memory_link(links, root);
+}
+
 /* The region holding [field, field + bytes) and the field's offset in it; -1 if none does. */
 static int region_of(const range* regions, int count, const void* field, size_t bytes, size_t* offset)
 {
@@ -1492,11 +1618,24 @@ static const char* memory_links(char** images, const link_location* locations,
 
         if (&pc_snapshot_room_layout) {
             const snapshot_room_layout* layout = &pc_snapshot_room_layout;
+            const char* object = NULL;
+            int field = LINK_ROOM;
             if (!named_object_links(fields[LINK_ROOM], layout->room_links,
-                    sizeof layout->room_links / sizeof *layout->room_links, &links) ||
-                !named_object_links(fields[LINK_ZONE], layout->zone_links,
-                    sizeof layout->zone_links / sizeof *layout->zone_links, &links))
-                return "invalid room or zone links";
+                    sizeof layout->room_links / sizeof *layout->room_links, &links))
+                object = "vs_battle_roomData";
+            else if (!named_object_links(fields[field = LINK_ZONE], layout->zone_links,
+                         sizeof layout->zone_links / sizeof *layout->zone_links, &links))
+                object = "_zoneContext";
+            if (object) {
+                /* (what was refused: the object, the field and the word, which names no saved region) */
+                static _Thread_local char refusal[160];
+                if (!fields[field])
+                    snprintf(refusal, sizeof refusal, "invalid room or zone links: %s is in no saved region", object);
+                else
+                    snprintf(refusal, sizeof refusal, "invalid room or zone links: %s+%#zx holds %#llx, in no saved region",
+                        object, links.refused_offset, (unsigned long long)links.refused_value);
+                return refusal;
+            }
         }
         if (vs_actors_sharedSequenceData && (!named_pointer_array(fields[LINK_SEQUENCE_BANKS],
                 SHARED_SEQUENCE_BANKS, &links) ||
@@ -1516,21 +1655,45 @@ static const char* memory_links(char** images, const link_location* locations,
             return "invalid room prop model roster link";
 
         for (int field = LINK_MENU_ITEMS; field <= LINK_STATUS_MODIFIER_TARGET; field++) {
-            if (fields[field] && !named_pointer_array(fields[field], 1, &links))
-                return "invalid game menu buffer link";
+            if (fields[field] && !named_pointer_array(fields[field], 1, &links)) {
+                static _Thread_local char refusal[120];
+                snprintf(refusal, sizeof refusal, "invalid game menu buffer link: link %d holds %#llx, in no saved region",
+                    field - LINK_MENU_ITEMS, (unsigned long long)links.refused_value);
+                return refusal;
+            }
         }
 
-        if (&pc_snapshot_sound_file_layout &&
-            (!sound_config_links(fields[LINK_MUSIC_CONFIG], &links) ||
-             !sound_config_links(fields[LINK_SAVED_MUSIC_CONFIG], &links) ||
-             !named_object_links(fields[LINK_SOUND_FILES], pc_snapshot_sound_file_layout.file_links,
-                 sizeof pc_snapshot_sound_file_layout.file_links / sizeof(size_t), &links)))
-            return "invalid sound file or sequencer config link";
-        if (&pc_snapshot_channel_layout &&
-            (!audio_channel_links(fields[LINK_MUSIC_CHANNELS], SNAPSHOT_MUSIC_CHANNELS, &links) ||
-             !audio_channel_links(fields[LINK_SAVED_MUSIC_CHANNELS], SNAPSHOT_MUSIC_CHANNELS, &links) ||
-             !audio_channel_links(fields[LINK_SOUND_EFFECT_CHANNELS], SNAPSHOT_SOUND_EFFECT_CHANNELS, &links)))
-            return "invalid audio channel data link";
+        if (&pc_snapshot_sound_file_layout) {
+            const char* object = NULL;
+            if (!sound_config_links(fields[LINK_MUSIC_CONFIG], &links))
+                object = "vs_audio_seqPrimaryMusicConfig";
+            else if (!sound_config_links(fields[LINK_SAVED_MUSIC_CONFIG], &links))
+                object = "g_PushedMusicConfig";
+            else if (!named_object_links(fields[LINK_SOUND_FILES], pc_snapshot_sound_file_layout.file_links,
+                         sizeof pc_snapshot_sound_file_layout.file_links / sizeof(size_t), &links))
+                object = "vs_main_soundData";
+            if (object) {
+                static _Thread_local char refusal[140];
+                snprintf(refusal, sizeof refusal, "invalid sound file or sequencer config link: %s+%#zx holds %#llx, in no saved region",
+                    object, links.refused_offset, (unsigned long long)links.refused_value);
+                return refusal;
+            }
+        }
+        if (&pc_snapshot_channel_layout) {
+            const char* object = NULL;
+            if (!audio_channel_links(fields[LINK_MUSIC_CHANNELS], SNAPSHOT_MUSIC_CHANNELS, &links))
+                object = "music channels";
+            else if (!audio_channel_links(fields[LINK_SAVED_MUSIC_CHANNELS], SNAPSHOT_MUSIC_CHANNELS, &links))
+                object = "saved music channels";
+            else if (!audio_channel_links(fields[LINK_SOUND_EFFECT_CHANNELS], SNAPSHOT_SOUND_EFFECT_CHANNELS, &links))
+                object = "sound effect channels";
+            if (object) {
+                static _Thread_local char refusal[140];
+                snprintf(refusal, sizeof refusal, "invalid audio channel data link: %s+%#zx holds %#llx, in no saved region",
+                    object, links.refused_offset, (unsigned long long)links.refused_value);
+                return refusal;
+            }
+        }
         if (&pc_snapshot_room_effect_layout && !room_effect_links(fields[LINK_ROOM_EFFECTS], &links))
             return "invalid room effect script link";
         if (&pc_snapshot_nav_layout && !navigation_links(fields, &links))
@@ -1610,6 +1773,9 @@ static const char* memory_links(char** images, const link_location* locations,
     if (sizeof(uintptr_t) == sizeof(uint64_t) && vs_actors_actorRecords &&
         (!fields[LINK_MODEL_ROOTS] || !actor_model_roots(fields, &links, resume_kind)))
         return "invalid actor model or menu preview link";
+    if (sizeof(uintptr_t) == sizeof(uint64_t) && &vs_render_gimLayers && &pc_snapshot_gim_layout &&
+        !gim_layer_links(fields, &links))
+        return "invalid GIM image set link";
     if (resume_kind == RESUME_EFFECTS && !effect_pool(fields, &links))
         return "invalid active effect pool links";
     /* Idle effects: the last instance and the particle pool's free list are read while effects are idle (a particle
@@ -1700,7 +1866,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 38 /* The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). (37: no picture of the target; 36: the header records the heap's capacity.) */
+#define VERSION 39 /* The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. (38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 #define STACK_REGION 1u
 
 /* The name and section belong to the game's region, independent of its
@@ -1825,6 +1991,21 @@ static int encoded_images(const range* r, const uint32_t* ids, int n, int resume
         if (ok)
             memcpy(images[i], r[i].start, r[i].size);
     }
+    /* A free block's payload is not state: the allocator zeroes a block it hands out (main.c heap_zeroed). What a freed
+     * block keeps (raw addresses among it) is saved and hashed as zero, as the heap past its used extent is, before the
+     * codecs see the image: they see what a resume gives them. */
+    const int heap = locations[LINK_HEAP].region;
+    if (ok && heap >= 0 && images[heap] && &heapA) {
+        const uintptr_t base = (uintptr_t)r[heap].start;
+        const size_t size = r[heap].size;
+        size_t blocks = 0;
+        for (const vs_main_HeapHeader* h = heapA.next; h && h != &heapA && blocks++ < size / VS_HEAP_UNIT; h = h->next) {
+            const uintptr_t at = (uintptr_t)h - base;
+            if ((uintptr_t)h < base || at % VS_HEAP_UNIT || at >= size || !h->blockSz || h->blockSz > (size - at) / VS_HEAP_UNIT)
+                break; /* (a broken list: memory_links refuses it) */
+            memset(images[heap] + at + VS_HEAP_UNIT, 0, (size_t)(h->blockSz - 1) * VS_HEAP_UNIT);
+        }
+    }
     if (ok) {
         const char* why = memory_links(images, locations, r, ids, n, 1, resume_kind);
         if (why)
@@ -1857,13 +2038,32 @@ static int resume_kind_now(void)
     return effects == SNAPSHOT_EFFECTS_RELOCATABLE ? RESUME_EFFECTS : RESUME_FIELD;
 }
 
+/* The heap's used extent: its bytes up to the header of the free block that ends it (the free list is in address order,
+ * so that is heapA's last; vs_main_initHeap and _growHeap keep the blocks one unit short of the capacity). A save holds
+ * these bytes, and a resume zeroes the rest of the capacity: a free block's payload is never read (blocks are handed out
+ * zeroed), so the state is the same, and the heap digest is of the same bytes whatever the capacity or the old contents. */
+static size_t heap_used_extent(size_t range_size)
+{
+    if (!&heapA)
+        return range_size;
+    const vs_main_HeapHeader* last = heapA.prev;
+    const uintptr_t base = ROOD_HEAP_BASE;
+    const size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
+    if (!last || last == &heapA || (uintptr_t)last < base || ((uintptr_t)last - base) % VS_HEAP_UNIT)
+        return range_size;
+    const size_t index = ((uintptr_t)last - base) / VS_HEAP_UNIT;
+    if (index >= units || last->blockSz != units - index)
+        return range_size; /* (no free block ends it: all of it) */
+    return (index + 1) * VS_HEAP_UNIT;
+}
+
 static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int resume_kind)
 {
     char* images[MAX_RANGES];
     int ok = encoded_images(r, ids, n, resume_kind, images);
     for (int i = 0; i < n && ok; i++)
         ok = write_chunk(f, CHUNK_MEMORY, ids[i], r[i].start,
-            images[i] ? images[i] : r[i].start, r[i].size);
+            images[i] ? images[i] : r[i].start, strcmp(r[i].name, "heap") ? r[i].size : heap_used_extent(r[i].size));
     for (int i = 0; i < n; i++)
         free(images[i]);
     return ok;
@@ -2128,6 +2328,7 @@ typedef struct {
     chunk c;
     char* data;
     char* region_at; /* resolved during preparation */
+    size_t region_size; /* the region's size: a heap chunk's data is its used extent, padded to this with zeros */
 } loaded;
 
 /* Read a whole snapshot and check it fits this build; NULL with `why`. */
@@ -2247,6 +2448,7 @@ static const char* prepare(const char* path, prepared* p)
     unsigned char seen[MAX_RANGES] = { 0 };
     char* stack_at = NULL;
     char* images[MAX_RANGES] = { 0 };
+    size_t heap_end = 0; /* a heap saved by its used extent: the id of the header that ends it */
     if (chunks && !region_ids(r, n, ids))
         why = "duplicate snapshot region identity";
     for (int i = 0; chunks && i < count && !why; i++) {
@@ -2267,14 +2469,36 @@ static const char* prepare(const char* path, prepared* p)
                 j++;
             int moved_arena = j < n && hp->reserved != RESUME_STACK &&
                 (!strcmp(r[j].name, "heap") || !strcmp(r[j].name, "port"));
-            if (j == n || seen[j] || c->size != r[j].size ||
+            const int heap = j < n && !strcmp(r[j].name, "heap");
+            if (j == n || seen[j] || (heap ? c->size > r[j].size : c->size != r[j].size) ||
                 (!moved_arena && c->address != (uintptr_t)r[j].start)) {
                 why = "invalid named memory region";
                 continue;
             }
+            if (heap && c->size < r[j].size) { /* its used extent: up to the header of the free block that ends the heap */
+                const size_t units = (size_t)hp->heap_capacity / VS_HEAP_UNIT - 1, at = (size_t)c->size / VS_HEAP_UNIT;
+                unsigned size = 0;
+                if (c->size % VS_HEAP_UNIT == 0 && at >= 1 && at <= units)
+                    memcpy(&size, chunks[i].data + c->size - VS_HEAP_UNIT + offsetof(vs_main_HeapHeader, blockSz), sizeof size);
+                if (!size || size != units - (at - 1)) {
+                    why = "the heap's used extent does not end at its capacity";
+                    continue;
+                }
+                /* Checked and resumed as the whole range, the rest zero: no link or block size read
+                   while checking can leave the image, and what is checked is what is written in. */
+                char* whole = realloc(chunks[i].data, r[j].size);
+                if (!whole) {
+                    why = "out of memory";
+                    continue;
+                }
+                memset(whole + c->size, 0, r[j].size - (size_t)c->size);
+                chunks[i].data = whole;
+                heap_end = at;
+            }
             seen[j] = 1;
             memory_regions++;
             chunks[i].region_at = r[j].start;
+            chunks[i].region_size = r[j].size;
             images[j] = chunks[i].data;
         } else if (c->tag == CHUNK_TEXMEM) {
             if (!state_cells_check((const uint8_t*)chunks[i].data, (size_t)c->size, 2))
@@ -2304,6 +2528,14 @@ static const char* prepare(const char* path, prepared* p)
                 if (waiting != 1)
                     why = "invalid field continuation";
             }
+        }
+        if (!why && heap_end) { /* that header is the free list's last (the list's own check then walks to it) */
+            const link_location loc = locations[LINK_HEAP_HEAD];
+            snapshot_heap_links root = { 0 };
+            if (loc.region >= 0)
+                memcpy(&root, images[loc.region] + loc.offset, sizeof root);
+            if (root.prev != heap_end)
+                why = "the heap's used extent does not end at its last free block";
         }
         if (!why)
             why = memory_links(images, locations, r, ids, n, 0, hp->reserved);
@@ -2351,7 +2583,7 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
                 stack_image = data, *stack_bytes = (size_t)c->size;
                 continue;
             }
-            memcpy(p->chunks[i].region_at, data, (size_t)c->size);
+            memcpy(p->chunks[i].region_at, data, p->chunks[i].region_size); /* (a heap's extent padded to it) */
         } else if (c->tag == CHUNK_SPU) {
             if (!pc_spu_state_load || !pc_spu_state_load(data, (int)c->size)) {
                 fprintf(stderr, "[snapshot] cannot resume %s: the SPU state does not fit\n", path);
@@ -2433,11 +2665,14 @@ static const char* requested_snapshot(int* strict)
 }
 
 /* Before the graphics driver maps memory, pick the reservation policy.
- * Field files normally use the same addresses as a cold boot. Relocation
- * tests let the OS place every range to exercise named-region rebinding,
- * and a boot under them does too (the census finds raw pointers by their
- * values, which are then nothing like the small numbers near the defaults).
- * Legacy files keep their recorded addresses. */
+ * A field or effects state (no saved stack) resumes with its heap, port
+ * arena and stack where the system places them: its regions are bound by
+ * name and its links by region and offset (snapshot_equivalence proves
+ * it at every checkpoint, snapshot_census_smoke that no raw pointer is
+ * left). A stack state keeps its recorded addresses (C9). A plain boot
+ * uses the defaults, or the system's places under
+ * ROOD_TEST_SNAPSHOT_RELOCATE=1 (the census finds raw pointers by their
+ * values, which are then nothing like the small numbers near them). */
 void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* port, uintptr_t* stack)
 {
     int strict;
@@ -2457,10 +2692,9 @@ void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* port, uintptr_t* stack
         fclose(f);
         return;
     }
-    if (h.reserved != RESUME_STACK) {
-        if (relocate && !strcmp(relocate, "1"))
-            *heap = *port = *stack = 0;
-    } else {
+    if (h.reserved != RESUME_STACK)
+        *heap = *port = *stack = 0;
+    else {
         uintptr_t heap_at = 0, port_at = 0, stack_at = 0;
         const range heap_region = { .name = "heap", .section = "" }, port_region = { .name = "port", .section = "" };
         const uint32_t heap_id = region_id(&heap_region), port_id = region_id(&port_region);
@@ -2469,7 +2703,7 @@ void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* port, uintptr_t* stack
             if (fread(&c, sizeof c, 1, f) != 1 || c.tag == CHUNK_END)
                 break;
             if (c.tag == CHUNK_MEMORY && c.region == heap_id &&
-                c.size == ((h.heap_capacity + 0xFFFu) & ~(uint64_t)0xFFFu) && c.address <= UINTPTR_MAX - ROOD_HEAP_RESERVE)
+                c.size <= ((h.heap_capacity + 0xFFFu) & ~(uint64_t)0xFFFu) && c.address <= UINTPTR_MAX - ROOD_HEAP_RESERVE)
                 heap_at = (uintptr_t)c.address;
             if (c.tag == CHUNK_MEMORY && c.region == port_id && c.size == ROOD_PORT_SIZE &&
                 c.address <= UINTPTR_MAX - ROOD_PORT_SIZE)
@@ -2617,8 +2851,8 @@ int pc_snapshot_hash(char* out, int size, int encoded)
     uint64_t state = FNV0, overlays = FNV0, heap = FNV0;
     for (int i = 0; i < n; i++) {
         const void* bytes = images[i] ? images[i] : r[i].start;
-        if (!strcmp(r[i].name, "heap"))
-            heap = fnv_guard_free(bytes, r[i].size, FNV0);
+        if (!strcmp(r[i].name, "heap")) /* its used extent, as a save holds it */
+            heap = fnv_guard_free(bytes, heap_used_extent(r[i].size), FNV0);
         else if (r[i].name[0] == 's') /* state_data, state_bss */
             state = fnv_guard_free(bytes, r[i].size, state);
         else
@@ -2677,18 +2911,7 @@ int pc_snapshot_census(char* out, int size, int limit)
     size_t image_size;
     char* image = image_range(&image_size);
     r[targets++] = (range) { image, image_size, "image", "" };
-    /* the free blocks' payloads, from the live free list (heapA) */
-    const uintptr_t heap = ROOD_HEAP_BASE, heap_end = heap + r[0].size;
-    unsigned char* free_unit = calloc(r[0].size / VS_HEAP_UNIT + 1, 1);
-    if (free_unit && &heapA)
-        for (vs_main_HeapHeader* h = heapA.next; h && h != &heapA; h = h->next) {
-            const uintptr_t at = (uintptr_t)h;
-            if (at < heap || at >= heap_end || (at - heap) % VS_HEAP_UNIT)
-                break;
-            for (size_t u = 1; u < h->blockSz && (at - heap) / VS_HEAP_UNIT + u < r[0].size / VS_HEAP_UNIT; u++)
-                free_unit[(at - heap) / VS_HEAP_UNIT + u] = 1;
-        }
-    int count = 0, stale = 0, listed = 0, moved = 0, by_target[MAX_RANGES + 2] = { 0 };
+    int count = 0, listed = 0, moved = 0, by_target[MAX_RANGES + 2] = { 0 };
     int used = snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"words\":[",
         kind == RESUME_STACK ? "stack" : kind == RESUME_EFFECTS ? "effects" : "field");
     for (int i = 0; i < n; i++) {
@@ -2704,26 +2927,20 @@ int pc_snapshot_census(char* out, int size, int limit)
                 t++;
             if (t == targets)
                 continue;
-            const int is_free = i == 0 && free_unit && free_unit[at / VS_HEAP_UNIT];
             const int is_moved = t < 2 || !strcmp(r[t].name, "stack"); /* heap, port, stack: what a resume elsewhere moves */
-            if (is_free)
-                stale++;
-            else {
-                count++;
-                by_target[t]++;
-                moved += is_moved;
-            }
+            count++;
+            by_target[t]++;
+            moved += is_moved;
             if (is_moved && listed < limit && used < size - 200)
                 used += snprintf(out + used, (size_t)(size - used),
-                    "%s{\"at\":%llu,\"region\":\"%s%s\",\"offset\":%zu,\"to\":\"%s\",\"to_offset\":%llu%s}",
+                    "%s{\"at\":%llu,\"region\":\"%s%s\",\"offset\":%zu,\"to\":\"%s\",\"to_offset\":%llu}",
                     listed++ ? "," : "", (unsigned long long)((uintptr_t)r[i].start + at), r[i].name, r[i].section, at,
-                    r[t].name, (unsigned long long)(word - (uintptr_t)r[t].start), is_free ? ",\"free\":true" : "");
+                    r[t].name, (unsigned long long)(word - (uintptr_t)r[t].start));
         }
     }
     for (int i = 0; i < n; i++)
         free(images[i]);
-    free(free_unit);
-    used += snprintf(out + used, (size_t)(size - used), "],\"count\":%d,\"moved\":%d,\"free\":%d,\"by_target\":{", count, moved, stale);
+    used += snprintf(out + used, (size_t)(size - used), "],\"count\":%d,\"moved\":%d,\"by_target\":{", count, moved);
     for (int t = 0, first = 1; t < targets && used < size - 80; t++)
         if (by_target[t]) {
             used += snprintf(out + used, (size_t)(size - used), "%s\"%s%s\":%d", first ? "" : ",", r[t].name, r[t].section, by_target[t]);

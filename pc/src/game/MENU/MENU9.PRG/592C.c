@@ -1,4 +1,5 @@
 #include "592C.h"
+#include "pc/src/snapshot.h"
 #include "pc/src/game/SLUS_010.40/main.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/2842C.h"
@@ -146,6 +147,8 @@ static char _variantMap[] = { 27, 27, 72, 72, 80, 80, 72, 52 };
 static vs_main_CdQueueSlot* _zudCdSlot;
 static void* _zudData;
 static void* _zudBuffer;
+PC_SNAPSHOT_POINTERS(_zudData, 1);
+PC_SNAPSHOT_POINTERS(_zudBuffer, 1);
 static int _modelVariant;
 static int _paletteFlag;
 
