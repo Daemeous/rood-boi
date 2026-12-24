@@ -788,6 +788,11 @@ static void reload(void)
     rood_engine_resume();
     pin_system_libraries(); /* (the driver's libraries the new Vulkan instance loaded) */
     carry_clear(); /* what the new library did not take */
+    /* What the old library and its renderer held (about 90 MB a generation; the emissive and material tables among it, in blocks of up to
+     * 18 MB) is free now, but stays resident unless handed back: a freed mapped block raises the allocator's mmap threshold, so these blocks
+     * come from the arenas, and the next generation's threads draw from other arenas than the ones they left. Each reload left about 90 MB
+     * more resident, up to about 1.1 GB (engine_reload_render_smoke). */
+    malloc_trim(0);
     double resumed = now_ms();
     {
         struct mallinfo2 mi = mallinfo2(); /* (a reload that leaks shows here: in use grows, not just the arenas) */

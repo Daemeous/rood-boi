@@ -8,7 +8,8 @@ its first use. Per scene (a fight, the original menu open) a game reloads in the
 - the game state (RPC snapshot hash) is the same and the picture is the same;
 - positive control: an edited library forces affine texturing when the renderer consumes the draw settings.
   The picture changes after the reload.
-Then 10 reloads in a row: every one goes through, no crash, the resident memory does not grow by more than LEAK_LIMIT MB each, and
+Then 10 reloads in a row: every one goes through, no crash, the resident memory after each reload does not grow by more than LEAK_LIMIT MB
+a reload (a least-squares slope over the 10, so not hung on the figure before the first), and
 every reload ended one thread and started the next (the game log).
 """
 import argparse
@@ -31,7 +32,12 @@ import engine_reload_smoke as base  # noqa: E402
 
 FRAMES = 90
 RELOADS = 10
-LEAK_LIMIT = 64
+# MB a reload. Measured (fight scene, 10 reloads, this slope): with engine_host.c's trim of what the old generation freed, 0.8 to 3.6 (10
+# runs); without it 35 to 66 (8 runs). Unfixed, a generation's freed blocks (about 90 MB: glibc's mmap threshold has risen past them, so they
+# are arena memory) stay resident, in another arena each reload, until every arena holds some (about 1.1 GB). The old limit, 64 MB a reload
+# from the figure before the first, failed only when that start was low enough for the ceiling to reach it (470 -> 1116 MB: 64.6), so most
+# unfixed runs passed it.
+LEAK_LIMIT = 16
 DEV = base.DEV
 check = base.check
 
@@ -151,13 +157,15 @@ def main():
     try:
         scene(game, "fight")
         pid = game.processes[0].pid
-        first = base.rss_mb(pid)
+        resident = []
         for i in range(RELOADS):
             reply = game.call("reload")
             check(reply.get("reloaded"), f"reload {i + 1} of {RELOADS} (generation {reply.get('generation')}, {reply.get('ms')} ms)")
             game.run(30)
-        growth = (base.rss_mb(pid) - first) / RELOADS
-        check(growth < LEAK_LIMIT, f"resident memory {first:.0f} -> {base.rss_mb(pid):.0f} MB: {growth:.1f} MB per reload")
+            resident.append(base.rss_mb(pid))
+        growth = float(np.polyfit(np.arange(RELOADS), resident, 1)[0])
+        check(growth < LEAK_LIMIT, f"resident memory after each reload {resident[0]:.0f} .. {resident[-1]:.0f} MB: {growth:.1f} MB per reload "
+              f"({' '.join(f'{r:.0f}' for r in resident)})")
         text = (work / "loop.log").read_text(errors="replace")
         check("[crash]" not in text, "no crash in the log")
         # What the old library held is freed at its unload (engine_alloc.c, engine_host.c rood_alloc_release): the heap in use stops growing (it was
