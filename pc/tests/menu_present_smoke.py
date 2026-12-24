@@ -167,10 +167,10 @@ SCENES = {
     "rows_items_in": (setup_at_command(3), act_button("circle"), "Items' rows slide in", ROWS),
     "rows_items_to_command": (setup_into(3, 4, 80), act_button("cross"), "command rows return after Items closes", ROWS),
     # Piece 3: a list scrolls (the game rewrites each row's text a place on at once; the images between slide it)
-    "scroll_items_down": (setup_items_list(8), act_down, "the Items list scrolls down a row", {"box": None, "count": 90}),
-    "scroll_items_up": (setup_items_list(12, 5), act_up, "the Items list scrolls up a row", {"box": None, "count": 90}),
-    "scroll_items_last": (setup_items_list(11), act_down, "the Items list scrolls down onto its last page", {"box": None, "count": 90}),
-    "scroll_items_first": (setup_items_list(12, 10), act_up, "the Items list scrolls up onto its first page", {"box": None, "count": 90}),
+    "scroll_items_down": (setup_items_list(8), act_down, "the Items list scrolls down a row", {"box": None, "count": 90, "scroll": True}),
+    "scroll_items_up": (setup_items_list(12, 5), act_up, "the Items list scrolls up a row", {"box": None, "count": 90, "scroll": True}),
+    "scroll_items_last": (setup_items_list(11), act_down, "the Items list scrolls down onto its last page", {"box": None, "count": 90, "scroll": True}),
+    "scroll_items_first": (setup_items_list(12, 10), act_up, "the Items list scrolls up onto its first page", {"box": None, "count": 90, "scroll": True}),
     # the field's command list itself (a claim of its own: the rows and the COMMAND title, whole, each a straight line between the game's frames)
     "rows_command_in": (lambda g: g.run(120), act_button("triangle", 120), "the command list's rows and title slide in", ROWS),
     "rows_command_out": (setup_command, act_button("cross", 120), "the command list's rows and title slide out", ROWS),
@@ -321,18 +321,31 @@ def run_scene(scene, out, card, hz, pics, wide=False):
     if limit:
         check(bw <= limit and bh <= limit, f"{label}: only the piece's path changes ({bw:.0f} x {bh:.0f} game pixels, at most {limit} x {limit})")
     # (a hand's move: from the first change on while no more than MOVE_GAP images go by unchanged; after it the hand's bob, a game pixel a
-    # game frame on the whole-pixel grid, changes once a game frame and is no part of the move. Rows and lists: the first change to the last)
-    move = [lo]
-    for i in which[1:]:
-        if limit and i - move[-1] > MOVE_GAP + 1:
-            break
-        move.append(i)
-    pairs = move[-1] - lo + 1
-    moving_changes = len(move)
+    # game frame on the whole-pixel grid, changes once a game frame and is no part of the move. Rows: the first change to the last. A list's
+    # scroll is one game step (the game rewrites the rows' text a place on at once): the images slide it from the first change to the game
+    # frame whose picture shows the rows at their new place, the game-frame pictures' first change in the piece's box after it. After that
+    # what moves at rest (the hand's bob, the list's arrows, the 3D) sits over other rows than at rest and does not cancel against the images
+    # at rest: no part of the scroll)
     frame_images = hz / (PS.FIELD_HZ / 2)
     x0, y0, x1, y1 = box
     _, _, _, game_which = span([f[y0:y1 + 1, x0:x1 + 1] for f in game])
-    print(f"  the move ({lo}..{move[-1]}: {pairs} image pairs) changes on {moving_changes}; in the piece's box the game-frame pictures "
+    if (SCENES[scene][3] if len(SCENES[scene]) > 3 else {}).get("scroll"):
+        after = [i for i in game_which if i > lo]
+        if not check(bool(after), f"{label}: the game-frame pictures show the list at its new place after the images start changing ({lo})"):
+            return
+        end = after[0]
+        print(f"  the game-frame pictures show the list's new place on image {end}: the scroll runs {lo}..{end}", flush=True)
+        move = [i for i in which if lo <= i <= end]
+        pairs = end - lo + 1
+    else:
+        move = [lo]
+        for i in which[1:]:
+            if limit and i - move[-1] > MOVE_GAP + 1:
+                break
+            move.append(i)
+        pairs = move[-1] - lo + 1
+    moving_changes = len(move)
+    print(f"  the move ({lo}..{lo + pairs - 1}: {pairs} image pairs) changes on {moving_changes}; in the piece's box the game-frame pictures "
           f"change {len(game_which)} times", flush=True)
     check(pairs >= frame_images - 1, f"{label}: the move goes on over the images of a game frame ({pairs} images, a game frame is "
                                      f"{frame_images:.1f})")

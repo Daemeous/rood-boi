@@ -1219,6 +1219,10 @@ static void stat_present(long long field, float phase)
     ++stats.in_field;
 }
 static long long field_counter; /* game fields presented since the start (the statistics' counts restart; this does not) */
+/* The tests' simulated display (ROOD_PRESENT_SIM_HZ, below): */
+static long long sim_next_ns; /* the next simulated vblank on the game's clock (field 0 starts at 0) */
+static unsigned sim_rng = 12345;
+static long long previous_sim_present; /* the simulated vblank the last image was shown at */
 /* A process that starts by resuming a save state (snapshot.c) counts the fields a booted one would have presented by its vsync: the
  * tests' simulated display (ROOD_PRESENT_SIM_HZ) places its vblanks by this count, and a resumed run meets them where a booted one does. */
 void pc_window_resumed(unsigned vsync) { field_counter = vsync ? (long long)vsync - 1 : 0; }
@@ -1256,13 +1260,14 @@ int pc_present_stats_json(char* out, int size)
         "{\"pacing\":%d,\"sim_hz\":%.2f,\"presents\":%llu,\"fields\":%llu,\"presents_per_second\":%.2f,\"fields_per_second\":%.2f,"
         "\"interval_ms\":{\"mean\":%.3f,\"stddev\":%.3f,\"min\":%.3f,\"max\":%.3f,\"over_18\":%d,\"over_25\":%d,\"over_40\":%d,\"over_100\":%d},"
         "\"image_spacing_ms\":{\"mean\":%.3f,\"stddev\":%.3f,\"min\":%.3f,\"max\":%.3f},\"order_violations\":%llu,"
-        "\"images_per_field\":{\"mean\":%.3f,\"counts\":[%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu]},\"display_hz\":%.2f,\"recent\":[",
+        "\"images_per_field\":{\"mean\":%.3f,\"counts\":[%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu]},\"display_hz\":%.2f,"
+        "\"sim_place\":[%lld,%lld,%u],\"recent\":[",
         pc_present_pacing, sim_hz(), stats.presents, stats.fields, seconds > 0 ? (double)stats.presents / seconds : 0,
         seconds > 0 ? (double)stats.fields / seconds : 0, mean, var > 0 ? sqrt(var) : 0, count ? lo : 0, hi, over18, over25, over40, over100, gmean,
         gvar > 0 ? sqrt(gvar) : 0, count ? glo : 0, ghi, stats.violations, closed ? (double)images / (double)closed : 0,
         stats.per_field[1], stats.per_field[2], stats.per_field[3], stats.per_field[4], stats.per_field[5], stats.per_field[6],
         stats.per_field[7], stats.per_field[8],
-        window_refresh_hz());
+        window_refresh_hz(), field_counter, sim_next_ns, sim_rng);
     int recent = n < 48 ? n : 48;
     for (int i = 0; i < recent && used < size - 64; i++) {
         const image_note* k = &stats.note[(stats.presents - (unsigned long long)recent + (unsigned)i) % STAT_RING];
@@ -1289,8 +1294,29 @@ void pc_present_stats_reset(void)
 static long long vb_anchor_ns;
 static double vb_interval_ns;
 static double sim_hz_value = -1, sim_variation;
-static long long sim_next_ns; /* the next simulated vblank on the game's clock (field 0 starts at 0) */
-static unsigned sim_rng = 12345;
+/* The simulated display's place in the game's time goes back with a rewind (state_rewind.c keeps it in the mark): the fields
+ * presented and the vblank grid, so the vsync the game runs again meets the same vblanks at the same phases as the first time. A run
+ * that rewinds and plays the same vsyncs again (present_steps' lanes) then shows the same images at the same moments. */
+typedef struct {
+    long long field_counter, sim_next_ns, previous_sim_present;
+    unsigned sim_rng;
+} window_sim_state;
+int pc_window_sim_state_size(void) { return (int)sizeof(window_sim_state); }
+void pc_window_sim_state_save(void* out)
+{
+    if (pc_rt_active())
+        pc_rt_drain(); /* (the presents run on the renderer thread when it is on) */
+    window_sim_state s = { field_counter, sim_next_ns, previous_sim_present, sim_rng };
+    memcpy(out, &s, sizeof s);
+}
+void pc_window_sim_state_load(const void* in)
+{
+    if (pc_rt_active())
+        pc_rt_drain();
+    window_sim_state s;
+    memcpy(&s, in, sizeof s);
+    field_counter = s.field_counter, sim_next_ns = s.sim_next_ns, previous_sim_present = s.previous_sim_present, sim_rng = s.sim_rng;
+}
 static double sim_hz(void)
 {
     if (sim_hz_value < 0) {
@@ -1375,7 +1401,6 @@ float pc_window_ui_pinned_phase(void) { return ui_pinned_phase; }
 double pc_window_ui_field_delta(void) { return (double)FIELD_NS / 1e9; }
 static void present_display_images(const pc_present_request* r, int limit, int blend)
 {
-    static long long previous_sim_present;
     int sim = sim_hz() > 0;
     long long field = field_counter - 1, start = sim ? field * FIELD_NS : r->pace.field_start_ns, end = start + FIELD_NS;
     for (int k = 0; k < (blend ? limit : 1); k++) {

@@ -139,6 +139,8 @@ def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True
                   f"act at vsync {g.status()['vsync']}", flush=True)
         elif led != lane.lead:
             raise RuntimeError(f"{label}: the {name} lane's lead is {led} vsyncs, the first lane's {lane.lead}: its act would start elsewhere")
+        if interp:
+            aligned(name)
         if per_vsync and digest:
             g.digest(digest, **({"ticks": ticks, **({"masks": masks} if masks is not None else {})} if digest == "record" else {}))
         frames = burst(g, f"{label}-{name}", count, act, out) if images else (act(), [])[1]
@@ -151,6 +153,17 @@ def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True
         last = burst(g, f"{label}-{name}-end", 1, lambda: None, out) if images else []
         return frames, (last[0] if last else None), result, memory
 
+    def aligned(name):
+        """The simulated display's place as the act starts (present_stats sim_place: the fields presented, the next vblank, the vblank
+        generator): the same in every lane that draws between frames, or its images are not paired with the first lane's (the place goes
+        back with the rewind, boot_window.c)."""
+        place = g.call("present_stats").get("sim_place")
+        if aligned.place is None:
+            aligned.place = place
+        elif place != aligned.place:
+            raise RuntimeError(f"{label}: the {name} lane meets the simulated display at {place} as its act starts, the first lane at "
+                               f"{aligned.place}: its images would not pair with the first lane's")
+
     def lead_to(at):
         led = lead(g)
         if at is None:
@@ -160,7 +173,7 @@ def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True
         g.run(at - led)
         return at
 
-    lane.end = lane.lead = None
+    lane.end = lane.lead = aligned.place = None
     g.mark()
     start = g.status()["vsync"]
     smooth, smooth_end, _, smooth_memory = lane("display", True, False, "record" if memory else None)
@@ -184,6 +197,7 @@ def both_rates(g, label, count, act, out, masks=None, ticks=2400, per_vsync=True
     led = lead_to(at)
     if led != lane.lead:
         raise RuntimeError(f"{label}: the rest lane's lead is {led} vsyncs, the first lane's {lane.lead}: its images would start elsewhere")
+    aligned("rest")
     still = burst(g, f"{label}-rest", count, lambda: g.run(lane.end - start - led), out)
     return result + (still,)
 
