@@ -119,8 +119,7 @@ void main() {
             texel = rgb(t);
             if ((t & 0x80000000u) != 0u) { // text: anti-aliased by its distance
                 ivec2 o = v_ui * pc.ui_scale;
-                float d = text_distance(ui_atlas, v_uv * float(pc.ui_scale) + vec2(o), lo * pc.ui_scale + o,
-                    (hi + 1) * pc.ui_scale - 1 + o);
+                float d = text_distance(ui_atlas, v_uv * float(pc.ui_scale), lo * pc.ui_scale, (hi + 1) * pc.ui_scale - 1, o);
                 float w = max(max(footprint.x, footprint.y), 1.0 / 64.0);
                 d += text_darken(t, w * pc.darken_target, vec3(pc.darken_amount, pc.darken_full, pc.darken_none));
                 text_alpha = text_colour(t, d, w, clut, (win & WINDOW_RESOURCE) != 0u, texel, t);

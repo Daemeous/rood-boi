@@ -13,15 +13,16 @@ float text_dist_at(usampler2D atlas, ivec2 q) {
     return (u & 0x80000000u) != 0u ? float(int(u << 18u) >> 18) / 256.0 : -32.0;
 }
 
-// The distance at point p (atlas texels) of a region whose texels are
-// [lo, hi] (inclusive): bilinear between the four nearest.
-float text_distance(usampler2D atlas, vec2 p, ivec2 lo, ivec2 hi) {
+// The distance at point p of a region whose texels are [lo, hi] (inclusive), all in the region's own texels (the magnified page's), the
+// region placed at atlas texel o: bilinear between the four nearest. The point stays in the region's coordinates until the fetch, so the
+// weights are the same wherever the atlas put the region (an atlas position of thousands of texels would round them).
+float text_distance(usampler2D atlas, vec2 p, ivec2 lo, ivec2 hi, ivec2 o) {
     p -= 0.5;
     ivec2 b = ivec2(floor(p));
     vec2 f = p - vec2(b);
-    float d00 = text_dist_at(atlas, clamp(b, lo, hi)), d10 = text_dist_at(atlas, clamp(b + ivec2(1, 0), lo, hi));
-    float d01 = text_dist_at(atlas, clamp(b + ivec2(0, 1), lo, hi));
-    float d11 = text_dist_at(atlas, clamp(b + ivec2(1, 1), lo, hi));
+    float d00 = text_dist_at(atlas, clamp(b, lo, hi) + o), d10 = text_dist_at(atlas, clamp(b + ivec2(1, 0), lo, hi) + o);
+    float d01 = text_dist_at(atlas, clamp(b + ivec2(0, 1), lo, hi) + o);
+    float d11 = text_dist_at(atlas, clamp(b + ivec2(1, 1), lo, hi) + o);
     return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
 }
 

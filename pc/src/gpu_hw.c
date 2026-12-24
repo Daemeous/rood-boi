@@ -1157,8 +1157,7 @@ static const char* draw_fragment_source =
     "            texel = rgb(t);\n"
     "            if ((t & 0x80000000u) != 0u) {\n" /* text: anti-aliased by its distance */
     "                ivec2 o = v_ui * ui_scale;\n"
-    "                float d = text_distance(ui_atlas, v_uv * float(ui_scale) + vec2(o), lo * ui_scale + o,\n"
-    "                    (hi + 1) * ui_scale - 1 + o);\n"
+    "                float d = text_distance(ui_atlas, v_uv * float(ui_scale), lo * ui_scale, (hi + 1) * ui_scale - 1, o);\n"
     "                float w = max(max(footprint.x, footprint.y), 1.0 / 64.0);\n"
     "                text_alpha = text_colour(t, d + text_darken(t, w * darkening.w, darkening.xyz), w, clut, false, texel, t);\n"
     "                if (text_alpha < 0.002) discard;\n"
@@ -7690,7 +7689,7 @@ static const char* overlay_fragment_source =
     "    ivec2 q = clamp(ivec2(floor(v_uv * float(s) + 0.0001)), lo * s, (hi + 1) * s - 1);\n"
     "    uint t = texelFetch(ui_atlas, q + o, 0).r;\n"
     "    if ((t & 0x80000000u) == 0u) discard;\n"
-    "    float d = text_distance(ui_atlas, v_uv * float(s) + vec2(o), lo * s + o, (hi + 1) * s - 1 + o);\n"
+    "    float d = text_distance(ui_atlas, v_uv * float(s), lo * s, (hi + 1) * s - 1, o);\n"
     "    vec3 texel;\n"
     "    float w = max(max(footprint.x, footprint.y), 1.0 / 256.0);\n"
     "    float alpha = text_colour(t, d + text_darken(t, w, darkening), w, clut, false, texel, t);\n"

@@ -34,7 +34,7 @@ void main() {
     ivec2 q = clamp(ivec2(floor(v_uv * float(s) + 0.0001)), lo * s, (hi + 1) * s - 1);
     uint t = texelFetch(ui_atlas, q + o, 0).r;
     if ((t & 0x80000000u) == 0u) discard;
-    float d = text_distance(ui_atlas, v_uv * float(s) + vec2(o), lo * s + o, (hi + 1) * s - 1 + o);
+    float d = text_distance(ui_atlas, v_uv * float(s), lo * s, (hi + 1) * s - 1, o);
     vec3 texel;
     float w = max(max(footprint.x, footprint.y), 1.0 / 256.0);
     d += text_darken(t, w, vec3(pc.darken_amount, pc.darken_full, pc.darken_none));

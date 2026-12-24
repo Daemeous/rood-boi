@@ -5,12 +5,15 @@
 
 The Items status view of the first weapon (the stats panel: RANGE, RISK, ATTACK/STR ... and their numbers; the DP / PP gauges' digits), the
 classic menus, 4:3, ui_text font, in a small window (SMALL: two window pixels a game pixel, the lettering at about 20 pixels per em) and a
-large one (LARGE: nine, about 100), each presented with the darkening off (0), at its default and at twice that, the scene held between them:
+large one (LARGE: eleven, the font's lettering about 130 and the small digits about 80), each presented with the darkening off (0), at its
+default and at twice that, the scene held between them:
  - the setting's default is on (RPC ui_text's tunables);
  - small window: the panels' ink (the sum of the brightness above the backdrop's, INK_FLOOR, over the text's rows) rises with the amount,
    off < default < twice, the default by at least MIN_GAIN of what it was off; the pixels away from the lettering (the 3D figure's) are
    the same;
- - large window: the default changes no pixel of the panels (the lettering is past ui_text_darken_none).
+ - large window: the default changes no pixel of the panels (the lettering is past ui_text_darken_none);
+ - large window: a ui_text tunable changed and changed back leaves the panels as they were (0 pixels): a change makes every text region
+   again, at other places in the UI atlas, and the same texels must draw the same wherever they are.
 --out keeps the pictures (game imagery: keep it out of git). SKIP (77) without the pinned test card."""
 import argparse
 import os
@@ -30,7 +33,9 @@ from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import classic_parity as cp  # noqa: E402
 
-SMALL, LARGE = (640, 480), (2880, 2160)
+# LARGE is eleven window pixels a game pixel: the panels' free text (the gauges' and the stats' small digits) is drawn as text records since
+# bc3017127, with an em of 7 to 8 game pixels, which nine (2880 x 2160) put at 64 to 72 pixels per em, under ui_text_darken_none's 72.
+SMALL, LARGE = (640, 480), (3520, 2640)
 # Game pixels (320 x 240): the stats panel (ORG/EQP and the rows under it) and the DP / PP gauges' line.
 PANELS = {"stats": (200, 135, 320, 200), "gauges": (8, 31, 150, 46)}
 INK_FLOOR = 60      # brightness (0..255) above which a pixel counts as lettering
@@ -77,11 +82,18 @@ def shots(out, card, size):
         g.run(30)
         g.pause()
         paths = {}
+        g.call("redraw")
+        paths["before"] = d / "status-before.png"  # (at the default, before any change)
+        g.present_screenshot(paths["before"])
         for amount in (0.0, default, 2 * default):
             g.call("ui_text", stem_darkening=amount)
             g.call("redraw")  # (the same frame each time: the figure's idle animation held)
             paths[amount] = d / f"status-{amount:g}.png"
             g.present_screenshot(paths[amount])
+        g.call("ui_text", stem_darkening=default)
+        g.call("redraw")
+        paths["back"] = d / "status-back.png"
+        g.present_screenshot(paths["back"])
         return default, paths
     finally:
         g.close()
@@ -113,6 +125,8 @@ def main():
         a0, a1 = crop(large[0.0], LARGE, box), crop(large[default], LARGE, box)
         changed = int((a0 != a1).sum())
         check(changed == 0, f"{LARGE[0]}x{LARGE[1]} {name}: large lettering unchanged by the default ({changed} pixels differ)")
+        back = int((crop(large["before"], LARGE, box) != crop(large["back"], LARGE, box)).sum())
+        check(back == 0, f"{LARGE[0]}x{LARGE[1]} {name}: the same after a tunable changed and changed back ({back} pixels differ)")
     print("ui_text_darken_smoke: " + ("FAIL" if failures else "PASS"))
     return 1 if failures else 0
 
