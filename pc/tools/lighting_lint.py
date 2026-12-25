@@ -244,9 +244,12 @@ def check_values(report, path, e, prefabs, settings):
                     report("error", path, e.line, f"{e.id}: '{key}' is not a parameter of prefab '{prefab}'")
 
 
+GI_METHODS = ("off", "screen", "probes", "path")  # gi_method's choices (pc/src/lighting_quality.cpp gi_methods)
+
+
 def lint_defaults(report, path, settings):
-    """A pack's defaults.txt: `set <key> <number>` lines, the keys per-room settings; `exterior.<key>` (the default
-    of rooms open to the sky) only for the settings that have one (the key light's, key_*)."""
+    """A pack's defaults.txt: `set [gi.<method>.][exterior.]<key> <number>` lines, the keys per-room settings: exterior.
+    for rooms open to the sky, gi.<method>. while that GI method is in use (pc/src/room_settings.cpp)."""
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = re.sub(r"\s*#.*$", "", line).strip()
         if not line:
@@ -256,12 +259,14 @@ def lint_defaults(report, path, settings):
             report("error", path, n, "expected: set <key> <number>")
             continue
         key = parts[1]
-        exterior = key.startswith("exterior.")
-        key = key[9:] if exterior else key
+        if key.startswith("gi."):
+            method, _, key = key[3:].partition(".")
+            if method not in GI_METHODS or not key:
+                report("error", path, n, f"{parts[1]}: gi.<method>. takes one of {', '.join(GI_METHODS)}")
+                continue
+        key = key[9:] if key.startswith("exterior.") else key
         if settings is not None and key not in settings:
             report("error", path, n, f"{key}: no such room setting (pc/src/room_settings.cpp)")
-        elif exterior and not key.startswith("key_"):
-            report("error", path, n, f"{key}: only the key light's settings (key_*) have an exterior default")
         try:
             float(parts[2])
         except ValueError:

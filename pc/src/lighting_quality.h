@@ -54,6 +54,9 @@ void pc_lighting_caps(pc_lighting_caps_t* caps);
 /* The preset to start with (first run): pure, for tests. */
 int pc_lighting_autodetect(int ray_query, int integrated);
 const char* pc_lighting_preset_name(int preset);
+/* The GI method in use by its gi_method name, NULL before the first sync (room_settings.cpp's per-method defaults). */
+const char* pc_lighting_gi_method_name(void);
+const char* pc_lighting_gi_method_choice(int i); /* gi_method's choice i by name, NULL past the last */
 
 /* Apply a preset's keys for this backend (no-op for Custom). */
 void pc_lighting_apply_preset(int preset);

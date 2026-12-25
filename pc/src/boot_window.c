@@ -742,8 +742,13 @@ int pc_window_vulkan_frames(void)
     return 0;
 #endif
 }
+extern void pc_room_settings_tick(void) __attribute__((weak));
 static int header_for_frame(void)
 {
+    /* Room settings: the defaults for the room's class and the GI method in use, on the game thread before the frame's header (Vulkan)
+     * copies them, for either presenter (room_settings.cpp). */
+    if (pc_room_settings_tick)
+        pc_room_settings_tick();
 #ifdef ROOD_VULKAN
     if (window && !pc_gl_active && pc_vk_on())
         return pc_present_header_fill();

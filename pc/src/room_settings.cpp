@@ -7,11 +7,18 @@
 // Changing a setting in the editor overrides it for the room; resetting it
 // returns to the default. On a room change every setting takes the new
 // room's value or the default.
+//
+// A defaults line may name the rooms it is for: "set [gi.<method>.][exterior.]<key> <value>". exterior.: rooms open
+// to the sky (pc_env_open_sky); gi.<method>.: while that GI method is in use (gi_method's names: off, screen, probes,
+// path). A room takes the most specific default there is: (method, its class), then (any method, its class), then the
+// plain line. A later layer's line replaces the earlier layers' lines it covers for the same class: the user's plain
+// "set baked_lighting 1" is the interior default whatever a pack says for gi.path interiors.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <fstream>
 #include <string>
 #include "pc_paths.h"
 #include "lighting_layers.h"
@@ -31,14 +38,26 @@ extern float pc_gi_strength, pc_emitter_light, pc_emitter_radius, pc_contact_rad
 extern int pc_key_light, pc_lights_enabled;
 extern float pc_key_light_strength;
 int pc_env_open_sky(void);
+const char* pc_lighting_gi_method_name(void) __attribute__((weak));
+const char* pc_lighting_gi_method_choice(int i) __attribute__((weak));
 }
 
 /* The room's key light (pc/docs/Materials.md "The key light"): its values, the room settings key_*. Their
- * built-in values are the interior defaults; rooms open to the sky take the exterior ones. */
+ * built-in values are the interior defaults; rooms open to the sky take the exterior ones (the packs' "set exterior.key_*"). */
 static float key_intensity = 1, key_relief = 1, key_gain = 3, key_azimuth = 35, key_elevation = 45, key_view = 1,
              key_red = 1, key_green = 1, key_blue = 1, key_specular = 1;
 
+static void save_defaults(); // the user's defaults.txt (below)
+
 namespace {
+/* A project default for one kind of room: [method][class], method 0 any (else gi_method's choice + 1), class 1 open to the sky. */
+enum { METHODS = 5, CLASSES = 2 };
+struct Slot {
+    bool set = false;
+    bool user = false; // from the user's defaults.txt (or "Use as the project default"): what save_defaults writes
+    int layer = -1; // the defaults file it came from (-1 built in)
+    float v = 0;
+};
 struct Setting {
     const char* key;
     const char* label;
@@ -47,11 +66,9 @@ struct Setting {
     float lo, hi;
     const char* format;
     bool logarithmic;
-    float base; // project default
     bool overridden; // for the current room
     float room; // the room's value when overridden
-    bool has_ext = false; // a separate project default for rooms open to the sky (the key light)
-    float ext_base = 0; // that default ("set exterior.<key> <value>" in a defaults file)
+    Slot slot[METHODS][CLASSES]; // project defaults; [0][0] the plain one (always set)
 };
 Setting settings[] = {
     { "baked_lighting", "Baked lighting", "Lighting", &pc_lights_baked, 0, 1.5f, "%.2f", false },
@@ -130,9 +147,43 @@ bool initialised;
 int initialised_serial;
 struct LookOverride { bool active = false; float before = 0, applied = 0; };
 LookOverride look_overrides[count];
-bool exterior_class; // the room is open to the sky: the settings with an exterior default take it
-/* A setting's project default for the room's class. */
-float& dflt(Setting& s) { return exterior_class && s.has_ext ? s.ext_base : s.base; }
+int class_now; // 1: the room is open to the sky
+int method_now; // the GI method in use (gi_method's choice + 1), 0 not known yet
+/* A setting's project default for the room's class and the GI method. */
+float dflt(const Setting& s)
+{
+    if (method_now && s.slot[method_now][class_now].set)
+        return s.slot[method_now][class_now].v;
+    if (class_now && s.slot[0][class_now].set)
+        return s.slot[0][class_now].v;
+    return s.slot[0][0].v;
+}
+/* The method by name (gi.<name>. of a defaults line, or the one in use): gi_method's choice + 1, 0 none. */
+int method_index(const char* name, size_t n)
+{
+    for (int i = 0; name && pc_lighting_gi_method_choice && i + 1 < METHODS; i++)
+        if (const char* c = pc_lighting_gi_method_choice(i))
+            if (strlen(c) == n && !strncmp(c, name, n))
+                return i + 1;
+    return 0;
+}
+int method_in_use()
+{
+    const char* name = pc_lighting_gi_method_name ? pc_lighting_gi_method_name() : nullptr;
+    return name ? method_index(name, strlen(name)) : 0;
+}
+/* A default line's value for slot [m][c] from defaults layer `layer`: it replaces the lower layers' slots it covers (the same
+ * class; a plain line every method's, a gi.<method> line its own). */
+void put_default(Setting& s, int m, int c, int layer, bool user, float v)
+{
+    for (int mm = 0; mm < METHODS; mm++) {
+        Slot& o = s.slot[mm][c];
+        if (o.set && o.layer < layer && (m == 0 || mm == m))
+            o.set = false;
+    }
+    Slot& n = s.slot[m][c];
+    n.set = true, n.user = user, n.layer = layer, n.v = v;
+}
 /* Project defaults: each pack's lighting/<pack>/defaults.txt (lowest first),
  * then the user's (pc/user/lighting/defaults.txt, or the old
  * pc/lights/defaults.txt), which "Use as the project default" writes. */
@@ -158,6 +209,47 @@ Setting* find(const char* key)
     return nullptr;
 }
 float builtin[64];
+/* The user's defaults.txt as save_defaults writes it: its first line, the format's marker. */
+const char* const defaults_header = "# rood-boi project defaults for per-room settings, format 2 (see pc/src/room_settings.cpp): the user's own, over the packs'";
+/* Older builds wrote the whole table at each "Use as the project default": their comment line, then every setting's default in the
+ * table's order as a plain line, each key_* followed by its exterior line, nothing else. Their user's choices are among copies of the
+ * packs' and built-in defaults, which would now hide newer pack lines (the default pack's gi.path ones). Only a file of exactly that
+ * shape is migrated; any other file (hand-written, or from a build with another table) is the user's as it stands. */
+bool old_full_dump(const std::string& path)
+{
+    FILE* f = fopen(path.c_str(), "r");
+    if (!f)
+        return false;
+    char line[256], key[80];
+    float v;
+    int next = 0; // the table entry the next line names (a key_* entry twice: plain, then exterior)
+    bool exterior = false, ok = fgets(line, sizeof line, f)
+        && !strcmp(line, "# rood-boi project defaults for per-room settings (see pc/src/room_settings.cpp)\n");
+    while (ok && fgets(line, sizeof line, f)) {
+        ok = next < count && sscanf(line, "set %79s %f", key, &v) == 2;
+        if (!ok)
+            break;
+        const bool ext = !strncmp(settings[next].key, "key_", 4);
+        ok = exterior ? !strncmp(key, "exterior.", 9) && !strcmp(key + 9, settings[next].key) : !strcmp(key, settings[next].key);
+        if (exterior || !ext)
+            next++, exterior = false;
+        else
+            exterior = true;
+    }
+    fclose(f);
+    return ok && next == count && !exterior;
+}
+/* A line of such a dump that only copied the default it was then: the packs' value for its class where a pack has one, else the
+ * built-in value (the old build's start), as it wrote it (%g). Any other value is the user's own. */
+bool copied_default(const Setting& s, int c, int layer, float v)
+{
+    const Slot& pack = s.slot[0][c];
+    const bool packed = pack.set && pack.layer >= 0 && pack.layer < layer;
+    char a[32], b[32];
+    snprintf(a, sizeof a, "%g", v);
+    snprintf(b, sizeof b, "%g", packed ? pack.v : builtin[&s - settings]);
+    return !strcmp(a, b);
+}
 static_assert(sizeof settings / sizeof settings[0] <= sizeof builtin / sizeof builtin[0], "builtin[] too small");
 void init()
 {
@@ -170,28 +262,63 @@ void init()
     initialised = true;
     initialised_serial = lighting::config_serial();
     for (int i = 0; i < count; i++) {
-        settings[i].has_ext = !strncmp(settings[i].key, "key_", 4);
-        settings[i].base = settings[i].ext_base = builtin[i];
+        for (auto& row : settings[i].slot)
+            for (Slot& slot : row)
+                slot = Slot();
+        settings[i].slot[0][0].set = true, settings[i].slot[0][0].v = builtin[i];
     }
-    for (const std::string& path : defaults_files()) {
-        FILE* f = fopen(path.c_str(), "r");
+    const std::vector<std::string> files = defaults_files();
+    bool migrate = false;
+    for (size_t layer = 0; layer < files.size(); layer++) {
+        FILE* f = fopen(files[layer].c_str(), "r");
         if (!f)
             continue;
-        char line[256], key[64];
+        const bool user = layer + 1 == files.size();
+        const bool old = user && old_full_dump(files[layer]);
+        migrate |= old;
+        char line[256], key[80];
         float v;
-        while (fgets(line, sizeof line, f))
-            if (sscanf(line, "set %63s %f", key, &v) == 2) {
-                const bool ext = !strncmp(key, "exterior.", 9);
-                if (Setting* s = find(key + (ext ? 9 : 0)))
-                    (ext ? s->ext_base : s->base) = v;
+        while (fgets(line, sizeof line, f)) {
+            if (sscanf(line, "set %79s %f", key, &v) != 2)
+                continue;
+            const char* k = key;
+            int m = 0, c = 0;
+            if (!strncmp(k, "gi.", 3)) {
+                const char* dot = strchr(k + 3, '.');
+                if (!dot || !(m = method_index(k + 3, (size_t)(dot - k - 3)))) {
+                    fprintf(stderr, "[room settings] %s: \"%s\": not a GI method (gi.off, gi.screen, gi.probes, gi.path)\n", files[layer].c_str(), key);
+                    continue;
+                }
+                k = dot + 1;
             }
+            if (!strncmp(k, "exterior.", 9))
+                c = 1, k += 9;
+            if (Setting* s = find(k)) {
+                if (old && copied_default(*s, c, (int)layer, v))
+                    continue;
+                put_default(*s, m, c, (int)layer, user, v);
+            }
+        }
         fclose(f);
     }
-    for (Setting& s : settings) // (the exterior default of a setting with no line of its own is its interior one)
-        if (s.has_ext && !s.overridden)
+    if (migrate) { // rewritten with the user's own lines under the marker (the user's defaults.txt), the original kept beside it
+        const std::string& from = files.back();
+        const std::string bak = from + ".bak";
+        std::ifstream in(from, std::ios::binary);
+        std::ofstream out(bak, std::ios::binary | std::ios::trunc);
+        out << in.rdbuf();
+        out.close();
+        if (!out) {
+            fprintf(stderr, "[room settings] %s: an older build's defaults.txt, not migrated (cannot write %s)\n", from.c_str(), bak.c_str());
+        } else {
+            fprintf(stderr, "[room settings] %s: an older build's full defaults.txt; kept the lines that differ from the defaults (the original: %s)\n",
+                from.c_str(), bak.c_str());
+            save_defaults();
+        }
+    }
+    for (Setting& s : settings)
+        if (!s.overridden)
             *s.value = dflt(s);
-        else if (!s.has_ext)
-            *s.value = s.base;
 }
 } // namespace
 
@@ -314,12 +441,15 @@ static void save_defaults()
     FILE* f = fopen(path.c_str(), "w");
     if (!f)
         return;
-    fprintf(f, "# rood-boi project defaults for per-room settings (see pc/src/room_settings.cpp)\n");
-    for (const Setting& s : settings) {
-        fprintf(f, "set %s %g\n", s.key, s.base);
-        if (s.has_ext)
-            fprintf(f, "set exterior.%s %g\n", s.key, s.ext_base);
-    }
+    fprintf(f, "%s\n", defaults_header);
+    for (const Setting& s : settings)
+        for (int m = 0; m < METHODS; m++)
+            for (int c = 0; c < CLASSES; c++)
+                if (s.slot[m][c].set && s.slot[m][c].user) {
+                    const char* method = m && pc_lighting_gi_method_choice ? pc_lighting_gi_method_choice(m - 1) : nullptr;
+                    fprintf(f, "set %s%s%s%s%s %g\n", method ? "gi." : "", method ? method : "", method ? "." : "", c ? "exterior." : "",
+                        s.key, s.slot[m][c].v);
+                }
     fclose(f);
 }
 
@@ -370,9 +500,9 @@ extern "C" bool pc_room_settings_page(const char* page)
         if (highlighted)
             ImGui::PopStyleColor();
         if (ImGui::BeginPopupContextItem("default")) {
-            if (ImGui::MenuItem("Use as the project default")) {
+            if (ImGui::MenuItem("Use as the project default")) { /* (the plain default of rooms of this class, any GI method) */
                 look_overrides[&s - settings].active = false;
-                dflt(s) = *s.value;
+                put_default(s, 0, class_now, 1 << 20, true, *s.value);
                 s.overridden = false;
                 save_defaults();
                 changed = true;
@@ -403,6 +533,32 @@ extern "C" bool pc_room_settings_page(const char* page)
     return changed;
 }
 
+/* Once a frame on the game thread, before the frame's header copies the settings (present_header.c): the room's class
+ * (open to the sky: a room change, or its sun or sky edited) and the GI method in use. When either changes, a setting
+ * the room does not override takes its default for them, if that default changed. */
+extern "C" void pc_room_settings_tick(void)
+{
+    init();
+    const int c = pc_env_open_sky() != 0, m = method_in_use();
+    if (c == class_now && m == method_now)
+        return;
+    float before[count];
+    for (int i = 0; i < count; i++)
+        before[i] = dflt(settings[i]);
+    class_now = c, method_now = m;
+    for (int i = 0; i < count; i++) {
+        Setting& s = settings[i];
+        const float now = dflt(s);
+        if (s.overridden || now == before[i])
+            continue;
+        LookOverride& o = look_overrides[i];
+        if (!o.active)
+            *s.value = now;
+        else if (o.before == before[i]) // a cutscene's look holds the value: it goes back to the new default when the look clears
+            o.before = now;
+    }
+}
+
 /* The room's key light for the present passes (scaled.frag key_), on the game thread at the frame's header: [0] azimuth
  * and elevation in radians, whether the azimuth is turned with the view, the relief share; [4..6] colour times intensity
  * (all zero: no key light), [7] the highlight's strength, [8] the relief gain. A room open to the sky takes the settings' exterior defaults
@@ -410,13 +566,6 @@ extern "C" bool pc_room_settings_page(const char* page)
 extern "C" void pc_key_light_params(float out[9])
 {
     init();
-    const bool exterior = pc_env_open_sky() != 0;
-    if (exterior != exterior_class) { // a room change, or the sun or sky edited: the settings not overridden follow
-        exterior_class = exterior;
-        for (Setting& s : settings)
-            if (s.has_ext && !s.overridden)
-                *s.value = dflt(s);
-    }
     for (int i = 0; i < 9; i++)
         out[i] = 0;
     float strength = pc_key_light_strength;

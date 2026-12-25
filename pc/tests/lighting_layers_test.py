@@ -216,7 +216,9 @@ fog 68ea4c1200a3f6 pos=1,2,3 confine=2
     write(bad / "default/rooms/zone09_room99.txt", "rood-lighting 2\n")
     write(bad / "default/rooms/lights.txt", "rood-lighting 2\n")
     write(bad / "default/defaults.txt", "set key_gain 3\nset exterior.key_gain 2\nset exterior.haze_density 0.001\n"
-          "set no_such_key 1\nset exterior.key_nothing 1\nset key_azimuth many\nkey_gain 3\n")
+          "set no_such_key 1\nset exterior.key_nothing 1\nset key_azimuth many\nkey_gain 3\n"
+          "set gi.path.baked_lighting 0.6\nset gi.path.exterior.baked_lighting 1\nset gi.lumen.baked_lighting 0.5\n"
+          "set gi.probes.no_such_key 1\n")
     write(bad / "default/generated/zone09_room17.txt", "rood-lighting 2\noverride light:x intensity=1\nbogus line here\n")
     result = subprocess.run(lint + [str(bad)], capture_output=True, text=True, cwd=ROOT)
     report = result.stdout
@@ -226,13 +228,17 @@ fog 68ea4c1200a3f6 pos=1,2,3 confine=2
               "the environment items are env:sun, env:sky and env:fog", "'zenith' is not a field of the sun",
               "post:room: sets tonemapper", "post:cutscene: its preset cinematic sets tonemapper",
               "shape must be one of box, room, point, disc, surface", "render must be pixel",
-              "confine must be 0 or 1", "haze_density: only the key light's settings (key_*) have an exterior default",
+              "confine must be 0 or 1", "gi.lumen.baked_lighting: gi.<method>. takes one of off, screen, probes, path",
               "no_such_key: no such room setting", "key_nothing: no such room setting", "many: not a number",
               "expected: set <key> <number>"]
     if (ROOT / "data/SLUS_010.40").exists():
         expect.append("zone 9 room 99 is not a room of the game")
     for e in expect:
         check(e in report, f"lint reports: {e}")
+    lines = report.splitlines()
+    check(not any("defaults.txt:2:" in l or "defaults.txt:3:" in l or "defaults.txt:8:" in l or "defaults.txt:9:" in l
+                  for l in lines), "lint: any setting may have exterior and gi.<method> defaults")
+    check(any("defaults.txt:11:" in l and "no_such_key" in l for l in lines), "lint: a gi.<method> line names a room setting")
     check(result.returncode == 1, "the lint fails on errors")
     # The key light's per-room values are ordinary settings (pc/docs/Materials.md "The key light").
     keyed = lf.parse_text("rood-lighting 2\nset key_azimuth value=200\nset key_intensity value=1.5\n"

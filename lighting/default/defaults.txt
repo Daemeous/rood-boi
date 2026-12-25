@@ -1,6 +1,7 @@
 # Project defaults for the per-room settings (pc/src/room_settings.cpp), lowest layer: a room's own "set" lines and the
 # user's pc/user/lighting/defaults.txt change them. "exterior." lines are the defaults of rooms open to the sky (a room
-# with an env sun or sky), for the settings that have a separate exterior value (the key light, below).
+# with an env sun or sky); "gi.<method>." lines apply while that GI method is in use (off, screen, probes, path). A room
+# takes the most specific line there is: (method, its class), then (any method, its class), then the plain line.
 # The key light (pc/docs/Materials.md "The key light"): a soft directional light that shows the normal maps' relief.
 # Interiors: a dim fill from above and the viewer's side; exteriors: a sun-like light from above.
 set key_intensity 1
@@ -23,3 +24,7 @@ set exterior.key_red 0.85
 set exterior.key_green 0.92
 set exterior.key_blue 1
 set exterior.key_specular 1
+# The game's baked light under path-traced GI: indoors the traced bounce adds what the baked light already holds, so the
+# rooms under a roof take less of it (the owner's pick, 2026-12-25); rooms open to the sky keep it all.
+set gi.path.baked_lighting 0.6
+set gi.path.exterior.baked_lighting 1

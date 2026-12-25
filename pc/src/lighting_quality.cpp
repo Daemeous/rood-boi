@@ -462,6 +462,25 @@ extern "C" const char* pc_lighting_preset_name(int preset)
     return preset >= 0 && preset < PC_PRESET_COUNT ? preset_names[preset] : "custom";
 }
 
+/* gi_method's choice `i` by name (NULL past the last). */
+extern "C" const char* pc_lighting_gi_method_choice(int i)
+{
+    return i >= 0 && i < (int)(sizeof gi_methods / sizeof gi_methods[0]) ? gi_methods[i] : nullptr;
+}
+/* The GI method the renderer runs, by its gi_method name ("off", "screen", "probes", "path"), for the room settings' per-method
+ * project defaults (room_settings.cpp "set gi.<method>.<key>"); NULL until the first sync has decided the settings. Not the setting
+ * alone: a method this backend cannot run is no GI at all (Custom keeps the settings file's gi_method path on a GPU without ray
+ * queries, or with ROOD_VK_RT=0, and nothing is traced), and path tracing counts only while its switch is on too (ROOD_GI=0 and the
+ * RPC's gi turn it off before the next sync moves gi_method). */
+extern "C" const char* pc_lighting_gi_method_name(void)
+{
+    if (!initialised || pc_gi_method < 0 || pc_gi_method >= (int)(sizeof gi_methods / sizeof gi_methods[0]))
+        return nullptr;
+    if ((pc_gi_method == PC_GI_PATH && !pc_gi_enabled) || !available(caps_now(), *find("gi_method"), pc_gi_method))
+        return gi_methods[PC_GI_OFF];
+    return gi_methods[pc_gi_method];
+}
+
 extern "C" void pc_lighting_apply_preset(int preset)
 {
     if (preset < 0 || preset >= PC_PRESET_COUNT)
