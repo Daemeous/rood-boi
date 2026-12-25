@@ -25,7 +25,7 @@ extern int pc_snapshot_point(const char* path, char* error, int size);  /* snaps
 extern int pc_snapshot_load_now(const char* path, char* error, int size);
 extern int pc_snapshot_check(const char* path, char* why, int size);
 
-/* settings save_states (project_settings.cpp): the keys act only while on. */
+/* settings save_states (project_settings.cpp): the keys act only while on; off, a press says so. */
 int pc_save_states;
 
 #define SLOTS 10
@@ -78,8 +78,12 @@ static void describe_slot(void)
 /* The engine's input: the save state actions pressed now (bit n: PC_BIND_STATE_FIRST + n). */
 void pc_savestate_actions(unsigned bits)
 {
-    if (!pc_save_states || !bits)
+    if (!bits)
         return;
+    if (!pc_save_states) { /* (a press: the keys report a press once, not its repeats) */
+        say("Enable save states in Options", 0); /* (Options > Gameplay > Save states; the notice holds 31 characters) */
+        return;
+    }
     if (!pc_snapshot_available()) {
         say("Save states unavailable", 0);
         return;

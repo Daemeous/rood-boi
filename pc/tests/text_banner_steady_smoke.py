@@ -24,7 +24,6 @@ import pathlib
 import shutil
 import sys
 import tempfile
-import time
 
 import numpy as np
 from PIL import Image
@@ -101,8 +100,7 @@ def burst(g, base, count, rate):
         if all(p.exists() for p in paths):
             break
         g.run(1)
-    time.sleep(0.3)
-    return [p for p in paths if p.exists()]
+    return [p for p in paths if p.exists()]  # (an image is complete once it exists: written beside its name, then renamed)
 
 
 def main():

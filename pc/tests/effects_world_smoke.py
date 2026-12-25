@@ -69,7 +69,7 @@ def main():
     import charge_skip_soak as soak
     import effect_census as census
     from checkpoints import launch_at
-    from rood_rpc import OUT
+    from rood_rpc import OUT, wait_for_file
     from sky_native_smoke import image
 
     out = (pathlib.Path(args.out) if args.out else OUT / "effects_world").resolve()
@@ -146,12 +146,8 @@ def main():
             path = out / f"{name}.ppm"
             path.unlink(missing_ok=True)
             g.call("present_dump", path=str(path))
-            deadline = time.time() + 30
-            while not path.exists() or path.stat().st_size == 0:
-                if time.time() > deadline:
-                    raise RuntimeError("no frame presented")
-                time.sleep(0.05)
-            time.sleep(0.1)
+            if not wait_for_file(path, 30):  # (complete once it exists: written beside its name, then renamed)
+                raise RuntimeError("no frame presented")
             return image(path).astype(int)
 
         def burst(tag, count, frames):
@@ -184,7 +180,6 @@ def main():
                 if all(p.exists() for p in paths):
                     break
                 g.run(1)
-            time.sleep(0.2)
             return vsync, [image(p).astype(int) for p in paths if p.exists()]
 
         def inbetween(action_id):

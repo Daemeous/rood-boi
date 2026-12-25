@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <time.h>
 #include "render_thread.h"
 #include "present_guard.h" /* PC_PRESENT_GUARD (T1 R4a) */
@@ -1548,24 +1549,36 @@ unsigned pc_presents;
  * (vk_present.c). Headless Vulkan has none. RPC status "window_presents". */
 unsigned pc_window_presents;
 /* The image appears under its name only when complete (written beside it,
- * then renamed), so a test can read it as soon as it exists. */
+ * then renamed), so a test can read it as soon as it exists. A write that
+ * fails (a full disk: tmpfs) is removed and said, never renamed into place:
+ * a short image under the name was read as complete. */
 void pc_write_ppm_atomic(const char* name, const unsigned char* pixels, int w, int h, int stride, int flip)
 {
     char part[440];
     snprintf(part, sizeof part, "%s.part", name);
     FILE* f = fopen(part, "wb");
-    if (!f)
+    if (!f) {
+        fprintf(stderr, "[present] cannot write %s: %s\n", part, strerror(errno));
         return;
-    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    }
+    int ok = fprintf(f, "P6\n%d %d\n255\n", w, h) > 0;
     unsigned char* row = malloc((size_t)w * 3);
-    for (int i = 0; i < h && row; i++) {
+    ok = ok && row;
+    for (int i = 0; i < h && ok; i++) {
         const unsigned char* src = pixels + (size_t)(flip ? h - 1 - i : i) * w * stride;
         for (int x = 0; x < w; x++)
             memcpy(row + x * 3, src + (size_t)x * stride, 3);
-        fwrite(row, 1, (size_t)w * 3, f);
+        ok = fwrite(row, 1, (size_t)w * 3, f) == (size_t)w * 3;
     }
     free(row);
-    fclose(f);
+    ok = !fflush(f) && ok;
+    int error = errno;
+    ok = !fclose(f) && ok;
+    if (!ok) {
+        fprintf(stderr, "[present] writing %s failed (%s): not kept\n", name, strerror(error ? error : errno));
+        remove(part);
+        return;
+    }
     pc_replace_file(part, name);
 }
 /* The eyedropper (editor_colour.cpp): the mean of the 3 x 3 pixels around

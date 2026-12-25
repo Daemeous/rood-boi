@@ -135,9 +135,11 @@ def main():
             studio(action="turntable", model=True, paused=False, model_speed=SPEED, fixed_dt=DT)
             base = work / name
             g.call("present_dump", path=str(base), count=FRAMES)
-            time.sleep(2.5)
+            paths = [pathlib.Path(f"{base}.{k:04d}.ppm") for k in range(FRAMES)]
+            if not all(rood_rpc.wait_for_file(p, 30) for p in paths):  # (complete once it exists: written beside its name, then renamed)
+                raise RuntimeError(f"{name}: the burst's {FRAMES} images were not presented")
             studio(action="turntable", model=False, paused=True)
-            frames = [load(pathlib.Path(f"{base}.{k:04d}.ppm")) for k in range(FRAMES)]
+            frames = [load(p) for p in paths]
             for k in (3, FRAMES - 1):
                 Image.fromarray(frames[k]).save(args.out / f"{name}_{k}.png")
             return frames
