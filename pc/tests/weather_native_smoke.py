@@ -7,7 +7,8 @@ particles and says where each sparkle is; the renderer makes the tiles.
     python3 pc/tests/weather_native_smoke.py --against DIR     compare the pictures with a recording, pixel for pixel
 
 Scenes: Snowfly Forest (zone 40 room 0), whose sparkles (the game's weather kind 3) fill the view, and the opening's burning town (the\ncheckpoint `opening`, rain: kind 1), each in 4:3 and widescreen at three ticks. Checks:
-- the RPC `weather_native` names the sparkles, with a count and the tiles the last frame made of them;
+- the RPC `weather_native` names the sparkles, with a count and the tiles the last frame made of them (the falling particles: streaks on
+  at least half of 300 frames, counted one at a time);
 - the game builds the weather as one draw item a frame (the item census: not 70 tiles);
 - the runs of the scene give the same pictures;
 - tuning (4:3): sessions started with weather_density 0.4, weather_size 2 and weather_brightness 0.5 each make other pictures, and
@@ -37,6 +38,7 @@ SCENES = {"snowfly": {"room": (40, 0), "kind": "sparkles"}, "rain": {"checkpoint
           "snow_forced": {"room": (40, 0), "force": 2, "kind": "snow", "ticks": (0, 37, 90, 170, 300)},
           "streaks_forced": {"room": (40, 0), "force": 4, "kind": "streaks", "ticks": (0, 37, 90, 170, 300)}}
 TICKS = (0, 37, 90)  # game frames after the room is reached: the pictures
+STREAK_FRAMES = 300  # frames the streaks are counted over, one at a time
 RUNS = 2
 
 
@@ -105,7 +107,15 @@ def main():
                             check(info["kind"] == "sparkles" and info["sparkles"] > 0 and info["tiles"] >= info["sparkles"] // 2,
                                   f"{tag}: the renderer's weather is {info['sparkles']} sparkles, {info['tiles']} tiles ({info['kind']})")
                         elif scene["kind"] == "streaks":
-                            check(info["streaks"] > 0, f"{tag}: the renderer's weather is {info['streaks']} streaks")
+                            # (the room's 32 rising particles leave the view empty on about a quarter of the frames: one frame's count says
+                            # nothing; over STREAK_FRAMES frames, each frame's count from the renderer, most must have streaks)
+                            counts = []
+                            for _ in range(STREAK_FRAMES):
+                                s.game.run(1)
+                                counts.append(s.game.call("weather_native")["streaks"])
+                            shown = sum(1 for n in counts if n)
+                            check(shown * 2 >= STREAK_FRAMES,
+                                  f"{tag}: the renderer's weather has streaks on {shown} of {STREAK_FRAMES} frames (most {max(counts)})")
                         elif scene["kind"] == "snow":
                             check(info["flakes"] > 0, f"{tag}: the renderer's weather is {info['flakes']} flakes")
                         else:
