@@ -555,6 +555,18 @@ def text_mask(game, work, image_shape, mask):
     return inside & grown[v, u]
 
 
+def paused_text_once(game, work, label, off, region):
+    """The text of `off` (the overlay turned off, the game paused) against the game's own: drawn once, as the game draws it into the
+    target with the overlay off (the same screen four game frames on). Drawn twice its glyph edges are heavier (more ink): the
+    double-drawn list of saves was 22.3 levels off on average with 19.7 more ink; drawn once the worst was 0.99 and 0.12."""
+    game.run(4)
+    own = present(game, work, f"{label}-own")
+    d = float(np.abs(off - own).max(axis=2)[region].mean())
+    ink = float(np.abs((off @ np.array([299, 587, 114]))[region].mean() - (own @ np.array([299, 587, 114]))[region].mean()) / 1000)
+    check(d <= 2 and ink <= 0.5, f"overlay {label}: paused and turned off, the text drawn once, as the game draws it (mean change {d:.2f}, "
+          f"ink {ink:.2f})")
+
+
 def run_overlay(work, card, shots):
     """ui_text_overlay at a window six times the PS1's."""
     copy = work / "card.mcd"
@@ -602,6 +614,7 @@ def run_overlay(work, card, shots):
         a4, o4, stats, region = drawn(4)
         check(stats["held"] > 0, f"overlay 4x: text held back for the window ({stats['held']} triangles)")
         only_text("4x", a4, o4, region)
+        paused_text_once(game, work, "4x", o4, region)
         game.call("graphics", ui_text_overlay="off", scale=6)
         game.run(8)
         o6 = present(game, work, "overlay-6x-off")
@@ -666,9 +679,56 @@ def run_overlay(work, card, shots):
         check(stats["held"] > 0 and lettering.sum() > 1000 and worst <= 8,
               f"overlay: interpolated images keep the held-back HUD text ({stats['held']} triangles held, "
               f"{int(lettering.sum())} lettering pixels, worst change {worst})")
+        paused_list(game, work, "field")
     finally:
         game.close()
     log_clean(game, "overlay-field")
+    # The same with no frame keeping its opening (as after a recording's overflow): the picture under the UI is the live target, which the text
+    # held back is drawn into when the overlay turns off, so it is not drawn again over it. (The live target lacks what only records draw, so
+    # this picture is not the composed one: only the text is compared.)
+    shutil.copyfile(card, copy)
+    game = launch(work, copy, "overlay-no-opening", {**extra, "ROOD_TEST_NO_OPENING": "1"}, checkpoint="save_room")
+    try:
+        game.call("graphics", interpolate=True, present_rate=1, aa="off", ui_text="font", ui_text_overlay="auto")
+        game.run(14)
+        paused_list(game, work, "no opening", same_picture=False)
+    finally:
+        game.close()
+    log_clean(game, "overlay-no-opening")
+
+
+def paused_list(game, work, label, same_picture=True):
+    """DATA > LOAD, its list of saves (the file menu's hand and rows only their records draw), the game paused and the overlay turned off: the
+    frame on the display is presented again with the text it held drawn into it once, its hand and rows as they were (no frame of the text
+    alone, whose picture is the target's), and turned on again it is the first picture exactly."""
+    from menu_nav import DATA_COMMAND, top_command
+    game.press("triangle", vsyncs=3, settle=60)
+    top_command(game, DATA_COMMAND)
+    game.press("circle", vsyncs=3, settle=60)
+    game.press("down", vsyncs=3, settle=10)
+    game.press("circle", vsyncs=3, settle=150)
+    game.call("ui_upscale", mask=str(work / "mask.pgm"))  # clear
+    game.run(8)
+    game.call("ui_upscale", mask=str(work / "mask.pgm"))
+    mask = np.asarray(Image.open(work / "mask.pgm")) > 0
+    on = present(game, work, "overlay-load-on")
+    held = game.call("ui_text")["overlay"]["held"]
+    region = text_mask(game, work, on.shape, mask)
+    game.call("graphics", ui_text_overlay="off")
+    off = present(game, work, "overlay-load-off")
+    game.call("graphics", ui_text_overlay="auto")
+    again = present(game, work, "overlay-load-again")
+    diff = np.any(on != off, axis=2)
+    outside = int((diff & ~region).sum())
+    if same_picture:
+        check(held > 0 and diff.any() and outside == 0, f"overlay {label}: the list of saves paused, turned off, changes only on the text "
+              f"({held} triangles held, {int(diff.sum())} pixels, {outside} outside)")
+        changed = int(np.any(on != again, axis=2).sum())
+        check(changed == 0, f"overlay {label}: the list of saves paused, turned off and on again, is the first picture ({changed} pixels changed)")
+    else:
+        check(held > 0, f"overlay {label}: text held back on the list of saves ({held} triangles)")
+    game.call("graphics", ui_text_overlay="off")  # (for the game's own text to compare with)
+    paused_text_once(game, work, f"{label} list of saves", off, region)
 
 
 def run_screens(work, card, shots):

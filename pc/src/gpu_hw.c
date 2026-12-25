@@ -2338,6 +2338,24 @@ static struct {
     uint64_t cells[32];
 } ui_overlay;
 
+/* The text the frames on the display held back when the overlay turned off with the game paused (hw_target), drawn into their composed image at the
+ * target's resolution until the game draws a frame. */
+static overlay_triangle* paused_text;
+static int paused_text_count, paused_text_cap, ui_overlay_paused;
+static void keep_paused_text(void)
+{
+    if (overlay_count > paused_text_cap) {
+        overlay_triangle* grown = realloc(paused_text, (size_t)overlay_count * sizeof *paused_text);
+        if (!grown) {
+            paused_text_count = 0;
+            return;
+        }
+        paused_text = grown, paused_text_cap = overlay_count;
+    }
+    memcpy(paused_text, overlay, (size_t)overlay_count * sizeof *paused_text);
+    paused_text_count = overlay_count;
+}
+
 static void swap_ui_overlay(void)
 {
     overlay_triangle* triangles = overlay;
@@ -2671,12 +2689,16 @@ static void overlay_hold(void)
  * soften the glyph edges, which the target keeps one internal pixel wide) or
  * coarser (the window magnifies them). Text drawn over the finished picture
  * is as sharp as the window can show. Turned off, what is held is drawn. */
-static void overlay_update(void)
+static int overlay_wanted(void)
 {
     float per_output = pc_hw_native_per_output();
-    int on = PC_UI_DRAW_SETTING(overlay, pc_ui_text_overlay) && pc_hw_active && (PC_UI_DRAW_SETTING(text, pc_ui_text) || pc_button_prompts_active() || PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles))
+    return PC_UI_DRAW_SETTING(overlay, pc_ui_text_overlay) && pc_hw_active && (PC_UI_DRAW_SETTING(text, pc_ui_text) || pc_button_prompts_active() || PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles))
           && per_output > 0
           && fabsf(1.0f / per_output - (float)pc_hw_scale) > (float)pc_hw_scale * 0.01f;
+}
+static void overlay_update(void)
+{
+    const int on = overlay_wanted();
     if (!on && overlay_on)
         overlay_bake_all();
     overlay_on = on;
@@ -7684,8 +7706,11 @@ static void apply_image_observation(const recorded_image_store* store, const rec
 
 static int recording_has_opening(const recording* frame)
 {
+    static int none = -1; /* (ROOD_TEST_NO_OPENING: no frame has one, as after an overflow: the presenters' fallback to the live target, tested) */
+    if (none < 0)
+        none = getenv("ROOD_TEST_NO_OPENING") && getenv("ROOD_TEST_NO_OPENING")[0] == '1';
     const recorded_image_store* store = &frame->observed;
-    return !frame->overflow && !store->image_incomplete && store->image_count
+    return !none && !frame->overflow && !store->image_incomplete && store->image_count
         && store->images[0].kind == IMAGE_OPENING;
 }
 
@@ -8496,6 +8521,21 @@ int pc_hw_cells_stale_outside(void)
     int kept[SPACE_PARTS][4], n = live_parts(0, 0, 1024, 512, kept);
     return pc_stale_outside(&cstale, (const int (*)[4])kept, n, 0);
 }
+/* `rec` begins a frame: nothing in it, its opening the target as it is now. */
+static void open_recording(recording* rec)
+{
+    rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->wire_count = rec->segment_count = 0;
+    rec->screen_effect_count = rec->screen_line_count = 0;
+    memset(rec->segment_of, 0, sizeof rec->segment_of);
+    rec->photo_effect_bytes = rec->photo_effect_open = 0;
+    rec->photo_effect_incomplete = 0;
+    reset_recorded_images(&rec->observed);
+    /* Both display buffers share the target. Keep the opening for
+     * authored composition and developer redraw at every display rate. */
+    record_image_colour(IMAGE_OPENING, 0, 0, 0, 0, 1024, 512, 0);
+    rec->photo_placement_count = rec->photo_placement_open = 0;
+    rec->photo_placement_incomplete = 0;
+}
 static void close_frame(unsigned vsync)
 {
     if (text_piece_count && !text_emitting)
@@ -8521,18 +8561,9 @@ static void close_frame(unsigned vsync)
         arrival[newest] = vsync;
         keep_frame(&recordings[previous], &recordings[newest]);
         recording_index = 3 - previous - newest;
+        paused_text_count = 0; /* (a new frame: its own text is in it) */
         recording* next = recording_now();
-        next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->wire_count = next->segment_count = 0;
-        next->screen_effect_count = next->screen_line_count = 0;
-        memset(next->segment_of, 0, sizeof next->segment_of);
-        next->photo_effect_bytes = next->photo_effect_open = 0;
-        next->photo_effect_incomplete = 0;
-        reset_recorded_images(&next->observed);
-        /* Both display buffers share the target. Keep the opening for
-         * authored composition and developer redraw at every display rate. */
-        record_image_colour(IMAGE_OPENING, 0, 0, 0, 0, 1024, 512, 0);
-        next->photo_placement_count = next->photo_placement_open = 0;
-        next->photo_placement_incomplete = 0;
+        open_recording(next);
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0, next->fade_order = 0, next->step_fade = 0;
@@ -8590,6 +8621,15 @@ static GLuint hw_target(void)
         recordings[newest].valid = recordings[previous].valid = 0;
         rewind_presented = 0;
     }
+    /* The text held back is drawn into the target when the overlay turns off (overlay_update). With nothing drawn since the last frame was closed (a paused
+     * game) that drawing is no frame of the game's: the frames on the display are presented again, their own records and pictures, with the text they held
+     * drawn at the target's resolution (paused_text), until the game draws a frame (close_frame). The recording open starts afresh, from the target with the
+     * text in it. */
+    const recording* open = recording_now();
+    const int paused_bake = overlay_on && overlay_count && !overlay_wanted() && !batch_count && !text_piece_count && !open->op_count
+        && !open->triangle_count && !open->ui_count;
+    if (paused_bake)
+        keep_paused_text();
     overlay_update(); /* (for this view: whether the next frame's text is held back) */
     flush();
     ms_end(); /* MSAA: the frame complete in the target */
@@ -8598,6 +8638,8 @@ static GLuint hw_target(void)
     __atomic_store_n(&vector_image_whole, vector_image, __ATOMIC_RELEASE); /* (a new presented image: the vector bubbles it draws) */
     __atomic_store_n(&vector_image, vector_image + 1 ? vector_image + 1 : 1, __ATOMIC_RELEASE);
     memcpy(shown_rect, display_rect, sizeof shown_rect);
+    if (paused_bake)
+        open_recording(recording_now());
     unsigned vsync = PH_VSYNC();
     close_frame(vsync);
     static unsigned cut_seen;
@@ -10711,10 +10753,14 @@ static void draw_ordered_ui(ui_composition* composition, uint64_t order)
     ui_pass_fbo = 0;
 }
 
-static int start_ui_overlay(const recording* shown, float time, ui_glyph_order* glyphs)
+/* `replayed`: the scene under the UI is replayed from the shown frame's records, which do not hold the text the frame held back. The live target has
+ * the text the overlay held when it turned off drawn into it already (hw_target): only a replayed scene takes it again (paused_text), so it is drawn
+ * once whichever picture is under the UI. */
+static int start_ui_overlay(const recording* shown, float time, ui_glyph_order* glyphs, int replayed)
 {
-    const overlay_triangle* scene_text = overlay;
-    const int scene_count = overlay_count;
+    ui_overlay_paused = replayed && !overlay_count && paused_text_count;
+    const overlay_triangle* scene_text = ui_overlay_paused ? paused_text : overlay;
+    const int scene_count = ui_overlay_paused ? paused_text_count : overlay_count;
     swap_ui_overlay();
     overlay_count = 0;
     memset(overlay_cells, 0, sizeof overlay_cells);
@@ -10737,7 +10783,7 @@ static int compose_frame(const recording* a, const recording* b, float time)
         if (!pc_ui_record_placed(&b->ui[i]))
             return 0;
     }
-    if (!start_ui_overlay(b, time, &glyphs))
+    if (!start_ui_overlay(b, time, &glyphs, 1))
         return 0;
     ui_composition composition = { .shown = b, .glyphs = &glyphs, .time = time };
     replay_frame(a, b, time, &composition);
@@ -10753,7 +10799,7 @@ static int redraw_present_ui(const recording* shown)
     if (!shown->ui_count)
         return 0;
     static ui_glyph_order glyphs;
-    if (!start_ui_overlay(shown, 1.0f, &glyphs))
+    if (!start_ui_overlay(shown, 1.0f, &glyphs, 1))
         return 0;
     unsigned char used[PC_UI_RECORDS] = { 0 };
     ui_pass_fbo = replay.fbo;
@@ -10847,7 +10893,7 @@ static GLuint present_ui(GLuint source)
     }
     if (!composed) {
         static ui_glyph_order glyphs;
-        if (!start_ui_overlay(shown, time, &glyphs)) {
+        if (!start_ui_overlay(shown, time, &glyphs, scene == replay.color)) {
             ui_image.valid = 0;
             return source;
         }
@@ -10867,6 +10913,13 @@ static GLuint present_ui(GLuint source)
         append_ui_glyphs(&glyphs, shown->ui_count);
         ui_pass_fbo = 0;
         swap_ui_overlay();
+    }
+    if (ui_overlay_paused && !overlay_on) { /* (the text the paused frame held, the overlay off: drawn into the image as the target has it) */
+        ui_pass_fbo = fbo;
+        swap_ui_overlay();
+        overlay_bake_all();
+        swap_ui_overlay();
+        ui_pass_fbo = 0;
     }
     ui_overlay_selected = 1;
     scene_replayed = scene == replay.color;
