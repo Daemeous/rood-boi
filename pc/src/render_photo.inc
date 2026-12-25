@@ -69,14 +69,9 @@ void render_list_room_candidate(uint32_t id, unsigned group, unsigned flags, uns
     draw_list* list = find_list(id);
     if (!list)
         return;
-    if (list->room_candidate_count == list->room_candidate_capacity) {
-        int capacity = list->room_candidate_capacity ? list->room_candidate_capacity * 2 : 64;
-        room_candidate* grown = realloc(list->room_candidates, (size_t)capacity * sizeof *grown);
-        if (!grown)
-            return;
-        list->room_candidates = grown;
-        list->room_candidate_capacity = capacity;
-    }
+    if (list->room_candidate_count == list->room_candidate_capacity
+        && !list_grow(list, ARR_ROOM_CANDIDATES, list->room_candidate_count + 1))
+        return;
     room_candidate* out = &list->room_candidates[list->room_candidate_count++];
     out->group = group;
     out->flags = flags;
@@ -133,14 +128,9 @@ void render_list_shadow_candidate(uint32_t id, render_mesh mesh, const render_tr
     draw_list* list = find_list(id);
     if (!list || list->serial != frame_serial || !list->room_candidate_count)
         return;
-    if (list->shadow_candidate_count == list->shadow_candidate_capacity) {
-        int capacity = list->shadow_candidate_capacity ? list->shadow_candidate_capacity * 2 : 16;
-        shadow_candidate* grown = realloc(list->shadow_candidates, (size_t)capacity * sizeof *grown);
-        if (!grown)
-            return;
-        list->shadow_candidates = grown;
-        list->shadow_candidate_capacity = capacity;
-    }
+    if (list->shadow_candidate_count == list->shadow_candidate_capacity
+        && !list_grow(list, ARR_SHADOW_CANDIDATES, list->shadow_candidate_count + 1))
+        return;
     shadow_candidate* candidate = &list->shadow_candidates[list->shadow_candidate_count++];
     *candidate = (shadow_candidate){ .mesh = mesh, .transform = *transform, .actor = actor };
     memcpy(candidate->pose, pose, sizeof candidate->pose);
@@ -164,28 +154,12 @@ void render_list_add_actor(uint32_t id, const render_instance* instance, int buc
     in->actor_attachment = attachment;
     int first = list->actor_matrix_count;
     int end = first + in->bones;
-    if (end > list->actor_matrix_capacity) {
-        int capacity = list->actor_matrix_capacity * 2;
-        if (capacity < end)
-            capacity = end;
-        photo_matrix* grown = realloc(list->actor_matrices, (size_t)capacity * sizeof *grown);
-        if (!grown)
-            return;
-        list->actor_matrices = grown;
-        list->actor_matrix_capacity = capacity;
-    }
+    if (end > list->actor_matrix_capacity && !list_grow(list, ARR_ACTOR_MATRICES, end))
+        return;
     int vertex_first = list->actor_vertex_count;
     int vertex_end = vertex_first + vertex_count;
-    if (vertex_end > list->actor_vertex_capacity) {
-        int capacity = list->actor_vertex_capacity * 2;
-        if (capacity < vertex_end)
-            capacity = vertex_end;
-        photo_model_vertex* grown = realloc(list->actor_vertices, (size_t)capacity * sizeof *grown);
-        if (!grown)
-            return;
-        list->actor_vertices = grown;
-        list->actor_vertex_capacity = capacity;
-    }
+    if (vertex_end > list->actor_vertex_capacity && !list_grow(list, ARR_ACTOR_VERTICES, vertex_end))
+        return;
     if (vertex_count)
         memcpy(list->actor_vertices + vertex_first, vertices, (size_t)vertex_count * sizeof *vertices);
     list->actor_vertex_count = vertex_end;
@@ -199,16 +173,8 @@ void render_list_add_actor(uint32_t id, const render_instance* instance, int buc
         int pose_first = list->actor_pose_count;
         int pose_count = inherited + in->bones;
         int pose_end = pose_first + pose_count;
-        if (pose_end > list->actor_pose_capacity) {
-            int capacity = list->actor_pose_capacity * 2;
-            if (capacity < pose_end)
-                capacity = pose_end;
-            photo_bone_pose* grown = realloc(list->actor_poses, (size_t)capacity * sizeof *grown);
-            if (!grown)
-                return;
-            list->actor_poses = grown;
-            list->actor_pose_capacity = capacity;
-        }
+        if (pose_end > list->actor_pose_capacity && !list_grow(list, ARR_ACTOR_POSES, pose_end))
+            return;
         memcpy(list->actor_poses + pose_first, pose, (size_t)pose_count * sizeof *pose);
         in->actor_pose_first = pose_first;
         in->actor_pose_inherited = inherited;

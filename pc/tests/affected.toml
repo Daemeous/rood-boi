@@ -243,10 +243,11 @@ paths = ["pc/src/render.*", "pc/src/room_native.c", "pc/src/actor_native.c", "pc
          "game/battle/vs_render_buildCameraViewMatrix.zig", "pc/tools/vertex_jitter.py", "pc/tools/vertex_seams.py"]
 suites = ["vertex_jitter_smoke", "vertex_seams_smoke", "actor_subunit_smoke"]
 
-# ---- the draw lists' arrays (render.c trim_list: what the ring holds follows the lists drawn) ----
+# ---- the draw lists' arrays (render.c: each list kind keeps and sizes its own arrays) ----
 [[rule]]
-paths = ["pc/src/render.c", "pc/src/render_photo.inc", "pc/tests/render_list_memory_smoke.py"]
-suites = ["render_list_memory_smoke"]
+paths = ["pc/src/render.c", "pc/src/render_photo.inc", "pc/src/render_list_need.h", "pc/tests/render_list_memory_smoke.py",
+         "pc/tests/render_list_need_test.c"]
+suites = ["render_list_memory_smoke", "ctest"]
 
 # ---- the present frame header, canary, guards, service and jitter harness ----
 [[rule]]

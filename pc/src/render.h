@@ -253,11 +253,28 @@ typedef struct {
     float rim[4], rim_offset[4];
 } render_instance;
 enum { RENDER_SEE_BOTH = 1, RENDER_SEE_BACK = 2, RENDER_SEE_SOLID = 3 };
+/* What a list draws: its arrays are kept and sized by kind (render.c "the lists' arrays, by kind"), so lists that draw alike share
+ * them. Every list names one; a list begun without one stops the game with a message (a caller to fix). */
+typedef enum {
+    RENDER_LIST_NONE,
+    RENDER_LIST_ROOM, /* the room's geometry (room_native.c) */
+    RENDER_LIST_ROOM_HOLE, /* the room's cut-away holes */
+    RENDER_LIST_ROOM_SEE, /* the room's see-through walls */
+    RENDER_LIST_ACTOR, /* a character or object model (actor_native.c) */
+    RENDER_LIST_EFFECT_SHADOW, /* effect_native.c: the shadow blobs */
+    RENDER_LIST_EFFECT_PLATFORM, /* the platforms */
+    RENDER_LIST_EFFECT_SPRITES, /* the particle sprites */
+    RENDER_LIST_EFFECT_PATCHES, /* the effect plugins' patches */
+    RENDER_LIST_STUDIO_STAGE, /* rood_studio.c: the stage */
+    RENDER_LIST_STUDIO_MODEL, /* a model or part */
+    RENDER_LIST_REJECTED_ACTORS, /* the photo mode's candidate-only actors (render.c) */
+    RENDER_LIST_KINDS
+} render_list_kind;
 /* Start a list for this frame; returns its id (nonzero), 0 when native
  * drawing is unavailable. The camera and rules are copied. */
-uint32_t render_list_begin(const render_camera* camera, const render_rules* rules);
+uint32_t render_list_begin(render_list_kind kind, const render_camera* camera, const render_rules* rules);
 /* Studio owns one room and up to three model lists while the game is held. */
-uint32_t render_list_studio_begin(int slot, const render_camera* camera, const render_rules* rules);
+uint32_t render_list_studio_begin(int slot, render_list_kind kind, const render_camera* camera, const render_rules* rules);
 void render_list_studio_clear(void);
 /* The camera list `id` was begun with (the camera its frame is drawn with);
  * 0 when the list is gone. */
@@ -464,7 +481,10 @@ typedef struct {
      * the hardware target for readers (StoreImage, textures, copies) since
      * startup, and areas stale at the end of the frame. */
     int vram_syncs, stale_rects;
-    long long list_bytes; /* the bytes the lists' arrays hold (render.c trim_list keeps them near what recent lists used) */
+    long long list_bytes; /* the bytes the lists' arrays hold, theirs and their kinds' pools' (render.c: sized by what each kind uses) */
+    long long list_bytes_unneeded; /* of those, arrays a list's kind does not use now (0: a slot holds only its own kind's) */
+    long long list_bytes_pooled; /* of those, the sets in the kinds' pools (no list holds them; those no list took for a round of the ring are freed) */
+    unsigned long long list_array_events; /* allocations, reallocations and frees of the lists' arrays since start (0 a frame in steady play) */
     unsigned lists_begun; /* the next list id (it counts the lists begun, wrapping at 2^24) */
 } render_stats;
 void render_stats_get(render_stats* stats);

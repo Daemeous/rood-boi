@@ -671,6 +671,7 @@ typedef struct {
 } shadow_candidate;
 typedef struct {
     uint32_t id;
+    int kind; /* render_list_kind: whose pool its arrays come from and go back to */
     uint32_t serial; /* render_frame_serial() when begun: the game frame */
     render_camera camera;
     render_rules rules;
@@ -739,6 +740,218 @@ static draw_list* find_list(uint32_t id)
     return id && list->id == id ? list : NULL;
 }
 static void list_add_instance(draw_list*, const render_instance*, int);
+/* ---- the lists' arrays, by kind ----
+ * A list's arrays (instances, room and shadow candidates, transforms, waves, the actor arrays, the draw order, the translucent sequence)
+ * belong to its kind (render_list_kind), not to its ring slot. With N lists a frame the ring's 1024 slots change kind every round
+ * (1024 mod N), and arrays kept by the slot held the union of two kinds' arrays and were freed and regrown every round. Now when a slot is
+ * reused its arrays go to their kind's pool and the incoming list takes a set from its own kind's pool: a set only ever holds one kind's
+ * lists, so a steady room reallocates nothing (render_stats list_array_events).
+ *
+ * How each kind sizes its arrays (the need, the fit, the growth, their constants): render_list_need.h. A pool's sets that no list took for
+ * a whole round of the ring (LIST_RING lists of any kind: a kind the room no longer draws) are freed at the round's end. */
+#include "render_list_need.h"
+enum {
+    LIST_POOL_IDLE = 16, /* sets a kind's pool keeps idle beyond what its lists in the ring hold (more are freed) */
+};
+enum {
+    ARR_INSTANCES, ARR_ROOM_CANDIDATES, ARR_SHADOW_CANDIDATES, ARR_TRANSFORMS, ARR_WAVES, ARR_ACTOR_MATRICES, ARR_ACTOR_POSES,
+    ARR_ACTOR_VERTICES, ARR_ORDER, ARR_TRANSLUCENT, LIST_ARRAYS
+};
+typedef struct {
+    void* data[LIST_ARRAYS];
+    uint8_t* translucent_flags;
+    int capacity[LIST_ARRAYS];
+} list_arrays;
+static unsigned long long list_array_events; /* every allocation, reallocation and free of a list's arrays (render_stats) */
+static long long list_need[RENDER_LIST_KINDS][LIST_ARRAYS]; /* in 1/LIST_NEED_ONE entries */
+static int list_unused[RENDER_LIST_KINDS][LIST_ARRAYS]; /* the kind's lists in a row that did not use the array */
+static struct {
+    list_arrays* sets;
+    int count, capacity;
+    int low; /* the fewest sets it held since the ring's round began: that many no list took */
+} list_pool[RENDER_LIST_KINDS];
+static size_t list_array_size(int a)
+{
+    static const size_t sizes[LIST_ARRAYS] = { sizeof(list_instance), sizeof(room_candidate), sizeof(shadow_candidate),
+        sizeof(render_transform), sizeof(render_wave), sizeof(photo_matrix), sizeof(photo_bone_pose), sizeof(photo_model_vertex),
+        sizeof(uint32_t), sizeof(uint32_t) + 1 /* (and its flag) */ };
+    return sizes[a];
+}
+#define LIST_ARRAY_FIELDS(X) \
+    X(ARR_INSTANCES, instances, count, capacity) \
+    X(ARR_ROOM_CANDIDATES, room_candidates, room_candidate_count, room_candidate_capacity) \
+    X(ARR_SHADOW_CANDIDATES, shadow_candidates, shadow_candidate_count, shadow_candidate_capacity) \
+    X(ARR_TRANSFORMS, transforms, transform_count, transform_capacity) \
+    X(ARR_WAVES, waves, wave_count, wave_capacity) \
+    X(ARR_ACTOR_MATRICES, actor_matrices, actor_matrix_count, actor_matrix_capacity) \
+    X(ARR_ACTOR_POSES, actor_poses, actor_pose_count, actor_pose_capacity) \
+    X(ARR_ACTOR_VERTICES, actor_vertices, actor_vertex_count, actor_vertex_capacity) \
+    X(ARR_ORDER, order, order_used, order_capacity) \
+    X(ARR_TRANSLUCENT, translucent, translucent_used, translucent_capacity)
+/* The list's arrays move out (the list holds none after). */
+static list_arrays list_arrays_take(draw_list* list)
+{
+    list_arrays set = { .translucent_flags = list->translucent_flags };
+#define X(a, member, used, cap) set.data[a] = list->member, set.capacity[a] = list->cap, list->member = NULL, list->cap = 0;
+    LIST_ARRAY_FIELDS(X)
+#undef X
+    list->translucent_flags = NULL;
+    return set;
+}
+static void list_arrays_give(draw_list* list, const list_arrays* set)
+{
+#define X(a, member, used, cap) list->member = set->data[a], list->cap = set->capacity[a];
+    LIST_ARRAY_FIELDS(X)
+#undef X
+    list->translucent_flags = set->translucent_flags;
+}
+static void list_uses(const draw_list* list, int used[LIST_ARRAYS])
+{
+#define X(a, member, u, cap) used[a] = list->u;
+    LIST_ARRAY_FIELDS(X)
+#undef X
+}
+static int list_arrays_empty(const list_arrays* set)
+{
+    for (int a = 0; a < LIST_ARRAYS; ++a)
+        if (set->capacity[a] || set->data[a])
+            return 0;
+    return !set->translucent_flags;
+}
+static void list_arrays_free(list_arrays* set)
+{
+    for (int a = 0; a < LIST_ARRAYS; ++a) {
+        if (set->data[a])
+            ++list_array_events;
+        free(set->data[a]);
+    }
+    free(set->translucent_flags);
+    memset(set, 0, sizeof *set);
+}
+/* A list's array to `capacity` entries (0: freed); 0 when the memory was not there (the array is as it was). */
+static int list_array_resize(list_arrays* set, int a, int capacity)
+{
+    ++list_array_events;
+    if (!capacity) {
+        free(set->data[a]);
+        set->data[a] = NULL, set->capacity[a] = 0;
+        if (a == ARR_TRANSLUCENT)
+            free(set->translucent_flags), set->translucent_flags = NULL;
+        return 1;
+    }
+    size_t size = a == ARR_TRANSLUCENT ? sizeof(uint32_t) : list_array_size(a);
+    void* data = realloc(set->data[a], (size_t)capacity * size);
+    if (!data)
+        return 0;
+    set->data[a] = data;
+    if (a == ARR_TRANSLUCENT) {
+        /* (the capacity counts for both: it changes only once the flags hold it too) */
+        uint8_t* flags = realloc(set->translucent_flags, (size_t)capacity);
+        if (!flags) {
+            if (capacity < set->capacity[a])
+                set->capacity[a] = capacity; /* (the entries shrank; the flags hold more, which is enough) */
+            return 0;
+        }
+        set->translucent_flags = flags;
+    }
+    set->capacity[a] = capacity;
+    return 1;
+}
+/* A list ends its time in its slot (the slot is reused): its kind's need follows its use, and its arrays go to its kind's pool. */
+static void list_retire(draw_list* list)
+{
+    list_arrays set = list_arrays_take(list);
+    int kind = list->kind;
+    list->kind = RENDER_LIST_NONE;
+    if (kind <= RENDER_LIST_NONE || kind >= RENDER_LIST_KINDS) {
+        list_arrays_free(&set); /* (a slot never begun, or one a photo restore emptied) */
+        return;
+    }
+    int used[LIST_ARRAYS];
+    list_uses(list, used);
+    for (int a = 0; a < LIST_ARRAYS; ++a) {
+        list_need_update(&list_need[kind][a], &list_unused[kind][a], used[a]);
+    }
+    if (list_arrays_empty(&set))
+        return;
+    /* A kind's pool holds the sets of its lists that left the ring and have not been taken again: in steady play about none (a list leaves
+     * as one of its kind begins). More than LIST_POOL_IDLE idle (the room has fewer lists of the kind) are freed. */
+    if (list_pool[kind].count >= LIST_POOL_IDLE) {
+        list_arrays_free(&set);
+        return;
+    }
+    if (list_pool[kind].count == list_pool[kind].capacity) {
+        int capacity = list_pool[kind].capacity ? list_pool[kind].capacity * 2 : 4;
+        list_arrays* grown = realloc(list_pool[kind].sets, (size_t)capacity * sizeof *grown);
+        if (!grown) {
+            list_arrays_free(&set);
+            return;
+        }
+        list_pool[kind].sets = grown, list_pool[kind].capacity = capacity;
+    }
+    list_pool[kind].sets[list_pool[kind].count++] = set;
+}
+/* A set of arrays for a list of `kind` beginning, fitted to the kind's need. */
+static void list_fit(draw_list* list, int kind)
+{
+    list_arrays set = { 0 };
+    if (list_pool[kind].count) {
+        set = list_pool[kind].sets[--list_pool[kind].count];
+        if (list_pool[kind].low > list_pool[kind].count)
+            list_pool[kind].low = list_pool[kind].count;
+    }
+    for (int a = 0; a < LIST_ARRAYS; ++a) {
+        int fitted = list_fit_capacity(set.capacity[a], list_need_entries(list_need[kind][a]));
+        if (fitted != set.capacity[a] || (!fitted && set.data[a]))
+            list_array_resize(&set, a, fitted);
+    }
+    list_arrays_give(list, &set);
+    list->kind = kind;
+}
+/* A round of the ring ends (LIST_RING lists begun): each pool's sets that no list took during it are freed. */
+static void list_pools_age(void)
+{
+    for (int k = 0; k < RENDER_LIST_KINDS; ++k) {
+        while (list_pool[k].low > 0 && list_pool[k].count > 0) {
+            list_arrays_free(&list_pool[k].sets[--list_pool[k].count]);
+            --list_pool[k].low;
+        }
+        list_pool[k].low = list_pool[k].count;
+    }
+}
+/* A list grows an array past its capacity while it is filled (its kind's need was under its use): to `minimum` plus the slack, and by at
+ * least a quarter (a list filled one entry at a time grows geometrically). */
+static void* list_grow(draw_list* list, int a, int minimum)
+{
+    list_arrays set = list_arrays_take(list);
+    int ok = list_array_resize(&set, a, list_grow_capacity(set.capacity[a], minimum));
+    list_arrays_give(list, &set);
+    return ok ? set.data[a] : NULL;
+}
+/* The bytes the ring's lists and the pools hold for their arrays (render_stats list_bytes); of those, the arrays a list's kind no longer
+ * uses (its need is 0: list_bytes_unneeded, 0 since each kind keeps its own) and the pools' (list_bytes_pooled). */
+static long long list_bytes(long long* unneeded, long long* pooled)
+{
+    long long n = 0;
+    *unneeded = *pooled = 0;
+    for (int i = 0; i < PHOTO_LIST_COUNT; ++i) {
+        const draw_list* l = &lists[i];
+        long long bytes[LIST_ARRAYS];
+#define X(a, member, used, cap) bytes[a] = (long long)l->cap * (long long)list_array_size(a);
+        LIST_ARRAY_FIELDS(X)
+#undef X
+        for (int a = 0; a < LIST_ARRAYS; ++a) {
+            n += bytes[a];
+            if (l->kind > RENDER_LIST_NONE && l->kind < RENDER_LIST_KINDS && !list_need[l->kind][a])
+                *unneeded += bytes[a];
+        }
+    }
+    for (int k = 0; k < RENDER_LIST_KINDS; ++k)
+        for (int j = 0; j < list_pool[k].count; ++j)
+            for (int a = 0; a < LIST_ARRAYS; ++a)
+                *pooled += (long long)list_pool[k].sets[j].capacity[a] * (long long)list_array_size(a);
+    return n + *pooled;
+}
 #include "render_photo.inc"
 static int ensure_program(void);
 int render_list_camera(uint32_t id, render_camera* out)
@@ -749,77 +962,15 @@ int render_list_camera(uint32_t id, render_camera* out)
     *out = list->camera;
     return 1;
 }
-/* A slot's array keeps at most 4 times what the list before it in the slot used (or 64 entries), and none when that list used none: over a long play every slot is reached by
- * the largest lists (a big room's room list lands in another slot each frame as the number of model lists varies), and keeping each slot's
- * largest held about 1024 times the largest list (71 MB after 22 room changes and growing at each big room). Shrunk to twice the use, so
- * the next list of the same size does not grow it again. */
-static void trim_array(void** array, int* capacity, int used, size_t size)
+static void begin_list(draw_list* list, uint32_t id, render_list_kind kind, const render_camera* camera, const render_rules* rules)
 {
-    if (!used && *capacity) { /* (a kind of list the slot's last was not: 64 entries of each kind in every slot held about 40 MB) */
-        free(*array);
-        *array = NULL, *capacity = 0;
-        return;
+    if (kind <= RENDER_LIST_NONE || kind >= RENDER_LIST_KINDS) {
+        /* Every list says what it draws (render.h render_list_kind): its arrays are sized by that. A caller that does not is a bug to fix. */
+        fprintf(stderr, "[render] a draw list begun without a kind (%d): every caller of render_list_begin names one\n", (int)kind);
+        abort();
     }
-    if (*capacity <= 64 || *capacity <= 4 * used)
-        return;
-    int keep = 64;
-    while (keep < 2 * used)
-        keep *= 2;
-    void* shrunk = realloc(*array, (size_t)keep * size);
-    if (shrunk)
-        *array = shrunk, *capacity = keep;
-}
-static void trim_list(draw_list* list)
-{
-#define TRIM(member, used, capacity) trim_array((void**)&list->member, &list->capacity, list->used, sizeof *list->member)
-    TRIM(instances, count, capacity);
-    TRIM(room_candidates, room_candidate_count, room_candidate_capacity);
-    TRIM(shadow_candidates, shadow_candidate_count, shadow_candidate_capacity);
-    TRIM(transforms, transform_count, transform_capacity);
-    TRIM(waves, wave_count, wave_capacity);
-    TRIM(actor_matrices, actor_matrix_count, actor_matrix_capacity);
-    TRIM(actor_poses, actor_pose_count, actor_pose_capacity);
-    TRIM(actor_vertices, actor_vertex_count, actor_vertex_capacity);
-    TRIM(order, order_used, order_capacity);
-#undef TRIM
-    if (!list->translucent_used && list->translucent_capacity) {
-        free(list->translucent);
-        free(list->translucent_flags);
-        list->translucent = NULL, list->translucent_flags = NULL, list->translucent_capacity = 0;
-    } else if (list->translucent_capacity > 64 && list->translucent_capacity > 4 * list->translucent_used) {
-        int keep = 64;
-        while (keep < 2 * list->translucent_used)
-            keep *= 2;
-        /* (the capacity counts for both: it drops only once the entries hold `keep`, and the flags then hold at least that,
-         * shrunk or not) */
-        uint32_t* entries = realloc(list->translucent, (size_t)keep * sizeof *entries);
-        if (!entries)
-            return;
-        list->translucent = entries;
-        uint8_t* flags = realloc(list->translucent_flags, (size_t)keep);
-        if (flags)
-            list->translucent_flags = flags;
-        list->translucent_capacity = keep;
-    }
-}
-/* The bytes the ring's lists hold for their arrays (render_stats list_bytes). */
-static long long list_bytes(void)
-{
-    long long n = 0;
-    for (int i = 0; i < PHOTO_LIST_COUNT; ++i) {
-        const draw_list* l = &lists[i];
-        n += (long long)l->capacity * sizeof *l->instances + (long long)l->room_candidate_capacity * sizeof *l->room_candidates
-            + (long long)l->shadow_candidate_capacity * sizeof *l->shadow_candidates + (long long)l->transform_capacity * sizeof *l->transforms
-            + (long long)l->wave_capacity * sizeof *l->waves + (long long)l->actor_matrix_capacity * sizeof *l->actor_matrices
-            + (long long)l->actor_pose_capacity * sizeof *l->actor_poses + (long long)l->actor_vertex_capacity * sizeof *l->actor_vertices
-            + (long long)l->order_capacity * sizeof *l->order
-            + (long long)l->translucent_capacity * (sizeof *l->translucent + sizeof *l->translucent_flags);
-    }
-    return n;
-}
-static void begin_list(draw_list* list, uint32_t id, const render_camera* camera, const render_rules* rules)
-{
-    trim_list(list); /* (by what the slot's last list used: its counts are reset below) */
+    list_retire(list); /* (its counts are still the last list's) */
+    list_fit(list, kind);
     list->id = id;
     list->serial = frame_serial;
     list->camera = *camera;
@@ -838,7 +989,7 @@ static void begin_list(draw_list* list, uint32_t id, const render_camera* camera
     list->uv_effect_count = list->texture_motion_count = 0;
 }
 
-uint32_t render_list_begin(const render_camera* camera, const render_rules* rules)
+uint32_t render_list_begin(render_list_kind kind, const render_camera* camera, const render_rules* rules)
 {
     if (!pc_hw_active || !ensure_program())
         return 0;
@@ -846,16 +997,18 @@ uint32_t render_list_begin(const render_camera* camera, const render_rules* rule
     pc_render_next_id = (pc_render_next_id + 1) & 0xffffff;
     if (!pc_render_next_id)
         pc_render_next_id = 1;
-    begin_list(&lists[list_slot(id)], id, camera, rules);
+    if (id % LIST_RING == 0)
+        list_pools_age();
+    begin_list(&lists[list_slot(id)], id, kind, camera, rules);
     return id;
 }
 
-uint32_t render_list_studio_begin(int slot, const render_camera* camera, const render_rules* rules)
+uint32_t render_list_studio_begin(int slot, render_list_kind kind, const render_camera* camera, const render_rules* rules)
 {
     if ((unsigned)slot >= STUDIO_LIST_COUNT || !pc_hw_active || !ensure_program())
         return 0;
     uint32_t id = STUDIO_LIST_FIRST + (unsigned)slot;
-    begin_list(&lists[list_slot(id)], id, camera, rules);
+    begin_list(&lists[list_slot(id)], id, kind, camera, rules);
     return id;
 }
 
@@ -873,7 +1026,7 @@ uint32_t render_list_rejected_actors(const render_camera* camera)
     draw_list* list = &lists[list_slot(id)];
     if (list->id != id || list->serial != frame_serial) {
         const render_rules rules = { .objects = 1, .far_bucket = 1 << 20, .lod_bucket = INT32_MAX };
-        begin_list(list, id, camera, &rules);
+        begin_list(list, id, RENDER_LIST_REJECTED_ACTORS, camera, &rules);
     }
     return id;
 }
@@ -973,16 +1126,8 @@ int render_uv_trace(float (*out)[4], int max)
 }
 static render_transform* reserve_transforms(draw_list* list, int count)
 {
-    if (list->transform_count + count > list->transform_capacity) {
-        int capacity = list->transform_capacity ? list->transform_capacity : 16;
-        while (capacity < list->transform_count + count)
-            capacity *= 2;
-        render_transform* grown = realloc(list->transforms, (size_t)capacity * sizeof *grown);
-        if (!grown)
-            return NULL;
-        list->transforms = grown;
-        list->transform_capacity = capacity;
-    }
+    if (list->transform_count + count > list->transform_capacity && !list_grow(list, ARR_TRANSFORMS, list->transform_count + count))
+        return NULL;
     render_transform* out = &list->transforms[list->transform_count];
     list->transform_count += count;
     return out;
@@ -1276,14 +1421,8 @@ void render_blend_palette(const render_transform* was, const render_transform* n
 }
 static void list_add_instance(draw_list* list, const render_instance* instance, int note_emissive)
 {
-    if (list->count == list->capacity) {
-        int capacity = list->capacity ? list->capacity * 2 : 64;
-        list_instance* grown = realloc(list->instances, (size_t)capacity * sizeof *grown);
-        if (!grown)
-            return;
-        list->instances = grown;
-        list->capacity = capacity;
-    }
+    if (list->count == list->capacity && !list_grow(list, ARR_INSTANCES, list->count + 1))
+        return;
     int bones = instance->bones > 0 ? instance->bones : 1;
     if (bones > RENDER_MAX_BONES)
         return;
@@ -1342,12 +1481,8 @@ static void list_add_instance(draw_list* list, const render_instance* instance, 
     in->carrier_list = 0;
     in->wave = -1;
     if (previous && instance->wave) {
-        if (list->wave_count == list->wave_capacity) {
-            int capacity = list->wave_capacity ? list->wave_capacity * 2 : 16;
-            render_wave* grown = realloc(list->waves, (size_t)capacity * sizeof *grown);
-            if (grown)
-                list->waves = grown, list->wave_capacity = capacity;
-        }
+        if (list->wave_count == list->wave_capacity)
+            list_grow(list, ARR_WAVES, list->wave_count + 1);
         if (list->wave_count < list->wave_capacity) {
             list->waves[list->wave_count] = *instance->wave;
             in->wave = list->wave_count++;
@@ -1373,13 +1508,8 @@ void render_list_order(uint32_t id, const uint32_t* order, int count)
     if (!list)
         return;
     list->order_used = 0;
-    if (count > list->order_capacity) {
-        uint32_t* grown = realloc(list->order, (size_t)count * sizeof *grown);
-        if (!grown)
-            return;
-        list->order = grown;
-        list->order_capacity = count;
-    }
+    if (count > list->order_capacity && !list_grow(list, ARR_ORDER, count))
+        return;
     if (count > 0)
         memcpy(list->order, order, (size_t)count * sizeof *order);
     list->order_used = count > 0 ? count : 0;
@@ -1412,20 +1542,9 @@ int render_list_translucent(uint32_t id, const uint32_t* entries, const uint8_t*
     draw_list* list = find_list(id);
     if (!list || count < 0)
         return -1;
-    if (list->translucent_used + count > list->translucent_capacity) {
-        int capacity = list->translucent_capacity ? list->translucent_capacity : 64;
-        while (capacity < list->translucent_used + count)
-            capacity *= 2;
-        uint32_t* grown = realloc(list->translucent, (size_t)capacity * sizeof *grown);
-        if (!grown)
-            return -1;
-        list->translucent = grown;
-        uint8_t* grown_flags = realloc(list->translucent_flags, (size_t)capacity);
-        if (!grown_flags)
-            return -1;
-        list->translucent_flags = grown_flags;
-        list->translucent_capacity = capacity;
-    }
+    if (list->translucent_used + count > list->translucent_capacity
+        && !list_grow(list, ARR_TRANSLUCENT, list->translucent_used + count))
+        return -1;
     int first = list->translucent_used;
     if (count) {
         memcpy(list->translucent + first, entries, (size_t)count * sizeof *entries);
@@ -2322,7 +2441,8 @@ void render_stats_get(render_stats* stats)
     stats->meshes = live_meshes;
     stats->mesh_polygons = live_polygons;
     stats->mesh_updates = mesh_updates;
-    stats->list_bytes = list_bytes();
+    stats->list_bytes = list_bytes(&stats->list_bytes_unneeded, &stats->list_bytes_pooled);
+    stats->list_array_events = list_array_events;
     stats->lists_begun = pc_render_next_id;
 }
 

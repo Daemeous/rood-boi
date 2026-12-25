@@ -1393,7 +1393,7 @@ static int run_fixed(int argc, char** argv)
             render_rules room_rules;
             memset(&room_rules, 0, sizeof room_rules);
             room_rules.near_bucket = 0, room_rules.far_bucket = 1 << 20, room_rules.lod_bucket = 1 << 20;
-            uint32_t room = render_list_begin(&cam, &room_rules);
+            uint32_t room = render_list_begin(RENDER_LIST_STUDIO_STAGE, &cam, &room_rules);
             if (room) {
                 render_instance ri;
                 memset(&ri, 0, sizeof ri);
@@ -1409,7 +1409,7 @@ static int run_fixed(int argc, char** argv)
         render_rules rules;
         memset(&rules, 0, sizeof rules);
         rules.far_bucket = 1 << 20, rules.lod_bucket = 0x7fffffff, rules.objects = 1, rules.zsf3 = 0x155;
-        uint32_t list = render_list_begin(&cam, &rules);
+        uint32_t list = render_list_begin(RENDER_LIST_STUDIO_MODEL, &cam, &rules);
         if (list) {
             render_instance in;
             memset(&in, 0, sizeof in);
@@ -1823,7 +1823,8 @@ static uint32_t part_list(const loaded_model* lm, const render_transform* palett
     render_rules rules;
     memset(&rules, 0, sizeof rules);
     rules.far_bucket = 1 << 20, rules.lod_bucket = 0x7fffffff, rules.objects = 1, rules.zsf3 = 0x155;
-    uint32_t list = studio_slot < 0 ? render_list_begin(cam, &rules) : render_list_studio_begin(studio_slot, cam, &rules);
+    uint32_t list = studio_slot < 0 ? render_list_begin(RENDER_LIST_STUDIO_MODEL, cam, &rules)
+                                    : render_list_studio_begin(studio_slot, RENDER_LIST_STUDIO_MODEL, cam, &rules);
     if (!list)
         return 0;
     render_instance in;
@@ -1841,7 +1842,8 @@ static uint32_t part_list(const loaded_model* lm, const render_transform* palett
 static uint32_t stage_list(render_mesh mesh, const render_camera* cam, int studio_slot)
 {
     const render_rules rules = { .far_bucket = 1 << 20, .lod_bucket = 1 << 20 };
-    uint32_t list = studio_slot < 0 ? render_list_begin(cam, &rules) : render_list_studio_begin(studio_slot, cam, &rules);
+    uint32_t list = studio_slot < 0 ? render_list_begin(RENDER_LIST_STUDIO_STAGE, cam, &rules)
+                                    : render_list_studio_begin(studio_slot, RENDER_LIST_STUDIO_STAGE, cam, &rules);
     if (list) {
         render_instance instance = { .mesh = mesh };
         for (int k = 0; k < 3; ++k)

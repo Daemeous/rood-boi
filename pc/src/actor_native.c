@@ -1329,7 +1329,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
         if (pc_live_camera_active && pc_live_camera_active())
             rules.far_bucket = 1 << 20;
         rules.zsf3 = vs_gte_screen_current().zsf3;
-        list = render_list_begin(&camera, &rules);
+        list = render_list_begin(RENDER_LIST_ACTOR, &camera, &rules);
         if (!list)
             return 0;
         if (texture_steps.frame == serial && texture_steps.count) {

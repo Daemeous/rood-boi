@@ -154,7 +154,7 @@ unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, con
             rules.far_bucket = 0x800;
             rules.lod_bucket = 0x7fffffff;
             rules.effects = RENDER_EFFECTS_SHADOWS;
-            list = render_list_begin(&camera, &rules);
+            list = render_list_begin(RENDER_LIST_EFFECT_SHADOW, &camera, &rules);
         }
         if (list) {
             uint32_t serial = render_frame_serial();
@@ -291,7 +291,7 @@ unsigned* pc_platform_shadow_native(int index, const int centre[3], int shade, u
         rules.far_bucket = 0x800;
         rules.lod_bucket = 0x7fffffff;
         rules.effects = RENDER_EFFECTS_SHADOWS;
-        platform_list = render_list_begin(&camera, &rules);
+        platform_list = render_list_begin(RENDER_LIST_EFFECT_PLATFORM, &camera, &rules);
         if (!platform_list)
             return packet;
     }
@@ -650,7 +650,7 @@ unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot)
                     }
                 if (!m)
                     break;
-                if (!list && !(list = render_list_begin(&camera, &rules)))
+                if (!list && !(list = render_list_begin(RENDER_LIST_EFFECT_SPRITES, &camera, &rules)))
                     break;
                 render_mesh mesh = render_mesh_transient(chunk_sprites, polygons);
                 if (!mesh) {
@@ -787,7 +787,7 @@ static int patch_frame(uint32_t* serial_out)
             rules.far_bucket = 0x800;
             rules.lod_bucket = 0x7fffffff;
             rules.effects = pc_effect_hidden_by_surfaces ? RENDER_EFFECTS_SPRITES : RENDER_EFFECTS_OVERLAY;
-            patch_list = render_list_begin(&camera, &rules);
+            patch_list = render_list_begin(RENDER_LIST_EFFECT_PATCHES, &camera, &rules);
         }
     }
     *serial_out = serial;

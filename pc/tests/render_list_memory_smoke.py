@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
-"""The draw lists' arrays follow the lists being drawn, not the largest lists the ring ever held (render.c trim_list).
+"""The draw lists' arrays follow the lists being drawn: each list kind keeps and sizes its own (render.c "the lists' arrays, by kind").
 
-The renderer keeps a ring of 1024 draw lists (one room list and one list per drawn model a frame). A slot's arrays used to keep the
-capacity of the largest list that had ever used the slot, and a big room's room list lands in another slot each frame, so the heap grew
-at every big room toward 1024 times the largest list (71 MB of arrays after 22 room changes). Now a slot's arrays are cut, when the slot
-is reused, to at most 4 times what its last list used (or 64 entries).
+The renderer keeps a ring of 1024 draw lists (one room list and one list per drawn model a frame). A slot's arrays used to be cut by
+what the slot's last list used; with N lists a frame the slot's kind changes every round, so a slot held the union of two kinds' arrays
+(about 52 MB in 32/0) and freed and regrew them every round. Now a reused slot's arrays go back to their kind's pool and the incoming list
+takes a set fitted to its own kind's recent need.
 
 From the save room, with no enemies (a fight in a long settle ends in the game over screen, which draws no lists): a small room settles
 (RPC render_stats list_bytes: the bytes the lists' arrays hold), then rooms of several sizes, among them 29/0 twice (its room list is
 the largest of the rooms the tests visit), then the small room again; each for long enough that every slot of the ring is reused
-twice. The
-check: back in the small room the figure is within RETURN of its first, a bound set by the lists of the current room whatever came
-before. A slot is cut by what its last list used, so the figure reflects only the current room once every
-slot has been reused twice over (the first round still sizes from the room before). Measured: 28.4 MB, 36.1 at most between, 28.4 again; without the trim 35.7, 43.0 and 43.0 (the figure stays at the largest
-lists' and grows with every big room: 71 MB after 22 room changes).
+twice. Checks, in every room: no list holds arrays its kind does not use (list_bytes_unneeded 0), the kinds' pools hold at most POOLED
+of the arrays (list_bytes_pooled: a kind's sets no list took for a round of the ring are freed, so a kind the room no longer draws
+keeps none), and once settled STEADY more vsyncs allocate, reallocate or free none of the lists' arrays (list_array_events). Then: back
+in the small room the figure is within RETURN of its first, a bound set by the lists of the current room whatever came before. Last,
+the small room with MIXED spawned passive (blended actors among opaque ones: a kind whose lists use an array only some of the time,
+whose need must not fall to 0 and free it between them) and the big room after it, with the same checks. Measured: 11.0 MB, 13.4 at most between, 12.2 again
+(by slot before: 28.4, 36.1, 28.4; without any trim 35.7, 43.0 and 43.0, growing with every big room: 71 MB after 22 room changes).
 
     python3 pc/tests/render_list_memory_smoke.py [--card pc/build/test-card1.mcd]
 
 SKIP (77) without the pinned test card."""
 import argparse
+import math
 import os
 import pathlib
 import sys
@@ -35,6 +38,11 @@ BETWEEN = [BIG, (9, 16), (51, 1), (45, 0), BIG]  # rooms of several sizes before
 SETTLE = 1600  # vsyncs in a room (800 game frames): every slot of the 1024 is reused twice (these rooms begin 3 to 11 lists a
 # frame; the trim sizes a slot by its last list, so the first round still carries the room before)
 RETURN = 1.15  # the small room again, against its first figure
+STEADY = 600  # vsyncs more in the settled room, over which the lists' arrays are not reallocated at all
+MIXED = ["Ghost", "Ghast", "Wraith"]  # spawned passive in the small room: blended actors among opaque ones (actor lists that use the
+# translucent array and lists that do not, about 1 in 7)
+POOLED = 0.01  # in the room after, the pools hold at most this share of the lists' arrays (measured 0.3%; a vanished kind's sets
+# kept idle were about a tenth)
 failures = []
 
 
@@ -63,7 +71,51 @@ def goto(g, room):
     lists = ((stats["lists_begun"] - before["lists_begun"]) & 0xffffff) / max(frames, 1)
     check((state["zone"], state["room"]) == room and frames > 0 and lists * frames > 2048,
           f"room {room[0]}/{room[1]} reached and drawn: {frames} game frames, {lists:.1f} lists a frame (every slot of the ring reused twice over)")
+    settled(g, f"room {room[0]}/{room[1]}", stats)
     return stats["list_bytes"] / 1048576, lists
+
+
+def settled(g, where, stats):
+    """No list holds arrays its kind does not use, and STEADY more vsyncs allocate, reallocate or free none of them."""
+    check(stats["list_bytes_unneeded"] == 0,
+          f"{where}: no list holds arrays its kind does not use ({stats['list_bytes_unneeded']} bytes)")
+    pooled = stats["list_bytes_pooled"] / max(stats["list_bytes"], 1)
+    check(pooled <= POOLED, f"{where}: the kinds' pools hold {stats['list_bytes_pooled']} bytes, {100 * pooled:.2f}% of the lists' "
+          f"arrays (at most {100 * POOLED:.0f}%: sets no list took for a round of the ring are freed)")
+    g.run(STEADY)
+    steady = g.call("render_stats")
+    events = steady["list_array_events"] - stats["list_array_events"]
+    steady_frames = steady["frame_serial"] - stats["frame_serial"]
+    check(steady_frames > 0 and events == 0,
+          f"{where} settled: the lists' arrays are not reallocated ({events} allocations, reallocations or frees "
+          f"over {steady_frames} game frames)")
+
+
+def mixed(g):
+    """The small room with MIXED spawned passive around Ashley: actor lists with and without blended polygons."""
+    table = g.call("spawn_enemy", action="table")["table"]
+    r = "vs_actors_actorRecords[0]->instance."
+    ax, az, facing = g.value(r + "position.vx"), g.value(r + "position.vz"), g.value(r + "facing")
+    spawned = 0
+    for k, name in enumerate(MIXED):
+        entry = [e["entry"] for e in table if e["name"] == name]
+        if not entry:
+            continue
+        a = (0xC00 - facing) * 2 * math.pi / 4096 + k * 2 * math.pi / len(MIXED)
+        g.call("spawn_enemy", entry=entry[0], passive=True, position=[int(ax + 300 * math.cos(a)), int(az + 300 * math.sin(a))])
+        for _ in range(40):
+            g.run(2)
+            status = g.call("spawn_enemy", action="status")
+            if status["phase"] == 0:
+                spawned += status["message"].startswith("spawned")
+                break
+    check(spawned == len(MIXED), f"{', '.join(MIXED)} spawned passive in the small room ({spawned} of {len(MIXED)})")
+    before = g.call("render_stats")
+    g.run(SETTLE)
+    stats = g.call("render_stats")
+    lists = ((stats["lists_begun"] - before["lists_begun"]) & 0xffffff) / max(stats["frame_serial"] - before["frame_serial"], 1)
+    check(lists >= 5 + len(MIXED), f"the spawned are drawn: {lists:.1f} lists a frame")
+    settled(g, "the small room with blended actors", stats)
 
 
 def main():
@@ -78,6 +130,8 @@ def main():
         small, small_lists = goto(g, SMALL)
         big, big_lists = max(goto(g, room) for room in BETWEEN)
         again, again_lists = goto(g, SMALL)
+        mixed(g)
+        goto(g, BIG)  # (its pools: the actor sets of the spawned, a kind's lists this room draws fewer of)
     finally:
         g.close()
     print(f"list arrays: small room {small:.1f} MB ({small_lists:.1f} lists a frame), big room {big:.1f} MB ({big_lists:.1f}), "

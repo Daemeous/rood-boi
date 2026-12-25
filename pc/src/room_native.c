@@ -569,7 +569,7 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
         if (hole > 0)
             rules.hole = 1, rules.hole_strength = hole;
     }
-    list = render_list_begin(&camera, &rules);
+    list = render_list_begin(RENDER_LIST_ROOM, &camera, &rules);
     if (!list)
         return 0;
     list_camera = camera, list_rules = rules;
@@ -682,7 +682,7 @@ static void hole_region_add(const render_instance* instance)
     if (!hole_list) {
         render_rules rules = list_rules;
         rules.layered = 1, rules.hole = 2;
-        hole_list = render_list_begin(&list_camera, &rules);
+        hole_list = render_list_begin(RENDER_LIST_ROOM_HOLE, &list_camera, &rules);
         if (!hole_list)
             return;
         pc_room_texture_motion(hole_list);
@@ -730,7 +730,7 @@ void pc_room_native_see_through(const void* group_record, unsigned gp, int faces
     if (!see_list) {
         render_rules rules = list_rules;
         rules.layered = 1, rules.see_through = 1;
-        see_list = render_list_begin(&list_camera, &rules);
+        see_list = render_list_begin(RENDER_LIST_ROOM_SEE, &list_camera, &rules);
         if (!see_list)
             return;
         pc_room_texture_motion(see_list);
