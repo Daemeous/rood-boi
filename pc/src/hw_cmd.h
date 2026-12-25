@@ -168,7 +168,7 @@ void pc_hwc_emissive_mesh_gone(uint32_t mesh);
 void pc_hwc_emissive_room_mesh(uint32_t mesh, unsigned offset, unsigned tris, unsigned quads);
 void pc_hwc_frame_room(void);
 /* uv4 may be NULL (an untextured rectangle). */
-void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const pc_hwc_draw_area* area, uint64_t order);
+void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, const int* uv4, const pc_hwc_draw_area* area, uint64_t order);
 
 #ifdef __cplusplus
 }

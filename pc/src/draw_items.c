@@ -98,6 +98,8 @@ static pc_ui_shape shape_pool[PC_UI_SHAPES_MAX];
 static int shape_item[PC_UI_SHAPES_MAX];
 static int shape_count;
 static unsigned char shape_taken[ITEMS]; /* (an item a shape record draws: the others in its range stay the walk's) */
+static unsigned char walk_own[ITEMS]; /* (an item inside a record's range the walk draws at its own place: pc_frame_walk_own) */
+static int walk_own_any;
 static unsigned walk_seq; /* items the walk has drawn this frame */
 static int text_swept;     /* the items sweep_text has looked at this frame */
 static unsigned text_mode; /* the draw mode in effect at text_swept */
@@ -124,6 +126,12 @@ int pc_frame_ui_add(const pc_ui_record* ui, int first, int end)
     book.ui_ticks[i][0] = first;
     book.ui_ticks[i][1] = end;
     return 1;
+}
+
+void pc_frame_walk_own(int first, int end)
+{
+    for (int k = first < 0 ? 0 : first; k < end && k < ITEMS; ++k)
+        walk_own[k] = 1, walk_own_any = 1;
 }
 
 int pc_frame_ui_add_ordered(const pc_ui_record* ui, int first, int end)
@@ -202,6 +210,8 @@ static int ui_walk_item(int index)
     for (int i = ordered_ui_count - 1; i >= 0; --i) {
         if (index < ordered_ui[i].first || index >= ordered_ui[i].end)
             continue;
+        if (index < ITEMS && walk_own[index])
+            return 0; /* (the game's, drawn at its place) */
         if (ordered_ui[i].ui.kind == PC_UI_SHAPES && (index >= ITEMS || !shape_taken[index]))
             return 0; /* (a textured item of the drawing: the game's) */
         if (index < ITEMS)
@@ -265,6 +275,8 @@ static void clear_frame_dialogue(void)
         if (shape_item[k] >= 0 && shape_item[k] < ITEMS)
             shape_taken[shape_item[k]] = 0;
     shape_count = 0;
+    if (walk_own_any)
+        memset(walk_own, 0, sizeof walk_own), walk_own_any = 0;
     ordered_ui_count = 0;
     dialogue_first = -1;
     memset(ui_order, 0, sizeof ui_order);
@@ -778,6 +790,7 @@ const float* pc_frame_drawing_sub; /* the item being drawn's sub-pixel place (pc
 typedef struct {
     void* at[CENSUS_DEPTH];
     unsigned items, polygons, triangles, frames, peak, kinds[16];
+    unsigned claimed; /* its items a record held (its presenter on): drawn at the record's place, not at their own */
     unsigned in_frame, seen_frame;
     unsigned glyphs_free, glyphs_claimed, styles[8], glyph_frames, glyph_seen;
     int claim_kind;
@@ -867,7 +880,8 @@ static void census_claims(void)
     }
     for (int r = 0; r < ordered_ui_count; r++)
         for (int k = ordered_ui[r].first; k < ordered_ui[r].end && k < ITEMS; k++)
-            census_claim[k] = (short)ordered_ui[r].ui.kind;
+            if (!walk_own[k]) /* (the walk's items inside a record's range: pc_frame_walk_own) */
+                census_claim[k] = (short)ordered_ui[r].ui.kind;
 }
 /* An item's glyph: the code point and style (PC_UI_TEXT_*), or a word picture (*word); 0 for none. */
 static unsigned census_glyph(const pc_item* it, unsigned page, int* style, const char** word)
@@ -922,6 +936,7 @@ static void census_frame(void)
             s->styles[style & 7]++;
             census_text(s, cp, word);
         }
+        s->claimed += census_claim[i] > 0;
         if (s->seen_frame != census_frames)
             s->seen_frame = census_frames, s->in_frame = 0, s->frames++;
         s->in_frame++, s->items++;
@@ -959,8 +974,8 @@ int pc_item_census_json(char* out, int size, int on, int reset)
         n += snprintf(out + n, (size_t)(size - n), "%s{\"at\":[", out[n - 1] != '[' ? "," : "");
         for (int k = 0; k < CENSUS_DEPTH && s->at[k]; k++)
             n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", (unsigned long long)(uintptr_t)s->at[k]);
-        n += snprintf(out + n, (size_t)(size - n), "],\"items\":%u,\"polygons\":%u,\"triangles\":%u,\"frames\":%u,\"peak\":%u,\"kinds\":[", s->items, s->polygons,
-            s->triangles, s->frames, s->peak);
+        n += snprintf(out + n, (size_t)(size - n), "],\"items\":%u,\"claimed\":%u,\"polygons\":%u,\"triangles\":%u,\"frames\":%u,\"peak\":%u,\"kinds\":[", s->items,
+            s->claimed, s->polygons, s->triangles, s->frames, s->peak);
         for (int k = 0; k < 15; k++)
             n += snprintf(out + n, (size_t)(size - n), "%s%u", k ? "," : "", s->kinds[k]);
         n += snprintf(out + n, (size_t)(size - n), "]");

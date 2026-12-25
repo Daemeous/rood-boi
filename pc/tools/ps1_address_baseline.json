@@ -29,7 +29,7 @@
  "display_4x3": 0,
  "vram_readback": 0,
  "texture_space_calls": 129,
- "texture_space_words": 2891,
+ "texture_space_words": 2884,
  "texture_window": 11,
  "tool_address_read": 1
 }

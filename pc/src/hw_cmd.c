@@ -30,7 +30,7 @@ extern void pc_hw_screen_effect_delta(const short*);
 extern void pc_hw_set_depth(const int*);
 extern void pc_hw_set_packet(const void*);
 extern void pc_hw_set_flipped_uv(const int*, const int*);
-extern void pc_hw_set_bounds(int, int, int, int, unsigned, unsigned, unsigned, const int*, const int*, uint64_t);
+extern void pc_hw_set_bounds(int, int, int, int, unsigned, unsigned, const int*, const int*, uint64_t);
 extern void pc_hw_set_attr(const pc_hw_attr*, int, int);
 extern void pc_hw_set_sphere(const pc_hw_sphere_seg*);
 extern int pc_sphere_segment(int, pc_hw_sphere_seg*);
@@ -496,15 +496,15 @@ void pc_hwc_set_flipped_uv(const int* xy6, const int* uv6)
 typedef struct {
     uint64_t order;
     int x0, y0, x1, y1;
-    unsigned code, tpage, clut;
+    unsigned code, tpage;
     int has_uv, uv[4];
 } bounds_record;
 
-void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const pc_hwc_draw_area* area, uint64_t order)
+void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, const int* uv4, const pc_hwc_draw_area* area, uint64_t order)
 {
     area_sync(area);
     bounds_record b = { .order = order, .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1,
-        .code = code, .tpage = tpage, .clut = clut, .has_uv = uv4 != NULL };
+        .code = code, .tpage = tpage, .has_uv = uv4 != NULL };
     if (uv4)
         memcpy(b.uv, uv4, sizeof b.uv);
     memcpy(record(C_SET_BOUNDS, sizeof b), &b, sizeof b);
@@ -1100,7 +1100,7 @@ static void apply_batch(batch* b)
         case C_SET_BOUNDS: {
             bounds_record b;
             memcpy(&b, r, sizeof b);
-            pc_hw_set_bounds(b.x0 + draw_place[0], b.y0 + draw_place[1], b.x1 + draw_place[0], b.y1 + draw_place[1], b.code, b.tpage, b.clut, b.has_uv ? b.uv : NULL, draw_clip, b.order);
+            pc_hw_set_bounds(b.x0 + draw_place[0], b.y0 + draw_place[1], b.x1 + draw_place[0], b.y1 + draw_place[1], b.code, b.tpage, b.has_uv ? b.uv : NULL, draw_clip, b.order);
             at += 1 + (int)sizeof b;
             break;
         }

@@ -20,7 +20,7 @@ static void line_segment(uint32_t a, uint32_t b, unsigned ca, unsigned cb, int s
      * polygon or rectangle that wide does (pc_hw_set_bounds decides; a line is never extended, only covered). */
     pc_hwc_set_bounds((x0 < x1 ? x0 : x1) + draw_x, (y0 < y1 ? y0 : y1) + draw_y, (x0 > x1 ? x0 : x1) + draw_x + 1,
         (y0 > y1 ? y0 : y1) + draw_y + 1, 0x40u | (semi ? 2u : 0u), tpage,
-        0, NULL, area_now(), order);
+        NULL, area_now(), order);
     pc_hwc_line(x0 + draw_x, y0 + draw_y, x1 + draw_x, y1 + draw_y, ca, cb, semi, tpage, area_now(),
         mask_set, &pc_frame_screen_effect && pc_frame_screen_effect ? &pc_frame_screen_effect[0][0] : NULL);
 }

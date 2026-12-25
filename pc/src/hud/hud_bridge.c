@@ -32,6 +32,7 @@
  *     field nothing: the hold keeps it, a show without hold is closed after its
  *     life, both only if it is still the one shown). */
 #include <limits.h>
+#include "menu_row_draw.h" /* the scrollable row draw's items that are the list's: publish_menu_row */
 #include "common.h"
 #include <string.h>
 #include "../../../pc/src/game/spriteItem.h"
@@ -496,6 +497,7 @@ static pc_hud_classic_cmd* native_cmd HUD_HOST; /* classic_finish's one command 
 
 extern void pc_dialogue_retarget(int, int, int, int) __attribute__((weak));
 extern int pc_frame_ui_add_ordered(const pc_ui_record*, int, int) __attribute__((weak));
+extern void pc_frame_walk_own(int first, int end); /* draw_items.c */
 
 static u_long modulate(unsigned rgb);
 /* The pointing hand (a glide, ease-out) and the command title (a slide, a straight line): one sprite each, published with the tick and evaluated at each image. */
@@ -535,8 +537,19 @@ static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* c
  * game frame) and colour index (backgroundWidth, which it steps up to 8), read from the row's record before the emit (f->menu_item). */
 static void glyph_strings(pc_ui_cell* cell, int count); /* (below: the font glyphs' strings as their printers set them) */
 enum { PC_MENU_ROW_KEYS = 56 }; /* the menu frame's rows (0..39), then the rows MENU9 draws itself (pc_menu_row_band) */
+/* The last scrollable row's draw (menu_row_draw.h): taken by the next publish_menu_row whatever it does. */
+static pc_menu_row_draw row_draw HUD_HOST;
+void pc_menu_row_items_from(int first, int own)
+{
+    pc_menu_row_draw_note(&row_draw, pc_frame_serial(), first, own);
+}
+
 static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cmd, int first, int end)
 {
+    /* (the row draw's items that are the list's, at another slot: inside this range, of this frame) */
+    int their[2];
+    const int theirs = pc_menu_row_draw_take(&row_draw, pc_frame_serial(), first, end, their);
+    const int theirs_first = their[0], theirs_end = their[1];
     if (!pc_frame_ui_add_ordered || !&pc_hw_active || !pc_hw_active
         || pc_classic_parity_on() || pc_classic_capturing()
         || (pc_photo_hide_hud && pc_photo_hide_hud()))
@@ -576,7 +589,7 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
         row->anchor = anchor < 0 ? f->anchor : anchor;
     } else { /* (the game's own items: the edge they are placed by) */
         int at = first;
-        while (at < end && (pc_frame_item(at)->kind == PC_ITEM_NONE || pc_frame_item(at)->kind == PC_ITEM_MODE_SET))
+        while (at < end && (pc_frame_item(at)->kind == PC_ITEM_NONE || pc_frame_item(at)->kind == PC_ITEM_MODE_SET || (at >= theirs_first && at < theirs_end)))
             ++at;
         const pc_view_geometry edge = at < end ? pc_frame_item_placement(pc_frame_item(at)).geometry : PC_VIEW_UNPLACED;
         if (edge != PC_VIEW_LEFT && edge != PC_VIEW_RIGHT && edge != PC_VIEW_CENTER && edge != PC_VIEW_UNPLACED) /* (unplaced: the 2D's, about the middle) */
@@ -592,6 +605,8 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
             mode = it->mode;
             continue;
         }
+        if (i >= theirs_first && i < theirs_end)
+            continue; /* (the walk's: below) */
         if (row->count >= PC_UI_ROW_CELLS) return 0;
         if (it->has_sub) return 0;
         if (it->flags & PC_ITEM_WINDOW) return 0;
@@ -651,7 +666,11 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
         row->band_before[0] = (unsigned)vs_battle_uiGradientStop(8 - before_level, before_colour, 128) & 0xFFFFFF;
         row->band_before[1] = (unsigned)vs_battle_uiGradientStop(before_level, before_colour, 128) & 0xFFFFFF;
     }
-    return row->count && pc_frame_ui_add_ordered(&record, first, end);
+    if (!row->count || !pc_frame_ui_add_ordered(&record, first, end))
+        return 0;
+    if (theirs)
+        pc_frame_walk_own(theirs_first, theirs_end);
+    return 1;
 }
 
 /* A row the game draws outside the menu frame's row site (MENU9's lists set item 0 again for each row): items `first` .. `end` of its emit and its record before

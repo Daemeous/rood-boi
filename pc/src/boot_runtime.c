@@ -2067,7 +2067,7 @@ static void commands(uint32_t* p, unsigned n)
             {
                 pc_hwc_set_2d(1); /* sprites and tiles are screen-space */
                 int texels[4] = { (int)(uv & 255), (int)((uv >> 8) & 255), (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1 };
-                pc_hwc_set_bounds(x, y, x + (int)w, y + (int)h, code, tpage, uv >> 16, tex ? texels : NULL, area_now(), pc_hwc_next_2d_order());
+                pc_hwc_set_bounds(x, y, x + (int)w, y + (int)h, code, tpage, tex ? texels : NULL, area_now(), pc_hwc_next_2d_order());
                 pc_gpu_command = GUEST(p + i);
                 pc_hwc_rect(x, y, (int)w, (int)h, uv & 255, (uv >> 8) & 255, p[i] & 0xffffff, code,
                     tpage, uv >> 16, texture_window, area_now(), mask_set, mask_check);

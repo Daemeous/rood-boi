@@ -1633,6 +1633,7 @@ void vs_mainMenu_renderTabNavigation(int mode)
  */
 #ifdef ROOD_PC
 extern float pc_menu_end_fade, pc_menu_end_fade_length; /* gpu_hw.c */
+extern void pc_menu_row_items_from(int first, int own) __attribute__((weak)); /* hud_bridge.c */
 #endif
 static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
 {
@@ -1654,6 +1655,9 @@ static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
 
     char* ptr = &menuItem->text[0];
     shown = vs_main_frameBuf == 0 ? PC_FRAME_1 : PC_FRAME_0; /* the other buffer: the frame shown */
+#ifdef ROOD_PC
+    const int pc_draw_first = pc_frame_count(); /* (this draw's first item: the list's scroll arrow, when it has one) */
+#endif
 
     xy = *(int*)&menuItem->x;
     before = vs_scratch_menu()->overlayOrderingTable + 8;
@@ -1704,6 +1708,9 @@ static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
     }
 
 #ifdef ROOD_PC
+    /* The arrow above is the list's, linked two slots before the row's (drawn after the heading): a record of the row leaves it to the walk (menu_row_draw.h). */
+    if (pc_menu_row_items_from)
+        pc_menu_row_items_from(pc_draw_first, pc_frame_count());
     /* The row as a plain one, faded: its opacity runs down it, from whole at the list's side to pc_menu_end_fade_length lines of
      * fade at its outer edge (setting menu_end_fade; 0 draws the game's twelve stepped lines below, which at a higher resolution are
      * hard bands of the background showing through). The arrow above is the game's. */

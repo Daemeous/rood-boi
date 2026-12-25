@@ -8,13 +8,17 @@ one-pixel lines, each a step darker, and the picture's own background shows betw
 setting on (menu_end_fade, 0..1, default 1) the row is drawn whole and its opacity runs down it, smooth along its height, to
 (1 - strength) at the list's outer edge (gpu_hw.c edge_fade_at: one opacity to a vertex). 0 is the game's own lines. 1280 x 960
 window, 4:3, internal resolution 4 (exact 4x), with the automatic AA preset and with MSAA on Vulkan: the setting at 0, 0.5 and 1:
-  - 0 and 1 differ in the two end rows' bands and nowhere else;
+  - 0 and 1 differ in the two end rows' bands and nowhere else, after a long time in the list (scrolled up and down, then idle):
+    the heading's letters beside the end row's scroll arrow are the same at both settings however long the menu has been open;
   - at 1 the row is clearer at its inner edge than its outer, and at 1 the outer edge is fainter than at 0.5 (the strength);
   - at 1 the fade clears steadily toward the list (a ramp along the row's height, not bands);
   - at 1 the ramp is the scene's all along it (the draw shader's pass 3 makes a ramp UI only where it is whole): with the
     exposure raised (post_exposure, which grades the scene and leaves UI as drawn) every line of the row but its whole inner
     end changes, and its brightness still rises line by line with no step (the half rule made the row's inner half UI and its
-    outer half the scene: at the exposure a hard line across the middle of the row)."""
+    outer half the scene: at the exposure a hard line across the middle of the row).
+And the end rows' scroll arrows are the list's, drawn at their own slot in the ordering table, never inside the row's record: in an item
+list whose rows show a quantity (Items, misc, scrolled so both end rows show their arrows) the item census finds the arrows' items held by
+no record at setting 1, while it finds the rows' own items held (the census sees the records)."""
 import argparse
 import os
 import pathlib
@@ -35,6 +39,7 @@ from menu_nav import top_command  # noqa: E402
 ROWS = (35, 46)  # the game lines of the top end row (OPTIONS scrolled down), of 240
 BOTTOM = (163, 174)  # the bottom end row
 DOWNS = 8
+WARM, WARM_IDLE = 40, 1800  # up-down pairs and idle vsyncs in the list before the pictures (what a long-open menu leaves held)
 EXPOSED = 1.5  # EV: the scene's pixels (graded) much brighter, UI's (as drawn) the same
 
 
@@ -58,6 +63,10 @@ def shot(scale, smooth, card, out, aa):
         g.run(120)  # (its overlay loads, the rows slide in)
         for _ in range(DOWNS):
             g.press("down", vsyncs=3, settle=12)
+        for _ in range(WARM):  # (the list scrolled up and down, then back where it was: minutes of menu frames' text held and baked first)
+            g.press("up", vsyncs=3, settle=12)
+            g.press("down", vsyncs=3, settle=12)
+        g.run(WARM_IDLE)
         g.run(60)
         image = np.asarray(Image.open(g.present_screenshot(str(work / "o.ppm"))).convert("RGB")).astype(float)
         if smooth != 1:
@@ -67,6 +76,56 @@ def shot(scale, smooth, card, out, aa):
         return image, np.asarray(Image.open(g.present_screenshot(str(work / "e.ppm"))).convert("RGB")).astype(float)
     finally:
         g.close()
+
+
+def list_arrows(card, out):
+    """The item census over an item list's end rows at setting 1: (arrow items, of them held by a record, the rows' own items held)."""
+    import effect_census as EC
+    import ui_loot_smoke as loot
+    from rood_rpc import BINARY
+    work = out / "list_arrows"
+    (work / "prefabs").mkdir(parents=True)
+    (work / "plugins").mkdir()
+    (work / "settings.cfg").write_text("aspect 4:3\nui_menus 0\ninterpolate 0\nmenu_end_fade 1\n")
+    env = {"ROOD_WINDOW": "1280x960", "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GI": "0",
+           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_SCALE": "4", "ROOD_PLUGINS": str(work / "plugins")}
+    g = launch_at("save_room", card=card, fast=True, log=work / "game.log", extra_env=env)
+    try:
+        recs = [(loot.CURE_ROOT, 90)] + [(loot.CURE_BULB, 1 + k % 9) for k in range(23)]  # (a quantity on every row; more rows than fit)
+        g.store_data("vs_main_inventory.misc", b"".join(i.to_bytes(2, "little") + bytes([n, k + 1]) for k, (i, n) in enumerate(recs)))
+        g.store_data("vs_main_inventoryIndices.misc", bytes(range(1, len(recs) + 1)) + bytes(64 - len(recs)))
+        g.run(2)
+        cp.items_open(g)
+        if not cp.items_to_category(g, 6):
+            raise RuntimeError("Items: the misc category never reached")
+        for _ in range(10):
+            g.press("down", vsyncs=3, settle=12)
+        g.run(60)
+        ends = [r["isScrollable"] for r in cp.item_rows(g, "state", "isScrollable") if r["state"]]
+        if sorted(e for e in ends if e) != [1, 2]:
+            raise RuntimeError(f"the list's end rows do not both show an arrow ({ends})")
+        g.call("item_census", on=True, reset=True)
+        g.run(60)
+        reply = g.call("item_census", on=False)
+    finally:
+        g.close()
+    import json
+    table = EC.symbols(BINARY)
+    arrows = arrows_held = rows_held = 0
+    for site in reply["sites"]:
+        site["names"] = [EC.name_of(table, a) for a in site["at"]]
+    (work / "census.json").write_text(json.dumps(reply["sites"], indent=1))  # (what the sites were, when this fails)
+    for site in reply["sites"]:
+        names = site["names"]
+        if "_renderScrollableRow" not in names:
+            continue
+        at = names.index("_renderScrollableRow")
+        if at > 0 and names[at - 1] == "vs_battle_spriteItem":  # (the arrow: a sprite the row draw makes itself, not through the row's own draw)
+            arrows += site["items"]
+            arrows_held += site["claimed"]
+        else:
+            rows_held += site["claimed"]
+    return arrows, arrows_held, rows_held
 
 
 def profile(image, lo, hi, dark):
@@ -97,6 +156,10 @@ def main():
         print(("ok:   " if ok else "FAIL: ") + message, flush=True)
         failures += not ok
 
+    arrows, arrows_held, rows_held = list_arrows(card, out)
+    check(arrows > 0 and arrows_held == 0 and rows_held > 0,
+          f"an item list with quantities: its end rows' arrows are drawn at their own slot ({arrows} arrow items, {arrows_held} held by a "
+          f"record; {rows_held} of the rows' own items held)")
     presets = (None, "msaa4+smaa") if os.environ.get("ROOD_RENDERER", "vulkan") == "vulkan" else (None,)
     for aa in presets:
         print(f"AA: {aa or 'automatic'}", flush=True)

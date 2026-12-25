@@ -49,6 +49,7 @@ extern void pc_stream_note(unsigned tag, const int* v, int n);
 #include "hw_registry.h" /* the producer-owned registrations of a table */
 #include "tex_provider.h" /* handles and versions over the renderer's VRAM */
 #include "vram_texels.h" /* the texture decode (pc_tex_index_at) the resources are filled with */
+#include "texel_cover.h" /* where a sprite really draws: overlay_bake_under */
 #include "hud_figure.h" /* the HUD figure as the model */
 #include "screen_fade.h" /* the published screen fade and its evaluation at an image */
 #include "hw_calls.h"    /* the game side's calls into the renderer: requests (the renderer's own uses of them just run) */
@@ -346,13 +347,12 @@ static void side_paint_forget(int x, int y, int w, int h);
  * mapping of the recorded op). Nothing is inferred from earlier draws: what holds a draw keeps its frame with it, as it keeps its clip (the
  * batch: batch_frame, part of its key; text pieces, held glyphs, the pending translucent range). */
 static int primitive_frame = -1;
-void pc_hw_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv, const int* clip, uint64_t order)
+void pc_hw_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, const int* uv, const int* clip, uint64_t order)
 { PC_HW_METER(set_bounds);
     primitive_order = order;
     if (!primitive_2d || clip[2] <= 0 || clip[3] <= 0)
         return;
     pc_ui_text_box_note(clip, x0, y0, x1, y1); /* (the boxes a text string is set inside: ui_text.c) */
-    (void)clut;
     if (primitive_narrowed) {
         trace_bounds(x0, y0, x1, y1, code, tpage, uv, clip);
         side_paint_primitive(x0, y0, x1, y1, code, clip);
@@ -2307,6 +2307,7 @@ typedef struct {
     int box[4];       /* x0, y0, x1, y1 (exclusive): where it can draw, VRAM pixels, a pixel around */
     unsigned char photo_layer; /* batch_photo_layer: hidden with its layer in a held photo */
     uint32_t run;     /* batch_run */
+    float run_left;   /* the leftmost glyph of its string baked while it stays held (its left edge, VRAM pixels; +inf: none): run_refs_make */
     glyph_id glyph;   /* batch_glyph */
     uint64_t order;
     int8_t frame; /* batch_frame: what it is filed under, as its clip */
@@ -2413,19 +2414,59 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
     }
 }
 /* Remove the picked triangles. */
+typedef struct {
+    uint32_t run;
+    float left;
+} baked_left;
+static int baked_left_order(const void* a, const void* b)
+{
+    const uint32_t x = ((const baked_left*)a)->run, y = ((const baked_left*)b)->run;
+    return (x > y) - (x < y);
+}
+/* A string's place on the window's pixels is its leftmost glyph's (run_refs_make), held or baked: a glyph baked under a later draw leaves its left
+ * edge with the glyphs of its string that stay held (run_left), so the rest of the string does not move by a pixel. It lasts as they do. */
 static void overlay_remove_picked(void)
 {
-    int kept = 0;
+    static baked_left* baked;
+    static int baked_cap;
+    int kept = 0, picked = 0;
+    if (baked_cap < overlay_count) {
+        baked_left* grown = realloc(baked, (size_t)overlay_count * sizeof *baked);
+        if (grown)
+            baked = grown, baked_cap = overlay_count;
+    }
     memset(overlay_cells, 0, sizeof overlay_cells);
     for (int i = 0; i < overlay_count; i++) {
-        if (overlay_pick[i])
+        if (overlay_pick[i]) {
+            const overlay_triangle* o = &overlay[i];
+            if (o->run && picked < baked_cap)
+                baked[picked++] = (baked_left){ o->run, fminf(o->run_left, fminf(o->v[0].x, fminf(o->v[1].x, o->v[2].x))) };
             continue;
+        }
         if (kept != i)
             overlay[kept] = overlay[i];
         overlay_cells_set(overlay[kept].box);
         ++kept;
     }
     overlay_count = kept;
+    if (!picked || !kept)
+        return;
+    qsort(baked, (size_t)picked, sizeof *baked, baked_left_order);
+    for (int i = 0; i < kept; i++) {
+        overlay_triangle* o = &overlay[i];
+        if (!o->run)
+            continue;
+        int lo = 0, hi = picked; /* (the first of its string's baked glyphs) */
+        while (lo < hi) {
+            const int mid = (lo + hi) / 2;
+            if (baked[mid].run < o->run)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        for (; lo < picked && baked[lo].run == o->run; lo++)
+            o->run_left = fminf(o->run_left, baked[lo].left);
+    }
 }
 /* Bake the held-back triangles that may draw inside (x0, y0)-(x1, y1); 0
  * when none. */
@@ -2478,6 +2519,25 @@ static void overlay_bake_all(void)
     if (overlay_count)
         overlay_bake_rect(-4096, -4096, 4096, 4096);
 }
+/* Whether the texels a draw being baked under samples are the current ones (the replay of a recording draws with the resources it bound then:
+ * tex_use, tex_rebind). Below, with the resources. */
+static int bake_texels_current(unsigned page_word, unsigned palette_word, const pc_tex_sampling* sampling);
+/* Where textured triangle `t` can draw within its box `b`: narrowed to its texels that draw (texel_cover.h), so a sprite's clear margin (an arrow
+ * beside a heading) is not over the text it only touches there. 0 when none of its texels draws. Left as it is for what is not read by its texel
+ * coordinates (a host picture, a capture, a texture window), and for a replayed draw whose texels are no longer the current ones (it covers its box,
+ * as it is not known where its own texels draw). */
+static int texels_drawn_box(const hw_vertex* t, int b[4])
+{
+    if (!(t[0].flags & FLAG_TEXTURED) || (t[0].window & (WINDOW_PICTURE | WINDOW_CAPTURE | 0xFFFFFu)))
+        return 1;
+    const int box[4] = { t[0].uv_min[0], t[0].uv_min[1], t[0].uv_max[0], t[0].uv_max[1] };
+    const unsigned page_word = t[0].tpage, palette_word = t[0].clut; /* (the words the triangle carries: to the provider and the resources) */
+    const pc_tex_sampling sampling = pc_tex_describe(&texture_versions, page_word, palette_word, 0, box);
+    if (!bake_texels_current(page_word, palette_word, &sampling))
+        return 1;
+    const pc_texel_corner corners[3] = { { t[0].x, t[0].y, t[0].u, t[0].v }, { t[1].x, t[1].y, t[1].u, t[1].v }, { t[2].x, t[2].y, t[2].u, t[2].v } };
+    return pc_texel_cover_box(corners, renderer_view(), &sampling, b) && b[2] > b[0] && b[3] > b[1];
+}
 /* Before `count` vertices draw in drawing area `clip`: bake what they reach. */
 static void overlay_bake_under(const hw_vertex* v, int count, const int* clip)
 {
@@ -2494,7 +2554,7 @@ static void overlay_bake_under(const hw_vertex* v, int count, const int* clip)
         int b[4] = { (int)floorf(x0), (int)floorf(y0), (int)ceilf(x1) + 1, (int)ceilf(y1) + 1 };
         b[0] = b[0] > cx0 ? b[0] : cx0, b[1] = b[1] > cy0 ? b[1] : cy0;
         b[2] = b[2] < cx1 ? b[2] : cx1, b[3] = b[3] < cy1 ? b[3] : cy1;
-        if (b[2] <= b[0] || b[3] <= b[1] || !overlay_cells_hit(b[0], b[1], b[2], b[3]))
+        if (b[2] <= b[0] || b[3] <= b[1] || !overlay_cells_hit(b[0], b[1], b[2], b[3]) || !texels_drawn_box(v + t, b))
             continue;
         for (int i = 0; i < overlay_count; i++) {
             const int* o = overlay[i].box;
@@ -2575,6 +2635,7 @@ static void overlay_hold(void)
         o->photo_layer = batch_photo_layer[t];
         o->order = batch_order[t];
         o->run = batch_run[t];
+        o->run_left = INFINITY;
         o->glyph = batch_glyph[t];
         o->blend = batch_blend;
         o->frame = (int8_t)batch_frame;
@@ -2642,10 +2703,7 @@ static void sampled_bands(unsigned tpage, unsigned clut, unsigned window, const 
         bands_for(reach[k][0], reach[k][1], reach[k][2], reach[k][3], bands);
 }
 /* The resources a recorded 2D batch drew with (K7b): a logical page and its physical layer, or a CLUT key and its palette slot. */
-typedef struct {
-    uint16_t key, id;
-    uint8_t palette;
-} res_bind;
+typedef pc_texel_bind res_bind; /* (texel_cover.h) */
 enum { MAX_BINDS = 16384 }; /* a recording's; past it a batch is replayed with the bindings as they are */
 static unsigned long long replay_res_stat[3]; /* replayed batches that carried a list of versions, table entries pointed at an older version, batches whose list did not fit */
 static unsigned long long replay_tri[6]; /* replayed world triangles: not keyed (no packet), keyed without a match in A, matched alone (one candidate of that surface), matched among several, jumped (>= 256), total */
@@ -7606,6 +7664,22 @@ static int compose_frame(const recording* a, const recording* b, float t);
  * glyphs a screen copy reads (the rectangle x0, y0, x1, y1), a fill or an opaque draw covers (`v`: its triangles), are drawn into the replay's
  * picture first. Held over the finished picture instead, the HUD's numbers stayed lit through the Game Over's darkening copies of the picture
  * and the black after them. (Translucent draws leave them held, as the image between frames is drawn as the game's own frame is.) */
+static const res_bind* bake_binds; /* the replayed op's resources (recording.binds) while it is baked under */
+static int bake_bind_count = -2;     /* their count; -1: not kept; -2: a live draw (it samples the current resources) */
+static int bake_texels_current(unsigned page_word, unsigned palette_word, const pc_tex_sampling* sampling)
+{
+#ifdef ROOD_VULKAN
+    tex_init();
+    if (bake_bind_count == -2 || !tex_switch) /* (a live draw; or no resources: a replay samples the texture memory as it is) */
+        return 1;
+    const pc_texel_resources now = { tex_layer_phys, tex_layer_version, tex_slot_of, tex_slot_version };
+    return pc_texel_cover_bound(bake_binds, bake_bind_count, tex_layer_of(page_word),
+        (palette_word & 0x7fff) | (unsigned)(sampling->mode == PC_TEX_INDEXED8) << 15, &now, sampling);
+#else
+    (void)page_word, (void)palette_word, (void)sampling;
+    return 1;
+#endif
+}
 static int replay_bake_under(const hw_vertex* v, int count, const int* clip, int x0, int y0, int x1, int y1)
 {
     if (v)
@@ -7845,7 +7919,10 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
         (void)with_records;
 #endif
         int count = op->count;
-        if (count && composition && op->blend < 0 && replay_bake_under(scratch, count, clip, 0, 0, 0, 0) && op->bind_count > 0)
+        bake_binds = op->bind_count > 0 ? b->binds + op->bind_first : NULL, bake_bind_count = op->bind_count;
+        const int baked = count && composition && op->blend < 0 && replay_bake_under(scratch, count, clip, 0, 0, 0, 0);
+        bake_binds = NULL, bake_bind_count = -2;
+        if (baked && op->bind_count > 0)
             tex_rebind(b->binds + op->bind_first, op->bind_count); /* (its own versions again) */
         if (count)
             draw_batch(replay.fbo, scratch, count, op->blend, clip);
@@ -8113,8 +8190,9 @@ static void run_refs_make(const float rect[4], int view_w, uint32_t drop)
             probe++, s = (s + 1) & (RUN_REFS - 1);
         if (probe == 16)
             continue; /* (full here) */
-        float at = (fminf(o->v[0].x, fminf(o->v[1].x, o->v[2].x)) - rect[0]) * sx;
-        if (!run_ref_table[s].run || at < run_ref_table[s].at) { /* (the reference is the string's leftmost glyph: the same one whatever the order the glyphs come in) */
+        float at = (fminf(o->run_left, fminf(o->v[0].x, fminf(o->v[1].x, o->v[2].x))) - rect[0]) * sx;
+        if (!run_ref_table[s].run || at < run_ref_table[s].at) { /* (the reference is the string's leftmost glyph, held or baked under a later draw:
+                                                                  * the same one whatever the order the glyphs come in) */
             run_ref_table[s].run = o->run;
             run_ref_table[s].at = at;
             run_ref_table[s].snapped = roundf(at);
