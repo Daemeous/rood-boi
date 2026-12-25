@@ -425,7 +425,7 @@ def run(work, card, shots):
         game.press("circle", vsyncs=3, settle=60)  # Battle Abilities: the information box names ○, △ and □
         compare_modes(game, work, "chain", shots, "text", ["circle", "triangle", "square"])
         # Internal resolution 1: icons too (blocks of the 2x atlas).
-        scale = game.call("graphics")["scale"]
+        scale = game.call("graphics")["scale_setting"]  # (the choice, 0 for auto: `scale` is the scale in use)
         game.call("graphics", scale=1)
         game.run(8)
         s = Shot(game, work, "scale1", button_prompts="xbox")

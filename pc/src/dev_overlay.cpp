@@ -959,12 +959,12 @@ static void graphics_panel()
         bool match = pc_hw_scale_auto != 0;
         if (ImGui::SliderInt("Internal resolution", &scale, 1, 8, "%dx"))
             pc_hw_set_scale(scale);
-        if (ImGui::Checkbox("Match window", &match)) // settings internal_resolution auto
+        if (ImGui::Checkbox("Match window", &match)) // settings internal_resolution auto; off: back to the fixed choice (auto keeps it)
             pc_hw_set_scale(match ? 0 : pc_hw_scale_setting);
         int target_w, target_h; /* (from (0, 0) to the far corner of the frames in use) */
         pc_hw_target_size(&target_w, &target_h);
         ImGui::Text("Render target %d x %d (%dx)%s", target_w, target_h, pc_hw_scale,
-            pc_hw_scale != pc_hw_scale_setting ? " (supersampling)" : "");
+            pc_hw_scale_auto ? " (match window)" : pc_hw_scale != pc_hw_scale_setting ? " (supersampling)" : "");
     } else {
 #ifdef ROOD_VULKAN
         if (pc_vk_on())

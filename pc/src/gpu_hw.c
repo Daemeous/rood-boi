@@ -4916,7 +4916,9 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
 
 /* The internal resolution chosen (settings internal_resolution, the
  * overlay, RPC scale); supersampling (antialias.h) may run pc_hw_scale
- * above it, by the scale it last asked for. */
+ * above it, by the scale it last asked for. While auto is on it keeps the
+ * last fixed choice (auto does not write it), which turning auto off
+ * returns to. */
 int pc_hw_scale_setting = 4;
 int pc_hw_scale_hold = 240; /* presents a lower need of the internal resolution must hold before the targets shrink (settings internal_resolution_hold; 0: at once) */
 /* internal_resolution auto ("Match window", pc_hw_set_scale(0)): the
@@ -5010,9 +5012,7 @@ void pc_hw_supersample_now(pc_view_sampling sampling)
 { PC_HW_METER(supersample);
     if (!pc_hw_active)
         return;
-    last_sampling = sampling;
-    if (pc_hw_scale_auto && sampling.view_h > 0 && sampling.source_h > 0)
-        pc_hw_scale_setting = window_scale((pc_sampling_axis){ sampling.view_h, sampling.source_h });
+    last_sampling = sampling; /* (auto reads it for the wanted scales; the fixed setting stays the user's, for when auto is off again) */
     int x, y;
     wanted_scales(sampling.ssaa, &x, &y);
     x = hold_scale(x, pc_hw_scale_x, &width_hold);

@@ -1802,6 +1802,10 @@ def suites(args, mode="egl"):
                  note="a change of internal resolution leaves the texture store's versions alone (no refill burst: a save point's "
                       "column blinked out), and a lower need of auto/supersampling waits (internal_resolution_hold) (Vulkan)")]
           if args.save.exists() else []),
+        *([Suite("resolution_round_trip_smoke", [PY, str(TESTS / "resolution_round_trip_smoke.py"), "--card", str(args.save)], 300,
+                 note="an internal-resolution round trip (auto included, 16:9 and 4:3) comes back to the scales it started at; auto keeps "
+                      "the fixed choice for Match window off, and saves as auto (Vulkan)")]
+          if args.save.exists() else []),
         *([Suite("aa_flip_smoke", [PY, str(TESTS / "aa_flip_smoke.py"), "--card", str(args.save)], 900,
                  note="flipping the aa setting (MSAA/SSAA/SMAA, photo mode, presets, menus) at real pace under the validation layer "
                       "with attachment checks: no device loss; a lost device is said, saved and restarted once (Vulkan)")]

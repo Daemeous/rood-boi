@@ -3336,13 +3336,16 @@ static void handle_method(int peer, const char* request)
                         &pc_gim_text ? pc_gim_text : 0, &pc_gim_text_size ? (double)pc_gim_text_size : 0.0, &pc_gim_text_gradient ? (double)pc_gim_text_gradient : 0.0,
                         &pc_gim_text_glow ? (double)pc_gim_text_glow : 0.0, &pc_gim_text_caps ? (double)pc_gim_text_caps : 0.0)
                 - 1;
-        extern int pc_hw_scale_setting __attribute__((weak)), pc_hw_scale_x __attribute__((weak));
+        extern int pc_hw_scale_setting __attribute__((weak)), pc_hw_scale_x __attribute__((weak)), pc_hw_scale_auto __attribute__((weak));
+        /* scale_setting: what `scale` takes to come back to this choice (0: auto, whose scales follow the window), not the scale in use */
+        int scale_setting = &pc_hw_scale_auto && pc_hw_scale_auto ? 0 : &pc_hw_scale_setting ? pc_hw_scale_setting : 0;
         if (pc_aa_string && used < (int)sizeof result - 200)
             used += snprintf(result + used - 1, sizeof result - used + 1,
                         ",\"aa\":\"%s\",\"aa_downsample\":\"%s\",\"aa_geometry_edges\":%d,\"msaa_active\":%d,\"msaa_max\":%d,"
-                        "\"scale_setting\":%d,\"scale_x\":%d}",
+                        "\"scale_setting\":%d,\"scale_fixed\":%d,\"scale_x\":%d}",
                         pc_aa_string(), pc_aa_downsample_names[pc_aa_downsample], pc_aa_geometry_edges,
-                        pc_aa_msaa_active ? pc_aa_msaa_active() : 0, pc_aa_msaa_max ? pc_aa_msaa_max() : 0, &pc_hw_scale_setting ? pc_hw_scale_setting : 0,
+                        pc_aa_msaa_active ? pc_aa_msaa_active() : 0, pc_aa_msaa_max ? pc_aa_msaa_max() : 0, scale_setting,
+                        &pc_hw_scale_setting ? pc_hw_scale_setting : 0 /* (scale_fixed: the fixed choice auto keeps, which the overlay's Match window off returns to) */,
                         &pc_hw_scale_x ? pc_hw_scale_x : 0)
                 - 1;
         extern void pc_hw_arrivals(unsigned*) __attribute__((weak));
