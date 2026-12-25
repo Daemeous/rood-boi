@@ -145,7 +145,6 @@ typedef struct {
     int override_color, override_texture;
     uint32_t color; /* r | g << 8 | b << 16 */
     uint32_t tpage, clut;
-    int resource; /* every polygon's page and palette are current resources (gpu_hw.c pc_tex_resource_for): the skinned triangles carry the flag */
 } vk_mover;
 /* The opaque instances of object list `list` at palette blend t (blended
  * instances are translucent: not casters); returns how many were written. */

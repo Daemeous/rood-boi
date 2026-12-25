@@ -1060,6 +1060,7 @@ typedef struct {
     int32_t window[4]; /* base u, base v, size u, size v */
     float shift[4]; /* fractional offset u, v (texels), period u, v */
 } uv_effect_gpu;
+unsigned long long render_atlas_motion_lists; /* (lists drawn with actor atlas motion that reads the VRAM image, not their resources: gpu_hw.c rect_reads) */
 static int uv_effect_table(const draw_list* list, float t, int interp_effects, uv_effect_gpu* out)
 {
     memset(out, 0, sizeof *out);
@@ -2206,6 +2207,21 @@ int render_list_pages(uint32_t id, int (*visit)(void*, unsigned, unsigned), void
                 ++seen_count;
             else
                 seen_count = 8; /* (a ring of recent pairs: the rest are asked again, which is cheap once current) */
+        }
+    }
+    /* Actor atlas motion (uv_effect_table; native_frag.glsl atlas_texel) samples its source windows, one texel past them for the filter: their
+     * pages, at the depth of the list's polygons (the palette is the polygon's own, visited above). */
+    for (int i = 0; i < list->texture_motion_count && seen_count; i++) {
+        const render_texture_motion* part = &list->texture_motion[i];
+        if (!part->destination[2])
+            continue;
+        const int w = part->destination[2] + 1, h = (part->period_y ? part->period_y : part->destination[3]) + 1;
+        for (int at = 0; at < (part->period_y ? 1 : 2); at++) {
+            const int x = part->source[at * 2], y = part->source[at * 2 + 1];
+            for (int py = y / 256; py <= (y + h - 1) / 256 && py < 2; py++)
+                for (int px = x / 64; px <= (x + w - 1) / 64 && px < 16; px++)
+                    if (px >= 0 && py >= 0 && visit(context, (seen[0][0] & 0x180u) | (unsigned)px | (unsigned)py << 4, seen[0][1]))
+                        return 1;
         }
     }
     return 0;

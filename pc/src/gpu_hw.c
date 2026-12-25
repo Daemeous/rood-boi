@@ -785,6 +785,27 @@ static int text_bounds[4]; /* the image's texels (0, 0, w, h) */
 #define WINDOW_CAPTURE (1u << 28)
 #define WINDOW_PICTURE (1u << 26) /* the draw shows a host picture (pc_hw_picture_set) in place of its texels: the layer is in the vertex's CLUT word (hw_frag.glsl) */
 #define WINDOW_RESOURCE (1u << 27) /* the draw samples the texture resources (tex_resources.glsl; tex_note) */
+/* What reads the VRAM image's R16UI rectangle (T5 slice 4, A5: each reader moves to the resources, then the rectangle goes), RPC render_stats
+ * rect_reads: textured triangles drawn from it (live, replayed, held, photo), text triangles whose palette is read from it, native lists, native lists
+ * whose actor atlas motion reads it (render.c), and ray triangles without a resource (not ready). */
+enum { RECT_DRAWS, RECT_TEXT, RECT_LISTS, RECT_ATLAS, RECT_RAYS_FULL, RECT_READERS };
+static unsigned long long rect_reads[RECT_READERS];
+static void rect_reads_batch(const hw_vertex* v, int count, int text)
+{
+    for (int i = 0; i + 2 < count; i += 3)
+        if ((v[i].flags & FLAG_TEXTURED) && !(v[i].window & (WINDOW_RESOURCE | WINDOW_CAPTURE | WINDOW_PICTURE))) {
+            if (!(v[i].flags & FLAG_UI))
+                ++rect_reads[RECT_DRAWS];
+            else if (text) /* (distance texels: their palette; a magnified region reads only the atlas) */
+                ++rect_reads[RECT_TEXT];
+        }
+}
+extern unsigned long long render_atlas_motion_lists __attribute__((weak)); /* render.c */
+void pc_hw_rect_reads(unsigned long long* out)
+{
+    memcpy(out, rect_reads, sizeof rect_reads);
+    out[RECT_ATLAS] = &render_atlas_motion_lists ? render_atlas_motion_lists : 0;
+}
 /* The host pictures the renderer holds (pc_hw_picture_set): a sprite names one in its CLUT word (triangle_apply_body). */
 enum { PICTURE_LAYERS = 8 };
 static unsigned char picture_held[PICTURE_LAYERS];
@@ -847,6 +868,11 @@ void pc_hw_set_precise(const float* xy)
 }
 static hw_vertex batch[MAX_VERTICES];
 static int batch_count, batch_blend = -2;
+/* The texture resources' passes (gpu_hw.c "the texture resources"): every layer and slot a draw resolves is stamped with tex_pass_serial, and
+ * none stamped with it is taken by a fill. The serial moves on when what was resolved has been drawn: at the end of a flush, and at the end
+ * of a pass (tex_pass_begin/end: a native list's walk, held text, the rays' refresh), when no pass is open and nothing is batched. */
+static uint32_t tex_pass_serial = 1;
+static int tex_pass_open;
 /* The photo layer (draw_items.h PC_ITEM_PHOTO_*) of each triangle of the batch: the open photo marker's
  * (gpu_hw_photo.inc pc_hw_photo_effect_now), kept by text held for the window so a held photo can hide it. */
 static unsigned char batch_photo_layer[MAX_VERTICES / 3];
@@ -1560,6 +1586,7 @@ static void make_replay_target(void)
     make_gbuffer(replay.fbo, &replay.normal, &replay.albedo, &replay.shade);
 }
 static void forget_recordings(void);
+static unsigned long long recordings_forgotten; /* forget_recordings: the replay's frames let go (render_stats) */
 /* The native lists' own depth (occlusion of the packets drawn after them). */
 static void make_room_depth(void)
 {
@@ -2053,6 +2080,7 @@ static void draw_batch(GLuint fbo, const hw_vertex* vertices, int count, int ble
     } else if (ms_scope == fbo)
         ms_end();
     emissive_sync();
+    rect_reads_batch(vertices, count, blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET);
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         pc_vk_hw_draw_batch(fbo, vertices, count, blend, clip, occlusion_on, occlusion_rect);
@@ -2251,8 +2279,13 @@ static void replay_records_note(const hw_vertex* v, int count)
 static void overlay_bake_under(const hw_vertex* v, int count, const int* clip);
 static int overlay_bake_rect(int x0, int y0, int x1, int y1);
 static void overlay_bake_all(void);
+/* Held text being drawn by overlay_draw_picked, which flush() reaches before it draws what is batched: no flush then (it would draw the batch
+ * before the text baked under it, and bake again); a palette fill for the text moves no table entry the batch reads (tex_table_may_move). */
+static int tex_quiet;
 static void flush(void)
 {
+    if (tex_quiet)
+        return; /* (the bake's own flush draws the batch after it) */
     if (text_piece_count && !text_emitting)
         text_run_flush(); /* buffered text first: it was drawn before what follows */
     if (batch_count && !ui_pass_fbo && space_check_on()) { /* (what it draws: its vertices' box in its drawing area) */
@@ -2292,6 +2325,14 @@ static void flush(void)
             record_translucent(t->list, t->first, t->count, t->clip, t->ox, t->oy, t->window, t->mask,
                 t->placement_first, t->frame);
     }
+    if (!tex_pass_open)
+        ++tex_pass_serial; /* (all that was resolved is drawn) */
+}
+static void tex_pass_begin(void) { ++tex_pass_open; }
+static void tex_pass_end(void)
+{
+    if (!--tex_pass_open && !batch_count)
+        ++tex_pass_serial;
 }
 /* ---- text at the window's resolution (ui_text_overlay) ----
  *
@@ -2406,8 +2447,41 @@ static int overlay_cells_hit(int x0, int y0, int x1, int y1)
 /* Draw the picked triangles (overlay_pick) into `fbo`, in their order, a
  * batch per run of one blend and drawing area; `record`: as part of the
  * frame being recorded, retaining each glyph's submission key. */
+static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window);
+static int tex_no_fill; /* drawing: a palette that is not current is not made so (tex_fill_palette answers -1); held_text_prepare made them */
+/* A held triangle of distance texels (overlay[]) reads its CLUT from the palette resource when it is current (it was held unflagged: the
+ * resources may have moved on since; held_text_prepare makes it current before the drawing starts), else it is counted (RPC render_stats
+ * rect_reads text). `memo` (key, answer) spares the look-up along a run. Under tex_no_fill nothing is filled. */
+static void held_text_resolve(hw_vertex* v, unsigned memo[2])
+{
+    unsigned key = (v[0].clut & 0x7fffu) | (unsigned)(pc_tex_depth(v[0].tpage) & 3) << 16;
+    if (key != memo[0])
+        memo[0] = key, memo[1] = (unsigned)tex_palette_ready(v[0].tpage, v[0].clut, 0);
+    for (int k = 0; k < 3; k++)
+        v[k].window = memo[1] ? v[k].window | WINDOW_RESOURCE : v[k].window & ~WINDOW_RESOURCE;
+}
+/* Before held text is drawn: the palettes of its triangles (`picked`: only those picked, overlay_pick) made current and stamped in use, with
+ * no flush (tex_quiet: this runs inside flush's bake, or before the presenter draws the text) and before any drawing, so the draws that follow
+ * fill nothing (tex_no_fill). */
+static void held_text_prepare(int picked)
+{
+    unsigned memo[2] = { ~0u, 0 };
+    hw_vertex t[3];
+    tex_pass_begin();
+    ++tex_quiet;
+    for (int i = 0; i < overlay_count; i++)
+        if (!picked || overlay_pick[i]) {
+            memcpy(t, overlay[i].v, sizeof t);
+            held_text_resolve(t, memo);
+        }
+    --tex_quiet;
+    tex_pass_end();
+}
 static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
 {
+    unsigned memo[2] = { ~0u, 0 };
+    held_text_prepare(1);
+    ++tex_quiet, ++tex_no_fill;
     static hw_vertex v[MAX_VERTICES];
     static baked_glyph glyphs[MAX_VERTICES / 3];
     int n = 0, blend = 0, clip[4] = { 0, 0, 0, 0 }, frame = -1;
@@ -2439,9 +2513,11 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         blend = o->blend, frame = o->frame;
         memcpy(clip, oc, sizeof clip);
         memcpy(v + n, o->v, sizeof o->v);
+        held_text_resolve(v + n, memo);
         glyphs[n / 3] = (baked_glyph){ .order = o->order };
         n += 3;
     }
+    --tex_quiet, --tex_no_fill;
 }
 /* Remove the picked triangles. */
 typedef struct {
@@ -2660,7 +2736,7 @@ static void overlay_hold(void)
         overlay_triangle* o = &overlay[overlay_count++];
         memcpy(o->v, batch + t * 3, sizeof o->v);
         for (int k = 0; k < 3; k++)
-            o->v[k].window &= ~WINDOW_RESOURCE; /* (drawn later, once the resources may have moved on: the VRAM image it samples then, as before) */
+            o->v[k].window &= ~WINDOW_RESOURCE; /* (drawn later, once the resources may have moved on: resolved again then, held_text_resolve) */
         memcpy(o->clip, batch_clip, sizeof o->clip);
         o->photo_layer = batch_photo_layer[t];
         o->order = batch_order[t];
@@ -2747,7 +2823,7 @@ static unsigned long long replay_tri[6]; /* replayed world triangles: not keyed 
  * handle's version has moved. A draw that samples the frame (own copies) is not one: it stays on the VRAM image. ROOD_TEX_CHECK=1 fills them for every textured draw and
  * compares what the draw reaches with the sampled copy of VRAM (what the shaders read now): a texel that differs is counted and the first few are printed. */
 enum { TEX_LAYERS = 96, TEX_POOL = 144, TEX_SLOTS = 1024 }; /* logical pages; physical layers (vk_hw.h VK_TEX_LAYERS); palette slots */
-static int tex_check = -1, tex_switch = -1;
+static int tex_check = -1;
 /* Versions: a page or palette that changes is decoded into another physical layer or slot, and the table the shaders read is pointed at it; the old one stays until nothing refers to
  * it (K7b: a replay draws B's 2D ops with the versions they drew with). A layer or slot is free when it is not bound and the newest recording that drew with it (its stamp) is older than B. */
 static uint32_t tex_layer_version[TEX_LAYERS];
@@ -2760,11 +2836,14 @@ static uint32_t tex_slot_version[TEX_SLOTS];
 static unsigned tex_slot_key[TEX_SLOTS]; /* the palette key (clut, wide) a slot was filled with: a version alone is shared by the CLUTs of one cell */
 static uint8_t tex_phys_bound[TEX_POOL], tex_phys_used[TEX_POOL], tex_slot_bound[TEX_SLOTS], tex_slot_used[TEX_SLOTS];
 static uint32_t tex_phys_stamp[TEX_POOL], tex_slot_stamp[TEX_SLOTS];
+static int tex_slot_count = TEX_SLOTS; /* the slots used (ROOD_TEX_SLOTS) */
 static uint32_t tex_stamp_now, tex_keep; /* the recording being recorded; B's: what a replay may still draw with */
 static int tex_phys_cursor, tex_slot_cursor;
 static unsigned long long tex_own_tri; /* of those from the VRAM image, the ones that take an own copy or a capture of the frame (the others are pure-upload draws the resources could not serve) */
 static unsigned long long tex_how[3]; /* textured vertices (3 a triangle) by what they sample: the resources, a capture of the frame, the VRAM image */
 static unsigned long long tex_why[4]; /* (why a draw read the VRAM image: the resources off or not ready, the renderer's image not the frame's, an own copy under it, no free layer or palette slot) */
+static unsigned long long tex_stat_full; /* fills refused: every layer or slot kept by a recording (tex_alloc) */
+static unsigned long long tex_stat_taken[2]; /* layers and slots taken from a key (tex_alloc): outside a pass, inside one (a list's walk, held text, the rays) */
 static unsigned long long tex_stat_page_fills, tex_stat_palette_fills; /* the GPU's copies of a page or a palette made again (render_stats) */
 static unsigned long long tex_stat_boxes, tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists;
 static unsigned long long tex_stat_audited, tex_stat_audit_bad; /* ROOD_TEX_CHECK: pages a resource list can read (and their halved pages), those not current */
@@ -2800,6 +2879,14 @@ static void tex_report(void)
         fprintf(stderr, "[tex] held text overlay: %llu triangles read the CLUT from the VRAM image, %llu from the palette resource\n", tex_stat_overlay[0], tex_stat_overlay[1]);
     if (tex_stat_audited)
         fprintf(stderr, "[tex] list audit: %llu pages and their halved pages checked, %llu were not current resources\n", tex_stat_audited, tex_stat_audit_bad);
+    {
+        unsigned long long r[RECT_READERS];
+        pc_hw_rect_reads(r);
+        fprintf(stderr, "[tex] rect reads: draws %llu, text %llu, lists %llu, atlas %llu, rays without a resource %llu; fills refused (pools full) %llu\n",
+            r[RECT_DRAWS], r[RECT_TEXT], r[RECT_LISTS], r[RECT_ATLAS], r[RECT_RAYS_FULL], tex_stat_full);
+    }
+    if (tex_stat_taken[0] || tex_stat_taken[1])
+        fprintf(stderr, "[tex] pool: %llu layers and slots taken from a key, %llu of them while a pass was prepared\n", tex_stat_taken[0] + tex_stat_taken[1], tex_stat_taken[1]);
     if (tex_stat_tlists[0] || tex_stat_tlists[1])
         fprintf(stderr, "[tex] translucent native list draws: %llu read the resources, %llu the VRAM image\n", tex_stat_tlists[0], tex_stat_tlists[1]);
     if (tex_stat_boxes || tex_stat_bad || tex_stat_draws || tex_stat_lists || tex_stat_vram || tex_stat_vram_lists)
@@ -2814,7 +2901,11 @@ static int tex_layer_of(unsigned tpage)
     int depth = pc_tex_depth(tpage);
     return (depth > 2 ? 2 : depth) * 32 + (int)(tpage & 0x1f);
 }
-static int tex_alloc(uint8_t* bound, uint8_t* used, const uint32_t* stamp, int count, int* cursor)
+/* A physical layer or a palette slot no table entry names and no kept recording may still draw with (a recording keeps what it stamped, tex_use;
+ * a fill stamps what it makes with the recording being recorded); else the bound one used longest ago that no kept recording uses, no
+ * draw being prepared has resolved (`pass`: tex_pass_serial) and `unbind(i, 0)` allows, which `unbind(i, 1)` takes from its key (its next draw
+ * fills it again). Recordings are never let go for room: -1 when every entry is kept (counted: RPC render_stats fills_refused). */
+static int tex_alloc(uint8_t* bound, uint8_t* used, const uint32_t* stamp, const uint32_t* pass, int count, int* cursor, int (*unbind)(int, int))
 {
     for (int n = 0; n < count; n++) {
         int i = (*cursor + n) % count;
@@ -2823,12 +2914,57 @@ static int tex_alloc(uint8_t* bound, uint8_t* used, const uint32_t* stamp, int c
             return i;
         }
     }
-    return -1;
+    int lru = -1;
+    for (int i = 0; i < count; i++)
+        if (bound[i] && stamp[i] < tex_keep && pass[i] != tex_pass_serial && (lru < 0 || stamp[i] < stamp[lru]) && unbind(i, 0))
+            lru = i;
+    if (lru < 0) {
+        ++tex_stat_full;
+        return -1;
+    }
+    unbind(lru, 1);
+    bound[lru] = 0;
+    ++tex_stat_taken[tex_pass_open > 0];
+    return lru;
+}
+/* (tex_alloc: physical layer `phys` taken from the logical page that reads it, its table entry cleared; a layer fill has drawn what is batched) */
+static int tex_unbind_layer(int phys, int now)
+{
+    for (int l = 0; l < TEX_LAYERS && now; l++)
+        if (tex_layer_phys[l] == phys + 1) {
+            pc_vk_hw_tex_bind_layer(l, -1);
+            tex_layer_phys[l] = tex_gpu_layer[l] = 0, tex_layer_filled[l] = 0;
+        }
+    return 1;
+}
+/* (the pass a layer or slot was last resolved in: tex_pass_serial) */
+static uint32_t tex_phys_pass[TEX_POOL], tex_slot_pass[TEX_SLOTS];
+static int tex_slot_in_pass(int slot) { return slot >= 0 && tex_slot_pass[slot] == tex_pass_serial; }
+/* A palette version a draw of the present pass reads in place of the current one (screen art: the CLUT its game frame drew with, which the game may
+ * have replaced since: Game Over's words crossfade theirs a frame at a time): key, slot + 1 and the slot's version, or 0. */
+static struct { unsigned key; int slot; uint32_t version; } tex_pin;
+/* (tex_alloc: palette slot `slot` taken from the key it is current for, the table entry cleared. Not the slot of no key (a made palette, a
+ * pin: tex_pin_made_palette).) */
+static int tex_unbind_slot(int slot, int now)
+{
+    unsigned key = tex_slot_key[slot];
+    if (tex_slot_of[key] != slot + 1 || tex_pin.slot == slot + 1)
+        return 0;
+    if (now) {
+        tex_slot_of[key] = 0;
+        if (tex_gpu_slot[key] == slot + 1) {
+            pc_vk_hw_tex_bind_palette(key & 0x7fffu, key >> 15, -1);
+            tex_gpu_slot[key] = 0;
+        }
+    }
+    return 1;
 }
 static int tex_fill_page(unsigned tpage, int layer, uint32_t version)
 {
-    flush(); /* what is batched samples the table as it is: drawn before it moves on (as the VRAM image's uploads are) */
-    int phys = tex_alloc(tex_phys_bound, tex_phys_used, tex_phys_stamp, TEX_POOL, &tex_phys_cursor);
+    if (tex_quiet && tex_layer_phys[layer] && tex_phys_pass[tex_layer_phys[layer] - 1] == tex_pass_serial)
+        return 0; /* (the batch reads the entry: it cannot move under the bake) */
+    flush(); /* what is batched samples the table as it is: drawn before it moves on (as the VRAM image's uploads are; none under tex_quiet) */
+    int phys = tex_alloc(tex_phys_bound, tex_phys_used, tex_phys_stamp, tex_phys_pass, TEX_POOL, &tex_phys_cursor, tex_unbind_layer);
     if (phys < 0)
         return 0;
     pc_vk_hw_tex_page(phys, pc_tex_layer(renderer_view(), tpage)); /* (the CPU-side layer the readers share: decoded once, by band, as the versions move) */
@@ -2836,18 +2972,30 @@ static int tex_fill_page(unsigned tpage, int layer, uint32_t version)
     if (tex_layer_phys[layer])
         tex_phys_bound[tex_layer_phys[layer] - 1] = 0;
     tex_phys_bound[phys] = tex_phys_used[phys] = 1;
-    tex_phys_stamp[phys] = 0;
+    tex_phys_stamp[phys] = tex_stamp_now; /* (kept for the recording being recorded: a draw of it may read it) */
     tex_layer_phys[layer] = tex_gpu_layer[layer] = (int16_t)(phys + 1);
     tex_layer_version[layer] = version, tex_layer_filled[layer] = 1;
     ++tex_stat_fills;
     ++tex_stat_page_fills;
     return 1;
 }
-/* A palette version a draw of the present pass reads in place of the current one (screen art: the CLUT its game frame drew with, which the game may
- * have replaced since: Game Over's words crossfade theirs a frame at a time): key, slot + 1 and the slot's version, or 0. */
-static struct { unsigned key; int slot; uint32_t version; } tex_pin;
 static void tex_touch(int palette, unsigned key);
-/* The slot of (tpage, clut)'s palette, brought up to date; -1 when none is free. */
+/* Whether the table entry of palette key `key` may be moved now: what is batched drawn first, or, under tex_quiet, when nothing resolved
+ * in this pass reads it. */
+static int tex_table_may_move(unsigned key)
+{
+    if (tex_quiet)
+        return !tex_slot_in_pass(tex_gpu_slot[key] - 1);
+    flush();
+    return 1;
+}
+/* (the slot a draw is given, stamped as in use by the pass) */
+static int tex_given(int slot)
+{
+    tex_slot_pass[slot] = tex_pass_serial;
+    return slot;
+}
+/* The slot of (tpage, clut)'s palette, brought up to date; -1 when none is free (or, under tex_quiet, when the batch reads its old entry). */
 static int tex_fill_palette(unsigned tpage, unsigned clut, uint32_t version)
 {
     int wide = pc_tex_depth(tpage) == 1;
@@ -2856,17 +3004,19 @@ static int tex_fill_palette(unsigned tpage, unsigned clut, uint32_t version)
     if (tex_pin.slot && tex_pin.key == key && tex_slot_key[tex_pin.slot - 1] == key
         && tex_slot_version[tex_pin.slot - 1] == tex_pin.version) {
         if (tex_gpu_slot[key] != tex_pin.slot) {
-            flush();
+            if (tex_no_fill || !tex_table_may_move(key))
+                return -1;
             pc_vk_hw_tex_bind_palette(key & 0x7fffu, key >> 15, tex_pin.slot - 1);
             tex_gpu_slot[key] = (int16_t)tex_pin.slot;
             tex_touch(1, key);
         }
-        return tex_pin.slot - 1;
+        return tex_given(tex_pin.slot - 1);
     }
     if (slot >= 0 && tex_slot_version[slot] == version)
-        return slot;
-    flush(); /* (as for a page) */
-    int fresh = tex_alloc(tex_slot_bound, tex_slot_used, tex_slot_stamp, TEX_SLOTS, &tex_slot_cursor);
+        return tex_given(slot);
+    if (tex_no_fill || !tex_table_may_move(key)) /* (as for a page) */
+        return -1;
+    int fresh = tex_alloc(tex_slot_bound, tex_slot_used, tex_slot_stamp, tex_slot_pass, tex_slot_count, &tex_slot_cursor, tex_unbind_slot);
     if (fresh < 0)
         return -1;
     uint16_t colours[256] = { 0 };
@@ -2876,15 +3026,18 @@ static int tex_fill_palette(unsigned tpage, unsigned clut, uint32_t version)
     if (slot >= 0)
         tex_slot_bound[slot] = 0;
     tex_slot_bound[fresh] = tex_slot_used[fresh] = 1;
-    tex_slot_stamp[fresh] = 0;
+    tex_slot_stamp[fresh] = tex_stamp_now; /* (as a page's layer) */
     tex_slot_of[key] = tex_gpu_slot[key] = (int16_t)(fresh + 1);
     tex_slot_version[fresh] = version;
     tex_slot_key[fresh] = key;
     ++tex_stat_fills;
     ++tex_stat_palette_fills;
-    return fresh;
+    return tex_given(fresh);
 }
-void pc_hw_tex_fills(unsigned long long* pages, unsigned long long* palettes) { *pages = tex_stat_page_fills, *palettes = tex_stat_palette_fills; }
+void pc_hw_tex_fills(unsigned long long* pages, unsigned long long* palettes, unsigned long long* refused, unsigned long long* forgotten)
+{
+    *pages = tex_stat_page_fills, *palettes = tex_stat_palette_fills, *refused = tex_stat_full, *forgotten = recordings_forgotten;
+}
 static void tex_init(void)
 {
     if (tex_check >= 0)
@@ -2892,10 +3045,10 @@ static void tex_init(void)
     {
         const char* env = getenv("ROOD_TEX_CHECK");
         tex_check = env && *env && *env != '0';
-        env = getenv("ROOD_TEX_RESOURCES"); /* on by default; 0 reads the VRAM image everywhere */
-        tex_switch = !(env && *env == '0');
-        if (tex_check || tex_switch)
-            atexit(tex_report);
+        const char* slots = getenv("ROOD_TEX_SLOTS"); /* (tests: fewer palette slots, so a scene fills them all: tex_pool_smoke) */
+        if (slots && atoi(slots) >= 8 && atoi(slots) < TEX_SLOTS)
+            tex_slot_count = atoi(slots);
+        atexit(tex_report);
     }
 }
 /* Whether the resources for (tpage, clut) over `box` can be read by a draw now (the page and palette current, nothing of them lying under an own copy of the frame), and
@@ -2903,12 +3056,13 @@ static void tex_init(void)
 static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int box[4], pc_tex_sampling* sampling, int* layer, int* slot)
 {
     tex_init();
-    if (!(tex_check || tex_switch) || !pc_vk_hw_tex_ready())
+    if (!pc_vk_hw_tex_ready())
         return ++tex_why[0], 0;
     *sampling = pc_tex_describe(&texture_versions, tpage, clut, window, box);
     *layer = tex_layer_of(tpage);
     if ((!tex_layer_filled[*layer] || tex_layer_version[*layer] != sampling->page.version) && !tex_fill_page(tpage, *layer, sampling->page.version))
         return ++tex_why[3], 0;
+    tex_phys_pass[tex_layer_phys[*layer] - 1] = tex_pass_serial;
     *slot = -1;
     if (sampling->mode != PC_TEX_DIRECT16 && (*slot = tex_fill_palette(tpage, clut, sampling->palette.version)) < 0)
         return ++tex_why[3], 0;
@@ -2921,24 +3075,12 @@ static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
 {
     static const int whole[4] = { 0, 0, 255, 255 };
     tex_init();
-    if (!tex_switch || !pc_vk_hw_tex_ready())
+    if (!pc_vk_hw_tex_ready())
         return 0;
     pc_tex_sampling sampling = pc_tex_describe(&texture_versions, tpage, clut, window, whole);
     if (sampling.mode == PC_TEX_DIRECT16)
         return 0;
     return tex_fill_palette(tpage, clut, sampling.palette.version) >= 0;
-}
-/* Whether (tpage, clut)'s palette resource is the palette now, with no fill or flush (the held text drawn at present: pc_hw_text_overlay). */
-static int tex_palette_current(unsigned tpage, unsigned clut)
-{
-    static const int whole[4] = { 0, 0, 255, 255 };
-    if (!tex_switch || !pc_vk_hw_tex_ready())
-        return 0;
-    pc_tex_sampling sampling = pc_tex_describe(&texture_versions, tpage, clut, 0, whole);
-    if (sampling.mode == PC_TEX_DIRECT16)
-        return 0;
-    int slot = tex_slot_of[(clut & 0x7fff) | (unsigned)(pc_tex_depth(tpage) == 1) << 15] - 1;
-    return slot >= 0 && tex_slot_version[slot] == sampling.palette.version;
 }
 /* A native list is about to draw: whether every page and palette its polygons sample is a pure-upload resource (brought up to date), so the whole list may read
  * them (WINDOW_RESOURCE in its window word). One polygon that is not decides for the list. */
@@ -2987,18 +3129,21 @@ static int tex_list_pure(uint32_t list)
 {
     tex_pure = 0;
     tex_init();
-    if (!tex_switch || !pc_vk_hw_tex_ready())
+    if (!pc_vk_hw_tex_ready())
         return 0;
+    tex_pass_begin(); /* (a later pair's fill takes no layer or slot an earlier pair of the list was given) */
     int stopped = render_list_pages(list, tex_list_visit, NULL);
+    tex_pass_end();
     if (!stopped)
         ++tex_stat_lists;
     else
         ++tex_stat_vram_lists;
     return !stopped;
 }
-/* The ray readers (rt_common.glsl, probe_bvh.glsl; T5-7b slice 4): a triangle whose page and palette are pure-upload resources carries RT_TPAGE_RESOURCE in its page word
- * (ptgi.c rt_tpage). The scene is cached across frames, so the pairs a flag was given for are kept (tex_rt_*) and brought up to date before every dispatch that reads
- * them (tex_rt_refresh, from vrt_room): by then the renderer's copy holds this frame's uploads, so the resource is what the VRAM image reads. The rays read the renderer's copy as it is at the dispatch: the refresh brings the VRAM image up to date first (pc_tex_resources_refresh), so a flagged triangle and an unflagged one read the same texels. */
+/* The ray readers (rt_common.glsl, probe_bvh.glsl, rt_skin.comp): every ray triangle reads its page and palette from the resources (texel_page). The pairs its
+ * triangles name are made resources as the scene is captured (ptgi.c rt_tpage, pc_tex_resource_for; past the gi_tex_pairs_max cap they are counted, not kept),
+ * and the scene is cached across frames, so the pairs are kept (tex_rt_*) and brought up to date with the renderer's texture memory before every dispatch that
+ * reads them (pc_tex_resources_refresh, from vrt_room). */
 static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int box[4]);
 enum { TEX_RT_SLOTS = 8192 };
 static uint32_t tex_rt_key[TEX_RT_SLOTS]; /* tpage << 16 | clut, | 1 << 31 (0: free) */
@@ -3008,17 +3153,21 @@ static int tex_rt_count, tex_rt_dropped, tex_rt_retire_due;
 extern int pc_gi_tex_pairs_max; /* project_settings.cpp: gi_tex_pairs_max, the most pairs kept */
 static void tex_rt_retire(void);
 static int tex_rt_cap(void) { return pc_gi_tex_pairs_max < 16 ? 16 : pc_gi_tex_pairs_max > TEX_RT_SLOTS / 2 ? TEX_RT_SLOTS / 2 : pc_gi_tex_pairs_max; }
-int pc_tex_resource_for(unsigned tpage, unsigned clut)
+void pc_tex_resource_for(unsigned tpage, unsigned clut)
 {
     static const int whole[4] = { 0, 0, 255, 255 };
     pc_tex_sampling s;
     int layer, slot;
     tex_init();
-    if (!tex_switch || !pc_vk_hw_tex_ready())
-        return 0;
+    if (!pc_vk_hw_tex_ready()) {
+        ++rect_reads[RECT_RAYS_FULL];
+        return;
+    }
     tpage &= 0x19f, clut &= 0xffff; /* (the page and the depth: the blend bits make no other page) */
-    if (!tex_ensure(tpage, clut, 0, whole, &s, &layer, &slot))
-        return 0;
+    if (!tex_ensure(tpage, clut, 0, whole, &s, &layer, &slot)) {
+        ++rect_reads[RECT_RAYS_FULL];
+        return;
+    }
     uint32_t key = tpage << 16 | clut | 1u << 31;
     int cap = tex_rt_cap();
     for (uint32_t i = (key * 0x9e3779b1u) >> 19;; i = (i + 1) & (TEX_RT_SLOTS - 1)) {
@@ -3030,16 +3179,16 @@ int pc_tex_resource_for(unsigned tpage, unsigned clut)
             if (tex_rt_count >= cap) {
                 if (tex_rt_retire_due) { /* (the room changed: what its predecessors held makes room; the table moved, so look again) */
                     tex_rt_retire();
-                    return pc_tex_resource_for(tpage, clut);
+                    pc_tex_resource_for(tpage, clut);
+                    return;
                 }
-                ++tex_rt_dropped; /* (the triangle stays an unflagged one: the draw's own copy of the image) */
-                return 0;
+                ++tex_rt_dropped, ++rect_reads[RECT_RAYS_FULL]; /* (not kept current for the rays: counted as unresolved) */
+                return;
             }
             tex_rt_key[i] = key, tex_rt_used[i] = tex_rt_epoch, ++tex_rt_count;
             break;
         }
     }
-    return 1;
 }
 /* Open addressing, so the survivors are put in again: the pairs not asked for in the current room epoch are let go. */
 static void tex_rt_retire(void)
@@ -3062,7 +3211,7 @@ static void tex_rt_retire(void)
                 break;
             }
 }
-/* A new room's triangles (scene capture `serial`) are about to be flagged (vk_rt.inc vrt_room, vk_probes.inc probe_vk_bvh): the pairs asked for from here on are the
+/* A new room's triangles (scene capture `serial`) are about to be captured (vk_rt.inc vrt_room, vk_probes.inc probe_vk_bvh): the pairs asked for from here on are the
  * room's, the movers' and the casters' of this room, and the previous rooms' are let go (when the next refresh has seen what asked again, or at once when the table is full):
  * the table would otherwise only grow, and the refresh walks all of it every image. The same capture asked again (the room's second look, the probes' own list) is the same room. */
 void pc_tex_resources_room_begin(int serial)
@@ -3081,7 +3230,7 @@ void pc_tex_resources_room_begin(int serial)
 }
 /* How many (page, palette) pairs the rays' triangles keep as resources (refreshed before every dispatch that reads them: RPC render_stats gi_tex_pairs). */
 int pc_tex_resource_pairs(void) { return tex_rt_count; }
-/* (RPC render_stats gi_tex_pairs_dropped: pairs refused at the gi_tex_pairs_max cap, their triangles read the unflagged way) */
+/* (RPC render_stats gi_tex_pairs_dropped: pairs past the gi_tex_pairs_max cap, not kept current for the rays) */
 int pc_tex_resource_dropped(void) { return tex_rt_dropped; }
 void pc_tex_resources_refresh(void)
 {
@@ -3090,8 +3239,7 @@ void pc_tex_resources_refresh(void)
     int layer, slot;
     if (!pc_vk_hw_tex_ready())
         return;
-    /* The rays read the renderer's copy as it is now: the image is brought up to date (what a draw has not yet sampled, and any own copy of the frame given back), so the
-     * unflagged triangles and the resources agree. */
+    /* The rays read the renderer's copy as it is now: what is batched is drawn first (it reads the resources as they are). */
     flush();
     if (pc_cost_on) { /* ROOD_PERF=1: how often the rays find bands the image lacks */
         static unsigned calls, found, tiles;
@@ -3103,14 +3251,18 @@ void pc_tex_resources_refresh(void)
         upload_all_dirty();
     if (tex_rt_retire_due)
         tex_rt_retire();
-    if (!tex_rt_count || !tex_switch)
+    if (!tex_rt_count)
         return;
+    tex_pass_begin(); /* (every pair the rays read, made current together: none takes another's layer or slot) */
     for (int i = 0; i < TEX_RT_SLOTS; i++)
         if (tex_rt_key[i]) {
             unsigned tpage = tex_rt_key[i] >> 16 & 0x19f;
-            if (tex_ensure(tpage, tex_rt_key[i] & 0xffff, 0, whole, &s, &layer, &slot) && tex_check)
+            if (!tex_ensure(tpage, tex_rt_key[i] & 0xffff, 0, whole, &s, &layer, &slot))
+                ++rect_reads[RECT_RAYS_FULL]; /* (the rays would read what the table holds) */
+            else if (tex_check)
                 tex_note(tpage, tex_rt_key[i] & 0xffff, 0, whole); /* (compares the layer and palette with the sampled copy) */
         }
+    tex_pass_end();
 }
 /* A textured draw is about to sample (tpage, clut) over `box`, after its uploads: bring the resources up to date and, in check mode, compare. */
 static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int box[4])
@@ -3122,8 +3274,8 @@ static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int b
         ++tex_stat_vram;
         return;
     }
-    tex_pure = tex_switch; /* (the page and its palette are current: the draw may read them) */
-    tex_stat_draws += (unsigned long long)tex_switch;
+    tex_pure = 1; /* (the page and its palette are current: the draw may read them) */
+    ++tex_stat_draws;
     if (!tex_check)
         return;
     uint64_t seen = ((uint64_t)layer << 56 ^ (uint64_t)s.page.version << 32 ^ (uint64_t)s.palette.version << 8 ^ (uint64_t)(box[0] | box[1] << 8 | box[2] << 16 | box[3] << 24)) * 0x9e3779b97f4a7c15ull | 1;
@@ -3156,7 +3308,7 @@ static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int b
                 fprintf(stderr, "[tex] page %x clut %x (u %d v %d): the sampled copy has %x, the layer %x\n", tpage, clut, u, v, want, got);
         }
     tex_stat_bad += (unsigned long long)bad;
-    if (count > 1 && slot >= 0 && pc_vk_hw_tex_read_vram(reach[1][0], reach[1][1], reach[1][2] - reach[1][0] + 1, 1, vram_box)
+    if (count > 1 && slot >= 0 && slot + 1 != tex_pin.slot /* (a pinned palette is an older version on purpose) */ && pc_vk_hw_tex_read_vram(reach[1][0], reach[1][1], reach[1][2] - reach[1][0] + 1, 1, vram_box)
         && pc_vk_hw_tex_read_palette(slot, colours)) {
         for (int i = 0; i <= reach[1][2] - reach[1][0]; i++)
             if (vram_box[i] != colours[i] && ++tex_stat_bad <= 16)
@@ -3208,10 +3360,11 @@ static int tex_pin_made_palette(unsigned tpage, unsigned clut, const uint16_t* c
     static int made = -1;
     static uint32_t version;
     tex_init();
-    if (!tex_switch || !pc_vk_hw_tex_ready())
+    if (!pc_vk_hw_tex_ready())
         return 0;
     if (made < 0) {
-        made = tex_alloc(tex_slot_bound, tex_slot_used, tex_slot_stamp, TEX_SLOTS, &tex_slot_cursor);
+        flush(); /* (what is batched draws before any slot is taken from its key) */
+        made = tex_alloc(tex_slot_bound, tex_slot_used, tex_slot_stamp, tex_slot_pass, tex_slot_count, &tex_slot_cursor, tex_unbind_slot);
         if (made < 0)
             return 0;
         tex_slot_bound[made] = tex_slot_used[made] = 1; /* (bound for good, to no key: nothing else fills it) */
@@ -3276,25 +3429,41 @@ static void tex_restore(void)
             tex_restore_one(tex_touched[i] >> 16, tex_touched[i] & 0xffff);
     tex_touched_count = 0;
 }
+/* The page and palette textured triangle `t` samples, made current for it when its recorded versions are gone (a photo mark restored) and kept
+ * as a kept recording's are (stamped with the recording being recorded: tex_keep stays below it while the restored frames are the ones shown);
+ * 0 when it cannot read them (not ready; every entry kept), and the triangle then draws unflagged (counted: rect_reads draws). The caller
+ * resolves a whole restore inside one pass (tex_pass_begin), so no triangle's fill takes another's entry. */
+static int tex_resolve(const hw_vertex* t)
+{
+    static const int whole[4] = { 0, 0, 255, 255 };
+    pc_tex_sampling s;
+    int layer, slot;
+    if (!tex_ensure(t->tpage, t->clut, 0, whole, &s, &layer, &slot))
+        return 0;
+    tex_phys_stamp[tex_layer_phys[layer] - 1] = tex_stamp_now;
+    if (slot >= 0)
+        tex_slot_stamp[slot] = tex_stamp_now;
+    return 1;
+}
 /* Recording N starts: its batches stamp what they draw with N; B's stamp is what must stay. */
 static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { tex_stamp_now = recording_seq, tex_keep = newest_seq; }
 #else
 static int tex_pure;
 static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window) { (void)tpage, (void)clut, (void)window; return 0; }
-static int tex_palette_current(unsigned tpage, unsigned clut) { (void)tpage, (void)clut; return 0; }
 static unsigned long long tex_stat_overlay_dummy[2];
 #define tex_stat_overlay_at(res) tex_stat_overlay_dummy[(res) != 0]
 static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int box[4]) { (void)tpage, (void)clut, (void)window, (void)box; }
 static void tex_use(unsigned tpage, unsigned clut, uint32_t epoch, res_bind* out, int max, int* count) { (void)tpage, (void)clut, (void)epoch, (void)out, (void)max, (void)count; }
 static void tex_rebind(const res_bind* binds, int count) { (void)binds, (void)count; }
 static void tex_restore(void) { }
+static int tex_resolve(const hw_vertex* t) { (void)t; return 0; }
 static int tex_palette_now(unsigned tpage, unsigned clut, uint32_t* version) { (void)tpage, (void)clut, (void)version; return 0; }
 static void tex_pin_palette(unsigned tpage, unsigned clut, int slot, uint32_t version) { (void)tpage, (void)clut, (void)slot, (void)version; }
 static int tex_pin_made_palette(unsigned tpage, unsigned clut, const uint16_t* colours, int count) { (void)tpage, (void)clut, (void)colours, (void)count; return 0; }
 static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { (void)recording_seq, (void)newest_seq; }
 static int tex_list_pure(uint32_t list) { (void)list; return 0; }
 static void tex_list_audit(uint32_t list) { (void)list; }
-int pc_tex_resource_for(unsigned tpage, unsigned clut) { (void)tpage, (void)clut; return 0; }
+void pc_tex_resource_for(unsigned tpage, unsigned clut) { (void)tpage, (void)clut; }
 void pc_tex_resources_refresh(void) { }
 void pc_tex_resources_room_begin(int serial) { (void)serial; }
 int pc_tex_resource_pairs(void) { return 0; }
@@ -5713,7 +5882,8 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     if (tex_list_pure(list)) {
         tex_list_audit(list);
         target.window |= WINDOW_RESOURCE; /* every page the list samples is a current pure-upload resource (a replay's lists too: they have no history) */
-    }
+    } else
+        ++rect_reads[RECT_LISTS];
     target.mask_set = mask;
     target.vram = native_texture;
     target.perspective = pc_hw_draw_perspective;
@@ -5901,7 +6071,7 @@ static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, con
         target.window |= WINDOW_RESOURCE, ++tex_stat_tlists[0];
         tex_list_audit(list);
     } else
-        ++tex_stat_tlists[1];
+        ++tex_stat_tlists[1], ++rect_reads[RECT_LISTS];
     target.mask_set = mask;
     target.vram = native_texture;
     target.perspective = pc_hw_draw_perspective;
@@ -7740,7 +7910,7 @@ static int bake_texels_current(unsigned page_word, unsigned palette_word, const 
 {
 #ifdef ROOD_VULKAN
     tex_init();
-    if (bake_bind_count == -2 || !tex_switch) /* (a live draw; or no resources: a replay samples the texture memory as it is) */
+    if (bake_bind_count == -2) /* (a live draw: it samples the current resources) */
         return 1;
     const pc_texel_resources now = { tex_layer_phys, tex_layer_version, tex_slot_of, tex_slot_version };
     return pc_texel_cover_bound(bake_binds, bake_bind_count, tex_layer_of(page_word),
@@ -8281,8 +8451,7 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
                                                   : TEXT_TAG_CELL | TEXT_TAG_LINE;
     static hw_vertex v[MAX_VERTICES];
     int n = 0, blend = 0, clip[4] = { 0, 0, 0, 0 }, snap_pair = -1;
-    unsigned memo_key = ~0u;
-    int memo_res = 0;
+    unsigned memo[2] = { ~0u, 0 };
     float snap_delta[2] = { 0, 0 };
     run_refs_make(rect, view_w, drop);
     /* The held text is drawn after the grade pass, which fades the picture: the text the game drew before its fade quad takes the same
@@ -8302,6 +8471,7 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
             area[0] = fmaxf(area[0], 0), area[1] = fmaxf(area[1], 0);
             area[2] = fminf(area[2], (float)view_w), area[3] = fminf(area[3], (float)view_h);
             if (area[2] > area[0] && area[3] > area[1]) {
+                rect_reads_batch(v, n, 1);
 #ifdef ROOD_VULKAN
                 if (pc_vk_on())
                     pc_vk_hw_text_overlay(v, n, depth_view ? -1 : blend - BLEND_TEXT, rect, area, view_x, view_y, to_view);
@@ -8321,15 +8491,10 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
             for (int k = 0; k < 3; k++)
                 v[n + k].r = (uint8_t)(v[n + k].r * (1.0f - text_fade)), v[n + k].g = (uint8_t)(v[n + k].g * (1.0f - text_fade)),
                 v[n + k].b = (uint8_t)(v[n + k].b * (1.0f - text_fade));
-        {
-            /* Distance texels read only their CLUT: from the palette resource when it is current now, else the VRAM image (OpenGL: always). */
-            unsigned key = (o->v[0].clut & 0x7fffu) | (unsigned)(pc_tex_depth(o->v[0].tpage) & 3) << 16;
-            if (key != memo_key)
-                memo_key = key, memo_res = tex_palette_current(o->v[0].tpage, o->v[0].clut);
-            ++tex_stat_overlay_at(memo_res);
-            for (int k = 0; k < 3; k++)
-                v[n + k].window = memo_res ? v[n + k].window | WINDOW_RESOURCE : v[n + k].window & ~WINDOW_RESOURCE;
-        }
+        /* Distance texels read only their CLUT: from the palette resource, made current before the present drew (pc_hw_text_overlay_prepare;
+         * OpenGL: the VRAM image). */
+        held_text_resolve(v + n, memo);
+        ++tex_stat_overlay_at(memo[1]);
         if (PC_UI_DRAW_SETTING(snap, pc_ui_text_snap) && (o->v[0].window & (TEXT_TAG_GLYPH | TEXT_TAG_CELL | TEXT_TAG_LINE))) {
             /* ui_text_snap: a glyph (its quad: this triangle and the next that shares an edge with it) starts on a whole window
              * pixel, moved by under half of one, so a thin stem is the same wherever the letter falls. A string (the glyphs of a run) is snapped as one:
@@ -8376,11 +8541,25 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
 }
 static int ui_overlay_selected;
 
+/* Before the presenter opens the rendering the held text is drawn in (vk_present.c): the text's palettes made current, the uploads outside any
+ * rendering. */
+void pc_hw_text_overlay_prepare(void)
+{
+    if (!pc_hw_active)
+        return;
+    if (ui_overlay_selected)
+        swap_ui_overlay();
+    held_text_prepare(0);
+    if (ui_overlay_selected)
+        swap_ui_overlay();
+}
 void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view, int depth_view)
 {
     if (ui_overlay_selected)
         swap_ui_overlay();
+    ++tex_no_fill; /* (inside the presenter's rendering: no upload, no flush) */
     draw_text_overlay(view_x, view_y, view_w, view_h, to_view, depth_view);
+    --tex_no_fill;
     if (ui_overlay_selected)
         swap_ui_overlay();
 }
@@ -11044,6 +11223,7 @@ void pc_hw_present_done(void)
 }
 static void forget_recordings(void)
 {
+    ++recordings_forgotten;
     kept_cut = recording_serial, kept_cut_valid = 1; /* (the frame in progress is cut: kept_frames.h) */
     rewind_presented = photo_restored = 0;
     presenting_replay = 0;

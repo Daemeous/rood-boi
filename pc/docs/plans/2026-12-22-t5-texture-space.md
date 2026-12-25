@@ -444,3 +444,72 @@ default fight lane, and the fade, map, picture, reload and cutscene suites of A3
    (`pc_stale_outside`; RPC render_stats `stale_outside`, held at 0 by `frame_space_smoke` after the title and a rewind to it); the `% (1024, 512)` wrap (a frame past x 1024); the 1024 x 512 read buffers and `sync_image` (native reads
    anywhere in VRAM); OpenGL's whole-VRAM target. The lint's counts did not move (nothing culled is a counted call: the 129
    texture-space calls and 2891 words are the game's own uploads and pages, T5's object work), so the baseline stays where it is.
+
+## A5 (slice 4) plan: items and meshes carry handles (2026-12-25)
+
+Where it starts: the renderer already has the resources (the provider's decoded pages as physical layers, the palettes as slots, in the
+Vulkan `vram` image below its 1024 x 512 R16UI rectangle, `vk_hw.h`). A draw resolves (page, CLUT) to them when it is made (`tex_note`,
+`tex_list_visit`, `pc_tex_resource_for`) and flags itself `WINDOW_RESOURCE`. The shaders still look the page and the CLUT up in tables
+(`tex_pages.glsl`), and read the R16UI rectangle with `texel_at` whenever a draw is not flagged: the resources off
+(`ROOD_TEX_RESOURCES=0`) or not ready, no free layer or slot, a replayed or photo-redrawn draw whose resources moved on, a ray's pair
+past `gi_tex_pairs_max`. The emissive map is keyed by VRAM position (rows 0-511), and the text decoders read palettes from the rectangle
+when the CLUT's slot is not current. An "image" here is still a page's layer: images of their own size come with the loaders (slice 6).
+
+Each step is its own commit and leaves the picture identical. The common gate for every step: Linux and Windows builds with 0 warnings, ctest, `ps1_address_lint`
+(`texture_space_words` falls from step 4 on, no counter rises), golden frames, `build_compare --menus <the A3 routes> --present` and
+the fight lane at 0 differing frames, the emissive and material keys equal (`material_migration_check.py`), `tex_resources_smoke`,
+`tex_provider_test`. Steps that touch the rays add PTGI paired frames (GI on, measured against old's own noise, as in step 7 of A4),
+and steps that touch text add the text-box capture (`opacity_2d 0` in a fight).
+
+1. **Count.** A counter of every sample that reads the R16UI rectangle, by reader (draws, native lists, replays and photo, rays,
+   emissive, text) and by reason, held by a test. The census over the gate's routes says what each later step has to remove.
+   Done (2026-12-25): RPC `render_stats` `rect_reads` (`gpu_hw.c` `RECT_*`, through PC_RQ_STATS) and the exit line `[tex] rect reads`;
+   `tex_resources_smoke` holds draws, native lists, atlas motion and rays at 0. Census over the 11 A3 routes, the fight lane and a fight
+   with GI on: no textured draw, native list, atlas motion or ray reads the rectangle (no ray pair past `gi_tex_pairs_max`, none without a
+   resource: the cap costs nothing, so step 3 keeps every pair on its resource). What does: distance text's palette, 940 (a story room)
+   to 241,472 (`status`) triangles a route, 115,712 in the fight; and the emissive index sets, 1 or 2 entries in use in the fight's room
+   and two story rooms.
+2. **The draws always read resources.** No fallback: a full pool evicts the least recently used layer or slot after a flush, a
+   replayed or photo draw is resolved again instead of falling back, the `ROOD_TEX_RESOURCES` switch goes. The counter's draw, list,
+   replay and photo entries are 0 on every route.
+   Done (2026-12-25): a full pool draws what is batched and lets the recordings go (not under a replay); a restored photo mark resolves
+   its draws again (`tex_resolve`); held text makes its CLUT's palette current where it is drawn (`held_text_resolve`), so the text
+   count is 0 too; the switch is gone.
+   Changed after review (2026-12-25): a full pool never lets the recordings go. A fill stamps its layer or slot with the recording
+   being recorded, and the one taken when none is free is the least recently used that no kept recording stamped; its key is unbound
+   on the GPU too, so a replay or a restored mark never reads another CLUT through a stale table entry. A fill is refused (counted:
+   RPC `render_stats` `fills_refused`) only when every entry is kept. Held text is drawn inside flush's bake, before the batch: there
+   no flush runs (`tex_quiet`), and a palette fill for the text moves no table entry the batch reads. `tex_pool_smoke` fills a
+   56-slot pool in the save room and its menu: `recordings_forgotten` holds, no fill is refused, display pacing holds at 144 Hz, and the
+   images (play, menu, a restored mark) are those of a run with every slot.
+   Second review (2026-12-25): fills and evictions never happen while drawing. Each pass that reads resources outside the batch is
+   prepared first and stamps what it resolved (`tex_pass_begin`/`tex_pass_end`, `tex_*_pass`): a native list's walk, the held text
+   (`held_text_prepare`: inside the bake before any of it is drawn, and before the presenter opens the rendering the text is drawn in,
+   `pc_hw_text_overlay_prepare`), and the rays' refresh. A fill takes no entry stamped by the pass in flight (nor by the batch: the
+   stamp moves on only once a flush has drawn what was resolved); the text's draws fill nothing (`tex_no_fill`). What cannot be prepared
+   is counted (`rect_reads`: text, lists, rays_full, which now also counts a ray pair past the cap and a refresh that failed). Tests:
+   `tex_present_text_smoke` (Game Over at 144 Hz under validation), `tex_pool_smoke` (slots taken while a pass was prepared, the images
+   those of the full pool), `tex_resources_smoke` with GI on.
+3. **The rays and the decoders read resources.** `rt_common.glsl` and `probe_bvh.glsl` read only resources, and what a ray sees for a
+   pair past the cap is decided (open question below). The emissive map is keyed by (layer, u, v), not by VRAM position (`emissive.cpp`
+   writes the masks by layer). The text decoders (`text_dist.glsl`, `text_overlay.frag`) take the palette slot always. The counter is 0
+   everywhere.
+   Done (2026-12-25), differently in two places: the emissive map keeps its VRAM-position keys (a CPU-written map, not the rectangle) and
+   the index sets read the index from the page's resource (`texel_index`), or from the capture for a page over a frame buffer; a pair
+   past the cap reads its resource as made (counted as dropped, not kept current). The rays read only `texel_page` (`TPAGE_RESOURCE` and
+   their `texel_at` are gone); actor atlas motion reads its source windows' pages, which `render_list_pages` makes current. The text
+   decoders keep their VRAM path for OpenGL only (step 6). The counter (draws, text, lists, atlas, rays) is 0 on every route and held at
+   0 by `tex_resources_smoke`; GI paired frames within old's own noise (story_room-034: 56 frames differ against the control's 113, at
+   most 6 pixels, 1 level).
+4. **Handles at the item boundary.** The page and CLUT words resolve once where the item or the list is recorded, to (layer, palette
+   slot, uv box in the layer). Vertices carry the handles, a native list carries a resolved table built with the list, and the shaders'
+   page and CLUT tables go (the provider's page-keyed lookup). The words stay only as the builders' input.
+5. **The texture window as a wrap box.** The window word becomes a box in the image (origin and size) where the item is recorded; the
+   shaders wrap in the box. The 11 window sites are checked first for masks that a box expresses exactly (a run of low bits).
+6. **Delete.** The R16UI rectangle (texture space no longer goes to the GPU image), `texel_at`, `fetch`, `vram.glsl`, the
+   emissive/text_dist/text_overlay rectangle readers, the GL string copies and the audit that compared layers with the rectangle
+   (`ROOD_TEX_CHECK` checks the layers against the texture memory instead). Lint baseline lowered.
+
+Answered (2026-12-25): OpenGL keeps its textures, its strings ported to the resource layout (`texel_page`) in step 6, kept compiling
+and noted where untested; a ray pair past the cap reads its resource as any other (step 1's census: at most 24 pairs a room over 42
+rooms, against 144 layers and 1024 slots); step 1 built on #137's request.

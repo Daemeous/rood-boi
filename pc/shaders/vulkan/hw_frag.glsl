@@ -98,6 +98,7 @@ void main() {
             uvec4 cap = uvec4(round(texelFetch(capture, at * scale + scale / 2, 0) * 255.0));
             uint half_word = (cap.r >> 3) | ((cap.g >> 3) << 5) | ((cap.b >> 3) << 10) | (cap.a >= 128u ? 0x8000u : 0u);
             uint index = depth == 0u ? (half_word >> (4u * (u & 3u))) & 15u : (half_word >> (8u * (u & 1u))) & 255u;
+            emissive_index = index; // (an emissive index set reads it: emissive.glsl)
             t = texel_palette(index, depth, clut);
             texel = rgb(t);
         } else if ((win & 0x10000000u) != 0u && ((tpage >> 7) & 3u) == 2u) {

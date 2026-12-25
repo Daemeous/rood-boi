@@ -675,6 +675,8 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
     /* Animated materials: the table for this draw's blend t. */
     uv_effect_gpu table[RENDER_MAX_UV_EFFECTS + 1];
     int entries = uv_effect_table(list, target->t, target->interp_effects, table);
+    if (table[0].offset[0] && !(target->window & (1u << 27))) /* (actor atlas motion of a list not on the resources, gpu_hw.c WINDOW_RESOURCE: it reads the VRAM image) */
+        ++render_atlas_motion_lists;
     s->uv_effects = vk_arena((VkDeviceSize)entries * sizeof *table, s->ssbo_alignment);
     if (s->uv_effects.data)
         memcpy(s->uv_effects.data, table, (size_t)entries * sizeof *table);
@@ -1273,14 +1275,13 @@ int pc_vk_movers(uint32_t id, float t, vk_mover* out, int max)
         m->color = in->color[0] | (uint32_t)in->color[1] << 8 | (uint32_t)in->color[2] << 16;
         m->tpage = in->tpage;
         m->clut = in->clut;
-        m->resource = 1; /* (a polygon's page and palette as the skin shader forms them; the last pair decides again only when it changes) */
-        unsigned last_tpage = ~0u, last_clut = ~0u;
-        for (int p = 0; p < mesh->polygons && m->resource; p++) {
+        unsigned last_tpage = ~0u, last_clut = ~0u; /* (each polygon's page and palette as the skin shader forms them, made resources) */
+        for (int p = 0; p < mesh->polygons; p++) {
             unsigned tpage = effective_tpage(in, &cpu[p]), clut = effective_clut(in, &cpu[p]);
             if (tpage == last_tpage && clut == last_clut)
                 continue;
             last_tpage = tpage, last_clut = clut;
-            m->resource = pc_tex_resource_for(tpage, clut);
+            pc_tex_resource_for(tpage, clut);
         }
     }
     return n;

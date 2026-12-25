@@ -677,7 +677,7 @@ void pc_vk_hw_tex_page(int layer, const uint16_t* texels)
 }
 void pc_vk_hw_tex_bind_layer(int logical, int layer)
 {
-    if (!pc_vk_hw_tex_ready() || logical < 0 || logical >= 96 || layer < 0 || layer >= VK_TEX_LAYERS)
+    if (!pc_vk_hw_tex_ready() || logical < 0 || logical >= 96 || layer < -1 || layer >= VK_TEX_LAYERS)
         return;
     uint16_t entry = (uint16_t)(layer + 1);
     tex_upload(&vk_hw.vram, VK_TEX_LAYER_TABLE_X + logical, VK_TEX_TABLE_Y, 1, 1, &entry);
@@ -689,9 +689,9 @@ void pc_vk_hw_tex_palette(int slot, const uint16_t* colours)
 }
 void pc_vk_hw_tex_bind_palette(unsigned clut, int wide, int slot)
 {
-    if (!pc_vk_hw_tex_ready() || slot < 0 || slot >= VK_TEX_SLOTS)
+    if (!pc_vk_hw_tex_ready() || slot < -1 || slot >= VK_TEX_SLOTS)
         return;
-    uint16_t entry = (uint16_t)(slot + 1);
+    uint16_t entry = (uint16_t)(slot + 1); /* (-1: none) */
     tex_upload(&vk_hw.vram, (int)(clut & 63) + (wide ? 64 : 0), VK_TEX_TABLE_Y + (int)(clut >> 6 & 511), 1, 1, &entry);
 }
 int pc_vk_hw_tex_read_page(int layer, int u0, int v0, int u1, int v1, uint16_t* out)

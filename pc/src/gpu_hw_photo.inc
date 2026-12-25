@@ -1333,16 +1333,21 @@ void pc_hw_photo_rewind_restore_now(void)
         free(frames);
         return;
     }
-    /* The abandoned timeline can have reused a recorded physical texture
-     * slot. The restored texture provider owns the mark's contents now. */
+    /* The abandoned timeline can have reused a recorded physical texture slot: the mark's draws are resolved again, to the resources made
+     * from the restored texture memory (their ops draw with the current ones), as one prepared pass, and kept (tex_resolve). */
+    tex_pass_begin();
     for (int i = 0; i < 3; ++i) {
         recording* frame = &frames[i];
         for (int o = 0; o < frame->op_count; ++o)
             if (!frame->ops[o].fill)
-                frame->ops[o].bind_count = 0;
-        for (int v = 0; v < frame->vertex_count; ++v)
-            frame->vertices[v].window &= ~WINDOW_RESOURCE;
+                frame->ops[o].bind_count = -1;
+        for (int v = 0; v + 2 < frame->vertex_count; v += 3) {
+            hw_vertex* t = &frame->vertices[v];
+            if ((t->flags & FLAG_TEXTURED) && (t->window & WINDOW_RESOURCE) && !tex_resolve(t))
+                t[0].window &= ~WINDOW_RESOURCE, t[1].window &= ~WINDOW_RESOURCE, t[2].window &= ~WINDOW_RESOURCE;
+        }
     }
+    tex_pass_end();
     photo_free_recordings(recordings);
     memcpy(recordings, frames, sizeof recordings);
     free(frames);

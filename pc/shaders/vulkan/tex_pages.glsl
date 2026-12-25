@@ -8,11 +8,15 @@ uint texel_palette(uint t, uint depth, uint clut) {
     uint slot = texelFetch(vram, ivec2(int((clut & 63u) + depth * 64u), TEX_TABLE_Y + int((clut >> 6) & 511u)), 0).r;
     return texelFetch(vram, ivec2(int(t), TEX_PALETTES_Y + int(slot) - 1), 0).r;
 }
-// The texel (u, v) of the page's resource, through its palette (no texture window).
-uint texel_page(uint u, uint v, uint tpage, uint clut) {
+// The texel (u, v) of the page's resource as it is stored: a palette index (4- and 8-bit pages), else the colour (no texture window).
+uint texel_index(uint u, uint v, uint tpage) {
     uint depth = min((tpage >> 7) & 3u, 2u);
     uint layer = max(texelFetch(vram, ivec2(TEX_LAYER_TABLE_X + int(depth * 32u + (tpage & 31u)), TEX_TABLE_Y), 0).r, 1u) - 1u; // the logical page's physical layer
-    uint t = texelFetch(vram, ivec2(int(layer % 12u * 256u + u), TEX_PAGES_Y + int(layer / 12u * 256u + v)), 0).r;
+    return texelFetch(vram, ivec2(int(layer % 12u * 256u + u), TEX_PAGES_Y + int(layer / 12u * 256u + v)), 0).r;
+}
+// The texel (u, v) of the page's resource, through its palette (no texture window).
+uint texel_page(uint u, uint v, uint tpage, uint clut) {
+    uint depth = min((tpage >> 7) & 3u, 2u), t = texel_index(u, v, tpage);
     if (depth == 2u)
         return t;
     return texel_palette(t, depth, clut);

@@ -4,8 +4,9 @@
     python3 pc/tests/tex_resources_smoke.py [--card pc/save/card1.mcd]
 
 ROOD_TEX_CHECK=1 fills the page and palette resources for every textured draw and compares what the draw reaches with the sampled copy of VRAM (what the shaders
-read); ROOD_TEX_RESOURCES=1 makes the pure-upload draws of the packet path (hw_frag.glsl) read the resources. In the save room and with a menu open the game must print
-"[tex] check: N boxes compared ..., 0 texels differ, ... M draws read the resources" at exit, with boxes compared, fills and draws > 0.
+read; the draws read the resources whenever they are current). In the save room and with a menu open the game must print
+"[tex] check: N boxes compared ..., 0 texels differ, ... M draws read the resources" at exit, with boxes compared, fills and draws > 0; and
+RPC render_stats rect_reads: no draw, native list, atlas motion or ray reads the VRAM image's R16UI rectangle.
 Vulkan only (the resources are the Vulkan renderer's)."""
 import argparse
 import pathlib
@@ -38,11 +39,14 @@ def main():
             failures.append(message)
 
     game = launch_at("save_room", card=out / "card1.mcd", fast=True, log=out / "game.log",
-                     extra_env={"ROOD_TEX_CHECK": "1", "ROOD_TEX_RESOURCES": "1", "ROOD_GI": "0"})
+                     extra_env={"ROOD_TEX_CHECK": "1", "ROOD_GI": "1"})
     try:
         game.run(240)
         game.press("triangle", vsyncs=4, settle=60)
         game.run(120)
+        stats = game.call("render_stats")
+        ray_query = bool(game.call("graphics").get("lighting_caps", {}).get("ray_query"))
+        reads = stats.get("rect_reads", {})
     finally:
         game.close()
     log = (out / "game.log").read_text(errors="replace")
@@ -54,6 +58,14 @@ def main():
         check(bad == 0, f"0 texels differ ({bad})")
         check(draws > 50, f"{draws} draws read the resources")
         check(lists > 20, f"{lists} native lists read the resources")
+    # What reads the VRAM image's R16UI rectangle (RPC render_stats rect_reads; T5 slice 4, A5): nothing, every reader is on the resources.
+    pairs = stats.get("gi_tex_pairs", 0)
+    if ray_query:
+        check(pairs > 0, f"the rays (GI on) keep {pairs} page and palette pairs: their part of the count is measured")
+    else:
+        print("SKIP (rays only): no ray query on this GPU, so no scene is captured and rays_full measures nothing; the other checks run")
+    held = ("draws", "text", "lists", "atlas", "rays_full")
+    check(bool(reads) and all(reads.get(k, -1) == 0 for k in held), f"nothing of {', '.join(held)} reads the VRAM rectangle ({reads})")
     for line in [l for l in log.splitlines() if l.startswith("[tex] page")][:8]:
         print(line)
     print(f"{len(failures)} failure(s)" if failures else "tex_resources_smoke: all checks passed")

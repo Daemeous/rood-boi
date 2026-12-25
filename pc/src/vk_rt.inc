@@ -165,6 +165,10 @@ static VkPipeline vrt_compute(VkShaderModule module, VkPipelineLayout layout)
         vkDestroyShaderModule(vk.device, module, NULL);
     return pipeline;
 }
+/* rt_skin.comp's push block */
+typedef struct {
+    uint32_t polygons, bones, has_previous, override_color, color, override_texture, tpage, clut;
+} vrt_skin_push;
 static int vrt_init(void)
 {
     if (vrt.state)
@@ -207,7 +211,7 @@ static int vrt_init(void)
     vrt.atrous = vrt_compute(VK_SHADER(rt_atrous_comp), vrt.atrous_layout);
     VkDescriptorType skin[5] = { B, B, B, B, B };
     vrt.skin_set = vk_push_layout(skin, 5);
-    vrt.skin_layout = vrt_layout(vrt.skin_set, 36);
+    vrt.skin_layout = vrt_layout(vrt.skin_set, (uint32_t)sizeof(vrt_skin_push));
     vrt.skin = vrt_compute(VK_SHADER(rt_skin_comp), vrt.skin_layout);
     VkDescriptorType haze[12] = { U, A, B, T, U, S, T, S, S, B, B, T }; /* 10: the light list; 11: the medium's texture */
     VkDescriptorType integrate[3] = { U, S, S };
@@ -662,9 +666,6 @@ static int vrt_mover_buffers(int slot, int triangles)
     }
     return 1;
 }
-typedef struct {
-    uint32_t polygons, bones, has_previous, override_color, color, override_texture, tpage, clut, resource;
-} vrt_skin_push;
 static void vrt_movers(void)
 {
     vrt.mover_count = 0;
@@ -728,8 +729,7 @@ static void vrt_movers(void)
             (VkDeviceSize)m->polygons * 2 * 64);
         vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_COMPUTE, vrt.skin_layout);
         vrt_skin_push push = { (uint32_t)m->polygons, (uint32_t)(m->bones > 0 ? m->bones : 1), (uint32_t)has_previous,
-            (uint32_t)m->override_color, m->color, (uint32_t)m->override_texture, m->tpage, m->clut,
-            m->resource ? 0x8000u : 0u };
+            (uint32_t)m->override_color, m->color, (uint32_t)m->override_texture, m->tpage, m->clut };
         vkCmdPushConstants(cmd, vrt.skin_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof push, &push);
         vkCmdDispatch(cmd, (uint32_t)(m->polygons + 63) / 64, 1, 1);
         e->used = vrt.updates;

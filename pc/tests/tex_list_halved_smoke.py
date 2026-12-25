@@ -39,7 +39,7 @@ def main():
             failures.append(message)
 
     game = launch_at("save_room", card=out / "card1.mcd", fast=True, log=out / "game.log",
-                     extra_env={"ROOD_TEX_CHECK": "1", "ROOD_TEX_RESOURCES": "1", "ROOD_GI": "0"})
+                     extra_env={"ROOD_TEX_CHECK": "1", "ROOD_GI": "0"})
     try:
         game.run(240)
         game.pause(True)

@@ -2,7 +2,8 @@
 #define ROOD_EMISSIVE_GLSL
 // Emissive texels (pc/src/emissive.cpp, pc/docs/Emissive.md), shared by the
 // packet and native-list shaders of both renderers (the OpenGL ones splice
-// it in as PC_GLSL_EMISSIVE). Needs `fetch` (vram.glsl or the GL twin) and a
+// it in as PC_GLSL_EMISSIVE). Needs `fetch` (vram.glsl or the GL twin; a draw of the resources, WINDOW_RESOURCE, reads its CLUT
+// index from the page's resource when tex_pages.glsl is included) and a
 // usampler2D named `emissive_map`: R8UI, 4096 x 1028 (x 2564 with the colour planes).
 //  - rows 0-511: one cell per texel position of VRAM (x = page x * 4 + u
 //    shifted by the page's colour depth, y = page y + v): 0 none, else the
@@ -25,6 +26,9 @@
 //    slot's tint (bytes 0-2) as above. Never read on a smaller image.
 // Texels the shapes cover still pass the slot's filters here, per drawn
 // texel: CLUT animations and palette swaps keep exact masks.
+// The CLUT index of the texel being drawn when the caller read it from elsewhere than the page's resource (hw_frag.glsl: a page over a
+// frame buffer, from the capture); ~0: read it here.
+uint emissive_index = 0xffffffffu;
 uint em_param(uint s, uint i)
 {
     uint a = s * 64u + i;
@@ -48,8 +52,16 @@ vec3 emissive_texel(uint u, uint v, uint tpage, uint win, uint t, uint scope)
     if (bit != 0u && ((scope >> (bit - 1u)) & 1u) == 0u)
         return vec3(0.0);
     if ((flags & 1u) != 0u && depth < 2u) {
-        uint index = depth == 0u ? (fetch(tx + int(u >> 2), ty + int(v)) >> ((u & 3u) * 4u)) & 15u
-                                 : (fetch(tx + int(u >> 1), ty + int(v)) >> ((u & 1u) * 8u)) & 255u;
+        uint index = emissive_index;
+        if (index != 0xffffffffu)
+            ;
+#ifdef TEX_PAGES_GLSL
+        else if ((win & WINDOW_RESOURCE) != 0u) // (the page's resource holds the indices: tex_pages.glsl)
+            index = texel_index(u, v, tpage);
+#endif
+        else
+            index = depth == 0u ? (fetch(tx + int(u >> 2), ty + int(v)) >> ((u & 3u) * 4u)) & 15u
+                                : (fetch(tx + int(u >> 1), ty + int(v)) >> ((u & 1u) * 8u)) & 255u;
         if (((em_param(s, 16u + (index >> 3)) >> (index & 7u)) & 1u) == 0u)
             return vec3(0.0);
     }

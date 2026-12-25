@@ -133,12 +133,11 @@ static void grow(int n)
     centroids = realloc(centroids, (size_t)capacity * 3 * sizeof *centroids);
     order = realloc(order, (size_t)capacity * sizeof *order);
 }
-/* A triangle's page word: the page, and RT_TPAGE_RESOURCE when its page and palette are current resources (gpu_hw.c pc_tex_resource_for; the shaders' TPAGE_RESOURCE).
- * Bits above the page's own are not read, so every CPU reader of the word masks it. */
-#define RT_TPAGE_RESOURCE 0x8000u
+/* A triangle's page word, its page and palette made the resources the rays read (gpu_hw.c pc_tex_resource_for). */
 static unsigned rt_tpage(unsigned tpage, unsigned clut)
 {
-    return (tpage & 0x7fff) | (pc_tex_resource_for(tpage, clut) ? RT_TPAGE_RESOURCE : 0);
+    pc_tex_resource_for(tpage, clut);
+    return tpage;
 }
 static void add_triangle(const float p[3][3], const uint8_t rgb[3][3], const uint8_t uv[3][2], unsigned tpage,
     unsigned clut, unsigned code, unsigned flags)

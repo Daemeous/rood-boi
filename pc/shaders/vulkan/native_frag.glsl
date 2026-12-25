@@ -58,6 +58,11 @@ ivec2 uv_wrap(ivec2 t, uint e, float k) {
 // An actor scroll samples the atlas at the source window's position at
 // image time. The original texel still determines coverage and blend mode.
 uint atlas_texel(ivec2 p, int texels_per_word, uint clut) {
+    if ((u.window & WINDOW_RESOURCE) != 0u) { // the source window's page resource (render_list_pages made the pages current)
+        int px = clamp((p.x / texels_per_word) / 64, 0, 15), py = clamp(p.y / 256, 0, 1);
+        uint depth = texels_per_word == 4 ? 0u : texels_per_word == 2 ? 1u : 2u;
+        return texel_page(uint(p.x - px * 64 * texels_per_word) & 255u, uint(p.y - py * 256) & 255u, uint(px | py << 4) | depth << 7, clut);
+    }
     uint word = fetch(p.x / texels_per_word, p.y);
     if (texels_per_word == 1) return word;
     int bits = 16 / texels_per_word;

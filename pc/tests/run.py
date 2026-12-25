@@ -848,6 +848,12 @@ def suites(args, mode="egl"):
         *([Suite("tex_resources_smoke", [PY, str(TESTS / "tex_resources_smoke.py"), "--card", str(args.save)], 300,
                  note="T5-7b: the page and palette resources (ROOD_TEX_CHECK) equal the sampled copy of VRAM over every box a draw samples")]
           if args.save.exists() and args.renderer == "vulkan" else []),
+        *([Suite("tex_pool_smoke", [PY, str(TESTS / "tex_pool_smoke.py"), "--card", str(args.save)], 600,
+                 note="the texture resources' palette slots all bound (ROOD_TEX_SLOTS): no recording let go, no fill refused, the images of a run with every slot")]
+          if args.save.exists() and args.renderer == "vulkan" else []),
+        *([Suite("tex_present_text_smoke", [PY, str(TESTS / "tex_present_text_smoke.py"), "--card", str(args.save)], 600,
+                 note="held text presented at 144 Hz through Game Over's palette crossfade: its palettes made current before the presenter's rendering (validation layer on)")]
+          if args.save.exists() and args.arch == "64" and args.renderer == "vulkan" else []),
         *([Suite("image_table_smoke", [PY, str(TESTS / "image_table_smoke.py"), "--card", str(args.save)], 600,
                  note="T5 slice 2: every write into the texture space is named where the game made it (title, save room, field menu, a fight: 0 unnamed)")]
           if args.save.exists() else []),

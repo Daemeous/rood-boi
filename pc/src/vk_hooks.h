@@ -59,9 +59,9 @@ void pc_vk_hw_upload_rects(pc_tex_view view, const int (*rects)[4], int count);
 /* The texture resources (vk_hw.h tex_pages and the others): physical page layer `layer` from 256 x 256 halfwords; palette `slot` (256 halfwords); the table entries that name them; a layer or slot read back (synchronously). 0 when the resources are not made. */
 int pc_vk_hw_tex_ready(void);
 void pc_vk_hw_tex_page(int layer, const uint16_t* texels);
-void pc_vk_hw_tex_bind_layer(int logical, int layer); /* the logical page `logical` (depth x 32 + tpage & 31) reads physical layer `layer` from now on */
+void pc_vk_hw_tex_bind_layer(int logical, int layer); /* the logical page `logical` (depth x 32 + tpage & 31) reads physical layer `layer` from now on (-1: none) */
 void pc_vk_hw_tex_palette(int slot, const uint16_t* colours);
-void pc_vk_hw_tex_bind_palette(unsigned clut, int wide, int slot); /* the CLUT word `clut` (`wide`: its 256-entry half) reads palette `slot` from now on */
+void pc_vk_hw_tex_bind_palette(unsigned clut, int wide, int slot); /* the CLUT word `clut` (`wide`: its 256-entry half) reads palette `slot` from now on (-1: none) */
 int pc_vk_hw_tex_read_page(int layer, int u0, int v0, int u1, int v1, uint16_t* out);
 int pc_vk_hw_tex_read_palette(int slot, uint16_t* out);
 int pc_vk_hw_tex_read_vram(int x, int y, int w, int h, uint16_t* out); /* the sampled copy (what the draws read) */
@@ -152,8 +152,8 @@ uint32_t pc_vk_mesh_create(const void* vertices, size_t bytes);
 void pc_vk_mesh_destroy(uint32_t mesh);
 
 /* ---- ptgi.c, vk_rt.inc, render.c -> gpu_hw.c: the texture resources the ray readers use (T5-7b slice 4) ---- */
-/* Whether the pure-upload resources for (tpage, clut) are current (brought up to date, and kept so by pc_tex_resources_refresh): the triangle's page word may carry the flag. */
-int pc_tex_resource_for(unsigned tpage, unsigned clut);
+/* The resources for (tpage, clut) a ray's triangle reads, brought up to date (and kept so by pc_tex_resources_refresh, up to gi_tex_pairs_max pairs). */
+void pc_tex_resource_for(unsigned tpage, unsigned clut);
 void pc_tex_resources_refresh(void); /* before a dispatch that reads flagged triangles */
 void pc_tex_resources_room_begin(int serial); /* a new room's triangles (scene capture `serial`) are about to be flagged: the pairs the rooms before it held are let go */
 

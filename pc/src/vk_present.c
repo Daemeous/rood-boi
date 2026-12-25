@@ -67,6 +67,7 @@ extern void pc_overlay_frame(int, int);
 extern int pc_overlay_active(void) __attribute__((weak));
 extern void pc_vk_overlay_render(VkCommandBuffer cmd);
 extern void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view, int depth_view);
+extern void pc_hw_text_overlay_prepare(void);
 extern int pc_lights_view(float (*)[4], float (*)[4], float (*)[4], float (*)[4], int*, float (*)[4], float (*)[4],
     int);
 extern int pc_scene_camera_get(float (*)[3], float*, float*, float*, float*);
@@ -1708,6 +1709,8 @@ static int present_frame(const pc_present_display* display)
             /* Text held back for the window's resolution (gpu_hw.c ui_text_overlay), over the picture, before
              * the brightness curve (into the chain's last image, its view as the viewport). */
             vk_section("text"); /* (ROOD_PERF: the passes of the presenter after the downsample, each its own section) */
+            if (pc_ph()->gl_show_depth || !pc_ph()->fog_volume_debug)
+                pc_hw_text_overlay_prepare(); /* (its palettes' uploads, before the rendering opens) */
             if (brightness_stage)
                 begin_single(&brightness_input.image, 0, 0, view_w, view_h);
             else

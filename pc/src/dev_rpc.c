@@ -497,6 +497,8 @@
  *                                restore_frames: the frames finished since it
  *                                stale_outside: stale cells meeting no frame
  *                                in use (0: texture space is never stale)
+ *                                rect_reads: what reads the VRAM image's
+ *                                rectangle, by reader (gpu_hw.c RECT_*; A5)
  *                                list_bytes: what the draw lists' arrays hold (list_bytes_unneeded: in arrays their list's kind does not
  *                                use; list_bytes_pooled: in the kinds' pools; list_array_events: their allocations, reallocations and frees since start)
  *                                (render.c, by list kind); lists_begun: the next
@@ -5029,7 +5031,7 @@ static void handle_method(int peer, const char* request)
             "\"effect_markers\":%d,\"effect_polygons\":%d,\"skipped_effect_triangles\":%d,"
             "\"legacy_effect_triangles\":%d,\"vram_syncs\":%d,\"stale_rects\":%d,\"uv_effects\":%d,"
             "\"narrowed_triangles\":%d,\"frame_serial\":%u,\"afterimages_skipped\":%ld,"
-            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"restore_held\":%d,\"restore_partial\":%u,\"restore_frames\":%u,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u,\"stale_outside\":%d}",
+            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"fills_refused\":%llu,\"recordings_forgotten\":%llu,\"restore_held\":%d,\"restore_partial\":%u,\"restore_frames\":%u,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u,\"stale_outside\":%d,\"rect_reads\":{\"draws\":%llu,\"text\":%llu,\"lists\":%llu,\"atlas\":%llu,\"rays_full\":%llu}}",
             st.lists, st.instances, st.native_triangles,
             st.meshes, st.mesh_polygons, st.mesh_updates,
             st.object_lists, st.object_instances, st.object_triangles,
@@ -5042,9 +5044,9 @@ static void handle_method(int peer, const char* request)
             st.skipped_effect_triangles, st.legacy_effect_triangles, st.vram_syncs, st.stale_rects, st.uv_effects,
             st.narrowed_triangles, r.frame_serial, r.afterimages_skipped,
             &pc_weather_drops ? pc_weather_drops : 0, &pc_weather_drops_hidden ? pc_weather_drops_hidden : 0,
-            r.gi_tex_pairs, r.gi_tex_pairs_dropped, r.gi_mover_entries, r.page_fills, r.palette_fills,
+            r.gi_tex_pairs, r.gi_tex_pairs_dropped, r.gi_mover_entries, r.page_fills, r.palette_fills, r.fills_refused, r.recordings_forgotten,
             r.restore_held, r.restore_partial, r.restore_frames, st.list_bytes, st.list_bytes_unneeded, st.list_bytes_pooled, st.list_array_events, st.lists_begun,
-            r.stale_outside);
+            r.stale_outside, r.rect_reads[0], r.rect_reads[1], r.rect_reads[2], r.rect_reads[3], r.rect_reads[4]);
         reply(peer, id, result);
     } else if (!strcmp(method, "scene")) {
         if (!pc_scene_triangles) {
