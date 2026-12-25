@@ -28,6 +28,7 @@
 #include "blend_style.h"
 #include "gameplay_walls.h" /* pc_gameplay_walls_outside: a wall's dark outside */
 #include "see_player.h" /* seeing Ashley through walls: the cut and its region list */
+#include "room_flames.h" /* candle and torch flames drawn on their wicks */
 #include <math.h>
 #include "view_state.h"
 #include <stdint.h>
@@ -573,6 +574,8 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
     if (!list)
         return 0;
     list_camera = camera, list_rules = rules;
+    if (room)
+        pc_room_flames_frame(data, camera.rotation, camera.translation); /* (a new room: its flames' wicks) */
     if (room) {
         int effects = 0;
         pc_room_texture_motion(list);
@@ -633,6 +636,10 @@ static group_mesh* room_instance(const unsigned char* group, unsigned gp, render
      * times the group's position, truncated to whole view units, so deriving the world position from it moves each
      * group by up to a unit of view space, differently as the camera moves: seams between groups and groups that
      * shimmer against each other). The position the game started from is exact. */
+    /* A flame (camera-facing quad): on its wick, facing the render camera (room_flames.h). */
+    if ((flags & 0x400) && list_block->room)
+        pc_room_flame_transform(list_block->data, (unsigned)(group - (const unsigned char*)list_block->data - 4) / 0x40, mv,
+            instance.rotation, instance.translation);
     if (!pc_vertex_snap && !(flags & 0x400)) {
         const short* position = (const short*)(group + 4);
         const int words[3] = { position[0], position[2], position[4] };

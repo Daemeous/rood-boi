@@ -386,6 +386,14 @@
  *                                game/drawn offsets, motion, window); with
  *                                effect (1-based) sets its speed/freeze
  *                                override for the room
+ *   flames {action, index, wick} the current room's flames (room_flames.h): each camera-facing
+ *                                group's position, wick (found, a correction, or none), its
+ *                                picture's bright centre and where it was drawn (world and the
+ *                                render camera's view); action "set" {index, wick: [x, y, z]},
+ *                                "keep" {index} (the game's place), "clear" {index} (the
+ *                                search's again), "save" (the corrections file); "search"
+ *                                {at: [x, y, z]}: the wick search at that position ({wick}
+ *                                or {wick: null})
  *   room_groups {hide, show, show_all}  the current room's groups (flags,
  *                                polygons, black shell, hidden, cutaway,
  *                                drawn in the latest frame) and the facing
@@ -1591,7 +1599,7 @@ static const struct rpc_method {
     CUT("editor_inspect"), CUT("editor_library"), CUT("editor_overlay"), CUT("editor_place"), CUT("editor_schema"),
     CUT("editor_select"), CUT("editor_shell"), CUT("editor_snap"), CUT("editor_transform"), CUT("editor_ui"),
     CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("ending"), CUT("environment"),
-    CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
+    CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("flames"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
     CUT("gim_text"), CUT("glows"), CUT("gpu_draw"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
     CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("lighting"),
     CUT("lighting_autodetect"), CUT("lights"), CUT("loot"), CUT("lua"), CUT("material"), CUT("material_graph"),
@@ -4449,6 +4457,66 @@ static void handle_method(int peer, const char* request)
                 e[i].step[0], e[i].step[1], e[i].period[0], e[i].period[1], e[i].frame, e[i].speed, e[i].freeze);
         snprintf(result + used, sizeof result - used, "]}");
         reply(peer, id, result);
+    } else if (!strcmp(method, "flames")) {
+        extern int pc_room_flames_json(char*, int) __attribute__((weak));
+        extern int pc_room_flames_set(int, const float*, int) __attribute__((weak));
+        extern int pc_room_flames_save(char*, int) __attribute__((weak));
+        if (!pc_room_flames_json) {
+            fail(peer, id, -32000, "flames need the native room");
+            return;
+        }
+        char action[16] = "", message[256];
+        long long index = -1;
+        if (params) {
+            string_value(member(params, "action"), action, sizeof action);
+            number_value(member(params, "index"), &index);
+        }
+        if (!strcmp(action, "search")) {
+            extern int pc_room_flames_search(const float*, float*) __attribute__((weak));
+            float at[3], wick[3];
+            const char* list = params ? member(params, "at") : NULL;
+            if (!list || *list != '[' || sscanf(list, "[%f , %f , %f", &at[0], &at[1], &at[2]) != 3) {
+                fail(peer, id, -32602, "flames: action search {at: [x, y, z]}");
+                return;
+            }
+            int found = pc_room_flames_search(at, wick);
+            if (found < 0) {
+                fail(peer, id, -32000, "flames: no room");
+                return;
+            }
+            char result[160];
+            if (found)
+                snprintf(result, sizeof result, "{\"wick\":[%.3f,%.3f,%.3f]}", wick[0], wick[1], wick[2]);
+            else
+                snprintf(result, sizeof result, "{\"wick\":null}");
+            reply(peer, id, result);
+            return;
+        }
+        if (!strcmp(action, "save")) {
+            if (!pc_room_flames_save(message, sizeof message)) {
+                fail(peer, id, -32000, message);
+                return;
+            }
+        } else if (*action) {
+            float wick[3];
+            int keep = !strcmp(action, "keep") ? 1 : !strcmp(action, "clear") ? -1 : 0;
+            const char* list = params ? member(params, "wick") : NULL;
+            if (!keep && (strcmp(action, "set") || !list || *list != '['
+                    || sscanf(list, "[%f , %f , %f", &wick[0], &wick[1], &wick[2]) != 3)) {
+                fail(peer, id, -32602, "flames: action set {index, wick: [x, y, z]}, keep {index}, clear {index} or save");
+                return;
+            }
+            if (!pc_room_flames_set((int)index, keep ? NULL : wick, keep)) {
+                fail(peer, id, -32602, "flames: no flame group of that index in the current room");
+                return;
+            }
+        }
+        static char out[LINE_MAX_BYTES / 2];
+        if (pc_room_flames_json(out, sizeof out) < 0) {
+            fail(peer, id, -32000, "flames: reply too long");
+            return;
+        }
+        reply(peer, id, out);
     } else if (!strcmp(method, "room_groups")) {
         extern int pc_room_editor_groups(pc_room_group_info*, int) __attribute__((weak));
         extern void pc_room_editor_set_hidden(int, int) __attribute__((weak));

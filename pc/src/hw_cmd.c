@@ -15,6 +15,7 @@
 #include "emissive.h"
 #include "antialias.h"
 #include "dev_state.h"
+#include "tex_provider.h" /* PC_TEX_PALETTE_X, PC_TEX_PALETTE_Y */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -700,6 +701,14 @@ void pc_hwc_triangle_effect(const int* xy, const int* uv, const int* rgb, unsign
     }
 }
 
+/* The game's writes into the texture memory, as they are made (game thread): the readers on the game side that keep
+ * something read from it (room_flames.c: the flames' bright centres) look again at those that cover what they read. */
+extern void pc_room_flames_texture_written(int x0, int y0, int x1, int y1, int from_x, int from_y) __attribute__((weak));
+static void texture_written(int x0, int y0, int x1, int y1, int from_x, int from_y)
+{
+    if (pc_room_flames_texture_written)
+        pc_room_flames_texture_written(x0, y0, x1, y1, from_x, from_y);
+}
 void pc_hwc_mark(int x0, int y0, int x1, int y1)
 {
     int rect[4] = { x0, y0, x1, y1 };
@@ -792,6 +801,7 @@ void pc_hwc_resync_texmem(const uint16_t* image)
     area_sent.frame = -2; /* (and the restored drawing area, at the next draw) */
     pc_rq rq = { .kind = PC_RQ_RESYNC, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t) };
     pc_renderer_rq(&rq);
+    texture_written(0, 0, 1023, 511, -1, -1); /* (all of it: a state's) */
 }
 int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out)
 {
@@ -991,6 +1001,8 @@ static void vram_fill_event(int x, int y, int w, int h, int r, int g, int b, int
         return;
     vram_fill_record q = { .order = pc_hwc_next_2d_order(), .x = x, .y = y,
         .w = w, .h = h, .r = (uint8_t)r, .g = (uint8_t)g, .b = (uint8_t)b, .frame = (int8_t)frame };
+    if (colour >= 0)
+        texture_written(x, y, x + w - 1, y + h - 1, -1, -1);
     unsigned char* slot = vram_reserve(C_VRAM_FILL, sizeof q, (size_t)w * (size_t)h);
     vram_take(&q.p, x, y, w, h, NULL, colour);
     memcpy(slot, &q, sizeof q);
@@ -1004,6 +1016,7 @@ void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_u
     if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
         return;
     vram_upload_record q = { .order = pc_hwc_next_2d_order(), .x = x, .y = y, .w = w, .h = h, .role = role };
+    texture_written(x, y, x + w - 1, y + h - 1, -1, -1);
     unsigned char* slot = vram_reserve(C_VRAM_UPLOAD, sizeof q, (size_t)w * (size_t)h);
     vram_take(&q.p, x, y, w, h, pixels, -1);
     memcpy(slot, &q, sizeof q);
@@ -1015,6 +1028,7 @@ void pc_hwc_palette_set(int slot, int first, int count, const uint16_t* colours,
     if (!(pc_hw_active || pc_hw_store) || count <= 0)
         return;
     vram_upload_record q = { .order = pc_hwc_next_2d_order(), .x = first, .y = slot, .w = count, .h = 1, .role = role }; /* (an upload's record: x the first colour, y the slot) */
+    texture_written(PC_TEX_PALETTE_X + first, PC_TEX_PALETTE_Y + slot, PC_TEX_PALETTE_X + first + count - 1, PC_TEX_PALETTE_Y + slot, -1, -1);
     unsigned char* at = vram_reserve(C_PALETTE_SET, sizeof q, (size_t)count);
     vram_take(&q.p, first, slot, count, 1, colours, -1);
     memcpy(at, &q, sizeof q);
@@ -1026,6 +1040,7 @@ void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set
     if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
         return;
     vram_copy_record q = { pc_hwc_next_2d_order(), sx, sy, dx, dy, w, h, mask_set, mask_check };
+    texture_written(dx, dy, dx + w - 1, dy + h - 1, sx, sy);
     memcpy(record(C_VRAM_COPY, (int)sizeof q), &q, sizeof q);
     if (inline_now())
         pc_hwc_flush();

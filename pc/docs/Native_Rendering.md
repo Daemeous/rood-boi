@@ -232,6 +232,40 @@ item one bucket nearer than the room's, depth-tested over the room, its semi-tra
 translucent items like the room's. The block is rewritten between calls, so its meshes are keyed by a hash of
 all of its geometry and kept for 8 frames (replays).
 
+### Flames on their wicks (`room_flames.c`)
+
+A candle or torch flame is a camera-facing room group (flag 0x400): one textured quad in the view's plane about
+the group's position, the flame picture a small spot inside it. The data puts that position up to about 4 units
+beside the wick, and the quad off it, so at native resolutions the flame floated up to a candle's width beside
+its candle (under 2 pixels on the PS1). When a room loads, `room_flames.c` finds each flame's wick: the topmost
+vertex within 8 units across of the position and at most 48 below it, and the vertices of its object at that
+height (the candle's top ring or tip; the object must be small and reach the flame, as the fixture scan attaches
+a body to its emitter, or else a larger one, and either way thin there: nothing of it at that height 8 to 16 units
+out, and the polygons that reach that height beside the flame at most 16 units across at it, 24 together, so neither
+a bonfire's logs nor the corner of a table top, a floor or a ledge is a wick; the object's parts above that height,
+a lantern's roof or a sconce's backplate, are not its top). A wick is the top of a narrow column (its object stays
+within 8 units across for 16 below it: a candle, not the tip of a pyramid bracket) with its flame in the open (the
+object not above the flame on three or more of eight sides within 40 units: a flame inside a lantern or a cage, whose
+bottom tip lies under it, keeps the game's place). A wick is kept in the frame of the group it lies on, so a
+candle the game moves keeps its flame. A room is searched again only when its groups' geometry offsets change or a
+group is shown or hidden (an event script): the game turns groups while a room is up (a chest lid's swing writes its
+angles every frame), and those are followed as drawn. The bright centre of the flame's picture is found in the texture, read
+through the texture provider (the brightest texels in its UV box, weighted; the picture's middle while they hold
+no picture), and found again only when the game writes the texture memory under the picture or its palette (an
+upload, copy or fill, a save state or rewind put back), never after a time, so a rewind places the flames the same.
+The game copies a flame's next frame over its picture every frame, so each result is kept by the place it was copied
+from: each frame of a room's flames is read once.
+`room_instance` then draws the group facing
+the render camera with the bright centre over the wick: the position moved onto the wick's vertical line (its
+height kept), then moved across the view (its depth kept) until the bright centre is on the wick's line of sight. A flame with no candle under it
+(the bonfires of zone 9 room 6) keeps the game's place.
+
+Where the search is wrong, `pc/assets/fixtures/flame_anchors.txt` (`ROOD_FLAME_ANCHORS` names another file)
+corrects it per zone, room and group: `<zone> <room> <group> wick <x> <y> <z>` or `<zone> <room> <group> keep`.
+RPC `flames` lists the room's flames (position, wick and where it came from, bright centre, where it was drawn,
+both in the render camera's view) and edits the corrections (`set`, `keep`, `clear`, `save`).
+`candle_flame_smoke.py` checks the pictures.
+
 ### Animated materials
 
 A room's texture effects (MPD room section 0xC, set up by `vs_field_initializeRoomEffects`, run every game

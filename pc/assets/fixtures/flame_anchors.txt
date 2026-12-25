@@ -1,0 +1,1 @@
+# Flames whose wick the room search gets wrong (pc/src/room_flames.h): <zone> <room> <group> wick <x> <y> <z> | keep

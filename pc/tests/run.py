@@ -972,6 +972,13 @@ def suites(args, mode="egl"):
                  sources=[TESTS / "room_reload_flat_smoke.py", ROOT / "pc/src/room_native.c", ROOT / "pc/src/scene_capture.c",
                           ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/render.c"])]
           if args.save.exists() else []),
+        *([Suite("candle_flame_smoke", [PY, str(TESTS / "candle_flame_smoke.py"), "--card", str(args.save)], 600,
+                 note="candle flames on their wicks (room_flames.h): in zone 26 room 0 and zone 18 room 0, at several stick yaws and zooms "
+                      "and at 4:3 and 16:9, each flame in the picture is within about a unit of its wick across the view; the "
+                      "wicks are the geometry's candle tops; zone 9 room 6's bonfires (no candle) keep the game's place; RPC flames edits",
+                 sources=[TESTS / "candle_flame_smoke.py", ROOT / "pc/src/room_flames.c", ROOT / "pc/src/room_native.c",
+                          ROOT / "pc/assets/fixtures/flame_anchors.txt"])]
+          if args.save.exists() else []),
         *([Suite("room_pairs_tour_smoke", [PY, str(TESTS / "room_reload_flat_smoke.py"), "--card", str(args.save), "--tour"], 600,
                  note="the (page, palette) pairs the rays keep as resources (issue 28): a tour of 40 rooms with the ray-query lighting engaged, and back in the "
                       "save room the table holds what it did the first time; with gi_tex_pairs_max lowered it never holds more and counts what did not fit",
