@@ -5630,6 +5630,15 @@ static void empty_surfaces(const int* clip)
     }
     surface_valid = 1;
 }
+/* Whether translucent entries of `list` can draw: there are native surfaces to test against. An effects list (particles, drop
+ * shadows) reached before any room list of its ordering table, as the opening's rain over its card (fixed-layer particle nodes,
+ * effect_native.c) with no room at all, finds them empty, as an object list does (empty_surfaces): nothing hides it. */
+static int translucent_surfaces(uint32_t list, const int* clip)
+{
+    if (!surface_valid && render_list_objects(list) == 3)
+        empty_surfaces(clip);
+    return surface_valid;
+}
 /* Draw list `list` into `fbo` (the live or the replay target), then keep a
  * room list's depth as the native surfaces (occlusion, object lists). An
  * object list tests against those surfaces from earlier in the same
@@ -5866,7 +5875,7 @@ static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, con
 void pc_hw_native_translucent(uint32_t list, int first, int count, int ox, int oy, const int* clip, unsigned window,
     int mask)
 { PC_HW_METER(native_translucent);
-    if (!pc_hw_active || !surface_valid)
+    if (!pc_hw_active || !translucent_surfaces(list, clip))
         return;
     int drawn = 0;
     for (int i = 0; i < drawn_list_count && !drawn; i++)
@@ -7764,7 +7773,7 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
             camera.h = replay_h, camera.ofx = replay_ofx, camera.ofy = replay_ofy;
             camera.view_n = b->narrowing;
             if (op->fill == 3) {
-                if (surface_valid)
+                if (translucent_surfaces((uint32_t)op->first, clip))
                     draw_translucent(replay.fbo, (uint32_t)op->first, op->range_first, op->range_count, clip,
                         origin[0], origin[1], op->window, (int)op->mask, &camera, t);
             } else
