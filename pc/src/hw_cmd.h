@@ -129,6 +129,7 @@ void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int s
 void pc_hwc_mark(int x0, int y0, int x1, int y1);
 void pc_hwc_begin_ot(void);
 void pc_hwc_end_ot(void);
+void pc_hwc_frame_begun(void); /* a game frame begins (draw_items.c pc_frame_begin): the first after a restore is whole (pc_hwc_begin_ot) */
 void pc_hwc_vsync_boundary(void); /* the game's vsync boundary: no linear-light blend session spans it (gpu_hw.c pc_hw_vsync_boundary) */
 void pc_hwc_frame_background(pc_view_background background, const pc_hwc_draw_area* area);
 /* The VRAM hooks (T1 R1b): what the game's VRAM commands tell the renderer. The two read-backs are fences: they apply every

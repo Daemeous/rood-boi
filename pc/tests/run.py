@@ -1297,7 +1297,8 @@ def suites(args, mode="egl"):
           if args.save.exists() else []),
         *([Suite("picture_state_smoke", [PY, str(TESTS / "picture_state_smoke.py"), "--card", str(args.save)], 900,
                  note="a save state and a rewind mark hold no picture of the target: after a load the window keeps the image it presented last "
-                      "for three game frames (RESTORE_HOLD_FRAMES), then the Map and Status are the saved run's (the Map's afterimage within a level after "
+                      "while the frame in flight at the load and the two begun after it are presented (render_stats restore_partial), also while paused, "
+                      "then the Map and Status are the saved run's (the Map's afterimage within a level after "
                       "eight game frames)")]
           if args.save.exists() else []),
         *([Suite("render_list_memory_smoke", [PY, str(TESTS / "render_list_memory_smoke.py"), "--card", str(args.save)], 600,

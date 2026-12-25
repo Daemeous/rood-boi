@@ -35,7 +35,8 @@ in the plugin's sandbox:
     (RAM, scratch, I/O, VRAM, overlays, vsync) the held one.
 --engine-reload (the dev64 split build, pc/build/dev64/rood_host): the same
 holds, then RPC reload: everything given back, the moment's state kept, the
-plugin started again with nothing held."""
+plugin started again with nothing held; the reload's restore hold kept while the
+game is paused, then for the frame in flight and the two begun after it."""
 import argparse
 import json
 import os
@@ -54,6 +55,7 @@ import rood_rpc  # noqa: E402
 from rood_rpc import OUT, Deadline  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from card_fixtures import card_guard, default_save  # noqa: E402
+import present_steps as PS  # noqa: E402
 
 CAPABILITIES = ["game.pause", "camera", "post", "ui.hide", "capture", "input.capture"]
 DIGEST = ("heap", "vram", "overlays", "vsync")
@@ -489,6 +491,11 @@ def run(out, card, engine_reload):
             check(digest() == held3, "the moment's state kept across the reload")
             check(value("rood.game.paused()") is False and value("M.state") == "idle",
                   "the plugin started again with nothing held")
+            # The restore hold: kept through the paused redraws (no frame begun since the reload), then while the frame in flight
+            # at the reload is presented and the two begun after it (gpu_hw.c pc_hw_restore_held), a game frame every 2 vsyncs.
+            paused_held = g.call("render_stats").get("restore_held")
+            ok, held, what = PS.hold_check([PS.hold_step(g) for _ in range(12)], 1)
+            check(paused_held == 1 and ok, f"the reload's hold: kept while paused ({paused_held}), then {held} vsyncs: {what}")
 
         # ---- settings.cfg ----
         check(settings.read_text() == settings_before, "settings.cfg unchanged")

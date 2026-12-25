@@ -48,6 +48,8 @@ typedef struct {
     int gi_tex_pairs, gi_tex_pairs_dropped; /* gpu_hw.c: (page, palette) pairs kept as resources for the rays, refused at the cap */
     int gi_mover_entries;      /* vk_rt.inc: the movers' acceleration structures in use */
     int restore_held;          /* gpu_hw.c: the image of before a restore still kept */
+    unsigned restore_partial;  /* gpu_hw.c: the frames finished since the last restore that were begun before it */
+    unsigned restore_frames;   /* gpu_hw.c: the frames finished since the last restore */
     int stale_outside;         /* gpu_hw.c: stale cells meeting no frame in use */
     unsigned long long page_fills, palette_fills; /* gpu_hw.c: the GPU's copies of a page or a palette made again */
 } pc_renderer_stats;

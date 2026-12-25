@@ -43,6 +43,7 @@ extern void pc_hw_init(void);
 extern unsigned pc_hw_target(void);
 extern int pc_hw_present_replayed(void);
 extern int pc_hw_restore_held(void); /* gpu_hw.c: after a restore, until the display shows what the game drew since */
+extern int pc_hw_restore_holding(void); /* gpu_hw.c: the same, read only */
 extern float pc_hw_present_blend(void); /* gpu_hw.c */
 extern int pc_hw_present_fade_now(float* fade, float rect[4]); /* gpu_hw.c */
 static void apply_present_fade(pc_post_frame* f)
@@ -1405,10 +1406,11 @@ static int present_frame(const pc_present_display* display)
     int area[4];
     pc_view_area(window_w, window_h, header->gl_inset, area);
     float crop[2];
-    /* After a restore the game's next frame is not in the display yet (read once a present: what follows is all this present's). While it
-     * holds, the window image is the picture presented last: a resize meanwhile is present_kept's to fit. */
-    const int held = pc_hw_active && !offscreen && pc_hw_restore_held();
-    if (!(held && window_image.image && window_image_shown) && !ensure_window_image()) {
+    /* After a restore the window image is the picture presented last until the presenter draws from the game's frames begun after it
+     * (pc_hw_restore_held, asked once this present's frame is finished, as gl_present.c does): kept, it is not made again here, and a resize
+     * meanwhile is present_kept's to fit. */
+    const int kept = pc_hw_active && !offscreen && pc_hw_restore_holding() && window_image.image && window_image_shown;
+    if (!kept && !ensure_window_image()) {
         vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
         return 1;
     }
@@ -1424,6 +1426,11 @@ static int present_frame(const pc_present_display* display)
     pc_cost_mark("hw_set_display");
     unsigned target = pc_hw_active ? pc_hw_target() : 0; /* the in-between image's replay: the game's drawing again */
     pc_cost_mark("hw_target");
+    const int held = pc_hw_active && !offscreen && pc_hw_restore_held();
+    if (!held && kept && !ensure_window_image()) { /* (released by this present's frame: the window image as the window is now) */
+        vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
+        return 1;
+    }
     if (held) {
         /* The window keeps the image it presented last (black when it has presented none). Nothing of the target is shown, nor the
          * overlay drawn over it. */

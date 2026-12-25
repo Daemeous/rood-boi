@@ -8,8 +8,11 @@ its first use. Per scene (a fight, the original menu open) a game reloads in the
 - the game state (RPC snapshot hash) is the same and the picture is the same;
 - the image presented after each of the first HELD vsyncs after the reload (through the restore hold and past it) is a picture, not black:
   the image presented last before the reload (the hold keeps it) or the game's next frames (close to the last of them). Before the window's
-  picture was carried (engine_reload.c "window_picture") the new device's window image was black, and the hold presented it for its 3 game
-  frames (the first 6 vsyncs);
+  picture was carried (engine_reload.c "window_picture") the new device's window image was black, and the hold presented it;
+- the hold (RPC render_stats restore_held after each of those vsyncs) lasts exactly while the renderer has finished fewer than the frames
+  in flight at the reload and the two begun after it (render_stats restore_frames; present_steps.hold_check) (an image is drawn between the newest frame and the one before: gpu_hw.c pc_hw_restore_held): the frames in flight
+  (render_stats restore_partial, the frames finished after the reload that were begun before it) are IN_FLIGHT, the frame the game had
+  built and not drawn at the vsync it reloaded at. Every image after the hold is the game's that never reloaded;
 - a second reload sent while the first runs (the first's reply poll, pc_rpc_reloaded, reads it: the next library unloads in the same vsync,
   before it has presented): both go through at one vsync, and the images after them are pictures as above (the carried picture is handed
   on, not lost);
@@ -37,9 +40,11 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import checkpoints  # noqa: E402
 import rood_rpc  # noqa: E402
 import engine_reload_smoke as base  # noqa: E402
+import present_steps as PS  # noqa: E402
 
 FRAMES = 90
-HELD = 10  # vsyncs from the reload on, an image after each: the hold's 3 game frames (6 vsyncs) and the game's frames after
+HELD = 10  # vsyncs from the reload on, an image after each: the hold and the game's frames after
+IN_FLIGHT = 1  # game frames in flight at a reload (see the docstring)
 MATCH = 8  # a pixel differs above this (0..255, any channel)
 NEAR = 0.05  # the share of an image's pixels that may differ from the nearer of the picture before the reload and the last
 RELOADS = 10
@@ -118,8 +123,15 @@ def frac_differ(a, b):
 
 def first_images(game, work, name, before):
     """The image presented after each of the HELD vsyncs from the reload on; each must be a picture: close to `before` (the one presented
-    last before the reload, which the restore hold keeps) or to the last of them (the game's frames after the hold)."""
-    images = [picture(game, work / f"{name}-after-{i}.png") for i in range(HELD)]
+    last before the reload, which the restore hold keeps) or to the last of them (the game's frames after the hold). Returns the images and
+    how many of them the hold kept."""
+    images, steps = [], []
+    for i in range(HELD):
+        images.append(picture(game, work / f"{name}-after-{i}.png"))
+        st = game.call("render_stats")
+        steps.append((st.get("restore_held"), st.get("restore_frames"), st.get("restore_partial")))
+    ok, held, what = PS.hold_check(steps, IN_FLIGHT)
+    check(ok, f"{name}: the restore hold: {what}")
     last, floor = images[-1], before.mean() / 2
     report = []
     for i, image in enumerate(images):
@@ -130,6 +142,7 @@ def first_images(game, work, name, before):
             break
     check(ok, f"{name}: the images of the {HELD} vsyncs after the reload are the picture before it or the frames after "
           f"(mean >= {floor:.1f}, at most {NEAR:.0%} of pixels off the nearer; {', '.join(report)})")
+    return images, held
 
 
 def reload_twice(game):
@@ -174,17 +187,20 @@ def play(work, kind, card, mode, reload=False, edit=None):
         before = picture(game, work / f"{name}-before.png")
         if edit:
             base.swap(edit, library)
-        ran = 0
+        ran, first, held = 0, None, 0
         if reload or edit:
             reply = game.call("reload")
             check(reply.get("reloaded"), f"{name}: the reload went through ({reply.get('ms')} ms)")
             if not edit:
-                first_images(game, work, name, before)
+                first, held = first_images(game, work, name, before)
                 ran = HELD
+        else:  # (the same vsyncs' images, for the reloaded game's after its hold)
+            first = [picture(game, work / f"{name}-after-{i}.png") for i in range(HELD)]
+            ran = HELD
         game.run(FRAMES - ran)
         state, vsync = base.state(game)
         image = picture(game, work / f"{name}.png")
-        return state, vsync, image
+        return state, vsync, image, first, held
     finally:
         game.close()
 
@@ -218,6 +234,8 @@ def main():
         check(plain[1] == reloaded[1] and plain[0] == reloaded[0], f"{kind}: the state {FRAMES} vsyncs after a reload equals the game that never reloaded (vsync {plain[1]})")
         diff = int((np.abs(plain[2] - reloaded[2]).max(2) > 8).sum())
         check(diff == 0, f"{kind}: the picture after the reload equals the one without it ({diff} pixels differ)")
+        after = [int((np.abs(a - b).max(2) > MATCH).sum()) for a, b in zip(plain[3][reloaded[4]:], reloaded[3][reloaded[4]:])]
+        check(after and not any(after), f"{kind}: every image after the hold equals the game's that never reloaded ({after})")
     twice(work, card, mode)
     edited = play(work, "fight", card, mode, edit=edit)
     plain_image = results["fight"][0][2]

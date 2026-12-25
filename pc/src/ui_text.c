@@ -1936,6 +1936,7 @@ static int report_unexplained; /* glyphs no printer reported (drawn glyph by gly
 static unsigned column_frame = 100; /* (the zeroed records are stale) */
 static int column_active;         /* ... a record was made or kept since */
 int pc_ui_text_between;
+int pc_ui_text_untaught;
 static void report_drop(int composed)
 {
     int kept = 0;
@@ -2083,6 +2084,8 @@ static struct {
     int style, wide;
     unsigned frame;
 } column_record[COLUMN_RECORDS];
+/* A restore: the rows the columns were learned from are another time's (the game's frames after the state's), forgotten as if aged out. */
+void pc_ui_text_restored(void) { column_frame += COLUMN_AGE + 1, column_active = 0; }
 static void mark_columns(const int* order, int glyphs)
 {
     for (int j = 1, start = 0; j < glyphs; j++) {
@@ -2099,7 +2102,7 @@ static void mark_columns(const int* order, int glyphs)
             continue;
         float offset = (r->x - run[order[start]].x) / r->k;
         int free_slot = 0, found = 0, rows = 0, wide = gap >= COLUMN_PADDING;
-        const int learn = !(pc_ui_text_composed_run && pc_ui_text_between);
+        const int learn = !(pc_ui_text_composed_run && pc_ui_text_between) && !pc_ui_text_untaught;
         column_active |= learn;
         for (int i = 0; i < COLUMN_RECORDS; i++) {
             if (column_record[i].frame + COLUMN_AGE < column_frame) /* (stale) */

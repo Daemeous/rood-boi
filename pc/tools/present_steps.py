@@ -91,14 +91,35 @@ def memory_at_game_rate(g, replay, masks=None, ticks=2400):
 
 LEAD = 4  # vsyncs each lane runs from the mark before `act()`: a rewind leaves the renderer no game frame before (gpu_hw.c rewind_presented), so the
 # first frame after it is shown as drawn; two game frames on, the images between frames are drawn again. lead() runs LEAD and, while the restore
-# hold lasts (the presenters keep the image of before the rewind until the game has finished three frames), whole LEADs more
+# hold lasts (the presenters keep the image of before the rewind until they draw from two game frames begun after it), whole LEADs more
 HOLD_GUARD = 60  # vsyncs past LEAD a lane may wait for the restore hold before it fails
 SCENE_AT = 24  # vsyncs from the mark the scenes that start their burst at a vsync of their own act at (both_rates at=): room for lead()
 
 
+def hold_step(g):
+    """After a restore, one vsync run: (restore_held, restore_frames, restore_partial) from RPC render_stats (the renderer's, PC_RQ_STATS)."""
+    g.run(1)
+    st = g.call("render_stats")
+    return st.get("restore_held"), st.get("restore_frames"), st.get("restore_partial")
+
+
+def hold_check(steps, in_flight):
+    """Whether the restore hold (gpu_hw.c pc_hw_restore_held) was exact over `steps` (hold_step's, a vsync each, from the restore on): the
+    frames finished since the restore that were begun before it are `in_flight` (render_stats restore_partial), and the presenters kept the
+    image of before exactly while fewer than those and the 2 frames begun after the restore were finished (render_stats restore_frames: an
+    image is drawn between the newest frame and the one before), ending within the steps. Returns (ok, the vsyncs held, a description)."""
+    partial = steps[-1][2] if steps else None
+    whole = in_flight + 2
+    got = [int(bool(held)) for held, _, _ in steps]
+    want = [int(frames is not None and frames < whole) for _, frames, _ in steps]
+    ok = partial == in_flight and got == want and 0 in got
+    return ok, sum(got), (f"held {got}, frames finished {[f for _, f, _ in steps]}: held while under {whole} ({partial} in flight, "
+                          f"{in_flight} expected, and the 2 begun after the restore)")
+
+
 def lead(g):
     """After a rewind: LEAD vsyncs, and LEAD more at a time until the presenters show the game's frames again (a restore keeps the image
-    presented before it until the game has finished three frames: gpu_hw.c pc_hw_restore_held, RPC render_stats restore_held). Whole LEADs
+    presented before it until they draw from two game frames begun after it: gpu_hw.c pc_hw_restore_held, RPC render_stats restore_held). Whole LEADs
     keep `act()` where the scenes were found, LEAD vsyncs on from the mark at the same place in the game's frames (a list's scroll, two game
     frames a step, depends on it). Returns the vsyncs run."""
     led = 0

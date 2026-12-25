@@ -20,6 +20,7 @@ extern int pc_tex_resource_pairs(void) __attribute__((weak));
 extern int pc_tex_resource_dropped(void) __attribute__((weak));
 extern int pc_vk_gi_mover_entries(void) __attribute__((weak));
 extern int pc_hw_restore_holding(void) __attribute__((weak));
+extern void pc_hw_restore_counts(unsigned* partial, unsigned* frames) __attribute__((weak));
 extern void pc_hw_tex_fills(unsigned long long* pages, unsigned long long* palettes) __attribute__((weak));
 static void stats(pc_renderer_stats* s)
 {
@@ -32,6 +33,8 @@ static void stats(pc_renderer_stats* s)
     s->gi_tex_pairs_dropped = pc_tex_resource_dropped ? pc_tex_resource_dropped() : 0;
     s->gi_mover_entries = pc_vk_gi_mover_entries ? pc_vk_gi_mover_entries() : 0;
     s->restore_held = pc_hw_restore_holding ? pc_hw_restore_holding() : 0;
+    if (pc_hw_restore_counts)
+        pc_hw_restore_counts(&s->restore_partial, &s->restore_frames);
     s->stale_outside = pc_hw_cells_stale_outside ? pc_hw_cells_stale_outside() : 0;
     if (pc_hw_tex_fills)
         pc_hw_tex_fills(&s->page_fills, &s->palette_fills);

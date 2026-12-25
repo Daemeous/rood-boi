@@ -623,7 +623,11 @@ static int text_piece_count, text_emitting;
 static void text_run_flush(void);
 /* The drawn areas (hw_registry.h): where the target holds what the game's VRAM lacks; a draw that samples one takes own copies of it. */
 static pc_stale_set cstale;
-static unsigned restore_frames; /* frames finished since a restore (close_frame; pc_hw_restore_held) */
+/* Since a restore: the game's tables are of frames begun after it (pc_hw_restore_begun); the recording holds a table of a frame begun before
+ * it; the frames finished since the last such one, up to 2 (close_frame, pc_hw_restore_held); the frames finished that were begun before it
+ * (RPC render_stats restore_partial). */
+static int restore_begun, restore_stale;
+static unsigned restore_whole, restore_partial, restore_frames;
 void pc_hw_end_ot(void) { PC_HW_METER(end_ot); cstale.in_ot = 0; }
 static void sync_blend_format(void);
 /* The game's vsync boundary (hw_cmd.c pc_hwc_vsync_boundary): the draws so far are drawn and a linear-light blend session ends here
@@ -663,10 +667,12 @@ static void sync_blend_format(void)
 #endif
 }
 
+static void restore_table(void); /* (a table of a frame begun before a restore: pc_hw_resync, below) */
 /* The renderer's part of a table's start; the registrations, the bubbles' frame and the suppress flag are the producer's
  * (hw_registry.c pc_hwr_begin_ot, called by pc_hwc_begin_ot). */
 void pc_hw_begin_ot(void)
 { PC_HW_METER(begin_ot);
+    restore_table();
     photo_restored = 0;
     cstale.in_ot = 1;
     if (text_piece_count && !text_emitting)
@@ -5140,30 +5146,49 @@ void pc_hw_resync(const uint16_t* vram)
     }
     resync_texture_memory(vram);
     restore_hold = 1;
-    restore_frames = 0;
+    restore_begun = restore_stale = 0;
+    restore_whole = restore_partial = restore_frames = 0;
+    pc_ui_text_untaught = 1; /* (until a frame begun after the restore, or the hold's end: the tick images in between are of the frame of before) */
+    pc_ui_text_restored();
 }
-/* Whether the presenter keeps the image it presented last: after a restore, until the game has finished RESTORE_HOLD_FRAMES frames since, or
- * the presenters show the movie (its picture is theirs, not the target's), or a photo session holds the game (it draws its own picture, and
- * the game finishes no frame while held). Measured (picture_state_smoke, snapshot_equivalence): the
- * first frames after a restore are not whole (the Map's first draws its labels and not its rooms, Status' first its rows and not
- * Ashley's figure); from the third every screen the tests resume is. A count of frames, not of the cells drawn (the game draws a few
- * pixels into the shown buffer every frame) or of display flips (a load sets the display before any frame is drawn). */
-enum { RESTORE_HOLD_FRAMES = 3 };
+/* RPC render_stats restore_partial, restore_frames (renderer_rq.c PC_RQ_STATS): the frames finished since the last restore that were begun
+ * before it, and all the frames finished since it. */
+void pc_hw_restore_counts(unsigned* partial, unsigned* frames) { *partial = restore_partial, *frames = restore_frames; }
+/* The first game frame begun after the restore starts its table (hw_cmd.c pc_hwc_begin_ot): it and the tables after it are whole. */
+void pc_hw_restore_begun(void)
+{
+    restore_begun = restore_hold;
+    pc_ui_text_untaught = 0;
+}
+/* A table drawn after a restore, of a frame begun before it (pc_hw_begin_ot): its recording is not whole. */
+static void restore_table(void)
+{
+    if (restore_hold && !restore_begun)
+        restore_stale = 1, pc_ui_text_untaught = 1;
+}
+/* Whether the presenter keeps the image it presented last (asked after the present's frame is finished: gl_present.c, vk_present.c): after a
+ * restore, until the image is drawn from game frames begun after it, or the presenters show the movie (its picture is theirs, not the
+ * target's), or a photo session holds the game (it draws its own picture, and the game finishes no frame while held). An image is drawn
+ * between the newest frame and the one before it (the display's rate: the UI's slides and fades, the dialogue's reveal), so that is two
+ * frames in a row begun after the restore. A restore lands at a vsync the game waits at: a game that draws a table a frame (the field, the
+ * menus) has built the frame it draws next, which comes back with the state's draw book but without the classic UI's records of it
+ * (draw_items.c pc_frame_restored: Status' text drawn as loose glyphs, in another order), and the typography learns nothing from it
+ * (ui_text.c pc_ui_text_untaught); one that draws as it builds (the title, the logos) has drawn its frame into the recording the restore
+ * dropped (forget_recordings), and draws its next whole. A paused game finishes no frame: the picture of before is kept until it runs
+ * (a redraw has no recording to draw). */
 extern int pc_display_movie;
 extern int pc_photo_holding(void) __attribute__((weak));
 int pc_hw_restore_held(void)
 {
-    if (restore_hold && (!pc_hw_active || pc_display_movie || restore_frames >= RESTORE_HOLD_FRAMES
-                         || (pc_photo_holding && pc_photo_holding())))
-        restore_hold = 0;
+    if (restore_hold && (!pc_hw_active || pc_display_movie || restore_whole == 2 || (pc_photo_holding && pc_photo_holding())))
+        restore_hold = 0, pc_ui_text_untaught = 0;
     return restore_hold;
 }
 /* RPC render_stats restore_held: whether the presenters are still keeping the image of before a restore, read only (a test's lane
  * waits on it before its burst: present_steps.both_rates). The presenter's own call above is what clears the flag. */
 int pc_hw_restore_holding(void)
 {
-    return restore_hold && !(!pc_hw_active || pc_display_movie || restore_frames >= RESTORE_HOLD_FRAMES
-                             || (pc_photo_holding && pc_photo_holding()));
+    return restore_hold && !(!pc_hw_active || pc_display_movie || restore_whole == 2 || (pc_photo_holding && pc_photo_holding()));
 }
 /* Every drawing the renderer has been given is done (the records are applied before this runs): the batch drawn, the GPU idle.
  * The snapshot, rewind and photo fences. */
@@ -8484,6 +8509,11 @@ static void close_frame(unsigned vsync)
         finish_recording(now);
         now->prompts_family = pc_ui_draw_published.prompts.family;
         ++frame_serial;
+        if (restore_hold && restore_stale)
+            ++restore_partial, restore_whole = 0;
+        else if (restore_hold && restore_whole < 2)
+            ++restore_whole;
+        restore_stale = 0;
         ++restore_frames;
         previous = newest;
         newest = recording_index;

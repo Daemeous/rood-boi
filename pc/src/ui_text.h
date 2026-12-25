@@ -245,6 +245,8 @@ void pc_ui_text_warm(double budget_ms);
 /* A new presented frame (ui_upscale.c): the next layout starts the lines report afresh. */
 void pc_ui_text_frame(void);
 extern int pc_ui_text_between; /* gpu_hw.c: the image presented now is not its game frame's first (mark_columns reads its memory, does not teach it) */
+extern int pc_ui_text_untaught; /* gpu_hw.c: the frame drawn now was begun before a restore (not whole): mark_columns reads its memory, does not teach it */
+void pc_ui_text_restored(void);  /* gpu_hw.c pc_hw_resync: the columns learned are another time's */
 
 /* Settings lines (project_settings.cpp, re-read when the file changes; RPC
  * ui_text; the panel): 1 when `key` was one of ours: ui_text, ui_text_layout,

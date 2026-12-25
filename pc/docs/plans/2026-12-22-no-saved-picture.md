@@ -56,12 +56,20 @@ the load and had not drawn in since was logged.
   (`pc_vk_hw_read_picture`) and the drawn-cell mask's reader (`pc_vram_drawn_bit`). The texture memory chunk stays: it is the game's
   textures and uploaded pictures, not a picture of the target.
 - A load (`pc_hw_resync`) makes the target the texture memory the state holds. What a primitive drew is the game's next frames' to draw.
-- Until the game has finished three frames since the load, the window keeps the image it presented last (`pc_hw_restore_held`,
-  `vk_present.c`, `gl_present.c`); a new process that has presented nothing shows black. Three is measured: the first frames after a
-  load are not whole (the Map's first draws its labels and not its rooms; Status' first its rows and not Ashley's figure), from the
-  third every screen the tests resume is. Neither the cells drawn (the game copies two pixels into the shown buffer every frame) nor the
-  display flips (a load sets the display before any frame is drawn) tell when the display is whole. The movie ends the hold at once:
-  the presenters show it from a host texture, not the target.
+- Until the presenters draw from game frames begun after the load, the window keeps the image it presented last (`pc_hw_restore_held`,
+  `vk_present.c`, `gl_present.c`); a new process that has presented nothing shows black. A load lands inside a game frame: the game
+  waits for the vsync after building a frame and before drawing it, so the frame it was building comes back with the state's draw book
+  but without the classic UI's records of it (`draw_items.c pc_frame_restored`; Status drew its text as loose glyphs, in another order).
+  The producer tells the renderer when the first frame begun after the load starts its table (`hw_cmd.c pc_hwc_begin_ot`); a table
+  drawn before that is the frame in flight. A screen that draws as it builds (the title, the logos) drew its frame in flight into the
+  recording the load dropped, and its next frame is whole. An image is drawn between the newest frame and the one before, so the hold
+  ends once two whole frames in a row are finished; the frames in flight are counted (RPC `render_stats restore_partial`: one for every
+  field and menu load the tests make). The typography learns no columns from the frames in
+  flight and forgets those it learned before the load (`ui_text.c pc_ui_text_untaught`, `pc_ui_text_restored`). Neither the cells drawn
+  (the game copies two pixels into the shown buffer every frame) nor the display flips (a load sets the display before any frame is
+  drawn) tell when the display is whole. A paused game begins no frame: the hold stays through its redraws (there is no recording to
+  draw) and ends with its frames once it runs. The movie ends the hold at once: the presenters show it from a host texture, not the
+  target.
 - A cutscene repro starts at a mark at least the seek's draw window (16 frames) before its frame, so the log draws the frame again
   (`cutscene.cpp repro`, as seeks already did).
 - The Map's afterimage starts from the texture memory's frame buffer. It draws the previous frame at half under the new one, so its

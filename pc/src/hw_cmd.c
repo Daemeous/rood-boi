@@ -81,6 +81,7 @@ extern void pc_hw_sample_texture(unsigned, unsigned, unsigned, int, int, int, in
 extern void pc_stream_apply(int op, unsigned tag, const int* v, int n); /* boot_runtime.c: the digest's side of a record */
 extern void pc_stream_apply_words(const uint32_t* p, unsigned n);
 extern void pc_hw_begin_ot(void);
+extern void pc_hw_restore_begun(void);
 extern void pc_hw_end_ot(void);
 extern void pc_hw_vsync_boundary(void);
 extern void pc_hw_frames(const pc_frames_state* state);
@@ -92,7 +93,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_PHOTO_EFFECT = C_FRAME_UI + 1, C_PHOTO_EFFECT_END };
-enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY, C_PALETTE_SET, C_FRAMES, C_DRAW_AREA, C_UI_SHAPES };
+enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS, C_VSYNC_BOUNDARY, C_PALETTE_SET, C_FRAMES, C_DRAW_AREA, C_UI_SHAPES, C_RESTORE_BEGUN };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -528,6 +529,17 @@ void pc_hwc_set_attr(const pc_hw_attr* attr, const pc_hwc_draw_area* area, int s
     if (inline_now())
         pc_hwc_flush();
 }
+/* A restore lands at a vsync the game waits at, after building the frame it draws next: that frame's table, drawn after the restore, was begun
+ * before it (its draw book came back with the state, the classic UI's records of it did not: draw_items.c pc_frame_restored). A frame begins
+ * at pc_frame_begin (the field's) or after a drawn table (a loop that draws a table a frame without it); the first table begun after the
+ * restore tells the renderer, which keeps the picture of before it until it draws from frames begun after it (gpu_hw.c pc_hw_restore_held).
+ * 0: no restore pending; 1: restored, no frame begun since; 2: one begun, its table not yet drawn. */
+static int restore_begun;
+void pc_hwc_frame_begun(void)
+{
+    if (restore_begun == 1)
+        restore_begun = 2;
+}
 /* An ordering table starts and ends (DrawOTag, a frame's items): the producer's side (the registrations, the suppress flag, the
  * bubbles' frame) now, and the renderer's as a record. */
 void pc_hwc_begin_ot(void)
@@ -535,11 +547,16 @@ void pc_hwc_begin_ot(void)
     render_frame_drawn(); /* (a game frame: the serial moves at this field's present) */
     pc_hwr_begin_ot();
     pc_hwc_sync_ui_draw_settings();
+    if (restore_begun == 2) {
+        restore_begun = 0;
+        record(C_RESTORE_BEGUN, 0);
+    }
     record(C_BEGIN_OT, 0);
 }
 void pc_hwc_end_ot(void)
 {
     record(C_END_OT, 0);
+    pc_hwc_frame_begun(); /* (what the game draws next is its next frame's) */
 }
 /* The game's vsync boundary (boot_sdk.c pc_vblank_wait), before a save state or a mark is taken there: gpu_hw.c pc_hw_vsync_boundary. */
 void pc_hwc_vsync_boundary(void)
@@ -797,6 +814,7 @@ void pc_hwc_resync_texmem(const uint16_t* image)
 {
     if (pc_frame_restored)
         pc_frame_restored(); /* (a save state put back: the classic UI's records of the frame before are another time's) */
+    restore_begun = 1;
     pc_frames_sync(); /* (the restored frames in use, before the renderer makes the target from the texture memory) */
     area_sent.frame = -2; /* (and the restored drawing area, at the next draw) */
     pc_rq rq = { .kind = PC_RQ_RESYNC, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t) };
@@ -1368,6 +1386,10 @@ static void apply_batch(batch* b)
             at += 1 + (int)sizeof v;
             break;
         }
+        case C_RESTORE_BEGUN:
+            pc_hw_restore_begun();
+            at += 1;
+            break;
         case C_BEGIN_OT:
             pc_hw_begin_ot();
             at += 1;

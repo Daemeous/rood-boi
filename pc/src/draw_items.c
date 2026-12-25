@@ -1029,6 +1029,7 @@ void pc_frame_begin(void)
     clear_frame_ui();
     ++frame_serial;
     text_swept = 0, text_mode = 0, text_left_count = 0;
+    pc_hwc_frame_begun();
     memset(markers, 0, (size_t)marker_count * sizeof markers[0]); /* (markers past the count are zero) */
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);

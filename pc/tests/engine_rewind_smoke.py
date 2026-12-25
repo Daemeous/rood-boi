@@ -4,6 +4,14 @@
 Uses the ordinary snapshot_diff, on GL/Vulkan and null. No address masks,
 allocator writes, or reloads. ROOD_ENGINE_SMOKE_NO_BUILD=1 uses dev64 as-is;
 ROOD_REWIND_BINARY can select a private pre-fix artifact for the negative control.
+
+With a renderer (GL/Vulkan), each leg steps STEPS vsyncs one at a time after
+the rewind: the restore hold (RPC render_stats restore_held; gpu_hw.c
+pc_hw_restore_held) lasts exactly while the renderer has finished fewer than the
+frames in flight at the rewind and the two begun after it (render_stats
+restore_frames; present_steps.hold_check). The frames in flight (render_stats
+restore_partial) are IN_FLIGHT: the game frame built and not yet drawn at the
+mark's vsync.
 """
 import argparse
 import os
@@ -18,6 +26,10 @@ import rood_rpc
 import snapshot_diff
 from checkpoints import launch_at, _base_env
 from engine_reload_smoke import build
+import present_steps as PS  # noqa: E402
+
+IN_FLIGHT = 1  # game frames in flight at a rewind (see the docstring)
+STEPS = 12  # vsyncs stepped one at a time after each rewind: the hold and past it
 
 
 def main():
@@ -61,7 +73,13 @@ def main():
             for leg in ("a", "b"):
                 game.rewind()
                 before = game.status()
-                game.run(600)
+                ran = 0
+                if os.environ.get("ROOD_RENDERER") != "null":
+                    ok, held, what = PS.hold_check([PS.hold_step(game) for _ in range(STEPS)], IN_FLIGHT)
+                    ran = STEPS
+                    assert ok, f"leg {leg}: the restore hold: {what}"
+                    print(f"PASS: leg {leg}: the restore hold kept {held} vsyncs' images: {what}")
+                game.run(600 - ran)
                 after = game.status()
                 assert after["vsync"] == before["vsync"] + 600
                 if os.environ.get("ROOD_RENDERER") != "null":
