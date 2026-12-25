@@ -480,8 +480,10 @@ extern SDL_Window* pc_window_create(SDL_PropertiesID props); /* boot_window.c: k
 extern void pc_window_place(SDL_PropertiesID props, int width, int height); /* boot_window.c */
 /* An engine reload (engine_reload.c): the device and everything on it, the
  * surface and the instance go; the window stays for the next library. */
+static void release_carried_picture(void);
 void pc_vk_shutdown(void)
 {
+    release_carried_picture(); /* (a quit before the first present; an unload has handed it on: pc_vk_window_picture) */
     if (!vk.instance)
         return;
     pc_vk_hw_release_reads();
@@ -629,7 +631,7 @@ static int ensure_view(view_target* v, int w, int h)
 static int window_image_shown; /* the window image holds a presented picture (one kept after a restore: pc_hw_restore_held) */
 static int ensure_window_image(void)
 {
-    if (window_image.image && window_image.width == window_w && window_image.height == window_h)
+    if (window_image.image && window_image.width == window_w && window_image.height == window_h && window_image.format == WINDOW_FORMAT)
         return 1;
     vk_image_destroy_later(&window_image);
     window_image_shown = 0;
@@ -1196,9 +1198,11 @@ static int present_frame(const pc_present_display* display);
 static void present_kept(void)
 {
     vk_end_rendering();
-    if (window_image.image && (window_image.width != window_w || window_image.height != window_h)) {
-        /* The window was resized meanwhile (sync_swapchain): the kept picture is drawn into an image of the new size, fitted whole with
-         * its proportions and black around it, so the swaps go on at the new extent. */
+    if (window_image.image
+        && (window_image.width != window_w || window_image.height != window_h || window_image.format != WINDOW_FORMAT)) {
+        /* The window was resized meanwhile (sync_swapchain), or the picture is one carried across an engine reload at another size or
+         * format: the kept picture is drawn into an image of the window's size, fitted whole with its proportions and black around it, so
+         * the swaps go on at the new extent. */
         vk_image old = window_image;
         int shown = window_image_shown;
         memset(&window_image, 0, sizeof window_image);
@@ -1237,10 +1241,97 @@ static void present_kept(void)
  * covered view). The window image, its size and the view are swapped for the call; every size-keyed pass follows them. */
 static int offscreen;
 static vk_image capture_image;
+/* An engine reload (engine_reload.c): the device goes, and the new one's window image has presented nothing (black), while the reload's
+ * restore hold keeps "the image presented last" (pc_hw_restore_held). The window image's picture crosses in the carry store as its pixels,
+ * at the window image's own size and format; the next library's first present makes it the window image again, and present_kept fits it
+ * to the window when the size or format differs. A head, then the texels (WINDOW_FORMAT's 4 bytes each). */
+typedef struct {
+    int width, height;
+    VkFormat format;
+} window_picture_head;
+enum { WINDOW_TEXEL_BYTES = 4 };
+static unsigned char* carried_picture; /* pc_vk_window_picture's, from the library before: uploaded by the first present */
+static size_t carried_picture_size;
+/* The window image's picture (malloc'd, its size in `size`); NULL when it holds none. The renderer thread has stopped. A picture carried
+ * from the library before and not presented yet (a second reload before the first present: pc_rpc_reloaded's poll) is the one handed on. */
+void* pc_vk_window_picture(size_t* size)
+{
+    *size = 0;
+    if (carried_picture) {
+        void* pending = carried_picture;
+        *size = carried_picture_size;
+        carried_picture = NULL, carried_picture_size = 0;
+        return pending;
+    }
+    if (!vk.device || vk.lost || !window_image.image || !window_image_shown)
+        return NULL;
+    window_picture_head head = { window_image.width, window_image.height, window_image.format };
+    size_t bytes = (size_t)head.width * head.height * WINDOW_TEXEL_BYTES;
+    unsigned char* blob = malloc(sizeof head + bytes);
+    if (!blob
+        || !vk_read_image(&window_image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, head.width, head.height, blob + sizeof head,
+            WINDOW_TEXEL_BYTES)) {
+        free(blob);
+        return NULL;
+    }
+    memcpy(blob, &head, sizeof head);
+    *size = sizeof head + bytes;
+    return blob;
+}
+/* engine_reload.c, before the window starts: the picture is the presenter's to upload (and free). */
+void pc_vk_window_picture_keep(void* picture, size_t size)
+{
+    free(carried_picture);
+    carried_picture = picture;
+    carried_picture_size = size;
+}
+static void release_carried_picture(void)
+{
+    pc_vk_window_picture_keep(NULL, 0);
+}
+static void upload_carried_picture(void)
+{
+    unsigned char* blob = carried_picture;
+    size_t size = carried_picture_size;
+    carried_picture = NULL, carried_picture_size = 0;
+    window_picture_head head;
+    if (!blob || size < sizeof head) {
+        free(blob);
+        return;
+    }
+    memcpy(&head, blob, sizeof head);
+    size_t bytes = (size_t)head.width * head.height * WINDOW_TEXEL_BYTES;
+    vk_buffer staging = { 0 };
+    vk_image image = { 0 };
+    if (head.width <= 0 || head.height <= 0 || size != sizeof head + bytes
+        || !vk_buffer_create(&staging, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, 1)) {
+        free(blob);
+        return;
+    }
+    memcpy(staging.mapped, blob + sizeof head, bytes);
+    free(blob); /* (the carry is released at once: the staging buffer holds it until the copy has run) */
+    if (!vk_image_create(&image, head.width, head.height, head.format,
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
+                | VK_IMAGE_USAGE_SAMPLED_BIT)) {
+        vk_buffer_destroy_later(&staging);
+        return;
+    }
+    vk_end_rendering();
+    VkBufferImageCopy region = { .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+        .imageExtent = { (uint32_t)head.width, (uint32_t)head.height, 1 } };
+    vkCmdCopyBufferToImage(vk_cmd(), staging.buffer, image.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+    vk_barrier();
+    vk_buffer_destroy_later(&staging);
+    vk_image_destroy_later(&window_image);
+    window_image = image;
+    window_image_shown = 1;
+}
 void pc_vk_present(const pc_present_display* display)
 {
     /* (lighting quality's sync ran in the header's fill, on the game thread) */
     sync_swapchain(); /* a resize or window mode switch: the frame boundary */
+    if (carried_picture)
+        upload_carried_picture();
     pc_cost_mark("sync_swapchain");
     const pc_present_header* header = pc_ph();
     if (header->capture_w <= 0 || header->capture_h <= 0) {
@@ -1314,7 +1405,10 @@ static int present_frame(const pc_present_display* display)
     int area[4];
     pc_view_area(window_w, window_h, header->gl_inset, area);
     float crop[2];
-    if (!ensure_window_image()) {
+    /* After a restore the game's next frame is not in the display yet (read once a present: what follows is all this present's). While it
+     * holds, the window image is the picture presented last: a resize meanwhile is present_kept's to fit. */
+    const int held = pc_hw_active && !offscreen && pc_hw_restore_held();
+    if (!(held && window_image.image && window_image_shown) && !ensure_window_image()) {
         vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
         return 1;
     }
@@ -1330,9 +1424,9 @@ static int present_frame(const pc_present_display* display)
     pc_cost_mark("hw_set_display");
     unsigned target = pc_hw_active ? pc_hw_target() : 0; /* the in-between image's replay: the game's drawing again */
     pc_cost_mark("hw_target");
-    if (pc_hw_active && !offscreen && pc_hw_restore_held()) {
-        /* After a restore the game's next frame is not in the display yet: the window keeps the image it presented last (black when it
-         * has presented none). Nothing of the target is shown, nor the overlay drawn over it. */
+    if (held) {
+        /* The window keeps the image it presented last (black when it has presented none). Nothing of the target is shown, nor the
+         * overlay drawn over it. */
         pc_hw_present_done();
         present_kept();
         return 0;

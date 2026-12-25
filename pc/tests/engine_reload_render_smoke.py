@@ -6,6 +6,13 @@
 The reload drains the renderer thread and ends it before the library is unloaded (the thread runs in it); the library loaded next starts its own at
 its first use. Per scene (a fight, the original menu open) a game reloads in the middle and another never does, and 90 vsyncs later:
 - the game state (RPC snapshot hash) is the same and the picture is the same;
+- the image presented after each of the first HELD vsyncs after the reload (through the restore hold and past it) is a picture, not black:
+  the image presented last before the reload (the hold keeps it) or the game's next frames (close to the last of them). Before the window's
+  picture was carried (engine_reload.c "window_picture") the new device's window image was black, and the hold presented it for its 3 game
+  frames (the first 6 vsyncs);
+- a second reload sent while the first runs (the first's reply poll, pc_rpc_reloaded, reads it: the next library unloads in the same vsync,
+  before it has presented): both go through at one vsync, and the images after them are pictures as above (the carried picture is handed
+  on, not lost);
 - positive control: an edited library forces affine texturing when the renderer consumes the draw settings.
   The picture changes after the reload.
 Then 10 reloads in a row: every one goes through, no crash, the resident memory after each reload does not grow by more than LEAK_LIMIT MB
@@ -19,6 +26,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 
 import numpy as np
 from PIL import Image
@@ -31,6 +39,9 @@ import rood_rpc  # noqa: E402
 import engine_reload_smoke as base  # noqa: E402
 
 FRAMES = 90
+HELD = 10  # vsyncs from the reload on, an image after each: the hold's 3 game frames (6 vsyncs) and the game's frames after
+MATCH = 8  # a pixel differs above this (0..255, any channel)
+NEAR = 0.05  # the share of an image's pixels that may differ from the nearer of the picture before the reload and the last
 RELOADS = 10
 # MB a reload. Measured (fight scene, 10 reloads, this slope): with engine_host.c's trim of what the old generation freed, 0.8 to 3.6 (10
 # runs); without it 35 to 66 (8 runs). Unfixed, a generation's freed blocks (about 90 MB: glibc's mmap threshold has risen past them, so they
@@ -101,17 +112,76 @@ def picture(game, path):
     return np.asarray(Image.open(path).convert("RGB")).astype(np.int16)
 
 
+def frac_differ(a, b):
+    return float((np.abs(a - b).max(2) > MATCH).mean())
+
+
+def first_images(game, work, name, before):
+    """The image presented after each of the HELD vsyncs from the reload on; each must be a picture: close to `before` (the one presented
+    last before the reload, which the restore hold keeps) or to the last of them (the game's frames after the hold)."""
+    images = [picture(game, work / f"{name}-after-{i}.png") for i in range(HELD)]
+    last, floor = images[-1], before.mean() / 2
+    report = []
+    for i, image in enumerate(images):
+        near = min(frac_differ(image, before), frac_differ(image, last))
+        report.append(f"{i}: mean {image.mean():.1f} off {near:.3f}")
+        ok = image.shape == before.shape and image.mean() >= floor and near <= NEAR
+        if not ok:
+            break
+    check(ok, f"{name}: the images of the {HELD} vsyncs after the reload are the picture before it or the frames after "
+          f"(mean >= {floor:.1f}, at most {NEAR:.0%} of pixels off the nearer; {', '.join(report)})")
+
+
+def reload_twice(game):
+    """A reload, and a second sent while the first runs: the first's reply poll (pc_rpc_reloaded) reads it, and the next library unloads
+    again in the same vsync. Their replies, in order."""
+    ids = []
+    for k in range(2):
+        game.next_id += 1
+        ids.append(game.next_id)
+        game.file.write((json.dumps({"jsonrpc": "2.0", "id": game.next_id, "method": "reload"}) + "\n").encode())
+        game.file.flush()
+        if not k:
+            time.sleep(0.1)  # (the first is taken at the next vsync's poll; the swap takes 300 ms and more)
+    replies = {}
+    for _ in ids:
+        reply = json.loads(game.file.readline())
+        replies[reply.get("id")] = reply.get("result") or reply.get("error", {})
+    return [replies.get(i, {}) for i in ids]
+
+
+def twice(work, card, mode):
+    name = "fight-twice"
+    game, library = launch(work, name, card, mode)
+    try:
+        scene(game, "fight")
+        before = picture(game, work / f"{name}-before.png")
+        replies = reload_twice(game)
+        ok = all(r.get("reloaded") for r in replies)
+        check(ok and replies[1].get("generation") == replies[0].get("generation", 0) + 1
+              and replies[0].get("vsync") == replies[1].get("vsync"),
+              f"{name}: two reloads at one vsync ({[(r.get('generation'), r.get('vsync')) for r in replies]})")
+        first_images(game, work, name, before)
+    finally:
+        game.close()
+
+
 def play(work, kind, card, mode, reload=False, edit=None):
     name = f"{kind}-{'edit' if edit else 'reload' if reload else 'plain'}"
     game, library = launch(work, name, card, mode)
     try:
         scene(game, kind)
+        before = picture(game, work / f"{name}-before.png")
         if edit:
             base.swap(edit, library)
+        ran = 0
         if reload or edit:
             reply = game.call("reload")
             check(reply.get("reloaded"), f"{name}: the reload went through ({reply.get('ms')} ms)")
-        game.run(FRAMES)
+            if not edit:
+                first_images(game, work, name, before)
+                ran = HELD
+        game.run(FRAMES - ran)
         state, vsync = base.state(game)
         image = picture(game, work / f"{name}.png")
         return state, vsync, image
@@ -148,6 +218,7 @@ def main():
         check(plain[1] == reloaded[1] and plain[0] == reloaded[0], f"{kind}: the state {FRAMES} vsyncs after a reload equals the game that never reloaded (vsync {plain[1]})")
         diff = int((np.abs(plain[2] - reloaded[2]).max(2) > 8).sum())
         check(diff == 0, f"{kind}: the picture after the reload equals the one without it ({diff} pixels differ)")
+    twice(work, card, mode)
     edited = play(work, "fight", card, mode, edit=edit)
     plain_image = results["fight"][0][2]
     diff = int((np.abs(plain_image - edited[2]).max(2) > 8).sum())

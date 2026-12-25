@@ -155,7 +155,10 @@ def main():
             return image(path).astype(int)
 
         def burst(tag, count, frames):
-            """`count` presented images while the game runs `frames` game frames from the cast's start."""
+            """`count` presented images while the game runs `frames` game frames from the moment the ring is up (as the held moment's: the
+            patches made and drawn), so every image of the burst can hold them. (From a fixed 8 vsyncs after the cast's start the burst
+            ended before the ring rose when its images were in-between ones: with interpolation the display's images of a game frame are
+            several, and 40 of them reached about 8 game frames, against 20 without.) Its game vsync."""
             base = out / f"burst-{tag}"
             for old in out.glob(f"burst-{tag}.*.ppm"):
                 old.unlink()
@@ -168,7 +171,12 @@ def main():
                 g.run(2)
                 if g.call("action")["started"] > before:
                     break
-            g.run(8)
+            for _ in range(FRAMES):
+                g.run(2)
+                prims = g.call("prims")
+                if prims["native"] > 0 and prims["cells"] >= 24:
+                    break
+            vsync = g.status()["vsync"]
             g.call("present_dump", path=str(base), count=count)
             g.run(frames)
             paths = [pathlib.Path(f"{base}.{i:04d}.ppm") for i in range(count)]
@@ -177,7 +185,7 @@ def main():
                     break
                 g.run(1)
             time.sleep(0.2)
-            return [image(p).astype(int) for p in paths if p.exists()]
+            return vsync, [image(p).astype(int) for p in paths if p.exists()]
 
         def inbetween(action_id):
             """The patches' pixels (a cast with effect_brightness 1 against the same cast at 0, image by image) change at every presented image when
@@ -185,10 +193,11 @@ def main():
             result = {}
             for interp in (0, 1):
                 g.call("graphics", interpolate=bool(interp), present_rate=0, present_pacing=1)
-                with_effect = burst(f"on{interp}", 40, 24)
+                on_vsync, with_effect = burst(f"on{interp}", 40, 24)
                 g.call("settings", apply="effect_brightness 0")
-                without = burst(f"off{interp}", 40, 24)
+                off_vsync, without = burst(f"off{interp}", 40, 24)
                 g.call("settings", apply="effect_brightness 1")
+                check(on_vsync == off_vsync, f"interpolation {interp}: both bursts start at the game vsync the ring is up ({on_vsync}, {off_vsync})")
                 n = min(len(with_effect), len(without))
                 masks = [np.abs(with_effect[i] - without[i]).max(axis=2) > 8 for i in range(n)]
                 area = int(sum(m.sum() for m in masks) / max(n, 1))

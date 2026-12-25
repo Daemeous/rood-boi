@@ -5,7 +5,8 @@
  * carry store (pc_engine_carry_put/take) holds what crosses.
  *
  * What crosses: every setting as currently set (saved or not), the RPC's
- * socket, clients and pause, the interactive fog's fields, the window and
+ * socket, clients and pause, the interactive fog's fields, the window, the
+ * picture it shows (Vulkan: kept through the restore hold that follows) and
  * what the overlay showed. The GPU (device, context, every resource), Dear
  * ImGui, the gamepads and the Lua plugins are shut down here and started
  * again by the next library, as at a resumed save state: it rebuilds what
@@ -53,6 +54,8 @@ extern void pc_lua_init(void);
 extern void pc_hwc_resync(void);
 extern void pc_hwc_flush(void);
 extern void pc_rt_stop(void);
+extern void* pc_vk_window_picture(size_t* size);              /* vk_present.c: the window image's picture */
+extern void pc_vk_window_picture_keep(void* picture, size_t size); /* vk_present.c: the first present uploads it */
 
 struct window_carry {
     SDL_Window* window;
@@ -119,6 +122,13 @@ int rood_engine_unload(char* why, int size)
     pc_hwc_flush();
     pc_rt_stop();
     pc_rpc_unload();
+    /* The picture the window shows crosses too: the reload's restore hold keeps it (pc_hw_restore_held) until the game has drawn again. */
+    if (pc_vk_on()) {
+        void* picture = pc_vk_window_picture(&n);
+        if (picture)
+            pc_engine_carry_put("window_picture", picture, n);
+        free(picture);
+    }
     struct window_carry w = { 0 };
     pc_overlay_shutdown(&w.overlay_visible, &w.editor); /* while the renderer it draws with is up */
     vk_nrd_shutdown();
@@ -144,7 +154,12 @@ void rood_engine_resume(void)
     }
     if (w && w->window)
         pc_window_adopt(w->window);
+    void* picture = pc_engine_carry_take("window_picture", &n);
+    if (picture)
+        pc_vk_window_picture_keep(picture, n); /* (before the renderer thread starts; Vulkan's presenter uploads and frees it) */
     pc_window_init(w ? w->enabled : 0, w ? w->fast : 0);
+    if (picture && !pc_vk_on())
+        pc_vk_window_picture_keep(NULL, 0); /* (OpenGL presents no kept picture: released) */
     char* text = pc_engine_carry_take("settings", &n);
     if (text)
         pc_settings_apply(text);
