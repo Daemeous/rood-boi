@@ -167,40 +167,125 @@ function S.compare(L, result, held, labels)
   return out
 end
 
--- Rows in the order of sort `key`, a new list: "steps" (fewest steps, then the least taken from the storage, then the row's key), "name"
--- (a to z, case folded) or a stat number (`value_of(row)` highest first). Equal ones keep the steps order; a key the rows have no
--- value for (nil from `value_of`) or one that is not known is the steps order.
-function S.sort_rows(rows, key, value_of, name_of)
-  local out = {}
-  for i, r in ipairs(rows) do out[i] = r end
-  -- (each row's numbers read once: a big inventory sorts hundreds of rows, in a plugin handler's few milliseconds)
-  local order = {}
-  for _, r in ipairs(out) do order[r] = (#r.best.steps << 20) | (r.best.storage or 0) end
-  local want = {}
-  if key == "name" and name_of then
-    for _, r in ipairs(out) do want[r] = tostring(name_of(r) or ""):lower() end
-  elseif type(key) == "number" and value_of then
-    local any = false
-    for _, r in ipairs(out) do
-      want[r] = value_of(r)
-      any = any or want[r] ~= nil
-    end
-    if not any then want = {} end
+-- The rows' order for sort `key`, kept from one list of the rows to the next: "steps" (fewest steps, then the least taken from
+-- the storage, then the row's key), "name" (a to z, case folded: `name_of(row)`) or a stat number (`value_of(row)` highest
+-- first, a row with none after them); equal ones in the steps order; a key no row has a value for, or one not known, is the
+-- steps order. A strict total order (the row's key last): one sorted list. A search's snapshots are each a list of new
+-- tables, most rows of the same key with the same numbers as before: order_merge places the rows whose numbers changed (or
+-- that are new) into the order kept, order_sort sorts them all, a piece at a time (pump() between pieces). `stamp_of(row)`,
+-- optional: a value that, with the row's key, says the row's sort value is the one read before (nil: read anew).
+function S.order_new(key, value_of, name_of, stamp_of)
+  return { key = key, value_of = value_of, name_of = name_of, stamp_of = stamp_of, list = {}, w = {}, o = {}, memo = {} }
+end
+
+local function order_want(od, row)
+  local key = od.key
+  if key ~= "name" and type(key) ~= "number" then return nil end
+  local stamp = od.stamp_of and od.stamp_of(row)
+  local m = stamp ~= nil and od.memo[row.key]
+  if m and m.stamp == stamp then return m.w end
+  local w
+  if key == "name" then
+    if od.name_of then w = tostring(od.name_of(row) or ""):lower() end
+  elseif od.value_of then
+    w = od.value_of(row)
   end
-  local by_name = key == "name"
-  table.sort(out, function(a, b)
-    local va, vb = want[a], want[b]
+  if stamp ~= nil then od.memo[row.key] = { stamp = stamp, w = w } end
+  return w
+end
+
+local function order_steps(row) return (#row.best.steps << 20) | (row.best.storage or 0) end
+
+-- The order's comparison, on the numbers read into `w` (the key's value) and `o` (the steps order), by the row's key.
+local function order_less(w, o, by_name)
+  return function(a, b)
+    local va, vb = w[a.key], w[b.key]
     if va ~= vb then
       if va == nil then return false end
       if vb == nil then return true end
       if by_name then return va < vb end
       return va > vb
     end
-    local oa, ob = order[a], order[b]
+    local oa, ob = o[a.key], o[b.key]
     if oa ~= ob then return oa < ob end
     return a.key < b.key
-  end)
-  return out
+  end
+end
+
+-- `rows` in od's order, where at most `few` of them are new or changed since the last: true and od.list the new order (the rows
+-- kept in their order, the others merged in), false (od as it was) when more changed: order_sort's work. pump(), optional,
+-- every 16 rows read and every 64 placed; od is changed only at the end: a merge left unfinished leaves it as it was.
+function S.order_merge(od, rows, few, pump)
+  local w, o, changed, is_changed = {}, {}, {}, {}
+  for i, r in ipairs(rows) do
+    local rw, ro = order_want(od, r), order_steps(r)
+    w[r.key], o[r.key] = rw, ro
+    if od.o[r.key] ~= ro or od.w[r.key] ~= rw then
+      if #changed >= few then return false end
+      changed[#changed + 1], is_changed[r.key] = r, true
+    end
+    if pump and i % 16 == 0 then pump() end
+  end
+  local by = {}
+  for _, r in ipairs(rows) do by[r.key] = r end
+  local kept = {}
+  for i, r in ipairs(od.list) do
+    local n = by[r.key]
+    if n ~= nil and not is_changed[r.key] then kept[#kept + 1] = n end -- (a row gone is dropped: w and o are the rows' now)
+    if pump and i % 64 == 0 then pump() end
+  end
+  local less = order_less(w, o, od.key == "name")
+  table.sort(changed, less)
+  local out, i, j = {}, 1, 1
+  while i <= #kept or j <= #changed do
+    local a, b = kept[i], changed[j]
+    if b and (not a or less(b, a)) then
+      out[#out + 1], j = b, j + 1
+    else
+      out[#out + 1], i = a, i + 1
+    end
+    if pump and #out % 64 == 0 then pump() end
+  end
+  od.w, od.o, od.list = w, o, out
+  return true
+end
+
+-- `rows` all sorted anew into od.list by `sort(list, less, pump)` (plan.sort: a merge sort that calls pump() as it goes), the
+-- values read pump() every 16 rows. od is changed only at the end: a sort left unfinished leaves it as it was.
+function S.order_sort(od, rows, sort, pump)
+  local w, o, list = {}, {}, {}
+  for i, r in ipairs(rows) do
+    list[i] = r
+    w[r.key], o[r.key] = order_want(od, r), order_steps(r)
+    if i % 16 == 0 then pump() end
+  end
+  sort(list, order_less(w, o, od.key == "name"), pump)
+  od.w, od.o, od.list = w, o, list
+  return list
+end
+
+-- Whether `shown` is `rows` in the order of `key`: the same rows (by key), each before the next by the comparison on values read
+-- anew (a strict total order has one sorted list). true, or false and the first place that is not; pump(), optional, called
+-- as it goes (every 16 rows read, every 64 compared).
+function S.order_check(rows, shown, key, value_of, name_of, pump)
+  local od = S.order_new(key, value_of, name_of)
+  local w, o, there = {}, {}, {}
+  for i, r in ipairs(rows) do
+    there[r.key] = true
+    if pump and i % 64 == 0 then pump() end
+  end
+  if #shown ~= #rows then return false, 0 end
+  for i, r in ipairs(shown) do
+    if not there[r.key] then return false, i end
+    w[r.key], o[r.key] = order_want(od, r), order_steps(r)
+    if pump and i % 16 == 0 then pump() end
+  end
+  local less = order_less(w, o, key == "name")
+  for i = 2, #shown do
+    if not less(shown[i - 1], shown[i]) then return false, i end
+    if pump and i % 64 == 0 then pump() end
+  end
+  return true
 end
 
 -- A sort criterion's name as the screens write it: the game's capitals in title case, the words in L.sort_keep as they are,

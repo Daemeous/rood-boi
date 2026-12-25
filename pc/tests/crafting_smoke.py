@@ -1348,7 +1348,7 @@ NAMES_LUA = """
 local plan, screens, look = require("plan"), require("screens"), require("look")
 local rows = {}
 for _, r in ipairs(plan.reachable(plan.live_env())) do if r.kind == "blade" then rows[#rows + 1] = r end end -- (Make opens on its Blades section)
-local sorted = screens.sort_rows(rows, "steps")
+local sorted = screens.order_sort(screens.order_new("steps"), rows, plan.sort, function() end)
 local out = {}
 for i = 1, math.min(#sorted, 5) do out[#out + 1] = screens.item_name(look, sorted[i].best.result) end
 return table.concat(out, "|")
@@ -1377,7 +1377,7 @@ for _, row in ipairs(rows) do
   end
 end
 if not want then return "none" end
-local sorted = screens.sort_rows(rows, "steps")
+local sorted = screens.order_sort(screens.order_new("steps"), rows, plan.sort, function() end)
 for i, row in ipairs(sorted) do
   if row.key == at then return i .. "," .. nth end
 end
@@ -1388,7 +1388,7 @@ AFTER_LUA = """
 local plan, screens, run = require("plan"), require("screens"), require("run")
 local rows = {}
 for _, r in ipairs(plan.reachable(plan.live_env())) do if r.kind == "blade" then rows[#rows + 1] = r end end
-local sorted = screens.sort_rows(rows, "steps")
+local sorted = screens.order_sort(screens.order_new("steps"), rows, plan.sort, function() end)
 for i, row in ipairs(sorted) do
   if run.after_options(run.live_env(), row.best) then return tostring(i) end
 end
@@ -2130,8 +2130,8 @@ def big_fill(s, stored, bag_full=True):
 STATS_LUA = """
 local s = require("plan").stats.reachable
 if not s then return "none" end
-return string.format("%s,%s,%d,%s,%.4f,%.4f,%s,%s", tostring(s.first), tostring(s.total), s.ticks, tostring(s.total_ticks),
-  s.work, s.longest or 0, tostring(s.rows), tostring(s.cached))
+return string.format("%s,%s,%d,%s,%.4f,%.4f,%s,%s,%.4f,%.4f", tostring(s.first), tostring(s.total), s.ticks, tostring(s.total_ticks),
+  s.work, s.longest or 0, tostring(s.rows), tostring(s.cached), s.work_wall or 0, s.longest_wall or 0)
 """
 
 
@@ -2142,9 +2142,14 @@ def plugin_stats(g):
     return {}
 
 
+TIGHT_BUDGET_MS = 2  # plan_search's search_tight_budget: half the plugin budget (4 ms)
+
+
 def search_open(s, look, limit=12000):
     """Make opened on Blades (classic: Setup > the plugin's row; modern: the Workshop tab's), until the planner's search is
-    done: its stats {first, total, ticks, total_ticks, work, longest, rows, cached}, the frames drawn meanwhile, the vsyncs."""
+    done: its stats {first, total, ticks, total_ticks, work, longest, rows, cached}, the frames drawn meanwhile, the vsyncs.
+    work and longest are on the plugin budget's clock (its thread's CPU time, the host's excluded; Windows: real time), as
+    the budget counts them; work_wall and longest_wall the real time, which takes in time the thread was off the CPU."""
     g = s.g
     lua(g, 'require("plan").stats = {}; return true')
     if look == "classic":
@@ -2155,17 +2160,148 @@ def search_open(s, look, limit=12000):
         s.s_command(5)
     f0 = g.status()["presents"]
     n = 0
+    orders = set()
     while n < limit:
         g.run(30)
         n += 30
         got = lua(g, STATS_LUA)
+        orders.add(lua(g, ORDER_LUA))
         if got != "none" and got.split(",")[1] != "nil":
             break
     f1 = g.status()["presents"]
-    first, total, ticks, total_ticks, work, longest, rows, cached = got.split(",")
+    first, total, ticks, total_ticks, work, longest, rows, cached, work_wall, longest_wall = got.split(",")
     return {"first": None if first == "nil" else float(first), "total": None if total == "nil" else float(total),
-            "ticks": int(ticks), "work": float(work), "longest": float(longest),
-            "rows": None if rows == "nil" else int(rows), "cached": cached == "true", "frames": f1 - f0, "vsyncs": n}
+            "ticks": int(ticks), "work": float(work), "longest": float(longest), "work_wall": float(work_wall),
+            "longest_wall": float(longest_wall),
+            "rows": None if rows == "nil" else int(rows), "cached": cached == "true", "frames": f1 - f0, "vsyncs": n,
+            "orders": sorted(orders)}
+
+
+# The list's order (main.lua's plan.screen_order): "ok" where the rows shown are in the order a sort of them all gives,
+# "pending" while its sort runs, "none" off Make, "out <place>" where not. ORDER_SET_LUA picks a sort first.
+ORDER_LUA = 'local f = require("plan").screen_order return f and f() or "none"'
+ORDER_SET_LUA = 'return require("plan").screen_order("%s")'
+
+
+STATE_LUA = 'local f = require("plan").screen_state return f and f() or "none"'
+
+
+def screen_state(g):
+    page, cur, top, pending, key = lua(g, STATE_LUA).split("|")
+    return {"page": page, "cur": int(cur), "top": int(top), "pending": pending == "pending", "key": key}
+
+
+def pending_sort(s, check):
+    """search_pending_focus / search_pending_page (classic Make, its list shown): a new sort held pending (the order's sort one
+    piece a call); the cursor moved meanwhile stays on the row it was moved to once the sort ends; Any weapon opened while
+    it runs: the sort is dropped there (the picker's cursor is left alone), and Make sorts again once back."""
+    g = s.g
+    lua(g, 'require("plan").order_one_piece = true; return true')
+    try:
+        lua(g, ORDER_SET_LUA % "name")
+        g.run(3)
+        held = screen_state(g)
+        for _ in range(3):
+            s.press("down", settle=4)
+        moved = screen_state(g)
+        lua(g, 'require("plan").order_one_piece = nil; return true')
+        got = "pending"
+        for _ in range(60):
+            g.run(1)
+            got = lua(g, ORDER_LUA)
+            if got != "pending":
+                break
+        after = screen_state(g)
+        check(held["pending"] and moved["pending"] and moved["key"] != held["key"] and after["key"] == moved["key"] and got == "ok",
+              f"search_pending_focus: a sort pending ({held['pending']}, {moved['pending']}), the cursor moved from row {held['key']} "
+              f"to {moved['key']}; once sorted the focus is on {after['key']} (the order {got})")
+        lua(g, 'require("plan").order_one_piece = true; return true')
+        lua(g, ORDER_SET_LUA % "stat")
+        g.run(3)
+        held = screen_state(g)
+        s.press("r2", settle=6)
+        g.run(4)
+        away = screen_state(g)
+        lua(g, 'require("plan").order_one_piece = nil; return true')
+        g.run(20)
+        still = screen_state(g)
+        s.press("cross", settle=6)
+        got = "pending"
+        for _ in range(60):
+            g.run(1)
+            got = lua(g, ORDER_LUA)
+            if got != "pending":
+                break
+        back = screen_state(g)
+        check(held["pending"] and away["page"] == "any" and not still["pending"] and (still["cur"], still["top"]) == (away["cur"], away["top"])
+              and back["page"] == "make" and got == "ok",
+              f"search_pending_page: a sort pending ({held['pending']}), Any weapon opened ({away['page']}): the sort dropped there "
+              f"({still['pending']}), the picker's cursor left alone ({away['cur']},{away['top']} -> {still['cur']},{still['top']}); "
+              f"Make again ({back['page']}): the list in order ({got})")
+    finally:
+        lua(g, 'require("plan").order_one_piece = nil; return true')
+
+
+ROUTES_LUA = 'local f = require("plan").screen_routes return f and f() or "none"'
+
+
+def screen_routes(g):
+    """The row open (its key), the other routes listed, the focused row's other routes, whether the row open is one of the
+    rows now, and the focused row's key."""
+    open_, subs, others, now, key = lua(g, ROUTES_LUA).split("|")
+    return {"open": open_, "subs": int(subs), "others": int(others), "now": now == "true", "key": key}
+
+
+def pending_right(s, check):
+    """search_pending_right (classic Make, its list shown): a snapshot with every row a new table and more than look.merge_few
+    of them changed (the order sorts them anew, held pending one piece a call); Right on a row with other routes meanwhile:
+    once the sort ends its routes are listed under it, the row open is one of the rows now; Left closes them, Right opens them
+    again."""
+    g = s.g
+    r = screen_routes(g)
+    for _ in range(40):
+        if r["others"] > 0:
+            break
+        s.press("down", settle=4)
+        r = screen_routes(g)
+    lua(g, 'require("plan").order_one_piece = true; return true')
+    try:
+        n = lua(g, 'return require("plan").screen_snapshot()')
+        g.run(3)
+        held = screen_state(g)
+        s.press("right", settle=4)
+        lua(g, 'require("plan").order_one_piece = nil; return true')
+        st = held
+        for _ in range(60):
+            g.run(1)
+            st = screen_state(g)
+            if not st["pending"]:
+                break
+        after = screen_routes(g)
+        s.press("left", settle=4)
+        closed = screen_routes(g)
+        s.press("right", settle=4)
+        again = screen_routes(g)
+        s.press("left", settle=4)
+    finally:
+        lua(g, 'require("plan").order_one_piece = nil; return true')
+    check(isinstance(n, int) and n > 64 and r["others"] > 0 and held["pending"] and not st["pending"] and after["open"] == r["key"]
+          and after["subs"] == r["others"] and after["now"] and closed["open"] == "none" and closed["subs"] == 0
+          and again["subs"] == r["others"],
+          f"search_pending_right: a snapshot of {n} new rows sorted pending ({held['pending']}), Right on row {r['key']} "
+          f"({r['others']} other routes): once sorted ({not st['pending']}) row {after['open']} open, {after['subs']} routes "
+          f"listed, one of the rows now ({after['now']}); Left: {closed['open']}, {closed['subs']}; Right again: {again['subs']}")
+
+
+def order_after(g, pick):
+    """The list's order once the sort `pick` ("name", "stat", "steps") is picked and its sort has ended."""
+    got = lua(g, ORDER_SET_LUA % pick)
+    for _ in range(60):
+        g.run(1)
+        got = lua(g, ORDER_LUA)
+        if got != "pending":
+            return got
+    return got
 
 
 def search_close(s, look):
@@ -2206,6 +2342,13 @@ def plan_search(card, out, env, check, shots=None):
                               (search_done); every tick of it stays inside the plugin's budget (the longest under 4 ms), the
                               frames kept being drawn (one a vsync), no fault, and the host's collections of the plugin's
                               heap stay short (gc_max_ms)
+      search_order            the list shown is in the order a sort of all its rows gives, at every look while the snapshots
+                              come (each merged into the order kept, or sorted anew a piece at a time) and once By name, a
+                              stat and the steps order are each picked
+      search_pending_focus    a new sort held pending: the cursor moved meanwhile stays on its row once the sort ends
+      search_pending_page     Any weapon opened while a sort is pending: the sort is dropped there, Make sorts again once back
+      search_pending_right    Right while a snapshot of many changed rows is sorted pending: the routes open once it ends
+      gc_step_after_reload    the reloaded plugin's collector steps at the host's size (gc_step_log2)
       search_cached           Make again, nothing changed: the answer is the cache's, at once, the same rows
       cursor_off_faded_rows   on that list, down past the rows shown and back: the focused row never carries a scroll mark
       info_parens             the words under INFORMATION seen on the way, and every row's route words, tags and their cuts: balanced,
@@ -2213,6 +2356,10 @@ def plan_search(card, out, env, check, shots=None):
       search_modern           the modern Workshop tab's Make, after the cache and what was learned are forgotten: the same
       search_streamed_whole   a job publishing snapshots often ends with the answer of one that publishes none, and
                               both with the screen's (a search's answer depends only on what it is asked of)
+      search_tight_budget     classic Make again, cold, with the plugin budget halved (TIGHT_BUDGET_MS: a machine twice as slow,
+                              or busy): the search ends with the same rows, no tick killed (the tick bounds its work by its budget)
+      search_slow_piece       one 3 ms piece of the planner and of the order's sort (plan.slow_job_ms, slow_sort_ms): the room they
+                              ask for decays and the search still ends, its list in order
     The timings are printed (run.py's log keeps them)."""
     s = Session("plan_search", out, card, plan_env(env, out), False)
     try:
@@ -2221,6 +2368,13 @@ def plan_search(card, out, env, check, shots=None):
         s.warp(*WORKSHOP)
         g.call("lua", action="enable", plugin="rood.crafting", enabled=True)
         g.run(2)
+        # (a reload makes the plugin's Lua state anew: its collector must take the host's step size again)
+        g.call("lua", action="reload", plugin="rood.crafting")
+        g.run(4)
+        step = g.call("lua", action="budget")["config"].get("gc_step_log2")
+        check(step is not None and plugin_stats(g).get("gc_step_log2") == step,
+              f"gc_step_after_reload: the reloaded plugin's collector steps at the host's size ({plugin_stats(g).get('gc_step_log2')}, "
+              f"the host's {step})")
         big_fill(s, BIG)
         lua(g, 'local plan = require("plan"); plan.forget(); plan.clear_cache(); return true')
         p0 = plugin_stats(g)
@@ -2233,12 +2387,20 @@ def plan_search(card, out, env, check, shots=None):
               f"search_done: the search ends with the list ({cold['total']} s, {cold['rows']} rows)")
         # (the budget is the game thread's CPU time; the stats' longest tick is real time, a loaded machine's included)
         check(cold["longest"] < 0.008 and p1.get("faults") == p0.get("faults") and p1.get("kills") == p0.get("kills"),
-              f"search_first_and_done: every tick inside the budget (longest {cold['longest'] * 1000:.1f} ms, faults "
+              f"search_first_and_done: every tick inside the budget (longest {cold['longest'] * 1000:.1f} ms on the budget's clock, "
+              f"{cold['longest_wall'] * 1000:.1f} ms real; faults "
               f"{p0.get('faults')} -> {p1.get('faults')}, kills {p0.get('kills')} -> {p1.get('kills')})")
         check(cold["frames"] >= cold["vsyncs"] * 0.9,
               f"search_first_and_done: the frames kept coming ({cold['frames']} in {cold['vsyncs']} vsyncs)")
         check(p1.get("gc_max_ms", 99) < 8,
               f"search_first_and_done: the host's collections of the heap stay short (longest {p1.get('gc_max_ms')} ms)")
+        picked = {pick: order_after(g, pick) for pick in ("name", "stat", "steps")}
+        check("ok" in cold["orders"] and not [o for o in cold["orders"] if o not in ("ok", "pending", "none")]
+              and all(v == "ok" for v in picked.values()),
+              f"search_order: the list in a whole sort's order at every look while the snapshots came ({cold['orders']}) "
+              f"and after each sort picked ({picked})")
+        pending_sort(s, check)
+        pending_right(s, check)
         search_close(s, "classic")
         again = search_open(s, "classic")
         print(f"search (classic, cached): {again}", flush=True)
@@ -2268,6 +2430,38 @@ def plan_search(card, out, env, check, shots=None):
         check(streamed == whole and versions > whole_versions and len(whole.split("|")) == cold["rows"],
               f"search_streamed_whole: {versions} snapshots end in the answer of {whole_versions} "
               f"({len(streamed.split('|'))} and {len(whole.split('|'))} rows)")
+        # (a slower or busier machine: each instruction costs more of the budget. Halving the budget is the same tick on a machine
+        # twice as slow: the tick bounds its own work by what is left of its budget (rood.clock.budget), so it does fewer pieces a
+        # tick and the search still ends, no handler killed)
+        tight = TIGHT_BUDGET_MS
+        normal = g.call("lua", action="budget")["config"]["budget_ms"]
+        lua(g, 'local plan = require("plan"); plan.forget(); plan.clear_cache(); return true')
+        p4 = plugin_stats(g)
+        g.call("lua", action="budget", budget_ms=tight)
+        try:
+            slow = search_open(s, "classic", limit=30000)
+        finally:
+            g.call("lua", action="budget", budget_ms=normal)
+        p5 = plugin_stats(g)
+        print(f"search (classic, cold, a {tight} ms budget): {slow}", flush=True)
+        check(slow["rows"] == cold["rows"] and p5.get("kills") == p4.get("kills") and p5.get("faults") == p4.get("faults"),
+              f"search_tight_budget: with the budget {tight} ms (a machine {normal / tight:.0f} times as slow) the search ends with the "
+              f"same rows, no tick killed ({slow['rows']} rows, kills {p4.get('kills')} -> {p5.get('kills')}, faults "
+              f"{p4.get('faults')} -> {p5.get('faults')})")
+        search_close(s, "classic")
+        # (one slow piece, of a planner job and of the order's sort: the room they ask for decays, the search ends)
+        lua(g, 'local plan = require("plan"); plan.forget(); plan.clear_cache(); plan.slow_job_ms, plan.slow_sort_ms = 3, 3; '
+               'plan.slow_job_seen, plan.slow_sort_seen = nil, nil; return true')
+        p6 = plugin_stats(g)
+        slowed = search_open(s, "classic")
+        p7 = plugin_stats(g)
+        seen = lua(g, 'local plan = require("plan"); return tostring(plan.slow_job_seen) .. "," .. tostring(plan.slow_sort_seen)')
+        order = order_after(g, "steps")
+        print(f"search (classic, cold, a slow piece of each): {slowed}", flush=True)
+        check(slowed["rows"] == cold["rows"] and seen == "true,true" and order == "ok" and p7.get("kills") == p6.get("kills"),
+              f"search_slow_piece: one 3 ms piece of the planner and of the sort, and the search still ends, its list in order "
+              f"({slowed['rows']} rows, slowed {seen}, order {order}, kills {p6.get('kills')} -> {p7.get('kills')})")
+        search_close(s, "classic")
     finally:
         s.close()
     if shots:

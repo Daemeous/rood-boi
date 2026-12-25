@@ -43,26 +43,97 @@ local function stat_start(query)
   plan.stats[query] = { query = query, t0 = rood.clock.real(), ticks = 0, work = 0 }
 end
 
--- A job a slice at a time until the tick's time is spent (a plugin handler has 4 ms: M.look.step_s of real time), and
--- the job when it is done.
+-- The tick's own work after the jobs' (the screen's sync, a run's step), on the budget's clock: the longest lately (it decays a
+-- little each tick), the room the jobs leave for it. after_jobs: the budget left when the running tick's last job stopped.
+local tail, after_jobs = 0, nil
+local tick_full -- the budget left when the running tick began (nil outside a tick)
+
+-- Whether the call has room for one more piece of job j (a planner job, the order's sort), `left` the budget left: room for
+-- M.look.room times its longest piece lately plus the tick's tail. j.piece: the longest of its last look.piece_window calls
+-- (begin_call), so one slow piece (a preemption, where the budget's clock is the wall clock) is forgotten after them while
+-- the pieces it usually has stay counted. A tick whose budget is still whole always runs one piece (`first`): every job
+-- moves on, whatever it measured.
+local function room_for(j, left, first)
+  if not left then return true end
+  if first and tick_full and left >= tick_full * 0.95 then return true end
+  return left >= M.look.room * ((j.piece or 0) + tail)
+end
+local function begin_call(j)
+  local win = j.win or {}
+  j.win = win
+  if j.call_max then
+    win[(j.calls or 0) % M.look.piece_window + 1] = j.call_max
+    j.calls = (j.calls or 0) + 1
+  end
+  j.call_max = 0
+  local longest = 0
+  for i = 1, math.min(#win, M.look.piece_window) do
+    if win[i] > longest then longest = win[i] end
+  end
+  j.piece = longest
+end
+local function piece_seen(j, piece)
+  if piece > j.call_max then j.call_max = piece end
+  if piece > j.piece then j.piece = piece end
+end
+-- (crafting_smoke: plan.slow_<what>_ms makes the next piece of a planner job ("job") or of the order's sort ("sort") that
+-- much slower on the budget's clock, once; plan.slow_<what>_seen then)
+local function slow_piece(what)
+  local ms = plan["slow_" .. what .. "_ms"]
+  if not (ms and rood.clock.budget) then return end
+  local budget = rood.clock.budget
+  local stop = math.max(budget() - ms / 1000, 0.001) -- (a millisecond kept: the tick's own work after it)
+  plan["slow_" .. what .. "_ms"], plan["slow_" .. what .. "_seen"] = nil, true
+  while budget() > stop do end
+end
+
+-- A job a slice at a time while the tick has room: M.look.step_s of work at most (times its share: two jobs share a tick), on
+-- the budget's clock (the plugin thread's CPU time, the host's work excluded; Windows: real time): a step its thread was
+-- taken off of meanwhile does its share all the same. Never past what the handler's budget can still hold
+-- (rood.clock.budget: a plugin handler has 4 ms) less M.look.room times the longest piece of the job (a resume of its
+-- search) and the tick's work after the jobs (`tail`). A slower or busier machine does fewer pieces a tick, never one the budget kills. The job when it is done.
 local function step_job(slot, share)
   local job = S[slot]
   if not job then return end
   local t0 = rood.clock.real()
   local st = job.stat
   if st then st.ticks = st.ticks + 1 end
+  local budget = rood.clock.budget
+  local b0 = budget and budget()
+  local mark, stop = b0, false
+  begin_call(job)
+  local function enough()
+    if not mark and rood.clock.real() - t0 >= M.look.step_s * (share or 1) then stop = true end
+    if mark then
+      slow_piece("job")
+      local left = budget()
+      if b0 - left >= M.look.step_s * (share or 1) then stop = true end
+      piece_seen(job, mark - left)
+      mark = left
+      if not room_for(job, left) then stop = true end
+    end
+    return stop
+  end
   local function spent()
+    if b0 then after_jobs = budget() end
     if not st then return end
     local d = rood.clock.real() - t0
-    st.work = st.work + d
-    if d > (st.longest or 0) then st.longest = d end
+    -- (work and longest on the budget's clock, as the budget counts it; the real time too: a step's thread can be off the CPU)
+    local w = b0 and b0 - budget() or d
+    st.work, st.work_wall = st.work + w, (st.work_wall or 0) + d
+    if w > (st.longest or 0) then st.longest = w end
+    if d > (st.longest_wall or 0) then st.longest_wall = d end
+  end
+  if not room_for(job, b0, true) then -- (the tick has no room for a piece: the next one)
+    spent()
+    return
   end
   repeat
-    if job:step() then -- (the caller keeps it in S until it has taken the result: a tick the budget cuts short loses nothing)
+    if job:step(enough) then -- (the caller keeps it in S until it has taken the result: a tick the budget cuts short loses nothing)
       spent()
       return job
     end
-  until rood.clock.real() - t0 >= M.look.step_s * (share or 1)
+  until stop or enough() -- (a job whose step does not ask `enough` between its pieces: a step is its piece)
   spent()
 end
 
@@ -167,13 +238,6 @@ end
 -- screen's own steps order, equal ones in the steps order. `key`: "steps", "name" or the criterion's stat number.
 local SORT_NAME, SORT_OWN = 57, 1000
 
-local function sorted_rows(rows, key)
-  local ws = rood.game.workshop_screen
-  return screens.sort_rows(rows, key, function(row)
-    return ws.sort_value(row.kind, key, row.best.result.raw or "")
-  end, function(row) return screens.item_name(S.L, row.best.result) end)
-end
-
 -- The sort the section shows: the classic look's from its game list (S.csort), the modern look's the player's pick for the section.
 local function sort_key()
   if S.look == "classic" then
@@ -183,25 +247,149 @@ local function sort_key()
   return S.sort[S.section] or "steps"
 end
 
-local function resort()
-  S.kind_key = KINDS[S.kind]
-  S.shown = sorted_rows(section_rows(), sort_key())
-  S.flat = {}
-  for _, row in ipairs(S.shown) do
-    S.flat[#S.flat + 1] = { row = row, route = row.best }
-    if S.expanded == row then
-      for _, r in ipairs(row.others) do S.flat[#S.flat + 1] = { row = row, route = r, sub = true } end
-    end
+-- The section's order kept from snapshot to snapshot (screens.order_*), one a kind, made anew when the sort or the strings change.
+local function order_of(kind, key)
+  S.orders = S.orders or {}
+  local od = S.orders[kind]
+  if not od or od.key ~= key or od.L ~= S.L then
+    local ws = rood.game.workshop_screen
+    od = screens.order_new(key, function(row) return ws.sort_value(row.kind, key, row.best.result.raw or "") end,
+      function(row) return screens.item_name(S.L, row.best.result) end, function(row) return row.best.result.raw end)
+    od.L = S.L
+    S.orders[kind] = od
   end
+  return od
+end
+
+-- The list's entries (each row, the other routes under the one open) from the rows in order; pump(), optional, every 64 rows.
+-- The row open is found by its key (a snapshot's rows are new tables: S.expanded may be the list's before), flat.open.
+local function flat_of(list, pump)
+  local flat = {}
+  for i, row in ipairs(list) do
+    flat[#flat + 1] = { row = row, route = row.best }
+    if S.expanded and S.expanded.key == row.key then
+      flat.open = row
+      for _, r in ipairs(row.others) do flat[#flat + 1] = { row = row, route = r, sub = true } end
+    end
+    if pump and i % 64 == 0 then pump() end
+  end
+  return flat
+end
+
+-- The rows in order shown (S.shown, and S.flat: `flat`, made from them where not given). The row open is the list's own
+-- (none, once its row is gone).
+local function show(kind, list, flat)
+  S.kind_key = kind
+  S.shown = list
+  S.flat = flat or flat_of(list)
+  if S.expanded then S.expanded = S.flat.open end
   if S.cur > #S.flat then S.cur = math.max(#S.flat, 1) end
 end
 
+-- The order's sort (S.order_job), as much of it as the call has room for, the list shown (and its `after` run) once it ends.
+-- (The list shown meanwhile is the one before: a new sort, or a snapshot with many rows changed, shows a tick or two late.)
+-- A job's coroutine (j.co) resumed while the call has room for another of its pieces (as step_job: the longest piece and the
+-- tick's tail kept free, the first piece too): true once it has ended, false while it goes on; its error raised (the job is
+-- the caller's to drop).
+local function pieces(j)
+  local budget = rood.clock.budget
+  begin_call(j)
+  local first = true
+  while true do
+    local b0 = budget and budget()
+    if not room_for(j, b0, first) then return false end
+    first = false
+    local ok, err = coroutine.resume(j.co)
+    if not ok then error(err, 0) end
+    if coroutine.status(j.co) == "dead" then return true end
+    if b0 then
+      slow_piece("sort")
+      piece_seen(j, b0 - budget())
+    end
+    if plan.order_one_piece then return false end -- (crafting_smoke: a sort that stays pending, one piece a call)
+  end
+end
+
+local shown_rows, clamp_top -- (below)
+
+-- The focused entry: its row's key and, on one of the row's other routes, that route's place.
+local function focus_now()
+  local e = S.flat and S.flat[S.cur]
+  if not e then return nil end
+  local sub
+  if e.sub then
+    for i, r in ipairs(e.row.others) do
+      if r == e.route then sub = i end
+    end
+  end
+  return e.row.key, sub
+end
+
+-- The rows in order shown; `keep`: the focus stays on the entry focused as they are shown (by its row's key: a new
+-- snapshot of the planner's has new rows; an other route keeps its place under its row while that row has as many).
+local function show_kept(kind, list, flat, keep)
+  local key, sub
+  if keep then key, sub = focus_now() end
+  show(kind, list, flat)
+  if not keep then return end
+  if key then
+    for i, f in ipairs(S.flat) do
+      if f.row.key == key and not f.sub then
+        S.cur = i
+        if sub and S.flat[i + sub] and S.flat[i + sub].sub then S.cur = i + sub end
+        break
+      end
+    end
+  end
+  clamp_top(shown_rows())
+end
+
+local function step_order()
+  local j = S.order_job
+  if not j then return end
+  if S.page ~= j.page then -- (the page it was for is left: the list is sorted again when Make is back)
+    S.order_job, S.resort_due = nil, true
+    return
+  end
+  local ok, done = pcall(pieces, j)
+  if not ok then
+    S.order_job = nil
+    error(done, 0)
+  end
+  if done then
+    S.order_job = nil
+    show_kept(j.kind, j.od.list, j.flat, j.keep)
+    if j.after then j.after() end
+  end
+end
+
+-- The section's rows in order, shown (the focus kept where `keep`), then `after()`: once the order's job ends (the few rows
+-- changed merged into the order kept, else all sorted anew; a piece at a time: in this call while it has room, then
+-- step_order at each tick's start), and only while the page it was for is the one open.
+local function resort(keep, after)
+  local kind, key, rows = KINDS[S.kind], sort_key(), section_rows()
+  local od = order_of(kind, key)
+  S.order_job, S.resort_due = nil, nil
+  -- (a merge of the few rows changed, else a whole sort; each, and the entries, a piece at a time: a big list on a slow or
+  -- busy machine is never one piece. Done in this call where it has room, as it most often has; showing it is then a swap)
+  local j = { kind = kind, od = od, keep = keep, after = after, page = S.page }
+  j.co = coroutine.create(function()
+    if not screens.order_merge(od, rows, M.look.merge_few, coroutine.yield) then
+      screens.order_sort(od, rows, plan.sort, coroutine.yield)
+    end
+    j.flat = flat_of(od.list, coroutine.yield)
+  end)
+  S.order_job = j
+  step_order()
+end
+
+
 -- The rows the list shows: the modern look's draw says how many fit (its first draw: the look's own guess), the classic list's are fixed.
-local function shown_rows() return S.vis or S.L.rows or S.L.rows_default end
+function shown_rows() return S.vis or S.L.rows or S.L.rows_default end
 
 -- The first row shown, the cursor's row in view. A list longer than its rows fades its first row while more are above and its
 -- last while more are below (the classic look's scroll marks): the cursor stays a row inside them.
-local function clamp_top(rows)
+function clamp_top(rows)
   local n = S.page == "any" and (S.sub == "pick" and #(S.targets or {}) or #(S.routes or {})) or #S.flat
   local edge = (S.look == "classic" and n > rows and rows > 2) and 1 or 0
   if S.cur < S.top + edge then S.top = S.cur - edge end
@@ -214,7 +402,7 @@ local function start_make()
   S.page, S.sub = "make", nil
   S.kind = S.kind or 1
   S.rows, S.info, S.expanded, S.cmp = nil, nil, nil, nil
-  S.flat, S.shown, S.cur, S.top = {}, {}, 1, 1
+  S.flat, S.shown, S.cur, S.top, S.order_job = {}, {}, 1, 1, nil
   S.status, S.runner, S.lines = nil, nil, nil
   S.sorting, S.details = nil, nil
   S.make_job = start_job("reachable", opts_of())
@@ -411,23 +599,12 @@ local function collapse()
   local row = S.expanded
   if not row then return end
   S.expanded = nil
-  resort()
-  for i, e in ipairs(S.flat) do
-    if e.row == row and not e.sub then S.cur = i break end
-  end
-  clamp_top(shown_rows())
+  resort(true) -- (the focus on its row: on one of the routes closed, the row)
 end
 
 -- The rows sorted anew, the focus on the row it was on (by its key: a new snapshot of the planner's has new rows; an
 -- other route keeps its place under its row while that row has as many).
 local function keep_focus_resort()
-  local e = S.flat[S.cur]
-  local key, sub = e and e.row.key, nil
-  if e and e.sub then
-    for i, r in ipairs(e.row.others) do
-      if r == e.route then sub = i end
-    end
-  end
   if S.expanded then
     local open = S.expanded.key
     S.expanded = nil
@@ -435,17 +612,7 @@ local function keep_focus_resort()
       if row.key == open then S.expanded = row end
     end
   end
-  resort()
-  if key then
-    for i, f in ipairs(S.flat) do
-      if f.row.key == key and not f.sub then
-        S.cur = i
-        if sub and S.flat[i + sub] and S.flat[i + sub].sub then S.cur = i + sub end
-        break
-      end
-    end
-  end
-  clamp_top(shown_rows())
+  resort(true)
 end
 
 -- The sort card's entries for the section: Steps, the game's criteria of its kind, Name ({key, label, help}; the key is "steps", a stat
@@ -514,8 +681,7 @@ local function press_make(name)
     local e = S.flat[S.cur]
     if e and not S.expanded and #e.row.others > 0 then
       S.expanded = e.row
-      resort()
-      clamp_top(shown_rows())
+      resort(false, function() clamp_top(shown_rows()) end)
     end
   elseif name == K.left then
     collapse()
@@ -656,22 +822,36 @@ end
 
 -- ---- the modern look's footer and strip ------------------------------------------------------------------------------------
 
--- The section counts (the strip): the rows of each kind, and the blade types of Any weapon once the scan has them.
+-- The section counts (the strip): the rows of each kind, and the blade types of Any weapon once the scan has them. Counted
+-- at the tick's end, after the jobs: a block of rows a call at least, more while look.counts_left_ms of the budget is
+-- left; the strip shows the last counts until the new ones are done.
+local KIND_AT = {}
+for i, kind in ipairs(KINDS) do KIND_AT[kind] = i end
 local function sync_counts()
   local any = targets.blade
-  if S.counts_for == S.rows and S.counts_any == any then return end
-  S.counts_for, S.counts_any = S.rows, any
-  local c = {}
-  if S.rows then
-    c = { 0, 0, 0 }
-    for _, row in ipairs(S.rows) do
-      for i, kind in ipairs(KINDS) do
-        if row.kind == kind then c[i] = c[i] + 1 end
+  local job = S.counts_job
+  if job and job.rows ~= S.rows then job = nil end
+  if not job then
+    if S.counts_for == S.rows and S.counts_any == any then return end
+    job = { rows = S.rows, i = 0, c = S.rows and { 0, 0, 0 } or {} }
+    S.counts_for, S.counts_job = S.rows, job
+  end
+  S.counts_any = any
+  local rows, c, budget = job.rows, job.c, rood.clock.budget
+  if rows then
+    local i, n, first = job.i, #rows, job.i
+    while i < n do
+      if budget and i - first >= 64 and i % 64 == 0 and budget() < M.look.counts_left_ms / 1000 then
+        job.i = i
+        return
       end
+      i = i + 1
+      local k = KIND_AT[rows[i].kind]
+      if k then c[k] = c[k] + 1 end
     end
   end
   c[4] = any and #any or nil
-  S.counts = c
+  S.counts, S.counts_job = c, nil
 end
 
 -- The footer's prompts and the breadcrumb (rood.game.workshop_screen.prompts), sent when the page, the section or the focused result's
@@ -737,13 +917,121 @@ local function take_routes(list, info)
   clamp_top(shown_rows())
 end
 
-local function tick()
+-- Whether the list shown is the section's rows in the order of a sort of them all (RPC lua eval: crafting_smoke's check):
+-- "pending" while the order's sort runs, "none" off Make, "ok", or "out <place>". `set` ("name", "stat" or "steps"), first:
+-- that sort picked by the screen's next tick as the player's pick is (By name, the first stat of the sort list, the steps order).
+local function pick_sort(set)
+  local key = set
+  if set == "stat" then
+    local first = (rood.game.workshop_screen.sort_criteria(KINDS[S.kind]) or {})[1]
+    key = first and first.stat or "steps"
+  end
+  if S.look == "classic" then
+    S.csort = key == "steps" and SORT_OWN or key == "name" and SORT_NAME or key
+  else
+    S.sort[S.section] = key
+  end
+  keep_focus_resort()
+end
+-- The check, a piece at a time (S.check_job): its answer in S.order_seen once it ends; a new list or sort begun meanwhile
+-- ("pending") starts it again.
+local function step_check()
+  local j = S.check_job
+  if not j and S.order_wanted then
+    S.order_wanted = false
+    if S.pick_sort or S.order_job then
+      S.order_seen = "pending"
+      return
+    end
+    local ws, key, shown, kind = rood.game.workshop_screen, sort_key(), S.shown or {}, KINDS[S.kind]
+    j = { shown = shown }
+    j.co = coroutine.create(function()
+      local rows = {}
+      for i, row in ipairs(S.rows or {}) do
+        if row.kind == kind then rows[#rows + 1] = row end
+        if i % 64 == 0 then coroutine.yield() end
+      end
+      local ok, at = screens.order_check(rows, shown, key,
+        function(row) return ws.sort_value(row.kind, key, row.best.result.raw or "") end,
+        function(row) return screens.item_name(S.L, row.best.result) end, coroutine.yield)
+      j.answer = ok and "ok" or ("out " .. tostring(at))
+    end)
+    S.check_job = j
+  end
+  if not j then return end
+  local ok, done = pcall(pieces, j)
+  if not ok then
+    S.check_job = nil
+    error(done, 0)
+  end
+  if done then
+    S.check_job = nil
+    S.order_seen = (S.order_job or S.shown ~= j.shown) and "pending" or j.answer
+  end
+end
+
+-- The screen's state for crafting_smoke: "page|cur|top|pending|focused row's key" (pending: the order's sort runs).
+plan.screen_state = function()
+  if not S then return "none" end
+  local key = focus_now()
+  return table.concat({ S.page, S.cur, S.top, S.order_job and "pending" or "idle", tostring(key) }, "|")
+end
+
+-- (crafting_smoke: a planner snapshot made of the rows shown, each a new table with its steps order changed (more than
+-- look.merge_few of them: the order sorts them anew, a job), taken by the Make page's next tick as a snapshot is)
+plan.screen_snapshot = function()
+  if not (S and S.rows) then return false end
+  local rows = {}
+  for i, r in ipairs(S.rows) do
+    local row, best = {}, {}
+    for k, v in pairs(r) do row[k] = v end
+    for k, v in pairs(r.best) do best[k] = v end
+    best.storage, row.best = (best.storage or 0) + 1, best
+    rows[i] = row
+  end
+  S.snapshot_rows = rows
+  return #rows
+end
+
+-- (crafting_smoke: the row open, the other routes listed, the focused row's other routes, whether the row open is one of
+-- the rows now, the focused row)
+plan.screen_routes = function()
+  if not S then return "none" end
+  local subs, now = 0, false
+  for _, e in ipairs(S.flat or {}) do if e.sub then subs = subs + 1 end end
+  for _, r in ipairs(S.rows or {}) do if r == S.expanded then now = true end end
+  local e = S.flat and S.flat[S.cur]
+  return table.concat({ S.expanded and tostring(S.expanded.key) or "none", subs, e and #e.row.others or 0, tostring(now),
+    e and tostring(e.row.key) or "none" }, "|")
+end
+
+-- (the check reads the game's sort values: the screen's tick makes it, the call after gives its answer)
+plan.screen_order = function(set)
+  if not (S and S.page == "make" and S.flat) then return "none" end
+  if set then S.pick_sort, S.order_seen = set, nil end
+  S.order_wanted = true
+  return S.order_seen or "pending"
+end
+
+local function tick_body()
   if not S then return "running" end
   if S.leave then
     local to = S.leave
     S.leave = nil
     return to
   end
+  step_order() -- (a sort begun on an earlier call: its pieces before the planner's)
+  if S.resort_due and S.page == "make" and not S.order_job then keep_focus_resort() end -- (rows taken on another page)
+  if S.snapshot_rows and S.page == "make" then
+    S.rows, S.snapshot_rows = S.snapshot_rows, nil
+    keep_focus_resort()
+  end
+  if S.pick_sort then
+    local set = S.pick_sort
+    S.pick_sort = nil
+    pick_sort(set)
+  end
+  if S.page == "make" then step_check() end
   if S.look == "classic" then
     local chosen = rood.game.workshop_screen.sort_poll()
     if chosen then
@@ -752,35 +1040,37 @@ local function tick()
     end
   end
   local share = ((S.make_job or S.route_job) and S.targets_job) and 0.5 or 1 -- (the jobs share the handler's few milliseconds)
+  -- (what a job found is taken at the tick's start, before its work: the rows' sort has the tick's whole budget, the job's
+  -- pieces what is left of it. The rows found so far, a snapshot at a time; the last is the answer: the focus stays on its row)
   if S.make_job then
     local job = S.make_job
-    local done = step_job("make_job", share)
-    -- (the rows found so far, a snapshot at a time; the last is the answer: the focus stays on its row. A tick that ends
-    -- the job takes the answer alone: one sort of the rows a tick)
-    if not done and job.version ~= S.make_seen and job.partial then
-      S.make_seen = job.version
-      S.rows, S.info, S.index = job.partial, job.partial_info, nil
-      if S.page == "make" then keep_focus_resort() end -- (on Any weapon the picker's cursor and material are the player's: Make resorts when it is entered)
-      stat_seen(job, #job.partial, false)
-    end
-    if done then
+    if job.done then
       S.rows, S.info, S.index = job.result, job.info, nil
       S.make_job = nil
-      if S.page == "make" then keep_focus_resort() end
+      if S.page == "make" then keep_focus_resort() else S.resort_due = true end
       stat_seen(job, #job.result, true) -- (the first rows too, when the answer came in one tick: the cache's)
+    else
+      if job.version ~= S.make_seen and job.partial then
+        S.make_seen = job.version
+        S.rows, S.info, S.index = job.partial, job.partial_info, nil
+        if S.page == "make" then keep_focus_resort() else S.resort_due = true end -- (on Any weapon the picker's cursor and material are the player's: Make resorts when it is entered)
+        stat_seen(job, #job.partial, false)
+      end
+      step_job("make_job", share)
     end
   elseif S.route_job then
     local job = S.route_job
-    local done = step_job("route_job", share)
-    if not done and job.version ~= S.route_seen and job.partial then
-      S.route_seen = job.version
-      take_routes(job.partial, job.partial_info)
-      stat_seen(job, #job.partial, false)
-    end
-    if done then
+    if job.done then
       take_routes(job.result, job.info)
       S.route_job = nil
       stat_seen(job, #job.result, true)
+    else
+      if job.version ~= S.route_seen and job.partial then
+        S.route_seen = job.version
+        take_routes(job.partial, job.partial_info)
+        stat_seen(job, #job.partial, false)
+      end
+      step_job("route_job", share)
     end
   end
   if S.targets_job then
@@ -823,7 +1113,7 @@ local function draw(d, view)
   S.held = held_part
   S.target_raw = target_raw
   S.raw_of = raw_of
-  S.kind_key = KINDS[S.kind]
+  if not (S.order_job and S.order_job.page == S.page) then S.kind_key = KINDS[S.kind] end -- (while the order's sort runs, the kind of the list shown)
   S.makeable = makeable
   S.searching = (S.page == "make" and S.make_job) or (S.page == "any" and S.sub == "routes" and S.route_job) or nil
   -- (Looking... in the list's place while nothing is found yet; once rows are there, the cue says more are coming)
@@ -856,6 +1146,17 @@ local function open(look)
   start_make()
   if not targets.blade or not targets.shield or not targets.armor then S.targets_job = targets_job() end
   rood.draw.panel(draw, { classic = true })
+end
+
+-- The tick, its work after the jobs' measured on the budget's clock (`tail`).
+local function tick()
+  local budget = rood.clock.budget
+  if not (budget and budget()) then return tick_body() end
+  after_jobs, tick_full = nil, budget()
+  local to = tick_body()
+  if after_jobs then tail = math.max(after_jobs - budget(), tail * M.look.tail_decay) end
+  tick_full = nil
+  return to
 end
 
 local function close()
@@ -895,6 +1196,11 @@ if rood.dev and rood.dev.window and rood.imgui then
       end
       imgui.Text(string.format("cache hits %d", plan.hits or 0))
       slider("tick budget (ms)", function() return M.look.step_s * 1000 end, function(v) M.look.step_s = v / 1000 end, 0.1, 3.5)
+      slider("room kept (x longest piece + tail)", function() return M.look.room end, function(v) M.look.room = v end, 1, 4)
+      slider("longest piece of the last (calls)", function() return M.look.piece_window end, function(v) M.look.piece_window = v end, 1, 240, true)
+      slider("rows merged at once (at most)", function() return M.look.merge_few end, function(v) M.look.merge_few = v end, 0, 256, true)
+      slider("budget kept by the counts (ms)", function() return M.look.counts_left_ms end, function(v) M.look.counts_left_ms = v end, 0, 4)
+      imgui.Text(string.format("tick tail %.2f ms", tail * 1000))
       slider("first snapshot after (s)", function() return M.look.stream_s end, function(v) M.look.stream_s = v end, 0.02, 1)
       slider("snapshot wait growth", function() return M.look.stream_growth end, function(v) M.look.stream_growth = v end, 1, 4)
       slider("pumps a step", function() return M.look.slice end, function(v) M.look.slice = v end, 1, 64, true)

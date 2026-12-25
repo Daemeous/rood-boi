@@ -3,7 +3,8 @@
 names exactly what the game gives a plugin.
 
     python3 pc/tests/lua_stub_test.py            the game's own `rood`, walked in a running game
-    python3 pc/tests/lua_stub_test.py --static   only the stub's own checks (no game)
+    python3 pc/tests/lua_stub_test.py --static   only the stub's own checks and its names against the host's list of
+                                                 its functions (pc/src/lua/lua_api_table.cpp; no game)
 
 The ground truth is the game: a plugin that declares every capability (granted over RPC) walks `rood`
 recursively and lists each name with its type; the stub's `function rood.a.b()` and `rood.a.b = value`
@@ -94,8 +95,31 @@ def hud_kinds_in_source():
     return [k for k in re.findall(r'"([a-z_]*)"', block) if k]
 
 
+API_TABLE = ROOT / "pc/src/lua/lua_api_table.cpp"
+
+
+def classified_names():
+    """The rood functions the host classifies (pc/src/lua/lua_api_table.cpp TABLE: every function the game binds is there,
+    lua_smoke fails an unclassified one): the names, and the prefixes of its "name.*" entries."""
+    text = API_TABLE.read_text()
+    found = re.findall(r'\b[IRWG]\("(rood(?:\.[A-Za-z_]\w*)+(?:\.\*)?)"', text)
+    assert found, f"no classified names in {API_TABLE}"
+    return {n for n in found if not n.endswith(".*")}, {n[:-2] for n in found if n.endswith(".*")}
+
+
 def check_static(names, kinds):
     problems = []
+    # (the stub against the host's own list of its functions: a module added without its stub fails here, no game needed)
+    functions, prefixes = classified_names()
+    for path in sorted(functions):
+        if names.get(path) != "function":
+            problems.append(f"{API_TABLE.name} classifies {path} and the stub does not declare it as a function")
+    for prefix in sorted(prefixes):
+        if names.get(prefix) != "table" or not any(p.startswith(prefix + ".") for p in names):
+            problems.append(f"{API_TABLE.name} classifies {prefix}.* and the stub declares nothing under it")
+    for path, kind in sorted(names.items()):
+        if kind == "function" and path not in functions and not any(path.startswith(p + ".") for p in prefixes):
+            problems.append(f"the stub declares the function {path} and {API_TABLE.name} does not classify it")
     for path in names:  # every name's parent is a table the stub declares
         parent = path.rsplit(".", 1)[0]
         if parent != "rood" and names.get(parent) != "table":

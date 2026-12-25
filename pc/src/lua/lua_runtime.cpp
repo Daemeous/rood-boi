@@ -139,7 +139,7 @@ struct HostTimer {
 /* The immediate functions a tick runs on the plugin thread itself: the log (host_lock) and the clocks. */
 bool thread_safe(const char* name)
 {
-    static const char* const names[] = { "rood.log", "rood.warn", "rood.error", "rood.clock.game", "rood.clock.real" };
+    static const char* const names[] = { "rood.log", "rood.warn", "rood.error", "rood.clock.game", "rood.clock.real", "rood.clock.budget" };
     if (!name)
         return false;
     for (const char* n : names)

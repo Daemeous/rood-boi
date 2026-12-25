@@ -206,6 +206,20 @@ int api_clock_real(lua_State* L)
     lua_pushnumber(L, real_clock());
     return 1;
 }
+/* What is left of the running call's budget, in seconds on the budget's own clock (budget_now: the thread's CPU time; Windows, the
+ * monotonic clock), the host's work excluded as the budget excludes it: a handler that does its work in pieces stops before a piece
+ * would not fit. nil outside a budgeted call. */
+int api_clock_budget(lua_State* L)
+{
+    Plugin* p = plugin_of(L);
+    if (!p || !p->budget.active) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const double left = p->budget.deadline - budget_now();
+    lua_pushnumber(L, left > 0 ? left : 0);
+    return 1;
+}
 
 /* The game clock's timers due at `now`, earliest first, as tick items: each one's next time set (a timer that fires
  * once leaves the list; its reference goes as it runs). A timer that an earlier one cancels is skipped as it runs. */
@@ -422,6 +436,7 @@ void open_events(lua_State* L, Plugin*)
     lua_newtable(L);
     set_cfunction(L, -1, "game", api_clock_game);
     set_cfunction(L, -1, "real", api_clock_real);
+    set_cfunction(L, -1, "budget", api_clock_budget);
     lock_table(L);
     lua_setfield(L, -2, "clock");
 }

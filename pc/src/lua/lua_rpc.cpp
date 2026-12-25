@@ -15,7 +15,7 @@
 //                             a grant as the user's dialog will make it (dev mode;
 //                             elevated: the master switch), saved in settings.cfg
 //   budget {budget_ms, host_budget_ms, budget_instructions, load_budget_ms, load_budget_instructions,
-//           memory_mb, gc_budget_ms, gc_pause, gc_full_fraction, fault_limit, fault_window_s, fault_cooldown_s, fault_revivals, watch_vsyncs,
+//           memory_mb, gc_budget_ms, gc_step_log2, gc_pause, gc_full_fraction, fault_limit, fault_window_s, fault_cooldown_s, fault_revivals, watch_vsyncs,
 //           reset_stats, slow_call {name, ms, plugin} (tests: that rood function made slow on the host's side)}
 //                             the tunables (tunables()), then them and every plugin
 //   test {plugin, filter}     start a test run (rood.test); test_status {run} polls it
@@ -29,6 +29,7 @@
 #include "rl_internal.h"
 #include "light_prefabs.h"
 #include "lua_runtime.h"
+#include "lstate.h" /* (a plugin collector's own step size: gc_step_log2) */
 
 #include <cstdio>
 #include <cstring>
@@ -156,7 +157,8 @@ std::string plugin_json(const rl::Plugin& p)
         + ",\"calls\":" + std::to_string(p.stats.calls) + ",\"faults\":" + std::to_string(p.stats.faults)
         + ",\"kills\":" + std::to_string(p.stats.kills) + ",\"max_ms\":" + num(p.stats.max_ms)
         + ",\"total_ms\":" + num(p.stats.total_ms) + ",\"gc_max_ms\":" + num(p.stats.gc_max_ms)
-        + ",\"gc_total_ms\":" + num(p.stats.gc_total_ms) + ",\"gc_cycles\":" + std::to_string(p.stats.gc_cycles) + rl::pipeline_json(p) + ",\"handlers\":" + std::to_string(rl::handler_count(m.id))
+        + ",\"gc_total_ms\":" + num(p.stats.gc_total_ms) + ",\"gc_cycles\":" + std::to_string(p.stats.gc_cycles)
+        + ",\"gc_step_log2\":" + std::to_string(p.L ? (int)G(p.L)->gcstepsize : 0) + rl::pipeline_json(p) + ",\"handlers\":" + std::to_string(rl::handler_count(m.id))
         + ",\"timers\":" + std::to_string(rl::timer_count(m.id)) + ",\"entries\":" + std::to_string(rl::registry_count(m.id))
         + "}";
 }

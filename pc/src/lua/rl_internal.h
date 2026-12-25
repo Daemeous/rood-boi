@@ -49,6 +49,8 @@ struct Config {
     long long load_budget_instructions = 50000000;
     double memory_mb = 32;                  /* each plugin's cap */
     double gc_budget_ms = 1;                /* the host's collection of one plugin's heap, per frame (outside every handler) */
+    int gc_step_log2 = 10;                  /* each step of the collector's: 2^this bytes' work (Lua's own 13 is a step of several ms on a
+                                             * big heap, past gc_budget_ms in one) */
     double gc_pause = 2;                    /* a cycle starts when a heap has grown to this many times its size after the last */
     double gc_full_fraction = 0.75;         /* a heap this near its cap is collected in full, at once */
     int fault_limit = 5;                    /* this many faults ... */
@@ -138,6 +140,7 @@ struct Manifest {
 struct Plugin {
     size_t gc_next = 0;       /* the heap size at which the host starts its next collection cycle */
     bool gc_cycle = false;    /* a cycle is under way */
+    int gc_step = 0;          /* the step size (log2 bytes) its collector was given (config.gc_step_log2) */
     Manifest manifest;
     std::string dir;          /* its folder ("pc/plugins/rood.example"); "" for a console sandbox */
     std::string data_dir;     /* its storage ("pc/user/plugin_data/rood.example"); "" for a console */

@@ -161,6 +161,9 @@ def suites(args, mode="egl"):
                   ROOT / "pc/src/state_diff.c", ROOT / "pc/src/snapshot.c", ROOT / "pc/src/input_record.c"]),
         Suite("ps1_address_lint", [PY, str(ROOT / "pc/tools/ps1_address_lint.py")], 60, binary=None,
               note="the PS1 addresses and guest-pointer helpers in the game's code may only go down"),
+        Suite("lua_stub_static", [PY, str(TESTS / "lua_stub_test.py"), "--static"], 60, binary=None, gpu=False,
+              note="the editor's type stub (pc/docs/lua) against the host's list of its functions (lua_api_table.cpp), no "
+                   "game: every quick lane, so a module added without its stub fails at once"),
         Suite("ps1_inputs", [PY, str(ROOT / "pc/tools/ps1_inputs.py"), "--check"], 1200, binary=None, gpu=False,
               note="the Linux LP64 build's PS1 input counts may only go down",
               sources=[TESTS / "ps1_inputs_baseline.json"]),
@@ -2068,7 +2071,7 @@ def schedule(selected, timings, config):
 
 # What a budget never defers, whatever the estimates say (a checkout with no recorded times
 # estimates high): the game boots, the opening draws, the frames match.
-QUICK_CORE = {"ps1_address_lint", "ctest", "rpc_smoke", "opening_smoke", "golden_frames", "title_fade_smoke",
+QUICK_CORE = {"ps1_address_lint", "lua_stub_static", "ctest", "rpc_smoke", "opening_smoke", "golden_frames", "title_fade_smoke",
               "ownership_smoke", "null_backend_smoke"}
 
 

@@ -870,6 +870,8 @@ const std::vector<Tunable>& tunables()
         { "plugin_memory_mb", "memory_mb", "Memory per plugin (MB)", &config.memory_mb, nullptr, nullptr, 1, 4096 },
         { "plugin_gc_budget_ms", "gc_budget_ms", "Collection per frame (ms)", &config.gc_budget_ms, nullptr, nullptr,
             0.05, 100 },
+        { "plugin_gc_step_log2", "gc_step_log2", "Collection step size (log2 bytes)", nullptr, nullptr,
+            &config.gc_step_log2, 6, 13 },
         { "plugin_gc_pause", "gc_pause", "Collection starts at heap growth (x)", &config.gc_pause, nullptr, nullptr,
             1.1, 100 },
         { "plugin_gc_full_fraction", "gc_full_fraction", "Full collection near the cap (fraction)",

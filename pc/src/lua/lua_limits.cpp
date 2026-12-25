@@ -79,6 +79,9 @@ lua_State* new_state(Plugin* p)
          * host collects between calls (collect_garbage); an allocation the cap refuses still collects
          * in full before it fails (lua's emergency collection ignores this stop). */
         lua_gc(L, LUA_GCSTOP);
+        /* (a reload's new state too: its collector's steps the host's size, collect_garbage keeps it in step after) */
+        p->gc_step = config.gc_step_log2;
+        lua_gc(L, LUA_GCINC, 0, 0, p->gc_step);
     }
     return L;
 }
@@ -202,6 +205,10 @@ void collect_garbage()
         if (full) {
             lua_gc(p->L, LUA_GCCOLLECT);
         } else {
+            if (p->gc_step != config.gc_step_log2) { /* (a step a small part of the frame's budget: the loop below keeps it) */
+                p->gc_step = config.gc_step_log2;
+                lua_gc(p->L, LUA_GCINC, 0, 0, p->gc_step);
+            }
             p->gc_cycle = true;
             double limit = start + config.gc_budget_ms / 1000.0;
             do

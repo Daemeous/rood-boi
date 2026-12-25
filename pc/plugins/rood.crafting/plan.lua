@@ -6,8 +6,9 @@
 --   route: {steps={step...}, result=item, storage=n, cost=n, special=n, leaves={item...}}
 --
 -- env (injected, so the tests can stub it):
---   env.bag()        -> the bag's blades, shields and armour as items (equipped / assembled ones flagged)
---   env.storage()    -> the container's, as items with storage = true
+--   env.bag(pump)    -> the bag's blades, shields and armour as items (equipped / assembled ones flagged); pump (optional)
+--                       called as it reads them
+--   env.storage(pump) -> the container's, as items with storage = true
 --   env.templates(target) -> optional: stand-ins for items the player does not own (missing = true), for routes_to
 --   env.combine(a, b) -> rood.game.combine's answer (operands: an item, or an earlier result table, recognised by `raw`)
 --   env.combine_key(a, b) -> optional: rood.game.combine_key's (name, material, allowed, raw, first and second records,
@@ -113,17 +114,19 @@ local function assembled(item)
   return not item.storage and item.weapon ~= nil and item.weapon ~= 0
 end
 
--- `list` sorted by `less` (a strict total order), pump() called as it goes: a merge sort, for the lists of thousands a
--- search sorts (table.sort's comparisons are out of a coroutine's reach: a handler's milliseconds can run out inside one).
+-- `list` sorted by `less` (a strict total order), pump() called as it goes (once a call, and every 16 elements merged: a unit
+-- each): a merge sort, for the lists of thousands a search sorts (table.sort's comparisons are out of a coroutine's reach: a
+-- handler's milliseconds can run out inside one).
 local function sort(list, less, pump)
   local n = #list
+  pump() -- (a unit for a short list too: a search sorts hundreds of them in a row)
   if n < 2 then return list end
   if n <= 64 then
     table.sort(list, less)
     return list
   end
   local a, b = list, {}
-  local width = 1
+  local width, moved = 1, 0
   while width < n do
     local i = 1
     while i <= n do
@@ -135,7 +138,8 @@ local function sort(list, less, pump)
         else
           b[k], l = a[l], l + 1
         end
-        k = k + 1
+        k, moved = k + 1, moved + 1
+        if moved % 16 == 0 then pump() end
       end
       while l < mid do b[k], l, k = a[l], l + 1, k + 1 end
       while r < hi do b[k], r, k = a[r], r + 1, k + 1 end
@@ -196,16 +200,18 @@ local function leaf_node(item)
 end
 
 -- The leaves, numbered; interchangeable ones (twins) kept to the best few of each signature.
-local function leaves_of(items, twins, st)
+local function leaves_of(items, twins, st, pump)
   local nodes = {}
-  for _, item in ipairs(items) do
+  for i, item in ipairs(items) do
     if item.kind == "blade" or item.kind == "shield" or item.kind == "armor" then nodes[#nodes + 1] = leaf_node(item) end
+    if i % 16 == 0 then pump() end
   end
-  table.sort(nodes, function(x, y) return x.id < y.id end)
+  sort(nodes, function(x, y) return x.id < y.id end, pump)
   for i, n in ipairs(nodes) do n.set, n.seq = { i }, i end
-  table.sort(nodes, prefer)
+  sort(nodes, prefer, pump)
   local per, out = {}, {}
-  for _, n in ipairs(nodes) do
+  for i, n in ipairs(nodes) do
+    if i % 8 == 0 then pump() end
     local sig = signature(n.item) .. (missing_of(n) > 0 and "|missing" or "")
     per[sig] = (per[sig] or 0) + 1
     if per[sig] <= twins then out[#out + 1] = n else st.pruned = st.pruned + 1 end
@@ -363,7 +369,7 @@ local function search(env, items, max_steps, opts, pump, st, hooks)
   local keep, budget, diverse = look(opts, "keep"), look(opts, "budget"), look(opts, "diverse")
   local cap = keep + diverse
   st.levels, st.groups = {}, {}
-  st.levels[0] = leaves_of(items, twins_of(opts), st)
+  st.levels[0] = leaves_of(items, twins_of(opts), st, pump)
   st.any = look(opts, "any_workshop")
   local memo = new_memo()
   local every, units = look(opts, "pump_every"), 0
@@ -1000,9 +1006,14 @@ local TUNABLES = { "max_steps", "keep", "twins", "diverse", "template_combos", "
 function M.digest(env, query, target, opts, pump)
   pump = pump or nothing
   local out = { query, env.memo_key and env.memo_key() or "?" }
+  pump()
   if target then out[#out + 1] = tostring(target.kind) .. "/" .. tostring(target.type) .. "/" .. tostring(target.material) end
   for _, name in ipairs(TUNABLES) do out[#out + 1] = tostring(look(opts, name)) end
-  for _, list in ipairs({ env.bag() or {}, env.storage and env.storage() or {} }) do
+  local bag = env.bag(pump) or {}
+  pump()
+  local stored = env.storage and env.storage(pump) or {}
+  pump()
+  for _, list in ipairs({ bag, stored }) do
     for _, p in ipairs(list) do
       out[#out + 1] = part_sig(p)
       pump()
@@ -1085,8 +1096,9 @@ function M.start(query, env, a, b)
     job.restarts, co = (job.restarts or 0) + 1, make()
     return true
   end
-  -- the coroutine yields every look.pump_every units of search; a step resumes `slice` of those
-  function job:step()
+  -- the coroutine yields every look.pump_every units of search; a step resumes `slice` of those, or fewer: `enough` (optional),
+  -- asked after each resume, true when the caller's handler has no room for another (main.lua's step_job: its budget)
+  function job:step(enough)
     if self.done then return true end
     if self.finished then
       self.done = true
@@ -1102,8 +1114,8 @@ function M.start(query, env, a, b)
       local called, ok, result = pcall(coroutine.resume, co)
       if not called then ok, result = false, ok end
       if not ok then
-        -- A handler's few milliseconds are wall time: a collection of the Lua heap landing in a step can spend them with a
-        -- few thousand instructions run. That kills the coroutine, not the answer: the next step starts the query again.
+        -- A step that overran the handler's budget (a caller that does not bound its steps by it) kills the coroutine, not the
+        -- answer: the next step starts the query again.
         if tostring(result):find("budget exceeded", 1, true) and again() then return false end
         error(result, 0)
       end
@@ -1111,6 +1123,7 @@ function M.start(query, env, a, b)
         self.done = true
         return true
       end
+      if enough and enough() then return false end
     end
     return false
   end
@@ -1241,20 +1254,21 @@ end
 -- The bag's, the container's (stored parts carry their raw record: the game's combine reads them as it reads a result)
 -- and the game's combine.
 function M.live_env()
-  local function parts(list, out)
-    for _, p in ipairs(list or {}) do
+  local function parts(list, out, pump)
+    for i, p in ipairs(list or {}) do
       if p.kind == "blade" or p.kind == "shield" or p.kind == "armor" then out[#out + 1] = p end
+      if pump and i % 8 == 0 then pump() end -- (each entry a read through the game's read-only view)
     end
     return out
   end
   return {
-    bag = function()
+    bag = function(pump)
       local inv = rood.game.inventory()
-      local out = parts(inv and inv.blades, {})
-      parts(rood.game.shields(), out)
-      return parts(rood.game.armour(), out)
+      local out = parts(inv and inv.blades, {}, pump)
+      parts(rood.game.shields(), out, pump)
+      return parts(rood.game.armour(), out, pump)
     end,
-    storage = function() return parts((rood.game.storage()), {}) end,
+    storage = function(pump) return parts((rood.game.storage()), {}, pump) end,
     combine = rood.game.combine,
     combine_key = rood.game.combine_key,
     templates = templates,

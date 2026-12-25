@@ -220,6 +220,11 @@ function rood.clock.game() end
 ---@return number
 function rood.clock.real() end
 
+---Seconds left of the running call's budget, on the budget's own clock (the thread's CPU time; Windows: the monotonic clock),
+---the host's work excluded; nil outside a budgeted call. A handler doing its work in pieces stops before a piece would not fit.
+---@return number?
+function rood.clock.budget() end
+
 -- ---- registry --------------------------------------------------------------------------------
 
 ---@class rood.RegistryEntry
@@ -1172,6 +1177,52 @@ function rood.game.material_catalog() end
 ---Effective workshop recipe matrix cells and result fields by catalog field ID.
 ---@return table<string, integer>|nil
 function rood.game.workshop_catalog() end
+
+-- ---------------------------------------------------------------- rood.data (Extensions.md "Data layers")
+
+rood.data = {}
+
+---The effective document at `path` (the base and every layer over it) as a read-only table.
+---@param path string
+---@return table? doc
+---@return string? reason nil doc: why (no base)
+function rood.data.get(path) end
+
+---The base document alone.
+---@param path string
+---@return table? doc
+---@return string? reason
+function rood.data.base(path) end
+
+---A patch from code, owned by the calling plugin: it applies right after that plugin's data/ layer, and goes when the
+---plugin unloads (or reloads).
+---@param path string
+---@param tbl table
+---@return boolean
+function rood.data.patch(path, tbl) end
+
+---The layers of `path`, lowest first: `{layer, state, reason}`, state "applied" (reason: the file), "skipped" (reason:
+---why) or "absent" ("disabled" for a plugin that is off); a plugin's code patches are "dynamic:<id>".
+---@param path string
+---@return {layer: string, state: string, reason: string?}[]
+function rood.data.layers(path) end
+
+-- ---------------------------------------------------------------- rood.follow_camera (Extensions.md "rood.follow_camera")
+
+rood.follow_camera = {}
+
+---The eye view, first person from Ashley's head: `t` = {engaged, up, forward, fov, bob, smoothing, body_lag, pitch_up,
+---pitch_down, turn_speed, radius, near, ease_in, ease_out, hide_head, head_depth}; one plugin owns it, released (eased
+---back) when that plugin unloads. `false`: released (its owner only).
+---@param t table|false
+---@return boolean? ok
+---@return string? reason nil ok: why (no follow camera)
+function rood.follow_camera.eye(t) end
+
+---The eye view's state: {owner, engaged, weight, suspended, held, yaw, pitch, head, feet, eye, target, facing,
+---view_from_facing, lens, ...} (RPC camera_eye the same); nil without a follow camera.
+---@return table?
+function rood.follow_camera.eye_state() end
 
 -- ---------------------------------------------------------------- rood.battle (Extensions.md "Battle targeting")
 

@@ -38,7 +38,7 @@ const Entry TABLE[] = {
     // rood (lua_api_core.cpp, lua_events.cpp): the log; events and timers (the Lua host's lists); clocks (the game clock
     // moves at the cut, before the tick)
     I("rood.log"), I("rood.warn"), I("rood.error"), I("rood.on"), I("rood.off"), G("rood.emit"), I("rood.timer.after"),
-    I("rood.timer.every"), I("rood.timer.cancel"), I("rood.clock.game"), I("rood.clock.real"),
+    I("rood.timer.every"), I("rood.timer.cancel"), I("rood.clock.game"), I("rood.clock.real"), I("rood.clock.budget"),
     // rood.registry (lua_registry.cpp): the C menus read it during the field; a change emits registry.changed
     R("rood.registry.get"), R("rood.registry.list"), R("rood.registry.kinds"), G("rood.registry.register"),
     G("rood.registry.remove"),

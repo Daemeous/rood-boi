@@ -77,7 +77,15 @@ return {
   max_steps = 3,              -- the longest route, in combines (the planner's own tunable, set at open)
   stats = { { "dp", "DP" }, { "pp", "PP" }, { "str", "STR" }, { "int", "INT" }, { "agl", "AGL" } },
   slice = 8,                  -- planner units a slice (the planner's own `slice` is for a caller with a bigger budget)
-  step_s = 0.002,             -- real seconds of planner work a tick (a plugin handler has 4 ms; the draw is a call of its own)
+  step_s = 0.002,             -- seconds of planner work a tick at most, on the budget's clock (the plugin thread's CPU time;
+                              -- Windows: real time; a plugin handler has 4 ms; the draw is a call of its own)
+  room = 2,                   -- a tick stops its planner work while its budget left (rood.clock.budget) is under this times the
+                              -- longest piece of it plus the tick's own work after it (main.lua step_job)
+  tail_decay = 0.98,          -- that work after the planner's: the longest lately, this much less each tick
+  piece_window = 30,          -- a job's longest piece lately (the room it asks for): the longest of its last this many calls
+  merge_few = 64,             -- a snapshot of the rows with at most this many new or changed is merged into the list's order at
+                              -- once (screens.order_merge); more, and they are all sorted anew, a piece at a time
+  counts_left_ms = 0.5,       -- the strip's counts go on past a block of rows a tick only while this much budget is left
   stream_s = 0.12,            -- real seconds of searching between two snapshots of the list (the planner's stream_s)
   stream_growth = 2,          -- each wait between two snapshots is this times the one before (the planner's stream_growth)
   classic = {

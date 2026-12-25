@@ -150,6 +150,42 @@ t.case("compare: signed changes against what is worn", function()
   t.eq(#screens.compare(L, new, nil, labels), 6)
 end)
 
+-- The oracle: rows in the order of sort `key` by a plain sort of them all, a new list: "steps" (fewest steps, then the least taken from the storage, then the row's key), "name"
+-- (a to z, case folded) or a stat number (`value_of(row)` highest first). Equal ones keep the steps order; a key the rows have no
+-- value for (nil from `value_of`) or one that is not known is the steps order.
+local function sort_rows(rows, key, value_of, name_of)
+  local out = {}
+  for i, r in ipairs(rows) do out[i] = r end
+  -- (each row's numbers read once: a big inventory sorts hundreds of rows, in a plugin handler's few milliseconds)
+  local order = {}
+  for _, r in ipairs(out) do order[r] = (#r.best.steps << 20) | (r.best.storage or 0) end
+  local want = {}
+  if key == "name" and name_of then
+    for _, r in ipairs(out) do want[r] = tostring(name_of(r) or ""):lower() end
+  elseif type(key) == "number" and value_of then
+    local any = false
+    for _, r in ipairs(out) do
+      want[r] = value_of(r)
+      any = any or want[r] ~= nil
+    end
+    if not any then want = {} end
+  end
+  local by_name = key == "name"
+  table.sort(out, function(a, b)
+    local va, vb = want[a], want[b]
+    if va ~= vb then
+      if va == nil then return false end
+      if vb == nil then return true end
+      if by_name then return va < vb end
+      return va > vb
+    end
+    local oa, ob = order[a], order[b]
+    if oa ~= ob then return oa < ob end
+    return a.key < b.key
+  end)
+  return out
+end
+
 -- plan rows: key, the kind, the steps of the best route, the storage it takes
 local function srow(key, steps, storage, name, value)
   local rt = { steps = {}, storage = storage or 0 }
@@ -171,20 +207,103 @@ t.case("sort_rows_keys", function()
     srow("e", 1, 0, "Elder", 7) }
   local before = keys(rows)
   -- steps: fewest first, then less storage, then the key
-  t.eq(keys(screens.sort_rows(rows, "steps", value_of, name_of)), "cedba")
+  t.eq(keys(sort_rows(rows, "steps", value_of, name_of)), "cedba")
   -- name: a to z, case folded
-  t.eq(keys(screens.sort_rows(rows, "name", value_of, name_of)), "abcde")
+  t.eq(keys(sort_rows(rows, "name", value_of, name_of)), "abcde")
   -- a stat: highest first, equal ones in the steps order
-  t.eq(keys(screens.sort_rows(rows, 8, value_of, name_of)), "aecdb")
+  t.eq(keys(sort_rows(rows, 8, value_of, name_of)), "aecdb")
+  -- the game's order (screens.order_sort) is the same
+  local function ordered(key) return keys(screens.order_sort(screens.order_new(key, value_of, name_of), rows, require("plan").sort, function() end)) end
+  t.eq(ordered("steps"), "cedba")
+  t.eq(ordered("name"), "abcde")
+  t.eq(ordered(8), "aecdb")
   t.eq(keys(rows), before, "a new list: the input is left as it was")
 end)
 
 t.case("sort_rows_unknown_stat_falls_back", function()
   local rows = { srow("b", 2), srow("a", 3), srow("c", 1), srow("d", 1, 1) }
-  local steps = keys(screens.sort_rows(rows, "steps", function() return nil end, name_of))
-  t.eq(keys(screens.sort_rows(rows, 999, function() return nil end, name_of)), steps)
-  t.eq(keys(screens.sort_rows(rows, "nonsense", value_of, name_of)), steps)
-  t.eq(keys(screens.sort_rows(rows, nil, value_of, name_of)), steps)
+  local steps = keys(sort_rows(rows, "steps", function() return nil end, name_of))
+  t.eq(keys(sort_rows(rows, 999, function() return nil end, name_of)), steps)
+  t.eq(keys(sort_rows(rows, "nonsense", value_of, name_of)), steps)
+  t.eq(keys(sort_rows(rows, nil, value_of, name_of)), steps)
+  -- the game's order (screens.order_sort, and order_merge into a new order) falls back the same: an unknown stat, a nonsense
+  -- key, no key, a stat no row has a value of
+  local function none() return nil end
+  for _, case in ipairs({ { 999, none }, { "nonsense", value_of }, { nil, value_of }, { 8, none }, { "steps", value_of } }) do
+    local key, vo = case[1], case[2]
+    local label = "key " .. tostring(key)
+    t.eq(keys(screens.order_sort(screens.order_new(key, vo, name_of), rows, require("plan").sort, function() end)), steps, label)
+    local od = screens.order_new(key, vo, name_of)
+    t.eq(screens.order_merge(od, rows, #rows), true, label .. ": merged")
+    t.eq(keys(od.list), steps, label .. ": merged")
+  end
+end)
+
+-- The order kept (order_merge, order_sort) is sort_rows' order, snapshot after snapshot: rows changed, new and gone, a few or
+-- many at a time, by each key, the values read again only where a row's stamp changed.
+t.case("order_merge_and_sort_are_sort_rows", function()
+  local plan = require("plan")
+  local seed = 12345
+  local function rand(n) -- (a fixed sequence: the same lists each run)
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed % n + 1
+  end
+  local names = { "Alder Pin", "alder pin", "Birch", "Cedar Hook", "Dogwood", "Elm", "Fir Blade", "Gum" }
+  local function snapshot(prev, changes, adds)
+    local rows = {}
+    for _, r in ipairs(prev) do
+      local n = srow(r.key, #r.best.steps, r.best.storage, r.name, r.value)
+      n.best.result = { raw = r.best.result.raw }
+      rows[#rows + 1] = n
+    end
+    for _ = 1, changes do
+      local what = rand(4)
+      local i = #rows > 0 and rand(#rows) or 0
+      if adds or what == 1 or #rows < 4 then -- a new row
+        local n = srow(string.format("k%04d", rand(9999)), rand(3), rand(3) - 1, names[rand(#names)], rand(6) > 1 and rand(20) or nil)
+        n.best.result = { raw = tostring(rand(1000000)) }
+        rows[#rows + 1] = n
+      elseif what == 2 then -- a row gone
+        table.remove(rows, i)
+      else -- a row's numbers changed (its item anew: a new stamp)
+        local r = rows[i]
+        r.best.steps = {}
+        for s = 1, rand(3) do r.best.steps[s] = {} end
+        r.best.storage, r.value, r.name = rand(3) - 1, rand(6) > 1 and rand(20) or nil, names[rand(#names)]
+        r.best.result = { raw = tostring(rand(1000000)) }
+      end
+    end
+    local seen, out = {}, {} -- (a key once)
+    for _, r in ipairs(rows) do
+      if not seen[r.key] then seen[r.key], out[#out + 1] = true, r end
+    end
+    return out
+  end
+  local reads = 0
+  local function counted(r) reads = reads + 1 return r.value end
+  local function stamp(r) return r.best.result.raw end
+  local function pump() end
+  for _, key in ipairs({ "steps", "name", 8 }) do
+    local od = screens.order_new(key, counted, name_of, stamp)
+    local rows = snapshot({}, 300, true)
+    t.eq(screens.order_merge(od, rows, 16), false, "a first list is more than a few changed")
+    screens.order_sort(od, rows, plan.sort, pump)
+    t.eq(keys(od.list), keys(sort_rows(rows, key, value_of, name_of)), "sorted: " .. tostring(key))
+    local merged = 0
+    for round = 1, 60 do
+      local many = round % 10 == 0
+      rows = snapshot(rows, many and 80 or rand(12) - 1)
+      local before = reads
+      if screens.order_merge(od, rows, 16) then
+        merged = merged + 1
+        if key == 8 then t.ok(reads - before <= 16, "values read again only for rows with a new stamp") end
+      else
+        screens.order_sort(od, rows, plan.sort, pump)
+      end
+      t.eq(keys(od.list), keys(sort_rows(rows, key, value_of, name_of)), "round " .. round .. ": " .. tostring(key))
+    end
+    t.ok(merged >= 40, "most rounds merge (" .. merged .. ")")
+  end
 end)
 
 t.case("sort_label_title_case", function()

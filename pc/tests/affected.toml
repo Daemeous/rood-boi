@@ -108,7 +108,7 @@ suites = ["@default"]
 # renderer runs its CPU-safe share of it plus `null`; GL runs `gl_sanity`
 # (boot and RPC, a room, the opening, the goldens, the title's 2D) plus what
 # the files in `gl_paths` (the OpenGL renderer's own code) select.
-vulkan = ["ctest", "ps1_address_lint"]
+vulkan = ["ctest", "ps1_address_lint", "lua_stub_static"]
 null = ["null_backend_smoke"]
 gl_sanity = ["rpc_smoke", "opening_smoke", "golden_frames", "title_fade_smoke"]
 gl_paths = ["pc/src/gl_*", "pc/src/render_gl.h", "pc/src/post_gl.inc", "pc/src/gpu_hw.c", "pc/src/render.c",
