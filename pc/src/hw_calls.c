@@ -45,7 +45,7 @@ extern int pc_hw_replay_camera_now(float[3][3], float[3]);
 extern int pc_hw_replay_projection_now(float*, float*, float*);
 extern void pc_ui_bubbles_forget_pending(void) __attribute__((weak));
 
-/* Every record this thread made is applied first, then fn runs where the renderer lives. */
+/* Every record this thread made is applied first, and its content edits posted, then fn runs where the renderer lives. */
 static void call(void (*fn)(void*), void* arg)
 {
     if (pc_rt_on_thread()) {
@@ -53,6 +53,7 @@ static void call(void (*fn)(void*), void* arg)
         return;
     }
     pc_hwc_flush();
+    pc_hwc_publish_content(); /* (an edit since the last frame: a paused game's redraw shows it) */
     pc_rt_call(fn, arg);
 }
 typedef struct {

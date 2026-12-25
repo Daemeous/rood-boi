@@ -1443,6 +1443,22 @@ static void apply_call(void* arg)
     apply_batch(b);
     __atomic_store_n(&b->busy, 0, __ATOMIC_RELEASE);
 }
+/* The content the renderer thread reads from its own copies (the emissive catalog, the materials, their graphs and detail): the game thread's
+ * changes posted to it. With each batch, and before a call that runs on the renderer for the game thread (hw_calls.c): a paused game's
+ * redraw then shows an edit made since its last frame. */
+void pc_hwc_publish_content(void)
+{
+    if (pc_rt_on_thread() || !(pc_render_thread && &pc_vk_active && pc_vk_active))
+        return;
+    if (pc_emissive_catalog_publish)
+        pc_emissive_catalog_publish();
+    if (pc_materials_publish)
+        pc_materials_publish();
+    if (pc_material_graph_publish)
+        pc_material_graph_publish();
+    if (pc_material_detail_publish)
+        pc_material_detail_publish();
+}
 /* Hand the current batch over: the renderer applies it in order (in place, or on its thread), and the producer's count starts again. The
  * records the apply's own hooks find pending are none: the count is cleared first. */
 static void hwc_post(void)
@@ -1454,16 +1470,7 @@ static void hwc_post(void)
     b->vsync = pc_vsync_count();
     pc_hwc_pending = 0;
     struct apply_args args = { b };
-    if (pc_render_thread && &pc_vk_active && pc_vk_active) {
-        if (pc_emissive_catalog_publish)
-            pc_emissive_catalog_publish();
-        if (pc_materials_publish)
-            pc_materials_publish();
-        if (pc_material_graph_publish)
-            pc_material_graph_publish();
-        if (pc_material_detail_publish)
-            pc_material_detail_publish();
-    }
+    pc_hwc_publish_content();
     if (pc_render_thread >= 2) {
         __atomic_store_n(&b->busy, 1, __ATOMIC_RELAXED);
         pc_rt_post(apply_call, &args, sizeof args);

@@ -71,6 +71,7 @@ extern int pc_hwc_pending; /* bytes recorded and not yet applied */
 /* Set when a record was made that is not known to be self-contained where it is applied (hw_cmd.c `batchable`). */
 extern int pc_hwc_reads_game;
 void pc_hwc_flush(void);
+void pc_hwc_publish_content(void); /* the renderer's copies of the content catalogs brought up to date */
 void pc_hwc_post(void); /* hand the recorded batch to the renderer without waiting for it */
 /* The first thing a hook does: apply what the walk recorded before it. */
 #include "view.h"
