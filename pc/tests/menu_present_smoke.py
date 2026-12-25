@@ -5,7 +5,7 @@ two game frames, and at the game's own frames the picture is the game's.
 
     python3 pc/tests/menu_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes hand_command,...] [--pics DIR]
 
-Scenes: the hand (command list, Abilities, Items, Status, Options, quick list, Container), rows sliding in and out, and the Items list scrolling a row
+Scenes: the hand (command list, Abilities, Items, Status, Options, quick list, Container, the save's Yes / No ask), rows sliding in and out, and the Items list scrolling a row
 (setup_items_list: the misc bag filled to fourteen kinds). Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every
 run) from one mark, the same inputs: at the display's rate, with every image pinned to its game frame's tick (the game frame's own picture), with
 interpolation off (the game's memory), and at the display's rate with no input (the reference: the hand's bob, a band's light and the 3D move at
@@ -112,6 +112,17 @@ def setup_container(g):
     CP.storage_open(g)
 
 
+def setup_save_confirm(g):
+    """DATA > SAVE > the newest save: "Overwrite the file?", the hand on NO (MENU7's file menu, drawn at once: its hand published to glide,
+    hud_bridge.c pc_ui_hand_now_begin)."""
+    from ui_data_smoke import menu7_driver
+    menu7_driver(g, "save_confirm", pathlib.Path(".")).open_data()  # (no pictures kept: its directory unused)
+    g.press("circle", vsyncs=3, settle=150)  # SAVE: the list of saves, the NEW row first
+    g.press("down", vsyncs=3, settle=30)
+    g.press("circle", vsyncs=3, settle=150)  # the newest save: the ask, on NO
+    g.run(60)
+
+
 def act_button(button, run=70):
     def act(g):
         g.call("input", buttons=[button], vsyncs=3)
@@ -161,6 +172,7 @@ SCENES = {
     "hand_options": (then(setup_into(7, 8), "wait"), act_down, "the Options list (our pages)"),
     "hand_quick": (setup_quick, act_down, "the quick item list (L2 + Up)"),
     "hand_container": (setup_container, act_down, "Container (Storage's top menu)"),
+    "hand_save_confirm": (setup_save_confirm, act_up, "DATA > SAVE's \"Overwrite the file?\", the hand from NO to YES (MENU7's file menu)"),
     # Piece 2: the rows slide in and out (a window's rows: the game eases their place by its own steps per frame; the images between show it)
     "rows_abilities_in": (setup_at_command(2), act_button("circle"), "Battle Abilities' rows slide in", ROWS),
     "rows_abilities_out": (setup_into(2, 3, 120), act_button("cross"), "Battle Abilities' rows slide out", ROWS),

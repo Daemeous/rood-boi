@@ -31,7 +31,11 @@ edge (gpu_hw.c primitive_extend). With NO and then YES focused, each row's
 extension beside the 4:3 screen covers the same pixel rows as the row
 inside it (the cursor hand touching the edge cleared the extension in its
 rows: the bars came apart, the user's report), at rest (two presented
-images the same); Cross backs out without saving.
+images the same); Cross backs out without saving. In 16:9 and in 4:3
+(960 x 720), the hand on each row sits the same way against the row's word
+(its gold box from the word's left end and the row's top, and its size)
+and whole inside the window (the user's report: on YES it sat 190 pixels
+right of the edge, over the bar, as a hand pointing at no bar).
 
 Then, in 16:9, Game Over (Ashley's HP written to 0) > Continue > the LOAD
 menu (MENU7's file menu over the title's background, whose black texels
@@ -155,15 +159,46 @@ def bands(column, level=30):
     return runs
 
 
-def check_save_confirm(args, out, card, check):
-    """16:9: the save confirm's YES / NO rows are one piece each, their extensions at the rows' heights."""
+def hand_box(image):
+    """The pointing hand's bounding box (x0, y0, x1, y1) in the picture's top left (the Yes / No rows' corner): its gold pixels (red well over
+    blue; the rows are blue, their words white), or None."""
+    h, w = image.shape[:2]
+    part = image[: h // 3, : w // 2].astype(int)
+    r, g, b = part[..., 0], part[..., 1], part[..., 2]
+    ys, xs = np.nonzero((r > 150) & (r - b > 90) & (g > 40) & (r >= g))
+    if not len(xs):
+        return None
+    return int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
+
+
+def label_left(image, row, hand):
+    """The left end of a row's word (YES, NO): its white pixels inside the row's lines (first, last), left of the screen's middle and off
+    the hand; None without."""
+    h, w = image.shape[:2]
+    part = image[row[0]: row[1] + 1, : w // 2].astype(int)
+    white = part.min(axis=-1) > 200
+    if hand:
+        x0, y0, x1, y1 = hand
+        white[max(0, y0 - row[0]): max(0, y1 + 1 - row[0]), x0: x1 + 1] = False
+    xs = np.nonzero(white.any(axis=0))[0]
+    return int(xs.min()) if len(xs) else None
+
+
+def check_save_confirm(args, out, card, check, wide):
+    """The save confirm's YES / NO rows (16:9: one piece each, their extensions at the rows' heights) and the hand on each: the game puts it
+    the same way beside each row (_promptConfirm: x 0, 8 above the row), so in the picture it sits the same way against each row's word, whole
+    inside the window (the user's report, 16:9: on YES it sat 190 pixels right of the edge, over YES's bar, as the hand pointing at no bar:
+    260.c _pcHandLayer matched the hand's top, not its middle, with the bar's middle, and found only NO's bar near it)."""
+    aspect = "16:9" if wide else "4:3"
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
-    env = {"ROOD_WINDOW": "1280x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0", "ROOD_WIDESCREEN": "1"}
-    game = launch_at("save_room", card=card, fast=True, log=out / "game-16x9.log", extra_env=env)
+    env = {"ROOD_WINDOW": "1280x720" if wide else "960x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0",
+           "ROOD_WIDESCREEN": "1" if wide else "0"}
+    tag = "16x9" if wide else "4x3"
+    game = launch_at("save_room", card=card, fast=True, log=out / f"game-{tag}.log", extra_env=env)
     try:
-        game.call("graphics", widescreen=True)
+        game.call("graphics", widescreen=wide)
         # DATA, its chooser up (SAVE is the first row): waited for, as at a save point the room's picture is taken first
-        menu7_driver(game, "save-confirm", out).open_data()
+        menu7_driver(game, f"save-confirm-{tag}", out).open_data()
         game.press("circle", vsyncs=3, settle=150)  # SAVE: the list of saves, the NEW row first
         game.press("down", vsyncs=3, settle=30)
         game.press("circle", vsyncs=3, settle=150)  # the newest save: "Overwrite the file?"
@@ -182,17 +217,41 @@ def check_save_confirm(args, out, card, check):
         # The rows hold the left edge as in 4:3 (MENU7's Yes/No bars), so the rows themselves reach it; sampled inside the row.
         # (the edge sample sits just past the pointing hand, which holds the screen's edge beside the focused row)
         side_x, inside_x = 5 / 64, 3 / 16
-        for focus, press in (("NO", "down"), ("YES", "up")):  # (the ask opens on NO; from YES, down is NO)
+        places = {}
+        for focus, press in (("YES", "down"), ("NO", "up")):  # (the ask opens on NO; Up and Down each go to the other row)
             game.press(press, vsyncs=3, settle=30)
-            image = at_rest(f"confirm-{focus.lower()}")
+            image = at_rest(f"confirm-{tag}-{focus.lower()}")
             h, w = image.shape[:2]
             top = image[: h // 4]  # the rows sit at the top (PS1 y 18..46 of 224)
             side, inside = bands(top[:, int(w * side_x)]), bands(top[:, int(w * inside_x)])
             rows = [b for b in inside if b[1] - b[0] >= h // 40][:2]  # YES and NO (the file list starts below)
-            matched = [any(abs(s[0] - r[0]) <= 2 and abs(s[1] - r[1]) <= 2 for s in side) for r in rows]
-            check(len(rows) == 2 and all(matched),
-                  f"16:9 save confirm, {focus} focused: both rows reach the screen's edge at the rows' "
-                  f"heights (inside {rows}, beside the screen {side})")
+            if wide:
+                matched = [any(abs(s[0] - r[0]) <= 2 and abs(s[1] - r[1]) <= 2 for s in side) for r in rows]
+                check(len(rows) == 2 and all(matched),
+                      f"16:9 save confirm, {focus} focused: both rows reach the screen's edge at the rows' "
+                      f"heights (inside {rows}, beside the screen {side})")
+            hand = hand_box(image)
+            row = rows[0 if focus == "YES" else 1] if len(rows) == 2 else None
+            if hand and row:  # (the row the hand points at: the one whose top is nearest the hand's middle; the game sets it 8 above)
+                pointed = min(rows, key=lambda r: abs(r[0] - (hand[1] + hand[3]) / 2))
+                check(pointed == row, f"{aspect} save confirm, {focus} focused: the hand {hand} points at {focus}'s row {row} "
+                                      f"(nearest: {pointed})")
+            word = label_left(image, row, hand) if row else None
+            check(hand is not None and word is not None,
+                  f"{aspect} save confirm, {focus} focused: the hand ({hand}) and the row's word (row {row}, left end {word}) found")
+            if hand is None or word is None:
+                continue
+            x0, y0, x1, y1 = hand
+            check(x0 > 0 and y0 > 0 and x1 < w - 1 and y1 < h - 1,
+                  f"{aspect} save confirm, {focus} focused: the hand {hand} is whole inside the {w} x {h} window")
+            places[focus] = (x0 - word, y0 - row[0], x1 - x0, y1 - y0)
+            print(f"{aspect} {focus}: hand {hand}, row {row}, word from x {word}: the hand at {places[focus][:2]} from the "
+                  f"word's left and the row's top, {places[focus][2] + 1} x {places[focus][3] + 1}")
+        if len(places) == 2:
+            yes, no = places["YES"], places["NO"]
+            check(all(abs(a - b) <= 2 for a, b in zip(yes, no)),
+                  f"{aspect} save confirm: the hand sits the same way against YES as against NO (from the word's left and the row's top, "
+                  f"and its size: YES {yes}, NO {no})")
         game.press("cross", vsyncs=3, settle=60)  # NO: nothing saved
     finally:
         game.close()
@@ -371,7 +430,8 @@ def run(args, out, card, images):
         check(replays > 0, "interpolated images were checked")
     finally:
         game.close()
-    check_save_confirm(args, out, card, check)
+    check_save_confirm(args, out, card, check, wide=True)
+    check_save_confirm(args, out, card, check, wide=False)
     check_game_over_load(args, out, card, check)
     if failures:
         print(f"FAIL: {len(failures)} check(s)")

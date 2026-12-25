@@ -471,6 +471,11 @@ void pc_ui_window_at(const void* key, int first, int end, int x, int y);
  * before's at each image (hud_bridge.c). */
 void pc_ui_window_now_begin(const void* key, int x, int y);
 void pc_ui_window_now_end(void);
+/* A pointing hand drawn at once (the file menu's): the one sprite drawn at once between _begin and _end is published as a menu hand, which the
+ * present pass glides between the places the game sets it as it does the other menus' hands (gpu_hw.c draw_menu_hand), at the edge its draw
+ * holds; the game's draw is left out of the hardware picture (hud_bridge.c). */
+void pc_ui_hand_now_begin(void);
+void pc_ui_hand_now_end(void);
 /* Lines whose ends follow a moving point (the Status screen's limb leaders): items first .. end, published with their ends at the game frame
  * before (hud_bridge.c, ui_damage.h pc_ui_follow_lines); `key` names them (the limb). */
 void pc_ui_follow_lines_publish(int first, int end, int key);

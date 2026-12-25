@@ -1205,10 +1205,12 @@ static void _pcFileMenuBegin(int part)
     _pcScreen(1);
     pc_classic_immediate_begin(PC_CLASSIC_SITE_FILE_MENU);
 }
-/* menu_edges: the edge the hand holds, that of the Yes / No bar it points at (the files' hand stays the game's with their panels). */
+/* menu_edges: the edge the hand holds, that of the Yes / No bar it points at (the files' hand stays the game's with their panels). The
+ * game sets the 16-pixel hand 8 pixels above the bar it points at (_promptConfirm: y 10 for YES at 18, 26 for NO at 34): its middle is
+ * matched with the 12-pixel bar's. */
 static pc_view_layer _pcHandLayer(void)
 {
-    int hy = _selectCursorXy >> 16, nearest = 13, i;
+    int hy = (_selectCursorXy >> 16) + 8, nearest = 13, i;
     pc_view_layer best = PC_LAYER_DEFAULT;
     for (i = 3; i < 5; ++i) {
         int d = hy - (_fileMenuElements[i].y + 6);
@@ -1340,6 +1342,11 @@ static void _drawFileMenu(int framebuf)
         vs_now_tile(PC_ITEM_INHERIT, 0, vs_getRGB0(primTile, 0, 0, 0), vs_getXY(0, 187), vs_getWH(320, 52));
         vs_now_end(first); // Message dialog background
     }
+#ifdef ROOD_PC
+    _pcFileMenuEnd(framebuf);
+    _pcFileMenuBegin(3);
+    pc_ui_hand_now_begin(); /* (the hand, its own part: published to glide between its places, as the other menus' hands; after the part's begin, which sets the title flag the hand's screen key reads) */
+#endif
     if (_selectCursorXy != 0) {
         PC_MENU_VIEW_NOW(_pcHandLayer(),
             _drawSprt(_selectCursorXy, vs_getUV0Clut(32, 48, 896, 223), vs_getWH(16, 16),
@@ -1352,6 +1359,11 @@ static void _drawFileMenu(int framebuf)
     } else {
         _selectCursorColor = 0;
     }
+#ifdef ROOD_PC
+    _pcFileMenuEnd(framebuf);
+    pc_ui_hand_now_end();
+    _pcFileMenuBegin(4);
+#endif
     if (_memoryCardMessage != NULL) {
         PC_MENU_VIEW_NOW(PC_LAYER_MENU_LEFT, _printString(_memoryCardMessage, 16, 192, 0));
     }

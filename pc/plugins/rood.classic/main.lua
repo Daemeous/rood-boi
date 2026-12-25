@@ -2003,23 +2003,30 @@ M.draw.file_menu = function(e, d)
     end
     return
   end
-  local r = fr.rows
-  for i = 1, 3 do
-    local y = r.top - i
-    file_sprite(d, y << 16, y << 8, r.w[1] | (1 << 16), (m.x >> 6) | (((4 - i) << 21) | 256))
-    file_sprite(d, 256 | (y << 16), y << 8, r.w[2] | (1 << 16), ((m.x + 256) >> 6) | (((4 - i) << 21) | 256))
-  end
   -- (menu_edges: the caution and the message hold the left edge, the hand that of the bar it points at; the rows' shading, the
   -- message's tile and the fade span the screen)
   -- (no caution label: the message no longer warns about memory cards)
   local msg = fr.message
-  d.draw_run(nil, nil, classic_tile(0, msg.y, 320, msg.h, 0))
-  if m.cursor_xy ~= 0 then
-    local h = fr.hand
-    d.edge(anch("edges", m.hand_edge))
-    file_sprite(d, m.cursor_xy, file_uvc(h.u, h.v, h.clut_x, c.info.clut_y), h.w | (h.h << 16),
-      (h.saturation[m.cursor_color + 1] << 16) | c.digits.page)
+  if m.part == 1 then -- the band's shaded rows and the message's tile
+    local r = fr.rows
+    for i = 1, 3 do
+      local y = r.top - i
+      file_sprite(d, y << 16, y << 8, r.w[1] | (1 << 16), (m.x >> 6) | (((4 - i) << 21) | 256))
+      file_sprite(d, 256 | (y << 16), y << 8, r.w[2] | (1 << 16), ((m.x + 256) >> 6) | (((4 - i) << 21) | 256))
+    end
+    d.draw_run(nil, nil, classic_tile(0, msg.y, 320, msg.h, 0))
+    return
   end
+  if m.part == 3 then -- the hand (its own part: the present pass glides it, as the other menus' hands)
+    if m.cursor_xy ~= 0 then
+      local h = fr.hand
+      d.edge(anch("edges", m.hand_edge))
+      file_sprite(d, m.cursor_xy, file_uvc(h.u, h.v, h.clut_x, c.info.clut_y), h.w | (h.h << 16),
+        (h.saturation[m.cursor_color + 1] << 16) | c.digits.page)
+    end
+    return
+  end
+  -- part 4: the message and the fade
   d.edge(anch("edge_left"))
   if m.message then file_string(d, c.font, m.message, msg.x, msg.text_y, 0, m.arrow) end
   d.edge("game")

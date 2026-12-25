@@ -1294,10 +1294,49 @@ void pc_ui_window_now_begin(const void* key, int x, int y)
     now_window.keep = keep, now_window.dx = dx, now_window.dy = dy, now_window.mode = 0, now_window.anchor = -1;
 }
 
+/* The hand drawn at once (draw_items.h pc_ui_hand_now_begin): its one sprite a menu hand record, at its place among the draws. */
+static struct {
+    int open, screen;
+} now_hand HUD_HOST;
+static int immediate_title HUD_HOST;
+void pc_ui_hand_now_begin(void)
+{
+    now_hand.open = hud_publishing();
+    now_hand.screen = immediate_title ? -1 : vs_battle_menuState.currentMenu; /* (the title runs with no menu state of BATTLE's) */
+}
+
+void pc_ui_hand_now_end(void)
+{
+    now_hand.open = 0;
+}
+
+static int hand_now_items(int first, int end)
+{
+    static pc_ui_hud piece HUD_HOST;
+    int stop = end;
+    hud_cells_mode = 0;
+    if (!hud_cells(first, &stop, 0, &piece) || stop != end || piece.count != 1 || piece.cell[0].untextured || piece.cell[0].quad
+        || piece.cell[0].glyph)
+        return 0;
+    const pc_view_geometry edge = pc_frame_immediate_placement().geometry;
+    pc_ui_record record = { .kind = PC_UI_MENU_HAND };
+    record.hand.screen = now_hand.screen;
+    record.hand.anchor = edge == PC_VIEW_LEFT ? PC_HUD_ANCHOR_LEFT : edge == PC_VIEW_RIGHT ? PC_HUD_ANCHOR_RIGHT : PC_HUD_ANCHOR_GAME;
+    record.hand.sprite = piece.cell[0];
+    pc_frame_ui_now(&record);
+    for (int i = first; i < end; ++i)
+        pc_frame_item(i)->flags |= PC_ITEM_HW_HIDDEN;
+    return 1;
+}
+
 /* `run`: the items are drawn as a run (pc_frame_immediate_run: in pc_frame_order's order), else in the order they were made. */
 int pc_ui_window_now_items(int first, int end, int run)
 {
-    if (!now_window.open || first >= end || pc_classic_immediate_held()) /* (held back: not drawn) */
+    if (first >= end || pc_classic_immediate_held()) /* (held back: not drawn) */
+        return 0;
+    if (now_hand.open)
+        return hand_now_items(first, end);
+    if (!now_window.open)
         return 0;
     static pc_ui_hud piece HUD_HOST;
     int stop = end;
@@ -3749,7 +3788,6 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
 /* The file menu: MENU7's on currentMenu 7 (the Data screen, the save list after Storage, the game over's LOAD), the
  * title's copy (TITLE 22C.c: LOAD, the clear-data save) while its ranges say so (pc_classic_immediate_screen; the
  * title runs with no menu state of BATTLE's to read). MENUF's uploads: on its screens (currentMenu 15). */
-static int immediate_title HUD_HOST;
 void pc_classic_immediate_screen(int title) { immediate_title = title; }
 static int immediate_screen_of(int kind)
 {
@@ -3766,7 +3804,7 @@ void pc_classic_immediate_begin(int kind)
 }
 void pc_classic_immediate_site(int kind, void* record)
 {
-    static pc_hud_fields menu_parts[3] HUD_HOST, elements[10] HUD_HOST, menuf_load HUD_HOST;
+    static pc_hud_fields menu_parts[5] HUD_HOST, elements[10] HUD_HOST, menuf_load HUD_HOST;
     static pc_classic_packet lua[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
     const pc_classic_packet* game;
     pc_hud_fields* f;
@@ -3790,7 +3828,7 @@ void pc_classic_immediate_site(int kind, void* record)
     } else if (kind == PC_HUD_FILE_MENU) {
         const pc_classic_file_menu* m = record;
         typedef char pc_hud_file_menu_agrees[sizeof menu_parts[0].file_menu == sizeof *m ? 1 : -1];
-        f = &menu_parts[(unsigned)m->part % 3];
+        f = &menu_parts[(unsigned)m->part % 5];
         *f = (pc_hud_fields) { 0 };
         memcpy(&f->file_menu, m, sizeof f->file_menu);
         f->x = 0, f->y = m->part == 0 ? 176 : 0, f->w = 320, f->h = m->part == 0 ? 64 : m->part == 2 ? 176 : 240;

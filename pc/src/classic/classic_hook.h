@@ -184,12 +184,13 @@ typedef struct {
 typedef struct { int x, y, w, h; } pc_classic_rename_box;
 #define PC_CLASSIC_SITE_RENAME_BOX 41
 /* MENU7's file menu (260.c _drawFileMenu: the save list after Storage, Data's SAVE / LOAD), drawn at once (DrawPrim and
- * LoadImage, no ordering table: PC_CLASSIC_IMMEDIATE below). Its frame in two parts: part 0 the bottom band's two
- * sprites (before the elements), part 1 after them: the band's three shaded rows (x the frame buffer's, 0 or 320), the
- * caution sprite, the message's tile, the hand (cursor_xy packed, 0 none; cursor_color its saturation step before the
- * draw steps it), the message (has_message; its codes as the game keeps them, to 0xE7; arrow: _printString's blink step
- * before the draw) and the screen's fade. Part 2: the background's two sprites (_drawFileMenuBg: the title's LOAD and
- * clear-data save, the game over's LOAD; drawn before the frame). */
+ * LoadImage, no ordering table: PC_CLASSIC_IMMEDIATE below). Its frame in parts: part 0 the bottom band's two
+ * sprites (before the elements); after them part 1: the band's three shaded rows (x the frame buffer's, 0 or 320) and
+ * the message's tile; part 3: the hand (cursor_xy packed, 0 none; cursor_color its saturation step before the draw
+ * steps it; its own part, published to glide: draw_items.h pc_ui_hand_now_begin); part 4: the message (has_message; its
+ * codes as the game keeps them, to 0xE7; arrow: _printString's blink step before the draw) and the screen's fade.
+ * Part 2: the background's two sprites (_drawFileMenuBg: the title's LOAD and clear-data save, the game over's LOAD;
+ * drawn before the frame). */
 typedef struct {
     int part, x, cursor_xy, cursor_color, fade, arrow, has_message, hand_edge;
     unsigned char message[256];
