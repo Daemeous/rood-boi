@@ -543,6 +543,7 @@
 #include <limits.h>
 #include "room_effects.h"
 #include "render.h"
+#include "renderer_rq.h"
 #include "room_editor.h"
 #include "ui/container_store.h" /* the resident container, for the resident method */
 #include "editor_overlays.h"
@@ -708,15 +709,12 @@ extern void pc_ui_draw_pointer(float x, float y, int click, int right, float whe
 extern int pc_ui_menu_active(void) __attribute__((weak)); /* ui/menu_bridge.c (battle builds) */
 /* gpu_hw.c: the game's afterimage left out of free-camera views; environment.cpp:
  * rain drops the game drew, of them hidden by room geometry (render_stats). */
-extern long pc_hw_afterimages_skipped __attribute__((weak));
-extern int pc_hw_restore_holding(void) __attribute__((weak)); /* gpu_hw.c: the image of before a restore still kept (render_stats) */
-extern int pc_hwc_cells_stale_outside(void) __attribute__((weak)); /* hw_cmd.c: stale cells meeting no frame in use, asked of the renderer (render_stats) */
+extern void pc_hwc_renderer_stats(pc_renderer_stats* out) __attribute__((weak)); /* hw_cmd.c: the renderer's counts, asked of it (render_stats) */
 extern long pc_weather_drops __attribute__((weak)), pc_weather_drops_hidden __attribute__((weak));
 extern int pc_native_occlusion __attribute__((weak)), pc_native_actor_order __attribute__((weak)),
     pc_native_room_order __attribute__((weak)), pc_room_texture_lod __attribute__((weak)), pc_vertex_snap __attribute__((weak));
 extern float pc_native_room_slack[2] __attribute__((weak));
 extern float pc_native_actor_window __attribute__((weak));
-extern void render_stats_get(render_stats*) __attribute__((weak));
 
 #define LINE_MAX_BYTES 262144 /* the rooms list and lighting layers fit */
 
@@ -4943,17 +4941,11 @@ static void handle_method(int peer, const char* request)
             s.sampled ? "true" : "false", *path ? ",\"dump\":\"" : "", path, *path ? "\"" : "");
         reply(peer, id, result);
     } else if (!strcmp(method, "render_stats")) {
-        extern int pc_tex_resource_pairs(void) __attribute__((weak));
-        extern int pc_tex_resource_dropped(void) __attribute__((weak));
-        extern int pc_vk_gi_mover_entries(void) __attribute__((weak));
-        extern void pc_hw_tex_fills(unsigned long long* pages, unsigned long long* palettes) __attribute__((weak));
-        unsigned long long page_fills = 0, palette_fills = 0;
-        if (pc_hw_tex_fills)
-            pc_hw_tex_fills(&page_fills, &palette_fills);
-        render_stats st;
-        memset(&st, 0, sizeof st);
-        if (render_stats_get)
-            render_stats_get(&st);
+        pc_renderer_stats r; /* (asked of the renderer: every record before applied, read on its side) */
+        memset(&r, 0, sizeof r);
+        if (pc_hwc_renderer_stats)
+            pc_hwc_renderer_stats(&r);
+        const render_stats st = r.frame;
         snprintf(result, sizeof result,
             "{\"lists\":%d,\"instances\":%d,\"native_triangles\":%d,"
             "\"meshes\":%d,\"mesh_polygons\":%d,\"mesh_updates\":%d,"
@@ -4977,11 +4969,11 @@ static void handle_method(int peer, const char* request)
             st.legacy_other_triangles, st.shadow_markers,
             st.shadow_polygons, st.effect_markers, st.effect_polygons,
             st.skipped_effect_triangles, st.legacy_effect_triangles, st.vram_syncs, st.stale_rects, st.uv_effects,
-            st.narrowed_triangles, render_frame_serial(), &pc_hw_afterimages_skipped ? pc_hw_afterimages_skipped : 0,
+            st.narrowed_triangles, r.frame_serial, r.afterimages_skipped,
             &pc_weather_drops ? pc_weather_drops : 0, &pc_weather_drops_hidden ? pc_weather_drops_hidden : 0,
-            pc_tex_resource_pairs ? pc_tex_resource_pairs() : 0, pc_tex_resource_dropped ? pc_tex_resource_dropped() : 0, pc_vk_gi_mover_entries ? pc_vk_gi_mover_entries() : 0, page_fills, palette_fills,
-            pc_hw_restore_holding ? pc_hw_restore_holding() : 0, st.list_bytes, st.list_bytes_unneeded, st.list_bytes_pooled, st.list_array_events, st.lists_begun,
-            pc_hwc_cells_stale_outside ? pc_hwc_cells_stale_outside() : 0);
+            r.gi_tex_pairs, r.gi_tex_pairs_dropped, r.gi_mover_entries, r.page_fills, r.palette_fills,
+            r.restore_held, st.list_bytes, st.list_bytes_unneeded, st.list_bytes_pooled, st.list_array_events, st.lists_begun,
+            r.stale_outside);
         reply(peer, id, result);
     } else if (!strcmp(method, "scene")) {
         if (!pc_scene_triangles) {

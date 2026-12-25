@@ -7,6 +7,7 @@
 #define PC_RENDERER_RQ_H
 #include <stddef.h>
 #include <stdint.h>
+#include "render.h"
 typedef enum {
     PC_CAPTURE_GAME_FRAME, /* Packed 16-bit pixels, also stored in the texture provider. */
     PC_CAPTURE_DISPLAY,    /* Packed 16-bit pixels in the reply. */
@@ -19,7 +20,7 @@ typedef enum {
     PC_RQ_RESYNC,       /* the renderer's state rebuilt after a restore (pc_hw_resync); in: a texture memory (a state's or a mark's, which the renderer's store is rebuilt from as cells; NULL: its own) */
     PC_RQ_TEXMEM_READ,  /* arg x, y, w, h; out: w * h halfwords, the rectangle of the renderer's texture memory read from the provider's 16-bit layers (wrapping, mask bit included); result 1, or 0 with no renderer */
     PC_RQ_TEXMEM_VIEW,  /* out: 1024 x 512 halfwords, the renderer's texture memory read from the texture provider's layers (mask bit included); result 1, or 0 with no renderer */
-    PC_RQ_STALE_OUTSIDE, /* result: the renderer's stale cells meeting no frame in use (RPC render_stats stale_outside; 0 with no renderer) */
+    PC_RQ_STATS,        /* out: pc_renderer_stats (RPC render_stats: what the renderer counts, every record before it applied) */
 } pc_rq_kind;
 typedef struct pc_rq {
     pc_rq_kind kind;
@@ -39,6 +40,17 @@ typedef struct {
         uint16_t* pixels;
     } rect[8];
 } pc_rq_readback;
+/* RPC render_stats' renderer-side counts, read on the renderer's side (PC_RQ_STATS): never from the game thread while it runs. */
+typedef struct {
+    render_stats frame;        /* the last finished frame's (render.c render_stats_get) */
+    uint32_t frame_serial;     /* render.c render_frame_serial */
+    long afterimages_skipped;  /* gpu_hw.c: the game's afterimage left out of free-camera views */
+    int gi_tex_pairs, gi_tex_pairs_dropped; /* gpu_hw.c: (page, palette) pairs kept as resources for the rays, refused at the cap */
+    int gi_mover_entries;      /* vk_rt.inc: the movers' acceleration structures in use */
+    int restore_held;          /* gpu_hw.c: the image of before a restore still kept */
+    int stale_outside;         /* gpu_hw.c: stale cells meeting no frame in use */
+    unsigned long long page_fills, palette_fills; /* gpu_hw.c: the GPU's copies of a page or a palette made again */
+} pc_renderer_stats;
 int pc_renderer_rq(pc_rq* rq);
 void pc_rq_run(pc_rq* rq); /* the renderer's side: the one handler table */
 /* The game side frees a reply once it has what it wanted of it (a screenshot's, a frame read's): the game keeps no image of VRAM. */

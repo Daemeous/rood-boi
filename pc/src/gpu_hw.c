@@ -8464,7 +8464,7 @@ static void keep_frame(const recording* a, const recording* b)
     (void)a, (void)b;
 #endif
 }
-/* RPC render_stats "stale_outside" (PC_RQ_STALE_OUTSIDE: on the renderer's side, every record before applied): the stale cells meeting no
+/* RPC render_stats "stale_outside" (PC_RQ_STATS: on the renderer's side, every record before applied): the stale cells meeting no
  * frame in use (none: texture space is the texture memory's alone). */
 int pc_hw_cells_stale_outside(void)
 {

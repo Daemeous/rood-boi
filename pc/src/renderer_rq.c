@@ -13,6 +13,29 @@ extern void pc_hw_resync(const uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_view(uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_read(int, int, int, int, uint16_t*) __attribute__((weak));
 extern int pc_hw_cells_stale_outside(void) __attribute__((weak));
+extern void render_stats_get(render_stats*) __attribute__((weak));
+extern uint32_t render_frame_serial(void) __attribute__((weak));
+extern long pc_hw_afterimages_skipped __attribute__((weak));
+extern int pc_tex_resource_pairs(void) __attribute__((weak));
+extern int pc_tex_resource_dropped(void) __attribute__((weak));
+extern int pc_vk_gi_mover_entries(void) __attribute__((weak));
+extern int pc_hw_restore_holding(void) __attribute__((weak));
+extern void pc_hw_tex_fills(unsigned long long* pages, unsigned long long* palettes) __attribute__((weak));
+static void stats(pc_renderer_stats* s)
+{
+    memset(s, 0, sizeof *s);
+    if (render_stats_get)
+        render_stats_get(&s->frame);
+    s->frame_serial = render_frame_serial ? render_frame_serial() : 0;
+    s->afterimages_skipped = &pc_hw_afterimages_skipped ? pc_hw_afterimages_skipped : 0;
+    s->gi_tex_pairs = pc_tex_resource_pairs ? pc_tex_resource_pairs() : 0;
+    s->gi_tex_pairs_dropped = pc_tex_resource_dropped ? pc_tex_resource_dropped() : 0;
+    s->gi_mover_entries = pc_vk_gi_mover_entries ? pc_vk_gi_mover_entries() : 0;
+    s->restore_held = pc_hw_restore_holding ? pc_hw_restore_holding() : 0;
+    s->stale_outside = pc_hw_cells_stale_outside ? pc_hw_cells_stale_outside() : 0;
+    if (pc_hw_tex_fills)
+        pc_hw_tex_fills(&s->page_fills, &s->palette_fills);
+}
 extern void pc_hw_capture_target(int, int, int, int, pc_target_capture, pc_rq_readback*) __attribute__((weak));
 
 void pc_rq_run(pc_rq* rq)
@@ -47,8 +70,9 @@ void pc_rq_run(pc_rq* rq)
     case PC_RQ_TEXMEM_VIEW:
         rq->result = pc_hw_texmem_view && rq->out ? pc_hw_texmem_view(rq->out) : 0;
         break;
-    case PC_RQ_STALE_OUTSIDE:
-        rq->result = pc_hw_cells_stale_outside ? pc_hw_cells_stale_outside() : 0;
+    case PC_RQ_STATS:
+        if (rq->out)
+            stats(rq->out), rq->result = 1;
         break;
     }
 }

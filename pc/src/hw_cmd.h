@@ -148,7 +148,7 @@ int pc_hwc_frame_read(int x, int y, int w, int h, uint16_t* out); /* the game's 
 void pc_hwc_resync_texmem(const uint16_t* image); /* pc_hwc_resync from a given texture memory (a state's) instead of the renderer's own */
 int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out); /* a rectangle of the renderer's texture memory (1: read; 0: no renderer) */
 int pc_hwc_texmem_view(uint16_t* out); /* the renderer's texture memory, from the provider's layers (1: read; 0: no renderer) */
-int pc_hwc_cells_stale_outside(void); /* the renderer's stale cells meeting no frame in use, every record before applied (RPC render_stats) */
+void pc_hwc_renderer_stats(pc_renderer_stats* out); /* what the renderer counts, every record before applied (RPC render_stats) */
 void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h); /* the display rectangle's pixels, in the reply alone */
 /* The fences of the snapshot, rewind, photo and reload paths (renderer_rq.h): pc_hwc_drain returns when every record is applied and the
  * GPU is idle; pc_hwc_resync rebuilds the renderer's state from the game's VRAM after a restore. */

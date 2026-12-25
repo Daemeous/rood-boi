@@ -798,10 +798,10 @@ int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out)
     pc_rq rq = { .kind = PC_RQ_TEXMEM_READ, .arg = { x, y, w, h }, .out = out, .out_bytes = (size_t)w * (size_t)h * sizeof *out };
     return pc_renderer_rq(&rq);
 }
-int pc_hwc_cells_stale_outside(void)
+void pc_hwc_renderer_stats(pc_renderer_stats* out)
 {
-    pc_rq rq = { .kind = PC_RQ_STALE_OUTSIDE };
-    return pc_renderer_rq(&rq);
+    pc_rq rq = { .kind = PC_RQ_STATS, .out = out, .out_bytes = sizeof *out };
+    pc_renderer_rq(&rq);
 }
 /* The renderer's texture memory as the provider holds it (1024 x 512 halfwords into `out`): 1 when it was there to read, 0 with no renderer (the caller's array is the owner then). */
 int pc_hwc_texmem_view(uint16_t* out)
