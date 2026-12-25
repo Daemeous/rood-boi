@@ -146,9 +146,9 @@ void pc_hwc_palette_set(int slot, int first, int count, const uint16_t* colours,
 void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check); /* (no pixels: the renderer applies the copy to its own VRAM) */
 int pc_hwc_frame_read(int x, int y, int w, int h, uint16_t* out); /* the game's read of the drawn frame: the target's pixels as halfwords in `out` (0: no renderer, read the array) */
 void pc_hwc_resync_texmem(const uint16_t* image); /* pc_hwc_resync from a given texture memory (a state's) instead of the renderer's own */
-int pc_hwc_texmem_feed(const uint16_t* image); /* the renderer's texture memory rebuilt from an image, the target left alone (1: done; 0: no renderer) */
 int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out); /* a rectangle of the renderer's texture memory (1: read; 0: no renderer) */
 int pc_hwc_texmem_view(uint16_t* out); /* the renderer's texture memory, from the provider's layers (1: read; 0: no renderer) */
+int pc_hwc_cells_stale_outside(void); /* the renderer's stale cells meeting no frame in use, every record before applied (RPC render_stats) */
 void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h); /* the display rectangle's pixels, in the reply alone */
 /* The fences of the snapshot, rewind, photo and reload paths (renderer_rq.h): pc_hwc_drain returns when every record is applied and the
  * GPU is idle; pc_hwc_resync rebuilds the renderer's state from the game's VRAM after a restore. */

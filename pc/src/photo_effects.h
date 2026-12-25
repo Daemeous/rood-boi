@@ -133,15 +133,6 @@ typedef struct {
     unsigned state_bytes, table_bytes;
 } photo_effect_submission;
 
-/* Identity, interpolation and draw extent of the displayed recording in
- * the renderer checkpoint. Its commands still own their per-op state. */
-typedef struct {
-    uint32_t frame, previous;
-    float fraction;
-    int rect[4], operations, draws;
-    size_t effect_bytes;
-    int complete;
-} photo_scene_state;
 
 /* An operation boundary can lie inside a recorded triangle batch. A
  * span keeps both coordinates so the typed expansion it replaces can be
@@ -165,9 +156,6 @@ typedef struct {
     size_t effect_offset; /* offset in the retained typed payload, SIZE_MAX for a recorded span */
 } photo_scene_draw;
 
-int pc_hw_photo_scene_state_now(photo_scene_state* state);
-int pc_hw_photo_scene_draw_now(int index, photo_scene_draw* draw);
-const photo_scene_placement* pc_hw_photo_scene_placements_now(int* count);
 void pc_hwc_photo_placement(const int64_t* keys, int count, int64_t origin);
 void pc_hwc_photo_placement_end(void);
 void pc_hw_photo_placement_now(const void* keys, int count, int first, int total);

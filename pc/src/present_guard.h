@@ -8,7 +8,7 @@ extern __thread int pc_present_inside; /* this thread is inside a present (the r
 /* Call guard (ROOD_PRESENT_CANARY_CALLS=1): a function that reads game-owned state, called while the presenter runs and not through the
  * header, is reported (once per name, with a count at exit; ROOD_PRESENT_CANARY_ABORT=1 aborts at the first). Put PC_PRESENT_GUARD("name")
  * first in such a function. The header's own fill (before the presenter) is outside it. */
-extern int pc_present_guard_on, pc_present_paused;
+extern int pc_present_guard_on;
 /* ROOD_RENDER_GUARD_FATAL=1 checks guarded game access throughout renderer work,
  * including draw batches and mailbox requests outside the presenter. */
 void pc_render_guard_refuse(const char* message);

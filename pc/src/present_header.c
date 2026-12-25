@@ -87,7 +87,7 @@ pc_present_header pc_present_header_slots[PC_HEADER_SLOTS] __attribute__((sectio
 pc_present_header* pc_present_header_cur = &pc_present_header_slots[0];
 pc_present_header* pc_present_header_target = &pc_present_header_slots[0];
 __thread int pc_present_inside;
-int pc_present_guard_on, pc_present_paused;
+int pc_present_guard_on;
 static pthread_mutex_t slot_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t slot_free = PTHREAD_COND_INITIALIZER;
 static int slot_busy[PC_HEADER_SLOTS], slot_next;
@@ -163,7 +163,7 @@ static struct {
     unsigned char saved[16];
     int size;
 } entries[128];
-static int entry_count, paused;
+static int entry_count;
 
 /* ROOD_PRESENT_CANARY_SKIP=name,name: variables left alone (finding which live read a run still has). */
 static void add(const char* name, void* live, int size)
@@ -679,7 +679,7 @@ static void poison(int on)
 }
 void pc_present_guard_check(const char* what)
 {
-    if ((render_guard_fatal && pc_rt_on_thread()) || (pc_present_inside && pc_present_guard_on && !pc_present_paused))
+    if ((render_guard_fatal && pc_rt_on_thread()) || (pc_present_inside && pc_present_guard_on))
         pc_present_violation(what);
 }
 void pc_present_enter(void)
@@ -699,31 +699,15 @@ void pc_present_enter(void)
             fprintf(stderr, "[present-canary] not poisoning with the renderer thread async (render_thread 2): the game thread would read the poison\n");
         return;
     }
-    if (canary) {
+    if (canary)
         poison(1);
-        paused = 0;
-    }
 }
 void pc_present_leave(void)
 {
-    if (canary && pc_render_thread < 2) {
-        if (!paused)
-            poison(0);
-        paused = 0;
-    }
-    pc_present_inside = pc_present_paused = 0;
+    if (canary && pc_render_thread < 2)
+        poison(0);
+    pc_present_inside = 0;
     static unsigned leaves;
     if (pc_present_guard_on && ++leaves % 600 == 0)
         report_violations(); /* (the game may not exit through atexit) */
-}
-void pc_present_canary_pause(int on)
-{
-    pc_present_paused = on;
-    if (!canary || pc_render_thread >= 2 || on == paused)
-        return;
-    if (on)
-        poison(0); /* the live values back */
-    else
-        poison(1); /* (taking them again: the panel's edits are the new live values) */
-    paused = on;
 }

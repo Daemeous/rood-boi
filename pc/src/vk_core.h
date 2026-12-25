@@ -189,7 +189,6 @@ extern int pc_vk_active;
 /* Instance and device (no surface yet); 0 on failure (the caller falls back
  * to OpenGL). */
 int vk_core_init(const char* const* instance_extensions, uint32_t extension_count);
-void vk_core_shutdown(void);
 /* Destroy the device, every object made through vk_core's entry points,
  * `surface` and the instance (an engine reload; the window stays). */
 void vk_core_teardown(VkSurfaceKHR surface);
@@ -270,10 +269,8 @@ void vk_set_rendering_hook(void (*hook)(const vk_attachments* next));
 /* Called as each scope begins, with its attachments (vk_hw.c: a held linear session's target drawn in by another scope). */
 void vk_set_begin_hook(void (*hook)(const vk_attachments* attachments));
 int vk_checks_on(void); /* ROOD_VK_VALIDATE=1 / ROOD_VK_CHECKS=1: attachments are checked at every pass */
-int vk_check_failures(void);
 void vk_check_bind(VkPipelineBindPoint point, VkPipeline pipeline, void* caller); /* a pipeline's samples against the open pass's */
 void vk_end_rendering(void); /* ends an open scope (and barriers) */
-int vk_rendering_open(void);
 /* ROOD_PERF: a named GPU section starts here and lasts until the next
  * section or the end of the frame (`name` must stay valid: a literal). */
 void vk_section(const char* name);

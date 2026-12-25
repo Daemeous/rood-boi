@@ -484,6 +484,8 @@
  *                                restore_held: after a restore (a save state,
  *                                a rewind) the presenters still keep the image
  *                                of before it (gpu_hw.c pc_hw_restore_held)
+ *                                stale_outside: stale cells meeting no frame
+ *                                in use (0: texture space is never stale)
  *                                list_bytes: what the draw lists' arrays hold (list_bytes_unneeded: in arrays their list's kind does not
  *                                use; list_bytes_pooled: in the kinds' pools; list_array_events: their allocations, reallocations and frees since start)
  *                                (render.c, by list kind); lists_begun: the next
@@ -708,6 +710,7 @@ extern int pc_ui_menu_active(void) __attribute__((weak)); /* ui/menu_bridge.c (b
  * rain drops the game drew, of them hidden by room geometry (render_stats). */
 extern long pc_hw_afterimages_skipped __attribute__((weak));
 extern int pc_hw_restore_holding(void) __attribute__((weak)); /* gpu_hw.c: the image of before a restore still kept (render_stats) */
+extern int pc_hwc_cells_stale_outside(void) __attribute__((weak)); /* hw_cmd.c: stale cells meeting no frame in use, asked of the renderer (render_stats) */
 extern long pc_weather_drops __attribute__((weak)), pc_weather_drops_hidden __attribute__((weak));
 extern int pc_native_occlusion __attribute__((weak)), pc_native_actor_order __attribute__((weak)),
     pc_native_room_order __attribute__((weak)), pc_room_texture_lod __attribute__((weak)), pc_vertex_snap __attribute__((weak));
@@ -4963,7 +4966,7 @@ static void handle_method(int peer, const char* request)
             "\"effect_markers\":%d,\"effect_polygons\":%d,\"skipped_effect_triangles\":%d,"
             "\"legacy_effect_triangles\":%d,\"vram_syncs\":%d,\"stale_rects\":%d,\"uv_effects\":%d,"
             "\"narrowed_triangles\":%d,\"frame_serial\":%u,\"afterimages_skipped\":%ld,"
-            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"restore_held\":%d,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u}",
+            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"restore_held\":%d,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u,\"stale_outside\":%d}",
             st.lists, st.instances, st.native_triangles,
             st.meshes, st.mesh_polygons, st.mesh_updates,
             st.object_lists, st.object_instances, st.object_triangles,
@@ -4977,7 +4980,8 @@ static void handle_method(int peer, const char* request)
             st.narrowed_triangles, render_frame_serial(), &pc_hw_afterimages_skipped ? pc_hw_afterimages_skipped : 0,
             &pc_weather_drops ? pc_weather_drops : 0, &pc_weather_drops_hidden ? pc_weather_drops_hidden : 0,
             pc_tex_resource_pairs ? pc_tex_resource_pairs() : 0, pc_tex_resource_dropped ? pc_tex_resource_dropped() : 0, pc_vk_gi_mover_entries ? pc_vk_gi_mover_entries() : 0, page_fills, palette_fills,
-            pc_hw_restore_holding ? pc_hw_restore_holding() : 0, st.list_bytes, st.list_bytes_unneeded, st.list_bytes_pooled, st.list_array_events, st.lists_begun);
+            pc_hw_restore_holding ? pc_hw_restore_holding() : 0, st.list_bytes, st.list_bytes_unneeded, st.list_bytes_pooled, st.list_array_events, st.lists_begun,
+            pc_hwc_cells_stale_outside ? pc_hwc_cells_stale_outside() : 0);
         reply(peer, id, result);
     } else if (!strcmp(method, "scene")) {
         if (!pc_scene_triangles) {

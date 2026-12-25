@@ -67,7 +67,6 @@ extern "C" {
     X(redraw, 'P') \
     X(redraw_present, 'P') \
     X(text_overlay, 'P') \
-    X(text_overlay_held, 'P') \
     X(text_overlay_stats, 'P') \
     X(display_rect, 'P') \
     X(recorded_frames, 'P') \

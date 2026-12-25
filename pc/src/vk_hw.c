@@ -168,8 +168,6 @@ static void attach_targets(void)
 static int make_targets(int scale_x, int scale_y)
 {
     vk_hw.scale_x = scale_x, vk_hw.scale_y = scale_y;
-    if (!vk_hw.extent_w || !vk_hw.extent_h) /* (until the frames are known: the whole VRAM) */
-        vk_hw.extent_w = 1024, vk_hw.extent_h = 512;
     vk_hw.width = vk_hw.extent_w * scale_x;
     vk_hw.height = vk_hw.extent_h * scale_y;
     vk_hw.full_w = 1024 * scale_x;

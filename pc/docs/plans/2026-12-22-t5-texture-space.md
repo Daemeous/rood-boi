@@ -420,5 +420,27 @@ default fight lane, and the fade, map, picture, reload and cutscene suites of A3
 7. **PTGI, RT and post.** What sized itself from the target (`vk_rt.inc`, `ptgi.c`, `vk_render.inc`, `vk_present.c` SSAA, the photo
    paths `gpu_hw_photo.inc`, `vk_hw_photo.inc`, the dev overlay's size line) reads the shown frame's cell. Extra gate: the GI, effects and
    sky suites (`effects_world_smoke`, `sky_native_smoke`, `effects_particles_native_smoke`), `frame_cost` with GI on.
+   Done (2026-12-24) as a check: nothing here sized itself from the target any more. The traced and probe GI images, the fog
+   volume, the particles and supersampling's lit image are sized from the display (the shown frame's place, which is its cell:
+   step 6 kept every frame where it lies); the photo depths follow the target and are made again when it changes; the shaders take
+   the target's scale per axis (step 6), and the `% (1024, 512) * scale` left in them is the PS1's wrap of a frame past x 1024 (the
+   title's buffer 1), still reachable. ptgi.c's shaders and the `textureSize / 1024` fallbacks are OpenGL's, whose target stays the
+   whole VRAM. With GI on the picture is not deterministic on main itself (old against old: 19 of 189 `mainmenu` frames, 238 of 267
+   `story_evt-0069`, 82 of 120 of the fight), so old against new was measured against that: the same counts and sizes (the fight:
+   median 239 pixels a differing frame, channel at most 17, against old's own 329 and 20; the story routes at 16:9 2991 and 46
+   against 2797 and 37). `frame_cost_bench --gi`: GPU time per frame 2.11 to 1.65 ms (field), 2.54 to 2.16 (sphere), 1.51 to 0.98
+   (status). `effects_world_smoke` fails the same way on main (patches under interpolation, #129).
 8. **Cull.** The VRAM-grid leftovers: 1024 x 512 target constants, `cstale` over texture space, `pc_hw_upload`'s target path for
    texture uploads, `capture_into_renderer` if nothing reaches it, the lint baseline lowered.
+   Done (2026-12-24): an upload or a fill that meets no frame in use (a texture's, a palette's) is the texture memory's alone:
+   `pc_hw_upload` and `pc_hw_fill` no longer bake held text, end the MSAA scope or clear stale cells there (none can lie there:
+   no draw reaches texture space), and the target is not touched. The Vulkan target's "whole VRAM until the frames are known" went
+   (the extent is always set before the targets are made). Dead since the array went: `pc_hwc_texmem_feed` and its request (the
+   photo mark feeds the texture memory on the renderer's side), `pc_stale_bbox` and `pc_stale_meets`; with them two unused hooks
+   (`pc_hwr_span_shape_of`, `pc_hw_text_overlay_held` and its meter entry). Kept, and why: `capture_into_renderer` (a copy's source
+   or an own copy over a stale frame part still reads back through it); `cstale` stays a 1024 x 512 grid of 64 x 16 cells, and only cells meeting
+   frames in use are stale: a cell need not line up with a frame (the title's copyright at 678, 376 180 x 24 shares its edge cells
+   with texture space), so when frames leave use, once what they held is read back, every cell meeting no frame in use is cleared
+   (`pc_stale_outside`; RPC render_stats `stale_outside`, held at 0 by `frame_space_smoke` after the title and a rewind to it); the `% (1024, 512)` wrap (a frame past x 1024); the 1024 x 512 read buffers and `sync_image` (native reads
+   anywhere in VRAM); OpenGL's whole-VRAM target. The lint's counts did not move (nothing culled is a counted call: the 129
+   texture-space calls and 2891 words are the game's own uploads and pages, T5's object work), so the baseline stays where it is.

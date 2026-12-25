@@ -24,7 +24,6 @@ void pc_hwr_cover_effects(uint32_t list);
 void pc_hwr_begin_ot(void);
 void pc_hwr_marker(uint32_t list, const int* clip);
 void pc_hwr_translucent(uint32_t list);
-const span_shape* pc_hwr_span_shape_of(uintptr_t packet);
 /* The drawn areas (T1 R4e): where the renderer's target holds what the game's VRAM lacks (a primitive drew there). One set, the renderer's own
  * (the producer's copy went when the read-backs did: nothing asks the game's side whether an area is stale any more). Kinds: STALE_MISSING
  * (the game's VRAM lacks what the renderer drew: every primitive, since T5-6, and what a native list drew), STALE_PLACED (the target's picture
@@ -37,16 +36,16 @@ typedef struct {
     int in_ot;                        /* an ordering table is being drawn (its native areas are marked) */
 } pc_stale_set;
 void pc_stale_mark(pc_stale_set* set, const int* clip, int kind);
-/* Whether any cell is stale; whether one of `cells` meets the rectangle (x, y, w, h). */
+/* Whether any cell is stale. */
 int pc_stale_any(const pc_stale_set* set);
-int pc_stale_meets(const uint32_t* cells, int x, int y, int w, int h);
-/* The pixel rectangle {x0, y0, x1, y1} (cell-aligned, x1 and y1 exclusive) bounding the stale cells that meet (x, y, w, h); 0 when none does. */
-int pc_stale_bbox(const uint32_t* cells, int x, int y, int w, int h, int* out);
 int pc_stale_cells(const uint32_t* cells); /* how many are stale */
 /* A copy of (sx, sy, w, h) to (dx, dy): a drawn source leaves the destination drawn; a clean one makes it clean (the cells wholly inside it). */
 void pc_stale_copy(pc_stale_set* set, int sx, int sy, int dx, int dy, int w, int h);
 /* A write that leaves the renderer's VRAM and the target equal (an upload, a fill): the cells lying wholly inside (x, y, w, h) are no longer drawn. */
 void pc_stale_clear_covered(pc_stale_set* set, int x, int y, int w, int h);
-/* Like pc_stale_bbox over the MISSING (list 0) or PLACED (list 1) cells, without the cells whose rows in (x, y, w, h) are all equal again. */
+/* The stale cells (either list) that meet none of the n rectangles `keep` (x, y, w, h): how many, and with `clear` they are stale no more. */
+int pc_stale_outside(pc_stale_set* set, const int (*keep)[4], int n, int clear);
+/* The pixel rectangle {x0, y0, x1, y1} (cell-aligned, x1 and y1 exclusive) bounding the MISSING (list 0) or PLACED (list 1) cells that meet
+ * (x, y, w, h), without the cells whose rows in it are all equal again; 0 when none does. */
 int pc_stale_bbox_rows(const pc_stale_set* set, int list, int x, int y, int w, int h, int* out);
 #endif

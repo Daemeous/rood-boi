@@ -295,38 +295,6 @@ static int photo_copy_draw_sequence(void)
     return 1;
 }
 
-int pc_hw_photo_scene_draw_now(int index, photo_scene_draw* draw)
-{
-    if (!photo_picture || !photo_picture->scene_complete || index < 0 || index >= photo_picture->scene_draw_count)
-        return 0;
-    *draw = photo_picture->scene_draws[index];
-    return 1;
-}
-
-const photo_scene_placement* pc_hw_photo_scene_placements_now(int* count)
-{
-    *count = 0;
-    if (!photo_picture || !photo_picture->scene_complete)
-        return NULL;
-    const recording* frame = &photo_picture->frames[photo_picture->scene_frame];
-    *count = (int)frame->photo_placement_count;
-    return frame->photo_placements;
-}
-
-int pc_hw_photo_scene_state_now(photo_scene_state* state)
-{
-    if (!photo_picture || photo_picture->scene_frame < 0)
-        return 0;
-    const recording* frame = &photo_picture->frames[photo_picture->scene_frame];
-    const recording* previous_frame = &photo_picture->frames[photo_picture->scene_previous];
-    *state = (photo_scene_state){ .frame = frame->seq, .previous = previous_frame->seq,
-        .fraction = photo_picture->scene_fraction, .operations = frame->op_count,
-        .effect_bytes = frame->photo_effect_bytes, .draws = photo_picture->scene_draw_count,
-        .complete = photo_picture->scene_complete };
-    memcpy(state->rect, photo_picture->scene_rect, sizeof state->rect);
-    return 1;
-}
-
 static int photo_copy_recordings(recording target[3], const recording source[3])
 {
     for (int i = 0; i < 3; ++i) {

@@ -21,6 +21,8 @@ the texture memory where no frame is in use):
    title menu's frame overlap) are filed under the one that holds them.
    A draw still batched when its frame leaves use (the title menu's frame, the buffers alone again) is drawn with the frames it
    came before, and the texture memory has it.
+   A frame drawn in whose place does not line up with the 64 x 16 stale cells (the title's copyright line) leaves no stale cell
+   when it leaves use.
    In a game of its own (nothing dumped first): a sprite sampling texels the game put in texture space, after a fill over part
    of them, is redrawn as it was drawn live (a replay reads no texture space from its target).
 4. On Vulkan and OpenGL, without the check: a narrow image (a CLUT's width) uploaded over part of a cell a quad was drawn into
@@ -50,7 +52,8 @@ failures = []
 RED = (255, 0, 0)
 GREEN = 0x03E0  # (15-bit texel)
 BUFFER = (0, 0, 320, 224)  # the drawing area the writes use (inside buffer 0 at any of the game's buffer sizes)
-FRAME_0, FRAME_1, SAVE_0, TITLE_MENU = 0, 1, 4, 8  # frame ids (frames.h): the buffers, the save screen's buffer, the title menu's
+FRAME_0, FRAME_1, COPYRIGHT, SAVE_0, TITLE_MENU = 0, 1, 3, 4, 8  # frame ids (frames.h): the buffers, the title's copyright line, the save
+# screen's buffer, the title menu's
 
 
 def check(ok, what):
@@ -174,6 +177,12 @@ def static_cases(work):
         texels = {(words[i] | words[i + 1] << 8) & 0x7FFF for i in range(0, len(words), 2)}
         check(texels == {0x001F},
               f"a draw still batched when its frame leaves use is drawn, and the texture memory has it ({sorted(texels)[:4]})")
+        # (and) A frame drawn in leaves no stale cell behind when it leaves use (RPC render_stats stale_outside: the stale cells meeting no
+        # frame in use), though its place does not line up with the 64 x 16 cells: the title's copyright line, 678, 376 180 x 24.
+        game.call("gpu_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, then_reset=True, frame=COPYRIGHT, area_w=180, area_h=24,
+                  packet=word_hex(quad(0, 0, 180, 24, RED)))
+        outside = game.call("render_stats")["stale_outside"]
+        check(outside == 0, f"a frame drawn in whose place does not line up with the cells leaves no stale cell when it leaves use ({outside})")
 
         # 3. A screen copy ended by a copy in texture space (widescreen: a screen copy's sprite is a cover).
         game.call("graphics", widescreen=True)

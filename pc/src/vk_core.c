@@ -421,8 +421,6 @@ static int check_rendering(const vk_attachments* a, void* caller)
     }
     return ok;
 }
-static int check_failures;
-int vk_check_failures(void) { return check_failures; }
 /* Pipelines: the sample count each was made for (vk_pipeline), compared at every bind with the open pass's. */
 static struct {
     VkPipeline pipeline;
@@ -454,7 +452,6 @@ void vk_check_bind(VkPipelineBindPoint point, VkPipeline pipeline, void* caller)
         if (view_registry[i].view == view && view_registry[i].samples != want) {
             fprintf(stderr, "[vk] CHECK: pass '%s' (%p): a %d-sample pipeline drawn into %d-sample attachments\n",
                 check_section, caller, want, view_registry[i].samples);
-            check_failures++;
         }
 }
 static VkDebugUtilsMessengerEXT messenger;
@@ -983,16 +980,6 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
 }
 
 static void run_frame_done(int slot);
-void vk_core_shutdown(void)
-{
-    if (!vk.device)
-        return;
-    vkDeviceWaitIdle(vk.device);
-    for (int i = 0; i < VK_FRAMES; i++)
-        run_frame_done(i);
-    if (pipeline_cache.dirty)
-        pipeline_cache_save();
-}
 
 /* Destroy everything: the objects still alive (newest first), the device,
  * `surface` (the presenter's), the debug messenger and the instance. The
@@ -1488,7 +1475,6 @@ void vk_barrier(void)
         .pMemoryBarriers = &barrier };
     vkCmdPipelineBarrier2(vk_cmd(), &dependency);
 }
-int vk_rendering_open(void) { return rendering; }
 static void (*rendering_hook)(const vk_attachments* next);
 static int in_rendering_hook;
 void vk_set_rendering_hook(void (*hook)(const vk_attachments* next)) { rendering_hook = hook; }
@@ -1527,8 +1513,8 @@ void vk_begin_rendering(const vk_attachments* a)
     }
     if (rendering)
         end_scope();
-    if (vk_checks_on() && !check_rendering(a, __builtin_return_address(0)))
-        check_failures++;
+    if (vk_checks_on())
+        check_rendering(a, __builtin_return_address(0));
     VkRenderingAttachmentInfo colors[5], depth;
     for (int i = 0; i < a->color_count; i++)
         colors[i] = (VkRenderingAttachmentInfo){ .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,

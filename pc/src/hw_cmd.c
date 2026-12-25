@@ -793,17 +793,17 @@ void pc_hwc_resync_texmem(const uint16_t* image)
     pc_rq rq = { .kind = PC_RQ_RESYNC, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t) };
     pc_renderer_rq(&rq);
 }
-/* The renderer's texture memory as the provider holds it (1024 x 512 halfwords into `out`): 1 when it was there to read, 0 with no renderer (the caller's array is the owner then). */
-int pc_hwc_texmem_feed(const uint16_t* image)
-{
-    pc_rq rq = { .kind = PC_RQ_TEXMEM_FEED, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t) };
-    return pc_renderer_rq(&rq);
-}
 int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out)
 {
     pc_rq rq = { .kind = PC_RQ_TEXMEM_READ, .arg = { x, y, w, h }, .out = out, .out_bytes = (size_t)w * (size_t)h * sizeof *out };
     return pc_renderer_rq(&rq);
 }
+int pc_hwc_cells_stale_outside(void)
+{
+    pc_rq rq = { .kind = PC_RQ_STALE_OUTSIDE };
+    return pc_renderer_rq(&rq);
+}
+/* The renderer's texture memory as the provider holds it (1024 x 512 halfwords into `out`): 1 when it was there to read, 0 with no renderer (the caller's array is the owner then). */
 int pc_hwc_texmem_view(uint16_t* out)
 {
     pc_rq rq = { .kind = PC_RQ_TEXMEM_VIEW, .out = out, .out_bytes = 1024 * 512 * sizeof(uint16_t) };

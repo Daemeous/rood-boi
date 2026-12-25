@@ -18,8 +18,8 @@ typedef enum {
     PC_RQ_FRAME_STATE,  /* out: pc_renderer_frame_state: the shown picture's flags, fade and emissive lists (the header fill's) */
     PC_RQ_RESYNC,       /* the renderer's state rebuilt after a restore (pc_hw_resync); in: a texture memory (a state's or a mark's, which the renderer's store is rebuilt from as cells; NULL: its own) */
     PC_RQ_TEXMEM_READ,  /* arg x, y, w, h; out: w * h halfwords, the rectangle of the renderer's texture memory read from the provider's 16-bit layers (wrapping, mask bit included); result 1, or 0 with no renderer */
-    PC_RQ_TEXMEM_FEED,  /* in: 1024 x 512 halfwords: the renderer's texture memory rebuilt from these packed texture words, the target and the recordings left alone (a photo mark's restore: the target is the render's picture, which photo.cpp puts back and then resyncs the sampled copy); result 1, or 0 with no renderer */
     PC_RQ_TEXMEM_VIEW,  /* out: 1024 x 512 halfwords, the renderer's texture memory read from the texture provider's layers (mask bit included); result 1, or 0 with no renderer */
+    PC_RQ_STALE_OUTSIDE, /* result: the renderer's stale cells meeting no frame in use (RPC render_stats stale_outside; 0 with no renderer) */
 } pc_rq_kind;
 typedef struct pc_rq {
     pc_rq_kind kind;

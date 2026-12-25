@@ -1117,8 +1117,14 @@ static void frames_changed(const pc_frames_state* old)
         const pc_frames_state* from = pass ? &now : old; /* pass 0: the places going out of use; 1: those coming into use */
         const pc_frames_state* other = pass ? old : &now;
         hw_frames = *from;
-        if (pass) /* (what is read back is read from the target as it was; what comes into use is filled in the new one) */
+        if (pass) { /* (what is read back is read from the target as it was; what comes into use is filled in the new one) */
+            /* What left use is read back: no cell meeting no frame in use stays stale (a cell is 64 x 16, so the edge cells of a frame
+             * that does not line up with them, and the cells of a read-back that failed, would stay marked, and every draw sampling
+             * there would take own copies of texture space until a resync). */
+            int kept[SPACE_PARTS][4], n = space_parts(&now, 1, 0, 0, 1024, 512, kept, SPACE_PARTS);
+            pc_stale_outside(&cstale, (const int (*)[4])kept, n, 1);
             target_reach(&now);
+        }
         for (int frame = 0; frame < PC_FRAME_COUNT; frame++) {
             int local[4] = { 0, 0, 0, 0 }, r[4], parts[SPACE_PARTS][4];
             if (!(from->live & 1u << frame))
@@ -4550,18 +4556,21 @@ void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, int frame, cons
     ++pc_hw_space.fill[in_frame(x, y, w, h)];
     if (!pixels)
         space_check("a fill without pixels", x, y, w, h); /* (the texture memory would never have it) */
+    int parts[SPACE_PARTS][4], n = live_parts(x, y, w, h, parts); /* (none: in texture space, the texture memory's alone) */
     flush();
-    overlay_bake_rect(x, y, x + w, y + h);
+    if (n)
+        overlay_bake_rect(x, y, x + w, y + h);
     record_fill(x, y, w, h, r, g, b, frame, order);
     screen_copy_write(0, 0, x, y, w, h, 0);
     side_paint_forget(x, y, w, h);
+    if (!n)
+        return;
     fill_target(target_fbo, x, y, w, h, r, g, b);
     if (pixels) {
         pc_stale_clear_covered(&cstale, x, y, w, h);
     } else {
         /* The frame background and diagnostic clears change only the target (where frames are in use). */
-        int parts[SPACE_PARTS][4];
-        for (int i = 0, n = live_parts(x, y, w, h, parts); i < n; i++)
+        for (int i = 0; i < n; i++)
             mark_stale_kind(parts[i], STALE_PLACED);
     }
 }
@@ -4812,10 +4821,13 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_
     palette_measure(x, y, w, h);
     if (role == PC_UPLOAD_ROOM_DIM)
         room_dim_upload = 1;
+    int parts[SPACE_PARTS][4], n = live_parts(x, y, w, h, parts); /* (none: a texture's upload, the texture memory's alone) */
     flush();
-    overlay_bake_rect(x, y, x + w, y + h);
-    if (ms_scope == target_fbo)
-        ms_end_over(x, y, w, h);
+    if (n) {
+        overlay_bake_rect(x, y, x + w, y + h);
+        if (ms_scope == target_fbo)
+            ms_end_over(x, y, w, h);
+    }
     record_write(x, y, w, h);
     screen_copy_write(0, 0, x, y, w, h, 0);
     side_paint_forget(x, y, w, h);
@@ -4827,11 +4839,10 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_upload_
         upload_dirty(rect);
     }
     record_image_upload(x, y, w, h, pixels, screen_upload_compressed(x, y, w, h, role), order);
-    if (widescreen_screen_upload(x, y, w, h, role))
+    if (widescreen_screen_upload(x, y, w, h, role) || !n)
         return;
-    pc_stale_clear_covered(&cstale, x, y, w, h); /* (the array and the target are equal there now) */
-    int parts[SPACE_PARTS][4];
-    for (int i = 0, n = live_parts(x, y, w, h, parts); i < n; i++)
+    pc_stale_clear_covered(&cstale, x, y, w, h); /* (the texture memory and the target are equal there now) */
+    for (int i = 0; i < n; i++)
         upload_target_part(parts[i][0], parts[i][1], parts[i][2], parts[i][3]);
 }
 /* The texture memory's picture of (x, y, w, h) into the target. */
@@ -5067,7 +5078,7 @@ void pc_hw_forget_timeline_now(void)
 }
 /* The renderer's texture memory rebuilt from an image (its layers and VRAM, the cells of the image fed), nothing else: the target, the recordings and the stale areas are not touched;
  * the sampled copy is marked for upload. 0 with no renderer. */
-int pc_hw_texmem_feed(const uint16_t* image)
+static int pc_hw_texmem_feed(const uint16_t* image)
 {
     if (!pc_hw_active && !pc_hw_store)
         return 0;
@@ -8315,7 +8326,6 @@ void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_v
         swap_ui_overlay();
 }
 
-int pc_hw_text_overlay_held(void) { PC_HW_METER(text_overlay_held); return overlay_on ? overlay_count : -1; }
 void pc_hw_text_overlay_stats_now(long* held, long* baked, long* presented)
 { PC_HW_METER(text_overlay_stats);
     *held = overlay_on ? overlay_count : -1, *baked = overlay_baked, *presented = overlay_presented;
@@ -8444,6 +8454,13 @@ static void keep_frame(const recording* a, const recording* b)
 #else
     (void)a, (void)b;
 #endif
+}
+/* RPC render_stats "stale_outside" (PC_RQ_STALE_OUTSIDE: on the renderer's side, every record before applied): the stale cells meeting no
+ * frame in use (none: texture space is the texture memory's alone). */
+int pc_hw_cells_stale_outside(void)
+{
+    int kept[SPACE_PARTS][4], n = live_parts(0, 0, 1024, 512, kept);
+    return pc_stale_outside(&cstale, (const int (*)[4])kept, n, 0);
 }
 static void close_frame(unsigned vsync)
 {

@@ -124,20 +124,6 @@ static int compare_span_shapes(const void* a, const void* b)
     uintptr_t x = ((const span_shape*)a)->packet, y = ((const span_shape*)b)->packet;
     return x < y ? -1 : x > y;
 }
-const span_shape* pc_hwr_span_shape_of(uintptr_t packet)
-{
-    int lo = 0, hi = active_span_count - 1;
-    while (lo <= hi) {
-        int mid = (lo + hi) / 2;
-        if (active_spans[mid].packet == packet)
-            return &active_spans[mid];
-        if (active_spans[mid].packet < packet)
-            lo = mid + 1;
-        else
-            hi = mid - 1;
-    }
-    return NULL;
-}
 
 /* The attributes of the packet whose tag word is at `p` (guest memory for a table's packets, the lowered arena for items):
  * the effect, opacity and span ranges it lies in. Items supply their own placement. */
@@ -266,32 +252,6 @@ int pc_stale_cells(const uint32_t* cells)
         n += __builtin_popcount(cells[c]);
     return n;
 }
-int pc_stale_bbox(const uint32_t* cells, int x, int y, int w, int h, int* out)
-{
-    int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y, x1 = x + w > 1024 ? 1024 : x + w, y1 = y + h > 512 ? 512 : y + h;
-    if (x1 <= x0 || y1 <= y0)
-        return 0;
-    int c0 = x0 >> 6, c1 = (x1 - 1) >> 6, b0 = y0 >> 4, b1 = (y1 - 1) >> 4;
-    uint32_t bands = (b1 - b0 == 31 ? ~0u : ((1u << (b1 - b0 + 1)) - 1)) << b0;
-    int minc = 99, maxc = -1, minb = 99, maxb = -1;
-    for (int c = c0; c <= c1; c++) {
-        uint32_t bits = cells[c] & bands;
-        if (!bits)
-            continue;
-        minc = c < minc ? c : minc, maxc = c;
-        int lo = __builtin_ctz(bits), hi = 31 - __builtin_clz(bits);
-        minb = lo < minb ? lo : minb, maxb = hi > maxb ? hi : maxb;
-    }
-    if (maxc < 0)
-        return 0;
-    out[0] = minc * 64, out[1] = minb * 16, out[2] = (maxc + 1) * 64, out[3] = (maxb + 1) * 16;
-    return 1;
-}
-int pc_stale_meets(const uint32_t* cells, int x, int y, int w, int h)
-{
-    int box[4];
-    return pc_stale_bbox(cells, x, y, w, h, box);
-}
 void pc_stale_clear_covered(pc_stale_set* set, int x, int y, int w, int h)
 {
     if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > 1024 || y + h > 512)
@@ -307,6 +267,24 @@ void pc_stale_clear_covered(pc_stale_set* set, int x, int y, int w, int h)
                 set->missing[c] &= ~(1u << b), set->placed[c] &= ~(1u << b), set->rows[c][b] = 0;
         }
     }
+}
+int pc_stale_outside(pc_stale_set* set, const int (*keep)[4], int n, int clear)
+{
+    int count = 0;
+    for (int c = 0; c < 16; c++)
+        for (int b = 0; b < 32; b++) {
+            if (!((set->missing[c] | set->placed[c]) >> b & 1))
+                continue;
+            int met = 0;
+            for (int i = 0; i < n && !met; i++)
+                met = keep[i][0] < c * 64 + 64 && c * 64 < keep[i][0] + keep[i][2] && keep[i][1] < b * 16 + 16 && b * 16 < keep[i][1] + keep[i][3];
+            if (met)
+                continue;
+            ++count;
+            if (clear)
+                set->missing[c] &= ~(1u << b), set->placed[c] &= ~(1u << b), set->rows[c][b] = 0;
+        }
+    return count;
 }
 int pc_stale_bbox_rows(const pc_stale_set* set, int list, int x, int y, int w, int h, int* out)
 {

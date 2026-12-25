@@ -11,8 +11,8 @@ extern int pc_vk_baked_shadows_active(void) __attribute__((weak));
 extern void pc_hw_drain(void) __attribute__((weak));
 extern void pc_hw_resync(const uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_view(uint16_t*) __attribute__((weak));
-extern int pc_hw_texmem_feed(const uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_read(int, int, int, int, uint16_t*) __attribute__((weak));
+extern int pc_hw_cells_stale_outside(void) __attribute__((weak));
 extern void pc_hw_capture_target(int, int, int, int, pc_target_capture, pc_rq_readback*) __attribute__((weak));
 
 void pc_rq_run(pc_rq* rq)
@@ -44,11 +44,11 @@ void pc_rq_run(pc_rq* rq)
     case PC_RQ_TEXMEM_READ:
         rq->result = pc_hw_texmem_read && rq->out ? pc_hw_texmem_read(rq->arg[0], rq->arg[1], rq->arg[2], rq->arg[3], rq->out) : 0;
         break;
-    case PC_RQ_TEXMEM_FEED:
-        rq->result = pc_hw_texmem_feed && rq->in ? pc_hw_texmem_feed(rq->in) : 0;
-        break;
     case PC_RQ_TEXMEM_VIEW:
         rq->result = pc_hw_texmem_view && rq->out ? pc_hw_texmem_view(rq->out) : 0;
+        break;
+    case PC_RQ_STALE_OUTSIDE:
+        rq->result = pc_hw_cells_stale_outside ? pc_hw_cells_stale_outside() : 0;
         break;
     }
 }

@@ -238,7 +238,6 @@ int pc_ph_lighting_ao_traced(void);
 float pc_ph_lighting_traced_haze_density(void);
 void pc_present_enter(void);       /* the presenter begins: with the canary on, the live variables hold poison */
 void pc_present_leave(void);       /* ... and ends: they are restored */
-void pc_present_canary_pause(int on); /* 1: the live values back for a stretch of game-thread work inside the present (the overlay's build), 0: poison again */
 /* A value the present reads from its header, and anything outside a present (the editors, RPC dumps: the game thread's own calls) from the live variable. */
 #define PC_PH_GET(field, live) (pc_present_inside ? pc_present_header_now.field : (live))
 #include "present_guard.h"
