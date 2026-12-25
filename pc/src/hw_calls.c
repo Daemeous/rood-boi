@@ -77,6 +77,7 @@ typedef struct {
 static void redraw_call(void* p) { area_args* a = p; a->result = pc_hw_redraw_now(a->area); }
 int pc_hw_redraw(int area[4])
 {
+    pc_hwc_sync_settings(); /* (the native draw settings as they are now: a change since the last present redraws with it) */
     pc_hwc_sync_ui_draw_settings();
     area_args a = { area, 0 };
     call(redraw_call, &a);
@@ -88,6 +89,7 @@ typedef struct {
 static void redraw_present_call(void* p) { ((int_args*)p)->result = pc_hw_redraw_present_now(); }
 int pc_hw_redraw_present(void)
 {
+    pc_hwc_sync_settings(); /* (the native draw settings as they are now: a change since the last present redraws with it) */
     pc_hwc_sync_ui_draw_settings();
     int_args a = { 0, 0 };
     call(redraw_present_call, &a);

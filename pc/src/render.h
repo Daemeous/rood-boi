@@ -330,6 +330,9 @@ typedef struct {
     uint16_t size[2], period[2];
 } render_uv_effect;
 void render_list_uv_effects(uint32_t list, const render_uv_effect* effects, int count);
+/* The recording (its seq) the presenter is drawing again for the picture on screen, 0 when none: the draws traced for RPC uv_effects "drawn"
+ * carry it (others carry the recording in progress). */
+void render_uv_trace_redraw(unsigned seq);
 /* An animated texture copy. X and widths count packed VRAM words. */
 #define RENDER_ACTOR_TEXTURE_PARTS 4
 typedef struct {

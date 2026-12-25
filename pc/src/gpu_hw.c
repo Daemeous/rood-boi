@@ -1563,6 +1563,8 @@ static struct {
 static int scene_replayed;
 /* The recording present_ui drew again for the picture under the UI (its seq; 0: the picture is a target as the game or the in-between left it). */
 static unsigned scene_redrawn;
+/* The recording whose picture is on screen (its seq; 0: none): the one that drew the buffer shown. */
+static unsigned scene_shown;
 
 static void make_ui_target(void)
 {
@@ -6737,6 +6739,8 @@ void pc_hw_set_packet(const void* packet)
     poly_effect = cur_attr.effect;
 }
 static recording* recording_now(void) { return &recordings[recording_index]; }
+/* The recording in progress (its seq; RPC uv_effects "drawn": the frame a draw belongs to). */
+unsigned pc_hw_recording_seq(void) { return recording_now()->seq; }
 
 static void reset_recorded_images(recorded_image_store* store)
 {
@@ -11010,6 +11014,7 @@ static GLuint present_ui(GLuint source)
 {
     ui_overlay_selected = 0;
     scene_redrawn = 0;
+    scene_shown = shown_rect[2] > 0 && shown_rect[3] > 0 ? ui_recording()->seq : 0;
     if (photo_preparing || shown_rect[2] <= 0 || shown_rect[3] <= 0
         || (!recordings[newest].ui_count && !recordings[previous].ui_count))
         return source;
@@ -11050,9 +11055,11 @@ static GLuint present_ui(GLuint source)
     const recording* scene_frame = shown;
     int composed = presenting_replay && replay_ui_composed && source == replay.color && !photo_restored;
     if (!title && !presenting_replay && !photo_restored && recording_opening_matches(scene_frame)) {
+        render_uv_trace_redraw(scene_frame->seq);
         composed = compose_frame(scene_frame, scene_frame, 1.0f);
         if (!composed)
             replay_frame(scene_frame, scene_frame, 1.0f, NULL);
+        render_uv_trace_redraw(0);
         ms_end();
         scene = replay.color;
         force_replay = 1;
@@ -11115,10 +11122,11 @@ static GLuint present_ui(GLuint source)
 }
 
 int pc_hw_present_replayed(void) { return presenting_replay || scene_replayed; }
-/* The presenter's: the recording the picture being presented was drawn again from (0: none) and the newest recording (RPC present_dump_scene). */
-void pc_hw_presented_scene(unsigned* redrawn_out, unsigned* newest_out)
+/* The presenter's (RPC present_dump_scene): the recording the picture being presented was drawn again from (0: none), the newest recording and
+ * the one whose picture is on screen. */
+void pc_hw_presented_scene(unsigned* out)
 {
-    *redrawn_out = scene_redrawn, *newest_out = recordings[newest].seq;
+    out[0] = scene_redrawn, out[1] = recordings[newest].seq, out[2] = scene_shown;
 }
 /* The blend of the image being presented between two game frames (0 the one before, 1 the newest): 1 at a game frame. Moving world objects the presenter draws (range_disk.c) follow it. */
 float pc_hw_present_blend(void) { return presenting_replay ? present_blend : 1.0f; }

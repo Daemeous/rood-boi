@@ -1097,10 +1097,14 @@ static int uv_effect_table(const draw_list* list, float t, int interp_effects, u
     return n + 1;
 }
 /* The offsets the room list's first animated material was drawn with, per
- * draw (RPC uv_effects "drawn": what frame interpolation does with them). */
+ * draw (RPC uv_effects "drawn": what frame interpolation does with them, and
+ * which frame's offsets a picture drawn again for the screen has). */
 #define UV_TRACE 512
-static float uv_trace[UV_TRACE][4]; /* t, offset u + fraction, offset v + fraction, - */
+static float uv_trace[UV_TRACE][5]; /* t, offset u + fraction, offset v + fraction, the recording (seq), 1 if drawn again for the screen */
 static int uv_trace_count;
+static unsigned uv_trace_redraw;
+void render_uv_trace_redraw(unsigned seq) { uv_trace_redraw = seq; }
+extern unsigned pc_hw_recording_seq(void) __attribute__((weak)); /* gpu_hw.c: the recording in progress */
 static void uv_trace_record(const draw_list* list, float t)
 {
     if (!list->uv_effect_count || list->rules.objects || list->rules.layered || list->rules.effects)
@@ -1113,9 +1117,10 @@ static void uv_trace_record(const draw_list* list, float t)
     r[0] = t;
     r[1] = (float)table[1].offset[0] + table[1].shift[0];
     r[2] = (float)table[1].offset[1] + table[1].shift[1];
-    r[3] = 0;
+    r[3] = (float)(uv_trace_redraw ? uv_trace_redraw : pc_hw_recording_seq ? pc_hw_recording_seq() : 0);
+    r[4] = uv_trace_redraw != 0;
 }
-int render_uv_trace(float (*out)[4], int max)
+int render_uv_trace(float (*out)[5], int max)
 {
     int n = uv_trace_count < UV_TRACE ? uv_trace_count : UV_TRACE;
     if (n > max)

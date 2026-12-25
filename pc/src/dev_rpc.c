@@ -180,7 +180,8 @@
  *   screenshot {path}            write the displayed frame as a PPM
  *   present_dump {path}          the next presented window image (as seen) as a PPM
  *   present_dump_scene           that image's scene: the recording its picture under the UI
- *                                was drawn again from (redrawn, 0: none) and the newest one
+ *                                was drawn again from (redrawn, 0: none), the newest one and
+ *                                the one on screen (shown: the one that drew the buffer shown)
  *   vertex_trace {path, count}   a few vertices' view/screen positions, floored and
  *                                not, of the next `count` presented images (text)
  *   anim_trace {path, count, effects}  the object instances (bone palettes, game frame,
@@ -4442,13 +4443,14 @@ static void handle_method(int peer, const char* request)
             "{\"enabled\":%d,\"scene_uv_serial\":%d,\"rt_uv_updates\":%d,\"drawn\":[",
             pc_uv_effects_enabled, pc_scene_uv_serial ? pc_scene_uv_serial() : 0,
             &pc_rt_uv_updates ? pc_rt_uv_updates : 0);
-        /* the first effect's offsets as drawn (frame interpolation) since the last call */
-        extern int render_uv_trace(float (*)[4], int) __attribute__((weak));
-        static float trace[512][4];
+        /* the first effect's offsets as drawn (frame interpolation) since the last call: [t, u, v, the recording (the one in progress, or
+         * the one drawn again for the screen), 1 if drawn again] */
+        extern int render_uv_trace(float (*)[5], int) __attribute__((weak));
+        static float trace[512][5];
         int traced = render_uv_trace ? render_uv_trace(trace, 512) : 0;
         for (int i = 0; i < traced && used < (int)sizeof result - 16384; i++)
-            used += snprintf(result + used, sizeof result - used, "%s[%.3f,%.3f,%.3f]", i ? "," : "", trace[i][0],
-                trace[i][1], trace[i][2]);
+            used += snprintf(result + used, sizeof result - used, "%s[%.3f,%.3f,%.3f,%u,%d]", i ? "," : "", trace[i][0],
+                trace[i][1], trace[i][2], (unsigned)trace[i][3], (int)trace[i][4]);
         used += snprintf(result + used, sizeof result - used, "],\"effects\":[");
         for (int i = 0; i < count && used < (int)sizeof result - 400; i++)
             used += snprintf(result + used, sizeof result - used,
@@ -5716,12 +5718,13 @@ static void handle_method(int peer, const char* request)
         snprintf(result, sizeof result, "{\"path\":\"%s\"}", json_str(path));
         reply(peer, id, result);
     } else if (!strcmp(method, "present_dump_scene")) {
-        extern unsigned pc_present_capture_scene[2] __attribute__((weak));
+        extern unsigned pc_present_capture_scene[3] __attribute__((weak));
         if (!pc_present_capture_scene) {
             fail(peer, id, -32000, "no presenter");
             return;
         }
-        snprintf(result, sizeof result, "{\"redrawn\":%u,\"newest\":%u}", pc_present_capture_scene[0], pc_present_capture_scene[1]);
+        snprintf(result, sizeof result, "{\"redrawn\":%u,\"newest\":%u,\"shown\":%u}", pc_present_capture_scene[0], pc_present_capture_scene[1],
+            pc_present_capture_scene[2]);
         reply(peer, id, result);
     } else if (!strcmp(method, "editor_camera")) {
         /* The editor's free camera: {x, y, z, yaw, pitch} sets it (and turns

@@ -24,16 +24,26 @@ Checks:
 - A models the effects (RPC uv_effects), they move, and no mesh is rewritten
   (render_stats mesh_updates stays; uv_effects counts the table);
 - B rewrites meshes (the fallback still works);
+- each picture is the game frame on screen (RPC present_dump_scene
+  "shown": with the buffers alternating, the one before the newest while
+  the newest is drawn into the other buffer). The minimap's shape records
+  make present_ui draw that frame again under the UI on every present; a
+  picture so drawn is of that frame, and in A its first animated material
+  is drawn with that frame's own offsets (RPC uv_effects "drawn" rows
+  tagged with the recording drawn again, against the rows of the game's
+  own draws of that recording), not the newest frame's: some of
+  the pictures checked must be of frames whose offsets differ from the
+  newest's, so a redraw that took the newest frame's UVs fails;
 - a box around the save point's ring below Ashley's feet (the sigil
   animating, nothing else moving) is pixel-identical in A and B on
-  matched frames whose picture is the newest game frame (when no frames
-  match, as when a run's camera came to rest elsewhere: the 32-bit build
-  does not replay sessions exactly, the comparison is skipped with a note);
-- a picture present_ui drew again from an older game frame (the frame on
-  screen while the newer one is drawn: RPC present_dump_scene; the one
-  after the checkpoint, where the UI has records) is drawn in A with that
-  frame's own offsets. B cannot draw it (its meshes hold the newest
-  frame's UVs), so such pictures are not compared;
+  matched frames (the same offsets and camera). B's meshes hold the UVs
+  the game wrote last (its offsets at the capture, past the frame on
+  screen's), so B draws the frame on screen again with them: a B picture
+  drawn again is matched by the offsets its meshes hold, not by its
+  frame's (when no
+  frames match, as when a run's camera came to rest elsewhere: the 32-bit
+  build does not replay sessions exactly, the comparison is skipped with a
+  note);
 - overrides: freeze holds the drawn offset while the game's moves; speed 2
   moves it twice as far;
 - frame interpolation (present_rate 2; RPC uv_effects "drawn": the first
@@ -109,35 +119,65 @@ class Run:
         return state.get("player") and (state.get("zone"), state.get("room")) == (9, 17), state
 
     def capture(self):
-        """FRAMES game frames whose picture is the newest game frame as [(offsets, image)], render_stats before/after,
-        and the pictures drawn again from an older frame as [(the offsets drawn, that frame's offsets, the newest's)]."""
+        """FRAMES pictures of the game frame on screen as [(key, image, scene)]: the key is that frame's effects' offsets and camera (with
+        the picture's place among those of one key), the scene is present_dump_scene's with "redraw" (the first effect's offsets
+        present_ui drew the frame again with, [] when it was not drawn again), "now" (the game's offsets and camera at the capture: what
+        B's meshes hold) and "newer" (the newest frame's offsets differ from it). Also the first effect's offsets
+        each recording was drawn with as the game drew it ({seq: {(u, v)}}) and render_stats before/after.
+
+        RPC uv_effects "drawn" rows are [t, u, v, the recording, 1 if drawn again for the screen]; the game's
+        offsets read when it stops are the ones its next draws take, so they belong to the recording of the next draw traced (read
+        every vsync, so that each recording's first draw follows a read)."""
         game = self.game
-        frames, older = [], []
-        before = game.call("render_stats")
-        for i in range(FRAMES + 8):
-            if len(frames) == FRAMES:
-                break
-            on_screen = tuple(game.call("uv_effects")["effects"][0]["game_offset"])  # (the newest frame so far; clears the drawn trace)
-            image = gf.capture(game, self.out / "frame")
+        frames = []
+        history, live = {}, {}  # recording seq -> (the effects' offsets, the camera); {(u, v)} as drawn
+        pending, again = None, []  # (the rows drawn again since the last capture)
+
+        def read():
+            """The draws traced since the last read; the game's state now goes to the next recording drawn."""
+            nonlocal pending
             uv = game.call("uv_effects")
-            scene = game.call("present_dump_scene")
-            if scene["redrawn"] and scene["redrawn"] != scene["newest"]:
-                older.append(([tuple(int(v) for v in row[1:]) for row in uv["drawn"]], on_screen,
-                              tuple(uv["effects"][0]["game_offset"])))
-                game.run(2)
-                continue
-            effects = uv["effects"]
             camera = game.call("scene").get("camera") or {}
             pose = tuple(round(v, 3) for row in camera.get("rotation", []) for v in row) + tuple(
                 round(v) for v in camera.get("translation", []))
-            key = (tuple(tuple(e["game_offset"]) for e in effects), pose)
-            # (the effects step every few frames: the frames of one step in order)
-            frames.append(((*key, sum(k[:2] == key for k, _ in frames)), image))
+            game_draws = [row for row in uv["drawn"] if row[0] >= 1 and not row[4]]
+            if pending and game_draws:
+                history.setdefault(int(game_draws[0][3]), pending)
+            for t, u, v, seq, _ in game_draws:
+                live.setdefault(int(seq), set()).add((int(u), int(v)))
+            again.extend(row for row in uv["drawn"] if row[4])
+            pending = (tuple(tuple(e["game_offset"]) for e in uv["effects"]), pose)
+            return uv
+
+        before = game.call("render_stats")
+        read()
+        for i in range(FRAMES * 3):
+            if len(frames) == FRAMES:
+                break
+            image = gf.capture(game, self.out / "frame")
+            read()  # (the capture's draws: a paused game's presents show the picture present_ui made at the first after a step)
+            redraws = list(again)
+            again.clear()
+            scene = game.call("present_dump_scene")
+            now = pending  # (the game's state at the capture: what B's meshes hold)
+            # (a vsync at a time, so that each recording's draws come after a read of the state they took)
+            game.run(1)
+            read()
+            game.run(1)
+            read()
+            shown = scene["shown"]
+            if shown not in history:  # (the first)
+                continue
+            key = history[shown]
+            scene["redraw"] = [(int(row[1]), int(row[2])) for row in redraws if int(row[3]) == shown]
+            scene["now"] = now
+            newest = live.get(scene["newest"])
+            scene["newer"] = bool(newest) and newest != live.get(shown)
+            frames.append((key, image, scene))
             if self.keep:
                 Image.fromarray(image).save(self.out / f"frame-{i:02d}.png")
-            game.run(2)
         after = game.call("render_stats")
-        return frames, older, before, after
+        return frames, live, before, after
 
     def close(self):
         self.game.close()
@@ -147,9 +187,12 @@ class Run:
 
 
 def compare(name, frames_a, frames_x, check):
-    """The box around the ring on matched frames (same offsets and camera)."""
-    other = dict(frames_x)
-    matched = [(image, other[key]) for key, image in frames_a if key in other]
+    """The box around the ring on matched frames (same offsets and camera). A key two of frames_x's pictures share is not
+    compared: they are of different moments (B's pictures drawn again are keyed by the offsets their meshes hold, which stay while
+    the picture changes at the box's top)."""
+    keys = [key for key, _, _ in frames_x]
+    other = {key: image for key, image, _ in frames_x if keys.count(key) == 1}
+    matched = [(image, other[key]) for key, image, _ in frames_a if key in other]
     differing = [int(changed(x[RING], y[RING]).sum()) for x, y in matched]
     size = (RING[0].stop - RING[0].start) * (RING[1].stop - RING[1].start)
     print(f"{name}: {len(matched)} matched frames; pixels differing around the ring {differing} of {size}")
@@ -173,23 +216,23 @@ def interpolation(game, check):
         # before the in-betweens leading to it are presented).
         between = [row for row in rows if row[0] < 1]
         steps, wraps = [], 0
-        for (_, _, a), (_, _, b) in zip(between, between[1:]):
+        for (_, _, a, *_), (_, _, b, *_) in zip(between, between[1:]):
             d = b - a
             if period and d < -period / 2:
                 d += period  # the scroll wrapped
                 wraps += 1
             steps.append(round(d, 3))
         drawn[interp] = (rows, steps, wraps)
-        print(f"interpolate {int(interp)}: v drawn {[round(v, 2) for _, _, v in rows[:40]]}... ({wraps} wraps)")
+        print(f"interpolate {int(interp)}: v drawn {[round(row[2], 2) for row in rows[:40]]}... ({wraps} wraps)")
     game.call("graphics", interpolate=False, present_rate=1)
 
     def fractional(rows):
-        return [abs(v - round(v)) > 1e-3 for _, _, v in rows]
+        return [abs(row[2] - round(row[2])) > 1e-3 for row in rows]
 
     rows0, _, _ = drawn[False]
     rows1, steps1, wraps1 = drawn[True]
     check(len(rows0) >= 8 and not any(fractional(rows0)), "interpolation off: whole texels only (the game frames' own offsets)")
-    live = [f for (t, _, _), f in zip(rows1, fractional(rows1)) if t >= 1]
+    live = [f for row, f in zip(rows1, fractional(rows1)) if row[0] >= 1]
     check(any(fractional(rows1)) and live and not any(live),
           "interpolation on: in-between draws between texels, game frames on whole texels")
     backwards = [d for d in steps1 if d < -1e-3 or d > 1.01]
@@ -228,12 +271,28 @@ def main():
         print(f"zone 9 room 17: {len(effects)} UV effects, {len(modelled)} modelled "
               f"(types {sorted(set(e['type'] for e in effects))})")
         check(len(modelled) >= 1 and len(modelled) == len(effects), "the save room's UV effects are animated materials")
-        frames_a, older, before, after = a.capture()
-        for drawn, frame, newest in older:
-            check(drawn and all(d == frame for d in drawn) and frame != newest,
-                  f"a picture drawn again from the frame on screen has that frame's offsets ({frame}; drawn {drawn}; the newest {newest})")
-        check(len(frames_a) == FRAMES, f"{len(frames_a)} pictures of the newest game frame ({len(older)} of an older one)")
-        moving = len(set(o for o, _ in frames_a))
+        frames_a, live, before, after = a.capture()
+        check(len(frames_a) == FRAMES, f"{len(frames_a)} pictures of the game frame on screen")
+        # The offsets each frame was drawn with as the game drew it: one per recording, and the game's offsets read while it was made.
+        drawn_live = {seq: next(iter(v)) for seq, v in live.items() if len(v) == 1}
+        check(len(drawn_live) == len(live), f"each recording's draws have one offset ({[s for s, v in live.items() if len(v) > 1]})")
+        known = [(key[0][0], drawn_live[scene["shown"]]) for key, _, scene in frames_a if scene["shown"] in drawn_live]
+        check(len(known) == FRAMES and all(tuple(a) == b for a, b in known),
+              f"the frame on screen's offsets are the ones the game drew it with ({len(known)} frames; "
+              f"{[(a, b) for a, b in known if tuple(a) != b]})")
+        redrawn = [(key, scene) for key, _, scene in frames_a if scene["redrawn"]]
+        check(all(scene["redrawn"] == scene["shown"] for _, scene in redrawn),
+              f"a picture drawn again is of the frame on screen ({[(s['redrawn'], s['shown']) for _, s in redrawn if s['redrawn'] != s['shown']]})")
+        traced = [(key, scene) for key, scene in redrawn if scene["redraw"]]
+        wrong = [(scene["shown"], drawn_live.get(scene["shown"]), scene["redraw"]) for key, scene in traced
+                 if any(d != drawn_live.get(scene["shown"]) for d in scene["redraw"])]
+        differing = [scene["shown"] for _, scene in traced if scene["newer"]]
+        print(f"{len(redrawn)} pictures drawn again ({len(traced)} traced; {len(differing)} of a frame whose offsets "
+              f"are not the newest's)")
+        check(not wrong, f"a frame drawn again for the screen has that frame's own offsets, not the newest's ({wrong})")
+        check(len(traced) >= FRAMES // 2 and differing,
+              f"the redraws checked include frames whose offsets differ from the newest's ({len(differing)} of {len(traced)})")
+        moving = len(set(key[0] for key, _, _ in frames_a))
         check(moving >= FRAMES // 4, f"the effects move ({moving} distinct offsets in {FRAMES} frames)")
         updates = after["mesh_updates"] - before["mesh_updates"]
         check(updates == 0, f"no native mesh is rewritten ({updates} mesh updates)")
@@ -289,9 +348,14 @@ def main():
     b = Run("redecode", args, out, {"ROOD_UV_EFFECTS": "0"})
     try:
         entered, _ = b.enter()
-        frames_b, _, before, after = b.capture() if entered else ([], [], {}, {})
+        frames_b, _, before, after = b.capture() if entered else ([], {}, {}, {})
         updates = after.get("mesh_updates", 0) - before.get("mesh_updates", 0)
         check(entered and updates > 0, f"with ROOD_UV_EFFECTS=0 the meshes are re-decoded ({updates} updates)")
+        # B's meshes hold the UVs the game wrote last: its offsets at the capture, already stepped for the frame it makes next, a step
+        # or more past the frame on screen's. present_ui draws the frame on screen again with them, so no B picture is its frame's
+        # own. The ring's box has nothing else moving: a B picture drawn again is keyed by the offsets its meshes hold and compared
+        # with A's picture of the frame drawn with those.
+        frames_b = [(f[2]["now"] if f[2]["redrawn"] else f[0], f[1], f[2]) for f in frames_b]
     finally:
         check(b.close(), "B: no crash or shader error")
 
