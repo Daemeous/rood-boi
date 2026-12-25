@@ -26,8 +26,9 @@ The projection log matches any pixel the GTE projected to, so:
     - RPC render_stats narrowed_triangles 0 while Ashley's model is drawn
       (object_lists > 0);
     - each stat row's band (11 lines, the game's _renderStatPage): every line
-      starts at the same column, and nothing is drawn left of the 4:3 screen
-      on those rows;
+      starts at the same column, the one the panel holds (the stat page holds
+      the 4:3 screen's left edge, so the view's left edge), and nothing is
+      drawn left of it on those rows;
     - the headers EQUIP/WEAPON and CLASS/AFFINITY/TYPE (ui_text font, the
       line layout: RPC ui_text lines): the ink gaps between neighbouring
       letters are even (the largest at most GAP_SPREAD PS1 pixels over the
@@ -134,11 +135,13 @@ def narrowed_frames(game, what, frames=20, models=True):
 
 
 def band_rows(image, display, what):
-    """Each stat row's label band starts at one column; nothing left of the 4:3 screen on its rows.
-    display: the display area (RPC ui_upscale display: x, y, w, h), which the view shows."""
+    """Each stat row's label band starts at one column, the column the panel holds: the stat page holds the 4:3 screen's
+    left edge (menu_edges.h; C48.c draws it on PC_LAYER_MENU_LEFT), so its band, which starts at the game's x 0, starts at
+    the view's left edge; nothing is drawn left of that column on its rows. display: the display area (RPC ui_upscale
+    display: x, y, w, h), which the view shows."""
     h, w = image.shape[:2]
     s = h / display[3]
-    edge = (w - h * 4 / 3) / 2  # the 4:3 screen's left edge in the view
+    held = max(0.0, -display[0] * s)  # the game's x 0, scaled about the left edge it holds
     for row in range(STAT_ROWS):
         starts, beside = [], 0
         for j in range(BAND_LINES):
@@ -147,10 +150,10 @@ def band_rows(image, display, what):
             r, g, b = line[:, 0], line[:, 1], line[:, 2]
             blue = np.where((b >= 40) & (b > r + 20) & (b > g))[0]
             starts.append(int(blue[0]) if len(blue) else -1)
-            beside += int((line[: int(edge) - 1].sum(axis=1) > 40).sum())
-        ok = min(starts) >= 0 and max(starts) - min(starts) <= 1 and min(starts) >= edge - 1 and beside == 0
-        check(ok, f"{what}: stat row {row}: its band's {BAND_LINES} lines start at one column "
-                  f"(at {sorted(set(starts))}, the 4:3 edge {edge:.0f}), nothing beside the screen ({beside} pixels)")
+            beside += int((line[: max(0, int(held) - 1)].sum(axis=1) > 40).sum())
+        ok = min(starts) >= 0 and max(starts) - min(starts) <= 1 and abs(min(starts) - held) <= 1 and beside == 0
+        check(ok, f"{what}: stat row {row}: its band's {BAND_LINES} lines start at one column, the held left edge's "
+                  f"(at {sorted(set(starts))}, the edge {held:.0f}), nothing left of it ({beside} pixels)")
 
 
 def header_gaps(game, path):
