@@ -186,7 +186,7 @@ pc_tex_view pc_renderer_tex_view(int renderer_side)
     return view;
 }
 /* RPC vram poke: a rectangle set to one value, as a stream upload. */
-void pc_vram_transfer(int x, int y, int w, int h, void* data, int write);
+void pc_vram_transfer(int x, int y, int w, int h, const void* data);
 void pc_vram_poke(int x, int y, int w, int h, unsigned value)
 {
     uint16_t* rows = malloc((size_t)w * (size_t)h * sizeof *rows);
@@ -195,7 +195,7 @@ void pc_vram_poke(int x, int y, int w, int h, unsigned value)
     for (int i = 0; i < w * h; i++)
         rows[i] = (uint16_t)value;
     pc_image_name(x, y, w, h, rows, PC_IMAGE_TEXTURE, "rpc.poke");
-    pc_vram_transfer(x, y, w, h, rows, 1);
+    pc_vram_transfer(x, y, w, h, rows);
     free(rows);
 }
 /* Hardware rasterizer mirror (gpu_hw.c); no-ops until a GL context exists. */
@@ -838,8 +838,12 @@ static void vram_transfer(int x, int y, int w, int h, void* data, int write, int
         if (changed >> (y + row - PC_TEX_PALETTE_Y) & 1)
             pc_hwc_palette_set(y + row - PC_TEX_PALETTE_Y, x - PC_TEX_PALETTE_X, w, (const uint16_t*)data + (size_t)row * (size_t)w, role);
 }
-/* Every VRAM transfer the game makes: an upload (write), or a read of the frame (StoreImage of what the renderer drew: the target's pixels, as a capture reads them). */
-void pc_vram_transfer(int x, int y, int w, int h, void* data, int write) { vram_transfer(x, y, w, h, data, write, 1, PC_UPLOAD_TEXTURE); }
+/* The host's upload of a rectangle of texture words (LoadImage's, for the RPC, the native model's loaders, the classic draws). */
+void pc_vram_transfer(int x, int y, int w, int h, const void* data) { vram_transfer(x, y, w, h, (void*)data, 1, 0, PC_UPLOAD_TEXTURE); }
+/* The game's read of a frame it drew (frames.c pc_frames_capture, through boot_sdk.c pc_frame_read_area): the target's pixels, the cells marked
+ * read back (vram_readback, saved state). The only read of the frame: no host or plugin read can change the game's state (theirs is
+ * pc_vram_read_area, the texture memory). */
+void pc_vram_frame_read(int x, int y, int w, int h, void* data) { vram_transfer(x, y, w, h, data, 0, 1, PC_UPLOAD_TEXTURE); }
 void pc_vram_upload(int x, int y, int w, int h, const void* pixels, pc_upload_role role)
 {
     vram_transfer(x, y, w, h, (void*)pixels, 1, 1, role);

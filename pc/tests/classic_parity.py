@@ -902,15 +902,19 @@ def main():
     parser.add_argument("--renderer", choices=["null", "vulkan"], default="null")
     parser.add_argument("--kind", default="status,chain,gauges,figure,status_icons,battle_mode,ability_icons,buff,damage,actor_word,timer,emote,text_frame,text_band,box_text,image,target_row,target_line,target_marker,menu_row,menu_cursor,menu_command,menu_tabs,menu_background,option_value,items_category,items_status_button,equip_stats,dp_pp_bars,gem_slots,stat_page,ok_mark,storage_buttons,storage_counts,loot_capacities,discard_count,rename_grid,rename_box,file_menu,file_element,menuf,menuf_load", help="the kinds to check (comma-separated)")
     parser.add_argument("--candidate", action="store_true", help="explicitly opt in ability_icons before its default is gated")
+    parser.add_argument("--file-lists", action="store_true",
+                        help="only the file lists that read and swap a palette (the title's LOAD, the game over's LOAD, Data's "
+                             "SAVE): the file kinds' state parity, nothing else")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "classic_parity"
     out.mkdir(parents=True, exist_ok=True)
-    STORAGE_CONTAINER.append(container_card(out, args.card))
+    if not args.file_lists:  # (Storage's Remove only)
+        STORAGE_CONTAINER.append(container_card(out, args.card))
     with card_guard(out / "cards", source=args.card) as cards:
-        return run(out, cards.card1, args.renderer, [k for k in args.kind.split(",") if k], args.candidate)
+        return run(out, cards.card1, args.renderer, [k for k in args.kind.split(",") if k], args.candidate, args.file_lists)
 
 
 OPENING = ("emote", "text_frame", "box_text")  # the kinds the opening shows (first_bubble): actors, the duke's talk bubble
@@ -3676,6 +3680,20 @@ def remaining_proofs(g, check, frame_kinds, toured_kinds, state_proof):
     screen_proofs(g, check, frame_kinds, toured_kinds, state_proof, "the Loot list", loot_open)
 
 
+# The kinds a toured screen draws for certain at rest (a --kind run that selects one must see it drawn there, and its state
+# proof toggles it): the file menu's lists, MENUF's screens. Every other screen in a --kind run is there for its state proof.
+SCREEN_DRAWS = {"Data's SAVE, the list of saves (the file menu)": ("file_menu", "file_element"),
+                "Data's LOAD, the list of saves (the file menu)": ("file_menu", "file_element"),
+                "MENU7's save list after Storage": ("file_menu", "file_element"),
+                "the congratulations' bonus chosen (MENUF)": ("menuf",),
+                "the congratulations' bonus, the wheel stopped on its own (MENUF)": ("menuf",),
+                "the time attack's records (MENUF)": ("menuf", "menuf_load"),
+                "the time attack's records, no new record: none placed (MENUF)": ("menuf", "menuf_load"),
+                "the time attack's records, no new record: second placed (MENUF)": ("menuf", "menuf_load"),
+                "the cube puzzle's end (MENUF)": ("menuf", "menuf_load"),
+                "the cube puzzle's quit (MENUF)": ("menuf", "menuf_load")}
+
+
 def screen_proofs(g, check, frame_kinds, toured_kinds, state_proof, name, opener, after=None):
     """A toured screen at rest (opener: from the menu closed): the default and the fallback of every frame kind it
     draws there, the state proof (from whatever screen was up: the menu closed first, the cursor memory off).
@@ -3688,14 +3706,19 @@ def screen_proofs(g, check, frame_kinds, toured_kinds, state_proof, name, opener
     drawn = {k: g.call("hud", action="stats")["kinds"][k]["drawn"] for k in frame_kinds}
     g.run(10)
     shown = [k for k in frame_kinds if g.call("hud", action="stats")["kinds"][k]["drawn"] > drawn[k]]
-    check(bool(shown), f"{name}: drawn by rood.classic at rest ({shown})")
+    required = [k for k in frame_kinds if k in SCREEN_DRAWS.get(name, ())]
+    if set(MENU_TOURED) - {"option_value"} <= set(frame_kinds):  # (every kind: each screen draws one)
+        check(bool(shown), f"{name}: drawn by rood.classic at rest ({shown})")
+    if required:
+        check(all(k in shown for k in required), f"{name}: drawn by rood.classic at rest ({shown}, expected {required})")
     g.pause()
     g.mark()
     for kind in shown:
         g.rewind()
         default_and_fallback(g, kind, check)
-    toured_kinds[:] = shown
-    state_proof(f"{name} at rest", shown)
+    proved = shown + [k for k in required if k not in shown]  # (an expected kind not drawn: its state proof fails too)
+    toured_kinds[:] = proved
+    state_proof(f"{name} at rest", proved)
     g.rewind()
     g.store_data("vs_main_settings.cursorMemory", memory)
     if after:
@@ -3988,6 +4011,21 @@ def file_rest_proofs(g, check, label):
     g.rewind()
 
 
+def run_data_save(out, card, env, check):
+    """Data's SAVE, the list of saves at rest (MENU7's file menu), its own game from the save room: state parity of
+    the file kinds (the proof run_menus makes there in its tour, without the tour)."""
+    g = launch_at("save_room", card=card, fast=True, log=out / "game-data-save.log", extra_env=env)
+    try:
+        menu_close(g)
+        g.store("vs_main_settings.cursorMemory", 0)
+        data_files_open(g)
+        g.pause()
+        g.mark()
+        file_state_proof(g, check, "Data's SAVE, the list of saves (the file menu) at rest", FILE_KINDS)
+    finally:
+        g.close()
+
+
 def run_file_screens(out, card, env, check, waivers):
     """The file menu outside MENU7's Data screen, its own game (card 1: read only, nothing saved): the title's LOAD
     (TITLE 22C.c's copy of the drawing: Start, Continue): the list of saves straight up, walked down past the last
@@ -4263,7 +4301,7 @@ def container_card(out, card):
     return path
 
 
-def run(out, card, renderer, kinds, candidate=False):
+def run(out, card, renderer, kinds, candidate=False, file_lists=False):
     failures = []
 
     def check(ok, message):
@@ -4288,6 +4326,11 @@ def run(out, card, renderer, kinds, candidate=False):
     else:
         env["ROOD_RENDERER"] = renderer  # named: the game's own default is Vulkan
     waivers = tomllib.loads((ROOT / "pc/tests/classic/waivers.toml").read_text())
+    if file_lists:  # (the file lists whose elements read and swap a palette: the title's LOAD, the game over's, Data's SAVE)
+        run_file_screens(out, card, env, check, waivers)
+        run_data_save(out, card, env, check)
+        print(f"{'PASS' if not failures else 'FAIL'}: classic parity, the file lists ({len(failures)} failures)")
+        return 1 if failures else 0
     if "image" in kinds:
         run_new_game(out, env, check, waivers, ["image"])
         kinds = [k for k in kinds if k != "image"]

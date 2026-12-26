@@ -788,7 +788,7 @@ int pc_classic_packets_rpc(const char* name, char* out, int size)
 /* ---- immediate draws (classic_hook.h PC_CLASSIC_IMMEDIATE) ---- */
 
 extern void pc_draw_packet(void* data, int chain) __attribute__((weak));                     /* boot_runtime.c */
-extern void pc_vram_transfer(int x, int y, int w, int h, void* p, int to_vram) __attribute__((weak)); /* gpu */
+extern void pc_vram_transfer(int x, int y, int w, int h, const void* p) __attribute__((weak)); /* boot_runtime.c: an upload */
 
 static unsigned pixels_hash(const void* pixels, int w, int h)
 {
@@ -848,7 +848,7 @@ static void held_do(int i)
 {
     if (rec.held[i].upload) {
         if (pc_vram_transfer)
-            pc_vram_transfer(rec.held[i].x, rec.held[i].y, rec.held[i].w, rec.held[i].h, rec.pool + rec.held[i].at, 1);
+            pc_vram_transfer(rec.held[i].x, rec.held[i].y, rec.held[i].w, rec.held[i].h, rec.pool + rec.held[i].at);
     } else if (pc_draw_packet)
         pc_draw_packet(rec.held[i].raw, 0);
 }

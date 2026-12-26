@@ -902,6 +902,12 @@ def suites(args, mode="egl"):
                       "against the game's own in the same frames (the null renderer), waivers = its declared "
                       "overrides, on by default, the game's drawing as the fallback, state parity")]
           if args.save.exists() else []),
+        *([Suite("classic_parity_vulkan", [PY, str(TESTS / "classic_parity.py"), "--card", str(args.save), "--renderer", "vulkan",
+                                           "--file-lists", "--out", str(OUT / "classic_parity_vulkan")], 600,
+                 note="classic_parity's file lists on Vulkan (the title's LOAD, the game over's, Data's SAVE: the "
+                      "elements read and swap a palette): with a real renderer's frame reads, which the null renderer "
+                      "never makes, rood.classic's draw leaves the state as the game's does; state parity")]
+          if args.save.exists() else []),
         *([Suite("menu_model_smoke", [PY, str(TESTS / "menu_model_smoke.py"), "--card", str(args.save)], 300,
                  gpu=False,
                  note="the classic menus' model rood.game.menu() against RPC options in the game's Option screen "

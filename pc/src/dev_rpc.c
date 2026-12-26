@@ -5796,7 +5796,7 @@ static void handle_method(int peer, const char* request)
             on ? "true" : "false", p[0], p[1], p[2], yaw, pitch);
         reply(peer, id, result);
     } else if (!strcmp(method, "gpu_draw")) {
-        extern void pc_vram_transfer(int, int, int, int, void*, int) __attribute__((weak));
+        extern void pc_vram_transfer(int, int, int, int, const void*) __attribute__((weak));
         extern void pc_draw_env(int, const int*, const int*, int) __attribute__((weak));
         extern void pc_draw_packet(void*, int) __attribute__((weak));
         static char hex[2 * 65536 + 2];
@@ -5829,7 +5829,7 @@ static void handle_method(int peer, const char* request)
                 texels[i] = (uint16_t)(lo | hi << 8);
             }
             pc_image_name((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels, PC_IMAGE_TEXTURE, "rpc.gpu_draw");
-            pc_vram_transfer((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels, 1);
+            pc_vram_transfer((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels);
         }
         static uint32_t then_words[1 + 255];
         int count = 0, then_count = 0;

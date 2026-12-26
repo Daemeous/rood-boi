@@ -3386,9 +3386,12 @@ static void image_packets(u_long* ot, const pc_hud_classic_cmd* c, int shadowed)
 /* The commands as packets in the kind's slot (shadow: into that word instead, for the parity gate:
  * nothing reported to ui_text or widescreen), the range placed by the classic layer where
  * `anchor` says (PC_HUD_ANCHOR_*; d.anchor's, else the element's). */
-extern void pc_vram_transfer(int x, int y, int w, int h, void* data, int write); /* boot_runtime.c */
+extern void pc_vram_transfer(int x, int y, int w, int h, const void* data); /* boot_runtime.c: an upload */
+extern void pc_vram_read_area(int x, int y, int w, int h, void* data); /* boot_runtime.c: StoreImage's read */
 /* The draw's own VRAM buffer (d.image_store, d.image_restore): the last rectangle read (classic_parity.c's: kept out
- * of this unit's statics, which a save state holds, so a claim's draw leaves the state as the game's does). */
+ * of this unit's statics, which a save state holds, so a claim's draw leaves the state as the game's does). The read is
+ * the game's StoreImage (pc_vram_read): the texture memory, never a read of the frame, which would mark its cells read
+ * back (saved state) where the game's own draw marks none. */
 static void image_store(const pc_hud_classic_cmd* c)
 {
     int w = c->w, h = c->h, *rect;
@@ -3397,7 +3400,7 @@ static void image_store(const pc_hud_classic_cmd* c)
         w = h = 0;
     rect[0] = c->x, rect[1] = c->y, rect[2] = w, rect[3] = h;
     if (w && h)
-        pc_vram_transfer(c->x, c->y, w, h, pixels, 0);
+        pc_vram_read_area(c->x, c->y, w, h, pixels);
 }
 /* An upload's pixels and rectangle: its own (text) or the buffer's (b 1). */
 static const void* image_source(const pc_hud_classic_cmd* c, int* x, int* y, int* w, int* h)
@@ -3611,7 +3614,7 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
                 int x, y, w, h;
                 const void* pixels = image_source(c, &x, &y, &w, &h);
                 if (pixels && w > 0 && h > 0)
-                    pc_vram_transfer(x, y, w, h, (void*)pixels, 1);
+                    pc_vram_transfer(x, y, w, h, pixels);
             }
             break;
         case PC_HUD_CMD_TEXT_GLYPH: /* (immediate draws only: immediate_packets) */
@@ -3718,7 +3721,7 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
             if (count < max)
                 pc_classic_immediate_upload_entry(&out[count++], x, y, w, h, pixels);
             if (draw && pixels && w > 0 && h > 0)
-                pc_vram_transfer(x, y, w, h, (void*)pixels, 1);
+                pc_vram_transfer(x, y, w, h, pixels);
             continue;
         }
         if (c->alpha <= 0.01f && c->type != PC_HUD_CMD_WINDOW && c->type != PC_HUD_CMD_BAR && c->type != PC_HUD_CMD_CURSOR)

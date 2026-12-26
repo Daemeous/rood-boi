@@ -487,7 +487,7 @@ int pc_nm_weapon_slots_take(unsigned char* refs, int stride, int wide)
 }
 
 /* The host's own VRAM transfer (boot_sdk.c: what LoadImage does, and the studio's executable has it too). */
-extern void pc_vram_transfer(int x, int y, int w, int h, void* data, int to_vram);
+extern void pc_vram_transfer(int x, int y, int w, int h, const void* data);
 /* The classic layer's recorder (classic_parity.c): inside an open range a LoadImage is recorded and may be held back (1: not done now); the game's loaders ran through it, so these
  * uploads do too. Weak: the studio's executable has no classic layer. */
 extern int pc_classic_immediate_load(int x, int y, int w, int h, const void* pixels) __attribute__((weak));
@@ -495,7 +495,7 @@ static void load_image(int x, int y, int w, int h, void* data)
 {
     if (pc_classic_immediate_load && pc_classic_immediate_load(x, y, w, h, data))
         return;
-    pc_vram_transfer(x, y, w, h, data, 1);
+    pc_vram_transfer(x, y, w, h, data);
 }
 
 int pc_nm_texture_at(pc_nm_texture* t, int kind, int slot, int width, int rows)

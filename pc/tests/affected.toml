@@ -426,7 +426,7 @@ suites = ["lua_stub_test"]
 paths = ["pc/src/lua/*", "pc/plugins/*", "pc/tests/lua/*", "pc/third_party/lua*"]
 suites = ["lua_smoke", "ctest", "hud_bench_smoke", "repl_smoke", "options_classic_smoke", "options_confirm_smoke",
           "options_preview_all_smoke",
-          "classic_parity", "classic_hud_smoke", "photo_foundation_smoke", "menu_model_smoke", "plugin_thread_smoke"]
+          "classic_parity", "classic_parity_vulkan", "classic_hud_smoke", "photo_foundation_smoke", "menu_model_smoke", "plugin_thread_smoke"]
 
 # ---- developer tool windows in Lua (rood.imgui, rood.dev.window, rood.dev.rpc) ----
 [[rule]]
@@ -497,12 +497,12 @@ suites = ["repl_smoke"]
 # ---- the Lua visible layer's HUD elements (pc/src/hud) ----
 [[rule]]
 paths = ["pc/src/hud/*"]
-suites = ["hud_bench_smoke", "lua_smoke", "ctest", "ui_text_smoke", "classic_parity", "classic_hud_smoke"]
+suites = ["hud_bench_smoke", "lua_smoke", "ctest", "ui_text_smoke", "classic_parity", "classic_parity_vulkan", "classic_hud_smoke"]
 
 # ---- the classic look drawn in Lua (pc/src/classic: hooks, the parity gate; its waivers) ----
 [[rule]]
 paths = ["pc/src/classic/*", "pc/tests/classic/*"]
-suites = ["classic_parity", "classic_hud_smoke", "hud_bench_smoke", "ui_text_smoke", "ctest", "menu_model_smoke"]
+suites = ["classic_parity", "classic_parity_vulkan", "classic_hud_smoke", "hud_bench_smoke", "ui_text_smoke", "ctest", "menu_model_smoke"]
 
 # ---- modern menus (pc/src/ui) and the original menus they mirror ----
 [[rule]]
@@ -550,7 +550,7 @@ suites = ["options_*", "ui_system_smoke", "system_settings_smoke", "window_mode_
 paths = ["pc/src/game/MENU/*"]
 suites = ["ui_*", "menu0_levelled_smoke", "save_menu_smoke", "fast_travel_*", "weapon_slots_smoke",
           "button_roles_*", "interp_menu_2d_smoke", "input:data-menu*", "widescreen_smoke", "snapshot_equivalence",
-          "hud_label_solid_smoke", "skip_charging_smoke", "options_*", "narrowed_2d_smoke", "quit_smoke"]
+          "hud_label_solid_smoke", "skip_charging_smoke", "options_*", "narrowed_2d_smoke", "quit_smoke", "classic_parity_vulkan"]
 
 [[rule]]
 paths = ["pc/src/game/menuItem.h"]
@@ -662,7 +662,7 @@ suites = ["load_screen_smoke", "room_load_smoke", "title_fade_smoke", "opening_s
 [[rule]]
 paths = ["pc/src/game/TITLE/*"]
 suites = ["title_fade_smoke", "skip_intro_smoke", "opening_smoke", "input:*", "snapshot_equivalence",
-          "interp_menu_2d_smoke", "widescreen_smoke", "save_menu_smoke", "movie_smoke"]
+          "interp_menu_2d_smoke", "widescreen_smoke", "save_menu_smoke", "movie_smoke", "classic_parity_vulkan"]
 
 [[rule]]
 paths = ["pc/src/game/ENDING/*", "pc/src/draw_items.*"]

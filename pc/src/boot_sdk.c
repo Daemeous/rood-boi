@@ -15,7 +15,7 @@
 extern void pc_log(const char*);
 extern void pc_present(void);
 extern void pc_vram_upload(int, int, int, int, const void*, pc_upload_role);
-extern void pc_vram_transfer(int, int, int, int, void*, int);
+extern void pc_vram_frame_read(int, int, int, int, void*);
 extern void pc_store_image_debug(int, int, int, int, const void*);
 extern void pc_vram_clear(int, int, int, int, int, int, int);
 extern void pc_vram_rect(int, int, int, int, int, int, int);
@@ -211,7 +211,7 @@ int pc_frame_read_area(int x, int y, int w, int h, void* p)
     pc_store_image_debug(x, y, w, h, __builtin_return_address(0));
     if (pc_classic_immediate_store)
         pc_classic_immediate_store(x, y, w, h);
-    pc_vram_transfer(x, y, w, h, p, 0);
+    pc_vram_frame_read(x, y, w, h, p);
     return 1;
 }
 /* This return site lives with the pinned game code, so a saved game can
