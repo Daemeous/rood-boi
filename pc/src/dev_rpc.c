@@ -768,9 +768,13 @@ extern const char* pc_snapshot_autosave_path(void);
 extern void pc_snapshot_restart(const char* path, int paused);
 extern int pc_snapshot_check(const char* path, char* why, int size);
 static int restart_paused;
-/* The executable run again resuming `path`: the replies queued so far written first. Returns only when that failed. */
+extern void pc_lua_settings_stop(void) __attribute__((weak)); /* lua_api_settings.cpp */
+/* The executable run again resuming `path`: the plugins' settings files and the replies queued so far written first (no atexit
+ * runs). Returns only when that failed. */
 static void restart_from(const char* path, int paused_after)
 {
+    if (pc_lua_settings_stop)
+        pc_lua_settings_stop();
     pc_rpc_transport_flush(1000);
     pc_snapshot_restart(path, paused_after);
 }

@@ -22,6 +22,7 @@ import json
 import pathlib
 import shutil
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 from rood_rpc import OUT, Game, RpcError, awake  # noqa: E402
@@ -245,6 +246,67 @@ def settings_file(game):
     assert "plugin_enabled test.settings 0" in settings.read_text()
 
 
+def writer_file(name):
+    """test.writer_<name>'s n as its settings.json holds it (None: no file yet)."""
+    path = data / f"test.writer_{name}/settings.json"
+    return json.loads(path.read_text()).get("n") if path.exists() else None
+
+
+def settings_writer(game):
+    """Plugin settings files are written off the game thread (lua_api_settings.cpp's writer): with each write held back
+    400 ms (the test knob), both test.writer plugins (a setting set every tick) have a write in flight once the game is
+    paused; disabling one waits for every text handed over, its last one is then in its file. The other, run on until it
+    has a write in flight again: its last text is in its file once the game has quit (settings_writer_quit). Returns
+    that value. The last text is held 2.5 s (the knob), so it is still on its way when the quit comes: the game's log
+    says the quit waited for it."""
+    game.call("lua", action="budget", settings_write_ms=400)
+    game.run(30)
+    last = {x: game.lua("return rood.settings.get(WRITER.n)", plugin=f"test.writer_{x}")["results"][0] for x in "ab"}
+    files = {x: writer_file(x) for x in "ab"}
+    assert all(files[x] != last[x] for x in "ab"), ("no write in flight", last, files)
+    game.call("lua", action="enable", plugin="test.writer_a", enabled=False)
+    assert writer_file("a") == last["a"], ("unloaded before its last write", last["a"], writer_file("a"))
+    game.run(10)  # (the unload waited for every file handed over: test.writer_b's newer values are on their way again)
+    b = game.lua("return rood.settings.get(WRITER.n)", plugin="test.writer_b")["results"][0]
+    assert b != last["b"] and writer_file("b") != b, ("no write of test.writer_b's in flight", last["b"], b, writer_file("b"))
+    # A write that fails (the file's place taken by a folder) is logged once, and the plugin's settings stay unsaved: once the
+    # place is free again a later poll writes them, the setting unchanged meanwhile.
+    game.call("lua", action="budget", settings_write_ms=0)
+    game.lua("WRITER.hold = true", plugin="test.writer_b")
+    game.run(5)
+    still = game.lua("return rood.settings.get(WRITER.n)", plugin="test.writer_b")["results"][0]
+    for _ in range(200):  # (the texts handed over before, each held 400 ms, written first: the file holds the setting)
+        if writer_file("b") == still:
+            break
+        game.run(1)
+        time.sleep(0.05)
+    assert writer_file("b") == still, ("test.writer_b's file never caught up", still, writer_file("b"))
+    path = data / "test.writer_b/settings.json"
+    path.unlink()
+    (path / "held").mkdir(parents=True)
+    held = game.lua("rood.settings.set(WRITER.n, 424242) return rood.settings.get(WRITER.n)", plugin="test.writer_b")["results"][0]
+    game.run(20)
+    failed = [line["text"] for line in game.call("lua", action="log", since=0)["lines"]
+              if line["plugin"] == "test.writer_b" and "written again at the next save" in line["text"]]
+    assert len(failed) == 1, ("a failed settings write is logged once (each poll tries again)", failed)
+    shutil.rmtree(path)
+    game.run(5)
+    assert writer_file("b") == held, ("a failed settings write written again", held, writer_file("b"))
+    game.lua("WRITER.hold = false", plugin="test.writer_b")
+    game.run(10)
+    game.call("lua", action="budget", settings_write_ms=2500)
+    game.run(1)  # (test.writer_b's next text, held 2.5 s: the quit comes while it is on its way)
+    b = game.lua("return rood.settings.get(WRITER.n)", plugin="test.writer_b")["results"][0]
+    assert writer_file("b") != b, ("test.writer_b's last text written before the quit", b)
+    return b
+
+
+def settings_writer_quit(b_last, log):
+    waited = [line for line in pathlib.Path(log).read_text(errors="replace").splitlines() if "[settings] shutdown: waiting for" in line]
+    assert waited, "the quit did not wait for a settings write in flight"
+    assert writer_file("b") == b_last, ("quit before the last write", b_last, writer_file("b"))
+
+
 game = Game.launch(fast=True, extra_env={"ROOD_PLUGINS": str(plugins), "ROOD_PLUGIN_DATA": str(data),
                                          "ROOD_SETTINGS": str(settings)})
 try:
@@ -263,6 +325,7 @@ try:
         assert game.call("lua", action="console", input="return 6 * 7")["results"] == [42]
         vsync = game.status()["vsync"]
         assert game.run(5)["vsync"] == vsync + 5
+        b_last = settings_writer(game)
     print(f"PASS: {len(results)} Lua tests in one game"
           + ("" if args.tests_only else "; runaway scripts, memory, failing hooks, capabilities, hot reload and "
                                         "settings checked in the same game"))
@@ -270,6 +333,8 @@ finally:
     game.close()
 
 if not args.tests_only:
+    settings_writer_quit(b_last, game.log)
+    print("PASS: plugin settings written off the game thread; unload and quit wait for the last write")
     # A real settings reload must reject old/hand-edited broad grants too,
     # while preserving valid grants and the RPC's external-directory warning.
     name, content_hash, broad, allowed, external = grant_reload

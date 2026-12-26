@@ -51,6 +51,7 @@ extern int pc_fog_state_size(void);
 extern void pc_fog_state_save(void* out);
 extern int pc_fog_state_load(const void* in, int size);
 extern void pc_lua_init(void);
+extern void pc_lua_shutdown(void);
 extern void pc_hwc_resync(void);
 extern void pc_hwc_flush(void);
 extern void pc_rt_stop(void);
@@ -97,6 +98,9 @@ int rood_engine_unload(char* why, int size)
         snprintf(why, (size_t)size, "retry: %s is open (the reload goes through once it closes)", open);
         return -1;
     }
+    /* The plugins' threads run this library's code: their files written, the tick and the settings writer stopped and
+     * joined (the new library's Lua starts its own). Before the settings are captured below (a plugin's flush may save them). */
+    pc_lua_shutdown();
     /* Release the retained view and all photo holds before tearing down the renderer. */
     pc_photo_engine_unload();
     pc_atmosphere_settle();

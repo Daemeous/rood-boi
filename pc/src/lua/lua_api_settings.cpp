@@ -28,6 +28,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <set>
+#include <thread>
+#include <utility>
+#include <vector>
+#if !defined(_WIN32) && defined(__linux__)
+#include <pthread.h>
+#endif
 
 extern "C" int pc_settings_numbers(const char* key, double* values, int max) __attribute__((weak));
 extern "C" int pc_ui_text_setting_value(const char* key, char* out, int size) __attribute__((weak));
@@ -488,6 +498,141 @@ PluginSettings& settings_of(Plugin* p)
     return s;
 }
 
+/* Plugin settings reach their files on a thread of their own (rood-settings): a change in a tick is its JSON handed over (the
+ * last one for a file wins), never a file written on the game thread, whose fields a disk busy with other writes would hold
+ * back (each save is a write, a close and a rename: the file system's journal can keep it waiting for tens of ms). Unload and
+ * quit wait for what is handed over (settings_written); a restart from a snapshot and an engine reload stop the thread first
+ * (pc_lua_settings_stop: every text written, the thread joined, none left in the library's code). A write that fails is logged
+ * once and its plugin is marked unsaved again: the next poll, the unload and the quit write it again. */
+struct SettingsWriter {
+    std::mutex m;
+    std::condition_variable work, idle;
+    struct Write {
+        std::string id, text;
+        double hold_ms; /* (config.settings_write_ms when handed over: tests) */
+    };
+    std::map<std::string, Write> pending; /* path -> the last text for it */
+    std::vector<std::pair<std::string, std::string>> failed; /* (plugin id, why) */
+    std::vector<std::string> written;                        /* plugin ids whose text reached the file */
+    std::thread thread;
+    bool busy = false, closing = false;
+};
+SettingsWriter& writer()
+{
+    static auto* w = new SettingsWriter(); /* (never destroyed: static destructors run in no set order) */
+    return *w;
+}
+std::set<std::string>& failing() /* plugins whose last write failed (logged once until one succeeds) */
+{
+    static auto* ids = new std::set<std::string>(); /* (never destroyed: the atexit flush still uses it) */
+    return *ids;
+}
+void writer_loop()
+{
+#if !defined(_WIN32) && defined(__linux__)
+    pthread_setname_np(pthread_self(), "rood-settings");
+#endif
+    SettingsWriter& w = writer();
+    std::unique_lock<std::mutex> lk(w.m);
+    for (;;) {
+        w.work.wait(lk, [&] { return !w.pending.empty() || w.closing; });
+        if (w.pending.empty())
+            break; /* closing, and every text written */
+        auto it = w.pending.begin();
+        std::string path = it->first;
+        SettingsWriter::Write job = std::move(it->second);
+        w.pending.erase(it);
+        w.busy = true;
+        lk.unlock();
+        if (job.hold_ms > 0)
+            std::this_thread::sleep_for(std::chrono::microseconds((long long)(job.hold_ms * 1000)));
+        std::string why;
+        bool ok = write_file(path, job.text, &why);
+        lk.lock();
+        w.busy = false;
+        if (ok)
+            w.written.push_back(job.id);
+        else
+            w.failed.emplace_back(job.id, why);
+        if (w.pending.empty())
+            w.idle.notify_all();
+    }
+    w.idle.notify_all();
+}
+void write_later(const std::string& id, const std::string& path, std::string text)
+{
+    SettingsWriter& w = writer();
+    {
+        std::lock_guard<std::mutex> hold(w.m);
+        if (!w.closing) {
+            if (!w.thread.joinable())
+                w.thread = std::thread(writer_loop);
+            w.pending[path] = { id, std::move(text), config.settings_write_ms };
+            w.work.notify_one();
+            return;
+        }
+    }
+    /* (the thread has stopped: a restart or an unload is under way) the file now, on this thread */
+    std::string why;
+    std::lock_guard<std::mutex> hold(w.m);
+    if (write_file(path, text, &why))
+        w.written.push_back(id);
+    else
+        w.failed.emplace_back(id, why);
+}
+/* The writer's results, on the game thread: a failed plugin unsaved again (written at the next save), its failure logged once
+ * (until a write of it succeeds). Returns how many failed. */
+int take_results()
+{
+    SettingsWriter& w = writer();
+    std::vector<std::pair<std::string, std::string>> failed;
+    std::vector<std::string> written;
+    {
+        std::lock_guard<std::mutex> hold(w.m);
+        failed.swap(w.failed);
+        written.swap(w.written);
+    }
+    for (const std::string& id : written)
+        failing().erase(id);
+    for (const auto& f : failed) {
+        auto s = plugin_settings().find(f.first);
+        if (s != plugin_settings().end())
+            s->second.dirty = true;
+        if (failing().insert(f.first).second)
+            log(LOG_ERROR, f.first, "settings: " + f.second + " (written again at the next save)");
+    }
+    return (int)failed.size();
+}
+/* Every settings file handed over is written (or has failed); the results taken. `what` (a quit, an unload): the wait is
+ * logged when there was a write to wait for (lua_smoke checks the quit waited). Returns how many failed. */
+int settings_written(const char* what = nullptr)
+{
+    SettingsWriter& w = writer();
+    {
+        std::unique_lock<std::mutex> lk(w.m);
+        size_t waiting = w.pending.size() + (w.busy ? 1 : 0);
+        if (what && waiting)
+            std::fprintf(stderr, "[settings] %s: waiting for %zu settings file write%s\n", what, waiting, waiting == 1 ? "" : "s");
+        w.idle.wait(lk, [&] { return w.pending.empty() && !w.busy; });
+    }
+    return take_results();
+}
+void log_failed_writes() { take_results(); }
+/* The thread stops (every text handed over written first) and is joined; later saves write on the caller's thread. */
+void stop_writer()
+{
+    SettingsWriter& w = writer();
+    std::thread t;
+    {
+        std::lock_guard<std::mutex> hold(w.m);
+        w.closing = true;
+        w.work.notify_all();
+        t = std::move(w.thread);
+    }
+    if (t.joinable())
+        t.join();
+}
+
 void save_settings_of(const std::string& id)
 {
     auto s = plugin_settings().find(id);
@@ -502,12 +647,9 @@ void save_settings_of(const std::string& id)
         if (v != s->second.values.end() && prefab::json_parse(rood_schema::to_json(f, v->second).c_str(), j, nullptr))
             out.set(f.name.c_str(), j);
     }
-    std::string why;
-    if (write_file(p->data_dir + "/settings.json", prefab::json_write(out) + "\n", &why)) {
-        s->second.saved = out;
-        s->second.dirty = false;
-    } else
-        log(LOG_ERROR, id, "settings: " + why);
+    write_later(id, p->data_dir + "/settings.json", prefab::json_write(out) + "\n");
+    s->second.saved = out;
+    s->second.dirty = false;
 }
 
 Field make_field(lua_State* L, const std::string& name, const Value& spec)
@@ -826,7 +968,7 @@ int api_off_change(lua_State* L)
 
 /* Every tick and frame: changed settings call their watchers; System changes reach
  * settings.cfg (ui_settings' save) after 30 polls or half a second; plugin settings
- * are written when they changed. */
+ * are handed to their writer when they changed (written off this thread). */
 void poll_settings()
 {
     std::vector<Watch> snapshot = watches();
@@ -853,11 +995,16 @@ void poll_settings()
     for (auto& kv : plugin_settings())
         if (kv.second.dirty)
             save_settings_of(kv.first);
+    log_failed_writes();
 }
 
 void drop_settings(Plugin* p)
 {
     save_settings_of(p->id());
+    if (settings_written()) { /* (a reload reads the file again) a failed write once more */
+        save_settings_of(p->id());
+        settings_written();
+    }
     std::vector<Watch>& list = watches();
     list.erase(std::remove_if(list.begin(), list.end(), [&](const Watch& w) { return w.plugin == p->id(); }), list.end());
     if (plugin_kinds().erase(p->id()))
@@ -865,10 +1012,18 @@ void drop_settings(Plugin* p)
     plugin_settings().erase(p->id());
 }
 
+/* At shutdown (quit, an engine reload, a restart from a snapshot): every plugin's settings written, a failed write once
+ * more, then the writer stopped. */
 void flush_settings()
 {
     for (auto& kv : plugin_settings())
         save_settings_of(kv.first);
+    if (settings_written("shutdown")) {
+        for (auto& kv : plugin_settings())
+            save_settings_of(kv.first);
+        settings_written();
+    }
+    stop_writer();
     if (flush_pending)
         pc_ui_settings_flush();
 }
@@ -1002,3 +1157,11 @@ struct Register {
 } register_settings;
 } // namespace
 } // namespace rl
+
+/* A restart from a snapshot (snapshot.c: execv, ExitProcess; no atexit): every plugin's settings written and the writer
+ * stopped first. Later saves (a restart that failed) write on the game thread. */
+extern "C" void pc_lua_settings_stop(void)
+{
+    if (rl::initialized() && rl::on_game_thread())
+        rl::flush_settings();
+}

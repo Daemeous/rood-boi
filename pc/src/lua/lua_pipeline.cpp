@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <thread>
 #ifndef _WIN32
 #include <pthread.h>
 #endif
@@ -47,7 +48,7 @@ struct Ran {
 struct Pipe {
     std::mutex m;
     std::condition_variable cv;
-    bool thread = false; /* started */
+    std::thread thread; /* started (joined at shutdown) */
     bool job = false;    /* a tick is out (handed over, not finished) */
     bool fresh = false;  /* handed over, not picked up yet */
     bool closing = false;
@@ -74,7 +75,9 @@ void loop()
         Value payload;
         {
             std::unique_lock<std::mutex> lk(q.m);
-            q.cv.wait(lk, [&] { return q.fresh; });
+            q.cv.wait(lk, [&] { return q.fresh || q.closing; });
+            if (!q.fresh)
+                return; /* closing, no tick out: the thread ends (tick_shutdown joins it) */
             q.fresh = false;
             items.swap(q.items);
             payload = q.payload;
@@ -252,10 +255,8 @@ void tick_start(std::vector<TickItem> items, const Value& payload)
     std::lock_guard<std::mutex> lk(q.m);
     if (q.closing)
         return;
-    if (!q.thread) {
-        q.thread = true;
-        std::thread(loop).detach();
-    }
+    if (!q.thread.joinable())
+        q.thread = std::thread(loop);
     for (const TickItem& item : items) {
         std::lock_guard<std::mutex> gate(item.plugin->gate_mutex);
         item.plugin->tick_due = true;
@@ -348,7 +349,17 @@ void tick_shutdown()
     std::unique_lock<std::mutex> lk(q.m);
     q.closing = true;
     q.cv.notify_all();
-    q.cv.wait_for(lk, std::chrono::seconds(1), [&] { return !q.job; });
+    bool ended = q.cv.wait_for(lk, std::chrono::seconds(1), [&] { return !q.job; });
+    std::thread t = std::move(q.thread);
+    lk.unlock();
+    if (!t.joinable())
+        return;
+    if (ended)
+        t.join(); /* (no tick out: the thread returns from its wait; none is left in this library's code) */
+    else {
+        std::fprintf(stderr, "[lua] shutdown: a plugin tick is still running after 1 s; its thread is left running\n");
+        t.detach();
+    }
 }
 
 std::string pipeline_json(const Plugin& p)

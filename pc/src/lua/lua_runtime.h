@@ -9,7 +9,8 @@ extern "C" {
 
 char* pc_user_plugin_file(const char* relative); /* first matching user folder; free the returned path */
 void pc_lua_init(void);       /* main(), after the settings load: finds and loads the plugins */
-void pc_lua_shutdown(void);   /* atexit: writes what plugins stored; runs no Lua */
+void pc_lua_shutdown(void);   /* atexit, and before an engine reload: writes what plugins stored, stops the plugin threads; runs no Lua; once */
+void pc_lua_settings_stop(void); /* before a restart from a snapshot: plugin settings written, their writer stopped */
 void pc_lua_tick(void);       /* pc_tick: once per game vsync while the game runs */
 void pc_lua_frame(double dt); /* pc_overlay_frame: once per built overlay frame (the Vulkan presenter builds one per game field and draws it for each image; the GL one per image), the ImGui frame open */
 void pc_lua_reload_all(void); /* every plugin loads again at the next safe point (the Option pages' action) */

@@ -952,8 +952,10 @@ extern "C" void pc_lua_init(void)
 
 extern "C" void pc_lua_shutdown(void)
 {
-    if (!rl::initialized() || !rl::on_game_thread())
+    static bool done;
+    if (!rl::initialized() || !rl::on_game_thread() || done)
         return;
+    done = true;
     rl::tick_shutdown(); /* the tick out ends (its calls to the game refused); no Lua runs here */
     for (rl::Hook hook : rl::flush_hooks())
         hook();

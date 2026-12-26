@@ -286,6 +286,8 @@ extern "C" int pc_lua_rpc(const char* params_text, char* out, int size)
             rl::config.slow_call_name = name && name->type == Json::String ? name->string : "";
             rl::config.slow_call_ms = ms && ms->type == Json::Number ? ms->number : 0;
         }
+        if (const Json* hold = params.get("settings_write_ms"); hold && hold->type == Json::Number)
+            rl::config.settings_write_ms = hold->number; /* tests: settings files written late */
         if (flag_param(params, "reset_stats", false))
             for (auto& p : rl::all())
                 p->stats = rl::Stats();

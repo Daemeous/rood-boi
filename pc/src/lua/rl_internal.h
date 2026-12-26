@@ -68,6 +68,9 @@ struct Config {
      * calls only when given. */
     std::string slow_call_name, slow_call_plugin;
     double slow_call_ms = 0;
+    /* Tests (RPC lua budget {settings_write_ms}): each plugin settings file the writer thread takes is held back this
+     * long before it is written (lua_api_settings.cpp: a write in flight when a plugin unloads or the game quits). */
+    double settings_write_ms = 0;
 };
 extern Config config;
 
@@ -317,7 +320,7 @@ struct TickItem {
 void tick_start(std::vector<TickItem> items, const Value& payload); /* the cut, last: hands them to the plugin thread */
 void tick_join();       /* the cut, first: the last tick finished (the game waits for it), its calls served */
 bool tick_running();    /* a tick is out on the plugin thread */
-void tick_shutdown();   /* at exit: the tick ends, its calls refused */
+void tick_shutdown();   /* at exit and before an engine reload: the tick ends, its calls refused, its thread joined */
 /* A tick's call that must run on the game's thread (a game function, a read not in the view, its queue applied
  * first when `apply_first`): runs at the next cut with the function's arguments; its results as f's. */
 int game_call(lua_State* L, lua_CFunction f, bool apply_first);
