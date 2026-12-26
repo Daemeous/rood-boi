@@ -595,7 +595,7 @@ void vs_render_captureRoomBackgroundColors(void);
 void vs_main_commitClut(void);
 void vs_main_setClutState(int arg0);
 void vs_main_clutInit(void);
-int vs_main_diskLoadAsset(int asset, int bytes, void* vram);
+int vs_main_diskLoadAsset(int asset, int bytes, void* dest);
 void vs_main_resetPadAct(void);
 int vs_main_streamXa(int asset, int volume);
 int vs_main_checkStreamXaEnd(void);

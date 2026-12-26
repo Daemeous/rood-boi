@@ -405,7 +405,7 @@ static int load_bank(enum pc_sound_bank_kind kind, const void* bytes, unsigned s
 
     int asset = bank_asset(header.id);
     if (size == PC_SOUND_BANK_SIZE_UNKNOWN && asset >= 0)
-        size = pc_asset_sectors(asset) * 2048u; /* Legacy disc queue supplies whole sectors. */
+        size = pc_asset_sectors(asset) * 2048u; /* (the disc queue reads whole sectors: the file and its last sector's padding) */
     unsigned instrument_bytes = header.count * sizeof(FSoundInstrumentInfo);
     struct bank_destination dest = override ? *override : choose_destination(kind, &header, slot);
     if (!bank_fits(&header, dest) || size < BANK_HEADER_SIZE + instrument_bytes + header.sample_bytes) {
