@@ -617,6 +617,13 @@ static const struct {
     { '-', 154, 76, 7 }, { '.', 242, 86, 4 },
 };
 extern int pc_gpu_immediate __attribute__((weak)); /* boot_runtime.c: drawn by DrawPrim, not an ordering table */
+static int immediate_as = -1; /* pc_ui_text_immediate: what a region is identified as drawn by, made again away from its draw (-1: now) */
+int pc_ui_text_immediate(int as)
+{
+    const int now = &pc_gpu_immediate && pc_gpu_immediate;
+    immediate_as = as;
+    return now;
+}
 static int digits_sign(int code, int u, int v, int w, glyph_info* g)
 {
     g->style = PC_UI_TEXT_DIGITS;
@@ -682,7 +689,7 @@ static int identify(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v
         return 1;
     }
     if (page == 12 && cy == 223 && cx == 864 && (v0 == 76 || v0 == 86) && v1 == v0 + 9) {
-        int immediate = &pc_gpu_immediate && pc_gpu_immediate;
+        int immediate = immediate_as >= 0 ? immediate_as : &pc_gpu_immediate && pc_gpu_immediate;
         for (size_t i = 0; i < sizeof info_signs / sizeof info_signs[0] && immediate; i++)
             if (info_signs[i].u == u0 && info_signs[i].v == v0 && u1 == u0 + info_signs[i].w - 1)
                 return digits_sign(info_signs[i].code, u0, v0, info_signs[i].w, g);
@@ -4325,4 +4332,41 @@ int pc_ui_text_picture_quad(const void* command, int u, int v, int w, int h, uns
     }
     pthread_mutex_unlock(&picture_lock);
     return found;
+}
+int pc_ui_text_images_now(int* out, int max)
+{
+    const int ranges[][2] = { { 0, image_count }, { STATUS_IMAGE_BASE, STATUS_IMAGE_BASE + (STATUS_STRINGS + WORDS) * STATUS_GLYPHS },
+        { PICTURE_IMAGE_BASE, PICTURE_IMAGE_BASE + PICTURE_JOBS }, { LABEL_LINE_IMAGE_BASE, LABEL_LINE_IMAGE_BASE + LABEL_LINES * LABEL_LINE_GLYPHS } };
+    int n = 0;
+    for (size_t r = 0; r < sizeof ranges / sizeof ranges[0]; r++)
+        for (int id = ranges[r][0]; id < ranges[r][1] && n < max; id++) {
+            uint64_t key;
+            int w, h;
+            if (pc_ui_text_image_key(id, &key, &w, &h))
+                out[n++] = id;
+        }
+    return n;
+}
+_Static_assert(sizeof(text_image) <= PC_UI_TEXT_IMAGE_SAVED, "a text image fits its saved description");
+int pc_ui_text_image_save(int image, unsigned char saved[PC_UI_TEXT_IMAGE_SAVED])
+{
+    const text_image* im = status_image(image);
+    if (!im && image >= 0 && image < image_count)
+        im = &images[image];
+    if (!im)
+        return 0;
+    memset(saved, 0, PC_UI_TEXT_IMAGE_SAVED);
+    memcpy(saved, im, sizeof *im);
+    return 1;
+}
+int pc_ui_text_image_render_saved(const unsigned char saved[PC_UI_TEXT_IMAGE_SAVED], int factor, uint32_t* out)
+{
+    text_image im;
+    memcpy(&im, saved, sizeof im);
+    if (!draw_image(&im, factor, out)) {
+        ++stats.failed;
+        return 0;
+    }
+    ++stats.regions;
+    return 1;
 }

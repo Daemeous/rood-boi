@@ -1520,3 +1520,16 @@ void pc_hw_photo_rewind_restore_now(void)
     rewind_presented = photo_restored = 1;
     ui_image.valid = 0;
 }
+#ifdef ROOD_VULKAN
+/* A held photo's and the rewind's frames and text, moved with the 2D atlas's images (refactor_atlas). */
+static void remap_ui_photo(void)
+{
+    photo_checkpoint* held[2] = { photo_picture, rewind_scene };
+    for (int c = 0; c < 2; c++)
+        if (held[c] && (c == 0 || held[1] != held[0])) {
+            for (int i = 0; i < 3; i++)
+                remap_ui_recording(&held[c]->frames[i]);
+            remap_ui_text(held[c]->overlay, held[c]->overlay_count);
+        }
+}
+#endif

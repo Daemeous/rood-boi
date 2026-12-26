@@ -179,10 +179,26 @@ static uint32_t* magnify_cpu(const uint16_t* texels, int w, int h, int levels)
 
 /* ---- regions, entries and the atlas ---- */
 
+/* What an entry's image is made from, to make it again at another factor (pc_ui_upscale_refactor). */
+enum { MADE_SPRITE, MADE_PROMPT, MADE_EMOTE, MADE_GLYPH, MADE_IMAGE };
+/* A page's region as looked up: u0..v1 of page word `tpage` with the CLUT word it was classified with (an unpaletted page is decoded and
+ * drawn with none: region_clut), drawn by DrawPrim or not (`immediate`: pc_ui_text_immediate). */
+typedef struct {
+    uint8_t u0, v0, u1, v1, immediate;
+    uint16_t tpage, clut;
+} region;
+/* The CLUT word region `r` is decoded and drawn with (none for an unpaletted page: pc_ui_upscale_lookup). */
+static unsigned region_clut(const region* r) { return (r->tpage >> 7 & 3) >= 2 ? 0 : r->clut; }
 typedef struct {
     uint64_t hash; /* content (0: empty slot) */
     uint16_t x, y, w, h; /* atlas origin and size (source texels) */
     int text; /* drawn from a font (ui_text.c), not magnified */
+    /* MADE_*: a sprite from its source texels (the shadow); a font's region of a page (prompt, emote or glyph) from `from`; a laid-out
+     * glyph's image from `image`. */
+    uint8_t made;
+    region from;
+    int image, saved; /* saved: `image`'s description kept (pc_ui_text_image_save), drawn again from it */
+    unsigned char image_saved[PC_UI_TEXT_IMAGE_SAVED];
 } entry;
 #define ENTRY_SLOTS 16384
 static entry entries[ENTRY_SLOTS];
@@ -402,18 +418,16 @@ static int make_atlas(int factor)
 {
     if (atlas_factor == factor)
         return 1;
-    destroy_atlas();
-    drop_all();
     if (debug < 0)
         debug = getenv("ROOD_UI_DEBUG") ? atoi(getenv("ROOD_UI_DEBUG")) : 0;
     if (cpu_only < 0)
         cpu_only = getenv("ROOD_UI_UPSCALE_CPU") && atoi(getenv("ROOD_UI_UPSCALE_CPU"));
-    atlas_levels = factor == 2 ? 1 : factor == 4 ? 2 : 3;
-    atlas_w = factor == 8 ? 512 : 1024;
-    atlas_h = 512;
-    shadow = calloc((size_t)atlas_w * atlas_h, sizeof *shadow);
-    if (!shadow)
+    /* The new atlas is made whole before the old one goes: when it cannot be, the old one (and what the frames draw from it) stays. */
+    const int levels = factor == 2 ? 1 : factor == 4 ? 2 : 3, w = factor == 8 ? 512 : 1024, h = 512;
+    uint16_t* fresh_shadow = calloc((size_t)w * h, sizeof *fresh_shadow);
+    if (!fresh_shadow)
         return 0;
+    int fresh_backend;
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         if (!vk_pipe && !cpu_only) {
@@ -431,15 +445,23 @@ static int make_atlas(int factor)
                 vkDestroyShaderModule(vk.device, cs, NULL);
             }
         }
-        backend = vk_pipe && !cpu_only ? 1 : 0;
+        fresh_backend = vk_pipe && !cpu_only ? 1 : 0;
         VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
                                 | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        for (int l = backend ? 0 : atlas_levels; l <= atlas_levels; l++)
-            if (!vk_image_create(&vk_levels[l], atlas_w << l, atlas_h << l, l ? VK_FORMAT_R32_UINT : VK_FORMAT_R16_UINT,
+        vk_image fresh[MAX_LEVELS + 1];
+        memset(fresh, 0, sizeof fresh);
+        for (int l = fresh_backend ? 0 : levels; l <= levels; l++)
+            if (!vk_image_create(&fresh[l], w << l, h << l, l ? VK_FORMAT_R32_UINT : VK_FORMAT_R16_UINT,
                     usage | (l ? VK_IMAGE_USAGE_STORAGE_BIT : 0))) {
+                for (int k = 0; k <= MAX_LEVELS; k++)
+                    if (fresh[k].image)
+                        vk_image_destroy_later(&fresh[k]);
+                free(fresh_shadow);
                 backend = -2;
                 return 0;
             }
+        destroy_atlas();
+        memcpy(vk_levels, fresh, sizeof fresh);
     } else
 #endif
     {
@@ -452,10 +474,17 @@ static int make_atlas(int factor)
                 gl_UseProgram(0);
             }
         }
-        backend = gl_program && !cpu_only ? 2 : 0;
-        for (int l = backend ? 0 : atlas_levels; l <= atlas_levels; l++)
-            gl_levels[l] = gl_level_texture(atlas_w << l, atlas_h << l, l ? GL_R32UI : GL_R16UI);
+        fresh_backend = gl_program && !cpu_only ? 2 : 0;
+        GLuint fresh[MAX_LEVELS + 1] = { 0 };
+        for (int l = fresh_backend ? 0 : levels; l <= levels; l++)
+            fresh[l] = gl_level_texture(w << l, h << l, l ? GL_R32UI : GL_R16UI);
+        destroy_atlas();
+        memcpy(gl_levels, fresh, sizeof fresh);
     }
+    drop_all();
+    shadow = fresh_shadow;
+    backend = fresh_backend;
+    atlas_levels = levels, atlas_w = w, atlas_h = h;
     atlas_factor = factor;
     stats.factor = factor;
     stats.gpu = backend > 0 ? backend : 0;
@@ -484,15 +513,14 @@ static uint64_t mix64(uint64_t h)
     return h;
 }
 /* The region's texels as PS1 colours (row by row) and their content hash. */
-static uint64_t decode(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int w, int h,
-    uint16_t* out)
+static uint64_t decode(pc_tex_view view, const region* r, int u0, int v0, int w, int h, uint16_t* out)
 {
     uint64_t hash = 0x9e3779b97f4a7c15ull ^ ((uint64_t)w << 32 | (uint64_t)h);
-    int depth = (int)(tpage >> 7 & 3);
-    const uint16_t* layer = pc_tex_layer(view, tpage);
+    int depth = (int)(r->tpage >> 7 & 3);
+    const uint16_t* layer = pc_tex_layer(view, r->tpage);
     uint16_t palette[256];
     if (depth < 2)
-        pc_tex_clut(view, clut, depth == 1, palette);
+        pc_tex_clut(view, region_clut(r), depth == 1, palette);
     for (int y = 0; y < h; y++) {
         uint16_t* o = out + y * w;
         const uint16_t* row = layer + ((v0 + y) & 255) * 256;
@@ -544,12 +572,40 @@ static int overlaps_drawing(int x0, int y0, int x1, int y1)
     return 0;
 }
 /* Whether the texels a region of a page covers lie in a drawing area (the page's rows: render-to-texture is not UI art). */
-static int overlaps_texels(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
+static int overlaps_texels(const region* r, int u0, int v0, int u1, int v1)
 {
     int box[4] = { u0, v0, u1, v1 }, reach[2][4];
-    pc_tex_sampling sampling = pc_tex_describe(NULL, tpage, clut, box);
+    pc_tex_sampling sampling = pc_tex_describe(NULL, r->tpage, region_clut(r), box);
     pc_tex_reach(&sampling, reach);
     return overlaps_drawing(reach[0][0], reach[0][1], reach[0][2], reach[0][3]);
+}
+/* A font-drawn region's content: its texels' (`decoded`), the glyph, where it sits in the page (strips of different glyphs can match) and the
+ * fonts. */
+static uint64_t text_hash(uint64_t decoded, uint64_t glyph_key, const region* r)
+{
+    return mix64(decoded ^ glyph_key ^ ((uint64_t)r->u0 | (uint64_t)r->v0 << 8 | (uint64_t)r->u1 << 16 | (uint64_t)r->v1 << 24
+                                          | (uint64_t)(region_clut(r) & 0xffff) << 32)) | 1;
+}
+/* Whether a font draws region `r` (as `made`: a prompt, an emote or a glyph), its glyph in `glyph_key`. */
+static int classify_region(pc_tex_view view, const region* r, int made, uint64_t* glyph_key)
+{
+    pc_ui_text_immediate(r->immediate);
+    const int classified = made == MADE_PROMPT ? pc_button_prompts_classify(view, r->tpage, r->clut, r->u0, r->v0, r->u1, r->v1, glyph_key)
+                         : made == MADE_EMOTE  ? pc_ui_emote_classify(view, r->tpage, r->clut, r->u0, r->v0, r->u1, r->v1, glyph_key)
+                                               : pc_ui_text_classify(view, r->tpage, r->clut, r->u0, r->v0, r->u1, r->v1, glyph_key);
+    pc_ui_text_immediate(-1);
+    return classified;
+}
+/* Region `r` as the font draws it (`made`) at `factor` into `out` (its size times factor). */
+static int render_region(pc_tex_view view, const region* r, int made, int factor, int scale, uint32_t* out)
+{
+    const unsigned clut = region_clut(r);
+    pc_ui_text_immediate(r->immediate);
+    const int drawn = made == MADE_PROMPT ? pc_button_prompts_render(view, r->tpage, clut, r->u0, r->v0, r->u1, r->v1, factor, scale, out)
+                    : made == MADE_EMOTE  ? pc_ui_emote_render(view, r->tpage, clut, r->u0, r->v0, r->u1, r->v1, factor, out)
+                                          : pc_ui_text_render(view, r->tpage, clut, r->u0, r->v0, r->u1, r->v1, factor, out);
+    pc_ui_text_immediate(-1);
+    return drawn;
 }
 #define CONTEXT 3 /* texels of page context around strips (MMPX reads 3 away) */
 static uint16_t decode_buffer[256 * 256];
@@ -560,14 +616,15 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
         return 0;
     /* ui_text: a glyph the font draws (whatever ui_upscale is). */
     uint64_t glyph_key = 0;
+    const region from = { (uint8_t)u0, (uint8_t)v0, (uint8_t)u1, (uint8_t)v1, (uint8_t)pc_ui_text_immediate(-1), (uint16_t)tpage, (uint16_t)clut };
     /* button_prompts: a PS1 button drawn as the bound key or gamepad button
      * (at internal resolution 1 too: a 2x atlas whose blocks are uniform). */
-    int prompt = pc_button_prompts_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key);
+    int prompt = classify_region(view, &from, MADE_PROMPT, &glyph_key);
     /* ui_bubbles vector, ui_text font: the emote bubbles over actors. */
     int emote = !prompt && (PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles) || PC_UI_DRAW_SETTING(text, pc_ui_text))
-             && pc_ui_emote_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key);
-    int text = prompt || emote
-            || (PC_UI_DRAW_SETTING(text, pc_ui_text) && pc_ui_text_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key));
+             && classify_region(view, &from, MADE_EMOTE, &glyph_key);
+    int text = prompt || emote || (PC_UI_DRAW_SETTING(text, pc_ui_text) && classify_region(view, &from, MADE_GLYPH, &glyph_key));
+    const int made = prompt ? MADE_PROMPT : emote ? MADE_EMOTE : text ? MADE_GLYPH : MADE_SPRITE;
     int factor = text ? factor_for(scale) : pc_ui_upscale_factor(scale);
     if (!factor)
         return 0;
@@ -615,7 +672,7 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
     }
     if (u0 != region[0] || v0 != region[1] || u1 != region[2] || v1 != region[3]) {
         /* No context from a framebuffer next to the page. */
-        if (overlaps_texels(tpage, clut, u0, v0, u1, v1))
+        if (overlaps_texels(&from, u0, v0, u1, v1))
             u0 = region[0], v0 = region[1], u1 = region[2], v1 = region[3];
     }
     int w = u1 - u0 + 1, h = v1 - v0 + 1;
@@ -651,7 +708,7 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
     }
     /* Render-to-texture (the framebuffer as a texture) is not UI art. */
     {
-        if (overlaps_texels(tpage, clut, u0, v0, u1, v1)) {
+        if (overlaps_texels(&from, u0, v0, u1, v1)) {
             if (debug > 1)
                 fprintf(stderr, "[ui] page %x clut %x uv %d,%d..%d,%d is in a drawing area: nearest\n", tpage, clut, u0,
                     v0, u1, v1);
@@ -660,10 +717,9 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
             return 0;
         }
     }
-    uint64_t hash = decode(view, tpage, clut, u0, v0, w, h, decode_buffer);
-    if (text) /* the glyph, where it sits in the page (strips of different glyphs can match) and the fonts */
-        hash = mix64(hash ^ glyph_key ^ ((uint64_t)u0 | (uint64_t)v0 << 8 | (uint64_t)u1 << 16 | (uint64_t)v1 << 24
-                                            | (uint64_t)(clut & 0xffff) << 32)) | 1;
+    uint64_t hash = decode(view, &from, u0, v0, w, h, decode_buffer);
+    if (text)
+        hash = text_hash(hash, glyph_key, &from);
     {
         static const pc_tex_versions none;
         int box[4] = { u0, v0, u1, v1 };
@@ -713,10 +769,7 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
         uint32_t* texels = NULL;
         if (text) {
             texels = malloc((size_t)w * factor * h * factor * sizeof *texels);
-            if (!texels
-                || !(prompt  ? pc_button_prompts_render(view, tpage, clut, u0, v0, u1, v1, factor, scale, texels)
-                     : emote ? pc_ui_emote_render(view, tpage, clut, u0, v0, u1, v1, factor, texels)
-                             : pc_ui_text_render(view, tpage, clut, u0, v0, u1, v1, factor, texels))) {
+            if (!texels || !render_region(view, &from, made, factor, scale, texels)) {
                 free(texels);
                 loc->hash = 0;
                 frame_ms_acc += now_ms() - start;
@@ -725,6 +778,8 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
         }
         e->hash = hash, e->x = (uint16_t)x, e->y = (uint16_t)y, e->w = (uint16_t)w, e->h = (uint16_t)h;
         e->text = text;
+        e->made = (uint8_t)made, e->from = from;
+        e->image = -1, e->saved = 0;
         ++entry_count;
         entry_texels += (long)w * h;
         frame_new_texels += (long)w * h;
@@ -792,6 +847,8 @@ int pc_ui_upscale_lookup_image(int image, int scale, int16_t offset[2])
         }
         e->hash = hash, e->x = (uint16_t)x, e->y = (uint16_t)y, e->w = (uint16_t)w, e->h = (uint16_t)h;
         e->text = 1;
+        e->made = MADE_IMAGE, e->image = image;
+        e->saved = pc_ui_text_image_save(image, e->image_saved);
         ++entry_count;
         entry_texels += (long)w * h;
         frame_new_texels += (long)w * h;
@@ -968,6 +1025,204 @@ void pc_ui_upscale_prepare(void)
     }
     pending_count = 0;
     miss_ms_acc += now_ms() - start;
+}
+
+/* ---- another factor, the images kept ---- */
+
+/* After pc_ui_upscale_refactor: for each texel of the atlas before it (its source texel space), the entry there + 1 in `moved`, which holds
+ * how far that entry's image moved. */
+static uint16_t* moved_at;
+static int16_t (*moved)[2];
+static int moved_w, moved_h;
+/* Before it: the texels the draws kept sample (pc_ui_upscale_used), over the atlas's source texel space; an image none samples is let go. */
+static uint8_t* used_at;
+void pc_ui_upscale_refactor_end(void)
+{
+    free(moved_at);
+    free(moved);
+    free(used_at);
+    moved_at = NULL, moved = NULL, used_at = NULL;
+    moved_w = moved_h = 0;
+}
+int pc_ui_upscale_refactor_begin(int scale)
+{
+    pc_ui_upscale_refactor_end();
+    const int want = wanted_factor(scale);
+    if (!want || !atlas_factor || want == atlas_factor)
+        return 0;
+    used_at = calloc((size_t)atlas_w * atlas_h, 1);
+    return used_at != NULL;
+}
+void pc_ui_upscale_used(int x, int y)
+{
+    if (used_at && x >= 0 && y >= 0 && x < atlas_w && y < atlas_h)
+        used_at[(size_t)y * atlas_w + x] = 1;
+}
+static int entry_used(const entry* e)
+{
+    for (int r = 0; r < e->h; r++)
+        if (memchr(used_at + (size_t)(e->y + r) * atlas_w + e->x, 1, e->w))
+            return 1;
+    return 0;
+}
+int pc_ui_upscale_moved(int x, int y, int16_t delta[2])
+{
+    if (!moved_at || x < 0 || y < 0 || x >= moved_w || y >= moved_h || !moved_at[(size_t)y * moved_w + x])
+        return 0;
+    const int16_t* d = moved[moved_at[(size_t)y * moved_w + x] - 1];
+    delta[0] = d[0], delta[1] = d[1];
+    return 1;
+}
+/* A laid-out glyph's image with the content `hash` (as pc_ui_upscale_lookup_image takes it) and size: its id now (an id is valid until the
+ * next layout: the image may have another), or -1. */
+static int image_now(int image, uint64_t hash, int w, int h)
+{
+    static int ids[8192];
+    static int id_count = -1;
+    uint64_t key;
+    int iw, ih;
+    if (image >= 0 && pc_ui_text_image_key(image, &key, &iw, &ih) && iw == w && ih == h && (mix64(key ^ 0x6c61796f7574ull) | 1) == hash)
+        return image;
+    if (image == -2) { /* (a refactor begins: the ids listed again when one is asked for) */
+        id_count = -1;
+        return -1;
+    }
+    if (id_count < 0)
+        id_count = pc_ui_text_images_now(ids, (int)(sizeof ids / sizeof ids[0]));
+    for (int i = 0; i < id_count; i++)
+        if (pc_ui_text_image_key(ids[i], &key, &iw, &ih) && iw == w && ih == h && (mix64(key ^ 0x6c61796f7574ull) | 1) == hash)
+            return ids[i];
+    return -1;
+}
+/* Whether entry `e` can be made again as it was (a sprite from its source texels; what a font drew: its page region classified and
+ * hashed again, its laid-out glyph's image found by its key, `e->image` set to its id now): the font draws it again at another factor. */
+static int remakeable(pc_tex_view view, entry* e)
+{
+    if (e->made == MADE_SPRITE)
+        return 1;
+    if (e->made == MADE_IMAGE && e->saved)
+        return 1;
+    if (e->made == MADE_IMAGE) /* (a picture's: found by its key) */
+        return (e->image = image_now(e->image, e->hash, e->w, e->h)) >= 0;
+    if (!pc_tex_view_valid(view))
+        return 0;
+    uint64_t glyph_key = 0;
+    const region* r = &e->from;
+    if (!classify_region(view, r, e->made, &glyph_key)) {
+        if (debug > 0)
+            fprintf(stderr, "[ui] atlas image %d,%d (uv %d,%d..%d,%d) no longer a font's\n", e->x, e->y, r->u0, r->v0, r->u1, r->v1);
+        return 0;
+    }
+    return text_hash(decode(view, r, r->u0, r->v0, r->u1 - r->u0 + 1, r->v1 - r->v0 + 1, decode_buffer), glyph_key, r)
+        == e->hash;
+}
+static int taller_first(const void* a, const void* b)
+{
+    const entry *x = a, *y = b;
+    return x->h != y->h ? y->h - x->h : y->w - x->w;
+}
+static int remake_fails; /* pc_ui_upscale_fail_remake: the next remake's first font-drawn image is taken as not drawn */
+void pc_ui_upscale_fail_remake(void) { remake_fails = 1; }
+int pc_ui_upscale_refactor(pc_tex_view view, int scale)
+{
+    const int want = wanted_factor(scale);
+    if (!used_at || !want || !atlas_factor || want == atlas_factor || backend == -2) {
+        pc_ui_upscale_refactor_end();
+        return 0;
+    }
+    image_now(-2, 0, 0, 0);
+    entry* kept = malloc((size_t)(entry_count ? entry_count : 1) * sizeof *kept);
+    int (*place)[2] = malloc((size_t)(entry_count ? entry_count : 1) * sizeof *place);
+    uint16_t* source = malloc((size_t)atlas_w * atlas_h * sizeof *source);
+    moved_at = calloc((size_t)atlas_w * atlas_h, sizeof *moved_at);
+    moved = malloc((size_t)(entry_count ? entry_count : 1) * sizeof *moved);
+    int n = 0, unused = 0, ok = kept && place && source && moved_at && moved && shadow;
+    for (int i = 0; ok && i < ENTRY_SLOTS; i++)
+        if (entries[i].hash && !entry_used(&entries[i]))
+            ++unused; /* (none of the draws kept samples it: a draw that asks again makes it at the new factor) */
+        else if (entries[i].hash) {
+            ok = n < entry_count;
+            if (ok)
+                kept[n] = entries[i];
+            ok = ok && remakeable(view, &kept[n]);
+            if (ok)
+                ++n;
+            else if (debug > 0)
+                fprintf(stderr, "[ui] atlas image %d,%d %dx%d (made %d) cannot be made again\n", entries[i].x, entries[i].y, entries[i].w,
+                    entries[i].h, entries[i].made);
+        }
+    qsort(kept, (size_t)n, sizeof *kept, taller_first);
+    /* Where each goes in the atlas at the new factor (its size: 512 source texels wide at 8), the shelves as they are put back after. */
+    const int old_w = atlas_w, old_h = atlas_h, old_shelf_count = shelf_count, old_bottom = shelf_bottom;
+    typeof(shelves) old_shelves;
+    memcpy(old_shelves, shelves, sizeof shelves);
+    atlas_w = want == 8 ? 512 : 1024, atlas_h = 512;
+    shelf_count = shelf_bottom = 0;
+    for (int i = 0; ok && i < n; i++)
+        ok = allocate(kept[i].w, kept[i].h, &place[i][0], &place[i][1]);
+    atlas_w = old_w, atlas_h = old_h, shelf_count = old_shelf_count, shelf_bottom = old_bottom;
+    memcpy(shelves, old_shelves, sizeof shelves);
+    /* What the fonts drew, drawn at the new factor first: the old atlas goes only once every image is in hand (as a lookup draws an image
+     * before it takes a place). */
+    uint32_t** drawn = calloc((size_t)(n ? n : 1), sizeof *drawn);
+    ok = ok && drawn;
+    for (int i = 0; ok && i < n; i++) {
+        const entry* k = &kept[i];
+        if (k->made == MADE_SPRITE)
+            continue;
+        drawn[i] = malloc((size_t)k->w * want * k->h * want * sizeof *drawn[i]);
+        ok = drawn[i] && !remake_fails
+          && (k->made != MADE_IMAGE ? render_region(view, &k->from, k->made, want, scale, drawn[i])
+              : k->saved            ? pc_ui_text_image_render_saved(k->image_saved, want, drawn[i])
+                                    : pc_ui_text_image_render(k->image, want, drawn[i]));
+        remake_fails = 0;
+        if (!ok && debug > 0)
+            fprintf(stderr, "[ui] atlas image %d,%d %dx%d (made %d) not drawn at %dx\n", k->x, k->y, k->w, k->h, k->made, want);
+    }
+    if (ok) {
+        memcpy(source, shadow, (size_t)old_w * old_h * sizeof *source);
+        ok = make_atlas(want);
+    }
+    if (!ok) {
+        fprintf(stderr, "[ui] the atlas's images not made again at %dx: let go\n", want);
+        for (int i = 0; drawn && i < n; i++)
+            free(drawn[i]);
+        free(drawn), free(kept), free(place), free(source);
+        pc_ui_upscale_refactor_end();
+        return 0;
+    }
+    for (int i = 0; i < n; i++) {
+        const entry* k = &kept[i];
+        int x, y, found;
+        allocate(k->w, k->h, &x, &y); /* (the places planned: the same shelves in the same order) */
+        entry* e = find_entry(k->hash, k->w, k->h, &found);
+        if (!e || found) { /* (not met: the entries kept are distinct, the atlas new) */
+            free(drawn[i]);
+            continue;
+        }
+        *e = *k;
+        e->x = (uint16_t)x, e->y = (uint16_t)y;
+        ++entry_count;
+        entry_texels += (long)k->w * k->h;
+        for (int r = 0; r < k->h; r++) {
+            memcpy(shadow + (size_t)(y + r) * atlas_w + x, source + (size_t)(k->y + r) * old_w + k->x, (size_t)k->w * 2);
+            for (int c = 0; c < k->w; c++)
+                moved_at[(size_t)(k->y + r) * old_w + k->x + c] = (uint16_t)(i + 1);
+        }
+        moved[i][0] = (int16_t)(x - k->x), moved[i][1] = (int16_t)(y - k->y);
+        if (pending_count == MAX_PENDING || pending_text_count == MAX_PENDING)
+            pc_ui_upscale_prepare();
+        if (k->made == MADE_SPRITE) {
+            pending[pending_count++] = (pending_entry){ x, y, k->w, k->h };
+            continue;
+        }
+        pending_texts[pending_text_count++] = (pending_text){ x, y, k->w, k->h, drawn[i] };
+    }
+    moved_w = old_w, moved_h = old_h;
+    pc_ui_upscale_prepare();
+    fprintf(stderr, "[ui] the atlas's %d images made again at %dx (%d that no kept draw samples let go)\n", n, want, unused);
+    free(drawn), free(kept), free(place), free(source);
+    return 1;
 }
 
 /* ---- statistics and self-check ---- */

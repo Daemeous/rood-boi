@@ -48,8 +48,23 @@ void pc_ui_upscale_draw_area(const int* clip);
 /* A presented image (internal resolution `scale`): the cache's clock, and its atlas made for the image's draws. */
 void pc_ui_upscale_frame(int scale);
 /* Whether the images at internal resolution `scale` take another atlas factor than the atlas has (the next image makes it afresh, every
- * entry let go: what was drawn from the atlas, held text and recorded 2D draws, no longer samples their images). */
+ * entry let go, unless pc_ui_upscale_refactor makes it again first with its images). */
 int pc_ui_upscale_factor_moves(int scale);
+/* The atlas made again at the factor of internal resolution `scale` with every image it holds (sprites from their source texels, what the
+ * fonts drew drawn again at the new factor, each checked to be still what it was made from), packed anew (after
+ * pc_ui_upscale_refactor_begin, of them those the draws kept sample): 1, and pc_ui_upscale_moved says
+ * where each image went until pc_ui_upscale_refactor_end. 0, nothing changed: the factor does not move, or an image cannot be made again
+ * or does not fit. */
+int pc_ui_upscale_refactor(pc_tex_view view, int scale);
+/* Before pc_ui_upscale_refactor: 1 when the factor moves at `scale`, then each texel (source texels) a draw kept samples is named
+ * (pc_ui_upscale_used: an image no kept draw samples is let go, not made again). */
+int pc_ui_upscale_refactor_begin(int scale);
+void pc_ui_upscale_used(int x, int y);
+/* After pc_ui_upscale_refactor: 1 when texel (x, y) of the atlas before it (source texels) lay in an image, with how far it moved. */
+int pc_ui_upscale_moved(int x, int y, int16_t delta[2]);
+void pc_ui_upscale_refactor_end(void);
+/* Tests (RPC ui_upscale {remake_fails: true}): the next pc_ui_upscale_refactor takes its first font-drawn image as not drawn again. */
+void pc_ui_upscale_fail_remake(void);
 /* What the draw shaders multiply FLAG_UI offsets by: the atlas's factor
  * while MMPX is on, else 0 (nearest, whatever the primitives recorded). */
 int pc_ui_upscale_draw_factor(void);

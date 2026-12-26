@@ -3785,7 +3785,8 @@ static void handle_method(int peer, const char* request)
          * atlas back and checks it against the CPU reference of MMPX; {full:
          * "sprite" | "glyph"}: the next sprite or glyph image found
          * mid-frame is taken as not fitting (its caller starts the atlas afresh
-         * there: gpu_hw.c restart_atlas). */
+         * there: gpu_hw.c restart_atlas); {remake_fails: true}: the next change of the atlas's factor finds its first font-drawn image
+         * not drawn again (the frames let go as when it cannot be). */
         int flag = 0;
         long mismatches = -1, foreign = -1;
         int checked = -1;
@@ -3793,6 +3794,8 @@ static void handle_method(int peer, const char* request)
             checked = pc_ui_upscale_verify(&mismatches, &foreign);
         if (params && bool_value(member(params, "reset"), &flag) && flag)
             pc_ui_upscale_reset();
+        if (params && bool_value(member(params, "remake_fails"), &flag) && flag)
+            pc_ui_upscale_fail_remake();
         extern void pc_hw_ask_atlas_full(int kind) __attribute__((weak));
         char full[16];
         if (params && &pc_hw_ask_atlas_full && string_value(member(params, "full"), full, sizeof full))

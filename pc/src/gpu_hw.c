@@ -4863,6 +4863,7 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
 static void drop_recorded_images(void);
 #ifdef ROOD_VULKAN
 static int rescale_recorded_images(void);
+static int refactor_atlas(int scale);
 #endif
 static void copy_target_gl(GLuint from, GLuint to, int x0, int y0, int x1, int y1);
 
@@ -5298,13 +5299,14 @@ static int apply_scale(int scale_x, int scale_y)
          * are scaled to the new one, so the picture on the display and the frames after it compose as before the change. The text held
          * back stays held, in VRAM units too, and is drawn at the new resolution: drawn into the target here it was a draw of no frame,
          * and the presents took it for one, a frame without the menu's records (the list of saves showed only the hand and the game's
-         * rows until the game drew again). They are let go when a page cannot be made, or when the 2D atlas takes another factor at the
-         * new scale (the next image makes it afresh: the frames' 2D draws and the held text sample it at their old places): the target
-         * takes the texture memory's picture (an older one: the game's draws live only in the target) with the held text drawn into it. */
-        if (!made || pc_ui_upscale_factor_moves(scale_y) || !rescale_recorded_images()) {
+         * rows until the game drew again). A 2D atlas that takes another factor at the new scale is made again with its images, and what
+         * samples it moved with them (refactor_atlas). The frames are let go when a page cannot be made, or the atlas's images cannot all
+         * be made again: the target takes the texture memory's picture (an older one: the game's draws live only in the target) with the
+         * held text drawn into it (from the atlas as it is: the next image makes it afresh). */
+        if (!made || !rescale_recorded_images() || (pc_ui_upscale_factor_moves(scale_y) && !refactor_atlas(scale_y))) {
             drop_recorded_images();
             pc_hw_upload(0, 0, 1024, 512, NULL, PC_UPLOAD_TEXTURE, 0);
-            overlay_bake_all(); /* (sampling the atlas before the next image makes it afresh) */
+            overlay_bake_all();
             forget_recordings(FORGET_KEEP_RECORDS); /* (after the refill: the frame's opening holds it, under the records it keeps) */
         } else
             cut_presented();
@@ -6762,6 +6764,58 @@ static int rescale_recorded_images(void)
             if (!pc_vk_hw_rescale_recorded_colour(store->image_pages[p].vk))
                 return 0;
     }
+    return 1;
+}
+/* The draws that sample the 2D atlas: each names the atlas texel at its uv_min (remap_ui_marking, pc_ui_upscale_used), or its atlas origin
+ * moves with its image (pc_ui_upscale_moved). */
+static int remap_ui_marking;
+static void remap_ui_vertices(hw_vertex* v, int count)
+{
+    for (int i = 0; i < count; i++) {
+        int16_t d[2];
+        if (!(v[i].flags & FLAG_UI))
+            continue;
+        const int x = v[i].uv_min[0] + v[i].ui[0], y = v[i].uv_min[1] + v[i].ui[1];
+        if (remap_ui_marking)
+            pc_ui_upscale_used(x, y);
+        else if (pc_ui_upscale_moved(x, y, d))
+            v[i].ui[0] = (int16_t)(v[i].ui[0] + d[0]), v[i].ui[1] = (int16_t)(v[i].ui[1] + d[1]);
+    }
+}
+static void remap_ui_recording(recording* rec)
+{
+    for (int o = 0; o < rec->op_count; o++)
+        if (rec->ops[o].fill == 0 && rec->vertices)
+            remap_ui_vertices(rec->vertices + rec->ops[o].first, rec->ops[o].count);
+}
+static void remap_ui_text(overlay_triangle* t, int count)
+{
+    for (int i = 0; t && i < count; i++)
+        remap_ui_vertices(t[i].v, 3);
+}
+static void remap_ui_photo(void);
+/* A resolution change that moves the 2D atlas's factor (apply_scale): the atlas made again at the new one with every image it holds
+ * that one of them samples (pc_ui_upscale_refactor), and what samples it moved with them: the frames' recorded 2D draws, the text held
+ * over them (and kept for a paused game), a held photo's. Else (0) the frames sample an atlas whose images are gone: nothing changed, they are let go. */
+static void remap_ui_all(int marking)
+{
+    remap_ui_marking = marking;
+    for (int i = 0; i < 3; i++)
+        remap_ui_recording(&recordings[i]);
+    remap_ui_text(overlay, overlay_count);
+    remap_ui_text(paused_text, paused_text_count);
+    remap_ui_photo();
+    remap_ui_marking = 0;
+}
+static int refactor_atlas(int scale)
+{
+    if (!pc_ui_upscale_refactor_begin(scale))
+        return 0;
+    remap_ui_all(1);
+    if (!pc_ui_upscale_refactor(renderer_view(), scale))
+        return 0;
+    remap_ui_all(0);
+    pc_ui_upscale_refactor_end();
     return 1;
 }
 #endif

@@ -15,10 +15,14 @@
 3. A change on DATA > LOAD's list of saves (the menu's backdrop, header, window and hand are records drawn over the game's frames
    at each present) keeps the frames shown and their pictures, scaled to the new resolution: with the game paused, every present
    after the change is the picture the screen settles to at the new scale (the game run on by 32 frames, a whole number of the
-   hand's moves: the list at rest shows the same picture 32 frames on), for each of 4 -> 2 -> 3 -> 4 (the 2D atlas keeps its
-   factor: 4, text drawn from the fonts). The change let the frames go and drew the text held over them into the target, a draw of no frame of the
-   game's that the presents took for the newest frame: 3 or 4 presents showed the game's own rows and the hand without the
-   menu's records, and before the frames were kept, an older DATA screen from the texture memory.
+   hand's moves: the list at rest shows the same picture 32 frames on), for each of 4 -> 2 -> 3 -> 4 -> 6 -> 4 (text drawn from
+   the fonts: the 2D atlas's factor 4 up to 4, 8 at 6, made again with its images). The change let the frames go and drew the
+   text held over them into the target, a draw of no frame of the game's that the presents took for the newest frame: 3 or 4
+   presents showed the game's own rows and the hand without the menu's records, and before the frames were kept, an older
+   DATA screen from the texture memory. A change of the atlas's factor (to 6 and back) let them go after that too, the
+   frames' 2D draws and the held text sampling an atlas started afresh.
+   When an image cannot be drawn again at the new factor (RPC ui_upscale remake_fails) the frames are let go and the picture
+   settles as before, no image left blank.
 Skipped (exit 77) on OpenGL and 32 bits."""
 import argparse
 import os
@@ -126,17 +130,37 @@ def run_list_of_saves(work, card):
         game.run(SETTLE)
         moved = int(np.any(ui.present(game, work, "list-rest-on") != rest, axis=2).sum())
         check(moved == 0, f"list of saves: at rest, the picture {SETTLE} frames on is the same (pixels differing: {moved})")
-        for scale in (2, 3, 4):
-            factor = game.call("ui_upscale")["factor"]
+        settled_at = {}
+        for scale in (2, 3, 4, 6, 4):
             game.call("graphics", scale=scale)
             shown = [ui.present(game, work, f"list-{scale}-{i}") for i in range(4)]  # (paused: the presents of one game frame)
             game.run(SETTLE)
             settled = ui.present(game, work, f"list-{scale}-settled")
-            check(game.call("graphics")["scale"] == scale and game.call("ui_upscale")["factor"] == factor == 4,
-                  f"list of saves: internal resolution {scale}, the atlas's factor kept ({factor})")
+            factor = game.call("ui_upscale")["factor"]
+            check(game.call("graphics")["scale"] == scale and factor == (8 if scale > 4 else 4),
+                  f"list of saves: internal resolution {scale}, the atlas's factor {factor}")
             differ = [int(np.any(image != settled, axis=2).sum()) for image in shown]
             check(max(differ) == 0, f"list of saves: each of the {len(shown)} presents after the change to {scale} is the settled "
                   f"picture (pixels differing: {differ})")
+            settled_at[scale] = settled
+        # An image that cannot be drawn again at the new factor: the frames are let go with the old atlas whole (every image drawn
+        # first, the atlas made after), and nothing is left blank: the picture settles as it did at 6.
+        let_go = "[ui] the atlas's images not made again at 8x: let go"
+        before = pathlib.Path(game.log).read_text(errors="replace").count(let_go)
+        game.call("ui_upscale", remake_fails=True)
+        game.call("graphics", scale=6)
+        for i in range(4):
+            ui.present(game, work, f"list-6-failed-{i}")
+        game.run(SETTLE)
+        settled = ui.present(game, work, "list-6-failed-settled")
+        after = pathlib.Path(game.log).read_text(errors="replace").count(let_go)
+        stats = game.call("ui_upscale")
+        check(after == before + 1 and stats["factor"] == 8,
+              f"list of saves: a remake that fails lets the frames go (logged {after - before} time(s), factor {stats['factor']})")
+        differ = int(np.any(settled != settled_at[6], axis=2).sum())
+        check(differ == 0 and stats["entries"] > 0,
+              f"list of saves: after it the images are drawn afresh, none left blank (pixels differing from the settled picture at 6: "
+              f"{differ}; {stats['entries']} entries)")
     finally:
         game.close()
     ui.log_clean(game, "list")

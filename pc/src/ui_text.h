@@ -178,6 +178,18 @@ void pc_ui_text_recording(void);    /* a recorded frame closed */
  * colours, 0 transparent). */
 int pc_ui_text_image_key(int image, uint64_t* key, int* w, int* h);
 int pc_ui_text_image_render(int image, int factor, uint32_t* out);
+/* Every glyph image id valid now (laid out, status words and labels, pictures), at most `max` into `out`: how many. An image whose id moved
+ * since it was looked up is found again by its key (ui_upscale.c pc_ui_upscale_refactor). */
+int pc_ui_text_images_now(int* out, int max);
+/* A laid-out glyph's image kept beyond its layout: its description saved (0: a picture's, not kept so), and drawn from that at `factor`
+ * as pc_ui_text_image_render draws it (ui_upscale.c: the atlas made again at another factor). */
+#define PC_UI_TEXT_IMAGE_SAVED 64
+int pc_ui_text_image_save(int image, unsigned char saved[PC_UI_TEXT_IMAGE_SAVED]);
+int pc_ui_text_image_render_saved(const unsigned char saved[PC_UI_TEXT_IMAGE_SAVED], int factor, uint32_t* out);
+/* A region is identified by what draws it as well as its page and place (an info sign between the map's digits is drawn by DrawPrim):
+ * classify and render it from here on as drawn by DrawPrim (1) or an ordering table (0), as when it was drawn (-1: as it is drawn now).
+ * Returns whether what draws now is DrawPrim. */
+int pc_ui_text_immediate(int as);
 
 /* The battle's status words (BATTLE.PRG vs_battle_drawAbilityTimingResult: SLOW!, COOL!, ...;
  * vs_battle_drawChainCount: 3 CHAINS; ROOD_PC hooks): the packets one call of
