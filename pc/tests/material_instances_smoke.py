@@ -24,7 +24,7 @@ a user preset, an entry with an unknown preset), then:
   frame with the format-1 file and with its migrated rewrite are byte-identical; the planes agree.
 - preview_room: lit like the room (on by default): a light beside Ashley in the Keep becomes the key, the game's
   room light the ambient, the scales are settings; M013's sphere has the floor's texture, the planes' values and
-  its estimated relief (relief 0 differs); the digests equal the other renderer's run of the same binary.
+  its estimated relief (relief 0 differs).
 - lua_panel: Window > Materials in Lua (pc/plugins/rood.materials) is off by default; on, it replaces the C++
   window and its tree and rows drive RPC material_instance (select, set, reset) with no file read; off, the C++
   window is back.
@@ -330,20 +330,6 @@ def check_preview_room(s):
     s.check(flat["digest_hex"] != a["digest_hex"], "the relief bends the sphere's shading (relief 0 differs)")
     again = g.call("material_preview")
     s.check(again["digest_hex"] == a["digest_hex"], "the same inputs give the same digest")
-    # The same picture on both renderers (CPU-shaded): compared with the other renderer's run of this binary.
-    renderer = os.environ.get("ROOD_RENDERER", "gl")
-    stamp = os.stat(rood_rpc.BINARY).st_mtime_ns if rood_rpc.BINARY.exists() else 0
-    mine = {"binary": stamp, "digest": a["digest_hex"], "flat": flat["digest_hex"]}
-    keep = ROOT / "pc/build/material_preview_digests"  # (outside the suite's folder, which each run empties)
-    keep.mkdir(parents=True, exist_ok=True)
-    (keep / f"{renderer}.json").write_text(json.dumps(mine))
-    other = keep / f"{'gl' if renderer == 'vulkan' else 'vulkan'}.json"
-    if other.exists() and json.loads(other.read_text())["binary"] == stamp:
-        theirs = json.loads(other.read_text())
-        s.check(theirs["digest"] == mine["digest"] and theirs["flat"] == mine["flat"],
-                f"the same preview digests as the other renderer's run ({mine} vs {theirs})")
-    else:
-        print("note: the other renderer's preview digests are not here yet (run both)")
     g.call("lights", action="reload")
     g.call("graphics", light_animation=True)
 

@@ -4,18 +4,17 @@
 #   QUICK (the default; before each publish; at most 15 minutes, enforced): the
 #   builds, then the suites the change since BASE can affect (run.py --changed
 #   --quick; pc/tests/affected.toml), cut to a time budget per renderer by the
-#   last run's times (run.py --budget: null 4, Vulkan 9, OpenGL 2 minutes;
+#   last run's times (run.py --budget: null 4, Vulkan 9 minutes;
 #   ROOD_QUICK_BUDGET scales them); what does not fit is named as deferred and
 #   left to the full lane. A suite list that still overruns is stopped at the
 #   hard limit (ROOD_QUICK_LIMIT, default 20 minutes) and counts as a failure:
 #   the quick lane never runs for hours. on Vulkan with ctest; the CPU-safe ones
-#   on the null renderer with null_backend_smoke; on OpenGL a sanity subset
-#   (boot, a room, the opening, the goldens, the title) plus what GL's own
-#   files select. Long suites (soak, the charge skip, the story viewer) only
+#   on the null renderer with null_backend_smoke. Long suites (soak, the charge skip, the story viewer) only
 #   when the change touches them.
 #   FULL (--full; once a day, and before bigger releases): every suite on the
-#   null renderer, Vulkan and OpenGL, long suites included (the suites without a
-#   game, CTest and lints, once: on Vulkan), and the Windows build.
+#   null renderer and Vulkan, long suites included, and the Windows build.
+#   OpenGL is not tested: it is no longer supported (the game refuses it at
+#   startup, boot_window.c).
 #
 #   Policy: quick before each publish; full once a day; when the daily full run
 #   finds a break, fix it or revert the merge that made it (the merge log names
@@ -47,7 +46,6 @@ while [ $# -gt 0 ]; do
             if [ $# -gt 1 ] && [ "${2#-}" = "$2" ]; then base=$2; shift; else base=main; fi ;;
         --quick) lane=quick ;;
         --full) lane=full ;;
-        --gl) ;;  # kept for old command lines: the full lane always runs OpenGL, quick its sanity subset
         --no-windows) windows=0 ;;
         --windows) windows=1 ;;
         --) shift; extra=("$@"); break ;;
@@ -73,7 +71,7 @@ out=pc/build/verify
 mkdir -p "$out"
 failed=0 start_all=$SECONDS
 null_suites=(null_backend_smoke ownership_smoke zig_hotswap_smoke classic_parity)
-select=() budget_null=() budget_vk=() budget_gl=()
+select=() budget_null=() budget_vk=()
 cap() {  # the words that stop a quick-lane step at the hard limit (what is left of it); nothing in full
     [ $lane = quick ] && echo timeout --kill-after=30 $(( ${ROOD_QUICK_LIMIT:-20} * 60 - (SECONDS - start_all) > 1 ?
         ${ROOD_QUICK_LIMIT:-20} * 60 - (SECONDS - start_all) : 1 ))
@@ -82,12 +80,12 @@ if [ $lane = quick ]; then
     select=(--changed "$base" --quick)
     scale=${ROOD_QUICK_BUDGET:-1}
     minutes() { awk "BEGIN { print $1 * $scale }"; }
-    budget_null=(--budget "$(minutes 4)") budget_vk=(--budget "$(minutes 9)") budget_gl=(--budget "$(minutes 2)")
+    budget_null=(--budget "$(minutes 4)") budget_vk=(--budget "$(minutes 9)")
 
     echo "lane: quick, the change since $base ($(git rev-parse --short "$base" 2>/dev/null || echo '?'))"
     python3 pc/tests/affected.py "$base" --quick-summary
 else
-    echo "lane: full, every suite on null, Vulkan and OpenGL"
+    echo "lane: full, every suite on null and Vulkan"
 fi
 
 step() {  # step build|test|cpu NAME COMMAND...: run it (under its lock), print one line
@@ -122,13 +120,9 @@ if step build build-64 python3 pc/tools/build_boot.py --arch 64; then
         "${select[@]}" "${budget_null[@]}" "${extra[@]}" -- "${null_suites[@]}"
     step test suite-64vk $(cap) python3 pc/tests/run.py --arch 64 --renderer vulkan --out "$out/t64vk" \
         "${select[@]}" "${budget_vk[@]}" "${extra[@]}"
-    # Full: the suites without a game (CTest, lints) ran on Vulkan; OpenGL runs the game's only.
-    gl_only=(); [ $lane = full ] && gl_only=(--game-only)
-    step test suite-64gl $(cap) python3 pc/tests/run.py --arch 64 --renderer gl --out "$out/t64gl" "${gl_only[@]}" \
-        "${select[@]}" "${budget_gl[@]}" "${extra[@]}"
 else
     # Failed builds preserve old binaries; never test those as this build.
-    printf 'SKIP  %-12s build-64 failed\n' suite-64null suite-64vk suite-64gl
+    printf 'SKIP  %-12s build-64 failed\n' suite-64null suite-64vk
 fi
 [ $windows = 1 ] && step build windows nice -n 19 python3 pc/tools/build_boot.py --target windows
 if [ $lane = quick ]; then

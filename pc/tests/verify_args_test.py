@@ -70,7 +70,7 @@ class VerifyArgsTest(unittest.TestCase):
                                   and "--wait-cool" not in c])
                 skipped = [line.split()[1] for line in result.stdout.splitlines()
                            if line.startswith("SKIP")]
-                self.assertEqual(skipped, ["suite-64null", "suite-64vk", "suite-64gl"])
+                self.assertEqual(skipped, ["suite-64null", "suite-64vk"])
                 self.assertIn("1 failed", result.stdout)
 
     def test_independent_failures_are_counted(self):
@@ -79,7 +79,7 @@ class VerifyArgsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         suites = [c for c in calls if "--renderer" in c]
         self.assertEqual([c[c.index("--renderer") + 1] for c in suites],
-                         ["null", "vulkan", "gl"])
+                         ["null", "vulkan"])
         self.assertIn("1 failed", result.stdout)
         self.assertFalse([c for c in calls if c[0] == build and "--arch" not in c
                           and "--target" not in c], "the retired 32-bit build is not built")
@@ -99,7 +99,7 @@ class VerifyArgsTest(unittest.TestCase):
                               (["--changed", "--", "-j", "2"], "main")]:
             with self.subTest(options=options):
                 calls = self.verify_calls(options)
-                self.assertEqual(len(calls), 3)
+                self.assertEqual(len(calls), 2)
                 for argv in calls:
                     args = run.make_parser().parse_args(argv)
                     self.assertEqual(args.changed, base)
@@ -120,7 +120,7 @@ class VerifyArgsTest(unittest.TestCase):
         for argv in self.verify_calls([]):
             args = run.make_parser().parse_args(argv)
             budgets[args.renderer] = args.budget
-        self.assertEqual(budgets, {"null": 4, "vulkan": 9, "gl": 2})
+        self.assertEqual(budgets, {"null": 4, "vulkan": 9})
         for argv in self.verify_calls(["--full"]):
             self.assertIsNone(run.make_parser().parse_args(argv).budget)
 
@@ -151,7 +151,7 @@ class VerifyArgsTest(unittest.TestCase):
 
     def test_full_lane_runs_every_suite(self):
         calls = self.verify_calls(["--full"])
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 2)
         for argv in calls:
             args = run.make_parser().parse_args(argv)
             self.assertIsNone(args.changed)
@@ -179,7 +179,7 @@ class VerifyArgsTest(unittest.TestCase):
     def test_emissive_changed_selection(self):
         inputs = ["pc/assets/emissive/catalog.json", "pc/tools/generate_lighting.py"]
         smoke = {"emissive_smoke", "fixture_lighting_smoke", "light_actors_smoke"}
-        for renderer in ("null", "vulkan", "gl"):
+        for renderer in ("null", "vulkan"):
             for path in inputs:
                 with self.subTest(renderer=renderer, path=path):
                     argv = ["run.py", "--renderer", renderer, "--list", "--changed-files", path]

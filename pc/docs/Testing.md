@@ -9,7 +9,7 @@ are listed in `pc/README.md` (Running the tests) and by `run.py --list`.
 ```sh
 pc/tools/verify.sh                    # QUICK: the change since the last publish (on main) or main
 pc/tools/verify.sh --changed my-base  # QUICK, since another base
-pc/tools/verify.sh --full             # FULL: every suite on null, Vulkan and OpenGL
+pc/tools/verify.sh --full             # FULL: every suite on null and Vulkan
 pc/tools/verify.sh -- -j 8            # more run.py options for every suite
 ```
 
@@ -29,22 +29,19 @@ names the rest as deferred; a step past 20 minutes is stopped and fails). The 64
   below) plus `ctest` (its fast part);
 - null renderer: the CPU-safe share of them (`NULL_SAFE` in `run.py`) plus
   `null_backend_smoke`; they do not run again on Vulkan;
-- OpenGL (retired, contributor-maintained): a sanity subset (`rpc_smoke`, `opening_smoke`,
-  `golden_frames`, `title_fade_smoke`), plus what the OpenGL renderer's own
-  files select when one of them changed (`[quick] gl_paths`);
 - long suites (`[[long]]`: the charge skip, the soaks, `emissive_catalog`,
   the story viewer, the five-time data menu) only when the change touches
   them: their own script or sources, or the paths their entry lists.
 
 A documentation-only change runs no suite. The base on main is the `public`
 branch (the last published snapshot); elsewhere it is main. verify.sh prints
-the lane first, e.g. `quick: 78 suites (Vulkan 52, null 2, GL sanity 5, GL for
-its own files 19), skipped 112 of 165 (full lane)`.
+the lane first, e.g. `quick: 54 suites (Vulkan 52, null 2), skipped 112 of 165
+(full lane)`.
 
 **Full** (`--full`). The builds including Windows (`--no-windows` skips it),
-then every suite: null (the CPU-safe ones), Vulkan and OpenGL, long suites
-included. The suites that run no game (CTest, lints, unit
-tests) run once, on Vulkan; OpenGL gets `run.py --game-only`.
+then every suite: null (the CPU-safe ones) and Vulkan, long suites
+included. OpenGL is not tested: it is no longer supported, and the game
+refuses it at startup (`ROOD_RENDERER=gl`, or no Vulkan) with a logged reason.
 
 Each step prints one line (result, seconds, the suite's pass count, the log
 under `pc/build/verify/`). With `ROOD_HEAVY_LOCK` set, every step holds that

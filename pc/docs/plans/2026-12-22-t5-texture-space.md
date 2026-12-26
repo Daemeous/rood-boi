@@ -504,11 +504,38 @@ and steps that touch text add the text-box capture (`opacity_2d 0` in a fight).
 4. **Handles at the item boundary.** The page and CLUT words resolve once where the item or the list is recorded, to (layer, palette
    slot, uv box in the layer). Vertices carry the handles, a native list carries a resolved table built with the list, and the shaders'
    page and CLUT tables go (the provider's page-keyed lookup). The words stay only as the builders' input.
+   4a done (2026-12-25): packet vertices carry handles (`hw_vertex` `res`: the physical layer and the palette slot, from the resolve that
+   flagged the draw: `tex_ensure`, `tex_given`; a capture's indexed page its slot, held text its slot when it is prepared). `hw_frag.glsl`
+   (`texel_hand`), the text decoders and the packets' emissive index sets read them. A recording stamps what its triangles' handles name
+   (`tex_use`), so a replay draws through them with no table pointed back: the recorded bind lists, `tex_rebind` and the bake's
+   re-binding go; the photo restore writes the handles again (`tex_resolve`). The tables stay for the native lists and rays (4b, 4c).
+   4b done (2026-12-25): a native list carries a resolved table built as `tex_list_pure` walks it (`tex_list_table`: each logical
+   page's physical layer, the palettes' (key, slot) by key), handed to the draw with the list (`render_target` `tex_table`, binding 13).
+   `native_frag.glsl` resolves its polygon's handles there once per fragment (`list_res`; the geometry shader's halved page and
+   overrides included, since the walk visits what it computes) and reads through them, atlas motion and the index sets too.
+   4c done (2026-12-25): the rays read their own resolved table (`vk_hw.h` `VK_TEX_RAYS_X`; `tex_pages.glsl` `ray_res`, `texel_ray`),
+   written whole by `pc_tex_resources_refresh` after every kept pair is current, before each dispatch that reads it (the room's rays,
+   the probes). What it names is stamped as a kept recording's is, so no fill takes it before the next refresh rewrites it. The
+   triangles keep their page and CLUT words (the BVH's cache survives refills and the pairs' rehash); the table is keyed by the logical
+   page and the palette key. `ROOD_TEX_CHECK` reads it back after every refresh and compares it with the pairs' current resources
+   (`[tex] rays: N tables checked, M entries differ`), held at 0 by `tex_resources_smoke` with GI on.
+   4d done (2026-12-25): the page and CLUT tables leave the image (`pc_vk_hw_tex_bind_layer`/`_palette`, `tex_gpu_layer`/`_slot`, the
+   replay's and the pin's table re-pointing `tex_touch`/`tex_restore`, `texel_page`/`texel_index`/`texel_palette`/`texel_res`). No shader
+   looks a page or a CLUT word up any more: draws read the handles they carry or their list's table, the rays their table. The words
+   stay as the builders' input and as the keys of the CPU-written emissive, material and tint maps. `texture_space_words` 2874 -> 2869.
 5. **The texture window as a wrap box.** The window word becomes a box in the image (origin and size) where the item is recorded; the
    shaders wrap in the box. The 11 window sites are checked first for masks that a box expresses exactly (a run of low bits).
 6. **Delete.** The R16UI rectangle (texture space no longer goes to the GPU image), `texel_at`, `fetch`, `vram.glsl`, the
    emissive/text_dist/text_overlay rectangle readers, the GL string copies and the audit that compared layers with the rectangle
    (`ROOD_TEX_CHECK` checks the layers against the texture memory instead). Lint baseline lowered.
+   Done for Vulkan (2026-12-25), first, before steps 4 and 5 (nothing on Vulkan read the rectangle after step 3). The image holds only
+   the resources: pages from row 0, palettes from 3072, the table from 4096, and beside the table (x 1024) the stage an upload's
+   picture is drawn into the target from (`upload.frag`; the PS1 words read from the texture memory). The band uploads, the rectangle
+   read-back, `vram.glsl`, `texel_choice` and the emissive/native fallbacks to `fetch` are gone on Vulkan; an own-copy draw without a
+   capture makes its resources current after the copy. `ROOD_TEX_CHECK` compares layers and palettes with `pc_tex_layer` and
+   `pc_tex_clut`. The rectangle counter is now RPC `render_stats` `tex_unresolved`: draws that would read the table without their
+   resources current (there is no fallback left), 0 everywhere. OpenGL is untouched: its texture path, strings, upload and the
+   OpenGL halves of `emissive.glsl` and `text_dist.glsl` stay (the owner decides on OpenGL).
 
 Answered (2026-12-25): OpenGL keeps its textures, its strings ported to the resource layout (`texel_page`) in step 6, kept compiling
 and noted where untested; a ray pair past the cap reads its resource as any other (step 1's census: at most 24 pairs a room over 42

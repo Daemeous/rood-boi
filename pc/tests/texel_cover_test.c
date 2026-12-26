@@ -28,7 +28,7 @@ static void sprite(int clear_top, int index)
 static pc_tex_sampling sampling_now(void)
 {
     const int box[4] = { U0, V0, U0 + 15, V0 + 15 };
-    return pc_tex_describe(&store, page, palette, 0, box);
+    return pc_tex_describe(&store, page, palette, box);
 }
 
 /* overlay_bake_under's test for the sprite drawn at (x, y): its box (a pixel past its far edges), narrowed when `narrow`, against a held glyph's
@@ -74,35 +74,34 @@ int main(void)
         assert(b[0] == 180 && b[1] == 32 && b[2] == 197 && b[3] == 46);
     }
 
-    /* A replayed draw: it bound the page's layer 3 (physical 7) and the palette's slot 2 when it was recorded, at the versions of then. */
+    /* A replayed draw: it was recorded reading physical layer 7 (the page's layer 3) and palette slot 2 (its handles), at the versions of then. */
     {
         static int16_t layer_phys[96], slot_of[2 * 32768];
         static uint32_t layer_version[96], slot_version[64];
         const pc_tex_sampling then = sampling_now();
         const int layer = 3;
         const unsigned key = palette & 0x7fff;
-        const pc_texel_bind binds[2] = { { (uint16_t)layer, 7, 0 }, { (uint16_t)key, 2, 1 } };
         const pc_texel_resources res = { layer_phys, layer_version, slot_of, slot_version };
         layer_phys[layer] = 8, layer_version[layer] = then.page.version, slot_of[key] = 3, slot_version[2] = then.palette.version;
-        assert(pc_texel_cover_bound(binds, 2, layer, key, &res, &then)); /* the same resources, nothing written since: its texels are the current ones */
-        assert(!pc_texel_cover_bound(binds, 1, layer, key, &res, &then)); /* its palette not among them: not known */
-        assert(!pc_texel_cover_bound(NULL, 0, layer, key, &res, &then));
+        assert(pc_texel_cover_bound(7, 2, layer, key, &res, &then)); /* the same resources, nothing written since: its texels are the current ones */
+        assert(!pc_texel_cover_bound(7, 5, layer, key, &res, &then)); /* another slot than the palette's: not known */
+        assert(!pc_texel_cover_bound(6, 2, layer, key, &res, &then)); /* another layer than the page's */
         /* the page written since (the sprite cleared in place; the renderer refills the layer for the draws after it): the replay still draws the
          * recorded texels, which the current ones are not */
         sprite(16, 5);
         const pc_tex_sampling now = sampling_now();
         assert(now.page.version != then.page.version);
         layer_phys[layer] = 9, layer_version[layer] = now.page.version;
-        assert(!pc_texel_cover_bound(binds, 2, layer, key, &res, &now));
+        assert(!pc_texel_cover_bound(7, 2, layer, key, &res, &now));
         layer_phys[layer] = 8, layer_version[layer] = then.page.version; /* (the layer not refilled yet: still the recorded one, older than the texels) */
-        assert(!pc_texel_cover_bound(binds, 2, layer, key, &res, &now));
+        assert(!pc_texel_cover_bound(7, 2, layer, key, &res, &now));
         /* a palette replaced since */
         sprite(4, 5);
         const pc_tex_sampling again = sampling_now();
         layer_phys[layer] = 8, layer_version[layer] = again.page.version, slot_version[2] = then.palette.version;
-        assert(pc_texel_cover_bound(binds, 2, layer, key, &res, &again) == (again.palette.version == then.palette.version));
+        assert(pc_texel_cover_bound(7, 2, layer, key, &res, &again) == (again.palette.version == then.palette.version));
         slot_of[key] = 4;
-        assert(!pc_texel_cover_bound(binds, 2, layer, key, &res, &again));
+        assert(!pc_texel_cover_bound(7, 2, layer, key, &res, &again));
     }
     puts("texel_cover: ok");
     return 0;

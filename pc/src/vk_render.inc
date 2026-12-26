@@ -343,14 +343,16 @@ static int vk_native_init(void)
     /* 7: the node material graphs' values table (material_graph.cpp; read only by a generated include).
      * 8, 9: the room list's order key and its own depth (pc_native_actor_window).
      * 10: the material variants' atlas (materials by object: emissive.cpp variants, vk_hw.c).
-     * 11, 12: material detail's bindings table and its tile atlas (material_detail.glsl). */
-    VkDescriptorType types[13] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+     * 11, 12: material detail's bindings table and its tile atlas (material_detail.glsl).
+     * 13: the list's resolved pages and palettes (gpu_hw.c tex_list_pure; native_frag.glsl tex_table). */
+    VkDescriptorType types[14] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
-    vk_native_set = vk_push_layout(types, 13);
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        VK_DESCRIPTOR_TYPE_STORAGE_BUFFER };
+    vk_native_set = vk_push_layout(types, 14);
     VkPipelineLayoutCreateInfo layout = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = 1,
         .pSetLayouts = &vk_native_set };
@@ -394,6 +396,8 @@ typedef struct {
     int graph_count;
     vk_slice detail_table; /* material detail's bindings (pc_material_detail_table; binding 11) */
     int detail_count;
+    vk_slice tex_table; /* the list's resolved pages and palettes (render_target tex_table; binding 13) */
+    int tex_table_words;
 } vk_draw_state;
 
 /* Model -> world for each palette entry into a storage slice (the vertex stage views it through the camera, so coincident
@@ -539,6 +543,7 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     vk_descriptors_buffer(&d, 11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, s->detail_table.buffer, s->detail_table.offset,
         (VkDeviceSize)s->detail_count * 32);
     vk_descriptors_image(&d, 12, vk_hw.detail_tiles.image ? vk_hw.detail_tiles.view : vk_hw.emissive.view, vk.nearest);
+    vk_descriptors_buffer(&d, 13, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, s->tex_table.buffer, s->tex_table.offset, (VkDeviceSize)s->tex_table_words * 4);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_native_layout);
     return mesh;
 }
@@ -681,6 +686,15 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
     if (s->uv_effects.data)
         memcpy(s->uv_effects.data, table, (size_t)entries * sizeof *table);
     u->uv_count = s->uv_effects.data ? entries : 0;
+    /* The list's resolved pages and palettes (binding 13): a draw given none reads a table of nothing (layer 0, no palette). */
+    static const uint32_t no_table[VK_TEX_TABLE_HEAD];
+    const uint32_t* tex_words = target->tex_table ? target->tex_table : no_table;
+    s->tex_table_words = target->tex_table ? target->tex_table_words : VK_TEX_TABLE_HEAD;
+    s->tex_table = vk_arena((VkDeviceSize)s->tex_table_words * 4, s->ssbo_alignment);
+    if (s->tex_table.data)
+        memcpy(s->tex_table.data, tex_words, (size_t)s->tex_table_words * 4);
+    else
+        s->tex_table = s->uv_effects, s->tex_table_words = 1; /* (the arena out of room) */
     /* The node material graphs' values: knobs and parameters edited live, the game time (binding 7). */
     int graph_count = 1;
     const float* graph_values = pc_material_graph_values ? pc_material_graph_values(&graph_count) : NULL;

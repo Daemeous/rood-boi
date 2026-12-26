@@ -94,7 +94,7 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
         bubble_item.edge(psx.at(points, n).*, psx.at(points, v_).*);
         n = n + 1;
     }
-    sprite_item.drawModeWindow(ot + 2, -1, 0); // the texture window reset (GP0 E2) alone
+    sprite_item.drawModeWindow(ot + 2, -1, .{}); // the texture window reset (GP0 E2) alone
     flip = box.brightness;
     flip = flip | (flip << 8) | (flip << 16);
     n = 0;
@@ -124,7 +124,7 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
         }
     }
     bubble_item.items(ot + 2, ot + 1, flip); // the box's faces (slot 2) and shadows (slot 1) as two items
-    sprite_item.drawModeWindow(ot + 2, 0x17, 0x318); // the draw mode (GP0 E1) and the 64-texel tile window (E2) the frame leaves set
+    sprite_item.drawModeWindow(ot + 2, 0x17, .{ .w = 64, .h = 64 }); // the draw mode (GP0 E1) and the 64-texel tile window (E2) the frame leaves set
     if (psx.weak(DialogueFrame, "pc_dialogue_frame")) |publish| {
         var size: c_int = (@as(c_int, shape[1]) + 1) * 4 + @as(c_int, shape[0]) * 2;
         for (0..@as(usize, shape[1]) + 1) |j| size += @as(c_int, shape[j * 4 + 3]) * 4;

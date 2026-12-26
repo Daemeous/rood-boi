@@ -18,6 +18,25 @@ layout(location = 11) flat in uint v_order;
 layout(location = 12) smooth centroid in vec3 v_local; // model space of the vertex's bone (material detail)
 layout(binding = 2) uniform usampler2D vram;
 layout(binding = 6) uniform usampler2D emissive_map; // emissive texels' slot map (emissive.glsl)
+// The list's resolved table (gpu_hw.c tex_list_pure, built as the list is walked): [0, 96) a logical page's physical layer (depth * 32 + page),
+// [96] the palette count, then (palette key << 16 | slot) sorted by key (key: CLUT word & 0x7fff, 8-bit << 15).
+#include "tex_layout.glsl"
+layout(std430, binding = 13) readonly buffer TexTable { uint tex_table[]; };
+uint list_layer(uint tpage) { return tex_table[min((tpage >> 7) & 3u, 2u) * 32u + (tpage & 31u)]; }
+uint list_slot(uint clut, uint depth) {
+    uint key = (clut & 0x7fffu) | (depth == 1u ? 0x8000u : 0u);
+    int lo = 0, hi = int(tex_table[VK_TEX_LOGICAL_PAGES]) - 1;
+    while (lo < hi) {
+        int mid = (lo + hi) >> 1;
+        if ((tex_table[VK_TEX_TABLE_HEAD + mid] >> 16) < key) lo = mid + 1; else hi = mid;
+    }
+    return tex_table[VK_TEX_TABLE_HEAD + lo] & 0xffffu;
+}
+// The handles (physical layer, palette slot) of a polygon's page and CLUT, from the list's table.
+uvec2 list_res(uint tpage, uint clut) {
+    uint depth = min((tpage >> 7) & 3u, 2u);
+    return uvec2(list_layer(tpage), depth < 2u ? list_slot(clut, depth) : 0u);
+}
 layout(binding = 10) uniform usampler2D variant_map; // materials by object: variant records and cells (variant_texel)
 // MSAA (native_ms.frag): the surfaces' depth read from multisampled twins, sample 0.
 #ifdef SURFACE_MS
@@ -38,7 +57,6 @@ layout(location = 1) out vec4 normal_out;
 layout(location = 2) out vec4 albedo_out;
 layout(location = 3) out vec4 shade_out;
 layout(location = 4) out vec4 material_out; // material_pack.glsl (all 0: no material)
-#include "vram.glsl"
 #include "tex_resources.glsl"
 #include "emissive.glsl"
 #include "material_graph.glsl"
@@ -58,16 +76,10 @@ ivec2 uv_wrap(ivec2 t, uint e, float k) {
 // An actor scroll samples the atlas at the source window's position at
 // image time. The original texel still determines coverage and blend mode.
 uint atlas_texel(ivec2 p, int texels_per_word, uint clut) {
-    if ((u.window & WINDOW_RESOURCE) != 0u) { // the source window's page resource (render_list_pages made the pages current)
-        int px = clamp((p.x / texels_per_word) / 64, 0, 15), py = clamp(p.y / 256, 0, 1);
-        uint depth = texels_per_word == 4 ? 0u : texels_per_word == 2 ? 1u : 2u;
-        return texel_page(uint(p.x - px * 64 * texels_per_word) & 255u, uint(p.y - py * 256) & 255u, uint(px | py << 4) | depth << 7, clut);
-    }
-    uint word = fetch(p.x / texels_per_word, p.y);
-    if (texels_per_word == 1) return word;
-    int bits = 16 / texels_per_word;
-    int index = int((word >> ((p.x % texels_per_word) * bits)) & ((1u << bits) - 1u));
-    return fetch(int(clut & 63u) * 16 + index, int((clut >> 6) & 511u));
+    // The source window's page resource (render_list_pages makes the pages current).
+    int px = clamp((p.x / texels_per_word) / 64, 0, 15), py = clamp(p.y / 256, 0, 1);
+    uint depth = texels_per_word == 4 ? 0u : texels_per_word == 2 ? 1u : 2u;
+    return texel_hand(uint(p.x - px * 64 * texels_per_word) & 255u, uint(p.y - py * 256) & 255u, depth << 7, list_res(uint(px | py << 4) | depth << 7, clut), 0u);
 }
 vec3 atlas_motion(vec3 color, uvec2 at, uint tpage, uint clut, uint texel) {
     int first = uv_effects[0].offset.x;
@@ -204,9 +216,8 @@ float hole_threshold(ivec2 q) {
 // texture's own planes then answer).
 bool variant_texel(uint variant, uint u, uint v, uint win, out vec4 material, out vec4 relief, out uint slot, out uvec2 detail, bool with_detail)
 {
-    uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
-    u = ((u & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
-    v = ((v & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
+    uvec2 wrapped = window_wrap(u, v, win);
+    u = wrapped.x, v = wrapped.y;
     int rec = int(variant) * 8, rx = rec & 4095, ry = rec >> 12;
     uint u0 = texelFetch(variant_map, ivec2(rx, ry), 0).r, v0 = texelFetch(variant_map, ivec2(rx + 1, ry), 0).r;
     uint w = texelFetch(variant_map, ivec2(rx + 2, ry), 0).r + 1u, h = texelFetch(variant_map, ivec2(rx + 3, ry), 0).r + 1u;
@@ -403,7 +414,9 @@ void render() {
         vec2 sh = e != 0u ? uv_effects[e].shift.xy * k : vec2(0.0);
         bool moving = sh != vec2(0.0);
         if (moving) at = uvec2(uv_wrap(ivec2(floor(clamp(v_uv + 0.0001, vec2(v_bounds.xy), vec2(v_bounds.zw) + 0.999) + sh)), e, k));
-        uint t = texel_choice(at.x & 255u, at.y & 255u, tpage, clut, u.window);
+        uvec2 res = list_res(tpage, clut);
+        emissive_layer = res.x; // (the index sets read the page's layer)
+        uint t = texel_hand(at.x & 255u, at.y & 255u, tpage, res, u.window);
         vec3 texel = rgb(t);
         if (u.filtering != 0) {
             vec2 q = v_uv - 0.5 + sh;
@@ -414,7 +427,7 @@ void render() {
             for (int i = 0; i < 4; i++) {
                 ivec2 s = clamp(base + ivec2(i & 1, i >> 1), ivec2(floor(vec2(v_bounds.xy) + sh)), ivec2(floor(vec2(v_bounds.zw) + sh)));
                 if (moving) s = uv_wrap(s, e, k);
-                uint tk = texel_choice(uint(s.x) & 255u, uint(s.y) & 255u, tpage, clut, u.window);
+                uint tk = texel_hand(uint(s.x) & 255u, uint(s.y) & 255u, tpage, res, u.window);
                 float w = ((i & 1) != 0 ? f.x : 1.0 - f.x) * ((i >> 1) != 0 ? f.y : 1.0 - f.y);
                 if (tk != 0u) { sum += rgb(tk) * w; cover += w; }
             }

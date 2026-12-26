@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """The photo mode's free camera sees the whole room and the sky (pc/docs/Extensions.md
-"rood.camera", room_editor.h pc_photo_full_room) on a renderer (run.py runs it with
---renderer gl and vulkan):
+"rood.camera", room_editor.h pc_photo_full_room) on Vulkan:
 
     python3 pc/tests/photo_full_room_smoke.py [--card ...] [--out DIR]
 

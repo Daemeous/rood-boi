@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """The photo mode foundation (pc/src/photo.cpp, pc/src/lua/lua_api_photo.cpp;
-pc/docs/Extensions.md "Photo mode foundation") on a renderer (run it with
---renderer gl and --renderer vulkan):
+pc/docs/Extensions.md "Photo mode foundation") on Vulkan:
 
     python3 pc/tests/photo_foundation_smoke.py [--card ...] [--out DIR] [--engine-reload]
 

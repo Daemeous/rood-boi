@@ -1,9 +1,7 @@
 #ifndef ROOD_EMISSIVE_GLSL
 #define ROOD_EMISSIVE_GLSL
 // Emissive texels (pc/src/emissive.cpp, pc/docs/Emissive.md), shared by the
-// packet and native-list shaders of both renderers (the OpenGL ones splice
-// it in as PC_GLSL_EMISSIVE). Needs `fetch` (vram.glsl or the GL twin; a draw of the resources, WINDOW_RESOURCE, reads its CLUT
-// index from the page's resource when tex_pages.glsl is included) and a
+// packet and native-list shaders. Reads a texel's CLUT index from the draw's physical layer (tex_pages.glsl), and needs a
 // usampler2D named `emissive_map`: R8UI, 4096 x 1028 (x 2564 with the colour planes).
 //  - rows 0-511: one cell per texel position of VRAM (x = page x * 4 + u
 //    shifted by the page's colour depth, y = page y + v): 0 none, else the
@@ -29,20 +27,20 @@
 // The CLUT index of the texel being drawn when the caller read it from elsewhere than the page's resource (hw_frag.glsl: a page over a
 // frame buffer, from the capture); ~0: read it here.
 uint emissive_index = 0xffffffffu;
+uint emissive_layer = 0xffffffffu; // a packet draw's physical layer (its handle, gpu_hw.c hw_vertex res): the index sets read the indices there
 uint em_param(uint s, uint i)
 {
     uint a = s * 64u + i;
     return texelFetch(emissive_map, ivec2(int(a & 4095u), 512 + int(a >> 12)), 0).r;
 }
-// The emission of texel (u, v) of `tpage` (texture window `win` applied as
-// texel_at applies it), whose colour is `t` (0x7fff-style 15-bit), in display
+// The emission of texel (u, v) of `tpage` (through texture window `win`,
+// tex_pages.glsl window_wrap), whose colour is `t` (0x7fff-style 15-bit), in display
 // light (1 = the texel's own colour), drawn by a polygon with these scope
 // bits; zero where nothing glows.
 vec3 emissive_texel(uint u, uint v, uint tpage, uint win, uint t, uint scope)
 {
-    uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
-    u = ((u & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
-    v = ((v & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
+    uvec2 wrapped = window_wrap(u, v, win);
+    u = wrapped.x, v = wrapped.y;
     int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
     uint depth = min((tpage >> 7) & 3u, 2u);
     uint s = texelFetch(emissive_map, ivec2((tx * 4 + int(u << depth)) & 4095, ty + int(v)), 0).r;
@@ -53,15 +51,10 @@ vec3 emissive_texel(uint u, uint v, uint tpage, uint win, uint t, uint scope)
         return vec3(0.0);
     if ((flags & 1u) != 0u && depth < 2u) {
         uint index = emissive_index;
-        if (index != 0xffffffffu)
-            ;
-#ifdef TEX_PAGES_GLSL
-        else if ((win & WINDOW_RESOURCE) != 0u) // (the page's resource holds the indices: tex_pages.glsl)
-            index = texel_index(u, v, tpage);
-#endif
-        else
-            index = depth == 0u ? (fetch(tx + int(u >> 2), ty + int(v)) >> ((u & 3u) * 4u)) & 15u
-                                : (fetch(tx + int(u >> 1), ty + int(v)) >> ((u & 1u) * 8u)) & 255u;
+        if (index == 0xffffffffu)
+            index = emissive_layer != 0xffffffffu ? texel_layer(u, v, emissive_layer) : 0xffffffffu; // (the draw's layer holds the indices; none: no index matches)
+        if (index == 0xffffffffu)
+            return vec3(0.0);
         if (((em_param(s, 16u + (index >> 3)) >> (index & 7u)) & 1u) == 0u)
             return vec3(0.0);
     }
@@ -89,9 +82,8 @@ vec3 emissive_texel(uint u, uint v, uint tpage, uint win, uint t, uint scope)
 // The slot of texel (u, v) of `tpage` (0: none), as emissive_texel reads it.
 uint emissive_slot(uint u, uint v, uint tpage, uint win)
 {
-    uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
-    u = ((u & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
-    v = ((v & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
+    uvec2 wrapped = window_wrap(u, v, win);
+    u = wrapped.x, v = wrapped.y;
     int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
     uint depth = min((tpage >> 7) & 3u, 2u);
     return texelFetch(emissive_map, ivec2((tx * 4 + int(u << depth)) & 4095, ty + int(v)), 0).r;
@@ -125,9 +117,8 @@ void tint_apply(uint u, uint v, uint tpage, uint win, inout vec3 c, inout bool i
 {
     if (textureSize(emissive_map, 0).y < 8196)
         return;
-    uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
-    u = ((u & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
-    v = ((v & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
+    uvec2 wrapped = window_wrap(u, v, win);
+    u = wrapped.x, v = wrapped.y;
     int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
     uint depth = min((tpage >> 7) & 3u, 2u);
     int cx = (tx * 4 + int(u << depth)) & 4095, cy = 7172 + ty + int(v);

@@ -33,6 +33,7 @@
  *     life, both only if it is still the one shown). */
 #include <limits.h>
 #include "menu_row_draw.h" /* the scrollable row draw's items that are the list's: publish_menu_row */
+#include "../tex_window.h"
 #include "common.h"
 #include <string.h>
 #include "../../../pc/src/game/spriteItem.h"
@@ -2948,7 +2949,7 @@ void pc_hud_bridge_release(int kind, const pc_hud_spawn* s)
  *   quad     a textured four-point polygon (POLY_FT4) as the label loop builds its numbers and buffs
  *   window   the text boxes' window (vs_menu_drawTextBoxFrame for a rectangle): its
  *            shadow 2 pixels down and right, its body (page (448, 256), CLUT
- *            (992, 220), a 64-texel tile: texture window 0x318), its frame
+ *            (992, 220), a 64-texel tile window), its frame
  *            lines 0x303030
  *   cursor   vs_battle_drawCursor's hand at a place (brightness from
  *            vs_battle_cursorBrightnessAnimation)
@@ -3127,7 +3128,7 @@ static void window_unit(pc_frame_run* run, const pc_hud_classic_cmd* c, int k)
         vertex(it, 0, corners[i][0], corners[i][1]), vertex(it, 1, corners[(i + 1) & 3][0], corners[(i + 1) & 3][1]);
         colour(it, 0, 0x303030);
     } else if (k == 4) {
-        pc_frame_run_state(run, -1, 0); /* the texture window back */
+        pc_frame_run_window(run, pc_tex_window_none()); /* the texture window back */
     } else if (k < 5 + pieces) { /* the body, in pieces the texels' 8 bits span (the tile repeats every 64) */
         int ny = (c->h + 127) / 128, n = k - 5, x = x0 + n / ny * 128, y = y0 + n % ny * 128;
         int xe = x + 128 < x1 ? x + 128 : x1, ye = y + 128 < y1 ? y + 128 : y1;
@@ -3140,7 +3141,7 @@ static void window_unit(pc_frame_run* run, const pc_hud_classic_cmd* c, int k)
         }
         colour(it, 0, grey);
     } else if (k == 5 + pieces) {
-        pc_frame_run_state(run, 0x17, 0x318); /* its 64-texel tile */
+        pc_frame_run_state(run, 0x17), pc_frame_run_window(run, pc_tex_window_box(0, 0, 64, 64)); /* its 64-texel tile */
     } else { /* the shadow, 2 pixels down and right: filled, then outlined */
         int pt[5][2] = { { x0 + 2, y0 + 2 }, { x1 + 2, y0 + 2 }, { x1 + 2, y1 + 2 }, { x0 + 2, y1 + 2 }, { x0 + 2, y0 + 2 } }, i;
         it = pc_frame_run_poly(run, 4, 0, 0, 0);
@@ -3165,7 +3166,7 @@ static void quad_unit(pc_frame_run* run, const pc_hud_classic_cmd* c, int k)
     int x1 = c->x + c->w, y1 = c->y + c->h;
     pc_item* it;
     if (semi(c->alpha) && k != 1) {
-        pc_frame_run_state(run, 0, -1);
+        pc_frame_run_state(run, 0);
     } else if (c->type == PC_HUD_CMD_RECT) {
         it = pc_frame_run_tile(run, semi(c->alpha) ? PC_ITEM_SEMI : 0);
         if (it)
@@ -3212,12 +3213,12 @@ static void plate_unit(pc_frame_run* run, const pc_hud_classic_cmd* c)
     if (it)
         it->x[0] = (short)c->a, it->y[0] = (short)c->b, it->w = (short)c->c, it->h = (short)c->d;
     colour(it, 0, 0);
-    pc_frame_run_state(run, 0x200, -1);
+    pc_frame_run_state(run, 0x200);
     it = pc_frame_run_poly(run, 4, PC_ITEM_SHADED, 0, 0);
     vertex(it, 0, c->x, c->y), vertex(it, 1, c->x + c->w, c->y), vertex(it, 2, c->x, c->y + c->h), vertex(it, 3, c->x + c->w, c->y + c->h);
     colour(it, 0, c->color & 0xFFFFFF), colour(it, 1, c->color2 & 0xFFFFFF), colour(it, 2, c->color & 0xFFFFFF),
         colour(it, 3, c->color2 & 0xFFFFFF);
-    pc_frame_run_state(run, 0, -1);
+    pc_frame_run_state(run, 0);
 }
 
 static int primitive_command(int type)
@@ -3445,14 +3446,14 @@ static int draw_run_items(const pc_hud_draw_run* draw, int depth, int immediate,
     pc_frame_run run;
     pc_frame_run_begin(&run, depth);
     if (draw->mode >= 0)
-        pc_frame_run_state(&run, draw->mode, -1);
+        pc_frame_run_state(&run, draw->mode);
     for (int i = 0; i < draw->count; ++i) {
         pc_frame_run_append(&run, &draw->item[i]);
         if (immediate)
             run.mode = -1; /* later primitives inherit the mode already set in this immediate draw */
     }
     if (draw->after >= 0)
-        pc_frame_run_state(&run, draw->after, -1);
+        pc_frame_run_state(&run, draw->after);
     return pc_frame_run_end(&run, first);
 }
 

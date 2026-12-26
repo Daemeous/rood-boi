@@ -169,6 +169,8 @@ SKIP_FOR = {# the PS1 build's own register map and SDK sources (the decompilatio
             "ordering_table": ("pc/src/game/SLUS_010.40/libgpu/",),
             "vram_direct": ("pc/src/boot_runtime.c", "pc/src/gpu_hw.c", "pc/src/hw_cmd.c", "pc/src/renderer_rq.c", "pc/src/boot_window.c", "pc/src/vk_hw.c", "pc/src/vram_texels.h"),
             "vram_pointer": ("pc/src/boot_runtime.c", "pc/src/gpu_hw.c"),
+            # ROOD_TEX_CHECK's oracle: it decodes page and palette words on its own to check the provider's decode, and nothing draws from it
+            "texture_space_words": ("pc/src/tex_oracle.h",),
             "vram_reader": ("pc/src/vram_texels.h", "pc/src/tex_provider.c", "pc/src/gpu_hw.c", "pc/src/boot_runtime.c", "pc/src/hw_cmd.c", "pc/src/renderer_rq.c",
                             "pc/src/boot_window.c", "pc/src/vk_hw.c"),
             "vram_sdk_calls": ("pc/src/game/SLUS_010.40/libgpu/", "pc/src/boot_sdk.c"),

@@ -95,7 +95,7 @@ def matrix(args, scenes, pairs):
         print("SKIP: no test card")
         return 77
     ok = True
-    threads = args.thread or ((0,) if os.environ.get("ROOD_RENDERER") == "gl" else (2, 0))
+    threads = args.thread or (2, 0)
     for scene, prepare_scene, measure in scenes:
         for aspect in args.aspect or CASES:
             for thread in threads:

@@ -66,7 +66,7 @@ pub fn vs_render_drawFramebufferEffect(ot: ?*anyopaque) callconv(.c) void {
                 const x: c_int = @as(c_int, psx.conv(i16, @as(c_int, psx.conv(u16, v.g.vs_render_framebufferEffectOffset().x)) +% temp_s0));
                 const item = sprite_item.sprite(slot, 0x100, (x & 0xFFFF) | (@as(c_int, psx.conv(i16, v.g.vs_render_framebufferEffectOffset().y)) << 16), 64 | (223 << 16), 0, 0);
                 sprite_item.color(item, rgb, true);
-                sprite_item.drawModeWindow(slot, 0x200 | (page & 0x1FF), 0);
+                sprite_item.drawModeWindow(slot, 0x200 | (page & 0x1FF), .{});
             }
         }
     }

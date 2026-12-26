@@ -981,10 +981,6 @@ static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw
         int last = op->first + op->count < span->end.vertex ? op->first + op->count : span->end.vertex;
         if (last <= first)
             continue;
-        if (op->bind_count > 0)
-            tex_rebind(frame->binds + op->bind_first, op->bind_count);
-        else
-            tex_restore();
         int run = first;
         for (int v = first; v < last; v += 3) {
             const recorded_triangle* tri = &frame->triangles[v / 3];
@@ -1038,7 +1034,6 @@ static void photo_draw_ordered(const recording* frame, const photo_view* view, f
         uint32_t list = range->list;
         int clip[4], origin[2];
         op_area(op, clip), op_origin(op, origin);
-        tex_restore();
         if (!range->count) {
             draw_native(replay.fbo, list, clip, origin[0], origin[1], op->window,
                 (int)op->mask, &view->camera, fraction);
@@ -1120,7 +1115,6 @@ int pc_hw_photo_present_now(const photo_view* requested)
         surface_valid = occlusion_on = 0;
         fill_target(replay.fbo, rect[0], rect[1], rect[2], rect[3], 0, 0, 0);
         photo_draw_fixed_between(frame, &view, begin, end, view.hidden_layers);
-        tex_restore();
         ms_end();
         photo_publish_view(&view, rect);
         return 1;
@@ -1181,7 +1175,6 @@ int pc_hw_photo_present_now(const photo_view* requested)
     photo_draw_rain_pool(frame, &view);
     photo_draw_fixed_between(frame, &view, placements[frame->photo_placement_count - 1].end, end, hidden);
     free(ranges);
-    tex_restore();
     ms_end();
     render_photo_presented_stats((uint32_t)room_op->first);
     render_photo_scene_end();
@@ -1208,7 +1201,6 @@ int pc_hw_photo_studio_now(const render_camera* camera, const uint32_t lists[4],
     for (int i = 0; i < 4; ++i) {
         if (!lists[i])
             continue;
-        tex_restore();
         draw_native(replay.fbo, lists[i], clip, clip[0], clip[1], 0, 0, camera, 1.0f);
     }
     for (int i = 0; i < 4; ++i) {
@@ -1216,7 +1208,6 @@ int pc_hw_photo_studio_now(const render_camera* camera, const uint32_t lists[4],
         if (count)
             draw_translucent(replay.fbo, lists[i], 0, count, clip, clip[0], clip[1], 0, 0, camera, 1.0f);
     }
-    tex_restore();
     ms_end();
     for (int i = 0; i < 3; ++i)
         recordings[i].ui_count = 0;
@@ -1334,16 +1325,13 @@ void pc_hw_photo_rewind_restore_now(void)
         return;
     }
     /* The abandoned timeline can have reused a recorded physical texture slot: the mark's draws are resolved again, to the resources made
-     * from the restored texture memory (their ops draw with the current ones), as one prepared pass, and kept (tex_resolve). */
+     * from the restored texture memory (their handles written again), as one prepared pass, and kept (tex_resolve). */
     tex_pass_begin();
     for (int i = 0; i < 3; ++i) {
         recording* frame = &frames[i];
-        for (int o = 0; o < frame->op_count; ++o)
-            if (!frame->ops[o].fill)
-                frame->ops[o].bind_count = -1;
         for (int v = 0; v + 2 < frame->vertex_count; v += 3) {
             hw_vertex* t = &frame->vertices[v];
-            if ((t->flags & FLAG_TEXTURED) && (t->window & WINDOW_RESOURCE) && !tex_resolve(t))
+            if ((t->flags & FLAG_TEXTURED) && (t->window & (WINDOW_RESOURCE | WINDOW_CAPTURE)) && !tex_resolve(t))
                 t[0].window &= ~WINDOW_RESOURCE, t[1].window &= ~WINDOW_RESOURCE, t[2].window &= ~WINDOW_RESOURCE;
         }
     }

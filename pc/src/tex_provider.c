@@ -1,8 +1,25 @@
 /* The PS1 adapter of the texture and palette provider (tex_provider.h). */
 #include "tex_provider.h"
+#include "tex_window.h"
 #include "vram_texels.h"
 #include <stdlib.h>
 #include <string.h>
+
+/* A texture window that is not a box (tex_window.h): counted, logged once, and fatal in a test run (ROOD_TEST=1, set by
+ * pc/tools/rood_rpc.py for every game it launches) so no gate passes with one; a player's game draws on through the nearest box. */
+unsigned long long pc_tex_window_not_box;
+void pc_tex_window_alarm(const char* what, unsigned value)
+{
+    static int test = -1;
+    if (test < 0) {
+        const char* env = getenv("ROOD_TEST");
+        test = env && *env == '1';
+    }
+    if (!pc_tex_window_not_box++ || test)
+        fprintf(stderr, "[tex] a texture window that is not a box (%s %x): drawn through the largest box inside it, not exactly\n", what, value);
+    if (test)
+        abort();
+}
 
 enum { PAGE_ID = 0x100000, PALETTE_ID = 0x200000 };
 static unsigned tpage_of(const pc_tex_sampling* s);
@@ -151,7 +168,7 @@ static uint32_t box_version(const pc_tex_versions* t, unsigned tpage, pc_tex_mod
     int x0 = pc_tex_page_x(tpage) + (u0 >> shift), x1 = pc_tex_page_x(tpage) + (u1 >> shift);
     return area_version(t, x0, pc_tex_page_y(tpage) + v0, x1 - x0 + 1, v1 - v0 + 1);
 }
-pc_tex_sampling pc_tex_describe(const pc_tex_versions* t, unsigned tpage, unsigned clut, unsigned window, const int uv_box[4])
+pc_tex_sampling pc_tex_describe(const pc_tex_versions* t, unsigned tpage, unsigned clut, const int uv_box[4])
 {
     static const pc_tex_versions none; /* (geometry only: versions of 0) */
     if (!t)
@@ -162,7 +179,6 @@ pc_tex_sampling pc_tex_describe(const pc_tex_versions* t, unsigned tpage, unsign
     s.palette = pc_tex_palette_handle(t, tpage, clut);
     for (int i = 0; i < 4; i++)
         s.box[i] = uv_box[i];
-    s.window = window;
     s.box_version = box_version(t, tpage, s.mode, uv_box);
     return s;
 }

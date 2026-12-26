@@ -65,7 +65,7 @@ pub fn drawMode(ot: ?*anyopaque, e1: c_int) void {
 const Flat = *const fn (?*anyopaque, c_int, c_int, c_int, [*]const c_int) callconv(.c) void;
 const Screen = *const fn (?*anyopaque, c_int, c_int, [*]const c_int) callconv(.c) void;
 const Shaded = *const fn (?*anyopaque, c_int, c_int, [*]const c_int, [*]const c_int) callconv(.c) void;
-const DrawModeWindow = *const fn (?*anyopaque, c_int, c_int) callconv(.c) void;
+const DrawModeWindow = *const fn (?*anyopaque, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 const Mask = *const fn (?*anyopaque, c_int) callconv(.c) void;
 
 /// A flat polygon (`verts` 3 or 4) at `ot`, `rgb` 0xBBGGRR, corners x low and y high.
@@ -84,9 +84,13 @@ pub fn shaded(ot: ?*anyopaque, verts: c_int, semi: bool, rgb: []const c_int, xy:
     psx.weak(Shaded, "vs_battle_shadedItem").?(ot, verts, @intFromBool(semi), rgb.ptr, xy.ptr);
 }
 
-/// SetDrawMode's DR_MODE at `ot`: the draw mode (E1 bits; -1: none) and the texture window (E2's 20 bits).
-pub fn drawModeWindow(ot: ?*anyopaque, e1: c_int, window: c_int) void {
-    psx.weak(DrawModeWindow, "vs_battle_drawModeItem").?(ot, e1, window);
+/// A texture window: the box of the page its texels wrap in (pc/src/tex_window.h), in texels; the size a power of two from 8 to 256,
+/// the origin a multiple of it. The default is the whole page: no window.
+pub const TexWindow = struct { x: c_int = 0, y: c_int = 0, w: c_int = 256, h: c_int = 256 };
+
+/// SetDrawMode's DR_MODE at `ot`: the draw mode (E1 bits; -1: none) and the texture window.
+pub fn drawModeWindow(ot: ?*anyopaque, e1: c_int, window: TexWindow) void {
+    psx.weak(DrawModeWindow, "vs_battle_drawModeItem").?(ot, e1, window.x, window.y, window.w, window.h);
 }
 
 /// DR_STP at `ot`: the mask bit set when drawing.

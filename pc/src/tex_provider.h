@@ -44,7 +44,6 @@ typedef struct {
     int box[4];        /* u0, v0, u1, v1, inclusive, in the page */
     uint32_t box_version; /* the version of the part of the page the box covers: what a cache of the box's content is keyed on (the page's own
                              version moves with every write anywhere in the page, a CLUT row that lies under it included) */
-    unsigned window;   /* the texture window word (GP0 E2: mask and offset), 0 for none */
 } pc_tex_sampling;
 /* A resident texture store or a packed snapshot. Neither is owned by the view. */
 typedef struct {
@@ -89,7 +88,7 @@ void pc_tex_written_all(pc_tex_versions* versions);
 pc_tex_handle pc_tex_page_handle(const pc_tex_versions* versions, unsigned tpage);
 pc_tex_handle pc_tex_palette_handle(const pc_tex_versions* versions, unsigned tpage, unsigned clut);
 /* What one draw samples, from the words its primitive carries. */
-pc_tex_sampling pc_tex_describe(const pc_tex_versions* versions, unsigned tpage, unsigned clut, unsigned window, const int uv_box[4]);
+pc_tex_sampling pc_tex_describe(const pc_tex_versions* versions, unsigned tpage, unsigned clut, const int uv_box[4]);
 /* The VRAM a sampling reaches, as inclusive rectangles {x0, y0, x1, y1}: [0] the texels under its box (x in halfwords, not wrapped: x1 may pass 1023), [1] the
  * palette's row (16 or 256 entries; only for the 4- and 8-bit modes). Returns how many (1 or 2). A draw that goes through a texture window, or whose box wraps
  * the page, reaches its whole page: its caller describes it with the whole-page box. */

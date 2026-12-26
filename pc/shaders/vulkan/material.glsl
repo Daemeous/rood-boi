@@ -14,9 +14,8 @@
 const int MATERIAL_ROW = 2564;
 ivec2 material_cell(uint u, uint v, uint tpage, uint win)
 {
-    uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
-    u = ((u & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
-    v = ((v & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
+    uvec2 wrapped = window_wrap(u, v, win);
+    u = wrapped.x, v = wrapped.y;
     int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
     uint depth = min((tpage >> 7) & 3u, 2u);
     return ivec2((tx * 4 + int(u << depth)) & 4095, MATERIAL_ROW + ty + int(v));

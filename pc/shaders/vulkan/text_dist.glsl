@@ -4,8 +4,7 @@
 // signed distance to their edges (PS1 pixels) and how to colour them, drawn
 // anti-aliased at whatever resolution they land on (gpu_hw.c's packets into
 // the scaled target, the text overlay at the window's resolution). Decoded
-// as pc_ui_dist_colour does. Needs fetch() and rgb() (vram.glsl, or the
-// including shader) for the CLUT. OpenGL: spliced in as PC_GLSL_TEXT_DIST.
+// as pc_ui_dist_colour does. Needs rgb() and, for the CLUT, tex_pages.glsl.
 
 // A texel's distance (PS1 pixels; far outside for any other texel).
 float text_dist_at(usampler2D atlas, ivec2 q) {
@@ -36,14 +35,8 @@ float text_darken(uint t, float w, vec3 p) {
     return 0.5 * p.x * k * w;
 }
 
-// CLUT entry i of the glyph's palette: from the palette resource when `res` (and the including shader defined TEXT_DIST_RESOURCE, having included
-// tex_pages.glsl: gpu_hw.c sets WINDOW_RESOURCE on a glyph only when the CLUT's palette is a current resource), else from the VRAM image.
-uint text_palette(bool res, uint clut, int cx, int cy, uint i) {
-#ifdef TEXT_DIST_RESOURCE
-    if (res) return texel_palette(i, 0u, clut);
-#endif
-    return fetch(cx + int(i), cy);
-}
+// CLUT entry i of the glyph's palette: `slot` is the draw's palette slot (gpu_hw.c hw_vertex res).
+uint text_palette(uint slot, uint i) { return texel_slot(i, slot); }
 
 // The PS1 word of an outlined glyph's pixel: `picked` (the outline's CLUT entry or the lettering's) for the colour key, the lettering's `body`
 // word for the semi-transparency bit. The outline is a band of the glyph, not texels of its own: the original's outline entries carry the STP bit
@@ -56,10 +49,10 @@ uint outline_word(uint picked, uint body) {
 }
 
 // Texel t at distance d drawn with edges w PS1 pixels wide (a pixel's
-// footprint) through CLUT `clut`: its coverage (returned), its colour (5-bit
+// footprint) through palette slot `slot`: its coverage (returned), its colour (5-bit
 // rgb, blended between the CLUT's) and the PS1 word that stands for it
 // (semi-transparency bit; 0: the colour key, nothing drawn).
-float text_colour(uint t, float d, float w, uint clut, bool res, out vec3 colour, out uint word) {
+float text_colour(uint t, float d, float w, uint slot, out vec3 colour, out uint word) {
     float body = clamp(0.5 + d / w, 0.0, 1.0), outer = clamp(0.5 + (d + 1.0) / w, 0.0, 1.0);
     if ((t & 0x40000000u) != 0u) { // a direct colour (icons)
         word = ((t >> 14) & 0x7fffu) | (((t >> 29) & 1u) << 15);
@@ -73,27 +66,26 @@ float text_colour(uint t, float d, float w, uint clut, bool res, out vec3 colour
         colour = rgb(word);
         return clamp(0.5 + d / 64.0, 0.0, 1.0);
     }
-    int cx = int(clut & 63u) * 16, cy = int((clut >> 6) & 511u);
     if (mode == 2u) { // a label: its outline colour (lo) into its lettering's (hi)
-        uint b = text_palette(res, clut, cx, cy, hi);
+        uint b = text_palette(slot, hi);
         if ((t & 0x08000000u) == 0u) {
             word = b;
             colour = rgb(b);
             return b == 0u ? 0.0 : body;
         }
-        uint o = text_palette(res, clut, cx, cy, lo);
+        uint o = text_palette(slot, lo);
         word = outline_word(body >= 0.5 ? b : o, b);
         colour = mix(rgb(o), rgb(b), body);
         return word == 0u ? 0.0 : outer;
     }
     // The original glyph's ramp: index lo at the edge up to hi inside.
-    uint b = text_palette(res, clut, cx, cy, lo + uint(floor(body * float(hi - lo) + 0.5)));
+    uint b = text_palette(slot, lo + uint(floor(body * float(hi - lo) + 0.5)));
     if (mode == 0u) {
         word = b;
         colour = rgb(b);
         return b == 0u ? 0.0 : body;
     }
-    uint o = text_palette(res, clut, cx, cy, 1u); // outlined: CLUT index 1 around it
+    uint o = text_palette(slot, 1u); // outlined: CLUT index 1 around it
     word = outline_word(body >= 0.5 ? b : o, b);
     colour = mix(rgb(o), rgb(b), body);
     return word == 0u ? 0.0 : outer;

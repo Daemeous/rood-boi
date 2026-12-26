@@ -45,7 +45,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
-    parser.add_argument("--renderer", choices=["null", "gl", "vulkan"], default="null")
+    parser.add_argument("--renderer", choices=["null", "vulkan"], default="null")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)

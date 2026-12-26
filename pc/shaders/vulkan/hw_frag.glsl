@@ -12,6 +12,7 @@ layout(location = 7) smooth centroid in float v_z_persp;
 layout(location = 8) noperspective centroid in float v_z_affine;
 layout(location = 9) flat in ivec2 v_ui; // FLAG_UI: atlas origin - v_bounds.xy, in texels
 layout(location = 10) smooth in float v_fade; // FLAG_FADE: the opacity, interpolated
+layout(location = 11) flat in uvec2 v_res; // WINDOW_RESOURCE: the physical layer and palette slot the draw reads (gpu_hw.c hw_vertex res)
 layout(push_constant) uniform Push {
     vec4 occlusion_rect; // scaled pixels: x0, y0, x1, y1
     int perspective, filtering, occlusion, pass; // pass: 0 all, 1 opaque texels only, 2 translucent texels only;
@@ -43,9 +44,7 @@ layout(location = 2) out vec4 albedo_out;
 layout(location = 3) out vec4 shade_out;
 layout(location = 4) out vec4 material_out; // material_pack.glsl (lit textured 3D packets only)
 #include "blend_style.glsl"
-#include "vram.glsl"
 #include "tex_resources.glsl"
-#define TEXT_DIST_RESOURCE
 #include "text_dist.glsl"
 #include "emissive.glsl"
 #include "material.glsl"
@@ -89,9 +88,8 @@ void main() {
             uint depth = (tpage >> 7) & 3u;
             ivec2 q = ivec2(floor(v_uv + 0.0001));
             if ((flags & 32u) != 0u) q = clamp(q, ivec2(v_bounds.xy), max(ivec2(v_bounds.zw), ivec2(v_bounds.xy)));
-            uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
-            uint u = ((uint(q.x) & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
-            uint v = ((uint(q.y) & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
+            uvec2 wrapped = window_wrap(uint(q.x), uint(q.y), win);
+            uint u = wrapped.x, v = wrapped.y;
             uint shift = depth == 0u ? 2u : 1u;
             ivec2 at = ivec2(int((tpage & 15u) * 64u + (u >> shift)), int(((tpage >> 4) & 1u) * 256u + v));
             ivec2 scale = pc.scale;
@@ -99,7 +97,7 @@ void main() {
             uint half_word = (cap.r >> 3) | ((cap.g >> 3) << 5) | ((cap.b >> 3) << 10) | (cap.a >= 128u ? 0x8000u : 0u);
             uint index = depth == 0u ? (half_word >> (4u * (u & 3u))) & 15u : (half_word >> (8u * (u & 1u))) & 255u;
             emissive_index = index; // (an emissive index set reads it: emissive.glsl)
-            t = texel_palette(index, depth, clut);
+            t = texel_slot(index, v_res.y);
             texel = rgb(t);
         } else if ((win & 0x10000000u) != 0u && ((tpage >> 7) & 3u) == 2u) {
             // WINDOW_CAPTURE: a screen copy (15-bit texels of a frame buffer): the texels' own pixels of the captured target,
@@ -124,14 +122,14 @@ void main() {
                 float d = text_distance(ui_atlas, v_uv * float(pc.ui_scale), lo * pc.ui_scale, (hi + 1) * pc.ui_scale - 1, o);
                 float w = max(max(footprint.x, footprint.y), 1.0 / 64.0);
                 d += text_darken(t, w * pc.darken_target, vec3(pc.darken_amount, pc.darken_full, pc.darken_none));
-                text_alpha = text_colour(t, d, w, clut, (win & WINDOW_RESOURCE) != 0u, texel, t);
+                text_alpha = text_colour(t, d, w, v_res.y, texel, t);
                 if (text_alpha < 0.002) discard;
             }
         } else {
             ivec2 q = ivec2(floor(v_uv + 0.0001));
             // FLAG_CLAMP (2D): the texels the PS1 samples, [min, max] (both inclusive).
             if ((flags & 32u) != 0u) q = clamp(q, ivec2(v_bounds.xy), max(ivec2(v_bounds.zw), ivec2(v_bounds.xy)));
-            t = texel_choice(uint(q.x) & 255u, uint(q.y) & 255u, tpage, clut, win);
+            t = texel_hand(uint(q.x) & 255u, uint(q.y) & 255u, tpage, v_res, win);
             texel = rgb(t);
         }
         if (pc.filtering != 0 && v_normal.w > 0.5) {
@@ -142,7 +140,7 @@ void main() {
             float cover = 0.0;
             for (int k = 0; k < 4; k++) {
                 ivec2 q = clamp(base + ivec2(k & 1, k >> 1), ivec2(v_bounds.xy), ivec2(v_bounds.zw));
-                uint tk = texel_choice(uint(q.x) & 255u, uint(q.y) & 255u, tpage, clut, win);
+                uint tk = texel_hand(uint(q.x) & 255u, uint(q.y) & 255u, tpage, v_res, win);
                 float w = ((k & 1) != 0 ? f.x : 1.0 - f.x) * ((k >> 1) != 0 ? f.y : 1.0 - f.y);
                 if (tk != 0u) { sum += rgb(tk) * w; cover += w; }
             }
@@ -160,6 +158,7 @@ void main() {
         // darkened; the G-buffer's shade carries the emission (a 0.25, rgb / 2).
         if (pc.emissive != 0 && v_normal.w > 0.5 && (flags & 16u) == 0u) {
             ivec2 eq = ivec2(floor(v_uv + 0.0001));
+            if ((win & (WINDOW_RESOURCE | 0x10000000u)) == WINDOW_RESOURCE) emissive_layer = v_res.x; // (a capture's indices: emissive_index)
             emissive_apply(uint(eq.x) & 255u, uint(eq.y) & 255u, tpage, win, t, 0u, c, albedo, shade); // (no scope bits: packets)
             if ((pc.emissive & 2) != 0)
                 tint_apply(uint(eq.x) & 255u, uint(eq.y) & 255u, tpage, win, c, tint_flat);

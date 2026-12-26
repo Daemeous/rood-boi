@@ -12,6 +12,7 @@ layout(location = 2) flat in uvec4 v_state; // flags, tpage, clut, window
 layout(location = 3) flat in uvec4 v_bounds;
 layout(location = 4) flat in ivec2 v_ui;
 layout(location = 5) smooth in float v_fade;
+layout(location = 6) flat in uint v_slot; // the glyph's palette slot (gpu_hw.c hw_vertex res)
 layout(push_constant) uniform Push {
     vec4 rect;
     int pass, ui_scale;
@@ -21,13 +22,11 @@ layout(push_constant) uniform Push {
 layout(binding = 0) uniform usampler2D vram;
 layout(binding = 1) uniform usampler2D ui_atlas;
 layout(location = 0) out vec4 color;
-#include "vram.glsl"
 #include "tex_pages.glsl"
-#define TEXT_DIST_RESOURCE
 #include "text_dist.glsl"
 void main() {
     vec2 footprint = fwidth(v_uv);
-    uint flags = v_state.x, clut = v_state.z;
+    uint flags = v_state.x;
     ivec2 lo = ivec2(v_bounds.xy), hi = max(ivec2(v_bounds.zw), lo);
     int s = pc.ui_scale;
     ivec2 o = v_ui * s;
@@ -38,7 +37,7 @@ void main() {
     vec3 texel;
     float w = max(max(footprint.x, footprint.y), 1.0 / 256.0);
     d += text_darken(t, w, vec3(pc.darken_amount, pc.darken_full, pc.darken_none));
-    float alpha = text_colour(t, d, w, clut, (v_state.w & 0x08000000u) != 0u, texel, t); // WINDOW_RESOURCE: gpu_hw.c sets it when the CLUT's palette is a current resource
+    float alpha = text_colour(t, d, w, v_slot, texel, t);
     if (alpha < 0.002 || t == 0u) discard;
     bool semi = (flags & 4u) != 0u && (t & 0x8000u) != 0u;
     if ((pc.pass == 4 && semi) || (pc.pass == 5 && !semi) || (pc.pass == 6 && (semi || alpha * v_fade < 1.0))) discard;

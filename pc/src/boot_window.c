@@ -52,7 +52,6 @@ static void charge_update(void)
     charge_hidden = pc_charge_skip_hidden && pc_charge_skip_hidden();
 }
 extern int pc_gl_active;
-extern SDL_Window* pc_gl_create_window(const char*, int, int);
 extern void pc_gl_resize(int, int);
 extern void pc_gl_present(const pc_present_display* display);
 extern int pc_overlay_event(const SDL_Event*);
@@ -206,37 +205,19 @@ void pc_window_init(int enabled, int run_fast)
     }
     static const char title[] = "rood-boi | native title diagnostic | arrows, Enter, Z; F1 overlay, F2 editor";
     const char* renderer = getenv("ROOD_RENDERER");
+    /* Vulkan presentation (vk_present.c), the only renderer kept up. OpenGL (gl_present.c) is no longer maintained: its texture path
+     * is gone (the draws read the texture resources, which only Vulkan has) and its shaders no longer compile, so it is refused here
+     * with a reason rather than left to fail inside a draw. Its code still builds, for whoever brings it back. */
+    if (renderer && !strcmp(renderer, "gl")) {
+        fprintf(stderr, "[window] ROOD_RENDERER=gl: OpenGL is no longer supported (its texture path was removed); rood-boi needs Vulkan\n");
+        exit(1);
+    }
 #ifdef ROOD_VULKAN
-    /* Vulkan presentation (vk_present.c) by default; OpenGL when asked for
-     * (ROOD_RENDERER=gl) or when Vulkan is unavailable. */
-    if (!renderer || !*renderer || !strcmp(renderer, "vulkan")) {
-        window = pc_vk_create_window(title, width, height);
-        if (!window)
-            fprintf(stderr, "[window] Vulkan unavailable; using OpenGL\n");
-    }
-    if (!window)
+    window = pc_vk_create_window(title, width, height);
 #endif
-    /* OpenGL presentation (gl_present.c). */
-    window = pc_gl_create_window(title, width, height);
-    /* Some drivers have OpenGL only through GLX: use X11 (XWayland) on Wayland when it is there. */
-    if (!window && !strcmp(SDL_GetCurrentVideoDriver(), "wayland") && getenv("DISPLAY")) {
-        fprintf(stderr, "[window] no OpenGL on Wayland; trying X11 (XWayland)\n");
-        SDL_QuitSubSystem(SDL_INIT_VIDEO);
-        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "x11", SDL_HINT_OVERRIDE);
-        if (SDL_InitSubSystem(SDL_INIT_VIDEO))
-            window = pc_gl_create_window(title, width, height);
-        if (!window) {
-            SDL_QuitSubSystem(SDL_INIT_VIDEO);
-            SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "wayland", SDL_HINT_OVERRIDE);
-            if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
-                fprintf(stderr, "Cannot open display: %s\n", SDL_GetError());
-                exit(1);
-            }
-        }
-    }
     if (!window) {
-        /* (There is no software presenter: the renderer draws every pixel, T5-6.) */
-        fprintf(stderr, "Cannot create a Vulkan or OpenGL window: %s\n", SDL_GetError());
+        /* (There is no software presenter: the renderer draws every pixel, T5-6; and no OpenGL fallback, above.) */
+        fprintf(stderr, "[window] cannot create a Vulkan window (%s): rood-boi needs Vulkan; OpenGL is no longer supported\n", SDL_GetError());
         exit(1);
     }
     int version = SDL_GetVersion();

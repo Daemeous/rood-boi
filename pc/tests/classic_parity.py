@@ -5,7 +5,7 @@ owns against the game's own drawing of the same element in the same frame,
 packet for packet.
 
     python3 pc/tests/classic_parity.py [--card pc/build/test-card1.mcd] [--out DIR]
-        [--renderer null|gl|vulkan] [--kind status,chain]
+        [--renderer null|vulkan] [--kind status,chain]
 
 One game from the save_room checkpoint (a copy of the card), the classic look
 (ui_menus 0), the null renderer by default (packets need no GPU), the shipped
@@ -899,7 +899,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="logs and reports (default pc/build/tests/classic_parity)")
-    parser.add_argument("--renderer", choices=["null", "gl", "vulkan"], default="null")
+    parser.add_argument("--renderer", choices=["null", "vulkan"], default="null")
     parser.add_argument("--kind", default="status,chain,gauges,figure,status_icons,battle_mode,ability_icons,buff,damage,actor_word,timer,emote,text_frame,text_band,box_text,image,target_row,target_line,target_marker,menu_row,menu_cursor,menu_command,menu_tabs,menu_background,option_value,items_category,items_status_button,equip_stats,dp_pp_bars,gem_slots,stat_page,ok_mark,storage_buttons,storage_counts,loot_capacities,discard_count,rename_grid,rename_box,file_menu,file_element,menuf,menuf_load", help="the kinds to check (comma-separated)")
     parser.add_argument("--candidate", action="store_true", help="explicitly opt in ability_icons before its default is gated")
     args = parser.parse_args()

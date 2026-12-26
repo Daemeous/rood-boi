@@ -53,7 +53,7 @@ typedef struct {
     int stale_outside;         /* gpu_hw.c: stale cells meeting no frame in use */
     unsigned long long page_fills, palette_fills; /* gpu_hw.c: the GPU's copies of a page or a palette made again */
     unsigned long long fills_refused, recordings_forgotten; /* gpu_hw.c: fills with every layer or slot kept; the replay's frames let go */
-    unsigned long long rect_reads[5]; /* gpu_hw.c pc_hw_rect_reads: what reads the VRAM image's R16UI rectangle, by reader (RECT_*) */
+    unsigned long long tex_unresolved[5]; /* gpu_hw.c pc_hw_tex_unresolved: what drew without its texture resources made current, by reader (UNRESOLVED_*) */
 } pc_renderer_stats;
 int pc_renderer_rq(pc_rq* rq);
 void pc_rq_run(pc_rq* rq); /* the renderer's side: the one handler table */

@@ -205,7 +205,7 @@ struct Md5 {
 static pc_tex_sampling sampling_of(const pc_tex_view& view, unsigned tpage, unsigned clut, const int box[4])
 {
     static const pc_tex_versions none = {};
-    return pc_tex_describe(view.versions ? view.versions : &none, tpage, clut, 0, box);
+    return pc_tex_describe(view.versions ? view.versions : &none, tpage, clut, box);
 }
 /* Texel (u, v) of a page: its colour and CLUT index (16-bit pages: the colour). */
 uint16_t texel(unsigned u, unsigned v, unsigned tpage, unsigned clut, unsigned* index)

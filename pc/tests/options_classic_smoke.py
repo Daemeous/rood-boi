@@ -499,7 +499,7 @@ def capture(game, path):
 def golden(game, out, args, check):
     """The Display page at rest with original glyphs and with ui_text font: compared with (or, --update,
     written to) pc/build/golden/<renderer>/options-display-<text>.png, cropped to the rows."""
-    renderer = os.environ.get("ROOD_RENDERER") or "gl"
+    renderer = os.environ.get("ROOD_RENDERER") or "vulkan"
     folder = GOLDEN / renderer
     for text in ("original", "font"):
         game.call("graphics", ui_text=text)

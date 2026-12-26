@@ -2,6 +2,7 @@
 /* pc/src/game/BATTLE/BATTLE.PRG/7E05C.s: vs_battle_aiInitializeActorAiExtensionHook returns immediately.
  * Its delay slot only writes caller-saved $t0 (the following function's lui). */
 #include "psx_types.h"
+#include "tex_window.h"
 #include "game/BATTLE/BATTLE.PRG/ai_state.h"
 #include "draw_items.h"
 #include "scratch.h"
@@ -465,16 +466,16 @@ void vs_battle_itemAfter(int item, int e1)
     if (it)
         it->flags |= PC_ITEM_AFTER, it->after = (unsigned short)(e1 & 0x3fff);
 }
-/* SetDrawMode's DR_MODE: the draw mode (E1 bits) and, when `window` is not -1, the texture window (E2's 20 bits). */
-void vs_battle_drawModeItem(unsigned* ot, int e1, int window)
+/* SetDrawMode's DR_MODE: the draw mode (E1 bits; -1: none) and the texture window, the box (x, y, w, h) of the page its texels wrap in
+ * (tex_window.h; the whole page: none). */
+void vs_battle_drawModeItem(unsigned* ot, int e1, int window_x, int window_y, int window_w, int window_h)
 {
     unsigned* cursor = cursor_get();
     int first = pc_frame_count();
     pc_item* it = pc_frame_add(PC_ITEM_MODE_SET, 0);
     if (it) {
         it->mode = e1 == -1 ? PC_ITEM_INHERIT : (unsigned short)(e1 & 0x3fff); /* (-1: the texture window alone, no draw mode word) */
-        if (window != -1)
-            it->flags |= PC_ITEM_WINDOW, it->tw = (unsigned)window & 0xfffffu;
+        it->flags |= PC_ITEM_WINDOW, it->tw = pc_tex_window_box(window_x, window_y, window_w, window_h);
     }
     place(ot, cursor, first);
 }

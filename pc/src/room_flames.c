@@ -422,7 +422,7 @@ static int bright_texels(const unsigned texture[2], int u0, int v0, int u1, int 
         return 0;
     /* (the provider reads the words the polygon carries: its page in the second word's top half, its palette in the first's) */
     const int box[4] = { u0, v0, u1 - 1, v1 - 1 };
-    const pc_tex_sampling sampling = pc_tex_describe(view.versions, texture[1] >> 16, texture[0] >> 16, 0, box);
+    const pc_tex_sampling sampling = pc_tex_describe(view.versions, texture[1] >> 16, texture[0] >> 16, box);
     const int w = u1 - u0, h = v1 - v0, indexed = sampling.mode != PC_TEX_DIRECT16;
     uint16_t texels[64 * 64], colours[256];
     if (pc_tex_box_indices(view, &sampling, texels, 64 * 64) != (size_t)(w * h))
@@ -630,7 +630,7 @@ static void load_room(const unsigned char* data, unsigned count)
                 v0 = f->uv[k][1] < v0 ? f->uv[k][1] : v0, v1 = f->uv[k][1] > v1 ? f->uv[k][1] : v1;
             }
             const int box[4] = { u0, v0, u1 > u0 ? u1 - 1 : u0, v1 > v0 ? v1 - 1 : v0 };
-            const pc_tex_sampling sampling = pc_tex_describe(NULL, f->texture[1] >> 16, f->texture[0] >> 16, 0, box);
+            const pc_tex_sampling sampling = pc_tex_describe(NULL, f->texture[1] >> 16, f->texture[0] >> 16, box);
             f->reaches = pc_tex_reach(&sampling, f->reach);
             f->content[0] = f->reach[0][0], f->content[1] = f->reach[0][1];
             f->pending = 1;

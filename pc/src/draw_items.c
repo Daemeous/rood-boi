@@ -2,6 +2,7 @@
  * taken after a frame is built and before it is drawn (the game waits for the
  * vsync between them) keeps it. */
 #include "hud/hud.h"
+#include "tex_window.h"
 #include <stdint.h>
 #include <math.h>
 #include "draw_items.h"
@@ -1409,12 +1410,15 @@ void pc_frame_run_begin(pc_frame_run* run, int depth)
 {
     *run = (pc_frame_run) { .start = pc_item_frame.count, .depth = depth, .mode = -1, .window = -1, .last_mode = -1, .last_window = -1 };
 }
-void pc_frame_run_state(pc_frame_run* run, int mode, int window)
+void pc_frame_run_state(pc_frame_run* run, int mode)
 {
     if (mode >= 0)
         run->mode = mode & 0x3fff;
-    if (window >= 0)
-        run->window = window & 0xfffff;
+    run->state_after = 1;
+}
+void pc_frame_run_window(pc_frame_run* run, pc_tex_window window)
+{
+    run->window = (int)pc_tex_window_word(window); /* (-1 in the run: no window set) */
     run->state_after = 1;
 }
 static pc_item* run_item(pc_frame_run* run, int kind, int flags)
@@ -1431,7 +1435,7 @@ static pc_item* run_item(pc_frame_run* run, int kind, int flags)
 static pc_item* run_done(pc_frame_run* run, pc_item* it)
 {
     if (run->window >= 0)
-        it->flags |= PC_ITEM_WINDOW, it->tw = (unsigned)run->window;
+        it->flags |= PC_ITEM_WINDOW, it->tw = pc_tex_window_of_word((unsigned)run->window);
     run->last_mode = run->mode, run->last_window = run->window, run->last = it;
     ++run->prims;
     return it;
@@ -1519,7 +1523,7 @@ int pc_frame_run_end(pc_frame_run* run, int* first)
             goto fail;
         set->mode = run->mode < 0 ? PC_ITEM_INHERIT : (uint16_t)run->mode;
         if (run->window >= 0)
-            set->flags |= PC_ITEM_WINDOW, set->tw = (unsigned)run->window;
+            set->flags |= PC_ITEM_WINDOW, set->tw = pc_tex_window_of_word((unsigned)run->window);
         set->group = (unsigned short)(start + 1);
         return 1;
     }
@@ -1529,7 +1533,7 @@ int pc_frame_run_end(pc_frame_run* run, int* first)
             goto fail;
         set->mode = run->mode != run->last_mode ? (uint16_t)run->mode : PC_ITEM_INHERIT;
         if (run->window >= 0)
-            set->flags |= PC_ITEM_WINDOW, set->tw = (unsigned)run->window;
+            set->flags |= PC_ITEM_WINDOW, set->tw = pc_tex_window_of_word((unsigned)run->window);
     } else if (run->state_after && run->mode != run->last_mode)
         run->last->flags |= PC_ITEM_AFTER, run->last->after = (uint16_t)run->mode;
     for (int a = start; a < pc_item_frame.count; a++)
@@ -2021,7 +2025,7 @@ static int lower_item(const pc_item* it, unsigned words[3][16], int lengths[3])
         return 0;
     n = lower(it, tmp);
     if (it->flags & PC_ITEM_WINDOW) {
-        words[packets][0] = 0xe2000000u | (it->tw & 0xfffffu);
+        words[packets][0] = 0xe2000000u | pc_tex_window_e2(it->tw); /* (the box as the PS1's E2 word: tex_window.h) */
         lengths[packets++] = 1;
     }
     if (it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED) && (it->flags & PC_ITEM_BEFORE)) {
@@ -2161,10 +2165,10 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_wire = it->flags & PC_ITEM_WIRE ? it->wire : NULL;
     pc_frame_drawing_sphere = index >= 0 && index < ITEMS && it->kind == PC_ITEM_LINE ? sphere_item[index] : 0;
     pc_frame_drawing_sub = it->has_sub ? it->sub : NULL;
-    if ((it->flags & PC_ITEM_WINDOW) && it->tw != window) {
+    if ((it->flags & PC_ITEM_WINDOW) && pc_tex_window_word(it->tw) != window) {
         at[18] = 0x01ffffffu; /* one word: GP0 E2, the texture window */
-        at[19] = 0xe2000000u | (it->tw & 0xfffffu);
-        window = (int)it->tw;
+        at[19] = 0xe2000000u | pc_tex_window_e2(it->tw);
+        window = pc_tex_window_word(it->tw);
         pc_draw_item_packet(at + 18);
     }
     if (textured_poly && (it->flags & PC_ITEM_BEFORE) && it->before != mode) {
@@ -2427,7 +2431,7 @@ static void draw_run(int first, int count)
     sweep_text();
     uint64_t keys[ITEMS];
     int n = ordered(first, count, keys), mode = -1;
-    unsigned window = ~0u; /* (the texture window the GPU is in, when an item set it) */
+    unsigned window = ~0u; /* (the texture window's box word the GPU is in, when an item set it) */
     if (!arena && !(arena = malloc((size_t)ITEMS * STRIDE * sizeof *arena)))
         return;
     for (int k = 0; k < n; k++) {

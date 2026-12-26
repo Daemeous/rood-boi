@@ -72,7 +72,7 @@ fn grey() c_int {
 
 /// SetDrawMode(dr, 0, 1, tpage, an empty RECT): the draw mode (dither on, `tpage`) and the texture window cleared.
 fn drawMode(ot: ?*anyopaque, tpage: c_int) void {
-    sprite_item.drawModeWindow(otPlus4(ot), 0x200 | (tpage & 0x1FF), 0);
+    sprite_item.drawModeWindow(otPlus4(ot), 0x200 | (tpage & 0x1FF), .{});
 }
 
 const screen = [4]c_int{ 0, 320, 240 << 16, 320 | (240 << 16) };

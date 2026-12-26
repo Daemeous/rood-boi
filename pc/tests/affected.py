@@ -272,44 +272,33 @@ def touches_long(sel, name, paths):
 
 class Lane:
     """One renderer's share of the quick lane."""
-    def __init__(self, renderer, names, skipped_long, extras, gl_files=()):
+    def __init__(self, renderer, names, skipped_long, extras):
         self.renderer, self.names = renderer, names
-        self.skipped_long, self.extras, self.gl_files = skipped_long, extras, list(gl_files)
+        self.skipped_long, self.extras = skipped_long, extras
 
 
 def quick_lane(sel, suites, renderer, table=None, null_safe=()):
     """The quick lane's suites for `renderer` (run.py --quick): Vulkan runs the
     selection (less what the null lane runs) plus [quick] vulkan; null its
-    CPU-safe share plus [quick] null; GL the sanity subset plus what GL's own
-    files select. Long suites only when the change touches them. Nothing at
-    all when the change selects nothing (documentation)."""
+    CPU-safe share plus [quick] null. Long suites only when the change touches
+    them. Nothing at all when the change selects nothing (documentation)."""
     table = table or load_table()
     quick = table.get("quick", {})
     by_name = {s.name: s for s in suites}
     expand = expander(list(by_name), table)
     if not sel.reasons:
         return Lane(renderer, [], [], [])
-    gl_files = [f for f in sel.files if _match(f, quick.get("gl_paths", []))]
-    if renderer == "gl":
-        wanted = set(expand(quick.get("gl_sanity", [])))
-        extras = sorted(wanted)
-        for f in gl_files:
-            wanted |= sel.by_file.get(f, set())
-        # renderer-independent checks (no game binary) ran in the Vulkan lane,
-        # CPU-safe game suites in the null lane
-        wanted = {n for n in wanted if n in by_name and by_name[n].binary is not None and n not in null_safe}
-    else:
-        extras = sorted(n for n in expand(quick.get(renderer, [])) if n in by_name)
-        wanted = {n for n in sel.reasons if n in by_name} | set(extras)
-        if renderer == "vulkan":
-            wanted -= {n for n in null_safe if n in by_name and by_name[n].binary is not None}
-        elif renderer == "null":
-            # its CPU-safe game suites; the checks with no game binary ran in the Vulkan lane
-            wanted = {n for n in wanted if n in null_safe}
+    extras = sorted(n for n in expand(quick.get(renderer, [])) if n in by_name)
+    wanted = {n for n in sel.reasons if n in by_name} | set(extras)
+    if renderer == "vulkan":
+        wanted -= {n for n in null_safe if n in by_name and by_name[n].binary is not None}
+    elif renderer == "null":
+        # its CPU-safe game suites; the checks with no game binary ran in the Vulkan lane
+        wanted = {n for n in wanted if n in null_safe}
     long = long_suites(list(by_name), table)
     skipped_long = sorted(n for n in wanted if n in long and not touches_long(sel, n, long[n]))
     names = sorted(wanted - set(skipped_long))
-    return Lane(renderer, names, skipped_long, extras, gl_files)
+    return Lane(renderer, names, skipped_long, extras)
 
 
 def report(sel, total, out=print):
@@ -328,18 +317,15 @@ def report(sel, total, out=print):
 
 
 def lane_line(lane, total):
-    label = {"vulkan": "Vulkan", "gl": "GL", "null": "null"}[lane.renderer]
+    label = {"vulkan": "Vulkan", "null": "null"}[lane.renderer]
     text = f"quick ({label}): {len(lane.names)} of {total} suites"
-    if lane.renderer == "gl":
-        sanity = len([n for n in lane.extras if n in lane.names])
-        text += f" (GL sanity {sanity}, GL's own files {len(lane.names) - sanity})"
     if lane.skipped_long:
         text += f"; long, left to the full lane: {', '.join(lane.skipped_long)}"
     return text
 
 
 def quick_summary(base=None, files=None, out=print):
-    """One line for verify.sh: the quick lane's suites over the three renderers."""
+    """One line for verify.sh: the quick lane's suites over both renderers."""
     sys.path.insert(0, str(ROOT / "pc/tests"))
     import run
     table = load_table()
@@ -347,7 +333,7 @@ def quick_summary(base=None, files=None, out=print):
         base = base or "main"
         files = changed_files(base, table)
     lanes, every = {}, None
-    for renderer in ("null", "vulkan", "gl"):
+    for renderer in ("null", "vulkan"):
         args = run.default_args()
         args.renderer = renderer
         suites = run.renderer_suites(args, "egl")
@@ -355,13 +341,10 @@ def quick_summary(base=None, files=None, out=print):
             every = suites
         sel = select(files, suites, table)
         lanes[renderer] = quick_lane(sel, suites, renderer, table, run.NULL_SAFE)
-    vk, gl, null = lanes["vulkan"], lanes["gl"], lanes["null"]
-    ran = set(vk.names) | set(gl.names) | set(null.names)
-    sanity = len([n for n in gl.extras if n in gl.names])
-    out(f"quick: {len(vk.names) + len(gl.names) + len(null.names)} suites (Vulkan {len(vk.names)}, "
-        f"null {len(null.names)}, GL sanity {sanity}"
-        + (f", GL for its own files {len(gl.names) - sanity}" if len(gl.names) > sanity else "")
-        + f"), skipped {len([s for s in every if s.name not in ran])} of {len(every)} (full lane)")
+    vk, null = lanes["vulkan"], lanes["null"]
+    ran = set(vk.names) | set(null.names)
+    out(f"quick: {len(vk.names) + len(null.names)} suites (Vulkan {len(vk.names)}, null {len(null.names)}), "
+        f"skipped {len([s for s in every if s.name not in ran])} of {len(every)} (full lane)")
     sel = select(files, every, table)
     for path in sel.unknown:
         out(f"warning: no rule in pc/tests/affected.toml covers {path}: add one")

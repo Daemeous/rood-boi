@@ -1,5 +1,5 @@
 #version 450
-// A native VRAM rectangle into the scaled target (uploads, LoadImage).
+// An upload's picture into the scaled target (uploads, LoadImage; upload.frag).
 layout(push_constant) uniform Push {
     ivec4 rect;
     float scale;

@@ -12,11 +12,6 @@ typedef struct {
     float u, v; /* its texel coordinates */
 } pc_texel_corner;
 
-/* A resource a recorded draw bound (gpu_hw.c res_bind): a logical page and its physical layer, or a palette key and its slot. */
-typedef struct {
-    uint16_t key, id;
-    uint8_t palette;
-} pc_texel_bind;
 /* The renderer's resources now: the physical layer (+ 1) bound to each logical page and the version it was filled at, the slot (+ 1) bound to each
  * palette key and each slot's version. */
 typedef struct {
@@ -25,20 +20,13 @@ typedef struct {
     const int16_t* slot_of;
     const uint32_t* slot_version;
 } pc_texel_resources;
-/* Whether a replayed draw that bound `binds` samples the texels `now` describes (its page `layer`, its palette `key`): each resource it bound is
- * still the one bound, at the version the texels are at now. Otherwise the texels it draws are not the current ones (the texture memory was
- * written since its recording), and where they draw is not known from them. */
-static inline int pc_texel_cover_bound(const pc_texel_bind* binds, int count, int layer, unsigned key, const pc_texel_resources* res,
-    const pc_tex_sampling* now)
+/* Whether a replayed draw that reads physical layer `phys` and palette slot `slot` (its handles, gpu_hw.c hw_vertex res) samples the texels `now`
+ * describes (its page `layer`, its palette `key`): its layer and slot are still the ones bound, at the version the texels are at now. Otherwise
+ * the texels it draws are not the current ones (the texture memory was written since its recording), and where they draw is not known from them. */
+static inline int pc_texel_cover_bound(int phys, int slot, int layer, unsigned key, const pc_texel_resources* res, const pc_tex_sampling* now)
 {
-    int page = 0, palette = now->mode == PC_TEX_DIRECT16;
-    for (int i = 0; i < count; i++) {
-        const pc_texel_bind* r = &binds[i];
-        if (!r->palette && r->key == layer)
-            page = res->layer_phys[layer] == r->id + 1 && res->layer_version[layer] == now->page.version;
-        else if (r->palette && r->key == key)
-            palette = res->slot_of[key] == r->id + 1 && res->slot_version[r->id] == now->palette.version;
-    }
+    const int page = res->layer_phys[layer] == phys + 1 && res->layer_version[layer] == now->page.version;
+    const int palette = now->mode == PC_TEX_DIRECT16 || (res->slot_of[key] == slot + 1 && res->slot_version[slot] == now->palette.version);
     return page && palette;
 }
 
@@ -46,12 +34,12 @@ enum { PC_TEXEL_COVER_MOST = 64 * 64 }; /* texels: a sprite's; a larger area is 
 
 /* Triangle `t`, sampling `sampling` (its box: the texels it reaches) as `view` holds it: its box `b` (x0, y0, x1, y1, exclusive, VRAM pixels)
  * narrowed to the rectangle its drawing texels map to, a texel around (filtering). 0 when none of them draws (b is then left as it was); 1
- * otherwise, b narrowed where the texels allow (left whole for a larger area than a sprite's, a texture window, or a triangle whose texel
- * coordinates do not span it). */
+ * otherwise, b narrowed where the texels allow (left whole for a larger area than a sprite's or a triangle whose texel coordinates do not
+ * span it; a draw through a texture window is not asked about: gpu_hw.c texels_drawn_box). */
 static inline int pc_texel_cover_box(const pc_texel_corner t[3], pc_tex_view view, const pc_tex_sampling* sampling, int b[4])
 {
     const int u0 = sampling->box[0], v0 = sampling->box[1], w = sampling->box[2] - u0 + 1, h = sampling->box[3] - v0 + 1;
-    if (w <= 0 || h <= 0 || w * h > PC_TEXEL_COVER_MOST || sampling->window)
+    if (w <= 0 || h <= 0 || w * h > PC_TEXEL_COVER_MOST)
         return 1;
     uint16_t texels[PC_TEXEL_COVER_MOST], colours[256];
     if (pc_tex_box_indices(view, sampling, texels, PC_TEXEL_COVER_MOST) != (size_t)(w * h))

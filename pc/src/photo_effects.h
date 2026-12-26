@@ -111,12 +111,12 @@ typedef struct {
 } photo_weather_view;
 
 /* Draw state at the point where the typed item is expanded. The draw mode
- * and texture window are the effective GPU state, even across placed runs. The drawing area and the draw
+ * is the effective GPU state, even across placed runs. The drawing area and the draw
  * offset are in `frame`'s units (frames.h; -1: the target's), with the frames as they were then (the renderer
  * places them: photo_draw_area). */
 typedef struct {
     int frame, clip[4], offset[2];
-    unsigned mode, window, mask_set, mask_check;
+    unsigned mode, mask_set, mask_check;
     pc_frames_state frames;
 } photo_effect_draw_state;
 

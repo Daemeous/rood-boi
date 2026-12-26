@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "snapshot.h"
+#include "tex_window.h"
 #include "asset_catalog.h"
 #include "event_import.h"
 #include "audio.h"
@@ -134,14 +135,14 @@ void pc_vram_poke(int x, int y, int w, int h, unsigned value)
 extern int pc_jitter_json(char*, int) __attribute__((weak));
 extern void pc_jitter(int) __attribute__((weak));
 extern int pc_hw_triangle(const int*, const int*, const int*, unsigned, unsigned, unsigned,
-    unsigned, const int*, int, int);
+    pc_tex_window, const int*, int, int);
 extern void pc_hw_rect(int, int, int, int, int, int, unsigned, unsigned, unsigned, unsigned,
-    unsigned, const int*, int, int);
+    pc_tex_window, const int*, int, int);
 extern void pc_hw_line(int, int, int, int, unsigned, unsigned, int, unsigned, const int*, int);
 /* Display captures and game reads may be absent in unit probes. */
 extern void pc_hwc_capture_view(pc_rq_readback*, int, int, int, int) __attribute__((weak));
 extern int pc_hwc_frame_read(int, int, int, int, uint16_t*) __attribute__((weak));
-extern void pc_hw_sample_texture(unsigned, unsigned, unsigned, int, int, int, int, const int*) __attribute__((weak));
+extern void pc_hw_sample_texture(unsigned, unsigned, pc_tex_window, int, int, int, int, const int*) __attribute__((weak));
 /* What a VRAM write replaces, kept for frame interpolation (gpu_hw.c). */
 extern void pc_hw_set_2d(int);
 extern void pc_hw_set_packet(const void*);
@@ -308,7 +309,8 @@ static void area_note_drawn(int x0, int y0, int x1, int y1)
         (y1 < c[1] + c[3] - 1 ? y1 : c[1] + c[3] - 1) + dy);
 }
 static unsigned int frames;
-static unsigned texture_window, mask_set, mask_check;
+static pc_tex_window texture_window; /* (the box: tex_window.h) */
+static unsigned mask_set, mask_check;
 
 void vs_main_exec(void);
 /* Overlay statics restart on each overlay load (overlay_modules.c). */
@@ -810,7 +812,6 @@ void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b)
         if (pw > 0 && ph > 0) {
             win_write(px, py, pw, ph, NULL, color);
             vram_note_written(px, py, pw, ph);
-            pc_hwc_mark(px, py, px + pw - 1, py + ph - 1);
             pc_hwc_vram_filled(px, py, pw, ph, r, g, b, color, fill_frame(px, py, pw, ph));
         }
     }
@@ -827,7 +828,6 @@ void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b)
     uint16_t color = (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10);
     win_write(x0, y0, x1 - x0, y1 - y0, NULL, color);
     vram_note_written(x0, y0, x1 - x0, y1 - y0);
-    pc_hwc_mark(x0, y0, x1 - 1, y1 - 1);
     pc_hwc_vram_filled(x0, y0, x1 - x0, y1 - y0, r, g, b, color, fill_frame(x0, y0, x1 - x0, y1 - y0));
 }
 static void copy_file(const char* from, const char* to)
@@ -1918,7 +1918,6 @@ static void copy_texture_region(int sx, int sy, int dx, int dy, int w, int h)
         vram_note_written(dx, dy, w, h);
     if (read_back)
         vram_note_readback(dx, dy, dx + w - 1, dy + h - 1);
-    pc_hwc_mark(dx, dy, dx + w - 1, dy + h - 1);
     pc_hwc_vram_copy(sx, sy, dx, dy, w, h, mask_set, mask_check != 0);
     win_load(dx, dy, w, h, dx + w > 1024 || dy + h > 512);
 }
@@ -1961,7 +1960,7 @@ static void commands(uint32_t* p, unsigned n)
             continue;
         }
         if (code == 0xe2) {
-            texture_window = p[i] & 0xfffff;
+            texture_window = pc_tex_window_from_e2(p[i]); /* (the host's box: tex_window.h) */
             ++i;
             continue;
         }
@@ -2083,9 +2082,9 @@ static void commands(uint32_t* p, unsigned n)
 /* Native draw lists (render.c) sit in the ordering table as marker packets:
  * GPU no-ops here, drawn by the hardware path at their place. */
 extern int render_is_marker(const uint32_t*) __attribute__((weak));
-extern void pc_hw_native_marker(uint32_t, int, int, const int*, unsigned, int) __attribute__((weak));
+extern void pc_hw_native_marker(uint32_t, int, int, const int*, pc_tex_window, int) __attribute__((weak));
 extern int render_translucent_marker(const uint32_t*, uint32_t*, int*, int*) __attribute__((weak));
-extern void pc_hw_native_translucent(uint32_t, int, int, int, int, const int*, unsigned, int) __attribute__((weak));
+extern void pc_hw_native_translucent(uint32_t, int, int, int, int, const int*, pc_tex_window, int) __attribute__((weak));
 extern int pc_hw_suppress __attribute__((weak)); /* gpu_hw.c: the packet is left out of the hardware picture */
 extern int pc_frame_drawing_hidden __attribute__((weak)); /* draw_items.c */
 extern pc_view_placement pc_frame_drawing_placement __attribute__((weak));
@@ -2445,7 +2444,7 @@ static void draw_packet(void* data, int chain)
         if (render_is_marker && pc_hw_native_marker && render_is_marker(p)) {
             { const pc_hwc_draw_area* a = area_now();
               int v[9] = { (int)p[2], a->frame, a->offset[0], a->offset[1], a->local[0], a->local[1], a->local[2], a->local[3],
-                  (int)texture_window | (int)mask_set << 24 };
+                  (int)pc_tex_window_word(texture_window) | (int)mask_set << 24 };
               stream_record(3, v, 9); }
             pc_hwc_native_marker(p[2], area_now(), texture_window, (int)mask_set);
         }
@@ -2776,6 +2775,6 @@ void pc_photo_effect_draw_state(photo_effect_draw_state* state)
 {
     const pc_hwc_draw_area* a = area_now();
     *state = (photo_effect_draw_state){ a->frame, { a->local[0], a->local[1], a->local[2], a->local[3] }, { a->offset[0], a->offset[1] },
-        (unsigned)tpage, texture_window, mask_set, mask_check, { 0, 0, 0 } };
+        (unsigned)tpage, mask_set, mask_check, { 0, 0, 0 } };
     pc_frames_state_now(&state->frames);
 }

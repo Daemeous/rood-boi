@@ -10,7 +10,7 @@ row writes the save and its picture file (a PNG, the size and version in the JSO
 of the same room with the HUD and the save point shown; deleting the picture (an old save) leaves the save loading
 from Continue; the saves list in the dev panel's order (newest first). While the picture is taken the window presents at every
 vsync and only frames a run without it presents; the menu's fade holds for it and opens whole after, holds for none with
-save_picture 0 or the GL presenter, and a rewind during the wait leaves no hold behind (the Status menu's fade opens whole).
+save_picture 0, and a rewind during the wait leaves no hold behind (the Status menu's fade opens whole).
 --out keeps frames for looking (game imagery: keep it out of git)."""
 import argparse
 import json
@@ -223,10 +223,10 @@ def fade_and_hold(game):
 
 
 def no_hold_checks(cards, out, check):
-    """Where no picture is taken (save_picture 0; the GL presenter, which draws no capture), the menu's fade does not wait for one:
-    no hold, the fade opens to its end, and the save is written without a picture."""
-    for name, settings, env in (("none", "save_picture 0\n", None), ("gl", "save_picture 1\n", {"ROOD_RENDERER": "gl"})):
-        r = save_once(cards, out, name, settings, "960x720", env=env)
+    """Where no picture is taken (save_picture 0), the menu's fade does not wait for one: no hold, the fade opens to its end, and
+    the save is written without a picture."""
+    for name, settings in (("none", "save_picture 0\n"),):
+        r = save_once(cards, out, name, settings, "960x720")
         holds = sorted({h for _, h in r["fades"]})
         check(r["picture"] is None and r["saved"], f"{name}: the save is written without a picture (picture {r['picture']})")
         check(holds == [0] and r["fades"] and r["fades"][-1][0] == 16,

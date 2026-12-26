@@ -8,6 +8,7 @@
 #define ROOD_UI_UPSCALE_H
 #include <stdint.h>
 #include "tex_provider.h"
+#include "tex_window.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,7 +32,7 @@ int pc_ui_upscale_factor(int scale);
  * or an icon drawn from a font (distance texels, ui_text.h); 0 to sample it
  * nearest; -1 when the atlas is full: the caller draws what it queued, calls
  * pc_ui_upscale_reset and asks again. */
-int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, unsigned window, int u0, int v0,
+int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex_window window, int u0, int v0,
     int u1, int v1, int scale, int16_t offset[2]);
 /* A laid-out glyph's image (ui_text.h pc_ui_text_quad.image): as
  * pc_ui_upscale_lookup (2: found), offset[] its atlas origin (its texels

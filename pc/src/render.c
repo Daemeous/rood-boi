@@ -1060,7 +1060,7 @@ typedef struct {
     int32_t window[4]; /* base u, base v, size u, size v */
     float shift[4]; /* fractional offset u, v (texels), period u, v */
 } uv_effect_gpu;
-unsigned long long render_atlas_motion_lists; /* (lists drawn with actor atlas motion that reads the VRAM image, not their resources: gpu_hw.c rect_reads) */
+unsigned long long render_atlas_motion_lists; /* (lists drawn with actor atlas motion whose resources were not made current: gpu_hw.c tex_unresolved) */
 static int uv_effect_table(const draw_list* list, float t, int interp_effects, uv_effect_gpu* out)
 {
     memset(out, 0, sizeof *out);

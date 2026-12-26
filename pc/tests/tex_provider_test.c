@@ -33,7 +33,7 @@ static void feed_over_equals_rebuild(void)
     int box[4] = { 0, 0, 255, 255 };
     pc_tex_sampling before[3];
     for (int i = 0; i < 3; i++) /* (resident before the second image: the layers and a palette the delta has to carry over) */
-        before[i] = pc_tex_describe(&versions_over, tp[i], clut, 0, box);
+        before[i] = pc_tex_describe(&versions_over, tp[i], clut, box);
     static uint16_t sink[256 * 256];
     for (int i = 0; i < 3; i++)
         pc_tex_box_indices((pc_tex_view) { NULL, &versions_over }, &before[i], sink, 256 * 256);
@@ -47,7 +47,7 @@ static void feed_over_equals_rebuild(void)
     assert(!memcmp(read_a, read_b, sizeof read_a) && !memcmp(read_a, image_b, sizeof read_a));
     for (int i = 0; i < 3; i++) {
         static uint16_t first[256 * 256], second[256 * 256];
-        pc_tex_sampling a = pc_tex_describe(&versions_over, tp[i], clut, 0, box), b = pc_tex_describe(&versions_rebuilt, tp[i], clut, 0, box);
+        pc_tex_sampling a = pc_tex_describe(&versions_over, tp[i], clut, box), b = pc_tex_describe(&versions_rebuilt, tp[i], clut, box);
         size_t na = pc_tex_box_indices(over, &a, first, 256 * 256), nb = pc_tex_box_indices(rebuilt, &b, second, 256 * 256);
         assert(na == nb && !memcmp(first, second, na * sizeof *first));
         assert(pc_tex_palette_colours(over, &a, first, 256) == pc_tex_palette_colours(rebuilt, &b, second, 256));
@@ -82,11 +82,11 @@ static void palette_objects(void)
     pc_tex_view view = { NULL, &versions_objects };
     int box[4] = { 0, 0, 255, 255 };
     unsigned slot3 = 227u << 6 | 48, slot5_16 = 229u << 6 | (784 / 16), slot20 = 244u << 6 | 48, below = 223u << 6 | 48;
-    pc_tex_sampling a = pc_tex_describe(&versions_objects, 1 | 1 << 7, slot3, 0, box); /* an 8-bit draw through slot 3 */
-    pc_tex_sampling b = pc_tex_describe(&versions_objects, 1, slot5_16, 0, box);       /* a 4-bit draw through 16 colours of slot 5, at column 16 */
-    pc_tex_sampling c = pc_tex_describe(&versions_objects, 1, slot20, 0, box);         /* slot 20: past the bank, a row of its own */
-    pc_tex_sampling d = pc_tex_describe(&versions_objects, 1, below, 0, box);          /* row 223: not an object, versioned by its cells */
-    pc_tex_sampling page = pc_tex_describe(&versions_objects, 12 | 2 << 7, 0, 0, box); /* the 15-bit page whose top lies over the rows */
+    pc_tex_sampling a = pc_tex_describe(&versions_objects, 1 | 1 << 7, slot3, box); /* an 8-bit draw through slot 3 */
+    pc_tex_sampling b = pc_tex_describe(&versions_objects, 1, slot5_16, box);       /* a 4-bit draw through 16 colours of slot 5, at column 16 */
+    pc_tex_sampling c = pc_tex_describe(&versions_objects, 1, slot20, box);         /* slot 20: past the bank, a row of its own */
+    pc_tex_sampling d = pc_tex_describe(&versions_objects, 1, below, box);          /* row 223: not an object, versioned by its cells */
+    pc_tex_sampling page = pc_tex_describe(&versions_objects, 12 | 2 << 7, 0, box); /* the 15-bit page whose top lies over the rows */
     uint16_t colours[256];
     assert(pc_tex_palette_colours(view, &a, colours, 256) == 256 && colours[5] == bank[3 * 256 + 5]);
     assert(pc_tex_palette_colours(view, &b, colours, 256) == 16 && colours[2] == bank[5 * 256 + 18]);
@@ -96,7 +96,7 @@ static void palette_objects(void)
     assert(!pc_tex_current(&versions_objects, a.palette) && pc_tex_current(&versions_objects, b.palette));
     assert(pc_tex_current(&versions_objects, c.palette) && pc_tex_current(&versions_objects, d.palette));
     assert(!pc_tex_current(&versions_objects, page.page)); /* (the texels under the rows changed) */
-    a = pc_tex_describe(&versions_objects, 1 | 1 << 7, slot3, 0, box);
+    a = pc_tex_describe(&versions_objects, 1 | 1 << 7, slot3, box);
     assert(pc_tex_palette_colours(view, &a, colours, 256) == 256 && colours[5] == bank[3 * 256 + 5]);
     /* the same bank once more: nothing moves */
     pc_tex_uploaded(&versions_objects, 768, 224, 256, 14, bank);
@@ -107,7 +107,7 @@ static void palette_objects(void)
         part[i] = (uint16_t)(0x5000 + i);
     pc_tex_uploaded(&versions_objects, 784, 229, 16, 1, part);
     assert(!pc_tex_current(&versions_objects, b.palette) && pc_tex_current(&versions_objects, a.palette));
-    b = pc_tex_describe(&versions_objects, 1, slot5_16, 0, box);
+    b = pc_tex_describe(&versions_objects, 1, slot5_16, box);
     assert(pc_tex_palette_colours(view, &b, colours, 256) == 16 && colours[3] == 0x5003);
     assert(pc_tex_resident_verify(view) == 0);
     /* a write whose words are not given moves every object it meets, and only those (the store's layers are not current after it: nothing reads them here) */
@@ -131,7 +131,7 @@ int main(void)
         image[(size_t)224 * 1024 + 768 + i] = (uint16_t)(0x100 + i);
     pc_tex_written_all(&versions);
     int box[4] = { 3, 5, 6, 6 };
-    pc_tex_sampling s = pc_tex_describe(&versions, tpage, clut, 0, box);
+    pc_tex_sampling s = pc_tex_describe(&versions, tpage, clut, box);
     assert(s.mode == PC_TEX_INDEXED4 && s.page.id && s.palette.id && s.page.id != s.palette.id);
     assert(pc_tex_current(&versions, s.page) && pc_tex_current(&versions, s.palette));
 
@@ -149,43 +149,43 @@ int main(void)
     /* a CLUT commit beside the page moves the palette, not the page */
     pc_tex_written(&versions, 768, 224, 256, 14);
     assert(pc_tex_current(&versions, s.page) && !pc_tex_current(&versions, s.palette));
-    s = pc_tex_describe(&versions, tpage, clut, 0, box);
+    s = pc_tex_describe(&versions, tpage, clut, box);
     assert(pc_tex_current(&versions, s.palette));
 
     /* an upload inside the page moves the page and only the pages that cover it */
-    pc_tex_sampling other = pc_tex_describe(&versions, 2, clut, 0, box); /* page x 128, same row */
+    pc_tex_sampling other = pc_tex_describe(&versions, 2, clut, box); /* page x 128, same row */
     pc_tex_written(&versions, 70, 20, 4, 4);
     assert(!pc_tex_current(&versions, s.page) && pc_tex_current(&versions, other.page) && pc_tex_current(&versions, s.palette));
-    s = pc_tex_describe(&versions, tpage, clut, 0, box);
+    s = pc_tex_describe(&versions, tpage, clut, box);
 
     /* an 8-bit page at the same x covers twice the width: a write at x 150 (inside it, outside the 4-bit page) moves it */
-    pc_tex_sampling wide = pc_tex_describe(&versions, 1 | 1 << 7, clut, 0, box);
+    pc_tex_sampling wide = pc_tex_describe(&versions, 1 | 1 << 7, clut, box);
     assert(wide.mode == PC_TEX_INDEXED8 && wide.page.id != s.page.id);
     pc_tex_written(&versions, 150, 0, 2, 2);
     assert(!pc_tex_current(&versions, wide.page) && pc_tex_current(&versions, s.page));
 
     /* a box's version follows only the texels it covers: a write in the page outside the box leaves the box current */
-    s = pc_tex_describe(&versions, tpage, clut, 0, box);
+    s = pc_tex_describe(&versions, tpage, clut, box);
     assert(pc_tex_box_current(&versions, &s));
     pc_tex_written(&versions, 64 + 20, 100, 4, 4); /* the page, far from rows 5..6 and u 3..6 */
     assert(pc_tex_box_current(&versions, &s) && !pc_tex_current(&versions, s.page));
     pc_tex_written(&versions, 64, 5, 2, 1); /* under u 3..6 (x 64 + 0..1) */
     assert(!pc_tex_box_current(&versions, &s));
-    s = pc_tex_describe(&versions, tpage, clut, 0, box);
+    s = pc_tex_describe(&versions, tpage, clut, box);
 
     /* a 15-bit page has no palette */
-    pc_tex_sampling direct = pc_tex_describe(&versions, 1 | 2 << 7, clut, 0, box);
+    pc_tex_sampling direct = pc_tex_describe(&versions, 1 | 2 << 7, clut, box);
     assert(direct.mode == PC_TEX_DIRECT16 && direct.palette.id == 0);
 
     /* a write wrapping the right edge moves the cells on both sides */
-    pc_tex_sampling edge = pc_tex_describe(&versions, 15 | 2 << 7, 0, 0, box); /* 15-bit page at x 960, 256 wide: wraps to x 0..191 */
-    pc_tex_sampling left = pc_tex_describe(&versions, 0, clut, 0, box); /* 4-bit page at x 0..63 */
-    pc_tex_sampling far = pc_tex_describe(&versions, 8, clut, 0, box);  /* 4-bit page at x 512 */
+    pc_tex_sampling edge = pc_tex_describe(&versions, 15 | 2 << 7, 0, box); /* 15-bit page at x 960, 256 wide: wraps to x 0..191 */
+    pc_tex_sampling left = pc_tex_describe(&versions, 0, clut, box); /* 4-bit page at x 0..63 */
+    pc_tex_sampling far = pc_tex_describe(&versions, 8, clut, box);  /* 4-bit page at x 512 */
     pc_tex_written(&versions, 1020, 0, 8, 1);
     assert(!pc_tex_current(&versions, edge.page) && !pc_tex_current(&versions, left.page) && pc_tex_current(&versions, far.page));
 
     /* a resync moves everything */
-    pc_tex_sampling all = pc_tex_describe(&versions, tpage, clut, 0, box);
+    pc_tex_sampling all = pc_tex_describe(&versions, tpage, clut, box);
     pc_tex_written_all(&versions);
     assert(!pc_tex_current(&versions, all.page) && !pc_tex_current(&versions, all.palette));
     pc_tex_handle none = { 0, 0 };

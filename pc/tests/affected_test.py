@@ -110,12 +110,12 @@ class SelectTest(unittest.TestCase):
         return affected.select(list(files), self.suites, self.table)
 
     def test_every_name_in_the_table_exists(self):
-        names = {s.name for r in ("vulkan", "gl", "null") for s in all_suites(r)}
+        names = {s.name for r in ("vulkan", "null") for s in all_suites(r)}
         table = self.table
         entries = [("core", table["core"]["suites"]), ("baseline", table["baseline"]["suites"]),
                    ("default", table["default"]["suites"]), ("shared", table["shared"]["suites"])]
         entries += [(f"set {k}", v) for k, v in table["sets"].items()]
-        entries += [(f"quick {k}", v) for k, v in table["quick"].items() if k != "gl_paths"]
+        entries += [(f"quick {k}", v) for k, v in table["quick"].items()]
         entries += [(f"long {e['paths'][:1]}", e["suites"]) for e in table["long"]]
         entries += [(f"rule {r['paths'][:2]}", r["suites"]) for r in table["rule"]]
         expand = affected.expander(sorted(names), table)
@@ -164,7 +164,7 @@ class QuickLaneTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.table = affected.load_table()
-        cls.lanes = {r: all_suites(r) for r in ("vulkan", "gl", "null")}
+        cls.lanes = {r: all_suites(r) for r in ("vulkan", "null")}
 
     def lane(self, renderer, *files):
         suites = self.lanes[renderer]
@@ -180,13 +180,6 @@ class QuickLaneTest(unittest.TestCase):
         self.assertIn("ctest", vk.names)
         null = self.lane("null", "pc/src/ui/ui_map.cpp")
         self.assertEqual(null.names, ["null_backend_smoke"])
-        gl = self.lane("gl", "pc/src/ui/ui_map.cpp")
-        self.assertEqual(set(gl.names), set(self.table["quick"]["gl_sanity"]))
-
-    def test_gl_files_run_their_suites_on_gl(self):
-        gl = self.lane("gl", "pc/src/gpu_hw.c")
-        self.assertIn("ui_text_smoke", gl.names)
-        self.assertNotIn("ctest", gl.names)  # renderer-independent: the Vulkan lane ran it
 
     def test_long_suites_only_when_touched(self):
         vk = self.lane("vulkan", "pc/src/game/BATTLE/BATTLE.PRG/146C.c")

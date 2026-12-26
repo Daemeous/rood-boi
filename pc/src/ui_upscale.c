@@ -29,6 +29,7 @@
  * whose content changes on most frames (bypassed for a while) stay nearest. */
 #define _POSIX_C_SOURCE 200809L
 #include "tex_provider.h"
+#include "tex_window.h"
 #include "gl_api.h"
 #include "ui_upscale.h"
 #include "ui_text.h"
@@ -536,16 +537,16 @@ static int overlaps_drawing(int x0, int y0, int x1, int y1)
 static int overlaps_texels(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
 {
     int box[4] = { u0, v0, u1, v1 }, reach[2][4];
-    pc_tex_sampling sampling = pc_tex_describe(NULL, tpage, clut, 0, box);
+    pc_tex_sampling sampling = pc_tex_describe(NULL, tpage, clut, box);
     pc_tex_reach(&sampling, reach);
     return overlaps_drawing(reach[0][0], reach[0][1], reach[0][2], reach[0][3]);
 }
 #define CONTEXT 3 /* texels of page context around strips (MMPX reads 3 away) */
 static uint16_t decode_buffer[256 * 256];
-int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, unsigned window, int u0, int v0,
+int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex_window window, int u0, int v0,
     int u1, int v1, int scale, int16_t offset[2])
 {
-    if (!pc_tex_view_valid(view) || (window & 0x3ff) || u0 < 0 || v0 < 0 || u1 > 255 || v1 > 255 || u1 < u0 || v1 < v0)
+    if (!pc_tex_view_valid(view) || pc_tex_window_on(window) || u0 < 0 || v0 < 0 || u1 > 255 || v1 > 255 || u1 < u0 || v1 < v0)
         return 0;
     /* ui_text: a glyph the font draws (whatever ui_upscale is). */
     uint64_t glyph_key = 0;
@@ -656,7 +657,7 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, unsign
     {
         static const pc_tex_versions none;
         int box[4] = { u0, v0, u1, v1 };
-        loc->seen = pc_tex_describe(view.versions ? view.versions : &none, tpage, clut, 0, box);
+        loc->seen = pc_tex_describe(view.versions ? view.versions : &none, tpage, clut, box);
         loc->has_seen = view.versions != NULL;
         loc->epoch = epoch;
     }

@@ -106,8 +106,7 @@ def main():
         print("SKIP: no memory card", args.card)
         return 77
     out = pathlib.Path(tempfile.mkdtemp(prefix="hw-calls-"))
-    gl = os.environ.get("ROOD_RENDERER") == "gl"
-    for thread in (0, 1, 2) if not gl else (0,):
+    for thread in (0, 1, 2):
         os.environ["ROOD_RENDER_THREAD"] = str(thread)
         game = launch_at("save_room", card=args.card, fast=True)
         try:
@@ -118,7 +117,7 @@ def main():
             check(answer["native_per_output"] > 0, f"render_thread {thread}: native pixels per output pixel {answer['native_per_output']}")
             check(answer["casters"] >= 0, f"render_thread {thread}: the casters ({answer['casters']}, serial {answer['caster_serial']})")
             check(answer["all_lists"] > 0, f"render_thread {thread}: the room's lists are answered ({answer['all_lists']})")
-            check((answer["native_texture"] != 0) == gl, f"render_thread {thread}: the native texture handle ({answer['native_texture']}; a texture under OpenGL only)")
+            check(answer["native_texture"] == 0, f"render_thread {thread}: no native texture handle under Vulkan ({answer['native_texture']}; a texture under OpenGL only)")
             game.run(5)  # (the game goes on: the requests aborted nothing)
             # The draw settings travel in the stream (hw_cmd.c C_SET_SETTINGS): a change on the game thread reaches the renderer's copy.
             def picture(name):

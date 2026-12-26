@@ -21,7 +21,8 @@ The validity keys (snapshot_key.c, linked into the engine):
     with the engine, since game code calls engine functions;
   - layout: the symbols and sizes of the state sections of every other
     object (the host units whose statics are game state), the script, the
-    pointer size and the linker.
+    pointer size, the linker and STATE_ENCODING (a state variable's bits
+    given another meaning).
 An engine-only change keeps both; a game change makes old snapshots refused.
 
 check(): state initialised with the address of an engine symbol would be
@@ -37,6 +38,11 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import symbol_names  # noqa: E402
+
+# Raised when a state variable keeps its name and size but its bits change meaning, which the symbols and sizes the layout key is made
+# from cannot show: an old save state would be misread, so it is refused instead (it goes into the layout key).
+#   2: the texture window (boot_runtime.c texture_window, draw_items.h pc_item tw) is a box, no longer the GP0 E2 word (T5 slice 4 step 5)
+STATE_ENCODING = 2
 
 # The highest end of the image: the kernel starts the heap at a random point
 # up to 1 GB past it (64 bits), and the arenas and the game stack start at 4 GB (psx_types.h).
@@ -262,7 +268,7 @@ def generate(objects, pinned, base, pointer_size, out, log=print):
     # build_boot.py --engine-library's pc/build/dev64) has the same layout.
     portable = script(base, [pathlib.Path(o).name for o in pinned],
                       {n for info in infos.values() for n in info["sections"]})
-    layout.update(f"{portable}\0{pointer_size}\0{linker}\0{code.hexdigest()}".encode())
+    layout.update(f"{portable}\0{pointer_size}\0{linker}\0{code.hexdigest()}\0{STATE_ENCODING}".encode())
     # State initialised with the address of something that moves with the engine.
     defined = {}
     for info in infos.values():

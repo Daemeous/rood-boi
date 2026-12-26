@@ -54,17 +54,14 @@ int pc_vk_hw_resize(int* scale_x, int* scale_y); /* writes the scales tried, ret
 /* The target's size, VRAM pixels from (0, 0): the far corner of the frames in use (made again keeping what it holds; 0: not made). */
 int pc_vk_hw_set_extent(int w, int h);
 void pc_vk_hw_idle(void); /* the GPU has finished everything submitted (a drain) */
-/* Native VRAM rectangles (x, y, w, h; inside VRAM) into its sampled copy (VK_TOKEN_VRAM). */
-void pc_vk_hw_upload_rects(pc_tex_view view, const int (*rects)[4], int count);
 /* The texture resources (vk_hw.h tex_pages and the others): physical page layer `layer` from 256 x 256 halfwords; palette `slot` (256 halfwords); the table entries that name them; a layer or slot read back (synchronously). 0 when the resources are not made. */
 int pc_vk_hw_tex_ready(void);
 void pc_vk_hw_tex_page(int layer, const uint16_t* texels);
-void pc_vk_hw_tex_bind_layer(int logical, int layer); /* the logical page `logical` (depth x 32 + tpage & 31) reads physical layer `layer` from now on (-1: none) */
 void pc_vk_hw_tex_palette(int slot, const uint16_t* colours);
-void pc_vk_hw_tex_bind_palette(unsigned clut, int wide, int slot); /* the CLUT word `clut` (`wide`: its 256-entry half) reads palette `slot` from now on (-1: none) */
+void pc_vk_hw_tex_ray_table(const uint16_t* head, const uint16_t* pairs, int count);
+int pc_vk_hw_tex_read_ray_table(uint16_t* head, uint16_t* pairs, int count); /* (ROOD_TEX_CHECK: the table as the GPU holds it; 0 on failure) */ /* the rays' table: 97 head words (layers + 1, the count), `count` (key, slot) pairs */
 int pc_vk_hw_tex_read_page(int layer, int u0, int v0, int u1, int v1, uint16_t* out);
 int pc_vk_hw_tex_read_palette(int slot, uint16_t* out);
-int pc_vk_hw_tex_read_vram(int x, int y, int w, int h, uint16_t* out); /* the sampled copy (what the draws read) */
 /* Emissive texels' slot map (emissive.h): rows [row0, row1) of the CPU copy. */
 void pc_vk_hw_upload_emissive(const uint8_t* map, int row0, int row1);
 /* The material planes (emissive.h PC_MATERIAL_*) into the slot map image. */
@@ -79,7 +76,7 @@ void pc_vk_hw_upload_variants(const uint8_t* map, int rows); /* the variants' ma
 void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blend, const int* clip, int occlusion,
     const int* occlusion_rect);
 void pc_vk_hw_fill(unsigned fbo, int x, int y, int w, int h, int r, int g, int b);
-void pc_vk_hw_upload_rect(int x, int y, int w, int h);
+void pc_vk_hw_upload_rect(int x, int y, int w, int h, const uint16_t* words); /* an upload's picture (w x h halfwords) into the target */
 void pc_vk_hw_copy(int sx, int sy, int dx, int dy, int w, int h);
 /* Immutable colour observations kept in pages owned by the frame recorder.
  * Dimensions and copy coordinates are in scaled target pixels. */

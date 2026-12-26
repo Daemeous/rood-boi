@@ -2291,8 +2291,7 @@ def make_parser():
                         help="as --changed, for these repository paths instead of a diff")
     parser.add_argument("--quick", action="store_true",
                         help="verify.sh's quick lane (with --changed): long suites only when the change touches "
-                             "them; Vulkan/null: the selection plus ctest/null_backend_smoke; GL: a sanity subset "
-                             "plus what GL's own files select (affected.toml [quick])")
+                             "them: the selection plus ctest (Vulkan) or null_backend_smoke (null; affected.toml [quick])")
     parser.add_argument("--budget", type=float, metavar="MINUTES",
                         help="cut the selection to fit MINUTES of the last run's times, shortest first; the "
                              "rest are deferred to the full lane (<out>/deferred.txt)")
@@ -2321,10 +2320,10 @@ def make_parser():
     parser.add_argument("--out", help="output directory (default pc/build/tests); one runner per directory")
     parser.add_argument("--arch", choices=["32", "64"], default=os.environ.get("ROOD_ARCH", "64"),
                         help="game binary: 64 (pc/build/boot64, default) or 32 (pc/build/boot); sets ROOD_ARCH")
-    parser.add_argument("--renderer", choices=["gl", "vulkan", "null"],
-                        default=os.environ.get("ROOD_RENDERER") if os.environ.get("ROOD_RENDERER") in ("gl", "vulkan", "null") else None,
-                        help="vulkan (64-bit; the default there), gl (the 32-bit build's only one, and the default "
-                             "there), or null (CPU-only oracle suites)")
+    parser.add_argument("--renderer", choices=["vulkan", "null"],
+                        default=os.environ.get("ROOD_RENDERER") if os.environ.get("ROOD_RENDERER") in ("vulkan", "null") else None,
+                        help="vulkan (the default) or null (CPU-only oracle suites); OpenGL is no longer supported "
+                             "(the game refuses it at startup)")
     parser.add_argument("--render-thread", choices=["0", "1", "2"], help="run the games with the renderer thread off (0), on in lockstep (1) or async (2; render_thread.h): ROOD_RENDER_THREAD")
     parser.add_argument("--play", action="store_true", default=os.environ.get("ROOD_PLAY", "0") == "1",
                         help="play mode (also ROOD_PLAY=1; pc/tools/play_mode.py): the efficiency cores only, idle "
@@ -2379,8 +2378,11 @@ def main():
     if args.clean:
         import clean_build
         return clean_build.clean()
-    if args.renderer is None or (args.renderer == "vulkan" and args.arch == "32"):
-        args.renderer = "vulkan" if args.arch == "64" else "gl"  # (the 32-bit build has no Vulkan)
+    if args.arch == "32" and args.renderer != "null":
+        print("run.py: the 32-bit build has OpenGL only, which is no longer supported; use --renderer null", file=sys.stderr)
+        return 2
+    if args.renderer is None:
+        args.renderer = "vulkan"
     # Always named (the game's own default is Vulkan, and suites ask ROOD_RENDERER which they run on).
     os.environ["ROOD_RENDERER"] = args.renderer
     os.environ["ROOD_ARCH"] = args.arch  # suites and rood_rpc pick the binary from it

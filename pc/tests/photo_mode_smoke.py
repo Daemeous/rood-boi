@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The shipped photo mode, pc/plugins/rood.photo (pc/docs/Extensions.md "Photo
-mode"), on a renderer (run.py runs it with --renderer gl and vulkan):
+mode"), on Vulkan:
 
     python3 pc/tests/photo_mode_smoke.py [--card ...] [--out DIR]
 

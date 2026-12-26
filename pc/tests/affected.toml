@@ -22,7 +22,7 @@
 #                 binary changes (game or port source, shaders, assets)
 #   [default]     what a file no rule covers selects, with a warning to add a
 #                 rule here (never the full suite: that is verify.sh --full)
-#   [quick]       the quick lane's fixed extras and the GL renderer's files
+#   [quick]       the quick lane's fixed extras per renderer
 #   [[long]]      suites too slow for the quick lane unless a change touches them
 #
 # Besides the table, three things are derived, so they never go stale:
@@ -105,14 +105,9 @@ suites = ["@default"]
 
 [quick]
 # verify.sh's quick lane. Vulkan runs the selection plus `vulkan`; the null
-# renderer runs its CPU-safe share of it plus `null`; GL runs `gl_sanity`
-# (boot and RPC, a room, the opening, the goldens, the title's 2D) plus what
-# the files in `gl_paths` (the OpenGL renderer's own code) select.
+# renderer runs its CPU-safe share of it plus `null`.
 vulkan = ["ctest", "ps1_address_lint", "lua_stub_static"]
 null = ["null_backend_smoke"]
-gl_sanity = ["rpc_smoke", "opening_smoke", "golden_frames", "title_fade_smoke"]
-gl_paths = ["pc/src/gl_*", "pc/src/render_gl.h", "pc/src/post_gl.inc", "pc/src/gpu_hw.c", "pc/src/render.c",
-            "pc/src/*_gl.*", "pc/tools/gl_shaders.py"]
 
 # ---- long suites (Vulkan times of the last full verify): the quick lane runs
 # one only when its own script or declared sources change, or a file in its
@@ -221,8 +216,7 @@ paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.
 suites = ["snapshot_equivalence", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_stale_slots_smoke", "snapshot_resume_smoke",
           "engine_saved_state_test", "engine_reload_smoke", "engine_rewind_smoke", "ownership_smoke", "picture_state_smoke"]
 
-# ---- the renderer every frame goes through (both renderers; GL's own files
-# also run on GL in the quick lane: [quick] gl_paths) ----
+# ---- the renderer every frame goes through ----
 [[rule]]
 paths = ["pc/src/gpu_hw.c", "pc/src/blend_style.h", "pc/src/render.*", "pc/src/render_gl.h", "pc/src/gl_api.h", "pc/src/gl_present.c",
          "pc/src/post_gl.inc", "pc/src/scene_submit.inc", "pc/src/room_native.c", "pc/src/room_render.c",

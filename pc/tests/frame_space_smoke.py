@@ -25,7 +25,7 @@ the texture memory where no frame is in use):
    when it leaves use.
    In a game of its own (nothing dumped first): a sprite sampling texels the game put in texture space, after a fill over part
    of them, is redrawn as it was drawn live (a replay reads no texture space from its target).
-4. On Vulkan and OpenGL, without the check: a narrow image (a CLUT's width) uploaded over part of a cell a quad was drawn into
+4. Without the check: a narrow image (a CLUT's width) uploaded over part of a cell a quad was drawn into
    outside every frame, then sampled by a sprite: the texture memory and the sprite have the image, not the quad (the target's
    texels there are unused: never read back). With the check, that quad stops the game, naming it.
 5. Over the target's corner (it reaches only to the far corner of the frames in use): a StoreImage and a copy whose rectangles cross
@@ -354,7 +354,8 @@ def replay_case(work):
         game.close()
 
 
-def stale_case(work, renderer):
+def stale_case(work):
+    renderer = "vulkan"
     socket = f"/tmp/rood-frame-space-stale-{os.getpid()}.sock"
     game = checkpoints.launch_at("opening", fast=True, socket_path=socket, log=work / f"stale-{renderer}.log",
                                  extra_env=base_env(work, ROOD_RENDERER=renderer, ROOD_SPACE_CHECK="0"))
@@ -427,8 +428,7 @@ def main():
     static_cases(work)
     corner_case(work)
     replay_case(work)
-    for renderer in ("vulkan", "gl"):
-        stale_case(work, renderer)
+    stale_case(work)
     reload_case(work)
     if failures:
         print(f"{len(failures)} check(s) failed")

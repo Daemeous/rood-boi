@@ -33,6 +33,7 @@ typedef struct {
     int8_t nx, ny, nz, lit;
     uint8_t uv_min[2], uv_max[2];
     int16_t ui[2];
+    uint16_t res[2];
 } hw_vertex;
 
 static VkDescriptorSetLayout draw_set, upload_set;
@@ -483,7 +484,7 @@ static VkPipeline target_pipeline(VkShaderModule vs, VkShaderModule fs, VkPipeli
 }
 
 static const VkVertexInputBindingDescription binding = { 0, sizeof(hw_vertex), VK_VERTEX_INPUT_RATE_VERTEX };
-static const VkVertexInputAttributeDescription attributes[8] = {
+static const VkVertexInputAttributeDescription attributes[9] = {
     { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(hw_vertex, x) },
     { 1, 0, VK_FORMAT_R8G8B8A8_UINT, offsetof(hw_vertex, r) },
     { 2, 0, VK_FORMAT_R16G16_UINT, offsetof(hw_vertex, u) },
@@ -492,27 +493,28 @@ static const VkVertexInputAttributeDescription attributes[8] = {
     { 5, 0, VK_FORMAT_R8G8B8A8_SNORM, offsetof(hw_vertex, nx) },
     { 6, 0, VK_FORMAT_R8G8B8A8_UINT, offsetof(hw_vertex, uv_min) },
     { 7, 0, VK_FORMAT_R16G16_SINT, offsetof(hw_vertex, ui) },
+    { 8, 0, VK_FORMAT_R16G16_UINT, offsetof(hw_vertex, res) },
 };
 static int make_packet_pipelines(packet_pipelines* set)
 {
     VkShaderModule vs = VK_SHADER(hw_vert),
                    fs = VK_SHADER(hw_frag);
-    set->opaque = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+    set->opaque = target_pipeline(vs, fs, draw_layout, &binding, attributes, 9,
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xfffff);
     for (int m = 0; m < VK_BLEND_PIPELINES; m++)
-        set->blend[m] = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+        set->blend[m] = target_pipeline(vs, fs, draw_layout, &binding, attributes, 9,
             VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, vk_blend_code(m), 0x000f);
     /* gpu_hw.c's BLEND_COVER (anti-aliased 2D shapes): "over" by coverage,
      * colour only (the mask bit in alpha and the G-buffer kept). */
-    set->cover = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+    set->cover = target_pipeline(vs, fs, draw_layout, &binding, attributes, 9,
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 4, 0x0007);
-    set->text_solid = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+    set->text_solid = target_pipeline(vs, fs, draw_layout, &binding, attributes, 9,
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xffff0);
-    set->text_add = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+    set->text_add = target_pipeline(vs, fs, draw_layout, &binding, attributes, 9,
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 5, 0x0007);
-    set->text_sub = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+    set->text_sub = target_pipeline(vs, fs, draw_layout, &binding, attributes, 9,
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 6, 0x0007);
-    set->floor = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 11, 0x0007);
+    set->floor = target_pipeline(vs, fs, draw_layout, &binding, attributes, 9, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 11, 0x0007);
     VkShaderModule uvs = VK_SHADER(upload_vert),
                    ufs = VK_SHADER(upload_frag);
     set->upload = target_pipeline(uvs, ufs, upload_layout, NULL, NULL, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
@@ -615,40 +617,6 @@ int pc_vk_hw_resize(int* scale_x, int* scale_y)
     return 0;
 }
 
-/* ---- native VRAM ---- */
-
-void pc_vk_hw_upload_rects(pc_tex_view view, const int (*rects)[4], int count)
-{
-    if (count <= 0)
-        return;
-    vk_end_rendering();
-    VkCommandBuffer cmd = vk_cmd();
-    VkBufferImageCopy regions[64];
-    int n = 0;
-    VkBuffer buffer = VK_NULL_HANDLE;
-    for (int i = 0; i < count; i++) {
-        int x = rects[i][0], y = rects[i][1], w = rects[i][2], h = rects[i][3];
-        vk_slice slice = vk_arena((VkDeviceSize)w * h * 2, 16);
-        if (!slice.data)
-            return;
-        pc_tex_read(view, x, y, w, h, slice.data);
-        if (n == 64 || (buffer && buffer != slice.buffer)) {
-            vkCmdCopyBufferToImage(cmd, buffer, vk_hw.vram.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)n, regions);
-            n = 0;
-        }
-        buffer = slice.buffer;
-        regions[n++] = (VkBufferImageCopy){ .bufferOffset = slice.offset,
-            .bufferRowLength = (uint32_t)w,
-            .bufferImageHeight = (uint32_t)h,
-            .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-            .imageOffset = { x, y, 0 },
-            .imageExtent = { (uint32_t)w, (uint32_t)h, 1 } };
-    }
-    if (n)
-        vkCmdCopyBufferToImage(cmd, buffer, vk_hw.vram.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)n, regions);
-    vk_barrier();
-}
-
 /* ---- the texture resources (T5-7b) ---- */
 
 int pc_vk_hw_tex_ready(void) { return vk_hw.vram.image != VK_NULL_HANDLE; }
@@ -675,24 +643,28 @@ void pc_vk_hw_tex_page(int layer, const uint16_t* texels)
     if (pc_vk_hw_tex_ready() && layer >= 0 && layer < VK_TEX_LAYERS)
         tex_upload(&vk_hw.vram, layer % 12 * 256, VK_TEX_PAGES_Y + layer / 12 * 256, 256, 256, texels);
 }
-void pc_vk_hw_tex_bind_layer(int logical, int layer)
-{
-    if (!pc_vk_hw_tex_ready() || logical < 0 || logical >= 96 || layer < -1 || layer >= VK_TEX_LAYERS)
-        return;
-    uint16_t entry = (uint16_t)(layer + 1);
-    tex_upload(&vk_hw.vram, VK_TEX_LAYER_TABLE_X + logical, VK_TEX_TABLE_Y, 1, 1, &entry);
-}
 void pc_vk_hw_tex_palette(int slot, const uint16_t* colours)
 {
     if (pc_vk_hw_tex_ready() && slot >= 0 && slot < VK_TEX_SLOTS)
         tex_upload(&vk_hw.vram, 0, VK_TEX_PALETTES_Y + slot, 256, 1, colours);
 }
-void pc_vk_hw_tex_bind_palette(unsigned clut, int wide, int slot)
+void pc_vk_hw_tex_ray_table(const uint16_t* head, const uint16_t* pairs, int count)
 {
-    if (!pc_vk_hw_tex_ready() || slot < -1 || slot >= VK_TEX_SLOTS)
+    if (!pc_vk_hw_tex_ready())
         return;
-    uint16_t entry = (uint16_t)(slot + 1); /* (-1: none) */
-    tex_upload(&vk_hw.vram, (int)(clut & 63) + (wide ? 64 : 0), VK_TEX_TABLE_Y + (int)(clut >> 6 & 511), 1, 1, &entry);
+    tex_upload(&vk_hw.vram, VK_TEX_RAYS_X, VK_TEX_TABLE_Y, VK_TEX_TABLE_HEAD, 1, head);
+    for (int at = 0, words = count * 2; at < words; at += VK_TEX_RAYS_W)
+        tex_upload(&vk_hw.vram, VK_TEX_RAYS_X, VK_TEX_TABLE_Y + 1 + at / VK_TEX_RAYS_W, words - at < VK_TEX_RAYS_W ? words - at : VK_TEX_RAYS_W, 1, pairs + at);
+}
+int pc_vk_hw_tex_read_ray_table(uint16_t* head, uint16_t* pairs, int count)
+{
+    if (!pc_vk_hw_tex_ready() || !vk_read_image(&vk_hw.vram, VK_IMAGE_ASPECT_COLOR_BIT, VK_TEX_RAYS_X, VK_TEX_TABLE_Y, VK_TEX_TABLE_HEAD, 1, head, 2))
+        return 0;
+    for (int at = 0, words = count * 2; at < words; at += VK_TEX_RAYS_W)
+        if (!vk_read_image(&vk_hw.vram, VK_IMAGE_ASPECT_COLOR_BIT, VK_TEX_RAYS_X, VK_TEX_TABLE_Y + 1 + at / VK_TEX_RAYS_W,
+                words - at < VK_TEX_RAYS_W ? words - at : VK_TEX_RAYS_W, 1, pairs + at, 2))
+            return 0;
+    return 1;
 }
 int pc_vk_hw_tex_read_page(int layer, int u0, int v0, int u1, int v1, uint16_t* out)
 {
@@ -705,10 +677,6 @@ int pc_vk_hw_tex_read_palette(int slot, uint16_t* out)
     if (!pc_vk_hw_tex_ready() || slot < 0 || slot >= VK_TEX_SLOTS)
         return 0;
     return vk_read_image(&vk_hw.vram, VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_TEX_PALETTES_Y + slot, 256, 1, out, 2);
-}
-int pc_vk_hw_tex_read_vram(int x, int y, int w, int h, uint16_t* out)
-{
-    return vk_read_image(&vk_hw.vram, VK_IMAGE_ASPECT_COLOR_BIT, x, y, w, h, out, 2);
 }
 
 /* Rows of the slot map image from a CPU copy (`rows` rows at image row `at`). */
@@ -1347,7 +1315,7 @@ static int overlay_ready(void)
                 .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
                 .binding = &binding,
                 .attributes = attributes,
-                .attribute_count = 8,
+                .attribute_count = 9,
                 .color_count = 1,
                 .color_formats = &formats[f],
                 .depth_format = VK_FORMAT_UNDEFINED,
@@ -1438,11 +1406,15 @@ void pc_vk_hw_fill(unsigned fbo, int x, int y, int w, int h, int r, int g, int b
         layer_clear(&t->layer, (const int[4]) { (int)rect.rect.offset.x, (int)rect.rect.offset.y,
             (int)(rect.rect.offset.x + rect.rect.extent.width), (int)(rect.rect.offset.y + rect.rect.extent.height) });
 }
-static void upload_rect_to(const vk_attachments* attachments, int x, int y, int w, int h)
+/* The picture `words` (w x h halfwords) of an upload into (x, y, w, h) of the target: staged beside the resources' table, then drawn scaled. */
+static void upload_rect_to(const vk_attachments* attachments, int x, int y, int w, int h, const uint16_t* words)
 {
     VkClearRect rect;
-    if (!clear_rect(x, y, w, h, &rect))
+    if (w <= 0 || h <= 0 || w > 1024 || h > 512 || !clear_rect(x, y, w, h, &rect))
         return;
+    vk_end_rendering();
+    vk_barrier(); /* (the stage's last draw has read it before it is written again) */
+    tex_upload(&vk_hw.vram, VK_TEX_STAGE_X, VK_TEX_TABLE_Y, w, h, words);
     vk_begin_rendering(attachments);
     VkCommandBuffer cmd = vk_cmd();
     VkViewport viewport = { 0, 0, (float)vk_hw.full_w, (float)vk_hw.full_h, 0, 1 };
@@ -1464,14 +1436,13 @@ static void upload_rect_to(const vk_attachments* attachments, int x, int y, int 
         clears[i] = (VkClearAttachment){ VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)(i + 1), { .color = { { 0, 0, 0, 0 } } } };
     vkCmdClearAttachments(cmd, 4, clears, 1, &rect);
 }
-void pc_vk_hw_upload_rect(int x, int y, int w, int h)
+void pc_vk_hw_upload_rect(int x, int y, int w, int h, const uint16_t* words)
 {
-    upload_rect_to(&live_attachments, x, y, w, h);
+    upload_rect_to(&live_attachments, x, y, w, h, words);
 }
 void pc_vk_hw_observed_upload(int x, int y, int w, int h, const uint16_t* words)
 {
-    tex_upload(&vk_hw.vram, x, y, w, h, words);
-    upload_rect_to(&replay_attachments, x, y, w, h);
+    upload_rect_to(&replay_attachments, x, y, w, h, words);
 }
 
 /* Cut to where both rectangles lie in their images (the target holds no texture space: what lies past its far corner is
@@ -2066,24 +2037,24 @@ static int ms_make_pipelines(int samples)
                    sync = VK_SHADER(ms_sync_frag);
     int ok = 1;
     for (int c = 0; c < 2; c++) {
-        ms_opaque[c] = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8,
+        ms_opaque[c] = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 9,
             VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xfffff, samples, c, 0);
         ok = ok && ms_opaque[c];
         for (int m = 0; m < VK_BLEND_PIPELINES; m++) {
-            ms_blend[c][m] = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8,
+            ms_blend[c][m] = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 9,
                 VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, vk_blend_code(m), 0x000f, samples, c, m >= VK_BLEND_LINEAR);
             ok = ok && ms_blend[c][m];
         }
     }
-    ms_cover = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 4,
+    ms_cover = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 9, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 4,
         0x0007, samples, 1, 0);
-    ms_text_solid = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8,
+    ms_text_solid = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 9,
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xffff0, samples, 1, 0);
-    ms_text_add = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+    ms_text_add = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 9, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
         5, 0x0007, samples, 1, 0);
-    ms_text_sub = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+    ms_text_sub = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 9, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
         6, 0x0007, samples, 1, 0);
-    ms_floor = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 11, 0x0007,
+    ms_floor = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 9, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 11, 0x0007,
         samples, 1, 0);
     ok = ok && ms_cover && ms_text_solid && ms_text_add && ms_text_sub && ms_floor;
     /* Load: every sample of the twins (the shader runs once per pixel). */

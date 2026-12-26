@@ -3,10 +3,10 @@
 
     python3 pc/tests/tex_resources_smoke.py [--card pc/save/card1.mcd]
 
-ROOD_TEX_CHECK=1 fills the page and palette resources for every textured draw and compares what the draw reaches with the sampled copy of VRAM (what the shaders
-read; the draws read the resources whenever they are current). In the save room and with a menu open the game must print
+ROOD_TEX_CHECK=1 compares the page layer and palette every textured draw reads with the renderer's texture memory's own packed words,
+decoded on their own (pc_tex_read; not tex_provider's decoded page and CLUT, which the resources are filled from). In the save room and with a menu open the game must print
 "[tex] check: N boxes compared ..., 0 texels differ, ... M draws read the resources" at exit, with boxes compared, fills and draws > 0; and
-RPC render_stats rect_reads: no draw, native list, atlas motion or ray reads the VRAM image's R16UI rectangle.
+RPC render_stats tex_unresolved: no draw, native list, atlas motion or ray draws without its resources made current.
 Vulkan only (the resources are the Vulkan renderer's)."""
 import argparse
 import pathlib
@@ -46,7 +46,7 @@ def main():
         game.run(120)
         stats = game.call("render_stats")
         ray_query = bool(game.call("graphics").get("lighting_caps", {}).get("ray_query"))
-        reads = stats.get("rect_reads", {})
+        reads = stats.get("tex_unresolved", {})
     finally:
         game.close()
     log = (out / "game.log").read_text(errors="replace")
@@ -58,15 +58,18 @@ def main():
         check(bad == 0, f"0 texels differ ({bad})")
         check(draws > 50, f"{draws} draws read the resources")
         check(lists > 20, f"{lists} native lists read the resources")
-    # What reads the VRAM image's R16UI rectangle (RPC render_stats rect_reads; T5 slice 4, A5): nothing, every reader is on the resources.
+    # What draws without its resources made current (RPC render_stats tex_unresolved; T5 slice 4, A5): nothing.
     pairs = stats.get("gi_tex_pairs", 0)
     if ray_query:
         check(pairs > 0, f"the rays (GI on) keep {pairs} page and palette pairs: their part of the count is measured")
+        tables = re.findall(r"\[tex\] rays: (\d+) tables checked, (\d+) entries differ", log)
+        check(bool(tables) and int(tables[-1][0]) > 10 and int(tables[-1][1]) == 0,
+              f"the rays' resolved table, read back after every refresh, names their pairs' current layers and slots ({tables[-1] if tables else None})")
     else:
         print("SKIP (rays only): no ray query on this GPU, so no scene is captured and rays_full measures nothing; the other checks run")
     held = ("draws", "text", "lists", "atlas", "rays_full")
-    check(bool(reads) and all(reads.get(k, -1) == 0 for k in held), f"nothing of {', '.join(held)} reads the VRAM rectangle ({reads})")
-    for line in [l for l in log.splitlines() if l.startswith("[tex] page")][:8]:
+    check(bool(reads) and all(reads.get(k, -1) == 0 for k in held), f"nothing of {', '.join(held)} draws without its resources ({reads})")
+    for line in [l for l in log.splitlines() if l.startswith(("[tex] logical page", "[tex] palette slot", "[tex] the rays' table"))][:8]:
         print(line)
     print(f"{len(failures)} failure(s)" if failures else "tex_resources_smoke: all checks passed")
     return 1 if failures else 0

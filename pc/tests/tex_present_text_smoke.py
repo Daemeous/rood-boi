@@ -8,7 +8,7 @@ Game Over (its words crossfade their CLUT a game frame at a time, and the held t
 144 Hz display, under the Khronos validation layer and ROOD_VK_CHECKS (every rendering's attachments checked):
 - no validation message, attachment check or crash;
 - the held text was presented (RPC ui_text overlay presented > 0);
-- RPC render_stats rect_reads text stays 0: no held glyph was drawn without its palette current.
+- RPC render_stats tex_unresolved text stays 0: no held glyph was drawn without its palette current.
 Skipped (exit 77) on OpenGL, 32 bits and without the validation layer."""
 import argparse
 import os
@@ -65,14 +65,14 @@ def main():
         game.until(lambda: game.state()["game_over"], step=10, guard=200, what="Game Over")
         game.run(360)  # (the words fade in, their palettes crossfading, presented at 144 Hz)
         overlay = game.call("ui_text").get("overlay", {})
-        reads = game.call("render_stats").get("rect_reads", {})
+        reads = game.call("render_stats").get("tex_unresolved", {})
     finally:
         game.close()
     text = log.read_text(errors="replace")
     bad = bad_lines(text)
     check(not bad, "no validation message, attachment check or crash" + (f": {bad[:3]}" if bad else ""))
     check(overlay.get("presented", 0) > 0, f"held text presented ({overlay})")
-    check(reads.get("text", -1) == 0, f"no held glyph drawn without its palette current (rect_reads text {reads.get('text')})")
+    check(reads.get("text", -1) == 0, f"no held glyph drawn without its palette current (tex_unresolved text {reads.get('text')})")
     print(f"{len(failures)} failure(s)" if failures else "tex_present_text_smoke: all checks passed")
     return 1 if failures else 0
 

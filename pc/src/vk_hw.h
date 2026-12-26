@@ -46,12 +46,13 @@ typedef struct {
     /* Occlusion's soft look (vk_render.inc vk_draw_soft): the nearest of an object list's blended fragments, so each
      * pixel blends once. */
     vk_image soft_depth;
-    vk_image vram; /* native VRAM, R16_UINT, 1024 x 512 at the top left. The texture resources (T5-7b, tex_provider.h; pc/docs/plans/2026-11-17-vram.md) lie below it in the same
-                      image, so every shader that samples VRAM (the packet and native paths, the path tracer, the probes, the fog and particle lights) reads them through the
-                      binding it already has: the decoded pages (VK_TEX_PAGES_Y: an atlas of 256 x 256 physical layers, 12 across; layer l at (l % 12 * 256, l / 12 * 256); the table's first row names a logical page's layer), the
-                      palettes (VK_TEX_PALETTES_Y: 256 entries a row, a slot a row) and the table that names a CLUT's slot (VK_TEX_TABLE_Y: 128 x 512; x is the CLUT's x
-                      in 16s, 64 further for the 256-entry palette; y its row; the value is the slot + 1, 0 none). Filled from the renderer's VRAM, apart from the VRAM
-                      rectangle; when the frame-sampling draws move to captures the VRAM rectangle goes and these stay. */
+    vk_image vram; /* the texture resources (T5, tex_provider.h; pc/docs/plans/2026-12-22-t5-texture-space.md), R16_UINT, read by every shader that samples
+                      textures (the packet and native paths, the path tracer, the probes, the fog and particle lights) through the binding named `vram`: the decoded
+                      pages (VK_TEX_PAGES_Y: an atlas of 256 x 256 physical layers, 12 across; layer l at (l % 12 * 256, l / 12 * 256)), the palettes
+                      (VK_TEX_PALETTES_Y: 256 entries a row, a slot a row), both filled from the renderer's texture memory, and the rays' resolved table
+                      (VK_TEX_RAYS_X); and the picture of an upload into the target, staged at (VK_TEX_STAGE_X, VK_TEX_TABLE_Y) for the draw that puts it there
+                      (pc_vk_hw_upload_rect). Draws carry their layer and slot (packets) or their list's table (native lists). The PS1's VRAM rectangle itself is
+                      not on the GPU. */
     vk_image emissive; /* emissive texels' slot map, R8_UINT 4096 x 516 (emissive.h) */
     vk_image variants; /* materials by object: the variants' records and cells, R8_UINT 4096 x rows (emissive.h; grown on demand; image 0 until a variant exists) */
     int variant_rows; /* its height */
@@ -89,14 +90,9 @@ static inline int vk_linear_pipeline(int mode, float sub_strength)
 int vk_hw_linear_begin(unsigned fbo);
 void vk_hw_linear_cover(const int* rect);
 
-#define VK_TEX_PAGES_Y 512
-#define VK_TEX_LAYERS 144 /* physical page layers (12 rows of 12): the 96 logical pages and the versions kept for a replay */
-#define VK_TEX_PALETTES_Y 3584
-#define VK_TEX_SLOTS 1024
-#define VK_TEX_TABLE_Y 4608
-#define VK_TEX_LAYER_TABLE_X 128 /* in the table's first row: logical layer l at (VK_TEX_LAYER_TABLE_X + l), the value its physical layer + 1 (0 none) */
+#include "../shaders/vulkan/tex_layout.glsl" /* (VK_TEX_*: the resources image's layout, shared with the shaders) */
 #define VK_VRAM_WIDTH 3072
-#define VK_VRAM_HEIGHT 5120
+#define VK_VRAM_HEIGHT 4608
 #define VK_TARGET_FORMAT VK_FORMAT_R8G8B8A8_UNORM
 /* The material target (material_pack.glsl: packed 16-bit words). */
 #define VK_MATERIAL_FORMAT VK_FORMAT_R16G16B16A16_UNORM

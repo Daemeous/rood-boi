@@ -8,6 +8,7 @@ layout(location = 4) in uint a_window;
 layout(location = 5) in vec4 a_normal;
 layout(location = 6) in uvec4 a_bounds;
 layout(location = 7) in ivec2 a_ui;
+layout(location = 8) in uvec2 a_res; // WINDOW_RESOURCE: physical layer, palette slot
 layout(push_constant) uniform Push {
     vec4 occlusion_rect;
     int perspective, filtering, occlusion, pass;
@@ -23,6 +24,7 @@ layout(location = 6) flat out uvec4 v_bounds;
 layout(location = 7) smooth centroid out float v_z_persp;
 layout(location = 8) noperspective centroid out float v_z_affine;
 layout(location = 9) flat out ivec2 v_ui;
+layout(location = 11) flat out uvec2 v_res;
 layout(location = 10) smooth out float v_fade; // FLAG_FADE: the opacity, per vertex (a menu list's end rows fade along their height)
 void main() {
     v_z_persp = v_z_affine = a_pos.z;
@@ -30,6 +32,7 @@ void main() {
     v_fade = a_normal.x;
     v_bounds = a_bounds;
     v_ui = a_ui;
+    v_res = a_res;
     float rgb_fraction = a_pos.z == 0.0 ? a_normal.y : 0.0;
     v_color_affine = v_color_persp = (vec3(a_color.rgb) + rgb_fraction) / 255.0;
     v_uv_affine = v_uv_persp = vec2(a_uv);

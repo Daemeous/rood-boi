@@ -22,6 +22,7 @@
 /* (plain C types: the game's own headers, which do not have stdint.h, include it) */
 
 #include "view.h"
+#include "tex_window.h"
 #include "classic/classic_parity.h" /* the kinds pc_photo_layer_of sorts */
 #ifdef __cplusplus
 extern "C" {
@@ -54,7 +55,7 @@ enum {
     PC_ITEM_BRACKET = 16, /* polygon or line, as the effect plugins drew: with dither off, the draw mode (a line's is
                            * `mode`) set for it alone, and page 0, no blend, dither on left after it */
     PC_ITEM_PLACED = 32,  /* a marker in an ordering table draws it (set by pc_frame_place) */
-    PC_ITEM_WINDOW = 64,  /* `tw` is the texture window it draws with (GP0 E2); without the flag the window is left as it is */
+    PC_ITEM_WINDOW = 64,  /* `tw` is the texture window it draws with (GP0 E2 when lowered); without the flag the window is left as it is */
     PC_ITEM_AFTER = 128,  /* `after` is the draw mode (GP0 E1) left set after it; without the flag the mode it drew with stays */
     PC_ITEM_HW_HIDDEN = 1024, /* drawn into the game's own picture (VRAM) but left out of the hardware one (a rain drop solid room geometry hides) */
     PC_ITEM_OFFSET = 512, /* drawing area: x[1], y[1] is also the draw offset (GP0 E5) it sets */
@@ -124,7 +125,7 @@ typedef struct {
     short w, h;       /* a rectangle's size */
     unsigned char u[4], v[4]; /* textured: texel at each corner (a sprite's top left is u[0], v[0]) */
     unsigned char rgb[4][3];  /* colour per corner; a flat item's is rgb[0] */
-    unsigned tw;              /* PC_ITEM_WINDOW: the window word's 20 bits */
+    pc_tex_window tw;         /* PC_ITEM_WINDOW: the window's box (tex_window.h; none: the whole page) */
     unsigned native_list;     /* PC_ITEM_NATIVE: the list's id */
     int native_first, native_count; /* PC_ITEM_NATIVE, translucent: its entries */
     unsigned short after;     /* PC_ITEM_AFTER: the draw mode word's bits */
@@ -368,7 +369,8 @@ typedef struct {
     pc_item* last;
 } pc_frame_run;
 void pc_frame_run_begin(pc_frame_run* run, int depth);
-void pc_frame_run_state(pc_frame_run* run, int mode, int window); /* -1: left as it is */
+void pc_frame_run_state(pc_frame_run* run, int mode); /* mode: -1 left as it is */
+void pc_frame_run_window(pc_frame_run* run, pc_tex_window window); /* the texture window's box (tex_window.h) */
 pc_item* pc_frame_run_poly(pc_frame_run* run, int verts, int flags, int page, int clut);
 pc_item* pc_frame_run_tile(pc_frame_run* run, int flags);
 pc_item* pc_frame_run_line(pc_frame_run* run, int flags);

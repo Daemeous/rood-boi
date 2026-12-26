@@ -130,7 +130,7 @@ def run(label, card, shots, extra_env, gpu):
         game.wait_title()
         game.run(90)
         stats = game.call("ui_upscale")
-        want = ("vulkan" if os.environ.get("ROOD_RENDERER") == "vulkan" else "gl") if gpu else "cpu"
+        want = "vulkan" if gpu else "cpu"
         check(stats["backend"] == want and stats["factor"] >= 2,
               f"{label}: MMPX {stats['factor']}x on {stats['backend']} (expected {want})")
         changed, outside, new, inside = compare(game, work, "title", shots, label)

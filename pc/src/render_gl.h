@@ -35,6 +35,8 @@ typedef struct {
     int interp_effects; /* evaluate changed model vertices at the image's phase */
     float t; /* palette blend from `previous` (0) to the current palette (1) */
     int count_stats; /* the live frame (not a replay) */
+    const uint32_t* tex_table; /* Vulkan: the list's resolved pages and palettes (gpu_hw.c tex_list_pure; native_frag.glsl tex_table) */
+    int tex_table_words;
 } render_target;
 /* Returns the instances drawn, or -1 when the list is gone or unavailable. */
 int render_draw_list(uint32_t id, const render_target* target);

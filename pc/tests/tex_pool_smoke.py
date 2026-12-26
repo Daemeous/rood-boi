@@ -13,7 +13,7 @@ takes the slot used longest ago. Against a run with every slot, at the same vsyn
 - display pacing (RPC present_stats, a simulated 144 Hz display) keeps every image in order and 144 / 59.94 images a field through the menu;
 - the presented images match: after play, in the menu, and after a mark is restored, at once and after 120 more presents (the restore
   resolves its triangles' resources again as one prepared pass and keeps them as a kept recording's, so the fills that follow while its
-  frames are shown take none of them); rect_reads draws and text are those of the run with every slot (no triangle loses its resources).
+  frames are shown take none of them); tex_unresolved draws and text are those of the run with every slot (no triangle loses its resources).
 Vulkan only (the resources are the Vulkan renderer's)."""
 import argparse
 import pathlib
@@ -100,7 +100,7 @@ def main():
           f"slots taken while a list, held text or the rays were prepared: {taken[-1] if taken else None} (the lists' pairs outnumber the free slots)")
     summary = re.findall(r"\[tex\] check: (\d+) boxes compared \((\d+) texels\), (\d+) texels differ", log)
     check(bool(summary) and int(summary[-1][0]) > 50 and int(summary[-1][2]) == 0, f"the check compared boxes, 0 texels differ ({summary[-1] if summary else None})")
-    unresolved = [{k: s.get("rect_reads", {}).get(k, -1) for k in ("draws", "text")} for s in (full_stats[-1], stats[-1])]
+    unresolved = [{k: s.get("tex_unresolved", {}).get(k, -1) for k in ("draws", "text")} for s in (full_stats[-1], stats[-1])]
     check(unresolved[1] == unresolved[0] and -1 not in unresolved[1].values(),
           f"no restored or presented triangle drew without its resources that drew with them with every slot ({unresolved[1]} vs {unresolved[0]})")
     for name, a, b in zip(("play", "menu", "rewind", "rewind-later"), full_shots, shots):
