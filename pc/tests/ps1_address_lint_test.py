@@ -49,6 +49,21 @@ class Ps1AddressLintTest(unittest.TestCase):
             self.assertFalse(calls.search(text) or words.search(text), text)
         self.assertTrue(window.search("it->flags |= PC_ITEM_WINDOW;"))
 
+    def test_tools_read_by_name(self):
+        rule = lint.PY_RULES["tool_address_read"]
+        for text in ("g.raw_read(base, 4)", "game.raw_write(spot, b'\\0')", 'g.call("raw", address=a, length=4)',
+                     "symbols()['main']", "g.read(0x100140000, 2)", "x = 0x800F45E0"):
+            self.assertTrue(rule.search(text), text)
+        for text in ('g.value("vs_field_gimmickInstances[4]->mode")', 'g.store("randIndex", 7)', "f.read(4)", "flags = 1 << 31 | 1"):
+            self.assertFalse(rule.search(text), text)
+        # a tool counts when it reaches the game through another module, not only by importing the client itself
+        clients = lint.game_clients({"rood_rpc": "", "checkpoints": "from rood_rpc import Game\n",
+                                     "a_smoke": "import os\nfrom checkpoints import launch_at\n",
+                                     "disc_scan": "import struct, pathlib\n"})
+        self.assertEqual(clients, {"rood_rpc", "checkpoints", "a_smoke"})
+        self.assertEqual(set(lint.RAW_API_TESTS), {"pc/tests/layout_smoke.py", "pc/tests/port_arena_smoke.py",
+                                                   "pc/tests/file_flash_smoke.py"})
+
     def test_only_a_rise_fails(self):
         rose, fell = lint.compare({"a": 5, "b": 2, "c": 3}, {"a": 4, "b": 3, "c": 3})
         self.assertEqual(rose, {"a": (4, 5)})

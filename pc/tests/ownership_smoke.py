@@ -6,7 +6,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import Game, OUT, BINARY, RpcError
+from rood_rpc import Game, OUT, RpcError
 from checkpoints import title
 
 
@@ -83,15 +83,20 @@ def main():
             g.replay(rec)
             g.digest("compare")
             g.run(10)
-            # a byte of the port arena (where the game mapped it: its save state range), 0x3F000 into it
-            port = next(r for r in g.call("snapshot", action="ranges")["ranges"] if r["name"] == "port")
-            original = g.read(port["start"] + 0x3F000, 1)
-            g.write(port["start"] + 0x3F000, bytes([original[0] ^ 0x5a]))
+            # a byte of game state the title does not touch, by name: the first differing page is the range that
+            # holds it, at the page of its offset ("<range>+<offset>@<address>", state_diff.c page_name)
+            poke = "vs_state_savedEntryDoor"
+            at = g.field(poke, length=0).address
+            holder = next(r for r in g.call("snapshot", action="ranges")["ranges"]
+                          if r["start"] <= at < r["start"] + r["size"])
+            page = f"{holder['name']}+{(at - holder['start']) // 4096 * 4096:#x}@"
+            original = g.data(poke, 1)
+            g.store_data(poke, bytes([original[0] ^ 0x5a]))
             g.run(590)
             poked = g.digest("result")
             check(poked["error"] == 0 and poked["first_tick"] == 10 and
-                  any(page.startswith("port+0x3f000") for page in poked["first_pages"]),
-                  f"perturbed byte detected with range and offset: {poked}")
+                  any(p.startswith(page) for p in poked["first_pages"]),
+                  f"perturbed byte detected with range and offset ({page}): {poked}")
             g.replay(None)
         finally:
             g.close()

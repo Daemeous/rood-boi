@@ -3890,8 +3890,8 @@ std::string stats_json()
         + ",\"commands\":" + std::to_string(command_used) + ",\"text_bytes\":" + std::to_string(arena_used)
         + ",\"dropped\":" + std::to_string(dropped) + ",\"styles\":" + std::to_string(styles_used)
         + ",\"claim_memory_kb\":" + num(memory / 1024.0) + ",\"classic_override\":" + std::to_string(pc_hud_classic_override)
-        + ",\"panel_packets\":{\"start\":" + std::to_string(panel_first) + ",\"end\":" + std::to_string(panel_last)
-        + "},\"panel_last\":[" + panel_cmds + "],\"last\":[" + cmds + "],\"classic_last\":[" + classic_cmds + "]}";
+        + ",\"panel_packet_bytes\":" + std::to_string(panel_last - panel_first)
+        + ",\"panel_last\":[" + panel_cmds + "],\"last\":[" + cmds + "],\"classic_last\":[" + classic_cmds + "]}";
 }
 } // namespace
 } // namespace rl

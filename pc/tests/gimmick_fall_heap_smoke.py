@@ -15,14 +15,12 @@ From the card's save room, in 9/12 with its scripts:
   - both crates have object id 4 and one model;
   - the second crate, lifted 384 units and set falling (mode 0xFC), lands, bounces and settles (mode 0) with object id 4;
   - leaving for 9/11 releases both: the game runs on with ROOD_HEAP_CHECK=1 (a free of a block that is not handed out
-    stops it), and a walk of the heap's blocks and free list over RPC finds every free block at a block start;
+    stops it), and the game's walk of the heap's blocks and free list (RPC heap) finds both whole;
   - back in 9/12, both crates made kind 1 and the second given one fall left: it breaks on landing (mode 0xF8) and
     releases its slot, the first keeps the model, and leaving removes the broken crate's actor (its slot empty) with
     the heap sound (the kind and the fall count were read from the wrong bytes before the views were fixed)."""
 import argparse
-import os
 import pathlib
-import struct
 import sys
 import tempfile
 
@@ -32,14 +30,8 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at, save_copy  # noqa: E402
 from test_saves import default_save  # noqa: E402
 
-UNIT = 24  # main.c VS_HEAP_UNIT: a block header (prev, next, blockSz, unkC)
 LIFT = 384  # three stack steps above its tile
 FALLING = 0xFC
-# D_800F45E0_t (3A1A0.h; the layout table types vs_field_gimmickInstances' entries as opaque): mode, positionY, the model
-# pointer, then modelData, whose object info (byte 0: the object id in bits 0-2) is 8 records of 32 bytes in.
-PTR = 8 if os.environ.get("ROOD_ARCH", "64") == "64" else 4
-MODE, POSITION_Y, MODEL = 0x1A, 0x1E, 0x68
-INFO = MODEL + PTR + 8 * 32
 
 failures = []
 
@@ -65,17 +57,21 @@ def main():
     def record(slot):
         return g.value(f"vs_field_gimmickInstances[{slot}]")
 
+    def crate(slot, member):
+        """A crate's member by name (3A1A0.h D_800F45E0_t): mode, positionY, model, its object info (modelData's)."""
+        return f"vs_field_gimmickInstances[{slot}]->{member}"
+
     def object_id(slot):
-        return g.read(record(slot) + INFO, 1)[0] & 7
+        return g.value(crate(slot, "modelData.object.info.actorId"))
 
     def model(slot):
-        return struct.unpack("<Q" if PTR == 8 else "<I", g.read(record(slot) + MODEL, PTR))[0]
+        return g.value(crate(slot, "model"))
 
     def mode(slot):
-        return struct.unpack("<h", g.read(record(slot) + MODE, 2))[0]
+        return g.value(crate(slot, "mode"))
 
     def y(slot):
-        return struct.unpack("<h", g.read(record(slot) + POSITION_Y, 2))[0]
+        return g.value(crate(slot, "positionY"))
 
     def goto(zone, room):
         g.call("room_goto", zone=zone, room=room, enemies=False, scripts=True)
@@ -86,24 +82,8 @@ def main():
         g.run(60)
 
     def heap_intact():
-        base = g.value("rood_heap_base")
-        HEAP_SIZE = g.value("vs_main_heapCapacity")  # the heap's current capacity (game state, main.c)
-        mem = b"".join(g.read(base + at, min(0x8000, HEAP_SIZE - at)) for at in range(0, HEAP_SIZE, 0x8000))
-        starts, at = set(), 0
-        while at < HEAP_SIZE - UNIT:
-            size = struct.unpack_from("<I", mem, at + 16)[0]
-            if size == 0 or at + size * UNIT > HEAP_SIZE:
-                break
-            starts.add(base + at)
-            at += size * UNIT
-        head = g.field("heapA").address
-        node, seen = struct.unpack("<Q", g.data("heapA", 16)[8:16])[0], 0
-        while node != head and seen < 1000:
-            if node not in starts:
-                return False, f"a free-list entry {node:#x} is not a block start"
-            node = struct.unpack_from("<Q", mem, node - base + 8)[0]
-            seen += 1
-        return at >= HEAP_SIZE - 2 * UNIT and node == head, f"blocks end at {at:#x} of {HEAP_SIZE:#x}, {seen} free blocks"
+        h = g.call("heap")  # (the game walks its blocks from the heap's base and its free list)
+        return h["whole"], f"{h['blocks']} blocks end at {h['blocks_end']:#x} of {h['capacity']:#x}, {h['free_blocks']} free blocks"
 
     try:
         g.run(300)
@@ -119,8 +99,8 @@ def main():
         def drop(slot):
             """Lifts the crate and lets it fall back onto its place; True once it has settled there (mode 0)."""
             rest = y(slot)
-            g.write(record(slot) + POSITION_Y, struct.pack("<h", rest - LIFT))
-            g.write(record(slot) + MODE, struct.pack("<h", FALLING))
+            g.store(crate(slot, "positionY"), rest - LIFT)
+            g.store(crate(slot, "mode"), FALLING)
             modes = set()
             for _ in range(60):
                 g.run(4)
@@ -155,8 +135,9 @@ def main():
         # and leaves its actor, which leaving the room then removes with no crate in its slot.
         goto(9, 12)
         for s in (4, 5):
-            info = g.read(record(s) + INFO, 2)
-            g.write(record(s) + INFO, bytes([(info[0] & ~7) | 1, 1 if s == 5 else info[1]]))
+            g.store(crate(s, "modelData.object.info.actorId"), 1)
+            if s == 5:
+                g.store(crate(s, "modelData.object.info.subtype"), 1)
         modes = drop(5)
         check(not record(5) and 0xF8 in modes, f"the kind 1 crate broke on landing and left its slot: modes {sorted(map(hex, modes))}")
         check(record(4) and model(4) == models[0], "the other crate keeps the shared model")

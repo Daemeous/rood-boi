@@ -929,7 +929,8 @@ class _Builder:
                         best, score = candidate, k
                 tid = best
             elif tid is not None and name in declared:
-                tid = self.best_type(tid, declared[name], size)
+                # (measured against the definition's type: a native import's symbol may be padded past it)
+                tid = self.best_type(tid, declared[name], t.types[tid]["size"] or size)
             if tid is not None:
                 ty = t.types[tid]
                 if ty["kind"] == "a" and not ty["size"] and size:

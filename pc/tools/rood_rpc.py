@@ -134,8 +134,8 @@ PROFILE = os.environ.get("ROOD_RPC_PROFILE")  # Game.call timing log (profile_re
 
 def symbols():
     """Game symbols -> addresses, from the layout table (the executable's own DWARF and symbol table, so no nm).
-    Raw addresses are what tools move away from (memory lane S2: Game.field names state by path and the game
-    resolves it); this stays for the tests that have not moved yet, and answers a build's decomp or new names alike.
+    Tools name state by path and the game resolves it (Game.field); this answers `rood_rpc.py symbol` and the bridge's
+    `symbol`, and a build's decomp or new names alike.
     A Windows executable (a PE image, read by a MinGW nm under WSL: ROOD_SYMBOLS, ROOD_NM) still goes through nm."""
     global _symbols
     if _symbols is None:
@@ -168,9 +168,9 @@ _table = None
 
 
 def layout():
-    """The layout table of the executable that is running (pc/tools/layout_table.py): the sidecar the build wrote
-    beside it, else generated from its DWARF. Only for builds older than the RPC `field` (Game.field answers
-    them client side); a current game resolves names itself."""
+    """The layout table of the executable (pc/tools/layout_table.py): the sidecar the build wrote beside it, else
+    generated from its DWARF. For the tools that read a build without running it (layout_smoke compares it with
+    the game's answers); a running game resolves names itself (Game.field)."""
     global _table
     if _table is None:
         import layout_table
@@ -940,15 +940,16 @@ class Game:
         subprocess.run(["import", "-display", self.display, "-window", "root", str(path)], check=True)
         return {"path": str(path)}
 
-    def read(self, address, length=4):
-        return bytes.fromhex(self.call("read", address=address, length=length)["hex"])
+    def raw_read(self, address, length=4):
+        """Bytes at an address: debugging only (the game must be launched with ROOD_RPC_RAW=1). Tools name state."""
+        return bytes.fromhex(self.call("raw", address=address, length=length)["hex"])
 
-    def write(self, address, data):
-        return self.call("write", address=address, hex=bytes(data).hex())
+    def raw_write(self, address, data):
+        """Writes bytes at an address: debugging only, as raw_read."""
+        return self.call("raw", address=address, hex=bytes(data).hex())
 
     # ---- state by name: the game resolves the path ("vs_battle_actors[3]->stats.hp", pc/tools/layout_table.py
-    # has the grammar), so a tool never knows an address or an offset; a build older than the RPC answers through
-    # its own layout table. ----
+    # has the grammar), so a tool never knows an address or an offset. ----
     def field(self, path, length=None, offset=0):
         """The Field at `path`. `length`: how many bytes from its address come back as data (default: its size).
         `offset`: bytes past the named place (for a record laid out by a file format, the save card's, that no name
@@ -956,36 +957,13 @@ class Game:
         params = {"path": path} if length is None else {"path": path, "length": length}
         if offset:
             params["offset"] = offset
-        if getattr(self, "_named", True):
-            try:
-                r = self.call("field", **params)
-                self._named = True
-                return Field(path, r["address"], r["size"], r["kind"], r.get("type"), r.get("value"),
-                             bytes.fromhex(r.get("hex", "")), r.get("readable", True))
-            except RpcError as e:
-                if "unknown method" not in str(e):
-                    raise
-                self._named = False
-        table = layout()
-        try:
-            ref = table.resolve(path, read=self.read)
-        except LookupError as e:
-            raise RpcError(str(e))
-        if offset:
-            ref = {**ref, "address": ref["address"] + offset, "size": max(ref["size"] - offset, 0), "type": None,
-                   "bitsize": 0, "bitoffset": 0, "limit": None if ref["limit"] is None else ref["limit"] - offset}
-        size = ref["size"] if not length else length  # (length 0: no bytes back, but the scalar's value is decoded)
-        try:
-            data, readable = (self.read(ref["address"], size) if size else b""), True
-        except RpcError:
-            data, readable = b"", False
-        t = table.types.get(ref["type"])
-        return Field(path, ref["address"], ref["size"], table.kind_word(ref["type"]), t["name"] if t else None,
-                     table.decode(ref, data) if readable else None, b"" if length == 0 else data, readable)
+        r = self.call("field", **params)
+        return Field(path, r["address"], r["size"], r["kind"], r.get("type"), r.get("value"),
+                     bytes.fromhex(r.get("hex", "")), r.get("readable", True))
 
     def value(self, path):
         """A scalar's number at `path` (bit fields extracted, pointers as their address)."""
-        f = self.field(path, length=0 if getattr(self, "_named", True) else None)
+        f = self.field(path, length=0)
         if f.value is None:
             raise RpcError(f"{path} is not readable" if not f.readable else f"{path} is a {f.kind}, not a scalar")
         return f.value
@@ -1002,59 +980,17 @@ class Game:
 
     def store(self, path, value):
         """Sets the scalar at `path` to an integer; bit fields keep their neighbours."""
-        if getattr(self, "_named", True):
-            try:
-                return self.call("field", path=path, value=value)
-            except RpcError as e:
-                if "unknown method" not in str(e):
-                    raise
-                self._named = False
-        table = layout()
-        ref = table.resolve(path, read=self.read)
-        t = table.types[ref["type"]]
-        if ref["bitsize"]:
-            width = (ref["bitoffset"] + ref["bitsize"] + 7) // 8
-            old = int.from_bytes(self.read(ref["address"], width), "little")
-            mask = ((1 << ref["bitsize"]) - 1) << ref["bitoffset"]
-            raw = (old & ~mask) | ((value << ref["bitoffset"]) & mask)
-        else:
-            width = 4 if t["kind"] == "P" else t["size"]
-            raw = value & ((1 << 8 * width) - 1)
-        return self.write(ref["address"], raw.to_bytes(width, "little"))
+        return self.call("field", path=path, value=value)
 
     def store_data(self, path, data, offset=0):
         """Writes `data` from the address of the field at `path` (`offset` bytes past it: see field); it may cover the
         members that follow, up to the end of the symbol the path starts from."""
-        if getattr(self, "_named", True):
-            try:
-                return self.call("field", path=path, hex=bytes(data).hex(), **({"offset": offset} if offset else {}))
-            except RpcError as e:
-                if "unknown method" not in str(e):
-                    raise
-                self._named = False
-        ref = layout().resolve(path, read=self.read)
-        room = (ref["limit"] - offset) if ref["limit"] is not None else 1 << 30  # (behind a pointer: an allocation's extent is not known)
-        if not 0 < len(data) <= room:
-            raise RpcError(f"{path}: {len(data)} bytes go past the end of its object")
-        return self.write(ref["address"] + offset, data)
+        return self.call("field", path=path, hex=bytes(data).hex(), **({"offset": offset} if offset else {}))
 
     def info(self, path):
         """Where `path` is and what it is: address, size, kind, type, count and element for arrays, and the
         fields of its struct (name, offset, size, kind, type, bits)."""
-        if getattr(self, "_named", True):
-            try:
-                r = self.call("symbol_info", name=path)
-                self._named = True
-                return r
-            except RpcError as e:
-                if "unknown method" not in str(e):
-                    raise
-                self._named = False
-        table = layout()
-        try:
-            return table.info(table.resolve(path, read=self.read))
-        except LookupError as e:
-            raise RpcError(str(e))
+        return self.call("symbol_info", name=path)
 
     def table(self, path, count, *names):
         """`count` consecutive records at `path` (an array's or a pointer's first element, "vs_battle_menuItems[0]")
@@ -1085,16 +1021,7 @@ class Game:
 
     def symbols_like(self, prefix):
         """{name: address} of the symbols that start with `prefix`."""
-        if getattr(self, "_named", True):
-            try:
-                r = self.call("symbols", prefix=prefix)
-                self._named = True
-                return {s["name"]: s["address"] for s in r["symbols"]}
-            except RpcError as e:
-                if "unknown method" not in str(e):
-                    raise
-                self._named = False
-        return {n: s["address"] for n, s in layout().syms.items() if n.startswith(prefix)}
+        return {s["name"]: s["address"] for s in self.call("symbols", prefix=prefix)["symbols"]}
 
     def heap_free(self):
         """The game heap's free total in heap units: heapA's circular free list of vs_main_HeapHeader (prev, next,

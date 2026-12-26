@@ -509,8 +509,8 @@
  *                                reallocations and frees since start; recording_overflows: frames
  *                                closed that lost draws (only when memory ran out); derived_openings:
  *                                frames drawn again from the opening of the frame before (theirs lost)
- *   read {address, length}       hex bytes from guest RAM, scratchpad or host data
- *   write {address, hex}         patch guest RAM or scratchpad
+ *   raw {address, length}        debugging only (ROOD_RPC_RAW=1 at launch): hex bytes at an address of the arenas or
+ *   raw {address, hex}           host data; with hex, writes them. Tools name state instead (field, symbol_info)
  *   state                        Vagrant Story snapshot (zone, room, player, music)
  *   state_flag {id, value}       read (and with value, set) a story/state flag,
  *                                e.g. to get past the prologue in tests
@@ -1621,7 +1621,7 @@ static const struct rpc_method {
     CUT("material_instance"), CUT("material_preview"), CUT("material_review"), CUT("menuf"), HOST("methods", methods_method),
     CUT("occlusion"), CUT("options"), CUT("packets"), CUT("particles"), CUT("pause"), CUT("perf"), CUT("photo"), CUT("post"),
     CUT("prefabs"), CUT("present_dump"), CUT("present_dump_scene"), CUT("present_stats"), CUT("prims"), CUT("probe_gi"),
-    CUT("quit"), CUT("read"), CUT("record"), CUT("redraw"), CUT("release"), CUT("reload"), CUT("render_stats"),
+    CUT("quit"), CUT("raw"), CUT("record"), CUT("redraw"), CUT("release"), CUT("reload"), CUT("render_stats"),
     CUT("render_thread"), CUT("replay"), CUT("resident"), CUT("restart"), CUT("room_goto"), CUT("room_groups"), CUT("rooms"),
     CUT("room_settings"), CUT("rumble"), CUT("save_picture_view"), CUT("scene"), CUT("scene_dump"), CUT("screenshot"),
     CUT("see_player"), CUT("settings"), CUT("sfx"), CUT("shaders"), CUT("skip_charging"), CUT("sky"), CUT("snapshot"),
@@ -1629,7 +1629,7 @@ static const struct rpc_method {
     CUT("step"), CUT("stream"), CUT("studio"), CUT("symbol_info"), HOST("symbols", symbols_method), CUT("system"),
     CUT("texmem"), CUT("text_glyphs"), CUT("ui_bubbles"), CUT("ui_menu"), CUT("ui_text"), CUT("ui_upscale"),
     CUT("uv_effects"), CUT("vertex_trace"), CUT("vram_census"), CUT("vram_stream"), CUT("wait"), CUT("weapon_slots"),
-    CUT("weather"), CUT("weather_native"), CUT("write"),
+    CUT("weather"), CUT("weather_native"),
 };
 #undef CUT
 #undef HOST
@@ -4801,36 +4801,35 @@ static void handle_method(int peer, const char* request)
         }
         reply(peer, id, result);
     } else if (!strcmp(method, "packets")) {
-        /* The classic layer's packet captures (pc/src/classic/classic_parity.h), normalised:
-         * {kind} a site's last (status, chain, buff, damage, gauges, status_panel; sites capture from the
-         * first call on, so the first may find none), with the Lua draw's in the parity mode;
-         * {start, end} the packets of a guest range (main RAM, at most 64 KB) in allocation order. */
+        /* The classic layer's packet captures (pc/src/classic/classic_parity.h), normalised, by {kind}: a site's last
+         * (status, chain, buff, damage, gauges, status_panel; sites capture from the first call on, so the first may find
+         * none), with the Lua draw's in the parity mode; panels: the classic panels' packets of the last game frame
+         * (hud_bridge.c pc_hud_panels_classic, rood.draw.panel with {classic = true}) in allocation order. */
         static char out[LINE_MAX_BYTES / 2];
         char kind[32];
-        long long lo, hi;
-        if (params && number_value(member(params, "start"), &lo) && number_value(member(params, "end"), &hi)) {
+        if (!params || !string_value(member(params, "kind"), kind, sizeof kind)) {
+            fail(peer, id, -32602, "packets: {kind} (status, chain, buff, damage, gauges, status_panel, panels)");
+            return;
+        }
+        if (!strcmp(kind, "panels")) {
+            extern void pc_hud_panel_range(unsigned long long*, unsigned long long*) __attribute__((weak)); /* hud.h */
             static pc_classic_packet packets[1024];
-            if (lo < 0 || hi <= lo || hi - lo > 65536 || (lo & 3) || !rood_guest_memory((unsigned long long)lo, (unsigned long long)(hi - lo))) {
-                fail(peer, id, -32602, "start, end: a word-aligned range of the game's memory (the PS1's 2 MB or the arenas), "
-                                     "at most 64 KB");
-                return;
+            unsigned long long first = 0, last = 0;
+            if (pc_hud_panel_range)
+                pc_hud_panel_range(&first, &last);
+            int n = 0;
+            if (last > first) {
+                pc_classic_walker guest = pc_classic_guest();
+                /* (the panels' packets are the last frame's; its items were set aside when this frame's began) */
+                pc_frame_view_last(1);
+                n = pc_classic_scan(&guest, (const void*)(uintptr_t)first, (const void*)(uintptr_t)last, packets, 1024);
+                pc_frame_view_last(0);
             }
-            pc_classic_walker guest = pc_classic_guest();
-            /* (the guest's packets are the last frame's; its items were set aside when this frame's began) */
-            pc_frame_view_last(1);
-            int n = pc_classic_scan(&guest, (const void*)(uintptr_t)lo, (const void*)(uintptr_t)hi,
-                packets, 1024);
-            pc_frame_view_last(0);
             int used = snprintf(out, sizeof out, "{\"count\":%d,\"packets\":", n);
             used += pc_classic_packets_json(packets, n, out + used, (int)sizeof out - used - 2);
             snprintf(out + used, sizeof out - (size_t)used, "}");
-        } else if (params && string_value(member(params, "kind"), kind, sizeof kind)) {
-            if (pc_classic_packets_rpc(kind, out, sizeof out) < 0) {
-                fail(peer, id, -32602, out);
-                return;
-            }
-        } else {
-            fail(peer, id, -32602, "packets: {kind} (status, chain, buff, damage, gauges, status_panel) or {start, end}");
+        } else if (pc_classic_packets_rpc(kind, out, sizeof out) < 0) {
+            fail(peer, id, -32602, out);
             return;
         }
         reply(peer, id, out);
@@ -5927,10 +5926,41 @@ static void handle_method(int peer, const char* request)
         snprintf(result, sizeof result, "{\"id\":%lld,\"value\":%d}", flag,
             (unsigned char)vs_battle_getStateFlag((short)flag));
         reply(peer, id, result);
-    } else if (!strcmp(method, "read")) {
+    } else if (!strcmp(method, "raw")) {
+        /* The one method that takes an address: for debugging by hand, off unless the game was launched with
+         * ROOD_RPC_RAW=1. Tools and tests name what they read (field, symbol_info); the arenas' own tests
+         * (port_arena_smoke) and the layout table's are the exceptions (ps1_address_lint tool_address_read). */
         long long address, length = 4;
+        static char hex[2 * 65536 + 2];
+        const char* on = getenv("ROOD_RPC_RAW");
+        if (!on || strcmp(on, "1")) {
+            fail(peer, id, -32000, "raw: off (launch with ROOD_RPC_RAW=1); name the state with field instead");
+            return;
+        }
         if (!params || !number_value(member(params, "address"), &address)) {
-            fail(peer, id, -32602, "read needs address");
+            fail(peer, id, -32602, "raw needs address, and length (a read) or hex (a write)");
+            return;
+        }
+        if (string_value(member(params, "hex"), hex, sizeof hex)) {
+            size_t bytes = strlen(hex) / 2;
+            if (strlen(hex) % 2 || !bytes) {
+                fail(peer, id, -32602, "raw: hex is an even-length string of 1 or more bytes");
+                return;
+            }
+            if (!writable((uintptr_t)address, bytes)) {
+                fail(peer, id, -32000, "range not writable");
+                return;
+            }
+            for (size_t i = 0; i < bytes; i++) {
+                unsigned byte;
+                if (sscanf(hex + 2 * i, "%2x", &byte) != 1) {
+                    fail(peer, id, -32602, "bad hex");
+                    return;
+                }
+                ((unsigned char*)(uintptr_t)address)[i] = (unsigned char)byte;
+            }
+            snprintf(result, sizeof result, "{\"written\":%zu}", bytes);
+            reply(peer, id, result);
             return;
         }
         number_value(member(params, "length"), &length);
@@ -5943,29 +5973,6 @@ static void handle_method(int peer, const char* request)
             used += (size_t)snprintf(result + used, sizeof result - used, "%02x",
                 ((unsigned char*)(uintptr_t)address)[i]);
         snprintf(result + used, sizeof result - used, "\"}");
-        reply(peer, id, result);
-    } else if (!strcmp(method, "write")) {
-        long long address;
-        static char hex[2 * 65536 + 2];
-        if (!params || !number_value(member(params, "address"), &address)
-            || !string_value(member(params, "hex"), hex, sizeof hex) || strlen(hex) % 2) {
-            fail(peer, id, -32602, "write needs address and an even-length hex string");
-            return;
-        }
-        size_t length = strlen(hex) / 2;
-        if (!length || !writable((uintptr_t)address, length)) {
-            fail(peer, id, -32000, "range not writable");
-            return;
-        }
-        for (size_t i = 0; i < length; i++) {
-            unsigned byte;
-            if (sscanf(hex + 2 * i, "%2x", &byte) != 1) {
-                fail(peer, id, -32602, "bad hex");
-                return;
-            }
-            ((unsigned char*)(uintptr_t)address)[i] = (unsigned char)byte;
-        }
-        snprintf(result, sizeof result, "{\"written\":%zu}", length);
         reply(peer, id, result);
     } else if (!strcmp(method, "field")) {
         field_method(peer, id, params, result, sizeof result);

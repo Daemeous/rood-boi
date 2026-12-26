@@ -11,7 +11,9 @@ was pink after one load and yellow after another). The original draws the same b
 (qol_file_flash_fix, default 1) ends the fade at colour 0 where the table's pattern goes (8 down to 0).
 
 What that byte holds depends on the build's layout (here it is padding, 0, and the game's own read draws nothing), so the test
-puts one there (through RPC): a bright colour, as a build that keeps data after the table would show. With it in place the fix is
+puts one there: a bright colour, as a build that keeps data after the table would show. No name reaches a byte past an object,
+so this is the one game test that writes by address (RPC raw, ROOD_RPC_RAW=1; ps1_address_lint lists it while qol_file_flash_fix 0
+keeps the out-of-range read). With it in place the fix is
 proved both ways: off, the band stands in the gap; on, it does not.
 
 Data > LOAD > card 1 > the first file, Circle (the load runs), the presents after it (RPC present_screenshot), from two places (the save
@@ -66,7 +68,8 @@ def run(out, name, wide, fix, room):
                                     f"ui_menus 0\ninterpolate 0\nqol_file_flash_fix {fix}\n")
     card = d / "card1.mcd"
     save_copy(default_save(), card)
-    env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1280x720" if wide else "960x720", "ROOD_AUDIO": "none", "ROOD_GI": "0"}
+    env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1280x720" if wide else "960x720", "ROOD_AUDIO": "none", "ROOD_GI": "0",
+           "ROOD_RPC_RAW": "1"}
     if wide:
         env["ROOD_WIDESCREEN"] = "1"
     g = launch_at("save_room", card=card, fast=True, log=d / "game.log", extra_env=env)
@@ -86,7 +89,7 @@ def run(out, name, wide, fix, room):
         cp.data_file_to(g, 0)
         # the byte past the table is the gap between two overlays' data, no symbol names it and the named writes stop at the
         # object: the one raw write here (the control below fails if it did not land, the fixed run's flat gap needs it)
-        g.write(g.field(TABLE).address + AFTER[0], AFTER[1])
+        g.raw_write(g.field(TABLE, length=0).address + AFTER[0], AFTER[1])
         g.press("circle", vsyncs=2, settle=0)
         series = []
         for k in range(FRAMES):

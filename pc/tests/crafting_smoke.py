@@ -1478,10 +1478,10 @@ def craft_draw(look, size, s, check, names):
     missing = [n for n in names.split("|") if n not in text]
     check(not missing, f"make_lists_rows ({look}, {size}): the first rows' names are drawn ({names}; missing {missing})")
     stats = g.call("hud", action="stats")
-    packets = stats["panel_packets"]
+    packet_bytes = stats["panel_packet_bytes"]
     if look == "modern":
-        check(packets["end"] == packets["start"], f"classic_is_game_draw ({look}, {size}): the modern look draws no classic "
-              f"packets ({packets})")
+        check(packet_bytes == 0, f"classic_is_game_draw ({look}, {size}): the modern look draws no classic "
+              f"packets ({packet_bytes} bytes)")
         return
     cmds = stats["panel_last"]
     types = [c["type"] for c in cmds]
@@ -1497,8 +1497,7 @@ def craft_draw(look, size, s, check, names):
     check(len(hand) == 1 and len(row) >= 1 and abs(row[0]["y"] - hand[0]["y"] - 8) <= 1,
           f"cursor_on_row ({look}, {size}): the hand is 8 game pixels above the focused row, as the game's lists place it "
           f"(hand {[(c['x'], c['y']) for c in hand]}, row {[(c['x'], c['y']) for c in row[:1]]})")
-    n = packets["end"] - packets["start"]
-    walk = g.call("packets", start=packets["start"], end=packets["end"]) if n > 0 else {"packets": []}
+    walk = g.call("packets", kind="panels")
     words = [int(w, 16) for p in walk["packets"] for w in p["words"]]
     check(not any(w >> 16 == 0x373E for w in words), f"classic_is_menu_pieces ({look}, {size}): no packet with the text boxes' "
           "window CLUT (0x373e)")

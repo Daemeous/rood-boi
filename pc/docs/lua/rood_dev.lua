@@ -79,7 +79,7 @@ function rood.dev.command(spec) end
 function rood.dev.remove_command(id) end
 
 ---One developer RPC method (`pc/tools/rood_rpc.py`'s) in-process. Refused: `lua`, `quit`, `restart`,
----`reload`, `auth`, memory `read` / `write`, `state_flag`, `record`, `replay`, `input_record`.
+---`reload`, `auth`, `raw` (memory by address), `state_flag`, `record`, `replay`, `input_record`.
 ---@param method string
 ---@param params? table
 ---@return any result

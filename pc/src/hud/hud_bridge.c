@@ -3899,7 +3899,7 @@ void pc_classic_immediate_site(int kind, void* record)
  * nothing of the game's is suppressed. Only where the table is the scene's (vs_scratch.depthOt below its top),
  * and not in a photo's render. */
 extern int pc_photo_rendering __attribute__((weak));
-static unsigned long long panel_first HUD_HOST, panel_last HUD_HOST; /* the last frame's panel packets (addresses), RPC hud stats */
+static unsigned long long panel_first HUD_HOST, panel_last HUD_HOST; /* the last frame's panel packets, RPC packets {kind panels} */
 void pc_hud_panel_range(unsigned long long* first, unsigned long long* last)
 {
     *first = panel_first, *last = panel_last;

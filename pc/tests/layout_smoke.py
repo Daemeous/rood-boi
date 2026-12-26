@@ -109,30 +109,7 @@ try:
     except RpcError:
         pass
 
-    # the older-build path: the same questions answered client side from the table
-    game._named = False
-    try:
-        assert game.value("heapA.next->blockSz") == game.value("heapA.next.blockSz")
-        assert game.field("heapA").address == head.address and game.info("heapA")["fields"][1]["offset"] == 8
-        game.store("randIndex", 7)
-        assert game.value("randIndex") == 7
-        game.store("randIndex", before)
-    finally:
-        game._named = True
-    # a game without the RPC (a baseline): the first call finds it out and answers from the table, values included
-    older = Game(game.path)
-    older.call = lambda method, **params: (_ for _ in ()).throw(RpcError(f"unknown method {method}")) \
-        if method in ("field", "symbol_info", "symbols") else game.call(method, **params)
-    older.read = game.read
-    older.write = game.write
-    assert older.value("heapA.next->blockSz") == game.value("heapA.next->blockSz") and older._named is False
-    older.store_data("heapA.next->blockSz", game.data("heapA.next->blockSz") + b"")  # (behind a pointer: no object limit)
-    try:
-        older.store_data("randIndex", bytes(5))
-        raise AssertionError("a write past a symbol's end should fail on a baseline too")
-    except RpcError:
-        pass
     print(f"PASS: the layout table: {checked} paths agree between the game and the generator, scalars, bit fields, "
-          f"pointers, aliases, symbol_info, refusals and the client-side fallback")
+          f"pointers, aliases, symbol_info and refusals")
 finally:
     game.close()

@@ -2632,7 +2632,7 @@ redraws at about 60 Hz, and after each request):
 | `card` | `fail_writes`, `unformatted`, `slot` with `export` or `import` (a card image path) | tests that save (battle builds): `fail_writes` refuses the game's saves, `unformatted` makes the cards read as unformatted until one is formatted; `export` writes the slot's saves as a card image, `import` adds a card image's saves; answers `writes` (data writes so far), `fail_writes`, `unformatted`, `done`, `message` |
 | `release` | | drop injected buttons |
 | `state` | | zone, room, start state, music, HP/MP, risk, Ashley's position |
-| `read` / `write` | `address`, `length` / `hex` | bytes at a host address of the game process (ranges are checked; resolve a name with `symbol`) |
+| `raw` | `address`, `length` or `hex` | debugging by hand only, off unless the game was launched with `ROOD_RPC_RAW=1`: the bytes at an address of the arenas or host data (ranges are checked), or with `hex` writes them. Tools and tests name state instead (`field`, `symbol_info`); ps1_address_lint `tool_address_read` counts address reads outside its short list |
 | `game_state` | `parts` (a list of `inventory`, `weapons`, `shields`, `armour`, `accessories`, `equipment`, `workshop`, `labels`, `craftable`; default all but `craftable`) | the player state as Lua's `rood.game` queries give it, one member per part (null: no player, no workshop), field by field in [docs/Extensions.md](docs/Extensions.md) "Player state": the bag (counts, items, keys, sigils, blades, grips, gems), each weapon with its blade, grip and gems, shields, armour, accessories, the equipment slots, the workshop and its materials, every combination it allows with results; read only (the state hash is unchanged); computed fresh for each request, also while paused |
 | `combine_preview` | `kind` (`blade`, `shield`, `armor`), `a`, `b` (records, from 1), or `a`, `b` as `{kind, record}` | the game's own combine (MENUC's) of the two on copies: `kind`, `first`, `second` (`record`, `name`), `allowed` and `why` (the current workshop), `result` (a part), `raw` (hex: the record the Combine screen would store in the first's place); changes nothing; an error when the game would not combine them |
 | `screenshot` | `path` | displayed frame (native resolution) as a PPM |
@@ -2682,7 +2682,7 @@ Button names: `up down left right cross circle square triangle l1 r1 l2 r2 l3 r3
 start select`.
 
 `pc/tools/rood_rpc.py` is the client: a Python API (`Game.launch()`, `run`,
-`press`, `state`, `screenshot`, `read_symbol`), a CLI (`launch`, `call`,
+`press`, `state`, `screenshot`, state by name: `field`, `value`, `data`, `store`), a CLI (`launch`, `call`,
 `symbol`) and `--rpc`, a stdin/stdout JSON-RPC bridge that adds `symbol` and
 `read_symbol` (resolved from the build's layout table).
 `Game.launch()` runs headless unless `window=True` (see "Running the tests"

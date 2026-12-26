@@ -81,8 +81,8 @@ def main():
         reply = game.repl(op="eval", plugin="rood.classic", code=ROWS)
         check(reply.get("ok", True), f"field menu: the rows' panel is set ({str(reply)[:80]})")
         game.run(20)
-        packets = game.call("hud", action="stats").get("panel_packets", {})
-        check(packets.get("end", 0) > packets.get("start", 0), f"field menu: the panel drew its rows in the game's frame ({packets})")
+        packets = game.call("hud", action="stats").get("panel_packet_bytes", 0)
+        check(packets > 0, f"field menu: the panel drew its rows in the game's frame ({packets} bytes of packets)")
         check(game.status().get("vsync", 0) > 0, "field menu: the game draws the rows in every colour and goes on")
         faults = [line for line in (out / "game.log").read_text(errors="replace").splitlines() if line.startswith("image:")]
         check(not faults, f"field menu: no image fault in the log ({faults[:3]})")

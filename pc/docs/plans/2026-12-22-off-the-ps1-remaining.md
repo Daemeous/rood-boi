@@ -265,6 +265,23 @@ already claimed), the title's fades and logos, the reset fade, and last the sink
 - The main menu background over the save room matches the parent's capture (183 pixels differ, all in the save point's animated light, which the two builds reach at a different frame).
 - Gates: both builds with 0 warnings; ps1_address_lint and its test; asset_catalog, room_browser_smoke, sound_bank, heal_audio, sound_stream, room_entry_sound, movie, skip_intro, rpc smokes pass. audio_golden_smoke (4 md5s) and sample_replace_smoke (the battle did not key on the expected instrument) fail with the same results on main; left open.
 
+**C7 (T17-S6 tools by name, with T12-S6).** **Done 2026-12-26.**
+- The tools and tests that read or wrote game memory at an address now name it (RPC `field`):
+  - rpc_smoke: the saved entry door and a write read back, by name.
+  - ownership_smoke: pokes `vs_state_savedEntryDoor`, not a port arena byte. The page the digest finds is the range and offset that hold that name.
+  - gimmick_fall_heap_smoke: a crate's mode, height, model and object info by member (`vs_field_gimmickInstances[n]->modelData.object.info.actorId`). The heap is walked by the game (RPC `heap`), not read raw from its base to its capacity (T12-S6: no tool assumes where the heap is or how big).
+  - zig_hotswap_smoke: no longer writes 0x100140000, then the port arena's top. The edited Zig writes the host's witness bytes `pc_zig_probe` (ownership.c, host memory, exported to the game library), and the test reads them by name.
+  - analog_interact_smoke and paired_frames.py store by name.
+  - crafting_smoke: the classic panels' packets come from `packets {kind = "panels"}`. The `{start, end}` form (a raw range) is gone, and `hud {stats}` gives `panel_packet_bytes` in place of the range.
+- snapshot_diff reads regions by name only. The fixed 4..8 GB window that found the stack in a format-3 state is gone, and states older than format 4 are refused.
+- The layout table types a native import by the header's declaration when the definition is generic (anyopaque) and its symbol is padded past it. `vs_field_gimmickInstances` was untyped before this.
+- The only RPC that takes an address is `raw` (it replaces `read` and `write`). It is for debugging by hand and answers only when the game was launched with `ROOD_RPC_RAW=1`. In the client these are `Game.raw_read` and `Game.raw_write`. The client's layout fallback for builds older than `field` is deleted: such a build has no `raw` either.
+- Lint `tool_address_read` is 1 -> 0. It now counts every tool that reaches a running game through another module (checkpoints, classic_parity, ...), not only those that import the client, and it counts `raw_read`, `raw_write` and `call("raw"`. The allowlist has three entries:
+  - layout_smoke: the table against the linker's symbols.
+  - port_arena_smoke: the arena has no symbol. This test also covers `raw` and its refusals.
+  - file_flash_smoke: its one write to the byte past `_cursorFileOpSaturation` that the game's out-of-range read reaches. No name reaches past an object. C11's N6 left this read alone: `qol_file_flash_fix 0` keeps it on purpose, so the test plants a byte to show it. It goes with that setting (a correct fade behind a toggle).
+- Gates: both builds with 0 warnings; ps1_address_lint and its test; rpc, layout, port_arena, ownership, gimmick_fall_heap, analog_interact, crafting_screens, heap_growth, snapshot_resume, zig_hotswap, classic_panels and image_table smokes pass (the last two read `panel_packet_bytes` now). file_flash_smoke fails the same way on main (a jump of 14.2 at frame 51 and the fade ending 32 -> 44, with and without the planted byte): #151, the test's window, not this change.
+
 ## 5. Decisions only the owner can make
 
 **Answered 2026-12-22:** the owner approved every recommendation below as written. D9: the classic-menu Ashley model does not look stepped, so the limb leaders follow the model as drawn now. D24's reverb reference is still to come, when audio starts.

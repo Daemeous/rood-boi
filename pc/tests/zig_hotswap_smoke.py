@@ -3,7 +3,7 @@
 
 64-bit Linux; ROOD_BUILD_LOCK serialises builds. ROOD_ZIG_SMOKE_NO_BUILD=1
 uses an already built dev64 host. Only the private game copy is ever edited.
-The edited function writes a byte of spare guest RAM, which the test reads back.
+The edited function writes a byte of the host's witness (ownership.c pc_zig_probe), which the test reads back by name.
 """
 import argparse
 import json
@@ -30,10 +30,10 @@ DEV = ROOT / "pc/build/dev64"
 # (vs_actors_transformRootOffset, game/battle/actor_transform.zig offsetToWorld).
 FIXTURE = "battle_44F14"
 FUNCTION = "vs_actors_transformRootOffset"
-# Two bytes at the top of the port arena (its save state range's end - 0x10, read from the game), which nothing uses (the
-# allocator bumps from the bottom) and which a snapshot saves: the edited function writes the first; the live-frame probe uses the
-# second to wait for one frame.
-MARK = ONCE = None
+# The host's two witness bytes (ownership.c pc_zig_probe; host memory, so neither a snapshot nor a rewind carries them: the test
+# clears them itself): the edited function writes the first; the live-frame probe uses the second to wait for one frame.
+MARK, ONCE = "pc_zig_probe[0]", "pc_zig_probe[1]"
+PROBE = "pc_zig_probe"
 STATE_KEYS = ("heap", "state", "overlays", "images", "vsync")
 FRAMES = 600
 
@@ -110,10 +110,6 @@ def main():
                          log=work / "game.log", extra_env=env)
         process = game.processes[0]
         pid = process.pid
-        global MARK, ONCE
-        port = next(r for r in game.call("snapshot", action="ranges")["ranges"] if r["name"] == "port")
-        top = port["start"] + port["size"]
-        MARK, ONCE = top - 0x10, top - 0x0F
         timings = []
         try:
             game.call("room_goto", zone=48, room=10, enemies=True, scripts=False)
@@ -139,7 +135,7 @@ def main():
             # vsync via pc_tick_resumed, not midway through the original poll.
             game.rewind()
             game.run(FRAMES)
-            check(game.read(MARK, 2) == bytes(2), "the spare arena bytes are untouched by the unmodified game")
+            check(game.data(PROBE) == bytes(2), "the witness bytes are untouched by the unmodified game")
             baseline_path = work / "baseline.snap"
             game.call("snapshot", action="save", path=str(baseline_path))
             baseline_end = snapshot_diff.read(baseline_path)
@@ -154,11 +150,12 @@ def main():
             path = source / "battle" / f"{module}.zig"
             clean = path.read_text()
             pattern = rf'(pub fn {re.escape(name)}\(.*\) callconv\(\.c\) .+ \{{\n)'
-            edited, count = re.subn(pattern, rf'\1    @as(*volatile u8, @ptrFromInt({MARK:#x})).* = 0xA5;\n', clean)
+            edited, count = re.subn(pattern, r'\1    @extern(*volatile [2]u8, .{ .name = "pc_zig_probe" })[0] = 0xA5;\n', clean)
             check(count == 1, f"located owned implementation of {function} ({zig}) in private source")
             # Twice proves restoration and subsequent reloads are not a one-shot path.
             for cycle in range(2):
                 game.rewind()
+                game.store(MARK, 0)
                 start = time.monotonic()
                 path.write_text(edited)
                 edit_seconds = time.monotonic() - start
@@ -169,13 +166,13 @@ def main():
                 before_frame = game.status()["vsync"]
                 for frames in range(1, FRAMES + 1):
                     game.run(1)
-                    if game.read(MARK, 1) == b"\xa5":
+                    if game.value(MARK) == 0xA5:
                         first = game.status()["vsync"]
                         break
                 check(first is not None, "edited Zig implementation executed within the witnessed recipe")
                 check(before_frame <= first <= game.status()["vsync"],
-                      f"edited write seen: {function} wrote arena byte {MARK:#x} at frame {first}")
-                timings.append(dict(cycle=cycle + 1, pid=pid, function=function, field=f"port {MARK:#x}",
+                      f"edited write seen: {function} wrote {MARK} at frame {first}")
+                timings.append(dict(cycle=cycle + 1, pid=pid, function=function, field=MARK,
                                     frame=first, frames_until_execution=frames,
                                     edit_s=edit_seconds, build_s=build_seconds, reload_s=reload_seconds,
                                     first_execution_s=time.monotonic() - execution_start,
@@ -184,6 +181,7 @@ def main():
                 build(command)
                 reload_paused(game, process, pid)
                 game.rewind()
+                game.store(MARK, 0)
                 before = game.status()
                 game.run(FRAMES)
                 after = game.status()
@@ -195,7 +193,7 @@ def main():
                 differences = snapshot_diff.diff(baseline_end, restored_state, state_symbols)
                 check(not differences and restored_state["vsync"] == baseline_end["vsync"],
                       f"restored deterministic frames equal the unmodified run: {differences}")
-                check(game.read(MARK, 1) == b"\x00", "the restored clean library does not write the byte")
+                check(game.value(MARK) == 0, "the restored clean library does not write the byte")
                 check(after["vsync"] == before["vsync"] + FRAMES
                       and (os.environ.get("ROOD_RENDERER") == "null" or
                            after["presents"] >= before["presents"] + FRAMES),
@@ -260,7 +258,7 @@ def main():
 
             # Put an owned frame on the real game stack across a nested vsync (once, on the first call after
             # the mark). The reload must refuse without stepping the paused game.
-            live, count = re.subn(pattern, rf'\1    const once: *volatile u8 = @ptrFromInt({ONCE:#x});\n'
+            live, count = re.subn(pattern, r'\1    const once: *volatile u8 = &@extern(*volatile [2]u8, .{ .name = "pc_zig_probe" })[1];\n'
                                   r'    if (once.* == 0) {\n        once.* = 1;\n        _ = vs_main_waitFrames(0);\n    }\n', clean)
             check(count == 1, "live-frame probe inserted in private owned implementation")
             live = live.replace('const common = @import("common");',
@@ -269,6 +267,7 @@ def main():
             build(command)
             reload_paused(game, process, pid)
             game.rewind()
+            game.store(ONCE, 0)
             refused = False
             for _ in range(FRAMES):
                 game.run(1)

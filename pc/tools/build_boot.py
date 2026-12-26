@@ -2880,7 +2880,7 @@ if engine_library:
             imports |= {parts[-1] for parts in map(str.split, query(["nm", "-g", "--defined-only", str(obj)]).splitlines())
                         if len(parts) == 3 and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", parts[-1])}
         imports |= {line.split(" = ")[0] for line in assign}
-        imports |= {"pc_zig_panic", "pc_psx_bad_pointer"}
+        imports |= {"pc_zig_panic", "pc_psx_bad_pointer", "pc_zig_probe"}  # (pc_zig_probe: zig_hotswap_smoke's witness)
         exports = out / "host_exports.list"
         exports.write_text(exports.read_text().replace("};", "".join(f"  {n};\n" for n in sorted(imports)) + "};"))
     run(["gcc", "-m64", "-c", str(out / "engine_boundary.S"), "-o", str(out / "engine_boundary.o")])

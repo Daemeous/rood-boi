@@ -1,5 +1,5 @@
 """Developer RPC: launch headless, reach the title, start New Game with injected
-input and check status, stepping, state, memory read/write, image digests by name, screenshot, errors."""
+input and check status, stepping, state, state by name, image digests by name, screenshot, errors."""
 import json
 import os
 import pathlib
@@ -11,7 +11,7 @@ import tempfile
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
-from rood_rpc import OUT, Game, RpcError, symbols  # noqa: E402
+from rood_rpc import OUT, Game, RpcError  # noqa: E402
 
 game = Game.launch(fast=True)
 try:
@@ -26,15 +26,12 @@ try:
     assert status["battle_frame"] > 0, status
     state = game.state()
     assert state["zone"] == 1 and state["start_state"] == 0, state
-    address = symbols()["vs_state_savedEntryDoor"]
-    assert game.read(address, 1)[0] == state["zone"]
-    # spare bytes at the top of the port arena, where the game mapped it (its save state range)
-    port = next(r for r in game.call("snapshot", action="ranges")["ranges"] if r["name"] == "port")
-    scratch = port["start"] + port["size"] - 0x100
-    original = game.read(scratch, 4)
-    game.write(scratch, b"\x12\x34\x56\x78")
-    assert game.read(scratch, 4) == b"\x12\x34\x56\x78"
-    game.write(scratch, original)
+    assert game.data("vs_state_savedEntryDoor", 1)[0] == state["zone"]
+    # a write by name, read back, then restored
+    original = game.data("randIndex")
+    game.store_data("randIndex", b"\x12\x34\x56\x78")
+    assert game.data("randIndex") == b"\x12\x34\x56\x78" and game.value("randIndex") == 0x78563412
+    game.store_data("randIndex", original)
     # the texture memory's digest by image name, with the words no image's place holds as "unnamed" (paused: one state)
     digests = game.call("snapshot", action="hash", images=True)
     by_name = digests["images_by_name"]
@@ -52,15 +49,15 @@ try:
         game.call("gpu_dump", path=str(dump))
         assert dump.read_bytes().startswith(b"P6\n2048 1024\n"), dump
         game.call("graphics", scale=4, filter=0, aspect=0)
-    for method, params in [("nope", {}), ("read", {"address": 0x1000, "length": 4}),
-                           ("write", {"address": symbols()["main"], "hex": "00"}),
-                           ("input", {"buttons": ["turbo"]})]:
+    # (raw, the one method that takes an address, is port_arena_smoke's: on, its refusals, and off without ROOD_RPC_RAW=1)
+    for method, params in [("nope", {}), ("read", {"address": 0x1000}),
+                           ("field", {"path": "main", "hex": "00"}), ("input", {"buttons": ["turbo"]})]:
         try:
             game.call(method, **params)
             raise AssertionError(f"{method} should fail")
         except RpcError:
             pass
-    print("PASS: RPC title, exact stepping, input, state, read/write, image digests by name, screenshot, graphics/GPU dump and error handling")
+    print("PASS: RPC title, exact stepping, input, state, state by name, image digests by name, screenshot, graphics/GPU dump and error handling")
 finally:
     game.close()
 

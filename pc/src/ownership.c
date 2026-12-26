@@ -18,6 +18,10 @@ __attribute__((noreturn)) void pc_zig_panic(const char* msg, size_t len, uintptr
     pc_unimplemented("owned code panicked (see the [zig] line)");
 }
 
+/* Two bytes an edited owned function may write, read back by name (RPC field pc_zig_probe): zig_hotswap_smoke's
+ * witness that a reloaded library runs. Host memory, not game state. */
+unsigned char pc_zig_probe[2] __attribute__((section(".data.rood_host")));
+
 #ifndef ROOD_NO_OWNED /* built without Zig (build_boot.py): no owned objects yet */
 __attribute__((constructor)) static void check_abi(void)
 {

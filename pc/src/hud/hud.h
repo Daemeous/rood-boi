@@ -395,7 +395,7 @@ void pc_hud_frame(void);
 /* hud_bridge.c, the game's frame just before it draws the ordering table `otag` (BATTLE vs_render_presentFieldFrame): the
  * classic panels' packets, linked into it. */
 void pc_hud_panels_classic(void* otag);
-/* Their packets' guest range in the last frame ([first, last), 0, 0: none): RPC hud stats panel_packets. */
+/* Their packets' range in the last frame ([first, last), 0, 0: none): RPC hud stats panel_packet_bytes, packets {kind panels}. */
 void pc_hud_panel_range(unsigned long long* first, unsigned long long* last) __attribute__((weak));
 /* Then, whatever rood.ui.hide hides: plugins' panels (rood.draw.panel) over the picture (its size in pixels). */
 void pc_hud_panels(float dt, int view_w, int view_h);

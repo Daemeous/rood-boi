@@ -386,7 +386,7 @@ int api_remove_window(lua_State* L)
 // and those other grants cover (memory.read / memory.write, flags.write).
 bool rpc_refused(const std::string& method)
 {
-    static const char* const refused[] = { "lua", "quit", "restart", "reload", "auth", "read", "write",
+    static const char* const refused[] = { "lua", "quit", "restart", "reload", "auth", "raw",
         "state_flag", "record", "replay", "input_record" };
     for (const char* r : refused)
         if (method == r)

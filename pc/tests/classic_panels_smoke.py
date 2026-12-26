@@ -106,8 +106,7 @@ def main():
                 reply = g.repl(op="eval", plugin="rood.classic", code=scroll_rows(scroll))
                 check(reply.get("ok", True), f"the scroll rows ({scroll}) are set ({str(reply)[:80]})")
                 g.run(8)
-                packets = g.call("hud", action="stats")["panel_packets"]
-                spans[scroll] = packets["end"] - packets["start"]
+                spans[scroll] = g.call("hud", action="stats")["panel_packet_bytes"]
             alive = g.status().get("vsync") is not None
             check(alive and spans[1] > spans[0] > 0, f"scroll rows with the battle menu's rows let go: drawn, with their arrows "
                   f"(panel packets {spans[1]} bytes with the arrows, {spans[0]} without)")

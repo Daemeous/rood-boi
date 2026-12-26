@@ -26,14 +26,17 @@ TREES = [("pc/src", C_SUFFIXES), ("game", C_SUFFIXES | {".zig"})]
 SKIP = ("pc/src/third_party/", "pc/src/lua/sha256.cpp")  # (sha256.cpp: the hash's round constants)
 # Python tools and tests: only the rules of PY_RULES count there (and only they, not the C ones, count in C)
 PY_TREES = [("pc/tools", {".py"}), ("pc/tests", {".py"})]
-RAW_API_TESTS = ("pc/tests/rpc_smoke.py", "pc/tests/ownership_smoke.py", "pc/tests/zig_hotswap_smoke.py", "pc/tests/layout_smoke.py", "pc/tests/port_arena_smoke.py")
+# The tools allowed to read by address (T17 S6): the layout table's test (the table against the linker's symbols), the port
+# arena's (raw memory by design: no symbol names it; it also tests RPC raw), and file_flash_smoke's one write to the byte past a
+# table that the game's out-of-range read reaches (no name reaches past an object). Everything else names state.
+RAW_API_TESTS = ("pc/tests/layout_smoke.py", "pc/tests/port_arena_smoke.py", "pc/tests/file_flash_smoke.py")
 PY_RULES = {
-    # host reads of game memory by address (memory lane S2): the symbol table of nm (`symbols()`), reads and writes at an
-    # address (`g.read(`, `game.write(`, `.read(0x...)`), `read_symbol`, the pc_*_offset_* helpers, and address constants.
-    # The named form is Game.field/value/data/store/info (rood_rpc.py): the game resolves the path
+    # host reads of game memory by address (memory lane S2, T17 S6): the symbol table (`symbols()`), reads and writes at an
+    # address (RPC raw: `.raw_read(`, `.raw_write(`, `call("raw"`; `.read(0x...)`), `read_symbol`, the pc_*_offset_* helpers,
+    # and address constants. The named form is Game.field/value/data/store/info (rood_rpc.py): the game resolves the path
     "tool_address_read": re.compile(
         r"\bsymbols\(\)|\bread_symbol\(|\.u32\(|\.(?:object_offset|actor_offset|room_u32|room_pointer|actor_stats|object_size)\("
-        r"|\bg(?:ame)?\.(?:read|write)\(|\.(?:read|write)\(\s*(?:0[xX][0-9a-fA-F]{5,}|[a-z_.]*addr(?:ess)?\b)"
+        r"|\.raw_(?:read|write)\(|\bcall\(\s*[\"']raw[\"']|\.(?:read|write)\(\s*(?:0[xX][0-9a-fA-F]{5,}|[a-z_.]*addr(?:ess)?\b)"
         r"|\bpc_(?:actor|object|room)_offset_|\bROOD_NM\b|\b0[xX](?:80|[aA]0|1[fF]80)[0-9a-fA-F]{6}\b"),
 }
 RULES = {
@@ -200,6 +203,9 @@ def sources():
                 yield name, path
 
 
+IMPORTS = re.compile(r"^\s*(?:from\s+(\w+)\s+import\b|import\s+(\w+(?:\s+as\s+\w+)?(?:\s*,\s*\w+(?:\s+as\s+\w+)?)*))", re.M)
+
+
 def py_sources():
     for tree, suffixes in PY_TREES:
         for path in sorted((ROOT / tree).rglob("*")):
@@ -207,18 +213,34 @@ def py_sources():
                 yield path.relative_to(ROOT).as_posix(), path
 
 
+def game_clients(texts):
+    """The modules of `texts` ({module name: source}) that reach a running game: rood_rpc (the client) and every module
+    that imports one of them, directly or through another (checkpoints, classic_parity, ...)."""
+    imports = {}
+    for module, text in texts.items():
+        names = set()
+        for first, rest in IMPORTS.findall(text):
+            names |= {first} if first else {n.split()[0] for n in rest.split(",")}
+        imports[module] = names & set(texts)
+    clients, grown = {"rood_rpc", "game_lib"} & set(texts), True
+    while grown:
+        more = {m for m, names in imports.items() if m not in clients and names & clients}
+        clients |= more
+        grown = bool(more)
+    return clients
+
+
 def scan():
     """{rule: count}, {rule: [(file, line, text)]}."""
     counts = dict.fromkeys([*RULES, *PY_RULES], 0)
     hits = {rule: [] for rule in counts}
-    for name, path in py_sources():
-        if name in ("pc/tools/ps1_address_lint.py", "pc/tools/build_boot.py", "pc/tools/rood_rpc.py"):  # (the build reads no
-            continue                                                                       # running game; rood_rpc is the client)
-        if name in RAW_API_TESTS:  # (they test the RPC's raw read and write, and the guest bytes the engine library must leave)
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if not re.search(r"^\s*(?:from|import) (?:rood_rpc|game_lib)\b|\bimport rood_rpc\b", text, re.M):
-            continue  # reads no running game (the build's own address tables, the importers, the Zig tools)
+    texts = {name: path.read_text(encoding="utf-8", errors="replace") for name, path in py_sources()}
+    clients = game_clients({pathlib.PurePath(name).stem: text for name, text in texts.items()})
+    for name, text in texts.items():
+        if name in ("pc/tools/ps1_address_lint.py", "pc/tools/build_boot.py", "pc/tools/rood_rpc.py") or name in RAW_API_TESTS:
+            continue  # (the build reads no running game; rood_rpc is the client)
+        if pathlib.PurePath(name).stem not in clients:
+            continue  # reads no running game (the build's own address tables, the importers, the disc scans, the Zig tools)
         for number, line in enumerate(text.splitlines(), 1):
             if line.lstrip().startswith("#"):
                 continue

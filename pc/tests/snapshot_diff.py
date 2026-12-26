@@ -14,11 +14,10 @@ import pathlib
 import struct
 import sys
 
-HEADER = struct.Struct("<8sIIQII")  # version 1
-HEADER2 = struct.Struct("<8sIIQQII")  # version 2: code and layout keys
+HEADER2 = struct.Struct("<8sIIQQII")  # code and layout keys
 CHUNK = struct.Struct("<IIQQ")
 CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG = range(4)
-STACK_REGION = 1  # format 4
+STACK_REGION = 1  # (regions by name since format 4: older states are not read)
 # The header's continuation kind (snapshot.c RESUME_*): how a state resumes.
 RESUME_KINDS = ("stack", "field", "effects")
 # Native statics that hold wall-clock time, not game state: none now.
@@ -30,7 +29,7 @@ def chunks_start(data):
     version = struct.unpack_from("<I", data, 8)[0]
     pointer_size = struct.unpack_from("<I", data, 12)[0]
     context_size = 8 * pointer_size + 8  # snap_context: 8 registers, mxcsr, fpu cw, padding
-    offset = (HEADER2 if version >= 2 else HEADER).size + context_size + 8  # + canary
+    offset = HEADER2.size + context_size + 8  # + canary
     return offset + 8 if version >= 36 else offset  # + the heap's capacity
 
 
@@ -40,10 +39,9 @@ def read(path):
     magic, version = struct.unpack_from("<8sI", data, 0)
     if magic != b"ROODSNAP":
         raise ValueError(f"{path}: not a snapshot")
-    if version >= 2:
-        _, _, pointer_size, code_hash, _, vsync, kind = HEADER2.unpack_from(data, 0)
-    else:
-        _, _, pointer_size, code_hash, vsync, kind = HEADER.unpack_from(data, 0)
+    if version < 4:
+        raise ValueError(f"{path}: format {version}, older than regions by name (4)")
+    _, _, pointer_size, code_hash, _, vsync, kind = HEADER2.unpack_from(data, 0)
     offset = chunks_start(data)
     memory, regions, spu, log = {}, {}, b"", b""
     stack_address = None
@@ -57,7 +55,7 @@ def read(path):
         if tag == CHUNK_MEMORY:
             memory[address] = body
             regions[region] = (address, body)
-            if version >= 4 and region == STACK_REGION:
+            if region == STACK_REGION:
                 stack_address = address
         elif tag == CHUNK_SPU:
             spu = body
@@ -117,17 +115,6 @@ class Symbols:
         return False  # (native statics holding wall-clock time: none now)
 
 
-def stack_range(snapshot):
-    """Use the stack ID when present, or the legacy stack placement otherwise."""
-    address = snapshot.get("stack_address")
-    if address is not None:
-        return address, snapshot["memory"][address]
-    if snapshot["version"] >= 4:
-        return None, b""  # a named-region snapshot can omit the native stack
-    # (the arenas and the stack are the chunks in 4..8 GB, ROOD_ARENA_BASE..: the stack is the one that ends highest)
-    return max(snapshot["memory"].items(), key=lambda kv: kv[0] + len(kv[1]) if 0x100000000 <= kv[0] < 0x200000000 else -1)
-
-
 def aslr_words(x, y):
     """The aligned 8-byte words of a game stack that hold a host address in both snapshots at the same offset into a page: the two processes
     mapped a shared library (or the heap) at different bases (ASLR), and a frame's saved return address or spilled pointer shows it. Not a
@@ -147,24 +134,16 @@ def diff(a, b, symbols, limit=40, stack=False):
     lines = []
     if a["code_hash"] != b["code_hash"]:
         return ["the snapshots come from different builds"]
-    # Regions by name (their ids): a state resumed elsewhere (ROOD_TEST_SNAPSHOT_RELOCATE) has its arenas at other addresses.
-    by_region = a["version"] >= 4 and b["version"] >= 4
-    keys = sorted(set(a["regions"]) | set(b["regions"])) if by_region else sorted(set(a["memory"]) | set(b["memory"]))
-    x_moved, y_moved = (moved_ranges(a), moved_ranges(b)) if by_region else ({}, {})
-    for key in keys:
-        if by_region:
-            if key == STACK_REGION and not stack:
-                continue
-            address, x = a["regions"].get(key, (None, None))
-            y_address, y = b["regions"].get(key, (None, None))
-            address = address if address is not None else y_address
-            is_stack = key == STACK_REGION
-        else:
-            address, x, y = key, a["memory"].get(key), b["memory"].get(key)
-            is_stack = address in (stack_range(a)[0], stack_range(b)[0])
-            if is_stack and not stack:
-                continue
-        if by_region and key == region_id("heap", "") and x is not None and y is not None and len(x) != len(y):
+    # Regions by name (their ids): a state resumed elsewhere has its arenas at other addresses.
+    x_moved, y_moved = moved_ranges(a), moved_ranges(b)
+    for key in sorted(set(a["regions"]) | set(b["regions"])):
+        if key == STACK_REGION and not stack:
+            continue
+        address, x = a["regions"].get(key, (None, None))
+        y_address, y = b["regions"].get(key, (None, None))
+        address = address if address is not None else y_address
+        is_stack = key == STACK_REGION
+        if key == region_id("heap", "") and x is not None and y is not None and len(x) != len(y):
             # (a heap chunk holds its used extent, version 39: past it the heap is zero)
             x, y = x.ljust(max(len(x), len(y)), b"\0"), y.ljust(max(len(x), len(y)), b"\0")
         if x is None or y is None or len(x) != len(y):
