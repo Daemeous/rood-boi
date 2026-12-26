@@ -3,7 +3,7 @@
 crossfaded in from the backdrop over the menu's fade-in, as the original crossfades it (TITLE 22C.c _uploadMenuPatch at each level of the fade),
 not laid all at once as the labels begin to come in (a darker rectangle, its edges showing, appeared in one image).
 
-    python3 pc/tests/title_panel_fade_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
+    python3 pc/tests/title_panel_fade_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144]
 
 From the developer logo's end, every image at 144 Hz from before the menu comes in until its labels are lit, in a 4:3 window. Measured: the mean
 level of the patch's top band (its first 15 rows, inside the feathered edge and above the labels and their outlines), where only the panel
@@ -30,6 +30,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 
 WINDOW = "1440x1080"  # (4:3: the picture, 512 x 448 shown, fills it)
@@ -98,7 +99,7 @@ def band_levels(out, card, hz):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--hz", type=float, default=144.0)
     args = parser.parse_args()

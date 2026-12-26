@@ -2,7 +2,7 @@
 """Emissive entries in the editor (pc/src/emissive_editor.cpp): Duplicate and
 Delete, by RPC and with the panel's buttons, each one undo step.
 
-    python3 pc/tests/emissive_entries_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/emissive_entries_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The save room with the editor open (editor_selection_smoke.py's start; the
 emissive user layer is the scratch lights directory's emissive.json).
@@ -33,7 +33,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from editor_selection_smoke import centre, finish, pinned_card, start  # noqa: E402
+from editor_selection_smoke import centre, finish, start  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 TEST = "U950"
 DISK = "U951"
@@ -314,7 +315,7 @@ def check_view(s):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     args = parser.parse_args()
     s = start(args, "emissive_entries")

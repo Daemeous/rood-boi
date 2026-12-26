@@ -39,6 +39,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 os.environ.setdefault("ROOD_ARCH", "64")  # the 32-bit build is retired: run by hand, these tools use the 64-bit game
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import paint_roundtrip as pr  # noqa: E402
 import room_blender as rb  # noqa: E402
 
@@ -197,7 +198,7 @@ def main():
     parser.add_argument("--zone", type=int)
     parser.add_argument("--room", type=int)
     parser.add_argument("--out")
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--samples", type=int, help="Cycles samples per bake (default: room_blender.json)")
     parser.add_argument("--threads", type=int, default=4, help="Blender's threads (default 4)")
     parser.add_argument("--yaw", type=float, default=0.0, help="shot: the camera's yaw in degrees (the way it looks along the ground)")

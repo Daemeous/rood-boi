@@ -30,6 +30,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import charge_skip_soak as soak  # noqa: E402
 import skip_charging_smoke as smoke  # noqa: E402
@@ -57,7 +58,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default=str(ROOT / "pc/build/boot64/rood_battle_probe"))
     parser.add_argument("--baseline", action="store_true", help="a build without the plug-ins' own sections (main before S9): the same drive, no section checks")
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     binary = pathlib.Path(args.binary)
     os.environ.update(ROOD_BINARY=str(binary), ROOD_SYMBOLS=str(binary), ROOD_ARCH="64", ROOD_TEST_SNAPSHOTS="0")
@@ -76,8 +77,7 @@ def main():
     with (contextlib.nullcontext(keep) if keep else tempfile.TemporaryDirectory(prefix="plugin-images-", dir=ROOT / "pc/build")) as directory:
         work = pathlib.Path(directory)
         work.mkdir(parents=True, exist_ok=True)
-        card = work / "card.mcd"
-        card.write_bytes(pathlib.Path(args.card).read_bytes())
+        card = rood_rpc.save_copy(args.card, work / "saves")
         settings = work / "settings.txt"
         settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n")
         env = {"ROOD_SETTINGS": str(settings), "ROOD_GI": "0", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),

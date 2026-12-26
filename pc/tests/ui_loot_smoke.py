@@ -109,7 +109,6 @@ nothing of the screen is left, Continue gives a running world (vs_field_isFieldR
 import argparse
 import os
 import pathlib
-import shutil
 import struct
 import sys
 import tempfile
@@ -118,9 +117,9 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 CLOSED = 0x3F
 LOOT_MENU = 0xC
@@ -1049,7 +1048,7 @@ def plan(inv, idx, difficulty):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep screenshots here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -1073,7 +1072,7 @@ def main():
         return ok
 
     # (a) the original loot menu (MENUB)
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     a = Session("original", out, card, env, bool(args.out))
     try:
         a.g.call("ui_menu", modern=False)
@@ -1143,7 +1142,7 @@ def main():
     print(f"original: {len(sessions)} sessions in {time.monotonic() - t0:.0f} s", flush=True)
 
     # (b) the shell, a new process from the same card
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     b = Session("shell", out, card, env, bool(args.out))
     try:
         b.g.call("ui_menu", modern=True)

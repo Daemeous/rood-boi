@@ -104,8 +104,6 @@ import argparse
 import json
 import os
 import pathlib
-import shutil
-import subprocess
 import struct
 import sys
 
@@ -116,7 +114,8 @@ from scipy import ndimage
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 from checkpoints import launch_at  # noqa: E402
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 # ui_text's own drawing of the HUD's words and the C++ Travel prompt are what this tests: the
 # shipped plugins stay off (rood.hud claims them with the modern look; hud_bench_smoke tests that).
@@ -130,16 +129,6 @@ def check(ok, what):
     if not ok:
         failures.append(what)
     return ok
-
-
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
 
 
 def redraw(game, work, mode, name):
@@ -570,7 +559,7 @@ def paused_text_once(game, work, label, off, region):
 def run_overlay(work, card, shots):
     """ui_text_overlay at a window six times the PS1's."""
     copy = work / "card.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     extra = {"ROOD_WINDOW": f"{OVERLAY_WINDOW[0]}x{OVERLAY_WINDOW[1]}", "ROOD_SCALE": "4"}
     (work / "settings.cfg").unlink(missing_ok=True)  # (the other lanes turn the overlay off: persisted)
     game = launch(work, copy, "overlay", extra, checkpoint="title")
@@ -655,7 +644,7 @@ def run_overlay(work, card, shots):
         game.close()
     log_clean(game, "overlay")
     # Frame interpolation: images between the game's frames keep the held-back HUD numbers.
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     game = launch(work, copy, "overlay-field", extra, checkpoint="save_room")
     try:
         game.call("graphics", interpolate=True, present_rate=1, aa="off", ui_text="font", ui_text_overlay="auto")
@@ -686,7 +675,7 @@ def run_overlay(work, card, shots):
     # The same with no frame keeping its opening, nor one from the frame before (memory run out): the picture under the UI is the live
     # target, which the text held back is drawn into when the overlay turns off, so it is not drawn again over it. (The live target lacks
     # what only records draw, so this picture is not the composed one: only the text is compared.)
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     game = launch(work, copy, "overlay-no-opening", {**extra, "ROOD_TEST_NO_OPENING": "1"}, checkpoint="save_room")
     try:
         game.call("graphics", interpolate=True, present_rate=1, aa="off", ui_text="font", ui_text_overlay="auto")
@@ -701,7 +690,7 @@ def run_overlay(work, card, shots):
     # target under the records, the picture without an opening, showed the screen before the list: its background record over the rows.
     lists = {}
     for label, env in (("kept", {}), ("dropped", {"ROOD_TEST_DROP_OPENING": "1"})):
-        shutil.copyfile(card, copy)
+        save_copy(card, copy)
         game = launch(work, copy, f"overlay-openings-{label}", {**extra, **env}, checkpoint="save_room")
         try:
             game.call("graphics", interpolate=True, present_rate=1, aa="off", ui_text="font", ui_text_overlay="auto")
@@ -728,7 +717,7 @@ def run_msaa_restart(work, card, extra):
     is the live target (RPC gpu_dump) over its drawing area, in the same run. (Taken before the resolve, the opening lacked the room
     drawn before the restart, and the frame drawn from it showed the field without it.)"""
     copy = work / "card.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     game = launch(work, copy, "overlay-msaa", extra, checkpoint="save_room")
     try:
         game.call("graphics", interpolate=True, present_rate=1, aa="msaa4", ui_text="font", ui_text_overlay="off")
@@ -765,7 +754,7 @@ def run_glyph_restart(work, card, extra):
     copy = work / "card.mcd"
     fields = {}
     for label, full in (("whole", None), ("restarted", "glyph")):
-        shutil.copyfile(card, copy)
+        save_copy(card, copy)
         game = launch(work, copy, f"overlay-glyph-{label}", extra, checkpoint="save_room")
         try:
             game.call("graphics", interpolate=True, present_rate=1, aa="off", ui_text="font", ui_text_overlay="auto")
@@ -852,7 +841,7 @@ def paused_list(game, work, label, same_picture=True):
 def run_screens(work, card, shots):
     """The title's memory card screen, then each screen of SCREENS."""
     copy = work / "card.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     game = launch(work, copy, "title", checkpoint="title")
     try:
         game.call("graphics", interpolate=False, aa="off", ui_text_overlay="off")
@@ -871,7 +860,7 @@ def run_screens(work, card, shots):
             if game:
                 game.close()
                 log_clean(game, "screens")
-            shutil.copyfile(card, copy)
+            save_copy(card, copy)
             game = launch(work, copy, "screens", checkpoint="save_room")
             game.call("graphics", interpolate=False, aa="off", ui_text_overlay="off")
             game.call("ui_text", forget_signs=True)  # (only this screen's: not the boot's memory card screen)
@@ -903,7 +892,7 @@ def run_title_claim(work, card):
     the title overlay holds no advance table of BATTLE's, the strings come from the reports alone), the words stay whole, and the
     letters of each word are evenly spaced, never touching, each string inside its bar (the saves' names, Game loaded., Empty)."""
     copy = work / "card.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     plugins = work / "plugins"
     plugins.mkdir(exist_ok=True)
     game = launch(work, copy, "title-claim", checkpoint="title",
@@ -1338,7 +1327,7 @@ def run_bubble(work, shots):
 def run_save(work, card, shots):
     """The save room: HUD, then the in-game menu."""
     copy = work / "card.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     (work / "settings.cfg").write_text("ui_text original\n")  # the default is font: the original path is checked from a start with it
     game = launch(work, copy, "save", checkpoint="save_room")
     settings = work / "settings.cfg"
@@ -1702,7 +1691,7 @@ def check_travel_prompt(game, work, shots):
 def run_hud(work, card, shots):
     """The save room: the battle's popups and status words, the Travel prompt; settings changed live."""
     copy = work / "card.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     settings = work / "settings.cfg"
     game = launch(work, copy, "hud", {"ROOD_WINDOW": "960x720"}, checkpoint="save_room")
     try:
@@ -1721,7 +1710,7 @@ def run_hud(work, card, shots):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--card", type=pathlib.Path, default=default_card())
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--shots", type=pathlib.Path)
     parser.add_argument("--parts", help="only these, comma separated: bubble, emotes, hud, save, screens, overlay")
     args = parser.parse_args()

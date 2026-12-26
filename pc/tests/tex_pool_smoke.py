@@ -18,7 +18,6 @@ Vulkan only (the resources are the Vulkan renderer's)."""
 import argparse
 import pathlib
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,7 +26,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
-from port_arena_smoke import default_card  # noqa: E402
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 SIM_HZ, FIELD_HZ = 144, 59.94  # a simulated display (present_pacing_smoke): the menu replayed at display rate
 
@@ -69,14 +69,14 @@ def run(out, label, card, slots):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--slots", type=int, default=56)  # (48: lists refused, the kept frames hold too much; 64: no slot taken mid-pass)
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
     out = pathlib.Path(tempfile.mkdtemp(prefix="tex-pool-"))
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     failures = []
 
     def check(ok, message):

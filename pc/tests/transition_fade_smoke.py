@@ -34,7 +34,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, wait_for_file  # noqa: E402
+from rood_rpc import OUT, wait_for_file, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 failures = []
@@ -121,7 +122,7 @@ def judge(name, samples, ui_before):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="save frames of each fade here (game imagery: keep local)")
     args = parser.parse_args()
     card = pathlib.Path(args.card)
@@ -139,7 +140,7 @@ def main():
             Image.fromarray(np.clip(image, 0, 255).astype(np.uint8)).save(shots / f"{name}.png")
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="fade-", dir=out))
-    shutil.copy(card, work / "card1.mcd")
+    save_copy(card, work / "card1.mcd")
     (work / "lights").mkdir()
     env = {"ROOD_WINDOW": "640x480", "ROOD_LIGHTS": str(work / "lights"), "ROOD_LIGHTING": "lighting",
            "ROOD_GI": "0", "ROOD_SCALE": "2"}

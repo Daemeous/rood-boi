@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Seeing Ashley through walls (gameplay_walls hole, see_player.h; Native_Rendering.md "Seeing Ashley through walls"; Vulkan).
 
-    python3 pc/tests/see_player_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/see_player_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without one), 960 x 720 at 4:3, no
 anti-aliasing, occlusion off. Checked:
@@ -33,9 +33,7 @@ anti-aliasing, occlusion off. Checked:
 import argparse
 import os
 import pathlib
-import shutil
 import struct
-import subprocess
 import sys
 
 import numpy as np
@@ -44,7 +42,8 @@ from PIL import Image, ImageFilter
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 SETTINGS = ("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n"
@@ -57,16 +56,6 @@ MAGENTA = {"occlusion": "silhouette", "occlusion_style": "dither", "occlusion_si
            "occlusion_silhouette_rim": 0.0, "occlusion_silhouette_brightness": 1.0, "occlusion_tint_ashley": [1, 0, 1]}
 BEAM = (704, 0, 960)  # behind the beam at zone 51 room 1's save point (occlusion_smoke.py)
 YAW = "vs_view.camera.angles.vy"
-
-
-def default_card():
-    path = ROOT / "pc/build/test-card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/build/test-card1.mcd"
-    return path
 
 
 def changed(a, b, tol=24):
@@ -104,7 +93,7 @@ class Session:
                "ROOD_SETTINGS": str(settings)}
         if os.environ.get("VK_LAYER_PATH"):
             env["ROOD_VK_VALIDATE"] = "1"
-        shutil.copyfile(card, out / "card.mcd")
+        save_copy(card, out / "card.mcd")
         self.game = launch_at("save_room", card=str(out / "card.mcd"), fast=True, log=out / "game.log", extra_env=env)
 
     def warp(self, zone, room):
@@ -154,7 +143,7 @@ class Session:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():

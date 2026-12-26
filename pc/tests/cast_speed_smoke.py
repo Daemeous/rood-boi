@@ -2,7 +2,7 @@
 """A skipped wind-up never hangs the game, at any of the hold settings (issue #25: with
 qol_skip_charging_hold_mine and _hold_enemy both at 0.75 an action occasionally froze the game).
 
-    python3 pc/tests/cast_speed_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--holds 0.75,0.5,...]
+    python3 pc/tests/cast_speed_smoke.py [--card pc/build/test-saves] [--out DIR] [--holds 0.75,0.5,...]
 
 The casters' room of skip_charging_smoke.py (two enemies that cast at Ashley), who: all, each hold
 setting (seconds, both settings at once) in its own game, Information on and off: the battle runs
@@ -21,7 +21,8 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import skip_charging_smoke as smoke  # noqa: E402
 
@@ -34,7 +35,7 @@ INFO = (True, False)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(smoke.card_default()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs here")
     parser.add_argument("--holds", default=",".join(str(h) for h in HOLDS))
     parser.add_argument("--run", type=int, default=smoke.CASTERS_RUN, help="vsyncs the battle runs")
@@ -48,8 +49,8 @@ def main():
     out = (pathlib.Path(args.out) if args.out else OUT / "cast_speed").resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(lights), "ROOD_PREFABS": str(out / "prefabs"),
            "ROOD_LIGHTING": str(out / "lighting"), "ROOD_GI": "0"}

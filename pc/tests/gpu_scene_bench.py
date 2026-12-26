@@ -21,6 +21,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 
 def sample(g, seconds, label, rows):
@@ -62,7 +64,7 @@ def main():
     parser.add_argument("--set", action="append", default=[], help="settings lines appended (after --settings)")
     parser.add_argument("--seconds", type=float, default=6)
     parser.add_argument("--size", default="3840x2160")
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default="")
     parser.add_argument("--away", type=int, default=0, help="save scene: alternate standing in the save point and this many world units away (a control)")
     parser.add_argument("--cold-cast", action="store_true", help="delete the Vulkan pipeline cache (ROOD_VK_PIPELINE_CACHE must name a scratch file) before the cast's own launch, so the first cast compiles with a cold cache")
@@ -71,8 +73,8 @@ def main():
     out = pathlib.Path(args.out or tempfile.mkdtemp(prefix="gpu-bench-")).resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     for d in ("prefabs", "lighting", "lights", "photos", "plugin_data"):
         (out / d).mkdir()
     if args.settings:

@@ -51,7 +51,6 @@ title menu before it opened.
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 
 import numpy as np
@@ -61,7 +60,8 @@ from scipy import ndimage
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 from checkpoints import launch_at  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 COUNT = 12
 STRAY = 60  # summed RGB difference that counts as a changed pixel
@@ -107,7 +107,7 @@ def screen(card, out, name, steps, keep):
     work = out / name
     work.mkdir(parents=True, exist_ok=True)
     copy = work / "card1.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     env = {"ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "0",
            "ROOD_WINDOW": "1280x720"}
     game = launch_at("save_room", card=str(copy), fast=True, socket_path=f"/tmp/rood-i2d-{os.getpid()}-{name}.sock",
@@ -183,7 +183,7 @@ def title_card(card, out, keep):
     work = out / name
     work.mkdir(parents=True, exist_ok=True)
     copy = work / "card1.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     env = {"ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "0",
            "ROOD_WINDOW": "1280x720"}
     game = launch_at("title", card=str(copy), fast=True, socket_path=f"/tmp/rood-i2d-{os.getpid()}-{name}.sock",
@@ -221,7 +221,7 @@ def title_card(card, out, keep):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"),
+    parser.add_argument("--card", default=str(default_save()),
                         help="the pinned test card (copied, never written)")
     parser.add_argument("--out", help="keep the images here")
     args = parser.parse_args()

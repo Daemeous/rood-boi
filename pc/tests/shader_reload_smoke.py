@@ -2,7 +2,7 @@
 """Shader hot reload (Vulkan; pc/docs/Vulkan_Renderer.md "Hot reload", RPC
 shaders), on a copy of pc/shaders/vulkan as ROOD_SHADERS, in the save room:
 
-    python3 pc/tests/shader_reload_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/shader_reload_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 - an edit: scaled.frag writing constant magenta shows within 3 s (the
   generation goes up, the window's centre is magenta); the time from the
@@ -35,7 +35,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 # A constant colour from the start of main (the lit path returns before main's last line).
@@ -83,7 +84,7 @@ def settle(game, seconds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames and logs here")
     args = parser.parse_args()
     if os.environ.get("ROOD_RENDERER") != "vulkan":
@@ -94,8 +95,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "shader_reload"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     shaders = out / "shaders"
     shutil.rmtree(shaders, ignore_errors=True)
     shutil.copytree(ROOT / "pc/shaders/vulkan", shaders)

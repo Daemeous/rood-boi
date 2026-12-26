@@ -40,7 +40,6 @@ import argparse
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 
 import numpy as np
@@ -48,20 +47,11 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 GRAPHICS = {"interpolate": False, "aa": False, "gi": False}
 OPENING_LIMIT = 12000  # vsyncs after New Game (the manor's exterior is near 6000)
-
-
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
 
 
 ASPECT = "16:9"
@@ -75,7 +65,7 @@ class Session:
         env = {"ROOD_WINDOW": f"{round(540 * ratio)}x540", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_LIGHTS": str(self.out / "lights"),
                "ROOD_SETTINGS": str(self.out / "settings.cfg"), "ROOD_WIDESCREEN": ASPECT}
         if card:
-            shutil.copyfile(card, self.out / "card1.mcd")
+            save_copy(card, self.out / "card1.mcd")
             card = str(self.out / "card1.mcd")
         else:
             env["ROOD_CARD1"] = str(self.out / "absent-card1.mcd")
@@ -189,7 +179,7 @@ def forest(out, card, check):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(default_card()))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--aspect", default="16:9", help="the picture's shape (view_aspect: 16:9, 21:9, ...); the window is 540 high and as wide")
     args = ap.parse_args()

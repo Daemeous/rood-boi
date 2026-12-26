@@ -2,7 +2,7 @@
 """The save list's pictures: DATA > SAVE at a save point takes a picture of the room (the save point, the HUD and the
 menus left out), stores it next to the JSON, and the list shows it; Continue goes straight to the list of saves.
 
-    python3 pc/tests/save_picture_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/save_picture_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a private copy of the card into a temporary save folder (pc/save is never touched). Checks: Continue
 shows the list of saves without a card step (the game's own first Circle loads the newest save); DATA > SAVE > the NEW
@@ -28,7 +28,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 import checkpoints  # noqa: E402
 from ui_data_smoke import menu7_driver, GAMETIME  # noqa: E402
@@ -88,7 +88,7 @@ def run(cards, out, check):
     saves = out / "saves"
     slot1 = saves / "slot1"
     imported = out / "import1.mcd"
-    shutil.copyfile(cards.card1, imported)
+    save_copy(cards.card1, imported)
     env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves),
            "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": ""}
     at = checkpoints.CHECKPOINTS["save_room"][1]
@@ -158,7 +158,7 @@ def save_once(cards, out, name, settings, window, burst=0, list_shot=False, stic
     saves = out / f"saves-{name}"
     shutil.rmtree(saves, ignore_errors=True)
     imported = out / f"import-{name}.mcd"
-    shutil.copyfile(cards.card1, imported)
+    save_copy(cards.card1, imported)
     env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves),
            "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": "", **(env or {})}
     at = checkpoints.CHECKPOINTS["save_room"][1]
@@ -238,7 +238,7 @@ def rewind_checks(cards, out, check):
     the next menu's fade (Status) opens whole."""
     saves = out / "saves-rewind"
     imported = out / "import-rewind.mcd"
-    shutil.copyfile(cards.card1, imported)
+    save_copy(cards.card1, imported)
     env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves), "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": ""}
     game = launch(out, "rewind", env)
     try:

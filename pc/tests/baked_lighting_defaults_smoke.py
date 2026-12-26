@@ -36,9 +36,9 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from editor_cutaway_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 ROOFED = (29, 3)
 OUTDOOR = (40, 6)
@@ -47,7 +47,7 @@ UNDERGROUND = (55, 0)  # The Cage
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--card", default=str(default_card()))
+    ap.add_argument("--card", default=str(default_save()))
     args = ap.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
@@ -55,7 +55,7 @@ def main():
     out = OUT / "baked_lighting_defaults_smoke"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     failures = []
 
     def check(ok, message):

@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 failures = []
 
@@ -51,7 +51,7 @@ def main():
     out.mkdir(parents=True)
     (out / "settings.cfg").write_text("ui_text font\nwidescreen 1\naspect 16:9\nui_menus 0\nrender_thread 2\npresent_pacing 1\ninterpolate 0\n" + f"camera_stick {os.environ.get('CAMERA_STICK', '1')}\n")
     card = out / "card1.mcd"
-    shutil.copyfile(default_card(), card)
+    shutil.copyfile(default_save(), card)
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env={
         "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_WINDOW": "880x608", "ROOD_WIDESCREEN": "1", "ROOD_GI": "0"})
     rows = []

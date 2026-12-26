@@ -2,7 +2,7 @@
 """The depth of field's camera subject (dof_focus `subject`, the default;
 pc/docs/Post_Processing.md, post_profile.cpp camera_subject).
 
-    python3 pc/tests/dof_subject_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/dof_subject_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Deterministic (RPC-exact stepping, the charging skip
 off), 960 x 720, no lights or path tracing, on the renderer selected
@@ -44,7 +44,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from post_smoke import edge_energy, masks, redrawn  # noqa: E402
 from dof_smoke import depth_sz  # noqa: E402
@@ -123,7 +124,7 @@ def step_until(game, condition, limit, track=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", str(ROOT / "pc/build/test-card1.mcd")))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="save pictures here (game imagery: keep local)")
     args = parser.parse_args()
     card = pathlib.Path(args.card)
@@ -142,7 +143,7 @@ def main():
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="dof-subject-", dir=out))
     (work / "lights").mkdir()
-    shutil.copyfile(card, work / "card1.mcd")
+    save_copy(card, work / "card1.mcd")
     settings = work / "settings.txt"
     settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n")
     vulkan = os.environ.get("ROOD_RENDERER") == "vulkan"

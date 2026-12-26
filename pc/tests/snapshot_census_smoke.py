@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The pointer census (T17-S1): no raw pointer is left in a save state.
 
-    python3 pc/tests/snapshot_census_smoke.py [--card pc/build/test-card1.mcd] [--only NAME,...] [--limit N]
+    python3 pc/tests/snapshot_census_smoke.py [--card pc/build/test-saves] [--only NAME,...] [--limit N]
 
 At each test checkpoint (checkpoints.py), and again FRAMES vsyncs and a field menu open and close later,
 RPC snapshot census lists the 4-aligned 8-byte words of the state, as a file would hold it after the link codecs,
@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import checkpoints  # noqa: E402
 import rood_rpc  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import snapshot_diff  # noqa: E402
 
 
@@ -55,7 +56,7 @@ def census(game, symbols, label, limit, results=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", type=pathlib.Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--only", default="", help="comma-separated checkpoint names")
     parser.add_argument("--limit", type=int, default=400, help="words listed per census")
     args = parser.parse_args()

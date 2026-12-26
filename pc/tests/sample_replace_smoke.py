@@ -4,13 +4,13 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
-import shutil
 import struct
 import tempfile
 
 from audio_golden_smoke import fight, recorded
 from checkpoints import ROOT, launch_at
-from rood_rpc import OUT, Game
+from rood_rpc import OUT, Game, save_copy
+from test_saves import default_save  # noqa: E402
 
 BANK = "SOUND/WAVE0200.DAT"
 INSTRUMENT = 162
@@ -136,7 +136,7 @@ def check_changed(original, changed, window):
 
 def check(card, out):
     play_card = out / "card.mcd"
-    shutil.copyfile(card, play_card)
+    save_copy(card, play_card)
     env = {f"ROOD_{key}": str(out / path) for key, path in {
         "OUT": ".", "CARD2": "absent.mcd", "SETTINGS": "settings.cfg", "IMGUI_INI": "imgui.ini",
         "LIGHTS": "lights", "PREFABS": "prefabs", "PLUGINS": "plugins", "PLUGIN_DATA": "plugin-data",
@@ -200,7 +200,7 @@ def check(card, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--card", type=Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--card", type=Path, default=default_save())
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"

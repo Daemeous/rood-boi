@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The battle text boxes' band and header lay out in the viewport, whatever its shape (battle_helpers.c pc_info_box_emit, info_box_*).
 
-    python3 pc/tests/info_box_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--keep-crops DIR]
+    python3 pc/tests/info_box_smoke.py [--card pc/build/test-saves] [--out DIR] [--keep-crops DIR]
 
 A battle message ("No target in range!", the attack with no enemy in reach: the box with the CAUTION header) ends in the screen's last
 lines darkened to black, its header (CAUTION, INFORMATION, CHECK) above its text. The renderer lays both out from the real UI viewport
@@ -32,7 +32,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
 from checkpoints import launch_at  # noqa: E402
@@ -104,7 +105,7 @@ def crop(shown, view, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the work here")
     parser.add_argument("--keep-crops", help="save the band's crop of each shape here")
     args = parser.parse_args()
@@ -114,8 +115,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "info_box"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     failures = 0
 
     def check(ok, message):

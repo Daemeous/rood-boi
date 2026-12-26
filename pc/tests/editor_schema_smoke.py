@@ -2,7 +2,7 @@
 """The editor's property schema (pc/src/editor_schema.h) and Details drawn
 from it (editor_details.cpp).
 
-    python3 pc/tests/editor_schema_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only NAME,...]
+    python3 pc/tests/editor_schema_smoke.py [--card pc/build/test-saves] [--out DIR] [--only NAME,...]
 
 The same save room and objects as editor_selection_smoke.py (a point light,
 a candle, a fog volume). Sections:
@@ -51,7 +51,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import RpcError  # noqa: E402
-from editor_selection_smoke import VOLUME, centre, finish, pinned_card, start  # noqa: E402
+from editor_selection_smoke import VOLUME, centre, finish, start  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 EXPECTED_KINDS = {"point", "spot", "rect", "fog", "sun", "actor:candle", "actor:torch", "menu_model_light", "emitter", "particles"}
 
@@ -538,7 +539,7 @@ SECTIONS = [check_lint, check_lights, check_actors, check_fog, check_details, ch
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     parser.add_argument("--only", help="comma-separated section names (lint, lights, ...)")
     args = parser.parse_args()

@@ -6,7 +6,7 @@ vs_menu7_saveContainerMenu runs framed (its prompts and card wait answered
 by the player through the native screen, its save list the Data screen's
 model in container mode); MENUD's vs_menuD_exec is ported natively.
 
-    python3 pc/tests/ui_container_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--sets 1,2,...]
+    python3 pc/tests/ui_container_smoke.py [--card pc/build/test-saves] [--out DIR] [--sets 1,2,...]
 
 Card safety: everything runs inside card_fixtures.card_guard (the player's
 cards hashed before and after; ROOD_CARD1 / ROOD_CARD2 temp copies set
@@ -91,7 +91,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 from ui_data_smoke import menu7_symbols, changed_ranges, file_bytes_only, KEY, GAMETIME  # noqa: E402
@@ -140,7 +140,7 @@ class Session:
     def __init__(self, name, out, card, mode, shots=False, extra=None, sidecar=None):
         self.name, self.out, self.mode, self.shots = name, out, mode, shots
         self.card1 = out / f"{name}-card1.mcd"
-        shutil.copyfile(card, self.card1)
+        save_copy(card, self.card1)
         if sidecar:  # file 1's native container (container_store.h), next to the card image
             pathlib.Path(str(self.card1) + ".container1").write_bytes(sidecar)
         real = {p.resolve() for p in cf.player_cards()}

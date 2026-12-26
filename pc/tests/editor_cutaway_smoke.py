@@ -34,7 +34,6 @@ import math
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
 
@@ -44,7 +43,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import golden_frames as gf  # noqa: E402
 
@@ -52,16 +52,6 @@ BAR = 0.415  # the old pose measured 0.427 here, today's 0.424 (the share with A
 OFF = {"editor_hide_masks": False, "editor_game_cutaway": False, "editor_cutaway": False}
 ON = {"editor_hide_masks": True, "editor_game_cutaway": True, "editor_cutaway": True, "editor_cutaway_radius": 320,
       "editor_cutaway_opacity": 0.3, "editor_cutaway_auto": True}
-
-
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
 
 
 def pose_looking_at(eye, target):
@@ -78,7 +68,7 @@ def diff(a, b):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -86,8 +76,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "editor_cutaway"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))  # no per-room lights
     env = {"ROOD_WINDOW": gf.WINDOW, "ROOD_LIGHTS": str(lights), "ROOD_GI": "0", "ROOD_SCALE": "2"}
     os.environ.pop("ROOD_SETTINGS", None)

@@ -30,6 +30,8 @@ import threading
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 TOOLS = ROOT / "pc/tools"
 TOOL = TOOLS / "material_agent.py"
 MATERIALS = ["Wood", "Leather", "Bronze", "Iron", "Hagane", "Silver", "Damascus"]
@@ -318,7 +320,8 @@ def cmd_keys(args):
     (tmp / "uc.json").write_text('{"format":2,"entries":[]}')
     (tmp / "s.cfg").write_text("aspect 4:3\nui_menus 0\n")
     card = tmp / "c.mcd"
-    shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(default_save(), card)
     env = {"ROOD_MATERIALS": str(tmp / "m"), "ROOD_MATERIAL_CATALOG_USER": str(tmp / "uc.json"), "ROOD_LIGHTS": str(tmp / "l"), "ROOD_STUDIO": str(tmp / "st.json"),
            "ROOD_SETTINGS": str(tmp / "s.cfg"), "ROOD_WINDOW": "640x480", "ROOD_GI": "0", "ROOD_PAINT_STACKS": str(tmp / "stacks"), "ROOD_SHIPPED_STACKS": str(tmp / "no-shipped-stacks")}
     game = checkpoints.launch_at("save_room", card=card, fast=True, log=tmp / "game.log", extra_env=env)

@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 from classic_parity import state_masks
 import damage_numbers_smoke as damage
 import present_steps as PS
+from test_saves import default_save  # noqa: E402
 
 HZ = 144
 # Sample nine moving ticks at the 30 Hz battle rate after the initial pose.
@@ -93,7 +94,7 @@ def play(out, card, aspect, thread):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--card", type=pathlib.Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(os.environ.get("ROOD_OUT", "pc/build/damage_present")))
     parser.add_argument("--aspect", choices=CASES, action="append")
     parser.add_argument("--thread", choices=(0, 2), type=int, action="append")

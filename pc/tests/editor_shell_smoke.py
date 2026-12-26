@@ -4,7 +4,7 @@ pc/docs/plans/2026-10-30-editor-shell-design.md): Dear ImGui docking, the game
 picture as the Game panel, the default layout, the command registry and
 palette, plugin windows docking.
 
-    python3 pc/tests/editor_shell_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only NAME,...]
+    python3 pc/tests/editor_shell_smoke.py [--card pc/build/test-saves] [--out DIR] [--only NAME,...]
 
 Continues from a copy of the card into its save room with the editor open
 (editor_selection_smoke's session: a point light, a candle and a fog volume
@@ -43,6 +43,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT, RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import editor_selection_smoke as es  # noqa: E402
 
 FIXTURE = ROOT / "pc/tests/lua/plugins/test.shell"
@@ -300,7 +301,7 @@ def check_ini(s):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(es.pinned_card()))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--only", help="comma-separated section names")
     args = ap.parse_args()

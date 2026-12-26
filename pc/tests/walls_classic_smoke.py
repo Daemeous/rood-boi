@@ -30,9 +30,7 @@ keep it out of git)."""
 import argparse
 import os
 import pathlib
-import shutil
 import struct
-import subprocess
 import sys
 
 import numpy as np
@@ -42,7 +40,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 YAW = "vs_view.camera.angles.vy"
@@ -59,19 +58,9 @@ SETTINGS = ("ui_menus 0\nview_aspect 16:9\ninterpolate 0\nqol_skip_charging 0\nc
             "gameplay_walls_see_opacity 0.1\n")
 
 
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames here")
     parser.add_argument("--binary", help="run this build instead (booted, no save states)")
     args = parser.parse_args()
@@ -90,7 +79,7 @@ def main():
 
     settings = out / "settings.cfg"
     settings.write_text(SETTINGS)
-    shutil.copyfile(args.card, out / "card.mcd")
+    save_copy(args.card, out / "card.mcd")
     env = {"ROOD_WINDOW": "1280x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_GI": "0", "ROOD_SETTINGS": str(settings)}
     if args.binary:
         rood_rpc.BINARY = pathlib.Path(args.binary)

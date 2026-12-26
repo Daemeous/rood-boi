@@ -2,7 +2,7 @@
 """The HP, MP and risk gauges at the display's rate. The native pass draws each gauge from the records at the image's moment
 between two game frames. The images at game frames match the classic tick draw.
 
-    python3 pc/tests/gauge_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
+    python3 pc/tests/gauge_present_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144]
 
 Played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), a burst of images over the bars:
 
@@ -22,6 +22,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 import damage_numbers_smoke as D  # noqa: E402
 from classic_parity import state_masks  # noqa: E402
@@ -106,7 +107,7 @@ def moving_window(frames, box):
 def main():
     global HP_BOX, MP_BOX
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(D.default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="a directory for the runs")
     parser.add_argument("--hz", type=float, default=144.0)
     args = parser.parse_args()

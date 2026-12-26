@@ -11,7 +11,6 @@ import argparse
 import json
 import os
 import pathlib
-import shutil
 import sys
 import time
 
@@ -21,12 +20,14 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 from checkpoints import launch_at
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from emissive_smoke import goto
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out", default=str(ROOT / "pc/build/window-pattern-visual"))
     ap.add_argument("--rooms", default="37:0,38:0,69:0,28:14")
     ap.add_argument("--settle", type=int, default=90)
@@ -41,8 +42,8 @@ def main():
         ap.error("--dark-roi and --bright-roi must be paired with a single --rooms zone:room")
     out = pathlib.Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     user = out / "lighting-user"
     user.mkdir(exist_ok=True)
     settings = out / "settings.cfg"

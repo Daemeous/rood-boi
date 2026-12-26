@@ -9,8 +9,8 @@ card_guard(): a test that can write a card runs inside it.
   - before: the sha256 and mtime of every player card (pc/save/card1.mcd and
     card2.mcd here and in the main checkout, found through git's common dir)
     and of every file in the native save folder (pc/save/saves)
-  - ROOD_CARD1 is a copy of the tests' pinned card (run.py default_save(),
-    never the live card) in the guard's directory, ROOD_CARD2 a missing temp
+  - the games' saves are a copy of the tests' pinned saves (run.py default_save(),
+    never the live card or saves) in the guard's directory, ROOD_CARD2 a missing temp
     path (slot 2 empty) or a copy, set in os.environ before any launch, so a
     launch that forgets card= still cannot reach a player card; neither may
     resolve to a player card; ROOD_OUT is set
@@ -113,10 +113,21 @@ def _fingerprint(path):
 
 
 def default_save():
-    """run.py's pinned test card ($ROOD_TEST_CARD, else pc/build/test-card1.mcd)."""
+    """The tests' pinned saves (a native save folder; test_saves.py)."""
     sys.path.insert(0, str(ROOT / "pc/tests"))
-    import run  # noqa: E402
-    return run.default_save()
+    import test_saves  # noqa: E402
+    return test_saves.default_save()
+
+
+def card_source(source):
+    """A card image to build card fixtures from: `source`, or the pinned card (run.default_card) when `source` is a
+    native save folder (the pinned saves were made from that card)."""
+    source = pathlib.Path(source)
+    if not source.is_dir():
+        return source
+    sys.path.insert(0, str(ROOT / "pc/tests"))
+    import test_saves  # noqa: E402
+    return test_saves.default_card()
 
 
 class Cards:
@@ -126,9 +137,10 @@ class Cards:
 
 @contextlib.contextmanager
 def card_guard(directory, source=None, card2=None):
-    """Player cards untouched; ROOD_CARD1 / ROOD_CARD2 are temp copies.
-    source: the slot 1 card to copy (default: run.py default_save()); card2: a
-    slot 2 card to copy (default: none, a missing path)."""
+    """Player cards untouched; the games' saves are temp copies.
+    source: the slot 1 saves to copy (default: run.py default_save(), a native save folder: Game.launch copies it
+    into each game's save root through ROOD_SAVE_INPUT; a card image: ROOD_CARD1); card2: a slot 2 card to copy
+    (default: none, a missing path)."""
     directory = pathlib.Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     before = {p: _fingerprint(p) for p in player_cards()}
@@ -136,15 +148,23 @@ def card_guard(directory, source=None, card2=None):
     real = {p.resolve() for p in player_cards()}
     if source.resolve() in real:
         raise AssertionError(f"card_guard: the source {source} is a player card")
-    card1 = directory / "card1.mcd"
-    shutil.copyfile(source, card1)
+    folder = source.is_dir()
+    card1 = directory / ("saves" if folder else "card1.mcd")
+    sys.path.insert(0, str(ROOT / "pc/tools"))
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(source, card1)
     second = directory / "card2.mcd"
     second.unlink(missing_ok=True)
     pathlib.Path(str(second) + ".tmp").unlink(missing_ok=True)
     if card2:
         shutil.copyfile(card2, second)
-    saved = {k: os.environ.get(k) for k in ("ROOD_CARD1", "ROOD_CARD2", "ROOD_OUT")}
-    os.environ["ROOD_CARD1"] = str(card1)
+    saved = {k: os.environ.get(k) for k in ("ROOD_CARD1", "ROOD_CARD2", "ROOD_OUT", "ROOD_SAVE_INPUT")}
+    if folder:
+        os.environ["ROOD_SAVE_INPUT"] = str(card1)
+        os.environ["ROOD_CARD1"] = str(directory / "card1-absent.mcd")
+    else:
+        os.environ.pop("ROOD_SAVE_INPUT", None)
+        os.environ["ROOD_CARD1"] = str(card1)
     os.environ["ROOD_CARD2"] = str(second)
     os.environ.setdefault("ROOD_OUT", str(directory))
     for path in (card1, second):
@@ -177,7 +197,10 @@ def card_guard(directory, source=None, card2=None):
 
 
 def sha256(path):
-    return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+    """A card image's sha256, or a native save folder's (its files' names and bytes)."""
+    sys.path.insert(0, str(ROOT / "pc/tools"))
+    from rood_rpc import save_digest  # noqa: E402
+    return save_digest(path)
 
 
 # ---- the raw image (memory_card.c) ----
@@ -351,7 +374,7 @@ def multi_hours(source_hours, n):
 
 
 def first_save(source):
-    image = bytearray(pathlib.Path(source).read_bytes())
+    image = bytearray(card_source(source).read_bytes())
     found = saves(image)
     if not found:
         raise ValueError("the source card has no save")
@@ -777,7 +800,7 @@ def score_fixture(kind, kill_flags=None):
         kills, attacks = [120, 80, 45, 30, 4, 12], [300, 220, 40, 10, 0, 5, 0, 0, 2, 75]
         trials[0], trials[1], trials[2] = trial(0x011E09, 0), trial(0x011F00, 1), trial(0x020000, 2)
         trials[3 * 3] = trial(0x002A05, 0)
-        flags[0], flags[4] = 0x80000001, 0x00000100
+        flags[0], flags[4] = 1 << 31 | 1, 1 << 8  # (kill flag bits: the sign bit and two others)
         chain = 17
         st[STATE_FLAGS["bosses"]] = bytes([1, 1, 1, 0, 0, 0])
         st[STATE_FLAGS["chests"]] = bytes([1] * 20 + [0] * 44)
@@ -810,7 +833,7 @@ def score_fixture(kind, kill_flags=None):
     sd[SCOREDATA["trials"]] = b"".join(trials)
     sd[SCOREDATA["max_chain"]] = struct.pack("<H", chain)
     sd[SCOREDATA["clear_count"]] = struct.pack("<II", clears, minutes)
-    sd[SCOREDATA["kill_flags"]] = struct.pack("<26i", *[f if f < 0x80000000 else f - (1 << 32) for f in flags])
+    sd[SCOREDATA["kill_flags"]] = struct.pack("<26i", *[f - (1 << 32) if f >= 1 << 31 else f for f in flags])
     sd[SCOREDATA["streak"]] = struct.pack("<II", 1234 if kind != "fresh" else 0, 99 if kind == "maxed" else 0)
     if kind == "maxed":
         sd[SCOREDATA["streak"]] = struct.pack("<II", 900000000, 900000000)

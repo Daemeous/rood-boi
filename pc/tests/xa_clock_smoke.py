@@ -4,11 +4,11 @@ needs it (xa_audio.c pc_xa_stream_fill), at the music's own rate, with no underr
 import argparse
 import os
 from pathlib import Path
-import shutil
 import time
 
 from checkpoints import ROOT, launch_at
-from rood_rpc import OUT, RpcError
+from rood_rpc import OUT, RpcError, save_copy
+from test_saves import default_save  # noqa: E402
 
 
 def stall(game, phase):
@@ -40,7 +40,7 @@ def stall(game, phase):
 def check(card, out):
     out.mkdir(parents=True, exist_ok=True)
     play_card = out / "xa-clock-card.mcd"
-    shutil.copyfile(card, play_card)
+    save_copy(card, play_card)
     log = out / "xa-clock.log"
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
     env = {"SDL_AUDIODRIVER": "dummy", "ROOD_OUT": str(out),
@@ -77,7 +77,7 @@ def check(card, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--card", type=Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--card", type=Path, default=default_save())
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
     try:

@@ -3,7 +3,7 @@
 
 Python:
     from rood_rpc import Game
-    game = Game.launch(card=copy_of_a_test_card)  # never a player's card: a temp copy (card_fixtures.py)
+    game = Game.launch(card=test_saves)  # run.py's pinned saves (a native save folder) or a card image, never a player's
     game.wait_title()
     game.press("start"); game.run(120)              # run 120 vsyncs, then pause
     print(game.state()); game.screenshot("shot.png")
@@ -50,6 +50,7 @@ import json
 import os
 import pathlib
 import secrets
+import shutil
 import socket
 import signal
 import subprocess
@@ -80,6 +81,48 @@ OUT = pathlib.Path(os.environ.get("ROOD_OUT") or ROOT / "pc/build/boot")
 _symbols = None
 _headless = None
 _launches = itertools.count()
+
+
+def is_save_folder(path):
+    """Whether a save input (Game.launch's card=) is a native save folder (the JSON saves of slot1/ and slot2/, as
+    pc/src/memory_card.c keeps them: run.py's pinned test saves) rather than a card image the game imports."""
+    return bool(path) and pathlib.Path(path).is_dir()
+
+
+def save_copy(source, dest):
+    """A test's private copy of a save input (a native save folder or a card image) at `dest`; returns dest. A
+    folder's import record (imported.txt) stays behind: the copy names no card."""
+    source, dest = pathlib.Path(source), pathlib.Path(dest)
+    if source.is_dir():
+        if dest.is_dir():
+            shutil.rmtree(dest)
+        shutil.copytree(source, dest, ignore=shutil.ignore_patterns("imported.txt"))
+    else:
+        shutil.copyfile(source, dest)
+    return dest
+
+
+def save_digest(path):
+    """sha256 of a save input: a card image's bytes, or a native save folder's files (names and bytes)."""
+    import hashlib
+    path, h = pathlib.Path(path), hashlib.sha256()
+    if path.is_dir():
+        for f in sorted(path.rglob("*")):
+            if f.is_file():
+                h.update(f.relative_to(path).as_posix().encode() + b"\0" + f.read_bytes())
+    else:
+        h.update(path.read_bytes())
+    return h.hexdigest()
+
+
+def _seed_saves(folder, root):
+    """A launch's save root takes the saves of `folder` when it has none yet (as a card is imported once: a save the
+    game makes or deletes there stays as the game left it on the next launch with that root)."""
+    root = pathlib.Path(root)
+    if any((root / slot).is_dir() for slot in ("slot1", "slot2")):
+        return
+    root.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(folder, root, dirs_exist_ok=True, ignore=shutil.ignore_patterns("imported.txt"))
 
 
 def unique_socket():
@@ -523,9 +566,16 @@ class Game:
         env.setdefault("ROOD_GI", "0")  # path tracing is slow on software GL; tests opt in
         # The PS1 glyphs, whatever device the machine has (button_prompts_smoke opts in).
         env.setdefault("ROOD_BUTTON_PROMPTS", "original")
-        env.setdefault("ROOD_CARD1", card or str(OUT / "test-card1.mcd"))
-        if card:
-            env["ROOD_CARD1"] = card
+        # card: a native save folder (run.py's pinned test saves: copied into the launch's save root) or a card
+        # image (imported into it); none: ROOD_SAVE_INPUT (card_fixtures.card_guard's copy), else no saves.
+        card = str(card) if card else os.environ.get("ROOD_SAVE_INPUT") or None
+        folder = card if is_save_folder(card) else None
+        if folder:
+            env["ROOD_SAVE_IMPORT1"] = env["ROOD_SAVE_IMPORT2"] = ""  # the folder's saves only: no card import
+        else:
+            env.setdefault("ROOD_CARD1", card or str(OUT / "test-card1.mcd"))
+            if card:
+                env["ROOD_CARD1"] = card
         env.setdefault("ROOD_CARD2", str(OUT / "test-card2-absent.mcd"))
         # run.py gives direct binary tests a private root. Tests using
         # Game.launch can run several independent games in that suite.
@@ -536,6 +586,11 @@ class Game:
         # Content generated from the disc (content_root.h) goes to a test tree, never the per-user folder.
         env.setdefault("ROOD_CONTENT", str(OUT / "content"))
         env.update(extra_env or {})
+        if folder:
+            for slot in (1, 2):  # a card the caller names (extra_env ROOD_CARDn: a second card's saves) is imported too
+                if f"ROOD_CARD{slot}" in (extra_env or {}) and f"ROOD_SAVE_IMPORT{slot}" not in extra_env:
+                    env[f"ROOD_SAVE_IMPORT{slot}"] = extra_env[f"ROOD_CARD{slot}"]
+            _seed_saves(folder, env["ROOD_SAVE_DIR"])
         if snapshot:
             env["ROOD_SNAPSHOT"] = str(snapshot)
         processes = []

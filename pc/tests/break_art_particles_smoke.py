@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Cast the two Break Arts with zero-height particle emitters in a seeded battle."""
 import argparse
-import shutil
 from pathlib import Path
 
 from charge_skip_soak import OUT, Soak, launch_at, smoke
@@ -61,7 +60,8 @@ def main():
     out = OUT / "break_art_particles"
     out.mkdir(parents=True, exist_ok=True)
     card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(args.card, card)
     log = out / "game.log"
     g = launch_at("save_room", card=str(card), fast=True, log=log,
                   extra_env={"ROOD_GI": "0", "ROOD_INTERPOLATE": "0", "ROOD_WINDOW": "960x720"})

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Modern menus at the largest Interface size (settings ui_scale, pc/src/ui/ui_draw.cpp pc_ui_layout_scale).
 
-    python3 pc/tests/ui_scale_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--scale 175] [--shots]
+    python3 pc/tests/ui_scale_smoke.py [--card pc/build/test-saves] [--out DIR] [--scale 175] [--shots]
 
 From a copy of the card, in the save room, with the modern menus on:
   - ui_scale 100: the layout is 720 high and the picture's width over that (960 at 4:3, 1280 at 16:9): unchanged;
@@ -24,7 +24,6 @@ From a copy of the card, in the save room, with the modern menus on:
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 import tempfile
 import time
@@ -32,9 +31,9 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, wait_for_file  # noqa: E402
+from rood_rpc import OUT, wait_for_file, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 CLOSED = 0x3F
 TABS = ("ashley", "equipment", "items", "abilities", "magick", "lea_monde", "system")
@@ -43,7 +42,7 @@ SCORE_SECTIONS = ("titles", "records", "trials", "bestiary")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the log and pictures here")
     parser.add_argument("--scale", type=int, default=175)
     parser.add_argument("--shots", action="store_true", help="a picture of each screen")
@@ -55,8 +54,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "ui_scale"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     env = {"ROOD_WINDOW": "1280x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0"}
     os.environ.pop("ROOD_SETTINGS", None)

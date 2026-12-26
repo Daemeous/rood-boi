@@ -40,6 +40,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 ZONE = 29
@@ -145,7 +146,7 @@ def tour(args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tour", nargs="?", const=40, type=int, default=0, help="the pairs tour over N rooms (default 40)")
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default=str(rood_rpc.OUT / "room_reload_flat_smoke"))
     parser.add_argument("--rounds", type=int, default=5)
     args = parser.parse_args()

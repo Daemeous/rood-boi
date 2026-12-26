@@ -495,6 +495,7 @@ def play_casts(binary, card, out, kinds, limit):
     sys.path[:0] = [str(ROOT / "pc/tools"), str(ROOT / "pc/tests")]
     cover(binary)
     from checkpoints import launch_at
+    from rood_rpc import save_copy
     import skip_charging_smoke as smoke
     import charge_skip_soak as soak
     out = pathlib.Path(out)
@@ -509,8 +510,7 @@ def play_casts(binary, card, out, kinds, limit):
     os.environ.pop("ROOD_SETTINGS", None)
     (out / "settings.cfg").write_text("shader_reload 0\n" + os.environ.get("BUILD_COMPARE_SETTINGS", ""))  # (the shaders as built: no reload from the worktree)
     env["ROOD_SETTINGS"] = str(out / "settings.cfg")
-    card_copy = out / "card1.mcd"
-    card_copy.write_bytes(pathlib.Path(card).read_bytes())
+    card_copy = save_copy(card, out / "saves")
     socket = f"/tmp/rood-bcompare-{os.getpid()}.sock"
     snap = out / "room.snap"
     g = launch_at("save_room", card=card_copy, fast=True, log=out / "boot.log", extra_env=env, socket_path=socket)
@@ -1359,6 +1359,7 @@ def play_menus(binary, card, out, names, sample, claims, aspect="4:3", extra_env
     import classic_parity as cp
     import rood_rpc
     from checkpoints import launch_at
+    from rood_rpc import save_copy
     out = pathlib.Path(out)
     (out / "plugins").mkdir()
     settings = out / "settings.cfg"
@@ -1378,11 +1379,10 @@ def play_menus(binary, card, out, names, sample, claims, aspect="4:3", extra_env
     env["ROOD_PLUGINS_SHIPPED"] = frozen_plugins(out)
     results = {}
     for name in names:
-        card_copy = out / f"card-{name}.mcd"
         if name in ("dialogue", "emote_arrow", "opening", "opening_events", "opening_quote") or name.startswith("story_"):  # (no card: the title's cursor then rests on New Game, the checkpoint's way in)
             card_copy = out / "no-card.mcd"
         else:
-            card_copy.write_bytes(pathlib.Path(card).read_bytes())
+            card_copy = save_copy(card, out / f"saves-{name}")
         g = launch_at(CHECKPOINT.get(name, "save_room"), card=str(card_copy), fast=not os.environ.get("BUILD_COMPARE_PACED"), log=out / f"{name}.log", extra_env=env)  # (BUILD_COMPARE_PACED=1: the game at its own speed, as played, not unpaced)
         if renderer == "null":  # (no pixels: the drawing stream's chain from here is the picture)
             os.environ["BUILD_COMPARE_ITEMS"] = "1"
@@ -1962,11 +1962,13 @@ def compare_audio(args):
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "pc/tests"))
+    from test_saves import default_save  # noqa: E402
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("old")
     parser.add_argument("new", nargs="?", default=str(ROOT / "pc/build/boot64/rood_battle_probe"))
     parser.add_argument("--old-plugins", metavar="DIR", help="OLD's shipped plugins (default: discover beside OLD or in its checkout)")
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--seconds", type=int, default=30)
     parser.add_argument("--present", action="store_true", help="the comparison is of the presented picture (RPC present_dump: what the player sees) and no RPC screenshot is taken (a screenshot reads the display back and bakes the text overlay where a stale area is read, which changes what is shown). Fight, rooms, --menus")
     parser.add_argument("--vram-stream", action="store_true", help="--menus: each sampled frame also carries the VRAM stream's running digest (RPC vram_stream; both builds need it)")

@@ -25,7 +25,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy, save_digest  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 # ENDING.PRG's data, by name (the build puts each where it lives: its PS1 address or a native region).
@@ -45,7 +46,7 @@ def mean(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--evidence", help="save the screens (PNG) here")
     args = ap.parse_args()
@@ -55,8 +56,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "ending"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     socket = os.environ.get("ROOD_RPC") or f"/tmp/rood-ending-{os.getpid()}.sock"
     failures = []
 
@@ -140,7 +141,7 @@ def main():
             if check(continue_save(), "continued the save again"):
                 second = ending(2)
             check(second == first, f"pass 2 gives the same score, map and rank ({second} == {first})")
-        check(card.read_bytes() == pathlib.Path(args.card).read_bytes(), "the card copy is unchanged (nothing saved)")
+        check(save_digest(card) == save_digest(args.card), "the saves' copy is unchanged (nothing saved)")
         check(not crashed(), "no [UNIMPLEMENTED] or crash in the game log")
     finally:
         game.close()

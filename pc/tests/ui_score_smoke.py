@@ -848,7 +848,7 @@ def robustness(b, check):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    from card_fixtures import default_save
+    from test_saves import default_save  # noqa: E402
     parser.add_argument("--card", default=str(default_save()), help="the source card (copied; never a player card)")
     parser.add_argument("--out", help="keep the logs here")
     parser.add_argument("--only", default="1,2,3,4,5,6,7,8", help="cases to run (1 and 2 run together)")

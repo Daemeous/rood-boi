@@ -27,9 +27,7 @@ anti-aliasing:
 import argparse
 import os
 import pathlib
-import shutil
 import struct
-import subprocess
 import sys
 
 import numpy as np
@@ -38,7 +36,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 YAW = "vs_view.camera.angles.vy"
@@ -49,16 +48,6 @@ SETTINGS = ("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamer
 # wall_pieces_smoke covers the whole piece fading.)
 SEE = {"gameplay_walls_see_whole": 1, "gameplay_walls_see_radius": 150, "gameplay_walls_see_softness": 0.5, "gameplay_walls_see_opacity": 0.2,
        "gameplay_walls_see_style": "soft", "gameplay_walls_see_enemies": True}
-
-
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
 
 
 def changed(a, b, tol=24):
@@ -89,7 +78,7 @@ class Session:
         settings.write_text(SETTINGS)
         env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_GI": "0", "ROOD_SCALE": "3",
                "ROOD_SETTINGS": str(settings)}
-        shutil.copyfile(card, out / f"card-{name}.mcd")
+        save_copy(card, out / f"card-{name}.mcd")
         launch = {"fast": True, "log": out / f"game-{name}.log", "extra_env": env}
         self.game = launch_at("save_room", card=str(out / f"card-{name}.mcd"), **launch)
 
@@ -136,7 +125,7 @@ class Session:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():

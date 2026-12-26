@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ui_text keeps a left-aligned line of the information box left, whatever its width (pc/src/ui_text.c fit_string, ui_text_align_*).
 
-    python3 pc/tests/ui_text_info_align_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/ui_text_info_align_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The information box (text box 7, 256 game pixels across, its text from x = 16) holds two-line messages with both lines at the
 left margin; the game centres a line only with the justify code of its text (_printVariableWidthFont). The line layout used to read the
@@ -21,7 +21,6 @@ import argparse
 import json
 import os
 import pathlib
-import shutil
 import sys
 
 os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
@@ -29,7 +28,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 sys.path.insert(0, str(ROOT))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from menu_nav import top_command  # noqa: E402
 from tools.etc.vsString import encode_raw  # noqa: E402
@@ -83,7 +83,7 @@ def info_lines(game, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -91,8 +91,8 @@ def main():
         return 77
     out = (pathlib.Path(args.out) if args.out else OUT / "ui_text_info_align").resolve()
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     os.environ.pop("ROOD_SETTINGS", None)
     env = {"ROOD_WINDOW": "1920x1080", "ROOD_LIGHTS": str(out / "lights"), "ROOD_GI": "0"}
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env=env)

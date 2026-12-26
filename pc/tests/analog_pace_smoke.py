@@ -26,8 +26,9 @@ import math
 import subprocess
 import sys
 
-from analog_common import Checks, default_card, field_game, prepare, stick_at, warp
+from analog_common import Checks, field_game, prepare, stick_at, warp
 
+from test_saves import default_save  # noqa: E402
 ROOM = (48, 21)
 HEADING = 160  # from forward: open ground in this room (all the way east)
 HOLD = 40
@@ -36,7 +37,7 @@ RUN_UNITS = 9.0  # the run, units a vsync (the stat's 18 a game frame)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "analog_pace")

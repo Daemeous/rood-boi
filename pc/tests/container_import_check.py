@@ -8,7 +8,7 @@ an armor, loose gems, two misc stacks). Each container section is decoded from t
 resident store and written back as a card image gets it (container_ops_probe --import): the bytes must be
 the same. Skipped (77) without a card.
 
-    python3 pc/tests/container_import_check.py [--card pc/build/test-card1.mcd]"""
+    python3 pc/tests/container_import_check.py [--card pc/build/test-saves]"""
 import argparse
 import pathlib
 import subprocess
@@ -17,6 +17,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 
 BAG_AT, BAG_SIZE = 0x7C8, 0xF00  # savedata_t.inventory (MENU7 260.c)
@@ -24,9 +25,9 @@ BAG_AT, BAG_SIZE = 0x7C8, 0xF00  # savedata_t.inventory (MENU7 260.c)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
-    card = pathlib.Path(args.card)
+    card = cf.card_source(args.card)  # (a card image: the import is the subject)
     if not card.exists():
         print("container_import_check: no card, skipped")
         return 77

@@ -2,7 +2,7 @@
 """A moving platform's shadow darkens the floor and water under it as on the
 PS1: translucent (subtractive), not a black square.
 
-    python3 pc/tests/platform_shadow_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/platform_shadow_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Rooms with moving platforms (MPD section 12: lifts, the floating blocks
 with a magic circle on top in Rue Vermillion) draw a flat square under each
@@ -46,9 +46,9 @@ from PIL import Image, ImageDraw
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from editor_cutaway_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 ZONE, ROOM = 32, 3
 SECTION12 = 0xA8  # vs_battle_roomData.section12 (a pointer), its length at 0x48
@@ -96,7 +96,7 @@ def luminance(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames and logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -104,8 +104,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "platform_shadow"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     # The room's lights from the committed packs (a private user layer): the
     # lit picture the bug showed in. (Unlit, the raw PS1 picture, this water
     # is darker, about (8, 12, 16), than the square's grey (32): B-F leaves

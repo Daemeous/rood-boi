@@ -2,7 +2,7 @@
 """The screen fade layer on screens of 2D alone (T2, pc/docs/plans/2026-12-06-t2-native-ui.md, slice 1): a fade the game draws as a flat full-screen quad
 over a screen with no camera is evaluated at every image of the display, from the level each game frame published, not shown as the game's step.
 
-    python3 pc/tests/screen_fade_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes credits_skip]
+    python3 pc/tests/screen_fade_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144] [--scenes credits_skip]
 
 Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ) from a mark, the same inputs: at the display's rate, with every image pinned to
 its game frame's tick, and with interpolation off (the game's memory) (present_steps.scene_rates), a burst of the images through the fade; and
@@ -24,6 +24,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 
 failures = []
@@ -90,7 +91,7 @@ def run_scene(scene, out, card, hz):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(PS.ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="a directory for the runs")
     parser.add_argument("--hz", type=float, default=144.0)
     parser.add_argument("--scenes", default=",".join(SCENES))

@@ -2,7 +2,7 @@
 """Training spawns (pc/src/enemy_spawn.c, RPC spawn_enemy): any bestiary enemy spawned into a room of another zone.
 Design: pc/docs/plans/2026-12-14-enemy-spawn.md.
 
-    python3 pc/tests/enemy_spawn_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/enemy_spawn_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one): the weapon drawn in the save room, then the Wine Cellar (zone 9 room 18)
 by RPC room_goto with its enemies benched and no scripts, Ashley on the lower floor (cell 3, 9); the moment marked.
@@ -31,7 +31,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from analog_common import Checks, default_card, field_game, prepare  # noqa: E402
+from analog_common import Checks, field_game, prepare  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 ROOM, CELL = (9, 18), [3, 0, 9, 0]
 FIELD, ACTION = 1, 2  # vs_battle_execMode
@@ -40,7 +41,7 @@ ENEMIES = {12: "Goblin", 28: "Bat", 38: "Minotaur", 10: "Ghost", 11: "Wraith"}  
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory (screenshots kept there)")
     parser.add_argument("--entries", help="bestiary entries to try, comma-separated (default: the three above)")
     args = parser.parse_args()

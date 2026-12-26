@@ -17,7 +17,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from analog_common import Checks, field_game, prepare  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import vertex_seams as vs  # noqa: E402
 
 ROOMS = [(9, 17), (45, 0), (34, 0)]
@@ -25,7 +25,7 @@ ROOMS = [(9, 17), (45, 0), (34, 0)]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "vertex_seams")

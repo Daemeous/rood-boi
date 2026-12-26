@@ -17,6 +17,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 from effect_census import warp  # noqa: E402
 
 
@@ -30,7 +31,8 @@ def run(out, limit):
     work = out / "actions"
     work.mkdir()
     card = work / "card1.mcd"
-    shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(default_save(), card)
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=work), "ROOD_PREFABS": str(work / "prefabs"),
            "ROOD_LIGHTING": str(work / "lighting"), "ROOD_GI": "0", "ROOD_OUT": str(work)}
     (work / "prefabs").mkdir()

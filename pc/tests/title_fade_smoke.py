@@ -2,7 +2,7 @@
 """The title's fade-out after Continue / New Game matches the original frame
 by frame (no black box over the menu panel, no backdrop left unfaded).
 
-    python3 pc/tests/title_fade_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/title_fade_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 TITLE vs_title_exec leaves the title by drawing a full-screen subtractive
 tile (8, 8, 8) 64 times over a picture it no longer redraws, so everything
@@ -41,7 +41,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 STEPS = (1, 2, 4, 6, 9, 12, 16, 20, 25, 30, 36, 44)  # vsyncs after the press (the fade: 64)
@@ -91,7 +91,7 @@ def main():
         cards = []
         if card.exists():
             cards = [work / "card.mcd"]
-            shutil.copyfile(card, cards[0])
+            save_copy(card, cards[0])
         env = {"ROOD_WINDOW": window, "ROOD_GI": "0", "ROOD_LIGHTS": str(work / "lights"),
                "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("title", card=cards[0] if cards else None, log=work / "game.log", extra_env=env,
@@ -172,7 +172,7 @@ def main():
         cards = []
         if card.exists():
             cards = [work / "card.mcd"]
-            shutil.copyfile(card, cards[0])
+            save_copy(card, cards[0])
         env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("save_room", card=cards[0] if cards else None, log=work / "game.log", extra_env=env,
                          fast=True, socket_path=f"/tmp/rood-resetfade-{os.getpid()}-{interp}.sock")
@@ -228,7 +228,7 @@ def main():
         cards = []
         if card.exists():
             cards = [work / "card.mcd"]
-            shutil.copyfile(card, cards[0])
+            save_copy(card, cards[0])
         env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("save_room", card=cards[0] if cards else None, log=work / "game.log", extra_env=env,
                          fast=True, socket_path=f"/tmp/rood-gameover-{os.getpid()}-{interp}.sock")
@@ -272,7 +272,7 @@ def main():
         work.mkdir()
         (work / "settings.cfg").write_text(f"interpolate {interp}\nwidescreen 0\ninternal_resolution 2\n")
         cards = [work / "card.mcd"]
-        shutil.copyfile(card, cards[0])
+        save_copy(card, cards[0])
         env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("title", card=cards[0], log=work / "game.log", extra_env=env, fast=True,
                          socket_path=f"/tmp/rood-filefade-{os.getpid()}-{interp}.sock")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ui_text's line layout keeps the columns the game pads its lists into (pc/src/ui_text.c, "columns").
 
-    python3 pc/tests/ui_text_columns_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/ui_text_columns_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The magic class list (MENU0: "WARLOCK   (ATT)", "SHAMAN    (REC)", "SORCERER  (AID)", "ENCHANTER (AFF)") is one string a row
 with its names padded by spaces so that "(" starts every row at one column. A segment of the line layout starts after a gap of more
@@ -17,15 +17,14 @@ import json
 import re
 import os
 import pathlib
-import shutil
 import struct
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import menu0_levelled_smoke as m  # noqa: E402
 
 failures = []
@@ -64,7 +63,7 @@ def parens(lines):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -72,8 +71,8 @@ def main():
         return 77
     out = (pathlib.Path(args.out) if args.out else OUT / "ui_text_columns").resolve()
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     env = {"ROOD_WINDOW": "1280x720", "ROOD_GI": "0"}
     if not os.environ.get("ROOD_OUT"):
         env["ROOD_OUT"] = str(out)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The shipped weapon materials (pc/tools/weapon_materials.py; catalog entries `where: "weapon_materials"`) apply to the weapon and the shield Ashley holds.
 
-    python3 pc/tests/weapon_held_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/weapon_held_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 An entry names a weapon by its content key (model_key.h) and the palette by the key of the colours its textures use (emissive.cpp object_palette_key),
 and the studio gives both the same way the game draws them in play. In a copy of the card's game, with the shipped catalog and no user materials:
@@ -31,7 +31,8 @@ os.environ.setdefault("ROOD_RENDERER", "vulkan")
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from material_instances_smoke import frame, settle  # noqa: E402
 
 ROOM = (9, 4)
@@ -51,7 +52,7 @@ def shipped():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default=str(OUT / "weapon_held_smoke"))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -73,7 +74,7 @@ def main():
     (tmp / "uc.json").write_text('{"format":2,"entries":[]}')
     (tmp / "s.cfg").write_text("aspect 4:3\nui_menus 0\n")
     card = tmp / "c.mcd"
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     env = {"ROOD_MATERIALS": str(tmp / "m"), "ROOD_MATERIAL_CATALOG_USER": str(tmp / "uc.json"), "ROOD_LIGHTS": str(tmp / "l"),
            "ROOD_STUDIO": str(tmp / "st.json"), "ROOD_SETTINGS": str(tmp / "s.cfg"), "ROOD_WINDOW": "640x480", "ROOD_GI": "0",
            "ROOD_PAINT_STACKS": str(tmp / "stacks")}

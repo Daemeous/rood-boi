@@ -23,7 +23,7 @@ saying why. A break art's bone trail follows the weapon's bones, and with no wea
 original reads through the null pointer; the port stopped on it). The game starts a break art only for an armed actor, so the driver does
 too.
 
-Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it."""
+Needs the pinned test saves (pc/build/test-saves); SKIP (77) without it."""
 import argparse
 import pathlib
 import shutil
@@ -32,6 +32,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 FIRE_BREATH, BLOODY_SIN, BASE_ATTACK = 147, 181, 1
 UNUSED = (166, 183)
@@ -42,7 +43,7 @@ UNARMED_ROOM, UNARMED_ENEMY = (56, 22), 2
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -98,7 +99,8 @@ def main():
         where = out / tag
         where.mkdir()
         card = where / "card1.mcd"
-        shutil.copyfile(args.card, card)
+        from rood_rpc import save_copy  # noqa: E402
+        save_copy(args.card, card)
         env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_OUT": str(where), "ROOD_AUDIO": "none"}
         g = launch_at("save_room", card=card, fast=True, log=where / "boot.log", extra_env=env)
         warp(g, zone, room, enemies=True)

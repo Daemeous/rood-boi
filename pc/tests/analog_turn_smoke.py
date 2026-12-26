@@ -15,15 +15,16 @@ Market, the stick turned 90 degrees from where he faces and held at 100%, 60% an
 import argparse
 import sys
 
-from analog_common import Checks, default_card, field_game, prepare, stick_at, warp, wrap
+from analog_common import Checks, field_game, prepare, stick_at, warp, wrap
 
+from test_saves import default_save  # noqa: E402
 ROOM = (48, 21)
 HOLD = 60
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "analog_turn")

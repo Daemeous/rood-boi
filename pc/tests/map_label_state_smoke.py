@@ -15,7 +15,7 @@ same vsyncs. The checks:
 Only the words are compared, not the pictures: a state holds no picture of the target (picture_state_smoke.py checks what is
 shown after a load).
 
-    python3 pc/tests/map_label_state_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/map_label_state_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 SKIP (77) without the pinned test card."""
 import argparse
@@ -27,6 +27,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 from map_present_smoke import open_map  # noqa: E402
 
@@ -61,7 +62,7 @@ def record(g):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default=str(ROOT / "pc/build/map_label_state"))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():

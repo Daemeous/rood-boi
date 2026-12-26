@@ -3,7 +3,7 @@
 pc/docs/plans/2026-10-18-freedom-and-fast-iteration.md F6) as an agent uses
 it: rood_repl.py -e against a running game, one process per call.
 
-    python3 pc/tests/repl_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/repl_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 One game from the save_room checkpoint, the modern look, rood.hud from a copy
 of pc/plugins (so the test can save its file):

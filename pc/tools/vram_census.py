@@ -20,6 +20,8 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 ROOMS = "40,3;10,1;9,0;22,0;48,10;53,1;32,3;24,4"
 ROUTES = "dialogue,story_evt-0001,story_evt-0069,items,status,title,areamap,storage,data,map,platforms,magic,ending,forest,transition"
 KINDS = ("upload", "fill", "copy_dst", "copy_src", "store", "raster", "texel", "clut", "display")
@@ -27,7 +29,7 @@ KINDS = ("upload", "fill", "copy_dst", "copy_src", "store", "raster", "texel", "
 
 def run(binary, args, env_extra):
     """One game of the route (build_compare's own play children): the census it reported."""
-    card = str(ROOT / "pc/build/test-card1.mcd")
+    card = str(default_save())
     with tempfile.TemporaryDirectory(prefix="vcensus-") as census, tempfile.TemporaryDirectory(prefix="vcensus-game-") as out:
         env = dict(os.environ, BUILD_COMPARE_VRAM_CENSUS=census, **env_extra)
         child = (["--play", binary, "--seconds", "30"] if not args else ["--play-menus", binary] + args)

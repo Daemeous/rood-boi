@@ -32,6 +32,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 HZ = 144.0
 CLASSES = {"GAME": (20.0, 45.0), "FIELD": (48.0, 75.0), "DISPLAY": (120.0, 1e9), "ABOVE": (60.0, 1e9), "SMOOTH": (90.0, 1e9),
@@ -113,7 +114,7 @@ def value(results, label, region, key):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="where the runs' logs and heat maps go (game imagery: keep it out of git)")
     parser.add_argument("--scenes", help="comma-separated subset of: " + ", ".join(SCENES))
     parser.add_argument("--table", action="store_true", help="print every measured region too")

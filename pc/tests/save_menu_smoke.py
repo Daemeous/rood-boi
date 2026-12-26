@@ -4,7 +4,7 @@ frames (the user's report: in the save point's DATA > LOAD menu, slot 1's
 location thumbnail was a white/blue blotch and the empty slots' "NO DATA"
 images grey streaks).
 
-    python3 pc/tests/save_menu_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/save_menu_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself, inside
 card_fixtures.card_guard: the player's cards hashed before and after;
@@ -72,11 +72,6 @@ SLOTS = 3  # slots shown in the list
 MAX_ERROR = 16.0  # mean |difference| per channel; cursor and labels overlap a few pixels
 
 
-def default_card():
-    """The tests' pinned card (run.py default_save), never the player's."""
-    return default_save()
-
-
 def data_file(name):
     for base in (ROOT / "data",):
         if (base / name).exists():
@@ -128,7 +123,7 @@ def slot_errors(vram, images):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():

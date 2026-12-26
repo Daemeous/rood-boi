@@ -16,7 +16,7 @@ what the game holds after the load:
 Card safety as the other save tests (card_fixtures.card_guard; the player's cards hashed before and after).
 Skipped (77) without a card.
 
-    python3 pc/tests/container_resident_check.py [--card pc/build/test-card1.mcd]"""
+    python3 pc/tests/container_resident_check.py [--card pc/build/test-saves]"""
 import argparse
 import os
 import pathlib
@@ -26,7 +26,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 
@@ -55,7 +55,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=None)
     args = parser.parse_args()
-    card = pathlib.Path(args.card) if args.card else cf.default_save()
+    card = cf.card_source(args.card or cf.default_save())  # (a card image: the import is the subject)
     if not card.exists():
         print("SKIP: no memory card", card)
         return 77
@@ -86,7 +86,7 @@ def main():
     with cf.card_guard(out / "cards", source=card) as cards:
         for name, data, counts, from_sidecar, max_ref in cases:
             path = out / f"case-{len(name)}-{name.split()[0]}.mcd"
-            shutil.copyfile(cards.card1, path)
+            save_copy(cards.card1, path)
             side = pathlib.Path(str(path) + ".container1")
             if data is not None:
                 side.write_bytes(data)

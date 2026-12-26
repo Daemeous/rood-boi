@@ -21,7 +21,7 @@ state, the picture taken at fixed game frames of the cast, in 4:3 and in widescr
   extra). The widescreen pictures are compared and printed, not checked: there the game's edges were offsets in its narrowed pixels, stretched
   across by 4/3 on the screen, and the renderer's keep the ribbon's width in every direction.
 
-Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures are game imagery: they stay in --out and the recording
+Needs the pinned test saves (pc/build/test-saves); SKIP (77) without it. The pictures are game imagery: they stay in --out and the recording
 directory, not in git."""
 import argparse
 import pathlib
@@ -34,6 +34,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 SPELLS = (122, 98)  # trails5's trails; particleRender's ribbons
 TICKS = {122: (10, 14, 18, 22, 26, 30, 32, 34, 36, 38, 40), 98: (64, 66, 68, 70, 72, 74, 76, 78, 80)}  # game frames after the cast starts: 122 its crystal, then its trails from 32; 98 its ribbons from 64
@@ -53,7 +54,7 @@ def beyond_shift(was, now):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--record")
     parser.add_argument("--against")
@@ -87,7 +88,8 @@ def main():
         where = out / tag
         where.mkdir()
         card = where / "card1.mcd"
-        shutil.copyfile(args.card, card)
+        from rood_rpc import save_copy  # noqa: E402
+        save_copy(args.card, card)
         (where / "settings.cfg").write_text("render_thread 2\naa off\ninterpolate 0\nui_menus 0\npresent_pacing 1\nshader_reload 0\n"
                                             + ("" if wide else "aspect 4:3\n"))
         env = {"ROOD_WINDOW": "1280x720" if wide else "960x720", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=where),

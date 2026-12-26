@@ -31,7 +31,6 @@ to test the text paths):
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 
 import numpy as np
@@ -41,9 +40,9 @@ from scipy import ndimage
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from button_prompts_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 CLOSED = 0x3F
 BATTLE_ABILITIES, QUICK_MANUAL = 2, 9  # top-level rows
@@ -62,7 +61,7 @@ def check(ok, what):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", type=pathlib.Path, default=default_card())
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--shots", type=pathlib.Path)
     args = parser.parse_args()
     if not args.card.exists():
@@ -73,7 +72,7 @@ def main():
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)
     card = work / "card.mcd"
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     env = {"ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_BUTTON_PROMPTS": "",
            "ROOD_GI": "0"}
     if os.environ.get("ROOD_RENDERER") == "vulkan" and os.environ.get("VK_LAYER_PATH"):

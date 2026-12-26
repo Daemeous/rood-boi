@@ -36,7 +36,9 @@ from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import Game  # noqa: E402
+from rood_rpc import Game, save_copy  # noqa: E402
+sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 DEFAULT_MODES = "off,fxaa,smaa,msaa2,msaa4,msaa8,msaa4+smaa,ssaa1.5,ssaa2"
 FIRST_ROOM = 1500  # golden_frames.py: vsyncs after New Game
@@ -76,7 +78,7 @@ def crop_sheet(images, box, zoom, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--window", action="append")
     parser.add_argument("--modes", default=DEFAULT_MODES)
     parser.add_argument("--scale", type=int, default=4, help="internal resolution (supersampling raises it)")
@@ -104,7 +106,7 @@ def main():
         card = None
         if pathlib.Path(args.card).exists():
             card = str(out / "card1.mcd")
-            shutil.copyfile(args.card, card)
+            save_copy(args.card, card)
         game = Game.launch(fast=False, card=card, log=out / f"game-{window}.log", extra_env=env,
                            socket_path=f"/tmp/aa-bench-{os.getpid()}.sock")
         try:

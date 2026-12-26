@@ -11,7 +11,7 @@ the same whatever the source:
   the credits' pictures and of the wav).
 ROOD_ASSETS=check also compares every sector the drive serves with the image's and stops on a difference.
 
-    python3 pc/tests/stream_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--digest FILE]
+    python3 pc/tests/stream_smoke.py [--card pc/build/test-saves] [--out DIR] [--digest FILE]
 """
 import argparse
 import hashlib
@@ -23,7 +23,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 RATE = 44100
@@ -51,7 +52,7 @@ def audio(path, first, last):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--full", action="store_true", help="play both streams to their ends (with ROOD_ASSETS=check: every sector of both files compared with the image's)")
     ap.add_argument("--ending-shift", type=int, default=0, help="the ending's pictures are taken this many vsyncs earlier (the game's own waits around the music were removed: its credits run that much sooner)")
@@ -97,8 +98,8 @@ def main():
     digest += [f"intro frames {' '.join(shots)}", f"intro audio {md5}"]
 
     # ---- the ending ----
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     wav = out / "ending.wav"
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"  # boot to the save: a game resumed from a save state records no audio
     game = launch_at("save_room", card=card, fast=True, log=out / "ending.log", audio=f"wav:{wav}", extra_env={"ROOD_GI": "0"})

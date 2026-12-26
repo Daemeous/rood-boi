@@ -15,7 +15,7 @@ Scenes: Snowfly Forest (zone 40 room 0), whose sparkles (the game's weather kind
   density 1, size 1, brightness 1 (the defaults) make the first ones: the look is data;
 - --against: every picture is the recording's, pixel for pixel (the proof that moving the tiles into the renderer changed nothing).
 
-Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures are game imagery: they stay in --out and the
+Needs the pinned test saves (pc/build/test-saves); SKIP (77) without it. The pictures are game imagery: they stay in --out and the
 recording directory, not in git."""
 import argparse
 import hashlib
@@ -29,6 +29,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import sky_native_smoke as base  # noqa: E402
 
 # Scenes: Snowfly Forest (the sparkles, weather kind 3) in a room warp, and the opening's burning town (rain, kind 1) at its checkpoint.
@@ -65,7 +66,7 @@ def pictures(s, scene, census=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(base.card_default()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--record")
     parser.add_argument("--against")

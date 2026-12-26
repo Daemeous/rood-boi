@@ -3,7 +3,7 @@
 no slivers and no gaps (pc/src/render.c and pc/shaders/vulkan/native.geom:
 object culling; pc/src/ui/ashley_bridge.c no_rim_copy; menu_studio.glsl).
 
-    python3 pc/tests/ui_ashley_detail_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/ui_ashley_detail_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one), in the save room, ui_menus on,
 anti-aliasing off, 4:3 in a 1440x1080 window (the detail view: 4x), the
@@ -42,9 +42,9 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4
 WINDOW = (1440, 1080)
@@ -157,7 +157,7 @@ def gaps(depth, box):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the pictures")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -167,8 +167,8 @@ def main():
     from PIL import Image
     out = pathlib.Path(args.out) if args.out else OUT / "ui_ashley_detail"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     settings = out / "settings.cfg"
     settings.write_text("aa none\n")

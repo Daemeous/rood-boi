@@ -4,7 +4,7 @@ makes every one once. A renamed or dropped definition (the build also refuses on
 the game here. The native VRAM texture's handle is the one the editor's view, the path tracer and the probe GI take; it is a real texture
 under OpenGL and 0 under Vulkan.
 
-    python3 pc/tests/hw_calls_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/hw_calls_smoke.py [--card pc/build/test-saves]
 
 Runs the field scene in render_thread 0, 1 and 2 (the request runs on the renderer's thread, after every record this thread made).
 
@@ -24,6 +24,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "pc/tools"), str(ROOT / "pc/tests")]
 from checkpoints import launch_at  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 failures = []
 results = []
@@ -100,7 +101,7 @@ def redraw_tests(game, out, thread):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)

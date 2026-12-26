@@ -27,6 +27,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 from rood_rpc import OUT, Game  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 FIXTURES = ROOT / "pc/tests/lua/thread_plugins"
 PLUGIN = "test.slow"
@@ -161,7 +162,7 @@ def main():
     global ARGS
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--seconds", type=float, default=3)
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--burners", type=int, default=4)
     ap.add_argument("--light", type=float, default=10, help="the tick under a field, ms")
     ap.add_argument("--stall", default="8:1", help="ROOD_TEST_STALL for the light tick: the game thread's own work")

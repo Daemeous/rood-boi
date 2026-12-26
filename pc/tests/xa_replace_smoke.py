@@ -3,13 +3,13 @@
 import argparse
 import os
 from pathlib import Path
-import shutil
 import struct
 import tempfile
 import wave
 
 from checkpoints import ROOT, launch_at
-from rood_rpc import OUT, Game
+from rood_rpc import OUT, Game, save_copy
+from test_saves import default_save  # noqa: E402
 
 # Deliberately end within a 2352-frame XA block. Distinct signed ramps make
 # channel swaps, skipping ahead by a raw movie sector, and restarts detectable.
@@ -120,7 +120,7 @@ def capture(out, env, name, label, *, snapshot=None, disabled=False):
 
 
 def check(card, out):
-    shutil.copyfile(card, out / "card.mcd")
+    save_copy(card, out / "card.mcd")
     env = {f"ROOD_{key}": str(out / path) for key, path in {
         "OUT": ".", "CARD2": "absent.mcd", "SETTINGS": "settings.cfg", "IMGUI_INI": "imgui.ini",
         "LIGHTS": "lights", "PREFABS": "prefabs", "PLUGINS": "plugins", "PLUGIN_DATA": "plugin-data",
@@ -180,7 +180,7 @@ def check_pcm(name, original, replaced, muted, onset):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--card", type=Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--card", type=Path, default=default_save())
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"

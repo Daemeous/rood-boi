@@ -2,7 +2,7 @@
 """The port's particle system and its first use, dust motes (pc/src/particles.cpp,
 particle_math.h; Vulkan vk_particles.inc, OpenGL gl_present.c; pc/docs/Particles.md).
 
-    python3 pc/tests/particles_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only NAME,...]
+    python3 pc/tests/particles_smoke.py [--card pc/build/test-saves] [--out DIR] [--only NAME,...]
 
 From a copy of the pinned card into its save room, with a scratch lights
 directory (ROOD_LIGHTS) and settings file (ROOD_SETTINGS); the room's packs
@@ -53,9 +53,9 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, RpcError  # noqa: E402
+from rood_rpc import OUT, RpcError, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from editor_selection_smoke import pinned_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 EMITTER = "dusttest000001"  # the test's emitters' ids (items emitter:<id>)
 FAR = "dusttest000002"
@@ -98,7 +98,7 @@ def start(args):
     out = pathlib.Path(args.out) if args.out else OUT / "particles_smoke"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    shutil.copyfile(card, out / "card1.mcd")
+    save_copy(card, out / "card1.mcd")
     user = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     assets = out / "emitters"  # a copy: the assets section edits it
     shutil.copytree(ROOT / "pc/assets/emitters", assets)
@@ -863,7 +863,7 @@ SECTIONS = [check_items, check_assets, check_motes, check_picture, check_editor,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     parser.add_argument("--only", help="comma-separated section names (items, motes, ...)")
     args = parser.parse_args()

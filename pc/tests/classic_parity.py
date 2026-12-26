@@ -4,7 +4,7 @@
 owns against the game's own drawing of the same element in the same frame,
 packet for packet.
 
-    python3 pc/tests/classic_parity.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/classic_parity.py [--card pc/build/test-saves] [--out DIR]
         [--renderer null|vulkan] [--kind status,chain]
 
 One game from the save_room checkpoint (a copy of the card), the classic look

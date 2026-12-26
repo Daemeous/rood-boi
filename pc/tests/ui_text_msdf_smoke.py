@@ -43,12 +43,12 @@ def check(ok, message):
 
 def shot(out, field):
     from menu_nav import top_command
-    from weapon_slots_smoke import default_card
+    from test_saves import default_save  # noqa: E402
     d = out / field
     d.mkdir(parents=True, exist_ok=True)
     (d / "settings.cfg").write_text(SETTINGS + f"ui_text_field {field}\n")
     card = d / "card1.mcd"
-    shutil.copyfile(default_card(), card)
+    shutil.copyfile(default_save(), card)
     g = launch_at("save_room", card=card, fast=True, log=d / "game.log",
                   socket_path=f"/tmp/rood-msdf-{field}-{os.getpid()}.sock",
                   extra_env={"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": f"{WINDOW[0]}x{WINDOW[1]}", "ROOD_AUDIO": "none"})

@@ -2,7 +2,7 @@
 """The first-person camera plugin (pc/plugins/rood.fps_camera; the host's eye view, pc/src/camera_stick.c "the eye view";
 design pc/docs/plans/2026-12-17-fps-camera-design.md).
 
-    python3 pc/tests/fps_camera_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--main BINARY] [--shots DIR]
+    python3 pc/tests/fps_camera_smoke.py [--card pc/build/test-saves] [--out DIR] [--main BINARY] [--shots DIR]
 
 Zone 9 room 18 (camera_stick_action_smoke's room) with its enemies, from in-process marks:
   - off: the plugin off (its default), the weapon drawn, Ashley walked and turned: the eye view never engaged, held or
@@ -39,6 +39,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import camera_stick_action_smoke as action_smoke  # noqa: E402
 
 ROOM = action_smoke.ROOM
@@ -155,7 +156,7 @@ def heading_error(move, yaw):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--main", help="a build of main: the off lane must match it vsync by vsync")
     ap.add_argument("--shots", help="a directory for a screenshot of each stage")

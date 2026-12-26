@@ -27,6 +27,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 failures = []
 
@@ -46,7 +47,7 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
     binary = os.environ.get("ROOD_BINARY") or str(ROOT / "pc/build/boot64/rood_battle_probe")
-    card = os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd")
+    card = str(default_save())
     env = dict(os.environ, BUILD_COMPARE_ENEMY_ROOMS="24,1", ROOD_CAST_EXTRA="188,224", ROOD_CAST_ONLY="188,224")
     done = subprocess.run([sys.executable, str(ROOT / "pc/tools/build_compare.py"), binary, "--play-casts", "--casts", "enemies", "--out", str(out),
                            "--card", card], env=env, capture_output=True, text=True, timeout=600)

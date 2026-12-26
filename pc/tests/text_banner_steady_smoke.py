@@ -2,7 +2,7 @@
 """A centred battle banner (the spell's name, Spell: "Lightning Bolt", at the bottom while it is cast) stays where the game centres it, on every
 frame (pc/src/ui_text.c fit_string; the default text layout, ui_text_layout line).
 
-    python3 pc/tests/text_banner_steady_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--spell 98] [--frames 40]
+    python3 pc/tests/text_banner_steady_smoke.py [--card pc/build/test-saves] [--out DIR] [--spell 98] [--frames 40]
 
 With --stride N the clock text layout reads advances N counts at a time, as one would between a slow game frame's draws: the banner must not
 move (the box a string is set in is the one drawn in its own frame, not one that is young enough by the clock).
@@ -31,7 +31,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import skip_charging_smoke as smoke  # noqa: E402
 
@@ -105,7 +106,7 @@ def burst(g, base, count, rate):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the work (frames) here")
     parser.add_argument("--spell", type=int, default=LIGHTNING_BOLT)
     parser.add_argument("--frames", type=int, default=24)
@@ -119,8 +120,8 @@ def main():
     out = pathlib.Path(args.out).resolve() if args.out else pathlib.Path(tempfile.mkdtemp(prefix="banner-", dir=OUT))
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     for d in ("prefabs", "lighting", "lights"):
         (out / d).mkdir()
     if args.settings:

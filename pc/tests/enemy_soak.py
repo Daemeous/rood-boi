@@ -35,7 +35,8 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game, RpcError  # noqa: E402
+from rood_rpc import OUT, Game, RpcError, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from soak import resolve_stacks  # noqa: E402
 
 DIRECTIONS = ["up", "down", "left", "right"]
@@ -73,7 +74,7 @@ class Soak:
         run.mkdir()
         self.run_dir = run
         card = run / "card1.mcd"
-        shutil.copyfile(self.args.card, card)
+        save_copy(self.args.card, card)
         self.log = run / "game.log"
         sock = f"/tmp/rood-esoak-{os.getpid()}.sock"
         env = {"ROOD_GI": "0", "ROOD_LIGHTS": str(run / "lights"), "ROOD_PREFABS": str(run / "prefabs"),
@@ -293,7 +294,7 @@ class Soak:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out", default=str(OUT.parent / "enemy_soak"))
     ap.add_argument("--rooms", default="all", help="all, links, or zone:room,zone:room...")
     ap.add_argument("--vsyncs", type=int, default=1500, help="play per room with actors")

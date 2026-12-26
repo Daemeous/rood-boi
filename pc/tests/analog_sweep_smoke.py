@@ -20,9 +20,10 @@ import argparse
 import math
 import sys
 
-from analog_common import Checks, default_card, field_game, prepare, stick_at, warp
+from analog_common import Checks, field_game, prepare, stick_at, warp
 
 # (zone, room): a name for the report
+from test_saves import default_save  # noqa: E402
 ROOMS = [((9, 17), "save room: walls, crates"), ((9, 4), "Smokebarrel Stair: stairs"), ((50, 2), "The Crossing: open, walls"),
          ((53, 12), "The Dreamer's Climb: climbs"), ((40, 1), "Snowfly Forest: slopes, ledges"),
          ((9, 9), "The Reckoning Room: doors"), ((48, 21), "The Crumbling Market: crates")]
@@ -39,7 +40,7 @@ def reversals(values):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     parser.add_argument("--rooms", help="zone/room,... instead of the list")
     args = parser.parse_args()

@@ -53,16 +53,16 @@ Shell-only checks (process b, after the parity list):
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from weapon_slots_smoke import default_card, two_handed  # noqa: E402
+from weapon_slots_smoke import two_handed  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 CLOSED = 0x3F
 ACTOR = "vs_battle_characterState"  # the character's actor record (a pointer) and its stats
@@ -472,7 +472,7 @@ def masked(region, offset):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep screenshots here")
     parser.add_argument("--parity-only", action="store_true", help="only the parity list")
     parser.add_argument("--no-parity", action="store_true", help="only the shell checks (debugging)")
@@ -497,7 +497,7 @@ def main():
     # (a) the original equip page
     dumps_a = []
     if not args.no_parity:
-        shutil.copyfile(args.card, card)
+        save_copy(args.card, card)
         a = Session("original", out, card, env, bool(args.out))
         try:
             skip = run_original(a, check, dumps_a)
@@ -510,7 +510,7 @@ def main():
             return 1
 
     # (b) the shell, a new process from the same card
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     b = Session("shell", out, card, env, bool(args.out))
     try:
         g = b.game

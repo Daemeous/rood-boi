@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A change of the internal resolution (Vulkan): the textures are left alone, and a lower need waits.
 
-    python3 pc/tests/resolution_switch_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/resolution_switch_smoke.py [--card pc/build/test-saves]
 
 1. The new targets are filled from the picture memory, which must not be fed to the texture store again
    as one whole-image upload (b0bdb0013): that moved the version of every cell, so every page and palette in
@@ -33,7 +33,8 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 if os.environ.get("ROOD_RENDERER") != "vulkan" or os.environ.get("ROOD_ARCH") != "64":
@@ -51,7 +52,7 @@ def check(ok, message):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
@@ -59,8 +60,8 @@ def main():
     work = OUT / "resolution_switch"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    card = work / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = work / "saves"
+    save_copy(args.card, card)
     for d in ("prefabs", "lighting", "lights", "plugin_data"):
         (work / d).mkdir()
     (work / "settings.cfg").write_text("aspect 16:9\ninternal_resolution 4\naa off\n")
@@ -115,7 +116,7 @@ def run_list_of_saves(work, card):
     import ui_text_smoke as ui
     work.mkdir(parents=True)
     copy = work / "card1.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     game = ui.launch(work, copy, "list", {"ROOD_WINDOW": "1280x960", "ROOD_SCALE": "4"}, checkpoint="save_room")
     try:
         game.call("graphics", interpolate=True, present_rate=1, aa="off", ui_text="font", ui_text_overlay="auto")

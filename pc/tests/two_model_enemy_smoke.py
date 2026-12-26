@@ -27,7 +27,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 GHOST_ROOM = (13, 4)  # Catacombs, The Lamenting Mother: one Ghost
@@ -36,7 +37,7 @@ OTHER_ROOM = (13, 1)  # Catacombs, The Last Blessing: three one-model enemies
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     args = ap.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -45,8 +46,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "two_model_enemy"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     for d in ("lights", "prefabs", "lighting"):
         (out / d).mkdir()
     env = {"ROOD_GI": "0", "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs"),

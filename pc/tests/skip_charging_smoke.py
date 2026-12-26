@@ -5,7 +5,7 @@ charge_skip.inc): the hold of an action's wind-up before it takes effect
 caster and the name window, runs as it is; 5 casting and 6 flash are taken
 out), the name window kept up past the release, and nothing else changes.
 
-    python3 pc/tests/skip_charging_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/skip_charging_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Needs a card whose first save is in the save room (skipped otherwise).
 Continues it (fast), warps with enemies to zone 9 room 18 (two enemies that
@@ -84,7 +84,8 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 ROOM = (9, 18)
@@ -143,11 +144,6 @@ def same_places(a, b):
     """Every actor's position the same, its facing within FACING_SLACK."""
     return all((x is None) == (y is None) and (x is None or (x[:3] == y[:3]
                and abs((x[3] - y[3] + 2048) % 4096 - 2048) <= FACING_SLACK)) for x, y in zip(a, b))
-
-
-def card_default():
-    env = os.environ.get("ROOD_TEST_CARD")
-    return pathlib.Path(env) if env else ROOT / "pc/build/test-card1.mcd"
 
 
 class Run:
@@ -386,7 +382,7 @@ class Run:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(card_default()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -395,8 +391,8 @@ def main():
     out = (pathlib.Path(args.out) if args.out else OUT / "skip_charging").resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(lights), "ROOD_PREFABS": str(out / "prefabs"),
            "ROOD_LIGHTING": str(out / "lighting"), "ROOD_GI": "0",}

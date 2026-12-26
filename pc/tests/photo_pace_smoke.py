@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Photo mode's camera moves every field, as play does.
 
-    python3 pc/tests/photo_pace_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/photo_pace_smoke.py [--card pc/build/test-saves]
 
 Compare real-time play with the shipped photo mode (F12) while the yaw key
 turns the camera. Measure the cost of drawing the retained scene and the time
@@ -19,6 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 SECONDS = 0.75  # a window (the median of WINDOWS is the figure)
@@ -56,7 +57,7 @@ def rate(g, seconds=SECONDS):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     failures = 0

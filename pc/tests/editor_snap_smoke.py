@@ -40,10 +40,11 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import golden_frames as gf  # noqa: E402
-from editor_cutaway_smoke import default_card, pose_looking_at  # noqa: E402
+from editor_cutaway_smoke import pose_looking_at  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 OVERLAYS_OFF = {"editor_wireframe": False, "editor_points": False, "editor_character_wireframe": False}
 OVERLAYS_ON = {"editor_wireframe": True, "editor_points": True, "editor_character_wireframe": False}
@@ -67,7 +68,7 @@ def close(a, b, tolerance=0.01):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -75,8 +76,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "editor_snap"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))  # no per-room lights
     settings = out / "settings.cfg"  # the keys this feature adds, as File > Save settings writes them
     settings.write_text("editor_snap_point 1\neditor_snap_highlight 96\neditor_occluded_opacity 0.3\n")

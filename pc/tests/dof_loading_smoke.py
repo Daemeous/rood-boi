@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The depth of field stays off the loading screen.
 
-    python3 pc/tests/dof_loading_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/dof_loading_smoke.py [--card pc/build/test-saves]
 
 Loading a save from the title shows "NOW LOADING", a picture the game uploads
 to VRAM: no 3D, so it sits at far depth, and with the save loaded (Ashley
@@ -19,6 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import Game, OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import title  # noqa: E402
 
 LENS = {"dof": True, "dof_model": "physical", "dof_fstop": 1.2, "dof_focal_length": 300, "dof_max_blur": 24,
@@ -27,7 +28,7 @@ LENS = {"dof": True, "dof_model": "physical", "dof_fstop": 1.2, "dof_focal_lengt
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     failures = 0

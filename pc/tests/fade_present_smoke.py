@@ -2,7 +2,7 @@
 """Fades at the display's rate (T2 slice 4: pc/docs/plans/2026-12-01-t2-display-rate.md): the title's fade-out, a door's screen fade and the Items
 screen's background fade are continuous ramps, one new level on every presented image, and not one step a game frame.
 
-    python3 pc/tests/fade_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes NAME,...] [--windows]
+    python3 pc/tests/fade_present_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144] [--scenes NAME,...] [--windows]
 
 Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run) at the display's rate and, as the control, with
 every image pinned to its game frame's tick (RPC graphics pin_tick: the game frame's own picture, drawn by the same renderer), in games of their
@@ -47,6 +47,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 
 failures = []
@@ -1518,7 +1519,7 @@ def run_at_game_rate(out, card):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", str(PS.ROOT / "pc/build/test-card1.mcd")))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="a directory for the runs")
     parser.add_argument("--pics", help="keep the luminance series here")
     parser.add_argument("--hz", type=float, default=144.0)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The baked light's direction under the relief has no steps along the light's contours (pc/docs/Materials.md, "Height and normals").
 
-    python3 pc/tests/relief_shade_steps_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/relief_shade_steps_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The Wine Cellar's room 9/4 (where the owner saw it) with its brown wall given the rough stone preset (its relief estimated from the
 colours), Vulkan, in the relief view (view_mode 12: blue is the size of the baked light's tilt, scaled.frag relief_gradients). The tilt is
@@ -25,7 +25,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 os.environ.setdefault("ROOD_ARCH", "64")
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 ROOM = (9, 4)
@@ -37,7 +38,7 @@ MEAN_MAX, ABOVE_MAX = 0.008, 0.25  # half way between the measured 8 and 16 bit 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames and logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -49,8 +50,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "relief_shade_steps"
     shutil.rmtree(out, ignore_errors=True)
     (out / "lights").mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     (out / "lights/materials.json").write_text(json.dumps({"format": 2, "entries": [
         {"id": "Rwall", "name": "the brown wall", "match": {"clut": WALL_CLUT}, "preset": "rough stone"}]}))
     (out / "settings.cfg").write_text("light_animation 0\ndust 0\naa off\n")

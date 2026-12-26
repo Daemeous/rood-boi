@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every claim command rood.classic draws is a draw item (pc/src/hud/hud_bridge.c emit_command).
 
-    python3 pc/tests/classic_claims_items_smoke.py [--card pc/build/test-card1.mcd] [--binary PATH]
+    python3 pc/tests/classic_claims_items_smoke.py [--card pc/build/test-saves] [--binary PATH]
 
 The routes build_compare plays (the menus and screens whose HUD rood.classic claims) are run in a game of their
 own each with ROOD_CLASSIC_ITEMS=1, which logs, once for each command type, whether the claim's output was taken as
@@ -23,8 +23,10 @@ GAME_WORDS = {22}  # PACKET: the game's own raw words, given as they are (a lone
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "pc/tests"))
+    from test_saves import default_save  # noqa: E402
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--binary", default=str(ROOT / "pc/build/boot64/rood_battle_probe"))
     args = parser.parse_args()
     items, packets = set(), {}

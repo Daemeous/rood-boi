@@ -76,11 +76,11 @@ def main():
     parser.add_argument("--card", default=None)
     args = parser.parse_args()
     from analog_common import field_game, prepare
-    from weapon_slots_smoke import default_card
+    from test_saves import default_save  # noqa: E402
     from rood_rpc import OUT
     out = pathlib.Path(args.out) if args.out else OUT / "vertex_seams_tool"
     out.mkdir(parents=True, exist_ok=True)
-    ready = prepare(args.card or str(default_card()), str(out), "vertex-seams")
+    ready = prepare(args.card or str(default_save()), str(out), "vertex-seams")
     if not ready:
         return 77
     _, card = ready

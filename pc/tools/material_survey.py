@@ -47,6 +47,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 TOP_COLOURS = 24
 
@@ -221,7 +222,7 @@ def main():
     parser.add_argument("--top", type=int, default=40, help="rows printed (default 40)")
     parser.add_argument("--catalog", help="the shipped catalog (default pc/assets/materials/catalog.json)")
     parser.add_argument("--user-catalog", help="a user layer to apply (copied: never written)")
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory (default pc/build/material_survey/ZONE-ROOM)")
     args = parser.parse_args()
     os.environ.setdefault("ROOD_ARCH", "64")
@@ -234,7 +235,8 @@ def main():
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="survey-", dir=out))
     try:
         card = scratch / "card1.mcd"
-        shutil.copyfile(args.card, card)
+        from rood_rpc import save_copy  # noqa: E402
+        save_copy(args.card, card)
         (scratch / "settings.cfg").write_text("light_animation 0\ndust 0\n")
         (scratch / "lights").mkdir()
         user = scratch / "materials.json"

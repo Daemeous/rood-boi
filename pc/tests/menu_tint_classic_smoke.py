@@ -6,10 +6,9 @@ chosen tint's hue under Slate and Crimson: the panels' pixels change, the HUD (t
 do not. The Original tint is the picture as it was: run twice it is identical, and build_compare --menus against the build before the change
 reports 0 differences (run by hand).
 
-    python3 pc/tests/menu_tint_classic_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]"""
+    python3 pc/tests/menu_tint_classic_smoke.py [--card pc/build/test-saves] [--out DIR]"""
 import argparse
 import pathlib
-import shutil
 import sys
 
 import numpy as np
@@ -18,7 +17,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import editor_selection_smoke as es  # noqa: E402
 
@@ -36,7 +36,7 @@ def shot(card, out, name, extra, live=()):
     d = out / name
     d.mkdir(parents=True, exist_ok=True)
     (d / "settings.cfg").write_text("ui_menus 0\nui_text font\ninterpolate 0\nwidescreen 0\naspect 0\n" + extra)
-    shutil.copyfile(card, d / "card1.mcd")
+    save_copy(card, d / "card1.mcd")
     env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(d),
            "ROOD_LIGHTS": str(d / "lights"), "ROOD_PREFABS": str(d / "prefabs")}
     g = launch_at("save_room", card=str(d / "card1.mcd"), fast=True, log=d / "game.log", extra_env=env)
@@ -63,7 +63,7 @@ def shot(card, out, name, extra, live=()):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(es.pinned_card()))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     args = ap.parse_args()
     out = pathlib.Path(args.out) if args.out else OUT / "menu_tint_classic"

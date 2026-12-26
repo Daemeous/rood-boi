@@ -5,7 +5,7 @@ the game's own save / load screen runs unchanged under a native frame; its
 drawing is gated, clicks become pad presses MENU7 reads as the player's, its
 statics are published for the frame.
 
-    python3 pc/tests/ui_data_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--cases 1,2,...]
+    python3 pc/tests/ui_data_smoke.py [--card pc/build/test-saves] [--out DIR] [--cases 1,2,...]
 
 Save safety: everything runs inside card_fixtures.card_guard (the player's
 cards hashed before and after; ROOD_CARD1 / ROOD_CARD2 temp copies set
@@ -67,7 +67,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 from menu_nav import DATA_COMMAND, top_command  # noqa: E402
@@ -105,11 +105,11 @@ class Session:
     def __init__(self, name, out, card1, card2=None, modern=True, shots=False):
         self.name, self.out, self.shots, self.modern = name, out, shots, modern
         self.card1 = out / f"{name}-card1.mcd"
-        shutil.copyfile(card1, self.card1)
+        save_copy(card1, self.card1)
         self.card2 = out / f"{name}-card2.mcd"
         self.card2.unlink(missing_ok=True)
         if card2:
-            shutil.copyfile(card2, self.card2)
+            save_copy(card2, self.card2)
         real = {p.resolve() for p in cf.player_cards()}
         assert self.card1.resolve() not in real and self.card2.resolve() not in real
         lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))

@@ -34,7 +34,6 @@ Without the card, the field part is skipped."""
 import argparse
 import os
 import pathlib
-import shutil
 import struct
 import sys
 import tempfile
@@ -46,8 +45,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Deadline, Game  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from rood_rpc import OUT, Deadline, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 CLOSED = 0x3F
 
@@ -63,7 +62,7 @@ def settings_lines(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     args = parser.parse_args()
     out = pathlib.Path(args.out) if args.out else OUT / "system_settings"
@@ -73,9 +72,9 @@ def main():
     wav = out / "audio.wav"
     wav.unlink(missing_ok=True)
     have_card = pathlib.Path(args.card).exists()
-    card = out / "card1.mcd"
+    card = out / "saves"
     if have_card:
-        shutil.copyfile(args.card, card)
+        save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0", "ROOD_SETTINGS": str(settings)}
     for name in ("ROOD_WIDESCREEN", "ROOD_PERSPECTIVE"):

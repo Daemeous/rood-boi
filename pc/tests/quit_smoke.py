@@ -39,9 +39,9 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Deadline, RpcError  # noqa: E402
+from rood_rpc import OUT, Deadline, RpcError, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from card_fixtures import default_save  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from menu_nav import top_command  # noqa: E402
 
 CLOSED = 0x3F
@@ -62,7 +62,7 @@ class Run:
         self.name = name
         self.work = pathlib.Path(tempfile.mkdtemp(prefix=name + "-", dir=out))
         self.card = self.work / "card1.mcd"
-        shutil.copyfile(card_source, self.card)
+        save_copy(card_source, self.card)
         self.settings = self.work / "settings.cfg"
         (self.work / "lights").mkdir()
         # (a unix socket's path is at most ~108 bytes: a short directory of its own, not the suite's output)

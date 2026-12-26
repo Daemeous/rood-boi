@@ -5,7 +5,7 @@ map screen keeps running and owning the pad; the shell draws its chrome
 around the 3D map and turns the pointer into requests MENU5 applies at its
 own input point.
 
-    python3 pc/tests/ui_map_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/ui_map_smoke.py [--card pc/build/test-saves] [--out DIR]
         [--parity-only | --no-parity] [--diff-all]
 
 From copies of the card inside card_fixtures.card_guard (skipped without one;
@@ -72,7 +72,6 @@ card: that case is the shell's (ui_shell_probe) and is skipped here."""
 import argparse
 import os
 import pathlib
-import shutil
 import struct
 import subprocess
 import sys
@@ -81,7 +80,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, BUILD  # noqa: E402
+from rood_rpc import OUT, BUILD, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from card_fixtures import card_guard, default_save  # noqa: E402
 from menu_nav import MAP_COMMAND, top_command  # noqa: E402
@@ -1037,7 +1036,7 @@ def run(args, out, card):
 
     dumps, views = {}, {}
     if not args.no_parity:
-        shutil.copyfile(args.card, card)
+        save_copy(args.card, card)
         a = Session("A", out, card, env, shots)
         try:
             a.fixture()
@@ -1049,7 +1048,7 @@ def run(args, out, card):
         finally:
             a.close()
 
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     b = Session("B", out, card, env, shots)
     try:
         b.fixture()
@@ -1086,7 +1085,7 @@ def run(args, out, card):
                         str(out / "B.snap"), "--binary", str(BUILD / "rood_battle_probe")])
 
     if not args.no_parity and not args.parity_only or (args.parity_only and not args.no_parity):
-        shutil.copyfile(args.card, card)
+        save_copy(args.card, card)
         b2 = Session("B2", out, card, env, shots)
         try:
             b2.fixture()

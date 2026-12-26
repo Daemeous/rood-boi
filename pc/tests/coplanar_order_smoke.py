@@ -40,7 +40,7 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import OUT, Game, wait_for_file  # noqa: E402
+from rood_rpc import OUT, Game, wait_for_file, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 WINDOW = "960x720"
@@ -106,8 +106,8 @@ def log_ok(game, check):
 
 
 def rooms(args, out, env, socket, check, save):
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     (out / "lights").mkdir(exist_ok=True)
     env = dict(env, ROOD_LIGHTS=str(out / "lights"), ROOD_LIGHTING=str(out / "packs"))
     game = launch_at("save_room", card=card, fast=True, log=out / "game-rooms.log", extra_env=env, socket_path=socket)

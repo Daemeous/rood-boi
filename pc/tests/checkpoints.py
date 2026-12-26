@@ -15,9 +15,10 @@ New Game / Continue are pressed on a vsync multiple of 8):
   first_bubble  New Game, Circle once, 2164 more vsyncs: the opening's first
              talk bubble is about to zoom in (its zoom starts 19 vsyncs on;
              reaching it with the zoom begun is an error)
-  save_room  Continue from the card (Start, then Circle twice: Load,
+  save_room  Continue from the saves (Start, then Circle twice: Load,
              the newest save), 493 more vsyncs: the save's room
-             (needs card=; the card's contents are part of the key)
+             (needs card=: a native save folder or a card image; its
+             contents are part of the key)
 
 launch_at returns a Game paused at the checkpoint. With save states on, it
 resumes the checkpoint's snapshot WARMUP vsyncs before it and runs those
@@ -51,7 +52,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 import rood_rpc  # noqa: E402
 import snapshot_diff  # noqa: E402
-from rood_rpc import Game, RpcError  # noqa: E402
+from rood_rpc import Game, RpcError, save_copy  # noqa: E402
 
 TITLE_VSYNC = 960  # the title menu is ready at ~870
 WARMUP = 16  # vsyncs a resumed snapshot runs before the checkpoint
@@ -165,7 +166,15 @@ def enabled():
 
 
 def _file_hash(path):
+    """The saves' part of a checkpoint's key: a native save folder's JSON saves (names and bytes), or a card image
+    with its legacy container sidecars."""
     h = hashlib.sha256()
+    if pathlib.Path(path).is_dir():
+        for save in sorted(pathlib.Path(path).rglob("*")):
+            if save.is_file() and save.name != "imported.txt":
+                h.update(save.relative_to(path).as_posix().encode() + b"\0")
+                h.update(save.read_bytes())
+        return h.hexdigest()[:16]
     sources = [pathlib.Path(path)]
     sources.extend(pathlib.Path(f"{path}.container{slot}") for slot in range(1, 6))
     for source in sources:
@@ -209,7 +218,7 @@ def verdict(name, card=None):
 
 def _paths(name, card):
     directory = pathlib.Path(os.environ["ROOD_TEST_SNAPSHOT_DIR"])
-    stem = name + (f"-card{_file_hash(card)}" if card else "")
+    stem = name + (f"-{'saves' if pathlib.Path(card).is_dir() else 'card'}{_file_hash(card)}" if card else "")
     return directory, directory / f"{stem}.snap", directory / f"{stem}.ok", directory / f"{stem}.bad"
 
 
@@ -269,7 +278,7 @@ def validate(name, card=None, work=None, log=print, kinds=None):
 
     needs_card, at, _ = CHECKPOINTS[name]
     if needs_card and not card:
-        raise ValueError(f"checkpoint {name} needs a memory card")
+        raise ValueError(f"checkpoint {name} needs saves (card=)")
     directory, snap, ok, bad = _paths(name, card)
     directory.mkdir(parents=True, exist_ok=True)
     work = pathlib.Path(work or directory / f"work-{name}-{os.getpid()}")
@@ -277,8 +286,10 @@ def validate(name, card=None, work=None, log=print, kinds=None):
     env = _base_env(work)
     socket = f"/tmp/rood-cp-{os.getpid()}-{name}.sock"  # checkpoints are validated in parallel
     cards = []
-    for side in ("a", "b"):  # each run its own copy of the card (Continue only reads it)
-        if card:
+    for side in ("a", "b"):  # each run its own copy of the saves (Continue only reads them)
+        if card and pathlib.Path(card).is_dir():
+            cards.append(save_copy(card, work / f"saves-{side}"))
+        elif card:
             cards.append(work / f"card-{side}.mcd")
             shutil.copyfile(card, cards[-1])
             for slot in range(1, 6):
@@ -404,7 +415,7 @@ def launch_at(name, card=None, **launch):
     Game.launch's arguments. game.checkpoint_resumed says how it got there."""
     needs_card, at, _ = CHECKPOINTS[name]
     if needs_card and not card:
-        raise ValueError(f"checkpoint {name} needs a memory card")
+        raise ValueError(f"checkpoint {name} needs saves (card=)")
     snap = prepare(name, card)
     if card:
         launch["card"] = str(card)

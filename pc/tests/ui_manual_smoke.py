@@ -59,7 +59,6 @@ import argparse
 import os
 import pathlib
 import re
-import shutil
 import struct
 import subprocess
 import sys
@@ -68,9 +67,9 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, BUILD  # noqa: E402
+from rood_rpc import OUT, BUILD, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import string_assets  # noqa: E402
 
 CLOSED = 0x3F
@@ -856,7 +855,7 @@ def robustness(b, check):
 def main():
     global CHARSET
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep screenshots here")
     parser.add_argument("--parity-only", action="store_true", help="only the parity stories")
     parser.add_argument("--no-parity", action="store_true", help="only the content, frame and robustness checks")
@@ -883,7 +882,7 @@ def main():
 
     dumps = {}
     if not args.no_parity:
-        shutil.copyfile(args.card, card)
+        save_copy(args.card, card)
         a = Session("A", out, card, env, shots)
         try:
             a.fixture()
@@ -894,7 +893,7 @@ def main():
         finally:
             a.close()
 
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     b = Session("B", out, card, env, shots)
     try:
         b.fixture()
@@ -920,7 +919,7 @@ def main():
                         str(out / "B.snap"), "--binary", str(BUILD / "rood_battle_probe")])
 
     if not args.no_parity:
-        shutil.copyfile(args.card, card)
+        save_copy(args.card, card)
         b2 = Session("B2", out, card, env, shots)
         try:
             b2.fixture()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The game boots and plays when the default addresses of its heap and port arena are taken (T12 C2).
 
-    python3 pc/tests/address_taken_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/address_taken_smoke.py [--card pc/build/test-saves]
 
 A preloaded library (built here) maps a page at the heap's default address (psx_types.h ROOD_HEAP_DEFAULT) and one at the
 port arena's (ROOD_PORT_DEFAULT) before the game's main runs, as another library or the system could. The game:
@@ -20,6 +20,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 HEAP_DEFAULT = 0x100000000          # psx_types.h ROOD_HEAP_DEFAULT
 PORT_DEFAULT = HEAP_DEFAULT + 0x10000000  # ROOD_PORT_DEFAULT: after the heap's 256 MB reservation
@@ -53,7 +54,7 @@ def check(ok, message):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if not sys.platform.startswith("linux") or os.environ.get("ROOD_ARCH", "64") != "64":
         print("SKIP: Linux and the 64-bit build only")
@@ -64,7 +65,8 @@ def main():
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"  # a cold boot: no checkpoint state (set before checkpoints reads it)
     from checkpoints import launch_at  # noqa: E402
     out = pathlib.Path(tempfile.mkdtemp(prefix="address-taken-"))
-    shutil.copyfile(args.card, out / "card1.mcd")
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(args.card, out / "card1.mcd")
     (out / "taker.c").write_text(TAKER)
     subprocess.run(["gcc", "-shared", "-fPIC", "-O1", "-o", str(out / "taker.so"), str(out / "taker.c")], check=True)
     log = out / "game.log"

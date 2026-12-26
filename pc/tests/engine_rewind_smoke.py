@@ -16,13 +16,14 @@ mark's vsync.
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 import rood_rpc
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import snapshot_diff
 from checkpoints import launch_at, _base_env
 from engine_reload_smoke import build
@@ -34,7 +35,7 @@ STEPS = 12  # vsyncs stepped one at a time after each rewind: the hold and past 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if os.environ.get("ROOD_ARCH") != "64" or not sys.platform.startswith("linux"):
         print("SKIP: split-host replay requires Linux and ROOD_ARCH=64")
@@ -52,7 +53,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="engine-rewind-", dir=out) as directory:
         work = pathlib.Path(directory)
         private_card = work / "card.mcd"
-        shutil.copyfile(card, private_card)
+        save_copy(card, private_card)
         settings = work / "settings.txt"
         settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n")
         env = dict(_base_env(work), ROOD_ORACLE="1",

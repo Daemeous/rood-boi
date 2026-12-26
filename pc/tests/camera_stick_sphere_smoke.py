@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Closing the targeting sphere ("No target in range!") does not move the camera (pc/src/camera_stick.c pc_camera_stick_place).
 
-    python3 pc/tests/camera_stick_sphere_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/camera_stick_sphere_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The report: after opening the sphere in a fight and closing it, the whole 3D picture jumped (shifted, scaled) and eased back over
 10 to 15 frames. With the right stick's zoom away from 1 the game's own closing steps (field mode 2 / camera mode 11 locked the
@@ -25,7 +25,8 @@ os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 failures = []
@@ -40,7 +41,7 @@ def check(ok, message):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     args = ap.parse_args()
     out = pathlib.Path(args.out) if args.out else OUT / "camera_stick_sphere"
@@ -48,11 +49,11 @@ def main():
     out.mkdir(parents=True)
     (out / "prefabs").mkdir()
     (out / "settings.cfg").write_text("aspect 16:9\nui_menus 0\ninterpolate 1\ncamera_stick 1\nrender_thread 2\nui_text font\n")
-    card = out / "card1.mcd"
+    card = out / "saves"
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env={
         "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_WINDOW": "1280x720", "ROOD_WIDESCREEN": "1", "ROOD_GI": "0", "ROOD_SCALE": "1",
         "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs"), "ROOD_OUT": str(out)})

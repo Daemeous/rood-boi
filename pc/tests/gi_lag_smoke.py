@@ -39,14 +39,15 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, awake  # noqa: E402
+from rood_rpc import OUT, awake, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from lighting_presets_smoke import capture, default_card  # noqa: E402
+from lighting_presets_smoke import capture  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="keep the captured images here")
     parser.add_argument("--slow", type=int, default=8, help="ROOD_GI_SLOW: extra traces per update")
     parser.add_argument("--pause", type=float, default=4.0, help="seconds paused before the capture")
@@ -71,8 +72,8 @@ def main():
         if not ok:
             failures.append(message)
 
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     settings = out / "settings.cfg"
     settings.unlink(missing_ok=True)

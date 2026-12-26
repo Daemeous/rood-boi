@@ -16,7 +16,8 @@ from PIL import Image, ImageFilter
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "pc/tools"), str(ROOT / "pc/tests")]
-from analog_common import Checks, default_card, prepare
+from analog_common import Checks, prepare
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at
 from effect_census import warp
 from photo_mode_smoke import DIGEST
@@ -25,7 +26,7 @@ from rood_rpc import OUT, RpcError, wait_for_file
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default=str(OUT / "photo_equipment"))
     args = parser.parse_args()
     setup = prepare(args.card, args.out, "photo_equipment")

@@ -42,7 +42,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import OUT, RpcError  # noqa: E402
+from rood_rpc import OUT, RpcError, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import lighting_format as lf  # noqa: E402
 
@@ -71,7 +72,7 @@ override light:gen.lamp.gone intensity=1
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--evidence", help="save editor screenshots (PNG) here")
     args = ap.parse_args()
@@ -81,8 +82,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "room_browser"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     user, packs = out / "user-lighting", out / "packs"
     user.mkdir()
     env = {"ROOD_WINDOW": "1280x720", "ROOD_LIGHTS": str(user), "ROOD_LIGHTING": str(packs), "ROOD_GI": "0",

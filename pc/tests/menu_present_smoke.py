@@ -3,7 +3,7 @@
 game puts it on, windows and rows slide, a list scrolls, each drawn by its presenter from the record at the image's moment between
 two game frames, and at the game's own frames the picture is the game's.
 
-    python3 pc/tests/menu_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes hand_command,...] [--pics DIR]
+    python3 pc/tests/menu_present_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144] [--scenes hand_command,...] [--pics DIR]
 
 Scenes: the hand (command list, Abilities, Items, Status, Options, quick list, Container, the save's Yes / No ask), rows sliding in and out, and the Items list scrolling a row
 (setup_items_list: the misc bag filled to fourteen kinds). Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every
@@ -31,6 +31,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import numpy as np  # noqa: E402
 from scipy import ndimage  # noqa: E402
 import present_steps as PS  # noqa: E402
@@ -468,7 +469,7 @@ def check_glyph_gaps(card, hz):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(D.default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="a directory for the runs")
     parser.add_argument("--pics", help="keep the images here")
     parser.add_argument("--hz", type=float, default=144.0)

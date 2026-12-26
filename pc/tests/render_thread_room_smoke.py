@@ -10,7 +10,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 from rood_rpc import Game, OUT, RpcError  # noqa: E402
-from card_fixtures import fixture, save_name  # noqa: E402
+import save_fixtures as sf  # noqa: E402
 from ui_data_smoke import menu7_driver  # noqa: E402
 
 
@@ -44,20 +44,18 @@ def main():
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     out = pathlib.Path(tempfile.mkdtemp(prefix="render-thread-room-", dir=OUT))
-    card = out / "card1.mcd"
-    fixture("one", args.card, card)
+    one = sf.one(args.card, out / "saves-in")  # (its first save only)
     saves = out / "saves"
     lights = out / "lights"
     lights.mkdir()
     log = out / "game.log"
-    game = Game.launch(fast=True, log=log,
+    game = Game.launch(fast=True, log=log, card=one,
                        socket_path=f"/tmp/rood-rt-room-{os.getpid()}.sock",
                        extra_env={"ROOD_RENDERER": "vulkan", "ROOD_RENDER_THREAD": "2", "ROOD_GI": "0",
                                   "ROOD_SCALE": "1", "ROOD_WINDOW": "640x480", "ROOD_LIGHTS": str(lights),
                                   "ROOD_PRESENT_CANARY_CALLS": "1", "ROOD_RENDER_GUARD_FATAL": str(int(args.fatal_guards)),
-                                  "ROOD_RENDER_JITTER": "7:200:350", "ROOD_CARD1": "", "ROOD_CARD2": "",
-                                  "ROOD_SAVE_DIR": str(saves), "ROOD_SAVE_IMPORT1": str(card),
-                                  "ROOD_SAVE_IMPORT2": ""})
+                                  "ROOD_RENDER_JITTER": "7:200:350",
+                                  "ROOD_SAVE_DIR": str(saves)})
     try:
         game.call("settings", apply="load_screen always")
         game.wait_title()
@@ -78,7 +76,7 @@ def main():
         writes = menu.writes()
         menu.press("circle", settle=4)
         menu.wait(lambda: menu.writes() > writes, "native save written")
-        saved = saves / "slot1" / f"{save_name(2)}.json"
+        saved = sf.save_path(saves, 2)
         menu.wait(saved.exists, "native save committed after the temporary write")
         document = json.loads(saved.read_bytes())
         require(document["version"] == 1 and isinstance(document["state"], dict)

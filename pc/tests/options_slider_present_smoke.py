@@ -8,7 +8,7 @@ opacity), each image must show the same slider gauges (their pink fill below the
 also pink): a gauge was drawn on some images and missing on others (a row's band, drawn over the finished picture, covered it). Also
 Interface's and Audio's pages (their sliders), held with the cursor moving.
 
-    python3 pc/tests/options_slider_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]"""
+    python3 pc/tests/options_slider_present_smoke.py [--card pc/build/test-saves] [--out DIR]"""
 import argparse
 import json
 import os
@@ -21,6 +21,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 
 OPTION_COMMAND, VANILLA_OPTIONS = 7, 9  # (classic_parity: the top level's Option row, the game's own nine options)
@@ -90,7 +91,7 @@ def open_page(g, entry, row_id):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", str(ROOT / "pc/build/test-card1.mcd")))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default=os.environ.get("ROOD_OUT", str(ROOT / "pc/build/options_slider_present")))
     parser.add_argument("--hz", type=float, action="append")
     parser.add_argument("--page", action="append", help="controls, interface or audio (default: all)")

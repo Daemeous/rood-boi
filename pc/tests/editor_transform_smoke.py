@@ -4,7 +4,7 @@ E and R, and the toolbar's World / Local switch. R (scale) changes a light's
 reach or size, a light actor's size (its lights' offsets and radii with it)
 and a fog volume's size, and never brightness.
 
-    python3 pc/tests/editor_transform_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only NAME,...]
+    python3 pc/tests/editor_transform_smoke.py [--card pc/build/test-saves] [--out DIR] [--only NAME,...]
 
 The same save room and objects as editor_selection_smoke.py (a point light,
 a candle, a fog volume). Sections:
@@ -28,7 +28,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from editor_selection_smoke import finish, pinned_card, start  # noqa: E402
+from editor_selection_smoke import finish, start  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from editor_schema_smoke import close, schema, value  # noqa: E402
 
 
@@ -150,7 +151,7 @@ SECTIONS = [check_keys, check_space, check_lights, check_mouse, check_actor, che
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     parser.add_argument("--only", help="comma-separated section names (keys, space, ...)")
     args = parser.parse_args()

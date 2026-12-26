@@ -20,7 +20,7 @@ frame, the share of the route's frames it draws in. Routes:
                 primitive (--actions N, default 36)
   panorama      the opening's burning town (zone 1 room 0), when the checkpoint reaches it
 
-Needs the 64-bit build and the pinned test card (pc/build/test-card1.mcd). Output: one table per route on stdout, and with --json the
+Needs the 64-bit build and the pinned test saves (pc/build/test-saves). Output: one table per route on stdout, and with --json the
 tallies. It writes no images."""
 import argparse
 import bisect
@@ -35,6 +35,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 # The helpers that make items for their callers (the plumbing): a producer is the first caller past them.
 PLUMBING = ("pc_frame_", "census_", "pc_item_", "draw_items", "pc_draw_", "sprite_item", "backtrace")
@@ -188,7 +189,7 @@ def show(route, frames, rows):
 
 def start(out, tag, checkpoint="save_room", settings=""):
     import present_steps as PS
-    card = None if checkpoint in ("title", "opening") else str(ROOT / "pc/build/test-card1.mcd")
+    card = None if checkpoint in ("title", "opening") else str(default_save())
     return PS.Run(out, card, 144, True, checkpoint=checkpoint, settings=settings, tag=tag)
 
 
@@ -273,7 +274,8 @@ def route_spell(out):
     work = out / "spell"
     work.mkdir()
     card = work / "card1.mcd"
-    shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(default_save(), card)
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=work), "ROOD_PREFABS": str(work / "prefabs"),
            "ROOD_LIGHTING": str(work / "lighting"), "ROOD_GI": "0", "ROOD_OUT": str(work)}
     (work / "prefabs").mkdir()
@@ -329,7 +331,8 @@ def route_actions(out):
     work = out / "actions"
     work.mkdir()
     card = work / "card1.mcd"
-    shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(default_save(), card)
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=work), "ROOD_PREFABS": str(work / "prefabs"),
            "ROOD_LIGHTING": str(work / "lighting"), "ROOD_GI": "0", "ROOD_OUT": str(work)}
     (work / "prefabs").mkdir()

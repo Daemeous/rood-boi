@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flipping the anti-aliasing setting at real pace, and a lost graphics device (Vulkan only).
 
-    python3 pc/tests/aa_flip_smoke.py [--card pc/build/test-card1.mcd] [--steps 100] [--seed 1] [--out DIR]
+    python3 pc/tests/aa_flip_smoke.py [--card pc/build/test-saves] [--steps 100] [--seed 1] [--out DIR]
 
 The bug it keeps out: flipping Options' MSAA row (2x/4x/8x, with supersampling) lost the NVIDIA device
 ("Xid 13, 3D HEIGHT ZT Violation") and froze the picture while the game went on. The cause: the
@@ -38,7 +38,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 if os.environ.get("ROOD_RENDERER") != "vulkan" or os.environ.get("ROOD_ARCH") != "64":
@@ -65,7 +66,7 @@ def prepare(out, card_src, name):
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     card = work / "card1.mcd"
-    shutil.copyfile(card_src, card)
+    save_copy(card_src, card)
     for d in ("prefabs", "lighting", "lights", "plugin_data", "photos"):
         (work / d).mkdir()
     return work, card
@@ -215,7 +216,7 @@ def lost_device(out, card_src):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--steps", type=int, default=100)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--out")

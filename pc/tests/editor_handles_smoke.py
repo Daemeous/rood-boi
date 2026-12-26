@@ -2,7 +2,7 @@
 """The editor's viewport handles (pc/src/editor_handles.h, editor_light_handles.cpp)
 and the colour popover (editor_colour.cpp), driven with real mouse events.
 
-    python3 pc/tests/editor_handles_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only NAME,...]
+    python3 pc/tests/editor_handles_smoke.py [--card pc/build/test-saves] [--out DIR] [--only NAME,...]
 
 The same save room and objects as editor_selection_smoke.py (a point light, a
 candle, a fog volume). Each handle drag is checked the same way: dragged to
@@ -54,7 +54,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from editor_selection_smoke import centre, finish, pinned_card, start  # noqa: E402
+from editor_selection_smoke import centre, finish, start  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from editor_schema_smoke import close, schema, value  # noqa: E402
 from editor_library_smoke import floor_and_wall  # noqa: E402
 import golden_frames as gf  # noqa: E402
@@ -557,7 +558,7 @@ SECTIONS = [check_layer, check_point, check_spot, check_rect, check_sun, check_v
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     parser.add_argument("--only", help="comma-separated section names (layer, point, ...)")
     args = parser.parse_args()

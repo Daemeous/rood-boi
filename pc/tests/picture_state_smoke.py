@@ -33,7 +33,7 @@ rewound run, in the same process), then resume the state in a second process and
   - loaded: the hold only. A run in a new process differs from the saved one apart from pictures (Status: the edges of Ashley's figure,
     about 3400 pixels, all the burst; the Map: one pixel), the same with a restored picture; the numbers are printed.
 
-    python3 pc/tests/picture_state_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--scene map,status,logo] [--pics DIR]
+    python3 pc/tests/picture_state_smoke.py [--card pc/build/test-saves] [--out DIR] [--scene map,status,logo] [--pics DIR]
 
 --pics writes each run's images as PNG (the owner-settings captures: PRESENT_STEPS_SETTINGS, ROOD_WINDOW and ROOD_SCALE as for present_steps).
 SKIP (77) without the pinned test card."""
@@ -49,6 +49,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 from map_present_smoke import open_map  # noqa: E402
 
@@ -207,7 +208,7 @@ def run_logo(out, card):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default=str(ROOT / "pc/build/picture_state"))
     parser.add_argument("--scene", default=",".join([*SCENES, "logo"]))
     parser.add_argument("--pics", help="write every image as PNG under this directory")

@@ -55,6 +55,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import fixture_lib as fl  # noqa: E402
 
 ROOT = fl.ROOT
+sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 EMISSIVE_CATALOG = ROOT / "pc/assets/emissive/catalog.json"
 STRONG = 0.5  # a score from here on is a strong candidate (the summary's counts)
 CATEGORIES = ["windows", "glyphs", "circles", "fire", "lamps", "other"]
@@ -570,7 +572,8 @@ def collect(args):
     from checkpoints import launch_at
     work = pathlib.Path(tempfile.mkdtemp(prefix="glow-scan-"))
     card = work / "card1.mcd"
-    shutil.copyfile(args.card or ROOT / "pc/build/test-card1.mcd", card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(args.card or default_save(), card)
     env = {"ROOD_LIGHTS": str(work / "lights"), "ROOD_EMISSIVE_USER": str(work / "emissive-user.json"),
            "ROOD_GI": "0", "ROOD_OUT": str(work)}
     (work / "lights").mkdir()

@@ -34,9 +34,7 @@ one) into its save room (zone 9 room 17) and checks:
 import argparse
 import os
 import pathlib
-import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 
@@ -45,7 +43,8 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import golden_frames as gf  # noqa: E402
 
@@ -54,16 +53,6 @@ POSITION = "vs_view.camera.position"  # (VECTOR, 20.12)
 LOOK_AT = "vs_view.camera.lookAt"
 YAW = "vs_view.camera.angles.vy"
 VULKAN = os.environ.get("ROOD_RENDERER") == "vulkan" and os.environ.get("ROOD_ARCH") == "64"
-
-
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
 
 
 def mask_for(yaw):
@@ -172,7 +161,7 @@ def opening_check(out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep evidence frames here")
     parser.add_argument("--no-opening", action="store_true", help="skip the New Game opening comparison")
     args = parser.parse_args()
@@ -181,8 +170,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "camera_stick"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     if VULKAN:  # a shadow-casting light for the path tracer (zone 9 room 17)
         (lights / "zone09_room17.txt").write_text("light point 0 -400 0 1 0.8 0.5 2 1800 0 1 0 45 1 1\n")

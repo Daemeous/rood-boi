@@ -4,13 +4,13 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
-import shutil
 import tempfile
 
 from audio_golden_smoke import heal_input, prepare_heal, recorded
 from checkpoints import ROOT, launch_at
 from heal_audio_smoke import stream_voices, wait_for
-from rood_rpc import OUT, Game
+from rood_rpc import OUT, Game, save_copy
+from test_saves import default_save  # noqa: E402
 
 TAIL_FIELDS = 240
 
@@ -42,7 +42,7 @@ def record_tail(game, fields, saved):
 
 def check(card, out):
     play_card = out / "card.mcd"
-    shutil.copyfile(card, play_card)
+    save_copy(card, play_card)
     env = {"ROOD_OUT": str(out), "ROOD_SETTINGS": str(out / "settings.cfg"),
            "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs"),
            "ROOD_PLUGINS": str(out / "plugins"), "ROOD_PLUGIN_DATA": str(out / "plugin-data"),
@@ -107,7 +107,7 @@ def check(card, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--card", type=Path,
-                        default=Path(os.environ.get("ROOD_TEST_CARD", ROOT / "pc/build/test-card1.mcd")))
+                        default=default_save())
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"

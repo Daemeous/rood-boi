@@ -2,7 +2,7 @@
 """The battle's floating words drawn as text (gpu_hw.c ui_label_line, ui_miss_word, ui_word; hud_bridge.c publish_hud_text; ui_text.c
 pc_ui_text_label_line; README "2D / UI").
 
-    python3 pc/tests/status_labels_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/status_labels_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 The combat labels (BATTLE.PRG vs_battle_drawActorStatusLabel: Poison, ATTACK 50%, STR-down, +Air, ...: pictures of words, one or two
 pieces of a 4-bit page) and MISS (vs_battle_drawLockedFloatingLabel: the small capitals' letters) over Ashley, from the card's save room
@@ -38,6 +38,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 from classic_parity import battle_mode_fixture, spawn_word  # noqa: E402
 
@@ -258,7 +259,7 @@ def original(g):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", type=pathlib.Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(os.environ.get("ROOD_OUT", "pc/build/status_labels")))
     parser.add_argument("--shots", help="keep an image of each label here (game imagery: keep it out of git)")
     args = parser.parse_args()

@@ -64,7 +64,6 @@ brightness still its default 50), and a save writes the same file.
 import argparse
 import os
 import pathlib
-import shutil
 import struct
 import sys
 import tempfile
@@ -72,9 +71,9 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game, awake  # noqa: E402
+from rood_rpc import OUT, Game, awake, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from ui_ashley_smoke import GROUND  # noqa: E402  (the theme's ground colour)
 
 CLOSED = 0x3F
@@ -112,7 +111,7 @@ class Timeout(Exception):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep screenshots here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -120,8 +119,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "ui_system"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     settings = out / "settings.cfg"
     settings.unlink(missing_ok=True)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))

@@ -45,14 +45,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import checkpoints  # noqa: E402
 import snapshot_diff  # noqa: E402
-from editor_cutaway_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from rood_rpc import OUT  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="*", help=f"checkpoints (default: all of {', '.join(checkpoints.CHECKPOINTS)})")
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--again", action="store_true", help="validate checkpoints already validated for this build")
     args = parser.parse_args()
     if not os.environ.get("ROOD_TEST_SNAPSHOT_DIR"):

@@ -6,7 +6,7 @@ The game lights a character's edge by drawing its body a second time, offset and
 body beside the first (issue 79: the Ghast "has a ghost head" on the status screen). The copy is no longer drawn: the
 body's own draw lights its edge in the copy's colour.
 
-    python3 pc/tests/actor_rim_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/actor_rim_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card: the weapon drawn, the Wine Cellar (zone 9 room 18, its enemies benched) by RPC room_goto, a
 Ghast spawned passive in front of Ashley (RPC spawn_enemy). Each case reads RPC actor_rim's body draws of the last game
@@ -30,7 +30,8 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from analog_common import Checks, default_card, field_game, prepare  # noqa: E402
+from analog_common import Checks, field_game, prepare  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import classic_parity as cp  # noqa: E402
 
 ROOM, CELL = (9, 18), [3, 0, 9, 0]
@@ -67,7 +68,7 @@ def bodies(game):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory (pictures kept there)")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "actor_rim")

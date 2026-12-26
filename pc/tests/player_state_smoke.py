@@ -4,7 +4,7 @@ pc/docs/Extensions.md "Player state"): rood.game.inventory / weapons / shields /
 armour / accessories / equipment / workshop / combine / craftable and RPC
 game_state / combine_preview.
 
-    python3 pc/tests/player_state_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/player_state_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 One game from a copy of the test card (the save room), the original menus
 (ui_menus off):
@@ -29,7 +29,6 @@ unworn armor pieces."""
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 import tempfile
 import time
@@ -37,7 +36,8 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from ui_workshop_smoke import (ARMOR, ARMOR_REC, BLADE, BLADES, Session, WORKSHOP,  # noqa: E402
                                u16)
 
@@ -348,7 +348,7 @@ def storage_check(s, check):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep screenshots here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -356,8 +356,8 @@ def main():
         return 77
     out = (pathlib.Path(args.out) if args.out else OUT / "player_state").resolve()
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0"}
     if not os.environ.get("ROOD_OUT"):

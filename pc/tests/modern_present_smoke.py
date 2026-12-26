@@ -3,7 +3,7 @@
 the overlay is built once per game field, and the menus are drawn again, visual only, between two builds, so their glides (the focus bar,
 a list's scroll, the tab ink) move on every image of a faster display.
 
-    python3 pc/tests/modern_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
+    python3 pc/tests/modern_present_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144]
 
 The modern menu (ui_menus 1) opens in the card's save room and the focus moves down a row, on a simulated display (ROOD_PRESENT_SIM_HZ: the
 same images every run), from a mark in one game, the same inputs: at the display's rate, with every image pinned to its game frame's tick
@@ -23,6 +23,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import numpy as np  # noqa: E402
 import present_steps as PS  # noqa: E402
 
@@ -68,10 +69,9 @@ def duty(frames, box):
     return sum(stretch) / len(stretch), len(hits)
 
 
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default=str(ROOT / "pc/build/modern_present"))
     parser.add_argument("--hz", type=float, default=144.0)
     args = parser.parse_args()

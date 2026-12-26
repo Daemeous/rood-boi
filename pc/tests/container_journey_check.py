@@ -12,7 +12,7 @@ Data menu (MENU7, an ordinary save, not the container menu's), and then a new pr
 
 Card safety as the other save tests (card_fixtures.card_guard). Skipped (77) without a card.
 
-    python3 pc/tests/container_journey_check.py [--card pc/build/test-card1.mcd]"""
+    python3 pc/tests/container_journey_check.py [--card pc/build/test-saves]"""
 import argparse
 import pathlib
 import json

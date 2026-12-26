@@ -2,7 +2,7 @@
 """The HUD's stat labels (HP, MP, RISK) are drawn solid, like their numbers
 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c _renderStatBar, ROOD_PC).
 
-    python3 pc/tests/hud_label_solid_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/hud_label_solid_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The original draws the labels as semi-transparent sprites (GP0 0x66, the
 first argument 0x180 to setSpriteDefaultTexPage). Their CLUT (864, 223) has

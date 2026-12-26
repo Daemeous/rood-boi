@@ -15,7 +15,8 @@ import tempfile
 
 from checkpoints import ROOT, launch_at
 from heal_audio_smoke import CLOSED, confirm_cure_root, heal_mode, roots, stream_voices, wait_for
-from rood_rpc import OUT, Game, RpcError
+from rood_rpc import OUT, Game, RpcError, save_copy
+from test_saves import default_save  # noqa: E402
 
 
 def recorded(game):
@@ -119,7 +120,7 @@ def capture(name, checkpoint, fields, card, out):
            "ROOD_CARD2": str(out / "card2-absent.mcd")}
     play_card = out / f"{name}.mcd"
     if checkpoint in ("title", "save_room"):
-        shutil.copyfile(card, play_card)
+        save_copy(card, play_card)
     options = dict(card=str(play_card), fast=True, headless="null", audio=f"wav:{wav}",
                    log=log, extra_env=env)
     game = launch_at(checkpoint, **options) if checkpoint else Game.launch(movies=True, **options)
@@ -177,7 +178,7 @@ def capture(name, checkpoint, fields, card, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", type=pathlib.Path,
-                        default=pathlib.Path(os.environ.get("ROOD_TEST_CARD", ROOT / "pc/build/test-card1.mcd")))
+                        default=default_save())
     parser.add_argument("--out", type=pathlib.Path, default=OUT, help="directory for logs and temporary recordings")
     parser.add_argument("--print", action="store_true", help="print the observed SPANS table for manual updates")
     args = parser.parse_args()

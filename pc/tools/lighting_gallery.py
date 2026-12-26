@@ -243,8 +243,8 @@ def main(argv=None):
     card = pathlib.Path(args.card) if args.card else ROOT / "pc/save/card1.mcd"
     if not card.exists():
         sys.path.insert(0, str(ROOT / "pc/tests"))
-        from editor_cutaway_smoke import default_card
-        card = default_card()
+        from test_saves import default_save  # noqa: E402
+        card = default_save()
     out = pathlib.Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     (out / "img").mkdir(exist_ok=True)
@@ -265,7 +265,8 @@ def main(argv=None):
     work = out / "work"
     shutil.rmtree(work, ignore_errors=True)
     (work / "user").mkdir(parents=True)
-    shutil.copyfile(card, work / "card1.mcd")
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(card, work / "card1.mcd")
     disc = fl.Disc()
     generated = pathlib.Path(args.root) / args.pack / "generated"
     zones = args.zone or sorted({int(p.name[4:6]) for p in generated.glob("zone*_room*.txt")})

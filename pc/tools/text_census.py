@@ -28,6 +28,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import effect_census as EC  # noqa: E402
 
 STYLES = ("dialogue", "menu", "info", "digits", "status", "labels", "pictures", "word")
@@ -96,7 +97,8 @@ class Game:
         (d / "settings.cfg").write_text("ui_menus 0\nui_text font\n")
         copy = d / "card1.mcd"
         if card:
-            shutil.copyfile(ROOT / "pc/build/test-card1.mcd", copy)
+            from rood_rpc import save_copy  # noqa: E402
+            save_copy(default_save(), copy)
         else:
             copy.write_bytes(b"")  # (no card: the title's cursor rests on New Game)
         env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_OUT": str(d), "ROOD_WINDOW": "960x720",

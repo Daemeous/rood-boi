@@ -3,7 +3,7 @@
 src hooks in MENU0 15AC.c, BATTLE 5BF94.c and 146C.c): the game's own
 Teleportation from the first Circle of Magic once the prologue is over.
 
-    python3 pc/tests/fast_travel_smoke.py [--card pc/build/test-card1.mcd] [--menus off|on] [--cases a,b] [--out DIR]
+    python3 pc/tests/fast_travel_smoke.py [--card pc/build/test-saves] [--menus off|on] [--cases a,b] [--out DIR]
 
 Card safety: everything runs inside card_fixtures.card_guard (the player's
 cards hashed before and after; ROOD_CARD1 / ROOD_CARD2 temp copies); the save
@@ -62,7 +62,6 @@ import argparse
 import os
 import pathlib
 import re
-import shutil
 import struct
 import sys
 import tempfile
@@ -70,7 +69,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import checkpoints  # noqa: E402
 import card_fixtures as cf  # noqa: E402
@@ -1152,7 +1151,7 @@ def main():
             if name in SHARED:
                 continue
             card = out / f"{name}-card1.mcd"
-            shutil.copyfile(cards.card1, card)
+            save_copy(cards.card1, card)
             t = Trip(name, out, card, args.menus, dict(env, **CASE_ENV.get(name, lambda o: {})(out)), bool(args.out))
             try:
                 CASES[name](t, check, args)

@@ -22,6 +22,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 ROOMS = ((9, 5), (15, 7), (24, 2), (25, 2), (32, 0))  # the platform rooms: actors collide with the map
@@ -104,7 +105,7 @@ def story_run(out, socket, scene, settle, index):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--runs", type=int, default=4)
     # two a CPU this process may run on (run.py --play: play mode's; os.cpu_count() is the machine's, which
     # crowded 40 burners onto 4 CPUs)

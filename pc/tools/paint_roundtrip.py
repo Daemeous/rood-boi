@@ -56,6 +56,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 os.environ.setdefault("ROOD_ARCH", "64")  # the 32-bit build is retired: run by hand, these tools use the 64-bit game
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import aseprite_io as ase  # noqa: E402
 import psd_io  # noqa: E402
 import material_presets as mp  # noqa: E402
@@ -1211,7 +1212,7 @@ def main():
     e.add_argument("--bake", action="append", default=[], help="a bake's materials folder (room_blender.py <out>/materials) to seed the maps from, the geometry-based normals included; also $ROOD_MATERIALS_BAKED")
     e.add_argument("--out")
     e.add_argument("--game", metavar="SOCKET", help="export from this running game (its RPC socket: $ROOD_RPC, pc/build/boot/rpc-live.sock for pc/run-game.sh) instead of starting one; --model studio is the model summoned in its model studio")
-    e.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    e.add_argument("--card", default=str(default_save()))
     painters = ["auto", "subcraft", "blender", "aseprite", "photocraft"]
     e.add_argument("--painter", choices=painters, default="auto", help="aseprite: also write <out>/aseprite/<material>.aseprite (Metal and Roughness layers for a pixel painter; Materials.md); photocraft: <out>/photocraft/<material>.psd (a group per channel, masks welcome)")
     pt.add_argument("--painter", choices=painters, default="auto")
@@ -1261,7 +1262,7 @@ def main():
     rk.add_argument("--apply", action="store_true", help="write model_aliases.json and the migrated catalog and maps (else a dry run)")
     rk.add_argument("--layer", help="the maps' layer (default: the user layer)")
     rk.add_argument("--catalog", help="the user catalog file")
-    rk.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"), help="the memory card the game starts from")
+    rk.add_argument("--card", default=str(default_save()), help="the memory card the game starts from")
     for name, text in (("watch", "import a material's .aseprite file each time it is saved (Ctrl+C stops)"),
                        ("live", "watch, and take strokes live from the Aseprite extension over a WebSocket (pc/tools/aseprite/)")):
         w = sub.add_parser(name, help=text)

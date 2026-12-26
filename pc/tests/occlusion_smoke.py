@@ -4,7 +4,7 @@
 a soft eased ellipse around him (Walls: See-through circle); silhouettes show what still hides a subject.
 The modes below (fade, fade_silhouette, silhouette, off) are occl()'s: Walls and the silhouettes together.
 
-    python3 pc/tests/occlusion_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/occlusion_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Deterministic (RPC-exact stepping), 960 x 720, no lights
 or path tracing, on the renderer selected (ROOD_RENDERER: run it once for
@@ -47,7 +47,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import golden_frames as gf  # noqa: E402
 
@@ -279,7 +280,7 @@ def battle(game, out, save, stop=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", str(ROOT / "pc/build/test-card1.mcd")))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="save pictures here (game imagery: keep local)")
     args = parser.parse_args()
     card = pathlib.Path(args.card)
@@ -298,7 +299,7 @@ def main():
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="occlusion-", dir=out))
     (work / "lights").mkdir()
-    shutil.copyfile(card, work / "card.mcd")
+    save_copy(card, work / "card.mcd")
     logs = []
     game = launch(work, out, "field")
     logs.append(game.log)

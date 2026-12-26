@@ -18,7 +18,7 @@ streaks; the rain is the opening's, forced here the same way for one place to me
 - (d) settings applied at run time: weather_box_density 0.5 halves the box, weather_box_size halves its edge and quarters its count,
   at once on the held view.
 
-Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. Prints the measurements."""
+Needs the pinned test saves (pc/build/test-saves); SKIP (77) without it. Prints the measurements."""
 import argparse
 import pathlib
 import shutil
@@ -29,6 +29,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import sky_native_smoke as base  # noqa: E402
 
 KINDS = {"rain": (1, "drops"), "snow": (2, "flakes"), "streaks": (4, "streaks")}
@@ -38,7 +39,7 @@ NUDGE = "local p = rood.camera.get() return rood.camera.set { yaw = p.yaw, pitch
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(base.card_default()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--kinds", default=",".join(KINDS))
     parser.add_argument("--wide", action="store_true")

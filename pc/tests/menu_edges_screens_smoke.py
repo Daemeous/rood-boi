@@ -2,7 +2,7 @@
 """Classic menu pieces of four more screens hold the screen edge they hold in 4:3 at 16:9 (pc/src/menu_edges.h,
 widescreen.h PC_MENU_EDGE / PC_MENU_EDGE_NOW, rood.classic's d.edge).
 
-    python3 pc/tests/menu_edges_screens_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/menu_edges_screens_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card, ui_menus 0 (the game's own screens), 1600x900, true widescreen (graphics widescreen + aspect 16:9). Per screen
 the distance of a piece's ink to the screen edge it holds, in game pixels (320 across the 4:3 screen):
@@ -27,7 +27,8 @@ os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import classic_parity as cp  # noqa: E402
 
@@ -46,7 +47,7 @@ def launch(out, name, wide, card, checkpoint="save_room"):
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
     c = d / "card1.mcd"
-    shutil.copyfile(card, c)
+    save_copy(card, c)
     env = {"ROOD_WINDOW": "1600x900" if wide else "960x720", "ROOD_LIGHTS": str(d / "lights"), "ROOD_GI": "0"}
     os.environ.pop("ROOD_SETTINGS", None)
     g = launch_at(checkpoint, card=c, fast=True, log=d / "game.log", extra_env=env)
@@ -174,7 +175,7 @@ def narrow_run(out, name, card, spec):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--only", help="comma-separated screens")
     args = parser.parse_args()

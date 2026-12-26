@@ -52,13 +52,13 @@ def check(ok, message):
 
 def open_status(out, name, fade, wide, claims):
     from menu_nav import top_command
-    from weapon_slots_smoke import default_card
+    from test_saves import default_save  # noqa: E402
     d = out / name
     d.mkdir(parents=True, exist_ok=True)
     (d / "settings.cfg").write_text(f"ui_upscale mmpx\nui_text font\nui_text_layout line\nui_text_overlay auto\nwidescreen {int(wide)}\n"
                                     f"aspect {'16:9' if wide else '4:3'}\naa msaa2+fxaa\nmenu_fade {fade}\nrender_thread 2\npresent_pacing 1\nui_menus 0\ninterpolate 0\n")
     card = d / "card1.mcd"
-    shutil.copyfile(default_card(), card)
+    shutil.copyfile(default_save(), card)
     env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1760x1216" if wide else "960x720", "ROOD_AUDIO": "none", "ROOD_GI": "0"}
     if wide:
         env["ROOD_WIDESCREEN"] = "1"

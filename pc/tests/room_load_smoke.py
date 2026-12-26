@@ -29,6 +29,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT, RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 MARK = re.compile(r"\[load\] (.+?)\s+tick=(\d+) ms=(\d+)")
@@ -141,9 +142,6 @@ def same_state(card, out):
     return result
 
 
-
-
-
 def recorded(card, out, mode, hops):
     """The recorded mix (16-bit stereo bytes) from the checkpoint to 120 vsyncs after the last hop's load, the game booted in auto and
     switched to `mode` at the checkpoint (so every run's boot is the same and the recordings are equal up to it)."""
@@ -200,7 +198,7 @@ def audio_equal(card, out):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--report", action="store_true", help="only print the numbers")
     ap.add_argument("--paced", action="store_true", help="the game's own 59.94 Hz pacing (real wall times; the checks run unpaced)")

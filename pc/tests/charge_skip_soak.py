@@ -3,7 +3,7 @@
 spell of the four schools, every usable misc item and the equipped weapon's
 four Break Arts, cast one after the other with Skip on (who: all), unpaced.
 
-    python3 pc/tests/charge_skip_soak.py [--card pc/build/test-card1.mcd] [--out DIR] [--items N]
+    python3 pc/tests/charge_skip_soak.py [--card pc/build/test-saves] [--out DIR] [--items N]
 
 Needs a card whose first save is in the save room (skipped otherwise). Warps
 with enemies to zone 9 room 18 (as skip_charging_smoke.py), learns every
@@ -35,7 +35,8 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import skip_charging_smoke as smoke  # noqa: E402
 
@@ -94,7 +95,7 @@ class Soak(smoke.Run):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(smoke.card_default()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs here")
     parser.add_argument("--items", type=int, default=40, help="misc ids from 323 to try (default 40)")
     parser.add_argument("--only", default="spells,items,arts", help="what to cast (default spells,items,arts)")
@@ -110,8 +111,8 @@ def main():
     out = (pathlib.Path(args.out) if args.out else OUT / "charge_skip_soak").resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(lights), "ROOD_PREFABS": str(out / "prefabs"),
            "ROOD_LIGHTING": str(out / "lighting"), "ROOD_GI": "0",}

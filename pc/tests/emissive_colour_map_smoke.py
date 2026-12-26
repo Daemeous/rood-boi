@@ -2,7 +2,7 @@
 """Per-texel emissive colour (pc/docs/Emissive.md "Colour per texel"): an emissive_rgb map gives each texel of a
 texture its own glow colour; without one the entry's colour stands, exactly as before.
 
-    python3 pc/tests/emissive_colour_map_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/emissive_colour_map_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from the card's save in the save room (the game's camera, paused, the frame redrawn with RPC redraw):
 
@@ -27,7 +27,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, RpcError  # noqa: E402
+from rood_rpc import OUT, RpcError, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 
@@ -43,7 +44,7 @@ def redraw(game):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames and logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -51,8 +52,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "emissive_colour_map"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     user = out / "emissive-user.json"
     user.unlink(missing_ok=True)

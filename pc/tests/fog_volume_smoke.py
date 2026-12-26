@@ -35,9 +35,9 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from editor_cutaway_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 VOL = "fvsmoke000001"
 # Frame-to-frame change with everything still (mean over the picture, 0..255): the haze's froxels
@@ -48,7 +48,7 @@ STILL_MEAN, STILL_P999 = 0.08, 2.5
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--card", default=str(default_card()))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--shots", help="keep the frames here")
     args = ap.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -59,7 +59,7 @@ def main():
     out.mkdir(parents=True)
     shots = pathlib.Path(args.shots) if args.shots else out
     shots.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     user = out / "user"
     user.mkdir()
     vulkan = os.environ.get("ROOD_RENDERER") == "vulkan"

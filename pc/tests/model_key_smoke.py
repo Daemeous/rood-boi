@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A model's paint follows its content key, and the user's existing Ashley paint still applies (model studio P3; paint_roundtrip.py rekey).
 
-    python3 pc/tests/model_key_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--source DIR]
+    python3 pc/tests/model_key_smoke.py [--card pc/build/test-saves] [--out DIR] [--source DIR]
 
 Reads (never writes) the user's lighting folder (pc/user/lighting, or --source): the catalog entries that name Ashley's legacy model id and his map
 folders are COPIED into the test's scratch folder; the game runs on the scratch copy only. In the save room, with the game held and the material view
@@ -31,13 +31,14 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import editor_selection_smoke as es  # noqa: E402
 import paint_roundtrip as pr  # noqa: E402
 from rood_rpc import RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 LEGACY = "4b8870d7"  # Ashley's legacy model id in the owner's paint (the model as loaded at the save room's page)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(es.pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--source", default=str(ROOT / "pc/user/lighting"))
     args = parser.parse_args()

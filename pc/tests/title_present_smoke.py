@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The title menu at the display's rate (T2: pc/docs/plans/2026-12-01-t2-display-rate.md), in 4:3 and in 16:9.
 
-    python3 pc/tests/title_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
+    python3 pc/tests/title_present_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144]
 
 The cursor moves one row (Down) on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), from one mark, the same inputs:
 at the display's rate (the menu's outlines and strips drawn between the game's updates from their published poses), with every image pinned
@@ -35,6 +35,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import numpy as np  # noqa: E402
 import present_steps as PS  # noqa: E402
 from menu_present_smoke import piece, span  # noqa: E402
@@ -265,7 +266,7 @@ def run_menu_backdrop(out, card, hz):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--hz", type=float, default=144.0)
     parser.add_argument("--aspects", default="4:3,16:9")

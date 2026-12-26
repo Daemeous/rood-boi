@@ -41,9 +41,9 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Deadline  # noqa: E402
+from rood_rpc import OUT, Deadline, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from card_fixtures import default_save  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from menu_nav import top_command  # noqa: E402
 
 OPTION_COMMAND = 7
@@ -68,8 +68,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "options_confirm"
     out.mkdir(parents=True, exist_ok=True)
     work = pathlib.Path(tempfile.mkdtemp(prefix="confirm-", dir=out))
-    card = work / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = work / "saves"
+    save_copy(args.card, card)
     settings = work / "settings.cfg"
     (work / "lights").mkdir()
     env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(settings), "ROOD_LIGHTS": str(work / "lights"),

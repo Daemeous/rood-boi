@@ -59,9 +59,9 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy, save_digest  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from card_fixtures import default_save  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from menu_nav import top_command  # noqa: E402
 
 OPTION_COMMAND = 7  # the top level's Option row (currentMenu 8: MENU8)
@@ -90,8 +90,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "options_classic"
     out.mkdir(parents=True, exist_ok=True)
     work = pathlib.Path(tempfile.mkdtemp(prefix="options-", dir=out))
-    card = work / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = work / "saves"
+    save_copy(args.card, card)
     settings = work / "settings.cfg"
     plugins = work / "plugins"
     shutil.copytree(FIXTURE, plugins / "test.menu")
@@ -105,7 +105,7 @@ def main():
         if not ok:
             failures.append(message)
 
-    card_before = card.read_bytes()
+    card_before = save_digest(card)
     game = launch_at("save_room", card=card, log=out / "game.log", extra_env=env)
     try:
         game.call("ui_menu", modern=False)  # the game's own menus
@@ -437,7 +437,7 @@ def main():
         check(False, f"timed out: {e}")
     finally:
         game.close()
-    check(card.read_bytes() == card_before, "the card copy byte for byte as before")
+    check(save_digest(card) == card_before, "the saves' copy byte for byte as before")
     if not args.out:
         shutil.rmtree(work, ignore_errors=True)
     print("PASS" if not failures else f"FAIL: {len(failures)} check(s)")

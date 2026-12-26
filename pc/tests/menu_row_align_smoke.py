@@ -9,7 +9,7 @@ two rectangles of one size, its band and its shadow 2 pixels down and right, and
 of a ring the boxes were noted in, which turns as the ring wraps; on the band, a label nearly as wide as its row ("The Withered Spring")
 has equal gaps both sides and was set centred, a few pixels right of the other rows, for a game frame every couple of seconds.
 
-    python3 pc/tests/menu_row_align_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/menu_row_align_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Checks, in every image where a list's rows are in view: each row's label starts the same distance from its band's left edge as every
 other whole row's (within TOLERANCE of the row's height), so no row's text moves against its row; and the Teleportation list showed

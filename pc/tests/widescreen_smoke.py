@@ -73,7 +73,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import golden_frames as gf  # noqa: E402
 
 WINDOW = (854, 480)  # 16:9: the view fills the window
@@ -82,10 +83,6 @@ IDLE = range(800, 1600, 8)  # vsyncs after the title is ready: title fade-out, c
 VKP = range(1240, 1448)  # the VKP Headquarters still (a 320x240 picture in 64x15 tiles)
 SKIP_FRAMES = 30
 HUD = (slice(0, 60), slice(0, 240))  # HP/MP/RISK, top left
-
-
-def default_card():
-    return pathlib.Path(os.environ.get("ROOD_TEST_CARD") or ROOT / "pc/build/test-card1.mcd")
 
 
 def seam(image):
@@ -170,8 +167,8 @@ class Session:
     def __init__(self, cover, args, out):
         self.cover, self.out = cover, out / f"cover{cover}"
         self.out.mkdir(parents=True, exist_ok=True)
-        card = self.out / "card1.mcd"
-        shutil.copyfile(args.card, card)
+        card = self.out / "saves"
+        save_copy(args.card, card)
         self.lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=self.out))
         env = {"ROOD_WINDOW": f"{WINDOW[0]}x{WINDOW[1]}", "ROOD_LIGHTS": str(self.lights), "ROOD_GI": "0",
                "ROOD_SCALE": "1", "ROOD_WIDESCREEN": "1", "ROOD_WIDESCREEN_COVER": str(cover),
@@ -302,7 +299,7 @@ def door_measures(frames):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():

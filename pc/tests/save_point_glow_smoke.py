@@ -2,7 +2,7 @@
 """Standing in a save point keeps its light, and Ashley still casts shadows
 from it (GitHub issue 2; pc/docs/Glows.md "Enclosing glows").
 
-    python3 pc/tests/save_point_glow_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/save_point_glow_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The save point's glow was a small sphere at the centre of its column, which
 is inside Ashley when he stands in it: every shadow ray from the room hit
@@ -51,9 +51,9 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from editor_cutaway_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 AXIS = (448, 576)  # the save point's axis in the save room (world x, z; the floor is y 0)
 SETTLE = 90  # vsyncs for the traced light and its filters after a change
@@ -77,7 +77,7 @@ def frame_luminance(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames and logs here")
     parser.add_argument("--presets", default="ultra,high")
     args = parser.parse_args()
@@ -86,8 +86,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "save_point_glow"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     # The path tracer on every present (ROOD_GI_BUDGET 0): its automatic budget times the GPU, so
     # with other suites sharing it the light was traced less often and not settled after SETTLE.

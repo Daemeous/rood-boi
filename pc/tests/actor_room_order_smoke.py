@@ -10,7 +10,7 @@ the leg to the door. Now, behind the room surface in front of it by at most
 the window, a character's polygon the PS1 painted after that surface wins;
 further behind, depth decides.
 
-    python3 pc/tests/actor_room_order_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/actor_room_order_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 1. The leg (no card; from the first_bubble checkpoint): the prologue played
    with Circle (the zone 3 fight won, its two enemies weakened over RPC) to
@@ -43,7 +43,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game, wait_for_file  # noqa: E402
+from rood_rpc import OUT, Game, wait_for_file, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 WINDOW = "960x720"
@@ -192,7 +192,7 @@ def screen(game, point, shape):
 
 
 def beam(card, out, env, socket, save):
-    shutil.copyfile(card, out / "card.mcd")
+    save_copy(card, out / "card.mcd")
     game = launch_at("save_room", card=str(out / "card.mcd"), fast=True, log=out / "game-beam.log", extra_env=env,
                      socket_path=socket)
     try:

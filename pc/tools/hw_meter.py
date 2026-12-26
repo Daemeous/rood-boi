@@ -43,11 +43,13 @@ def scene(g, name, frames):
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "pc/tests"))
+    from test_saves import default_save  # noqa: E402
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scene", default="fight", choices=["fight", "field", "menu", "opening"])
     parser.add_argument("--frames", type=int, default=300)
     parser.add_argument("--binary", default=str(ROOT / "pc/build/boot64/rood_battle_probe"))
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--aspect", default="4:3", choices=["4:3", "16:9"])
     parser.add_argument("--digest", help="write the stream digest ring (vsync, digest) as JSON")
     parser.add_argument("--json")

@@ -94,8 +94,8 @@ def play(binary, card, out):
     for index, (name, checkpoint, room, vsyncs) in enumerate(VIEWS):
         if only and name not in only:
             continue
-        copy = out / f"card-{index}.mcd"
-        copy.write_bytes(pathlib.Path(card).read_bytes())
+        from rood_rpc import save_copy  # noqa: E402
+        copy = save_copy(card, out / f"saves-{index}")
         g = launch_at(checkpoint, card=str(copy), fast=True, log=out / f"{index}.log", extra_env={
             "ROOD_GI": "1" if gi else "0", **({"ROOD_LIGHTING_PRESET": "ultra"} if gi else {}), "ROOD_INTERPOLATE": "0", "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none",
             "ROOD_WINDOW": "960x720", "ROOD_OUT": str(out)})
@@ -111,7 +111,7 @@ def play(binary, card, out):
                 g.call("room_goto", zone=room[1], room=room[2])
             elif room and room[0] == "set":  # (a transition held at an amount: the game draws it every frame while its step is 0)
                 for symbol, value in (("vs_battle_screenTransitionEffect", room[1]), ("vs_battle_screenTransitionAlpha", room[2])):
-                    g.write(g.field(symbol).address, int(value).to_bytes(4, "little"))
+                    g.store(symbol, int(value))
             elif room:
                 g.call("room_goto", hold=True, zone=room[0], room=room[1], enemies=True, scripts=False)
                 for _ in range(80):
@@ -194,10 +194,12 @@ def sheets(old_dir, new_dir, out):
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "pc/tests"))
+    from test_saves import default_save  # noqa: E402
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("old", nargs="?", help="a reference binary: the pairs against the current build")
     parser.add_argument("--new", default=str(ROOT / "pc/build/boot64/rood_battle_probe"))
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--just", action="store_true", help="only the current build, its pictures kept under --out/new")
     parser.add_argument("--record", action="store_true", help="write the current build's table to " + str(REFERENCE.relative_to(ROOT)))
     parser.add_argument("--check", action="store_true", help="the current build against the recorded table")

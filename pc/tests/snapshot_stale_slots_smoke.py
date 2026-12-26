@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stale slots hold no places: a save never meets one (C6 review).
 
-    python3 pc/tests/snapshot_stale_slots_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/snapshot_stale_slots_smoke.py [--card pc/build/test-saves]
 
 Some slots would keep a place after their owner is done with it: the draw book's markers past the frame's count (a
 dropped HUD phase list leaves host packets there), a free disc-queue slot's destination, and the heap past its
@@ -32,7 +32,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
-from rood_rpc import Game, RpcError  # noqa: E402
+from rood_rpc import Game, RpcError, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from heap_growth_smoke import ORIGINAL  # noqa: E402
 from ui_ashley_smoke import continue_game  # noqa: E402
 from map_present_smoke import open_map  # noqa: E402
@@ -67,8 +68,6 @@ def saves(g, path, what):
 def clear_slots(g):
     """Every free disc-queue slot's destination is zero (vs_main_freeCdQueueSlot)."""
     return all(g.value(f"_cdQueue[{i}].dest") == 0 for i in range(SLOTS) if g.value(f"_cdQueue[{i}].state") == 0)
-
-
 
 
 def grow_and_reset(g, log):
@@ -181,7 +180,7 @@ def sound_legs(out, env):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if os.environ.get("ROOD_ARCH", "64") != "64":
         print("SKIP: the 64-bit build only")
@@ -190,7 +189,7 @@ def main():
         print("SKIP: no memory card", args.card)
         return 77
     out = pathlib.Path(tempfile.mkdtemp(prefix="stale-slots-"))
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_AUDIO": "none",
            "ROOD_TEST_SNAPSHOT_RELOCATE": "1"}  # (the arenas where the system places them, for the census: snapshot_census_smoke)
     log = out / "game.log"

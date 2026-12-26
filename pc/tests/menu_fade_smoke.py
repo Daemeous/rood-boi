@@ -93,14 +93,14 @@ class Session:
     def __init__(self, out, name, menu_fade):
         import classic_parity as cp
         from menu_nav import top_command
-        from weapon_slots_smoke import default_card
+        from test_saves import default_save  # noqa: E402
         self.cp, self.top_command = cp, top_command
         self.out = out / name
         self.out.mkdir(parents=True, exist_ok=True)
         settings = self.out / "settings.cfg"
         settings.write_text(SETTINGS + f"menu_fade {menu_fade}\n")
         card = self.out / "card1.mcd"
-        shutil.copyfile(default_card(), card)
+        shutil.copyfile(default_save(), card)
         self.game = launch_at("save_room", card=card, fast=True, log=self.out / "game.log",
                               socket_path=f"/tmp/rood-menu-fade-{name}-{os.getpid()}.sock",
                               extra_env={"ROOD_SETTINGS": str(settings), "ROOD_WINDOW": "1280x720", "ROOD_AUDIO": "none"})

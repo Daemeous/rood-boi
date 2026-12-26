@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The view's return after an action: back to the player's zoom, never past it (pc/src/camera_stick.c, pc_camera_stick_place).
 
-    python3 pc/tests/camera_return_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--csv DIR]
+    python3 pc/tests/camera_return_smoke.py [--card pc/build/test-saves] [--out DIR] [--csv DIR]
 
 Zone 9 room 18 (camera_stick_action_smoke's room), the right stick's zoom taken in to its closest, the Zombie put in front of
 Ashley (present_steps.enemy_near). From an in-process mark, two lanes: an attack that leaves the enemies standing, and the same
@@ -25,6 +25,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import camera_stick_action_smoke as action_smoke  # noqa: E402
 
 ROOM = action_smoke.ROOM
@@ -114,7 +115,7 @@ def write_csv(path, rows, start, close, field):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--csv", help="a directory for each lane's per-vsync rows")
     args = ap.parse_args()

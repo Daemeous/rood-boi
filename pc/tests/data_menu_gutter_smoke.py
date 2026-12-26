@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Data page's picture hides what the game draws behind it, in 16:9 as in 4:3 (gutters of the view).
 
-    python3 pc/tests/data_menu_gutter_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/data_menu_gutter_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The main menu's DATA / SAVE / LOAD page (the original screen, ui_menus off) keeps the field HUD drawn behind its picture: the
 picture is opaque over the whole 4:3 screen, which hides the HUD. In 16:9 (widescreen) the HUD's panels hug the view's edges

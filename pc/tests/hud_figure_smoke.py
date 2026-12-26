@@ -2,7 +2,7 @@
 """The battle HUD's figure as Ashley's shaded model (pc/src/hud_figure.c; setting hud_figure sprite | model | auto; plan
 pc/docs/plans/2026-12-10-ashley-status-figure.md).
 
-    python3 pc/tests/hud_figure_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--window 1280x720]
+    python3 pc/tests/hud_figure_smoke.py [--card pc/build/test-saves] [--out DIR] [--window 1280x720]
 
 One game on Vulkan from the save_room checkpoint, the classic look (ui_menus 0), 16:9, anti-aliasing off:
   - sprite: the game's five limb sprites, each condition's colour (the game's table x2) as the sprites show it;

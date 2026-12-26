@@ -51,7 +51,7 @@ def check(ok, message):
 
 def open_items(out, name, wide, claims=False):
     from menu_nav import top_command
-    from weapon_slots_smoke import default_card
+    from test_saves import default_save  # noqa: E402
     d = out / name
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
@@ -59,7 +59,7 @@ def open_items(out, name, wide, claims=False):
                                     f"widescreen {int(wide)}\naspect {'16:9' if wide else '4:3'}\naa msaa2+fxaa\nmenu_fade plain\n"
                                     f"render_thread 2\npresent_pacing 1\nui_menus 0\ninterpolate 0\n")
     card = d / "card1.mcd"
-    shutil.copyfile(default_card(), card)
+    shutil.copyfile(default_save(), card)
     env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1760x1216" if wide else "960x720", "ROOD_AUDIO": "none", "ROOD_GI": "0"}
     if wide:
         env["ROOD_WIDESCREEN"] = "1"

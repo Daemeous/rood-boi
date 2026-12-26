@@ -22,7 +22,7 @@ follow the frames' measured need the same way (render_list_need.h): in every roo
 0: they grow while filled), STEADY more vsyncs in the settled room do not reallocate them (recording_array_events), and back in the
 small room they hold within RETURN of their first figure.
 
-    python3 pc/tests/render_list_memory_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/render_list_memory_smoke.py [--card pc/build/test-saves]
 
 SKIP (77) without the pinned test card."""
 import argparse
@@ -35,6 +35,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import checkpoints  # noqa: E402
 
 SMALL = (9, 18)
@@ -130,7 +131,7 @@ def mixed(g):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)

@@ -3,7 +3,7 @@
 Native_Rendering.md "Occlusion in play", "Two looks"): the dither leaves a share of the pixels out, the soft look
 blends with real alpha.
 
-    python3 pc/tests/occlusion_soft_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/occlusion_soft_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Deterministic (RPC-exact stepping), 960 x 720 at internal scale 3 (one internal pixel a window pixel), no lights or
 path tracing, Vulkan (the soft look is Vulkan's; on OpenGL it skips). Zone 51 room 1, Ashley behind the beam at the
@@ -35,7 +35,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import golden_frames as gf  # noqa: E402
 import occlusion_smoke as oc  # noqa: E402
 
@@ -79,7 +80,7 @@ def levels(d, mask, top):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", str(ROOT / "pc/build/test-card1.mcd")))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="save pictures here (game imagery: keep local)")
     args = parser.parse_args()
     card = pathlib.Path(args.card)
@@ -101,7 +102,7 @@ def main():
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="occlusion-soft-", dir=out))
     (work / "lights").mkdir()
-    shutil.copyfile(card, work / "card.mcd")
+    save_copy(card, work / "card.mcd")
     game = oc.launch(work, out, "soft")
     log = game.log
     try:

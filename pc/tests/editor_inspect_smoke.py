@@ -4,7 +4,7 @@ pc/docs/plans/2026-10-30-click-to-inspect-plan.md): a click on a room surface
 or a drawn model selects it (kinds surface / model); Details describes it;
 the Outliner lists it; where-used names its rooms with Go; view modes by name.
 
-    python3 pc/tests/editor_inspect_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only NAME,...]
+    python3 pc/tests/editor_inspect_smoke.py [--card pc/build/test-saves] [--out DIR] [--only NAME,...]
 
 Continues from a copy of the card into its save room with the editor open
 (editor_selection_smoke's session). Sections:
@@ -36,6 +36,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import editor_selection_smoke as es  # noqa: E402
 
 try:
@@ -261,7 +262,7 @@ SECTIONS = [check_pick, check_details, check_outliner, check_where_used, check_v
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(es.pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     parser.add_argument("--only", help="comma-separated section names (pick, details, ...)")
     args = parser.parse_args()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The end rows of a menu list fade out smoothly (setting menu_end_fade).
 
-    python3 pc/tests/menu_end_fade_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/menu_end_fade_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The game dims the top and bottom row of a list that goes on (OPTIONS scrolled: its first and last visible row) with twelve
 one-pixel lines, each a step darker, and the picture's own background shows between them: at 4x hard horizontal bands. With the
@@ -33,7 +33,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import classic_parity as cp  # noqa: E402
 from menu_nav import top_command  # noqa: E402
@@ -197,7 +198,7 @@ def profile(image, lo, hi, dark):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -206,8 +207,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "menu_end_fade"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     failures = 0
 
     def check(ok, message):

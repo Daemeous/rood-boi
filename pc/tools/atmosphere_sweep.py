@@ -59,7 +59,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[1].parent
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 MIN_DETAIL = 0.5
 DARK = 10
@@ -72,11 +73,6 @@ ORBIT, LIFT, PITCH = 650, 380, -22
 # Rue Vermillion (the playtest's washout), Rue Lejour, Snowfly Forest, Undercity West.
 QUICK = [(32, 0), (32, 15), (40, 6), (48, 4)]
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)
-
-
-def default_card():
-    from editor_cutaway_smoke import default_card as card
-    return card()
 
 
 def atmosphere_rooms(packs):
@@ -150,7 +146,7 @@ def main():
     ap.add_argument("--packs", help="the lighting packs (default lighting/; e.g. an older checkout's for a before/after)")
     ap.add_argument("--out", help="output directory (default ROOD_OUT/atmosphere_sweep)")
     args = ap.parse_args()
-    card = pathlib.Path(args.card) if args.card else default_card()
+    card = pathlib.Path(args.card) if args.card else default_save()
     if not card.exists():
         print("SKIP: no memory card", card)
         return 77
@@ -170,7 +166,7 @@ def main():
     shots = pathlib.Path(args.shots) if args.shots else None
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(card, out / "card1.mcd")
+    save_copy(card, out / "card1.mcd")
     user = out / "user"
     user.mkdir()
     env = {"ROOD_LIGHTS": str(user), "ROOD_LIGHTING": str(packs), "ROOD_GI": "1", "ROOD_SCALE": "2",

@@ -30,8 +30,6 @@ the two images. Checks:
 import argparse
 import os
 import pathlib
-import shutil
-import subprocess
 import sys
 import tempfile
 
@@ -40,7 +38,8 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 failures = []
 
@@ -50,16 +49,6 @@ def check(ok, what):
     if not ok:
         failures.append(what)
     return ok
-
-
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
 
 
 def redraw(game, work, mode, name):
@@ -115,7 +104,7 @@ def run(label, card, shots, extra_env, gpu):
     card_copy = None
     if card:
         card_copy = work / "card.mcd"
-        shutil.copyfile(card, card_copy)
+        save_copy(card, card_copy)
     game = Game.launch(socket_path=f"/tmp/rood-ui-{os.getpid()}-{label}.sock", log=str(work / "game.log"),
                        extra_env=env, card=str(card_copy) if card_copy else None, fast=True)
     try:
@@ -231,7 +220,7 @@ def run(label, card, shots, extra_env, gpu):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--card", type=pathlib.Path, default=default_card())
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--shots", type=pathlib.Path)
     args = parser.parse_args()
     card = args.card if args.card and args.card.exists() else None

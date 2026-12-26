@@ -44,10 +44,11 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, RpcError  # noqa: E402
+from rood_rpc import OUT, RpcError, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import golden_frames as gf  # noqa: E402
-from editor_cutaway_smoke import default_card, pose_looking_at  # noqa: E402
+from editor_cutaway_smoke import pose_looking_at  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 OLD_LINES = (
     "# an old room file: light lines only (17 fields, and the short 9-field form)\n"
@@ -67,7 +68,7 @@ def diff(a, b):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -75,8 +76,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "light_actors"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     prefabs = pathlib.Path(tempfile.mkdtemp(prefix="prefabs-", dir=out))
     env = {"ROOD_WINDOW": "1280x720", "ROOD_LIGHTS": str(lights), "ROOD_PREFABS": str(prefabs), "ROOD_GI": "1",

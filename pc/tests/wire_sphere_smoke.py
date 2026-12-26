@@ -5,7 +5,7 @@ The sphere (Circle twice with the weapon out and no target in range) is a polyli
 item carries the GTE's unrounded ends (draw_items.h PC_ITEM_WIRE), and pc_hw_line draws a thin, feathered line from them: ui_wire_width
 output pixels across (0: the game's band, a native pixel across).
 
-    python3 pc/tests/wire_sphere_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/wire_sphere_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Checks, at 2560x1440 (4:3, the hardware target at several times native):
 - the sphere's wire is on screen (green pixels) at ui_wire_width 0, 2 and 4;
@@ -14,7 +14,6 @@ Checks, at 2560x1440 (4:3, the hardware target at several times native):
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 
 import numpy as np
@@ -23,7 +22,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import editor_selection_smoke as es  # noqa: E402
 
@@ -44,7 +44,7 @@ def green(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(es.pinned_card()))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     args = ap.parse_args()
     out = pathlib.Path(args.out) if args.out else OUT / "wire_sphere"
@@ -53,7 +53,7 @@ def main():
         print("SKIP: no memory card", args.card)
         return 77
     (out / "settings.cfg").write_text("ui_menus 0\nui_text font\ninterpolate 0\nwidescreen 0\naspect 0\n")
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     env = {"ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_WINDOW": "2560x1440", "ROOD_AUDIO": "none", "ROOD_OUT": str(out),
            "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs"), "ROOD_SCALE": "4"}
     g = launch_at("save_room", card=str(out / "card1.mcd"), fast=True, log=out / "game.log", extra_env=env)

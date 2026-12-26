@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The engine reload with the renderer thread on (64 bits, Linux; build_boot.py --engine-library, pc/src/engine_reload.c, render_thread.c).
 
-    python3 pc/tests/engine_reload_render_smoke.py [--card pc/build/test-card1.mcd]    (the thread's mode: ROOD_RENDER_THREAD, default 2)
+    python3 pc/tests/engine_reload_render_smoke.py [--card pc/build/test-saves]    (the thread's mode: ROOD_RENDER_THREAD, default 2)
 
 The reload drains the renderer thread and ends it before the library is unloaded (the thread runs in it); the library loaded next starts its own at
 its first use. Per scene (a fight, the original menu open) a game reloads in the middle and another never does, and 90 vsyncs later:
@@ -39,6 +39,8 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import checkpoints  # noqa: E402
 import rood_rpc  # noqa: E402
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import engine_reload_smoke as base  # noqa: E402
 import present_steps as PS  # noqa: E402
 
@@ -207,7 +209,7 @@ def play(work, kind, card, mode, reload=False, edit=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if os.environ.get("ROOD_ARCH") != "64":
         print("SKIP: the engine library is 64-bit only (run with ROOD_ARCH=64)")
@@ -224,7 +226,7 @@ def main():
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
     os.environ["ROOD_SYMBOLS"] = str(DEV / "rood_host")
     card = work / "card1.mcd"
-    base.shutil.copyfile(args.card, card)
+    base.save_copy(args.card, card)
     edit = edited_library(work)
     results = {}
     for kind in ("fight", "menu"):

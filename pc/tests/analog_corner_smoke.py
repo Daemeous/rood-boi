@@ -13,8 +13,9 @@ must not reverse more than once (he progresses along the wall or rests in the co
 import argparse
 import sys
 
-from analog_common import Checks, default_card, field_game, prepare, stick_at, warp
+from analog_common import Checks, field_game, prepare, stick_at, warp
 
+from test_saves import default_save  # noqa: E402
 ROOMS = [((40, 1), (290, 295, 300, 305, 307, 310, 315, 320), "Snowfly Forest: stair-stepped walls"),
          ((50, 2), (23, 113, 203, 293), "The Crossing: open, walls"),
          ((9, 4), (37, 127, 217, 307), "Smokebarrel Stair: stairs"),
@@ -29,7 +30,7 @@ def reversals(values):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "analog_corner")

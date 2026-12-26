@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
 from build_compare import fields  # noqa: E402
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 import checkpoints  # noqa: E402
 from ui_data_smoke import menu7_driver, GAMETIME  # noqa: E402
@@ -57,7 +57,7 @@ def main():
     parser.add_argument("--card", default=None)
     parser.add_argument("--out", help="keep the folders and logs here")
     args = parser.parse_args()
-    card = pathlib.Path(args.card) if args.card else cf.default_save()
+    card = cf.card_source(args.card or cf.default_save())  # (a card image: the import is the subject)
     if not card.exists():
         print("SKIP: no memory card", card)
         return 77
@@ -101,7 +101,7 @@ def run(cards, out, check):
     saves = work / "saves"
     slot1 = saves / "slot1"
     imported = work / "import1.mcd"
-    shutil.copyfile(cards.card1, imported)
+    save_copy(cards.card1, imported)
     original = imported.read_bytes()
     image = bytearray(original)
     pinned = cf.saves(image)

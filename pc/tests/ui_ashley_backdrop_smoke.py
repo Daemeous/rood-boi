@@ -3,7 +3,7 @@
 straight onto the Ashley tab (pc/src/gl_present.c, vk_present.c menu
 backdrop; pc/src/ui/ashley_bridge.c).
 
-    python3 pc/tests/ui_ashley_backdrop_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/ui_ashley_backdrop_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The Ashley tab's model presents draw the world behind from a picture the
 presenter keeps of the world while the menu is up (backdrop_keep), under

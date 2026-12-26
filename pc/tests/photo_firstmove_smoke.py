@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The first photo render uses the displayed scene at the pause boundary.
 
-    python3 pc/tests/photo_firstmove_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/photo_firstmove_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 A normal photo hold keeps the displayed scene. Exercise two games with a hold asked during live play:
 Ashley mid-stride in the Crumbling Market (48/21), and the save room's NPC, column and sigil.
@@ -27,8 +27,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
-from analog_common import Checks, default_card, field_game, stick_at, warp  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from analog_common import Checks, field_game, stick_at, warp  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from photo_foundation_smoke import ppm, difference  # noqa: E402
 
@@ -40,7 +41,7 @@ SAME = 0.05
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -64,7 +65,7 @@ def scenario(out, name, card_source, check, room, stick, region):
     work = out / name
     work.mkdir()
     card = work / "card1.mcd"
-    shutil.copyfile(card_source, card)
+    save_copy(card_source, card)
     (work / "settings.cfg").write_text("aspect 4:3\nui_menus 0\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"),
            "ROOD_PLUGINS": str(work / "plugins"), "ROOD_PLUGIN_DATA": str(work / "plugin_data"),

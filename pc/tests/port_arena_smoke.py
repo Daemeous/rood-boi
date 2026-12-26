@@ -11,7 +11,6 @@ In the save room (the battle overlay has loaded Ashley's weapon file, which deco
 The arena is raw memory by design (it has no symbol), so this test reads it by address."""
 import argparse
 import pathlib
-import shutil
 import struct
 import sys
 import tempfile
@@ -20,30 +19,21 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 HEADER = 0x130  # port_arena.zig: top, high, 8 roots, 64 free-list heads, rounded to 16
 
 
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():
-        import subprocess
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
     out = pathlib.Path(tempfile.mkdtemp(prefix="port-arena-"))
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     failures = []
 
     def check(ok, message):

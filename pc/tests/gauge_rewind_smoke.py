@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Native gauge presentation across plugin faults, plugin reloads and rewinds.
 
-    python3 pc/tests/gauge_rewind_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
+    python3 pc/tests/gauge_rewind_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144]
 
 On a simulated display, with Ashley's HP draining by 24 a game frame (the bar moves on most images with the native presenter):
 - a Lua error in the claim's draw (a claim made again in the plugin's sandbox whose draw raises): the game keeps running, the claim fails and the
@@ -22,6 +22,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import numpy as np  # noqa: E402
 import present_steps as PS  # noqa: E402
 import damage_numbers_smoke as D  # noqa: E402
@@ -55,7 +56,7 @@ def drain(g, n=10):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(D.default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--hz", type=float, default=144.0)
     args = parser.parse_args()

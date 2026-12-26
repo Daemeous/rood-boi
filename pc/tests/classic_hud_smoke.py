@@ -4,7 +4,7 @@ pc/docs/plans/2026-10-20-classic-ui-in-lua.md, phase 1), on a real renderer:
 its typography decided by rood.classic's look table and hot-reloaded, its
 16:9 placement as Lua data, today's typography fixes kept on the Lua path.
 
-    python3 pc/tests/classic_hud_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/classic_hud_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 One game from the save_room checkpoint (a copy of the card), the classic look
 (ui_menus 0), ui_text font, 16:9, rood.classic from a copy of pc/plugins (so

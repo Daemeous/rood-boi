@@ -28,6 +28,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from emissive_smoke import goto  # noqa: E402
 
 if os.environ.get("ROOD_RENDERER") != "vulkan" or os.environ.get("ROOD_ARCH") != "64":
@@ -59,7 +61,7 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     card = out / "card1.mcd"
-    shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
+    save_copy(default_save(), card)
     user = out / "lighting-user"
     user.mkdir()
     settings = out / "settings.cfg"

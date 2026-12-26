@@ -10,7 +10,8 @@
 
 Suites: the CTest probes (pc/build), the RPC and checkpoint smokes, the X11
 window smoke, every input case in start_button_smoke.sh, golden frames and
-short soaks (from New Game, and from the pinned test card pc/build/test-card1.mcd, a copy of pc/save/card1.mcd made once; $ROOD_TEST_CARD overrides). Each runs in its own process group with a private output
+short soaks (from New Game, and from the pinned test saves pc/build/test-saves: native JSON saves made once from the pinned card
+pc/build/test-card1.mcd, itself a copy of pc/save/card1.mcd; $ROOD_TEST_SAVES or $ROOD_TEST_CARD overrides). Each runs in its own process group with a private output
 directory pc/build/tests/<suite>/ (ROOD_OUT: game log, frames, scratch memory
 cards, its output.log), RPC socket, X display (rood_rpc.start_xvfb) and an
 empty lights and prefab directories (ROOD_LIGHTS, ROOD_PREFABS), so parallel runs cannot collide and the
@@ -292,6 +293,11 @@ def suites(args, mode="egl"):
               sources=[ROOT / "pc/tools/engine_boundary.py", ROOT / "pc/tools/engine_lib.py",
                        ROOT / "pc/tools/snapshot_layout.py"],
               note="split engine refuses stranded saved sections before publishing, including private statics"),
+        Suite("save_input_test", [PY, str(TESTS / "save_input_test.py")], 30, binary=None,
+              sources=[TESTS / "checkpoints.py", ROOT / "pc/tools/rood_rpc.py", TESTS / "save_fixtures.py",
+                       TESTS / "test_saves.py"],
+              note="the tests' save inputs: a native save folder or a card image, copied, digested, keyed and seeded; "
+                   "the JSON save fixtures (a container filled from the save's own bag)"),
         Suite("checkpoints_test", [PY, str(TESTS / "checkpoints_test.py")], 30, binary=None,
               sources=[TESTS / "checkpoints.py"],
               note="checkpoint launch failures close the mocked game and preserve the original exception"),
@@ -1848,31 +1854,7 @@ def suites(args, mode="egl"):
     ]]
 
 
-def default_save():
-    """The tests' own pinned card: $ROOD_TEST_CARD, else pc/build/test-card1.mcd
-    (here, else in the main checkout), never the player's live card. The pin is
-    made once from pc/save/card1.mcd (a copy; replace it to re-pin); suites that
-    expect the save room need a card saved there."""
-    env = os.environ.get("ROOD_TEST_CARD")
-    if env:
-        return pathlib.Path(env)
-    roots = [ROOT]
-    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                            capture_output=True, text=True).stdout.strip()
-    if common and pathlib.Path(common).parent != ROOT:
-        roots.append(pathlib.Path(common).parent)
-    for root in roots:
-        pinned = root / "pc/build/test-card1.mcd"
-        if pinned.exists():
-            return pinned
-    for root in roots:
-        live = root / "pc/save/card1.mcd"
-        if live.exists():
-            pinned = root / "pc/build/test-card1.mcd"
-            pinned.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(live, pinned)
-            return pinned
-    return ROOT / "pc/build/test-card1.mcd"
+from test_saves import default_card, default_save  # noqa: E402,F401 (the tests' pinned saves; card_fixtures and the suites use them)
 
 
 def stale_binaries(selected):
@@ -2307,7 +2289,8 @@ def make_parser():
     parser.add_argument("--headless", choices=["egl", "xvfb"], help="default: $ROOD_HEADLESS, else egl if it works")
     parser.add_argument("--soak-frames", type=int, default=3000, help="vsyncs of soak play (default 3000)")
     parser.add_argument("--save", type=pathlib.Path, default=default_save(),
-                        help="memory card for soak:save (copied, never written; skipped when absent)")
+                        help="the saves the suites continue from: a native save folder (default: the pinned test saves) or a "
+                             "card image (copied, never written; suites that need saves are skipped when absent)")
     parser.add_argument("--timeout-scale", type=float, default=1.0, help="multiply every suite's timeout")
     parser.add_argument("--stall", metavar="OPTIONS",
                         help="run each Python suite under pc/tests/stall_inject.py OPTIONS (its game SIGSTOPped "

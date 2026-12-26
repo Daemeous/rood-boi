@@ -2,7 +2,7 @@
 """Eureka in a room without traps (issue 73): Ashley casts Eureka (action 93) in Dream of the Holy Land
 (zone 53 room 1) and the game carries on.
 
-    python3 pc/tests/eureka_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/eureka_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Eureka's targets are the room's traps (BATTLE vs_battle_collectEnvironmentActionTargets reads the list
 vs_field_activeRoomTriggers returns). That room has none to offer, so the list comes back null with a
@@ -24,7 +24,8 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import charge_skip_soak as soak  # noqa: E402
 import skip_charging_smoke as smoke  # noqa: E402
@@ -35,7 +36,7 @@ EUREKA, EUREKA_MP, SCHOOL = 93, 6, "sorcerer"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(smoke.card_default()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -44,8 +45,8 @@ def main():
     out = (pathlib.Path(args.out) if args.out else OUT / "eureka_smoke").resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))),
            "ROOD_PREFABS": str(out / "prefabs"), "ROOD_LIGHTING": str(out / "lighting"), "ROOD_GI": "0"}
     (out / "prefabs").mkdir()

@@ -2,7 +2,7 @@
 """The file screens' two sounds stay apart: choosing a file plays the select sound, and the file's own done sound
 (loaded, saved) starts only after the select sound has ended and file_cue_extra_ms more have passed.
 
-    python3 pc/tests/file_cue_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/file_cue_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 On the PS1 the memory card's access time stood between the two; the JSON saves finish in a frame, so the two sounds ran
 together (the owner's report). The file step now waits on the select sound (main.c pc_file_cue_hold).
@@ -26,7 +26,7 @@ import traceback
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 import checkpoints  # noqa: E402
 from ui_data_smoke import menu7_driver  # noqa: E402
@@ -88,7 +88,7 @@ def launch(out, name, env):
 def run(cards, out, check):
     saves = out / "saves"
     imported = out / "import1.mcd"
-    shutil.copyfile(cards.card1, imported)
+    save_copy(cards.card1, imported)
     env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves),
            "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": ""}
     game = launch(out, "cue", env)

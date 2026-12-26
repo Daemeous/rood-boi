@@ -2,7 +2,7 @@
 """Node material graphs (pc/docs/plans/2026-10-30-node-materials-plan.md; RPC material_graph, the
 generated include through the shader hot reload, the Lua editor).
 
-    python3 pc/tests/material_graph_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only a,b]
+    python3 pc/tests/material_graph_smoke.py [--card pc/build/test-saves] [--out DIR] [--only a,b]
 
 Continues from a copy of the card into its save room with the editor open, scratch material folders
 (the user's graphs and generated shaders under the output folder), then:
@@ -36,6 +36,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import editor_selection_smoke as es  # noqa: E402
 
 VULKAN = os.environ.get("ROOD_RENDERER") == "vulkan"
@@ -556,7 +557,7 @@ SECTIONS = [check_generate, check_identity, check_live, check_time, check_editor
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(es.pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     parser.add_argument("--only", help="comma-separated section names")
     args = parser.parse_args()

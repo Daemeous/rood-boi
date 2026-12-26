@@ -3,7 +3,7 @@
 maps at run time, the specular lobe on screen, and that without materials
 (or with the switch off) the picture is exactly the one without them.
 
-    python3 pc/tests/material_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/material_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from the card's save room (zone 9 room 16), lighting preset Low
 with ambient occlusion off, lights still (light_animation 0), no dust, no
@@ -60,7 +60,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 EMPTY = {"format": 1, "presets": {}, "entries": []}
@@ -100,7 +101,7 @@ def settle(game):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames and logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -109,8 +110,8 @@ def main():
     vulkan = os.environ.get("ROOD_RENDERER") == "vulkan"
     out = pathlib.Path(args.out) if args.out else OUT / "material"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     shipped = out / "catalog.json"
     user = out / "materials.json"

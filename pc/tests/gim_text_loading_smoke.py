@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The loading screen's "NOW LOADING" as real text with a glow.
 
-    python3 pc/tests/gim_text_loading_smoke.py [--out DIR] [--card pc/build/test-card1.mcd]
+    python3 pc/tests/gim_text_loading_smoke.py [--out DIR] [--card pc/build/test-saves]
 
 The picture is in the executable (SKIP without data/SLUS_010.40). Loading a save from the title shows it; the pack NOWLOADING is made here from the
 executable's own picture (pc/tools/gim_text_pack.py: the words, their colour and the halo measured), and the loading screen is captured at 4:3 and 16:9:
@@ -25,6 +25,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 
@@ -71,7 +72,7 @@ def loading_frame(work, text, pack, wide, card, extra="", live=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(OUT / "gim_text_loading"))
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     args = ap.parse_args()
     if not (ROOT / "data/SLUS_010.40").exists():
         print("SKIP: no data/SLUS_010.40")

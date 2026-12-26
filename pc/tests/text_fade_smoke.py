@@ -51,6 +51,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT, RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 BLOCK_SLACK = 0.15    # closing: at most this much more of the rectangle in uniform blocks than when open
@@ -234,7 +235,7 @@ def caution_closing_at(out, card, window, wide):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--skip-caution", action="store_true")
     ap.add_argument("--only-caution", action="store_true")
     args = ap.parse_args()

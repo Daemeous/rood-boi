@@ -12,7 +12,6 @@ import json
 import math
 import os
 import pathlib
-import shutil
 import sys
 import tempfile
 
@@ -24,6 +23,8 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 os.environ.setdefault("ROOD_ARCH", "64")
 os.environ.setdefault("ROOD_RENDERER", "vulkan")
 from checkpoints import launch_at  # noqa: E402
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from dof_subject_smoke import actor_feet  # noqa: E402
 from post_smoke import redrawn  # noqa: E402
 
@@ -79,14 +80,14 @@ def main():
     tmp = args.out
     tmp.mkdir(parents=True, exist_ok=True)
     card = tmp / "c.mcd"
-    shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
+    save_copy(default_save(), card)
     (tmp / "s.cfg").write_text("aspect 4:3\nui_menus 0\n")
     env = {"ROOD_SETTINGS": str(tmp / "s.cfg"), "ROOD_WINDOW": "640x480", "ROOD_GI": "0", "ROOD_PERF": "1"}
     results = {}
     for name in SPAWNS:
         if args.pick and name not in args.pick:
             continue
-        shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)  # (one game for each pick: a warped room does not take the next warp well)
+        save_copy(default_save(), card)  # (one game for each pick: a warped room does not take the next warp well)
         game = launch_at("save_room", card=card, fast=True, log=tmp / f"game-{name}.log", extra_env=env)
         try:
             pass_one(game, args, tmp, name, results)

@@ -27,7 +27,6 @@ From a copy of the card (skipped without one), in the save room, one process:
 import argparse
 import os
 import pathlib
-import shutil
 import struct
 import sys
 import tempfile
@@ -35,8 +34,8 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from ui_loot_smoke import Session, Loot, LOOT_MENU, CLOSED  # noqa: E402
 import ui_workshop_smoke as WS  # noqa: E402
 import classic_parity as CP  # noqa: E402
@@ -287,7 +286,7 @@ def close_menu(s):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep screenshots here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -309,7 +308,7 @@ def main():
             failures.append(message)
         return ok
 
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     s = Paging("paging", out, card, env, bool(args.out))
     try:
         g = s.g

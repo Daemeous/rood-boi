@@ -125,8 +125,8 @@ def swap(source, target):
 
 def menu_while_open(work, socket, env):
     from card_fixtures import card_guard
-    from weapon_slots_smoke import default_card
-    if not default_card().exists():
+    from test_saves import default_save  # noqa: E402
+    if not default_save().exists():
         print("skip: no memory card for the save room (the menu part)")
         return
     with card_guard(work / "cards") as cards:

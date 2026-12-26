@@ -59,7 +59,6 @@ import argparse
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
 
@@ -69,7 +68,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import golden_frames as gf  # noqa: E402
 
@@ -78,16 +78,6 @@ WINDOW = "640x480"  # 320x240 at scale 1, nearest
 # Around the save point's ring below Ashley's feet (window pixels).
 RING = (slice(314, 336), slice(230, 360))
 GRAPHICS = {**gf.DEFAULTS, "scale": 1, "filter": 0, "aa": False, "interpolate": False}
-
-
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
 
 
 def changed(a, b):
@@ -102,8 +92,8 @@ class Run:
     def __init__(self, name, args, out, env):
         self.name, self.out = name, out / name
         self.out.mkdir(parents=True, exist_ok=True)
-        card = self.out / "card1.mcd"
-        shutil.copyfile(args.card, card)
+        card = self.out / "saves"
+        save_copy(args.card, card)
         self.lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=self.out))  # no per-room lights
         full_env = {"ROOD_WINDOW": WINDOW, "ROOD_LIGHTS": str(self.lights), "ROOD_GI": "0", "ROOD_SCALE": "1", **env}
         os.environ.pop("ROOD_SETTINGS", None)
@@ -242,7 +232,7 @@ def interpolation(game, check):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():

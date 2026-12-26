@@ -2,7 +2,7 @@
 """16:9: 2D is drawn where the projection made it, or compressed as screen
 furniture, never a mix of both.
 
-    python3 pc/tests/narrowed_2d_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only menus|popups|fill]
+    python3 pc/tests/narrowed_2d_smoke.py [--card pc/build/test-saves] [--out DIR] [--only menus|popups|fill]
 
 In widescreen the GTE narrows projected X by 3/4 and the hardware path
 compresses 2D about the screen's centre by the same factor; 2D whose

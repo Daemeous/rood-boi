@@ -2,7 +2,7 @@
 """The per-room key light (pc/docs/Materials.md "The key light"; room settings key_*, graphics key_light,
 key_light_strength; lighting/default/defaults.txt).
 
-    python3 pc/tests/material_key_light_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/material_key_light_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Data (any renderer): the switch and the strength are lighting-quality tunables (RPC graphics); every key_* is a room
 setting (RPC room_settings: value, project default, whether the room overrides it) whose default is the pack's
@@ -21,7 +21,6 @@ OpenGL draws no relief: only the data is checked.
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 
 import numpy as np
@@ -30,7 +29,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import material_survey  # noqa: E402
 
@@ -67,7 +67,7 @@ def detail(img, box):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames and logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -76,8 +76,8 @@ def main():
     vulkan = os.environ.get("ROOD_RENDERER") == "vulkan"
     out = pathlib.Path(args.out) if args.out else OUT / "material_key_light"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = out / "lights"
     lights.mkdir(exist_ok=True)
     (out / "settings.cfg").write_text("light_animation 0\ndust 0\naa off\n")

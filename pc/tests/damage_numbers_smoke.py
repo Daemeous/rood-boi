@@ -2,7 +2,7 @@
 """Battle number popups (damage, heal) drawn by ui_text (pc/src/ui_text.c;
 README "2D / UI").
 
-    python3 pc/tests/damage_numbers_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/damage_numbers_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 The numbers that pop up over Ashley and enemies (BATTLE.PRG
 vs_battle_drawActorValueLabel) draw the HUD's large digits as 8 x 12 quads, one per digit.
@@ -34,7 +34,6 @@ git)."""
 import argparse
 import os
 import pathlib
-import shutil
 import struct
 import sys
 
@@ -45,7 +44,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 ACTOR2 = "vs_battle_characterState->stats"  # the character's vs_battle_actor2 (currentHP, statuses, statusTimers[8])
 POOL = "vs_battle_floatingLabels[0]"  # the label pool: D_800F1BAC_t each, behind a pointer
@@ -62,10 +62,6 @@ def check(ok, what):
     if not ok:
         failures.append(what)
     return ok
-
-
-def default_card():
-    return pathlib.Path(os.environ.get("ROOD_TEST_CARD") or ROOT / "pc/build/test-card1.mcd")
 
 
 class Session:
@@ -287,7 +283,7 @@ def stat_sign(s, work, lab):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="keep before/after images here (game imagery: keep it out of git)")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -298,8 +294,8 @@ def main():
     shots = pathlib.Path(args.shots).resolve() if args.shots else None
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0"}
     if not os.environ.get("ROOD_OUT"):  # Continue reads the card only with ROOD_OUT set (run.py sets it)
         env["ROOD_OUT"] = str(out)

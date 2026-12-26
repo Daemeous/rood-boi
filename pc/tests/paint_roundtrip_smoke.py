@@ -2,7 +2,7 @@
 """Painting the maps in a painter and bringing them back (pc/tools/paint_roundtrip.py; pc/docs/Materials.md "Painting the maps in a
 painter").
 
-    python3 pc/tests/paint_roundtrip_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/paint_roundtrip_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Exports the save room as a glTF paint package (every object owns its texels: one material per room group and texture; a model's
 page is one atlas), then:
@@ -35,6 +35,7 @@ import editor_selection_smoke as es  # noqa: E402
 import paint_roundtrip as pr  # noqa: E402
 from material_instances_smoke import frame  # noqa: E402
 from rood_rpc import RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 
 def load(path, mode="RGB"):
@@ -43,7 +44,7 @@ def load(path, mode="RGB"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(es.pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     args = parser.parse_args()
     out = pathlib.Path(args.out) if args.out else es.OUT / "paint_roundtrip"

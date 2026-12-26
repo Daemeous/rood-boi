@@ -12,7 +12,8 @@ import tempfile
 
 from audio_golden_smoke import ending_input, fight
 from checkpoints import ROOT, launch_at
-from rood_rpc import OUT, Game, RpcError
+from rood_rpc import OUT, Game, RpcError, save_copy
+from test_saves import default_save  # noqa: E402
 
 
 # Name, checkpoint, exact vsync, FNV-1a 64 of all SPU RAM and all instruments.
@@ -57,7 +58,7 @@ def capture(name, checkpoint, card, scratch):
     )}
     play_card = scratch / f"{name}.mcd"
     if checkpoint == "save_room":
-        shutil.copyfile(card, play_card)
+        save_copy(card, play_card)
     log = scratch / f"{name}.log"
     options = dict(card=str(play_card), fast=True, headless="null", extra_env=env)
     game = launch_at(checkpoint, log=log, **options)
@@ -157,7 +158,7 @@ def check_banks(name, banks):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--card", type=pathlib.Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
     args = parser.parse_args()
     if not args.card.is_file():

@@ -3,7 +3,7 @@
 menu_bridge.c's MAINMENU wait): every row resolves, nothing stays on
 "Loading...".
 
-    python3 pc/tests/ui_items_pickup_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/ui_items_pickup_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 A player reported the modern Items screen stuck after a few pickups (around
 Undercity West): misc rows' sub line "Loading..." in gold (MAINMENU.PRG not

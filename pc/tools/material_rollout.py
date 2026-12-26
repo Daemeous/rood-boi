@@ -50,6 +50,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 OUT = ROOT / "pc/build/material_rollout"
 CATALOG = ROOT / "pc/assets/materials/catalog.json"
 PRESETS = ["rough stone", "flagstone", "stone", "wet stone", "plaster", "worn wood", "worn iron", "polished metal",
@@ -126,7 +127,8 @@ def _alarm(signum, frame):
 def launch(scratch, args):
     from checkpoints import launch_at
     card = scratch / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(args.card, card)
     (scratch / "settings.cfg").write_text("light_animation 0\ndust 0\n")
     (scratch / "lights").mkdir(exist_ok=True)
     env = {"ROOD_LIGHTS": str(scratch / "lights"), "ROOD_LIGHTING": str(ROOT / "lighting"),
@@ -787,7 +789,7 @@ def main(argv=None):
     s.add_argument("--grid", type=int, default=160)
     s.add_argument("--restart-every", type=int, default=60, help="relaunch the game every N rooms (default 60)")
     s.add_argument("--max-launches", type=int, default=40)
-    s.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    s.add_argument("--card", default=str(default_save()))
     r = sub.add_parser("report", help="aggregate, propose, write the review page")
     r.add_argument("--catalog", default=str(CATALOG))
     r.add_argument("--top", type=int, default=25)

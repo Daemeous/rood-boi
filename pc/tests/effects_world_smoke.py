@@ -32,7 +32,7 @@ amplitudes and phases. Ashley's grids are flat (amplitude 0), so the check gives
 along the chord (RPC prims `grids`; anim_trace: the grid instances' palettes as drawn, flagged `wave`): the drawn points leave the chord, never by more
 than a wave's arc can (half the chord), and land on the ticks' points at t = 0 and 1.
 
-Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures stay in --out."""
+Needs the pinned test saves (pc/build/test-saves); SKIP (77) without it. The pictures stay in --out."""
 import argparse
 import pathlib
 import shutil
@@ -45,6 +45,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 SPELL = 126  # a spell whose plugin draws rings (prims_native_smoke's first)
 ATTACHED = (58, 97, 100, 101, 102, 114)  # spells whose plugins draw in an actor's space (the 0x20000 flag): RPC prims `attached`
@@ -58,7 +59,7 @@ NUDGE = "local p = rood.camera.get() return rood.camera.set { yaw = p.yaw, pitch
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--spell", type=int, default=SPELL)
     args = parser.parse_args()
@@ -84,7 +85,8 @@ def main():
         return ok
 
     card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(args.card, card)
     plugins = out / "plugins"
     shutil.copytree(ROOT / "pc/tests/lua/plugins/test.photo", plugins / "test.photo")
     (out / "settings.cfg").write_text("render_thread 2\naa off\ninterpolate 0\naspect 4:3\nui_menus 0\npresent_pacing 1\n")

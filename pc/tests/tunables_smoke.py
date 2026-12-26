@@ -47,7 +47,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from post_smoke import edge_energy, luma, masks, redrawn  # noqa: E402
 
@@ -82,7 +83,7 @@ def check(ok, message):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="save pictures here (game imagery: keep local)")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -95,7 +96,7 @@ def main():
         shots.mkdir(parents=True, exist_ok=True)
     work = pathlib.Path(tempfile.mkdtemp(prefix="tunables-", dir=out))
     card, lights, presets = work / "card1.mcd", work / "lights", work / "fog_presets.json"
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     lights.mkdir()
     shutil.copyfile(ROOT / "pc/assets/environment/fog_presets.json", presets)
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0", "ROOD_SCALE": "2",

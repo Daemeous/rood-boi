@@ -39,7 +39,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, RpcError  # noqa: E402
+from rood_rpc import OUT, RpcError, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 # vs_battle_roomData (_mpdRoomSection, 146C.h): isLoaded (1 while a room is
@@ -59,7 +60,7 @@ def check(ok, message):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--load-screen", choices=("always", "auto"), default="always",
                     help="always: the original's waits, a vsync lands between the freed block and the new one (the guard is "
@@ -71,8 +72,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / ("editor_roomload" if args.load_screen == "always" else "editor_roomload_auto")
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = out / "lights"
     lights.mkdir()
     env = {"ROOD_WINDOW": "1280x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0", "ROOD_SCALE": "2"}

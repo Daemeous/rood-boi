@@ -3,7 +3,7 @@
 pc/shaders/vulkan/light_shape.glsl), measured in the presented picture.
 Run it under OpenGL, and under Vulkan with run.py --arch 64 --renderer vulkan.
 
-    python3 pc/tests/barn_doors_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/barn_doors_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 In the card's save room (scratch ROOD_LIGHTS, the editor closed, the
 Lighting only view, the animation frozen), a rect light hangs 96 units above
@@ -25,10 +25,10 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import golden_frames as gf  # noqa: E402
-from editor_selection_smoke import pinned_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 RECT_HEIGHT = 96  # the rect light above the floor
 SIDE = 128  # the floor point beside it that its doors hide
@@ -45,7 +45,7 @@ def lum(image, xy, r=2):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -53,8 +53,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "barn_doors"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     settings = out / "settings.cfg"
     settings.write_text("# barn_doors: scratch settings\naa fxaa\n")

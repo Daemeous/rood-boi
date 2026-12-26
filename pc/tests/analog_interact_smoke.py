@@ -17,16 +17,17 @@ room, the stick used last (so the hysteresis applies) and his facing set on the 
 import argparse
 import sys
 
-from analog_common import Checks, default_card, field_game, prepare, stick_at
+from analog_common import Checks, field_game, prepare, stick_at
 
 
+from test_saves import default_save  # noqa: E402
 def classic(facing):
     return ((facing + 0x200) & 0xFFF) // 0x400
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "analog_interact")

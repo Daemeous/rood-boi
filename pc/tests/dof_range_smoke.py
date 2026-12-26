@@ -3,7 +3,7 @@
 the default; pc/docs/Post_Processing.md, post_profile.cpp subject_depth): one in-focus zone spanning the acting
 actor's and its targets' view depths, not one plane.
 
-    python3 pc/tests/dof_range_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/dof_range_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Deterministic (RPC-exact stepping), 960 x 720, no lights or path tracing, on the renderer selected (ROOD_RENDERER).
 Zone 48 room 10 (the battle corpus recipe enemy_cast_wait): an enemy casts at Ashley, a long lens wide open.
@@ -33,7 +33,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from post_smoke import edge_energy, masks, redrawn  # noqa: E402
 from dof_smoke import depth_sz  # noqa: E402
@@ -50,7 +51,7 @@ def check(ok, message):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", str(ROOT / "pc/build/test-card1.mcd")))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="save pictures here (game imagery: keep local)")
     args = parser.parse_args()
     card = pathlib.Path(args.card)
@@ -69,7 +70,7 @@ def main():
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="dof-range-", dir=out))
     (work / "lights").mkdir()
-    shutil.copyfile(card, work / "card1.mcd")
+    save_copy(card, work / "card1.mcd")
     settings = work / "settings.txt"
     settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(work / "lights"), "ROOD_GI": "0", "ROOD_SCALE": "2",

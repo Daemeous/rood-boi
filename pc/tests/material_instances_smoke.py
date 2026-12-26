@@ -2,7 +2,7 @@
 """Master materials and instances (pc/docs/plans/2026-10-30-master-materials-plan.md; RPC
 material_instance, material_preview).
 
-    python3 pc/tests/material_instances_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only a,b]
+    python3 pc/tests/material_instances_smoke.py [--card pc/build/test-saves] [--out DIR] [--only a,b]
 
 Continues from a copy of the card into its save room with the editor open, a scratch user material
 layer written in format 1 (presets and entries with overrides, palette and texture matches, scopes,
@@ -46,6 +46,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
 from rood_rpc import RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import editor_selection_smoke as es  # noqa: E402
 
 STANDARD = {"roughness": 1.0, "specular": 0.0, "metal": 0.0, "auto_height": 0.0, "bump": 1.0}
@@ -500,7 +501,7 @@ SECTIONS = [check_migrate, check_parents, check_assign, check_panel, check_previ
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(es.pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     parser.add_argument("--only", help="comma-separated section names")
     args = parser.parse_args()

@@ -31,7 +31,6 @@ import os
 import pathlib
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -41,7 +40,8 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import OUT, Deadline  # noqa: E402
+from rood_rpc import OUT, Deadline, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 PRESETS = ["original", "low", "medium", "high", "ultra"]
@@ -64,16 +64,6 @@ TABLE = {
                   glow_shadows=1, characters_shadow_baked=1, haze="high|low", ao=0, gi_resolution=3, shadow_rays=2,
                   gi_denoiser="nrd|filter", probe_spacing=96, probe_rays=64),
 }
-
-
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
 
 
 def available(caps, key, value):
@@ -134,7 +124,7 @@ def autodetect(ray_query, integrated):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="keep a screenshot per backend and preset here")
     parser.add_argument("--window", default="960x720", help="window size (ROOD_WINDOW)")
     parser.add_argument("--only", help="run one configuration (e.g. vulkan-rt, vulkan-nort, gl, gl-nocompute)")
@@ -162,8 +152,8 @@ def main():
             failures.append(message)
 
     for name, extra in configs:
-        card = out / "card1.mcd"
-        shutil.copyfile(args.card, card)
+        card = out / "saves"
+        save_copy(args.card, card)
         lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
         settings = out / f"settings-{name}.cfg"
         settings.unlink(missing_ok=True)

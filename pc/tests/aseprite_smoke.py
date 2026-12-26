@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Painting metal and roughness in Aseprite, live (pc/tools/paint_roundtrip.py watch and live; pc/tools/paint_live.py).
 
-    python3 pc/tests/aseprite_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/aseprite_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Exports the save room with --painter aseprite, starts a headless game on the user layer, then plays the part of Aseprite:
 
@@ -41,13 +41,14 @@ import paint_live  # noqa: E402
 import paint_roundtrip as pr  # noqa: E402
 from material_instances_smoke import frame  # noqa: E402
 from rood_rpc import RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 BUDGET_MS = 150
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(es.pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     args = parser.parse_args()
     out = pathlib.Path(args.out) if args.out else es.OUT / "aseprite"

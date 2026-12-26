@@ -2,7 +2,7 @@
 """Materials by object (pc/docs/plans/2026-10-27-materials-and-inspection-design.md "Plan 2026-11-21"; RPC
 material_instance assign / assign_selection with `object`, material pick).
 
-    python3 pc/tests/material_object_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only a,b]
+    python3 pc/tests/material_object_smoke.py [--card pc/build/test-saves] [--out DIR] [--only a,b]
 
 Continues from a copy of the card into its save room with the editor open and a scratch user material layer, then:
 
@@ -28,6 +28,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import editor_selection_smoke as es  # noqa: E402
 from material_instances_smoke import rpc, write_json, settle, frame, listed_instances  # noqa: E402
 import numpy as np  # noqa: E402
@@ -246,7 +247,7 @@ def check_file(s):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(es.pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--only")
     args = parser.parse_args()

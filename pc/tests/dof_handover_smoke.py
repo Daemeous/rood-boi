@@ -2,7 +2,7 @@
 """The depth of field's camera handovers never blur Ashley (post_profile.cpp: a subject change whose new in-focus zone
 holds Ashley keeps him inside the zone while the focus moves; dof_subject_hold_ashley).
 
-    python3 pc/tests/dof_handover_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/dof_handover_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Deterministic (RPC-exact stepping), 960 x 720, no lights or path tracing, on the renderer selected (ROOD_RENDERER).
 On every presented image (one vsync at a time) the in-focus zone the post reply reports (focus .. focus_far) is
@@ -34,7 +34,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from dof_subject_smoke import ROOM, TARGET_ROOM, chest_depth  # noqa: E402
 
@@ -122,7 +123,7 @@ def settle_room(game, zone_room):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", str(ROOT / "pc/build/test-card1.mcd")))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="save pictures here (game imagery: keep local)")
     args = parser.parse_args()
     card = pathlib.Path(args.card)
@@ -136,7 +137,7 @@ def main():
         shots.mkdir(parents=True, exist_ok=True)
     work = pathlib.Path(tempfile.mkdtemp(prefix="dof-handover-", dir=out))
     (work / "lights").mkdir()
-    shutil.copyfile(card, work / "card1.mcd")
+    save_copy(card, work / "card1.mcd")
     settings = work / "settings.txt"
     settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(work / "lights"), "ROOD_GI": "0", "ROOD_SCALE": "2",

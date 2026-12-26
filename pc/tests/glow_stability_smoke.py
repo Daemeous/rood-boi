@@ -40,9 +40,9 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from editor_cutaway_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 FRAMES = 90
 
@@ -130,7 +130,7 @@ def fight(out, socket, check):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs and room files here")
     parser.add_argument("--no-fight", action="store_true", help="skip the prologue fight (effect glows)")
     args = parser.parse_args()
@@ -139,8 +139,8 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "glow_stability"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     env = {"ROOD_LIGHTS": str(lights), "ROOD_GI": "1", "ROOD_SCALE": "2"}
     socket = os.environ.get("ROOD_RPC") or f"/tmp/rood-glows-{os.getpid()}.sock"  # sun_path is short

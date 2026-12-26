@@ -2,7 +2,7 @@
 """Battle targeting: the hooks (rood.battle, pc/src/battle_targeting.c), the optional rood.targeting plugin and the L2
 shortcut menu's tap option (setting shortcut_menu). Design: pc/docs/plans/2026-12-14-targeting-plugin-design.md.
 
-    python3 pc/tests/targeting_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/targeting_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one): the save room's checkpoint, the weapon drawn, then the Wine Cellar's zone 9
 room 18 (RPC room_goto with its enemies, no scripts): its two hostile humanoids (actors 2 and 3, five body parts each, hit
@@ -34,7 +34,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from analog_common import Checks, default_card, field_game, prepare  # noqa: E402
+from analog_common import Checks, field_game, prepare  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 ROOM = (9, 18)
 FIELD, ACTION, SHORTCUTS = 1, 2, 6  # vs_battle_execMode
@@ -51,7 +52,7 @@ MP = "vs_battle_characterState->stats"  # Ashley's HUD record (currentMP, maxMP)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory (screenshots kept there)")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "targeting")

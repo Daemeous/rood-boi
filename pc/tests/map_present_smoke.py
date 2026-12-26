@@ -3,7 +3,7 @@
 drew (pc/src/ui_shapes.c), and each image draws every shape on the line from where the game frame before drew it to where this one does (gpu_hw.c draw_shapes),
 so the rotation, zoom and pan move at the display's rate, and at the game's own frames the picture is the game's.
 
-    python3 pc/tests/map_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes pan,rotate,zoom] [--pics DIR]
+    python3 pc/tests/map_present_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144] [--scenes pan,rotate,zoom] [--pics DIR]
 
 Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run) from one mark, the same inputs: at the display's
 rate, with every image pinned to its game frame's tick (the game frame's own picture) and with interpolation off (the game's memory)
@@ -26,6 +26,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 import text_present_smoke as T  # noqa: E402
 import damage_numbers_smoke as D  # noqa: E402
@@ -135,7 +136,7 @@ def crowded_map(out, card, hz, thread):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(D.default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="a directory for the runs")
     parser.add_argument("--pics", help="keep the images here")
     parser.add_argument("--hz", type=float, default=144.0)

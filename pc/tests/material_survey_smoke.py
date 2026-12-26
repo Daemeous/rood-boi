@@ -6,7 +6,7 @@ with the texture picker, and the survey's one-click preset (RPC material new
 for the texture or for its whole palette (a palette entry), live in the user
 layer.
 
-    python3 pc/tests/material_survey_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/material_survey_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from the card's save room with empty scratch catalogs:
 
@@ -30,13 +30,13 @@ import base64
 import json
 import os
 import pathlib
-import shutil
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import material_survey  # noqa: E402
 
@@ -47,7 +47,7 @@ PRESETS = {"rough stone": {"roughness": 0.82, "specular": 1, "metal": 0, "auto_h
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs here")
     args = parser.parse_args()
     failures = []
@@ -70,8 +70,8 @@ def main():
         return 77 if not failures else 1
     out = pathlib.Path(args.out) if args.out else OUT / "material_survey"
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     shipped, user = out / "catalog.json", out / "materials.json"
     shipped.write_text(json.dumps(dict(EMPTY, presets=PRESETS)))
     user.unlink(missing_ok=True)

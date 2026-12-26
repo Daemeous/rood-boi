@@ -20,7 +20,7 @@ table), the picture taken every other game frame of the cast, in 4:3 and in wide
   screen polygons the pictures differ: the ring's edge by a pixel or two in 4:3, its place and width in widescreen, where that build's
   were wrong; the plan says by how much.)
 
-Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures are game imagery: they stay in --out and the recording
+Needs the pinned test saves (pc/build/test-saves); SKIP (77) without it. The pictures are game imagery: they stay in --out and the recording
 directory, not in git."""
 import argparse
 import pathlib
@@ -33,6 +33,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 HOWL, CASTER = 144, 3  # Blasphemous Howl, by the room's enemy in slot 3
 TICKS = tuple(range(2, 82, 2))  # game frames after the cast starts
@@ -41,7 +42,7 @@ BEYOND_SHIFT = 0  # pixels of a picture further than one game pixel from the rec
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--record")
     parser.add_argument("--against")
@@ -77,7 +78,8 @@ def main():
         where = out / tag
         where.mkdir()
         card = where / "card1.mcd"
-        shutil.copyfile(args.card, card)
+        from rood_rpc import save_copy  # noqa: E402
+        save_copy(args.card, card)
         (where / "settings.cfg").write_text("render_thread 2\naa off\ninterpolate 0\nui_menus 0\npresent_pacing 1\nshader_reload 0\n"
                                             + ("" if wide else "aspect 4:3\n"))
         env = {"ROOD_WINDOW": "1280x720" if wide else "960x720", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=where),

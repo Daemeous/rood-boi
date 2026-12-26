@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An internal-resolution round trip comes back to where it started, auto included (Vulkan).
 
-    python3 pc/tests/resolution_round_trip_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/resolution_round_trip_smoke.py [--card pc/build/test-saves]
 
 internal_resolution auto picks each axis from the window (1920 x 1080 over 320 x 224: 6 x 5), a fixed N is N x N. Auto used to write
 its vertical figure into the fixed setting, and RPC graphics reported that as `scale_setting`: a caller that read the choice and set it
@@ -23,7 +23,8 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 if os.environ.get("ROOD_RENDERER") != "vulkan" or os.environ.get("ROOD_ARCH") != "64":
@@ -63,7 +64,7 @@ def trip(g, view, name, start, steps):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
@@ -71,8 +72,8 @@ def main():
     work = OUT / "resolution_round_trip"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    card = work / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = work / "saves"
+    save_copy(args.card, card)
     for d in ("prefabs", "lighting", "lights", "plugin_data"):
         (work / d).mkdir()
     settings = work / "settings.cfg"

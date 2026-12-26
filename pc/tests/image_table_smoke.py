@@ -13,7 +13,6 @@ game goes on (a CLUT outside an image stops a test run) and the log names no ima
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 import tempfile
 
@@ -23,8 +22,8 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 os.environ.pop("ROOD_TEST_SNAPSHOT_DIR", None)  # (the table sees the writes of this launch only: boot, never resume)
 import checkpoints  # noqa: E402
 from audio_golden_smoke import fight  # noqa: E402
-from port_arena_smoke import default_card  # noqa: E402
-from rood_rpc import Game  # noqa: E402
+from test_saves import default_save  # noqa: E402
+from rood_rpc import Game, save_copy  # noqa: E402
 
 # (scroll rows: the end rows of a list, with the game's own stepped end lines (menu_end_fade 0), their words set by the row printer's glyph
 # sprites, 58EC.c vs_mainMenu_renderRowLabel)
@@ -42,13 +41,13 @@ STAGES = {
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
     out = pathlib.Path(tempfile.mkdtemp(prefix="image-table-"))
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     failures = []
 
     def check(ok, message):

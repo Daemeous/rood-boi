@@ -12,7 +12,10 @@ Read this first, then the plan the task names (`pc/docs/plans/...`) and its late
   cache is shared (`~/.cache/rood-boi` → the shared cache), so a fresh worktree builds in seconds.
 - If `pc/build`'s CMake cache points at a cmake that is gone: `cmake -S pc -B pc/build`.
 - The worktree's `data` and `disks` are symlinks into the main checkout; the main checkout's
-  `pc/build/test-card1.mcd` and `pc/build/test-snapshots` are the tests' card and save states.
+  `pc/build/test-saves` (native JSON saves, made once from `pc/build/test-card1.mcd`) and
+  `pc/build/test-snapshots` are the tests' saves and save states. A test that needs other saves edits
+  them as JSON by field name (`pc/tests/save_fixtures.py`); card images (`card_fixtures.py`) are for
+  the card import's own tests.
 
 ## Running the game and tests
 

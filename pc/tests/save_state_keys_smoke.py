@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The save state keys with the setting off (pc/src/savestate_slots.c pc_savestate_actions).
 
-    python3 pc/tests/save_state_keys_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/save_state_keys_smoke.py [--card pc/build/test-saves]
 
 save_states is off by default, and the keys do nothing then. A press must still
 say so. One game at the save room with save_states 0, then:
@@ -23,13 +23,14 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import checkpoints  # noqa: E402
 import rood_rpc  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 NOTICE = "Enable save states in Options"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)

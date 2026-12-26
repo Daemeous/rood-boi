@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A crate that falls keeps its object id, and the crates that share its model free that model once (internal issue #88).
 
-    python3 pc/tests/gimmick_fall_heap_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/gimmick_fall_heap_smoke.py [--card pc/build/test-saves]
 
 Zone 9 room 12 holds two crates of one kind: the second shares the first's model (vs_field_createGimmickInstance), and
 a crate's release frees the model only when no other live crate has its object id (vs_field_releaseGimmickInstance).
@@ -22,7 +22,6 @@ From the card's save room, in 9/12 with its scripts:
 import argparse
 import os
 import pathlib
-import shutil
 import struct
 import sys
 import tempfile
@@ -30,7 +29,8 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from checkpoints import launch_at  # noqa: E402
+from checkpoints import launch_at, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 UNIT = 24  # main.c VS_HEAP_UNIT: a block header (prev, next, blockSz, unkC)
 LIFT = 384  # three stack steps above its tile
@@ -52,13 +52,13 @@ def check(ok, message):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
     out = pathlib.Path(tempfile.mkdtemp(prefix="gimmick-fall-"))
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     g = launch_at("save_room", card=out / "card1.mcd", fast=True, log=out / "game.log",
                   extra_env={"ROOD_WINDOW": "640x480", "ROOD_GI": "0", "ROOD_AUDIO": "none", "ROOD_HEAP_CHECK": "1"})
 

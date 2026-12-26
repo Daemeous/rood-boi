@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A door's black shows no flash of the room left behind (T2 display rate; gpu_hw.c hw_target, the fade of a picture the target keeps).
 
-    python3 pc/tests/door_black_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144,90,60]
+    python3 pc/tests/door_black_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144,90,60]
 
 A door fades the room to black and, while the next room loads, the game's frames draw nothing but the fade quad over the picture the target keeps. The
 fade is a level of that picture (a 3D room is faded by the grade pass at the game's level, 1.0 in the black), not a step of it: shown as a ramp from 0
@@ -25,6 +25,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 
 BLACK = 0.3  # a picture this dark (mean, 0..255) is the door's black
@@ -93,7 +94,7 @@ def play(out, card, hz, name, settings, window):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(PS.ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="a directory for the runs")
     parser.add_argument("--hz", default="144,90,60")
     args = parser.parse_args()

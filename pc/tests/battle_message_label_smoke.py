@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The message box's header label (CAUTION) sits at the box's left corner in widescreen.
 
-    python3 pc/tests/battle_message_label_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/battle_message_label_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The game draws a message ("No target in range!", the attack with no enemy in reach) in a black box whose dark tile
 widens to the whole 16:9 view; its header label is a sprite at the box's left corner. Left in the 4:3 screen (compressed
@@ -22,7 +22,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 # The 16:9 case is a session of its own: the game lays its 2D out for the view it booted in (ROOD_WIDESCREEN), which a save state of a 4:3
 # boot carries along; resumed in 16:9 the menu spreads over the whole view (as menu_open_scale_smoke and camera_stick_close_smoke: boot).
@@ -75,7 +76,7 @@ def shot(aspect, card, out, menu=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the work here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -84,8 +85,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "battle_message_label"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     failures = 0
     for aspect in ("4:3", "16:9"):
         edge, width = label_edge(shot(aspect, card, out))

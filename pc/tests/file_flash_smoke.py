@@ -36,6 +36,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import classic_parity as cp  # noqa: E402
 
@@ -63,7 +65,7 @@ def run(out, name, wide, fix, room):
     (d / "settings.cfg").write_text(f"ui_upscale mmpx\nui_text font\nui_text_layout line\nwidescreen {int(wide)}\naa msaa2+fxaa\n"
                                     f"ui_menus 0\ninterpolate 0\nqol_file_flash_fix {fix}\n")
     card = d / "card1.mcd"
-    shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
+    save_copy(default_save(), card)
     env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1280x720" if wide else "960x720", "ROOD_AUDIO": "none", "ROOD_GI": "0"}
     if wide:
         env["ROOD_WIDESCREEN"] = "1"

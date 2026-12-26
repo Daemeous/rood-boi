@@ -21,12 +21,11 @@ pc/tools/anim_trace.py classifies it.
 """
 import argparse
 import pathlib
-import shutil
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 from anim_trace import analyse, read  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 failures = []
@@ -75,7 +74,7 @@ def held_poses():
 
 def fast_rotations(card):
     scratch = OUT / "animation-card.mcd"
-    shutil.copy(card, scratch)
+    save_copy(card, scratch)
     game = launch_at("save_room", card=scratch, fast=True)  # Continue from the card (checkpoints.py)
 
     def attack():

@@ -11,6 +11,7 @@ from PIL import Image
 
 from damage_present_smoke import CASES, HZ, PS, ROOT, state_masks
 from classic_parity import spawn_word
+from test_saves import default_save  # noqa: E402
 
 
 BURST_IMAGES = 184
@@ -116,7 +117,7 @@ def matrix(args, scenes, pairs):
 
 def parser_for(description, scene):
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--card", type=pathlib.Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(os.environ.get("ROOD_OUT", f"pc/build/{scene}")))
     parser.add_argument("--aspect", choices=CASES, action="append")
     parser.add_argument("--thread", choices=(0, 2), type=int, action="append")

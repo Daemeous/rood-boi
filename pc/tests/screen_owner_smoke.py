@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Game Over supplies a side matte for the 16:9 view.
 
-    python3 pc/tests/screen_owner_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/screen_owner_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The user's report: "at the Game Over screen there's some random chunk of the level still in the frame on either the left or
 right" (16:9). The Game Over picture is tiles of a GIM image, opaque 2D over the whole 4:3 screen; in the original it hides

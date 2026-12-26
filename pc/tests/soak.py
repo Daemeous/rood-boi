@@ -48,7 +48,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import BINARY, OUT, Game, RpcError  # noqa: E402
+from rood_rpc import BINARY, OUT, Game, RpcError, save_copy  # noqa: E402
 
 DIRECTIONS = ["up", "down", "left", "right"]
 DIAGONALS = [["up", "left"], ["up", "right"], ["down", "left"], ["down", "right"]]
@@ -113,7 +113,7 @@ class Soak:
         self.run_dir = run
         card = run / "card1.mcd"
         if self.args.card:
-            shutil.copyfile(self.args.card, card)  # never write the provided save
+            save_copy(self.args.card, card)  # never write the provided save
         env = {"ROOD_SCALE": str(self.args.scale), "ROOD_GI": "0"}
         self.log = run / "game.log"
         sock = f"/tmp/rood-soak-{os.getpid()}.sock"  # sun_path is 108 bytes

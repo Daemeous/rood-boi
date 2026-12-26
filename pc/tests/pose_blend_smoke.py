@@ -24,8 +24,9 @@ import sys
 
 import numpy as np
 
-from analog_common import Checks, ROOT, default_card, field_game, prepare, stick_at, warp
+from analog_common import Checks, ROOT, field_game, prepare, stick_at, warp
 
+from test_saves import default_save  # noqa: E402
 sys.path.insert(0, str(ROOT / "pc/tools"))
 from anim_trace import EPS, displacement, local_pose, read  # noqa: E402
 
@@ -75,7 +76,7 @@ def bone_lengths(poses):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "pose_blend")

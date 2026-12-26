@@ -3,7 +3,7 @@
 equip_bridge.c; pc/docs/Extensions.md "Menu extensions"): rood.game.effect workshop.combine, container.fetch,
 workshop.assemble and equip.weapon, each the game's own step or a refusal that changes nothing.
 
-    python3 pc/tests/crafting_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/crafting_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Parity, two processes from one card in the workshop (zone 47: every material), after the same set-up (an unassembled copy of
 a weapon's blade and grip, a free weapon slot):
@@ -116,12 +116,14 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from ui_workshop_smoke import (Bag, BLADE, BLADES, GRIP, GRIPS, SUB, Session, TOP, WORKSHOP, WORKSHOP_4,  # noqa: E402
                                describe, diff)
 from ui_equip_smoke import list_row  # noqa: E402
 import card_fixtures as cf  # noqa: E402
+import save_fixtures as sf  # noqa: E402
 import ui_container_smoke as uc  # noqa: E402
 
 GEM = 1  # the gem record the assemble uses (ui_workshop_smoke's: prepare() sets three)
@@ -364,29 +366,15 @@ def process_a(card, out, env, rec, fetched_bag, fetched):
 
 
 # ---- the fetch against the Container screen ----
-def container_card(out, base, layout, bag):
-    """A card whose container holds one weapon (blade, grip, two gems) and a loose blade."""
-    box, _ = cf.build_container(bag, layout)
-    box = bytearray(box)
-    L, F, S = layout["arrays"], layout["fields"], layout["sizes"]
-    offsets = sorted(L.values())
-
-    def end(kind):
-        later = [o for o in offsets if o > L[kind]]
-        return min(later) if later else len(box)
-
-    for kind in ("shields", "armor", "misc"):
-        box[L[kind]:end(kind)] = bytes(end(kind) - L[kind])
-    box[L["gems"] + 2 * S["gems"]:end("gems")] = bytes(end("gems") - L["gems"] - 2 * S["gems"])
-    loose = bytearray(box[L["blades"]:L["blades"] + S["blades"]])
-    loose[F["blade_parent"]] = 0
-    loose[F["blade_index"]] = 2
-    box[L["blades"] + S["blades"]:L["blades"] + 2 * S["blades"]] = loose
-    image = cf.blank()
-    cf.write_file(image, cf.save_name(1), cf.with_container(cf.first_save(base), bytes(box)))
-    path = out / "container-fixture.mcd"
-    path.write_bytes(bytes(image))
-    return path
+def container_saves(out, base):
+    """Saves (from `base`'s first save) whose container holds one weapon (blade, grip, two gems) and a loose blade."""
+    save = sf.read(base)
+    entries, _ = sf.container_entries(save)
+    entries.update(shields=[], armor=[], misc=[], gems=entries["gems"][:2])
+    loose = dict(entries["blades"][0], assembledWeaponIndex=0, index=2)
+    entries["blades"].append(loose)
+    sf.set_container(save, entries)
+    return sf.write(out / "container-fixture", save)
 
 
 def fetch_a(card, out):
@@ -426,7 +414,7 @@ def fetch_b(card, out, env, check):
         b.o_setup()  # (the original's own opening, as in the other process: MAINMENU rebuilds the lists)
         b.o_close()
         counts = g.call("resident")["counts"]
-        check(counts[0] == 1 and counts[1] == 2, f"fetch parity: the card's container holds the weapon and two blades ({counts})")
+        check(counts[0] == 1 and counts[1] == 2, f"fetch parity: the saves' container holds the weapon and two blades ({counts})")
         r = effect(g, "check", "container.fetch", "category = 1, index = 1")
         check(r == (True, "ok"), f"fetch parity: the loose blade can be fetched ({r})")
         r = effect(g, "check", "container.fetch", "category = 1, index = 0")
@@ -894,10 +882,10 @@ def screen_session(look, card, out, env, rec, original, check):
 
 def screens(cards, card, out, env, rec, check):
     """The menu.workshop_screen hook, each look from a fresh copy of the card."""
-    shutil.copyfile(cards.card1, card)
+    save_copy(cards.card1, card)
     original = original_screens(card, out, env, rec)
     for look in ("classic", "modern"):
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         screen_session(look, card, out, env, rec, original, check)
 
 
@@ -1320,14 +1308,14 @@ def routes(cards, card, out, env, check, only=None):
     for name in ROUTES:
         if only and name != only:
             continue
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         b = route_b(card, out, env, name, check)
         if b is None:
             continue
         got = b["log"]
         check(got == expected_effects(b), f"{name}: the effects ran in the route's order ({got})")
         check(bool(diff(b["start"], b["final"])), f"{name}: the route changed the bag")
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         a = route_a(card, out, env, name, b, check)
         if a is None:
             continue
@@ -2016,15 +2004,13 @@ def craft_sort(s, look, size, names, shot, check):
 
 def craft_screens(cards, card, out, env, shots, check):
     """The plugin's screens in both looks at both sizes; the runner's own run of the route is the reference."""
-    shutil.copyfile(cards.card1, card)
+    save_copy(cards.card1, card)
     b = route_b(card, out, env, "route_parity_two_step", check)
     if b is None:
         return
     for look, size in (CRAFT_SHOT_SESSIONS if shots else CRAFT_SESSIONS):
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         craft_session(look, size, card, out, env, shots, b, check)
-
-
 
 
 # ---- a large inventory: the search's speed, cache and stream, the screen kept live; a full bag's overflow ----------------
@@ -2673,7 +2659,7 @@ def route_overflow(card, out, env, check):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep logs here")
     parser.add_argument("--shots", help="keep the craft_screens pictures here (not committed: the captures are scratch)")
     parser.add_argument("--only", choices=("screens", "plan_unit", "plan_live", "routes", "craft_screens", "search",
@@ -2713,7 +2699,7 @@ def main():
 
     with cf.card_guard(out / "cards", source=args.card) as cards:
         card = out / "card1.mcd"
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         if args.only == "routes":
             routes(cards, card, out, env, check)
             print(f"FAIL: {len(failures)} check(s)" if failures else "PASS")
@@ -2756,13 +2742,13 @@ def main():
             return 1 if failures else 0
         plan_unit(card, out, env, check)
         plan_live(card, out, env, check)
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         plan_search(card, out, env, check)
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         route_overflow(card, out, env, check)
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         routes(cards, card, out, env, check)
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         result = process_b(card, out, env, check)
         if result is None:
             print("SKIP: the card needs an equipped weapon and shield, two more weapons, a second shield, two unworn armor "
@@ -2770,7 +2756,7 @@ def main():
             return 77
         want, rec, fetched_bag, fetched = result
         print(f"effects: {time.monotonic() - t0:.0f} s", flush=True)
-        shutil.copyfile(cards.card1, card)
+        save_copy(cards.card1, card)
         got = process_a(card, out, env, rec, fetched_bag, fetched)
         for name, w, d in zip(STEPS, want, got):
             rest = diff(w, d)
@@ -2785,12 +2771,7 @@ def main():
         layout = cf.container_layout(probe=probe)
         uc.LAYOUT.update(layout)
         uc.storage_map(layout)
-        prep = launch_at("save_room", card=cards.card1, fast=True, log=out / "prep.log", extra_env=env)
-        try:
-            bag = prep.data("vs_main_inventory", 0xF00)
-        finally:
-            prep.close()
-        fixture = container_card(out, cards.card1, layout, bag)
+        fixture = container_saves(out, cards.card1)
         wb = fetch_b(fixture, out, env, check)
         wa = fetch_a(fixture, out)
         rest = diff({"inventory": wa[0], "indices": wa[1]}, {"inventory": wb[0], "indices": wb[1]})

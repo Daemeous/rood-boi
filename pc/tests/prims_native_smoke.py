@@ -10,7 +10,7 @@ One battle (the room of charge_skip_soak.py), Ashley casting the first N spells 
 - rood.effects (the example plugin pc/tests/lua/plugins/test.effects): a retained ring is drawn in the battle (the picture changes, RPC `prims`
   names it), and removed it draws the first picture again; a plugin that unloads takes its primitives with it.
 
-Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. Identity with the per-polygon items is proved against a build of main
+Needs the pinned test saves (pc/build/test-saves); SKIP (77) without it. Identity with the per-polygon items is proved against a build of main
 (pc/tools/build_compare.py --casts), not here. The pictures stay in --out."""
 import argparse
 import pathlib
@@ -21,6 +21,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 DRIVER = (126, 118, 122, 110, 98, 58, 130)  # spells whose plugins draw rings, grids, trails and surfaces
 FRAMES = 40  # game frames from the cast's start to the picture
@@ -41,7 +42,7 @@ def apart(a, b):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--spells", type=int, default=6)
     args = parser.parse_args()
@@ -66,7 +67,8 @@ def main():
         return ok
 
     card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(args.card, card)
     plugins = out / "plugins"
     shutil.copytree(ROOT / "pc/tests/lua/plugins/test.effects", plugins / "test.effects")
     env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=out),

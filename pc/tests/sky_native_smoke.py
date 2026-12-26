@@ -22,11 +22,10 @@ Checks, per scene:
 - --against: every picture is one the recording has, pixel for pixel (the proof that moving the sky's polygons into the renderer changed
   nothing, at the tick, on the game's camera and the free camera).
 
-Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures are game imagery: they stay in --out and the
+Needs the pinned test saves (pc/build/test-saves); SKIP (77) without it. The pictures are game imagery: they stay in --out and the
 recording directory, not in git."""
 import argparse
 import hashlib
-import os
 import pathlib
 import shutil
 import sys
@@ -38,7 +37,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from photo_foundation_smoke import ppm  # noqa: E402
 
@@ -47,11 +47,6 @@ CAPABILITIES = ["game.pause", "camera", "post", "ui.hide", "capture", "input.cap
 POSES = [(0, 88), (100, 35), (215, 55)]  # the free camera's yaw and pitch (degrees) from Ashley's head
 SCENES = {"vermillion": ("sphere", (32, 0)), "forest": ("flat", (40, 0)), "opening": ("panorama", (2, 0))}
 RUNS = 3
-
-
-def card_default():
-    env = os.environ.get("ROOD_TEST_CARD")
-    return pathlib.Path(env) if env else ROOT / "pc/build/test-card1.mcd"
 
 
 def image(path):
@@ -75,7 +70,7 @@ class Session:
                "ROOD_PHOTOS": str(self.out / "photos"), "ROOD_PAUSED_REDRAW_HZ": "60", "ROOD_OUT": str(self.out),
                "ROOD_SETTINGS": str(self.out / "settings.cfg"), "ROOD_WIDESCREEN": "1" if wide else "0"}
         if card:
-            shutil.copyfile(card, self.out / "card1.mcd")
+            save_copy(card, self.out / "card1.mcd")
             self.game = launch_at(checkpoint, card=self.out / "card1.mcd", fast=True, log=self.out / "game.log", extra_env=env)
         elif checkpoint != "save_room":  # (a checkpoint that needs no card: the opening's)
             env["ROOD_CARD1"] = str(self.out / "absent-card1.mcd")
@@ -191,7 +186,7 @@ def sky_census(g, census=True, frames=20):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(card_default()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--record")
     parser.add_argument("--against")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every classic menu holds its screen edges at any aspect: a tour of the screens at 16:9 and 21:9 against 4:3.
 
-    python3 pc/tests/menu_edges_tour_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only a,b] [--aspects 16:9,21:9]
+    python3 pc/tests/menu_edges_tour_smoke.py [--card pc/build/test-saves] [--out DIR] [--only a,b] [--aspects 16:9,21:9]
 
 From a copy of the card, ui_menus 0 (the game's own screens, the classic look), the window 720 high at 4:3, 16:9 and 21:9 (a game pixel is
 three window pixels in every shape: the pictures compare directly). Each screen of the tour opens to rest and is presented in the three
@@ -33,7 +33,8 @@ os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import classic_parity as cp  # noqa: E402
 from menu_nav import ABILITIES_COMMAND, top_command  # noqa: E402
@@ -63,7 +64,7 @@ def launch(out, name, aspect, card, checkpoint="save_room"):
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
     c = d / "card1.mcd"
-    shutil.copyfile(card, c)
+    save_copy(card, c)
     wide = aspect.split("@")[-1]  # "2.0@21:9": a 21:9 window whose picture is held to view_aspect_max 2.0 (bars at the sides)
     a, b = map(int, wide.split(":"))
     env = {"ROOD_WINDOW": f"{round(HEIGHT * a / b)}x{HEIGHT}", "ROOD_LIGHTS": str(d / "lights"), "ROOD_GI": "0"}
@@ -375,7 +376,7 @@ def tour(out, name, aspects, card):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     parser.add_argument("--only", help="comma-separated screens")
     parser.add_argument("--aspects", default="16:9,21:9", help=f"(and {LIMIT_ASPECT} on the screens of LIMIT_SCREENS)")

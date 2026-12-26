@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The right stick's free view during actions (pc/src/camera_stick.c "the free view during an action").
 
-    python3 pc/tests/camera_stick_action_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--main BINARY]
+    python3 pc/tests/camera_stick_action_smoke.py [--card pc/build/test-saves] [--out DIR] [--main BINARY]
 
 During an action the game holds its camera; the stick orbits and zooms the view drawn about the action camera's own look-at
 (vs_render_buildCameraViewMatrix), the game's camera and the matrix the game reads stay its own, and when the action ends the
@@ -37,7 +37,8 @@ os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 ROOM = (9, 18)
 STICK = [1.0, 0.35]  # right (the orbit) and a little down (zoom out)
@@ -328,7 +329,7 @@ CARD = None
 
 def card_copy(out):
     card = out / "card1.mcd"
-    shutil.copyfile(CARD, card)
+    save_copy(CARD, card)
     return card
 
 
@@ -344,7 +345,7 @@ def env_of(out):
 def main():
     global CARD
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--main", help="a build of main: the no-stick lanes must match it every vsync")
     ap.add_argument("--only", default="attack,spell,art")

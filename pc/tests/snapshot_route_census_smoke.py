@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The pointer census along the way (T17-S1): no raw pointer appears in a state between the checkpoints.
 
-    python3 pc/tests/snapshot_route_census_smoke.py [--card pc/build/test-card1.mcd] [--every N] [--burners N]
+    python3 pc/tests/snapshot_route_census_smoke.py [--card pc/build/test-saves] [--every N] [--burners N]
                                                      [--only route,game_over]
 
 snapshot_census_smoke takes the census at the fixed checkpoints, and slots the game fills only on the way
@@ -27,7 +27,6 @@ that names no saved region.
 import argparse
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,6 +37,8 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import checkpoints  # noqa: E402
 import classic_parity as cp  # noqa: E402
 import rood_rpc  # noqa: E402
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import snapshot_diff  # noqa: E402
 from determinism_smoke import ROOMS  # noqa: E402
 from snapshot_census_smoke import census  # noqa: E402
@@ -157,7 +158,7 @@ def title_load(card, tally, log):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", type=pathlib.Path, default=ROOT / "pc/build/test-card1.mcd")
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--every", type=int, default=10, help="vsyncs between two of the route's censuses")
     parser.add_argument("--burners", type=int, default=0)
     parser.add_argument("--only", default="route,game_over,file_menu,title_load")
@@ -176,7 +177,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as work:
             card = pathlib.Path(work) / "card.mcd"  # (Game Over goes on to the title: the pinned card stays as it is)
-            shutil.copyfile(args.card, card)
+            save_copy(args.card, card)
             if "route" in legs:
                 arrived = route(card, tally, args.every, rood_rpc.OUT / "route_census.log")
             if "game_over" in legs:

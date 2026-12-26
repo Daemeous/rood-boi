@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Candle flames on their wicks (room_flames.h; Vulkan).
 
-    python3 pc/tests/candle_flame_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/candle_flame_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without one), 3840 x 2160, no anti-aliasing, no depth
 of field. In the Snowfly Forest's candle shrine (zone 26 room 0, 67 candles) and a sconce corridor (zone 18 room 0, 8
@@ -35,9 +35,7 @@ import json
 import math
 import os
 import pathlib
-import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 
@@ -48,7 +46,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
-from rood_rpc import RpcError  # noqa: E402
+from rood_rpc import RpcError, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 SETTINGS = "ui_menus 0\nwidescreen 0\naa off\npost_dof 0\n"
 ROOMS = [(26, 0, [5, 0, 8, 0]), (18, 0, [10, 0, 15, 0])]
@@ -66,16 +65,6 @@ FAINT = 4
 # The HUD's boxes in the picture's 320 x 224 (the hit points and Ashley's figure): not flames.
 HUD = [(0, 0, 175, 45), (0, 150, 70, 224)]
 ASPECTS = ["4:3", "16:9"]
-
-
-def default_card():
-    path = ROOT / "pc/build/test-card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/build/test-card1.mcd"
-    return path
 
 
 def obj_vertices(path):
@@ -256,7 +245,7 @@ def measure(path, cam, flames):
 class Run:
     def __init__(self, card, out):
         self.out = out
-        shutil.copyfile(card, out / "card.mcd")
+        save_copy(card, out / "card.mcd")
         settings = out / "settings.cfg"
         settings.write_text(SETTINGS)
         env = {"ROOD_WINDOW": "3840x2160", "ROOD_GI": "0", "ROOD_SETTINGS": str(settings),
@@ -321,7 +310,7 @@ class Run:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", type=pathlib.Path, default=default_card())
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--out", type=pathlib.Path)
     args = parser.parse_args()
     if not args.card.exists():

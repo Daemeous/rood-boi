@@ -6,7 +6,7 @@ drawing as the fallback; the classic flavour; then the shipped rood.hud plugin
 on every kind (status, chain, buff, damage, travel) with the performance
 budget; the queries, the name window and the events; the gallery.
 
-    python3 pc/tests/hud_bench_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/hud_bench_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 One game from the save_room checkpoint (a copy of the card inside
 card_guard), the modern look (ui_menus 1), ui_text font (its status glyph

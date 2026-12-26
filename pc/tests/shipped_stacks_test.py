@@ -29,6 +29,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 os.environ.update(ROOD_ARCH="64", ROOD_RENDERER=os.environ.get("ROOD_RENDERER", "vulkan"))
 import checkpoints  # noqa: E402
 from material_stack_io_test import disc_present  # noqa: E402
@@ -91,7 +92,8 @@ def main():
     (work / "uc.json").write_text('{"format":2,"entries":[]}')
     (work / "s.cfg").write_text("aspect 4:3\nui_menus 0\n")
     card = work / "c.mcd"
-    shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(default_save(), card)
     env = {"ROOD_MATERIALS": str(work / "maps"), "ROOD_MATERIAL_CATALOG_USER": str(work / "uc.json"), "ROOD_LIGHTS": str(work / "lights"), "ROOD_STUDIO": str(work / "st.json"),
            "ROOD_SETTINGS": str(work / "s.cfg"), "ROOD_WINDOW": "640x480", "ROOD_GI": "0", "ROOD_PAINT_STACKS": str(work / "stacks")}
     game = checkpoints.launch_at("save_room", card=card, fast=True, log=args.out / "game.log", extra_env=env)

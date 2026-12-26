@@ -42,7 +42,6 @@ import json
 import math
 import os
 import pathlib
-import shutil
 import sys
 import urllib.request
 
@@ -201,7 +200,8 @@ def capture(card):
     run = WORK / "run"
     run.mkdir(parents=True, exist_ok=True)
     copy = run / "card.mcd"
-    shutil.copyfile(card, copy)
+    from rood_rpc import save_copy  # noqa: E402
+    save_copy(card, copy)
     game = Game.launch(socket_path=f"/tmp/rood-fm-{os.getpid()}.sock", log=str(run / "game.log"), card=str(copy),
                        fast=True, extra_env={"ROOD_OUT": str(run), "ROOD_SETTINGS": str(run / "settings.cfg")})
     try:
@@ -788,9 +788,11 @@ def labels(write):
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "pc/tests"))
+    from test_saves import default_save  # noqa: E402
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["capture", "fetch", "rank", "all", "digits", "labels"])
-    parser.add_argument("--card", type=pathlib.Path, default=ROOT / "pc/save/card1.mcd")
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--top", type=int, default=6)
     parser.add_argument("--styles", default="dialogue,menu,info,digits")
     parser.add_argument("--aspects", default="0,0.7,0.78,0.85,1", help="digits: the aspect values compared")

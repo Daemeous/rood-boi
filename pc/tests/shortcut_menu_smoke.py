@@ -2,7 +2,7 @@
 """The shortcut menu's opening (setting shortcut_menu hold | tap; game/battle/battle_exec.zig field modes 1 and 6), driven
 by RPC input in the classic and the modern UI.
 
-    python3 pc/tests/shortcut_menu_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/shortcut_menu_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one) in the save room, Ashley in the field, the moment marked; each case starts
 from it.
@@ -20,8 +20,9 @@ from it.
 import argparse
 import sys
 
-from analog_common import Checks, default_card, field_game, prepare
+from analog_common import Checks, field_game, prepare
 
+from test_saves import default_save  # noqa: E402
 FIELD, SHORTCUTS = 1, 6  # vs_battle_execMode
 HELD = 30  # vsyncs L2 is held for the hold trace
 SPELLS = range(54, 141)  # vs_main_actions: the spells (type 1)
@@ -32,7 +33,7 @@ SPELL_ITEM = 20  # MENU0's first spell row
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory (screenshots kept there)")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "shortcut_menu")

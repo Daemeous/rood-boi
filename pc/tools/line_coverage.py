@@ -16,6 +16,8 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 WORK = ROOT / "pc/build/line_coverage"
 
 GDB = r'''
@@ -80,7 +82,7 @@ def main():
             for attempt in range(2):
                 out = tempfile.mkdtemp(prefix="cov-", dir=ROOT / "pc/build")
                 done = subprocess.run([sys.executable, str(ROOT / "pc/tools/build_compare.py"), "--play-menus", str(binary), "--menus", name,
-                                       "--menu-sample", "40", "--card", str(ROOT / "pc/build/test-card1.mcd"), "--out", out],
+                                       "--menu-sample", "40", "--card", str(default_save()), "--out", out],
                                       capture_output=True, text=True, env=env)
                 shutil.rmtree(out, ignore_errors=True)
                 if "RESULT" in done.stdout:

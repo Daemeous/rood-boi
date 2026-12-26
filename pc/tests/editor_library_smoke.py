@@ -3,7 +3,7 @@
 light prefabs, fixtures, fog volume presets and (when a source registers
 them) emitters.
 
-    python3 pc/tests/editor_library_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only NAME,...]
+    python3 pc/tests/editor_library_smoke.py [--card pc/build/test-saves] [--out DIR] [--only NAME,...]
 
 The save room with the editor open (editor_selection_smoke.py's start: a
 point light, a candle and a fog volume around Ashley), scratch prefab and
@@ -65,7 +65,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT, RpcError  # noqa: E402
-from editor_selection_smoke import centre, distance, finish, pinned_card, start  # noqa: E402
+from editor_selection_smoke import centre, distance, finish, start  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from editor_schema_smoke import close, schema, value  # noqa: E402
 
 
@@ -635,7 +636,7 @@ SECTIONS = [check_sources, check_filters, check_drops, check_thumbs, check_panel
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     parser.add_argument("--only", help="comma-separated section names (sources, filters, ...)")
     args = parser.parse_args()

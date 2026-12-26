@@ -53,7 +53,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game, wait_for_file  # noqa: E402
+from rood_rpc import OUT, Game, wait_for_file, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 WINDOW = "960x720"
@@ -123,7 +124,7 @@ def write_swap_lut(path, n=17):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="save before/after pictures here (game imagery: keep local)")
     args = parser.parse_args()
     out = OUT / "post"
@@ -252,7 +253,7 @@ def main():
         print(f"skip: no card {card}: the field-play checks need a save")
     else:
         scratch = work / "card1.mcd"
-        shutil.copy(card, scratch)
+        save_copy(card, scratch)
         game = launch_at("save_room", card=str(scratch), fast=True, log=out / "field.log", extra_env=env)
         logs.append(game.log)
         try:

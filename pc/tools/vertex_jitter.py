@@ -235,8 +235,8 @@ def run_pan(out, snap):
 
 def run_walk(out, snap, steps=True):
     from analog_common import field_game, prepare, stick_at, warp
-    from weapon_slots_smoke import default_card
-    ready = prepare(str(default_card()), str(out), "vertex-jitter")
+    from test_saves import default_save  # noqa: E402
+    ready = prepare(str(default_save()), str(out), "vertex-jitter")
     if not ready:
         return None
     out, card = ready

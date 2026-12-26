@@ -2,7 +2,7 @@
 """Held text presented at the display's rate (pc/src/gpu_hw.c held_text_prepare, pc_hw_text_overlay_prepare): the palettes the presenter's text
 reads are made current before its rendering opens, so the text is drawn with no upload or flush inside it.
 
-    python3 pc/tests/tex_present_text_smoke.py [--card pc/build/test-card1.mcd]
+    python3 pc/tests/tex_present_text_smoke.py [--card pc/build/test-saves]
 
 Game Over (its words crossfade their CLUT a game frame at a time, and the held text is presented between the game's frames) on a simulated
 144 Hz display, under the Khronos validation layer and ROOD_VK_CHECKS (every rendering's attachments checked):
@@ -13,7 +13,6 @@ Skipped (exit 77) on OpenGL, 32 bits and without the validation layer."""
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 import tempfile
 
@@ -21,7 +20,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
-from port_arena_smoke import default_card  # noqa: E402
+from rood_rpc import save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 IGNORED = ("leaked objects that have not been destroyed", "VUID-vkDestroyDevice-device-05137", "VALIDATION-SETTINGS", "Deprecated:")
 
@@ -34,7 +34,7 @@ def bad_lines(text):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     args = parser.parse_args()
     if os.environ.get("ROOD_RENDERER", "vulkan") != "vulkan" or os.environ.get("ROOD_ARCH", "64") != "64":
         print("SKIP: needs the Vulkan renderer (64-bit)")
@@ -43,7 +43,7 @@ def main():
         print("SKIP: no memory card", args.card)
         return 77
     out = pathlib.Path(tempfile.mkdtemp(prefix="tex-present-text-"))
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     failures = []
 
     def check(ok, message):

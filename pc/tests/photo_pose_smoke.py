@@ -22,8 +22,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
-from analog_common import Checks, default_card, field_game, stick_at, warp  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from analog_common import Checks, field_game, stick_at, warp  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from photo_foundation_smoke import ppm, difference  # noqa: E402
 
 PLUGIN = "rood.photo"
@@ -35,7 +36,7 @@ STICKS = ((90, 0.3), (200, 0.6), (10, 1.0), (300, 0.45))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -47,8 +48,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "photo_pose"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     (out / "settings.cfg").write_text("aspect 4:3\nui_menus 0\n")
     check = Checks()
     env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(out / "settings.cfg"),

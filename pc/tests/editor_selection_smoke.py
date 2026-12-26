@@ -3,7 +3,7 @@
 set of typed references (light, light actor, glow, fog volume) shared by the
 viewport, the Outliner, Details, undo and the RPC.
 
-    python3 pc/tests/editor_selection_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--only NAME,...]
+    python3 pc/tests/editor_selection_smoke.py [--card pc/build/test-saves] [--out DIR] [--only NAME,...]
 
 Continues from a copy of the card (never the card itself; skipped without
 one) into its save room with the editor open, a scratch lights directory
@@ -45,31 +45,18 @@ import math
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, RpcError  # noqa: E402
+from rood_rpc import OUT, RpcError, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import golden_frames as gf  # noqa: E402
 
 VOLUME = "seltest0000001"  # the fog volume's id (item fog:<id>)
-
-
-def pinned_card():
-    """The tests' pinned card (run.py default_save): pc/build/test-card1.mcd, here or in the main checkout."""
-    roots = [ROOT]
-    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                            capture_output=True, text=True).stdout.strip()
-    if common:
-        roots.append(pathlib.Path(common).parent)
-    for root in roots:
-        if (root / "pc/build/test-card1.mcd").exists():
-            return root / "pc/build/test-card1.mcd"
-    return ROOT / "pc/build/test-card1.mcd"
 
 
 def centre(rect):
@@ -151,8 +138,8 @@ def start(args, name, extra_env=None):
         return None
     out = pathlib.Path(args.out) if args.out else OUT / name
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     settings = out / "settings.cfg"
     # A settings file with an aa line: no first-run detection (lighting keeps its built-in values).
@@ -594,7 +581,7 @@ SECTIONS = [check_rpc, check_picking, check_modifiers, check_box, check_outliner
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the output here")
     parser.add_argument("--only", help="comma-separated section names (rpc, picking, ...)")
     args = parser.parse_args()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The battle range disk: the filled floor circle of the targeting sphere (pc/src/range_disk.c, scaled.frag range_disk_add; setting range_disk).
 
-    python3 pc/tests/range_disk_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--room ZONE ROOM]
+    python3 pc/tests/range_disk_smoke.py [--card pc/build/test-saves] [--out DIR] [--room ZONE ROOM]
 
 The game fills the circle from one translucent line per scanline, cut by the collision map's tiles (BATTLE vs_battle_cacheSphereTerrainRow: each
 tile's flags and heights decide whether it keeps its piece of the fill), so the fill had tile-shaped holes wherever neighbouring tiles differ.

@@ -14,9 +14,10 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from editor_selection_smoke import finish, pinned_card, start
+from editor_selection_smoke import finish, start
 
 
+from test_saves import default_save  # noqa: E402
 def check_tools(s):
     g = s.game
     picked = None
@@ -163,7 +164,7 @@ def check_tools(s):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--card", default=str(pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     args = parser.parse_args()
     s = start(args, "emissive_tools", extra_env={"ROOD_EMISSIVE_USER": "", "ROOD_MATERIALS": ""})

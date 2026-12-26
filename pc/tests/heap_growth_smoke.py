@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The game heap grows when a request does not fit (T12 C3, owner decision D1).
 
-    python3 pc/tests/heap_growth_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/heap_growth_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 In the save room, with ROOD_HEAP_CHECK on (a free of a block the heap did not hand out stops the game), over RPC heap:
   - the heap starts at the original's capacity (0xF2000) in a 256 MB reservation, never grown;
@@ -28,7 +28,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
-from rood_rpc import Game  # noqa: E402
+from rood_rpc import Game, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import snapshot_diff  # noqa: E402
 from ui_ashley_smoke import continue_game  # noqa: E402
 
@@ -71,7 +72,7 @@ def grow(g):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", default=os.environ.get("ROOD_OUT"),
                         help="a directory for the Ashley tab's picture with the heap full (default: $ROOD_OUT, run.py's)")
     args = parser.parse_args()
@@ -82,7 +83,7 @@ def main():
         print("SKIP: no memory card", args.card)
         return 77
     out = pathlib.Path(tempfile.mkdtemp(prefix="heap-growth-"))
-    shutil.copyfile(args.card, out / "card1.mcd")
+    save_copy(args.card, out / "card1.mcd")
     env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_AUDIO": "none", "ROOD_HEAP_CHECK": "1"}
     log = out / "game.log"
     g = launch_at("save_room", card=out / "card1.mcd", fast=True, log=log, extra_env=env)

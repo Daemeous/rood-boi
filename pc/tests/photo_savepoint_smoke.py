@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Photo mode hides save points (rood.ui.hide{savepoints}; the card's Show save points row).
 
-    python3 pc/tests/photo_savepoint_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/photo_savepoint_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 A save point is part of the room: its column and sigil are the room's polygons with a scrolling material
 (room_native.c pc_room_savepoint_hidden), and the room's generated light for them (glows.c). From the card's save room,
@@ -24,8 +24,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
-from analog_common import Checks, default_card  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from analog_common import Checks  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from photo_foundation_smoke import ppm, difference  # noqa: E402
 
@@ -36,7 +37,7 @@ FAR = (0.0, 0.0, 1.0, 0.12)  # the top of the picture: the room's far wall
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -48,8 +49,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "photo_savepoint"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     (out / "settings.cfg").write_text("aspect 4:3\nui_menus 0\n")
     check = Checks()
     env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(out / "settings.cfg"),

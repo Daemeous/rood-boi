@@ -2,7 +2,7 @@
 """A model through Blender and back (pc/tools/model_blender.py, pc/tools/blender/check_gltf.py; pc/docs/Materials.md "Blender round
 trip").
 
-    python3 pc/tests/model_blender_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/model_blender_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Exports Ashley (the model of the card's save room) and:
 
@@ -32,13 +32,14 @@ import model_blender as mb  # noqa: E402
 import room_blender as rb  # noqa: E402
 from material_instances_smoke import frame  # noqa: E402
 from rood_rpc import RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 ASHLEY = "4b8870d7"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(es.pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
     args = parser.parse_args()
     if not os.path.exists(rb.BLENDER):

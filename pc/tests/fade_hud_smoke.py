@@ -2,7 +2,7 @@
 """Every screen fade takes the HUD with the picture (the owner's report: dying, the fade to the Game Over screen left the HP and MP numbers lit;
 a room exit's black once did the same).
 
-    python3 pc/tests/fade_hud_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--scene door ...]
+    python3 pc/tests/fade_hud_smoke.py [--card pc/build/test-saves] [--out DIR] [--scene door ...]
 
 The HUD's parts (the gauges, their numbers and labels, the figure, markers, rows, the menus' window records) are records the renderer draws over
 the picture, and the font's numerals are held back and drawn at the window's resolution after the grade pass: each must be under every fade the
@@ -37,6 +37,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 
 HZ = 144
@@ -139,7 +140,7 @@ def left_lit(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default=os.environ.get("ROOD_OUT", "pc/build/fade_hud"))
     parser.add_argument("--scene", choices=tuple(SCENES), action="append")
     args = parser.parse_args()

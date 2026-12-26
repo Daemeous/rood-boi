@@ -47,7 +47,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from rood_rpc import OUT, BINARY, Deadline, RpcError, wait_for_file  # noqa: E402
+from rood_rpc import OUT, BINARY, Deadline, RpcError, wait_for_file, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 SCALE = int(os.environ.get("ROOD_TEST_SCALE", "1"))
@@ -350,8 +350,8 @@ def opening_wipe_widescreen(out, socket, check):
 
 def warp_scene(args, out, socket, check):
     """A catalogued warp scene: 9/1's entry event (dialogue) from the card's save room."""
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     game = launch_at("save_room", card=card, fast=True, log=out / "warp.log", socket_path=socket, extra_env={
         "ROOD_CARD2": str(out / "absent-card2.mcd"), "ROOD_CUTSCENES": str(out / "cutscenes"),
         "ROOD_PHOTOS": str(out / "photos")})

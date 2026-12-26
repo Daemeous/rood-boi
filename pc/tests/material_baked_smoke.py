@@ -2,7 +2,7 @@
 """The baked material layer (pc/docs/Materials.md, "Baked maps"; RPC graphics
 materials_baked, emissive materials, material list).
 
-    python3 pc/tests/material_baked_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/material_baked_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The Keep (29/3) at the game camera (no GI: still frames are exact) with the
 shipped catalog, scratch user, shipped and baked layers. The biggest stone
@@ -27,14 +27,15 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import material_survey  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the frames and logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -44,8 +45,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "material_baked"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     (out / "lights").mkdir()
     (out / "settings.cfg").write_text("light_animation 0\ndust 0\naa off\n")
     baked, user = out / "baked", out / "maps"

@@ -3,7 +3,7 @@
 (issue #31: `device lost (vkQueuePresentKHR)` on an AMD RX 9070 XT right after closing a menu in
 battle; a stricter driver than NVIDIA's turned something the layer reports into a device loss).
 
-    python3 pc/tests/vk_validation_menu_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/vk_validation_menu_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The first room of skip_charging_smoke.py (zone 9 room 18, enemies, a save state), on a copy of
 the test card. A game with ROOD_VK_VALIDATE=1 plus the layer's synchronization validation
@@ -28,7 +28,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import skip_charging_smoke as sm  # noqa: E402
 
@@ -41,7 +42,7 @@ IGNORED = ("leaked objects that have not been destroyed",)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(sm.card_default()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -50,8 +51,8 @@ def main():
     out = (pathlib.Path(args.out) if args.out else OUT / "vk_validation_menu").resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     for d in ("prefabs", "lighting", "lights"):
         (out / d).mkdir()
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs"),

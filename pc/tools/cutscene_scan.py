@@ -31,17 +31,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT, RpcError  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 WATCH = 180  # vsyncs after the arrival an entry event may take to start
 CAP = 7200  # vsyncs an event is followed at most
 CATALOG = ROOT / "pc/assets/cutscenes/catalog.json"
-
-
-def default_card():
-    sys.path.insert(0, str(ROOT / "pc/tests"))
-    import run  # noqa: E402
-    return run.default_save()
 
 
 class Scanner:
@@ -147,7 +142,7 @@ def main():
                     help="catalogue events that run at least this long (shorter entry scripts set flags, "
                          "place actors: no scene to watch); default 90")
     args = ap.parse_args()
-    card = pathlib.Path(args.card) if args.card else default_card()
+    card = pathlib.Path(args.card) if args.card else default_save()
     if not card.exists():
         print(f"no memory card {card}")
         return 2

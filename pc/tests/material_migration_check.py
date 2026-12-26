@@ -25,7 +25,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import editor_selection_smoke as es  # noqa: E402
 from material_instances_smoke import PARAMS, legacy_resolve, close, frame  # noqa: E402
@@ -59,7 +60,7 @@ def uses_of(game):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--user", required=True, help="the user layer to copy and check (never written)")
-    parser.add_argument("--card", default=str(es.pinned_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--rooms", default="29/3,13/3", help="rooms to compare frames in (zone/room,...)")
     parser.add_argument("--out", help="keep the frames and logs here")
     args = parser.parse_args()
@@ -72,8 +73,8 @@ def main():
     shipped = json.loads((ROOT / "pc/assets/materials/catalog.json").read_text())
     presets = dict(shipped["presets"])
     presets.update(original.get("presets", {}))
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     (out / "lights").mkdir()
     (out / "settings.cfg").write_text("light_animation 0\ndust 0\naa off\n")
     env = {"ROOD_LIGHTS": str(out / "lights"), "ROOD_SCALE": "2", "ROOD_WINDOW": "1280x960", "ROOD_GI": "0",

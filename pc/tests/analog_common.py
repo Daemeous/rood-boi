@@ -2,15 +2,14 @@
 stick's vector and the card copy (pc/tests/analog_*_smoke.py)."""
 import math
 import pathlib
-import shutil
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 
 def wrap(d, turn=4096):
@@ -48,7 +47,7 @@ def prepare(card, out_arg, name):
     out = pathlib.Path(out_arg) if out_arg else OUT / name
     out.mkdir(parents=True, exist_ok=True)
     copy = out / "card1.mcd"
-    shutil.copyfile(card, copy)
+    save_copy(card, copy)
     return out, copy
 
 

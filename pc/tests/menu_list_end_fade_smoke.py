@@ -5,7 +5,7 @@ until a row is half out at each end) drawn with the text overlay on and off. The
 runs down them per vertex; the overlay's shaders took one vertex's value for a whole glyph quad,
 so a faded top row showed its first letter only.
 
-    python3 pc/tests/menu_list_end_fade_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/menu_list_end_fade_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Checks: each end row's text ink (the picture's light pixels in the row's right part, away from the
 first letters) with the overlay on is at least half, and at most twice, what the overlay off draws;

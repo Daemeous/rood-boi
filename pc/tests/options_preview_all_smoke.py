@@ -39,9 +39,9 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from card_fixtures import default_save  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from menu_nav import top_command  # noqa: E402
 
 OPTION_COMMAND = 7  # the top level's Option row (currentMenu 8: MENU8)
@@ -82,8 +82,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "options_preview_all"
     out.mkdir(parents=True, exist_ok=True)
     work = pathlib.Path(tempfile.mkdtemp(prefix="preview-", dir=out))
-    card = work / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = work / "saves"
+    save_copy(args.card, card)
     plugins = work / "plugins"
     shutil.copytree(FIXTURE, plugins / "test.menu")
     (work / "lights").mkdir()

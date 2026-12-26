@@ -2,7 +2,7 @@
 """A palette entry applies through its palette's animation (pc/docs/Materials.md,
 "Animated palettes").
 
-    python3 pc/tests/material_palette_anim_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/material_palette_anim_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The Catacombs' first room (9/0) entered with its enemies (no scripts): their
 palettes animate (CLUT uploads that flash and cycle colours while the texels stay).
@@ -30,7 +30,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 ROOM = (9, 0)
@@ -55,7 +56,7 @@ def palettes(game):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD") or str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -64,8 +65,8 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "material_palette_anim"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     (out / "lights").mkdir()
     (out / "settings.cfg").write_text("light_animation 0\ndust 0\naa off\n")
     user = out / "materials.json"

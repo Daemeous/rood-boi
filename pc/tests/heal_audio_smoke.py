@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The sound after a Cure Root decays: no endless echo.
 
-    python3 pc/tests/heal_audio_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/heal_audio_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The Cure Root effect streams ADPCM through alternating halves of SPU RAM.
 The host feeder refills those buffers on voice reads and the driver keys
@@ -35,18 +35,14 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, RpcError  # noqa: E402
+from rood_rpc import OUT, RpcError, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 CURE_ROOT = 323
 CLOSED = 0x3F
 RATE = 44100
 LEVEL_RATIO, REPEAT_LIMIT = 1.3, 0.4
-
-
-def card_default():
-    env = os.environ.get("ROOD_TEST_CARD")
-    return pathlib.Path(env) if env else ROOT / "pc/build/test-card1.mcd"
 
 
 def samples(wav):
@@ -141,7 +137,7 @@ def confirm_cure_root(game):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(card_default()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs here")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -150,8 +146,8 @@ def main():
     out = (pathlib.Path(args.out) if args.out else OUT / "heal_audio").resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     env = {"ROOD_LIGHTS": str(lights), "ROOD_PREFABS": str(out / "prefabs"),
            "ROOD_LIGHTING": str(out / "lighting"), "ROOD_GI": "0"}

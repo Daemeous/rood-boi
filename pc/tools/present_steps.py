@@ -16,7 +16,7 @@ region is the number to trust, and the pop-up scene tracks one digit's place dir
     ROOD_ARCH=64 pc/tools/present_steps.py menu_modern battle_mode popups --out DIR [--hz 144] [--card CARD] [--control]
 
 --control also plays every scene with interpolation off (the reference: one image per field, changes only on game frames).
-Needs the 64-bit build (pc/build/boot64) and the pinned test card (pc/build/test-card1.mcd). --out gets heat maps (PNG) and
+Needs the 64-bit build (pc/build/boot64) and the pinned test saves (pc/build/test-saves). --out gets heat maps (PNG) and
 present_steps.json: game imagery, keep it out of git. Scenes: field_walk, menu_classic, menu_modern, battle_mode, fight, combat, hit (attacks that land),
 popups, hud_elements, map_screen, title (its fade out: the luma series), fades (the Items screen's and a door's fades, the luma series), dialogue (combat and hud_elements found nothing a hit or a held element could show:
 the first never lands an attack, the second's synthetic elements are not drawn outside a fight; kept as the starting points).
@@ -34,6 +34,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 FIELD_HZ = 59.94
 LUMA_STEP = 0.02  # a change of the picture's mean luminance (0..255) that counts as a new level of a fade
 LUMA_BLACK = 1.0  # a picture this dark (mean, 0..255) steps by less than a level: not counted
@@ -415,7 +416,8 @@ class Run:
         if card is None:  # no card: the title's cursor rests on New Game (the opening's checkpoints)
             copy.write_bytes(b"")
         else:
-            shutil.copyfile(card, copy)
+            from rood_rpc import save_copy  # noqa: E402
+            save_copy(card, copy)
         env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": str(hz),
                "ROOD_OUT": str(d),
                # nothing of this machine's: the lights, prefabs, plugins and baked maps change the picture (run.py isolates them the same way)
@@ -1217,7 +1219,7 @@ def main():
     parser.add_argument("scenes", nargs="*")
     parser.add_argument("--hz", type=float, default=144.0)
     parser.add_argument("--out", default=None)
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--control", action="store_true")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()

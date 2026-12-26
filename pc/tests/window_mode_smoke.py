@@ -33,7 +33,6 @@ size."""
 import argparse
 import os
 import pathlib
-import shutil
 import sys
 
 from PIL import Image
@@ -41,9 +40,9 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, Game, RpcError, headless_mode  # noqa: E402
+from rood_rpc import OUT, Game, RpcError, headless_mode, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from weapon_slots_smoke import default_card  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 # Every ordered pair of modes once: windowed -> borderless -> fullscreen ->
 # windowed -> fullscreen -> borderless -> windowed.
@@ -53,7 +52,7 @@ SETTLE = 20  # vsyncs after a switch (the window manager's reconfigure, the swap
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--cycles", type=int, default=2)
     parser.add_argument("--out")
     args = parser.parse_args()
@@ -90,10 +89,10 @@ def main():
         launch = dict(window=True)
     else:
         launch = {}
-    card = out / "card1.mcd"
+    card = out / "saves"
     have_card = pathlib.Path(args.card).exists()
     if have_card:
-        shutil.copyfile(args.card, card)
+        save_copy(args.card, card)
 
     failures = []
 

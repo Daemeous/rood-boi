@@ -28,6 +28,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
+from test_saves import default_save  # noqa: E402
 import sky_native_smoke as base  # noqa: E402
 
 CHECKPOINT = "first_bubble"
@@ -54,7 +55,7 @@ def pictures(s, census=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(base.card_default()))  # (the run.py suites' argument: the opening's checkpoint needs no card)
+    parser.add_argument("--card", default=str(default_save()))  # (the run.py suites' argument: the opening's checkpoint needs no card)
     parser.add_argument("--out")
     parser.add_argument("--record")
     parser.add_argument("--against")

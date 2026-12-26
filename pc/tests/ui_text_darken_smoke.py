@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ui_text's stem darkening (ui_text_stem_darkening, ui_text_darken_full / _none): small lettering's strokes grow, large text is left alone.
 
-    python3 pc/tests/ui_text_darken_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
+    python3 pc/tests/ui_text_darken_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The Items status view of the first weapon (the stats panel: RANGE, RISK, ATTACK/STR ... and their numbers; the DP / PP gauges' digits), the
 classic menus, 4:3, ui_text font, in a small window (SMALL: two window pixels a game pixel, the lettering at about 20 pixels per em) and a
@@ -29,7 +29,8 @@ os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import classic_parity as cp  # noqa: E402
 
@@ -67,7 +68,7 @@ def shots(out, card, size):
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
     c = d / "card1.mcd"
-    shutil.copyfile(card, c)
+    save_copy(card, c)
     os.environ.pop("ROOD_SETTINGS", None)
     g = launch_at("save_room", card=c, fast=True, log=d / "game.log",
                   extra_env={"ROOD_WINDOW": f"{size[0]}x{size[1]}", "ROOD_AUDIO": "none", "ROOD_LIGHTS": str(d / "lights"), "ROOD_GI": "0"})
@@ -101,7 +102,7 @@ def shots(out, card, size):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out", default=str(OUT / "ui_text_darken"))
     a = ap.parse_args()
     card = pathlib.Path(a.card)

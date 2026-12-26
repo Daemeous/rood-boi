@@ -15,8 +15,9 @@ import argparse
 import math
 import sys
 
-from analog_common import Checks, default_card, field_game, prepare, warp
+from analog_common import Checks, field_game, prepare, warp
 
+from test_saves import default_save  # noqa: E402
 ZONE, ROOM = 40, 23
 ACTOR = "vs_actors_actorRecords[0]->"
 YAW = "vs_battle_cameraCurrentSpherical.values.yaw"
@@ -36,7 +37,7 @@ def where(game):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="output directory")
     args = parser.parse_args()
     ready = prepare(args.card, args.out, "input_replay_stick")

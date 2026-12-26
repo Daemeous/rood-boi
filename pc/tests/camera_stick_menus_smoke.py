@@ -29,9 +29,7 @@ and checks, in the classic look and the modern one (ui_menus 1):
 --out keeps evidence frames (game imagery: keep it out of git)."""
 import argparse
 import pathlib
-import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 
@@ -41,7 +39,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 # The game's state the stick must not touch (symbol, bytes). The camera's own
@@ -63,16 +62,6 @@ def check(ok, what):
     if not ok:
         failures.append(what)
     return ok
-
-
-def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
 
 
 class Run:
@@ -184,7 +173,7 @@ def pick_items(r, modern):
 def session(args, out, modern):
     look = "modern" if modern else "classic"
     card = out / f"card-{look}.mcd"
-    shutil.copyfile(args.card, card)
+    save_copy(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
     # (no path-traced light: its history is the host's, not rewound with the game, so the two runs' pictures
     # would differ by its noise; the camera alone changes them here)
@@ -248,7 +237,7 @@ def session(args, out, modern):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", type=pathlib.Path, default=default_card())
+    parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--out", type=pathlib.Path)
     args = parser.parse_args()
     if not args.card.exists():

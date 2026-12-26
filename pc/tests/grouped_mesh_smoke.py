@@ -19,6 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
+from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 ROOM = (48, 10)
@@ -31,7 +32,7 @@ def cluts(path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", default=str(rood_rpc.OUT / "grouped_mesh_smoke"))
     args = parser.parse_args()
     out = pathlib.Path(args.out)

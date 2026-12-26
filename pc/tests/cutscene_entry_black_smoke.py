@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A room entered into a cutscene stays black until the cutscene shows it (gpu_hw.c hw_target, the screen fade between two frames).
 
-    python3 pc/tests/cutscene_entry_black_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144,60] [--rooms 9/4,15/0]
+    python3 pc/tests/cutscene_entry_black_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144,60] [--rooms 9/4,15/0]
 
 Rooms whose first visit starts a cutscene as the door's black ends, each with the story step before its visit (state flag 0x82, which the
 room's script tests; the card is past them all), entered by RPC room_goto with its scripts. While the room loads, the door's fade holds the
@@ -39,6 +39,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 
 STEP = 0x82  # vs_main_stateFlags[0x82], the story step: each room's script tests it before its cutscene (and moves it on at its end)
@@ -84,7 +85,7 @@ def play(out, card, hz, zone, room, step):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(PS.ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="a directory for the runs")
     parser.add_argument("--hz", default="144,60")
     parser.add_argument("--rooms", default=",".join(ROOMS), help="the rooms to enter (zone/room)")

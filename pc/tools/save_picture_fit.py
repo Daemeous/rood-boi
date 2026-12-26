@@ -28,6 +28,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 
 W, H = 64, 32
 
@@ -225,7 +226,7 @@ def sweep(fit, location, zone, room, prior, original, work):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--locations", help="comma separated location ids (default: all 35)")
-    ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--keep", help="a directory for the originals and the fitted renders, side by side (game imagery)")
     ap.add_argument("--budget", type=int, default=200, help="local-search renders per location, after the 1080 of the coarse grid")
     ap.add_argument("--settings", help="a settings file for the game (the render's look)")

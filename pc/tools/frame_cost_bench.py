@@ -31,7 +31,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 SCENES = ["field", "sphere", "overlay", "swap", "status"]
 
@@ -67,15 +68,15 @@ def main():
     parser.add_argument("scenes", nargs="*", default=SCENES)
     parser.add_argument("--vsyncs", type=int, default=240)
     parser.add_argument("--paced", action="store_true", help="59.94 Hz pacing (frames a second as shown)")
-    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--gi", action="store_true", help="with the path-traced indirect light (ROOD_GI=1)")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="a graphics setting for the run (lighting keys too), e.g. --set gi_cache=1")
     parser.add_argument("--json", help="write the rows here")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     work = pathlib.Path(tempfile.mkdtemp(prefix="frame-cost-", dir=OUT))
-    card = work / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = work / "saves"
+    save_copy(args.card, card)
     env = {"ROOD_PERF": "1", "ROOD_GI": "1" if args.gi else "0", "ROOD_LIGHTS": str(work / "lights"), "ROOD_WINDOW": "960x720"}
     os.environ.pop("ROOD_SETTINGS", None)
     rows = []

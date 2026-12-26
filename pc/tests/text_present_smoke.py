@@ -3,7 +3,7 @@
 zoom is drawn from the box's record at the image's moment between two game frames. Near an authored pose,
 the presenter uses the exact game-frame geometry.
 
-    python3 pc/tests/text_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes bubble,...] [--pics DIR]
+    python3 pc/tests/text_present_smoke.py [--card pc/build/test-saves] [--out DIR] [--hz 144] [--scenes bubble,...] [--pics DIR]
 
 Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), a burst of images around the move:
 
@@ -22,6 +22,7 @@ os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+from test_saves import default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 import damage_numbers_smoke as D  # noqa: E402
 from classic_parity import state_masks  # noqa: E402
@@ -91,7 +92,7 @@ def run_scene(scene, out, card, hz, pics):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(D.default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="a directory for the runs")
     parser.add_argument("--pics", help="keep the images here")
     parser.add_argument("--hz", type=float, default=144.0)

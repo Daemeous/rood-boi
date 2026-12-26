@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The battle MISS pop-up's outline is solid with ui_text font (text_dist.glsl; README "2D / UI").
 
-    python3 pc/tests/miss_stroke_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
+    python3 pc/tests/miss_stroke_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 MISS (BATTLE.PRG vs_battle_drawLockedFloatingLabel) draws its letters from the info style's page as a semi-transparent sprite
 (B/2 + F/2). The info CLUT's black outline (index 1) is 0x8000: the STP bit stands in for "not the colour key", so
@@ -29,7 +29,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import damage_numbers_smoke as D  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
+from test_saves import default_save  # noqa: E402
 
 failures = []
 
@@ -47,7 +48,7 @@ def luma(image):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(D.default_card()))
+    parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--shots", help="keep the pictures here (game imagery: keep it out of git)")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -58,8 +59,8 @@ def main():
     shots = pathlib.Path(args.shots).resolve() if args.shots else None
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
-    card = out / "card1.mcd"
-    shutil.copyfile(args.card, card)
+    card = out / "saves"
+    save_copy(args.card, card)
     env = {"ROOD_WINDOW": "1920x1440", "ROOD_GI": "0"}
     if not os.environ.get("ROOD_OUT"):
         env["ROOD_OUT"] = str(out)
