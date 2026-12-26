@@ -331,7 +331,7 @@ static void native_path(const char* dir, int file, char path[640])
 int pc_native_save_file_path(int slot, int file, char* out, int size)
 {
     struct save_slot* folder = save_slot(slot);
-    if (!folder || file < 1 || file > 5)
+    if (!folder || file < 1 || file > PC_NATIVE_SAVE_FILES)
         return 0;
     snprintf(out, (size_t)size, "%s/BASLUS-01040VAG%d.json", folder->path, file);
     return 1;
