@@ -155,7 +155,7 @@ def scenario(out, name, card_source, check, room, stick, region):
         plain = g.call("snapshot", action="hash")
         # (the game's heap and overlays, its VRAM and clock: the host's draw bookkeeping, a counter of the lists drawn, is not
         # the game's state)
-        keys = ("heap", "overlays", "vram", "vsync")
+        keys = ("heap", "overlays", "images", "vsync")
         check(all(held_run[k] == plain[k] for k in keys),
               f"{name}: held, rendered and resumed, the game at vsync {t} is the run that never held")
         for k in keys:

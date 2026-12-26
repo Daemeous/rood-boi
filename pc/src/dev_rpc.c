@@ -1805,7 +1805,19 @@ static void handle_method(int peer, const char* request)
             int raw = 0;
             if (params)
                 bool_value(member(params, "raw"), &raw);
-            pc_snapshot_hash(result, (int)sizeof result, !raw);
+            int by_name = 0, used = pc_snapshot_hash(result, (int)sizeof result, !raw);
+            if (params)
+                bool_value(member(params, "images"), &by_name);
+            if (by_name && used > 1 && used < (int)sizeof result && result[used - 1] == '}') {
+                /* images: true: each image's digest by name too ("images_by_name"), which tells which one two states differ in */
+                extern int pc_vram_images_json(char* out, int size);
+                int head = snprintf(result + used - 1, sizeof result - (size_t)used + 1, ",\"images_by_name\":");
+                int body = head > 0 ? pc_vram_images_json(result + used - 1 + head, (int)sizeof result - used + 1 - head - 1) : -1;
+                if (body > 0)
+                    snprintf(result + used - 1 + head + body, sizeof result - (size_t)(used - 1 + head + body), "}");
+                else
+                    result[used - 1] = '}', result[used] = 0;
+            }
             reply(peer, id, result);
         } else if (!strcmp(action, "census")) {
             long long limit = 200;

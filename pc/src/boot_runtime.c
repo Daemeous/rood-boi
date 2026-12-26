@@ -14,6 +14,7 @@
 #include "hw_meter.h"
 #include "tex_provider.h" /* pc_renderer_tex_view */
 #include "image_table.h" /* the owners of the texture space (T5) */
+#include "images.h" /* the images' places, for the state digest by name */
 #include "hw_cmd.h" /* the walk records the renderer calls that need no answer (T1 R1) */ /* ROOD_HW_METER: the renderer hooks counted (T1 plan R0) */
 #include "photo_effects.h"
 #include "host_thread.h" /* the game on its own thread, the main thread the window's (T1 W1) */
@@ -90,20 +91,87 @@ static void vram_note_written(int x, int y, int w, int h)
         for (int b = b0; b < b1 && b < 32; b++)
             vram_drawn[c] &= ~(1u << b), vram_readback[c] &= ~(1u << b);
 }
-/* The oracle's digest of the texture memory: FNV-1a over the cells no primitive drew in (snapshot.c). */
-uint64_t pc_vram_transfer_digest(uint64_t h)
+/* The oracle's digest of the texture memory (snapshot.c), by name: each image's place (images.h, pc_image_home_at) hashed under its name, then
+ * the rest of the space that no image's place covers ("unnamed"); the cells a primitive drew in or a frame read brought are left out of both
+ * (FNV-1a). Every word the space holds outside those cells is in the digest once at least: an image's own place, or the rest. */
+extern int pc_image_home_at(int i, const char** name, int* x, int* y, int* w, int* h) __attribute__((weak)); /* (boot_sdk.c: not in the studio) */
+static int image_home_at(int i, const char** name, int* x, int* y, int* w, int* h)
+{
+    return pc_image_home_at ? pc_image_home_at(i, name, x, y, w, h) : 0;
+}
+static int vram_cell_kept(int x, int y) { return !((vram_drawn[x >> 6] | vram_readback[x >> 6]) >> (y >> 4) & 1); }
+static uint64_t vram_rect_digest(const uint16_t* vram, int x0, int y0, int w, int h)
+{
+    uint64_t d = 14695981039346656037ull;
+    for (int y = y0; y < y0 + h && y < 512; y++)
+        for (int x = x0; x < x0 + w && x < 1024; x++) {
+            if (!vram_cell_kept(x, y))
+                continue;
+            uint16_t word = vram[y * 1024 + x];
+            d = (d ^ (word & 0xFF)) * 1099511628211ull;
+            d = (d ^ (word >> 8)) * 1099511628211ull;
+        }
+    return d;
+}
+static uint64_t fnv_text(uint64_t h, const char* s)
+{
+    for (; *s; s++)
+        h = (h ^ (unsigned char)*s) * 1099511628211ull;
+    return (h ^ 0) * 1099511628211ull;
+}
+static uint64_t fnv_u64(uint64_t h, uint64_t v)
+{
+    for (int i = 0; i < 8; i++)
+        h = (h ^ (v >> (8 * i) & 0xFF)) * 1099511628211ull;
+    return h;
+}
+/* The unnamed rest, hashed once per state (the image places are a fixed table: which words they cover is too). */
+static unsigned char vram_named_mask[1024 * 512 / 8] __attribute__((section(".bss.rood_host"))); /* (host memory: a hash leaves the saved state as it was) */
+static int vram_named_mask_made __attribute__((section(".bss.rood_host")));
+static uint64_t vram_unnamed_digest(const uint16_t* vram)
+{
+    if (!vram_named_mask_made) {
+        const char* name;
+        int ix, iy, iw, ih;
+        for (int i = 0; image_home_at(i, &name, &ix, &iy, &iw, &ih); i++)
+            for (int y = iy; y < iy + ih && y < 512; y++)
+                for (int x = ix; x < ix + iw && x < 1024; x++)
+                    vram_named_mask[(y * 1024 + x) >> 3] |= (unsigned char)(1u << (x & 7));
+        vram_named_mask_made = 1;
+    }
+    uint64_t d = 14695981039346656037ull;
+    for (int y = 0; y < 512; y++)
+        for (int x = 0; x < 1024; x++) {
+            if (!vram_cell_kept(x, y) || vram_named_mask[(y * 1024 + x) >> 3] >> (x & 7) & 1)
+                continue;
+            uint16_t word = vram[y * 1024 + x];
+            d = (d ^ (word & 0xFF)) * 1099511628211ull;
+            d = (d ^ (word >> 8)) * 1099511628211ull;
+        }
+    return d;
+}
+uint64_t pc_vram_images_digest(uint64_t h)
 {
     const uint16_t* vram = pc_texmem_state_view();
-    for (int b = 0; b < 32; b++)
-        for (int row = 0; row < 16; row++)
-            for (int c = 0; c < 16; c++) {
-                if ((vram_drawn[c] | vram_readback[c]) >> b & 1)
-                    continue;
-                const unsigned char* p = (const unsigned char*)(vram + (b * 16 + row) * 1024 + c * 64);
-                for (int i = 0; i < 128; i++)
-                    h = (h ^ p[i]) * 1099511628211ull;
-            }
-    return h;
+    const char* name;
+    int x, y, w, hh;
+    for (int i = 0; image_home_at(i, &name, &x, &y, &w, &hh); i++)
+        h = fnv_u64(fnv_text(h, name), vram_rect_digest(vram, x, y, w, hh));
+    return fnv_u64(fnv_text(h, "unnamed"), vram_unnamed_digest(vram));
+}
+/* RPC snapshot {action: hash, images: true}: each image's digest by name and the unnamed rest's, as a JSON object. */
+int pc_vram_images_json(char* out, int size)
+{
+    const uint16_t* vram = pc_texmem_state_view();
+    const char* name;
+    int x, y, w, h, used = snprintf(out, (size_t)size, "{");
+    for (int i = 0; used < size && image_home_at(i, &name, &x, &y, &w, &h); i++)
+        used += snprintf(out + used, (size_t)(size - used), "\"%s\":\"%016llx\",", name,
+            (unsigned long long)vram_rect_digest(vram, x, y, w, h));
+    if (used < size)
+        used += snprintf(out + used, (size_t)(size - used), "\"unnamed\":\"%016llx\"}",
+            (unsigned long long)vram_unnamed_digest(vram));
+    return used < size ? used : -1;
 }
 extern int pc_hw_active __attribute__((weak));
 extern int pc_hw_store __attribute__((weak)); /* gpu_hw.c: the null renderer keeps the texture memory too */

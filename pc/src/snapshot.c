@@ -518,7 +518,7 @@ void pc_snap_resume_field(const snap_context* context)
     field_fresh = 0;
     return_to_host(host_restore_return);
 }
-extern uint64_t pc_vram_transfer_digest(uint64_t seed); /* boot_runtime.c: the texture memory less the cells a primitive drew in (T5-6) */
+extern uint64_t pc_vram_images_digest(uint64_t seed); /* boot_runtime.c: the texture memory by image name and the unnamed rest, less the cells a primitive drew in */
 /* Subsystems with state outside those ranges (weak: absent in some builds). */
 extern void pc_sound_lock(void) __attribute__((weak)), pc_sound_unlock(void) __attribute__((weak)); /* audio_output.c */
 extern int pc_spu_state_size(void) __attribute__((weak));
@@ -1809,7 +1809,7 @@ static const char* memory_links(char** images, const link_location* locations,
     return NULL;
 }
 
-/* Oracle consumers share the snapshot's range list. The texture memory is not one of the ranges: the oracle's digest of it is pc_vram_transfer_digest. */
+/* Oracle consumers share the snapshot's range list. The texture memory is not one of the ranges: the oracle's digest of it is pc_vram_images_digest. */
 int pc_state_ranges(pc_state_range* out, int max)
 {
     range r[MAX_RANGES];
@@ -2865,10 +2865,10 @@ int pc_snapshot_hash(char* out, int size, int encoded)
     }
     return snprintf(out, (size_t)size,
         "{\"heap\":\"%016llx\",\"state\":\"%016llx\","
-        "\"overlays\":\"%016llx\",\"vram\":\"%016llx\",\"vsync\":%u,\"code_key\":\"%016llx\","
+        "\"overlays\":\"%016llx\",\"images\":\"%016llx\",\"vsync\":%u,\"code_key\":\"%016llx\","
         "\"layout_key\":\"%016llx\",\"guard_free\":true,\"encoded\":%s}",
         (unsigned long long)heap, (unsigned long long)state,
-        (unsigned long long)overlays, (unsigned long long)pc_vram_transfer_digest(FNV0),
+        (unsigned long long)overlays, (unsigned long long)pc_vram_images_digest(FNV0),
         pc_vsync_count(), (unsigned long long)code_key(), (unsigned long long)layout_key(), encoded ? "true" : "false");
 }
 

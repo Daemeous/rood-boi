@@ -38,7 +38,7 @@ from checkpoints import launch_at  # noqa: E402
 from card_fixtures import card_guard, default_save  # noqa: E402
 from photo_foundation_smoke import ppm  # noqa: E402
 
-DIGEST = ("heap", "vram", "overlays", "vsync")
+DIGEST = ("heap", "images", "overlays", "vsync")
 WINDOW = (960, 720)
 # one of each: a Bestiary enemy with a weapon (Z009U01), a character (a woman of the Undercity), a dagger
 ITEMS = (("enemy", 14), ("character", 3), ("weapon", 1))

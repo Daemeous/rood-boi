@@ -90,7 +90,7 @@ def sample(g, hashes=False):
            "stick": g.call("camera_stick"), "facing": struct.unpack("<I", g.data("vs_view.firstPersonViewFacing", 4))[0],
            "yaw": struct.unpack("<3i", g.data("vs_view.camera.angles", 12))[1]}
     if hashes:
-        row["vram"] = g.call("snapshot", action="hash")["vram"]
+        row["images"] = g.call("snapshot", action="hash")["images"]
     return row
 
 
@@ -371,7 +371,7 @@ def main():
                   f"{len(rows)} / {len(mine)}{'; first differs at ' + str(views[0]) if views else ''})")
             games = [i for i in range(n) if rows[i]["game"] != mine[i]["game"]]
             check(not games, f"{name}: every vsync's game state as main's{'; first differs at ' + str(games[0]) if games else ''}")
-            vram = [i for i in range(n) if rows[i]["vram"] != mine[i]["vram"]]
+            vram = [i for i in range(n) if rows[i]["images"] != mine[i]["images"]]
             check(not vram, f"{name}: every vsync's VRAM as main's{'; first differs at ' + str(vram[0]) if vram else ''}")
     print(f"{len(failures)} failure(s)" if failures else "camera_stick_action_smoke: all checks passed")
     return 1 if failures else 0

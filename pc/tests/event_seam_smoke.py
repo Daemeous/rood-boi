@@ -282,7 +282,7 @@ class StateHasher:
                 game.call("snapshot", action="ranges", dump=index, path=str(self.dump))
                 self.cache[raw] = self.symbols.hash(self.dump.read_bytes(), r["start"])
             out[name] = self.cache[raw]
-        out["vram"] = game.call("snapshot", action="hash")["vram"]
+        out["images"] = game.call("snapshot", action="hash")["images"]
         return out
 
 

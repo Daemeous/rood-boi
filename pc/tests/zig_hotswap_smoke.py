@@ -34,7 +34,7 @@ FUNCTION = "vs_actors_transformRootOffset"
 # allocator bumps from the bottom) and which a snapshot saves: the edited function writes the first; the live-frame probe uses the
 # second to wait for one frame.
 MARK = ONCE = None
-STATE_KEYS = ("heap", "state", "overlays", "vram", "vsync")
+STATE_KEYS = ("heap", "state", "overlays", "images", "vsync")
 FRAMES = 600
 
 

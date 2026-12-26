@@ -847,7 +847,7 @@ def field_palette_restore(out, card, hz, interp):
                 raise RuntimeError(f"the room palette restore ran past its hash's vsync ({now - at} > {RESTORE_HASH_AT})")
             g.run(at + RESTORE_HASH_AT - now)
             state = g.call("snapshot", action="hash")
-            states.append(tuple(state[k] for k in ("vsync", "encoded", "state", "heap", "overlays", "vram")))
+            states.append(tuple(state[k] for k in ("vsync", "encoded", "state", "heap", "overlays", "images")))
         finally:
             r.close()
     results["state_equal"] = len(states) == 2 and states[0] == states[1] and states[0][1] is True

@@ -57,7 +57,7 @@ from card_fixtures import card_guard, default_save  # noqa: E402
 import present_steps as PS  # noqa: E402
 
 CAPABILITIES = ["game.pause", "camera", "post", "ui.hide", "capture", "input.capture"]
-DIGEST = ("heap", "vram", "overlays", "vsync")
+DIGEST = ("heap", "images", "overlays", "vsync")
 
 
 def png_size(path):

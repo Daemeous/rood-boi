@@ -60,7 +60,7 @@ from checkpoints import launch_at  # noqa: E402
 from card_fixtures import card_guard, default_save  # noqa: E402
 from photo_foundation_smoke import ppm, difference  # noqa: E402
 
-DIGEST = ("heap", "vram", "overlays", "vsync")
+DIGEST = ("heap", "images", "overlays", "vsync")
 PLUGIN = "rood.photo"
 
 

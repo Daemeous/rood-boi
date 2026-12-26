@@ -51,7 +51,7 @@ SAME_FIELDS = ["kind", "id", "name", "material", "category", "dp", "dp_max", "pp
 
 def hashes(g):
     h = g.call("snapshot", action="hash")
-    return {k: h[k] for k in ("heap", "state", "overlays", "vram")}
+    return {k: h[k] for k in ("heap", "state", "overlays", "images")}
 
 
 def lua(g, code):

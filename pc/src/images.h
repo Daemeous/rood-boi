@@ -16,5 +16,7 @@ extern unsigned short pc_image_page_word(pc_image image, int blend);
 extern unsigned short pc_image_palette_word(pc_image image, int x, int y);
 extern unsigned short pc_image_page_word_at(pc_image image, int x, int y, int blend, int* u, int* v);
 extern void pc_image_read(pc_image image, int x, int y, int w, int h, void* words);
+/* The host's state digest by name (boot_runtime.c): image i's name and its place for now; 0 past the last. */
+extern int pc_image_home_at(int i, const char** name, int* x, int* y, int* w, int* h);
 
 #endif

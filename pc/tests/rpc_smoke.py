@@ -1,5 +1,5 @@
 """Developer RPC: launch headless, reach the title, start New Game with injected
-input and check status, stepping, state, memory read/write, screenshot, errors."""
+input and check status, stepping, state, memory read/write, image digests by name, screenshot, errors."""
 import json
 import os
 import pathlib
@@ -35,6 +35,11 @@ try:
     game.write(scratch, b"\x12\x34\x56\x78")
     assert game.read(scratch, 4) == b"\x12\x34\x56\x78"
     game.write(scratch, original)
+    # the texture memory's digest by image name, with the words no image's place holds as "unnamed" (paused: one state)
+    digests = game.call("snapshot", action="hash", images=True)
+    by_name = digests["images_by_name"]
+    assert "interface.font0" in by_name and "unnamed" in by_name, sorted(by_name)
+    assert digests["images"] == game.call("snapshot", action="hash")["images"], digests
     shot = game.screenshot(OUT / "rpc-smoke.ppm")
     # (the frame on show, at the size the game made it with: vs_main_setFrames)
     assert shot["frame"] in (0, 1) and (shot["width"], shot["height"]) == tuple(shot["frame_size"]), shot
@@ -55,7 +60,7 @@ try:
             raise AssertionError(f"{method} should fail")
         except RpcError:
             pass
-    print("PASS: RPC title, exact stepping, input, state, read/write, screenshot, graphics/GPU dump and error handling")
+    print("PASS: RPC title, exact stepping, input, state, read/write, image digests by name, screenshot, graphics/GPU dump and error handling")
 finally:
     game.close()
 

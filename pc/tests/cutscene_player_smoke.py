@@ -53,7 +53,7 @@ from checkpoints import launch_at  # noqa: E402
 SCALE = int(os.environ.get("ROOD_TEST_SCALE", "1"))
 
 M, N, A = 300, 600, 140  # marks every 30 frames: M is a mark, A is not
-STATE_KEYS = ("heap", "overlays", "vram")
+STATE_KEYS = ("heap", "overlays", "images")
 
 
 def main():

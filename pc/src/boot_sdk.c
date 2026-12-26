@@ -120,6 +120,14 @@ static const pc_image_home* pc_image_home_of(pc_image image)
         return NULL;
     return &pc_image_homes[image - 1];
 }
+int pc_image_home_at(int i, const char** name, int* x, int* y, int* w, int* h)
+{
+    const pc_image_home* home = pc_image_home_of(i + 1);
+    if (home == NULL)
+        return 0;
+    *name = home->name, *x = home->x, *y = home->y, *w = home->w, *h = home->h;
+    return 1;
+}
 pc_image pc_image_named(const char* name)
 {
     static int last __attribute__((section(".data.rood_host"))); /* (the draws of a screen name the same few images again and again) */
