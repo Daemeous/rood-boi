@@ -2054,6 +2054,7 @@ functions = [
     { name = "pc_event_func_800BAB14", host = true, zig = "event_callbacks.pc_event_func_800BAB14" },
     { name = "pc_event_func_800BADE0", host = true, zig = "event_callbacks.pc_event_func_800BADE0" },
     { name = "pc_event_func_800B9BF8", host = true, zig = "event_callbacks.pc_event_func_800B9BF8" },
+    { name = "pc_battle_event_camera_state", host = true, zig = "apply_camera_state.eventCameraState" },
 ]
 
 [subsystem.battle_4A0A8_port.views]

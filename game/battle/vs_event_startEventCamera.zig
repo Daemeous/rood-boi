@@ -32,6 +32,14 @@ pub fn vs_event_startEventCamera() callconv(.c) void {
     copyVector(&cam().lookAt.target, &sp20);
     copyVector(&cam().lookAt.current, &sp30);
     copyVector(&cam().eye.target, &sp30);
+    // ROOD_PC: the points as caught, kept where the moves keep theirs (start: read only by a move, which sets it first), so
+    // a cut away from them shows (apply_camera_state.zig eventCameraState: has the script commanded the camera); and
+    // told to the host (pc/src/camera_stick.c pc_camera_stick_event_caught: the view an event's first command moves on
+    // from, when it moves in the frame it takes the camera).
+    copyVector(&cam().eye.start, &sp20);
+    copyVector(&cam().lookAt.start, &sp30);
+    const Caught = *const fn (*const v.VECTOR, *const v.VECTOR) callconv(.c) void;
+    if (psx.weak(Caught, "pc_camera_stick_event_caught")) |caught| caught(&sp20, &sp30);
 
     cam().lookAt.mode = 0xF;
     cam().lookAt.follow = 0;

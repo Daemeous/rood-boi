@@ -5,9 +5,9 @@
 
 The user's report: "the camera zooms out fast and then zooms in fast when entering and exiting the menu". With the right stick's zoom
 away from 1 (the stick zoomed the follow camera in), closing COMMAND pulled the camera out by a step and eased it back over a dozen
-frames: the menu's closing frames tick neither the field's stick nor the menus', and the first placement after them found the stick
-"not active" (last tick more than 8 vsyncs back), eased the zoom a step toward 1 (dt up to 4 frames at once) and, active again the
-next frame, back to the stick's zoom. At the zoom's limit of 0.6 that is a 1.4x pull-out in a frame (the video's 1.39).
+frames (at the zoom's limit of 0.6 a 1.4x pull-out in a frame, the video's 1.39). The zoom now holds wherever the game places the
+follow camera and lets go only while an event's own camera owns the view (camera_stick.c zoom_holds, event_owned); this guards the
+menu's close against any return of a hold that lapses.
 
 In the save room, the stick held down for 70 vsyncs (RPC input right_stick: the zoom goes to its limit, 0.6), COMMAND opened (Triangle),
 and closed by Cross through the SDL virtual gamepad (the real pad path: the bindings, the game's pad word, then camera_stick), each
@@ -15,7 +15,8 @@ vsync's placed distance, zoom and pitch logged across the close:
   - the zoom was moved (below 0.97): the test is live;
   - the placed distance never leaves 1% of what it was before the menu, through the open and the close;
   - the applied zoom never leaves 0.005 of the stick's zoom.
-The hand-over to a scripted camera (the stick does not have it: the zoom eases back to the game's distance) is camera_stick_smoke's New Game opening check: it must still pass.
+The hand-over to an event's camera (it owns the view: the zoom lets go, the game's distance) is camera_stick_smoke's New Game opening
+check: it must still pass.
 --out keeps the log (a JSON of the per-vsync values)."""
 import argparse
 import json
@@ -50,8 +51,7 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     (out / "settings.cfg").write_text("ui_text font\nwidescreen 1\naspect 16:9\nui_menus 0\nrender_thread 2\npresent_pacing 1\ninterpolate 0\n" + f"camera_stick {os.environ.get('CAMERA_STICK', '1')}\n")
-    card = out / "card1.mcd"
-    shutil.copyfile(default_save(), card)
+    card = default_save()
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env={
         "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_WINDOW": "880x608", "ROOD_WIDESCREEN": "1", "ROOD_GI": "0"})
     rows = []

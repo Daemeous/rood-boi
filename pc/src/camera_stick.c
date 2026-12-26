@@ -25,11 +25,13 @@
  * a copy each time the camera is placed from the current spherical values
  * (pc_camera_stick_place), with a slight pitch change and a pull-in before
  * room geometry beyond the game's own distance, so the Select toggle, room
- * entries and scripted cameras keep their own distances, and while the game
- * holds the camera (no unlocked turn input for a few frames) the zoom eases
- * back to 1. A fight's action (field modes 2 and 12) is not such a hold: the
- * stick's zoom stays through it (zoom_holds). With the stick untouched and
- * the zoom at 1 nothing changes: the game runs exactly as the original.
+ * entries and scripted cameras keep their own distances. The zoom holds
+ * wherever the game places the follow camera (the field, menus, chests,
+ * messages, a door's fade, a fight's action and loot) and in its resets and
+ * the events' returns to it (vs_battle_initialiseCameraFromSpherical:
+ * pc_camera_stick_frame); only while an event's own camera owns the view
+ * (event_owned) does it ease back to 1 (zoom_holds). With the stick untouched
+ * and the zoom at 1 nothing changes: the game runs exactly as the original.
  *
  * The first-person view (BATTLE vs_field_updateFirstPersonCamera, field mode 7) has no follow
  * camera (vs_field_updateCameraOrbitInput does not run there) and ignores the right stick of
@@ -111,7 +113,6 @@ extern unsigned pc_scene_facing(void) __attribute__((weak));
 extern int pc_scene_serial(void) __attribute__((weak));
 
 #define GAME_FAR 0x900 /* the game's own farthest follow distance (Select) */
-#define ACTIVE_VSYNCS 8 /* turn input this recent: the stick has the camera */
 #define R3_BIT (1u << 10)
 #define PI 3.14159265358979f
 
@@ -120,6 +121,14 @@ static struct {
     int ticked, placed, r3_down, r3_latched, reset, offset, locked;
     float rate, fraction; /* yaw: smoothed units per second, sub-unit carry */
     float zoom, zoom_applied, arm; /* the stick's zoom; the zoom placed; spring arm distance */
+    /* An event's camera frame to frame (event_track): the last one read, the vsync, whether
+     * it changed the view in a step since the eye last looked (and how many times). The last read is kept whether the
+     * script had commanded the camera yet or not (the view a first command moves on from). */
+    pc_event_camera ev_prev;
+    unsigned ev_vsync;
+    int ev_seen, ev_prev_read, ev_prev_owned, ev_step, ev_steps;
+    int ev_caught[2][3]; /* the view the event caught (pc_camera_stick_event_caught; world units) */
+    int arm_yaw, arm_pitch, arm_look[3], arm_dir; /* the view the arm was last stepped along (arm_dir: one is known) */
     float stick[2], shaped[2];
     int room_serial;
     float room_extent, room_zoom_max;
@@ -133,8 +142,6 @@ static struct {
     const char* menu_context;
     int menu_allowed, menu_ticks, menu_places;
     unsigned menu_vsync;
-    unsigned menu_seen; /* the vsync the game last ran a menu's field mode (pc_camera_stick_menu), the stick's menus listed or not */
-    unsigned fight_seen; /* the vsync a fight's action last held the zoom (zoom_holds) */
     /* First-person look (pc_camera_stick_first_person). */
     unsigned fp_vsync;
     int fp_ticked, fp_looks, fp_yaw, fp_pitch;
@@ -345,11 +352,90 @@ void pc_camera_eye_get(pc_camera_eye* out) { *out = eye; }
 
 extern unsigned vs_battle_execMode __attribute__((weak));
 extern unsigned _cameraMode __attribute__((weak));
-extern int pc_battle_event_running(void) __attribute__((weak));
 extern int pc_photo_holding(void) __attribute__((weak));
 extern int pc_battle_target_info(int* action, int* hidden, int* selected, int* direct) __attribute__((weak));
 extern int pc_live_camera_active(void) __attribute__((weak));
 #include "dev_state.h" /* pc_dev_actors (weak): Ashley's feet for the eye view */
+
+/* Who owns the camera (one detector for the zoom and the eye view): an event's own camera, once its script has given it
+ * a command (BATTLE pc_battle_event_camera_state `commanded`: a move under way or done, a cut, a lens, a roll, a
+ * shake; read from the game's event camera block, so a save state or a rewind carries it and it holds from the very
+ * command, at any display rate), while its script runs in field mode 3 (not its follow camera's mode 1), through a
+ * chain to the next event file too. A script that never moves the camera (a room's entry script, a fight's rewards, a
+ * message) leaves the view to the follow camera. */
+extern int pc_battle_event_camera_state(pc_event_camera* out) __attribute__((weak));
+static int event_read(pc_event_camera* e)
+{
+    if (!pc_battle_event_camera_state || !&vs_battle_execMode || vs_battle_execMode != 3 || (&_cameraMode && _cameraMode == 1))
+        return 0;
+    return pc_battle_event_camera_state(e);
+}
+static int event_owned(void)
+{
+    pc_event_camera e;
+    return event_read(&e) && e.commanded;
+}
+
+/* Once a vsync (pc_camera_stick_view): whether the event's camera changed the view in a step this frame, not carried
+ * by a move (a glide, an orbit, a follow: they ease the eye view out): it took the view without a move, a point jumped
+ * (a set), a move began somewhere else than the point was (a set and a move in the same script frame: the orbit
+ * return's, opcode 1 then 2), the origin, a lens, a roll or a screen scale set at once, a shake started. The eye view
+ * then goes at once (eye_step): eased, the view would glide from his head through the room to the event's shot. */
+#define EVENT_JUMP 24 /* world units a frame */
+/* BATTLE vs_event_startEventCamera: the game's view (eye, look-at; 20.12) as an event catches it. Host state: a save
+ * state taken mid-event comes after that event's first frame, the only one that reads it. */
+void pc_camera_stick_event_caught(const int* eye, const int* look)
+{
+    for (int k = 0; k < 3; k++) {
+        s.ev_caught[0][k] = eye[k] >> 12;
+        s.ev_caught[1][k] = look[k] >> 12;
+    }
+}
+
+static float event_gap(const int* a, const int* b)
+{
+    float d = 0;
+    for (int k = 0; k < 3; k++)
+        d += (float)(a[k] - b[k]) * (float)(a[k] - b[k]);
+    return sqrtf(d);
+}
+static void event_track(unsigned t)
+{
+    if (s.ev_seen && t == s.ev_vsync)
+        return;
+    int consecutive = s.ev_seen && t - s.ev_vsync <= 2;
+    s.ev_seen = 1;
+    s.ev_vsync = t;
+    pc_event_camera e;
+    int read = event_read(&e), owned = read && e.commanded;
+    /* The view before this frame: the last read's (the event's, commanded or not), else the view the event caught. */
+    int known = s.ev_prev_read && consecutive;
+    const int* was_eye = known ? s.ev_prev.eye : s.ev_caught[0];
+    const int* was_look = known ? s.ev_prev.look : s.ev_caught[1];
+    if (owned) {
+        const pc_event_camera* p = &s.ev_prev;
+        int began = e.moving && !(s.ev_prev_owned && consecutive && p->moving);
+        int step = began && fmaxf(event_gap(e.eye_from, was_eye), event_gap(e.look_from, was_look)) > EVENT_JUMP;
+        if (!s.ev_prev_owned || !consecutive)
+            step |= !e.moving;
+        else
+            step |= (!e.moving && !p->moving && fmaxf(event_gap(e.eye, p->eye), event_gap(e.look, p->look)) > EVENT_JUMP)
+                || e.origin != p->origin
+                || (e.projection != p->projection && !e.projection_frames && !p->projection_frames)
+                || (e.roll != p->roll && !e.roll_frames && !p->roll_frames)
+                || (e.screen_roll != p->screen_roll && !e.screen_roll_frames && !p->screen_roll_frames)
+                || ((e.scale[0] != p->scale[0] || e.scale[1] != p->scale[1]) && !e.scale_frames && !p->scale_frames)
+                || (e.shakes && !p->shakes);
+        if (step) {
+            s.ev_step = 1;
+            s.ev_steps++;
+        }
+    }
+    if (read)
+        s.ev_prev = e;
+    s.ev_prev_read = read;
+    s.ev_prev_owned = owned;
+}
 
 /* Why a host view (the eye's) is suspended now (NULL: it applies): the game's state, whoever has the
  * camera. */
@@ -357,15 +443,15 @@ static const char* view_suspended(void)
 {
     if ((pc_photo_holding && pc_photo_holding()) || (pc_live_camera_active && pc_live_camera_active()))
         return "free_camera"; /* photo mode, the editor's free camera */
-    if (pc_battle_event_running && pc_battle_event_running())
-        return "event";
+    if (event_owned())
+        return "event"; /* an event's own camera has the view */
     if (first_person())
         return "first_person";
     if (!&vs_battle_execMode)
         return "no_game";
     unsigned mode = vs_battle_execMode, camera = &_cameraMode ? _cameraMode : 0;
-    if (mode == 1 || mode == 12 || mode == 4)
-        return NULL; /* the field, the wait before it, a standalone effect */
+    if (mode == 1 || mode == 12 || mode == 4 || mode == 3)
+        return NULL; /* the field, the wait before it, a standalone effect, an event that leaves the camera alone */
     if (mode == 2) {
         if (camera >= 4 && camera <= 11)
             return NULL; /* an action */
@@ -405,7 +491,8 @@ static float smooth01(float x) { return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2
  *     the room by a sphere cast from his body's middle; it replaces the game's camera (an action's camera
  *     too: the eye stays on his head), eased by its weight. Its lens is fixed (fov); his head is hidden from it
  *     (hide_head); the cutaway is off in it (pc_camera_stick_cutaway). Menus, the shown targeting sphere, the loot,
- *     events, the game's own first-person view and photo mode suspend it. Not engaged: nothing here runs. */
+ *     an event whose own camera has the view (event_owned: a script that leaves the camera alone keeps the eye), the
+ *     game's own first-person view and photo mode suspend it. Not engaged: nothing here runs. */
 static void eye_write(pc_spherical_camera* camera)
 {
     camera->values.yaw = (int)lrintf(wrap_units(s.ey_yaw)) & 0xFFF;
@@ -648,11 +735,6 @@ int pc_camera_stick_menu_listed(const char* name)
 int pc_camera_stick_menu(void* spherical, int field_mode, int camera_mode, int current_menu)
 {
     pc_spherical_camera* camera = spherical;
-    /* The menus' field modes (5 the Triangle menu and its screens, 6 the L2 shortcut cross, 11 a message), whichever of their screens
-     * or closing steps: the game is in a menu, not holding the camera. The zoom stays where the stick put it through them: the
-     * closing frames tick nothing, and the first placement after them must not find the stick idle (pc_camera_stick_place). */
-    if (field_mode == 5 || field_mode == 6 || field_mode == 11)
-        s.menu_seen = now();
     const char* name = pc_camera_stick_context(field_mode, camera_mode, current_menu);
     if (name && !strcmp(name, "command") && pc_ui_shell_camera_context && pc_ui_shell_camera_context())
         name = pc_ui_shell_camera_context();
@@ -748,55 +830,18 @@ static float arm_hit(const float origin[3], const float direction[3], float from
     return best;
 }
 
-/* Whether the stick's zoom holds the follow camera (else it eases back to the game's distance: a scripted camera's hold).
- * The stick holds it while it ticks unlocked (or a menu runs), and through a fight's action: field mode 2 (the sphere,
- * the strike, its effects, a kill's fall, the loot) and mode 12 (the wait before the field) are the player's own fight,
- * though the game locks the turn input (camera modes 4 and 11) or runs no tick at all there (modes 5-10, 12). Before,
- * they counted as a hold: the zoom eased to 1 at the action's close (camera mode 11) and back in the field, the view
- * passing well beyond the player's own distance and bouncing back (camera_return_smoke: 922 -> 1509 -> 922 units at
- * zoom 0.6, a kill's 1539 held through the fall). */
-extern unsigned vs_battle_execMode __attribute__((weak));
-static int zoom_holds(unsigned t)
-{
-    if (!pc_camera_stick || !s.ticked)
-        return 0;
-    if (&vs_battle_execMode && (vs_battle_execMode == 2 || vs_battle_execMode == 12)) {
-        s.fight_seen = t;
-        return 1;
-    }
-    /* The stick's last tick, the last frame of a menu or of a fight (the field's first frames place before they tick); a
-     * lock the fight left (its last tick's, camera mode 11) is not one. */
-    unsigned held = s.menu_seen > s.last_tick ? s.menu_seen : s.last_tick;
-    held = s.fight_seen > held ? s.fight_seen : held;
-    int locked = s.locked && s.last_tick > s.fight_seen;
-    return !locked && t - held <= ACTIVE_VSYNCS;
-}
+/* Whether the stick's zoom applies to the follow camera's placements: always, unless an event's own camera owns the view
+ * (event_owned; the zoom then eases to 1, though nothing places the follow camera while it does). The menus, a chest, a
+ * message, drawing the weapon, a door's fade and a room's load, a fight's action and its loot all keep the player's zoom:
+ * before, a stretch of more than 8 vsyncs without the stick's tick counted as a scripted camera, and the view pulled out to
+ * the game's distance and back (a chest: twice). */
+static int zoom_holds(void) { return pc_camera_stick && !event_owned(); }
 
-void pc_camera_stick_place(void* spherical_values, const int* look_at)
+/* The stick's zoom on the follow camera's values: the distance scaled by `zoom`, the pitch a little steeper zoomed out
+ * (flatter in), and beyond the game's own distance the arm stopped short of the first solid room surface. `arm` is the
+ * spring arm, pulled in at once and let out gradually over dt (0: none yet, the surface's limit at once). */
+static float zoom_values(pc_spherical_values* values, const int* look_at, float zoom, float* arm, float dt, float* hit)
 {
-    pc_spherical_values* values = spherical_values;
-    unsigned t = now();
-    unsigned gap = s.placed ? t - s.last_place : 0;
-    s.placed = 1;
-    s.last_place = t;
-    float dt = pc_clock_seconds_f((float)(gap > 4 ? 4 : gap));
-    float target = zoom_holds(t) ? s.zoom : 1;
-    float k = dt / 0.1f;
-    s.zoom_applied += (target - s.zoom_applied) * (k > 1 ? 1 : k);
-    if (fabsf(s.zoom_applied - target) < 0.002f)
-        s.zoom_applied = target;
-    s.game_distance = values->distance;
-    s.desired = (float)values->distance;
-    s.hit = -1;
-    if (s.zoom_applied == 1) {
-        /* The game's own camera, untouched. */
-        s.arm = 0;
-        s.placed_distance = values->distance;
-        s.placed_pitch = values->pitch;
-        s.placed_yaw = values->yaw;
-        return;
-    }
-    float zoom = s.zoom_applied;
     float desired = values->distance * zoom;
     /* Slightly steeper zoomed out, flatter zoomed in (pitch < 0: above). */
     float lo = zoom_min(), hi = s.room_zoom_max > 1 ? s.room_zoom_max : 1.5f;
@@ -809,10 +854,9 @@ void pc_camera_stick_place(void* spherical_values, const int* look_at)
         pitch = 0;
     values->pitch = pitch;
 
-    /* Spring arm: beyond the game's own distance, stop short of the first
-     * solid room surface; pull in at once, let out gradually. */
     float placed = desired;
     float base = (float)values->distance;
+    *hit = -1;
     if (pc_camera_stick_collision && desired > base) {
         float yaw = values->yaw * (2 * PI / 4096), p = pitch * (2 * PI / 4096);
         float d[3] = { sinf(yaw), tanf(p), cosf(yaw) };
@@ -821,21 +865,90 @@ void pc_camera_stick_place(void* spherical_values, const int* look_at)
             d[i] /= n;
         float o[3] = { look_at[0] / 4096.0f, look_at[1] / 4096.0f, look_at[2] / 4096.0f };
         const float margin = 64;
-        s.hit = arm_hit(o, d, base, desired + margin);
-        float limit = s.hit > 0 ? fmaxf(base, s.hit - margin) : desired;
-        if (s.arm <= 0 || limit < s.arm)
-            s.arm = limit;
+        *hit = arm_hit(o, d, base, desired + margin);
+        float limit = *hit > 0 ? fmaxf(base, *hit - margin) : desired;
+        if (*arm <= 0 || limit < *arm)
+            *arm = limit;
         else
-            s.arm = fminf(limit, s.arm + 1500 * dt);
-        placed = fminf(desired, s.arm);
+            *arm = fminf(limit, *arm + 1500 * dt);
+        placed = fminf(desired, *arm);
     } else {
-        s.arm = desired;
+        *arm = desired;
     }
-    s.desired = desired;
     values->distance = (int)lrintf(placed);
+    return desired;
+}
+
+/* The time since the follow camera was last placed or framed (capped at 4 vsyncs): the spring arm's and the zoom's
+ * step, shared by both so one game frame lets the arm out once. */
+static float place_dt(void)
+{
+    unsigned t = now();
+    unsigned gap = s.placed ? t - s.last_place : 0;
+    s.placed = 1;
+    s.last_place = t;
+    return pc_clock_seconds_f((float)(gap > 4 ? 4 : gap));
+}
+
+/* The spring arm belongs to one view: the game's yaw and pitch and look-at it was last stepped along. A framing along
+ * another (an event's return framing its start and then its end in one vsync) starts its own arm at that view's limit
+ * instead of inheriting a wall only the other direction faces. */
+static void arm_view(int yaw, int pitch, const int* look_at)
+{
+    s.arm_dir = 1, s.arm_yaw = yaw, s.arm_pitch = pitch;
+    for (int k = 0; k < 3; k++)
+        s.arm_look[k] = look_at[k];
+}
+static int same_view(const pc_spherical_values* values, const int* look_at)
+{
+    if (!s.arm_dir)
+        return 0;
+    int dy = ((values->yaw - s.arm_yaw + 2048) & 0xFFF) - 2048, dp = values->pitch - s.arm_pitch;
+    float dl = 0;
+    for (int k = 0; k < 3; k++)
+        dl += ((look_at[k] - s.arm_look[k]) / 4096.0f) * ((look_at[k] - s.arm_look[k]) / 4096.0f);
+    return dy >= -64 && dy <= 64 && dp >= -64 && dp <= 64 && dl <= 256.0f * 256.0f; /* 5.6 degrees, 256 units */
+}
+
+void pc_camera_stick_place(void* spherical_values, const int* look_at)
+{
+    pc_spherical_values* values = spherical_values;
+    int yaw = values->yaw, pitch = values->pitch;
+    float dt = place_dt();
+    float target = zoom_holds() ? s.zoom : 1;
+    float k = dt / 0.1f;
+    s.zoom_applied += (target - s.zoom_applied) * (k > 1 ? 1 : k);
+    if (fabsf(s.zoom_applied - target) < 0.002f)
+        s.zoom_applied = target;
+    s.game_distance = values->distance;
+    s.desired = (float)values->distance;
+    s.hit = -1;
+    if (s.zoom_applied == 1) {
+        /* The game's own camera, untouched. */
+        s.arm = 0;
+    } else {
+        s.desired = zoom_values(values, look_at, s.zoom_applied, &s.arm, dt, &s.hit);
+    }
+    arm_view(yaw, pitch, look_at);
     s.placed_distance = values->distance;
     s.placed_pitch = values->pitch;
     s.placed_yaw = values->yaw;
+}
+
+void pc_camera_stick_frame(void* spherical_values, const int* look_at)
+{
+    /* Along the view the spring arm was last stepped on, the arm stepped as a placement steps it (pulled in at once, let
+     * out over the time since the last placement or framing): framed every frame (an event's return held,
+     * vs_battle_applyCameraState) it lets out as gradually as placed. Along another view (an orbit's return framing its
+     * start and end in one vsync), that view's own limit. The next placement goes on from the last framing. */
+    pc_spherical_values* values = spherical_values;
+    float hit, dt = place_dt();
+    if (s.zoom_applied == 1)
+        return;
+    if (!same_view(values, look_at))
+        s.arm = 0; /* another view: its own limit at once */
+    arm_view(values->yaw, values->pitch, look_at);
+    zoom_values(values, look_at, s.zoom_applied, &s.arm, dt, &hit);
 }
 
 /* ---- the free view during an action ----
@@ -1111,6 +1224,10 @@ static void eye_step(unsigned t)
     s.ey_vsync = t;
     float dt = pc_clock_seconds_f((float)(gap < 1 ? 1 : gap > 8 ? 2 : gap));
     s.ey_why = eye_suspended();
+    /* An event's camera that changed the view in a step (event_track) takes it at once. */
+    if (s.ev_step && s.ey_why && !strcmp(s.ey_why, "event"))
+        s.ey_w = 0;
+    s.ev_step = 0;
     float target = s.ey_why || !s.ey_head_valid ? 0 : 1;
     float time = target > s.ey_w ? eye.ease_in : eye.ease_out;
     float step = time > 0.001f ? dt / time : 1;
@@ -1268,6 +1385,7 @@ int pc_camera_eye_json(char* out, int size)
 int pc_camera_stick_view(int action, int* position, int* look_at)
 {
     unsigned t = now();
+    event_track(t);
     if ((eye.engaged || s.ey_w > 0) && (!s.ey_seen || t != s.ey_vsync))
         eye_step(t);
     if (s.ey_weight > 0) { /* the eye view replaces the game's camera (an action's too): no free view */
@@ -1390,7 +1508,7 @@ int pc_camera_stick_view_yaw(void) { return game_view_valid ? (int)lrintf(s.act_
 int pc_camera_stick_json(char* out, int size)
 {
     unsigned t = now();
-    int active = zoom_holds(t);
+    int active = zoom_holds();
     return snprintf(out, (size_t)size,
         "{\"enabled\":%d,\"speed\":%g,\"deadzone\":%g,\"curve\":%g,\"invert_x\":%d,\"invert_y\":%d,"
         "\"zoom\":%d,\"zoom_speed\":%g,\"zoom_min\":%g,\"zoom_max\":%g,\"zoom_pitch\":%g,\"collision\":%d,"
@@ -1403,6 +1521,7 @@ int pc_camera_stick_json(char* out, int size)
         "\"menu_allowed\":%d,\"menu_ticks\":%d,\"menu_places\":%d,\"vsyncs_since_menu\":%u,"
         "\"action_speed\":%g,\"action_zoom_min\":%g,\"action_zoom_max\":%g,\"action_release\":%g,"
         "\"action_edge_inset\":%g,\"action_edge_slack\":%d,"
+        "\"event\":{\"owned\":%d,\"steps\":%d},"
         "\"action\":{\"yaw\":%g,\"zoom\":%g,\"drawn\":%d,\"releasing\":%d,\"arm\":%g,\"hit\":%g,\"handovers\":%d,"
         "\"releases\":%d,\"steps\":%d,\"vsyncs_since_action\":%u,\"edge\":%d,\"edge_game\":%d,\"edge_holds\":%d}}",
         pc_camera_stick, pc_camera_stick_speed, pc_camera_stick_deadzone, pc_camera_stick_curve,
@@ -1416,6 +1535,6 @@ int pc_camera_stick_json(char* out, int size)
         s.menu_context ? s.menu_context : "null", s.menu_context ? "\"" : "", s.menu_allowed, s.menu_ticks,
         s.menu_places, s.menu_ticks ? t - s.menu_vsync : 0, pc_camera_stick_action_speed,
         pc_camera_stick_action_zoom_min, pc_camera_stick_action_zoom_max, pc_camera_stick_action_release,
-        pc_camera_stick_action_edge_inset, pc_camera_stick_action_edge_slack, s.act_yaw * (180 / PI), s.act_zoom, s.act_drawn, s.act_releasing, s.act_arm, s.act_hit, s.act_handovers,
+        pc_camera_stick_action_edge_inset, pc_camera_stick_action_edge_slack, event_owned(), s.ev_steps, s.act_yaw * (180 / PI), s.act_zoom, s.act_drawn, s.act_releasing, s.act_arm, s.act_hit, s.act_handovers,
         s.act_releases, s.act_steps, s.act_last ? t - s.act_last : 0, s.act_edge, s.act_edge_game, s.act_edge_holds);
 }

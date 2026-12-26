@@ -27,6 +27,15 @@ const scene_triangle* pc_scene_triangle_data(int* count)
     return wall;
 }
 unsigned pc_scene_facing(void) { return 0x10000; }
+/* The game's modes and BATTLE pc_battle_event_camera_state (an event's camera has the view). */
+unsigned vs_battle_execMode = 1, _cameraMode = 0;
+static int event_camera;
+int pc_battle_event_camera_state(pc_event_camera* out)
+{
+    memset(out, 0, sizeof *out);
+    out->commanded = event_camera != 0, out->origin = 0x2000, out->projection = 0x200, out->scale[0] = out->scale[1] = 4096;
+    return 1;
+}
 int pc_scene_serial(void) { return 1 + wall_count; } /* a new room when the wall comes and goes */
 
 static int failures;
@@ -144,13 +153,57 @@ int main(void)
     pc_camera_stick_place(&placed, look);
     snprintf(what, sizeof what, "a wall at 2800: the camera stops at %d", placed.distance);
     check(placed.distance >= 2304 && placed.distance <= 2800 - 32, what);
+    int walled = placed.distance;
+    /* The wall gone while an event's return is framed every frame (pc_camera_stick_frame: vs_battle_applyCameraState
+     * holding it): the arm lets out as gradually as placed (at most 1500 units a second), and the first placement after
+     * goes on from the framing, not from the wall's arm (a snap in) nor past it (a snap out): within one step (the
+     * zoom itself eases to the open room's limit meanwhile). */
     wall_count = 0;
+    int last = walled, worst = 0, framed_at = walled;
+    for (int i = 0; i < 20; i++) {
+        vsync += 2;
+        pc_spherical_values returned = camera.values;
+        pc_camera_stick_frame(&returned, look);
+        if (returned.distance - last > worst)
+            worst = returned.distance - last;
+        last = framed_at = returned.distance;
+    }
+    vsync += 2;
+    placed = camera.values;
+    pc_camera_stick_place(&placed, look);
+    snprintf(what, sizeof what,
+        "an event's return framed past the wall's arm (%d): out to %d, at most %d a frame (allowed 51); the next placement %d",
+        walled, framed_at, worst, placed.distance);
+    check(framed_at > walled + 400 && worst <= 51 && abs(placed.distance - framed_at) <= 51, what);
     frames(60, 0);
     placed = camera.values;
     pc_camera_stick_place(&placed, look);
     snprintf(what, sizeof what, "the wall gone: the arm lets out again (%d; the wall's room allowed 1 + its size / 0x900)",
         placed.distance);
     check(placed.distance > 2900, what);
+
+    /* An orbit's return (BATTLE vs_event_startEventCameraOrbitReturn) frames its start and its end in one vsync: the
+     * start's direction faces the wall, the end's (a quarter turn) is open. The end gets its own limit, not the arm the
+     * start's wall left, and the placement after goes on from the end. */
+    frames(60, 0);
+    wall_count = 1;
+    vsync += 2;
+    pc_spherical_values orbit_from = camera.values, to = camera.values;
+    to.yaw = (to.yaw + 1024) & 0xFFF;
+    pc_camera_stick_frame(&orbit_from, look);
+    pc_camera_stick_frame(&to, look);
+    vsync += 2;
+    pc_spherical_values next = camera.values;
+    next.yaw = to.yaw;
+    pc_camera_stick_place(&next, look);
+    snprintf(what, sizeof what,
+        "an orbit's return in one vsync: the start against the wall at %d, the open end at %d, the placement after %d",
+        orbit_from.distance, to.distance, next.distance);
+    check(orbit_from.distance <= 2800 - 32 && to.distance > orbit_from.distance + 400
+            && abs(next.distance - to.distance) <= 51,
+        what);
+    wall_count = 0;
+    frames(60, 0);
 
     /* Zooming in stops at the minimum. */
     stick[1] = -1;
@@ -163,12 +216,44 @@ int main(void)
         placed.pitch);
     check(placed.distance >= 1380 && placed.distance < 1400 && placed.pitch > -384, what);
 
-    /* Locked for a while: the zoom eases back to the game's distance. */
+    /* Locked for a while (an event, a fight's lock), the follow camera still placed: the zoom holds (only an event's own
+     * camera releases it: camera_stick.c event_owned, which needs the game). */
+    int zoomed = placed.distance;
     frames(30, 1);
     placed = camera.values;
     pc_camera_stick_place(&placed, look);
-    check(placed.distance == 0x900 && placed.pitch == -384, "the game holds the camera: its own distance");
+    snprintf(what, sizeof what, "locked, the follow camera placed: the zoom holds (%d, was %d)", placed.distance, zoomed);
+    check(placed.distance == zoomed, what);
+    /* The follow camera's resets and the events' returns (pc_camera_stick_frame) frame it as placed, no step. */
+    pc_spherical_values framed = camera.values;
+    pc_camera_stick_frame(&framed, look);
+    check(framed.distance == placed.distance && framed.pitch == placed.pitch, "framed as placed");
     frames(30, 0);
+
+    /* An event's own camera owns the view (field mode 3, its camera mode 2): the zoom eases back to the game's distance,
+     * framed as placed through the ease; given back, it eases to the player's zoom again. */
+    vs_battle_execMode = 3, _cameraMode = 2, event_camera = 2;
+    int eased = 0, framed_ok = 1;
+    for (int i = 0; i < 30; i++) {
+        vsync += 2;
+        placed = camera.values;
+        pc_camera_stick_place(&placed, look);
+        framed = camera.values;
+        pc_camera_stick_frame(&framed, look);
+        framed_ok &= framed.distance == placed.distance && framed.pitch == placed.pitch;
+        if (i == 1)
+            eased = placed.distance;
+    }
+    snprintf(what, sizeof what, "an event's camera owns the view: the zoom eases (%d after 2 frames) to the game's %d (%d)",
+        eased, 0x900, placed.distance);
+    check(eased > zoomed && eased < 0x900 && placed.distance == 0x900 && placed.pitch == -384, what);
+    check(framed_ok, "framed as placed through the ease");
+    vs_battle_execMode = 1, _cameraMode = 0, event_camera = 0;
+    frames(30, 0);
+    placed = camera.values;
+    pc_camera_stick_place(&placed, look);
+    snprintf(what, sizeof what, "given back: the player's zoom again (%d, was %d)", placed.distance, zoomed);
+    check(placed.distance == zoomed, what);
 
     /* R3: the pad loses it, the camera turns back to the grid and zoom 1. */
     stick[0] = 1;

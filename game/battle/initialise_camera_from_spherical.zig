@@ -39,5 +39,10 @@ pub fn initialiseCameraFromSpherical(outputPos: ?*v.VECTOR, outputLookAt: ?*v.VE
     c._clampPositionToZoneBounds(psx.cptr(c.VECTOR, lookAt), psx.cptr(c.VECTOR, lookAt));
 
     const posPtr: [*c]c.VECTOR = if (outputPos) |p| psx.cptr(c.VECTOR, p) else null;
-    c._computeSphericalOffset(posPtr, psx.cptr(c.VECTOR, lookAt), psx.cptr(c._sphericalValues, &camera.values));
+    // ROOD_PC: the follow camera framed as it is placed (pc/src/camera_stick.c pc_camera_stick_frame: the right stick's
+    // zoom on a copy), so the events' returns to it and its resets land where the field places it.
+    const Frame = *const fn (?*anyopaque, ?*const anyopaque) callconv(.c) void;
+    var framed = camera.values;
+    if (psx.weak(Frame, "pc_camera_stick_frame")) |frame| frame(&framed, lookAt);
+    c._computeSphericalOffset(posPtr, psx.cptr(c.VECTOR, lookAt), psx.cptr(c._sphericalValues, &framed));
 }

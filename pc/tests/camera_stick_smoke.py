@@ -136,8 +136,9 @@ def load_gi_dump(path):
 
 def opening_check(out):
     """New Game's opening pan (a scripted camera, vsyncs ~2300-2700) with the
-    stick held through it: the stick never has the camera (no turn written,
-    the placement untouched). (Two runs of the opening are not frame-exact,
+    stick held through it: the event's camera owns the view (camera_stick's
+    event.owned: its script commanded it), and the stick never has the camera
+    (zoom 1, no turn written, the placement the game's distance). (Two runs of the opening are not frame-exact,
     so this is checked within one run rather than against a run without.)"""
     env = {"ROOD_LIGHTS": str(pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))), "ROOD_GI": "0"}
     game = Game.launch(fast=True, log=out / "opening.log", extra_env=env)
@@ -152,7 +153,7 @@ def opening_check(out):
             for _ in range(4):
                 game.run(20)
                 c = game.call("camera_stick")
-                samples.append((c["active"], c["zoom_applied"], c["turns"], c["distance"], c["game_distance"]))
+                samples.append((c["event"]["owned"], c["zoom_applied"], c["turns"], c["distance"], c["game_distance"]))
         log = pathlib.Path(game.log).read_text(errors="replace")
     finally:
         game.close()
@@ -433,9 +434,9 @@ def main():
 
     if not args.no_opening:
         start, samples, clean = opening_check(out)
-        check(clean and all(a == 0 and z == 1 and t == start["turns"] and d == g for a, z, t, d, g in samples),
-              f"New Game's opening (scripted camera): the stick held through it never takes the camera "
-              f"({len(samples)} samples: inactive, zoom 1, no turn, the game's distance)")
+        check(clean and all(o == 1 and z == 1 and t == start["turns"] and d == g for o, z, t, d, g in samples),
+              f"New Game's opening (scripted camera): the event's camera owns the view and the stick held through it "
+              f"never takes the camera ({len(samples)} samples: owned, zoom 1, no turn, the game's distance)")
 
     if failures:
         print(f"FAIL: {len(failures)} checks")

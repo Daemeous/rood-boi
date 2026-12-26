@@ -10,6 +10,19 @@ extern "C" {
 typedef struct {
     int yaw, pitch, distance, mode;
 } pc_spherical_values;
+/* BATTLE pc_battle_event_camera_state (apply_camera_state.zig EventCameraState): the event camera while an event's
+ * script runs or chains. */
+typedef struct {
+    int commanded, moving; /* the script gave the camera a command; a move of a point under way */
+    int eye[3], look[3]; /* the view's points (world units) */
+    int origin, projection, projection_frames, roll, roll_frames, screen_roll, screen_roll_frames;
+    int scale[2], scale_frames, shakes;
+    int eye_from[3], look_from[3]; /* where each point's move started from (the point before its first step) */
+} pc_event_camera;
+
+/* BATTLE vs_event_startEventCamera tells the game's view as an event catches it (VECTORs, 20.12: x, y, z). */
+void pc_camera_stick_event_caught(const int* eye, const int* look);
+
 typedef struct {
     pc_spherical_values values;
     /* While L1/R1 turn: delta.yaw 1 (R1, decreasing) or 2 (L1, increasing),
@@ -59,6 +72,11 @@ void pc_camera_stick_turn(void* spherical);
  * the zoom's pitch and the collision pull-in applied to a copy. look_at: the
  * camera's look-at point (VECTOR, 20.12 fixed). */
 void pc_camera_stick_place(void* values, const int* look_at);
+/* BATTLE vs_battle_initialiseCameraFromSpherical (the follow camera's resets and the events' returns to it): the zoom
+ * placed now applied to a copy of its values (no zoom easing). Along the view the spring arm was last stepped on it
+ * steps the arm as a placement does; along another view it starts that view's own arm at its limit. The next
+ * placement goes on from the last framing (look_at: VECTOR, 20.12). */
+void pc_camera_stick_frame(void* values, const int* look_at);
 /* The PS1 pad bits of this vsync (boot_window.c): R3 goes to the camera
  * when it resets with R3 (not in the first-person view: R3 leaves it). */
 unsigned pc_camera_stick_buttons(unsigned buttons);
@@ -109,7 +127,7 @@ int pc_camera_stick_view_yaw(void);
  * it replaces whatever moves it (an action's camera too).
  * engaged 0 (the default): nothing changes. Lengths in world units, angles in degrees, times in seconds. */
 typedef struct {
-    int engaged; /* the plugin wants it; menus, the targeting sphere, events, photo mode suspend it here */
+    int engaged; /* the plugin wants it; menus, the targeting sphere, an event camera, photo mode suspend it */
     float up, forward; /* the eye: from the middle of his head, up and ahead along the view */
     float fov; /* the lens drawn (fixed: an action's zoom is not applied); 0: the game's own */
     float bob; /* 0..1: how much of the head bone's motion the eye keeps (1 all, 0 none: its long average only) */
