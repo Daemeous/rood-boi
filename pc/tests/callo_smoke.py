@@ -64,6 +64,8 @@ class Run:
                    ROOD_CARD1=str(card), ROOD_CARD2=str(self.out / "card2-absent.mcd"), ROOD_OUT=str(self.out),
                    ROOD_GI=os.environ.get("ROOD_GI", "0"))
         env.pop("ROOD_SETTINGS", None)
+        # A test window: never held by pause_unfocused, never takes the focus from whatever someone is playing (boot_window.c)
+        env.setdefault("ROOD_WINDOW_NOFOCUS", "1")
         # Headless as rood_rpc runs it ($ROOD_HEADLESS: egl, or a private Xvfb), not on the
         # desktop's display (WSLg's can drop the connection mid-run).
         if os.environ.get("ROOD_HEADLESS"):
