@@ -8,15 +8,15 @@ instead, as dense per volume. For each of the weather kinds, forced in Snowfly F
 streaks; the rain is the opening's, forced here the same way for one place to measure all three):
 - (a) at the game's camera the box draws nothing and its blend is 0 (the pixel identity is weather_native_smoke.py --against);
 - the reference box (the game's visible count per particle of a reference box: the calibration) is measured;
-- (c) the free camera begins at the game's pose: the particles on the view while the game's give way to the box's (each render's
-  weighted count: game's x (1 - blend) + box's x blend) stay near the count the game had, no step larger than a fifth of it, and the
-  box's settled count is the game's within a third;
+- (c) the free camera begins at the game's pose: a held photo is a function of its view (no handover runs while the game is held), so
+  every render of the moved view draws the box whole (blend 1) and the same particles, and the box's count is the game's within a third;
 - (b) the free camera turned about and moved: the box's particles fill the view as densely per volume as at the game's camera (the count on
   the view per particle of a reference box on that view, which measures the volume it sees, is the game camera's within a third) where the
   game's own pool has few;
-- the camera ends: the weighted count goes back the same way and the box draws nothing;
+- the camera ends and the game resumes: from the first game frame the box draws nothing and the blend is 0 (photo mode leaves the game's
+  handover as it was);
 - (d) settings applied at run time: weather_box_density 0.5 halves the box, weather_box_size halves its edge and quarters its count,
-  weather_box_fade sets the frames of the handover.
+  at once on the held view.
 
 Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. Prints the measurements."""
 import argparse
@@ -106,14 +106,13 @@ def main():
             fade = int(box["fade"])
             rendered("assert(rood.camera.begin()) return true")
             curve = []
-            for _ in range(fade + 8):
+            for _ in range(4):
                 rendered(NUDGE)
                 n, box = count()
                 curve.append((n, box["drawn"], box["blend"]))
-            weighted = [(1 - b) * n + b * d for n, d, b in curve]
-            print(f"      {name} handover (game, box, blend): " + " ".join(f"({n},{d},{b:.2f})" for n, d, b in curve[:fade + 2]), flush=True)
-            step = max(abs(weighted[i + 1] - weighted[i]) for i in range(len(weighted) - 1))
-            check(step <= 0.2 * base_count + 3, f"{name}: no pop at the handover: largest step of the weighted count {step:.1f} (count {base_count:.1f})")
+            print(f"      {name} renders of the moved view (game, box, blend): " + " ".join(f"({n},{d},{b:.2f})" for n, d, b in curve), flush=True)
+            check(all(b == 1.0 and d == curve[0][1] for _, d, b in curve),
+                  f"{name}: every render of the moved view draws the box whole and the same: (box, blend) {[(d, b) for _, d, b in curve]}")
             settled = curve[-1]
             check(settled[2] == 1.0 and abs(settled[1] - base_count) <= base_count / 3 + 3, f"{name}: the settled box draws {settled[1]} on the same view where the game drew {base_count:.1f}")
             # (b) turned about and moved: the box fills it
@@ -151,7 +150,8 @@ def main():
                 g.run(1)
                 n, box = count()
                 back.append((n, box["drawn"], box["blend"]))
-            check(back[-1][2] == 0 and back[-1][1] == 0, f"{name}: after the camera ends the box is gone (blend {back[-1][2]}, drawn {back[-1][1]})")
+            check(all(b == 0 and d == 0 for _, d, b in back),
+                  f"{name}: from the first game frame after the camera ends the box is gone (blend, drawn: first {back[0][2]}, {back[0][1]}; last {back[-1][2]}, {back[-1][1]})")
         finally:
             s.close()
     print("FAIL: " + "; ".join(failures) if failures else "PASS: weather box")

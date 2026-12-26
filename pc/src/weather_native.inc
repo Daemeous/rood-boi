@@ -31,6 +31,7 @@ float pc_weather_box_fade = 12.0f;
 static weather_pool pool_now PC_SAVED_STATE;
 /* Not saved: a photo render rewinds the game's state, and the blend has to go on across renders. */
 static float weather_blend;      /* 0: the game's particles, 1: the box's */
+static float weather_photo_blend = -1.0f; /* a held photo's (pc_weather_photo_view), for the RPC; -1: the game's frames run */
 static float weather_seen = -1;  /* the particles the game drew a frame, smoothed (-1: not yet measured) */
 static float weather_rate;       /* particles of the box drawn per particle of a reference box, from the two above */
 static int weather_pool_kind, weather_ref_frames;
@@ -249,8 +250,10 @@ static void weather_build_splash(const pc_item* in, pc_item* out)
  * above. Its density per volume is the game's at the game's camera: the same box is run (a reference one) through the game's view while the
  * game's camera is the one flying, and the particles of it on the view compared with the ones the game drew; that ratio sets the box's
  * count for its size. */
-enum { BOX_REF_N = 16384, BOX_REF_EVERY = 4, BOX_MAX = 16384 };
-#define BOX_REF_SIZE 16384.0
+/* (the cap: four reference boxes, so a pool the game's camera sees more densely than the reference box, as Snowfly's snow at 1.3 a
+ * reference particle, keeps its density at the full edge and at half the density setting) */
+enum { BOX_REF_N = WEATHER_BOX_REF_N, BOX_REF_EVERY = 4, BOX_MAX = 4 * WEATHER_BOX_REF_N };
+#define BOX_REF_SIZE WEATHER_BOX_REF_SIZE
 #include "view.h"
 extern int pc_weather_drop_hidden(int x, int y, int z) __attribute__((weak)); /* environment.cpp: the drop is under a roof or behind a wall */
 
@@ -314,6 +317,7 @@ int pc_weather_pool(int kind, int count, const int vel[3], int ticks)
     int live = pc_live_camera_active && pc_live_camera_active(), seen;
     float step = 1.0f / (pc_weather_box_fade > 1.0f ? pc_weather_box_fade : 1.0f), size = pc_weather_box_size < 256.0f ? 256.0f : pc_weather_box_size;
     pc_item* it;
+    weather_photo_blend = -1.0f; /* (the game's frames run: no held photo) */
     weather_blend += live ? step : -step;
     weather_blend = weather_blend < 0.0f ? 0.0f : weather_blend > 1.0f ? 1.0f : weather_blend;
     if (kind != weather_pool_kind)
@@ -345,23 +349,16 @@ static void box_emit_one(void* ctx, int i, const short pos[3], const short back[
 {
     box_draw* d = ctx;
     pc_item in, out[2];
-    int n = 1, page = d->kind == 1 ? 96 : d->kind == 4 ? 32 : 0x71;
-    memset(&in, 0, sizeof in);
+    int n = 1, page = weather_box_page(d->kind);
+    weather_box_item(d->kind, i, pos, back, &in);
     if (d->kind == 1) {
-        in.x[0] = pos[0], in.y[0] = pos[1], in.x[1] = pos[2], in.x[2] = back[0], in.y[2] = back[1], in.x[3] = back[2];
         if (pc_weather_drop_hidden && pc_weather_drop_hidden(pos[0], pos[1], pos[2]))
             in.flags |= PC_ITEM_HW_HIDDEN;
         weather_build_drop(&in, out);
-    } else if (d->kind == 4) {
-        in.x[0] = pos[0], in.y[0] = pos[1], in.x[1] = pos[2];
+    } else if (d->kind == 4)
         weather_build_streak(&in, out);
-    } else {
-        in.x[0] = pos[0], in.y[0] = pos[1], in.x[1] = pos[2];
-        in.y[1] = (short)(64.0 * sin((double)(i & 127) * 32.0 * 2.0 * 3.14159265358979 / 4096.0));
-        in.x[2] = (short)(-64.0 * cos((double)(i & 127) * 32.0 * 2.0 * 3.14159265358979 / 4096.0));
-        in.y[2] = (short)(3 | ((i & 1) ? 4 : 8)), in.y[3] = 255;
+    else
         n = weather_build_flake(&in, out);
-    }
     for (int k = n - 1; k >= 0; k--) {
         out[k].flags |= (unsigned short)(in.flags & PC_ITEM_HW_HIDDEN);
         out[k].mode = (unsigned short)PC_ITEM_MODE(page);
@@ -448,11 +445,30 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
     }
 }
 
+/* A held photo render (gpu_hw_photo.inc photo_draw_weather): the game is held, so no game frame sizes the box. A moved view draws the
+ * box whole and an unmoved one the held frame, so the RPC's blend while held is the view's (1 moved, 0 not), kept apart from the game's
+ * handover, which photo mode leaves as it was; the box's particles are what the settings make now of the rate the game's camera measured
+ * before the hold. Gives the box's count and whether the RPC has asked for the reference box on the view; pc_weather_photo_drawn reports
+ * what the render drew. */
+void pc_weather_photo_view(int moved, int* total, int* measure)
+{
+    weather_photo_blend = moved ? 1.0f : 0.0f;
+    *total = weather_box_total = box_count();
+    *measure = weather_box_measure;
+    weather_box_drawn = 0;
+}
+void pc_weather_photo_drawn(int drawn, int reference_here)
+{
+    weather_box_drawn = drawn;
+    if (reference_here >= 0)
+        weather_box_ref_here = reference_here;
+}
+
 int pc_weather_json(char* out, int size)
 {
     weather_box_measure = 1;
     return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"sparkles\":%d,\"flakes\":%d,\"streaks\":%d,\"drops\":%d,\"splashes\":%d,\"fade\":%d,\"tiles\":%d,\"density\":%g,\"size\":%g,\"brightness\":%g,\"box\":{\"total\":%d,\"drawn\":%d,\"reference\":%d,\"reference_here\":%d,\"blend\":%g,\"seen\":%g,\"rate\":%g,\"size\":%g,\"density\":%g,\"fade\":%g}}",
         weather_now.kind == WEATHER_SPARKLES ? "sparkles" : "none", weather_now.count, weather_flakes, weather_streaks, weather_drops, weather_splashes, weather_now.fade, weather_drawn_tiles, (double)pc_weather_density,
-        (double)pc_weather_size, (double)pc_weather_brightness, weather_box_total, weather_box_drawn, weather_box_ref, weather_box_ref_here, (double)weather_blend, (double)weather_seen,
+        (double)pc_weather_size, (double)pc_weather_brightness, weather_box_total, weather_box_drawn, weather_box_ref, weather_box_ref_here, (double)(weather_photo_blend >= 0.0f ? weather_photo_blend : weather_blend), (double)weather_seen,
         (double)weather_rate, (double)pc_weather_box_size, (double)pc_weather_box_density, (double)pc_weather_box_fade);
 }

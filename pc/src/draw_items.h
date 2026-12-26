@@ -186,6 +186,11 @@ int pc_weather_streak(const short pos[3]);
  * pc_weather_pool is the game's pool as the box takes it: `kind` the game's weather kind (1 rain, 2 snow, 4 streaks), the pool's size, the velocity of a visible
  * particle a tick, the ticks this game frame ran. It makes one PC_ITEM_WEATHER item the caller places. */
 int pc_weather_pool(int kind, int count, const int vel[3], int ticks);
+/* A held photo render's box (gpu_hw_photo.inc): pc_weather_photo_view gives the box's count now and whether the reference box on the view
+ * is asked for, and sets the RPC's blend to the view's (1 moved, 0 not) without touching the game's handover; pc_weather_photo_drawn
+ * reports the render's box particles on the view and the reference box's (-1: not measured). */
+void pc_weather_photo_view(int moved, int* total, int* measure);
+void pc_weather_photo_drawn(int drawn, int reference_here);
 int pc_weather_json(char* out, int size);
 extern float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade;
 extern float pc_weather_density, pc_weather_size, pc_weather_brightness;

@@ -2285,8 +2285,7 @@ static void photo_effect_submit(const pc_item* item)
             table = world;
             submission.table_bytes = (unsigned)sparkles.count * sizeof world[0];
         } else {
-            weather = (photo_weather_view){ weather_view, weather_blend, weather_rate,
-                fmaxf(pc_weather_box_size, 256.0f), box_count() };
+            weather = (photo_weather_view){ weather_view, weather_blend, weather_rate };
             state = &weather;
             submission.state_bytes = sizeof weather;
             if (item->verts == WEATHER_POOL) {

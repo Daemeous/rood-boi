@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 enum { SKY_NONE, SKY_SPHERE, SKY_FLAT, SKY_PANORAMA };
 #define SKY_TILES 961 /* a layout's width and height are at most 31 */
@@ -85,6 +86,33 @@ static inline int weather_box_position(int kind, int i, double size, const weath
     return 1;
 }
 
+/* The reference box the box's density is measured with (weather_native.inc box_count): its particles and its edge. */
+enum { WEATHER_BOX_REF_N = 16384 };
+#define WEATHER_BOX_REF_SIZE 16384.0
+
+/* The draw mode a box particle of `kind` draws with: the page of the game's own items of that kind (its semi-transparency). */
+static inline int weather_box_page(int kind) { return kind == 1 ? 96 : kind == 4 ? 32 : 0x71; }
+
+/* A box particle as the game's own item (pc_weather_drop, pc_weather_flake, pc_weather_streak lay theirs out the same way): particle `i`
+ * of a box of `kind` at `pos`, a wind step back at `back`. The flakes' second tile and size alternate with the particle. */
+static inline void weather_box_item(int kind, int i, const short pos[3], const short back[3], pc_item* in)
+{
+    memset(in, 0, sizeof *in);
+    in->kind = PC_ITEM_WEATHER;
+    in->x[0] = pos[0], in->y[0] = pos[1], in->x[1] = pos[2];
+    if (kind == 1) {
+        in->verts = WEATHER_DROP;
+        in->x[2] = back[0], in->y[2] = back[1], in->x[3] = back[2];
+    } else if (kind == 4)
+        in->verts = WEATHER_STREAK;
+    else {
+        in->verts = WEATHER_FLAKE;
+        in->y[1] = (short)(64.0 * sin((double)(i & 127) * 32.0 * 2.0 * 3.14159265358979 / 4096.0));
+        in->x[2] = (short)(-64.0 * cos((double)(i & 127) * 32.0 * 2.0 * 3.14159265358979 / 4096.0));
+        in->y[2] = (short)(3 | ((i & 1) ? 4 : 8)), in->y[3] = 255;
+    }
+}
+
 enum { BUBBLE_FACE = 1, BUBBLE_SHADOW = 2 }; /* the item's `verts`: which part of the box it is */
 
 typedef struct {
@@ -106,8 +134,7 @@ typedef struct {
 
 typedef struct {
     vs_gte_view view;
-    float blend, pool_rate, box_size;
-    int box_count;
+    float blend, pool_rate;
 } photo_weather_view;
 
 /* Draw state at the point where the typed item is expanded. The draw mode

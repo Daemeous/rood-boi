@@ -876,71 +876,182 @@ static int photo_draw_sky_sphere(const recording* frame, const photo_scene_draw*
 }
 
 extern int pc_weather_moved_drop_hidden(int, int, int, const int*);
-static void photo_rain_line(const short first[3], const short last[3], const photo_projection* projection,
-    const photo_effect_draw_state* draw)
+/* The weather on a moved view (T24, "the box": pc/docs/plans/2026-12-05-t24-effects.md). The held frame's drops, flakes and streaks are
+ * screen places at the game's camera, so a moved view leaves them out (photo_draw_fixed_span) and draws the box about the moved camera's
+ * eye instead, on the pool's held clock, whole: a held picture is a function of its view, not of how many renders came before it (no
+ * handover runs here; the game's blend is not touched). An unmoved view is the held frame as it was. A particle is culled as the game
+ * culls its kind (weather_native.inc box_on_view: the window, the depths) and made as the game's builders make it (weather_native.inc
+ * weather_build_*): a drop a line from its place to a wind step back, through the narrowed projection; a flake one or two tiles and a
+ * streak a widened quad down to the place 192 lower, through the unnarrowed projection and then compressed about the centre as the
+ * view's 2D (PC_VIEW_WORLD) is. All three are additive. */
+typedef struct {
+    const photo_projection* projection;
+    photo_projection wide; /* the unnarrowed projection */
+    int clip[4], offset[2], blend, draw; /* the record's drawing area, the draw blend, 0: only count */
+    int used;
+    hw_vertex vertices[6 * 256];
+} photo_weather_batch;
+
+static void photo_weather_flush(photo_weather_batch* b)
 {
-    const photo_projected_vertex a = photo_project_vertex(projection, &projection->camera, first);
-    const photo_projected_vertex b = photo_project_vertex(projection, &projection->camera, last);
-    int clip[4], offset[2];
-    photo_draw_area(draw, clip, offset);
-    const int sx = (short)a.xy + offset[0], sy = (short)(a.xy >> 16) + offset[1];
-    if (a.depth < 16 || b.depth < 16 || a.depth >= 8192 ||
-        sx < clip[0] || sx >= clip[0] + clip[2] || sy < clip[1] || sy >= clip[1] + clip[3])
-        return;
-    if (pc_weather_moved_drop_hidden(first[0], first[1], first[2], projection->eye))
-        return;
-    const float x[2] = { (short)a.xy + offset[0], (short)b.xy + offset[0] };
-    const float y[2] = { (short)(a.xy >> 16) + offset[1], (short)(b.xy >> 16) + offset[1] };
-    const float dx = x[1] - x[0], dy = y[1] - y[0];
-    const float length = hypotf(dx, dy);
-    if (length < 1)
-        return;
-    static const int order[] = { 0, 1, 2, 1, 3, 2 };
-    hw_vertex vertices[6];
-    for (int i = 0; i < 6; ++i) {
-        const int index = order[i], end = index >> 1;
-        const float side = index & 1 ? 0.5f : -0.5f;
-        vertices[i] = (hw_vertex){ .x = x[end] - dy / length * side, .y = y[end] + dx / length * side,
-            .r = end ? 32 : 96, .g = end ? 32 : 96, .b = end ? 100 : 128, .flags = FLAG_SEMI };
-    }
-    const int blend = BLEND_WORLD_SCREEN + ((draw->mode >> 5) & 3);
-    draw_batch(replay.fbo, vertices, 6, blend, clip);
+    if (b->used)
+        draw_batch(replay.fbo, b->vertices, b->used, b->blend, b->clip);
+    b->used = 0;
 }
 
-static void photo_draw_rain_pool(const recording* frame, const photo_view* view)
+static void photo_weather_begin(photo_weather_batch* b, const photo_projection* projection, const photo_effect_draw_state* draw,
+    int mode, int drawing)
 {
-    if (!view->moved)
-        return;
+    b->projection = projection;
+    b->wide = *projection;
+    b->wide.narrowing = 0;
+    photo_draw_area(draw, b->clip, b->offset);
+    b->blend = BLEND_WORLD_SCREEN + ((mode >> 5) & 3);
+    b->draw = drawing;
+    b->used = 0;
+}
+
+/* A quad of four corners (the game's order: 0 1 2, 1 3 2) and their colours, in the view's 2D space. */
+static void photo_weather_quad(photo_weather_batch* b, const float x[4], const float y[4], const unsigned char rgb[4][3])
+{
+    static const int order[] = { 0, 1, 2, 1, 3, 2 };
+    if (b->used + 6 > (int)(sizeof b->vertices / sizeof b->vertices[0]))
+        photo_weather_flush(b);
+    for (int i = 0; i < 6; ++i) {
+        const int c = order[i];
+        b->vertices[b->used++] = (hw_vertex){ .x = x[c] + b->offset[0], .y = y[c] + b->offset[1],
+            .r = rgb[c][0], .g = rgb[c][1], .b = rgb[c][2], .flags = FLAG_SEMI };
+    }
+}
+
+/* The unnarrowed projection's x compressed about the centre, as the narrowed 3D is. */
+static float photo_weather_compress(const photo_weather_batch* b, float x)
+{
+    const float centre = (float)b->projection->centre_x / 65536.0f;
+    return centre + (x - centre) * (float)(PC_VIEW_ONE - b->projection->narrowing) / (float)PC_VIEW_ONE;
+}
+
+static int photo_weather_on_view(const photo_weather_batch* b, int kind, photo_projected_vertex v)
+{
+    int edges[2];
+    const int x = (short)v.xy, y = (short)(v.xy >> 16), depth = (int)(v.depth >> 2);
+    pc_view_world_span(kind == 1 ? 0 : b->projection->narrowing, edges);
+    if (y < 1 || y > 239 || depth >= 2048)
+        return 0;
+    return x > edges[0] && x < edges[1] && depth > (kind == 4 ? 64 : 4);
+}
+
+/* One particle, a game's item or a box's (weather_box_item): 1 when it is on the view (drawn unless the batch only counts). */
+static int photo_weather_particle(photo_weather_batch* b, const pc_item* in)
+{
+    const int kind = in->verts == WEATHER_DROP ? 1 : in->verts == WEATHER_STREAK ? 4 : 2;
+    const short pos[3] = { in->x[0], in->y[0], in->x[1] };
+    const photo_projection* projection = kind == 1 ? b->projection : &b->wide;
+    const photo_projected_vertex a = photo_project_vertex(projection, &projection->camera, pos);
+    if (!photo_weather_on_view(b, kind, a))
+        return 0;
+    if (!b->draw)
+        return 1;
+    const float ax = (short)a.xy, ay = (short)(a.xy >> 16);
+    if (kind == 1) {
+        static const unsigned char colour[4][3] = { { 96, 96, 128 }, { 96, 96, 128 }, { 32, 32, 100 }, { 32, 32, 100 } };
+        const short back[3] = { in->x[2], in->y[2], in->x[3] };
+        const photo_projected_vertex t = photo_project_vertex(projection, &projection->camera, back);
+        const float x[2] = { ax, (short)t.xy }, y[2] = { ay, (short)(t.xy >> 16) };
+        const float dx = x[1] - x[0], dy = y[1] - y[0], length = hypotf(dx, dy);
+        if (!t.depth || length < 1 || pc_weather_moved_drop_hidden(pos[0], pos[1], pos[2], b->projection->eye))
+            return 1;
+        float qx[4], qy[4];
+        for (int c = 0; c < 4; ++c) {
+            const int end = c >> 1;
+            const float side = c & 1 ? 0.5f : -0.5f;
+            qx[c] = x[end] - dy / length * side, qy[c] = y[end] + dx / length * side;
+        }
+        photo_weather_quad(b, qx, qy, colour);
+    } else if (kind == 4) {
+        static const unsigned char colour[4][3] = { { 32, 8, 32 }, { 192, 64, 64 }, { 0, 0, 0 }, { 32, 8, 32 } };
+        const short low[3] = { pos[0], (short)(pos[1] + 192), pos[2] };
+        const photo_projected_vertex l = photo_project_vertex(projection, &projection->camera, low);
+        const int x1 = (short)a.xy, y1 = (short)(a.xy >> 16), x2 = (short)l.xy, y2 = (short)(l.xy >> 16);
+        const int dx = (x2 - x1) / 32, dy = (y2 - y1) / 32;
+        const float qx[4] = { (float)(x1 + dx + dy), (float)x1, (float)x2, (float)(x1 + dx - dy) };
+        const float qy[4] = { (float)(y1 + dy - dx), (float)y1, (float)y2, (float)(dx + (y1 + dy)) };
+        float cx[4];
+        for (int c = 0; c < 4; ++c)
+            cx[c] = photo_weather_compress(b, qx[c]);
+        photo_weather_quad(b, cx, qy, colour);
+    } else {
+        const int flags = in->y[2];
+        const unsigned char grey = (unsigned char)in->y[3];
+        const unsigned char colour[4][3] = { { grey, grey, grey }, { grey, grey, grey }, { grey, grey, grey }, { grey, grey, grey } };
+        for (int tile = 0; tile < 2; ++tile) {
+            if (!(flags & (1 << tile)))
+                continue;
+            const float x = tile ? ax + in->y[1] : ax, y = tile ? ay + in->x[2] : ay;
+            const float size = flags & (4 << tile) ? 2.0f : 1.0f;
+            const float qx[4] = { photo_weather_compress(b, x), photo_weather_compress(b, x + size),
+                photo_weather_compress(b, x), photo_weather_compress(b, x + size) };
+            const float qy[4] = { y, y, y + size, y + size };
+            photo_weather_quad(b, qx, qy, colour);
+        }
+    }
+    return 1;
+}
+
+/* The held frame's pool record (the box's state), if it has one. */
+static int photo_weather_pool(const recording* frame, photo_effect_record* pool_record, weather_pool* pool)
+{
     for (size_t i = 0; i < frame->photo_effect_bytes;) {
         photo_effect_record record;
         memcpy(&record, frame->photo_effects + i, sizeof record);
         const unsigned char* data = frame->photo_effects + i + sizeof record;
         i += sizeof record + record.submission.state_bytes + record.submission.table_bytes;
         const pc_item* item = &record.submission.item;
-        if (item->kind != PC_ITEM_WEATHER || item->verts != WEATHER_POOL ||
-            record.submission.state_bytes != sizeof(photo_weather_view) ||
-            record.submission.table_bytes != sizeof(weather_pool))
-            continue;
-        photo_weather_view weather;
-        weather_pool pool;
-        memcpy(&weather, data, sizeof weather);
-        memcpy(&pool, data + sizeof weather, sizeof pool);
-        if (pool.kind != 1)
-            continue;
-        const photo_projection* projection = &view->room.projection;
-        const double eye[] = { projection->eye[0], projection->eye[1], projection->eye[2] };
-        photo_effect_draw_state draw = record.submission.draw;
-        draw.mode = 96;
-        for (int drop = 0; drop < weather.box_count; ++drop) {
-            short first[3], last[3];
-            if (!weather_box_position(pool.kind, drop, weather.box_size, &pool, eye, first))
-                continue;
-            for (int k = 0; k < 3; ++k)
-                last[k] = (short)(first[k] - pool.vel[k]);
-            photo_rain_line(first, last, projection, &draw);
+        if (item->kind == PC_ITEM_WEATHER && item->verts == WEATHER_POOL && record.submission.state_bytes == sizeof(photo_weather_view)
+            && record.submission.table_bytes == sizeof(weather_pool)) {
+            *pool_record = record;
+            memcpy(pool, data + sizeof(photo_weather_view), sizeof *pool);
+            return 1;
         }
-        break;
     }
+    return 0;
+}
+
+static void photo_draw_weather(const recording* frame, const photo_view* view)
+{
+    static photo_weather_batch batch;
+    const photo_projection* projection = &view->room.projection;
+    photo_effect_record pool_record;
+    weather_pool pool;
+    if (!photo_weather_pool(frame, &pool_record, &pool))
+        return;
+    int total, measure, drawn = 0, reference = -1;
+    pc_weather_photo_view(view->moved, &total, &measure);
+    if (view->moved && (pool.kind == 1 || pool.kind == 2 || pool.kind == 4)) {
+        const double eye[] = { projection->eye[0], projection->eye[1], projection->eye[2] };
+        const double size = fmax((double)pc_weather_box_size, 256.0);
+        for (int pass = 0; pass < (measure ? 2 : 1); ++pass) {
+            const int n = pass ? WEATHER_BOX_REF_N : total;
+            int seen = 0;
+            photo_weather_begin(&batch, projection, &pool_record.submission.draw, weather_box_page(pool.kind), !pass);
+            for (int p = 0; p < n; ++p) {
+                short pos[3], back[3];
+                pc_item in;
+                if (!weather_box_position(pool.kind, p, pass ? WEATHER_BOX_REF_SIZE : size, &pool, eye, pos))
+                    continue;
+                for (int k = 0; k < 3; ++k)
+                    back[k] = (short)(pos[k] - pool.vel[k]);
+                weather_box_item(pool.kind, p, pos, back, &in);
+                seen += photo_weather_particle(&batch, &in);
+            }
+            photo_weather_flush(&batch);
+            if (pass)
+                reference = seen;
+            else
+                drawn = seen;
+        }
+    }
+    pc_weather_photo_drawn(drawn, reference);
 }
 
 /* A photo layer (draw_items.h PC_ITEM_PHOTO_*, pc_photo_layer_of) hidden by the PC_PHOTO_HIDE_* flags: the items' and the records' one test. */
@@ -960,8 +1071,9 @@ static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw
     if ((hidden || view->moved) && span->effect_offset != SIZE_MAX) {
         photo_effect_record record;
         memcpy(&record, frame->photo_effects + span->effect_offset, sizeof record);
-        if (view->moved && record.submission.item.kind == PC_ITEM_WEATHER
-            && (record.submission.item.verts == WEATHER_DROP || record.submission.item.verts == WEATHER_SPLASH))
+        if (view->moved && record.submission.item.kind == PC_ITEM_WEATHER /* (photo_draw_weather draws the box about the moved camera instead) */
+            && (record.submission.item.verts == WEATHER_DROP || record.submission.item.verts == WEATHER_SPLASH
+                || record.submission.item.verts == WEATHER_FLAKE || record.submission.item.verts == WEATHER_STREAK))
             return;
         if (photo_layer_hidden(record.submission.item.photo_layer, hidden))
             return;
@@ -1172,7 +1284,7 @@ int pc_hw_photo_present_now(const photo_view* requested)
     photo_draw_fixed_between(frame, &view, begin, placements[0].cursor, hidden);
     if (n)
         photo_draw_ordered(frame, &view, fraction, ranges, n, hidden);
-    photo_draw_rain_pool(frame, &view);
+    photo_draw_weather(frame, &view);
     photo_draw_fixed_between(frame, &view, placements[frame->photo_placement_count - 1].end, end, hidden);
     free(ranges);
     ms_end();
