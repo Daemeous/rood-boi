@@ -683,9 +683,9 @@ def run_overlay(work, card, shots):
     finally:
         game.close()
     log_clean(game, "overlay-field")
-    # The same with no frame keeping its opening (as after a recording's overflow): the picture under the UI is the live target, which the text
-    # held back is drawn into when the overlay turns off, so it is not drawn again over it. (The live target lacks what only records draw, so
-    # this picture is not the composed one: only the text is compared.)
+    # The same with no frame keeping its opening, nor one from the frame before (memory run out): the picture under the UI is the live
+    # target, which the text held back is drawn into when the overlay turns off, so it is not drawn again over it. (The live target lacks
+    # what only records draw, so this picture is not the composed one: only the text is compared.)
     shutil.copyfile(card, copy)
     game = launch(work, copy, "overlay-no-opening", {**extra, "ROOD_TEST_NO_OPENING": "1"}, checkpoint="save_room")
     try:
@@ -695,6 +695,124 @@ def run_overlay(work, card, shots):
     finally:
         game.close()
     log_clean(game, "overlay-no-opening")
+    # One frame in two without its opening (ROOD_TEST_DROP_OPENING, as when its page cannot be made): such a frame is drawn again from the
+    # frame before it (its opening and its draws: the target as this frame opened), so the list of saves, whose hand and rows only records
+    # draw, is the same picture at each game frame as with every opening kept (the two runs are the same from the same state). The live
+    # target under the records, the picture without an opening, showed the screen before the list: its background record over the rows.
+    lists = {}
+    for label, env in (("kept", {}), ("dropped", {"ROOD_TEST_DROP_OPENING": "1"})):
+        shutil.copyfile(card, copy)
+        game = launch(work, copy, f"overlay-openings-{label}", {**extra, **env}, checkpoint="save_room")
+        try:
+            game.call("graphics", interpolate=True, present_rate=1, aa="off", ui_text="font", ui_text_overlay="auto")
+            game.run(14)
+            lists[label] = list_of_saves(game, work, label)
+        finally:
+            game.close()
+        log_clean(game, f"overlay-openings-{label}")
+    check(lists["kept"][1] == 0 and lists["dropped"][1] >= len(lists["dropped"][0]) // 2,
+          f"openings: frames without theirs drawn from the frame before ({lists['dropped'][1]} with one in two dropped over "
+          f"{len(lists['dropped'][0])} game frames, {lists['kept'][1]} with all kept)")
+    differ = [int(np.any(kept != dropped, axis=2).sum()) for kept, dropped in zip(lists["kept"][0], lists["dropped"][0])]
+    check(max(differ) == 0, f"openings: the list of saves with one in two dropped is the picture with all kept at each of "
+          f"{len(differ)} game frames (pixels differing: {differ})")
+    run_msaa_restart(work, card, extra)
+    run_glyph_restart(work, card, extra)
+
+
+def run_msaa_restart(work, card, extra):
+    """MSAA on, the field drawn into the multisampled scope, no text held over the frame (overlay off: holding it resolves the scope to
+    draw it, at the restart), and the 2D atlas started afresh mid-frame (RPC ui_upscale full "sprite": at the HUD's first sprite found
+    in it, the scope still open): the frame in progress opens again there (forget_recordings), its opening the target with the scope
+    resolved into it. That frame, paused while Ashley walks, its own draws drawn again from its opening (RPC ui_upscale redraw, scene)
+    is the live target (RPC gpu_dump) over its drawing area, in the same run. (Taken before the resolve, the opening lacked the room
+    drawn before the restart, and the frame drawn from it showed the field without it.)"""
+    copy = work / "card.mcd"
+    shutil.copyfile(card, copy)
+    game = launch(work, copy, "overlay-msaa", extra, checkpoint="save_room")
+    try:
+        game.call("graphics", interpolate=True, present_rate=1, aa="msaa4", ui_text="font", ui_text_overlay="off")
+        game.run(60)
+        game.call("input", buttons=["left"], vsyncs=30)  # (walking: each frame's room is not the one under it, in the buffer it draws over)
+        game.run(12)
+        before = game.call("ui_upscale")["resets"]
+        game.call("ui_upscale", full="sprite")
+        game.run(1)
+        resets = game.call("ui_upscale")["resets"] - before
+        area = game.call("ui_upscale", redraw=str(work / "redraw.ppm"), scene=True)["area"]
+        redrawn = np.asarray(Image.open(work / "redraw.ppm").convert("RGB")).astype(int)
+        game.call("gpu_dump", path=str(work / "live.ppm"))
+        live = np.asarray(Image.open(work / "live.ppm").convert("RGB")).astype(int)
+    finally:
+        game.close()
+    log_clean(game, "overlay-msaa")
+    check(resets == 1, f"msaa: the atlas started afresh mid-frame once ({resets} resets)")
+    scale = live.shape[1] // 1024
+    x, y, w, h = area
+    part = (slice(y * scale, (y + h) * scale), slice(x * scale, (x + w) * scale))
+    differ = np.any(redrawn[part] != live[part], axis=2)
+    check(w * h >= 320 * 200 and not differ.any(), f"msaa: the frame of the restart drawn again from its opening is the live target over "
+          f"its area {area} ({int(differ.sum())} pixels differing)")
+
+
+def run_glyph_restart(work, card, extra):
+    """The field's HUD text held over the frame (the overlay) and the 2D atlas started afresh mid-frame (RPC ui_upscale full "glyph": at
+    the frame's first glyph image found in it, the HUD's numbers already held): the text held is drawn first, so no glyph shows the
+    image that took its place in the atlas (a digit drew as another glyph). Its lettering (the bright cores of the HUD's letters and
+    numbers, two pixels in from their edges) is that of the same run without the restart, in the frame of the restart and the one
+    after. (Drawn there, into the target, the held text's edges are its target's resolution for that frame, as when more is held than
+    the overlay keeps; the scene behind the HUD is not compared: what moves in it between runs is not the game's frames' own.)"""
+    copy = work / "card.mcd"
+    fields = {}
+    for label, full in (("whole", None), ("restarted", "glyph")):
+        shutil.copyfile(card, copy)
+        game = launch(work, copy, f"overlay-glyph-{label}", extra, checkpoint="save_room")
+        try:
+            game.call("graphics", interpolate=True, present_rate=1, aa="off", ui_text="font", ui_text_overlay="auto")
+            game.run(60)
+            before = game.call("ui_upscale")["resets"]
+            if full:
+                game.call("ui_upscale", full=full)
+            images = []
+            for i in range(2):
+                game.run(1)
+                images.append(present(game, work, f"glyph-{label}-{i}"))
+            view = game.call("ui_text")["overlay"]["view"]
+            fields[label] = images, game.call("ui_upscale")["resets"] - before, view
+        finally:
+            game.close()
+        log_clean(game, f"overlay-glyph-{label}")
+    check(fields["whole"][1] == 0 and fields["restarted"][1] == 1,
+          f"glyph: the atlas started afresh mid-frame once ({fields['restarted'][1]} resets; {fields['whole'][1]} without asking)")
+    vx, vy, vw, vh = fields["whole"][2]
+    worst, cores = [], 0
+    for whole, restarted in zip(fields["whole"][0], fields["restarted"][0]):
+        hud = np.zeros(whole.shape[:2], bool)
+        hud[vy:vy + vh // 6, vx:vx + vw // 2] = True  # (the HUD: HP / MP and their numbers, top left)
+        core = ndimage.binary_erosion(hud & (whole @ np.array([299, 587, 114]) > 180000), iterations=2)
+        cores = max(cores, int(core.sum()))
+        worst.append(int(np.abs(whole - restarted).max(axis=2)[core].max()))
+    check(cores > 1000 and max(worst) == 0, f"glyph: the HUD's lettering after the restart is the lettering without it ({cores} core "
+          f"pixels; worst change {worst})")
+
+
+def list_of_saves(game, work, label, frames=6, full=None):
+    """DATA > LOAD's list of saves presented at `frames` game frames in a row, and the frames drawn again from the frame before's opening meanwhile
+    (`full`: the atlas found full there first, RPC ui_upscale full)."""
+    from menu_nav import DATA_COMMAND, top_command
+    game.press("triangle", vsyncs=3, settle=60)
+    top_command(game, DATA_COMMAND)
+    game.press("circle", vsyncs=3, settle=60)
+    game.press("down", vsyncs=3, settle=10)
+    game.press("circle", vsyncs=3, settle=150)
+    if full:
+        game.call("ui_upscale", full=full)
+    before = game.call("render_stats")["derived_openings"]
+    images = []
+    for i in range(frames):
+        game.run(2)
+        images.append(present(game, work, f"openings-{label}-{i}"))
+    return images, game.call("render_stats")["derived_openings"] - before
 
 
 def paused_list(game, work, label, same_picture=True):

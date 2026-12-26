@@ -85,7 +85,7 @@ struct pc_vk_recorded_colour* pc_vk_hw_make_recorded_colour(int w, int h);
 int pc_vk_hw_recorded_colour_matches(const struct pc_vk_recorded_colour* page);
 void pc_vk_hw_drop_recorded_colour(struct pc_vk_recorded_colour* page);
 void pc_vk_hw_keep_recorded_colour(struct pc_vk_recorded_colour* page, int sx, int sy, int dx, int dy, int w, int h);
-int pc_vk_hw_keep_recorded_opening(struct pc_vk_recorded_colour* page);
+int pc_vk_hw_keep_recorded_opening(struct pc_vk_recorded_colour* page, int from_replay);
 void pc_vk_hw_use_recorded_opening(const struct pc_vk_recorded_colour* page);
 void pc_vk_hw_observed_upload(int x, int y, int w, int h, const uint16_t* words);
 void pc_vk_hw_observed_colour(const struct pc_vk_recorded_colour* page, int capture,

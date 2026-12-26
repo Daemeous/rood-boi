@@ -54,6 +54,7 @@ extern void pc_stream_note(unsigned tag, const int* v, int n);
 #include "tex_oracle.h"  /* ROOD_TEX_CHECK's oracle: tex_note */
 #include "hud_figure.h" /* the HUD figure as the model */
 #include "screen_fade.h" /* the published screen fade and its evaluation at an image */
+#include "render_list_need.h" /* the recordings' arrays: grown while filled, fitted to the measured need at each opening */
 #include "hw_calls.h"    /* the game side's calls into the renderer: requests (the renderer's own uses of them just run) */
 #include "gl_shaders.h" /* PC_GLSL_MS_RESOLVE (pc/shaders/vulkan/ms_resolve.glsl) */
 #ifdef ROOD_VULKAN
@@ -1593,8 +1594,10 @@ static void make_replay_target(void)
     make_depth(replay.fbo, &replay.depth);
     make_gbuffer(replay.fbo, &replay.normal, &replay.albedo, &replay.shade);
 }
-static void forget_recordings(void);
+typedef enum { FORGET_ALL, FORGET_KEEP_RECORDS } forget_kind;
+static void forget_recordings(forget_kind kind);
 static unsigned long long recordings_forgotten; /* forget_recordings: the replay's frames let go (render_stats) */
+static void open_first_recording(void);
 /* The native lists' own depth (occlusion of the packets drawn after them). */
 static void make_room_depth(void)
 {
@@ -1751,6 +1754,7 @@ natives:
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         pc_hw_active = 1;
+        open_first_recording();
         fprintf(stderr, "[gpu] hardware rasterizer at %dx (%dx%d target: to the frames' far corner), Vulkan\n", pc_hw_scale,
             target_w * pc_hw_scale_x, target_h * pc_hw_scale);
         return;
@@ -1780,6 +1784,7 @@ natives:
     gl_VertexAttribIPointer(7, 2, GL_SHORT, sizeof(hw_vertex), (void*)offsetof(hw_vertex, ui));
     gl_BindVertexArray(0);
     pc_hw_active = 1;
+    open_first_recording();
     fprintf(stderr, "[gpu] hardware rasterizer at %dx (%dx%d VRAM target)\n", pc_hw_scale,
         1024 * pc_hw_scale_x, 512 * pc_hw_scale);
 }
@@ -2137,6 +2142,8 @@ static void overlay_bake_all(void);
 /* Held text being drawn by overlay_draw_picked, which flush() reaches before it draws what is batched: no flush then (it would draw the batch
  * before the text baked under it, and bake again); a palette fill for the text moves no table entry the batch reads (tex_table_may_move). */
 static int tex_quiet;
+static void restart_atlas(void);
+static int asked_atlas_full(int kind);
 static void flush(void)
 {
     if (tex_quiet)
@@ -2488,6 +2495,27 @@ static void overlay_bake_all(void)
 /* Whether the texels triangle `t` being baked under samples are the current ones (a replayed recording's triangle draws through the handles it was
  * recorded with: tex_use keeps them). Below, with the resources. */
 static int bake_texels_current(const hw_vertex* t, const pc_tex_sampling* sampling);
+/* The 2D atlas full mid-frame: what is drawn so far drawn, the text held over the frame too (its triangles sample the atlas where their glyphs
+ * lie now: drawn after it starts afresh, a held glyph showed whatever image took its place), then the atlas started afresh and the recordings
+ * cut there (forget_recordings). */
+static void restart_atlas(void)
+{
+    flush();
+    overlay_bake_all();
+    pc_ui_upscale_reset();
+    forget_recordings(FORGET_KEEP_RECORDS);
+}
+/* RPC ui_upscale {full: "sprite" | "glyph"}: the next sprite (1) or glyph image (2) found in the atlas mid-frame is taken as not fitting, so its
+ * caller starts the atlas afresh there (restart_atlas, tested). */
+static int atlas_full_asked;
+void pc_hw_ask_atlas_full(int kind) { atlas_full_asked = kind; }
+static int asked_atlas_full(int kind)
+{
+    if (atlas_full_asked != kind)
+        return 0;
+    atlas_full_asked = 0;
+    return 1;
+}
 /* Where textured triangle `t` can draw within its box `b`: narrowed to its texels that draw (texel_cover.h), so a sprite's clear margin (an arrow
  * beside a heading) is not over the text it only touches there. 0 when none of its texels draws. Left as it is for what is not read by its texel
  * coordinates (a host picture, a capture, a texture window), and for a replayed draw whose texels are no longer the current ones (it covers its box,
@@ -3624,12 +3652,12 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             int u1 =bounds[2] > bounds[0] ? bounds[2] - 1 : bounds[0], v1 = bounds[3] > bounds[1] ? bounds[3] - 1 : bounds[1];
             int found = pc_ui_upscale_lookup(renderer_view(), tpage, clut, pc_tex_window_of_word(window), bounds[0], bounds[1], u1, v1, pc_hw_scale,
                 ui_offset);
+            if (found > 0 && asked_atlas_full(1))
+                found = -1;
             if (found < 0 && !ui_pass_fbo) {
                 /* The atlas is full: draw what uses it, then start it afresh
                  * (recorded frames sample it: no replays of them). */
-                flush();
-                pc_ui_upscale_reset();
-                forget_recordings();
+                restart_atlas();
                 found = pc_ui_upscale_lookup(renderer_view(), tpage, clut, pc_tex_window_of_word(window), bounds[0], bounds[1], u1, v1, pc_hw_scale,
                     ui_offset);
             }
@@ -4005,10 +4033,10 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
         int found = 0;
         if (q->image >= 0) {
             found = pc_ui_upscale_lookup_image(q->image, pc_hw_scale, text_offset);
+            if (found > 0 && asked_atlas_full(2))
+                found = -1;
             if (found < 0 && !ui_pass_fbo) { /* the atlas is full: as pc_hw_triangle does */
-                flush();
-                pc_ui_upscale_reset();
-                forget_recordings();
+                restart_atlas();
                 found = pc_ui_upscale_lookup_image(q->image, pc_hw_scale, text_offset);
             }
         }
@@ -4178,10 +4206,10 @@ static int status_rect(int x, int y, int w, int h, int u, int v, unsigned rgb, u
     rect_triangles(x, y, w, h, u, v, rgb, code, tpage, clut, window, clip, mask_set, mask_check);
     triangle_tag = 0;
     int found = pc_ui_upscale_lookup_image(q.image, pc_hw_scale, text_offset);
+    if (found > 0 && asked_atlas_full(2))
+        found = -1;
     if (found < 0) { /* the atlas is full: as pc_hw_triangle does */
-        flush();
-        pc_ui_upscale_reset();
-        forget_recordings();
+        restart_atlas();
         found = pc_ui_upscale_lookup_image(q.image, pc_hw_scale, text_offset);
     }
     if (found > 0) {
@@ -4211,10 +4239,10 @@ static int gim_words_rect(int x, int y, int w, int h, int u, int v, unsigned rgb
     if (!pc_ui_text_picture_quad(command, u, v, w, h, clut, &q))
         return 0;
     int found = pc_ui_upscale_lookup_image(q.image, pc_hw_scale, text_offset);
+    if (found > 0 && asked_atlas_full(2))
+        found = -1;
     if (found < 0) { /* the atlas is full: as pc_hw_triangle does */
-        flush();
-        pc_ui_upscale_reset();
-        forget_recordings();
+        restart_atlas();
         found = pc_ui_upscale_lookup_image(q.image, pc_hw_scale, text_offset);
     }
     if (found > 0) {
@@ -5163,7 +5191,7 @@ static void resync_texture_memory(const uint16_t* vram)
     flush();
     ms_end();
     sync_blend_format(); /* (the target the settings want, as the run that saved it drew in) */
-    forget_recordings();
+    forget_recordings(FORGET_ALL); /* (the frame in progress is of another time: its records too) */
     memset(kept_frames, 0, sizeof kept_frames); /* (another time's frames) */
     kept_cut_valid = 0;
     primitive_frame = -1; /* (the restored drawing area is sent again before its first draw: hw_cmd.c area_sync) */
@@ -5264,8 +5292,8 @@ static int apply_scale(int scale_x, int scale_y)
         if (made < requested_max)
             scale_limit = made ? made : 1;
         pc_hw_scale_x = scale_x, pc_hw_scale = scale_y;
-        forget_recordings();
         pc_hw_upload(0, 0, 1024, 512, NULL, PC_UPLOAD_TEXTURE, 0);
+        forget_recordings(FORGET_KEEP_RECORDS); /* (after the refill: the frame's opening holds it, under the records it keeps) */
         widescreen_picture_again();
         /* (the texture store's versions moved by the change: 0, or every page and palette in use is read and filled again at once: 35 fills in the
          * next picture, after which a save point's column blinked out for seconds; resolution_switch_smoke.py) */
@@ -5309,9 +5337,9 @@ static int apply_scale(int scale_x, int scale_y)
     make_replay_target();
     make_room_depth();
     make_object_fbos();
-    forget_recordings();
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
     pc_hw_upload(0, 0, 1024, 512, NULL, PC_UPLOAD_TEXTURE, 0);
+    forget_recordings(FORGET_KEEP_RECORDS); /* (after the refill: the frame's opening holds it, under the records it keeps) */
     widescreen_picture_again();
     fprintf(stderr, "[gpu] internal resolution %dx%d\n", scale_x, scale_y);
     return scale_y;
@@ -6304,11 +6332,6 @@ int pc_hw_interpolate = 1;
  * own rate). */
 int pc_present_rate = 1;
 float pc_present_phase;
-#define MAX_RECORDED_VERTICES (3 * MAX_VERTICES)
-#define MAX_RECORDED_OPS (1 << 20) /* the most ops a frame keeps (recording.ops grows by doubling to here) */
-#define FIRST_RECORDED_OPS 1024
-#define MAX_RECORDED_WRITES 256 /* a frame's VRAM writes of 64 halfwords or more (finish_recording: a write onto what the frame drew makes it unusable) */
-#define MATCH_SLOTS 131072
 #define MAX_SCREEN_EFFECTS 8192
 #define MAX_SCREEN_LINES 1024
 typedef struct {
@@ -6414,10 +6437,18 @@ typedef struct {
 } recorded_image_store;
 typedef struct { int slot; uint32_t version; } hud_cell_palette; /* a palette slot (+ 1) and its version (tex_palette_now) */
 typedef struct {
-    hw_vertex vertices[MAX_RECORDED_VERTICES];
-    recorded_triangle triangles[MAX_RECORDED_VERTICES / 3];
-    recorded_op* ops; /* op_capacity of them, doubled when full (recording_op_room) */
-    int op_capacity;
+    /* A frame's draws, in arrays that grow while it is filled and are fitted to the need measured over the frames before at each opening
+     * (recording_room, fit_recording): no frame loses its draws (and its opening) to a fixed size. by_surface and slot_used have
+     * triangle_capacity entries, slots (a hash: surface -> start of its run in by_surface + 1) slot_capacity, a power of two. */
+    hw_vertex* vertices;
+    recorded_triangle* triangles;
+    recorded_op* ops;
+    int (*write_rect)[5]; /* a frame's VRAM writes of 64 halfwords or more: x, y, w, h, ops the recording had drawn before it (finish_recording: a write onto what the frame drew makes it unusable) */
+    int* groups; /* group_capacity entries of by_surface then as many of slot_used */
+    int* by_surface; /* keyed triangles sorted by surface */
+    int* slot_used; /* the slots set, in order (the next frame clears those, not the whole table) */
+    uint32_t* slots;
+    int vertex_capacity, triangle_capacity, op_capacity, write_capacity, group_capacity, slot_capacity;
     unsigned char* photo_effects;
     size_t photo_effect_bytes, photo_effect_capacity, photo_effect_open;
     int photo_effect_incomplete;
@@ -6433,7 +6464,6 @@ typedef struct {
     float screen_delta[MAX_SCREEN_EFFECTS][6];
     int screen_effect_count, screen_line_count;
     recorded_screen_line screen_lines[MAX_SCREEN_LINES];
-    int write_rect[MAX_RECORDED_WRITES][5]; /* x, y, w, h, ops the recording had drawn before it */
     int display[2]; /* where the display was (x, y) when the recording was closed */
     uint32_t seq; /* which recording it is (tex_frame: a layer or slot is kept while a recording from B on drew with it) */
     float r[3][3], t[3], h, ofx, ofy;
@@ -6452,13 +6482,111 @@ typedef struct {
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
     int prompts_family; /* the button prompts' family the frame was drawn with (0: the PS1 glyphs; a redraw adds no icons to such a frame) */
     int world; /* the frame drew 3D: a native list or a triangle with a world position (finish_recording; 2D, text and fades are none) */
-    uint32_t slots[MATCH_SLOTS]; /* surface -> start of its run in by_surface + 1 */
-    int slot_used[MAX_RECORDED_VERTICES / 3], slot_used_count; /* the slots set, in order (the next frame clears those, not the whole table) */
-    int by_surface[MAX_RECORDED_VERTICES / 3], grouped; /* keyed triangles sorted by surface */
+    int slot_used_count, grouped;
 } recording;
 /* Three slots: the frame being recorded, the newest finished frame (B)
  * and the one before it (A). */
 static recording recordings[3];
+/* The recordings' need of each array (render_list_need.h, a frame being a list of one kind): the most the frames closed lately used. */
+enum { NEED_VERTICES, NEED_TRIANGLES, NEED_OPS, NEED_WRITES, NEED_GROUPS, RECORDING_NEEDS };
+static long long recording_need[RECORDING_NEEDS];
+static int recording_unused[RECORDING_NEEDS];
+static unsigned long long recording_array_events, recording_overflows, derived_openings; /* RPC render_stats (pc_hw_recording_counts) */
+/* The array whose pointer is at `at` (of `*capacity` entries of `size` bytes) made `want` entries (0: freed), what it held kept as far as
+ * both reach. 0: not made (the array as it was). */
+static int resize_array(void* at, int* capacity, int want, size_t size)
+{
+    if (want == *capacity)
+        return 1;
+    void* array;
+    memcpy(&array, at, sizeof array);
+    if (!want) {
+        free(array);
+        array = NULL;
+    } else {
+        void* made = (size_t)want <= SIZE_MAX / size ? realloc(array, (size_t)want * size) : NULL;
+        if (!made)
+            return 0;
+        array = made;
+    }
+    memcpy(at, &array, sizeof array);
+    *capacity = want;
+    ++recording_array_events;
+    return 1;
+}
+/* Room in `rec` for `vertices` more vertices and `triangles` more triangles: its arrays grown (render_list_need.h list_grow_capacity) as
+ * far as needed. 0 (the frame marked as overflowed) when one cannot grow: only when memory runs out. */
+static int recording_room(recording* rec, int vertices, int triangles)
+{
+    const int v = rec->vertex_count + vertices, t = rec->triangle_count + triangles;
+    if ((v > rec->vertex_capacity
+            && !resize_array(&rec->vertices, &rec->vertex_capacity, list_grow_capacity(rec->vertex_capacity, v), sizeof *rec->vertices))
+        || (t > rec->triangle_capacity
+            && !resize_array(&rec->triangles, &rec->triangle_capacity, list_grow_capacity(rec->triangle_capacity, t),
+                sizeof *rec->triangles))) {
+        rec->overflow = 1;
+        return 0;
+    }
+    return 1;
+}
+/* The surface groups' arrays of `rec` made `want` entries (`slots` a power of two at least twice that): what they held is not kept (each
+ * frame groups its own). 0: not made (the frame cannot be matched). */
+static int resize_groups(recording* rec, int want)
+{
+    if (!resize_array(&rec->groups, &rec->group_capacity, want, 2 * sizeof *rec->groups))
+        return 0;
+    rec->by_surface = rec->groups, rec->slot_used = rec->groups ? rec->groups + rec->group_capacity : NULL;
+    int slots = 16;
+    while (slots < 2 * want)
+        slots *= 2;
+    if (slots != rec->slot_capacity) {
+        free(rec->slots);
+        rec->slots = calloc((size_t)slots, sizeof *rec->slots);
+        rec->slot_capacity = rec->slots ? slots : 0;
+        ++recording_array_events;
+    }
+    return rec->slots != NULL;
+}
+/* `rec`'s arrays fitted to what the frames closed lately needed (render_list_need.h list_fit_capacity), as it opens. Its surface groups
+ * are let go first (they were the frame it held). */
+static void fit_recording(recording* rec)
+{
+    for (int k = 0; k < rec->slot_used_count; k++)
+        rec->slots[rec->slot_used[k]] = 0;
+    rec->slot_used_count = rec->grouped = 0;
+#define FIT(array, capacity, need) \
+    resize_array(&rec->array, &rec->capacity, list_fit_capacity(rec->capacity, list_need_entries(recording_need[need])), sizeof *rec->array)
+    FIT(vertices, vertex_capacity, NEED_VERTICES);
+    FIT(triangles, triangle_capacity, NEED_TRIANGLES);
+    FIT(ops, op_capacity, NEED_OPS);
+    FIT(write_rect, write_capacity, NEED_WRITES);
+#undef FIT
+    const int groups = list_fit_capacity(rec->group_capacity, list_need_entries(recording_need[NEED_GROUPS]));
+    if (groups != rec->group_capacity)
+        resize_groups(rec, groups);
+}
+/* RPC render_stats: the bytes the recordings' arrays hold, their allocations, reallocations and frees since start (none a frame in
+ * steady play), the frames closed that lost draws (overflowed: only when memory ran out), and the frames drawn again from the frame
+ * before's opening (recording_derived_opening). */
+void pc_hw_recording_counts(long long* bytes, unsigned long long* events, unsigned long long* overflows, unsigned long long* derived)
+{
+    long long held = 0;
+    for (int i = 0; i < 3; i++) {
+        const recording* rec = &recordings[i];
+        held += (long long)rec->vertex_capacity * (long long)sizeof *rec->vertices
+            + (long long)rec->triangle_capacity * (long long)sizeof *rec->triangles
+            + (long long)rec->op_capacity * (long long)sizeof *rec->ops + (long long)rec->write_capacity * (long long)sizeof *rec->write_rect
+            + (long long)rec->group_capacity * 2 * (long long)sizeof *rec->groups + (long long)rec->slot_capacity * (long long)sizeof *rec->slots;
+    }
+    *bytes = held, *events = recording_array_events, *overflows = recording_overflows, *derived = derived_openings;
+}
+/* A closed frame's use of each array, into the needs. */
+static void recording_used(const recording* rec, int grouped)
+{
+    const int used[RECORDING_NEEDS] = { rec->vertex_count, rec->triangle_count, rec->op_count, rec->writes, grouped };
+    for (int i = 0; i < RECORDING_NEEDS; i++)
+        list_need_update(&recording_need[i], &recording_unused[i], used[i]);
+}
 static int recording_index, newest = 1, previous = 2;
 static uint32_t recording_serial;
 static unsigned arrival[3]; /* vsync each finished frame was presented at */
@@ -6619,7 +6747,7 @@ static recorded_image* record_image_slot(recorded_image_store* store)
         return NULL;
     if (store->image_count == store->image_capacity) {
         const size_t cap = store->image_capacity ? 2 * store->image_capacity : 64;
-        recorded_image* entries = cap <= MAX_RECORDED_OPS ? realloc(store->images, cap * sizeof *entries) : NULL;
+        recorded_image* entries = cap <= SIZE_MAX / sizeof *entries ? realloc(store->images, cap * sizeof *entries) : NULL;
         if (!entries) {
             store->image_incomplete = 1;
             return NULL;
@@ -6740,6 +6868,12 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
     recorded_image* entry = record_image_slot(store);
     if (!entry)
         return;
+    static int drop = -1; /* (ROOD_TEST_DROP_OPENING: every other frame's opening is not kept, as when its page cannot be made: tested) */
+    static unsigned openings;
+    if (drop < 0)
+        drop = getenv("ROOD_TEST_DROP_OPENING") && getenv("ROOD_TEST_DROP_OPENING")[0] == '1';
+    if (kind == IMAGE_OPENING && drop && (++openings & 1))
+        return;
     if (store->image_x + w > 1024) {
         store->image_x = 0;
         store->image_y += store->image_row;
@@ -6752,18 +6886,18 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
 #endif
     )
         page = next_recorded_colour_page(store, h);
+    /* (an opening that cannot be kept is the frame's alone to lose: its later images are kept, and it composes from the frame before it,
+     * recording_derived_opening) */
     if (!page) {
-        store->image_incomplete = 1;
+        store->image_incomplete |= kind != IMAGE_OPENING;
         return;
     }
     const int px = store->image_x, py = store->image_y, s = pc_hw_scale_x, t = pc_hw_scale;
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         if (kind == IMAGE_OPENING) {
-            if (!pc_vk_hw_keep_recorded_opening(page->vk)) {
-                store->image_incomplete = 1;
-                return;
-            }
+            if (!pc_vk_hw_keep_recorded_opening(page->vk, 0))
+                return; /* (the opening alone lost, as above) */
         } else {
             pc_vk_hw_keep_recorded_colour(page->vk, sx * s, sy * t, px * s, py * t, w * s, h * t);
         }
@@ -6778,10 +6912,8 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
         gl_BindFramebuffer(GL_FRAMEBUFFER, page->fbo);
         const int ready = gl_CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
-        if (!ready) {
-            store->image_incomplete = 1;
-            return;
-        }
+        if (!ready)
+            return; /* (the opening alone lost, as above) */
         copy_target_gl(target_fbo, page->fbo, 0, 0, 1024, 512);
     } else {
         gl_Disable(GL_SCISSOR_TEST);
@@ -6800,18 +6932,15 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
     ++store->image_count;
 }
 
-/* Room for one more op in `rec`: its array doubled when full. 0 (and the frame marked as overflowed) when it cannot grow. */
+/* Room for one more op in `rec`: its array grown when full. 0 (and the frame marked as overflowed) when it cannot grow. */
 static int recording_op_room(recording* rec)
 {
     if (rec->op_count < rec->op_capacity)
         return 1;
-    int capacity = rec->op_capacity ? rec->op_capacity * 2 : FIRST_RECORDED_OPS;
-    recorded_op* grown = capacity <= MAX_RECORDED_OPS ? realloc(rec->ops, (size_t)capacity * sizeof *grown) : NULL;
-    if (!grown) {
+    if (!resize_array(&rec->ops, &rec->op_capacity, list_grow_capacity(rec->op_capacity, rec->op_count + 1), sizeof *rec->ops)) {
         rec->overflow = 1;
         return 0;
     }
-    rec->ops = grown, rec->op_capacity = capacity;
     return 1;
 }
 /* The cells (64 x 16) any recorded op has drawn in since the renderer's VRAM was last put right (batches, fills, native lists): a replay (an interpolated frame)
@@ -7012,10 +7141,8 @@ static uint16_t record_screen_line(const float* ends, const short* delta, float 
 static void record_triangle(const float* world, unsigned code, unsigned tpage, unsigned clut, const int* uv, const short* delta, float xscale)
 {
     recording* rec = recording_now();
-    if (rec->triangle_count >= MAX_RECORDED_VERTICES / 3) {
-        rec->overflow = 1;
+    if (!recording_room(rec, 0, 1))
         return;
-    }
     recorded_triangle* t = &rec->triangles[rec->triangle_count++];
     t->has_world = world != NULL;
     t->order = primitive_order;
@@ -7066,11 +7193,8 @@ static int record_vertices(const hw_vertex* batch, int batch_count, int batch_bl
     const baked_glyph* glyphs)
 {
     recording* rec = recording_now();
-    if (rec->vertex_count + batch_count > MAX_RECORDED_VERTICES || !recording_op_room(rec)
-        || (glyphs && rec->triangle_count + batch_count / 3 > MAX_RECORDED_VERTICES / 3)) {
-        rec->overflow = 1;
+    if (!recording_room(rec, batch_count, glyphs ? batch_count / 3 : 0) || !recording_op_room(rec))
         return 0;
-    }
     if (glyphs) {
         int at = rec->vertex_count / 3, n = batch_count / 3, ahead = rec->triangle_count - at;
         if (ahead < 0)
@@ -7101,7 +7225,7 @@ static int record_vertices(const hw_vertex* batch, int batch_count, int batch_bl
         int x = (int)floorf(p->x), y = (int)floorf(p->y), x1 = (int)ceilf(p->x) + 1, y1 = (int)ceilf(p->y) + 1;
         bounds[0] = x < bounds[0] ? x : bounds[0], bounds[1] = y < bounds[1] ? y : bounds[1];
         bounds[2] = x1 > bounds[2] ? x1 : bounds[2], bounds[3] = y1 > bounds[3] ? y1 : bounds[3];
-        if (v % 3 == 0 && rec->triangles[(rec->vertex_count + v) / 3].has_world)
+        if (v % 3 == 0 && (rec->vertex_count + v) / 3 < rec->triangle_count && rec->triangles[(rec->vertex_count + v) / 3].has_world)
             op->has_world = 1;
         if (v % 3 || !(p->flags & FLAG_TEXTURED))
             continue;
@@ -7214,7 +7338,9 @@ static void record_write(int x, int y, int w, int h)
     if (w * h < 64) /* (tiny ones, sync pixels, never matter) */
         return;
     recording* rec = recording_now();
-    if (rec->writes >= MAX_RECORDED_WRITES) {
+    if (rec->writes == rec->write_capacity
+        && !resize_array(&rec->write_rect, &rec->write_capacity, list_grow_capacity(rec->write_capacity, rec->writes + 1),
+            sizeof *rec->write_rect)) {
         rec->overflow = 1;
         ++pc_hw_stats.invalid_count;
         return;
@@ -7330,6 +7456,13 @@ static void finish_recording(recording* rec)
         rec->slots[rec->slot_used[k]] = 0;
     rec->slot_used_count = 0;
     rec->grouped = 0;
+    int keyed = 0;
+    for (int i = 0; i < rec->triangle_count && rec->valid; i++)
+        keyed += rec->triangles[i].keyed && rec->triangles[i].has_world;
+    recording_used(rec, keyed);
+    if ((keyed > rec->group_capacity || (keyed && !rec->slots))
+        && !resize_groups(rec, keyed > rec->group_capacity ? list_grow_capacity(rec->group_capacity, keyed) : rec->group_capacity))
+        rec->valid = 0; /* (no memory for its groups: it cannot be matched) */
     if (!rec->valid)
         return;
     for (int i = 0; i < rec->triangle_count; i++)
@@ -7342,7 +7475,8 @@ static void finish_recording(recording* rec)
         uint32_t surface = rec->triangles[rec->by_surface[i]].surface;
         if (i && rec->triangles[rec->by_surface[i - 1]].surface == surface)
             continue;
-        for (uint32_t slot = (surface * 2654435761u) & (MATCH_SLOTS - 1);; slot = (slot + 1) & (MATCH_SLOTS - 1))
+        const uint32_t mask = (uint32_t)rec->slot_capacity - 1;
+        for (uint32_t slot = (surface * 2654435761u) & mask;; slot = (slot + 1) & mask)
             if (!rec->slots[slot]) {
                 rec->slots[slot] = (uint32_t)i + 1;
                 rec->slot_used[rec->slot_used_count++] = (int)slot;
@@ -7357,7 +7491,10 @@ static int find_match_candidates; /* (how many of the surface the last find_matc
 static const recorded_triangle* find_match(const recording* rec, const recorded_triangle* tri)
 {
     find_match_candidates = 0;
-    for (uint32_t slot = (tri->surface * 2654435761u) & (MATCH_SLOTS - 1);; slot = (slot + 1) & (MATCH_SLOTS - 1)) {
+    if (!rec->slot_capacity)
+        return NULL;
+    const uint32_t mask = (uint32_t)rec->slot_capacity - 1;
+    for (uint32_t slot = (tri->surface * 2654435761u) & mask;; slot = (slot + 1) & mask) {
         uint32_t v = rec->slots[slot];
         if (!v)
             return NULL;
@@ -7708,7 +7845,7 @@ static void apply_image_observation(const recorded_image_store* store, const rec
 
 static int recording_has_opening(const recording* frame)
 {
-    static int none = -1; /* (ROOD_TEST_NO_OPENING: no frame has one, as after an overflow: the presenters' fallback to the live target, tested) */
+    static int none = -1; /* (ROOD_TEST_NO_OPENING: no frame has one, nor one from the frame before: the presenters' fallback to the live target, tested) */
     if (none < 0)
         none = getenv("ROOD_TEST_NO_OPENING") && getenv("ROOD_TEST_NO_OPENING")[0] == '1';
     const recorded_image_store* store = &frame->observed;
@@ -7722,9 +7859,78 @@ static int recording_opening_matches(const recording* frame)
         return 0;
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
-        return pc_vk_hw_recorded_colour_matches(frame->observed.image_pages[0].vk);
+        return pc_vk_hw_recorded_colour_matches(frame->observed.image_pages[frame->observed.images[0].colour.page].vk);
 #endif
     return 1;
+}
+
+/* A frame that lost only its opening (its page could not be made, or was made in a colour format the target has left): the frame closed
+ * right before it, when that one has its own, opening and draws whole. Its opening and its draws replayed are the target as it was when
+ * this frame opened (close_frame opens the next frame as it closes one), so the frame composes and replays from there
+ * (replay_frame). NULL: none (the first frame, or after forget_recordings: those open with their own). */
+static const recording* recording_derived_opening(const recording* frame)
+{
+    if (recording_opening_matches(frame) || frame->overflow || frame->observed.image_incomplete)
+        return NULL;
+    for (int i = 0; i < 3; i++) {
+        const recording* before = &recordings[i];
+        if (i != recording_index && before != frame && before->seq + 1 == frame->seq && recording_opening_matches(before))
+            return before;
+    }
+    return NULL;
+}
+/* `frame`'s derived opening made its own (an opening page of its store, images[0]): the frame before it, `before`, drawn again whole on the
+ * replay target is kept as it would have been at the frame's opening. close_frame does so as `before`'s slot is about to be recorded over:
+ * the frame stays composable while it is the frame before the newest (the picture the display shows while the game draws the next). 0: not
+ * made (no memory: it falls back as any frame without an opening). */
+struct ui_composition;
+static void replay_frame(const recording* a, const recording* b, float t, struct ui_composition* composition);
+static int adopt_derived_opening(recording* frame, const recording* before)
+{
+    recorded_image_store* store = &frame->observed;
+    if (!record_image_slot(store))
+        return 0;
+    flush();
+    replay_frame(before, before, 1.0f, NULL);
+    ms_end();
+    recorded_colour_page* page = next_recorded_colour_page(store, 512);
+    if (!page)
+        return 0;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on()) {
+        if (!pc_vk_hw_keep_recorded_opening(page->vk, 1))
+            return 0;
+    } else
+#endif
+    {
+        gl_Disable(GL_SCISSOR_TEST);
+        if (!page->depth) {
+            make_depth(page->fbo, &page->depth);
+            make_gbuffer(page->fbo, &page->normal, &page->albedo, &page->shade);
+        }
+        gl_BindFramebuffer(GL_FRAMEBUFFER, page->fbo);
+        const int ready = gl_CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (!ready)
+            return 0;
+        copy_target_gl(replay.fbo, page->fbo, 0, 0, 1024, 512);
+    }
+    const recorded_image opening = { .kind = IMAGE_OPENING, .op = 0, .rect = { 0, 0, 1024, 512 },
+        .colour = { (int)store->image_page_count - 1, 0, 0 } };
+    if (store->image_count && store->images[0].kind == IMAGE_OPENING) /* (kept in a colour format the target has left) */
+        store->images[0] = opening;
+    else {
+        memmove(store->images + 1, store->images, store->image_count * sizeof *store->images);
+        store->images[0] = opening;
+        ++store->image_count;
+    }
+    ++derived_openings;
+    return 1;
+}
+/* Whether `frame` can be drawn again: it has its opening, or derives it from the frame before. */
+static int recording_composable(const recording* frame)
+{
+    return recording_opening_matches(frame) || recording_derived_opening(frame);
 }
 
 typedef struct ui_composition ui_composition;
@@ -7769,6 +7975,11 @@ static void replay_bake_under(const hw_vertex* v, int count, const int* clip, in
 static void replay_frame(const recording* a, const recording* b, float t, ui_composition* composition)
 {
     static hw_vertex scratch[MAX_VERTICES];
+    const recording* before = recording_derived_opening(b);
+    if (before) { /* (the target as it was when b opened: the frame before it, drawn again whole; b's own opening, if one is kept, is not used) */
+        replay_frame(before, before, 1.0f, NULL);
+        ++derived_openings;
+    }
     const int authored = a == b;
     memset(replay_records, 0, sizeof replay_records);
     for (int i = 0; i < 3; i++) {
@@ -7794,7 +8005,7 @@ static void replay_frame(const recording* a, const recording* b, float t, ui_com
         }
         render_gain(gain);
     }
-    size_t next_image = 0;
+    size_t next_image = before && store->image_count && store->images[0].kind == IMAGE_OPENING ? 1 : 0;
     for (int o = 0; o <= b->op_count; o++) {
         int retained_capture = 0;
         while (next_image < store->image_count && store->images[next_image].op == o)
@@ -8012,6 +8223,9 @@ void pc_hw_set_display(const pc_present_display* display)
 static int force_replay, replay_ui_composed;
 static int redraw_present_ui(const recording* shown);
 static int redraw_text = 1; /* pc_hw_redraw draws the held-back text into the picture */
+/* RPC ui_upscale {redraw, scene: true}: pc_hw_redraw draws the frame's own draws alone, from its opening (no records, no held text): what the
+ * live target holds for it (a test's oracle of the opening, ui_text_smoke.py). */
+int pc_hw_redraw_scene;
 int pc_hw_redraw_now(int area[4])
 { PC_HW_METER(redraw);
     if (!pc_hw_active)
@@ -8022,7 +8236,7 @@ int pc_hw_redraw_now(int area[4])
     int overlap;
     recording* b = &recordings[newest];
     const recorded_op* op = recording_op(b, everywhere, 0, &overlap);
-    if (!op || !recording_has_opening(b))
+    if (!op || !recording_composable(b))
         return -1;
     op_area(op, area);
     /* A developer option can change the colour format while paused. The
@@ -8035,17 +8249,17 @@ int pc_hw_redraw_now(int area[4])
     /* A frame drawn with the PS1 glyphs has no icons to change: its text and sprites are looked up again here, and
      * would take a prompt mode set since as icons. */
     pc_button_prompts_replay(b->prompts_family != 0);
-    replay_ui_composed = compose_frame(&recordings[previous], b, 1.0f);
+    replay_ui_composed = !pc_hw_redraw_scene && compose_frame(&recordings[previous], b, 1.0f);
     int ui_drawn = replay_ui_composed;
     if (!replay_ui_composed) { /* (bands that blend over the finished scene: drawn over it as presenting does) */
         replay_frame(&recordings[previous], b, 1.0f, NULL);
-        ui_drawn = redraw_present_ui(b);
+        ui_drawn = !pc_hw_redraw_scene && redraw_present_ui(b);
     }
     pc_button_prompts_replay(1);
     shown_rect[0] = shown_was[0], shown_rect[1] = shown_was[1];
     /* Text held back for the window: drawn into the picture (as it would be). With the UI composed from its records that is the composed
      * image's own overlay (the scene's text and the records' glyphs in their order: a damage number's font digits are there alone). */
-    if (redraw_text) {
+    if (redraw_text && !pc_hw_redraw_scene) {
         if (ui_drawn)
             swap_ui_overlay();
         if (overlay_count) {
@@ -8463,7 +8677,7 @@ static void keep_frame(const recording* a, const recording* b)
     int reads = 0, shift[2];
     for (int o = 0; o < b->op_count && !reads; ++o)
         reads = op_reads_other_frame(b, o);
-    if (!pc_vk_on() || !reads || !b->valid || photo_restored || photo_preparing || !recording_opening_matches(b)
+    if (!pc_vk_on() || !reads || !b->valid || photo_restored || photo_preparing || !recording_composable(b)
         || recording_area_shift(a, b, shift) < 0)
         return;
     int rect[4] = { display_rect[0] + shift[0], display_rect[1] + shift[1], display_rect[2], display_rect[3] };
@@ -8518,6 +8732,8 @@ int pc_hw_cells_stale_outside(void)
 /* `rec` begins a frame: nothing in it, its opening the target as it is now. */
 static void open_recording(recording* rec)
 {
+    ms_end(); /* (the opening is the target with what MSAA's twins drew resolved into it: whoever opens a frame, mid-frame too) */
+    fit_recording(rec);
     rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->wire_count = rec->segment_count = 0;
     rec->screen_effect_count = rec->screen_line_count = 0;
     memset(rec->segment_of, 0, sizeof rec->segment_of);
@@ -8541,6 +8757,7 @@ static void close_frame(unsigned vsync)
         render_frame_end(&packet_stats);
         memset(&packet_stats, 0, sizeof packet_stats);
         finish_recording(now);
+        recording_overflows += now->overflow != 0;
         now->prompts_family = pc_ui_draw_published.prompts.family;
         ++frame_serial;
         if (restore_hold && restore_stale)
@@ -8549,6 +8766,8 @@ static void close_frame(unsigned vsync)
             ++restore_whole;
         restore_stale = 0;
         ++restore_frames;
+        if (recording_derived_opening(&recordings[newest]) == &recordings[previous])
+            force_replay |= adopt_derived_opening(&recordings[newest], &recordings[previous]); /* (before the frame before it is recorded over; the replay target holds it now) */
         previous = newest;
         newest = recording_index;
         pc_ui_text_recording();
@@ -8559,7 +8778,9 @@ static void close_frame(unsigned vsync)
         recording* next = recording_now();
         open_recording(next);
         next->seq = ++recording_serial;
-        tex_frame(next->seq, recordings[newest].seq);
+        /* (what B drew with stays; and the frame before it while B derives its opening from that one: recording_derived_opening replays
+         * it, here at the next close or at a present) */
+        tex_frame(next->seq, recording_derived_opening(&recordings[newest]) ? recordings[previous].seq : recordings[newest].seq);
         next->fade = 0, next->fade_order = 0, next->step_fade = 0;
         next->ui_count = next->shape_count = 0;
         next->menu_model = 0;
@@ -8698,7 +8919,7 @@ static GLuint hw_target(void)
         return target_texture;
     }
     if (!pc_hw_draw_interpolate || !matching || interval < shortest || interval > 8 || cut
-        || !recording_opening_matches(b))
+        || !recording_composable(b))
         return target_texture; /* 60 fps, a cut, stale, or after a skip: the newest frame as drawn */
     /* Where B is. The game double-buffers: it draws B into the buffer that
      * is not on screen and shows A meanwhile, flipping to B when it has
@@ -10961,7 +11182,10 @@ static GLuint present_ui(GLuint source)
      * drawn at their places among its own draws: one the game covered after it (the gauges under the memory card screen's backdrop) stays covered) */
     const recording* scene_frame = shown;
     int composed = presenting_replay && replay_ui_composed && source == replay.color && !photo_restored;
-    if (!title && !presenting_replay && !photo_restored && recording_opening_matches(scene_frame)) {
+    /* Without an opening, its own or the frame before's (only the first frame, or memory running out), the live target is the scene and the
+     * records are drawn over it all: never exact, as a record's place among the game's draws is lost (a record the game covered after it,
+     * a menu's background under the rows drawn on it, comes over them) and the target may hold a newer frame's draws than the records'. */
+    if (!title && !presenting_replay && !photo_restored && recording_composable(scene_frame)) {
         render_uv_trace_redraw(scene_frame->seq);
         composed = compose_frame(scene_frame, scene_frame, 1.0f);
         if (!composed)
@@ -11136,7 +11360,12 @@ void pc_hw_present_done(void)
     if (pc_lights_new_frame)
         pc_lights_new_frame();
 }
-static void forget_recordings(void)
+/* The frames recorded so far cannot be replayed (the target was made again at another resolution, the 2D atlas they sample started afresh, or
+ * a restore put the game at another time): the frames closed are let go, and the frame in progress begins again here with the target as it
+ * is now for its opening (open_recording), so it composes and replays like any other frame from its next draw on. Its draws so far are in
+ * that opening; with FORGET_KEEP_RECORDS its UI records and their places stay (they are the same frame's: the places, before every draw
+ * that comes after, draw them over the opening), else they go with the rest (a restore: the frame is of another time). */
+static void forget_recordings(forget_kind kind)
 {
     ++recordings_forgotten;
     kept_cut = recording_serial, kept_cut_valid = 1; /* (the frame in progress is cut: kept_frames.h) */
@@ -11146,6 +11375,8 @@ static void forget_recordings(void)
     ui_overlay_selected = 0;
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
+        if (i == recording_index)
+            continue;
         rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->wire_count = rec->segment_count = 0;
         rec->screen_effect_count = rec->screen_line_count = 0;
         rec->photo_effect_bytes = rec->photo_effect_open = 0;
@@ -11158,6 +11389,27 @@ static void forget_recordings(void)
         rec->fade = 0;
         rec->ui_count = rec->shape_count = 0;
     }
+    recording* open = recording_now();
+    int places = 0;
+    for (int o = 0; o < open->op_count; o++) /* (the record places, in order, at the front of the ops: open_recording keeps the array) */
+        if (open->ops[o].fill == RECORDED_UI && kind == FORGET_KEEP_RECORDS)
+            open->ops[places++] = open->ops[o];
+    uint64_t* orders = places ? malloc((size_t)places * sizeof *orders) : NULL;
+    for (int o = 0; o < places && orders; o++)
+        orders[o] = open->ops[o].order;
+    open_recording(open);
+    open->valid = 0;
+    if (kind != FORGET_KEEP_RECORDS || (places && !orders)) /* (no memory for the places: the records go too, as they have no place) */
+        open->ui_count = open->shape_count = 0, open->menu_model = 0, open->fade = 0;
+    for (int o = 0; o < places && orders; o++)
+        if (recording_op_room(open))
+            open->ops[open->op_count++] = (recorded_op){ .fill = RECORDED_UI, .order = orders[o], .frame = -1, .sampled_frame = -1 };
+    free(orders);
+}
+/* The renderer's first frame opens as every frame after it does (close_frame opens the next): with the target for its opening. */
+static void open_first_recording(void)
+{
+    open_recording(recording_now());
 }
 
 

@@ -23,6 +23,8 @@ extern int pc_hw_restore_holding(void) __attribute__((weak));
 extern void pc_hw_restore_counts(unsigned* partial, unsigned* frames) __attribute__((weak));
 extern void pc_hw_tex_fills(unsigned long long* pages, unsigned long long* palettes, unsigned long long* refused, unsigned long long* forgotten) __attribute__((weak));
 extern void pc_hw_tex_unresolved(unsigned long long* out) __attribute__((weak));
+extern void pc_hw_recording_counts(long long* bytes, unsigned long long* events, unsigned long long* overflows,
+    unsigned long long* derived) __attribute__((weak));
 static void stats(pc_renderer_stats* s)
 {
     memset(s, 0, sizeof *s);
@@ -41,6 +43,8 @@ static void stats(pc_renderer_stats* s)
         pc_hw_tex_fills(&s->page_fills, &s->palette_fills, &s->fills_refused, &s->recordings_forgotten);
     if (pc_hw_tex_unresolved)
         pc_hw_tex_unresolved(s->tex_unresolved);
+    if (pc_hw_recording_counts)
+        pc_hw_recording_counts(&s->recording_bytes, &s->recording_array_events, &s->recording_overflows, &s->derived_openings);
 }
 extern void pc_hw_capture_target(int, int, int, int, pc_target_capture, pc_rq_readback*) __attribute__((weak));
 

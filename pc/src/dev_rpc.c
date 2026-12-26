@@ -504,6 +504,11 @@
  *                                use; list_bytes_pooled: in the kinds' pools; list_array_events: their allocations, reallocations and frees since start)
  *                                (render.c, by list kind); lists_begun: the next
  *                                list id
+ *                                recording_bytes: what the frame recordings' arrays hold (gpu_hw.c, fitted
+ *                                to the frames' need); recording_array_events: their allocations,
+ *                                reallocations and frees since start; recording_overflows: frames
+ *                                closed that lost draws (only when memory ran out); derived_openings:
+ *                                frames drawn again from the opening of the frame before (theirs lost)
  *   read {address, length}       hex bytes from guest RAM, scratchpad or host data
  *   write {address, hex}         patch guest RAM or scratchpad
  *   state                        Vagrant Story snapshot (zone, room, player, music)
@@ -3765,7 +3770,10 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, result);
     } else if (!strcmp(method, "ui_upscale")) {
         /* 2D / UI magnification statistics; {verify: true} also reads the
-         * atlas back and checks it against the CPU reference of MMPX. */
+         * atlas back and checks it against the CPU reference of MMPX; {full:
+         * "sprite" | "glyph"}: the next sprite or glyph image found
+         * mid-frame is taken as not fitting (its caller starts the atlas afresh
+         * there: gpu_hw.c restart_atlas). */
         int flag = 0;
         long mismatches = -1, foreign = -1;
         int checked = -1;
@@ -3773,6 +3781,10 @@ static void handle_method(int peer, const char* request)
             checked = pc_ui_upscale_verify(&mismatches, &foreign);
         if (params && bool_value(member(params, "reset"), &flag) && flag)
             pc_ui_upscale_reset();
+        extern void pc_hw_ask_atlas_full(int kind) __attribute__((weak));
+        char full[16];
+        if (params && &pc_hw_ask_atlas_full && string_value(member(params, "full"), full, sizeof full))
+            pc_hw_ask_atlas_full(!strcmp(full, "sprite") ? 1 : !strcmp(full, "glyph") ? 2 : 0);
         char path[400];
         int area[4] = { 0, 0, 0, 0 };
         /* {poke: [x, y, w, h, value]}: native VRAM rectangle set to `value`
@@ -3796,11 +3808,19 @@ static void handle_method(int peer, const char* request)
             return;
         }
         /* {redraw: PATH}: the newest frame drawn again as recorded (with the
-         * current options) and the scaled target written there (PPM). */
+         * current options) and the scaled target written there (PPM);
+         * scene: true, its own draws alone from its opening (no records, no
+         * held text: what the live target holds for it). */
 
         if (params && string_value(member(params, "redraw"), path, sizeof path)) {
             extern int pc_hw_redraw(int area[4]);
-            if (pc_hw_redraw(area) || !pc_hw_dump || pc_hw_dump(path, PC_HW_DUMP_REPLAY, NULL)) {
+            extern int pc_hw_redraw_scene;
+            int scene = 0;
+            bool_value(member(params, "scene"), &scene);
+            pc_hw_redraw_scene = scene;
+            const int failed = pc_hw_redraw(area);
+            pc_hw_redraw_scene = 0;
+            if (failed || !pc_hw_dump || pc_hw_dump(path, PC_HW_DUMP_REPLAY, NULL)) {
                 fail(peer, id, -32000, "nothing recorded to redraw");
                 return;
             }
@@ -5039,7 +5059,7 @@ static void handle_method(int peer, const char* request)
             "\"effect_markers\":%d,\"effect_polygons\":%d,\"skipped_effect_triangles\":%d,"
             "\"legacy_effect_triangles\":%d,\"vram_syncs\":%d,\"stale_rects\":%d,\"uv_effects\":%d,"
             "\"narrowed_triangles\":%d,\"frame_serial\":%u,\"afterimages_skipped\":%ld,"
-            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"fills_refused\":%llu,\"recordings_forgotten\":%llu,\"restore_held\":%d,\"restore_partial\":%u,\"restore_frames\":%u,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u,\"stale_outside\":%d,\"tex_unresolved\":{\"draws\":%llu,\"text\":%llu,\"lists\":%llu,\"atlas\":%llu,\"rays_full\":%llu}}",
+            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"fills_refused\":%llu,\"recordings_forgotten\":%llu,\"restore_held\":%d,\"restore_partial\":%u,\"restore_frames\":%u,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u,\"stale_outside\":%d,\"recording_bytes\":%lld,\"recording_array_events\":%llu,\"recording_overflows\":%llu,\"derived_openings\":%llu,\"tex_unresolved\":{\"draws\":%llu,\"text\":%llu,\"lists\":%llu,\"atlas\":%llu,\"rays_full\":%llu}}",
             st.lists, st.instances, st.native_triangles,
             st.meshes, st.mesh_polygons, st.mesh_updates,
             st.object_lists, st.object_instances, st.object_triangles,
@@ -5054,7 +5074,7 @@ static void handle_method(int peer, const char* request)
             &pc_weather_drops ? pc_weather_drops : 0, &pc_weather_drops_hidden ? pc_weather_drops_hidden : 0,
             r.gi_tex_pairs, r.gi_tex_pairs_dropped, r.gi_mover_entries, r.page_fills, r.palette_fills, r.fills_refused, r.recordings_forgotten,
             r.restore_held, r.restore_partial, r.restore_frames, st.list_bytes, st.list_bytes_unneeded, st.list_bytes_pooled, st.list_array_events, st.lists_begun,
-            r.stale_outside, r.tex_unresolved[0], r.tex_unresolved[1], r.tex_unresolved[2], r.tex_unresolved[3], r.tex_unresolved[4]);
+            r.stale_outside, r.recording_bytes, r.recording_array_events, r.recording_overflows, r.derived_openings, r.tex_unresolved[0], r.tex_unresolved[1], r.tex_unresolved[2], r.tex_unresolved[3], r.tex_unresolved[4]);
         reply(peer, id, result);
     } else if (!strcmp(method, "scene")) {
         if (!pc_scene_triangles) {

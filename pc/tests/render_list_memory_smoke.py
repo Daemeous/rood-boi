@@ -17,6 +17,11 @@ the small room with MIXED spawned passive (blended actors among opaque ones: a k
 whose need must not fall to 0 and free it between them) and the big room after it, with the same checks. Measured: 11.0 MB, 13.4 at most between, 12.2 again
 (by slot before: 28.4, 36.1, 28.4; without any trim 35.7, 43.0 and 43.0, growing with every big room: 71 MB after 22 room changes).
 
+The frame recordings' arrays (gpu_hw.c: the draws of the three frames kept for replays and composing, render_stats recording_bytes)
+follow the frames' measured need the same way (render_list_need.h): in every room no frame closed has lost draws (recording_overflows
+0: they grow while filled), STEADY more vsyncs in the settled room do not reallocate them (recording_array_events), and back in the
+small room they hold within RETURN of their first figure.
+
     python3 pc/tests/render_list_memory_smoke.py [--card pc/build/test-card1.mcd]
 
 SKIP (77) without the pinned test card."""
@@ -72,7 +77,7 @@ def goto(g, room):
     check((state["zone"], state["room"]) == room and frames > 0 and lists * frames > 2048,
           f"room {room[0]}/{room[1]} reached and drawn: {frames} game frames, {lists:.1f} lists a frame (every slot of the ring reused twice over)")
     settled(g, f"room {room[0]}/{room[1]}", stats)
-    return stats["list_bytes"] / 1048576, lists
+    return stats["list_bytes"] / 1048576, lists, stats["recording_bytes"] / 1048576
 
 
 def settled(g, where, stats):
@@ -89,6 +94,11 @@ def settled(g, where, stats):
     check(steady_frames > 0 and events == 0,
           f"{where} settled: the lists' arrays are not reallocated ({events} allocations, reallocations or frees "
           f"over {steady_frames} game frames)")
+    check(steady["recording_overflows"] == 0, f"{where}: no frame recorded so far has lost draws ({steady['recording_overflows']} did)")
+    events = steady["recording_array_events"] - stats["recording_array_events"]
+    check(steady_frames > 0 and events == 0,
+          f"{where} settled: the frame recordings' arrays ({stats['recording_bytes'] / 1048576:.2f} MB) are not reallocated "
+          f"({events} allocations, reallocations or frees over {steady_frames} game frames)")
 
 
 def mixed(g):
@@ -127,9 +137,11 @@ def main():
         return 77
     g = checkpoints.launch_at("save_room", card=args.card, fast=True)
     try:
-        small, small_lists = goto(g, SMALL)
-        big, big_lists = max(goto(g, room) for room in BETWEEN)
-        again, again_lists = goto(g, SMALL)
+        small, small_lists, small_rec = goto(g, SMALL)
+        between = [goto(g, room) for room in BETWEEN]
+        big, big_lists, _ = max(between)
+        big_rec = max(b[2] for b in between)
+        again, again_lists, again_rec = goto(g, SMALL)
         mixed(g)
         goto(g, BIG)  # (its pools: the actor sets of the spawned, a kind's lists this room draws fewer of)
     finally:
@@ -138,6 +150,9 @@ def main():
           f"small room again {again:.1f} MB ({again_lists:.1f})", flush=True)
     check(again < small * RETURN, f"back in the small room the lists hold what its lists need ({again:.1f} MB, its first {small:.1f}, "
           f"bound {small * RETURN:.2f}; the big room's {big:.1f})")
+    print(f"frame recordings: small room {small_rec:.2f} MB, at most {big_rec:.2f} between, small room again {again_rec:.2f}", flush=True)
+    check(again_rec < small_rec * RETURN, f"back in the small room the frame recordings hold what its frames need ({again_rec:.2f} MB, "
+          f"its first {small_rec:.2f}, bound {small_rec * RETURN:.2f}; at most {big_rec:.2f} between)")
     if failures:
         print(f"{len(failures)} check(s) failed")
         return 1

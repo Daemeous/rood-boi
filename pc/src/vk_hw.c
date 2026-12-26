@@ -1653,8 +1653,9 @@ static void copy_target(const vk_target* src, vk_target* dst, int x0, int y0, in
 }
 
 /* The opening is the target as it was (its size then: the page's colour image is the whole VRAM's, the G-buffer and depth the
- * target's); one kept at another size is made again. */
-int pc_vk_hw_keep_recorded_opening(struct pc_vk_recorded_colour* page)
+ * target's); one kept at another size is made again. `from_replay`: the replay target's instead (a frame drawn again whole: the opening
+ * of the frame after it, gpu_hw.c adopt_derived_opening). */
+int pc_vk_hw_keep_recorded_opening(struct pc_vk_recorded_colour* page, int from_replay)
 {
     if (page->opening.depth.image && (page->opening.depth.width != vk_hw.width || page->opening.depth.height != vk_hw.height))
         destroy_target(&page->opening);
@@ -1666,7 +1667,7 @@ int pc_vk_hw_keep_recorded_opening(struct pc_vk_recorded_colour* page)
     opening.color = page->image;
     vk_end_rendering();
     vk_barrier();
-    copy_target(&vk_hw.live, &opening, 0, 0, vk_hw.width, vk_hw.height);
+    copy_target(from_replay ? &vk_hw.replay : &vk_hw.live, &opening, 0, 0, vk_hw.width, vk_hw.height);
     page->opening.layer = opening.layer; /* (made with the copy) */
     return 1;
 }

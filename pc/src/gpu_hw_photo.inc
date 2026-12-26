@@ -295,6 +295,42 @@ static int photo_copy_draw_sequence(void)
     return 1;
 }
 
+/* A copy of the `bytes` at `from` (NULL for none; `*failed` set when not made). */
+static void* photo_copy_of(const void* from, size_t bytes, int* failed)
+{
+    void* copy = bytes ? malloc(bytes) : NULL;
+    if (bytes && !copy)
+        *failed = 1;
+    else if (copy)
+        memcpy(copy, from, bytes);
+    return copy;
+}
+/* The recording's own arrays let go (its pointers left as they were). */
+static void photo_free_recording_arrays(recording* frame)
+{
+    free(frame->ops);
+    free(frame->photo_effects);
+    release_recorded_images(&frame->observed);
+    free(frame->photo_placements);
+    free(frame->vertices);
+    free(frame->triangles);
+    free(frame->write_rect);
+    free(frame->groups);
+    free(frame->slots);
+}
+/* The recording's arrays let go to another: none left in it. */
+static void photo_give_up_arrays(recording* frame)
+{
+    frame->ops = NULL;
+    frame->photo_effects = NULL;
+    frame->observed = (recorded_image_store){ 0 };
+    frame->photo_placements = NULL;
+    frame->vertices = NULL;
+    frame->triangles = NULL;
+    frame->write_rect = NULL;
+    frame->groups = frame->by_surface = frame->slot_used = NULL;
+    frame->slots = NULL;
+}
 static int photo_copy_recordings(recording target[3], const recording source[3])
 {
     for (int i = 0; i < 3; ++i) {
@@ -322,7 +358,36 @@ static int photo_copy_recordings(recording target[3], const recording source[3])
         }
         if (placements)
             memcpy(placements, src->photo_placements, placement_bytes);
+        /* (the draws and the surface groups, each to its use: the copy is fitted again as it opens) */
+        int failed = 0;
+        hw_vertex* vertices = photo_copy_of(src->vertices, (size_t)src->vertex_count * sizeof *src->vertices, &failed);
+        recorded_triangle* triangles = photo_copy_of(src->triangles, (size_t)src->triangle_count * sizeof *src->triangles, &failed);
+        int(*write_rect)[5] = photo_copy_of(src->write_rect, (size_t)src->writes * sizeof *src->write_rect, &failed);
+        uint32_t* slots = photo_copy_of(src->slots, (size_t)src->slot_capacity * sizeof *src->slots, &failed);
+        int* groups = src->grouped ? malloc(2 * (size_t)src->grouped * sizeof *groups) : NULL;
+        failed |= src->grouped && !groups;
+        if (failed) {
+            free(groups);
+            free(slots);
+            free(write_rect);
+            free(triangles);
+            free(vertices);
+            free(placements);
+            free(effects);
+            free(ops);
+            return 0;
+        }
+        if (groups) {
+            memcpy(groups, src->by_surface, (size_t)src->grouped * sizeof *groups);
+            memcpy(groups + src->grouped, src->slot_used, (size_t)src->slot_used_count * sizeof *groups);
+        }
         memcpy(dst, src, sizeof *dst);
+        dst->vertices = vertices, dst->vertex_capacity = src->vertex_count;
+        dst->triangles = triangles, dst->triangle_capacity = src->triangle_count;
+        dst->write_rect = write_rect, dst->write_capacity = src->writes;
+        dst->slots = slots;
+        dst->groups = dst->by_surface = groups, dst->group_capacity = src->grouped;
+        dst->slot_used = groups ? groups + src->grouped : NULL;
         dst->photo_effects = effects;
         dst->photo_effect_capacity = src->photo_effect_bytes;
         dst->photo_placements = placements;
@@ -336,12 +401,8 @@ static int photo_copy_recordings(recording target[3], const recording source[3])
 
 static void photo_free_recordings(recording frames[3])
 {
-    for (int i = 0; i < 3; ++i) {
-        free(frames[i].ops);
-        free(frames[i].photo_effects);
-        release_recorded_images(&frames[i].observed);
-        free(frames[i].photo_placements);
-    }
+    for (int i = 0; i < 3; ++i)
+        photo_free_recording_arrays(&frames[i]);
 }
 
 static void photo_gl_copy(GLuint from, GLuint to, int colors)
@@ -573,12 +634,8 @@ int pc_hw_photo_restore_now(void)
 #define COPY(value, field) memcpy(value, photo_picture->field, sizeof photo_picture->field)
     photo_free_recordings(recordings);
     COPY(recordings, frames);
-    for (int i = 0; i < 3; ++i) {
-        photo_picture->frames[i].ops = NULL;
-        photo_picture->frames[i].photo_effects = NULL;
-        photo_picture->frames[i].observed = (recorded_image_store){ 0 };
-        photo_picture->frames[i].photo_placements = NULL;
-    }
+    for (int i = 0; i < 3; ++i)
+        photo_give_up_arrays(&photo_picture->frames[i]);
     RESTORE(recording_index, index); RESTORE(newest, newest); RESTORE(previous, previous);
     COPY(arrival, arrival); COPY(display_rect, display); COPY(shown_rect, shown);
     RESTORE(present_world, world);

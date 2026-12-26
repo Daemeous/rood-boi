@@ -54,6 +54,9 @@ typedef struct {
     unsigned long long page_fills, palette_fills; /* gpu_hw.c: the GPU's copies of a page or a palette made again */
     unsigned long long fills_refused, recordings_forgotten; /* gpu_hw.c: fills with every layer or slot kept; the replay's frames let go */
     unsigned long long tex_unresolved[5]; /* gpu_hw.c pc_hw_tex_unresolved: what drew without its texture resources made current, by reader (UNRESOLVED_*) */
+    long long recording_bytes; /* gpu_hw.c: the bytes the frame recordings' arrays hold (fitted to the frames' measured need) */
+    unsigned long long recording_array_events, recording_overflows; /* their allocations, reallocations and frees; frames that lost draws */
+    unsigned long long derived_openings; /* frames drawn again from the opening of the frame before (theirs lost) */
 } pc_renderer_stats;
 int pc_renderer_rq(pc_rq* rq);
 void pc_rq_run(pc_rq* rq); /* the renderer's side: the one handler table */
