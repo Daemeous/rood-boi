@@ -203,7 +203,8 @@ typedef struct {
  * shows (0 none, 1 processing at progress_x, 2 complete in progress_colour); the edge it holds (menu_edges.h
  * pc_menu_file_element_edge); the codes of its words (text: the panel's,
  * with its 0xFA spacing pairs, to 0xFF; place: the location's name; in_use, empty, fresh: the slot's words), and the
- * two location CLUTs the draw uploads (_mcData's: the pictures' palettes, data for d.image_load). */
+ * two location CLUTs the draw uploads (_mcData's: the pictures' palettes, data for d.image_load); palette,
+ * location_palette: the images (images.h) of the row's palette and of the location palette put in its place. */
 typedef struct {
     int id, x, y, w, h, selected, unavailable, outer, inner, slot, location, saving, arrow;
     int slot_state, map, saves, clears, hours, minutes, seconds, hp, hp_max, mp, mp_max;
@@ -211,6 +212,7 @@ typedef struct {
     int number, picture, picture_page, picture_u, picture_v; /* the file number shown; a save's own small picture (cell's page word, u, v) */
     unsigned char text[32], place[48], in_use[32], empty[32], fresh[32];
     unsigned short cluts[2][256];
+    char palette[24], location_palette[24];
 } pc_classic_file_element;
 #define PC_CLASSIC_SITE_FILE_ELEMENT 43
 /* MENUF's screens: pc_classic_menuf (classic_parity.h, with its calls' ops). */

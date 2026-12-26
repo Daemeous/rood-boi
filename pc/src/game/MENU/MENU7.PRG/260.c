@@ -136,15 +136,6 @@ static void _renderClut(int xy, void* arg1, int wh, const char* name)
     pc_palette_upload(&rect, arg1, name);
 }
 
-static void _readImage(int xy, void* buffer, int wh)
-{
-    RECT rect;
-
-    *(int*)&rect.x = xy;
-    *(int*)&rect.w = wh;
-    pc_vram_read(&rect, buffer);
-}
-
 static void _rMemcpy(void* dst, void const* src, int count)
 {
     do {
@@ -950,7 +941,9 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
         }
         var2 = element->slotId;
         if (var2 < PC_LIST_MAX) {
-            _readImage(vs_getXY(768, 227), clut, vs_getWH(256, 1));
+            /* the row's palette kept, the location palette in its place for the picture, the palette put back */
+            pc_image palette = pc_image_create("card.palette", 256, 1), location_palette = pc_image_create("card.location_palette", 256, 1);
+            pc_image_read(palette, 0, 0, 256, 1, clut);
             saveInfo = &_saveFileInfo[var2];
             location = element->saveLocation - 1;
             var1 = saveInfo->summary.base.slotState;
@@ -972,28 +965,28 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
             } else {
                 locationClut = _mcData->locationCluts[0];
             }
-            _renderClut(vs_getXY(768, 227), locationClut, vs_getWH(256, 1), "card.location_palette");
+            pc_image_write(location_palette, 0, 0, 256, 1, locationClut);
             if (element->picture != 0) {
                 int cellPage, cellU, cellV;
                 cellPage = pc_save_picture_cell_page(element->picture - 1, &cellU, &cellV);
                 _drawSprt((element->x - 64) | y, cellU | (cellV << 8) | (int)((unsigned)PC_SAVE_PICTURE_CLUT(element->picture - 1) << 16), vs_getWH(64, 32),
                     cellPage | 0x100 | ((8 - element->outertextBlendFactor) << 19));
             } else if (location < 0) {
-                uvClut = (~location << 13) | vs_getUV0Clut(64, 0, 768, 227);
+                uvClut = (~location << 13) | (64 | (unsigned)pc_image_palette_word(location_palette, 0, 0) << 16);
                 xy = (element->x - 64) | y;
                 _drawSprt(xy, uvClut, vs_getWH(64, 32),
                     ((8 - element->outertextBlendFactor) << 19) | 0x9C);
             } else {
                 int v0;
                 uvClut = ((location & 8) * 8) | ((location & 7) << 0xD)
-                       | vs_getUV0Clut(0, 0, 768, 227);
+                       | ((unsigned)pc_image_palette_word(location_palette, 0, 0) << 16);
                 xy = (element->x - 64) | y;
                 new_var = (((location & 0x30) * 4) + 832) & 0x3FF;
                 v0 = new_var >> 6;
                 var_a3 = (((8 - element->outertextBlendFactor) << 19) | 0x90);
                 _drawSprt(xy, uvClut, vs_getWH(64, 32), v0 | var_a3);
             }
-            _renderClut(vs_getXY(768, 227), clut, vs_getWH(256, 1), "card.palette");
+            pc_image_write(palette, 0, 0, 256, 1, clut);
             _drawSaveInfoUI((element->x - 22) | y, vs_uiids_number);
             _renderInteger((element->x - 9) | y, _pcFileNo[var2], 0xAU);
             slotState = saveInfo->summary.base.slotState;
@@ -1100,6 +1093,8 @@ static void _pcFileElement(fileMenuElements_t* element)
     }
     memset(&record, 0, sizeof record);
     record.edge = pc_classic_edge_code(layer);
+    memcpy(record.palette, "card.palette", sizeof "card.palette");
+    memcpy(record.location_palette, "card.location_palette", sizeof "card.location_palette");
     record.id = element - _fileMenuElements;
     record.inner = element->innertextBlendFactor;
     record.arrow = _pcArrowState ? *_pcArrowState : 0;

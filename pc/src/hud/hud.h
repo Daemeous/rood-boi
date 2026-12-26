@@ -182,6 +182,7 @@ typedef struct {
         int number, picture, picture_page, picture_u, picture_v;
         unsigned char text[32], place[48], in_use[32], empty[32], fresh[32];
         unsigned short cluts[2][256];
+        char palette[24], location_palette[24];
     } file;                                           /* file_element: pc_classic_file_element's */
     struct { int screen, count; unsigned char prompt[2][8]; } menuf; /* menuf: pc_classic_menuf's (its calls:
                                                                        * pc_classic_menuf_calls, classic_parity.c) */

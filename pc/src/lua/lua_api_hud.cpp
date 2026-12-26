@@ -1457,52 +1457,71 @@ int api_draw_run(lua_State* L)
     return 1;
 }
 
-// d.image_store(x, y, w, h): classic only: the VRAM rectangle (w * h at most 1024 pixels) read into the draw's own
-// buffer (StoreImage), for d.image_restore. d.image_load(x, y, w, h, pixels): the rectangle uploaded (LoadImage):
-// pixels a string of w * h 16-bit pixels (2 bytes each, little-endian: a record's CLUT, e.file.cluts). d.image_restore():
-// the last rectangle read put back. In an immediate draw (MENU7's file menu) each is done in its place among the
-// packets (the game's CLUT swaps: read, upload, the sprite, put back); elsewhere at once, as the draw is made.
+// The place of image `name` for now (images.h): its rectangle in the texture space; false when no image has that name.
+extern "C" int pc_image_home_at(int i, const char** name, int* x, int* y, int* w, int* h) __attribute__((weak));
+static bool image_place(const char* name, int* x, int* y, int* w, int* h)
+{
+    const char* at = nullptr;
+    for (int i = 0; pc_image_home_at && pc_image_home_at(i, &at, x, y, w, h); ++i)
+        if (!std::strcmp(at, name))
+            return true;
+    return false;
+}
+// A rectangle of image `name` (arguments 1..5: name, x, y, w, h in the image's own words) in the texture space.
+static void image_rect(lua_State* L, const char* fn, int* x, int* y, int* w, int* h)
+{
+    const char* name = luaL_checkstring(L, 1);
+    lua_Integer rx = luaL_checkinteger(L, 2), ry = luaL_checkinteger(L, 3), rw = luaL_checkinteger(L, 4),
+                rh = luaL_checkinteger(L, 5);
+    int ix, iy, iw, ih;
+    if (!image_place(name, &ix, &iy, &iw, &ih))
+        luaL_error(L, "%s: no image named %s", fn, name);
+    if (rx < 0 || ry < 0 || rw < 1 || rh < 1 || rx + rw > iw || ry + rh > ih || rw * rh > 1024)
+        luaL_error(L, "%s: a rectangle of %s (%d x %d) of 1..1024 words", fn, name, iw, ih);
+    *x = ix + (int)rx, *y = iy + (int)ry, *w = (int)rw, *h = (int)rh;
+}
+
+// d.image_store(name, x, y, w, h): classic only: a rectangle of image `name` (images.h; x, y, w, h in its own words,
+// w * h at most 1024) read into the draw's own buffer, for d.image_restore. d.image_load(name, x, y, w, h, pixels): the
+// rectangle written: pixels a string of w * h 16-bit words (2 bytes each, little-endian: a record's CLUT, e.file.cluts);
+// d.image_load(upload): a record's upload (menuf_load's `pixels`: the game's, kept by the recorder) made again, where the
+// game made it. d.image_restore(): the last rectangle read put back. In an immediate draw (MENU7's file menu) each is
+// done in its place among the packets (the game's CLUT swaps: read, upload, the sprite, put back); elsewhere at once.
 int api_image_store(lua_State* L)
 {
     const char* fn = "rood.draw.image_store";
-    lua_Integer x = luaL_checkinteger(L, 1), y = luaL_checkinteger(L, 2), w = luaL_checkinteger(L, 3),
-                h = luaL_checkinteger(L, 4);
-    if (x < 0 || y < 0 || x + w > 1024 || y + h > 512 || w < 1 || h < 1 || w * h > 1024)
-        return luaL_error(L, "%s: a rectangle in VRAM (1024 x 512) of 1..1024 pixels", fn);
+    int x, y, w, h;
+    image_rect(L, fn, &x, &y, &w, &h);
     need_classic(L, fn);
     pc_hud_classic_cmd* c = next_classic(PC_HUD_CMD_IMAGE_STORE);
     if (c)
-        c->x = (int)x, c->y = (int)y, c->w = (int)w, c->h = (int)h;
+        c->x = x, c->y = y, c->w = w, c->h = h;
     lua_pushboolean(L, c != nullptr);
     return 1;
 }
 int api_image_load(lua_State* L)
 {
     const char* fn = "rood.draw.image_load";
-    lua_Integer x = luaL_checkinteger(L, 1), y = luaL_checkinteger(L, 2), w = luaL_checkinteger(L, 3),
-                h = luaL_checkinteger(L, 4);
-    size_t size = 0;
-    if (lua_type(L, 5) == LUA_TNUMBER) { // a record's upload (menuf_load's `pixels`: the game's, kept by the recorder)
-        int ux = 0, uy = 0, uw = 0, uh = 0;
-        const void* kept = pc_classic_immediate_upload((int)luaL_checkinteger(L, 5) - 1, &ux, &uy, &uw, &uh);
+    if (lua_type(L, 1) == LUA_TNUMBER) { // a record's upload, where the game made it
+        int x = 0, y = 0, w = 0, h = 0;
+        const void* kept = pc_classic_immediate_upload((int)luaL_checkinteger(L, 1) - 1, &x, &y, &w, &h);
         if (!kept)
-            return luaL_error(L, "%s: no upload %d kept", fn, (int)lua_tointeger(L, 5));
-        if (x < 0 || y < 0 || x + w > 1024 || y + h > 512 || w != uw || h != uh)
-            return luaL_error(L, "%s: a rectangle in VRAM (1024 x 512) of the upload's size (%d x %d)", fn, uw, uh);
+            return luaL_error(L, "%s: no upload %d kept", fn, (int)lua_tointeger(L, 1));
         need_classic(L, fn);
         pc_hud_classic_cmd* c = next_classic(PC_HUD_CMD_IMAGE_LOAD);
         if (c) {
             c->text = (const char*)kept;
-            c->x = (int)x, c->y = (int)y, c->w = (int)w, c->h = (int)h;
+            c->x = x, c->y = y, c->w = w, c->h = h;
         }
         lua_pushboolean(L, c != nullptr);
         return 1;
     }
-    const char* pixels = luaL_checklstring(L, 5, &size);
-    if (x < 0 || y < 0 || x + w > 1024 || y + h > 512 || w < 1 || h < 1 || w * h > 1024)
-        return luaL_error(L, "%s: a rectangle in VRAM (1024 x 512) of 1..1024 pixels", fn);
+    int x, y, w, h;
+    image_rect(L, fn, &x, &y, &w, &h);
+    size_t size = 0;
+    const char* pixels = luaL_checklstring(L, 6, &size);
     if (size != (size_t)(w * h * 2))
-        return luaL_error(L, "%s: %d bytes of pixels for %d x %d (2 a pixel)", fn, (int)size, (int)w, (int)h);
+        return luaL_error(L, "%s: %d bytes of pixels for %d x %d (2 a word)", fn, (int)size, w, h);
     need_classic(L, fn);
     unsigned at = (classic_arena_used + 3u) & ~3u;
     pc_hud_classic_cmd* c = at + size <= sizeof classic_arena ? next_classic(PC_HUD_CMD_IMAGE_LOAD) : nullptr;
@@ -1510,7 +1529,7 @@ int api_image_load(lua_State* L)
         std::memcpy(classic_arena + at, pixels, size);
         c->text = classic_arena + at;
         classic_arena_used = at + (unsigned)size;
-        c->x = (int)x, c->y = (int)y, c->w = (int)w, c->h = (int)h;
+        c->x = x, c->y = y, c->w = w, c->h = h;
     }
     lua_pushboolean(L, c != nullptr);
     return 1;
@@ -2671,6 +2690,10 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
             lua_rawseti(L, -2, i + 1);
         }
         lua_setfield(L, -2, "cluts");
+        lua_pushstring(L, e.palette);
+        lua_setfield(L, -2, "palette");
+        lua_pushstring(L, e.location_palette);
+        lua_setfield(L, -2, "location_palette");
         lock_table(L);
         lua_setfield(L, -2, "file");
     } else if (k == PC_HUD_MENUF) { // MENUF's screens: the frame's calls (classic_parity.h pc_classic_menuf), in order
@@ -2732,7 +2755,7 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "epoch", f.map_rooms.epoch);
         lock_table(L);
         lua_setfield(L, -2, "map");
-    } else if (k == PC_HUD_MENUF_LOAD) { // MENUF's uploads: each upload's rectangle and its pixels' handle
+    } else if (k == PC_HUD_MENUF_LOAD) { // MENUF's uploads: each upload's size and its handle (d.image_load makes it again where the game did)
         lua_createtable(L, 0, 3);
         set_int(L, "screen", f.menuf_load.screen);
         set_int(L, "phase", f.menuf_load.phase);
@@ -2740,9 +2763,7 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         for (int i = 0; i < f.menuf_load.uploads; ++i) {
             int x = 0, y = 0, w = 0, h = 0;
             const void* pixels = pc_classic_immediate_upload(i, &x, &y, &w, &h);
-            lua_createtable(L, 0, 5);
-            set_int(L, "x", x);
-            set_int(L, "y", y);
+            lua_createtable(L, 0, 3);
             set_int(L, "w", w);
             set_int(L, "h", h);
             if (pixels)

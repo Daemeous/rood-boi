@@ -496,23 +496,25 @@ function rood.draw.button_background(x, y, w, h) end
 ---@return boolean queued
 function rood.draw.draw_run(mode, after, first, second) end
 
----Classic: read a VRAM rectangle (1..1024 pixels) into the draw's own buffer.
+---Classic: read a rectangle of image `name` (its own words, 1..1024 of them) into the draw's own buffer.
+---@param name string an image's name (e.file.palette)
 ---@param x integer
 ---@param y integer
 ---@param w integer
 ---@param h integer
 ---@return boolean queued
-function rood.draw.image_store(x, y, w, h) end
+function rood.draw.image_store(name, x, y, w, h) end
 
----Classic: upload `pixels` (a string of `w * h` 16-bit pixels, little-endian, or a record's upload
----handle `e.load.uploads[i].pixels`) to VRAM.
----@param x integer
----@param y integer
----@param w integer
----@param h integer
----@param pixels string | integer
+---Classic: write `pixels` (a string of `w * h` 16-bit words, little-endian) to a rectangle of image `name`; or, given
+---only a record's upload handle (`e.load.uploads[i].pixels`), make that upload again where the game made it.
+---@param name string | integer an image's name (e.file.location_palette), or an upload handle
+---@param x? integer
+---@param y? integer
+---@param w? integer
+---@param h? integer
+---@param pixels? string
 ---@return boolean queued
-function rood.draw.image_load(x, y, w, h, pixels) end
+function rood.draw.image_load(name, x, y, w, h, pixels) end
 
 ---Classic: put the last read back.
 ---@return boolean queued

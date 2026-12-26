@@ -56,6 +56,12 @@ static const pc_image_home pc_image_homes[] __attribute__((section(".data.rood_h
     /* The save list's row pictures (MENU7 and TITLE's file menus): 2 x 3 cells of 64 x 32 16-bit texels. The battle code hands this
      * memory out to characters' textures: the file menu keeps what lies here as it puts the first picture in and puts it back after. */
     { "card.save_pictures", PC_IMAGE_TEXTURE, 2, 640, 0, 128, 96 },
+    /* A file's row in those lists: its palette row (MENU7 and TITLE _drawFileMenuElement), with the location palette put in its place for the row's
+     * picture, then put back. */
+    { "card.palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
+    { "card.location_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
+    { "title.card_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
+    { "title.location_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
     /* The memory card screens' sheet (MENU7 _initMemcard; the title's copy: TITLE 22C.c). */
     { "card.sheet", PC_IMAGE_TEXTURE, 0, 800, 256, 224, 256 },
     { "title.card_sheet", PC_IMAGE_TEXTURE, 0, 800, 256, 224, 256 },
