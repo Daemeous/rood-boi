@@ -1634,6 +1634,23 @@ void vs_mainMenu_renderTabNavigation(int mode)
 #ifdef ROOD_PC
 extern float pc_menu_end_fade, pc_menu_end_fade_length; /* gpu_hw.c */
 extern void pc_menu_row_items_from(int first, int own) __attribute__((weak)); /* hud_bridge.c */
+/* The opacity (0..255) at an end row's outer edge (menu_end_fade, menu_end_fade_length): whole at the list's side. */
+static int _endFadeOuter(void)
+{
+    float length = pc_menu_end_fade_length < 1.0f ? 1.0f : pc_menu_end_fade_length;
+    int outer = (int)(255.0f * (1.0f - pc_menu_end_fade * 12.0f / length));
+    return outer < 0 ? 0 : outer;
+}
+/* What is drawn on a list's row besides its own draw (our Option pages' value column: classic_options.c), items `first` to `end`,
+ * fades with the row as _renderScrollableRow fades the row (menu_edges.h): down its 12 lines, the top row up, the bottom row down. */
+void pc_menu_row_end_fade(const void* item, int first, int end)
+{
+    const vs_battle_menuItem_t* row = item;
+    if (row->isScrollable == 0 || row->w == 0 || !(pc_menu_end_fade > 0.0f) || end <= first)
+        return;
+    const int outer = _endFadeOuter(), top = row->isScrollable - 1 == 0;
+    pc_frame_fade(first, end, row->y, top ? outer : 255, row->y + 12, top ? 255 : outer);
+}
 #endif
 static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
 {
@@ -1716,9 +1733,7 @@ static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
      * hard bands of the background showing through). The arrow above is the game's. */
     if (pc_menu_end_fade > 0.0f && wh != 0) {
         int first = pc_frame_count();
-        float length = pc_menu_end_fade_length < 1.0f ? 1.0f : pc_menu_end_fade_length;
-        int outer = (int)(255.0f * (1.0f - pc_menu_end_fade * 12.0f / length));
-        outer = outer < 0 ? 0 : outer;
+        int outer = _endFadeOuter();
         vs_battle_renderMenuItem(menuItem);
         /* the top row (scroll 0) fades up, the bottom row down: whole at the edge next to the list, `outer` at the far one */
         if (scroll == 0)

@@ -1238,6 +1238,7 @@ for source, name in sources:
         continue
     # Overlay (not executable) C: its .data/.bss go to sections named after the
     # overlay file so the runtime can restart them when the file is reloaded.
+    # .data.rood_host (host memory, not game state) stays out, as in state_sections.
     parts = pathlib.PurePosixPath(source).parts
     if parts[:3] == ("pc", "src", "game") and parts[3] != "SLUS_010.40":
         overlay_file = "/".join(parts[3:5])
@@ -1245,7 +1246,7 @@ for source, name in sources:
         renames = []
         for line in [] if coff else query(["readelf", "-SW", str(obj)]).splitlines():
             section = re.match(r"\s*\[\s*\d+\]\s+(\.(data|bss)(\.\S+)?)\s+\w+\s+\w+\s+\w+\s+(\w+)", line)
-            if section and int(section.group(4), 16):
+            if section and int(section.group(4), 16) and "rood_host" not in section.group(1):
                 kind = section.group(2)
                 renames.append(f"--rename-section={section.group(1)}=rood_ovl_{key}_{kind}")
                 overlay_statics.setdefault(overlay_file, set()).add(kind)

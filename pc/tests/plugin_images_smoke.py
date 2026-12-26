@@ -227,19 +227,19 @@ def main():
             g.pause()
             picture(g)  # (a screenshot changes a native static of the state hash: it is taken before the mark, not between it and a leg)
             g.mark()
-            before = (g.call("snapshot", action="hash", encoded=True), span(g), None)
+            before = (g.call("snapshot", action="hash"), span(g), None)
             snap = work / "point.snap"
             g.call("snapshot", action="save", path=str(snap))
             g.run(LEG)
-            first_leg = (g.call("snapshot", action="hash", encoded=True), span(g), picture(g))
+            first_leg = (g.call("snapshot", action="hash"), span(g), picture(g))
             if os.environ.get("PLUGIN_SMOKE_DIFF"):
                 g.call("snapshot", action="save", path=os.environ["PLUGIN_SMOKE_DIFF"] + "/leg1.snap")
             g.rewind()
-            after = (g.call("snapshot", action="hash", encoded=True), span(g), None)
+            after = (g.call("snapshot", action="hash"), span(g), None)
             assert after[0] == before[0], "rewind: the game state hash differs from the save point's"
             assert after[1] == before[1], "rewind: the plug-in sections differ from the save point's"
             g.run(LEG)
-            again = (g.call("snapshot", action="hash", encoded=True), span(g), picture(g))
+            again = (g.call("snapshot", action="hash"), span(g), picture(g))
             if again != first_leg:
                 import json as _j
                 print("rewind legs differ in:", [n for n, x, y in zip(("hash", "sections", "picture"), again, first_leg) if x != y], [k for k in _j.loads(again[0]) if _j.loads(again[0])[k] != _j.loads(first_leg[0])[k]] if isinstance(again[0], str) else [k for k in again[0] if again[0][k] != first_leg[0][k]])
@@ -251,11 +251,11 @@ def main():
         try:
             second.call("ui_menu", modern=True)  # (host settings the first process was given by RPC: not in a save state)
             second.call("skip_charging", mode="skip", who="all", name=smoke.NAME_SECONDS)
-            got = (second.call("snapshot", action="hash", encoded=True), span(second), None)
+            got = (second.call("snapshot", action="hash"), span(second), None)
             assert got[0] == before[0], "resume: the game state hash differs from the save point's"
             assert got[1] == before[1], "resume: the plug-in sections differ from the save point's"
             second.run(LEG)
-            leg = (second.call("snapshot", action="hash", encoded=True), span(second), picture(second))
+            leg = (second.call("snapshot", action="hash"), span(second), picture(second))
             if os.environ.get("PLUGIN_SMOKE_DIFF"):
                 second.call("snapshot", action="save", path=os.environ["PLUGIN_SMOKE_DIFF"] + "/leg2.snap")
             assert leg[:2] == first_leg[:2] and (LEG < 60 or leg[2] == first_leg[2]), \

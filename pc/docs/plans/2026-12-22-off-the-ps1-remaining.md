@@ -174,6 +174,46 @@ Three workers. Each landing follows the testing budget (build, Windows check, qu
 
 **B5 notes (12-23).** The phase lists are deleted: `pc_frame_variants_*` and their scratch, `phase_pick`, the phase tags on triangles, glyphs and text pieces, `present_path.h` (the damage and word labels' world shift takes the two points directly), the `ui_phases` setting and its slider, the `phases` cost section, rood.classic's empty `M.at`, and `phase_robust_smoke`. A claim's `at` is accepted and not used (D5). The ui_motion ids and the bubble motion ids had already gone in B1-B4. RPC `text_glyphs` records lose their phase column (nine values). A talk bubble's vector geometry is built once a game frame: the classic claim's copy of the box, the same box by the same routine, takes the game's build and only moves its packets.
 
+**B6 steps (12-25, per D10).** (1) The pulses: MENUF's `_pulseTimeAttackEnd` and `_pulseCubePuzzleEnd` (3B8.c) cross-fade two of the
+screen's 32-colour CLUTs into the third (896..927, 511) by a weight of 0..16 a game frame, and upload it. They publish the two sources and the
+weight now and the frame before; the sprites that read the pulsed CLUT are claimed as screen art cells (`PC_UI_SCREEN_ART`, quads as well as
+sprites), whose present pass makes the palette on the weight's line at the image's moment (`tex_pin_made_palette`, as the title's labels).
+At a game frame the made palette is the game's own (the same integer blend), so the game's rate is unchanged. (2) The time attack's timer
+(5BF94.c `_renderTimer`, `PC_HUD_TIMER`) is published as a text record, its string and place, and the typography sets it; its digits change
+once a game step. Proof: `fade_present_smoke` scenes `menuf_time_end_pulse` and `menuf_cube_end_pulse` (every image pair of the pulsed
+pixels changes at 144 Hz, the game's memory the same at the game's rate), the text census (the timer's glyphs are not loose glyphs), captures
+at 144 Hz and at the game's rate.
+
+**B7 steps (12-25).** The plan's line numbers drifted: NOW LOADING is main.c:8244 `_drawLoadingPicture` (SLUS_010.40) and
+gim_text.cpp:533 `pc_gim_text_loading_draw`; boot_sdk.c:256 is now the GTE reset, and the immediate sites there are `pc_surface_upload` and
+`pc_classic_immediate_*` (boot_sdk.c:60-75). (Correction, 12-25: the plan's boot_sdk.c:256 was `pc_draw_immediate_packet`, now boot_sdk.c:295,
+the one sink every immediate draw ends in; B7 ends with it deleted.) (1) Census: every immediate screen (`pc_frame_immediate`, `vs_now_*`, the uploads drawn as a
+picture) with its screen and what draws it now. (2) NOW LOADING as a frame item: the picture (or the pack's lines) is a screen item the
+renderer composes, not an upload into both frame buffers; the loading scene proves it at 4:3 and 16:9. (3) The other immediate screens, one
+screen a commit (the file screens first: `window_present file_*`, then the title's fades: `title_fade`). (4) Determinism on a quiet machine.
+
+**B7 census (12-25).** Every immediate draw ends in `pc_draw_immediate_packet` (boot_sdk.c), which hands the packet to rood.classic's
+claim (`pc_classic_immediate_draw`) or draws it into the frame buffer the draw area names, at once; the items are then dropped
+(`pc_frame_rewind`). The frame buffer is the screen's memory: several screens draw once and are shown for many vsyncs, or add to what the
+buffer holds (subtractive fades). The display-rate side is mostly published already (screen art, `pc_screen_fade_step` /
+`pc_screen_fade_immediate`, the title menu record, rood.classic's file-screen claim); what is left PS1-shaped is the drawing itself.
+
+| Entry | Sites | Screen | Drawn now | Published for the present pass |
+|---|---|---|---|---|
+| `vs_now_end` (`pc_frame_immediate`) | TITLE 22C.c: 15 | logos (`_drawSprtWithFade`), title menu outlines and its buffer (`_drawTitleMenuItems`, `_drawTitleMenuBuffer`), the title's fade out (vs_title_exec), the save screen's exit (`_saveScreenExitScreen`), the title's file screen (`_drawHPMP`, `_fileProcessingAnim`, `_fileProcessingCompleteAnim`, `_printCharacter`, `_drawFileMenuElement`, `_drawFileMenu`: the message band and the screen fade) | packet at once into the draw area | logos: screen art; title menu: its record; fades: screen fade level; file screen: rood.classic's claim (`PC_HUD_FILE_MENU`, `_ELEMENT`) |
+| `vs_now_end` | MENU7 260.c: 9 | the Data screen's file screen (the same functions as the title's copy) | the same | rood.classic's claim |
+| `vs_now_end` | main.c: 1 | the reset's fade (`_drawResetFade`: subtract 24 from both buffers) | the same | screen fade step |
+| `vs_now_words` (`pc_frame_immediate_words`) | 22C.c: 2, 260.c: 2 | the file screen's processing animations (raw GP0 words) | the same | the claim |
+| `pc_frame_immediate_run`, `_command` | hud_bridge.c: 3 | rood.classic's file-screen packets (its own draw of the claim) | the same | the claim's records |
+| `pc_gim_text_loading_draw` | gim_text.cpp: 1 | NOW LOADING with the modern fonts (the pack's lines) | carrier sprites at once, each a text record | the text records |
+| picture uploads | main.c: 3 (`_drawLoadingPicture`, `_bufferLoadingScreen`) | NOW LOADING, classic | `pc_picture_upload` into both frame buffers, shown through the load's vblanks | nothing |
+| screen uploads | 22C.c: 2 (title background, copyright) | the title | `pc_surface_upload` as screen pictures | (A3: frame reads) |
+
+Order: NOW LOADING first (step 2): both of its paths draw into the frame buffers because a load streams textures anywhere else in the
+texture space; as a frame item its picture needs a texture of its own the load cannot overwrite (a host image, as the text's glyph images
+are), and the presenter shows the held record through the load's vblanks. Then the file screens (both copies, one change: their draws are
+already claimed), the title's fades and logos, the reset fade, and last the sink itself.
+
 ### Lane C: memory, state, I/O, input, effects; audio at the end
 | # | Slice | Proof | Size | Needs |
 |---|---|---|---|---|

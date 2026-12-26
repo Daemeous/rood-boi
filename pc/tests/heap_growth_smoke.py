@@ -50,7 +50,7 @@ def check(ok, message):
 
 
 def hashes(g, keys=ALL_KEYS):
-    h = g.call("snapshot", action="hash", encoded=True)
+    h = g.call("snapshot", action="hash")
     return {k: h[k] for k in keys}
 
 

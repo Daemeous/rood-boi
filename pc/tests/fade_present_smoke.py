@@ -23,6 +23,9 @@ black, that changed it):
 - row_band: the field's command list, the hand down a row: the band of the row it leaves dims a level a game frame and the next row's lights,
   measured on the bands' own pixels; row_band_game the same with the shipped plugins off (the game's own rows, not rood.classic's);
   row_band_score Score's Titles (MENU9's own rows);
+- menuf_time_end_pulse, menuf_cube_end_pulse: MENUF's end screens at rest (the time attack's with a new record, the cube puzzle's), their
+  CLUT pulsing (3B8.c _pulseTimeAttackEnd, _pulseCubePuzzleEnd: two palettes cross-faded a game frame at a time), measured on the pulsed
+  sprites' own pixels (the first record's time, the rank): screen art drawn between the two frames' palettes;
 - title, on a 60 Hz simulated display (an image a vsync): each image is the game frame's level or the one between it and the next one's
   (never brighter, at most a step darker).
 
@@ -911,6 +914,28 @@ def row_band_score(g):
 
 
 # name: (checkpoint, route, minimum cadence)
+def menuf_pulse(g, screen):
+    """MENUF's end screen `screen` (2: the time attack's, a new record; 5: the cube puzzle's) at rest, its CLUT pulsing (3B8.c
+    _pulseTimeAttackEnd, _pulseCubePuzzleEnd): the burst over a stretch of the pulse."""
+    import classic_parity as cp
+    cp.menuf_open(g, screen)
+    if screen == 2:
+        cp.menuf_until(g, "the records shown", lambda: cp.menuf_state(g)[0] == 1)
+    else:
+        cp.menuf_until(g, "the prompt in", lambda: cp.menuf_state(g)[1] >= 138)
+    g.run(120)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(MENUF_PULSE_VSYNCS)
+        return 0, g.call("present_stats")["presents"] - origin
+
+    return advance, 0.8
+
+
+MENUF_PULSE_VSYNCS = 40  # (the burst's stretch of the pulse: about two thirds of its 64 game frames' swing)
+
+
 SCENES = {
     "title": ("title", title, 0.9),
     "door": ("save_room", door, 0.85),
@@ -964,6 +989,8 @@ SCENES = {
     "manual_bottom_edge": ("save_room", lambda g: manual_edge(g, False), 0.9),
     "developer_logo_out": ("developer_end", lambda g: boot_logo(g, "developer_logo_out"), 0.9),
     "title_items_in": ("developer_end", title_items, 0.9),
+    "menuf_time_end_pulse": ("save_room", lambda g: menuf_pulse(g, 2), 0.9),
+    "menuf_cube_end_pulse": ("save_room", lambda g: menuf_pulse(g, 5), 0.9),
     "row_band": ("save_room", row_band, 0.9),
     "row_band_game": ("save_room", row_band, 0.9),  # (the shipped plugins off: the game's own rows)
     "row_band_score": ("save_room", row_band_score, 0.9),
@@ -1013,6 +1040,8 @@ PANELS = {"equip_stats_in": (0.73, 0.52, 1.0, 0.78),
     "manual_bottom_edge": (0, 0, 0, 0),
     "developer_logo_out": (0.30, 98 / 224, 0.70, 123 / 224),
     "title_items_in": (176 / 512, 264 / 480, 336 / 512, 380 / 480),  # (of the title's 4:3 picture: the menu's patch, the copyright line under it left out)
+    "menuf_time_end_pulse": (220 / 320, 155 / 240, 305 / 320, 174 / 240),  # (of the 4:3 screen: the first record's time, in the pulsed CLUT)
+    "menuf_cube_end_pulse": (96 / 320, 135 / 240, 235 / 320, 152 / 240),  # (the rank, in the pulsed CLUT)
     "row_band": (0, 0, 0, 0),  # (the first two rows' bands: placed from the rows)
     "row_band_game": (0, 0, 0, 0),
     "row_band_score": (0, 0, 0, 0),
@@ -1111,7 +1140,9 @@ def play(out, card, hz, scene, pinned=False):
             if hz == PS.TICK_HZ:
                 to_tick(g)
             frames += PS.burst(g, "settled", 1, lambda: g.run(1), r.dir)
+        # (the hash is of the encoded image, links as region and offset: the two runs' heaps are where the system placed each)
         h = g.call("snapshot", action="hash")
+        check(h["encoded"], f"{scene}: the game's memory encodes (every link as region and offset) for the comparison")
         if scene == "title" and hz == 60.0:  # (run_at_game_rate: where two runs' memory differs, when it does)
             play.where = (g.status()["vsync"], {x["name"]: x["hash"] for x in g.call("snapshot", action="ranges")["ranges"]})
         return frames, (h["state"], h["heap"], h["overlays"]), marker
@@ -1330,7 +1361,7 @@ def run_scene(scene, out, card, hz, pics):
             ox = x + w - 320 * k  # (the word holds the menu's right edge in a wider view)
             cols = slice(round(ox + (tx - 1) * k), round(ox + (tx + 18) * k))
             rows = slice(round(y + ty * h / display_height), round(y + (ty + 10) * h / display_height))
-        if scene == "title_items_in":
+        if scene in ("title_items_in", "menuf_time_end_pulse", "menuf_cube_end_pulse"):
             ox = x + (w - h * 4 / 3) / 2  # (the title's picture keeps 4:3 in the middle of a wider view)
             cols = slice(round(ox + u0 * h * 4 / 3), round(ox + u1 * h * 4 / 3))
         if scene in ROW_BANDS:

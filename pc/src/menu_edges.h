@@ -78,6 +78,9 @@ static inline pc_view_layer pc_menu_file_element_edge(int slot, int x, int w)
 /* The edge of the row with this id (a copy of its record: pc/src/classic/classic_hook.h); remembers where it rests
  * (58EC.c). */
 pc_view_layer pc_menu_row_edge(int id, const void* item);
+/* What is drawn on a list's end row besides the row (items `first` to `end`: the Option pages' values) fades as the row does
+ * (menu_end_fade; 58EC.c). */
+void pc_menu_row_end_fade(const void* item, int first, int end);
 /* The edge the hand at (x, y) holds: that of the row it points at, else the extent rule. */
 pc_view_layer pc_menu_cursor_edge(int x, int y);
 /* The edge the hands drawn from now on hold (PC_LAYER_MENU_*), until 0: for a hand that points at no row (58EC.c). */

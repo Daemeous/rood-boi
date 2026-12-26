@@ -4272,6 +4272,33 @@ void pc_ui_text_picture_add(const void* command, const pc_ui_picture_line* line,
     pthread_mutex_unlock(&picture_lock);
 }
 
+int pc_ui_text_picture_image(const pc_ui_picture_line* line, pc_ui_picture_quad* q)
+{
+    unsigned now = pc_vsync_count ? pc_vsync_count() : 0;
+    int job = -1, ok;
+    pthread_mutex_lock(&picture_lock);
+    for (int i = 0; i < PICTURE_JOBS && job < 0; i++)
+        if (picture_jobs[i].line.text[0] && !memcmp(&picture_jobs[i].line, line, sizeof *line))
+            job = i;
+    if (job < 0) {
+        job = picture_next_job;
+        picture_next_job = (picture_next_job + 1) % PICTURE_JOBS;
+        picture_jobs[job].line = *line;
+        picture_jobs[job].generation = 0;
+        picture_jobs[job].ok = 0;
+    }
+    picture_job* j = &picture_jobs[job];
+    j->stamp = now;
+    ok = picture_layout(j) && j->w <= 255;
+    if (ok) {
+        q->image = PICTURE_IMAGE_BASE + job;
+        q->x = j->x, q->y = j->y, q->w = j->w, q->h = j->h;
+        q->col0 = 0, q->col1 = j->w, q->row0 = 0, q->row1 = j->h;
+    }
+    pthread_mutex_unlock(&picture_lock);
+    return ok;
+}
+
 int pc_ui_text_picture_quad(const void* command, int u, int v, int w, int h, unsigned clut, pc_ui_picture_quad* q)
 {
     if (PC_UI_DRAW_SETTING(text, pc_ui_text) != PC_UI_TEXT_FONT || !command || u != PC_PICTURE_U || v != PC_PICTURE_V || w != 1 || h != 1 || clut != PC_PICTURE_CLUT)

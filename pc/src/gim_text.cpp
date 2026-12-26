@@ -15,6 +15,7 @@
 // against the line's box), gim_text_gradient (0 the fill's average colour, 1 as it is), gim_text_caps (a small capital's height against a capital's, about 0.8;
 // 0 no small capitals), gim_text_fill; the font, weight and spacing are the pictures style of ui_text (ui_text_pictures_*).
 #include "draw_items.h"
+#include "hud/ui_damage.h"
 #include "ui_text.h"
 #include <algorithm>
 #include <cctype>
@@ -509,30 +510,37 @@ bool loading_lines(std::vector<Line>* lines, Fill* fill)
 }
 } // namespace
 
-// 1: the loading screen's words are drawn as text (the upload of the picture is left out).
-extern "C" int pc_gim_text_loading(void) { return loading_lines(nullptr, nullptr); }
+// The loading screen's lines as the record's (ui_damage.h pc_ui_loading): each piece of a line (the halos first, drawn under the words) with its image's
+// top-left. Host state: made when the screen is shown, its images renewed at each vsync the record is published (pc_loading_screen_vsync).
+namespace {
+std::vector<std::pair<int, pc_ui_picture_line>> loading_parts;
+void loading_refresh(pc_ui_loading* l)
+{
+    l->lines = 0;
+    for (const auto& [xy, part] : loading_parts) {
+        pc_ui_picture_quad q;
+        if (l->lines < PC_UI_LOADING_LINES && pc_ui_text_picture_image(&part, &q))
+            l->line[l->lines++] = { q.image, (short)xy, (short)(xy >> 16), q.w, q.h };
+    }
+}
+} // namespace
 
-// Draws the loading screen's words (image `w` x `h` texels centred in 320 x 224) into the frame buffer the draw environment names: every carrier a sprite item of
-// one packet drawn at once (pc_frame_immediate), each registered with the command word of its own primitive in it.
-extern "C" void pc_gim_text_loading_draw(int w, int h)
+// 1: the loading screen's words are text (image `w` x `h` texels centred in 320 x 224), its record shown (pc_loading_screen_show); 0: the picture is
+// drawn (no pack, or the modern fonts off).
+extern "C" int pc_gim_text_loading_show(int w, int h)
 {
     std::vector<Line> lines;
     Fill fill;
     if (!loading_lines(&lines, &fill))
-        return;
+        return 0;
     Mapping m = { (float)((320 - w) / 2), (float)((224 - h) / 2), 1.0f };
-    int uvclut = PC_PICTURE_U | PC_PICTURE_V << 8 | PC_PICTURE_CLUT << 16, first = pc_frame_count();
-    std::vector<pc_ui_picture_line> parts;
+    loading_parts.clear();
     emit_lines(lines, m, fill, true, [&](const pc_ui_picture_line& job) {
-        emit_job(job, nullptr, nullptr, [&](int xy, const pc_ui_picture_line& part, int, int, int, int) {
-            pc_frame_sprite(0, (short)xy, (short)(xy >> 16), 1, 1, uvclut & 255, uvclut >> 8 & 255, 0x808080, uvclut >> 16 & 0xffff, PC_ITEM_INHERIT, 0);
-            parts.push_back(part);
-        });
+        emit_job(job, nullptr, nullptr, [&](int xy, const pc_ui_picture_line& part, int, int, int, int) { loading_parts.push_back({ xy, part }); });
     });
-    std::vector<const void*> commands(parts.size(), nullptr);
-    pc_frame_immediate_commands(first, commands.data(), (int)commands.size());
-    for (size_t i = 0; i < parts.size(); i++)
-        if (commands[i])
-            pc_ui_text_picture_add(commands[i], &parts[i], 0, 0, 0, 0);
-    pc_frame_immediate(first);
+    static pc_ui_loading record;
+    record = {};
+    loading_refresh(&record);
+    pc_loading_screen_show(&record, loading_refresh);
+    return 1;
 }

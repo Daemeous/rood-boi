@@ -8,17 +8,20 @@
 // returns to the default. On a room change every setting takes the new
 // room's value or the default.
 //
-// A defaults line may name the rooms it is for: "set [gi.<method>.][exterior.]<key> <value>". exterior.: rooms open
-// to the sky (pc_env_open_sky); gi.<method>.: while that GI method is in use (gi_method's names: off, screen, probes,
-// path). A room takes the most specific default there is: (method, its class), then (any method, its class), then the
-// plain line. A later layer's line replaces the earlier layers' lines it covers for the same class: the user's plain
-// "set baked_lighting 1" is the interior default whatever a pack says for gi.path interiors.
+// A defaults line may name the rooms it is for: "set [gi.<method>.][exterior.|underground.]<key> <value>". exterior.:
+// rooms open to the sky (pc_env_open_sky); underground.: the rooms a defaults file lists as underground ("underground
+// <zone>/<room> ..." lines), unless open to the sky; gi.<method>.: while that GI method is in use (gi_method's names: off,
+// screen, probes, path). A room takes the most specific default there is: (method, its class), then (any method, its
+// class), then for an underground room the interior ones the same way, then the plain line. A later layer's line replaces
+// the earlier layers' lines it covers for the same class (a plain line the underground ones too): the user's plain
+// "set baked_lighting 1" is the default under a roof whatever a pack says for gi.path interiors or underground.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <fstream>
+#include <set>
 #include <string>
 #include "pc_paths.h"
 #include "lighting_layers.h"
@@ -41,6 +44,9 @@ int pc_env_open_sky(void);
 const char* pc_lighting_gi_method_name(void) __attribute__((weak));
 const char* pc_lighting_gi_method_choice(int i) __attribute__((weak));
 }
+namespace rood_lights {
+extern int zone, room; /* the room the lights follow (lights.cpp track_room, which pc_env_open_sky calls) */
+}
 
 /* The room's key light (pc/docs/Materials.md "The key light"): its values, the room settings key_*. Their
  * built-in values are the interior defaults; rooms open to the sky take the exterior ones (the packs' "set exterior.key_*"). */
@@ -50,8 +56,10 @@ static float key_intensity = 1, key_relief = 1, key_gain = 3, key_azimuth = 35, 
 static void save_defaults(); // the user's defaults.txt (below)
 
 namespace {
-/* A project default for one kind of room: [method][class], method 0 any (else gi_method's choice + 1), class 1 open to the sky. */
-enum { METHODS = 5, CLASSES = 2 };
+/* A project default for one kind of room: [method][class], method 0 any (else gi_method's choice + 1), class 0 under a roof,
+ * 1 open to the sky, 2 underground (listed, under a roof). */
+enum { METHODS = 5, CLASSES = 3, UNDERGROUND = 2 };
+const char* const class_prefix[CLASSES] = { "", "exterior.", "underground." };
 struct Slot {
     bool set = false;
     bool user = false; // from the user's defaults.txt (or "Use as the project default"): what save_defaults writes
@@ -147,7 +155,8 @@ bool initialised;
 int initialised_serial;
 struct LookOverride { bool active = false; float before = 0, applied = 0; };
 LookOverride look_overrides[count];
-int class_now; // 1: the room is open to the sky
+int class_now; // the room's class: 1 open to the sky, 2 underground
+std::set<int> underground_rooms; // zone << 8 | room: the defaults files' "underground" lines
 int method_now; // the GI method in use (gi_method's choice + 1), 0 not known yet
 /* A setting's project default for the room's class and the GI method. */
 float dflt(const Setting& s)
@@ -156,6 +165,8 @@ float dflt(const Setting& s)
         return s.slot[method_now][class_now].v;
     if (class_now && s.slot[0][class_now].set)
         return s.slot[0][class_now].v;
+    if (class_now == UNDERGROUND && method_now && s.slot[method_now][0].set) // (underground is under a roof: the interior's next)
+        return s.slot[method_now][0].v;
     return s.slot[0][0].v;
 }
 /* The method by name (gi.<name>. of a defaults line, or the one in use): gi_method's choice + 1, 0 none. */
@@ -173,13 +184,17 @@ int method_in_use()
     return name ? method_index(name, strlen(name)) : 0;
 }
 /* A default line's value for slot [m][c] from defaults layer `layer`: it replaces the lower layers' slots it covers (the same
- * class; a plain line every method's, a gi.<method> line its own). */
+ * class, and an interior line the underground ones, rooms under a roof too; a plain line every method's, a gi.<method> line its own). */
 void put_default(Setting& s, int m, int c, int layer, bool user, float v)
 {
-    for (int mm = 0; mm < METHODS; mm++) {
-        Slot& o = s.slot[mm][c];
-        if (o.set && o.layer < layer && (m == 0 || mm == m))
-            o.set = false;
+    for (int cc = 0; cc < CLASSES; cc++) {
+        if (cc != c && !(c == 0 && cc == UNDERGROUND))
+            continue;
+        for (int mm = 0; mm < METHODS; mm++) {
+            Slot& o = s.slot[mm][cc];
+            if (o.set && o.layer < layer && (m == 0 || mm == m))
+                o.set = false;
+        }
     }
     Slot& n = s.slot[m][c];
     n.set = true, n.user = user, n.layer = layer, n.v = v;
@@ -267,6 +282,7 @@ void init()
                 slot = Slot();
         settings[i].slot[0][0].set = true, settings[i].slot[0][0].v = builtin[i];
     }
+    underground_rooms.clear();
     const std::vector<std::string> files = defaults_files();
     bool migrate = false;
     for (size_t layer = 0; layer < files.size(); layer++) {
@@ -279,6 +295,13 @@ void init()
         char line[256], key[80];
         float v;
         while (fgets(line, sizeof line, f)) {
+            if (!strncmp(line, "underground ", 12)) { // underground <zone>/<room> ... (# to the line's end a comment)
+                const char* p = line + 12;
+                int zone, room, n;
+                while (sscanf(p, " %d/%d%n", &zone, &room, &n) == 2)
+                    underground_rooms.insert(zone << 8 | room), p += n;
+                continue;
+            }
             if (sscanf(line, "set %79s %f", key, &v) != 2)
                 continue;
             const char* k = key;
@@ -293,6 +316,8 @@ void init()
             }
             if (!strncmp(k, "exterior.", 9))
                 c = 1, k += 9;
+            else if (!strncmp(k, "underground.", 12))
+                c = UNDERGROUND, k += 12;
             if (Setting* s = find(k)) {
                 if (old && copied_default(*s, c, (int)layer, v))
                     continue;
@@ -447,7 +472,7 @@ static void save_defaults()
             for (int c = 0; c < CLASSES; c++)
                 if (s.slot[m][c].set && s.slot[m][c].user) {
                     const char* method = m && pc_lighting_gi_method_choice ? pc_lighting_gi_method_choice(m - 1) : nullptr;
-                    fprintf(f, "set %s%s%s%s%s %g\n", method ? "gi." : "", method ? method : "", method ? "." : "", c ? "exterior." : "",
+                    fprintf(f, "set %s%s%s%s%s %g\n", method ? "gi." : "", method ? method : "", method ? "." : "", class_prefix[c],
                         s.key, s.slot[m][c].v);
                 }
     fclose(f);
@@ -534,12 +559,13 @@ extern "C" bool pc_room_settings_page(const char* page)
 }
 
 /* Once a frame on the game thread, before the frame's header copies the settings (present_header.c): the room's class
- * (open to the sky: a room change, or its sun or sky edited) and the GI method in use. When either changes, a setting
+ * (open to the sky: a room change, or its sun or sky edited; else underground when a defaults file lists it) and the GI method in use. When either changes, a setting
  * the room does not override takes its default for them, if that default changed. */
 extern "C" void pc_room_settings_tick(void)
 {
     init();
-    const int c = pc_env_open_sky() != 0, m = method_in_use();
+    const int c = pc_env_open_sky() ? 1 : underground_rooms.count(rood_lights::zone << 8 | rood_lights::room) ? UNDERGROUND : 0;
+    const int m = method_in_use();
     if (c == class_now && m == method_now)
         return;
     float before[count];

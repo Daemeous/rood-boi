@@ -69,7 +69,8 @@ enum {
     PC_UI_TEXT,   /* the game's text no other presenter holds: its printers' glyphs (pc_ui_hud: draw_items.c sweep_text, hud_bridge.c pc_ui_text_run) */
     PC_UI_MENU_BACKGROUND, /* the menu's background fade (pc_ui_menu_background) */
     PC_UI_FOLLOW_LINES,  /* lines that follow a moving point (pc_ui_follow_lines: the Status screen's limb leaders) */
-    PC_UI_SHAPES         /* a drawing of flat shapes that turns or slides as a whole between game frames (pc_ui_shapes: the Map's rooms, the minimap) */
+    PC_UI_SHAPES,        /* a drawing of flat shapes that turns or slides as a whole between game frames (pc_ui_shapes: the Map's rooms, the minimap) */
+    PC_UI_LOADING        /* the loading screen's NOW LOADING (pc_ui_loading) */
 };
 enum { PC_UI_DIALOGUE_GLYPHS = 256, PC_UI_DIALOGUE_ART = 512 };
 
@@ -163,12 +164,24 @@ typedef struct {
 enum {
     PC_UI_ART_PUBLISHER_LOGO = 1, PC_UI_ART_DEVELOPER_LOGO, PC_UI_ART_CREDITS_BACKGROUND,
     PC_UI_ART_GAME_OVER_CHOICES, PC_UI_ART_GAME_OVER_CONTINUE, PC_UI_ART_GAME_OVER_QUIT, PC_UI_ART_WORKSHOP_OK,
-    PC_UI_ART_CONTAINER_OK
+    PC_UI_ART_CONTAINER_OK, PC_UI_ART_MENUF_PULSE
 };
-enum { PC_UI_ART_CELLS = 2 };
+/* A palette pulse (`ramp.on`: MENUF 3B8.c _pulseTimeAttackEnd, _pulseCubePuzzleEnd, the end screens' NEW RECORD, its time and the rank): the
+ * game cross-fades two 32-colour runs of its palette row (`a` at `weight` / 16, `b` at the rest, each channel apart, the top bit `a`'s) into a
+ * third a game frame at a time and uploads it; its sprites read the run's first 16 colours or (`second`, a bit a cell) the 16 after. `weight` is
+ * this frame's (0..16), `from` the frame before's; `adds`, a bit a cell: the cell is blended additively. Art with a pulse keeps its cells' own
+ * colours (no level): the present pass draws them with a palette it makes on the weight's line at the image's moment (gpu_hw.c
+ * draw_screen_art). */
+enum { PC_UI_ART_CELLS = 12, PC_UI_ART_RAMP_COLOURS = 32 };
+typedef struct {
+    int on, weight, from;
+    unsigned second, adds;
+    unsigned short a[PC_UI_ART_RAMP_COLOURS], b[PC_UI_ART_RAMP_COLOURS];
+} pc_ui_art_ramp;
 typedef struct {
     int id, level, from, count, anchor, word;
     pc_ui_cell cell[PC_UI_ART_CELLS];
+    pc_ui_art_ramp ramp;
 } pc_ui_screen_art;
 
 /* The menu's background (MAINMENU 58EC.c _renderBackground: the emblem over the field) as a published level (T2): the fade's step this game
@@ -278,6 +291,21 @@ typedef struct {
 typedef struct {
     int yaw, pitch, distance, ofx, ofy, h;
 } pc_ui_shape_camera;
+/* The loading screen (main.c _drawLoadingPicture: NOW LOADING, centred in the 320 x 224 screen), a record the present pass draws, not pixels in the
+ * frame buffers: the game draws no frame while it loads, so the record is published again at every vsync until the game draws one
+ * (draw_items.c pc_loading_screen_*). The picture: its texels (15-bit colours, row by row; 0 black, the cleared screen's) at x, y, w x h (w 0:
+ * none). With the modern fonts and the NOWLOADING pack (gim_text.cpp), its lines instead: each a glyph image of ui_text's (its words, or a
+ * line's glow under them) at its top left. */
+enum { PC_UI_LOADING_TEXELS = 2560, PC_UI_LOADING_LINES = 8 };
+typedef struct {
+    int x, y, w, h;
+    unsigned short texel[PC_UI_LOADING_TEXELS];
+    int lines;
+    struct {
+        int image, x, y, w, h;
+    } line[PC_UI_LOADING_LINES];
+} pc_ui_loading;
+
 typedef struct {
     int site; /* classic_hook.h PC_CLASSIC_SITE_* the shapes were drawn at */
     int first, count;
@@ -317,6 +345,7 @@ typedef struct {
         pc_ui_menu_background background;
         pc_ui_follow_lines follow;
         pc_ui_shapes shapes;
+        pc_ui_loading loading;
     };
     int actor;
     short world[3], spread[3];
@@ -344,6 +373,15 @@ void pc_frame_ui_submit(void);
 void pc_screen_fade_step(int level, int white); /* (draw_items.c) */
 void pc_screen_fade_immediate(int first, int level, int white); /* (draw_items.c) */
 void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate); /* (draw_items.c) */
+/* A palette pulse noted for the frame (a game frame's pulse function: the weight and its two source runs of PC_UI_ART_RAMP_COLOURS), and the items
+ * first .. end that read it as screen art (pc_frame_screen_art_ramp, once a game frame, pulse or none: the weight before is the host's). */
+void pc_frame_art_ramp_note(int weight, const unsigned short* a, const unsigned short* b); /* (draw_items.c) */
+void pc_frame_screen_art_ramp(int first, int end, int id, unsigned pulsed); /* (draw_items.c) */
+/* The loading screen (pc_ui_loading): shown (published at every vsync, pc_loading_screen_vsync) until the game draws its next frame
+ * (pc_loading_screen_end). `refresh` (may be NULL) renews the record before each publication (the lines' images: gim_text.cpp). */
+void pc_loading_screen_show(const pc_ui_loading* loading, void (*refresh)(pc_ui_loading*)); /* (draw_items.c) */
+void pc_loading_screen_end(void);
+void pc_loading_screen_vsync(void);
 
 int pc_ui_gauges_ready(void);
 /* RISK ZERO's glyphs among the gauges' cells (cells first .. first + count), a word of the raw printer's small capitals the present pass sets as

@@ -142,7 +142,6 @@ typedef struct {
 } imgHeader_t;
 
 extern imgHeader_t _nowLoading_header;
-extern u_long _nowLoading_data[];
 
 char vs_input_vibrationPresets[] = { 1, 0, 0, 0, 8, 0, 0, 0, 7, 6, 0, 4, 1, 0, 0, 1, 17, 8, 2, 6, 255, 0,
     0, 0 };
@@ -8103,8 +8102,7 @@ RECT vs_main_drawPlace(int buffer)
 #define IMG_H(header) (header.hLo + (header.hHi << 8))
 
 #ifdef ROOD_PC
-int pc_gim_text_loading(void);
-void pc_gim_text_loading_draw(int w, int h);
+int pc_gim_text_loading_show(int w, int h);
 #endif
 
 void pc_load_mark(const char*);
@@ -8243,30 +8241,21 @@ static int _finishLoadingScreen(void)
 
 static void _drawLoadingPicture(void)
 {
-    RECT rect;
-#ifdef ROOD_PC
-    /* The words as real text (pc/src/gim_text.cpp): with the modern fonts and the player's NOWLOADING text pack the picture is not uploaded; its
-     * lines are drawn into the frame buffer shown (carrier sprites drawn at once, ui_text.c). */
-    if (pc_gim_text_loading()) {
-        vs_main_setDrawArea(PC_FRAME_0, &(RECT) { 0, 0, 320, 240 }, 10, 0, 0, 0, 0);
-        pc_gim_text_loading_draw(IMG_W(_nowLoading_header), IMG_H(_nowLoading_header));
-        vs_main_setDisplayOn(1);
-        pc_load_mark("loading screen drawn");
-        return;
+    /* NOW LOADING as a record the present pass draws (ui_damage.h pc_ui_loading), not an upload into both frame buffers: shown through the
+     * load's vsyncs until the game draws its next frame. With the modern fonts and the player's NOWLOADING text pack its lines are text
+     * (pc/src/gim_text.cpp); else the picture's own texels. */
+    if (!pc_gim_text_loading_show(IMG_W(_nowLoading_header), IMG_H(_nowLoading_header))) {
+        static pc_ui_loading picture __attribute__((section(".data.rood_host")));
+        const int w = IMG_W(_nowLoading_header), h = IMG_H(_nowLoading_header);
+        picture = (pc_ui_loading) { .x = (320 - w) / 2, .y = (224 - h) / 2, .w = w, .h = h };
+        if (w * h > PC_UI_LOADING_TEXELS)
+            picture.w = 0;
+        else
+            memcpy(picture.texel, (const char*)&_nowLoading_header + sizeof _nowLoading_header, (size_t)(w * h) * sizeof picture.texel[0]);
+        pc_loading_screen_show(&picture, NULL);
     }
-#endif
-    setRECT(&rect, (320 - IMG_W(_nowLoading_header)) / 2,
-        (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
-        IMG_H(_nowLoading_header));
-    pc_picture_upload(&rect, (u_long*)&_nowLoading_header + 1, "main.now_loading");
-    setRECT(&rect, ((320 - IMG_W(_nowLoading_header)) / 2) + 320,
-        (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
-        IMG_H(_nowLoading_header));
-    pc_picture_upload(&rect, (u_long*)&_nowLoading_header + 1, "main.now_loading");
     vs_main_setDisplayOn(1);
-#ifdef ROOD_PC
     pc_load_mark("loading screen drawn");
-#endif
 }
 
 #ifdef ROOD_PC
@@ -8281,22 +8270,6 @@ static void _showLoadingPicture(void)
     _drawLoadingPicture();
 }
 #endif
-
-static void _bufferLoadingScreen(void)
-{
-    RECT rect;
-
-    if (vs_main_frameBuf != 0) {
-        setRECT(&rect, (320 - IMG_W(_nowLoading_header)) / 2,
-            (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
-            IMG_H(_nowLoading_header));
-    } else {
-        setRECT(&rect, (320 - IMG_W(_nowLoading_header)) / 2 + 320,
-            (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
-            IMG_H(_nowLoading_header));
-    }
-    pc_picture_upload(&rect, _nowLoading_data, "main.now_loading");
-}
 
 #ifdef ROOD_PC
 /* Subtract from both frame buffers so the last visible image fades without

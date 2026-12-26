@@ -113,15 +113,19 @@ one with an `env sun` or `env sky`).
 ## Project defaults
 
 `lighting/<pack>/defaults.txt` (then the user's `pc/user/lighting/defaults.txt`) holds the per-room settings' project defaults,
-`set [gi.<method>.][exterior.]<key> <value>`: `exterior.` for rooms open to the sky, `gi.<method>.` while that GI method is in use
-(`off`, `screen`, `probes`, `path`: Graphics > Lighting quality's GI method, whatever the preset). A room takes the most specific
-default there is: (method, its class), then (any method, its class), then the plain line; its own `set` lines override them all.
-A later layer's line replaces the earlier layers' lines for the same class that it covers: the user's plain `set baked_lighting 1`
-is the default of every room under a roof whatever a pack says for `gi.path`, and leaves the rooms open to the sky to their own
-lines. The default pack's `set gi.path.baked_lighting 0.6` dims the game's baked light indoors under path-traced GI. The method
+`set [gi.<method>.][exterior.|underground.]<key> <value>`: `exterior.` for rooms open to the sky, `underground.` for the rooms
+its `underground <zone>/<room> ...` lines list (the default pack lists the underground areas room by room, as some zones are
+shared between areas; a listed room open to the sky stays exterior), `gi.<method>.` while that GI method is in use (`off`,
+`screen`, `probes`, `path`: Graphics > Lighting quality's GI method, whatever the preset). A room takes the most specific
+default there is: (method, its class), then (any method, its class), then for an underground room the interior lines the same
+way, then the plain line; its own `set` lines override them all. A later layer's line replaces the earlier layers' lines for
+the same class that it covers, and a plain (interior) line the underground ones too: the user's plain `set baked_lighting 1`
+is the default of every room under a roof whatever a pack says for `gi.path` or `gi.path.underground`, and leaves the rooms
+open to the sky to their own lines. The default pack's `set gi.path.baked_lighting 0.6` dims the game's baked light indoors
+under path-traced GI, and `set gi.path.underground.baked_lighting 0.3` more in the underground rooms. The method
 is the one the renderer runs: `path` chosen with nothing to trace it (no ray queries, `ROOD_VK_RT=0`) counts as `off`.
-"Use as the project default" writes the plain line for the room's class (`exterior.` in a room open to the sky) to the user's file,
-which keeps only the user's own lines, under a `format 2` first line. Older builds wrote every setting's default there (the
+"Use as the project default" writes the plain line for the room's class (`exterior.` in a room open to the sky, `underground.` in
+an underground one) to the user's file, which keeps only the user's own lines, under a `format 2` first line. Older builds wrote every setting's default there (the
 whole table, each `key_*` with its `exterior.` line); a file of exactly that shape loses the lines that equal the default they
 copied (the pack's for that class, else the built-in) and is rewritten with the rest, the original kept as `defaults.txt.bak`.
 Any other file, such as one written by hand, is read as it stands and never rewritten at load.

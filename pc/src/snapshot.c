@@ -2832,10 +2832,11 @@ int pc_snapshot_ranges(char* out, int size, int dump, const char* path)
 
 /* RPC snapshot {action: "hash"}: FNV-1a hashes of what a snapshot holds
  * (the arenas, native game statics, overlays, VRAM), for comparisons.
- * encoded: of the regions as a state file holds them (links as region and
- * offset, encoded_images), so two processes with their arenas at other
- * addresses hash one game state alike; "encoded":false if a link does not
- * encode (the raw hashes are given then). */
+ * encoded (the RPC's default; raw: true asks for the bytes in place): of the
+ * regions as a state file holds them (links as region and offset,
+ * encoded_images), so two processes with their arenas at other addresses
+ * hash one game state alike; "encoded":false if a link does not encode (the
+ * raw hashes are given then). */
 int pc_snapshot_hash(char* out, int size, int encoded)
 {
     if (pc_hwc_drain)

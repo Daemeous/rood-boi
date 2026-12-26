@@ -122,6 +122,8 @@ static int ticks;
  * links this unit with its own pc_tick. */
 extern void pc_vsync_boundary(void) __attribute__((weak));
 extern void pc_hwc_vsync_boundary(void) __attribute__((weak)); /* hw_cmd.c: the renderer's side of the boundary */
+void pc_loading_screen_vsync(void); /* draw_items.c */
+void pc_loading_screen_end(void);
 /* Advance the game field clock and enter the host field step. */
 static int pc_load_trace_on(void);
 static void pc_load_slow_check(void);
@@ -131,6 +133,7 @@ __attribute__((noinline, optimize("no-optimize-sibling-calls"))) void pc_vblank_
     if (pc_load_trace_on())
         pc_load_slow_check();
     ++ticks;
+    pc_loading_screen_vsync(); /* (the loading screen's record in this vsync's frame: the game draws none while it loads) */
     if (pc_hwc_vsync_boundary)
         pc_hwc_vsync_boundary();
     if (pc_vsync_boundary)
@@ -307,6 +310,7 @@ extern void pc_hwc_end_ot(void);
 /* The frame's table drawn: the item runs placed in the table `p` lies in, from `p` on. */
 void pc_frame_table_draw(u_long* p)
 {
+    pc_loading_screen_end(); /* (a frame of the game's: the loading screen is over) */
     pc_hwc_frame_room(); /* (the room this frame is drawn in: emissive scopes) */
     pc_hwc_begin_ot();
     pc_draw_packet(p, 1);

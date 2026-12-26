@@ -27,6 +27,7 @@ static int _execMenu(void);
 
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
+#include "pc/src/hud/ui_damage.h"
 /* The classic look drawn in Lua (classic_hook.h): MENUF's two calls wrapped (_pcInitMenu, _pcExecMenu, below). */
 static int _pcInitMenu(void);
 static int _pcExecMenu(void);
@@ -1340,6 +1341,13 @@ void _renderStartCountdown(int x, int y, int timer)
         x - (_disMap[temp_a2].w / 2), y - (_disMap[temp_a2].h / 2), temp_a2, timer % 15);
 }
 
+#ifdef ROOD_PC
+/* The frame's palette pulse (ui_damage.h pc_frame_art_ramp_note), kept by the host for the sprites that read it (_pcExecMenu). */
+#define PC_NOTE_PULSE(weight, a, b) pc_frame_art_ramp_note(weight, &_clutBuf[a], &_clutBuf[b])
+#else
+#define PC_NOTE_PULSE(weight, a, b)
+#endif
+
 void _pulseTimeAttackEnd(int arg0)
 {
     RECT rect;
@@ -1376,6 +1384,7 @@ void _pulseTimeAttackEnd(int arg0)
     setRECT(&rect, 768, 511, 160, 1);
 
     pc_palette_upload(&rect, (u_long*)_clutBuf, "end_screen.time_attack_end_palette");
+    PC_NOTE_PULSE(arg0, 32, 96);
 }
 
 void _pulseCubePuzzleEnd(int arg0)
@@ -1414,6 +1423,7 @@ void _pulseCubePuzzleEnd(int arg0)
     setRECT(&rect, 768, 511, 160, 1);
 
     pc_palette_upload(&rect, (u_long*)_clutBuf, "end_screen.cube_puzzle_end_palette");
+    PC_NOTE_PULSE(arg0, 96, 64);
 }
 
 void _renderCongratulations(int x, int y, int timer)
@@ -3027,8 +3037,12 @@ int _pcExecMenu(void)
     _pcMenuFOn = 1;
     if (pc_classic_immediate_begin)
         pc_classic_immediate_begin(PC_CLASSIC_SITE_MENUF_LOAD);
+    int first = pc_frame_count();
     PC_CLASSIC(PC_CLASSIC_SITE_MENUF, &_pcMenuF, 0, 0, ret = _execMenu());
     _pcMenuFOn = 0;
+    /* The end screens' pulse at the display's rate: the sprites that read the pulsed CLUTs as screen art, their palette made between the two
+     * frames' weights (gpu_hw.c draw_screen_art); the game's upload stays for its own picture. */
+    pc_frame_screen_art_ramp(first, pc_frame_count(), PC_UI_ART_MENUF_PULSE, getClut(896, 511));
     if (pc_classic_immediate_site)
         pc_classic_immediate_site(PC_CLASSIC_SITE_MENUF_LOAD, &load);
     return ret;

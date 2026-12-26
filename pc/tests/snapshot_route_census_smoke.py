@@ -59,7 +59,7 @@ class Tally:
             # (a stack state resumes at its recorded addresses: its raw words are not moved. What a save checks is
             # checked: every registered slot and codec link names a saved region, by the encoded hash.)
             try:
-                encoded = game.call("snapshot", action="hash", encoded=True)["encoded"]
+                encoded = game.call("snapshot", action="hash")["encoded"]
                 lines, count = ([], 0) if encoded else ([f"{label}: no encoded hash"], 1)
             except rood_rpc.RpcError as e:
                 lines, count = [f"{label}: {e}"], 1

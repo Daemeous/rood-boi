@@ -150,6 +150,7 @@ static uintptr_t current_packet; /* the GPU packet being drawn (pc_hw_set_packet
 static int primitive_uv_shift[2]; /* pc_hw_set_flipped_uv */
 static int primitive_anchor; /* of the packet being drawn (pc_hw_set_attr) */
 static int primitive_opacity = 256; /* of the packet being drawn (pc_hw_opacity_packets): 0..256 */
+static int primitive_direct; /* untextured 2D in a 15-bit colour (the frame buffer's): its channels x 8 in the vertex colour, shown as the texel would be (FLAG_RAW untextured) */
 static int8_t primitive_rgb_fraction; /* the UI pass's 2D: a colour between two whole levels (0..127 of one level; the shader adds it), for art drawn at a level between the game frames' */
 /* The fade of a menu list's end rows (the top and bottom row of a list that goes on): the game dims them with twelve one-pixel lines,
  * each a step darker, which at a higher resolution is a stair of bands. The producer (MAINMENU 58EC.c) draws the row as a plain one
@@ -3702,7 +3703,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     if (captured_indexed && !tex_palette_ready(tpage, clut, window)) /* (its indices from the capture, its palette's slot a handle as a resource draw's) */
         tex_hand[1] = 0, capture_unresolved();
     const uint16_t hand[2] = { tex_pure ? tex_hand[0] : 0, tex_pure || captured_indexed ? tex_hand[1] : 0 };
-    uint8_t flags = (uint8_t)((textured ? FLAG_TEXTURED : 0) | (textured && (code & 1) ? FLAG_RAW : 0)
+    uint8_t flags = (uint8_t)((textured ? FLAG_TEXTURED : 0) | ((textured ? code & 1 : primitive_direct) ? FLAG_RAW : 0)
         | (semi || exact_cover ? FLAG_SEMI : 0) | (mask_set ? FLAG_MASK : 0) | (exact_cover ? FLAG_COVER : 0)
         | (fade ? FLAG_FADE : 0) | ui_flags);
     /* Positions: unrounded for projected 3D vertices, else the packet's. */
@@ -10129,9 +10130,63 @@ static int screen_art_word(const pc_ui_screen_art* art, const pc_ui_cell* cells,
  * grey level of the image's moment, on the line between the two game frames' published levels (screen_fade.h, as the fade layer: 0 at the older frame's, 1
  * at the newer's); an image at a game frame (a display at the game's rate) the shown frame's own level, the game's picture. In a wider view the sprites
  * hold the edge their items held, or compress about the middle, as the game's own 2D does (ui_anchor_origin). `time` is a replay's moment. */
+/* A palette pulse's (pc_ui_art_ramp) colours at a whole `weight` (0..16), the 16 a cell reads (the run's first or, `second`, the next): each
+ * channel the game's blend (_pulseTimeAttackEnd: a * weight + b * (16 - weight), over 16, rounded down), the game's own palette; the top
+ * bit `a`'s. */
+static void art_ramp_palette(const pc_ui_art_ramp* r, int second, int weight, uint16_t out[16])
+{
+    const int base = second ? 16 : 0;
+    for (int i = 0; i < 16; ++i) {
+        const unsigned a = r->a[base + i], b = r->b[base + i];
+        unsigned c = a & 0x8000u;
+        for (int shift = 0; shift < 15; shift += 5) {
+            const int mix = (int)(a >> shift & 31u) * weight + (int)(b >> shift & 31u) * (16 - weight);
+            c |= ((unsigned)(mix / 16) & 31u) << shift;
+        }
+        out[i] = (uint16_t)c;
+    }
+}
+
+/* Cell `i` of the shown frame's screen art `index`, with its palette: `made` (16 colours the present pass made) or the art's own captured one. */
+static void art_cell_draw(const recording* shown, int index, int i, const pc_ui_cell* cell, const uint16_t* made)
+{
+    const unsigned page = cell->tpage, palette = cell->clut;
+    if (!made || !tex_pin_made_palette(page, palette, made, 16))
+        tex_pin_palette(page, palette, shown->art_palette[index][i].slot, shown->art_palette[index][i].version);
+    ui_cell(cell);
+    flush();
+    tex_pin_palette(0, 0, 0, 0);
+}
+
 static void draw_screen_art(const recording* shown, int index, float time)
 {
     const pc_ui_screen_art* art = &shown->ui[index].art;
+    if (art->ramp.on) {
+        /* (the pulse: the cells' own colours with the game's palette of the frame before, then this frame's over it at the image's moment
+         * (0 at the older frame, 1 at the newer): each channel on the line between the two frames' colours, finer than the palette's 5 bits;
+         * at a game frame the frame's own palette alone, the game's picture) */
+        const float t = presenting_replay ? time : image_fade_time;
+        const pc_ui_screen_art* newer = t >= 0.0f ? screen_art_of(&recordings[newest], art->id) : NULL;
+        const pc_ui_art_ramp* r = newer && newer->ramp.on ? &newer->ramp : &art->ramp;
+        const float over = t >= 0.0f && t < 1.0f ? t : 1.0f;
+        const float k = pc_view_k(shown->narrowing), origin = ui_anchor_origin(art->anchor);
+        for (int i = 0; i < art->count; ++i) {
+            pc_ui_cell cell = art->cell[i];
+            cell.x = origin + (cell.x - origin) * k, cell.w *= k;
+            for (int c = 0; cell.quad && c < 4; ++c)
+                cell.corner[c][0] = origin + (cell.corner[c][0] - origin) * k;
+            /* (an additive cell, MENUF's pop-in while it comes in: drawn once, with the newer frame's palette; two draws would add twice) */
+            const int adds = (int)(art->ramp.adds >> i & 1u);
+            for (int pass = over < 1.0f && !adds ? 0 : 1; pass < 2; ++pass) {
+                uint16_t colours[16];
+                art_ramp_palette(r, (int)(art->ramp.second >> i & 1u), pass ? r->weight : r->from, colours);
+                primitive_opacity = pass && over < 1.0f && !adds ? (int)lroundf(over * 256.0f) : 256;
+                art_cell_draw(shown, index, i, &cell, colours);
+            }
+        }
+        primitive_opacity = 256;
+        return;
+    }
     const int narrowing = shown->narrowing;
     const float t = presenting_replay ? time : image_fade_time;
     float level = (float)art->level;
@@ -10157,13 +10212,54 @@ static void draw_screen_art(const recording* shown, int index, float time)
         primitive_rgb_fraction = 0;
         return;
     }
-    for (int i = 0; i < art->count; ++i) {
-        tex_pin_palette(cells[i].tpage, cells[i].clut, shown->art_palette[index][i].slot, shown->art_palette[index][i].version);
-        ui_cell(&cells[i]);
-        flush();
-        tex_pin_palette(0, 0, 0, 0);
-    }
+    for (int i = 0; i < art->count; ++i)
+        art_cell_draw(shown, index, i, &cells[i], NULL);
     primitive_rgb_fraction = 0;
+}
+
+/* The loading screen (pc_ui_loading: NOW LOADING) where the frame buffer's picture was: the picture's texels as runs of one colour on each row (the
+ * screen behind is black, as the game cleared it) across the view as the frame buffer is shown, or its lines' glyph images placed as the
+ * carriers drawn into the frame were. */
+static void draw_loading(const pc_ui_loading* l, int narrowing)
+{
+    const float k = pc_view_k(narrowing), origin = ui_anchor_origin(PC_HUD_ANCHOR_CENTRE), across = shown_rect[2] / 320.0f;
+    primitive_opacity = 256;
+    primitive_cover = 1, primitive_direct = 1; /* (the picture is the frame buffer's: across the whole view, as the frame is shown, in its colours) */
+    for (int y = 0; y < l->h; ++y)
+        for (int x = 0, end; x < l->w; x = end) {
+            const unsigned c = l->texel[y * l->w + x] & 0x7fffu;
+            for (end = x + 1; end < l->w && (l->texel[y * l->w + end] & 0x7fffu) == c; ++end)
+                ;
+            if (!c)
+                continue;
+            unsigned bgr = 0;
+            for (int ch = 0; ch < 3; ++ch) {
+                const unsigned v = c >> (5 * ch) & 31u;
+                bgr |= (v << 3) << (8 * ch); /* (primitive_direct: the channel's 5 bits, shown as v / 31 exactly, the frame buffer's texel) */
+            }
+            const pc_ui_cell cell = { .x = (float)(l->x + x) * across, .y = (float)(l->y + y), .w = (float)(end - x) * across, .h = 1.0f,
+                .untextured = 1, .bgr = bgr, .right_bgr = bgr, .bottom_bgr = bgr };
+            ui_cell(&cell);
+        }
+    flush();
+    primitive_cover = primitive_direct = 0;
+    for (int i = 0; i < l->lines; ++i) {
+        const int found = pc_ui_upscale_lookup_image(l->line[i].image, pc_hw_scale, text_offset);
+        if (found <= 0)
+            continue; /* (the atlas is full: the present pass does not reset it, as text_emit's) */
+        text_piece p;
+        memset(&p, 0, sizeof p);
+        const float x0 = shown_rect[0] + origin + ((float)l->line[i].x - origin) * k, y0 = shown_rect[1] + (float)l->line[i].y;
+        p.info = (pc_ui_text_piece_info){ x0, y0, 1.0f, PC_PICTURE_U, PC_PICTURE_V, 1, 0, PC_PICTURE_CLUT,
+            { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] } };
+        p.rgb = 0x808080u, p.code = 0x64;
+        text_bounds[0] = text_bounds[1] = 0, text_bounds[2] = l->line[i].w, text_bounds[3] = l->line[i].h;
+        for (int tag = 0; tag < 2; tag++) {
+            triangle_tag = tag ? TEXT_TAG_LINE : TEXT_TAG_CELL;
+            text_quad(x0, y0, x0 + (float)l->line[i].w * k, y0 + (float)l->line[i].h, 0, 0, l->line[i].w, l->line[i].h, 1, &p);
+        }
+        triangle_tag = 0;
+    }
 }
 
 /* The menu's background (pc_ui_menu_background) at the step of the image's moment `time` (1: the game frame's own step), on the line from the
@@ -10592,6 +10688,10 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
         }
         if (item->kind == PC_UI_SCREEN_ART) {
             draw_screen_art(shown, i, time);
+            continue;
+        }
+        if (item->kind == PC_UI_LOADING) {
+            draw_loading(&item->loading, shown->narrowing);
             continue;
         }
         if (item->kind == PC_UI_MENU_BACKGROUND) {

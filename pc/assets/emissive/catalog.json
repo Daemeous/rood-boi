@@ -5,7 +5,7 @@
     {
       "id": "E001",
       "name": "Magic circle on the floating blocks",
-      "where": "zone 32 room 3 and the other rooms with floating blocks (the moving platforms' tops); its green variant (9/5, 15/8, 22/6-7, 23/1-5, 24/2)",
+      "where": "zone 32 room 3 and the other rooms with floating blocks (the moving platforms' tops); the green palette is E018",
       "match": [
         { "key": "1a7a9a0083", "size": [31, 31] },
         { "key": "cb0bfa6a81", "size": [31, 31] },
@@ -22,7 +22,29 @@
       "light": 4,
       "light_reach": 320,
       "review": "checked",
-      "note": "4-bit, index 0 is the block's dark ground; the circle is a VRAM animation of five frames (one key each); 514db27fa4: the green blocks' circle drawn as a 31 x 29 box (palette 16311fce51); the orange and green circles match every palette"
+      "note": "4-bit, index 0 is the block's dark ground; the circle is a VRAM animation of five frames (one key each); 514db27fa4: the green blocks' circle drawn as a 31 x 29 box (palette 16311fce51); the green palette's circle is E018, later in the list, so it wins there"
+    },
+    {
+      "id": "E018",
+      "name": "Magic circle on the floating blocks, green",
+      "where": "the floating blocks with the green circle: 9/5, 15/8, 22/6-7, 23/1-5, 24/2-14, 25/0-4, 30/1, 31/1, 32/3, 39/0, 50/8, 50/18, 51/7, 51/15, 51/17, 51/28, 53/12, 53/21, 53/28, 55/5, 55/13, 57/0, 59/0, 63/0",
+      "match": [
+        { "key": "1a7a9a0083", "size": [31, 31], "clut": "16311fce51" },
+        { "key": "cb0bfa6a81", "size": [31, 31], "clut": "16311fce51" },
+        { "key": "789d8b070b", "size": [31, 31], "clut": "16311fce51" },
+        { "key": "0dc55d7442", "size": [31, 31], "clut": "16311fce51" },
+        { "key": "036c1f39e7", "size": [31, 31], "clut": "16311fce51" },
+        { "key": "514db27fa4", "size": [31, 29], "clut": "16311fce51" }
+      ],
+      "mask": {
+        "indices": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+      },
+      "color": [0.55, 1, 0.45],
+      "strength": 1.6,
+      "light": 16,
+      "light_reach": 320,
+      "review": "checked",
+      "note": "E001's keys with the green palette (16311fce51, an animated palette: matched in all its variants). The green texels are much darker than the orange ones, so at E001's strength the circle cast almost no light; a green tint, more strength and a stronger light make it light the block top and the walls near it about as visibly as the orange circle"
     },
     {
       "id": "E002",

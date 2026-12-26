@@ -67,6 +67,8 @@ void main() {
     vec3 v_color = pc.perspective != 0 ? v_color_persp : v_color_affine;
     vec2 v_uv = pc.perspective != 0 ? v_uv_persp : v_uv_affine;
     vec3 c = v_color;
+    // FLAG_RAW untextured (gpu_hw.c primitive_direct): a 15-bit colour, its channels x 8 in the vertex colour, shown as its texel is (v / 31).
+    if ((flags & 3u) == 2u) c = floor(v_color * (255.0 / 8.0) + 0.5) / 31.0;
     vec3 albedo = v_color;
     vec4 shade = vec4(v_color, 0.5);
     bool tint_flat = false; // the studio's flat tint (tint_apply): unlit

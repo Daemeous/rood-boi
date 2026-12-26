@@ -611,6 +611,8 @@ static void draw_values(void)
         if (pc_classic_site)
             pc_classic_site(PC_CLASSIC_SITE_OPTION_VALUE, &value, value.x, y, first,
                 last);
+        /* the value fades with its row on the list's end rows (the classic look's draw of it too: made in the site) */
+        pc_menu_row_end_fade(item, first_item, pc_frame_count());
     }
 }
 

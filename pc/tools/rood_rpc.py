@@ -768,7 +768,7 @@ class Game:
         """The saved state's hashes (RPC snapshot hash), encoded: of the state as a
         file holds it, links as region and offset, so two processes compare equal
         wherever each placed the heap, the port arena and the stack."""
-        h = self.call("snapshot", action="hash", encoded=True)
+        h = self.call("snapshot", action="hash")
         if not h.get("encoded"):
             raise RpcError(f"vsync {h['vsync']}: a link does not encode (the log says which)")
         return h

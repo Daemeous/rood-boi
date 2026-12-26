@@ -18,7 +18,9 @@ window, 4:3, internal resolution 4 (exact 4x), with the automatic AA preset and 
     outer half the scene: at the exposure a hard line across the middle of the row).
 And the end rows' scroll arrows are the list's, drawn at their own slot in the ordering table, never inside the row's record: in an item
 list whose rows show a quantity (Items, misc, scrolled so both end rows show their arrows) the item census finds the arrows' items held by
-no record at setting 1, while it finds the rows' own items held (the census sees the records)."""
+no record at setting 1, while it finds the rows' own items held (the census sees the records). And on our Option pages (Graphics,
+scrolled to its middle) the end rows' values (their own draw beside the row's) fade as their labels do: the values' text has much less
+ink at strength 1 than at 0 (the game's own lines, which leave them whole) in the end rows' lines."""
 import argparse
 import os
 import pathlib
@@ -128,6 +130,63 @@ def list_arrows(card, out):
     return arrows, arrows_held, rows_held
 
 
+def page_values(card, out):
+    """Our Graphics Option page scrolled to its middle (both end rows faded) at strength 1 and then 0 (the setting applied live):
+    the end rows' lines are where the two pictures differ; there, the value column's ink (the values' text: ON / OFF, the choices)
+    and the label column's, at 1 against 0: (value ratio, label ratio, value ink pixels at 0)."""
+    from menu_nav import top_command as command
+    work = out / "page_values"
+    (work / "prefabs").mkdir(parents=True)
+    (work / "plugins").mkdir()
+    (work / "settings.cfg").write_text("aspect 4:3\nui_menus 0\ninterpolate 0\nmenu_end_fade 1\n")
+    env = {"ROOD_WINDOW": "1280x960", "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GI": "0",
+           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_SCALE": "4", "ROOD_PLUGINS": str(work / "plugins")}
+    g = launch_at("save_room", card=card, fast=True, log=work / "game.log", extra_env=env)
+    try:
+        def wait(screen):
+            for _ in range(900):
+                o = g.call("options")["classic"]
+                if o["screen"] == screen and o["ready"]:
+                    return o
+                g.run(1)
+            raise RuntimeError(f"the Option screen {screen} never ready")
+
+        g.press("triangle", vsyncs=3, settle=30)
+        command(g, cp.OPTION_COMMAND)
+        g.press("circle", vsyncs=2, settle=2)
+        o = wait("list")
+        target = 9 + o["entries"].index("rood.options/graphics")  # (after the game's nine rows)
+        for _ in range(40):
+            if wait("list")["list_focus"] == target:
+                break
+            g.press("down", vsyncs=2, settle=2)
+        g.press("circle", vsyncs=2, settle=2)
+        o = wait("page")
+        for _ in range(len(o["rows"]) // 2):
+            g.press("down", vsyncs=2, settle=2)
+            o = wait("page")
+        if not o["top"]:
+            raise RuntimeError("the Graphics page never scrolled")
+        pictures = {}
+        for strength in (1, 0):
+            g.call("settings", apply=f"menu_end_fade {strength}")
+            g.run(90)
+            pictures[strength] = np.asarray(Image.open(g.present_screenshot(str(work / f"p{strength}.ppm"))).convert("RGB")).astype(int)
+    finally:
+        g.close()
+    one, zero = pictures[1], pictures[0]
+    width = one.shape[1]
+    split = int(width * 0.6)  # (the labels left of it, the values right: the page's value column starts past the middle)
+    labels = np.abs(one - zero)[:, int(width * 0.2):split].max(axis=2) > 24
+    rows = labels.any(axis=1)  # (the end rows' lines: where the labels differ)
+
+    def ink(picture, x0, x1):
+        return int((picture[rows, x0:x1].max(axis=2) > 170).sum())
+
+    value_zero, label_zero = ink(zero, split, width), ink(zero, int(width * 0.2), split)
+    return ink(one, split, width) / max(value_zero, 1), ink(one, int(width * 0.2), split) / max(label_zero, 1), value_zero
+
+
 def profile(image, lo, hi, dark):
     """The row's brightness down its lines (mean over the bar's columns), the list's outer end first when `dark`."""
     height, width = image.shape[:2]
@@ -160,6 +219,10 @@ def main():
     check(arrows > 0 and arrows_held == 0 and rows_held > 0,
           f"an item list with quantities: its end rows' arrows are drawn at their own slot ({arrows} arrow items, {arrows_held} held by a "
           f"record; {rows_held} of the rows' own items held)")
+    value_ratio, label_ratio, value_ink = page_values(card, out)
+    check(value_ink > 200 and value_ratio < 0.7,
+          f"an Option page scrolled: its end rows' values fade with the rows (the value text's ink at strength 1 against 0, the "
+          f"game's lines, where the values are whole: {value_ratio:.2f} of {value_ink} pixels; the labels' {label_ratio:.2f})")
     presets = (None, "msaa4+smaa") if os.environ.get("ROOD_RENDERER", "vulkan") == "vulkan" else (None,)
     for aa in presets:
         print(f"AA: {aa or 'automatic'}", flush=True)

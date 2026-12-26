@@ -1795,10 +1795,12 @@ static void handle_method(int peer, const char* request)
         if (params)
             string_value(member(params, "action"), action, sizeof action);
         if (!strcmp(action, "hash")) {
-            int encoded = 0;
+            /* Encoded (links as region and offset, as a state file holds them): two processes hash one game state alike wherever each
+             * placed the heap, the port arena and the stack. raw: the bytes in place, which only one mapping hashes alike. */
+            int raw = 0;
             if (params)
-                bool_value(member(params, "encoded"), &encoded);
-            pc_snapshot_hash(result, (int)sizeof result, encoded);
+                bool_value(member(params, "raw"), &raw);
+            pc_snapshot_hash(result, (int)sizeof result, !raw);
             reply(peer, id, result);
         } else if (!strcmp(action, "census")) {
             long long limit = 200;

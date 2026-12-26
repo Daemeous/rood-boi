@@ -189,6 +189,18 @@ def route_field(out):
         r.close()
 
 
+def route_timer(out):
+    """The puzzle timer (the time attack's, on the lower screen) over the save room's field."""
+    import classic_parity as cp
+    r = Game(out, "field")
+    try:
+        cp.timer_fixture(r.g, 12, 34, 56)
+        r.window(120)
+        return {"field (the puzzle timer shown)": r.total}
+    finally:
+        r.close()
+
+
 def route_menus(out):
     import classic_parity as cp
     import menu_edges_tour_smoke as tour
@@ -369,7 +381,7 @@ def route_ending(out):
         r.close()
 
 
-ROUTES = {"title": route_title, "opening": route_opening, "field": route_field, "menus": route_menus, "workshop": route_workshop,
+ROUTES = {"title": route_title, "opening": route_opening, "field": route_field, "timer": route_timer, "menus": route_menus, "workshop": route_workshop,
           "battle": route_battle, "casters": route_casters, "spell": route_spell, "ending": route_ending}
 __doc__ += "\n  " + "\n  ".join(f"{k:10} {(v.__doc__ or '').strip().splitlines()[0] if v.__doc__ else ''}" for k, v in ROUTES.items())
 

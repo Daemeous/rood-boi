@@ -38,7 +38,9 @@ input path):
   - settings.cfg unchanged; no plugin errors in the log (before the faults);
   - (a game of its own, run_hide_more; PHOTO_SMOKE_ONLY=hide runs only it) the
     HUD hidden takes the words over the actors, the timer and the figure (the model too) with it, Ashley
-    hidden the weapon in his hands (RPC photo actors_held: kept when 0).
+    hidden the weapon in his hands (RPC photo actors_held: kept when 0);
+  - (a game of its own, run_minimap_frame) the game's 2D hidden takes the
+    minimap's frame (Map Right: Frame) with its rooms.
 Deterministic: every wait is on a condition (the paused loop redraws in real
 time); nothing depends on how long a wait took."""
 import argparse
@@ -86,7 +88,11 @@ def main():
     with card_guard(out / "cards", source=args.card) as cards:
         status = 0 if only_hide else run(out, cards.card1)
         status = run_hide_more(out, cards.card1) or status
-    return status if only_hide else (run_bubbles(out) or status)
+    if only_hide:
+        return status
+    status = run_bubbles(out) or status
+    with card_guard(out / "cards-minimap", source=args.card) as cards:
+        return run_minimap_frame(out, cards.card1) or status
 
 
 def figure_pixels(picture, box):
@@ -272,6 +278,88 @@ def run_bubbles(out):
     log = (out / "game-bubbles.log").read_text(errors="replace")
     check("[crash]" not in log, "no crash")
     print(f"photo_mode_smoke (bubbles): {'FAIL' if failures else 'PASS'} ({len(failures)} failure(s))")
+    return 1 if failures else 0
+
+
+def run_minimap_frame(out, card):
+    """rood.ui.hide{game2d} takes the area map's frame (Map Right: Frame, the outline around the minimap) with its
+    rooms: the frame's pixels are where the save room's picture with Map Right at Frame and at Map (no frame) differ
+    in the minimap's corner; held with the game's 2D hidden they are the picture without the frame, and shown again
+    the frame's (the frame's lines are made after the minimap's claim, so its site never tagged them)."""
+    failures = []
+
+    def check(ok, message):
+        print(("ok:   " if ok else "FAIL: ") + message, flush=True)
+        if not ok:
+            failures.append(message)
+        return ok
+
+    settings = out / "settings-minimap.cfg"
+    settings.write_text("aspect 4:3\nui_menus 0\n")
+    env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(out / "plugins"),
+           "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_PHOTOS": str(out / "photos"), "ROOD_GI": "0",
+           "ROOD_PAUSED_REDRAW_HZ": "60",}
+    g = launch_at("save_room", card=card, fast=True, log=out / "game-minimap.log", extra_env=env)
+    try:
+        def value(code):
+            r = g.repl("eval", session="photo-minimap", plugin=PLUGIN, code=code)
+            if not r.get("ok"):
+                raise rood_rpc.RpcError(f"{code}: {r.get('error')}")
+            return r["results"][0] if r.get("results") else None
+
+        def shot(name, code=None):
+            if code:  # (a held render: wait for it)
+                before = g.call("photo")["renders"]
+                value(code)
+                deadline = Deadline(30)
+                while g.call("photo")["renders"] <= before:
+                    if deadline.passed():
+                        raise rood_rpc.RpcError(f"no render for {code}")
+                    time.sleep(0.01)
+            g.wait_presents(4)
+            path = out / f"minimap-{name}.ppm"
+            path.unlink(missing_ok=True)
+            g.call("present_dump", path=str(path))
+            if not rood_rpc.wait_for_file(path, 30):
+                raise rood_rpc.RpcError("no frame presented")
+            return ppm(path)
+
+        def corner(picture):
+            w, h, data = picture
+            return [(data[(y * w + x) * 3:(y * w + x) * 3 + 3]) for y in range(int(h * 0.6), h)
+                    for x in range(int(w * 0.6), w)]
+
+        def distance(a, b):
+            return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2]))
+
+        g.run(120)
+        g.store("vs_field_isMinimapVisible", 1)
+        g.store("vs_main_settings.simpleMap", 1)
+        g.run(40)
+        plain = corner(shot("map"))
+        g.store("vs_main_settings.simpleMap", 3)
+        g.run(40)
+        framed = corner(shot("frame"))
+        frame = [i for i in range(len(plain)) if distance(plain[i], framed[i]) > 48]
+        check(len(frame) > 400, f"Map Right at Frame: the frame drawn ({len(frame)} pixels)")
+        check(value("return rood.game.pause()") is True, "held (rood.game.pause)")
+
+        def framed_share(picture):
+            px = corner(picture)
+            return sum(distance(px[i], framed[i]) < distance(px[i], plain[i]) for i in frame) / max(len(frame), 1)
+
+        shown = framed_share(shot("held", "rood.ui.hide { hud = true } return true"))
+        check(shown > 0.9, f"held, the game's 2D shown: the frame there ({shown:.2f} of its pixels)")
+        hidden = framed_share(shot("hidden", "rood.ui.hide { hud = true, game2d = true } return true"))
+        check(hidden < 0.1, f"held, the game's 2D hidden: the frame gone with the rooms ({hidden:.2f} of its pixels)")
+        again = framed_share(shot("again", "rood.ui.hide { hud = true } return true"))
+        check(again > 0.9, f"the game's 2D shown again: the frame back ({again:.2f})")
+        value("rood.ui.show() rood.game.resume() return true")
+    finally:
+        g.close()
+    log = (out / "game-minimap.log").read_text(errors="replace")
+    check("[crash]" not in log, "no crash")
+    print(f"photo_mode_smoke (minimap frame): {'FAIL' if failures else 'PASS'} ({len(failures)} failure(s))")
     return 1 if failures else 0
 
 

@@ -55,7 +55,7 @@ def saves(g, path, what):
     """A save, the encoded hash and the census work with the stale slots in place."""
     try:
         g.call("snapshot", action="save", path=str(path))
-        encoded = g.call("snapshot", action="hash", encoded=True)["encoded"]
+        encoded = g.call("snapshot", action="hash")["encoded"]
         census = g.call("snapshot", action="census", limit=4)
         return check(path.is_file() and encoded and census["moved"] == 0,
                      f"{what}: saved, the encoded hash encodes, the census counts 0 moved ({census['moved']}"

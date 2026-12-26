@@ -95,7 +95,7 @@ def relink(work):
 
 
 def state(game):
-    h = game.call("snapshot", action="hash", encoded=True)
+    h = game.call("snapshot", action="hash")
     return {k: h[k] for k in STATE_KEYS}, h["vsync"]
 
 

@@ -5,6 +5,14 @@
 #define PC_MENUF_CALL(op, x, y, tex, a, b, colours)
 #endif
 
+/* A leaf's texture page and palette from its map entry; `adds`: the entry's second palette (16 colours on, its transparent colour drawn) and the
+ * additive blend (getTPage abr 1). */
+static inline void _leafPalette(pc_item* poly, int texId, int adds)
+{
+    poly->clut = _disMap[texId].clut + (adds ? 1 : 0);
+    poly->mode = _disMap[texId].tpage | (adds ? 0x20 : 0);
+}
+
 void _renderTextureFadeInTint(int x, int y, int texId, P_CODE colors[])
 {
     pc_item* poly;
@@ -34,13 +42,7 @@ void _renderTextureFadeInTint(int x, int y, int texId, P_CODE colors[])
         _leafRgb(poly, 3, colors[1].r0, colors[1].g0, colors[1].b0);
     }
 
-    if (colors[0].code < 8) {
-        poly->clut = _disMap[texId].clut + 1;
-        poly->mode = _disMap[texId].tpage | 0x20;
-    } else {
-        poly->clut = _disMap[texId].clut;
-        poly->mode = _disMap[texId].tpage;
-    }
+    _leafPalette(poly, texId, colors[0].code < 8);
 }
 
 static inline int _adjust(int component, int weight)
@@ -95,13 +97,7 @@ void _renderTexturePopIn(int x, int y, int texId, P_CODE colors[])
             _leafRgb(poly, 3, colors[1].r0, colors[1].g0, colors[1].b0);
         }
 
-        if (colors[0].code < 10) {
-            poly->clut = _disMap[texId].clut + getClut(16, 0);
-            poly->mode = _disMap[texId].tpage | getTPage(0, 1, 0, 0);
-        } else {
-            poly->clut = _disMap[texId].clut;
-            poly->mode = _disMap[texId].tpage;
-        }
+        _leafPalette(poly, texId, colors[0].code < 10);
     }
 }
 
@@ -123,8 +119,7 @@ void _renderTextureWipe(int x, int y, int texId, P_CODE arg3[], int arg4)
         _leafRgb(poly, 2, arg3[0].r0, arg3[0].g0, arg3[0].b0);
         _leafRgb(poly, 3, arg3[1].r0, arg3[1].g0, arg3[1].b0);
 
-        poly->clut = _disMap[texId].clut;
-        poly->mode = _disMap[texId].tpage;
+        _leafPalette(poly, texId, 0);
         return;
     }
 
@@ -177,8 +172,7 @@ void _renderTextureWipe(int x, int y, int texId, P_CODE arg3[], int arg4)
             _leafRgb(poly, 1, (arg3[1].r0 * var_a0) / 64, (arg3[1].g0 * var_a0) / 64, (arg3[1].b0 * var_a0) / 64);
             _leafRgb(poly, 3, (arg3[1].r0 * var_a0) / 64, (arg3[1].g0 * var_a0) / 64, (arg3[1].b0 * var_a0) / 64);
 
-            poly->clut = (_disMap[texId].clut + 1);
-            poly->mode = (_disMap[texId].tpage | 0x20);
+            _leafPalette(poly, texId, 1);
         }
     }
 }

@@ -1247,25 +1247,56 @@ void pc_screen_fade_immediate(int first, int level, int white)
  * `level` is the sprites' colour (0..255), `from` the level before the art's first frame. The edge the sprites hold is their items' placement; a run of
  * the raw printer's small capitals (one group, 10 high) is a word. `immediate`: the items are drawn at once (vs_now_end, after this call), not with the
  * frame's ordering table. */
-void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate)
+/* A cell of screen art from a sprite, or from a textured quad that is upright and unturned with one colour (MENUF's leaves); 0 for other items. */
+static int screen_art_cell(const pc_item* it, pc_ui_cell* cell)
+{
+    if (it->kind == PC_ITEM_SPRITE) {
+        *cell = (pc_ui_cell){ .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .tex_w = it->w, .tex_h = it->h };
+    } else if (it->kind == PC_ITEM_POLY && it->verts == 4 && (it->flags & PC_ITEM_TEXTURED) && it->x[0] == it->x[2] && it->x[1] == it->x[3] && it->y[0] == it->y[1] && it->y[2] == it->y[3]
+               && it->x[1] - it->x[0] == it->u[1] - it->u[0] && it->y[2] - it->y[0] == it->v[2] - it->v[0] && it->x[1] > it->x[0]
+               && it->y[2] > it->y[0]) {
+        const int w = it->x[1] - it->x[0], h = it->y[2] - it->y[0];
+        *cell = (pc_ui_cell){ .x = it->x[0], .y = it->y[0], .w = w, .h = h, .tex_w = w, .tex_h = h };
+        if (it->flags & PC_ITEM_SHADED) { /* (a colour at each corner, MENUF's pop-in: drawn as the quad it is) */
+            cell->quad = 1;
+            for (int c = 0; c < 4; ++c) {
+                cell->corner[c][0] = it->x[c], cell->corner[c][1] = it->y[c];
+                cell->texel[c][0] = it->u[c], cell->texel[c][1] = it->v[c];
+                cell->corner_bgr[c] = (unsigned)it->rgb[c][0] | (unsigned)it->rgb[c][1] << 8 | (unsigned)it->rgb[c][2] << 16;
+            }
+        }
+    } else
+        return 0;
+    cell->u = it->u[0], cell->v = it->v[0], cell->tpage = it->mode & 0x1ffu, cell->clut = it->clut;
+    cell->semi = (it->flags & PC_ITEM_SEMI) != 0, cell->raw = it->flags & PC_ITEM_RAW ? 1 : 0;
+    cell->bgr = cell->right_bgr = cell->bottom_bgr = (unsigned)it->rgb[0][0] | (unsigned)it->rgb[0][1] << 8 | (unsigned)it->rgb[0][2] << 16;
+    return 1;
+}
+
+static int screen_art_record(int first, int end, int id, int level, int from, pc_ui_record* record)
 {
     if (!&pc_hw_active || !pc_hw_active
         || (pc_classic_capturing && pc_classic_capturing()) || (pc_classic_parity_on && pc_classic_parity_on())
         || first < 0 || end > pc_item_frame.count || first >= end || end - first > PC_UI_ART_CELLS)
-        return;
+        return 0;
     const pc_view_geometry edge = pc_frame_item_placement(&pc_item_frame.item[first]).geometry;
-    pc_ui_record record = { .kind = PC_UI_SCREEN_ART, .art = { .id = id, .level = level, .from = from,
+    *record = (pc_ui_record){ .kind = PC_UI_SCREEN_ART, .art = { .id = id, .level = level, .from = from,
         .anchor = edge == PC_VIEW_LEFT ? PC_HUD_ANCHOR_LEFT : edge == PC_VIEW_RIGHT ? PC_HUD_ANCHOR_RIGHT : PC_HUD_ANCHOR_CENTRE,
         .word = pc_item_frame.item[first].group != 0 } };
     for (int i = first; i < end; ++i) {
         const pc_item* it = &pc_item_frame.item[i];
-        if (it->kind != PC_ITEM_SPRITE)
-            return;
-        record.art.word &= it->group == pc_item_frame.item[first].group && it->h == 10;
-        record.art.cell[record.art.count++] = (pc_ui_cell){ .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h,
-            .u = it->u[0], .v = it->v[0], .tex_w = it->w, .tex_h = it->h, .tpage = it->mode & 0x1ffu, .clut = it->clut,
-            .semi = (it->flags & PC_ITEM_SEMI) != 0, .raw = it->flags & PC_ITEM_RAW ? 1 : 0 };
+        if (!screen_art_cell(it, &record->art.cell[record->art.count++]))
+            return 0;
+        record->art.word &= it->kind == PC_ITEM_SPRITE && it->group == pc_item_frame.item[first].group && it->h == 10;
     }
+    return 1;
+}
+
+void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate)
+{
+    pc_ui_record record;
+    if (!screen_art_record(first, end, id, level, from, &record))
+        return;
     if (!immediate) {
         pc_frame_ui_add_ordered(&record, first, end);
         return;
@@ -1275,6 +1306,85 @@ void pc_frame_screen_art(int first, int end, int id, int level, int from, int im
     pc_frame_ui_add_immediate(&record);
     pc_hwc_ui_position(ordered_ui[ordered_ui_count - 1].ui.order);
     pc_frame_ui_submit();
+}
+
+/* The loading screen (ui_damage.h pc_ui_loading): host state, the game's memory unchanged by it. */
+static pc_ui_record loading_screen __attribute__((section(".data.rood_host")));
+static void (*loading_refresh)(pc_ui_loading*) __attribute__((section(".data.rood_host")));
+static int loading_shown __attribute__((section(".data.rood_host")));
+void pc_loading_screen_show(const pc_ui_loading* loading, void (*refresh)(pc_ui_loading*))
+{
+    loading_screen.kind = PC_UI_LOADING;
+    loading_screen.loading = *loading;
+    loading_refresh = refresh;
+    loading_shown = 1;
+}
+void pc_loading_screen_end(void) { loading_shown = 0; }
+/* A vsync with the loading screen up: the record in the vsync's frame (however many vsyncs the load waits without a frame of the game's). */
+void pc_loading_screen_vsync(void)
+{
+    if (!loading_shown || !&pc_hw_active || !pc_hw_active)
+        return;
+    if (loading_refresh)
+        loading_refresh(&loading_screen.loading);
+    pc_frame_ui_add_immediate(&loading_screen);
+    pc_frame_ui_submit();
+}
+
+/* Which 16 colours of the pulsed run (`pulsed`: the palette word of its first colour) an item reads: 0 the first, 1 the next; -1 for an item that
+ * reads neither or is not textured. */
+static int pulse_half(const pc_item* it, unsigned pulsed)
+{
+    const unsigned half = (unsigned)it->clut - pulsed;
+    return (it->kind == PC_ITEM_SPRITE || (it->flags & PC_ITEM_TEXTURED)) && half <= 1u ? (int)half : -1;
+}
+
+/* A palette pulse (ui_damage.h pc_ui_art_ramp): the items `first` .. `end` that read the pulsed run as screen art, each run of them a record,
+ * the rest left as they are. The items are MENUF's leaves, prepended to one slot each (drawn last first). */
+/* The frame's noted pulse and the weight noted the game frame before (-1: no pulse then): host memory, not the game's statics. */
+static pc_ui_art_ramp art_ramp_noted;
+static int art_ramp_last = -1;
+void pc_frame_art_ramp_note(int weight, const unsigned short* a, const unsigned short* b)
+{
+    art_ramp_noted.on = 1, art_ramp_noted.weight = weight;
+    memcpy(art_ramp_noted.a, a, sizeof art_ramp_noted.a);
+    memcpy(art_ramp_noted.b, b, sizeof art_ramp_noted.b);
+}
+
+void pc_frame_screen_art_ramp(int first, int end, int id, unsigned pulsed)
+{
+    const pc_ui_art_ramp* ramp = &art_ramp_noted;
+    const int on = ramp->on;
+    art_ramp_noted.from = art_ramp_last >= 0 ? art_ramp_last : ramp->weight;
+    art_ramp_last = on ? ramp->weight : -1;
+    art_ramp_noted.on = 0; /* (the next game frame notes its own) */
+    if (!on || first < 0 || end > pc_item_frame.count)
+        return;
+    for (int i = first; i < end;) {
+        if (pulse_half(&pc_item_frame.item[i], pulsed) < 0) {
+            ++i;
+            continue;
+        }
+        int run = i + 1;
+        while (run < end && run - i < PC_UI_ART_CELLS && pulse_half(&pc_item_frame.item[run], pulsed) >= 0)
+            ++run;
+        pc_ui_record record;
+        if (screen_art_record(i, run, id, 128, 128, &record)) {
+            record.art.ramp = *ramp;
+            record.art.ramp.on = 1, record.art.ramp.second = record.art.ramp.adds = 0;
+            /* (the leaves are prepended to their slot: drawn last first, so the cells are, where they overlap: the time's marks over its digits) */
+            pc_ui_cell cells[PC_UI_ART_CELLS];
+            memcpy(cells, record.art.cell, sizeof cells);
+            for (int c = 0; c < record.art.count; ++c) {
+                const pc_item* it = &pc_item_frame.item[run - 1 - c];
+                record.art.cell[c] = cells[run - 1 - c - i];
+                record.art.ramp.second |= (unsigned)pulse_half(it, pulsed) << c;
+                record.art.ramp.adds |= (unsigned)((it->flags & PC_ITEM_SEMI) && (it->mode >> 5 & 3u) == 1u) << c;
+            }
+            pc_frame_ui_add_ordered(&record, i, run);
+        }
+        i = run;
+    }
 }
 
 void pc_dialogue_terminal(int box, int opacity, int item)

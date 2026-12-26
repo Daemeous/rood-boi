@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
 """The room settings' project defaults by room class and GI method (pc/src/room_settings.cpp, lighting/README.md
-"Project defaults"): the default pack's `set gi.path.baked_lighting 0.6` and `set gi.path.exterior.baked_lighting 1`.
+"Project defaults"): the default pack's `set gi.path.baked_lighting 0.6`, `set gi.path.exterior.baked_lighting 1` and
+`set gi.path.underground.baked_lighting 0.3` (its `underground` lines list the underground areas' rooms).
 
-- the save room (zone 9 room 17, roofed) with path-traced GI: baked_lighting defaults to 0.6, and the frame's
-  value (RPC lights) is 0.6;
+- the Keep's A Storm of Arrows (zone 29 room 3, roofed) with path-traced GI: baked_lighting defaults to 0.6, and the
+  frame's value (RPC lights) is 0.6;
 - Snowfly Forest (zone 40 room 6, open to the sky) with path-traced GI: 1.0;
-- back in the save room, GI switched to probes at run time (RPC graphics gi_method): the default follows, 1.0; back to
+- the Iron Maiden's The Cage (zone 55 room 0, underground) with path-traced GI: 0.3; with probes and with GI off 1.0;
+  its own value wins there too;
+- back in the roofed room, GI switched to probes at run time (RPC graphics gi_method): the default follows, 1.0; back to
   path: 0.6 again, and GI off: 1.0;
 - a room's own value wins over the default (RPC room_settings, as the room's `set baked_lighting` line);
 - the user's defaults.txt wins: a plain `set baked_lighting 0.9` there is the interior default under path GI too,
-  and leaves the pack's exterior line alone;
+  underground too (The Cage), and leaves the pack's exterior line alone;
 - an older build's user defaults.txt (every setting's default dumped as a plain line, and every exterior key_*, at each
-  "Use as the project default") is migrated: the copied defaults go (the save room is 0.6 again under path GI), the
+  "Use as the project default") is migrated: the copied defaults go (the roofed room is 0.6 again under path GI), the
   user's own choices stay (one equal to the built-in value where the pack's differs too), and the file is rewritten with
   only those under the format's marker, the original kept as defaults.txt.bak;
 - a hand-written user defaults.txt (a comment and `set baked_lighting 1`) is left byte for byte and wins indoors;
-- a cutscene's look track holding baked_lighting while the GI method changes (path to probes): when the look clears,
+- a cutscene's look track (in the Wine Cellar: underground, 0.3 under path GI) holding baked_lighting while the GI method changes (path to probes): when the look clears,
   the setting takes the new method's default (1.0), not the one from before the change (0.6);
-- path GI chosen but nothing traced (lighting_preset custom with gi_method path, ROOD_VK_RT=0): the save room keeps
+- path GI chosen but nothing traced (lighting_preset custom with gi_method path, ROOD_VK_RT=0): the roofed room keeps
   baked_lighting 1.0.
 
 Without a path tracer (no Vulkan ray queries or GL compute shaders) the path-GI cases are skipped, with a message; where one exists,
@@ -37,8 +40,9 @@ from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from editor_cutaway_smoke import default_card  # noqa: E402
 
-ROOFED = (9, 17)
+ROOFED = (29, 3)
 OUTDOOR = (40, 6)
+UNDERGROUND = (55, 0)  # The Cage
 
 
 def main():
@@ -110,7 +114,7 @@ def main():
         g = game.call("graphics")
         traced["caps"] = g["lighting_caps"]
         traced["on"] = bool(g["lighting_caps"].get("traced"))
-        check(warp(game, *ROOFED), "in the save room")
+        check(warp(game, *ROOFED), "in the roofed room")
         if not traced["on"]:
             print(f"SKIP: no path tracer here ({g['lighting_caps']}): the path-GI cases", flush=True)
             game.call("graphics", gi_method="off")
@@ -131,7 +135,26 @@ def main():
         check(near(default, 1) and near(value, 1) and near(frame, 1),
               f"a room open to the sky under path GI: 1.0 (value {value}, default {default}, frame {frame})")
         dump["out"] = {k: v["default"] for k, v in game.call("room_settings").items() if k.startswith("key_")}
-        check(warp(game, *ROOFED), "back in the save room")
+        check(warp(game, *UNDERGROUND), "in The Cage")
+        value, default, room, frame = baked(game)
+        check(near(default, 0.3) and near(value, 0.3) and not room and near(frame, 0.3),
+              f"an underground room under path GI: 0.3 (value {value}, default {default}, frame {frame})")
+        s = game.call("room_settings")
+        check(near(s["key_elevation"]["default"], 45) and near(s["key_red"]["default"], 1),
+              f"and the interior key light there (key_elevation {s['key_elevation']['default']}, key_red {s['key_red']['default']})")
+        game.call("graphics", gi_method="probes")
+        check(near(baked(game)[1], 1), "The Cage with probes: 1.0")
+        game.call("graphics", gi_method="off")
+        value, default, _, frame = baked(game)
+        check(near(default, 1) and near(frame, 1), f"The Cage with GI off: 1.0 (default {default}, frame {frame})")
+        game.call("graphics", gi_method="path")
+        game.call("room_settings", baked_lighting=0.5)
+        value, default, room, frame = baked(game)
+        check(room and near(value, 0.5) and near(default, 0.3) and near(frame, 0.5),
+              f"The Cage's own value wins (value {value}, default {default})")
+        game.call("room_settings", baked_lighting="default")
+        check(near(baked(game)[0], 0.3), "reset: 0.3")
+        check(warp(game, *ROOFED), "back in the roofed room")
         check(near(baked(game)[0], 0.6), "roofed again: 0.6")
         game.call("graphics", gi_method="probes")
         value, default, _, frame = baked(game)
@@ -154,16 +177,20 @@ def main():
         check(near(baked(game)[0], 0.6), "reset to the default: 0.6")
 
     def user(game, _):
-        check(warp(game, *ROOFED), "in the save room (user defaults)")
+        check(warp(game, *ROOFED), "in the roofed room (user defaults)")
         value, default, _, _ = baked(game)
         check(near(default, 0.9) and near(value, 0.9),
               f"the user's plain line wins over the pack's gi.path one indoors (value {value}, default {default})")
         check(warp(game, *OUTDOOR), "in Snowfly Forest (user defaults)")
         value, default, _, _ = baked(game)
         check(near(default, 1) and near(value, 1), f"and leaves the pack's exterior line alone (default {default})")
+        check(warp(game, *UNDERGROUND), "in The Cage (user defaults)")
+        value, default, _, _ = baked(game)
+        check(near(default, 0.9) and near(value, 0.9),
+              f"the user's plain line wins over the pack's gi.path.underground one (value {value}, default {default})")
 
     def old(game, user):
-        check(warp(game, *ROOFED), "in the save room (an older build's defaults.txt)")
+        check(warp(game, *ROOFED), "in the roofed room (an older build's defaults.txt)")
         value, default, _, _ = baked(game)
         want = 0.6 if traced["on"] else 1
         check(near(default, want) and near(value, want),
@@ -187,7 +214,7 @@ def main():
     hand_text = "# keep the full baked light indoors\nset baked_lighting 1\n"
 
     def hand(game, user):
-        check(warp(game, *ROOFED), "in the save room (a hand-written defaults.txt)")
+        check(warp(game, *ROOFED), "in the roofed room (a hand-written defaults.txt)")
         value, default, _, _ = baked(game)
         check(near(default, 1) and near(value, 1),
               f"the hand-written `set baked_lighting 1` wins indoors (value {value}, default {default})")
@@ -212,8 +239,8 @@ def main():
         settle()
         game.wait_presents(4)
         s = game.call("room_settings")["baked_lighting"]
-        if not check(near(s["default"], 0.6) and not s["room"],
-                     f"in the scene's roofed room under path GI: default 0.6 (default {s['default']})"):
+        if not check(near(s["default"], 0.3) and not s["room"],
+                     f"in the scene's room (the Wine Cellar: underground) under path GI: default 0.3 (default {s['default']})"):
             return
         cs(action="look", op="add", frame=300, target="baked_lighting", value=0.2, ease="step")
         game.wait_presents(4)
@@ -233,10 +260,10 @@ def main():
         check(g.get("gi_method") == "path" and not g["lighting_caps"].get("traced"),
               f"Custom keeps gi_method path with nothing to trace it (gi_method {g.get('gi_method')}, "
               f"traced {g['lighting_caps'].get('traced')})")
-        check(warp(game, *ROOFED), "in the save room (ROOD_VK_RT=0)")
+        check(warp(game, *ROOFED), "in the roofed room (ROOD_VK_RT=0)")
         value, default, _, frame = baked(game)
         check(near(default, 1) and near(value, 1) and near(frame, 1),
-              f"nothing traced: the save room keeps baked_lighting 1.0 (value {value}, default {default}, frame {frame})")
+              f"nothing traced: the roofed room keeps baked_lighting 1.0 (value {value}, default {default}, frame {frame})")
 
     log = run("user", None, pack)
     if traced.get("on"):

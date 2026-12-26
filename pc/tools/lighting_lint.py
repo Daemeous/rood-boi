@@ -248,13 +248,19 @@ GI_METHODS = ("off", "screen", "probes", "path")  # gi_method's choices (pc/src/
 
 
 def lint_defaults(report, path, settings):
-    """A pack's defaults.txt: `set [gi.<method>.][exterior.]<key> <number>` lines, the keys per-room settings: exterior.
-    for rooms open to the sky, gi.<method>. while that GI method is in use (pc/src/room_settings.cpp)."""
+    """A pack's defaults.txt: `set [gi.<method>.][exterior.|underground.]<key> <number>` lines, the keys per-room settings:
+    exterior. for rooms open to the sky, underground. for the rooms its `underground <zone>/<room> ...` lines list, gi.<method>.
+    while that GI method is in use (pc/src/room_settings.cpp)."""
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = re.sub(r"\s*#.*$", "", line).strip()
         if not line:
             continue
         parts = line.split()
+        if parts[0] == "underground":
+            bad = [p for p in parts[1:] if not re.fullmatch(r"\d+/\d+", p)]
+            if len(parts) < 2 or bad:
+                report("error", path, n, f"expected: underground <zone>/<room> ... ({' '.join(bad) or 'no room'})")
+            continue
         if len(parts) != 3 or parts[0] != "set":
             report("error", path, n, "expected: set <key> <number>")
             continue
@@ -264,7 +270,7 @@ def lint_defaults(report, path, settings):
             if method not in GI_METHODS or not key:
                 report("error", path, n, f"{parts[1]}: gi.<method>. takes one of {', '.join(GI_METHODS)}")
                 continue
-        key = key[9:] if key.startswith("exterior.") else key
+        key = key[9:] if key.startswith("exterior.") else key[12:] if key.startswith("underground.") else key
         if settings is not None and key not in settings:
             report("error", path, n, f"{key}: no such room setting (pc/src/room_settings.cpp)")
         try:

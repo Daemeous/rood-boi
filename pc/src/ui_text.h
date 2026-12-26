@@ -386,6 +386,9 @@ typedef struct {
 void pc_ui_text_picture_add(const void* command, const pc_ui_picture_line* line, int col0, int col1, int row0, int row1);
 /* The image's box on screen for `line`, as the layout makes it (the caller sizes a wipe's slices by it); 0: the font cannot set it. */
 int pc_ui_text_picture_extent(const pc_ui_picture_line* line, float* x, float* y, int* w, int* h);
+/* `line`'s image without a carrier (the loading screen's record: ui_damage.h pc_ui_loading): its quad, the whole image; 0: the font cannot set it. A
+ * line set before keeps its image (its job is found again). */
+int pc_ui_text_picture_image(const pc_ui_picture_line* line, pc_ui_picture_quad* quad);
 /* gpu_hw.c: the carrier sprite with this command word, texels and CLUT: its quad; 0: not a carrier (or too old). */
 int pc_ui_text_picture_quad(const void* command, int u, int v, int w, int h, unsigned clut, pc_ui_picture_quad* quad);
 

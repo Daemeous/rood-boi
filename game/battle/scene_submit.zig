@@ -28,6 +28,8 @@ fn itemCount() c_int {
     return psx.weak(ItemCount, "pc_frame_count").?();
 }
 
+const PhotoLayer = *const fn (c_int, c_int, c_int) callconv(.c) void;
+
 fn placeMinimap(first: c_int) void {
     psx.weak(ViewLayer, "pc_frame_view_layer").?(first, c.PC_LAYER_MINIMAP);
 }
@@ -184,6 +186,7 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
         edge_rgb = .{ rgb(0, 192, 0), rgb(0, 128, 0) };
     }
     // Added last drawn first: the outline's three segments (the polyline's, in order), the left edge, then the draw mode (B+F).
+    const outlineFirst = itemCount();
     const corners = [4]c_int{ xyOf(215, 155), xyOf(313, 155), xyOf(313, 220), xyOf(215, 220) };
     var seg: usize = 3;
     while (seg > 0) {
@@ -191,6 +194,9 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
         _ = sprite_item.lineG2(minimapOrderingEntry(), true, frame_rgb[seg], corners[seg], frame_rgb[seg + 1], corners[seg + 1]);
     }
     _ = sprite_item.lineG2(minimapOrderingEntry(), true, edge_rgb[0], xyOf(215, 220), edge_rgb[1], xyOf(215, 155));
+    // ROOD_PC: the frame is the area map's as its rooms are (made after the classic claim, so not by its site): hidden with them in a held photo
+    // (draw_items.h pc_photo_layer_of: the minimap is the game's 2D).
+    psx.weak(PhotoLayer, "pc_frame_photo_layer").?(outlineFirst, itemCount(), c.PC_ITEM_PHOTO_GAME2D);
     c.pc_insert_tpage(minimapSlot, 96);
     placeMinimap(first);
 }

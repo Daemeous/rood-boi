@@ -19,7 +19,8 @@ game paused, the frame redrawn with each setting (RPC redraw).
   no light reaches other surfaces); with bloom (threshold 1) a halo
   appears around them;
 - matcher: every curated entry marks its textures in its room (32/3 with its
-  floating blocks shown, 34/0, 45/0, 53/21);
+  floating blocks shown, 34/0, 45/0, 53/21, and the green floating-block
+  circle E018 in 55/5);
 - editor: a mask made over RPC on a texture picked in the view (a rect and a
   CLUT index set) marks texels, is saved to the user file, and after a
   reload from disk marks the same texels with the same emission;
@@ -50,7 +51,7 @@ game paused, the frame redrawn with each setting (RPC redraw).
   objects: the magic crates (E005, 53/21) are traced object glows and turn
   the floor and Ashley beside them cyan (blue rises, more than red; their
   glows used to sit inside the crates: every shadow ray hit the crate, no
-  light and a darker floor), and a floating block's circle (E001, 32/3: a
+  light and a darker floor), and a floating block's green circle (E018, 32/3: a
   room group the room's capture leaves out, which made no light at all) is
   an object glow that lights the front of Ashley's legs, standing on it,
   green; no crate glow faces the floor; an entry's light_reach and
@@ -78,7 +79,7 @@ from checkpoints import launch_at  # noqa: E402
 
 SETTLE = 45
 MATCH_ROOMS = [((29, 3), ["E006"]), ((32, 3), ["E001"]), ((34, 0), ["E002", "E003"]), ((45, 0), ["E004"]),
-               ((53, 21), ["E005"])]
+               ((53, 21), ["E005"]), ((55, 5), ["E018"])]
 
 
 def frame(game, path):
@@ -504,7 +505,7 @@ def object_light_tests(game, out, check):
     else:
         check(False, "warped to zone 29 room 3")
 
-    # A floating block (E001: its top's magic circle; a room group the room's capture leaves out) with Ashley
+    # A floating block (E018: its top's green magic circle; a room group the room's capture leaves out) with Ashley
     # standing on it, in the free camera: green light on the front of his legs, in the lighting-only view (his
     # legs and the block's top around them in the middle of the frame) and, on Vulkan, in the glow light
     # there (RPC gi_probe; OpenGL's probe reads its half-resolution light, too coarse for his legs).
@@ -519,7 +520,7 @@ def object_light_tests(game, out, check):
     on = game.state()["player"]
     legs, views = {}, {}
     for weight in (0, 3):
-        light("E001", weight)
+        light("E018", weight)
         game.call("graphics", view_mode=2)
         game.run(30)
         views[weight] = np.mean([frame(game, out / f"block-{weight}-{k}.png") for k in range(4)], axis=0)
@@ -552,7 +553,7 @@ def object_light_tests(game, out, check):
         check(lift[1] >= 0.01 and lift[1] > lift[0],
               f"the circle lights the front of his legs, green: +{lift[0]:.4f} +{lift[1]:.4f} +{lift[2]:.4f} "
               f"(glow light, RPC gi_probe, light 3 against 0)")
-    game.call("emissive", action="remove", id="E001")
+    game.call("emissive", action="remove", id="E018")
     game.call("editor_camera", off=1)
 
 
