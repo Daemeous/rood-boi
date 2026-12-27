@@ -488,7 +488,7 @@ typedef struct {
     long long list_bytes_unneeded; /* of those, arrays a list's kind does not use now (0: a slot holds only its own kind's) */
     long long list_bytes_pooled; /* of those, the sets in the kinds' pools (no list holds them; those no list took for a round of the ring are freed) */
     unsigned long long list_array_events; /* allocations, reallocations and frees of the lists' arrays since start (0 a frame in steady play) */
-    unsigned lists_begun; /* the next list id (it counts the lists begun, wrapping at 2^24) */
+    unsigned lists_begun; /* the lists begun since start (render_state.h pc_render_lists_begun) */
 } render_stats;
 void render_stats_get(render_stats* stats);
 

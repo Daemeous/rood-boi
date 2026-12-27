@@ -1082,3 +1082,9 @@ suites = ["resolution_round_trip_smoke"]
 [[rule]]
 paths = ["pc/src/ui_text.c", "pc/src/draw_items.*", "pc/src/game/TITLE/TITLE.PRG/22C.c", "pc/src/game/MENU/MENU7.PRG/260.c"]
 suites = ["classic_parity_vulkan"]
+
+# ---- the renderer's list ids: not the game's state ----
+[[rule]]
+paths = ["pc/src/render_state.*", "pc/src/render.c", "pc/src/render.h", "pc/src/effect_native.c", "pc/src/room_native.c",
+         "pc/src/draw_items.c", "pc/tests/render_ids_parity_smoke.py"]
+suites = ["render_ids_parity_smoke", "engine_rewind_smoke"]

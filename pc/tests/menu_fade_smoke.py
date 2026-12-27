@@ -36,7 +36,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 FRAMES = 24          # vsyncs read after each press (the fade takes 16)
@@ -99,8 +99,7 @@ class Session:
         self.out.mkdir(parents=True, exist_ok=True)
         settings = self.out / "settings.cfg"
         settings.write_text(SETTINGS + f"menu_fade {menu_fade}\n")
-        card = self.out / "card1.mcd"
-        shutil.copyfile(default_save(), card)
+        card = save_copy(default_save(), self.out / "saves")  # (a save folder; an old card image works too)
         self.game = launch_at("save_room", card=card, fast=True, log=self.out / "game.log",
                               socket_path=f"/tmp/rood-menu-fade-{name}-{os.getpid()}.sock",
                               extra_env={"ROOD_SETTINGS": str(settings), "ROOD_WINDOW": "1280x720", "ROOD_AUDIO": "none"})

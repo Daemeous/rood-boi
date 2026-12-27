@@ -509,8 +509,8 @@
  *                                resources current, by reader (gpu_hw.c UNRESOLVED_*; A5)
  *                                list_bytes: what the draw lists' arrays hold (list_bytes_unneeded: in arrays their list's kind does not
  *                                use; list_bytes_pooled: in the kinds' pools; list_array_events: their allocations, reallocations and frees since start)
- *                                (render.c, by list kind); lists_begun: the next
- *                                list id
+ *                                (render.c, by list kind); lists_begun: the lists
+ *                                begun since start (a host count, not an id)
  *                                recording_bytes: what the frame recordings' arrays hold (gpu_hw.c, fitted
  *                                to the frames' need); recording_array_events: their allocations,
  *                                reallocations and frees since start; recording_overflows: frames

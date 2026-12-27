@@ -30,7 +30,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT, RpcError  # noqa: E402
+from rood_rpc import OUT, RpcError, save_copy  # noqa: E402
 from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
@@ -54,8 +54,7 @@ class Scanner:
         self.launches += 1
         work = self.out / f"run{self.launches}"
         work.mkdir(parents=True, exist_ok=True)
-        card = work / "card1.mcd"
-        shutil.copyfile(self.card, card)
+        card = save_copy(self.card, work / "saves")  # (a save folder; an old card image works too)
         socket = os.environ.get("ROOD_RPC") or f"/tmp/rood-cscan-{os.getpid()}.sock"
         self.game = launch_at("save_room", card=card, fast=True, log=work / "game.log", socket_path=socket,
                               extra_env={"ROOD_CUTSCENES": str(work / "cutscenes"), "ROOD_PHOTOS": str(work / "photos"),

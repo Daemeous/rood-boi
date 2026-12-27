@@ -34,7 +34,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from engine_reload_smoke import build  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
@@ -57,8 +57,7 @@ def open_status(out, name, fade, wide, claims):
     d.mkdir(parents=True, exist_ok=True)
     (d / "settings.cfg").write_text(f"ui_upscale mmpx\nui_text font\nui_text_layout line\nui_text_overlay auto\nwidescreen {int(wide)}\n"
                                     f"aspect {'16:9' if wide else '4:3'}\naa msaa2+fxaa\nmenu_fade {fade}\nrender_thread 2\npresent_pacing 1\nui_menus 0\ninterpolate 0\n")
-    card = d / "card1.mcd"
-    shutil.copyfile(default_save(), card)
+    card = save_copy(default_save(), d / "saves")  # (a save folder; an old card image works too)
     env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1760x1216" if wide else "960x720", "ROOD_AUDIO": "none", "ROOD_GI": "0"}
     if wide:
         env["ROOD_WIDESCREEN"] = "1"

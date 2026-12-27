@@ -29,7 +29,7 @@ from scipy import ndimage
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 SIZES = ((1920, 1080), (2560, 1440))
@@ -56,8 +56,7 @@ def shots(out, size):
     d = out / f"{size[0]}x{size[1]}"
     d.mkdir(parents=True, exist_ok=True)
     (d / "settings.cfg").write_text(SETTINGS)
-    card = d / "card1.mcd"
-    shutil.copyfile(default_save(), card)
+    card = save_copy(default_save(), d / "saves")  # (a save folder; an old card image works too)
     g = launch_at("save_room", card=card, fast=True, log=d / "game.log", socket_path=f"/tmp/rood-snap-{size[0]}-{os.getpid()}.sock",
                   extra_env={"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": f"{size[0]}x{size[1]}", "ROOD_AUDIO": "none",
                              "ROOD_WIDESCREEN": "1"})

@@ -1837,6 +1837,9 @@ def suites(args, mode="egl"):
               note="seeing Ashley through walls (see_player, Vulkan): auto with the game's camera cuts nothing, a "
                    "camera's request holds a frame; on, a wall in front of him opens (soft and dither) to show him, "
                    "the floor at his feet stays, a beam over his legs opens and the wall behind him is never cut"),
+        Suite("render_ids_parity_smoke", [PY, str(TESTS / "render_ids_parity_smoke.py"), "--card", str(args.save)], 300,
+              note="the renderer's list ids are not the game's state: walls classic against hole (a list more a room "
+                   "draw) from one mark, every vsync's saved state the same but for the frame's draw items"),
         Suite("wall_pieces_smoke", [PY, str(TESTS / "wall_pieces_smoke.py"), "--card", str(args.save)], 300,
               note="wall pieces (zone 48 room 4): smart migrates to angle 20; pieces whole at 4 yaws, cut only in "
                    "the way, still, no more black than the game's mask; a fine stick sweep never flickers; zoomed "
@@ -1904,6 +1907,7 @@ def stale_binaries(selected):
 # while snapshot_equivalence makes the save states, so it runs first beside
 # a suite that does not.
 CHECKPOINT_SUITES = {
+    "render_ids_parity_smoke",
     "frame_space_smoke", "hw_calls_smoke", "probe_gi_smoke", "animation_smoke", "editor_cutaway_smoke", "editor_undo_smoke", "editor_selection_smoke", "editor_schema_smoke", "editor_transform_smoke", "barn_doors_smoke", "editor_handles_smoke", "facing_cutaway_smoke",
     "camera_stick_smoke", "camera_stick_menus_smoke", "field_heal_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",

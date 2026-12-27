@@ -102,7 +102,7 @@ def main():
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="occlusion-soft-", dir=out))
     (work / "lights").mkdir()
-    save_copy(card, work / "card.mcd")
+    save_copy(card, work / "saves")
     game = oc.launch(work, out, "soft")
     log = game.log
     try:

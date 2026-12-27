@@ -262,12 +262,12 @@ struct pc_platform_shadow_record {
 } pc_platform_shadow_records[PLATFORM_RECORDS];
 static uint32_t platform_list, platform_serial;
 
-/* A list this file began in the frame `serial` is still the frame's: the same finished-frame count (renderer history, not saved) and an id the
- * list counter (pc_render_next_id, saved state) has handed out since. A rewind or a restored state moves the counter back before it: the id is
- * then one the restored frame has yet to hand out, perhaps to another list, and a new list is begun. */
+/* A list this file began in the frame `serial` is still the frame's: the same finished-frame count (renderer history, not saved) and an id
+ * this game frame handed out (render_state.h: the game frame's number is saved, so a rewind or a restored state is another frame, and a
+ * new list is begun). */
 static int frame_list_current(uint32_t list, uint32_t serial)
 {
-    return list && serial == render_frame_serial() && ((pc_render_next_id - list - 1) & 0xffffffu) < 0x800000u;
+    return list && serial == render_frame_serial() && pc_render_list_id_this_frame(list);
 }
 
 /* One platform's square, `index` its section 12 entry, centred at `centre`

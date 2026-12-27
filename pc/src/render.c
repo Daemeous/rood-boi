@@ -619,8 +619,8 @@ int render_mesh_polygons(render_mesh mesh)
  * lists (with an interpolated camera and blended palettes) after the game
  * has begun the next. A frame has one room list and a list per drawn model,
  * so the ring holds several frames' worth.
- * Why 1024 when only a few frames are read: it went from 8 to 1024 when every drawn model got a list of its own; rooms begin 3 to 11
- * lists a frame, so the ring is 90 to 340 game frames. What holds a list id from an earlier frame: the hardware renderer's recordings
+ * A list's slot is its id % LIST_RING (render_state.h: the game frame << 7 and the place in it), so the ring is the lists of the last
+ * 8 game frames, up to 127 a frame (rooms begin 3 to 11, and a list per drawn model). What holds a list id from an earlier frame: the hardware renderer's recordings
  * (three game frames, and the kept frames' composes) through the markers in their packets; a photo checkpoint copies the whole ring
  * (render_photo_mark_from) and looks its lists up by id % LIST_RING (render_photo.inc, photo_room_keys.inc). A smaller ring must still
  * cover the lists of the frames those hold. */
@@ -742,8 +742,9 @@ static draw_list* find_list(uint32_t id)
 static void list_add_instance(draw_list*, const render_instance*, int);
 /* ---- the lists' arrays, by kind ----
  * A list's arrays (instances, room and shadow candidates, transforms, waves, the actor arrays, the draw order, the translucent sequence)
- * belong to its kind (render_list_kind), not to its ring slot. With N lists a frame the ring's 1024 slots change kind every round
- * (1024 mod N), and arrays kept by the slot held the union of two kinds' arrays and were freed and regrown every round. Now when a slot is
+ * belong to its kind (render_list_kind), not to its ring slot. Before slots went by frame block and place, the ring's slots changed kind
+ * every round, and arrays kept by the slot held the union of two kinds' arrays and were freed and regrown every round; a place's kind can
+ * still change between frames. Now when a slot is
  * reused its arrays go to their kind's pool and the incoming list takes a set from its own kind's pool: a set only ever holds one kind's
  * lists, so a steady room reallocates nothing (render_stats list_array_events).
  *
@@ -908,7 +909,7 @@ static void list_fit(draw_list* list, int kind)
     list_arrays_give(list, &set);
     list->kind = kind;
 }
-/* A round of the ring ends (LIST_RING lists begun): each pool's sets that no list took during it are freed. */
+/* A round of the ring ends (LIST_RING lists begun, render_state.h pc_render_lists_begun): each pool's sets that no list took during it are freed. */
 static void list_pools_age(void)
 {
     for (int k = 0; k < RENDER_LIST_KINDS; ++k) {
@@ -993,11 +994,24 @@ uint32_t render_list_begin(render_list_kind kind, const render_camera* camera, c
 {
     if (!pc_hw_active || !ensure_program())
         return 0;
-    uint32_t id = pc_render_next_id;
-    pc_render_next_id = (pc_render_next_id + 1) & 0xffffff;
-    if (!pc_render_next_id)
-        pc_render_next_id = 1;
-    if (id % LIST_RING == 0)
+    uint32_t id = pc_render_list_id_take(); /* (render_state.h: the game frame and the list's place in it) */
+    if (!id)
+        return 0;
+    if ((id & (PC_RENDER_LIST_PLACES - 1)) == 1) {
+        /* A game frame's first list: the lists of its block of the ring (8 game frames old, past what the recordings hold) end their time in
+         * it, as a slot's list does when the slot is begun again: a frame that begins fewer lists than one 8 frames before leaves none holding
+         * arrays (they go to their kinds' pools). */
+        const unsigned block = id % LIST_RING;
+        for (unsigned s = block + 1; s < block + PC_RENDER_LIST_PLACES - 1; ++s)
+            if (lists[s].kind != RENDER_LIST_NONE && lists[s].id >> 7 != id >> 7) {
+                list_retire(&lists[s]);
+                lists[s].id = 0;
+#define X(a, member, used, cap) lists[s].used = 0; /* (no arrays now: nothing in them, for a reader of the ring such as a photo mark) */
+                LIST_ARRAY_FIELDS(X)
+#undef X
+            }
+    }
+    if (pc_render_lists_begun() % LIST_RING == 0)
         list_pools_age();
     begin_list(&lists[list_slot(id)], id, kind, camera, rules);
     return id;
@@ -2464,7 +2478,7 @@ void render_stats_get(render_stats* stats)
     stats->mesh_updates = mesh_updates;
     stats->list_bytes = list_bytes(&stats->list_bytes_unneeded, &stats->list_bytes_pooled);
     stats->list_array_events = list_array_events;
-    stats->lists_begun = pc_render_next_id;
+    stats->lists_begun = pc_render_lists_begun();
 }
 
 /* ---- the editor's cutaway ---- */

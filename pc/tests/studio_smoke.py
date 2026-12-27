@@ -266,7 +266,7 @@ def run(out, card):
         front_img = shot("front_default")
         fbox = model_box(front_img, grey)
         meter = g.call("hw_meter")
-        list_id = g.value("pc_render_next_id")
+        list_id = g.call("render_stats")["lists_begun"]
         log = out / "game.log"
         times = []
         for step in range(8):
@@ -280,8 +280,8 @@ def run(out, card):
                 reads = sum(line.startswith(b"[disc] ") and b" LBA " in line for line in stream)
             check(meter["on"] and meter["frames"] > 0 and update["renders"] == before_render + 1
                   and g.call("hw_meter")["frames"] == meter["frames"]
-                  and g.value("pc_render_next_id") == list_id and reads == 0,
-                  f"Studio orbit {step + 1}: one draw, zero game vsyncs, {reads} asset reads, game list IDs unchanged")
+                  and g.call("render_stats")["lists_begun"] == list_id and reads == 0,
+                  f"Studio orbit {step + 1}: one draw, zero game vsyncs, {reads} asset reads, no list begun")
             times.append(update["last_render_ms"])
         print(f"Studio orbit CPU draw requests, ms: {times}", flush=True)
         studio(action="camera", yaw=180)

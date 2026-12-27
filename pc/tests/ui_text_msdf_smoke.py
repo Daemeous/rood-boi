@@ -22,7 +22,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
+from rood_rpc import OUT, save_copy  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 WINDOW = (2560, 1440)
@@ -47,8 +47,7 @@ def shot(out, field):
     d = out / field
     d.mkdir(parents=True, exist_ok=True)
     (d / "settings.cfg").write_text(SETTINGS + f"ui_text_field {field}\n")
-    card = d / "card1.mcd"
-    shutil.copyfile(default_save(), card)
+    card = save_copy(default_save(), d / "saves")  # (a save folder; an old card image works too)
     g = launch_at("save_room", card=card, fast=True, log=d / "game.log",
                   socket_path=f"/tmp/rood-msdf-{field}-{os.getpid()}.sock",
                   extra_env={"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": f"{WINDOW[0]}x{WINDOW[1]}", "ROOD_AUDIO": "none"})

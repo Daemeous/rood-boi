@@ -15,6 +15,7 @@
 #include "gte_value_core.h"
 #include "frame_cost.h"
 #include "snapshot.h"
+#include "render_state.h"
 #include "ui_text.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -1064,6 +1065,7 @@ void pc_frame_begin(void)
     text_host_frame();
     clear_frame_ui();
     ++frame_serial;
+    pc_render_ids_frame_begin(); /* (the renderer's list ids are this game frame's: render_state.h) */
     text_swept = 0, text_mode = 0, text_left_count = 0;
     pc_hwc_frame_begun();
     memset(markers, 0, (size_t)marker_count * sizeof markers[0]); /* (markers past the count are zero) */

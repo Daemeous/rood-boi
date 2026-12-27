@@ -130,8 +130,8 @@ def launch(work, out, name):
            "ROOD_SETTINGS": str(settings),}
     if os.environ.get("ROOD_RENDERER") == "vulkan" and os.environ.get("VK_LAYER_PATH"):
         env["ROOD_VK_VALIDATE"] = "1"
-    shutil.copyfile(work / "card.mcd", work / f"card-{name}.mcd")
-    return launch_at("save_room", card=str(work / f"card-{name}.mcd"), fast=True, log=out / f"game-{name}.log",
+    saves = save_copy(work / "saves", work / f"saves-{name}")  # (each run its own copy)
+    return launch_at("save_room", card=str(saves), fast=True, log=out / f"game-{name}.log",
                      extra_env=env)
 
 
@@ -299,7 +299,7 @@ def main():
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="occlusion-", dir=out))
     (work / "lights").mkdir()
-    save_copy(card, work / "card.mcd")
+    save_copy(card, work / "saves")
     logs = []
     game = launch(work, out, "field")
     logs.append(game.log)
