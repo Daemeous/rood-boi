@@ -746,14 +746,15 @@ def run_msaa_restart(work, card, extra):
 
 def run_glyph_restart(work, card, extra):
     """The field's HUD text held over the frame (the overlay) and the 2D atlas started afresh mid-frame (RPC ui_upscale full "glyph": at
-    the frame's first glyph image found in it, the HUD's numbers already held): the text held is drawn first, so no glyph shows the
-    image that took its place in the atlas (a digit drew as another glyph). Its lettering (the bright cores of the HUD's letters and
-    numbers, two pixels in from their edges) is that of the same run without the restart, in the frame of the restart and the one
-    after. (Drawn there, into the target, the held text's edges are its target's resolution for that frame, as when more is held than
-    the overlay keeps; the scene behind the HUD is not compared: what moves in it between runs is not the game's frames' own.)"""
+    the frame's first glyph image found in it, the HUD's numbers already held; "sprite": at its first sprite): the images the held text
+    samples stay where they are in the atlas, so it is drawn later at the output's resolution as without the restart, and no glyph shows
+    an image that took its place (a digit drew as another glyph). Its lettering (the HUD's letters and numbers with three pixels round
+    them: their edges) is that of the same run without the restart, in the frame of the restart and the one after. (Drawn first, into
+    the target, as before, the held text's edges were its target's resolution for that frame: about 3000 pixels of them differed; the
+    scene behind the HUD is not compared: what moves in it between runs is not the game's frames' own.)"""
     copy = work / "card.mcd"
     fields = {}
-    for label, full in (("whole", None), ("restarted", "glyph")):
+    for label, full in (("whole", None), ("glyph", "glyph"), ("sprite", "sprite")):
         save_copy(card, copy)
         game = launch(work, copy, f"overlay-glyph-{label}", extra, checkpoint="save_room")
         try:
@@ -771,18 +772,19 @@ def run_glyph_restart(work, card, extra):
         finally:
             game.close()
         log_clean(game, f"overlay-glyph-{label}")
-    check(fields["whole"][1] == 0 and fields["restarted"][1] == 1,
-          f"glyph: the atlas started afresh mid-frame once ({fields['restarted'][1]} resets; {fields['whole'][1]} without asking)")
     vx, vy, vw, vh = fields["whole"][2]
-    worst, cores = [], 0
-    for whole, restarted in zip(fields["whole"][0], fields["restarted"][0]):
-        hud = np.zeros(whole.shape[:2], bool)
-        hud[vy:vy + vh // 6, vx:vx + vw // 2] = True  # (the HUD: HP / MP and their numbers, top left)
-        core = ndimage.binary_erosion(hud & (whole @ np.array([299, 587, 114]) > 180000), iterations=2)
-        cores = max(cores, int(core.sum()))
-        worst.append(int(np.abs(whole - restarted).max(axis=2)[core].max()))
-    check(cores > 1000 and max(worst) == 0, f"glyph: the HUD's lettering after the restart is the lettering without it ({cores} core "
-          f"pixels; worst change {worst})")
+    for label in ("glyph", "sprite"):
+        check(fields["whole"][1] == 0 and fields[label][1] == 1,
+              f"{label}: the atlas started afresh mid-frame once ({fields[label][1]} resets; {fields['whole'][1]} without asking)")
+        differ, letters = [], 0
+        for whole, restarted in zip(fields["whole"][0], fields[label][0]):
+            hud = np.zeros(whole.shape[:2], bool)
+            hud[vy:vy + vh // 6, vx:vx + vw // 2] = True  # (the HUD: HP / MP and their numbers, top left)
+            lettering = ndimage.binary_dilation(hud & (whole @ np.array([299, 587, 114]) > 180000), iterations=3) & hud
+            letters = max(letters, int(lettering.sum()))
+            differ.append(int(np.any(whole != restarted, axis=2)[lettering].sum()))
+        check(letters > 10000 and max(differ) == 0, f"{label}: the HUD's lettering and its edges after the restart are those without it "
+              f"({letters} pixels; differing {differ})")
 
 
 def list_of_saves(game, work, label, frames=6, full=None):

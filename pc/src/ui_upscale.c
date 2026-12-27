@@ -1073,6 +1073,60 @@ int pc_ui_upscale_moved(int x, int y, int16_t delta[2])
     delta[0] = d[0], delta[1] = d[1];
     return 1;
 }
+int pc_ui_upscale_keep_begin(void)
+{
+    pc_ui_upscale_refactor_end();
+    if (!atlas_factor)
+        return 0;
+    used_at = calloc((size_t)atlas_w * atlas_h, 1);
+    return used_at != NULL;
+}
+int pc_ui_upscale_reset_keeping(void)
+{
+    if (!used_at)
+        return -1;
+    pc_ui_upscale_prepare(); /* (what is still to be magnified or uploaded: an image kept is drawn whole) */
+    entry* kept = malloc((size_t)(entry_count ? entry_count : 1) * sizeof *kept);
+    if (!kept) {
+        pc_ui_upscale_refactor_end();
+        return -1;
+    }
+    int n = 0;
+    for (int i = 0; i < ENTRY_SLOTS && n < entry_count; i++)
+        if (entries[i].hash && entry_used(&entries[i]))
+            kept[n++] = entries[i];
+    const int count = shelf_count;
+    typeof(shelves) held;
+    memcpy(held, shelves, sizeof shelves);
+    if (debug > 0)
+        fprintf(stderr, "[ui] atlas reset (%s full): %ld entries, %d a held draw samples kept where they are\n", full_reason, entry_count, n);
+    full_reason = "requested";
+    drop_all();
+    ++stats.resets;
+    /* The shelves as they were, each filled up to its last image kept (the space after it free again), the empty ones at the bottom let go. */
+    memcpy(shelves, held, sizeof shelves);
+    shelf_count = count;
+    for (int i = 0; i < shelf_count; i++)
+        shelves[i].x = 0;
+    for (int k = 0; k < n; k++) {
+        int found;
+        entry* e = find_entry(kept[k].hash, kept[k].w, kept[k].h, &found);
+        if (!e || found)
+            continue; /* (not met: the entries kept are distinct, the table emptied) */
+        *e = kept[k];
+        ++entry_count;
+        entry_texels += (long)e->w * e->h;
+        for (int i = 0; i < shelf_count; i++)
+            if (e->y >= shelves[i].y && e->y < shelves[i].y + shelves[i].h && e->x + e->w > shelves[i].x)
+                shelves[i].x = e->x + e->w;
+    }
+    while (shelf_count && !shelves[shelf_count - 1].x)
+        --shelf_count;
+    shelf_bottom = shelf_count ? shelves[shelf_count - 1].y + shelves[shelf_count - 1].h : 0;
+    free(kept);
+    pc_ui_upscale_refactor_end();
+    return n;
+}
 /* A laid-out glyph's image with the content `hash` (as pc_ui_upscale_lookup_image takes it) and size: its id now (an id is valid until the
  * next layout: the image may have another), or -1. */
 static int image_now(int image, uint64_t hash, int w, int h)

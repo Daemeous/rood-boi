@@ -2143,7 +2143,7 @@ static void overlay_bake_all(void);
 /* Held text being drawn by overlay_draw_picked, which flush() reaches before it draws what is batched: no flush then (it would draw the batch
  * before the text baked under it, and bake again); a palette fill for the text moves no table entry the batch reads (tex_table_may_move). */
 static int tex_quiet;
-static void restart_atlas(void);
+static void restart_atlas(int whole);
 static int asked_atlas_full(int kind);
 static void flush(void)
 {
@@ -2496,12 +2496,23 @@ static void overlay_bake_all(void)
 /* Whether the texels triangle `t` being baked under samples are the current ones (a replayed recording's triangle draws through the handles it was
  * recorded with: tex_use keeps them). Below, with the resources. */
 static int bake_texels_current(const hw_vertex* t, const pc_tex_sampling* sampling);
-/* The 2D atlas full mid-frame: what is drawn so far drawn, the text held over the frame too (its triangles sample the atlas where their glyphs
- * lie now: drawn after it starts afresh, a held glyph showed whatever image took its place), then the atlas started afresh and the recordings
- * cut there (forget_recordings). */
-static void restart_atlas(void)
+#ifdef ROOD_VULKAN
+static int mark_held_ui(void);
+#endif
+/* The 2D atlas full mid-frame: what is drawn so far drawn, then the atlas started afresh and the recordings cut there (forget_recordings).
+ * The images the text held over the frame (and kept for a paused game, and a held photo's draws) sample are kept where they are
+ * (pc_ui_upscale_reset_keeping), so it draws later at the output's resolution as it would have; `whole`, or when they cannot be kept, that
+ * text is drawn first, into the target (a held glyph drawn after the atlas started afresh showed whatever image took its place), and every
+ * image goes. A caller whose image still does not fit once the held ones are kept starts it afresh whole. */
+static void restart_atlas(int whole)
 {
     flush();
+#ifdef ROOD_VULKAN
+    if (!whole && mark_held_ui() && pc_ui_upscale_reset_keeping() >= 0) {
+        forget_recordings(FORGET_KEEP_RECORDS);
+        return;
+    }
+#endif
     overlay_bake_all();
     pc_ui_upscale_reset();
     forget_recordings(FORGET_KEEP_RECORDS);
@@ -3658,9 +3669,11 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             if (found < 0 && !ui_pass_fbo) {
                 /* The atlas is full: draw what uses it, then start it afresh
                  * (recorded frames sample it: no replays of them). */
-                restart_atlas();
-                found = pc_ui_upscale_lookup(renderer_view(), tpage, clut, pc_tex_window_of_word(window), bounds[0], bounds[1], u1, v1, pc_hw_scale,
-                    ui_offset);
+                for (int whole = 0; whole < 2 && found < 0; whole++) {
+                    restart_atlas(whole);
+                    found = pc_ui_upscale_lookup(renderer_view(), tpage, clut, pc_tex_window_of_word(window), bounds[0], bounds[1], u1, v1,
+                        pc_hw_scale, ui_offset);
+                }
             }
             if (found > 0)
                 ui_flags |= FLAG_UI;
@@ -4037,8 +4050,10 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
             if (found > 0 && asked_atlas_full(2))
                 found = -1;
             if (found < 0 && !ui_pass_fbo) { /* the atlas is full: as pc_hw_triangle does */
-                restart_atlas();
-                found = pc_ui_upscale_lookup_image(q->image, pc_hw_scale, text_offset);
+                for (int whole = 0; whole < 2 && found < 0; whole++) {
+                    restart_atlas(whole);
+                    found = pc_ui_upscale_lookup_image(q->image, pc_hw_scale, text_offset);
+                }
             }
         }
         if (found > 0) {
@@ -4210,8 +4225,10 @@ static int status_rect(int x, int y, int w, int h, int u, int v, unsigned rgb, u
     if (found > 0 && asked_atlas_full(2))
         found = -1;
     if (found < 0) { /* the atlas is full: as pc_hw_triangle does */
-        restart_atlas();
-        found = pc_ui_upscale_lookup_image(q.image, pc_hw_scale, text_offset);
+        for (int whole = 0; whole < 2 && found < 0; whole++) {
+            restart_atlas(whole);
+            found = pc_ui_upscale_lookup_image(q.image, pc_hw_scale, text_offset);
+        }
     }
     if (found > 0) {
         text_piece p;
@@ -4243,8 +4260,10 @@ static int gim_words_rect(int x, int y, int w, int h, int u, int v, unsigned rgb
     if (found > 0 && asked_atlas_full(2))
         found = -1;
     if (found < 0) { /* the atlas is full: as pc_hw_triangle does */
-        restart_atlas();
-        found = pc_ui_upscale_lookup_image(q.image, pc_hw_scale, text_offset);
+        for (int whole = 0; whole < 2 && found < 0; whole++) {
+            restart_atlas(whole);
+            found = pc_ui_upscale_lookup_image(q.image, pc_hw_scale, text_offset);
+        }
     }
     if (found > 0) {
         text_piece p;
@@ -6806,6 +6825,19 @@ static void remap_ui_all(int marking)
     remap_ui_text(paused_text, paused_text_count);
     remap_ui_photo();
     remap_ui_marking = 0;
+}
+/* restart_atlas: the atlas texels the draws held past it sample named (pc_ui_upscale_keep_begin); 0 when they cannot be. The frames'
+ * recordings are not: they are cut there. */
+static int mark_held_ui(void)
+{
+    if (!pc_ui_upscale_keep_begin())
+        return 0;
+    remap_ui_marking = 1;
+    remap_ui_text(overlay, overlay_count);
+    remap_ui_text(paused_text, paused_text_count);
+    remap_ui_photo();
+    remap_ui_marking = 0;
+    return 1;
 }
 static int refactor_atlas(int scale)
 {

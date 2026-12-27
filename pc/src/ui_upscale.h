@@ -63,6 +63,12 @@ void pc_ui_upscale_used(int x, int y);
 /* After pc_ui_upscale_refactor: 1 when texel (x, y) of the atlas before it (source texels) lay in an image, with how far it moved. */
 int pc_ui_upscale_moved(int x, int y, int16_t delta[2]);
 void pc_ui_upscale_refactor_end(void);
+/* The atlas full mid-frame, started afresh but for the images a held draw samples: after pc_ui_upscale_keep_begin each texel (source texels)
+ * a held draw samples is named (pc_ui_upscale_used), then pc_ui_upscale_reset_keeping lets every other image go and keeps those where they
+ * are (what samples them needs no change), the shelves' space after the last image kept free again. Returns the images kept, or -1 when
+ * nothing was named (keep_begin did not run or failed): nothing changed. */
+int pc_ui_upscale_keep_begin(void);
+int pc_ui_upscale_reset_keeping(void);
 /* Tests (RPC ui_upscale {remake_fails: true}): the next pc_ui_upscale_refactor takes its first font-drawn image as not drawn again. */
 void pc_ui_upscale_fail_remake(void);
 /* What the draw shaders multiply FLAG_UI offsets by: the atlas's factor
