@@ -331,6 +331,8 @@ def compile_twin(args, source, kind="c"):
         return True
     result = object_cache.compile(win_command(args))
     arch64_results.append((kind, "win:" + str(source), result.returncode, result.stderr))
+    if result.returncode:
+        print(f"error: win:{source} ({result.returncode})\n{result.stderr}", file=sys.stderr)
     if result.stderr and result.returncode == 0 and parsed.verbose:
         print(result.stderr, end="")
     return result.returncode == 0
@@ -407,7 +409,7 @@ def compile_object(args, source, kind="c", win_args=None):
     result = object_cache.compile(args)
     arch64_results.append((kind, str(source), result.returncode, result.stderr))
     if result.returncode:
-        print(f"error: {source}\n{result.stderr}", file=sys.stderr) # the failing unit's own messages: the report keeps counts only
+        print(f"error: {source} ({result.returncode})\n{result.stderr}", file=sys.stderr) # the failing unit's own messages (the report keeps them too)
     if result.stderr and result.returncode == 0 and parsed.verbose:
         print(result.stderr, end="")
     return result.returncode == 0 and compile_twin(win_args or args, source, kind)
@@ -1219,6 +1221,7 @@ for source, name in sources:
                              out / (name + ".win.cpp.d"))
         if win_cpp.returncode:
             arch64_results.append(("c", "win:" + source, win_cpp.returncode, win_cpp.stderr.decode(errors="replace")))
+            print(f"error: win:{source} (preprocessing, {win_cpp.returncode})\n{win_cpp.stderr.decode(errors='replace')}", file=sys.stderr)
             continue
         win_pre = out / (name + ".win.i")
         win_pre.write_bytes(encode_game_source(win_cpp.stdout, windows=True) + views_keep(source))

@@ -2,13 +2,31 @@
 
 Writes report.txt (readable) and report.json (per-file diagnostics) next to
 the objects. Used only by the measurement pass; the 32-bit build never
-imports this module.
+imports this module. A unit that fails is reported with its exit code (or
+the signal that ended its compiler) and its own messages; the report of a
+build with a failing unit is also kept as report-failed-<time>.txt / .json
+(the newest KEEP_FAILED), so the next build does not overwrite it.
 """
 
 import collections
 import json
 import os
 import re
+import signal
+import time
+
+KEEP_FAILED = 5
+STDERR_KEPT = 4000  # (characters of a failing unit's own messages kept in the report)
+
+
+def ending(returncode):
+    """How a compile ended, said: "exit N", or the signal that killed it (subprocess's negative return code)."""
+    if returncode < 0:
+        try:
+            return f"killed by {signal.Signals(-returncode).name}"
+        except ValueError:
+            return f"killed by signal {-returncode}"
+    return f"exit {returncode}"
 
 DIAGNOSTIC = re.compile(r"^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+): (?P<level>error|warning|fatal error): (?P<msg>.*?)(?: \[(?P<flag>-W[^\]]+)\])?$")
 
@@ -70,6 +88,8 @@ def write_report(out, results):
                 "kind": kind,
                 "group": group_of(source),
                 "compiled": returncode == 0,
+                "returncode": returncode,
+                **({"stderr": stderr[-STDERR_KEPT:]} if returncode else {}),
                 "errors": sum(d["level"] == "error" for d in diagnostics),
                 "warnings": sum(d["level"] == "warning" for d in diagnostics),
                 "categories": dict(collections.Counter(d["category"] for d in diagnostics if d["level"] == "error")),
@@ -118,7 +138,20 @@ def write_report(out, results):
     for f in sorted(files, key=lambda f: (f["compiled"], -f["errors"], f["source"])):
         cats = ", ".join(f"{c} {n}" for c, n in sorted(f["categories"].items(), key=lambda x: -x[1]))
         status = "ok  " if f["compiled"] else "FAIL"
-        lines.append(f"  {status} {f['errors']:5d} {f['warnings']:5d}  {f['source']}" + (f"  [{cats}]" if cats else ""))
+        lines.append(f"  {status} {f['errors']:5d} {f['warnings']:5d}  {f['source']}" + (f"  [{cats}]" if cats else "")
+                     + ("" if f["compiled"] else f"  ({ending(f['returncode'])})"))
+        if not f["compiled"]:
+            said = f["stderr"].strip().splitlines()
+            lines += [f"         | {line}" for line in said[-20:]] or ["         | (no message from the compiler)"]
     report = out / "report.txt"
     report.write_text("\n".join(lines) + "\n")
+    if failed:
+        # Kept: a later build writes report.txt again.
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        (out / f"report-failed-{stamp}.txt").write_text(report.read_text())
+        (out / f"report-failed-{stamp}.json").write_text((out / "report.json").read_text())
+        for old in sorted(out.glob("report-failed-*.txt"))[:-KEEP_FAILED]:
+            old.unlink(missing_ok=True)
+            old.with_suffix(".json").unlink(missing_ok=True)
+        report = out / f"report-failed-{stamp}.txt"
     return report
