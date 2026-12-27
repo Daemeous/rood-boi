@@ -480,17 +480,16 @@ static char _menuElementStops[] = { 0, 1, 2, 4, 8, 16, 32, 56, 80, 104, 128, 152
 static signed char _cursorFileOpSaturation[] = { 0, -56, -112, -104, -96, -88, -80, -72,
     -64, -56, -48, -40, -32, -24, -16, -8 };
 #ifdef ROOD_PC
-extern int pc_qol_file_flash_fix; /* project_settings.cpp */
 /* The completion flash's colour at step `counter` (-16 .. -1) of its fade: -_cursorFileOpSaturation[counter + 17]. The table has 16 entries; the
  * last step (-1) reads the byte after it, whatever the build has there, and drew a bright band above the file for two frames (its
- * colour followed the picture behind it: pink after one load, yellow after another). qol_file_flash_fix (default 1) ends the fade at
- * 0, where the table's own pattern goes (8, then 0); 0 reads the byte as the game does. */
+ * colour followed the picture behind it: pink after one load, yellow after another). The port ends the fade at 0 there, where the
+ * table's own pattern goes (8, then 0). */
 static int _fileFlashColour(int counter)
 {
     int step = counter + 17;
     if (step < (int)sizeof _cursorFileOpSaturation)
         return -_cursorFileOpSaturation[step];
-    return pc_qol_file_flash_fix ? 0 : -(&_cursorFileOpSaturation[0])[step];
+    return 0;
 }
 #endif
 

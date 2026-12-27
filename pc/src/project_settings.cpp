@@ -70,10 +70,6 @@ extern "C" {
 int pc_file_cue_extra_ms = 100;
 int pc_file_cue_max_ms = 2000;
 }
-/* qol_file_flash_fix 1 (default) | 0: the file menus' completion flash (MENU7 260.c _fileProcessingCompleteAnim) ends at colour 0 on its last
- * step, as its table's pattern goes; 0: it reads the byte after the table there, as the game does, and draws a bright band above
- * the file for two frames (its colour follows the picture behind it). */
-int pc_qol_file_flash_fix = 1;
 /* title_menu_panel 1 (default) | 0: what is behind the title menu's labels. 1 (soft): the original disc's darker panel (the ring's lines and text
  * dimmed so the labels read), its edges feathered into the backdrop over title_menu_feather game pixels (0..64) so no rectangle shows; 0 (clear): the
  * plain backdrop, the ring's text running under the labels (TITLE 22C.c _uploadMenuPatch). */
@@ -777,7 +773,6 @@ const Entry entries[] = {
     /* Gameplay. */
     I("qol_weapon_slots", pc_qol_weapon_slots),
     I("container_capacity", pc_container_capacity), /* the storage container: items per category, 1..999 */
-    I("qol_file_flash_fix", pc_qol_file_flash_fix),
     I("file_cue_extra_ms", pc_file_cue_extra_ms), /* after the file screens' select sound: ms before the file is read or written */
     I("file_cue_max_ms", pc_file_cue_max_ms),     /* the longest that wait may be */
     I("title_menu_panel", pc_title_menu_panel),
@@ -965,6 +960,8 @@ int apply_line(const char* line, int* scale, bool now)
     }
     if (!strcmp(key, "save_picture_vram"))
         return 0; /* retired: the save list's row pictures are an image whose place is the host's (image_homes.h); dropped */
+    if (!strcmp(key, "qol_file_flash_fix"))
+        return 0; /* retired: 0 read the byte past the file flash's table (MENU7 260.c _fileFlashColour); the fade always ends at 0; dropped */
     if (!strcmp(key, "qol_fast_travel_prompt_x") || !strcmp(key, "qol_fast_travel_prompt_y"))
         return 0; /* before the anchor: the centre in fractions of the window; dropped (the anchor's default) */
     if (!strcmp(key, "denoise")) { /* before gi_denoiser: on/off; "on" keeps the default */

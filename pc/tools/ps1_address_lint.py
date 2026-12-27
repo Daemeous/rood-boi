@@ -26,10 +26,9 @@ TREES = [("pc/src", C_SUFFIXES), ("game", C_SUFFIXES | {".zig"})]
 SKIP = ("pc/src/third_party/", "pc/src/lua/sha256.cpp")  # (sha256.cpp: the hash's round constants)
 # Python tools and tests: only the rules of PY_RULES count there (and only they, not the C ones, count in C)
 PY_TREES = [("pc/tools", {".py"}), ("pc/tests", {".py"})]
-# The tools allowed to read by address (T17 S6): the layout table's test (the table against the linker's symbols), the port
-# arena's (raw memory by design: no symbol names it; it also tests RPC raw), and file_flash_smoke's one write to the byte past a
-# table that the game's out-of-range read reaches (no name reaches past an object). Everything else names state.
-RAW_API_TESTS = ("pc/tests/layout_smoke.py", "pc/tests/port_arena_smoke.py", "pc/tests/file_flash_smoke.py")
+# The tools allowed to read by address (T17 S6): the layout table's test (the table against the linker's symbols) and the port
+# arena's (raw memory by design: no symbol names it; it also tests RPC raw). Everything else names state.
+RAW_API_TESTS = ("pc/tests/layout_smoke.py", "pc/tests/port_arena_smoke.py")
 PY_RULES = {
     # host reads of game memory by address (memory lane S2, T17 S6): the symbol table (`symbols()`), reads and writes at an
     # address (RPC raw: `.raw_read(`, `.raw_write(`, `call("raw"`; `.read(0x...)`), `read_symbol`, the pc_*_offset_* helpers,
