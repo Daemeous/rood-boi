@@ -32,21 +32,34 @@ t.case("the pages: stable ids, the Option screen's order, the Walls choices' pag
   t.eq(core[1].group, "system")
 end)
 
-t.case("every catalog row on exactly one page, its home, in the catalog's order", function()
-  local want, seen = {}, {}
+-- the See-through circle's look rows that Graphics shows too, after the silhouettes' own: the same settings
+local silhouette_look = "occlusion_style,occlusion_radius,occlusion_softness,occlusion_dither_scale,"
+  .. "occlusion_dither_density,occlusion_dither_animate"
+
+t.case("every catalog row at home on exactly one page, in the catalog's order; Graphics also shows the silhouettes' look", function()
+  local want, seen, home = {}, {}, {}
   for _, s in ipairs(rood.settings.list()) do
     if s.source == "system" then
       want[s.page] = want[s.page] or {}
       table.insert(want[s.page], s.id)
+      home[s.id] = s.page
     end
   end
   for _, page in ipairs(ids) do
-    local got = setting_rows(page, "all")
+    local got, away = {}, {}
+    for _, id in ipairs(setting_rows(page, "all")) do
+      if home[id] == page then got[#got + 1] = id else away[#away + 1] = id end
+    end
     t.eq(table.concat(got, ","), table.concat(want[page] or {}, ","), page)
+    t.eq(table.concat(away, ","), page == "graphics" and silhouette_look or "", page .. ": rows away from home")
     for _, id in ipairs(got) do
-      t.ok(not seen[id], id .. " on one page only")
+      t.ok(not seen[id], id .. " at home on one page only")
       seen[id] = true
     end
+  end
+  for _, id in ipairs(setting_rows("graphics", "all")) do
+    if id == "occlusion_style" then break end
+    t.ok(home[id] == "graphics", "the look after the silhouettes' own rows: " .. id)
   end
   for page in pairs(want) do
     t.ok(rood.menu.rows("rood.options/" .. page), "home page " .. page .. " is a page")

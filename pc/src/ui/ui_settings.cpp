@@ -445,11 +445,13 @@ void build()
     }
     {
         // Silhouettes (occlusion.h): what still hides a character shows its shape. Their look (soft or dither) is the
-        // See-through circle's (its page under Gameplay: gameplay_walls circle).
+        // See-through circle's settings (homed on its page under Gameplay: gameplay_walls circle); Graphics shows those
+        // rows too, after these (option_pages.cpp SILHOUETTE_LOOK, rood.options' graphics page).
         static const char* const silhouette_modes[] = {"Off", "On"};
         g.push_back(choice("occlusion", "Silhouettes",
             "What hides Ashley (in battle also his target and the enemies near him) shows his shape faintly through "
-            "it. Its look is set on Gameplay > See-through circle. To preview it here, stand behind something first.",
+            "it. Its look is set below (shared with Gameplay > See-through circle). To preview it here, stand behind "
+            "something first.",
             &pc_occlusion, silhouette_modes, 2)
                         .grey(need_hw));
         auto silhouettes = [](const Row& r) -> const char* {
@@ -1060,7 +1062,8 @@ void build()
     wf.push_back(toggle("gameplay_walls_see_enemies", "Enemy windows",
         "In battle, a window around each enemy near Ashley too.", &pc_gameplay_walls_see_enemies)
                     .grey(need_see));
-    // See-through circle (gameplay_walls circle: occlusion.h's fade); its look is the silhouettes' too (Graphics).
+    // See-through circle (gameplay_walls circle: occlusion.h's fade); its look is the silhouettes' too: Graphics shows
+    // the look's rows as well (option_pages.cpp SILHOUETTE_LOOK).
     std::vector<Row>& wo = homes[HOME_WALLS_CIRCLE];
     {
         auto fades = [](const Row& r) -> const char* {

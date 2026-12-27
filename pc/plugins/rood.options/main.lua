@@ -70,6 +70,9 @@ M.pages = {
       "perspective_textures", "subpixel", "smooth_textures", "environment", "emissive", "dust",
       "occlusion", "occlusion_silhouette_ashley", "occlusion_silhouette_brightness", "occlusion_tint_ashley",
       "occlusion_tint_enemy",
+      -- the silhouettes' look: the See-through circle's own settings (they live there too), the same values
+      "occlusion_style", "occlusion_radius", "occlusion_softness",
+      "occlusion_dither_scale", "occlusion_dither_density", "occlusion_dither_animate",
     } },
   { id = "audio", title = "Audio", help = "Volume and the game's sound output.",
     rows = { "master_volume", "sound" } },

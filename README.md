@@ -170,8 +170,9 @@ been played through to the end. Known gaps:
 - **OS:** Linux on x86-64. Developed and tested on **Ubuntu 24.04 LTS** (X11
   and Wayland/XWayland sessions). Other current distributions should work
   with the equivalent packages but are untested. Windows 10/11 x64 runs a
-  build made on Linux or WSL2 (see [Windows](#windows)); macOS is not
-  supported.
+  build made on Linux or WSL2 (see [Windows](#windows)); running the game
+  under WSL2 itself is not supported (its GPU Vulkan driver, Dozen, lacks
+  Vulkan 1.3 and `VK_KHR_push_descriptor`); macOS is not supported.
 - **GPU and driver:**
   - **Vulkan 1.3** with dynamic rendering, synchronization2 and geometry
     shaders for the Vulkan renderer. With `VK_KHR_ray_query` (NVIDIA RTX,

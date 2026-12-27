@@ -1637,7 +1637,11 @@ list shows it as an entry). The game's own options carry `where = "modern"`
 in the catalog: the classic Option screen has its own rows for them. With it
 off, broken or without Lua, `option_pages.cpp` builds the same pages from each
 catalog row's home page; `lua_menu_probe` checks they are equal row for row
-and its Lua tests check every catalog row is on exactly one page.
+and its Lua tests check every catalog row is at home on exactly one page. The
+one row set shown away from home: Graphics lists the See-through circle's look
+rows (`occlusion_style`, `occlusion_radius`, `occlusion_softness`, the dither's)
+after the silhouettes' own, the same settings (`SILHOUETTE_LOOK` in
+`option_pages.cpp`).
 
 ## Menu extensions
 

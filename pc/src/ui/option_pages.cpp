@@ -130,6 +130,11 @@ const FallbackPage FALLBACK[] = {
         "rood.options/gameplay"},
 };
 
+// The rows of the See-through circle's look that the silhouettes share (occlusion.h: the look, and in the Soft look
+// the circle's size and softness shape a silhouette too); Graphics shows them under the silhouettes' own.
+const char* const SILHOUETTE_LOOK[] = {"occlusion_style", "occlusion_radius", "occlusion_softness",
+    "occlusion_dither_scale", "occlusion_dither_density", "occlusion_dither_animate"};
+
 void define_fallback()
 {
     for (const FallbackPage& f : FALLBACK) {
@@ -143,6 +148,11 @@ void define_fallback()
                     for (const char* page : {"rood.options/walls_cut", "rood.options/walls_fade", "rood.options/see_player",
                              "rood.options/walls_circle"})
                         rows.push_back({PC_OPT_LINK, page, nullptr, nullptr, PC_UI_WHERE_CLASSIC, 0});
+                // the silhouettes' look on Graphics after their own rows: the See-through circle's settings (its
+                // home), the same ones, shown on both pages
+                if (!std::strcmp(r.id, "occlusion_tint_enemy"))
+                    for (const char* look : SILHOUETTE_LOOK)
+                        rows.push_back({PC_OPT_SETTING, look, nullptr, nullptr, 0, 0});
             }
         }
         // The classic Option screen reaches Bindings from Controls; the modern

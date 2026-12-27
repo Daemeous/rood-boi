@@ -89,7 +89,8 @@ static void pages()
     CHECK(pc_ui_settings_page_depth(pc_ui_settings_page_index("rood.options/see_player")) == 1);
     CHECK(pc_ui_settings_rows(pc_ui_settings_page_index("rood.options/see_player")) == 12);
     CHECK(pc_ui_settings_page_title(11) == nullptr);
-    CHECK(pc_ui_settings_rows(G) == 22); // with Silhouettes, their strength, brightness and two colours
+    // with Silhouettes, their strength, brightness and two colours, and their look (the See-through circle's six)
+    CHECK(pc_ui_settings_rows(G) == 28);
     int walls_cut = pc_ui_settings_page_index("rood.options/walls_cut"), walls_fade = pc_ui_settings_page_index(
                                                                              "rood.options/walls_fade"),
         circle = pc_ui_settings_page_index("rood.options/walls_circle");
@@ -125,7 +126,20 @@ static void pages()
     pc_occlusion = PC_OCCLUSION_SILHOUETTE; // the silhouettes take the look
     CHECK(row(circle, "occlusion_style").enabled && !row(circle, "occlusion_visibility").enabled
         && row(G, "occlusion_silhouette_ashley").enabled);
+    // the look's rows on Graphics too, right after the silhouettes' own: the same settings as the circle's
+    CHECK(find(G, "occlusion_style") == find(G, "occlusion_tint_enemy") + 1);
+    CHECK(find(G, "occlusion_dither_animate") == find(G, "occlusion_style") + 5);
+    CHECK(row(G, "occlusion_style").enabled && value(G, "occlusion_style") == "Dither");
+    CHECK(find(G, "occlusion_visibility") == -1); // the fade's amount is the circle's alone
+    CHECK(pc_ui_settings_set(G, find(G, "occlusion_style"), 1) == 1);
+    CHECK(pc_occlusion_style == PC_OCCLUSION_SOFT && value(circle, "occlusion_style") == "Soft");
+    CHECK(!row(G, "occlusion_dither_scale").enabled); // the dither's rows need the Dither look, on both pages
+    CHECK(pc_ui_settings_set(circle, find(circle, "occlusion_style"), 0) == 1 && value(G, "occlusion_style") == "Dither");
+    CHECK(pc_ui_settings_set(circle, find(circle, "occlusion_dither_scale"), 3) == 1
+        && value(G, "occlusion_dither_scale") == "3 px");
+    pc_occlusion_dither_scale = 1;
     pc_occlusion = PC_OCCLUSION_OFF;
+    CHECK(!row(G, "occlusion_style").enabled);
     // Every choice, toggle and slider offers the Option pages' preview (option_peek.h) ...
     pc_ui_setting_row pr;
     CHECK(pc_ui_settings_row(circle, find(circle, "occlusion_radius"), &pr) && pr.preview);

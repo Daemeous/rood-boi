@@ -166,10 +166,13 @@ analysis on them, with no ELF twins.
 
 ## WSL2
 
-Building in WSL2 is the supported way to make the Windows build on a Windows
-machine (`--coff` under MSYS2 is the other). Running the Linux build itself under WSLg is untested: WSL2 exposes
-the GPU through Mesa's Direct3D 12 drivers, which do not offer Vulkan ray
-queries, so the native Windows build is the better way to play on Windows.
+Building in WSL2 is supported: it is the usual way to make the Windows build on a
+Windows machine (`--coff` under MSYS2 is the other). Running the game under WSL2
+(WSLg) is not supported. The only Vulkan driver there for the GPU is Mesa's Dozen
+(Vulkan on Direct3D 12), which offers Vulkan 1.2 without `VK_KHR_push_descriptor`;
+the renderer needs Vulkan 1.3 and that extension (`pc/src/vk_core.c` checks both
+and stops without them). To play on Windows, build in WSL2 and run the native
+Windows build.
 
 ## macOS
 

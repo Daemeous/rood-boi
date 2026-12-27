@@ -94,10 +94,16 @@ static void fallback_tree()
     CHECK(!pc_option_pages_info(11, &p) && !pc_option_pages_info(-1, &p));
 }
 
+// The See-through circle's look rows that Graphics shows too, after the silhouettes' own (option_pages.cpp
+// SILHOUETTE_LOOK): the same settings, homed on the circle's page.
+static const char* const SILHOUETTE_LOOK[] = {"occlusion_style", "occlusion_radius", "occlusion_softness",
+    "occlusion_dither_scale", "occlusion_dither_density", "occlusion_dither_animate"};
+
 // Each catalog home (the System pages before the page model), row by row: the
 // fallback page of that id shows exactly the home's rows the catalog shows now,
-// in its order, as the catalog fills them; and the System pages
-// (pc_ui_settings_*, the page model's since B1) show the same.
+// in its order, as the catalog fills them (Graphics with the silhouettes' look
+// after them); and the System pages (pc_ui_settings_*, the page model's since
+// B1) show the same.
 static void fallback_matches_settings()
 {
     CHECK(pc_ui_settings_catalog_homes() == 11);
@@ -118,6 +124,9 @@ static void fallback_matches_settings()
                 && (r.where & PC_UI_WHERE_MODERN))
                 want.push_back(i);
         }
+        if (id == "rood.options/graphics")
+            for (const char* look : SILHOUETTE_LOOK)
+                want.push_back(pc_ui_settings_catalog_index(look));
         int n = (int)want.size();
         if (pc_option_page_rows(page, PC_UI_WHERE_MODERN) != n)
             std::printf("page %s: %d rows, the catalog %d (%s)\n", id.c_str(),
@@ -137,7 +146,7 @@ static void fallback_matches_settings()
                     && same(r->reason, want_row.reason) && r->index == want_row.index && r->count == want_row.count
                     && r->number == want_row.number && r->min == want_row.min && r->max == want_row.max
                     && r->button == want_row.button && r->game_option == want_row.game_option
-                    && same(r->home, id.c_str()) && r->where == want_row.where && r->confirm == want_row.confirm;
+                    && same(r->home, want_row.home) && r->where == want_row.where && r->confirm == want_row.confirm;
                 if (!ok)
                     std::printf("page %s row %d: %s / the catalog's %s\n", id.c_str(), i, r->id ? r->id : "?",
                         want_row.id);
@@ -148,8 +157,9 @@ static void fallback_matches_settings()
     }
 }
 
-// Every catalog row on exactly one fallback page, in the catalog's (today's) order,
-// in each state of the rows that come and go.
+// Every catalog row at home on exactly one fallback page, in the catalog's (today's)
+// order, in each state of the rows that come and go; a row away from home is only
+// the silhouettes' look on Graphics.
 static void every_row_once()
 {
     std::set<std::string> seen_any;
@@ -163,8 +173,16 @@ static void every_row_once()
             for (int i = 0, n = pc_option_page_rows(page, PC_UI_WHERE_ALL); i < n; i++) {
                 pc_option_row r;
                 CHECK(pc_option_page_row(page, PC_UI_WHERE_ALL, i, &r));
-                if (r.form == PC_OPT_SETTING)
+                if (r.form != PC_OPT_SETTING)
+                    continue;
+                if (same(r.row.home, pc_ui_settings_catalog_home(home, nullptr)))
                     listed.push_back(r.row.id);
+                else {
+                    bool look = false;
+                    for (const char* id : SILHOUETTE_LOOK)
+                        look = look || same(r.row.id, id);
+                    CHECK(look && same(pc_ui_settings_catalog_home(home, nullptr), "rood.options/graphics"));
+                }
             }
         }
         std::vector<std::string> catalog;

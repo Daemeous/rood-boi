@@ -865,7 +865,8 @@ in a soft ellipse around each of them while it hides them, the rest of the wall 
 "Occlusion (see-through walls)" header with every key; RPC `occlusion` and `graphics` take every key (the fade is
 RPC `graphics` `gameplay_walls` `circle`; RPC `occlusion` reports it as `occlusion_fades`); the player's Gameplay >
 See-through circle page has the amount, size, softness, the look (the silhouettes' too) and the dither's size,
-density and animation; the Graphics page has Silhouettes, their strength, brightness and colours.
+density and animation; the Graphics page has Silhouettes, their strength, brightness and colours, then the same look
+rows (look, size, softness, the dither's size, density and animation: the circle's settings, shown on both pages).
 
 ## Animation in-betweens
 

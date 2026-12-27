@@ -26,7 +26,10 @@ the disc image through an asset catalog. `pc/run-game.sh` builds and plays the
 `--gl` (OpenGL) and `--32` (the 32-bit build) are retired, left to
 contributors and untested. `python3 pc/tools/build_boot.py --arch 64` only
 builds. The port runs on Linux, and on Windows from a build made on Linux or
-WSL; see `docs/Platform_Support.md`.
+WSL2; see `docs/Platform_Support.md`. Running the game under WSL2 is not
+supported (its only GPU Vulkan driver, Dozen, is Vulkan 1.2 without
+`VK_KHR_push_descriptor`; the renderer needs Vulkan 1.3 and that extension):
+build there, play the Windows build.
 
 Arrows navigate, Z is Circle (confirm/attack), X is Cross (cancel), A is Square,
 S is Triangle, Q/W are L1/R1, 1/2 are L2/R2, Enter is Start and Tab is Select;
@@ -1380,13 +1383,13 @@ keys below, RPC `graphics`) chooses:
 | `gameplay_walls_radius` | 64 | world units around Ashley's body (and the battle target, the enemies near him) a wall in front of him must keep clear of to stay |
 | `gameplay_walls_fade_out`, `gameplay_walls_fade_in` | 4, 7 | game frames a wall takes to fade out when it gets in the way, and to come back |
 | `gameplay_walls_clear` | 10 | game frames a wall must stay clear of a slightly wider region before it stops counting as in the way (no flicker) |
-| `occlusion` | `off` | silhouettes (Option page Graphics, "Silhouettes"; `pc/docs/Native_Rendering.md` "Occlusion"): `silhouette`: a subject's (Ashley; in battle the target, the action's actors, enemies near him) pixels still hidden show as a faint tinted silhouette; `off`. The fade, what stands between the camera and a subject dithered or blended away in a soft eased ellipse around it, is `gameplay_walls circle` (its keys `occlusion_visibility` and below, Option page Gameplay > See-through circle). The retired `fade` reads as `off`, `fade_silhouette` as `silhouette`. Both looks (it is the 3D view's); cutscenes and the editor's free camera keep the original |
+| `occlusion` | `off` | silhouettes (Option page Graphics, "Silhouettes"; `pc/docs/Native_Rendering.md` "Occlusion"): `silhouette`: a subject's (Ashley; in battle the target, the action's actors, enemies near him) pixels still hidden show as a faint tinted silhouette; `off`. The fade, what stands between the camera and a subject dithered or blended away in a soft eased ellipse around it, is `gameplay_walls circle` (its keys `occlusion_visibility` and below, Option page Gameplay > See-through circle; the look's rows, `occlusion_style`, `occlusion_radius`, `occlusion_softness` and the dither's, show on Graphics too, after the silhouettes' own). The retired `fade` reads as `off`, `fade_silhouette` as `silhouette`. Both looks (it is the 3D view's); cutscenes and the editor's free camera keep the original |
 | `occlusion_visibility` | 0.35 | share of a faded occluder's pixels kept at the ellipse's middle |
 | `occlusion_radius`, `occlusion_aspect`, `occlusion_softness` | 96, 1.3, 0.45 | the ellipse: half width at the subject (world units, scaled with an enemy's size), height / width, share of the radius the falloff to solid takes |
 | `occlusion_ease`, `occlusion_hold` | 0.2, 0.25 | seconds a fade takes in or out; seconds a subject still counts as hidden after its rays clear (no flicker at an edge) |
-| `occlusion_style` | `dither` | the look (Graphics, "See-through look"): `dither`, a share of the pixels left out (a screen door); `soft`, real alpha blended in the PS1's order (Vulkan; OpenGL keeps the dither): a subject's hidden pixels blend over what hides them (its colour at the fade's share behind the room's own surfaces, its tint at the silhouette's strength, both falling off to the ellipse's rim over `occlusion_softness`), a prop drawn after a subject blends over it |
+| `occlusion_style` | `dither` | the look (Option pages Gameplay > See-through circle and Graphics, beside Silhouettes, "See-through look"): `dither`, a share of the pixels left out (a screen door); `soft`, real alpha blended in the PS1's order (Vulkan; OpenGL keeps the dither): a subject's hidden pixels blend over what hides them (its colour at the fade's share behind the room's own surfaces, its tint at the silhouette's strength, both falling off to the ellipse's rim over `occlusion_softness`), a prop drawn after a subject blends over it |
 | `occlusion_dither` | 0 | 0: Bayer 8 x 8; 1: interleaved gradient noise (both fixed to the screen's pixels) |
-| `occlusion_dither_scale`, `occlusion_dither_density`, `occlusion_dither_animate` | 1, 1, 0 | the dither: internal pixels one threshold covers (1 to 16); the share it leaves out (and a silhouette fills) times this (0 to 2); the pattern moving every game frame |
+| `occlusion_dither_scale`, `occlusion_dither_density`, `occlusion_dither_animate` | 1, 1, 0 | the dither (Option pages Gameplay > See-through circle and Graphics, beside Silhouettes): internal pixels one threshold covers (1 to 16); the share it leaves out (and a silhouette fills) times this (0 to 2); the pattern moving every game frame |
 | `occlusion_subjects` | 15 | bits: 1 Ashley, 2 the battle target, 4 the action's performer and target, 8 enemies within `occlusion_enemy_range` (640 world units) of Ashley in battle |
 | `occlusion_props`, `occlusion_cutscenes` | 1, 0 | also fade props (object meshes that are no character; characters never fade); also during event scripts |
 | `occlusion_silhouette_ashley`, `occlusion_silhouette_enemy`, `occlusion_silhouette_rim` | 0.3, 0.45, 0.6 | silhouette strength (share of the hidden pixels tinted), how much it favours the rim |
