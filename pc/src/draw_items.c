@@ -814,21 +814,20 @@ extern char* pc_game_stack(size_t*); /* boot_runtime.c */
 static unsigned prim_triangles(const pc_item* it, unsigned* polygons); /* prim_native.inc */
 static unsigned short census_of[ITEMS];
 
-/* The callers (return addresses, the nearest first) of the function that calls this, past `skip` of them, into `at` (`room` of them at
- * most); their count. */
-static __attribute__((noinline)) int census_callers(void** at, int room, int skip)
+static void census_note(int index)
 {
 #ifndef _WIN32
     /* The callers: the words of the live stack that are return addresses (past a call instruction in the program's text). The C units keep
      * no frame pointer, and the unwinder of backtrace() crashes in the effect plugins' frames, so the stack is read, never followed. */
     extern char __executable_start, etext;
     extern char __start_rood_game_text[] __attribute__((weak)), __stop_rood_game_text[] __attribute__((weak)); /* (the game's code is a section of its own, past etext) */
+    void* at[CENSUS_DEPTH] = { 0 };
     int n = 0, skipped = 0;
     void** word = __builtin_frame_address(0);
     size_t stack_size = 0;
     char* stack = pc_game_stack(&stack_size); /* (the game runs on a stack of its own: boot_runtime.c) */
     void** stack_end = stack && (char*)word >= stack && (char*)word < stack + stack_size ? (void**)(stack + stack_size) : word;
-    for (int k = 0; k < 1536 && n < room && word + 1 <= stack_end; k++, word++) {
+    for (int k = 0; k < 1536 && n < CENSUS_DEPTH && word + 1 <= stack_end; k++, word++) {
         const unsigned char* ret = (const unsigned char*)*word;
         const int in_program = ret >= (const unsigned char*)&__executable_start + 8 && ret < (const unsigned char*)&etext;
         const int in_game = __start_rood_game_text && ret >= (const unsigned char*)__start_rood_game_text + 8 && ret < (const unsigned char*)__stop_rood_game_text;
@@ -836,21 +835,10 @@ static __attribute__((noinline)) int census_callers(void** at, int room, int ski
             continue;
         if (!(ret[-5] == 0xe8 || ret[-2] == 0xff || ret[-3] == 0xff || ret[-4] == 0xff || ret[-6] == 0xff || ret[-7] == 0xff))
             continue;
-        if (skipped++ < skip)
+        if (skipped++ < 1) /* (pc_frame_add's own return into its caller's helper stays: the first is census_note's caller) */
             continue;
         at[n++] = (void*)ret;
     }
-    return n;
-#else
-    (void)at, (void)room, (void)skip;
-    return 0;
-#endif
-}
-static void census_note(int index)
-{
-#ifndef _WIN32
-    void* at[CENSUS_DEPTH] = { 0 };
-    const int n = census_callers(at, CENSUS_DEPTH, 2); /* (the walker's return into census_note, and census_note's into pc_frame_add) */
     unsigned i;
     for (i = 0; i < census_count; i++)
         if (!memcmp(census_table[i].at, at, (size_t)n * sizeof at[0]) && (n == CENSUS_DEPTH || !census_table[i].at[n]))
@@ -868,165 +856,6 @@ static void census_note(int index)
 #else
     (void)index;
 #endif
-}
-/* ---- The immediate census (RPC immediate_census; the B7 plan): the draws made at once into a frame buffer (pc_frame_immediate,
- * _run, _words), by the game code that made them; where in VRAM they drew, and which of the game's reads of VRAM read what they drew ----
- * Per site: draws, items, the vsyncs it drew in, its subtractive and additive items, the draws rood.classic's claim took, and the VRAM box
- * it drew in. VRAM is marked in 16x16 blocks where an immediate draw drew; a clear of the drawing area or an upload unmarks; each read of
- * VRAM (pc_frame_immediate_read: StoreImage, a frame read) is a read site, counted with the marked blocks it touched. Measurement only. */
-#define IMM_SITES 256
-#define IMM_READS 64
-typedef struct {
-    void* at[CENSUS_DEPTH];
-    unsigned draws, items, vsyncs, seen_vsync, subtract, add, claimed, kept;
-    int box[4]; /* x0, y0, x1, y1 in VRAM (exclusive ends) */
-} imm_site;
-typedef struct {
-    void* at[CENSUS_DEPTH];
-    unsigned reads, touching, blocks;
-    int box[4];
-} imm_read;
-static imm_site* imm_table;
-static imm_read imm_reads[IMM_READS];
-static unsigned imm_count, imm_read_count, imm_lost, imm_vsyncs;
-static int imm_on;
-static int kept_runs; /* the runs of draws at once not yet drawn (pc_frame_immediate_keep) */
-static unsigned char imm_marks[512 / 16][1024 / 16];
-extern void pc_draw_area_vram(int origin[2], int clip[4]); /* boot_runtime.c: a vertex's VRAM place is origin + vertex; the area's VRAM box */
-static unsigned imm_find(void* at[CENSUS_DEPTH], int n, void* table, size_t stride, unsigned* count, unsigned room)
-{
-    unsigned i;
-    for (i = 0; i < *count; i++) {
-        void** row = (void**)((char*)table + i * stride);
-        if (!memcmp(row, at, (size_t)n * sizeof at[0]) && (n == CENSUS_DEPTH || !row[n]))
-            return i;
-    }
-    if (*count == room)
-        return ~0u;
-    memset((char*)table + i * stride, 0, stride);
-    memcpy((char*)table + i * stride, at, (size_t)n * sizeof at[0]);
-    ++*count;
-    return i;
-}
-static void imm_mark(int x0, int y0, int x1, int y1, int on)
-{
-    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1024 ? 1024 : x1, y1 = y1 > 512 ? 512 : y1;
-    for (int by = y0 / 16; by * 16 < y1; ++by)
-        for (int bx = x0 / 16; bx * 16 < x1; ++bx)
-            imm_marks[by][bx] = (unsigned char)on;
-}
-/* Items first .. end drawn at once: their site, and the VRAM they cover marked. `how`: IMM_CLAIMED rood.classic's claim took the draw,
- * IMM_KEPT its items stay the frame's (pc_frame_immediate_keep: drawn with the frame, not into VRAM now), else IMM_DRAWN. */
-enum { IMM_DRAWN, IMM_CLAIMED, IMM_KEPT };
-static void imm_note(int first, int end, int how, void* caller)
-{
-    if (!imm_on || !imm_table)
-        return;
-    /* (`caller`: the return address of the draw at once's entry, exact: a game function for vs_now_end, inlined in the game's code; past it,
-     * the words of the stack that look like return addresses, stale ones among them) */
-    void* at[CENSUS_DEPTH] = { caller };
-    const int n = 1 + census_callers(at + 1, CENSUS_DEPTH - 1, 2);
-    const unsigned i = imm_find(at, n, imm_table, sizeof *imm_table, &imm_count, IMM_SITES);
-    if (i == ~0u) {
-        ++imm_lost;
-        return;
-    }
-    imm_site* s = &imm_table[i];
-    if (!s->draws)
-        s->box[0] = s->box[1] = 1 << 20, s->box[2] = s->box[3] = -(1 << 20);
-    s->draws++, s->claimed += how == IMM_CLAIMED, s->kept += how == IMM_KEPT;
-    if (s->seen_vsync != imm_vsyncs + 1)
-        s->seen_vsync = imm_vsyncs + 1, s->vsyncs++;
-    int origin[2], clip[4];
-    pc_draw_area_vram(origin, clip);
-    for (int k = first; k >= 0 && k < end && k < pc_item_frame.count; ++k) {
-        const pc_item* it = &pc_item_frame.item[k];
-        int x0, y0, x1, y1;
-        if (it->kind == PC_ITEM_TILE || it->kind == PC_ITEM_SPRITE)
-            x0 = it->x[0], y0 = it->y[0], x1 = x0 + it->w, y1 = y0 + it->h;
-        else if (it->kind == PC_ITEM_POLY || it->kind == PC_ITEM_LINE || it->kind == PC_ITEM_SCREEN) {
-            const int verts = it->kind == PC_ITEM_LINE ? 2 : it->verts > 4 ? 4 : it->verts < 1 ? 1 : it->verts;
-            x0 = x1 = it->x[0], y0 = y1 = it->y[0];
-            for (int v = 1; v < verts; ++v)
-                x0 = it->x[v] < x0 ? it->x[v] : x0, x1 = it->x[v] > x1 ? it->x[v] : x1, y0 = it->y[v] < y0 ? it->y[v] : y0, y1 = it->y[v] > y1 ? it->y[v] : y1;
-            ++x1, ++y1;
-        } else
-            continue;
-        s->items++;
-        const unsigned mode = it->mode == PC_ITEM_INHERIT ? 0 : it->mode;
-        if (it->flags & PC_ITEM_SEMI)
-            s->subtract += (mode >> 5 & 3) == 2, s->add += (mode >> 5 & 3) == 1 || (mode >> 5 & 3) == 3;
-        x0 += origin[0], x1 += origin[0], y0 += origin[1], y1 += origin[1];
-        x0 = x0 < clip[0] ? clip[0] : x0, y0 = y0 < clip[1] ? clip[1] : y0; /* (inside the drawing area) */
-        x1 = x1 > clip[0] + clip[2] ? clip[0] + clip[2] : x1, y1 = y1 > clip[1] + clip[3] ? clip[1] + clip[3] : y1;
-        if (x1 <= x0 || y1 <= y0)
-            continue;
-        s->box[0] = x0 < s->box[0] ? x0 : s->box[0], s->box[1] = y0 < s->box[1] ? y0 : s->box[1];
-        s->box[2] = x1 > s->box[2] ? x1 : s->box[2], s->box[3] = y1 > s->box[3] ? y1 : s->box[3];
-        if (how != IMM_KEPT)
-            imm_mark(x0, y0, x1, y1, 1);
-    }
-}
-/* A game read of VRAM (x, y, w, h) and the immediate draws' blocks it touches. */
-void pc_frame_immediate_read(int x, int y, int w, int h)
-{
-    if (!imm_on)
-        return;
-    void* at[CENSUS_DEPTH] = { 0 };
-    const int n = census_callers(at, CENSUS_DEPTH, 2); /* (into this, and this one's caller: boot_sdk.c's read) */
-    const unsigned i = imm_find(at, n, imm_reads, sizeof *imm_reads, &imm_read_count, IMM_READS);
-    if (i == ~0u)
-        return;
-    imm_read* r = &imm_reads[i];
-    unsigned blocks = 0;
-    for (int by = (y < 0 ? 0 : y) / 16; by * 16 < y + h && by < 512 / 16; ++by)
-        for (int bx = (x < 0 ? 0 : x) / 16; bx * 16 < x + w && bx < 1024 / 16; ++bx)
-            blocks += imm_marks[by][bx];
-    r->reads++, r->touching += blocks != 0, r->blocks += blocks;
-    r->box[0] = x, r->box[1] = y, r->box[2] = w, r->box[3] = h;
-}
-/* VRAM (x, y, w, h) written by other than an immediate draw (a clear of the drawing area, an upload): unmarked. */
-void pc_frame_immediate_overwritten(int x, int y, int w, int h)
-{
-    if (imm_on)
-        imm_mark(x, y, x + w, y + h, 0);
-}
-void pc_frame_immediate_vsync(void) { imm_vsyncs += imm_on; }
-int pc_immediate_census_json(char* out, int size, int on, int reset)
-{
-    int n = 0;
-    if (on >= 0) {
-        if (on && !imm_table)
-            imm_table = calloc(IMM_SITES, sizeof *imm_table);
-        imm_on = on && imm_table != NULL;
-    }
-    n += snprintf(out + n, (size_t)(size - n), "{\"on\":%d,\"vsyncs\":%u,\"lost\":%u,\"sites\":[", imm_on, imm_vsyncs, imm_lost);
-    for (unsigned i = 0; i < imm_count && n < size - 600; i++) {
-        const imm_site* s = &imm_table[i];
-        n += snprintf(out + n, (size_t)(size - n), "%s{\"at\":[", i ? "," : "");
-        for (int k = 0; k < CENSUS_DEPTH && s->at[k]; k++)
-            n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", (unsigned long long)(uintptr_t)s->at[k]);
-        n += snprintf(out + n, (size_t)(size - n), "],\"draws\":%u,\"items\":%u,\"vsyncs\":%u,\"subtract\":%u,\"add\":%u,\"claimed\":%u,\"kept\":%u,"
-            "\"box\":[%d,%d,%d,%d]}", s->draws, s->items, s->vsyncs, s->subtract, s->add, s->claimed, s->kept, s->box[0], s->box[1], s->box[2], s->box[3]);
-    }
-    n += snprintf(out + n, (size_t)(size - n), "],\"reads\":[");
-    for (unsigned i = 0; i < imm_read_count && n < size - 400; i++) {
-        const imm_read* r = &imm_reads[i];
-        n += snprintf(out + n, (size_t)(size - n), "%s{\"at\":[", i ? "," : "");
-        for (int k = 0; k < CENSUS_DEPTH && r->at[k]; k++)
-            n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", (unsigned long long)(uintptr_t)r->at[k]);
-        n += snprintf(out + n, (size_t)(size - n), "],\"reads\":%u,\"touching\":%u,\"blocks\":%u,\"last\":[%d,%d,%d,%d]}", r->reads, r->touching,
-            r->blocks, r->box[0], r->box[1], r->box[2], r->box[3]);
-    }
-    n += snprintf(out + n, (size_t)(size - n), "]}");
-    if (reset) {
-        if (imm_table)
-            memset(imm_table, 0, IMM_SITES * sizeof *imm_table);
-        memset(imm_reads, 0, sizeof imm_reads);
-        memset(imm_marks, 0, sizeof imm_marks);
-        imm_count = imm_read_count = imm_lost = imm_vsyncs = 0;
-    }
-    return n;
 }
 /* A glyph's text into the site's frame text (UTF-8; a word picture in brackets). */
 static void census_text(census_site* s, unsigned cp, const char* word)
@@ -1222,8 +1051,14 @@ int pc_frame_has_sky(void)
     return 0;
 }
 
+static int kept_runs, kept_base; /* (the draws at once kept as runs: below) */
+static unsigned kept_open, kept_frames;
 void pc_frame_begin(void)
 {
+    if (kept_runs) /* (a run open where the game begins a frame: its game frame never closed; not drawn into this one) */
+        kept_open += (unsigned)kept_runs, kept_runs = 0;
+    kept_base = -1;
+    ++kept_frames;
     if (census_on)
         census_frame();
     if (pc_item_frame.count > peak)
@@ -2489,9 +2324,6 @@ int pc_frame_lower(int index, unsigned words[3][16], int lengths[3])
     return lower_item(&f->item[index], words, lengths);
 }
 
-/* Studio has no immediate packet renderer. The game sends the packet through
- * the classic capture before submitting it to the renderer. */
-extern int pc_draw_immediate_packet(void* packet) __attribute__((weak)); /* boot_sdk.c: 1 when rood.classic's claim took it */
 static unsigned immediate_packet[1 + 8 * 48];
 static short immediate_of[8 * 48]; /* the item whose primitive starts at word k past the packet's tag (pc_frame_command_text) */
 /* The packet of the items from `first`; `commands` (when not NULL) takes the primitive of item first + k as commands[k] (up to `room` of them). */
@@ -2533,47 +2365,45 @@ const pc_item_text* pc_frame_command_text(const void* command)
     return item >= 0 && pc_item_frame.item[item].text.set ? &pc_item_frame.item[item].text : NULL;
 }
 void pc_frame_immediate_commands(int first, const void** commands, int room) { immediate_build(first, commands, room); }
-void pc_frame_immediate_words(const unsigned* words, int n)
-{
-    static unsigned packet[1 + 16];
-    if (n > 16)
-        n = 16;
-    memcpy(packet + 1, words, (size_t)n * sizeof *words);
-    packet[0] = (unsigned)n << 24;
-    const int claimed = pc_draw_immediate_packet ? pc_draw_immediate_packet(packet) : 0;
-    imm_note(-1, -1, claimed, __builtin_return_address(0));
-}
 extern int pc_ui_window_now_items(int first, int end, int run) __attribute__((weak)); /* hud_bridge.c: a window drawn at once takes them */
-/* Draws at once drawn as items (B7: the file screens). Inside pc_frame_immediate_keep(1) .. (0) a draw at once leaves its items in the frame,
- * as a run, instead of lowering them to one packet for the frame buffer; the runs are drawn by the frame's item walk (draw_run), in their
- * order, at the scope's end, or earlier when anything else reaches the frame buffer or VRAM (pc_frame_kept_flush: a packet drawn, an
- * upload, a fill, a read; what a run samples, such as the save's picture, is what it sampled at its draw, and what it covers it covers in
- * the order drawn). At the scope's end they are given back, as a draw at once's
- * items were. rood.classic's claim still takes a game draw it claims (its items are left out: PC_ITEM_NONE) and its own draws are runs
- * too. A run draws with the layer held at its draw (pc_frame_hold_layer) and as one made at once (pc_gpu_immediate); its glyphs are not
- * swept into text records (they are given back with it): the typography takes them in the walk, as in a packet drawn at once. */
+/* Draws at once drawn as items (B7). A draw at once (vs_now_end, rood.classic's own draws at once) leaves its items in the frame, as a run;
+ * the runs are drawn by the frame's item walk (draw_run), in their order, when anything else reaches the frame buffer or VRAM
+ * (pc_frame_kept_flush: a packet drawn, an upload, a fill, a read; what a run samples, such as the save's picture, is what it sampled at its
+ * draw, and what it covers it covers in the order drawn), and at the latest where the game frame closes (pc_frame_kept_close, the game's
+ * vblank wait, before the frame is handed to the renderer): a run never outlives its game frame. Then they are given back, as a draw at once's
+ * items were. rood.classic's claim still takes a game draw it claims (its items are left out: PC_ITEM_NONE) and its own draws are runs too.
+ * A run draws with the layer held at its draw (pc_frame_hold_layer) and as one made at once (pc_gpu_immediate); its glyphs are not swept
+ * into text records (they are given back with it): the typography takes them in the walk. */
 extern int pc_classic_immediate_draw(const void* packet) __attribute__((weak));
 enum { KEPT_RUNS = 1024 };
-static int immediate_keep;
 static int kept_run[KEPT_RUNS][3]; /* first, end, drawn in the order made (vs_now_end's) or by depth (a run's) */
+static int kept_runs; /* the runs not yet drawn */
 int pc_frame_drawing_immediate; /* the item being drawn is one made at once, drawn as an item (boot_runtime.c) */
 static void draw_run(int first, int count);
-static int kept_flushing, kept_base = -1; /* (the scope's first item: from it on, the items are its draws') */
+static int kept_flushing, kept_base = -1; /* (the game frame's first kept item: from it on, the items are draws at once's) */
+/* The runs' account (RPC kept_runs; host counts, not the game's state): the runs made, the game frames closed, and the runs drawn in a later
+ * game frame than their own (late) or still open when the game began a frame (open: dropped, never drawn). Both stay 0. A run is stamped
+ * with the game frames' own clock (pc_frame_boundary), which moves wherever a game frame ends, whatever closes the runs there: the renderer
+ * taking a picture (boot_runtime.c pc_field_present), a field frame begun (pc_frame_begin), a field a load does not wait for (boot_runtime.c
+ * pc_work_ticks_new_field) and the phase jump's landing (main.c pc_main_run_phases). */
+static unsigned kept_made, kept_closes, kept_late, kept_open, kept_frames, kept_made_in;
+void pc_frame_boundary(void) { ++kept_frames; }
 /* A kept item drawn or claimed: left out from then on (PC_ITEM_NONE), and without the presenters' host flag (PC_ITEM_HW_HIDDEN: a window's,
  * the hand's, a fade's or screen art's present pass took it), which depends on their settings: the item list is the game's memory, and the
- * game's state must not depend on which presenters draw (as a draw at once leaves it, pc_frame_immediate). */
+ * game's state must not depend on which presenters draw. */
 static void kept_done(pc_item* it)
 {
     it->kind = PC_ITEM_NONE;
     it->flags &= ~PC_ITEM_HW_HIDDEN;
 }
 /* The runs drawn, and their items left out from then on (PC_ITEM_NONE): a flush can come inside a draw at once, whose items lie past them
- * (pc_ui_window_now_items publishing a record), so they are given back at the scope's end, not here. */
+ * (pc_ui_window_now_items publishing a record), so they are given back where the game frame closes, not here. */
 static void kept_flush(void)
 {
     if (!kept_runs || kept_flushing)
         return;
     kept_flushing = 1;
+    kept_late += kept_made_in != kept_frames ? (unsigned)kept_runs : 0;
     const int swept = text_swept;
     text_swept = pc_item_frame.count; /* (no text records: the items are given back) */
     pc_frame_drawing_immediate = 1;
@@ -2594,10 +2424,12 @@ static void kept_flush(void)
 /* boot_runtime.c, before anything else reaches the frame buffer or VRAM (a packet drawn, an upload, a fill, a read): the runs kept so far
  * drawn first, so they come where they were made and sample what they sampled then. */
 void pc_frame_kept_flush(void) { kept_flush(); }
-void pc_frame_immediate_keep(int on)
+/* boot_sdk.c pc_vblank_wait, where the game frame closes (before the renderer's side of the boundary takes it, and a save state's cut): the
+ * runs drawn, and the kept items given back, as a draw at once's were, when nothing else was made among them. */
+void pc_frame_kept_close(void)
 {
     kept_flush();
-    if (kept_base >= 0) { /* (the scope's items given back, as a draw at once's were, when nothing else was made among them) */
+    if (kept_base >= 0) {
         int i = kept_base;
         while (i < pc_item_frame.count && pc_item_frame.item[i].kind == PC_ITEM_NONE)
             ++i;
@@ -2605,90 +2437,46 @@ void pc_frame_immediate_keep(int on)
             pc_frame_rewind(kept_base);
     }
     kept_base = -1;
-    immediate_keep = on != 0;
+    ++kept_closes;
 }
-static int immediate_kept(int first, int run, void* caller)
+int pc_frame_kept_runs_json(char* out, int size, int reset)
 {
-    if (!immediate_keep || first < 0)
-        return 0;
+    const int n = snprintf(out, (size_t)size, "{\"made\":%u,\"closes\":%u,\"late\":%u,\"open\":%u}", kept_made, kept_closes, kept_late, kept_open);
+    if (reset)
+        kept_made = kept_late = kept_open = 0;
+    return n;
+}
+static void immediate_kept(int first, int run)
+{
     const int end = pc_item_frame.count;
-    if (end <= first)
-        return 1;
+    if (first < 0 || end <= first)
+        return;
     if (kept_base < 0 || first < kept_base)
         kept_base = first;
-    const int claimed = !run && pc_classic_immediate_draw && immediate_build(first, NULL, 0) && pc_classic_immediate_draw(immediate_packet);
-    imm_note(first, end, claimed ? IMM_CLAIMED : IMM_KEPT, caller);
-    if (claimed) {
+    if (!run && pc_classic_immediate_draw && immediate_build(first, NULL, 0) && pc_classic_immediate_draw(immediate_packet)) {
         for (int i = first; i < end; ++i)
             kept_done(&pc_item_frame.item[i]); /* (the claim's own draws, made inside it, lie past `end`: runs of theirs) */
-        return 1;
+        return;
     }
     if (immediate_layer != PC_LAYER_DEFAULT)
         place_items(first, end, immediate_layer);
     if (kept_runs == KEPT_RUNS)
         kept_flush();
-    kept_run[kept_runs][0] = first, kept_run[kept_runs][1] = end, kept_run[kept_runs][2] = !run, ++kept_runs;
-    return 1;
+    if (!kept_runs)
+        kept_made_in = kept_frames;
+    kept_run[kept_runs][0] = first, kept_run[kept_runs][1] = end, kept_run[kept_runs][2] = !run, ++kept_runs, ++kept_made;
 }
 void pc_frame_immediate_run(int first)
 {
     if (pc_ui_window_now_items)
         pc_ui_window_now_items(first, pc_item_frame.count, 1);
-    if (immediate_kept(first, 1, __builtin_return_address(0)))
-        return;
-    int count = pc_item_frame.count - first, index[ITEMS], n, last = 0, words_n = 0, claimed = 0;
-    uint64_t keys[ITEMS];
-    unsigned words[3][16];
-    int lengths[3];
-    if (count > 0) {
-        n = ordered(first, count, keys);
-        int hidden = 0;
-        /* (the packet is drawn in pieces where an item the hardware picture leaves out meets one it keeps: the one draw state is per packet) */
-        for (int k = 0; k <= n; k++) {
-            int i = k < n ? (int)(0xffffffffu - (uint32_t)keys[k]) : -1;
-            int item_hidden = i >= 0 && (pc_item_frame.item[i].flags & PC_ITEM_HW_HIDDEN) != 0;
-            if (words_n && (k == n || item_hidden != hidden)) {
-                immediate_packet[0] = (unsigned)words_n << 24;
-                pc_frame_drawing_hidden = hidden;
-                if (pc_draw_immediate_packet)
-                    claimed |= pc_draw_immediate_packet(immediate_packet);
-                pc_frame_drawing_hidden = 0;
-                words_n = 0;
-            }
-            if (k == n)
-                break;
-            hidden = item_hidden;
-            index[k] = i;
-            int packets = pc_frame_lower(i, words, lengths);
-            for (int p = 0; p < packets && words_n + lengths[p] <= 8 * 48; p++) {
-                memcpy(immediate_packet + 1 + words_n, words[p], (size_t)lengths[p] * sizeof words[p][0]);
-                immediate_of[words_n] = (short)i;
-                last = words_n;
-                words_n += lengths[p];
-            }
-        }
-        (void)last;
-        for (int k = 0; k < n; k++)
-            pc_item_frame.item[index[k]].flags &= ~PC_ITEM_HW_HIDDEN; /* (the item list is the game's memory: left as it was) */
-        imm_note(first, pc_item_frame.count, claimed, __builtin_return_address(0));
-    }
-    pc_frame_rewind(first);
+    immediate_kept(first, 1);
 }
 void pc_frame_immediate(int first)
 {
     if (pc_ui_window_now_items && first >= 0)
         pc_ui_window_now_items(first, pc_item_frame.count, 0);
-    if (immediate_kept(first, 0, __builtin_return_address(0)))
-        return;
-    if (immediate_build(first, NULL, 0)) {
-        pc_frame_drawing_hidden = first >= 0 && first < pc_item_frame.count && (pc_item_frame.item[first].flags & PC_ITEM_HW_HIDDEN);
-        const int claimed = pc_draw_immediate_packet ? pc_draw_immediate_packet(immediate_packet) : 0;
-        pc_frame_drawing_hidden = 0;
-        imm_note(first, pc_item_frame.count, claimed, __builtin_return_address(0));
-        for (int i = first; i >= 0 && i < pc_item_frame.count; ++i)
-            pc_item_frame.item[i].flags &= ~PC_ITEM_HW_HIDDEN; /* (the item list is the game's memory: left as it was) */
-    }
-    pc_frame_rewind(first);
+    immediate_kept(first, 0);
 }
 
 /* Draws a run. `mode` is the draw mode the GPU is in; a packet sets it only when an item needs another

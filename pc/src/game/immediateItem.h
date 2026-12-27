@@ -1,6 +1,6 @@
 /* The screens that drew with DrawPrim (the file menu, the title's copy of it) build their primitives as draw items
- * (pc/src/draw_items.h) and draw them at once: vs_now_begin, the items, vs_now_end (one packet through DrawPrim, as the
- * screen made it, then the items are dropped). Colours as 0xBBGGRR, places as x in the low half and y in the high, the
+ * (pc/src/draw_items.h) and draw them at once: vs_now_begin, the items, vs_now_end (a run of the frame's items, drawn in the
+ * order the screen made them, then given back: pc_frame_immediate). Colours as 0xBBGGRR, places as x in the low half and y in the high, the
  * draw mode as the GP0 E1 word's bits (vs_getTpage), or PC_ITEM_INHERIT: the mode the GPU is in. */
 #ifndef VS_IMMEDIATE_ITEM_H
 #define VS_IMMEDIATE_ITEM_H
@@ -33,7 +33,6 @@ static inline void vs_now_rgb(pc_item* item, int corner, int rgb)
 
 /* The draw mode alone (a packet that set it, and drew nothing). */
 static inline void vs_now_mode(int mode) { vs_now_item(PC_ITEM_MODE_SET, 0, 0, mode); }
-static inline void vs_now_words(const unsigned* words, int n) { pc_frame_immediate_words(words, n); }
 /* A flat tile (wh: width low, height high). */
 static inline void vs_now_tile(int mode, int semi, int rgb, int xy, int wh)
 {

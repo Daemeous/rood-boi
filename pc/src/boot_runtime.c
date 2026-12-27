@@ -342,12 +342,6 @@ static void draw_area_where(const int clip[4], const int offset[2])
     area_unnamed = 1;
     draw_area = (pc_hwc_draw_area) { -1, { clip[0], clip[1], clip[2], clip[3] }, { offset[0], offset[1] }, { clip[0], clip[1], clip[2], clip[3] } };
 }
-/* Where the drawing area draws in VRAM (the immediate census, draw_items.c): a vertex's place is origin + the vertex; the area's box. */
-void pc_draw_area_vram(int origin[2], int clip[4])
-{
-    origin[0] = draw_area.clip[0] - draw_area.local[0] + draw_area.offset[0], origin[1] = draw_area.clip[1] - draw_area.local[1] + draw_area.offset[1];
-    memcpy(clip, draw_area.clip, 4 * sizeof clip[0]);
-}
 /* The drawing area, named by the frame in use that holds it whole (-1: none) and in that frame's units; the renderer has it (a record when
  * it changed, or was not sent since a restore) before the primitive drawn in it. */
 static const pc_hwc_draw_area* area_now(void)
@@ -2698,8 +2692,11 @@ void pc_field_media(void)
 }
 
 extern void render_frame_sync(void) __attribute__((weak)); /* render.c */
+extern void pc_frame_boundary(void) __attribute__((weak)); /* draw_items.c: a game frame ends (the draws at once's clock) */
 void pc_field_present(void)
 {
+    if (pc_frame_boundary)
+        pc_frame_boundary(); /* (the renderer takes the game frame's picture) */
     if (render_frame_sync)
         render_frame_sync(); /* the frames the renderer finished: the native meshes they no longer name go, here on the game thread */
     if (!(pc_charge_skip_hidden && pc_charge_skip_hidden())) {
@@ -2763,7 +2760,12 @@ static unsigned work_ticks, work_ticks_field;
 /* A wait for a vertical blank that a load does not sleep (main.c _loadSkipsVSync): the next read starts a new field's count, as the vblank
  * it stands for would have. Without it the first frame of a room reads the count the load's own reads left in the same field, and an
  * enemy's first AI step differs from the one after the original's waits. */
-void pc_work_ticks_new_field(void) { work_ticks = 0; work_ticks_field = vsyncs; }
+void pc_work_ticks_new_field(void)
+{
+    work_ticks = 0, work_ticks_field = vsyncs;
+    if (pc_frame_boundary)
+        pc_frame_boundary(); /* (a game frame ends at the wait, unslept) */
+}
 static int work_ticks_now(void)
 {
     if (work_ticks_field != vsyncs) {

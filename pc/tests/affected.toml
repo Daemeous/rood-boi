@@ -1088,9 +1088,10 @@ suites = ["resolution_round_trip_smoke"]
 paths = ["pc/src/ui_text.c", "pc/src/draw_items.*", "pc/src/game/TITLE/TITLE.PRG/22C.c", "pc/src/game/MENU/MENU7.PRG/260.c"]
 suites = ["classic_parity_vulkan"]
 
+# ---- the draws at once kept as items: drawn in their own game frame (B7) ----
 [[rule]]
-paths = ["pc/src/draw_items.*", "pc/src/boot_sdk.c", "pc/src/game/immediateItem.h", "pc/src/game/TITLE/TITLE.PRG/22C.c", "pc/src/game/MENU/MENU7.PRG/260.c", "pc/src/game/SLUS_010.40/main.c", "pc/tests/immediate_census_smoke.py"]
-suites = ["immediate_census_smoke"]
+paths = ["pc/src/draw_items.*", "pc/src/boot_sdk.c", "pc/src/game/immediateItem.h", "pc/src/game/TITLE/TITLE.PRG/22C.c", "pc/src/game/MENU/MENU7.PRG/260.c", "pc/src/game/SLUS_010.40/main.c", "pc/src/hud/hud_bridge.c", "pc/tests/kept_runs_smoke.py"]
+suites = ["kept_runs_smoke"]
 
 # ---- the renderer's list ids: not the game's state ----
 [[rule]]

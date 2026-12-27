@@ -408,20 +408,17 @@ int pc_frame_lower(int index, unsigned words[3][16], int lengths[3]);
 #define PC_FRAME_ITEMS 8192
 /* Item `index`, to read or change before the frame is drawn; NULL out of range. */
 pc_item* pc_frame_item(int index);
-/* The items from `first` on drawn at once, as one packet through DrawPrim, then dropped (a screen that drew with DrawPrim). */
+/* The items from `first` on drawn at once (a screen that drew with DrawPrim): a run the item walk draws in the order made, before anything
+ * else reaches the frame buffer or VRAM and at the latest where the game frame closes (B7: draw_items.c pc_frame_kept_close), then given
+ * back. */
 void pc_frame_immediate(int first);
-/* The items from `first` on, a run (pc_frame_run_end), drawn at once in the order the run made them, as one packet through DrawPrim, then
- * given back. */
+/* The same for a run (pc_frame_run_end) of rood.classic's, drawn by depth. */
 void pc_frame_immediate_run(int first);
-/* Draws at once drawn as items (B7): between pc_frame_immediate_keep(1) and (0) they are runs drawn by the item walk at the scope's end (or
- * before an upload or clear changes the memory they sample), not packets lowered for the frame buffer. */
-void pc_frame_immediate_keep(int on);
 /* Place immediate draws until the next hold. PC_LAYER_DEFAULT clears it. */
 void pc_frame_hold_layer(pc_view_layer layer);
 pc_view_placement pc_frame_immediate_placement(void);
-/* Words the game wrote that are no item (a code the colour overflowed into): drawn as they are, as one packet. */
-void pc_frame_immediate_words(const unsigned* words, int n);
-/* The packet's last primitive's first word (the command word ui_text keys on), the packet built as pc_frame_immediate draws it. */
+/* The packet's last primitive's first word (the command word ui_text keys on), the packet of the items from `first` (as rood.classic's claim
+ * is given a draw at once). */
 const void* pc_frame_immediate_command(int first);
 /* The same for every item: commands[k] is the command word of the primitive of item first + k in that packet (k < room). */
 void pc_frame_immediate_commands(int first, const void** commands, int room);

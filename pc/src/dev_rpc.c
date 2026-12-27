@@ -1609,7 +1609,7 @@ static const struct rpc_method {
     CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("end_screen_font"), CUT("ending"), CUT("environment"),
     CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("flames"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
     CUT("gim_text"), CUT("glows"), CUT("gpu_draw"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
-    CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("immediate_census"), CUT("item_census"), CUT("lighting"),
+    CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("kept_runs"), CUT("lighting"),
     CUT("lighting_autodetect"), CUT("lights"), CUT("loot"), CUT("lua"), CUT("material"), CUT("material_graph"),
     CUT("material_instance"), CUT("material_preview"), CUT("material_review"), CUT("menuf"), HOST("methods", methods_method),
     CUT("occlusion"), CUT("options"), CUT("packets"), CUT("particles"), CUT("pause"), CUT("perf"), CUT("photo"), CUT("post"),
@@ -4449,26 +4449,21 @@ static void handle_method(int peer, const char* request)
         static char item_census_json[LINE_MAX_BYTES - 1024]; /* (the reply's line must hold it: one cut short has no end, and its client waits for good) */
         pc_item_census_json(item_census_json, (int)sizeof item_census_json, on_flag, reset);
         reply(peer, id, item_census_json);
-    } else if (!strcmp(method, "immediate_census")) {
-        /* The draws made at once into a frame buffer, by the game code that made them, and the game's reads of VRAM that touch what they
-         * drew (draw_items.c; pc/tests/immediate_census_smoke.py): {on: true|false} counts from now, {reset: true} zeroes the counts. */
-        extern int pc_immediate_census_json(char* out, int size, int on, int reset) __attribute__((weak));
-        int on_flag = -1, reset = 0;
-        if (!pc_immediate_census_json) {
-            fail(peer, id, -32000, "no immediate census in this build");
+    } else if (!strcmp(method, "kept_runs")) {
+        /* The draws at once kept as items (draw_items.c pc_frame_kept_close; pc/tests/kept_runs_smoke.py): the runs made, the game frames
+         * closed, and the runs drawn in a later game frame than their own (late) or open when the game began a frame (open). {reset: true}
+         * zeroes the counts after the reply. */
+        extern int pc_frame_kept_runs_json(char* out, int size, int reset) __attribute__((weak));
+        int reset = 0;
+        if (!pc_frame_kept_runs_json) {
+            fail(peer, id, -32000, "no draw items in this build");
             return;
         }
-        if (params) {
-            int v = 0;
-            if (member(params, "on")) {
-                bool_value(member(params, "on"), &v);
-                on_flag = v;
-            }
+        if (params)
             bool_value(member(params, "reset"), &reset);
-        }
-        static char immediate_census_json[1 << 16];
-        pc_immediate_census_json(immediate_census_json, (int)sizeof immediate_census_json, on_flag, reset);
-        reply(peer, id, immediate_census_json);
+        char json[160];
+        pc_frame_kept_runs_json(json, (int)sizeof json, reset);
+        reply(peer, id, json);
     } else if (!strcmp(method, "hw_calls")) {
         /* Every game-side request into the renderer once (hw_calls.h), from this thread: what each answers (the native VRAM texture's
          * handle, the display rectangle, the casters, the present lists, the overlay's text counts). A request whose definition is

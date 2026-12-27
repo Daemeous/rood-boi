@@ -8007,6 +8007,8 @@ extern int vs_main_buttonsReleased;
 extern int pc_load_screen_auto(void);
 extern void pc_load_clock_begin(void); /* boot_sdk.c: the load's start, kept in the host (no wall-clock value on the game's stack) */
 extern void pc_work_ticks_new_field(void); /* boot_runtime.c */
+extern void pc_frame_kept_close(void); /* draw_items.c */
+extern void pc_frame_boundary(void); /* draw_items.c */
 extern void pc_audio_frame(void);       /* audio_libspu.c */
 extern int pc_audio_device_clocked(void); /* audio_output.c */
 extern int pc_load_clock_due(void);   /* 1 when load_screen_delay has passed since it */
@@ -8141,6 +8143,7 @@ static int _loadSkipsVSync(void)
     if (_loadRoom) {
         pc_audio_frame(); /* the field's sound as the vblank would have played it (field-clocked sound: recordings, no device; a device's thread runs on its own) */
     }
+    pc_frame_kept_close(); /* the game frame closes at the wait, unslept: the draws at once kept as items drawn and given back (draw_items.c) */
     pc_work_ticks_new_field(); /* the vblank this wait stands for would have begun a new field's work budget (boot_runtime.c) */
     return 1;
 }
@@ -8245,16 +8248,13 @@ static void _showLoadingPicture(void)
 
 #ifdef ROOD_PC
 /* Subtract from the frame buffer so the last visible image fades without
- * a redraw. The reset program advances this once per requested field. The tile is drawn as an item
- * (pc_frame_immediate_keep, B7), not as a packet lowered for the frame buffer. */
+ * a redraw. The reset program advances this once per requested field. */
 static void _drawResetFade(void)
 {
-    pc_frame_immediate_keep(1);
     int first = vs_now_begin();
     vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
         vs_getRGB0(primTileSemiTrans, 24, 24, 24), vs_getXY(0, 0), vs_getWH(640, 224));
     vs_now_end(first);
-    pc_frame_immediate_keep(0);
     pc_screen_fade_step(24, 0);
 }
 #endif
@@ -8711,6 +8711,9 @@ static void pc_main_run_phases(int resume)
         pc_vsync_boundary();
         vs_main_phaseFieldWait = 0;
     }
+    /* (a jump ends the game frame it left: its draws at once kept as items are drawn and given back, draw_items.c) */
+    pc_frame_kept_close();
+    pc_frame_boundary();
 #else
     (void)resume;
     __builtin_setjmp(_phaseJump);

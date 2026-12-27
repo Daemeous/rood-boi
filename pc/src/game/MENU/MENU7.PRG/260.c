@@ -639,29 +639,16 @@ static void _fileProcessingCompleteAnim(int colour, int y)
 
     {
         int first = vs_now_begin();
-        /* (a colour past 24 bits made the packet's code another one: those words stay as they were) */
-        if ((colour0 >> 24) == 0) {
-            vs_now_tile(vs_getTpage(0, 0, clut4Bit, semiTransparencyFull, ditheringOn), 1, colour0,
-                y | 64, vs_getWH(256, 32));
-        } else {
-            unsigned words[4] = { vs_getTpage(0, 0, clut4Bit, semiTransparencyFull, ditheringOn),
-                vs_getRGB0Raw(primTileSemiTrans, colour0), y | 64, vs_getWH(256, 32) };
-            vs_now_words(words, 4);
-        }
+        /* (`colour` is _fileFlashColour's, 0 .. 112: no colour reaches past 24 bits into the packet's code) */
+        vs_now_tile(vs_getTpage(0, 0, clut4Bit, semiTransparencyFull, ditheringOn), 1, colour0, y | 64,
+            vs_getWH(256, 32));
         vs_now_end(first);
     }
 
     for (i = 0; i < 2; ++i) {
         int first = vs_now_begin();
         yOfst = y + vs_getXY(0, -8);
-        if ((colour1 >> 24) == 0) {
-            vs_now_g4(PC_ITEM_INHERIT, 1, colour1, yOfst | 64, colour1, yOfst | 320, colour0, y | 64, colour0,
-                y | 320);
-        } else { /* (a colour past 24 bits made the packet's code another one: those words stay as they were) */
-            unsigned words[8] = { vs_getRGB0Raw(primPolyG4SemiTrans, colour1), yOfst | 64, colour1, yOfst | 320,
-                colour0, y | 64, colour0, y | 320 };
-            vs_now_words(words, 8);
-        }
+        vs_now_g4(PC_ITEM_INHERIT, 1, colour1, yOfst | 64, colour1, yOfst | 320, colour0, y | 64, colour0, y | 320);
         vs_now_end(first);
         y += vs_getXY(0, 40);
         colour1 = colour0;
@@ -1210,7 +1197,7 @@ static void _pcFileMenuEnd(int framebuf)
 }
 #endif
 
-static __attribute__((noinline)) void _drawFileMenu(int framebuf) /* (not inlined: a site of its own for the immediate census) */
+static void _drawFileMenu(int framebuf)
 {
     int _[2];
     fileMenuElements_t* element;
@@ -1351,7 +1338,7 @@ static __attribute__((noinline)) void _drawFileMenu(int framebuf) /* (not inline
 #endif
 }
 
-static __attribute__((noinline)) void _drawFileMenuBg(void) /* (not inlined: a site of its own for the immediate census) */
+static void _drawFileMenuBg(void)
 {
 #ifdef ROOD_PC
     pc_draw_area_background(PC_VIEW_BACKGROUND_SIDE_MATTE);
@@ -1365,23 +1352,6 @@ static __attribute__((noinline)) void _drawFileMenuBg(void) /* (not inlined: a s
     _pcFileMenuEnd(0);
 #endif
 }
-#ifdef ROOD_PC
-/* The file screen's draws at once are drawn as items (pc_frame_immediate_keep, B7), not as packets lowered for the frame buffer. */
-static void _pcFileMenuKept(int framebuf)
-{
-    pc_frame_immediate_keep(1);
-    _drawFileMenu(framebuf);
-    pc_frame_immediate_keep(0);
-}
-static void _pcFileMenuBgKept(void)
-{
-    pc_frame_immediate_keep(1);
-    _drawFileMenuBg();
-    pc_frame_immediate_keep(0);
-}
-#define _drawFileMenu _pcFileMenuKept
-#define _drawFileMenuBg _pcFileMenuBgKept
-#endif
 
 /* The list: every save of both folders newest first (a save the codec cannot read is a row of its own, last), and in
  * save mode a NEW row first while a file number is free. */

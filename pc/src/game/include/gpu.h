@@ -116,7 +116,6 @@ static inline unsigned short vs_texturePaletteKey(unsigned x, unsigned y)
 #define vs_getRGB(r, g, b) vs_getRGB0(0, (r), (g), (b))
 #define vs_getRGB0(code, r, g, b)                                                        \
     (((code) << 24) | (((b) & 0xFF) << 16) | (((g) & 0xFF) << 8) | ((r) & 0xFF))
-#define vs_getRGB0Raw(code, rgb0) (((code) << 24) | (rgb0))
 #define vs_getRGB5551(r, g, b, a)                                                        \
     (((r) & 0x1F) | (((g) & 0x1F) << 5) | (((b) & 0x1F) << 10) | (((a) & 0x1) << 15))
 #define vs_getRGB888(r, g, b) (((r) & 0xFF) | (((g) & 0xFF) << 8) | (((b) & 0xFF) << 16))
