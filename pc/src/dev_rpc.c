@@ -2074,8 +2074,6 @@ static void handle_method(int peer, const char* request)
             { "action_zoom_min", NULL, &pc_camera_stick_action_zoom_min },
             { "action_zoom_max", NULL, &pc_camera_stick_action_zoom_max },
             { "action_release", NULL, &pc_camera_stick_action_release },
-            { "action_edge_inset", NULL, &pc_camera_stick_action_edge_inset },
-            { "action_edge_slack", &pc_camera_stick_action_edge_slack, NULL },
         };
         for (size_t i = 0; params && i < sizeof keys / sizeof *keys; i++) {
             const char* v = member(params, keys[i].key);

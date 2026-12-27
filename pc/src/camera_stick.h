@@ -56,10 +56,6 @@ extern char pc_camera_stick_menus[256];
 extern float pc_camera_stick_action_speed;
 extern float pc_camera_stick_action_zoom_min, pc_camera_stick_action_zoom_max;
 extern float pc_camera_stick_action_release;
-/* The orbit and zoom stop where the view would see past the room's built geometry more than the game's own view does:
- * the border samples' place (1 the screen's edge) and how many more of the 12 may see past. */
-extern float pc_camera_stick_action_edge_inset;
-extern int pc_camera_stick_action_edge_slack;
 extern const char* const pc_camera_stick_menus_default;
 
 /* BATTLE vs_field_updateCameraOrbitInput (the L1/R1 handler), once per game frame wherever the

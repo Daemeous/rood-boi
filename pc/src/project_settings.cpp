@@ -718,8 +718,6 @@ const Entry entries[] = {
     F("camera_stick_action_zoom_min", pc_camera_stick_action_zoom_min),
     F("camera_stick_action_zoom_max", pc_camera_stick_action_zoom_max),
     F("camera_stick_action_release", pc_camera_stick_action_release), /* seconds: easing back to the game's view */
-    F("camera_stick_action_edge_inset", pc_camera_stick_action_edge_inset), /* the border samples' place, 1 the screen's edge */
-    I("camera_stick_action_edge_slack", pc_camera_stick_action_edge_slack), /* samples past the room beyond the game view's */
     I("cursor_autohide", pc_cursor_autohide), /* 0 off, 1 controller: hidden while the gamepad was the last device */
     I("cursor_motion_px", pc_cursor_motion_px), /* mouse travel (pixels) that brings the cursor back */
     I("cursor_pad_axis", pc_cursor_pad_axis), /* stick travel (of 32767) that counts as the gamepad */

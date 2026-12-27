@@ -1675,13 +1675,6 @@ static void camera_stick_panel()
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("How long the view eases back to the game's camera when the field does not take it over\n"
                               "(a cutscene, a menu, the loot after a fight)");
-        ImGui::SliderFloat("Edge samples at", &pc_camera_stick_action_edge_inset, 0.5f, 1, "%.2f");
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Where on the view's border the orbit checks for room geometry (1: the screen's edge).\n"
-                              "The orbit and zoom stop where the view would see past the room more than the game's own view does");
-        ImGui::SliderInt("Edge slack", &pc_camera_stick_action_edge_slack, 0, 12);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Border samples (of 12) allowed past the room beyond the game's own view's");
         ImGui::TreePop();
     }
     if (ImGui::TreeNode("In menus")) {
