@@ -476,6 +476,17 @@ void pc_frame_group(int first, int count);
 void pc_frame_text_host_begin(void);
 void pc_frame_text_host_end(void);
 int pc_frame_text_host(void);
+/* The printer's pen (ui_text.c pc_text_glyph): where the last glyph left it, and its string (a new one when a glyph is set elsewhere); the
+ * alignment hints. The game's printers' (pc_text_pen_game) is saved state: it numbers the strings the items' tags carry, and a rewind or a
+ * state file puts it back with the items; it is defined in draw_items.c, the host's side of the engine boundary, where saved state lives. */
+typedef struct {
+    int valid, y, next_x;
+    unsigned string;
+    int align_hint; /* pc_text_align_hint: for the next glyph reported */
+    int line_align; /* pc_text_line_align: for every glyph reported while a printer sets its line */
+    int epoch;      /* a host pen's: the frame (pc_frame_text_host) it belongs to */
+} pc_text_pen;
+extern pc_text_pen pc_text_pen_game;
 unsigned pc_frame_text_new(void);
 unsigned pc_frame_text_string(void);
 void pc_frame_text_begin(void);

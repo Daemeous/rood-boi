@@ -1077,3 +1077,8 @@ suites = ["image_table_smoke", "ctest"]
 [[rule]]
 paths = ["pc/src/dev_rpc.c", "pc/src/dev_overlay.cpp", "pc/src/project_settings.cpp"]
 suites = ["resolution_round_trip_smoke"]
+
+# ---- the printers' pen and string serial (saved state): the same whichever presenter draws the game's glyphs (the file lists' state parity) ----
+[[rule]]
+paths = ["pc/src/ui_text.c", "pc/src/draw_items.*", "pc/src/game/TITLE/TITLE.PRG/22C.c", "pc/src/game/MENU/MENU7.PRG/260.c"]
+suites = ["classic_parity_vulkan"]

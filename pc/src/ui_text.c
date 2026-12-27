@@ -1600,24 +1600,16 @@ const char* const pc_ui_text_bubble_align_names[2] = { "left", "centre" };
 
 int pc_ui_text_layout_on(int scale) { return PC_UI_DRAW_SETTING(text, pc_ui_text) == PC_UI_TEXT_FONT && scale >= 1; }
 
-/* The printer's pen (pc_text_glyph): where the last glyph left it, and its string (a new one when a glyph is set elsewhere); the
- * alignment hints. The game's printers' are saved state: they number the strings the items' tags carry (draw_items.h pc_item_text), and a
- * rewind or a state file puts them back with the items. A host draw through the printers (draw_items.h pc_frame_text_host) has its own,
- * in host memory, good for the frame it was set in: the game's never move for what the host draws. */
-typedef struct {
-    int valid, y, next_x;
-    unsigned string;
-    int align_hint;  /* pc_text_align_hint: for the next glyph reported */
-    int line_align;  /* pc_text_line_align: for every glyph reported while a printer sets its line */
-    int epoch;       /* the host's: the frame (pc_frame_text_host) it belongs to */
-} text_pen;
-static text_pen pen_game PC_SAVED_STATE = { 0, 0, 0, 0, 0, 0, 0 };
+/* The printer's pen (pc_text_glyph, draw_items.h pc_text_pen). The game's printers' is saved state, so it lives on the host's side of the
+ * engine boundary (draw_items.c pc_text_pen_game); a host draw through the printers (draw_items.h pc_frame_text_host) has its own, here,
+ * good for the frame it was set in: the game's never moves for what the host draws. */
+typedef pc_text_pen text_pen;
 static text_pen pen_host;
 static text_pen* pen_now(void)
 {
     const int host = pc_frame_text_host();
     if (!host)
-        return &pen_game;
+        return &pc_text_pen_game;
     if (pen_host.epoch != host)
         pen_host = (text_pen) { .epoch = host };
     return &pen_host;

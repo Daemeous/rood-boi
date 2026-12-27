@@ -1746,6 +1746,7 @@ void pc_frame_group(int first, int count)
  * never moves the game's serial, so the game's state does not depend on which presenters, plugins or gates draw. */
 typedef struct { unsigned serial, scope; int depth; } text_counter;
 static text_counter text_game PC_SAVED_STATE = { 0, 0, 0 };
+pc_text_pen pc_text_pen_game PC_SAVED_STATE = { 0, 0, 0, 0, 0, 0, 0 }; /* (draw_items.h: the game's printers' pen, ui_text.c's) */
 static text_counter text_host_counter;
 static int text_host_depth, text_host_epoch;
 static text_counter* text_counter_now(void) { return text_host_depth ? &text_host_counter : &text_game; }

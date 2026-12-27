@@ -745,8 +745,8 @@ static void pc_text_char(
 {
     if (_pcNoDraw)
         return;
-    if (pc_classic_immediate_held && pc_classic_immediate_held())
-        return; /* (held back for a classic claim: its own glyphs report themselves) */
+    /* (reported whether or not a classic claim holds the draw back: the pen and the string serial are saved state, and the game's state
+     * must not depend on which presenter draws its glyphs; the claim's own glyphs report themselves on the host's pen) */
     if (pc_text_glyph)
         pc_text_glyph(
             commands, count, glyph, x << 16, y << 16, (x + advance) << 16, advance);
