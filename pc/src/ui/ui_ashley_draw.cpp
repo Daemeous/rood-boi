@@ -298,8 +298,7 @@ float inspector(const Frame& f, const ui::Theme& t, const Card& c, float bottom,
         bool shield = row == PC_UI_ASH_SHIELD;
         const pc_ui_item& it = e.equipped[shield ? PC_UI_SLOT_SHIELD : PC_UI_SLOT_WEAPON];
         bool worn = e.valid && it.inventory >= 0;
-        const char* slot = shield ? "SHIELD" : it.two_handed ? "WEAPON \xc2\xb7 TWO-HANDED" : "WEAPON";
-        text(f, fonts.label, t.label_size, x, y, t.ash, fit(f, fonts.label, t.label_size, slot, w, 0.26f).c_str(), 0.26f);
+        label_fit(f, t, x, y, w, shield ? "Shield" : it.two_handed ? "Weapon \xc2\xb7 Two-handed" : "Weapon");
         y += 13 + 8;
         text(f, fonts.name, title, x, y, worn ? t.bone : t.dim,
             fit(f, fonts.name, title, worn ? it.name : "Nothing equipped", w).c_str());

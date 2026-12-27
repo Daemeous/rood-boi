@@ -24,7 +24,7 @@ pub fn vs_field_currentSavePointId() callconv(.c) c_int {
         psx.conv(c_uint, var_a0),
         psx.conv(c_uint, var_a1),
         psx.conv(c_int, var_a2),
-    ).?;
+    ) orelse return 0; // PC: no cell (Ashley outside the room's map): no save point. The PS1 reads address 0 there.
     const tile: *align(1) const MpdTileCell = @ptrCast(sec3);
 
     if (tile.hasRoomTrigger and (temp_v0_2 & 0x504000) == 0) {

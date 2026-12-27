@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "tex_provider.h"
+#include "button_prompt_ids.h" /* PC_PROMPT_* */
 
 #ifdef __cplusplus
 extern "C" {
@@ -161,11 +162,6 @@ void pc_button_prompts_shown_reset(void);
  *   mode is original (the game's own PS1 glyphs).
  * - pc_prompt_generation(): bumps whenever what a prompt shows may change
  *   (the device used last, the button_prompts setting, any binding). */
-enum {
-    PC_PROMPT_L2, PC_PROMPT_R2, PC_PROMPT_L1, PC_PROMPT_R1, PC_PROMPT_TRIANGLE, PC_PROMPT_CIRCLE, PC_PROMPT_CROSS,
-    PC_PROMPT_SQUARE, PC_PROMPT_SELECT, PC_PROMPT_L3, PC_PROMPT_R3, PC_PROMPT_START, PC_PROMPT_UP, PC_PROMPT_RIGHT,
-    PC_PROMPT_DOWN, PC_PROMPT_LEFT, PC_PROMPT_TRAVEL /* binding slot 16 (boot_controller.h PC_BIND_TRAVEL) */
-};
 typedef struct {
     void* texture;                 /* ImTextureData* (NULL: none) */
     unsigned long long texture_id; /* the backend's ImTextureID once uploaded, else 0 */

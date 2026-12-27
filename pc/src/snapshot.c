@@ -551,6 +551,7 @@ extern void* pc_field_phase_jump(unsigned*) __attribute__((weak));
 
 #include "snapshot_loot.h"
 #include "snapshot_events.h"
+#include "event_scripts.h"
 #include "snapshot_catalog.h"
 #include "snapshot_actor.h"
 #include "snapshot_equipment.h"
@@ -633,7 +634,7 @@ extern struct vs_battle_lootListNode* vs_menu_frameworkLootLists __attribute__((
 extern snapshot_event_handler _opcodeFunctionTable[SNAPSHOT_EVENT_OPCODES] __attribute__((weak));
 extern unsigned char* vs_event_threadCursors[] __attribute__((weak));
 extern unsigned char* vs_event_subroutineReturnCursor __attribute__((weak));
-extern unsigned char vs_event_specialSubroutineScript __attribute__((weak));
+extern unsigned char vs_event_specialSubroutineScript[PC_EVENT_SUBROUTINE_BYTES] __attribute__((weak));
 extern unsigned char* pc_event_scriptBase __attribute__((weak));
 extern unsigned char* vs_event_jumpTarget __attribute__((weak));
 extern unsigned short* vs_event_dialogStrings __attribute__((weak));

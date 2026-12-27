@@ -14,6 +14,7 @@ import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import zlib
@@ -187,7 +188,8 @@ flags = [
     "-g",
 ]
 # The game's C is GNU C23 (f() takes no arguments: every declaration carries
-# its parameters). GCC 14+ rejects the decompilation's loose pointer
+# its parameters), named gnu2x: GCC 13's only name for it, and the same standard
+# as gnu23 to GCC 14+. GCC 14+ rejects the decompilation's loose pointer
 # conversions: keep GCC 13's warnings-not-errors for those.
 def gcc_major(compiler):
     # "13", "14.2.0", or MinGW's "13-posix"
@@ -195,7 +197,7 @@ def gcc_major(compiler):
     return int(re.match(r"\d+", version).group())
 
 
-c_only_flags = ["-std=gnu23"]
+c_only_flags = ["-std=gnu2x"]
 if gcc_major("gcc") >= 14:
     c_only_flags.append("-fpermissive")
 flags += c_only_flags
@@ -2743,9 +2745,32 @@ if win:
     weak_defs_script([*objects, out / "traps.o", out / "overlay_modules_table.o", out / "asset_catalog_table.o"], out / "weak_defs.ld")
     # The save states' pointer registry (snapshot.h PC_SNAPSHOT_POINTERS): its own section, sorted between snapshot.c's two markers
     # and kept, as nothing references its entries by name (--gc-sections drops them otherwise; ld keeps the ELF one by its
-    # __start_/__stop_ references).
-    (out / "rood_pointers.ld").write_text("SECTIONS { .roodptr : { KEEP (*(SORT(.roodptr$*))) } } INSERT AFTER .rdata;\n")
+    # __start_/__stop_ references). It starts on a page as MinGW's own sections do (BLOCK): a PE section at an address
+    # that isn't a multiple of the section alignment makes the exe one Windows refuses to start ("not a valid application").
+    # It is the link's only linker script: on Windows binutils 2.47 (MSYS2's) takes any two scripts for the same file (no file
+    # ids there) and stops with "appears multiple times" at a -T script after another one, so the imported addresses and the
+    # weak definitions go in it too.
+    (out / "rood_pointers.ld").write_text(
+        (out / "imports.ld").read_text() + (out / "weak_defs.ld").read_text() +
+        "SECTIONS { .roodptr BLOCK(__section_alignment__) : { KEEP (*(SORT(.roodptr$*))) } } INSERT AFTER .rdata;\n")
     exe = out / "rood.exe"
+
+    def check_pe_sections(path):
+        """Every section of the exe starts on the section alignment: Windows refuses to start one that doesn't, and nothing else
+        in a build on Linux would notice."""
+        with open(path, "rb") as f:
+            head = f.read(65536)
+        pe = struct.unpack_from("<I", head, 0x3C)[0]
+        count = struct.unpack_from("<H", head, pe + 6)[0]
+        table = pe + 24 + struct.unpack_from("<H", head, pe + 20)[0]
+        alignment = struct.unpack_from("<I", head, pe + 24 + 32)[0]
+        for at in range(table, table + 40 * count, 40):
+            address = struct.unpack_from("<I", head, at + 12)[0]
+            if address % alignment:
+                name = head[at:at + 8].rstrip(b"\0").decode()
+                raise SystemExit(f"{path.name}: section {name} starts at {address:#x}, not a multiple of {alignment:#x}: "
+                                 "Windows would refuse to start it")
+
     run_long([
         MINGW_GXX,
         "-static",
@@ -2765,8 +2790,6 @@ if win:
         str(twin(out / "traps.o")),
         str(twin(out / "overlay_modules_table.o")),
         str(twin(out / "asset_catalog_table.o")),
-        str(out / "imports.ld"),
-        str(out / "weak_defs.ld"),
         "-Wl,-T," + str(out / "rood_pointers.ld"),
         str(win_sdl_library),
         *(win_nrd["libraries"] if win_nrd else []),
@@ -2779,6 +2802,7 @@ if win:
              if len(parts) == 3 and parts[2] in ("pointer_fields_start", "pointer_fields_stop")}
     if len(marks) != 2 or marks["pointer_fields_stop"] - marks["pointer_fields_start"] < 32 * 8:
         raise SystemExit(f"rood.exe: the save states' pointer registry is empty or missing ({marks})")
+    check_pe_sections(exe)
     # rood-studio.exe: the host's objects alone (see the Linux link below: M4b)
     studio_host = out / "rood_studio_host.o"
     run(win_command(["gcc", *flags, *host_strict, "-c", "pc/src/rood_studio_host.c", "-o", str(studio_host)]))
@@ -2796,6 +2820,7 @@ if win:
         *[f"-l{n}" for n in WIN_SYSTEM_LIBS],
         "-o", str(out / "rood-studio.exe"),
     ], out / "link_studio.rsp")
+    check_pe_sections(out / "rood-studio.exe")
     print(f"Built {exe}: {len(assign)} data imports, {len(traps)} fail-fast function imports")
     # The linked objects, for pc/tools/decl_mismatch.py --windows (it reads their COFF twins)
     (out / "objects.txt").write_text("".join(f"{o.relative_to(root)}\n" for o in objects))

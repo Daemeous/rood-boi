@@ -31,6 +31,9 @@ unsigned char* pc_event_script(int source, int file, unsigned char* buffer, unsi
 /* The length of the door section the room load copied (load_mpd_cleared_script_door_sections.zig); 0: none. */
 void pc_event_door_section(unsigned len);
 
+/* The bytes of BATTLE.PRG's vs_event_specialSubroutineScript (4A0A8.c), the place the subroutine is written over. */
+enum { PC_EVENT_SUBROUTINE_BYTES = 132 };
+
 /* Compiles the subroutine document and writes its 132 bytes over BATTLE.PRG's vs_event_specialSubroutineScript (a
  * writable overlay data section). At startup (import_data.c, before the overlays take their initial statics) and at
  * each event's start, so plugin and user layers apply as they stand. A layer that breaks it is dropped (logged) and the
