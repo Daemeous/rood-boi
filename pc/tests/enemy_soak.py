@@ -12,7 +12,7 @@ other exit, or a stall) is recorded with the room and the resolved stack;
 the game is relaunched and the run continues with the next room. Ashley's
 death (Game Over) only relaunches.
 
-    python3 pc/tests/enemy_soak.py --card pc/save/card1.mcd               every room
+    python3 pc/tests/enemy_soak.py --card pc/build/test-saves               every room
     python3 pc/tests/enemy_soak.py --rooms links --vsyncs 3000            rooms with room links first
     python3 pc/tests/enemy_soak.py --shard 1/3 --out pc/build/esoak1      a third of the rooms
 

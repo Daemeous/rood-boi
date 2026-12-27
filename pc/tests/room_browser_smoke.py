@@ -30,7 +30,7 @@ holds a generated and an authored layer for two rooms, then:
   moves on to room 1 (an animation whose event SEQ the script unloaded);
 - no crash.
 
-    python3 pc/tests/room_browser_smoke.py --card pc/save/card1.mcd [--out DIR] [--evidence DIR]
+    python3 pc/tests/room_browser_smoke.py --card pc/build/test-saves [--out DIR] [--evidence DIR]
 
 --evidence saves small PNGs of the editor (Room Browser, Outliner layers).
 """

@@ -2,7 +2,7 @@
 """ui_text (pc/src/ui_text.c; README "2D / UI"): the game's text drawn from
 open-licensed fonts.
 
-    python3 pc/tests/ui_text_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/ui_text_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Runs on the backend the environment selects (run.py: 32-bit GL, 64-bit GL,
 or ROOD_RENDERER=vulkan). Comparisons use the same recorded frame drawn

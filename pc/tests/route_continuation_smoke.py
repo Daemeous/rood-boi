@@ -16,7 +16,7 @@ movement runs through vs_battle_aiMoveActorTowardDestinationTile/vs_battle_aiBeg
 (pc_route_continuations counts it), release the gate (state byte 0x19B 0,
 far end 0x19C -1, room bit 3 clear), and the game goes on.
 
-    python3 pc/tests/route_continuation_smoke.py --card pc/save/card1.mcd [--out DIR]
+    python3 pc/tests/route_continuation_smoke.py --card pc/build/test-saves [--out DIR]
 """
 import argparse
 import os

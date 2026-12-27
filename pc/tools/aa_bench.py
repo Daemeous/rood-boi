@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Anti-aliasing: GPU cost and picture per method (pc/README.md "Anti-aliasing").
 
-    python3 pc/tools/aa_bench.py --out DIR [--card pc/save/card1.mcd]
+    python3 pc/tools/aa_bench.py --out DIR [--card pc/build/test-saves]
         [--window 1440x1080 --window 3840x2160] [--modes off,fxaa,smaa,msaa4,...]
         [--scale 4] [--vsyncs 300] [--light] [--crop x,y,w,h]
 

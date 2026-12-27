@@ -2,7 +2,7 @@
 """The original Magic menu's LV picker (MENU0 84.c _warlockMagicMenu,
 levelledSpell) with a levelled Warlock spell, modern menus off.
 
-    python3 pc/tests/menu0_levelled_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/menu0_levelled_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Needs a card whose first save is in the save room (skipped otherwise). 4:3,
 960x720 window. After Continue: the Magic command on (vs_main_settings

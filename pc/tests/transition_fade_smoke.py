@@ -2,7 +2,7 @@
 """Room transitions fade the lit picture (gpu_hw.c BLEND_FADE; pc/docs/Post_Processing.md
 "The game's screen fade").
 
-    python3 pc/tests/transition_fade_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/transition_fade_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 The door fade (BATTLE _drawScreenTransition, effect 0) is a full-screen flat
 quad subtracted from the screen. Drawn as translucent 2D it used to mark the

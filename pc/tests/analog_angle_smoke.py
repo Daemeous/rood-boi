@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Analog movement at any angle, and its walls (setting analog_move; pc/src/analog_move.c).
 
-    python3 pc/tests/analog_angle_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/analog_angle_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one), warped to the Abandoned Mines' Crossing (zone 48 room 21, the Undercity's Crumbling
 Market: open to the south and east, its west wall behind) with the weapon sheathed, the stick held at odd angles (70, 110, 160, 200 degrees from forward):

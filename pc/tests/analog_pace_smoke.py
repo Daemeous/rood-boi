@@ -2,7 +2,7 @@
 """Analog speed by pressure and the stride that keeps pace (analog_pace, analog_curve, analog_min_speed,
 analog_anim_rate; pc/src/analog_move.c).
 
-    python3 pc/tests/analog_pace_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/analog_pace_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The original plays ONE stride cycle (animations 13 and 14, a foot each, 13 game frames) at the D-pad's run and at R2's
 walk alike (the run cycle's speed test, 19 and 20, never passes for Ashley), so the feet slide at the walk. From a copy

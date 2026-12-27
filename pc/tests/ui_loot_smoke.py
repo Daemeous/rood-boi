@@ -4,7 +4,7 @@ ui_loot_draw.cpp; the direct-entry hook in menu_bridge.c): the same effect on
 game state as the original loot menu (MENUB) for take, take all, keys, leave,
 a chest, disassemble, consolidate and Organize inventory's discard.
 
-    python3 pc/tests/ui_loot_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_loot_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Needs a card whose first save is in the save room with an equipped weapon and
 another in the bag (skipped otherwise). 4:3, 960x720 window (layout units

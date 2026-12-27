@@ -5,7 +5,7 @@ the pad word by the game's context): Cross confirms in menus, Cross attacks
 in the field; each alone, both, and neither (the original). The RPC input
 goes through the same pad word as the keys and the gamepad.
 
-    python3 pc/tests/button_roles_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/button_roles_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one):
   - the settings file's qol_confirm_cross 1 applies at startup (RPC

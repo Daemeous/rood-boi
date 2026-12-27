@@ -7,7 +7,7 @@ The PS1 had no depth buffer: room polygons lying on other room polygons
 ordering table. The native room is depth-tested, so without the order
 they z-fight: the table's wood speckles through the papers or hides them.
 
-    python3 pc/tests/coplanar_order_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/coplanar_order_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 1. The title's attract cutscene (idle 1000 vsyncs; VKP headquarters, zone
    20): the wide shot of the council table at a fixed vsync. The papers by

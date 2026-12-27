@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The image table (T5 slice 2, pc/src/image_table.h): every write into the texture space is named where the game made it.
 
-    python3 pc/tests/image_table_smoke.py [--card pc/save/card1.mcd]
+    python3 pc/tests/image_table_smoke.py [--card pc/build/test-saves]
 
 Boots (no snapshot: the table is host state and sees only the writes made since launch) through the logos and the title, Continue into the save room,
 the field menu, and a warp into a fight with its enemies. After each stage RPC `images {table}` must count no unnamed write, and the names the stage's

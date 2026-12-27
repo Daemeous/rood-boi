@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """16:9 widescreen: full-screen 2D covers the view, menus and pictures are laid out for it.
 
-    python3 pc/tests/widescreen_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/widescreen_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Widescreen (Hor+) compresses 2D about the screen's centre so it keeps its
 shape. The game's full-screen effects are 2D too: the door fade is a

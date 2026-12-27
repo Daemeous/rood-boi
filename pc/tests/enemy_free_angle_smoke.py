@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """enemy_free_angle (pc/src/analog_move.c pc_analog_step_remainder; moveActorWithCollision).
 
-    python3 pc/tests/enemy_free_angle_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/enemy_free_angle_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The enemies' own logic is unchanged (their route, when they walk tile by tile or at a free angle, is the AI's); with the
 setting on, each actor's step carries the fraction the engine truncates, so a free-angle step goes at its true heading.

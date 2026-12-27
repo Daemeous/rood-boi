@@ -6,7 +6,7 @@ combine (blades, shields, armor) with the same effect on game state as the
 original Setup screen (MENUC, reached from MENU3's Items > Setup, and MENU8's
 rename).
 
-    python3 pc/tests/ui_workshop_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_workshop_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Needs a card whose first save is in the save room with an equipped weapon
 and shield, two more weapons, a second shield and two unworn armor pieces

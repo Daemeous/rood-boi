@@ -2,7 +2,7 @@
 """The game's own ○ and × follow the optional button roles (pc/src/button_roles.c:
 symbols_swap, pc_button_roles_glyph, pc_button_roles_texels; README "Cross confirms").
 
-    python3 pc/tests/button_roles_symbols_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/button_roles_symbols_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 From the save room (a copy of the card; skipped without one), in the game's
 menus (context "menus": qol_confirm_cross decides), each frame recorded for 64

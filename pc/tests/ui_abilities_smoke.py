@@ -3,7 +3,7 @@
 ui_abilities_draw.cpp): button mapping with the original's effect, the
 snapshot, break arts (states, why one is greyed) and casting one.
 
-    python3 pc/tests/ui_abilities_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_abilities_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Needs a card whose first save is in the save room with chain and defense
 abilities learned (skipped otherwise). 4:3, 960x720 window (layout units 1:1).

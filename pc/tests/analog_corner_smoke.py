@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A stick pressed into stair-stepped walls does not ratchet (analog_move; vs_actors_moveActorWithCollision.zig).
 
-    python3 pc/tests/analog_corner_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/analog_corner_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The original's wall contacts push an actor off a wall by 8 to 16 units a frame. A stick's slide along a stair-stepped
 wall into a notch is only 2 or 3 units a frame, so the push carried his back out and he ran in again: a four-frame

@@ -2,7 +2,7 @@
 """Walls (gameplay_walls; gameplay_walls.h): Classic, the default, is the game's own cutaway; no choice draws a roof the
 original hides; a cut wall's faces seen from behind are not lit by their front's light.
 
-    python3 pc/tests/walls_classic_smoke.py [--card pc/save/card1.mcd] [--out DIR] [--binary BINARY]
+    python3 pc/tests/walls_classic_smoke.py [--card pc/build/test-saves] [--out DIR] [--binary BINARY]
 
 Continues from a copy of the card (never the card itself; skipped without one) with a settings file holding the owner's
 wall and occlusion lines and no gameplay_walls line, warps to the workshop of zone 43 room 0 (the forge on the left,

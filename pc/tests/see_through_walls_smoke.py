@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """See-through cut walls (gameplay_walls fade, Native_Rendering.md "See-through cut walls"; Vulkan).
 
-    python3 pc/tests/see_through_walls_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/see_through_walls_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without one) and warps to a Town Center street
 (zone 32 room 5: a wall the game cuts stands between the camera and Ashley). Checked, at 4:3 with no

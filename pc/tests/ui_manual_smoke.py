@@ -4,7 +4,7 @@ manual_cache.c, manual_bridge.c, ui_manual_draw.cpp): System > Quick manual
 is a native reader of MENUE's topics and pages; the original MENUE stays
 the only path with ui_menus off (and Square's "original screen").
 
-    python3 pc/tests/ui_manual_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_manual_smoke.py [--card pc/build/test-saves] [--out DIR]
         [--parity-only | --no-parity] [--diff-all]
 
 From copies of the card (skipped without one), in the save room; the

@@ -15,7 +15,7 @@ then the save is continued again and the second pass must give the same
 score and rank (the overlay's native statics restart with ENDING.PRG). The
 card copy must be unchanged.
 
-    python3 pc/tests/ending_smoke.py --card pc/save/card1.mcd [--out DIR] [--evidence DIR]
+    python3 pc/tests/ending_smoke.py --card pc/build/test-saves [--out DIR] [--evidence DIR]
 """
 import argparse
 import os

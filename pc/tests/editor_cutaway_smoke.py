@@ -3,7 +3,7 @@
 cutaway walls for the free camera's direction, the black shell groups left
 out, and the cutaway between the eye and a focus point.
 
-    python3 pc/tests/editor_cutaway_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/editor_cutaway_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without
 one) into its save room (the user's report: zone 9 room 17, where the

@@ -2,7 +2,7 @@
 """button_prompts (pc/src/button_prompts.c; README "2D / UI"): the PS1 buttons
 the game shows drawn as the bound key or gamepad button.
 
-    python3 pc/tests/button_prompts_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/button_prompts_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Needs a memory card with a save (a copy is used): the save room's menu,
 Battle Abilities, whose information box names the circle, triangle and
@@ -485,7 +485,7 @@ def main():
     parser.add_argument("--shots", type=pathlib.Path)
     args = parser.parse_args()
     if not args.card or not args.card.exists():
-        print("SKIP: no memory card with a save (pc/save/card1.mcd or --card)")
+        print("SKIP: no memory card with a save (pc/build/test-saves or --card)")
         return 77
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)

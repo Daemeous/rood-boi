@@ -3,7 +3,7 @@
 pc/docs/Vulkan_Renderer.md "The game's sky"), on whichever renderer the run
 uses (OpenGL, Vulkan).
 
-    python3 pc/tests/game_sky_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/game_sky_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Continues a copy of the card's save (zone 9 room 17, the wine cellar's save
 room: roofed) with private copies of the lighting packs and an empty user

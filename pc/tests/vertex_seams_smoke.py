@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """No seams open between a room's polygons without vertex snapping, at 4x internal resolution.
 
-    python3 pc/tests/vertex_seams_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/vertex_seams_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Unsnapped, the sub-unit gaps between a room's groups once showed as seams at 4x (the groups' origins were derived
 from the game's matrices, which truncate them to whole view units; Native_Rendering.md "Positions"). From a copy of

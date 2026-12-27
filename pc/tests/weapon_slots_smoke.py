@@ -3,7 +3,7 @@
 QoL mod): off they change nothing; on, they swap weapons and shields from
 the L2 + R2 overlay and keep the mod's save format.
 
-    python3 pc/tests/weapon_slots_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/weapon_slots_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without
 one) in the save room, then:

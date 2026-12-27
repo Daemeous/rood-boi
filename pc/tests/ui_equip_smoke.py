@@ -4,7 +4,7 @@ equipping through the shell with the same effect on game state as the
 original equip page (MENU3), quick swap slots, mouse, the hold on close,
 bare hands and equipping with the weapon drawn.
 
-    python3 pc/tests/ui_equip_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_equip_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Needs a card whose first save is in the save room with three weapons (two
 one-handed, one equipped, and a two-handed one), a shield equipped, an arm

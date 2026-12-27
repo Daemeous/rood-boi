@@ -2,7 +2,7 @@
 """Room texture animations are animated materials on the native room (the
 user's report: the save point's sigil on the floor stood still).
 
-    python3 pc/tests/texture_animation_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/texture_animation_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without
 one) into its save room (zone 9 room 17). The room's texture effects

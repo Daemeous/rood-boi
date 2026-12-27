@@ -5,7 +5,7 @@ drop with the editor's snapping, their parameters overridden per instance,
 saved and loaded with the room, animated deterministically, and linked to
 the game's glows.
 
-    python3 pc/tests/light_actors_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/light_actors_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without
 one) into its save room, with a private lights directory (ROOD_LIGHTS) and

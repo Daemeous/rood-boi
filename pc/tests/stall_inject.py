@@ -27,7 +27,7 @@ Each stall prints a "[stall]" line on stderr. Example (ui_system_smoke's
 debounced save, the game stopped right after a change):
 
     python3 pc/tests/stall_inject.py --site 'a change marks the page dirty' \
-        -- pc/tests/ui_system_smoke.py --card pc/save/card1.mcd
+        -- pc/tests/ui_system_smoke.py --card pc/build/test-saves
 """
 import argparse
 import fnmatch

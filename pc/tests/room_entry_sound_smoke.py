@@ -15,7 +15,7 @@ game: launched at the card's save room (checkpoint save_room), RPC room_goto
 with the room's scripts and enemies, ~600 vsyncs and the entry event driven
 to its end. Checks the game arrived, is alive and logged no crash.
 
-    python3 pc/tests/room_entry_sound_smoke.py --card pc/save/card1.mcd [--out DIR]
+    python3 pc/tests/room_entry_sound_smoke.py --card pc/build/test-saves [--out DIR]
 """
 import argparse
 import os

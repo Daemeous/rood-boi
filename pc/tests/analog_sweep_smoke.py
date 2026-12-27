@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An odd-angle sweep of analog movement through the game's rooms (analog_move; pc/src/analog_move.c).
 
-    python3 pc/tests/analog_sweep_smoke.py [--card pc/save/card1.mcd] [--out DIR] [--rooms 9/4,50/2]
+    python3 pc/tests/analog_sweep_smoke.py [--card pc/build/test-saves] [--out DIR] [--rooms 9/4,50/2]
 
 From a copy of the card (skipped without one), warped (the Room Browser's warp) to rooms with walls, doors, stairs and
 slopes, ledges and climbs, crates and pushable blocks, the stick is held at 13, 37, 52 and 77 degrees from forward

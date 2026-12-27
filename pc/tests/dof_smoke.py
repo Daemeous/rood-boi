@@ -2,7 +2,7 @@
 """The physical camera's depth of field, its bokeh and the first-person
 view's own depth of field (pc/docs/Post_Processing.md, post.h, dof.glsl).
 
-    python3 pc/tests/dof_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/dof_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Frame-based (RPC-exact stepping, paused redraws), 960 x 720, internal
 resolution 4x, no lights, no path tracing, on the renderer selected

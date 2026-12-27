@@ -3,7 +3,7 @@
 fields, the fog's medium record, data files read live; pc/README.md): each one
 changes what it should when set, and at its default the picture is as before.
 
-    python3 pc/tests/tunables_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/tunables_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 The save room (checkpoint save_room, a copy of the card), 960 x 720, internal
 resolution 2x, path tracing off, a light added over Ashley (so the lit path,

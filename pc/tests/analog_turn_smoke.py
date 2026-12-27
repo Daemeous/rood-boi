@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ashley turns in the same time at a light push as at a full one (analog_move; vs_actors_updateAndDrawRoomModels.zig).
 
-    python3 pc/tests/analog_turn_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/analog_turn_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Under analog movement his stride plays at the pace of his speed, so at a light push the pose steps only every few game
 frames. Only the animation's frame is gated by that pace: the facing's 12-frame turn (and the eased scale and tweened

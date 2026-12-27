@@ -10,7 +10,7 @@ give the very same hashes. Before room_goto {hold}, the warp ran the game free u
 arrival and the next step paused it at whatever vsync the wall clock had reached: 1 to 3
 vsyncs of difference under load, the whole route after it from another state.
 
-    python3 pc/tests/determinism_smoke.py --card pc/save/card1.mcd [--runs 5] [--out DIR]
+    python3 pc/tests/determinism_smoke.py --card pc/build/test-saves [--runs 5] [--out DIR]
 """
 import argparse
 import os

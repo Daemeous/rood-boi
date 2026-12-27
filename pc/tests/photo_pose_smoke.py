@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A held game draws a fixed pose whatever the left stick does (photo mode, analog_move and anim_blend on).
 
-    python3 pc/tests/photo_pose_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/photo_pose_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Ashley walks at 30% stick travel in the Crumbling Market. Photo mode holds
 the displayed pose, including the walking blend, while the camera moves.

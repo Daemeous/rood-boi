@@ -4,7 +4,7 @@ row pick, items_bridge.c pc_bag_sort): the list the L2 + Up shortcut opens from 
 (ui_menus 0: the game's own screens). Square on a row opens the Items menu's own Sort flyout (id, quantity,
 By name); the rows come back in the new order.
 
-    python3 pc/tests/quick_sort_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/quick_sort_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one), in the save room, with the Items smoke's misc bag:
   - Square opens the flyout over the list (the game's own action menu rows, nothing used)

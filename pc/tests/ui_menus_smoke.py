@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Modern menus foundation (pc/src/ui, pc/docs/Modern_Menus.md).
 
-    python3 pc/tests/ui_menus_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_menus_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one), in the save room:
   - ui_menus off: Triangle opens the game's own menu (currentMenu 0), the shell

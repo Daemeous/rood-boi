@@ -2,7 +2,7 @@
 """2D / UI magnification (pc/src/ui_upscale.c; README "2D / UI"): MMPX on the
 textures of 2D primitives, from the game's own VRAM.
 
-    python3 pc/tests/ui_upscale_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/ui_upscale_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Runs on the backend the environment selects (run.py: 32-bit GL, 64-bit GL,
 or ROOD_RENDERER=vulkan): GPU compute (GL 4.3 / Vulkan), then in a second

@@ -3,7 +3,7 @@
 room draws the room groups the mask keeps at every camera yaw, during L1/R1
 turns and with frame interpolation on.
 
-    python3 pc/tests/facing_cutaway_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/facing_cutaway_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Vagrant Story leaves out the walls between its camera and the room: each
 wall group's flags carry one bit per 45 degrees of camera yaw, the frame

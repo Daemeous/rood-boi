@@ -2,7 +2,7 @@
 """A GPU too slow for the path tracer (OpenGL): frames are never black and
 presentation goes on.
 
-    python3 pc/tests/gi_lag_smoke.py [--card pc/save/card1.mcd] [--shots DIR] [--slow N]
+    python3 pc/tests/gi_lag_smoke.py [--card pc/build/test-saves] [--shots DIR] [--slow N]
 
 ROOD_GI_SLOW=N makes the GL path tracer trace N more times per update (the
 same result, N times the GPU time: a slow GPU, deterministically). In the

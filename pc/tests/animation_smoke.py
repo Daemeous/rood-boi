@@ -17,7 +17,7 @@ pc/tools/anim_trace.py classifies it.
    ~30%); rotations slerped through the skeleton keep their length, and the
    weapon stays in the hand.
 
-    python3 pc/tests/animation_smoke.py [--card pc/save/card1.mcd]
+    python3 pc/tests/animation_smoke.py [--card pc/build/test-saves]
 """
 import argparse
 import pathlib

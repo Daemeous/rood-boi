@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The port arena (memory lane S6: game/common/port_arena.zig; decoded file objects, never the game heap).
 
-    python3 pc/tests/port_arena_smoke.py [--card pc/save/card1.mcd]
+    python3 pc/tests/port_arena_smoke.py [--card pc/build/test-saves]
 
 In the save room (the battle overlay has loaded Ashley's weapon file, which decodes into the arena):
   - the snapshot range list names "port" (so snapshots, the Oracle digest and the in-process rewind carry it)

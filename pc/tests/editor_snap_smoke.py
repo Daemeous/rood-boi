@@ -4,7 +4,7 @@ edges and points over the lit view, depth-aware and following the editor's
 view into rooms, and the snap targets light drags use (point, edge, edge
 midpoint, surface) with the points lit around a snapped point.
 
-    python3 pc/tests/editor_snap_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/editor_snap_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without
 one) into its save room, opens the editor and looks down into the room from

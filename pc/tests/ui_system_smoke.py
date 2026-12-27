@@ -3,7 +3,7 @@
 ui_system_draw.cpp) driven through the shell: pad input (RPC press) and a
 few pointer actions (RPC ui_menu pointer, layout units, the real hit tests).
 
-    python3 pc/tests/ui_system_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_system_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one), ROOD_SETTINGS on a fresh file,
 in the save room with ui_menus on; Triangle, L1 (System). One row per page:

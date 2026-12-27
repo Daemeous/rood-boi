@@ -3,7 +3,7 @@
 fullscreen; pc/src/boot_window.c) never stop the presenter: every transition
 both ways, several times, with frames still reaching the window after each.
 
-    python3 pc/tests/window_mode_smoke.py [--card pc/save/card1.mcd] [--cycles N] [--out DIR]
+    python3 pc/tests/window_mode_smoke.py [--card pc/build/test-saves] [--cycles N] [--out DIR]
 
 The Vulkan presenter used to lose the device (VK_ERROR_DEVICE_LOST, then an
 abort at the frame fence) when the window left fullscreen: the swapchain was

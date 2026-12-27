@@ -2,7 +2,7 @@
 """The texture resources' pools when full (pc/src/gpu_hw.c tex_alloc): a fill never lets the replay's recordings go, the slot a fill takes
 from another palette is unbound from it, and the pictures are the ones a run with room to spare shows.
 
-    python3 pc/tests/tex_pool_smoke.py [--card pc/save/card1.mcd] [--slots 48]
+    python3 pc/tests/tex_pool_smoke.py [--card pc/build/test-saves] [--slots 48]
 
 ROOD_TEX_SLOTS=N (56) gives the palette resources N slots, so the save room and its menu (many CLUTs) fill them all and every new palette
 takes the slot used longest ago. Against a run with every slot, at the same vsyncs:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """16:9: 2D that is part of the 3D view fills the view's sides.
 
-    python3 pc/tests/widescreen_scene_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/widescreen_scene_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Widescreen (Hor+) narrows the GTE's projections, so the room, characters and
 effects the game projects already fill the 16:9 view (the room renderer does

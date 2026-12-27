@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wall pieces (gameplay_walls.c, Native_Rendering.md "Wall pieces"): walls cut whole, only while in the way.
 
-    python3 pc/tests/wall_pieces_smoke.py [--card pc/save/card1.mcd] [--out DIR] [--binary BINARY]
+    python3 pc/tests/wall_pieces_smoke.py [--card pc/build/test-saves] [--out DIR] [--binary BINARY]
 
 Continues from a copy of the card (never the card itself; skipped without one) with a settings file that still says
 `gameplay_walls smart` (the retired smart walls), warps to the Abandoned Mines' save room with the wooden door (zone

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Interaction's tile direction under analog movement (analog_hysteresis; pc/src/analog_move.c pc_analog_cardinal).
 
-    python3 pc/tests/analog_interact_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/analog_interact_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The game reads the nearest of the four tile directions from Ashley's facing (chests, doors, blocks, the one-tile
 step lock: vs_field_gimmickInteractionDirection, which Cross's lookup writes). From a copy of the card, in the save

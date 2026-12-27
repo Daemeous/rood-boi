@@ -5,7 +5,7 @@ merge with the same effect on game state as the original Items screen
 (MENU3), Use's hand-off, a cancelled target, keys and sigils, the weapon
 quick-swap slot of a discarded weapon, mouse.
 
-    python3 pc/tests/ui_items_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_items_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Needs a card whose first save is in the save room with an equipped weapon and
 two more in the bag, eight armor records and two shields (skipped otherwise).

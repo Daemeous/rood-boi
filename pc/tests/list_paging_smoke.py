@@ -4,7 +4,7 @@ the menu's own one-row steps, stopping at the first and last rows; 0 leaves L1 /
 menu switches its category with L1 / R1 (classic Items and Storage, the modern Container) switches it with L2 / R2
 while paging is on.
 
-    python3 pc/tests/list_paging_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/list_paging_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one), in the save room, one process:
   - the classic quick misc list (L2 + Up; MAINMENU 58EC.c's list, the one most of the game's lists use) over a

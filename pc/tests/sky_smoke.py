@@ -2,7 +2,7 @@
 """The room's sun and sky (pc/src/environment.cpp; pc/docs/Vulkan_Renderer.md
 "Sun and sky"), on whichever renderer the run uses (OpenGL, Vulkan).
 
-    python3 pc/tests/sky_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/sky_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Continues a copy of the card's save (zone 9 room 17, the wine cellar's save
 room: roofed) with private copies of the lighting packs (ROOD_LIGHTING) and

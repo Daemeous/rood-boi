@@ -3,7 +3,7 @@
 pc/src/analog_move.c) and rumble (the game's actuator bytes to the gamepad's
 motors, pc/src/boot_gamepad.c), both through the RPC.
 
-    python3 pc/tests/analog_move_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/analog_move_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one), in its save room with the
 weapon sheathed. Ashley's facing follows his heading, so it is the heading's

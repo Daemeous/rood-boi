@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The texture resources (T5-7b, pc/src/gpu_hw.c "the texture resources", vk_hw.c tex_pages / tex_palettes / tex_table).
 
-    python3 pc/tests/tex_resources_smoke.py [--card pc/save/card1.mcd]
+    python3 pc/tests/tex_resources_smoke.py [--card pc/build/test-saves]
 
 ROOD_TEX_CHECK=1 compares the page layer and palette every textured draw reads with the renderer's texture memory's own packed words,
 decoded on their own (pc_tex_read; not tex_provider's decoded page and CLUT, which the resources are filled from). In the save room and with a menu open the game must print

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Room-to-room loads are not waited out (settings load_screen auto | always, load_screen_delay).
 
-    python3 pc/tests/room_load_smoke.py --card pc/save/card1.mcd [--out DIR] [--report]
+    python3 pc/tests/room_load_smoke.py --card pc/build/test-saves [--out DIR] [--report]
 
 A door's change of room (after its screen transition has covered the screen) unloads the room, loads the zone and room files and the
 sound slots, and drains the object-data queue, each wait a vblank on the PS1 (about 22 per room entry). From the save room the game is

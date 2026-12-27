@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A character moves smoothly: the fraction of a unit the game's whole-unit position loses (pc/src/analog_move.c pc_actor_subunit_offset).
 
-    python3 pc/tests/actor_subunit_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/actor_subunit_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The game adds a step to an actor's whole-unit position each tick and drops the fraction (the stick's step: its carried remainder is
 what it dropped; an eased move: a fraction of what is left, truncated), so a slow walk moves 0, 0, 1, 0, 0, 1 units a game frame.

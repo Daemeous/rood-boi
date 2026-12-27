@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A recording of play with the left stick replays it exactly (input_record.c: L lines).
 
-    python3 pc/tests/input_replay_stick_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/input_replay_stick_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Bug reports carry an input recording (ROOD_RECORD, RPC record) to replay the player's route. It kept the pad bits and the
 camera stick but not the left stick that analog movement reads (analog_move.c), so a report of a stick bug (issue 80:

@@ -2,7 +2,7 @@
 """Save states are exact: booting to a checkpoint and resuming its snapshot
 give the same game.
 
-    python3 pc/tests/snapshot_equivalence.py [--card pc/save/card1.mcd] [checkpoint...]
+    python3 pc/tests/snapshot_equivalence.py [--card pc/build/test-saves] [checkpoint...]
 
 For each test checkpoint (pc/tests/checkpoints.py), with frame interpolation off
 in both processes: boot and play the checkpoint's input, save a snapshot

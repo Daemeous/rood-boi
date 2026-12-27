@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Seams: pixels no room surface covers inside a room, at 4x internal resolution, with and without vertex snapping.
 
-    python3 pc/tools/vertex_seams.py [--out DIR] [--rooms 9:17,48:21,...] [--card pc/save/card1.mcd]
+    python3 pc/tools/vertex_seams.py [--out DIR] [--rooms 9:17,48:21,...] [--card pc/build/test-saves]
 
 For each room (warped to from the save card, Ashley's own camera) the depth view (the graphics setting show_depth: far
 is black, a surface log-grey) is taken with vertex_snap 1 (the PS1's whole-unit view positions) and 0 (smooth), and the

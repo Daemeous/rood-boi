@@ -2,7 +2,7 @@
 """Match the game's text styles against open-licensed fonts (README "2D / UI":
 ui_text).
 
-    python3 pc/tools/font_match.py capture        # VRAM from the running game (needs pc/save/card1.mcd or --card)
+    python3 pc/tools/font_match.py capture        # VRAM from the running game (needs pc/build/test-saves or --card)
     python3 pc/tools/font_match.py fetch          # candidate fonts into pc/build/font_match/fonts
     python3 pc/tools/font_match.py rank [--top N] # scores, report.txt and contact sheets
     python3 pc/tools/font_match.py all

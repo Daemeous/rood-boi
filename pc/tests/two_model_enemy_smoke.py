@@ -16,7 +16,7 @@ Lamenting Mother (zone 13 room 4, one Ghost) and checks that the Ghost has
 a two-model actor, the room is drawn, and the game plays on; then leaves and
 re-enters the room and checks the game heap's free total comes back each time.
 
-    python3 pc/tests/two_model_enemy_smoke.py --card pc/save/card1.mcd [--out DIR]
+    python3 pc/tests/two_model_enemy_smoke.py --card pc/build/test-saves [--out DIR]
 """
 import argparse
 import os

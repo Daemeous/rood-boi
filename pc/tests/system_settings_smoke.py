@@ -4,7 +4,7 @@ brightness and binding capture apply live, save to the settings file and come
 back after a relaunch; saved widescreen / perspective_textures survive the
 presenter's start (it used to overwrite them from the environment).
 
-    python3 pc/tests/system_settings_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/system_settings_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 First run, with ROOD_SETTINGS on a fresh file and audio recorded to a WAV:
   - defaults: windowed, master_volume 100 (gain 1), brightness 50

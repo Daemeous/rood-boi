@@ -2,7 +2,7 @@
 """Lighting quality presets (pc/src/lighting_quality.cpp; README "Lighting
 quality"): Original / Low / Medium / High / Ultra / Custom.
 
-    python3 pc/tests/lighting_presets_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/lighting_presets_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Runs on the backend the environment selects (run.py: 32-bit GL, 64-bit GL,
 or ROOD_RENDERER=vulkan) and on its reduced form in a second launch (Vulkan

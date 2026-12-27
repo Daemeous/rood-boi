@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A native list that reads the texture resources reads the halved pages too (pc/src/gpu_hw.c tex_list_visit, halved_page).
 
-    python3 pc/tests/tex_list_halved_smoke.py [--card pc/save/card1.mcd]
+    python3 pc/tests/tex_list_halved_smoke.py [--card pc/build/test-saves]
 
 The geometry shader halves the UVs of a polygon with distance and reads the page before its own (native.geom: tpage - 1, same CLUT): a page no polygon names, so the list's
 walk of its pages did not bring it up to date. A save point's column (zone 45 room 0) drew thin, or not at all for seconds, through the resources after a save state was

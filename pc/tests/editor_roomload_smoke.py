@@ -2,7 +2,7 @@
 """The editor through room loads: its room groups follow the game's loaded
 room block, never a freed one.
 
-    python3 pc/tests/editor_roomload_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/editor_roomload_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 With the editor open, the undo snapshot (editor_undo.cpp capture) reads the
 room's groups every overlay frame (pc_room_editor_groups, room_native.c).

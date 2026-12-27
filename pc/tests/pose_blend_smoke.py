@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ashley's slowed stride drawn between its animation ticks (anim_blend; pc/src/pose_blend.c).
 
-    python3 pc/tests/pose_blend_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/pose_blend_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Under analog movement his stride plays at the pace of his speed, one whole animation tick at a time with the fraction
 carried (analog_move.c), so at 30% of the stick the pose changes only every few vsyncs. anim_blend draws him at the

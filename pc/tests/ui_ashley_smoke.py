@@ -2,7 +2,7 @@
 """Modern menus, Ashley tab (pc/src/ui/ashley_bridge.c, ui_ashley_draw.cpp):
 the summary's values, the live model and the state it gives back.
 
-    python3 pc/tests/ui_ashley_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_ashley_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one), in the save room, ui_menus on,
 4:3 (960 x 720 layout units, 1:1 in a 960x720 window):

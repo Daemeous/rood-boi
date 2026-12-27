@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A jump made with the stick reaches a ledge the way the D-pad's does (issue 80: Forest River; vs_actors_moveActorWithCollision.zig).
 
-    python3 pc/tests/ledge_grab_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ledge_grab_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 In Forest River (Snowfly Forest, zone 40 room 23) the way out of the river is a running jump from a rock in it to a bank: the
 bank's top is above the jump's highest point, so he reaches it only by the ledge (he pulls himself up or hangs and climbs).

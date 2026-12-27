@@ -28,7 +28,7 @@ After a finding the game is relaunched (unless --stop-on-finding) and the run
 continues until --frames vsyncs of play have elapsed.
 
     python3 pc/tests/soak.py --frames 20000 --seed 1
-    python3 pc/tests/soak.py --card pc/save/card1.mcd --frames 50000
+    python3 pc/tests/soak.py --card pc/build/test-saves --frames 50000
 
 Exit status: 0 with no findings, 1 otherwise. Output: --out (pc/build/soak).
 """

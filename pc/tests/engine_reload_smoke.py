@@ -28,10 +28,11 @@ copy of the library (ROOD_ENGINE_LIBRARY), from the opening checkpoint:
    game resuming the same moment with no reload; it presented every vsync.
 6. Reloads while running, and the resident memory they cost (reported; a
    reload must not cost more than LEAK_LIMIT MB).
-7. With the tests' memory card (card_fixtures.card_guard; skipped without
-   one), in the save room: a reload is refused while the modern menu is open
-   (its state is the engine's: dev_loop.sh retries), goes through once it
-   closed, and the menu opens again on the new library.
+7. With a copy of the tests' pinned saves (test_saves.default_save, through
+   card_fixtures.card_guard; skipped without them), in the save room: a
+   reload is refused while the modern menu is open (its state is the
+   engine's: dev_loop.sh retries), goes through once it closed, and the menu
+   opens again on the new library.
 """
 import json
 import os
@@ -126,12 +127,15 @@ def swap(source, target):
 def menu_while_open(work, socket, env):
     from card_fixtures import card_guard
     from test_saves import default_save  # noqa: E402
-    if not default_save().exists():
-        print("skip: no memory card for the save room (the menu part)")
+    saves = default_save()  # (the tests' pinned saves: card_guard copies them)
+    if not saves.exists():
+        print(f"skip: no pinned test saves at {saves} (the menu part)")
         return
-    with card_guard(work / "cards") as cards:
+    with card_guard(work / "cards", source=saves) as cards:
+        # (ROOD_CARD1 as card_guard set it: a card image's copy, or for a save folder a missing card, the saves going
+        # in through ROOD_SAVE_INPUT; the opening's env names an empty card)
         game = checkpoints.launch_at("save_room", card=cards.card1, fast=True, socket_path=socket,
-                                     log=work / "menu.log", extra_env=dict(env, ROOD_CARD1=str(cards.card1)))
+                                     log=work / "menu.log", extra_env=dict(env, ROOD_CARD1=os.environ["ROOD_CARD1"]))
         try:
             game.call("ui_menu", modern=True)
             game.press("triangle", vsyncs=3, settle=40)

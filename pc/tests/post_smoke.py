@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The post stack and post profiles (pc/docs/Post_Processing.md, post.h).
 
-    python3 pc/tests/post_smoke.py [--card pc/save/card1.mcd] [--shots DIR]
+    python3 pc/tests/post_smoke.py [--card pc/build/test-saves] [--shots DIR]
 
 Frame-based (RPC-exact stepping, paused redraws), 960 x 720, internal
 resolution 4x, no lights, no path tracing:

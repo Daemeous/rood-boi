@@ -4,7 +4,7 @@ ui_magick_draw.cpp): the snapshot, casting a spell through the shell (the
 original MENU0's hand-off), a cancelled target, the LV picker, greyed spells
 and Teleport.
 
-    python3 pc/tests/ui_magick_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_magick_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Needs a card whose first save is in the save room (skipped otherwise). 4:3,
 960x720 window (layout units 1:1). Both processes get the same RAM set-up

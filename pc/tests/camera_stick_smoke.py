@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The right-stick camera (pc/src/camera_stick.c) in the game.
 
-    python3 pc/tests/camera_stick_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/camera_stick_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Right stick X turns the game's follow camera continuously, Y zooms, R3
 resets. Analog values go in through the RPC (`input {right_stick: [x, y]}`).

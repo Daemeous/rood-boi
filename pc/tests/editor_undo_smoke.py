@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The editor's undo history (pc/src/editor_undo.h) and its keyboard rules.
 
-    python3 pc/tests/editor_undo_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/editor_undo_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without
 one) into its save room, with the editor open and a scratch ROOD_LIGHTS

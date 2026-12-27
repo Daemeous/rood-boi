@@ -2,7 +2,7 @@
 """The game's glows are stable, selectable, controllable light sources
 (pc/src/glows.c, pc/docs/Glows.md).
 
-    python3 pc/tests/glow_stability_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/glow_stability_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (never the card itself; skipped without
 one) into its save room (zone 9 room 17), with a private lights directory

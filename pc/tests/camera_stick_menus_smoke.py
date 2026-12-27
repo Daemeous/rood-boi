@@ -2,7 +2,7 @@
 """The right-stick camera in menus that leave the scene in view
 (pc/src/camera_stick.c pc_camera_stick_menu, setting camera_stick_menus).
 
-    python3 pc/tests/camera_stick_menus_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/camera_stick_menus_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues from a copy of the card (skipped without one) into its save room
 and checks, in the classic look and the modern one (ui_menus 1):

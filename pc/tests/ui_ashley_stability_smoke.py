@@ -3,7 +3,7 @@
 image and drawn at the window's resolution (pc/src/ui/ashley_bridge.c,
 pc/src/gpu_hw.c shown_recording / pc_hw_detail_view).
 
-    python3 pc/tests/ui_ashley_stability_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/ui_ashley_stability_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 From a copy of the card (skipped without one), in the save room, with the
 lighting that lights the world in world space (settings: dynamic lights,

@@ -3,7 +3,7 @@
 qol_map_invert and qol_fp_invert_y) and the right stick's first-person look
 (pc/src/camera_stick.c pc_camera_stick_first_person, always on).
 
-    python3 pc/tests/camera_options_smoke.py [--card pc/save/card1.mcd]
+    python3 pc/tests/camera_options_smoke.py [--card pc/build/test-saves]
 
 From a copy of the card (skipped without one), in the field:
   - the settings file's qol_map_invert 1 applies at startup (RPC

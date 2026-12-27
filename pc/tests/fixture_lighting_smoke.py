@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generated fixture lighting in the game (pc/docs/Fixture_Catalog.md).
 
-    python3 pc/tests/fixture_lighting_smoke.py [--card pc/save/card1.mcd] [--out DIR]
+    python3 pc/tests/fixture_lighting_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 Continues a copy of the card's save (zone 9 room 17, the wine cellar's save
 room) with private copies of the lighting packs (ROOD_LIGHTING) and of the

@@ -988,7 +988,7 @@ def plan_live(card, out, env, check):
         s.prepare()
         rec = records(s.bag())
         if rec is None:
-            print("SKIP: plan_live needs the card's records")
+            check(False, "plan_live: the saves have the records (records(): the tests' pinned saves have them)")
             return
         clone_pieces(s, rec)
         s.warp(*WORKSHOP)
@@ -1171,7 +1171,7 @@ def route_b(card, out, env, name, check):
         s.prepare()
         rec = records(s.bag())
         if rec is None:
-            print("SKIP: " + name + " needs the card's records")
+            check(False, f"{name}: the saves have the records (records(): the tests' pinned saves have them)")
             return None
         slots, kept = route_setup(s, rec, copies, gem, weapon)
         sent = [g.call("resident", send_category=1, send_slot=slot)["sent"] for slot in slots] if store else []
@@ -1826,7 +1826,7 @@ def craft_session(look, size, card, out, env, shots, b, check):
         s.prepare()
         rec = records(s.bag())
         if rec is None:
-            print("SKIP: craft_screens needs the card's records")
+            check(False, f"{look} {size}: the saves have the records (records(): the tests' pinned saves have them)")
             return
         slots, _ = route_setup(s, rec, 1, False, False)
         sent = g.call("resident", send_category=1, send_slot=slots[0])["sent"]
